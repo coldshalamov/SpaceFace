@@ -42,9 +42,9 @@ test('FB-078 kill mass picks a body, adds a confirm, and does not hush a light h
   const mid = resolveKillMassVoice({ mass: 48, killedByPlayer: true, type: 'ship' });
   const heavy = resolveKillMassVoice({ mass: 200, killedByPlayer: true, type: 'ship' });
   const capital = resolveKillMassVoice({ victimClass: 'capital', killedByPlayer: true });
-  assert.equal(light.recipeId, 'sfx_kill_sine');
-  assert.equal(mid.recipeId, 'sfx.killSmall');
-  assert.equal(heavy.recipeId, 'sfx_kill_noise');
+  assert.equal(light.recipeId, 'sfx.killLight', 'VANQUISH-1: the kill ladder is three authored layered bodies');
+  assert.equal(mid.recipeId, 'sfx.killMedium', 'VANQUISH-1: the kill ladder is three authored layered bodies');
+  assert.equal(heavy.recipeId, 'sfx.killHeavy', 'VANQUISH-1: the kill ladder is three authored layered bodies');
   assert.notEqual(light.recipeId, heavy.recipeId);
   assert.ok(light.rate > heavy.rate, 'a light hull speaks higher');
   assert.equal(light.confirmRecipeId, 'sfx_kill_confirm');
@@ -177,8 +177,9 @@ test('FB-122 Helios stays harmonic and Sker stays percussive without rewriting s
   assert.deepEqual(belt.audibleStemWeights, belt.stemWeights);
   assert.equal(SECTOR_BEDS.sector_helios_prime.signature.includes('stem'), false);
   assert.deepEqual(
-    mixAudibleStemWeights({ A: 1, B: 1, C: 1, D: 1 }, { A: 1, B: 1, C: 1, D: 1 }),
-    { A: 1, B: 1, C: 1, D: 1 },
+    mixAudibleStemWeights({ A: 1, B: 1, C: 1, D: 1, E: 1 }, { A: 1, B: 1, C: 1, D: 1, E: 1 }),
+    { A: 1, B: 1, C: 1, D: 1, E: 1 },
+    'a neutral sector leaves all five stem weights (A-D plus the boss stem E) unchanged',
   );
 });
 

@@ -120,8 +120,8 @@ test('L-EAR seed 4242: the kill verb names the authored composite signature', ()
   const recipe = recipeById.get('sfx.killConfirmed');
   assert.ok(recipe, 'sfx.killConfirmed is authored');
   assert.equal(recipe.type, 'layered');
-  assert.deepEqual(recipe.layers, ['sfx_kill_sine', 'sfx_kill_noise', 'sfx_kill_confirm'],
-    'the composite IS the blended body plus the rising confirm');
+  assert.deepEqual(recipe.layers, ['sfx_kill_sine', 'sfx_kill_noise', 'sfx_kill_crackle', 'sfx_kill_confirm'],
+    'the composite IS the medium body (thump, noise, crackle) plus the rising confirm');
 });
 
 test('L-EAR seed 4242: a mid-band player kill plays the signature once — no split doubling', () => {
@@ -130,20 +130,20 @@ test('L-EAR seed 4242: a mid-band player kill plays the signature once — no sp
   const ids = played.map((row) => row.id);
   assert.deepEqual(ids, ['sfx.killConfirmed'],
     `the dead signature now speaks once as one authored voice — got ${ids.join(', ')}`);
-  assert.ok(!ids.includes('sfx.killSmall'), 'the composite owns the blended body');
+  assert.ok(!ids.includes('sfx.killMedium'), 'the composite owns the blended body');
   assert.ok(!ids.includes('sfx_kill_confirm'), 'the confirm is a layer inside, not a second play');
 
   // The graded split is still correct where the composite would mis-voice the mass.
   played.length = 0;
   host._onKilled({ id: 'wasp-9', killerId: 'player', mass: 16, type: 'ship', pos: { x: 0, z: 0 } });
   const light = played.map((row) => row.id);
-  assert.ok(light.includes('sfx_kill_sine'), 'a light hull keeps its sine body');
+  assert.ok(light.includes('sfx.killLight'), 'a light hull keeps its light body');
   assert.ok(light.includes('sfx_kill_confirm'), 'a light hull still earns the confirm layer');
 
   played.length = 0;
   host._onKilled({ id: 'npc-duel', killerId: 'other', mass: 64, type: 'ship', pos: { x: 0, z: 0 } });
   const npc = played.map((row) => row.id);
-  assert.ok(npc.includes('sfx.killSmall'), 'an NPC mid kill keeps the physical voice');
+  assert.ok(npc.includes('sfx.killMedium'), 'an NPC mid kill keeps the physical voice');
   assert.ok(!npc.includes('sfx.killConfirmed') && !npc.includes('sfx_kill_confirm'),
     'the reward signature never masquerades on a kill the player did not cause');
 });

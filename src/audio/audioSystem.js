@@ -6003,12 +6003,12 @@ export const audio = {
         mass, type: p.type, victimClass: p.victimClass, killedByPlayer,
       });
       // The mid-band player kill is exactly the first-hour signature: sfx.killConfirmed's
-      // layers ARE sfx.killSmall's blended body plus the rising confirm. Schedule it as
+      // layers ARE sfx.killMedium's blended body plus the rising confirm. Schedule it as
       // the single authored composite — at its authored tuning, lifted only by the swarm
       // chain ladder — instead of two coincident recipes. Light and heavy bodies keep the
       // graded split (the composite's fixed sine+noise body would mis-voice their mass),
       // and capital keeps its own delayed beat above.
-      const signatureBundle = killedByPlayer && body.recipeId === 'sfx.killSmall';
+      const signatureBundle = killedByPlayer && body.recipeId === 'sfx.killMedium';
       this.play(signatureBundle ? signature.recipeId : body.recipeId, {
         position: p.pos,
         startTime: ctx ? ctx.currentTime + overloadDelayS : undefined,

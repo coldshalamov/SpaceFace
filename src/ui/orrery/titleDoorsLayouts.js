@@ -66,12 +66,10 @@ ${LIST} > li.of-title-door.is-adventure { order:1; }
 ${ROW_LI} { order:2; flex:0 0 auto !important; }
 
 /* ── THE PICTURE ───────────────────────────────────────────────────────────────────────────── */
-/* TITLE-ATTRACT-1: the default title picture is the live Foundry fight. The authored
-   "Field at dusk" still covers assembly and remains the fallback when the stage cannot run
-   (or when reduced motion asks for a calm title). The plate may fade only while
-   data-attract="live" marks the fight as the intended picture; without that marker the
-   still always wins, even over a residual title-field stage. uiStage skips per-frame draws
-   while this plate covers title-field. */
+/* The authored "Field at dusk" still is the title picture (CX-131 holds it; the mainMenu marker
+   is data-attract="1", which only arms the slow plate drift). Nothing sets data-attract="live"
+   any more, so this rule always holds the plate at full opacity, even over a residual
+   title-field stage. uiStage skips per-frame draws while this plate covers title-field. */
 ${T}[data-k-stage]:not([data-attract="live"]) .k-world--plate { opacity:1 !important; }
 
 /* the mark is flat at rest, as on the first-run prompt: the band of light that crossed it every eleven

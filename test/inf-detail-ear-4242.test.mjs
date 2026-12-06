@@ -17,7 +17,6 @@ import {
 } from '../src/audio/audioSystem.js';
 import { stuntScoreBpm } from '../src/audio/stuntScore.js';
 import { jumpTollCr, resolveGalaxyMapPrimaryAction } from '../src/ui/galaxyMap.js';
-import { attractFlashSize } from '../src/render/titleAttractStage.js';
 import { resolveGateVerdictRingRate } from '../src/render/infrastructureMotion.js';
 import { emitAdmittedRecipeCaption } from '../src/audio/recipeCaptions.js';
 
@@ -251,12 +250,6 @@ test('Helios to Ceres names the toll and Helios to Vesta does not', () => {
   assert.equal(vesta.label, 'Set Course & Jump');
   assert.equal(vesta.tollCr, 0);
   assert.equal(vesta.tollLine, '');
-});
-
-test('title attract impact blooms shrink under flash reduction and restore when it is off', () => {
-  assert.equal(attractFlashSize(7, true), 1.6);
-  assert.equal(attractFlashSize(7, false), 7);
-  assert.equal(attractFlashSize(1.2, true), 1.2);
 });
 
 test('live gate verdicts move the rings: hostile stops, toll and scan wait, silence does not', () => {
