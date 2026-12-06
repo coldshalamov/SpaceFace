@@ -1184,8 +1184,9 @@ export const SWARM_HUD_LAYER_CSS = `
   box-shadow: 0 0 5px rgb(255 217 140 / .55);
 }
 .sf-swhud__boss-pip[data-attached="0"] {
-  background: transparent;
-  border-color: rgb(232 226 212 / .28);
+  /* A torn plate is an empty socket: dark well, clear rim. It must still count at a glance. */
+  background: rgb(0 0 0 / .45);
+  border-color: rgb(232 226 212 / .6);
   box-shadow: none;
 }
 .sf-swhud__boss-bar {

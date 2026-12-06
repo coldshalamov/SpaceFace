@@ -2597,6 +2597,30 @@ async function mountCrucibleHud() {
     run.pilot = { nodes: [], points: {}, banked: Number(params.get('levelup')) || 1, offer: null };
     bus.emit('run:levelUp', { level: 4, previousLevel: 3, xp: run.xp, banked: run.pilot.banked });
   }
+  // W-1: `?boss=1` — a live Iron Maw on the Swarm plate. Its hull is the bar (420 of 680) and
+  // its authored plates ride as pips, one torn. The one boss record (capitalBossRecord) reads
+  // this exactly as it reads a real fight: a marked champion body plus its capital fight row.
+  if (params.get('boss')) {
+    const { requireCapitalBossEncounter } = await import('../src/data/encounters/capital-boss.js');
+    const spec = requireCapitalBossEncounter('capital_boss_hulk');
+    const boss = state.entities.get(state.player.targetId)
+      || [...state.entities.values()].find((e) => e && e.type === 'ship' && e.id !== state.playerId);
+    if (boss) {
+      boss.data = boss.data || {};
+      boss.data.swarmChampion = true;
+      boss.data.arenaBossName = 'Iron Maw';
+      boss.hullMax = 680;
+      boss.hull = 420;
+      const plates = (spec.plates || []).filter(Boolean).map((p, i) => ({ id: p.id, attached: i !== 1 }));
+      state.capitalBossEncounters = { fights: { bench: {
+        bossId: boss.id, encounterId: 'capital_boss_hulk', terminal: null, plates,
+      } } };
+      const plan = state.run;
+      plan.wave = 5; // the Iron Maw's own round (swarmBossFor(5))
+      survivalHud._waveProgress = { wave: 5, remainingTicks: 32 * 60, durationTicks: 60 * 60 };
+      bus.emit('swarm:bossHp', { name: 'Iron Maw', frac: 420 / 680, alive: true, total: 1 });
+    }
+  }
   // MAPS-1: when shooting Swarm with `?hudState=minimap-*` or `?minimap=*`, align Swarm-native
   // objects cleanly (arena Bench/Station in calm, off-screen Extraction Gate in objective).
   const hudStateParam = params.get('hudState') || '';
