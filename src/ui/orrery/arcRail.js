@@ -560,7 +560,25 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
 
   // The size the last build seated the dial for: an observer report of that same size is not a resize.
   let builtW = -1; let builtH = -1;
-  function build() {
+  // What the last build seated from. A rebuild whose inputs match does nothing: the two-frame relayout,
+  // the fonts-ready pass, the text observer and the arrival timer all re-run the same measure and the
+  // same writes with nothing moved, and each one is a whole-page layout. `builds` is capped at one so the
+  // FIRST relayout still runs (the mount build has no painted rects to bound a head by; the second pass
+  // converges on them), and the arrival class is in the signature so the pass after the rise settles runs.
+  let lastSig = null; let builds = 0;
+  const buildSignature = () => {
+    const words = [];
+    for (const li of items()) words.push(li.textContent);
+    for (const h of heads) { const t = h && h.node && typeof h.node.querySelector === 'function' ? h.node.querySelector('.orr-arcrail__legend') : null; words.push(t ? t.textContent : ''); }
+    const fontsState = doc.fonts ? doc.fonts.status : '';
+    const locale = (doc.documentElement && doc.documentElement.getAttribute('data-locale')) || '';
+    return [host.clientWidth, host.clientHeight, fontsState, locale, root.classList.contains('is-arriving') ? 1 : 0, Math.min(builds, 1), words.join('')].join('|');
+  };
+  function build(force = false) {
+    const sig = buildSignature();
+    if (!force && sig === lastSig) return;
+    lastSig = sig;
+    builds += 1;
     const W = host.clientWidth || doc.documentElement.clientWidth;
     const H = host.clientHeight || doc.documentElement.clientHeight;
     builtW = host.clientWidth; builtH = host.clientHeight;
@@ -587,6 +605,81 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
         headWidthByGroup.set(h.group, h.w / (h.size > 0 ? h.size : 1) + (h.tight ? caps * (HEAD_TRACK - HEAD_TRACK_TIGHT) : 0));
       }
     }
+    // ── READ PASS ────────────────────────────────────────────────────────────────────────────
+    // Everything this build needs from the browser's layout is read here, before the first style or
+    // DOM write, so the page lays out once for all of it (a read after a write is a forced layout, and
+    // the old per-verb measure-then-seat loop paid one per row). The probes are the only thing mounted
+    // first: they must exist to be measured, and they are read in this same pass.
+    host.classList.remove('orr-arcrail-host--tight');
+    const mountProbes = () => {
+      const out = [];
+      for (const row of all) {
+        if (row.group == null || out.some((p) => p.g === row.group)) continue;
+        const t = svg('text', { class: 'orr-arcrail__legend', x: '-9999', y: '-9999', style: 'font-size:20px' });
+        t.textContent = headTextByGroup.get(row.group) ?? String(row.group).toUpperCase();
+        layer.appendChild(t);
+        out.push({ g: row.group, t });
+      }
+      return out;
+    };
+    // the head's width per em, measured NOW in the form being planned: a legend engraved off the
+    // dial at a fixed size reads the fonts as they are this pass. A width carried from the last
+    // build can predate the face loading (the fallback's caps run ~15 % narrower), which planned
+    // a row whole that the loaded head then ran past the runway — or split one that fits.
+    const readProbes = (probes) => {
+      const fresh = new Map();
+      for (const { g, t } of probes) {
+        let w = 0;
+        try { w = t.getComputedTextLength() || 0; } catch (_) { w = 0; }
+        fresh.set(g, w > 0 ? w / 20 : null);
+      }
+      for (const { t } of probes) t.remove();
+      return fresh;
+    };
+    const probes0 = grouped ? mountProbes() : null;
+    const hostRect = grouped || typeof clearOf === 'function' ? host.getBoundingClientRect() : null;
+    // clearOf: the screen's own words the dial's rings break round, read before the rail is rewritten
+    const clearBoxes = typeof clearOf === 'function'
+      ? (clearOf() || []).filter((e) => e && typeof e.getBoundingClientRect === 'function').map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0)
+      : [];
+    // Each verb's box and painted ink from the last pass, and the awake word's overhang below its box.
+    // The painted rect only exists once a pass has seated the list, so the first build estimates and
+    // the rebuilds converge.
+    const inkOf = new Map();
+    let awakeDrop = 0;
+    if (grouped) {
+      const inkRange = typeof doc.createRange === 'function' ? doc.createRange() : null;
+      // the overhang the AWAKE verb carries below its box — any verb can take the wake next, so a
+      // ceiling plans every sleeping verb as if it were already the awake one
+      const awakeEl = list.querySelector('[data-awake]');
+      if (awakeEl && inkRange) {
+        try {
+          inkRange.selectNodeContents(awakeEl);
+          const tr = inkRange.getBoundingClientRect();
+          const br = awakeEl.getBoundingClientRect();
+          if (tr.height > 0 && br.height > 0) awakeDrop = Math.max(0, tr.bottom - br.bottom);
+        } catch (_) {}
+      }
+      for (const row of all) for (const li of row.items) {
+        const b = li.querySelector('button') || li;
+        const rec = { box: b.offsetHeight || 40, offH: b.offsetHeight || 0, top: li.style.top, awake: b.hasAttribute('data-awake'), painted: null };
+        if (rec.top) {
+          const br = b.getBoundingClientRect();
+          if (br.height > 0) {
+            rec.painted = br.bottom - hostRect.top;
+            if (inkRange) {
+              try {
+                inkRange.selectNodeContents(b);
+                const tr = inkRange.getBoundingClientRect();
+                if (tr.height > 0) rec.painted = Math.max(rec.painted, tr.bottom - hostRect.top);
+              } catch (_) {}
+            }
+          }
+        }
+        inkOf.set(li, rec);
+      }
+    }
+    const fresh0 = probes0 ? readProbes(probes0) : null;
     // clustered: every verb its own tick, a wider gap where its group changes, the group's name
     // engraved on the rim beside its cluster
     const gaps = [];
@@ -607,23 +700,10 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
       // and keep a row whole whose real head runs it past the runway (REV-D169.2)
       const headText = (g) => headTextByGroup.get(g);
       const capsOf = (g) => String(headTextByGroup.get(g) ?? g).length;
-      // the head's width per em, measured NOW in the form being planned: a legend engraved off the
-      // dial at a fixed size reads the fonts as they are this pass. A width carried from the last
-      // build can predate the face loading (the fallback's caps run ~15 % narrower), which planned
-      // a row whole that the loaded head then ran past the runway — or split one that fits.
-      const probeEm = (g) => {
-        const t = svg('text', { class: 'orr-arcrail__legend', x: '-9999', y: '-9999', style: 'font-size:20px' });
-        t.textContent = headTextByGroup.get(g) ?? String(g).toUpperCase();
-        layer.appendChild(t);
-        let w = 0;
-        try { w = t.getComputedTextLength() || 0; } catch (_) { w = 0; }
-        t.remove();
-        return w > 0 ? w / 20 : null;
-      };
       const plan = (tight) => {
         const opts = tight ? ROW_SEAT_TIGHT : ROW_SEAT;
-        const fresh = new Map();
-        for (const row of all) if (row.group != null && !fresh.has(row.group)) fresh.set(row.group, probeEm(row.group));
+        // the normal form was probed in the read pass; the tight form (rare) probes under its own class
+        const fresh = tight ? readProbes(mountProbes()) : fresh0;
         const carried = (g) => {
           const m = headWidthByGroup.get(g);
           return m > 0 && tight ? m - capsOf(g) * (HEAD_TRACK - HEAD_TRACK_TIGHT) : m;
@@ -636,7 +716,6 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
       };
       // the normal seat first, measured without the tight cut; only a host where it still runs a
       // row past the edge takes the tight form (the verbs re-measure under it before it plans)
-      host.classList.remove('orr-arcrail-host--tight');
       let chosen = plan(false);
       if (!chosen.fits) {
         host.classList.add('orr-arcrail-host--tight');
@@ -647,8 +726,6 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
         all = chosen.rowsOut;
         geo = chosen.g2;
       }
-    } else {
-      host.classList.remove('orr-arcrail-host--tight');
     }
     seatedRows = all;
     layer.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -656,10 +733,8 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
     const { pivot, re, ri, angles } = geo;
     // the emblem and its glow, centred on the pivot
     const size = re * 2;
-    Object.assign(emblem.style, { width: `${size}px`, height: `${size}px`, left: `${pivot.x - re}px`, top: `${pivot.y - re}px` });
     // a pool of shadow reaching past the verbs: they read over any world (the held flight, the rock)
     const reach = ri + 420;
-    Object.assign(glow.style, { width: `${reach * 2}px`, height: `${reach * 2}px`, left: `${pivot.x - reach}px`, top: `${pivot.y - reach}px` });
     // an outer orbit of fine ticks round the emblem, counter-drifting
     pxFace = svg('g', { class: 'orr-arcrail__px' });
     if (!emblemUrl) pxFace.appendChild(drawFace(pivot, re));
@@ -728,8 +803,8 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
     // clearOf: the dial's face, rings and scales break round the screen's own words (the title's name and
     // kicker), the way a dial's rule breaks for its numeral; the Hand and the verbs stay whole
     if (typeof clearOf === 'function') {
-      const hr = host.getBoundingClientRect();
-      const boxes = (clearOf() || []).filter((e) => e && typeof e.getBoundingClientRect === 'function').map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0);
+      const hr = hostRect;
+      const boxes = clearBoxes;
       if (boxes.length) {
         const id = `orr-arcrail-clear-${++clearSeq}`;
         const m = svg('mask', { id, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: W, height: H });
@@ -821,33 +896,11 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
     if (grouped) {
       const mid = clamp(pitch * 0.3, 12, 19);
       const low = clamp(pitch * 0.235, 12, 15.5);
-      // Each row's real height, measured from the buttons the screen already built. The row above a
-      // head is the one that sets the head's ceiling, and it is NOT a verb row: Resume is the lamp
+      // Each row's real height, from the buttons the screen already built (read above). The row above
+      // a head is the one that sets the head's ceiling, and it is NOT a verb row: Resume is the lamp
       // key and is three times the height, so a budget that assumed "the row above is a verb" let
       // GAME's cap climb straight into RESUME on a mid-height window.
-      const boxOf = (row) => row.items.reduce((m, li) => {
-        const b = li.querySelector('button') || li;
-        return Math.max(m, b.offsetHeight || 40);
-      }, 0);
-      // where a row's own paint ends, if it is seated with a lift: anchor + lift + half its box,
-      // plus whatever ink the layout box cannot see — the lamp key's heavier primary glyphs and
-      // the awake weight reach below offsetHeight, and a ceiling measured off the box alone let a
-      // stacked head's cap climb into the row above (D169). The painted rect only exists once a
-      // pass has seated the list, so the estimate carries the first build; the rebuilds converge.
-      const hostRect = host.getBoundingClientRect();
-      const inkRange = typeof doc.createRange === 'function' ? doc.createRange() : null;
-      // the overhang the AWAKE verb carries below its box — any verb can take the wake next, so a
-      // ceiling plans every sleeping verb as if it were already the awake one
-      let awakeDrop = 0;
-      const awakeEl = list.querySelector('[data-awake]');
-      if (awakeEl && inkRange) {
-        try {
-          inkRange.selectNodeContents(awakeEl);
-          const tr = inkRange.getBoundingClientRect();
-          const br = awakeEl.getBoundingClientRect();
-          if (tr.height > 0 && br.height > 0) awakeDrop = Math.max(0, tr.bottom - br.bottom);
-        } catch (_) {}
-      }
+      const boxOf = (row) => row.items.reduce((m, li) => Math.max(m, inkOf.has(li) ? inkOf.get(li).box : 40), 0);
       // a pending wake sits sleeping-weight for the whole swing — including the mount pass and
       // every early convergence relayout — so no element carries the heavy ink to measure and the
       // bound goes under truth for exactly the verb the overhang exists for. Carry the last
@@ -855,27 +908,20 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
       if (awakeDrop > 0) lastAwakeDrop = awakeDrop;
       awakeDrop = Math.max(awakeDrop, lastAwakeDrop);
       const bottomOf = (i) => {
-        // measured under the STACKED seat — the only form where this row's ink bounds the head
-        // below it: in that form every verb sits VERB_LIFT under its tick. A rect from the
-        // previous pass is paint at that pass's seat; the element moves rigidly, so its ink
-        // rides the same delta its top is about to take, and the bound stays exact for the
-        // seat this pass is deciding (REV: cancel the stale anchor, don't re-read it).
+        // where a row's own paint ends under the STACKED seat — the only form where this row's ink
+        // bounds the head below it: in that form every verb sits VERB_LIFT under its tick, plus
+        // whatever ink the layout box cannot see (the lamp key's heavier glyphs and the awake weight
+        // reach below offsetHeight; D169). A rect from the previous pass is paint at that pass's seat;
+        // the element moves rigidly, so its ink rides the same delta its top is about to take, and the
+        // bound stays exact for the seat this pass is deciding (REV: cancel the stale anchor, don't
+        // re-read it).
         let bottom = geo.anchors[i].y + VERB_LIFT + boxOf(all[i]) / 2;
         for (const li of all[i].items) {
-          if (!li.style.top) continue;
-          const b = li.querySelector('button') || li;
-          const br = b.getBoundingClientRect();
-          if (!(br.height > 0)) continue;
-          const drift = geo.anchors[i].y + VERB_LIFT - (b.offsetHeight || 0) / 2 - parseFloat(li.style.top);
-          let painted = br.bottom - hostRect.top;
-          if (inkRange) {
-            try {
-              inkRange.selectNodeContents(b);
-              const tr = inkRange.getBoundingClientRect();
-              if (tr.height > 0) painted = Math.max(painted, tr.bottom - hostRect.top);
-            } catch (_) {}
-          }
-          if (!b.hasAttribute('data-awake')) painted += awakeDrop;
+          const rec = inkOf.get(li);
+          if (!rec || !rec.top || rec.painted == null) continue;
+          const drift = geo.anchors[i].y + VERB_LIFT - rec.offH / 2 - parseFloat(rec.top);
+          let painted = rec.painted;
+          if (!rec.awake) painted += awakeDrop;
           bottom = Math.max(bottom, painted + drift);
         }
         return bottom;
@@ -900,6 +946,44 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
       host.classList.remove('orr-arcrail-host--stacked');
     }
     heads = [];
+    // Write pass one: the heads are engraved (text and place, no measuring) ...
+    const made = all.map((row, i) => {
+      const { x, y } = geo.anchors[i];
+      if (!(grouped && row.group)) return null;
+      const head = svg('g', { class: 'orr-arcrail__head', 'data-row': String(i) });
+      head.style.setProperty('--orr-delay', `${100 + i * 42}ms`);
+      // stacked: the head's baseline sits on its own line above the row's tick. one line: it shares
+      // the row, so it is seated on the row's centre like a verb, and only its size separates them.
+      const hy = stacked ? y - 7 : y + headSize * 0.35;
+      // a split row continues the row above: it carries no second copy of the name (960×540 read
+      // REFERENCE twice), only its rule, and its verbs hang at the same indent as the first line's
+      const prevIdx = i - 1;
+      const cont = !!(prevIdx >= 0 && all[prevIdx].group === row.group && all[prevIdx].group != null);
+      const legend = svg('text', { x: (x + 8).toFixed(1), y: hy.toFixed(1), class: 'orr-arcrail__legend' });
+      legend.textContent = cont ? '' : (headTextByGroup.get(row.group) ?? String(row.group).toUpperCase());
+      if (cont) head.setAttribute('class', 'orr-arcrail__head orr-arcrail__head--cont');
+      head.appendChild(legend);
+      layer.appendChild(head);
+      return { head, legend, cont };
+    });
+    // ... then READ PASS TWO: every head's text length, every verb's height and width, in one layout
+    // (the verbs' seats are written after, so none of these reads follows a seat write) ...
+    const sized = new Map();
+    for (const row of all) for (const li of row.items) {
+      const button = li.querySelector('button') || li;
+      sized.set(li, { bh: button.offsetHeight || 40, w: li.offsetWidth });
+    }
+    const headWs = made.map((m) => {
+      if (!m || m.cont) return 0;
+      let w = 0;
+      try { w = m.legend.getComputedTextLength() || 0; } catch (_) { w = 0; }
+      if (!(w > 0)) w = String(m.legend.textContent).length * headSize * 0.86;
+      return w;
+    });
+    // ... then write pass two: the seats, from the sizes above.
+    // (the emblem and its glow are placed here, after the reads: they size nothing the reads need)
+    Object.assign(emblem.style, { width: `${size}px`, height: `${size}px`, left: `${pivot.x - re}px`, top: `${pivot.y - re}px` });
+    Object.assign(glow.style, { width: `${reach * 2}px`, height: `${reach * 2}px`, left: `${pivot.x - reach}px`, top: `${pivot.y - reach}px` });
     all.forEach((row, i) => {
       const { x, y } = geo.anchors[i];
       // seat: how far past its tick a row's first word starts (a screen whose awake word steps
@@ -910,35 +994,19 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
       let head = null;
       let record = null;
       let headW = 0;
-      if (grouped && row.group) {
-        head = svg('g', { class: 'orr-arcrail__head', 'data-row': String(i) });
-        head.style.setProperty('--orr-delay', `${100 + i * 42}ms`);
-        // stacked: the head's baseline sits on its own line above the row's tick. one line: it shares
-        // the row, so it is seated on the row's centre like a verb, and only its size separates them.
-        const hy = stacked ? y - 7 : y + headSize * 0.35;
-        // a split row continues the row above: it carries no second copy of the name (960×540 read
-        // REFERENCE twice), only its rule, and its verbs hang at the same indent as the first line's
+      const m = made[i];
+      if (m) {
+        head = m.head;
         const prev = heads.length ? heads[heads.length - 1] : null;
-        const cont = !!(prev && prev.row === i - 1 && prev.group === row.group);
-        const legend = svg('text', { x: (x + 8).toFixed(1), y: hy.toFixed(1), class: 'orr-arcrail__legend' });
-        legend.textContent = cont ? '' : (headTextByGroup.get(row.group) ?? String(row.group).toUpperCase());
-        if (cont) head.setAttribute('class', 'orr-arcrail__head orr-arcrail__head--cont');
-        head.appendChild(legend);
-        layer.appendChild(head);
-        if (cont) headW = prev.w;
-        else {
-          try { headW = legend.getComputedTextLength() || 0; } catch (_) { headW = 0; }
-          if (!(headW > 0)) headW = String(legend.textContent).length * headSize * 0.86;
-        }
-        record = { node: head, row: i, group: row.group, w: headW, size: headSize, tight: seatOpts === ROW_SEAT_TIGHT, cont, rest: `${ruleRest}-${i}`, lit: `${ruleLit}-${i}` };
+        headW = m.cont ? (prev ? prev.w : 0) : headWs[i];
+        record = { node: head, row: i, group: row.group, w: headW, size: headSize, tight: seatOpts === ROW_SEAT_TIGHT, cont: m.cont, rest: `${ruleRest}-${i}`, lit: `${ruleLit}-${i}` };
         // stacked: the verbs are listed one step IN, on their own line under the head. one line: they
         // follow the head along the row, the rule's short bridge between.
         cursor = stacked ? x + 20 : x + seatOpts.bridge + headW;
       }
       let rowH = 0;
       row.items.forEach((li, k) => {
-        const button = li.querySelector('button') || li;
-        const bh = button.offsetHeight || 40;
+        const bh = sized.get(li).bh;
         // stacked: the verbs sit on their own line under the rule the head ruled off. one line:
         // they follow the head along the row's own line.
         const ly = stacked ? y + VERB_LIFT : y;
@@ -949,7 +1017,7 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
         if (k === 0) li.style.setProperty('--orr-i', String(i));   // the arrival, in build order
         rowH = Math.max(rowH, bh);
         rowTop = Math.min(rowTop, ly - bh / 2);
-        cursor += (li.offsetWidth || 120) + (grouped ? seatOpts.gap : ROW_GAP);
+        cursor += (sized.get(li).w || 120) + (grouped ? seatOpts.gap : ROW_GAP);
       });
       if (head) {
         // the rule: out from the head's end. Stacked, it divides the head from its verbs on the line
@@ -992,7 +1060,7 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
     // dark core reaches the end of the longest row, so every verb reads over any world behind it
     if (grouped) {
       let maxRight = 0;
-      for (const li of items()) maxRight = Math.max(maxRight, (parseFloat(li.style.left) || 0) + (li.offsetWidth || 0));
+      for (const li of items()) maxRight = Math.max(maxRight, (parseFloat(li.style.left) || 0) + (sized.has(li) ? sized.get(li).w : li.offsetWidth || 0));
       const hx = Math.max(reach, (maxRight - pivot.x) / 0.6);
       Object.assign(glow.style, { width: `${Math.round(hx * 2)}px`, height: `${Math.round(reach * 2)}px`, left: `${Math.round(pivot.x - hx)}px`, top: `${Math.round(pivot.y - reach)}px` });
     }
@@ -1280,7 +1348,7 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
 
   return {
     el: root,
-    layout: build,
+    layout: () => build(true),
     /** the verb at rest (the screen resolves its primary after a save scan) */
     rest() { onLeave(); },
     get geometry() { return geo; },

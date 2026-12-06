@@ -2461,6 +2461,7 @@ export function createHud(ctx, alerts) {
       receiptGeometryReusable = true;
       receiptGeometryKeep = true;
       receiptGeometryRects.bm = null;
+      receiptGeometryRects.ch = null;
       if (receiptGeometryRects.q) {
         receiptGeometryRects.q.delete('.sf-vtape--on, .sf-tell.is-on');
         receiptGeometryRects.q.delete('.sf-stuntcall:not([hidden])');
@@ -2474,6 +2475,7 @@ export function createHud(ctx, alerts) {
     // The 10 Hz busy-lane safety tick re-places through `refreshReceiptLanePlacement` instead.
     receiptGeometryRects.clear();
     receiptGeometryRects.bm = null;
+    receiptGeometryRects.ch = null;
     receiptGeometryRects.q = null;
     receiptGeometryRects.resp = null;
     receiptGeometryRects.gap = null;
@@ -9355,19 +9357,29 @@ export function createHud(ctx, alerts) {
       placeAlertLaneInSafeBands._quickAt = nowMs;
       return;
     }
+    // Read before write: the lane's natural height is taken here, ahead of every style write below.
+    // A lane already seated at this slot keeps that height (its width is the one that will be
+    // written), so a settled re-place is one read and only the writes that changed; a lane arriving
+    // or moved reads once more after its width lands, because wrapping changes with width.
+    const laneHeightBefore = lane.scrollHeight;
+    const slot = overlaySafeSlot(layout, w, h);
+    const seatedAtSlot = !!(alertLanePlacementActive && slot && slot.width > 0 && lane.style
+      && lane.style.position === 'fixed' && lane.style.left === `${Math.round(slot.x)}px`
+      && lane.style.width === `${Math.round(slot.width)}px`);
     if (!alertLaneOriginalStyle) {
       alertLaneOriginalStyle = Object.fromEntries(ALERT_LANE_STYLE_KEYS.map((key) => [key, lane.style?.[key] || '']));
     }
     alertLanePlacementActive = true;
-    const slot = overlaySafeSlot(layout, w, h);
     if (!slot || !(slot.width > 0)) { restoreAlertLanePlacement(lane); return; }
     const write = receiptPlacementMode === 'shared' ? setReceiptStyle : setStyle;
-    for (const [key, value] of Object.entries({ position: 'fixed', left: `${Math.round(slot.x)}px`,
-      right: 'auto', top: '0px', bottom: 'auto', width: `${Math.round(slot.width)}px`, maxHeight: 'none',
-      overflowY: 'visible', transform: 'none', pointerEvents: 'none', boxSizing: 'border-box' })) {
-      write(lane, key, value);
+    if (!seatedAtSlot) {
+      for (const [key, value] of Object.entries({ position: 'fixed', left: `${Math.round(slot.x)}px`,
+        right: 'auto', top: '0px', bottom: 'auto', width: `${Math.round(slot.width)}px`, maxHeight: 'none',
+        overflowY: 'visible', transform: 'none', pointerEvents: 'none', boxSizing: 'border-box' })) {
+        write(lane, key, value);
+      }
     }
-    const contentHeight = Math.max(48, lane.scrollHeight || visibleCards.reduce((sum, el) =>
+    const contentHeight = Math.max(48, (seatedAtSlot ? laneHeightBefore : lane.scrollHeight) || visibleCards.reduce((sum, el) =>
       sum + (readRect(el)?.height || 0), 0));
     const bands = freeOverlayBands(slot, h, layout, new Set(alertCards));
     const band = bands.find((candidate) => candidate.bottom - candidate.top >= contentHeight + 8) || bands[0];
@@ -9432,10 +9444,18 @@ export function createHud(ctx, alerts) {
       }
       let placement = null;
       for (const candidate of slots) {
-        // Wrapping changes height: measure only after applying this lane's actual width.
-        prepareReceiptCaptionSize(candidate, el);
+        // Wrapping changes height: measure only after applying this lane's actual width. A caption
+        // already measured at this width in this flush keeps that height: no width write, no read.
+        const memo = receiptPlacementMode === 'shared' && receiptGeometryRects
+          ? (receiptGeometryRects.ch || (receiptGeometryRects.ch = new Map())) : null;
+        const memoKey = Math.round(candidate.width);
+        let height = memo?.get(el)?.get(memoKey);
+        if (height === undefined) prepareReceiptCaptionSize(candidate, el);
         const bands = freeOverlayBands(candidate, h, layout, el, true);
-        const height = Math.max(48, el.scrollHeight || el.getBoundingClientRect?.().height || 48);
+        if (height === undefined) {
+          height = Math.max(48, el.scrollHeight || el.getBoundingClientRect?.().height || 48);
+          if (memo) { if (!memo.has(el)) memo.set(el, new Map()); memo.get(el).set(memoKey, height); }
+        }
         const band = bands.find((available) => available.bottom - available.top >= height + 8);
         if (band) { placement = { slot: candidate, band, height }; break; }
         if ((!mobile || el.dataset?.flightCritical === 'true') && bands[0]
@@ -9646,6 +9666,7 @@ export function createHud(ctx, alerts) {
     receiptGeometryKeep = false;
     if (!reuse) receiptGeometryRects = new Map();
     receiptGeometryRects.bm = null;
+    receiptGeometryRects.ch = null;   // caption heights are per flush: a content-only flush keeps rects, not text heights
     receiptGeometryRects.measured = false;
     // Share Swarm membership only inside this flush. Its owners can remount between flushes.
     receiptGeometryRects.q?.delete('.sf-crun, .sf-sj__col');

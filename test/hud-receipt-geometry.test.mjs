@@ -202,6 +202,31 @@ test('Swarm receipt placement reuses fresh alert reads until the alert lane move
     'each shared alert skips one pre-write read and is remeasured after the lane moves');
 });
 
+test('the alert lane height is read before the lane is written, and a settled re-place writes nothing', () => {
+  const fx = fixture({ cards: 0, captionHeight: 0, alertOwner: true });
+  const lane = fx.element('alerts', { left: 800, top: 102, width: 170, height: 64 });
+  const alerts = [0, 1].map(i => fx.element(`alert${i}`, { left: 800, top: 102 + i * 32, width: 170, height: 32 }));
+  lane.childElementCount = alerts.length;
+  lane.querySelectorAll = () => alerts;
+  lane.contains = el => el === lane || alerts.includes(el);
+  fx.context.alertsEl = lane;
+  fx.context.document.body = { classList: { contains: name => ['sf-swarm-flight', 'sf-run-flight'].includes(name) } };
+  fx.context.document.documentElement = { dataset: {}, style: { setProperty() {} } };
+  fx.flushReceiptLane();
+  const firstRead = fx.events.indexOf('read:alerts:scroll');
+  const firstWrite = fx.events.findIndex(e => e.startsWith('write:alerts:'));
+  assert.ok(firstRead >= 0 && firstWrite >= 0, 'the lane was measured and placed');
+  assert.ok(firstRead < firstWrite, 'scrollHeight is read ahead of the first lane style write');
+  // a settled re-place: same text, same width, the 250 ms memo has lapsed
+  fx.resetMeasurements();
+  fx.advanceNow(400);
+  fx.context.alertLanePlacementStale = true;
+  fx.context.receiptLanePlacementDirty = true;
+  fx.flushReceiptLane();
+  assert.deepEqual(fx.events.filter(e => e.startsWith('write:alerts:')), [], 'an unchanged lane makes no style write');
+  assert.equal(fx.reads.get('alerts:scroll'), 1, 'one height read, no second read after writes');
+});
+
 test('settled obstacles are read once across alternate bands and duplicate responsive candidates', () => {
   const fx = fixture();
   fx.freeOverlayBands(fx.slot, 720, fx.layout);
