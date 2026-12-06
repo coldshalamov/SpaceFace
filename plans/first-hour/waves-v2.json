@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-06T23:24:12.536Z",
+ "generated": "2026-12-06T23:27:12.648Z",
  "counts": {
   "jobs": 940,
   "firstHour": 612,
@@ -50,11 +50,11 @@
    "wave": 1,
    "ext": false,
    "jobs": [
+    "gameplay.boss-record",
     "audio-save.save-continue-nowait",
-    "uiflight.cut-fortify-legacy-swarm",
-    "engine.boot-chunk-split",
     "render-frame.load-session",
-    "engine.del-probe-scaffolding"
+    "uiflight.cut-fortify-legacy-swarm",
+    "content.purge-frontier-dead"
    ]
   },
   {
@@ -62,37 +62,37 @@
    "ext": false,
    "jobs": [
     "audio-save.save-physics-slice",
-    "render-frame.asset-index-build",
+    "engine.boot-chunk-split",
     "render-frame.render-interface-writers",
     "ui-screens.del-media-dead",
-    "engine.clock-fixedstep"
+    "engine.del-probe-scaffolding"
    ]
   },
   {
    "wave": 3,
    "ext": false,
    "jobs": [
-    "render-frame.asset-loader-one-retain",
     "content.pack-derived-tables",
+    "render-frame.residency-plan-core",
     "ui-screens.focus-walker",
-    "engine.check-sim-production-host"
+    "engine.clock-fixedstep"
    ]
   },
   {
    "wave": 4,
    "ext": false,
    "jobs": [
-    "render-frame.residency-plan-core",
+    "render-frame.asset-index-build",
+    "render-frame.program-cache",
     "ui-screens.style-tokens-lint",
-    "gameplay.boss-record",
-    "content.purge-frontier-dead"
+    "engine.check-sim-production-host"
    ]
   },
   {
    "wave": 5,
    "ext": false,
    "jobs": [
-    "render-frame.program-cache",
+    "render-frame.asset-loader-one-retain",
     "ui-screens.kit-helpers-one",
     "engine.three-resolve-hook",
     "render-frame.cook-lods"
@@ -3799,7 +3799,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 1,
+   "wave": 2,
    "ext": false
   },
   "uiflight.cut-travel-tape": {
@@ -3863,7 +3863,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 4,
+   "wave": 1,
    "ext": false
   },
   "gameplay.combat-weapon-table": {
@@ -4015,7 +4015,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 3,
+   "wave": 4,
    "ext": false
   },
   "engine.clock-fixedstep": {
@@ -4023,7 +4023,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 2,
+   "wave": 3,
    "ext": false
   },
   "gameplay.damage-door": {
@@ -4784,7 +4784,7 @@
    "hours": 2,
    "priority": null,
    "rank": 0,
-   "wave": 4,
+   "wave": 1,
    "ext": false
   },
   "engine.schedule-cadence-one": {
@@ -4800,7 +4800,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 2,
+   "wave": 4,
    "ext": false
   },
   "audio-save.aud-build-bake-script": {
@@ -5016,7 +5016,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 3,
+   "wave": 5,
    "ext": false
   },
   "content.sector-records-fh": {
@@ -5120,7 +5120,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 4,
+   "wave": 3,
    "ext": false
   },
   "audio-save.save-chain-fixtures": {
@@ -6616,7 +6616,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 5,
+   "wave": 4,
    "ext": false
   },
   "rc.flip-hulls": {
@@ -10984,7 +10984,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 1,
+   "wave": 2,
    "ext": false
   },
   "render-frame.critic-sky-first-hour": {

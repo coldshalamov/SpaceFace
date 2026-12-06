@@ -4569,6 +4569,38 @@
      "status": "building"
     },
     "reason": "18:27 dispatched to cloud lane 2 as its first item (it found the crash and has the T4 to prove both doors with default probe arguments)."
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.load-session",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "18:35 Claude builder (RENDER lane after program-trace-freeze)."
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.boss-record",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "18:35 Claude builder (SIM lane); movesSim: the lead re-records the six boss replays in the landing batch."
+   },
+   {
+    "op": "edit",
+    "id": "content.purge-frontier-dead",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "18:36 queued for zcode after content.pack-derived-tables (packet FH1-PURGE-FRONTIER-DEAD)."
+   },
+   {
+    "op": "edit",
+    "id": "content.pack-derived-tables",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "zcode, FH1-PACK-DERIVED-TABLES, since 17:48."
    }
   ]
  }
