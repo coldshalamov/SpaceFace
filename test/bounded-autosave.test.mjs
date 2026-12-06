@@ -919,8 +919,8 @@ test('production scheduler prefers prompt hops and never arms a 250ms idle deadl
   const source = fs.readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
   assert.match(
     source,
-    /_scheduleAutosaveWork\s*\(\s*callback\s*,\s*retry\s*=\s*false\s*\)\s*\{[\s\S]*?return setTimeout\(callback,\s*retry \? 120 : 0\);/,
-    'production autosave hops must use prompt setTimeout(0) scheduling (retry keeps 120ms backoff)',
+    /_scheduleAutosaveWork\s*\(\s*callback\s*,\s*retry\s*=\s*false\s*,\s*delayMs\s*=\s*undefined\s*\)\s*\{[\s\S]*?return setTimeout\(callback,\s*Number\.isFinite\(delayMs\) \? delayMs : \(retry \? 120 : 0\)\);/,
+    'production autosave hops must use prompt setTimeout(0) scheduling (retry keeps 120ms backoff; the calm-gate retry passes its own 1000ms delay)',
   );
   assert.doesNotMatch(
     source,

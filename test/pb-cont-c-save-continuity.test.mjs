@@ -183,7 +183,6 @@ function makeHarness({ systems = [], storage } = {}) {
   save._lastAutosaveAt = -Infinity;
   save._lastAutosavePlaytime = 0;
   save._playerDead = false;
-  save._lastPlayerCombatSimTime = -Infinity;
   save._autosavePending = null;
   save._autosaveInFlight = false;
   save._autosaveGeneration = 0;

@@ -394,10 +394,10 @@ function fmtSavedAt(value) {
 // What the autosave setting really does, in the pause brief's voice. The old line was a fixed list
 // of triggers that ignored the Autosave row: a player on 120 s was told something else, and a
 // player on Off was never warned that quitting loses the run. Off stops only the timer
-// (saveSystem.update): requestAutosave never reads the setting, so docking, jumping and finishing
-// a contract still save, and the Off line says exactly that rather than claiming nothing saves. Missing or corrupt settings read as
-// the shipped default (the save loader normalizes them to it).
-const SHIPPED_AUTOSAVE_INTERVAL_S = 120;
+// (saveSystem.update): docking, undocking, finishing a job and paying or spending 5,000 cr or more
+// still save, and the Off line says exactly that rather than claiming nothing saves. Missing or
+// corrupt settings read as the shipped default of 300 s (the save loader normalizes them to it).
+const SHIPPED_AUTOSAVE_INTERVAL_S = 300;
 
 function autosaveIntervalOf(state) {
   const gameplay = state && state.settings && state.settings.gameplay;

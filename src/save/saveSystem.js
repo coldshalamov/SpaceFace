@@ -59,6 +59,7 @@ import { restoreCombatState, restoreCombatStateSteps, serializeCombatState, reso
   resumeCeresWorkfleetAttachments, cancelPendingCeresWorkfleetAttachments, restoreCinderTowAttachment,
   ceresWorkfleetEntityRef, ceresWorkfleetRefKey, resolveCeresWorkfleetEntityRef, ceresWorkfleetHostileAttachmentOwners, ceresWorkfleetIncomingSavedOwnerIds } from '../combat/persistence.js';
 import { resolveCapitalBossRoleBinding } from '../missions/capitalBossSpawn.js';
+import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { pendingStuntBodyIds } from '../combat/stuntEvidence.js';
 import { pendingProjectileBodyIds } from '../combat/stuntProjectileEvidence.js';
 import { stationLifeSaveProjection } from '../systems/stationContactLoadBoundary.js';
@@ -222,11 +223,13 @@ export const SAVE_IMPORT_LIMITS = Object.freeze({
   maxPersistentEntities: SAVE_IMPORT_MAX_PERSISTENT_ENTITIES,
 });
 const AUTOSAVE_DEBOUNCE_MS = 10000; // ≤1 autosave write per 10s (§4.5)
-// Calm-window deferral (diagnosis §3): non-forced saves may wait out a recent player hit instead
-// of stacking capture work on a hot combat frame. Hard cap keeps a starved deferral bounded.
-const AUTOSAVE_DEFER_CALM_S = 3;      // player dealt/took damage within this sim-time window → defer
-const AUTOSAVE_DEFER_HARD_CAP_S = 60; // max sim seconds a deferred save waits before it flushes anyway
-const DEFERRABLE_AUTOSAVE_REASONS = new Set(['interval', 'trade', 'hud_layout']);
+// Autosave policy (CX-145 "Saves"): every automatic autosave, forced ones included, waits for a
+// calm second: no hostile within 1,000 world units, not mid-dock, not in a raid. A blocked job
+// retries once per second (one scan per attempt, never per frame) with no cap, so it writes at the
+// first calm second however long the fight lasts. Exit-to-menu and tab-close saves bypass this.
+const AUTOSAVE_CALM_RADIUS_WU = 1000;
+const AUTOSAVE_CALM_RETRY_MS = 1000;
+const AUTOSAVE_PAYMENT_MIN_CR = 5000; // a payment or purchase of at least this many credits saves
 const AUTOSAVE_TARGET_SLICE_MS = 8;
 const AUTOSAVE_HARD_SLICE_MS = 12;
 // Player ownership is intentionally not capped: crafted hulls, purchased modules, fabrication, and
@@ -277,7 +280,7 @@ const DEFAULT_CONTROL_SCHEME = 'helm-assist'; // R17: ship faces the cursor, A/D
 const DEFAULT_MASSLINE_RELEASE_ASSIST = 'snap';
 const DEFAULT_ORBIT_ASSIST_STRENGTH = 'standard';
 const DEFAULT_TARGET_ASSIST_STRENGTH = 'full';
-const DEFAULT_AUTOSAVE_INTERVAL_S = 120;
+const DEFAULT_AUTOSAVE_INTERVAL_S = 300; // CX-145: every 5 real minutes of flight
 const VALID_FLIGHT_MODES = new Set(['assisted', 'drift', 'newtonian']);
 const VALID_CONTROL_SCHEMES = new Set(['pilot', 'helm-assist', 'classic']);
 const VALID_MASSLINE_RELEASE_ASSISTS = new Set(['arm', 'snap', 'off']);
@@ -337,7 +340,6 @@ export const save = {
     this._lastAutosaveAt = -Infinity;  // wall-clock ms of last successful autosave (first is eligible)
     this._lastAutosavePlaytime = 0;    // meta.playtimeS at last interval autosave
     this._playerDead = false;          // set by player:death, cleared by player:respawn (autosave gate)
-    this._lastPlayerCombatSimTime = -Infinity; // sim-time of last player dealt/took damage (calm-window gate)
     this._autosavePending = null;      // accepted/coalesced job waiting beyond the current event stack
     this._autosaveInFlight = false;    // prevents forced triggers from starting concurrent writes
     this._autosaveGeneration = 0;      // invalidates stale worker/task completions
@@ -507,17 +509,7 @@ export const save = {
     // Death/respawn gate autosave (combat signals via events, not a state.player.dead field).
     bus.on('player:death', () => { this._playerDead = true; });
     bus.on('player:respawn', () => { this._playerDead = false; });
-    // Calm-window gate signal: cheapest player-involved combat recency. No centralized timestamp
-    // lives in reachable state (the player entity's lastDamageT only fires on taking damage), so a
-    // tiny listener mirrors stationBroadcast's proven combat:damage recency for dealt+took hits.
-    bus.on('combat:damage', (p) => {
-      const s = this.state;
-      if (!s || !p) return;
-      if (p.targetId === s.playerId || p.attackerId === s.playerId) {
-        this._lastPlayerCombatSimTime = Number.isFinite(s.simTime) ? s.simTime : 0;
-      }
-    });
-    const clearPlayerDeathGate = () => { this._playerDead = false; this._lastPlayerCombatSimTime = -Infinity; };
+    const clearPlayerDeathGate = () => { this._playerDead = false; };
     bus.on('save:loaded', clearPlayerDeathGate);
     bus.on('game:started', clearPlayerDeathGate);
     // runSession clears its envelope before the Exit save listener runs. Keep the live
@@ -579,22 +571,28 @@ export const save = {
     // Autosave triggers (§4.5): major progression milestones. Debounced ≤1/10s unless forced.
     bus.on('dock:docked', () => this.requestAutosave('dock'));
     bus.on('dock:undocked', () => this.requestAutosave('undock', { force: true }));
-    bus.on('sector:enter', () => this.requestAutosave('sector'));
     bus.on('jump:arrive', () => this.requestAutosave('jump', { force: true }));
-    bus.on('mission:accepted', () => this.requestAutosave('mission_accept'));
     bus.on('mission:completed', () => this.requestAutosave('mission'));
     bus.on('mission:failed', () => this.requestAutosave('mission'));
     bus.on('mission:expired', () => this.requestAutosave('mission'));
-    bus.on('economy:tradeCompleted', () => this.requestAutosave('trade'));
+    // A payment or purchase of AUTOSAVE_PAYMENT_MIN_CR or more is a checkpoint; smaller trades are not.
+    bus.on('economy:tradeCompleted', (p) => {
+      if ((Number(p && p.total) || 0) >= AUTOSAVE_PAYMENT_MIN_CR) this.requestAutosave('payment');
+    });
+    bus.on('ship:purchased', (p) => {
+      if ((Number(p && p.price) || 0) >= AUTOSAVE_PAYMENT_MIN_CR) this.requestAutosave('payment');
+    });
+    bus.on('module:purchased', (p) => {
+      if ((Number(p && p.price) || 0) >= AUTOSAVE_PAYMENT_MIN_CR) this.requestAutosave('payment');
+    });
     bus.on('story:beatAdvanced', () => this.requestAutosave('story'));
-    // HUD placement belongs to the game save (not the machine-wide profile), so keep the player's
-    // latest Ctrl-dragged layout durable even if they do not make another progression change.
+    // HUD placement is a setting (the settings store writes it); it records its journal entry for
+    // the next save but never triggers one by itself.
     bus.on('hud:layoutChanged', (payload) => {
       this.recordDirty(SAVE_JOURNAL_EVENT.PLAYER, {
         reason: 'hud_layout',
         key: payload && payload.key != null ? String(payload.key) : null,
       });
-      this.requestAutosave('hud_layout');
     });
     bus.on('player:respawn', () => this.requestAutosave('respawn', { force: true }));
     // PRO-06: leaving to the main menu is the one route that used to save NOTHING. Every other
@@ -4154,7 +4152,7 @@ export const save = {
   /**
    * PRO-06 — the last save before the game stops being the thing on screen.
    *
-   * Deliberately NOT requestAutosave(). That path is debounced, defers on the combat calm window,
+   * Deliberately NOT requestAutosave(). That path is debounced, waits for a calm second (no hostile within 1,000 WU),
    * and — decisively — bails when `state.mode !== 'flight'`, which is exactly the state the player
    * is in when they pick "back to main menu" from the pause screen (mode 'paused'). Routing the
    * exit through it would have reproduced the bug it is meant to fix.
@@ -4203,10 +4201,10 @@ export const save = {
     if (this._playerDead) return false; // death/respawn pending (combat signals via events)
     const pending = this._autosavePending;
     if (pending || this._autosaveInFlight) {
-      // A forced checkpoint (dock/jump/respawn) must not be swallowed by a non-forced job waiting
-      // out the combat calm window — promote the pending job in place. Object identity is what the
-      // flush chain checks, so the promoted job rides the already-scheduled hop and the force flag
-      // short-circuits the deferral gate on that hop.
+      // A forced checkpoint (undock/jump/respawn) must not be swallowed by a non-forced job waiting
+      // for a calm second: promote the pending job in place. Object identity is what the flush
+      // chain checks, so the promoted job rides the already-scheduled hop. Force never skips the
+      // calm gate; it only skips the debounce and wins this promotion.
       if (pending && !pending.force && options.force && !this._autosaveInFlight) {
         pending.force = true;
         pending.reason = _reason || pending.reason;
@@ -4249,10 +4247,44 @@ export const save = {
    * Prefer a prompt macrotask (setTimeout 0). Do NOT use requestIdleCallback with a 250ms timeout:
    * under crowded-flight main-thread pressure idle never arrives, so each hop starves for the full
    * deadline (~32 encode keys × 250ms can exceed SAVE_WORKER_TIMEOUT_MS and the perf sample window).
-   * Retry (jump/pause busy) still backs off so we do not spin while the gate is closed.
+   * Retry (jump/pause busy) still backs off so we do not spin while the gate is closed; a calm-gate
+   * retry passes its own delay (AUTOSAVE_CALM_RETRY_MS) so the hostile scan runs once per second.
    */
-  _scheduleAutosaveWork(callback, retry = false) {
-    return setTimeout(callback, retry ? 120 : 0);
+  _scheduleAutosaveWork(callback, retry = false, delayMs = undefined) {
+    return setTimeout(callback, Number.isFinite(delayMs) ? delayMs : (retry ? 120 : 0));
+  },
+
+  /**
+   * Calm gate for every automatic autosave: { ok, why }. Cheapest checks first, then ONE pass over
+   * the entities (no allocation) for a live hostile ship or drone within AUTOSAVE_CALM_RADIUS_WU.
+   * Never throws: partial hosts (no player, no entity table) read as calm so a forced job still runs.
+   */
+  _autosaveCalm() {
+    const state = this.state;
+    if (!state) return { ok: true, why: null };
+    const phase = state.dockingCorridor && state.dockingCorridor.phase;
+    if (phase === 'corridor' || phase === 'capture') return { ok: false, why: 'mid_dock' };
+    const ob = state.onboarding;
+    if (ob && ob.raid && ob.raid.active && !ob.finished) return { ok: false, why: 'raid' };
+    if (!this._hasPlayerEntity() || !state.entities || typeof state.entities.values !== 'function') {
+      return { ok: true, why: null };
+    }
+    const player = state.entities.get(state.playerId);
+    const pos = player && player.pos;
+    if (!pos) return { ok: true, why: null };
+    const px = pos.x;
+    const pz = pos.z;
+    const limit = AUTOSAVE_CALM_RADIUS_WU * AUTOSAVE_CALM_RADIUS_WU;
+    const playerId = state.playerId;
+    for (const e of state.entities.values()) {
+      if (!e || e.id === playerId || e.alive === false || !e.pos) continue;
+      if (e.type !== 'ship' && e.type !== 'drone') continue;
+      const dx = e.pos.x - px;
+      const dz = e.pos.z - pz;
+      if (dx * dx + dz * dz > limit) continue;
+      if (isHostileToPlayer(e, player.team, state)) return { ok: false, why: 'hostile' };
+    }
+    return { ok: true, why: null };
   },
 
   _flushAutosave(job) {
@@ -4273,18 +4305,10 @@ export const save = {
       return false;
     }
 
-    // Calm-window deferral (diagnosis §3): non-forced interval/trade/hud_layout saves wait out a
-    // recent player-involved hit instead of stacking capture work on a hot combat frame. Forced and
-    // mission saves keep today's timing; the hard cap guarantees a starved deferral still flushes.
-    if (!job.force && DEFERRABLE_AUTOSAVE_REASONS.has(job.reason)) {
-      const nowSim = Number.isFinite(state.simTime) ? state.simTime : 0;
-      const lastCombat = Number.isFinite(this._lastPlayerCombatSimTime) ? this._lastPlayerCombatSimTime : -Infinity;
-      const sinceCombat = nowSim - lastCombat;
-      const sinceRequest = nowSim - (job.requestedSimTime || 0);
-      if (sinceCombat < AUTOSAVE_DEFER_CALM_S && sinceRequest < AUTOSAVE_DEFER_HARD_CAP_S) {
-        this._scheduleAutosaveWork(() => this._flushAutosave(job), true);
-        return false;
-      }
+    // Calm gate: every automatic autosave (forced ones too) waits for a calm second.
+    if (!this._autosaveCalm().ok) {
+      this._scheduleAutosaveWork(() => this._flushAutosave(job), true, AUTOSAVE_CALM_RETRY_MS);
+      return false;
     }
 
     this._autosavePending = null;
@@ -4643,7 +4667,6 @@ export const save = {
     this._autosaveGeneration = (Number.isSafeInteger(this._autosaveGeneration)
       ? this._autosaveGeneration : 0) + 1;
     this._autosavePending = null;
-    this._lastPlayerCombatSimTime = -Infinity;
     if (this._dirtyJournal) {
       if (typeof this._dirtyJournal.reset === 'function') this._dirtyJournal.reset();
       else if (typeof this._dirtyJournal.clear === 'function') this._dirtyJournal.clear();
