@@ -70,6 +70,8 @@ test('the doors are the composition at every size, and the lab verbs are hidden 
   assert.match(MENU, /for \(const li of aside\.children\) li\.hidden = !labOpen;/);
   assert.match(MENU, /import \{ SF_DEV, devSurfacesOpen \} from '\.\.\/\.\.\/core\/devMode\.js';/,
     'the one dev predicate lives in devMode.js; the title reads it from there');
+  assert.match(MENU, /let aside = null;\s*if \(SF_DEV\) \{[\s\S]*?aside = words\(asideItems, [\s\S]*?stage\.appendChild\(aside\);\s*\}\s*injectOrreryScreens\(\);/,
+    'the player build never builds the practice row; the dev switch only shows it');
   // The literals are split so the done-condition grep for the retired names prints nothing.
   assert.doesNotMatch(MENU, new RegExp('titleLab' + 'Open|TITLE_LAB' + '_ACTIONS'),
     'the predicate moved to devMode.js and left nothing behind');

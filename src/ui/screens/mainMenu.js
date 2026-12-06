@@ -591,17 +591,6 @@ export const mainMenuScreen = {
       ...(action === 'newGame' ? { sub: ADVENTURE_DOOR_GLOSS } : {}),
       ...(action === 'quit' ? { danger: true } : {}),
     }));
-    // The lab row: practice and test surfaces, not finished player modes. Built so the code that
-    // reaches them keeps its hooks, but every one of them stays hidden unless the dev switch is on
-    // (devSurfacesOpen). "Archive" opens the Codex on its Archive tab (the authored intro reels).
-    const asideItems = [
-      { action: 'swarmSetup', label: 'Customize Swarm', sub: MENU_MODE_GLOSSES.crucible },
-      { action: 'archive', label: 'Archive', sub: MENU_MODE_GLOSSES.archive },
-      { action: 'circuits', label: 'Circuits', sub: MENU_MODE_GLOSSES.circuits },
-      { action: 'sandbox', label: 'Sandbox', sub: MENU_MODE_GLOSSES.sandbox },
-      { action: 'physics', label: 'Physics challenges', sub: MENU_MODE_GLOSSES.physics },
-    ];
-
     // The decorative legend rail is gone (2026-09-22). It was a 64x787 nine-slice plate whose only
     // job was to stand beside the verbs; the bench measured it as painted and empty, and in the
     // picture it read as a black bar somebody forgot to fill. Every menu item now carries its own
@@ -618,18 +607,32 @@ export const mainMenuScreen = {
     // the column recedes. This replaces the gold rectangle that read as a browser focus ring.
     stage.appendChild(list);
 
-    // The lab row (dev switch only) sits under the small row in the same quiet substance.
-    const aside = words(asideItems, {
-      ariaLabel: 'Practice and test modes',
-      system: 'light',
-      row: true,
-      onPick: (action) => this._pick(ctx, action),
-    });
-    aside.classList.add('of-title-aside');
-    const labOpen = devSurfacesOpen();
-    aside.hidden = !labOpen;
-    for (const li of aside.children) li.hidden = !labOpen;
-    stage.appendChild(aside);
+    // The lab row (SF_DEV only): practice and test surfaces, not finished player modes. A player
+    // build never builds the row at all — no hidden lab buttons in the title DOM. A dev build keeps
+    // it hidden until the dev switch asks (devSurfacesOpen: ?titleLab=1). "Archive" opens the Codex
+    // on its Archive tab (the authored intro reels).
+    let aside = null;
+    if (SF_DEV) {
+      const asideItems = [
+        { action: 'swarmSetup', label: 'Customize Swarm', sub: MENU_MODE_GLOSSES.crucible },
+        { action: 'archive', label: 'Archive', sub: MENU_MODE_GLOSSES.archive },
+        { action: 'circuits', label: 'Circuits', sub: MENU_MODE_GLOSSES.circuits },
+        { action: 'sandbox', label: 'Sandbox', sub: MENU_MODE_GLOSSES.sandbox },
+        { action: 'physics', label: 'Physics challenges', sub: MENU_MODE_GLOSSES.physics },
+      ];
+      // The lab row sits under the small row in the same quiet substance.
+      aside = words(asideItems, {
+        ariaLabel: 'Practice and test modes',
+        system: 'light',
+        row: true,
+        onPick: (action) => this._pick(ctx, action),
+      });
+      aside.classList.add('of-title-aside');
+      const labOpen = devSurfacesOpen();
+      aside.hidden = !labOpen;
+      for (const li of aside.children) li.hidden = !labOpen;
+      stage.appendChild(aside);
+    }
     injectOrreryScreens();
     injectTitleDoorsLayouts();
     // TITLE-02: one composition at every size — two doors, a small row, the fine line. The dial is
@@ -936,17 +939,24 @@ export const mainMenuScreen = {
   _menuInputs(ctx) {
     const sys = ctx.registry && ctx.registry.get && ctx.registry.get('save');
     const syncPending = !!(sys && typeof sys.isSharedStoreSyncPending === 'function' && sys.isSharedStoreSyncPending());
-    return [
+    const inputs = [
       syncPending ? '1' : '0',
       screenReady(ctx, 'newGame') ? '1' : '0',
       screenReady(ctx, 'saveLoad') ? '1' : '0',
       screenReady(ctx, 'settings') ? '1' : '0',
       screenReady(ctx, 'help') ? '1' : '0',
-      screenReady(ctx, 'sandbox') ? '1' : '0',
-      screenReady(ctx, 'raceBoard') ? '1' : '0',
-      screenReady(ctx, 'physicsVenues') ? '1' : '0',
-      screenReady(ctx, 'crucible') ? '1' : '0',
-    ].join('');
+    ];
+    if (SF_DEV) {
+      // The dev-only lab buttons re-render when their screens register. A player build registers
+      // none of them, so the terms would be three dead lookups on every refresh.
+      inputs.push(
+        screenReady(ctx, 'sandbox') ? '1' : '0',
+        screenReady(ctx, 'raceBoard') ? '1' : '0',
+        screenReady(ctx, 'physicsVenues') ? '1' : '0',
+      );
+    }
+    inputs.push(screenReady(ctx, 'crucible') ? '1' : '0');
+    return inputs.join('');
   },
 
   // TITLE-01: the doors and the small row. The Adventure door is New Game for a new player and Continue when a
