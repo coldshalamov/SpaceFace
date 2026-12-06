@@ -4601,6 +4601,43 @@
      "status": "building"
     },
     "reason": "zcode, FH1-PACK-DERIVED-TABLES, since 17:48."
+   },
+   {
+    "op": "edit",
+    "id": "content.pack-derived-tables",
+    "fields": {
+     "status": "landed",
+     "landedIn": "f28e116d4d2 7c987e43d02 3adbf16930f b24a9ad7e17 e8f22eebeea",
+     "intentAppend": "LEAD 18:45: landed by zcode, 15 frozen column tables in the four owner files, 84 readers moved, guard test test/derived-tables.test.mjs; check:sim exact. Left: the SECTORS plain-row copies and contentManifest ENEMY_TYPES copy, carried to content.pack-sector-index."
+    },
+    "reason": "landed 18:45, verified sim exact + derived-tables tests green"
+   },
+   {
+    "op": "add",
+    "id": "content.pack-sector-index",
+    "job": {
+     "title": "One SECTOR_BY_ID: delete the ~48 private SECTORS row maps",
+     "lane": "ASSETS",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 2,
+     "movesSim": false,
+     "dependsOn": [
+      "content.pack-derived-tables"
+     ],
+     "files": [
+      "src/data/sectors.js",
+      "src/data/contentManifest.js",
+      "test/derived-tables.test.mjs",
+      "every src file listed by git grep -n \"new Map(SECTORS.map\" -- src"
+     ],
+     "systems": "content.pack",
+     "checklist": "Consistency / standards",
+     "sourceDomain": "content",
+     "sweep": true,
+     "intent": "sectors.js exports one frozen SECTOR_BY_ID beside SECTOR_NAME_BY_ID (frozenIndex, row order); every private new Map(SECTORS.map(...)) row copy and SECTORS.find-by-id site imports it instead (git grep is the list; about 48). contentManifest.js drops its private ENEMY_TYPES row copy for ENEMY_BY_ID now that the jump-sector loader has landed. The derived-tables guard test stops allowing SECTORS loop copies and drops the contentManifest allowlist entry. Nothing on screen changes; check:sim exact."
+    },
+    "reason": "zcode receipt 18:45: the sector row index was left for an accessor job that does not exist"
    }
   ]
  }

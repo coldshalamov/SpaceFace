@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-06T23:27:12.648Z",
+ "generated": "2026-12-06T23:44:04.186Z",
  "counts": {
   "jobs": 940,
   "firstHour": 612,
@@ -33,12 +33,13 @@
    "render-frame.startup-ceilings-delete",
    "render-frame.jump-sector-load",
    "engine.adventure-sim-early",
-   "audio-save.save-autosave-constants"
+   "audio-save.save-autosave-constants",
+   "content.pack-derived-tables"
   ]
  },
  "rankCounts": [
-  470,
-  128,
+  469,
+  129,
   0,
   14
  ],
@@ -72,7 +73,7 @@
    "wave": 3,
    "ext": false,
    "jobs": [
-    "content.pack-derived-tables",
+    "render-frame.asset-index-build",
     "render-frame.residency-plan-core",
     "ui-screens.focus-walker",
     "engine.clock-fixedstep"
@@ -82,20 +83,20 @@
    "wave": 4,
    "ext": false,
    "jobs": [
-    "render-frame.asset-index-build",
-    "render-frame.program-cache",
+    "render-frame.asset-loader-one-retain",
     "ui-screens.style-tokens-lint",
-    "engine.check-sim-production-host"
+    "engine.check-sim-production-host",
+    "render-frame.cook-lods"
    ]
   },
   {
    "wave": 5,
    "ext": false,
    "jobs": [
-    "render-frame.asset-loader-one-retain",
+    "render-frame.program-cache",
     "ui-screens.kit-helpers-one",
     "engine.three-resolve-hook",
-    "render-frame.cook-lods"
+    "ui-screens.title-recompose-art"
    ]
   },
   {
@@ -105,7 +106,7 @@
     "render-frame.swarm-load",
     "ui-screens.settings-first-hour-fixes",
     "engine.frame-clock-grow",
-    "ui-screens.title-recompose-art"
+    "content.pack-sector-index"
    ]
   },
   {
@@ -3663,7 +3664,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 6,
+   "wave": 5,
    "ext": false
   },
   "ui-screens.settings-first-hour-fixes": {
@@ -4800,7 +4801,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 4,
+   "wave": 3,
    "ext": false
   },
   "audio-save.aud-build-bake-script": {
@@ -4816,7 +4817,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 5,
+   "wave": 4,
    "ext": false
   },
   "ui-screens.again-fresh-seed": {
@@ -5016,7 +5017,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 5,
+   "wave": 4,
    "ext": false
   },
   "content.sector-records-fh": {
@@ -6616,7 +6617,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 4,
+   "wave": 5,
    "ext": false
   },
   "rc.flip-hulls": {
@@ -11051,12 +11052,12 @@
    "wave": 184,
    "ext": false
   },
-  "content.pack-derived-tables": {
+  "content.pack-sector-index": {
    "lane": "ASSETS",
-   "hours": 3,
-   "priority": "P2",
-   "rank": 0,
-   "wave": 3,
+   "hours": 2,
+   "priority": null,
+   "rank": 1,
+   "wave": 6,
    "ext": false
   }
  },
@@ -11112,11 +11113,11 @@
   {
    "lane": "ASSETS",
    "jobs": 35,
-   "hours": 106.5,
+   "hours": 105.5,
    "chain": 222.5,
    "rk": [
-    22,
-    13,
+    21,
+    14,
     0,
     0
    ]
