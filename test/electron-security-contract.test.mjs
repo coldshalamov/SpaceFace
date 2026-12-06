@@ -49,6 +49,8 @@ test('packaged Electron includes only production shell entry points', () => {
     'scripts/lib/gameServer.cjs',
     'scripts/lib/electronLaunchProtocol.cjs',
     'scripts/lib/playerSaveStore.cjs',
+    'scripts/lib/playerPresence.cjs',
+    'scripts/lib/processScheduling.cjs',
     'scripts/lib/userContentStore.cjs',
     'scripts/lib/staticCachePolicy.cjs',
     'package.json',
@@ -92,7 +94,7 @@ test('sandboxed preload remains a one-way lifecycle subscription', () => {
   )].map(([, method, argument]) => [method, argument.trim()]);
   // The documented quit channel (fire-and-forget) plus request-response queries: build identity, Steam status and
   // achievement unlock (known id only), workshop status / publish (a mod id string, <= 80 chars; the shell resolves the
-  // directory) / sync, perf metrics, the window mode get/set (the sender's own window, three allowed words,
+  // directory) / sync, perf metrics, hitch reports (save: a hitch-*.json basename into the shell-owned hitch-reports folder, 32 MB cap; list: that folder only), the window mode get/set (the sender's own window, three allowed words,
   // validated again by applyWindowMode), and save-clip (basename only, .gif/.mp4, 24 MB cap, destination chosen by
   // the player in a native save dialog). Every channel is a named constant; any new one must be added here on review.
   assert.deepEqual(outboundIpcCalls, [
@@ -106,6 +108,8 @@ test('sandboxed preload remains a one-way lifecycle subscription', () => {
     ['invoke', 'SHELL_WORKSHOP_PUBLISH_CHANNEL'],
     ['invoke', 'SHELL_WORKSHOP_SYNC_CHANNEL'],
     ['invoke', 'SHELL_PERF_METRICS_CHANNEL'],
+    ['invoke', 'SHELL_SAVE_HITCH_REPORT_CHANNEL'],
+    ['invoke', 'SHELL_LIST_HITCH_REPORTS_CHANNEL'],
     ['invoke', 'SHELL_WINDOW_MODE_GET'],
     ['invoke', 'SHELL_WINDOW_MODE_SET'],
     ['send', 'SHELL_QUIT_CHANNEL'],

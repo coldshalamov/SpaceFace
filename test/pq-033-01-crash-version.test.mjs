@@ -254,6 +254,7 @@ async function loadMainWithCrashReporter({ isPackaged = false, isolatedEvidence 
   const app = emitter({
     isPackaged,
     commandLine: { appendSwitch() {} },
+    disableHardwareAcceleration() {},
     getVersion() { return leftoverVersion; },
     getPath(name) { return paths[name] || path.join(tmpRoot, `.electron-${name}`); },
     setPath(name, value) { paths[name] = value; },

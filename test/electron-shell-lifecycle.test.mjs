@@ -130,6 +130,7 @@ async function loadMain({
   const app = emitter({
     isPackaged: updateDialogResponse !== null,
     commandLine: { appendSwitch() {} },
+    disableHardwareAcceleration() {},
     getPath(name) { return path.join(SHELL_TMP, `.electron-${name}`); },
     setPath(name, value) { this.pathSets.push([name, value]); },
     getVersion() { return '0.0.0-test'; },
