@@ -2,7 +2,7 @@ import { ashCacheAccessRecord } from '../story/campaign47a/ashCacheAccess.js';
 // The shared pure refusal selector used by UI docking commands, the denial banner and
 // harbor service readouts. This extraction keeps the shipped station/faction rules unchanged.
 import { dockDenyReason } from '../data/dockDeny.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 import { stationGrudgeRefusal } from '../economy/stationConditions.js';
 
 /** Human label for a station (entity data name, else de-prefixed id). */
@@ -48,7 +48,7 @@ export function resolveDockDeny(state, stationRef) {
   if (!station) return null;
 
   const factionId = station.factionId || null;
-  const meta = FACTION_META.find((f) => f && f.id === factionId) || null;
+  const meta = FACTION_BY_ID.get(factionId) || null;
   const rep = state && state.factions && factionId && state.factions[factionId]
     ? state.factions[factionId].rep : undefined;
   // ALWAYS pass factionMeta (flavored voice wins); carry live rep for the minRep gate.

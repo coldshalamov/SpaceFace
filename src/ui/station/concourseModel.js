@@ -2,7 +2,7 @@
 // Reads live state without mutating simulation, RNG, or DOM.
 
 import { SECTORS } from '../../data/sectors.js';
-import { FACTION_META } from '../../data/factions.js';
+import { FACTION_BY_ID } from '../../data/factions.js';
 import { COMMODITIES } from '../../data/commodities.js';
 import { SHIPS } from '../../data/ships.js';
 import { WEAPONS } from '../../data/weapons.js';
@@ -29,7 +29,6 @@ for (const sector of SECTORS) {
     STATION_BY_ID.set(station.id, { station, sector });
   }
 }
-const FACTION_BY_ID = new Map(FACTION_META.map((f) => [f.id, f]));
 const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 
 const FALLBACK_NOTES = Object.freeze({

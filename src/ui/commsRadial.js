@@ -27,14 +27,13 @@ import { crestSvg } from './orrery/crests.js';
 import { dpIcon } from './deckplate/icons.js';
 import { injectCommsLayouts } from './orrery/commsLayouts.js';
 import { injectFlightRadialsLayouts, syncRadialOwnsFrame } from './orrery/flight-radialsLayouts.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID as FACTION_META_BY_ID } from '../data/factions.js';
 import { tierFor, factionStandingGuidance } from './factionStanding.js';
 import { resolveEntity } from './entityResolver.js';
 import { promptAnswerKey, promptAnswerSlot } from '../data/inputContexts.js';
 
 const MODULE_BY_ID = new Map(MODULES.map((row) => [row.id, row]));
 const SHIP_BY_ID = new Map(SHIPS.map((row) => [row.id, row]));
-const FACTION_META_BY_ID = new Map(FACTION_META.map((row) => [row.id, row]));
 
 
 const ACTION_ICON = Object.freeze({

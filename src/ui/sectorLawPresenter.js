@@ -2,7 +2,7 @@
 //
 // Read-only over simulation state. The lawSecurity system remains the sole incident/AI authority;
 // this module renders its public events and the shared sectorLawProfile contract using sim time.
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 import { SECTORS } from '../data/sectors.js';
 import { sectorLawProfile } from './securityReadout.js';
 import { INK_SHADOW } from './hudBrackets.js';
@@ -64,7 +64,6 @@ export function stepLawHud(active, input, now) {
     line: '',
   };
 }
-const FACTION_BY_ID = new Map(FACTION_META.map((f) => [f.id, f]));
 
 function entityById(state, id) {
   if (!state || id == null) return null;

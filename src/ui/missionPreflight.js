@@ -1,6 +1,6 @@
 import { COMMODITIES } from '../data/commodities.js';
 import { commodityDisplayName } from './commodityNames.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 import {
   MISSION_TUNING,
   ONE_LOAD_CARGO_TYPES,
@@ -31,7 +31,6 @@ import { counted } from './numberFormat.js';
 
 
 const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
-const FACTION_BY_ID = new Map(FACTION_META.map((f) => [f.id, f]));
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const STATION_SECTOR_BY_ID = new Map();
 const STATION_BY_ID = new Map();

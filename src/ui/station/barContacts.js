@@ -29,7 +29,7 @@ import { lastShiftLocalReport } from '../../data/lastShift.js';
 import { ILEX_ARK } from '../../data/ilexArk.js';
 import { ilexGreenhouseFor, ilexGreenhouseReply } from '../../data/ilexGreenhouse.js';
 import { SORI_COMPARISON_CONTACT_ID, soriComparisonContact, soriComparisonReply } from '../../data/soriComparisonReturn.js';
-import { FACTION_META } from '../../data/factions.js';
+import { FACTION_BY_ID } from '../../data/factions.js';
 import { BINDINGS } from '../bindings.js';
 import { SECTORS, surveyDataPrice } from '../../data/sectors.js';
 import { COMMODITIES }  from '../../data/commodities.js';
@@ -91,7 +91,6 @@ import { pluralWord } from '../numberFormat.js';
 
 /* ── lookup tables ──────────────────────────────────────────────────── */
 
-const FACTION_BY_ID   = new Map(FACTION_META.map(f => [f.id, f]));
 const SECTOR_BY_ID    = new Map(SECTORS.map(s => [s.id, s]));
 const COMMODITY_BY_ID = new Map(COMMODITIES.map(c => [c.id, c]));
 

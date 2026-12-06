@@ -1,9 +1,8 @@
 // Contact portrait mounting — authored contact images with procedural canvas fallback.
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 import { portraitAssetForContact } from '../data/portraits.js';
 import { localPortraitForContact } from '../data/localPortraits.js';
 
-const FACTION_BY_ID = new Map(FACTION_META.map((f) => [f.id, f]));
 
 function fnvHash(s) {
   let h = 2166136261 >>> 0;

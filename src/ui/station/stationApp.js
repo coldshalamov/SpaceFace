@@ -19,7 +19,7 @@ import { createCommandDock } from './dock.js';
 import { mountLawFineDesk } from './lawFineDesk.js';
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
 import { el } from '../kit/index.js';
-import { isPhoneLayout } from '../../systems/mobile/model.js';
+import { isPhoneLayout } from '../phoneLayout.js';
 import { disabledServiceWhy, disabledVitalActHtml, factionPresenceServiceRows, runFactionPresenceDockAction } from './serviceQuotes.js';
 import { decantQuote } from '../../systems/stationServices.js';
 import { localizeText } from '../../localization/sourceText.js';
@@ -40,7 +40,7 @@ import { createConcourseScreen } from './screens/concourse.js';
 import { buildServiceBundle } from './concourseModel.js';
 import { SECTORS } from '../../data/sectors.js';
 import { stationInfoFor } from '../../systems/missions.js';
-import { FACTION_META } from '../../data/factions.js';
+import { FACTION_BY_ID as FACTION_REC } from '../../data/factions.js';
 import { COMMODITIES } from '../../data/commodities.js';
 import { escapeHtml } from '../comms.js';
 import { entitySpanHtml, decorateEntityNode } from '../entityResolver.js';
@@ -85,7 +85,6 @@ export function stationReceiptOverlapsControls(receiptRect, controls) {
 
 const STATION_REC = new Map();
 for (const sec of SECTORS) for (const s of (sec.stations || [])) STATION_REC.set(s.id, { station: s, sector: sec });
-const FACTION_REC = new Map(FACTION_META.map((f) => [f.id, f]));
 const CMDTY_NAME = new Map(COMMODITIES.map((c) => [c.id, c.name]));
 const CMDTY_REC = new Map(COMMODITIES.map((c) => [c.id, c]));
 function titleCaseWords(v) { return String(v || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()); }

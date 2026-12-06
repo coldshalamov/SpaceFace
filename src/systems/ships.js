@@ -67,7 +67,7 @@ import {
 } from '../combat/hullScars.js';
 import { cleanShipName, hullNameForOwnedShip } from '../data/hullIdentity.js';
 import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned } from '../data/swarmCrossover.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { hash32 } from '../core/rng.js';
 import { applySwarmWeaponLevels } from '../data/swarmWeaponLevels.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
@@ -166,7 +166,7 @@ export function exclusivityRepMet(exclusivity, factions) {
 /** The standing sentence a rep-locked def refuses with, or null when it cannot name one. */
 export function exclusivityLockLabel(exclusivity) {
   if (!exclusivity || typeof exclusivity !== 'object') return null;
-  const meta = FACTION_META.find((f) => f && f.id === exclusivity.factionId);
+  const meta = FACTION_BY_ID.get(exclusivity.factionId);
   const name = (meta && (meta.name || meta.short)) || 'its faction';
   return 'Requires Allied — ' + name;
 }

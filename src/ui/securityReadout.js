@@ -21,10 +21,9 @@
 
 import { sectorSignalFor } from '../systems/sectorSim.js';
 import { SECTORS } from '../data/sectors.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
-const FACTION_BY_ID = new Map(FACTION_META.map((f) => [f.id, f]));
 const RECOGNIZED_LAW = new Set(['faction_scn', 'faction_mts', 'faction_dmc', 'faction_free']);
 
 /** Four player-facing jurisdiction bands, shared by sector entry and the unified map inspector. */

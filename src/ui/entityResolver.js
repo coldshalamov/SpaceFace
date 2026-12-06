@@ -17,7 +17,7 @@
 // imports Three.js. `route` names where the player can go to ACT on the entity — it is a request,
 // not a navigation; entityLinks.js is what honours it.
 
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { FACTION_DOCTRINES } from '../data/factionDoctrines.js';
 import { conductFor, conductLine, deriveConductStance } from '../data/factionConduct.js';
 import { COMMODITIES, COMMODITY_FLAVOR } from '../data/commodities.js';
@@ -37,7 +37,6 @@ export const ENTITY_TYPES = Object.freeze([
 ]);
 
 // ── indexes (built once; the data modules are frozen catalogues) ───────────────────────────────
-const FACTION_BY_ID = new Map(FACTION_META.map((f) => [f.id, f]));
 const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));

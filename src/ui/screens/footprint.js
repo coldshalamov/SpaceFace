@@ -11,7 +11,7 @@
 // Reads state.provenance.chains / openIncidents, state.player.heat, heatZone and bounty; emits intents only
 // (heat is the heat system's single writer; credits the economy's; standing the factions').
 
-import { FACTION_META } from '../../data/factions.js';
+import { FACTION_BY_ID } from '../../data/factions.js';
 import { TITLES } from '../../data/titles.js';
 import { REP_REASON_LABELS } from '../../data/repReasons.js';
 import { bribeCost } from '../../systems/factions.js';
@@ -36,7 +36,6 @@ import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 /** The bounty's produced token (assets/ui/generated/footprint/manifest.json); a chain carries its power's crest. */
 const BOUNTY_SEAL = new URL('../../../assets/ui/generated/footprint/bounty_seal.webp', import.meta.url).href;
 
-const FACTION_BY_ID = new Map(FACTION_META.map((entry) => [entry.id, entry]));
 const TITLE_BY_ID = new Map(TITLES.map((entry) => [entry.id, entry]));
 
 // Sentence case in the DOM (the layout sets the display word in caps). The `fp-display--*` tone classes

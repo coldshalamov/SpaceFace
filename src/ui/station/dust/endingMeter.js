@@ -22,7 +22,7 @@ import {
 } from '../../../story/endings/endingDefs.js';
 import { readLifeLedger } from '../../../story/endings/lifeLedger.js';
 import { integerText } from '../../../story/endings/value.js';
-import { FACTION_META } from '../../../data/factions.js';
+import { FACTION_META, FACTION_BY_ID } from '../../../data/factions.js';
 import { shouldHideOwnRepDelta } from '../../../story/endings/publicIdentity.js';
 
 const STYLE_ID = 'sf-dust-ending-meter';
@@ -36,7 +36,7 @@ const BRANCH_LABELS = Object.freeze({
 });
 
 function factionShort(factionId) {
-  const meta = FACTION_META.find((f) => f && f.id === factionId);
+  const meta = FACTION_BY_ID.get(factionId);
   return (meta && (meta.short || meta.name)) || factionId;
 }
 

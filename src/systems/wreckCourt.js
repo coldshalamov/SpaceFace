@@ -9,7 +9,7 @@ import { DT, ageFromTemperature, temperatureFromAge, bodyVisible, backIntegrateP
 import { WRECK_COURT_PLACES } from '../data/wreckCourt/places.js';
 import { hash32 } from '../core/rng.js';
 import { WEAPONS } from '../data/weapons.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import {
   ballisticFit,
@@ -919,7 +919,7 @@ export function createWreckCourtSystem() {
       const dx = p.approach?.x ?? target.pos.x - shooter.pos.x, dz = p.approach?.z ?? target.pos.z - shooter.pos.z;
       const length = Math.hypot(dx, dz);
       if (!(length > 0)) return;
-      const faction = FACTION_META.find(f => f.id === shooter.factionId);
+      const faction = FACTION_BY_ID.get(shooter.factionId);
       const name = shooter.data?.name || shooter.data?.ai?.name || faction?.name || 'The rival ship';
       body.claimShot = { at: state.simTime, accusedId: shooter.id, factionId: shooter.factionId, name,
         weaponName: weapon.name, x: target.pos.x, z: target.pos.z, vx: dx / length * weapon.projSpeed, vz: dz / length * weapon.projSpeed };

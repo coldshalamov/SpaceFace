@@ -27,7 +27,7 @@ import { SECTORS } from '../data/sectors.js';
 import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
 import { zonesForSector } from '../data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 import { SHIPS } from '../data/ships.js';
 import { FRONTIER_MODULES } from '../data/factions/free.js';
 import { isShortageGateRepair } from '../data/economyContractTemplates.js';
@@ -46,7 +46,6 @@ export const TYPE_BY_ID = new Map(MISSION_TYPES.map((t) => [t.type, t]));
 // Offer-mix arrays are ordered to match MISSION_TYPES; remember that order for weighted picks.
 export const TYPE_ORDER = MISSION_TYPES.map((t) => t.type);
 export const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
-export const FACTION_BY_ID = new Map(FACTION_META.map((f) => [f.id, f]));
 export const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 
 // station id → mission-board identity resolved from the SECTORS graph. Physical `type` remains

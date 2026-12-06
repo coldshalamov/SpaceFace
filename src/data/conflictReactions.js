@@ -4,7 +4,7 @@
 // this module only selects and formats one existing flavor row without advancing shared RNG.
 
 import { hash32 } from '../core/rng.js';
-import { FACTION_META } from './factions.js';
+import { FACTION_BY_ID } from './factions.js';
 import { SECTORS } from './sectors.js';
 import { FLAVOR_PACKS } from './flavor/index.generated.js';
 
@@ -80,7 +80,6 @@ const STATION_FACTION_BY_ID = (() => {
   return map;
 })();
 
-const FACTION_BY_ID = new Map(FACTION_META.map((faction) => [faction.id, faction]));
 const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 const EMPTY_ENTRIES = Object.freeze([]);
 const ENTRIES_BY_SURFACE = Object.freeze(Object.fromEntries(

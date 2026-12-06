@@ -5,7 +5,7 @@
 // Read-only rep standings. Reputation is [-1000, +1000] with 9 tiers (ARCHITECTURE §0.9).
 // Reads state.factions[id].rep; the factions system is the sole writer (§0.6). Falls back to the
 // NEW_GAME starting reps and FACTION_META when state.factions hasn't been populated yet (stub).
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 import { MISSION_STANDING_LADDER } from '../data/missions.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { repReasonLabel } from '../data/repReasons.js';
@@ -25,7 +25,6 @@ const TIERS = [
 
 const AGGRO_THRESHOLD = -150;
 const REP_CAP = 1000;
-const FACTION_BY_ID = new Map(FACTION_META.map((f) => [f.id, f]));
 
 export const FACTION_TIERS = TIERS;
 export const FACTION_AGGRO_THRESHOLD = AGGRO_THRESHOLD;

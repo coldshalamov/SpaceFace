@@ -40,7 +40,7 @@ import {
   reactionForSpill,
 } from '../data/cargoIdentity.js';
 import { contactGrammarFor } from '../data/factionContactGrammar.js';
-import { FACTION_META, LAWFUL_STATION_FACTIONS } from '../data/factions.js';
+import { FACTION_META, LAWFUL_STATION_FACTIONS, FACTION_BY_ID } from '../data/factions.js';
 import { deedLine } from '../data/deedPhrases.js';
 import { DEED_KINDS, markTold, peekDeedRecord, pickDeedToTell, standingWith } from './deedRecord.js';
 import { markHaulerRescueThanked, rememberHaulerRescue, unreadHaulerRescue } from './moralMemory.js';
@@ -2731,7 +2731,7 @@ export const barkDirector = {
     // A reload can rewind the sim clock: a stamp from the future is stale, never a gag.
     if (Number.isFinite(last) && now >= last && now - last < STATION_PA_COOLDOWN_S) return null;
     const factionId = factionFor(station);
-    const meta = FACTION_META.find((f) => f && f.id === factionId) || null;
+    const meta = FACTION_BY_ID.get(factionId) || null;
     const register = meta && meta.personality === 'lawful' ? 'dock_control' : 'yardmaster';
     const seed = state.meta && state.meta.seed;
     const eventKey = String(payload.eventId ?? `${stationKey}|${payload.kind}|${now}`);
@@ -2794,7 +2794,7 @@ export const barkDirector = {
     if (!speaker) {
       speaker = nearestEntityWhere(state, at, ORE_FLOOD_STATION_RADIUS_WU, (entity) => entity.type === 'station');
       if (!speaker) return null;
-      const meta = FACTION_META.find((f) => f && f.id === factionFor(speaker)) || null;
+      const meta = FACTION_BY_ID.get((factionFor(speaker))) || null;
       register = meta && meta.personality === 'lawful' ? 'dock_control' : 'yardmaster';
     }
     const seed = state.meta && state.meta.seed;

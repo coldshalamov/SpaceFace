@@ -26,7 +26,7 @@ import { normalizePatrolPaperwork } from '../missions/patrolPaperwork.js';
 //
 // Cheap per-frame path: bar widths via transform:scaleX, text via textContent. No DOM churn.
 
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 import { SHIPS } from '../data/ships.js';
 import { DAMAGE_MODEL } from '../data/combatDefs.js';
 import { localizeText } from '../localization/sourceText.js';
@@ -75,7 +75,6 @@ import { fittingsFromDefaultModules } from '../systems/ships.js';
 import { pluralWord } from './numberFormat.js';
 
 
-const FACTION_BY_ID = new Map(FACTION_META.map((f) => [f.id, f]));
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 const COMMODITY_BY_ID = new Map(COMMODITIES.map((commodity) => [commodity.id, commodity]));
 const STATION_BY_ID = new Map(SECTORS.flatMap((sector) => sector.stations || []).map((s) => [s.id, s]));

@@ -20,7 +20,7 @@ import { isTextEntryTarget } from '../../input/textEntry.js';
 import { SHIPS } from '../../data/ships.js';
 import { COMMODITIES } from '../../data/commodities.js';
 import { ORES, ASTEROIDS } from '../../data/mining.js';
-import { FACTION_META } from '../../data/factions.js';
+import { FACTION_META, FACTION_BY_ID } from '../../data/factions.js';
 import { createListControls } from '../listControls.js';
 import { activeScheme, formatBindingCode, resolveActionLabel, resolveActionCodes } from '../../data/inputBindingLabels.js';
 import { powersFireOnPress } from '../../systems/powerVerbs.js';
@@ -1443,7 +1443,7 @@ export const helpScreen = {
       .map(([id, weight]) => ({ id, weight: Number(weight) || 0 }))
       .filter((r) => Math.abs(r.weight) >= 0.19);
     const paint = (swing) => {
-      const f = FACTION_META.find((x) => x.id === this._fac);
+      const f = FACTION_BY_ID.get(this._fac);
       if (!f) return;
       orbit.set({
         items: FACTION_META.map((x) => ({ id: x.id, name: x.name, short: x.short, rep: Number(x.startingRep) || 0, hostile: (Number(x.startingRep) || 0) <= -100 })),
@@ -1456,8 +1456,8 @@ export const helpScreen = {
       decorateEntityNode(fname, 'faction:' + f.id);
       reading.append(el('p', 'orr-help-reading__kicker', f.personality ? f.personality.replace(/_/g, ' ') : 'power'), fname);
       const rep = Number(f.startingRep) || 0;
-      const allies = relationsOf(f).filter((r) => r.weight > 0).map((r) => (FACTION_META.find((x) => x.id === r.id) || {}).short).filter(Boolean);
-      const rivals = relationsOf(f).filter((r) => r.weight < 0).map((r) => (FACTION_META.find((x) => x.id === r.id) || {}).short).filter(Boolean);
+      const allies = relationsOf(f).filter((r) => r.weight > 0).map((r) => (FACTION_BY_ID.get(r.id) || {}).short).filter(Boolean);
+      const rivals = relationsOf(f).filter((r) => r.weight < 0).map((r) => (FACTION_BY_ID.get(r.id) || {}).short).filter(Boolean);
       reading.appendChild(termLedger([
         ['Controls', f.controls && f.controls.length ? f.controls.join(', ') : ''],
         ['Starting rep', (rep > 0 ? '+' : rep < 0 ? '−' : '') + Math.abs(rep), rep < 0 ? 'is-against' : ''],

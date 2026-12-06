@@ -8,7 +8,7 @@
 // Also owns state.conflicts[pairKey] (dynamic inter-faction war) and writes
 // state.world.sectors[id].owner on war resolution (§0.6). Pure-data deps only (no 'three').
 import { isRunSealed } from '../core/runSeal.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { CONTESTED_SECTOR_BY_PAIR, contestedSectorForPair } from '../data/conflictZones.js';
 import { SECTORS, stationGrowthLadderFor } from '../data/sectors.js';
@@ -90,9 +90,7 @@ const LOGISTICS_ARCHETYPES = new Set(['passive', 'fleeing_trader']);
 const CONTESTED = CONTESTED_SECTOR_BY_PAIR;
 
 // ── Static lookups derived from FACTION_META once at module load ────────────────────────────
-const META_BY_ID = Object.create(null);
-const FACTION_IDS = [];
-for (const f of FACTION_META) { META_BY_ID[f.id] = f; FACTION_IDS.push(f.id); }
+const FACTION_IDS = FACTION_META.map((f) => f.id);
 
 function sortedPairKey(a, b) { return a < b ? `${a}:${b}` : `${b}:${a}`; }
 
@@ -104,13 +102,13 @@ function freshFrontRecord() {
 }
 
 function factionLabel(id) {
-  const meta = META_BY_ID[id];
+  const meta = FACTION_BY_ID.get(id);
   return String((meta && (meta.short || meta.name)) || id || 'unknown').toUpperCase();
 }
 
 /** Authored display name in its own case — the chronicler's war facts speak these verbatim. */
 function factionName(id) {
-  const meta = META_BY_ID[id];
+  const meta = FACTION_BY_ID.get(id);
   return String((meta && (meta.short || meta.name)) || id || 'unknown');
 }
 
@@ -121,9 +119,9 @@ function sectorLabel(id) {
 /** Spillover weight from faction `a` onto faction `b` (relations matrix, symmetric fallback). */
 function spilloverWeight(a, b) {
   if (a === b) return 0;
-  const ma = META_BY_ID[a];
+  const ma = FACTION_BY_ID.get(a);
   if (ma && ma.relations && typeof ma.relations[b] === 'number') return ma.relations[b];
-  const mb = META_BY_ID[b];
+  const mb = FACTION_BY_ID.get(b);
   if (mb && mb.relations && typeof mb.relations[a] === 'number') return mb.relations[a];
   return 0;
 }
@@ -266,7 +264,7 @@ function normalizeCauseLosses(raw) {
 }
 
 function defaultFactionRecord(id) {
-  const meta = META_BY_ID[id];
+  const meta = FACTION_BY_ID.get(id);
   const startRep = (NEW_GAME.factionRep && NEW_GAME.factionRep[id] != null)
     ? NEW_GAME.factionRep[id]
     : (meta && typeof meta.startingRep === 'number' ? meta.startingRep : 0);
@@ -486,7 +484,7 @@ export const factions = {
       if (!discovered) return;
       if (p.kind !== 'unlawful_kill' && p.kind !== 'reckless_kill' && p.kind !== 'lawful_kill') return;
       const factionId = p.factionId;
-      if (!factionId || !META_BY_ID[factionId]) return;
+      if (!factionId || !FACTION_BY_ID.get(factionId)) return;
       const reportId = typeof p.reportId === 'string' ? p.reportId : null;
       if (!reportId || this._appliedDiscoveryReports.has(reportId)) return;
       const ledger = this._appliedDiscoveryReports;
@@ -578,7 +576,7 @@ export const factions = {
    *  emits faction:repChanged, then runs one (non-recursive) round of cross-faction spillover. */
   applyRep(factionId, delta, reason, causeId) {
     const state = this.state || _state;
-    if (!state || !META_BY_ID[factionId] || !delta) return 0;
+    if (!state || !FACTION_BY_ID.get(factionId) || !delta) return 0;
     // THE RUN SEAL (PQ-135). A Crucible run promises on its own door that nothing you earn there
     // follows you home, and this is the sole writer of player standing — so this is the one place
     // that promise can be kept for every path at once (kills, contraband, claims, encounters).
@@ -630,7 +628,7 @@ export const factions = {
   bribeStanding(payload = {}) {
     const state = this.state || _state;
     const factionId = payload && typeof payload.factionId === 'string' ? payload.factionId : null;
-    if (!state || !factionId || !META_BY_ID[factionId]) {
+    if (!state || !factionId || !FACTION_BY_ID.get(factionId)) {
       return { ok: false, reason: 'unknown_faction', factionId, cost: 0, shortfall: 0 };
     }
     const cost = bribeCost(factionId);
@@ -1025,7 +1023,7 @@ export const factions = {
   /** Remember the soft standing a charged kill or a discovered wreck actually took.
    *  Rival approval and a sealed-run zero are not bills. One row per cause. */
   _rememberCauseLoss(factionId, causeId, applied) {
-    if (!META_BY_ID[factionId]) return;
+    if (!FACTION_BY_ID.get(factionId)) return;
     if (typeof causeId !== 'string' || !causeId.trim()) return;
     const loss = Math.round(Number(applied));
     if (!Number.isInteger(loss) || !(loss < 0)) return;

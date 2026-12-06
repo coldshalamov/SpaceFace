@@ -31,7 +31,7 @@ import { starterRamSentence } from '../../data/starterJobs.js';
 import { labelCase } from '../labelCase.js';
 import { COMMODITIES } from '../../data/commodities.js';
 import { confirm } from '../confirm.js';
-import { FACTION_META } from '../../data/factions.js';
+import { FACTION_BY_ID } from '../../data/factions.js';
 import { STORY_BEATS } from '../../data/missions.js';
 import { journeyActForBeat, journeyActLabel, journeyActStoryClosed } from '../../data/journeyActs.js';
 import { localizeText } from '../../localization/sourceText.js';
@@ -349,7 +349,6 @@ function missionClockFrac(m, simTime) {
   return total > 0 ? Math.max(0, Math.min(1, remaining / total)) : null;
 }
 
-const FACTION_BY_ID = new Map(FACTION_META.map((f) => [f.id, f]));
 const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 
 // Station/sector lookups + objective wording live in ../sim/missionRecap.js (sim-safe home —

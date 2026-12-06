@@ -16,7 +16,7 @@ import { contractsFrameHtml } from '../../views/stationFrames.js';
 // checks and probes query.
 import { COMMODITIES } from '../../../data/commodities.js';
 import { economyReadView } from '../../../systems/economy.js';
-import { FACTION_META } from '../../../data/factions.js';
+import { FACTION_BY_ID as FAC } from '../../../data/factions.js';
 import { MISSION_TYPES } from '../../../data/missions.js';
 import { SECTORS } from '../../../data/sectors.js';
 import { replayStandingLines } from '../../../story/endings/worldAfter.js';
@@ -74,7 +74,6 @@ import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
 
 
 const CMDTY = new Map(COMMODITIES.map((c) => [c.id, c]));
-const FAC = new Map(FACTION_META.map((f) => [f.id, f]));
 const MISSION_DEF = new Map(MISSION_TYPES.map((def) => [def.type, def]));
 const STATION_DEF = new Map(SECTORS.flatMap((sector) => (
   (sector.stations || []).map((station) => [station.id, station])

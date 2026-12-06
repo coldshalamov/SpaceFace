@@ -30,7 +30,7 @@ import { ECONOMY_BALANCE as BALANCE } from '../data/economyDerived.js';
 import { quoteMissionEconomics, affordableContractQuantity, economicRiskTier } from '../economy/economyMissionTerms.js';
 import { COMMODITIES } from '../data/commodities.js';
 import { stationBerthAdmits } from '../data/frontierRumors.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 import { MISSION_TYPES, MISSION_TUNING, withBountyHeadMoney } from '../data/missions.js';
 import { hash32, mulberry32 } from '../core/rng.js';
 import { sectorSignalFor, effectiveDangerTierFor } from './sectorSim.js';
@@ -58,7 +58,6 @@ import { slotFitFor } from './cargo.js';
 
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
-const FACTION_BY_ID = new Map(FACTION_META.map((f) => [f.id, f]));
 const TYPE_BY_ID = new Map(MISSION_TYPES.map((t) => [t.type, t]));
 
 // AL-STORY-1 (row 423) — three authored "manifest declaration" cases. Each posts a real
@@ -1143,7 +1142,7 @@ export const economyContracts = {
     const cargoDef = CMDTY_BY_ID.get(cmdtyId);
     const qty = affordableContractQuantity({
       desired: Math.min(20, starved.need.deficitUnits),
-      fitUnits: slotFitFor(state, cmdtyId),
+      fitUnits: slotFitFor(this.state, cmdtyId),
     });
     if (qty < 1) return null;
     const distance = sectorDistanceWu(info.sectorId, destSectorId);

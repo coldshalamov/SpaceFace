@@ -23,7 +23,7 @@
 
 import { SECTORS, dangerTier } from '../data/sectors.js';
 import { zonesForSector } from '../data/sectorZones.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 import { getSectorWayOfLife } from '../data/sectorWayOfLife.js';
 import { ALL_KILL_MACHINE_BY_ID } from '../data/environmentalMachinery.js';
 import { openSurveyFix } from '../systems/surveyFix.js';
@@ -199,7 +199,7 @@ export function buildPostcard(state, sectorId, ecologyReadout = null) {
   // One next-action sentence, derived only from known-local facts. Card text, never voiced.
   const nextAction = localNextAction(state, sectorId, sector);
 
-  const meta = FACTION_META.find((f) => f && f.id === sector.factionId) || null;
+  const meta = FACTION_BY_ID.get(sector.factionId) || null;
   const tier = dangerTier(sector);
   const securityTier = SECURITY_TIER_LABELS[tier] || SECURITY_TIER_LABELS[SECURITY_TIER_LABELS.length - 1];
 

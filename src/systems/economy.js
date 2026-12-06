@@ -42,7 +42,7 @@ import { STORY_BEATS } from '../data/missions.js';
 import { RESEARCH_GRANTS } from '../data/researchGrants.js';
 import { SECTORS } from '../data/sectors.js';
 import { planSurveyFix, commitSurveyFix, openSurveyFix, soldBearingOpen, bearingCharted, SURVEY_FIX_PRICE } from './surveyFix.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 import { BOLUS_SECTOR_ID, BOLUS_STATION_ID } from '../data/theBolus.js';
 import { SHIPS } from '../data/ships.js';
 import {
@@ -421,13 +421,13 @@ export function stationServiceOutage(state, stationId, service) {
 /** Dock-control voice for a berth: lawful factions speak as Dock control, the rest as the Yardmaster. */
 function stationVoiceFor(state, stationId) {
   const info = stationInfo(state, stationId);
-  const meta = (info && FACTION_META.find((f) => f && f.id === info.factionId)) || null;
+  const meta = (info && FACTION_BY_ID.get(info.factionId)) || null;
   const lawful = !!(meta && meta.personality === 'lawful');
   return { voice: lawful ? 'Dock control' : 'Yardmaster', lawful, info, name: stationDisplayNameFor(state, stationId) };
 }
 
 function factionShortLabel(id) {
-  const meta = FACTION_META.find((f) => f && f.id === id);
+  const meta = FACTION_BY_ID.get(id);
   return (meta && (meta.short || meta.name)) || String(id || '').replace(/^faction_/, '');
 }
 
@@ -4538,7 +4538,7 @@ export const economy = {
         factionId: info.factionId, delta: DOCK_SLAM_LAW.repDelta, reason: 'dock_slam',
       });
     }
-    const meta = FACTION_META.find((f) => f && f.id === info.factionId) || null;
+    const meta = FACTION_BY_ID.get(info.factionId) || null;
     const lawful = !!(meta && meta.personality === 'lawful');
     const stationName = stationDisplayNameFor(state, stationId);
     const voice = lawful ? 'Dock control' : 'Yardmaster';

@@ -3,12 +3,11 @@
 // This UI system reports outcomes and never opens a second, post-resolution decision deck.
 
 import { COMMODITIES } from '../data/commodities.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 import { counted } from './numberFormat.js';
 
 
 const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
-const FACTION_BY_ID = new Map(FACTION_META.map((f) => [f.id, f]));
 
 // Kept as pure estimate helpers for existing diagnostics. The economy remains the authority for
 // actual fines and bribe debits; these helpers do not make a scan decision or write player state.

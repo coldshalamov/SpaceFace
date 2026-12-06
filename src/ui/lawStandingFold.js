@@ -6,13 +6,12 @@
 // kill-caused standing change inside the window folds into the card; anything else (trade,
 // missions, a change outside the window) is not taken and keeps its toast. Presentation only:
 // what standing the kill moves is decided by factions.js, untouched.
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 import { shouldHideOwnRepDelta } from '../story/endings/publicIdentity.js';
 
 /** Game seconds after a charge during which its own standing changes still belong to it. */
 export const STANDING_FOLD_WINDOW_S = 1.0;
 
-const FACTION_BY_ID = new Map(FACTION_META.map((f) => [f.id, f]));
 const folds = new WeakMap();
 
 /** The faction owner's reasons for standing a kill moves (own kill, rival approval, discovery). */

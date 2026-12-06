@@ -12,6 +12,7 @@ import fulfillment from './fulfillment.js';
 import archive from './archive.js';
 import pitborn from './pitborn.js';
 import vergelayers from './vergelayers.js';
+import { frozenIndex } from '../rowIndex.js';
 
 export const FACTION_KITS = [
   scn,
@@ -45,6 +46,9 @@ function toLegacyMeta(faction) {
 // Compatibility contract: existing imports receive exactly the pre-migration
 // shape and ordering. Future kit fields stay available through FACTION_KITS.
 export const FACTION_META = FACTION_KITS.map(toLegacyMeta);
+
+// One faction index (the FACTION_META row map); consumers import it instead of rebuilding their own.
+export const FACTION_BY_ID = frozenIndex(FACTION_META);
 
 // Station factions that project a lawful no-fire bubble. Literal on purpose:
 // FACTION_META.filter(f => f.personality === 'lawful') yields only faction_scn.

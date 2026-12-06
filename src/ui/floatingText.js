@@ -6,7 +6,7 @@ import { COMMODITIES } from '../data/commodities.js';
 import { MODULES } from '../data/modules.js';
 import { WEAPONS } from '../data/weapons.js';
 import { BODY_MODULES } from '../data/claimableBodies.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 import { SALVAGE_RIGHTS_KIND, salvageRightsItemsOf, isCreditChipPickup } from '../data/killRewards.js';
 import { SECTORS } from '../data/sectors.js';
 import { successfulPickupAmount } from '../core/pickupAcceptance.js';
@@ -36,8 +36,6 @@ for (const c of COMMODITIES) CMDTY_BY_ID[c.id] = c;
 // against the same catalogues entityResolver.js:44 merges so a drop names the def, never the id.
 const MODULE_BY_ID = Object.create(null);
 for (const m of MODULES.concat(WEAPONS, BODY_MODULES)) if (m && m.id) MODULE_BY_ID[m.id] = m;
-const FACTION_BY_ID = Object.create(null);
-for (const f of FACTION_META) FACTION_BY_ID[f.id] = f;
 const STATION_BY_ID = Object.create(null);
 for (const sec of SECTORS) {
   if (sec.stations) for (const st of sec.stations) STATION_BY_ID[st.id] = st;
@@ -109,7 +107,7 @@ export function pickupFloatingTextSpec(payload) {
 }
 
 export function factionRepToastText(state, payload = {}) {
-  const fac = FACTION_BY_ID[payload.factionId];
+  const fac = FACTION_BY_ID.get(payload.factionId);
   const name = fac ? fac.short : (payload.factionId || 'Unknown');
   if (shouldHideOwnRepDelta(state)) return 'Standing noted · ' + name;
   const delta = Math.round(Number(payload.delta) || 0);

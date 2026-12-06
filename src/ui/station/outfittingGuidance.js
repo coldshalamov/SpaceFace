@@ -14,7 +14,7 @@ import { MODULES } from '../../data/modules.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { SECTORS } from '../../data/sectors.js';
 import { TECH_NODES } from '../../data/tech.js';
-import { FACTION_META } from '../../data/factions.js';
+import { FACTION_BY_ID } from '../../data/factions.js';
 import { HULL_BURST_TYPES } from '../../data/hullBurst.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
@@ -57,7 +57,7 @@ function techName(id) {
   return (node && node.name) || String(id || 'required tech').replace(/^tech_/, '').replace(/_/g, ' ');
 }
 function factionDisplayName(factionId) {
-  const meta = FACTION_META.find((f) => f && f.id === factionId);
+  const meta = FACTION_BY_ID.get(factionId);
   return (meta && (meta.name || meta.short)) || String(factionId || 'its faction');
 }
 
