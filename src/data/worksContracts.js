@@ -9,7 +9,7 @@
 //
 // Pure data and pure functions. The mission system owns progress (src/missions/worksContractRuntime.js).
 import { SECTORS } from './sectors.js';
-import { COMMODITIES } from './commodities.js';
+import { COMMODITY_NAME_BY_ID } from './commodities.js';
 import { ROCK_GEOLOGY } from '../systems/drillFieldModel.js';
 import { worksObjectiveTarget } from './worksContractWords.js';
 
@@ -42,8 +42,7 @@ for (const sector of SECTORS) {
     STATION_HAS_DESK.set(station.id, (station.services || []).some((service) => DESK_SERVICES.has(service)));
   }
 }
-const COMMODITY_NAME = new Map(COMMODITIES.map((c) => [c.id, c.name]));
-export const worksGoodName = (id) => COMMODITY_NAME.get(id) || 'ore';
+export const worksGoodName = (id) => COMMODITY_NAME_BY_ID.get(id) || 'ore';
 
 const MACHINE_NAME = Object.freeze({
   sm_massline_core: 'Line Core',

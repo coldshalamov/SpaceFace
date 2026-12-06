@@ -7,9 +7,8 @@
 // Thresholds are the market screen's own readings, so the line and the table can never disagree:
 // sold out is marketStockStatus's stock < 2; high demand is the demand arc's demandMult > 1.08.
 import { hash32 } from '../core/rng.js';
-import { COMMODITIES } from './commodities.js';
+import { COMMODITY_NAME_BY_ID } from './commodities.js';
 
-const NAME_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c.name]));
 /** marketStockStatus treats stock >= 2 as on the board; below that the shelf is bare. */
 export const MARKET_BROADCAST_SOLD_OUT_STOCK = 2;
 /** demandLevel reads demandMult > 1.08 as the high arc. */
@@ -23,7 +22,7 @@ function notableFacts(state, stationId) {
   if (!table || typeof table !== 'object') return [];
   const facts = [];
   for (const [commodityId, entry] of Object.entries(table)) {
-    const name = NAME_BY_ID.get(commodityId);
+    const name = COMMODITY_NAME_BY_ID.get(commodityId);
     if (!name) continue;
     const stock = Number(entry?.stock);
     const demand = Number(entry?.demandMult);

@@ -19,9 +19,8 @@
 // the economy owns), units from the drop's own amount/qty. An unpriceable drop reads plain —
 // this layer never dims something it cannot value. No Three.js, no clock, no state.
 
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_VALUE_BY_ID } from '../data/commodities.js';
 
-const PRICE_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c.basePrice]));
 
 /** Lot value at or above which a drop reads rich (credits at equilibrium price). */
 export const WORTH_RICH_LOT_CR = 900;
@@ -33,7 +32,7 @@ export const WORTH_PLAIN_LOT_CR = 60;
  * Units prefer `amount` (the ore spill field), fall back to `qty`, default one unit.
  */
 export function pickupLotValue(data) {
-  const base = PRICE_BY_ID.get(data && data.commodityId);
+  const base = COMMODITY_VALUE_BY_ID.get(data && data.commodityId);
   if (!Number.isFinite(base)) return null;
   const raw = data && Number.isFinite(data.amount) ? data.amount
     : data && Number.isFinite(data.qty) ? data.qty : 1;

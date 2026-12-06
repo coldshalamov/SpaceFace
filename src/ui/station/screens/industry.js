@@ -13,7 +13,7 @@ import { commodityDisplayName } from '../../commodityNames.js';
 // beside it. `.sx-ind`, `.sx-ind-row[data-bp]`, `.sx-ind-row__name`, `.sx-ind-row__process`,
 // `[data-source-cmdty]`, `[data-build]`, `[data-ind-scrap]` are hooks.
 import { BLUEPRINTS } from '../../../data/blueprints.js';
-import { COMMODITIES } from '../../../data/commodities.js';
+import { COMMODITIES, COMMODITY_CATEGORY_BY_ID, COMMODITY_NAME_BY_ID } from '../../../data/commodities.js';
 import { MODULES } from '../../../data/modules.js';
 import { WEAPONS } from '../../../data/weapons.js';
 import { SHIPS } from '../../../data/ships.js';
@@ -44,11 +44,9 @@ for (const c of COMMODITIES) NAME.set('commodity:' + c.id, c.name);
 for (const m of MODULES) NAME.set('module:' + m.id, m.name);
 for (const w of WEAPONS) NAME.set('weapon:' + w.id, w.name);
 for (const s of SHIPS) NAME.set('ship:' + s.id, s.name);
-const CMDTY_NAME = new Map(COMMODITIES.map((c) => [c.id, c.name]));
-const CMDTY_CAT = new Map(COMMODITIES.map((c) => [c.id, c.category]));
 /** The pictogram for a thing on the chain: a filled object for a commodity's family, a module, a weapon or a hull. */
 function glyphFor(id, kind) {
-  return industryPictogram(CMDTY_CAT.get(id), kind === 'material' ? 'commodity' : kind);
+  return industryPictogram(COMMODITY_CATEGORY_BY_ID.get(id), kind === 'material' ? 'commodity' : kind);
 }
 const STATIONS = new Map();
 for (const sec of SECTORS) for (const s of (sec.stations || [])) STATIONS.set(s.id, s);
@@ -58,7 +56,7 @@ const CAT_ORDER = ['refine', 'assemble', 'augment', 'ship'];
 const FACILITY_LABEL = { refinery: 'refinery station', fab: 'fabrication station' };
 
 function niceName(id, kind) { return NAME.get((kind || 'commodity') + ':' + id) || String(id).replace(/^cmdty_|^mod_|^wpn_|^ship_/, '').replace(/_/g, ' '); }
-function matName(id) { return CMDTY_NAME.get(id) || commodityDisplayName(String(id)); }
+function matName(id) { return COMMODITY_NAME_BY_ID.get(id) || commodityDisplayName(String(id)); }
 
 // WF-14 — the yard's stock answers the line's demand. A short input used to say only "Short N
 // Name" and punt the player to the market with "Source in market"; whether this berth could

@@ -24,7 +24,7 @@ import {
 import { tallyThreeHail } from './tallyThree.js';
 import { RED_KITE } from './redKite.js';
 import { PALLET_JACK } from './palletJack.js';
-import { COMMODITIES , COMMODITY_BY_ID } from './commodities.js';
+import { COMMODITY_BY_ID, COMMODITY_NAME_BY_ID } from './commodities.js';
 import { MODULES } from './modules.js';
 import { SHIPS } from './ships.js';
 import {
@@ -124,7 +124,6 @@ export const HEAVE_TO_COMPLIANT_ROLES = new Set([
   'tanker',
   'customs',
 ]);
-const COMMODITY_LABEL = new Map(COMMODITIES.map((row) => [row.id, row.name]));
 const MODULE_BY_ID = new Map(MODULES.map((row) => [row.id, row]));
 const SHIP_BY_ID = new Map(SHIPS.map((row) => [row.id, row]));
 
@@ -1346,7 +1345,7 @@ function stationLabel(state, id) {
 }
 
 function commodityLabel(id) {
-  return String(COMMODITY_LABEL.get(id) || id || 'CARGO')
+  return String(COMMODITY_NAME_BY_ID.get(id) || id || 'CARGO')
     .replace(/^cmdty_/i, '').replace(/_/g, ' ').trim().toUpperCase();
 }
 

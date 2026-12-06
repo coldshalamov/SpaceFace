@@ -4,7 +4,7 @@
 // SCAN -> DEMAND -> comply/refuse/timeout. It never spawns ships, never writes credits/heat/rep,
 // and routes cargo loss through the cargo system's jettison API.
 import { barkFor } from '../data/barks.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_LEGALITY_BY_ID, COMMODITY_PARLEY_LABEL_BY_ID, COMMODITY_VALUE_BY_ID } from '../data/commodities.js';
 import { pirateParleyPlanForEntity } from '../data/pirateDoctrines.js';
 import { tollAmountFor } from '../data/encounters.js';
 import { hash32 } from '../core/rng.js';
@@ -68,9 +68,6 @@ const BRIBE_SCOOP_S = 10.0;
 const BRIBE_SCOOP_LEASH = 320;
 const BRIBE_SHORTFALL_TTL_S = 1.5;
 
-const VALUE_BY_COMMODITY = new Map(COMMODITIES.map((c) => [c.id, Number(c.basePrice) || 1]));
-const LABEL_BY_COMMODITY = new Map(COMMODITIES.map((c) => [c.id, String(c.name || c.id).replace(/^Refined /i, '')]));
-const LEGALITY_BY_COMMODITY = new Map(COMMODITIES.map((c) => [c.id, String(c.legality || 'legal')]));
 // Hot goods fence well: restricted/contraband lots bribe above face value.
 const BRIBE_HOT_MULT = 1.5;
 // INF-U20: crews remember. A paid crew halves the next demand from the same
@@ -435,8 +432,8 @@ export const pirateParley = {
     let remaining = Math.floor(Number(payload.amount) || 0);
     if (remaining <= 0) return;
     const commodityId = typeof payload.commodityId === 'string' ? payload.commodityId : null;
-    const baseUnit = (commodityId && VALUE_BY_COMMODITY.get(commodityId)) || 1;
-    const hot = commodityId && LEGALITY_BY_COMMODITY.get(commodityId) !== 'legal';
+    const baseUnit = (commodityId && COMMODITY_VALUE_BY_ID.get(commodityId)) || 1;
+    const hot = commodityId && String(COMMODITY_LEGALITY_BY_ID.get(commodityId) || 'legal') !== 'legal';
     const unitValue = hot ? baseUnit * BRIBE_HOT_MULT : baseUnit;
     if (!(unitValue > 0)) return;
     const own = state.pirateParley;
@@ -493,8 +490,8 @@ export const pirateParley = {
       text = `Still short ${Math.ceil(shortValue)} cr worth.`;
     } else {
       const tithe = rec.tithe || {};
-      const unit = (tithe.commodityId && VALUE_BY_COMMODITY.get(tithe.commodityId)) || 1;
-      const label = LABEL_BY_COMMODITY.get(tithe.commodityId) || 'cargo';
+      const unit = (tithe.commodityId && COMMODITY_VALUE_BY_ID.get(tithe.commodityId)) || 1;
+      const label = COMMODITY_PARLEY_LABEL_BY_ID.get(tithe.commodityId) || 'cargo';
       text = `Still short ${Math.max(1, Math.ceil(shortValue / unit))} ${label}.`;
     }
     const voice = this.helpers && this.helpers.voice;
@@ -861,7 +858,7 @@ function chooseTithe(state, squadId) {
   for (const id of Object.keys(items).sort()) {
     const qty = Math.floor(Number(items[id]) || 0);
     if (qty <= 0) continue;
-    const value = VALUE_BY_COMMODITY.get(id) || 1;
+    const value = COMMODITY_VALUE_BY_ID.get(id) || 1;
     const score = value * qty;
     if (score > bestScore) {
       bestScore = score;
@@ -959,7 +956,7 @@ function playerCargoValue(state) {
   const items = state.player && state.player.cargo && state.player.cargo.items || {};
   let total = 0;
   for (const id of Object.keys(items).sort()) {
-    total += Math.max(0, Math.floor(Number(items[id]) || 0)) * (VALUE_BY_COMMODITY.get(id) || 1);
+    total += Math.max(0, Math.floor(Number(items[id]) || 0)) * (COMMODITY_VALUE_BY_ID.get(id) || 1);
   }
   return total;
 }
@@ -969,7 +966,7 @@ function outstandingBribeValue(rec) {
   if (demand && demand.kind === 'credits') return Math.max(0, Math.floor(Number(demand.amount) || 0));
   const tithe = rec.tithe || {};
   const qty = Math.max(0, Math.floor(Number(tithe.qty) || 0));
-  const unit = (tithe.commodityId && VALUE_BY_COMMODITY.get(tithe.commodityId)) || 1;
+  const unit = (tithe.commodityId && COMMODITY_VALUE_BY_ID.get(tithe.commodityId)) || 1;
   return qty * unit;
 }
 
@@ -1026,7 +1023,7 @@ function demandInstruction(rec) {
   }
   const tithe = rec.tithe || {};
   const qty = Math.max(0, Math.floor(Number(tithe.qty) || 0));
-  const label = LABEL_BY_COMMODITY.get(tithe.commodityId) || 'cargo';
+  const label = COMMODITY_PARLEY_LABEL_BY_ID.get(tithe.commodityId) || 'cargo';
   return `REACH: ${memory}Brake to yield ${qty} ${label}. Clear 1200 to run.`;
 }
 

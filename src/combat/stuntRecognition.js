@@ -1,6 +1,6 @@
 // PQ-146 revision 2. Physical witnesses, never action requests or scalar hitstun notifications.
 import { angleBetween, BRIDLE_EVIDENCE, EVIDENCE_REVISION } from './stuntEvidence.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 export const STUNT_SCHEMA_VERSION = 2;
 export const TrickRarity = Object.freeze({ COMMON:'common', UNCOMMON:'uncommon', RARE:'rare', LEGENDARY:'legendary' });
 const rows = [
@@ -121,10 +121,9 @@ export function stuntVariantFor(primary,receipt) {
 export const STUNT_VARIANT_NAMES = Object.freeze({
   around_the_world: 'Around the World',
 });
-const COMMODITY_NAME=new Map(COMMODITIES.map(c=>[c.id,c.name]));
 export function stuntCargoOf(root) {
   const c=root?.sourceCargo;
-  return c?{commodityId:c.commodityId,amount:c.amount,name:COMMODITY_NAME.get(c.commodityId)??'cargo'}:null;
+  return c?{commodityId:c.commodityId,amount:c.amount,name:COMMODITY_NAME_BY_ID.get(c.commodityId)??'cargo'}:null;
 }
 export class StuntDetector {
   constructor({playerId=null}={}) { this.playerId=playerId;this.tick=0;this.incidents=new Map();this.detectedTricks=[]; }

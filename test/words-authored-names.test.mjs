@@ -31,13 +31,16 @@ test('the hauler-lane why-line names both berths as the chart does', () => {
 
 test('claims name materials by their authored commodity names', async () => {
   // materialName is module-private; the receipt builder that uses it is exercised through the
-  // owner's source contract here and the live catalog lookup below.
+  // owner's source contract here and the live catalog lookup below. claims.js reads the shared
+  // COMMODITY_NAME_BY_ID column table from the commodity owner — it builds no map of its own.
   const source = readFileSync(new URL('../src/systems/claims.js', import.meta.url), 'utf8');
-  assert.match(source, /const CLAIM_MATERIAL_NAME = new Map\(\(COMMODITIES \|\| \[\]\)/,
-    'the catalog map is built once from the live commodity catalog');
+  assert.match(source, /import \{[^}]*COMMODITY_NAME_BY_ID[^}]*\} from '\.\.\/data\/commodities\.js';/,
+    'claims reads the shared COMMODITY_NAME_BY_ID column table');
+  assert.doesNotMatch(source, /new Map\(\(?COMMODITIES/,
+    'claims builds no private catalog map');
   const body = source.slice(source.indexOf('function materialName(id)'));
-  assert.ok(body.indexOf('CLAIM_MATERIAL_NAME.get(id)') > -1
-    && body.indexOf('CLAIM_MATERIAL_NAME.get(id)') < body.indexOf("replace(/^cmdty_/"),
+  assert.ok(body.indexOf('COMMODITY_NAME_BY_ID.get(id)') > -1
+    && body.indexOf('COMMODITY_NAME_BY_ID.get(id)') < body.indexOf("replace(/^cmdty_/"),
     'the authored name is tried before the id fallback');
   const { COMMODITIES } = await import('../src/data/commodities.js');
   const iron = COMMODITIES.find((row) => row.id === 'cmdty_ore_iron');

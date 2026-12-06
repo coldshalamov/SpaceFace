@@ -21,7 +21,7 @@ import { primitiveBlocksSegment, segmentHitsProxy } from '../combat/lineOfSight.
 import { attachmentBindsOccupant } from '../combat/attachments.js';
 import { proxyWorldPrimitives, proxyScaleFor, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { takeNearWorkSlice } from '../core/activityScheduler.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_VALUE_BY_ID } from '../data/commodities.js';
 import {
   CERES_ACTIVITY_POCKETS,
   CERES_ACTIVITY_SECTOR_ID,
@@ -198,7 +198,6 @@ const DANGEROUS_CONTEXTS = new Set([
   'zone_hostile', 'encounter', 'interdiction', 'bounty_hunter', 'named_hunter',
   'mission_hostile', 'story_hostile', 'sg06_reinforcement',
 ]);
-const COMMODITY_VALUE = new Map(COMMODITIES.map((row) => [row.id, Math.max(1, Number(row.basePrice) || 1)]));
 const CERES_ACTIVITY_ACTOR_SLOTS = Object.freeze(CERES_ACTIVITY_POCKETS.flatMap((pocket) => pocket.actorSlots));
 const CERES_LAW_JOB_SLOTS_BY_ID = new Map(CERES_ACTIVITY_ACTOR_SLOTS
   .filter((slot) => slot.lawful === true && slot.jobKind === 'patrol')
@@ -7318,7 +7317,7 @@ function pricedLineCr(id, qty) {
   if (typeof id !== 'string' || !id) return 0;
   const units = Math.floor(Number(qty));
   if (!(units > 0)) return 0;
-  const unit = COMMODITY_VALUE.get(id);
+  const unit = Math.max(1, COMMODITY_VALUE_BY_ID.get(id) || 1);
   return unit > 0 ? units * unit : 0;
 }
 
@@ -7348,7 +7347,7 @@ export function playerCargoValue(state) {
   const items = state && state.player && state.player.cargo && state.player.cargo.items || {};
   let total = 0;
   for (const id of Object.keys(items).sort()) {
-    total += Math.max(0, Math.floor(Number(items[id]) || 0)) * (COMMODITY_VALUE.get(id) || 1);
+    total += Math.max(0, Math.floor(Number(items[id]) || 0)) * Math.max(1, COMMODITY_VALUE_BY_ID.get(id) || 1);
   }
   return total;
 }

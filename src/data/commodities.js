@@ -157,6 +157,15 @@ export const COMMODITY_PRESENTATION_BY_CATEGORY = Object.freeze({
 });
 const DEFAULT_COMMODITY_PRESENTATION = Object.freeze({ id: 'cargo-family-general', color: '#9fd8a0' });
 export const COMMODITY_BY_ID = frozenIndex(COMMODITIES);
+// One column table per field consumers read (FH1 pack-derived-tables), built once at load in
+// row order beside the rows that own them; a reader's own defaulting stays at its read.
+export const COMMODITY_NAME_BY_ID = frozenIndex(COMMODITIES, (c) => c.id, (c) => c.name);
+export const COMMODITY_VALUE_BY_ID = frozenIndex(COMMODITIES, (c) => c.id, (c) => c.basePrice);
+export const COMMODITY_CATEGORY_BY_ID = frozenIndex(COMMODITIES, (c) => c.id, (c) => c.category);
+export const COMMODITY_LEGALITY_BY_ID = frozenIndex(COMMODITIES, (c) => c.id, (c) => c.legality);
+export const COMMODITY_MASS_BY_ID = frozenIndex(COMMODITIES, (c) => c.id, (c) => c.massPerU);
+export const COMMODITY_STACK_BY_ID = frozenIndex(COMMODITIES, (c) => c.id, (c) => c.stack);
+export const COMMODITY_PARLEY_LABEL_BY_ID = frozenIndex(COMMODITIES, (c) => c.id, (c) => String(c.name || c.id).replace(/^Refined /i, ''));
 // AE-076/122 — biohazard lots breathe on the manifest; cargo audit needs the flag by id.
 export function commodityIsBiohazard(commodityId) {
   const c = COMMODITY_BY_ID.get(commodityId);

@@ -41,7 +41,7 @@ import { buildServiceBundle } from './concourseModel.js';
 import { SECTORS } from '../../data/sectors.js';
 import { stationInfoFor } from '../../systems/missions.js';
 import { FACTION_BY_ID as FACTION_REC } from '../../data/factions.js';
-import { COMMODITIES , COMMODITY_BY_ID as CMDTY_REC } from '../../data/commodities.js';
+import { COMMODITY_BY_ID as CMDTY_REC, COMMODITY_NAME_BY_ID } from '../../data/commodities.js';
 import { escapeHtml } from '../comms.js';
 import { entitySpanHtml, decorateEntityNode } from '../entityResolver.js';
 import { confirm } from '../confirm.js';
@@ -85,7 +85,6 @@ export function stationReceiptOverlapsControls(receiptRect, controls) {
 
 const STATION_REC = new Map();
 for (const sec of SECTORS) for (const s of (sec.stations || [])) STATION_REC.set(s.id, { station: s, sector: sec });
-const CMDTY_NAME = new Map(COMMODITIES.map((c) => [c.id, c.name]));
 function titleCaseWords(v) { return String(v || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()); }
 
 // Legacy handoff/departure targets → the new destinations.
@@ -608,8 +607,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       try { unit = holdUnitSellPrice(s, sid, id); } catch (_) { unit = null; }
       const legality = titleCaseWords(def.legality || 'legal');
       // One row per commodity: name · category, quantity, the station's quote, and Sell as a word.
-      return `<li><button type="button" ${stationControlAttrs('hold-row')} class="k-row sx-holdrow" data-hold-item="${escapeHtml(id)}" data-hold-volume="${volume.toFixed(2)}" aria-label="Sell ${escapeHtml(CMDTY_NAME.get(id) || id)}. ${fmtCr(qty)} units, ${fmtCr(volume)} hold units, ${unit != null ? fmtCr(unit * qty) + ' credits' : 'no quote'}.">` +
-        `<span class="sx-holdrow__body"><span class="k-row__name">${escapeHtml(CMDTY_NAME.get(id) || id)}</span><span class="k-row__sub">${escapeHtml(titleCaseWords(def.category || 'cargo'))} · ${escapeHtml(legality)} · ${fmtCr(volume)} units · ${fmtCr(mass)} t</span></span>` +
+      return `<li><button type="button" ${stationControlAttrs('hold-row')} class="k-row sx-holdrow" data-hold-item="${escapeHtml(id)}" data-hold-volume="${volume.toFixed(2)}" aria-label="Sell ${escapeHtml(COMMODITY_NAME_BY_ID.get(id) || id)}. ${fmtCr(qty)} units, ${fmtCr(volume)} hold units, ${unit != null ? fmtCr(unit * qty) + ' credits' : 'no quote'}.">` +
+        `<span class="sx-holdrow__body"><span class="k-row__name">${escapeHtml(COMMODITY_NAME_BY_ID.get(id) || id)}</span><span class="k-row__sub">${escapeHtml(titleCaseWords(def.category || 'cargo'))} · ${escapeHtml(legality)} · ${fmtCr(volume)} units · ${fmtCr(mass)} t</span></span>` +
         `<span class="k-row__num sx-holdrow__load">${fmtCr(qty)}<span class="k-t-data k-38"> units</span></span>` +
         `<span class="k-row__num sx-holdrow__quote">${unit != null ? fmtCr(unit * qty) : '—'}<span class="k-t-data k-38">${unit != null ? ' cr · ' + fmtCr(unit) + ' / unit' : ' no local quote'}</span></span>` +
         `<span class="k-word k-word--fine k-word--primary sx-holdrow__go" aria-hidden="true">Sell</span></button></li>`;

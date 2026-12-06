@@ -2,7 +2,7 @@
 // Pure builders plus one registrar. Economy and claims stay the writers.
 
 import { starvedIndustryNeedFor } from '../systems/economy.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { rockName } from './asteroid/rockNames.js';
 import { SECTORS } from '../data/sectors.js';
 import {
@@ -117,7 +117,7 @@ let nameTables = null;
 function displayNameFor(kind, id) {
   if (!nameTables) {
     nameTables = {
-      commodity: new Map(COMMODITIES.map((c) => [c.id, c.name])),
+      commodity: COMMODITY_NAME_BY_ID,
       station: new Map(),
       facts: new Map(),
     };

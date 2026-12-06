@@ -25,12 +25,11 @@ import { stationBerthAdmits } from '../data/frontierRumors.js';
 import { pickWreckMission, wreckMissionById } from '../data/wreckMissions.js';
 import { buildAdventureOffer } from './wreckCourt.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_NAME_BY_ID, COMMODITY_VALUE_BY_ID } from '../data/commodities.js';
 
-const COMMODITY_NAME = new Map((COMMODITIES || []).map((row) => [row && row.id, row && row.name]));
 
 function spokenCommodity(id) {
-  const name = COMMODITY_NAME.get(id);
+  const name = COMMODITY_NAME_BY_ID.get(id);
   if (typeof name === 'string' && name.trim()) return name.trim();
   return String(id || 'cargo').replace(/^cmdty_/, '').replaceAll('_', ' ');
 }
@@ -92,7 +91,6 @@ const SORT_CORE_OFFSET = 2;         // center gap between wreck skin and core sk
 // commodity into the wreck's salvage pool at spawn (no invented cargo — recovery, not delivery).
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 
-const BASE_PRICE_BY_ID = new Map((COMMODITIES || []).map((row) => [row.id, Math.max(0, Math.floor(Number(row.basePrice) || 0))]));
 
 // D130 structural counter (headless/quantum safe): how many entities the fallback
 // salvage-point walk visited on its last call. Runtime-only on the system instance —
@@ -1033,7 +1031,7 @@ export const salvage = {
     const accepted = addSalvage(state, pocket.commodityId, paid);
     const refused = Math.max(0, paid - accepted);
     const lost = Math.max(0, pocket.poolQty - paid);
-    const repairEstimateCr = lost > 0 ? lost * (BASE_PRICE_BY_ID.get(pocket.commodityId) || 0) : 0;
+    const repairEstimateCr = lost > 0 ? lost * Math.max(0, Math.floor(COMMODITY_VALUE_BY_ID.get(pocket.commodityId) || 0)) : 0;
     if (refused > 0) {
       // The bay kept what fit. The rest stays on the live core so a later dump can finish the set-down.
       pocket.poolQty = refused;

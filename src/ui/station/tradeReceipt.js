@@ -12,7 +12,7 @@
 // single write it performs is popping the matching UI-owned expectation slot — an expectation is
 // consumed exactly once, so it can never attach to a later unrelated settle of the same lot.
 
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITY_NAME_BY_ID } from '../../data/commodities.js';
 import { pluralWord } from '../../core/numberFormat.js';
 import { projectTradeOutcome } from '../sim/tradeTruth.js';
 
@@ -22,7 +22,6 @@ export const TRADE_EXPECTATION_KEY = 'marketTradeExpectation';
 // receipts keep their confirmed terms until the matching terminal result, even across worker delay.
 const EXPECTATION_TTL_S = 10;
 
-const CMDTY_NAME = new Map(COMMODITIES.map((c) => [c.id, c.name]));
 
 function sealedResidueClause(outcome, name) {
   const residue = outcome && outcome.residue;
@@ -135,7 +134,7 @@ export function tradeClearedReceipt(state, p = {}) {
 }
 
 function formatTradeClearedReceipt(state, p, expectation) {
-  const name = CMDTY_NAME.get(p.commodityId) || titleCaseWords(p.commodityId || 'cargo');
+  const name = COMMODITY_NAME_BY_ID.get(p.commodityId) || titleCaseWords(p.commodityId || 'cargo');
   const verb = p.side === 'sell' ? 'Sold' : 'Bought';
   // "Sold 1 unit of Fuel Cells", never "1 units"
   const amount = (q) => `${fmtCr(q)} ${pluralWord(Number(q) || 0, 'unit')} of`;

@@ -1,4 +1,4 @@
-import { COMMODITIES } from './commodities.js';
+import { COMMODITY_VALUE_BY_ID } from './commodities.js';
 
 export const PALLET_JACK = Object.freeze({ actorId: 'pallet_jack', enemyId: 'pallet_jack',
   encounterId: 'pallet_jack_intro', owner: 'palletJack', assetId: 'SF_SHIP_PALLET_JACK',
@@ -20,12 +20,11 @@ export const PALLET_JACK_ENEMY = Object.freeze({ id: PALLET_JACK.enemyId, name: 
   behavior: 'one finite cargo-first theft; physical fork capture, contested load, parley and same-body escape',
   loot: { creditsRange: [35, 70], drops: [] },
 });
-const prices = new Map(COMMODITIES.map(c => [c.id, c.basePrice || 0]));
 export function palletJackCargoValue(entity) {
   const d = entity?.data || {};
   if (d.salvagePool && Object.keys(d.salvagePool).length)
-    return Object.entries(d.salvagePool).reduce((n, [id, amount]) => n + (prices.get(id) || 0) * Math.max(0, Number(amount) || 0), 0);
-  return (prices.get(d.commodityId) || 0) * Math.max(0, Number(d.amount) || 0);
+    return Object.entries(d.salvagePool).reduce((n, [id, amount]) => n + (COMMODITY_VALUE_BY_ID.get(id) || 0) * Math.max(0, Number(amount) || 0), 0);
+  return (COMMODITY_VALUE_BY_ID.get(d.commodityId) || 0) * Math.max(0, Number(d.amount) || 0);
 }
 // Ordinary physical cargo only. Foreign source/custody/mission owners retain their decision.
 export function palletJackCargoEligible(e, now = 0, adopted = false) {

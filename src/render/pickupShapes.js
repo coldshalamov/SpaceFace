@@ -10,7 +10,7 @@
 // Every shape fits the unit sphere, so the existing `scale = radius` placement and the pickup hit/
 // magnet radii are unchanged. Shapes are flat-shaded (non-indexed triangles, computed normals).
 import * as THREE from 'three';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_CATEGORY_BY_ID } from '../data/commodities.js';
 import { PICKUP_SHAPES } from './pickupShapeData.generated.js';
 
 export { PICKUP_SHAPES };
@@ -40,7 +40,6 @@ const GEM_COMMODITY_IDS = new Set([
   'cmdty_gem_emerald', 'cmdty_gem_ruby', 'cmdty_gem_diamond', 'cmdty_exotic_amazonite',
 ]);
 
-const CATEGORY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c.category]));
 
 /**
  * The kit shape for a commodity id, or null when the id is unknown (the caller keeps the original
@@ -49,7 +48,7 @@ const CATEGORY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c.category]));
 export function pickupShapeForCommodity(commodityId) {
   if (!commodityId) return null;
   if (GEM_COMMODITY_IDS.has(commodityId)) return 'gem';
-  const category = CATEGORY_BY_ID.get(commodityId);
+  const category = COMMODITY_CATEGORY_BY_ID.get(commodityId);
   return (category && PICKUP_SHAPE_BY_CATEGORY[category]) || null;
 }
 

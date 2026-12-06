@@ -1,12 +1,11 @@
 // Read-only tender projection. The ordinary cargo, hull and physical manifest owners stay authoritative.
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITY_NAME_BY_ID } from '../../data/commodities.js';
 import { globalToSectorLocalForSector } from '../../data/sectorCoordinates.js';
 import { sellableCargoQuantity } from '../../systems/cargo.js';
 import { captureEntitySelection } from '../../ui/sim/stableSelection.js';
 import { TENDER_CONFIG, TENDER_STAGES } from './model.js';
 export { salvageTenderWholeShipVisual, salvageTenderRequiresAuthoredHull } from './visualIdentity.js';
 
-const COMMODITY_NAMES = new Map(COMMODITIES.map((row) => [row.id, row.name]));
 const SUPPLIES = Object.freeze(['cmdty_scrap_metal', 'cmdty_salvage_electronics', 'cmdty_fuel_cells']);
 const EMPTY = Object.freeze([]);
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
@@ -62,7 +61,7 @@ function installQuote(state, stage) {
     const required = count(item.qty ?? item.amount);
     const available = count(sellableCargoQuantity(state, commodityId));
     return Object.freeze({
-      commodityId, name: COMMODITY_NAMES.get(commodityId) || commodityId,
+      commodityId, name: COMMODITY_NAME_BY_ID.get(commodityId) || commodityId,
       required, available, missing: Math.max(0, required - available),
     });
   });
@@ -115,7 +114,7 @@ export function getSalvageTenderReadModel(state) {
     rackQuantities.set(line.commodityId, count(rackQuantities.get(line.commodityId)) + count(line.qty));
   }
   const supplies = SUPPLIES.map((commodityId) => Object.freeze({
-    commodityId, name: COMMODITY_NAMES.get(commodityId),
+    commodityId, name: COMMODITY_NAME_BY_ID.get(commodityId),
     hold: count(sellableCargoQuantity(state, commodityId)),
     sealed: Math.max(0, count(state?.player?.cargo?.items?.[commodityId])
       - count(sellableCargoQuantity(state, commodityId))),
@@ -154,7 +153,7 @@ export function getSalvageTenderReadModel(state) {
       manifestId: manifest?.manifestId || null,
       lines: Object.freeze(cargoLines(manifest).map((line) => Object.freeze({
         commodityId: line.commodityId,
-        name: COMMODITY_NAMES.get(line.commodityId) || line.commodityId,
+        name: COMMODITY_NAME_BY_ID.get(line.commodityId) || line.commodityId,
         qty: count(line.qty),
       }))),
     }),

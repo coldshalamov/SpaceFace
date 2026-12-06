@@ -10,14 +10,13 @@ import {
   BERTH_CLAIM_RANGE_WU, BERTH_YARD_RADIUS_WU, BERTH_DOCK_RADIUS_WU, BERTH_MARKER_OFFSET_WU,
   BERTH_STAGES, berthStageDef, berthGrant, berthTrophyLabel,
 } from '../data/longBerth.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { STATION_INFO } from './missions.js';
 import { removeCargo } from './cargo.js';
 
-const COMMODITY_NAME = new Map(COMMODITIES.map((row) => [row.id, row.name]));
 
 function goodsLabel(id, qty) {
-  const name = COMMODITY_NAME.get(id) || String(id || 'cargo').replace(/^cmdty_/, '').replace(/_/g, ' ');
+  const name = COMMODITY_NAME_BY_ID.get(id) || String(id || 'cargo').replace(/^cmdty_/, '').replace(/_/g, ' ');
   return `${qty}u ${name}`;
 }
 

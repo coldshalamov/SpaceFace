@@ -12,7 +12,7 @@ import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { UNIQUE_WRECK_STATE_SCHEMA_VERSION } from '../data/uniqueWrecks.js';
 import { COORDINATE_SCHEMA } from '../core/coordinates.js';
 import { CARGO_SLOTS, packItemsIntoSlots, slotCountForCargoCap } from '../data/cargoSlots.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_STACK_BY_ID } from '../data/commodities.js';
 import { PERSISTENT_CARGO } from '../data/narrative.js';
 import {
   createEmptyRecordsBag,
@@ -454,7 +454,7 @@ export const MIGRATIONS = [
       if (!data || typeof data !== 'object' || Array.isArray(data)) return;
       const upsFor = (id) => {
         if (PERSISTENT_STACK_IDS.has(id)) return 1;
-        const stack = MIGRATION_STACK_BY_ID.get(id);
+        const stack = COMMODITY_STACK_BY_ID.get(id);
         return stack === 1 || stack === CARGO_SLOTS.stackBulky || stack === CARGO_SLOTS.stackOrdinary
           ? stack
           : CARGO_SLOTS.stackOrdinary;
@@ -535,7 +535,6 @@ export const MIGRATIONS = [
 ];
 
 // v23→v24 lookup: authored stack size per static commodity; persistent story items stack 1.
-const MIGRATION_STACK_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c.stack]));
 const PERSISTENT_STACK_IDS = new Set(PERSISTENT_CARGO.map((c) => c.id));
 
 /**

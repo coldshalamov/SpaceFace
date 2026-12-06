@@ -1,6 +1,6 @@
 import { SECTORS } from './sectors.js';
 import { FACTION_META } from './factions.js';
-import { COMMODITIES } from './commodities.js';
+import { COMMODITY_NAME_BY_ID } from './commodities.js';
 import { stationShiftAt, barPressureAt } from './worldCalendar.js';
 
 const STATIONS = new Map(SECTORS.flatMap(s => (s.stations || []).map(st => [st.id, st])));
@@ -96,7 +96,6 @@ export function stationPALine(profile, index = 0) {
 // shortage the world's news owner already recorded for THIS station, else the biggest
 // listing move against a mid at least one watch old on the desk's own price history.
 
-const CMDTY_NAMES = new Map(COMMODITIES.map((c) => [c.id, c.name]));
 /** One station watch: three watches per the world's 600 s day (worldCalendar). */
 export const MARKET_WATCH_S = 200;
 /** A reference mid younger than this cannot ground a "since the last bell" claim. */
@@ -117,7 +116,7 @@ export function stationMarketLine(state, stationId, observed = null) {
     const names = [];
     for (const key of Object.keys(starved)) {
       if (!key.startsWith(`${stationId}:`)) continue;
-      const name = CMDTY_NAMES.get(key.slice(stationId.length + 1));
+      const name = COMMODITY_NAME_BY_ID.get(key.slice(stationId.length + 1));
       if (name) names.push(name);
     }
     if (names.length) {
@@ -141,7 +140,7 @@ export function stationMarketLine(state, stationId, observed = null) {
     const drift = mid - ref;
     if (Math.abs(drift) < MARKET_MOVE_MIN_CR) continue;
     if (Math.abs(drift) < Math.abs(ref) * MARKET_MOVE_MIN_FRAC) continue;
-    const name = CMDTY_NAMES.get(commodityId) || commodityId;
+    const name = COMMODITY_NAME_BY_ID.get(commodityId) || commodityId;
     if (!best || Math.abs(drift) > Math.abs(best.drift)) {
       best = { name, drift, observedAt };
     }

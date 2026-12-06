@@ -27,7 +27,7 @@ import { insertDressingRow } from '../world/dressingTable.js';
 import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { addCargo, removeCargo } from './cargo.js';
-import { COMMODITIES, commodityIsBiohazard } from '../data/commodities.js';
+import { COMMODITY_NAME_BY_ID, commodityIsBiohazard } from '../data/commodities.js';
 import { spawnJettisonedCargoPod } from './lootShards.js';
 import { evaluateReceiverAcceptance, commitReceiverAcceptance } from './worldSiteRuntime.js';
 import { successfulPickupAmount } from '../core/pickupAcceptance.js';
@@ -69,7 +69,6 @@ function grantProtocolSatisfiedUnique(world) {
 }
 
 const TWO_PI = Math.PI * 2;
-const commodityNames = new Map(COMMODITIES.map(c => [c.id, c.name]));
 
 /** Membership lanes for the sector machine cast — members are e.data.machine only. */
 // 'sectorMemberships' joins the latch: a post-append re-home used to leave the
@@ -156,7 +155,7 @@ function tickManifestAppeal(world, entity, player, machines, dt, now) {
   const center = world._toGlobal(site.center, site.sectorId);
   let reason = null;
   if (!manifestHullMatches(state, player, incident)) reason = 'RETURN THE CLASSIFIED HULL TO THE COMPARISON';
-  else if (Object.keys(manifest).length) reason = `ISOLATE THE FLAGGED LOTS: ${Object.keys(manifest).map(id => commodityNames.get(id) || id).join(', ')}. JETTISON OR PARK THEM BEFORE REPEATING THE CLEAN CONTROL`;
+  else if (Object.keys(manifest).length) reason = `ISOLATE THE FLAGGED LOTS: ${Object.keys(manifest).map(id => COMMODITY_NAME_BY_ID.get(id) || id).join(', ')}. JETTISON OR PARK THEM BEFORE REPEATING THE CLEAN CONTROL`;
   else if (!jury.data.machine.awake || !hasWitnessMark(state)) reason = 'JURY NOT WITNESSING. HOLD IN THE CHAMBER TO FILE YOUR WITNESS MARK';
   else if (dist2(player.pos.x, player.pos.z, center.x, center.z) >= site.suppression.radius ** 2) reason = `MOVE INSIDE THE WITNESS VOLUME: CENTER ${Math.round(center.x)}, ${Math.round(center.z)}, RADIUS ${site.suppression.radius}`;
   else if (Math.hypot(player.vel?.x || 0, player.vel?.z || 0) >= 8) reason = 'COMPARISON MOVING. HOLD SPEED BELOW 8';
@@ -704,7 +703,7 @@ export function tickMachineLayer(world, dt) {
           // No biological lots (mineral/metal hold) means no warning at all.
           if (flaggedLots.length) {
             const flaggedWords = flaggedLots
-              .map((id) => `${commodityNames.get(id) || 'unidentified lot'} ×${incident.manifest[id]}`)
+              .map((id) => `${COMMODITY_NAME_BY_ID.get(id) || 'unidentified lot'} ×${incident.manifest[id]}`)
               .join(', ');
             world.bus.emit('comms:log', { from: 'Verge lattice', kind: 'machine',
               text: 'INCIDENT ' + incident.id + '. BIOLOGICAL MANIFEST SUBJECT TO PURGE AFTER '

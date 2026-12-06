@@ -6,17 +6,16 @@
 // access and pay nothing. Everything here recomputes from the ring — nothing may compensate a
 // machine for a contact the player drilled away. Q = base * geology * min(power, input, export).
 import { ORES } from '../data/mining.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_VALUE_BY_ID } from '../data/commodities.js';
 import { CONTACT_RULES, CONTACT_YIELD, SITE_RECIPE_BY_ID, SITE_BALANCE } from '../data/sites.js';
 
 const ORE_TIER_BY_ID = new Map(ORES.map((o) => [o.id, o.tier]));
-const ORE_VALUE_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c.basePrice]));
 
 // A rare stone remains a valuable immediate mining find. Its unattended extraction cannot
 // pay hundreds of times more than an industrial feedstock and erase every downstream choice.
 export function oreContactRate(oreId) {
   const tier = Math.max(0, Math.min(4, ORE_TIER_BY_ID.get(oreId) ?? 0));
-  const value = ORE_VALUE_BY_ID.get(oreId) || 1;
+  const value = COMMODITY_VALUE_BY_ID.get(oreId) || 1;
   return Math.min(CONTACT_YIELD.orePerMinByTier[tier], CONTACT_YIELD.oreValuePerMinCap / value);
 }
 

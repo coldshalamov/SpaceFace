@@ -6,7 +6,7 @@ import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
 // SLOTS are the only hard admission cap; usedVolume/usedMass stay computed readouts for handling,
 // customs and HUD. All cargo mutation funnels through addCargo/removeCargo so the items mirror and
 // the usedVolume/usedMass caches never desync. The salvage bay joins the same shape.
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITIES, COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { combatFlag } from '../data/featureFlags.js';
 import { PERSISTENT_CARGO } from '../data/narrative.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
@@ -193,9 +193,8 @@ const LEGALITY = Object.create(null);
 const STACK = Object.create(null);
 for (const c of COMMODITIES) { VOL[c.id] = c.volPerU; MASS[c.id] = c.massPerU; LEGALITY[c.id] = c.legality; STACK[c.id] = c.stack; }
 // Receipt copy needs the player-facing name (the mechanic voice uses the same registry).
-const COMMODITY_NAME = new Map(COMMODITIES.map((c) => [c.id, c.name]));
 function commodityName(commodityId) {
-  return COMMODITY_NAME.get(commodityId) || String(commodityId || '');
+  return COMMODITY_NAME_BY_ID.get(commodityId) || String(commodityId || '');
 }
 const PERSISTENT_FOOTPRINT = new Map(PERSISTENT_CARGO.map((c) => [c.id, { vol: 0, mass: c.mass, persistent: true, stack: 1 }]));
 const JETTISON_POD_RADIUS = 3;

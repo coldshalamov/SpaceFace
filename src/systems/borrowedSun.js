@@ -47,7 +47,7 @@
 import { BORROWED_SUN as C, BORROWED_SUN_BERTHS as BERTHS,
   freshBorrowedSun, normalizeBorrowedSun } from '../data/borrowedSun.js';
 import { SECTORS } from '../data/sectors.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { BORROWED_SUN_STATION_ARCHETYPE as CARRIER_ARCHETYPE, makeBorrowedSunStationSpawnSpec } from './catalogStationSpawnSpec.js';
 import { physicsBodyNativeReady, queuePhysicsImpulse } from '../core/physicsAuthority.js';
@@ -58,7 +58,6 @@ import { pluralWord } from '../core/numberFormat.js';
 
 
 const owners = new WeakMap();
-const labels = new Map(COMMODITIES.map(c => [c.id, c.name]));
 const clone = v => structuredClone(v);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -548,7 +547,7 @@ export const borrowedSun = {
   readout() {
     const r = this._row, berth = this._berth(), next = BERTHS[(r.itineraryLeg + 1) % BERTHS.length];
     const market = this.state.economy?.markets?.[C.stationId] || {};
-    const stock = C.showcase.filter(id => market[id]).map(id => ({ id, label: labels.get(id) || id,
+    const stock = C.showcase.filter(id => market[id]).map(id => ({ id, label: COMMODITY_NAME_BY_ID.get(id) || id,
       stock: Math.max(0, Math.floor(market[id].stock || 0)) }));
     const hold = this._bookHold(), book = ensureSunBook(this.state);
     const ledger = {
@@ -580,7 +579,7 @@ export const borrowedSun = {
       nextBerth: next.name, stock, status, ledger,
       // words-field-counts: a one-unit stock row and a one-unit trade can count to one.
       detail: `${stock.map(s => `${s.label}: ${s.stock} ${pluralWord(s.stock, 'unit', 'units')} in the ordinary market`).join(' · ') || 'Stock remains in the ordinary market register.'} The light is free. Spare parts use the normal quote. Next berth: ${next.name}.${ledgerLine}`,
-      rumor: r.lastTrade ? `Our last accepted business was ${r.lastTrade.side === 'buy' ? 'outgoing' : 'incoming'} ${r.lastTrade.qty} ${pluralWord(r.lastTrade.qty, 'unit', 'units')} of ${labels.get(r.lastTrade.commodityId) || r.lastTrade.commodityId}. Same ship, different cargo.`
+      rumor: r.lastTrade ? `Our last accepted business was ${r.lastTrade.side === 'buy' ? 'outgoing' : 'incoming'} ${r.lastTrade.qty} ${pluralWord(r.lastTrade.qty, 'unit', 'units')} of ${COMMODITY_NAME_BY_ID.get(r.lastTrade.commodityId) || r.lastTrade.commodityId}. Same ship, different cargo.`
         : 'No accepted trade has been recorded on this visit. We prefer being found.' };
   },
   offer() {
@@ -981,7 +980,7 @@ export const borrowedSun = {
       if (lot.visitId !== this._row.visitId || now >= num(lot.expiresAt)) {
         lot.state = 'lapsed'; lot.closedAt = now;
         this.bus.emit('borrowedSun:shadowLapsed', { lotId: lot.id, commodityId: lot.commodityId, tick: state.tick });
-        this._fileRecord(state, 'shadow_lapsed', `The shade moved on — ${labels.get(lot.commodityId) || lot.commodityId} lot lapsed`);
+        this._fileRecord(state, 'shadow_lapsed', `The shade moved on — ${COMMODITY_NAME_BY_ID.get(lot.commodityId) || lot.commodityId} lot lapsed`);
       }
     }
     this._gcClosed(b.shadowLots, SUN_SHADOW.keepClosed);
@@ -999,7 +998,7 @@ export const borrowedSun = {
     b.shadowLots.push(lot);
     this.bus.emit('borrowedSun:shadowPosted', { lotId: lot.id, commodityId, wantQty, premiumCr,
       expiresAt: lot.expiresAt, tick: state.tick });
-    this._log(state, `The shade is buying — ${wantQty}u ${labels.get(commodityId) || commodityId}, +${premiumCr} cr a unit over the quote. Sell across the counter.`);
+    this._log(state, `The shade is buying — ${wantQty}u ${COMMODITY_NAME_BY_ID.get(commodityId) || commodityId}, +${premiumCr} cr a unit over the quote. Sell across the counter.`);
     return lot;
   },
 
@@ -1034,7 +1033,7 @@ export const borrowedSun = {
   },
   _charterLine(ch) {
     if (ch.kind === 'light_tithe')
-      return `Charter — a tithe of ${ch.wantQty}u ${labels.get(ch.commodityId) || ch.commodityId} across the counter`;
+      return `Charter — a tithe of ${ch.wantQty}u ${COMMODITY_NAME_BY_ID.get(ch.commodityId) || ch.commodityId} across the counter`;
     if (ch.kind === 'glass_oath') return 'Charter — swear the glass stays whole to the fold';
     return 'Charter — a folded-sail crate to ferry back aboard';
   },
@@ -1366,7 +1365,7 @@ export const borrowedSun = {
         b.stats.shadowFilled += 1;
         this._deed(state, 'shadow', lot.id);
         this._fileRecord(state, 'shadow_filled',
-          `The shade pays — ${lot.wantQty}u ${labels.get(lot.commodityId) || lot.commodityId}, +${pay} cr premium`);
+          `The shade pays — ${lot.wantQty}u ${COMMODITY_NAME_BY_ID.get(lot.commodityId) || lot.commodityId}, +${pay} cr premium`);
         this.bus.emit('borrowedSun:shadowFilled', { lotId: lot.id, commodityId: lot.commodityId,
           qty: lot.gotQty, payCr: pay, tick: state.tick });
       }

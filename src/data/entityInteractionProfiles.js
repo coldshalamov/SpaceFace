@@ -4,7 +4,7 @@
 // presentation and capability vocabulary consumed by mining, drill, massline, scanner/HUD, and VFX
 // so a rock-shaped object cannot advertise one identity while behaving as another.
 
-import { COMMODITIES } from './commodities.js';
+import { COMMODITY_NAME_BY_ID } from './commodities.js';
 import { MODULES } from './modules.js';
 import { volatileClassOf } from './commodityVolatileClasses.js';
 import { wreckClassById } from './wreckClasses.js';
@@ -105,7 +105,7 @@ function cargoNameFor(data) {
   if (!id) return null;
   if (!cargoNameMaps) {
     cargoNameMaps = {
-      commodities: new Map(COMMODITIES.map((c) => [c.id, c.name])),
+      commodities: COMMODITY_NAME_BY_ID,
       modules: new Map(MODULES.map((m) => [m.id, m.name])),
     };
   }
@@ -161,13 +161,12 @@ export function interactionDisplayName(entity) {
 
 const WRECK_POOL_NAMES_SHOWN = 3;
 
-const commodityNameById = new Map(COMMODITIES.map((c) => [c.id, c.name]));
 
 function poolLine(pool) {
   const rows = [];
   for (const [id, raw] of Object.entries(pool)) {
     const qty = Number(raw);
-    const name = commodityNameById.get(id);
+    const name = COMMODITY_NAME_BY_ID.get(id);
     if (!(qty > 0) || !name) continue;
     rows.push({ id, qty, name });
   }

@@ -8,7 +8,7 @@
 // through setDeadDropWitnessSource instead; until it does, nobody has seen the mouth.
 // (A Node-only module import here would stop the browser build from loading.)
 
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 
 // drill.js owns this width and also imports addCargo. Inlined so the cache does
 // not import the drill system. A refilled mouth must leave the cleared-tile list
@@ -23,11 +23,10 @@ const FACES = {
   right: [1, 0],
 };
 
-const COMMODITY_NAME = new Map(COMMODITIES.map((row) => [row.id, row.name]));
 let witnessesNearFn = null;
 
 function commodityDisplayName(commodityId) {
-  const name = COMMODITY_NAME.get(commodityId);
+  const name = COMMODITY_NAME_BY_ID.get(commodityId);
   return typeof name === 'string' && name ? name : 'The crate';
 }
 

@@ -49,7 +49,7 @@ import { CRYO_LOCK_STATUS_ID, CRYO_LOCK_DURATION_TICKS } from '../combat/cryoLoc
 import { sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { cargoIdentityOf, identityFromManifest } from '../data/cargoIdentity.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_LEGALITY_BY_ID, COMMODITY_MASS_BY_ID } from '../data/commodities.js';
 import { JETTISONED_CARGO_PAYLOAD_TYPE } from '../data/cargoPayloadTypes.js';
 import { UNDERSTORY_GARDENS } from '../data/factions/understory.js';
 import { gardenGrowthRadius } from '../data/understoryReceiver.js';
@@ -73,7 +73,6 @@ import { isHostileToPlayer } from './scannerReadModel.js';
 export { JETTISONED_CARGO_PAYLOAD_TYPE };
 
 const SHARD_REWARD_SALT = 'loot_shards_reward_v3';
-const COMPOST_COMMODITY_MASS = new Map(COMMODITIES.map(row => [row.id, row.massPerU]));
 
 /** Live-resident cap for civilian-manifest cargo bodies (see file header). */
 export const MAX_CIVILIAN_MANIFEST_PAYLOADS = 6;
@@ -116,7 +115,6 @@ function publishCatchNetsQuiet(state, latched) {
 }
 
 
-const LEGALITY_BY_ID = new Map((COMMODITIES || []).map((row) => [row.id, row.legality || 'legal']));
 
 const VOLATILE_BLAST_TYPES = new Set(['ship', 'drone', 'payload']);
 const VOLATILE_HULL_TYPES = new Set(['ship', 'drone']);
@@ -247,7 +245,7 @@ export function isOutlawCatchNet(entity) {
 
 export function commodityLegality(commodityId) {
   if (typeof commodityId !== 'string' || !commodityId) return 'legal';
-  return LEGALITY_BY_ID.get(commodityId) || 'legal';
+  return COMMODITY_LEGALITY_BY_ID.get(commodityId) || 'legal';
 }
 
 /** Mass of a cargo pod body: contents × unit mass, never below the payload floor. */
@@ -705,7 +703,7 @@ export const lootShards = {
     const identity = cargoIdentityOf(entity);
     if (!identity || identity.ownerId !== String(playerOwnerId) || identity.originId || identity.destinationId) return null;
     const amount = data.amount, pool = data.salvagePool, commodityId = data.commodityId;
-    const unitMass = COMPOST_COMMODITY_MASS.get(commodityId);
+    const unitMass = COMMODITY_MASS_BY_ID.get(commodityId);
     if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isFinite(unitMass) || unitMass <= 0
       || !pool || typeof pool !== 'object' || Array.isArray(pool)
       || Object.keys(pool).length !== 1 || pool[commodityId] !== amount) return null;

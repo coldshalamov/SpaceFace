@@ -5,7 +5,7 @@
 // Does not invent leftover scar classes. Cite leftover living-hull bands.
 // Leftover bark corpus in src/data/barks.js is leftover radio, not this voice.
 
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { activeHullIdentity, activeOwnedShip } from '../data/hullIdentity.js';
 import {
   LIVING_HULL_SCAR_BANDS,
@@ -17,9 +17,6 @@ import { isPlayerWanted } from '../systems/heat.js';
 import { shipLedgerHasFactOutside } from '../systems/shipLedger.js';
 import { LEDGER_SPEAKER } from './storyLedger.js';
 import { pluralWord } from '../core/numberFormat.js';
-
-
-const COMMODITY_NAME = new Map(COMMODITIES.map((def) => [def.id, def.name]));
 
 export const MECHANIC_KIND = 'mechanic-hull';
 export const MECHANIC_BADGE = 'HULL';
@@ -161,7 +158,7 @@ function leftoverDockSpillLine(state) {
   const commodityId = typeof spill.commodityId === 'string' ? spill.commodityId : '';
   const count = Math.floor(Number(spill.count) || 0);
   if (!commodityId || count <= 0) return null;
-  const name = COMMODITY_NAME.get(commodityId);
+  const name = COMMODITY_NAME_BY_ID.get(commodityId);
   if (!name) return null;
   const units = pluralWord(count, 'unit', 'units');
   return leftoverLine(`${name} spilled on the way in, ${count} ${units}.`);

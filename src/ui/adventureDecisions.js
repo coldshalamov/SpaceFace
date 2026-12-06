@@ -5,7 +5,7 @@
 // one goes through the existing economy and mission owners. The fun-loop measurer reads the
 // same records on the reference route.
 
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { MISSION_TUNING } from '../data/missions.js';
 import { SECTORS } from '../data/sectors.js';
 import { SERVICE_PRICES, quote, serviceUnitCr } from '../systems/economy.js';
@@ -30,7 +30,6 @@ const FORECAST_STEP_S = 30;
 const FORECAST_STEPS = 20;
 const REPAIR_HULL_FRAC = 0.15;
 
-const COMMODITY_NAME = new Map(COMMODITIES.map((row) => [row.id, row.name]));
 const STATION_NAME = new Map();
 const STATION_SECTOR = new Map();
 for (const sector of SECTORS) {
@@ -62,7 +61,7 @@ function stationName(id) {
 }
 
 function commodityName(id) {
-  return COMMODITY_NAME.get(id) || 'cargo';
+  return COMMODITY_NAME_BY_ID.get(id) || 'cargo';
 }
 
 function creditsOf(state) {

@@ -1,8 +1,7 @@
 // Separate papers service: presentation reads owner quotes and submits opaque tokens only.
 import { canLaunderSalvageAtStation } from '../../data/salvageLegality.js';
 import { FACTION_LABELS } from '../../data/encounters.js';
-import { COMMODITIES } from '../../data/commodities.js';
-const names = new Map(COMMODITIES.map(row => [row.id, row.name]));
+import { COMMODITY_NAME_BY_ID } from '../../data/commodities.js';
 let nextContext = 0;
 const reasons = {
   payment_unavailable: 'Payment unavailable. No papers were washed; request a fresh quote.',
@@ -52,7 +51,7 @@ export function createLaunderService({ bus, getState, document }) {
     for (const quote of quotes) {
       const row = node('div', '', 'k-row');
       row.style.gridTemplateColumns = 'minmax(0, 1fr)';
-      const label = node('span', `${quote.label || names.get(quote.commodityId) || 'Cargo pod'} · ${quote.amount} units · ${quote.distance ?? '?'} m · title: ${quote.ownerName || 'unnamed owner'}${quote.factionId ? ' · cargo faction: ' + (FACTION_LABELS[quote.factionId] || quote.factionId.replace(/^faction_/, '').replaceAll('_', ' ')) : ''} · pod reference ${quote.podId} · cut ${Math.round(quote.cutFrac * 100)}%`);
+      const label = node('span', `${quote.label || COMMODITY_NAME_BY_ID.get(quote.commodityId) || 'Cargo pod'} · ${quote.amount} units · ${quote.distance ?? '?'} m · title: ${quote.ownerName || 'unnamed owner'}${quote.factionId ? ' · cargo faction: ' + (FACTION_LABELS[quote.factionId] || quote.factionId.replace(/^faction_/, '').replaceAll('_', ' ')) : ''} · pod reference ${quote.podId} · cut ${Math.round(quote.cutFrac * 100)}%`);
       label.style.minWidth = '0';
       label.style.overflowWrap = 'anywhere';
       row.appendChild(label);

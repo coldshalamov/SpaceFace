@@ -7,14 +7,13 @@
 //
 // Before the deck this module owned its own corner card, style tag, digit keys and a gamepad poll
 // that fired simultaneously with every other card's poll (one A press complied AND tracked).
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_PARLEY_LABEL_BY_ID } from '../data/commodities.js';
 import { commodityDisplayName } from './commodityNames.js';
 import { FACTION_META } from '../data/factions.js';
 import { getPromptDeck } from './promptDeck.js';
 import { pluralWord } from './numberFormat.js';
 
 
-const COMMODITY_LABELS = new Map(COMMODITIES.map((c) => [c.id, String(c.name || c.id).replace(/^Refined /i, '')]));
 const FACTION_LABELS = new Map(FACTION_META.map((f) => [f.id, String(f.name || f.id)]));
 const RECEIPT_TTL_S = 4;
 const ESCALATION_OUTCOMES = new Set(['refused', 'timeout', 'player_attack']);
@@ -38,7 +37,7 @@ function numberText(value) {
 }
 
 function commodityLabel(id) {
-  return COMMODITY_LABELS.get(id) || (id ? commodityDisplayName(id) : 'cargo');
+  return COMMODITY_PARLEY_LABEL_BY_ID.get(id) || (id ? commodityDisplayName(id) : 'cargo');
 }
 
 export function parleyDemandText(demand) {

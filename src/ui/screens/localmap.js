@@ -14,7 +14,7 @@
 import { formatCredits } from '../../core/numberFormat.js';
 import { LocalSpaceIntel, rankTradeRoutes } from '../navigation/localSpaceMapModel.js';
 import { chartMarkSizes } from '../../data/modelTruth.js';
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITY_NAME_BY_ID } from '../../data/commodities.js';
 import { asteroidScanGlyph } from '../../data/mining.js';
 import { STORY_BEATS } from '../../data/missions.js';
 import { SECTORS } from '../../data/sectors.js';
@@ -32,7 +32,6 @@ import { formatDistance } from '../units.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 // Friendly commodity/station names for the route panel (single source: the data catalogs).
-const COMM_NAME = new Map(COMMODITIES.map((c) => [c.id, c.name]));
 const SECTOR_NAME = new Map(SECTORS.map((s) => [s.id, s.name]));
 const EMPTY_ROUTES = Object.freeze([]);
 const EMPTY_GEOMETRY = Object.freeze([]);
@@ -794,7 +793,7 @@ export const localmapScreen = {
     if (!routes.length) {
       html = '<h4>Trade Routes</h4><div class="lm-routes-empty">Scan markets at stations to rank routes</div>';
     } else {
-      const commName = (cid) => COMM_NAME.get(cid) || cid;
+      const commName = (cid) => COMMODITY_NAME_BY_ID.get(cid) || cid;
       const stationName = (id) => stationNameForRoute(this._ctx.state, id);
       html = '<h4>Trade Routes <span class="sf-fig">profit/min</span></h4>';
       for (const r of routes) {

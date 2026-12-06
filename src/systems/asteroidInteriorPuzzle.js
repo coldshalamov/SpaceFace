@@ -15,9 +15,7 @@ import {
   SUBTERRANEAN_SYNERGY_RULES,
 } from '../data/beltEmpireData.js';
 import { contactProfile, machineCapability, oreContactRate } from './siteProduction.js';
-import { COMMODITIES } from '../data/commodities.js';
-
-const COMMODITY_PRICE = new Map(COMMODITIES.map((c) => [c.id, Number(c.basePrice) || 10]));
+import { COMMODITY_VALUE_BY_ID } from '../data/commodities.js';
 
 function chebyshevDist(a, b) {
   return Math.max(Math.abs((a.col | 0) - (b.col | 0)), Math.abs((a.row | 0) - (b.row | 0)));
@@ -353,7 +351,7 @@ export function scoreBlueprintPlacement(field, site, blueprintId, anchorCol, anc
       gasContacts += profile.gas;
       thermalSinkScore += (profile.basalt * 1.2 + profile.matrix * 0.7);
       for (const [oreId, count] of Object.entries(profile.ores || {})) {
-        const val = oreContactRate(oreId) * (COMMODITY_PRICE.get(oreId) || 15) * count;
+        const val = oreContactRate(oreId) * (COMMODITY_VALUE_BY_ID.get(oreId) || 10) * count;
         veinValuePerMin += val;
         thermalSinkScore += count * 1.5;
       }

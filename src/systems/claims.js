@@ -68,7 +68,7 @@ export {
 import { techDisplayName } from '../data/tech.js';
 import { addCargo, removeCargo, sellableCargoQuantity } from './cargo.js';
 import { ensureShipment, shipmentQty, shipmentUsed, addToShipment, takeFromShipment } from './cargoCustody.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITIES, COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { drawSeeded, hash32 } from '../core/rng.js';
 import { consumePeriodicClock, normalizePeriodicAccumulator } from '../core/periodicClock.js';
 import { SECTORS, dangerIndex, stationGrowthLadderFor, aceTrophyHeadByTier, aceTrophyHeadByModuleId, trophyFromFittings } from '../data/sectors.js';
@@ -291,10 +291,9 @@ function fmtCr(value) {
 
 // words-authored-names: the authored commodity name ("Iron Ore"), never the de-snaked id
 // ("ore iron"); the id fallback survives only for a good the catalog no longer carries.
-const CLAIM_MATERIAL_NAME = new Map((COMMODITIES || []).map((row) => [row && row.id, row && row.name]));
 
 function materialName(id) {
-  const name = CLAIM_MATERIAL_NAME.get(id);
+  const name = COMMODITY_NAME_BY_ID.get(id);
   if (typeof name === 'string' && name.trim()) return name.trim();
   return String(id || 'material').replace(/^cmdty_/, '').replace(/_/g, ' ');
 }

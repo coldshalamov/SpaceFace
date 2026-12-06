@@ -59,7 +59,7 @@ import { wreckEcologyMarkers } from './wreckEcologyMarkers.js';
 import { chartMarkSizes } from '../data/modelTruth.js';
 import { asteroidScanGlyph } from '../data/mining.js';
 import { drawGlyph, glyphSvg } from './glyphs.js';
-import { COMMODITIES , COMMODITY_BY_ID } from '../data/commodities.js';
+import { COMMODITIES , COMMODITY_BY_ID, COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { FACTION_META } from '../data/factions.js';
 import { BODY_SPECIALIZATION_BY_ID } from '../data/claimableBodies.js';
 import { publicOperatorLabel } from '../story/endings/publicIdentity.js';
@@ -3799,7 +3799,6 @@ function stationNameById(state, stationId) {
   return (rec && (rec.name || rec.stationName)) || stationId || 'Station';
 }
 
-const COMMODITY_NAME_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c.name]));
 export function commodityMapLabel(commodityId) {
   const id = String(commodityId || '');
   return (id ? commodityDisplayName(id) : '').toUpperCase();
