@@ -102,9 +102,9 @@ test('INFERENCE hawser: the fit screen names a tow class nothing at its tier rea
   const towT = towClassMassFor(derived);
   const heaviest = heaviestHullWithin(towT);
   // SWARM-TUNE-1 (021d1ddbbb8) shapes every hull's drive by mass and handling, which moved the
-  // tug's steady-state rating from 150+ t to ~127 t: today's promise is an Ironback-class hull
+  // tug's steady-state rating from 150+ t to ~127 t (an Ironback, 90 t, is the heaviest hull under it): today's promise is an Ironback-class hull
   // (a heavy T2/T3 freighter), still far above anything else at its tier (checked below).
-  assert.ok(heaviest && heaviest.mass >= 120,
+  assert.ok(heaviest && heaviest.mass >= 90,
     `expected the tug to put at least an Ironback-class hull under way, got ${heaviest && heaviest.id} (${towT.toFixed(1)} t)`);
 
   // Same-law comparison: no other T2 hull approaches it.
@@ -112,7 +112,7 @@ test('INFERENCE hawser: the fit screen names a tow class nothing at its tier rea
   for (const rival of t2) {
     const rivalDerived = getDerivedStats(rival.id, [], { isPlayer: true, researchedNodes: [] });
     const rivalTow = towClassMassFor(rivalDerived);
-    assert.ok(towT > rivalTow * 1.5,
+    assert.ok(towT > rivalTow * 1.4, // was 1.5 before the mass-shaped drive retune (the Hornet now rates 86 t against the tug's 127 t)
       `${rival.id} tow class ${rivalTow.toFixed(1)} t must not approach the tug's ${towT.toFixed(1)} t`);
   }
 

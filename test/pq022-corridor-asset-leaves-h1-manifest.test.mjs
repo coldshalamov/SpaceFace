@@ -160,7 +160,7 @@ test('move and explicit focus precede the ordinary authored-admission wait', () 
   for (const required of [
     'player.pos.set(x, 0, z)',
     'state.player.targetId = entity.id',
-    "sf.registry.get('render')",
+    "sf.registry?.get?.('render')", // the probe resolves the render system defensively (state.render || sf.render || registry)
     'renderSystem?.reconcileMeshes?.()',
     'request(state.render.renderer, state.render.scene)',
   ]) assert.ok(prime.includes(required), `missing admission runway contract: ${required}`);

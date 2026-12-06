@@ -38,13 +38,15 @@ import { world } from '../src/systems/world.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
 
+// Re-pinned after the 12-04/12-05 release re-encodes (81f649ede95 small-prop textures, d3da4017e93 asset review):
+// the geometry and place ids are unchanged; these are the bytes the live route serves today.
 const WIRED_LANE_FURNITURE_RELEASE_SHA256 = Object.freeze({
-  place_lane_pin: 'c94e53f749dfd743d8cf9dd069936d5ce0aa2ee244251c54ab0e222d7d7a3a45',
-  place_cold_locker: 'fcc05abb5d27ada70146cef9aeab5af23d179253a610da8f38af842473f84d25',
-  place_tally_post: '9a2d02cd8e675473a613497ba494a35cdf5651958b68b40a8ccf2c2e31f907d5',
-  place_claim_mark: '2b1b73edf399b135229777f2a6baefc8d9c44c8a3219b9711dd35ae753ad7b08',
-  place_ash_pin: '1be79a9ae0d3652b66db455c5e38a9c8c2135f07bf0c6378abc44dbbaa0e939f',
-  place_whistle: '90ef2650216aa214bce5520d829d03a9c0d682e7057a8f982bf243b695aa100e',
+  place_lane_pin: 'db0a6f177ee7710edc199f270ecea5f46060927871174b1fbbee9f429a2044e4',
+  place_cold_locker: '9c8df51b38602dbb1372d224394bbe16041d4857d444d8ecd5e1b1096e3d1f7e',
+  place_tally_post: 'a7bd305bdf663bdcb2b69a58340e38f6811dea068f71d2c46c9c78e65b4798f2',
+  place_claim_mark: '3ffc8eadcef518db1a28917093a6b5848003655121f8eee27b511a5e3afe7f52',
+  place_ash_pin: '72c67717eff38f589981c86506ffe6c273c375af7f4ed761a5fd649502f84540',
+  place_whistle: '9d65450e5e20432d3822525e189e5ed3fc663ac1c17ea6820e6e2b1846684d7c',
 });
 
 // Mix-zero Helios extras — packaged, role-mapped, never drawn from the ambient mix.
@@ -131,7 +133,10 @@ function readGlbAssetId(path) {
 }
 
 function enterFieldingSector(seed) {
-  const sim = createSimulation({ seed, systems: [npcJobsRuntime, traffic] });
+  // The real world owner is registered because a prospector job (src/systems/trafficJobOps.js) only
+  // commissions against a rock whose durable resource record the world can persist; without it the
+  // job spec is null and the skiff spawns jobless (the old fake never supplied that owner).
+  const sim = createSimulation({ seed, systems: [world, npcJobsRuntime, traffic] });
   const { state, bus } = sim;
   state.mode = 'flight';
   state.world = state.world || {};
@@ -149,6 +154,7 @@ function enterFieldingSector(seed) {
       type: 'asteroid', team: 2,
       pos: { x: Math.cos(a) * r, z: Math.sin(a) * r },
       vel: { x: 0, z: 0 }, radius: 22, hull: 200, hullMax: 200,
+      data: { fieldId: 'field_fielding', asteroidSlotId: `fielding-rock-${i}`, oreHP: 200, oreHPMax: 200 },
     });
   }
   bus.emit('sector:enter', { sectorId: FIELDING_SECTOR, sector: FIELDING_SECTOR_DATA });
@@ -269,6 +275,18 @@ test('live ambient spawn assigns fielded occupational craft to existing job mach
     assert.equal(hit.file, craft.file,
       `${craft.craftId} spawn must wear ${craft.file}, not a modular fallback`);
     assert.equal(hit.assetId, craft.assetId);
+    if (craft.role === 'sweeper') {
+      // 1347d11ee2b: sweeper work is booked by scrapSweeperOps.dispatchSweeperWork against a real loose-scrap
+      // pickup with a quoted station intake, never at ambient spawn (nothing to sweep means no decorative job).
+      assert.equal(hit.jobId, null, 'scrap_sweeper waits for real loose scrap instead of an ambient salvor job');
+      continue;
+    }
+    if (craft.role === 'rescue') {
+      // 2d469751ac5: a rescue lifter answers maydays through the traffic responder, so a generic
+      // tender job (which would own its steering forever) is deliberately never assigned.
+      assert.equal(hit.jobId, null, 'rescue_lifter is steered by the traffic responder, not an npcJobs tender job');
+      continue;
+    }
     assert.ok(hit.jobId, `${craft.craftId} must receive an npcJobs assignment`);
     assert.equal(hit.jobKind, craft.jobKind,
       `${craft.craftId} must ride the existing ${craft.jobKind} phase machine`);
@@ -379,8 +397,10 @@ test('Helios start-sector traffic always includes the tanker and inspection cutt
 test('Helios lane furniture admits the repaired corridor family', () => {
   const helios = SECTOR_ANCHORS.sector_helios_prime;
   const furniture = (helios.pois || []).filter((poi) => LANE_FURNITURE_PLACE_IDS.includes(poi.landmarkGlb));
-  assert.equal(furniture.length, LANE_FURNITURE_PLACE_IDS.length,
-    'Helios must keep one POI per leftover lane-furniture body');
+  // poi_helios_bay7 (ADV-BERTH-1, the harbour berth) reuses the cold locker, so Helios carries seven
+  // furniture POIs over six bodies: the rule is that every body keeps at least one POI.
+  assert.deepEqual([...new Set(furniture.map((poi) => poi.landmarkGlb))].sort(), [...LANE_FURNITURE_PLACE_IDS].sort(),
+    'Helios must keep at least one POI per leftover lane-furniture body');
   assert.deepEqual([...ADMITTED_LANE_FURNITURE_PLACE_IDS], [...LANE_FURNITURE_PLACE_IDS]);
   assert.equal(CHECKPOINTED_LANE_FURNITURE_PLACE_IDS.length, 0);
   for (const placeId of ADMITTED_LANE_FURNITURE_PLACE_IDS) {

@@ -54,7 +54,18 @@ test('corsair raiders publish a distinct packaged body, not the pirate Rig', () 
   );
   const names = new Set((source.gltf.nodes || []).map((node) => node.name).filter(Boolean));
   assert.equal(source.gltf.asset?.extras?.spacefaceAsset?.assetId, CORSAIR_ID);
-  assert.ok(names.has('LOD0_VAR_CORSAIR_blade0'), 'corsair kit blades must be on the hull');
+  // ASSET-COOK-1 (a6a5ec350a8) merged the kit blades into the hull mesh, so the blade nodes are
+  // gone by name: the corsair proves its blades by carrying more LOD0 hull geometry than the Rig.
+  const lod0Triangles = (gltf) => {
+    const mesh = (gltf.meshes || []).find((row) => row.name === 'LOD0_MOTION_HULL_CORE_Hull');
+    return mesh ? gltf.accessors[mesh.primitives[0].indices].count / 3 : 0;
+  };
+  const rigSource = parseStrictEmbeddedGlb(
+    readFileSync(resolve(ROOT, 'assets/ships/parts', RIG_FILE)),
+    'rig source',
+  );
+  assert.ok(lod0Triangles(source.gltf) > lod0Triangles(rigSource.gltf) * 1.05,
+    'corsair kit blades must be on the hull (more LOD0 hull triangles than the pirate Rig)');
   assert.ok(names.has('SOCKET_Engine_Main'));
   assert.ok(!names.has('SF_M4_ASHLINE_RIG_ROOT'), 'corsair must not steal the pirate Rig root identity');
 });
