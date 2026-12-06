@@ -136,8 +136,10 @@ reviewers failed work for missing evidence, which bought more captures; finished
 - **Biggest player-felt problem first.** A 45-second hang outranks a 0.3-second shave.
 - **Differences inside run-to-run noise are not wins**, and not worth a re-run: change something
   bigger.
-- **Land fast.** PRs are reviewed and merged the same hour. Unfinished work in the shared tree sits
-  behind an off-by-default flag so everyone's checks stay green.
+- **Land fast.** PRs are reviewed and merged the same hour. A job ends wired in: the
+  player meets it on the default launch, every caller is moved, and the code it replaces is deleted in the same
+  change. Never leave work behind an off-by-default switch, a second path or an unwired module; if it cannot be
+  finished, it does not land. (Owner, 2026-12-05: the repo filled with half-built systems this way.)
 
 **Drastic rules (owner, 2026-12-04: "the measures need to get more drastic").**
 - **Build, don't tune.** Speed comes from building the replacement structure in
