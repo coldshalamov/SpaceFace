@@ -4132,6 +4132,23 @@
      "status": "building"
     },
     "reason": "Claude builder a894be62db472b307, Q2 yes: sectorCastManifest.js deleted in this job"
+   },
+   {
+    "op": "edit",
+    "id": "meta.law-one-ladder",
+    "fields": {
+     "status": "landed",
+     "landedIn": "ffe522bde05 (merge of lane 2 PR #1327, bc60494e276)"
+    },
+    "reason": "lane 2 PR; local gate: law tests 88/91 (3 pre-existing), check:sim exact; lane behaviour-lock 17/17"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.hide-dev-surfaces",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "zcode packet FH1-HIDE-DEV-SURFACES; Q2 answered: the first-hour Circuit is the Swarm Boss Circuit"
    }
   ]
  }
