@@ -450,6 +450,15 @@ export const heat = {
 
     // U-B: a fixer fence's scrub intent; the verdict is written onto `payload.result`.
     bus.on('heat:scrubRequested', (p) => this._onScrubRequested(p));
+
+    // ONE LAW LADDER (2026-12-06): a witnessed assault inside a protection ring, reported by
+    // lawSecurity per damage tick. Unlike the dead-space hit chips in _onDamage — suspicion that
+    // plateaus just under WANTED because nobody saw it — an assault inside the ring is witnessed
+    // by definition, so it prices as conviction-eligible heat with no plateau. The same hit still
+    // accrues its ordinary suspicion chip on top: being seen is itself the worse act. A first
+    // stray shot lands in the warning band; sustained fire climbs hail, then intercept, in the
+    // time the trigger stays down.
+    bus.on('law:witnessedAssault', (p) => this._onWitnessedAssault(p));
   },
 
   /**
@@ -570,6 +579,27 @@ export const heat = {
     this._lastHitT = -1e9;
     this._lastEmit = -1e9;
     this._burstAccrued = 0;
+  },
+
+  _onWitnessedAssault(p) {
+    if (!p || !this.state) return;
+    const player = this.state.player;
+    if (!player) return;
+    // Priced per hit at the same grain as the unwitnessed chip, but uncapped: the witnesses are
+    // the conviction. Shares the per-second burst budget with ordinary chips so a beam cannot
+    // mint a warrant in one trigger-pull either — climbing the ladder takes sustained fire.
+    const now = this.state.simTime;
+    if (now - this._lastHitT < 1.0) {
+      if (this._burstAccrued >= HIT_CAP_PER_S) return;
+    } else {
+      this._burstAccrued = 0;
+    }
+    this._burstAccrued = (this._burstAccrued || 0) + HIT_NONHOSTILE;
+    this._lastHitT = now;
+    this._raise(HIT_NONHOSTILE, 'witnessed assault', {
+      victimId: p.victimId,
+      stationId: p.stationId,
+    });
   },
 
   _onDamage(p) {
