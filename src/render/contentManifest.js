@@ -26,7 +26,14 @@ import {
   swarmEligibleEnemyIds,
 } from '../data/swarmMode.js';
 import { swarmCastIdsFor } from '../data/swarmCourseCast.js';
-import { registerManifestSource } from '../core/manifestRegistry.js';
+import { registerManifestSource, manifestSourceKinds, manifestSourceRows } from '../core/manifestRegistry.js';
+import {
+  WHOLE_SHIP_FILE_BY_DEF_ID,
+  WHOLE_SHIP_FILE_BY_HOSTILE_ID,
+  WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE,
+} from '../data/wholeShipVisualIdentity.js';
+import { EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID } from '../data/everydaySpaceKitDressing.js';
+import { WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../data/wreckAftermathDressing.js';
 
 export const CONTENT_MANIFEST_SCHEMA = 1;
 
@@ -124,26 +131,88 @@ export function swarmRunEnemyIds(maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE) {
   return [...ids].filter((id) => typeof id === 'string').sort();
 }
 
-function hullEntry(enemyId) {
+// ---------------------------------------------------------------------------------------------
+// ROWS AND SOURCES. The manifest is a closed list of rows. Each row names one family of content
+// (`family`, `id`), the tier and level it belongs to, and the files (GLB refs) it needs resident.
+// Domains register sources through src/core/manifestRegistry.js; the legacy readers below
+// (`swarmContentManifest`, `adventureSectorManifest`) and the level API read those rows.
+// ---------------------------------------------------------------------------------------------
+
+/** The families the legacy `entries` carry (the lean ledger and the launch warm read these). */
+const LEGACY_ENTRY_FAMILIES = new Set([
+  'enemy-hull', 'enemy-wreck', 'weapon-projectile', 'pickup', 'wreck-class', 'debris-rock',
+  'debris-body', 'arena-prop', 'arena-set', 'player-hull', 'traffic-hull',
+]);
+
+export const LEVEL_MODE_SWARM = 'mode:swarm';
+export const LEVEL_MODE_ADVENTURE = 'mode:adventure';
+export const LEVEL_TITLE_SHELL = 'title:shell';
+export const swarmArenaLevelId = (arenaId) => `swarm:arena:${arenaId}`;
+export const swarmPackLevelId = (bossId) => `swarm:pack:${bossId}`;
+export const sectorLevelId = (sectorId) => `sector:${sectorId}`;
+export const adventurePackLevelId = (shapeId) => `adventure:pack:${shapeId}`;
+
+const SHIP_FILE_BY_DEF = WHOLE_SHIP_FILE_BY_DEF_ID || {};
+const HOSTILE_FILE = WHOLE_SHIP_FILE_BY_HOSTILE_ID || {};
+const ROLE_FILE = WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE || {};
+
+const fileOrNone = (file) => (typeof file === 'string' && file !== '' ? [file] : []);
+
+/** The whole-ship GLB a hull ship def draws, as a ref list (empty when it has no packaged file). */
+export function shipDefFiles(shipId) {
+  return fileOrNone(SHIP_FILE_BY_DEF[shipId]);
+}
+
+/** The GLB an enemy archetype draws: its own hostile-id file, else its ship def's file. */
+export function enemyHullFiles(enemyId) {
   const def = ENEMY_BY_ID.get(enemyId);
-  if (!def) return { family: 'enemy-hull', id: enemyId, key: `enemy-hull|${enemyId}|unknown`, unknown: true };
+  return fileOrNone(HOSTILE_FILE[enemyId] || (def && SHIP_FILE_BY_DEF[def.shipId]));
+}
+
+/** A place id (station, gate ring, rock, dressing) resolved to its packaged file ref. */
+export function placeFiles(placeId) {
+  if (typeof placeId !== 'string' || placeId === '') return [];
+  const ref = EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID[placeId]
+    || WRECK_AFTERMATH_PLACE_FILE_BY_ID[placeId]
+    || SHIP_FILE_BY_DEF[placeId]
+    || HOSTILE_FILE[placeId]
+    || ROLE_FILE[placeId]
+    || placeId;
+  return /^(alien_growth_|machine_)/.test(ref) ? [] : [ref];
+}
+
+function hullRow(enemyId, tier, level) {
+  const def = ENEMY_BY_ID.get(enemyId);
+  if (!def) return makeRow({ family: 'enemy-hull', id: enemyId, tier, level, key: `enemy-hull|${enemyId}|unknown`, unknown: true });
   const shape = def.silhouette || 'base';
-  return {
+  return makeRow({
     family: 'enemy-hull',
     id: enemyId,
+    tier,
+    level,
+    files: enemyHullFiles(enemyId),
     shipId: def.shipId || null,
     silhouette: def.silhouette || null,
     key: `enemy-hull|${enemyId}|${def.shipId || ''}|${shape}`,
-  };
+  });
 }
 
-function weaponEntries(enemyIds) {
+/** Hull, wreck and hostile-weapon rows for a list of enemy ids. */
+function enemyRows(enemyIds, tier, level) {
+  const rows = [];
   const weapons = new Set();
   for (const id of enemyIds) {
+    rows.push(hullRow(id, tier, level));
+    rows.push(makeRow({ family: 'enemy-wreck', id, tier, level }));
     const def = ENEMY_BY_ID.get(id);
     for (const weapon of (def && def.weapons) || []) if (weapon && weapon.id) weapons.add(weapon.id);
   }
-  return [...weapons].sort().map((id) => ({ family: 'weapon-projectile', id, key: `weapon-projectile|${id}` }));
+  for (const id of [...weapons].sort()) rows.push(makeRow({ family: 'weapon-projectile', id, tier, level }));
+  return rows;
+}
+
+function wreckClassRows(tier, level) {
+  return WRECK_FAMILY_CLASSES.map((id) => makeRow({ family: 'wreck-class', id, tier, level }));
 }
 
 function sortEntries(entries) {
@@ -151,6 +220,104 @@ function sortEntries(entries) {
   for (const entry of entries) if (!byKey.has(entry.key)) byKey.set(entry.key, entry);
   return [...byKey.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
+
+/** A row as the legacy `entries` shape: family, id, key (+ shipId, silhouette, unknown on hulls). */
+function rowToEntry(row) {
+  const entry = { family: row.family, id: row.id, key: row.key };
+  if ('shipId' in row) entry.shipId = row.shipId;
+  if ('silhouette' in row) entry.silhouette = row.silhouette;
+  if (row.unknown === true) entry.unknown = true;
+  return entry;
+}
+
+/** Context every source reads: the Swarm wave horizon and the caller's own hull. */
+function sourceContext({ maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE, playerShipId = null } = {}) {
+  return { maxWave, playerShipId: playerShipId || null };
+}
+
+/** Rows of the given levels from every registered source, in source-kind then source order. */
+function levelRows(levels, ctx) {
+  const want = new Set(levels);
+  const out = [];
+  for (const kind of manifestSourceKinds()) {
+    for (const row of manifestSourceRows(kind, ctx)) if (want.has(row.level)) out.push(row);
+  }
+  return out;
+}
+
+// --- Swarm sources -----------------------------------------------------------------------------
+
+registerManifestSource('swarm.hulls', (ctx) => [
+  ...enemyRows(swarmRunEnemyIds(ctx.maxWave), 'mode', LEVEL_MODE_SWARM),
+  ...wreckClassRows('mode', LEVEL_MODE_SWARM),
+]);
+
+registerManifestSource('swarm.drops', () => SWARM_DROP_DEFS.map(
+  (drop) => makeRow({ family: 'pickup', id: drop.id, tier: 'mode', level: LEVEL_MODE_SWARM }),
+));
+
+registerManifestSource('swarm.arenas', () => {
+  const rows = [];
+  for (const tier of SWARM_ARENA_LADDER) {
+    for (const id of tier.rockTypeIds || []) rows.push(makeRow({ family: 'debris-rock', id, tier: 'mode', level: LEVEL_MODE_SWARM }));
+    for (const id of tier.bodyIds || []) rows.push(makeRow({ family: 'debris-body', id, tier: 'mode', level: LEVEL_MODE_SWARM }));
+    for (const id of tier.placeIds || []) {
+      rows.push(makeRow({ family: 'arena-prop', id, tier: 'mode', level: LEVEL_MODE_SWARM, files: placeFiles(id) }));
+    }
+  }
+  for (const arena of COMBAT_LAB_ARENAS) {
+    rows.push(makeRow({ family: 'arena-set', id: arena.id, tier: 'sector', level: swarmArenaLevelId(arena.id) }));
+  }
+  return rows;
+});
+
+registerManifestSource('swarm.player', (ctx) => (ctx.playerShipId
+  ? [makeRow({ family: 'player-hull', id: ctx.playerShipId, tier: 'mode', level: LEVEL_MODE_SWARM, files: shipDefFiles(ctx.playerShipId) })]
+  : []));
+
+// One encounter pack per boss: the champion and every package it brings (a boss is a pack tier).
+registerManifestSource('swarm.bosses', () => SWARM_BOSS_ROTATION.map((boss) => {
+  const ids = new Set(typeof boss.enemyId === 'string' ? [boss.enemyId] : []);
+  for (const pkg of bossPackagesFor(boss)) ids.add(pkg.enemyId);
+  return { bossId: boss.id, ids: [...ids].filter((id) => typeof id === 'string').sort() };
+}).flatMap(({ bossId, ids }) => ids.map((id) => hullRow(id, 'pack', swarmPackLevelId(bossId)))));
+
+// --- Adventure sources -------------------------------------------------------------------------
+
+registerManifestSource('adventure.law', () => [
+  ...enemyRows([...new Set([...ADVENTURE_LAW_ENEMIES, ...ADVENTURE_OPENING_ENEMIES])].sort(), 'mode', LEVEL_MODE_ADVENTURE),
+  ...wreckClassRows('mode', LEVEL_MODE_ADVENTURE),
+]);
+
+/** The sector-tier rows the rules of one sector produce: pool hostiles, boss anomaly, traffic. */
+function adventureSectorRows(sector) {
+  const level = sectorLevelId((sector && sector.id) || null);
+  const fixed = new Set([...ADVENTURE_LAW_ENEMIES, ...ADVENTURE_OPENING_ENEMIES]);
+  const pool = new Set();
+  const density = Number(sector && sector.enemyDensity) || 0;
+  if (density > 0) {
+    for (const id of adventureEnemyPoolForSector(sector)) pool.add(id);
+    if (Number(sector && sector.security) < 0.6) pool.add('patrol_lawman');
+  }
+  if (((sector && sector.pois) || []).some((poi) => poi && poi.type === 'anomaly' && poi.id === 'poi_boss')) {
+    pool.add('dreadnought_boss');
+  }
+  const rows = [];
+  // Hulls the mode tier already carries are not repeated at sector level.
+  const own = [...pool].filter((id) => !fixed.has(id)).sort();
+  rows.push(...enemyRows(own, 'sector', level));
+  const trafficPerMin = sector && sector.trafficPerMin;
+  const traffic = typeof trafficPerMin === 'number' ? Math.min(6, Math.round(trafficPerMin / 4)) : 3;
+  if (traffic > 0) {
+    for (const id of ADVENTURE_TRAFFIC_SHIPS) rows.push(makeRow({ family: 'traffic-hull', id, tier: 'sector', level, files: shipDefFiles(id) }));
+  }
+  return rows;
+}
+
+registerManifestSource('adventure.sectors', () => SECTORS.flatMap((sector) => adventureSectorRows(sector)));
+
+
+// --- Legacy readers ------------------------------------------------------------------------------
 
 /**
  * The Swarm manifest: hulls for every archetype any round, boss or escort can field, plus the
@@ -160,20 +327,14 @@ function sortEntries(entries) {
  */
 export function swarmContentManifest({ maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE, arenaId = null, playerShipId = null } = {}) {
   const enemyIds = swarmRunEnemyIds(maxWave);
-  const entries = [];
-  for (const id of enemyIds) entries.push(hullEntry(id));
-  for (const id of enemyIds) entries.push({ family: 'enemy-wreck', id, key: `enemy-wreck|${id}` });
-  entries.push(...weaponEntries(enemyIds));
-  for (const drop of SWARM_DROP_DEFS) entries.push({ family: 'pickup', id: drop.id, key: `pickup|${drop.id}` });
-  for (const cls of WRECK_FAMILY_CLASSES) entries.push({ family: 'wreck-class', id: cls, key: `wreck-class|${cls}` });
-  for (const tier of SWARM_ARENA_LADDER) {
-    for (const id of tier.rockTypeIds || []) entries.push({ family: 'debris-rock', id, key: `debris-rock|${id}` });
-    for (const id of tier.bodyIds || []) entries.push({ family: 'debris-body', id, key: `debris-body|${id}` });
-    for (const id of tier.placeIds || []) entries.push({ family: 'arena-prop', id, key: `arena-prop|${id}` });
+  const ctx = sourceContext({ maxWave, playerShipId });
+  const arenaIds = arenaId ? [arenaId] : COMBAT_LAB_ARENAS.map((arena) => arena.id);
+  const rows = levelRows([LEVEL_MODE_SWARM, ...arenaIds.map(swarmArenaLevelId)], ctx);
+  const entries = rows.filter((row) => LEGACY_ENTRY_FAMILIES.has(row.family)).map(rowToEntry);
+  // A room the lab does not list still names its set (the renderer asks by the run's own arena id).
+  if (arenaId && !entries.some((entry) => entry.family === 'arena-set')) {
+    entries.push({ family: 'arena-set', id: arenaId, key: `arena-set|${arenaId}` });
   }
-  const arenas = arenaId ? [arenaId] : COMBAT_LAB_ARENAS.map((arena) => arena.id);
-  for (const id of arenas) entries.push({ family: 'arena-set', id, key: `arena-set|${id}` });
-  if (playerShipId) entries.push({ family: 'player-hull', id: playerShipId, key: `player-hull|${playerShipId}` });
   return Object.freeze({
     schema: CONTENT_MANIFEST_SCHEMA,
     mode: 'swarm',
@@ -188,31 +349,18 @@ export function swarmContentManifest({ maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE
  * the law hulls, the scripted opening cohort and a sector's boss anomaly.
  */
 export function adventureSectorManifest(sector) {
-  const enemyIds = new Set([...ADVENTURE_LAW_ENEMIES, ...ADVENTURE_OPENING_ENEMIES]);
-  const density = Number(sector && sector.enemyDensity) || 0;
-  if (density > 0) {
-    for (const id of adventureEnemyPoolForSector(sector)) enemyIds.add(id);
-    if (Number(sector && sector.security) < 0.6) enemyIds.add('patrol_lawman');
-  }
-  if (((sector && sector.pois) || []).some((poi) => poi && poi.type === 'anomaly' && poi.id === 'poi_boss')) {
-    enemyIds.add('dreadnought_boss');
-  }
-  const sorted = [...enemyIds].sort();
-  const entries = [];
-  for (const id of sorted) entries.push(hullEntry(id));
-  for (const id of sorted) entries.push({ family: 'enemy-wreck', id, key: `enemy-wreck|${id}` });
-  entries.push(...weaponEntries(sorted));
-  const trafficPerMin = sector && sector.trafficPerMin;
-  const traffic = typeof trafficPerMin === 'number' ? Math.min(6, Math.round(trafficPerMin / 4)) : 3;
-  if (traffic > 0) {
-    for (const id of ADVENTURE_TRAFFIC_SHIPS) entries.push({ family: 'traffic-hull', id, key: `traffic-hull|${id}` });
-  }
-  for (const cls of WRECK_FAMILY_CLASSES) entries.push({ family: 'wreck-class', id: cls, key: `wreck-class|${cls}` });
+  const known = sector && SECTORS.includes(sector);
+  const rows = [
+    ...levelRows([LEVEL_MODE_ADVENTURE, ...(known ? [sectorLevelId(sector.id)] : [])], sourceContext()),
+    ...(known ? [] : adventureSectorRows(sector)),
+  ];
+  const entries = rows.filter((row) => LEGACY_ENTRY_FAMILIES.has(row.family)).map(rowToEntry);
+  const enemyIds = [...new Set(rows.filter((row) => row.family === 'enemy-hull').map((row) => row.id))].sort();
   return Object.freeze({
     schema: CONTENT_MANIFEST_SCHEMA,
     mode: 'adventure',
     sectorId: (sector && sector.id) || null,
-    enemyIds: Object.freeze(sorted),
+    enemyIds: Object.freeze(enemyIds),
     entries: Object.freeze(sortEntries(entries)),
   });
 }
