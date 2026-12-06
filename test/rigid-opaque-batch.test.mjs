@@ -1818,6 +1818,17 @@ test('retained Foundry hulls sample their exact direct-light seats and share onl
   }
   assert.match(retainedShader.vertexShader,
     /#ifdef USE_BATCHING\s+seat = batchingMatrix \* seat;[\s\S]*foundryWorldToHall \* modelMatrix \* seat/);
+  const reclonedTint = makeFoundryBodyLightMaterial(first.a.material, lighting);
+  t.after(() => reclonedTint.dispose());
+  assert.equal((compile(reclonedTint).vertexShader.match(/vec3 foundryRamp\(/g) || []).length, 1,
+    'a clone of an already tinted hull does not inject the Foundry light shader twice');
+  const customBase = cloneMaterialPreservingShaderHooks(first.a.material);
+  customBase.onBeforeCompile = () => {};
+  const customTint = makeFoundryBodyLightMaterial(customBase, lighting);
+  const customReclone = makeFoundryBodyLightMaterial(customTint, lighting);
+  t.after(() => { customBase.dispose(); customTint.dispose(); customReclone.dispose(); });
+  assert.equal((compile(customReclone).vertexShader.match(/vec3 foundryRamp\(/g) || []).length, 1,
+    'an unregistered prior shader chain still recognizes its own Foundry tint clone');
   scene.updateMatrixWorld(true);
   const instance = new THREE.Matrix4();
   for (const source of [first.a, first.b, second.a, second.b]) {
