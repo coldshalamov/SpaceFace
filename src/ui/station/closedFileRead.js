@@ -12,14 +12,13 @@
 // (a refiled leg in Yours, an authored recovery on a set-piece receipt, the same house's work on
 // this board). A newer completion, or a file older than the record window, reads nothing.
 import { localizeText } from '../../localization/sourceText.js';
-import { FACTION_META } from '../../data/factions.js';
+import { FACTION_SHORT_BY_ID } from '../../data/factions.js';
 
 /** The opening recovery is installed, not accepted. Its receipt keeps the offer id and drops the tag. */
 const COLD_START_OFFER_ID = 'contract_47a_b0_recovery';
 /** Three ledger days (600 s each): past that the board's record has moved on. */
 export const CLOSED_FILE_WINDOW_S = 1800;
 
-const FACTION_SHORT = new Map((FACTION_META || []).map((f) => [f.id, f.short || f.name || '']));
 
 /** A campaign beat installed at the start is not the player pressing Accept.
  *  Reads both shapes the record takes: a live mission (`id`) and a settled receipt (`missionId`). */
@@ -79,7 +78,7 @@ export function closedFileCost(receipt) {
       ? localizeText('Voided, not your fault: {amount} cr deposit refunded and no standing lost.', { amount: refunded.toLocaleString('en-US') })
       : localizeText('Voided, not your fault: no standing lost.');
   }
-  const house = FACTION_SHORT.get(receipt && receipt.factionId) || '';
+  const house = FACTION_SHORT_BY_ID.get(receipt && receipt.factionId) || '';
   const amount = lost.toLocaleString('en-US');
   if (lost > 0 && rep < 0 && house) {
     return localizeText('It cost you a {amount} cr stake and {delta} {house} standing.', { amount, delta: rep, house: house.toUpperCase() });
@@ -107,7 +106,7 @@ export function closedFileNext(state, receipt, stationId) {
   const recovery = cleanText(receipt && receipt.recoveryText);
   if (recovery) return recovery;
   const factionId = receipt && receipt.factionId;
-  const house = FACTION_SHORT.get(factionId) || '';
+  const house = FACTION_SHORT_BY_ID.get(factionId) || '';
   if (factionId && house) {
     const same = boardSlots(state, stationId).filter((offer) => offer.factionId === factionId).length;
     if (same === 1) return localizeText('{house} has 1 more job on this board.', { house });

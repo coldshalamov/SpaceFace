@@ -42,7 +42,7 @@ import { stepFuelWeep } from './fuelWeep.js';
 import { driveJumpMassLocked } from './jumpMassLock.js';
 import { CHART_FILING, chartFilingBounty } from '../data/surveyCharts.js';
 import { sectorExplorationProgress } from '../world/explorationJournal.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_SHORT_BY_ID } from '../data/factions.js';
 import { makeCatalogStationSpawnSpec } from './catalogStationSpawnSpec.js';
 import { separateSkinOverlaps } from '../data/modelTruth.js';
 import { createSectorArranger } from '../world/arranger.js';
@@ -403,7 +403,6 @@ const WIRE_REPORT_COOLDOWN_S = 300; // min simTime gap between wire reports for 
 
 // sectorSim intel copy reads faction identity from the signal packet; FACTION_META carries the
 // short names already (single lookup, never re-derived per call).
-const FACTION_SHORT_NAMES = new Map(FACTION_META.map((f) => [f.id, f.short || f.name || f.id]));
 
 /**
  * Permit id already stored on a tech-gated wormhole, when the pilot has not
@@ -1019,7 +1018,7 @@ export const world = {
     const name = String(p.sectorName || sectorId);
     const danger = Math.max(0, Math.min(1, signal.danger));
     const factionId = signal.dominantFactionId || signal.ownerId || null;
-    const faction = FACTION_SHORT_NAMES.get(factionId) || null;
+    const faction = FACTION_SHORT_BY_ID.get(factionId) || null;
     const parts = [laneDangerPhrase(danger)];
     if (faction && (Number(signal.dominantInfluence) || 0) >= 0.35) parts.push(`${faction} holds the lane`);
     if (Number.isFinite(signal.pricePressure) && signal.pricePressure > 0.18) parts.push('prices running hot');
@@ -1074,7 +1073,7 @@ export const world = {
     if (!signal || !Number.isFinite(signal.danger)) return;
     const days = Math.max(1, Math.floor((Number(p.elapsedSimT) || 0) / DAY_SECONDS));
     const factionId = signal.dominantFactionId || signal.ownerId || null;
-    const faction = FACTION_SHORT_NAMES.get(factionId) || null;
+    const faction = FACTION_SHORT_BY_ID.get(factionId) || null;
       // The id fallback is a last resort — humanize it ('sector_io_reach' → 'Io Reach'), never print the slug.
       const sectorLabel = p.sectorName
         || String(sectorId).replace(/^sector_/, '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());

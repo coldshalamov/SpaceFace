@@ -60,7 +60,7 @@ import { chartMarkSizes } from '../data/modelTruth.js';
 import { asteroidScanGlyph } from '../data/mining.js';
 import { drawGlyph, glyphSvg } from './glyphs.js';
 import { COMMODITIES , COMMODITY_BY_ID, COMMODITY_NAME_BY_ID } from '../data/commodities.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_COLOR_BY_ID, FACTION_SHORT_BY_ID } from '../data/factions.js';
 import { BODY_SPECIALIZATION_BY_ID } from '../data/claimableBodies.js';
 import { publicOperatorLabel } from '../story/endings/publicIdentity.js';
 import {
@@ -176,16 +176,9 @@ import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 /** Authored display names, for readouts that must name a sector they are not currently drawing. */
 const SECTOR_NAME_BY_ID = new Map(SECTORS.map((s) => [s.id, s.name || s.id]));
-const FACTION_COLOR = new Map();
-const FACTION_NAME = new Map();
-for (const f of FACTION_META) {
-  FACTION_COLOR.set(f.id, f.color || '#9aa8bc');
-  FACTION_NAME.set(f.id, f.short || f.name || f.id);
-}
-
-export function factionColorOf(id) { return FACTION_COLOR.get(id) || '#9aa8bc'; }
+export function factionColorOf(id) { return FACTION_COLOR_BY_ID.get(id) || '#9aa8bc'; }
 export function factionNameOf(id) {
-  return FACTION_NAME.get(id) || (id ? String(id).replace(/^faction_/, '') : 'Unaffiliated');
+  return FACTION_SHORT_BY_ID.get(id) || (id ? String(id).replace(/^faction_/, '') : 'Unaffiliated');
 }
 
 // ---------------------------------------------------------------------------------------------

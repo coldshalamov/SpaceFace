@@ -40,7 +40,7 @@ import {
   reactionForSpill,
 } from '../data/cargoIdentity.js';
 import { contactGrammarFor } from '../data/factionContactGrammar.js';
-import { FACTION_META, LAWFUL_STATION_FACTIONS, FACTION_BY_ID } from '../data/factions.js';
+import { LAWFUL_STATION_FACTIONS, FACTION_BY_ID, FACTION_SHORT_BY_ID } from '../data/factions.js';
 import { deedLine } from '../data/deedPhrases.js';
 import { DEED_KINDS, markTold, peekDeedRecord, pickDeedToTell, standingWith } from './deedRecord.js';
 import { markHaulerRescueThanked, rememberHaulerRescue, unreadHaulerRescue } from './moralMemory.js';
@@ -94,7 +94,6 @@ const VOICE_TTL_S = BARK_VOICE_TTL_S;
 // Ledger copy needs the player-facing cargo name (same union lookup fragileCargo uses —
 // freight manifests can carry ore ids as well as market commodity ids).
 const CARGO_NAME_BY_ID = new Map([...COMMODITIES, ...ORES].map((entry) => [entry.id, entry.name]));
-const FACTION_SHORT_BY_ID = new Map(FACTION_META.map((entry) => [entry.id, entry.short || entry.name]));
 const PLAYER_TEAM = 0;
 
 // ADVENTURE-3: the counter hint is an order to fight. It must never point a new pilot at the law

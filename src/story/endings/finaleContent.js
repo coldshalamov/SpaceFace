@@ -1,6 +1,6 @@
 // Authored transmission scripts, not generated quest summaries. No gameplay or renderer imports.
 // Channels match story.js: comms:popup / graffiti:show / hud:phase.
-import { FACTION_META } from '../../data/factions.js';
+import { FACTION_NAME_BY_ID } from '../../data/factions.js';
 import { castLastCall } from '../../data/contactDeedMemory.js';
 import { freeze, integerText as n, text } from './value.js';
 import { pluralWord } from '../../core/numberFormat.js';
@@ -198,7 +198,6 @@ function lawLine(id, f) {
   return line;
 }
 
-const FACTION_NAME = new Map(FACTION_META.map(r => [r.id, r.name]));
 const pods = (k) => `${n(k)} ${pluralWord(k, 'survivor pod', 'survivor pods')}`;
 
 // The survivor-pod register: only what survivorPod.js wrote down. Absent counts say nothing.
@@ -209,7 +208,7 @@ function podLine(f) {
   if (p.rescuedByPlayer) parts.push(`${pods(p.rescuedByPlayer)} towed to a lawful hand-off by your hull. The pod is closed. The people are not followed past the door.`);
   if (p.abandoned) parts.push(`${pods(p.abandoned)} hailed inside your range and left to run out their air. The record keeps the distance, not the reason.`);
   if (p.captured) {
-    const names = p.captors.map(r => `${FACTION_NAME.get(r.factionId) || text(r.factionId)}${r.count > 1 ? ` (${n(r.count)})` : ''}`);
+    const names = p.captors.map(r => `${FACTION_NAME_BY_ID.get(r.factionId) || text(r.factionId)}${r.count > 1 ? ` (${n(r.count)})` : ''}`);
     if (p.capturedUnknownCaptor) names.push('a hull the record did not name');
     parts.push(`${pods(p.captured)} left in the lane ${pluralWord(p.captured, 'was', 'were')} taken by ${names.join(', ')}. Present whereabouts: UNCONFIRMED.`);
   }

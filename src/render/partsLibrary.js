@@ -73,7 +73,7 @@ import { detachPackageTexture, isPackageGeometryDetached, rehydrateDetachedGeome
 import { textureGpuResident } from './startupGpuResidency.js';
 import { FACTION_PALETTES, TEAM_FALLBACK_PALETTES, paintDecalForPersonality } from '../data/palettes.js';
 import { paletteWithShipAppearance, resolveShipDecal, shipAppearanceSignature } from '../core/shipAppearance.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { stencilPayloadFor } from './illustratedStencils.js';
 import { SHIPS } from '../data/ships.js';
 import { modelTruthMountFractions, modelTruthRow, modelTruthRowForEntity } from '../data/modelTruth.js';
@@ -20709,7 +20709,6 @@ function ensureStandardSockets(hull, hullRecord) {
   }
 }
 
-const FACTION_PERSONALITY = new Map(FACTION_META.map((f) => [f.id, f.personality]));
 
 // G08-01 â€” the Swarm character sheet's draw surface. waveMaterialization stamps
 // `data.swarmCharacter` on every cohort hull; this resolves the two things the stamp
@@ -20765,7 +20764,7 @@ export function paletteFor(entity) {
     ? { ...palette, accent: swarmAccent, thruster: swarmAccent }
     : palette;
   const factionDecal = entity?.factionId
-    ? paintDecalForPersonality(FACTION_PERSONALITY.get(entity.factionId)) : null;
+    ? paintDecalForPersonality(FACTION_PERSONALITY_BY_ID.get(entity.factionId)) : null;
   const decal = resolveShipDecal(entity, resolved.decalId, factionDecal);
   if (decal && !resolved.decalId) return { ...resolved, decalId: decal };
   return resolved;

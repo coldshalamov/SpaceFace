@@ -4,10 +4,9 @@ import { campaign47aRouteKind, isStoryBranchIntroOffer } from '../systems/missio
 import { describeBranchRepDeltas } from '../story/campaign47a/campaignIntents.js';
 import { embodiedMissionAt, getPickSideStake } from '../story/campaign47a/embodiedMissions.js';
 import { STORY_BRANCH_INTROS } from '../data/missions.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_SHORT_BY_ID } from '../data/factions.js';
 import { SECTORS } from '../data/sectors.js';
 
-const names = new Map(FACTION_META.map(f => [f.id, f.short || f.name]));
 const stations = new Map(SECTORS.flatMap(s => (s.stations || []).map(t => [t.id, t.name])));
 const boards = { patrol: 'Helios or Coalition', traders: 'Tethys Junction', free: 'Reach or Veil' };
 const labels = { patrol: 'Concord patrol', traders: 'Meridian trade', free: 'Free Captains smuggling' };
@@ -16,7 +15,7 @@ function operation(branch) {
 }
 function repText(branch) {
   const d = describeBranchRepDeltas(branch);
-  return d ? [d.chosen, d.opposing].filter(Boolean).map(r => `${r.delta > 0 ? '+' : ''}${r.delta} ${names.get(r.factionId) || r.factionId} rep`).join(', ') : '';
+  return d ? [d.chosen, d.opposing].filter(Boolean).map(r => `${r.delta > 0 ? '+' : ''}${r.delta} ${FACTION_SHORT_BY_ID.get(r.factionId) || r.factionId} rep`).join(', ') : '';
 }
 function alternatives(state) {
   const pinned = campaign47aRouteKind(state) === 'pinned';

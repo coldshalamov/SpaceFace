@@ -49,6 +49,12 @@ export const FACTION_META = FACTION_KITS.map(toLegacyMeta);
 
 // One faction index (the FACTION_META row map); consumers import it instead of rebuilding their own.
 export const FACTION_BY_ID = frozenIndex(FACTION_META);
+// One column table per field consumers read (FH1 pack-derived-tables), built from the same
+// FACTION_META rows FACTION_BY_ID indexes; a reader's own defaulting stays at its read.
+export const FACTION_NAME_BY_ID = frozenIndex(FACTION_META, (f) => f.id, (f) => f.name);
+export const FACTION_SHORT_BY_ID = frozenIndex(FACTION_META, (f) => f.id, (f) => f.short);
+export const FACTION_PERSONALITY_BY_ID = frozenIndex(FACTION_META, (f) => f.id, (f) => f.personality);
+export const FACTION_COLOR_BY_ID = frozenIndex(FACTION_META, (f) => f.id, (f) => f.color);
 
 // Station factions that project a lawful no-fire bubble. Literal on purpose:
 // FACTION_META.filter(f => f.personality === 'lawful') yields only faction_scn.

@@ -47,7 +47,7 @@ import {
   normalizeConductMemory,
   recordConductAct,
 } from '../data/factionConduct.js';
-import { FACTION_KITS } from '../data/factions/index.js';
+import { FACTION_NAME_BY_ID } from '../data/factions.js';
 import { conflictAftermathAnchor } from '../data/conflictZones.js';
 import {
   RECORD_KIND,
@@ -124,7 +124,6 @@ const CONDUCT_PERIOD_S = 0.5;
 // instead of idling (and sleeping in Rapier) across the whole sector from the moment of entry.
 const BERTH_KEEPER_WAKE_WU = 1500;
 const SELF_DEFENSE_MOTIVES = new Set(['self_defense', 'archive_station_defense']);
-const FACTION_NAME = new Map(FACTION_KITS.map((kit) => [kit.id, kit.name || kit.short || kit.id]));
 
 function conductMemory(own, factionId) {
   if (!own.conduct[factionId]) own.conduct[factionId] = emptyConductMemory();
@@ -140,7 +139,7 @@ function conductStanceFor(state, factionId) {
 /** factionId → stance for every faction with conduct doctrine (desk gating input). */
 export function conductStances(state) {
   const out = {};
-  for (const factionId of FACTION_NAME.keys()) {
+  for (const factionId of FACTION_NAME_BY_ID.keys()) {
     if (conductFor(factionId)) out[factionId] = conductStanceFor(state, factionId);
   }
   return out;
@@ -823,7 +822,7 @@ export const factionPresence = {
     const own = ensureOwnState(this.state);
     this.bus.emit('comms:popup', {
       id: `conduct_${factionId}_${key}_${own.sequence}`,
-      sender: berth ? berth.name : (FACTION_NAME.get(factionId) || factionId),
+      sender: berth ? berth.name : (FACTION_NAME_BY_ID.get(factionId) || factionId),
       text,
       category: 'faction',
       persist: false,
@@ -831,7 +830,7 @@ export const factionPresence = {
   },
 
   _applyConductInSector() {
-    for (const factionId of FACTION_NAME.keys()) {
+    for (const factionId of FACTION_NAME_BY_ID.keys()) {
       if (conductFor(factionId)) this._applyConduct(factionId);
     }
   },

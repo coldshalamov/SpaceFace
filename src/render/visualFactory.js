@@ -97,7 +97,7 @@ import {
   isScrapPickupEntity,
 } from '../core/pickupKind.js';
 import { PICKUP_ROLE, buildPickupRoleGeometry, pickupRoleForEntity } from './vfx/fragmentFamilies.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { configureMaterialLibrary } from './materialLibrary.js';
 import { yieldToBrowser } from './startupGpuResidency.js';
 import { notePacedFrameSpend } from './decodeTaskBudget.js';
@@ -144,7 +144,6 @@ import { SWARM_BROOD_LATE_FAMILIES, swarmBroodLateFamily } from '../data/swarmBr
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 const WPN_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 const MOD_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
-const FACTION_PERSONALITY = new Map(FACTION_META.map((f) => [f.id, f.personality]));
 
 // Player cyan / hostile red; otherwise the faction palette (else a neutral fallback).
 const PLAYER_PAL = { hull: '#9fb2c8', accent: '#39d0ff', emissive: '#39d0ff', thruster: '#7fe0ff' };
@@ -172,7 +171,7 @@ export function setEnvMapForShips(env) {
 // from the faction's `personality`, so the dirty-outlaw vs clean-authority look is data-driven and
 // self-applies to every NPC; personal markings are resolved separately from the faction finish.
 export function resolvePalette(e) {
-  const personality = (e.factionId && FACTION_PERSONALITY.get(e.factionId)) || 'independent';
+  const personality = (e.factionId && FACTION_PERSONALITY_BY_ID.get(e.factionId)) || 'independent';
   // paintProfileFor returns shared faction recipe data. Entity wear is presentation state, so keep
   // it local instead of leaking one ship's wear into every later ship from the same manufacturer.
   const profile = { ...paintProfileFor(personality) };

@@ -7,7 +7,7 @@ import { SECTORS, dangerTier } from '../../data/sectors.js';
 import { worksObjectiveLine } from '../../data/worksContractWords.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { COMMODITIES , COMMODITY_BY_ID } from '../../data/commodities.js';
-import { FACTION_META } from '../../data/factions.js';
+import { FACTION_COLOR_BY_ID, FACTION_SHORT_BY_ID } from '../../data/factions.js';
 import {
   effectiveSectorFor,
   sectorSignalFor,
@@ -25,8 +25,6 @@ import { counted } from '../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 
-const FACTION_NAME = Object.create(null);
-const FACTION_COLOR = Object.create(null);
 const SECTOR_NAME = new Map(SECTORS.map((s) => [s.id, s.name]));
 const DEFAULT_MEMORY_COMMODITY = 'cmdty_ore_iron';
 
@@ -49,11 +47,6 @@ export function restoreStarMapCamera(bag) {
     zoom: Number.isFinite(zoom) && zoom > 0 ? Math.min(3, Math.max(0.5, zoom)) : CAMERA_DEFAULT.zoom,
   };
 }
-for (const f of FACTION_META) {
-  FACTION_NAME[f.id] = f.short || f.name || f.id;
-  FACTION_COLOR[f.id] = f.color || '#84a0c8';
-}
-
 // Canvas 2D cannot resolve CSS variables. Same seven grammar hexes as localmap / drill.
 export const ROLE_FALLBACK = {
   you: '#4fbf8f',
@@ -423,8 +416,8 @@ function escapeHtml(value) {
   return String(value == null ? '' : value)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
-function factionName(id) { return FACTION_NAME[id] || (id ? id.replace(/^faction_/, '') : 'Unaffiliated'); }
-function factionColor(id) { return FACTION_COLOR[id] || '#84a0c8'; }
+function factionName(id) { return FACTION_SHORT_BY_ID.get(id) || (id ? id.replace(/^faction_/, '') : 'Unaffiliated'); }
+function factionColor(id) { return FACTION_COLOR_BY_ID.get(id) || '#84a0c8'; }
 
 /** Three meaning bands: a gain (safe), what you are heading into, against you. */
 export function dangerRole(v) {

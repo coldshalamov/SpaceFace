@@ -11,7 +11,7 @@ import { regimeLabel } from '../systems/economyCycles.js';
 import { marketRegimeStateFor } from '../economy/marketModel.js';
 import { generateHeadline } from './marketNews.js';
 import { summarizeDemandDrivers } from './demandDriverSummary.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_SHORT_BY_ID } from '../data/factions.js';
 import { priceModForState } from '../systems/factions.js';
 import { commodityStandingMultipliers } from '../economy/economyMath.js';
 import { ECONOMY_BALANCE } from '../data/economyDerived.js';
@@ -64,7 +64,6 @@ export function marketCardDrivers(primary = []) {
   });
 }
 
-const FACTION_SHORT = new Map(FACTION_META.map((faction) => [faction.id, faction.short || faction.name || faction.id]));
 
 /** The spread a listing's own buy and sell quotes carry: both are mid * (1 +/- spread / 2). */
 function listingSpread(entry) {
@@ -130,7 +129,7 @@ export function standingDriver(state, station, entry, reputation = null) {
   const sellPct = (applied.sell - 1) * 100;
   const waived = fromQuote ? reputation.surchargeWaived === true : base.surchargeWaived === true;
   if (!waived && onePlace(buyPct) === 0 && onePlace(sellPct) === 0) return null;
-  const faction = FACTION_SHORT.get(factionId) || factionId;
+  const faction = FACTION_SHORT_BY_ID.get(factionId) || factionId;
   const tier = record.tier ? ` (${record.tier})` : '';
   const buyWord = buyPct < 0 ? `buys run ${onePlace(buyPct)}% under` : `buys run ${onePlace(buyPct)}% over`;
   const sellWord = sellPct > 0 ? `sales pay ${onePlace(sellPct)}% over` : `sales pay ${onePlace(sellPct)}% under`;

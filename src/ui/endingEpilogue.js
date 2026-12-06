@@ -7,7 +7,7 @@ import {
   isSandboxId,
 } from '../story/endings/endingDefs.js';
 import { confessionalReadback, CONFESSIONAL_RECORD_TEXT_MAX } from '../systems/special500Confessional.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_SHORT_BY_ID } from '../data/factions.js';
 import { SECTORS } from '../data/sectors.js';
 import { contestedSectorForPair } from '../data/conflictZones.js';
 import { localizeText } from '../localization/sourceText.js';
@@ -39,7 +39,6 @@ function postEndingOf(state) {
 // on its own line: which houses, which contested lane, and — when the banked playerLean is
 // real — which way your work left it leaning. Pure read; factions stays the sole writer, and
 // a galaxy with no live war stays silent.
-const FACTION_NAME_BY_ID = new Map(FACTION_META.map((row) => [row.id, row.short || row.name]));
 const SECTOR_NAME_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector.name]));
 
 function endingWarLine(state) {
@@ -52,7 +51,7 @@ function endingWarLine(state) {
     if (!aId || !bId) continue;
     // A house the catalog no longer lists reads as an honest generic noun
     // (words-standing-house-fallback) — never a prefix-stripped id remnant dressed as a name.
-    const name = (id) => FACTION_NAME_BY_ID.get(id) || 'an unlisted house';
+    const name = (id) => FACTION_SHORT_BY_ID.get(id) || 'an unlisted house';
     const frontSectorId = contestedSectorForPair(pairKey);
     const front = (frontSectorId && SECTOR_NAME_BY_ID.get(frontSectorId)) || 'the contested lane';
     const lean = Number(rec.playerLean) || 0;

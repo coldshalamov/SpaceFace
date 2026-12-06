@@ -1,10 +1,9 @@
 import { SECTORS } from './sectors.js';
-import { FACTION_META } from './factions.js';
+import { FACTION_NAME_BY_ID } from './factions.js';
 import { COMMODITY_NAME_BY_ID } from './commodities.js';
 import { stationShiftAt, barPressureAt } from './worldCalendar.js';
 
 const STATIONS = new Map(SECTORS.flatMap(s => (s.stations || []).map(st => [st.id, st])));
-const AUTHORITIES = new Map(FACTION_META.map(f => [f.id, f.name]));
 const TYPE = Object.freeze({
   trade_hub: ['Concourse', 'Keep purchases attended. Unclaimed freight is not a gift.', 820, .16],
   refinery: ['Smelter', 'Hot-work crews: pressure-test the line before the next pour.', 460, .10],
@@ -26,7 +25,7 @@ export function stationLifeProfile(state, stationId) {
   const shift = stationShiftAt(stationId, time);
   return {
     stationId, stationName: station.name, type: station.type, factionId: station.factionId,
-    authority: AUTHORITIES.get(station.factionId) || 'Local authority', standing, shift,
+    authority: FACTION_NAME_BY_ID.get(station.factionId) || 'Local authority', standing, shift,
     prefix: type[0], notice: type[1], crowdHz: type[2],
     crowdGain: type[3] * (.65 + barPressureAt(stationId, time)) * (standing === 'guarded' ? .7 : 1),
   };

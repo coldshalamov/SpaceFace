@@ -9,12 +9,11 @@
 // that fired simultaneously with every other card's poll (one A press complied AND tracked).
 import { COMMODITY_PARLEY_LABEL_BY_ID } from '../data/commodities.js';
 import { commodityDisplayName } from './commodityNames.js';
-import { FACTION_META } from '../data/factions.js';
+import { FACTION_NAME_BY_ID } from '../data/factions.js';
 import { getPromptDeck } from './promptDeck.js';
 import { pluralWord } from './numberFormat.js';
 
 
-const FACTION_LABELS = new Map(FACTION_META.map((f) => [f.id, String(f.name || f.id)]));
 const RECEIPT_TTL_S = 4;
 const ESCALATION_OUTCOMES = new Set(['refused', 'timeout', 'player_attack']);
 
@@ -63,7 +62,7 @@ export function parleyHailerText(payload, state) {
   const entity = entityById(state, payload && payload.hailerId);
   const callsign = entityCallsign(entity);
   const factionId = payload && payload.factionId || entity && (entity.factionId || entity.data && entity.data.factionId);
-  const faction = FACTION_LABELS.get(factionId) || 'Unregistered raiders';
+  const faction = FACTION_NAME_BY_ID.get(factionId) || 'Unregistered raiders';
   return callsign ? `${callsign} · ${faction}` : faction;
 }
 

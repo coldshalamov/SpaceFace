@@ -60,7 +60,7 @@ import { pickWreckClass, wreckClassById } from '../data/wreckClasses.js';
 import { effectiveDangerTierFor, sectorSignalFor } from './sectorSim.js';
 import { stationBerthAdmits } from '../data/frontierRumors.js';
 import { postImpoundListing, ensureImpoundLotWiring } from './impoundLot.js';
-import { FACTION_KITS } from '../data/factions/index.js';
+import { FACTION_SHORT_BY_ID } from '../data/factions.js';
 
 const MAX_PER_SECTOR = 8;           // ring-buffer cap — bounded growth (failureMode guard)
 const MAX_TOTAL = 64;               // global backstop across all sectors (rare; trims oldest)
@@ -149,13 +149,8 @@ export function latestLossLine(state, sectorId) {
   return lossLine(e, sectorName(state, sectorId));
 }
 
-const FACTION_SHORT = new Map();
-for (const kit of FACTION_KITS) {
-  if (kit && kit.id && kit.short) FACTION_SHORT.set(kit.id, kit.short);
-}
 // Older ledger rows used these aliases. The headline still has to name the house.
-FACTION_SHORT.set('faction_concord', 'Concord');
-FACTION_SHORT.set('faction_drift', 'Drift');
+const LOSS_FACTION_ALIAS = Object.freeze({ faction_concord: 'Concord', faction_drift: 'Drift' });
 
 function lossArticle(word) {
   return /^[AEIOU]/i.test(word) ? 'An' : 'A';
@@ -168,7 +163,7 @@ function lossLine(e, sName) {
     : e.kind === 'ship' ? 'ship'
     : 'hauler';
   const verb = e.kind === 'outpost' ? 'was raided' : 'went dark';
-  const short = FACTION_SHORT.get(e.factionId);
+  const short = FACTION_SHORT_BY_ID.get(e.factionId) || LOSS_FACTION_ALIAS[e.factionId];
   if (!short) return `A ${noun} ${verb} near ${sName}.`;
   return `${lossArticle(short)} ${short} ${noun} ${verb} near ${sName}.`;
 }

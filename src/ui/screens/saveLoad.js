@@ -11,7 +11,7 @@ import { createSaveStage } from '../views/saveFrame.js';
 // (manifest: SaveLoadScreen reads sf.save.index).
 
 import { livingHullPatchedScars, livingHullScars, normalizeLivingHull } from '../../core/livingHull.js';
-import { FACTION_META } from '../../data/factions.js';
+import { FACTION_SHORT_BY_ID } from '../../data/factions.js';
 import { NEW_GAME } from '../../data/newGameDefaults.js';
 import { SECTORS } from '../../data/sectors.js';
 import { contestedSectorForPair } from '../../data/conflictZones.js';
@@ -740,14 +740,13 @@ function buildGrudgeField(memory, meta) {
 // returned save opens on the world it left. A run with no deep standing and no war stands
 // alone — the honest empty line, never an invented house.
 const STANDING_FLOOR = 150;
-const FACTION_NAME_BY_ID = new Map(FACTION_META.map((row) => [row.id, row.short || row.name]));
 const SECTOR_NAME_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector.name]));
 
 function factionCardName(factionId) {
   // A house the current catalog no longer lists (a retired id riding in an old save) reads
   // as an honest generic noun (words-standing-house-fallback) — never the mangled remnant
   // a prefix-strip leaves behind, dressed up as a proper name.
-  return FACTION_NAME_BY_ID.get(factionId) || 'an unlisted house';
+  return FACTION_SHORT_BY_ID.get(factionId) || 'an unlisted house';
 }
 
 function frontCardName(sectorId) {
