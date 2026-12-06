@@ -216,7 +216,7 @@ export function installFlightFootage(bus, {
   const ring = createFootageRing();
   const poses = [];
   let marks = [], lastPoseTick = -1, video = null, stream = null, callback = null;
-  let canvas = null, source = null, timer = null, stopped = false, encoding = false, epoch = 0;
+  let source = null, timer = null, stopped = false, epoch = 0;
   let trackReader = null, trackLoopId = 0, activeCaptureSource = null;
   const requestedCaptureSource = captureSource === 'presented'
     ? 'presented'
@@ -226,7 +226,7 @@ export function installFlightFootage(bus, {
   const subscriptions = [];
   const clock = () => globalThis.performance?.now?.() ?? Date.now();
   const openingDelay = Number.isFinite(startDelayMs) ? Math.max(0, startDelayMs) : 5000;
-  let openingSince = null, context = null, encoderSlots = [], encoderTried = false;
+  let openingSince = null, encoderSlots = [], encoderTried = false;
   let videoCodec = null, webCodecState = 'unknown', activeCaptureBackend = 'jpeg';
   let webCodecFailure = null;
   let presentedHook = null, presentedHookState = null;
@@ -302,7 +302,18 @@ export function installFlightFootage(bus, {
     for (const track of stream?.getTracks() || []) track.stop();
     stream = null;
     if (video) { video.pause(); video.srcObject = null; video.removeAttribute('src'); video.load(); }
-    video = null; source = null; canvas = null; context = null; encoding = false; activeCaptureSource = null;
+    video = null; source = null; activeCaptureSource = null;
+  };
+  // With no worker slot and no WebCodecs backend there is no off-thread encoder at all. The old
+  // fallback JPEG-encoded full frames with canvas.toBlob on the main thread, up to ten a second
+  // while the player flew — it is gone. The recorder closes the frame, stops the pipeline and
+  // reports itself unavailable through status(); the Clips screen says clips are unavailable
+  // rather than showing an empty list as if nothing was recorded.
+  let pixelCaptureUnavailable = false;
+  const markPixelCaptureUnavailable = () => {
+    pixelCaptureUnavailable = true;
+    pixelCaptureEnabled = false; // poll keeps only the pose tape; no pipeline rebuild churn
+    stopStream();
   };
   // HITCH-HUNT-2: the presented recorder (the production arm) is built once per renderer canvas and
   // kept. It used to be torn down on every pause, loading veil and game:new and rebuilt 5 s after
@@ -316,7 +327,6 @@ export function installFlightFootage(bus, {
     captureSession.active = false;
     captureSession.ready.clear();
     captureSession = makeCaptureSession();
-    encoding = false;
   };
   const clear = () => {
     if (presentedPipelineLive()) resetSession();
@@ -531,37 +541,16 @@ export function installFlightFootage(bus, {
     }
     const state = stateOf();
     if (!eligible(state)) { frame.close?.(); stopStream(); return; }
-    recordMetadata(state);
-    const tick = Number(state.tick);
-    const previous = ring.frames.at(-1);
-    if (encoding || (previous && tick - previous.tick < 6)) { frame.close?.(); return; }
-    const { width, height } = outputSize(frame);
-    const token = epoch;
-    encoding = true;
-    const land = (blob) => {
-      if (token !== epoch || stopped) return;
-      encoding = false;
-      if (blob) ring.push({ tick, blob, width, height });
-    };
-    try {
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
-      context.drawImage(frame, 0, 0, width, height);
-      // drawImage synchronously consumes the frame's pixels; releasing it before toBlob avoids pinning
-      // a full-size VideoFrame while the fallback JPEG callback waits.
-      frame.close?.();
-      canvas.toBlob(land, 'image/jpeg', 0.88);
-    } catch {
-      frame.close?.();
-      if (token === epoch && !stopped) encoding = false;
-    }
+    // No claim, no worker slot, no codec: there is no encoder this recorder may use. Close the
+    // frame and report unavailable — never a main-thread encode in flight.
+    frame.close?.();
+    markPixelCaptureUnavailable();
   };
   const captureVideo = () => {
     if (stopped || !video) return;
     const state = stateOf();
     if (!eligible(state)) { stopStream(); return; }
     const tick = Number(state.tick);
-    const previous = ring.frames.at(-1);
     if (video.readyState >= 2) {
       if (activeCaptureBackend === 'webcodecs') {
         if (typeof globalThis.VideoFrame !== 'function') {
@@ -609,9 +598,9 @@ export function installFlightFootage(bus, {
               (error) => finishWorkerCapture(claim, null, error));
           }
         }
-      } else if (!encoding && (!previous || tick - previous.tick >= 6)) {
-        // The established fallback keeps its main-thread JPEG path and quality when worker APIs are absent.
-        captureFrame(video, 'video');
+      } else {
+        // No worker slot this browser can build: no encode may run on the main thread.
+        markPixelCaptureUnavailable();
       }
     }
     if (video) callback = video.requestVideoFrameCallback?.(captureVideo) ?? null;
@@ -781,8 +770,6 @@ export function installFlightFootage(bus, {
       if (video) { video.pause?.(); video.srcObject = null; video.removeAttribute?.('src'); video.load?.(); }
       video = null;
       stream ??= source.captureStream(FLIGHT_FOOTAGE_LIMITS.fps);
-      canvas ??= document.createElement('canvas');
-      context ??= canvas.getContext('2d');
       if (!startVideoCapture()) { stopStream(); return false; }
       return true;
     } catch { stopStream(); return false; }
@@ -877,8 +864,6 @@ export function installFlightFootage(bus, {
       }
       if (!next.captureStream) { stopStream(); return; }
       stream = next.captureStream(FLIGHT_FOOTAGE_LIMITS.fps);
-      canvas = document.createElement('canvas');
-      context = canvas.getContext('2d');
       if (!startVideoFrameCapture() && !startVideoCapture()) stopStream();
     } catch { stopStream(); }
   };
@@ -893,6 +878,7 @@ export function installFlightFootage(bus, {
     status() {
       return {
         pixelCaptureEnabled,
+        pixelCaptureAvailable: !pixelCaptureUnavailable,
         poseFrames: poses.length,
         capturing: activeCaptureSource === 'presented' || !!stream,
         frames: ring.frames.length,

@@ -108,6 +108,14 @@ function listedClips(director) {
     .concat(raw.filter((clip) => clipKeptBesideMoments(clip, moments)));
 }
 
+/** The recorder reports itself unavailable when no encoder exists at all (no worker slot and no
+ *  WebCodecs backend). That is not an empty reel: nothing was capturable, and the surface says so. */
+function clipsUnavailable() {
+  const footage = getFlightFootage();
+  return !!(footage && typeof footage.status === 'function' && footage.status().pixelCaptureAvailable === false);
+}
+
+const CLIPS_UNAVAILABLE_DETAIL = 'Clips are unavailable: this browser has no off-thread video encoder, so flight video was not captured.';
 
 /** Summary used by the surface and tests. An amended grade rides the same clip. */
 export function clipListSummary(director) {
@@ -131,7 +139,7 @@ export function clipListSummary(director) {
     label: items.length === 1 ? '1 clip' : items.length + ' clips',
     detail: items.length
       ? 'Auto-clipped rated moments from the last window.'
-      : 'Land a named stunt or a kill, then open Clips.',
+      : clipsUnavailable() ? CLIPS_UNAVAILABLE_DETAIL : 'Land a named stunt or a kill, then open Clips.',
   };
 }
 
@@ -1097,7 +1105,10 @@ function buildDial(view) {
 }
 
 function reelLegend(view) {
-  if (!view.clips.length) return 'Choose Fly to make one, then fight or perform a tether trick. Open Pause → Media → Clips, choose a moment, then export.';
+  if (!view.clips.length) {
+    if (clipsUnavailable()) return CLIPS_UNAVAILABLE_DETAIL;
+    return 'Choose Fly to make one, then fight or perform a tether trick. Open Pause → Media → Clips, choose a moment, then export.';
+  }
   return 'DRAG A WINDOW EDGE TO RESIZE · [ AND ] TRIM · ARROW KEYS SCRUB';
 }
 

@@ -1,10 +1,11 @@
-// The flight-footage recorder encodes its JPEGs in a worker, not with canvas.toBlob on the main thread.
+// The flight-footage recorder encodes its JPEGs in a worker, never with canvas.toBlob on the main thread.
 //
 // canvas.toBlob reads the frame back from the GPU synchronously. On an integrated GPU that read waits for the
 // whole queued render: the 2026-10-13 Crucible profile spent 2.5 s of a 21.9 s window (11.3% of the main
-// thread, ~11 ms a capture) inside toBlob. The recorder now hands each presented frame to a worker as a
-// transferred ImageBitmap and the worker draws, encodes and returns the blob. Without Worker/OffscreenCanvas
-// it keeps the old main-thread path, and any worker failure retires the worker so the ring keeps filling.
+// thread, ~11 ms a capture) inside toBlob. The recorder hands each presented frame to a worker as a
+// transferred ImageBitmap and the worker draws, encodes and returns the blob. When no encoder exists at
+// all (no worker slot, no WebCodecs backend) the frame is closed and the recorder reports itself
+// unavailable — the old main-thread fallback is gone (W2-CANVAS-ENCODE), and the Clips screen says so.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -309,7 +310,7 @@ test('one frame is in flight at a time: a held encode blocks the next capture un
   }
 });
 
-test('a worker failure falls back to the main-thread encode and the ring keeps filling', async () => {
+test('a worker failure with no replacement marks capture unavailable: the next frame is closed, never encoded on the main thread', async () => {
   const browser = fakeBrowser();
   try {
     const footage = installFlightFootage({ on: () => () => {} }, { stateOf: () => browser.state, startDelayMs: 0 });
@@ -320,8 +321,9 @@ test('a worker failure falls back to the main-thread encode and the ring keeps f
     for (let i = 0; i < 6; i += 1) await Promise.resolve();
     assert.equal(footage.ring.frames.length, 0, 'the lost frame is simply dropped');
     await browser.captureFrame();
-    assert.equal(browser.calls.toBlob, 1, 'the next capture used the main-thread path');
-    assert.equal(footage.ring.frames.length, 1);
+    assert.equal(browser.calls.toBlob, 0, 'no main-thread encode: the fallback is gone');
+    assert.equal(footage.ring.frames.length, 0, 'the frame was closed, not recorded as pixels');
+    assert.equal(footage.status().pixelCaptureAvailable, false, 'the status reads unavailable');
     footage.dispose();
   } finally {
     browser.restore();
@@ -349,7 +351,7 @@ test('a frame that lands after clear() is dropped, not pushed into the new game\
   }
 });
 
-test('three failed frames in a row retire the worker path, and the main-thread path keeps the ring filling', async () => {
+test('three failed frames in a row retire the worker path, and the recorder reports itself unavailable', async () => {
   const browser = fakeBrowser();
   try {
     const footage = installFlightFootage({ on: () => () => {} }, { stateOf: () => browser.state, startDelayMs: 0 });
@@ -359,11 +361,12 @@ test('three failed frames in a row retire the worker path, and the main-thread p
     await browser.captureFrame();
     await browser.captureFrame();
     assert.equal(footage.ring.frames.length, 0, 'three frames were lost');
-    assert.equal(browser.calls.toBlob, 0, 'no fallback yet: a single bad frame is only dropped');
+    assert.equal(browser.calls.toBlob, 0, 'no main-thread encode anywhere');
     assert.equal(FakeWorker.instances[0].terminated, true, 'the third consecutive failure retired the worker');
     await browser.captureFrame();
-    assert.equal(browser.calls.toBlob, 1, 'the next capture uses the main-thread path');
-    assert.equal(footage.ring.frames.length, 1);
+    assert.equal(browser.calls.toBlob, 0, 'the next frame is closed, not encoded on the main thread');
+    assert.equal(footage.ring.frames.length, 0);
+    assert.equal(footage.status().pixelCaptureAvailable, false, 'the status reads unavailable');
     footage.dispose();
   } finally {
     browser.restore();

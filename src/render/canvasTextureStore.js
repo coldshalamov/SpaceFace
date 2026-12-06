@@ -82,9 +82,7 @@ function canvasToPngBlob(canvas) {
 }
 
 // Backfill after a build: PNG-encode off the frame path and store. Lossless, best-effort,
-// never blocks or fails the caller. Builds that race the store's own open (the menu builds
-// textures before hydration finishes) are queued and flushed once the DB exists — otherwise
-// the same early keys would rebuild every boot.
+// never blocks or fails the caller.
 const pendingPuts = [];
 function idbPut(db, record) {
   try {
@@ -98,29 +96,76 @@ function idbPut(db, record) {
   } catch { /* best-effort */ }
 }
 
+// The encode is deferred, not deleted. persistCanvasTexture only queues the built canvas: a
+// boot's worth of textures PNG-encoded the moment each was built was a ~600 ms readback burst
+// during loading and the first minutes of flight. One drain step (drainCanvasTextureStoreOne)
+// encodes one texture per UI frame, and the main.js caller drains only where a player cannot
+// feel it — canvasDrainAllowed is that gate, pure so tests pin it without importing main.js.
+const encodeQueue = []; // oldest first; { record fields..., texture } with blob filled at drain time
+const ENCODE_QUEUE_MAX = 256;
+
 export function persistCanvasTexture(key, texture) {
   const image = texture && texture.image;
   if (!image || typeof image.toBlob !== 'function') return;
-  const record = {
+  const existing = encodeQueue.findIndex((entry) => entry.key === key);
+  if (existing >= 0) encodeQueue.splice(existing, 1); // the latest build of a key wins
+  encodeQueue.push({
     v: CANVAS_TEXTURE_STORE_VERSION,
     key,
     t: Date.now(),
-    blob: null, // filled below
+    blob: null, // filled by the drain's encode
     meta: {
       srgb: texture.colorSpace === THREE.SRGBColorSpace,
       anisotropy: texture.anisotropy || 4,
       repeat: [texture.repeat.x, texture.repeat.y],
     },
-  };
-  canvasToPngBlob(image).then((blob) => {
-    if (!blob) return;
-    record.blob = blob;
-    if (idbDb) idbPut(idbDb, record);
-    else {
-      pendingPuts.push(record);
-      if (pendingPuts.length > 256) pendingPuts.shift(); // a store that never opens must not leak
-    }
+    texture,
   });
+  while (encodeQueue.length > ENCODE_QUEUE_MAX) encodeQueue.shift(); // a store that never opens must not leak
+}
+
+/** How many built textures still wait for their store encode. */
+export function canvasTextureStorePending() {
+  return encodeQueue.length;
+}
+
+/**
+ * The drain gate for the main.js onUiFrame caller: never while a loading screen is up, and
+ * never in flight; yes on a station/docked screen, in pause, and on the title menu once the
+ * title is interactive. `docked` is state.ui.docked — the docked screens pause the sim while
+ * mode itself still reads 'flight'.
+ */
+export function canvasDrainAllowed(mode, loading, docked = false, titleInteractive = true) {
+  if (loading === true || mode === 'loading') return false;
+  if (docked === true) return true;
+  if (mode === 'paused') return true;
+  if (mode === 'menu') return titleInteractive === true;
+  return false;
+}
+
+let encodeInFlight = false;
+
+/**
+ * Encode at most one queued texture into the store (one per UI frame from the caller). Does
+ * nothing until hydrateCanvasTextures has opened the store, or while an encode is already in
+ * flight. An entry whose texture lost its image (the cache dropped the canvas) is skipped, not
+ * encoded. Returns whether an encode was started.
+ */
+export function drainCanvasTextureStoreOne() {
+  if (!idbDb || encodeInFlight) return false;
+  while (encodeQueue.length) {
+    const entry = encodeQueue.shift();
+    const image = entry.texture && entry.texture.image;
+    if (!image || typeof image.toBlob !== 'function') continue;
+    const db = idbDb;
+    encodeInFlight = true;
+    canvasToPngBlob(image).then((blob) => {
+      encodeInFlight = false;
+      if (blob) idbPut(db, { v: entry.v, key: entry.key, t: entry.t, blob, meta: entry.meta });
+    }).catch(() => { encodeInFlight = false; });
+    return true;
+  }
+  return false;
 }
 
 // Texture from a stored record matching canvasTextures.finalize() semantics. The canvas

@@ -22,7 +22,7 @@ import { localizeText } from '../../localization/sourceText.js';
 import { playerFacingObjectiveSummary } from '../sim/missionRecap.js';
 import { pluralWord } from '../numberFormat.js';
 import { SAVE_IMPORT_MAX_BYTES, saveImportByteLength, selectLatestOccupiedSlot } from '../../save/saveSystem.js';
-import { boundSlotThumbnail } from '../../save/slotStill.js';
+import { boundSlotThumbnail, captureSlotStill } from '../../save/slotStill.js';
 import { WANTED_TIER, wantedTierInfo } from '../../systems/heat.js';
 import { wantedClearClause } from '../wantedReason.js';
 import { confirm } from '../confirm.js';
@@ -38,7 +38,6 @@ import { createSaveFilmstrip } from '../orrery/saveFilmstrip.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { rollTo, decrypt } from '../orrery/text.js';
 import { hullPosterUrl } from '../hullPosters.js';
-import { capturePhotoPngAsync } from './pause.js';
 import {
   backupKeptLine,
   importDestination,
@@ -1706,11 +1705,17 @@ export const saveLoadScreen = {
       let thumbnailSource;
       if (!presenting && typeof document !== 'undefined' && typeof document.querySelector === 'function') {
         const canvas = document.querySelector('canvas');
-        // toBlob twin — the PNG readback+encode rides the browser's async path
-        // instead of toDataURL's synchronous block on this click task.
-        const shot = await capturePhotoPngAsync(canvas);
-        if (shot && shot.ok) {
-          thumbnail = shot.dataUrl;
+        // One small capture: submit the prepared frame (the photo-mode contract keeps the WebGL
+        // drawing buffer alive into this task — preserveDrawingBuffer is off in production), then
+        // draw it once into a 160×90 canvas and encode one small JPEG there.
+        const render = ctx.registry && ctx.registry.get && ctx.registry.get('render');
+        if (render && render.state === ctx.state && render.renderer === ctx.state.render?.renderer
+          && render.renderer?.domElement === canvas && typeof render.drawPreparedFrame === 'function') {
+          try { render.drawPreparedFrame(); } catch { /* read whatever the canvas holds */ }
+        }
+        const shot = captureSlotStill(canvas);
+        if (shot) {
+          thumbnail = shot;
           thumbnailSource = canvas;
         }
       }

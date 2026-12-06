@@ -1,10 +1,10 @@
-// installFlightFootage must stay out of the opening, and must not reallocate its 2D canvas per capture.
+// installFlightFootage must stay out of the opening, and must never encode on the main thread.
 //
 // The recorder runs a captureStream of the 1832x973 WebGL canvas into a detached video and encodes 10 JPEGs a
-// second. In the 2026-10-13 launch profile its toBlob readback cost ~162 ms inside the first 4.6 s of flight
-// (three captures of 35-66 ms each) while the player was still paying for the opening, and every capture also
-// re-assigned canvas.width/height, which resets the context. The stream now starts 5 s after the first
-// playable frame (metadata keeps recording during the delay), and the canvas/context are reused.
+// second in a worker. In the 2026-10-13 launch profile its toBlob readback cost ~162 ms inside the first 4.6 s
+// of flight (three captures of 35-66 ms each) while the player was still paying for the opening. The stream now
+// starts 5 s after the first playable frame (metadata keeps recording during the delay). W2-CANVAS-ENCODE went
+// further: with no encoder at all there is no main-thread canvas and no capture, and the status says unavailable.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -77,6 +77,7 @@ function fakeBrowser() {
       state.replay.latestPoseSample.tick = state.tick;
       callback();
     },
+    pendingCallbacks: () => frameCallbacks.length,
     restore() {
       for (const key of ['document', 'performance']) {
         if (saved[key]) Object.defineProperty(globalThis, key, saved[key]);
@@ -147,20 +148,22 @@ test('startDelayMs 0 keeps the old immediate start for callers that need opening
   }
 });
 
-test('captures reuse one canvas and context: dimensions are written once, not per capture', async () => {
+test('with no encoder at all, the first frame stops capture and no main-thread canvas is ever built', async () => {
   const browser = fakeBrowser();
   try {
+    // This scope has no Worker, OffscreenCanvas or createImageBitmap, so no worker slot can be
+    // built and no codec exists: capture is unavailable. The old fallback built a 2D canvas,
+    // drew the frame and JPEG-encoded it with toBlob on the main thread — that path is gone.
     const footage = installFlightFootage({ on: () => () => {} }, { stateOf: () => browser.state, startDelayMs: 0 });
     await browser.poll();
     browser.captureFrame();
-    browser.captureFrame();
-    assert.equal(footage.ring.frames.length, 2, 'both captures reached the ring');
-    assert.deepEqual(footage.ring.frames.map((frame) => [frame.width, frame.height]), [[640, 340], [640, 340]],
-      'the encoded output is unchanged: 640x340');
-    assert.equal(browser.calls.dimensionWrites, 2, 'width and height assigned once for the first capture, never again');
-    assert.equal(browser.calls.draws, 2);
-    footage.clear();
-    assert.equal(footage.ring.frames.length, 0);
+    assert.equal(browser.pendingCallbacks(), 0, 'the video callback chain ended: capture stopped');
+    assert.equal(footage.ring.frames.length, 0, 'no frame was recorded as pixels');
+    assert.equal(browser.calls.dimensionWrites, 0, 'no main-thread canvas was even built, let alone resized');
+    assert.equal(browser.calls.draws, 0, 'no main-thread 2D draw');
+    const status = footage.status();
+    assert.equal(status.pixelCaptureAvailable, false, 'the status reads unavailable');
+    assert.equal(status.capturing, false, 'the recorder is not capturing');
     footage.dispose();
   } finally {
     browser.restore();

@@ -43,6 +43,7 @@ import {
 } from './core/newGameStartTransition.js';
 import { applyAccessibility } from './ui/accessibility.js';
 import { onUiFrame } from './ui/uiFrameClock.js';
+import { canvasDrainAllowed, canvasTextureStorePending, drainCanvasTextureStoreOne } from './render/canvasTextureStore.js';
 import { ensureStylesheet as ensureStationStylesheet } from './ui/station/stationStyles.js';
 import { createLoadingPresenter, systemsOnlineDetail } from './ui/loadingPresenter.js';
 import { mountStartupReportControl } from './ui/startupReportControl.js';
@@ -548,6 +549,16 @@ async function boot() {
     // The first screen root actually on the page is the player's real "title usable"
     // point — the shell can lift a beat before uiRoot pushes it, so poll the DOM.
     markTitleInteractiveWhenScreenMounts();
+    // The canvas-texture store's PNG encodes ride this same clock: one queued texture per
+    // presented frame, and only where a player cannot feel it — title after it is interactive,
+    // a station/docked screen, or pause; never loading, never flight. The later title-idle job
+    // moves this block into its dwell-lane runner; keep it one small block for that cut and paste.
+    onUiFrame(() => {
+      if (!canvasTextureStorePending()) return true;
+      if (!canvasDrainAllowed(state.mode, state.mode === 'loading', state.ui?.docked === true, titleInteractive)) return true;
+      drainCanvasTextureStoreOne();
+      return true;
+    });
 
     loopController = startLoop(state, registry, {
       bus,
@@ -1669,6 +1680,8 @@ function noteFlightFrameMarks(state) {
 // is the frame a [data-screen] root is actually visible. Poll on presented frames until
 // it mounts (bounded: a wedged uiRoot leaves the mark absent, which the probe reports). The check
 // rides the one UI frame clock (uiRoot.frame) and leaves it the frame the title is up.
+// The canvas-texture drain reads the same edge: its encodes wait until the title is usable.
+let titleInteractive = false;
 function markTitleInteractiveWhenScreenMounts() {
   const mounted = () => {
     for (const root of document.querySelectorAll('[data-screen]')) {
@@ -1679,10 +1692,10 @@ function markTitleInteractiveWhenScreenMounts() {
     }
     return false;
   };
-  if (mounted()) { bootMarkOnce('title-interactive'); return; }
+  if (mounted()) { titleInteractive = true; bootMarkOnce('title-interactive'); return; }
   let tries = 0;
   onUiFrame(() => {
-    if (mounted()) { bootMarkOnce('title-interactive'); return false; }
+    if (mounted()) { titleInteractive = true; bootMarkOnce('title-interactive'); return false; }
     return ++tries < 7200; // ~2 min at 60 fps, then give up
   });
 }
