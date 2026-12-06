@@ -527,6 +527,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   place(perksWrap, P.x - R.orbit - 36, P.y - 48);
   const perkChips = new Map(); // id -> { node, pulse }
   const nextEl = el('p', NEXT_DECISION_CLASS);
+  nextEl.setAttribute('data-why-reserve', '');
   nextEl.setAttribute('role', 'status');
   nextEl.setAttribute('aria-live', 'polite');
   nextEl.hidden = true;
