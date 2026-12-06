@@ -245,7 +245,8 @@ test('unused admission never forces a linking program and services ready sibling
   const linking = fakeProgram();
   const ready = fakeProgram();
   complete.set(ready.program, true);
-  renderer.info.programs.push(linking, ready);
+  // Newest-first admission: the linking program is the newest, so it is probed first.
+  renderer.info.programs.push(ready, linking);
   const pool = renderer.userData.spacefaceUnusedPrograms;
 
   assert.equal(pool.drain(1), 2, 'an incomplete link stays pending');
@@ -261,6 +262,72 @@ test('unused admission never forces a linking program and services ready sibling
   assert.equal(pool.drain(1), 0);
   assert.equal(linking.firstUses, 1, 'the same program is introspected once it is ready');
   assert.equal(queries.filter(([handle, pname]) => handle === linking.program && pname === LINK_STATUS).length, 1);
+});
+
+test('unused admission takes the newest programs first (the scene about to be revealed)', () => {
+  const renderer = fakeRenderer(fakeGl());
+  installShaderLinkReporter(renderer);
+  const boot = fakeProgram(); const mid = fakeProgram(); const late = fakeProgram();
+  renderer.info.programs.push(boot, mid, late);
+  const pool = renderer.userData.spacefaceUnusedPrograms;
+  assert.equal(pool.drain(1), 2);
+  assert.equal(late.firstUses, 1, 'the newest unused program links first');
+  assert.equal(mid.firstUses + boot.firstUses, 0);
+  assert.equal(pool.drain(1), 1);
+  assert.equal(mid.firstUses, 1, 'then the next newest');
+  assert.equal(boot.firstUses, 0);
+});
+
+test('a larger drain budget admits the newest programs, newest first', () => {
+  const renderer = fakeRenderer(fakeGl());
+  installShaderLinkReporter(renderer);
+  const order = [];
+  const a = fakeProgram(); const b = fakeProgram(); const c = fakeProgram();
+  for (const [name, program] of [['a', a], ['b', b], ['c', c]]) {
+    const getUniforms = program.getUniforms;
+    program.getUniforms = function trackedGetUniforms(...args) { order.push(name); return getUniforms.apply(this, args); };
+  }
+  renderer.info.programs.push(a, b, c);
+  const pool = renderer.userData.spacefaceUnusedPrograms;
+  assert.equal(pool.drain(2), 1);
+  assert.deepEqual(order, ['c', 'b']);
+});
+
+test('the veil drain keeps linking unused programs on a timer while the hidden-link window is open', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const renderer = fakeRenderer(fakeGl());
+  installShaderLinkReporter(renderer);
+  let hidden = true;
+  renderer.userData.spacefaceHiddenLinkWindow = () => hidden;
+  const a = fakeProgram(); const b = fakeProgram(); const c = fakeProgram(); const d = fakeProgram();
+  renderer.info.programs.push(a, b, c, d);
+  const pool = renderer.userData.spacefaceUnusedPrograms;
+  assert.equal(pool.drain(1), 3, 'the presenter polls the drain once');
+  assert.equal(d.firstUses, 1);
+  t.mock.timers.tick(24);
+  assert.equal(c.firstUses, 1, 'the timer continues, newest first, without another presenter poll');
+  hidden = false;
+  t.mock.timers.tick(24);
+  assert.equal(b.firstUses + a.firstUses, 0, 'a closed window stops the background drain');
+  assert.equal(pool.size, 2);
+  t.mock.timers.tick(500);
+  assert.equal(pool.size, 2, 'nothing keeps polling after the window closed');
+});
+
+test('the background drain never starts outside the hidden-link window or an empty pool', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const renderer = fakeRenderer(fakeGl());
+  installShaderLinkReporter(renderer);
+  const a = fakeProgram(); const b = fakeProgram();
+  renderer.info.programs.push(a, b);
+  const pool = renderer.userData.spacefaceUnusedPrograms;
+  assert.equal(pool.drain(1), 1);
+  t.mock.timers.tick(1000);
+  assert.equal(pool.size, 1, 'no window installed: only the caller drains');
+  renderer.userData.spacefaceHiddenLinkWindow = () => true;
+  assert.equal(pool.drain(1), 0);
+  t.mock.timers.tick(1000);
+  assert.equal(pool.size, 0);
 });
 
 test('unused admission follows the rebuilt program list after context restoration', () => {

@@ -14,6 +14,11 @@
 const guardedPrograms = new WeakSet();
 const installedReporters = new WeakMap();
 const SHADER_LINK_POLL_MS = 8;
+// Behind-the-veil background drain: once the veil's own per-frame drain has run, keep first-using
+// unused programs on a short timer while the hidden-link window stays open, so a pool the
+// presenter stopped polling still links veiled. Bounded by the window and by this ceiling.
+const HIDDEN_DRAIN_GAP_MS = 24;
+const HIDDEN_DRAIN_MAX_MS = 20_000;
 
 export function rebindShaderLinkReporter(renderer) {
   const owner = installedReporters.get(renderer);
@@ -64,6 +69,9 @@ export function installShaderLinkReporter(renderer, options = {}) {
     // veil force those first uses while it still owns the picture.
     unused: new Set(),
     programs: renderer.info.programs,
+    renderer,
+    hiddenDrainTimer: null,
+    hiddenDrainSince: null,
   };
   // Where the main thread waited on a driver link inside a draw. Read by the launch probes
   // (renderer.userData.spacefaceLinkBlocks) so a stall is named by program, time and stack.
@@ -71,7 +79,11 @@ export function installShaderLinkReporter(renderer, options = {}) {
   renderer.userData.spacefaceLinkBlocks = context.ledger;
   renderer.userData.spacefaceUnusedPrograms = {
     get size() { return pruneUnused(context); },
-    drain: (max = 1) => drainUnused(context, max),
+    drain: (max = 1) => {
+      const left = drainUnused(context, max);
+      armHiddenDrain(context);
+      return left;
+    },
     // First-use the listed programs now (still-unused, settled ones only); returns how many linked.
     linkNow: (programs) => linkUnusedNow(context, programs),
     prepareExact(program) {
@@ -98,6 +110,11 @@ export function installShaderLinkReporter(renderer, options = {}) {
   function onLost() {
     context.generation += 1;
     context.unused.clear();
+    if (context.hiddenDrainTimer != null) {
+      clearTimeout(context.hiddenDrainTimer);
+      context.hiddenDrainTimer = null;
+    }
+    context.hiddenDrainSince = null;
     // Handles die with the context: stop the poll instead of querying dead programs.
     context.settleArmed.clear();
     if (context.settlePollTimer != null) {
@@ -184,13 +201,15 @@ function pruneUnused(context) {
   return context.unused.size;
 }
 
-// Admit up to `max` unused programs to first use. KHR links must settle before uniform discovery:
+// Admit up to `max` unused programs to first use, newest first. The pool is in program-creation
+// order: the oldest entries are boot-era variants no first-flight draw reaches, while the newest
+// belong to the scene about to be revealed (measured: every program first used in the first 10 s
+// after lift was among the 12 newest unused). KHR links must settle before uniform discovery:
 // a first-use query on an incomplete link blocks the loading presenter until the driver finishes.
-// Incomplete programs stay pending under the veil's existing deadline and rotate behind siblings.
+// Incomplete programs are armed on the settle poll and skipped until it clears them, so a pending
+// link never starves its siblings and a program is never forced while its link is in flight.
 function drainUnused(context, max) {
   if (pruneUnused(context) === 0) return 0;
-  // Bound probes as well as admissions. Iterating this Set avoids a per-frame snapshot allocation;
-  // limiting attempts to its starting size also prevents revisiting a rotated pending program.
   let left = Math.min(context.unused.size, Math.max(0, Math.floor(Number(max) || 0)));
   try {
     if (typeof context.gl.isContextLost === 'function' && context.gl.isContextLost()) {
@@ -198,18 +217,49 @@ function drainUnused(context, max) {
       return 0;
     }
   } catch (_) { return 0; }
-  for (const program of context.unused) {
+  for (const program of newestUnused(context, left)) {
     if (left <= 0) break;
     left -= 1;
-    if (!programSettled(program, context)) {
-      context.unused.delete(program);
-      context.unused.add(program);
-      continue;
-    }
+    if (!programSettled(program, context)) continue;
     context.unused.delete(program);
     try { program.getUniforms(); } catch (_) { /* a failed discovery reports through the draw path */ }
   }
   return context.unused.size;
+}
+
+// The `count` newest unused programs that are not already waiting on a settle poll, newest first.
+function newestUnused(context, count) {
+  const picks = [];
+  if (count <= 0) return picks;
+  for (const program of context.unused) {
+    if (context.settleArmed.has(program)) continue;
+    picks.push(program);
+    if (picks.length > count) picks.shift();
+  }
+  return picks.reverse();
+}
+
+function hiddenLinkWindowOpen(context) {
+  const open = context.renderer && context.renderer.userData && context.renderer.userData.spacefaceHiddenLinkWindow;
+  try { return typeof open === 'function' && open() === true; } catch (_) { return false; }
+}
+
+// One program per timer tick while the veil (or loading) still hides the picture. Armed by the
+// veil's own drain; the presenter stops polling that drain at its cap, which can be seconds before
+// the lift, and whatever is left would otherwise link inside the first flight frames.
+function armHiddenDrain(context) {
+  if (context.hiddenDrainTimer != null) return;
+  if (!hiddenLinkWindowOpen(context)) { context.hiddenDrainSince = null; return; }
+  if (context.unused.size === 0) return;
+  const now = nowMs();
+  if (context.hiddenDrainSince == null) context.hiddenDrainSince = now;
+  if (now - context.hiddenDrainSince >= HIDDEN_DRAIN_MAX_MS) return;
+  context.hiddenDrainTimer = setTimeout(() => {
+    context.hiddenDrainTimer = null;
+    if (!hiddenLinkWindowOpen(context)) { context.hiddenDrainSince = null; return; }
+    drainUnused(context, 1);
+    armHiddenDrain(context);
+  }, HIDDEN_DRAIN_GAP_MS);
 }
 
 function linkUnusedNow(context, programs) {
