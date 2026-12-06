@@ -223,18 +223,15 @@ test('tether authority keeps native+facade translations advancing through hold, 
   moved = advance(owner, live, 10, tick); tick += 10;
   assertMoved(owner, ['ship', 'derelict', 'fragB'], moved, 'post-rebase');
 
-  // Native restore A: same-session canonicalize round-trip — export the live world
-  // and re-adopt it (the save-and-keep-flying path; builds attachment contracts
-  // from the live owner itself). Falls back to the scalar rebuild exactly like
-  // _finishNativeRestore when the adopt contract refuses.
-  const snapshot = owner.exportWorldSnapshot();
-  const adopted = snapshot ? owner.canonicalizeWorldSnapshot(snapshot) : false;
-  if (!adopted) {
-    owner.rebuildWorldFromEntities(live, {
-      frameOrigin: owner.getFrameOrigin(),
-      frameOriginSeq: owner.getFrameOriginSeq(),
-    });
-  }
+  // Restore A: export the live world's body records and rebuild from them, the one path
+  // _finishNativeRestore takes.
+  const snapshot = JSON.parse(JSON.stringify(owner.exportBodyRecords()));
+  owner.rebuildWorldFromEntities(live, {
+    frameOrigin: owner.getFrameOrigin(),
+    frameOriginSeq: owner.getFrameOriginSeq(),
+    bodyRecords: snapshot, bodyRecordsTick: owner.tick,
+    entityIdRemap: new Map(live.map(e => [String(e.id), e.id])),
+  });
   moved = advance(owner, live, 10, tick); tick += 10;
   assertMoved(owner, ['ship', 'derelict', 'fragB'], moved, 'post-restore');
 

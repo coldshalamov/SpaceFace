@@ -157,7 +157,7 @@ test('native faces follow rotated hex, furnace mouth/body and shutter box; end a
   } finally { owner.dispose(); }
 });
 
-test('legacy unproxied scalar rooms and current native saves retain the corrected geometry', async () => {
+test('legacy unproxied scalar rooms and current body-record saves retain the corrected geometry', async () => {
   const h = roomFixture(toys());
   const legacy = clone(h.bodies);
   for (const entity of legacy) {
@@ -168,14 +168,14 @@ test('legacy unproxied scalar rooms and current native saves retain the correcte
   const restored = await createSg02DynamicBodyOwner({ publishTelemetry: false });
   try {
     owner.syncFromEntities(legacy); owner.step(1 / 60, 11);
-    const saved = clone(owner.exportWorldSnapshot());
+    const saved = clone(owner.exportBodyRecords());
     const incoming = legacy.map(entity => {
       const spec = clone(entity);
       delete spec.prevPos; // Runtime integration history is not a durable entity-constructor input.
       return makeEntity(spec);
     });
-    assert.equal(restored.adoptWorldSnapshot(saved, incoming,
-      { entityIdRemap: new Map(incoming.map(entity => [String(entity.id), entity.id])) }), true);
+    restored.rebuildWorldFromEntities(incoming, { bodyRecords: saved, bodyRecordsTick: 11,
+      entityIdRemap: new Map(incoming.map(entity => [String(entity.id), entity.id])) });
     for (const entity of incoming) {
       const before = owner.records.get(entity.id), after = restored.records.get(entity.id);
       assert.equal(after.proxyId, before.proxyId);
@@ -190,7 +190,7 @@ test('legacy unproxied scalar rooms and current native saves retain the correcte
   assert.equal(resolveCollisionProxyManifest(generic), null, 'generic stations are not Foundry furniture');
 });
 
-test('stale radius-ball native cache is refused and ordinary scalar reconstruction restores the post', async () => {
+test('a save taken under the old radius-ball geometry reloads onto the corrected furniture proxy', async () => {
   const h = roomFixture([toys()[0]]);
   const incoming = clone(h.bodies[0]);
   delete incoming.physicsBody.collisionProxyManifest;
@@ -204,11 +204,9 @@ test('stale radius-ball native cache is refused and ordinary scalar reconstructi
   try {
     oldOwner.syncFromEntities([oldBall]); oldOwner.step(1 / 60, 11);
     assert.equal(oldOwner.records.get(oldBall.id).colliders[0].shapeType(), 0);
-    const saved = clone(oldOwner.exportWorldSnapshot());
-    assert.equal(current.adoptWorldSnapshot(saved, [incoming],
-      { entityIdRemap: new Map([[String(incoming.id), incoming.id]]) }), false);
-    assert.equal(current.records.size, 0, 'rejected cache does not install a stale ball');
-    current.rebuildWorldFromEntities([incoming]);
+    const saved = clone(oldOwner.exportBodyRecords());
+    current.rebuildWorldFromEntities([incoming], { bodyRecords: saved, bodyRecordsTick: 11,
+      entityIdRemap: new Map([[String(incoming.id), incoming.id]]) });
     assert.equal(current.records.get(incoming.id).proxyId, 'foundry:furniture-gate');
     assert.equal(nativeRay(current, incoming, 3.3), null);
     near(nativeRay(current, incoming, 0).timeOfImpact, 96.8, 2e-4);

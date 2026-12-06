@@ -41,7 +41,6 @@ function workerBoot(opts, physicsReady) {
   const systems = new Map([
     ['world', { enterSector() {} }],
     ['physics', { async prepareBackend() { calls.push('physics prepared'); return physicsReady; } }],
-    ['save', { warmPhysicsCapture() { calls.push('physics capture warmed'); } }],
   ]);
   const helpers = { spawnEntity(spec) {
     const entity = { id: state.nextEntityId++, ...spec };
@@ -62,7 +61,7 @@ test('worker New Game refuses a physics preparation that settles false', async (
   assert.deepEqual(calls, ['physics prepared'], 'a refused world must not warm a capture');
 });
 
-test('worker Swarm boot skips the physics capture warm while Adventure runs it once, after physics is prepared', async () => {
+test('worker Swarm and Adventure boots prepare physics once and run no capture warm-up', async () => {
   const swarm = workerBoot({ crucibleLaunch: true, crucibleSetup: {
     survivalRuleset: SWARM_RULESET, survivalSetup: { hullId: 'ship_kestrel' },
   } }, true);
@@ -71,7 +70,7 @@ test('worker Swarm boot skips the physics capture warm while Adventure runs it o
 
   const adventure = workerBoot({}, true);
   assert.deepEqual(await adventure.boot, { ok: true });
-  assert.deepEqual(adventure.calls, ['physics prepared', 'physics capture warmed']);
+  assert.deepEqual(adventure.calls, ['physics prepared']);
 });
 
 for (const [kind, id, systemName] of [

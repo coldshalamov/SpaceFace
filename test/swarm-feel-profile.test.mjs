@@ -10,7 +10,7 @@ import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { runSession } from '../src/systems/runSession.js';
 import { survivalRun } from '../src/systems/survivalRun.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
-import { compactNativeAttestationTables } from '../src/save/nativeAttestationTables.js';
+import { validatePhysicsSavePayload } from '../src/save/physicsSaveValidation.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { dyingWindowS } from '../src/combat/lifecycle.js';
@@ -490,20 +490,20 @@ test('throw provenance ignores zero impulses and expires on the same tick in rec
   assert.equal(owner._victimDvBound(a), 40, 'future provenance cannot qualify');
 });
 
-test('recent throws survive native canonicalization and scalar reconstruction without refreshing their age', async (t) => {
+test('recent throws survive the body-record save and rebuild without refreshing their age', async (t) => {
   const { owner, entities } = await nativeFeelPair(t, false);
   queuePhysicsImpulse(entities[1], { x: 2400, y: 0, z: 0 });
   owner.step(DT);
   owner.drainContactImpacts();
   const stamp = owner.records.get(2)._impulseStampTick;
-  const saved = owner.exportWorldSnapshot();
+  const saved = JSON.parse(JSON.stringify(owner.exportBodyRecords()));
   assert.ok(saved);
-  assert.ok(compactNativeAttestationTables(saved), 'throw metadata stays inside the native save envelope');
-  assert.equal(owner.canonicalizeWorldSnapshot(saved), true);
-  assert.equal(owner.records.get(2)._impulseStampTick, stamp, 'exact adoption retains the impulse clock');
+  assert.ok(validatePhysicsSavePayload(saved).ok, 'throw metadata stays inside the save envelope');
+  assert.ok(Number.isSafeInteger(saved.bodies['2'].contactEpisode.impulseAgeTicks), 'the throw rides as an age');
+  assert.equal(owner.records.get(2)._impulseStampTick, stamp, 'saving is a pure read: the impulse clock is untouched');
   const elapsed = owner.tick - stamp;
   for (const paced of [false, true]) {
-    const options = { contactEpisodeSnapshot: saved, contactEpisodeTick: saved.tick };
+    const options = { bodyRecords: saved, bodyRecordsTick: saved.tick, entityIdRemap: new Map(entities.map(e => [String(e.id), e.id])) };
     if (paced) for (const _ of owner.rebuildWorldFromEntitiesSteps(entities, options)) { /* drain paced rebuild */ }
     else owner.rebuildWorldFromEntities(entities, options);
     assert.equal(owner.tick - owner.records.get(2)._impulseStampTick, elapsed, 'fallback carries age into its new owner clock');

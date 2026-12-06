@@ -170,7 +170,8 @@ test('a mixed authored burst retires past the disposal quota and permits ID reus
     let contacts = 0;
     owner.world.contactPairsWith(successorRecord.collider, () => { contacts++; });
     assert.equal(contacts, 0, 'the retained station does not collide at its old position');
-    assert.equal(restored.adoptWorldSnapshot(owner.exportWorldSnapshot(), structuredClone([successor, carriedRock])), true);
+    const incoming = structuredClone([successor, carriedRock]);
+    restored.rebuildWorldFromEntities(incoming, { bodyRecords: structuredClone(owner.exportBodyRecords()), bodyRecordsTick: 0, entityIdRemap: new Map(incoming.map(e => [String(e.id), e.id])) });
     assert.equal(restored.world.bodies.len(), 2);
     owner.syncFromEntityLayers([], [successor, carriedRock], 2);
     assert.equal(owner.world.bodies.len(), 3, 'the next pass drains overflow and keeps the reusable rock slot');
@@ -417,7 +418,7 @@ test('the ordinary solve admits 13 required Wasps while one failed native birth 
       assert.equal(facade.hasCompletedAuthoritativeStep(state, 2), true);
       assert.equal(facade._diag.sg02NativeSyncRefused, false);
       assert.equal(physicsBodyNativeReady(refused), false);
-      assert.ok(facade.serialize({ canonicalize: false }), 'a quarantined body must not block the save snapshot');
+      assert.ok(facade.serialize(), 'a quarantined body must not block the save snapshot');
       positions.push(mover.pos.x);
       assert.ok(positions[1] > positions[0], 'other bodies keep moving while the failed birth is quarantined');
 
@@ -447,7 +448,7 @@ test('the ordinary solve admits 13 required Wasps while one failed native birth 
       assert.equal(diagnostic?.type, refused.type);
       assert.equal(diagnostic?.attempts, 4);
       assert.match(String(diagnostic?.error), /partial required native birth allocation/);
-      assert.ok(facade.serialize({ canonicalize: false }), 'the post-despawn world still exports for save');
+      assert.ok(facade.serialize(), 'the post-despawn world still exports for save');
     } finally {
       owner.world.createCollider = previousCollider;
       owner.world.createRigidBody = previousBody;

@@ -7,7 +7,6 @@ import { applyLaneMode } from '../src/core/simLaneCommands.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { focusLossPauseBlocked } from '../src/core/focusLossHold.js';
 import { fnv1a } from '../src/save/checksum.js';
-import { expandNativeAttestationTables } from '../src/save/nativeAttestationTables.js';
 import { installSalvageTenderSaveAdapter } from '../src/features/salvageTender/saveAdapter.js';
 import { addCargo } from '../src/systems/cargo.js';
 
@@ -88,7 +87,7 @@ test('live Quick Save detaches the current flight before paced encoding and keep
     assert.equal(completed.length, 1);
     const { blockingSamples, serializerTimings } = completed[0];
     assert.deepEqual(serializerTimings.map(({ key }) => key), [
-      'physics.export', 'physics.compactAttestations', 'otherSaveReaders', 'detach.structuredClone',
+      'physics.export', 'otherSaveReaders', 'detach.structuredClone',
     ]);
     assert.ok(serializerTimings.every(({ ms }) => Number.isFinite(ms) && ms >= 0));
     const capture = blockingSamples.find(({ phase }) => phase === 'serialize');
@@ -100,10 +99,11 @@ test('live Quick Save detaches the current flight before paced encoding and keep
     assert.equal(selected.data.entities.tick, bound.tick);
     assert.deepEqual(selected.data.entities.player.pos, bound.pos);
     assert.deepEqual(selected.data.entities.player.vel, bound.vel);
-    const native = expandNativeAttestationTables(selected.data.physics);
-    const playerBody = Object.values(native.bodies).find(body => body.identity.isPlayer);
-    assert.deepEqual({ x: playerBody.state.x, z: playerBody.state.z }, bound.pos);
-    assert.deepEqual({ x: playerBody.state.vx, z: playerBody.state.vz }, bound.vel);
+    const native = selected.data.physics;
+    assert.equal(native.schema, 5);
+    const playerBody = Object.values(native.bodies).find(body => body.isPlayer);
+    assert.deepEqual({ x: playerBody.x, z: playerBody.z }, bound.pos);
+    assert.deepEqual({ x: playerBody.vx, z: playerBody.vz }, bound.vel);
     assert.equal(selected.data.player.credits, 2302);
     assert.equal(selected.data.cargo.items.cmdty_ore_iron, 7);
     assert.equal(selected.data.worldNews.dockLines[0].detail.severity, 1);
@@ -192,9 +192,9 @@ test('a paused save retakes the complete snapshot if flight advances and pauses 
     assert.equal(data.player.credits, 4302);
     assert.equal(data.entities.tick, tick);
     assert.equal(data.entities.simTime, simTime);
-    const native = expandNativeAttestationTables(data.physics);
-    const body = Object.values(native.bodies).find(row => row.identity.isPlayer);
-    assert.deepEqual({ x: body.state.x, z: body.state.z }, data.entities.player.pos);
+    const native = data.physics;
+    const body = Object.values(native.bodies).find(row => row.isPlayer);
+    assert.deepEqual({ x: body.x, z: body.z }, data.entities.player.pos);
   } finally {
     run?.dispose();
     store.restore();

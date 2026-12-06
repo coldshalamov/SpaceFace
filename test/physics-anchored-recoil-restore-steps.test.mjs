@@ -27,7 +27,7 @@ function complete(system, mode, options = {}) {
   if (mode === 'sync') system.completeRestore(options);
   else {
     const steps = [...system.completeRestoreSteps(options)];
-    assert.ok(steps.includes('native-restore-adopted'), 'exercise the stepped native boundary');
+    assert.ok(steps.includes('native-rebuild-staged'), 'exercise the stepped native boundary');
   }
 }
 async function payloadFor(source, entity) {
@@ -107,7 +107,7 @@ test('a new game cancels an interrupted restore before scene preparation', async
 
 for (const mode of ['sync', 'stepped']) {
   for (const native of [true, false]) {
-    test(`${mode} restore consumes recoil before ${native ? 'native adoption' : 'scalar fallback'} and can repeat`, async () => {
+    test(`${mode} restore consumes recoil before ${native ? 'the body-record rebuild' : 'scalar fallback'} and can repeat`, async () => {
       const original = station(1), source = await rig(original), regenerated = station(9), target = await rig(regenerated);
       try {
         const payload = await payloadFor(source, original);
@@ -119,7 +119,7 @@ for (const mode of ['sync', 'stepped']) {
           complete(target.system, mode, { entityIdRemap: new Map([['1', 9]]),
             ...(native ? {} : { pendingBodyRefs: ['force-scalar-fallback'] }) });
           assert.deepEqual(target.state.physicsRuntime.nativeRestore,
-            native ? { mode: 'native', exact: true, reason: null }
+            native ? { mode: 'body-records', exact: true, reason: null }
               : { mode: 'scalar', exact: false, reason: 'unresolved_semantic_bodies' });
           assert.deepEqual(fresh.physicsBody.anchorRecoil, { rest: { x: 500, z: -200 },
             x: row.x, z: row.z, vx: row.vx, vz: row.vz, settled: false });
@@ -135,21 +135,23 @@ for (const mode of ['sync', 'stepped']) {
       } finally { source.owner.dispose(); target.owner.dispose(); }
     });
   }
-  test(`${mode} failed adoption consumes recoil once, then cancellation and a newer restore discard it`, async () => {
+  test(`${mode} failed rebuild consumes recoil once, then cancellation and a newer restore discard it`, async () => {
     const original = station(1), source = await rig(original), regenerated = station(9), target = await rig(regenerated);
-    const adopt = target.owner.adoptWorldSnapshot;
+    const rebuild = target.owner.rebuildWorldFromEntities, rebuildSteps = target.owner.rebuildWorldFromEntitiesSteps;
     try {
       const payload = await payloadFor(source, original);
       target.system.deserialize(structuredClone(payload), { deferNative: true });
-      target.owner.adoptWorldSnapshot = () => {
-        assert.ok(regenerated.physicsBody.anchorRecoil, 'recoil must be present before native adoption');
+      const boom = () => {
+        assert.ok(regenerated.physicsBody.anchorRecoil, 'recoil must be present before the native rebuild');
         assert.equal(target.system._pendingAnchoredRecoil, null, 'consume before a throwing native boundary');
         throw new Error('injected native failure');
       };
+      target.owner.rebuildWorldFromEntities = boom;
+      target.owner.rebuildWorldFromEntitiesSteps = boom;
       assert.throws(() => complete(target.system, mode), /injected native failure/);
       target.system.cancelRestore();
       assert.equal(target.system._pendingAnchoredRecoil, null);
-      target.owner.adoptWorldSnapshot = adopt;
+      target.owner.rebuildWorldFromEntities = rebuild; target.owner.rebuildWorldFromEntitiesSteps = rebuildSteps;
       const newer = station(11, 900);
       target.state.entityList = [newer]; target.state.entities = new Map([[newer.id, newer]]);
       target.system.deserialize(null, { deferNative: true });
@@ -158,6 +160,6 @@ for (const mode of ['sync', 'stepped']) {
       assert.equal(newer.pos.x, 900);
       assert.equal(target.owner.records.get(11).body.isFixed(), true);
       assert.equal(target.system._pendingAnchoredRecoil, null);
-    } finally { target.owner.adoptWorldSnapshot = adopt; source.owner.dispose(); target.owner.dispose(); }
+    } finally { target.owner.rebuildWorldFromEntities = rebuild; target.owner.rebuildWorldFromEntitiesSteps = rebuildSteps; source.owner.dispose(); target.owner.dispose(); }
   });
 }

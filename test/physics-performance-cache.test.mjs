@@ -743,13 +743,13 @@ test('rebind and native snapshot adoption invalidate expected-yaw cache state', 
     assert.equal(owner.rebindEntity(replacement), true, 'same-state restored entity should rebind');
     assertYawCacheInvalid(owner.records.get(actor.id), 'entity rebind');
 
-    const payload = owner.exportWorldSnapshot();
-    assert.ok(payload, 'real Rapier owner should export a native snapshot');
-    assert.equal(owner.canonicalizeWorldSnapshot(payload), true,
-      'native snapshot canonicalization should commit');
+    const payload = JSON.parse(JSON.stringify(owner.exportBodyRecords()));
+    assert.ok(payload, 'real Rapier owner should export body records');
+    owner.rebuildWorldFromEntities([replacement], { bodyRecords: payload, bodyRecordsTick: 0,
+      entityIdRemap: new Map([[String(actor.id), actor.id]]) });
     const restored = owner.records.get(actor.id);
-    assert.ok(restored, 'snapshot adoption should retain the dynamic record');
-    assertYawCacheInvalid(restored, 'native snapshot adoption');
+    assert.ok(restored, 'the body-record rebuild should retain the dynamic record');
+    assertYawCacheInvalid(restored, 'body-record rebuild');
   } finally {
     owner.dispose();
   }

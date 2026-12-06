@@ -74,6 +74,17 @@ const poses = r => r.state.entityList.map(e => ({
   id: e.id, x: e.pos.x, z: e.pos.z, vx: e.vel.x, vz: e.vel.z, rot: e.rot, w: e.angVel,
 }));
 
+// A body record stores the yaw angle; Rapier keeps f32 cos/sin, so a rebuilt body can differ from the
+// straight run by one f32 step of angle (~1e-7 rad). Everything else must match exactly.
+function assertSamePoses(a, b, message) {
+  assert.equal(a.length, b.length, message);
+  for (let i = 0; i < a.length; i++) {
+    const { rot: ra, ...restA } = a[i]; const { rot: rb, ...restB } = b[i];
+    assert.deepEqual(restA, restB, message);
+    assert.ok(Math.abs(ra - rb) < 1e-5, `${message}: yaw of body ${a[i].id} within f32 angle error`);
+  }
+}
+
 async function loadFrom(live, payload, paced) {
   const loaded = await rig(clone(live.state.entityList));
   loaded.state.tick = live.state.tick;
@@ -96,7 +107,7 @@ for (const paced of [false, true]) {
         run(live, 60);
         assert.deepEqual(coreIds(live), [7, 8, 9], 'three free rocks fly in the core at the save');
         const payload = clone(live.system.serialize());
-        assert.ok(payload && payload.snapshot);
+        assert.ok(payload && payload.schema === 5);
         for (const id of ['7', '8', '9']) assert.ok(!payload.bodyOrder.includes(id), `core rock ${id} is not in the saved world`);
         assert.ok(payload.bodyOrder.includes('10'), 'the rock beside a ship is');
         assert.deepEqual(payload.coreFlightAttitude.map(row => row[0]), [7, 8, 9],
@@ -104,7 +115,7 @@ for (const paced of [false, true]) {
 
         const loaded = await loadFrom(live, payload, paced);
         try {
-          assert.equal(loaded.state.physicsRuntime?.nativeRestore?.mode, 'native', 'the saved world adopts natively');
+          assert.equal(loaded.state.physicsRuntime?.nativeRestore?.mode, 'body-records', 'the saved body records rebuild the world');
           assert.equal(loaded.state.physicsRuntime?.nativeRestore?.exact, true);
           assert.deepEqual(coreIds(loaded), [7, 8, 9], 'the same rocks fly in the core after the load');
           assert.deepEqual(poses(loaded), poses(live));
@@ -112,7 +123,7 @@ for (const paced of [false, true]) {
           for (let i = 0; i < 300; i++) {
             run(live, 1); run(loaded, 1);
             assert.deepEqual(coreIds(loaded), coreIds(live), `tick ${i}: core membership matches`);
-            assert.deepEqual(poses(loaded), poses(live), `tick ${i}: every body matches the straight run`);
+            assertSamePoses(poses(loaded), poses(live), `tick ${i}: every body matches the straight run`);
             if (!coreIds(live).includes(7)) rockReturned = true;
           }
           assert.ok(rockReturned, 'the closing rock went back to Rapier during the continuation');
@@ -134,7 +145,7 @@ test('a save taken with the flag off loads with the flag on: free bodies in the 
     await withFlag('1', async () => {
       const loaded = await loadFrom(live, payload, false);
       try {
-        assert.equal(loaded.state.physicsRuntime?.nativeRestore?.mode, 'native');
+        assert.equal(loaded.state.physicsRuntime?.nativeRestore?.mode, 'body-records');
         assert.deepEqual(coreIds(loaded), [], 'every saved body is adopted by Rapier');
         run(loaded, 40);
         assert.deepEqual(coreIds(loaded), [7, 8, 9], 'the free rocks move to the core on their own recheck ticks');
@@ -153,9 +164,9 @@ test('a save taken with the flag on loads with the flag off: core bodies are min
     await withFlag(null, async () => {
       const loaded = await loadFrom(live, payload, false);
       try {
-        // The saved world lacks the core rocks, so the owner rebuilds from entity scalars (the
-        // ordinary scalar restore); every body is then Rapier's and the run goes on.
-        assert.equal(loaded.state.physicsRuntime?.nativeRestore?.mode, 'scalar');
+        // The saved records lack the core rocks, so those bodies are minted from their entity
+        // scalars on the same rebuild; every body is then Rapier's and the run goes on.
+        assert.equal(loaded.state.physicsRuntime?.nativeRestore?.mode, 'body-records');
         run(loaded, 30);
         for (const id of [7, 8, 9, 10]) assert.ok(loaded.owner.records.has(id), `rock ${id} is in Rapier`);
         assert.equal(loaded.system._coreFlight, undefined);

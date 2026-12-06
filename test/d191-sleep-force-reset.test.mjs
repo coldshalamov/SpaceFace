@@ -180,14 +180,14 @@ test('final island state reflects contact wakes and corrective writes before sav
     assert.equal(corrected.physicsSleeping, false);
     assert.equal(correctionWake.body.translation().y, 0);
     assert.equal(correctionWake.body.isSleeping(), false);
-    const snapshot = owner.exportWorldSnapshot();
+    const snapshot = structuredClone(owner.exportBodyRecords());
     assert.ok(snapshot);
     const cloned = structuredClone(entities);
-    assert.equal(restored.adoptWorldSnapshot(snapshot, cloned), true);
+    restored.rebuildWorldFromEntities(cloned, { bodyRecords: snapshot, bodyRecordsTick: owner.tick, entityIdRemap: new Map(cloned.map(e => [String(e.id), e.id])) });
     for (const entity of cloned) {
       assert.equal(restored.records.get(entity.id).body.isSleeping(), entity.id === dormant.id);
     }
-    assert.equal(restored.exportWorldSnapshot().snapshot, snapshot.snapshot);
+    assert.deepEqual(restored.exportBodyRecords().bodies[String(dormant.id)].sleeping, true, 'the saved resting body is asleep again after the rebuild');
   } finally {
     owner.dispose();
     restored.dispose();

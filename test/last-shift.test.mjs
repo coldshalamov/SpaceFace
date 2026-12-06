@@ -108,7 +108,7 @@ test('a held recorder scans without identity change and returns through the cano
     const recorder = h.sources.recorder; h.dock(); const line = h.tow();
     const id = recorder.id, life = recorder.occupantGeneration;
     h.scan('recorder'); assert.equal(recorder.id, id); assert.equal(recorder.occupantGeneration, life);
-    assert.equal(line.state, 'active'); assert.ok(native.exportWorldSnapshot().attachmentOrder.length >= 1);
+    assert.equal(line.state, 'active'); assert.ok(native.attachments.size >= 1);
     const accepted = h.system.returnRecorder(); assert.equal(accepted.ok, true, accepted.reason);
     assert.equal(line.state, 'broken'); assert.equal(recorder.alive, false);
     assert.equal(h.system.returnRecorder().ok, false);
@@ -391,10 +391,8 @@ test('Continue relocates the untouched legacy pocket and rebuilds its native fai
     const saved = h.system.serialize();
     native.syncFromEntities(h.state.entityList);
     native.step(1 / 60); native.drainContactImpacts();
-    const legacySnapshot = JSON.parse(JSON.stringify(native.exportWorldSnapshot()));
-    assert.ok(legacySnapshot?.snapshot, 'the old cohort has a complete native snapshot');
-    assert.equal(control.adoptWorldSnapshot(legacySnapshot, h.state.entityList), true,
-      'the pre-migration old-save physics snapshot is internally adoptable');
+    const legacySnapshot = JSON.parse(JSON.stringify(native.exportBodyRecords()));
+    assert.equal(legacySnapshot?.schema, 5, 'the old cohort has complete body records');
     const ids = new Map(LAST_SHIFT_CLUES.map(clue => [clue.id, h.system._find(clue.id).id]));
     const indexVersion = h.state.entityIndex.physicsStaticVersion;
     h.sim.bus.emit('save:restoring', { slot: 'quick' });
@@ -416,9 +414,9 @@ test('Continue relocates the untouched legacy pocket and rebuilds its native fai
     assert.ok(h.state.entityIndex.physicsStaticVersion > indexVersion,
       'the restored static physics layer is invalidated before native-world reconciliation');
     assert.deepEqual(h.system.serialize().knownClueIds, [], 'unread story progression remains unread');
-    assert.equal(control.adoptWorldSnapshot(legacySnapshot, h.state.entityList), false,
-      'the old native pose cannot overwrite the migrated entity pose');
-    control.rebuildWorldFromEntities(h.state.entityList);
+    // The old records describe the pre-migration pose; they must not overwrite the migrated entity pose.
+    control.rebuildWorldFromEntities(h.state.entityList, { bodyRecords: legacySnapshot, bodyRecordsTick: 0,
+      entityIdRemap: new Map(h.state.entityList.map(e => [String(e.id), e.id])) });
     const nativeFairlead = control.records.get(ids.get('fairlead'))?.body.translation();
     assert.ok(nativeFairlead, 'the canonical native owner rebuilt the same fairlead entity');
     assert.ok(Math.abs(nativeFairlead.x - (LAST_SHIFT_POS.x - control._frameOrigin.x)) < 0.02);

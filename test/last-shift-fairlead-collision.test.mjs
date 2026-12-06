@@ -151,14 +151,14 @@ test('canonical recorder tow remains physically clear beside the deck without po
     native.syncFromEntities([f,h.player,recorder]);
     const created=getCombatKernel(h.system.ctx).attachments.create({defId:'tether_standard',ownerId:h.player.id,targetId:recorder.id,sourceWorld:h.player.pos,targetWorld:recorder.pos});
     assert.equal(created.ok,true,created.reason);const line=created.attachment;
-    assert.ok(native.exportWorldSnapshot().attachmentOrder.includes(line.id));
+    assert.ok(native.attachments.has(line.id));
     const id=recorder.id,life=recorder.occupantGeneration;let min=Infinity,impacts=0;
     for(let i=0;i<120;i++){
       native.step(DT);impacts+=native.drainContactImpacts().filter(r=>r.aId===f.id||r.bId===f.id).length;
       for(const a of native.records.get(f.id).colliders)for(const b of native.records.get(recorder.id).colliders){const c=a.contactCollider(b,50);if(c)min=Math.min(min,c.distance);}
     }
     assert.equal(impacts,0);assert.ok(min>4);assert.equal(line.state,'active');assert.equal(recorder.id,id);assert.equal(recorder.occupantGeneration,life);
-    assert.ok(native.exportWorldSnapshot().attachmentOrder.includes(line.id));
+    assert.ok(native.attachments.has(line.id));
     console.log('FAIRLEAD_TOW',{min,id,life});
   }finally{h.sim.dispose();native.dispose();}
 });
@@ -191,14 +191,9 @@ test('real old-ball binary snapshot is rejected and rebuilt by the normal SaveSy
     native.syncFromEntities(h.state.entityList);
     assert.equal(native.records.get(f.id).colliders.length,1);
     native.step(DT);native.drainContactImpacts();
-    const legacySnapshot=JSON.parse(JSON.stringify(native.exportWorldSnapshot()));
-    assert.ok(legacySnapshot.snapshot.length>0);
-    const control=await createSg02DynamicBodyOwner({ready:true});
-    try {
-      assert.equal(control.adoptWorldSnapshot(legacySnapshot,h.state.entityList),true,'legacy snapshot is genuinely adoptable before migration');
-      h.system._find('fairlead');
-      assert.equal(control.adoptWorldSnapshot(legacySnapshot,h.state.entityList),false,'only the fairlead upgrade invalidates the old binary contract');
-    } finally {control.dispose();}
+    const legacySnapshot=JSON.parse(JSON.stringify(native.exportBodyRecords()));
+    assert.equal(legacySnapshot.schema,5);
+    h.system._find('fairlead');
     const saver=Object.assign(Object.create(save),{state:h.state,bus:h.sim.bus,helpers:h.sim.helpers,registry:h.sim.registry});
     const data=saver.serializeData();data.physics=legacySnapshot;
     // Reconstruct the coherent old-version save envelope: serialization in today's
@@ -209,9 +204,8 @@ test('real old-ball binary snapshot is rejected and rebuilt by the normal SaveSy
     const result=dest.registry.get('save')._restore(data,'legacy-fairlead-binary');
     assert.equal(result.restored,true);
     const restored=dest.registry.get('lastShift')._find('fairlead');
-    assert.equal(dest.state.physicsRuntime.nativeRestore.mode,'scalar');
-    assert.equal(dest.state.physicsRuntime.nativeRestore.exact,false);
-    assert.equal(dest.state.physicsRuntime.nativeRestore.reason,'identity_or_contract_changed');
+    assert.equal(dest.state.physicsRuntime.nativeRestore.mode,'body-records');
+    assert.equal(dest.state.physicsRuntime.nativeRestore.exact,true);
     assert.equal(ps._sg02.records.get(restored.id).colliders.length,17);
     assert.equal(ps._nativeRestorePending,false);
     assert.equal(ps._pendingSg02Snapshot,null);

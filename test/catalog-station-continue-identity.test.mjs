@@ -133,7 +133,7 @@ for (const mode of ['sync', 'stepped']) for (const remote of [false, true]) for 
     assert.equal(system._sg02.records.size, 1);
     assert.equal(system._sg02.records.get(entity.id).body.isKinematic(), true);
     assert.equal(f.state.entityList.filter(e => e.alive).length, 1);
-    assert.deepEqual(f.state.physicsRuntime.nativeRestore, { mode: 'native', exact: true, reason: null });
+    assert.deepEqual(f.state.physicsRuntime.nativeRestore, { mode: 'body-records', exact: true, reason: null });
   }
 });
 

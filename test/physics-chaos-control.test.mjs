@@ -110,7 +110,7 @@ test('off by default: the switch reads the env per call and adds nothing', async
       run(r, 30);
       assert.equal(physicsChaosControlBody(r.owner), null);
       assert.equal(worldBodies(r.owner), r.owner.records.size, 'every world body is an owner record');
-      const payload = r.system.serialize({ canonicalize: false });
+      const payload = r.system.serialize();
       assert.ok(payload && payload.bodyOrder.length === r.owner.records.size);
     } finally { r.owner.dispose(); }
   });
@@ -153,21 +153,22 @@ test('on: one fixed 0.5 ball far outside the arena rides the stepped world and t
   } finally { off.owner.dispose(); on.owner.dispose(); }
 });
 
-test('a raw export carrying the chaos body would be refused by adoption; serialize lifts it out', async () => {
+test('a raw export carries the chaos body; serialize lifts it out so the saved records match the entity world', async () => {
   await withChaos(true, async () => {
     const r = await rig();
     const fresh = await createSg02DynamicBodyOwner({ publishTelemetry: false });
     try {
       run(r, 40);
       assert.ok(physicsChaosControlBody(r.owner));
-      const raw = clone(r.owner.exportWorldSnapshot());
-      const copies = clone(r.state.entityList);
-      assert.equal(fresh.adoptWorldSnapshot(raw, copies), false, 'an unrepresented enabled body fails native adoption');
-      const payload = r.system.serialize({ canonicalize: false });
-      assert.ok(payload && payload.snapshot);
+      const raw = clone(r.owner.exportBodyRecords());
+      assert.ok(raw.bodyOrder.length > r.owner.records.size - 1, 'the raw export lists every owner record');
+      const payload = r.system.serialize();
+      assert.ok(payload && payload.schema === 5);
       assert.equal(physicsChaosControlBody(r.owner), null, 'serialize removed it from the live world');
       assert.equal(worldBodies(r.owner), r.owner.records.size);
-      assert.equal(fresh.adoptWorldSnapshot(clone(payload), clone(r.state.entityList)), true, 'the lifted export adopts natively');
+      const entities = clone(r.state.entityList);
+      fresh.rebuildWorldFromEntities(entities, { bodyRecords: clone(payload), bodyRecordsTick: 0, entityIdRemap: new Map(entities.map(e => [String(e.id), e.id])) });
+      assert.equal(fresh.records.size, r.owner.records.size, 'the lifted export rebuilds every entity body');
       run(r, 1);
       assert.ok(physicsChaosControlBody(r.owner), 'the next sync puts it back');
       assert.equal(worldBodies(r.owner), r.owner.records.size + 1);
@@ -175,15 +176,15 @@ test('a raw export carrying the chaos body would be refused by adoption; seriali
   });
 });
 
-test('save-and-continue matches save-and-reload with the switch on, and both restore natively', async () => {
+test('save-and-continue matches save-and-reload with the switch on, and the reload restores from body records', async () => {
   await withChaos(true, async () => {
     const live = await rig();
     try {
       run(live, 60);
       const before = live.owner.world;
       const payload = clone(live.system.serialize());
-      assert.ok(payload && payload.snapshot);
-      assert.notEqual(live.owner.world, before, 'canonicalization re-adopted the export (it would refuse a stray body)');
+      assert.ok(payload && payload.schema === 5);
+      assert.equal(live.owner.world, before, 'saving is a pure read: it does not replace the live world');
       assert.equal(physicsChaosControlBody(live.owner), null, 'the canonical world starts without it');
       assert.equal(payload.bodyOrder.length, live.owner.records.size);
       assert.deepEqual(payload.bodyOrder, [...live.owner.records.keys()].map(String));
@@ -194,7 +195,7 @@ test('save-and-continue matches save-and-reload with the switch on, and both res
         loaded.state.tick = live.state.tick;
         loaded.system.deserialize(clone(payload), { deferNative: true });
         loaded.system.completeRestore({});
-        assert.equal(loaded.state.physicsRuntime?.nativeRestore?.mode, 'native');
+        assert.equal(loaded.state.physicsRuntime?.nativeRestore?.mode, 'body-records');
         assert.equal(loaded.state.physicsRuntime?.nativeRestore?.exact, true);
         run(live, 1); run(loaded, 1);
         assert.ok(physicsChaosControlBody(live.owner), 'continued world got it back before its first sync');
@@ -203,11 +204,9 @@ test('save-and-continue matches save-and-reload with the switch on, and both res
         assert.equal(worldBodies(loaded.owner), loaded.owner.records.size + 1);
         run(live, 89); run(loaded, 89);
         assert.deepEqual(ownerView(loaded), ownerView(live), 'the reload continuation matches the straight run');
-        assert.deepEqual(
-          [...loaded.owner.records.values()].map(rec => rec.body.handle),
-          [...live.owner.records.values()].map(rec => rec.body.handle),
-          'both continuations put the chaos body on the same native slot',
-        );
+        // Native handle numbers are not part of the contract: a save is a pure read now, so the
+        // live world keeps its organic slots while the reload mints fresh ones.
+        assert.equal(loaded.owner.records.size, live.owner.records.size);
       } finally { loaded.owner.dispose(); }
     } finally { live.owner.dispose(); }
   });

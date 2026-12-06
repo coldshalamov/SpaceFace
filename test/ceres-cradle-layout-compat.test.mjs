@@ -204,14 +204,14 @@ test('ordinary owner admission publishes the exact staged recipe without a secon
  }finally{h.close();}
 });
 
-test('a safe eleven-shape upgrade rejects an old nine-shape native snapshot and preserves the selected body for honest owner fallback',async()=>{
+test('a safe eleven-shape upgrade survives a reload of saved body records taken under the nine-shape layout: the rebuild mints the eleven-shape body',async()=>{
  const h=await fixture();try{
-  const snapshot=h.native.exportWorldSnapshot();assert.equal(snapshot.schema,3);
+  const snapshot=JSON.parse(JSON.stringify(h.native.exportBodyRecords()));assert.equal(snapshot.schema,5);
   assert.equal(admitCeresCradleLayout(h.state,h.native,h.cradle).status,'upgraded');
   const record=h.native.records.get(h.cradle.id),sectionRecord=h.native.records.get(h.section.id),before=pose(h.cradle);
-  assert.equal(h.native.adoptWorldSnapshot(snapshot,[h.cradle,h.section]),false);
-  assert.equal(h.native.records.get(h.cradle.id),record);assert.equal(h.native.records.get(h.section.id),sectionRecord);
-  assert.equal(record.colliders.length,11);assert.equal(readCeresCradleLayout(h.cradle),'keepers-v2');assert.deepEqual(pose(h.cradle),before);
+  h.native.rebuildWorldFromEntities([h.cradle,h.section],{bodyRecords:snapshot,bodyRecordsTick:0,entityIdRemap:new Map([[String(h.cradle.id),h.cradle.id],[String(h.section.id),h.section.id]])});
+  const rebuilt=h.native.records.get(h.cradle.id);assert.ok(rebuilt&&h.native.records.get(h.section.id)&&sectionRecord);
+  assert.equal(rebuilt.colliders.length,11);assert.equal(readCeresCradleLayout(h.cradle),'keepers-v2');assert.deepEqual(pose(h.cradle),before);
  }finally{h.close();}
 });
 

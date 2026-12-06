@@ -78,7 +78,7 @@ async function nativeMine(warmups,freshScratch){
   if(freshScratch)state.combatTable._hashScratch=[];
   weapons._detonateVectorMine.call({helpers:{combatPhysics:{applyImpulse:r=>{calls.push(r);return native.applyImpulse(r);}}}},
    {id:1000,alive:true,pos:{x:0,z:0}},{blastRadius:100,impulse:10,ownerId:1,weaponId:'test-vector-mine'},state);
-  const result=[];for(let i=0;i<30;i++){native.step(DT);result.push({poses:ships.map(e=>[e.pos.x,e.pos.z,e.vel.x,e.vel.z,e.rot,e.angVel]),native:createHash('sha256').update(JSON.stringify(native.exportWorldSnapshot())).digest('hex')});}
+  const result=[];for(let i=0;i<30;i++){native.step(DT);result.push({poses:ships.map(e=>[e.pos.x,e.pos.z,e.vel.x,e.vel.z,e.rot,e.angVel]),native:createHash('sha256').update(JSON.stringify(native.exportBodyRecords())).digest('hex')});}
   return {calls: calls.map(c=>({entityId:c.entityId,impulse:c.impulse})),trace:result};
  }finally{native.dispose();}
 }
@@ -95,7 +95,7 @@ async function fieldTrace(freshScratch){
    state.tick++;state.simTime+=DT;state.combatTable.packedOnce=false;state.spatialHash.rebuild(ships);packCombatTable(state);
    if(freshScratch)state.combatTable._hashScratch=[];
    const result=owner._applyForces(DT,state,state.fields);native.step(DT);
-   trace.push({result,poses:ships.map(e=>[e.pos.x,e.pos.z,e.vel.x,e.vel.z]),native:createHash('sha256').update(JSON.stringify(native.exportWorldSnapshot())).digest('hex')});
+   trace.push({result,poses:ships.map(e=>[e.pos.x,e.pos.z,e.vel.x,e.vel.z]),native:createHash('sha256').update(JSON.stringify(native.exportBodyRecords())).digest('hex')});
    assert.ok((state.combatTable._hashScratch?.length || 0) <= 64);
   }
   return trace;

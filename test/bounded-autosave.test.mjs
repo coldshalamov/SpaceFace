@@ -1098,20 +1098,13 @@ test('save serializer ownership is explicit and unmarked systems retain defensiv
   assert.equal(borrowed.nested.value, 2);
 });
 
-test('the named boot step warms only the physics reader, once, under loading only (first autosave must not pay the cold physics export in flight)', () => {
+test('no boot-time physics warm-up exists: the physics reader is one pure call, cold or warm (R27)', () => {
   const harness = Object.create(save);
   const calls = [];
+  assert.equal(typeof save.warmPhysicsCapture, 'undefined', 'a cold export that needs warming is a hitch; the body-record read has none');
   harness.state = { mode: 'flight' };
-  harness._hasPlayerEntity = () => true;
-  harness.registry = { get: (name) => (name === 'physics' ? { serialize: () => ({}) } : null) };
-  harness._serializeNativePhysics = () => { calls.push('physics'); return {}; };
-  harness._saveCapturePlan = () => { calls.push('plan'); return []; };
-
-  assert.equal(harness.warmPhysicsCapture(), false, 'never runs once the playable route is exposed');
-  harness.state.mode = 'loading';
-  assert.equal(harness.warmPhysicsCapture(), true);
-  assert.deepEqual(calls, ['physics'], 'exactly the physics reader runs once; no other reader, no plan');
-  harness.registry = { get: () => null };
-  assert.equal(harness.warmPhysicsCapture(), false, 'no physics backend is a no-op');
-  assert.deepEqual(calls, ['physics']);
+  harness.registry = { get: (name) => (name === 'physics' ? { serialize: (...args) => { calls.push(args.length); return { schema: 5 }; } } : null) };
+  assert.deepEqual(harness._serializeNativePhysics(), { schema: 5 });
+  assert.deepEqual(harness._serializeNativePhysics(), { schema: 5 });
+  assert.deepEqual(calls, [0, 0], 'serialize takes no canonicalize option and runs once per read');
 });

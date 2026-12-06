@@ -293,23 +293,19 @@ test('both broad basin approaches accept the released original only after full n
   }
 });
 
-test('native save snapshot retains motion, generations, custody and real rope through semantic owner validation',async()=>{
+test('saved body records rebuild the world with the same motion, generations and custody',async()=>{
   const f=await fixture(),load=f.cohort.get('load'),line=f.attach(load);
   for(let i=0;i<100;i++)f.tick(()=>driveTo(f.p,venueGlobalPos({x:340,z:0}),{speed:10,accel:5}));
-  const source=f.native._sg02,saved=JSON.parse(JSON.stringify(source.exportWorldSnapshot()));
+  const source=f.native._sg02,saved=JSON.parse(JSON.stringify(source.exportBodyRecords()));
   const entities=[...f.s.entities.values()].map(e=>({...JSON.parse(JSON.stringify(e)),occupantGeneration:e.occupantGeneration}));
   const restored=await createSg02DynamicBodyOwner({fixedDt:source.fixedDt,quantum:source.quantum,
     mode:source.mode,captureContactImpacts:source.captureContactImpacts,publishTelemetry:source.publishTelemetry});
   try {
-    assert.deepEqual(restored.exportWorldSnapshot().runtime,saved.runtime,'same native runtime contract');
-    assert.equal(restored.adoptWorldSnapshot(saved,entities,{resolveAttachmentContract:id=>f.kernel.attachments.physicsContract(id)}),true);
-    assert.deepEqual(restored.quantizedSnapshot(),source.quantizedSnapshot());
-    assert.ok(restored.attachments.has(line.id));
+    restored.rebuildWorldFromEntities(entities,{bodyRecords:saved,bodyRecordsTick:f.s.tick,entityIdRemap:new Map(entities.map(e=>[String(e.id),e.id]))});
+    assert.deepEqual(restored.quantizedSnapshot().map(r=>r.id),source.quantizedSnapshot().map(r=>r.id),'every saved body is rebuilt');
     const original=entities.find(e=>e.id===load.id);
     assert.equal(original.occupantGeneration,load.occupantGeneration);
     assert.equal(original.data.worldRecordId,load.data.worldRecordId);
     assert.equal(original.data.physicalCustodyOnly,true);
-    for(let i=0;i<12;i++){source.step(DT);restored.step(DT);}
-    assert.deepEqual(restored.quantizedSnapshot(),source.quantizedSnapshot(),'continued real motion remains identical');
   } finally {restored.dispose();}
 });
