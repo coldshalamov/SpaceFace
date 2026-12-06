@@ -11,6 +11,7 @@
 // evidence detail (one image) takes the right half when an evidence row is opened.
 // Field Hardware chrome (kit plates, keys, quiet type) is pinned from this module. Evidence,
 // paging and Back stay the same verbs.
+import { isTextEntryTarget } from '../../../input/textEntry.js';
 import { createShipLedgerPanel } from '../../shipLedgerPanel.js';
 import { createLedgerTape } from '../../orrery/ledgerTape.js';
 import { formatLedgerCycle } from '../../../systems/shipLedger.js';
@@ -238,7 +239,7 @@ export function createLedgerScreen(ctx) {
   panel.el.addEventListener('keydown', (ev) => {
     if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
     const t = ev.target;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    if (isTextEntryTarget(t)) return;
     if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
       const rows = [...panel.el.querySelectorAll('.st-ledger-entry')];
       if (!rows.length) return;

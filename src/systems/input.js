@@ -7,7 +7,7 @@ import {
   resolveActionCodes, resolveActionLabel, formatBindingCode, MOUSE_ACTION_LABELS, DEFAULTS,
 } from '../data/inputBindingLabels.js';
 import { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
-export { isTextEntryTarget, isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
+export { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
 // The binding tables and label resolver live in the data leaf so presentation prints key labels
 // without evaluating the simulation; re-exported here so the input system's many readers keep
 // their imports.

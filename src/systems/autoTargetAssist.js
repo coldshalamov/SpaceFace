@@ -1,5 +1,6 @@
 // Registry shell for auto-target combat mode (runs immediately after input).
 import { DEFAULTS } from '../data/inputBindingLabels.js';
+import { isTextEntryTarget } from '../input/textEntry.js';
 import { shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
 import {
   createAutoTargetRuntime,
@@ -25,11 +26,6 @@ function eventCode(e) {
   if (e && e.code) return e.code;
   const key = e && typeof e.key === 'string' ? e.key.toLowerCase() : '';
   return key === 'g' ? 'KeyG' : '';
-}
-
-function isTextEntryTarget(target) {
-  if (!target || typeof target.closest !== 'function') return false;
-  return !!target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""], [data-text-input]');
 }
 
 function isUiCommandTarget(target) {

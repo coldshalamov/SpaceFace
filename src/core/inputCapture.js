@@ -18,7 +18,8 @@
 // there keeps reading the live DOM.
 
 import { binding, DEFAULT_BINDINGS } from '../data/inputBindingLabels.js';
-import { isTextEntryTarget, isUiCommandTarget } from '../data/inputCapturePredicates.js';
+import { isUiCommandTarget } from '../data/inputCapturePredicates.js';
+import { isTextEntryTarget } from '../input/textEntry.js';
 import { massline2Flag } from '../data/featureFlags.js';
 
 const KEY_CODE_FALLBACKS = {

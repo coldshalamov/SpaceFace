@@ -1,3 +1,4 @@
+import { isTextEntryTarget } from '../input/textEntry.js';
 import { getCinderglassJobMapMarkers } from '../features/cinderglassJob/integration.js';
 import { worksObjectiveLine } from '../data/worksContractWords.js';
 import { expeditionSignpostsForSector } from '../data/expeditionSignposts.js';
@@ -6111,8 +6112,7 @@ _stepAnimation(now) {
   onKey(event, ctx) {
     const key = event && typeof event.key === 'string' ? event.key.toLowerCase() : '';
     const target = event && event.target;
-    const textEntry = !!(target
-      && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable));
+    const textEntry = isTextEntryTarget(target);
 
     if (key === 'escape' && this._dismissPlaceFinder?.(true)) {
       event.preventDefault();

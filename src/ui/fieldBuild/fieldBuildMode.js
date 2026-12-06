@@ -1,6 +1,7 @@
 // Field Architect — Seamless No-Loading-Screen Asteroid Field Command & Build Mode.
 // Operates live inside state.mode === 'flight', shifting the chase camera into tactical
 // overview and projecting interactive Mindustry/StarCraft/Alpha-Centauri controls directly over the 3D belt.
+import { isTextEntryTarget } from '../../input/textEntry.js';
 import { isSwarmGlass } from '../swarmGlass.js';
 import { classifySiteSpecialization } from '../../data/sites.js';
 import { ASTEROIDS, ASTEROID_SCAN_GLYPH_BY_TYPE } from '../../data/mining.js';
@@ -983,8 +984,7 @@ export function createFieldBuildMode(ctx) {
 
   const onKeyDown = (ev) => {
     if (!active || state?.mode !== 'flight') return;
-    const tag = ev.target?.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (isTextEntryTarget(ev.target)) return;
     if (ev.code === 'KeyW' || ev.code === 'ArrowUp' || ev.code === 'KeyS' || ev.code === 'ArrowDown'
       || ev.code === 'KeyA' || ev.code === 'ArrowLeft' || ev.code === 'KeyD' || ev.code === 'ArrowRight') {
       keysHeld.add(ev.code);

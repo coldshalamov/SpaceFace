@@ -9,6 +9,7 @@
 // Scale with 5s major / 1s minor ticks, event ticks (stunts, kills red, damage, boost windows),
 // and a playhead that IS the amber Hand arm (spring overshoot). Signature: "ride the tape".
 
+import { isTextEntryTarget } from '../../input/textEntry.js';
 import { el, words, settle, cue } from '../kit/index.js';
 import { injectDeckplate } from '../deckplate/index.js';
 import { injectOrrery } from '../orrery/tokens.js';
@@ -860,8 +861,7 @@ function buildContent(container, recording, ctx, options = {}) {
       return;
     }
     if (!summary.available) return;
-    const tag = ev.target && ev.target.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (isTextEntryTarget(ev.target)) return;
     const inTransport = ev.target && ev.target.closest && ev.target.closest('.orr-replay__transport');
     const tickRate = summary.tickRate;
     const now = Math.floor(view.elapsed * tickRate);

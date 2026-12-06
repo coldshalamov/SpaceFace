@@ -18,6 +18,7 @@
 // DOM events and the pad's raw buttons while Help is open and reports them; Help is a modal, so the
 // flight input layer is already neutralised under it (systems/input.js shouldNeutralizeFlightInput).
 
+import { isTextEntryTarget } from '../../input/textEntry.js';
 import { svg, polar, arcD, ticksD, circularText } from './svg.js';
 import { reducedMotion, onFrame } from './motion.js';
 import { injectOrrery } from './tokens.js';
@@ -1031,9 +1032,6 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
 // Standard-mapping pad buttons by index (the W3C standard layout gamepad.js reads).
 export const PAD_STD_NAMES = Object.freeze(['accept', 'cancel', 'action', 'alt', 'l1', 'r1', 'l2', 'r2', 'view', 'menu', 'l3', 'r3', 'dUp', 'dDown', 'dLeft', 'dRight', 'home']);
 
-function isTextEntry(t) {
-  return !!(t && typeof t.closest === 'function' && t.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""], [data-text-input]'));
-}
 
 /**
  * @param {{ root: HTMLElement, rigHost?: () => HTMLElement|null, onInput: (ev: {device:'kbm'|'pad', code?:string, button?:string, axis?:string, down:boolean, x?:number, y?:number}) => void }} o
@@ -1055,7 +1053,7 @@ export function createInputEcho({ root, rigHost = null, onInput }) {
   };
 
   const onKeyDown = (e) => {
-    if (!active() || isTextEntry(e.target)) return;
+    if (!active() || isTextEntryTarget(e.target)) return;
     const code = e.code || '';
     if (!code || e.repeat) return;
     downKeys.add(code);

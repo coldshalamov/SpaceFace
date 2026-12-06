@@ -16,6 +16,7 @@
 // the keys actually do. Dismissed via the Close word or ESC (screen manager handles ESC).
 // `.sf-help-now`, `.sf-tab` and `.sf-lc__search` stay on their elements as hooks.
 
+import { isTextEntryTarget } from '../../input/textEntry.js';
 import { SHIPS } from '../../data/ships.js';
 import { COMMODITIES } from '../../data/commodities.js';
 import { ORES, ASTEROIDS } from '../../data/mining.js';
@@ -1219,7 +1220,7 @@ export const helpScreen = {
     const onKey = (ev) => {
       if (ev.code !== 'KeyC' || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
       const t = ev.target;
-      if (t && typeof t.closest === 'function' && t.closest('input, textarea, select, [contenteditable="true"], [data-text-input]')) return;
+      if (isTextEntryTarget(t)) return;
       pin();
     };
     document.addEventListener('keydown', onKey);

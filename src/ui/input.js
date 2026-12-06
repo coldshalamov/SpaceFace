@@ -9,6 +9,7 @@
 // (ESC always = back). Otherwise translate UI-owned keys into intent events / screen pushes.
 // The UI never mutates sim state; docking sets ui.docked + emits dock:docked + pushes 'station'.
 
+import { isTextEntryTarget } from '../input/textEntry.js';
 import { isConfirmOpen, confirmGamepadAccept, confirmGamepadCancel, confirmGamepadNav } from './confirm.js';
 import { getPromptDeck } from './promptDeck.js';
 import {
@@ -466,16 +467,6 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
 
   function allowsMissionLogShortcut(def) {
     return !!def && (def.id === 'station' || def.id === 'pause');
-  }
-
-  function isTextEntryTarget(t) {
-    // Same contract as the sim-side gate in systems/input.js: a <select> or a [data-text-input]
-    // widget is still text entry, and a keydown bubbling out of a labelled wrapper (a <span>
-    // inside contenteditable, a node inside a [data-text-input] container) must count too.
-    // Without closest() the bubbled target is the child, not the field, so global hotkeys fire
-    // while the player is picking from a dropdown or typing in a composite widget.
-    if (!t || typeof t.closest !== 'function') return false;
-    return !!t.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""], [data-text-input]');
   }
 
   const flightControlSelector = 'button, summary, a[href], input, select, textarea, [role="button"], [role="tab"], [role="menuitem"], [tabindex]';

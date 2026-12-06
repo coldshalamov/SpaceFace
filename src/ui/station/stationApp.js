@@ -1,3 +1,4 @@
+import { isTextEntryTarget } from '../../input/textEntry.js';
 import { stationFrameHtml } from '../views/stationFrames.js';
 import { createStationArrivalPresenter } from './stationArrival.js';
 import { createStationLifePresenter } from './stationLife.js';
@@ -539,7 +540,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     if (!shown || commands.isOpen || !popEl.hidden || kiteOpen) return false;
     if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.repeat) return false;
     const t = ev.target;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return false;
+    if (isTextEntryTarget(t)) return false;
     if (activeId === 'bar') return false; // Bar owns 1–3 for dialogue choices
     const m = /^(?:Digit|Numpad)([1-5])$/.exec(ev.code || '') || /^([1-5])$/.exec(ev.key || '');
     if (!m) return false;

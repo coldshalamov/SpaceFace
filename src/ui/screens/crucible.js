@@ -8,6 +8,7 @@
 // run's story through its score, consequences and build. The DOM uses `el` + appendChild so
 // the results surface also mounts against the focused test document.
 
+import { isTextEntryTarget } from '../../input/textEntry.js';
 import { COMBAT_LAB_ARENAS, COMBAT_LAB_STARTER_PACKAGES } from '../../data/combatLabSetups.js';
 import { todayRankedRuns } from '../../chronicler/recordsWall.js';
 import { SHIPS } from '../../data/ships.js';
@@ -4150,7 +4151,7 @@ function mountRunOverKeys(screenDef, doc, isTop, confirm) {
       const tag = String(target.tagName).toUpperCase();
       // A focused word on the plate answers its own key natively; a text field never happens
       // on this plate, but the rule costs nothing and keeps the handler honest elsewhere.
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return;
+      if (isTextEntryTarget(target)) return;
       if (tag === 'BUTTON' && !confirm.owns(target)) return;
     }
     if (typeof event.preventDefault === 'function') event.preventDefault();

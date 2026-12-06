@@ -10,6 +10,7 @@
 //
 // It seats the screen's own buttons (roving focus, data-action, aria-pressed) and follows aria-pressed; a
 // click on a word turns the ring to it. Reduced motion: no glide, the ring snaps. Nothing runs at rest.
+import { isTextEntryTarget } from '../../input/textEntry.js';
 import { svg } from './svg.js';
 import { createSpring, onFrame, reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
@@ -418,7 +419,7 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
   const isControl = (t) => {
     for (let node = t; node && node !== host; node = node.parentNode) {
       const tag = node.tagName;
-      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'A' || node.isContentEditable) return true;
+      if (tag === 'BUTTON' || tag === 'A' || isTextEntryTarget(node)) return true;
     }
     return false;
   };

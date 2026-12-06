@@ -6,6 +6,7 @@
 // out of sync with the actual handler. This is the lightweight "live binding registry" the spec asks
 // for: prompts render from this registry, not from literal key names.
 
+import { isTextEntryTarget } from '../input/textEntry.js';
 import {
   GAMEPAD_DEFAULT_BINDINGS,
   GAMEPAD_VERB_ALIASES,
@@ -89,9 +90,7 @@ export function voiceDismissBindingMatches(ev) {
   if (!ev || !binding || binding.shift || binding.ctrl || binding.alt || binding.meta) return false;
   if (ev.repeat || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey) return false;
   const target = ev.target;
-  const tag = target && target.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return false;
-  if (target && target.isContentEditable) return false;
+  if (isTextEntryTarget(target)) return false;
   const key = ev.key != null ? String(ev.key) : '';
   const code = ev.code != null ? String(ev.code) : '';
   return key === binding.key || key.toLowerCase() === String(binding.key).toLowerCase() || code === binding.code;
