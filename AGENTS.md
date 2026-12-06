@@ -80,7 +80,8 @@ Several agents edit this one folder at the same time.
   Never force-push. Never make a second copy or worktree of the repo.
 - Builders launched by the director do not commit or push unless the brief says to. The director
   lands the work.
-- If you do commit, stage exact paths (never `git add -A` or `commit -a`) and merge, never rebase.
+- If you do commit, stage exact paths (never `git add -A` or `commit -a`) and commit by path (`git commit -m "<msg>" -- <paths>`). Never rebase.
+- Never run `git merge` (or `pull`) in this checkout. A failed merge hard-resets the whole working tree and can lose every agent's uncommitted work (it did on 2026-12-06). Land a branch with `T=$(git merge-tree --write-tree HEAD <branch>)`, `git commit-tree $T -p HEAD -p <branch>`, a guarded `git update-ref refs/heads/master <new> <old>`, then `git checkout HEAD -- <the branch's paths>`.
 - Search with `git grep` or the Grep tool; both skip ignored folders. Never `grep -r` from the repo root:
   `.devshots/` holds gigabytes of captures and the search runs for hours. Never `git log --all -S`
   (gigabytes of memory, hours). On 12-05 eleven such searches had the shared machine swapping.
