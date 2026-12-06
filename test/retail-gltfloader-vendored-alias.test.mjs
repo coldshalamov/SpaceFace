@@ -36,7 +36,8 @@ test('build-bundle.mjs applies the retail alias map', () => {
   const src = readFileSync(join(ROOT, 'scripts/build-bundle.mjs'), 'utf8');
   assert.match(src, /import\s*\{\s*retailBundleAliases\s*,\s*retailThreeCorePlugin\s*\}\s*from\s*'\.\/lib\/retailBundleAliases\.mjs'/);
   assert.match(src, /alias:\s*retailBundleAliases\(ROOT\)/);
-  assert.match(src, /plugins:\s*\[retailThreeCorePlugin\(ROOT\)\]/);
+  assert.match(src, /plugins:\s*\[retailThreeCorePlugin\(ROOT\)(?:,\s*\w+Plugin)*\]/,
+    'the retail three-core plugin stays registered; later entries are additional build plugins');
 });
 
 test('the importmap and the retail alias point three/addons GLTFLoader at the same vendor file', () => {

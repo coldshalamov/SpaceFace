@@ -29,6 +29,7 @@ import { retailBundleAliases, retailThreeCorePlugin } from './lib/retailBundleAl
 import { pinVercelReleaseHtml, vercelReleaseBase } from './lib/vercelReleaseBase.mjs';
 import { buildRetailRuntimeWorkers, moduleWorkerEntryPoints, validateRetailModuleWorkers, RETAIL_BROWSER_TARGETS } from './lib/retailRuntimeWorkers.mjs';
 import { buildUiCssSidecars } from './lib/buildUiCssSidecars.mjs';
+import { playerDevModeStubSource, foldDevFlagImports } from './lib/playerDevModeStub.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SRC = join(ROOT, 'src');
@@ -96,6 +97,28 @@ async function jsSize(dir) {
   return total;
 }
 
+// The player bundle ships no dev-only code (FH1-DEV-FLAG-BUILD-TIME). Two load-time passes:
+// 1. src/core/devMode.js is rewritten so SF_DEV is the literal `false`, which folds the module's
+//    own body (devSurfacesOpen collapses to `return false`).
+// 2. Modules that import SF_DEV/IS_DEV get the binding folded to the literal at their import,
+//    making the gate a parse-time literal. This is what kills the dev screen chunks: esbuild
+//    assigns dynamic imports to chunks BEFORE dead-code elimination, so an imported-literal
+//    branch (`Ld && push(...import('./screens/sandbox.js')...)`) still emits its chunk even
+//    once the value inlines; only a literal condition removes the call site. No file on disk
+//    is touched — the zero-build dev path keeps every tool.
+const playerDevFlagPlugin = {
+  name: 'player-dev-flag-fold',
+  setup(esbuildBuild) {
+    esbuildBuild.onLoad({ filter: /[\\/]src[\\/].*\.js$/ }, async (args) => {
+      const text = await readFile(args.path, 'utf8');
+      if (/[\\/]src[\\/]core[\\/]devMode\.js$/.test(args.path)) {
+        return { contents: playerDevModeStubSource(text, args.path), loader: 'js' };
+      }
+      return { contents: foldDevFlagImports(text, args.path), loader: 'js' };
+    });
+  },
+};
+
 async function build() {
   const releaseBase = vercelReleaseBase(process.env.VERCEL_URL);
   await buildUiCssSidecars({ root: ROOT });
@@ -132,7 +155,7 @@ async function build() {
     conditions: ['browser', 'import'],
     // ...and the existing GLTFLoader alias remains pinned to its vendor copy.
     alias: retailBundleAliases(ROOT),
-    plugins: [retailThreeCorePlugin(ROOT)],
+    plugins: [retailThreeCorePlugin(ROOT), playerDevFlagPlugin],
     metafile: true,
     logLevel: 'info',
     // Treat dynamic imports of literal strings as code-splittable chunks (default).
