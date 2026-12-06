@@ -45,7 +45,7 @@ import { save as saveDefinition } from '../src/save/saveSystem.js';
 const SEED = 43117;
 const SECTOR = 'sector_tethys_junction';
 
-test('a lethal native side contact uses closing speed and respects the opening claim boundary', async () => {
+test('a lethal native side contact uses closing speed and respects the opening collision grace', async () => {
   for (const [playerRams, opening] of [[false, null], [true, null], [true, 'before-claim'], [true, 'after-claim']]) {
     const sectorId = 'sector_helios_prime';
     const run = await bootRealPath({
@@ -106,7 +106,9 @@ test('a lethal native side contact uses closing speed and respects the opening c
       assert.equal(kill?.presentation.cause, 'ship_collision');
       assert.equal(impact.causalActorId, playerRams ? player.id : patrol.id);
       assert.equal(kill.killerId === player.id, playerRams);
-      const charge = playerRams && opening !== 'before-claim';
+      // W-1: the whole opening (before and after the claim, until the dock beat) is the flying
+      // lesson: a collision kill is an accident. Only normal flight prices it.
+      const charge = playerRams && !opening;
       assert.equal(responses.some(event => event.action === 'warrant_posted'), charge,
         `warrant for native contact (${opening ?? 'normal flight'})`);
       assert.deepEqual(reports.map(report => report.kind), charge ? ['lawful_kill'] : []);

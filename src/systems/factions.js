@@ -407,6 +407,9 @@ export const factions = {
       const causality = compactKillCausality(p, state.playerId);
       const collision = isCollisionKillCause(causality.cause);
       const truth = this._takeLawKillTruth(p.id);
+      // W-1: a collision in the flying lesson is an accident: no charge, no rival applause, no
+      // standing movement of any kind (the law's `accident` outcome carries no charge kind).
+      if (truth && truth.outcome === 'accident') return;
       // With law present, its adjudicated verdict is the only witness truth. Without it (focused
       // sims, compatibility payloads) a publisher's explicit flag still counts; a missing flag and
       // no spatial query fail CLOSED — unseen blood does not move standing.

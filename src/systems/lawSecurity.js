@@ -50,7 +50,6 @@ import {
 import {
   heatLevelFor,
   isPlayerWanted,
-  isOpeningRockCollisionCollateral,
   wantedTierFor,
   WANTED_TIER,
 } from './heat.js';
@@ -105,7 +104,7 @@ import {
 } from '../world/livingWorldViews.js';
 import { strideDt } from '../core/catchupPolicy.js';
 import { counted } from '../core/numberFormat.js';
-import { openingBeforeClaim } from '../onboarding/openingQuiet.js';
+import { openingCollisionGrace } from '../onboarding/openingQuiet.js';
 import { queryTagged, queryTypes, registerEntityTag } from '../core/entityQuery.js';
 
 
@@ -1221,9 +1220,10 @@ export const lawSecurity = {
     // can, a wreck). A thrown body carries its responsible actor's id instead; only that actor can
     // be an aggressor (owner 2026-11-19: a bumped crate opened a navy intercept in the tutorial).
     if (payload.origin?.kind === 'collision' && INERT_IMPACTOR_TYPES.has(attacker.type)) return;
-    // OPENING-1b: the authored swing rock's own thrown contact is lesson collateral. Every
-    // other player-caused harm — gunfire, a ram, or an unrelated thrown body — is adjudicated.
-    if (attacker.id === state.playerId && isOpeningRockCollisionCollateral(state, payload)) return;
+    // W-1: the opening is the flying lesson, so the pilot's own contact harm is an accident for as
+    // long as it lasts. Gunfire is adjudicated as always.
+    if (attacker.id === state.playerId && payload.origin?.kind === 'collision'
+      && openingCollisionGrace(state)) return;
     const player = entityById(state, state.playerId);
 
     this._observeInspectionCollateral(payload, attacker, target);
@@ -3132,22 +3132,6 @@ export const lawSecurity = {
     if (!state || !payload || state.playerId == null) return;
     if (state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive') return;
     if (payload.killerId !== state.playerId || payload.id === state.playerId) return;
-    // The opening's only exempt lethal contact is the authored swing rock's own collision.
-    // A gun kill near that rock is still a gun kill: the frozen presentation receipt must say
-    // collision, and the impactor identity/generation must match the body the pilot released.
-    const presentationCause = payload.presentation && typeof payload.presentation.cause === 'string'
-      ? payload.presentation.cause : '';
-    const collisionKillReceipt = presentationCause === 'ship_collision' || presentationCause === 'terrain_collision';
-    if (collisionKillReceipt && isOpeningRockCollisionCollateral(state, {
-      origin: { kind: 'collision' },
-      targetId: payload.id,
-      impactorId: payload.impactorId,
-      impactorGeneration: payload.impactorGeneration,
-      pos: payload.pos,
-    })) {
-      rememberOpeningRockCollateralVictim(state, entityById(state, payload.id), payload);
-      return;
-    }
     // Canonical kill causality (combat's frozen presentation receipt): HOW the victim died is as
     // much a legal fact as WHO. A hull slammed into a rock is reckless endangerment, not murder —
     // the charge, the heat price, and the rep answer all key off this same cause.
@@ -3276,6 +3260,16 @@ export const lawSecurity = {
         });
       }
       publishTruth(eyes ? 'lawful' : 'unwitnessed');
+      return;
+    }
+
+    // W-1: a collision in the flying lesson is an accident. Publish the one witness truth with no
+    // charge kind (standing and heat read kind:null as no charge), file nothing, keep no unreported
+    // case for a wreck to confess later, and let the hauler's spilled cargo stay free loot. A
+    // collision that ends a sustained assault is not an accident and falls through to be charged.
+    if (collisionKill && !sustainedAssault && openingCollisionGrace(state)) {
+      rememberOpeningRockCollateralVictim(state, victim, payload);
+      publishTruth('accident');
       return;
     }
 

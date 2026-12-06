@@ -16,6 +16,15 @@ export function openingQuiet(state) {
   return true;
 }
 
+// W-1 (2026-12-06): a bump in the flying lesson is an accident, not a crime. For the whole opening
+// (exactly the span openingQuiet covers: until the dock beat) a collision kill or collision hit by
+// the pilot on harbour traffic files no charge, adds no heat, costs no standing and sends no
+// hunter. Collisions only: gunfire is never graced, and a collision that ends a sustained assault
+// is still an unlawful kill (SF-159). Pure read: no RNG, no mutation.
+export function openingCollisionGrace(state) {
+  return openingQuiet(state);
+}
+
 // Demo route (2026-11-23): the game's first instruction is the loose rock. Until it has been latched
 // and thrown, the "[E] Fly to berth" chip stays off the glass so the screen asks one thing at a time
 // (the E key itself still flies to the berth; a pilot who docks early is credited the berth). Once
