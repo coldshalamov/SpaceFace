@@ -168,3 +168,37 @@ test('when every door is still loading focus lands on the lit door, and a live d
   h.screen.refresh(h.ctx);
   assert.equal(doc.activeElement.getAttribute('data-action'), 'newGame');
 });
+
+test('a press on a still-loading door opens its screen on the first UI frame after it registers, on the UI frame clock', async (t) => {
+  const { pumpUiFrame, resetUiFrameClockForTests, uiFrameClockBusy } = await import('../src/ui/uiFrameClock.js');
+  resetUiFrameClockForTests();
+  const registered = new Set(ALL.filter((id) => id !== 'crucible'));
+  const h = await mountTitle(registered);
+  const realSetInterval = globalThis.setInterval;
+  let intervals = 0;
+  globalThis.setInterval = (...args) => { intervals += 1; return realSetInterval(...args); };
+  t.after(() => { globalThis.setInterval = realSetInterval; h.done(); resetUiFrameClockForTests(); });
+  h.door('swarm').click();
+  pumpUiFrame(1000);
+  assert.deepEqual(h.manager.pushed, [], 'nothing opens while the screen is missing');
+  registered.add('crucible');
+  pumpUiFrame(1016);
+  assert.deepEqual(h.manager.pushed, ['crucible'], 'the screen opens on the next presented frame after it registers');
+  assert.equal(intervals, 0, 'FRAME-LOOP-1: the wait rides the UI frame clock, never a private interval timer');
+});
+
+test('a still-loading door gives up after ten seconds of frames and says so', async (t) => {
+  const { pumpUiFrame, resetUiFrameClockForTests } = await import('../src/ui/uiFrameClock.js');
+  resetUiFrameClockForTests();
+  const h = await mountTitle(new Set(ALL.filter((id) => id !== 'settings')));
+  t.after(() => { h.done(); resetUiFrameClockForTests(); });
+  h.door('settings').click();
+  pumpUiFrame(5000);
+  pumpUiFrame(14999);
+  assert.deepEqual(h.manager.pushed, []);
+  pumpUiFrame(15001);
+  assert.deepEqual(h.manager.pushed, [], 'a screen that never registers is never pushed');
+  assert.match(h.root.textContent, /Settings is still loading — try again in a moment\./, 'the title says why nothing opened');
+  pumpUiFrame(16000);
+  assert.deepEqual(h.manager.pushed, [], 'the wait is over: a late registration does not open it uninvited');
+});

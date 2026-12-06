@@ -95,6 +95,8 @@ export function recordPresentedPoseAge(state, meshes, feed, world = null) {
   watchedState = state;
   if (!watcher && typeof setInterval === 'function') {
     watcher = setInterval(() => { if (!presentingLive(watchedState)) rec.sawNonLive = true; }, 20);
+    // Telemetry only: it must never keep a process alive (a Node test that draws one frame used to hang forever).
+    if (watcher && typeof watcher.unref === 'function') watcher.unref();
   }
   const resumed = rec.sawNonLive;
   rec.sawNonLive = false;

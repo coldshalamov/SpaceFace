@@ -31,7 +31,7 @@ import {
   paintLeftoverVersion,
   resetLeftoverVersionCache,
 } from '../releaseIdentity.js';
-import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { requestUiFrame, cancelUiFrame, onUiFrame } from '../uiFrameClock.js';
 
 export {
   applyLeftoverVersionText,
@@ -173,7 +173,7 @@ function cancelPendingScreenWait(ctx) {
   if (!pendingScreenWait) return;
   const active = pendingScreenWait;
   pendingScreenWait = null;
-  if (active.timer !== null) clearInterval(active.timer);
+  if (active.off) { active.off(); active.off = null; }
   if (active.overlayShown && ctx && ctx.bus && typeof ctx.bus.emit === 'function') {
     ctx.bus.emit('ui:screenLoadingDone', {});
   }
@@ -198,25 +198,28 @@ function pushWhenReady(ctx, id, label) {
       reset: true,
     });
   }
-  const startedAt = Date.now();
-  const wait = { timer: null, overlayShown: !!bus };
+  const wait = { off: null, startedAt: NaN, overlayShown: !!bus };
   pendingScreenWait = wait;
   const finish = (openNow) => {
     if (pendingScreenWait !== wait) return;
     pendingScreenWait = null;
-    if (wait.timer !== null) clearInterval(wait.timer);
+    if (wait.off) { wait.off(); wait.off = null; }
     if (openNow) nav(ctx, 'pushScreen', id);
     if (bus) bus.emit('ui:screenLoadingDone', {});
     if (!openNow && refs && refs.status) {
       refs.status.textContent = label + ' is still loading — try again in a moment.';
     }
   };
-  wait.timer = setInterval(() => {
-    if (pendingScreenWait !== wait) return;
-    if (ctx && ctx.state && ctx.state.mode !== 'menu') { finish(false); return; }
-    if (screenReady(ctx, id)) { finish(true); return; }
-    if (Date.now() - startedAt >= 10000) finish(false);
-  }, 50);
+  // One frame clock (FRAME-LOOP-1): the wait rides the UI frame clock, checked once per presented
+  // frame, instead of a private 50 ms timer. It opens the screen on the first frame after it registers.
+  wait.off = onUiFrame((now) => {
+    if (pendingScreenWait !== wait) return false;
+    if (ctx && ctx.state && ctx.state.mode !== 'menu') { finish(false); return false; }
+    if (screenReady(ctx, id)) { finish(true); return false; }
+    if (!Number.isFinite(wait.startedAt)) wait.startedAt = now;
+    if (now - wait.startedAt >= 10000) { finish(false); return false; }
+    return true;
+  });
 }
 function nav(ctx, method, arg) {
   const mgr = getManager(ctx);
