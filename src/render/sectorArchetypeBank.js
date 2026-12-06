@@ -158,7 +158,7 @@ function castKindOfRow(row) {
   switch (row.family) {
     case 'player-hull': return 'player';
     case 'enemy-hull': return 'enemy';
-    case 'sector-ambient': return String(row.id).startsWith('enemy:') ? 'enemy' : 'ship';
+    case 'sector-ambient': return (String(row.id).startsWith('enemy:') || String(row.id).startsWith('encounter:')) ? 'enemy' : 'ship';
     case 'traffic-hull': case 'traffic-role': case 'dock-preview': return 'ship';
     case 'sector-place':
       return row.id === 'place_gate_jump_ring' ? 'gate' : String(row.id).startsWith('place_station_') ? 'station' : 'place';

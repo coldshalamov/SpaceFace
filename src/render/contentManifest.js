@@ -15,6 +15,15 @@ import { SWARM_DROP_DEFS } from '../data/swarmDrops.js';
 import { SWARM_ARENA_LADDER } from '../data/swarmArenaLadder.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { CAPITAL_BOSS_ENCOUNTERS } from '../data/encounters/capital-boss.js';
+import { ENCOUNTER_PRESENTATION_METADATA } from '../data/encounters/presentation.generated.js';
+import { NEMESIS_KITS } from '../data/nemesisRival.js';
+import {
+  NAMED_ACES, REACH_CULTURE_ACES, VARIETY_ACES, RIVAL_ACES, MECHANIC_ACES,
+} from '../data/namedAces.js';
+import * as ADVENTURE_DOCTRINES from '../data/adventureDoctrines.js';
+import * as BOUNTY_MARKS from '../data/bountyMarks.js';
+import * as AMBUSH_SIGNATURES from '../data/ambushSignatures.js';
+import * as ENCOUNTER_IDENTITY from '../data/encounterIdentity.js';
 import {
   SWARM_ROSTER,
   SWARM_BOSS_ROTATION,
@@ -405,6 +414,42 @@ function adventureCastRows(sector) {
 }
 
 registerManifestSource('adventure.cast', () => SECTORS.flatMap((sector) => adventureCastRows(sector)));
+
+// Every hull an Adventure encounter can field in any sector: authored encounter squads, nemesis kits,
+// named aces and their style loadouts, doctrines, bounty marks and ambush signatures. These used to
+// be decoded one by one by about twenty runtime warmers (nemesis announce, encounter pending,
+// reinforcements, ace return, ...); the sector tier now names them so they load with the sector.
+// Rows are `sector-ambient` (not `enemy-hull`) so no legacy entry or lean-flight proof is owed.
+const ENCOUNTER_ENEMY_SOURCES = Object.freeze([
+  ENCOUNTER_PRESENTATION_METADATA, CAPITAL_BOSS_ENCOUNTERS, NEMESIS_KITS, NAMED_ACES, REACH_CULTURE_ACES, VARIETY_ACES,
+  RIVAL_ACES, MECHANIC_ACES, ADVENTURE_DOCTRINES, BOUNTY_MARKS, AMBUSH_SIGNATURES, ENCOUNTER_IDENTITY,
+]);
+
+/** Every enemy-catalog id any Adventure encounter source names, sorted. */
+export function adventureEncounterEnemyIds() {
+  const known = new Set(ENEMY_TYPES.map((row) => row.id));
+  const out = new Set();
+  const seen = new Set();
+  const walk = (node) => {
+    if (typeof node === 'string') { if (known.has(node)) out.add(node); return; }
+    if (!node || typeof node !== 'object' || seen.has(node)) return;
+    seen.add(node);
+    for (const key of Object.keys(node)) {
+      if (known.has(key)) out.add(key);
+      walk(node[key]);
+    }
+  };
+  for (const source of ENCOUNTER_ENEMY_SOURCES) walk(source);
+  return [...out].sort();
+}
+
+registerManifestSource('adventure.encounters', () => {
+  const ids = adventureEncounterEnemyIds().filter((id) => enemyHullFiles(id).length > 0);
+  return SECTORS.flatMap((sector) => {
+    const level = sectorLevelId(sector.id);
+    return ids.map((id) => makeRow({ family: 'sector-ambient', id: `encounter:${id}`, tier: 'sector', level, files: enemyHullFiles(id) }));
+  });
+});
 
 // Ceres' authored activity pockets field their own work hulls (CERES_ACTIVITY_CAST).
 registerManifestSource('adventure.activity', () => {
