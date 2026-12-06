@@ -8,6 +8,13 @@ import { counted } from '../core/numberFormat.js';
 
 export { witnessLineOfSight } from './lineOfSight.js';
 const LIMITS = { episodes: 32, witnesses: 8, terminals: 8, reportQueue: 8 };
+// No observer profile reaches past a station's 450 WU, so anything farther is never profiled.
+export const MAX_WITNESS_RANGE = 450;
+const MAX_WITNESS_RANGE_SQ = MAX_WITNESS_RANGE * MAX_WITNESS_RANGE;
+// Ray casts one sweep may pay for (about 0.02 ms each); the rest of the pass waits for the next.
+export const MAX_LOS_CHECKS_PER_PASS = 16;
+// Cheap counters of the last sweep, so a test can see the prefilter and the cap work.
+export const witnessPassStats = { profiles: 0, losChecks: 0 };
 const point = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -72,6 +79,39 @@ function witnessTargetsFor(state) {
   }
   return cache.list;
 }
+// The up-to-8 bodies near a stunt's source that observers sample, in a stable order: the root's
+// own threat/boundary ids first (they are what an escape is verified against), then the covered
+// collidables lane. Falls back to the full entity walk when the index does not cover every entity.
+const MAX_TRACKED_TARGETS = 8;
+function witnessTargetsForRoot(state, root, source, player) {
+  const out = [];
+  const speedReach = Math.hypot(source.vel?.x || 0, source.vel?.z || 0) * .12;
+  const flightIds = [...(root.threatIds || []), ...(root.needle?.boundaryIds || [])];
+  const take = (target, forced) => {
+    if (out.length >= MAX_TRACKED_TARGETS) return;
+    if (!target || !target.alive || (!target.collides && !forced) || target.id === source.id || target.id === player.id || !point(target.pos)) return;
+    if (!forced) {
+      const dx = source.pos.x - target.pos.x, dz = source.pos.z - target.pos.z;
+      const reach = Math.max(120, speedReach + (target.radius || 0));
+      if (dx * dx + dz * dz > reach * reach) return;
+    }
+    for (let i = 0; i < out.length; i++) if (out[i].target === target) return;
+    const life = bodyLife(target, state);
+    if (!life) return;
+    out.push({ target, life, relevantFlight: forced });
+  };
+  for (const id of flightIds) take(state.entities.get(id), true);
+  const index = state.entityIndex;
+  const covered = !!(index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+    && Array.isArray(index.collidables) && index._indexedIds instanceof Set
+    && state.entities.size === index._indexedIds.size);
+  const pool = covered ? index.collidables : witnessTargetsFor(state);
+  for (let i = 0; i < pool.length && out.length < MAX_TRACKED_TARGETS; i++) {
+    const target = pool[i];
+    take(target, !!target && flightIds.includes(target.id));
+  }
+  return out;
+}
 export function observerProfile(state, entity) {
   if (!entity || entity.alive !== true || entity.id === state.playerId || !point(entity.pos)) return null;
   const d = entity.data || {};
@@ -79,7 +119,8 @@ export function observerProfile(state, entity) {
   if (!['ship','station','sensor','camera'].includes(entity.type)) return null;
   const runtime = state.combat?.entities?.[String(entity.id)];
   if (d.sensorsEnabled === false || d.sensorDisabled === true || d.sensorJammed === true || runtime?.capabilities?.sensor === false) return null;
-  for (const [id, subsystem] of Object.entries(runtime?.subsystems || {})) if (/sensor/.test(id) && (subsystem.destroyed || subsystem.effectiveDisabled)) return null;
+  const subsystems = runtime?.subsystems;
+  if (subsystems) for (const id in subsystems) { const subsystem = subsystems[id]; if (/sensor/.test(id) && (subsystem.destroyed || subsystem.effectiveDisabled)) return null; }
   const role = d.role ?? d.ai?.role ?? d.ai?.activity?.kind;
   const player = state.entities?.get?.(state.playerId);
   let hostile = false;
@@ -88,15 +129,12 @@ export function observerProfile(state, entity) {
   const unattended = d.unstaffed === true || ['sensor','camera'].includes(entity.type);
   const patrol = ['patrol','rescue','police'].includes(role);
   const range = Math.min(station && !unattended ? 450 : unattended || patrol ? 300 : hostile ? 220 : 180, Number.isFinite(d.sensorRange) ? d.sensorRange : Infinity);
-  const comms = d.commsDisabled !== true && runtime?.capabilities?.comms !== false
-    && !Object.entries(runtime?.subsystems || {}).some(([id,s]) => /comms/.test(id) && (s.destroyed || s.effectiveDisabled));
+  let comms = d.commsDisabled !== true && runtime?.capabilities?.comms !== false;
+  if (comms && subsystems) for (const id in subsystems) { const sub = subsystems[id]; if (/comms/.test(id) && (sub.destroyed || sub.effectiveDisabled)) { comms = false; break; } }
   const canSpeak = !unattended && comms && (entity.type === 'ship' || d.dispatcherId != null);
   return { id: entity.id, lifeId: bodyLife(entity,state)?.id, identity: observerIdentity(entity), name: d.displayName || entity.name || d.name || String(entity.id),
     role: station ? 'station sensor' : patrol ? 'patrol' : hostile ? 'hostile' : 'civilian',
     factionId: entity.factionId ?? d.factionId ?? null, range, canSpeak, comms };
-}
-function canSee(state,observer,profile,entity,ignored=[]) {
-  return entity?.id!==observer.id&&point(entity?.pos)&&distance(observer.pos,entity.pos)<=profile.range&&witnessLineOfSight(state,observer,entity.pos,[entity.id,...ignored]);
 }
 function sampleCounter(row, field, tick, visible) {
   const last=row[`${field}Last`]??-2;
@@ -112,15 +150,47 @@ export function observeStuntWitnesses(state) {
   // them with the stale ones so the bag cannot crash or wedge the sweep.
   for(const [id,row] of Object.entries(own.episodes))if(!row||typeof row!=='object'||Array.isArray(row)||!Number.isFinite(row.rootTick)||tick>row.rootTick+480)delete own.episodes[id];
   const player=state.entities?.get?.(state.playerId);if(!player)return;
-  const observers=[];
-  for(const entity of witnessCandidatesFor(state)) { const profile=observerProfile(state,entity);if(profile&&distance(entity.pos,player.pos)<=450)observers.push({entity,profile}); }
-  observers.sort((a,b)=>distance(a.entity.pos,player.pos)-distance(b.entity.pos,player.pos)||String(a.entity.id).localeCompare(String(b.entity.id)));
-  observers.length=Math.min(observers.length,LIMITS.witnesses);
-  // Per-tick target candidates for the root×observer nest — alive/point are rechecked
-  // per target below; this just avoids re-walking the whole entity map per (root,observer).
-  const witnessTargets=witnessTargetsFor(state);
+  // Player-rooted stunts inside their 480-tick window, newest first: the newest stunt is the one
+  // the ray-cast budget below serves first.
+  const roots=[];
   for(const root of j.roots.values()) {
     if(root.actorId!==state.playerId||tick<root.tick||tick>root.tick+480||root.truncated)continue;
+    roots.push(root);
+  }
+  if(!roots.length)return;
+  roots.sort((a,b)=>b.tick-a.tick||String(b.id).localeCompare(String(a.id)));
+  // Observers: only candidates inside 450 WU of the player are profiled, nearest first.
+  const stats=witnessPassStats;stats.profiles=0;stats.losChecks=0;
+  const near=[];
+  if(point(player.pos)) for(const entity of witnessCandidatesFor(state)) {
+    if(!entity||entity.alive!==true||entity.id===state.playerId||!point(entity.pos))continue;
+    const dx=entity.pos.x-player.pos.x,dz=entity.pos.z-player.pos.z,d2=dx*dx+dz*dz;
+    if(d2<=MAX_WITNESS_RANGE_SQ)near.push({entity,d2});
+  }
+  near.sort((a,b)=>a.d2-b.d2||String(a.entity.id).localeCompare(String(b.entity.id)));
+  const observers=[];
+  for(const {entity} of near) {
+    if(observers.length>=LIMITS.witnesses)break;
+    stats.profiles++;
+    const profile=observerProfile(state,entity);if(profile)observers.push({entity,profile});
+  }
+  // Line of sight is the one costly question: each (observer,target,ignored) ray is cast once per
+  // pass and the pass casts at most MAX_LOS_CHECKS_PER_PASS. A starved observer keeps its rows
+  // as they were and the pass ends; the next pass starts again from the newest root.
+  let losRemaining=MAX_LOS_CHECKS_PER_PASS;
+  const losMemo=new Map();
+  const see=(observer,profile,target,ignoredId)=>{
+    if(target?.id===observer.id||!point(target?.pos))return false;
+    const dx=observer.pos.x-target.pos.x,dz=observer.pos.z-target.pos.z;
+    if(dx*dx+dz*dz>profile.range*profile.range)return false;
+    const key=`${observer.id}|${target.id}|${ignoredId}`;
+    const hit=losMemo.get(key);if(hit!==undefined)return hit;
+    if(losRemaining<=0)return null;
+    losRemaining--;stats.losChecks++;
+    const seen=witnessLineOfSight(state,observer,target.pos,[target.id,ignoredId]);
+    losMemo.set(key,seen);return seen;
+  };
+  for(const root of roots) {
     // episodes/observers/targets bags are keyed by record-derived identities (restored root ids,
     // worldRecordId/life ids) — hasOwn-guarded reads, defineProperty writes, null-prototype bags:
     // a corrupted '__proto__'-class id becomes an own key instead of Object.prototype or a throw.
@@ -135,8 +205,12 @@ export function observeStuntWitnesses(state) {
     if(!episode.observers||typeof episode.observers!=='object'||Object.getPrototypeOf(episode.observers)!==null) {
       episode.observers=Object.assign(Object.create(null),episode.observers);
     }
+    if(!observers.length)continue;
     const source=state.entities.get(root.sourceId);
     if(!source?.alive||bodyLife(source,state)?.id!==root.sourceLife)continue;
+    // The bodies worth watching near this stunt, one walk per root: observer-independent, so it
+    // sits outside the observer loop. Capped at 8 in a stable order.
+    const rootTargets=witnessTargetsForRoot(state,root,source,player);
     for(const {entity:observer,profile} of observers) {
       // A restored primitive/null observer row is dead weight of the same class — a fresh row
       // replaces it so a corrupt bag cannot silently mask a real witness.
@@ -146,32 +220,27 @@ export function observeStuntWitnesses(state) {
       if(!row.targets||typeof row.targets!=='object'||Object.getPrototypeOf(row.targets)!==null) {
         row.targets=Object.assign(Object.create(null),row.targets);
       }
-      const seesSource=canSee(state,observer,profile,source,[player.id]);
-      const seesActor=canSee(state,observer,profile,player,[source.id]);
+      const seesSource=see(observer,profile,source,player.id);
+      if(seesSource===null)return;
       const loaded=root.constraint?.attached&&root.constraint.loadedTicks>0;
       const timely=row.firstSeen<=root.tick+1||loaded;
+      // The actor ray only matters when the source is seen, in time, and not yet released.
+      let seesActor=false;
+      if(timely&&seesSource&&!root.release) { seesActor=see(observer,profile,player,source.id); if(seesActor===null)return; }
       sampleCounter(row,'sourceTicks',tick,timely&&seesSource&&seesActor&&!root.release);
       const transferring=root.release ? tick>=root.release.tick : tick>root.tick;
       sampleCounter(row,'transferTicks',tick,transferring&&seesSource);
       row.sourceTicks=Math.min(row.sourceTicks,6);row.transferTicks=Math.min(row.transferTicks,6);
       // Watch actual approaching bodies before their terminal event; no destroyed target is
-      // retroactively treated as visible for six later samples. The candidate walk is
-      // hoisted out of the root×observer nest (spawn-stable eligibility only: every
-      // per-target gate below re-runs per observer, preserving order and results).
-      let tracked=0;
-      for(const target of witnessTargets) {
-        if(tracked>=8)break;
-        const relevantFlight=root.threatIds?.includes(target.id)||root.needle?.boundaryIds?.includes(target.id);
-        if(!target.alive||(!target.collides&&!relevantFlight)||target.id===source.id||target.id===player.id||!point(target.pos))continue;
-        if(!relevantFlight&&distance(source.pos,target.pos)>Math.max(120,Math.hypot(source.vel?.x||0,source.vel?.z||0)*.12+(target.radius||0)))continue;
-        const life=bodyLife(target,state);if(!life)continue;
+      // retroactively treated as visible for six later samples.
+      for(const {target,life,relevantFlight} of rootTargets) {
+        const visible=see(observer,profile,target,source.id);
+        if(visible===null)return;
         let v=Object.hasOwn(row.targets,life.id)?row.targets[life.id]:null;
         if(!v||typeof v!=='object'||Array.isArray(v))v=row.targets[life.id]={id:target.id,count:0,last:-2};
-        const visible=canSee(state,observer,profile,target,[source.id]);
         v.count=visible?(v.last===tick-1?Math.min(6,v.count+1):1):0;v.last=tick;
         v.max=Math.max(v.max||0,v.count);
         if(relevantFlight)v.flight=true;
-        tracked++;
       }
       for(const [id,v] of Object.entries(row.targets))if(!v||typeof v!=='object'||!Number.isFinite(v.last)||(!v.flight&&tick-v.last>6))delete row.targets[id];
       if(root.escape?.completed&&tick-root.escape.completedTick<=1) {
