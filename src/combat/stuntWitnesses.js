@@ -1,6 +1,6 @@
 // Independent PQ-146 observation. Reads physical actors and the authoritative journal only.
 import { journalFor, bodyLife } from './stuntEvidence.js';
-import { witnessLineOfSight } from './lineOfSight.js';
+import { beginWitnessPass, endWitnessPass, witnessLineOfSight } from './lineOfSight.js';
 import { activeHullIdentity } from '../data/hullIdentity.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
@@ -143,6 +143,10 @@ function sampleCounter(row, field, tick, visible) {
 }
 export function observeStuntWitnesses(state) {
   if(!adventureStunts(state)||state.mode!=='flight')return;
+  beginWitnessPass();
+  try { sweepStuntWitnesses(state); } finally { endWitnessPass(); }
+}
+function sweepStuntWitnesses(state) {
   const j=journalFor(state); if(!j?.roots.size)return;
   const own=witnessState(state),tick=state.tick;
   if(own.lastTick===tick)return;own.lastTick=tick;

@@ -183,6 +183,33 @@ function occluderScanDomain(state) {
 // the new member or the verdict diverges). The type/sensorBlocking filter is stamp-stable
 // (zero post-spawn writers — verified in the W44 audit) and hoists to build time.
 const WITNESS_OCCLUDER_PLAN_MEMO = new WeakMap();
+// The solid dressing rows a witness ray tests, with their reach. The admission read behind
+// currentSolidDressingRows (a physics-spec resolve per solid row) is the dominant cost of a ray.
+// A stunt-witness pass casts up to a dozen rays inside one tick over a dressing table nothing
+// writes to meanwhile, so while a pass holds the scope open (beginWitnessPass .. endWitnessPass)
+// the cohort is resolved once; every other caller reads it fresh on each ray.
+let witnessPassOpen = false;
+export function beginWitnessPass() { witnessPassOpen = true; }
+export function endWitnessPass() { witnessPassOpen = false; }
+const WITNESS_DRESSING_COHORT = new WeakMap();
+const EMPTY_COHORT = Object.freeze({ rows: Object.freeze([]), reach: Object.freeze([]) });
+function witnessDressingCohort(state) {
+  const table = state && state.world && state.world.dressing;
+  if (!table) return EMPTY_COHORT;
+  const tick = Number.isInteger(state.tick) ? state.tick : -1;
+  const hit = witnessPassOpen ? WITNESS_DRESSING_COHORT.get(table) : null;
+  if (hit && tick >= 0 && hit.tick === tick && hit.version === table.version && hit.length === table.rows.length) return hit;
+  const rows = [];
+  const reach = [];
+  for (const row of currentSolidDressingRows(state)) {
+    if (!row) continue;
+    rows.push(row);
+    reach.push(occluderBodyView(row).reach);
+  }
+  const cohort = { tick, version: table.version, length: table.rows.length, rows, reach };
+  if (witnessPassOpen) WITNESS_DRESSING_COHORT.set(table, cohort);
+  return cohort;
+}
 
 // Plan rows partition at build: physics-fixed occluders (stations, gates, landmarks and any
 // body past the isFixedPhysicsEntity radius threshold — the contract behind
@@ -232,14 +259,22 @@ function witnessOccluderPlan(state) {
     + `|${covered ? 1 : 0}`;
   const hit = WITNESS_OCCLUDER_PLAN_MEMO.get(state);
   if (hit && hit.key === key) return hit.plan;
-  const plan = { dynamic: [], grid: new Map() };
+  // A membership move (a spawn or a death every few ticks in a fight) does not rebuild the plan:
+  // the entities it already holds keep their prepared rows (a dead or de-collided row fails the
+  // per-call accept chain, so it can only be a miss), and only entities it has not seen yet are
+  // prepared and inserted. Past twice the live count in dead weight, or when the domain mode
+  // changes, it starts over.
+  const liveCount = entities && Number.isFinite(entities.size) ? entities.size : 0;
+  let plan = hit && hit.covered === covered && hit.plan.seen.size <= liveCount * 2 + 64 ? hit.plan : null;
+  if (!plan) plan = { dynamic: [], grid: new Map(), seen: new Map() };
   for (const entity of occluderScanDomain(state)) {
-    if (!entity) continue;
+    if (!entity || plan.seen.get(entity) === entity.type) continue;
+    plan.seen.set(entity, entity.type);
     if (!['ship','station','asteroid','planet','wreck','debris'].includes(entity.type)
       && entity.data?.sensorBlocking !== true) continue;
     witnessPlanInsert(plan, { occ: entity, reach: occluderBodyView(entity).reach });
   }
-  WITNESS_OCCLUDER_PLAN_MEMO.set(state, { key, plan });
+  WITNESS_OCCLUDER_PLAN_MEMO.set(state, { key, plan, covered });
   return plan;
 }
 
@@ -264,11 +299,13 @@ export function witnessLineOfSight(state, observer, destination, ignored = []) {
   const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
   const halfLen = Math.hypot(bx - ax, bz - az) * 0.5;
   // Dressing is a separate native static layer, not an entity-index lane.
-  // Re-read its current cohort on every call so removal, restore and sector changes
+  // Re-read its current cohort once per sim tick (and on any dressing journal move) so removal, restore and sector changes
   // cannot leave an old blocker in the memoized combat-entity plan.
-  for (const row of currentSolidDressingRows(state)) {
-    if (!row || row.id === observer.id || ignored.includes(row.id) || !point(row.pos)) continue;
-    const reach = occluderBodyView(row).reach;
+  const dressing = witnessDressingCohort(state);
+  for (let di = 0; di < dressing.rows.length; di++) {
+    const row = dressing.rows[di];
+    if (row.id === observer.id || ignored.includes(row.id) || !point(row.pos)) continue;
+    const reach = dressing.reach[di];
     if (!(reach > 0)) continue;
     const dx = row.pos.x - mx, dz = row.pos.z - mz, bound = halfLen + reach;
     if (dx * dx + dz * dz > bound * bound || pointSegmentDistance(row.pos, observer.pos, destination) > reach) continue;
