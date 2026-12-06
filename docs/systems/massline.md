@@ -1,0 +1,192 @@
+# Massline (the Line)
+
+The Line is the rope on right mouse and F, slot 6 on the power rail. It latches a body, lets the pilot
+swing on it, reel it, tow it and throw it. The internal name is "massline"; the player word is "Line".
+
+## 1. What the player meets
+
+The Line is one button with one grammar: tap to latch what the aim means, tap again to throw, hold to
+reel. Right mouse and F do the same thing. The aim tag on the target says what will happen: PAYLOAD
+(it moves more than you), ANCHOR (you swing round it) or EVEN (both move). Latching is never refused for
+mass. A heavy rock becomes a pivot; a light hull is dragged behind you. A swing that is released near the
+tangent is graded `messy`, `good`, `clean` or `razor` and named on screen. A thrown hull that hits something
+deals damage and may tumble. The cable colours and hums with load. In Swarm the Line is the main weapon
+against the crowd. In Adventure the same rope tows cargo, wrecks and rocks, and is upgraded by hauling
+weight (Line Class) and by Line heads bought or earned.
+
+## 2. How it works
+
+**Physics owner.** `src/core/sg02DynamicBodyOwner.js` steps the attachment as a damped radial spring
+(`spring: { K, zeta, captureS }` from the def). The old rope joint (`JointData.rope`) is used only for
+defs that carry a legacy spring (`usesLegacyRopeSpring`). The spring never pushes, and ramps in over
+`captureS` so a taut line swings the body instead of bouncing it. It writes the attachment's `phase`
+(`slack`, `capture`, `loaded`, `overload`) and its `lastTension`, `lastImpulse`, `lastYank`.
+
+**Attachment authority.** `createAttachmentService` in `src/combat/attachments.js` owns attach, reel, cut,
+break decisions, `effectiveTetherPolicy`, `tetherReachScale`, and `automaticMasslineBreakAllowed`. It
+calls `stepMassline` and `scaleMasslineDefForClass` from `src/core/constraints/masslineController.js`
+(winch, heat, integrity, overload; no second solver). It emits `tether:attached`, `tether:broken`,
+`tether:nearBreak`, `tether:rebound`, `tether:reel`. Attachments are saved with the combat kernel
+(`serializeAttachments` in `src/combat/persistence.js`).
+
+**Combat actions.** `action_attach`, `action_reel`, `action_sling` in `src/data/combatDefs.js`; attachment
+defs `tether_standard` (the player's line), `attachment_massline`, `attachment_twin_bridle`,
+`attachment_transverse_snare`, `attachment_flail_link`.
+
+**Input.** `src/systems/input.js` turns F, mouse 2, pad and touch into one `tether` hold plus
+`takeOldestTetherEdge` press edges, and sets `actions.throwArm` / `throwTap`. `flightMouseDownDescriptor`
+in `src/core/inputCapture.js` captures the line picture at the press. Keys: `tether: ['KeyF']` in
+`src/data/swarmControls.js`; the label "RMB / F" is in `src/data/swarmControls.js` and the rail preview; the verb "Line: hook, swing, throw" is in `src/data/inputContexts.js`.
+
+**Gameplay owner.** `tetherGameplay` in `src/systems/tetherGameplay.js` is the one writer of
+`state.player.tether` (active, targetId, phase, strain, `load`, restLength, ride) and
+`state.masslineAcquisition` (the pre-latch receipt the HUD, rail and renderer read). It latches, reels,
+cuts, rates releases (`rateRelease`), runs hitchhiking, bridle, whip, coupler and monofilament heads, NPC
+line cuts, drill approach and snag detection. Emits `tether:latched`, `tether:released`, `tether:broke`,
+`tether:cut`, `tether:cutDenied`, `tether:latchDenied`, `tether:lineControlDenied`, `tether:strain`,
+`tether:snagged`, `tether:snagCleared`, `tether:releaseRated`, `tether:couplerLock`,
+`tether:tractorCapture`, `tether:whipSnap`, and `massline:` bridle, ride, cadence and counterplay events.
+
+**Targeting.** One pure ranking in `src/combat/masslineTargetScoring.js`: `createAimField`,
+`rankMasslineIntent`, `stabilizeMasslineSelection` (Schmitt hold so the preview does not flicker),
+`gateMasslineTarget`, `scoreMasslineTarget`. Aim cone, dead-centre cursor, fly-by and wing passes are
+all in it. `isAttachable` in `tetherGameplay` adds the physical gates.
+
+**Release and throw.** `masslineThrow` in `src/systems/masslineThrow.js` writes only `state.massline2.throw`
+(captured release target, release window, buffered press). It reads the solver in
+`src/combat/tetherFireControl.js` and `src/combat/masslineReleaseGeometry.js`, and emits
+`massline:throw`, `massline:releaseWindow`, `massline:releaseValidated`, `massline:releaseCancelled`,
+`massline:selfSling`. Grading: `rateCadenceTechnique` in `src/systems/masslineControlLaw.js`.
+
+**Observers (read the tether, write their own subtree).**
+- `masslineTelemetry` (`src/systems/masslineTelemetry.js`) writes `state.player.masslineTelemetry`; emits
+  `tether:snapCatch`, `tether:reelPump`, `tether:massWeighed`.
+- `masslineThreats` (`src/systems/masslineThreats.js`) writes `state.player.masslineThreats`; emits
+  `massline:threat` (kinds `line-near-break`, `hostile-on-arc`, `collision-course`, `hostile-sweep`,
+  `hostile-sweep-commit`).
+- `masslineImpacts` (`src/systems/masslineImpacts.js`) writes `state.player.masslineImpacts`; emits
+  `tether:whipImpact`, `massline:sweepImpact`. It never writes health.
+- `masslineImpactDamage` (`src/systems/masslineImpactDamage.js`) turns those events into damage through
+  the combat kernel (thrown-ship recoil, tumble contact, monofilament).
+- `tumbleStates` (`src/systems/tumbleStates.js`, `src/combat/tumbleStatus.js`) owns the tumble status and
+  emits `massline:tumbled`, `massline:tumbleEnd`, `massline:recovering`, `massline:recovered`.
+- `masslineSnares` (`src/systems/masslineSnares.js`) owns deployed snares (saved as `snares`).
+
+**Line Class and heads.** `src/data/lineProgression.js` holds `LINE_CLASSES`, `LINE_CLASS_BUDGET_MULT`,
+`LINE_CLASS_NAMES`, `LINE_HEADS`, `LINE_META_UNLOCKS`, `normalizeLineProgression`.
+`lineProgression` (`src/systems/lineProgression.js`) owns `state.lineProgression` and adds the held
+body's mass to `tonnageLoggedT` when a line ends (`tether:released` or `tether:broke`); emits
+`line:classChanged` and `line:recordStamped`. It is saved as the `lineProgression` section. The level-up
+plate is `src/ui/lineClassMoment.js`. `lineHeads` (`src/systems/lineHeads.js`) and
+`src/combat/lineHeadBehaviors.js` run the head behaviours (coupler train, barb drag, breaker split,
+hush, clamp, seal, sympathy).
+
+**Presentation (reads only).** `src/render/masslinePresentation.js` (tumble body language, cable profile,
+neon scale, `resolveMasslineFeelPunch` consumed by `src/render/feel.js`), `masslineCableSurface.js`,
+`masslineReleaseArc.js`, `masslineSwingTrace.js`, `lineHardware.js`, `lineVisualProfile.js`,
+`src/audio/masslineInstrument.js`, HUD `src/ui/masslineHud.js`, `src/ui/masslineCadenceReadout.js`,
+rail tile `src/ui/powerRail.js` (slot 6, power `line`).
+
+**Flags.** All `massline2Flag` branches (`fireControl`, `throw`, `contextAttach`, `tumble`,
+`impactDamage`, `cloak`, ...) are on in `PRODUCTION_FEATURES` in `src/runtime/runtimeProfiles.js`
+and off in the legacy 47-A profile.
+
+## 3. Rules and numbers in force
+
+- Line Class: 8 classes. `unlockTonnageT`: 0, 2,000, 15,000, 80,000, 400,000, 1,500,000, 6,000,000,
+  10,000,000. `fullControlMassT`: 20, 100, 400, 2,000, 10,000, 40,000, 100,000, 1,000,000.
+  `LINE_CLASS_BUDGET_MULT`: 1, 1.35, 1.8, 2.4, 3.2, 4.3, 5.8, 8. Names: Thread, Cord, Cable, Hawser,
+  Chain, Girder, Span, the Line.
+- Class scales tension, yank, impulse, reel speeds by the multiplier and `maxLength` by
+  `1 + 0.12 * (class - 1)` (`scaleMasslineDefForClass`). Class I is the unscaled def.
+- Tonnage counts the held body's mass once per line end, not mass times distance. The two tutorial bodies
+  (`lineLessonBody`) count zero. `head_multi_latch` gives `maxLines = 2`.
+- Mass never refuses or snaps the line: `lineProgression.update` forces `overClass` false and cools old
+  `winchHeat` at `WINCH_HEAT_DECAY_PER_S` 0.22.
+- `tether_standard`: `maxLength` 390, `minLength` 18, `reelRate` 69, spring `K 140, zeta 0.95,
+  captureS 0.35, maxStretchRatio 1.44`, `automaticBreakPolicy: 'extreme_load_only'` (ordinary play
+  cannot auto-break it; a pilot cut and subsystem or destruction cuts remain).
+- `attachment_massline`: break `maxTension 10250, maxImpulse 206.25, maxYank 525`, spring `K 170,
+  zeta 0.90, captureS 0.30`. `DEFAULT_MASSLINE_DEF`: length 8..220 (default 70), reel in 28, out 42.
+- `action_attach`: range 140, capacitor 5, heat 1, cooldown 6 ticks.
+- Release grade from `releaseScore = tangency * speedReadiness * grip`: razor >= 0.85, clean >= 0.65,
+  good >= 0.35, else messy. `speedReadiness` is a smoothstep of tangential speed from 15 to 95
+  (`MASSLINE_CADENCE.razorSpeed`). Apex release: score >= 0.65, omega >= 0.45, within 12% of the crest.
+- Presentation load: `LOAD_BASE_BY_PHASE` slack 0, capture 0.35, loaded 0.55, overload 0.9;
+  `LOAD_STRAIN_GAIN` 2.5. `tether.load` is display only; `tether.strain` stays the physical ratio.
+  Danger glow threshold 0.75 (`STRAIN_GLOW_DANGER_THRESHOLD`).
+- Targeting: `AIM_CONE_MAX_RAD` 38 deg; fly-by from `FLYBY_SPEED_MIN` 75 to `FLYBY_SPEED_FULL` 155,
+  `FLYBY_CLOSE_RANGE` 125, extra cone 34 deg; wing pass to 100 deg within 187.5 wu;
+  `MASSIVE_ANCHOR_MIN_MASS` 1800; selection hold 0.2 s by default. Latch grace
+  `CURSOR_LATCH_GRACE` 64 (max 128), `AIM_RAY_GRACE` 22 (max 64). `rigger_quick_latch` drops the hold
+  inside `QUICK_LATCH_RANGE_WU` 120.
+- Throw: `THROW_ASSIST_BY_DIFFICULTY` casual snap window 140 ms, aim grace 72 wu, press promise 1.2 s;
+  all others 90 ms, 48 wu, 0.35 s. Exhibition stake in Swarm uses the casual row. Maw bend 20 deg
+  casual, 14 otherwise. `selfSlingBonusDv` is always 0: the pilot's own release gains no free speed.
+- `RELATCH_COOLDOWN_S` 0.25 after a cut or break. `TWIN_BRIDLE_SETUP_S` 2. `MASS_ANCHOR_RATIO` 3 (HUD
+  PAYLOAD/ANCHOR split). `RIDE_ENTER_S` 0.5 and `RIDE_SPEED_MARGIN_WU_S` 6 make a hitchhike.
+- Whip: `WHIP_IMPACT_MIN_SPEED` 25, `WHIP_IMPACT_SOLID` 55, crushing 95 wu/s; a released mass is the
+  player's whip for `WHIP_SLING_WINDOW_S` 6. Damage: `MOMENTUM_DAMAGE_SCALE` 1/100,
+  `WHIP_RECOIL_FRACTION` 0.65, `RECOIL_DAMAGE_MAX` 300, `TUMBLE_DAMAGE_SCALE` 1/40. The player never
+  takes contact damage from these.
+- Hostile cut: `NPC_LINE_CUT_TAUT_RATIO` 0.92 (a blade only severs a taut line);
+  `SWEEP_COMMIT_WINDOW_S` 1.2; control contest `TETHER_CONTROL_CONTEST_TICKS` 90,
+  `TETHER_CONTROL_DISPLACE_WU` 180, `TETHER_CONTROL_OUTMASS_RATIO` 1.25.
+- Elastic whip head: `ELASTIC_WHIP_SPRING_K` 260, zeta 0.28, max stretch 1.44.
+
+## 4. Decided, not yet built
+
+- Aim tag words are ANCHOR, TOW, TUG; today the HUD says PAYLOAD, ANCHOR, EVEN
+  (`resolveMassInterpretation`). (00_RULINGS R12)
+- Overload makes the line pay out and slip; today the controller still cuts on a violent yank
+  (`stepMassline` overload and `catastrophicRatio`). (00_RULINGS R12)
+- The class and its progress show as a thin line on the Line's HUD element; today only the 4 s
+  level-up plate exists. (CX-046-line-class; the 10-class doubling curve and its technique table were
+  voided by LEAD-ANSWERS and are dropped.)
+- Throw on the press edge and throwability by physical mass instead of per-content `throwable` flags.
+  Job `gameplay.throw-physical`. (LINE-RMB-1, 00_RULINGS R17)
+- Delete the legacy tap-to-cut path and count fields. Job `gameplay.del-tether-legacy`.
+- Delete the 155 legacy-profile flag reads including `massline2Flag`. Job `engine.legacy47a-reads`.
+
+Dropped: CX-046's 1-10 class ladder with a doubling curve and its technique-per-class table
+(contradicted by LEAD-ANSWERS; the code ladder wins), and mass x distance as the tonnage unit.
+
+## 5. Traps
+
+- Dead overclass code remains: `LINE_OVERCLASS_*` constants in `tetherGameplay.js`, and
+  `isOverLineClass` / `entityOverLineClass` in `src/data/lineProgression.js`. They do not gate anything;
+  keep them unwired (R12).
+- `masslineController.js` has its own private copy of the class multiplier table. Change both or import
+  one (`LINE_CLASS_BUDGET_MULT` in `lineProgression.js`).
+- Changing the tonnage unit or thresholds needs a save migration: `normalizeLineProgression` only clamps
+  and recomputes the class.
+- `tether.load` is display. Never feed it back into physics or break decisions; use `tether.strain`
+  and the attachment telemetry.
+- The release solver in `tetherFireControl.js` is the only predictor. HUD and renderer read it and
+  `rateRelease`; they must not recompute release physics.
+- A mass-weighted release must not add speed (`selfSlingBonusDv` 0, `SLING_RELEASE_SPEED_FRACTION` 0).
+  Slingshot gain comes from real momentum only.
+- Observer systems write only their own subtree and run after `tetherGameplay` in the update order
+  (`src/runtime/authoritativeSystemManifest.js`); moving them earlier makes them read last tick's tether.
+- The tap-to-cut path (`TAP_CUT_DELAY_S` 0.22, `_pendingCut`) still exists beside the R17 press grammar
+  in input; check both when changing how a press resolves.
+- `state.massline2.throw` is outside the save schema. Anything that must survive a load goes in the
+  attachment or `lineProgression`.
+- Save restore remaps the tether mirror's target id (`src/save/saveSystem.js`); a stale mirror with no live
+  attachment is cleared to `active = false`.
+
+## 6. Where to change X
+
+- Latch choice, aim feel: `src/combat/masslineTargetScoring.js` (constants at the top), then the
+  grace constants and `isAttachable` in `tetherGameplay.js`.
+- Rope stiffness, break budget, reach: the `spring` and `break` blocks in `src/data/combatDefs.js`;
+  class scaling in `scaleMasslineDefForClass`.
+- Release grade or throw help: `rateCadenceTechnique` (`masslineControlLaw.js`),
+  `THROW_ASSIST_BY_DIFFICULTY` (`masslineThrow.js`).
+- Whip, tumble and thrown-body damage: `masslineImpactDamage.js` constants; contact detection in
+  `masslineImpacts.js`; tumble status in `tumbleStates.js`.
+- Line Class ladder or heads: `src/data/lineProgression.js`; counting in `systems/lineProgression.js`;
+  plate copy in `src/ui/lineClassMoment.js`.
+- Buttons and labels: `src/systems/input.js`, `src/data/swarmControls.js`, `src/data/inputContexts.js`.
+- Cable look, glow, tumble body language, feel punches: `src/render/masslinePresentation.js`.
+- Aim tag words and HUD verdicts: `src/ui/masslineHud.js`; rail tile: `src/ui/powerRail.js`.
