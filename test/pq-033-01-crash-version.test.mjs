@@ -603,6 +603,7 @@ test('auto-update wires only on the packaged route and installs on confirm', asy
   const updateReceipts = [];
   const dialogs = [];
   const gameWindow = { id: 'game-window' };
+  let pollFn = null;
   const on = configureAutoUpdate({
     appApi: { isPackaged: true },
     receipt: (status, details) => updateReceipts.push({ status, details }),
@@ -619,6 +620,8 @@ test('auto-update wires only on the packaged route and installs on confirm', asy
       install();
     },
     updaterModule: { autoUpdater: fakeUpdater },
+    isAtTitle: () => true,
+    schedule: { setInterval: (fn) => { pollFn = fn; return 1; }, clearInterval() {} },
   });
   assert.equal(on.enabled, true);
   assert.equal(fakeUpdater.autoDownload, true);
@@ -629,6 +632,9 @@ test('auto-update wires only on the packaged route and installs on confirm', asy
 
   fakeUpdater.emit('update-available', { version: '0.2.0' });
   fakeUpdater.emit('update-downloaded', { version: '0.2.0' });
+  // update offer waits for the title: two title probes (the 2 s poll) precede the box
+  pollFn(); await new Promise((resolve) => setImmediate(resolve));
+  pollFn(); await new Promise((resolve) => setImmediate(resolve));
   await new Promise((resolve) => setImmediate(resolve));
   await new Promise((resolve) => setImmediate(resolve));
   await new Promise((resolve) => setImmediate(resolve));

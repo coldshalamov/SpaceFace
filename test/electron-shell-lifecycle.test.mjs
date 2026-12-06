@@ -40,6 +40,14 @@ function emitter(base = {}) {
   });
 }
 
+// Drives the update-offer poll the way two 2 s ticks would, so the title dwell is satisfied.
+async function dwellAtTitle(h, ticks = 2) {
+  for (let i = 0; i < ticks; i += 1) {
+    for (const poll of h.updatePolls) if (!poll.cleared) poll.fn();
+    await settle();
+  }
+}
+
 async function settle() {
   await new Promise((resolve) => setImmediate(resolve));
   await new Promise((resolve) => setImmediate(resolve));
@@ -80,6 +88,8 @@ async function loadMain({
   });
   const pendingServerListens = [];
   const timers = [];
+  const titleState = { atTitle: true, sources: [] };
+  const updatePolls = [];
   const serverStats = { created: 0, listens: 0, quits: 0, exits: [] };
   const security = {
     permissionCheckHandler: null,
@@ -148,6 +158,7 @@ async function loadMain({
       },
       isDestroyed() { return this.destroyed; },
       getURL() { return currentUrl; },
+      async executeJavaScript(source) { titleState.sources.push(source); return titleState.atTitle; },
       setWindowOpenHandler(handler) { this.windowOpenHandler = handler; },
       send(channel, command) {
         if (channel === 'spaceface:prepare-quit') { quitRequests.push(command); return; }
@@ -302,7 +313,14 @@ async function loadMain({
         if (updateDialogResponse !== null) {
           return {
             configureAutoUpdate(options) {
-              return configureAutoUpdate({ ...options, updaterModule: { autoUpdater: updater } });
+              return configureAutoUpdate({
+                ...options,
+                updaterModule: { autoUpdater: updater },
+                schedule: {
+                  setInterval(fn) { const handle = { fn, cleared: false, unref() {} }; updatePolls.push(handle); return handle; },
+                  clearInterval(handle) { handle.cleared = true; },
+                },
+              });
             },
           };
         }
@@ -402,7 +420,7 @@ async function loadMain({
   }
   await settle();
   assert.equal(windows.length, 1);
-  return { app, powerMonitor, crashReporter, ipcMain, ipcHandlers, dialog, win: windows[0], windows, commands, receipts, security, serverStats, workshop, updater, quitRequests, timers };
+  return { app, powerMonitor, crashReporter, ipcMain, ipcHandlers, dialog, win: windows[0], windows, commands, receipts, security, serverStats, workshop, updater, quitRequests, timers, titleState, updatePolls };
 }
 
 function loadPreload() {
@@ -619,14 +637,14 @@ test('macOS Dock activation recreates a window on the one process-owned server',
   assert.equal(h.serverStats.listens, 1, 'replacement window does not attempt a second fixed-port bind');
 });
 
-test('a packaged update Restart waits for a matching durable save and can retry after a refused close', async () => {
+test('update offer waits for the title: a packaged update Restart waits for a matching durable save and can retry after a refused close', async () => {
   const h = await loadMain({ updateDialogResponse: 0 });
   const download = () => h.updater.emit('update-downloaded', { version: '0.2.0' });
   const reply = (token, result, sender = h.win.webContents) => {
     h.ipcMain.emit('spaceface:quit-prepared', { sender }, token, result);
   };
   download();
-  await settle();
+  await dwellAtTitle(h);
   assert.equal(h.updater.installs, 0, 'Restart cannot start NSIS before a save receipt');
   assert.equal(h.quitRequests.length, 1);
   reply(h.quitRequests[0], { ok: true }, {});
@@ -637,8 +655,8 @@ test('a packaged update Restart waits for a matching durable save and can retry 
   assert.equal(h.win.destroyed, false);
   assert.ok(h.dialog.messageCalls.some(({ options }) => options.title === 'Save not finished'));
 
-  download();
-  await settle();
+  h.updater.emit('update-downloaded', { version: '0.2.1' });
+  await dwellAtTitle(h);
   assert.equal(h.quitRequests.length, 2);
   reply(h.quitRequests[0], { ok: true });
   assert.equal(h.updater.installs, 0, 'the refused close token cannot release the retry');
@@ -649,20 +667,20 @@ test('a packaged update Restart waits for a matching durable save and can retry 
   assert.equal(h.quitRequests.length, 2, 'the successful restart does not request a second save');
 });
 
-test('packaged update Later leaves the normal install-on-quit path armed', async () => {
+test('update offer waits for the title: Later leaves the normal install-on-quit path armed', async () => {
   const h = await loadMain({ updateDialogResponse: 1 });
   h.updater.emit('update-downloaded', { version: '0.2.0' });
-  await settle();
+  await dwellAtTitle(h);
   assert.equal(h.updater.autoInstallOnAppQuit, true);
   assert.equal(h.updater.installs, 0);
   assert.deepEqual(h.quitRequests, []);
   assert.equal(h.win.destroyed, false);
 });
 
-test('renderer death during update preparation cancels the installer and keeps recovery active', async () => {
+test('update offer waits for the title: renderer death during update preparation cancels the installer and keeps recovery active', async () => {
   const h = await loadMain({ updateDialogResponse: 0 });
   h.updater.emit('update-downloaded', { version: '0.2.0' });
-  await settle();
+  await dwellAtTitle(h);
   assert.equal(h.quitRequests.length, 1);
   h.win.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
   await settle();
@@ -672,10 +690,10 @@ test('renderer death during update preparation cancels the installer and keeps r
   assert.ok(h.receipts.some(({ status }) => status === 'renderer-auto-reload'));
 });
 
-test('an updater that does not confirm shutdown leaves later normal close save-protected', async () => {
+test('update offer waits for the title: an updater that does not confirm shutdown leaves later normal close save-protected', async () => {
   const h = await loadMain({ updateDialogResponse: 0, updaterWillQuit: false });
   h.updater.emit('update-downloaded', { version: '0.2.0' });
-  await settle();
+  await dwellAtTitle(h);
   h.ipcMain.emit('spaceface:quit-prepared', { sender: h.win.webContents }, h.quitRequests[0], { ok: true });
   await settle();
   assert.equal(h.updater.installs, 1);
@@ -1064,4 +1082,16 @@ test('preload exposes one monotonic one-way subscription and replays the latest 
     ['spaceface:save-hitch-report', { filename: 'hitch-test.json', json: '{}' }],
     ['spaceface:list-hitch-reports', undefined],
   ]);
+});
+
+test('update offer waits for the title: nothing prompts while a run is on screen, and the poll stops at quit', async () => {
+  const h = await loadMain({ updateDialogResponse: 0 });
+  h.titleState.atTitle = false;
+  h.updater.emit('update-downloaded', { version: '0.2.0' });
+  await dwellAtTitle(h, 4);
+  assert.equal(h.dialog.messageCalls.filter(({ options }) => options.title === 'Update ready').length, 0);
+  assert.equal(h.updater.installs, 0);
+  assert.ok(h.titleState.sources.every((src) => src.includes("kScreen === 'mainMenu'")));
+  h.app.emit('before-quit');
+  assert.ok(h.updatePolls.every((poll) => poll.cleared), 'quitting clears the offer poll');
 });

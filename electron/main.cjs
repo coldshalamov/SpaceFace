@@ -141,6 +141,10 @@ let appQuitting = false;
 let resolvedUserContentDir;
 let fatalBoxShown = false;
 const windowQuitPreparation = new WeakMap();
+const windowTitleProbe = new WeakMap();
+// The screen manager stamps the top screen's name on body.dataset.kScreen; 'mainMenu' only while the title is on top.
+const TITLE_PROBE_SOURCE = "(() => !!document.body && document.body.dataset.kScreen === 'mainMenu' && !document.hidden)()";
+let stopUpdateOffer = null;
 const windowFocusOnRelaunch = new WeakMap();
 
 // User content ("mods") mount, PQ-172.00/.01. Resolved lazily so an isolated-evidence profile's
@@ -155,7 +159,10 @@ function mountedUserContentDir() {
   return resolvedUserContentDir;
 }
 
-app.on('before-quit', () => { appQuitting = true; });
+app.on('before-quit', () => {
+  appQuitting = true;
+  if (stopUpdateOffer) stopUpdateOffer();
+});
 
 const SHELL_QUIT_CHANNEL = 'spaceface:quit';
 ipcMain.on(SHELL_QUIT_CHANNEL, () => {
@@ -1624,6 +1631,7 @@ async function createWindow() {
     cancelStartupTimer();
     clearPreparedUpdateQuit();
     windowQuitPreparation.delete(win);
+    windowTitleProbe.delete(win);
     windowFocusOnRelaunch.delete(win);
     ipcMain.removeListener('spaceface:quit-prepared', onQuitPrepared);
     if (!quitContents.isDestroyed()) {
@@ -1651,6 +1659,10 @@ async function createWindow() {
     if (appQuitting || win.isDestroyed()) return;
     if (canPrepareQuit()) requestQuitPreparation(install);
     else if (!canonicalLoadCommitted) install();
+  });
+  windowTitleProbe.set(win, async () => {
+    if (appQuitting || win.isDestroyed() || !canPrepareQuit()) return false;
+    try { return (await win.webContents.executeJavaScript(TITLE_PROBE_SOURCE, true)) === true; } catch (_) { return false; }
   });
   win.on('close', (event) => {
     // A crashed renderer has no save owner to acknowledge a close. Keep the
@@ -2022,7 +2034,13 @@ if (!app.requestSingleInstanceLock()) {
               if (win) windowQuitPreparation.get(win)?.(install);
               else if (!appQuitting && BrowserWindow.getAllWindows().length === 0) install();
             },
+            isAtTitle: async () => {
+              const win = BrowserWindow.getAllWindows()[0];
+              const probe = win && windowTitleProbe.get(win);
+              return probe ? probe() : false;
+            },
           });
+          stopUpdateOffer = update && typeof update.stop === 'function' ? update.stop : null;
           if (update && update.enabled === false) receipt('update-skipped', { reason: update.reason });
         }
       }
