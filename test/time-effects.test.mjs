@@ -1035,7 +1035,7 @@ function testWriterAndRuntimeContracts(auditWriters, formatFindings) {
   const newGameStart = fs.readFileSync(path.join(root, 'src/core/newGameStartTransition.js'), 'utf8');
   assert(main.indexOf('createTimeEffects(state)') < main.indexOf('createRegistry(ctx)'),
     'main must create time-effects before registry initialization');
-  assert.match(main, /ctx\s*=\s*\{[^}]*timeEffects/s, 'main context must expose the service');
+  assert.match(main, /ctx(?:Fields)?\s*=\s*\{[^}]*timeEffects/s, 'main context (the fields it fills into the title chunk ctx, or its own) must expose the service');
   assert.match(main, /window\.SF[^;]*timeEffects/s, 'debug surface must expose the service');
   assert.match(main, /runtime:boot-menu/);
   assert.match(main, /runtime:loading/);

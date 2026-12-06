@@ -317,7 +317,7 @@ const BOOT_DIET_ALLOWLIST = /src\/(systems\/(gamepad|telemetry|achievements)(\/|
 // Ratchet: the measured ceiling at gate introduction. Only ever lower this number.
 const BOOT_DIET_MAX_SIM_INPUTS = 260;
 
-function bootDietClosureChunkNames(metafile, entryKey) {
+function bootDietClosureChunkNames(metafile, entryKey, includeEntryDynamicHop = true) {
   const outputs = metafile && metafile.outputs ? metafile.outputs : {};
   const allKeys = Object.keys(outputs).filter((name) => name.endsWith('.js'));
   let prefix = '';
@@ -348,7 +348,7 @@ function bootDietClosureChunkNames(metafile, entryKey) {
     }
   };
   seen.add(entryKey);
-  walk(entryKey, true);
+  walk(entryKey, includeEntryDynamicHop);
   return { chunks: seen, files, prefix };
 }
 
@@ -356,21 +356,21 @@ function bootDietClosureChunkNames(metafile, entryKey) {
 // game graph exists, and the graph streams in behind it.
 const BOOT_DIET_TITLE_BANNED_PREFIXES = ['src/sim/', 'src/systems/', 'src/ai/', 'src/combat/', 'src/render/', 'vendor/', 'node_modules/'];
 
-/** Banned inputs inside the title closure: bootEntry's chunk, the titleEntry chunk and their static imports. */
+/**
+ * Banned inputs inside the title closure: the entry chunk and the titleEntry chunk with everything they import
+ * STATICALLY. Their dynamic imports are the game graph (the waves and main.js) and are deliberately not followed.
+ */
 function bootDietTitleOffenders(metafile) {
   const outputs = metafile && metafile.outputs ? metafile.outputs : {};
-  const entry = bootDietClosureChunkNames(metafile, 'main.js');
+  const entry = bootDietClosureChunkNames(metafile, 'main.js', false);
   const titleKey = [...entry.files.keys()].find((name) => entry.files.get(name).inputs && 'src/ui/titleEntry.js' in entry.files.get(name).inputs);
   if (!titleKey) throw new Error('[bundle] boot-diet gate: no chunk contains src/ui/titleEntry.js');
-  const title = bootDietClosureChunkNames(metafile, titleKey);
+  const title = bootDietClosureChunkNames(metafile, titleKey, false);
   const offenders = new Map();
   for (const closure of [entry, title]) {
     for (const chunk of closure.chunks) {
       const info = closure.files.get(chunk) || outputs[closure.prefix + chunk];
       if (!info) continue;
-      // The entry's dynamic-import hop reaches the game chunks too (it walks one dynamic level); only
-      // chunks the title statically needs count, so skip the entry closure's dynamic targets.
-      if (closure === entry && chunk !== 'main.js' && chunk !== titleKey && !title.chunks.has(chunk)) continue;
       for (const inputName of Object.keys(info.inputs || {})) {
         if (BOOT_DIET_TITLE_BANNED_PREFIXES.some((p) => inputName.startsWith(p))) offenders.set(inputName, true);
       }

@@ -138,9 +138,17 @@ function getManager(ctx) {
   if (ui && ui.manager) return ui.manager;
   return null;
 }
-function screenReady(ctx, id) {
+// The screen is registered with the manager and can be pushed this instant.
+function screenRegistered(ctx, id) {
   const mgr = getManager(ctx);
   return !!(!mgr || typeof mgr.hasScreen !== 'function' || mgr.hasScreen(id));
+}
+// A door is live (not dimmed) when its screen is registered, or while the game graph is still streaming in
+// behind the title (ctx.gameStreaming, set by titleEntry.js and cleared by uiRoot once the screens are
+// registered): the title's doors are alive on the first frame, and a press raises the loading veil and opens
+// the screen the moment it registers.
+function screenReady(ctx, id) {
+  return screenRegistered(ctx, id) || !!(ctx && ctx.gameStreaming === true);
 }
 // aria-disabled only (kit spec 6.5): the word stays in the DOM flow and clickable so a refused pick
 // sounds deny; the legacy utton:disabled opacity never applies to a word.
@@ -189,7 +197,7 @@ function cancelPendingScreenWait(ctx) {
 }
 function pushWhenReady(ctx, id, label) {
   cancelPendingScreenWait(ctx);
-  if (screenReady(ctx, id)) {
+  if (screenRegistered(ctx, id)) {
     nav(ctx, 'pushScreen', id);
     return;
   }
@@ -224,7 +232,10 @@ function pushWhenReady(ctx, id, label) {
   wait.off = onUiFrame((now) => {
     if (pendingScreenWait !== wait) return false;
     if (ctx && ctx.state && ctx.state.mode !== 'menu') { finish(false); return false; }
-    if (screenReady(ctx, id)) { finish(true); return false; }
+    if (screenRegistered(ctx, id)) { finish(true); return false; }
+    // The ten-second patience only starts once the game graph has finished streaming: before that the
+    // press is waiting on the stream, not on a screen that failed to register.
+    if (ctx && ctx.gameStreaming === true) return true;
     if (!Number.isFinite(wait.startedAt)) wait.startedAt = now;
     if (now - wait.startedAt >= 10000) { finish(false); return false; }
     return true;

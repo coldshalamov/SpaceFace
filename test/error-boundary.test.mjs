@@ -249,11 +249,11 @@ test('the path scrubber stays cheap on hostile text (the boundary runs inside an
   }
 });
 
-test('main.js arms the boundary right after createBus() with the receipt route, not the bus or window.SF', () => {
+test('main.js arms the boundary right after the bus exists (from the title chunk or createBus()) with the receipt route, not the bus or window.SF', () => {
   const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(source, /attachErrorBoundary\(\{ getState:/, 'armed with a state reader and the default presenter');
   assert.ok(!/attachErrorBoundary\(\{ bus/.test(source), 'the bus is not the toast route');
-  const afterBus = source.indexOf('const bus = createBus();');
+  const afterBus = source.indexOf('const bus = handoff ? handoff.bus : createBus();');
   assert.ok(afterBus > 0 && source.indexOf('attachErrorBoundary(', afterBus) - afterBus < 400,
     'attach happens immediately after createBus()');
   assert.ok(!/function installGlobalErrorBoundary/.test(source),

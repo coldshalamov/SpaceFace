@@ -10,7 +10,9 @@ import { createTitleDwellRunner } from '../src/core/titleDwellRunner.js';
 import {
   createEarlyPressCapture, createGameGraphWaves, GAME_GRAPH_LANE_ID, GAME_GRAPH_WAVES, WAVE_DEBIT_MS,
 } from '../src/ui/gameGraphWaves.js';
-import { parseTable, validateTable, WAVE_HARD_CEILING_BYTES } from '../scripts/gen-game-graph-waves.mjs';
+import {
+  newCycleOrderHazards, parseTable, validateTable, WAVE_HARD_CEILING_BYTES,
+} from '../scripts/gen-game-graph-waves.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const ROOTS = ['src/ui/bootEntry.js', 'src/ui/titleEntry.js'];
@@ -84,6 +86,14 @@ test('gameGraphWaves.js is a literal-import table that still covers the graph, w
   assert.equal(GAME_GRAPH_WAVES.length, entries.length);
   for (const entry of entries.flat()) assert.ok(statSync(new URL(`../${entry}`, import.meta.url)).isFile(), `${entry} exists`);
   assert.ok(WAVE_HARD_CEILING_BYTES <= 2_200_000);
+});
+
+test('entering the graph in waves evaluates it in the original order: no import cycle is entered from its other side', () => {
+  const source = read('src/ui/gameGraphWaves.js');
+  const block = source.slice(source.indexOf('// <generated:waves>'), source.indexOf('// </generated:waves>'));
+  // An import cycle resolves by which member is entered first; a wave table that cut the graph anywhere but along
+  // main.js's own evaluation order would let one module read its cycle partner before it initialises.
+  assert.deepEqual(newCycleOrderHazards(parseTable(block)), []);
 });
 
 function wavesRig({ count = 4, hidden = false } = {}) {
@@ -165,7 +175,8 @@ test('a game press before the stream ends stops the dwell, drains behind the vei
   bus.emit('game:load', { slot: 'slot1' }); // a second click must not drain twice
   assert.deepEqual(calls, ['press:game:load', 'abort', 'drain']);
   const kept = capture.take();
-  assert.deepEqual(kept.map((k) => k.name), ['game:load', 'game:load']);
+  assert.deepEqual(kept.map((k) => k.name), ['game:load'], 'a double click is one press');
+  assert.equal(capture.kind(), 'game:load');
   assert.deepEqual(kept[0].payload, { slot: 'slot1' });
   bus.emit('game:new', {});
   assert.equal(calls.length, 3, 'capture ends at take(): the game owns the bus now');
@@ -181,6 +192,7 @@ test('a deferred screen press (mainMenu\'s opening-screen progress) takes the sa
   assert.deepEqual(calls, [], 'other progress is not a press');
   bus.emit('game:loadingProgress', { id: 'opening-screen', destination: 'Settings' });
   assert.deepEqual(calls, ['abort', 'drain']);
+  assert.equal(capture.kind(), 'opening-screen', 'boot progress must not re-stage a veil raised for a screen');
   assert.deepEqual(capture.take(), [], 'the screen opens itself when it registers; nothing to replay');
 });
 
@@ -193,6 +205,15 @@ test('the title wires the capture, the pump and the handoff in the order the gam
   assert.ok(title.indexOf('runner.registerLane(waves.lane)') < title.indexOf('runner.start()'), 'the stream lane is registered before the dwell starts');
   const entry = read('src/ui/bootEntry.js');
   assert.ok(entry.indexOf('window.__SF_REFUSAL__') < entry.indexOf("import('./titleEntry.js')"), 'a refused page imports nothing');
+});
+
+test('the title doors are live while the graph streams in, and a press waits for its screen behind the veil', () => {
+  const menu = read('src/ui/screens/mainMenu.js');
+  assert.ok(menu.includes('return screenRegistered(ctx, id) || !!(ctx && ctx.gameStreaming === true);'), 'a door is live while the graph streams');
+  assert.ok(menu.includes("cancelPendingScreenWait(ctx);\n  if (screenRegistered(ctx, id)) {\n    nav(ctx, 'pushScreen', id);"), 'only a registered screen is pushed');
+  assert.ok(menu.includes('if (ctx && ctx.gameStreaming === true) return true;'), 'no ten-second give-up while the stream is the reason for the wait');
+  assert.match(read('src/ui/titleEntry.js'), /gameStreaming: true/);
+  assert.match(read('src/ui/uiRoot.js'), /this.ctx.gameStreaming = false;/);
 });
 
 // ---- 5. the handoff ---------------------------------------------------------------------------------------------

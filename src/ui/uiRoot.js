@@ -1912,6 +1912,9 @@ export const ui = {
     }).then(() => {
       if (isScreenRegistrationCycleCurrent(registrationCycle)) {
         this._screenRegistrationSettledGeneration = registrationCycle.generation;
+        // The title chunk's doors were live while the graph streamed in; from here a missing screen is a
+        // real failure and the title's ordinary ready/loading states apply again.
+        if (this.ctx) this.ctx.gameStreaming = false;
       }
     });
     return this._screenRegistrationPromise;

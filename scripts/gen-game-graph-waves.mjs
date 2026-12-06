@@ -101,51 +101,46 @@ function increment(entry, map, seen) {
   return postOrder([entry], map, seen);
 }
 
+/** The title chunk's own closure: already evaluated when the first wave runs. */
+export function titleClosure(map = importmap()) {
+  return new Set(postOrder(['src/ui/bootEntry.js', 'src/ui/titleEntry.js'], map, new Set()));
+}
+
 export function computeWaves() {
   const map = importmap();
   const sizeOf = (p) => { try { return statSync(join(ROOT, p)).size; } catch { return 0; } };
   const bytesOf = (list) => list.reduce((n, p) => n + sizeOf(p), 0);
   const threeEntry = resolveBare('three', map);
-  const seen = new Set();
+  const seen = titleClosure(map);
   const first = increment(threeEntry, map, seen);
   for (const m of first) seen.add(m);
   const waves = [{ specifier: 'three', modules: first.length, bytes: bytesOf(first) }];
+  // The ORIGINAL evaluation order (main.js, then the registry), minus what already ran. Each step below is a
+  // literal import whose unseen closure is EXACTLY the next slice of that order, in that order, so every
+  // import cycle resolves the way it always has: cutting anywhere else would enter a cycle from the other side.
   const order = postOrder(FINAL_ROOTS, map, new Set(seen));
-  const pushWave = (path, added) => {
+  const pushStep = (path, added) => {
     for (const m of added) seen.add(m);
     waves.push({ specifier: posix.relative('src/ui', path), modules: added.length, bytes: bytesOf(added), path });
   };
   let i = 0;
   while (i < order.length) {
     if (seen.has(order[i])) { i++; continue; }
-    // The farthest src module whose OWN unseen closure (what importing it really evaluates) fits.
     let best = null;
-    let fallback = null;
     let prefix = 0;
     for (let j = i; j < order.length; j++) {
       const path = order[j];
-      if (seen.has(path)) continue;
       prefix += sizeOf(path);
-      if (prefix > WAVE_TARGET_BYTES * 6 && (best || fallback)) break;
+      if (prefix > WAVE_TARGET_BYTES && best) break;
       if (!path.startsWith('src/')) continue;
       const added = increment(path, map, seen);
-      const bytes = bytesOf(added);
-      // The biggest wave that still fits, not the farthest one: a late leaf has a tiny closure and
-      // would make the stream crawl.
-      if (bytes <= WAVE_TARGET_BYTES && (!best || bytes > best.bytes)) best = { path, added, bytes };
-      if (!fallback || bytes < fallback.bytes) fallback = { path, added, bytes };
+      const slice = order.slice(i, j + 1);
+      if (added.length !== slice.length || added.some((m, k) => m !== slice[k])) continue;
+      best = { path, added };
     }
-    const pick = best || fallback;
-    if (!pick) break;
-    pushWave(pick.path, pick.added);
-  }
-  // The roots close the graph and are what an early press imports directly.
-  for (const root of FINAL_ROOTS) {
-    if (!seen.has(root) || waves[waves.length - 1].path !== FINAL_ROOTS[FINAL_ROOTS.length - 1]) {
-      if (root === FINAL_ROOTS[0] && seen.has(root)) continue;
-      const added = increment(root, map, seen);
-      if (added.length) pushWave(root, added);
-    }
+    if (!best) throw new Error('no entry reproduces the evaluation order at ' + order[i]);
+    pushStep(best.path, best.added);
+    i += best.added.length;
   }
   return waves;
 }
@@ -200,7 +195,7 @@ export function validateTable(waveEntries) {
   const map = importmap();
   const problems = [];
   const sizeOf = (p) => { try { return statSync(join(ROOT, p)).size; } catch { return 0; } };
-  const seen = new Set();
+  const seen = titleClosure(map);
   const three = resolveBare('three', map);
   waveEntries.forEach((entries, i) => {
     let bytes = 0;
@@ -210,7 +205,9 @@ export function validateTable(waveEntries) {
       for (const m of added) seen.add(m);
       bytes += added.reduce((n, m) => n + sizeOf(m), 0);
     }
-    if (bytes > WAVE_HARD_CEILING_BYTES) problems.push('wave ' + i + ' (' + entries[entries.length - 1] + ') evaluates ' + bytes + ' bytes, over the ' + WAVE_HARD_CEILING_BYTES + ' ceiling: run node scripts/gen-game-graph-waves.mjs');
+    // A wave that is ONE import may be a whole import cycle (a strongly connected group enters from one side or
+    // not at all), which cannot be cut smaller without changing how the cycle resolves.
+    if (bytes > WAVE_HARD_CEILING_BYTES && entries.length > 1) problems.push('wave ' + i + ' (' + entries[entries.length - 1] + ') evaluates ' + bytes + ' bytes, over the ' + WAVE_HARD_CEILING_BYTES + ' ceiling: run node scripts/gen-game-graph-waves.mjs');
   });
   const all = postOrder(FINAL_ROOTS, map, new Set());
   const missing = all.filter((m) => !seen.has(m));
@@ -244,4 +241,35 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     writeFileSync(TARGET, text.slice(0, a) + block + text.slice(b + END.length));
     console.log('wrote ' + groupSteps(waves).length + ' waves');
   }
+}
+
+/**
+ * ESM evaluates a module after its imports, except inside an import cycle, where the module entered first
+ * runs LAST and its partner reads it before it is initialised. Entering the graph in waves instead of from
+ * main.js changes which member of a cycle is entered first. Returns the back edges (importer, dependency
+ * evaluated after it) of the wave order that the original main.js order does not have: each is a module
+ * whose cycle partner now initialises in the opposite order.
+ */
+export function newCycleOrderHazards(waveEntries) {
+  const map = importmap();
+  const position = (order) => new Map(order.map((m, i) => [m, i]));
+  const backEdges = (order) => {
+    const at = position(order);
+    const out = new Set();
+    for (const importer of order) {
+      for (const dep of staticImportsOf(importer, map)) {
+        if (at.has(dep) && at.get(dep) > at.get(importer)) out.add(importer + ' -> ' + dep);
+      }
+    }
+    return out;
+  };
+  const seen = titleClosure(map);
+  const newOrder = [...seen];
+  for (const entry of waveEntries.flat()) {
+    const added = postOrder([entry], map, seen);
+    for (const m of added) { seen.add(m); newOrder.push(m); }
+  }
+  const oldOrder = postOrder([...FINAL_ROOTS], map, new Set());
+  const before = backEdges(oldOrder);
+  return [...backEdges(newOrder)].filter((edge) => !before.has(edge));
 }

@@ -153,15 +153,15 @@ async function boot(handoff = null) {
     const runTransitionGuard = createRunTransitionGuard();
     timeEffects.set('runtime:boot-menu', { scale: 0 });
     const bus = handoff ? handoff.bus : createBus();
-    // Boot progress only paints the loading veil when the player has raised it (a press before the
-    // game was ready); under the title chunk the title is showing and nothing may cover it.
-    const emitBootProgress = (payload) => { if (!handoff || handoff.veilUp()) bus.emit('game:loadingProgress', payload); };
-    // Startup journal (boot milestones into localStorage): dev-only evidence,
-    // never written by a player bundle.
-    const startupJournal = SF_DEBUG ? installStartupJournal({ bus, state }) : null;
     // Arm the error boundary here, not via window.SF (stripped from retail bundles). Its line reaches
     // the player through the presentation-only receipt route, never a bus `toast` that sim listeners hear.
     attachErrorBoundary({ getState: () => state });
+    // Startup journal (boot milestones into localStorage): dev-only evidence,
+    // never written by a player bundle.
+    const startupJournal = SF_DEBUG ? installStartupJournal({ bus, state }) : null;
+    // Boot progress only paints the loading veil when the player has raised it (a press before the
+    // game was ready); under the title chunk the title is showing and nothing may cover it.
+    const emitBootProgress = (payload) => { if (!handoff || handoff.veilUp()) bus.emit('game:loadingProgress', payload); };
     let retryPreparedOpeningRoom = null;
     installGameStartRecovery(bus, { retryPreparedRun: () => retryPreparedOpeningRoom?.() === true });
     const trackWorkerContinue = installWorkerContinueTransition(bus, {
@@ -1000,7 +1000,10 @@ async function boot(handoff = null) {
     }
     // A press made before the game could answer (Continue, New Game) is answered now that every
     // listener exists; screen presses were never lost: mainMenu waits for the screen to register.
-    if (handoff) handoff.replayIntents(handoff.takeIntents());
+    if (handoff) {
+      handoff.replaySettingsEdits(handoff.takeSettingsEdits());
+      handoff.replayIntents(handoff.takeIntents());
+    }
   } catch (err) {
     showBootError(err);
   }

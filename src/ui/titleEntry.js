@@ -36,7 +36,7 @@ import { createLoadingPresenter } from './loadingPresenter.js';
 import { mountStartupReportControl } from './startupReportControl.js';
 import { createRuntimeFailurePresenter, describeBootFailure } from './runtimeFailurePresenter.js';
 import { pumpUiFrame } from './uiFrameClock.js';
-import { createGameGraphWaves, createEarlyPressCapture } from './gameGraphWaves.js';
+import { createGameGraphWaves, createEarlyPressCapture, OPENING_SCREEN_ID } from './gameGraphWaves.js';
 
 // main.js (and anything else that loads it) must not boot on its own once the title owns the page.
 globalThis.__SF_TITLE_HANDOFF__ = true;
@@ -88,8 +88,18 @@ export async function mountTitle({ document: doc = document, window: win = windo
   const bus = createBus();
   attachErrorBoundary({ getState: () => state });
   const timeEffects = createTimeEffects(state);
-  const ctx = { state, bus, three: null, registry: null, helpers: { prepareLocale: ensureLocaleReady }, timeEffects, simLane: 'main' };
-  bus.on('settings:changed', () => applyAccessibility(state.settings));
+  const ctx = { state, bus, three: null, registry: null, helpers: { prepareLocale: ensureLocaleReady }, timeEffects, simLane: 'main',
+    // The doors are live from the first frame; a press on a screen that is not registered yet waits for it
+    // behind the loading veil. uiRoot clears this once the game's screens are registered.
+    gameStreaming: true };
+  // Settings the player changes on the title (the First Light offer) reach the save owner only after the game
+  // boots; they are kept here and re-emitted then, so the choice is persisted like any other.
+  const settingsEdits = new Map();
+  let settingsLive = true;
+  bus.on('settings:changed', (payload) => {
+    applyAccessibility(state.settings);
+    if (settingsLive && payload && typeof payload === 'object') settingsEdits.set(`${payload.section}:${payload.key}`, payload);
+  });
 
   const adoption = {
     stage: null, screenManager: null, confirmBusOff: null, kitSoundDispose: null, kitTemperature: null,
@@ -148,11 +158,17 @@ export async function mountTitle({ document: doc = document, window: win = windo
     loadingPresenter, failurePresenter, startupReportControl,
     adoption,
     stopTitleClock,
-    veilUp: () => overlayIsUp(doc),
+    // May boot progress paint the loading veil? Only when the player raised it for a game start. A veil raised
+    // for a screen (mainMenu's opening-screen) belongs to that press: boot progress re-staging it would stop
+    // ui:screenLoadingDone from lowering it when the screen opens.
+    veilUp: () => overlayIsUp(doc) && early.kind() !== OPENING_SCREEN_ID,
     /** The presses made before the game could answer; capture ends here. */
     takeIntents: () => early.take(),
+    /** Settings edits made on the title, once each (the last value wins); capture ends here. */
+    takeSettingsEdits() { settingsLive = false; const list = [...settingsEdits.values()]; settingsEdits.clear(); return list; },
     /** Re-emit them now that the game's listeners exist. */
     replayIntents(list = []) { for (const { name, payload } of list) bus.emit(name, payload); },
+    replaySettingsEdits(list = []) { for (const payload of list) bus.emit('settings:changed', payload); },
   };
 
   // Open the title: the main menu on the stack, the veil down, the dwell started.
