@@ -424,6 +424,11 @@ function offerDraftInner(input) {
     // wave-agnostic and carry no gate.
     if (Number.isInteger(offer.fromWave) && wave < offer.fromWave) continue;
     if (src.ruleset === SWARM_RULESET && !isSwarmRelevantDef(def)) continue;
+    // Row 489 (W-2 2026-12-06): a Line head earned between runs (`lineGate`) is a meta reward,
+    // never a free draft card. Line heads fit an S bay now, so without this the gated heads
+    // would leak onto every Swarm shelf. The draft stays a pure function of its input: it
+    // does not read the meta ledger, so an earned head is bought at the counter, not drafted.
+    if (def.lineGate) continue;
     // Swarm can build a battery of a favourite gun. Gauntlet keeps its variety-focused draft;
     // support modules remain distinct choices instead of stacking the same passive repeatedly.
     const duplicateGun = src.ruleset === SWARM_RULESET && def.slotType === 'weapon';
