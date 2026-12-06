@@ -634,6 +634,20 @@ function syncPauseRunSeed(ctx) {
   paintPauseRunSeed(els.seedText, ctx && ctx.state);
 }
 
+// ---- Tab order: Resume, the verbs top to bottom, then the flight-brief pin; wraps both ways ----
+const pauseVerbButtons = (root) => Array.from(root.querySelectorAll('button'))
+  .filter((b) => b.getAttribute('data-action') != null && !b.hidden);
+/** The sheet's Tab stops in the order the player sees them (not document order: the phone column puts the brief first). */
+export function pauseTabStops(root) {
+  const pins = Array.from(root.querySelectorAll('[role="link"]')).filter((n) => !n.hidden);
+  return [...pauseVerbButtons(root), ...pins];
+}
+let pauseTabRoot = null;
+function onPauseTab(ev) {
+  if (!ev || ev.key !== 'Tab' || ev.ctrlKey || ev.altKey || ev.metaKey || photo || !pauseTabRoot) return;
+  if (trapOverlayTab(pauseTabRoot, ev, { stops: pauseTabStops, step: true }) && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+}
+
 let els = null;
 /** ORRERY: pause is the title's dial held mid-flight (design/frontend/ORRERY.md §6 Pause). */
 let pauseRail = null;
@@ -1184,13 +1198,13 @@ export const pauseScreen = {
     // boxes, words over the world, ONE lit row plate following focus (styles/kit.css §PAUSE). Every
     // verb lives in this single list: an earlier build split four "core" choices from a disclosure
     // labelled Operations, which hid Main Menu and Quit behind a second identically-labelled
-    // Operations row. The list keeps the kit's native roving keyboard model either way.
+    // Operations row. Arrows keep the kit's roving walk; Tab visits every verb (onPauseTab).
     const stage = el('nav', 'dp-frame__col--tight');
     stage.setAttribute('aria-label', coreText('paused'));
     const items = [];
     const handlers = new Map();
     // Deckplate (FRONTEND_PROGRAM Wave 2): verbs are grouped under etched legends and carry a kit
-    // glyph; the order and every label are unchanged, so one roving list still reaches them all.
+    // glyph; the order and every label are unchanged, so Tab and the arrows still reach them all.
     const mk = (label, fn, { primary = false, danger = false, dev = false, current = false, group = null, icon = null, keycap = false, hint = null, keys = null, bank = false } = {}) => {
       const action = 'pause-' + items.length;
       items.push({ label, action, primary, danger, current, group, icon, keycap, hint, keys, bank });
@@ -1384,9 +1398,10 @@ export const pauseScreen = {
     const brief = briefKicker.parentElement;
     if (brief && !phone) { brief.classList.add('orr-brief'); rootEl.appendChild(brief); }
     if (pauseRail) { pauseRail.dispose(); pauseRail = null; }
-    // One stop per group (ORRERY 3.2: an arc carries at most nine): Resume leads, then each group is one
+    // One TICK per group (ORRERY 3.2: an arc carries at most nine): Resume leads, then each group is one
     // tick with its name as the row's legend and its verbs on one line after it. The Hand swings to the row;
-    // within it only the awake verb lights. Up/down steps between rows, left/right along one.
+    // within it only the awake verb lights. Up/down steps between rows, left/right along one. The rail is
+    // the arrows' walk only: Tab visits every verb (onPauseTab).
     // a smaller dial, higher: its lowest tick clears the key strip at every height
     pauseRail = phone ? null : createArcRail({ host: stage, list, frame: rootEl, grouped: true, dense: true, span: 56,
       place: (W, H) => ({ pivot: { x: Math.min(112, Math.max(56, Math.round(W * 0.056))), y: Math.round(H * 0.55) }, re: Math.round(H * 0.3), centerDeg: 90 }) });
@@ -1427,6 +1442,16 @@ export const pauseScreen = {
     foot.appendChild(version);
     rootEl.appendChild(foot);
     rootEl.setAttribute('aria-keyshortcuts', 'Escape');
+
+    // The sheet is a Tab document: every verb is its own stop (the kit's roving list parks all but
+    // one at tabindex -1 and re-parks them on every focus), then the flight-brief pin, wrapping.
+    for (const b of pauseVerbButtons(rootEl)) b.tabIndex = 0;
+    stage.addEventListener('focusin', () => { for (const b of pauseVerbButtons(rootEl)) b.tabIndex = 0; });
+    if (pauseTabRoot !== rootEl) {
+      if (pauseTabRoot && typeof pauseTabRoot.removeEventListener === 'function') pauseTabRoot.removeEventListener('keydown', onPauseTab);
+      rootEl.addEventListener('keydown', onPauseTab);
+      pauseTabRoot = rootEl;
+    }
 
     const bResume = list.querySelector(`[data-action="${resumeAction}"]`);
     els = { bResume, title, stage, briefObjective, briefNext, briefSave, versionText, seedText };
