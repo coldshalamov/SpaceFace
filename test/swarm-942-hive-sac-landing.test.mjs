@@ -71,7 +71,7 @@ function start() {
 
 /** The first pool slot holding (x, z), or -1 — pool slots are cursor-indexed, not count-indexed. */
 function poolAt(engine, x, z) {
-  const px = engine.census().poolLanes.x, pz = engine.census().poolLanes.z;
+  const px = engine._pools.x, pz = engine._pools.z;
   for (let i = 0; i < px.length; i++) {
     if (Math.abs(px[i] - x) < 1e-3 && Math.abs(pz[i] - z) < 1e-3) return i;
   }

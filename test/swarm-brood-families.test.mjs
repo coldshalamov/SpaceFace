@@ -88,7 +88,7 @@ function stepSeconds(engine, state, seconds) {
 function familySlot(engine, familyId) {
   const idx = SWARM_BROOD_FAMILIES.findIndex((f) => f.id === familyId);
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine.view.alive[i] && engine.view.family[i] === idx) return i;
+    if (engine._bodies.alive[i] && engine._bodies.family[i] === idx) return i;
   }
   return -1;
 }
@@ -160,7 +160,7 @@ test('the authored kill laws bind: massOnly, blastOnly, swells and the burst law
   const engine = makeEngine(h);
   engine.prepareWave(h.state.run, 17);
   engine.spawnWave(h.state);
-  const bodies = engine.census().body;
+  const bodies = engine._bodies;
 
   // glassback `massOnly`: direct fire and blasts ping off the shell — only mass kills.
   const gb = familySlot(engine, 'glassback');
@@ -224,27 +224,27 @@ test('spitters lob a marked arc: the marker leads, the splash punishes standing 
   assert.ok(i >= 0, 'wave 3 fields spitters');
   // Isolate this spitter so the splash receipt is exactly its own.
   for (let k = 0; k < SWARM_BROOD_MAX; k++) {
-    if (engine.view.alive[k] && engine.view.family[k] !== engine.view.family[i]) {
+    if (engine._bodies.alive[k] && engine._bodies.family[k] !== engine._bodies.family[i]) {
       engine._killDirectForTest(k, 'terrain');
     }
   }
   for (let k = 0; k < SWARM_BROOD_MAX; k++) {
-    if (engine.view.alive[k] && k !== i) engine._killDirectForTest(k, 'terrain');
+    if (engine._bodies.alive[k] && k !== i) engine._killDirectForTest(k, 'terrain');
   }
   // Inside lob range, cooldown fresh: the very first tick arms the windup and paints the mark.
-  engine.view.px[i] = 120;
-  engine.view.pz[i] = 0;
+  engine._bodies.px[i] = 120;
+  engine._bodies.pz[i] = 0;
   h.state.simTime += DT;
   engine.step(h.state);
-  assert.equal(engine.view.phase[i], BROOD_PHASE_WINDUP, 'the windup arms in range');
-  const markX = engine.view.teleX[i];
-  const markZ = engine.view.teleZ[i];
+  assert.equal(engine._bodies.phase[i], BROOD_PHASE_WINDUP, 'the windup arms in range');
+  const markX = engine._bodies.teleX[i];
+  const markZ = engine._bodies.teleZ[i];
   assert.ok(Number.isFinite(markX) && Number.isFinite(markZ), 'the ground marker exists');
   // The pilot parks ON the marker and eats the splash.
   h.player.pos.x = markX;
   h.player.pos.z = markZ;
   stepSeconds(engine, h.state, BROOD_SPITTER_WINDUP_S + DT);
-  assert.ok(engine.census().lobLanes.alive.some((a) => a === 1), 'the lob is in flight');
+  assert.ok(engine._lobs.alive.some((a) => a === 1), 'the lob is in flight');
   const flightS = Math.sqrt((120 - markX) ** 2 + markZ ** 2) / 95 + 0.2;
   stepSeconds(engine, h.state, flightS);
   const splashed = damage.filter((r) => r.origin && r.origin.id === 'brood_acid');
@@ -262,14 +262,14 @@ test('spitters lob a marked arc: the marker leads, the splash punishes standing 
   h2.state.simTime += BROOD_ATTACK_ARRIVAL_S;
   const j = familySlot(engine2, 'spitter');
   for (let k = 0; k < SWARM_BROOD_MAX; k++) {
-    if (engine2.view.alive[k] && k !== j) engine2._killDirectForTest(k, 'terrain');
+    if (engine2._bodies.alive[k] && k !== j) engine2._killDirectForTest(k, 'terrain');
   }
-  engine2.view.px[j] = 120;
-  engine2.view.pz[j] = 0;
+  engine2._bodies.px[j] = 120;
+  engine2._bodies.pz[j] = 0;
   h2.state.simTime += DT;
   engine2.step(h2.state);
-  const mx = engine2.view.teleX[j];
-  const mz = engine2.view.teleZ[j];
+  const mx = engine2._bodies.teleX[j];
+  const mz = engine2._bodies.teleZ[j];
   h2.player.pos.x = mx + 90; // well outside the 26wu splash
   h2.player.pos.z = mz;
   stepSeconds(engine2, h2.state, BROOD_SPITTER_WINDUP_S + 2.2);
@@ -285,25 +285,25 @@ test('chargers line-telegraph, then dash — and a rock on the pass is their end
   const i = familySlot(engine, 'charger');
   assert.ok(i >= 0, 'wave 7 fields chargers');
   for (let k = 0; k < SWARM_BROOD_MAX; k++) {
-    if (engine.view.alive[k] && k !== i) engine._killDirectForTest(k, 'direct');
+    if (engine._bodies.alive[k] && k !== i) engine._killDirectForTest(k, 'direct');
   } // isolate one tell; the group-level cap is tested separately
-  engine.view.px[i] = 250;
-  engine.view.pz[i] = 0;
+  engine._bodies.px[i] = 250;
+  engine._bodies.pz[i] = 0;
   h.state.simTime += DT;
   engine.step(h.state);
-  assert.equal(engine.view.phase[i], BROOD_PHASE_WINDUP, 'the line draws in range');
-  const lineDir = engine.view.teleDir[i];
+  assert.equal(engine._bodies.phase[i], BROOD_PHASE_WINDUP, 'the line draws in range');
+  const lineDir = engine._bodies.teleDir[i];
   assert.ok(Number.isFinite(lineDir), 'the line telegraph exists');
   // The windup is the dodge budget: the dash only starts after it.
   stepSeconds(engine, h.state, BROOD_CHARGER_WINDUP_S - DT);
-  assert.equal(engine.view.phase[i], BROOD_PHASE_WINDUP, 'still telegraphing');
+  assert.equal(engine._bodies.phase[i], BROOD_PHASE_WINDUP, 'still telegraphing');
   stepSeconds(engine, h.state, DT * 2);
-  assert.equal(engine.view.phase[i], BROOD_PHASE_DASH, 'the pass commits');
-  const speed = Math.sqrt(engine.view.vx[i] ** 2 + engine.view.vz[i] ** 2);
+  assert.equal(engine._bodies.phase[i], BROOD_PHASE_DASH, 'the pass commits');
+  const speed = Math.sqrt(engine._bodies.vx[i] ** 2 + engine._bodies.vz[i] ** 2);
   assert.ok(Math.abs(speed - BROOD_CHARGER_DASH_SPEED) < 1, 'the dash runs at its authored speed');
   // A rock on the line: the pass ends in the rock.
-  const rx = engine.view.px[i] + engine.view.vx[i] * 0.3;
-  const rz = engine.view.pz[i] + engine.view.vz[i] * 0.3;
+  const rx = engine._bodies.px[i] + engine._bodies.vx[i] * 0.3;
+  const rz = engine._bodies.pz[i] + engine._bodies.vz[i] * 0.3;
   const rock = {
     id: 9100, alive: true, type: 'asteroid', collides: true,
     pos: { x: rx, z: rz }, vel: { x: 0, z: 0 }, radius: 22, mass: 99999,
@@ -327,20 +327,20 @@ test('a charger pass that reaches the hull lands once, shoves, and recovers', ()
   assert.ok(i >= 0);
   // Isolate this charger so every slam receipt is its own.
   for (let k = 0; k < SWARM_BROOD_MAX; k++) {
-    if (engine.view.alive[k] && k !== i) engine._killDirectForTest(k, 'terrain');
+    if (engine._bodies.alive[k] && k !== i) engine._killDirectForTest(k, 'terrain');
   }
-  engine.view.px[i] = 40;
-  engine.view.pz[i] = 0;
+  engine._bodies.px[i] = 40;
+  engine._bodies.pz[i] = 0;
   h.state.simTime += DT;
   engine.step(h.state); // arm
   stepSeconds(engine, h.state, BROOD_CHARGER_WINDUP_S + DT); // commit
-  const dashHeading = Math.atan2(0 - engine.view.pz[i], 0 - engine.view.px[i]);
-  assert.ok(Math.abs(dashHeading - engine.view.teleDir[i]) < 1e-4,
+  const dashHeading = Math.atan2(0 - engine._bodies.pz[i], 0 - engine._bodies.px[i]);
+  assert.ok(Math.abs(dashHeading - engine._bodies.teleDir[i]) < 1e-4,
     'the dash runs down the line it drew');
   stepSeconds(engine, h.state, 0.5);
   const slams = damage.filter((r) => r.origin && r.origin.id === 'brood_charger');
   assert.ok(slams.length >= 1, 'the pass damaged the hull');
-  assert.equal(engine.view.phase[i], BROOD_PHASE_RECOVER, 'the pass is spent');
+  assert.equal(engine._bodies.phase[i], BROOD_PHASE_RECOVER, 'the pass is spent');
   const slamCount = slams.length;
   stepSeconds(engine, h.state, 0.3);
   assert.equal(damage.filter((r) => r.origin && r.origin.id === 'brood_charger').length, slamCount,
@@ -356,22 +356,22 @@ test('leechers latch and drag; a wall scrape sheds them', () => {
   const i = familySlot(engine, 'leecher');
   assert.ok(i >= 0, 'wave 11 fields leechers');
   // Onto the hull: the latch.
-  engine.view.px[i] = 8;
-  engine.view.pz[i] = 0;
+  engine._bodies.px[i] = 8;
+  engine._bodies.pz[i] = 0;
   h.player.vel.x = 40;
   h.player.vel.z = 0;
   h.state.simTime += DT;
   engine.step(h.state);
-  assert.equal(engine.view.phase[i], BROOD_PHASE_LATCHED, 'the leecher latched');
-  const gluedX = engine.view.px[i];
+  assert.equal(engine._bodies.phase[i], BROOD_PHASE_LATCHED, 'the leecher latched');
+  const gluedX = engine._bodies.px[i];
   // It rides the hull, not the spot it latched on.
   h.player.pos.x += 30;
   h.state.simTime += DT;
   engine.step(h.state);
-  assert.ok(Math.abs(engine.view.px[i] - gluedX - 30) < 4, 'the leecher rides the host');
+  assert.ok(Math.abs(engine._bodies.px[i] - gluedX - 30) < 4, 'the leecher rides the host');
   // Open space: no shed.
   stepSeconds(engine, h.state, 0.5);
-  assert.equal(engine.view.phase[i], BROOD_PHASE_LATCHED, 'a plain flight does not shed it');
+  assert.equal(engine._bodies.phase[i], BROOD_PHASE_LATCHED, 'a plain flight does not shed it');
   // The shed: scrape a wall fast.
   const rock = {
     id: 9101, alive: true, type: 'asteroid', collides: true,
@@ -379,7 +379,7 @@ test('leechers latch and drag; a wall scrape sheds them', () => {
   };
   h.state.entityIndex.asteroids.push(rock);
   stepSeconds(engine, h.state, DT);
-  assert.equal(engine.view.alive[i], 0, 'the scrape shed it — shedding kills the leecher');
+  assert.equal(engine._bodies.alive[i], 0, 'the scrape shed it — shedding kills the leecher');
   const kills = h.emitted.filter((e) => e.event === 'swarm:broodKills'
     && e.payload.cause === 'collision' && e.payload.wave === 11);
   assert.ok(kills.length >= 1, 'the shed reads as a collision kill');
@@ -399,11 +399,11 @@ test('the whole family set stays deterministic: same seed, identical 10 seconds'
   stepSeconds(a.engine, a.h.state, 10);
   stepSeconds(b.engine, b.h.state, 10);
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    assert.equal(a.engine.view.alive[i], b.engine.view.alive[i]);
-    if (a.engine.view.alive[i]) {
-      assert.equal(a.engine.view.px[i], b.engine.view.px[i]);
-      assert.equal(a.engine.view.pz[i], b.engine.view.pz[i]);
-      assert.equal(a.engine.view.phase[i], b.engine.view.phase[i]);
+    assert.equal(a.engine._bodies.alive[i], b.engine._bodies.alive[i]);
+    if (a.engine._bodies.alive[i]) {
+      assert.equal(a.engine._bodies.px[i], b.engine._bodies.px[i]);
+      assert.equal(a.engine._bodies.pz[i], b.engine._bodies.pz[i]);
+      assert.equal(a.engine._bodies.phase[i], b.engine._bodies.phase[i]);
     }
   }
 });
@@ -427,22 +427,22 @@ test('the renderer speaks the attack language: markers, lines, pools, lobs, fami
   const si = familySlot(engine, 'spitter');
   const ci = familySlot(engine, 'charger');
   for (let k = 0; k < SWARM_BROOD_MAX; k++) {
-    if (engine.view.alive[k] && k !== si && k !== ci) engine._killDirectForTest(k, 'direct');
+    if (engine._bodies.alive[k] && k !== si && k !== ci) engine._killDirectForTest(k, 'direct');
   }
-  engine.view.px[si] = 120; engine.view.pz[si] = 0;
-  engine.view.px[ci] = 240; engine.view.pz[ci] = 0;
+  engine._bodies.px[si] = 120; engine._bodies.pz[si] = 0;
+  engine._bodies.px[ci] = 240; engine._bodies.pz[ci] = 0;
   h.state.simTime += DT;
   engine.step(h.state);
-  assert.equal(engine.view.phase[si], BROOD_PHASE_WINDUP);
+  assert.equal(engine._bodies.phase[si], BROOD_PHASE_WINDUP);
   stepSeconds(engine, h.state, 0.45); // tells enter separately, not all on one frame
-  assert.equal(engine.view.phase[ci], BROOD_PHASE_WINDUP);
+  assert.equal(engine._bodies.phase[ci], BROOD_PHASE_WINDUP);
   pres.update(engine.view, DT, { simTime: 0.1 });
   assert.ok(rings.count >= 1, 'the spitter marker is drawn');
   assert.ok(lines.count >= 1, 'the charger line is drawn');
   assert.equal(lanes.count, lines.count, 'every committed line carries its damage-query lane (packet 02)');
   // The lob lands and leaves its pool: the instruments follow the facts.
-  h.player.pos.x = engine.view.teleX[si];
-  h.player.pos.z = engine.view.teleZ[si];
+  h.player.pos.x = engine._bodies.teleX[si];
+  h.player.pos.z = engine._bodies.teleZ[si];
   stepSeconds(engine, h.state, BROOD_SPITTER_WINDUP_S + 0.1);
   pres.update(engine.view, DT, { simTime: 0.2 });
   assert.ok(lobs.count >= 1, 'the lob in flight is drawn');

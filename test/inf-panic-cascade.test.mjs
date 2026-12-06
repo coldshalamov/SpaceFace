@@ -52,7 +52,7 @@ function fixture(wave = 15) {
   const engine = createBroodEngine({ getState: () => state, bus, fieldList: () => [] });
   engine.prepareWave(state.run, state.run.wave);
   engine.spawnWave(state);
-  return { state, bus, player, engine, bodies: engine.census().body };
+  return { state, bus, player, engine, bodies: engine._bodies };
 }
 
 /** The body's family id — liveFamilyId is indexed by family slot, the body's by family[i]. */

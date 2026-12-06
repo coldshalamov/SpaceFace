@@ -37,7 +37,7 @@ function fixture({ wave = 17 } = {}) {
   combatSys.init({ state, bus, helpers });
   const engine = createBroodEngine({ getState: () => state, bus, fieldList: () => [] });
   engine.prepareWave(state.run, wave); engine.spawnWave(state);
-  const bodies = engine.census().body;
+  const bodies = engine._bodies;
   const remains = () => state.entityList.filter(e => e.alive && e.data?.payloadType === 'brood_remains');
   const familyOf = (i) => bodies.liveFamilyId[bodies.family[i]];
   const firstAlive = (familyId) => {

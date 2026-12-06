@@ -258,7 +258,7 @@ test('S9 / SWARM-TRUTH-1: the Hive pool burns player-side ships standing in it w
   engine.spawnWave(h.state);
   engine.hivePool(40, 0, 10);
   for (let i = 0; i < 30; i++) { h.state.simTime += DT; h.state.tick += 1; engine.step(h.state); }
-  const b = engine.census().body;
+  const b = engine._bodies;
   let slot = -1;
   for (let i = 0; i < b.alive.length; i++) if (b.alive[i]) { slot = i; break; }
   assert.ok(slot >= 0, 'a Brood body exists');

@@ -375,14 +375,14 @@ test('credited Brood deaths report their own positions and shove cells and chain
   assert(brood.census().alive > 2, 'the wave actually materialized');
 
   // Park two cells at known coordinates: one dies, one survives beside it.
-  const bodies = brood.census().body;
+  const bodies = brood._bodies;
   const deadIdx = 0, survivorIdx = 1;
   assert(bodies.alive[deadIdx] === 1 && bodies.alive[survivorIdx] === 1);
   bodies.px[deadIdx] = 100; bodies.pz[deadIdx] = 0;
   bodies.px[survivorIdx] = 160; bodies.pz[survivorIdx] = 0;
   bodies.vx[survivorIdx] = 0; bodies.vz[survivorIdx] = 0;
   // A live chain link beside the death exercises the segment path, not a ship vx.
-  const segs = brood.census().segLanes;
+  const segs = brood._segs;
   segs.alive[0] = 1; segs.alive[1] = 1;
   segs.x[0] = 220; segs.z[0] = 0;
   segs.x[1] = 130; segs.z[1] = 0;
@@ -422,7 +422,7 @@ test('environmental Brood deaths never reach the Domino ledger', () => {
   pick(h, 'legendary_domino');
   goActive(h);
   const brood = broodHarness(h);
-  const bodies = brood.census().body;
+  const bodies = brood._bodies;
   bodies.px[0] = 300; bodies.pz[0] = 0;
   const before = named(h.emitted, 'swarm:broodDeathPositions').length;
   // A blast nobody authored is environmental — credited=false on the kill path.
@@ -483,7 +483,7 @@ test('the Heart gathers the Brood inward relative to an identical unequipped con
   pick(h, 'legendary_graviton_heart');
   goActive(h);
   const brood = broodHarness(h);
-  const bodies = brood.census().body;
+  const bodies = brood._bodies;
   // Park every live cell at the same spot east of the hull so the only difference is the well.
   for (let i = 0; i < bodies.alive.length; i++) {
     if (!bodies.alive[i]) continue;
@@ -513,7 +513,7 @@ test('the Heart gathers the Brood inward relative to an identical unequipped con
   });
   controlBrood.prepareWave(h.state.run, 5);
   controlBrood.spawnWave(h.state);
-  const cb = controlBrood.census().body;
+  const cb = controlBrood._bodies;
   for (let i = 0; i < cb.alive.length; i++) {
     if (!cb.alive[i]) continue;
     cb.px[i] = 520; cb.pz[i] = 0; cb.vx[i] = 0; cb.vz[i] = 0;

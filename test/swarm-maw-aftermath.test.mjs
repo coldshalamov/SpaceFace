@@ -306,7 +306,7 @@ function stepN(engine, state, n) {
 
 test('a thrown boss chunk bowls through the Brood — the room\'s thrown-body law', () => {
   const h = broodFixture({ wave: 6 });
-  const bodies = h.engine.census().body;
+  const bodies = h.engine._bodies;
   const i = firstAlive(bodies);
   assert.ok(i >= 0, 'the wave fields bodies');
   // A chunk crossing the flock at throw speed is a thrown rock under the existing law.
@@ -320,7 +320,7 @@ test('a thrown boss chunk bowls through the Brood — the room\'s thrown-body la
 
 test('a still boss chunk is cover — bodies slide off it, nobody dies on it', () => {
   const h = broodFixture({ wave: 6 });
-  const bodies = h.engine.census().body;
+  const bodies = h.engine._bodies;
   const i = firstAlive(bodies);
   assert.ok(i >= 0);
   const chunk = bossChunk(h.state, 9401, { x: bodies.px[i], z: bodies.pz[i] }, { x: 0, z: 0 });

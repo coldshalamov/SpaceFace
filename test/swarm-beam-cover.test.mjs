@@ -26,7 +26,7 @@ function fixture(t, { cover = true, extraRocks = 0, flight = false } = {}) {
     radius: 12, mass: 50, hull: 100, collides: true, data: { swarmArenaDebris: true } }) : null;
   const engine = sim.registry.get('swarmArena')._brood;
   engine.prepareWave(state.run, 64); engine.spawnWave(state);
-  const b = engine.census().body;
+  const b = engine._bodies;
   const turret = b.alive.findIndex((n, i) => n && b.liveFamilyId[b.family[i]] === 'beam_turret');
   const mite = b.alive.findIndex((n, i) => n && b.liveFamilyId[b.family[i]] === 'mite');
   assert.ok(turret >= 0 && mite >= 0, 'ordinary finite roster supplies both lives');
@@ -36,16 +36,16 @@ function fixture(t, { cover = true, extraRocks = 0, flight = false } = {}) {
   const awards = [], kills = []; bus.on('run:awardRequested', p => awards.push(p));
   bus.on('swarm:broodKills', p => kills.push(p));
   const step = (n = 1) => { for (let i = 0; i < n; i++) { state.tick++; state.simTime += DT; engine.step(state); } };
-  const arm = () => { for (let i = 0; i < 600 && !engine.census().machine.beams; i++) step();
-    assert.equal(engine.census().machine.beams, 1); return engine.census().beamLanes.alive.findIndex(Boolean); };
-  const straight = () => { const beam = arm(); engine.census().beamLanes.a0[beam] = engine.census().beamLanes.a1[beam] = 0; return beam; };
+  const arm = () => { for (let i = 0; i < 600 && !engine._machine().beams; i++) step();
+    assert.equal(engine._machine().beams, 1); return engine._beams.alive.findIndex(Boolean); };
+  const straight = () => { const beam = arm(); engine._beams.a0[beam] = engine._beams.a1[beam] = 0; return beam; };
   return { sim, state, bus, player, rock, engine, b, turret, mite, awards, kills, step, arm, straight };
 }
 
 test('real stone stops the damaging edge and publishes that same clipped reach', t => {
   const h = fixture(t), beam = h.straight(); h.step();
   assert.equal(h.player.hull, 100);
-  assert.equal(h.engine.census().beamLanes.range[beam], 130, 'authored range is not spent by cover');
+  assert.equal(h.engine._beams.range[beam], 130, 'authored range is not spent by cover');
   assert.equal(h.engine.view.beams.find(v => v.state === 1).range, 28);
   assert.equal(h.rock.hull, 100); assert.equal(h.rock.alive, true);
   assert.deepEqual(h.awards, []);
@@ -99,7 +99,7 @@ test('the nearest real surface wins regardless of index order', t => {
 
 test('every live sweep in one tick shares a single cover pass over the stones', t => {
   const stoneReads = (beams) => {
-    const h = fixture(t, { extraRocks: 8 }), b = h.b, pool = h.engine.census().beamLanes, first = h.straight();
+    const h = fixture(t, { extraRocks: 8 }), b = h.b, pool = h.engine._beams, first = h.straight();
     h.sim.spawn({ type: 'asteroid', pos: { x: 45, z: -60 }, vel: { x: 0, z: 0 }, radius: 12, mass: 50, collides: true });
     if (beams === 2) {
       // The attack-slot gate fires one turret at a time; seat the second roster turret's
@@ -137,9 +137,9 @@ test('moving the same rock out of the edge reopens its full reach without a new 
 });
 
 test('pause freezes the sweep and resume observes current physical cover', t => {
-  const h = fixture(t); const beam = h.straight(); h.step(); const elapsed = h.engine.census().beamLanes.t[beam];
+  const h = fixture(t); const beam = h.straight(); h.step(); const elapsed = h.engine._beams.t[beam];
   h.state.mode = 'pause'; h.rock.alive = false; h.step(60);
-  assert.equal(h.player.hull, 100); assert.equal(h.engine.census().beamLanes.t[beam], elapsed);
+  assert.equal(h.player.hull, 100); assert.equal(h.engine._beams.t[beam], elapsed);
   h.state.mode = 'flight'; h.step(); assert.equal(h.player.hull, 78);
 });
 
@@ -154,7 +154,7 @@ test('native registered turret sweep respects the original stone and its physica
         started = true;
         if (moveCover) queuePhysicsImpulse(h.rock, { x: 0, z: 6000 }, { cause: 'test_cover_departure' });
       }
-      if (h.engine.census().machine.beams) {
+      if (h.engine._machine().beams) {
         sawSweep = true;
         if (h.engine.view.beams.some(v => v.state === 1 && v.range < 100)) clipped = true;
       } else if (sawSweep) break;
@@ -181,7 +181,7 @@ test('native pilot strafe and brake enter the stone shadow during the actual win
         if (h.player.pos.z < 30) { h.state.input.moveX = 0; h.state.input.brake = true; stopped = true; }
       }
       h.sim.step(DT);
-      if (h.engine.census().machine.beams) sawSweep = true;
+      if (h.engine._machine().beams) sawSweep = true;
       else if (sawSweep) break;
     }
     assert.equal(sawSweep, true);
@@ -199,7 +199,7 @@ for (const reason of ['turret death', 'run ended', 'fresh wave']) test(`${reason
   if (reason === 'turret death') h.engine._killDirectForTest(h.turret, 'collision');
   else if (reason === 'run ended') h.bus.emit('run:ended', {});
   else { h.engine.prepareWave(h.state.run, 64); h.engine.spawnWave(h.state); }
-  assert.equal(h.engine.census().machine.beams, 0);
+  assert.equal(h.engine._machine().beams, 0);
   assert.equal(h.engine.view.beams.length, 0);
 });
 

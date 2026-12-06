@@ -310,17 +310,17 @@ test('the tendril wave arms the body — the chain trails the head and never tou
 
   const head = addTendrilHead(h);
   tendrilStep(h, 1);
-  assert.equal(h.engine.census().tendril.spawned, true, 'the chain laid behind the head');
+  assert.equal(h.engine._tendril().spawned, true, 'the chain laid behind the head');
   assert.equal(h.engine.view.segAliveCount, TENDRIL_SEG_PER_WORM);
   // The link contract: slot 0 trails the head, every deeper link trails the one ahead.
-  const { lead, alive } = h.engine.census().segLanes;
+  const { lead, alive } = h.engine._segs;
   assert.equal(lead[0], h.engine.view.segLeadHead, 'the first link trails the head');
   assert.equal(lead[3], 2, 'each deeper link trails the one ahead');
 
   // The chain follows: move the head and the constraint keeps the authored spacing.
   head.pos.x -= TENDRIL_SEG_SPACING * 2;
   tendrilStep(h, 3);
-  const { x, z } = h.engine.census().segLanes;
+  const { x, z } = h.engine._segs;
   const dx0 = x[0] - head.pos.x;
   const dz0 = z[0] - head.pos.z;
   const d0 = Math.sqrt(dx0 * dx0 + dz0 * dz0);
@@ -337,7 +337,7 @@ test('the sling counter: a rock severs the weave, a mid-link kill splits the bod
   const h = broodBoot(80);
   addTendrilHead(h);
   tendrilStep(h, 1);
-  const { x, z, alive, lead } = h.engine.census().segLanes;
+  const { x, z, alive, lead } = h.engine._segs;
 
   // A THROWN rock — moving fast relative to the body — kills the link it touches and reads
   // 'collision' (SLUNG), exactly the room law the flock obeys. Small enough to take exactly
@@ -380,7 +380,7 @@ test('the head dying collapses the whole body — the knot comes apart', () => {
   head.alive = false;
   tendrilStep(h, 1);
   assert.equal(h.engine.view.segAliveCount, 0, 'the body died with the head');
-  assert.equal(h.engine.census().tendril.done, true, 'the collapse is terminal for the wave');
+  assert.equal(h.engine._tendril().done, true, 'the collapse is terminal for the wave');
   const kills = h.emitted.filter((e) => e.event === 'swarm:broodKills');
   const collapsed = kills.filter((e) => e.payload.cause === 'direct')
     .reduce((sum, e) => sum + e.payload.count, 0);

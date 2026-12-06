@@ -589,7 +589,7 @@ test('RW-02: blind swarmers steer at the hot bell, not the cold hull', () => {
   engine.prepareWave(state.run, 3);
   engine.spawnWave(state);
   step(8);
-  const bodies = engine.census().body;
+  const bodies = engine._bodies;
   const meanDistance = (point) => {
     let live = 0, sum = 0;
     for (let i = 0; i < bodies.px.length; i += 1) {

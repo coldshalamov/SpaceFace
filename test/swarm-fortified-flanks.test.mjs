@@ -39,7 +39,7 @@ function fixture(t, { seed = 4242, wave = 2, buy = [['kinetic_turret', 'front-ne
 }
 
 function packs(brood) {
-  const b = brood.census().body, rows = [];
+  const b = brood._bodies, rows = [];
   for (let i = 0; i < b.alive.length; i++) if (b.alive[i]) rows.push({ x: b.px[i], z: b.pz[i], life: b.serial[i] });
   return rows;
 }

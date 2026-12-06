@@ -106,7 +106,7 @@ function engine(h) {
 
 // Live brood count for one family — a real buffer read, the renderer's own view.
 function aliveOf(h, familyId) {
-  const b = engine(h).census().body;
+  const b = engine(h)._bodies;
   let n = 0;
   for (let i = 0; i < b.alive.length; i++) {
     if (b.alive[i] && b.liveFamilyId[b.family[i]] === familyId) n++;
@@ -138,9 +138,9 @@ function anchor(h, { x, z, radius = 6, mass = 40, material = 'rock', dynamic = t
 }
 
 function debutPos(h) {
-  const d = engine(h).census().debut;
+  const d = engine(h)._debut();
   if (!d) return null;
-  const b = engine(h).census().body;
+  const b = engine(h)._bodies;
   return { x: b.px[d.slot], z: b.pz[d.slot] };
 }
 
@@ -157,7 +157,7 @@ test('round 3 Spitter: one arrives alone beyond a real throwable; its cohort is 
   const rock = anchor(h, { x: 70, z: 0, radius: 6, mass: 40, debris: true });
   beginWave(h, 3);
   tick(h, 2);
-  const d = engine(h).census().debut;
+  const d = engine(h)._debut();
   assert.ok(d, 'the wave arms and lands its spitter debut');
   assert.equal(d.familyId, 'spitter');
   assert.equal(aliveOf(h, 'spitter'), 1, 'exactly one spitter stands in the room');
@@ -179,7 +179,7 @@ test('round 9 Lantern Cyst: one arrives alone with a lane out; its cohort is owe
   const h = room(SEED, 9);
   beginWave(h, 9);
   tick(h, 2);
-  const d = engine(h).census().debut;
+  const d = engine(h)._debut();
   assert.ok(d, 'the wave arms and lands its cyst debut');
   assert.equal(d.familyId, 'lantern_cyst');
   assert.equal(aliveOf(h, 'lantern_cyst'), 1, 'exactly one cyst stands in the room');
@@ -194,7 +194,7 @@ test('round 11 Leecher: one arrives alone opposite a real scrape surface', () =>
   const rock = anchor(h, { x: 90, z: 0, radius: 12, mass: 600 });
   beginWave(h, 11);
   tick(h, 2);
-  const d = engine(h).census().debut;
+  const d = engine(h)._debut();
   assert.ok(d, 'the wave arms and lands its leecher debut');
   assert.equal(d.familyId, 'leecher');
   assert.equal(aliveOf(h, 'leecher'), 1, 'exactly one leecher stands in the room');
@@ -210,7 +210,7 @@ test('round 13 Glassback: one arrives alone beyond loose mass that can reach it'
   const rock = anchor(h, { x: 75, z: 0, radius: 7, mass: 180 });
   beginWave(h, 13);
   tick(h, 2);
-  const d = engine(h).census().debut;
+  const d = engine(h)._debut();
   assert.ok(d, 'the wave arms and lands its glassback debut');
   assert.equal(d.familyId, 'glassback');
   assert.equal(aliveOf(h, 'glassback'), 1, 'exactly one glassback stands in the room');
@@ -224,7 +224,7 @@ test('round 17 Bellows: one arrives alone with a lane out; its cohort is owed', 
   const h = room(SEED, 17);
   beginWave(h, 17);
   tick(h, 2);
-  const d = engine(h).census().debut;
+  const d = engine(h)._debut();
   assert.ok(d, 'the wave arms and lands its bellows debut');
   assert.equal(d.familyId, 'bellows');
   assert.equal(aliveOf(h, 'bellows'), 1, 'exactly one bellows stands in the room');
@@ -242,7 +242,7 @@ test('kill the debut member: its family follows through the ordinary arrival', (
   const rock = anchor(h, { x: 70, z: 0, radius: 6, mass: 40, debris: true });
   beginWave(h, 3);
   tick(h, 2);
-  const d = engine(h).census().debut;
+  const d = engine(h)._debut();
   assert.ok(d && d.familyId === 'spitter');
   const planned = planCount(SEED, 3, 'spitter');
   assert.ok(planned > 1, 'the wave owes more than the debut member');
@@ -254,7 +254,7 @@ test('kill the debut member: its family follows through the ordinary arrival', (
   h.player.pos.x = 5000;
   h.player.pos.z = 5000;
   tick(h, 60);
-  assert.equal(engine(h).census().debut, null, 'the hold ends on the member\'s death');
+  assert.equal(engine(h)._debut(), null, 'the hold ends on the member\'s death');
   assert.equal(aliveOf(h, 'spitter'), planned - 1,
     'the held share arrived through the same plan — the whole family minus its fallen member');
 });
@@ -264,7 +264,7 @@ test('the ceiling ends the read honestly: the family follows without a kill', ()
   const rock = anchor(h, { x: 70, z: 0, radius: 6, mass: 40, debris: true });
   beginWave(h, 3);
   tick(h, 2);
-  const d = engine(h).census().debut;
+  const d = engine(h)._debut();
   assert.ok(d && d.familyId === 'spitter');
   const planned = planCount(SEED, 3, 'spitter');
   // Walk the pilot far out of reach so the member cannot die early — the ceiling,
@@ -272,7 +272,7 @@ test('the ceiling ends the read honestly: the family follows without a kill', ()
   h.player.pos.x = 5000;
   h.player.pos.z = 5000;
   tick(h, 8 * 60 + 30); // past the authored eight-second ceiling
-  assert.equal(engine(h).census().debut, null, 'the ceiling released the hold');
+  assert.equal(engine(h)._debut(), null, 'the ceiling released the hold');
   assert.equal(aliveOf(h, 'spitter'), planned,
     'the whole family stands — the ceiling admitted the held share');
 });
@@ -285,7 +285,7 @@ test('round 3 with no throwable in reach: the spitter family arrives the ordinar
   const h = room(SEED, 3);
   beginWave(h, 3);
   tick(h, 4);
-  assert.equal(engine(h).census().debut, null, 'no debut is claimed in an unsatisfiable room');
+  assert.equal(engine(h)._debut(), null, 'no debut is claimed in an unsatisfiable room');
   assert.equal(aliveOf(h, 'spitter'), planCount(SEED, 3, 'spitter'),
     'the family fields its whole planned share at the open, exactly as today');
 });
@@ -295,7 +295,7 @@ test('a later round with the same family keeps no debut', () => {
   anchor(h, { x: 70, z: 0, radius: 6, mass: 40, debris: true });
   beginWave(h, 4);
   tick(h, 2);
-  assert.equal(engine(h).census().debut, null, 'round 4 holds no debut — the first appearance passed');
+  assert.equal(engine(h)._debut(), null, 'round 4 holds no debut — the first appearance passed');
   assert.equal(aliveOf(h, 'spitter'), planCount(SEED, 4, 'spitter'),
     'the spitter share floods at the open like every other family');
 });
@@ -323,7 +323,7 @@ test('the held share never leaves the population law: alive plus owed equals the
   assert.ok(view.pendingCount >= 1, 'the held share still reads as owed');
   assert.ok(view.aliveCount + view.pendingCount <= swarmBroodPopulation(11),
     'alive plus owed stays inside the wave\'s planned population');
-  const d = engine(h).census().debut;
+  const d = engine(h)._debut();
   engine(h)._killDirectForTest(d.slot, 'direct');
   h.player.pos.x = 5000;
   h.player.pos.z = 5000;

@@ -164,7 +164,7 @@ test('kinetic turret acquires the nearest live Brood target and physical rock oc
   const brood = arena._brood;
   brood.prepareWave(sim.state.run, 1);
   brood.spawnWave(sim.state);
-  const bodies = brood.census().body;
+  const bodies = brood._bodies;
   const miteFamily = bodies.liveFamilyId.indexOf('mite');
   const targets = [];
   for (let i = 0; i < bodies.alive.length; i++) {
@@ -346,7 +346,7 @@ test('Tesla and projectile contacts damage real Brood lives and pay one receipt 
   const brood = arena._brood;
   brood.prepareWave(sim.state.run, 1);
   brood.spawnWave(sim.state);
-  const bodies = brood.census().body;
+  const bodies = brood._bodies;
   let miteFamily = -1;
   for (let i = 0; i < bodies.liveFamilyId.length; i++) if (bodies.liveFamilyId[i] === 'mite') miteFamily = i;
   assert.ok(miteFamily >= 0, 'the authored Brood mite is live in this wave');
@@ -427,7 +427,7 @@ test('default Rapier projectile sweep chooses nearest collider against Brood wit
   const brood = arena._brood;
   brood.prepareWave(sim.state.run, 1);
   brood.spawnWave(sim.state);
-  const bodies = brood.census().body;
+  const bodies = brood._bodies;
   let miteFamily = -1;
   for (let i = 0; i < bodies.liveFamilyId.length; i++) if (bodies.liveFamilyId[i] === 'mite') miteFamily = i;
   const slots = [];

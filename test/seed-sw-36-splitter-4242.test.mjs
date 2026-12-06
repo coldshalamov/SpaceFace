@@ -57,20 +57,20 @@ function boot(wave) {
 function countFamily(engine, familyIndex) {
   let n = 0;
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine.view.alive[i] && engine.view.family[i] === familyIndex) n += 1;
+    if (engine._bodies.alive[i] && engine._bodies.family[i] === familyIndex) n += 1;
   }
   return n;
 }
 
 function firstFamily(engine, familyIndex) {
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine.view.alive[i] && engine.view.family[i] === familyIndex) return i;
+    if (engine._bodies.alive[i] && engine._bodies.family[i] === familyIndex) return i;
   }
   return -1;
 }
 
 function budget(engine) {
-  return engine.census().alive + engine.view.pendingCount + engine.census().hive.sacBudget + engine.census().splitter.reserve;
+  return engine.census().alive + engine.view.pendingCount + engine._hive().sacBudget + engine._splitter().reserve;
 }
 
 test('the splitter continues the clock and pays its children from the wave budget, seed 4242', () => {
@@ -99,7 +99,7 @@ test('the splitter continues the clock and pays its children from the wave budge
   const miteIndex = SWARM_BROOD_FAMILIES.findIndex((row) => row.id === 'mite');
   const splitters = countFamily(h.engine, splitterIndex);
   assert.ok(splitters > 0, 'wave 21 fields splitters');
-  assert.equal(h.engine.census().splitter.reserve, splitters * 2);
+  assert.equal(h.engine._splitter().reserve, splitters * 2);
   assert.equal(budget(h.engine), swarmBroodPopulation(21));
   assert.ok(h.engine.census().alive <= SWARM_BROOD_MAX);
 
@@ -114,7 +114,7 @@ test('the splitter continues the clock and pays its children from the wave budge
   assert.equal(telegraphs[0].payload.familyId, 'splitter');
   assert.equal(countFamily(h.engine, splitterIndex), splitters - 1);
   assert.equal(countFamily(h.engine, miteIndex), mitesBefore + 3);
-  assert.equal(h.engine.census().splitter.reserve, (splitters * 2) - 2);
+  assert.equal(h.engine._splitter().reserve, (splitters * 2) - 2);
   assert.equal(budget(h.engine), swarmBroodPopulation(21));
   assert.ok(h.engine.census().alive <= SWARM_BROOD_MAX);
   assert.equal(h.state.entityList.length, shipsBefore, 'the split stays brood bodies, not ships');

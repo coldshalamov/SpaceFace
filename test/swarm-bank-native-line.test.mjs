@@ -50,7 +50,7 @@ test('stock Line input can move and release the admitted stone during the first 
       if (i === 170) state.input.actions.tetherCut = true;
       if (i === 171) state.input.actions.tetherCut = false;
       sim.step(1 / 60);
-      const phase = sim.registry.get('swarmArena')._brood.view.phase[0];
+      const phase = sim.registry.get('swarmArena')._brood._bodies.phase[0];
       dash ||= phase === BROOD_PHASE_DASH;
       recovery ||= phase === BROOD_PHASE_RECOVER;
     }
