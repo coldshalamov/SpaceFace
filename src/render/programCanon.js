@@ -14,6 +14,8 @@
 
 import * as THREE from 'three';
 import { protectSharedGpuResource } from './assetResidency.js';
+import { NOCTURNE_GPU_POINTS } from './nocturne/bridge.js';
+import { MATERIAL_ABI_ROLE } from './materialAbi.js';
 
 export const PROGRAM_CANON_VERSION = 1;
 
@@ -482,4 +484,130 @@ export function canonicalProgramsLinked(root) {
     sawAny = true;
   });
   return all && sawAny;
+}
+
+// ---------------------------------------------------------------------------
+// The closed program-key table.
+//
+// Every shader program the game links is a function of (material state x object axes) from
+// `canonicalProgramSpecimenSignature` plus four global terms three bakes into every key: the
+// light census, the directional shadow flag, the tone curve and the fog type. The globals are
+// constants of the session (the pool always seats its two point lights, the rig is two
+// directionals, one hemisphere and two spots, tone mapping and fog type are written once at
+// renderer init), except the directional shadow term, which follows the player's Shadows setting
+// and is therefore enumerated with both values. So the set of programs a need set can ever link is
+// a finite list computed here, headless, from the same functions the runtime uses; the loader
+// compiles exactly this list behind the veil, and a test fails the day a new axis appears.
+
+export const PROGRAM_KEY_INPUTS = Object.freeze({
+  lights: Object.freeze({ directional: 2, hemisphere: 1, point: NOCTURNE_GPU_POINTS, spot: 2 }),
+  tone: 'neutral', // renderer.toneMapping, written once at renderer init
+  fog: 'exp2', // scene.fog is one FogExp2; only colour and density change
+  shadowMapEnabled: true,
+});
+export const PROGRAM_KEY_BUDGET = 40; // I16: 28-40 programs
+
+export const PROGRAM_KEY_KINDS = Object.freeze(['mesh', 'instanced', 'skinned', 'points', 'sprite']);
+const DEPTH_CASTER_KINDS = Object.freeze(['mesh', 'instanced', 'skinned']);
+
+function subjectGeometry(kind, vertexColors) {
+  if (kind === 'points' || kind === 'sprite') {
+    const points = new THREE.BufferGeometry();
+    points.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
+    if (vertexColors) points.setAttribute('color', new THREE.BufferAttribute(new Float32Array(3), 3));
+    return points;
+  }
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  if (vertexColors) {
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 3), 3));
+  }
+  if (kind === 'skinned') {
+    const count = geometry.attributes.position.count;
+    geometry.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(count * 4), 4));
+    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(count * 4), 4));
+  }
+  return geometry;
+}
+
+function subjectMaterial(role, kind, { transparent = false, vertexColors = false } = {}) {
+  if (role === MATERIAL_ABI_ROLE.TRANSPARENT_VFX) {
+    if (kind === 'points') {
+      return new THREE.PointsMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, vertexColors });
+    }
+    if (kind === 'sprite') {
+      return new THREE.SpriteMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    }
+    return new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, vertexColors });
+  }
+  if (kind === 'points' || kind === 'sprite') {
+    throw new Error(`programKeyTable: role "${role}" cannot be a ${kind}; only transparent_vfx is`);
+  }
+  if (role === MATERIAL_ABI_ROLE.GLASS) {
+    return new THREE.MeshPhysicalMaterial({
+      transmission: 0.6, thickness: 0.5, clearcoat: 1, transparent: true, opacity: 0.7, vertexColors,
+    });
+  }
+  return new THREE.MeshStandardMaterial({
+    transparent: transparent || role === MATERIAL_ABI_ROLE.DECAL_DAMAGE,
+    vertexColors: vertexColors || role === MATERIAL_ABI_ROLE.TERRAIN_PLACE,
+  });
+}
+
+function subjectObject(kind, geometry, material) {
+  if (kind === 'instanced') return new THREE.InstancedMesh(geometry, material, 1);
+  if (kind === 'skinned') return new THREE.SkinnedMesh(geometry, material);
+  if (kind === 'points') return new THREE.Points(geometry, material);
+  if (kind === 'sprite') return new THREE.Sprite(material);
+  if (kind === 'mesh') return new THREE.Mesh(geometry, material);
+  throw new Error(`programKeyTable: unknown object kind "${kind}"`);
+}
+
+/**
+ * The key one (material, object) pair links under, with the game's constants and the given
+ * directional shadow flag. Canonicalizes the authored slot set first, exactly as admission does,
+ * and throws on an axis the signature cannot express (BatchedMesh, morph targets) so such a row
+ * cannot hide from the count.
+ */
+export function programKeyFor(material, object, { dirShadow = false } = {}) {
+  canonicalizeAuthoredProgramState(object);
+  const signature = canonicalProgramSpecimenSignature(material, object);
+  if (signature === null) {
+    throw new Error('programKeyFor: this (material, object) pair has an axis the program signature cannot express');
+  }
+  const l = PROGRAM_KEY_INPUTS.lights;
+  return `${signature}|lights=${l.directional}.${l.hemisphere}.${l.point}.${l.spot}`
+    + `|dirShadow=${dirShadow ? 1 : 0}|tone=${PROGRAM_KEY_INPUTS.tone}|fog=${PROGRAM_KEY_INPUTS.fog}`;
+}
+
+/** The depth-pass program a caster links when shadows are on (its own program, no light terms). */
+export function depthProgramKeyFor(object) {
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  const signature = canonicalProgramSpecimenSignature(depth, object);
+  if (signature === null) throw new Error('depthProgramKeyFor: this object has an axis the program signature cannot express');
+  return `depth|${signature}`;
+}
+
+/**
+ * Every program a need set can link under one preset, as a sorted array of unique key strings.
+ * `needSet.entries` rows are `{ role, kind, transparent?, vertexColors? }`. `shadows` is the
+ * directional shadow flag; callers enumerate both values because the Shadows setting can differ
+ * from the tier default. With shadows on, each distinct caster kind also links its depth program.
+ */
+export function programKeyTable(needSet, { shadows }) {
+  const keys = new Set();
+  const casterKinds = new Set();
+  for (const entry of needSet.entries) {
+    const material = subjectMaterial(entry.role, entry.kind, entry);
+    const geometry = subjectGeometry(entry.kind, material.vertexColors === true);
+    const object = subjectObject(entry.kind, geometry, material);
+    keys.add(programKeyFor(material, object, { dirShadow: shadows === true }));
+    if (shadows === true && DEPTH_CASTER_KINDS.includes(entry.kind) && entry.role !== MATERIAL_ABI_ROLE.TRANSPARENT_VFX) {
+      if (!casterKinds.has(entry.kind)) {
+        casterKinds.add(entry.kind);
+        // The depth pass reads position (and skin) only; a vertex-colour hull links the same program.
+        keys.add(depthProgramKeyFor(subjectObject(entry.kind, subjectGeometry(entry.kind, false), material)));
+      }
+    }
+  }
+  return [...keys].sort();
 }
