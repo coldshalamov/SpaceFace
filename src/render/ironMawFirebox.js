@@ -12,7 +12,7 @@ const FURNACE_WIDTH_OF_RADIUS = 0.9;   // diameter, in mouth radii
 const FURNACE_LENGTH_OF_RADIUS = 0.8;  // back from the near edge into the bow
 const FURNACE_DEPTH_OF_RADIUS = 0.2;   // how far the trough walls stand above its floor
 const RIM_ABOVE_DECK_WU = 0.3;         // the floor lies this far over the bow's top deck, so nothing z-fights
-const BOW_BAND_OF_RADIUS = 0.25;
+const BOW_OVERHANG_WU = 1;            // a nose that overhangs the mouth's near edge by up to this much still counts
 const EMISSIVE_BASE = 3.0;
 const LIGHT_ABOVE_RIM_WU = 6;
 const LIGHT_BASE_INTENSITY = 8;
@@ -132,7 +132,7 @@ function buildFirebox(scene) {
   });
   light.intensity = 0;
   return {
-    furnace, light, length, depth, alpha: 0, time: 0,
+    furnace, light, length, width, depth, alpha: 0, time: 0,
     root: null, deckY: 0, meshCount: -1, recountAge: 0,
   };
 }
@@ -146,17 +146,20 @@ function countMeshes(root) {
 }
 
 /**
- * The boss model's deck height at the bow, in the root's local frame: the highest vertex within a quarter
- * radius of the bow (x = hull radius). Nothing else is taken from the model. Null while no geometry exists.
+ * The boss model's deck height under the furnace, in the root's local frame: the highest opaque vertex inside
+ * the furnace's footprint (x from `front - length` to the bow, |z| within half its width). Measuring the whole
+ * footprint, not only the bow tip, keeps the trough on top of the hull where the deck rises behind the tip;
+ * measured at the tip alone it was buried inside the hull and invisible from the gameplay camera (W-2
+ * 2026-12-06). Nothing else is taken from the model. Null while no geometry exists.
  */
-function measureDeckY(root, radius) {
+function measureDeckY(root, front, length, halfWidth) {
   root.updateWorldMatrix(true, true);
   _inv.copy(root.matrixWorld).invert();
   let bowMax = -Infinity;
   let anyMax = -Infinity;
-  const lo = radius * (1 - BOW_BAND_OF_RADIUS);
-  const hi = radius * (1 + BOW_BAND_OF_RADIUS);
-  const halfZ = radius * 0.5;
+  const lo = front - length;
+  const hi = front + BOW_OVERHANG_WU;
+  const halfZ = halfWidth;
   root.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || o.name === FURNACE_NAME) return;
     const attr = o.geometry && o.geometry.attributes && o.geometry.attributes.position;
@@ -194,7 +197,7 @@ export function updateIronMawFirebox(owner, dt = 0.016) {
   const fx = owner._ironMawFirebox || (owner._ironMawFirebox = buildFirebox(owner.scene));
   const boss = fight ? owner.state.entities.get(fight.bossId) : null;
   const meshes = owner._meshes;
-  const root = boss && boss.alive && meshes && typeof meshes.get === 'function' ? meshes.get(boss.id) : null;
+  const root = boss && boss.alive !== false && meshes && typeof meshes.get === 'function' ? meshes.get(boss.id) : null;
   if (!root || typeof root.traverse !== 'function') { detach(fx); return false; }
 
   const mouth = readIronMawMouth(owner.state, _mouth);
@@ -209,12 +212,15 @@ export function updateIronMawFirebox(owner, dt = 0.016) {
   if (fx.root !== root) {
     fx.root = root; fx.meshCount = -1; fx.recountAge = MESH_RECOUNT_S;
   }
-  if (fx.recountAge >= MESH_RECOUNT_S) {
+  // An unmeasured deck (the hull had not loaded at the last look) is checked on every call, not on the game-time
+  // timer: a held or posed world advances no game time, and the furnace must not wait on it. The count of an
+  // empty root is a few nodes. Once measured, the 0.5 s recount only watches for a late hull load.
+  if (fx.recountAge >= MESH_RECOUNT_S || fx.meshCount < 0) {
     fx.recountAge = 0;
     const n = countMeshes(root);
     if (n !== fx.meshCount) {
       fx.meshCount = n;
-      const deck = measureDeckY(root, boss.radius);
+      const deck = measureDeckY(root, spec.centerAhead - spec.radius, fx.length, fx.width * 0.5);
       if (deck == null) { fx.furnace.visible = false; fx.light.intensity = 0; fx.meshCount = -1; return false; }
       fx.deckY = deck;
     }

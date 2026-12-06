@@ -17,6 +17,7 @@ import { describeAuthoredUpgradeQueue, authoredCriticalVisualReadiness } from '/
 import { resetWorldFrame } from '/src/render/worldFrame.js';
 import { liveSwarmIronMaw, readIronMawMouth } from '/src/combat/capitalBossGeometry.js';
 import { IRON_MAW } from '/src/data/encounters/capital-boss/iron-maw.js';
+import { updateIronMawFirebox } from '/src/render/ironMawFirebox.js';
 
 const DT = 1 / 60;
 const PENDING_STATES = new Set(['loading', 'queued', 'compiling-pipelines', 'pending', 'requested', 'decoding', 'staging', 'awaiting-authored-admission', 'authored-prepared']);
@@ -60,8 +61,40 @@ function poseMaw() {
       rec.mawStunUntil = (Number(rec.clock) || 0) + 1e6;
     }
   }
+  // A posed still advances no game time, so the furnace's fade-in would never run: show it at full glow.
+  if (render._ironMawFirebox) render._ironMawFirebox.alpha = 1;
 }
 const drawFollowed = () => { poseMaw(); followShift(); render.drawPreparedFrame(); };
+
+/** Where the live Swarm Iron Maw and its furnace are (WS_VERBOSE diag): fight, boss row, visual root, jaw, furnace
+ *  state and the furnace's projected screen position (NDC, -1..1; |x|,|y| > 1 is off-frame, z > 1 behind). */
+function mawDiag(r) {
+  const st = S.rt.state, fight = liveSwarmIronMaw(st);
+  const boss = fight ? st.entities.get(fight.bossId) : null;
+  const root = boss && render._meshes && typeof render._meshes.get === 'function' ? render._meshes.get(boss.id) : null;
+  const fx = render._ironMawFirebox || null;
+  const r1 = (n) => +Number(n).toFixed(2);
+  let ndc = null;
+  if (fx && fx.furnace.parent && r.camera) {
+    const v = new THREE.Vector3(); fx.furnace.getWorldPosition(v); const w = v.toArray().map(r1);
+    v.project(r.camera); ndc = { x: r1(v.x), y: r1(v.y), z: r1(v.z), world: w };
+  }
+  return {
+    fight: !!fight, mouthOpen: !!readIronMawMouth(st, {}),
+    boss: boss ? { alive: boss.alive, x: r1(boss.pos.x), z: r1(boss.pos.z), radius: boss.radius } : null,
+    root: root ? { visible: root.visible, children: root.children.length, scale: r1(root.scale.x), state: root.userData && root.userData.authoredAssetState, kinds: (() => { const k = {}; root.traverse((o) => { const t = o.isInstancedMesh ? 'instanced' : o.isSkinnedMesh ? 'skinned' : o.isMesh ? (o.material && [].concat(o.material).some((m) => m && m.transparent) ? 'meshTransparent' : 'mesh') : o.isLOD ? 'lod' : o.type; k[t] = (k[t] || 0) + 1; }); return k; })() } : null,
+    fx: fx ? { visible: fx.furnace.visible, parented: !!fx.furnace.parent, alpha: r1(fx.alpha), deckY: r1(fx.deckY), meshes: fx.meshCount, light: r1(fx.light.intensity), local: fx.furnace.position.toArray().map(r1) } : null,
+    ndc,
+    direct: (() => { try { const ok = updateIronMawFirebox(render, 1 / 60); const f = render._ironMawFirebox; return { ok, visible: f && f.furnace.visible, meshes: f && f.meshCount, deckY: f && r1(f.deckY), light: f && r1(f.light.intensity), sameOwner: render._foundrySet ? 'set' : 'noSet', sameState: render.state === st, rsFight: (() => { const rf = liveSwarmIronMaw(render.state); if (!rf) return null; const rb = render.state.entities && render.state.entities.get(rf.bossId); return { bossId: rf.bossId, simBossId: fight && fight.bossId, rb: !!rb, alive: rb && rb.alive, meshesType: typeof (render._meshes && render._meshes.get), root: !!(rb && render._meshes && render._meshes.get && render._meshes.get(rb.id)), mode: render.state.mode }; })() }; } catch (e) { return { err: String(e && e.stack || e).slice(0, 400) }; } })(),
+    deckProbe: root ? (() => { const out = { meshes: 0, withPos: 0, arrays: 0, verts: 0, err: null, maxY: null };
+      try { root.updateWorldMatrix(true, true); const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(); const rel = new THREE.Matrix4(); const v = new THREE.Vector3(); let maxY = -Infinity;
+        root.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || o.name === 'IronMawFurnace') return; out.meshes++; const a = o.geometry && o.geometry.attributes && o.geometry.attributes.position; if (!a) return; out.withPos++; if (a.array || (a.data && a.data.array)) out.arrays++; out.verts += a.count; rel.multiplyMatrices(inv, o.matrixWorld); for (let i = 0; i < Math.min(a.count, 4000); i++) { v.fromBufferAttribute(a, i).applyMatrix4(rel); if (v.y > maxY) maxY = v.y; } });
+        out.maxY = Number.isFinite(maxY) ? r1(maxY) : String(maxY);
+        const bins = {}; root.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || o.name === 'IronMawFurnace') return; const a = o.geometry && o.geometry.attributes && o.geometry.attributes.position; if (!a) return; rel.multiplyMatrices(inv, o.matrixWorld);
+          for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(rel); const b = Math.floor(v.x / 4) * 4; const e = bins[b] || (bins[b] = { top: -Infinity, halfW: 0 }); if (v.y > e.top) e.top = v.y; if (Math.abs(v.z) > e.halfW) e.halfW = Math.abs(v.z); } });
+        out.profile = Object.keys(bins).map(Number).sort((x, y) => x - y).filter((b) => b >= -8).map((b) => `${b}:${r1(bins[b].top)}/${r1(bins[b].halfW)}`).join(' '); } catch (e) { out.err = String(e && e.message || e); } return out; })() : null,
+  };
+}
 
 export const api = {
   /** Boot `spec` (a behaviour-lock manifest entry) with the renderer attached before the run is built. */
@@ -268,7 +301,7 @@ export const api = {
     const r = S.rt.state.render; const t = {}; const m = new Set(); let emis = 0;
     r.scene.traverse((o) => { const st = o.userData && o.userData.authoredAssetState; if (st) t[st] = (t[st] || 0) + 1;
       if (o.isMesh && o.visible && o.material) for (const mm of [].concat(o.material)) { if (!m.has(mm.uuid)) { m.add(mm.uuid); emis += mm.emissiveIntensity || 0; } } });
-    return { envSource: r.renderer ? render._envMapSource : null, states: t, materials: m.size, emis: +emis.toFixed(2), qd: describeAuthoredUpgradeQueue(r.scene) };
+    return { envSource: r.renderer ? render._envMapSource : null, states: t, materials: m.size, emis: +emis.toFixed(2), maw: mawDiag(r), qd: describeAuthoredUpgradeQueue(r.scene) };
   },
 
   /** Read the canvas in the same task as the last draw, plus the draw list. */

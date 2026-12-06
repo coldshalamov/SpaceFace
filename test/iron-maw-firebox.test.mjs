@@ -175,3 +175,37 @@ test('a paused Iron Maw fight keeps its furnace lit and still', () => {
   assert.equal(fx.furnace.material.emissiveIntensity, glow, 'a held world does not pulse the fire');
   assert.equal(fx.light.intensity, lit, 'a held world does not pulse the light');
 });
+
+test('W-2 2026-12-06: where the deck rises behind the bow tip, the furnace sits on the highest deck under it, never buried', () => {
+  const { owner, root } = makeOwner();
+  const spec = IRON_MAW.swarmMouth;
+  const front = spec.centerAhead - spec.radius;
+  // A low prow at the tip and a tall superstructure starting just behind it, both inside the furnace's footprint.
+  root.clear();
+  const prow = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 20), new THREE.MeshStandardMaterial());
+  prow.position.set(front - 2, 0, 0);
+  // The tower stands 10-18 WU behind the tip: inside the 24 WU footprint, outside a bow-tip-only band.
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(8, 30, 20), new THREE.MeshStandardMaterial());
+  tower.position.set(front - 14, 0, 0);
+  // A mast well aft of the footprint is not under the furnace and must not lift it.
+  const mast = new THREE.Mesh(new THREE.BoxGeometry(4, 60, 4), new THREE.MeshStandardMaterial());
+  mast.position.set(front - 40, 0, 0);
+  root.add(prow, tower, mast);
+  root.updateMatrixWorld(true);
+  for (let i = 0; i < 13; i++) updateIronMawFirebox(owner, 1 / 60);
+  const fx = owner._ironMawFirebox;
+  assert.ok(Math.abs(fx.deckY - 15) < 1e-6, `the trough rests on the tower top (15), not the prow (2) nor the aft mast (30): got ${fx.deckY}`);
+});
+
+test('W-2 2026-12-06: a held world (no game time) still attaches the furnace as soon as the hull has loaded', () => {
+  const { owner, root } = makeOwner();
+  const hull = root.children.slice();
+  root.clear();
+  updateIronMawFirebox(owner, 0);
+  assert.equal(owner._ironMawFirebox.furnace.visible, false, 'no hull yet, no furnace');
+  root.add(...hull);
+  root.updateMatrixWorld(true);
+  updateIronMawFirebox(owner, 0);
+  assert.equal(owner._ironMawFirebox.furnace.parent, root, 'the furnace attaches on the next call, with zero game time');
+  assert.ok(Math.abs(owner._ironMawFirebox.deckY - 20) < 1e-6);
+});
