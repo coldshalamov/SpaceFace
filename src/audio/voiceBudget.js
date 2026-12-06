@@ -1,6 +1,6 @@
 // src/audio/voiceBudget.js — per-sound voice caps and the repeated-SFX pitch spread.
 //
-// AUDIO-AUDIT-1. The mixer already owns a global ceiling (MAX_AUDIO_VOICES in audioSystem.js),
+// AUDIO-AUDIT-1. The mixer owns the one global ceiling (MAX_AUDIO_VOICES in audioSystem.js),
 // but a busy Swarm second is not a global-count problem: it is thirty of the SAME gun firing at
 // once, or a rock field taking twenty identical chips. A global cap lets one sound fill the whole
 // budget and pushes every other voice out. These caps are per recipe, so a fight stays legible:
@@ -8,9 +8,6 @@
 //
 // Pure except for the pitch draw, which takes an injectable random so tests are deterministic.
 // Audio is presentation; Math.random is legal here (see src/audio/AGENTS.md).
-
-/** CX-066 simultaneous voice ceiling across one-shot and continuous voices. */
-export const CX066_MAX_SIMULTANEOUS_VOICES = 24;
 
 /** One-shot concurrency caps by voice class. Loops are owned by the global cap instead. */
 export const VOICE_CAPS = Object.freeze({

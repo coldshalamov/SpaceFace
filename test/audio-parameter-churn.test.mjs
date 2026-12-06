@@ -251,24 +251,31 @@ test('a decaying combat sidechain keeps only the two buses it scales awake', () 
   assertBusTargets(rt, expectedBusTargets(settings), 'sidechain fully recovered');
 });
 
-test('a foreign write to the music bus invalidates its cache so settings re-assert', () => {
+// Rewritten under the W2-AUDIO-DUCK-CEILING rule. The old test pinned the stomp: `_duckMusic` wrote
+// musicBus.gain behind `_applySettings`' back and the settings owner then glided it back to full
+// within 50 ms, so the player heard a one-frame blip. Now the duck is a request that
+// `_applySettings` folds into its own target: the duck never writes the AudioParam directly, the
+// target stays ducked across frames, and `expectedBusTargets` holds once the duck expires.
+test('the music duck is a request folded into the settings target, never a direct write', () => {
   const settings = SETTINGS();
   const { host, rt, ctx } = createSettingsHost(audio, settings);
-  rt._duckUntil = 0;
   host._applySettings();
   runFrames(host, ctx, 600);
+  const full = expectedBusTargets(settings).musicBus;
 
   ctx.reset();
-  host._duckMusic(0.8); // ducking writes musicBus.gain behind _applySettings' back
-  const duckWrites = ctx.automation();
-  assert.ok(duckWrites > 0, 'duck must still write the music bus');
+  host._duckMusic(0.8, { source: 'mission' });
+  assert.equal(ctx.automation(), 0, 'the duck itself touches no AudioParam');
+  assert.equal(ctx.calls.cancelScheduledValues, 0, 'and cancels nothing');
 
-  ctx.reset();
-  ctx.currentTime += 1 / 60;
-  host._applySettings();
-  assert.ok(ctx.automation() > 0, 'the settings owner must re-assert the music bus after a foreign write');
+  runFrames(host, ctx, 30);
+  assert.ok(rt.musicBus.gain.scheduled <= full * 0.55, 'the target stays ducked across frames');
+
   runFrames(host, ctx, 600);
-  assertBusTargets(rt, expectedBusTargets(settings), 'after duck + settings re-assert');
+  assertBusTargets(rt, expectedBusTargets(settings), 'after the duck expired');
+  ctx.reset();
+  runFrames(host, ctx, 300);
+  assert.equal(ctx.automation(), 0, 'a released duck returns the mix to zero-work steady state');
 });
 
 // ---------------------------------------------------------------------------------------------

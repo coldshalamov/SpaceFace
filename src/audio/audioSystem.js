@@ -551,9 +551,10 @@ function isPhysicalAudioBus(name) { return name === 'engine' || name === 'ambien
  * all seven every rendered frame. `rt._busGainCache` records the last tuple actually written per
  * bus so an unchanged frame can skip the write; see `_applySettings` for why that is signal-exact.
  *
- * `musicBus.gain` is the one settings-owned param with foreign writers (pause, bullet time, music
- * duck + duck recovery). Each of them drops the cache entry here so the next `_applySettings`
- * re-asserts the settings target exactly as it does today — including stomping the duck.
+ * `musicBus.gain` is the one settings-owned param with foreign writers: pause (`_onPause`) and
+ * bullet time. Each of them drops the cache entry here so the next `_applySettings` re-asserts the
+ * settings target. The music duck is NOT a foreign writer: `_duckMusic` only files a request, and
+ * `_applySettings` folds the live duck into the music target it already writes.
  */
 function invalidateBusGainCache(rt, key) {
   const cache = rt && rt._busGainCache;
@@ -2896,7 +2897,8 @@ export const audio = {
     rt._stateSince = 0;          // wallclock when current music state started
     rt._pendingState = null; rt._pendingSince = 0;
     rt._musicStarted = false;
-    rt._duckUntil = 0;            // wallclock until which musicBus is ducked
+    rt._musicDuckReqs = [];       // live music duck requests {source, gain, endS, endWall}; folded in by _applySettings
+    rt._musicDuckLive = 1;        // smoothed duck level _applySettings multiplies into the music target
     rt._paused = false;           // set by sim:pause, cleared by sim:resume (gate sim-driven audio)
     rt._alarmNext = { lowShield: 0, lowHull: 0 }; // next scheduled beep time (ctx.currentTime)
     rt._alarmFlip = { lowShield: false };
@@ -3330,7 +3332,7 @@ export const audio = {
       this._emitNamedCaption(missionMomentCaption('mission:accepted'));
     });
     bus.on('mission:completed', () => {
-      this._duckMusic();
+      this._duckMusic(undefined, { source: 'mission' });
       this.play('sfx_mission_complete', { gain: 0.8, captionOwned: true });
       this._emitNamedCaption(missionMomentCaption('mission:completed'));
     });
@@ -3407,7 +3409,7 @@ export const audio = {
       this._emitNamedCaption(payoffCaptionForRun(this.state, 'tech:researched', p));
     });
     bus.on('ship:purchased', (p) => {
-      this._duckMusic();
+      this._duckMusic(undefined, { source: 'purchase' });
       this.play('sfx_ship_purchased', { gain: 0.7, captionOwned: true });
       this._emitNamedCaption(payoffCaption('ship:purchased', p));
     });
@@ -3421,7 +3423,7 @@ export const audio = {
       // (DEMO-SWARM-UX-2: 'Six Figures' at Scrap 0 on the first frame).
       if (p && p.announce === false) return;
       const play = () => {
-        this._duckMusic();
+        this._duckMusic(undefined, { source: 'rank' });
         this.play('sfx_achievement_fanfare', { gain: 0.75, captionOwned: true });
         this._emitNamedCaption(payoffCaption('achievement:unlocked', p));
       };
@@ -4570,6 +4572,9 @@ export const audio = {
   _onPause(paused) {
     const rt = this.rt;
     rt._paused = !!paused;
+    // A duck must not survive a pause: the bus goes silent, and resume starts from full level.
+    rt._musicDuckReqs = [];
+    rt._musicDuckLive = 1;
     if (paused) {
       if (rt._threatEar) rt._threatEar.update(this.state, null, false);
       // Sustained combat/work loops ride buses the pause path does not duck — end them and drop
@@ -4773,7 +4778,8 @@ export const audio = {
       ? weightDuckGainForTarget('music', rt._weightDuckEnvelope, nowMs)
       : 1;
     const musicScale = Number.isFinite(mine.musicScale) ? mine.musicScale : 1;
-    const musicTarget = musicSilenced ? 0 : rt._musicBase * musicScale * (rt._bulletTimeMusicMult || 1) * weightDuck * hush * musicPressure * commsDuck * fuelThin;
+    const musicDuck = this._stepMusicDuck(t, nowMs);
+    const musicTarget = musicSilenced ? 0 : rt._musicBase * musicScale * (rt._bulletTimeMusicMult || 1) * weightDuck * hush * musicPressure * commsDuck * fuelThin * musicDuck;
     ramp('music', rt.musicBus.gain, musicTarget, musicSilenced);
     // The mine bus is NOT ramped here: its envelope is the law's enter/retract fade (§9, ≤600 ms
     // in), owned by `_updateMine`. It still inherits master + sfx/ambient sliders through
@@ -5658,7 +5664,7 @@ export const audio = {
 
   _onDiscoveryUnlocked(p) {
     if (!p || !p.sectorId || !p.poiId) return;
-    this._duckMusic(1.1);
+    this._duckMusic(1.1, { source: 'alarm' });
     const rt = this.rt;
     const now = rt && rt.ctx ? rt.ctx.currentTime : Math.max(0, Number(this.state && this.state.simTime) || 0);
     const grid = rt ? this._stuntGridTime(now) : now;
@@ -5958,7 +5964,7 @@ export const audio = {
       });
     }
     if (isCapital && ctx) {
-      this._duckMusic();
+      this._duckMusic(undefined, { source: 'collision' });
       // Breathless beat: the world goes quiet under the delayed explosion so its roar returns
       // against silence — scale reads through the contrast, not the loudness.
       this._triggerHush({ kind: 'capital', pos: p.pos });
@@ -6635,7 +6641,7 @@ export const audio = {
     // Big dramatic explosion at the player's location — use the dedicated heavy recipe, no position
     // (player is always at center, full volume). Duck the music so it hits hard. The death hush
     // drains the world out SLOWLY around the blast, then holds the silence while the wreck tumbles.
-    this._duckMusic(2.0);
+    this._duckMusic(2.0, { source: 'death' });
     this._triggerHush({ kind: 'death' });
     this.play('sfx_player_death', { gain: 1.0, captionOwned: true });
     this._emitNamedCaption(DEATH_CAPTION, { assertive: true });
@@ -7383,7 +7389,6 @@ export const audio = {
     // rt._paused: no sustained world loop may start under a pause/menu veil — every caller's
     // desire flag survives and the sim owner re-arms the loop on resume.
     if (rt._lifecycleSuspended || rt._paused || !ctx || ctx.state !== 'running') return null;
-    if (rt.voices && rt.voices.length >= MAX_AUDIO_VOICES) return null;
     const recipe = AUDIO_RECIPE_BY_ID[recipeId];
     if (!recipe) return null;
     const entity = options.entity || null;
@@ -7409,6 +7414,9 @@ export const audio = {
       att = clamp(1 - (d - D_NEAR) / (D_FAR - D_NEAR), 0, 1); att *= att;
       pan = clamp((position.x - pp.x) / PAN_SPAN, -1, 1);
     }
+    // One admission path: a full mixer evicts its lowest-ranked throwaway one-shot exactly as a
+    // one-shot does; primary, critical and warning voices and every running loop stay put.
+    if (rt.voices && rt.voices.length >= MAX_AUDIO_VOICES && !this._reserveVoiceSlot(false)) return null;
     // Shared-bus reconciliation: loops must hit the same per-bus gains as one-shots
     // (combat slider, ambient sidechain duck, engine bus, etc.). Never bypass onto sfxBus.
     let targetBus = rt.sfxBus;
@@ -7866,7 +7874,6 @@ export const audio = {
     // only starts on the dock edge and the boundary reconcile, so claim the worst
     // disposable slot (the same admission play() gets) rather than letting a crowd of
     // finished one-shot tails silence the station.
-    if (rt.voices && rt.voices.length >= MAX_AUDIO_VOICES && !this._reserveVoiceSlot(false)) return;
     // INST-13: the authored room tone (`station_hum_loop`, bound to `sfx_station_hum`) is the body
     // of the docked bed. `_startLoopVoice` plays that resident sample plus the recipe's live synth
     // layer, routes the pair onto the ambient bus, and releases both together — no bespoke build.
@@ -7921,7 +7928,6 @@ export const audio = {
     let voice = rt.loops.approachHum;
     if (voice && voice._approachFaction !== factionId) { stop(); return; }
     if (!voice) {
-      if (rt.voices && rt.voices.length >= MAX_AUDIO_VOICES && !this._reserveVoiceSlot(false)) return;
       const amp = this._ampFor(AUDIO_RECIPE_BY_ID.sfx_station_hum) || 1;
       voice = this._startLoopVoice('sfx_station_hum', null, APPROACH_HUM_PEAK / amp,
         { busName: 'ambient', rate: APPROACH_HUM_FACTION_RATE[factionId] || 1 });
@@ -7990,7 +7996,6 @@ export const audio = {
     // A different gate (or a recycled id that is now a wormhole) re-voices on the next tick.
     if (voice && (voice._gateId !== plan.gateId || voice.recipeId !== plan.recipeId)) { stop(); return; }
     if (!voice) {
-      if (rt.voices && rt.voices.length >= MAX_AUDIO_VOICES && !this._reserveVoiceSlot(false)) return;
       const recipe = AUDIO_RECIPE_BY_ID[plan.recipeId];
       const amp = this._ampFor(recipe) || 1;
       voice = this._startLoopVoice(plan.recipeId, null, GATE_THROAT_PEAK / amp,
@@ -8755,7 +8760,7 @@ export const audio = {
         playerRelevance: Number.isFinite(opts.playerRelevance) ? opts.playerRelevance : 1,
       });
     }
-    if (opts.duck) this._duckMusic(opts.duckSeconds || 0.8);
+    if (opts.duck) this._duckMusic(opts.duckSeconds || 0.8, { source: 'stinger' });
     if (instrumentOwned) return;
     if (isBombFieldLoopCue(id)) {
       startBombFieldLoop(this, opts);
@@ -8818,17 +8823,64 @@ export const audio = {
     });
   },
 
-  _duckMusic(seconds) {
-    const rt = this.rt; if (!rt.ctx) return;
-    rt._duckUntil = rt.ctx.currentTime + (seconds || 0.8);
-    const t = rt.ctx.currentTime;
+  /**
+   * Ask for the music to sit under a big moment. Files a request only; `_applySettings` is the one
+   * writer of the music level and folds the live duck into its target. A re-fire from the same
+   * source extends the duck and keeps the deeper gain.
+   */
+  _duckMusic(seconds, opts = {}) {
+    const rt = this.rt; if (!rt || !rt.ctx) return;
+    const source = (opts && opts.source) || 'cue';
+    const dur = Math.max(0.05, Number.isFinite(seconds) ? seconds : 0.8);
+    const gain = Number.isFinite(opts && opts.gain) ? clamp(opts.gain, 0.25, 1) : 0.5;
+    const endS = rt.ctx.currentTime + dur;
+    const endWall = this._wallClockMs() + dur * 1000;
+    const reqs = rt._musicDuckReqs || (rt._musicDuckReqs = []);
+    const own = reqs.find((r) => r.source === source);
+    if (own) {
+      own.endS = Math.max(own.endS, endS);
+      own.endWall = Math.max(own.endWall, endWall);
+      own.gain = Math.min(own.gain, gain);
+    } else {
+      reqs.push({ source, gain, endS, endWall });
+      if (reqs.length > 8) reqs.shift();
+    }
     invalidateBusGainCache(rt, 'music');
-    try {
-      rt.musicBus.gain.cancelScheduledValues(t);
-      rt.musicBus.gain.setValueAtTime(Math.max(0.0001, rt.musicBus.gain.value), t);
-      rt.musicBus.gain.linearRampToValueAtTime(
-        Math.max(0.0001, (rt._musicBase || 0.5) * (rt._bulletTimeMusicMult || 1) * 0.5), t + 0.08);
-    } catch (_) {}
+  },
+
+  /** Deepest live music duck request (floored at 0.25), pruning expired ones; 1 when none. */
+  _activeMusicDuck(nowS) {
+    const rt = this.rt;
+    const reqs = rt && rt._musicDuckReqs;
+    if (!reqs || reqs.length === 0) return 1;
+    const wall = this._wallClockMs();
+    let gain = 1;
+    for (let i = reqs.length - 1; i >= 0; i--) {
+      const r = reqs[i];
+      if (nowS >= r.endS || wall >= r.endWall) { reqs.splice(i, 1); continue; }
+      if (r.gain < gain) gain = r.gain;
+    }
+    return Math.max(0.25, gain);
+  },
+
+  /** Attack straight to the requested depth; release exponentially (0.15 s) and snap when close. */
+  _stepMusicDuck(nowS, wallMs) {
+    const rt = this.rt;
+    const target = this._activeMusicDuck(nowS);
+    const lastS = rt._musicDuckLastS, lastW = rt._musicDuckLastWall;
+    rt._musicDuckLastS = nowS; rt._musicDuckLastWall = wallMs;
+    // The audio clock can freeze (suspended context); the wall clock then carries the release.
+    const dt = clamp(Math.max(
+      lastS == null ? 0 : nowS - lastS,
+      lastW == null ? 0 : (wallMs - lastW) / 1000), 0, 0.25);
+    let live = Number.isFinite(rt._musicDuckLive) ? rt._musicDuckLive : 1;
+    if (target <= live) live = target;
+    else {
+      live = target - (target - live) * Math.exp(-dt / 0.15);
+      if (target - live < 0.002) live = target;
+    }
+    rt._musicDuckLive = live;
+    return live;
   },
 
   // ---- adaptive music bed ----
@@ -9998,18 +10050,6 @@ export const audio = {
     this._updateWreckCooling();
     this._updatePressureLayer();
     this._writeMixLedger(now);
-
-    // recover music gain after a duck (skip while paused — _onPause manages the bus)
-    if (!rt._paused && rt._duckUntil && now >= rt._duckUntil && rt.musicBus) {
-      rt._duckUntil = 0;
-      invalidateBusGainCache(rt, 'music');
-      try {
-        rt.musicBus.gain.cancelScheduledValues(now);
-        rt.musicBus.gain.setValueAtTime(Math.max(0.0001, rt.musicBus.gain.value), now);
-        rt.musicBus.gain.linearRampToValueAtTime(
-          Math.max(0.0001, (rt._musicBase || 0.5) * (rt._bulletTimeMusicMult || 1)), now + 0.8);
-      } catch (_) {}
-    }
 
     // Skip the sim-driven work (threat/music recompute, alarms) while paused — the pause menu must
     // be quiet. Voice GC still runs so one-shots finish cleanly; context-resume still runs above.

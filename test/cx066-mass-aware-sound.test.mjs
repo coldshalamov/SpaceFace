@@ -8,7 +8,7 @@
 //    following release speed, and break snap distinct from release.
 // 3. All 5 power signatures: distinct authored structure + real offline DSP PCM rendering and FFT
 //    spectral centroids differing pairwise by >= 15%.
-// 4. Voice caps: <= 24 simultaneous voices (and pooled <= MAX_AUDIO_VOICES) in a busy 30-Wasp
+// 4. Voice caps: pooled <= MAX_AUDIO_VOICES, plus the continuous beds, in a busy 30-Wasp
 //    firefight with impacts, kills, ticking bombs, and all 5 powers active.
 
 import assert from 'node:assert/strict';
@@ -120,7 +120,6 @@ const {
   resolveCollisionCue,
 } = await import('../src/audio/audioSystem.js');
 const {
-  CX066_MAX_SIMULTANEOUS_VOICES,
   PITCH_SPREAD_CENTS,
   VOICE_CAPS,
 } = await import('../src/audio/voiceBudget.js');
@@ -680,13 +679,14 @@ test('CX-066: busy 30-Wasp combat burst stays strictly <= 24 simultaneous voices
 
   console.log(
     `[CX-066 30-Wasp voice budget] peakPool=${peakPoolVoices}/${MAX_AUDIO_VOICES} `
-    + `peakTotal=${peakTotalVoices}/${CX066_MAX_SIMULTANEOUS_VOICES} `
+    + `peakTotal=${peakTotalVoices}/${MAX_AUDIO_VOICES + CONTINUOUS_BEDS} `
     + `fire=${peakFirePerRecipe}/${VOICE_CAPS.fire} hit=${peakHitPerRecipe}/${VOICE_CAPS.hit} `
     + `tick=${peakTickPerRecipe}/${VOICE_CAPS.tick} playerShots=${playerShotsAdmitted}/10`,
   );
 
   assert.ok(peakPoolVoices <= MAX_AUDIO_VOICES, `pooled voices ${peakPoolVoices} exceeded MAX_AUDIO_VOICES (${MAX_AUDIO_VOICES})`);
-  assert.ok(peakTotalVoices <= CX066_MAX_SIMULTANEOUS_VOICES, `total simultaneous voices ${peakTotalVoices} exceeded 24`);
+  assert.ok(peakTotalVoices <= MAX_AUDIO_VOICES + CONTINUOUS_BEDS,
+    `total simultaneous voices ${peakTotalVoices} exceeded ${MAX_AUDIO_VOICES + CONTINUOUS_BEDS}`);
   assert.ok(peakFirePerRecipe <= VOICE_CAPS.fire, `autocannon fire voices ${peakFirePerRecipe} exceeded cap ${VOICE_CAPS.fire}`);
   assert.ok(peakHitPerRecipe <= VOICE_CAPS.hit, `hull hit voices ${peakHitPerRecipe} exceeded cap ${VOICE_CAPS.hit}`);
   assert.ok(peakTickPerRecipe <= VOICE_CAPS.tick, `bomb blink ticks ${peakTickPerRecipe} exceeded cap ${VOICE_CAPS.tick}`);
