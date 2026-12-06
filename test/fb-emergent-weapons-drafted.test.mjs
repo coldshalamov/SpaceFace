@@ -191,12 +191,12 @@ test('FB-021: each card resolves a distinct presentation family and audio recipe
   assert.equal(recipes.size, FOUR.length, 'four cards, four distinct voices');
 });
 
-test('FB-021: the seed-4242 Crucible offers at least one emergent card by wave 12', () => {
+test('FB-021: the seed-4242 Crucible offers at least one emergent card by the wave-10 Bench', () => {
   const h = boot();
-  const offers = openSwarmDraft(h, 12);
+  const offers = openSwarmDraft(h, 10);
   const emergentIds = new Set(FOUR.map((f) => f[1]));
   const emergent = offers.filter((offer) => emergentIds.has(offer.defId) && offer.kind === 'verb');
-  assert.ok(emergent.length >= 1, 'at least one authored emergent card is on the wave-12 shelf');
+  assert.ok(emergent.length >= 1, 'at least one authored emergent card is on the wave-10 Bench shelf (the Bench is the only Swarm armory stop, SWARM_DRAFT_EVERY = 10; no shop after non-Bench rounds, commit d4db73990f7)');
   for (const offer of emergent) {
     const card = CARD_BY_ID.get(offer.id);
     assert.ok(card, `${offer.id} is an authored card, not a generated shelf row`);

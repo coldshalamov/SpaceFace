@@ -269,6 +269,8 @@ test('round four prepares the opening Wasps and the first Choir before deepening
       state, renderer: {}, scene: new THREE.Scene(),
       vf: { build(spec) { attempted.push(spec.data.lootTableId); return new THREE.Group(); } },
       _beginFoundryWaveStockHold() { return hold; },
+      // the body-family ledger is not under test; the real owner calls this inside the try block
+      _noteBodyFamilyWarmed() {},
       _endFoundryWaveStockHold() {
         if (hold.released) return;
         hold.released = true;

@@ -54,6 +54,7 @@ export function fakeDom() {
     // in all but tag name, so model that aggregation instead of making every button look empty.
     let ownText = '';
     Object.defineProperty(node, 'textContent', {
+      configurable: true,
       get() { return ownText + this.children.map((child) => child.textContent).join(''); },
       set(value) { this.children.length = 0; ownText = String(value ?? ''); },
     });

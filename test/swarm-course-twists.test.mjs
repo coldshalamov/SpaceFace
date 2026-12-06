@@ -19,6 +19,7 @@ import { swarmDrops } from '../src/systems/swarmDrops.js';
 import { swarmCourseTwists } from '../src/systems/swarmCourseTwists.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { SWARM_FORGE_PRICE, SWARM_TAP_PRICES } from '../src/data/swarmMods.js';
+import { SWARM_FLOOR_PLANS, SWARM_FLOOR_WALL_GUN_PRICE } from '../src/data/swarmFloor.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { FREIGHT_STRING_COUNT, FREIGHT_LANE_HALF_LENGTH, FREIGHT_SPEED_WU_S, FREIGHT_SPACING_WU } from '../src/systems/freightLane.js';
 import { FOUNDRY_FREIGHT_HALF_LENGTH } from '../src/data/foundryHall.js';
@@ -538,7 +539,9 @@ test('Everything Must Go: ninety seconds at half price on every till, chip on th
     for (const pad of pads) {
       const rec = pad.data.swarmFloorPad;
       if (rec.kind === 'wall_gun') {
-        assert.equal(rec.price, 250, `wall gun at half (${rec.price})`);
+        const spec = SWARM_FLOOR_PLANS.helios_core.wallGuns.find((g) => g.id === rec.padId);
+        assert.equal(rec.price, Math.max(1, Math.floor((spec.price ?? SWARM_FLOOR_WALL_GUN_PRICE) * 0.5)),
+          `wall gun ${rec.padId} at half of its authored price (${rec.price}); foundry-gun-south is authored at 12 (commit 4e1bf5ec68b)`);
       } else if (rec.kind === 'crate') {
         assert.equal(rec.price, 475, `crate at half (${rec.price})`);
       } else if (rec.kind === 'forge') {
