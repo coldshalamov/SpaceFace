@@ -97,10 +97,10 @@ function stepTicks(engine, state, n) {
 
 /** The first live cell of the named family (works for base and late families). */
 function familySlot(engine, familyId) {
-  const idx = engine._bodies.liveFamilyId.indexOf(familyId);
+  const idx = engine.census().body.liveFamilyId.indexOf(familyId);
   if (idx < 0) return -1;
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine._bodies.alive[i] && engine._bodies.family[i] === idx) return i;
+    if (engine.census().body.alive[i] && engine.census().body.family[i] === idx) return i;
   }
   return -1;
 }
@@ -138,13 +138,13 @@ test('spitter: the glob windup speaks once, then each fresh windup speaks again'
   const h = boot({ wave: 3 });
   const { engine, i } = fielded(h, 'spitter', 3);
   for (let k = 0; k < SWARM_BROOD_MAX; k++) {
-    if (engine._bodies.alive[k] && k !== i) engine._killDirectForTest(k, 'terrain');
+    if (engine.census().body.alive[k] && k !== i) engine._killDirectForTest(k, 'terrain');
   }
   h.state.simTime += BROOD_ATTACK_ARRIVAL_S;
-  engine._bodies.px[i] = 80;
-  engine._bodies.pz[i] = 0;
+  engine.census().body.px[i] = 80;
+  engine.census().body.pz[i] = 0;
   stepTicks(engine, h.state, 1);
-  assert.equal(engine._bodies.phase[i], BROOD_PHASE_WINDUP, 'the windup armed');
+  assert.equal(engine.census().body.phase[i], BROOD_PHASE_WINDUP, 'the windup armed');
   assert.equal(telegraphs(h, 'spitter').length, 1, 'one tell per windup');
   assertVerbatim(telegraphs(h, 'spitter')[0].payload, 'spitter');
   // The whole windup plus the lob is still the same instance — no per-tick chorus.
@@ -153,14 +153,14 @@ test('spitter: the glob windup speaks once, then each fresh windup speaks again'
   // Cooldown spent, still in range: the NEXT windup is a new instance and speaks again.
   // The cell is pinned inside lob range so the sim's own drift cannot end the probe early.
   for (let t = 0; t < Math.ceil((BROOD_SPITTER_COOLDOWN_S + 1) / DT); t++) {
-    engine._bodies.px[i] = 200;
-    engine._bodies.pz[i] = 0;
+    engine.census().body.px[i] = 200;
+    engine.census().body.pz[i] = 0;
     h.state.simTime += DT;
     h.state.tick = (h.state.tick || 0) + 1;
     engine.step(h.state);
-    if (!engine._bodies.alive[i]) break;
+    if (!engine.census().body.alive[i]) break;
   }
-  assert.ok(engine._bodies.alive[i], 'the spitter survives its own probe');
+  assert.ok(engine.census().body.alive[i], 'the spitter survives its own probe');
   assert.equal(telegraphs(h, 'spitter').length, 2, 'each windup instance gets its own tell');
 });
 
@@ -168,13 +168,13 @@ test('charger: the committed pass is announced at the line, once', () => {
   const h = boot({ wave: 7 });
   const { engine, i } = fielded(h, 'charger', 7);
   for (let k = 0; k < SWARM_BROOD_MAX; k++) {
-    if (engine._bodies.alive[k] && k !== i) engine._killDirectForTest(k, 'terrain');
+    if (engine.census().body.alive[k] && k !== i) engine._killDirectForTest(k, 'terrain');
   }
   h.state.simTime += BROOD_ATTACK_ARRIVAL_S;
-  engine._bodies.px[i] = 250;
-  engine._bodies.pz[i] = 0;
+  engine.census().body.px[i] = 250;
+  engine.census().body.pz[i] = 0;
   stepTicks(engine, h.state, 1);
-  assert.equal(engine._bodies.phase[i], BROOD_PHASE_WINDUP, 'the line drew');
+  assert.equal(engine.census().body.phase[i], BROOD_PHASE_WINDUP, 'the line drew');
   assert.equal(telegraphs(h, 'charger').length, 1, 'one tell at the commit');
   assertVerbatim(telegraphs(h, 'charger')[0].payload, 'charger');
   // Windup, dash, recover — one instance, one tell.
@@ -186,13 +186,13 @@ test('leecher: the latch speaks the drag the pilot now owns, once', () => {
   const h = boot({ wave: 11 });
   const { engine, i } = fielded(h, 'leecher', 11);
   for (let k = 0; k < SWARM_BROOD_MAX; k++) {
-    if (engine._bodies.alive[k] && k !== i) engine._killDirectForTest(k, 'terrain');
+    if (engine.census().body.alive[k] && k !== i) engine._killDirectForTest(k, 'terrain');
   }
-  engine._bodies.px[i] = 8;
-  engine._bodies.pz[i] = 0;
+  engine.census().body.px[i] = 8;
+  engine.census().body.pz[i] = 0;
   h.player.vel.x = 40;
   stepTicks(engine, h.state, 1);
-  assert.equal(engine._bodies.phase[i], BROOD_PHASE_LATCHED, 'the latch landed');
+  assert.equal(engine.census().body.phase[i], BROOD_PHASE_LATCHED, 'the latch landed');
   assert.equal(telegraphs(h, 'leecher').length, 1, 'one tell at the latch');
   assertVerbatim(telegraphs(h, 'leecher')[0].payload, 'leecher');
   stepTicks(engine, h.state, 30);
@@ -202,17 +202,17 @@ test('leecher: the latch speaks the drag the pilot now owns, once', () => {
 test('lantern cyst: the armed prime speaks once per approach, and a fresh approach re-arms it', () => {
   const h = boot({ wave: 9 });
   const { engine, i } = fielded(h, 'lantern_cyst', 9);
-  engine._bodies.px[i] = 50;
-  engine._bodies.pz[i] = 0;
+  engine.census().body.px[i] = 50;
+  engine.census().body.pz[i] = 0;
   stepTicks(engine, h.state, 2);
   assert.equal(telegraphs(h, 'lantern_cyst').length, 1, 'the glow speaks as the fuse arms');
   assertVerbatim(telegraphs(h, 'lantern_cyst')[0].payload, 'lantern_cyst');
   stepTicks(engine, h.state, 15);
   assert.equal(telegraphs(h, 'lantern_cyst').length, 1, 'a held prime is one tell');
   // Out of range the fuse drops; closing again is a NEW telegraph instance.
-  engine._bodies.px[i] = 400;
+  engine.census().body.px[i] = 400;
   stepTicks(engine, h.state, 2);
-  engine._bodies.px[i] = 50;
+  engine.census().body.px[i] = 50;
   stepTicks(engine, h.state, 2);
   assert.equal(telegraphs(h, 'lantern_cyst').length, 2, 'a fresh approach speaks again');
 });
@@ -230,16 +230,16 @@ test('bellows: the first strike speaks the swell, the detonation adds nothing', 
 test('prime band: remora and ash wisp speak their armed fuses', () => {
   const h = boot({ wave: 43 });
   const { engine, i: remora } = fielded(h, 'remora', 43);
-  engine._bodies.px[remora] = 40;
-  engine._bodies.pz[remora] = 0;
+  engine.census().body.px[remora] = 40;
+  engine.census().body.pz[remora] = 0;
   stepTicks(engine, h.state, 2);
   assert.equal(telegraphs(h, 'remora').length, 1, 'the remora winding up astern speaks');
   assertVerbatim(telegraphs(h, 'remora')[0].payload, 'remora');
 
   const wisp = familySlot(engine, 'ashwisp');
   assert.ok(wisp >= 0, 'wave 43 fields the ash wisp');
-  engine._bodies.px[wisp] = 50;
-  engine._bodies.pz[wisp] = 0;
+  engine.census().body.px[wisp] = 50;
+  engine.census().body.pz[wisp] = 0;
   stepTicks(engine, h.state, 2);
   assert.equal(telegraphs(h, 'ashwisp').length, 1, 'the lit wisp speaks');
   assertVerbatim(telegraphs(h, 'ashwisp')[0].payload, 'ashwisp');
@@ -249,8 +249,8 @@ test('hazard grip: the drift clings once per hold, and only while the drag bites
   const h = boot({ wave: 5 });
   const { engine, i } = fielded(h, 'spore_drift', 5);
   // Parked inside the cloud: no drag, no tell.
-  engine._bodies.px[i] = 10;
-  engine._bodies.pz[i] = 0;
+  engine.census().body.px[i] = 10;
+  engine.census().body.pz[i] = 0;
   stepTicks(engine, h.state, 5);
   assert.equal(telegraphs(h, 'spore_drift').length, 0, 'a still hull inside the haze is not a grip');
   // Moving: the brake bites and the cling speaks — once, however long the hold runs.
@@ -261,10 +261,10 @@ test('hazard grip: the drift clings once per hold, and only while the drag bites
   stepTicks(engine, h.state, 30);
   assert.equal(telegraphs(h, 'spore_drift').length, 1, 'a held grip is still one tell');
   // Clear the radius, then a fresh grip is a new instance.
-  engine._bodies.px[i] = 400;
+  engine.census().body.px[i] = 400;
   h.player.vel.x = 40;
   stepTicks(engine, h.state, 2);
-  engine._bodies.px[i] = 10;
+  engine.census().body.px[i] = 10;
   stepTicks(engine, h.state, 3);
   assert.equal(telegraphs(h, 'spore_drift').length, 2, 'a fresh hold speaks again');
 });
@@ -272,8 +272,8 @@ test('hazard grip: the drift clings once per hold, and only while the drag bites
 test('undertow: the wake-drag speaks at the bite, once per hold', () => {
   const h = boot({ wave: 55 });
   const { engine, i } = fielded(h, 'undertow', 55);
-  engine._bodies.px[i] = 40;
-  engine._bodies.pz[i] = 0;
+  engine.census().body.px[i] = 40;
+  engine.census().body.pz[i] = 0;
   h.player.vel.x = 40;
   stepTicks(engine, h.state, 3);
   assert.equal(telegraphs(h, 'undertow').length, 1, 'the drag speaks as it lands');
@@ -309,13 +309,13 @@ test('a family whose def carries no authored line emits nothing', () => {
   const i = familySlot(engine, 'spitter');
   assert.ok(i >= 0);
   for (let k = 0; k < SWARM_BROOD_MAX; k++) {
-    if (engine._bodies.alive[k] && k !== i) engine._killDirectForTest(k, 'terrain');
+    if (engine.census().body.alive[k] && k !== i) engine._killDirectForTest(k, 'terrain');
   }
   h.state.simTime += BROOD_ATTACK_ARRIVAL_S;
-  engine._bodies.px[i] = 80;
-  engine._bodies.pz[i] = 0;
+  engine.census().body.px[i] = 80;
+  engine.census().body.pz[i] = 0;
   stepTicks(engine, h.state, 5);
-  assert.equal(engine._bodies.phase[i], BROOD_PHASE_WINDUP, 'the windup still armed');
+  assert.equal(engine.census().body.phase[i], BROOD_PHASE_WINDUP, 'the windup still armed');
   assert.equal(telegraphs(h).length, 0, 'no authored line, no tell');
 });
 
@@ -325,15 +325,15 @@ test('families with no real transition never speak: mite, glassback, keelback', 
   for (const id of ['mite', 'glassback', 'keelback']) {
     const i = familySlot(engine, id);
     assert.ok(i >= 0, `wave 55 fields ${id}`);
-    engine._bodies.px[i] = 12;
-    engine._bodies.pz[i] = 0;
+    engine.census().body.px[i] = 12;
+    engine.census().body.pz[i] = 0;
   }
   // The wake eel's wrap IS a real beat now — but only inside its authored reach: parked
   // beyond wrapRange it has no transition to speak.
   const eel = familySlot(engine, 'wake_eel');
   assert.ok(eel >= 0, 'wave 55 fields wake_eel');
-  engine._bodies.px[eel] = 400;
-  engine._bodies.pz[eel] = 0;
+  engine.census().body.px[eel] = 400;
+  engine.census().body.pz[eel] = 0;
   h.player.vel.x = 30;
   stepTicks(engine, h.state, 60);
   for (const id of ['mite', 'glassback', 'wake_eel', 'keelback']) {
@@ -350,8 +350,8 @@ test('end to end: a spitter windup surfaces exactly one alert through the real s
   h.state.simTime += BROOD_ATTACK_ARRIVAL_S;
   const i = familySlot(engine, 'spitter');
   assert.ok(i >= 0);
-  engine._bodies.px[i] = 100;
-  engine._bodies.pz[i] = 0;
+  engine.census().body.px[i] = 100;
+  engine.census().body.pz[i] = 0;
   stepTicks(engine, h.state, 12);
   assert.ok(telegraphs(h, 'spitter').length >= 1, 'the engine really emitted the tell');
   const alerts = h.emitted.filter((e) => e.event === 'alert'

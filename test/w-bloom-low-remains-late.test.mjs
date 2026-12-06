@@ -59,7 +59,7 @@ function fixture({ wave = WAVE } = {}) {
   combatSys.init({ state, bus, helpers });
   const engine = createBroodEngine({ getState: () => state, bus, fieldList: () => [] });
   engine.prepareWave(state.run, wave); engine.spawnWave(state);
-  const bodies = engine._bodies;
+  const bodies = engine.census().body;
   const remains = () => state.entityList.filter((e) => e.alive && e.data?.payloadType === 'brood_remains');
   const remainsOf = (familyId) => remains().filter((e) => e.data.broodRemain.familyId === familyId);
   const familyOf = (i) => bodies.liveFamilyId[bodies.family[i]];
@@ -244,14 +244,14 @@ test('the mother\'s unspent tide dies with her — she spills no bodies at all',
   const h = fixture({ wave: 29 });
   const i = h.firstAlive('brood_mother');
   assert.ok(i >= 0, 'wave 29 fields a brood mother');
-  const reserve0 = h.engine._mother().reserve;
+  const reserve0 = h.engine.census().mother.reserve;
   const left0 = h.bodies.birthLeft[i];
   assert.ok(left0 > 0, 'she was assigned a tide to strand');
   const mitesBefore = h.countFamily('mite');
   h.killIsolated(i, 'direct');
   assert.equal(h.bodies.alive[i], 0);
   assert.equal(h.bodies.birthLeft[i], 0, 'her unspent tide is stranded in the corpse');
-  assert.equal(h.engine._mother().reserve, reserve0 - left0,
+  assert.equal(h.engine.census().mother.reserve, reserve0 - left0,
     'the held share shrinks by exactly her leftover — "unspent", not spilled');
   // The tide she never birthed never appears: stepping her cadence out changes nothing.
   const fam = swarmBroodLateFamily('brood_mother');
@@ -307,13 +307,13 @@ test('the earlier families are unchanged: the six kinds, the two validators, the
   assert.ok(sp >= 0, 'wave 55 fields a splitter');
   const splittersBefore = h.countFamily('splitter');
   const mitesBefore = h.countFamily('mite');
-  const heldBefore = h.engine._splitter().reserve;
+  const heldBefore = h.engine.census().splitter.reserve;
   h.killIsolated(sp, 'direct');
   // The freed slot is lawful reuse: a released mite can hatch straight into it — the
   // observable death is the family count, not the slot byte.
   assert.equal(h.countFamily('splitter'), splittersBefore - 1, 'the splitter died');
   assert.equal(h.countFamily('mite'), mitesBefore + 3, 'the split pays its three mites');
-  assert.equal(h.engine._splitter().reserve, heldBefore - 2, 'the held share is spent');
+  assert.equal(h.engine.census().splitter.reserve, heldBefore - 2, 'the held share is spent');
   assert.equal(h.remainsOf('splitter').length, 0, 'the split is bodies, not a latched remain');
 });
 

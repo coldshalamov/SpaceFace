@@ -165,22 +165,22 @@ function bootBrood({ wave = 1, phase = 'active' } = {}) {
 test('a brood body that kills itself on a rock mid-dash is environmental, not credited', () => {
   const h = bootBrood();
   let slot = -1;
-  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (h.engine._bodies.alive[i]) { slot = i; break; }
+  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (h.engine.census().body.alive[i]) { slot = i; break; }
   assert.ok(slot >= 0, 'the wave spawned brood');
   const rock = {
     id: 9001, alive: true, type: 'asteroid', collides: true,
-    pos: { x: h.engine._bodies.px[slot] + 40, z: h.engine._bodies.pz[slot] },
+    pos: { x: h.engine.census().body.px[slot] + 40, z: h.engine.census().body.pz[slot] },
     vel: { x: 0, z: 0 }, radius: 20, mass: 99999,
   };
   h.state.entityIndex.asteroids.push(rock);
   h.state.entityList.push(rock);
   // The dash is the body's own committed attack steer — nothing the player did.
-  h.engine._bodies.phase[slot] = BROOD_PHASE_DASH;
-  h.engine._bodies.vx[slot] = BROOD_MAX_SPEED;
-  h.engine._bodies.vz[slot] = 0;
+  h.engine.census().body.phase[slot] = BROOD_PHASE_DASH;
+  h.engine.census().body.vx[slot] = BROOD_MAX_SPEED;
+  h.engine.census().body.vz[slot] = 0;
   const before = h.engine.census().alive;
   for (let i = 0; i < 12; i++) {
-    if (h.engine._bodies.alive[slot]) h.engine._bodies.phase[slot] = BROOD_PHASE_DASH;
+    if (h.engine.census().body.alive[slot]) h.engine.census().body.phase[slot] = BROOD_PHASE_DASH;
     h.state.simTime += DT; h.state.tick += 1; h.engine.step(h.state);
   }
   assert.ok(h.engine.census().alive < before, 'the dash slam killed the body');
@@ -197,19 +197,19 @@ test('a brood body that kills itself on a rock mid-dash is environmental, not cr
 test('a rock the player shoved pays its brood kills', () => {
   const h = bootBrood();
   let slot = -1;
-  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (h.engine._bodies.alive[i]) { slot = i; break; }
+  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (h.engine.census().body.alive[i]) { slot = i; break; }
   assert.ok(slot >= 0);
   const rock = {
     id: 9002, alive: true, type: 'asteroid', collides: true,
-    pos: { x: h.engine._bodies.px[slot] + 40, z: h.engine._bodies.pz[slot] },
+    pos: { x: h.engine.census().body.px[slot] + 40, z: h.engine.census().body.pz[slot] },
     vel: { x: 0, z: 0 }, radius: 20, mass: 99999,
   };
   h.state.entityIndex.asteroids.push(rock);
   h.state.entityList.push(rock);
   // The player's last impulse owns this rock — the same stamp a tether release applies.
   recordImpulseProvenance(rock, { actorId: h.player.id, appliedTick: h.state.tick, tag: 'thrown' });
-  h.engine._bodies.vx[slot] = BROOD_MAX_SPEED;
-  h.engine._bodies.vz[slot] = 0;
+  h.engine.census().body.vx[slot] = BROOD_MAX_SPEED;
+  h.engine.census().body.vz[slot] = 0;
   const before = h.engine.census().alive;
   for (let i = 0; i < 12; i++) { h.state.simTime += DT; h.state.tick += 1; h.engine.step(h.state); }
   assert.ok(h.engine.census().alive < before, 'the slam killed the body');

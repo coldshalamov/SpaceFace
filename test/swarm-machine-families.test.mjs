@@ -83,14 +83,14 @@ function spawn(h, engine, wave) {
 }
 
 function familyIndex(engine, id) {
-  return engine._bodies.liveFamilyId.indexOf(id);
+  return engine.census().body.liveFamilyId.indexOf(id);
 }
 
 function slotsOf(engine, id) {
   const idx = familyIndex(engine, id);
   const out = [];
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine._bodies.alive[i] && engine._bodies.family[i] === idx) out.push(i);
+    if (engine.census().body.alive[i] && engine.census().body.family[i] === idx) out.push(i);
   }
   return out;
 }
@@ -177,8 +177,8 @@ test('formation drones ride squad seats and peel into committed dives', () => {
   spawn(h, engine, 30);
   const members = slotsOf(engine, 'formation_drone');
   assert.ok(members.length >= 6, `wave 30 fields a squad (${members.length})`);
-  for (const i of members) assert.ok(h.engine === undefined && engine._bodies.squadId[i] >= 0);
-  assert.equal(engine._machine().squads >= 1, true);
+  for (const i of members) assert.ok(h.engine === undefined && engine.census().body.squadId[i] >= 0);
+  assert.equal(engine.census().machine.squads >= 1, true);
   // The peel: run the room until one member draws its dive line and commits.
   let dashed = false;
   for (let s = 0; s < 20 * 60 && !dashed; s++) {
@@ -186,7 +186,7 @@ test('formation drones ride squad seats and peel into committed dives', () => {
     h.state.tick += 1;
     engine.step(h.state);
     for (const i of members) {
-      if (engine._bodies.alive[i] && engine._bodies.phase[i] === BROOD_PHASE_DASH) dashed = true;
+      if (engine.census().body.alive[i] && engine.census().body.phase[i] === BROOD_PHASE_DASH) dashed = true;
     }
   }
   assert.equal(dashed, true, 'the squad peels a member into a committed pass');
@@ -199,15 +199,15 @@ test('a rooted body stays planted; a sawblade holds cruise and cuts the pack', (
   spawn(h, engine, 45);
   const sentries = slotsOf(engine, 'magnet_sentry');
   assert.ok(sentries.length > 0, 'wave 45 fields sentries');
-  const root = { x: engine._bodies.px[sentries[0]], z: engine._bodies.pz[sentries[0]] };
+  const root = { x: engine.census().body.px[sentries[0]], z: engine.census().body.pz[sentries[0]] };
   stepSeconds(engine, h.state, 4);
-  assert.ok(Math.abs(engine._bodies.px[sentries[0]] - root.x) < 1e-4
-    && Math.abs(engine._bodies.pz[sentries[0]] - root.z) < 1e-4, 'the sentry never leaves its root');
+  assert.ok(Math.abs(engine.census().body.px[sentries[0]] - root.x) < 1e-4
+    && Math.abs(engine.census().body.pz[sentries[0]] - root.z) < 1e-4, 'the sentry never leaves its root');
   const blades = slotsOf(engine, 'sawblade');
   assert.ok(blades.length > 0, 'wave 45 fields sawblades');
   const b = blades[0];
   // Powered blade: it holds its authored cruise instead of settling.
-  const sp = Math.hypot(engine._bodies.vx[b], engine._bodies.vz[b]);
+  const sp = Math.hypot(engine.census().body.vx[b], engine.census().body.vz[b]);
   assert.ok(sp >= 55, `sawblade holds cruise (${sp.toFixed(1)})`);
 });
 
@@ -221,12 +221,12 @@ test('the magnet aura eats a shot that would have flown past', () => {
   // The sentry is rooted — plant it on open ground so the pack can't crowd the lane.
   const sx = 0;
   const sz = -400;
-  engine._bodies.px[s] = sx;
-  engine._bodies.pz[s] = sz;
-  engine._bodies.teleX[s] = sx;
-  engine._bodies.teleZ[s] = sz;
-  engine._bodies.vx[s] = 0;
-  engine._bodies.vz[s] = 0;
+  engine.census().body.px[s] = sx;
+  engine.census().body.pz[s] = sz;
+  engine.census().body.teleX[s] = sx;
+  engine.census().body.teleZ[s] = sz;
+  engine.census().body.vx[s] = 0;
+  engine.census().body.vz[s] = 0;
   // A sweep skimming 20wu off the sentry — outside its 4wu body, inside its 34wu aura.
   const query = engine.queryProjectileHit({ from: { x: sx - 60, z: sz + 20 }, to: { x: sx + 60, z: sz + 20 }, radius: 0 });
   assert.ok(query && query.kind === 'cell' && query.slot === s, 'the aura commits the shot on the sentry');
@@ -244,20 +244,20 @@ test('the linker shields its charge and a thrown body breaks the beam', () => {
   let partner = -1;
   for (let s = 0; s < 10 * 60 && partner < 0; s++) {
     h.state.simTime += DT; h.state.tick += 1; engine.step(h.state);
-    partner = engine._bodies.linkPartner[L];
+    partner = engine.census().body.linkPartner[L];
   }
   assert.ok(partner >= 0, 'the linker finds a charge');
-  assert.equal(engine._bodies.shielded[partner], 1);
+  assert.equal(engine.census().body.shielded[partner], 1);
   // The shield refuses every kill cause.
-  const hpBefore = engine._bodies.hp[partner];
+  const hpBefore = engine.census().body.hp[partner];
   engine._killDirectForTest(partner, 'direct');
-  assert.equal(engine._bodies.alive[partner], 1, 'the shield eats the kill');
-  assert.equal(engine._bodies.hp[partner], hpBefore);
+  assert.equal(engine.census().body.alive[partner], 1, 'the shield eats the kill');
+  assert.equal(engine.census().body.hp[partner], hpBefore);
   // A fast mover through the beam breaks it.
-  addRemain(h, (engine._bodies.px[L] + engine._bodies.px[partner]) / 2,
-    (engine._bodies.pz[L] + engine._bodies.pz[partner]) / 2, 80, 0);
+  addRemain(h, (engine.census().body.px[L] + engine.census().body.px[partner]) / 2,
+    (engine.census().body.pz[L] + engine.census().body.pz[partner]) / 2, 80, 0);
   stepSeconds(engine, h.state, 0.25);
-  assert.equal(engine._bodies.linkPartner[L], -1, 'the beam snaps');
+  assert.equal(engine.census().body.linkPartner[L], -1, 'the beam snaps');
 });
 
 test('the repair drone consumes a remain and mints from the wave reserve', () => {
@@ -266,27 +266,27 @@ test('the repair drone consumes a remain and mints from the wave reserve', () =>
   spawn(h, engine, 40);
   const drones = slotsOf(engine, 'repair_drone');
   assert.ok(drones.length > 0, 'wave 40 fields repair drones');
-  const reserve0 = engine._machine().reserve;
+  const reserve0 = engine.census().machine.reserve;
   assert.ok(reserve0 > 0, 'the wave holds a rebuild budget');
   const d = drones[0];
-  const weldX = engine._bodies.px[d] + 4;
-  const weldZ = engine._bodies.pz[d] + 4;
-  addRemain(h, engine._bodies.px[d] + 4, engine._bodies.pz[d], 0, 0);
+  const weldX = engine.census().body.px[d] + 4;
+  const weldZ = engine.census().body.pz[d] + 4;
+  addRemain(h, engine.census().body.px[d] + 4, engine.census().body.pz[d], 0, 0);
   // The channel: arm, weld, mint. Sawblades roam the same room, so count the yield
   // beside the welder the moment the reserve drops, not the room's whole ledger.
   const yieldIdx = familyIndex(engine, 'formation_drone');
   let spent = false;
   for (let s = 0; s < 8 * 60 && !spent; s++) {
     h.state.simTime += DT; h.state.tick += 1; engine.step(h.state);
-    spent = engine._machine().reserve < reserve0;
+    spent = engine.census().machine.reserve < reserve0;
   }
   assert.equal(spent, true, 'the weld spends the reserve');
   assert.equal(emitted(h).some((e) => e === 'swarm:broodRemainsSpent'), true, 'the remain is spent');
   let minted = false;
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (!engine._bodies.alive[i] || engine._bodies.family[i] !== yieldIdx) continue;
-    const ddx = engine._bodies.px[i] - weldX;
-    const ddz = engine._bodies.pz[i] - weldZ;
+    if (!engine.census().body.alive[i] || engine.census().body.family[i] !== yieldIdx) continue;
+    const ddx = engine.census().body.px[i] - weldX;
+    const ddz = engine.census().body.pz[i] - weldZ;
     if (ddx * ddx + ddz * ddz < 400) minted = true;
   }
   assert.equal(minted, true, 'the mint lands beside the welder inside the population budget');
@@ -301,21 +301,21 @@ test('a second live linker keeps its charge shielded when the first dies', () =>
   assert.ok(linkers.length >= 2 && partner != null);
   const [first, second] = linkers;
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (!engine._bodies.alive[i]) continue;
-    engine._bodies.px[i] = 2000 + i * 200;
-    engine._bodies.pz[i] = 2000;
+    if (!engine.census().body.alive[i]) continue;
+    engine.census().body.px[i] = 2000 + i * 200;
+    engine.census().body.pz[i] = 2000;
   }
   for (const [slot, x] of [[partner, 0], [first, 10], [second, -10]]) {
-    engine._bodies.px[slot] = x; engine._bodies.pz[slot] = -500;
-    engine._bodies.vx[slot] = 0; engine._bodies.vz[slot] = 0;
+    engine.census().body.px[slot] = x; engine.census().body.pz[slot] = -500;
+    engine.census().body.vx[slot] = 0; engine.census().body.vz[slot] = 0;
   }
   stepSeconds(engine, h.state, DT);
-  assert.equal(engine._bodies.linkPartner[first], partner);
-  assert.equal(engine._bodies.linkPartner[second], partner);
+  assert.equal(engine.census().body.linkPartner[first], partner);
+  assert.equal(engine.census().body.linkPartner[second], partner);
   engine._killDirectForTest(first, 'direct');
-  assert.equal(engine._bodies.shielded[partner], 1, 'the surviving link protects the same tick');
+  assert.equal(engine.census().body.shielded[partner], 1, 'the surviving link protects the same tick');
   engine._killDirectForTest(partner, 'direct');
-  assert.equal(engine._bodies.alive[partner], 1);
+  assert.equal(engine.census().body.alive[partner], 1);
 });
 
 test('an assembler cannot consume or mint from a partial cluster at completion', () => {
@@ -325,29 +325,29 @@ test('an assembler cannot consume or mint from a partial cluster at completion',
   const assembler = slotsOf(engine, 'assembler')[0];
   assert.ok(assembler != null);
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (!engine._bodies.alive[i] || i === assembler) continue;
-    engine._bodies.px[i] = 2000 + i * 200; engine._bodies.pz[i] = 2000;
+    if (!engine.census().body.alive[i] || i === assembler) continue;
+    engine.census().body.px[i] = 2000 + i * 200; engine.census().body.pz[i] = 2000;
   }
-  engine._bodies.px[assembler] = 0; engine._bodies.pz[assembler] = -500;
-  engine._bodies.vx[assembler] = 0; engine._bodies.vz[assembler] = 0;
+  engine.census().body.px[assembler] = 0; engine.census().body.pz[assembler] = -500;
+  engine.census().body.vx[assembler] = 0; engine.census().body.vz[assembler] = 0;
   const first = addRemain(h, 4, -500);
   const second = addRemain(h, 8, -500);
-  for (let tick = 0; tick < 600 && engine._bodies.phase[assembler] !== BROOD_PHASE_WINDUP; tick++) {
+  for (let tick = 0; tick < 600 && engine.census().body.phase[assembler] !== BROOD_PHASE_WINDUP; tick++) {
     stepSeconds(engine, h.state, DT);
   }
-  assert.equal(engine._bodies.phase[assembler], BROOD_PHASE_WINDUP);
-  assert.equal(engine._bodies.channelEntity[assembler], first.id);
-  const reserve = engine._machine().reserve;
+  assert.equal(engine.census().body.phase[assembler], BROOD_PHASE_WINDUP);
+  assert.equal(engine.census().body.channelEntity[assembler], first.id);
+  const reserve = engine.census().machine.reserve;
   second.alive = false;
   stepSeconds(engine, h.state, 6);
-  assert.equal(engine._machine().reserve, reserve, 'no partial recipe mints a body');
+  assert.equal(engine.census().machine.reserve, reserve, 'no partial recipe mints a body');
   assert.ok(!h.emitted.some((e) => e.event === 'swarm:broodRemainsSpent' && e.payload.entityId === first.id),
     'the remaining ingredient is not consumed');
   second.alive = true;
-  for (let tick = 0; tick < 900 && engine._machine().reserve === reserve; tick++) {
+  for (let tick = 0; tick < 900 && engine.census().machine.reserve === reserve; tick++) {
     stepSeconds(engine, h.state, DT);
   }
-  assert.equal(engine._machine().reserve, reserve - 1, 'a restored full cluster can mint');
+  assert.equal(engine.census().machine.reserve, reserve - 1, 'a restored full cluster can mint');
   const spent = h.emitted.filter((e) => e.event === 'swarm:broodRemainsSpent').map((e) => e.payload.entityId);
   assert.ok(spent.includes(first.id) && spent.includes(second.id), 'the full recipe is consumed');
 });
@@ -360,12 +360,12 @@ test('the turret winds, sweeps, and the beam cuts the pack it crosses', () => {
   assert.ok(turrets.length > 0, 'wave 64 fields turrets');
   const t = turrets[0];
   // Park the signature in reach and let the clock run.
-  h.player.pos.x = engine._bodies.px[t] + 60;
-  h.player.pos.z = engine._bodies.pz[t];
+  h.player.pos.x = engine.census().body.px[t] + 60;
+  h.player.pos.z = engine.census().body.pz[t];
   let swept = false;
   for (let s = 0; s < 15 * 60 && !swept; s++) {
     h.state.simTime += DT; h.state.tick += 1; engine.step(h.state);
-    if (engine._machine().beams > 0) swept = true;
+    if (engine.census().machine.beams > 0) swept = true;
   }
   assert.equal(swept, true, 'the turret fires a sweep');
 });

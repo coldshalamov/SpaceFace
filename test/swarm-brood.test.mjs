@@ -110,10 +110,10 @@ test('engine census: the cap holds and spawn honours it', () => {
   // tide, the Hive's sac reserve, and the B5 late specialist reserve (exempt only on
   // champion waves). Arrivals plus held reserves plus still-deferred placements equal the
   // population law's count exactly: nothing is silently dropped or invented.
-  const held = engine._splitter().reserve + engine._mother().reserve
-    + engine._hive().sacBudget + engine.view.pendingCount + engine._machine().reserve
-    + engine._reserve().left;
-  assert.ok(engine._reserve().left > 0, 'an ordinary late wave holds a specialist reserve');
+  const held = engine.census().splitter.reserve + engine.census().mother.reserve
+    + engine.census().hive.sacBudget + engine.view.pendingCount + engine.census().machine.reserve
+    + engine.census().reserve.left;
+  assert.ok(engine.census().reserve.left > 0, 'an ordinary late wave holds a specialist reserve');
   assert.equal(spawned + held, swarmBroodPopulation(29));
   assert.ok(engine.census().alive <= SWARM_BROOD_MAX);
   assert.ok(engine.census().alive >= SWARM_BROOD_MIN);
@@ -137,16 +137,16 @@ test('same seed => identical positions tick-over-tick; different seed => a diffe
   stepSeconds(b.engine, b.h.state, 5);
   stepSeconds(c.engine, c.h.state, 5);
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    assert.equal(a.engine._bodies.alive[i], b.engine._bodies.alive[i]);
-    if (a.engine._bodies.alive[i]) {
-      assert.equal(a.engine._bodies.px[i], b.engine._bodies.px[i]);
-      assert.equal(a.engine._bodies.pz[i], b.engine._bodies.pz[i]);
+    assert.equal(a.engine.census().body.alive[i], b.engine.census().body.alive[i]);
+    if (a.engine.census().body.alive[i]) {
+      assert.equal(a.engine.census().body.px[i], b.engine.census().body.px[i]);
+      assert.equal(a.engine.census().body.pz[i], b.engine.census().body.pz[i]);
     }
   }
   let differs = false;
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (a.engine._bodies.alive[i] && c.engine._bodies.alive[i]
-      && a.engine._bodies.px[i] !== c.engine._bodies.px[i]) { differs = true; break; }
+    if (a.engine.census().body.alive[i] && c.engine.census().body.alive[i]
+      && a.engine.census().body.px[i] !== c.engine.census().body.px[i]) { differs = true; break; }
   }
   assert.ok(differs, 'a different seed must produce a different flock');
 });
@@ -171,9 +171,9 @@ test('the Brood feel the field kernel: a well pulls the flock toward its centre'
   // Only bodies that started inside the well's volume can feel it; remember which those are.
   const startedInside = [];
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (!withField.engine._bodies.alive[i]) continue;
-    const dx0 = withField.engine._bodies.px[i] - well.center.x;
-    const dz0 = withField.engine._bodies.pz[i] - well.center.z;
+    if (!withField.engine.census().body.alive[i]) continue;
+    const dx0 = withField.engine.census().body.px[i] - well.center.x;
+    const dz0 = withField.engine.census().body.pz[i] - well.center.z;
     if (dx0 * dx0 + dz0 * dz0 < well.radius * well.radius) startedInside.push(i);
   }
   stepSeconds(withField.engine, withField.h.state, 3);
@@ -182,12 +182,12 @@ test('the Brood feel the field kernel: a well pulls the flock toward its centre'
   let closer = 0;
   let compared = 0;
   for (const i of startedInside) {
-    if (!withField.engine._bodies.alive[i] || !without.engine._bodies.alive[i]) continue;
-    const dx = withField.engine._bodies.px[i] - well.center.x;
-    const dz = withField.engine._bodies.pz[i] - well.center.z;
+    if (!withField.engine.census().body.alive[i] || !without.engine.census().body.alive[i]) continue;
+    const dx = withField.engine.census().body.px[i] - well.center.x;
+    const dz = withField.engine.census().body.pz[i] - well.center.z;
     const dWith = Math.sqrt(dx * dx + dz * dz);
-    const dx2 = without.engine._bodies.px[i] - well.center.x;
-    const dz2 = without.engine._bodies.pz[i] - well.center.z;
+    const dx2 = without.engine.census().body.px[i] - well.center.x;
+    const dz2 = without.engine.census().body.pz[i] - well.center.z;
     const dWithout = Math.sqrt(dx2 * dx2 + dz2 * dz2);
     compared += 1;
     if (dWith < dWithout) closer += 1;
@@ -206,18 +206,18 @@ test('ambient terrain kills still remove brood but cannot mint player score or c
   assert.ok(bodyCount > 0 && bodyCount + engine.view.pendingCount >= SWARM_BROOD_MIN);
   // Park a rock on the first live body.
   let slot = -1;
-  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (engine._bodies.alive[i]) { slot = i; break; }
+  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (engine.census().body.alive[i]) { slot = i; break; }
   assert.ok(slot >= 0);
   const rock = {
     id: 9001, alive: true, type: 'asteroid', collides: true,
-    pos: { x: engine._bodies.px[slot], z: engine._bodies.pz[slot] },
+    pos: { x: engine.census().body.px[slot], z: engine.census().body.pz[slot] },
     vel: { x: 0, z: 0 }, radius: 20, mass: 99999,
   };
   h.state.entityIndex.asteroids.push(rock);
   h.state.entityList.push(rock);
   // Flung: a body driven into the rock far faster than it cruises (a blast, a well, a charge).
-  engine._bodies.vx[slot] = BROOD_MAX_SPEED;
-  engine._bodies.vz[slot] = 0;
+  engine.census().body.vx[slot] = BROOD_MAX_SPEED;
+  engine.census().body.vz[slot] = 0;
   const before = engine.census().alive;
   stepSeconds(engine, h.state, DT);
   assert.ok(engine.census().alive < before, 'bodies on the rock died');
@@ -245,18 +245,18 @@ test('brood die in explosions: the shared blast receipts reach the tier', () => 
   let cx = 0; let cz = 0;
   const liveSlots = [];
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (!engine._bodies.alive[i]) continue;
+    if (!engine.census().body.alive[i]) continue;
     liveSlots.push(i);
   }
-  cx = engine._bodies.px[liveSlots[0]];
-  cz = engine._bodies.pz[liveSlots[0]];
+  cx = engine.census().body.px[liveSlots[0]];
+  cz = engine.census().body.pz[liveSlots[0]];
   // Place one survivor squarely in the shove annulus (between killR and shoveR) so both
   // kill receipts and impulse shove are deterministically exercised under composed packs.
   const farSlot = liveSlots[liveSlots.length - 1];
-  engine._bodies.px[farSlot] = cx + 115;
-  engine._bodies.pz[farSlot] = cz;
-  engine._bodies.vx[farSlot] = 0;
-  engine._bodies.vz[farSlot] = 0;
+  engine.census().body.px[farSlot] = cx + 115;
+  engine.census().body.pz[farSlot] = cz;
+  engine.census().body.vx[farSlot] = 0;
+  engine.census().body.vz[farSlot] = 0;
   const before = engine.census().alive;
   h.bus.emit('charge:detonated', { ownerId: h.player.id, pos: { x: cx, z: cz }, radius: 90, trigger: 'test', hits: [], shoves: [] });
   const after = engine.census().alive;
@@ -268,7 +268,7 @@ test('brood die in explosions: the shared blast receipts reach the tier', () => 
   // Survivors outside the blast were shoved, not left untouched.
   let shoved = 0;
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine._bodies.alive[i] && (engine._bodies.vx[i] !== 0 || engine._bodies.vz[i] !== 0)) shoved += 1;
+    if (engine.census().body.alive[i] && (engine.census().body.vx[i] !== 0 || engine.census().body.vz[i] !== 0)) shoved += 1;
   }
   assert.ok(shoved > 0, 'the blast impulse reached survivors');
 });
@@ -280,10 +280,10 @@ test('thrown bodies plow the pack: a heavy fast mover shreds brood it touches', 
   engine.spawnWave(h.state);
   // A thrown hull: a heavy ship-like body, fast, parked inside the flock's edge.
   let slot = -1;
-  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (engine._bodies.alive[i]) { slot = i; break; }
+  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (engine.census().body.alive[i]) { slot = i; break; }
   const thrown = {
     id: 9002, alive: true, type: 'ship',
-    pos: { x: engine._bodies.px[slot], z: engine._bodies.pz[slot] },
+    pos: { x: engine.census().body.px[slot], z: engine.census().body.pz[slot] },
     vel: { x: 80, z: 0 }, radius: 18, mass: 36000,
   };
   h.state.entityIndex.shipLike.push(thrown);
@@ -302,9 +302,9 @@ test('the rope reaches the tier: a taut fast swing shreds brood crossing the lin
   engine.spawnWave(h.state);
   // Player tether latched to a fast-swinging payload; the line runs through the flock edge.
   let slot = -1;
-  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (engine._bodies.alive[i]) { slot = i; break; }
-  const bx = engine._bodies.px[slot];
-  const bz = engine._bodies.pz[slot];
+  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (engine.census().body.alive[i]) { slot = i; break; }
+  const bx = engine.census().body.px[slot];
+  const bz = engine.census().body.pz[slot];
   h.state.player.tether = {
     active: true, targetId: 9003, phase: 'taut', load: 1,
   };
@@ -328,9 +328,9 @@ test('the engine is a no-op outside a live active swarm flight', () => {
   const engine = makeEngine(h);
   engine.prepareWave(h.state.run, 1);
   engine.spawnWave(h.state);
-  const x = engine._bodies.px[0];
+  const x = engine.census().body.px[0];
   stepSeconds(engine, h.state, 1);
-  assert.equal(engine._bodies.px[0], x, 'draft pause freezes the population');
+  assert.equal(engine.census().body.px[0], x, 'draft pause freezes the population');
   const h2 = boot({ wave: 1 });
   h2.state.run.ruleset = 'authored';
   const engine2 = makeEngine(h2);
@@ -347,16 +347,16 @@ test('kill receipts speak the kill words and pay one credit a mite', () => {
   engine.prepareWave(h.state.run, 1);
   engine.spawnWave(h.state);
   let slot = -1;
-  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (engine._bodies.alive[i]) { slot = i; break; }
-  const x = engine._bodies.px[slot];
-  const z = engine._bodies.pz[slot];
+  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (engine.census().body.alive[i]) { slot = i; break; }
+  const x = engine.census().body.px[slot];
+  const z = engine.census().body.pz[slot];
   const rock = {
     id: 9004, alive: true, type: 'asteroid', collides: true,
     pos: { x, z }, vel: { x: 0, z: 0 }, radius: 20, mass: 99999,
   };
   h.state.entityIndex.asteroids.push(rock);
-  engine._bodies.vx[slot] = BROOD_MAX_SPEED;
-  engine._bodies.vz[slot] = 0;
+  engine.census().body.vx[slot] = BROOD_MAX_SPEED;
+  engine.census().body.vz[slot] = 0;
   stepSeconds(engine, h.state, DT);
   const receipt = h.emitted.find((e) => e.event === 'swarm:broodKills');
   assert.ok(receipt);
@@ -454,7 +454,7 @@ test('the renderer draws the tier from the published arrays: instanced census', 
   assert.ok(mesh.visible);
   // A second draw after deaths keeps the census honest.
   let slot = -1;
-  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (engine._bodies.alive[i]) { slot = i; break; }
+  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (engine.census().body.alive[i]) { slot = i; break; }
   engine._killDirectForTest(slot, 'terrain');
   pres.update(engine.view, DT, { simTime: 0.1 });
   assert.equal(mesh.count, engine.census().alive);
@@ -495,19 +495,19 @@ test('a body steering itself into a still rock slides along it instead of dying'
   engine.prepareWave(h.state.run, 1);
   engine.spawnWave(h.state);
   let slot = -1;
-  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (engine._bodies.alive[i]) { slot = i; break; }
+  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (engine.census().body.alive[i]) { slot = i; break; }
   const rock = {
     id: 9010, alive: true, type: 'asteroid', collides: true,
-    pos: { x: engine._bodies.px[slot] + 21, z: engine._bodies.pz[slot] },
+    pos: { x: engine.census().body.px[slot] + 21, z: engine.census().body.pz[slot] },
     vel: { x: 0, z: 0 }, radius: 20, mass: 99999,
   };
   h.state.entityIndex.asteroids.push(rock);
   h.state.entityList.push(rock);
-  engine._bodies.vx[slot] = 20;
-  engine._bodies.vz[slot] = 0;
+  engine.census().body.vx[slot] = 20;
+  engine.census().body.vz[slot] = 0;
   stepSeconds(engine, h.state, DT * 4);
-  assert.equal(engine._bodies.alive[slot], 1, 'a cruising body is not a kill');
-  assert.ok(Math.hypot(engine._bodies.px[slot] - rock.pos.x, engine._bodies.pz[slot] - rock.pos.z) >= rock.radius,
+  assert.equal(engine.census().body.alive[slot], 1, 'a cruising body is not a kill');
+  assert.ok(Math.hypot(engine.census().body.px[slot] - rock.pos.x, engine.census().body.pz[slot] - rock.pos.z) >= rock.radius,
     'the body was pushed out to the rock face');
   assert.equal(h.emitted.filter((e) => e.event === 'swarm:broodKills' && e.payload.cause === 'terrain').length, 0);
 });

@@ -43,12 +43,12 @@ function fixture(wave) {
     bus: { emit: (type, payload) => busLog.push({ type, payload }) }, fieldList: () => [] });
   engine.prepareWave(state.run, wave);
   engine.spawnWave(state);
-  return { state, engine, busLog, player, bodies: engine._bodies };
+  return { state, engine, busLog, player, bodies: engine.census().body };
 }
 
 /** The staged trio from the engine's own bank record: [[slot, life], ...] filtered live. */
 function bankSlots(h) {
-  const bk = h.engine._bank();
+  const bk = h.engine.census().bank;
   assert.ok(bk, 'the wave staged its bank');
   return bk.slots.filter(([slot, life]) => h.bodies.alive[slot] === 1 && h.bodies.serial[slot] === life);
 }
