@@ -1,9 +1,11 @@
 // M2b EAST frontier cluster — canonical-compatible sector records.
 // Additive only: does not mutate the original 10 authored story sectors.
 // Gate positions use the same bearing rule as sectorAnchors.js (GATE_R=0.82 toward neighbor map cell).
-// Pure data. No Math.random, no runtime deps. One import: the shared 4096-lattice constant.
+// Pure data. No Math.random, no runtime deps. Two imports: the shared 4096-lattice
+// constant and the sector palette classes.
 
 import { FRAME_ORIGIN_QUANTUM_WU as LATTICE_WU } from '../../core/coordinates.js';
+import { SECTOR_PALETTE_CLASSES } from '../sectorPaletteClasses.js';
 
 /** EAST M2b region IDs in stable integration order. */
 export const EAST_SECTOR_IDS = Object.freeze([
@@ -28,29 +30,6 @@ export const EAST_ORIGINS = Object.freeze({
   }),
 });
 
-/** Palette blocks mirrored from SECTOR_PALETTE_CLASSES (no shared import). */
-const PALETTE_FRINGE = Object.freeze({
-  key: 0xffb07a,
-  rim: 0x9875ce,
-  fill: 0xbc91a6,
-  ambient: 0x51435d,
-  fog: 0x090504,
-  fogDensity: 0.00003,
-  nebulaTint: 0x8a1e1e,
-  dust: 0xc15032,
-});
-
-const PALETTE_ANOMALY = Object.freeze({
-  key: 0xc8b6ff,
-  rim: 0x54ffb0,
-  fill: 0x4ddc92,
-  ambient: 0x494760,
-  fog: 0x08050d,
-  fogDensity: 0.00012,
-  nebulaTint: 0x5a1e8a,
-  dust: 0x79ffc8,
-});
-
 /**
  * Canonical-compatible sector cards for the EAST cluster.
  * neighbors include intra-cluster edges + external story-sector stubs for later graph integration.
@@ -67,7 +46,7 @@ export const EAST_SECTORS = Object.freeze([
     position: Object.freeze({ x: 9, y: 3 }),
     worldRadius: 4700,
     paletteClass: 'fringe',
-    palette: PALETTE_FRINGE,
+    palette: SECTOR_PALETTE_CLASSES.fringe,
     trafficPerMin: 4,
     enemyDensity: 0.48,
     enemyLevel: Object.freeze([5, 8]),
@@ -159,7 +138,7 @@ export const EAST_SECTORS = Object.freeze([
     position: Object.freeze({ x: 11, y: 6 }),
     worldRadius: 5000,
     paletteClass: 'fringe',
-    palette: PALETTE_FRINGE,
+    palette: SECTOR_PALETTE_CLASSES.fringe,
     trafficPerMin: 2,
     enemyDensity: 0.62,
     enemyLevel: Object.freeze([7, 11]),
@@ -257,7 +236,7 @@ export const EAST_SECTORS = Object.freeze([
     position: Object.freeze({ x: 12, y: 10 }),
     worldRadius: 5300,
     paletteClass: 'anomaly',
-    palette: PALETTE_ANOMALY,
+    palette: SECTOR_PALETTE_CLASSES.anomaly,
     trafficPerMin: 0,
     enemyDensity: 0.70,
     enemyLevel: Object.freeze([8, 13]),

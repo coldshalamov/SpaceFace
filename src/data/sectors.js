@@ -14,10 +14,11 @@ import { RUUD } from './ruud.js';
 import { SOLSTICE } from './solstice.js';
 import { applyPlanetStateAssignments } from './planetStates.js';
 import { appendPq019FacilityPois } from './heistFacilities.js';
-import { BOLUS_PALETTE, bolusSectorCard } from './theBolus.js';
+import { bolusSectorCard } from './theBolus.js';
 import { appendSectorWonderPois } from './sectorWonders.js';
 import { NOCTURNE_LAYOUTS } from './nocturneLighting.js';
 import { frozenIndex } from './rowIndex.js';
+import { SECTOR_PALETTE_CLASSES } from './sectorPaletteClasses.js';
 // Per ARCHITECTURE §0.8:
 //   dangerTier(s) = clamp(round((1 - s.security) * 5), 0, 5)
 //   wealthIndex(s) = clamp(0.3 + 0.16*tier + 0.10*(1-security), 0.3, 1.6)
@@ -28,28 +29,9 @@ export const STATION_TYPES = ['trade_hub', 'refinery', 'mining', 'fab', 'militar
 export const HAZARD_TYPES  = ['dense_asteroid', 'nebula', 'radiation', 'debris'];
 export const POI_TYPES     = ['beacon', 'derelict', 'cache', 'colony', 'anomaly', 'wormhole', 'wreck'];
 
-export const SECTOR_PALETTE_CLASSES = {
-  // Lacquer & Starlight: warm keys, blue-violet shadows, dark negative space.
-  core: {
-    // Sun-warmed inhabited machinery; cooler reflected light separates its shadow planes.
-    key: 0xffe2bd, rim: 0x82baf0, fill: 0xa3b4dd, ambient: 0x45516f,
-    fog: 0x05070b, fogDensity: 0, nebulaTint: 0x2450a0, dust: 0x8ec0e8,
-  },
-  belt: {
-    key: 0xffd59a, rim: 0x71a4bf, fill: 0xbca58d, ambient: 0x594a52,
-    fog: 0x090705, fogDensity: 0.00002, nebulaTint: 0x8a4a1e, dust: 0xc0793d,
-  },
-  fringe: {
-    key: 0xffb07a, rim: 0x9875ce, fill: 0xbc91a6, ambient: 0x51435d,
-    fog: 0x090504, fogDensity: 0.00003, nebulaTint: 0x8a1e1e, dust: 0xc15032,
-  },
-  anomaly: {
-    key: 0xc8b6ff, rim: 0x54ffb0, fill: 0x4ddc92, ambient: 0x494760,
-    fog: 0x08050d, fogDensity: 0.00012, nebulaTint: 0x5a1e8a, dust: 0x79ffc8,
-  },
-  // Wet interior. Luminance stays inside the palette check; the room goes dark at runtime.
-  viscera: BOLUS_PALETTE,
-};
+// The colour classes live in ./sectorPaletteClasses.js (a leaf, so region files can
+// import them without cycling through this module); re-exported here for every reader.
+export { SECTOR_PALETTE_CLASSES };
 
 // LOOK-05A: a small hot work lamp on a lane prop. A Nocturne descriptor (src/render/nocturne/content.js owns the
 // budget, the reach and the phone skip); `profile: 'ore'` only names the archetype, the explicit light carries the

@@ -208,8 +208,8 @@ test('source is deterministic pure data (no Math.random; one shared-constant imp
   const imports = [...src.matchAll(/^import\s.+from\s+'([^']+)';?$/gm)].map((m) => m[1]);
   assert.deepEqual(
     imports,
-    ['../../core/coordinates.js'],
-    'only the shared 4096-lattice constant may be imported',
+    ['../../core/coordinates.js', '../sectorPaletteClasses.js'],
+    'only the shared lattice constant and the palette leaf may be imported',
   );
   assert.equal(/require\s*\(/.test(src), false, 'no require() allowed');
 });

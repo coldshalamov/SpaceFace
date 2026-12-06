@@ -106,10 +106,10 @@ test('sector cards use existing faction/palette/danger vocabularies', () => {
   for (const sector of NORTH_SECTORS) {
     assert.ok(FACTION_IDS.has(sector.factionId), `${sector.id} faction`);
     assert.ok(PALETTE_KEYS.has(sector.paletteKey), `${sector.id} paletteKey`);
-    assert.deepEqual(
-      { ...sector.palette },
-      { ...SECTOR_PALETTE_CLASSES[sector.paletteKey] },
-      `${sector.id} palette must match live SECTOR_PALETTE_CLASSES`,
+    assert.equal(
+      sector.palette,
+      SECTOR_PALETTE_CLASSES[sector.paletteKey],
+      `${sector.id} palette must be the live SECTOR_PALETTE_CLASSES object for its key`,
     );
     assert.ok(Number.isFinite(sector.security) && sector.security >= 0 && sector.security <= 1);
     assert.ok(Number.isInteger(sector.tier) && sector.tier >= 0);

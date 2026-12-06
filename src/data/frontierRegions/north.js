@@ -13,6 +13,7 @@
 // Gate local XZ use the live bearingGate convention (toward neighbor map node).
 
 import { FRAME_ORIGIN_QUANTUM_WU as LATTICE_WU } from '../../core/coordinates.js';
+import { SECTOR_PALETTE_CLASSES } from '../sectorPaletteClasses.js';
 
 /** Stable ordered sector IDs in this cluster (deterministic scan order). */
 export const NORTH_SECTOR_IDS = Object.freeze([
@@ -28,23 +29,6 @@ const NORTH_ORIGIN_CELLS = Object.freeze({
   sector_haumea_rift: Object.freeze({ x: -3, y: 14 }),
   sector_eris_margin: Object.freeze({ x: 1, y: 14 }),
   sector_phoebe_echo: Object.freeze({ x: 2, y: 18 }),
-});
-
-/** Inline copies of SECTOR_PALETTE_CLASSES (core/belt/fringe/anomaly) — no shared import.
- *  Values mirror sectors.js exactly; the Lacquer & Starlight unification retune applies here too. */
-const NORTH_PALETTE = Object.freeze({
-  belt: Object.freeze({
-    key: 0xffd59a, rim: 0x71a4bf, fill: 0xbca58d, ambient: 0x594a52,
-    fog: 0x090705, fogDensity: 0.00002, nebulaTint: 0x8a4a1e, dust: 0xc0793d,
-  }),
-  fringe: Object.freeze({
-    key: 0xffb07a, rim: 0x9875ce, fill: 0xbc91a6, ambient: 0x51435d,
-    fog: 0x090504, fogDensity: 0.00003, nebulaTint: 0x8a1e1e, dust: 0xc15032,
-  }),
-  anomaly: Object.freeze({
-    key: 0xc8b6ff, rim: 0x54ffb0, fill: 0x4ddc92, ambient: 0x494760,
-    fog: 0x08050d, fogDensity: 0.00012, nebulaTint: 0x5a1e8a, dust: 0x79ffc8,
-  }),
 });
 
 /**
@@ -85,7 +69,7 @@ export const NORTH_SECTORS = Object.freeze([
     position: Object.freeze({ ...NORTH_ORIGIN_CELLS.sector_rhea_cinder }),
     worldRadius: 5000,
     paletteKey: 'belt',
-    palette: NORTH_PALETTE.belt,
+    palette: SECTOR_PALETTE_CLASSES.belt,
     trafficPerMin: 2,
     enemyDensity: 0.55,
     enemyLevel: Object.freeze([6, 10]),
@@ -170,7 +154,7 @@ export const NORTH_SECTORS = Object.freeze([
     position: Object.freeze({ ...NORTH_ORIGIN_CELLS.sector_haumea_rift }),
     worldRadius: 5100,
     paletteKey: 'fringe',
-    palette: NORTH_PALETTE.fringe,
+    palette: SECTOR_PALETTE_CLASSES.fringe,
     trafficPerMin: 3,
     enemyDensity: 0.48,
     enemyLevel: Object.freeze([6, 11]),
@@ -257,7 +241,7 @@ export const NORTH_SECTORS = Object.freeze([
     position: Object.freeze({ ...NORTH_ORIGIN_CELLS.sector_eris_margin }),
     worldRadius: 5200,
     paletteKey: 'fringe',
-    palette: NORTH_PALETTE.fringe,
+    palette: SECTOR_PALETTE_CLASSES.fringe,
     trafficPerMin: 1,
     enemyDensity: 0.62,
     enemyLevel: Object.freeze([7, 12]),
@@ -364,7 +348,7 @@ export const NORTH_SECTORS = Object.freeze([
     position: Object.freeze({ ...NORTH_ORIGIN_CELLS.sector_phoebe_echo }),
     worldRadius: 5500,
     paletteKey: 'anomaly',
-    palette: NORTH_PALETTE.anomaly,
+    palette: SECTOR_PALETTE_CLASSES.anomaly,
     trafficPerMin: 0,
     enemyDensity: 0.75,
     enemyLevel: Object.freeze([9, 14]),

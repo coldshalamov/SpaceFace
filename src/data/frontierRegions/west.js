@@ -9,6 +9,7 @@
 //   * Canonical-compatible sector cards + local anchors + named zones.
 
 import { FRAME_ORIGIN_QUANTUM_WU as LATTICE_WU } from '../../core/coordinates.js';
+import { SECTOR_PALETTE_CLASSES } from '../sectorPaletteClasses.js';
 
 /** Stable WEST region IDs in deterministic order. */
 export const WEST_REGION_IDS = Object.freeze([
@@ -24,26 +25,6 @@ const WEST_ORIGIN_CELLS = Object.freeze({
   sector_hyperion_cut: Object.freeze({ x: -7, y: 0 }),
   sector_kepler_scar: Object.freeze({ x: -11, y: 7 }),
   sector_orcus_shadow: Object.freeze({ x: -10, y: 11 }),
-});
-
-// Inlined from sectors.js SECTOR_PALETTE_CLASSES — existing vocab only, no import.
-const PALETTE = Object.freeze({
-  core: Object.freeze({
-    key: 0xffe2bd, rim: 0x82baf0, fill: 0xa3b4dd, ambient: 0x45516f,
-    fog: 0x05070b, fogDensity: 0, nebulaTint: 0x2450a0, dust: 0x8ec0e8,
-  }),
-  belt: Object.freeze({
-    key: 0xffd59a, rim: 0x71a4bf, fill: 0xbca58d, ambient: 0x594a52,
-    fog: 0x090705, fogDensity: 0.00002, nebulaTint: 0x8a4a1e, dust: 0xc0793d,
-  }),
-  fringe: Object.freeze({
-    key: 0xffb07a, rim: 0x9875ce, fill: 0xbc91a6, ambient: 0x51435d,
-    fog: 0x090504, fogDensity: 0.00003, nebulaTint: 0x8a1e1e, dust: 0xc15032,
-  }),
-  anomaly: Object.freeze({
-    key: 0xc8b6ff, rim: 0x54ffb0, fill: 0x4ddc92, ambient: 0x494760,
-    fog: 0x08050d, fogDensity: 0.00012, nebulaTint: 0x5a1e8a, dust: 0x79ffc8,
-  }),
 });
 
 function cellOrigin(cell) {
@@ -99,7 +80,7 @@ const REGION_NYX = freezeRegion({
     threat: 'quiet',
     position: { x: NYX_CELL.x, y: NYX_CELL.y },
     worldRadius: 5000,
-    palette: PALETTE.fringe,
+    palette: SECTOR_PALETTE_CLASSES.fringe,
     paletteKey: 'fringe',
     trafficPerMin: 4,
     enemyDensity: 0.48,
@@ -256,7 +237,7 @@ const REGION_HYPERION = freezeRegion({
     industries: { mining: true, refinery: true },
     position: { x: HYPERION_CELL.x, y: HYPERION_CELL.y },
     worldRadius: 4800,
-    palette: PALETTE.belt,
+    palette: SECTOR_PALETTE_CLASSES.belt,
     paletteKey: 'belt',
     trafficPerMin: 5,
     enemyDensity: 0.40,
@@ -433,7 +414,7 @@ const REGION_KEPLER = freezeRegion({
     factionId: 'faction_reach',
     position: { x: KEPLER_CELL.x, y: KEPLER_CELL.y },
     worldRadius: 5200,
-    palette: PALETTE.fringe,
+    palette: SECTOR_PALETTE_CLASSES.fringe,
     paletteKey: 'fringe',
     trafficPerMin: 1,
     enemyDensity: 0.68,
@@ -600,7 +581,7 @@ const REGION_ORCUS = freezeRegion({
     industries: { research: true },
     position: { x: ORCUS_CELL.x, y: ORCUS_CELL.y },
     worldRadius: 5400,
-    palette: PALETTE.anomaly,
+    palette: SECTOR_PALETTE_CLASSES.anomaly,
     paletteKey: 'anomaly',
     trafficPerMin: 0,
     enemyDensity: 0.75,

@@ -1,9 +1,11 @@
 // M2b SOUTH/EAST frontier cluster — canonical-compatible sector records.
 // Additive only: does not mutate the original 10 authored story sectors.
 // Gate positions use the same bearing rule as sectorAnchors.js (GATE_R=0.82 toward neighbor map cell).
-// Pure data. No Math.random, no runtime deps. One import: the shared 4096-lattice constant.
+// Pure data. No Math.random, no runtime deps. Two imports: the shared 4096-lattice
+// constant and the sector palette classes.
 
 import { FRAME_ORIGIN_QUANTUM_WU as LATTICE_WU } from '../../core/coordinates.js';
+import { SECTOR_PALETTE_CLASSES } from '../sectorPaletteClasses.js';
 
 /** SOUTH/EAST M2b region IDs in stable integration order. */
 export const SOUTH_SECTOR_IDS = Object.freeze([
@@ -28,40 +30,6 @@ export const SOUTH_ORIGINS = Object.freeze({
   }),
 });
 
-/** Palette blocks mirrored from SECTOR_PALETTE_CLASSES (no shared import). */
-const PALETTE_CORE = Object.freeze({
-  key: 0xffe2bd,
-  rim: 0x82baf0,
-  fill: 0xa3b4dd,
-  ambient: 0x45516f,
-  fog: 0x05070b,
-  fogDensity: 0,
-  nebulaTint: 0x2450a0,
-  dust: 0x8ec0e8,
-});
-
-const PALETTE_FRINGE = Object.freeze({
-  key: 0xffb07a,
-  rim: 0x9875ce,
-  fill: 0xbc91a6,
-  ambient: 0x51435d,
-  fog: 0x090504,
-  fogDensity: 0.00003,
-  nebulaTint: 0x8a1e1e,
-  dust: 0xc15032,
-});
-
-const PALETTE_ANOMALY = Object.freeze({
-  key: 0xc8b6ff,
-  rim: 0x54ffb0,
-  fill: 0x4ddc92,
-  ambient: 0x494760,
-  fog: 0x08050d,
-  fogDensity: 0.00012,
-  nebulaTint: 0x5a1e8a,
-  dust: 0x79ffc8,
-});
-
 /**
  * Canonical-compatible sector cards for the SOUTH/EAST cluster.
  * neighbors include intra-cluster edges + external story-sector stubs for later graph integration.
@@ -79,7 +47,7 @@ export const SOUTH_SECTORS = Object.freeze([
     position: Object.freeze({ x: 10, y: 14 }),
     worldRadius: 5200,
     paletteClass: 'fringe',
-    palette: PALETTE_FRINGE,
+    palette: SECTOR_PALETTE_CLASSES.fringe,
     trafficPerMin: 1,
     enemyDensity: 0.70,
     enemyLevel: Object.freeze([8, 12]),
@@ -202,7 +170,7 @@ export const SOUTH_SECTORS = Object.freeze([
     position: Object.freeze({ x: 5, y: 15 }),
     worldRadius: 5400,
     paletteClass: 'anomaly',
-    palette: PALETTE_ANOMALY,
+    palette: SECTOR_PALETTE_CLASSES.anomaly,
     trafficPerMin: 0,
     enemyDensity: 0.78,
     enemyLevel: Object.freeze([10, 14]),
@@ -298,7 +266,7 @@ export const SOUTH_SECTORS = Object.freeze([
     position: Object.freeze({ x: 8, y: -1 }),
     worldRadius: 4300,
     paletteClass: 'core',
-    palette: PALETTE_CORE,
+    palette: SECTOR_PALETTE_CLASSES.core,
     trafficPerMin: 10,
     enemyDensity: 0.30,
     enemyLevel: Object.freeze([2, 5]),

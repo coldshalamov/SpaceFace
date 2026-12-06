@@ -231,8 +231,10 @@ check(!/\bMath\.random\b/.test(src), 'no Math.random in west.js');
 check(!/\brequire\s*\(/.test(src), 'no require() in west.js');
 const imports = [...src.matchAll(/^import\s.+from\s+'([^']+)';?$/gm)].map((m) => m[1]);
 check(
-  imports.length === 1 && imports[0] === '../../core/coordinates.js',
-  `exactly the shared lattice import allowed (got ${JSON.stringify(imports)})`,
+  imports.length === 2
+    && imports[0] === '../../core/coordinates.js'
+    && imports[1] === '../sectorPaletteClasses.js',
+  `exactly the shared lattice and palette-leaf imports allowed (got ${JSON.stringify(imports)})`,
 );
 
 // ── Assert node:assert deep structural smoke ─────────────────────────────────
