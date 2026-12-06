@@ -264,6 +264,10 @@ const WANTED_SWEEP_RETRY_TICKS = 30;
 // already adjudicates: unprovoked-hit chips still never convict on their own.
 const SUSTAINED_HARM_WINDOW_S = 10;
 const SUSTAINED_HARM_MIN_EVENTS = 3;
+// A ram is one act however long the hulls grind: collision contacts on one victim admit a hit every
+// pair cooldown (0.2 s), so contacts closer together than this are one pass. Only a fresh pass — the
+// pilot pulled off and came back — is another harm event (W-2, 2026-12-06).
+const COLLISION_PASS_GAP_S = 0.75;
 // Bodies nobody pilots. When direct-contact physics names one as the impactor (a bumped cargo can,
 // a drifting wreck, debris), the contact is an accident, never hostile fire: a crate cannot be an
 // aggressor. A THROWN body carries its responsible actor's id instead, so throws still count.
@@ -1239,7 +1243,7 @@ export const lawSecurity = {
       // SF-159 verdict escalation window: remember the hit. A kill verdict later reads this
       // bounded recent-harm history to tell an isolated contact (accident) from a continued
       // attack (murder). Recording is not accusing — chips still never convict on their own.
-      this._noteHarmOnVictim(target.id);
+      this._noteHarmOnVictim(target.id, payload.origin?.kind === 'collision');
       // SF-159 holds for contact too: one collision chip is an accident (a pilot shoved into a
       // hauler by a third hull), so only a sustained run of harm on that victim opens a case.
       if (payload.origin && payload.origin.kind === 'collision'
@@ -1326,7 +1330,7 @@ export const lawSecurity = {
    * boundary or sector hop drops it and the next contact starts a fresh window — the window
    * degrades toward mercy, never toward a stranger's accusation). Not serialized.
    */
-  _noteHarmOnVictim(victimId) {
+  _noteHarmOnVictim(victimId, collision = false) {
     const state = this.state;
     if (!state || victimId == null) return;
     const own = ensureState(state);
@@ -1348,6 +1352,12 @@ export const lawSecurity = {
       own.harmWindows[key] = row;
     }
     row.lastT = now;
+    if (collision) {
+      const lastPass = row.lastCollisionT;
+      row.lastCollisionT = now;
+      // Still the same ram (the hulls never separated long enough to be a new pass).
+      if (Number.isFinite(lastPass) && now - lastPass < COLLISION_PASS_GAP_S) return;
+    }
     row.events.push(now);
     while (row.events.length > SUSTAINED_HARM_EVENT_CAP) row.events.shift();
     // One pass counts windows and finds the stalest row — same eviction as the old

@@ -151,6 +151,24 @@ test('opening: a run of rams on one hauler is remembered, so the ram that kills 
   run.sim.dispose();
 });
 
+test('a grinding ram is one pass: six contact hits 0.2 s apart then the kill stay an accident in the opening and reckless after it', () => {
+  // The collision pair cooldown admits a hit every 12 ticks while two hulls grind, so one clumsy ram
+  // can emit many harm events. W-2: contacts closer than 0.75 s are the same pass, never a "run".
+  for (const opening of [true, false]) {
+    const run = boot({ opening });
+    const victim = run.berthHauler();
+    for (let i = 0; i < 6; i++) {
+      hit(run, victim, { origin: { kind: 'collision' }, impactorId: run.state.playerId });
+      run.state.simTime += 0.2;
+    }
+    run.bus.emit('entity:killed', killPayload(run, victim, { cause: 'ship_collision' }));
+    assert.equal(run.adjudicated[0].sustainedAssault, false, `grind is one pass (opening=${opening})`);
+    if (opening) assert.equal(run.adjudicated[0].outcome, 'accident');
+    else assert.equal(run.receipts.at(-1).kind, 'reckless_kill');
+    run.sim.dispose();
+  }
+});
+
 test('after the dock beat the same collision kill charges reckless_kill as before', () => {
   const run = boot({ opening: false });
   const victim = run.berthHauler();
