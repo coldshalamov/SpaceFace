@@ -1653,29 +1653,47 @@ const ROUND_5_MAW_DEATH = Object.freeze({
   boss: { name: 'Iron Maw', frac: 0.18 },
 });
 
-test('a round-5 death to a nearly dead Iron Maw says how much it had left, and Kiln says one more bite', () => {
+test('a round-5 death to a Corsair with a nearly dead Iron Maw says how much it had left, and Kiln does not blame the Maw', () => {
   const { lines } = mountResults(ROUND_5_MAW_DEATH);
   const text = lines.join('\n');
   const detail = lines.find((line) => line.includes('% left'));
   assert.ok(detail, text);
   assert.ok(detail.includes('Boss: Iron Maw · 18% left'), detail);
-  assert.ok(lines.includes('“One more bite, darling. One more.”'), text);
+  // W1-KILN-LINE: the Corsair did the killing, so no "bite" line that reads as the Maw's doing.
+  assert.ok(lines.includes('“It was nearly done for, darling. Nearly.”'), text);
+  assert.ok(!lines.some((line) => /One more bite|Half fed/.test(line)), text);
   // The layout is unchanged: one Killed-by row, Best moment, and Again are all still there.
   assert.equal(lines.filter((line) => line === 'Killed by').length, 1, text);
   assert.ok(lines.includes('Best moment'), text);
   assert.ok(findButtons(mountResults(ROUND_5_MAW_DEATH).root).some((b) => b.dataset.action === 'again'));
 });
 
-test('Kiln splits the boss line on how much hull the champion had left', async () => {
+test('Kiln splits the boss line on how much hull the champion had left, and names it only when it killed you', async () => {
   const { kilnRunOverLine, runOverKiller } = await import('../src/ui/screens/crucible.js');
-  const at = (frac) => kilnRunOverLine({ ...ROUND_5_MAW_DEATH, boss: frac == null ? undefined : { name: 'Iron Maw', frac } });
-  assert.equal(at(0.25), 'One more bite, darling. One more.');
-  assert.equal(at(0.001), 'One more bite, darling. One more.');
-  assert.equal(at(0.26), 'Half fed. It wanted seconds.');
-  assert.equal(at(0.5), 'Half fed. It wanted seconds.');
-  assert.equal(at(0.51), 'The boss sends its regards.');
-  assert.equal(at(null), 'The boss sends its regards.', 'no champion on record keeps the old line');
-  assert.equal(at(0), 'The boss sends its regards.', 'a champion at zero is not standing');
+  const byMawDeath = { ...ROUND_5_MAW_DEATH, defeat: { ...ROUND_5_MAW_DEATH.defeat, attacker: 'Iron Maw' } };
+  const maw = (frac) => kilnRunOverLine({ ...byMawDeath, boss: frac == null ? undefined : { name: 'Iron Maw', frac } });
+  assert.equal(maw(0.25), 'One more bite, darling. One more.');
+  assert.equal(maw(0.001), 'One more bite, darling. One more.');
+  assert.equal(maw(0.26), 'Half fed. It wanted seconds.');
+  assert.equal(maw(0.5), 'Half fed. It wanted seconds.');
+  assert.equal(maw(0.51), 'Iron Maw sends its regards.', 'a boss kill names the boss');
+  // Not the boss: the Killed-by row (Reaver Corsair) owns the cause; Kiln never names or blames the Maw.
+  const other = (frac, extra = {}) => kilnRunOverLine({ ...ROUND_5_MAW_DEATH, ...extra, boss: frac == null ? undefined : { name: 'Iron Maw', frac } });
+  assert.equal(other(0.18), 'It was nearly done for, darling. Nearly.');
+  const seen = new Set();
+  for (let seed = 0; seed < 6; seed += 1) {
+    const line = other(0.9, { seed });
+    assert.ok(['It never laid a hand on you.', 'The room got you before it did.'].includes(line), line);
+    assert.equal(line, other(0.9, { seed }), 'same seed, same line');
+    seen.add(line);
+  }
+  assert.equal(seen.size, 2, 'both lines are reachable');
+  for (const frac of [0.001, 0.3, 0.6, 1]) {
+    const line = other(frac);
+    assert.doesNotMatch(line, /Iron Maw|regards|bite|fed|boss/i, `a non-boss death never implies the boss did it: ${line}`);
+  }
+  assert.doesNotMatch(other(null), /regards|Iron Maw/, 'no champion on record: no boss line at all');
+  assert.doesNotMatch(other(0), /regards|Iron Maw/, 'a champion at zero is not standing');
   // A sliver of hull never rounds to "0% left".
   assert.match(runOverKiller({ ...ROUND_5_MAW_DEATH, boss: { name: 'Iron Maw', frac: 0.001 } }).detail, /Boss: Iron Maw · 1% left$/);
   // The champion that did the killing is not named twice.

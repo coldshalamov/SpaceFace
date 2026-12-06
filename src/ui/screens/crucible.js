@@ -5217,7 +5217,7 @@ export function kilnPlateLine(result, kind = 'defeat') {
   }
   if (kind === 'retired') return round <= 1 ? 'Leaving already? The doors stay open.' : `Round ${round}, then you walked. Noted.`;
   if (kind === 'extracted') return 'You took the money. Sensible. Boring.';
-  return kilnRunOverLine(result);
+  return kilnRunOverLine(result, runOverKiller(result));
 }
 
 function runOverRound(result) {
@@ -5312,19 +5312,41 @@ function runOverBossDetail(result, killerName) {
   return `Boss: ${name} · ${left}`;
 }
 
+/** Lines for a boss round lost to something else: the boss is still standing, nothing says what killed you. */
+const RUN_OVER_BOSS_STILL_STANDING = Object.freeze([
+  'It never laid a hand on you.',
+  'The room got you before it did.',
+]);
+
+/** True when the Killed-by row's killer is the round's champion (by name; the row is the one cause owner). */
+function runOverKillerIsBoss(result, killer) {
+  const raw = result && result.boss && result.boss.name;
+  const boss = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  const name = killer && typeof killer.name === 'string' ? killer.name.trim().toLowerCase() : '';
+  return !!boss && !!name && (name === boss || name.includes(boss) || boss.includes(name));
+}
+
 /** Madame Kiln's one line about what the pilot did — eight words or fewer, never a stat dump. */
-export function kilnRunOverLine(result) {
+export function kilnRunOverLine(result, killer = runOverKiller(result)) {
   const round = runOverRound(result);
   const kills = Number(result && result.kills) || 0;
   const chain = Number(result && result.bestChain) || 0;
   const moment = result && result.bestMoment;
   if (round <= 1 && kills < 5) return 'Round one. The doors barely opened.';
-  if (isSwarmBossWave(round)) {
+  const frac = isSwarmBossWave(round) ? runOverBossFrac(result) : null;
+  if (frac != null) {
     // R45-RUNOVER-BOSS: how close the pilot came is the reason to press Again — say it.
-    const frac = runOverBossFrac(result);
-    if (frac != null && frac <= 0.25) return 'One more bite, darling. One more.';
-    if (frac != null && frac <= 0.5) return 'Half fed. It wanted seconds.';
-    return 'The boss sends its regards.';
+    // W1-KILN-LINE: the Killed-by row owns the cause. Only a boss kill gets the boss's name in
+    // Kiln's mouth; any other death gets a line about the boss that implies no cause.
+    const bossName = typeof result.boss.name === 'string' ? result.boss.name.trim() : '';
+    if (runOverKillerIsBoss(result, killer)) {
+      if (frac <= 0.25) return 'One more bite, darling. One more.';
+      if (frac <= 0.5) return 'Half fed. It wanted seconds.';
+      return `${bossName || 'The boss'} sends its regards.`;
+    }
+    if (frac <= 0.25) return 'It was nearly done for, darling. Nearly.';
+    const seed = Number.isInteger(result.seed) ? Math.abs(result.seed) : 0;
+    return RUN_OVER_BOSS_STILL_STANDING[(seed + round) % RUN_OVER_BOSS_STILL_STANDING.length];
   }
   // SWARM-FIRST-RUN-1 — "my room" is a host's claim, and she hosts the Foundry alone: the
   // same stunt elsewhere reads "the room", never "my room".
