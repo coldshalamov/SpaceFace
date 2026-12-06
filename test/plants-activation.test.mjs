@@ -15,7 +15,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { plantsRuntime } from '../src/systems/plants/plantsRuntime.js';
+import { plantsRuntime, FLIGHT_PLANT_STRIDE, flightPlantPhase } from '../src/systems/plants/plantsRuntime.js';
 import { createBus } from '../src/core/eventBus.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
@@ -151,7 +151,7 @@ test('every sectors declaration equals its plant\'s own opening guard', () => {
   }
 });
 
-test('the runtime walks the door list filtered by sector, in order, through random sector sequences', () => {
+test('the runtime walks the flight door filtered by sector, one hashed slot per tick, in order, through random sector sequences; Swarm walks every tick', () => {
   const { rt, state } = bootRuntime();
   const flight = rt._plantsByDoor.flight;
   const swarm = rt._plantsByDoor.swarm;
@@ -167,6 +167,10 @@ test('the runtime walks the door list filtered by sector, in order, through rand
     };
   }
   const expectedFor = (list, sectorId) => list.filter((p) => !p.sectors || p.sectors.includes(sectorId));
+  // Flight plants run hashed: a tick walks only its slot's bucket of the sector list, in door order.
+  const slotOf = (tick) => ((tick % FLIGHT_PLANT_STRIDE) + FLIGHT_PLANT_STRIDE) % FLIGHT_PLANT_STRIDE;
+  const expectedFlight = (sectorId, tick) => expectedFor(flight, sectorId)
+    .filter((p) => flightPlantPhase(p, flight.indexOf(p)) === slotOf(tick));
   try {
     // Profiler rows keep the door-list index for nameless plants, exactly as before.
     for (const door of ['flight', 'swarm']) {
@@ -186,8 +190,9 @@ test('the runtime walks the door list filtered by sector, in order, through rand
       if (state.world) state.world.currentSectorId = sectorId;
       const live = state.world ? state.world.currentSectorId : undefined;
       calls.length = 0;
+      state.tick = 1000 + tick;
       rt.update(DT, state);
-      const expected = expectedFor(flight, live);
+      const expected = expectedFlight(live, state.tick);
       assert.deepEqual(calls.map((p) => p.name), expected.map((p) => p.name), `tick ${tick} sector ${String(live)}`);
       skippedSomewhere += flight.length - calls.length;
     }
@@ -201,7 +206,10 @@ test('the runtime walks the door list filtered by sector, in order, through rand
     const moverAt = startList.findIndex((p, k) => !p.sectors && k > 3 && k < startList.length - 5);
     assert.ok(moverAt > 0, 'an undeclared plant sits inside the Tethys list');
     const mover = startList[moverAt];
+    const moverSlot = flightPlantPhase(mover, flight.indexOf(mover));
+    const inSlot = (list) => list.filter((p) => flightPlantPhase(p, flight.indexOf(p)) === moverSlot);
     for (const mode of ['sector', 'world']) {
+      state.tick = 5000 + moverSlot + FLIGHT_PLANT_STRIDE * (mode === 'sector' ? 0 : 7);
       state.world = { currentSectorId: from };
       hooks.set(mover, (s) => {
         if (mode === 'sector') s.world.currentSectorId = to;
@@ -211,11 +219,12 @@ test('the runtime walks the door list filtered by sector, in order, through rand
       rt.update(DT, state);
       hooks.delete(mover);
       const doorAt = flight.indexOf(mover);
-      const expected = [...startList.slice(0, moverAt + 1), ...flight.slice(doorAt + 1)];
+      const expected = [...inSlot(startList).filter((p) => flight.indexOf(p) <= doorAt), ...inSlot(flight.slice(doorAt + 1))];
       assert.deepEqual(calls.map((p) => p.name), expected.map((p) => p.name), `mid-pass ${mode} change`);
       calls.length = 0;
+      state.tick++;
       rt.update(DT, state);
-      assert.deepEqual(calls.map((p) => p.name), expectedFor(flight, to).map((p) => p.name), `next tick after ${mode} change`);
+      assert.deepEqual(calls.map((p) => p.name), expectedFlight(to, state.tick).map((p) => p.name), `next tick after ${mode} change`);
     }
 
     // A Swarm run walks the Swarm list whatever the sector says.

@@ -666,19 +666,42 @@ function plantSectorsOf(plant) {
   return Array.isArray(sectors) && sectors.length > 0 ? sectors : null;
 }
 
+// Adventure (flight) plants are ambient vignettes: weather, wildlife, drift. They run hashed at
+// 6 Hz, each plant on one fixed tick slot out of FLIGHT_PLANT_STRIDE, handed the dt of every
+// tick since its last turn. Swarm plants and event listeners stay at full rate.
+export const FLIGHT_PLANT_STRIDE = 10;
+
+/** The tick slot a flight plant runs on: FNV-1a of its name (its door index if nameless). */
+export function flightPlantPhase(plant, idx) {
+  const text = String((plant && plant.name) || idx);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h % FLIGHT_PLANT_STRIDE;
+}
+
 // One door list narrowed to one sector, in the door list's own order. `at` keeps each entry's
-// index in the door list so profiler keys and a mid-pass fallback stay aligned with it.
-function sectorListFor(doorList, sectorId) {
+// index in the door list so profiler keys and a mid-pass fallback stay aligned with it. With a
+// `phases` table (the flight door) the entries are also split into one ordered bucket per slot.
+function sectorListFor(doorList, sectorId, phases = null) {
   const plants = [];
   const at = [];
+  const buckets = phases ? Array.from({ length: FLIGHT_PLANT_STRIDE }, () => ({ plants: [], at: [] })) : null;
   for (let i = 0; i < doorList.length; i++) {
     const sectors = plantSectorsOf(doorList[i]);
     if (sectors === null || sectors.includes(sectorId)) {
       plants.push(doorList[i]);
       at.push(i);
+      if (buckets) {
+        const bucket = buckets[phases[i]];
+        bucket.plants.push(doorList[i]);
+        bucket.at.push(i);
+      }
     }
   }
-  return { plants, at };
+  return { plants, at, buckets };
 }
 
 // The profiler row id for a walked plant, built once per list instead of per call.
@@ -819,6 +842,16 @@ export const plantsRuntime = {
     };
     // Per-(door, sectorId) activation lists, built the first time a sector is flown.
     this._sectorLists = { flight: new Map(), swarm: new Map() };
+    this._flightPhases = this._plantsByDoor.flight.map((p, i) => flightPlantPhase(p, i));
+    // dt owed to each slot since it last ran; zeroed whenever the world, sector or clock jumps.
+    this._flightPhaseAccumDt = new Float64Array(FLIGHT_PLANT_STRIDE);
+    this._flightLast = { world: null, sector: undefined, tick: -1 };
+    this._flightTickFallback = 0;
+    const resetFlightClock = () => {
+      if (this._flightPhaseAccumDt) this._flightPhaseAccumDt.fill(0);
+      if (this._flightLast) this._flightLast.tick = -1;
+    };
+    this._flightResetOffs = [...RESET_EVENTS].map((event) => ctx.bus.on(event, resetFlightClock));
   },
   update(dt, state) {
     if (!ownsContext(this) || state !== this._ctx.state) return;
@@ -841,10 +874,15 @@ export const plantsRuntime = {
     const world = state.world;
     const sectorId = world ? world.currentSectorId : undefined;
     const cache = this._sectorLists[door];
+    const flightDoor = door === 'flight';
     let active = cache.get(sectorId);
     if (active === undefined) {
-      active = sectorListFor(doorList, sectorId);
+      active = sectorListFor(doorList, sectorId, flightDoor ? this._flightPhases : null);
       cache.set(sectorId, active);
+    }
+    if (flightDoor) {
+      this._updateFlightSlot(dt, state, active, doorList, keys, world, sectorId, prof, profActive);
+      return;
     }
     const { plants, at } = active;
     for (let k = 0; k < plants.length; k++) {
@@ -859,8 +897,53 @@ export const plantsRuntime = {
       }
     }
   },
+  // One tick of the hashed flight door: every slot is owed this tick's dt, the slot whose turn
+  // it is runs its bucket with everything it was owed, then clears its debt.
+  _updateFlightSlot(dt, state, active, doorList, keys, world, sectorId, prof, profActive) {
+    const STRIDE = FLIGHT_PLANT_STRIDE;
+    const owed = this._flightPhaseAccumDt;
+    const last = this._flightLast;
+    const tick = Number.isInteger(state.tick) ? state.tick : this._flightTickFallback++;
+    const gap = tick - last.tick;
+    if (last.world !== world || last.sector !== sectorId || last.tick < 0 || gap < 0 || gap > STRIDE) {
+      owed.fill(0);
+      for (let i = 0; i < STRIDE; i++) owed[i] += dt;
+    } else {
+      const span = dt * Math.max(1, gap);
+      for (let i = 0; i < STRIDE; i++) owed[i] += span;
+    }
+    last.world = world;
+    last.sector = sectorId;
+    last.tick = tick;
+    const slot = ((tick % STRIDE) + STRIDE) % STRIDE;
+    const slotDt = owed[slot];
+    const bucket = active.buckets[slot];
+    const plants = bucket.plants;
+    const at = bucket.at;
+    for (let k = 0; k < plants.length; k++) {
+      runPlantUpdate(plants[k], keys[at[k]], slotDt, state, prof, profActive);
+      if (state.world !== world || (world && world.currentSectorId !== sectorId)) {
+        // A plant moved the sector mid-pass. Every later plant of this slot still gets its
+        // call so its own guard reads the new sector; the debt it was owed is spent.
+        owed.fill(0);
+        const phases = this._flightPhases;
+        for (let i = at[k] + 1; i < doorList.length; i++) {
+          if (phases[i] === slot) runPlantUpdate(doorList[i], keys[i], dt, state, prof, profActive);
+        }
+        return;
+      }
+    }
+    owed[slot] = 0;
+  },
   destroy() {
     if (!ownsContext(this)) return;
+    if (this._flightResetOffs) {
+      for (const off of this._flightResetOffs) if (typeof off === 'function') off();
+      this._flightResetOffs = null;
+    }
+    this._flightPhaseAccumDt = null;
+    this._flightLast = null;
+    this._flightPhases = null;
     for (const plant of this._boundPlants) {
       if (CHILD_OWNERS.get(plant) !== this) continue;
       if (typeof plant.destroy === 'function') safeRun(plant.name, () => plant.destroy());
