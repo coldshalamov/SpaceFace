@@ -35,7 +35,24 @@ export const HUD_SIZE_STEPS = Object.freeze([
   Object.freeze({ minAspect: 1.79, maxHeight: 599, cap: 1.08 }),
 ]);
 
-const stepApplies = (step, width, height) => {
+// The flight HUD's text sizes, at the default step (size 1, Text scale 1). This is the only place a HUD
+// type size is written: visorHudSkin.js reads these as CSS variables and holds no pixel size of its own.
+// body/label/small are what the persistent lines read (floor: 14 px, couch distance); lead and title are
+// the two larger tiers (speaker names, backlog headings). The corner groups already grow by the HUD size
+// (UI scale x HUD scale, the steps above) through `scale`, so a tier is written once at the default step
+// and only Text scale (--sf-text-scale) multiplies it here; multiplying by the size too would count it twice.
+export const HUD_TEXT_FLOOR_PX = 14;
+export const HUD_TEXT_TIERS = Object.freeze({ body: 15, label: 14, small: 14, lead: 16, title: 18 });
+
+/** The CSS variable a tier is published as, e.g. hudTextVar('label') === 'var(--sf-hud-fs-label)'. */
+export const hudTextVar = (tier) => `var(--sf-hud-fs-${tier})`;
+
+/** Custom-property declarations for every tier: the tier's px x Text scale, never under the floor. */
+export const HUD_TEXT_VARS_CSS = Object.entries(HUD_TEXT_TIERS)
+  .map(([tier, px]) => `--sf-hud-fs-${tier}:max(${HUD_TEXT_FLOOR_PX}px, calc(${px}px * var(--sf-text-scale, 1)));`)
+  .join(' ');
+
+const stepApplies =(step, width, height) => {
   if (step.minAspect != null && !(height > 0 && width / height >= step.minAspect)) return false;
   if (step.maxWidth == null && step.maxHeight == null) return true;
   return (step.maxWidth != null && width <= step.maxWidth) || (step.maxHeight != null && height <= step.maxHeight);
