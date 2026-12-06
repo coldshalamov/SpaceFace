@@ -41,6 +41,7 @@ function workerBoot(opts, physicsReady) {
   const systems = new Map([
     ['world', { enterSector() {} }],
     ['physics', { async prepareBackend() { calls.push('physics prepared'); return physicsReady; } }],
+    ['save', { warmPhysicsCapture() { calls.push('physics capture warmed'); } }],
   ]);
   const helpers = { spawnEntity(spec) {
     const entity = { id: state.nextEntityId++, ...spec };
@@ -58,10 +59,10 @@ test('worker New Game refuses a physics preparation that settles false', async (
   await assert.rejects(boot, {
     code: 'PHYSICS_BACKEND_UNAVAILABLE', stage: 'physics-authority',
   });
-  assert.deepEqual(calls, ['physics prepared'], 'a refused world prepares nothing else (the load route no longer pre-runs a capture; the first real autosave is the only capture)');
+  assert.deepEqual(calls, ['physics prepared'], 'a refused world must not warm a capture');
 });
 
-test('worker Swarm and Adventure boots both run no save capture (the load route no longer pre-runs a capture; the first real autosave is the only capture)', async () => {
+test('worker Swarm boot skips the physics capture warm while Adventure runs it once, after physics is prepared', async () => {
   const swarm = workerBoot({ crucibleLaunch: true, crucibleSetup: {
     survivalRuleset: SWARM_RULESET, survivalSetup: { hullId: 'ship_kestrel' },
   } }, true);
@@ -70,7 +71,7 @@ test('worker Swarm and Adventure boots both run no save capture (the load route 
 
   const adventure = workerBoot({}, true);
   assert.deepEqual(await adventure.boot, { ok: true });
-  assert.deepEqual(adventure.calls, ['physics prepared']);
+  assert.deepEqual(adventure.calls, ['physics prepared', 'physics capture warmed']);
 });
 
 for (const [kind, id, systemName] of [

@@ -4367,6 +4367,22 @@ export const save = {
     };
   },
 
+  /**
+   * The one named boot step: run only the physics reader's export (same call the autosave's
+   * physics reader makes, canonicalize on) under the loading veil and retain nothing.
+   * First autosave must not pay the cold physics export in flight (R27); the other readers are
+   * warm enough. Loading-only; a no-op when no physics backend is registered.
+   */
+  warmPhysicsCapture() {
+    if (!this.state || this.state.mode !== 'loading' || !this._hasPlayerEntity()) return false;
+    if (!this.registry?.get?.('physics')) return false;
+    try { this._serializeNativePhysics(); } catch (error) {
+      console.warn('[save] physics capture warm failed', error);
+      return false;
+    }
+    return true;
+  },
+
   _captureAutosaveSlice(job, capture) {
     if (!this._autosaveJobCurrent(job) || capture.runEpoch !== this._runEpoch) return false;
     const next = capture.plan[capture.index];
@@ -8079,6 +8095,7 @@ export const save = {
           }),
         });
       }
+      this.warmPhysicsCapture();
       if (finalizeLoadedGame) {
         let finalizerResult;
         try {

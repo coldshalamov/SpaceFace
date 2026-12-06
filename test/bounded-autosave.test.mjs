@@ -1097,3 +1097,21 @@ test('save serializer ownership is explicit and unmarked systems retain defensiv
   copied.nested.value = 99;
   assert.equal(borrowed.nested.value, 2);
 });
+
+test('the named boot step warms only the physics reader, once, under loading only (first autosave must not pay the cold physics export in flight)', () => {
+  const harness = Object.create(save);
+  const calls = [];
+  harness.state = { mode: 'flight' };
+  harness._hasPlayerEntity = () => true;
+  harness.registry = { get: (name) => (name === 'physics' ? { serialize: () => ({}) } : null) };
+  harness._serializeNativePhysics = () => { calls.push('physics'); return {}; };
+  harness._saveCapturePlan = () => { calls.push('plan'); return []; };
+
+  assert.equal(harness.warmPhysicsCapture(), false, 'never runs once the playable route is exposed');
+  harness.state.mode = 'loading';
+  assert.equal(harness.warmPhysicsCapture(), true);
+  assert.deepEqual(calls, ['physics'], 'exactly the physics reader runs once; no other reader, no plan');
+  harness.registry = { get: () => null };
+  assert.equal(harness.warmPhysicsCapture(), false, 'no physics backend is a no-op');
+  assert.deepEqual(calls, ['physics']);
+});
