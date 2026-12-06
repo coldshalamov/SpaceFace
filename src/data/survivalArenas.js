@@ -21,7 +21,7 @@ import {
   COMBAT_LAB_STARTER_PACKAGES,
 } from './combatLabSetups.js';
 import { listArenaToys } from './arenaModuleLibrary.js';
-import { ENEMY_TYPES } from './enemies.js';
+import { ENEMY_BY_ID } from './enemies.js';
 import { SHIPS } from './ships.js';
 import { WEAPONS } from './weapons.js';
 import { SWARM_BOSS_ROTATION, bossPackagesFor, swarmBossFor } from './swarmMode.js';
@@ -154,7 +154,6 @@ export function arenaLawBountyFor(arenaId, trickId) {
   return Object.freeze({ arenaId, trickId, law: law.law, line: law.line });
 }
 
-const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((row) => [row.id, row]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((row) => [row.id, row]));
 const SHIP_BY_ID = new Map(SHIPS.map((row) => [row.id, row]));
 const KIT_BY_ID = new Map(COMBAT_LAB_STARTER_PACKAGES.map((row) => [row.id, row]));

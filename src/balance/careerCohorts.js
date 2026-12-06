@@ -15,7 +15,7 @@ import { hash32, mulberry32 } from '../core/rng.js';
 import { snapshotSimState, canonicalStringify } from '../core/simSnapshot.js';
 import { AUTO_BALANCE } from '../data/automation.js';
 import { COMMODITIES } from '../data/commodities.js';
-import { ENEMY_TYPES } from '../data/enemies.js';
+import { ENEMY_BY_ID } from '../data/enemies.js';
 import { planGateScene } from '../data/gateControl.js';
 import { ASTEROIDS, BEAMS } from '../data/mining.js';
 import { MISSION_TUNING, MISSION_TYPES } from '../data/missions.js';
@@ -1582,8 +1582,8 @@ function runHunter(horizonS, options = {}) {
 
   const midShip = SHIP_BY_ID.get(HUNTER_ROLE_HULL_DEF_ID);
   const midWpn = WEAPON_BY_ID.get('wpn_autocannon_s');
-  const earlyEnemy = ENEMY_TYPES.find((e) => e.id === 'wasp_swarmer');
-  const midEnemy = ENEMY_TYPES.find((e) => e.id === 'lancer_sniper');
+  const earlyEnemy = ENEMY_BY_ID.get('wasp_swarmer');
+  const midEnemy = ENEMY_BY_ID.get('lancer_sniper');
 
   const receipt = {
     career: 'hunter', seed, horizonS,

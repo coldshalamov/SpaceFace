@@ -8,7 +8,7 @@ import { wrapShipWithAuthoredParts } from './partsLibrary.js';
 import { makeShipEntitySpec } from '../systems/ships.js';
 import { makeEnemySpawnSpec } from '../systems/enemySpawnSpec.js';
 import { defaultShipAppearance } from '../core/shipAppearance.js';
-import { ENEMY_TYPES } from '../data/enemies.js';
+import { ENEMY_BY_ID } from '../data/enemies.js';
 import { loadModelTruthCensus } from '../data/modelTruth.js';
 import {
   makeHullPanelTexture, makeHullNormalMap, makeNoiseTexture, makeGreebleTexture,
@@ -437,7 +437,7 @@ for (let i = 0; i < MAX_ASTEROIDS; i++) {
 }
 
 const enemyVisualDefs = ['wasp_swarmer', 'reaver_pirate', 'corsair_raider', 'bruiser_brawler']
-  .map((id) => ENEMY_TYPES.find((def) => def.id === id))
+  .map((id) => ENEMY_BY_ID.get(id))
   .filter(Boolean);
 const enemies = [];
 for (let i = 0; i < MAX_ENEMIES; i++) {

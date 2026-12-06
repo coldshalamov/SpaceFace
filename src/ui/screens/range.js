@@ -2,7 +2,7 @@ import { dressLampKey } from '../orrery/lampKey.js';
 import { injectRangeLayouts } from '../orrery/rangeLayouts.js';
 import { awardRangeLicence, readRangeLicence, storeRangeLicence, rangeMedalLabel } from '../rangeLicence.js';
 import { SHIPS } from '../../data/ships.js';
-import { ENEMY_TYPES } from '../../data/enemies.js';
+import { ENEMY_TYPES , ENEMY_BY_ID } from '../../data/enemies.js';
 import { masslineCounterByHead } from '../../data/masslineCounters.js';
 import { WEAK_POINTS_BY_CLASS } from '../../data/weakPoints.js';
 import { ATTACHMENT_DEFS } from '../../data/combatDefs.js';
@@ -633,7 +633,7 @@ function hullFromLiveEntity(entity) {
   const data = entity && entity.data || {};
   const id = data.enemyTypeId || data.lootTableId || data.typeId || null;
   if (!id) return null;
-  return ENEMY_TYPES.find((row) => row && row.id === id) || null;
+  return ENEMY_BY_ID.get(id) || null;
 }
 
 // Live world tokens only: hull silhouette + telegraph cue + taut-sweep behaviour. No plan id.

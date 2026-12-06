@@ -30,7 +30,7 @@
 // this system can produce is counted against MAX_LINES_PER_WAVE, including the boss `alert` —
 // because a finite-ttl alert BECOMES a voice line downstream. The bound is hard, not advisory.
 
-import { ENEMY_TYPES } from '../data/enemies.js';
+import { ENEMY_BY_ID } from '../data/enemies.js';
 import { SURVIVAL_TEMPLATE_BLOCK } from '../data/survivalActs.js';
 import { physicalProblemFromPackages, shippedQuestionFor } from '../data/survivalWaves.js';
 import { SWARM_CHAMPION_LEAD_WAVES, swarmNextBossFor } from '../data/swarmMode.js';
@@ -198,7 +198,6 @@ const NUMBER_WORD = Object.freeze([
  */
 const SPECIALIST_RANK = Object.freeze(['elite', 'control', 'anchor', 'disruptor', 'support', 'reach', 'pressure']);
 
-const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((def) => [def.id, def]));
 // The exact massline receipt may survive in a restored read model. It is never re-read or replayed
 // on load, and this weak set also rejects duplicate delivery while the module stays alive.
 const FIRST_COURT_IMPACT_RECEIPTS = new WeakSet();

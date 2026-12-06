@@ -14,7 +14,7 @@
 //
 // Appended after 358 — the next free order, not slotted by theme.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { ENEMY_TYPES } from '../enemies.js';
+import { ENEMY_BY_ID } from '../enemies.js';
 
 export const encounterOrder = 360;
 export const trigger = deepFreeze({
@@ -55,7 +55,6 @@ const PAY_HOLD_S = 3;
 const TITHE_FRACTION = 0.18;        // a smaller cut than the lane toll — the wake is the wage
 const TITHE_MIN_CR = 220;
 
-const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((entry) => [entry.id, entry]));
 
 function titheFor(cargoValue) {
   const value = Math.max(0, Number(cargoValue) || 0);

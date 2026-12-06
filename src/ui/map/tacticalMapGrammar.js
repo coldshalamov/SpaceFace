@@ -1,11 +1,10 @@
 import { canvasFont } from '../canvasFonts.js';
-import { ENEMY_TYPES } from '../../data/enemies.js';
+import { ENEMY_BY_ID as ENEMY_DEF_BY_ID } from '../../data/enemies.js';
 import { enemyJobFor } from '../../data/enemyJobs.js';
 import { PACK_ARCHETYPES } from '../../data/packArchetypes.js';
 import { SHIPS } from '../../data/ships.js';
 import { formatDistance } from '../units.js';
 
-const ENEMY_DEF_BY_ID = new Map(ENEMY_TYPES.map((row) => [row.id, row]));
 const SHIP_ROLE_BY_ID = new Map(SHIPS.map((row) => [row.id, String(row.role || '').toLowerCase()]));
 
 /**

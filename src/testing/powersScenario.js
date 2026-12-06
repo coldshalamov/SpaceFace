@@ -8,7 +8,7 @@ import { bombs } from '../systems/bombs.js';
 import { tumbleStates } from '../systems/tumbleStates.js';
 import { tetherGameplay } from '../systems/tetherGameplay.js';
 import { POWER_LEGACY_ACTIONS, bombUsesCharge } from '../systems/powerVerbs.js';
-import { ENEMY_TYPES } from '../data/enemies.js';
+import { ENEMY_BY_ID } from '../data/enemies.js';
 import { addCargo } from '../systems/cargo.js';
 
 export const POWER_SCENARIO_EVENTS = Object.freeze([
@@ -34,7 +34,7 @@ export async function createPowerScenario({ preset = 'pull-yank', seed = 4242,
   state.camera = { ...state.camera, zoom: 144, tilt: 60 };
   state.render = { meshes: new Map(), interpolationAlpha: 1 };
   addCargo(state, 'cmdty_impulse_charge', 8);
-  const wasp = ENEMY_TYPES.find(row => row.id === 'wasp_swarmer');
+  const wasp = ENEMY_BY_ID.get('wasp_swarmer');
   function spawnWasp(pos) {
     const entity = host.spawnShip({ hullId: wasp.shipId, pos, team: 1, rot: Math.PI });
     Object.assign(entity.data, { lootTableId: wasp.id, silhouette: wasp.silhouette });

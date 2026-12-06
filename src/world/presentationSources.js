@@ -21,7 +21,7 @@ import {
 } from '../render/tabletopPolicy.js';
 import { projectileSkipsVisualFactoryMesh } from '../render/weapons/recipes.js';
 import { itineraryPositionInto } from './worldCatchup.js';
-import { ENEMY_TYPES } from '../data/enemies.js';
+import { ENEMY_BY_ID } from '../data/enemies.js';
 
 const _farPromoteScratch = [];
 const _farPromoteIds = [];
@@ -872,7 +872,6 @@ export function requestDecodeRunwayPromote(state, helpers) {
 
 
 
-const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((row) => [row.id, row]));
 
 /**
  * Lane C — wave-planned hull decode keys. Real next-contact keys from the wave

@@ -2,7 +2,7 @@
 // No wall clock, RNG, or DOM lives here. A massline snap offers the swing rung once.
 // The cause lines stay with the existing formatter.
 
-import { ENEMY_TYPES } from '../data/enemies.js';
+import { ENEMY_BY_ID } from '../data/enemies.js';
 import { FACTION_META } from '../data/factions.js';
 import { MODULES } from '../data/modules.js';
 import { SECTORS } from '../data/sectors.js';
@@ -13,7 +13,6 @@ import { formatCount, formatNumber, resolveNumberLocale } from '../core/numberFo
 import { INSURANCE_DEFAULTS } from '../systems/economy.js';
 import { RANGE_RAIL_ROWS, rangeRungIndex, sentenceCase } from '../data/rangeRails.js';
 
-const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((entry) => [entry.id, entry]));
 const FACTION_BY_ID = new Map(FACTION_META.map((entry) => [entry.id, entry]));
 const MODULE_BY_ID = new Map(MODULES.map((entry) => [entry.id, entry]));
 const SHIP_BY_ID = new Map(SHIPS.map((entry) => [entry.id, entry]));

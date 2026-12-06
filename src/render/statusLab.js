@@ -3,6 +3,7 @@
 // A supplied t advances the fixture at exactly 60 Hz and then holds the image.
 
 export const STATUS_LAB_HZ = 60;
+import { ENEMY_BY_ID } from '../data/enemies.js';
 export const STATUS_LAB_PRESETS = Object.freeze([
   'burning-ship-1', 'burning-ship-3', 'burning-rock-thrown', 'ionized-ship',
   'cryo-ship', 'brazier-rest', 'brazier-towed', 'arc-coil-towed',
@@ -179,7 +180,7 @@ export async function bootStatusLab() {
 
   const byShipId = new Map(shipData.SHIPS.map(row => [row.id, row]));
   const statusById = new Map(combatData.STATUS_DEFS.map(row => [row.id, row]));
-  const enemy = enemyData.ENEMY_TYPES.find(row => row.id === 'wasp_swarmer');
+  const enemy = ENEMY_BY_ID.get('wasp_swarmer');
   const shipSeats = [
     { id: 1, defId: 'ship_kestrel', x: -37, z: -26, team: 0 },
     { id: 2, defId: 'ship_wasp', x: 37, z: -26, team: 0 },

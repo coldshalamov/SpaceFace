@@ -87,7 +87,7 @@ import {
 } from './encounterScripts.js';
 import { ENCOUNTERS, NAMED_CAPTAINS, barkText, receiptTextWithFallback } from '../data/encounters.js';
 import { ENCOUNTER_MODULES } from '../data/encounters/index.generated.js';
-import { ENEMY_TYPES } from '../data/enemies.js';
+import { ENEMY_BY_ID } from '../data/enemies.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { ENCOUNTER_SCRIPTS } from './encounterScripts.js';
 import { COMMODITIES } from '../data/commodities.js';
@@ -186,7 +186,6 @@ import {
   cadenceTravelShare, CADENCE_BACKSTOP_SHAPE_ID, CADENCE_CONTACT_GAP_MIN_S,
 } from '../data/craftCadence.js'; // row 497 CRAFT-CADENCE: first contact ≤2 min, recur ≤5
 
-const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((entry) => [entry.id, entry]));
 const SELF_REGISTERED_RUNTIME_BY_ID = new Map(
   ENCOUNTER_MODULES
     .filter((module) => module && module.trigger && module.runtime)

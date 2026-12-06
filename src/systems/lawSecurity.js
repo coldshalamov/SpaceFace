@@ -1,4 +1,4 @@
-import { ENEMY_TYPES } from '../data/enemies.js';
+import { ENEMY_BY_ID } from '../data/enemies.js';
 import { massDiscrepancy } from './cargoCustody.js';
 // lawSecurity.js — jurisdiction, motive, and response authority for live space.
 //
@@ -1091,7 +1091,7 @@ export const lawSecurity = {
         intent.fireGroup = null;
         const player = entityById(state, state.playerId);
         const returnAnchor = sanctuaryMissionReturnAnchor(state, entity, activity);
-        const def = ENEMY_TYPES.find((row) => row.id === (data.lootTableId || data.enemyTypeId));
+        const def = ENEMY_BY_ID.get((data.lootTableId || data.enemyTypeId));
         // An accepted combat quarry keeps its authored hostility, unlike a satisfied ambient
         // pirate. Resume its archetype only after BOTH hulls are outside sanctuary. The new
         // patrol anchor is a safe perimeter of the saved sanctuary, not its far escaped

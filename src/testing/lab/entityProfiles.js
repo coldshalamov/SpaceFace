@@ -4,13 +4,12 @@
 // Enemy entities always go through makeEnemySpawnSpec (the live combat spawn builder).
 
 import { SHIPS } from '../../data/ships.js';
-import { ENEMY_TYPES } from '../../data/enemies.js';
+import { ENEMY_TYPES , ENEMY_BY_ID } from '../../data/enemies.js';
 import { NEW_GAME } from '../../data/newGameDefaults.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../../systems/ships.js';
 import { makeEnemySpawnSpec } from '../../systems/combat.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
-const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((e) => [e.id, e]));
 
 /** Override keys the enemy spawn branch actually applies. Unknown keys must not be ignored. */
 const ENEMY_OVERRIDE_KEYS = Object.freeze(['dynamic', 'hull', 'level', 'mass', 'radius']);

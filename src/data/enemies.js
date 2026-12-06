@@ -20,6 +20,7 @@ import { KILNBACK_ENEMY } from './kilnback.js';
 import { MOTH_ENEMY } from './mothlight.js';
 import { PALLET_JACK_ENEMY } from './palletJack.js';
 import { IRON_KRAKEN_ENEMIES } from './ironKraken.js';
+import { frozenIndex } from './rowIndex.js';
 
 export const ENEMY_TYPES = [
 
@@ -969,7 +970,7 @@ export const ENEMY_TYPES = [
   ...IRON_KRAKEN_ENEMIES,
 ];
 
-const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((row) => [row.id, row]));
+export const ENEMY_BY_ID = frozenIndex(ENEMY_TYPES);
 
 // Frozen rows that join ENEMY_TYPES from other modules cannot grow a field. Their short
 // kind lives here so an arrow never prints the article or the leading adjective.

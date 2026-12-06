@@ -8,7 +8,7 @@
 import { createSimulation } from '../core/sim.js';
 import { hash32 } from '../core/rng.js';
 import { planGateScene } from '../data/gateControl.js';
-import { ENEMY_TYPES } from '../data/enemies.js';
+import { ENEMY_BY_ID } from '../data/enemies.js';
 import { MISSION_TUNING } from '../data/missions.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { SECTORS } from '../data/sectors.js';
@@ -54,7 +54,6 @@ for (const sec of SECTORS) {
   for (const st of sec.stations || []) STATION_TO_SECTOR.set(st.id, sec);
 }
 const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
-const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((e) => [e.id, e]));
 
 const _MathRandom = Math.random;
 const _DateNow = Date.now;

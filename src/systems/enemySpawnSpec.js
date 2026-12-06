@@ -2,7 +2,7 @@
 // combat.js re-exports this API; its bounded repeat caches stay with the builder so callers that
 // only create spawn specs do not load the damage/update system.
 import { WEAPONS, npcWeaponDef } from '../data/weapons.js';
-import { ENEMY_TYPES } from '../data/enemies.js';
+import { ENEMY_TYPES , ENEMY_BY_ID as ENEMY } from '../data/enemies.js';
 import { SHIPS } from '../data/ships.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { kilnbackPhysicalBody } from '../data/kilnbackBody.js';
@@ -23,7 +23,6 @@ import { contactGrammarFor } from '../data/factionContactGrammar.js';
 import { sampleFactionBehavior } from '../data/factionDoctrines.js';
 
 export const WPN = new Map(WEAPONS.map((weapon) => [weapon.id, weapon]));
-const ENEMY = new Map(ENEMY_TYPES.map((enemy) => [enemy.id, enemy]));
 const SHIP = new Map(SHIPS.map((ship) => [ship.id, ship]));
 
 const BASE_AI_CAPABILITIES = Object.freeze(['drive', 'sensor', 'weapon']);

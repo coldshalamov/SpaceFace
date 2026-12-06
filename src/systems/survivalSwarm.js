@@ -12,7 +12,7 @@
 
 import { resolveCollisionConsequence } from '../combat/impulseKernel.js';
 import { COHORT_RECIPE_RIVER } from '../data/squadChoreography.js';
-import { ENEMY_TYPES } from '../data/enemies.js';
+import { ENEMY_BY_ID } from '../data/enemies.js';
 import {
   SWARM_CLEANUP_TICKS,
   SWARM_DEEP_WAVE_MAX,
@@ -80,7 +80,6 @@ export const WELL_CLUSTER_SETUP_S = 0.4;
 export const WELL_SOLO_DRAG_S = 1.2;
 export const ROPE_DISPLACE_S = 1.2;
 
-const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((row) => [row.id, row]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((row) => [row.id, row]));
 const ANCHOR_FIELD = ENEMY_BY_ID.get('field_anchor_controller');
 

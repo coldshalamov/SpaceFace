@@ -6,10 +6,9 @@ import { hash32, mulberry32 } from '../../core/rng.js';
 import { globalToSectorLocalForSector, sectorLocalToGlobalForSector } from '../sectorCoordinates.js';
 import { zonesForSector, zoneThreat } from '../sectorZones.js';
 import { SECTORS } from '../sectors.js';
-import { ENEMY_TYPES } from '../enemies.js';
+import { ENEMY_BY_ID } from '../enemies.js';
 import { effectiveRegionalSecurity } from '../../systems/regionalEcology.js';
 
-const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((entry) => [entry.id, entry]));
 const DAY_SECONDS = 600;
 
 // A hostile sitting on a non-fighting player resolves after this sim-time interval.
