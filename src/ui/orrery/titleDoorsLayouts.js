@@ -163,6 +163,17 @@ ${DOOR}:active { transform:translateY(0) scale(.985) !important; transition-dura
 ${DOOR}:active > .of-door__go { transform:translateY(1px); box-shadow:var(--dp-fin-key-down); }
 ${DOOR}[aria-disabled="true"] { cursor:progress; }
 ${DOOR}[aria-disabled="true"] > .of-door__go { opacity:.6; }
+/* LOADING — the screen behind this door has not registered yet: the card is dimmed, its line says
+   "Loading…" (mainMenu swaps the text), and the pointer gets no lift, no lit edge and no press. It is
+   still a real stop and a real click (the loading screen opens and the door follows). A focused door
+   keeps its gold edge: that is the keyboard's mark, not the pointer's. */
+${DOOR}[data-loading="1"] { opacity:.55 !important; cursor:progress; }
+${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) {
+  border-color:rgb(255 255 255 / .12) !important; transform:none !important; box-shadow:var(--dp-fin-plate) !important; }
+${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__art::before { transform:scale(1.0); }
+${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__go {
+  color:#f4f5f7; background:var(--dp-fin-key-face), rgb(255 255 255 / .03); box-shadow:var(--dp-fin-key); transform:none; }
+${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__go::after { transform:none; }
 
 /* ── THE SMALL ROW ─────────────────────────────────────────────────────────────────────────── */
 ${ROW_BTN} {
@@ -183,6 +194,10 @@ ${ROW_BTN}:focus-visible { outline:2px solid ${GOLD} !important; outline-offset:
 ${ROW_BTN}:active { transform:translateY(1px) !important; box-shadow:var(--dp-fin-key-down) !important; transition-duration:.08s !important; }
 ${ROW_BTN}.dp-lit__item--danger:is(:hover, :focus) { color:#ff8a70 !important; border-color:rgb(255 122 92 / .6) !important; }
 ${ROW_BTN}[aria-disabled="true"] { color:rgb(255 255 255 / .4) !important; cursor:progress; }
+${ROW_BTN}[data-loading="1"] { color:rgb(255 255 255 / .4) !important; cursor:progress; }
+${ROW_BTN}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) {
+  color:rgb(255 255 255 / .4) !important; background:var(--dp-fin-key-face), #1a1a1d !important; border-color:rgb(255 255 255 / .12) !important;
+  transform:none !important; box-shadow:var(--dp-fin-key), 0 6px 16px rgb(0 0 0 / .3) !important; }
 /* New Game in the row (a save owns the Adventure door): the plain word, none of the door's art */
 ${ROW_LI}.of-title-row-item > button.of-door { height:40px !important; padding:0 14px !important; display:inline-flex !important; width:auto !important; flex-direction:row !important; isolation:auto; border-radius:8px !important; }
 ${ROW_LI}.of-title-row-item > button.of-door > :not(.of-door__plain) { display:none !important; }

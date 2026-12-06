@@ -1,0 +1,170 @@
+// W-1 TITLE-DOORS: the title has ONE focus ladder (Tab, Shift+Tab and the arrow keys all move along the
+// same ordered list), the first live door is focused when the title shows, and a door whose screen has
+// not registered yet looks and reads as loading until it does.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { installDom } from './helpers/mini-dom.mjs';
+
+function makeCtx(registered) {
+  const listeners = new Map();
+  const manager = {
+    hasScreen: (id) => registered.has(id),
+    pushScreen: (id) => { manager.pushed.push(id); },
+    syncVisibility() {},
+    pushed: [],
+  };
+  return {
+    manager,
+    ctx: {
+      screenManager: manager,
+      state: { mode: 'menu', settings: {} },
+      registry: { get: () => null },
+      bus: {
+        emit(name, payload) { for (const fn of listeners.get(name) || []) fn(payload); },
+        on(name, fn) {
+          if (!listeners.has(name)) listeners.set(name, []);
+          listeners.get(name).push(fn);
+          return () => {};
+        },
+      },
+    },
+  };
+}
+
+// The harness has no layout: a word is "on screen" unless it or an ancestor is hidden.
+function giveLayout(doc) {
+  const create = doc.createElement;
+  doc.createElement = (tag) => {
+    const node = create(tag);
+    // the harness's dataset is a plain object; a real one is the data-* attributes, which the ladder queries
+    node.dataset = new Proxy({}, {
+      set(target, prop, value) {
+        target[prop] = value;
+        node.attributes['data-' + String(prop).replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())] = String(value);
+        return true;
+      },
+    });
+    node.style.removeProperty = (name) => { delete node.style[name]; };
+    node.getClientRects = () => {
+      for (let n = node; n && n.nodeType === 1; n = n.parentNode) if (n.hasAttribute('hidden')) return [];
+      return [{}];
+    };
+    return node;
+  };
+}
+
+function key(root, name, extra = {}) {
+  const ev = {
+    key: name, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; },
+    ...extra,
+  };
+  for (const fn of root.listeners.keydown || []) fn(ev);
+  return ev;
+}
+
+async function mountTitle(registered) {
+  const dom = installDom();
+  giveLayout(dom.document);
+  const savedWindow = globalThis.window;
+  globalThis.window = { addEventListener() {}, removeEventListener() {}, innerWidth: 1600, innerHeight: 900, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) };
+  dom.document.addEventListener = () => {};
+  dom.document.removeEventListener = () => {};
+  const { mainMenuScreen } = await import('../src/ui/screens/mainMenu.js');
+  const root = dom.document.createElement('div');
+  dom.document.body.appendChild(root);
+  const { ctx, manager } = makeCtx(registered);
+  mainMenuScreen.mount(root, ctx);
+  mainMenuScreen.onShow(ctx);
+  return {
+    dom, root, ctx, manager, screen: mainMenuScreen,
+    door: (action) => root.querySelector('[data-screen="mainMenu"] [data-action="' + action + '"]') || root.querySelector('[data-action="' + action + '"]'),
+    done() { mainMenuScreen.onHide(); mainMenuScreen.dispose(); dom.restore(); globalThis.window = savedWindow; },
+  };
+}
+
+const ALL = ['newGame', 'saveLoad', 'settings', 'help', 'sandbox', 'raceBoard', 'physicsVenues', 'crucible'];
+
+test('on show the first live door has focus, with no Tab press', async (t) => {
+  const h = await mountTitle(new Set(ALL));
+  t.after(() => h.done());
+  const active = h.dom.document.activeElement;
+  assert.ok(active, 'something is focused');
+  assert.equal(active.getAttribute('data-action'), 'swarm', 'the first door on the ladder is Swarm');
+});
+
+test('one Tab cycle visits every word exactly once, and Shift+Tab walks it back', async (t) => {
+  const h = await mountTitle(new Set(ALL));
+  t.after(() => h.done());
+  const doc = h.dom.document;
+  const first = doc.activeElement;
+  const visited = [first];
+  for (let i = 0; i < 40; i += 1) {
+    const ev = key(h.root, 'Tab');
+    assert.equal(ev.defaultPrevented, true, 'the ladder owns Tab');
+    if (doc.activeElement === first) break;
+    visited.push(doc.activeElement);
+  }
+  assert.equal(new Set(visited).size, visited.length, 'no word is visited twice in one cycle');
+  assert.ok(visited.length >= 5, 'doors, small row and fine line are all on the ladder: ' + visited.length);
+  assert.equal(doc.activeElement, first, 'the cycle wraps back to the first word');
+  const actions = visited.map((b) => b.getAttribute('data-action'));
+  assert.deepEqual(actions.slice(0, 2), ['swarm', 'newGame'], 'doors lead the ladder');
+  assert.deepEqual(actions.slice(-3), ['fullscreen', 'credits', 'achievements'], 'the fine line closes it');
+  key(h.root, 'Tab', { shiftKey: true });
+  assert.equal(doc.activeElement.getAttribute('data-action'), 'achievements', 'Shift+Tab from the first wraps to the last');
+});
+
+test('the arrow keys move focus inside that same ladder, never to a word outside it', async (t) => {
+  const h = await mountTitle(new Set(ALL));
+  t.after(() => h.done());
+  const doc = h.dom.document;
+  const ladderActions = [];
+  const start = doc.activeElement;
+  do { key(h.root, 'Tab'); ladderActions.push(doc.activeElement.getAttribute('data-action')); } while (doc.activeElement !== start);
+  // the harness has no geometry, so a spatial arrow finds no neighbour: it must hold focus, not jump
+  key(h.root, 'ArrowDown');
+  assert.equal(doc.activeElement, start);
+  assert.ok(ladderActions.includes(start.getAttribute('data-action')));
+});
+
+test('a door whose screen is unregistered carries the loading state, and loses it when the screen registers', async (t) => {
+  const registered = new Set(ALL.filter((id) => id !== 'crucible'));
+  const h = await mountTitle(registered);
+  t.after(() => h.done());
+  const swarm = h.door('swarm');
+  const line = swarm.querySelector('.of-door__line');
+  const idleLine = swarm.getAttribute('data-idle-line');
+  assert.equal(swarm.getAttribute('data-loading'), '1');
+  assert.equal(swarm.getAttribute('aria-busy'), 'true');
+  assert.equal(swarm.getAttribute('aria-disabled'), null, 'loading is not disabled: the press stays honest');
+  assert.equal(line.textContent, 'Loading…', "the door's own line says so");
+  assert.ok(idleLine && idleLine !== 'Loading…', 'the real line is kept for later');
+  assert.equal(h.door('newGame').getAttribute('data-loading'), null, 'a registered door is live');
+  // focus does not start on a loading door while a live one exists
+  assert.notEqual(h.dom.document.activeElement, swarm);
+  assert.equal(h.dom.document.activeElement.getAttribute('data-action'), 'newGame');
+
+  // pressing it keeps today's honest path: nothing opens until the screen exists
+  swarm.click();
+  assert.deepEqual(h.manager.pushed, [], 'a loading door does not push a missing screen');
+
+  registered.add('crucible');
+  h.screen.refresh(h.ctx);
+  assert.equal(swarm.getAttribute('data-loading'), null);
+  assert.equal(swarm.getAttribute('aria-busy'), null);
+  assert.equal(line.textContent, idleLine, 'the line comes back the moment the screen registers');
+});
+
+test('when every door is still loading focus lands on the lit door, and a live door takes it when one registers', async (t) => {
+  const registered = new Set();
+  const h = await mountTitle(registered);
+  t.after(() => h.done());
+  const doc = h.dom.document;
+  assert.equal(doc.activeElement.getAttribute('data-action'), 'swarm');
+  doc.activeElement = null; // focus fell to the page
+  registered.add('newGame');
+  h.screen.refresh(h.ctx);
+  assert.equal(doc.activeElement.getAttribute('data-action'), 'newGame');
+});

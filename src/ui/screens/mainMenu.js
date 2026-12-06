@@ -142,10 +142,31 @@ function setDisabled(button, disabled, title) {
   button.title = title || '';
 }
 function isDisabled(button) { return button.getAttribute('aria-disabled') === 'true'; }
+// A door whose screen has not registered yet is LOADING, which is not the same as disabled: it is dimmed
+// and its line says so (titleDoorsLayouts.js), the pointer gets no lift or press, but it stays a real
+// stop and a real click, so pressing it takes the honest path (pushWhenReady raises the loading screen
+// and opens the screen the moment it registers). aria-disabled is for a word that cannot act at all.
+const LOADING_LINE = 'Loading…';
+function isLoading(button) { return !!button && button.getAttribute('data-loading') === '1'; }
+function setLoading(button, loading, label) {
+  if (!button || isLoading(button) === loading) return;
+  const line = button.querySelector('.of-door__line');
+  if (loading) {
+    button.setAttribute('data-loading', '1');
+    button.setAttribute('aria-busy', 'true');
+    button.title = label + ' is still loading';
+    if (line) { button.setAttribute('data-idle-line', line.textContent); line.textContent = LOADING_LINE; }
+  } else {
+    button.removeAttribute('data-loading');
+    button.removeAttribute('aria-busy');
+    button.title = '';
+    if (line) { line.textContent = button.getAttribute('data-idle-line') || ''; button.removeAttribute('data-idle-line'); }
+  }
+}
 function setScreenButtonReady(button, ctx, id, label) {
   if (!button) return;
-  const ready = screenReady(ctx, id);
-  setDisabled(button, !ready, ready ? '' : label + ' is still loading');
+  button.removeAttribute('aria-disabled');
+  setLoading(button, !screenReady(ctx, id), label);
 }
 let pendingScreenWait = null;
 function cancelPendingScreenWait(ctx) {
@@ -486,20 +507,38 @@ export function titleVerbOrder() {
   return ['swarm', 'continue', 'newGame', 'load', 'settings', 'help', 'quit'];
 }
 
-/** The title's Tab order, in reading order: the doors, the small row, the lab row (dev only), the fine
- *  line — every word on screen. A hidden Continue is not on screen, so it is not in the ladder. */
+/** A stop is a word that can be pressed: not disabled, not aria-disabled. A loading door IS a stop (its
+ *  press is honest, see setLoading); it is just not LIVE (see titleVerbLive). */
+function titleVerbUsable(b) {
+  return !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true';
+}
+/** A live word: a stop whose screen is registered. The first of these takes focus when the title shows. */
+function titleVerbLive(b) { return titleVerbUsable(b) && !isLoading(b); }
+
+/** THE one ordered ladder of the title, in reading order: the doors, the small row, the lab row (dev
+ *  only), the fine line — every word on screen, each once. Tab, Shift+Tab and the arrow keys all move
+ *  along this one list. A hidden Continue is not on screen, so it is not in the ladder; neither is a
+ *  word that cannot act. */
 function titleTabLadder(r) {
   if (!r || !r.list) return [];
   const groups = [r.list, r.root && r.root.querySelector('.of-title-aside')].filter(Boolean);
   const out = [];
   for (const g of groups) for (const b of g.querySelectorAll('button[data-action]')) out.push(b);
   out.push(r.bFullscreen, r.bCredits, r.bAchievements);
-  return out.filter((b) => b && typeof b.getClientRects === 'function' && b.getClientRects().length > 0);
+  const seen = new Set();
+  return out.filter((b) => {
+    if (!b || seen.has(b) || !titleVerbUsable(b)) return false;
+    seen.add(b);
+    return typeof b.getClientRects === 'function' && b.getClientRects().length > 0;
+  });
 }
-/** A Tab stop is a word that can act: a still-loading verb is passed over, the same rule the arrow
- *  keys' roving follows. */
-function titleVerbUsable(b) {
-  return !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true';
+/** Tab / Shift+Tab: the next stop on the ladder, wrapping. From outside the ladder (focus on the page
+ *  itself), forward lands on the first stop and backward on the last. */
+function titleTabTarget(ladder, active, backward) {
+  if (!ladder.length) return null;
+  const at = ladder.indexOf(active);
+  if (at < 0) return backward ? ladder[ladder.length - 1] : ladder[0];
+  return ladder[(at + (backward ? -1 : 1) + ladder.length) % ladder.length];
 }
 
 export const mainMenuScreen = {
@@ -684,30 +723,38 @@ export const mainMenuScreen = {
     const onPointerWake = (ev) => {
       const b = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('button[data-action]') : null;
       if (!b || !stage.contains(b) || b === document.activeElement) return;
-      if (!titleVerbUsable(b)) return;
+      // a door that is still loading gives the pointer no response (no lit edge, no stolen focus)
+      if (!titleVerbLive(b)) return;
       try { b.focus({ preventScroll: true }); } catch (_) { /* focus is best-effort */ }
     };
     stage.addEventListener('pointerover', onPointerWake);
-    // The arrow keys and the D-pad walk the composition as it is laid out: Left/Right between the doors
-    // and along the row, Up/Down between the doors, the row and the fine line. The handler lives on
-    // rootEl (never stage) because the fine line is rootEl's own child, not stage's: bound to stage,
-    // ArrowDown could walk into the footer but no keydown from inside it ever reached the handler, so
-    // ArrowUp could never walk back out. rootEl survives remounts, so the previous binding is removed
-    // before this mount adds its own, and dispose takes it down for good.
-    if (this._onArrowKey) rootEl.removeEventListener('keydown', this._onArrowKey, true);
-    this._onArrowKey = (ev) => {
-      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key) || ev.altKey || ev.ctrlKey || ev.metaKey) return;
-      const usable = titleTabLadder(refs).filter(titleVerbUsable);
+    // ONE focus ladder (titleTabLadder): Tab and Shift+Tab step along it, and the arrow keys and the
+    // D-pad are the spatial accelerator over the SAME list (Left/Right between the doors and along the
+    // row, Up/Down between the doors, the row and the fine line). The kit's per-group roving never
+    // moves focus here: this capture handler takes every one of those keys first. It lives on rootEl
+    // (never stage) because the fine line is rootEl's own child, not stage's. rootEl survives
+    // remounts, so the previous binding is removed before this mount adds its own, and dispose takes
+    // it down for good. stopPropagation keeps the screen manager's document-level focus trap from
+    // seeing the move and wrapping it.
+    if (this._onLadderKey) rootEl.removeEventListener('keydown', this._onLadderKey, true);
+    this._onLadderKey = (ev) => {
+      if (ev.altKey || ev.ctrlKey || ev.metaKey || !refs) return;
+      const arrow = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key);
+      if (!arrow && ev.key !== 'Tab') return;
+      const ladder = titleTabLadder(refs);
       const active = document.activeElement;
-      if (!usable.includes(active)) return;
+      let next;
+      if (ev.key === 'Tab') next = titleTabTarget(ladder, active, ev.shiftKey);
+      else if (ladder.includes(active)) next = titleSpatialTarget(ladder, active, ev.key);
+      else return;
+      if (!arrow && !next) return;
       ev.preventDefault();
       ev.stopPropagation();
-      const next = titleSpatialTarget(usable, active, ev.key);
       if (!next) return;
       try { next.focus({ preventScroll: true }); } catch (_) { next.focus(); }
       cue('move');
     };
-    rootEl.addEventListener('keydown', this._onArrowKey, true);
+    rootEl.addEventListener('keydown', this._onLadderKey, true);
 
     // The fine line: "SpaceFace v0.0.0 · " then the Credits word (Task B §1.6). The version text
     // lives in its own span so _loadVersion can rewrite it without touching the word.
@@ -785,30 +832,6 @@ export const mainMenuScreen = {
       titleContinueFailure: null,
       buttons: [bContinue, bSwarm, bSwarmSetup, bNew, bLoad, bHelp, bArchive, bCircuits, bPhysics, bSettings, bSandbox, bQuit].filter(Boolean),
     };
-
-    // Tab walks the screen the way it reads: down the verb ladder, along the reference line, then the
-    // fine line (Credits, Achievements), and round again. Each words() group keeps its single roving
-    // stop for the arrow keys; without this the reference line had no Tab stop at all and the first
-    // Tab from the lit verb jumped straight to Credits in the footer.
-    if (this._onTabKey) rootEl.removeEventListener('keydown', this._onTabKey);
-    this._onTabKey = (ev) => {
-      if (ev.key !== 'Tab' || ev.altKey || ev.ctrlKey || ev.metaKey || !refs) return;
-      const ladder = titleTabLadder(refs);
-      const at = ladder.indexOf(document.activeElement);
-      if (at < 0) return;
-      const step = ev.shiftKey ? -1 : 1;
-      let next = null;
-      for (let k = 1; k < ladder.length && !next; k += 1) {
-        const b = ladder[(at + step * k + ladder.length * k) % ladder.length];
-        if (titleVerbUsable(b)) next = b;
-      }
-      if (!next) return;
-      ev.preventDefault();
-      // the screen manager's focus trap (document) would otherwise see the moved focus and wrap it
-      ev.stopPropagation();
-      try { next.focus({ preventScroll: true }); } catch (_) { next.focus(); }
-    };
-    rootEl.addEventListener('keydown', this._onTabKey);
 
     // TITLE-02: every door says its own line on its face, so the eyebrow no longer narrates the
     // awake verb (on the dial it had to: the dial hid every sub line). The eyebrow is kept for one
@@ -998,6 +1021,7 @@ export const mainMenuScreen = {
       this._syncCurrent();
       this._layoutTitleRow(true);
       reapplyTitleContinueLoadFailure(refs);
+      this._seatFocus();
       return;
     }
     if (syncPending) this._syncCurrent();
@@ -1031,6 +1055,7 @@ export const mainMenuScreen = {
       const rest = this._titleStatusRest();
       if (rest != null) refs.status.textContent = rest;
     }
+    this._seatFocus();
   },
 
   /** The one lit verb. Exactly one item carries the primary treatment at any time. */
@@ -1051,8 +1076,22 @@ export const mainMenuScreen = {
    *  the first usable verb is the fallback. */
   _currentTarget() {
     const lit = refs.root && refs.root.querySelector('.dp-lit__item--primary');
-    if (lit) return lit;
-    return refs.buttons.find((b) => !isDisabled(b)) || null;
+    if (lit && titleVerbLive(lit)) return lit;
+    // The lit door is still loading (or cannot act): the first LIVE door on the ladder takes the seat,
+    // and when none is live yet the lit door keeps it, so focus never starts on the page itself.
+    const live = titleTabLadder(refs).find((b) => titleVerbLive(b) && refs.list.contains(b));
+    return live || lit || refs.buttons.find((b) => !isDisabled(b)) || null;
+  },
+
+  /** Focus is never left on the page itself while the title is up: when a door is the first thing that
+   *  can take it (the title just showed, or the screen behind a door just registered), it does. Focus
+   *  already on a word, a dialog or anything else is left exactly where it is. */
+  _seatFocus() {
+    if (!this._shown || !refs || typeof document === 'undefined') return;
+    const a = document.activeElement;
+    if (a && a !== document.body && a !== document.documentElement) return;
+    const target = this._currentTarget();
+    if (target) try { target.focus({ preventScroll: true }); } catch (e) { /* focus is best-effort */ }
   },
 
   /** What the eyebrow says when no verb is awake: the Continue summary when a save is present,
@@ -1207,10 +1246,8 @@ export const mainMenuScreen = {
     this._firstLightConfirm = false;
     this._stopIdleAttract();
     if (arcRail) { arcRail.dispose(); arcRail = null; }
-    if (this._onTabKey && refs && refs.root) refs.root.removeEventListener('keydown', this._onTabKey);
-    this._onTabKey = null;
-    if (this._onArrowKey && refs && refs.root) refs.root.removeEventListener('keydown', this._onArrowKey, true);
-    this._onArrowKey = null;
+    if (this._onLadderKey && refs && refs.root) refs.root.removeEventListener('keydown', this._onLadderKey, true);
+    this._onLadderKey = null;
     if (this._glossDetach) { this._glossDetach(); this._glossDetach = null; }
     this._glossAwake = null;
     if (this._onFullscreenKey && typeof window !== 'undefined') window.removeEventListener('keydown', this._onFullscreenKey, true);
