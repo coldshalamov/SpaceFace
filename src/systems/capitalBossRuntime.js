@@ -32,9 +32,10 @@ import { WAVE_30_SYSTEM_EVENT } from '../data/survivalActs.js';
 import { SURVIVAL_COHORT_TAG, levelForWave } from './waveMaterialization.js';
 import { GAUNTLET_REGENT_FIGHT_ID, SURVIVAL_WAVE_OWNER_PREFIX } from './survivalWave.js';
 import { swarmPilotHasActed, findSwarmLocalSeat } from './swarmSafety.js';
-import { SWARM_MAW_OFFCUT, SWARM_MAW_OFFCUT_TAG } from '../data/swarmMawOffcut.js';
+import { SWARM_MAW_OFFCUT, SWARM_MAW_OFFCUT_KEEP_KEY, SWARM_MAW_OFFCUT_TAG } from '../data/swarmMawOffcut.js';
 import { initBossArmorPlates, accumulateBossPlateTear } from '../combat/bossArmorPlates.js';
 import { KILN_FIGHT_LINES } from '../data/swarmJuice.js';
+import { isSwarmIronMawFight } from '../combat/capitalBossGeometry.js';
 
 const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 
@@ -112,8 +113,8 @@ function spawnSwarmBossChunks(context, record, boss) {
   const name = String(bossName).replace(/\s+/g, ' ').toUpperCase();
   const label = `${name} CHUNK`;
   const vel = boss.vel && Number.isFinite(boss.vel.x) ? boss.vel : { x: 0, z: 0 };
-  const offcutRound = record.encounterId === 'capital_boss_hulk'
-    && survivalWaveOfFightId(record.fightId) === 5;
+  // W-2 2026-12-06: the Maw leaves its offcut on whatever round it is fielded, known by its record.
+  const offcutRound = isSwarmIronMawFight(record);
   const ids = [];
   for (let i = 0; i < count; i++) {
     const angle = roll(0, Math.PI * 2);
@@ -148,6 +149,10 @@ function spawnSwarmBossChunks(context, record, boss) {
       spec.physicsBody = { mass: SWARM_MAW_OFFCUT.mass, radius: SWARM_MAW_OFFCUT.radius, dynamic: true };
       spec.data.scanLabel = `${name} OFFCUT`;
       spec.data[SWARM_MAW_OFFCUT_TAG] = true;
+      const fightWave = survivalWaveOfFightId(record.fightId);
+      if (Number.isInteger(fightWave)) {
+        spec.data[SWARM_MAW_OFFCUT_KEEP_KEY] = fightWave + SWARM_MAW_OFFCUT.keepRoundsAfter;
+      }
     }
     const seat = findSwarmLocalSeat(state, spec.pos, spec.radius,
       { velocity: spec.vel, clearance: 4 });
@@ -283,8 +288,7 @@ function withSwarmBossRites(system) {
           ? state.entities.get(record.bossId) : null;
         // CX-113: the Iron Maw's own death — two halves that stay through round six, sixty scrap
         // pieces, the two-second house-light change and the kill-feed line from COPY.md.
-        if (record.encounterId === 'capital_boss_hulk' && survivalWaveOfFightId(fightId) === 5
-            && !record.mawDeath) {
+        if (isSwarmIronMawFight(record) && !record.mawDeath) {
           record.mawDeath = spawnMawDeath(context, record, boss);
           if (record.mawDeath) {
             const death = record.mawDeath;

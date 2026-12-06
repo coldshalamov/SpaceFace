@@ -66,7 +66,7 @@ import { ROCK_PLACE_SUBSTANCES, ROCK_SUBSTANCES, applyRockSubstance, authoredRoc
 import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../data/swarmArenaLayout.js';
 import { FOUNDRY_MASS_MAX_RADIUS, swarmArenaMassFor } from '../data/swarmArenaMass.js';
 import { SWARM_ARENA_LADDER, swarmArenaTierForRun, swarmArenaDebrisLayout, planOpeningThrowables } from '../data/swarmArenaLadder.js';
-import { SWARM_MAW_OFFCUT, SWARM_MAW_OFFCUT_TAG } from '../data/swarmMawOffcut.js';
+import { SWARM_MAW_OFFCUT_TAG, swarmMawOffcutKeepThroughWave } from '../data/swarmMawOffcut.js';
 import { swarmOpeningTerrainStage, planSwarmOpeningTerrain } from '../data/swarmOpeningTerrain.js';
 import { swarmFloorKeepClear } from '../data/swarmFloor.js';
 import { foundryHallFieldSpot } from '../data/foundryHall.js';
@@ -1617,11 +1617,11 @@ export const swarmArena = {
     for (const entity of indexedTypeScan(state, 'wrecks')) {
       if (!entity || entity.alive === false || entity.type !== 'wreck' || !entity.pos) continue;
       if (entity.data?.[SWARM_DEBRIS_TAG]) continue; // Authored conductive cover uses the terrain lifetime.
-      // PRI-11c — the Maw's kept offcut holds its lifetime through round six: it is never
+      // PRI-11c — the Maw's kept offcut holds its lifetime through the round after its fight: it is never
       // counted against the cap while its window runs, and once the window closes it takes
       // the same release deadline every other released wreck does — the ordinary sweep.
       if (entity.data?.[SWARM_MAW_OFFCUT_TAG] === true) {
-        if (Number.isInteger(wave) && wave <= SWARM_MAW_OFFCUT.keepThroughWave) continue;
+        if (Number.isInteger(wave) && wave <= swarmMawOffcutKeepThroughWave(entity)) continue;
         if (!(Number.isFinite(entity.data.despawnAt) && entity.data.despawnAt <= deadline)) {
           entity.data.despawnAt = deadline;
         }

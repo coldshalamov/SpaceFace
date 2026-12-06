@@ -195,18 +195,19 @@ test('the Maw leaves one hand-sized offcut — ordinary throw-mass, flagged for 
   }
 });
 
-test('a hulk felled on another wave leaves full plate — no offcut', (t) => {
+test('W-2 2026-12-06: a Maw felled on another round leaves its offcut too, kept through the next round', (t) => {
   const h = fightFixture(t);
   const fightId = 'swarm:w10:iron_maw';
   h.start(fightId);
   h.killBoss();
   const record = h.state.capitalBossEncounters.fights[fightId];
   assert.ok(record.swarmAmmoChunks.length >= 4);
-  for (const id of record.swarmAmmoChunks) {
-    const c = h.state.entities.get(id);
-    assert.notEqual(c.data[SWARM_MAW_OFFCUT_TAG], true);
-    assert.ok(c.radius >= 14);
-  }
+  const offcuts = record.swarmAmmoChunks.map((id) => h.state.entities.get(id))
+    .filter((c) => c.data[SWARM_MAW_OFFCUT_TAG] === true);
+  assert.equal(offcuts.length, 1, 'W-2 2026-12-06: the Maw is known by its record, not by round five: exactly one offcut');
+  assert.equal(offcuts[0].radius, 7, 'the offcut is hand-sized on any round');
+  assert.equal(offcuts[0].data.swarmMawOffcutKeepThroughWave, 11,
+    'W-2 2026-12-06: the offcut is kept through the round after its own fight (round 10 -> 11), not a fixed round six');
 });
 
 test('the offcut holds its lifetime through round six, then releases normally', (t) => {
