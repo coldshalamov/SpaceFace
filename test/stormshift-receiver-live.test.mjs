@@ -93,6 +93,10 @@ test('actual production Continue and ordinary residency return preserve the same
     assert.equal(receiver.data.worldRecordId, recordId); assert.deepEqual(receiver.data.cargoManifest, cargo);
     const watched = structuredClone(receiver);
     f.world.relocatePlayerInSector({ x: receiver.pos.x + 18000, z: receiver.pos.z + 18000, heading: 0 }, { reason: 'receiver-cradle-residency' });
+    // shouldVirtualizeFarActor (farActorTable.js) deliberately keeps a shift worker that is actively
+    // working resident and physical at any distance. Residency is observed on the ordinary idle craft,
+    // so berth the receiver first; the cradle and cargo must survive the shelf and return unchanged.
+    receiver.data.itinerary.phase = 'berthed'; f.step();
     // Match the existing production route's distant-residency observation, past
     // the normal two-second activity grace; never force the actor into a shelf.
     f.step(600); assert.equal(f.actor('receiver'), undefined);
