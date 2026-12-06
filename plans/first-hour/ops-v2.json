@@ -4258,6 +4258,23 @@
      "status": "todo"
     },
     "reason": "pack-enemy-accessor brief Q3: projection maps are their own job"
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.save-autosave-constants",
+    "fields": {
+     "status": "landed",
+     "landedIn": "196d6ec399b"
+    },
+    "reason": "Claude builder: 16 rule tests pass, 66/66 existing autosave files, check:sim exact, hostile scan once per 1 s retry with zero per-frame work; pb-cont-c pre-v11 feature-defaults red proven red before (old saveSystem + old test). Known risk: a hostile parked within 1,000 WU of a station holds dock/undock saves."
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.save-keys-one",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "Claude builder launched 16:45 (SAVE lane free)"
    }
   ]
  }

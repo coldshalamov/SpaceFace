@@ -1,8 +1,8 @@
 {
- "generated": "2026-12-06T21:33:26.363Z",
+ "generated": "2026-12-06T21:35:40.556Z",
  "counts": {
-  "jobs": 954,
-  "firstHour": 626,
+  "jobs": 953,
+  "firstHour": 625,
   "pulledIn": 1,
   "ext": 328,
   "externalDepsIgnored": [
@@ -11,6 +11,7 @@
    "gameplay.del-feel-zombie",
    "uiflight.cut-cargo-hold",
    "W1-LAW-ONE-STORY",
+   "audio-save.save-autosave-constants",
    "audio-save.build-electron-fuses",
    "uiflight.layout-slot-table",
    "uiflight.layout-hud-geometry",
@@ -25,7 +26,7 @@
   ]
  },
  "rankCounts": [
-  484,
+  483,
   128,
   0,
   14
@@ -39,7 +40,7 @@
    "ext": false,
    "jobs": [
     "gameplay.del-bench-setters",
-    "audio-save.save-autosave-constants",
+    "audio-save.save-keys-one",
     "render-frame.title-dwell-runner",
     "render-frame.asset-index-build",
     "uiflight.in-text-entry"
@@ -53,7 +54,7 @@
     "render-frame.startup-ceilings-delete",
     "engine.boot-chunk-split",
     "ui-screens.del-media-dead",
-    "audio-save.save-keys-one"
+    "audio-save.save-continue-nowait"
    ]
   },
   {
@@ -63,8 +64,7 @@
     "engine.adventure-sim-early",
     "render-frame.program-trace-freeze",
     "engine.dev-flag-build-time",
-    "uiflight.hud-binder",
-    "audio-save.save-continue-nowait"
+    "uiflight.hud-binder"
    ]
   },
   {
@@ -3634,14 +3634,6 @@
    "wave": 20,
    "ext": false
   },
-  "audio-save.save-autosave-constants": {
-   "lane": "SAVE",
-   "hours": 2,
-   "priority": null,
-   "rank": 0,
-   "wave": 1,
-   "ext": false
-  },
   "audio-save.aud-voice-pools": {
    "lane": "AUDIO",
    "hours": 3,
@@ -3767,7 +3759,7 @@
    "hours": 2,
    "priority": null,
    "rank": 0,
-   "wave": 2,
+   "wave": 1,
    "ext": false
   },
   "audio-save.aud-del-dead": {
@@ -3855,7 +3847,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 3,
+   "wave": 2,
    "ext": false
   },
   "audio-save.aud-cue-table": {
@@ -11242,18 +11234,6 @@
    ]
   },
   {
-   "lane": "SAVE",
-   "jobs": 26,
-   "hours": 68,
-   "chain": 237.5,
-   "rk": [
-    19,
-    7,
-    0,
-    0
-   ]
-  },
-  {
    "lane": "AUDIO",
    "jobs": 14,
    "hours": 39,
@@ -11273,6 +11253,18 @@
    "rk": [
     24,
     13,
+    0,
+    0
+   ]
+  },
+  {
+   "lane": "SAVE",
+   "jobs": 25,
+   "hours": 66,
+   "chain": 235.5,
+   "rk": [
+    18,
+    7,
     0,
     0
    ]
