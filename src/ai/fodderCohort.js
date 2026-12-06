@@ -66,21 +66,6 @@ const AMMUNITION_MIN_SPEED = 18;
 const AMMUNITION_LATERAL_PAD = 6;
 const WELL_KIND = 'well';
 
-let forcedMutation = null;
-
-export function forceFodderCohortMutation(spec = null) {
-  if (spec == null || spec === false) {
-    forcedMutation = null;
-    return null;
-  }
-  forcedMutation = { ...spec };
-  return forcedMutation;
-}
-
-export function isFodderCohortMutationForced() {
-  return forcedMutation != null;
-}
-
 export function cohortRecipeFromEntity(entity) {
   const ai = entity && entity.data && entity.data.ai;
   // A pack-brain hull steers itself (src/ai/pack/packBrain.js); no cohort may also drive it.
@@ -194,8 +179,7 @@ export class FodderCohortDirector {
     }
     syncMembers(cohort, members, recipe);
     const target = resolveTarget(group, members, targetLookup, cohort, state);
-    const mutation = mutationSpec();
-    stepCohort(this, cohort, recipe, target, tick, dt, state, mutation);
+    stepCohort(this, cohort, recipe, target, tick, dt, state);
     publishPlans(this, cohort, recipe, tick);
   }
 }
@@ -298,10 +282,6 @@ export function composeDesiredVelocity(components, weights, speedCap) {
     z *= s;
   }
   return { x, z, weights: w, mag: Math.hypot(x, z) };
-}
-
-function mutationSpec() {
-  return forcedMutation || null;
 }
 
 function emptyCost() {
@@ -553,15 +533,15 @@ function resolveTarget(group, members, targetLookup, cohort, state = null) {
   return null;
 }
 
-function stepCohort(director, cohort, recipe, target, tick, dt, state, mutation) {
+function stepCohort(director, cohort, recipe, target, tick, dt, state) {
   const step = Number.isFinite(dt) && dt > 0 ? dt : 1 / 60;
   writeShapeSlots(cohort, recipe, target);
   updateIntegrity(cohort);
-  detectDisruption(cohort, recipe, tick, step, mutation, director.massScratch);
+  detectDisruption(cohort, recipe, tick, step, director.massScratch);
   advancePhase(cohort, recipe, target, tick, step);
   integrateFrame(cohort, recipe, target, step);
   writeShapeSlots(cohort, recipe, target);
-  steerMembers(director, cohort, recipe, target, tick, step, state, mutation);
+  steerMembers(director, cohort, recipe, target, tick, step, state);
 }
 
 // Module scratch: hullClearanceSpacing only reads its input and this runs synchronously,
@@ -695,8 +675,7 @@ function massAppliesToCohort(mass, cohort) {
   return id == null || (id !== cohort.targetId && !cohort.members.has(id));
 }
 
-function detectDisruption(cohort, recipe, tick, dt, mutation, masses) {
-  const cancel = !!(mutation && mutation.cancelImpulses);
+function detectDisruption(cohort, recipe, tick, dt, masses) {
   const flowVx = cohort.velocity.x;
   const flowVz = cohort.velocity.z;
   const flowSpd = Math.hypot(flowVx, flowVz) || 1;
@@ -720,40 +699,35 @@ function detectDisruption(cohort, recipe, tick, dt, mutation, masses) {
     const prevRelV = rec.lastRelV || 0;
     rec.lastRelV = relV;
     const velocitySpike = !settling && relV > 44 && relV > prevRelV + 16;
-    if (velocitySpike && cancel) {
-      rec.disrupted = true;
-      rec.disruptedUntil = tick;
-    } else if (velocitySpike && !rec.disrupted && !cancel) {
+    if (velocitySpike && !rec.disrupted) {
       const extra = saturate((relV - 44) / 60);
       const coastTicks = Math.round((recipe.coastMinS + extra * (recipe.coastMaxS - recipe.coastMinS)) / dt);
       rec.disrupted = true;
       rec.disruptedUntil = tick + clamp(coastTicks, 48, 96);
     }
-    rec.coast = !cancel && rec.disrupted && tick < rec.disruptedUntil;
+    rec.coast = rec.disrupted && tick < rec.disruptedUntil;
     rec.breakFormation = rec.coast;
     rec.ammunition = false;
   }
 
-  if (!cancel) {
-    for (const rec of cohort.members.values()) {
-      if (!rec.alive || !rec.slotReady) continue;
-      if (rec.disrupted && massOnCourseOrWell(rec, cohort, massList)) {
-        rec.ammunition = true;
-        rec.coast = true;
-        rec.breakFormation = true;
-        rec.disruptedUntil = Math.max(rec.disruptedUntil, tick + 2);
-      }
-    }
-    for (const rec of cohort.members.values()) {
-      if (!rec.alive || !rec.slotReady || rec.disrupted) continue;
-      if (!incomingAmmunitionTowardMass(rec, cohort, massList)) continue;
-      const coastTicks = Math.round(recipe.coastMinS / dt);
-      rec.disrupted = true;
-      rec.disruptedUntil = tick + clamp(coastTicks, 48, 96);
+  for (const rec of cohort.members.values()) {
+    if (!rec.alive || !rec.slotReady) continue;
+    if (rec.disrupted && massOnCourseOrWell(rec, cohort, massList)) {
+      rec.ammunition = true;
       rec.coast = true;
       rec.breakFormation = true;
-      rec.ammunition = true;
+      rec.disruptedUntil = Math.max(rec.disruptedUntil, tick + 2);
     }
+  }
+  for (const rec of cohort.members.values()) {
+    if (!rec.alive || !rec.slotReady || rec.disrupted) continue;
+    if (!incomingAmmunitionTowardMass(rec, cohort, massList)) continue;
+    const coastTicks = Math.round(recipe.coastMinS / dt);
+    rec.disrupted = true;
+    rec.disruptedUntil = tick + clamp(coastTicks, 48, 96);
+    rec.coast = true;
+    rec.breakFormation = true;
+    rec.ammunition = true;
   }
 
   for (const rec of cohort.members.values()) {
@@ -935,7 +909,7 @@ function liveAnchor(cohort, recipe, dirX, dirZ) {
   return hn ? { x: hx / hn, z: hz / hn } : { x: cx, z: cz };
 }
 
-function steerMembers(director, cohort, recipe, target, tick, dt, state, mutation) {
+function steerMembers(director, cohort, recipe, target, tick, dt, state) {
   const hashOn = hasActiveSpatialHash(state && state.spatialHash);
   const fallback = director.fallbackScratch;
   fallback.length = 0;
@@ -976,9 +950,7 @@ function steerMembers(director, cohort, recipe, target, tick, dt, state, mutatio
   const cost = director.lastCost;
   const local = cohort.lastCost;
   resetCost(local);
-  const noSep = !!(mutation && mutation.disableSeparation);
-  const cancel = !!(mutation && mutation.cancelImpulses);
-  const weights = weightsFor(cohort.phase, mutation);
+  const weights = PHASE_WEIGHTS[cohort.phase] || PHASE_WEIGHTS[COHORT_PHASE.STREAM];
 
   if (cn > 0) {
     cost.neighborQueries++;
@@ -999,11 +971,6 @@ function steerMembers(director, cohort, recipe, target, tick, dt, state, mutatio
     if (!rec.alive) continue;
     cost.members++;
     local.members++;
-    if (noSep) {
-      rec.shapeSlot.x = cohort.position.x;
-      rec.shapeSlot.z = cohort.position.z;
-      rec.shapeError = distance2(rec.pos, rec.shapeSlot);
-    }
     if (rec.coast) {
       rec.slot.x = rec.pos.x;
       rec.slot.z = rec.pos.z;
@@ -1065,8 +1032,6 @@ function steerMembers(director, cohort, recipe, target, tick, dt, state, mutatio
       weights,
       sepR,
       speedCap,
-      noSep,
-      cancel,
       tick,
     );
     // A ballistic dodge must read as a course change, not a station nudge: the desired-state
@@ -1119,25 +1084,6 @@ function skipBallisticSeparation(self, other) {  if (!other || !self) return fal
   return false;
 }
 
-function weightsFor(phase, mutation) {
-  const base = PHASE_WEIGHTS[phase] || PHASE_WEIGHTS[COHORT_PHASE.STREAM];
-  if (!mutation) return base;
-  const next = { ...base };
-  if (mutation.disableSeparation) {
-    next.separation = 0;
-    next.slot = 0.55;
-    next.alignment = 0.05;
-    next.pressure = 0.08;
-    next.flow = 0.22;
-  }
-  if (mutation.cancelImpulses) {
-    next.slot = (next.slot || 0) + 0.55;
-    next.flow = (next.flow || 0) + 0.35;
-    next.alignment = (next.alignment || 0) + 0.12;
-  }
-  return next;
-}
-
 function desiredForMember(
   director,
   rec,
@@ -1148,8 +1094,6 @@ function desiredForMember(
   weights,
   sepR,
   speedCap,
-  noSep,
-  cancel,
   tick,
 ) {
   const comps = director.componentScratch;
@@ -1164,7 +1108,7 @@ function desiredForMember(
   const sdz = rec.shapeSlot.z - rec.pos.z;
   const sdist = Math.hypot(sdx, sdz);
   const slotPull = saturate(sdist / Math.max(cohort.spacing || sepR, 1));
-  const slotScale = (cancel ? 1.35 : 0.85) * cruise;
+  const slotScale = 0.85 * cruise;
   if (sdist > EPS) {
     comps.slot.x = (sdx / sdist) * slotPull * slotScale;
     comps.slot.z = (sdz / sdist) * slotPull * slotScale;
@@ -1173,44 +1117,39 @@ function desiredForMember(
     comps.slot.z = dirZ * cruise * 0.2;
   }
 
-  if (noSep) {
-    comps.separation.x = 0;
-    comps.separation.z = 0;
-  } else {
-    // Do not shove a ballistic body off its line, and do not step off an incoming
-    // thrown neighbor — that is the chain. Empty-space formed neighbors still separate.
-    let sx = 0;
-    let sz = 0;
-    let sn = 0;
-    for (let i = 0; i < neighbors.length; i++) {
-      const other = neighbors[i];
-      if (!other || other.member === false) continue;
-      if (skipBallisticSeparation(rec, other)) continue;
-      const dx = rec.pos.x - other.x;
-      const dz = rec.pos.z - other.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist < EPS || dist >= sepR) continue;
-      const push = (sepR - dist) / sepR;
-      sx += (dx / dist) * push;
-      sz += (dz / dist) * push;
-      sn++;
-    }
-    if (sn > 0) {
-      sx /= sn;
-      sz /= sn;
-      const sepMag = Math.hypot(sx, sz);
-      if (sepMag > EPS) {
-        const boost = Math.min(1, sepMag) * cruise;
-        comps.separation.x = (sx / sepMag) * boost;
-        comps.separation.z = (sz / sepMag) * boost;
-      } else {
-        comps.separation.x = 0;
-        comps.separation.z = 0;
-      }
+  // Do not shove a ballistic body off its line, and do not step off an incoming
+  // thrown neighbor — that is the chain. Empty-space formed neighbors still separate.
+  let sx = 0;
+  let sz = 0;
+  let sn = 0;
+  for (let i = 0; i < neighbors.length; i++) {
+    const other = neighbors[i];
+    if (!other || other.member === false) continue;
+    if (skipBallisticSeparation(rec, other)) continue;
+    const dx = rec.pos.x - other.x;
+    const dz = rec.pos.z - other.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < EPS || dist >= sepR) continue;
+    const push = (sepR - dist) / sepR;
+    sx += (dx / dist) * push;
+    sz += (dz / dist) * push;
+    sn++;
+  }
+  if (sn > 0) {
+    sx /= sn;
+    sz /= sn;
+    const sepMag = Math.hypot(sx, sz);
+    if (sepMag > EPS) {
+      const boost = Math.min(1, sepMag) * cruise;
+      comps.separation.x = (sx / sepMag) * boost;
+      comps.separation.z = (sz / sepMag) * boost;
     } else {
       comps.separation.x = 0;
       comps.separation.z = 0;
     }
+  } else {
+    comps.separation.x = 0;
+    comps.separation.z = 0;
   }
 
   let ax = 0;
@@ -1370,7 +1309,7 @@ function desiredForMember(
   // flowing river is usually a harmless flow-mate, not the threat on the collision line.
   let hullPushX = 0;
   let hullPushZ = 0;
-  if (!noSep && nearest < hullFloor) {
+  if (nearest < hullFloor) {
     const extra = ((hullFloor - nearest) / hullFloor) * speedCap * 0.7;
     hullPushX = nx * extra;
     hullPushZ = nz * extra;
@@ -1386,7 +1325,7 @@ function desiredForMember(
   const dodgeFloor = hullFloor + dodgeClosing * 1.0;
   const coastActive = coastId != null && coastDist < coastFloor;
   const dodgeActive = !coastActive && dodgeId != null && dodgeDist < dodgeFloor;
-  if (!noSep && (coastActive || dodgeActive)) {
+  if (coastActive || dodgeActive) {
     const nearestIncomingId = coastActive ? coastId : dodgeId;
     const inx = coastActive ? coastEx : dodgeEx;
     const inz = coastActive ? coastEz : dodgeEz;

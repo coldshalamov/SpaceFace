@@ -71,8 +71,7 @@ export class TacticalAIStack {
     this.commander = new SquadCommander({ seed: this.seed, trace: traceForLayer(activeTrace, TraceLayer.SQUAD), config: { ...(config.squad || {}), freezeResults: this.freezeResults } });
     this.selector = new ShipUtilitySelector({ trace: traceForLayer(activeTrace, TraceLayer.UTILITY), config: { ...(config.utility || {}), freezeResults: this.freezeResults } });
     this.executor = new BehaviorExecutor({ actionPort: this.ports.actions, trace: traceForLayer(activeTrace, TraceLayer.BEHAVIOR), config: { ...(config.behavior || {}), freezeResults: this.freezeResults } });
-    const maneuverConfig = { ...(config.maneuver || {}), freezeResults: this.freezeResults };
-    if (!this.freezeResults && maneuverConfig.includeTrajectory === undefined) maneuverConfig.includeTrajectory = false;
+    const maneuverConfig = { ...(config.maneuver || {}) };
     const configuredSeparation = Number(config.maneuver && config.maneuver.friendlySeparationRadius);
     this.friendlySeparationCell = Number.isFinite(configuredSeparation)
       ? null : { value: DEFAULT_FRIENDLY_SEPARATION_RADIUS, valueOf() { return this.value; } };
@@ -93,12 +92,9 @@ export class TacticalAIStack {
     // think, so a 20 Hz stack still honours each hull's id bucket (read once per stack).
     this.refreshCadenceWindow = simCoreFlag('aiRefreshCadence');
     this.refreshFromTick = 0;
-    // aiPhasedThink: the system calls update() every fixed tick and each hull's full think lands
-    // only on its stagger slot — the refresh window is then a single tick, which is exactly the
-    // schedule the stagger was written for. The legacy schedule calls update() once per
-    // thinkPeriodTicks and the window covers every slot, so both shapes share this code path.
-    // The flag is re-read inside update() rather than baked here, so a flag change between
-    // boots (the bench --ab lane) actually picks the schedule it names.
+    // The system calls update() every fixed tick and each hull's full think lands only on its
+    // stagger slot — the refresh window is then a single tick, which is exactly the schedule the
+    // stagger was written for.
     this.thinkPeriodTicks = normalizePositiveInt(runtimeConfig.decisionIntervalTicks, 1);
     // LEAN-SIM (SF_SIM_LEAN, default off): the per-hull refresh slot follows the think interval
     // (id % 6 at the production 6-tick interval: 10 Hz decisions, steering still every step), and
@@ -174,7 +170,7 @@ export class TacticalAIStack {
     this.refreshFromTick = this.refreshCadenceWindow && this.lastTick >= 0 ? this.lastTick + 1 : tick;
     this.lastTick = tick;
     // Read per call, not at construction: the schedule must follow the flag as it stands now.
-    const phasedThink = simCoreFlag('aiPhasedThink') && this.thinkPeriodTicks > 1;
+    const phasedThink = this.thinkPeriodTicks > 1;
     const profiler = getSimStepProfiler();
     const profiling = profiler.active;
     let phaseStart = profiling ? nowNs() : 0;

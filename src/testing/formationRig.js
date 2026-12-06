@@ -202,7 +202,7 @@ export async function createFormationRig(config = {}) {
   // it only chases the scripted waypoint. Its request goes through the same aiManeuver port.
   const pilot = new ManeuverPlanner({
     seed: state.meta.seed,
-    config: { squadFrames: false, includeTrajectory: false, freezeResults: false },
+    config: { squadFrames: false },
   });
   const recorder = createFormationRecorder({ dt });
   const schedule = [];

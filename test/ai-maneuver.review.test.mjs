@@ -166,8 +166,6 @@ test('retreat steering ignores a different-team contact the sensor oracle marks 
   const planner = new ManeuverPlanner({
     seed: 7,
     config: {
-      freezeResults: false,
-      includeTrajectory: false,
       inputSlewPerTick: 1,
       emergencyInputSlewPerTick: 1,
       torqueSlewPerTick: 1,

@@ -68,21 +68,6 @@ const SOCKET_ORDER = Object.freeze([
 const PHASE = SQUAD_PHASE;
 const EPS = 1e-9;
 
-let forcedMutation = null;
-
-export function forceSquadFrameMutation(spec = null) {
-  if (spec == null || spec === false) {
-    forcedMutation = null;
-    return null;
-  }
-  forcedMutation = { ...spec };
-  return forcedMutation;
-}
-
-export function isSquadFrameMutationForced() {
-  return forcedMutation != null;
-}
-
 export function recipeIdFromEntity(entity) {
   const ai = entity && entity.data && entity.data.ai;
   // A pack-brain hull steers itself (src/ai/pack/packBrain.js); no frame may also drive it.
@@ -183,13 +168,9 @@ export class SquadFrameDirector {
     }
     syncMembers(frame, members, recipe, tick, pinnedOf);
     const target = resolveTarget(squad, members, targetLookup, frame);
-    stepFrame(frame, recipe, target, tick, dt, mutationSpec());
+    stepFrame(frame, recipe, target, tick, dt);
     publishPlans(this, frame, recipe, tick);
   }
-}
-
-function mutationSpec() {
-  return forcedMutation || null;
 }
 
 function seedFrame(id, recipeId, recipe, members, tick, seed) {
@@ -481,13 +462,13 @@ function resolveTarget(squad, members, targetLookup, frame) {
   return null;
 }
 
-function stepFrame(frame, recipe, target, tick, dt, mutation) {
+function stepFrame(frame, recipe, target, tick, dt) {
   const step = Number.isFinite(dt) && dt > 0 ? dt : 1 / 60;
   updateIntegrity(frame);
   detectDisruption(frame, recipe, tick, step);
   maybeAbortMorph(frame, recipe, tick);
   advancePhase(frame, recipe, target, tick, step);
-  assignTokensAndLanes(frame, recipe, target, tick, mutation);
+  assignTokensAndLanes(frame, recipe, target, tick);
   integrateFrame(frame, recipe, target, tick, step);
   writeSlots(frame, recipe, target, tick);
   tagFireAndCommitment(frame, recipe, target);
@@ -799,11 +780,8 @@ function formationSettled(frame) {
   return n >= 2 && ok >= Math.max(2, n - 1);
 }
 
-function assignTokensAndLanes(frame, recipe, target, tick, mutation) {
-  const closeBudget = mutation && Number.isFinite(mutation.closeAttackTokens)
-    ? Math.max(0, mutation.closeAttackTokens | 0)
-    : recipe.tokens.close_attack;
-  const hysteresis = !(mutation && mutation.laneHysteresis === false);
+function assignTokensAndLanes(frame, recipe, target, tick) {
+  const closeBudget = recipe.tokens.close_attack;
   // Socket→token defaults come from the recipe so a gunline author can declare
   // ranged_fire squads without the engine re-arming them as close attackers.
   const defaultMap = {};
@@ -837,13 +815,6 @@ function assignTokensAndLanes(frame, recipe, target, tick, mutation) {
     if (rec.alive && rec.token === SQUAD_TOKEN.CLOSE_ATTACK) holders.push(rec);
   }
   holders.sort((a, b) => compareId(a.id, b.id));
-  if (!hysteresis) {
-    for (const rec of holders) {
-      rec.laneSide = 1;
-      rec.laneId = 'strike_right';
-    }
-    return;
-  }
   for (const rec of holders) {
     if (rec.laneSide === 0) {
       rec.laneSide = rec.socket === SQUAD_SOCKET.RIGHT || rec.socket === SQUAD_SOCKET.REAR ? 1 : -1;
@@ -1005,20 +976,7 @@ function writeSlots(frame, recipe, target, tick) {
     const local = blendedLocal(shapeA, shapeB, rec.socket, u);
     let right = local.right;
     let forward = local.forward;
-    const collapseLanes = mutationSpec() && mutationSpec().laneHysteresis === false;
-    if (collapseLanes && attacking && rec.token === SQUAD_TOKEN.CLOSE_ATTACK && target) {
-      rec.slot.x = target.x - frame.railDirX * 160;
-      rec.slot.z = target.z - frame.railDirZ * 160;
-      rec.slot.vx = target.vx;
-      rec.slot.vz = target.vz;
-      rec.slot.heading = frame.heading;
-      rec.slotError = distance2(rec.pos, rec.slot);
-      rec.slotReady = true;
-      rec.speedFraction = speedFractionFor(frame.phase, recipe);
-      rec.faceTarget = true;
-      rec.fireAuthorized = rec.alive && frame.phase === PHASE.STRIKE && !rec.coast;
-      continue;
-    } else if (attacking && !strikeHold && rec.token === SQUAD_TOKEN.CLOSE_ATTACK && rec.laneSide !== 0) {
+    if (attacking && !strikeHold && rec.token === SQUAD_TOKEN.CLOSE_ATTACK && rec.laneSide !== 0) {
       const cross = saturate((passU + 160 - rec.laneSide * 96) / 260);
       const start = rec.laneSide * 1.55;
       const end = -rec.laneSide * 1.45;
@@ -1091,9 +1049,7 @@ function writeSlots(frame, recipe, target, tick) {
         && !rec.coast;
     }
   }
-  if (!(mutationSpec() && mutationSpec().laneHysteresis === false)) {
-    separateSlots(frame, Math.max(72, spacing * 1.2));
-  }
+  separateSlots(frame, Math.max(72, spacing * 1.2));
   for (const rec of frame.members.values()) {
     rec.slotError = distance2(rec.pos, rec.slot);
   }

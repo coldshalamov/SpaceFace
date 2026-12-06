@@ -1482,8 +1482,6 @@ async function runM4HullIntent(seed, hull, opts = {}) {
     const planner = new ManeuverPlanner({
       seed,
       config: {
-        freezeResults: false,
-        includeTrajectory: false,
         resolveHull: () => ({ hullId: hull.id, flightClass: follower.flightClass || null }),
       },
     });

@@ -359,21 +359,6 @@ function finite(value, fallback = 0) {
  * and remains the sole action executor. Missing ports throw before gameplay updates; no intent.fire
  * or velocity fallback exists.
  */
-/** Bench A/B: production default ON. Skip tacticalAI.update when no non-player needs AI think. */
-let TACTICAL_AI_QUIET_LATCH = true;
-export function setTacticalAiQuietLatchForBench(enabled) {
-  TACTICAL_AI_QUIET_LATCH = enabled !== false;
-}
-export function getTacticalAiQuietLatchForBench() {
-  return TACTICAL_AI_QUIET_LATCH !== false;
-}
-
-/** Bench A/B: production default ON. Ordinary Swarm ships fly the shared pack brain. */
-let PACK_BRAIN_ENABLED = true;
-export function setPackBrainEnabledForBench(enabled) {
-  PACK_BRAIN_ENABLED = enabled !== false;
-}
-
 function anyNonPlayerNeedsAiThink(state, shipLikeList) {
   const list = shipLikeList || indexedShipLikeScan(state);
   if (!list || !list.length) return false;
@@ -444,7 +429,7 @@ export function createTacticalAISystem({
       ...runtime,
     },
     trace: config.trace === undefined ? defaultTraceConfig() : config.trace,
-    freezeResults: config.freezeResults === undefined ? false : config.freezeResults,
+    freezeResults: false,
     // FOUNDRY-HALL-1: production hulls route through a closed level's partition gaps.
     ...(productionPortDefaults ? { maneuver: { ...(config.maneuver || {}), levelRoute, levelBox } } : {}),
   };
@@ -494,7 +479,6 @@ export function createTacticalAISystem({
   let ctxRef = null;
   let lastDecisionTick = -Infinity;
   let lastOwnershipRefreshTick = -Infinity;
-  let lastManeuverRequests = [];
   const lastDecisionEntityRefs = new Map();
   // Presentation-only: a sent lane cue needs one cancellation if its doctrine disappears
   // without a phaseChanged receipt (notably when the target leaves sensor coverage).
@@ -629,7 +613,6 @@ export function createTacticalAISystem({
     inspection = null;
     lastDecisionTick = -Infinity;
     lastOwnershipRefreshTick = -Infinity;
-    lastManeuverRequests = [];
     lastDecisionEntityRefs.clear();
     quietLatch = null;
     counterplayBindingVersion = -1;
@@ -649,7 +632,6 @@ export function createTacticalAISystem({
     if (!saved) { resetRuntime(); return; }
     lastDecisionTick = saved.lastDecisionTick;
     lastOwnershipRefreshTick = saved.lastOwnershipRefreshTick;
-    lastManeuverRequests = saved.lastManeuverRequests;
     for (const decision of liveStack.lastResult?.decisions || []) {
       const entity = state.entities.get(decision.entityId);
       if (entity) lastDecisionEntityRefs.set(entity.id, entity);
@@ -698,7 +680,6 @@ export function createTacticalAISystem({
   function invalidateEntity(entityId) {
     if (entityId == null) return;
     if (stack && typeof stack.forgetEntity === 'function') stack.forgetEntity(entityId);
-    lastManeuverRequests = lastManeuverRequests.filter((request) => request && request.entityId !== entityId);
   }
 
   function lifecycleEntityId(payload) {
@@ -769,24 +750,6 @@ export function createTacticalAISystem({
     });
   }
 
-  function replayLastManeuvers(liveStack, tick, state) {
-    const maneuverPort = liveStack && liveStack.ports && liveStack.ports.maneuver;
-    if (!maneuverPort || typeof maneuverPort.request !== 'function') return;
-    const entities = state && state.entities;
-    const frames = liveStack && liveStack.maneuver && liveStack.maneuver.squadFrames;
-    for (const request of lastManeuverRequests) {
-      const id = request && request.entityId;
-      if (frames && frames.has(id)) continue;
-      const entity = entities && id != null && typeof entities.get === 'function'
-        ? entities.get(id)
-        : null;
-      if (entity && entityNeedsAiThink(entity, state) === false) continue;
-      if (isCounterplayOwned(entity, state)) continue;
-      const sourceCurrent = entity?.data?.kilnback
-        ? kilnbackDecision({ entityId: id, maneuver: request }, state).maneuver : request;
-      maneuverPort.request(retickManeuverRequest(sourceCurrent, tick));
-    }
-  }
 
   return {
     name: 'tacticalAI',
@@ -828,7 +791,7 @@ export function createTacticalAISystem({
     serialize() {
       if (!stack || !ctxRef?.state) return null;
       return captureTacticalRuntime(stack, ctxRef.state, {
-        lastDecisionTick, lastOwnershipRefreshTick, lastManeuverRequests,
+        lastDecisionTick, lastOwnershipRefreshTick, lastManeuverRequests: [],
         bodyLaunches: new Map([...bodyLaunchRt].map(([id, { actor, ...row }]) => [id, row])),
       });
     },
@@ -910,7 +873,7 @@ export function createTacticalAISystem({
       // Egress exit bound runs ahead of the quiet latch: a latched-quiet world still owes its
       // fleeing hulls the 960 WU exit, and the pass is cadence-gated and cheap.
       stepEgressExits(state, shipLikeList, ctxRef && ctxRef.bus);
-      if (TACTICAL_AI_QUIET_LATCH !== false && productionPortDefaults) {
+      if (productionPortDefaults) {
         if (!anyNonPlayerNeedsAiThink(state, shipLikeList)) {
           bodyLaunchRt.clear();
           quietLatch = {
@@ -918,7 +881,6 @@ export function createTacticalAISystem({
             armedTick: Number.isInteger(state && state.tick) ? state.tick : 0,
             membership: entityIndexVersion(state),
           };
-          lastManeuverRequests.length = 0;
           lastDecisionEntityRefs.clear();
           publishTacticalAiQuiet(state, !hasCounterplay);
           return;
@@ -928,7 +890,7 @@ export function createTacticalAISystem({
       } else if (state && state.tacticalAiRuntime) {
         state.tacticalAiRuntime.quietLatched = false;
       }
-      if (productionPortDefaults && PACK_BRAIN_ENABLED) {
+      if (productionPortDefaults) {
         if (!pack) pack = new PackBrain({ seed: (state && state.meta && state.meta.seed) || 1 });
         packCtx.bus = ctxRef && ctxRef.bus;
         packCtx.maneuverPort = maneuver || (ctxRef && ctxRef.helpers && ctxRef.helpers.aiManeuver) || null;
@@ -949,23 +911,10 @@ export function createTacticalAISystem({
       stepSquadFrames(liveStack, state, tick, dt, shipLikeList);
       stepFodderCohorts(liveStack, state, tick, dt, shipLikeList);
       if (phOn) { ph.record('tacticalAI.squads', nowNs() - phT); phT = nowNs(); }
-      // aiPhasedThink (default on): the stack runs every fixed tick and each hull's full think
-      // lands on its own stagger slot, so the ~10 ms all-hulls think spreads across the interval.
-      // The inter-think lane below still serves the legacy schedule (flag off) verbatim; a
-      // one-tick interval never skips either way.
-      const phasedThink = decisionIntervalTicks > 1 && simCoreFlag('aiPhasedThink');
-      if (!phasedThink && tick - lastDecisionTick < decisionIntervalTicks) {
-        maintainFirstSessionAttackerOwnership(state);
-        if (lastManeuverRequests.length) replayLastManeuvers(liveStack, tick, state);
-        driveChoreographyMembers(liveStack, state, tick, null, shipLikeList);
-        driveCohortMembers(liveStack, state, tick, shipLikeList);
-        revalidateCachedAIFiringIntents(liveStack, state, lastDecisionEntityRefs, ctxRef && ctxRef.bus);
-        applySquadTokenFireGate(liveStack, state, shipLikeList);
-        applyCapitalBossFireGate(state, shipLikeList, clearAIFiringIntent);
-        stepHostileBodyLaunches(state, ctxRef.bus, bodyLaunchRt, liveStack.combatDoctrine);
-        if (phOn) ph.record('tacticalAI.between', nowNs() - phT);
-        return;
-      }
+      // The stack runs every fixed tick and each hull's full think lands on its own stagger
+      // slot, so the ~10 ms all-hulls think spreads across the interval. A one-tick interval
+      // never skips.
+      const phasedThink = decisionIntervalTicks > 1;
       const authored = typeof authoredEncounter === 'function'
         ? authoredEncounter(tick, state, ctxRef)
         : (authoredEncounter || {});
@@ -993,7 +942,6 @@ export function createTacticalAISystem({
         maintainFirstSessionAttackerOwnership(state);
       }
       lastDecisionTick = tick;
-      lastManeuverRequests.length = 0;
       for (const sourceDecision of result.decisions || []) {
         const decision = kilnbackDecision(sourceDecision, state);
         const due = dueMembers == null || dueMembers.has(decision.entityId);
@@ -1003,7 +951,6 @@ export function createTacticalAISystem({
           ? state.entities.get(decision.entityId)
           : null;
         if (entity) lastDecisionEntityRefs.set(decision.entityId, entity);
-        if (decision && decision.maneuver) lastManeuverRequests.push(decision.maneuver);
         if (!due) {
           // Off-slot members take the same light lane the inter-think ticks ran through
           // revalidateCachedAIFiringIntents: the firing intent is revalidated against the live
@@ -1465,18 +1412,6 @@ function runtimeDecisionInterval(config = {}) {
   return Math.max(1, Math.min(12, Math.floor(value)));
 }
 
-function retickManeuverRequest(request, tick) {
-  if (!request || request.tick === tick) return request;
-  if (!Object.isFrozen(request)) {
-    request.tick = tick;
-    return request;
-  }
-  const next = { ...request, tick };
-  if (request[NORMALIZED_THRUSTER_REQUEST_FLAG] === true) {
-    Object.defineProperty(next, NORMALIZED_THRUSTER_REQUEST_FLAG, { value: true });
-  }
-  return next;
-}
 
 function defaultTraceConfig() {
   const isNode = typeof process !== 'undefined' && !!(process.versions && process.versions.node);

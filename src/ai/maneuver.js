@@ -181,7 +181,6 @@ export const MANEUVER_SPEED_CAPS = Object.freeze({
 
 const DEFAULTS = Object.freeze({
   interceptHorizonTicks: 45,
-  trajectoryHorizonTicks: 90,
   obstacleLookahead: 110,
   obstacleClearance: 55,
   stationarySpeed: 0.75,
@@ -193,7 +192,6 @@ const DEFAULTS = Object.freeze({
   minBoostEnergyFraction: 0.22,
   formationRejoinFraction: 0.62,
   formationPredictionTicks: 45,
-  includeTrajectory: true,
 
   // SG-06 intentional flight shaping. These are not raw speed nerfs:
   // they make physical requests behave like pilots with inertia and plans.
@@ -275,6 +273,8 @@ const DEFAULTS = Object.freeze({
 
 const ZERO_VEL = Object.freeze({ x: 0, z: 0 });
 const EMPTY_TRAJECTORY = Object.freeze([]);
+// One policy: production never freezes maneuver requests (mutated downstream in stack/aiPorts).
+const NO_FREEZE = (value) => value;
 
 // Row 491: at most one heading reversal per REVERSAL_WINDOW_TICKS of sim time (0.4/s at 60 Hz).
 // A direction change sharper than REVERSAL_DOT (≈120°) counts as a reversal.
@@ -292,19 +292,13 @@ export class ManeuverPlanner {
     this.seed = seed >>> 0;
     this.trace = trace;
     this.config = Object.freeze({ ...DEFAULTS, ...config });
-    this.freeze = config.freezeResults === false ? identity : Object.freeze;
-    this.includeTrajectory = config.includeTrajectory !== false;
     this.byEntity = new Map();
     // A live perception snapshot is reused until that member's sensor batch refreshes. Keep one
     // stable, ordered contact index per snapshot so the maneuver pass does not rescan the same
     // contacts independently for target lookup, tether/retreat selection, and each avoidance lane.
     // The WeakMap keeps this cache bounded by the existing perception lifetime.
     this.contactIndexes = new WeakMap();
-    this.contactIndexing = config.contactIndex !== false;
     this.routeScratch = { x: 0, z: 0 };
-    this.workCounters = config.workCounters === true
-      ? { contactIndexBuilds: 0, indexedContactVisits: 0, legacyContactVisits: 0 }
-      : null;
     this.resolveHull = typeof config.resolveHull === 'function' ? config.resolveHull : null;
     this.squadFrames = config.squadFrames === false
       ? null
@@ -365,7 +359,7 @@ export class ManeuverPlanner {
         horizonTicks: 1,
         trajectory: EMPTY_TRAJECTORY,
         reason: 'decontrolled_tumble',
-      }, { freeze: this.freeze });
+      }, { freeze: NO_FREEZE });
       runtime.lastKind = ManeuverKind.HOLD;
       runtime.lastRequest = held;
       return held;
@@ -387,12 +381,8 @@ export class ManeuverPlanner {
     };
     let intent = choreo ? applyChoreographyIntent(baseIntent, choreo, selfPose) : baseIntent;
     const contacts = Array.isArray(perception.contacts) ? perception.contacts : [];
-    const contactIndex = this.contactIndexing ? this._contactIndexFor(perception, intent.targetId) : null;
-    const target = intent.targetId == null
-      ? null
-      : contactIndex
-        ? contactIndex.target
-        : findContactById(contacts, intent.targetId, this.workCounters);
+    const contactIndex = this._contactIndexFor(perception, intent.targetId);
+    const target = intent.targetId == null ? null : contactIndex.target;
     // S11: a hunt order closes at boost speed until the hull is inside its own engagement range.
     // The order does not change what the doctrine does once it arrives — only the approach leg.
     const huntRange = Number.isFinite(intent.huntRange) && intent.huntRange >= 0
@@ -400,7 +390,7 @@ export class ManeuverPlanner {
       : (Number.isFinite(intent.preferredRange) ? intent.preferredRange : 140);
     const huntClosing = !!(intent.hunt === true && target && target.pos
       && distance2(selfPose.pos, target.pos) > huntRange + 120);
-    const contactSource = contactIndex || { ships: contacts, tethers: contacts, obstacles: contacts };
+    const contactSource = contactIndex;
     // Two unequal hulls holding one slot behind a narrow gap queue by hull clearance.
     // A wide gap or a solo hull keeps the shared slot. collisionRadius is never written.
     if (!choreo && intent.breakFormation !== true
@@ -482,7 +472,7 @@ export class ManeuverPlanner {
     } else if (mustRejoin) {
       desired = trackPoint(selfPose, predictFormationSlot(intent, this.config.formationPredictionTicks), intent.formationVelocity, 1);
     } else {
-      desired = desiredForIntent(intent, selfPose, target, contactSource, this.seed, entityId, this.config, this.workCounters, hullScale);
+      desired = desiredForIntent(intent, selfPose, target, contactSource, this.seed, entityId, this.config, hullScale);
     }
     // LEAN-SIM A2: the goal's track point rides the live target only when this branch aimed it at
     // the target (a hunt or intercept lead, the dart's lesson point on the pilot) and no later
@@ -543,12 +533,12 @@ export class ManeuverPlanner {
     }
 
     if (!(choreo && choreo.coast)) {
-      desired = applyFriendlySeparation(desired, selfPose, contactSource.ships, this.config, this.workCounters, contactIndex ? 'indexed' : 'legacy');
+      desired = applyFriendlySeparation(desired, selfPose, contactSource.ships, this.config);
       if (!choreo) {
-        desired = applyShipCollisionAvoidance(desired, selfPose, contactSource.ships, intent, this.seed, entityId, tick, runtime, this.config, this.workCounters, contactIndex ? 'indexed' : 'legacy', target);
+        desired = applyShipCollisionAvoidance(desired, selfPose, contactSource.ships, intent, this.seed, entityId, tick, runtime, this.config, target);
       }
     }
-    desired = applyObstacleAvoidance(desired, selfPose, contactSource.obstacles, intent, this.config, this.workCounters, contactIndex ? 'indexed' : 'legacy');
+    desired = applyObstacleAvoidance(desired, selfPose, contactSource.obstacles, intent, this.config);
     if (desired.obstacleAvoidance === true && reflex) {
       reflex = null; // a rock in the dodge cone owns the hull
       runtime.lastReflex = null;
@@ -838,9 +828,7 @@ export class ManeuverPlanner {
       ? false
       : (intent.crossingLane ? speedLimited : (speedLimited || closingLimited)) || (reflex != null && reflex.brake === true) || (!desired.contactSeek && !(choreo && slotSpeed > 12) && (kind === ManeuverKind.HOLD || kind === ManeuverKind.FORMATION) &&
         arrival < slowRadius && speed > Math.max(4, arrival / 2)));
-    const trajectory = this.includeTrajectory
-      ? buildTrajectory(selfPose, desiredUnit, speed, tick, this.config.trajectoryHorizonTicks, envelope.maxSpeed)
-      : EMPTY_TRAJECTORY;
+    const trajectory = EMPTY_TRAJECTORY;
     const request = makeThrusterRequest(entityId, tick, {
       kind,
       forceLocal: { forward: smooth.forward, right: smooth.right },
@@ -848,10 +836,10 @@ export class ManeuverPlanner {
       boost,
       brake,
       targetHeading: heading,
-      horizonTicks: this.includeTrajectory ? this.config.trajectoryHorizonTicks : 1,
+      horizonTicks: 1,
       trajectory,
       reason,
-    }, { freeze: this.freeze });
+    }, { freeze: NO_FREEZE });
     runtime.lastKind = kind;
     runtime.lastRequest = request;
 
@@ -1081,9 +1069,7 @@ export class ManeuverPlanner {
     if (out.brake) goal.flags |= GOAL.PLANNED_BRAKE;
     Object.freeze(goal);
 
-    const trajectory = this.includeTrajectory
-      ? buildTrajectory(selfPose, desiredUnit, c.speed, tick, config.trajectoryHorizonTicks, envelope.maxSpeed)
-      : EMPTY_TRAJECTORY;
+    const trajectory = EMPTY_TRAJECTORY;
     const request = makeThrusterRequest(entityId, tick, {
       kind,
       forceLocal: { forward: out.forward, right: out.right },
@@ -1091,11 +1077,11 @@ export class ManeuverPlanner {
       boost: out.boost,
       brake: out.brake,
       targetHeading: out.heading,
-      horizonTicks: this.includeTrajectory ? config.trajectoryHorizonTicks : 1,
+      horizonTicks: 1,
       trajectory,
       reason,
       goal,
-    }, { freeze: this.freeze });
+    }, { freeze: NO_FREEZE });
     STEERING_GOAL_PLANNER.set(goal, this);
     runtime.lastKind = kind;
     runtime.lastRequest = request;
@@ -1211,10 +1197,6 @@ export class ManeuverPlanner {
     if (this.squadFrames && typeof this.squadFrames.forget === 'function') this.squadFrames.forget(entityId);
   }
 
-  getWorkCounters() {
-    return this.workCounters ? { ...this.workCounters } : null;
-  }
-
   _contactIndexFor(perception, targetId) {
     const contacts = perception && Array.isArray(perception.contacts) ? perception.contacts : [];
     // PerceptionMemory owns this monotonic revision. It is the only reliable way to notice a
@@ -1230,7 +1212,6 @@ export class ManeuverPlanner {
         index.target = null;
         if (targetId != null) {
           for (const contact of contacts) {
-            if (this.workCounters) this.workCounters.indexedContactVisits++;
             if (!sameContactId(contact.id, targetId)) continue;
             index.target = contact;
             break;
@@ -1262,13 +1243,9 @@ export class ManeuverPlanner {
     index.ships.length = 0;
     index.tethers.length = 0;
     index.obstacles.length = 0;
-    if (this.workCounters) this.workCounters.contactIndexBuilds++;
     // A plan looks up one target. Resolve its first matching row in the existing lane scan.
     let seekTarget = targetId != null;
     for (const contact of contacts) {
-      if (this.workCounters) {
-        this.workCounters.indexedContactVisits++;
-      }
       if (seekTarget && sameContactId(contact.id, targetId)) {
         index.target = contact;
         seekTarget = false;
@@ -1587,7 +1564,7 @@ function predictFormationSlot(intent, predictionTicks) {
   };
 }
 
-function desiredForIntent(intent, self, target, contactIndex, seed, entityId, config, counters, hullScale) {
+function desiredForIntent(intent, self, target, contactIndex, seed, entityId, config, hullScale) {
   if (intent.matchFormationVelocity === true && intent.flightPoint
       && Number.isFinite(intent.flightPoint.x) && Number.isFinite(intent.flightPoint.z)) {
     // A committed moving socket holds its frame, not the universe's origin. The tracker
@@ -1610,8 +1587,7 @@ function desiredForIntent(intent, self, target, contactIndex, seed, entityId, co
     case ManeuverKind.ORBIT: {
       const orbitRadius = Math.max(1, Number.isFinite(intent.preferredRange) ? intent.preferredRange : config.orbitRadius);
       if (target) return orbit(self, target, orbitRadius, seed, entityId, intent.lateralSign,
-        contactIndex.obstacles, config, counters,
-        contactIndex.ships === contactIndex.obstacles ? 'legacy' : 'indexed');
+        contactIndex.obstacles, config);
       // An orbit that names a world point (the witness holder's live-tracked body anchor, when
       // the body itself is not a perception contact) holds that point instead of the squad slot.
       const orbitCenter = intent.orbitCenter && Number.isFinite(intent.orbitCenter.x) && Number.isFinite(intent.orbitCenter.z)
@@ -1625,9 +1601,9 @@ function desiredForIntent(intent, self, target, contactIndex, seed, entityId, co
     case ManeuverKind.CUT_TETHER:
       return target ? seekPoint(self, target.pos, 1) : trackPoint(self, intent.formationSlot, intent.formationVelocity, 0.8);
     case ManeuverKind.ESCAPE_TETHER:
-      return escapeTether(self, target || nearestTether(contactIndex.tethers, self, counters, contactIndex.tethers === contactIndex.ships ? 'legacy' : 'indexed'), seed, entityId);
+      return escapeTether(self, target || nearestTether(contactIndex.tethers, self), seed, entityId);
     case ManeuverKind.RETREAT:
-      return retreat(self, contactIndex.ships, intent.formationSlot, counters, contactIndex.ships === contactIndex.tethers ? 'legacy' : 'indexed');
+      return retreat(self, contactIndex.ships, intent.formationSlot);
     case ManeuverKind.FORMATION: {
       // A broken-off formation seek (transit to a named body: freight pod recovery, rendezvous)
       // exists to TOUCH the drifting contact, not to hold its frame. A pure velocity match paces
@@ -1658,14 +1634,6 @@ function desiredForIntent(intent, self, target, contactIndex, seed, entityId, co
     default:
       return trackPoint(self, intent.formationSlot || self.pos, intent.formationVelocity, 0.4);
   }
-}
-
-function findContactById(contacts, targetId, counters) {
-  for (const contact of contacts) {
-    if (counters) counters.legacyContactVisits++;
-    if (contact.id === targetId) return contact;
-  }
-  return null;
 }
 
 function sameContactId(a, b) {
@@ -1742,10 +1710,9 @@ function intercept(self, target, horizonTicks, lateralSign = 0, commitSpeed = 72
 // ahead is clear the raw tangent wins again — no mode to forget to exit.
 const ORBIT_TERRAIN_FAN = Object.freeze([-1.35, -0.95, -0.62, -0.34, 0, 0.34, 0.62, 0.95, 1.35]);
 
-function orbitObstacleFreeRun(self, dir, obstacles, lookahead, margin, skipId, counters, counterMode = 'legacy') {
+function orbitObstacleFreeRun(self, dir, obstacles, lookahead, margin, skipId) {
   let free = lookahead;
   for (const contact of obstacles) {
-    countContactVisit(counters, counterMode);
     if (contact.kind !== ContactKind.HAZARD && !contact.tags.includes('solid')) continue;
     // Mirrors applyObstacleAvoidance: live ships are moving contacts handled by the ship
     // pass-around; dead hulks and terrain are cover the ring must respect.
@@ -1762,7 +1729,7 @@ function orbitObstacleFreeRun(self, dir, obstacles, lookahead, margin, skipId, c
   return free;
 }
 
-function orbit(self, target, radius, seed, entityId, lateralSign = 0, obstacles = null, config = null, counters = null, counterMode = 'legacy') {
+function orbit(self, target, radius, seed, entityId, lateralSign = 0, obstacles = null, config = null) {
   const dx = target.pos.x - self.pos.x, dz = target.pos.z - self.pos.z;
   const dist = Math.hypot(dx, dz) || 1;
   const radial = (dist - radius) / Math.max(40, radius);
@@ -1778,12 +1745,12 @@ function orbit(self, target, radius, seed, entityId, lateralSign = 0, obstacles 
   const selfRadius = bodyRadius(self);
   const margin = Math.min(config && config.obstacleClearance || 55, Math.max(6, selfRadius * 0.6)) + selfRadius;
   const dir = unit2(base.x, base.z, tangentX, tangentZ);
-  if (orbitObstacleFreeRun(self, dir, obstacles, lookahead, margin, target.id, counters, counterMode) >= lookahead) return base;
+  if (orbitObstacleFreeRun(self, dir, obstacles, lookahead, margin, target.id) >= lookahead) return base;
 
   const fans = ORBIT_TERRAIN_FAN.map((offset) => {
     const c = Math.cos(offset), s = Math.sin(offset);
     const cand = { x: dir.x * c - dir.z * s, z: dir.x * s + dir.z * c };
-    return { offset, dir: cand, free: orbitObstacleFreeRun(self, cand, obstacles, lookahead, margin, target.id, counters, counterMode) };
+    return { offset, dir: cand, free: orbitObstacleFreeRun(self, cand, obstacles, lookahead, margin, target.id) };
   });
   let best = fans[0], bestScore = -Infinity;
   for (let i = 0; i < fans.length; i++) {
@@ -1845,10 +1812,9 @@ function escapeTether(self, tether, _seed, _entityId) {
   return { x: away.x, z: away.z, arrivalDistance: distance2(self.pos, tether.pos) };
 }
 
-function retreat(self, contacts, fallback, counters, counterMode = 'legacy') {
+function retreat(self, contacts, fallback) {
   let x = 0, z = 0, weight = 0;
   for (const contact of contacts) {
-    countContactVisit(counters, counterMode);
     if (contact.kind !== ContactKind.SHIP || contact.hostile !== true) continue;
     const dx = self.pos.x - contact.pos.x, dz = self.pos.z - contact.pos.z;
     const dist = Math.hypot(dx, dz) || 1;
@@ -1915,10 +1881,9 @@ function commitPoint(self, point, commitSpeed, feedVel = ZERO_VEL, runThrough = 
   };
 }
 
-function nearestTether(contacts, self, counters, counterMode = 'legacy') {
+function nearestTether(contacts, self) {
   let best = null, bestDistance = Infinity;
   for (const contact of contacts) {
-    countContactVisit(counters, counterMode);
     if (contact.kind !== ContactKind.TETHER) continue;
     const distance = distance2(self.pos, contact.pos);
     if (distance < bestDistance) { best = contact; bestDistance = distance; }
@@ -1926,7 +1891,7 @@ function nearestTether(contacts, self, counters, counterMode = 'legacy') {
   return best;
 }
 
-function applyFriendlySeparation(desired, self, contacts, config, counters, counterMode = 'legacy') {
+function applyFriendlySeparation(desired, self, contacts, config) {
   let x = desired.x, z = desired.z;
   const selfX = self.pos.x, selfZ = self.pos.z;
   const selfTeam = self.team, selfId = self.id;
@@ -1934,7 +1899,6 @@ function applyFriendlySeparation(desired, self, contacts, config, counters, coun
   const weight = config.friendlySeparationWeight;
   for (let i = 0; i < contacts.length; i++) {
     const contact = contacts[i];
-    if (counters) countContactVisit(counters, counterMode);
     if (contact.kind !== ContactKind.SHIP || contact.team !== selfTeam || contact.id === selfId) continue;
     const dx = selfX - contact.pos.x;
     const dz = selfZ - contact.pos.z;
@@ -1949,7 +1913,7 @@ function applyFriendlySeparation(desired, self, contacts, config, counters, coun
   return stampDesired(desired, { x, z, arrivalDistance: desired.arrivalDistance });
 }
 
-function applyShipCollisionAvoidance(desired, self, contacts, intent, seed, entityId, tick, runtime, config, counters, counterMode = 'legacy', target = null) {
+function applyShipCollisionAvoidance(desired, self, contacts, intent, seed, entityId, tick, runtime, config, target = null) {
   // A kamikaze's committed run is authored as ONE STRAIGHT final approach: a pass-around point
   // re-aims the line ~1.85x clearance off a bystander hull and the dart sweeps wide of its own
   // 56 WU fuse ring — a miss that only re-arms the cycle, not a dodge it survives by. Lit-run
@@ -1977,7 +1941,6 @@ function applyShipCollisionAvoidance(desired, self, contacts, intent, seed, enti
   const seeksContact = seeksHullContact(intent, self);
   for (let i = 0; i < contacts.length; i++) {
     const contact = contacts[i];
-    if (counters) countContactVisit(counters, counterMode);
     if (!contact || contact.kind !== ContactKind.SHIP || contact.id === selfId || contact.alive === false) continue;
     if (contact.id === intent.targetId && seeksContact) continue;
     // Fodder (bodyDodge false) takes the thrown hull it exists for: no pass-around for a tumbling ship.
@@ -2120,7 +2083,7 @@ function maneuverSeeksContact(kind) {
   return kind === ManeuverKind.FORMATION || kind === ManeuverKind.INTERCEPT || tetherApproach(kind);
 }
 
-function applyObstacleAvoidance(desired, self, contacts, intent, config, counters, counterMode = 'legacy') {
+function applyObstacleAvoidance(desired, self, contacts, intent, config) {
   const dir = unit2(desired.x, desired.z, Math.cos(self.rot), Math.sin(self.rot));
   const dirX = dir.x, dirZ = dir.z;
   const selfX = self.pos.x, selfZ = self.pos.z;
@@ -2142,7 +2105,6 @@ function applyObstacleAvoidance(desired, self, contacts, intent, config, counter
   let obstacleX = 0, obstacleZ = 0;
   for (let i = 0; i < contacts.length; i++) {
     const contact = contacts[i];
-    if (counters) countContactVisit(counters, counterMode);
     const kind = contact.kind;
     if (kind !== ContactKind.HAZARD && !contact.tags.includes('solid')) continue;
     // A live ship is a moving contact, not cover: applyShipCollisionAvoidance already plans the
@@ -2364,20 +2326,6 @@ function closingSpeed(self, target) {
   return ((svx - tvx) * dx + (svz - tvz) * dz) / dist;
 }
 
-function buildTrajectory(self, direction, speed, tick, horizonTicks, speedBudget = Infinity) {
-  const out = [];
-  const projectedSpeed = Math.max(8, Math.min(speed + 14, Number.isFinite(speedBudget) ? Math.max(8, speedBudget) : speed + 14));
-  for (const fraction of [0.25, 0.5, 1]) {
-    const ticks = Math.round(horizonTicks * fraction);
-    const seconds = ticks / 60;
-    out.push({
-      x: self.pos.x + direction.x * projectedSpeed * seconds,
-      z: self.pos.z + direction.z * projectedSpeed * seconds,
-      tick: tick + ticks,
-    });
-  }
-  return out;
-}
 
 function approach(current, target, maxDelta) {
   const delta = target - current;
@@ -2387,16 +2335,6 @@ function approach(current, target, maxDelta) {
 
 function freezeRuntime(runtime) {
   return runtime ? Object.freeze({ ...runtime }) : null;
-}
-
-function countContactVisit(counters, mode) {
-  if (!counters) return;
-  if (mode === 'indexed') counters.indexedContactVisits++;
-  else counters.legacyContactVisits++;
-}
-
-function identity(value) {
-  return value;
 }
 
 function hullScaleFor(self, entityId, resolveHull) {

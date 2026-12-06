@@ -10,11 +10,7 @@ import {
   ENEMY_MOTION_IDENTITY_SCALE,
 } from '../src/data/flightFeelEnvelopes.js';
 import {
-  forceSquadFrameMutation,
-} from '../src/ai/squadFrame.js';
-import {
   composeDesiredVelocity,
-  forceFodderCohortMutation,
   meanNeighborSeparation,
   normalizeSteeringWeights,
 } from '../src/ai/fodderCohort.js';
@@ -264,36 +260,6 @@ test('M8 formation break/recovery is deterministic', LONG, async () => {
   assert.equal(result.metrics.asymmetricRecovery, true);
 });
 
-test('mutation: deleting lane hysteresis explodes M6 lane conflicts', LONG, async () => {
-  const live = await runM6({ seed: SEED });
-  forceSquadFrameMutation({ laneHysteresis: false });
-  try {
-    const mutated = await runM6({ seed: SEED });
-    assert.ok(live.metrics.laneConflicts <= 50, 'live scissors must already be under the conflict ceiling');
-    assert.ok(
-      mutated.metrics.laneConflicts > 50,
-      'without lane hysteresis attackers side-flip and the conflict ceiling goes red',
-    );
-  } finally {
-    forceSquadFrameMutation(null);
-  }
-});
-
-test('mutation: four close-attack tokens break the simultaneous-attacker gate', LONG, async () => {
-  const live = await runM6({ seed: SEED });
-  forceSquadFrameMutation({ closeAttackTokens: 4 });
-  try {
-    const mutated = await runM6({ seed: SEED });
-    assert.ok(live.metrics.maxSimultaneousAttackers <= 2, 'live wing holds two close-attack tokens');
-    assert.ok(
-      mutated.metrics.maxSimultaneousAttackers > 2,
-      'granting four close-attack tokens must turn the simultaneous-attacker gate red',
-    );
-  } finally {
-    forceSquadFrameMutation(null);
-  }
-});
-
 test('fodder steering weights stay normalized and do not grow with neighbor count', () => {
   const weights = normalizeSteeringWeights({
     flow: 0.46, slot: 0.16, separation: 0.22, alignment: 0.10, hazard: 0.12, pressure: 0.06,
@@ -378,41 +344,4 @@ test('M11 swarm river is deterministic and keeps wall-time out of the metrics', 
   assert.equal(crescent.collisions, 0);
 
   console.log('\nM11 fodder cohort\n' + formatM11Table(result.metrics) + '\n');
-});
-
-test('mutation: impulse-cancelling steering turns the throwability gate red', LONG, async () => {
-  const live = await runM11({ seed: SEED, crescent: false });
-  forceFodderCohortMutation({ cancelImpulses: true });
-  try {
-    // cancelImpulses removes the coast window and cranks the slot pull, but that only rewrites
-    // the normalized request. The request is delivered through each hull's own actuator
-    // authority, which cannot shed the repulsor throw inside the throwability window — so the
-    // mutation must also raise delivered authority, or the gate stays green for the wrong
-    // reason (an oracle that cannot redden). 8x delivered accel is the regression shape this
-    // gate exists to catch: steering with enough authority to kill a thrown body's coast.
-    const mutated = await runM11({ seed: SEED, crescent: false, actuatorAuthorityMult: 8 });
-    assert.ok(live.metrics.cohort12.disruptionResponseS > 0.35, 'live river already has a visible coast');
-    assert.ok(
-      mutated.metrics.cohort12.disruptionResponseS <= 0.35
-      || mutated.metrics.cohort12.impulseRetention < 0.50,
-      'impulse-cancelling steering with delivered actuator authority must fail throwability',
-    );
-  } finally {
-    forceFodderCohortMutation(null);
-  }
-});
-
-test('mutation: removing separation turns the pileup gate red', LONG, async () => {
-  const live = await runM11({ seed: SEED, crescent: false });
-  forceFodderCohortMutation({ disableSeparation: true });
-  try {
-    const mutated = await runM11({ seed: SEED, crescent: false });
-    assert.ok(live.metrics.cohort24.nnMin >= 20, 'live twenty-four-body river already holds min-separation');
-    assert.ok(
-      mutated.metrics.cohort24.nnMin < 20 || mutated.metrics.cohort24.collisions > 0,
-      'without local separation the pileup floor goes red',
-    );
-  } finally {
-    forceFodderCohortMutation(null);
-  }
 });

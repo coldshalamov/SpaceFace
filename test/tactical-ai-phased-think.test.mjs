@@ -153,7 +153,7 @@ test('the opening Swarm Dart uses the live pilot bearing and half speed until it
     return { requests, bearings, velocity: dart.vel, trace: tactical.inspect({ entityId: dart.id }).trace };
   }
 
-  setSimCoreFlags({ aiPhasedThink: true, aiRefreshCadence: true });
+  setSimCoreFlags({ aiRefreshCadence: true });
   try {
     const { requests, bearings, trace } = dartRequests();
     const { requests: ordinary, trace: ordinaryTrace } = dartRequests({ marked: false });
@@ -184,7 +184,7 @@ test('the opening Swarm Dart uses the live pilot bearing and half speed until it
 });
 
 test('phased think puts every doctrine hull on its own deterministic 3-tick slot', () => {
-  const { refreshTicks } = run({ flags: { aiPhasedThink: true, aiRefreshCadence: true } });
+  const { refreshTicks } = run({ flags: { aiRefreshCadence: true } });
   const refreshedPerTick = new Map();
   for (const [id, ticks] of refreshTicks) {
     // The first update has no cached picture, so every hull refreshes once on tick 0; from then
@@ -205,24 +205,14 @@ test('phased think puts every doctrine hull on its own deterministic 3-tick slot
 });
 
 test('phased think keeps 60 Hz maneuver authority and a deterministic schedule', () => {
-  const first = run({ flags: { aiPhasedThink: true, aiRefreshCadence: true } });
-  const second = run({ flags: { aiPhasedThink: true, aiRefreshCadence: true } });
+  const first = run({ flags: { aiRefreshCadence: true } });
+  const second = run({ flags: { aiRefreshCadence: true } });
   // A fresh maneuver request still lands for every hull every tick: non-due members replay their
   // last plan, due members plan fresh — steering never waits for the slot.
   assert.ok(first.requestTicks.length >= 4 * 30,
     `only ${first.requestTicks.length} maneuver requests over 30 ticks`);
   for (const [id, ticks] of first.refreshTicks) {
     assert.deepEqual(second.refreshTicks.get(id), ticks, `hull ${id} refreshed on different ticks between runs`);
-  }
-});
-
-test('flag off restores the all-hulls-on-one-tick schedule', () => {
-  const { refreshTicks } = run({ flags: { aiPhasedThink: false, aiRefreshCadence: true } });
-  for (const [id, ticks] of refreshTicks) {
-    for (const tick of ticks) {
-      assert.equal(tick % 3, 0, `hull ${id} refreshed off the legacy think tick at ${tick}`);
-    }
-    assert.equal(ticks.length, 10, `hull ${id} refreshed ${ticks.length} times in 30 ticks`);
   }
 });
 
@@ -314,12 +304,12 @@ function combatAI() {
 }
 
 test('batched perception refresh retains the same schedule and fallback observations', () => {
-  const options = { flags: { aiPhasedThink: true, aiRefreshCadence: true } };
+  const options = { flags: { aiRefreshCadence: true } };
   assert.deepEqual(run({ ...options, batch: true }), run(options));
 });
 
 test('phased think gates commander.update to thinkPeriodTicks while off-slot authored steering keeps re-planning', () => {
-  setSimCoreFlags({ aiPhasedThink: true, aiRefreshCadence: true });
+  setSimCoreFlags({ aiRefreshCadence: true });
   let shapedPoint = { x: 300, z: 0 };
   try {
     const player = ship(100, 0, 0);

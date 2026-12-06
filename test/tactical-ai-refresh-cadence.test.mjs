@@ -87,23 +87,13 @@ function longestGap(ticks, end) {
 }
 
 test('every doctrine hull refreshes its perception on each 20 Hz think', () => {
-  // Pins the legacy one-call-per-think schedule that 706ebc63ef repaired: under aiPhasedThink
-  // the same hulls pass because each own slot is exact, not because the 3-tick window covers all
-  // buckets. Keep this regression pinned to the schedule it describes.
-  const refreshed = run({ flags: { aiRefreshCadence: true, aiPhasedThink: false }, doctrine: true });
+  // Every hull's own stagger slot is exact under the one phased schedule: no hull may wait
+  // longer than the think interval for a fresh picture.
+  const refreshed = run({ flags: { aiRefreshCadence: true }, doctrine: true });
   for (const [id, ticks] of refreshed) {
     assert.ok(ticks.length >= 9, `hull ${id} refreshed ${ticks.length} times in 30 ticks`);
     assert.ok(longestGap(ticks, 29) <= 3, `hull ${id} went ${longestGap(ticks, 29)} ticks without a fresh picture`);
   }
-});
-
-test('the legacy aliased schedule starves every doctrine hull outside the think phase', () => {
-  // Pins the bug the flag fixes, so the A/B switch keeps meaning what it says. The starvation
-  // needs the legacy one-call-per-interval schedule — under aiPhasedThink the window is a single
-  // tick and the bucket test is exact, so pin the flag off to reproduce.
-  const refreshed = run({ flags: { aiRefreshCadence: false, aiPhasedThink: false }, doctrine: true });
-  const starved = [...refreshed.values()].filter((ticks) => ticks.length <= 1).length;
-  assert.ok(starved >= 2, `expected the aliased schedule to starve hulls, starved ${starved}`);
 });
 
 test('the member batch still reaches every non-doctrine hull within a few thinks', () => {
