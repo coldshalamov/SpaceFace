@@ -22,7 +22,7 @@ import {
 } from '../data/titles.js';
 import { activeOwnedShip, hullNameForOwnedShip } from '../data/hullIdentity.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
-import { KNOWN_TRICK_IDS } from '../combat/stuntTaxonomy.js';
+import { KNOWN_TRICK_IDS } from '../combat/stuntRecognition.js';
 import { journalFor } from '../combat/stuntEvidence.js';
 import { adventureStunts, boundStuntNarrative, completeWitness, deliverWitnessReports, incidentIdentity, observeStuntWitnesses, qualifyStuntTitles, sampledStuntWitnesses, sendWitnessReports } from '../combat/stuntWitnesses.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';

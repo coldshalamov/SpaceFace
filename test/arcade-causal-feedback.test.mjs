@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
-import { createStuntDetector } from '../src/combat/stuntTaxonomy.js';
+import { createStuntDetector } from '../src/combat/stuntRecognition.js';
 import { stuntGrammar } from '../src/systems/stuntGrammar.js';
 import { TetherWebFx } from '../src/render/combat/tetherWebFx.js';
 import { WEB_DEF_ID } from '../src/combat/tetherWebs.js';

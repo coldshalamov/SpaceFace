@@ -4,7 +4,7 @@
 // other variants (bolas_pair, own_wingman) are readings of existing ids, not taxonomy rows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TRICK_DEFINITIONS, KNOWN_TRICK_IDS, STUNT_SCHEMA_VERSION, classifyStuntEvidence, createStuntDetector } from '../src/combat/stuntTaxonomy.js';
+import { TRICK_DEFINITIONS, KNOWN_TRICK_IDS, STUNT_SCHEMA_VERSION, classifyStuntEvidence, createStuntDetector } from '../src/combat/stuntRecognition.js';
 import { EVIDENCE_REVISION } from '../src/combat/stuntEvidence.js';
 import { PRIMARY_SCORING } from '../src/combat/stuntScoring.js';
 

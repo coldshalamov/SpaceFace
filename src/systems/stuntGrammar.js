@@ -1,5 +1,5 @@
 // PQ-146 registered observer. Physics owns evidence; this owner routes recognition and accounting.
-import { createStuntDetector } from '../combat/stuntTaxonomy.js';
+import { createStuntDetector } from '../combat/stuntRecognition.js';
 import { bindStuntEvidence, unbindStuntEvidence, resetStuntEvidence, bodyLife, noteBodyDeath, journalFor, pruneEvidence, closeFieldIntervals, observeReleaseGrade, serializeStuntEvidence, restoreStuntEvidence, observeTwinBridle, closeTwinBridle, updateTwinBridles } from '../combat/stuntEvidence.js';
 import { admitStuntThreat } from '../combat/stuntScoring.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';

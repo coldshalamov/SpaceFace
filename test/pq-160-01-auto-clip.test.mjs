@@ -15,7 +15,7 @@ import {
   attachClipDirectorToBus,
   createClipDirector,
 } from '../src/core/simSnapshot.js';
-import { createStuntDetector } from '../src/combat/stuntTaxonomy.js';
+import { createStuntDetector } from '../src/combat/stuntRecognition.js';
 import { EVIDENCE_REVISION } from '../src/combat/stuntEvidence.js';
 import { recordReplayRun, replayClipWindow } from '../src/testing/lab/differentialReplay.js';
 
