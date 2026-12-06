@@ -48,7 +48,20 @@ function followShift() {
     return;
   }
 }
-const drawFollowed = () => { followShift(); render.drawPreparedFrame(); };
+/** --maw=open (look-dev only): hold a live Swarm Iron Maw's jaw open through the game's own stunned-open rule
+ *  (readIronMawMouth), so a still can show the furnace. It edits the posed state only; never used by record/check. */
+function poseMaw() {
+  if (!window.__wsFlags || window.__wsFlags.maw !== 'open') return;
+  const fights = S.rt.state.capitalBossEncounters && S.rt.state.capitalBossEncounters.fights;
+  if (!fights) return;
+  for (const id in fights) {
+    const rec = fights[id];
+    if (rec && !rec.terminal && rec.encounterId === IRON_MAW.id && String(rec.fightId || id).startsWith('swarm:')) {
+      rec.mawStunUntil = (Number(rec.clock) || 0) + 1e6;
+    }
+  }
+}
+const drawFollowed = () => { poseMaw(); followShift(); render.drawPreparedFrame(); };
 
 export const api = {
   /** Boot `spec` (a behaviour-lock manifest entry) with the renderer attached before the run is built. */

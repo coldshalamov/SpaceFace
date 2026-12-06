@@ -9,6 +9,7 @@
 //        e.g. --compare=SF_RENDER_PATH=legacy,SF_RENDER_PATH=instance   (join several with +; bare NAME means NAME=1)
 //   node scripts/engine/world-stills.mjs scan   <replay> --step=100   (facts per tick, no render; mawJaw = open|closed|null)
 //   node scripts/engine/world-stills.mjs show <id> --follow=boss   (frame the live capital boss's mouth, not the player)
+//   node scripts/engine/world-stills.mjs show <id> --follow=boss --maw=open   (look-dev: hold the Iron Maw's jaw open)
 //
 // USAGE NOTES. Loads only the real renderer (scripts/engine/world-stills/host.html) over a replayed simulation state; no
 // title, menus or loading screens. Pixels are pinned to this machine's GPU (headless Chromium, ANGLE/D3D11), so record and
@@ -212,7 +213,8 @@ async function main() {
   const wanted = STILLS.filter((st) => !ids || ids.has(st.id));
   if (typeof argv.compare === 'string') { const [a, b] = argv.compare.split(','); if (!a || !b) { console.log('usage: --compare=<flagsA>,<flagsB>'); process.exitCode = 2; return; } await compare(a, b, wanted); return; }
   const t0 = Date.now();
-  const results = await runAll(wanted, argv.follow === 'boss' ? { follow: 'boss' } : {});
+  const lookFlags = { ...(argv.follow === 'boss' ? { follow: 'boss' } : {}), ...(argv.maw === 'open' && command === 'show' ? { maw: 'open' } : {}) };
+  const results = await runAll(wanted, lookFlags);
   if (command === 'show') {
     for (const r of results) {
       if (r.error) { console.log(`${r.still.id}: ERROR ${r.error}`); continue; }
