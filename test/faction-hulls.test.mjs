@@ -33,10 +33,12 @@ assert.equal(Object.keys(BODIES).length <= 6, true, 'S6 budget: at most six new 
 // Enemy ids routed by id, with the faction that owns them in the enemy table.
 const ENEMY_ROUTES = Object.freeze({
   patrol_lawman: { faction: 'faction_scn', body: 'hornet_scn_interdictor' },
-  customs_cutter: { faction: 'faction_scn', body: 'hornet_scn_interdictor' },
+  // Swarm roster (51ead0a695b/945e1d8fb91): the cutter has its own authored pale-forebody Hornet.
+  customs_cutter: { faction: 'faction_scn', own: { file: 'wholeships/hornet_scn_customs_cutter.glb', assetId: 'SF_HORNET_SCN_CUSTOMS_CUTTER' } },
   quiet_ghost: { faction: 'faction_quiet', body: 'wasp_quiet_ghost' },
   choir_zealot: { faction: 'faction_choir', body: 'ashline_dart_choir' },
-  warden_escort: { faction: 'faction_vael', body: 'ashline_lode_vael' },
+  // Swarm roster: the Vael warden wears the authored swarm_warden; ashline_lode_vael is no longer routed to any enemy.
+  warden_escort: { faction: 'faction_vael', own: { file: 'wholeships/swarm_warden.glb', assetId: 'SF_SWARM_WARDEN' } },
 });
 
 // Body routing at the pre-S6 commit (3a989e9ad), per enemy id and per traffic role (patrol/escort
@@ -67,6 +69,8 @@ const BASELINE_ENEMY_BODY = Object.freeze({
 // Scissorwake was added after the pre-S6 snapshot. Keep its current authored hull contract
 // explicit here instead of inventing a historical baseline row for that newer enemy.
 const POST_BASELINE_ENEMY_BODY = Object.freeze({
+  mine_layer_jackal: { file: 'wholeships/swarm_jackal.glb', assetId: 'SF_SWARM_JACKAL' },
+  field_anchor_controller: { file: 'wholeships/swarm_anchor.glb', assetId: 'SF_SWARM_ANCHOR' },
   scissorwake: { file: 'wholeships/scissorwake.glb', assetId: 'SF_SHIP_SCISSORWAKE' },
 });
 const BASELINE_TRAFFIC_BODY = Object.freeze({
@@ -173,10 +177,14 @@ test('Wasp and Hornet variants carry their base hull motion bank (the pilot seal
 
 test('every new body is in the sector / roster prewarm list', () => {
   const urls = new Set(spawnableShipArchetypePrewarmUrls());
+  // ashline_lode_vael is still published but no enemy routes to it since the Swarm roster gave the
+  // Vael warden swarm_warden, so nothing can spawn it and it is correctly not prewarmed.
+  const UNROUTED = new Set(['ashline_lode_vael']);
   for (const [id, body] of Object.entries(BODIES)) {
+    if (UNROUTED.has(id)) { assert.ok(!urls.has(body.file), `${id} has no live route, so it is not prewarmed`); continue; }
     assert.ok(urls.has(body.file), `${id} is prewarmed with the other faction variants`);
   }
-  for (const sibling of ['wholeships/wasp_scn_patrol.glb', 'wholeships/helios_span_dmc.glb']) {
+  for (const sibling of ['wholeships/wasp_scn_patrol.glb', 'wholeships/helios_span_dmc.glb', 'wholeships/hornet_scn_customs_cutter.glb', 'wholeships/swarm_warden.glb', 'wholeships/swarm_jackal.glb']) {
     assert.ok(urls.has(sibling), `${sibling} (existing faction variant) is in the same list`);
   }
 });
@@ -185,12 +193,12 @@ test('the covered enemy ids belong to their faction in the enemy table and resol
   for (const [id, route] of Object.entries(ENEMY_ROUTES)) {
     const enemy = ENEMY_TYPES.find((row) => row.id === id);
     assert.equal(enemy.factionId, route.faction, `${id} is a ${route.faction} enemy`);
-    const body = BODIES[route.body];
+    const body = route.own || BODIES[route.body];
     requirePublished(body.file);
     // Enemy-id keyed: the body does not depend on whichever faction a zone or encounter fielded it under.
     for (const field of [undefined, enemy.factionId, 'faction_reach', 'faction_free']) {
       const visual = enemyVisual(id, field);
-      assert.equal(visual.file, body.file, `${id} (fielded as ${field || 'unflagged'}) wears ${route.body}`);
+      assert.equal(visual.file, body.file, `${id} (fielded as ${field || 'unflagged'}) wears ${route.body || body.file}`);
       assert.equal(visual.assetId, body.assetId);
     }
   }
@@ -208,7 +216,11 @@ test('the covered enemy ids belong to their faction in the enemy table and resol
 test('rig hostiles wear the Quiet paint only under faction_quiet; miner barges wear DMC copper only under faction_dmc', () => {
   requirePublished(BODIES.ashline_rig_quiet.file);
   requirePublished(BODIES.helios_cradle_dmc.file);
-  for (const id of ['reaver_pirate', 'mine_layer_jackal', 'tether_control_raider']) {
+  // mine_layer_jackal left the Rig in the Swarm roster: it wears swarm_jackal under every faction.
+  for (const faction of [undefined, ...FACTIONS]) {
+    assert.equal(enemyVisual('mine_layer_jackal', faction).file, 'wholeships/swarm_jackal.glb', `mine_layer_jackal (${faction || 'unflagged'}) wears the Swarm jackal, not the Rig`);
+  }
+  for (const id of ['reaver_pirate', 'tether_control_raider']) {
     assert.equal(enemyVisual(id, 'faction_quiet').file, BODIES.ashline_rig_quiet.file, `${id} fielded by the Quiet`);
     assert.equal(enemyVisual(id, 'faction_quiet').assetId, BODIES.ashline_rig_quiet.assetId);
     for (const faction of FACTIONS.filter((f) => f !== 'faction_quiet')) {
@@ -227,7 +239,7 @@ test('pre-S6 enemy and traffic cohorts outside the covered set keep their bodies
   for (const [id, file] of Object.entries(BASELINE_ENEMY_BODY)) {
     const enemy = ENEMY_TYPES.find((row) => row.id === id);
     assert.ok(enemy, `${id} from the pre-S6 cohort remains in the enemy table`);
-    if (allowedEnemyChanges.has(id)) continue;
+    if (allowedEnemyChanges.has(id) || id in POST_BASELINE_ENEMY_BODY) continue;
     for (const faction of [undefined, enemy.factionId]) {
       const visual = enemyVisual(id, faction);
       assert.equal(visual && visual.file, file, `${id} (${faction || 'unflagged'}) keeps its body`);
