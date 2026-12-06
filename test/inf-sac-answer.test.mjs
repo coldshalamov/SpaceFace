@@ -158,7 +158,7 @@ test('a burst where no living brood can hear it is an honest no-op, not a preten
 
   // One hearer, staged just outside the authored reach: the same radius law holds.
   engine.spawnWave(state);
-  const bodies = engine._bodies;
+  const bodies = engine.census().body;
   const far = bodies.alive.findIndex((v) => v === 1);
   assert.ok(far >= 0, 'a body exists to stage');
   bodies.px[far] = 2000;

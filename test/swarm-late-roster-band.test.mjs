@@ -125,7 +125,7 @@ function familyIndexOf(id) {
 function slotsOf(engine, familyIndex) {
   const out = [];
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine._bodies.alive[i] && engine._bodies.family[i] === familyIndex) out.push(i);
+    if (engine.census().body.alive[i] && engine.census().body.family[i] === familyIndex) out.push(i);
   }
   return out;
 }
@@ -192,7 +192,7 @@ test('the debut tell fires through the lane’s own machinery: the gloomcap tele
   h.engine.spawnWave(h.state);
   const slot = slotsOf(h.engine, idx)[0];
   assert.ok(slot != null, 'wave 37 fields a gloomcap');
-  assert.equal(h.engine._bodies.phase[slot], BROOD_PHASE_BURIED, 'it sleeps in the rock first');
+  assert.equal(h.engine.census().body.phase[slot], BROOD_PHASE_BURIED, 'it sleeps in the rock first');
 
   // A far pilot walks past: nothing yet. Then one step inside burstRange — the eruption IS
   // the debut telegraph, and it names the family in the lane's own {bark,line,cue} card.
@@ -217,7 +217,7 @@ test('the debut tell fires through the lane’s own machinery: the gloomcap tele
   assert.equal(tele.payload.line, fam.telegraph.line, 'the tell carries the family’s authored line');
   assert.equal(tele.payload.bark, fam.telegraph.bark);
   assert.equal(tele.payload.cue, fam.telegraph.cue);
-  assert.equal(h.engine._bodies.phase[slot], BROOD_PHASE_WINDUP, 'the tell commits the eruption');
+  assert.equal(h.engine.census().body.phase[slot], BROOD_PHASE_WINDUP, 'the tell commits the eruption');
 });
 
 test('the announce data carries each new arrival’s identity — per-family authored tells', () => {

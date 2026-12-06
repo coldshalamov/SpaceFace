@@ -4537,58 +4537,36 @@ export function createBroodEngine(deps = {}) {
     applyLegendaryShove,
     /** Live population figures, for tests and the lab overlay. */
     census() {
+      const now = finite(getState()?.simTime);
       return { alive: aliveCount, cap: CAP, min: SWARM_BROOD_MIN, wave: liveWave, sacBudget,
-        sacStranded: sacStrandedAt(finite(getState()?.simTime)), reserveBudget, machineReserve,
-        mourners: griefMournerCount(finite(getState()?.simTime)),
-        panicking: panicCount(finite(getState()?.simTime)),
-        aggravated: aggressionCount(finite(getState()?.simTime)) };
+        sacStranded: sacStrandedAt(now), reserveBudget, machineReserve,
+        mourners: griefMournerCount(now),
+        panicking: panicCount(now),
+        aggravated: aggressionCount(now),
+        body: { px, pz, vx, vz, alive, family, heading, hp, phase, timer, teleX, teleZ, teleDir,
+          serial, seedPhase, gluedUntil, birthLeft, birthTold, liveFamilyId, liveFamilyRadius,
+          affix, commandBuff, shielded, linkPartner, channelEntity, squadId, squadSlot, beamState },
+        machine: { reserve: machineReserve, squads: squadCount, beams: beamCount },
+        bank: bank
+          ? { phase: bank.phase, until: bank.until,
+            slots: [[bank.first, bank.firstLife], [bank.spit, bank.spitLife], [bank.second, bank.secondLife]] }
+          : null,
+        beamLanes: { x: beamX, z: beamZ, a0: beamA0, a1: beamA1, t: beamT, total: beamTotal,
+          range: beamRange, reach: beamReach, width: beamWidth, alive: beamAlive, owner: beamOwner },
+        lobLanes: { x: lobX, z: lobZ, t: lobT, total: lobTotal, tx: lobTX, tz: lobTZ, alive: lobAlive },
+        poolLanes: { x: poolX, z: poolZ, age: poolAge, ttl: poolTtl },
+        segLanes: { x: segX, z: segZ, vx: segVX, vz: segVZ, hp: segHp, alive: segAlive, lead: segLead, heading: segHeading },
+        tendril: { mode: tendrilMode, headSeen: tendrilHeadSeen, done: tendrilDone, spawned: wormSpawned, headFound },
+        hive: { mode: hiveMode, sacBudget, immediateQuota, sacStranded: sacStrandedAt(now), lastBirthAt: sacLastBirthAt },
+        splitter: { reserve: splitterReserve },
+        mother: { reserve: motherReserve },
+        reserve: { family: reserveFamily, left: reserveBudget, releaseAt: reserveReleaseAt },
+        debut: debut
+          ? { familyId: debut.familyId, slot: debut.slot, serial: debut.serial, held: debut.held, until: debut.until }
+          : null,
+        strain: { id: strainDef ? strainDef.id : null, mark: strainMark, left: strainLeft } };
     },
-    // Test seams: direct, read-only unless named as a seam.
-    _bodies: { px, pz, vx, vz, alive, family, heading, hp, phase, timer, teleX, teleZ, teleDir, serial, seedPhase, gluedUntil, birthLeft, birthTold, liveFamilyId, liveFamilyRadius, affix, commandBuff, shielded, linkPartner, channelEntity, squadId, squadSlot, beamState },
-    _machine() {
-      return { reserve: machineReserve, squads: squadCount, beams: beamCount };
-    },
-    // The staged composition, read-only for tests and the lab overlay: null when no bank
-    // is live, else its phase and the three (slot, spawn serial) pairs it holds.
-    _bank() {
-      return bank
-        ? { phase: bank.phase, until: bank.until,
-          slots: [[bank.first, bank.firstLife], [bank.spit, bank.spitLife], [bank.second, bank.secondLife]] }
-        : null;
-    },
-    _beams: { x: beamX, z: beamZ, a0: beamA0, a1: beamA1, t: beamT, total: beamTotal, range: beamRange, reach: beamReach, width: beamWidth, alive: beamAlive, owner: beamOwner },
-    _lobs: { x: lobX, z: lobZ, t: lobT, total: lobTotal, tx: lobTX, tz: lobTZ, alive: lobAlive },
-    _pools: { x: poolX, z: poolZ, age: poolAge, ttl: poolTtl },
-    // B3 — the Tendril's chain: read-only buffers plus one write seam for the split test.
-    _segs: { x: segX, z: segZ, vx: segVX, vz: segVZ, hp: segHp, alive: segAlive, lead: segLead, heading: segHeading },
-    _tendril() {
-      return { mode: tendrilMode, headSeen: tendrilHeadSeen, done: tendrilDone, spawned: wormSpawned, headFound };
-    },
-    _hive() {
-      return { mode: hiveMode, sacBudget, immediateQuota,
-        sacStranded: sacStrandedAt(finite(getState()?.simTime)), lastBirthAt: sacLastBirthAt };
-    },
-    _splitter() {
-      return { reserve: splitterReserve };
-    },
-    _mother() {
-      return { reserve: motherReserve };
-    },
-    _reserve() {
-      return { family: reserveFamily, left: reserveBudget, releaseAt: reserveReleaseAt };
-    },
-    // PRI-11b — the open debut, read-only for tests and the lab overlay: which family,
-    // which slot the step watches (with its spawn serial), the still-owed share, and the
-    // sim ceiling that bounds the read. null when no debut is armed or live.
-    _debut() {
-      return debut
-        ? { familyId: debut.familyId, slot: debut.slot, serial: debut.serial,
-          held: debut.held, until: debut.until }
-        : null;
-    },
-    _strain() {
-      return { id: strainDef ? strainDef.id : null, mark: strainMark, left: strainLeft };
-    },
+    // Test seams: direct mutation only; reads use census().
     _setFamilyMirrorForTest: setFamilyMirror,
     _killDirectForTest(i, cause) {
       killCount.fill(0);

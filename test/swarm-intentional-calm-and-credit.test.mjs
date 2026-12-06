@@ -329,30 +329,30 @@ test('brood plow requires boost ram to pay: parked spares mites, non-boost cruis
   // Pick two live mites; park all others far away.
   const live = [];
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine._bodies.alive[i]) live.push(i);
+    if (engine.census().body.alive[i]) live.push(i);
   }
   assert.ok(live.length >= 2);
   const [slot, boostSlot] = live;
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (i !== slot && i !== boostSlot && engine._bodies.alive[i]) {
-      engine._bodies.px[i] = 1000 + i * 5;
-      engine._bodies.pz[i] = 1000;
+    if (i !== slot && i !== boostSlot && engine.census().body.alive[i]) {
+      engine.census().body.px[i] = 1000 + i * 5;
+      engine.census().body.pz[i] = 1000;
     }
   }
-  engine._bodies.px[boostSlot] = 1000;
-  engine._bodies.pz[boostSlot] = 1000;
+  engine.census().body.px[boostSlot] = 1000;
+  engine.census().body.pz[boostSlot] = 1000;
 
   for (const driftSpeed of [0, 15]) {
     player.vel.x = driftSpeed;
     player.vel.z = 0;
-    engine._bodies.px[slot] = player.pos.x + 4;
-    engine._bodies.pz[slot] = player.pos.z;
-    engine._bodies.vx[slot] = -44;
-    engine._bodies.vz[slot] = 0;
+    engine.census().body.px[slot] = player.pos.x + 4;
+    engine.census().body.pz[slot] = player.pos.z;
+    engine.census().body.vx[slot] = -44;
+    engine.census().body.vz[slot] = 0;
     state.tick += 1;
     state.simTime = state.tick * DT;
     engine.step(state, DT);
-    assert.equal(engine._bodies.alive[slot], 1, `diving mite must not suicide-plow player at ${driftSpeed} WU/s`);
+    assert.equal(engine.census().body.alive[slot], 1, `diving mite must not suicide-plow player at ${driftSpeed} WU/s`);
   }
   assert.equal(broodEvents.filter((e) => e.count > 0).length, 0);
 
@@ -360,27 +360,27 @@ test('brood plow requires boost ram to pay: parked spares mites, non-boost cruis
   player.flags.boosting = false;
   player.vel.x = BROOD_PLAYER_RAM_SPEED + 22;
   player.vel.z = 0;
-  engine._bodies.px[slot] = player.pos.x + 4;
-  engine._bodies.pz[slot] = player.pos.z;
-  engine._bodies.vx[slot] = 0;
-  engine._bodies.vz[slot] = 0;
+  engine.census().body.px[slot] = player.pos.x + 4;
+  engine.census().body.pz[slot] = player.pos.z;
+  engine.census().body.vx[slot] = 0;
+  engine.census().body.vz[slot] = 0;
   state.tick += 1;
   state.simTime = state.tick * DT;
   engine.step(state, DT);
-  assert.equal(engine._bodies.alive[slot], 0, 'non-boost cruise physically clears touched mite');
+  assert.equal(engine.census().body.alive[slot], 0, 'non-boost cruise physically clears touched mite');
   assert.equal(broodEvents.filter((e) => e.count > 0).length, 0, 'SWARM-TRUTH-1: non-boost Brood plowing pays nothing');
   assert.equal(awards.length, 0, 'non-boost Brood plowing emits no XP/Scrap award');
 
   // Deliberate boost ram plows with full credit!
   player.flags.boosting = true;
-  engine._bodies.px[boostSlot] = player.pos.x + 4;
-  engine._bodies.pz[boostSlot] = player.pos.z;
-  engine._bodies.vx[boostSlot] = 0;
-  engine._bodies.vz[boostSlot] = 0;
+  engine.census().body.px[boostSlot] = player.pos.x + 4;
+  engine.census().body.pz[boostSlot] = player.pos.z;
+  engine.census().body.vx[boostSlot] = 0;
+  engine.census().body.vz[boostSlot] = 0;
   state.tick += 1;
   state.simTime = state.tick * DT;
   engine.step(state, DT);
-  assert.equal(engine._bodies.alive[boostSlot], 0, 'boost-ramming player plows mite');
+  assert.equal(engine.census().body.alive[boostSlot], 0, 'boost-ramming player plows mite');
   assert.ok(broodEvents.some((e) => e.count >= 1 && e.cause === 'collision'), 'boost ram earns credited collision brood kill');
   assert.ok(awards.some((a) => a.reason === 'brood' && a.xp > 0), 'boost ram pays brood XP/Scrap');
 });

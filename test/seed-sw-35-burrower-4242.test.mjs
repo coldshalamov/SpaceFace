@@ -64,14 +64,14 @@ function boot({ wave = 19, seed = SEED } = {}) {
 function countFamily(engine, familyIndex) {
   let n = 0;
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine._bodies.alive[i] && engine._bodies.family[i] === familyIndex) n += 1;
+    if (engine.census().body.alive[i] && engine.census().body.family[i] === familyIndex) n += 1;
   }
   return n;
 }
 
 function firstFamily(engine, familyIndex) {
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine._bodies.alive[i] && engine._bodies.family[i] === familyIndex) return i;
+    if (engine.census().body.alive[i] && engine.census().body.family[i] === familyIndex) return i;
   }
   return -1;
 }
@@ -120,7 +120,7 @@ test('a burrower hides in the rock and telegraphs before it bursts, seed 4242', 
   const buried = countFamily(engine, familyIndex);
   assert.ok(buried > 0, 'wave 19 fields burrowers');
   const slot = firstFamily(engine, familyIndex);
-  const bodies = engine._bodies;
+  const bodies = engine.census().body;
   assert.equal(bodies.phase[slot], BROOD_PHASE_BURIED);
   const inside = Math.hypot(bodies.px[slot] - rock.pos.x, bodies.pz[slot] - rock.pos.z);
   assert.ok(inside < rock.radius, 'parked inside the rock silhouette');

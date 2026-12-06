@@ -47,8 +47,8 @@ test('bank admits existing stock-throwable terrain and preserves population and 
   assert.equal(n + a.engine.view.pendingCount, swarmBroodPopulation(7));
   assert.equal(n, m);
   assert.deepEqual(a.stone.pos, before);
-  assert.deepEqual(Array.from(a.engine._bodies.px), Array.from(b.engine._bodies.px));
-  const body = a.engine._bodies;
+  assert.deepEqual(Array.from(a.engine.census().body.px), Array.from(b.engine.census().body.px));
+  const body = a.engine.census().body;
   assert.equal(body.liveFamilyId[body.family[0]], 'charger');
   assert.equal(body.liveFamilyId[body.family[1]], 'spitter');
   assert.equal(body.liveFamilyId[body.family[2]], 'charger');
@@ -65,7 +65,7 @@ test('bank rejects invalid geometry, boss/mutator/arena and absent roster withou
   assert.equal(planSwarmBank(f.state, f.state.run, 7, plan()), null);
   const spawned = f.engine.spawnWave(f.state);
   assert.equal(spawned + f.engine.view.pendingCount, swarmBroodPopulation(7));
-  assert.equal(f.engine._bodies.liveFamilyId[f.engine._bodies.family[0]], 'spitter');
+  assert.equal(f.engine.census().body.liveFamilyId[f.engine.census().body.family[0]], 'spitter');
   const g = fixture();
   assert.equal(planSwarmBank(g.state, { ...g.state.run, arenaId: 'the_hive' }, 7, plan()), null);
   assert.equal(planSwarmBank(g.state, { ...g.state.run, arenaMutators: ['reef'] }, 7, plan()), null);
@@ -79,14 +79,14 @@ test('bank rejects invalid geometry, boss/mutator/arena and absent roster withou
 
 test('first pass, flank marker and second pass use normal windup and recovery, then release', () => {
   const f = fixture(); f.engine.spawnWave(f.state);
-  const b = f.engine._bodies;
+  const b = f.engine.census().body;
   let firstWind = false, firstDash = false, firstRecovery = false, spitWind = false, secondWind = false;
   let marker = null;
   for (let t = 0; t < 480 && !secondWind; t++) {
     tick(f);
     const attacks = Array.from(b.alive).reduce((n, live, i) => n + (live &&
       (b.phase[i] === BROOD_PHASE_WINDUP || b.phase[i] === BROOD_PHASE_DASH) ? 1 : 0), 0)
-      + Array.from(f.engine._lobs.alive).reduce((n, alive) => n + alive, 0);
+      + Array.from(f.engine.census().lobLanes.alive).reduce((n, alive) => n + alive, 0);
     assert.ok(attacks <= broodAttackLimit(7), 'the existing attention cap still holds');
     if (b.phase[0] === BROOD_PHASE_WINDUP) firstWind = true;
     if (b.phase[0] === BROOD_PHASE_DASH) {
@@ -111,7 +111,7 @@ test('first pass, flank marker and second pass use normal windup and recovery, t
 
 test('a redirected real stone intercepts the committed pass and leaves its horn plate', () => {
   const f = fixture(); f.engine.spawnWave(f.state);
-  const b = f.engine._bodies;
+  const b = f.engine.census().body;
   let committed = false;
   for (let t = 0; t < 400 && b.alive[0]; t++) {
     tick(f);
@@ -136,12 +136,12 @@ test('missing staged attackers cannot deadlock the wave or leak the once-per-run
   f.engine.clear('run_ended');
   f.engine.prepareWave(f.state.run, 7);
   f.engine.spawnWave(f.state);
-  assert.equal(f.engine._bodies.liveFamilyId[f.engine._bodies.family[0]], 'charger');
+  assert.equal(f.engine.census().body.liveFamilyId[f.engine.census().body.family[0]], 'charger');
 });
 
 test('an out-of-reach staged Spitter releases the next Charger without waiting eight seconds', () => {
   const f = fixture(); f.engine.spawnWave(f.state);
-  const b = f.engine._bodies;
+  const b = f.engine.census().body;
   // Model a pilot who has already moved away from the flank, with the first attacker gone.
   f.player.pos.x = -330;
   f.engine._killDirectForTest(0, 'direct');
@@ -156,7 +156,7 @@ test('an out-of-reach staged Spitter releases the next Charger without waiting e
 
 test('a paused room keeps the selected opening until simulation resumes', () => {
   const f = fixture(); f.engine.spawnWave(f.state);
-  const b = f.engine._bodies, start = { tick: f.state.tick, time: f.state.simTime, x: b.px[0], z: b.pz[0] };
+  const b = f.engine.census().body, start = { tick: f.state.tick, time: f.state.simTime, x: b.px[0], z: b.pz[0] };
   f.state.mode = 'paused';
   for (let i = 0; i < 60; i++) assert.equal(f.engine.step(f.state), false);
   assert.deepEqual({ tick: f.state.tick, time: f.state.simTime, x: b.px[0], z: b.pz[0] }, start);
@@ -209,7 +209,7 @@ test('a full debris budget falls back to the ordinary wave without adding or mov
     assert.deepEqual(f.state.entityIndex.asteroids.map(e => e.pos), positions);
     const spawned = arena._brood.spawnWave(f.state);
     assert.equal(spawned + arena._brood.view.pendingCount, swarmBroodPopulation(7));
-    assert.equal(arena._brood._bodies.liveFamilyId[arena._brood._bodies.family[0]], 'spitter');
+    assert.equal(arena._brood.census().body.liveFamilyId[arena._brood.census().body.family[0]], 'spitter');
   } finally { arena.destroy(); }
 });
 
@@ -235,7 +235,7 @@ test('a pilot leaving the staged second Charger does not silence nearby unrelate
   try {
     bus.emit('run:wavePlanned', { wave: 7 });
     bus.emit('run:waveStarted', { wave: 7 });
-    const engine = arena._brood, b = engine._bodies;
+    const engine = arena._brood, b = engine.census().body;
     assert.equal(b.liveFamilyId[b.family[0]], 'charger', 'the Bank is admitted on actual seeded terrain');
     assert.equal(b.alive.reduce((sum, alive) => sum + alive, 0) + engine.view.pendingCount, swarmBroodPopulation(7));
     let unrelatedWindup = false;
@@ -244,7 +244,7 @@ test('a pilot leaving the staged second Charger does not silence nearby unrelate
       engine.step(f.state);
       const concurrent = b.alive.reduce((sum, alive, j) => sum + (alive
         && (b.phase[j] === BROOD_PHASE_WINDUP || b.phase[j] === BROOD_PHASE_DASH) ? 1 : 0), 0)
-        + engine._lobs.alive.reduce((sum, alive) => sum + alive, 0);
+        + engine.census().lobLanes.alive.reduce((sum, alive) => sum + alive, 0);
       assert.ok(concurrent <= broodAttackLimit(7), 'other attackers still use the shared attack cap');
       if (f.state.simTime < 1.25) continue;
       for (let j = 3; j < b.alive.length; j++) {

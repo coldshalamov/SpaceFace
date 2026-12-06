@@ -84,7 +84,7 @@ function boot(wave, arenaId = null) {
 function markedSlots(engine, mark = 1) {
   const out = [];
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine._bodies.alive[i] && engine._bodies.affix[i] === mark) out.push(i);
+    if (engine.census().body.alive[i] && engine.census().body.affix[i] === mark) out.push(i);
   }
   return out;
 }
@@ -93,11 +93,11 @@ function markedSlots(engine, mark = 1) {
 function budget(engine) {
   return engine.census().alive
     + engine.view.pendingCount
-    + engine._hive().sacBudget
-    + engine._splitter().reserve
-    + engine._mother().reserve
-    + engine._machine().reserve
-    + engine._reserve().left;
+    + engine.census().hive.sacBudget
+    + engine.census().splitter.reserve
+    + engine.census().mother.reserve
+    + engine.census().machine.reserve
+    + engine.census().reserve.left;
 }
 
 // (a) The band law: below the gate, on champion waves, and on a starved mite row the
@@ -138,8 +138,8 @@ test('pre-gate waves field no mark and publish a clean strain lane', () => {
     if (isSwarmBossWave(wave)) continue;
     const h = boot(wave);
     h.engine.prepareWave(h.state.run, wave);
-    assert.equal(h.engine._strain().id, null, `wave ${wave} grew a strain`);
-    assert.equal(h.engine._strain().left, 0);
+    assert.equal(h.engine.census().strain.id, null, `wave ${wave} grew a strain`);
+    assert.equal(h.engine.census().strain.left, 0);
     const spawned = h.engine.spawnWave(h.state);
     assert.ok(spawned > 0);
     assert.equal(h.engine.view.strain, null);
@@ -153,8 +153,8 @@ test('pre-gate waves field no mark and publish a clean strain lane', () => {
 test('a champion wave inside the band hatches clean', () => {
   const h = boot(90);
   h.engine.prepareWave(h.state.run, 90);
-  assert.equal(h.engine._strain().id, null);
-  assert.equal(h.engine._strain().left, 0);
+  assert.equal(h.engine.census().strain.id, null);
+  assert.equal(h.engine.census().strain.left, 0);
   h.engine.spawnWave(h.state);
   assert.equal(markedSlots(h.engine).length, 0, 'the champion wave fielded a mark');
 });
@@ -164,10 +164,10 @@ test('a champion wave inside the band hatches clean', () => {
 test('the Hive keeps its sac reserve and its mites carry no mark', () => {
   const h = boot(29, HIVE_ARENA_ID);
   h.engine.prepareWave(h.state.run, 29);
-  assert.ok(h.engine._hive().sacBudget > 0, 'the Hive lost its sac reserve');
-  assert.equal(h.engine._reserve().left, 0, 'the Hive grew a late reserve');
+  assert.ok(h.engine.census().hive.sacBudget > 0, 'the Hive lost its sac reserve');
+  assert.equal(h.engine.census().reserve.left, 0, 'the Hive grew a late reserve');
   // The strain lane is silent inside the course — Hive mites carry no mark either.
-  assert.equal(h.engine._strain().id, null);
+  assert.equal(h.engine.census().strain.id, null);
   h.engine.spawnWave(h.state);
   assert.equal(markedSlots(h.engine).length, 0, 'the Hive fielded a mark');
   assert.equal(budget(h.engine), swarmBroodPopulation(29));
