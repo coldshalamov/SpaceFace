@@ -75,13 +75,13 @@ export const DEFAULT_BINDINGS = {   // CLASSIC scheme (1.x) + the new verbs
   // LMB fires; keyboard bindings are remappable.
 };
 
-export const HELM_BINDINGS = {      // HELM ASSIST: mouse owns the nose, so A/D stay strafe here
+export const HELM_BINDINGS = {      // HELM ASSIST (default): the nose follows the cursor, A/D strafe
   forward:  ['KeyW', 'ArrowUp'],
   reverse:  ['KeyS', 'ArrowDown'],
-  yawRight: [],                // nose follows cursor — yaw keys retired in this scheme
-  yawLeft:  [],
-  strafeLeft:  ['KeyA', 'ArrowLeft'],
-  strafeRight: ['KeyD', 'ArrowRight'],
+  yawRight: ['ArrowRight'],    // arrows always turn the nose (also under thrust) and take it from the cursor
+  yawLeft:  ['ArrowLeft'],
+  strafeLeft:  ['KeyA'],
+  strafeRight: ['KeyD'],
   fire:     [],                // LMB only
   brake:    ['KeyX'],          // R17: X is full stop; S/Down commands governed reverse thrust
   autoFire: [],
@@ -112,9 +112,9 @@ export const PILOT_BINDINGS = {     // PILOT (default): keyboard flies, mouse fi
 
 export const SCHEME_BINDINGS = { pilot: PILOT_BINDINGS, classic: DEFAULT_BINDINGS, 'helm-assist': HELM_BINDINGS };
 
-// Active control scheme; pilot is the default — flight physics is the game's toy, and the toy
-// is played with the keyboard while the mouse targets/fires/grapples. Helm-assist (mouse-nose)
-// remains selectable for players who prefer cursor steering.
+// Active control scheme; helm-assist is the default (owner ruling 2026-11-20): a cursor-faced
+// twin-stick where the ship faces the cursor, W/S thrust, A/D strafe, and the Left/Right arrows
+// turn the nose by hand. Pilot (keyboard yaw, mouse fights) and classic stay selectable.
 export function activeScheme(state) {
   const s = state.settings && state.settings.gameplay && state.settings.gameplay.controlScheme;
   return SCHEME_BINDINGS[s] ? s : 'helm-assist';

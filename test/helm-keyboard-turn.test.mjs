@@ -1,0 +1,98 @@
+// W1-KEYBOARD-TURN: a keyboard-only pilot can steer in the default controls (helm-assist).
+// The Left/Right arrows always turn the nose (also under thrust), A/D strafe, the keyboard owns
+// the nose while a yaw key is held, and a >4 px mouse move after release hands it back.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { input } from '../src/systems/input.js';
+import { createGameState } from '../src/core/gameState.js';
+import { createBus } from '../src/core/eventBus.js';
+import { activeScheme, resolveActionCodes, resolveActionLabel } from '../src/data/inputBindingLabels.js';
+
+const DT = 1 / 60;
+
+function makeHelm() {
+  const state = createGameState(1325);
+  state.mode = 'flight';
+  state.ui.screenStack = [];
+  state.run = { kind: 'adventure', phase: 'active' };
+  state.playerId = 1;
+  // The cursor sits 90 degrees off the nose, so cursor-follow would command a hard turn.
+  state.entities.set(1, { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 });
+  state.player = state.entities.get(1);
+  const host = Object.create(input);
+  host.init({ state, bus: createBus() });
+  const send = (code, pressed = true) => host.ingestLaneDomEvent({
+    type: pressed ? 'keydown' : 'keyup', code, pressed,
+  });
+  const mouse = (x, y) => host.ingestLaneDomEvent({ type: 'mousemove', clientX: x, clientY: y, movementX: 1 });
+  host.ingestLaneDomEvent({ type: 'viewport', width: 640, height: 480 });
+  mouse(320, 240);
+  host.ingestLaneDomEvent({ type: 'cursorProjection', x: 0, z: 200 });
+  const tick = (n = 1) => {
+    for (let i = 0; i < n; i++) { state.tick += 1; state.simTime += DT; host.update(DT, state); }
+  };
+  return { state, host, send, mouse, tick, flight: state.input };
+}
+
+test('helm-assist is the default scheme and prints arrows for Steer left/right', () => {
+  const { state } = makeHelm();
+  assert.equal(activeScheme(state), 'helm-assist');
+  assert.deepEqual(resolveActionCodes(state, 'yawLeft'), ['ArrowLeft']);
+  assert.deepEqual(resolveActionCodes(state, 'yawRight'), ['ArrowRight']);
+  assert.deepEqual(resolveActionCodes(state, 'strafeLeft'), ['KeyA']);
+  assert.deepEqual(resolveActionCodes(state, 'strafeRight'), ['KeyD']);
+  assert.equal(resolveActionLabel(state, 'yawLeft'), '←');
+  assert.equal(resolveActionLabel(state, 'yawRight'), '→');
+});
+
+test('helm-assist: holding an arrow for a second turns the nose with and without thrust', () => {
+  for (const [code, sign] of [['ArrowLeft', -1], ['ArrowRight', 1]]) {
+    for (const thrust of [false, true]) {
+      const { send, tick, flight } = makeHelm();
+      if (thrust) send('KeyW');
+      send(code);
+      for (let i = 0; i < 60; i++) {
+        tick();
+        assert.equal(flight.turnIntent, sign, `${code} thrust=${thrust}: nonzero hand turn on tick ${i}`);
+        assert.equal(flight.turnIntentFromAim, false, 'the keyboard, not the cursor, owns the nose');
+        assert.equal(flight.moveX, 0, 'an arrow never strafes');
+      }
+    }
+  }
+});
+
+test('helm-assist: A and D strafe and do not turn the ship by hand', () => {
+  for (const [code, sign] of [['KeyA', -1], ['KeyD', 1]]) {
+    for (const thrust of [false, true]) {
+      const { send, tick, flight } = makeHelm();
+      if (thrust) send('KeyW');
+      send(code);
+      tick(30);
+      assert.equal(flight.moveX, sign, `${code} strafes`);
+      assert.equal(flight.turnIntentFromAim, true, `${code} leaves the nose on the cursor`);
+    }
+  }
+});
+
+test('helm-assist: after release the nose stays put until the mouse moves more than 4 px', () => {
+  const { send, mouse, tick, flight } = makeHelm();
+  tick();
+  assert.equal(flight.turnIntentFromAim, true, 'the cursor steers before any key');
+  assert.ok(Math.abs(flight.turnIntent) > 0.5, 'the cursor is far off the nose');
+  send('ArrowLeft');
+  tick(10);
+  assert.equal(flight.turnIntent, -1);
+  send('ArrowLeft', false);
+  tick(10);
+  assert.equal(flight.turnIntent, 0, 'released: nose is not yanked back to the cursor');
+  assert.equal(flight.turnIntentFromAim, false);
+  mouse(323, 242); // 3.6 px
+  tick();
+  assert.equal(flight.turnIntentFromAim, false, 'a 4 px wobble is not a hand-back');
+  mouse(330, 240); // 10 px from the release point
+  tick();
+  assert.equal(flight.turnIntentFromAim, true, 'a 10 px move hands the nose back to the cursor');
+  assert.ok(Math.abs(flight.turnIntent) > 0.5);
+  tick(5);
+  assert.equal(flight.turnIntentFromAim, true, 'and the cursor keeps it');
+});

@@ -62,12 +62,13 @@ test('G18-02: the six-input table is the Adventure default', () => {
   const st = flightState();
   assert.deepEqual(resolveActionCodes(st, 'forward'), ['KeyW', 'ArrowUp']);
   assert.deepEqual(resolveActionCodes(st, 'reverse'), ['KeyS', 'ArrowDown']);
-  // R17 helm-assist is the shipping scheme — the cursor owns the nose so the yaw keys are
-  // retired and A/D strafe instead (pilot keeps them as an opt-in).
-  assert.deepEqual(resolveActionCodes(st, 'yawLeft'), []);
-  assert.deepEqual(resolveActionCodes(st, 'yawRight'), []);
-  assert.deepEqual(resolveActionCodes(st, 'strafeLeft'), ['KeyA', 'ArrowLeft']);
-  assert.deepEqual(resolveActionCodes(st, 'strafeRight'), ['KeyD', 'ArrowRight']);
+  // Helm-assist is the shipping scheme: the cursor faces the ship, A/D strafe, and the Left/Right
+  // arrows always turn the nose by hand (W1-KEYBOARD-TURN replaces the retired-yaw rule, so a
+  // keyboard-only pilot can steer in the default controls).
+  assert.deepEqual(resolveActionCodes(st, 'yawLeft'), ['ArrowLeft']);
+  assert.deepEqual(resolveActionCodes(st, 'yawRight'), ['ArrowRight']);
+  assert.deepEqual(resolveActionCodes(st, 'strafeLeft'), ['KeyA']);
+  assert.deepEqual(resolveActionCodes(st, 'strafeRight'), ['KeyD']);
   assert.deepEqual(resolveActionCodes(st, 'boost'), ['ShiftLeft', 'ShiftRight']);
   assert.deepEqual(resolveActionCodes(st, 'contextWheel'), ['KeyQ']);
   assert.deepEqual(resolveActionCodes(st, 'pull'), ['Digit1']);

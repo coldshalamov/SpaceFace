@@ -21,7 +21,7 @@ import { COMMODITIES } from '../../data/commodities.js';
 import { ORES, ASTEROIDS } from '../../data/mining.js';
 import { FACTION_META } from '../../data/factions.js';
 import { createListControls } from '../listControls.js';
-import { formatBindingCode, resolveActionLabel, resolveActionCodes } from '../../data/inputBindingLabels.js';
+import { activeScheme, formatBindingCode, resolveActionLabel, resolveActionCodes } from '../../data/inputBindingLabels.js';
 import { powersFireOnPress } from '../../systems/powerVerbs.js';
 import { staticVerbSentence } from '../../data/arsenalWords.js';
 import { resolveArsenalPresentation } from '../../data/arsenalPresentation.js';
@@ -106,7 +106,8 @@ function liveLineLabel(state) {
 }
 
 function mouseSteersScheme(state) {
-  return !resolveActionCodes(state, 'yawLeft').length && !resolveActionCodes(state, 'yawRight').length;
+  // Helm Assist: the nose follows the cursor; the Left/Right arrows turn it by hand (live keys).
+  return activeScheme(state) === 'helm-assist';
 }
 
 // INF-059: the gamepad section printed stock button names as literals, so a pad remap
@@ -291,7 +292,11 @@ export function controlSections(state) {
     ? [r[0], r[1], `hold ${wheelKey} — context wheel`]
     : r));
   const steerRows = mouseSteers
-    ? [['Steer & aim (nose follows cursor)', null, 'Mouse']]
+    ? [
+      ['Steer & aim (nose follows cursor)', null, 'Mouse'],
+      ['Turn right by hand (takes the nose)', 'yawRight'],
+      ['Turn left by hand (takes the nose)', 'yawLeft'],
+    ]
     : [
       ['Steer right (yaw + bank)', 'yawRight'],
       ['Steer left (yaw + bank)', 'yawLeft'],
@@ -539,6 +544,10 @@ export function rigStations(state) {
   const padMap = resolveGamepadBindings(state && state.settings);
   const wheelKey = resolveActionLabel(state, 'contextWheel', { sep: ' ' }) || 'Q';
   const mouseSteers = mouseSteersScheme(state);
+  const firstLabel = (action) => {
+    const codes = resolveActionCodes(state, action);
+    return codes.length ? formatBindingCode(codes[0]) : '';
+  };
   const out = [];
   for (const s of RIG_STATIONS) {
     // In mouse-steered schemes (Helm Assist), merge the two yaw stations into one Steer & aim card
@@ -554,7 +563,7 @@ export function rigStations(state) {
         partName: 'bow',
         side: 'left',
         stick: 'left',
-        kb: { main: 'Mouse', alt: '' },
+        kb: { main: 'Mouse', alt: [firstLabel('yawLeft'), firstLabel('yawRight')].filter(Boolean).join(' ') },
         pad: { main: 'L-stick', alt: '←→' },
       });
       continue;

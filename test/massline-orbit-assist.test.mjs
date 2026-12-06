@@ -435,9 +435,9 @@ test('Flight V3 wires the yaw-only helper without adding a tether impulse', () =
   assert.equal(harness.player._flightFrame.orbitAssist.intentSource, 'flight');
 });
 
-test('Standard keyboard packets fly the attached orbit and restore strafe off the Line', () => {
+test('Standard keyboard packets fly the attached orbit and keep turning under thrust off the Line', () => {
   for (const [run, forward, turn, direction] of [
-    [{ kind: 'survival', phase: 'active', ruleset: 'swarm', wave: 3 }, 'KeyW', 'KeyD', 1],
+    [{ kind: 'survival', phase: 'active', ruleset: 'swarm', wave: 3 }, 'KeyW', 'ArrowRight', 1],
     [{ kind: 'adventure', phase: 'active' }, 'ArrowUp', 'ArrowLeft', -1],
   ]) {
     const { state, bus, player, anchor } = makeFlightHarness();
@@ -486,18 +486,21 @@ test('Standard keyboard packets fly the attached orbit and restore strafe off th
 
     send(turn, false);
     steer();
-    assert.equal(state.input.turnIntentFromAim, true, 'release gives the mouse its helm back');
+    assert.equal(state.input.turnIntent, 0);
+    assert.equal(state.input.turnIntentFromAim, false, 'right after release the nose stays where the keys left it');
+    host.ingestLaneDomEvent({ type: 'mousemove', clientX: 330, clientY: 240, movementX: 10 });
+    steer();
+    assert.equal(state.input.turnIntentFromAim, true, 'a 10 px mouse move hands the helm back to the cursor');
     state.player.tether.active = false;
     send(turn);
     steer();
-    assert.equal(state.input.turnIntentFromAim, true);
-    assert.equal(state.input.moveX, direction, 'the same key strafes under thrust off the Line');
-    if (turn === 'ArrowLeft') {
-      send(forward, false);
-      steer();
-      assert.equal(state.input.turnIntent, direction, 'an arrow without thrust still turns off the Line');
-      assert.equal(state.input.moveX, 0);
-    }
+    assert.equal(state.input.turnIntentFromAim, false, 'the arrow keeps owning the nose off the Line');
+    assert.equal(state.input.turnIntent, direction, 'the arrow turns under thrust off the Line');
+    assert.equal(state.input.moveX, 0, 'the arrow never strafes');
+    send(forward, false);
+    steer();
+    assert.equal(state.input.turnIntent, direction, 'an arrow without thrust still turns off the Line');
+    assert.equal(state.input.moveX, 0);
   }
 });
 

@@ -81,7 +81,9 @@ test('a key released inside a modal cannot remain held when flight resumes', () 
 });
 
 test('a rebound legacy arrow drives only its assigned action', () => {
-  for (const [scheme, formerAction] of [['classic', 'yawLeft'], ['helm-assist', 'strafeLeft']]) {
+  // Helm-assist: the arrow is the yaw key and always turns (also under thrust); classic keeps its
+  // arrow-strafes-under-thrust rule.
+  for (const [scheme, formerAction] of [['classic', 'yawLeft'], ['helm-assist', 'yawLeft']]) {
     const f = fixture();
     try {
       const { settings, input: flight } = f.state;
@@ -91,7 +93,12 @@ test('a rebound legacy arrow drives only its assigned action', () => {
       assert.equal(flight.turnIntent, -1, `${scheme}: the stock arrow steers while coasting`);
       f.win.dispatch('keydown', { code: 'KeyW' });
       f.tick();
-      assert.equal(flight.moveX, -1, `${scheme}: the stock arrow strafes under thrust`);
+      if (scheme === 'classic') {
+        assert.equal(flight.moveX, -1, `${scheme}: the stock arrow strafes under thrust`);
+      } else {
+        assert.equal(flight.turnIntent, -1, `${scheme}: the stock arrow still turns under thrust`);
+        assert.equal(flight.moveX, 0, `${scheme}: the stock arrow does not strafe`);
+      }
       f.win.dispatch('keyup', { code: 'ArrowLeft' });
       f.win.dispatch('keyup', { code: 'KeyW' });
 
@@ -112,8 +119,7 @@ test('a rebound legacy arrow drives only its assigned action', () => {
 
       f.win.dispatch('keydown', { code: 'KeyJ' });
       f.tick();
-      assert.equal(scheme === 'classic' ? flight.turnIntent : flight.moveX, -1,
-        `${scheme}: the alternative movement binding still works`);
+      assert.equal(flight.turnIntent, -1, `${scheme}: the alternative movement binding still works`);
     } finally { f.cleanup(); }
   }
 });

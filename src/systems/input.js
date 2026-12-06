@@ -121,6 +121,7 @@ const S_BRAKE_MIN_FORWARD_SPEED = 25;
 // so the ship's own yaw controller (rate caps, banking, class tuning) shapes the actual turn.
 const HELM_SOFT_ANGLE = 0.55;
 
+const HELM_KEY_RELEASE_PX = 4;  // px of mouse travel after a yaw key lets go that hands the nose back to the cursor
 const HELM_DEADBAND = 0.012;   // rad — below this the nose is "on" the cursor; stops micro-jitter
 const BRAKE_SOFT_SPEED = 24;   // wu/s — counter-thrust ramps down below this for a smooth settle
 
@@ -1951,32 +1952,25 @@ export const input = {
       kbdLineOrbit = pilotProjection.lineOrbit;
       kbdMoveX = pilotProjection.moveX;
       kbdTurn = pilotProjection.turnIntent;
+    } else if (helm) {
+      // HELM ASSIST: the yaw keys (Left/Right arrows) always turn the nose, with or without
+      // thrust, and A/D are the strafe keys. On an attached Line the same yaw keys held with
+      // forward are the orbit chord (Flight V3 tracks the swing off kbdLineOrbit). While a yaw
+      // key is down the keyboard owns the nose — see the cursor-follow block further down.
+      const strafeRight = this._held(state, 'strafeRight') || wheelOn('strafeRight');
+      const strafeLeft = this._held(state, 'strafeLeft') || wheelOn('strafeLeft');
+      kbdTurn = (this._held(state, 'yawRight') ? 1 : 0) - (this._held(state, 'yawLeft') ? 1 : 0);
+      kbdLineOrbit = kbdTurn;
+      kbdMoveX = (strafeRight ? 1 : 0) - (strafeLeft ? 1 : 0);
     } else {
       const arrowLeftHeld = legacySteeringArrowHeld(state, this._keys, 'ArrowLeft', 'yawLeft', 'strafeLeft');
       const arrowRightHeld = legacySteeringArrowHeld(state, this._keys, 'ArrowRight', 'yawRight', 'strafeRight');
-      // On an attached Line, holding forward and a side key asks Flight V3 to track the swing.
-      // The keyboard chord owns yaw and the cursor can still aim the weapons independently.
-      const line = state.player?.tether;
-      const helmOrbit = helm && up && !down && !kbdBrakeHeld
-        && line?.active === true && line.targetId != null;
-      const arrowYaw = !up || helmOrbit;
-      const arrowStrafe = up && !helmOrbit;
-      const helmStrafeRight = helm && this._heldExcept(state, 'strafeRight', 'ArrowRight');
-      const helmStrafeLeft = helm && this._heldExcept(state, 'strafeLeft', 'ArrowLeft');
-      const right = helm
-        ? ((arrowYaw && arrowRightHeld) || (helmOrbit
-          && (helmStrafeRight || this._heldExcept(state, 'yawRight', 'ArrowRight'))))
-        : (this._heldExcept(state, 'yawRight', 'ArrowRight') || (arrowYaw && arrowRightHeld));
-      const left = helm
-        ? ((arrowYaw && arrowLeftHeld) || (helmOrbit
-          && (helmStrafeLeft || this._heldExcept(state, 'yawLeft', 'ArrowLeft'))))
-        : (this._heldExcept(state, 'yawLeft', 'ArrowLeft') || (arrowYaw && arrowLeftHeld));
-      const strafeRight = helm
-        ? ((!helmOrbit && helmStrafeRight) || (arrowStrafe && arrowRightHeld))
-        : (this._held(state, 'strafeRight') || (arrowStrafe && arrowRightHeld)) || wheelOn('strafeRight');
-      const strafeLeft = helm
-        ? ((!helmOrbit && helmStrafeLeft) || (arrowStrafe && arrowLeftHeld))
-        : (this._held(state, 'strafeLeft') || (arrowStrafe && arrowLeftHeld)) || wheelOn('strafeLeft');
+      const arrowYaw = !up;
+      const arrowStrafe = up;
+      const right = this._heldExcept(state, 'yawRight', 'ArrowRight') || (arrowYaw && arrowRightHeld);
+      const left = this._heldExcept(state, 'yawLeft', 'ArrowLeft') || (arrowYaw && arrowLeftHeld);
+      const strafeRight = (this._held(state, 'strafeRight') || (arrowStrafe && arrowRightHeld)) || wheelOn('strafeRight');
+      const strafeLeft = (this._held(state, 'strafeLeft') || (arrowStrafe && arrowLeftHeld)) || wheelOn('strafeLeft');
       const arrowTurn = arrowYaw
         ? ((arrowRightHeld ? 1 : 0) - (arrowLeftHeld ? 1 : 0))
         : 0;
@@ -1984,6 +1978,8 @@ export const input = {
       kbdLineOrbit = kbdTurn;
       kbdMoveX = (strafeRight ? 1 : 0) - (strafeLeft ? 1 : 0);
     }
+    // Helm assist: a yaw key held this tick (before device ownership can zero kbdTurn).
+    const helmYawKeyHeld = helm && kbdTurn !== 0;
     let kbdMoveZ = pilotProjection
       ? pilotProjection.moveZ
       : (up ? 1 : 0) - (down ? 1 : 0);
@@ -2594,8 +2590,22 @@ export const input = {
 
     // --- Helm Assist steering (GDD §4.1): the nose chases the cursor unless direct yaw is held.
     // Gamepad/touch players keep stick-yaw even in helm scheme (kbmRecent gates the override).
+    // KEYBOARD OWNS THE NOSE (one rule, here): while a yaw key is held the cursor does not steer,
+    // and after release the nose stays put until the mouse moves more than HELM_KEY_RELEASE_PX
+    // from where it sat at release, which hands the nose back to the cursor.
+    let helmKeyOwnsNose = false;
+    if (!helm) this._helmKeyNoseAnchor = null;
+    else if (helmYawKeyHeld) {
+      this._helmKeyNoseAnchor = { x: this._screen.x, y: this._screen.y };
+      helmKeyOwnsNose = true;
+    } else if (this._helmKeyNoseAnchor) {
+      const anchor = this._helmKeyNoseAnchor;
+      if (Math.hypot(this._screen.x - anchor.x, this._screen.y - anchor.y) > HELM_KEY_RELEASE_PX) {
+        this._helmKeyNoseAnchor = null;
+      } else helmKeyOwnsNose = true;
+    }
     if (helm && p && kbmRecent && this._screen.active) {
-      const manualYaw = Math.abs(inp.turnIntent) > 0.001;
+      const manualYaw = helmKeyOwnsNose || Math.abs(inp.turnIntent) > 0.001;
       if (!manualYaw) {
         const err = wrapAngle(inp.aimAngle - p.rot);
         inp.turnIntent = Math.abs(err) < HELM_DEADBAND
