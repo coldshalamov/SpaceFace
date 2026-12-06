@@ -14,7 +14,7 @@
 import { hash32 } from '../core/rng.js';
 import { SECTOR_ANCHORS } from './sectorAnchors.js';
 import { zonesForSector } from './sectorZones.js';
-import { SECTORS } from './sectors.js';
+import { SECTOR_NAME_BY_ID } from './sectors.js';
 import { BUBBLE_MULTIPLIERS, BUBBLE_SIZE_FACTOR } from './stationBubbles.js';
 import { HELIOS_STARTER_PROTECTION_RADIUS_WU } from './sectorCoordinates.js';
 import { LAWFUL_STATION_FACTIONS } from './factions.js';
@@ -184,7 +184,6 @@ function clearOfLawfulVolumes(localX, localZ, scatter, volumes) {
   return true;
 }
 
-const _sectorNameById = new Map(SECTORS.map((sec) => [sec.id, sec && sec.name]));
 
 /**
  * RC-MISSION-VOICE: the mark rides for a faction that FITS the sector — the writ names who the
@@ -252,7 +251,7 @@ function markPlaceCandidates(sectorId, sectorDef) {
   }
   for (const gate of (anchors && anchors.gates) || []) {
     if (!gate || !gate.to || !gate.pos) continue;
-    const neighborName = _sectorNameById.get(gate.to);
+    const neighborName = SECTOR_NAME_BY_ID.get(gate.to);
     // anchorMinRadius keeps the scatter off the ~35 WU gate collision proxy.
     if (clearOfLawfulVolumes(gate.pos.x, gate.pos.z, 300, lawfulVolumes)) {
       candidates.push({ anchorId: gate.to, anchorRadius: 300, anchorMinRadius: 80,

@@ -13,7 +13,7 @@ import { createSaveStage } from '../views/saveFrame.js';
 import { livingHullPatchedScars, livingHullScars, normalizeLivingHull } from '../../core/livingHull.js';
 import { FACTION_SHORT_BY_ID } from '../../data/factions.js';
 import { NEW_GAME } from '../../data/newGameDefaults.js';
-import { SECTORS } from '../../data/sectors.js';
+import { SECTOR_NAME_BY_ID } from '../../data/sectors.js';
 import { contestedSectorForPair } from '../../data/conflictZones.js';
 import { SHIPS, shipDisplayName as shipLabel } from '../../data/ships.js';
 import { THUNDERCHILD, THUNDERCHILD_TITLE_ID, TITLES } from '../../data/titles.js';
@@ -740,7 +740,6 @@ function buildGrudgeField(memory, meta) {
 // returned save opens on the world it left. A run with no deep standing and no war stands
 // alone — the honest empty line, never an invented house.
 const STANDING_FLOOR = 150;
-const SECTOR_NAME_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector.name]));
 
 function factionCardName(factionId) {
   // A house the current catalog no longer lists (a retired id riding in an old save) reads

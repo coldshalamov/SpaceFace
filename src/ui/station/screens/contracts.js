@@ -18,7 +18,7 @@ import { COMMODITIES , COMMODITY_BY_ID as CMDTY } from '../../../data/commoditie
 import { economyReadView } from '../../../systems/economy.js';
 import { FACTION_BY_ID as FAC } from '../../../data/factions.js';
 import { MISSION_TYPES } from '../../../data/missions.js';
-import { SECTORS } from '../../../data/sectors.js';
+import { SECTORS, SECTOR_NAME_BY_ID } from '../../../data/sectors.js';
 import { replayStandingLines } from '../../../story/endings/worldAfter.js';
 import { standingOrderProgressLines } from '../../../systems/captainStandingOrders.js';
 import { contractTermById } from '../../../data/contractClauses.js';
@@ -168,7 +168,6 @@ export function missionBoardDispatchLabel(state, stationId, offerCount = 0) {
   return `${station.dispatchLabel || 'LIVE DISPATCH'} / ${Math.max(0, offerCount | 0)} LIVE / ${sides.join('–')} FRONT ${phase} · ${tension}/100`;
 }
 
-const SECTOR_NAME = new Map(SECTORS.map((sector) => [sector.id, sector.name]));
 
 /** Row 458 — where a first-hour contract goes, as a short tag. Presentation only; '' when unknown. */
 export function firstHourOfferDestinationTag(state, offer) {
@@ -176,7 +175,7 @@ export function firstHourOfferDestinationTag(state, offer) {
   const params = (offer && offer.params) || {};
   const stationRec = STATION_DEF.get(offer.destStationId || params.destStationId);
   const sectorId = offer.destSectorId || params.destSectorId;
-  const sectorName = sectorId ? SECTOR_NAME.get(sectorId) : null;
+  const sectorName = sectorId ? SECTOR_NAME_BY_ID.get(sectorId) : null;
   const here = state && state.world && state.world.currentSectorId;
   if (stationRec && stationRec.name) {
     return sectorName && sectorId !== here ? `→ ${stationRec.name} · ${sectorName}` : `→ ${stationRec.name}`;
@@ -195,7 +194,7 @@ function destName(m) {
   if (stationRec && stationRec.name) return stationRec.name;
   if (m.local) return 'Local sector';
   const sectorId = m.destSectorId || params.destSectorId;
-  return (sectorId && SECTOR_NAME.get(sectorId)) || 'Destination';
+  return (sectorId && SECTOR_NAME_BY_ID.get(sectorId)) || 'Destination';
 }
 
 function destEntityHtml(m) {

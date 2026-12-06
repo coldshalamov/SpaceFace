@@ -1575,6 +1575,9 @@ export const STATION_SECTOR_BY_ID = frozenIndex(
   (pair) => pair[0],
   (pair) => pair[1],
 );
+// One column table per field consumers read (FH1 pack-derived-tables): the authored sector
+// name, built once at load in row order; a reader's own defaulting stays at its read.
+export const SECTOR_NAME_BY_ID = frozenIndex(SECTORS, (s) => s.id, (s) => s.name);
 
 // Locking a berth discloses public services only; the black-market desk stays hidden.
 export function stationContactServices(stationId) {

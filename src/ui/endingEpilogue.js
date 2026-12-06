@@ -8,7 +8,7 @@ import {
 } from '../story/endings/endingDefs.js';
 import { confessionalReadback, CONFESSIONAL_RECORD_TEXT_MAX } from '../systems/special500Confessional.js';
 import { FACTION_SHORT_BY_ID } from '../data/factions.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_NAME_BY_ID } from '../data/sectors.js';
 import { contestedSectorForPair } from '../data/conflictZones.js';
 import { localizeText } from '../localization/sourceText.js';
 
@@ -39,7 +39,6 @@ function postEndingOf(state) {
 // on its own line: which houses, which contested lane, and — when the banked playerLean is
 // real — which way your work left it leaning. Pure read; factions stays the sole writer, and
 // a galaxy with no live war stays silent.
-const SECTOR_NAME_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector.name]));
 
 function endingWarLine(state) {
   const conflicts = state && state.conflicts;

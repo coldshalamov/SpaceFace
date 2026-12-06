@@ -1,7 +1,7 @@
 // The fleet rail's registry lens. It uses existing Shipworks typography/ladder and
 // never owns a transaction, fitting, cargo hold, title or quote calculation.
 import { SHIPS } from '../data/ships.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_NAME_BY_ID } from '../data/sectors.js';
 import { BLACK_FLAG_TERMS } from '../data/blackFlag.js';
 import { quoteYardOperation } from '../shipjack/yardOperations.js';
 import { quoteFleetOperation } from '../shipjack/fleetOperations.js';
@@ -14,7 +14,6 @@ import { dressLampKey } from './orrery/lampKey.js';
 import { injectBlackFlagRegistryLayout } from './orrery/blackFlagRegistryLayouts.js';
 
 const HULLS = new Map(SHIPS.map(row => [row.id, row]));
-const SECTOR_NAMES = new Map(SECTORS.map(row => [row.id, row.name]));
 const STATIONS = new Map(SECTORS.flatMap(row => (row.stations || []).map(station => [station.id, station.name])));
 const SERVICE_LABELS = Object.freeze({ sell: 'Offer intact hull', return: 'Return to registered owner',
   register: 'File salvage title', settle_title: 'Compensate claimant / buy title', extract: 'Extract this part', repair_module: 'Restore this part',
@@ -24,7 +23,7 @@ const integer = value => Math.max(0, Math.floor(Number(value) || 0)).toLocaleStr
 
 export function vesselLocationText(vessel) {
   const loc = vessel?.location || {};
-  const sector = SECTOR_NAMES.get(loc.sectorId) || 'Unconfirmed sector';
+  const sector = SECTOR_NAME_BY_ID.get(loc.sectorId) || 'Unconfirmed sector';
   if (loc.kind === 'active') return `Piloted · ${sector}`;
   if (loc.kind === 'missing') return `Signal lost · last recorded in ${sector} · plot the last trajectory; recovery is unconfirmed`;
   if (loc.kind === 'berth') return `Berthed · ${STATIONS.get(loc.stationId) || 'Unconfirmed berth'}`;

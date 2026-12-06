@@ -3,7 +3,7 @@
 // This screen is a read-only projection of sectorSim's public signal contract. It does not infer
 // danger/economy/influence from private save fields, and it does not own simulation math. The same
 // transit forecast shown here is the function used by sectorSim on jump arrival.
-import { SECTORS, dangerTier } from '../../data/sectors.js';
+import { SECTORS, SECTOR_NAME_BY_ID, dangerTier } from '../../data/sectors.js';
 import { worksObjectiveLine } from '../../data/worksContractWords.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { COMMODITIES , COMMODITY_BY_ID } from '../../data/commodities.js';
@@ -25,7 +25,6 @@ import { counted } from '../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 
-const SECTOR_NAME = new Map(SECTORS.map((s) => [s.id, s.name]));
 const DEFAULT_MEMORY_COMMODITY = 'cmdty_ore_iron';
 
 // INF-057 star-map context memory. The screen read a camera bag from state.ui on open, but
@@ -501,7 +500,7 @@ function strokeMark(g, mark, x, y, px) {
   for (const { p } of smMarkStrokes(mark)) g.stroke(p);
   g.restore();
 }
-function sectorName(id) { return SECTOR_NAME.get(id) || id || 'target sector'; }
+function sectorName(id) { return SECTOR_NAME_BY_ID.get(id) || id || 'target sector'; }
 function appendSentence(base, sentence) {
   const head = String(base || '').trim();
   const tail = String(sentence || '').trim();

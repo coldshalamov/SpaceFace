@@ -33,6 +33,7 @@ import {
   ENEMY_KIND_WORD_BY_ID,
   enemyKindWord,
 } from '../src/data/enemies.js';
+import { SECTORS, SECTOR_NAME_BY_ID } from '../src/data/sectors.js';
 
 // Assert one exported column against its rows, re-derived here rather than trusted.
 function assertColumn(label, table, rows, valueOf) {
@@ -98,5 +99,16 @@ test('every enemy has a name and a finite mass (the dropped guards and fallbacks
   for (const row of ENEMY_TYPES) {
     assert.ok(row.name && row.name.length > 0, `${row.id} name`);
     assert.ok(Number.isFinite(row.mass), `${row.id} mass`);
+  }
+});
+
+// ── Sectors (src/data/sectors.js) ──────────────────────────────────────────────────
+
+assertColumn('SECTOR_NAME_BY_ID', SECTOR_NAME_BY_ID, SECTORS, (row) => row.name);
+
+test('every sector has a non-empty name (the dropped name||id fallbacks were dead)', () => {
+  assert.ok(SECTORS.length > 0);
+  for (const row of SECTORS) {
+    assert.ok(row.name && row.name.length > 0, `${row.id} name`);
   }
 });

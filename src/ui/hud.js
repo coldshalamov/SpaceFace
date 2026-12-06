@@ -57,7 +57,7 @@ import { COMMODITIES } from '../data/commodities.js';
 import { FIRST_TRADE_CONTRACT_SOURCE } from '../data/economyContractTemplates.js';
 import { laneInputWrite } from '../core/simLaneCommands.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_NAME_BY_ID } from '../data/sectors.js';
 import { STORY_BEATS } from '../data/missions.js';
 import { CONTRACT_47A_B0_TAG } from '../systems/missionShared.js';
 import { CINDER_TAG, isCinderObjectiveContact } from '../missions/cinderRoute.js';
@@ -257,7 +257,6 @@ export function isSustainedMaxRateTurn(turnRate, turnCeiling, isBoosting = false
 
 // ── Mission tracker helpers ──────────────────────────────────────────────────────────────────
 const MT_STATION_BY_ID = new Map();
-const MT_SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s.name]));
 for (const sec of SECTORS) {
   for (const st of sec.stations || []) {
     MT_STATION_BY_ID.set(st.id, st.name);
@@ -296,7 +295,7 @@ export function targetLockChipText(target, lockProgress) {
 }
 
 function mtSectorName(id) {
-  return MT_SECTOR_BY_ID.get(id) || id || 'target sector';
+  return SECTOR_NAME_BY_ID.get(id) || id || 'target sector';
 }
 
 function respawnStationName(id) {

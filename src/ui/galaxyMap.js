@@ -50,7 +50,7 @@ import { dressLampKey } from './orrery/lampKey.js';
 //   - "world:requestJump" for one-hop intentional gate jumps (same payload as legacy starmap)
 // Flight/nav/jump ownership stays in world.js; the map never mutates jump/sector state directly.
 
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_NAME_BY_ID } from '../data/sectors.js';
 import { lanternWardCradleApproach } from '../data/lanternWardNavigation.js';
 import { glyphForStationType } from '../data/stationGlyphs.js';
 import { gateTollFor } from '../data/travelChoices.js';
@@ -174,8 +174,6 @@ import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 // ---------------------------------------------------------------------------------------------
 
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
-/** Authored display names, for readouts that must name a sector they are not currently drawing. */
-const SECTOR_NAME_BY_ID = new Map(SECTORS.map((s) => [s.id, s.name || s.id]));
 export function factionColorOf(id) { return FACTION_COLOR_BY_ID.get(id) || '#9aa8bc'; }
 export function factionNameOf(id) {
   return FACTION_SHORT_BY_ID.get(id) || (id ? String(id).replace(/^faction_/, '') : 'Unaffiliated');

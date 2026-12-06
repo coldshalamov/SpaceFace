@@ -17,7 +17,7 @@ import { chartMarkSizes } from '../../data/modelTruth.js';
 import { COMMODITY_NAME_BY_ID } from '../../data/commodities.js';
 import { asteroidScanGlyph } from '../../data/mining.js';
 import { STORY_BEATS } from '../../data/missions.js';
-import { SECTORS } from '../../data/sectors.js';
+import { SECTOR_NAME_BY_ID } from '../../data/sectors.js';
 import { BINDINGS } from '../bindings.js';
 import { applyTradeNavigation } from '../market/tradeLogic.js';
 import { isHostileToPlayer } from '../../systems/scanner.js';
@@ -32,7 +32,6 @@ import { formatDistance } from '../units.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 // Friendly commodity/station names for the route panel (single source: the data catalogs).
-const SECTOR_NAME = new Map(SECTORS.map((s) => [s.id, s.name]));
 const EMPTY_ROUTES = Object.freeze([]);
 const EMPTY_GEOMETRY = Object.freeze([]);
 
@@ -1416,7 +1415,7 @@ function routeGuidance(state, wp) {
 }
 
 function sectorName(id) {
-  return SECTOR_NAME.get(id) || id || 'target sector';
+  return SECTOR_NAME_BY_ID.get(id) || id || 'target sector';
 }
 
 function stationPositionForRoute(state, stationId) {

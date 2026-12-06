@@ -1,13 +1,12 @@
 // Persistent reading of automation.meta.lostAssetsLog. The loss toast expires; this list does not.
 // It does not keep a second ledger — every line is one row the sim already stored.
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_NAME_BY_ID } from '../data/sectors.js';
 import { automationScreen } from './screens/automationPanel.js';
 
-const SECTOR_NAME = new Map(SECTORS.map((sector) => [sector.id, sector.name]));
 
 function sectorName(id) {
   if (typeof id !== 'string' || !id) return '';
-  return SECTOR_NAME.get(id) || id.replace(/^sector_/, '').replace(/_/g, ' ');
+  return SECTOR_NAME_BY_ID.get(id) || id.replace(/^sector_/, '').replace(/_/g, ' ');
 }
 
 /** One line per lost asset that names a sector. Rows without a sector stay off the list. */

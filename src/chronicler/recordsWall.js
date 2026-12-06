@@ -1,7 +1,6 @@
 import { buildStoryView } from './narrative.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_NAME_BY_ID } from '../data/sectors.js';
 
-const sectorNames = new Map(SECTORS.map(sector => [sector.id, sector.name]));
 export function flightClock(seconds = 0) {
   const s = Math.max(0, Math.floor(Number(seconds) || 0));
   return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -15,7 +14,7 @@ export function recordsWall(state) {
     const subject = story.nodes.find(fact => fact.subject?.name)?.subject?.name;
     const title = subject && view.title.startsWith('Loss recorded') ? `${subject} · ${view.title}` : view.title;
     return { id: story.id, title, text: view.summary,
-      place: node.stationName || node.zoneName || node.sectorName || sectorNames.get(node.sectorId) || 'Position unrecorded',
+      place: node.stationName || node.zoneName || node.sectorName || SECTOR_NAME_BY_ID.get(node.sectorId) || 'Position unrecorded',
       time: flightClock(node.t), at: Number(node.t) || 0, evidence: view.evidence };
   }).sort((a, b) => b.at - a.at || String(a.id).localeCompare(String(b.id))).slice(0, 24);
 }
