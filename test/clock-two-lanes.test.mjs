@@ -35,6 +35,12 @@ function chaseState() {
 }
 
 test('Pause → Photo pans through the real renderer prepareFrame while the world stays frozen', () => {
+  // Run as a packaged release does: the presented-pose-age recorder (src/render/poseAgeRecorder.js:96-97)
+  // is dev-only measurement and starts a 20 ms setInterval that would keep this process alive forever.
+  const hadDevFlag = Object.hasOwn(globalThis, '__SPACEFACE_DEV__');
+  const previousDevFlag = globalThis.__SPACEFACE_DEV__;
+  globalThis.__SPACEFACE_DEV__ = false;
+  try {
   const player = {
     id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
     radius: 7, mass: 20, maxSpeed: 120, flags: {}, data: {},
@@ -71,6 +77,9 @@ test('Pause → Photo pans through the real renderer prepareFrame while the worl
   assert.ok(camera.obj.position.x > before, `the camera moves: ${before} -> ${camera.obj.position.x}`);
   assert.deepEqual(feelDts, [0, 0, 0], 'the world stays frozen for feel');
   assert.deepEqual([state.tick, state.simTime, state.timeScale], [42, 0.7, 0]);
+  } finally {
+    if (hadDevFlag) globalThis.__SPACEFACE_DEV__ = previousDevFlag; else delete globalThis.__SPACEFACE_DEV__;
+  }
 });
 
 test('steered framing follows at wall speed in slow motion; impact trauma stays off', () => {
