@@ -3,11 +3,7 @@ import test from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import {
-  core,
-  setLifetimeSweepQuietClocksSkipForBench,
-  getLifetimeSweepQuietClocksSkipForBench,
-} from '../src/core/coreSystem.js';
+import { core } from '../src/core/coreSystem.js';
 import { beginDirtyTick, markDirty, DIRTY } from '../src/core/dirtyJournal.js';
 
 function bootQuiet() {
@@ -35,12 +31,7 @@ function bootQuiet() {
   return { state, helpers, player, bus };
 }
 
-test('quiet clocks skip defaults ON for production bench flag', () => {
-  assert.equal(getLifetimeSweepQuietClocksSkipForBench(), true);
-});
-
 test('quiet Ceres Infinity-ttl movers skip clocks walk without dropping corpses', () => {
-  setLifetimeSweepQuietClocksSkipForBench(true);
   const { state } = bootQuiet();
   for (let i = 0; i < 12; i++) {
     beginDirtyTick(state, state.tick++);
@@ -52,7 +43,6 @@ test('quiet Ceres Infinity-ttl movers skip clocks walk without dropping corpses'
 });
 
 test('projectile TTL still expires when short-lived lane is non-empty (dirty-wake)', () => {
-  setLifetimeSweepQuietClocksSkipForBench(true);
   const { state, helpers } = bootQuiet();
   for (let i = 0; i < 6; i++) {
     beginDirtyTick(state, state.tick++);
@@ -75,7 +65,6 @@ test('projectile TTL still expires when short-lived lane is non-empty (dirty-wak
 });
 
 test('shipLike despawnAt fail-open restores clocks path', () => {
-  setLifetimeSweepQuietClocksSkipForBench(true);
   const { state } = bootQuiet();
   for (let i = 0; i < 4; i++) {
     beginDirtyTick(state, state.tick++);
@@ -96,30 +85,10 @@ test('shipLike despawnAt fail-open restores clocks path', () => {
   assert.ok(!still || still.alive === false, 'despawnAt ship must expire');
 });
 
-test('bench flag OFF restores always-walk clocks (projectile TTL still works)', () => {
-  setLifetimeSweepQuietClocksSkipForBench(false);
-  const { state, helpers } = bootQuiet();
-  const proj = helpers.spawnEntity({
-    type: 'projectile', pos: { x: 3, z: 0 }, vel: { x: 50, z: 0 },
-    radius: 1, mass: 1, hull: 1, hullMax: 1, collides: true, team: 1,
-  });
-  proj.ttl = 0.15;
-  for (let i = 0; i < 30; i++) {
-    beginDirtyTick(state, state.tick++);
-    state.simTime += 1 / 60;
-    core.preStep(1 / 60, state);
-    core.lifetimeSweep(1 / 60, state);
-  }
-  const still = state.entities.get(proj.id);
-  assert.ok(!still || still.alive === false);
-  setLifetimeSweepQuietClocksSkipForBench(true);
-});
-
-// C8 — finite-deadline dynamic wrecks and loose asteroids ride the same clocks walk. Quiet
-// indexed state with only those deadlines must expire them on the identical ticks as the
-// always-walk path, with or without an unrelated projectile waking the lanes.
-function runTimedScene({ quietSkip, withProjectile }) {
-  setLifetimeSweepQuietClocksSkipForBench(quietSkip);
+// C8 — finite-deadline dynamic wrecks and loose asteroids ride the same clocks walk: their
+// deadline admits them, so the quiet skip never engages for them and they expire on the first
+// tick their deadline is due, with or without an unrelated projectile waking the lanes.
+function runTimedScene({ withProjectile }) {
   const { state, helpers, bus } = bootQuiet();
   const destroyedCounts = new Map();
   bus.on('entity:destroyed', ({ id }) => {
@@ -159,14 +128,23 @@ function runTimedScene({ quietSkip, withProjectile }) {
   };
 }
 
-test('a timed wreck and loose asteroid expire on identical ticks — skip on/off, projectile or not', () => {
-  const [on, off, onWake, offWake] = [
-    runTimedScene({ quietSkip: true, withProjectile: false }),
-    runTimedScene({ quietSkip: false, withProjectile: false }),
-    runTimedScene({ quietSkip: true, withProjectile: true }),
-    runTimedScene({ quietSkip: false, withProjectile: true }),
+// Replicates the float ttl countdown exactly as the clocks walk performs it and returns the
+// first 0-indexed sweep on which ttl <= 0.
+function firstDueSweep(ttl, dt) {
+  let t = ttl;
+  for (let i = 0; i < 1000; i++) {
+    t -= dt;
+    if (t <= 0) return i;
+  }
+  return null;
+}
+
+test('a timed wreck and loose asteroid expire on the first due tick — quiet or dirty-wake', () => {
+  const [quiet, wake] = [
+    runTimedScene({ withProjectile: false }),
+    runTimedScene({ withProjectile: true }),
   ];
-  for (const run of [on, off, onWake, offWake]) {
+  for (const run of [quiet, wake]) {
     assert.notEqual(run.deathTicks.get(run.wreck.id), null, 'timed wreck must expire');
     assert.notEqual(run.deathTicks.get(run.rock.id), null, 'timed loose asteroid must expire');
     assert.equal(run.destroyedCounts.get(run.wreck.id), 1, 'wreck destroyed exactly once');
@@ -175,17 +153,25 @@ test('a timed wreck and loose asteroid expire on identical ticks — skip on/off
     assert.ok(run.index.wrecks.every((e) => e !== run.wreck), 'wreck lane vacated');
     assert.ok(run.index.asteroids.every((e) => e !== run.rock), 'asteroid lane vacated');
   }
-  assert.equal(on.deathTicks.get(on.wreck.id), off.deathTicks.get(off.wreck.id), 'wreck tick: skip on === off');
-  assert.equal(on.deathTicks.get(on.rock.id), off.deathTicks.get(off.rock.id), 'asteroid tick: skip on === off');
-  assert.equal(on.deathTicks.get(on.wreck.id), onWake.deathTicks.get(onWake.wreck.id), 'wreck tick: quiet === dirty-wake');
-  assert.equal(on.deathTicks.get(on.rock.id), onWake.deathTicks.get(onWake.rock.id), 'asteroid tick: quiet === dirty-wake');
-  assert.equal(off.deathTicks.get(off.wreck.id), offWake.deathTicks.get(offWake.wreck.id), 'wreck tick: walk === walk+projectile');
-  assert.equal(off.deathTicks.get(off.rock.id), offWake.deathTicks.get(offWake.rock.id), 'asteroid tick: walk === walk+projectile');
-  setLifetimeSweepQuietClocksSkipForBench(true);
+  const dt = 1 / 60;
+  const wreckDue = firstDueSweep(0.4, dt);
+  const rockDue = firstDueSweep(0.55, dt);
+  assert.ok(wreckDue != null && rockDue != null, 'deadlines are reachable inside the scene');
+  for (const run of [quiet, wake]) {
+    assert.ok(
+      run.deathTicks.get(run.wreck.id) - wreckDue <= 1,
+      `wreck dies on the first due tick (got ${run.deathTicks.get(run.wreck.id)}, due ${wreckDue})`,
+    );
+    assert.ok(
+      run.deathTicks.get(run.rock.id) - rockDue <= 1,
+      `asteroid dies on the first due tick (got ${run.deathTicks.get(run.rock.id)}, due ${rockDue})`,
+    );
+  }
+  assert.equal(quiet.deathTicks.get(quiet.wreck.id), wake.deathTicks.get(wake.wreck.id), 'wreck tick: quiet === dirty-wake');
+  assert.equal(quiet.deathTicks.get(quiet.rock.id), wake.deathTicks.get(wake.rock.id), 'asteroid tick: quiet === dirty-wake');
 });
 
 test('a despawnAt deadline on a wreck also fails the quiet skip open', () => {
-  setLifetimeSweepQuietClocksSkipForBench(true);
   const { state, helpers } = bootQuiet();
   for (let i = 0; i < 4; i++) {
     beginDirtyTick(state, state.tick++);
@@ -206,42 +192,34 @@ test('a despawnAt deadline on a wreck also fails the quiet skip open', () => {
     core.lifetimeSweep(1 / 60, state);
   }
   assert.ok(!state.entities.has(wreck.id), 'despawnAt wreck must expire without a wake');
-  setLifetimeSweepQuietClocksSkipForBench(true);
 });
 
 test('genuinely idle scenes keep the fast path: deadline-free wreck/asteroid do not admit', () => {
-  function idleProbe(skip) {
-    setLifetimeSweepQuietClocksSkipForBench(skip);
-    const { state, helpers } = bootQuiet();
-    helpers.spawnEntity({
-      type: 'wreck', pos: { x: 70, z: 10 }, vel: { x: 0, z: 0 },
-      radius: 6, mass: 8, hull: 1, hullMax: 1, collides: true,
-    });
-    helpers.spawnEntity({
-      type: 'asteroid', pos: { x: -70, z: 30 }, vel: { x: 0, z: 0 },
-      radius: 5, mass: 20, hull: 40, hullMax: 40, collides: true,
-    });
-    // Fauna is movable but outside every short-lived lane and outside the C8 wreck/asteroid
-    // admission — its finite ttl only runs when the clocks walk is live, making it the
-    // behavioral probe of whether the quiet skip engaged.
-    const fauna = helpers.spawnEntity({
-      type: 'fauna', pos: { x: 10, z: 60 }, vel: { x: 0, z: 0 },
-      radius: 3, mass: 2, hull: 5, hullMax: 5, collides: false,
-    });
-    fauna.ttl = 0.2;
-    for (let i = 0; i < 30; i++) {
-      beginDirtyTick(state, state.tick++);
-      state.simTime += 1 / 60;
-      core.preStep(1 / 60, state);
-      core.lifetimeSweep(1 / 60, state);
-    }
-    return state.entities.get(fauna.id);
+  const { state, helpers } = bootQuiet();
+  helpers.spawnEntity({
+    type: 'wreck', pos: { x: 70, z: 10 }, vel: { x: 0, z: 0 },
+    radius: 6, mass: 8, hull: 1, hullMax: 1, collides: true,
+  });
+  helpers.spawnEntity({
+    type: 'asteroid', pos: { x: -70, z: 30 }, vel: { x: 0, z: 0 },
+    radius: 5, mass: 20, hull: 40, hullMax: 40, collides: true,
+  });
+  // Fauna is movable but outside every short-lived lane and outside the C8 wreck/asteroid
+  // admission — its finite ttl only runs when the clocks walk is live, making it the
+  // behavioral probe of whether the quiet skip engaged.
+  const fauna = helpers.spawnEntity({
+    type: 'fauna', pos: { x: 10, z: 60 }, vel: { x: 0, z: 0 },
+    radius: 3, mass: 2, hull: 5, hullMax: 5, collides: false,
+  });
+  fauna.ttl = 0.2;
+  for (let i = 0; i < 30; i++) {
+    beginDirtyTick(state, state.tick++);
+    state.simTime += 1 / 60;
+    core.preStep(1 / 60, state);
+    core.lifetimeSweep(1 / 60, state);
   }
-  const quiet = idleProbe(true);
-  assert.ok(quiet && quiet.alive, 'idle scene keeps the quiet fast path');
-  const walked = idleProbe(false);
-  assert.ok(!walked || walked.alive === false, 'flag OFF still walks clocks');
-  setLifetimeSweepQuietClocksSkipForBench(true);
+  const survivor = state.entities.get(fauna.id);
+  assert.ok(survivor && survivor.alive, 'idle scene keeps the quiet fast path');
 });
 
 // Exact spawnProp output for the H4 Kessler buoy, without the director's unrelated systems.
@@ -276,46 +254,40 @@ function bootQuietBeacon() {
   return { state, bus, helpers, player, beacon };
 }
 
-function withQuietFlag(skip, run) {
-  const previous = getLifetimeSweepQuietClocksSkipForBench();
-  setLifetimeSweepQuietClocksSkipForBench(skip);
+function withQuietCore(run) {
   try { return run(); }
-  finally { setLifetimeSweepQuietClocksSkipForBench(previous); core.destroy(); }
+  finally { core.destroy(); }
 }
 
-test('only player and Kessler buoy: scheduled retirement matches always-walk at the first due tick', () => {
-  const run = skip => withQuietFlag(skip, () => {
-    const { state, bus, player, beacon } = bootQuietBeacon();
-    const events = [];
-    bus.on('entity:destroyed', event => events.push({ event, time: state.simTime, tick: state.tick }));
-    beacon.data.despawnAt = 45;
-    let firstDueTick = null;
-    for (let n = 0; n < 3600; n++) {
-      core.preStep(1 / 60, state);
-      if (state.simTime >= 45 && firstDueTick == null) firstDueTick = state.tick;
-      core.lifetimeSweep(1 / 60, state);
-      if (state.simTime < 45) assert.equal(state.entities.get(beacon.id), beacon);
-    }
-    assert.equal(beacon.alive, false, 'quiet beacon must retire without unrelated activity');
-    assert.equal(state.entities.has(beacon.id), false);
-    assert.deepEqual(state.entityList, [player]);
-    assert.equal(events.length, 1, 'one original-occupant removal event');
-    assert.equal(events[0].event.entity, beacon);
-    assert.equal(events[0].event.id, beacon.id);
-    assert.equal(events[0].event.type, 'beacon');
-    assert.deepEqual(events[0].event.pos, { x: 70, z: -30 });
-    assert.equal(events[0].tick, firstDueTick);
-    for (const lane of ['movables', 'radarContacts', 'physicsDynamics', 'collidables']) {
-      assert.ok(!state.entityIndex[lane].includes(beacon), `${lane} releases the exact buoy`);
-    }
-    assert.equal(state.freeIds.filter(id => id === beacon.id).length, 1);
-    assert.equal(state.entities.get(player.id), player);
-    return { tick: events[0].tick, time: events[0].time };
-  });
-  assert.deepEqual(run(true), run(false), 'retain the original floating-point deadline semantics');
-});
+test('only player and Kessler buoy: scheduled retirement lands at the first due tick', () => withQuietCore(() => {
+  const { state, bus, player, beacon } = bootQuietBeacon();
+  const events = [];
+  bus.on('entity:destroyed', event => events.push({ event, time: state.simTime, tick: state.tick }));
+  beacon.data.despawnAt = 45;
+  let firstDueTick = null;
+  for (let n = 0; n < 3600; n++) {
+    core.preStep(1 / 60, state);
+    if (state.simTime >= 45 && firstDueTick == null) firstDueTick = state.tick;
+    core.lifetimeSweep(1 / 60, state);
+    if (state.simTime < 45) assert.equal(state.entities.get(beacon.id), beacon);
+  }
+  assert.equal(beacon.alive, false, 'quiet beacon must retire without unrelated activity');
+  assert.equal(state.entities.has(beacon.id), false);
+  assert.deepEqual(state.entityList, [player]);
+  assert.equal(events.length, 1, 'one original-occupant removal event');
+  assert.equal(events[0].event.entity, beacon);
+  assert.equal(events[0].event.id, beacon.id);
+  assert.equal(events[0].event.type, 'beacon');
+  assert.deepEqual(events[0].event.pos, { x: 70, z: -30 });
+  assert.equal(events[0].tick, firstDueTick, 'buoy retires at the first tick with simTime >= 45');
+  for (const lane of ['movables', 'radarContacts', 'physicsDynamics', 'collidables']) {
+    assert.ok(!state.entityIndex[lane].includes(beacon), `${lane} releases the exact buoy`);
+  }
+  assert.equal(state.freeIds.filter(id => id === beacon.id).length, 1);
+  assert.equal(state.entities.get(player.id), player);
+}));
 
-test('beacon deadline added after quiet ticks expires exactly at the absolute boundary', () => withQuietFlag(true, () => {
+test('beacon deadline added after quiet ticks expires exactly at the absolute boundary', () => withQuietCore(() => {
   const { state, beacon, bus } = bootQuietBeacon();
   const events = [];
   bus.on('entity:destroyed', event => events.push(event));
@@ -332,7 +304,7 @@ test('beacon deadline added after quiet ticks expires exactly at the absolute bo
   assert.equal(events[0].entity, beacon);
 }));
 
-test('zero beacon deadline removes once and a recycled ID does not inherit its retirement', () => withQuietFlag(true, () => {
+test('zero beacon deadline removes once and a recycled ID does not inherit its retirement', () => withQuietCore(() => {
   const { state, beacon, bus, helpers } = bootQuietBeacon();
   const events = [];
   bus.on('entity:destroyed', event => events.push(event));
@@ -351,7 +323,7 @@ test('zero beacon deadline removes once and a recycled ID does not inherit its r
 
 test('untimed and cancelled-deadline beacons preserve quiet skip, not merely survival', () => {
   for (const cancelled of [false, true]) {
-    const probe = skip => withQuietFlag(skip, () => {
+    withQuietCore(() => {
       const { state, beacon } = bootQuietBeacon();
       if (cancelled) { beacon.data.despawnAt = 45; delete beacon.data.despawnAt; }
       // The original clock walker reads ttl; the quiet guard must not start that walker.
@@ -361,9 +333,7 @@ test('untimed and cancelled-deadline beacons preserve quiet skip, not merely sur
       core.lifetimeSweep(1, state);
       assert.equal(state.entities.get(beacon.id), beacon);
       assert.equal(beacon.alive, true);
-      return ttlReads;
+      assert.equal(ttlReads, 0, 'deadline-free buoy keeps the quiet clock skip');
     });
-    assert.equal(probe(true), 0, 'deadline-free buoy keeps the quiet clock skip');
-    assert.ok(probe(false) > 0, 'control really exercises the clocks walk');
   }
 });

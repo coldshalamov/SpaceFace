@@ -11,7 +11,7 @@ candidates: [`HERO_PLACES.md`](./HERO_PLACES.md).
 
 These are two objects with budgets three orders of magnitude apart:
 
-| | Gameplay asset (here) | Map proxy (`src/core/atlasProxy.js`) |
+| | Gameplay asset (here) | Map marker |
 |---|---|---|
 | Seen at | 200 WU, filling the screen | chart range — a mark among dozens |
 | Job | read as architecture | read as *a place of this kind, there* |
@@ -30,7 +30,7 @@ happens by accident.
 Tier 3 is why **a new place never needs art to ship**. `check:atlas-integrity` asserts
 `noPlaceRequiresBespokeArt`. Bespoke work is an **earned upgrade** for silhouette collision, not an
 entry requirement. Ordinary hulks, debris, and beacons *should* share silhouettes. Chart problems
-are glyph/proxy work in `src/core/atlasProxy.js`, not a new hero GLB.
+are glyph work in the map itself, not a new hero GLB.
 
 ## Authoring
 
@@ -45,6 +45,6 @@ A hero that exceeds the ordinary part profile must declare `budgetClass: "landma
 
 ## Validating
 
-`npm run check:atlas-integrity`, `check:atlas-place-path`, `check:parts-manifest`,
+`npm run check:atlas-integrity`, `check:parts-manifest`,
 `check:asset-reachability`. Overweight proxy *sources* are findings for `check:parts-manifest`, not
 atlas-gate failures.

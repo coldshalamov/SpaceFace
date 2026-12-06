@@ -10,7 +10,6 @@
     "check:actuator-telemetry",
     "check:atlas",
     "check:atlas-integrity",
-    "check:atlas-place-path",
     "check:atlas-spatial-truth",
     "check:deep-space-address",
     "check:gate-reachability",

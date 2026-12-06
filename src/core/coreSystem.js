@@ -22,20 +22,12 @@ import {
 export { registerEntityTag, syncEntityTags } from './entityQuery.js';
 
 
-// Bench A/B: production default ON. Quiet Ceres keeps short-lived lanes empty; the clocks walk
-// then only re-checks Infinity-ttl movers whose POSE was already published in preStep. Skip the
-// walk when short-lived lanes are empty, no shipLike carries despawnAt, and no wreck/asteroid
-// lane holds a finite ttl/despawnAt deadline (C8). Dirty-wake: any projectile/fx/bomb/charge/
-// pickup/mine/snare/payload on a lane, a shipLike/beacon despawnAt, or a timed wreck/loose
-// asteroid restores the full clocks path. Different angle from held pose-rematch /
-// sleeping-clocks / compact-skip.
-let LIFETIME_SWEEP_QUIET_CLOCKS_SKIP = true;
-export function setLifetimeSweepQuietClocksSkipForBench(enabled) {
-  LIFETIME_SWEEP_QUIET_CLOCKS_SKIP = enabled !== false;
-}
-export function getLifetimeSweepQuietClocksSkipForBench() {
-  return LIFETIME_SWEEP_QUIET_CLOCKS_SKIP !== false;
-}
+// Quiet Ceres keeps short-lived lanes empty; the clocks walk then only re-checks Infinity-ttl
+// movers whose POSE was already published in preStep. The walk is skipped when short-lived lanes
+// are empty, no shipLike carries despawnAt, and no wreck/asteroid lane holds a finite
+// ttl/despawnAt deadline (C8). Dirty-wake: any projectile/fx/bomb/charge/pickup/mine/snare/
+// payload on a lane, a shipLike/beacon despawnAt, or a timed wreck/loose asteroid restores the
+// full clocks path.
 
 function shortLivedClockLanesEmpty(index) {
   if (!index || index.__spacefaceEntityIndexV1 !== true || index.ready !== true) return false;
@@ -911,8 +903,7 @@ export const core = {
     // Quiet short-lived-lane clocks skip: when no projectile/fx/ordnance/pickup clocks exist and
     // no shipLike, wreck/asteroid or beacon deadline requires work, the movable walk only
     // re-checks Infinity-ttl movers. Skip it; dirty publish + corpse compact still run.
-    const skipQuietClocks = LIFETIME_SWEEP_QUIET_CLOCKS_SKIP
-      && shortLivedClockLanesEmpty(index)
+    const skipQuietClocks = shortLivedClockLanesEmpty(index)
       && !shipLikeHasDespawnAt(index)
       && !timedWreckOrAsteroidDeadline(index)
       && !beaconHasDespawnAt(index);
