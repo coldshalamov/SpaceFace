@@ -32,7 +32,10 @@ import {
   WHOLE_SHIP_FILE_BY_HOSTILE_ID,
   WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE,
 } from '../data/wholeShipVisualIdentity.js';
-import { EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID } from '../data/everydaySpaceKitDressing.js';
+import { EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID, POSTCARD_LANDMARK_PLACE_FILE_BY_ID } from '../data/everydaySpaceKitDressing.js';
+import { SHIPS } from '../data/ships.js';
+import { TRAFFIC_ROLES, CERES_ACTIVITY_CAST } from '../data/trafficPresentationReads.js';
+import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../data/wreckAftermathDressing.js';
 
 export const CONTENT_MANIFEST_SCHEMA = 1;
@@ -152,6 +155,11 @@ export const swarmPackLevelId = (bossId) => `swarm:pack:${bossId}`;
 export const sectorLevelId = (sectorId) => `sector:${sectorId}`;
 export const adventurePackLevelId = (shapeId) => `adventure:pack:${shapeId}`;
 
+const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
+/** The hulls a sector's ambient traffic always shows (the cast preload's default traffic set). */
+const DEFAULT_TRAFFIC_SHIP_DEF_IDS = Object.freeze([
+  'ship_wasp', 'ship_kestrel', 'ship_mule', 'ship_pelican', 'ship_drifter', 'ship_hornet', 'ship_hawser',
+]);
 const SHIP_FILE_BY_DEF = WHOLE_SHIP_FILE_BY_DEF_ID || {};
 const HOSTILE_FILE = WHOLE_SHIP_FILE_BY_HOSTILE_ID || {};
 const ROLE_FILE = WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE || {};
@@ -315,6 +323,108 @@ function adventureSectorRows(sector) {
 }
 
 registerManifestSource('adventure.sectors', () => SECTORS.flatMap((sector) => adventureSectorRows(sector)));
+
+// --- Adventure cast sources: places, ambient cast, traffic roles, docks, packs ------------------
+
+/** The place ref a sector station draws (its own placeId, else the place of its type). */
+function stationPlaceId(station) {
+  return (station && station.placeId) || (station && station.type ? `place_station_${station.type}` : null);
+}
+
+/**
+ * Everything one sector's static cast can show beyond hulls, as rows with the files they need:
+ * the gate ring, every station place, the landmarks, the ambient traffic and hostile pool the
+ * sector's own rules field, and the field rock kinds. (This is the closed list the sector
+ * archetype bank preloads behind the jump veil.)
+ */
+function adventureCastRows(sector) {
+  const level = sectorLevelId(sector.id);
+  const rows = [];
+  const place = (family, id, ref) => rows.push(makeRow({ family, id, tier: 'sector', level, files: placeFiles(ref) }));
+  if ((sector.gates || []).length > 0) place('sector-place', 'place_gate_jump_ring', 'place_gate_jump_ring');
+  for (const station of sector.stations || []) {
+    const placeId = stationPlaceId(station);
+    if (placeId) place('sector-place', placeId, placeId);
+  }
+  for (const poi of sector.pois || []) {
+    if (poi && typeof poi.landmarkGlb === 'string') {
+      rows.push(makeRow({
+        family: 'sector-place', id: poi.landmarkGlb, tier: 'sector', level,
+        files: fileOrNone(POSTCARD_LANDMARK_PLACE_FILE_BY_ID[poi.landmarkGlb] || placeFiles(poi.landmarkGlb)[0]),
+      }));
+    }
+  }
+  for (const field of sector.fields || []) {
+    if (field && typeof field.type === 'string') rows.push(makeRow({ family: 'sector-field', id: field.type, tier: 'sector', level }));
+    for (const boulder of (field && field.boulders) || []) {
+      if (boulder && typeof boulder.type === 'string') rows.push(makeRow({ family: 'sector-field', id: boulder.type, tier: 'sector', level }));
+    }
+  }
+  if ((Number(sector.trafficPerMin) || 0) > 0) {
+    for (const defId of DEFAULT_TRAFFIC_SHIP_DEF_IDS) {
+      rows.push(makeRow({ family: 'sector-ambient', id: `traffic:${defId}`, tier: 'sector', level, files: shipDefFiles(defId) }));
+    }
+    for (const [role, file] of Object.entries(ROLE_FILE)) {
+      if (typeof file === 'string') rows.push(makeRow({ family: 'sector-ambient', id: `role:${role}`, tier: 'sector', level, files: [file] }));
+    }
+    for (const [role, def] of Object.entries(TRAFFIC_ROLES)) {
+      rows.push(makeRow({ family: 'traffic-role', id: role, tier: 'sector', level, files: [...shipDefFiles(def.ship), ...fileOrNone(ROLE_FILE[role])] }));
+    }
+  }
+  if ((Number(sector.enemyDensity) || 0) > 0) {
+    for (const enemy of ENEMY_TYPES) {
+      const defId = enemy.shipDefId || enemy.shipId || enemy.defId;
+      if (defId && SHIP_BY_ID.has(defId)) {
+        rows.push(makeRow({ family: 'sector-ambient', id: `enemy:${enemy.id}`, tier: 'sector', level, files: shipDefFiles(defId) }));
+      }
+    }
+  }
+  // A yard shows every hull it sells in the dock preview and the buy rail (shipworks.js lists SHIPS).
+  if ((sector.stations || []).some((station) => station && (station.services || []).includes('shipyard'))) {
+    for (const ship of SHIPS) {
+      rows.push(makeRow({ family: 'dock-preview', id: ship.id, tier: 'sector', level, files: shipDefFiles(ship.id) }));
+    }
+  }
+  return rows;
+}
+
+registerManifestSource('adventure.cast', () => SECTORS.flatMap((sector) => adventureCastRows(sector)));
+
+// Ceres' authored activity pockets field their own work hulls (CERES_ACTIVITY_CAST).
+registerManifestSource('adventure.activity', () => {
+  const level = sectorLevelId(CERES_ACTIVITY_SECTOR_ID);
+  return CERES_ACTIVITY_CAST.map(({ slot }) => {
+    const def = TRAFFIC_ROLES[slot.presentationRole];
+    return makeRow({
+      family: 'traffic-role', id: `activity:${slot.id}`, tier: 'sector', level,
+      files: [...shipDefFiles(def && def.ship), ...fileOrNone(ROLE_FILE[slot.presentationRole])],
+      role: slot.presentationRole,
+    });
+  });
+});
+
+/** Authored encounter packs that fire in one sector: the raider cast and the civilian it preys on. */
+const ADVENTURE_PACKS = Object.freeze([
+  Object.freeze({
+    shapeId: 'opening_hauler_raid',
+    sectorId: 'sector_helios_prime',
+    enemyIds: Object.freeze(['reaver_pirate', 'wasp_swarmer', 'mule_trader']),
+    roles: Object.freeze(['hauler', 'ore_carrier']),
+  }),
+]);
+
+registerManifestSource('adventure.packs', () => ADVENTURE_PACKS.flatMap((pack) => {
+  const level = adventurePackLevelId(pack.shapeId);
+  const rows = enemyRows(pack.enemyIds, 'pack', level).map((row) => makeRow({ ...row, sectorId: pack.sectorId }));
+  for (const role of pack.roles) {
+    const def = TRAFFIC_ROLES[role];
+    rows.push(makeRow({
+      family: 'traffic-role', id: role, tier: 'pack', level, sectorId: pack.sectorId,
+      files: [...shipDefFiles(def && def.ship), ...fileOrNone(ROLE_FILE[role])],
+    }));
+  }
+  return rows;
+}));
 
 
 // --- Legacy readers ------------------------------------------------------------------------------
@@ -530,7 +640,7 @@ export const MANIFEST_FAMILY_FEEDERS = Object.freeze({
  */
 export const MANIFEST_OWN_LANE_FAMILIES = Object.freeze([
   'weapon-projectile', 'debris-rock', 'enemy-wreck', 'wreck-class', 'debris-body', 'arena-prop', 'arena-set',
-  'pickup',
+  'pickup', 'brood-body', 'sector-place', 'sector-field', 'sector-ambient', 'traffic-role', 'dock-preview',
 ]);
 
 /** Families a feeder proves, inverted from the table above. */
