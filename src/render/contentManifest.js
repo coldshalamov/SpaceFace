@@ -938,3 +938,141 @@ export function leanFlightAdmission(entity, {
 }
 
 export { SWARM_WAVE_MAX };
+
+// ---------------------------------------------------------------------------------------------
+// THE LEVEL API: tiers, levels, preset need sets and the stable manifest id.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * What each quality preset must hold resident. Presets change picture settings, never what a level
+ * can contain (lead ruling): every `dropFamilies` is empty and `lodCap` is null, so all four need
+ * the same rows. The day a preset drops a family, the closure test runs per preset and shows what
+ * it breaks. `byteBudgetMB` is the GPU budget the level's resident bytes must fit; the phone's 180
+ * is the design number (I18), the desktop ceilings are provisional headroom.
+ */
+export const PRESET_NEED_SETS = Object.freeze({
+  low: Object.freeze({ id: 'low', byteBudgetMB: 512, passes: MANIFEST_PASSES, dropFamilies: Object.freeze([]), lodCap: null }),
+  medium: Object.freeze({ id: 'medium', byteBudgetMB: 512, passes: MANIFEST_PASSES, dropFamilies: Object.freeze([]), lodCap: null }),
+  high: Object.freeze({ id: 'high', byteBudgetMB: 512, passes: MANIFEST_PASSES, dropFamilies: Object.freeze([]), lodCap: null }),
+  phone: Object.freeze({ id: 'phone', byteBudgetMB: 180, passes: MANIFEST_PASSES, dropFamilies: Object.freeze([]), lodCap: null }),
+});
+
+/** Every quality preset id (adaptiveQuality QUALITY_PRESETS) mapped to its need set. */
+const NEED_SET_ID_BY_PRESET = Object.freeze({
+  low: 'low', medium: 'medium', high: 'high', phone: 'phone', igpu60: 'medium', integrated: 'low',
+});
+
+export function needSetIdForPreset(presetId) {
+  return NEED_SET_ID_BY_PRESET[presetId] || 'medium';
+}
+
+export function needSetFor(presetId) {
+  return PRESET_NEED_SETS[needSetIdForPreset(presetId)];
+}
+
+/** The mode a level id belongs to: 'swarm', 'adventure' or 'title'. */
+export function levelMode(levelId) {
+  const id = String(levelId || '');
+  if (id.startsWith('mode:swarm') || id.startsWith('swarm:')) return 'swarm';
+  if (id.startsWith('mode:adventure') || id.startsWith('sector:') || id.startsWith('adventure:')) return 'adventure';
+  return 'title';
+}
+
+/** Every row of every registered source for this context, in source-kind order. */
+function allSourceRows(ctx) {
+  const out = [];
+  for (const kind of manifestSourceKinds()) out.push(...manifestSourceRows(kind, ctx));
+  return out;
+}
+
+/** Every level id the registered sources name, sorted. */
+export function manifestLevelIds({ maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE } = {}) {
+  const ids = new Set([LEVEL_TITLE_SHELL]);
+  for (const row of allSourceRows(sourceContext({ maxWave }))) if (row.level) ids.add(row.level);
+  return [...ids].sort();
+}
+
+/**
+ * The rows of one tier, optionally narrowed to one mode or one level. The title tier is shell
+ * only (I18): the doors' previews and the Foundry hall compile through their own hard gates and
+ * dwell lanes, which carry no data ids, so it names no rows.
+ */
+export function manifestTierRows(tier, { mode = null, levelId = null, maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE, playerShipId = null } = {}) {
+  if (tier === 'title') return Object.freeze([]);
+  const rows = allSourceRows(sourceContext({ maxWave, playerShipId })).filter((row) => row.tier === tier
+    && (levelId == null || row.level === levelId)
+    && (mode == null || levelMode(row.level) === mode));
+  return Object.freeze(sortEntries(rows));
+}
+
+function fnv1a32(text) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash >>> 0;
+}
+
+/**
+ * A stable name for one level's content: `<mode>:<levelId>@<hash8>`, the hash an FNV-1a over the
+ * sorted row keys and files. Same rows, same id, in any process; one row more or less changes it.
+ * (Not the freight cargo `manifestId` of economy/freightCausality.)
+ */
+export function contentManifestId(level) {
+  const keys = (level.rows || []).map((row) => row.key).sort();
+  const files = [...(level.files || [])].sort();
+  const hash = fnv1a32(`${keys.join('\n')}\u0000${files.join('\n')}`).toString(16).padStart(8, '0');
+  return `${level.mode}:${level.levelId}@${hash}`;
+}
+
+/**
+ * One tier of one level, filtered by the preset's need set. `files` is the sorted, unique list of
+ * GLB refs those rows need resident; `manifestId` is its stable name (load(manifestId) and
+ * prefetch(manifestId) are keyed on it).
+ */
+export function levelManifest({
+  tier, mode = null, levelId = null, presetId = 'medium',
+  maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE, playerShipId = null,
+} = {}) {
+  const needSet = needSetFor(presetId);
+  const resolvedLevel = levelId || (tier === 'title' ? LEVEL_TITLE_SHELL : null);
+  const resolvedMode = mode || levelMode(resolvedLevel);
+  const drop = new Set(needSet.dropFamilies);
+  const rows = manifestTierRows(tier, { mode: resolvedMode, levelId: resolvedLevel, maxWave, playerShipId })
+    .filter((row) => !drop.has(row.family));
+  const files = [...new Set(rows.flatMap((row) => row.files))].sort();
+  const out = {
+    tier, mode: resolvedMode, levelId: resolvedLevel, presetId, needSetId: needSet.id,
+    rows: Object.freeze(rows), files: Object.freeze(files), manifestId: '',
+  };
+  out.manifestId = contentManifestId(out);
+  return Object.freeze(out);
+}
+
+/**
+ * Every level that loads together for one place: the mode, then the sector or arena, then the
+ * encounter packs authored for it. This is the stack a level load must have resident.
+ */
+export function levelStackFor({ mode, sectorId = null, arenaId = null, bossIds = null, presetId = 'medium', maxWave = SWARM_MANIFEST_DEFAULT_MAX_WAVE, playerShipId = null } = {}) {
+  const common = { presetId, maxWave, playerShipId };
+  if (mode === 'swarm') {
+    const stack = [levelManifest({ ...common, tier: 'mode', mode, levelId: LEVEL_MODE_SWARM })];
+    const arenas = arenaId ? [arenaId] : COMBAT_LAB_ARENAS.map((arena) => arena.id);
+    for (const id of arenas) stack.push(levelManifest({ ...common, tier: 'sector', mode, levelId: swarmArenaLevelId(id) }));
+    for (const boss of bossIds || SWARM_BOSS_ROTATION.map((row) => row.id)) {
+      stack.push(levelManifest({ ...common, tier: 'pack', mode, levelId: swarmPackLevelId(boss) }));
+    }
+    return Object.freeze(stack);
+  }
+  const stack = [levelManifest({ ...common, tier: 'mode', mode: 'adventure', levelId: LEVEL_MODE_ADVENTURE })];
+  if (sectorId) {
+    stack.push(levelManifest({ ...common, tier: 'sector', mode: 'adventure', levelId: sectorLevelId(sectorId) }));
+    for (const pack of ADVENTURE_PACKS) {
+      if (pack.sectorId === sectorId) {
+        stack.push(levelManifest({ ...common, tier: 'pack', mode: 'adventure', levelId: adventurePackLevelId(pack.shapeId) }));
+      }
+    }
+  }
+  return Object.freeze(stack);
+}

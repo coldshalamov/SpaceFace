@@ -6,9 +6,13 @@ import { ENEMY_TYPES } from '../data/enemies.js';
 import {
   MANIFEST_PASSES,
   MANIFEST_PASS_SCREEN,
+  LEVEL_MODE_ADVENTURE,
+  LEVEL_MODE_SWARM,
   adventureSectorManifest,
+  levelManifest,
   manifestFamily,
   manifestProofLedger,
+  needSetFor,
   setManifestLeanProbe,
   swarmRunEnemyIds,
 } from './contentManifest.js';
@@ -109,6 +113,7 @@ export function feedManifestProofFromPrecompile(renderer, {
   compiledShipKeys = compiledShipKeysFor(renderer),
   ledger = manifestProofLedger(),
   passes = MANIFEST_PASSES,
+  presetId = 'medium',
 } = {}) {
   const context = manifestProofContextFor(renderer);
   if (context == null) return { hulls: 0 };
@@ -127,7 +132,12 @@ export function feedManifestProofFromPrecompile(renderer, {
     hulls += 1;
   }
   if (hulls > 0) ledger.noteFeeder('precompile.ship-archetypes', { ok: true, context });
-  return { hulls, context };
+  // Receipt only: which closed content lists this warm covered, by their stable names (the loader
+  // and the residency owner say load(manifestId) / prefetch(manifestId) with these).
+  const needSet = needSetFor(presetId);
+  const manifestIds = [LEVEL_MODE_SWARM, LEVEL_MODE_ADVENTURE]
+    .map((levelId) => levelManifest({ tier: 'mode', levelId, presetId: needSet.id }).manifestId);
+  return { hulls, context, manifestIds };
 }
 
 function openingRecipeValue(value) {
