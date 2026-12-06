@@ -290,7 +290,6 @@ import { deferSectorEnterMaterialization, deferredEnterNow, deferredEnterTick } 
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { maxFittedModuleMod } from '../core/fittedModules.js';
 import { effectiveDangerTierFor } from './sectorSim.js';   // V2 §33 — live (drifted) hazard for mission risk
-import { COMMODITIES } from '../data/commodities.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import {
@@ -359,7 +358,6 @@ import { addCargo, releasableContractUnits, removeCargo, sellableCargoQuantity, 
 
 // OPENING-1b: how close an authored starter boulder must be to claim the first 47-A pick.
 const OPENING_BOULDER_PICK_WU = 600;
-const COMMODITY_NAME = new Map(COMMODITIES.map((row) => [row.id, row.name]));
 const B1_ALLOY_RUN_TAG = 'campaign47a:b1:alloy_run';
 
 function isPlottedLocalCourse(waypoint) {
@@ -414,7 +412,7 @@ import {
   TYPE_BY_ID, TYPE_ORDER, SHIP_BY_ID, DESK_SERVICES, STATION_INFO, SECTOR_BY_ID, ALL_STATIONS, stationInfoFor, passengerIdentityFor, LEGAL_TRADE_CMDTYS, MINEABLE_CMDTYS, CONTRABAND_CMDTYS, MISSION_RECEIPT_LIMIT, BULK_HAUL_TYPE, BULK_HAUL_MIN_MASS_U, BULK_HAUL_PAY_MULT, BULK_HAUL_FEE, PHYSICAL_TYPE_SET, PHYSICAL_ROLE, CAPITAL_SUBSYSTEM_ORDER, CAPITAL_SUBSYSTEM_BY_ID, THROWN_MASS_SUBSYSTEM_DAMAGE, authoredDefinitionOf, authoredEncounterOf, isCampaign47aB2Rescue, b2RescueActorForRole, b2RescueActorCount, b2RescueActorIdentity, b2RescueActorIndexFromEntity, ensureB2RescueActorOutcomes, authoredMethodFor, authoredMethodDebriefPhrase, stampAuthoredTwist, stampCapitalBossTwist, isCapitalBossMission, completedEndgamePull, capitalSubsystemWorldPos, PHYSICAL_BERTH_WU, STORY_LATCH_DOCK_SLACK_WU, MISSION_WRECK_COLLISION_MASK, CONDITION_WARN_COOLDOWN_S, CONDITION_BRIEF_MAX, withClauseBriefSuffix, TICK_CONDITION_ID_SET, MISSION_HOSTILE_SPAWN_MIN_WU, MISSION_HOSTILE_SPAWN_MAX_WU, MISSION_HOSTILE_SPAWN_ATTEMPTS, MISSION_PORT_SAFE_RADIUS_WU, CONTRACT_CLAIM_PLAYER_RANGE_WU, CONTRACT_CLAIM_WORK_RANGE_WU, CONTRACT_CLAIM_CUT_PERIOD_S, CONTRACT_CLAIM_FLEE_RANGE_WU, CONTRACT_CLAIM_ORBIT_RAD_PER_S, CONTRACT_CLAIM_SCAN_LABEL, MUTATION_MAX_DEPTH, MUTATION_SALVAGE_CMDTYS, MISSION_MUTATIONS, ESCORT_TURN_DELAY_S, MUTATION_TOAST, missionMutationFor, escortLossSite, driveDisabledRuntime, mutationWreckRouting, isMutationRecovery, convoyClientVoice, CONVOY_WRECK_RING_WU, CONVOY_WRECK_DRIFT_WU_S, convoyWreckPocket, bountyTargetLost, externalTargetLoss, mutationPartialSettlement, partialDeliverySettlement, LONG_READ_RUMOR_EVENT, SET_PIECE_RECOVERY_OBJECTIVES, SET_PIECE_DISPOSITION_OBJECTIVES, CHOIR_RETURN_RADIUS_WU, CONTRACT_47A_B0_TAG, CONTRACT_47A_SAMPLE_ID, CONTRACT_47A_B1_TAG, CONTRACT_47A_B2_TAG, CONTRACT_47A_B3_TAG, ONBOARDING_CHOICE_SOURCE, POSTED_BOARD_SOURCE, ONBOARDING_CHOICE_LOOPS, markCorridorFirstDock, CONTRACT_47A_REWARD_CR, contract47aBalanceNote, CONTRACT_47A_B2_SCAN_RADIUS_WU, CONTRACT_47A_B2_CUSTODY_REEL_WU, SIZE_TIER, BRANCH_FACTION, BRANCH_INTRO_BY_FACTION, BRANCH_INTRO_BY_BRANCH, HOME_FACTION, clamp, round, cargoFootprint, fmtCargoUnits, signedRep, factionShortName, isStoryBranchIntroOffer, storyBranchIntroForOffer, missionOfferMinRep, setPieceCauseOf, isFingerprintBoardSource, isCompetingStarvedRow, isZeroPayLandmarkMission, setPieceEventFields, setPieceUpfrontCost, missionObservesClauseEvent, sectorDistanceWu, missionNavReason, plainFollowupPlace, B6_DEPLOYMENT_KINDS, b6DeploymentPayload, campaign47aEmbodiedEvidence, campaign47aRegisterResolved, campaign47aRouteKind, campaign47aOutcomeKey, normalizeMissionReceipts, setPieceEpochFrom, normalizeSetPieceSettlements, CLEAN_PHYSICAL_RELEASE, physicalRoleOf, contractClaimSiteOffer, contractClaimSiteMission, salvagePoolUnits, steerIntentToward, missionHostileSpawnPos, missionTargetSlotOf, completedMissionTargetSlots, lowestVacantSlot, ashfallCacheApproachPos, ashfallBlockadeDoorPos, stableEntityId, missionStoryTargetSpawnPos, outsideMissionPortSafety, capitalBossPlacementClear, CAPITAL_BOSS_PLACEMENT_ATTEMPTS, capitalBossAdjustedPlacement, distSq, BEAT_TRIGGER, STORY_SIGNAL_BY_KIND, BRANCH_CHAIN_TYPE, BRANCH_CHAIN_LEG_LABEL, BRANCH_CHAIN_COUNT, BEAT_HINT, storyBeatTitle, hasActiveMissionEntityIndex, missionIndexedEntities, sameNavWaypoint, sameStableBind, sameNavPos, wrapAngleLocal, mulberryLocal,
 } from './missionShared.js';
 import { FACTION_BY_ID } from '../data/factions.js';
-import { COMMODITY_BY_ID } from '../data/commodities.js';
+import { COMMODITY_BY_ID, COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { counted } from '../core/numberFormat.js';
 
 // R6-partial — per-step coalescing of this system's own mission:updated publications.
@@ -4301,7 +4299,7 @@ export const missions = {
       if (added <= 0) continue;
       gift.paid = true;
       const name = captain?.name || 'The captain you rescued';
-      const label = COMMODITY_NAME.get(gift.cmdtyId) || 'the relief goods';
+      const label = COMMODITY_NAME_BY_ID.get(gift.cmdtyId) || 'the relief goods';
       this.bus.emit('toast', {
         text: `${name}'s gratitude lands in your hold: ${added}u of ${label}, off the relief route.`,
         kind: 'success', ttl: 6,

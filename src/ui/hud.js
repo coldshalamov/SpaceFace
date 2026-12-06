@@ -53,7 +53,7 @@ import { icon } from './station/icons.js';
 import { glyphSvg, hasGlyph } from './glyphs.js';
 import { suspicionLineText, wantedAlertText, wantedKindText } from './wantedReason.js';
 import { formatCount } from './numberFormat.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { FIRST_TRADE_CONTRACT_SOURCE } from '../data/economyContractTemplates.js';
 import { laneInputWrite } from '../core/simLaneCommands.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
@@ -262,12 +262,11 @@ for (const sec of SECTORS) {
     MT_STATION_BY_ID.set(st.id, st.name);
   }
 }
-const MT_CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const PERSISTENT_CARGO_BY_ID = new Map(PERSISTENT_CARGO.map((c) => [c.id, c]));
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 
 function cargoDisplayName(id) {
-  const c = MT_CMDTY_BY_ID.get(id) || PERSISTENT_CARGO_BY_ID.get(id);
+  const c = COMMODITY_BY_ID.get(id) || PERSISTENT_CARGO_BY_ID.get(id);
   return c?.name || 'Unidentified cargo';
 }
 

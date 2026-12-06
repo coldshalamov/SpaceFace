@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { releaseStaticBatchGeometryForObject } from './staticBatchGeometryCache.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
-import { ENEMY_TYPES } from '../data/enemies.js';
+import { ENEMY_BY_ID, ENEMY_TYPES } from '../data/enemies.js';
 import {
   MANIFEST_PASSES,
   MANIFEST_PASS_SCREEN,
@@ -60,7 +60,6 @@ import { createFireHazardPrewarmGroup } from './vfx/hazardFireVfx.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((weapon) => [weapon.id, weapon]));
-const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((enemy) => [enemy.id, enemy]));
 const COMPILE_GRID_SPACING = 92;
 export const POINT_LIGHT_BUDGET_STAGING_NAME = 'SF_Precompile_EventLight_Staging';
 const compiledShipKeysByRenderer = new WeakMap();

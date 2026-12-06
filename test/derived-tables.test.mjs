@@ -9,6 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   COMMODITIES,
   COMMODITY_NAME_BY_ID,
@@ -111,4 +112,69 @@ test('every sector has a non-empty name (the dropped name||id fallbacks were dea
   for (const row of SECTORS) {
     assert.ok(row.name && row.name.length > 0, `${row.id} name`);
   }
+});
+
+// ── Guard: no private copy of a derived column table anywhere in src/ ──────────────
+//
+// A projection is `new Map(ROWS.map((r) => [r.id, r.<field>]))` built privately in a
+// consumer. The owners export every column now, so a new private copy would let two
+// screens show the same commodity, faction or enemy under different words again.
+
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const SRC_ROOT = fileURLToPath(new URL('../src/', import.meta.url));
+
+// Each entry keeps a copy for a stated reason. `remove when the owner lands` marks a
+// reader that was mid-edit by another builder when this job ran.
+const ALLOWED_PRIVATE_COPIES = new Map([
+  // Merges story cargo and mission cargo into one superset map, not a copy of one column.
+  ['ui/commodityNames.js', 'superset merge (story + mission cargo)'],
+  // Stores the row plus its row order, which no column table carries.
+  ['missions/compostRoute.js', 'stores row plus order'],
+  // The mapped value passes through normalizeCombatDoctrineId, not a raw column.
+  ['systems/tacticalAI.js', 'value is normalizeCombatDoctrineId(row.combatDoctrineId)'],
+  // Filtered subset (food rows only), not a whole-table column.
+  ['data/discoveryPresentation.js', 'filtered subset (food)'],
+  // The shared builder itself.
+  ['data/rowIndex.js', 'the builder'],
+  // remove when the owner lands: file was busy (another builder mid-edit) on 2026-12-07.
+  ['render/contentManifest.js', 'left, file busy — remove when the owner lands'],
+]);
+
+function listJsFiles(dir) {
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...listJsFiles(full));
+    else if (entry.name.endsWith('.js')) out.push(full);
+  }
+  return out;
+}
+
+test('no private projection of a content table is built in src/ outside the owners', () => {
+  const offenders = [];
+  for (const full of listJsFiles(SRC_ROOT)) {
+    const rel = full.slice(SRC_ROOT.length).replaceAll('\\', '/');
+    if (ALLOWED_PRIVATE_COPIES.has(rel)) continue;
+    const flat = readFileSync(full, 'utf8').replace(/\s+/g, ' ');
+    const start = /new Map\(\s*\(?\s*(COMMODITIES|FACTION_META|FACTION_KITS|ENEMY_TYPES|SECTORS)\b/g;
+    let m;
+    while ((m = start.exec(flat)) !== null) {
+      const set = m[1];
+      const window = flat.slice(m.index, m.index + 300);
+      const mapAt = window.indexOf('.map(');
+      const flatMapAt = window.indexOf('.flatMap(');
+      // Station joins iterate SECTORS.flatMap; they are not column projections.
+      if (mapAt === -1 || (flatMapAt !== -1 && flatMapAt < mapAt)) continue;
+      const pair = window.slice(mapAt, mapAt + 160).match(/=>\s*\[\s*[\w$.&| ]+?,\s*([^\]]+)\]/);
+      const second = pair ? pair[1].trim() : '';
+      const bareRow = /^[\w$]+$/.test(second);
+      if (set === 'SECTORS' && bareRow) continue; // plain sector-row index: next job's move
+      offenders.push(`${rel}: new Map(${set}...) maps [id, ${second || '?'}]`);
+    }
+  }
+  assert.deepEqual(offenders, [],
+    'private derived-table copies found (import the owner\'s exported column table instead):\n'
+    + offenders.join('\n'));
 });

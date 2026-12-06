@@ -25,7 +25,7 @@ import { hash32, mulberry32 } from '../core/rng.js';
 import { zonesForSector } from '../data/sectorZones.js';
 import { globalToSectorLocalForSector } from '../data/sectorCoordinates.js';
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { LAWFUL_STATION_FACTIONS } from '../data/factions.js';
 import { SECTORS } from '../data/sectors.js';
 import { effectiveRegionalSecurity } from '../systems/regionalEcology.js';
@@ -77,7 +77,6 @@ const RESTORE_SNAPSHOT_KEY = 'ambientRestore';
 const BOUND_STATUSES = new Set([
   'standby', 'telegraph', 'active', 'cargo_recovery', 'cargo_escape', 'cargo_respilled',
 ]);
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c && c.id, c]));
 
 export function ambientObjective(entity) {
   const ai = entity && entity.data && entity.data.ai;

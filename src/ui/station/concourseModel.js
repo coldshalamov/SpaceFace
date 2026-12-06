@@ -3,7 +3,7 @@
 
 import { SECTORS } from '../../data/sectors.js';
 import { FACTION_BY_ID } from '../../data/factions.js';
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { SHIPS } from '../../data/ships.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { MODULES } from '../../data/modules.js';
@@ -29,7 +29,6 @@ for (const sector of SECTORS) {
     STATION_BY_ID.set(station.id, { station, sector });
   }
 }
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 
 const FALLBACK_NOTES = Object.freeze({
   trade_hub: 'Open berths, steady traffic, and brokers watching every manifest.',

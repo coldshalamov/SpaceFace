@@ -32,7 +32,7 @@ import { SORI_COMPARISON_CONTACT_ID, soriComparisonContact, soriComparisonReply 
 import { FACTION_BY_ID } from '../../data/factions.js';
 import { BINDINGS } from '../bindings.js';
 import { SECTORS, surveyDataPrice } from '../../data/sectors.js';
-import { COMMODITIES }  from '../../data/commodities.js';
+import { COMMODITIES, COMMODITY_BY_ID }  from '../../data/commodities.js';
 import { economyLiveEvents } from '../../economy/marketModel.js';
 import { missionPreflight } from '../missionPreflight.js';
 import { CONTACT_VOICE_REGISTERS, barGreetingBarkFor, barApproachBarkFor } from '../../data/barks.js';
@@ -92,7 +92,6 @@ import { pluralWord } from '../numberFormat.js';
 /* ── lookup tables ──────────────────────────────────────────────────── */
 
 const SECTOR_BY_ID    = new Map(SECTORS.map(s => [s.id, s]));
-const COMMODITY_BY_ID = new Map(COMMODITIES.map(c => [c.id, c]));
 
 const KURTZ_DESK_CHOICES = new Set(['takeLedger', 'openLedger', 'approach', 'desk']);
 
