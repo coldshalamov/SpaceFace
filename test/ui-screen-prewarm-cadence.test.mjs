@@ -1,4 +1,5 @@
-import { pumpUiFrame, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
+import { pumpUiFrame, uiFrameClockBusy, resetUiFrameClockForTests } from '../src/ui/uiFrameClock.js';
+import { resetTitleDwellRunnerForTests } from '../src/render/titleDwellRunner.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
@@ -7,7 +8,13 @@ import { createScreenManager } from '../src/ui/screenManager.js';
 import { beginScreenRegistrationCycle, invalidateScreenRegistrationCycle, ui } from '../src/ui/uiRoot.js';
 import { makeDocument } from './helpers/mini-dom.mjs';
 
+// New rule (title dwell runner): the screen warm is a lane on the one runner. One operation per
+// runner tick: a screen is mounted hidden, then (only for screens the title's static door-path
+// table lists, or in any non-title mode) its forced layout is its own later tick. The queue waits
+// with no frame polling while the gate is shut.
 function fixture({ mode = 'menu', top = 'newGame', mountMs = 0 } = {}) {
+  resetUiFrameClockForTests();
+  resetTitleDwellRunnerForTests();
   const keys = ['document', 'requestAnimationFrame', 'scheduler', 'setTimeout', 'clearTimeout', 'performance'];
   const previous = new Map(keys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const frames = [];
@@ -105,14 +112,17 @@ test('New Game parks the warm queue with no frame polling and Back resumes it', 
 
     f.setTop('mainMenu');
     await f.frame();
-    assert.deepEqual(f.calls, ['mount:pause', 'paint:pause']);
+    // pause is not on the title's door path: mounted, no forced layout.
+    assert.deepEqual(f.calls, ['mount:pause']);
     await f.frame();
-    assert.deepEqual(f.calls, ['mount:pause', 'paint:pause', 'mount:settings', 'paint:settings']);
-    assert.equal(f.owner._screenPrewarmDraining, false);
+    assert.deepEqual(f.calls, ['mount:pause', 'mount:settings']);
+    await f.frame();
+    assert.deepEqual(f.calls, ['mount:pause', 'mount:settings', 'paint:settings']);
+    assert.deepEqual(f.owner._screenPrewarmQueue, []);
   } finally { await f.close(); }
 });
 
-test('resuming flight between mount and layout defers only the unfinished work to loading', async () => {
+test('resuming flight between mount and layout leaves the unfinished work queued for loading', async () => {
   const f = fixture({ top: 'mainMenu', mountMs: 7 });
   try {
     f.start();
@@ -122,12 +132,14 @@ test('resuming flight between mount and layout defers only the unfinished work t
     f.setMode('flight');
     await f.frame();
     assert.deepEqual(f.calls, ['mount:pause']);
-    assert.deepEqual(f.owner._screenPrewarmQueue, ['pause', 'settings']);
+    assert.deepEqual(f.owner._screenPrewarmQueue, ['settings']);
     assert.equal(f.pendingFrames(), 0);
 
     f.setMode('loading');
     await f.frame();
-    assert.deepEqual(f.calls, ['mount:pause', 'paint:pause']);
+    assert.deepEqual(f.calls, ['mount:pause', 'mount:settings']);
+    await f.frame();
+    assert.deepEqual(f.calls, ['mount:pause', 'mount:settings', 'paint:settings']);
   } finally { await f.close(); }
 });
 
@@ -147,8 +159,7 @@ test('Pause opens and focuses on demand in flight while the optional queue waits
     assert.equal(pause.inert, false);
     assert.equal(globalThis.document.activeElement, pause);
 
-    await f.frame();
-    await f.frame();
+    for (let i = 0; i < 5; i++) await f.frame();
     assert.equal(pause.classList.contains('sf-screen--visible'), true);
     assert.deepEqual(f.calls, ['mount:pause', 'show:pause', 'mount:settings', 'paint:settings']);
   } finally { await f.close(); }
@@ -158,17 +169,21 @@ test('docking wakes the optional queue without changing flight mode', async () =
   const f = fixture({ mode: 'flight', top: null });
   try {
     f.start();
+    await f.frame();
     assert.equal(f.pendingFrames(), 0);
     f.dock();
     assert.equal(f.owner.state.mode, 'flight');
     assert.deepEqual(f.calls, []);
 
+    f.owner.bus.emit('mode:changed', { mode: 'flight' });
+    await f.frame();
+    assert.deepEqual(f.calls, ['mount:pause']);
     await f.frame();
     assert.deepEqual(f.calls, ['mount:pause', 'paint:pause']);
   } finally { await f.close(); }
 });
 
-test('an in-flight callback from a retired manager leaves the replacement queue to its own drain', async () => {
+test('a replacement manager takes over the lane; the retired manager never mounts anything', async () => {
   const f = fixture({ top: 'mainMenu' });
   try {
     f.start();
@@ -183,10 +198,7 @@ test('an in-flight callback from a retired manager leaves the replacement queue 
     f.start();
 
     await f.frame();
-    assert.deepEqual(f.calls, []);
-    assert.deepEqual(f.owner._screenPrewarmQueue, ['help']);
-    await f.frame();
-    assert.deepEqual(f.calls, ['replacement-mount:help', 'replacement-paint:help']);
-    assert.equal(f.owner._screenPrewarmDraining, false);
+    assert.deepEqual(f.calls, ['replacement-mount:help']);
+    assert.deepEqual(f.owner._screenPrewarmQueue, []);
   } finally { await f.close(); }
 });

@@ -121,6 +121,14 @@ let arcRail = null;
 // loading ring's (bootRing.js).
 // spec2/03 §3: the still begins its slow drift after this much idle time. Input re-arms the window.
 
+// The three title doors the dwell runner prepares for: the data-action of a door button names one.
+function titleDoorForAction(action) {
+  if (action === 'continue') return 'continue';
+  if (action === 'swarm' || action === 'swarmSetup' || action === 'crucible') return 'swarm';
+  if (action === 'newGame') return 'adventure';
+  return null;
+}
+
 function getManager(ctx) {
   if (ctx && ctx.screenManager) return ctx.screenManager;
   if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
@@ -714,11 +722,27 @@ export const mainMenuScreen = {
     saveSummary.classList.add('sf-menu-save-summary');
     // One lit thing at a time: the pointer moves focus, so a hovered door and a focused door can never
     // both be gold (the same rule the dial had).
+    // Door intent for the title dwell runner: the door the player rests on or focuses is the run to
+    // prepare. One emit per change (never per pointermove); hover is debounced by the runner,
+    // keyboard focus is immediate. Touch has no hover, so it emits nothing and the default door runs.
+    let lastIntentDoor = null;
+    const emitDoorIntent = (b, source) => {
+      const door = titleDoorForAction(b && b.getAttribute('data-action'));
+      if (!door || (door === lastIntentDoor && source !== 'setup')) return;
+      lastIntentDoor = door;
+      if (ctx && ctx.bus && typeof ctx.bus.emit === 'function') ctx.bus.emit('ui:titleDoorIntent', { door, source });
+    };
+    const onDoorFocus = (ev) => {
+      const b = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('button[data-action]') : null;
+      if (b && stage.contains(b) && titleVerbLive(b)) emitDoorIntent(b, 'focus');
+    };
+    stage.addEventListener('focusin', onDoorFocus);
     const onPointerWake = (ev) => {
       const b = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('button[data-action]') : null;
       if (!b || !stage.contains(b) || b === document.activeElement) return;
       // a door that is still loading gives the pointer no response (no lit edge, no stolen focus)
       if (!titleVerbLive(b)) return;
+      emitDoorIntent(b, 'hover');
       try { b.focus({ preventScroll: true }); } catch (_) { /* focus is best-effort */ }
     };
     stage.addEventListener('pointerover', onPointerWake);
@@ -878,6 +902,12 @@ export const mainMenuScreen = {
     if (mgr && typeof mgr.syncVisibility === 'function') {
       try { mgr.syncVisibility(); } catch (e) { console.warn('[mainMenu] attract stage drop failed to request', e); }
     }
+    // Play ends the dwell: Continue starts the load now (the runner stops and hands what it did not
+    // finish to the veil); the other doors open their setup screen, which only re-aims the dwell.
+    if (action !== 'continue') {
+      const setupDoor = titleDoorForAction(action);
+      if (setupDoor && ctx.bus && typeof ctx.bus.emit === 'function') ctx.bus.emit('ui:titleDoorIntent', { door: setupDoor, source: 'setup' });
+    }
     switch (action) {
       case 'continue': {
         // A fresh click is the retry path: restore the ordinary save summary before loading again.
@@ -893,6 +923,7 @@ export const mainMenuScreen = {
         // underneath the veil; the veil lifts when the sector is live.
         const loc = (latest.meta && (latest.meta.sectorName || latest.meta.sectorSummary)) || 'Helios Belt';
         this._showContinueFade(ctx, String(loc));
+        ctx.bus.emit('ui:titlePlay', { door: 'continue' });
         ctx.bus.emit('game:load', { slot: latest.slot });
         return;
       }

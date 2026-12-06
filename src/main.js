@@ -43,7 +43,9 @@ import {
 } from './core/newGameStartTransition.js';
 import { applyAccessibility } from './ui/accessibility.js';
 import { onUiFrame } from './ui/uiFrameClock.js';
-import { canvasDrainAllowed, canvasTextureStorePending, drainCanvasTextureStoreOne } from './render/canvasTextureStore.js';
+import { canvasDrainAllowed, canvasTextureStorePending, drainStep as drainCanvasTextureStep, setCanvasTextureQueuedListener } from './render/canvasTextureStore.js';
+import { getTitleDwellRunner } from './render/titleDwellRunner.js';
+import { createCanvasDrainLane, createParkedJobLane } from './render/titleDwellLanes.js';
 import { ensureStylesheet as ensureStationStylesheet } from './ui/station/stationStyles.js';
 import { createLoadingPresenter, systemsOnlineDetail } from './ui/loadingPresenter.js';
 import { mountStartupReportControl } from './ui/startupReportControl.js';
@@ -549,16 +551,20 @@ async function boot() {
     // The first screen root actually on the page is the player's real "title usable"
     // point — the shell can lift a beat before uiRoot pushes it, so poll the DOM.
     markTitleInteractiveWhenScreenMounts();
-    // The canvas-texture store's PNG encodes ride this same clock: one queued texture per
-    // presented frame, and only where a player cannot feel it — title after it is interactive,
-    // a station/docked screen, or pause; never loading, never flight. The later title-idle job
-    // moves this block into its dwell-lane runner; keep it one small block for that cut and paste.
-    onUiFrame(() => {
-      if (!canvasTextureStorePending()) return true;
-      if (!canvasDrainAllowed(state.mode, state.mode === 'loading', state.ui?.docked === true, titleInteractive)) return true;
-      drainCanvasTextureStoreOne();
-      return true;
-    });
+    // The title dwell runner (src/render/titleDwellRunner.js) is the one scheduler for title-time
+    // warm work: 4 ms of measured main-thread work per presented frame, debited from the shared
+    // paced-spend ledger. The canvas-texture store's PNG encodes are its first lane: one queued
+    // texture per tick, and only where a player cannot feel it (canvasDrainAllowed: title after
+    // it is interactive, a station/docked screen, or pause; never loading, never flight).
+    const dwellRunner = getTitleDwellRunner();
+    state.render.titleDwellReport = () => dwellRunner.report();
+    dwellRunner.registerLane(createCanvasDrainLane({
+      pending: canvasTextureStorePending,
+      drainOne: drainCanvasTextureStep,
+      allowed: () => canvasDrainAllowed(state.mode, state.mode === 'loading', state.ui?.docked === true, titleInteractive),
+    }));
+    setCanvasTextureQueuedListener(() => dwellRunner.wake());
+    for (const evt of ['mode:changed', 'ui:screenTop', 'dock:docked', 'dock:undocked']) bus.on(evt, () => dwellRunner.wake());
 
     loopController = startLoop(state, registry, {
       bus,
@@ -611,16 +617,12 @@ async function boot() {
     if (state.render?.renderer && state.render.scene && state.render.camera) {
       const warmOwner = state.render;
       const MAX_WARM_UNIT_MATERIALS = 4;
-      const titlePipelineWarm = async () => {
+      // One dwell-lane job: the same global compile as before, but its only pauses are the
+      // runner's: every `await yieldToMain()` parks until the runner's next 4 ms tick, so the
+      // compile can no longer stack on top of a full frame. It starts when the runner starts
+      // (the title-interactive mark), so there is no 150 ms poll.
+      const titlePipelineWarm = async ({ yieldToMain }) => {
         if (state.mode !== 'menu' || state.render !== warmOwner) return;
-        // Hold compile CPU until the title is actually usable — the first
-        // bursts must not contend with the screen-mount frames that define
-        // 'title-interactive' (measured: warm boot regresses ~1 s without this).
-        for (let i = 0; i < 300; i++) {
-          if (window.__SF_BOOT_TIMELINE__?.marks?.some((m) => m.name === 'title-interactive')) break;
-          if (state.mode !== 'menu' || state.render !== warmOwner) return;
-          await new Promise((resolve) => setTimeout(resolve, 150));
-        }
         let precompile, compileModule;
         try {
           [precompile, compileModule] = await Promise.all([
@@ -663,17 +665,18 @@ async function boot() {
             // inside the cook's gate — measured +7-11 s on the swarm armory leg
             // when it ran through. retainWarmupOnEarlyExit keeps the programs
             // already linked, so progress is surrendered, not wasted.
-            if (state.mode !== 'menu' || state.render !== warmOwner) {
+            if (state.mode !== 'menu' || state.render !== warmOwner || dwellRunner.isAborted()) {
               const err = new Error('title dwell ended'); err.name = 'AbortError'; throw err;
             }
             await compileSafely(renderer, unit.node, camera, scene);
-            await new Promise((resolve) => setTimeout(resolve, 0));
+            await yieldToMain();
           }
         };
         bootMark('title-pipeline-warm-start');
         return precompile.precompileGlobalPipelines(renderer, scene, camera, {
           incremental: true,
           preparePipelines,
+          yieldToMain,
           retainWarmupOnEarlyExit: true,
         }).then((result) => {
           bootMark('title-pipeline-warm-done',
@@ -683,12 +686,30 @@ async function boot() {
           else console.warn('[boot] title pipeline warm failed', error);
         });
       };
-      void titlePipelineWarm();
-      // A player who dives into a route and returns still earns the warm: every
-      // menu re-entry re-offers it — the module dedupes a compiled set and a
-      // rejected run clears its cache entry, so re-kicks are free.
-      bus.on('mode:changed', ({ mode } = {}) => { if (mode === 'menu') void titlePipelineWarm(); });
+      dwellRunner.registerLane(createParkedJobLane({
+        id: 'global-compile',
+        priority: 10,
+        run: titlePipelineWarm,
+        runner: dwellRunner,
+        now: () => performance.now(),
+        shouldRun: () => state.mode === 'menu' && state.render === warmOwner,
+      }));
     }
+    // A player who dives into a route and returns still earns the warm: every menu re-entry
+    // re-offers it (the module dedupes a compiled set and a rejected run clears its cache entry).
+    bus.on('mode:changed', ({ mode } = {}) => {
+      if (mode === 'menu' && titleInteractive) { dwellRunner.reset(); dwellRunner.start(); }
+      // Leaving the title (Play) stops the dwell lanes; what they did not finish goes to the veil.
+      else if (mode && mode !== 'menu') dwellRunner.abortAndHandOver();
+    });
+    // Door intent from the title (focus, debounced hover, Setup) re-aims what is prepared first.
+    bus.on('ui:titleDoorIntent', ({ door, source } = {}) => dwellRunner.focusDoor(door, { source }));
+    bus.on('ui:titlePlay', () => { dwellRunner.abortAndHandOver(); });
+    // A run that failed to start leaves the player on the title: the dwell begins again.
+    bus.on('game:startFailed', () => {
+      dwellRunner.reset();
+      if (titleInteractive && state.mode === 'menu') dwellRunner.start();
+    });
 
     // expose for debugging and the dev observe loop (dev/browser only — stripped from packaged builds)
     SF_DEBUG_ONLY: if (SF_DEBUG) {
@@ -1692,10 +1713,16 @@ function markTitleInteractiveWhenScreenMounts() {
     }
     return false;
   };
-  if (mounted()) { titleInteractive = true; bootMarkOnce('title-interactive'); return; }
+  const reach = () => {
+    titleInteractive = true;
+    bootMarkOnce('title-interactive');
+    // The dwell edge: from here the one title scheduler may run its dwell lanes.
+    getTitleDwellRunner().start();
+  };
+  if (mounted()) { reach(); return; }
   let tries = 0;
   onUiFrame(() => {
-    if (mounted()) { titleInteractive = true; bootMarkOnce('title-interactive'); return false; }
+    if (mounted()) { reach(); return false; }
     return ++tries < 7200; // ~2 min at 60 fps, then give up
   });
 }

@@ -188,6 +188,8 @@ import { restoredDefeatIntent } from './sim/restoredDefeatIntent.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { createFieldBuildMode } from './fieldBuild/fieldBuildMode.js';
 import { requestUiFrame } from './uiFrameClock.js';
+import { getTitleDwellRunner } from '../render/titleDwellRunner.js';
+import { createScreenPrewarmLane } from '../render/titleDwellLanes.js';
 
 // id-of-export → { load, export }. Order matters only for nicer console logs.
 // Use literal dynamic-import call sites, not import(path): esbuild can rewrite these to bundled
@@ -1908,7 +1910,7 @@ export const ui = {
 
   _bindScreenPrewarmWake(registrationCycle) {
     // ScreenManager publishes the top before onShow commits a direct Pause mode write.
-    const wake = () => queueMicrotask(() => this._drainScreenPrewarmQueue(registrationCycle));
+    const wake = () => queueMicrotask(() => this._drainScreenPrewarmQueue(registrationCycle));  // re-offers the lane; the runner wakes
     const offMode = this.bus.on('mode:changed', wake);
     const offScreen = this.bus.on('ui:screenTop', wake);
     this._screenPrewarmWakeOff = () => {
@@ -1926,41 +1928,31 @@ export const ui = {
     return mode === 'menu' || this.state?.ui?.docked === true || (mode === 'paused' && !!top);
   },
 
+  // The optional screen mount/layout warm is a lane on the title dwell runner: one operation per
+  // runner tick (mount hidden, then, only for screens the static door-path table lists on the
+  // title, the forced layout as its own step), measured against the one 4 ms ledger. The
+  // `_canPrewarmScreens` gate and the wake events decide when it may run; nothing here yields on
+  // its own clock.
   _drainScreenPrewarmQueue(registrationCycle = this._screenRegistrationCycle) {
-    const queue = this._screenPrewarmQueue;
-    if (this._screenPrewarmDraining || !queue?.length || !isScreenRegistrationCycleCurrent(registrationCycle)) return;
+    if (!this._screenPrewarmQueue?.length || !isScreenRegistrationCycleCurrent(registrationCycle)) return;
+    const runner = getTitleDwellRunner();
+    if (this._screenPrewarmLaneCycle === registrationCycle) { runner.wake(); return; }
+    this._screenPrewarmLaneCycle = registrationCycle;
     const { screenManager } = registrationCycle;
-    const canDrain = () => isScreenRegistrationCycleCurrent(registrationCycle) && this._canPrewarmScreens(screenManager);
-    if (!canDrain()) return;
-
-    this._screenPrewarmDraining = true;
-    (async () => {
-      try {
-        while (queue.length) {
-          // Even the first optional mount waits until the eligible screen has had a frame.
-          await yieldPresentationFrame();
-          if (!canDrain()) return;
-
-          const id = queue[0];
-          const startedAt = globalThis.performance?.now?.() ?? 0;
-          try { screenManager.prewarm(id); }
-          catch (e) { dedupError('ui.screen-prewarm', '[ui] screen mount prewarm', e); }
-
-          // Give an expensive mount its own slice before forcing hidden layout. If flight
-          // or New Game started in between, keep the cached mount queued for layout later.
-          if ((globalThis.performance?.now?.() ?? 0) - startedAt > 6) await yieldPresentationFrame();
-          if (!canDrain()) return;
-
-          queue.shift();
-          try { screenManager.paintWarm(id); }
-          catch (e) { dedupError('ui.screen-paintwarm', '[ui] screen layout prewarm', e); }
-        }
-      } finally {
-        this._screenPrewarmDraining = false;
-        // A replacement manager may already have registered work while this one yielded.
-        if (!isScreenRegistrationCycleCurrent(registrationCycle)) this._drainScreenPrewarmQueue();
-      }
-    })();
+    runner.registerLane(createScreenPrewarmLane({
+      peek: () => (isScreenRegistrationCycleCurrent(registrationCycle) ? this._screenPrewarmQueue?.[0] ?? null : null),
+      shift: () => { this._screenPrewarmQueue.shift(); },
+      mount: (id) => {
+        try { screenManager.prewarm(id); }
+        catch (e) { dedupError('ui.screen-prewarm', '[ui] screen mount prewarm', e); }
+      },
+      paint: (id) => {
+        try { screenManager.paintWarm(id); }
+        catch (e) { dedupError('ui.screen-paintwarm', '[ui] screen layout prewarm', e); }
+      },
+      canRun: () => isScreenRegistrationCycleCurrent(registrationCycle) && this._canPrewarmScreens(screenManager),
+      mode: () => this.state?.mode,
+    }));
   },
 
   // Push a screen that may still be in a deferred registration wave: retry until it registers or

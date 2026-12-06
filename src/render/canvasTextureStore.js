@@ -104,6 +104,10 @@ function idbPut(db, record) {
 const encodeQueue = []; // oldest first; { record fields..., texture } with blob filled at drain time
 const ENCODE_QUEUE_MAX = 256;
 
+// The title dwell runner idles when nothing is queued, so a queued texture tells it to wake.
+let queuedListener = null;
+export function setCanvasTextureQueuedListener(fn) { queuedListener = typeof fn === 'function' ? fn : null; }
+
 export function persistCanvasTexture(key, texture) {
   const image = texture && texture.image;
   if (!image || typeof image.toBlob !== 'function') return;
@@ -122,6 +126,7 @@ export function persistCanvasTexture(key, texture) {
     texture,
   });
   while (encodeQueue.length > ENCODE_QUEUE_MAX) encodeQueue.shift(); // a store that never opens must not leak
+  if (queuedListener) { try { queuedListener(); } catch { /* a wake never fails a build */ } }
 }
 
 /** How many built textures still wait for their store encode. */
@@ -130,7 +135,7 @@ export function canvasTextureStorePending() {
 }
 
 /**
- * The drain gate for the main.js onUiFrame caller: never while a loading screen is up, and
+ * The drain gate for the title dwell runner's canvas-drain lane (titleDwellLanes.js): never while a loading screen is up, and
  * never in flight; yes on a station/docked screen, in pause, and on the title menu once the
  * title is interactive. `docked` is state.ui.docked — the docked screens pause the sim while
  * mode itself still reads 'flight'.
@@ -144,6 +149,12 @@ export function canvasDrainAllowed(mode, loading, docked = false, titleInteracti
 }
 
 let encodeInFlight = false;
+
+/**
+ * One runner step: encode at most one texture (the encode is async; an encode over budget is
+ * deferred a tick, never split). Pure of the gate; the lane owns canvasDrainAllowed.
+ */
+export function drainStep() { return drainCanvasTextureStoreOne(); }
 
 /**
  * Encode at most one queued texture into the store (one per UI frame from the caller). Does
