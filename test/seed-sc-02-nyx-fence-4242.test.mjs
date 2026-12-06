@@ -12,7 +12,7 @@ import {
   POSTCARD_LANDMARK_RELEASE_URL_BY_ID,
 } from '../src/data/everydaySpaceKitDressing.js';
 import { applySectorAnchors } from '../src/data/sectorAnchors.js';
-import { getWestRegion } from '../src/data/frontierRegions/west.js';
+import { westSectorCards } from '../src/data/frontierRegions/west.js';
 import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
 import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
 import { world } from '../src/systems/world.js';
@@ -74,8 +74,7 @@ function readGlb(releaseUrl) {
 }
 
 test('Nyx false gate is a barred ring on the arrival station, seed 4242', () => {
-  const region = getWestRegion('sector_nyx_march');
-  const sector = applySectorAnchors(region.sector);
+  const sector = applySectorAnchors(westSectorCards().find((c) => c.id === 'sector_nyx_march'));
   const station = sector.stations.find((row) => row.id === 'station_nyx_march');
   assert.ok(station, 'the arrival station is on the merged sector');
   assert.equal(station.pos.x, PIN.x);

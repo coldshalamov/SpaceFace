@@ -1,32 +1,30 @@
-// Focused M2b WEST frontier cluster gate.
-// Pure unit checks over the self-contained pack — no golden edits, no shared wiring.
+// Contract for the M2b WEST frontier region: the region file exports sector data only —
+// no cluster record, no vocabulary mirrors, no danger-math copy. Data is read through the
+// projection helpers (westSectorCards / westGlobalOrigins / westAnchors / westZones).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
-  WEST_FRONTIER_CLUSTER,
   WEST_REGION_IDS,
-  WEST_ORIGIN_CELLS,
-  FROZEN_STORY_SECTOR_IDS,
-  SECTOR_ORIGIN_LATTICE_WU,
-  STATION_TYPES,
-  HAZARD_TYPES,
-  POI_TYPES,
-  ZONE_TYPES,
-  FACTION_IDS,
-  PALETTE_KEYS,
-  listWestRegionIds,
-  getWestRegion,
   westSectorCards,
   westGlobalOrigins,
   westAnchors,
   westZones,
+} from '../src/data/frontierRegions/west.js';
+import { FACTION_META } from '../src/data/factions.js';
+import {
+  HAZARD_TYPES,
+  POI_TYPES,
+  SECTOR_PALETTE_CLASSES,
+  SECTORS,
+  STATION_TYPES,
   dangerTier,
   wealthIndex,
   dangerIndex,
-  WEST_PENDING_STORY_GATE_PATCHES,
-} from '../src/data/frontierRegions/west.js';
+} from '../src/data/sectors.js';
+import { SECTOR_ORIGIN_LATTICE_WU } from '../src/data/sectorCoordinates.js';
+import { ZONE_TYPES } from '../src/data/sectorZones.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const WEST_SRC = join(__dirname, '..', 'src', 'data', 'frontierRegions', 'west.js');
@@ -37,6 +35,13 @@ const ASSIGNED = Object.freeze({
   sector_kepler_scar: { x: -11, y: 7 },
   sector_orcus_shadow: { x: -10, y: 11 },
 });
+
+const STATION_VOCAB = STATION_TYPES;
+const HAZARD_VOCAB = HAZARD_TYPES;
+const POI_VOCAB = POI_TYPES;
+const ZONE_VOCAB = Object.keys(ZONE_TYPES);
+const FACTION_VOCAB = FACTION_META.map((f) => f.id);
+const PALETTE_VOCAB = Object.keys(SECTOR_PALETTE_CLASSES);
 
 function finiteXZ(p) {
   return p && Number.isFinite(p.x) && Number.isFinite(p.z);
@@ -60,41 +65,44 @@ function check(cond, msg) {
   }
 }
 
-// ── Schema envelope ──────────────────────────────────────────────────────────
-check(WEST_FRONTIER_CLUSTER.schema === 'spaceface.frontierCluster.v1', 'schema id');
-check(WEST_FRONTIER_CLUSTER.id === 'frontier_cluster_west', 'cluster id');
-check(WEST_FRONTIER_CLUSTER.cardinal === 'west', 'cardinal');
-check(WEST_FRONTIER_CLUSTER.latticeWu === 4096, 'latticeWu === 4096');
-check(SECTOR_ORIGIN_LATTICE_WU === 4096, 'exported lattice constant');
+// ── Projection helpers (the pack's whole data surface) ───────────────────────
+const cards = westSectorCards();
+const origins = westGlobalOrigins();
+const anchors = westAnchors();
+const zones = westZones();
+check(cards.length === 4, 'westSectorCards length');
+check(Object.keys(origins).length === 4, 'westGlobalOrigins keys');
+check(Object.keys(anchors).length === 4, 'westAnchors keys');
+check(Object.keys(zones).length === 4, 'westZones keys');
 
-// ── Freeze original 10 ───────────────────────────────────────────────────────
-check(FROZEN_STORY_SECTOR_IDS.length === 10, 'freezes exactly 10 story sectors');
-check(WEST_FRONTIER_CLUSTER.freezesStorySectorIds === FROZEN_STORY_SECTOR_IDS, 'cluster freezes same array');
-const frozenSet = new Set(FROZEN_STORY_SECTOR_IDS);
-check(frozenSet.size === 10, 'story ids unique');
+/** Region-shaped view rebuilt from the projection helpers. */
+const regions = WEST_REGION_IDS.map((id) => ({
+  id,
+  sector: cards.find((c) => c.id === id),
+  origin: origins[id],
+  anchors: anchors[id],
+  zones: zones[id],
+}));
+
+// ── Live lattice + story set ─────────────────────────────────────────────────
+check(SECTOR_ORIGIN_LATTICE_WU === 4096, 'live lattice constant');
+const storyIds = new Set(SECTORS.filter((s) => s.charted).map((s) => s.id));
+check(WEST_REGION_IDS.length === 4, 'exactly 4 west regions');
 for (const id of WEST_REGION_IDS) {
-  check(!frozenSet.has(id), `west region must not collide with story: ${id}`);
+  check(!storyIds.has(id), `west region must not collide with story set: ${id}`);
+  check(SECTORS.some((s) => s.id === id), `west region is wired into live SECTORS: ${id}`);
 }
 
 // ── Assigned region / origin cells ───────────────────────────────────────────
-check(WEST_REGION_IDS.length === 4, 'exactly 4 west regions');
-check(listWestRegionIds().length === 4, 'listWestRegionIds length');
-for (const id of Object.keys(ASSIGNED)) {
-  check(WEST_REGION_IDS.includes(id), `assigned id present: ${id}`);
-  const cell = WEST_ORIGIN_CELLS[id];
-  check(cell && cell.x === ASSIGNED[id].x && cell.y === ASSIGNED[id].y, `origin cell ${id}`);
-  const region = getWestRegion(id);
-  check(!!region, `getWestRegion(${id})`);
-  check(region.originCell.x === ASSIGNED[id].x && region.originCell.y === ASSIGNED[id].y, `region.originCell ${id}`);
+for (const region of regions) {
+  const { x, y } = ASSIGNED[region.id];
   check(
-    region.globalOrigin.x === ASSIGNED[id].x * 4096
-      && region.globalOrigin.z === ASSIGNED[id].y * 4096,
-    `globalOrigin lattice for ${id}`,
+    region.sector.position.x === x && region.sector.position.y === y,
+    `sector.position matches origin cell ${region.id}`,
   );
   check(
-    region.sector.position.x === ASSIGNED[id].x
-      && region.sector.position.y === ASSIGNED[id].y,
-    `sector.position matches origin cell ${id}`,
+    region.origin.x === x * 4096 && region.origin.z === y * 4096,
+    `globalOrigin lattice for ${region.id}`,
   );
 }
 
@@ -107,7 +115,7 @@ function claimId(id, kind) {
 }
 
 for (const id of WEST_REGION_IDS) claimId(id, 'sector');
-for (const region of WEST_FRONTIER_CLUSTER.regions) {
+for (const region of regions) {
   for (const st of region.sector.stations || []) claimId(st.id, 'station');
   for (const f of region.sector.fields || []) claimId(f.id, 'field');
   for (const p of region.sector.pois || []) claimId(p.id, 'poi');
@@ -119,15 +127,15 @@ const paletteKeysUsed = new Set();
 const factionKeysUsed = new Set();
 const dangerTiersUsed = new Set();
 
-for (const region of WEST_FRONTIER_CLUSTER.regions) {
+for (const region of regions) {
   const s = region.sector;
   const a = region.anchors;
   check(s.id === region.id, `sector.id matches region ${region.id}`);
   check(Number.isFinite(s.tier) && s.tier >= 0, `tier ${region.id}`);
   check(Number.isFinite(s.security) && s.security >= 0 && s.security <= 1, `security ${region.id}`);
   check(Number.isFinite(s.worldRadius) && s.worldRadius > 0, `worldRadius ${region.id}`);
-  check(FACTION_IDS.includes(s.factionId), `faction vocab ${region.id}`);
-  check(PALETTE_KEYS.includes(s.paletteKey), `paletteKey vocab ${region.id}`);
+  check(FACTION_VOCAB.includes(s.factionId), `faction vocab ${region.id}`);
+  check(PALETTE_VOCAB.includes(s.paletteKey), `paletteKey vocab ${region.id}`);
   check(s.palette && Number.isFinite(s.palette.key), `palette block ${region.id}`);
   check(Array.isArray(s.neighbors) && s.neighbors.length > 0, `neighbors ${region.id}`);
   check(Array.isArray(s.stations) && s.stations.length >= 1, `>=1 station card ${region.id}`);
@@ -142,8 +150,8 @@ for (const region of WEST_FRONTIER_CLUSTER.regions) {
 
   // Station card ↔ anchor join
   for (const st of s.stations) {
-    check(STATION_TYPES.includes(st.type), `station type ${st.id}`);
-    check(FACTION_IDS.includes(st.factionId), `station faction ${st.id}`);
+    check(STATION_VOCAB.includes(st.type), `station type ${st.id}`);
+    check(FACTION_VOCAB.includes(st.factionId), `station faction ${st.id}`);
     const anchor = a.stations.find((x) => x.id === st.id);
     check(!!anchor && hasPos(anchor), `station anchor pos ${st.id}`);
   }
@@ -156,14 +164,14 @@ for (const region of WEST_FRONTIER_CLUSTER.regions) {
 
   // POI card ↔ anchor join
   for (const p of s.pois) {
-    check(POI_TYPES.includes(p.type), `poi type ${p.id}`);
+    check(POI_VOCAB.includes(p.type), `poi type ${p.id}`);
     const anchor = a.pois.find((x) => x.id === p.id);
     check(!!anchor && hasPos(anchor), `poi anchor pos ${p.id}`);
   }
 
   // Hazards use vocab + finite centers
   for (const h of s.hazards || []) {
-    check(HAZARD_TYPES.includes(h.type), `hazard type ${region.id}/${h.type}`);
+    check(HAZARD_VOCAB.includes(h.type), `hazard type ${region.id}/${h.type}`);
     check(finiteXZ(h.center) && Number.isFinite(h.radius) && h.radius > 0, `hazard geom ${region.id}`);
   }
 
@@ -180,14 +188,14 @@ for (const region of WEST_FRONTIER_CLUSTER.regions) {
 
   // Zones
   for (const z of region.zones) {
-    check(ZONE_TYPES.includes(z.type), `zone type ${z.id}`);
-    check(FACTION_IDS.includes(z.factionId), `zone faction ${z.id}`);
+    check(ZONE_VOCAB.includes(z.type), `zone type ${z.id}`);
+    check(FACTION_VOCAB.includes(z.factionId), `zone faction ${z.id}`);
     check(typeof z.name === 'string' && z.name.length > 0, `zone name ${z.id}`);
     check(typeof z.reason === 'string' && z.reason.length > 0, `zone reason ${z.id}`);
     check(finiteXZ(z.center) && Number.isFinite(z.radius) && z.radius > 0, `zone geom ${z.id}`);
   }
 
-  // Danger helpers finite and in range
+  // Live danger helpers finite and in range
   const dt = dangerTier(s);
   const wi = wealthIndex(s);
   const di = dangerIndex(s);
@@ -201,15 +209,15 @@ check(factionKeysUsed.size >= 3, `distinct factions across west (got ${factionKe
 check(paletteKeysUsed.size >= 2, `distinct palettes across west (got ${paletteKeysUsed.size})`);
 check(dangerTiersUsed.size >= 2, `distinct danger tiers across west (got ${dangerTiersUsed.size})`);
 
-// ── Reciprocal internal gates ────────────────────────────────────────────────
+// ── Reciprocal internal gates; story-facing gates are bridges ────────────────
 const westSet = new Set(WEST_REGION_IDS);
-for (const region of WEST_FRONTIER_CLUSTER.regions) {
+for (const region of regions) {
   for (const g of region.anchors.gates) {
     if (!westSet.has(g.to)) {
       check(g.bridge === true, `external gate marked bridge ${region.id}→${g.to}`);
       continue;
     }
-    const other = getWestRegion(g.to);
+    const other = regions.find((r) => r.id === g.to);
     check(!!other, `internal gate target exists ${g.to}`);
     const back = other.anchors.gates.find((x) => x.to === region.id);
     check(!!back && hasPos(back), `reciprocal gate ${g.to}→${region.id}`);
@@ -217,42 +225,20 @@ for (const region of WEST_FRONTIER_CLUSTER.regions) {
   }
 }
 
-// ── Pending story reverse patches (for later integration) ────────────────────
-check(WEST_PENDING_STORY_GATE_PATCHES.length >= 1, 'pending story gate patches present');
-for (const patch of WEST_PENDING_STORY_GATE_PATCHES) {
-  check(frozenSet.has(patch.sectorId), `patch targets frozen story sector ${patch.sectorId}`);
-  check(westSet.has(patch.neighborId), `patch neighbor is west region ${patch.neighborId}`);
-  check(patch.gate && patch.gate.to === patch.neighborId && hasPos(patch.gate), `patch gate geom ${patch.sectorId}`);
-  const frontier = getWestRegion(patch.neighborId);
-  const bridge = frontier.anchors.gates.find((g) => g.to === patch.sectorId && g.bridge);
-  check(!!bridge, `matching bridge gate on frontier ${patch.neighborId}→${patch.sectorId}`);
-}
-
-// ── Projection helpers ───────────────────────────────────────────────────────
-const cards = westSectorCards();
-const origins = westGlobalOrigins();
-const anchors = westAnchors();
-const zones = westZones();
-check(cards.length === 4, 'westSectorCards length');
-check(Object.keys(origins).length === 4, 'westGlobalOrigins keys');
-check(Object.keys(anchors).length === 4, 'westAnchors keys');
-check(Object.keys(zones).length === 4, 'westZones keys');
-for (const id of WEST_REGION_IDS) {
-  check(origins[id].x === ASSIGNED[id].x * 4096, `origins map ${id}`);
-  check(Array.isArray(zones[id]) && zones[id].length >= 1, `zones map ${id}`);
-  check(Array.isArray(anchors[id].gates) && anchors[id].gates.length >= 1, `anchors map gates ${id}`);
-}
-
-// ── Source hygiene: no Math.random, no imports ───────────────────────────────
+// ── Source hygiene: no Math.random; exactly one import (the shared lattice) ──
 const src = readFileSync(WEST_SRC, 'utf8');
 check(!/\bMath\.random\b/.test(src), 'no Math.random in west.js');
-check(!/^import\s/m.test(src), 'no import statements in west.js (self-contained)');
 check(!/\brequire\s*\(/.test(src), 'no require() in west.js');
+const imports = [...src.matchAll(/^import\s.+from\s+'([^']+)';?$/gm)].map((m) => m[1]);
+check(
+  imports.length === 1 && imports[0] === '../../core/coordinates.js',
+  `exactly the shared lattice import allowed (got ${JSON.stringify(imports)})`,
+);
 
 // ── Assert node:assert deep structural smoke ─────────────────────────────────
-assert.equal(WEST_FRONTIER_CLUSTER.regions.length, 4);
+assert.equal(cards.length, 4);
 assert.deepEqual(
-  Object.fromEntries(WEST_REGION_IDS.map((id) => [id, WEST_ORIGIN_CELLS[id]])),
+  Object.fromEntries(cards.map((c) => [c.id, { x: c.position.x, y: c.position.y }])),
   ASSIGNED,
 );
 
@@ -262,14 +248,8 @@ if (failures) {
 }
 console.log('m2b-frontier-west.test: PASS');
 console.log(JSON.stringify({
-  schema: WEST_FRONTIER_CLUSTER.schema,
-  id: WEST_FRONTIER_CLUSTER.id,
-  cardinal: WEST_FRONTIER_CLUSTER.cardinal,
-  latticeWu: WEST_FRONTIER_CLUSTER.latticeWu,
   regionIds: WEST_REGION_IDS,
-  originCells: WEST_ORIGIN_CELLS,
-  freezesStorySectorIds: FROZEN_STORY_SECTOR_IDS.length,
-  pendingStoryGatePatches: WEST_PENDING_STORY_GATE_PATCHES.length,
+  originCells: Object.fromEntries(cards.map((c) => [c.id, { x: c.position.x, y: c.position.y }])),
   factions: [...factionKeysUsed].sort(),
   palettes: [...paletteKeysUsed].sort(),
   dangerTiers: [...dangerTiersUsed].sort((a, b) => a - b),

@@ -12,7 +12,7 @@ import {
   POSTCARD_LANDMARK_RELEASE_URL_BY_ID,
 } from '../src/data/everydaySpaceKitDressing.js';
 import { applySectorAnchors } from '../src/data/sectorAnchors.js';
-import { getWestRegion } from '../src/data/frontierRegions/west.js';
+import { westSectorCards } from '../src/data/frontierRegions/west.js';
 import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
 import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
 import { world } from '../src/systems/world.js';
@@ -77,8 +77,7 @@ function readGlb(releaseUrl) {
 }
 
 test('Orcus plinth is a lamped pillar facing the signal, seed 4242', () => {
-  const region = getWestRegion('sector_orcus_shadow');
-  const sector = applySectorAnchors(region.sector);
+  const sector = applySectorAnchors(westSectorCards().find((c) => c.id === 'sector_orcus_shadow'));
   const poi = sector.pois.find((row) => row.id === 'poi_orcus_plinth');
   assert.ok(poi, 'the plinth is on the merged sector');
   assert.equal(poi.pos.x, PIN.x);

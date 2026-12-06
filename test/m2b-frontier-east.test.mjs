@@ -200,12 +200,17 @@ test('anchor gates are reciprocal; externals target live sectors', () => {
   }
 });
 
-test('source is deterministic pure data (no Math.random, no imports)', () => {
+test('source is deterministic pure data (no Math.random; one shared-constant import)', () => {
   const src = readFileSync(EAST_SRC, 'utf8');
   assert.equal(/Math\.random\s*\(/.test(src), false, 'Math.random forbidden');
   assert.equal(/Date\.now\s*\(/.test(src), false, 'Date.now forbidden');
   assert.equal(/performance\.now\s*\(/.test(src), false, 'performance.now forbidden');
-  assert.equal(/^import\s/m.test(src), false, 'no runtime imports allowed in cluster data');
+  const imports = [...src.matchAll(/^import\s.+from\s+'([^']+)';?$/gm)].map((m) => m[1]);
+  assert.deepEqual(
+    imports,
+    ['../../core/coordinates.js'],
+    'only the shared 4096-lattice constant may be imported',
+  );
   assert.equal(/require\s*\(/.test(src), false, 'no require() allowed');
 });
 

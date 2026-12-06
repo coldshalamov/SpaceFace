@@ -12,8 +12,7 @@
 // Pure data. No non-deterministic RNG. Deterministic IDs only.
 // Gate local XZ use the live bearingGate convention (toward neighbor map node).
 
-/** Lattice spacing (world units) between adjacent map-graph nodes — matches SECTOR_ORIGIN_LATTICE_WU. */
-export const LATTICE_WU = 4096;
+import { FRAME_ORIGIN_QUANTUM_WU as LATTICE_WU } from '../../core/coordinates.js';
 
 /** Stable ordered sector IDs in this cluster (deterministic scan order). */
 export const NORTH_SECTOR_IDS = Object.freeze([

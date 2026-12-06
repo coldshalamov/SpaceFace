@@ -1,10 +1,9 @@
-// M2b SOUTH/EAST frontier cluster — self-contained, canonical-compatible sector records.
+// M2b SOUTH/EAST frontier cluster — canonical-compatible sector records.
 // Additive only: does not mutate the original 10 authored story sectors.
 // Gate positions use the same bearing rule as sectorAnchors.js (GATE_R=0.82 toward neighbor map cell).
-// Pure data. No imports, no Math.random, no runtime deps.
+// Pure data. No Math.random, no runtime deps. One import: the shared 4096-lattice constant.
 
-/** Lattice spacing matching SECTOR_ORIGIN_LATTICE_WU / FRAME_ORIGIN_QUANTUM_WU. */
-export const LATTICE_WU = 4096;
+import { FRAME_ORIGIN_QUANTUM_WU as LATTICE_WU } from '../../core/coordinates.js';
 
 /** SOUTH/EAST M2b region IDs in stable integration order. */
 export const SOUTH_SECTOR_IDS = Object.freeze([

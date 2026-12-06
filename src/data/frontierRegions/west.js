@@ -1,35 +1,14 @@
-// src/data/frontierRegions/west.js — M2b WEST frontier cluster (additive pack).
+// src/data/frontierRegions/west.js — M2b WEST frontier pack (pure sector data).
 //
-// Self-contained pure data for four stable frontier regions. Wired: ./index.js aggregates
-// these records into FRONTIER_SECTORS / FRONTIER_ORIGINS / FRONTIER_ANCHORS /
-// FRONTIER_ZONES, which merge into live SECTORS via sectors.js.
+// Wired: ./index.js aggregates these records into FRONTIER_SECTORS / FRONTIER_ORIGINS /
+// FRONTIER_ANCHORS / FRONTIER_ZONES, which merge into live SECTORS via sectors.js.
 //
 // Contract:
-//   * Deterministic: no unseeded RNG, wall-clock, or runtime deps/imports.
-//   * Additive: freezes the original 10 authored story-sector identities.
+//   * Deterministic: no unseeded RNG, no wall-clock.
 //   * Lattice: globalOrigin = originCell * 4096 (map.x → globalX, map.y → globalZ).
 //   * Canonical-compatible sector cards + local anchors + named zones.
-//   * Reciprocal internal gate descriptors; bridge gates to story graph recorded
-//     with matching reverse patches for later integration only.
-//
-// Schema: spaceface.frontierCluster.v1
 
-/** Documented lattice spacing (world units) — matches sectorCoordinates.SECTOR_ORIGIN_LATTICE_WU. */
-export const SECTOR_ORIGIN_LATTICE_WU = 4096;
-
-/** Original 10 story-region IDs — frozen; this pack must not redefine or collide with them. */
-export const FROZEN_STORY_SECTOR_IDS = Object.freeze([
-  'sector_helios_prime',
-  'sector_ceres_belt',
-  'sector_tethys_junction',
-  'sector_vesta_forge',
-  'sector_pallas_drift',
-  'sector_io_reach',
-  'sector_charon_expanse',
-  'sector_sker_haven',
-  'sector_veil_nebula',
-  'sector_ashfall_reach',
-]);
+import { FRAME_ORIGIN_QUANTUM_WU as LATTICE_WU } from '../../core/coordinates.js';
 
 /** Stable WEST region IDs in deterministic order. */
 export const WEST_REGION_IDS = Object.freeze([
@@ -40,7 +19,7 @@ export const WEST_REGION_IDS = Object.freeze([
 ]);
 
 /** Assigned origin cells (map-graph units). globalX = x * LATTICE, globalZ = y * LATTICE. */
-export const WEST_ORIGIN_CELLS = Object.freeze({
+const WEST_ORIGIN_CELLS = Object.freeze({
   sector_nyx_march: Object.freeze({ x: -9, y: 4 }),
   sector_hyperion_cut: Object.freeze({ x: -7, y: 0 }),
   sector_kepler_scar: Object.freeze({ x: -11, y: 7 }),
@@ -67,31 +46,10 @@ const PALETTE = Object.freeze({
   }),
 });
 
-/** Canonical vocabulary mirrors (for validators; keep in sync with sectors.js / sectorZones.js). */
-export const STATION_TYPES = Object.freeze([
-  'trade_hub', 'refinery', 'mining', 'fab', 'military', 'blackmarket', 'research',
-]);
-export const HAZARD_TYPES = Object.freeze(['dense_asteroid', 'nebula', 'radiation', 'debris']);
-export const POI_TYPES = Object.freeze([
-  'beacon', 'derelict', 'cache', 'colony', 'anomaly', 'wormhole', 'wreck',
-]);
-export const ZONE_TYPES = Object.freeze([
-  'civilian_core', 'trade_lane', 'patrol_corridor', 'border_checkpoint',
-  'refinery_approach', 'mining_belt', 'colony', 'derelict_field', 'outlaw_zone',
-  'radiation_field', 'nebula_fog', 'ambush_lane', 'anomaly_deep',
-]);
-export const FACTION_IDS = Object.freeze([
-  'faction_scn', 'faction_mts', 'faction_dmc', 'faction_reach',
-  'faction_quiet', 'faction_vael', 'faction_free', 'faction_choir', 'faction_helix',
-  // Orcus Shadow's outpost is the Archive's (sector, station and zone all say so).
-  'faction_archive',
-]);
-export const PALETTE_KEYS = Object.freeze(['core', 'belt', 'fringe', 'anomaly']);
-
 function cellOrigin(cell) {
   return Object.freeze({
-    x: cell.x * SECTOR_ORIGIN_LATTICE_WU,
-    z: cell.y * SECTOR_ORIGIN_LATTICE_WU,
+    x: cell.x * LATTICE_WU,
+    z: cell.y * LATTICE_WU,
   });
 }
 
@@ -792,81 +750,16 @@ const REGION_ORCUS = freezeRegion({
   ],
 });
 
-/**
- * Pending reverse gate patches for story sectors (NOT applied by this pack).
- * Positions from the same GATE_R=0.82 bearing math so later canonical integration
- * can add reciprocal edges without inventing new geometry.
- */
-export const WEST_PENDING_STORY_GATE_PATCHES = Object.freeze([
-  Object.freeze({
-    sectorId: 'sector_ceres_belt',
-    neighborId: 'sector_hyperion_cut',
-    gate: Object.freeze({ to: 'sector_hyperion_cut', pos: Object.freeze({ x: -3080, z: -1540 }) }),
-  }),
-  Object.freeze({
-    sectorId: 'sector_pallas_drift',
-    neighborId: 'sector_nyx_march',
-    gate: Object.freeze({ to: 'sector_nyx_march', pos: Object.freeze({ x: -3580, z: -895 }) }),
-  }),
-  Object.freeze({
-    sectorId: 'sector_sker_haven',
-    neighborId: 'sector_kepler_scar',
-    gate: Object.freeze({ to: 'sector_kepler_scar', pos: Object.freeze({ x: -3978, z: -994 }) }),
-  }),
-]);
+// ── Region records (ordered, deterministic) ─────────────────────────────────
 
-/** Ordered region records (deterministic). */
-export const WEST_REGIONS = Object.freeze([
+const WEST_REGIONS = Object.freeze([
   REGION_HYPERION,
   REGION_NYX,
   REGION_KEPLER,
   REGION_ORCUS,
 ]);
 
-/** Lookup map by sector id. */
-export const WEST_REGIONS_BY_ID = Object.freeze(
-  Object.fromEntries(WEST_REGIONS.map((r) => [r.id, r])),
-);
-
-/**
- * Self-contained WEST frontier cluster export.
- * @type {Readonly<{
- *   schema: string,
- *   id: string,
- *   cardinal: string,
- *   latticeWu: number,
- *   freezesStorySectorIds: ReadonlyArray<string>,
- *   regionIds: ReadonlyArray<string>,
- *   originCells: Readonly<Record<string,{x:number,y:number}>>,
- *   regions: ReadonlyArray<object>,
- *   regionsById: Readonly<Record<string,object>>,
- *   pendingStoryGatePatches: ReadonlyArray<object>,
- * }>}
- */
-export const WEST_FRONTIER_CLUSTER = Object.freeze({
-  schema: 'spaceface.frontierCluster.v1',
-  id: 'frontier_cluster_west',
-  cardinal: 'west',
-  latticeWu: SECTOR_ORIGIN_LATTICE_WU,
-  freezesStorySectorIds: FROZEN_STORY_SECTOR_IDS,
-  regionIds: WEST_REGION_IDS,
-  originCells: WEST_ORIGIN_CELLS,
-  regions: WEST_REGIONS,
-  regionsById: WEST_REGIONS_BY_ID,
-  pendingStoryGatePatches: WEST_PENDING_STORY_GATE_PATCHES,
-});
-
-// ── Projection helpers (pure; for later canonical integration / tests) ──────
-
-/** @returns {string[]} */
-export function listWestRegionIds() {
-  return WEST_REGION_IDS.slice();
-}
-
-/** @param {string} sectorId */
-export function getWestRegion(sectorId) {
-  return WEST_REGIONS_BY_ID[sectorId] || null;
-}
+// ── Projection helpers (pure; consumed by ./index.js and tests) ─────────────
 
 /** Sector cards in canonical SECTORS shape (pre-anchor-merge fields + neighbors). */
 export function westSectorCards() {
@@ -906,22 +799,3 @@ export function westZones() {
   }
   return out;
 }
-
-// Security helpers — same pure math as sectors.js / ARCHITECTURE §0.8.
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
-
-export function dangerTier(sector) {
-  return clamp(Math.round((1 - sector.security) * 5), 0, 5);
-}
-
-export function wealthIndex(sector) {
-  const tier = sector.tier;
-  return clamp(0.3 + 0.16 * tier + 0.10 * (1 - sector.security), 0.3, 1.6);
-}
-
-export function dangerIndex(sector) {
-  const tier = sector.tier;
-  return clamp(0.05 + 0.22 * tier + 0.25 * (1 - sector.security), 0, 1.0);
-}
-
-export default WEST_FRONTIER_CLUSTER;

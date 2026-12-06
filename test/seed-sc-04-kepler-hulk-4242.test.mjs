@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { applySectorAnchors } from '../src/data/sectorAnchors.js';
-import { getWestRegion } from '../src/data/frontierRegions/west.js';
+import { westSectorCards } from '../src/data/frontierRegions/west.js';
 import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
 import { world } from '../src/systems/world.js';
 
@@ -42,8 +42,7 @@ function materialize(sector) {
 }
 
 test('Kepler flight deck draws the upturned liner bow beside the bazaar, seed 4242', () => {
-  const region = getWestRegion('sector_kepler_scar');
-  const sector = applySectorAnchors(region.sector);
+  const sector = applySectorAnchors(westSectorCards().find((c) => c.id === 'sector_kepler_scar'));
   const poi = sector.pois.find((row) => row.id === 'poi_kepler_hulk');
   assert.ok(poi, 'the flight deck is on the merged sector');
   assert.equal(poi.pos.x, PIN.x);

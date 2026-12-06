@@ -12,7 +12,7 @@ import {
   POSTCARD_LANDMARK_RELEASE_URL_BY_ID,
 } from '../src/data/everydaySpaceKitDressing.js';
 import { applySectorAnchors } from '../src/data/sectorAnchors.js';
-import { getWestRegion } from '../src/data/frontierRegions/west.js';
+import { westSectorCards } from '../src/data/frontierRegions/west.js';
 import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
 import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
 import { world } from '../src/systems/world.js';
@@ -73,8 +73,7 @@ function readGlb(releaseUrl) {
 }
 
 test('Hyperion caved shaft is a hollow bore with a fallen mast, seed 4242', () => {
-  const region = getWestRegion('sector_hyperion_cut');
-  const sector = applySectorAnchors(region.sector);
+  const sector = applySectorAnchors(westSectorCards().find((c) => c.id === 'sector_hyperion_cut'));
   const poi = sector.pois.find((row) => row.id === 'poi_hyperion_driller');
   assert.ok(poi, 'the shaft is on the merged sector');
   assert.equal(poi.pos.x, PIN.x);
