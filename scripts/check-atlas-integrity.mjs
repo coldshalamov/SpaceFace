@@ -27,13 +27,6 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { buildAtlasIndex, ATLAS_NODE_KINDS, gateNodeId } from '../src/core/atlasIndex.js';
-import {
-  resolveAtlasProxy,
-  resolveEdgeProxy,
-  authoredAssetForNode,
-  MAP_PROXY_TRIANGLE_CAP,
-  PROXY_TIER,
-} from '../src/core/atlasProxy.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { zonesForSector, ZONE_TYPES } from '../src/data/sectorZones.js';
 import { FACTION_META } from '../src/data/factions.js';
@@ -47,8 +40,6 @@ import {
 } from '../src/data/sectorCoordinates.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const MANIFEST_PATH = resolve(ROOT, 'assets/ships/parts/parts_manifest.json');
-const PLACES_DIR = resolve(ROOT, 'assets/ships/parts/places');
 const REGISTRATION_DOC = resolve(ROOT, 'src/data/PLACE_REGISTRATION.md');
 
 /**
@@ -79,25 +70,8 @@ export function withinAtlasRoundTripPrecision({ local, global, back, origin }) {
     && Math.abs(back.z - local.z) <= zTolerance;
 }
 
-function loadManifest() {
-  if (!existsSync(MANIFEST_PATH)) return null;
-  try {
-    return JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'));
-  } catch {
-    return null;
-  }
-}
-
 function hasXZ(p) {
   return !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
-}
-
-/** Compact "tier=count" summary so the gate prints WHERE places are landing, not just that they did.
- *  A sudden swing toward the glyph tier means content is arriving without geometry — worth seeing. */
-function tierCensus(proxies) {
-  const counts = new Map();
-  for (const proxy of proxies.values()) counts.set(proxy.tier, (counts.get(proxy.tier) || 0) + 1);
-  return [...counts.entries()].sort().map(([tier, n]) => `${tier}=${n}`).join(' ');
 }
 
 /**
@@ -337,8 +311,6 @@ export function checkAtlasIntegrity(sources = null) {
   // and can be routed to. These are the assertions that make "there is one obvious path to add a
   // place" a fact rather than a promise.
 
-  const manifest = loadManifest();
-
   // Two of the assertions below cross-reference OTHER live catalogues (the mission tables, the
   // registration guide) against this atlas. Those cross-references are meaningless when the caller
   // injected synthetic sources: a two-sector fixture legitimately does not contain the real game's
@@ -371,151 +343,7 @@ export function checkAtlasIntegrity(sources = null) {
     details: missingFromAtlas,
   });
 
-  // 11. Every node has a safe map representation AND an accessible label. A place that charts but
-  //     cannot be spoken is not finished — the map is a primary surface, not a decoration.
-  const noRepresentation = [];
-  const proxies = new Map();
-  for (const node of atlas.nodes) {
-    let proxy = null;
-    try {
-      proxy = resolveAtlasProxy(node, { manifest });
-    } catch (err) {
-      noRepresentation.push(`${node.id}: proxy resolution threw — ${err && err.message}`);
-      continue;
-    }
-    if (!proxy) { noRepresentation.push(`${node.id}: no proxy descriptor returned`); continue; }
-    proxies.set(node.id, proxy);
-    if (!proxy.label || !String(proxy.label).trim()) noRepresentation.push(`${node.id}: empty map label`);
-    if (!proxy.accessibleText || !String(proxy.accessibleText).trim()) {
-      noRepresentation.push(`${node.id}: empty accessible description`);
-    }
-    if (!proxy.glyph) noRepresentation.push(`${node.id}: no fallback glyph`);
-    if (!Object.values(PROXY_TIER).includes(proxy.tier)) {
-      noRepresentation.push(`${node.id}: unknown proxy tier '${proxy.tier}'`);
-    }
-    if (!proxy.inspector || !proxy.inspector.length) {
-      noRepresentation.push(`${node.id}: no inspector fields — nothing to show on selection`);
-    }
-  }
-  checks.push({
-    name: 'everyNodeHasMapRepresentation',
-    pass: noRepresentation.length === 0,
-    actual: `${proxies.size} proxies resolved`,
-    details: noRepresentation,
-  });
-
-  // 12. THE LOAD-BEARING ONE. No node may be unrepresentable without bespoke art. If this ever
-  //     fails, adding ordinary content has silently become "commission a hologram first", which is
-  //     the single failure mode the proxy tiers exist to prevent.
-  const needsBespoke = [];
-  for (const [id, proxy] of proxies) {
-    const representable = proxy.tier === PROXY_TIER.PROCEDURAL
-      || proxy.tier === PROXY_TIER.GLYPH
-      || (proxy.tier === PROXY_TIER.GLB_DERIVED && proxy.budget && proxy.budget.verified);
-    if (!representable) needsBespoke.push(`${id}: tier ${proxy.tier} without a usable fallback`);
-  }
-  checks.push({
-    name: 'noPlaceRequiresBespokeArt',
-    pass: needsBespoke.length === 0,
-    actual: tierCensus(proxies),
-    details: needsBespoke,
-  });
-
-  // 13. Proxy source assets are AVAILABLE: listed in the manifest and present on disk.
-  //
-  //     Scope is deliberate. Availability is unambiguous — an authored `archetypeGlb` naming an
-  //     asset that does not exist is always a bug, and it fails here. WEIGHT is not this gate's
-  //     ruling to make: `scripts/check-parts-manifest.mjs` already owns asset budgets, classifies
-  //     by the authored `budgetClass` field (not by a tris heuristic), and deliberately reports
-  //     byte-profile overruns via `diagnose` rather than failing on them. Nine shipped station
-  //     assets are over the part byte profile today by that reckoning. Re-litigating their weight
-  //     here with a stricter rule would fail the atlas gate for a decision the asset pipeline has
-  //     already made — so overweight sources are REPORTED with their numbers and the ruling stays
-  //     where it belongs. What this gate does own fail-closed is the size of the DERIVED proxy,
-  //     asserted against MAP_PROXY_TRIANGLE_CAP in check 14.
-  const assetProblems = [];
-  const heavySources = [];
-  const budgets = (manifest && manifest.budgets) || null;
-  if (!manifest) {
-    assetProblems.push(`parts_manifest.json missing or unparseable at ${MANIFEST_PATH}`);
-  } else {
-    for (const node of atlas.nodes) {
-      const assetId = authoredAssetForNode(node.id);
-      if (!assetId) continue;
-      const entry = (manifest.parts || []).find((p) => p && p.id === assetId);
-      if (!entry) {
-        assetProblems.push(`${node.id}: authored asset '${assetId}' is not listed in parts_manifest.json`
-          + ' — add it to the manifest or correct the archetypeGlb/landmarkGlb id');
-        continue;
-      }
-      const file = resolve(ROOT, 'assets/ships/parts', entry.file || '');
-      if (!existsSync(file)) {
-        assetProblems.push(`${node.id}: asset '${assetId}' listed as ${entry.file} but the file is missing on disk`);
-      }
-      if (budgets) {
-        // Same classifier the manifest gate uses: the authored budgetClass field.
-        const landmark = entry.budgetClass === 'landmark';
-        const byteCap = landmark ? budgets.maxBytesPerLandmark : budgets.maxBytesPerPart;
-        if (Number.isFinite(byteCap) && Number.isFinite(entry.bytes) && entry.bytes > byteCap) {
-          heavySources.push(`${assetId} (${(entry.bytes / 1e6).toFixed(1)} MB > ${(byteCap / 1e6).toFixed(0)} MB `
-            + `${landmark ? 'landmark' : 'part'} profile) — source art only; the map proxy is decimated`);
-        }
-      }
-    }
-  }
-  checks.push({ name: 'proxyAssetsAvailable', pass: assetProblems.length === 0, details: assetProblems });
-
-  // 14. Every map proxy stays under its global ceiling, and an asset-derived proxy also stays
-  //     below the exact authored source it summarizes. A global cap may be higher than a small
-  //     source, while that source's 1/8 proxy still costs fewer triangles than the object.
-  //     Compare authoredAssetForNode sources (the same association check 13 uses), not every
-  //     `category: "places"` row; everyday-space scatter props are not atlas proxy sources.
-  const budgetProblems = [];
-  for (const [id, proxy] of proxies) {
-    const tris = proxy.budget && Number.isFinite(proxy.budget.triangles) ? proxy.budget.triangles : 0;
-    if (tris > MAP_PROXY_TRIANGLE_CAP) {
-      budgetProblems.push(`${id}: proxy budget ${tris} tris exceeds MAP_PROXY_TRIANGLE_CAP ${MAP_PROXY_TRIANGLE_CAP}`);
-    }
-    const sourceTris = proxy.source && proxy.source.sourceTriangles;
-    if (proxy.tier === PROXY_TIER.GLB_DERIVED && Number.isFinite(sourceTris) && tris >= sourceTris) {
-      budgetProblems.push(`${id}: GLB-derived proxy budget ${tris} tris is not below its source ${proxy.source.assetId} (${sourceTris} tris)`);
-    }
-  }
-  checks.push({
-    name: 'proxyBudgetsWithinCap',
-    pass: budgetProblems.length === 0,
-    actual: `cap ${MAP_PROXY_TRIANGLE_CAP} tris`,
-    details: budgetProblems,
-  });
-
-  // 15. Proxy generation actually builds. A descriptor that names geometry it cannot produce is the
-  //     "generated-proxy build failure" case, and it must fail here rather than as an empty chart.
-  const buildFailures = [];
-  for (const [id, proxy] of proxies) {
-    if (proxy.tier !== PROXY_TIER.PROCEDURAL) continue;
-    const g = proxy.geometry;
-    if (!g) { buildFailures.push(`${id}: procedural proxy produced no geometry`); continue; }
-    if (!g.segments || !g.vertices || g.vertices.length < 4) {
-      buildFailures.push(`${id}: degenerate proxy geometry (segments=${g.segments}, verts=${g.vertices ? g.vertices.length : 0})`);
-      continue;
-    }
-    if (g.vertices.length !== g.segments * 2) {
-      buildFailures.push(`${id}: vertex count ${g.vertices.length} disagrees with segments ${g.segments}`);
-    }
-    if (g.vertices.some((v) => !Number.isFinite(v))) {
-      buildFailures.push(`${id}: proxy geometry contains a non-finite coordinate`);
-    }
-  }
-  for (const edge of atlas.edges) {
-    const proxy = resolveEdgeProxy(edge, atlas);
-    if (!proxy) { buildFailures.push(`${edge.id}: edge proxy returned null`); continue; }
-    if (!proxy.accessibleText || !proxy.accessibleText.trim()) {
-      buildFailures.push(`${edge.id}: edge proxy has no accessible description`);
-    }
-  }
-  checks.push({ name: 'proxyGeometryBuilds', pass: buildFailures.length === 0, details: buildFailures });
-
-  // 16. Authored references resolve: faction, service, zone type, and discovery rule. An unknown
+  // 11. Authored references resolve: faction, service, zone type, and discovery rule. An unknown
   //     value here is a typo that would otherwise degrade silently into "no authority", "a service
   //     nobody offers", or "a gate that never opens".
   const badRefs = [];
@@ -554,7 +382,7 @@ export function checkAtlasIntegrity(sources = null) {
   }
   checks.push({ name: 'authoredReferencesResolve', pass: badRefs.length === 0, details: badRefs });
 
-  // 17. Mission destinations resolve to real atlas nodes. A mission that routes to an id the chart
+  // 12. Mission destinations resolve to real atlas nodes. A mission that routes to an id the chart
   //     has never heard of is the "destination lacking arrival metadata" failure: the objective
   //     exists, the marker does not, and the player is told to fly to nowhere.
   if (!liveAuthoredData) {
@@ -578,9 +406,9 @@ export function checkAtlasIntegrity(sources = null) {
     });
   }
 
-  // 18. The registration doc's worked example still validates. This is what stops the guide rotting:
-  //     the doc names a real id, and the gate proves that id is still a live, charted, representable
-  //     place. A doc whose example no longer exists is worse than no doc.
+  // 13. The registration doc's worked example still validates. This is what stops the guide rotting:
+  //     the doc names a real id, and the gate proves that id is still a live, charted place with a
+  //     surveyed position. A doc whose example no longer exists is worse than no doc.
   const docProblems = [];
   const exampleId = readDocExampleId();
   if (!liveAuthoredData) {
@@ -593,8 +421,6 @@ export function checkAtlasIntegrity(sources = null) {
       if (!node) {
         docProblems.push(`documentation example '${exampleId}' no longer exists in the atlas`);
       } else {
-        const proxy = proxies.get(exampleId);
-        if (!proxy) docProblems.push(`documentation example '${exampleId}' has no map representation`);
         if (!node.hasPosition) docProblems.push(`documentation example '${exampleId}' has no surveyed position`);
       }
     }
@@ -623,10 +449,6 @@ export function checkAtlasIntegrity(sources = null) {
   if (!nonReciprocal.length) findings.push('non-reciprocal gates: none');
   for (const place of unanchored) findings.push(`unanchored place (modelled with globalPos=null): ${place}`);
   if (!unanchored.length) findings.push('unanchored places: none — every authored place has a position');
-
-  const uniqueHeavy = [...new Set(heavySources)].sort();
-  for (const heavy of uniqueHeavy) findings.push(`overweight proxy source: ${heavy}`);
-  if (!uniqueHeavy.length) findings.push('overweight proxy sources: none');
 
   const pass = checks.every((c) => c.pass);
   return { pass, checks, findings, atlas, counts, fence, reciprocalCount: reciprocal.length };

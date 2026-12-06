@@ -91,7 +91,6 @@ is already wired — the Atlas derives from `SECTORS` and `SECTOR_ZONES` and nee
 ```
 npm run check:atlas-integrity     # did it arrive, is it representable, does it resolve
 npm run check:map-frames          # did it land in the right coordinate frame
-npm run check:atlas-place-path    # can a player see, select, route to and save it
 ```
 
 ---
@@ -99,26 +98,8 @@ npm run check:atlas-place-path    # can a player see, select, route to and save 
 ## Art: your place does not need any
 
 **This is the rule that matters most, so it is stated plainly: adding ordinary content must never be
-gated on an artist first modelling something for it.**
-
-`src/core/atlasProxy.js` resolves every place to the cheapest representation that carries its
-meaning, cheapest first:
-
-| Tier | When | Cost |
-|---|---|---|
-| `glb-derived` | The place already ships gameplay art (`archetypeGlb` / `landmarkGlb`) | Reuses an existing asset; the pipeline decimates it. No new asset. |
-| `procedural` | The place has authored geometry — a radius, a ring, a chord | Parametric, generated at runtime. **Free.** |
-| `glyph` | Neither of the above, or no surveyed position | A standardized glyph plus accessible text. Cannot fail. |
-
-The last tier cannot fail, so a place authored five minutes ago with no art at all still charts,
-still labels, still reads to a screen reader, and still inspects. The gate asserts this directly
-(`noPlaceRequiresBespokeArt`): if that check ever fails, ordinary content has silently become
-"commission a hologram first".
-
-**Never load full gameplay art to draw a distant marker.** A station GLB is several megabytes because
-it must read as architecture from 200 WU. At chart range it is a dot. Proxies are capped at
-`MAP_PROXY_TRIANGLE_CAP` (512 triangles), which the gate re-derives every run to confirm it stays
-below the cheapest shipped `places/` asset.
+gated on an artist first modelling something for it.** A place with no authored art is shown by the map's own
+glyph, so a place authored five minutes ago with no art at all still charts.
 
 Bespoke Blender work is an **earned upgrade** for places carrying narrative weight, never an entry
 requirement. Authoring one: `node scripts/author-place-archetype.mjs <place_id>` (see
@@ -142,15 +123,11 @@ actually want ships there.
 | `nodeSectorResolves` | The place names a sector with no frozen origin | Add the origin to `sectorCoordinates.js`, or fix the sector id |
 | `anchorRoundTrip` / `globalPositionMatchesAuthored` | The local→global→local conversion is lossy | Almost always a global coordinate written into a sector-local field |
 | `zonesInsideSector` | A zone centre is outside its sector's `worldRadius` | It is authored in the wrong frame, or genuinely too far out |
-| `everyNodeHasMapRepresentation` | No label, no accessible text, or no inspector rows | Give the record a `name` |
-| `noPlaceRequiresBespokeArt` | A place is unrepresentable without art | A proxy tier regressed — this is an engine bug, not a content bug |
-| `proxyAssetsAvailable` | `archetypeGlb` names an asset not in the manifest or not on disk | Fix the id, or add the asset to `parts_manifest.json` |
-| `proxyBudgetsWithinCap` | A derived proxy exceeds the triangle cap | Lower the decimation target |
 | `authoredReferencesResolve` | Unknown faction, service, zone type, or `gatedBy` rule | Typo, or a genuinely new value that must be added to its vocabulary |
 | `missionDestinationsResolve` | A mission routes to an id the chart has never heard of | The destination was renamed or never charted |
 | `docExampleValidates` | **This document's worked example stopped validating** | The example below was deleted or broken — fix it or repoint the marker |
 
-Report-only findings (non-reciprocal gates, unanchored places, overweight proxy sources) print but do
+Report-only findings (non-reciprocal gates, unanchored places) print but do
 not fail. They are judgement calls for a human, not defects — a one-way wormhole is authored on
 purpose. Asset *weight* is ruled on by `scripts/check-parts-manifest.mjs`, not here.
 

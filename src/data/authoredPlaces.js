@@ -43,7 +43,7 @@
  *    ordinary map-visible place must not have to justify itself to the simulation to exist.
  *
  *  * NO bespoke asset. There is no hand-authored hologram for this place and there must not need to
- *    be one — `src/core/atlasProxy.js` resolves it to a parametric procedural disc. This is the
+ *    be one — the map shows it by its own glyph. This is the
  *    single most important property the worked example demonstrates: adding ordinary content must
  *    never be gated on an artist first modelling it.
  *

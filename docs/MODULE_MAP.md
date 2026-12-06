@@ -29,7 +29,7 @@
 | `src/matter/` | `src/matter/aggregateCapture.js` | The merge step of a capture, shared by Gyre Snare and the Pull collector (packet 05: "extract only the reusable pure calculations/transaction seam that the two owners actually need"). | `src/matter/aggregateCapture.js` |
 | `src/missions/` | `src/systems/missions.js` | Helpers for registered `src/systems/missions.js`. Not a tick. | `src/missions/AGENTS.md` |
 | `src/nemesis/` | `src/systems/nemesis.js` | Schema and inference for `state.nemesis`. | `src/nemesis/AGENTS.md` |
-| `src/observability/` | `src/observability/sessionObserver.js` | Opt-in recorder and a pure session report. | `src/observability/AGENTS.md` |
+| `src/observability/` | `src/observability/sessionReport.js` | A pure session report and its samplers. | `src/observability/AGENTS.md` |
 | `src/onboarding/` | `src/systems/onboarding.js` | Pure first-hour predicates. | `src/onboarding/AGENTS.md` |
 | `src/physicalCargo/` | `src/physicalCargo/breakaway/captureKernel.js` | BREAKAWAY — the capture-fork mechanical kernel, promoted from the BREAKAWAY implementation packet. WHAT THIS IS: a tiny fixed-tick state machine for ONE load entering ONE receiving fork. | `src/physicalCargo/breakaway/captureKernel.js` |
 | `src/presentation/` | `src/systems/presentationOrchestrator.js` | Pure cue data and classifiers. Not a registered system. | `src/presentation/AGENTS.md` |

@@ -382,8 +382,8 @@ seconds, screen depths, hull lengths, and fractions of cruise/hull. Select the a
 through the existing runner's `scenarioIds` seam; the whole fun-bench matrix is not a tuning loop.
 Treat those values as observations and design bounds, not a numerical certificate of fun.
 
-The existing [`session observer`](../src/observability/sessionObserver.js) is an opt-in recorder:
-callers invoke its input/sim/event/render hooks and drain its buffer. It can record applied input,
+The observatory samplers in `src/observability/sessionSamplers.js` are pure reads:
+no RNG, no bus events, no wall time. It can record applied input,
 state samples, tick/time-stamped events, asset exposure, and frame samples; it does not automatically
 observe every live route. Use relevant causal events alongside the changed-owner readout and name
 missing hook/coverage gaps. A motion sample is not evidence that a player understood a cue.
