@@ -12,7 +12,8 @@ import { LAST_SHIFT, lastShiftBodyKey } from '../src/data/lastShift.js';
 import { packagedPropSpec, lastShiftRecorderPackagedPropSpec, installVisualOverrides,
   setBoundaryStandInResolver, materializeBoundaryResolvingMarker,
   detachBoundaryResolvingMarker } from '../src/render/visualOverrides.js';
-import { saveEnvelopeSectorStubs } from '../src/render/saveEnvelopeSectorWarm.js';
+import { levelStackFor } from '../src/render/contentManifest.js';
+import { resolveSectorCastItemLoadSpec } from '../src/render/sectorArchetypeBank.js';
 import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { prepareRenderPackageBlueprint, loadAuthoredRenderPackagePilot } from '../src/render/assetLoader.js';
@@ -121,19 +122,15 @@ test('original recorder selects static pod; spoof/conflict/unrelated identities 
   const restored = original(); restored.id++; assert.equal(lastShiftRecorderPackagedPropSpec(restored), spec);
 });
 
-test('save warm is decode-only and converges with live recorder URL::pod, without reviving terminal records', () => {
-  for (const status of [undefined, 'present', 'towed', 'destroyed', 'salvaged', 'returned']) {
-    const data = { world: { currentSectorId: LAST_SHIFT.sectorId, lastShift: { bodies: { recorder: { status } } } } };
-    const before = JSON.stringify(data);
-    const stubs = saveEnvelopeSectorStubs(data).placeStubs.filter(e => e.data?.packagedPropFile === 'wholeships/thimble_recorder.glb');
-    assert.equal(stubs.length, ['destroyed', 'salvaged', 'returned'].includes(status) ? 0 : 1);
-    assert.equal(JSON.stringify(data), before);
-    if (stubs.length) {
-      assert.equal(stubs[0].type, 'prop'); assert.equal(stubs[0].data.persistenceOwner, undefined);
-      assert.equal(packagedPropSpec(stubs[0]).file, packagedPropSpec(original()).file);
-      assert.equal(packagedPropSpec(stubs[0]).slot, 'pod');
-    }
-  }
+test('the recorder is a closed row of its own sector, so a jump or Continue decodes it ahead of arrival', () => {
+  const stack = levelStackFor({ mode: 'adventure', sectorId: LAST_SHIFT.sectorId, presetId: 'high' });
+  const files = stack.flatMap((level) => level.files);
+  assert.ok(files.includes('wholeships/thimble_recorder.glb'), 'the recorder file is in the sector stack');
+  const spec = resolveSectorCastItemLoadSpec('wholeships/thimble_recorder.glb');
+  assert.equal(spec.slot, 'pod', 'the loader decodes the same slot the live recorder mounts');
+  assert.equal(spec.url, SOURCE, 'and the same URL');
+  const other = levelStackFor({ mode: 'adventure', sectorId: 'sector_helios_prime', presetId: 'high' }).flatMap((level) => level.files);
+  assert.ok(!other.includes('wholeships/thimble_recorder.glb'), 'other sectors do not pay for it');
 });
 
 test('actual compiled recorder marker, commit, package identity and residency retain the conservative planar fit', async () => {

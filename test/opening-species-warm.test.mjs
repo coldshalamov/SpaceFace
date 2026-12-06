@@ -40,7 +40,7 @@ const {
 const { installVisualOverrides } = await import('../src/render/visualOverrides.js');
 const { makeRescueCastSpecs } = await import('../src/onboarding/rescueOpening.js');
 const { render: renderSystem, warmHullFilesForSpecs, disposeRendererOwnedResources } = await import('../src/render/renderer.js');
-const { scriptedOnboardingRosterRows } = await import('../src/render/saveEnvelopeSectorWarm.js');
+const { scriptedOnboardingRosterRows } = await import('../src/render/scriptedOnboardingRoster.js');
 const { authoredPrewarmRequestsForEntities } = await import('../src/render/partsLibrary.js');
 const { SURVIVAL_ARENAS } = await import('../src/data/survivalArenas.js');
 const { planArenaInstall, SURVIVAL_ARENA_PHASES } = await import('../src/systems/survivalArena.js');
@@ -327,7 +327,7 @@ test('ordinary opening keeps its live/embark hull set and releases the warm afte
   const embarkStart = RENDERER_SOURCE.indexOf('_prefetchEmbarkVisuals(payload)');
   const embarkEnd = RENDERER_SOURCE.indexOf('_admitSurvivalRosterPrewarm(payload, options = {})', embarkStart);
   const embark = RENDERER_SOURCE.slice(embarkStart, embarkEnd);
-  assert.doesNotMatch(embark, /saveEnvelopeSectorStubs|saveEnvelopeFullExtrasStubs/);
+  assert.doesNotMatch(embark, /saveEnvelope|sectorLoadRequests|loadSector/);
 
   const helperStart = RENDERER_SOURCE.indexOf('function openingWarmHullFilesForState(state)');
   const beginDef = RENDERER_SOURCE.indexOf('_beginCrucibleBoundedRosterWarm(options = {})');

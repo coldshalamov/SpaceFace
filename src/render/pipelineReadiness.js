@@ -1923,7 +1923,7 @@ export async function waitForCurrentRenderPipelines(state) {
   }
 
   // The live-sector cook (programs + buffers) belongs in
-  // prepareLiveSectorBeforeFlight / prepareLiveSectorAfterJump. A second
+  // prepareLiveSectorBeforeFlight / runArrivalMaterialization. A second
   // cookLiveSceneGpu here 1x1s the whole scene (skipBuffers defaults off).
   // On F9 that re-uploaded the previous flight's VFX/hulls and TDR'd Intel
   // during gpu-resources. Dummy catalog prewarm is not this step.

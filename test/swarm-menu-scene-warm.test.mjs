@@ -373,11 +373,9 @@ test('the scene cohort warms the same rows the first cook pays', () => {
   const endDef = RENDERER_SOURCE.indexOf('/**', beginDef + 1);
   const runBlock = RENDERER_SOURCE.slice(beginDef, endDef);
   assert.ok(beginDef > 0);
-  // Sector recipe: same save-envelope enumeration → same authored prewarm request lane →
-  // decode + instantiate + compile under the canonical keys live boundaries use.
-  assert.match(runBlock, /saveEnvelopeSectorStubs\(\{/);
-  assert.match(runBlock, /currentSectorId: sectorId/);
-  assert.match(runBlock, /authoredPrewarmRequestsForEntities\(entities, \{/);
+  // Sector recipe: the loader's closed stack for the arena's sector → decode + instantiate +
+  // compile under the canonical keys live boundaries use.
+  assert.match(runBlock, /sectorLoadRequests\(sectorId\)/);
   assert.match(runBlock, /loadAuthoredPart\(request\.url, \{/);
   assert.match(runBlock, /instantiatePackagedPrimitives\(record, holder\)/);
   assert.match(runBlock, /canonicalizeObjectSurfaceProgramKeys\(holder\)/);

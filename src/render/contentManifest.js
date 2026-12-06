@@ -49,6 +49,7 @@ import { SHIPS } from '../data/ships.js';
 import { TRAFFIC_ROLES, CERES_ACTIVITY_CAST } from '../data/trafficPresentationReads.js';
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../data/wreckAftermathDressing.js';
+import { LAST_SHIFT } from '../data/lastShift.js';
 
 export const CONTENT_MANIFEST_SCHEMA = 1;
 
@@ -450,6 +451,15 @@ registerManifestSource('adventure.encounters', () => {
     return ids.map((id) => makeRow({ family: 'sector-ambient', id: `encounter:${id}`, tier: 'sector', level, files: enemyHullFiles(id) }));
   });
 });
+
+// The Last Shift recorder is the one authored story prop the old save-envelope warm named by hand;
+// it is a closed row of its sector now, so a jump or Continue into Ceres decodes it with the rest.
+registerManifestSource('adventure.lastShift', () => [
+  makeRow({
+    family: 'sector-place', id: 'last-shift:recorder', tier: 'sector', level: sectorLevelId(LAST_SHIFT.sectorId),
+    files: ['wholeships/thimble_recorder.glb'],
+  }),
+]);
 
 // Ceres' authored activity pockets field their own work hulls (CERES_ACTIVITY_CAST).
 registerManifestSource('adventure.activity', () => {

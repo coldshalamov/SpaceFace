@@ -180,56 +180,6 @@ test('clustered released bodies do not overlap adopted primitive or mesh envelop
   assert.deepEqual(props.map(p=>p.pos), [{x:-750,z:460},{x:-770,z:476},{x:-770,z:444}]);
 });
 
-// Exercise the exact warm-owner function and its actual seeded kit-stub loop.
-// Only its unrelated global-origin dependency is fixed to zero for these local
-// comparison fixtures; this is not a full renderer or Continue execution.
-const warmSource = readFileSync(new URL('../src/render/saveEnvelopeSectorWarm.js', import.meta.url), 'utf8');
-const warmStart = warmSource.indexOf('function sectorDressingRows(');
-const warmEnd = warmSource.indexOf('/**', warmStart);
-assert.ok(warmStart>=0 && warmEnd>warmStart);
-const warmFunction = warmSource.slice(warmStart,warmEnd);
-const seededStart = warmSource.indexOf('  if (seeded) {', warmSource.indexOf('  const { kitRows, wreckRows'));
-const seededEnd = warmSource.indexOf('  const recordsById',seededStart);
-assert.ok(seededStart>=0 && seededEnd>seededStart);
-const emitStubs = new Function('seeded','kitRows','wreckRows',
-  'const out={placeStubs:[]};'+warmSource.slice(seededStart,seededEnd)+';return out.placeStubs;');
-function compileWarm(source, calls) {
-  return new Function('everydaySpaceKitDressingForSector','wreckAftermathDressingForSector',
-    'EVERYDAY_SPACE_KIT_SALT','WRECK_AFTERMATH_SALT','hash32','mulberry32','sectorGlobalOrigin',
-    source+';return sectorDressingRows;')(
-    dress,wreckAftermathDressingForSector,'everydaySpaceKit',WRECK_AFTERMATH_SALT,hash32,
-    seed=>{const rng=mulberry32(seed);return ()=>{calls.n++;return rng();};},()=>({x:0,z:0}));
-}
-
-test('seeded warm kit stubs equal runtime Proteus models, with unseeded omission intact', () => {
-  const callCount={n:0}, warm=compileWarm(warmFunction,callCount);
-  for (const seed of [1,37,991]) {
-    // Sector catalogs may omit authored station coordinates. Stub identity must
-    // still agree because named anchor membership, not absolute position, selects.
-    for(const pos of [undefined,station.pos]) {
-      const result=warm({id:'sector_proteus_well',stations:[{id:'station_proteus',pos}],pois:[]},'fringe',seed);
-      const stubs=emitStubs(true,result.kitRows,result.wreckRows).filter(s=>s.data.everydaySpaceKit);
-      assert.deepEqual(stubs.map(s=>s.data.placeId),rows().map(s=>s.placeId));
-      assert.deepEqual(emitStubs(false,result.kitRows,result.wreckRows),[]);
-    }
-  }
-});
-
-test('named warm-anchor mapper preserves unnamed generic anchors and RNG consumption', () => {
-  const oldFunction=warmFunction.replace(/  \/\/ Keep named anchors[^\n]*\n  const stations = \(sector\.stations \|\| \[\]\)\.map\(\(st\) => \(\{[\s\S]*?  \}\)\);/,
-    '  const stations = (sector.stations || []).map((st) => (st && st.pos) || { x: 0, z: 0 });');
-  assert.notEqual(oldFunction,warmFunction);
-  const a={n:0},b={n:0},before=compileWarm(oldFunction,a),after=compileWarm(warmFunction,b);
-  const ids=['helios_prime','ceres_belt','tethys_junction','vesta_forge','pallas_drift','sker_haven',
-    'veil_nebula','triton_wake','nereid_shoal','phoebe_rim','sedna_dark','nyx_reach'];
-  for(const id of ids)for(const palette of ['core','belt','fringe','anomaly'])for(const seed of [1,37,991]) {
-    const sector={id:'sector_'+id,worldRadius:5000,enemyDensity:.5,
-      stations:[{id:'station_generic_a',pos:{x:-640,z:-1180}},{id:'station_generic_b',pos:{x:20,z:40}},null],
-      fields:[{center:{x:680,z:-420}}],neighbors:['other'],pois:[{id:'wreck',type:'wreck',pos:{x:1400,z:900}}]};
-    assert.deepEqual(after(sector,palette,seed),before(sector,palette,seed));
-    assert.equal(a.n,b.n);
-  }
-});
 
 
 test('nearer props clear the actual Den mount, berth disk and complete authored actor joins', () => {

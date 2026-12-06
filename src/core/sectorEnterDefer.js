@@ -2,7 +2,7 @@
 // synchronously inside the emit (30+ listener bodies on a live enter — the
 // in-flight-hitches family). A cook-covered materializer instead defers its
 // body to this per-enter FIFO, which the renderer's deterministic census
-// (prepareLiveSectorAfterJump) drains in listener-registration order under
+// (runArrivalMaterialization) drains in listener-registration order under
 // its own slice clock. Spawn order is identical either way — FIFO position
 // preserves the emit ordering the inline drain produced — and the cook's
 // provider pass re-runs covered systems as cheap dedupe-skips after.
@@ -10,7 +10,7 @@
 // The deferral can only ever apply where a drain owner will run. For hard
 // enters that is the cook: sectorEnterCookWillRun is published by the renderer
 // and encodes the same conditions its own sector:enter listener uses to reach
-// compileSectorPipelines (live GPU, non-loading, non-continuous, not
+// runArrivalMaterialization (live GPU, non-loading, non-continuous, not
 // session-recook-keep). For continuous enters the drain owner is the
 // handoff-hold's exempt collect beat — sectorEnterSeamDeferWillRun mirrors the
 // listener branch that arms _sectorHandoffStreamHoldS, and the beat drives the

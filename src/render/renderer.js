@@ -115,7 +115,6 @@ import { surveyorSurfaceRendererLifecycle } from './surveyorSurfaceLibrary.js';
 import { createBufferResizeDiagnostic, installBatchedMeshFailureDiagnostic, captureBatchedMeshFailure, installTextureUploadFailureDiagnostic } from './bufferResizeDiagnostic.js';
 import { createRacingCourseView } from './racingCourseView.js';
 import { installProgramBinaryCache } from './programBinaryCache.js';
-import { pickNextContactCompileSubject } from './nextContactWarm.js';
 import { pickDecodeRunwayCandidates, pickDecodeRunwayCandidatesSteps } from './decodeRunwayPick.js';
 import { entityVisualCullRadius, resetDrawnCullPassBudget } from './visualCullRadius.js';
 import {
@@ -300,7 +299,7 @@ import {
 import { entityIsMissionCritical, entityRequiresAuthoredPresentation, hasExplicitAuthoredPayloadPresentation,
   PRESENTATION_ADMISSION, setPresentationAdmission } from '../core/presentationAdmission.js';
 import { WHOLE_SHIP_LOD_RUNTIME_DEMOTION, isOrdinaryLodShip } from './wholeShipLodPolicy.js';
-import { ACE_MEMORY_META_KEYS, capitalBossWingRosterRows, promotedAceShapeForRecord, saveEnvelopeFullExtrasStubs, saveEnvelopeSectorStubs, scriptedOnboardingRosterRows } from './saveEnvelopeSectorWarm.js';
+import { scriptedOnboardingRosterRows } from './scriptedOnboardingRoster.js';
 import { aceById, escalatedStyleFromMemory, returnCrewForAce, stanceForRecord, styleLoadoutForAce } from '../data/namedAces.js';
 import { ROCK_BODIES } from '../data/rockSubstances.js';
 import { wreckEcologyScavengerShipDefId } from '../systems/aftermathWrecks.js';
@@ -6133,345 +6132,6 @@ function warmEnemyRosterDecode(owner, enemyIds, residencyRole, sectorId = null) 
   }
 }
 
-/**
- * The nemesis warning announces the exact kit roster ~6 s before the encounter host spawns it —
- * resolve the hulls here instead of waiting for the spawn kick so the squad decodes inside the
- * tell window. Slot math mirrors encounterHost: primary kit supplies boss + escort archetypes;
- * a secondary kit supplies one extra escort archetype.
- */
-function warmNemesisSquadDecode(owner, payload) {
-  if (!payload) return;
-  const archetypes = [];
-  const primary = NEMESIS_KITS[payload.kit];
-  if (primary) archetypes.push(primary.bossArchetype, primary.escortArchetype);
-  const secondary = NEMESIS_KITS[payload.secondary];
-  if (secondary) archetypes.push(secondary.escortArchetype);
-  warmEnemyRosterDecode(owner, archetypes, 'nemesis-announce-decode-runway', payload.sectorId);
-}
-
-// state.nemesis.pending is a live record from announce through the dispatched→spawned gap —
-// poll it like every other runway arm so a soft-budget eviction inside the tell window
-// re-decodes instead of stranding the once-fired announce post.
-function warmNemesisPendingDecode(owner) {
-  const state = owner && owner.state;
-  const pending = state && state.nemesis && state.nemesis.pending;
-  if (!pending || !pending.plan) return;
-  const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-  if (pending.sectorId !== (state.world && state.world.currentSectorId)) return;
-  if (Number.isFinite(pending.notBefore) && pending.notBefore - now > TABLE_DECODE_RUNWAY_SECONDS) return;
-  warmNemesisSquadDecode(owner, {
-    kit: pending.plan.primary,
-    secondary: pending.plan.secondary,
-    sectorId: pending.sectorId,
-  });
-}
-
-// Collect every warm channel a resolved encounter item publishes: the squad roster, the
-// warm-only hulls the fire mounts outside plan.ships (claim victims, named-hunter captains),
-// and the packaged-body files (pods/props) no hull archetype covers.
-function collectEncounterWarmChannels(item, ships, files) {
-  // Keep the whole ship record, not just its archetype: kit squads stamp factionId (and
-  // trafficRole where traffic-sourced) and the faction kit swaps both the hull file and
-  // the 'place'-slot hulk the roster's warm must resolve. Escape-hatch records carry a
-  // complete entitySpec instead of an archetype — warmEnemyRosterDecode resolves the spec's
-  // own hull key, so accept them or their hull escapes the warm entirely.
-  for (const list of [item && item.ships, item && item.warmShips]) {
-    for (const ship of list || []) {
-      if ((ship && typeof ship.archetype === 'string' && ship.archetype)
-        || (ship && ship.entitySpec && ship.entitySpec.type === 'ship')) ships.push(ship);
-    }
-  }
-  for (const file of (item && item.warmAssets) || []) {
-    if (typeof file === 'string' && file) files.push(file);
-  }
-}
-
-// warmAssets: packaged bodies the script's fire body will mount (cargo-pod spills, authored
-// props) that no hull archetype covers — missing the arm decodes them at the glass on the
-// entity:spawned kick. Same post shape as the encounter-pending file lane.
-function warmAuthoredEncounterFiles(owner, files, residencyRole, sectorId) {
-  const renderer = owner && owner.renderer;
-  const state = owner && owner.state;
-  if (!Array.isArray(files) || !files.length || !renderer || !renderer.domElement) return;
-  const releaseRoot = (PART_LIBRARY_CONTRACT && PART_LIBRARY_CONTRACT.releaseRoot)
-    || 'assets/ships/release/parts/';
-  const sector = sectorId || (state && state.world && state.world.currentSectorId) || null;
-  for (const file of files) {
-    if (typeof file !== 'string' || !file) continue;
-    const relativeFile = file.replace(/^[\\/]+/, '');
-    Promise.resolve(loadAuthoredPart(`${releaseRoot}${relativeFile}`, {
-      renderer,
-      slot: String(relativeFile).startsWith('pods/') ? 'pod' : 'place',
-      optional: true,
-      residencyRole,
-      sectorId: sector,
-    })).catch(() => {});
-  }
-}
-
-/**
- * Generic paced encounters sit in encounterDirector.pending with their full squad roster
- * (item.ships[].archetype) from plan time — but telegraph→spawn resolves in the same tick,
- * so without a lead-window warm the squad decodes only through the entity:spawned kick,
- * inside the marker window at the glass. Poll the pending list once per residency pass:
- * an item whose dueAt sits inside the decode runway warms every planned archetype at
- * deadline class. Gate-deferred items mutate dueAt to the new window and re-warm (the
- * lease refresh keeps them alive); registry dedupe caps redundant decodes — a resident
- * file re-pins for a Map lookup while an evicted one re-decodes. Items that fizzle or get
- * cancelled simply let their lease expire — nothing mounts on the roster's behalf.
- */
-function warmEncounterPendingDecode(owner) {
-  const state = owner && owner.state;
-  const pending = state && state.encounterDirector && state.encounterDirector.pending;
-  if (!Array.isArray(pending) || !pending.length) return;
-  const now = state.simTime || 0;
-  // No once-fired latch: each residency poll re-posts the arm — a soft-budget eviction
-  // re-decodes through the registry while a resident file re-pins for a Map lookup.
-  for (const item of pending) {
-    if (!item || !Number.isFinite(item.dueAt) || item.dueAt - now > TABLE_DECODE_RUNWAY_SECONDS) continue;
-    const archetypes = [];
-    const files = [];
-    collectEncounterWarmChannels(item, archetypes, files);
-    if (!archetypes.length && !files.length) continue;
-    if (archetypes.length) {
-      warmEnemyRosterDecode(owner, archetypes, 'encounter-pending-decode-runway', item.sectorId);
-    }
-    if (files.length) {
-      warmAuthoredEncounterFiles(owner, files, 'encounter-pending-decode-runway', item.sectorId);
-    }
-  }
-}
-
-/**
- * Reinforcement wings queue on aiEncounter.owner.pendingReinforcements with a 1-tick to
- * ~1.5 s lead — the spawn-kick warm is the only decode arm they get, so a called-in wing
- * materializes with its hull cold inside the arrival window. Poll the queue once per
- * residency pass and warm each due member's hull (typeId + the faction the spawn will
- * resolve drive the same faction-kit key) at deadline class while its due tick sits
- * inside the runway. Abandoned/cancelled records drop off the queue and let the lease
- * expire; every poll re-posts — the registry re-pins residents and re-decodes evictions.
- */
-function warmPendingReinforcementsDecode(owner) {
-  const state = owner && owner.state;
-  const pending = state && state.aiEncounter && state.aiEncounter.owner
-    && state.aiEncounter.owner.pendingReinforcements;
-  if (!Array.isArray(pending) || !pending.length) return;
-  const tick = Number.isFinite(state.tick) ? state.tick : 0;
-  const bySector = new Map();
-  for (const item of pending) {
-    if (!item || typeof item.typeId !== 'string' || !item.typeId) continue;
-    if (!Number.isFinite(item.dueTick)
-        || item.dueTick - tick > TABLE_DECODE_RUNWAY_SECONDS * 60) continue;
-    const key = item.sectorId || '';
-    let bucket = bySector.get(key);
-    if (!bucket) {
-      bucket = { sectorId: item.sectorId || null, records: [] };
-      bySector.set(key, bucket);
-    }
-    bucket.records.push({
-      archetype: item.typeId,
-      factionId: enemySpawnFactionId(item.typeId, item.factionId),
-    });
-  }
-  for (const bucket of bySector.values()) {
-    warmEnemyRosterDecode(owner, bucket.records, 'reinforcement-decode-runway', bucket.sectorId);
-  }
-}
-
-/**
- * Archetype self-call reinforcements queue on state.combat.pendingReinforcements with a
- * 1.5-2.5 s sim-time lead ("ENEMY CALLING REINFORCEMENTS") — a different channel than
- * aiEncounter.owner.pendingReinforcements (dueTick records), so the wing lane above never
- * sees them and a not-yet-warm swarmer file decodes on the entity:spawned kick inside the
- * arrival window the caller just announced. Poll once per residency pass and warm the
- * typeId's resolved hull while the record sits inside the runway; consumed/abandoned
- * records drop off the queue and let the lease expire.
- */
-function warmCombatReinforcementsDecode(owner) {
-  const state = owner && owner.state;
-  const pending = state && state.combat && state.combat.pendingReinforcements;
-  if (!Array.isArray(pending) || !pending.length) return;
-  const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-  const sectorId = (state.world && state.world.currentSectorId) || null;
-  const records = [];
-  for (const item of pending) {
-    if (!item || typeof item.typeId !== 'string' || !item.typeId) continue;
-    if (!Number.isFinite(item.spawnAt)
-        || item.spawnAt - now > TABLE_DECODE_RUNWAY_SECONDS) continue;
-    records.push({
-      archetype: item.typeId,
-      factionId: enemySpawnFactionId(item.typeId, item.factionId),
-    });
-  }
-  if (records.length) {
-    warmEnemyRosterDecode(owner, records, 'combat-reinforcement-decode-runway', sectorId);
-  }
-}
-
-/**
- * Hostile-pursuit resolution watches a pest for PURSUIT_RESOLVE_S, then spawns the fixed
- * patrol roster (patrol_lawman @ faction_scn) 420 WU from the player with zero warm arm —
- * the only scripted patrol spawn that bypasses dir.pending, so it decodes on the bare
- * entity:spawned kick right at the intervention moment the player is watching. Poll the
- * watch rows once per residency pass and warm the roster while the row sits inside the
- * decode runway, mirroring _resolveHostilePursuit's gates (security >= 0.25, not resolved,
- * not already intervened). A row that settles through grabbing_range or dies to pruning
- * just lets the lease expire; every poll re-posts so an eviction re-decodes.
- */
-function warmPursuitInterventionDecode(owner) {
-  const state = owner && owner.state;
-  const dir = state && state.encounterDirector;
-  const watch = dir && dir.pursuitWatch;
-  if (!watch || typeof watch !== 'object') return;
-  const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-  // Gate on the resolver's own baseline (static SECTORS def + regional fold): a sector
-  // whose live record drifted across 0.25 must still warm the roster its intervention
-  // will actually spawn.
-  const sec = sectorSecurityOf(state);
-  if (!(sec >= 0.25)) return;
-  const intervened = dir.patrolIntervened || null;
-  let due = false;
-  for (const hostileId in watch) {
-    const row = watch[hostileId];
-    if (!row || row.resolved === true || !Number.isFinite(row.firstAt)) continue;
-    if (intervened && intervened[hostileId] != null) continue;
-    const remaining = PURSUIT_RESOLVE_S - (now - row.firstAt);
-    if (remaining > TABLE_DECODE_RUNWAY_SECONDS) continue;
-    due = true;
-  }
-  if (due) {
-    warmEnemyRosterDecode(owner, [
-      { archetype: 'patrol_lawman', factionId: 'faction_scn' },
-    ], 'pursuit-intervention-decode-runway',
-      state.world && state.world.currentSectorId);
-  }
-}
-
-/**
- * A law incident announces its patrol ETA, then _dispatchIncident mints reserve
- * patrol_lawman hulls at dispatchAt with only the spawn-kick warm — they decode cold at the
- * incident ring the player just heard the countdown for. Poll state.lawSecurity.incidents
- * once per residency pass; while a distress/responding incident's dispatchAt sits inside the
- * decode runway, warm the responder hull (same archetype + factionId the dispatch mints).
- * Resolved/cleared incidents just let the lease expire; every poll re-posts so an
- * eviction re-decodes.
- */
-function warmLawIncidentDispatchDecode(owner) {
-  const state = owner && owner.state;
-  const law = state && state.lawSecurity;
-  const incidents = law && law.incidents;
-  if (!incidents || typeof incidents !== 'object') return;
-  const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-  const roster = [];
-  for (const key in incidents) {
-    const incident = incidents[key];
-    if (!incident || typeof incident !== 'object') continue;
-    if (incident.status !== 'distress' && incident.status !== 'responding') continue;
-    if (!Number.isFinite(incident.dispatchAt)) continue;
-    if (incident.dispatchAt - now > TABLE_DECODE_RUNWAY_SECONDS) continue;
-    roster.push({
-      archetype: 'patrol_lawman',
-      factionId: incident.factionId || 'faction_scn',
-    });
-  }
-  if (roster.length) {
-    warmEnemyRosterDecode(owner, roster, 'law-incident-decode-runway',
-      state.world && state.world.currentSectorId);
-  }
-}
-
-/**
- * A capital score's wing members mint their spawn specs inside enterAct — wingRequested
- * runs spawnCapitalBossWing synchronously in the same tick, so a hull-fraction act
- * transition gives the screen zero decode lead. Poll the live fight ledger once per
- * residency pass and warm every unrequested wing's archetypes up front: the roster is
- * score-static, so no later signal arrives ahead of the spawn. Bound wings skip (their
- * members are entities already) and terminal fights skip outright — the registry
- * re-pins residents and re-decodes evictions each poll.
- */
-function warmCapitalBossWingDecode(owner) {
-  const state = owner && owner.state;
-  const fights = state && state.capitalBossEncounters && state.capitalBossEncounters.fights;
-  if (!fights || typeof fights !== 'object') return;
-  const roster = [];
-  for (const id in fights) {
-    const record = fights[id];
-    if (!record || record.terminal === true || !record.encounterId) continue;
-    roster.push(...capitalBossWingRosterRows(record.encounterId, record));
-  }
-  if (roster.length) {
-    warmEnemyRosterDecode(owner, roster, 'capital-wing-decode-runway',
-      state.world && state.world.currentSectorId);
-  }
-}
-
-/**
- * The wanted-tier posting bodies are not authored ships: wanted_tether_net /
- * wanted_impound_yard / wanted_impound_lock resolve a seeded REGULAR_HULL_FILES pick keyed
- * on the future entity id, so the file cannot be named before the spawn — and the tier
- * posts the moment the heat level crosses, with no dispatchAt to lead. The pool is closed
- * (10 class hulls), so when the player's heat reaches the bounty band — one tier below
- * NETS, two below IMPOUND — decode the whole pool plus the patrol_lawman (warrant hunter)
- * and customs_cutter (checkpoint cutter / impound clerk) escorts those posts mint. A heat
- * dip below the band or a paid-off bounty just lets the lease expire; the registry
- * re-pins residents and re-decodes evictions each poll.
- */
-function warmWantedTierDecode(owner) {
-  const state = owner && owner.state;
-  const renderer = owner && owner.renderer;
-  if (!state || !renderer || !renderer.domElement) return;
-  const heat = state.player && Number.isFinite(state.player.heat) ? state.player.heat : 0;
-  if (heatLevelFor(heat) < 2) return;
-  const sectorId = (state.world && state.world.currentSectorId) || null;
-  // Speculative by contract (heat can dip / the bounty can be paid): post at ambient-warm
-  // class — a genuine deadline join on the cached task re-grades the queued tail via
-  // deadlineJoin + promote, so speculation never sits ahead of real deadline demand.
-  warmEnemyRosterDecode(owner, [
-    { archetype: 'patrol_lawman', factionId: 'faction_scn' },
-    { archetype: 'customs_cutter', factionId: 'faction_scn' },
-  ], 'wanted-tier-warm-pool', sectorId);
-  warmSeededModularPool(owner, sectorId, 'wanted-tier-warm-pool');
-}
-
-/**
- * The seeded modular pick — hull + cockpit + engine + fin + weapon + greeble + gear + pod
- * keyed off the future entity id — cannot be enumerated pre-spawn, but the contract ship-kit
- * pool is closed: 43 files across the eight modular slots (the modular plan mounts
- * engine/gear unconditionally and weapon/pod by spec). Any arm that announces a modular-kit
- * spawn (intervention guard/jumper, an ecology scavenger's ship_corsair pick, a wanted-tier
- * post, a staged bounty pair) can decode the whole bounded set so whichever parts the seed
- * selects arrive resident. The slot argument rides with each file: the authored cache keys
- * url::slot, so a mismatched slot decodes a second blueprint the production attach never
- * reuses. No once-fired latch: every residency poll re-posts the closed set — a
- * resident file re-pins for a Map lookup, an evicted one re-decodes.
- * 'place' is not a ship-kit slot — the prop set stays out of this pool.
- */
-function warmSeededModularPool(owner, sectorId, residencyRole) {
-  const renderer = owner && owner.renderer;
-  if (!renderer || !renderer.domElement) return;
-  // No 'already posted' latch: the pool is closed (~43 files) and each loadAuthoredPart
-  // call dedupes on the shared task registry — a resident file costs a Map lookup and
-  // re-pins its soft lease, an evicted one re-decodes. A seen-once latch stranded the
-  // kit cold on demote/retract/pressure evictions between visits.
-  const releaseRoot = (PART_LIBRARY_CONTRACT && PART_LIBRARY_CONTRACT.releaseRoot)
-    || 'assets/ships/release/parts/';
-  const slots = (PART_LIBRARY_CONTRACT && PART_LIBRARY_CONTRACT.slots) || {};
-  const files = [];
-  for (const file of REGULAR_HULL_FILES) files.push([file, 'hull']);
-  for (const slot of ['cockpit', 'engine', 'fin', 'weapon', 'greeble', 'gear', 'pod']) {
-    for (const file of slots[slot] || []) files.push([file, slot]);
-  }
-  for (const [file, slot] of files) {
-    Promise.resolve(loadAuthoredPart(`${releaseRoot}${file}`, {
-      renderer,
-      slot,
-      optional: true,
-      residencyRole,
-      sectorId,
-    })).catch(() => {});
-  }
-}
-
 const GATE_WING_WARM_DIST = 3000;
 const GATE_WING_WARM_DIST_SQ = GATE_WING_WARM_DIST * GATE_WING_WARM_DIST;
 // The live scene buckets days at the director's DAY_SECONDS (600 — the core 10-sim-minute
@@ -6479,578 +6139,12 @@ const GATE_WING_WARM_DIST_SQ = GATE_WING_WARM_DIST * GATE_WING_WARM_DIST;
 // rng input and its dedupe key re-arms on a foreign cadence.
 const GATE_SCENE_DAY_SECONDS = 600;
 
-/**
- * Gate control posts its scan wing (ship_wasp ring, 60-120 WU off the gate) the instant the
- * player starts the jump charge — inside the marker window at the very object the player
- * stares at through the whole charge. The scene is a pure function of (seed, sector, gate,
- * day, faction/security/wanted), so while the player sits on approach inside
- * GATE_WING_WARM_DIST, replay planGateScene per in-range gate and warm the wasp hull the
- * wing will draw — faction-kit included — before chargeStart ever fires. The scene
- * verdict is memoized per input tuple so a ctx flip re-plans, while the hull warm
- * re-posts every poll: an evicted file re-decodes instead of stranding cold.
- */
-function warmGateWingDecode(owner) {
-  const state = owner && owner.state;
-  const renderer = owner && owner.renderer;
-  if (!state || !renderer || !renderer.domElement) return;
-  const player = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
-  const ppos = player && player.pos;
-  if (!ppos) return;
-  const w = state.world || {};
-  const sector = (w.activeSector && (w.activeSector.factionId || Number.isFinite(w.activeSector.security))
-    ? w.activeSector
-    : (w.sectors && w.sectors[w.currentSectorId]) || w.activeSector) || null;
-  const gates = (w.activeSector && w.activeSector.gates) || [];
-  if (!sector || !gates.length) return;
-  const sectorId = w.currentSectorId || null;
-  const seed = state.meta && state.meta.seed || 1;
-  const day = Math.floor((Number.isFinite(state.simTime) ? state.simTime : 0) / GATE_SCENE_DAY_SECONDS);
-  const factionId = sector.factionId || null;
-  const security = Number.isFinite(sector.security) ? sector.security : 0.5;
-  const wanted = isPlayerWanted(state);
-  // Verdict memo, not a post latch: planGateScene re-runs only when the input tuple
-  // moves (sector/gate/day/faction/security/wanted), while the warm re-posts every
-  // poll so a soft-budget eviction re-decodes instead of stranding the wasp cold.
-  const verdicts = owner._gateWingWarmKeys || (owner._gateWingWarmKeys = new Map());
-  const roster = [];
-  for (const gt of gates) {
-    const to = gt && (gt.to != null ? gt.to : gt.gateTo);
-    const gpos = gt && gt.pos;
-    if (to == null || !gpos) continue;
-    const dx = gpos.x - ppos.x;
-    const dz = gpos.z - ppos.z;
-    if (dx * dx + dz * dz > GATE_WING_WARM_DIST_SQ) continue;
-    const dedupe = `${sectorId}|${to}|${day}|${factionId}|${security}|${wanted ? 1 : 0}`;
-    let wing = verdicts.get(dedupe);
-    if (wing === undefined) {
-      const scene = planGateScene(seed, sectorId, to, day, { factionId, security, wanted });
-      wing = (scene.scanWing | 0) > 0;
-      verdicts.set(dedupe, wing);
-    }
-    if (!wing) continue;
-    roster.push({
-      factionId: factionId || 'faction_scn',
-      entitySpec: { type: 'ship', shipId: 'ship_wasp', factionId: factionId || 'faction_scn' },
-    });
-  }
-  if (roster.length) {
-    // The verdict can still flip — ambient-warm class; a chargeStart join promotes.
-    warmEnemyRosterDecode(owner, roster, 'gate-wing-warm', sectorId);
-  }
-}
-
-/**
- * The gate-wing verdict memo keys carry the sector prefix and the cohort they
- * planned for dies with the sector's FULL residency (extras strip on any
- * demotion). Drop the demoted sector's keys so a return visit re-plans under
- * the fresh context instead of reusing a verdict minted against the old one.
- */
-function clearSectorWarmLatchKeys(owner, sectorId) {
-  const gateWing = owner._gateWingWarmKeys;
-  if (gateWing) {
-    const prefix = `${sectorId}|`;
-    for (const key of gateWing.keys()) {
-      if (typeof key === 'string' && key.startsWith(prefix)) gateWing.delete(key);
-    }
-  }
-}
-
-/**
- * Station side events carry their own countdown: _planStation leaves each budgeted patrol
- * (ship_wasp at the station's faction) in stationSideEvents.pending with a fixed dueAt, and
- * _fire mints it the moment the beat lands — inside the marker window at the station seam.
- * Poll the pending list once per residency pass; while a budgeted item's dueAt sits inside
- * the decode runway, warm the patrol hull for the station it will launch from. Deferrals
- * mutate dueAt into a fresh window, cancelled items let the lease expire, and each
- * poll re-posts so an evicted hull re-decodes.
- */
-function warmStationPatrolDecode(owner) {
-  const state = owner && owner.state;
-  const renderer = owner && owner.renderer;
-  const pending = state && state.stationSideEvents && state.stationSideEvents.pending;
-  if (!state || !renderer || !renderer.domElement || !Array.isArray(pending) || !pending.length) return;
-  const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-  const roster = [];
-  let entities = null;
-  for (const item of pending) {
-    if (!item || (item.budget | 0) <= 0 || !Number.isFinite(item.dueAt)) continue;
-    if (item.dueAt - now > TABLE_DECODE_RUNWAY_SECONDS) continue;
-    if (!entities) {
-      entities = state.entityList || (state.entities && typeof state.entities.values === 'function'
-        ? [...state.entities.values()] : []);
-    }
-    const station = entities.find((e) => e && (
-      (e.id != null && String(e.id) === item.stationId)
-      || e.stationId === item.stationId
-      || (e.data && e.data.stationId) === item.stationId));
-    const factionId = (station && (station.data && station.data.factionId || station.factionId))
-      || 'faction_scn';
-    roster.push({
-      factionId,
-      entitySpec: { type: 'ship', shipId: 'ship_wasp', factionId },
-    });
-  }
-  if (roster.length) {
-    warmEnemyRosterDecode(owner, roster, 'station-patrol-decode-runway',
-      state.world && state.world.currentSectorId);
-  }
-}
-
-/**
- * A promoted ace's scheduled return (rec.returnAt) spawns its styled crew ~900 WU out with
- * only the spawn-kick warm — the hulls decode cold right at the arrival edge the player is
- * watching. Poll aceMemory once per residency pass and warm the exact crew returnCrewForAce
- * will roll, mirroring _processReturns' gates (undefeated, returnScheduled, returnAt inside
- * the runway, promoted-unexpired, non-nemesis owner). Records that settle through the
- * moral-return ledger or defer simply let the lease expire; every poll re-posts.
- */
-function warmAceReturnDecode(owner) {
-  const state = owner && owner.state;
-  const memory = state && state.aceMemory;
-  if (!memory || typeof memory !== 'object') return;
-  const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-  const records = [];
-  for (const [id, rec] of Object.entries(memory)) {
-    if (ACE_MEMORY_META_KEYS.has(id) || !rec || typeof rec !== 'object') continue;
-    if (rec.defeated === true || rec.returnScheduled !== true) continue;
-    if (Number.isFinite(rec.nextReturnAttemptAt) && rec.nextReturnAttemptAt > now) continue;
-    if (!Number.isFinite(rec.returnAt)
-        || rec.returnAt - now > TABLE_DECODE_RUNWAY_SECONDS) continue;
-    if (rec.promoted === true && rec.expired === true) continue;
-    const ace = aceById(id) || (rec.promoted === true ? promotedAceShapeForRecord(id, rec) : null);
-    if (!ace || ace.lifecycleOwner === 'nemesis') continue;
-    // offers_work fields an unstyled crew — warming the escalated style decodes the wrong files.
-    const style = stanceForRecord(rec).stance === 'offers_work'
-      ? null : escalatedStyleFromMemory(memory, ace);
-    for (const ship of returnCrewForAce(ace, rec.returnTier || 1, style) || []) {
-      if (ship && typeof ship.archetype === 'string' && ship.archetype) {
-        records.push({ archetype: ship.archetype, factionId: ace.factionId || 'faction_reach' });
-      }
-    }
-  }
-  if (records.length) {
-    warmEnemyRosterDecode(owner, records, 'ace-return-decode-runway', null);
-  }
-}
-
-/**
- * Culture-eligible ace intros: `cultureIntros[aceId]` schedules a namedHunter fire at dueAt
- * through requestAuthoredEncounter — an immediate fire with no plan-side lead, so the style
- * loadout hulls would decode inside the entrance frame. When dueAt enters the decode runway,
- * warm the escalated style's boss + escort archetypes (the exact pair the fire resolves).
- */
-function warmCultureIntroDecode(owner) {
-  const state = owner && owner.state;
-  const memory = state && state.aceMemory;
-  const intros = memory && memory.cultureIntros;
-  if (!intros || typeof intros !== 'object') return;
-  const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-  const currentSectorId = state.world && state.world.currentSectorId;
-  const records = [];
-  for (const [aceId, intro] of Object.entries(intros)) {
-    if (!intro || typeof intro !== 'object') continue;
-    if (intro.status !== 'pending') continue;
-    if (intro.sectorId !== currentSectorId) continue;
-    if (!Number.isFinite(intro.dueAt)
-        || intro.dueAt - now > TABLE_DECODE_RUNWAY_SECONDS) continue;
-    const ace = aceById(aceId);
-    if (!ace) continue;
-    const style = escalatedStyleFromMemory(memory, ace);
-    const loadout = styleLoadoutForAce(ace, style);
-    for (const archetype of [loadout.bossArchetype, loadout.escortArchetype]) {
-      if (typeof archetype === 'string' && archetype) {
-        records.push({ archetype, factionId: ace.factionId || 'faction_reach' });
-      }
-    }
-  }
-  if (records.length) {
-    warmEnemyRosterDecode(owner, records, 'culture-intro-decode-runway', currentSectorId);
-  }
-}
-
-/**
- * Reach-scrawl planet challenges schedule the same named_hunter fire cultureIntros use —
- * `memory.planetChallenges[aceId]` with a seeded dueAt, an immediate requestAuthoredEncounter
- * that bypasses dir.pending, and the identical aceId → escalated style → boss+escort
- * resolution. Poll the queue once per residency pass with the culture-intro shape.
- */
-/**
- * The bounty-hunt staged pair — quarry + hunter crossing the view at 1650 WU — is the one
- * committed countdown spawn family with no warm arm: `own.nextStageAt` is published on
- * state.bountyHunt, but `bountyHunt:staged` emits only after the spawn, so both kits decode at
- * fire time inside the reveal. Neither spec carries data.defId → seeded-modular plan. Poll the
- * published countdown and warm the closed kit pool inside the runway; a gate re-defer just
- * leaves a lease to expire. Dedupe keys on the published countdown stamp (nextStageAt): a
- * re-armed countdown in the same sector gets a fresh warm — its first arm's decoded parts
- * may have been served-and-released since.
- */
-function warmBountyStagedDecode(owner) {
-  const state = owner && owner.state;
-  const own = state && state.bountyHunt;
-  if (!own || typeof own !== 'object') return;
-  const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-  const currentSectorId = state.world && state.world.currentSectorId;
-  if (!currentSectorId || !Number.isFinite(own.nextStageAt)) return;
-  if (own.nextStageAt - now > TABLE_DECODE_RUNWAY_SECONDS) return;
-  warmSeededModularPool(owner, currentSectorId, 'bounty-staged-decode-runway');
-}
-
-function warmPlanetChallengeDecode(owner) {
-  const state = owner && owner.state;
-  const memory = state && state.aceMemory;
-  const challenges = memory && memory.planetChallenges;
-  if (!challenges || typeof challenges !== 'object') return;
-  const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-  const currentSectorId = state.world && state.world.currentSectorId;
-  const records = [];
-  for (const [aceId, challenge] of Object.entries(challenges)) {
-    if (!challenge || typeof challenge !== 'object') continue;
-    if (challenge.status !== 'pending') continue;
-    if (challenge.sectorId !== currentSectorId) continue;
-    if (!Number.isFinite(challenge.dueAt)
-        || challenge.dueAt - now > TABLE_DECODE_RUNWAY_SECONDS) continue;
-    const ace = aceById(aceId);
-    if (!ace) continue;
-    const style = escalatedStyleFromMemory(memory, ace);
-    const loadout = styleLoadoutForAce(ace, style);
-    for (const archetype of [loadout.bossArchetype, loadout.escortArchetype]) {
-      if (typeof archetype === 'string' && archetype) {
-        records.push({ archetype, factionId: ace.factionId || 'faction_reach' });
-      }
-    }
-  }
-  if (records.length) {
-    warmEnemyRosterDecode(owner, records, 'planet-challenge-decode-runway', currentSectorId);
-  }
-}
-
-/**
- * Unique-wreck complications are seeded timers: the record is published the moment the timer
- * schedules (rumor/pump events announce it), but the squad's hulls only decode when the fire
- * replays the deterministic plan at dueAt — cold inside the reveal. Poll scheduled records
- * once per residency pass and replay the same planUniqueWreckEncounter the fire calls
- * (shared zone/rng/day construction, so the warm cannot drift from what fires). Records the
- * fire will skip — no bearing recorded, foreign sector, dead shape — are skipped identically.
- */
-function warmUniqueWreckComplicationDecode(owner) {
-  const state = owner && owner.state;
-  const own = state && state.uniqueWrecks;
-  const complications = own && own.complications;
-  if (!complications || typeof complications !== 'object') return;
-  const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-  const currentSectorId = state.world && state.world.currentSectorId;
-  // Roster memo keyed on the record's own deadline stamp: planUniqueWreckEncounter
-  // re-runs only when dueAt moves (a re-schedule), while the warm re-posts every
-  // residency poll so a soft-budget eviction re-decodes instead of stranding cold.
-  const plans = owner._uniqueWreckComplicationWarmPlans
-    || (owner._uniqueWreckComplicationWarmPlans = new WeakMap());
-  const records = [];
-  const assetFiles = [];
-  for (const record of Object.values(complications)) {
-    if (!record || typeof record !== 'object') continue;
-    if (record.status !== 'scheduled') continue;
-    if (typeof record.encounterId !== 'string' || !record.encounterId) continue;
-    if (!Number.isFinite(record.dueAt)
-        || record.dueAt - now > TABLE_DECODE_RUNWAY_SECONDS) continue;
-    const def = uniqueWreckById(record.wreckId);
-    const bearing = def && own.bearings && own.bearings[def.id];
-    // _pumpComplications only fires when def && bearing resolve — same gate.
-    if (!def || !bearing) continue;
-    const sectorId = record.sectorId || bearing.sectorId || def.sectorId;
-    if (sectorId !== currentSectorId) continue;
-    const shape = ENCOUNTER_PRESENTATION_METADATA.encounters[record.encounterId];
-    if (!shape) continue;
-    const memo = plans.get(record);
-    let ships = null;
-    let files = null;
-    if (memo && memo.dueAt === record.dueAt) { ships = memo.ships; files = memo.files; }
-    if (!ships) {
-      const item = planUniqueWreckEncounter({
-        programSeed: own.programSeed,
-        def,
-        bearing,
-        // _requestEncounter mints the fire record as {anchor: bearing.exactPos, encounterId}.
-        complication: { anchor: bearing.exactPos, encounterId: record.encounterId },
-        sectorId,
-        simTime: state.simTime,
-        shape,
-        selfRegisteredEncounterIds: PRESENTATION_SELF_REGISTERED_ENCOUNTER_IDS,
-        namedCaptains: ENCOUNTER_PRESENTATION_METADATA.namedCaptains,
-      });
-      ships = [];
-      files = [];
-      collectEncounterWarmChannels(item, ships, files);
-      plans.set(record, { dueAt: record.dueAt, ships, files });
-    }
-    for (const ship of ships) records.push(ship);
-    for (const file of files) assetFiles.push(file);
-  }
-  if (records.length) {
-    warmEnemyRosterDecode(owner, records, 'unique-wreck-complication-decode-runway', currentSectorId);
-  }
-  if (assetFiles.length) {
-    warmAuthoredEncounterFiles(owner, assetFiles, 'unique-wreck-complication-decode-runway', currentSectorId);
-  }
-}
-
-// Mirrors claims._stationEntity: the depot arms resolve stations through the same index and
-// fallback walk — a miss there is a miss here, which just means the fire's {x+200,z} anchor.
-function _stationEntityForId(state, stationId) {
-  if (!stationId || !state) return null;
-  const entityIndex = state.entityIndex;
-  const byStationId = entityIndex && entityIndex.byStationId;
-  const indexed = byStationId && byStationId.get(stationId);
-  if (indexed && indexed.alive !== false && indexed.type === 'station') return indexed;
-  const stations = (entityIndex && entityIndex.stations) || state.entityList || [];
-  for (const entity of stations) {
-    if (entity && entity.alive !== false && entity.type === 'station'
-      && entity.data && entity.data.stationId === stationId) return entity;
-  }
-  return null;
-}
-
-/**
- * Replay an announced requestAuthoredEncounter payload through the shared plan helper and
- * return every warm channel the item publishes — the squad roster plus the warm-only hulls
- * and packaged-body files the fire mounts outside plan.ships. The same rng stream and zone
- * assembly the fire consumes, so the decoded set is exactly what the fire will spawn.
- * Polled arms memo this result on the record's own deadline stamp and re-post every pass.
- */
-function plannedAuthoredEncounterWarm(owner, payload) {
-  const state = owner && owner.state;
-  if (!state || !payload || typeof payload !== 'object') return null;
-  const player = state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(state.playerId) : null;
-  const planned = planAuthoredEncounterItem({
-    state,
-    payload,
-    playerPos: player && player.pos,
-    encounters: ENCOUNTER_PRESENTATION_METADATA.encounters,
-    selfRegisteredEncounterIds: PRESENTATION_SELF_REGISTERED_ENCOUNTER_IDS,
-    namedCaptains: ENCOUNTER_PRESENTATION_METADATA.namedCaptains,
-  });
-  const item = planned && planned.item;
-  if (!item) return null;
-  const ships = [];
-  const files = [];
-  collectEncounterWarmChannels(item, ships, files);
-  return (ships.length || files.length) ? { ships, files } : null;
-}
-
-function warmAuthoredEncounterArm(owner, payload, residencyRole, sectorId) {
-  const plan = plannedAuthoredEncounterWarm(owner, payload);
-  if (!plan) return 0;
-  if (plan.ships.length) warmEnemyRosterDecode(owner, plan.ships, residencyRole, sectorId);
-  warmAuthoredEncounterFiles(owner, plan.files, residencyRole, sectorId);
-  return plan.ships.length;
-}
-
-/**
- * The claim-depot supply leg arms its 'ambush_snare' depot-watch ~12 s after the service
- * posts (watchAt on the service row), but the squad's only decode arm otherwise is the
- * synchronous request inside the traffic maintenance pass — hulls cold inside the reveal.
- * Poll the service table once per residency pass and warm at watchAt − runway. The roster
- * is anchor-independent, so a station still resolving only shifts squad positions, never
- * which hulls the fire plans.
- */
-function warmDepotWatchDecode(owner) {
-  const state = owner && owner.state;
-  const services = state && state.traffic && state.traffic.depotServices;
-  if (!Array.isArray(services) || !services.length) return;
-  const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-  const currentSectorId = state.world && state.world.currentSectorId;
-  const bodies = (state.claims && state.claims.bodies) || [];
-  // Roster memo keyed on watchAt: the encounter plan re-runs only on re-schedule,
-  // while the warm re-posts every poll so an evicted hull re-decodes.
-  const plans = owner._depotWatchWarmPlans || (owner._depotWatchWarmPlans = new WeakMap());
-  for (const service of services) {
-    if (!service || service.watchResolved) continue;
-    if (!Number.isFinite(service.watchAt)
-        || service.watchAt - now > TABLE_DECODE_RUNWAY_SECONDS) continue;
-    const body = bodies.find((entry) => entry && entry.id === service.bodyId);
-    // The maintenance pass only arms watches while the body is in-sector — same gate.
-    if (!body || body.sectorId !== currentSectorId) continue;
-    const station = _stationEntityForId(state, service.stationId);
-    const anchor = station && station.pos
-      ? {
-        x: station.pos.x + (body.x - station.pos.x) * 0.75,
-        z: station.pos.z + (body.z - station.pos.z) * 0.75,
-      }
-      : { x: body.x, z: body.z };
-    const memo = plans.get(service);
-    let plan = memo && memo.watchAt === service.watchAt ? memo.plan : null;
-    if (!plan) {
-      plan = plannedAuthoredEncounterWarm(owner, {
-        shapeId: 'ambush_snare',
-        encounterId: `depot-watch:${body.id}`,
-        sectorId: currentSectorId,
-        anchor,
-        zoneId: `depot-route:${body.id}`,
-        zoneName: `${body.name} supply route`,
-        zoneType: 'ambush_lane',
-        zoneRadius: 240,
-        force: true,
-        data: { claimDepotId: body.id },
-      }) || { ships: [], files: [] };
-      plans.set(service, { watchAt: service.watchAt, plan });
-    }
-    if (plan.ships.length) {
-      warmEnemyRosterDecode(owner, plan.ships, 'depot-watch-decode-runway', currentSectorId);
-    }
-    warmAuthoredEncounterFiles(owner, plan.files, 'depot-watch-decode-runway', currentSectorId);
-  }
-}
-
-/**
- * A supported claim depot requests its next lawful patrol_beat rotation the tick
- * ds.patrol.nextAt passes — the squad's hulls decode inside the same maintenance call,
- * cold for the reveal. nextAt is a published countdown, so the warm replays the request's
- * plan at nextAt − runway; a denied fire just retries next tick under the same window.
- */
-function warmDepotPatrolDecode(owner) {
-  const state = owner && owner.state;
-  const bodies = (state && state.claims && state.claims.bodies) || [];
-  if (!bodies.length) return;
-  const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-  const currentSectorId = state.world && state.world.currentSectorId;
-  // Roster memo keyed on the arm tuple: the patrol plan re-runs only when the
-  // rotation/encounter id or the countdown moves, while the warm re-posts every poll.
-  const plans = owner._depotPatrolWarmPlans || (owner._depotPatrolWarmPlans = new WeakMap());
-  for (const body of bodies) {
-    const ds = body && body.depotSupport;
-    const patrol = ds && ds.supported === true ? ds.patrol : null;
-    if (!patrol || body.sectorId !== currentSectorId) continue;
-    const nextAt = Number.isFinite(patrol.nextAt) ? patrol.nextAt : 0;
-    if (nextAt - now > TABLE_DECODE_RUNWAY_SECONDS) continue;
-    // _maintainDepotPatrol's rotation/encounterId derivation — a live rotation reuses its
-    // id, the next one takes rotations + 1.
-    const rotation = patrol.encounterId ? ds.rotations : ds.rotations + 1;
-    const encounterId = patrol.encounterId || `${DEPOT_PATROL_ID_PREFIX}${body.id}:${rotation}`;
-    const stationId = body.linkedStationId || (body.spec && body.spec.destStationId) || null;
-    const station = _stationEntityForId(state, stationId);
-    const anchor = station && station.pos
-      ? {
-        x: body.x + (station.pos.x - body.x) * DEPOT_PATROL_ANCHOR_FRAC,
-        z: body.z + (station.pos.z - body.z) * DEPOT_PATROL_ANCHOR_FRAC,
-      }
-      : { x: body.x + 200, z: body.z };
-    const armKey = `${encounterId}:${nextAt}`;
-    const memo = plans.get(patrol);
-    let plan = memo && memo.armKey === armKey ? memo.plan : null;
-    if (!plan) {
-      plan = plannedAuthoredEncounterWarm(owner, {
-        shapeId: DEPOT_PATROL_SHAPE_ID,
-        encounterId,
-        sectorId: body.sectorId,
-        anchor,
-        zoneId: `depot-lane:${body.id}`,
-        zoneName: `${body.name} depot lane`,
-        zoneType: 'patrol_corridor',
-        zoneRadius: DEPOT_PATROL_ZONE_RADIUS_WU,
-        force: true,
-        data: { claimDepotId: body.id, depotPatrol: true, rotation, stationId },
-      }) || { ships: [], files: [] };
-      plans.set(patrol, { armKey, plan });
-    }
-    if (plan.ships.length) {
-      warmEnemyRosterDecode(owner, plan.ships, 'depot-patrol-decode-runway', currentSectorId);
-    }
-    warmAuthoredEncounterFiles(owner, plan.files, 'depot-patrol-decode-runway', currentSectorId);
-  }
-}
-
-/**
- * Travel-lane ambushes fire the tick the player ENTERS the dead segment — a positional
- * trigger with no countdown, so the lane publishes 'lane:ambushArmed' as the player closes
- * on a disrupted segment inside the corridor. The payload mirrors _requestAmbush's request;
- * replaying it through the shared plan helper decodes the squad before the segment boundary.
- */
-function warmLaneAmbushDecode(owner, payload) {
-  const state = owner && owner.state;
-  if (!state || !payload || typeof payload !== 'object') return;
-  const currentSectorId = state.world && state.world.currentSectorId;
-  // No sectorId equality: the arm emits at ≤2400 WU approach with the payload's sectorId taken
-  // from the segment MIDPOINT's Voronoi cell — mid-chord the player can sit one cell over, so an
-  // equality gate dropped arms that fire seconds later on the bisector cross (and the 20 s
-  // re-arm latch suppressed the retry). Proximity is already the arm's gate; a warm for the
-  // cell over is cheap speculation whose lease simply expires if the ambush never fires.
-  if (typeof payload.sectorId !== 'string' || !payload.sectorId) return;
-  warmAuthoredEncounterArm(owner, {
-    shapeId: payload.shapeId,
-    encounterId: payload.encounterId,
-    sectorId: payload.sectorId,
-    anchor: payload.anchor,
-    zoneId: payload.zoneId,
-    zoneName: payload.zoneName,
-    zoneType: payload.zoneType,
-    zoneRadius: payload.zoneRadius,
-    force: true,
-    data: payload.data,
-  }, 'lane-ambush-decode-runway', payload.sectorId);
-}
-
 const ECOLOGY_WASP_WARM_ENTITY = Object.freeze({
   id: 'wreck-ecology:wasp',
   type: 'ship',
   factionId: 'faction_reach',
   data: Object.freeze({ defId: 'ship_wasp', role: 'scavenger' }),
 });
-
-// The field and save seed choose the scavenger before a live entity id is assigned.
-// Corsairs still need the modular pool because their fitting depends on that id.
-export function warmEcologyScavengerDecode(owner, warmModularPool = warmSeededModularPool,
-    preloadShip = preloadAuthoredAssetsForEntity) {
-  const state = owner && owner.state;
-  const ecology = state && state.aftermathWrecks && state.aftermathWrecks.ecology;
-  const renderer = owner && owner.renderer;
-  if (!ecology || typeof ecology !== 'object' || !renderer || !renderer.domElement) return;
-  const currentSectorId = state.world && state.world.currentSectorId;
-  const hasSeed = Number.isFinite(state.meta?.seed);
-  const residencyRole = 'ecology-scavenger-warm-pool';
-  let warmWasp = false;
-  for (const fieldId in ecology) {
-    const field = ecology[fieldId];
-    if (!field || field.sectorId !== currentSectorId) continue;
-    const roster = field.roster || [];
-    for (const slot of roster) {
-      if (!slot || slot.role !== 'scavenger' || slot.status !== 'live') continue;
-      if (!hasSeed || typeof field.fieldId !== 'string' || !field.fieldId
-          || wreckEcologyScavengerShipDefId(state, field.fieldId) !== 'ship_wasp') {
-        warmModularPool(owner, currentSectorId, residencyRole);
-        return;
-      }
-      warmWasp = true;
-      break;
-    }
-  }
-  if (warmWasp) {
-    Promise.resolve(preloadShip(renderer, ECOLOGY_WASP_WARM_ENTITY, {
-      residencyRole,
-      sectorId: currentSectorId,
-    })).catch(() => {});
-  }
-}
-
-/**
- * Claim-defense warnings give the whole countdown as decode lead, but the trigger is the
- * player's own arrival — any tick of the window can fire the squad. Poll the live defenses
- * once per residency pass and warm each known roster (published by the director at onset and
- * after restore); ignored or settled outcomes simply let the warm lease expire.
- */
-function warmClaimDefenseDecode(owner) {
-  const state = owner && owner.state;
-  const rosters = owner && owner._claimDefenseRosters;
-  const bodies = state && state.claims && state.claims.bodies;
-  if (!rosters || !rosters.size || !Array.isArray(bodies)) return;
-  for (const body of bodies) {
-    const defense = body && body.spec && body.spec.defense;
-    if (!defense || defense.phase !== 'warning' || !defense.encounterId) continue;
-    const roster = rosters.get(defense.encounterId);
-    if (!roster) continue;
-    warmEnemyRosterDecode(owner, roster.archetypes, 'claim-defense-decode-runway',
-      roster.sectorId || body.sectorId);
-  }
-}
 
 /**
  * A kill wreck is the victim's own whole-ship GLB — decoded under the 'place' slot, which the
@@ -13919,12 +13013,6 @@ export const render = {
     };
     const dispatchAfterPresentCompileDrain = createBackgroundDrainDispatcher(() => {
       const flushed = pipelineAdmissions.flushOneAfterPresent();
-      if ((pipelineAdmissions.queuedCount | 0) === 0) {
-        const next = pickNextContactCompileSubject(state, this._meshes, pendingPipelineSubjects);
-        if (next && typeof state.render.compileObjectPipelines === 'function') {
-          state.render.compileObjectPipelines(next, { debugBy: 'contact-pick', joinOutstanding: true });
-        }
-      }
       return flushed;
     }, { label: 'drainAfterPresentCompile' });
     state.render.drainAfterPresentCompile = () => {
@@ -21866,7 +20954,6 @@ export const render = {
         for (const row of sectors) {
           const demotedId = row && row.sectorId;
           if (demotedId == null || row.tier === 'FULL') continue;
-          clearSectorWarmLatchKeys(this, demotedId);
           if (this._sessionLiveSectorCookedId === demotedId) {
             this._sessionLiveSectorCookedId = null;
             this._sessionRecookKeepGpu = false;
@@ -22090,9 +21177,6 @@ export const render = {
       // owns the same arena and its occupants carry generation tokens, so keep the cooked
       // sector receipt for the keep-GPU recook; ordinary route changes invalidate it.
       if (!updateSessionSectorCookForGameNew(this, opts)) clearFoundryTapPreparation(renderer, 'game-new-sector-reset');
-      // Claim-defense warm rosters are per-run bookkeeping. run:ended fires only for
-      // non-adventure runs, so the campaign's title → New Game cycle clears them here.
-      if (this._claimDefenseRosters) this._claimDefenseRosters.clear();
     });
     onBus('game:scenePrepared', () => {
       // The sandbox hook stages the survival run inside this same emit; defer one microtask so
@@ -22153,9 +21237,6 @@ export const render = {
       this._posePackEpoch = (this._posePackEpoch | 0) + 1;
       clearWreckRetirementBridges(this);
       for (const record of this._appearanceReplacements?.values() || []) record.cancel('appearance-save-restoring');
-      // Continue / quick-load replaces the run: drop the outgoing run's claim-defense rosters.
-      // The director's restore republishes any warning still mid-countdown after this fires.
-      if (this._claimDefenseRosters) this._claimDefenseRosters.clear();
       // The save system emits this synchronously before it destroys the current entity graph.
       // Keep the current sector's decoded authored resources resident across that short gap; the
       // registry hands this temporary hold back only after rebuilt live boundaries cover every
@@ -22175,13 +21256,6 @@ export const render = {
     // owner; the sector load is the closed manifest stack (hulls, stations, gates, fields, traffic),
     // decoded at background concurrency, paced against the frame wallet.
     wireSectorLoaderTriggers(onBus, () => (this.renderer && this.renderer.domElement ? this._sectorArchetypeBank : null), state);
-    // A disrupted lane segment only publishes while the player closes on it inside the
-    // corridor — the fire's own trigger is crossing the boundary, so this approach arm is
-    // the only decode lead its squad gets. Presentation tier: the plan replay and decode
-    // posts belong in the drain lane, not inside travelLanes' update tick.
-    onBus('lane:ambushArmed', (payload) => {
-      warmLaneAmbushDecode(this, payload);
-    }, { presentation: true });
     onBus('entity:spawned', ({ entity } = {}) => {
       if (!entity) return;
       // The residency poll is deliberately a 250 ms cadence for ambient work. A contact that
@@ -22195,28 +21269,6 @@ export const render = {
       // the earliest spec — start the hull/packaged decode now (file-deduped through the same
       // pending set the poll uses) so the cohort decodes in parallel from tick zero.
       kickSpawnedEntityDecode(this, entity);
-    });
-    onBus('nemesis:announced', (payload = {}) => {
-      // The tell window is exactly long enough to decode the announced roster — start the
-      // boss/escort hulls at announcement rather than at spawn so arrival shows real models.
-      warmNemesisSquadDecode(this, payload);
-    });
-    onBus('encounter:claimDefenseRoster', (payload = {}) => {
-      // The director publishes the deterministic claim-defense squad at warning onset — hold
-      // the roster so the residency pass can warm it through the countdown. The player's own
-      // arrival fires the encounter, so there is no fixed dueAt to gate on; the warning phase
-      // itself is the lead window.
-      if (!payload.encounterId || !Array.isArray(payload.archetypes) || !payload.archetypes.length) return;
-      const rosters = this._claimDefenseRosters || (this._claimDefenseRosters = new Map());
-      rosters.set(payload.encounterId, { archetypes: payload.archetypes, sectorId: payload.sectorId || null });
-    });
-    onBus('encounter:resolved', (payload = {}) => {
-      if (payload.encounterId && this._claimDefenseRosters) this._claimDefenseRosters.delete(payload.encounterId);
-    });
-    onBus('claim:defenseResolved', (payload = {}) => {
-      // Pre-engagement settlements (ignored warnings) never emit encounter:resolved — prune
-      // the roster there too so settled defenses stop feeding the warm poll.
-      if (payload.encounterId && this._claimDefenseRosters) this._claimDefenseRosters.delete(payload.encounterId);
     });
     onBus('heist:missionCue', ({ moment, variantId } = {}) => {
       // Breakaway pressure spawns at capsule launch on a fixed 3-file roster — schedule
@@ -22590,7 +21642,6 @@ export const render = {
       this._earlyCrucibleWarmMenu = false;
       this._swarmWarmCoveredEnemyIds = null;
       this._swarmWarmReKickClaims = null;
-      if (this._claimDefenseRosters) this._claimDefenseRosters.clear();
       clearWaveHullRunwayKeys(this.state);
       if (this._waveHullDecodePending) this._waveHullDecodePending.clear();
     });
@@ -23175,38 +22226,23 @@ export const render = {
     return kickWaveHullDecodeAssets(this, keys);
   },
 
-  // The save system's envelope prepare names the exact hull/place set the saved sector will
-  // rematerialize — warm every mapped decode ahead of the chunked restore's spawn events.
+  // The save system's envelope prepare names the saved sector: the sector loader decodes its
+  // whole closed stack (hulls, stations, gates, fields, traffic) during the menu dwell, the same
+  // load a jump charge starts. Only the saved player's hull is warmed by hand: it is the one body
+  // the first frame must show and it is not in any sector's stack.
   _prefetchSaveEnvelopeVisuals(payload) {
     const data = payload && payload.data;
     if (!data || !this.renderer) return;
     const entities = data.entities;
-    if (!entities || typeof entities !== 'object') return;
-    const persistent = Array.isArray(entities.persistent) ? entities.persistent : [];
-    // Sector recipe pass is resolved up front so every warm lane stamps the SAVED sector on
-    // its residency metadata — the outgoing/current sector id would mislabel the retention
-    // and let byte pressure evict the file the incoming sector is about to draw.
-    const sectorStubs = saveEnvelopeSectorStubs(data);
-    // The saved sector's first materialize also re-rolls its ambient/enemy/boss roster and
-    // its ecology/machine dressing — envelope-derivable cohorts the base stub set lacks.
-    const fullExtras = saveEnvelopeFullExtrasStubs(data);
-    const placeStubs = sectorStubs.placeStubs.concat(fullExtras.placeStubs);
-    const shipStubs = sectorStubs.shipStubs.concat(fullExtras.shipStubs);
-    const roster = sectorStubs.roster.concat(fullExtras.roster);
-    for (const record of persistent) warmSaveEnvelopeEntityDecode(this, record, sectorStubs.sectorId);
-    // The saved player's hull is the one body the first frame must show — on a non-Kestrel
-    // save its decode used to start at _spawnPlayer mid-restore instead of overlapping the
-    // whole restore like every persistent actor's. Serialized records carry the live
-    // `isPlayer` flag the warm skips, so strip it for the file-level decode (the spawned
-    // entity still takes the authored-hero path, just onto a warm cache).
-    if (entities.player && typeof entities.player === 'object') {
-      warmSaveEnvelopeEntityDecode(this, Object.assign({}, entities.player, { isPlayer: false }), sectorStubs.sectorId);
+    const savedSectorId = data.world && data.world.currentSectorId != null
+      ? String(data.world.currentSectorId) : null;
+    const bank = this._sectorArchetypeBank;
+    if (bank && savedSectorId) bank.loadSector(savedSectorId, { owner: 'arrival', state: this.state });
+    // Serialized records carry the live `isPlayer` flag the warm skips, so strip it for the
+    // file-level decode (the spawned entity still takes the authored-hero path, onto a warm cache).
+    if (entities && entities.player && typeof entities.player === 'object') {
+      warmSaveEnvelopeEntityDecode(this, Object.assign({}, entities.player, { isPlayer: false }), savedSectorId);
     }
-    // Sector recipe pass: the envelope names the saved sector, whose catalog cast (stations,
-    // gates, POI landmarks, field geology heads, dressing rows, durable records, owed mission
-    // rosters) rematerializes behind the authored-visuals gate — none of it is an envelope
-    // entity, so without this pass their decodes start cold at enterSector.
-    this._warmSectorRecipeStubs(placeStubs, shipStubs, roster, sectorStubs.sectorId);
   },
 
   // Shared stub-lane driver for the envelope and embark speculation arms: place/packaged
@@ -25760,16 +24796,8 @@ export const render = {
       let requests = [];
       if (alive() && warm.arenaOnly !== true) {
         try {
-          const seeded = spec && Number.isFinite(spec.seed);
-          const stubs = saveEnvelopeSectorStubs({
-            world: { currentSectorId: sectorId },
-            meta: seeded ? { seed: spec.seed } : {},
-          });
-          const entities = [...(stubs.placeStubs || []), ...(stubs.shipStubs || [])];
-          requests = (authoredPrewarmRequestsForEntities(entities, {
-            lodLevel: 'lod0',
-            includeSpawnableArchetypes: false,
-          }) || []).slice();
+          const bank = this._sectorArchetypeBank;
+          requests = bank ? bank.sectorLoadRequests(sectorId).slice() : [];
         } catch (error) {
           stormWarn('menu-swarm-scene-warm-enumerate-failed',
             '[render] menu swarm scene enumerate failed', error);
@@ -30779,30 +29807,6 @@ export const render = {
     }
     for (const _ of kickDecodeRunwayAssetsSteps(this, presentationList)) yield;
     yield;
-    warmEncounterPendingDecode(this);
-    warmPendingReinforcementsDecode(this);
-    warmCombatReinforcementsDecode(this);
-    warmNemesisPendingDecode(this);
-    yield;
-    warmClaimDefenseDecode(this);
-    warmAceReturnDecode(this);
-    warmCultureIntroDecode(this);
-    yield;
-    warmPlanetChallengeDecode(this);
-    warmBountyStagedDecode(this);
-    warmUniqueWreckComplicationDecode(this);
-    yield;
-    warmDepotWatchDecode(this);
-    warmDepotPatrolDecode(this);
-    warmEcologyScavengerDecode(this);
-    yield;
-    warmPursuitInterventionDecode(this);
-    warmLawIncidentDispatchDecode(this);
-    warmCapitalBossWingDecode(this);
-    yield;
-    warmWantedTierDecode(this);
-    warmGateWingDecode(this);
-    warmStationPatrolDecode(this);
     yield;
     const urgentShips = this._meshResidencyUrgentShipCandidates
       || (this._meshResidencyUrgentShipCandidates = []);

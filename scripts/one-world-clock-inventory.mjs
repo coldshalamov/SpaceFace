@@ -45,7 +45,6 @@ export const BASE_ALLOW = {
   // --- gates and tools that read the sim clock without animating ---
   'authoredAdmissionPolicy.js': { sim: 'admission gate on the sim clock, not animation' },
   'partsLibrary.js': { wall: 'admission escalation throttles and load-cost measurement', sim: 'admission gate on the sim clock' },
-  'saveEnvelopeSectorWarm.js': { sim: 'save-envelope warm bookkeeping' },
   'trailerStaging.js': { sim: 'trailer capture staging tool' },
   // --- budgets, telemetry, throttles ---
   'asteroidInstancePool.js': { wall: TELEMETRY },

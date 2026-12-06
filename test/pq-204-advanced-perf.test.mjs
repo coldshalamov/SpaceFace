@@ -28,7 +28,6 @@ import {
 } from '../src/render/snapshotFence.js';
 import { canonicalizeSurfaceProgramFamilyKey } from '../src/render/illustratedSurface.js';
 import { installProgramBinaryCache } from '../src/render/programBinaryCache.js';
-import { pickNextContactCompileSubject } from '../src/render/nextContactWarm.js';
 import {
   shouldFreezeFlightSubmit,
   shouldSkipFlightDraw,
@@ -412,7 +411,6 @@ test('packed-ORM family keys drop compile-source concatenation', () => {
   assert.match(renderer, /this\._opaqueBatchEnabled = false/);
   assert.match(renderer, /drainAfterPresentCompile/);
   assert.match(renderer, /installProgramBinaryCache/);
-  assert.match(renderer, /pickNextContactCompileSubject/);
   // cf9d2fe9b re-admitted the decode-runway promote under a !recook guard for approach
   // admissions — pin the guarded form so the recook path still cannot reach it.
   assert.match(renderer, /if \(!recook && this\._simHelpers\) requestDecodeRunwayPromote\(state, this\._simHelpers\)/);
@@ -447,29 +445,6 @@ test('program binary cache is a no-op without WEBGL_get_program_binary', () => {
   assert.equal(installProgramBinaryCache({ linkProgram() {} }).ok, false);
 });
 
-test('next-contact warm picks a real pending inbound mesh', () => {
-  const far = { userData: { pipelinesPending: true } };
-  const nearInbound = { userData: { pipelinesPending: true } };
-  const ready = { userData: { pipelinesPending: false } };
-  const meshes = new Map([
-    [2, far],
-    [3, nearInbound],
-    [4, ready],
-  ]);
-  const state = {
-    playerId: 1,
-    entities: new Map([[1, { id: 1, pos: { x: 0, z: 0 } }]]),
-    entityIndex: {
-      shipLike: [
-        { id: 1, isPlayer: true, alive: true, pos: { x: 0, z: 0 } },
-        { id: 2, alive: true, pos: { x: 400, z: 0 }, data: { intent: { kind: 'loiter' } } },
-        { id: 3, alive: true, pos: { x: 80, z: 0 }, data: { intent: { kind: 'intercept' } } },
-        { id: 4, alive: true, pos: { x: 10, z: 0 }, data: { intent: { kind: 'travel' } } },
-      ],
-    },
-  };
-  assert.equal(pickNextContactCompileSubject(state, meshes), nearInbound);
-});
 
 test('still NPCs do not need a flight command; live intent or residual motion does', () => {
   assert.equal(npcFlightNeedsCommand({

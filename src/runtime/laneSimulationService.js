@@ -61,7 +61,6 @@ import {
 } from '../world/presentationSources.js';
 import { projectileSkipsVisualFactoryMesh } from '../render/weapons/recipes.js';
 import { farLedgerScanRadius, tableLookAtOrigin, tableWorldToScreen } from '../render/tabletopPolicy.js';
-import { liveSectorFullExtrasStubs } from '../render/saveEnvelopeSectorWarm.js';
 import { createInputCommandHistory } from '../core/inputCommandSnapshot.js';
 import {
   configureDomainMirroring,
@@ -2859,13 +2858,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       // The input system lives in this realm — its touch deck is DOM, so it
       // gets the lane reducer: resolved mobile frames arrive as descriptors.
       mobileSeams: { lane: 'worker' },
-      warmSectorFullExtras: (sectorId, bag) => {
-        const stubs = liveSectorFullExtrasStubs(host.state, String(sectorId), bag || null);
-        if (stubs && stubs.sectorId) {
-          host.warmStubs.push(stubs);
-          host.warmStubCount++;
-        }
-      },
     };
     // Boot state rebuild: createGameState(seed) already equals the presenting
     // lane's boot state (menu) — persisted overrides ship as plain JSON
@@ -3091,17 +3083,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
         scenarioContract: scenarioContract.document,
         scenarioContractPath: scenarioContract.path,
         scenarioContractHash: scenarioContract.sha256,
-        // F1 (W31 boot hazard): the render lane's warmSectorFullExtras enumerate
-        // ran on live mirrors — post-flip those mirrors don't exist. The sim
-        // lane enumerates instead and ships the decoded stubs on the tick
-        // reply; the main side decodes via opts.stubs (no re-enumerate).
-        warmSectorFullExtras: (sectorId, bag) => {
-          const stubs = liveSectorFullExtrasStubs(host.state, String(sectorId), bag || null);
-          if (stubs && stubs.sectorId) {
-            host.warmStubs.push(stubs);
-            host.warmStubCount++;
-          }
-        },
       },
       systems,
       runtimeManifest,

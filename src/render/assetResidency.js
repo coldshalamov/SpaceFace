@@ -157,7 +157,7 @@ export function createAssetResidencyRegistry(options = {}) {
     for (const entry of b) yield entry;
   }
   // Eviction corridor: current sector then predicted legs in approach order, fed by
-  // updatePredictedSectorPrewarm. Soft candidates whose owners carry no corridor sector
+  // the sector loader lease table. Soft candidates whose owners carry no corridor sector
   // are the least valuable residency — under byte pressure they should die before a
   // warm a nearer leg still needs, regardless of registration (LRU) order.
   let evictionCorridorKey = '';
