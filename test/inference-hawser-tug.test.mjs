@@ -101,8 +101,11 @@ test('INFERENCE hawser: the fit screen names a tow class nothing at its tier rea
   assert.ok(derived, 'derived stats resolve');
   const towT = towClassMassFor(derived);
   const heaviest = heaviestHullWithin(towT);
-  assert.ok(heaviest && heaviest.mass >= 150,
-    `expected the tug to put at least a Warden-class hull under way, got ${heaviest && heaviest.id} (${towT.toFixed(1)} t)`);
+  // SWARM-TUNE-1 (021d1ddbbb8) shapes every hull's drive by mass and handling, which moved the
+  // tug's steady-state rating from 150+ t to ~127 t: today's promise is an Ironback-class hull
+  // (a heavy T2/T3 freighter), still far above anything else at its tier (checked below).
+  assert.ok(heaviest && heaviest.mass >= 120,
+    `expected the tug to put at least an Ironback-class hull under way, got ${heaviest && heaviest.id} (${towT.toFixed(1)} t)`);
 
   // Same-law comparison: no other T2 hull approaches it.
   const t2 = SHIPS.filter((ship) => ship.tier === 2 && ship.id !== 'ship_hawser');

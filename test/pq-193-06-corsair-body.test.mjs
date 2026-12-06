@@ -40,7 +40,7 @@ test('corsair raiders publish a distinct packaged body, not the pirate Rig', () 
   assert.equal(swoop.file, RIG_FILE);
   assert.equal(swoop.assetId, RIG_ID);
   assert.equal(tether.file, RIG_FILE, 'tether-control keeps the pirate Rig');
-  assert.equal(jackal.file, RIG_FILE);
+  assert.equal(jackal.file, 'wholeships/swarm_jackal.glb', 'mine_layer_jackal has its own authored Swarm body, not the pirate Rig');
   assert.notEqual(corsair.file, pirate.file);
 
   assert.equal(isPackagedLiveWholeShipFile(corsair.file), true);
