@@ -2003,6 +2003,15 @@ ${T} .sx-bar__hang:is(:hover, :focus-within)::after { background:${SPINE(3, .62)
   ${D} .sx-talk__choices { padding-top:0 !important; margin-top:2px !important; gap:0 !important; }
   ${D} .sx-talk__choices > li .sx-choice { padding-top:2px !important; padding-bottom:2px !important; line-height:16px !important; }
 }
+/* Bar in a landscape phone (801–1100 × ≤460, e.g. 844×390): the stage is ~410px and the 330px reserve above left
+   her words a 46px column ("Hull / Ghost / Capt…" one letter a line). The portrait steps down to 140px as it does in the
+   narrow window, the words keep the ~210px the face leaves, and the name may wrap to two lines. */
+@media (min-width:801px) and (max-width:1100px) and (max-height:460px) {
+  ${D} .sx-talk__avatar { width:140px !important; height:140px !important; right:-2% !important; top:0 !important; }
+  ${D} .sx-talk__id { max-width:calc(100% - 200px) !important; }
+  ${D} .sx-talk__reply { max-width:calc(100% - 200px) !important; }
+  ${D} .sx-talk__name { white-space:normal !important; font-size:20px !important; }
+}
 /* …and in a narrow window (651–800 × ≤800): the 330px reserve left her words a 38px column ("HUL / L / GHO / ST");
    the portrait steps down to 140px so the words keep ~170px clear of the arc's reply dial, and the arc follows the smaller face */
 @media (min-width:651px) and (max-width:800px) and (max-height:800px) {

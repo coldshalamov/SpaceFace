@@ -63,6 +63,16 @@ export const HUD_TEXT_VARS_CSS = Object.entries(HUD_TEXT_TIERS)
   .map(([tier, px]) => `--sf-hud-fs-${tier}:max(${HUD_TEXT_FLOOR_PX}px, calc(${px}px * var(--sf-text-scale, 1)));`)
   .join(' ');
 
+/**
+ * The same tier variables for a box the HUD size scales (`scale:var(--sf-hud-size)` once the player has sized
+ * the HUD, and the size can sit under 1 on a small window). The floor is divided by that scale, so the word
+ * still RENDERS at HUD_TEXT_FLOOR_PX or more after the fit. The window-fit scale is the one place this is
+ * decided; no element patches its own size. `sizeExpr` is the CSS expression of the box's scale.
+ */
+export const hudTextVarsCssFor = (sizeExpr) => Object.entries(HUD_TEXT_TIERS)
+  .map(([tier, px]) => `--sf-hud-fs-${tier}:max(${HUD_TEXT_FLOOR_PX}px, calc(${HUD_TEXT_FLOOR_PX}px / ${sizeExpr}), calc(${px}px * var(--sf-text-scale, 1)));`)
+  .join(' ');
+
 const stepApplies = (step, width, height) => {
   if (step.minAspect != null && !(height > 0 && width / height >= step.minAspect)) return false;
   if (step.maxWidth == null && step.maxHeight == null) return true;

@@ -1,4 +1,4 @@
-import { HUD_SIZE_STEPS, HUD_TEXT_VARS_CSS, HUD_COMPACT_MAX_HEIGHT, effectiveHudSize } from '../hudSize.js';
+import { HUD_SIZE_STEPS, HUD_TEXT_VARS_CSS, hudTextVarsCssFor, HUD_COMPACT_MAX_HEIGHT, effectiveHudSize } from '../hudSize.js';
 
 const S = 'body[data-hud-skin="orrery"]';
 const CARGO_MARK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 42'%3E%3Cpath d='M18 2 34 10V32L18 40 2 32V10ZM2 10l16 8 16-8M18 18v22M10 6l16 8' fill='none' stroke='%23000' stroke-width='2.1' stroke-linejoin='round'/%3E%3Cpath d='M6 15v15l9 5V20zm15 5v15l9-5V15z' fill='%23000'/%3E%3C/svg%3E";
@@ -56,6 +56,9 @@ ${HUD_SIZE_STEP_CSS}
 :root:not([data-sf-mobile-flight="1"]) ${S} #hud {
   --sf-hud-size:clamp(var(--sf-hud-size-floor, 1), calc(var(--ui-scale, 1) * var(--sf-hud-scale, 1)), var(--sf-hud-size-cap, 1));
 }
+/* The scaled boxes below render their text at the box's scale, so the tier variables are re-issued under the
+   sized HUD with the floor divided by it: a word never renders under HUD_TEXT_FLOOR_PX after the fit. */
+:root[data-sf-hud-sized="1"]:not([data-sf-mobile-flight="1"]) ${S} #hud { ${hudTextVarsCssFor('var(--sf-hud-size, 1)')} }
 :root[data-sf-hud-sized="1"]:not([data-sf-mobile-flight="1"]) ${S} #hud :is(.orr-hud-cluster, .sf-leftstack, .sf-prail) { scale:var(--sf-hud-size, 1); transform-origin:0 100%; }
 :root[data-sf-hud-sized="1"]:not([data-sf-mobile-flight="1"]) ${S} #hud > .sf-leftcontext { scale:var(--sf-hud-size, 1); transform-origin:0 0; }
 :root[data-sf-hud-sized="1"]:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock { scale:var(--sf-hud-size, 1); transform-origin:100% 100%; }
@@ -570,7 +573,8 @@ ${S} #hud .sf-field-pill {
   clip-path:polygon(0 0,calc(100% - 7px) 0,100% 7px,100% 100%,0 100%);
   font-family:var(--dp-face-read,sans-serif); font-variation-settings:normal; letter-spacing:.055em;
 }
-${S} #hud .sf-tell { background:var(--visor-glass); border-color:var(--visor-flight-glass-rim); }
+${S} #hud .sf-tell { background:var(--visor-glass); border-color:var(--visor-flight-glass-rim); font-size:var(--sf-hud-fs-small); }
+${S} #hud .sf-tell :is(.sf-tell__icon, .sf-tell__kind, .sf-tell__hint) { font-size:var(--sf-hud-fs-small); }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert:not(.sf-alert--dock) {
   --alert-accent:var(--visor-ice);
   position:relative; overflow:hidden;

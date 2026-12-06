@@ -117,7 +117,7 @@ const CSS = `
 .orr-speeddial .orr-numeral.is-l5 { font-size:44px; }
 .orr-speeddial.is-rest .orr-numeral { color:var(--dp-ink-dim, #b7b4a6); text-shadow:0 0 2px rgb(3 4 7 / .55); }
 /* labels hold a 12 px floor on screen whatever the Cluster's scale (the same rule the keys and legend keep) */
-.orr-speeddial { --orr-lab:max(12px, calc(12px / var(--orr-cluster-scale, 1))); }
+.orr-speeddial { --orr-lab:max(var(--sf-hud-fs-small, 14px), calc(14px / var(--orr-cluster-scale, 1))); }
 .orr-speeddial .orr-label, .orr-speeddial__lab b { font-size:var(--orr-lab); }
 .orr-speeddial .orr-cluster__speedfoot { display:flex; justify-content:center; white-space:nowrap; }
 .orr-speeddial .orr-label, .orr-speeddial__lab { text-shadow:0 0 1px rgb(3 4 7 / .95), 0 0 3px rgb(3 4 7 / .85), 0 0 9px rgb(3 4 7 / .6); }

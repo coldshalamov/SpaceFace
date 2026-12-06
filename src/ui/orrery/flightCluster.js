@@ -100,12 +100,12 @@ const CSS = `
      hull; scale 1 → 0. */
   left: calc(${P.x - 62 + 36}px - (12px / var(--orr-cluster-scale, 1) - 12px) * 5);   /* clear of the hull arc tail */ }
 .orr-cluster__legend svg { width:16px; height:8px; overflow:visible; }
-.orr-cluster__legend b { font-family:var(--dp-face-numeral); font-weight:520; font-size:13px; color:var(--dp-phos, #dfeeff); font-variant-numeric:tabular-nums; text-align:right; }
+.orr-cluster__legend b { font-family:var(--dp-face-numeral); font-weight:520; font-size:var(--sf-hud-fs-small, 14px); color:var(--dp-phos, #dfeeff); font-variant-numeric:tabular-nums; text-align:right; }
 .orr-cluster__legend b.is-hull { font-weight:300; font-size:26px; line-height:.9; }
-.orr-cluster__legend b.is-hull i { font-style:normal; font-size:12px; font-weight:500; color:var(--dp-ink-dim, #b7b4a6); margin-left:1px; }
+.orr-cluster__legend b.is-hull i { font-style:normal; font-size:var(--sf-hud-fs-small, 14px); font-weight:500; color:var(--dp-ink-dim, #b7b4a6); margin-left:1px; }
 /* Inverse-scaled so Hull/Shield/Armor stay 12 px on screen at every cluster step (the type floor).
    The class engraving starts at 135deg, clear of the legend's widest row at every step. */
-.orr-cluster__legend .orr-label { font-size:max(12px, calc(12px / var(--orr-cluster-scale, 1))); }
+.orr-cluster__legend .orr-label { font-size:max(var(--sf-hud-fs-small, 14px), calc(14px / var(--orr-cluster-scale, 1))); }
 .orr-cluster__legend .is-critical, .orr-cluster__legend .is-critical i { color:var(--dp-danger, #ff5038); }
 /* SFQ-B202 / B208 / B209 — the next decision sits under the legend, off the hull art and off
    the arrival fade. Large text uses the same scale token as the rest of the UI. Reduced motion
@@ -113,7 +113,7 @@ const CSS = `
 .orr-cluster__next { position:absolute; top:${P.y + 146}px; width:214px; margin:0;
   left: calc(${P.x - 62 + 36}px - (12px / var(--orr-cluster-scale, 1) - 12px) * 5);
   font-family:var(--dp-face-label, inherit); font-weight:560; line-height:1.25;
-  font-size:max(12px, calc(13px * var(--sf-text-scale, 1))); color:#ff8a70;
+  font-size:max(var(--sf-hud-fs-small, 14px), calc(13px * var(--sf-text-scale, 1))); color:#ff8a70;
   /* HUD-2: a warning line over the world needs its own backing to stay legible on any scene. */
   width:max-content; max-width:240px; padding:2px 8px; background:rgb(8 14 20 / .78); border-left:2px solid #ff644c;
   pointer-events:none; animation:none !important; }
@@ -168,7 +168,7 @@ const CSS = `
 .orr-cluster__key.is-cooldown .orr-cluster__icon { opacity:.5; }
 .orr-cluster__key.is-locked .orr-cluster__icon, .orr-cluster__key.is-empty .orr-cluster__icon { opacity:.24; }
 /* labels hold a 12 px floor on screen whatever the cluster's scale */
-.orr-cluster__keytag { position:absolute; top:50%; transform:translateY(-50%); white-space:nowrap; font-size:max(12px, calc(12px / var(--orr-cluster-scale, 1))); font-weight:500; }
+.orr-cluster__keytag { position:absolute; top:50%; transform:translateY(-50%); white-space:nowrap; font-size:max(var(--sf-hud-fs-small, 14px), calc(14px / var(--orr-cluster-scale, 1))); font-weight:500; }
 .orr-cluster__key:not(.is-node) .orr-cluster__keytag { left:${24 + KEY_R + 6}px; color:rgb(232 226 212 / .88); }
 .orr-cluster__key.is-node .orr-cluster__keytag { left:${24 + NODE_R + 6}px; color:rgb(232 226 212 / .92); }
 /* a bare punctuation key (a backtick or an apostrophe) is unreadable as a stray mark at 12 px:
@@ -208,7 +208,7 @@ const CSS = `
   /* The next-decision line sits left of the key column on a phone — 250px of
      artboard width would run its tail under the keytags. Wrap it in the lane. */
   .orr-cluster__next { width:calc(172px / var(--orr-cluster-scale, 1));
-    font-size:max(12px, calc(12px / var(--orr-cluster-scale, 1))); }
+    font-size:max(var(--sf-hud-fs-small, 14px), calc(14px / var(--orr-cluster-scale, 1))); }
   /* D261: the ring legend's swatch tick prints across the hull/shield/armor values at
      phone scale. Reserve a fixed value column so the tick and the word never share it.
      The phone label font is pinned at 20px artboard (the 9px rendered floor), so a plain
@@ -218,7 +218,7 @@ const CSS = `
   .orr-cluster__legend svg { width:14px; }
   .orr-cluster__legend .orr-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 }
-.orr-cluster__count { position:absolute; left:50%; top:50%; transform:translate(17px, 11px); font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-variant-numeric:tabular-nums; font-weight:700; font-size: 12px; color:var(--dp-phos, #dfeeff); }
+.orr-cluster__count { position:absolute; left:50%; top:50%; transform:translate(17px, 11px); font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-variant-numeric:tabular-nums; font-weight:700; font-size:var(--sf-hud-fs-small, 14px); color:var(--dp-phos, #dfeeff); }
 /* S12 — the two-slot Swarm perk loadout. Alternate identical animations to replay a pulse
    without measuring the HUD or waiting for another frame. */
 .orr-cluster__perks { position:absolute; display:flex; flex-direction:column; gap:8px; pointer-events:none; }
@@ -244,7 +244,7 @@ const CSS = `
 .orr-cluster__weight { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight:650; font-size:14px; letter-spacing:.04em; text-transform:none; color:var(--dp-ink, #e8e2d4); }
 .orr-cluster__payload .orr-counter { font-family:var(--dp-face-numeral); font-weight:320; font-size:26px; color:var(--dp-phos, #dfeeff); }
-.orr-cluster__payload small { font-family:var(--dp-face-label); font-stretch:112%; font-weight:600; font-size: 12px; letter-spacing:.12em; color:var(--dp-ink-dim, #b7b4a6); }
+.orr-cluster__payload small { font-family:var(--dp-face-label); font-stretch:112%; font-weight:600; font-size:var(--sf-hud-fs-small, 14px); letter-spacing:.12em; color:var(--dp-ink-dim, #b7b4a6); }
 .orr-cluster__beam { stroke-dasharray:1 5; }
 /* The tether sits at opacity:0 until a beam is live; the travelling dash is a stroke-dashoffset
    animation, which repaints its element every frame — running it under an invisible parent was

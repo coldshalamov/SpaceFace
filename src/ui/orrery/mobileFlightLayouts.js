@@ -98,7 +98,7 @@ ${FLIGHT}:not([data-sf-mobile-wheel="1"]) body:not(.ui-modal-open) #hud > .sf-ra
   ${FLIGHT} #hud .sf-radar-wrap:not(.sf-radar-wrap--expanded) .sf-radar-orrery .orr-micro--hi { display:none!important; }
   ${FLIGHT} #hud .sf-radar-wrap--expanded .sf-radar { flex-shrink:0; }
   ${FLIGHT} #hud .sf-radar-wrap--expanded .sf-radar canvas { width:290px!important; height:290px!important; }
-  ${FLIGHT} #hud .sf-radar-objective-key { margin-top:12px!important; font-size:12px!important; line-height:1.25; letter-spacing:normal; overflow-wrap:anywhere; }
+  ${FLIGHT} #hud .sf-radar-objective-key { margin-top:12px!important; font-size:var(--sf-hud-fs-small, 14px)!important; line-height:1.25; letter-spacing:normal; overflow-wrap:anywhere; }
   ${FLIGHT} #hud .sf-radar-wrap--expanded {
     position:fixed!important; top:calc(112px + var(--sf-safe-top,0px))!important;
     left:clamp(calc(8px + var(--sf-safe-left,0px)),calc(50vw - 179px),calc(100vw - 366px - var(--sf-safe-right,0px)))!important;

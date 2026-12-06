@@ -959,7 +959,7 @@ export const HUD_CSS = `
     :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-value,
     :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-cluster__legend b,
     :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-cluster__legend i {
-      font-size: max(16px, calc(9px / (var(--sf-hud-edge-fit, .75) * var(--orr-cluster-scale, .6)))) !important;
+      font-size: max(16px, calc(14px / var(--visor-dial-scale, 1))) !important;
     }
     :root[data-sf-mobile="1"] #hud .sf-radar-orrery text {
       font-size: 15px !important;

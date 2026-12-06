@@ -136,6 +136,9 @@ ${S} #hud .sf-mt-obj { font-family:var(--dp-face-read, "Instrument Sans", sans-s
   line-height:1.4 !important; letter-spacing:.015em; word-spacing:.08em; color:var(--dp-ink-hi, #f4f1ea) !important; }
 ${S} #hud .sf-mt-time { font-family:var(--dp-face-read, "Instrument Sans", sans-serif) !important; font-size:12px !important;
   letter-spacing:.02em; word-spacing:.08em; color:var(--dp-ink-dim, #9ba3b0) !important; }
+/* The phone's left context strip is drawn at the edge-fit scale (hudStyles.js), so its words are set to the
+   floor divided by that scale and still render at the HUD text floor. */
+:root[data-sf-mobile="1"] ${S} #hud > .sf-leftcontext :is(.sf-mt-title, .sf-mt-obj, .sf-mt-time) { font-size:max(var(--sf-hud-fs-small, 14px), calc(14px / var(--sf-hud-edge-fit, 1))) !important; }
 ${S} #hud .sf-commtape, html ${S} #hud .sf-commtape { background:none !important; background-color:transparent !important; box-shadow:none !important; border:0 !important; }
 
 /* ---- the BAND tape: clean pill buttons for COMMS/HAIL and full-width news headline -------------- */
@@ -316,7 +319,7 @@ ${S} #hud .sf-radar-wrap--orrery .sf-radar::before { content:""; position:absolu
 /* the kit bezel, face ring and north caret are the old instrument's chrome; the frame replaces them */
 ${S} #hud .sf-radar-wrap--orrery :is(.sf-kit-radar__bezel, .sf-kit-radar__face, .sf-kit-radar__n) { display:none; }
 ${S} #hud .sf-radar-wrap--orrery .sf-radar-objective-key { margin-top:18px; font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-stretch:100%;
-  font-weight:600; font-size:12px; letter-spacing:.05em; font-variant-numeric:tabular-nums; text-transform:uppercase; color:var(--dp-hand, #f2b950); ${HALO} }
+  font-weight:600; font-size:var(--sf-hud-fs-small, 14px); letter-spacing:.05em; font-variant-numeric:tabular-nums; text-transform:uppercase; color:var(--dp-hand, #f2b950); ${HALO} }
 
 /* ---- the contact roster: a ladder of words on a lit spine, never a plate with row rules ------- */
 ${S} #hud .sf-overview { background:none !important; border:0 !important; box-shadow:none !important; overflow:visible !important; position:relative; isolation:isolate;

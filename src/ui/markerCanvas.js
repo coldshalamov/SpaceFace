@@ -1,3 +1,4 @@
+import { HUD_TEXT_FLOOR_PX } from './hudSize.js';
 // One full-screen 2D canvas for non-interactive flight world markers.
 // The HUD writes CSS-pixel geometry; this module owns resizing, DPR scaling and the palette.
 export function createMarkerCanvas(host, { before = null, label = 'Flight world markers' } = {}) {
@@ -85,7 +86,7 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     colors.readFont = readFont;
     colors.dataFont = dataFont;
     const size = Number.parseFloat((probed && probed.fontSize) || read('--k-fs-data', '12px'));
-    colors.dataSize = Number.isFinite(size) ? Math.max(12, size) : 12;
+    colors.dataSize = Number.isFinite(size) ? Math.max(HUD_TEXT_FLOOR_PX, size) : HUD_TEXT_FLOOR_PX;
     // Faces and the text-scale setting for the world marks drawn here instead of in their old DOM
     // layers (threat halo tags, mine counts, CM words): the same tokens those layers' CSS read.
     colors.faceRead = read('--dp-face-read', '"Instrument Sans", "Segoe UI", sans-serif');
@@ -253,7 +254,7 @@ function fillStrokeCurrent(ctx, color, fillAlpha, width) {
 
 function drawTextPlate(ctx, layer, text, x, y, tint) {
   if (!text) return;
-  const size = layer.colors.dataSize || 12;
+  const size = layer.colors.dataSize || HUD_TEXT_FLOOR_PX;
   ctx.save();
   ctx.font = layer.font(size, 700);
   const w = Math.ceil(ctx.measureText(text).width) + 10;
@@ -422,7 +423,7 @@ function drawGravityMark(ctx, layer, el, now, reduced) {
   ctx.fillStyle = layer.colors.paper;
   ctx.fillRect(-3, -3, 6, 6);
   ctx.restore();
-  layer.inkText(ctx, 'GRAVITY MARK', pos.x, pos.y + 31, { fill: layer.colors.paper, size: layer.colors.dataSize || 12, align: 'center', weight: 400, family: layer.colors.readFont });
+  layer.inkText(ctx, 'GRAVITY MARK', pos.x, pos.y + 31, { fill: layer.colors.paper, size: layer.colors.dataSize || HUD_TEXT_FLOOR_PX, align: 'center', weight: 400, family: layer.colors.readFont });
 }
 
 function drawMomentumSink(ctx, layer, rec) {
@@ -443,7 +444,7 @@ function drawMomentumSink(ctx, layer, rec) {
   line(ctx, x + 13, y, x + 8, y - 5, color, 1);
   line(ctx, x + 13, y, x + 8, y + 5, color, 1);
   const text = `MOMENTUM SINK · ${rec.sourceText || 'YOUR FRAME'} · ${Math.max(0, rec.seconds || 0)}s`;
-  layer.inkText(ctx, text, x, y + 36, { fill: color, size: layer.colors.dataSize || 12, align: 'center', weight: 400, family: layer.colors.readFont });
+  layer.inkText(ctx, text, x, y + 36, { fill: color, size: layer.colors.dataSize || HUD_TEXT_FLOOR_PX, align: 'center', weight: 400, family: layer.colors.readFont });
 }
 
 function drawSensePip(ctx, layer, pip) {
@@ -498,7 +499,7 @@ function drawObjectiveLike(ctx, layer, el, labelEl) {
   const text = labelEl && labelEl.textContent;
   if (!compact && text) {
     const side = el.getAttribute('data-edge') || 'left';
-    const size = layer.colors.dataSize || 12;
+    const size = layer.colors.dataSize || HUD_TEXT_FLOOR_PX;
     let tx = cx + 27;
     let ty = cy;
     let align = 'left';
@@ -519,7 +520,7 @@ function drawAimTag(ctx, layer, el, textEl) {
   if (!pos) return;
   const text = (textEl && textEl.textContent) || 'GUNS';
   const color = layer.colors.lamp;
-  const size = layer.colors.dataSize || 12;
+  const size = layer.colors.dataSize || HUD_TEXT_FLOOR_PX;
   ctx.save();
   ctx.font = layer.font(size, 400);
   ctx.letterSpacing = (size * .08).toFixed(2) + 'px';
@@ -698,7 +699,7 @@ function drawLockRing(ctx, layer, source) {
   ctx.restore();
   ctx.restore();
   const text = source.lockLabel && source.lockLabel.textContent;
-  if (text) layer.inkText(ctx, text, x, y + 39, { fill: stage === 'tracking' ? layer.colors.phos : stage === 'locked' ? layer.colors.lampHot : layer.colors.bone62, size: layer.colors.dataSize || 12, align: 'center', weight: stage === 'locked' ? 700 : 400, family: layer.colors.readFont });
+  if (text) layer.inkText(ctx, text, x, y + 39, { fill: stage === 'tracking' ? layer.colors.phos : stage === 'locked' ? layer.colors.lampHot : layer.colors.bone62, size: layer.colors.dataSize || HUD_TEXT_FLOOR_PX, align: 'center', weight: stage === 'locked' ? 700 : 400, family: layer.colors.readFont });
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -9,7 +9,7 @@ export const VISOR_INSTRUMENTS_CSS = `
   --orr-cluster-scale:1;
   --visor-dial-scale:.795;
   --visor-dial-size:calc(244px * var(--visor-dial-scale));
-  --visor-type:clamp(12px, .97vw, 16px);
+  --visor-type:clamp(14px, .97vw, 16px);
   --visor-value-type:clamp(14px, 1.2vw, 20px);
   --visor-readout-height:141px;
   width:min(47vw, calc((100vw - 2 * var(--sf-safe-inset-x, 0px)) * .52), 760px); height:auto; transform:none; isolation:isolate;
@@ -67,7 +67,7 @@ export const VISOR_INSTRUMENTS_CSS = `
 }
 .orr-visor__readouts .orr-speeddial__lab,
 .orr-visor__readouts .orr-speeddial.is-rest:not(.is-boost) .orr-speeddial__tag { display:none; }
-.orr-visor__readouts .orr-speeddial__tag { top:74%; font-size:16px; letter-spacing:.08em; }
+.orr-visor__readouts .orr-speeddial__tag { top:74%; font-size:max(16px, calc(14px / var(--visor-dial-scale, 1))); letter-spacing:.08em; }
 /* the figure floats: one soft pool of shade inside the ring, a radial fade and never an edge */
 .orr-visor__readouts .orr-speeddial::before { inset:12px; opacity:1;
   background:radial-gradient(closest-side, rgb(3 9 14 / .5), rgb(3 9 14 / .36) 52%, rgb(3 9 14 / .12) 74%, rgb(3 9 14 / 0) 86%); }
@@ -246,7 +246,7 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster--visor .orr-cluster__key.is-cooldown .orr-cluster__cdnum:not(:empty) { display:grid; }
 .orr-cluster--visor .orr-cluster__key .orr-cluster__keytag {
   display:flex; justify-content:center; align-items:center; gap:5px; position:absolute;
-  inset:auto 3px 0; max-width:none; transform:none; font:540 clamp(12px,.95vw,15px)/1.2 var(--visor-font);
+  inset:auto 3px 0; max-width:none; transform:none; font:540 clamp(14px,.95vw,15px)/1.2 var(--visor-font);
   text-transform:none; letter-spacing:0; text-shadow:0 1px 2px #060c13;
 }
 .orr-cluster--visor .orr-cluster__key:not(:is(.is-active,.is-running,.is-held,.is-armed,.is-firing,.is-locked,.is-empty,.is-cooldown)) .orr-cluster__keytag {
@@ -261,7 +261,7 @@ export const VISOR_INSTRUMENTS_CSS = `
   background:var(--dp-fin-key-face, linear-gradient(180deg, rgb(255 255 255 / .17), rgb(255 255 255 / .05))), rgb(8 18 26 / .72);
   box-shadow:var(--dp-fin-key, inset 0 1px 0 rgb(255 255 255 / .3), inset 0 -1px 0 rgb(0 0 0 / .4), 0 2px 0 rgb(0 0 0 / .55));
   white-space:nowrap; box-sizing:border-box;
-  font:670 max(12px, calc(var(--visor-type) - 1px))/1.26 var(--visor-font); letter-spacing:0; flex:none; text-align:center;
+  font:670 max(14px, calc(var(--visor-type) - 1px))/1.26 var(--visor-font); letter-spacing:0; flex:none; text-align:center;
   transition:transform 160ms var(--dp-ease-spring, ease-out);
 }
 .orr-cluster.orr-cluster--visor .orr-cluster__key.is-pressed .orr-cluster__keytag b,
@@ -272,7 +272,7 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster--visor .orr-cluster__keytag b:empty { display:none; }
 .orr-cluster--visor .orr-cluster__count {
   top:1px; left:calc(50% + 14px); transform:none; line-height:1;
-  font-size:12px; font-weight:700; color:#eef5f8;
+  font-size:var(--sf-hud-fs-small, 14px); font-weight:700; color:#eef5f8;
   text-shadow:0 1px 2px #040a10, 0 0 4px #040a10;
 }
 .orr-cluster--visor .orr-cluster__count.is-plow-count {
@@ -287,7 +287,7 @@ export const VISOR_INSTRUMENTS_CSS = `
   background:var(--visor-flight-glass, var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), rgb(8 20 30 / .66));
   box-shadow:0 0 0 1px rgb(0 0 0 / .4), inset 0 1px 0 rgb(255 255 255 / .09), 0 3px 8px rgb(0 0 0 / .3);
   color:#e4eff2; cursor:pointer; pointer-events:auto;
-  font:540 clamp(12px,.95vw,14px)/1.15 var(--visor-font); text-transform:none; letter-spacing:0;
+  font:540 14px/1.15 var(--visor-font); text-transform:none; letter-spacing:0;
   white-space:nowrap; text-shadow:0 1px 2px #060c13;
   transition:background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
@@ -297,7 +297,7 @@ export const VISOR_INSTRUMENTS_CSS = `
   min-width:22px; padding:0 4px; border:1px solid rgb(230 239 240 / .62); border-radius:4px; box-sizing:border-box;
   background:var(--dp-fin-key-face, linear-gradient(180deg, rgb(255 255 255 / .17), rgb(255 255 255 / .05))), rgb(8 18 26 / .72);
   box-shadow:var(--dp-fin-key, inset 0 1px 0 rgb(255 255 255 / .3), inset 0 -1px 0 rgb(0 0 0 / .4), 0 2px 0 rgb(0 0 0 / .55));
-  font:670 max(12px, calc(var(--visor-type) - 1px))/1.26 var(--visor-font); text-align:center;
+  font:670 max(14px, calc(var(--visor-type) - 1px))/1.26 var(--visor-font); text-align:center;
   transition:transform 160ms var(--dp-ease-spring, ease-out);
 }
 .orr-visor__more:is(:hover,:focus-visible) {
@@ -392,7 +392,7 @@ export const VISOR_INSTRUMENTS_CSS = `
     grid-template-columns:minmax(0, 1fr) minmax(86px, 1fr);
   }
   .orr-visor__integrity .sf-integrity__compact-readouts { padding-inline:4px; }
-  .orr-visor__integrity.sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label, .sf-integrity__hull-value, .sf-integrity__shield-value) { font-size:12px; }
+  .orr-visor__integrity.sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label, .sf-integrity__hull-value, .sf-integrity__shield-value) { font-size:var(--sf-hud-fs-small, 14px); }
 }
 /* W-2 2026-12-06: the compact flight HUD for short windows (hudSize.js HUD_SIZE_STEPS, compact 1 and 2).
    The verb's name is hidden here and stays as the socket's accessible name (aria-label) and its tip; the
