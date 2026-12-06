@@ -1,9 +1,11 @@
 // Presentation-only sightline test for the Foundry's procedural box rows.
 // Rows are hall-local [x, y, z, width, height, depth, hex, yaw].
 
-const ENTER_PAD_WU = 7.5;
+// The corridor must clear the visible hull, not just the centre point: a wall touching the
+// camera-to-centre ray leaves half the ship and its attached Line hidden behind steel.
+const ENTER_PAD_WU = 16;
 const ENTER_CLEARANCE_WU = 3;
-const EXIT_PAD_WU = 11.5;
+const EXIT_PAD_WU = 18;
 const EXIT_CLEARANCE_WU = 6;
 const START_T = 0.035;
 const END_T = 0.965;
