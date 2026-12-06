@@ -746,6 +746,7 @@ function buildHud(doc) {
   let cluster = null;
   let clusterFailed = false;
   let loading = null;
+  let disposed = false;   // the screen closed while the Cluster module was still loading
   let scaleSpring = null;
   let box = { w: 0, h: 0 };
   let nat = { ...NAT_FALLBACK };
@@ -762,9 +763,12 @@ function buildHud(doc) {
 
   const compact = () => box.w > 0 && box.w < 620;
   // The size flight draws the HUD at: UI scale x HUD scale, held to what this window has room for
-  // (visorHudSkin.js effectiveHudSize, the same steps the flight CSS is built from).
+  // (visorHudSkin.js effectiveHudSize, the same steps the flight CSS is built from). Phone flight keeps its
+  // own geometry and never sizes the HUD, so on a phone the preview reads 1 too.
   const hudSize = () => {
-    const view = host.ownerDocument && host.ownerDocument.defaultView;
+    const doc = host.ownerDocument;
+    if (doc && doc.documentElement && doc.documentElement.dataset && doc.documentElement.dataset.sfMobile === '1') return 1;
+    const view = doc && doc.defaultView;
     return effectiveHudSize(uiScale, hudScale, view ? view.innerWidth : 1920, view ? view.innerHeight : 1080);
   };
   // The visor at this window size, in its own (unscaled) pixels. Read only on a relayout.
@@ -893,6 +897,7 @@ function buildHud(doc) {
   const ensureCluster = () => {
     if (cluster || clusterFailed || loading) return;
     loading = import('./flightCluster.js').then((mod) => {
+      if (disposed) return;
       if (!mod || typeof mod.createFlightCluster !== 'function') throw new Error('no cluster');
       cluster = mod.createFlightCluster({ shipId: 'ship_kestrel', name: 'Hitch', classLine: 'Kestrel class · starter', groups: DEMO_GROUPS, restSlot: '6', layout: 'visor' });
       cluster.el.setAttribute('aria-hidden', 'true');
@@ -1026,7 +1031,7 @@ function buildHud(doc) {
       if (fb) circles.push({ x: fb.left + fb.width / 2, y: fb.top + fb.height / 2, r: fb.width / 2 + 4 * sNow });
       return { boxes, circles };
     },
-    dispose() { scaleSpring?.stop(); cluster?.dispose?.(); },
+    dispose() { disposed = true; scaleSpring?.stop(); cluster?.dispose?.(); },
   };
 }
 
