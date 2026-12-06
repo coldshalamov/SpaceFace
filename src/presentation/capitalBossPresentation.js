@@ -159,9 +159,19 @@ export function capitalBossReadouts(state,out,mouth=readIronMawMouth(state)) {
    readout.partsAttached=cellN;
    readout.partsLive=!!(plateSpecN>0&&plateMatchN===plateSpecN&&r.encounterId!==LAST_ARGUMENT.scoreId);
    const cast=r.cast;
-   const recovery=mouth?.fight===r?r.recovery:null;
+   const mouthOpen=mouth?.fight===r?mouth:null;
+   const recovery=mouthOpen?.jawOpen?r.recovery:null;
    const activeBeat=recovery||cast;
-   if(activeBeat&&score&&Array.isArray(score.beats)){
+   if(mouthOpen&&!recovery){
+    const move=readout._move||(readout._move={castId:null,beatId:null,title:'',counter:'',
+     startedAt:0,fireAt:0,endAt:0,locked:false,mouth:false});
+    move.castId=mouthOpen.stuckOpen?'stuck-open':'stunned-open';move.beatId='maw_open';
+    move.title=IRON_MAW.swarmMouth.recoveryTitle;
+    move.counter=ironMawRecoveryInstruction(state);
+    move.startedAt=0;move.fireAt=0;move.endAt=Infinity;
+    move.locked=true;move.mouth=true;
+    readout.move=move;
+   } else if(activeBeat&&score&&Array.isArray(score.beats)){
     let beat=null;
     for(let i=0;i<score.beats.length;i+=1){const b=score.beats[i];if(b&&b.id===activeBeat.beatId){beat=b;break;}}
     if(beat){

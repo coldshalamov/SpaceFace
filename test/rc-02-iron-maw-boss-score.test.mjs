@@ -938,6 +938,10 @@ test('CX-113 after 120 s the jaw never shuts, even between beats', () => {
     assert.ok(mouth, 'at 120 s the weak point stays open');
     assert.equal(mouth.stuckOpen, true);
     assert.equal(mouth.radius, 40);
+    const readout = capitalBossReadouts(h.state)[0];
+    assert.equal(readout?.move?.mouth, true, 'the permanent mercy opening still tells the pilot what to do');
+    assert.equal(readout?.move?.title, 'Jaw open');
+    assert.equal(readout?.move?.counter, 'Ram it while it is open.');
   } finally { h.capSys.destroy(); }
 });
 
