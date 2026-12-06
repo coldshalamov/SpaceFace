@@ -45,7 +45,11 @@ import { applyAccessibility } from './ui/accessibility.js';
 import { onUiFrame } from './ui/uiFrameClock.js';
 import { canvasDrainAllowed, canvasTextureStorePending, drainStep as drainCanvasTextureStep, setCanvasTextureQueuedListener } from './render/canvasTextureStore.js';
 import { getTitleDwellRunner } from './render/titleDwellRunner.js';
-import { createCanvasDrainLane, createParkedJobLane } from './render/titleDwellLanes.js';
+import { createCanvasDrainLane, createParkedJobLane, createTaskIntakeLane } from './render/titleDwellLanes.js';
+import { setBackgroundIntake } from './render/compilePresentSlice.js';
+import { setStarPrepIntake } from './render/spaceBackground.js';
+import { setFloorMarksIdleIntake } from './render/floorMarks.js';
+import { setHiddenBacklogIntake } from './ui/orrery/typeGovernor.js';
 import { ensureStylesheet as ensureStationStylesheet } from './ui/station/stationStyles.js';
 import { createLoadingPresenter, systemsOnlineDetail } from './ui/loadingPresenter.js';
 import { mountStartupReportControl } from './ui/startupReportControl.js';
@@ -564,6 +568,15 @@ async function boot() {
       allowed: () => canvasDrainAllowed(state.mode, state.mode === 'loading', state.ui?.docked === true, titleInteractive),
     }));
     setCanvasTextureQueuedListener(() => dwellRunner.wake());
+    // Every other self-scheduling title-time warmer hands its next slice to the runner while the
+    // dwell runs (the shared background dispatcher, star prep, the floor-mark bake slicer, the type
+    // governor's hidden backlog); outside the dwell each posts exactly as before.
+    const dwellTasks = createTaskIntakeLane({ runner: dwellRunner, now: () => performance.now() });
+    dwellRunner.registerLane(dwellTasks.lane);
+    setBackgroundIntake(dwellTasks.intake);
+    setStarPrepIntake(dwellTasks.intake);
+    setFloorMarksIdleIntake(dwellTasks.intake);
+    setHiddenBacklogIntake(dwellTasks.intake);
     for (const evt of ['mode:changed', 'ui:screenTop', 'dock:docked', 'dock:undocked']) bus.on(evt, () => dwellRunner.wake());
 
     loopController = startLoop(state, registry, {

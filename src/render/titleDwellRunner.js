@@ -285,6 +285,7 @@ export function createTitleDwellRunner({
       if (v > stats.frameCostMax) stats.frameCostMax = v;
     },
     isStarted: () => started,
+    isHidden: () => isHidden(),
     isAborted: () => aborted,
     activeDoor,
     laneIds: () => lanes.map((l) => l.id),

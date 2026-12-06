@@ -137,3 +137,54 @@ export function createParkedJobLane({ id, door = null, priority = 10, run, runne
     },
   };
 }
+
+/**
+ * The dwell's task intake: every self-scheduling title-time warmer (the shared background
+ * dispatcher in compilePresentSlice.js, star prep, the floor-mark bake slicer, the type governor's
+ * hidden backlog) hands its next slice here instead of posting a task or arming an idle callback.
+ * The lane runs the queued slices inside the runner's 4 ms tick, FIFO, each told how much of the
+ * tick is left through a deadline object (the same shape an idle callback gets). Only slices
+ * queued when the tick began run in it, so a callback that re-arms itself waits for the next tick.
+ *
+ * `intake(callback, repost)` returns true when it took the callback (a dwell is running and the
+ * page is visible); false means "post it the way you always did". On abort, starvation or reset,
+ * every queued callback is handed back through its own `repost`, never dropped.
+ */
+export function createTaskIntakeLane({ runner, now, id = 'dwell-tasks', priority = 0 }) {
+  const queue = [];
+  let end = 0;
+  const deadline = { didTimeout: false, timeRemaining: () => Math.max(0, end - now()) };
+  const drain = () => {
+    const items = queue.splice(0, queue.length);
+    for (const entry of items) {
+      try { entry.repost(); } catch (error) { if (typeof console !== 'undefined') console.warn('[title-dwell] repost failed', error); }
+    }
+  };
+  const lane = {
+    id, door: null, priority, persistent: false,
+    hasWork: () => queue.length > 0,
+    step(budgetMs, out) {
+      out.done = false;
+      end = now() + budgetMs;
+      const count = queue.length;
+      for (let i = 0; i < count && queue.length; i++) {
+        const entry = queue.shift();
+        try { entry.callback(deadline); } catch (error) {
+          if (typeof console !== 'undefined') console.warn('[title-dwell] queued task failed', error);
+        }
+        if (now() >= end) break;
+      }
+    },
+    abort: drain,
+    handOver: () => [],
+    reset: drain,
+  };
+  const intake = (callback, repost) => {
+    if (typeof callback !== 'function' || typeof repost !== 'function') return false;
+    if (!runner.isStarted() || runner.isAborted() || runner.isHidden()) return false;
+    queue.push({ callback, repost });
+    runner.wake();
+    return true;
+  };
+  return { lane, intake, size: () => queue.length };
+}
