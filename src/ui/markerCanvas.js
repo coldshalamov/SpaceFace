@@ -1,4 +1,5 @@
 import { HUD_TEXT_FLOOR_PX } from './hudSize.js';
+import { setAttr } from './kit/bind.js';
 // One full-screen 2D canvas for non-interactive flight world markers.
 // The HUD writes CSS-pixel geometry; this module owns resizing, DPR scaling and the palette.
 export function createMarkerCanvas(host, { before = null, label = 'Flight world markers' } = {}) {
@@ -158,9 +159,14 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     context.restore();
   }
 
+  // The canvas's accessible name, tracked in JS: a label that held still costs no write (the
+  // change-only binder does the write; the initial attribute above is the value it starts with).
+  let shownLabel = String(label);
   function setLabel(text) {
     const next = String(text || label);
-    if (canvas.getAttribute('aria-label') !== next) canvas.setAttribute('aria-label', next);
+    if (shownLabel === next) return;
+    shownLabel = next;
+    setAttr(canvas, 'aria-label', next);
   }
 
   function clear() {
@@ -1161,7 +1167,10 @@ export function drawFlightMarkers(layer, source = {}) {
   drawProTick(ctx, layer, source.proTick);
   drawLockRing(ctx, layer, source);
   if (source.threatHalo) drawThreatHaloRecords(ctx, layer, source.threatHalo, now, reduced);
-  const aria = source.arrow && source.arrow.getAttribute && source.arrow.getAttribute('aria-label');
+  // The arrow's writer (hud.js setAttr) keeps the label in the binder's published _sfAttr slot;
+  // read it there instead of a live attribute read. An arrow not yet binder-written falls back to
+  // the canvas's own name for one frame.
+  const aria = source.arrow && source.arrow._sfAttr ? source.arrow._sfAttr['aria-label'] : undefined;
   layer.setLabel(aria || 'Flight world markers');
   return true;
 }

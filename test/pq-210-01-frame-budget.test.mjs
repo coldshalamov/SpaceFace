@@ -1,7 +1,8 @@
 // PQ-210.01 — frame-budget guards for the Crucible busy-machine bar.
 //
 // Two pinned contracts:
-//   1. HUD DOM write-skip helpers (src/ui/hud.js): an unchanged value must not reach
+//   1. HUD DOM write-skip helpers (now src/ui/kit/bind.js — the HUD write-skip helpers moved
+//      into the change-only binder): an unchanged value must not reach
 //      the DOM mutator at all; a changed value writes exactly once. clearAttr must
 //      poison setAttr's cache so re-applying the pre-clear value still writes.
 //   2. Propulsion profile resolution (src/core/flight/propulsionCatalog.js): an
@@ -14,7 +15,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { setText, setHidden, setAttr, clearAttr } from '../src/ui/hud.js';
+import { setText, setHidden, setAttr, clearAttr } from '../src/ui/kit/bind.js';
 import { normalizeProfile, resolvePropulsionProfile, PROPULSION_PROFILES } from '../src/core/flight/propulsionCatalog.js';
 
 function fakeElement() {

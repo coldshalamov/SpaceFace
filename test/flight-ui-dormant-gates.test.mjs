@@ -226,15 +226,29 @@ test('spectrum overlay: wantsFrame tracks liveness, and the paint pass never lan
       screens: { isOpen: () => false },
     });
     assert.equal(overlay.wantsFrame(), true, 'live scan geometry wants a frame');
-    // Low-FPS regime: sim time advances past the 0.1 s gate on every presented frame.
-    // The old gate repainted every frame; the pass counter must keep it to every other.
+    // Low-FPS regime: sim time advances past the 0.1 s gate on every presented frame, and the
+    // scan itself keeps moving. The old gate repainted every frame; the pass counter must keep
+    // the write to every other pass. The path write goes through the change-only binder
+    // (src/ui/kit/bind.js), so a scan that MOVED still writes on each paint pass.
     let paints = 0;
     const path = dom.uiRoot.children[0].children[0];
     const original = path.setAttribute.bind(path);
     path.setAttribute = (name, value) => { if (name === 'd') paints += 1; return original(name, value); };
-    for (let i = 0; i < 10; i += 1) { state.simTime += 0.2; overlay.frame(); }
+    for (let i = 0; i < 10; i += 1) {
+      state.simTime += 0.2;
+      state.spectrumPublic.log[0].bearingDeg += 5;
+      overlay.frame();
+    }
     assert.ok(paints <= 6, `10 collapsed frames repainted ${paints} paths (want <= 6)`);
     assert.ok(paints >= 4, `the scanner still paints about half its frames (${paints})`);
+    // One more frame is owed the pass the counter skipped; it seats the last moved geometry.
+    state.simTime += 0.2;
+    overlay.frame();
+    const seated = paints;
+    // A scan that holds still never rewrites the path: the binder skips the identical write no
+    // matter how many paint passes run past it.
+    for (let i = 0; i < 5; i += 1) { state.simTime += 0.2; overlay.frame(); }
+    assert.equal(paints, seated, `an unchanged scan rewrote the path ${paints - seated} extra times (want 0)`);
     state.spectrumPublic = { resolved: true };
     assert.equal(overlay.wantsFrame(), true, 'the displayed svg is owed its hide pass');
     overlay.frame();

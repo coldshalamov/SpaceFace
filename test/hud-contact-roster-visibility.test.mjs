@@ -233,7 +233,9 @@ test('moving prograde projection retains exact per-HUD records at high refresh',
       if (expectedPresentation == null) expectedPresentation = presentation;
       else assert.deepEqual(presentation, expectedPresentation,
         `${fps} FPS preserves the same final prograde placement and visibility`);
-      assert.equal(prograde.style.opacity, '0.900', `${fps} FPS leaves the moving prograde cue visible`);
+      // The HUD write-skip helpers now live in kit/bind.js and quantise opacity to hundredths;
+      // 0.900 and 0.90 are the same CSS value — the canonical written string is '0.90'.
+      assert.equal(prograde.style.opacity, '0.90', `${fps} FPS leaves the moving prograde cue visible`);
       const heatValue = fixture.document.querySelector('[data-meter="heat"]')?.querySelector('.orr-value');
       assert.ok(heatValue, 'the active visor mounts its weapon-heat reading');
       fixture.player.data.weapons.push({ _heat: 87, heatMax: 100 });

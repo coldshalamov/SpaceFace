@@ -1,5 +1,6 @@
 // Project public scanner geometry through the gameplay camera. No private emitter positions.
 import { buildSpectrumFrame } from './frame.js';
+import { setAttr, setStyle } from '../../ui/kit/bind.js';
 const NS = 'http://www.w3.org/2000/svg';
 export function mountSpectrumOverlay({ root, state, helpers, screens }) {
   if (!root || typeof document === 'undefined') return null;
@@ -11,6 +12,9 @@ export function mountSpectrumOverlay({ root, state, helpers, screens }) {
   path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor');
   path.setAttribute('stroke-width', '1.5'); path.setAttribute('stroke-dasharray', '5 4');
   svg.append(path); root.append(svg);
+  // Display truth lives here, not in a style read-back: the mount never sets display, so the svg
+  // starts visible and the first `wantsFrame` owes one more pass to run the hide.
+  let shown = true;
   let last = -Infinity;
   let passSerial = 0, lastPaintPass = -2;
   const isLive = (st) => !!(st && st.mode === 'flight' && st.spectrumPublic
@@ -24,11 +28,15 @@ export function mountSpectrumOverlay({ root, state, helpers, screens }) {
   return { wantsFrame(st = state) {
     // Live while the scanner has geometry to paint; while the svg is still displayed one more
     // frame owes it the hide pass (scan resolved, mode left flight, or a screen opened over it).
-    return isLive(st) || svg.style.display !== 'none';
+    return isLive(st) || shown;
   }, frame(st = state) {
     const view = st.spectrumPublic;
-    svg.style.display = isLive(st) ? '' : 'none';
-    if (svg.style.display === 'none') return;
+    const live = isLive(st);
+    // Through the change-only binder: an unchanged frame writes nothing (the first call writes
+    // once — the binder's cache starts empty).
+    setStyle(svg, 'display', live ? '' : 'none');
+    shown = live;
+    if (!live) return;
     passSerial += 1;
     const now = st.simTime || 0;
     if (now >= last && now - last < 0.1) return;
@@ -52,6 +60,6 @@ export function mountSpectrumOverlay({ root, state, helpers, screens }) {
       lines.push(segment(placed));
     }
     if (frame.ellipse) lines.push(`${segment(frame.ellipse)} Z`);
-    path.setAttribute('d', lines.join(' '));
+    setAttr(path, 'd', lines.join(' ')); // an unchanged scan skips the write
   }, dispose() { svg.remove(); } };
 }

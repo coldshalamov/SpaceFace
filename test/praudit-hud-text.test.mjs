@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setText } from '../src/ui/hud.js';
+import { setText } from '../src/ui/kit/bind.js';
 
 function element(children = []) {
   let replacements = 0;

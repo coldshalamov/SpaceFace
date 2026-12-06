@@ -72,6 +72,18 @@ import { createHudGeometry } from '../src/ui/hudGeometry.js';
 function runInNewContext(code, context) {
   if (!context.geometry) context.geometry = createHudGeometry({ windowRef: null });
   if (context.lastRightDockLeft === undefined) context.lastRightDockLeft = '';
+  if (!context.setStyle) {
+    // The extracted receipt helpers write styles through the flight HUD's binder
+    // (src/ui/kit/bind.js, uiflight.hud-binder): this stand-in mirrors its write-skip so the
+    // helpers run exactly as they do in the game. Fixtures that provide their own keep theirs.
+    context.setStyle = (el, prop, value) => {
+      if (!el) return;
+      const cache = el._sfStyle || (el._sfStyle = {});
+      if (cache[prop] === value) return;
+      cache[prop] = value;
+      el.style[prop] = value;
+    };
+  }
   return runOwnerInNewContext(`${HUD_ELEMENT_QUERY_STAND_INS}
     var receiptGeometryRects = null;
     var keptQueryScopes = new Map();
@@ -451,7 +463,11 @@ test('receipt placement handles visible and hidden captions with external flight
       placeAlertLaneInSafeBands: () => {},
       overlaySafeSlot: () => slot,
       freeOverlayBands: () => [{ top: 0, bottom: 160 }],
-      setStyle: (el, key, value) => { el.style[key] = value; },
+      // Mirror the binder (src/ui/kit/bind.js): one _sfStyle cache per property, skip unchanged.
+      setStyle: (el, key, value) => {
+        const cache = el._sfStyle || (el._sfStyle = {});
+        if (cache[key] !== value) { cache[key] = value; el.style[key] = value; }
+      },
       getComputedStyle: () => ({ rowGap: '0px' }),
       placeCaptionInSafeSlot: (...args) => placed.push(args),
       placeExternalFlightCaptions: () => { externalPlacements++; },
@@ -625,7 +641,11 @@ test('the mobile voice lane moves below open Details and View controls, then re-
     responsiveOverlayObstacles: () => obstacles,
     objectiveEdgeObstacles: () => ({}),
     overlaySafeSlot: () => ({ x: 12, width: 366 }),
-    setStyle: (el, key, value) => { if (el.style[key] !== value) el.style[key] = value; },
+    // Mirror the binder (src/ui/kit/bind.js): one _sfStyle cache per property, skip unchanged.
+    setStyle: (el, key, value) => {
+      const cache = el._sfStyle || (el._sfStyle = {});
+      if (cache[key] !== value) { cache[key] = value; el.style[key] = value; }
+    },
     invalidateAvoidRects: () => {},
   };
   const { freeOverlayBands, placeAlertLaneInSafeBands, invalidateObjectiveEdgeBoxes } = runInNewContext(
@@ -705,7 +725,11 @@ test('alert lane placement observer ignores its own style writes and cleanup rel
     alertLaneOriginalStyle: { position: 'absolute', left: '', right: '', top: '', bottom: '', width: '',
       maxHeight: '', overflowY: '', transform: 'translateY(4px)', pointerEvents: '', boxSizing: '' },
     alertLaneObserver: { disconnect() { disconnected++; } },
-    setStyle(el, key, value) { el.style[key] = value; },
+    // Mirror the binder (src/ui/kit/bind.js): one _sfStyle cache per property, skip unchanged.
+    setStyle(el, key, value) {
+      const cache = el._sfStyle || (el._sfStyle = {});
+      if (cache[key] !== value) { cache[key] = value; el.style[key] = value; }
+    },
   };
   const harness = runInNewContext(`${constants.join('\n')}\n${declarations.get('restoreAlertLanePlacement')}\n${declarations.get('cleanupAlertLanePlacement')}\n${declarations.get('alertLaneStyleMutationIsOwned')}\n({ cleanupAlertLanePlacement, alertLaneStyleMutationIsOwned })`, context);
   lane.styleText = 'position:fixed; top:92px; opacity:0.7';

@@ -25,6 +25,22 @@ import { createTargetPanel, targetDisplayName, authoredSiteRosterDetail, isWorld
 import { createFloatingText } from './floatingText.js';
 import { afterLayout, createAvoidRects, invalidateAvoidRects, setAvoidRectReader } from './hudAvoidRects.js';
 import { createHudGeometry } from './hudGeometry.js';
+import {
+  setAttr,
+  clearAttr,
+  setDataEdge,
+  setClass,
+  setCssVar,
+  setDisplay,
+  setHidden,
+  setHudScreenTransform,
+  setLagTranslate,
+  setOpacity,
+  setScaleX,
+  setStyle,
+  setText,
+  setTitle,
+} from './kit/bind.js';
 import { HUD_RATES } from './hudRates.js';
 import { createFrameTaskScheduler } from '../core/frameTaskScheduler.js';
 import { seatPhoneTell } from './phoneTellSeat.js';
@@ -1848,17 +1864,6 @@ export function resolveDoctrineTellPlacement(
   return { x, y, width: chipWidth, height: chipHeight, onScreen, directionDeg, edgeAnchored: edgeAnchor };
 }
 
-// JS-side last-written cache — mirror setStyle. Reading el.textContent every call forces a
-// DOM text walk (and can flush layout); hud.frame self-time in cpu-profile-flight was ~38 ms
-// over 60 s settled with dozens of setText sites on every slow/overlay tick.
-export function setText(el, text) {
-  if (!el) return;
-  if (el._sfText === text) return;
-  el._sfText = text;
-  const node = el.firstChild;
-  if (typeof text === 'string' && text && node && node.nodeType === 3 && node === el.lastChild) node.data = text;
-  else el.textContent = text;
-}
 // Crossfading text write for heading/objective updates: flips data-swap ("a" <-> "b") only when
 // replacing a previously seated non-empty value, and stays instant under reduced motion.
 function setTextSwap(el, text) {
@@ -1874,86 +1879,7 @@ function setTextSwap(el, text) {
     el.dataset.swap = el.dataset.swap === 'a' ? 'b' : 'a';
   }
 }
-function setScaleX(el, value, opts = null) {
-  if (!el) return;
-  const min = opts && Number.isFinite(opts.min) ? opts.min : 0;
-  const max = opts && Number.isFinite(opts.max) ? opts.max : 1;
-  const raw = Number.isFinite(value) ? value : 0;
-  const bounded = raw < min ? min : raw > max ? max : raw;
-  const next = Math.round(bounded * 1000) / 1000;
-  if (el._sfScaleX === next) return;
-  el._sfScaleX = next;
-  el.style.transform = `scaleX(${next})`;
-}
-// JS-side last-written cache — never read el.style/dataset (those can themselves dirty or miss).
-function setStyle(el, prop, value) {
-  if (!el) return;
-  const cache = el._sfStyle || (el._sfStyle = Object.create(null));
-  if (cache[prop] === value) return;
-  cache[prop] = value;
-  el.style[prop] = value;
-}
 
-// Optical G-lag / bloom translate3d writes. Call sites used to rebuild
-// `translate3d(${(x).toFixed(2)}px,...)` every frame; setStyle only skipped the DOM
-// write after the template alloc. Cache hundredths-of-a-px (+ suffix/plain) so a still
-// offset skips toFixed + template entirely. Same rounding → same picture.
-function setLagTranslate(el, x, y, opts = null) {
-  if (!el) return;
-  const suffix = (opts && opts.suffix) || '';
-  const plain = (opts && Object.prototype.hasOwnProperty.call(opts, 'plain'))
-    ? opts.plain
-    : 'none';
-  // Exact-zero fast path matches the old `if (x !== 0 || y !== 0)` call-site gate:
-  // no toFixed, and subsequent settled frames are two property reads.
-  if (x === 0 && y === 0) {
-    if (el._sfLagActive === false && el._sfLagPlain === plain) return;
-    el._sfLagActive = false;
-    el._sfLagQx = 0;
-    el._sfLagQy = 0;
-    el._sfLagSuf = '';
-    el._sfLagPlain = plain;
-    const cache = el._sfStyle || (el._sfStyle = Object.create(null));
-    if (cache.transform === plain) return;
-    cache.transform = plain;
-    el.style.transform = plain;
-    return;
-  }
-  const nx = Number(x);
-  const ny = Number(y);
-  const ox = Number.isFinite(nx) ? nx : 0;
-  const oy = Number.isFinite(ny) ? ny : 0;
-  if (ox === 0 && oy === 0) {
-    if (el._sfLagActive === false && el._sfLagPlain === plain) return;
-    el._sfLagActive = false;
-    el._sfLagQx = 0;
-    el._sfLagQy = 0;
-    el._sfLagSuf = '';
-    el._sfLagPlain = plain;
-    const cache = el._sfStyle || (el._sfStyle = Object.create(null));
-    if (cache.transform === plain) return;
-    cache.transform = plain;
-    el.style.transform = plain;
-    return;
-  }
-  const qx = Math.round(ox * 100);
-  const qy = Math.round(oy * 100);
-  if (
-    el._sfLagActive === true
-    && el._sfLagQx === qx
-    && el._sfLagQy === qy
-    && el._sfLagSuf === suffix
-  ) return;
-  el._sfLagActive = true;
-  el._sfLagQx = qx;
-  el._sfLagQy = qy;
-  el._sfLagSuf = suffix;
-  el._sfLagPlain = null;
-  const next = `translate3d(${(qx / 100).toFixed(2)}px,${(qy / 100).toFixed(2)}px,0)${suffix}`;
-  const cache = el._sfStyle || (el._sfStyle = Object.create(null));
-  cache.transform = next;
-  el.style.transform = next;
-}
 
 // Restart a one-shot credits chip pulse without `void el.offsetWidth` (forced sync layout).
 // Remove pulse classes now; add the next class on the following animation frame so the
@@ -2029,142 +1955,12 @@ export function runCreditsPulseReflowAb({ rounds = 2000 } = {}) {
   };
 }
 
-function setCssVar(el, name, value) {
-  if (!el) return;
-  const cache = el._sfCssVar || (el._sfCssVar = Object.create(null));
-  if (cache[name] === value) return;
-  cache[name] = value;
-  el.style.setProperty(name, value);
-}
 // The objective/target edge arrow's rotation used to ride --sf-arrow-angle on the whole arrow —
 // a custom-property write whose recalc covered the label too. Rotate the glyph itself (the node
 // that actually turns); null restores the sheet's transform for the on-screen diamond.
 function setArrowAngle(el, angleRad) {
   const glyph = el && (el._sfGlyph || (el._sfGlyph = el.querySelector?.('.sf-objarrow__glyph')));
   if (glyph) setStyle(glyph, 'transform', angleRad == null ? '' : `translate(-50%,-50%) rotate(${angleRad}rad)`);
-}
-function setOpacity(el, value) {
-  if (!el) return;
-  const next = String(value);
-  if (el._sfOpacity === next) return;
-  el._sfOpacity = next;
-  el.style.opacity = next;
-}
-export function setAttr(el, name, value) {
-  if (!el) return;
-  const text = String(value);
-  const cache = el._sfAttr || (el._sfAttr = Object.create(null));
-  if (cache[name] === text) return;
-  cache[name] = text;
-  el.setAttribute(name, text);
-}
-// removeAttribute is not part of setAttr's cache: poison the slot so the next setAttr writes
-// even when the text matches the pre-clear value, and skip the DOM call once cleared.
-export function clearAttr(el, name) {
-  if (!el) return;
-  const cache = el._sfAttr || (el._sfAttr = Object.create(null));
-  // `hasAttribute` is only consulted to catch an attribute written outside this cache; the
-  // minimal element doubles the HUD tests mount expose set/removeAttribute alone, and a missing
-  // probe must not turn a no-op clear into a throw.
-  const needsClear = cache[name] !== undefined
-    || (typeof el.hasAttribute === 'function' && el.hasAttribute(name));
-  cache[name] = undefined;
-  if (needsClear) el.removeAttribute(name);
-}
-function setDataEdge(el, edge) {
-  if (!el) return;
-  const next = edge == null ? '' : String(edge);
-  if (el._sfDataEdge === next) return;
-  el._sfDataEdge = next;
-  if (next) el.setAttribute('data-edge', next);
-  else el.removeAttribute('data-edge');
-}
-function setTitle(el, title) {
-  if (!el) return;
-  const next = title == null ? '' : String(title);
-  if (el._sfTitle === next) return;
-  el._sfTitle = next;
-  el.title = next;
-}
-export function setHidden(el, hidden) {
-  if (!el) return;
-  const next = !!hidden;
-  if (el._sfHidden === next) return;
-  el._sfHidden = next;
-  el.hidden = next;
-}
-// Screen-space HUD overlays: position with translate3d only (never per-frame left/top layout).
-// Quantized numeric early-out: the settled path used to rebuild the transform string every call
-// just to strcmp it against _sfHudTransform. Cache tenths-of-a-px / tenths-of-a-deg keys so a
-// still overlay skips toFixed + template alloc entirely. Picture unchanged (same rounding).
-function setHudScreenTransform(el, x, y, opts = null) {
-  if (!el) return;
-  const nx = Number(x);
-  const ny = Number(y);
-  if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
-  const center = !opts || opts.center !== false;
-  const hasRotate = !!(opts && Number.isFinite(opts.rotate));
-  const customOffset = (opts && opts.offset) || '';
-  const qx = Math.round(nx * 10);
-  const qy = Math.round(ny * 10);
-  const qr = hasRotate ? Math.round(opts.rotate * 10) : 0;
-  if (
-    el._sfHudTx === qx
-    && el._sfHudTy === qy
-    && el._sfHudTr === qr
-    && el._sfHudTc === center
-    && el._sfHudTo === customOffset
-  ) return;
-  el._sfHudTx = qx;
-  el._sfHudTy = qy;
-  el._sfHudTr = qr;
-  el._sfHudTc = center;
-  el._sfHudTo = customOffset;
-  const rotate = hasRotate ? ` rotate(${(qr / 10).toFixed(1)}deg)` : '';
-  const offset = customOffset || (center ? 'translate(-50%,-50%)' : '');
-  const next = `translate3d(${(qx / 10).toFixed(1)}px,${(qy / 10).toFixed(1)}px,0) ${offset}${rotate}`.trim();
-  el._sfHudTransform = next;
-  el.style.transform = next;
-}
-// Class writes are the HUD's most frequent DOM call (the lock ring, every contact mark, the
-// objective chevron, the doctrine tells all toggle classes on their own cadence). The old form
-// read `classList.contains` — a live DOM read — before every write, dozens of times a frame even
-// when nothing had changed. Keep the last applied value in JS instead: a settled frame does no
-// DOM work at all, and a value that flips back and forth still writes exactly once per change.
-//
-// Only classes this helper is the SOLE writer of go through the cache. A class some other code also
-// turns on and off keeps the live read, because a cached "on" would survive the other writer
-// turning it off, and the next setClass(…, true) would then skip a write the picture needs. The
-// list is deliberately short and each entry is checked against the rest of this file; anything not
-// named here behaves exactly as before.
-const HUD_CACHED_CLASSES = new Set([
-  'visible',            // marks, pips, the bracket, the arcs: written only through setClass
-  'autofire',           // the reticle
-  'sf-mt-urgent',       // the tracker's urgency pill
-  'sf-nav--lock',       // the nav lock chip
-  'sf-objarrow--onscreen', 'sf-objarrow--edge', 'sf-objarrow--compact',  // the objective chevron
-  'sf-vtape--on', 'sf-vtape--brake', 'sf-vtape--approach', 'sf-vtape--stopping',
-  'sf-vtape--overshoot',  // the retired travel tape's mode flags
-]);
-function setClass(el, cls, active) {
-  if (!el) return;
-  const want = !!active;
-  if (!HUD_CACHED_CLASSES.has(cls)) {
-    if (el.classList.contains(cls) !== want) el.classList.toggle(cls, want);
-    return;
-  }
-  const cache = el._sfClass || (el._sfClass = Object.create(null));
-  const seen = cache[cls];
-  if (seen === want) return;
-  // First call for this class on this node: mirror reality rather than assume the class is off,
-  // so a class the markup applied is not blindly re-added.
-  if (seen === undefined && typeof el.classList.contains === 'function'
-    && el.classList.contains(cls) === want) {
-    cache[cls] = want;
-    return;
-  }
-  cache[cls] = want;
-  el.classList.toggle(cls, want);
 }
 // World-anchored marks: a one-frame off-screen flicker (edge crossing, a late mesh admission)
 // hard-blinks the mark. Writers stamp `el._sfOkAt` on every good projection; consumers keep the
@@ -2175,14 +1971,6 @@ function markStillLive(el) {
 }
 function stampMarkLive(el) {
   el._sfOkAt = performance.now();
-}
-function setDisplay(el, visible, mode = 'block') {
-  if (!el) return;
-  const next = visible ? mode : 'none';
-  const cache = el._sfStyle || (el._sfStyle = Object.create(null));
-  if (cache.display === next) return;
-  cache.display = next;
-  el.style.display = next;
 }
 
 function createHudClock(hz, startReady = true) {
@@ -3984,7 +3772,13 @@ export function createHud(ctx, alerts) {
     slot.expiresAtTick = -1;
     slot.age = Infinity;
     slot.announced = '';
-    slot.el.classList.remove('is-on', 'is-offscreen', 'is-pulse', 'is-compact', ...TELL_KIND_CLASSES);
+    // The binder owns is-on/is-offscreen/is-compact on slot.el (setClass re-seats them on
+    // acquire): retire through setClass so its cache cannot hold "on" after the classes came
+    // off. is-pulse and the kind classes have writers outside the binder and stay direct.
+    setClass(slot.el, 'is-on', false);
+    setClass(slot.el, 'is-offscreen', false);
+    setClass(slot.el, 'is-compact', false);
+    slot.el.classList.remove('is-pulse', ...TELL_KIND_CLASSES);
     slot.el.hidden = true;
     slot.linkEl.hidden = true;
     slot.layoutOffset = null;
@@ -4059,7 +3853,9 @@ export function createHud(ctx, alerts) {
     setText(slot.kindEl, kindLabel);
     setText(slot.hintEl, hint);
     slot.el.hidden = false;
-    slot.el.classList.add('is-on');
+    // The binder owns is-on on slot.el (retireTell resets it through setClass): write through
+    // the same cache so the cached state cannot drift from the DOM.
+    setClass(slot.el, 'is-on', true);
     // This event can arrive before the queued read. Reseat from the final words when the slot leads.
     if (!wasSame || wordsChanged) {
       slot.geometryKey = null;
@@ -4680,7 +4476,9 @@ export function createHud(ctx, alerts) {
     if (!p) {
       setClass(lockRing, 'active', false);
       setClass(lockRing, 'locked', false);
-      setClass(lockRing, 'sf-lockring--latch', false);
+      // sf-lockring--latch has direct writers (the latch restart below and the teardown where
+      // the ring is built): keep this clear direct too — a cached false would skip a needed re-add.
+      lockRing.classList.remove('sf-lockring--latch');
       if (lockDiamond) lockDiamond.classList.remove('sf-lockdiamond--locked');
       _latchApplied = false;
       _latchToken += 1; // cancel a latch re-add scheduled just before the player vanished
@@ -6157,7 +5955,7 @@ export function createHud(ctx, alerts) {
       if (mtNeedleDeg != null) { while (next - mtNeedleDeg > 180) next -= 360; while (next - mtNeedleDeg < -180) next += 360; }
       if (mtNeedleDeg == null || Math.abs(next - mtNeedleDeg) > 0.5) {
         mtNeedleDeg = next;
-        mtNeedle.style.transform = `rotate(${next.toFixed(1)}deg)`;
+        setStyle(mtNeedle, 'transform', `rotate(${next.toFixed(1)}deg)`);
       }
     }
     setClass(missionTracker, 'sf-mt--nobearing', bearingDeg == null);
@@ -7652,9 +7450,11 @@ export function createHud(ctx, alerts) {
     return receiptGeometryRects.get(el);
   }
   function setReceiptStyle(el, prop, value) {
-    // Keep the shared style cache of setStyle coherent with this writer.
-    if (el._sfStyle) el._sfStyle[prop] = value;
-    if (el.style[prop] === value) return;
+    // Write through the binder (one style cache per property); the write itself is skipped
+    // when the cached value already says this, and geometry is invalidated only on a change.
+    const prev = el._sfStyle ? el._sfStyle[prop] : undefined;
+    setStyle(el, prop, value);
+    if (el._sfStyle[prop] === prev) return;
     if (prop !== 'pointerEvents' && prop !== 'opacity' && receiptGeometryRects) {
       // Only these absolute/fixed overlay roots are independent of sibling layout. Their
       // descendants (receipt/alert cards) and ancestors must still be measured after writes.

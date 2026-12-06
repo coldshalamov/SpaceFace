@@ -117,6 +117,9 @@ test('flight marker drawing reads detached state records and paints the migrated
     attrs: { 'data-edge': 'bottom', 'aria-label': 'Current objective: test' },
     style: { transform: 'translate3d(960px,1046px,0)', display: 'block' },
   });
+  // drawFlightMarkers reads the arrow's accessible name from the binder's published slot
+  // (the writer is hud.js setAttr), not from a live attribute read.
+  arrow._sfAttr = { 'aria-label': 'Current objective: test' };
   const arrowLabel = { textContent: 'GOAL · TEST · 1.0 km' };
   assert.equal(drawFlightMarkers(layer, {
     contactMarkEls: [contact], leadPip, arrow, arrowLabel, reducedMotion: true,
