@@ -4149,6 +4149,15 @@
      "status": "building"
     },
     "reason": "zcode packet FH1-HIDE-DEV-SURFACES; Q2 answered: the first-hour Circuit is the Swarm Boss Circuit"
+   },
+   {
+    "op": "edit",
+    "id": "content.boss-iron-maw-clock",
+    "fields": {
+     "status": "landed",
+     "landedIn": "abdb7927685 (merge of lane 1 PR #1326)"
+    },
+    "reason": "local gate: maw tests 36/36, check:sim exact; lane behaviour-lock 17/17"
    }
   ]
  }
