@@ -8419,6 +8419,7 @@ export function createHud(ctx, alerts) {
     write(laneRoot, 'bottom', 'auto');
     write(laneRoot, 'right', 'auto');
     write(laneRoot, 'transform', 'none');
+    geometry.note(laneRoot, { left: laneLeft, top: laneTop, width: laneWidth, height: Math.min(receiptHeight, receiptMaxHeight) });
     const captionBand = receiptBand ? splitBand : sharedBand;
     if (captionVisible) {
       if (!receiptBand) captionBand.top = laneTop + receiptMaxHeight + gap;

@@ -70,8 +70,15 @@ export function createHudGeometry({ onChange = null, windowRef = null, makeObser
 
   const onEntries = (list) => {
     if (destroyed) return;
+    // ResizeObserver reports SIZE changes only: a plate pushed by a growing neighbour, or moved by a class
+    // toggle or transform, changes position without resizing. Layout is clean in here, so on any callback
+    // every tracked plate is re-read, not just the entries that fired.
     let changed = false;
-    for (const item of list) if (read(item.target)) changed = true;
+    for (const item of list) if (item.target && !entries.has(item.target)) register(item.target);
+    for (const el of Array.from(entries.keys())) {
+      if (el.isConnected === false) { entries.delete(el); if (ro) ro.unobserve(el); continue; }
+      if (read(el)) changed = true;
+    }
     if (changed) { version += 1; notify(); }
   };
   // The re-seat runs in a microtask, never inside the observer callback that measured the plates.
@@ -125,6 +132,16 @@ export function createHudGeometry({ onChange = null, windowRef = null, makeObser
     style(el) {
       if (direct) return measureStyle(el);
       register(el); const e = entries.get(el); return e ? e.style : null;
+    },
+    /** A placer that moved a plate itself records the box it wrote, so the cache is right before the next read. */
+    note(el, box) {
+      const e = entries.get(el);
+      if (!e || !e.rect || !box) return;
+      const left = Number.isFinite(box.left) ? box.left : e.rect.left;
+      const top = Number.isFinite(box.top) ? box.top : e.rect.top;
+      const width = Number.isFinite(box.width) ? box.width : e.rect.width;
+      const height = Number.isFinite(box.height) ? box.height : e.rect.height;
+      entries.set(el, { ...e, rect: { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top } });
     },
     has(el) { const e = entries.get(el); return !!(e && e.rect); },
     refresh,

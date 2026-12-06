@@ -123,3 +123,20 @@ test('the flight HUD funnels no longer touch the DOM for geometry: source pins o
   assert.ok(/setAvoidRectReader\(\(el\) => geometry\.rect\(el\)\)/.test(src), 'the avoid-rect sweep is fed from the cache');
   void slice;
 });
+
+test('plate A grows, plate B (laid out after A) moves without resizing: the cached rect of B changes on the next trigger', async () => {
+  const ro = fakeObserver();
+  const g = createHudGeometry({ windowRef: null, makeObserver: (cb) => ro.make(cb), onChange: () => {} });
+  const a = plate({ x: 0, y: 0, width: 300, height: 40 });
+  const b = plate({ x: 0, y: 40, width: 300, height: 40 });
+  g.rect(a.el); g.rect(b.el);
+  ro.fire([a.el, b.el]);
+  assert.equal(g.rect(b.el).top, 40);
+  a.move({ x: 0, y: 0, width: 300, height: 100 }); // A grows; B is pushed down and keeps its size
+  b.move({ x: 0, y: 100, width: 300, height: 40 });
+  ro.fire([a.el]); // the observer only reports A
+  assert.equal(g.rect(b.el).top, 100, 'every tracked plate is re-read on any trigger');
+  g.note(b.el, { top: 140 });
+  assert.equal(g.rect(b.el).top, 140, 'a placer that moves a plate records the rect it wrote');
+  assert.equal(g.rect(b.el).bottom, 180);
+});
