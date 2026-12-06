@@ -7,6 +7,7 @@ import { ensurePhysicsBodySpec, preparePhysicsBodyNormalizationAdoption, prepare
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { prepareOrchardNativeObservation, orchardPairClearance, observeOrchardNativeObjects, observeOrchardWorld, orchardPlacementClearance } from './anvilOrchardCollarQuery.js';
 import { planarProxyPrismHalfHeight } from './planarProxyGeometry.js';
+import { ColumnVec3 } from './transformTable.js';
 
 const canonical = ensurePhysicsBodySpec({ type: 'wreck', radius: G.radius, data: {}, physicsBody: orchardFrameBodySpec() });
 const leases = new WeakMap(), preparations = new WeakSet(), recoveryViews = new WeakMap();
@@ -61,8 +62,14 @@ function inertTree(value, seen = new Set()) {
   }
   seen.delete(value); return true;
 }
+// A slot is plain own data, or an own getter/setter pair on an engine transform-table view
+// (ColumnVec3: entity.pos / entity.vel are accessor-backed once bodies mirror into the table).
+// Rejecting those views made every table-backed Orchard frame fail closed at construction.
 function ownData(value, keys) {
-  return !!value && keys.every(key => { const d = Object.getOwnPropertyDescriptor(value, key); return d && 'value' in d; });
+  return !!value && keys.every(key => {
+    const d = Object.getOwnPropertyDescriptor(value, key);
+    return !!d && ('value' in d || (value instanceof ColumnVec3 && typeof d.get === 'function' && typeof d.set === 'function'));
+  });
 }
 function supportedSourceStorage(entity) {
   if (!ownData(entity, ['id', 'type', 'alive', 'collides', 'hull', 'occupantGeneration', 'pos', 'rot', 'radius', 'data', 'physicsBody'])) return false;
