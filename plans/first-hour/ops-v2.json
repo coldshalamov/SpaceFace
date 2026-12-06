@@ -4200,6 +4200,15 @@
      "status": "building"
     },
     "reason": "lane 2 (Devin VM) started 16:0x from lead/next-batch a587833f875"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.hide-dev-surfaces",
+    "fields": {
+     "status": "landed",
+     "landedIn": "dca2cd2c6d4 5d01882aabf d79d856d172 b541ac78a07 df269f195cd 9378be0b1fb"
+    },
+    "reason": "zcode 17.7 min. Lead gate: ui-bench title+pause shots and --walk (no lab words, every verb reachable); bundle: sandbox and physicsVenues are lazy chunks behind the runtime SF_DEV check, never fetched on a player boot; check:sim exact (builder). Old-rule test wave-b11 rewritten (fixed in its own commit)."
    }
   ]
  }
