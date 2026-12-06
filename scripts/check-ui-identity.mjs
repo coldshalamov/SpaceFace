@@ -231,17 +231,6 @@ const checks = [
       '.sx-mkt .sx-mkt-row::before, ${P} .sx-mkt .sx-mkt-row::after',
     ],
   },
-  {
-    path: 'src/ui/hud.js',
-    label: 'Cargo hold verbs are keys, not hyperlinks — and the hold dims the world behind it',
-    needs: [
-      '.sf-cargo-scrim {',
-      '.sf-cargo-inspector .sf-btn-jettison {',
-    ],
-    forbids: [
-      '.sf-cargo-inspector .k-word { text-decoration',
-    ],
-  },
 ];
 
 // Exercise the roster contract through exported behavior rather than pinning its implementation

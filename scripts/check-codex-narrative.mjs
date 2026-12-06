@@ -229,10 +229,8 @@ assert.match(cargoSource, /export function isPersistentCargo/,
   'cargo system must expose an explicit persistent-cargo guard');
 assert.match(hudSource, /PERSISTENT_CARGO_BY_ID/,
   'HUD cargo panel should resolve personal-effects names from narrative data');
-assert.match(hudSource, /Personal effects cannot be jettisoned/,
-  'HUD cargo panel must not show personal effects as disposable cargo');
-assert.match(hudSource, /function cargoVolumeForRow/,
-  'HUD cargo panel must render the authored zero-volume footprint for personal effects');
+assert.match(readSource('src/ui/cargoBag.js'), /Personal effects stay aboard/,
+  'the bag must not drop personal effects as disposable cargo (the bag shows no zero-volume footprint, so the old hold row rule is retired)');
 {
   const lockedState = {
     story: { persistentCargo: ['cmdty_ore_iron'] },

@@ -2420,7 +2420,7 @@ async function mountFlightHud(opts = {}) {
   // CARGO-BAG-UI: `?bag=empty|half|full|over|gear|salvage|picked|drag|split|sealed` opens the bag
   // in flight over a seeded hold (the real module, the real intents).
   const bagFixture = params.get('bag');
-  if (bagFixture && window.__sfCargoBag) {
+  if (bagFixture && hud.cargoBag) {
     const c = state.player.cargo;
     c.slotCount = 16;
     const S = (commodityId, qty) => ({ commodityId, qty });
@@ -2436,9 +2436,9 @@ async function mountFlightHud(opts = {}) {
       ? [{ defId: 'mod_shield_booster_s', instanceId: 'g1' }, { defId: 'mod_shield_liner_s', instanceId: 'g2' }, { defId: 'mod_shield_capacitor_m', instanceId: 'g3' }]
       : [];
     state.player.marketMemory = { station_helios: { cmdty_ore_iron: { sell: 19, buy: 22, seenAt: 200 } } };
-    window.__sfCargoBag.open();
-    if (bagFixture === 'gear' || bagFixture === 'salvage') window.__sfCargoBag.setTab(bagFixture);
-    if (bagFixture === 'picked' || bagFixture === 'split') window.__sfCargoBag.pick(1);
+    hud.cargoBag.open();
+    if (bagFixture === 'gear' || bagFixture === 'salvage') hud.cargoBag.setTab(bagFixture);
+    if (bagFixture === 'picked' || bagFixture === 'split') hud.cargoBag.pick(1);
     if (bagFixture === 'sealed') bus.emit('cargo:jettisonSealed', { commodityId: 'cmdty_refined_metals', requested: 4, sellable: 0, reserved: 4, slotIndex: 4 });
     if (bagFixture === 'drag') {
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));

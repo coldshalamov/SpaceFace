@@ -16,60 +16,19 @@ assert.match(
   /function cargoDisplayName\(id\)/,
   'HUD cargo panel must keep a shared player-facing cargo display-name helper',
 );
-assert.match(
-  source,
-  /const name = cargoDisplayName\(commodityId\);[\s\S]*Jettisoned \$\{dumped\}[x×] \$\{name\}/,
-  'cargo jettison toast must use authored commodity names rather than raw cargo ids',
-);
-assert.doesNotMatch(
-  source,
-  /Jettisoned \$\{dumped\}[x×] \$\{commodityId\.replace\('cmdty_'/,
-  'cargo jettison toast must not leak raw cmdty_* ids through simple string replacement',
-);
-assert.match(
-  source,
-  /const name = cargoDisplayName\(commodityId\);[\s\S]*querySelector\('\.sf-ins-name'\)\.textContent = name;/,
-  'the active cargo inspector must display the shared authored cargo name',
-);
-assert.match(
-  source,
-  /const name = escapeHtml\(cargoDisplayName\(id\)\);[\s\S]*sf-cargo-block-name">\$\{name\}/,
-  'the active manifest must display escaped authored cargo names',
-);
 for (const commodity of [...COMMODITIES, ...PERSISTENT_CARGO]) {
   assert.equal(manifestSummary({ data: { manifest: [{ id: commodity.id, qty: 3 }] } }), `${commodity.name} ×3`,
     `the shared cargo-name resolver must preserve authored copy for ${commodity.id}`);
 }
 assert.match(
   source,
-  /Personal effects cannot be jettisoned/,
-  'personal effects must remain protected from cargo jettison copy/actions',
-);
-assert.match(
-  source,
   /PERSISTENT_CARGO_BY_ID/,
   'persistent cargo names must still resolve from narrative data',
 );
-assert.match(
-  source,
-  /createSupplyTree/,
-  'cargo hold supply-chain panel must use the shared supplyTree effect primitive',
-);
-assert.match(
-  source,
-  /function cargoMemoryAgeLabel\(s, seenAt\)/,
-  'cargo hold market memory copy must own its HUD-safe age formatter',
-);
-assert.doesNotMatch(
-  source,
-  /\bageLabel\(state,/,
-  'cargo hold must not call Market screen private ageLabel() from HUD scope',
-);
-assert.doesNotMatch(
-  source,
-  /SUPPLY_CHAINS/,
-  'cargo hold supply tree must not hard-code or invent production chains',
-);
+const bagSource = readFileSync(new URL('../src/ui/cargoBag.js', import.meta.url), 'utf8');
+assert.match(bagSource, /Personal effects stay aboard/, 'personal effects must remain protected from the bag drop');
+assert.match(bagSource, /Drop sealed freight\?/, 'the bag must ask the sealed-freight question itself');
+assert.match(bagSource, /Jettisoned ' \+ p\.amount[\s\S]*bagItemName\(\{ commodityId: p\.commodityId \}\)/, 'the bag drop toast must use authored commodity names, not raw cargo ids');
 
 // Regression: dumped cargo used to spawn inside the mining collector/magnet, so the same units
 // were re-collected on the next tick while jettisonImpulse still granted dv. The dump now

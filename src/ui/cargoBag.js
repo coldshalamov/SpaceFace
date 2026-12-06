@@ -12,10 +12,11 @@
 // Keyboard: arrows move, Enter picks/places, Delete drops, Escape closes. Controller: the pad
 // moves focus across the same buttons (ui/input.js), A picks/places. Touch: tap to pick, then Drop.
 //
-// The panel only emits the owner's intents (cargo:jettison with a slot, cargo:splitStack,
-// cargo:mergeStacks, cargo:moveStack, cargo:sortBag); the cargo system mutates the hold and the
-// sealed-freight confirmation stays the one hud.js already answers. Nothing runs per frame: the
-// grid re-renders on cargo:changed while open, writing only the slots that changed.
+// The panel only emits the owner's intents (cargo:jettisonStack with a slot, cargo:splitStack,
+// cargo:mergeStacks, cargo:moveStack, cargo:sortBag); the cargo system mutates the hold. When a
+// drop would reach into contract-sealed freight the owner answers cargo:jettisonSealed and the bag
+// asks the one question itself. Nothing runs per frame: the grid re-renders on cargo:changed while
+// open, writing only the slots that changed.
 
 import { COMMODITIES } from '../data/commodities.js';
 import { MODULES } from '../data/modules.js';
@@ -25,6 +26,7 @@ import { bestKnownSellFor, calculateHoldWorth, resolveCargoSellPrice } from './m
 import { itemThumbHtml, injectItemThumbnailStyles } from './icons/itemThumbnails.js';
 import { counted, formatCount } from './numberFormat.js';
 import { promptLabel } from './bindings.js';
+import { confirm } from './confirm.js';
 import { planFuelCrack, FUEL_CELL_ID, FUEL_CELL_SIP } from '../systems/fuelCrack.js';
 
 const STYLE_ID = 'sf-bag-css';
@@ -237,9 +239,9 @@ function el(doc, tag, cls, text) {
 
 /**
  * Mount the bag into the flight HUD.
- * @param {{ root: HTMLElement, state: object, bus: object, ctx?: object }} opts
+ * @param {{ root: HTMLElement, state: object, bus: object, ctx?: object, confirm?: Function }} opts
  */
-export function createCargoBag({ root, state, bus, ctx = null }) {
+export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = confirm }) {
   moneyState = state;
   const doc = root.ownerDocument || document;
   injectStyle(doc);
@@ -481,13 +483,24 @@ export function createCargoBag({ root, state, bus, ctx = null }) {
     syncPicked();
   }
 
+  // A player drop arms the toast for its own cargo:jettisoned (auto-spills and bribes also emit it).
+  let awaiting = null;
+  let pendingSealed = false;
+
   function dropStack(i, half) {
     const s = model && model.slots[i];
     if (!s || !model.droppable) return false;
+    const locked = state && state.story && state.story.persistentCargo;
+    if (Array.isArray(locked) && locked.includes(s.commodityId)) {
+      bus.emit('toast', { text: 'Personal effects stay aboard', kind: 'info', ttl: 2 });
+      return false;
+    }
     const qty = half ? Math.max(1, Math.floor(s.qty / 2)) : s.qty;
-    // The one jettison path (hud.js): the owner refuses a dump into sealed freight and hands back
-    // its numbers; hud.js asks once ("Drop sealed freight? The contract will fail.").
-    bus.emit('cargo:jettison', { commodityId: s.commodityId, qty, slotIndex: i });
+    // The one jettison path: the sim command. The owner refuses a dump into sealed freight and
+    // hands back its numbers (cargo:jettisonSealed, answered below). No "are you sure" for an
+    // ordinary drop: it sets a crate beside the ship that can be picked up again.
+    awaiting = { commodityId: s.commodityId, until: performance.now() + 2000 };
+    bus.emit('cargo:jettisonStack', { slotIndex: i, qty });
     return true;
   }
 
@@ -641,6 +654,38 @@ export function createCargoBag({ root, state, bus, ctx = null }) {
   const listen = (name, fn) => { const off = bus && bus.on ? bus.on(name, fn) : null; if (typeof off === 'function') offs.push(off); };
   listen('cargo:changed', () => render());
   listen('cargo:massSettled', () => render());
+  listen('cargo:jettisoned', (p) => {
+    if (!awaiting || !p || performance.now() > awaiting.until) { if (awaiting && performance.now() > awaiting.until) awaiting = null; return; }
+    if (p.commodityId !== awaiting.commodityId || !(Number(p.amount) > 0)) return;
+    awaiting = null;
+    bus.emit('toast', { text: 'Jettisoned ' + p.amount + '× ' + bagItemName({ commodityId: p.commodityId }), kind: 'warn', ttl: 2 });
+  });
+  // Sealed freight: the owner refused the dump and sent its numbers; ask once, then send the
+  // same command with the pilot's yes. The slot is re-read first: the pilot may have sorted or
+  // merged while the dialog was up, and the command carries no commodity id.
+  listen('cargo:jettisonSealed', (p) => {
+    awaiting = null;
+    if (!p || pendingSealed || !Number.isInteger(p.slotIndex) || p.slotIndex < 0) return;
+    const reserved = Math.max(0, Number(p.reserved) || Math.floor(Number(p.requested) - Number(p.sellable)) || 0);
+    const name = bagItemName({ commodityId: p.commodityId });
+    pendingSealed = true;
+    Promise.resolve(ask({
+      title: 'Drop sealed freight?',
+      body: `${p.requested} ${name}: ${reserved} of them are sealed for a contract. The contract will fail.`,
+      confirmLabel: 'Drop it',
+      danger: true,
+    })).then((ok) => {
+      pendingSealed = false;
+      if (!ok) return;
+      const slot = bagModel(state, 'cargo').slots[p.slotIndex];
+      if (!slot || slot.commodityId !== p.commodityId) {
+        bus.emit('toast', { text: 'The hold changed. Nothing was dropped.', kind: 'info', ttl: 2 });
+        return;
+      }
+      awaiting = { commodityId: p.commodityId, until: performance.now() + 2000 };
+      bus.emit('cargo:jettisonStack', { slotIndex: p.slotIndex, qty: p.requested, confirmSealed: true });
+    }, () => { pendingSealed = false; });
+  });
   if (typeof window !== 'undefined') window.addEventListener('resize', () => { panelRect = null; });
 
   return {
