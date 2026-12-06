@@ -935,6 +935,97 @@ export function renderWorkProgressMark(render) {
   return linkedProgramCount(render);
 }
 
+// LOAD STALL WATCH (R27 / I18). A launch has no wall-clock ceiling: total load time is unbounded
+// while work moves. The one exit for a load that can never finish (a wedged promise, a worker that
+// never replies, a lost GPU) is this liveness detector: it fires only when NOTHING has moved for
+// LOAD_STALL_MS of watched time (foreground, visible, not recovering a lost context, not waiting
+// on the player). It never releases anything; its only action is `onStall`, which raises the one
+// existing startup-failure screen (Retry / Back to menu).
+export const LOAD_STALL_MS = 90000;
+const LOAD_STALL_TICK_MS = 1000;
+
+/**
+ * Pure no-progress detector. `progress()` returns any value whose change means work moved;
+ * `canCount()` says whether this moment is watched time. Injected clock and scheduler make it
+ * testable in fake time. Fires `onStall({ idleMs })` once, then stops.
+ */
+export function createLoadStallWatch({
+  now = openingClockNow,
+  canCount = () => true,
+  progress = () => 0,
+  onStall = () => {},
+  stallMs = LOAD_STALL_MS,
+  tickMs = LOAD_STALL_TICK_MS,
+  schedule = setTimeout,
+  cancel = clearTimeout,
+} = {}) {
+  let running = false;
+  let timer = null;
+  let mark;
+  let lastAt = null;
+  let idleMs = 0;
+  const readMark = () => { try { return progress(); } catch { return mark; } };
+  const readCan = () => { try { return canCount() !== false; } catch { return false; } };
+  function tick() {
+    if (!running) return;
+    const t = now();
+    const counting = readCan();
+    const next = readMark();
+    if (next !== mark) { mark = next; idleMs = 0; }
+    else if (counting && lastAt !== null) idleMs += Math.max(0, t - lastAt);
+    lastAt = counting ? t : null;
+    if (idleMs >= stallMs) {
+      stop();
+      try { onStall({ idleMs }); } catch { /* the failure screen must not throw into the timer */ }
+      return;
+    }
+    timer = schedule(tick, tickMs);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+  }
+  function stop() {
+    running = false;
+    if (timer !== null) { cancel(timer); timer = null; }
+  }
+  function start() {
+    if (running) return;
+    running = true;
+    mark = readMark();
+    idleMs = 0;
+    lastAt = readCan() ? now() : null;
+    timer = schedule(tick, tickMs);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+  }
+  return { start, stop, tick, get running() { return running; }, get idleMs() { return idleMs; } };
+}
+
+/** Foreground/visible gauge for the stall watch: hidden tab and lifecycle-inactive time do not count. */
+export function createLoadForegroundGauge(options = {}) {
+  const visibilityTarget = openingVisibilityTarget(options);
+  const lifecyclePort = openingLifecyclePort(options);
+  let lifecycleForeground = true;
+  let unsubscribe = null;
+  if (typeof lifecyclePort?.subscribe === 'function') {
+    unsubscribe = lifecyclePort.subscribe((command) => {
+      const lifecycleState = command?.state;
+      if (OPENING_INACTIVE_LIFECYCLE_STATES.has(lifecycleState)) lifecycleForeground = false;
+      else if (lifecycleState === 'foreground-visible' || lifecycleState === 'foreground-occluded') lifecycleForeground = true;
+    });
+  }
+  return {
+    foreground() {
+      if (visibilityTarget?.visibilityState === 'hidden' || visibilityTarget?.hidden === true) return false;
+      return lifecycleForeground;
+    },
+    dispose() { if (typeof unsubscribe === 'function') unsubscribe(); unsubscribe = null; },
+  };
+}
+
+/** True while the GPU context is lost or recovering (a recovery is not a stall of the load). */
+export function loadContextRecovering(state) {
+  const render = state?.render;
+  return !!render && (render.contextRecovery?.terminal === true || gpuContextIsLost(state));
+}
+
 // The link reporter already records driver failures. Read that result rather than issuing
 // another synchronous shader query or replacing an incompatible shader with a loading timeout.
 export function assertMobileOpeningGraphicsHealthy(render) {

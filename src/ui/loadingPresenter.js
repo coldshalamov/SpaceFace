@@ -6,6 +6,13 @@ import { NEW_GAME } from '../data/newGameDefaults.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { createVeilPreroll } from './veilPreroll.js';
+import {
+  createLoadForegroundGauge,
+  createLoadStallWatch,
+  hardAdmissionGateNames,
+  loadContextRecovering,
+  renderWorkProgressMark,
+} from '../render/pipelineReadiness.js';
 import { SWARM_ARENA_ART } from './swarmArenaArt.js';
 import {
   FLIGHT_CARD_FOOTER,
@@ -291,7 +298,7 @@ export function plainWorkDetail(receipt, work) {
   return words;
 }
 
-export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600 } = {}) {
+export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600, stall = {} } = {}) {
   if (!document || !bus || typeof bus.on !== 'function') return NOOP;
   const overlay = document.getElementById?.('boot-overlay');
   if (!overlay) return NOOP;
@@ -767,6 +774,42 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     }, 80);
   });
 
+  // LOAD STALL WATCH (I18): the one exit for a load that can never finish. It never lifts or
+  // releases anything; when nothing has moved for LOAD_STALL_MS of watched time it raises the one
+  // startup-failure screen (Retry / Back to menu), through the Continue `fail` path when that owns
+  // the launch and through `game:startFailed` otherwise. Every counter below is real work: boot-work
+  // receipts, the stage line changing, linked programs / uploads, hard gates and pending admissions.
+  // Presented frames are deliberately not progress (they keep coming behind a wedged gate).
+  let stallProgressSeq = 0;
+  let stallStageSignature = '';
+  const unsubscribeStallWork = observeBootWork(() => { stallProgressSeq += 1; });
+  const foregroundGauge = createLoadForegroundGauge();
+  const stallProgressMark = () => {
+    const render = state?.render;
+    let pending = null;
+    try { pending = typeof render?.pendingPipelineAdmissions === 'function' ? render.pendingPipelineAdmissions() : null; } catch (_) { pending = null; }
+    let gates = '';
+    try { gates = hardAdmissionGateNames().join(','); } catch (_) { gates = ''; }
+    return `${stallProgressSeq}|${stallStageSignature}|${render ? renderWorkProgressMark(render) : 0}|${pending}|${gates}|${state?.mode}`;
+  };
+  const stallCanCount = () => visible() && !disposed && !startupFailure && !openingArmoryReview?.mounted
+    && foregroundGauge.foreground() && !loadContextRecovering(state);
+  const stallWatch = createLoadStallWatch({
+    now,
+    ...stall,
+    canCount: stallCanCount,
+    progress: stallProgressMark,
+    onStall: () => {
+      if (disposed || startupFailure) return;
+      const continueAdmission = currentContinueAdmission();
+      if (continueAdmission && typeof continueAdmission.fail === 'function') { continueAdmission.fail(); return; }
+      bus.emit('game:startFailed', {
+        code: 'LOADING_STALLED', stage: activeStage?.id || 'startup',
+        error: 'Loading made no progress and could not finish.',
+      });
+    },
+  });
+
   function show(stage = DEFAULT_STAGE, source = 'progress') {
     // A new load must never inherit a held sim from the previous reveal's fade.
     if (pendingRelease) releaseHoldNow();
@@ -804,6 +847,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // The discriminator is the same one the mode:changed handler uses for boot stages.
     const bootStage = String(stage.id || '').startsWith('boot-');
     const openingScreenStage = String(stage.id || '') === 'opening-screen';
+    stallStageSignature = `${stage.id}|${stage.progress}|${stage.detail ?? ''}`;
+    if (bootStage || openingScreenStage) stallWatch.stop(); else stallWatch.start();
     if (bootStage || openingScreenStage) {
       ordinarySectorName = '';
       ordinarySectorUnnamed = false;
@@ -901,6 +946,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     clearResidentLift(renderOwner());
     if (!releaseAfterReveal || disposed) releaseHoldNow();
     if (disposed) return;
+    stallWatch.stop();
     if (startupFailure) return;
     const tHold = now();
     // The lift uncovers the flight picture: the HUD and the screens own the frame again.
@@ -1207,6 +1253,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     if (hideTimer !== null) clearTimeout(hideTimer);
     hideTimer = null;
     startupFailure = startupFailureCopy(payload);
+    stallWatch.stop();
     resetStall();
     activeStage = null;
     delete overlay.dataset.firstPlayableFrameAt;
@@ -1397,7 +1444,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     releaseHoldNow();
     if (disposed) return;
     for (const unsub of unsubs) if (typeof unsub === 'function') unsub();
-    unsubscribePaint(); unsubscribeWork(); cancelRevealWait(); clearWork();
+    unsubscribePaint(); unsubscribeWork(); unsubscribeStallWork(); stallWatch.stop(); foregroundGauge.dispose(); cancelRevealWait(); clearWork();
     if (hideTimer !== null) clearTimeout(hideTimer);
     hideTimer = null; detachPointer(); removeFailurePane(); (terminalArt || NO_ART).destroy();
     try { if (flightCard && flightCard.parentNode) flightCard.parentNode.removeChild(flightCard); } catch (_) { /* overlay owns the card */ }
