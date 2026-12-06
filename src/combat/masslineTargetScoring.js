@@ -33,37 +33,12 @@
 
 // Defaults mirror the live tether def (src/data/combatDefs.js: tether_standard.maxLength = 390).
 const DEFAULT_MAX_RANGE = 390;
-// Range comfort band: ideal at 30-75% of max range. <15% has too little room to swing; >90% has
-// little steering/reel margin. Both extremes are less useful without implying the line will snap.
-const RANGE_IDEAL_LO = 0.30;
-const RANGE_IDEAL_HI = 0.75;
-const RANGE_FLOOR = 0.15;
-const RANGE_CEIL = 0.90;
-// Mass band: anchors need enough mass that the line loads instead of yanking them away, but not so
-// much that no energy transfers. Empirical sweet spot ~120-1200 wu-mass for the stock tether.
-const MASS_IDEAL_LO = 120;
-const MASS_IDEAL_HI = 1200;
-const MASS_LIGHT_CEIL = 40;     // below this = drone/debris, whips away, barely an anchor
 // Rating bands (mirror the release/snap-catch quality tiers).
 const RATING_CLEAN = 0.80;
 const RATING_GOOD = 0.55;
 const RATING_ROUGH = 0.30;
 
-// Factor weights (sum = 1.0). Swing geometry is the headline massline read; the rest break ties.
-const W_SWING = 0.45;
-const W_MASS = 0.20;
-const W_RANGE = 0.20;
-const W_HOSTILE = 0.15;
-
 // --- T03 axis constants -------------------------------------------------------------------------
-// Weight of the player-intent alignment axis WHEN an intent vector is supplied. The legacy axes
-// are scaled by (1 - W_INTENT) so the blended weights still sum to 1; with no intent vector the
-// legacy expression runs untouched (byte-identical scores).
-const W_INTENT = 0.25;
-// Painted-target bonus. Deliberately larger than the 0.08 latched tiebreak so an explicit player
-// designation beats stickiness, while a full intent reversal (alignment swing of 1.0 x W_INTENT
-// = 0.25) beats BOTH — reversal must always win immediately.
-const PREFERRED_BONUS = 0.15;
 // Ownership multipliers. 'own'/'station' are GATES handled before scoring (rating 'protected'),
 // so they never reach this table. An ally is eligible (rescue/tow) but damped below any
 // comparable hostile or neutral.
@@ -289,69 +264,6 @@ export function gateMasslineTarget(player, target, opts = {}) {
     return { gate: zero(id, distance > reachLimit ? 'out of range' : 'degenerate distance'), dx, dz, distance };
   }
   return { gate: null, dx, dz, distance };
-}
-
-/**
- * Score one candidate target as a massline (tether/slingshot) anchor.
- *
- * Pure: reads only the arguments, writes nothing. Caller resolves hostility + max range.
- * This is the T03 swing-potential scorer; live latch acquisition uses rankMasslineIntent() below,
- * which shares gateMasslineTarget() with this scorer.
- *
- * @param {object} player   - { pos:{x,z}, vel?:{x,z} }
- * @param {object} target   - { id, pos:{x,z}, vel?:{x,z}, radius?, mass?, type? }
- * @param {object} [opts]
- * @param {number} [opts.maxRange=390]        - tether latch range (caller passes def.maxLength).
- * @param {number} [opts.reachAllowance=0]    - non-negative extra range (surface reach); opt-in.
- * @param {boolean} [opts.hostile=false]      - caller-resolved isHostileToPlayer flag.
- * @param {boolean} [opts.currentlyLatched=false] - small bonus to hold the target you already have.
- * @returns {{ id, score:0..1, rating:'clean'|'good'|'rough'|'poor'|'out', reasons:object }}
- *   Out-of-range targets return score 0, rating 'out' (they are not massline candidates).
- */
-export function scoreMasslineTarget(player, target, opts = {}) {
-  const maxRange = positiveFinite(opts.maxRange, DEFAULT_MAX_RANGE);
-  const ownership = typeof opts.ownership === 'string' ? opts.ownership : null;
-  const id = target && target.id != null ? target.id : null;
-
-  const { gate, dx, dz, distance } = gateMasslineTarget(player, target, opts);
-  if (gate) return gate;
-
-  const swing = scoreSwingGeometry(player, target, dx, dz, distance);
-  const mass = scoreMass(target);
-  const range = scoreRangeComfort(distance, maxRange);
-  const hostile = opts.hostile ? 1 : 0;
-  const latchedBonus = opts.currentlyLatched ? 0.08 : 0;   // tiebreak, not a weighted factor
-
-  const legacyWeighted = W_SWING * swing
-    + W_MASS * mass
-    + W_RANGE * range
-    + W_HOSTILE * hostile;
-
-  // Player-intent alignment: 1 = the line to this target points exactly where the player is
-  // pointing, 0 = exactly opposite, 0.5 = orthogonal. Pure function of THIS call — flipping
-  // intentDir flips the ranking on the very next call (immediate reversal by construction).
-  const intent = readIntentAlignment(opts.intentDir, dx, dz, distance);
-  const preferredBonus = opts.preferredId != null && id != null && opts.preferredId === id
-    ? PREFERRED_BONUS : 0;
-
-  let score;
-  if (intent.present) {
-    score = (1 - W_INTENT) * legacyWeighted + W_INTENT * intent.alignment
-      + latchedBonus + preferredBonus;
-  } else {
-    // LEGACY PATH — byte-identical to rung 07 when no T03 axis is active.
-    score = legacyWeighted + latchedBonus + preferredBonus;
-  }
-
-  const ownershipFactor = ownership === 'ally' ? ALLY_FACTOR : 1;
-  score = clamp01(score * ownershipFactor);
-
-  const reasons = { swing, mass, range, hostile, latchedBonus, distance };
-  if (intent.present) reasons.intent = intent.alignment;
-  if (preferredBonus > 0) reasons.preferredBonus = preferredBonus;
-  if (ownership) reasons.ownership = ownership;
-
-  return { id, score, rating: ratingFor(score), reasons };
 }
 
 /** A rock, station or flagged body heavy enough to swing around. */
@@ -1274,109 +1186,6 @@ export function stabilizeMasslineSelection(ranked, previousMemory, now, opts = {
       challengerSince,
     },
   };
-}
-
-/**
- * Normalise an intent vector and read the [0,1] alignment of the target bearing against it.
- * Absent, zero-length, or non-finite intent reads as not-present (legacy scoring path).
- */
-function readIntentAlignment(intentDir, dx, dz, distance) {
-  if (!intentDir || typeof intentDir !== 'object') return { present: false, alignment: 0.5 };
-  const ix = finite(intentDir.x, 0);
-  const iz = finite(intentDir.z, 0);
-  const len = Math.hypot(ix, iz);
-  if (!(len > 1e-9)) return { present: false, alignment: 0.5 };
-  const dot = (dx / distance) * (ix / len) + (dz / distance) * (iz / len);
-  return { present: true, alignment: clamp01((dot + 1) / 2) };
-}
-
-/**
- * Rank candidate targets by massline score, best first. Pure; does not mutate the input array
- * (returns a new sorted array of score records).
- *
- * @param {object} player
- * @param {Array<object>} candidates
- * @param {object} [opts]  - forwarded to scoreMasslineTarget for each candidate. May also pass
- *   opts.isHostile(target) -> boolean and/or opts.isLatched(target) -> boolean to let the caller
- *   resolve hostility and current-latch status per-candidate (both optional).
- * @returns {Array<object>} sorted score records ({id, score, rating, reasons}), descending.
- */
-export function rankMasslineTargets(player, candidates, opts = {}) {
-  if (!Array.isArray(candidates) || !candidates.length) return [];
-  const isHostileFn = typeof opts.isHostile === 'function' ? opts.isHostile : null;
-  const isLatchedFn = typeof opts.isLatched === 'function' ? opts.isLatched : null;
-  const isObstructedFn = typeof opts.isObstructed === 'function' ? opts.isObstructed : null;
-  const ownershipOfFn = typeof opts.ownershipOf === 'function' ? opts.ownershipOf : null;
-  const reachAllowanceOfFn = typeof opts.reachAllowanceOf === 'function' ? opts.reachAllowanceOf : null;
-  const out = [];
-  for (const c of candidates) {
-    const subOpts = { ...opts };
-    if (isHostileFn) subOpts.hostile = !!isHostileFn(c);
-    if (isLatchedFn) subOpts.currentlyLatched = !!isLatchedFn(c);
-    if (isObstructedFn) subOpts.obstructed = !!isObstructedFn(c);
-    if (ownershipOfFn) {
-      const o = ownershipOfFn(c);
-      if (typeof o === 'string') subOpts.ownership = o;
-    }
-    if (reachAllowanceOfFn) {
-      const a = reachAllowanceOfFn(c);
-      if (Number.isFinite(a) && a >= 0) subOpts.reachAllowance = a;
-    }
-    const rec = scoreMasslineTarget(player, c, subOpts);
-    if (rec) out.push(rec);
-  }
-  // Deterministic sort: score desc, then id asc (stable across equal scores so reruns hash-equal).
-  out.sort((a, b) => (b.score - a.score) || compareId(a.id, b.id));
-  return out;
-}
-
-// ---- factor scorers (each 0..1) ----
-
-// Swing geometry: how perpendicular is the target's motion to the line? A purely tangential
-// (perpendicular) catch is the ideal slingshot — you convert all that sideways speed into a whip.
-// A radial catch (flying straight at/away from you) has nothing to swing on. Measured as
-// |tangential| / max(|relative|, floor) so a SLOW but purely-tangential target still scores its
-// geometry, but a STATIC target scores 0 (no swing to convert).
-function scoreSwingGeometry(player, target, dx, dz, distance) {
-  const pvx = finite(player.vel && player.vel.x, 0);
-  const pvz = finite(player.vel && player.vel.z, 0);
-  const tvx = finite(target.vel && target.vel.x, 0);
-  const tvz = finite(target.vel && target.vel.z, 0);
-  const rvx = pvx - tvx;
-  const rvz = pvz - tvz;
-  const rel = Math.hypot(rvx, rvz);
-  if (rel < 1e-6) return 0;                     // static catch — nothing to swing on
-  const lineUnit = distance > 1e-9 ? { x: dx / distance, z: dz / distance } : { x: 1, z: 0 };
-  // 2D cross = tangential magnitude (unsigned for scoring).
-  const tangential = Math.abs(rvx * lineUnit.z - rvz * lineUnit.x);
-  return clamp01(tangential / rel);             // 1 = perfectly perpendicular, 0 = purely radial
-}
-
-// Mass band: sweet spot in the middle; penalize at both extremes. Below MASS_LIGHT_CEIL is barely
-// an anchor (drone/debris whips away); above MASS_IDEAL_HI the target barely budges (still a usable
-// anchor but less satisfying). Returns 0..1.
-function scoreMass(target) {
-  const mass = positiveFinite(target && target.mass, 0);
-  if (mass <= 0) {
-    // No mass data (some fixtures). Neutral — don't reward or penalize.
-    return 0.5;
-  }
-  if (mass < MASS_LIGHT_CEIL) return 0.1;       // too light: yanks free
-  if (mass < MASS_IDEAL_LO) return lerp(0.1, 0.9, (mass - MASS_LIGHT_CEIL) / (MASS_IDEAL_LO - MASS_LIGHT_CEIL));
-  if (mass <= MASS_IDEAL_HI) return 1.0;        // ideal anchor band
-  // Heavy tail: gradually decay but never to 0 — a capital ship is still a fine anchor, just stolid.
-  return clamp01(1.0 - 0.4 * (mass - MASS_IDEAL_HI) / MASS_IDEAL_HI);
-}
-
-// Range comfort: ideal mid-band, penalize at the extremes. Too close has no swing room; too far has
-// little steering/reel margin. Returns 0..1.
-function scoreRangeComfort(distance, maxRange) {
-  const r = clamp01(distance / maxRange);
-  if (r < RANGE_FLOOR) return 0.2;              // too close — no swing room
-  if (r > RANGE_CEIL) return 0.2;               // low control margin
-  if (r >= RANGE_IDEAL_LO && r <= RANGE_IDEAL_HI) return 1.0;
-  if (r < RANGE_IDEAL_LO) return lerp(0.2, 1.0, (r - RANGE_FLOOR) / (RANGE_IDEAL_LO - RANGE_FLOOR));
-  return lerp(1.0, 0.2, (r - RANGE_IDEAL_HI) / (RANGE_CEIL - RANGE_IDEAL_HI));
 }
 
 // ---- helpers ----

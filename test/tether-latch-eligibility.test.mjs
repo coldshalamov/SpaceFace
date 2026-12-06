@@ -13,7 +13,7 @@ import {
 } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { serializeCombatState, restoreCombatState } from '../src/combat/persistence.js';
-import { rankMasslineTargets } from '../src/combat/masslineTargetScoring.js';
+import { rankMasslineIntent } from '../src/combat/masslineTargetScoring.js';
 import { isAttachable, tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { cadenceAxis } from '../src/systems/masslineControlLaw.js';
 
@@ -274,8 +274,9 @@ test('T04 §1: scoring stays explainable while direct Massline attachment accept
   const own = { id: 'own', pos: { x: 200, z: 0 }, vel: { x: 0, z: 60 }, mass: 500, radius: 12 };
   const st = { id: 'st', pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 }, mass: 5000, radius: 40 };
 
-  const ranked = rankMasslineTargets(p, [a, h, own, st], {
+  const ranked = rankMasslineIntent(p, [a, h, own, st], {
     maxRange: 390,
+    aim: { active: true, point: { x: 200, z: 0 } },
     ownershipOf: (t) => {
       if (t.id === 'own') return 'own';
       if (t.id === 'st') return 'station';

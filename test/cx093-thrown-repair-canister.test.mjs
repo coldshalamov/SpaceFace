@@ -14,7 +14,7 @@ import {
   SMALL_PICKUP_MAGNET_RANGE_WU,
   repairCanisterHealAmount,
 } from '../src/core/pickupKind.js';
-import { scoreMasslineTarget } from '../src/combat/masslineTargetScoring.js';
+import { gateMasslineTarget } from '../src/combat/masslineTargetScoring.js';
 
 const DT = 1 / 60;
 
@@ -185,9 +185,8 @@ test('CX-093: small pickups within 80 WU magnet-drift; bigger canisters require 
     assert.equal(bigCargoPod.vel.x, 0, 'cargo canister inside 80 WU does not auto-magnet (requires Line)');
 
     // Confirm bigger canisters are latch-eligible physical targets for the Line.
-    const score = scoreMasslineTarget(player, bigRepairCanister, { maxRange: 300 });
-    assert.ok(score && score.score > 0 && score.rating !== 'ineligible',
-      `repair canister scores positively as a Line latch target (got ${JSON.stringify(score)})`);
+    const { gate } = gateMasslineTarget(player, bigRepairCanister, { maxRange: 300 });
+    assert.equal(gate, null, `repair canister passes the Line's physical gates (got ${JSON.stringify(gate)})`);
   } finally {
     sim.dispose();
   }
