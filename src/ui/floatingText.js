@@ -873,8 +873,16 @@ export function createFloatingText(ctx) {
       { life: big ? 0.95 : 0.72, vy: big ? 58 : 42, damage: amount, damageClass: cls,
         playerHit, playerCaused });
   }, { presentation: true });
-  // INST-14: "SHIELD DOWN" does not float over the fight; alerts/voice floor owns shield-break telemetry.
-  on('entity:killed', (p) => { if (p && p.pos) spawn('DESTROYED', 'sf-ft--kill', p.pos.x, p.pos.z, null, { life: 1.3, vy: 26 }); }, { presentation: true });
+  // One DESTROYED voice: the player's own kills print the word over the wreck. Kills made by
+  // other ships (wingmen, enemies killing each other) and the player's own death print none.
+  // A thrown body, whip kill or collision kill the player caused carries killerId === playerId
+  // (systems/combat.js stamps it; stuntCallout.js reads the same field), so rope kills keep
+  // their word.
+  on('entity:killed', (p) => {
+    const me = state.playerId;
+    if (!p || !p.pos || me == null || p.killerId !== me || p.id === me) return;
+    spawn('DESTROYED', 'sf-ft--kill', p.pos.x, p.pos.z, null, { life: 1.3, vy: 26 });
+  }, { presentation: true });
   // Weak-point hit (BP-02): a player shot landed in the target's exposed subsystem arc. Callout at the
   // hit so the bonus reads as skill, not noise. targetId lets it ride the target's screen motion.
   // The callout rises faster than the damage numbers (42-58 px/s) so the two never stack on the

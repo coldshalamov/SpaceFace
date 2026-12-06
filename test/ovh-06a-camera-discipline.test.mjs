@@ -153,13 +153,19 @@ test('damage numbers default off and the setting still works', () => {
   assert.equal(state.settings.gameplay.damageNumbers, true);
 });
 
-test('a contact the player neither is in nor caused never punches the FOV; the player-caused one still does', () => {
+test('a contact the player neither is in nor caused, and the player-caused one, reach the camera through nothing', () => {
   const { state, host, gate } = rig();
-  host._queueCollisionFeel({ tick: 1, deltaV: 60, aId: 30, bId: 31 }, 60, false, 30, 31, 4000, 30, 31);
-  assert.equal(host._pendingCollisionFeel, null, 'nothing queued for a room contact');
+  // del-feel-zombie: the whole collision feel queue is gone — no contact is queued, none is
+  // refused-and-counted here, and the camera's FOV envelope never moves for a contact.
+  host._onPhysicsImpact({ tick: 1, deltaV: 60, aId: 30, bId: 31, dp: 1200, pos: { x: 5, z: 5 } });
   host.frame(0.05, state);
-  assert.equal(host._fovPunch, 0);
-  assert.equal(gate.counts().refused.collisionFov, 1);
-  host._queueCollisionFeel({ tick: 2, deltaV: 60, aId: 30, bId: 31, provenance: { actorId: 1 } }, 60, true, 30, 31, 4000, 30, 31);
-  assert.ok(host._pendingCollisionFeel, 'the player\'s own throw is queued');
+  assert.equal(host._fovPunch, 0, 'a contact never punches the FOV');
+  host._onPhysicsImpact({
+    tick: 2, deltaV: 60, aId: 30, bId: 31, dp: 1200, pos: { x: 5, z: 5 },
+    provenance: { actorId: 1 },
+  });
+  host.frame(0.05, state);
+  assert.equal(host._fovPunch, 0, 'the player-caused contact reaches the camera through nothing too');
+  assert.equal((gate.counts().refused.collisionFov || 0), 0,
+    'feel no longer asks and no longer counts the refusal — the request does not exist');
 });

@@ -33,33 +33,6 @@ import {
 } from '../data/sectorCoordinates.js';
 
 // ---------------------------------------------------------------------------------------------
-// flags
-// ---------------------------------------------------------------------------------------------
-
-// The shipped Tier-B pattern: default to IS_BROWSER so the flag is ON in live play and OFF under
-// node, with a mutable export so a headless check can opt in explicitly.
-//
-// This flag deliberately lives HERE and not in src/data/featureFlags.js. `feel` is not in the
-// curated system list `scripts/sf-sim.mjs` passes to createSimulation(), so the 47a golden never
-// runs this code and there is ZERO golden-safety benefit to putting the flag in the shared module —
-// while there is real cost: ADR D10.1 records that appending to a shared module-level declaration in
-// featureFlags.js produced a duplicate `export const` and broke EVERY check in the repo for two
-// minutes. A flag that needs no shared file should not touch one.
-const IS_BROWSER = typeof window !== 'undefined';
-
-export const VELOCITY_LANGUAGE_FLAGS = {
-  /** The four-band redesign. OFF restores the Slice 0 bounded legacy drive verbatim. */
-  bands: IS_BROWSER,
-  /** Region volumes: crossfade begun before the Voronoi boundary rather than switched at it. */
-  regionVolumes: IS_BROWSER,
-};
-
-/** Read at CALL TIME, never cached at init — a cached flag cannot be opted into by a test. */
-export function velocityLanguageFlag(name) {
-  return VELOCITY_LANGUAGE_FLAGS[name] === true;
-}
-
-// ---------------------------------------------------------------------------------------------
 // band thresholds and ceilings
 // ---------------------------------------------------------------------------------------------
 

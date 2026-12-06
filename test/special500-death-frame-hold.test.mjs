@@ -87,7 +87,6 @@ test('actual death occurrence retains the submitted frame for 0.25 presentation 
   assert.ok(f.occurrence, 'the real combat death reaches the real bell owner');
   assert.ok(f.cues.some(cue => cue.id === 'sfx_eighth_bell_toll'), 'the hold does not replace the bell');
   assert.equal(f.feel.isDeathBellFrameHeld(f.state), true);
-  const beat = f.feel._beatTimer;
   const owed = { sequence: 2, journalStart: 1, journalEnd: 16 };
   for (let frame = 0; frame < 2; frame++) {
     for (let step = 0; step < 8; step++) f.sim.step(1 / 60);
@@ -100,7 +99,6 @@ test('actual death occurrence retains the submitted frame for 0.25 presentation 
   assert.ok(f.state.simTime > beforeTime);
   assert.equal(f.uiCalls, beforeUiCalls + 2);
   assert.equal(f.uiElapsed, beforeUi + 0.25);
-  assert.ok(f.feel._beatTimer < beat, 'existing feel feedback advances through the hold');
   assert.equal(f.calls.prepare, 1); assert.equal(f.calls.draw, 1); assert.equal(f.calls.vfx, 1);
   assert.equal(f.preparedFrames.includes(owed), false);
   assert.equal(f.acknowledged.includes(owed), false, 'unconsumed ranges cannot be acknowledged');

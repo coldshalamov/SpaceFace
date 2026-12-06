@@ -2,9 +2,9 @@
 // speeds: `deltaV`, the solver-capped share of momentum the contact applied this tick (bounded
 // near mass·40 WU/s by MAX_CONTACT_DV), and `feelDeltaV`, the pre-solve closing speed the bodies
 // actually met at. Everything the player SEES or HEARS about how hard the contact was reads the
-// pre-solve axis — the same axis feel.js's hit-stop/trauma curve and the audio rate bend already
-// use — so a 150 WU/s slam cannot present as a 40 WU/s nudge just because the solver rate-limited
-// the applied share.
+// pre-solve axis — the same contact-size curve (feel.js resolveCollisionFeel) and the audio rate
+// bend already use — so a 150 WU/s slam cannot present as a 40 WU/s nudge just because the
+// solver rate-limited the applied share.
 //
 // Pure: no THREE, no DOM, no state, no RNG. Node-testable.
 

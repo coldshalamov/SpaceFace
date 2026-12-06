@@ -1,8 +1,8 @@
 // G18-03 — the missing feedback packet.
-// 1. A light kill (ship mass <= 32 t reads through the light tier) emits one camera beat of the
-//    stated size — about 2 world units along the kill direction — in a Swarm AND an Adventure
-//    state. It used to get nothing.
-// 2. A heavy kill keeps today's authored beat (zoom kiss + hold) and is not doubled.
+// 1. A light kill asks the camera for nothing at all — in a Swarm AND an Adventure state. The
+//    kill reads through wreckage, fire, light and audio (del-feel-zombie: feel no longer calls
+//    killCam, so the kill-beat log stays empty).
+// 2. A heavy kill asks for nothing either: no zoom kiss, no kick, no hold request.
 // 3. A real slingshot release emits its ~3 wu pull in the throw direction in Swarm — the S6
 //    survival gate is gone. Unearned releases stay silent.
 // 4. Reduced motion emits none of the moving beats.
@@ -105,25 +105,23 @@ function assertDirection(dir, x, z, label) {
 }
 
 for (const door of ['adventure', 'swarm']) {
-  test(`CX-019: a light kill emits no camera beat in ${door}`, () => {
+  test(`CX-019: a light kill asks the camera for nothing in ${door}`, () => {
     const { state, cam, bus } = rig({ swarm: door === 'swarm' });
     bus.emit('entity:killed', {
       id: 'w1', killerId: PLAYER_ID, type: 'ship', mass: 16,
       pos: { x: 60, z: 0 }, victimClass: 'wasp',
       presentation: { direction: { x: 0.6, z: 0.8 } },
     });
+    // del-feel-zombie: feel no longer calls killCam at all — the kill reads through wreckage,
+    // fire, light and audio, never through a camera beat. The log stays empty.
     const log = cam.killBeatLog();
-    assert.equal(log.length, 1, 'the kill is still recorded for diagnostics');
-    assert.equal(log[0].tier, 'light');
-    // CX-019 hard law: zero impact offsets. The authored beat is recorded, never applied.
-    assert.equal(log[0].kick, false, 'no directed camera kick');
-    assert.equal(log[0].zoom, false, 'no zoom kiss');
+    assert.equal(log.length, 0, 'feel makes no kill-beat request');
     const { peak } = settleKick(state, cam);
     assert.ok(peak < 0.05, `the frame must not move, got peak ${peak.toFixed(3)} wu`);
   });
 }
 
-test('CX-019: a heavy kill records its beat but applies no camera zoom or kick', () => {
+test('CX-019: a heavy kill asks the camera for nothing — no zoom, no kick, no hold request', () => {
   const { state, cam, bus } = rig();
   bus.emit('entity:killed', {
     id: 'h1', killerId: PLAYER_ID, type: 'ship', mass: 240,
@@ -131,10 +129,7 @@ test('CX-019: a heavy kill records its beat but applies no camera zoom or kick',
     presentation: { direction: { x: 1, z: 0 } },
   });
   const log = cam.killBeatLog();
-  assert.equal(log.length, 1, 'the heavy kill is still recorded for diagnostics');
-  assert.equal(log[0].tier, 'heavy');
-  assert.equal(log[0].zoom, false, 'CX-019: no punch zoom on a hit');
-  assert.equal(log[0].kick, false, 'CX-019: no directed kick');
+  assert.equal(log.length, 0, 'feel makes no kill-beat request, capital or not');
   let sawZoom = false;
   for (let i = 0; i < 30; i += 1) {
     cam.follow(DT);

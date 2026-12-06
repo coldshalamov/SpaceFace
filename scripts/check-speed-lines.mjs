@@ -1,31 +1,24 @@
 #!/usr/bin/env node
 // Bounding probe for the high-speed speed-line overlay (src/render/feel.js).
 //
-// The defect this pins: `intensity` was documented as a 0..1 drive but never clamped. It is
-// speed/maxSpeed, and cruise/long-distance travel push that ratio well past 1 — ratio 10 produced
-// intensity 15.5, opacity 4.65, 231 streaks, and a per-streak alpha of ~4.4 that saturated the
-// 'lighter' composite to fully opaque white. The screen washed out at exactly the moment the player
-// most needs to see where they are going.
-//
 // This probe imports the shipped drive function rather than replicating it, so it cannot drift from
-// the code it guards. It asserts two different things at once:
+// the code it guards. It asserts three different things at once:
 //   1. HARD CEILINGS hold across absurd inputs (including Infinity and NaN) — nothing runs away.
-//   2. ORDINARY GAMEPLAY IS UNCHANGED — the values at speedRatio 0.5 and 1.0 are pinned as literals
-//      against the pre-fix formulas, so the bounding work cannot quietly restyle normal flight.
+//   2. THE BAND LANGUAGE holds: ordinary flight grows a continuous wake, seams never step,
+//      compositing stays bounded, motionReduce is quieter in every band, region volumes crossfade.
+//   3. CENTRE EXCLUSION keeps the ship, reticle and tracked destination legible at every speed.
 //
-// LUMINOUS-WAKE ADDENDUM — the owner-directed replacement for ADR D7's restraint policy.
-// Everything above pins the LEGACY branch, which is what `speedLineDrive` returns while the `bands`
-// flag is off (its node default). The redesign is a different vocabulary, not a retune, so it gets
-// its own section below rather than new literals in the old pins: those pins exist to prove the
-// Slice 0 BOUNDING work never restyled ordinary flight, and rewriting them to match a deliberate
-// restyle would destroy the evidence they carry.
+// ONE DRIVE EVERYWHERE (del-feel-zombie): the legacy bounded branch and its `bands` /
+// `regionVolumes` flags are deleted — `speedLineDrive` is `velocityBandDrive` in the browser and
+// under node alike. The old Slice-0 literal pins described only that deleted branch and are gone;
+// the properties they guarded (ceilings, quiet ordinary flight, motionReduce reduction, fail-dark
+// degenerate inputs) are asserted against the shipped band drive in the sections below.
 //
 // The live section pins ordinary-route onset, monotone length/light growth, screen compositing,
 // layered field behavior, accessibility reduction, continuous seams, and fail-dark bad input.
 import assert from 'node:assert/strict';
 import {
   speedLineDrive,
-  speedLineDriveLegacy,
   speedLineCenterGate,
   SL_STREAK_MAX,
   SL_OPACITY_MAX,
@@ -35,7 +28,6 @@ import {
 } from '../src/render/feel.js';
 import {
   VELOCITY_BAND,
-  VELOCITY_LANGUAGE_FLAGS,
   VL_ALPHA_MAX,
   VL_BAND1_AT,
   VL_BAND2_AT,
@@ -95,107 +87,12 @@ function driveBefore(speed, maxSpeed, boosting, motionReduce) {
 
 const fmt = (v) => (Number.isFinite(v) ? (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(4)) : String(v));
 
-// ---------------------------------------------------------------- ceilings hold everywhere
-for (const boosting of [false, true]) {
-  for (const motionReduce of [false, true]) {
-    check(`ceilings hold (boost=${boosting} motionReduce=${motionReduce})`, () => {
-      for (const ratio of RATIOS) {
-        const speed = ratio * MAX_SPEED;
-        const d = speedLineDrive(speed, MAX_SPEED, boosting, motionReduce);
-        const where = `ratio=${ratio}`;
-
-        for (const [key, value] of Object.entries(d)) {
-          assert.ok(Number.isFinite(value), `${where}: ${key} must be finite, got ${value}`);
-        }
-        assert.ok(d.intensity >= 0 && d.intensity <= 1, `${where}: intensity ${d.intensity} outside [0,1]`);
-        assert.ok(Number.isInteger(d.count), `${where}: count ${d.count} is not an integer`);
-        assert.ok(d.count >= 0 && d.count <= SL_STREAK_MAX, `${where}: count ${d.count} > SL_STREAK_MAX ${SL_STREAK_MAX}`);
-        assert.ok(d.targetOpacity <= SL_OPACITY_MAX, `${where}: targetOpacity ${d.targetOpacity} > SL_OPACITY_MAX`);
-        assert.ok(d.maxAlpha <= SL_ALPHA_MAX, `${where}: maxAlpha ${d.maxAlpha} > SL_ALPHA_MAX`);
-        assert.ok(d.maxAlpha < 1.0, `${where}: maxAlpha ${d.maxAlpha} reaches opaque — additive whiteout`);
-        assert.ok(d.lenScale <= SL_LEN_SCALE_MAX, `${where}: lenScale ${d.lenScale} > SL_LEN_SCALE_MAX`);
-        assert.ok(d.flowSpeed <= SL_FLOW_MAX, `${where}: flowSpeed ${d.flowSpeed} > SL_FLOW_MAX`);
-      }
-    });
-  }
-}
-
-// ---------------------------------------------------------------- ordinary gameplay unchanged
-// If any of these move, the bounding work has restyled normal flight and the change is not a fix.
+// The Slice-0 literal pins of the deleted legacy drive lived here (ceilings sweep, ordinary-flight
+// literals, the 0.45/0.55 motionReduce split, the degenerate-input sweep). The band drive owns all
+// of those properties now and is asserted directly: see 'band mode holds every ceiling and fails
+// DARK on non-finite input', 'motionReduce is strictly quieter in every band', and the band growth
+// and compositing checks below. What remains here is the one piece no band check covers.
 const TOL = 1e-6;
-function pin(label, actual, expected) {
-  check(label, () => {
-    assert.equal(actual.count, expected.count, `count ${actual.count} != ${expected.count}`);
-    for (const key of ['intensity', 'targetOpacity', 'lenScale', 'maxAlpha', 'flowSpeed']) {
-      assert.ok(Math.abs(actual[key] - expected[key]) < TOL,
-        `${key} ${actual[key]} != ${expected[key]} (tol ${TOL})`);
-    }
-  });
-}
-
-pin('unchanged: cruise at speedRatio 0.5', speedLineDrive(0.5 * MAX_SPEED, MAX_SPEED, false, false), {
-  intensity: 0.1935483870967742,
-  targetOpacity: 0.058064516129032254,
-  count: 17,
-  lenScale: 0.73,
-  flowSpeed: 215.5,
-  maxAlpha: 0.05516129032258064,
-});
-pin('unchanged: top of ordinary range, speedRatio 1.0', speedLineDrive(MAX_SPEED, MAX_SPEED, false, false), {
-  intensity: 1,
-  targetOpacity: 0.3,
-  count: 28,
-  lenScale: 1.28,
-  flowSpeed: 520,
-  maxAlpha: 0.285,
-});
-pin('unchanged: boosting at speedRatio 1.0', speedLineDrive(MAX_SPEED, MAX_SPEED, true, false), {
-  intensity: 1,
-  targetOpacity: 0.55,
-  count: 46,
-  lenScale: 1.472,
-  flowSpeed: 806,
-  maxAlpha: 0.5225,
-});
-
-check('no ceiling binds on legitimate flight (boost at full speed)', () => {
-  const boost = speedLineDrive(MAX_SPEED, MAX_SPEED, true, false);
-  assert.equal(boost.count, SL_STREAK_MAX, 'boost count should reach the ceiling exactly, not be cut by it');
-  assert.ok(boost.lenScale < SL_LEN_SCALE_MAX, `lenScale ceiling ${SL_LEN_SCALE_MAX} must not bind at ${boost.lenScale}`);
-  assert.ok(boost.maxAlpha <= SL_ALPHA_MAX, `alpha ceiling must not cut the designed boost look`);
-  assert.ok(boost.flowSpeed < SL_FLOW_MAX, `flow ceiling ${SL_FLOW_MAX} must not bind at ${boost.flowSpeed}`);
-});
-
-// ---------------------------------------------------------------- motion-reduce stays reduced
-check('motionReduce stays strictly quieter than full motion at every speed', () => {
-  for (const boosting of [false, true]) {
-    for (const ratio of RATIOS) {
-      const speed = ratio * MAX_SPEED;
-      const full = speedLineDrive(speed, MAX_SPEED, boosting, false);
-      const reduced = speedLineDrive(speed, MAX_SPEED, boosting, true);
-      assert.ok(reduced.intensity <= full.intensity, `ratio=${ratio}: mr intensity ${reduced.intensity} > ${full.intensity}`);
-      assert.ok(reduced.targetOpacity <= full.targetOpacity, `ratio=${ratio}: mr opacity rose`);
-      assert.ok(reduced.count <= full.count, `ratio=${ratio}: mr streak count rose`);
-      assert.ok(reduced.maxAlpha <= full.maxAlpha, `ratio=${ratio}: mr alpha rose`);
-    }
-  }
-  // the historical 0.45 / 0.55 split, applied as two separate factors
-  const mr = speedLineDrive(MAX_SPEED, MAX_SPEED, false, true);
-  assert.ok(Math.abs(mr.targetOpacity - 0.3 * 0.45) < TOL, `mr opacity ${mr.targetOpacity} != 0.135`);
-  assert.ok(Math.abs(mr.intensity - 0.55) < TOL, `mr intensity ${mr.intensity} != 0.55`);
-});
-
-// ---------------------------------------------------------------- degenerate inputs
-check('degenerate maxSpeed / velocity inputs stay finite and silent', () => {
-  for (const [speed, maxSpeed] of [[0, 0], [10, 0], [NaN, NaN], [Infinity, Infinity], [-50, 150], [1e12, 1]]) {
-    const d = speedLineDrive(speed, maxSpeed, false, false);
-    for (const [key, value] of Object.entries(d)) {
-      assert.ok(Number.isFinite(value), `speed=${speed} maxSpeed=${maxSpeed}: ${key} = ${value}`);
-    }
-    assert.ok(d.maxAlpha <= SL_ALPHA_MAX && d.count <= SL_STREAK_MAX,
-      `speed=${speed} maxSpeed=${maxSpeed}: ceilings breached`);
-  }
-});
 
 // ---------------------------------------------------------------- centre exclusion
 // The ship, reticle and tracked destination must stay legible at every speed.
@@ -227,20 +124,6 @@ check('centre exclusion: non-finite geometry fails dark, never bright', () => {
 // OWNER-DIRECTED LUMINOUS WAKE — ADR D7 restraint is overturned
 // ================================================================================================
 
-// Everything above ran through `speedLineDrive` with the flag at its node default. If that default
-// were ever flipped ON, the legacy pins would have been silently testing the NEW math against the
-// OLD literals and would have failed loudly — but assert the routing explicitly so the reason for
-// any such failure is stated rather than inferred.
-check('legacy branch is the node default, so the pins above describe what they claim', () => {
-  assert.equal(VELOCITY_LANGUAGE_FLAGS.bands, false,
-    'bands flag must default OFF under node (IS_BROWSER), or the legacy pins above are meaningless');
-  const viaSeam = speedLineDrive(MAX_SPEED, MAX_SPEED, false, false);
-  const direct = speedLineDriveLegacy(MAX_SPEED, MAX_SPEED, false, false);
-  assert.deepEqual({ ...viaSeam, exceptionalSpeed: undefined }, { ...direct, exceptionalSpeed: undefined },
-    'flag-off seam must preserve the bounded legacy drive fields verbatim');
-  assert.equal(viaSeam.exceptionalSpeed, 0,
-    'the resident drive must carry a silent exceptional-speed field even on the legacy visual branch');
-});
 
 check('exceptional speed is strict physics provenance, bounded, and boost-independent', () => {
   assert.equal(VL_EXCEPTIONAL_SPEED_RATIO_MAX, 3);
@@ -692,21 +575,17 @@ check('smear is a BAND 2 cue: silent below it, and motionReduce-respecting', () 
 });
 
 // ---------------------------------------------------------------- the seam actually routes
-check('speedLineDrive routes to the band language when the flag is on', () => {
-  const saved = VELOCITY_LANGUAGE_FLAGS.bands;
-  try {
-    VELOCITY_LANGUAGE_FLAGS.bands = true;
-    const viaSeam = speedLineDrive(0.7 * MAX_SPEED, MAX_SPEED, false, false);
-    assert.ok(viaSeam.count > 0 && viaSeam.lenScale > 0,
-      'flag-on ordinary fast flight must route to the luminous wake');
-    assert.equal(viaSeam.composite, VL_COMPOSITE, 'flag-on seam must use screen compositing');
-    const fast = speedLineDrive(7.5 * MAX_SPEED, MAX_SPEED, false, false);
-    assert.equal(fast.band, VELOCITY_BAND.EXTREME, 'flag-on 7.5x must reach band 3 through the seam');
-  } finally {
-    // Restore, or every assertion after this point silently tests the wrong branch.
-    VELOCITY_LANGUAGE_FLAGS.bands = saved;
-  }
-  assert.equal(VELOCITY_LANGUAGE_FLAGS.bands, false, 'flag must be restored after the routing probe');
+check('speedLineDrive is the band language everywhere — flags and the legacy drive are gone', () => {
+  const viaSeam = speedLineDrive(0.7 * MAX_SPEED, MAX_SPEED, false, false);
+  assert.ok(viaSeam.count > 0 && viaSeam.lenScale > 0,
+    'ordinary fast flight must route to the luminous wake');
+  assert.equal(viaSeam.composite, VL_COMPOSITE, 'the seam must use screen compositing');
+  const fast = speedLineDrive(7.5 * MAX_SPEED, MAX_SPEED, false, false);
+  assert.equal(fast.band, VELOCITY_BAND.EXTREME, '7.5x must reach band 3 through the seam');
+  assert.deepEqual(
+    { ...speedLineDrive(135, MAX_SPEED, true, false) },
+    { ...velocityBandDrive(135, MAX_SPEED, true, false) },
+    'the seam must BE the band drive — no second path behind a deleted flag');
 });
 
 // ---------------------------------------------------------------- band evidence table
@@ -724,18 +603,20 @@ for (const ratio of [0.5, 1, 1.5, 2, 3, 4, 5, 6, 7.5, 10, 25, 100]) {
 }
 
 // ---------------------------------------------------------------- before/after evidence table
-console.log('\nBEFORE (unbounded) vs AFTER (bounded) — maxSpeed=150, motionReduce=off');
+// The local driveBefore() copy is the pre-bounding formula, kept only so the table reports real
+// numbers; the AFTER column is the shipped band drive (the band record carries the canvas fields).
+console.log('\nBEFORE (unbounded) vs AFTER (shipped band drive) — maxSpeed=150, motionReduce=off');
 for (const boosting of [false, true]) {
   console.log(`\n  boosting=${boosting}`);
-  console.log('  ratio     | intensity          | targetOpacity      | count     | lenScale           | maxAlpha');
-  console.log('  ----------+--------------------+--------------------+-----------+--------------------+-------------------');
+  console.log('  ratio     | band | targetOpacity      | count     | lenScale           | maxAlpha');
+  console.log('  ----------+------+--------------------+-----------+--------------------+-------------------');
   for (const ratio of RATIOS) {
     const speed = ratio * MAX_SPEED;
     const b = driveBefore(speed, MAX_SPEED, boosting, false);
     const a = speedLineDrive(speed, MAX_SPEED, boosting, false);
     const col = (before, after) => `${fmt(before).padStart(8)}→${fmt(after).padStart(9)}`;
     const intCol = (before, after) => `${String(before).padStart(4)}→${String(after).padStart(4)}`;
-    console.log(`  ${String(ratio).padEnd(9)} | ${col(b.intensity, a.intensity)} | ${col(b.targetOpacity, a.targetOpacity)} | ${intCol(b.count, a.count)} | ${col(b.lenScale, a.lenScale)} | ${col(b.maxAlpha, a.maxAlpha)}`);
+    console.log(`  ${String(ratio).padEnd(9)} | ${String(a.band).padEnd(4)} | ${col(b.targetOpacity, a.targetOpacity)} | ${intCol(b.count, a.count)} | ${col(b.lenScale, a.lenScale)} | ${col(b.maxAlpha, a.maxAlpha)}`);
   }
 }
 

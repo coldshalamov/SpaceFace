@@ -8,12 +8,11 @@
 // projectile:hit (physics) and combat:damage (router) — inside one synchronous emit. "Within
 // 100 ms" is proven structurally: every channel answers in the same tick because each handler is
 // a synchronous bus subscriber:
-//   beat       — feel's combat:damage handler. The PLAYER'S OWN shot answers through ONE camera
-//                channel: the bounded directional weapon kick (_applyWeaponKick -> camera
-//                impactKick + the 1–2 frame hold), with no FOV punch, no trauma and no beat
-//                window (commit 8cad9e30298, player-caused camera silence). A hit ON the player
-//                keeps the full _applyKineticCrunch -> _trigger response (FOV punch/window).
-//                Presentation only — the beat channel never writes the world clock.
+//   beat       — feel's combat:damage handler. del-feel-zombie: a hit answers the CAMERA with
+//                nothing at all — the player's own shot and a hit on the player both leave
+//                trauma, kicks, holds and the FOV envelope untouched. What still answers for the
+//                struck body is light, sound, mass; the word DESTROYED is floatingText's.
+//                Presentation only — no channel ever writes the world clock.
 //   light      — vfx's projectile:hit handler -> _onProjectileHit -> WeaponVfxPresenter.handleHit
 //                -> WeaponLightPool.spawn.
 //   mass       — routeDamage -> helpers.combatPhysics.applyImpulse + combat:hitstunImpulse.
@@ -31,22 +30,14 @@ import { buildWeaponDamagePacket } from '../src/systems/weapons.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { applyFeatureConfigToMaps } from '../src/data/featureFlags.js';
 import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import {
-  feel, WEAPON_KICK_WU_MAX, HS_CAMERA_HOLD_MAX, IMPACT_KICK_MOMENTUM_FLOOR,
-} from '../src/render/feel.js';
+import { feel } from '../src/render/feel.js';
 import { vfx } from '../src/render/vfx.js';
 import { audio, AUDIO_RECIPE_BY_ID } from '../src/audio/audioSystem.js';
 
 const DEFAULT_KIT = [
-  { id: 'wpn_autocannon_m', expectHold: false },        // rof 4 — rhythmic tick by authored design
-  { id: 'wpn_concussion_cannon_m', expectHold: true },  // rof 1, impulse 920 — real beat window
+  { id: 'wpn_autocannon_m' },        // rof 4 — rhythmic tick by authored design
+  { id: 'wpn_concussion_cannon_m' }, // rof 1, impulse 1400 — a heavy single-shot
 ];
-
-// The authored beat window a fired beat leaves armed, whichever internal field carries it —
-// evidence a beat landed, never a clock contract. Presentation beats never write timeScale.
-function beatWindow(host) {
-  return host._beatTimer ?? host._hsTimer ?? 0;
-}
 
 const MAX_ANSWER_TICKS = Math.ceil(0.1 * 60); // 100 ms at the 60 Hz fixed step
 
@@ -127,8 +118,8 @@ function wireLiveChannels(state, bus) {
   const originalPlay = audio.play;
   audio.play = (cueId, opts) => { played.push({ cueId, opts }); return { id: cueId }; };
 
-  // The camera controller is the beat channel's observable sink: the directional kick, its
-  // bounded hold, and (which a player-caused hit must never reach) trauma.
+  // The camera controller is the beat channel's observable sink: after del-feel-zombie the
+  // recording must stay EMPTY — feel asks the camera for nothing on any contact.
   const camera = { kicks: [], holds: [], traumas: [] };
   const priorCameraCtrl = state.render.cameraCtrl;
   state.render.cameraCtrl = {
@@ -137,22 +128,12 @@ function wireLiveChannels(state, bus) {
     addTrauma: (value) => camera.traumas.push(value),
   };
 
-  const hitStopWrites = [];
-  const timeEffects = feel.timeEffects;
-  const originalSet = timeEffects.set.bind(timeEffects);
-  timeEffects.set = (source, request) => {
-    hitStopWrites.push(source);
-    return originalSet(source, request);
-  };
-
   return {
     played,
-    hitStopWrites,
     camera,
     restore() {
       state.render.cameraCtrl = priorCameraCtrl;
       audio.play = originalPlay;
-      timeEffects.set = originalSet;
       audio.state = null;
       audio.rt = null;
       audio.bus = null;
@@ -169,8 +150,9 @@ function wireLiveChannels(state, bus) {
 
 test('default-kit packets carry the mass channel under the production profile', () => {
   applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  // R5 Thump retune 2026-11-20: the concussion M wallops (920 → 1400).
-  const AUTHORED_IMPULSE = { wpn_autocannon_m: 48, wpn_concussion_cannon_m: 1400 };
+  // R5 Thump retune 2026-11-20: the concussion M wallops (920 → 1400) and the heavy autocannon
+  // slug doubles (48 → 96; one slug stays sub-stun on a Wasp, see TUMBLE-READ-1 in data/weapons).
+  const AUTHORED_IMPULSE = { wpn_autocannon_m: 96, wpn_concussion_cannon_m: 1400 };
   for (const { id } of DEFAULT_KIT) {
     const def = weaponDef(id);
     assert.equal(def.impulsePerHit, AUTHORED_IMPULSE[id],
@@ -182,8 +164,8 @@ test('default-kit packets carry the mass channel under the production profile', 
   }
 });
 
-for (const { id, expectHold } of DEFAULT_KIT) {
-  test(`${id}: one contact answers beat + light + mass + sound on the same tick`, () => {
+for (const { id } of DEFAULT_KIT) {
+  test(`${id}: one contact answers light + mass + sound on the same tick, and the camera gets nothing`, () => {
     const { state, bus, router, player, target, impulses } = boot();
     const { damage, hitstun } = { damage: [], hitstun: [] };
     bus.on('combat:damage', (p) => damage.push(p));
@@ -231,45 +213,17 @@ for (const { id, expectHold } of DEFAULT_KIT) {
       assert.ok(contactTick - stun.tick <= MAX_ANSWER_TICKS,
         `${id}: hitstun receipt ${contactTick - stun.tick} ticks after contact`);
 
-      // Beat: feel's own combat:damage subscription answered the PLAYER-CAUSED contact through
-      // the one camera channel a player's own shot owns — the bounded directional kick plus its
-      // 1–2 frame hold (a repeater tick below the momentum floor earns neither) — and through
-      // nothing else: no FOV punch, no beat window, no trauma
-      // (the old crunch would stack a zoom punch onto the player's own aim). The channel is
-      // presentation only: no automatic beat may ever write a time-effects request.
-      assert.ok(!live.hitStopWrites.includes('feel:hit-stop'),
-        `${id}: feel must never write the retired 'feel:hit-stop' request`);
-      // Whatever the camera did, a player-caused contact never shakes, punches or arms a window.
+      // Beat: feel's own combat:damage subscription answered the PLAYER-CAUSED contact with
+      // nothing at all — del-feel-zombie deleted the directional weapon kick, its hold, trauma
+      // and beat windows. The struck body answers through light, sound and mass instead.
       assert.deepEqual(live.camera.traumas, [],
         `${id}: a player-caused contact must add no screen shake`);
+      assert.deepEqual(live.camera.kicks, [],
+        `${id}: del-feel-zombie deleted the weapon-impact kick — the camera gets no kick`);
+      assert.deepEqual(live.camera.holds, [],
+        `${id}: and no camera hold`);
       assert.equal(feel._fovPunch, 0,
         `${id}: a player-caused contact must not punch the FOV envelope`);
-      assert.equal(beatWindow(feel), 0,
-        `${id}: a player-caused contact must not arm an automatic beat window`);
-      if (expectHold) {
-        // The heavy single-shot clears the momentum floor, so it earns exactly one bounded
-        // directional kick riding a bounded 1-2 frame camera hold.
-        assert.equal(live.camera.kicks.length, 1,
-          `${id}: a heavy single-shot must answer with exactly one directional camera kick`);
-        const kick = live.camera.kicks[0];
-        assert.ok(kick.magnitude > 0 && kick.magnitude <= WEAPON_KICK_WU_MAX,
-          `${id}: the kick must be a positive, bounded displacement (got ${kick.magnitude})`);
-        assert.ok(Math.abs(kick.dirX - 1) < 1e-6 && Math.abs(kick.dirZ) < 1e-6,
-          `${id}: the kick follows the shot into the target (+X from the player at the origin)`);
-        assert.ok(live.camera.holds.length >= 1
-          && live.camera.holds.every((s) => s > 0 && s <= HS_CAMERA_HOLD_MAX),
-        `${id}: the kick rides a bounded camera hold (got ${live.camera.holds.join(', ') || 'none'})`);
-      } else {
-        // The repeater's authored tick sits below the kick's momentum floor on purpose (a touch,
-        // not a kick): its camera answer is silence. Prove the silence is the floor doing its
-        // job, not a dead kick path — the heavy single-shot above proves the path is alive.
-        assert.ok(def.impulsePerHit * 1.25 < IMPACT_KICK_MOMENTUM_FLOOR,
-          `${id}: a repeater tick must sit below the kick floor for its camera silence to be authored`);
-        assert.deepEqual(live.camera.kicks, [],
-          `${id}: a below-floor repeater tick answers the camera with nothing`);
-        assert.deepEqual(live.camera.holds, [],
-          `${id}: a below-floor repeater tick holds nothing`);
-      }
 
       // Light: vfx's own projectile:hit subscription admitted an event light.
       assert.ok(vfx._weaponPresenter, 'vfx must have built the weapon presenter');
@@ -293,7 +247,7 @@ for (const { id, expectHold } of DEFAULT_KIT) {
 }
 
 for (const { id } of DEFAULT_KIT) {
-  test(`${id}: a hit ON the player keeps the full FOV/beat response and no player-shot kick`, () => {
+  test(`${id}: a hit ON the player lands with no camera answer either`, () => {
     const { state, bus, router, player, target } = boot();
     const def = weaponDef(id);
     const live = wireLiveChannels(state, bus);
@@ -309,8 +263,10 @@ for (const { id } of DEFAULT_KIT) {
         `${id}: HARMONY-FIX 5 - getting hit never punches the FOV`);
       assert.deepEqual(live.camera.kicks, [],
         `${id}: the directional weapon kick belongs to the player's own shot, not to getting hit`);
-      assert.ok(!live.hitStopWrites.includes('feel:hit-stop'),
-        `${id}: feel must never write the retired 'feel:hit-stop' request`);
+      assert.deepEqual(live.camera.traumas, [],
+        `${id}: del-feel-zombie — no trauma call on a hit`);
+      assert.deepEqual(live.camera.holds, [],
+        `${id}: and no hold`);
     } finally {
       live.restore();
     }

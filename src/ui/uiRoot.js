@@ -1108,13 +1108,6 @@ export const ui = {
         if (payload.id === this.state?.playerId) return;
         triggerHitTick('kill');
       }, { presentation: true });
-
-      // INF-053: when the LOCKED target dies, say DESTROYED in the lock's own voice, whatever
-      // else the kill pays. Any killer counts — the lock's subject is a corpse either way.
-      this.bus.on('entity:killed', (payload) => {
-        const toast = destroyedLockToast(this.state, payload);
-        if (toast) this.bus.emit('toast', toast);
-      }, { presentation: true });
     }
     const autoTargetFlightStick = document.createElement('div');
     autoTargetFlightStick.id = 'auto-target-flight-stick';
@@ -2704,8 +2697,8 @@ function targetNearestHostileToPlayer(state, bus, options = {}) {
     } else if (quiet && cur && cur.alive !== false) {
       // INF-053: alive but no longer a legal lock — it left scanner range or dropped hostile
       // intent. That is a LOST TRACK, never a kill, and it gets the info voice. Death is announced
-      // only by entity:killed (destroyedLockToast); a dead or despawned lock falls through here
-      // silently because its story was already told.
+      // only by the world-anchored DESTROYED float over the wreck (floatingText.js); a dead or
+      // despawned lock falls through here silently because its story was already told.
       if (bus) bus.emit('toast', { text: 'LOCK LOST · ' + targetLabel(cur), kind: 'info', ttl: 2 });
     }
   } else if (quiet) {
@@ -2770,22 +2763,6 @@ function targetNearestHostileToPlayer(state, bus, options = {}) {
   laneInputWrite(state, 'player.targetId', best.id);
   rememberLock(state, best.id);
   if (bus && !quiet) bus.emit('toast', { text: 'Target: ' + targetLabel(best), kind: 'info', ttl: 2 });
-}
-
-/**
- * INF-053: the toast for the LOCKED target's death, or null when this kill is not the lock's
- * subject. Pure and DOM-free. Only the real entity:killed event reaches it, so a track that
- * merely left scanner range (LOCK LOST, in targetNearestHostileToPlayer), a despawned wreck,
- * or a sector hop can never print DESTROYED — leaving sensors is never celebrated as a kill.
- */
-export function destroyedLockToast(state, payload) {
-  if (!payload || payload.id == null) return null;
-  const targetId = state && state.player && state.player.targetId;
-  if (targetId == null || payload.id !== targetId) return null;
-  const entity = state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(targetId)
-    : null;
-  return { text: 'TARGET DESTROYED · ' + targetLabel(entity), kind: 'good', ttl: 2.5 };
 }
 
 export { cycleTarget, clearCombatTarget, targetNearestHostileToPlayer };

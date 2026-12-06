@@ -7,13 +7,14 @@
 // window, rated moment beats wrote outside every gate, and third-body chain beats fired per
 // player-caused contact chain (a held tether makes every fragment contact player-caused).
 //
-// The structural repair: automatic presentation beats never write the world clock at all.
-// 'feel:hit-stop' is a retired request name — nothing in feel sets it, and init/reset/destroy
-// still clear it defensively so a lease parked by an older generation cannot linger. Impact,
-// kill, moment, and chain beats keep their trauma, directed kick, vignette, killCam, and audio
-// stinger — the clock write is gone, and HARMONY-FIX 5 (61736e012e) took the FOV punch with
-// it: only the player's own acts (boost, jump) ever move the field of view. The world clock
-// belongs to explicit owners alone: pauses, save restore, and the player's own Focus/bulletTime.
+// The structural repair went all the way (del-feel-zombie): automatic presentation beats never
+// write the world clock, and feel.js no longer computes refused requests at all. 'feel:hit-stop'
+// has no writer and no clearer — nothing in feel touches the timeEffects service, so a foreign
+// lease parked by an explicit owner (Focus, pause) is simply not feel's business. There are no
+// trauma calls, no directed kicks, no killCam or moment holds left in feel: the camera moves
+// only for the player's own hard hull blow and hero beats, and the only effect a rated moment
+// still fires is its audio stinger. The world clock belongs to explicit owners alone: pauses,
+// save restore, and the player's own Focus/bulletTime.
 //
 // This fixture drives the REAL feel singleton — real init(), real bus subscriptions, real
 // frame() — against the real event bus and the real timeEffects service, with production
@@ -25,20 +26,13 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
-import { BEAT_STINGER, feel } from '../src/render/feel.js';
+import { feel } from '../src/render/feel.js';
 
 const FRAME_60 = 1 / 60;
 const FRAME_20 = 1 / 20;
 const PLAYER_ID = 1;
-// The retired request name: a lease parked under it by an older generation, a hot re-init, or
-// a stale realm snapshot must be released on lifecycle reset and teardown — and never re-armed.
+// The retired request name: nothing writes it, nothing clears it, nothing in feel touches it.
 const RETIRED_SOURCE = 'feel:hit-stop';
-
-// Internal beat-window field, whichever the implementation calls it — used only as evidence
-// that a beat armed, never as a contract. The clock assertions below are the contract.
-function beatWindow(host) {
-  return host._beatTimer ?? host._hsTimer ?? 0;
-}
 
 function makeFixture({ seed = 9, motionReduce = false } = {}) {
   const state = createGameState(seed);
@@ -70,9 +64,8 @@ function makeFixture({ seed = 9, motionReduce = false } = {}) {
 
   const bus = createBus();
   const effects = createTimeEffects(state);
-  // A stub camera controller records every visual callback the beats still owe: trauma,
-  // directed kicks, kill/death cams, moment holds. These are the effects that survive —
-  // only the clock write is gone.
+  // A stub camera controller records every callback feel might still make. After the clean-out
+  // the answer is: none — the recording stays empty, and that emptiness IS the contract.
   const calls = { trauma: [], kick: [], killCam: [], hold: [], cue: [] };
   state.render.cameraCtrl = {
     addTrauma: (v) => calls.trauma.push(v),
@@ -84,7 +77,7 @@ function makeFixture({ seed = 9, motionReduce = false } = {}) {
   };
   bus.on('audio:cue', (c) => calls.cue.push(c));
   const host = Object.create(feel);
-  // Only DOM/canvas work is replaced; init, listeners, frame, trigger and time authority run.
+  // Only DOM/canvas work is replaced; init, listeners, frame and time authority run.
   host._injectStyle = () => {};
   host._mountVignette = () => {};
   host._ensureVignette = () => null;
@@ -131,8 +124,7 @@ function spawnFragment(fx, { x = 40, z = 30 } = {}) {
   return ent;
 }
 
-// A whole dead hull — T4 on the throw-tier ladder (radius > 45): the only body class heavy
-// enough to earn the directed kick under the W-CAMERA row-545 ruling.
+// A whole dead hull — the heavy body class of the old directed-kick law.
 function spawnHulk(fx, { x = 84, z = 46 } = {}) {
   const id = fx.nextId++;
   const ent = {
@@ -216,7 +208,7 @@ function emitImpact(fx, a, b, { closing = 60 } = {}) {
 }
 
 // combat:collisionConsequence — the collisionConsequences.js emit shape; provenance makes the
-// held tether the actor and rootId keys the chain for the third-body beat.
+// held tether the actor and rootId keys the chain of the old third-body beat.
 function emitConsequence(fx, target, other, { rootId, rootTick, deltaV = 80 } = {}) {
   fx.bus.emit('combat:collisionConsequence', {
     exchangedMomentum: deltaV * target.mass,
@@ -243,8 +235,8 @@ function emitMoment(fx, score = 9) {
   fx.bus.emit('moment:holyShit', { score, trickId: 'wrecking_ball', tick: fx.state.tick });
 }
 
-// The storm: every beat source, player-caused, sustained — fragment kills, capital-class kills
-// near and far, physics contacts, consequence chains, and rated moments.
+// The storm: every old beat source, player-caused, sustained — fragment kills, capital-class
+// kills near and far, physics contacts, consequence chains, and rated moments.
 function fragmentStorm(fx, i) {
   if (i % 3 === 0) {
     const v = spawnFragment(fx, { x: 30 + (i % 90), z: 20 });
@@ -269,11 +261,7 @@ function fragmentStorm(fx, i) {
   if (i % 20 === 9) {
     const t = spawnFragment(fx, { x: 70, z: 40 });
     const o1 = spawnFragment(fx, { x: 74, z: 42 });
-    // Third body is a hulk-class hull — the directed kick answers only T4+ contact, so the
-    // chain's winner must involve a whole dead hull for the kick channel to fire at all.
     const o2 = spawnHulk(fx, { x: 84, z: 46 });
-    // The second consequence must carry the greater deltaV — same-frame pending records only
-    // replace on a strictly larger presented strength, and the chainBeat flag rides the winner.
     emitConsequence(fx, t, o1, { rootId: `root-${i}`, rootTick: fx.state.tick, deltaV: 80 });
     emitConsequence(fx, t, o2, { rootId: `root-${i}`, rootTick: fx.state.tick, deltaV: 120 });
   }
@@ -292,7 +280,6 @@ function driveStorm(fx, seconds, emit, frameDt = FRAME_60) {
       i,
       t: (i + 1) * frameDt,
       scale: fx.state.timeScale,
-      beat: beatWindow(fx.host),
       fov: fx.host._fovPunch + fx.host._fovPunchApplied,
     });
   }
@@ -300,7 +287,7 @@ function driveStorm(fx, seconds, emit, frameDt = FRAME_60) {
 }
 
 for (const [label, frameDt] of [['60 fps', FRAME_60], ['20 fps', FRAME_20]]) {
-  test(`a sustained fragment storm lands its beats and never writes the clock (${label})`, () => {
+  test(`a sustained fragment storm writes no clock and asks the camera for nothing (${label})`, () => {
     const fx = makeFixture();
     const samples = driveStorm(fx, 8, fragmentStorm, frameDt);
     for (const s of samples) {
@@ -321,22 +308,17 @@ for (const [label, frameDt] of [['60 fps', FRAME_60], ['20 fps', FRAME_20]]) {
       {},
       'no time-effects request may be armed by feel — beats are presentation only',
     );
-    // The beats themselves still land — every surviving channel.
-    assert.ok(samples.some((s) => s.beat > 0 || s.fov > 0), 'beats still arm their authored windows');
-    // HARMONY-FIX 5 (61736e012e): the FOV gate admits only the player's own acts (boost, jump).
-    // Hits, kills, collisions and moments never punch the field of view — the storm's beats land
-    // through trauma, the directed kick, the camera hold and the stinger instead.
+    // del-feel-zombie: feel computes no refused request any more. Kills, contacts, chains and
+    // moments reach the camera through nothing — the wreckage, fire, light and audio ARE the
+    // feedback (R10 / I32). Only the moment's audio stinger survives, and nothing punches FOV.
     assert.ok(samples.every((s) => s.fov === 0), 'hits never punch the FOV — only the player\'s own acts do (HARMONY-FIX 5)');
-    assert.ok(fx.calls.trauma.length > 0, 'impact trauma must still land');
-    // R10 (3474e87069, OVH-06a): a collision is a room event — the camera's trauma, kick and
-    // hold refuse it, and the directed kick belongs to the player's own weapon hits alone. This
-    // storm is contacts, chains, kills and moments: it must never slide the frame.
-    assert.equal(fx.calls.kick.length, 0, 'a fragment storm never slides the frame — only the player\'s own weapon hits kick (R10)');
-    assert.ok(fx.calls.killCam.length > 0, 'kill cam must still answer player-caused kills');
-    assert.ok(fx.calls.hold.length > 0, 'the rated-moment camera hold must still arm');
+    assert.equal(fx.calls.trauma.length, 0, 'feel makes no trauma call at all');
+    assert.equal(fx.calls.kick.length, 0, 'a fragment storm never slides the frame (R10)');
+    assert.equal(fx.calls.killCam.length, 0, 'feel makes no killCam call at all');
+    assert.equal(fx.calls.hold.length, 0, 'no collision/moment hold exists any more');
     assert.ok(
-      fx.calls.cue.some((c) => c && c.id === BEAT_STINGER),
-      'the rated-moment stinger must still fire',
+      fx.calls.cue.some((c) => c && c.id === 'moment.stinger'),
+      'the rated-moment stinger is the one effect that still fires',
     );
   });
 }
@@ -357,9 +339,11 @@ test('a receipt burst between delayed or missing frames cannot write the clock',
     assert.deepEqual(fx.effects.describeRequests(), {});
   }
   assert.ok(
-    fx.calls.trauma.length > 0 && fx.calls.killCam.length > 0,
-    'the beats themselves still landed between delayed frames',
+    fx.calls.cue.some((c) => c && c.id === 'moment.stinger'),
+    'the surviving stinger still fired between delayed frames',
   );
+  assert.equal(fx.calls.trauma.length + fx.calls.kick.length + fx.calls.killCam.length, 0,
+    'and the camera received nothing from the storm');
 });
 
 test('explicit pause and Focus owners survive the storm untouched', () => {
@@ -388,39 +372,43 @@ test('explicit pause and Focus owners survive the storm untouched', () => {
   );
 });
 
-test('a stale feel:hit-stop lease is released on lifecycle reset and on teardown', () => {
+test('feel neither writes nor clears the clock service — a foreign lease is not its business', () => {
   const fx = makeFixture();
   fx.effects.set(RETIRED_SOURCE, { scale: 0.12 });
-  assert.equal(fx.state.timeScale, 0.12, 'fixture must begin with the stale lease held');
+  assert.equal(fx.state.timeScale, 0.12, 'fixture begins with an explicit owner holding a lease');
+  // del-feel-zombie: the old defensive clears are gone with the writer. A lease under the
+  // retired name belongs to whatever explicit owner set it; feel leaves it exactly as it is.
   fx.bus.emit('sim:pause', {});
   assert.equal(
-    fx.effects.describeRequests()[RETIRED_SOURCE],
-    undefined,
-    'the lifecycle reset must release the retired source name',
+    fx.effects.describeRequests()[RETIRED_SOURCE]?.scale,
+    0.12,
+    'the lifecycle reset must not touch a foreign lease',
   );
-  assert.equal(fx.state.timeScale, 1);
   for (const event of ['game:new', 'save:restoring', 'save:loaded']) {
-    fx.effects.set(RETIRED_SOURCE, { scale: 0.12 });
     fx.bus.emit(event, {});
     assert.equal(
-      fx.effects.describeRequests()[RETIRED_SOURCE],
-      undefined,
-      `${event} must release the retired source name`,
+      fx.effects.describeRequests()[RETIRED_SOURCE]?.scale,
+      0.12,
+      `${event} must not touch a foreign lease`,
     );
   }
   driveStorm(fx, 2, fragmentStorm);
-  assert.equal(fx.state.timeScale, 1, 'the storm must never re-arm the retired source');
-  assert.deepEqual(fx.effects.describeRequests(), {});
-  fx.effects.set(RETIRED_SOURCE, { scale: 0.12 });
+  assert.equal(
+    fx.effects.describeRequests()[RETIRED_SOURCE]?.scale,
+    0.12,
+    'the storm must never re-arm or release the retired source — feel owns no lease at all',
+  );
   fx.host.destroy();
   assert.equal(
-    fx.effects.describeRequests()[RETIRED_SOURCE],
-    undefined,
-    'teardown must release the retired source name',
+    fx.effects.describeRequests()[RETIRED_SOURCE]?.scale,
+    0.12,
+    'teardown must not touch a foreign lease either',
   );
+  // The storm underneath a foreign lease still asks the camera for nothing.
+  assert.equal(fx.calls.trauma.length + fx.calls.kick.length + fx.calls.killCam.length, 0);
 });
 
-test('the death beat is presentation too — punch, wash, cam; never the clock', () => {
+test('the death beat is presentation too — wash, cam; never the clock, never a camera call', () => {
   const fx = makeFixture();
   fx.bus.emit('player:death', { pos: { x: 0, z: 0 } });
   assert.equal(fx.state.timeScale, 1, 'the biggest beat in the game still leaves the clock alone');
@@ -428,9 +416,6 @@ test('the death beat is presentation too — punch, wash, cam; never the clock',
     fx.calls.killCam.some((k) => k && k.death === true),
     'the death cam still arms',
   );
-  // HARMONY-FIX 5 (61736e012e): the death beat keeps its wash, its cam and its clock-untouched
-  // window, but the FOV gate refuses it like every other presentation beat — only the player's
-  // own acts (boost, jump) punch the field of view.
   assert.equal(
     fx.host._fovPunch + fx.host._fovPunchApplied,
     0,
@@ -454,7 +439,6 @@ test('reduced motion keeps the clock untouched and still silences the vestibular
   for (const s of samples) {
     assert.equal(s.scale, 1, `motionReduce frame ${s.i} wrote the clock`);
     assert.equal(s.fov, 0, `motionReduce frame ${s.i} still punched FOV`);
-    assert.equal(s.beat, 0, `motionReduce frame ${s.i} still armed a beat window`);
   }
   assert.equal(fx.calls.kick.length, 0, 'motionReduce keeps the directed kick off');
   assert.equal(fx.calls.cue.length, 0, 'motionReduce keeps the moment stinger off');

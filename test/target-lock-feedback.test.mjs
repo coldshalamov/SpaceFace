@@ -1,10 +1,13 @@
 // INF-053 — a destroyed target, a lost track, and an intentional change are three different
-// announcements. Only entity:killed may say DESTROYED; leaving scanner range says LOCK LOST in
-// the info voice; Tab/intentional picks keep their own "Target: X" receipt. Drives the real
-// exported functions from uiRoot.js headlessly.
+// announcements. del-feel-zombie collapsed the DESTROYED voices to one: the world-anchored
+// float over the wreck (floatingText.js), for the player's own kills. The lock's own toast
+// voice (destroyedLockToast) is deleted, so a locked-target player kill prints the float and
+// no toast. Leaving scanner range still says LOCK LOST in the info voice; Tab/intentional picks
+// keep their own "Target: X" receipt. Drives the real exported functions from uiRoot.js headlessly.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { destroyedLockToast, targetNearestHostileToPlayer } from '../src/ui/uiRoot.js';
+import * as uiRoot from '../src/ui/uiRoot.js';
+import { targetNearestHostileToPlayer } from '../src/ui/uiRoot.js';
 
 function busOf() {
   const toasts = [];
@@ -29,22 +32,12 @@ function stateWith(player, entities) {
   };
 }
 
-test('only the locked subject may print DESTROYED, and the label is the target voice', () => {
-  const player = { id: 'p', team: 0, pos: { x: 0, z: 0 }, targetId: 'raider' };
-  const raider = shipLike('raider', { x: 500, z: 0 }, { name: 'Reaver' });
-  const state = stateWith(player, [player, raider]);
-
-  const toast = destroyedLockToast(state, { id: 'raider', killerId: 'p' });
-  assert.ok(toast, 'the lock subject dying yields a toast');
-  assert.match(toast.text, /DESTROYED/);
-  assert.match(toast.text, /Reaver/);
-  assert.equal(toast.kind, 'good', 'a real kill is the celebrated voice');
-
-  assert.equal(destroyedLockToast(state, { id: 'other', killerId: 'p' }), null,
-    'an unrelated kill never touches the lock voice');
-  assert.equal(destroyedLockToast(state, null), null);
-  const idle = stateWith({ id: 'p', team: 0, pos: { x: 0, z: 0 }, targetId: null }, [player]);
-  assert.equal(destroyedLockToast(idle, { id: 'p' }), null, 'no lock, no DESTROYED');
+test('the lock has no DESTROYED toast voice of its own any more — one float says the word', () => {
+  // del-feel-zombie: the second DESTROYED voice (destroyedLockToast and its entity:killed
+  // listener) is deleted from uiRoot.js. A locked-target kill by the player prints the one
+  // world-anchored DESTROYED float over the wreck and no TARGET DESTROYED toast.
+  assert.equal('destroyedLockToast' in uiRoot, false,
+    'destroyedLockToast is gone from uiRoot.js');
 });
 
 test('a hostile that leaves scanner range announces LOCK LOST, then the refresh re-acquires', () => {

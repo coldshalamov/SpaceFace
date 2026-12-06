@@ -52,7 +52,8 @@ test('no popup entrance snaps in', () => {
   // the entrance and stills under the reduced-motion switches). Pin the live mechanism:
   // a dead @keyframes pin would pass while the rise itself was gone.
   assert.match(floatSrc, /n\.vy = -/, 'damage numbers spawn with an upward velocity');
-  assert.match(floatSrc, /const rise = n\.vy \* n\.age/, 'damage numbers rise — vy integrates into the transform');
+  // The rise integrates vy·age every frame; world-anchored receipts ride their own fixed offset.
+  assert.match(floatSrc, /rise = n\.worldReceipt \? -45 : n\.vy \* n\.age/, 'damage numbers rise — vy integrates into the transform');
   assert.match(floatSrc, /reduced \? 1 : popScale/, 'the snap-pop entrance stills under reduced motion');
 });
 

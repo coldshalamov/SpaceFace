@@ -1,4 +1,5 @@
-// Presentation feedback: impact FOV punch, camera trauma, and damage vignette.
+// Presentation feedback: the damage vignette, the hard-blow edge pulse, boost/jump FOV punches,
+// hero camera holds, and the speed-line overlay drive.
 // Automatic feedback never owns simulation time. Contact/fragment storms must not
 // slow flight, and simulation progress must not depend on this render timer draining.
 //
@@ -6,6 +7,8 @@
 //   - Explicit pause and player Focus remain owned by their gameplay/lifecycle systems.
 //   - The FOV punch is a transient additive offset on the chase camera's fov, eased back. We reach
 //     the camera via state.render.camera (a PerspectiveCamera) and restore its projection matrix.
+//     Only the player's own acts (boost, jump) punch it (R10 / I32); hits, kills, collisions and
+//     moments never do — this file no longer computes a refused camera request and throws it away.
 //   - The damage vignette is a pooled DOM radial gradient that flashes on heavy player hits and
 //     snaps off — the directional-hit indicator work is a separate concern; this is pure *punch*.
 //     Its accessibility profile (resolveDamageVignetteProfile) stretches it, never deletes it:
@@ -18,12 +21,8 @@
 // This is a render-phase system (no sim update). Driven from registry.renderUpdate -> feel.frame().
 // All event subscriptions are registered in init; frame() integrates the timers.
 import { damp } from '../core/math.js';
-import {
-  createTimeEffects,
-} from '../core/timeEffects.js';
 import { COMBAT_PACE_PRESENTATION, combatPaceSourceIntensity } from './combatPacePresentation.js';
-import { resolveGovernedCombatSpeed, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
-import { WEAPONS } from '../data/weapons.js';
+import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { arcadeEffectsLevel } from '../data/swarmJuice.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { createCameraGate, HULL_BLOW_MIN_FRACTION, playerBlowFraction } from './shakeAdmission.js';
@@ -32,16 +31,13 @@ import {
   VL_COLOR,
   VL_COMPOSITE,
   publishVelocityLanguage,
-  resolveExceptionalSpeed,
   resolveRegionCrossfade,
   velocityBandDrive,
-  velocityLanguageFlag,
 } from './velocityLanguage.js';
 import { resolveMasslineFeelPunch } from './masslinePresentation.js';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { shouldRedrawAfterLatePresent } from './admissionSliceBudget.js';
 import { fillSpeedLineStreak, speedLineStreakGradient } from './speedLineStrokeCache.js';
-import { LINE_RATING_TIER_MAX, lineThrowTierForBody } from '../data/lineRating.js';
 import {
   createBodyImpactCompressionBook,
   resolveContactSquashTier,
@@ -61,161 +57,6 @@ export function screenShakeScale(settings) {
   return Math.max(0, Math.min(1, n / 100));
 }
 
-// Weapon recoil weight lookup (built once). The player's own gun firing produces zero camera
-// response today — that inertness is the #1 "combat feels flat" tell. We scale the recoil kick by
-// weapon size (S/M/L) and damage type (explosive/kinetic hit harder than energy/thermal), and by
-// how slow the rate-of-fire is (a single railgun shot should punch more than a pulse laser tick).
-// Fully data-driven: new weapons in WEAPONS[] get scaled automatically, no hardcoded IDs.
-const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
-
-// Kinetic crunch maps heavy contacts onto camera FOV and trauma. Duration fields
-// remain in the pure cue descriptions for existing consumers; this presentation
-// owner applies neither a pose hold nor a simulation time dip.
-export const CRUNCH_FRAME_S = 1 / 60;
-export const CRUNCH_HOLD_MIN_S = CRUNCH_FRAME_S;
-export const CRUNCH_HOLD_MAX_S = CRUNCH_FRAME_S * 2;
-export const CRUNCH_MASS_REF = 24;           // torpedo L — curve ceiling
-export const CRUNCH_IMPULSE_REF = 320;       // torpedo authored impulse
-export const CRUNCH_REPEATER_ROF = 3.5;      // /s — at or above this, never hold
-export const CRUNCH_RECOIL_FOV_MAX = 2.8;    // deg — heavy muzzle kick ceiling (below death punch)
-
-const CRUNCH_FAMILY = new Set(['kinetic', 'explosive']);
-
-// G18-03 — "redline": a light screen shake while the boost has been held at the governed boost
-// cap. The arm time keeps the dash's own anticipation beats owning the press edge; the feed is
-// a continuous trauma trickle (equilibrium ~0.5, ≈0.45 wu inside FEEL.md's 0.3–0.8 light band),
-// not stacked discrete kicks. Reduced motion carries zero — the packet wants it off, not 25%.
-const REDLINE_ARM_S = 1.0;
-const REDLINE_TOP_FRACTION = 0.85;
-const REDLINE_TRAUMA_PER_S = 1.0;
-
-function weaponRecord(weaponId) {
-  return weaponId != null ? WEAPON_BY_ID.get(weaponId) || null : null;
-}
-
-function recoilWeight(weaponId) {
-  const w = weaponRecord(weaponId);
-  if (!w) return 0.08;   // unknown weapon — small default kick
-  let weight = 0.06;     // baseline
-  if (w.size === 'M') weight = 0.10;
-  if (w.size === 'L') weight = 0.14;
-  if (w.damageType === 'explosive') weight *= 1.6;   // missiles/torpedoes
-  if (w.damageType === 'kinetic') weight *= 1.25;    // railgun/autocannon
-  if (w.damageType === 'thermal') weight *= 0.9;     // plasma
-  // slow heavy hitters (low rof) punch harder per shot; fast weapons stay light to avoid nausea
-  const rof = w.rof || 0;
-  if (rof > 0 && rof < 1.5) weight *= 1.3;
-  // Authored mass is the "kicking the universe" term: a 2 t pulse stays light, a 24 t torpedo
-  // leans on the cap. Size/type still set the family; mass decides how hard that family hits.
-  const mass = Number.isFinite(w.mass) ? Math.max(0, w.mass) : 0;
-  weight *= 0.75 + 0.45 * Math.min(1, mass / CRUNCH_MASS_REF);
-  return Math.min(0.28, weight);
-}
-
-const RECOIL_BY_WEAPON = new Map();
-
-/**
- * Mass-scaled muzzle kick. Pure. motionReduce returns null so the fire listener can no-op
- * without touching FOV or trauma. Light repeaters stay under a degree; a torpedo shoves harder.
- */
-export function resolveKineticRecoil(weaponId, context = {}) {
-  if (context.motionReduce) return null;
-  if (context.photoMode || photoModeFeelPresentation(context.state).silencePunch) return null;
-  if (context.mode && context.mode !== 'flight') return null;
-  const key = weaponId == null ? null : weaponId;
-  let cached = RECOIL_BY_WEAPON.get(key);
-  if (!cached) {
-    const w = weaponRecord(weaponId);
-    const weight = recoilWeight(weaponId);
-    const mass = w && Number.isFinite(w.mass) ? Math.max(0, w.mass) : 0;
-    const massU = Math.min(1, mass / CRUNCH_MASS_REF);
-    const fov = Math.min(
-      CRUNCH_RECOIL_FOV_MAX,
-      RECOIL_FOV_MIN + (RECOIL_FOV_MAX - RECOIL_FOV_MIN) * Math.min(1, weight / 0.2) + massU * 0.85,
-    );
-    const trauma = weight * 0.4 * (1 + massU * 0.65);
-    cached = Object.freeze({
-      weaponId: key == null ? null : String(key),
-      weight,
-      mass,
-      fov,
-      trauma,
-      stallsSim: false,
-    });
-    RECOIL_BY_WEAPON.set(key, cached);
-  }
-  return cached;
-}
-
-function kineticBody(weapon, payload = {}) {
-  const type = (weapon && weapon.damageType) || payload.type || payload.damageType || '';
-  if (!CRUNCH_FAMILY.has(type)) return null;
-  const mass = weapon && Number.isFinite(weapon.mass) ? Math.max(0, weapon.mass) : 0;
-  const rof = weapon && Number.isFinite(weapon.rof) ? Math.max(0, weapon.rof) : 0;
-  const impulse = weapon && Number.isFinite(weapon.impulsePerHit) ? Math.max(0, weapon.impulsePerHit) : 0;
-  const massU = Math.min(1, mass / CRUNCH_MASS_REF);
-  const impulseU = Math.min(1, impulse / CRUNCH_IMPULSE_REF);
-  const explosive = type === 'explosive' ? 1 : 0;
-  const body = Math.min(1, 0.35 * massU + 0.45 * impulseU + 0.20 * explosive);
-  return { type, mass, rof, impulse, massU, impulseU, explosive, body };
-}
-
-/**
- * Crunch for a combat:damage receipt. Pure: no DOM, no timeScale write, no RNG.
- * Heavy kinetic / explosive contacts return legacy duration metadata plus mass-scaled FOV/trauma.
- * Light repeaters return a rhythmic tick (hsDur = 0). motionReduce / photo / non-flight
- * / uninvolved NPC furballs return null.
- */
-export function resolveKineticCrunch(payload, context = {}) {
-  if (!payload) return null;
-  if (context.motionReduce) return null;
-  if (context.photoMode || photoModeFeelPresentation(context.state).silencePunch) return null;
-  if (context.mode && context.mode !== 'flight') return null;
-  const playerId = context.playerId;
-  const playerInvolved = !!(
-    payload.isPlayer
-    || (playerId != null && (payload.targetId === playerId || payload.attackerId === playerId))
-  );
-  if (!playerInvolved) return null;
-
-  const struck = !!(
-    payload.armorHit || payload.hullHit || payload.shieldHit || payload.brokeShield
-    || payload.shieldAbsorbed || (Number.isFinite(payload.amount) && payload.amount > 0)
-  );
-  if (!struck) return null;
-
-  const weapon = weaponRecord(payload.weaponId);
-  const kin = kineticBody(weapon, payload);
-  if (!kin) return null;
-
-  const heavy = kin.body >= 0.35
-    || (kin.mass >= 8 && kin.impulse >= 100)
-    || (kin.explosive === 1 && kin.mass >= 7);
-  let hsDur = 0;
-  if (heavy && !(kin.rof >= CRUNCH_REPEATER_ROF)) {
-    const holdT = Math.min(1, 0.55 * kin.body + 0.45 * kin.impulseU);
-    hsDur = CRUNCH_HOLD_MIN_S + (CRUNCH_HOLD_MAX_S - CRUNCH_HOLD_MIN_S) * holdT;
-  }
-
-  const fov = 0.35 + kin.body * (heavy ? 2.45 : 0.75);
-  const trauma = 0.04 + kin.body * (heavy ? 0.30 : 0.07);
-  let id = 'crunch.tick';
-  if (heavy && kin.explosive) id = 'crunch.warhead';
-  else if (heavy && (kin.impulse >= 150 || (kin.rof > 0 && kin.rof < 1.2))) id = 'crunch.rail';
-  else if (heavy) id = 'crunch.slug';
-
-  return Object.freeze({
-    id,
-    hsDur,
-    fov,
-    trauma,
-    mass: kin.mass,
-    body: kin.body,
-    // Cue metadata never permits holding the picture against a running simulation.
-    holdsPose: false,
-  });
-}
-
 // OVH-06a / R10 - a hard blow to the player's own hull (>= 8 % of max hull in one hit) is the only
 // damage the camera answers: a small kick toward the side the blow came from, and a red edge pulse
 // on that side of the screen. Pure: the caller supplies the direction and the accessibility id.
@@ -223,9 +64,6 @@ export const EDGE_PULSE_PEAK = 0.55;
 export const EDGE_PULSE_DECAY_PER_S = 3.2;
 export const EDGE_STATIC_TINT = 0.28;
 export const EDGE_STATIC_HOLD_S = 0.9;
-export const HULL_KICK_BASE_WU = 0.6;
-export const HULL_KICK_PER_FRACTION_WU = 5;
-export const HULL_KICK_MAX_WU = 2.4;
 export function resolveHullBlowFeel(fraction, dirX, dirZ, a11yId = 'full') {
   if (!(fraction >= HULL_BLOW_MIN_FRACTION)) return null;
   const len = Math.hypot(dirX, dirZ);
@@ -238,7 +76,6 @@ export function resolveHullBlowFeel(fraction, dirX, dirZ, a11yId = 'full') {
     hasDir,
     nx,
     nz,
-    kickWu: hasDir ? Math.min(HULL_KICK_MAX_WU, HULL_KICK_BASE_WU + HULL_KICK_PER_FRACTION_WU * fraction) : 0,
     // top-down camera, no yaw follow: world +x is screen right, world +z is screen down
     edgeX: 50 + 55 * nx,
     edgeY: 50 + 55 * nz,
@@ -247,178 +84,22 @@ export function resolveHullBlowFeel(fraction, dirX, dirZ, a11yId = 'full') {
   });
 }
 
-// Collision impact feel (PQ-139.00). Physics impacts and combat consequence receipts share one
-// frame queue; this maps deltaV onto a monotone hitstop + FOV + trauma ramp so a scrape is a
-// tick and a slam is a beat. Pure: no DOM, no state, no wall-clock, no RNG.
+// Collision contact-size curve. Physics impacts and combat consequence receipts share one
+// curve; this maps deltaV onto a monotone magnitude ramp so a scrape reads small and a slam
+// reads large — a contact-size number for sparks, flash, light and the physics event, NOT
+// camera trauma. The camera never answers a contact (R10); the curve only sizes body-side
+// presentation.
 export const COLLISION_DELTA_V_FLOOR = 8;     // WU/s — bar B9's own floor; below this is touching
 export const COLLISION_DELTA_V_REF = 150;     // WU/s — reference slam; curve reaches its ceiling here
-export const HS_IMPACT_MIN = 0.016;           // s — ~one rendered frame at the deltaV floor
-export const HS_IMPACT_MAX = 0.09;            // s — slam ceiling; well under HS_CAPITAL_KILL
-// A heavy contact is a beat, not a camera wobble: hold the rendered frame for at most
-// three frames at 60 Hz. The simulation never pauses; only the camera's presentation clock
-// is frozen. Motion-reduce and photo mode already bail above.
+// A hero camera hold rides the contact beat at most three frames at 60 Hz. The simulation never
+// pauses; only the camera's presentation clock is frozen.
 export const HS_CAMERA_HOLD_MAX = 0.05;
 const SWARM_HERO_HOLD_REARM_S = 0.8;
-export const COLLISION_HITSTOP_COOLDOWN = 0.18; // s of real frame time between armed collision beats
-// F9 — the rope's joke is three bodies agreeing. A player-caused release whose contact chain
-// reaches a THIRD distinct body earns exactly one extra dip, long enough to see the chain land.
-// It is not a resource: one beat per causal root, inside a short window; a two-body contact and
-// an NPC-only chain stay silent.
-export const CHAIN_BEAT_WINDOW_TICKS = 90; // sim ticks after the causal root — a throw resolves fast
-export const CHAIN_BEAT_DIP_S = 0.14;      // s — the extra beat's dip
-export const CHAIN_BEAT_FOV = 2.0;         // deg — modest punch so the second beat reads
-// While cooling, only a MEANINGFULLY harder hit interrupts the armed beat. A bare `>` let a grind
-// whose deltaV crept up frame over frame (10 -> 12 -> 15 ...) re-arm every single frame and
-// machine-gun the effect; the ratio makes the escalation have to be real, not incidental.
-export const COLLISION_UPGRADE_RATIO = 1.5;
-const FOV_IMPACT_MAX = 3.5;                   // deg additive ceiling
-const TRAUMA_IMPACT_MAX = 0.35;               // camera trauma ceiling
-const COLLISION_TRAUMA_RANGE = 400;           // WU — inverse-square falloff starts past this
+// Contact-size ceiling. Named for what it drives now: sparks, flash, light and the physics
+// event's payload.trauma magnitude — no camera ever reads it.
+const CONTACT_MAGNITUDE_MAX = 0.35;
 const IMPACT_KNOCK_DV = 40;                   // WU/s — scrape → knock
 const IMPACT_SLAM_DV = 100;                   // WU/s — knock → slam
-
-// Directed camera kick (PQ-159.00). Hitstop/FOV/trauma are scalar — they can say HOW HARD, never
-// WHICH WAY. The kick is the translational half of the same collision beat: the whole frame slides
-// a few world units along the direction the hull was knocked, then eases back through the same
-// rate-limited cooldown. Magnitude is keyed to EXCHANGED MOMENTUM (dp / exchangedMomentum,
-// mass·wu/s), never to damage — the packet's law is that a kick is bought with physics, not with
-// hit points. Piecewise-linear between rows; below the first row the contact is a touch, not a
-// kick, and the last row is the ceiling (dp 8000 is also the trauma cap reference in camera.js).
-export const IMPACT_KICK_MOMENTUM_FLOOR = 160; // mass·wu/s — deltaV 8 on a mass-20 hull, the scrape floor
-export const IMPACT_KICK_TABLE = Object.freeze([
-  Object.freeze({ momentum: 160,  kickWu: 0.30 }),
-  Object.freeze({ momentum: 800,  kickWu: 0.90 }),
-  Object.freeze({ momentum: 2000, kickWu: 1.80 }),
-  Object.freeze({ momentum: 4000, kickWu: 2.60 }),
-  Object.freeze({ momentum: 8000, kickWu: 3.20 }),
-]);
-
-/** Peak kick displacement (world units) for a contact that exchanged `momentum`. Pure, monotone. */
-export function impactKickFromMomentum(momentum) {
-  const dp = Number.isFinite(momentum) ? Math.max(0, momentum) : 0;
-  const rows = IMPACT_KICK_TABLE;
-  if (dp < IMPACT_KICK_MOMENTUM_FLOOR) return 0;
-  const last = rows[rows.length - 1];
-  if (dp >= last.momentum) return last.kickWu;
-  for (let i = 0; i < rows.length - 1; i++) {
-    const lo = rows[i];
-    const hi = rows[i + 1];
-    if (dp <= hi.momentum) {
-      const t = (dp - lo.momentum) / (hi.momentum - lo.momentum);
-      return lo.kickWu + (hi.kickWu - lo.kickWu) * t;
-    }
-  }
-  return last.kickWu;
-}
-
-// --- Player-caused weapon impact: the directed half of a heavy shot ------------------------------
-// A collision kick is bought with exchanged momentum; a weapon hit is bought with the shot's
-// authored impulse. The same bounded table decides HOW HARD, so a light repeater is silent and a
-// spinal lance shoves the frame a little; the receipt's approach vector decides WHICH WAY the
-// target was knocked, and the frame slides that way. This is the player's own shot landing —
-// never trauma/burn, never an FOV punch, and the hold is the shared presentation-only contact
-// ceiling (the simulation clock is never touched). motionReduce and photo mode silence it at the
-// resolver, exactly like every other feel channel.
-export const WEAPON_KICK_WU_MAX = 1.8;   // world units — below every collision slam row
-export const WEAPON_KICK_ID = 'weapon.impactKick';
-
-function weaponImpulsePerHit(weapon) {
-  if (!weapon) return 0;
-  if (Number.isFinite(weapon.impulsePerHit)) return Math.max(0, weapon.impulsePerHit);
-  const base = weapon.baseId ? WEAPON_BY_ID.get(weapon.baseId) : null;
-  return base && Number.isFinite(base.impulsePerHit) ? Math.max(0, base.impulsePerHit) : 0;
-}
-
-function weaponReferenceDamage(weapon) {
-  if (!weapon) return 0;
-  if (Number.isFinite(weapon.dmg) && weapon.dmg > 0) return weapon.dmg;
-  const base = weapon.baseId ? WEAPON_BY_ID.get(weapon.baseId) : null;
-  return base && Number.isFinite(base.dmg) && base.dmg > 0 ? base.dmg : 0;
-}
-
-/**
- * Pure directional kick for a heavy weapon hit the player CAUSED. `out` is a retained caller
- * record so the live listener allocates nothing. Returns null for light shots (below the
- * momentum floor), for hits the player took rather than dealt, and under every vestibular gate.
- */
-export function resolveWeaponImpactKick(payload, context = {}, out = null) {
-  if (!payload) return null;
-  if (context.motionReduce) return null;
-  if (context.photoMode || photoModeFeelPresentation(context.state).silencePunch) return null;
-  if (context.mode && context.mode !== 'flight') return null;
-  const playerId = context.playerId;
-  if (playerId == null) return null;
-  // Only the player's own shot answers here. Getting hit is the shield/armor/hull feel ladder.
-  if (payload.attackerId !== playerId) return null;
-  if (payload.targetId === playerId || payload.isPlayer) return null;
-  const struck = payload.armorHit || payload.hullHit || payload.shieldHit || payload.brokeShield
-    || (Number.isFinite(payload.amount) && payload.amount > 0);
-  if (!struck) return null;
-
-  const weaponId = payload.weaponId
-    || (payload.origin && (payload.origin.weaponId || payload.origin.id))
-    || null;
-  const weapon = weaponRecord(weaponId);
-  const impulse = weaponImpulsePerHit(weapon);  if (!(impulse > 0)) return null;
-  const refDamage = weaponReferenceDamage(weapon);
-  const amount = Number.isFinite(payload.amount) ? Math.max(0, payload.amount)
-    : Number.isFinite(payload.applied) ? Math.max(0, payload.applied) : 0;
-  // Delivered fraction of the authored shot: a torpedo's splash is not the direct hit.
-  const delivered = refDamage > 0 ? Math.min(1.25, Math.max(0.25, amount / refDamage)) : 1;
-  const momentum = impulse * delivered;
-  const shieldOnly = payload.shieldHit && !payload.armorHit && !payload.hullHit;
-  const kickWu = Math.min(
-    WEAPON_KICK_WU_MAX,
-    impactKickFromMomentum(momentum) * (shieldOnly ? 0.85 : 1),
-  );
-  if (!(kickWu > 0)) return null;
-
-  // Direction the target was knocked: the shot's own travel, then the attacker→target line,
-  // then the surface normal (a shot travels INTO the surface). No direction, no kick.
-  let dirX = 0;
-  let dirZ = 0;
-  const approach = payload.approach;
-  if (approach && Number.isFinite(approach.x) && Number.isFinite(approach.z)) {
-    dirX = approach.x;
-    dirZ = approach.z;
-  }
-  if (dirX === 0 && dirZ === 0 && context.state && context.state.entities
-    && typeof context.state.entities.get === 'function') {
-    const attacker = context.state.entities.get(payload.attackerId);
-    const target = context.state.entities.get(payload.targetId);
-    if (attacker && attacker.pos && target && target.pos) {
-      dirX = target.pos.x - attacker.pos.x;
-      dirZ = target.pos.z - attacker.pos.z;
-    }
-  }
-  if (dirX === 0 && dirZ === 0 && payload.normal
-    && Number.isFinite(payload.normal.x) && Number.isFinite(payload.normal.z)) {
-    dirX = -payload.normal.x;
-    dirZ = -payload.normal.z;
-  }
-  const len = Math.hypot(dirX, dirZ);
-  if (!(len > 1e-6)) return null;
-  dirX /= len;
-  dirZ /= len;
-
-  // The shared contact ceiling, scaled by the kick's own weight: 1–2 frames, never a pose hold.
-  const holdS = CRUNCH_HOLD_MIN_S
-    + (CRUNCH_HOLD_MAX_S - CRUNCH_HOLD_MIN_S) * Math.min(1, kickWu / WEAPON_KICK_WU_MAX);
-
-  const result = out || {};
-  result.id = WEAPON_KICK_ID;
-  result.weaponId = weaponId == null ? null : String(weaponId);
-  result.kickWu = kickWu;
-  result.dirX = dirX;
-  result.dirZ = dirZ;
-  result.holdS = holdS;
-  result.momentum = momentum;
-  result.shieldOnly = !!shieldOnly;
-  result.holdsPose = false;
-  result.stallsSim = false;
-  if (out) return result;
-  return Object.freeze(result);
-}
 
 // Optional caller-owned output lets the event bridge reuse its pending record.
 /** Photo mode is a still: no punch, vignette, or speed-line overlay on the store shot. */
@@ -432,6 +113,13 @@ export function photoModeFeelPresentation(state) {
   };
 }
 
+/**
+ * Contact-size curve for a physics contact (PQ-139.00, reduced). Returns the magnitude that
+ * sizes sparks, flash, light and the physics event's `payload.trauma` — the name `trauma` is
+ * historical: no camera reads it, it is a contact-size number (0..CONTACT_MAGNITUDE_MAX).
+ * `id` names the contact band (scrape / knock / slam) for audio and tests; `deltaV` is the
+ * presented speed the curve answered to. Pure: no DOM, no state, no wall-clock, no RNG.
+ */
 export function resolveCollisionFeel(impact, context = {}, out = null) {
   if (!impact) return null;
   if (context.motionReduce) return null;
@@ -448,53 +136,16 @@ export function resolveCollisionFeel(impact, context = {}, out = null) {
   // Normalise against the reference slam. sqrt so a scrape is a tick and a slam is a beat.
   const u = Math.min(1, Math.max(0, deltaV / COLLISION_DELTA_V_REF));
   const t = Math.sqrt(u);
-
-  const hsDur = Math.min(
-    HS_IMPACT_MAX,
-    Math.max(HS_IMPACT_MIN, HS_IMPACT_MIN + (HS_IMPACT_MAX - HS_IMPACT_MIN) * t),
-  );
-  const fov = Math.min(FOV_IMPACT_MAX, FOV_IMPACT_MAX * t);
-  const dist = Number.isFinite(context.playerDistance) ? Math.max(0, context.playerDistance) : 0;
-  const d2 = dist * dist;
-  const range2 = COLLISION_TRAUMA_RANGE * COLLISION_TRAUMA_RANGE;
-  const falloff = d2 <= range2 ? 1 : range2 / d2;
-  const trauma = Math.min(TRAUMA_IMPACT_MAX, TRAUMA_IMPACT_MAX * t * falloff);
-
-  // Directed kick (PQ-159.00): magnitude from the exchanged-momentum table, attenuated by the same
-  // inverse-square distance falloff as trauma so a distant NPC bump does not shove the player's
-  // frame. Direction is caller-resolved (context.kickDirX/Z — the way the knocked hull went); a
-  // missing or degenerate direction yields magnitude-only fields with a zero unit vector, and the
-  // camera declines a directionless kick.
-  // Row 545: the directed kick answers only T4+ (hulk-class) contact — the heavier of the two
-  // bodies must be a whole dead hull or bigger. Callers that cannot name a tier keep the
-  // momentum table's old answer.
-  const kickTier = Number.isFinite(context.kickTier) ? context.kickTier : LINE_RATING_TIER_MAX;
-  const kickWu = kickTier >= 4 ? impactKickFromMomentum(context.momentum) * falloff : 0;
-  let kickX = 0;
-  let kickZ = 0;
-  const kdx = Number.isFinite(context.kickDirX) ? context.kickDirX : 0;
-  const kdz = Number.isFinite(context.kickDirZ) ? context.kickDirZ : 0;
-  const kLen = Math.hypot(kdx, kdz);
-  if (kickWu > 0 && kLen > 1e-6) {
-    kickX = kdx / kLen;
-    kickZ = kdz / kLen;
-  }
+  const trauma = CONTACT_MAGNITUDE_MAX * t;
 
   let id = 'impact.slam';
   if (deltaV < IMPACT_KNOCK_DV) id = 'impact.scrape';
   else if (deltaV < IMPACT_SLAM_DV) id = 'impact.knock';
 
-  // The slam's weight comes from the camera kick and trauma below. It
-  // never holds poses against a running sim (that snap read as the ship losing its place).
-  if (!out) return Object.freeze({ id, deltaV, hsDur, fov, trauma, kickWu, kickX, kickZ });
+  if (!out) return Object.freeze({ id, deltaV, trauma });
   out.id = id;
   out.deltaV = deltaV;
-  out.hsDur = hsDur;
-  out.fov = fov;
   out.trauma = trauma;
-  out.kickWu = kickWu;
-  out.kickX = kickX;
-  out.kickZ = kickZ;
   return out;
 }
 
@@ -544,128 +195,20 @@ export function traumaFromContact(dp, context = {}) {
   return feel && Number.isFinite(feel.trauma) ? feel.trauma : 0;
 }
 
-/**
- * FB-084 — the victim's acoustic mass for the weight-keyed kill beat, read off the dying entity
- * the same way the physics solver and the collision-cue ladder read it: the entity's authored
- * mass first, then its physics body, then the combat data record, then the kill receipt. An
- * unknown mass falls back to the collision law's ACOUSTIC_MASS_UNKNOWN, which the camera's tier
- * table maps to the conservative medium beat (the old unconditional kiss), never to silence.
- */
-// A Bruiser (~170 t) is a heavy; a Wasp (~16 t) is not.
-const THROW_KILL_HEAVY_MASS = 120;
-function victimAcousticMass(receipt, state) {
-  const entity = state && state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(receipt.id)
-    : null;
-  const candidates = [
-    entity && entity.mass,
-    entity && entity.physicsBody && entity.physicsBody.mass,
-    entity && entity.data && entity.data.mass,
-    receipt && receipt.mass,
-  ];
-  for (let i = 0; i < candidates.length; i++) {
-    const m = candidates[i];
-    if (Number.isFinite(m) && m > 0) return m;
-  }
-  return 0;
-}
-
-// World-event kill feedback is only meaningful inside the local action envelope. A remote NPC
-// kill must not perturb the player's camera, while a nearby off-player kill still gets its light
-// punch so the surrounding fight has a readable consequence.
-const KILL_CAMERA_RELEVANCE_WU = 700;
-
-function killCameraIsMeaningfullyNearby(state, position) {
-  if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return false;
-  const entities = state && state.entities;
-  const playerId = state && state.playerId;
-  const player = playerId != null && entities && typeof entities.get === 'function'
-    ? entities.get(playerId)
-    : null;
-  const playerPos = player && player.pos;
-  if (!playerPos || !Number.isFinite(playerPos.x) || !Number.isFinite(playerPos.z)) return false;
-  const dx = playerPos.x - position.x;
-  const dz = playerPos.z - position.z;
-  return dx * dx + dz * dz <= KILL_CAMERA_RELEVANCE_WU * KILL_CAMERA_RELEVANCE_WU;
-}
-
 const STYLE_ID = 'sf-feel-style';
 
 // Cue durations sequence camera accents only. Automatic presentation cues
 // never request simulation time.
-const HS_HEAVY = 0.055;       // s — camera beat duration for a heavy hit (big damage)
-const HS_SHIELD_BREAK = 0.04; // s — shield-break camera beat (spec2/02 §3)
-const HS_ARMOR_HIT = 0.0;     // s — armor hits do NOT freeze (spec2/02 §3)
-const HS_HULL_HIT = 0.0;      // s — hull hits do NOT freeze (spec2/02 §3)
-const HS_KILL = 0.06;         // s — small-kill camera beat (spec2/02 §3)
-const HS_CAPITAL_KILL = 0.80; // s — capital-kill camera window (≤ 800 ms, spec2/02 §3)
-const HS_DEATH = 0.90;        // s — camera beat duration for the player dying
 export const DEATH_BELL_FRAME_HOLD_S = 0.25;
-// Rated-moment feel (PQ-146.03 + PQ-159.02). A `moment:holyShit` bus event is the moment
-// detector's output (bulletTime rates `stunt:trickDetected`). This owner applies
-// a camera accent and stinger; gameplay owns any separate deliberate time effect.
-export const BEAT_SEED = 15902;
-export const BEAT_DIP_MS = 150;
-export const BEAT_DIP_S = BEAT_DIP_MS / 1000;
-export const BEAT_HOLD_S = BEAT_DIP_S;
-export const BEAT_STINGER = 'moment.stinger';
-export const BEAT_TIME_SOURCE = 'feel:hit-stop';
-export const BEAT_SCALE = 0.12;
-export const MOMENT_DETECTOR_EVENT = 'moment:holyShit';
-const MOMENT_FEEL_HS = BEAT_DIP_S; // 150 ms beat (was a 60 ms kiss)
-const MOMENT_FOV_BASE = 2.5;      // deg — FOV punch base for a threshold moment
-const MOMENT_FOV_PER_SCORE = 0.15;// deg per rated score point above threshold
-const MOMENT_FOV_MAX = 6.0;       // deg — moment FOV ceiling (below the 7° death punch)
-const MOMENT_TRAUMA = 0.25;       // camera trauma kick on a rated moment
-
-export function isMomentDetectorEvent(eventName) {
-  return String(eventName || '') === MOMENT_DETECTOR_EVENT;
-}
-
-/** Pure: the 150 ms beat fires only on the moment detector. Collisions and unrated tricks return null. */
-export function resolveMomentBeat(eventName, payload = {}, context = {}) {
-  if (!isMomentDetectorEvent(eventName)) return null;
-  if (context.motionReduce) return null;
-  if (context.mode && context.mode !== 'flight') return null;
-  const score = Number.isFinite(Number(payload && payload.score)) ? Number(payload.score) : 0;
-  const fov = Math.min(MOMENT_FOV_MAX, MOMENT_FOV_BASE + Math.max(0, score) * MOMENT_FOV_PER_SCORE);
-  return Object.freeze({
-    dipMs: payload.presentationOwner==='stuntGrammar'?0:BEAT_DIP_MS,
-    dipS: payload.presentationOwner==='stuntGrammar'?0:BEAT_DIP_S,
-    holdS: BEAT_HOLD_S,
-    scale: BEAT_SCALE,
-    stinger: payload.presentationOwner==='stuntGrammar'?null:BEAT_STINGER,
-    source: BEAT_TIME_SOURCE,
-    fov,
-    trauma: MOMENT_TRAUMA,
-    death: false,
-  });
-}
-
-export function applyMomentBeat(host, beat) {
-  if (!host || !beat) return false;
-  const ctrl = host.state && host.state.render && host.state.render.cameraCtrl;
-  if (ctrl && typeof ctrl.hold === 'function') ctrl.hold(beat.holdS, 'moment');
-  const bus = host.bus;
-  if (bus && typeof bus.emit === 'function' && beat.stinger) {
-    bus.emit('audio:cue', { id: beat.stinger, importance: 0.9 });
-  }
-  return true;
-}
-const FOV_PUNCH_HEAVY = 2.2;   // deg additive on heavy hit
-const FOV_PUNCH_KILL  = 4.0;   // deg additive on kill
-const FOV_PUNCH_DEATH = 7.0;   // deg additive on player death
+// The one effect of a rated holy-shit moment that reached anything: the audio stinger.
+const BEAT_STINGER = 'moment.stinger';
 const FOV_DECAY = 6.5;         // exponential decay rate (higher = snappier return)
 // U13 (WF-15 dense-scene legibility): the punch ENVELOPE still steps to full amplitude so combat
 // energy is unchanged, but the applied camera FOV rises at a bounded rate so dense recoil+hit
 // stacking cannot thrash the projection matrix at 100+ deg/s. Decay only runs once the applied
 // FOV has caught the envelope peak — spectacle lands in full; only the discontinuous jump is gone.
 export const FOV_PUNCH_RISE_RATE = 28; // deg/s — full 2.2° heavy punch peaks in ~80 ms
-export const FOV_PUNCH_CAP = FOV_PUNCH_DEATH + 1;
-// Weapon-recoil fov kick (per player shot). Smaller than a heavy-hit punch since it fires often; a
-// quick 0.5-1.5° kick that decays fast reads as "kickback" without going seasick on auto fire.
-const RECOIL_FOV_MAX = 1.5;    // deg additive per shot (scaled down by recoilWeight)
-const RECOIL_FOV_MIN = 0.4;    // floor so even the lightest weapon nudges the fov a touch
+export const FOV_PUNCH_CAP = 8;        // deg — punch envelope ceiling (the old death punch + 1)
 
 const VIG_HEAVY = 0.18;   // peak vignette opacity for a heavy hit on the player
 const VIG_DEATH = 0.55;   // peak vignette opacity for player death
@@ -729,6 +272,19 @@ export function damageVignettePeak(authoredPeak, profile = VIGNETTE_FULL) {
 }
 
 /**
+ * The vignette ladder for a hit ON the player (combat:damage receipts). Pure: shield break and
+ * a heavy blow or kill carry the full wash; armor and hull hits a lighter one; everything else
+ * none. (A heavy kinetic/explosive armor hit used to give 0.45 through the retired crunch
+ * branch; every armor hit now carries the same 0.6.)
+ */
+function hitVignettePeak(p) {
+  if (p.brokeShield) return VIG_HEAVY;
+  if (p.armorHit || p.hullHit) return VIG_HEAVY * 0.6;
+  if (p.amount >= 25 || p.killing) return VIG_HEAVY;
+  return 0;
+}
+
+/**
  * One vignette frame, pure and allocation-free. `v` = { level, target, hold } is written in place:
  * the level rises toward a pending target at the profile's rise rate (instant when Infinity), the
  * hold counts down once the level has arrived, then the level decays exponentially. With the full
@@ -774,7 +330,6 @@ export const SL_FLOW_MAX = 2600;      // screen-px/s — streak flow ceiling; ab
 const SL_CLEAR_R = 0.075;      // × min(w,h) — radius around screen centre kept completely streak-free
 const SL_CLEAR_FADE = 0.085;   // × min(w,h) — fade band outside that radius, so the hole reads as the
                                //     streaks parting around the ship rather than a stamped-out circle
-const SL_BRIGHT_MAX = 0.95;    // × — the largest per-streak brightness `b` _newStreak can roll (0.40+0.55)
 
 // Extreme-speed grain field. A small repeating tile is orders of magnitude cheaper than per-pixel
 // noise and, being baked once from a fixed hash, is byte-identical on every boot.
@@ -854,23 +409,8 @@ export function addFovPunch(envelope, add, cap = FOV_PUNCH_CAP) {
 // The scalar drive behind the speed-line overlay, extracted so it can be probed headlessly
 // (scripts/check-speed-lines.mjs) — the canvas loop below is the only caller, so the probe tests
 // the shipped math rather than a copy that can drift. Geometry and the centre guard stay in the
-// loop; this owns only the numbers that used to run away.
-//
-// ONE SEAM, TWO VOCABULARIES. The owner-directed luminous wake replaces ADR D7's restraint policy
-// (see ./velocityLanguage.js), but remains flag-switched rather than pasted over the legacy
-// body, for two reasons that are not ceremony:
-//
-//   1. The legacy branch stays REACHABLE AND PINNED. `scripts/check-speed-lines.mjs` asserts exact
-//      literals for cruise/boost against the pre-Slice-0 formulas, and those assertions exist to
-//      prove the BOUNDING work never restyled ordinary flight. Deleting the branch would delete the
-//      proof along with it; rewriting the literals to match the new language would be weakening the
-//      assertion to fit the change, which is the one thing a regression check must never allow.
-//   2. It is a kill switch. If the new vocabulary reads wrong in play, one boolean restores a known,
-//      bounded, shipped look without a revert.
-//
-// The flag defaults ON in the browser, so the four-band language is what actually runs in the game;
-// the legacy branch is what runs under node, which is why the existing pins still describe it.
-// Read at CALL TIME — a cached flag cannot be opted into by a headless test.
+// loop; this owns only the numbers that used to run away. One vocabulary: the owner-directed
+// four-band luminous wake (see ./velocityLanguage.js) is the drive, everywhere.
 export function speedLineDrive(
   speed,
   maxSpeed,
@@ -879,72 +419,7 @@ export function speedLineDrive(
   physicsEarned = false,
   out = null,
 ) {
-  if (velocityLanguageFlag('bands')) {
-    return velocityBandDrive(speed, maxSpeed, boosting, motionReduce, physicsEarned, out);
-  }
-  const drive = speedLineDriveLegacy(speed, maxSpeed, boosting, motionReduce, out);
-  drive.exceptionalSpeed = motionReduce
-    ? 0
-    : resolveExceptionalSpeed(speed, maxSpeed, physicsEarned);
-  return drive;
-}
-
-// The Slice 0 bounded drive, verbatim. Exported so the probe can assert the legacy branch directly
-// without having to toggle a global, and so this file states plainly which numbers are historical.
-export function speedLineDriveLegacy(speed, maxSpeed, boosting, motionReduce, out = null) {
-  const maxSpd = Math.max(1, Number.isFinite(maxSpeed) ? maxSpeed : 1);
-  const speedRatio = Number.isFinite(speed) ? Math.max(0, speed) / maxSpd : 0;
-
-  let intensity = 0;
-  let targetOpacity = 0;
-  if (boosting) {
-    targetOpacity = 0.55;
-    intensity = 1;
-  } else if (speedRatio > 0.38) {
-    // Ramp in over the top 62% of the speed range, then hold — past maxSpeed the effect is already
-    // at full strength and has nothing left to say.
-    intensity = clamp01((speedRatio - 0.38) / 0.62);
-    targetOpacity = intensity * 0.30;
-  }
-
-  // Motion-reduce: keep the information but halve the intensity/density. These stay two separate
-  // factors applied after the fact (not one folded scale) so reduced motion lands on exactly the
-  // 0.45/0.55 split it has always used.
-  if (motionReduce) {
-    targetOpacity *= 0.45;
-    intensity *= 0.55;
-  }
-  intensity = clamp01(intensity);
-  targetOpacity = clampTo(targetOpacity, SL_OPACITY_MAX);
-
-  // Speed scales with how fast the world is moving past the ship. We express it in screen-pixels/s
-  // so the overlay looks consistent regardless of camera zoom. Base speed is a moderate drift;
-  // boost pushes it toward "fast fly-by". Capped: raw `speed` is unbounded, so this term ran away
-  // even once intensity was bounded.
-  const baseFlow = 220 + (Number.isFinite(speed) ? Math.max(0, speed) : 0) * 1.2;
-  const flowSpeed = clampTo(baseFlow * (0.55 + 0.75 * intensity) * (boosting ? 1.55 : 1.0), SL_FLOW_MAX);
-
-  // FR-3: streak LENGTH tracks raw speed continuously so throttle is readable — decoupled from the
-  // opacity gate, and deliberately not routed through the motion-reduce scale. Length is geometry
-  // (contrast/parallax), not luminance, so nothing brightens. The tailLen min() below already
-  // clamps the drawn result; this bounds the underlying value so it cannot grow without limit.
-  const lenScale = clampTo((0.18 + 1.1 * speedRatio) * (boosting ? 1.15 : 1.0), SL_LEN_SCALE_MAX);
-
-  const count = Math.min(SL_STREAK_MAX, Math.round((boosting ? 46 : 28) * (0.50 + 0.50 * intensity)));
-
-  // Closed-form envelope of the per-streak alpha composed in the draw loop: opacity × the brightest
-  // roll, with every other factor (edge fade, centre bias, centre gate) bounded by 1.
-  const maxAlpha = clampTo(targetOpacity * SL_BRIGHT_MAX, SL_ALPHA_MAX);
-
-  const drive = out || {};
-  drive.speedRatio = speedRatio;
-  drive.intensity = intensity;
-  drive.targetOpacity = targetOpacity;
-  drive.count = count;
-  drive.lenScale = lenScale;
-  drive.flowSpeed = flowSpeed;
-  drive.maxAlpha = maxAlpha;
-  return drive;
+  return velocityBandDrive(speed, maxSpeed, boosting, motionReduce, physicsEarned, out);
 }
 
 // How much a streak segment is allowed to draw, given its closest approach to screen centre.
@@ -965,27 +440,12 @@ export const feel = {
     this.destroy();
     this.state = ctx.state;
     this.bus = ctx.bus;
-    this.timeEffects = ctx.timeEffects || createTimeEffects(this.state);
-    this.timeEffects.clear(BEAT_TIME_SOURCE); // release a legacy lease on hot re-init
     // live state
-    this._beatTimer = 0; // presentation sequencing only; never controls simulation time
     this._deathBellFrameHoldS = 0; // framebuffer lease, drained only by presentation frameDt
     this._swarmHeroHoldCooldownS = 0;
     this._pendingSwarmBossBeat = null;
-    this._collisionHitstopCooldown = 0; // remaining real-time seconds before another collision beat
-    this._armedCollisionDeltaV = 0;     // deltaV that armed the current cooldown (upgrade gate)
-    this._pendingCollisionFeel = null;  // strongest contact this frame, from either receipt source
-    this._collisionFeelScratch = {};
-    this._collisionFeelContext = {};
-    this._weaponKickScratch = {};   // retained out for resolveWeaponImpactKick (no per-hit object)
-    this._armedCollisionTick = null;
-    this._armedCollisionAId = null;
-    this._armedCollisionBId = null;
-    this._chainBeats = new Map();   // causal rootId -> { bodies:Set, fired, lastTick } — F9 once-per-chain
-    this._chainBeatQueued = 0;      // extra dip seconds owed to a chain's third-body contact
     this._unsubs = [];              // _subscribe listener offs — drained by destroy()
     this._velocityDriveScratch = {};
-    this._legacyDriveScratch = {};
     this._regionCrossfadeScratch = {};
     this._fovPunch = 0;       // envelope: authored punch amplitude (deg), may stack
     this._fovPunchApplied = 0; // what the PerspectiveCamera actually carries (rise-rate limited)
@@ -1021,13 +481,7 @@ export const feel = {
         this.state.render.bodyImpactCompression = null;
       }
     }
-    if (this._chainBeats) {
-      this._resetHitStop();
-    } else {
-      if (this.timeEffects && typeof this.timeEffects.clear === 'function') {
-        this.timeEffects.clear(BEAT_TIME_SOURCE);
-      }
-    }
+    this._resetBeats();
     if (Array.isArray(this._unsubs)) {
       for (const off of this._unsubs) {
         if (typeof off === 'function') off();
@@ -1153,12 +607,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     return speed > maxSpd * VL_WAKE_AT * 0.85;
   },
 
-  // CX-019 hard law: zero camera shake. Redline reads through audio, velocity streaks, and hull
-  // cues — never camera trauma.
-  _updateRedlineShake() {
-    this._redlineHoldS = 0;
-  },
-
   _updateSpeedLines(frameDt) {
     // Ensure canvas is mounted
     if (!this._slCanvas || !this._slCanvas.isConnected) {
@@ -1229,12 +677,15 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     const mr = this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce;
     const physicsEarned = !!(player && player._flightFrame && player._flightFrame.governor
       && player._flightFrame.governor.physicsEarned === true);
-    // The live/browser and compatibility drives have different shapes, so each gets one retained
-    // record. A runtime kill-switch toggle cannot leave band-only fields on the legacy record.
-    const driveScratch = velocityLanguageFlag('bands')
-      ? (this._velocityDriveScratch || (this._velocityDriveScratch = {}))
-      : (this._legacyDriveScratch || (this._legacyDriveScratch = {}));
-    const drive = speedLineDrive(speed, maxSpd, boosting, mr, physicsEarned, driveScratch);
+    // The live drive keeps one retained record.
+    const drive = speedLineDrive(
+      speed,
+      maxSpd,
+      boosting,
+      mr,
+      physicsEarned,
+      this._velocityDriveScratch || (this._velocityDriveScratch = {}),
+    );
 
     // Region volumes (D7, second half). `player.pos` is GLOBAL (`global_v1`) — world.js spawns
     // entities through `_toGlobal`, and the render frame membrane converts to the rebased draw frame
@@ -1242,7 +693,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     // what lets the background consume it without ever seeing a frame-local coordinate: the render
     // frame rebases every 8192 WU, and a region blend keyed on a rebasing frame would jump.
     let region = null;
-    if (velocityLanguageFlag('regionVolumes') && player && player.pos) {
+    if (player && player.pos) {
       const regionScratch = this._regionCrossfadeScratch || (this._regionCrossfadeScratch = {});
       region = resolveRegionCrossfade(player.pos, null, regionScratch);
     }
@@ -1535,7 +986,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
   _subscribe() {
     const state = this.state;
     // Every subscription is tracked so destroy()/re-init can finish through the old bus instead
-    // of stacking duplicate listeners — each duplicate would re-run _trigger and friends per
+    // of stacking duplicate listeners — each duplicate would re-run these handlers per
     // event (double FOV punch, double vignette) and could write a stale-bus event into the new
     // time-effects service.
     const bus = { on: (event, fn, opts) => {
@@ -1544,22 +995,22 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       return off;
     } };
 
-    const clearHitStop = () => {
-      this._resetHitStop();
+    const clearBeats = () => {
+      this._resetBeats();
       this._deathBellFrameHoldS = 0;
       this._swarmHeroHoldCooldownS = 0;
       if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
     };
     bus.on('sim:pause', () => {
-      this._resetHitStop();
+      this._resetBeats();
       // The ordinary after-action screen pauses immediately after this occurrence.
       // Retain its last flight picture for the bell; other pauses cancel the lease.
       const stack = state.ui && state.ui.screenStack;
       if (!Array.isArray(stack) || stack.length !== 1 || stack[0] !== 'gameOver') this._deathBellFrameHoldS = 0;
     });
-    bus.on('game:new', clearHitStop);
-    bus.on('save:restoring', clearHitStop);
-    bus.on('save:loaded', clearHitStop);
+    bus.on('game:new', clearBeats);
+    bus.on('save:restoring', clearBeats);
+    bus.on('save:loaded', clearBeats);
     bus.on('game:over:dismissed', () => { this._deathBellFrameHoldS = 0; });
     bus.on('mode:changed', () => { this.isDeathBellFrameHeld(state); });
     bus.on('run:started', () => {
@@ -1595,8 +1046,10 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       if (p?.reliableGameplayFact === true) return;
       fn(p);
     };
-    // Spec2/02 §3 exact feel rules: shield-break 40 ms hit-stop + 0.3 trauma if player involved;
-    // armor/hull hits get NO hit-stop (only trauma for player-as-target); big damage gets a micro dip.
+    // Spec2/02 §3, reduced to the live channels: the only answer a hit gets is the red vignette
+    // wash on a hit ON the player, plus the hard-blow edge pulse in _onPlayerBlow. Camera
+    // trauma, FOV punches of room cause and hit-stop sequencing are gone (R10 / I32) — the
+    // camera moves only for the player's own hull taking a hard blow, and for hero beats.
     bus.on('combat:damage', committedImpact((p) => {
       if (!p) return;
       this._onPlayerBlow(p);
@@ -1604,155 +1057,24 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       const playerId = state.playerId;
       const isPlayer = p.isPlayer || (playerId != null && p.targetId === playerId);
       const playerInvolved = isPlayer || (playerId != null && p.attackerId === playerId);
-      // Remote NPC combat must not renew a global time dip or punch the player's camera.
+      // Remote NPC combat must not paint the player's screen.
       if (!playerInvolved) return;
-      const ctrl = this.state.render && this.state.render.cameraCtrl;
-      const mr = !!(this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce);
-      // The player's own shot answers through ONE camera channel: the bounded directional kick
-      // and its short hold. The target-side kinetic crunch / shield-break / armor / hull beats
-      // would stack a zoom punch and trauma onto the player's own aim, so they are suppressed for
-      // a player-caused hit. A hit ON the player (or self-damage) still takes the full response.
+      // The player's own shot lands with no wash — the target's feel ladder is not the aim's.
       const playerCaused = playerId != null && p.attackerId === playerId
         && p.targetId !== playerId && !p.isPlayer;
-      if (playerCaused) {
-        const kick = resolveWeaponImpactKick(p, {
-          motionReduce: mr,
-          mode: this.state.mode,
-          photoMode: photoModeFeelPresentation(this.state).silencePunch,
-          playerId,
-          state: this.state,
-        }, this._weaponKickScratch);
-        this._applyWeaponKick(kick);
-        return;
-      }
-      const crunch = resolveKineticCrunch(p, {
-        motionReduce: mr,
-        mode: this.state.mode,
-        photoMode: photoModeFeelPresentation(this.state).silencePunch,
-        playerId: state.playerId,
-        state: this.state,
-      });
-
-      if (p.brokeShield) {
-        const fov = isPlayer ? FOV_PUNCH_HEAVY : FOV_PUNCH_HEAVY * 0.4;
-        this._trigger(HS_SHIELD_BREAK, fov, isPlayer ? VIG_HEAVY : 0, isPlayer ? 'hit' : null, 'hitFov');
-        // OVH-06a: no trauma here - a hard blow's kick and edge pulse come from _onPlayerBlow.
-        // Heavy kinetic/explosive shield strikes also get the presentation crunch. FOV is
-        // already punched by the shield-break beat; the hold + extra trauma are the mass term.
-        if (crunch) this._applyKineticCrunch(crunch, { fovScale: 0.35, traumaScale: 1 });
-        return;
-      }
-      if (crunch) {
-        this._applyKineticCrunch(crunch);
-        if (isPlayer) {
-          this._trigger(0, 0, VIG_HEAVY * (p.hullHit ? 0.6 : 0.45), 'hit');
-        }
-        return;
-      }
-      if (p.armorHit) {
-        const fov = isPlayer ? FOV_PUNCH_HEAVY * 0.7 : FOV_PUNCH_HEAVY * 0.3;
-        this._trigger(HS_ARMOR_HIT, fov, isPlayer ? VIG_HEAVY * 0.6 : 0, isPlayer ? 'hit' : null, 'hitFov');
-        return;
-      }
-      if (p.hullHit) {
-        const fov = isPlayer ? FOV_PUNCH_HEAVY * 0.7 : FOV_PUNCH_HEAVY * 0.3;
-        this._trigger(HS_HULL_HIT, fov, isPlayer ? VIG_HEAVY * 0.6 : 0, isPlayer ? 'hit' : null, 'hitFov');
-        return;
-      }
-
-      const big = (p.amount >= 25) || p.killing;
-      if (!big) return;
-      const dur = isPlayer ? HS_HEAVY * 1.3 : HS_HEAVY * 0.6;
-      const fov = isPlayer ? FOV_PUNCH_HEAVY : FOV_PUNCH_HEAVY * 0.4;
-      this._trigger(dur, fov, isPlayer ? VIG_HEAVY : 0, isPlayer ? 'hit' : null, 'hitFov');
+      if (playerCaused) return;
+      // Everything past here is a hit ON the player: one vignette ladder.
+      const peak = hitVignettePeak(p);
+      if (peak > 0) this._flashVignette(peak, 'hit');
     }), { committedPresentation: true });
 
-    // Spec2/02 §3: small kill = 60 ms hit-stop + kill-cam kiss; capital kill = 0.5 trauma scaled
-    // 1/d² (max 0.5 at ≤ 400 wu) + 800 ms hit-stop window. Player involvement required for the kiss.
-    bus.on('entity:killed', committedImpact((p) => {
-      if (!p) return;
-      const playerInvolved = (p.killerId === state.playerId) || (p.id === state.playerId);
-      const ctrl = this.state.render && this.state.render.cameraCtrl;
-      const isCapital = p.capital || /capital|flagship|cruiser|gunship/i.test(String(p.victimClass || p.type || '')) || (p.radius || 0) >= 55;
-      // OVH-06a hero beat: a thrown body (or the whip) killing a heavy. Swarm heavies such as the
-      // Bruiser are not capitals, so the beat keys on mass too (agy2 delta review).
-      const throwKill = p.cause === 'massline_whip' || p.impactorId != null;
-      const heavyThrowKill = throwKill && (isCapital || victimAcousticMass(p, state) >= THROW_KILL_HEAVY_MASS);
-      const run = state.run;
-      const swarm = run?.kind === 'survival' && isSwarmRuleset(run.ruleset);
-      if (!playerInvolved) {
-        // Remote NPC kills stay silent at the camera; a local off-player kill keeps the small
-        // world-event punch so nearby action remains readable without stealing the beat.
-        if (!killCameraIsMeaningfullyNearby(state, p.pos)) return;
-        this._trigger(0, FOV_PUNCH_KILL * 0.3, 0, null, 'killFov');
-        return;
-      }
-      if (isCapital) {
-        // Trauma falls off with distance² from the kill.
-        const player = state.entities && state.entities.get(state.playerId);
-        let trauma = 0.5;
-        if (player && p.pos) {
-          const d2 = (player.pos.x - p.pos.x) ** 2 + (player.pos.z - p.pos.z) ** 2;
-          trauma = d2 <= 400 * 400 ? 0.5 : Math.min(0.5, 0.5 * ((400 * 400) / d2));
-        }
-        // VANQUISH-1: kills never shake the screen. The scale beat is the kill-cam push, light,
-        // fire and audio; no trauma is added here, even for a thrown-heavy hero kill.
-        void trauma;
-        // killCam's cause already freezes the hero frame; hold here only without a kill cam.
-        if (throwKill && !(ctrl && typeof ctrl.killCam === 'function')) this._holdCameraBeat(HS_CAMERA_HOLD_MAX, 'throwKillHeavy');
-        this._trigger(HS_CAPITAL_KILL, FOV_PUNCH_KILL, 0, null, 'killFov');
-        // FB-084: the capital tier of the weight-keyed kill beat (deep push + hold), keyed on
-        // the same acoustic mass the kill audio resolves.
-        if (ctrl && typeof ctrl.killCam === 'function') {
-          ctrl.killCam(victimAcousticMass(p, state), {
-            capital: true,
-            direction: p.presentation && p.presentation.direction,
-            cause: throwKill ? 'throwKillHeavy' : 'kill',
-            hold: !swarm,
-          });
-        }
-        return;
-      }
-      // Small kill: short hit-stop + camera beat, now weighted (FB-084): the light tier nudges
-      // along the kill direction the presentation receipt carries (G18-03); medium+ keeps the
-      // zoom beat by the mass law.
-      this._trigger(HS_KILL, FOV_PUNCH_KILL, 0, null, 'killFov');
-      // VANQUISH-1: no kill trauma — a vanquish reads through wreckage, fire, light and sound,
-      // never through screen shake.
-      if (heavyThrowKill && !(ctrl && typeof ctrl.killCam === 'function')) this._holdCameraBeat(HS_CAMERA_HOLD_MAX, 'throwKillHeavy');
-      if (ctrl && typeof ctrl.killCam === 'function') {
-        ctrl.killCam(victimAcousticMass(p, state), {
-          capital: false,
-          ...(heavyThrowKill ? { cause: 'throwKillHeavy' } : null),
-          direction: p.presentation && p.presentation.direction,
-          hold: !swarm,
-        });
-      }
-    }), { committedPresentation: true });
-
-    // Player death is the single biggest beat in the game — long dip, big FOV punch, red wash,
-    // and a death cam (PQ-159.02) so the wreck is a picture, not a cut.
+    // Player death is the single biggest beat in the game — red wash and a death cam (PQ-159.02)
+    // so the wreck is a picture, not a cut.
     bus.on('player:death', () => {
-      this._trigger(HS_DEATH, FOV_PUNCH_DEATH, VIG_DEATH, 'death', 'deathFov');
+      this._flashVignette(VIG_DEATH, 'death');
       const ctrl = this.state && this.state.render && this.state.render.cameraCtrl;
       if (ctrl && typeof ctrl.deathCam === 'function') ctrl.deathCam();
     });
-
-    // Weapon recoil on the player's own shots. R10 / 03_COMBAT §3.2: recoil is on the ship, never
-    // the camera - the cannon or needle nudges the firing hull (weapons.js delivers recoilImpulse
-    // through the physical-impulse path), so this listener no longer punches the FOV. The trauma
-    // call stays only so the OVH-06a gate records the refusal it already makes for 'recoil'; the
-    // shot is felt on the weapon and the target, not on the view.
-    bus.on('combat:fire', (p) => {
-      if (!p || p.ownerId !== state.playerId) return;
-      if (this.state.mode !== 'flight' || !this._modalClear()) return;
-      const mr = this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce;
-      if (mr) return;
-      const recoil = resolveKineticRecoil(p.weaponId, { motionReduce: false, mode: 'flight', state: this.state });
-      if (!recoil) return;
-      const ctrl = this.state.render && this.state.render.cameraCtrl;
-      if (ctrl && typeof ctrl.addTrauma === 'function') ctrl.addTrauma(recoil.trauma, 'recoil');
-    }, { committedPresentation: true });
 
     // Boost pre-kick (F6): the dash fires on the press edge now, so the camera needs its
     // anticipation beat on that same edge — a small forward fov kick that leads the accel
@@ -1771,11 +1093,10 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     // spectacle in the game reads as "particles, no camera". We add a 3-beat fov arc:
     //   chargeStart → small forward fov kick (anticipation, the spool winding up)
     //   start        → bigger fov kick (the warp-out punch)
-    //   arrive       → snap-down fov dip then ease + a trauma kick (the drop-out-of-warp thud)
+    //   arrive       → snap-down fov dip then ease (the drop-out-of-warp thud)
     // All gated on flight + no-modal + motion-reduce like the rest of the feel layer.
     const _warpGate = () => this.state.mode === 'flight' && this._modalClear()
       && !(this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce);
-    const _warpCtrl = () => this.state.render && this.state.render.cameraCtrl;
     bus.on('jump:chargeStart', () => {
       if (!_warpGate()) return;
       this._postFov(2.5, 'jumpFov');   // anticipation kick
@@ -1783,69 +1104,22 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     bus.on('jump:start', () => {
       if (!_warpGate()) return;
       this._postFov(6.0, 'jumpFov');   // warp-out punch
-      const ctrl = _warpCtrl();
-      if (ctrl && typeof ctrl.addTrauma === 'function') ctrl.addTrauma(0.18, 'jump');
     });
-    bus.on('jump:arrive', (p) => {
+    bus.on('jump:arrive', () => {
       if (!_warpGate()) return;
       // arrival: a brief fov DIP (negative punch) then it eases back — reads as decelerating out of warp.
       // We model the dip as a negative fov offset clamped so the composite never goes below ~0.5° floor.
       this._postFov(-3.0, 'jumpFov');
-      const ctrl = _warpCtrl();
-      if (ctrl && typeof ctrl.addTrauma === 'function') ctrl.addTrauma(p && p.interdicted ? 0.28 : 0.15, 'jump');
     });
 
-    // Tether snap: 0.25 trauma (spec2/02 §3).
-    bus.on('tether:broken', (p) => {
-      if (!p) return;
-      if (this.state.mode !== 'flight' || !this._modalClear()) return;
-      const mr = this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce;
-      if (mr) return;
-      const ctrl = this.state.render && this.state.render.cameraCtrl;
-      if (ctrl && typeof ctrl.addTrauma === 'function') ctrl.addTrauma(0.25, 'strain');
-    });
-
-    // Impulse charge detonate: trauma 0.2 at epicenter, 1/d² falloff (spec2/02 §3).
-    bus.on('charge:detonated', (p) => {
-      if (!p || !p.pos) return;
-      if (this.state.mode !== 'flight' || !this._modalClear()) return;
-      const mr = this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce;
-      if (mr) return;
-      const player = state.entities && state.entities.get(state.playerId);
-      let trauma = 0.2;
-      if (player) {
-        const d2 = (player.pos.x - p.pos.x) ** 2 + (player.pos.z - p.pos.z) ** 2;
-        trauma = d2 <= 1 ? 0.2 : Math.min(0.2, 0.2 / d2);
-      }
-      const ctrl = this.state.render && this.state.render.cameraCtrl;
-      if (ctrl && typeof ctrl.addTrauma === 'function') ctrl.addTrauma(trauma, 'charge');
-    });
-
-    // Consequences can arrive inside physics:impact dispatch or at the deferred contact flush.
-    // Both feed one frame-level beat; neither listener writes timeScale or routes damage.
+    // Consequences arrive inside physics:impact dispatch; the only live part is the player's
+    // own heavy-strike drawn squash. It never routes a camera effect.
     bus.on('physics:impact', (p) => this._onPhysicsImpact(p), { presentation: true });
-    bus.on('emergent:contact', (p) => {
-      if (!p || !(p.impulse > 0)) return;
-      const deltaV = Number.isFinite(p.deltaV) && p.deltaV > 0
-        ? p.deltaV
-        : p.impulse / Math.max(1, p.mass || 1);
-      this._queueCollisionFeel(
-        p,
-        deltaV,
-        !!p.playerInvolved,
-        p.aId,
-        p.bId,
-        p.impulse,
-        p.knockId != null ? p.knockId : p.bId,
-        p.otherId != null ? p.otherId : p.aId,
-        deltaV,
-      );
-    });
-    bus.on('combat:collisionConsequence', (p) => this._onCollisionConsequence(p));
 
     // Rated holy-shit moments (PQ-146.03). bulletTime rates `stunt:trickDetected` receipts and
-    // publishes `moment:holyShit`; this is the camera/punch consumer — slow-mo, audio stingers
-    // and the clip recorder consume the same bus event directly. No score text is ever popped.
+    // publishes `moment:holyShit`; the only effect of the old beat that reached anything is the
+    // audio stinger (audio/audioSystem.js consumes the id). Slow-mo, camera accents and FOV
+    // punches are gone (R10 / I32).
     bus.on('moment:holyShit', (p) => this._onMoment(p));
 
     // Massline UVP fling feel — pure resolveMasslineFeelPunch; motionReduce suppresses vestibular.
@@ -1855,7 +1129,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
         type: classification ? `tether.release.${classification}` : 'tether.release',
         rating: classification,
         tier: classification,
-      }, p);
+      });
     });
     bus.on('massline:tumbled', (p) => {
       const victim = p && state.entities && state.entities.get(p.victimId);
@@ -1869,10 +1143,10 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
         important,
         named: important,
         ace: !!(victim && victim.flags && victim.flags.ace),
-      }, p);
+      });
     });
     bus.on('massline:tumbleEnd', (p) => {
-      this._applyMasslineFeelPunch({ type: 'massline.tumbleEnd' }, p);
+      this._applyMasslineFeelPunch({ type: 'massline.tumbleEnd' });
     });
 
     // Child-hull Contact Yield was retired: its old damage/impact/tumble triggers arrive here
@@ -1891,7 +1165,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
         type: 'tether.whip_impact',
         rating: p && p.rating,
         severity: p && p.severity,
-      }, p);
+      });
     });
   },
 
@@ -1905,6 +1179,10 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     return this._bodyImpactCompression.record(entityId, rating, normal, state, mr, pos);
   },
 
+  // CX-018 Gap 1 only: the player's hull compresses on impact when struck by a body of twice
+  // its mass or more (drawn-only; zero camera offset). Every camera-side collision answer is
+  // refused by the camera law (R10), so the requesters are gone — the contact curve that sizes
+  // body-side presentation is resolveCollisionFeel, called by the physics event path.
   _onPhysicsImpact(p) {
     if (!p) return;
     const state = this.state;
@@ -1917,8 +1195,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     const playerId = state.playerId;
     const dp = Number.isFinite(p.dp) ? p.dp : 0;
 
-    // CX-018 Gap 1: the player's hull also compresses on impact when struck by a body of
-    // twice its mass or more (drawn-only; zero camera offset).
     if (playerId != null && (p.aId === playerId || p.bId === playerId)) {
       const player = p.aId === playerId ? a : b;
       const other = p.aId === playerId ? b : a;
@@ -1938,249 +1214,21 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
         }
       }
     }
-
-    const bodyDeltaV = (ent) => {
-      if (!ent) return null;
-      if (ent.type === 'station' || ent.type === 'asteroid') return null;
-      const mass = ent.mass;
-      if (!Number.isFinite(mass) || mass <= 0) return null;
-      if (
-        p.playerInvolved
-        && ent.id === playerId
-        && Number.isFinite(p.playerDeltaV)
-        && p.playerDeltaV > 0
-      ) {
-        return p.playerDeltaV;
-      }
-      return dp / mass;
-    };
-
-    const dvA = bodyDeltaV(a);
-    const dvB = bodyDeltaV(b);
-    if (dvA == null && dvB == null) return;
-    let deltaV = 0;
-    if (dvA != null) deltaV = dvA;
-    if (dvB != null && dvB > deltaV) deltaV = dvB;
-
-    // Kick direction (PQ-159.00): the body that took the larger share of the exchange is the one
-    // that got knocked. When the player is part of the contact it is always that body — the
-    // player's camera kicks the way the player's hull went.
-    const knockId = p.playerInvolved
-      ? playerId
-      : (dvB != null && (dvA == null || dvB > dvA) ? p.bId : p.aId);
-    const otherId = knockId === p.bId ? p.aId : p.bId;
-    this._queueCollisionFeel(p, deltaV, p.playerInvolved, p.aId, p.bId, p.dp, knockId, otherId,
-      p.preSolveClosingSpeed);
-  },
-
-  _onCollisionConsequence(p) {
-    if (!p || !Number.isFinite(p.exchangedMomentum) || p.exchangedMomentum <= 0) return;
-    const playerId = this.state && this.state.playerId;
-    const playerInvolved = playerId != null && (
-      p.targetId === playerId || p.otherId === playerId || p.provenance?.actorId === playerId
-    );
-    // The target may already be retired by collision damage. The receipt's deltaV was measured
-    // from exchangedMomentum and its mass at contact; never re-derive it from a later live body.
-    // The receipt's subject (targetId) is the body the exchange knocked. When the player is a
-    // contact party the player's own hull got shoved, so it owns the kick; when the player only
-    // CAUSED the exchange (provenance.actorId), the kick follows the victim — the direction the
-    // momentum actually went.
-    const playerIsContact = playerId != null && (p.targetId === playerId || p.otherId === playerId);
-    const knockId = playerIsContact ? playerId : p.targetId;
-    const otherId = knockId === p.targetId ? p.otherId : p.targetId;
-    this._queueCollisionFeel(p, p.deltaV, playerInvolved, p.targetId, p.otherId,
-      p.exchangedMomentum, knockId, otherId, p.feelDeltaV, true);
-  },
-
-  // F9 — the rope's joke is three bodies agreeing: a player-caused release whose contact chain
-  // reaches a THIRD distinct body earns exactly one extra beat. The causal root id keys the chain;
-  // a two-body contact, an NPC-only chain, or a contact past the window earns nothing.
-  _chainBeatFor(p, playerId) {
-    if (playerId == null || !Number.isFinite(p.tick)) return false;
-    const provenance = p.provenance || {};
-    const evidenceRoot = p.stuntEvidence && p.stuntEvidence.root;
-    const playerCaused = provenance.actorId === playerId
-      || (evidenceRoot && evidenceRoot.actorId === playerId);
-    if (!playerCaused) return false;
-    const rootId = provenance.rootId ?? (evidenceRoot && evidenceRoot.id);
-    if (rootId == null) return false;
-    const rootTick = Number.isFinite(provenance.tick) ? provenance.tick
-      : (evidenceRoot && Number.isFinite(evidenceRoot.tick) ? evidenceRoot.tick : null);
-    if (!Number.isFinite(rootTick) || p.tick - rootTick > CHAIN_BEAT_WINDOW_TICKS) return false;
-    let chain = this._chainBeats.get(rootId);
-    if (!chain) {
-      chain = { bodies: new Set(), fired: false, lastTick: p.tick };
-      this._chainBeats.set(rootId, chain);
-    }
-    chain.lastTick = p.tick;
-    if (p.targetId != null) chain.bodies.add(p.targetId);
-    if (p.otherId != null) chain.bodies.add(p.otherId);
-    if (this._chainBeats.size > 16) {
-      for (const [id, entry] of this._chainBeats) {
-        if (p.tick - entry.lastTick > CHAIN_BEAT_WINDOW_TICKS) this._chainBeats.delete(id);
-      }
-    }
-    if (chain.fired || chain.bodies.size < 3) return false;
-    chain.fired = true;
-    return true;
-  },
-
-  _queueCollisionFeel(p, deltaV, playerInvolved, aId, bId, momentum, knockId, otherId, feelDeltaV = null, allowChainBeat = false) {
-    const state = this.state;
-    if (!state || state.mode !== 'flight' || !this._modalClear()) return;
-    const mr = !!(state.settings && state.settings.video && state.settings.video.motionReduce);
-    if (mr) return;
-    const playerId = state.playerId;
-    const contactPlayer = playerId != null && (aId === playerId || bId === playerId);
-    const provenanceActor = p && p.provenance ? p.provenance.actorId : null;
-    const playerCausedRemote = !contactPlayer && playerId != null
-      && (provenanceActor === playerId || (p && p.causalActorId === playerId));
-    const context = this._collisionFeelContext;
-    context.playerContact = !playerCausedRemote;
-    if (!playerCausedRemote) {
-      // R10: a room contact never punches the FOV; counted so the camera trace shows it.
-      const gate = this._cameraGate();
-      if (gate) gate.refuse('collisionFov', state.simTime, 'fov');
-      return;
-    }
-    const chainBeat = allowChainBeat === true && this._chainBeatFor(p, playerId);
-    const tick = Number.isFinite(p.tick) ? p.tick : state.tick;
-    if (Number.isFinite(tick) && tick === this._armedCollisionTick && aId != null && bId != null
-      && ((aId === this._armedCollisionAId && bId === this._armedCollisionBId)
-        || (aId === this._armedCollisionBId && bId === this._armedCollisionAId))) return;
-
-    const presentedDeltaV = Number.isFinite(feelDeltaV) && feelDeltaV > 0 ? feelDeltaV : deltaV;
-    const pending = this._pendingCollisionFeel;
-    if (pending && !(presentedDeltaV > pending.deltaV)) return;
-    const ents = state.entities;
-    let playerDistance = 0;
-    if (!playerInvolved) {
-      const player = state.playerId != null && ents && typeof ents.get === 'function'
-        ? ents.get(state.playerId) : null;
-      if (player && player.pos && p.pos) {
-        playerDistance = Math.hypot(
-          (player.pos.x || 0) - (p.pos.x || 0),
-          (player.pos.z || 0) - (p.pos.z || 0),
-        );
-      } else {
-        playerDistance = 1e9;
-      }
-    }
-
-    // Kick direction: from the counterpart body toward the knocked hull — the direction that hull
-    // was physically shoved. Positions stay the authority (they survive retired or degenerate
-    // bodies better than a field read); the signed-normal fallback below is now trustworthy on
-    // BOTH backends — SFQ-B183 orients every physics:impact normal aId→bId at capture, so
-    // "b/other end is pushed +n, a/target end −n" is a receipt fact, not a custom-backend guess.
-    const bodyAt = (id) => (id != null && ents && typeof ents.get === 'function' ? ents.get(id) : null);
-    const knockBody = bodyAt(knockId);
-    const otherBody = bodyAt(otherId);
-    const finitePos = (pos) => pos && Number.isFinite(pos.x) && Number.isFinite(pos.z);
-    let kickDirX = 0;
-    let kickDirZ = 0;
-    const aim = (fx, fz, tx, tz) => {
-      const d = Math.hypot(tx - fx, tz - fz);
-      if (!(d > 1e-3)) return false;
-      kickDirX = (tx - fx) / d;
-      kickDirZ = (tz - fz) / d;
-      return true;
-    };
-    if (finitePos(knockBody && knockBody.pos) && finitePos(otherBody && otherBody.pos)) {
-      aim(otherBody.pos.x, otherBody.pos.z, knockBody.pos.x, knockBody.pos.z);
-    } else if (finitePos(knockBody && knockBody.pos) && finitePos(p.pos)) {
-      aim(p.pos.x, p.pos.z, knockBody.pos.x, knockBody.pos.z);
-    }
-    if (kickDirX === 0 && kickDirZ === 0 && p.normal
-      && Number.isFinite(p.normal.x) && Number.isFinite(p.normal.z)) {
-      const nl = Math.hypot(p.normal.x, p.normal.z);
-      if (nl > 1e-6) {
-        const sign = knockId === bId ? 1 : -1;
-        kickDirX = (p.normal.x / nl) * sign;
-        kickDirZ = (p.normal.z / nl) * sign;
-      }
-    }
-
-    context.deltaV = deltaV;
-    context.feelDeltaV = presentedDeltaV;
-    context.playerDistance = playerDistance;
-    context.motionReduce = mr;
-    context.mode = state.mode;
-    context.momentum = Number.isFinite(momentum) ? Math.max(0, momentum) : 0;
-    // The kick reads the same pre-solve axis hitstop/trauma do: the receipt's dp is the
-    // solver-capped share — a 150 WU/s ram and a 40 WU/s nudge carry the same number — so it
-    // scales onto the presented speed before the momentum table maps it.
-    if (deltaV > 0 && presentedDeltaV > deltaV && context.momentum > 0) {
-      context.momentum *= Math.min(8, presentedDeltaV / deltaV);
-    }
-    context.kickDirX = kickDirX;
-    context.kickDirZ = kickDirZ;
-    // W-CAMERA (row 545): the directed kick answers only genuinely massive contact — T4 and up
-    // on the Line throw-tier ladder, i.e. a hulk-class body or heavier. A boulder slam still
-    // reads through trauma and hitstop; it just never slides the frame.
-    context.kickTier = Math.max(
-      lineThrowTierForBody(knockBody),
-      lineThrowTierForBody(otherBody),
-    );
-    const result = resolveCollisionFeel(p, context, this._collisionFeelScratch);
-    if (!result) return;
-    result.tick = tick;
-    result.aId = aId;
-    result.bId = bId;
-    result.chainBeat = chainBeat === true;
-    this._pendingCollisionFeel = result;
-  },
-
-  _flushPendingCollision() {
-    const pending = this._pendingCollisionFeel;
-    if (!pending) return;
-    this._pendingCollisionFeel = null;
-
-    const cooling = this._collisionHitstopCooldown > 0;
-    const armed = this._armedCollisionDeltaV || 0;
-    // A chain's third-body contact always arms — it is a discrete event, not a grind repeat.
-    if (cooling && !pending.chainBeat && !(pending.deltaV > armed * COLLISION_UPGRADE_RATIO)) return;
-
-    if (this.state.mode !== 'flight' || !this._modalClear()) return;
-    const mr = this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce;
-    if (mr) return;
-
-    // OVH-06a / R10: a collision is a room event. The body that was hit answers it (flash,
-    // sparks, dent, tumble, sound); the camera trauma, the kick and the frame hold do not. The FOV
-    // punch and the pacing below stay so a rope chain's third-body beat keeps its single-shot
-    // gate, and the refusal is counted per cause for the camera trace.
-    // The FOV punch is camera motion too. _queueCollisionFeel only ever queues a contact the
-    // player caused (their own throw / rope chain, provenance-stamped); every other contact -
-    // NPC against NPC, a bump the player merely witnessed - is refused there and counted as
-    // 'collisionFov', so a pending record here is always the player's own beat.
-    const gate = this._cameraGate();
-    this._trigger(pending.hsDur, pending.fov, 0, null, 'collisionFov');
-    if (gate) gate.refuse('collision', this.state.simTime, 'trauma');
-    this._collisionHitstopCooldown = COLLISION_HITSTOP_COOLDOWN;
-    this._armedCollisionDeltaV = pending.deltaV;
-    this._armedCollisionTick = pending.tick;
-    this._armedCollisionAId = pending.aId;
-    this._armedCollisionBId = pending.bId;
-    if (pending.chainBeat) this._chainBeatQueued = CHAIN_BEAT_DIP_S;
   },
 
   _onMoment(p) {
     if (!p) return;
     if (this.state.mode !== 'flight' || !this._modalClear()) return;
-    const mr = this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce;
-    if (p.presentationOwner === 'stuntGrammar') {
-      // CX-019 hard law: zero punch zoom on hits/stunts.
-      return;
-    }
-    const beat = resolveMomentBeat(MOMENT_DETECTOR_EVENT, p, {
-      motionReduce: !!mr,
-      mode: this.state.mode,
-    });
-    if (!beat) return;
-    this._trigger(beat.dipS, beat.fov, 0, null, 'momentFov');
-    applyMomentBeat(this, beat);
+    if (this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce) return;
+    // CX-019 hard law: zero punch zoom on hits/stunts — the stunt grammar's own owner keeps its beat.
+    if (p.presentationOwner === 'stuntGrammar') return;
+    this.bus.emit('audio:cue', { id: BEAT_STINGER, importance: 0.9 });
   },
 
-  _applyMasslineFeelPunch(event, raw) {
+  // Massline punch, reduced to the two live channels: the vignette on a whip that carries one,
+  // and the perfect-release hero hold. resolveMasslineFeelPunch's `fov` and `trauma` fields are
+  // now unread here — the camera never takes a room punch (R10 / I32); F-CAMERA owns the camera.
+  _applyMasslineFeelPunch(event) {
     if (this.state.mode !== 'flight' || !this._modalClear()) return;
     const mr = this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce;
     const punch = resolveMasslineFeelPunch(event, {
@@ -2188,56 +1236,9 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       mode: this.state.mode,
     });
     if (!punch) return;
-    if (punch.hsDur > 0 || punch.fov > 0 || punch.vig > 0) {
-      this._trigger(punch.hsDur || 0, punch.fov || 0, punch.vig || 0, punch.vig > 0 ? 'hit' : null, 'masslineFov');
-    }
-    if (punch.trauma > 0) {
-      const ctrl = this.state.render && this.state.render.cameraCtrl;
-      if (ctrl && typeof ctrl.addTrauma === 'function') {
-        let trauma = punch.trauma;
-        // Distance falloff for whip impacts with world pos.
-        if (raw && raw.pos && event && String(event.type || '').includes('whip')) {
-          const player = this.state.entities && this.state.entities.get(this.state.playerId);
-          if (player && player.pos) {
-            const d2 = (player.pos.x - raw.pos.x) ** 2 + (player.pos.z - raw.pos.z) ** 2;
-            trauma = d2 <= 400 * 400 ? trauma : Math.min(trauma, trauma * ((400 * 400) / d2));
-          }
-        }
-        const cid = String(punch.id || '');
-        ctrl.addTrauma(trauma, cid === 'release.razor' ? 'perfectRelease' : (/tumble/.test(cid) ? 'tumble' : 'whip'));
-      }
-    }
+    if (punch.vig > 0) this._flashVignette(punch.vig, 'hit');
     // OVH-06a: a perfect (razor) release is a hero beat and earns the only hitstop there is.
     if (punch.id === 'release.razor') this._holdCameraBeat(punch.hsDur, 'perfectRelease');
-  },
-
-  _applyKineticCrunch(crunch, scales = null) {
-    if (!crunch) return;
-    if (this.state.mode !== 'flight' || !this._modalClear()) return;
-    const mr = this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce;
-    if (mr) return;
-    if (photoModeFeelPresentation(this.state).silencePunch) return;
-    const fovScale = scales && Number.isFinite(scales.fovScale) ? scales.fovScale : 1;
-    const traumaScale = scales && Number.isFinite(scales.traumaScale) ? scales.traumaScale : 1;
-    // Heavy contacts bite with a 1–2 frame hit-stop; _trigger keeps the longer of any dip already
-    // running and stacks the FOV punch. Rhythmic ticks (hsDur = 0) only punch the FOV.
-    this._trigger(crunch.hsDur || 0, Math.max(0, crunch.fov * fovScale), 0, null, 'crunchFov');
-    // OVH-06a / R10: a crunch is felt on the body, not at the camera - no trauma, no hold. The
-    // refusal is counted so the camera trace shows what the room asked for.
-    const gate = this._cameraGate();
-    if (gate) gate.refuse('crunch', this.state.simTime, 'trauma');
-    void traumaScale;
-  },
-
-  /**
-   * CX-019 hard law: zero impact offsets on hits. Weapon hits read on the struck body, never by
-   * kicking or holding the camera.
-   */
-  _applyWeaponKick(kick) {
-    if (!kick || !(kick.kickWu > 0)) return false;
-    const gate = this._cameraGate();
-    if (gate) gate.refuse('weaponKick', this.state && this.state.simTime, 'kick');
-    return false;
   },
 
   /** The OVH-06a camera gate; created on first use so every camera motion shares one ledger. */
@@ -2356,25 +1357,13 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     return out;
   },
 
-  // Arm a punch. `vigCls` selects which vignette gradient ('hit'|'death'|null).
-  _trigger(beatDuration, fovAdd, vigPeak, vigCls, fovCause = 'presentation') {
+  // Flash the damage vignette. `vigCls` selects which vignette gradient ('hit'|'death'|null).
+  // Vignette: swap gradient class and raise opacity toward the peak. The full profile snaps to
+  // the authored peak; a stretched profile swells to its softened peak and holds it instead.
+  _flashVignette(vigPeak, vigCls) {
     // Keep camera feedback out of modal screens and non-flight routes.
     if (this.state.mode !== 'flight') return;
     if (!this._modalClear()) return;
-    const mr = this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce;
-    // Motion-reduce keeps the information (it's still a big hit) but drops the vestibular effects:
-    // the chained camera accent and the FOV punch go; the edge wash is light, not motion, and
-    // stays under the profile below (a11y-hit-vignette).
-    if (!mr) {
-      // Sequence the chain's second camera accent after this visual beat. A delayed
-      // render can delay that accent, but has no effect on simulation progress.
-      this._beatTimer = Math.max(this._beatTimer || 0, beatDuration || 0);
-      // FOV punch: stack onto the envelope (peak preserved; applied FOV rises in frame()).
-      this._postFov(fovAdd, fovCause);
-    }
-
-    // Vignette: swap gradient class and raise opacity toward the peak. The full profile snaps to
-    // the authored peak; a stretched profile swells to its softened peak and holds it instead.
     const vigEl = this._ensureVignette();
     if (vigEl && vigPeak > 0) {
       vigEl.className = 'sf-feel-vig' + (vigCls ? (' sf-feel-vig--' + vigCls) : '');
@@ -2388,16 +1377,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
         this._vigHoldS = Math.max(this._vigHoldS || 0, profile.holdS);
       }
     }
-  },
-
-  // Kill-cam "kiss": camera push-zoom only, with no simulation slowdown.
-  // FB-084: the beat is weight-keyed, so an explicit trigger without a victim mass resolves
-  // through the unknown-mass law (the conservative medium beat) on the camera controller itself.
-  _triggerKillCam() {
-    if (this.state.mode !== 'flight') return;
-    if (!this._modalClear()) return;
-    const ctrl = this.state.render && this.state.render.cameraCtrl;
-    if (ctrl && typeof ctrl.killCam === 'function') ctrl.killCam(0);
   },
 
   // True when no modal screen is open (screenManager maintains state.ui.screenStack).
@@ -2429,18 +1408,8 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       * (softCue ? COMBAT_PACE_PRESENTATION.vignetteSoft : COMBAT_PACE_PRESENTATION.vignette);
   },
 
-  _resetHitStop() {
-    this._beatTimer = 0;
+  _resetBeats() {
     this._pendingSwarmBossBeat = null;
-    this.timeEffects.clear('feel:hit-stop');
-    this._collisionHitstopCooldown = 0;
-    this._armedCollisionDeltaV = 0;
-    this._pendingCollisionFeel = null;
-    this._armedCollisionTick = null;
-    this._armedCollisionAId = null;
-    this._armedCollisionBId = null;
-    this._chainBeats.clear();
-    this._chainBeatQueued = 0;
   },
 
   // The render submission owner reads this lease before any stage/prewarm/world draw.
@@ -2482,20 +1451,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     if (this.isDeathBellFrameHeld(this.state)) {
       this._deathBellFrameHoldS = Math.max(0, this._deathBellFrameHoldS
         - (Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0));
-    }
-
-    // ---- rate-limit collision camera feedback on presentation time ----
-    this._beatTimer = Math.max(0, this._beatTimer - frameDt);
-    if (this._collisionHitstopCooldown > 0) {
-      this._collisionHitstopCooldown = Math.max(0, this._collisionHitstopCooldown - frameDt);
-    }
-    this._flushPendingCollision();
-
-    // F9 — the chain's extra camera beat is presentation-only.
-    if (this._chainBeatQueued > 0 && this._beatTimer <= 0) {
-      const dipS = this._chainBeatQueued;
-      this._chainBeatQueued = 0;
-      this._trigger(dipS, CHAIN_BEAT_FOV, 0, null, 'collisionFov');
     }
 
     const photoFeel = photoModeFeelPresentation(this.state);
@@ -2592,8 +1547,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       }
     }
 
-    // ---- redline shake, then speed-lines overlay ----
-    this._updateRedlineShake(frameDt);
+    // ---- speed-lines overlay ----
     this._updateSpeedLines(frameDt);
   },
 };

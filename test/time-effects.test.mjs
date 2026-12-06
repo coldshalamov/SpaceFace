@@ -371,15 +371,16 @@ function testFeelComposition(createEffects) {
     effects.clear('ui:pausing-screen');
     assert.equal(state.timeScale, 0.5);
 
-    // A stale 'feel:hit-stop' lease parked by an older generation is released on the same
-    // lifecycle resets — and nothing feel does re-arms it.
+    // del-feel-zombie: feel neither writes nor clears the clock service, so the retired
+    // 'feel:hit-stop' name is a lease nobody parks any more. A stale one left by a hypothetical
+    // foreign owner is simply not feel's business — lifecycle events keep their own owners, and
+    // feel's beats never re-arm the name.
     for (const event of ['sim:pause', 'game:new', 'save:restoring', 'save:loaded']) {
       effects.set('feel:hit-stop', { scale: 0.12 });
-      assert.equal(state.timeScale, 0.12, `${event} fixture must begin with the stale lease held`);
       bus.emit(event, {});
-      assert.equal(effects.describeRequests()['feel:hit-stop'], undefined,
-        `${event} must release the retired feel:hit-stop source`);
-      assert.equal(state.timeScale, 0.5, `${event} must preserve Focus while clearing the lease`);
+      assert.deepEqual(effects.describeRequests()['feel:hit-stop'], { scale: 0.12 },
+        `${event}: feel owns no clock lease — it neither clears nor re-arms the retired name`);
+      effects.clear('feel:hit-stop');
       bus.emit('combat:damage', { brokeShield: true, isPlayer: true, amount: 10, pos: { x: 0, z: 0 } });
       feel.frame(0, state);
       assert.equal(state.timeScale, 0.5, `${event}: fresh beats still never write the clock`);

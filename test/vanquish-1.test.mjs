@@ -119,11 +119,13 @@ test('VANQUISH-1 class-distinct kill voices carry thump plus crackle', () => {
 });
 
 test('VANQUISH-1 kill feedback contains no camera-shake admission', () => {
+  // del-feel-zombie: feel no longer listens to entity:killed at all — every kill branch was a
+  // refused camera channel (trauma computed then voided, killFov refused, killCam refusing). The
+  // one kill voice left is the DESTROYED float over the wreck, and only for the player's kills.
   const source = readFileSync(new URL('../src/render/feel.js', import.meta.url), 'utf8');
-  const start = source.indexOf("bus.on('entity:killed'");
-  const end = source.indexOf("bus.on('player:death'", start);
-  assert.ok(start >= 0 && end > start, 'entity:killed feedback block found');
-  const killBlock = source.slice(start, end);
-  assert.equal(killBlock.includes('addTrauma('), false,
-    'no kill, capital kill, or thrown-heavy kill may add camera trauma');
+  assert.equal(source.includes("bus.on('entity:killed'"), false,
+    'feel owns no entity:killed listener — a kill, capital or thrown-heavy, asks the camera for nothing');
+  const floats = readFileSync(new URL('../src/ui/floatingText.js', import.meta.url), 'utf8');
+  assert.ok(floats.includes("'DESTROYED'"),
+    'the world-anchored DESTROYED float (player kills only) is the one kill voice');
 });

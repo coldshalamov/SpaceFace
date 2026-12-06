@@ -93,10 +93,22 @@ test('INST-14: ordinary combat floaters (damage numbers, destroyed) still spawn 
   const dmg = elements.find(el => el.textContent === '15');
   assert.ok(dmg, 'damage floater spawns');
 
+  // del-feel-zombie: the one DESTROYED voice belongs to floatingText and answers only the
+  // player's own kills — the real combat emitter always carries killerId on entity:killed.
   bus.emit('entity:killed', {
     id: enemy.id,
+    killerId: 1,
     pos: { x: 20, z: 0 },
   });
   const killed = elements.find(el => el.textContent === 'DESTROYED');
-  assert.ok(killed, 'DESTROYED floater spawns');
+  assert.ok(killed, 'DESTROYED floater spawns for the player kill');
+
+  bus.emit('entity:killed', {
+    id: 3,
+    killerId: 9,
+    pos: { x: 60, z: 0 },
+  });
+  const wingmanKill = elements.filter(el => el.textContent === 'DESTROYED');
+  assert.equal(wingmanKill.length, 1,
+    'a kill the player did not make prints no DESTROYED float');
 });

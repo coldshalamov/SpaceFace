@@ -155,7 +155,6 @@ test('Reduce motion keeps the hit wash and the death wash; only the vestibular p
     bus.emit('combat:damage', { attackerId: 8, targetId: 1, hullHit: true, amount: 12 });
     host.frame(DT, state);
     assert.equal(host._fovPunch, 0, 'no FOV punch under reduced motion');
-    assert.equal(host._beatTimer, 0, 'no chained camera accent under reduced motion');
     assert.ok(Math.abs(opacity(vig) - 0.108 * 0.58) < 1e-9, `the wash still lands (got ${opacity(vig)})`);
     assert.equal(vig.className, 'sf-feel-vig sf-feel-vig--hit');
   }

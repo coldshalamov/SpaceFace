@@ -3,7 +3,6 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import {
-  VELOCITY_LANGUAGE_FLAGS,
   VELOCITY_BAND,
   VL_BOOST_BIAS,
   VL_EXCEPTIONAL_SPEED_RATIO_MAX,
@@ -14,7 +13,7 @@ import {
   velocityBandDrive,
 } from '../src/render/velocityLanguage.js';
 import { resolveGovernedCombatSpeed } from '../src/core/flight/propulsionCatalog.js';
-import { feel, speedLineDriveLegacy } from '../src/render/feel.js';
+import { feel, speedLineDrive } from '../src/render/feel.js';
 import {
   PHYSICS_EARNED_SPEED_ZOOM_MAX,
   SPEED_ZOOM_MAX,
@@ -72,10 +71,12 @@ test('velocity and region resolvers fully overwrite caller-owned records without
     assert.deepEqual(actual, expected);
   }
 
-  const legacyOut = {};
-  const legacyExpected = speedLineDriveLegacy(135, 100, true, true);
-  assert.strictEqual(speedLineDriveLegacy(135, 100, true, true, legacyOut), legacyOut);
-  assert.deepEqual(legacyOut, legacyExpected);
+  // del-feel-zombie: the legacy bounded drive and its flags are gone — feel's speedLineDrive
+  // is the band drive everywhere, and it keeps the same overwrite-identity contract.
+  const driveWrapperOut = {};
+  const driveWrapperExpected = velocityBandDrive(135, 100, true, true);
+  assert.strictEqual(speedLineDrive(135, 100, true, true, false, driveWrapperOut), driveWrapperOut);
+  assert.deepEqual(driveWrapperOut, driveWrapperExpected);
 
   const regionOut = {};
   const regionCases = [
@@ -93,11 +94,7 @@ test('velocity and region resolvers fully overwrite caller-owned records without
 });
 
 test('feel retains live velocity and region records across high-refresh publication', () => {
-  const savedBands = VELOCITY_LANGUAGE_FLAGS.bands;
-  const savedRegions = VELOCITY_LANGUAGE_FLAGS.regionVolumes;
-  VELOCITY_LANGUAGE_FLAGS.bands = true;
-  VELOCITY_LANGUAGE_FLAGS.regionVolumes = true;
-  try {
+  {
     const player = {
       id: 17,
       pos: { x: 0, z: 0 },
@@ -147,9 +144,6 @@ test('feel retains live velocity and region records across high-refresh publicat
     );
     assert.deepEqual({ ...node.region }, resolveRegionCrossfade(player.pos));
     assert.equal(node.frame, 241);
-  } finally {
-    VELOCITY_LANGUAGE_FLAGS.bands = savedBands;
-    VELOCITY_LANGUAGE_FLAGS.regionVolumes = savedRegions;
   }
 });
 
@@ -293,7 +287,9 @@ function makeVfxHarness(projectile, exceptionalSpeed, options = {}) {
     content: {},
   };
   const system = Object.create(vfx);
-  system.init({ state, bus: { on() {} }, helpers: {} });
+  // The bus the presentation lane really touches: subscriptions for init and emit for the
+  // SWITCHBACK prompt-deck adapter (it fails fast without an emitting bus).
+  system.init({ state, bus: { on() {}, emit() {} }, helpers: {} });
   return { system, state, projectile, reads: () => reads };
 }
 

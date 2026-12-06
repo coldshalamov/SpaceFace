@@ -1,8 +1,8 @@
 // Hostile proof for the uncommitted combat-feel / contact-VFX slice. This suite deliberately
 // attacks the edges the candidate claims are safe: a saturated fixed light pool, duplicate and
 // ambiguous contact receipts, player-facing priority inversion, render-only tumble reactions under
-// absurd payloads, unbounded weapon kicks, the material/event audio vocabulary, and the fixed-seed
-// bench schema.
+// absurd payloads, a weapon-hit camera that must stay silent under garbage amounts, the
+// material/event audio vocabulary, and the fixed-seed bench schema.
 //
 // Every test imports the production owners directly. Where the live route needs a host, this file
 // mirrors the Object.create(productionOwner) harnesses in the companion focused suites.
@@ -35,11 +35,7 @@ import {
 } from '../src/render/shipMicroMotion.js';
 import { readTumbleStatus } from '../src/combat/tumbleStatus.js';
 import {
-  CRUNCH_HOLD_MAX_S,
-  HS_CAMERA_HOLD_MAX,
-  WEAPON_KICK_WU_MAX,
   feel,
-  resolveWeaponImpactKick,
 } from '../src/render/feel.js';
 import {
   IMPACT_MATERIALS,
@@ -860,7 +856,10 @@ test('the reaction path reuses retained state and allocates no per-hit reaction 
   assert.equal(tracker.peekRecord(999), null, 'no record fabricated for an untouched id');
 });
 
-// --- 5. kick bounds ---------------------------------------------------------------------------
+// --- 5. weapon-hit camera bounds --------------------------------------------------------------
+// del-feel-zombie deleted the weapon-impact kick channel: a player-caused hit used to resolve a
+// bounded kick (resolveWeaponImpactKick) and apply it through a refusal seam. Now there is no
+// resolver and no seam — the camera receives nothing on any hit, under every vestibular gate.
 
 function feelHost(over = {}) {
   const kicks = [];
@@ -899,120 +898,43 @@ function feelHost(over = {}) {
   return { state, bus, host, kicks, holds, traumas };
 }
 
-test('huge, NaN and missing weapon fields produce a finite kick inside the authored ceiling', () => {
-  const base = {
+test('a heavy player-caused hit asks the camera for nothing under every gate', () => {
+  const { state, bus, host, kicks, holds, traumas } = feelHost();
+  const heavy = {
     attackerId: PLAYER_ID,
     targetId: 2,
     weaponId: 'wpn_siege_lance_l',
     hullHit: true,
+    amount: Number.MAX_VALUE,
+    impulsePerHit: 1e18,
     approach: { x: 1, z: 0 },
   };
-  const mustKick = [
-    { ...base, amount: 1e12 },
-    { ...base, amount: Number.MAX_VALUE },
-    { ...base, amount: 1e12, impulsePerHit: 1e18 },
-  ];
-  for (const payload of mustKick) {
-    const kick = resolveWeaponImpactKick(payload, { mode: 'flight', playerId: PLAYER_ID });
-    assert.ok(kick, `a huge heavy receipt produced a kick for amount ${String(payload.amount)}`);
-    assert.equal(Number.isFinite(kick.kickWu), true);
-    assert.ok(kick.kickWu > 0 && kick.kickWu <= WEAPON_KICK_WU_MAX,
-      `kick ${kick.kickWu} is bounded by ${WEAPON_KICK_WU_MAX}`);
-    assert.ok(kick.holdS > 0 && kick.holdS <= CRUNCH_HOLD_MAX_S,
-      `hold ${kick.holdS} is the 1–2 frame contact beat`);
-    assert.ok(kick.holdS <= HS_CAMERA_HOLD_MAX);
-    assert.equal(Number.isFinite(kick.dirX) && Number.isFinite(kick.dirZ), true);
-    assert.ok(Math.abs(Math.hypot(kick.dirX, kick.dirZ) - 1) < 1e-6, 'direction is unit');
-    assert.equal(kick.holdsPose, false);
-    assert.equal(kick.stallsSim, false);
-    assert.equal(kick.trauma, undefined);
-  }
-
-  // NaN/garbage amounts may fail safe to silence (a light shot below the momentum floor), but a
-  // produced kick must still be finite and inside the ceiling; never NaN, never unbounded.
-  for (const amount of [Number.NaN, Number.POSITIVE_INFINITY, -1]) {
-    const kick = resolveWeaponImpactKick({ ...base, amount }, {
-      mode: 'flight', playerId: PLAYER_ID,
-    });
-    if (kick) {
-      assert.equal(Number.isFinite(kick.kickWu), true, `amount ${String(amount)} produced NaN kick`);
-      assert.ok(kick.kickWu > 0 && kick.kickWu <= WEAPON_KICK_WU_MAX);
-      assert.ok(kick.holdS > 0 && kick.holdS <= CRUNCH_HOLD_MAX_S);
-      assert.equal(Number.isFinite(kick.dirX) && Number.isFinite(kick.dirZ), true);
-    } else {
-      assert.equal(kick, null, `amount ${String(amount)} must be a bounded kick or an explicit null`);
-    }
-  }
-
-  // Missing geometry: no direction, no kick; never a fabricated +X.
-  assert.equal(resolveWeaponImpactKick({
-    attackerId: PLAYER_ID, targetId: 2, weaponId: 'wpn_siege_lance_l', amount: 420, hullHit: true,
-  }, { mode: 'flight', playerId: PLAYER_ID }), null);
-  // A NaN/missing direction with a live entity line still resolves a finite kick.
-  const state = {
-    entities: new Map([
-      [PLAYER_ID, { id: PLAYER_ID, pos: { x: 0, z: 0 } }],
-      [2, { id: 2, pos: { x: 300, z: 400 } }],
-    ]),
-  };
-  const fromEntities = resolveWeaponImpactKick({
-    attackerId: PLAYER_ID,
-    targetId: 2,
-    weaponId: 'wpn_siege_lance_l',
-    amount: 420,
-    hullHit: true,
-    approach: { x: Number.NaN, z: Number.NaN },
-  }, { mode: 'flight', playerId: PLAYER_ID, state });
-  assert.ok(fromEntities);
-  assert.ok(fromEntities.kickWu <= WEAPON_KICK_WU_MAX);
-  assert.ok(Math.abs(fromEntities.dirX - 0.6) < 1e-6 && Math.abs(fromEntities.dirZ - 0.8) < 1e-6,
-    'the attacker→target line is the fallback direction');
-});
-
-test('the applied kick adds no trauma, FOV or timeScale and honours motion-reduce/photo mode', () => {
-  const { state, host, kicks, holds, traumas } = feelHost();
-  const triggers = [];
-  host._trigger = (...args) => { triggers.push(args); };
-  const kick = resolveWeaponImpactKick({
-    attackerId: PLAYER_ID,
-    targetId: 2,
-    weaponId: 'wpn_siege_lance_l',
-    amount: 420,
-    hullHit: true,
-    approach: { x: 1, z: 0 },
-  }, { mode: 'flight', playerId: PLAYER_ID, state });
-  assert.ok(kick);
-  // CX-019 hard law (f1bded6a670, 2026-12-03): weapon hits read on the struck body, never by
-  // kicking or holding the camera. The resolver still resolves a bounded kick, but the live apply
-  // seam refuses it (ledgered on the camera gate) and moves nothing.
-  assert.ok(kick.kickWu > 0 && kick.kickWu <= WEAPON_KICK_WU_MAX);
-  assert.equal(host._applyWeaponKick(kick), false, 'CX-019: zero impact offsets on hits');
-  assert.equal(kicks.length, 0, 'the camera is not kicked');
-  assert.equal(holds.length, 0, 'the camera is not held');
-  assert.deepEqual(traumas, [], 'the weapon kick adds no screen shake');
-  assert.deepEqual(triggers, [], 'the weapon kick adds no FOV/vignette punch');
-  assert.equal(host._fovPunch, 0);
-  assert.equal(host._beatTimer, 0);
+  bus.emit('combat:damage', heavy);
+  assert.deepEqual(kicks, [], 'no camera kick: the kick channel is deleted, not refused');
+  assert.deepEqual(holds, [], 'no camera hold');
+  assert.deepEqual(traumas, [], 'no screen shake');
+  assert.equal(host._fovPunch, 0, 'no FOV punch');
+  assert.equal(host._fovPunchApplied, 0, 'no applied FOV');
   assert.equal(state.timeScale, 1, 'the simulation clock is untouched');
 
-  // Vestibular gates silence the kick at both the resolver and the live apply seam.
-  state.settings.video.motionReduce = true;
-  assert.equal(resolveWeaponImpactKick({
-    attackerId: PLAYER_ID, targetId: 2, weaponId: 'wpn_siege_lance_l', amount: 420,
-    hullHit: true, approach: { x: 1, z: 0 },
-  }, { mode: 'flight', playerId: PLAYER_ID, motionReduce: true }), null);
-  assert.equal(host._applyWeaponKick(kick), false);
-  assert.equal(kicks.length, 0);
+  // Garbage amounts behave the same: the camera receives nothing, the clock is untouched.
+  for (const amount of [Number.NaN, Number.POSITIVE_INFINITY, -1, 1e12]) {
+    bus.emit('combat:damage', { ...heavy, amount });
+    assert.deepEqual(kicks, [], `amount ${String(amount)} produced a kick`);
+    assert.deepEqual(holds, [], `amount ${String(amount)} produced a hold`);
+    assert.deepEqual(traumas, [], `amount ${String(amount)} produced trauma`);
+  }
+  assert.equal(state.timeScale, 1);
 
+  // Vestibular gates change nothing — there is no channel left to silence.
+  state.settings.video.motionReduce = true;
+  bus.emit('combat:damage', heavy);
+  assert.deepEqual(kicks, []);
   state.settings.video.motionReduce = false;
   state.render.photoMode.active = true;
-  assert.equal(resolveWeaponImpactKick({
-    attackerId: PLAYER_ID, targetId: 2, weaponId: 'wpn_siege_lance_l', amount: 420,
-    hullHit: true, approach: { x: 1, z: 0 },
-  }, { mode: 'flight', playerId: PLAYER_ID, state }), null);
-  assert.equal(host._applyWeaponKick(kick), false);
-  assert.equal(kicks.length, 0);
-  assert.equal(holds.length, 0);
+  bus.emit('combat:damage', heavy);
+  assert.deepEqual(kicks, []);
+  assert.deepEqual(holds, []);
   assert.equal(state.timeScale, 1);
 });
 

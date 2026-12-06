@@ -36,15 +36,10 @@ function feelHost(playerId = 1) {
   return { state, bus, effects, host, traumas, kicks, holds };
 }
 
-// A heavy authored shot (impulse well above the camera-kick momentum floor) travelling +X, so a
-// player-caused receipt resolves a real directional kick instead of the below-floor silence.
+// A heavy authored shot travelling +X — under the old law a player-caused receipt resolved a
+// directional camera kick from it. del-feel-zombie deleted that channel: a player-caused hit
+// lands with no response at all (the target's own feel ladder is the target's, not the aim's).
 const HEAVY_PLAYER_SHOT = { weaponId: 'wpn_concussion_cannon_m', approach: { x: 1, z: 0 } };
-
-// The authored beat window a fired beat leaves armed, whichever internal field carries it —
-// evidence that a beat landed, never a clock contract. Beats are presentation only.
-function beatWindow(host) {
-  return host._beatTimer ?? host._hsTimer ?? 0;
-}
 
 const receipts = [
   { brokeShield: true, amount: 60 },
@@ -64,13 +59,12 @@ for (const receipt of receipts) {
       assert.deepEqual(effects.describeRequests(), {});
       host.frame(1 / 60, state);
     }
-    assert.equal(beatWindow(host), 0);
     assert.equal(host._fovPunch, 0);
     assert.deepEqual(traumas, []);
   });
 }
 
-test('player shield damage keeps its full feedback; a player-fired shield break answers through the kick only — clock untouched', () => {
+test('a hit on the player keeps its wash and edge pulse and asks the camera for nothing', () => {
   for (const participants of [
     { attackerId: 8, targetId: 1 },
     { attackerId: 8, targetId: 9, isPlayer: true },
@@ -79,7 +73,7 @@ test('player shield damage keeps its full feedback; a player-fired shield break 
     bus.emit('combat:damage', { ...participants, brokeShield: true, amount: 60 });
     assert.equal(state.timeScale, 1, 'the shield-break beat is presentation only');
     assert.equal(host._fovPunch, 0, 'HARMONY-FIX 5: a hit on the player never punches the FOV');
-    assert.deepEqual(traumas, [], 'OVH-06a / R10: a shield break under the hard-hit floor adds no camera trauma (the hull answers it)');
+    assert.deepEqual(traumas, [], 'del-feel-zombie: feel makes no trauma call at all');
     assert.deepEqual(kicks, [], 'the directional kick belongs to the own-shot path, not to getting hit');
     assert.deepEqual(effects.describeRequests(), {});
     host.frame(0.05, state);
@@ -87,54 +81,44 @@ test('player shield damage keeps its full feedback; a player-fired shield break 
     assert.deepEqual(effects.describeRequests(), {});
   }
 
-  // The player's own shield break: ONE camera channel (directional kick + bounded hold). The old
-  // shield-break FOV punch and 0.3 trauma would stack a zoom onto the player's own aim.
+  // The player's own shield break: NO response at all. The old directional kick + bounded hold
+  // is deleted — the aim is felt on the weapon and the target, never on the view.
   const { state, bus, effects, host, traumas, kicks, holds } = feelHost();
   bus.emit('combat:damage', { attackerId: 1, targetId: 8, brokeShield: true, amount: 60, ...HEAVY_PLAYER_SHOT });
   assert.equal(state.timeScale, 1, 'the shield-break answer is presentation only');
   assert.equal(host._fovPunch, 0, 'a player-caused shield break adds no FOV punch');
-  assert.equal(beatWindow(host), 0, 'a player-caused shield break arms no automatic beat window');
   assert.deepEqual(traumas, [], 'a player-caused shield break adds no screen shake');
-  assert.equal(kicks.length, 1, 'a player-fired shield break answers with one directional kick');
-  assert.ok(kicks[0].magnitude > 0, 'the kick is a real displacement');
-  assert.ok(holds.length >= 1 && holds.every((seconds) => seconds > 0), 'the kick rides a camera hold');
+  assert.deepEqual(kicks, [], 'del-feel-zombie: a player-fired shot answers with nothing');
+  assert.deepEqual(holds, [], 'and no camera hold');
   assert.deepEqual(effects.describeRequests(), {});
   host.frame(0.05, state);
   assert.equal(state.timeScale, 1);
   assert.deepEqual(effects.describeRequests(), {});
 });
 
-test('large hits on the player keep their beat window; player-fired big or ordinary hits answer through the kick only', () => {
+test('large hits on the player stay presentation-only; player-fired hits answer with nothing', () => {
   for (const receipt of receipts.slice(1)) {
-    const rhythmic = receipt.hullHit || receipt.armorHit;
-
-    // Getting hit: the full kinetic-crunch response, unchanged.
+    // Getting hit: the vignette ladder (pinned in feel-live-channels); the camera gets nothing.
     {
-      const { state, bus, host, kicks } = feelHost();
+      const { state, bus, host, kicks, traumas } = feelHost();
       bus.emit('combat:damage', { attackerId: 8, targetId: 1, ...receipt });
       assert.equal(state.timeScale, 1, 'no damage beat may ever write the clock');
       assert.equal(host._fovPunch, 0, 'HARMONY-FIX 5: a hit on the player never punches the FOV');
       assert.deepEqual(kicks, [], 'getting hit never takes the player-shot kick');
-      if (rhythmic) {
-        assert.equal(beatWindow(host), 0, 'ordinary hits stay rhythmic — no held window');
-      } else {
-        assert.ok(beatWindow(host) > 0, 'a big hit still arms its authored beat window');
-      }
+      assert.deepEqual(traumas, [], 'del-feel-zombie: no trauma call on a hit');
       host.frame(0.1, state);
       assert.equal(state.timeScale, 1);
     }
 
-    // Dealing it: the player's own shot is silent on FOV / trauma / window and answers with the kick.
+    // Dealing it: the player's own shot is silent on FOV / trauma / kick / hold.
     {
       const { state, bus, host, traumas, kicks, holds } = feelHost();
       bus.emit('combat:damage', { attackerId: 1, targetId: 8, ...receipt, ...HEAVY_PLAYER_SHOT });
       assert.equal(state.timeScale, 1, 'no damage beat may ever write the clock');
       assert.equal(host._fovPunch, 0, 'a player-fired shot adds no FOV punch');
-      assert.equal(beatWindow(host), 0, 'a player-fired shot arms no automatic beat window');
       assert.deepEqual(traumas, [], 'a player-fired shot adds no screen shake');
-      assert.equal(kicks.length, 1, 'a player-fired shot answers with one directional kick');
-      assert.ok(kicks[0].magnitude > 0 && Math.abs(kicks[0].dirX - 1) < 1e-6, 'the kick follows the shot');
-      assert.ok(holds.length >= 1, 'the kick rides a camera hold');
+      assert.deepEqual(kicks, [], 'del-feel-zombie: a player-fired shot answers with nothing');
+      assert.deepEqual(holds, [], 'and no camera hold');
       host.frame(0.1, state);
       assert.equal(state.timeScale, 1);
     }
@@ -149,7 +133,7 @@ test('missing player and receipt IDs cannot accidentally identify a player hit',
   assert.equal(host._fovPunch, 0);
 });
 
-test('far NPC kills leave the camera alone while nearby action keeps its light feedback', () => {
+test('kills — near, far, player-caused — ask the camera for nothing at all', () => {
   const far = feelHost();
   far.bus.emit('entity:killed', {
     id: 9,
@@ -159,7 +143,6 @@ test('far NPC kills leave the camera alone while nearby action keeps its light f
   });
   assert.equal(far.state.timeScale, 1);
   assert.deepEqual(far.effects.describeRequests(), {});
-  assert.equal(beatWindow(far.host), 0);
   assert.equal(far.host._fovPunch, 0);
 
   const nearby = feelHost();
@@ -169,29 +152,27 @@ test('far NPC kills leave the camera alone while nearby action keeps its light f
     pos: { x: 120, z: 0 },
     victimClass: 'interceptor',
   });
-  assert.equal(nearby.state.timeScale, 1, 'nearby NPC feedback stays a camera punch, not a freeze');
+  assert.equal(nearby.state.timeScale, 1, 'nearby NPC feedback is wreckage and audio, not a freeze');
   assert.equal(nearby.host._fovPunch, 0, 'HARMONY-FIX 5: nearby NPC action never punches the FOV');
-});
 
-test('player kills keep the full kill beat — presentation only, clock untouched', () => {
-  const { state, bus, effects, host } = feelHost();
-  bus.emit('entity:killed', {
+  const mine = feelHost();
+  mine.bus.emit('entity:killed', {
     id: 9,
-    killerId: state.playerId,
+    killerId: mine.state.playerId,
     pos: { x: 10000, z: 10000 },
     victimClass: 'interceptor',
   });
-  assert.equal(state.timeScale, 1, 'the kill beat never writes the clock');
-  assert.ok(beatWindow(host) > 0);
-  assert.equal(host._fovPunch, 0, 'HARMONY-FIX 5: a kill never punches the FOV');
-  assert.deepEqual(effects.describeRequests(), {});
+  assert.equal(mine.state.timeScale, 1, 'the kill beat never writes the clock');
+  assert.equal(mine.host._fovPunch, 0, 'HARMONY-FIX 5: a kill never punches the FOV');
+  assert.deepEqual(mine.traumas, [], 'del-feel-zombie: no trauma call on a kill');
+  assert.deepEqual(mine.kicks, [], 'and no kill kick');
+  assert.deepEqual(mine.effects.describeRequests(), {});
 });
 
-test('player death keeps its independent death punch — presentation only', () => {
+test('player death keeps its wash and cam — presentation only, clock untouched', () => {
   const { state, bus, host } = feelHost();
   bus.emit('player:death');
-  assert.ok(beatWindow(host) > 0);
-  assert.equal(host._fovPunch, 0, 'HARMONY-FIX 5: death keeps its dip and wash but no FOV punch');
+  assert.equal(host._fovPunch, 0, 'HARMONY-FIX 5: death keeps its wash but no FOV punch');
   host.frame(0.3, state);
   assert.equal(state.timeScale, 1, 'the death beat is presentation only — the clock stays put');
 });

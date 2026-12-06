@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { feel } from '../src/render/feel.js';
 import {
-  VELOCITY_LANGUAGE_FLAGS,
+
   VL_WAKE_AT,
 } from '../src/render/velocityLanguage.js';
 
@@ -61,8 +61,6 @@ function makeHarness(overrides = {}) {
 }
 
 test('speed-lines quiet-latches after idle silent publish and wakes on speed', () => {
-  const savedBands = VELOCITY_LANGUAGE_FLAGS.bands;
-  VELOCITY_LANGUAGE_FLAGS.bands = true;
   try {
     const { system, player } = makeHarness();
 
@@ -92,13 +90,10 @@ test('speed-lines quiet-latches after idle silent publish and wakes on speed', (
     for (let i = 0; i < 4; i++) system._updateSpeedLines(DT);
     assert.equal(system._speedLinesQuietIdle, true, 'must re-latch after returning to idle');
   } finally {
-    VELOCITY_LANGUAGE_FLAGS.bands = savedBands;
   }
 });
 
 test('speed-lines quiet latch wakes on boost and physicsEarned', () => {
-  const savedBands = VELOCITY_LANGUAGE_FLAGS.bands;
-  VELOCITY_LANGUAGE_FLAGS.bands = true;
   try {
     const { system, player } = makeHarness();
     for (let i = 0; i < 4; i++) system._updateSpeedLines(DT);
@@ -118,13 +113,10 @@ test('speed-lines quiet latch wakes on boost and physicsEarned', () => {
     system._updateSpeedLines(DT);
     assert.equal(system._speedLinesQuietIdle, false, 'physicsEarned must wake');
   } finally {
-    VELOCITY_LANGUAGE_FLAGS.bands = savedBands;
   }
 });
 
 test('loading mode clears quiet latch so band-0 still publishes', () => {
-  const savedBands = VELOCITY_LANGUAGE_FLAGS.bands;
-  VELOCITY_LANGUAGE_FLAGS.bands = true;
   try {
     const { system, state } = makeHarness();
     for (let i = 0; i < 4; i++) system._updateSpeedLines(DT);
@@ -136,13 +128,10 @@ test('loading mode clears quiet latch so band-0 still publishes', () => {
     assert.equal(system._speedLinesQuietIdle, false);
     assert.ok(state.render.velocityLanguage.frame > frameBefore);
   } finally {
-    VELOCITY_LANGUAGE_FLAGS.bands = savedBands;
   }
 });
 
 test('hidden HUD idles speed-lines without stopping velocity publication', () => {
-  const savedBands = VELOCITY_LANGUAGE_FLAGS.bands;
-  VELOCITY_LANGUAGE_FLAGS.bands = true;
   try {
     const { system, state, player, getClearCount } = makeHarness({
       state: { ui: { docked: true } },
@@ -166,14 +155,11 @@ test('hidden HUD idles speed-lines without stopping velocity publication', () =>
     assert.equal(system._speedLinesQuietIdle, false, 'resume must recompute from live speed');
     assert.equal(player.flags.boosting, true, 'the hidden gate must not mutate gameplay state');
   } finally {
-    VELOCITY_LANGUAGE_FLAGS.bands = savedBands;
   }
 });
 
 test('speed-lines resume after a modal without inheriting stale presentation state', () => {
-  const savedBands = VELOCITY_LANGUAGE_FLAGS.bands;
   const savedWindow = globalThis.window;
-  VELOCITY_LANGUAGE_FLAGS.bands = true;
   globalThis.window = { innerWidth: 1280, innerHeight: 720 };
   try {
     const { system, state, player } = makeHarness({
@@ -195,7 +181,6 @@ test('speed-lines resume after a modal without inheriting stale presentation sta
     assert.ok(system._slOpacity > 0, 'visible resume must restore the active speed-line envelope');
     assert.equal(player.vel.x, 100, 'resume must read the unchanged live velocity');
   } finally {
-    VELOCITY_LANGUAGE_FLAGS.bands = savedBands;
     if (savedWindow === undefined) delete globalThis.window;
     else globalThis.window = savedWindow;
   }

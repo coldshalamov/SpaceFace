@@ -410,10 +410,12 @@ test('director holds FOLLOW on a taut line while photo mode is live', () => {
 });
 
 test('feel punch is silent in photo mode so a store still is clean', () => {
+  // del-feel-zombie: resolveCollisionFeel is the contact-size curve — no camera kick to punch
+  // with. Ordinary flight still gets a contact answer; photo mode silences it entirely.
   const flight = resolveCollisionFeel({ id: 'contact' }, {
     mode: 'flight', deltaV: 80, momentum: 2000, kickDirX: 1, kickDirZ: 0,
   });
-  assert.ok(flight && flight.kickWu > 0, 'ordinary flight still gets a kick');
+  assert.ok(flight && flight.trauma > 0, 'ordinary flight still gets a contact-size answer');
 
   const silenced = resolveCollisionFeel({ id: 'contact' }, {
     mode: 'flight', deltaV: 80, momentum: 2000, kickDirX: 1, kickDirZ: 0, photoMode: true,

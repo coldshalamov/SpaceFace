@@ -73,7 +73,8 @@ test('a sustained kill storm cannot hold the ordinary Swarm chase or simulation'
       assert.equal(camera.holdRemaining(), 0);
     }
     assert.deepEqual(h.effects.describeRequests(), {});
-    assert.ok(camera.killBeatLog().some((beat) => beat.zoom && beat.holdS === 0));
+    assert.equal(camera.killBeatLog().length, 0,
+      'del-feel-zombie: feel asks the camera for nothing on a kill — the log stays empty');
   } finally {
     feel.destroy();
     swarmJuice.destroy();
@@ -155,8 +156,9 @@ test('reduced and off effects skip the hero hold, and explicit Pause owns its ow
 // --- feel beats (presentation layer, real-frame cadence) --------------------------------------
 // The 0.12 signature from the headed witness: every player-caused kill called _trigger(HS_KILL)
 // and every heavy combat:damage called _trigger(HS_HEAVY); with no cooldown each receipt
-// re-topped the window, holding 'feel:hit-stop' at HS_DEPTH continuously. The writer is gone:
-// the beats still land their punch/window/vignette, but nothing in feel touches timeEffects.
+// re-topped the window, holding 'feel:hit-stop' at HS_DEPTH continuously. del-feel-zombie took
+// the whole requester away: a kill lands no punch, no window, no camera call — the clock was
+// already presentation-safe, now the camera request does not exist either.
 
 installDomFixture();
 
@@ -178,30 +180,23 @@ function initFeel(fx, feel) {
   return host;
 }
 
-// The authored beat window a fired beat leaves armed, whichever internal field carries it —
-// evidence that a beat landed, never a clock contract.
-function beatWindow(host) {
-  return host._beatTimer ?? host._hsTimer ?? 0;
-}
-
 function killReceipt(fx, i) {
   fx.bus.emit('entity:killed', {
     id: 100 + i, killerId: fx.state.playerId, type: 'ship', pos: { x: 10, z: 10 },
   });
 }
 
-test('a kill stream lands its beats as presentation and never writes the clock', () => {
+test('a kill stream lands nothing on the camera and never writes the clock', () => {
   const fx = makeFeelFixture(21);
   const feel = initFeel(fx);
   const FRAME = 0.05;                        // 20 fps wall cadence — the low-FPS witness regime
-  let sawPunch = false;
   for (let i = 0; i < 60; i += 1) {          // 3 wall-seconds of kills every 50 ms
     killReceipt(fx, i);
     feel.frame(FRAME, fx.state);
     assert.equal(fx.state.timeScale, 1, `frame ${i}: an automatic beat wrote the clock`);
-    if (feel._fovPunch > 0 || feel._fovPunchApplied > 0) sawPunch = true;
+    assert.equal(feel._fovPunch, 0, `frame ${i}: a kill punched the FOV — kills are not the camera's`);
+    assert.equal(feel._fovPunchApplied, 0, `frame ${i}: a kill moved the applied FOV`);
   }
-  assert.ok(sawPunch, 'kill beats must still land their FOV punch');
   assert.deepEqual(fx.effects.describeRequests(), {}, 'feel must never arm a request');
   for (let i = 0; i < 10; i += 1) feel.frame(FRAME, fx.state);
   assert.equal(fx.state.timeScale, 1);
@@ -210,24 +205,21 @@ test('a kill stream lands its beats as presentation and never writes the clock',
   feel.destroy();
 });
 
-test('kill, capital, and death beats keep their authored windows — clock untouched', () => {
+test('kill, capital, and death beats leave the camera frame alone — clock untouched', () => {
   const fx = makeFeelFixture(22);
   const camera = fx.state.render.cameraCtrl = createChaseCamera(fx.state);
   const feel = initFeel(fx);
   killReceipt(fx, 0);
   assert.equal(fx.state.timeScale, 1, 'the kill beat never writes the clock');
-  const killWindow = beatWindow(feel);
-  assert.ok(killWindow > 0, 'the kill beat still arms its window');
+  assert.equal(camera.holdRemaining(), 0, 'a small kill arms no framing hold at all');
   fx.bus.emit('entity:killed', {
     id: 200, killerId: fx.state.playerId, type: 'ship', capital: true, pos: { x: 10, z: 10 },
   });
-  const capitalWindow = beatWindow(feel);
-  assert.ok(capitalWindow > killWindow, 'the capital kill keeps the larger authored window');
-  assert.equal(camera.holdRemaining(), 0.35, 'Adventure retains its authored capital framing');
+  assert.equal(camera.holdRemaining(), 0,
+    'del-feel-zombie: the capital kill makes no killCam request, so no capital framing arms');
   assert.equal(fx.state.timeScale, 1);
   fx.bus.emit('player:death', {});
-  assert.ok(beatWindow(feel) >= capitalWindow, 'the death beat always lands its own window');
-  assert.equal(fx.state.timeScale, 1);
+  assert.equal(fx.state.timeScale, 1, 'the death beat is presentation only');
   assert.deepEqual(fx.effects.describeRequests(), {});
   feel.destroy();
 });
@@ -237,7 +229,7 @@ test('motionReduce keeps every beat silent and the clock untouched', () => {
   const feel = initFeel(fx);
   for (let i = 0; i < 20; i += 1) { killReceipt(fx, i); feel.frame(0.05, fx.state); }
   assert.equal(fx.state.timeScale, 1, 'motionReduce keeps the clock at 1');
-  assert.equal(beatWindow(feel), 0, 'motionReduce keeps the beat window at zero');
+  assert.equal(feel._fovPunch, 0, 'motionReduce keeps the FOV envelope at zero');
   assert.equal(fx.effects.describeRequests()['feel:hit-stop'], undefined);
   feel.destroy();
 });
