@@ -4523,6 +4523,52 @@
      "intentAppend": "LEAD 18:05 (found by the docs/systems/adventure-set-pieces.md check): THREE expeditions are unreachable, not one. encounterDirector filters by gates.sectorIds while each owner's own site check wants Vesta: GLASSWAKE (8104) gated sector_pallas_drift vs STORM_CHASE_SITE and its wrong_sector guard; BLACKBOX RUNS (8102) gated sector_io_reach vs BLACKBOX_RUNS_SITE; Kinetic Catalysts (8105) gated sector_ceres_belt vs TRIAL_CONFIG. Rule: the authored site is the truth; each gate and each PRO_FIVE_SIGNPOSTS row (bar tip and Chart) points at the site's sector. Add one test that, for every encounter with an owner site, the gate sector equals the site sector, so a gate can never again disagree with its site."
     },
     "reason": "Docs check found two more expeditions with the same gate bug, and the signposts send pilots to the wrong sector."
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.program-trace-freeze",
+    "fields": {
+     "status": "landed",
+     "landedIn": "1cb01e12573,7f8cb0d7e1c",
+     "intentAppend": "LANDED 18:25 (Claude builder): programKeyTable over manifestLevelIds x presets gives 27 programs for every preset (cap 40; a model count, the lead reads the live dev counter once in the batch boot). Tone mapping is written once at init; context restore no longer clears shadowMap.enabled; the two program kill switches, --no-program-canon and their tests are deleted. Unplaced reds after this and the jump loader: test/foundry-render-set.test.mjs (2: _admitFoundryHallForFlight missing on its stub) and test/renderer-settings-runtime-truth.test.mjs (4: video defaults moved to defaultSettings()); lane 2 places them."
+    },
+    "reason": "Two commits landed; check:sim exact."
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.del-dead-combat",
+    "fields": {
+     "status": "landed",
+     "landedIn": "c53db09a61a,671f29afca3,9081e0a7bba,04456c9a17d",
+     "intentAppend": "LANDED 18:25 (Claude builder, ~2,200 lines): stuntTaxonomy shim, fields.js dead helpers, damage.js duplicate guard, every input.js re-export (about 45 importers moved), the encounter repetition report and its check, the unregistered scramble and fender-bender system objects, haulerOriginSystem.js, the legacy massline scorer. KEPT because live: swarmBombThrow (the only trigger of the smart-bomb and orbital-lance callins: the intent was wrong) and capital-boss/validate.js (validates live boss data, test-only, not in the bundle). autopursuit is inert but part of the recorded input command shape: carried to engine.input-ring-sample."
+    },
+    "reason": "Landed; two items were live, one moves to the input-shape owner."
+   },
+   {
+    "op": "edit",
+    "id": "engine.input-ring-sample",
+    "fields": {
+     "intentAppend": "CARRIED 18:25 from gameplay.del-dead-combat: the inert autopursuit verb is not in the new layout; delete it from inputCommandSnapshot.js, inputBindingLabels.js, flightV3.js, input.js, motionScenarios.js and the probes that read it, in this change."
+    },
+    "reason": "The recorded command shape is this job's."
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.footage-hook-null",
+    "fields": {
+     "priority": "P0",
+     "dependsOn": [],
+     "intentAppend": "LEAD 18:25, P0, pulled to the front: the flight-clip recorder auto-starts for every player 5 s into flight (flightFootageCapture.js startDelayMs 5000: canvas captureStream plus MediaRecorder encode of the WebGL canvas) and on machines without hardware video encode it kills the renderer: lane 2 showed check:play-route crashing the page right after the veil on aa0c8fd1e95 and hanging on 1b1d3255bdf, and passing both doors with only the recorder off (issue #1325, 23:01Z). Build: the recorder, its live clip director and the present hook install only while capture is on; capture is OFF by default and turns on from one toggle, Settings > Capture > Record flight clips (saved setting, migration default false); the toggle is offered only when MediaCapabilities.encodingInfo reports hardware-efficient encode for the recorder's codec (checked once when the screen opens, never during play), otherwise it shows why it is unavailable. Logbook stills come from the pose tape while capture is off. Done means: check:play-route passes both doors with DEFAULT probe arguments (no --no-live-footage) on the T4 software and GPU configs; no per-frame footage cost while off. The settings-capture-and-mix job keeps the mix bars and the rest of the capture settings."
+    },
+    "reason": "Pre-existing tab crash for every player on weak machines; the plan already decided off-by-default, now P0."
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.footage-hook-null",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "18:27 dispatched to cloud lane 2 as its first item (it found the crash and has the T4 to prove both doors with default probe arguments)."
    }
   ]
  }
