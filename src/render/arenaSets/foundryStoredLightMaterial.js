@@ -174,8 +174,9 @@ export function makeFoundryBodyLightMaterial(source, lighting) {
   const ownerKey = lightingOwnerKeys.get(lighting);
   // Hit-flash and retained-batch clones can arrive already carrying this hall's hook. Cloning
   // preserves that hook; wrapping it again would inject the uniforms and GLSL twice and the
-  // program would fail to link.
-  if (bodyLightHookOwners.get(source.onBeforeCompile) === ownerKey) return material;
+  // program would fail to link. The hook is keyed by the lighting object itself: a hall without a
+  // registered owner key must still be recognised, and an unknown hook must never match it.
+  if (bodyLightHookOwners.get(source.onBeforeCompile) === lighting) return material;
   const compileSurface = material.onBeforeCompile;
   material.onBeforeCompile = function foundryBodyLightShader(shader, renderer) {
     compileSurface.call(this, shader, renderer);
@@ -203,7 +204,7 @@ export function makeFoundryBodyLightMaterial(source, lighting) {
   };
   // Keep a real program-family token through the ordinary and retained material clone paths.
   material.customProgramCacheKey = () => `${source.customProgramCacheKey()}|${FOUNDRY_BODY_LIGHT_PROGRAM}`;
-  if (ownerKey !== undefined) bodyLightHookOwners.set(material.onBeforeCompile, ownerKey);
+  bodyLightHookOwners.set(material.onBeforeCompile, lighting);
   if (registerGeometryPreservingShaderHook(material.onBeforeCompile, compileSurface)
       && ownerKey !== undefined) {
     retainedHookOwners.set(material.onBeforeCompile, ownerKey);
