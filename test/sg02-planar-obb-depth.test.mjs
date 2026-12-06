@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSg02DynamicBodyOwner,planarProxyObbHalfHeight,SG02_NATIVE_GEOMETRY_REVISION} from '../src/core/sg02DynamicBodyOwner.js';
+import {createSg02DynamicBodyOwner,planarProxyObbHalfHeight} from '../src/core/sg02DynamicBodyOwner.js';
 
 function box(scale=1,angle=.37){
  const manifest={schemaVersion:1,id:'test-obb-depth',referenceRadius:1,primitives:[
@@ -20,7 +20,7 @@ test('OBB depth is scale-relative projected support without absolute contact pad
  }
 });
 
-test('rotated off-center OBB compounds preserve authored XZ/mass/inertia/locks/CCD through exact native adoption',async()=>{
+test('rotated off-center OBB compounds preserve authored XZ/mass/inertia/locks/CCD through a body-record reload',async()=>{
  for(const scale of [.001,1,10000])for(const angle of [0,.37,Math.PI/2]){
   const a=await createSg02DynamicBodyOwner(),b=await createSg02DynamicBodyOwner();
   try{
@@ -32,23 +32,9 @@ test('rotated off-center OBB compounds preserve authored XZ/mass/inertia/locks/C
     assert.equal(c.translationWrtParent().x,Math.fround(p.x*scale));assert.equal(c.translationWrtParent().z,Math.fround(p.z*scale));
    }
    assert.equal(r.body.mass(),12);assert.equal(r.body.principalInertia().y,73);assert.equal(r.body.isCcdEnabled(),true);
-   const cache=a.exportWorldSnapshot();assert.ok(cache);assert.equal(cache.nativeGeometryRevision,SG02_NATIVE_GEOMETRY_REVISION);
-   assert.equal(b.adoptWorldSnapshot(cache,[structuredClone(e)]),true,`scale=${scale} yaw=${angle}`);assert.deepEqual(shapeState(b.records.get(e.id)),before);
+   const cache=JSON.parse(JSON.stringify(a.exportBodyRecords()));assert.equal(cache.schema,5);
+   b.rebuildWorldFromEntities([structuredClone(e)],{bodyRecords:cache,bodyRecordsTick:0,entityIdRemap:new Map([['1',1]])});assert.deepEqual(shapeState(b.records.get(e.id)),before,`scale=${scale} yaw=${angle}`);
    a.step(1/60);assert.equal(r.body.translation().y,0);assert.equal(r.body.rotation().x,0);assert.equal(r.body.rotation().z,0);
   }finally{a.dispose();b.dispose();}
  }
-});
-
-test('old schema3 OBB revision and forged current shallow/deep OBB bytes cannot certify exact replay',async()=>{
- const a=await createSg02DynamicBodyOwner(),b=await createSg02DynamicBodyOwner();
- try{
-  const e=box();a.syncFromEntities([e]);const cache=a.exportWorldSnapshot(),r=a.records.get(e.id),c=r.colliders[0],h=c.halfExtents();
-  assert.equal(b.adoptWorldSnapshot({...cache,nativeGeometryRevision:'xz-support-prism-v2'},[structuredClone(e)]),false);assert.equal(b.records.size,0);
-  for(const y of [h.x,h.y*2]){
-   c.setShape(new a.RAPIER.Cuboid(h.x,y,h.z));
-   assert.equal(a.exportWorldSnapshot(),null,'mixed support geometry cannot export as exact');
-   const forged={...cache,snapshot:Buffer.from(a.world.takeSnapshot()).toString('base64')};
-   assert.equal(b.adoptWorldSnapshot(forged,[structuredClone(e)]),false);assert.equal(b.records.size,0);
-  }
- }finally{a.dispose();b.dispose();}
 });

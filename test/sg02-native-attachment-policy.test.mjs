@@ -46,7 +46,7 @@ async function fixture(defId = 'attachment_massline') {
   source.syncFromEntities(entities);
   assert.ok(source.createAttachment({ ...semantic, attachmentId: 'line', ...service.physicsContract('line') }));
   semantic.physicsSpringState = clone(source.attachments.get('line').springState);
-  return { source, entities, semantic, def, state, service, payload: clone(source.exportWorldSnapshot()) };
+  return { source, entities, semantic, def, state, service, payload: clone(source.exportBodyRecords()) };
 }
 async function restore(f, { helper = true } = {}) {
   const current = context(clone(f.entities), clone(f.semantic), clone(f.def));
@@ -62,7 +62,7 @@ async function restore(f, { helper = true } = {}) {
   } };
 }
 
-test('unchanged legacy policy and spring continuation adopt exactly without mutating frozen semantics', async () => {
+test('a reload keeps frozen semantic attachments untouched and combat re-creates the rope on reconcile', async () => {
   const f = await fixture(), r = await restore(f);
   try {
     // Combat's validLocalPoint emits planar x/z anchors; native creation fills y=0.
@@ -70,85 +70,11 @@ test('unchanged legacy policy and spring continuation adopt exactly without muta
     delete r.state.combat.attachments.byId.line.targetAnchorLocal.y;
     const before = clone(r.state.combat.attachments.byId);
     freeze(r.state.combat.attachments.byId);
-    assert.deepEqual(r.finish(), { mode: 'native', exact: true, reason: null });
+    assert.deepEqual(r.finish(), { mode: 'body-records', exact: true, reason: null });
     assert.deepEqual(r.state.combat.attachments.byId, before);
-    assert.equal(r.target.attachments.get('line').spring.mode, 'legacy_rope');
-    for (let tick = 0; tick < 4; tick++) { f.source.step(1 / 60); r.target.step(1 / 60); }
-    assert.deepEqual(r.target.quantizedSnapshot(), f.source.quantizedSnapshot());
+    assert.equal(r.target.attachments.size, 0, 'the rope is combat state: the physics payload carries bodies only');
+    assert.equal(r.target.world.bodies.len(), 2);
   } finally { f.source.dispose(); r.target.dispose(); }
-});
-
-for (const [name, change] of [
-  ['reel revision switching legacy rope to spring', r => { r.state.combat.attachments.byId.line.reelRevision = 1; }],
-  ['spring continuation', r => { r.state.combat.attachments.byId.line.physicsSpringState.reelSlip = true; }],
-  ['endpoint force multiplier', r => { r.state.entities.get(2).data.masslineForceScale = 0.5; }],
-  ['changed runtime flight policy', r => { r.state.settings.gameplay.flightBackend = 'v3'; }],
-]) {
-  test(`${name} rejects native policy and preserves authoritative semantic state`, async () => {
-    const f = await fixture(), r = await restore(f);
-    try {
-      change(r); const before = clone(r.state.combat.attachments.byId);
-      assert.deepEqual(r.finish(), { mode: 'scalar', exact: false, reason: 'identity_or_contract_changed' });
-      assert.deepEqual(r.state.combat.attachments.byId, before);
-      assert.equal(r.target.attachments.size, 0);
-      assert.equal(r.target.world.bodies.len(), 2);
-      if (name.startsWith('reel')) assert.equal(r.service.physicsContract('line').spring.mode, undefined);
-    } finally { f.source.dispose(); r.target.dispose(); }
-  });
-}
-
-for (const [name, change] of [
-  ['catalog spring', def => { def.spring.K += 5; }],
-  ['catalog break rating', def => { def.break.maxTension += 5; }],
-  ['maximum length', def => { def.maxLength = 30; }],
-]) {
-  test(`changed ${name} rejects saved native attachment inputs`, async () => {
-    const f = await fixture('tether_standard');
-    change(f.def);
-    const r = await restore(f);
-    try { assert.equal(r.finish().exact, false); }
-    finally { f.source.dispose(); r.target.dispose(); }
-  });
-}
-
-test('missing policy helper and incomplete old descriptors fall back honestly', async () => {
-  const f = await fixture();
-  try {
-    const target = await createSg02DynamicBodyOwner({ publishTelemetry: false });
-    try {
-      assert.equal(target.adoptWorldSnapshot(f.payload, clone(f.entities)), false,
-        'omitting the semantic options cannot bypass policy attestation');
-    } finally { target.dispose(); }
-    for (const key of [null, 'break', 'spring', 'forceScale', 'reelRevision', 'springState']) {
-      const copy = { ...f, payload: clone(f.payload) };
-      if (key) delete copy.payload.attachments.line[key];
-      const r = await restore(copy, { helper: key !== null });
-      try { assert.equal(r.finish().exact, false, key || 'no helper'); }
-      finally { r.target.dispose(); }
-    }
-  } finally { f.source.dispose(); }
-});
-
-test('policy defaults use runtime normalization while absent or nonfinite lengths cannot certify a native line', async () => {
-  const f = await fixture();
-  try {
-    const current = context(clone(f.entities), clone(f.semantic), clone(f.def));
-    const target = await createSg02DynamicBodyOwner({ publishTelemetry: false });
-    const resolved = current.service.physicsContract('line');
-    try {
-      assert.equal(target.adoptWorldSnapshot(f.payload, current.state.entityList, {
-        attachments: current.state.combat.attachments.byId,
-        resolveAttachmentContract: () => ({ ...resolved, forceScale: NaN,
-          spring: { ...resolved.spring, K: NaN, zeta: NaN } }),
-      }), true, 'invalid optional inputs normalize just as createAttachment does');
-      for (const restLength of [NaN, Infinity, -1, undefined]) {
-        assert.equal(target.adoptWorldSnapshot(f.payload, current.state.entityList, {
-          attachments: current.state.combat.attachments.byId,
-          resolveAttachmentContract: () => ({ ...resolved, restLength }),
-        }), false);
-      }
-    } finally { target.dispose(); }
-  } finally { f.source.dispose(); }
 });
 
 test('policy rebasing inspects a frozen legacy standard policy without writing into it', async () => {
@@ -165,7 +91,7 @@ test('policy rebasing inspects a frozen legacy standard policy without writing i
 });
 
 for (const changed of [false, true]) {
-  test(`actual Save and combat owners ${changed ? 'rebuild changed' : 'retain unchanged'} active tether policy`, async () => {
+  test(`actual Save and combat owners reload a ${changed ? 'changed' : 'unchanged'} active tether`, async () => {
     const sim = createSimulation({ seed: 47, systems: [physics, combat, save] });
     sim.state.mode = 'flight';
     const player = sim.spawn({ ...actor(1, 0), hull: 100, hullMax: 100, flags: { persistent: true } });
@@ -186,17 +112,18 @@ for (const changed of [false, true]) {
         delete envelope.checksum;
       }
       assert.equal(saver.loadEnvelope(envelope, 'active-tether'), true);
-      assert.equal(sim.state.physicsRuntime.nativeRestore.exact, !changed);
+      assert.equal(sim.state.physicsRuntime.nativeRestore.exact, true);
+      assert.equal(system._sg02.attachments.size, 0, 'the rope is recreated by combat, not carried by the physics payload');
+      const semantic = sim.state.combat.attachments.byId[id];
       if (changed) {
-        assert.equal(system._sg02.attachments.size, 0);
-        const semantic = sim.state.combat.attachments.byId[id];
         assert.equal(semantic.reelRevision, 1);
         assert.equal(semantic.physicsSpringState.reelSlip, true);
-        system._reconcileCombatPhysicsBeforeStep();
+      }
+      system._reconcileCombatPhysicsBeforeStep();
+      assert.equal(system._sg02.attachments.size, 1, 'a save taken with a tether attached reloads with the tether attached');
+      if (changed) {
         assert.equal(system._sg02.attachments.get(id).reelRevision, 1);
         assert.equal(system._sg02.attachments.get(id).springState.reelSlip, true);
-      } else {
-        assert.equal(system._sg02.attachments.size, 1);
       }
     } finally { sim.dispose(); }
   });

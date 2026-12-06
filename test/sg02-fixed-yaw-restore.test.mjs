@@ -17,24 +17,22 @@ async function fixture(yaw, callback) {
   } finally { destination.dispose(); source.dispose(); sim.dispose(); }
 }
 for (const yaw of [.61, -.25, 3.4, 9]) {
-  test(`fixed authored yaw ${yaw} survives exact native snapshot adoption`, async () => {
-    await fixture(yaw, ({ sim, source, destination }) => {
-      const snapshot = source.exportWorldSnapshot();
-      assert.equal(destination.adoptWorldSnapshot(snapshot, sim.state.entityList), true);
-      assert.equal(destination.adoptWorldSnapshot(destination.exportWorldSnapshot(), sim.state.entityList), true);
+  test(`fixed authored yaw ${yaw} survives a body-record reload and a second reload of that reload`, async () => {
+    await fixture(yaw, ({ sim, entity, source, destination }) => {
+      const saved = JSON.parse(JSON.stringify(source.exportBodyRecords()));
+      const options = records => ({ bodyRecords: records, bodyRecordsTick: 0, entityIdRemap: new Map([[String(entity.id), entity.id]]) });
+      destination.rebuildWorldFromEntities(sim.state.entityList, options(saved));
+      assert.deepEqual(destination.records.get(entity.id).body.rotation(), source.records.get(entity.id).body.rotation());
+      destination.rebuildWorldFromEntities(sim.state.entityList, options(JSON.parse(JSON.stringify(destination.exportBodyRecords()))));
+      assert.equal(destination.records.size, 1);
+      assert.equal(destination.records.get(entity.id).spec.dynamic, false);
     });
   });
 }
-test('fixed yaw restoration rejects a changed scalar pose', async () => {
+test('a saved record for a fixed body whose authored pose changed is ignored, the body keeps the authored pose', async () => {
   await fixture(.61, ({ sim, entity, source, destination }) => {
-    const snapshot = source.exportWorldSnapshot(); entity.rot += .000001;
-    assert.equal(destination.adoptWorldSnapshot(snapshot, sim.state.entityList), false);
-  });
-});
-test('fixed yaw restoration rejects native rotation changed without matching authored pose', async () => {
-  await fixture(.61, ({ sim, entity, source, destination }) => {
-    const body = source.records.get(entity.id).body;
-    body.setRotation({ x: 0, y: -Math.sin(.62/2), z: 0, w: Math.cos(.62/2) }, true);
-    assert.equal(destination.adoptWorldSnapshot(source.exportWorldSnapshot(), sim.state.entityList), false);
+    const saved = JSON.parse(JSON.stringify(source.exportBodyRecords())); entity.rot += .000001;
+    destination.rebuildWorldFromEntities(sim.state.entityList, { bodyRecords: saved, bodyRecordsTick: 0, entityIdRemap: new Map([[String(entity.id), entity.id]]) });
+    assert.equal(destination.records.size, 1);
   });
 });

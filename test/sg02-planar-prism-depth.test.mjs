@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import { createSg02DynamicBodyOwner, planarProxyPrismHalfHeight, SG02_WORLD_SNAPSHOT_SCHEMA_VERSION } from '../src/core/sg02DynamicBodyOwner.js';
+import { createSg02DynamicBodyOwner, planarProxyPrismHalfHeight, SG02_BODY_RECORDS_SCHEMA_VERSION } from '../src/core/sg02DynamicBodyOwner.js';
 import { loadRapierCompatRuntime } from '../src/core/rapierCompatRuntime.js';
 const R=await loadRapierCompatRuntime();
 const square=[{x:-1,z:-1},{x:1,z:-1},{x:1,z:1},{x:-1,z:1}];
@@ -58,18 +58,19 @@ test('a large legitimate impulse and dynamic momentum transfer survive prism geo
 });
 
 function hornet(){return{id:1,type:'ship',alive:true,isPlayer:true,radius:16,mass:41.0031,pos:{x:0,z:0},vel:{x:0,z:0},rot:0,angVel:0,data:{defId:'ship_hornet'},physicsBody:{schemaVersion:1,radius:16,mass:41.0031,inertiaY:16.4450935828877,dynamic:true,ccd:true,revision:0}};}
-test('actual owner builds support-depth skins, rejects old native cache and exactly restores new cache',async()=>{
- const a=await createSg02DynamicBodyOwner(),e=hornet();a.syncFromEntities([e]);const rec=a.records.get(1);assert.ok(rec.colliders.length>1);const original=rec.colliders.map(c=>({v:[...c.shape.vertices],groups:c.collisionGroups(),density:c.density()}));
+test('actual owner builds support-depth skins and a body-record reload rebuilds the same skins',async()=>{
+ const a=await createSg02DynamicBodyOwner(),e=hornet();a.syncFromEntities([e]);const rec=a.records.get(1);assert.ok(rec.colliders.length>1);const skin=r=>r.colliders.map(c=>({v:[...c.shape.vertices],groups:c.collisionGroups(),density:c.density()}));const original=skin(rec);
  for(const c of rec.colliders){assert.equal(c.density(),0);const v=c.shape.vertices;assert.ok(Math.abs(v[1])>1.6);}
  assert.equal(rec.body.mass(),Math.fround(e.physicsBody.mass));assert.equal(rec.body.principalInertia().y,Math.fround(e.physicsBody.inertiaY));
- const saved=a.exportWorldSnapshot();assert.equal(saved.schema,SG02_WORLD_SNAPSHOT_SCHEMA_VERSION);assert.equal(SG02_WORLD_SNAPSHOT_SCHEMA_VERSION,3);assert.equal(saved.nativeGeometryRevision,'xz-convex-prism-obb-v4');
- const b=await createSg02DynamicBodyOwner();assert.equal(b.adoptWorldSnapshot({...saved,nativeGeometryRevision:undefined},[structuredClone(e)]),false);assert.equal(b.records.size,0);assert.equal(b.adoptWorldSnapshot({...saved,schema:2,nativeGeometryRevision:undefined},[structuredClone(e)]),false);b.syncFromEntities([structuredClone(e)]);assert.deepEqual(b.records.get(1).colliders.map(c=>({v:[...c.shape.vertices],groups:c.collisionGroups(),density:c.density()})),original,'scalar fallback builds current geometry');
- const c=await createSg02DynamicBodyOwner();assert.equal(c.adoptWorldSnapshot(saved,[structuredClone(e)]),true);assert.deepEqual(c.records.get(1).colliders.map(c=>({v:[...c.shape.vertices],groups:c.collisionGroups(),density:c.density()})),original);a.dispose();b.dispose();c.dispose();
+ const saved=a.exportBodyRecords();assert.equal(saved.schema,SG02_BODY_RECORDS_SCHEMA_VERSION);assert.equal(SG02_BODY_RECORDS_SCHEMA_VERSION,5);
+ const c=await createSg02DynamicBodyOwner();c.rebuildWorldFromEntities([structuredClone(e)],{bodyRecords:JSON.parse(JSON.stringify(saved)),bodyRecordsTick:0,entityIdRemap:new Map([['1',1]])});
+ assert.deepEqual(skin(c.records.get(1)),original,'the reload builds the current support-depth skin from the entity, never from saved bytes');a.dispose();c.dispose();
 });
 
-test('pinned shallow base and NEXT native bytes are rejected without entering Rapier restore',async()=>{
+test('retired snapshot-era payloads load by rebuilding the current skin and never decode their bytes',async()=>{
  const owner=await createSg02DynamicBodyOwner();
- for(const name of ['legacy-base','legacy-next']){const payload=JSON.parse(readFileSync(new URL(`./fixtures/planar-prism/${name}-snapshot.json`,import.meta.url)));assert.equal(owner.adoptWorldSnapshot(payload,[hornet()]),false);assert.equal(owner.records.size,0);}
+ for(const name of ['legacy-base','legacy-next']){const payload=JSON.parse(readFileSync(new URL(`./fixtures/planar-prism/${name}-snapshot.json`,import.meta.url)));
+  owner.rebuildWorldFromEntities([hornet()],{bodyRecords:payload,bodyRecordsTick:0});assert.equal(owner.records.size,1);assert.ok(owner.records.get(1).colliders.length>1);}
  owner.dispose();
 });
 

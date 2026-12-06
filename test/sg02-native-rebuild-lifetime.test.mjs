@@ -86,11 +86,11 @@ test('a failed body removed from the next full entity sync does not regain a nat
   assert.equal(physicsBodyNativeReady(e),true);
  }finally{owner.dispose();}
 });
-test('successful exact snapshot adoption clears a replaced owner failure receipt',async()=>{
+test('a body-record reload clears a replaced owner failure receipt',async()=>{
  const owner=await createSg02DynamicBodyOwner(),donor=await createSg02DynamicBodyOwner(),e=body();try{
-  donor.syncFromEntities([structuredClone(e)]);const cache=donor.exportWorldSnapshot();assert.ok(cache);
+  donor.syncFromEntities([structuredClone(e)]);const cache=JSON.parse(JSON.stringify(donor.exportBodyRecords()));assert.ok(cache);
   failConstruction(owner,e);
-  assert.equal(owner.adoptWorldSnapshot(cache,[e]),true);
+  owner.rebuildWorldFromEntities([e],{bodyRecords:cache,bodyRecordsTick:0,entityIdRemap:new Map([[String(e.id),e.id]])});
   assert.equal(owner.records.get(e.id)?.entity,e);assert.equal(physicsBodyNativeReady(e),true);
  }finally{owner.dispose();donor.dispose();}
 });

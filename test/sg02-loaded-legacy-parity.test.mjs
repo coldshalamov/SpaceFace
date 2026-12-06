@@ -48,7 +48,7 @@ async function fixture(defId = 'attachment_massline', mode = 'frame_coupler') {
   helpers.combatPhysics=createSg02CombatPhysicsPort(source);
   assert.ok(source.createAttachment({ ...semantic, attachmentId: 'line', ...service.physicsContract('line') }));
   semantic.physicsSpringState = clone(source.attachments.get('line').springState);
-  return { source, entities, semantic, def, state, service, payload: clone(source.exportWorldSnapshot()) };
+  return { source, entities, semantic, def, state, service, payload: clone(source.exportBodyRecords()) };
 }
 async function restore(f, { helper = true } = {}) {
   const current = context(clone(f.entities), clone(f.semantic), clone(f.def));
@@ -65,8 +65,8 @@ async function restore(f, { helper = true } = {}) {
 }
 
 
-function refresh(f){f.semantic.physicsSpringState=clone(f.source.attachments.get('line').springState);f.payload=clone(f.source.exportWorldSnapshot());return f.payload.attachments.line;}
-test('legacy owner preserves loaded scalar replay and honest native refusal', async () => {
+function refresh(f){f.semantic.physicsSpringState=clone(f.source.attachments.get('line').springState);f.payload=clone(f.source.exportBodyRecords());}
+test('a body-record reload of a legacy-spring rope replays exactly like the uninterrupted world', async () => {
   const f = await fixture(); let r;
   try {
     assert.equal(f.service.reel('line', -20).ok, true);
@@ -78,15 +78,11 @@ test('legacy owner preserves loaded scalar replay and honest native refusal', as
     assert.ok(springState.lastTension > 0, 'legacy replay is under real earned spring tension');
     assert.ok(Math.hypot(f.entities[0].vel.x, f.entities[0].vel.z) > 0, 'legacy endpoints are moving');
     refresh(f);
-    // Preserve the baseline's honest native refusal and actual scalar-rebuild replay.
-    // No validator is weakened to claim a loaded native capability that baseline lacks.
+    // Load is one path: rebuild from entities, apply the records, and let combat reconcile the rope.
     const target = await createSg02DynamicBodyOwner({ publishTelemetry: false }); r = { target };
-    const contract = clone(f.payload.attachments.line);
-    assert.equal(target.adoptWorldSnapshot(f.payload, clone(f.entities), {
-      resolveAttachmentContract: () => contract,
-    }), false, 'loaded legacy scalar mirrors differ from f32 native state, so exact adoption remains refused');
-    target.rebuildWorldFromEntities(clone(f.entities));
-    assert.ok(target.createAttachment({ ...contract, attachmentId: 'line' }));
+    const contract = { ...f.semantic, attachmentId: 'line', ...f.service.physicsContract('line') };
+    target.rebuildWorldFromEntities(clone(f.entities), { bodyRecords: f.payload, bodyRecordsTick: 0, entityIdRemap: new Map([['1', 1], ['2', 2]]) });
+    assert.ok(target.createAttachment(clone(contract)));
     const trajectory = [];
     for (let i = 0; i < 12; i++) { f.source.step(1 / 60); r.target.step(1 / 60);
       assert.deepEqual(r.target.quantizedSnapshot(), f.source.quantizedSnapshot());
