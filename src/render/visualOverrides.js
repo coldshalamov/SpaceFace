@@ -12,7 +12,7 @@ import { isCeresShipbreakSection } from './ceresShipbreakVisuals.js';
 // Explicit authored identities fail closed. A load/build problem may leave an entity temporarily
 // absent and diagnostic, but it must never publish a visually unrelated procedural body first.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { buildKestrelHero } from './ships/kestrelHero.js';
 import { buildConcordPatrol } from './ships/concordPatrol.js';
 import { buildReaverPirate } from './ships/reaverPirate.js';
@@ -472,7 +472,7 @@ function standInMergedParts(record, primitives) {
       }
       const indexed = pieces.every((piece) => piece.index);
       const ready = indexed ? pieces : pieces.map((piece) => (piece.index ? piece.toNonIndexed() : piece));
-      const geometry = mergeGeometries(ready, false);
+      const geometry = mergeCompatibleGeometries(ready);
       for (const piece of new Set([...pieces, ...ready])) piece.dispose();
       if (!geometry) return refuseStandInMerge(record, 'merge-failed');
       geometry.computeBoundingSphere();

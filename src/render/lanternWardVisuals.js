@@ -3,7 +3,7 @@
 // canonical visual factory mounts them; its lifecycle owns their GPU resources.
 // No light, particle loop, inventory, physics or simulation clock lives here.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from './geometryMerge.js';
 import {
   LANTERN_WARD_ID, LANTERN_WARD_ASSET_VERSION, LANTERN_WARD_BODY_CONTRACTS,
 } from '../data/lanternWardLayout.js';
@@ -117,7 +117,7 @@ function batch(root, materials, prefix, detail = false) {
     },
     flush() {
       for (const [finish, parts] of bins) {
-        const g = parts.length === 1 ? parts[0] : mergeGeometries(parts, false);
+        const g = parts.length === 1 ? parts[0] : mergeCompatibleGeometries(parts);
         if (!g) throw new Error(`Lantern Ward cannot merge ${prefix}/${finish}`);
         if (parts.length > 1) for (const part of parts) part.dispose();
         markGeometry(g, `${prefix}_${finish}`);

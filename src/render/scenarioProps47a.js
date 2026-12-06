@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { installIllustratedSurface } from './illustratedSurface.js';
 import { createWorldStepper } from './worldFrame.js';
@@ -150,7 +150,7 @@ function mergeStaticMeshes(root, material, name, meshes) {
     castShadow = castShadow || mesh.castShadow;
     receiveShadow = receiveShadow || mesh.receiveShadow;
   }
-  const geometry = mergeGeometries(transformed, false);
+  const geometry = mergeCompatibleGeometries(transformed);
   for (const transformedGeometry of transformed) transformedGeometry.dispose();
   if (!geometry) throw new Error(`47-A static geometry merge failed for ${name}`);
   geometry.computeBoundingBox();

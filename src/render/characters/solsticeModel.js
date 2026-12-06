@@ -1,7 +1,7 @@
 // src/render/characters/solsticeModel.js — Authored 3D procedural character art for Solstice / SL-9.
 // Three.js hard-surface art, astronomical clockwork, gimbal rings, solar reflector petals, and focus prisms.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { SOLSTICE as C } from '../../data/solstice.js';
 
 const TAU = Math.PI * 2;
@@ -143,7 +143,7 @@ function buildAuraArcsGeometry(seed) {
     g.setAttribute('aData', new THREE.BufferAttribute(data, 4));
     parts.push(g);
   }
-  return mergeGeometries(parts);
+  return mergeCompatibleGeometries(parts);
 }
 
 function buildCore(root, m) {

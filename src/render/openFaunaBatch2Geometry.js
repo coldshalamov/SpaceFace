@@ -84,8 +84,10 @@ function makeBufferGeometry(positions, uvs, indices, name) {
   return finalizeOrganicGeometry(g, name);
 }
 
-/** Merge multiple indexed BufferGeometries into one draw-call-efficient geometry. */
-export function mergeGeometries(geos, name) {
+/** Merge multiple indexed BufferGeometries into one draw-call-efficient position/uv/index body.
+ * Local to the fauna builders (it strips every other attribute); layout-tolerant by design, so it
+ * is not the shared mergeCompatibleGeometries helper and does not touch THREE.mergeGeometries. */
+export function mergeFaunaGeometries(geos, name) {
   const positions = [];
   const uvs = [];
   const indices = [];
@@ -356,7 +358,7 @@ export function createPilgrimVertebraGeometry() {
     [0, 1.60, 3.0, 0.58, 0.50],
   ], { folds: 3, depth: 0.12, rings: 10, sides: 8 });
 
-  return mergeGeometries([centrum, portWing, starboardWing, dorsalCrest], 'Pilgrim_Vertebra_Body');
+  return mergeFaunaGeometries([centrum, portWing, starboardWing, dorsalCrest], 'Pilgrim_Vertebra_Body');
 }
 
 export function createPilgrimGanglionGeometry() {
@@ -387,7 +389,7 @@ export function createSutureMiteBodyGeometry() {
     folds: 6, depth: 0.16, rings: 10, sides: 14,
     asymFn: (x, y, z) => [x, y + 0.1 * Math.cos(x), z - 0.95],
   });
-  return mergeGeometries([thorax, abdomen], 'SutureMite_Carapace');
+  return mergeFaunaGeometries([thorax, abdomen], 'SutureMite_Carapace');
 }
 
 export function createSutureMiteLegsGeometry() {
@@ -404,7 +406,7 @@ export function createSutureMiteLegsGeometry() {
       ], { folds: 3, depth: 0.1, rings: 8, sides: 8 }));
     }
   }
-  return mergeGeometries(legs, 'SutureMite_Legs');
+  return mergeFaunaGeometries(legs, 'SutureMite_Legs');
 }
 
 export function createSutureMiteMandiblesGeometry() {
@@ -416,7 +418,7 @@ export function createSutureMiteMandiblesGeometry() {
       [side * 0.65, 0.05, 1.95, 0.16, 0.14],
     ], { folds: 3, depth: 0.12, rings: 9, sides: 8 }));
   }
-  return mergeGeometries(pair, 'SutureMite_Mandibles');
+  return mergeFaunaGeometries(pair, 'SutureMite_Mandibles');
 }
 
 export function createSutureMiteSpinneretsGeometry() {
@@ -428,7 +430,7 @@ export function createSutureMiteSpinneretsGeometry() {
       [side * 1.75, 0.05, -1.75, 0.16, 0.14],
     ], { folds: 4, depth: 0.14, rings: 8, sides: 8 }));
   }
-  return mergeGeometries(pair, 'SutureMite_Spinnerets');
+  return mergeFaunaGeometries(pair, 'SutureMite_Spinnerets');
 }
 
 export function createSutureMiteEyeGeometry() {
@@ -537,7 +539,7 @@ export function createSpindleMotherCalyxesGeometry() {
       [p.x * 0.96, p.y - 0.1, p.z * 0.96, 1.45 * p.scale, 1.3 * p.scale],
     ], { folds: 4, depth: 0.16, rings: 5, sides: 6 }));
   }
-  return mergeGeometries(calyxes, 'SpindleMother_Calyxes');
+  return mergeFaunaGeometries(calyxes, 'SpindleMother_Calyxes');
 }
 
 export function createSpindleMotherSacsGeometry() {
@@ -551,7 +553,7 @@ export function createSpindleMotherSacsGeometry() {
       [p.x * 1.26 + nx * 1.35, p.y + 0.65, p.z * 1.26 + nz * 1.35, 0.55 * p.scale, 0.5 * p.scale],
     ], { folds: 4, depth: 0.1, rings: 5, sides: 6 }));
   }
-  return mergeGeometries(sacs, 'SpindleMother_SporeSacs');
+  return mergeFaunaGeometries(sacs, 'SpindleMother_SporeSacs');
 }
 
 export function createSpindleMotherCrownGeometry() {
@@ -578,7 +580,7 @@ export function createSpindleMotherJuvenilesGeometry() {
       [ax + dirX * 1.3, ay + 0.3, az + 0.5, 0.35, 0.3],
     ], { folds: 4, depth: 0.14, rings: 8, sides: 8 }));
   }
-  return mergeGeometries(buds, 'SpindleMother_Juveniles');
+  return mergeFaunaGeometries(buds, 'SpindleMother_Juveniles');
 }
 
 // ── 5. Void Carrier (radius: 80, vessel-scale stratified buoyant hull, ~53 x 14 x 31) ────────
@@ -596,7 +598,7 @@ export function createVoidCarrierHullGeometry() {
     folds: 6, depth: 0.15, rings: 10, sides: 16,
     asymFn: (x, y, z) => [x, y + 4.4, z + 2.4],
   });
-  return mergeGeometries([lowerDeck, midDeck, topCrownDeck], 'VoidCarrier_StratifiedHull');
+  return mergeFaunaGeometries([lowerDeck, midDeck, topCrownDeck], 'VoidCarrier_StratifiedHull');
 }
 
 export function createVoidCarrierLayersGeometry() {
@@ -614,7 +616,7 @@ export function createVoidCarrierLayersGeometry() {
       [side * 19.5, 2.2, -4.5, 1.3, 0.6],
     ], { folds: 4, depth: 0.14, rings: 12, sides: 10 }));
   }
-  return mergeGeometries(ribs, 'VoidCarrier_CarrierLayers');
+  return mergeFaunaGeometries(ribs, 'VoidCarrier_CarrierLayers');
 }
 
 export function createVoidCarrierNodesGeometry() {
@@ -629,7 +631,7 @@ export function createVoidCarrierNodesGeometry() {
       }));
     }
   }
-  return mergeGeometries(pods, 'VoidCarrier_BroodNodes');
+  return mergeFaunaGeometries(pods, 'VoidCarrier_BroodNodes');
 }
 
 export function createVoidCarrierRelayGeometry() {
@@ -649,7 +651,7 @@ export function createVoidCarrierStreamersGeometry() {
       [side * 7.8, -2.4, -14.8, 0.45, 0.25],
     ], { folds: 3, depth: 0.15, rings: 10, sides: 8 }));
   }
-  return mergeGeometries(streamers, 'VoidCarrier_Streamers');
+  return mergeFaunaGeometries(streamers, 'VoidCarrier_Streamers');
 }
 
 // ── 6. Wake Eel (radius: 11, serpentine S-coil along +Z, bounds ~30.5 x 4.2 x 23.5) ─────────
@@ -684,7 +686,7 @@ export function createWakeEelBodyGeometry() {
     [-0.42, -0.34, 6.2, 0.86, 0.36],
     [-0.80, -0.18, 7.0, 0.32, 0.18],
   ], { folds: 3, depth: 0.1, rings: 8, sides: 8 });
-  return mergeGeometries([body, upperJaw, lowerJaw], 'WakeEel_Body');
+  return mergeFaunaGeometries([body, upperJaw, lowerJaw], 'WakeEel_Body');
 }
 
 export function createWakeEelFinsGeometry() {
@@ -712,7 +714,7 @@ export function createWakeEelFinsGeometry() {
     [-6.0, -0.08, -4.2, 0.78, 0.14],
     [-1.7, -0.06, -5.9, 0.34, 0.10],
   ], { folds: 3, depth: 0.16, rings: 24, sides: 8 });
-  return mergeGeometries([dorsalBlade, outerRibbon, innerRibbon], 'WakeEel_WakeFins');
+  return mergeFaunaGeometries([dorsalBlade, outerRibbon, innerRibbon], 'WakeEel_WakeFins');
 }
 
 export function createWakeEelGlowGeometry() {
@@ -733,7 +735,7 @@ export function createWakeEelGlowGeometry() {
       asymFn: (x, y, z) => [x + sx, y + sy + 1.78, z + sz],
     }));
   }
-  return mergeGeometries(nodes, 'WakeEel_SignalChain');
+  return mergeFaunaGeometries(nodes, 'WakeEel_SignalChain');
 }
 
 // ── 7. Cold Bell (radius: 20, tilted thick-walled bell + ribs + clapper, ~28 x 13.5 x 17) ────
@@ -792,7 +794,7 @@ export function createColdBellRibsGeometry() {
     ];
     ribs.push(createFoldedLobe(pts, { folds: 3, depth: 0.12, rings: 10, sides: 8 }));
   }
-  return mergeGeometries(ribs, 'ColdBell_Ribs');
+  return mergeFaunaGeometries(ribs, 'ColdBell_Ribs');
 }
 
 export function createColdBellClapperGeometry() {
@@ -806,7 +808,7 @@ export function createColdBellClapperGeometry() {
     folds: 5, depth: 0.15, rings: 10, sides: 12,
     asymFn: (x, y, z) => [x, y - 7.3, z],
   });
-  const g = mergeGeometries([stem, bulb], 'ColdBell_PiezoClapper');
+  const g = mergeFaunaGeometries([stem, bulb], 'ColdBell_PiezoClapper');
   g.rotateX(BELL_TILT_X);
   return g;
 }

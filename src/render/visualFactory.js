@@ -46,7 +46,8 @@ import { buildRubricVisual } from './characters/rubricModel.js';
 import { buildRuckusVisual } from './characters/ruckusModel.js';
 import { buildRuudVisual } from './characters/ruudModel.js';
 import { modelTruthMountFractions } from '../data/modelTruth.js';
-import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
 import { getReadyRockFamilies, rockFamilyFor, ROCK_FAMILY_TINT_MIX, ROCK_FAMILY_EMISSIVE_LIFT } from './rockFamilyLibrary.js';
 import { installTriplanarRock, ROCK_TRIPLANAR_FLAT } from './rockTriplanar.js';
@@ -1168,7 +1169,7 @@ export function weaponCoolingFinGeometry(isBeam, count = 3) {
         if (isBeam) parts.push(source.clone().translate(-0.1 - i * 0.12, 0.18, 0));
         else for (const sign of [1, -1]) parts.push(source.clone().translate(i * 0.14, sign * 0.17, 0));
       }
-      const geometry = mergeGeometries(parts, false);
+      const geometry = mergeCompatibleGeometries(parts);
       if (!geometry) throw new Error('Unable to merge weapon cooling fins');
       return geometry;
     } finally {
@@ -3999,7 +4000,7 @@ function buildCreditChip(e) {
         new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot),
         new THREE.Vector3(scale, scale, scale)),
     ));
-    const merged = mergeGeometries(parts, false);
+    const merged = mergeCompatibleGeometries(parts);
     source.dispose();
     for (const part of parts) part.dispose();
     if (!merged) throw new Error('credit chip stack geometry could not be merged');
@@ -4102,7 +4103,7 @@ function buildSwarmRepairCell(e) {
   };
   // The static barrel/lid and clamp bands each share one material and move as one body.
   const mergeRepairPieces = (parts) => {
-    const merged = mergeGeometries(parts, false);
+    const merged = mergeCompatibleGeometries(parts);
     for (const part of parts) part.dispose();
     if (!merged) throw new Error('repair cell geometry could not be merged');
     return merged;
@@ -4193,7 +4194,7 @@ function buildPowerChargeCell(e) {
       strut.translate(Math.cos(a) * 0.48, -0.01, Math.sin(a) * 0.48);
       parts.push(strut);
     }
-    const merged = mergeGeometries(parts, false);
+    const merged = mergeCompatibleGeometries(parts);
     for (const part of parts) part.dispose();
     if (!merged) throw new Error('power charge housing geometry could not be merged');
     return merged;
@@ -4214,7 +4215,7 @@ function buildPowerChargeCell(e) {
       geo.dispose();
       return flat;
     });
-    const merged = mergeGeometries(parts, false);
+    const merged = mergeCompatibleGeometries(parts);
     for (const part of parts) part.dispose();
     if (!merged) throw new Error('power charge core geometry could not be merged');
     merged.computeBoundingSphere();
@@ -4267,7 +4268,7 @@ function swarmDropCartridgeGeometry() {
   const lens = new THREE.CylinderGeometry(0.42, 0.42, 0.08, 18, 1, false).translate(0, 0.22, 0);
   const clampL = new THREE.BoxGeometry(0.16, 0.34, 0.62).translate(-0.61, 0, 0);
   const clampR = new THREE.BoxGeometry(0.16, 0.34, 0.62).translate(0.61, 0, 0);
-  return mergeGeometries([slab, lens, clampL, clampR], true);
+  return mergeCompatibleGeometries([slab, lens, clampL, clampR], { useGroups: true });
 }
 
 function buildSwarmDrop(e) {
@@ -6097,7 +6098,7 @@ function buildDrone(e) {
       parts.push(new THREE.CylinderGeometry(0.08, 0.08, 0.9, 6).rotateZ(Math.PI / 2).translate(0, 0, sgn * 0.5));
     }
     const flat = parts.map((part) => (part.index ? part.toNonIndexed() : part));
-    return mergeGeometries(flat, false) || flat[0];
+    return mergeCompatibleGeometries(flat) || flat[0];
   }), hullMaterial(pal));
   core.scale.setScalar(R); g.add(core);
   const glow = new THREE.Mesh(getGeometry('drone:glow', () => new THREE.SphereGeometry(0.22, 8, 6)), emissiveMaterial(pal.accent, 2.2));
@@ -6426,7 +6427,7 @@ function consolidateWreckDrawCalls(group) {
       cloned.applyMatrix4(mesh.matrix);
       geos.push(cloned);
     }
-    const merged = mergeGeometries(geos, false);
+    const merged = mergeCompatibleGeometries(geos);
     for (const geo of geos) geo.dispose();
     if (!merged) {
       for (const mesh of meshes) group.add(mesh);
@@ -6487,7 +6488,7 @@ function buildMine(e) {
       const a = i * Math.PI * 2 / 3 + Math.PI / 6;
       return source.clone().translate(Math.cos(a) * 0.30, -0.30, Math.sin(a) * 0.30);
     });
-    const result = mergeGeometries(parts, false);
+    const result = mergeCompatibleGeometries(parts);
     source.dispose();
     for (const part of parts) part.dispose();
     if (!result) throw new Error('mine anchor spike geometry could not be merged');
@@ -6511,7 +6512,7 @@ function buildMine(e) {
       const a = i * Math.PI / 4;
       return source.clone().rotateY(-a).translate(Math.cos(a) * 0.478, -0.02, Math.sin(a) * 0.478);
     });
-    const result = mergeGeometries(parts, false);
+    const result = mergeCompatibleGeometries(parts);
     source.dispose();
     for (const part of parts) part.dispose();
     if (!result) throw new Error('mine ring stud geometry could not be merged');
@@ -6554,10 +6555,10 @@ function buildMine(e) {
   g.add(lens);
 
   // Whip aerials off the deck — proximity sensor rods; static hardware, not part of the sweep.
-  const whipGeo = getGeometry('mine:whip-aerial', () => mergeGeometries([
+  const whipGeo = getGeometry('mine:whip-aerial', () => mergeCompatibleGeometries([
     new THREE.CylinderGeometry(0.012, 0.02, 0.5, 6).translate(0, 0.25, 0),
     new THREE.SphereGeometry(0.032, 8, 6).translate(0, 0.51, 0),
-  ], false));
+  ]));
   const whipSpecs = [
     { a: -Math.PI * 0.28, tilt: -0.26 },
     { a: Math.PI * 0.72, tilt: 0.32 },
@@ -6582,15 +6583,15 @@ function buildMine(e) {
 
   // Sensor crown: instrument paddles riding the track, horn pickups outboard. Names + orbit
   // radii are the pinned contract updateRuntimeState sweeps each frame.
-  const vaneGeometry = getGeometry('mine:sensor-vane-v2', () => mergeGeometries([
+  const vaneGeometry = getGeometry('mine:sensor-vane-v2', () => mergeCompatibleGeometries([
     new THREE.BoxGeometry(0.42, 0.055, 0.13),
     new THREE.CylinderGeometry(0.055, 0.055, 0.10, 8).translate(-0.24, 0.02, 0),
     new THREE.BoxGeometry(0.10, 0.08, 0.15).translate(0.20, 0.01, 0),
-  ], false));
-  const tipGeometry = getGeometry('mine:prox-horn', () => mergeGeometries([
+  ]));
+  const tipGeometry = getGeometry('mine:prox-horn', () => mergeCompatibleGeometries([
     new THREE.CylinderGeometry(0.028, 0.036, 0.14, 6).translate(-0.10, 0.0, 0),
     new THREE.ConeGeometry(0.075, 0.18, 8).rotateZ(-Math.PI / 2).translate(0.04, 0.0, 0),
-  ], false));
+  ]));
   for (let i = 0; i < 4; i++) {
     const angle = i * Math.PI / 2;
     const vane = new THREE.Mesh(vaneGeometry, casing);
@@ -6686,10 +6687,10 @@ function buildVectorMine(e) {
   g.add(gimbalB);
   // Deployed keel + foot: the body visibly sits on something, not floating jewelry.
   const keel = new THREE.Mesh(
-    getGeometry('vmine:keel', () => mergeGeometries([
+    getGeometry('vmine:keel', () => mergeCompatibleGeometries([
       new THREE.CylinderGeometry(0.10, 0.14, 0.16, 8).translate(0, -0.30, 0),
       new THREE.CylinderGeometry(0.22, 0.24, 0.05, 8).translate(0, -0.40, 0),
-    ], false)),
+    ])),
     shell,
   );
   keel.name = 'VectorMineKeel';
@@ -6697,11 +6698,11 @@ function buildVectorMine(e) {
   // Emitter arms carry material groups: the blade + root boss stay machined shell while only the
   // nozzle cone takes the armed/safe emitter material — the field lights the tips, not a glowing
   // pinwheel.
-  const finGeo = getGeometry('vmine:emitter-v2', () => mergeGeometries([
+  const finGeo = getGeometry('vmine:emitter-v2', () => mergeCompatibleGeometries([
     new THREE.BoxGeometry(0.38, 0.07, 0.15),
     new THREE.CylinderGeometry(0.055, 0.07, 0.11, 6).rotateZ(Math.PI / 2).translate(-0.22, 0, 0),
     new THREE.ConeGeometry(0.065, 0.15, 6).rotateZ(-Math.PI / 2).translate(0.235, 0, 0),
-  ], true));
+  ], { useGroups: true }));
   const emitters = [];
   for (let i = 0; i < 4; i++) {
     const angle = i * Math.PI / 2;
@@ -7601,7 +7602,7 @@ function volatileContainmentGeometry(lamp) {
       if (i === 2 || i === parts.length - 1) warningRanges.push([offset, offset + count]);
       offset += count;
     }
-    const merged = mergeGeometries(parts, false);
+    const merged = mergeCompatibleGeometries(parts);
     for (const part of parts) part.dispose();
     merged.userData.warningRanges = warningRanges;
     return merged;

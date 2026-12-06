@@ -1,7 +1,7 @@
 // Authored SV-3 geometry and choreography. This IS the production asset, not a placeholder.
 // Manufacture, negative space and rigid-joint animation; no textures, downloads or sim writes.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { VESPER as C } from '../../data/vesper.js';
 const TAU = Math.PI * 2, sat = x => Math.max(0, Math.min(1, x));
 const ease = x => { x = sat(x); return x * x * (3 - 2 * x); };
@@ -46,7 +46,7 @@ function bake(group) {
     original.add(child.geometry); child.castShadow = false; group.remove(child);
   }
   for (const [mat, pieces] of buckets) {
-    const combined = mergeGeometries(pieces, false); if (!combined) throw new Error('SV-3 geometry schema mismatch');
+    const combined = mergeCompatibleGeometries(pieces); if (!combined) throw new Error('SV-3 geometry schema mismatch');
     add(group, combined, mat, `${group.name}:${mat.name}`); pieces.forEach(g => g.dispose());
   }
   original.forEach(g => g.dispose());

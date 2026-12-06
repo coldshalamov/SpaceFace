@@ -32,7 +32,7 @@
 // the object into a light source.
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from '../sharedMaterialRoles.js';
 
 export const FRAGMENT_FAMILY = Object.freeze({
@@ -898,7 +898,7 @@ export const PICKUP_ROLE_SILHOUETTE = Object.freeze({
 /** Merge authored primitives into one non-indexed, flat-normal, unit-fit geometry. */
 function mergeRoleParts(parts, unitRadius = 1) {
   const flatParts = parts.map((part) => (part.index ? part.toNonIndexed() : part));
-  const merged = mergeGeometries(flatParts, false);
+  const merged = mergeCompatibleGeometries(flatParts);
   for (const g of parts) g.dispose();
   for (const g of flatParts) if (!parts.includes(g)) g.dispose();
   merged.computeVertexNormals();

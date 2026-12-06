@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../data/foundryHall.js';
 import { SWARM_FLOOR_WALL_GUN_RISE_S } from '../data/swarmFloor.js';
@@ -105,7 +105,7 @@ function makeHardware(deviceId) {
   }
 
   const geometries = groups.map(parts => {
-    const geometry = mergeGeometries(parts, false);
+    const geometry = mergeCompatibleGeometries(parts);
     for (const part of parts) part.dispose();
     return shared(geometry);
   });

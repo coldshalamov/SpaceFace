@@ -13,7 +13,7 @@
 // and a cause line under it. Cause is a SHAPE, never colour alone: one line, two lines (the hand
 // is known) or a broken line (cause unlogged). Colour only reinforces it.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { requestRubricSkins, rubricSkinRow } from '../rubricSkinLibrary.js';
 
 const TAU = Math.PI * 2;
@@ -100,7 +100,7 @@ function mergeStatic(group, keep = []) {
   }
   for (const child of gone) { child.castShadow = false; group.remove(child); child.geometry.dispose(); }
   for (const { material, shadow, parts } of buckets.values()) {
-    const merged = mergeGeometries(parts, false);
+    const merged = mergeCompatibleGeometries(parts);
     parts.forEach(g => g.dispose());
     if (!merged) throw new Error('RUBRIC static merge: attribute mismatch');
     const mesh = new THREE.Mesh(merged, material); mesh.name = `${material.name}_static`; mesh.castShadow = shadow; mesh.receiveShadow = true; group.add(mesh);

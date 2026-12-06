@@ -63,7 +63,7 @@
 //
 // No scene access, no renderer, no randomness: the probe table is fixed.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from '../geometryMerge.js';
 
 export const PROBE_HULL_FRACTIONS = Object.freeze([1, 0.6, 0.3, 0.1]);
 export const PROBE_SPEEDS = Object.freeze([0, 60, 135]);
@@ -744,7 +744,7 @@ export function mergeStaticParts(parts, options = {}) {
     if (members.length < 2) { out.push(members[0]); continue; }
     const baked = members.map(bakeGeometry);
     let merged = null;
-    try { merged = mergeGeometries(baked, false); } catch (_) { merged = null; }
+    try { merged = mergeCompatibleGeometries(baked); } catch (_) { merged = null; }
     // Load-time proof that the merged body is the separate leaves: every vertex of every
     // attribute where its leaf put it, and every leaf's triangles. A merge that does not hold
     // keeps the leaves separate (correct, one draw per leaf) and is counted.

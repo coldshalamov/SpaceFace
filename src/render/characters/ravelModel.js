@@ -1,7 +1,7 @@
 // Original authored-native alien mechanism. This is the primary asset, not a missing-GLB
 // fallback. The same mesh and choreography are used by visualFactory and the playable bench.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { RAVEL as C } from '../../data/ravel.js';
 const TAU=Math.PI*2, sat=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{x=sat(x);return x*x*(3-2*x);};
@@ -32,7 +32,7 @@ function rigid(group){
   const g=child.geometry.index?child.geometry.toNonIndexed():child.geometry.clone();g.applyMatrix4(child.matrix);g.clearGroups();
   if(!g.attributes.uv)g.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count*2),2));
   if(!byMat.has(child.material))byMat.set(child.material,[]);byMat.get(child.material).push(g);old.add(child.geometry);child.castShadow=false;group.remove(child);}
- for(const [m,gs]of byMat){const g=mergeGeometries(gs,false);if(!g)throw new Error('RAVEL rigid geometry schema mismatch');add(group,g,m,`${group.name}:${m.name}`);gs.forEach(g=>g.dispose());}old.forEach(g=>g.dispose());
+ for(const [m,gs]of byMat){const g=mergeCompatibleGeometries(gs);if(!g)throw new Error('RAVEL rigid geometry schema mismatch');add(group,g,m,`${group.name}:${m.name}`);gs.forEach(g=>g.dispose());}old.forEach(g=>g.dispose());
 }
 function forceMaterial(mode){return new THREE.ShaderMaterial({name:`RAVEL_force_${mode}`,transparent:true,depthWrite:false,side:THREE.DoubleSide,
  uniforms:{uTime:{value:0},uPower:{value:.4},uQuiet:{value:0},uRadius:{value:1},uOpacity:{value:1},uCast:{value:mode==='wave'?1:0}},

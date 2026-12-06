@@ -2,7 +2,7 @@
 // flyable hull. All topology, rigid parts, choreography and force surfaces live here.
 // Used unchanged by visualFactory and the review bench. No textures, loads or sim writes.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { MORROW } from '../../data/morrow.js';
 
 const TAU = Math.PI * 2;
@@ -69,7 +69,7 @@ function bakeRigid(group) {
     oldGeometries.add(child.geometry); child.castShadow = false; group.remove(child);
   }
   for (const [material, geometries] of buckets) {
-    const merged = mergeGeometries(geometries, false);
+    const merged = mergeCompatibleGeometries(geometries);
     if (!merged) throw new Error('Morrow rigid mesh schema mismatch');
     mesh(group, merged, material, `${group.name}:${material.name || 'finish'}`);
     for (const g of geometries) g.dispose();

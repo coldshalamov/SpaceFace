@@ -10,7 +10,7 @@
 // environment are the SAME ones the flight world uses, and real geometry means real normals — so
 // lighting does the depth work that no amount of 2D hand-painting can fake.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -761,7 +761,7 @@ export function makeOreClusterGeo(variant = 0) {
   }
   // mergeGeometries refuses mixed indexed/non-indexed inputs (cones are indexed, the crust is
   // not) — normalize everything to non-indexed first.
-  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)), false);
+  return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 // Pocket of pressurized vapor: three hash-displaced lobes merged into one churning mass.
@@ -787,7 +787,7 @@ export function makeGasVaporGeo() {
     geo.translate(L.p[0], L.p[1], L.p[2]);
     return geo;
   });
-  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)), false);
+  return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 // Jagged crack strips that lie on a block face (z≈0): the "this cell is unstable" fissure language.
@@ -909,7 +909,7 @@ export function makeMetalVeinGeo(variant = 0) {
       0.10 + rnd(i, 11) * 0.05);
     parts.push(chip);
   }
-  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)), false);
+  return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 // ICE (law §3.5 "pale glassy blue, the one cold material"). Inclusion shape is intersecting flat
@@ -939,7 +939,7 @@ export function makeIceSheenGeo(variant = 0) {
     sh.translate((rnd(i, 13) - 0.5) * 0.5, (rnd(i, 14) - 0.5) * 0.5, 0.05 + rnd(i, 15) * 0.05);
     parts.push(sh);
   }
-  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)), false);
+  return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 // DEEP EXOTIC (law §3.5 "obviously-not-normal violet lattice; the visible prize"). The inclusion is
@@ -972,7 +972,7 @@ export function makeExoticLatticeGeo(variant = 0) {
     node.translate(verts[i][0], verts[i][1], verts[i][2]);
     parts.push(node);
   }
-  const cage = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)), false);
+  const cage = mergeCompatibleGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)));
   cage.rotateX(0.62 + (variant % 2) * 0.28);
   cage.rotateY(0.44 + variant * 0.51);
   cage.rotateZ(variant * 0.37);
@@ -981,7 +981,7 @@ export function makeExoticLatticeGeo(variant = 0) {
   const crust = new THREE.DodecahedronGeometry(0.32, 0);
   crust.scale(1.0, 0.9, 0.24);
   crust.translate(0, 0, 0.03);
-  return mergeGeometries([cage, crust].map((p) => (p.index ? p.toNonIndexed() : p)), false);
+  return mergeCompatibleGeometries([cage, crust].map((p) => (p.index ? p.toNonIndexed() : p)));
 }
 
 // GAS POCKET — the BLOCK ITSELF is cracked (law §3.5 / playfield §5.5), so the identity is a set of
@@ -1009,7 +1009,7 @@ export function makeRadialCrackGeos() {
       // pocket reads as a smudge in the middle of an ordinary block instead of a cracked one.
       parts.push(ridgeAlong(pts, 0.028 + hash2(v, i) * 0.012, 0.055));
     }
-    geos.push(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)), false));
+    geos.push(mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))));
   }
   return geos;
 }
@@ -1023,7 +1023,7 @@ export function makeGasCoreGeo() {
   cone.translate(0, 0, -0.12);
   const floor = new THREE.CircleGeometry(0.055, 8);
   floor.translate(0, 0, -0.12);
-  return mergeGeometries([cone, floor].map((gg) => (gg.index ? gg.toNonIndexed() : gg)), false);
+  return mergeCompatibleGeometries([cone, floor].map((gg) => (gg.index ? gg.toNonIndexed() : gg)));
 }
 
 // VENTED POCKET (law §3.5, D2 permanence): once a pocket blows, its cell is gone from the sim, so
@@ -1043,7 +1043,7 @@ export function makeVentedScarGeo() {
       parts.push(shard);
     }
   }
-  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)), false);
+  return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 // DENSE BASALT's surface pattern (law §3.5 "clearly darker, heavy, banded — reads structural").
@@ -1061,7 +1061,7 @@ export function makeBasaltBandGeo(variant = 0) {
     ledge.translate((rnd(i, 5) - 0.5) * 0.05, y, 0.024);
     parts.push(ledge);
   }
-  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)), false);
+  return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 // THE MK LOCK STAMP (law §5 "an engraved MK2 stamp fades in on the cell face"; playfield §5.5 "a
@@ -1132,7 +1132,7 @@ export function makeVaporPuffGeo(variant = 0) {
     );
     return geo;
   });
-  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)), false);
+  return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 // A SCORCH PLATE for the rover's flank — law §5 "a visible scar/chip on the rover". Not a decal
@@ -1157,7 +1157,7 @@ export function makeScorchPlateGeo(variant = 0) {
   lip.rotateZ(0.24);
   lip.translate(-0.1, 0.22, 0.035);
   parts.push(lip);
-  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)), false);
+  return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 // THE COURIER POD (law §5 "pod visibly slides up the shaft, clears the surface"). A stubby freight
@@ -1185,7 +1185,7 @@ export function makeCourierPodGeo() {
   const skirt = new THREE.CylinderGeometry(0.11, 0.13, 0.08, 12, 1);
   skirt.translate(0, -0.27, 0);
   parts.push(skirt);
-  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)), false);
+  return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 // ---------------------------------------------------------------- rover construction helpers
@@ -1556,7 +1556,7 @@ export function makeFlowDotGeo() {
   dome.rotateX(Math.PI / 2);
   dome.translate(0, 0, 0.015);
   parts.push(dome);
-  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)), false);
+  return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 /**
@@ -1579,7 +1579,7 @@ export function makeJunctionNodeGeo() {
     bolt.translate(Math.cos(a) * 0.082, Math.sin(a) * 0.082, 0.045);
     parts.push(bolt);
   }
-  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)), false);
+  return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 /**

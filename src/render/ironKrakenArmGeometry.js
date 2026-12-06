@@ -1,7 +1,7 @@
 // Mechanical arm hardware reconstructed from the owner's octopus reference.
 // All pieces are reusable geometry batches. The caller owns instancing, materials and pose.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from './geometryMerge.js';
 
 const Y = new THREE.Vector3(0,1,0), Z = new THREE.Vector3(0,0,1);
 
@@ -149,8 +149,8 @@ export function buildIronKrakenArmGeometry({shared,detail='full'}={}) {
   for(const [key,geometryParts] of Object.entries(parts)) {
     const name=`arm_${key}${distant?'_distant':''}`;
     if(!geometryParts.length) {
-      // A complete empty buffer is safe for the same instancing/cache interface. Do not call
-      // mergeGeometries([]), which cannot infer attributes and would reject the hidden family.
+      // A complete empty buffer is safe for the same instancing/cache interface. Do not merge an
+      // empty list, which cannot infer attributes and would reject the hidden family.
       const geometry=new THREE.BufferGeometry();
       geometry.setAttribute('position',new THREE.Float32BufferAttribute([],3));
       geometry.setAttribute('normal',new THREE.Float32BufferAttribute([],3));
@@ -162,7 +162,7 @@ export function buildIronKrakenArmGeometry({shared,detail='full'}={}) {
       const flat=geometry.index?geometry.toNonIndexed():geometry;
       if(flat!==geometry)geometry.dispose();flat.clearGroups();return flat;
     });
-    const geometry=mergeGeometries(flattened,false);
+    const geometry=mergeCompatibleGeometries(flattened);
     for(const part of flattened)part.dispose();
     if(!geometry)throw new Error(`Iron Kraken arm geometry merge failed: ${key}`);
     geometry.computeBoundingBox();geometry.computeBoundingSphere();

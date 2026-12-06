@@ -1,7 +1,7 @@
 // Original, articulated hard-surface character art. This is the authored asset, not a fallback.
 // No external media, textures, fetch, timers, random calls, billboards, or sim mutations.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { BRACKET as C } from '../../data/bracket.js';
 const TAU = Math.PI * 2;
 const sat = n => Math.max(0, Math.min(1, n));
@@ -52,7 +52,7 @@ function batch(g) {
     buckets.get(mesh.material).push(geometry); mesh.castShadow = false; mesh.geometry.dispose(); g.remove(mesh);
   }
   for (const [material, geos] of buckets) {
-    const geometry = mergeGeometries(geos, false);
+    const geometry = mergeCompatibleGeometries(geos);
     for (const source of geos) source.dispose();
     if (!geometry) throw new Error('BRACKET static geometry merge failed');
     add(g, geometry, material, `${g.name}_${material.name}`);

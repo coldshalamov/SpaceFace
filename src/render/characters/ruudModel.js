@@ -1,7 +1,7 @@
 // HOOK-LEFT. The suit has a cold face and no features. The fin's root is the only cherry.
 // A cooled umbilical follows physical attachment points. No plate font, canvas, or blood.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { RUUD as C } from '../../data/ruud.js';
 
 const FOUND = 0x8c5a28, HEAT = 0xff7a32, VERD = 0x3e6b58, SLATE = 0x2a3138, RUBBER = 0x343d46, FROST = 0xc5e4ea;
@@ -61,7 +61,7 @@ function bake(group) {
     group.remove(child);
   }
   for (const [mat, pieces] of buckets) {
-    const combined = mergeGeometries(pieces, false);
+    const combined = mergeCompatibleGeometries(pieces);
     if (!combined) throw new Error('HOOK-LEFT geometry schema mismatch');
     add(group, combined, mat, `${group.name}:${mat.name}`);
     pieces.forEach(g => g.dispose());

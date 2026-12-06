@@ -67,7 +67,7 @@ import { handedFinPlacement, mirroredFinNode, mirroredFinPrimitive, oneSidedFinR
 import { fitLegacyMultiroleFins } from './modularMultiroleFinPlacement.js';
 import { fitLegacyMultiroleCockpit } from './modularMultiroleCockpitPlacement.js';
 import { attachSwarmSpecialistVisual } from './swarmSpecialistVisuals.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { detachPackageTexture, isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu, LIVE_PACKAGE_CPU_PAYLOAD } from './packageCpuDetach.js';
 import { textureGpuResident } from './startupGpuResidency.js';
 import { FACTION_PALETTES, TEAM_FALLBACK_PALETTES, paintDecalForPersonality } from '../data/palettes.js';
@@ -16340,7 +16340,7 @@ function compositionPrimitives(record) {
     });
     const normalized = normalizeStaticBatchGeometries(geometries);
     if (tier1Geometry) tier1Geometry.countGeometryNormalization(geometries.length, 'composition-batch');
-    const merged = canMergeStaticBatchGeometries(normalized) ? mergeGeometries(normalized, false) : null;
+    const merged = mergeCompatibleGeometries(normalized);
     if (tier1Geometry && merged) tier1Geometry.countGeometryMerge(normalized.length, 'composition-batch');
     for (const geometry of normalized) {
       if (geometry && typeof geometry.dispose === 'function') {
@@ -16677,7 +16677,7 @@ function* flushStaticBatchGroupSteps(parent, bindings, buckets, options = {}) {
     const tier1Geometry = tier1CausalCounters();
     const normalized = normalizeStaticBatchGeometries(geometries, options);
     if (tier1Geometry) tier1Geometry.countGeometryNormalization(geometries.length, 'static-batch-group');
-    let merged = canMergeStaticBatchGeometries(normalized) ? mergeGeometries(normalized, true) : null;
+    let merged = mergeCompatibleGeometries(normalized, { useGroups: true });
     if (tier1Geometry && merged) tier1Geometry.countGeometryMerge(normalized.length, 'static-batch-group');
     for (const geometry of normalized) {
       // Bucket geometries are shared cache entries now â€” disposing one steals the resident
@@ -16729,7 +16729,7 @@ export function* buildStaticBatchGeometrySteps(bucket, options = {}) {
   }
   const geometries = normalizeStaticBatchGeometries(cloned, options);
   if (tier1Geometry) tier1Geometry.countGeometryNormalization(geometries.length, 'static-batch');
-  let merged = canMergeStaticBatchGeometries(geometries) ? mergeGeometries(geometries, false) : null;
+  let merged = mergeCompatibleGeometries(geometries);
   if (tier1Geometry && merged) tier1Geometry.countGeometryMerge(geometries.length, 'static-batch');
   for (const geometry of geometries) {
     if (geometry && typeof geometry.dispose === 'function') {
@@ -16896,23 +16896,9 @@ function normalizedAttributeComponent(attr, index, component) {
   return value;
 }
 
-function canMergeStaticBatchGeometries(geometries) {
-  if (!geometries || geometries.length === 0) return false;
-  const first = geometries[0];
-  if (!first) return false;
-  const indexed = !!first.index;
-  const names = Object.keys(first.attributes || {}).sort();
-  const specs = new Map(names.map((name) => [name, attributeSpec(first.getAttribute(name))]));
-  for (const geometry of geometries) {
-    if (!geometry || !!geometry.index !== indexed) return false;
-    const nextNames = Object.keys(geometry.attributes || {}).sort();
-    if (nextNames.length !== names.length || nextNames.some((name, index) => name !== names[index])) return false;
-    for (const name of names) {
-      if (!sameAttributeSpec(specs.get(name), attributeSpec(geometry.getAttribute(name)))) return false;
-    }
-  }
-  return true;
-}
+// Attribute-layout mismatch is decided by mergeCompatibleGeometries (geometryMerge.js), the one
+// guard every merge in src/render shares; the spec helpers below stay for the reconciliation that
+// fills conflicting attributes before it.
 
 function attributeArray(attr) {
   return attr && (attr.array || (attr.data && attr.data.array)) || null;

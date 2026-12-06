@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from './geometryMerge.js';
 
 const BATCH_SPECS = Object.freeze([
   Object.freeze({ materialName: 'Spindle_Black_Clamp', batchName: 'Spindle_Clamp_Batch' }),
@@ -127,7 +127,7 @@ function mergeOpaqueMeshes(root, meshes, batchName, { disposeSourceGeometry = tr
     transformed.push(geometry);
   }
   const reconciled = reconcileMergeAttributes(transformed);
-  const geometry = mergeGeometries(reconciled, false);
+  const geometry = mergeCompatibleGeometries(reconciled);
   for (const transformedGeometry of transformed) transformedGeometry.dispose();
   if (!geometry) throw new Error(`scenario prop batch failed for ${batchName}`);
   geometry.computeBoundingBox();

@@ -37,7 +37,7 @@
 // flashReduce caps emissive pulses to a steady glow.
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { recordMountedRootForUnreadyScan } from './bloom.js';
 import { CRUSHER_CYCLE, crusherPhase, SHUTTER_CYCLE, shutterPhase } from '../data/arenaModuleLibrary.js';
 import { CINDER_ARENA_ID, stepCinderMachinery } from '../systems/cinderSluiceArena.js';
@@ -142,7 +142,7 @@ function buildRadialFinGeometry(boxGeo) {
     const tip = boxGeo.clone().scale(0.18, 0.28, 0.20).translate(1.02, 0, 0).rotateZ(a);
     pieces.push(arm, tip);
   }
-  const merged = mergeGeometries(pieces);
+  const merged = mergeCompatibleGeometries(pieces);
   for (const p of pieces) p.dispose();
   merged.name = 'sf-law-radial-fins';
   return merged;
@@ -158,7 +158,7 @@ function buildVeinRootGeometry(boxGeo) {
     const fork = boxGeo.clone().scale(0.28, 0.07, 0.06).translate(0.92, 0.10, 0).rotateZ(a + 0.22);
     pieces.push(root, fork);
   }
-  const merged = mergeGeometries(pieces);
+  const merged = mergeCompatibleGeometries(pieces);
   for (const p of pieces) p.dispose();
   merged.name = 'sf-law-vein-roots';
   return merged;
@@ -172,7 +172,7 @@ function buildCurbPadGeometry(boxGeo) {
     const pad = boxGeo.clone().scale(0.14, 0.34, 0.11).translate(0.98, 0, 0).rotateZ(a);
     pieces.push(pad);
   }
-  const merged = mergeGeometries(pieces);
+  const merged = mergeCompatibleGeometries(pieces);
   for (const p of pieces) p.dispose();
   merged.name = 'sf-law-curb-pads';
   return merged;
@@ -258,7 +258,7 @@ function crusherJawGeometry(boxGeo) {
   for (const z of [-0.36, -0.12, 0.12, 0.36]) {
     pieces.push(boxGeo.clone().scale(0.38, 0.58, 0.095).translate(0.62, 0.02, z));
   }
-  _crusherJaw = mergeGeometries(pieces);
+  _crusherJaw = mergeCompatibleGeometries(pieces);
   for (const piece of pieces) piece.dispose();
   _crusherJaw.userData.spacefaceSharedAsset = true;
   _crusherJaw.name = 'sf-law-crusher-jaw';
@@ -518,7 +518,7 @@ function millGrindTeethGeometry(boxGeo) {
       .translate(Math.cos(angle) * 7.5, 0, Math.sin(angle) * 7.5));
   }
   // A wheel submits its rim as one mesh and reuses it across installs.
-  _millGrindTeeth = mergeGeometries(teeth);
+  _millGrindTeeth = mergeCompatibleGeometries(teeth);
   _millGrindTeeth.userData.spacefaceSharedAsset = true;
   return _millGrindTeeth;
 }

@@ -17,7 +17,7 @@
 // that want the same coupling put their SOCKET_* emitter inside the articulating node the same
 // way.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { addSocket } from '../ships/shipKit.js';
 import { getEngineProfileBase, resolveEngineProfileId } from '../vfxProfiles.js';
 import { retroProfileFor } from './retroProfiles.js';
@@ -92,7 +92,7 @@ export function sharedRetroIdleHotMaterial(mesh) {
 }
 
 function merged(parts) {
-  const geometry = mergeGeometries(parts, false);
+  const geometry = mergeCompatibleGeometries(parts);
   for (const part of parts) part.dispose();
   return geometry;
 }
