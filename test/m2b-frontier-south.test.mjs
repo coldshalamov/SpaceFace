@@ -1,4 +1,5 @@
-// Focused contract for M2b SOUTH/EAST frontier cluster (additive, self-contained).
+// Contract for the M2b SOUTH/EAST frontier region: the region file exports sector data only —
+// no cluster records, no vocabulary mirrors. Sector/anchor/zone/origin shape is pinned here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,43 +7,36 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 import {
-  SOUTH_CLUSTER,
   SOUTH_SECTOR_IDS,
   SOUTH_ORIGINS,
-  SOUTH_ORIGIN_CELLS,
   SOUTH_SECTORS,
   SOUTH_ANCHORS,
   SOUTH_ZONES,
-  SOUTH_GATE_DESCRIPTORS,
-  FROZEN_ORIGINAL_SECTOR_IDS,
-  LATTICE_WU,
 } from '../src/data/frontierRegions/south.js';
+import { FACTION_META } from '../src/data/factions.js';
+import {
+  HAZARD_TYPES,
+  POI_TYPES,
+  SECTOR_PALETTE_CLASSES,
+  SECTORS,
+  STATION_TYPES,
+} from '../src/data/sectors.js';
+import { SECTOR_ORIGIN_LATTICE_WU } from '../src/data/sectorCoordinates.js';
+import { ZONE_TYPES } from '../src/data/sectorZones.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SOUTH_SRC = join(__dirname, '..', 'src', 'data', 'frontierRegions', 'south.js');
 
-const STATION_TYPES = new Set([
-  'trade_hub', 'refinery', 'mining', 'fab', 'military', 'blackmarket', 'research',
-]);
-const HAZARD_TYPES = new Set(['dense_asteroid', 'nebula', 'radiation', 'debris']);
-const POI_TYPES = new Set([
-  'beacon', 'derelict', 'cache', 'colony', 'anomaly', 'wormhole', 'wreck',
-]);
+const STATION_TYPE_SET = new Set(STATION_TYPES);
+const HAZARD_TYPE_SET = new Set(HAZARD_TYPES);
+const POI_TYPE_SET = new Set(POI_TYPES);
+const ZONE_TYPE_SET = new Set(Object.keys(ZONE_TYPES));
+const FACTION_IDS = new Set(FACTION_META.map((f) => f.id));
+const PALETTE_CLASSES = new Set(Object.keys(SECTOR_PALETTE_CLASSES));
 const FIELD_TYPES = new Set([
   'ast_common_rock', 'ast_metallic', 'ast_icy', 'ast_crystalline',
   'ast_gas_cloud', 'ast_rare_exotic',
 ]);
-const ZONE_TYPES = new Set([
-  'civilian_core', 'trade_lane', 'patrol_corridor', 'border_checkpoint',
-  'refinery_approach', 'mining_belt', 'colony', 'derelict_field', 'outlaw_zone',
-  'radiation_field', 'nebula_fog', 'ambush_lane', 'anomaly_deep',
-]);
-const FACTION_IDS = new Set([
-  'faction_scn', 'faction_mts', 'faction_dmc', 'faction_reach',
-  'faction_quiet', 'faction_vael', 'faction_free', 'faction_choir', 'faction_helix',
-  'faction_understory',
-]);
-const PALETTE_CLASSES = new Set(['core', 'belt', 'fringe', 'anomaly']);
 const ASSIGNED = Object.freeze({
   sector_eunomia_gulf: { x: 10, y: 14 },
   sector_sedna_dark: { x: 5, y: 15 },
@@ -57,10 +51,7 @@ function sectorById(id) {
   return SOUTH_SECTORS.find((s) => s.id === id);
 }
 
-test('cluster exports the assigned SOUTH/EAST ids only', () => {
-  assert.equal(SOUTH_CLUSTER.id, 'frontier_cluster_south');
-  assert.equal(LATTICE_WU, 4096);
-  assert.equal(SOUTH_CLUSTER.latticeWu, 4096);
+test('exports the assigned SOUTH/EAST ids only', () => {
   assert.deepEqual([...SOUTH_SECTOR_IDS], Object.keys(ASSIGNED));
   assert.equal(SOUTH_SECTORS.length, 3);
   for (const id of SOUTH_SECTOR_IDS) {
@@ -71,33 +62,12 @@ test('cluster exports the assigned SOUTH/EAST ids only', () => {
   }
 });
 
-test('frozen original 10 are preserved and non-overlapping', () => {
-  assert.equal(FROZEN_ORIGINAL_SECTOR_IDS.length, 10);
-  assert.deepEqual([...FROZEN_ORIGINAL_SECTOR_IDS], [
-    'sector_helios_prime',
-    'sector_ceres_belt',
-    'sector_tethys_junction',
-    'sector_vesta_forge',
-    'sector_pallas_drift',
-    'sector_io_reach',
-    'sector_charon_expanse',
-    'sector_sker_haven',
-    'sector_veil_nebula',
-    'sector_ashfall_reach',
-  ]);
-  const frozen = new Set(FROZEN_ORIGINAL_SECTOR_IDS);
-  for (const id of SOUTH_SECTOR_IDS) {
-    assert.equal(frozen.has(id), false, `SOUTH id collides with original 10: ${id}`);
-  }
-  assert.deepEqual(SOUTH_CLUSTER.frozenOriginalSectorIds, FROZEN_ORIGINAL_SECTOR_IDS);
-});
-
 test('4096-lattice origins match assigned origin cells', () => {
+  const lattice = SECTOR_ORIGIN_LATTICE_WU;
   for (const [id, cell] of Object.entries(ASSIGNED)) {
-    assert.deepEqual(SOUTH_ORIGIN_CELLS[id], cell);
     assert.deepEqual(SOUTH_ORIGINS[id], {
-      x: cell.x * LATTICE_WU,
-      z: cell.y * LATTICE_WU,
+      x: cell.x * lattice,
+      z: cell.y * lattice,
     });
     const card = sectorById(id);
     assert.deepEqual(card.position, { x: cell.x, y: cell.y });
@@ -128,7 +98,7 @@ test('sector cards use existing vocabularies and stable ids', () => {
       assert.match(st.id, /^station_[a-z0-9_]+$/);
       assert.equal(seenStation.has(st.id), false, `duplicate station id ${st.id}`);
       seenStation.add(st.id);
-      assert.ok(STATION_TYPES.has(st.type), `bad station type ${st.type}`);
+      assert.ok(STATION_TYPE_SET.has(st.type), `bad station type ${st.type}`);
       assert.ok(FACTION_IDS.has(st.factionId));
       assert.ok(Array.isArray(st.services) && st.services.length >= 1);
     }
@@ -142,10 +112,10 @@ test('sector cards use existing vocabularies and stable ids', () => {
       assert.match(p.id, /^poi_[a-z0-9_]+$/);
       assert.equal(seenPoi.has(p.id), false, `duplicate poi id ${p.id}`);
       seenPoi.add(p.id);
-      assert.ok(POI_TYPES.has(p.type), `bad poi type ${p.type}`);
+      assert.ok(POI_TYPE_SET.has(p.type), `bad poi type ${p.type}`);
     }
     for (const h of sector.hazards || []) {
-      assert.ok(HAZARD_TYPES.has(h.type), `bad hazard type ${h.type}`);
+      assert.ok(HAZARD_TYPE_SET.has(h.type), `bad hazard type ${h.type}`);
       assert.ok(hasXZ(h.center));
     }
   }
@@ -155,7 +125,7 @@ test('sector cards use existing vocabularies and stable ids', () => {
       assert.match(z.id, /^zone_[a-z0-9_]+$/);
       assert.equal(seenZone.has(z.id), false, `duplicate zone id ${z.id}`);
       seenZone.add(z.id);
-      assert.ok(ZONE_TYPES.has(z.type), `bad zone type ${z.type}`);
+      assert.ok(ZONE_TYPE_SET.has(z.type), `bad zone type ${z.type}`);
       assert.ok(FACTION_IDS.has(z.factionId));
       assert.ok(hasXZ(z.center));
       assert.ok(Number.isFinite(z.radius) && z.radius > 0);
@@ -210,7 +180,7 @@ test('anchors cover stations, gates, fields, POIs with finite local XZ', () => {
   }
 });
 
-test('internal gate descriptors are reciprocal; externals flagged for integration', () => {
+test('anchor gates are reciprocal; externals target live sectors', () => {
   const internalPairs = new Set();
   for (const id of SOUTH_SECTOR_IDS) {
     for (const g of SOUTH_ANCHORS[id].gates) {
@@ -222,24 +192,11 @@ test('internal gate descriptors are reciprocal; externals flagged for integratio
       } else {
         assert.equal(g.external, true, `external gate needs external:true ${id}->${g.to}`);
         assert.ok(
-          FROZEN_ORIGINAL_SECTOR_IDS.includes(g.to),
-          `external gate target must be original-10 or known: ${g.to}`,
+          SECTORS.some((s) => s.id === g.to),
+          `external gate target must be a live sector: ${g.to}`,
         );
       }
     }
-  }
-
-  const descInternal = SOUTH_GATE_DESCRIPTORS.filter((d) => d.internal);
-  for (const d of descInternal) {
-    assert.ok(internalPairs.has(`${d.from}->${d.to}`), `descriptor missing anchor ${d.from}->${d.to}`);
-  }
-  // every internal pair appears both ways in descriptors
-  for (const key of internalPairs) {
-    const [from, to] = key.split('->');
-    assert.ok(
-      SOUTH_GATE_DESCRIPTORS.some((d) => d.from === from && d.to === to && d.internal === true),
-      `missing internal descriptor ${key}`,
-    );
   }
 });
 
@@ -252,15 +209,8 @@ test('source is deterministic pure data (no Math.random, no imports)', () => {
   assert.equal(/require\s*\(/.test(src), false, 'no require() allowed');
 });
 
-test('cluster record is self-contained and frozen at the export surface', () => {
-  assert.equal(SOUTH_CLUSTER.sectors, SOUTH_SECTORS);
-  assert.equal(SOUTH_CLUSTER.anchors, SOUTH_ANCHORS);
-  assert.equal(SOUTH_CLUSTER.zones, SOUTH_ZONES);
-  assert.equal(SOUTH_CLUSTER.origins, SOUTH_ORIGINS);
-  assert.equal(SOUTH_CLUSTER.gateDescriptors, SOUTH_GATE_DESCRIPTORS);
-  assert.ok(Object.isFrozen(SOUTH_CLUSTER));
+test('live exports are frozen at the surface', () => {
   assert.ok(Object.isFrozen(SOUTH_SECTOR_IDS));
-  assert.ok(Object.isFrozen(FROZEN_ORIGINAL_SECTOR_IDS));
   assert.ok(Object.isFrozen(SOUTH_ORIGINS));
   assert.ok(Object.isFrozen(SOUTH_ANCHORS));
   assert.ok(Object.isFrozen(SOUTH_ZONES));

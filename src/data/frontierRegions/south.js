@@ -6,33 +6,12 @@
 /** Lattice spacing matching SECTOR_ORIGIN_LATTICE_WU / FRAME_ORIGIN_QUANTUM_WU. */
 export const LATTICE_WU = 4096;
 
-/** Original 10 authored story-region IDs — frozen reference for integration guards. */
-export const FROZEN_ORIGINAL_SECTOR_IDS = Object.freeze([
-  'sector_helios_prime',
-  'sector_ceres_belt',
-  'sector_tethys_junction',
-  'sector_vesta_forge',
-  'sector_pallas_drift',
-  'sector_io_reach',
-  'sector_charon_expanse',
-  'sector_sker_haven',
-  'sector_veil_nebula',
-  'sector_ashfall_reach',
-]);
-
 /** SOUTH/EAST M2b region IDs in stable integration order. */
 export const SOUTH_SECTOR_IDS = Object.freeze([
   'sector_eunomia_gulf',
   'sector_sedna_dark',
   'sector_dione_lane',
 ]);
-
-/** Map-graph origin cells (map.x, map.y) — global XZ = cell * LATTICE_WU. */
-export const SOUTH_ORIGIN_CELLS = Object.freeze({
-  sector_eunomia_gulf: Object.freeze({ x: 10, y: 14 }),
-  sector_sedna_dark: Object.freeze({ x: 5, y: 15 }),
-  sector_dione_lane: Object.freeze({ x: 8, y: -1 }),
-});
 
 /** Explicit 4096-lattice galactic-global origins. */
 export const SOUTH_ORIGINS = Object.freeze({
@@ -747,49 +726,3 @@ export const SOUTH_ZONES = Object.freeze({
     }),
   ]),
 });
-
-/**
- * Reciprocal gate descriptor list for later canonical integration.
- * Internal pairs must both exist; external pairs document the story-side stub required.
- */
-export const SOUTH_GATE_DESCRIPTORS = Object.freeze([
-  Object.freeze({
-    from: 'sector_eunomia_gulf',
-    to: 'sector_sedna_dark',
-    internal: true,
-  }),
-  Object.freeze({
-    from: 'sector_sedna_dark',
-    to: 'sector_eunomia_gulf',
-    internal: true,
-  }),
-  Object.freeze({
-    from: 'sector_sedna_dark',
-    to: 'sector_ashfall_reach',
-    internal: false,
-    note: 'Story-side reciprocal gate pending integration',
-  }),
-  Object.freeze({
-    from: 'sector_dione_lane',
-    to: 'sector_tethys_junction',
-    internal: false,
-    note: 'Story-side reciprocal gate pending integration',
-  }),
-]);
-
-/** Self-contained cluster record for M2b SOUTH/EAST. */
-export const SOUTH_CLUSTER = Object.freeze({
-  id: 'frontier_cluster_south',
-  version: 1,
-  latticeWu: LATTICE_WU,
-  sectorIds: SOUTH_SECTOR_IDS,
-  frozenOriginalSectorIds: FROZEN_ORIGINAL_SECTOR_IDS,
-  originCells: SOUTH_ORIGIN_CELLS,
-  origins: SOUTH_ORIGINS,
-  sectors: SOUTH_SECTORS,
-  anchors: SOUTH_ANCHORS,
-  zones: SOUTH_ZONES,
-  gateDescriptors: SOUTH_GATE_DESCRIPTORS,
-});
-
-export default SOUTH_CLUSTER;

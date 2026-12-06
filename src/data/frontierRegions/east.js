@@ -6,33 +6,12 @@
 /** Lattice spacing matching SECTOR_ORIGIN_LATTICE_WU / FRAME_ORIGIN_QUANTUM_WU. */
 export const LATTICE_WU = 4096;
 
-/** Original 10 authored story-region IDs — frozen reference for integration guards. */
-export const FROZEN_ORIGINAL_SECTOR_IDS = Object.freeze([
-  'sector_helios_prime',
-  'sector_ceres_belt',
-  'sector_tethys_junction',
-  'sector_vesta_forge',
-  'sector_pallas_drift',
-  'sector_io_reach',
-  'sector_charon_expanse',
-  'sector_sker_haven',
-  'sector_veil_nebula',
-  'sector_ashfall_reach',
-]);
-
 /** EAST M2b region IDs in stable integration order. */
 export const EAST_SECTOR_IDS = Object.freeze([
   'sector_nereid_shoal',
   'sector_proteus_well',
   'sector_triton_wake',
 ]);
-
-/** Map-graph origin cells (map.x, map.y) — global XZ = cell * LATTICE_WU. */
-export const EAST_ORIGIN_CELLS = Object.freeze({
-  sector_nereid_shoal: Object.freeze({ x: 9, y: 3 }),
-  sector_proteus_well: Object.freeze({ x: 11, y: 6 }),
-  sector_triton_wake: Object.freeze({ x: 12, y: 10 }),
-});
 
 /** Explicit 4096-lattice galactic-global origins. */
 export const EAST_ORIGINS = Object.freeze({
@@ -793,71 +772,3 @@ export const EAST_ZONES = Object.freeze({
     }),
   ]),
 });
-
-/**
- * Reciprocal gate descriptor list for later canonical integration.
- * Internal pairs must both exist; external pairs document the story-side stub required.
- */
-export const EAST_GATE_DESCRIPTORS = Object.freeze([
-  Object.freeze({
-    from: 'sector_nereid_shoal',
-    to: 'sector_proteus_well',
-    internal: true,
-  }),
-  Object.freeze({
-    from: 'sector_proteus_well',
-    to: 'sector_nereid_shoal',
-    internal: true,
-  }),
-  Object.freeze({
-    from: 'sector_proteus_well',
-    to: 'sector_triton_wake',
-    internal: true,
-  }),
-  Object.freeze({
-    from: 'sector_triton_wake',
-    to: 'sector_proteus_well',
-    internal: true,
-  }),
-  Object.freeze({
-    from: 'sector_nereid_shoal',
-    to: 'sector_io_reach',
-    internal: false,
-    note: 'Story-side reciprocal gate pending integration',
-  }),
-  Object.freeze({
-    from: 'sector_nereid_shoal',
-    to: 'sector_tethys_junction',
-    internal: false,
-    note: 'Story-side reciprocal gate pending integration',
-  }),
-  Object.freeze({
-    from: 'sector_proteus_well',
-    to: 'sector_veil_nebula',
-    internal: false,
-    note: 'Story-side reciprocal gate pending integration',
-  }),
-  Object.freeze({
-    from: 'sector_triton_wake',
-    to: 'sector_veil_nebula',
-    internal: false,
-    note: 'Story-side reciprocal gate pending integration',
-  }),
-]);
-
-/** Self-contained cluster record for M2b EAST. */
-export const EAST_CLUSTER = Object.freeze({
-  id: 'frontier_cluster_east',
-  version: 1,
-  latticeWu: LATTICE_WU,
-  sectorIds: EAST_SECTOR_IDS,
-  frozenOriginalSectorIds: FROZEN_ORIGINAL_SECTOR_IDS,
-  originCells: EAST_ORIGIN_CELLS,
-  origins: EAST_ORIGINS,
-  sectors: EAST_SECTORS,
-  anchors: EAST_ANCHORS,
-  zones: EAST_ZONES,
-  gateDescriptors: EAST_GATE_DESCRIPTORS,
-});
-
-export default EAST_CLUSTER;
