@@ -4,6 +4,8 @@
 Written from the generated inventory (`inventory.json`: 3,900 src files, 326 HOT, 229 systems, 113 saved fields,
 4 duplicate groups) and the code itself. This is the structure the port lands in. Builders implement it; they do
 not redesign it. A change to this file is a lead decision.
+The invariants every job is checked against (I1-I49, the readiness, clock, worker and save laws) are in
+[`INVARIANTS.md`](INVARIANTS.md); the jobs that build this structure are in [`plans/first-hour/`](../../../plans/first-hour/README.md).
 
 ## 1. The boundary: column-backed entities (how nothing gets lost)
 

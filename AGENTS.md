@@ -43,18 +43,14 @@ lands it.
 
 - Launched by the director: your brief is your whole assignment. Work in the files it names.
 - Not launched by the director: do what the owner asked you, by the rule above.
-- The plan of record is [`design/overhaul/`](design/overhaul/README.md): what the game is (`01`),
-  the owner's rulings (`00`), what has been inspected (`02`), and the live status
-  ([`26`](design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) + [`25`](design/overhaul/25_FIRST_HOUR_PLAN.md)). For freezes, hitches, frame rate, and flight
+- The plan of record is [`plans/first-hour/`](plans/first-hour/README.md): the schedule of what
+  builds next, one build brief per job, and every job's files and intent. Architecture law is
+  [`INVARIANTS.md`](design/program/engine/INVARIANTS.md) beside
+  [`TARGET.md`](design/program/engine/TARGET.md). What the game is (`01`) and the owner's rulings (`00`)
+  stay in [`design/overhaul/`](design/overhaul/README.md); for freezes, hitches, frame rate, and flight
   responsiveness, use the [playable-flight spec](design/overhaul/10_ENGINE.md).
-- Where work is planned: **big chunks for powerful agents** live on [`build_map.md`](build_map.md),
-  read with the current build plans it extends — [`DIRECTOR-BRIEF.md`](design/program/codex/DIRECTOR-BRIEF.md),
-  [`PRIORITIES.md`](design/program/codex/PRIORITIES.md) and the Director's-cut plans in
-  [`design/program/codex/`](design/program/codex/README.md), plus the separate
-  [`WISH-THE-REPLAY.md`](design/program/WISH-THE-REPLAY.md); **small polish, chores and plants** go through the INFERENCE board
-  ([`design/program/INFERENCE_LANES.md`](design/program/INFERENCE_LANES.md) and
-  [`design/inference-workflows/README.md`](design/inference-workflows/README.md)). No other file
-  opens a work queue.
+- No other file opens a work queue. `build_map.md`, `design/program/codex/`, the INFERENCE board and
+  `design/overhaul/25`/`26` are older plans: read them for facts about the code, never for orders.
 - History, not instructions: every retired packet, handoff, review, old board and superseded plan
   lives in **git history** — retrieve it by commit; the working tree keeps none. An old document may
   name paths that no longer exist or rules that are void; trust the live tree and
@@ -97,10 +93,8 @@ Several agents edit this one folder at the same time.
 | Module owners | [`docs/MODULE_MAP.md`](docs/MODULE_MAP.md), then the nearest `AGENTS.md` |
 | How the engine fits together | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | What the game should be | [`design/overhaul/`](design/overhaul/README.md) |
-| Where the work is (big chunks, reservoir, refusals) | [`build_map.md`](build_map.md) and its current extension: [`DIRECTOR-BRIEF.md`](design/program/codex/DIRECTOR-BRIEF.md) → [`PRIORITIES.md`](design/program/codex/PRIORITIES.md) → the Director's-cut plans in [`design/program/codex/`](design/program/codex/README.md) |
-| Reusable implementation packets | [`design/program/codex/README.md`](design/program/codex/README.md) |
-| Small polish, chores, plants (INFERENCE) | [`design/program/INFERENCE_LANES.md`](design/program/INFERENCE_LANES.md) → [`design/inference-workflows/README.md`](design/inference-workflows/README.md) |
-| What landed and who is building what | [`design/overhaul/26`](design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) + [`25`](design/overhaul/25_FIRST_HOUR_PLAN.md) |
+| Where the work is | [`plans/first-hour/`](plans/first-hour/README.md): `schedule-v2.md` (next waves), `briefs/` (build briefs), `jobs-v2.json` (every job) |
+| What landed and who is building what | the head of [`schedule-v2.md`](plans/first-hour/schedule-v2.md) (landed and building jobs), then `git log` |
 | Known traps and their causes | [`docs/COMMON_BUGS.md`](docs/COMMON_BUGS.md) |
 | Screens, HUD, menus | [`docs/UI_VISUAL_ITERATION.md`](docs/UI_VISUAL_ITERATION.md), [`design/frontend/STATION_STANDARD.md`](design/frontend/STATION_STANDARD.md) |
 | Ships, stations, props (Blender, GLB) | [`docs/visual-assets/README.md`](docs/visual-assets/README.md) |
