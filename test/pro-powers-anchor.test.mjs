@@ -1,10 +1,9 @@
 /**
- * POWERS-PHYSICS-1 item 3 — Pin is a four-second immovable anchor, behind `powersPhysicsV2`.
+ * POWERS-PHYSICS-1 item 3 — Pin is a four-second immovable anchor. V2 is the only powers physics,
+ * W-1 2026-12-06.
  *
- * Today's Pin is a 4.5 s critically damped spring on a light hull: a Wasp thrusting or taking a
- * hit strains several WU off the stake point, so it is not an anchor the Line can hang a swing on.
- * With the switch on, a staked body is ballasted (the seed's own containment mass and a stiff
- * spring) and flagged as a massline anchor for exactly four seconds, then everything is restored.
+ * A staked body is ballasted (the seed's own containment mass and a stiff spring) and flagged as a
+ * massline anchor for exactly four seconds, then everything is restored.
  *
  * Real path only: the live runtime, rapier-dynamic, the real tetherGameplay latch and the real
  * massSeed system. Nothing here integrates its own physics.
@@ -21,14 +20,13 @@ import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 const WASP_MASS = 11;
 const PUSH_ACCEL = 1500; // WU/s² — a hard, sustained ram, stronger than any hand-flown shove
 
-async function boot(v2, seed = 4242) {
+async function boot(seed = 4242) {
   const host = await bootRealPath({
     seed,
     systems: ['actions', 'flightV3', 'aiPorts', 'physics', massSeed, combat, tetherGameplay],
     hulls: [{ hullId: 'ship_kestrel', pos: { x: 0, z: 0 }, isPlayer: true }],
   });
   const st = host.state;
-  st.settings.gameplay.powersPhysicsV2 = v2;
   const target = host.spawnObstacle({ pos: { x: 260, z: 0 }, radius: 14, mass: WASP_MASS, dynamic: true });
   target.type = 'ship';
   target.data = { ...(target.data || {}), combatProfileId: 'combat_profile_standard_ship' };
@@ -61,20 +59,8 @@ function driftFrom(anchor, t) {
   return Math.hypot(t.target.pos.x - anchor.x, t.target.pos.z - anchor.z);
 }
 
-test('flag OFF: today\'s Pin is a spring, so a ram strains the staked body well past 2 WU', async () => {
-  const t = await boot(false);
-  const events = castPin(t);
-  assert.ok(events.staked.holdS > 4, `today's light-body hold is the 4.5 s spring (${events.staked.holdS.toFixed(1)} s)`);
-  const anchor = { ...t.target.pos };
-  push(t, 1.0);
-  const drift = driftFrom(anchor, t);
-  console.log(`POWERS-PHYSICS-V2 OFF pin: hold ${events.staked.holdS.toFixed(1)} s, drift under a 1 s ram ${drift.toFixed(1)} WU`);
-  assert.ok(drift > 2, `today's spring lets the body strain ${drift.toFixed(1)} WU away`);
-  t.host.dispose();
-});
-
-test('flag ON: a pinned body holds within 2 WU for 4 s and is a real Line anchor', async () => {
-  const t = await boot(true);
+test('a pinned body holds within 2 WU for 4 s and is a real Line anchor', async () => {
+  const t = await boot();
   const events = castPin(t);
   assert.ok(Math.abs(events.staked.holdS - 4) < 1e-6, `the hold is four seconds (${events.staked.holdS})`);
   assert.equal(t.target.data.masslineAnchor, true, 'the pinned body is flagged as a massline anchor');
@@ -116,7 +102,7 @@ test('flag ON: a pinned body holds within 2 WU for 4 s and is a real Line anchor
   const before = { ...t.target.pos };
   push(t, 0.5);
   const after = driftFrom(before, t);
-  console.log(`POWERS-PHYSICS-V2 ON pin: hold ${heldS} s, ram drift ${rammed.toFixed(2)} WU, Line drift ${held.toFixed(2)} WU, player reeled ${playerMoved.toFixed(0)} WU, released drift ${after.toFixed(1)} WU`);
+  console.log(`POWERS-PHYSICS pin: hold ${heldS} s, ram drift ${rammed.toFixed(2)} WU, Line drift ${held.toFixed(2)} WU, player reeled ${playerMoved.toFixed(0)} WU, released drift ${after.toFixed(1)} WU`);
   assert.ok(after > 5, 'once released the hull is an ordinary dynamic ship and the same ram moves it');
   t.host.dispose();
 });

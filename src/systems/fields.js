@@ -40,7 +40,7 @@ export {
 // Save policy: PQ-146 preserves deployed force geometry, emitter identity, expiry and cooldown.
 // Old saves without field data still normalize away; sector changes and new games clear fields.
 
-import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE, FIELD_END_REASONS, FIELD_PALETTE, FIELD_VOLUMES, FIELD_COUPLING, FIELD_FAMILY_READ, WELL_CLUSTER, WELL_GRIND, POWERS_PHYSICS_V2, fieldsFlag, fieldVolumeOf, powersPhysicsV2Enabled } from '../data/fields.js';
+import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE, FIELD_END_REASONS, FIELD_PALETTE, FIELD_VOLUMES, FIELD_COUPLING, FIELD_FAMILY_READ, WELL_CLUSTER, WELL_GRIND, fieldsFlag, fieldVolumeOf } from '../data/fields.js';
 import { createFieldKernel, couplingScale, fieldAffectsBody, fieldContainsPoint, fieldRawAcceleration, sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
 import { createFieldStepAccelerator } from '../core/fields/fieldStepAccelerator.js';
 import {
@@ -1539,7 +1539,7 @@ export const fields = {
     // kernel record, in Adventure exactly as in Swarm. Only the collector knot keeps its def.
     // POWERS-PHYSICS-1's tuning rides the same table when its switch is on, so the live field
     // and the preview read one law (never a second force path).
-    const swarmPhases = collector ? null : oneFeelPhaseTable(kind, powersPhysicsV2Enabled(state) ? POWERS_PHYSICS_V2 : null);
+    const swarmPhases = collector ? null : oneFeelPhaseTable(kind);
     const deployDurationS = swarmPhases ? swarmPhases.punchS + swarmPhases.fadeS : def.durationS;
     // A01-05 Wide Bore take: power cooldowns read the run ledger's own multiplier.
     // OVH-01c2 conjurer_quick_cast: …and the pilot record's own (×0.75 with the node).

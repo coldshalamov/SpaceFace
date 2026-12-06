@@ -69,23 +69,9 @@ export const FIELD_FLAGS = { enabled: false };
 /** Read a field flag by name; unknown names read false. Pure. */
 export function fieldsFlag(name) { return !!FIELD_FLAGS[name]; }
 
-// CX-052 demo default. V2 improved individual Pull, Shove and Pin outcomes, but the
-// matched Conjurer rounds 1–5 showed no gain in room kills or ten-second action/reaction.
-// Read the lane-propagated gameplay setting first so the worker and preview agree.
-export const POWERS_PHYSICS_V2_DEFAULT_ON = false;
-export function powersPhysicsV2Enabled(state) {
-  const override = state && state.settings && state.settings.gameplay
-    ? state.settings.gameplay.powersPhysicsV2 : undefined;
-  if (typeof override === 'boolean') return override;
-  const proc = typeof process !== 'undefined' ? process : null;
-  const env = proc && proc.env ? proc.env.SF_POWERS_PHYSICS_V2 : undefined;
-  if (env === '1' || env === 'true') return true;
-  if (env === '0' || env === 'false') return false;
-  return POWERS_PHYSICS_V2_DEFAULT_ON;
-}
-
-// The numbers the switch turns on. Every one is a force number, none touches enemy behaviour.
-export const POWERS_PHYSICS_V2 = Object.freeze({
+// What the strong powers do. Every number is a force number; none touches enemy behaviour.
+// V2 is the only powers physics (W-1 2026-12-06).
+export const POWERS_PHYSICS = Object.freeze({
   // PULL — the yank grips the whole ring, not only its middle. Today's 1.6 falloff leaves a
   // Wasp 150 WU out at 8 % of the force, so the "yank" lands 0 of 10 inside 40 WU in 1.2 s.
   // During the 1.2 s yank only, the falloff flattens to 0.35 and the damping stays the authored

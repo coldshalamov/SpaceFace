@@ -6,6 +6,7 @@
 // no wall time, no Three.js.
 
 import { SWARM_RULESET } from './swarmMode.js';
+import { POWERS_PHYSICS } from './fields.js';
 
 export const SWARM_FEEL_VERSION = 'swarm_feel_v1';
 
@@ -42,12 +43,11 @@ export const SWARM_FEEL_PROFILE = Object.freeze({
   }),
 
   // AUDIT P4 — the Well is a yank, not a zone. Deploy-time phase table on the same field
-  // record: ~1.2 s at 3× strength and 0.35× damping (convergence ≈150 WU/s — enough to stack
-  // the pack for a real crumple), then 2 s at the authored convergence law, then it ends.
+  // record: ~1.2 s at 3× strength, the authored damping and a flattened falloff
+  // (POWERS_PHYSICS.pull — the yank grips the whole ring, enough to stack the pack for a real crumple), then 2 s at the authored convergence law, then it ends.
   pull: Object.freeze({
     yankS: 1.2,
     yankStrengthMult: 3,
-    yankDampingMult: 0.35,
     holdS: 2,
     cooldownS: 6,
   }),
@@ -140,18 +140,18 @@ export const ONE_FEEL = Object.freeze({
  * hold-to-preview predictor (powerPreview.js) reads the same rows, so the preview shows the law
  * the press will run.
  *
- * `v2` is the POWERS-PHYSICS-1 tuning block (src/data/fields.js), or null. When present the yank
- * flattens its falloff and the shove punch carries a pressure term; every consumer of this table
- * gets the same law, so the preview can never show today's force while the press runs v2's.
+ * The yank flattens its falloff and the shove punch carries a pressure term (POWERS_PHYSICS,
+ * src/data/fields.js); every consumer of this table gets the same law, so the preview always
+ * shows the law the press runs.
  */
-export function oneFeelPhaseTable(kind, v2 = null) {
+export function oneFeelPhaseTable(kind) {
   if (kind === 'well') {
     const p = ONE_FEEL.pull;
     return {
       punchS: p.yankS,
       punchStrengthMult: p.yankStrengthMult,
-      punchDampingMult: v2 && v2.pull ? v2.pull.yankDampingMult : p.yankDampingMult,
-      punchFalloff: v2 && v2.pull ? v2.pull.yankFalloff : undefined,
+      punchDampingMult: POWERS_PHYSICS.pull.yankDampingMult,
+      punchFalloff: POWERS_PHYSICS.pull.yankFalloff,
       fadeS: p.holdS,
       fadeTo: 1,
     };
@@ -162,8 +162,8 @@ export function oneFeelPhaseTable(kind, v2 = null) {
       punchS: s.punchS,
       punchStrengthMult: s.punchStrengthMult,
       punchDampingMult: 1,
-      punchPressure: v2 && v2.shove ? v2.shove.pressureStrength : 0,
-      pressurePower: v2 && v2.shove ? v2.shove.pressurePower : 1,
+      punchPressure: POWERS_PHYSICS.shove.pressureStrength,
+      pressurePower: POWERS_PHYSICS.shove.pressurePower,
       fadeS: s.bermS,
       fadeTo: 0,
     };

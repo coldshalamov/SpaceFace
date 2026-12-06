@@ -15,7 +15,7 @@ import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { dyingWindowS } from '../src/combat/lifecycle.js';
 import { applyFieldLifecycle, fields } from '../src/systems/fields.js';
-import { FIELD_DEFS } from '../src/data/fields.js';
+import { FIELD_DEFS, POWERS_PHYSICS } from '../src/data/fields.js';
 import { swarmFeel, SWARM_FEEL_PROFILE, SWARM_FEEL_STAMP } from '../src/data/swarmFeelProfile.js';
 import { applySwarmFeelSpec, materializeWaveBatch } from '../src/systems/waveMaterialization.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../src/data/combatLabSetups.js';
@@ -236,11 +236,11 @@ test('Swarm deployed phases: well yank� hold, repulsor punch� fading berm'
   sys._deployRadial(state, state.fields, 'well');
   const wellId = Object.keys(state.fields.deployed)[0];
   const deployAt = state.simTime;
-  // Mid-yank: 3x strength, 0.35x damping � the convergence spike.
+  // Mid-yank: 3x strength, V2 yank damping (W-1 2026-12-06: V2 is the only powers physics) � the convergence spike.
   sys._applySwarmDeployedPhases(state, state.fields, deployAt + feel.pull.yankS * 0.5);
   let rec = sys._kernel.get(wellId);
   assert.ok(Math.abs(rec.strength - wellDef.strength * feel.pull.yankStrengthMult) < 1e-9);
-  assert.ok(Math.abs(rec.damping - wellDef.damping * feel.pull.yankDampingMult) < 1e-9);
+  assert.ok(Math.abs(rec.damping - wellDef.damping * POWERS_PHYSICS.pull.yankDampingMult) < 1e-9);
   // Hold: today's authored law.
   sys._applySwarmDeployedPhases(state, state.fields, deployAt + feel.pull.yankS + 0.5);
   rec = sys._kernel.get(wellId);

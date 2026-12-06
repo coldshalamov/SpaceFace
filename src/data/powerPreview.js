@@ -12,7 +12,7 @@
 // Read-only: nothing here writes state. Body queries run with promote:false, the fields it moves
 // are private copies, and the held power is read through powerVerbs.heldPower (a WeakMap, never
 // state), so holding a key cannot change the simulation.
-import { FIELD_DEFS, FIELD_COUPLING, POWERS_PHYSICS_V2, fieldsFlag, powersPhysicsV2Enabled } from './fields.js';
+import { FIELD_DEFS, FIELD_COUPLING, fieldsFlag } from './fields.js';
 import { BOMB_DRIFT, bombDef, resolvedBombDef } from './bombs.js';
 import { faunaSpeciesById } from './alienFauna.js';
 import { faunaSelfTravelBound } from './faunaMotionRead.js';
@@ -282,7 +282,7 @@ function fieldMoves(state, player, spec, opts) {
   const { registry, live, drift = null, markTargetId = null, kicksById = null } = opts;
   const own = normalizeField({ ...spec, id: `preview:${spec.kind}` });
   const now = simNow(state);
-  const phases = oneFeelPhaseTable(own.kind, powersPhysicsV2Enabled(state) ? POWERS_PHYSICS_V2 : null);
+  const phases = oneFeelPhaseTable(own.kind);
   const envelope = own.kind === 'sheet' ? Math.hypot(own.radius, finite(own.halfWidth)) : own.radius;
   const bodies = bodiesNear(state, own.center, envelope, (e) => fieldContainsPoint(own, e.pos.x, e.pos.z));
   const moves = [];

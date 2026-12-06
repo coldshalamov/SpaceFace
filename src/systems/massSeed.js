@@ -26,13 +26,12 @@ import { MASS_SEED_DEF, MASS_SEED_CUT_REASONS } from '../data/massSeed.js';
 import { Masks } from '../core/entity.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { pilotPowerCooldownScale, pilotPowerDepthScale, pilotPowerReachScale } from './powerVerbs.js';
-import { powersPhysicsV2Enabled } from '../data/fields.js';
 
 const TRAVEL_MATERIAL = 'projectile'; // ghost collider family: zero solver contacts in flight
 const ANCHOR_MATERIAL = 'rock';       // solid fixed body once frame-locked
 const COMBAT_PROFILE_ID = 'combat_profile_tether_anchor';
 
-// POWERS-PHYSICS-1 v2 — a staked body holds for four seconds as an immovable anchor. It stays a
+// A staked body holds for four seconds as an immovable anchor. It stays a
 // DYNAMIC body (a fixed one cannot carry a Line: the attachment authority rejects a joint against
 // a static body) but is ballasted to the seed's own containment mass and held by a stiff spring,
 // so rope load and rams buy it almost no motion. It is flagged as a massline anchor for the same
@@ -420,9 +419,8 @@ export const massSeed = {
     const stakes = ensureStakes(state);
     const dist = Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z);
     const flightS = Math.max(0, dist - finite(target.radius, 0)) / MASS_SEED_DEF.boltSpeed;
-    // POWERS-PHYSICS-1 v2 — the Pin is the four-second immovable anchor, not a 4.5 s spring.
-    const v2 = powersPhysicsV2Enabled(state);
-    const { holdS, maxAccel } = massSeedStakeTuning(stakeBodyMass(target));
+    // The Pin is the four-second immovable anchor.
+    const { maxAccel } = massSeedStakeTuning(stakeBodyMass(target));
     // A second stake on the same body refreshes it instead of stacking two springs.
     for (let i = stakes.list.length - 1; i >= 0; i--) {
       if (stakes.list[i].targetId !== target.id) continue;
@@ -434,10 +432,9 @@ export const massSeed = {
       ownerId: player.id,
       castAt: now,
       startAt: now + flightS,
-      endAt: now + flightS + (v2 ? PIN_V2_HOLD_S : holdS) * pilotPowerDepthScale(state, 'pin'),
+      endAt: now + flightS + PIN_V2_HOLD_S * pilotPowerDepthScale(state, 'pin'),
       maxAccel,
       started: false,
-      v2,
       pos: { x: target.pos.x, z: target.pos.z },
     };
     stakes.list.push(rec);
@@ -454,7 +451,6 @@ export const massSeed = {
     if (!stakes || !Array.isArray(stakes.list) || stakes.list.length === 0) return;
     const now = nowOf(state);
     const step = Number.isFinite(dt) && dt > 0 ? dt : 1 / 60;
-    const omega = MASS_SEED_DEF.stake.omega;
     for (let i = stakes.list.length - 1; i >= 0; i--) {
       const rec = stakes.list[i];
       const target = state.entities && state.entities.get ? state.entities.get(rec.targetId) : null;
@@ -474,7 +470,7 @@ export const massSeed = {
         rec.started = true;
         rec.pos.x = target.pos.x;
         rec.pos.z = target.pos.z;
-        if (rec.v2) rec.frozen = ballastStakedBody(target);
+        rec.frozen = ballastStakedBody(target);
         this.bus.emit('massSeed:staked', {
           targetId: rec.targetId, pos: { ...rec.pos }, endAt: rec.endAt,
           holdS: rec.endAt - rec.startAt, maxAccel: rec.maxAccel,
@@ -483,9 +479,9 @@ export const massSeed = {
       }
       // Critically damped spring toward the stake point, through the physics membrane. The
       // body's own thrust and anything that hits it fight a capped acceleration: it strains.
-      // v2 ballasts the body and stiffens the spring: the strain is under 2 WU for the hold.
-      const springOmega = rec.v2 ? PIN_V2_OMEGA : omega;
-      const springCap = rec.v2 ? PIN_V2_MAX_ACCEL : rec.maxAccel;
+      // The ballasted body and stiff spring keep the strain under 2 WU for the hold.
+      const springOmega = PIN_V2_OMEGA;
+      const springCap = PIN_V2_MAX_ACCEL;
       const ex = target.pos.x - rec.pos.x;
       const ez = target.pos.z - rec.pos.z;
       const vx = finite(target.vel && target.vel.x);

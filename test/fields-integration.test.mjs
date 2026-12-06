@@ -192,7 +192,7 @@ test('Well deployed beside the ship never pulls the deploying player', async () 
     const t = await bootPhysics();
     const body = lightBody(t.sim, 110, 0); // east of the well center at (60,0) → pulled -x
     pressDeploy(t, 'deployWell', { x: 60, z: 0 });
-    for (let i = 0; i < 40; i++) t.sim.step();
+    for (let i = 0; i < 12; i++) t.sim.step(); // inside the yank, before the body overshoots the centre (V2 grips the whole ring)
     assert.ok(body.vel.x < -0.5, `other body still pulled inward (-x), got vel.x=${body.vel.x}`);
     assert.ok(speed(t.player) < 0.05, `deploying player not pulled by own well, got speed=${speed(t.player)}`);
     t.cleanup();

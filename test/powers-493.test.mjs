@@ -126,14 +126,14 @@ test('a Pull predicts where each body its well moves will be, and the release pu
       assert.ok(!ids(plan).includes(t.player.id), 'the pilot flies their own ship');
 
       t.state.input.actions.deployWell = true;
-      const steps = 48; // 0.8 s: path point 8 (one per 0.1 s)
+      const steps = 24; // 0.4 s: path point 4 (one per 0.1 s); V2's yank stacks the pack by ~0.8 s, so they would collide after
       for (let i = 0; i < steps; i++) { t.sim.step(); t.state.input.actions.deployWell = false; }
       const deployed = (t.state.fields.snapshot || []).find((f) => f.kind === 'well');
       assert.ok(deployed, 'the release deployed the well');
       assert.ok(Math.hypot(deployed.center.x - centre.x, deployed.center.z - centre.z) < 1e-9);
       for (const e of [a, b]) {
         const m = plan.moves.find((row) => row.id === e.id);
-        const px = m.path[16], pz = m.path[17];
+        const px = m.path[8], pz = m.path[9];
         const moved = Math.hypot(e.pos.x - m.x, e.pos.z - m.z);
         const err = Math.hypot(e.pos.x - px, e.pos.z - pz);
         assert.ok(moved > 10, `body ${e.id} really moved (${moved.toFixed(1)} WU)`);
@@ -430,9 +430,10 @@ test('a Pull grips the locked target three times as hard, and a heavy hull reads
   assert.equal(rowOf(marked).marked, true);
   assert.equal(rowOf(twin).marked, false);
   // EC-G18 one feel: the yank pulls both bodies all the way in, so compare the grip early —
-  // where each is 0.3 s into the press (path point 3, one per 0.1 s) — not where both end up.
-  const early = (m) => Math.hypot(m.path[6] - m.x, m.path[7] - m.z);
-  assert.ok(early(rowOf(marked)) > early(rowOf(twin)) * 1.5, 'the gravity mark grips harder');
+  // where each is 0.2 s into the press (path point 2, one per 0.1 s) — not where both end up.
+  // (V2 is the only powers physics, W-1 2026-12-06: the flat-falloff yank saturates by 0.3 s.)
+  const early = (m) => Math.hypot(m.path[4] - m.x, m.path[5] - m.z);
+  assert.ok(early(rowOf(marked)) > early(rowOf(twin)) * 1.2, 'the gravity mark grips harder (the V2 yank is already near the acceleration cap, so the mark reads as ~1.3x early)');
   assert.equal(rowOf(heavy).shrug, true);
   assert.equal(rowOf(twin).shrug, false);
 }));

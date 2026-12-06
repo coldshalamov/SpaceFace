@@ -50,7 +50,7 @@ test('projectFieldTrajectory matches the actual simulated body path under a Well
     state.input.actions.deployWell = true;
     sim.step();
     state.input.actions.deployWell = false;
-    for (let i = 0; i < 60; i++) sim.step();
+    for (let i = 0; i < 80; i++) sim.step(); // past the 1.2 s yank: the projector compares against the steady hold law
     const snapshot = state.fields.snapshot.map((f) => ({ ...f, center: { ...f.center }, dir: { ...f.dir } }));
     assert.ok(snapshot.length >= 1, 'well registered');
     assert.ok(snapshot[0].strength >= 200, `the well reached its authored strength (got ${snapshot[0].strength}) — the projector compares against the STEADY field, not the ramp`);
