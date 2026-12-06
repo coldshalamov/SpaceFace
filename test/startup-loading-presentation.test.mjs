@@ -473,13 +473,13 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     t.mock.timers.tick(200); pump(1);
     assert.equal(b.state.render.veilStage, 'rendering-sector', 'a long first-draw wait names its stage');
     t.mock.timers.tick(16800); pump(1);
-    assert.equal(b.overlay.classList.contains('hidden'), false, 'still waiting before the cap');
+    assert.equal(b.overlay.classList.contains('hidden'), false, 'still waiting: no ceiling lifts the veil');
     t.mock.timers.tick(800); pump(1);
-    assert.equal(b.overlay.classList.contains('hidden'), false, 'the opening owner still owns the missing first frame');
+    assert.equal(b.overlay.classList.contains('hidden'), false, 'the veil never lifts on a clock while the first frame is missing');
     assert.equal(b.state.render.flightVeilHoldsSim, true);
     b.state.render.firstPlayableFrameAt = 21_000;
-    pump(1);
-    assert.equal(b.overlay.classList.contains('hidden'), true, 'the late world frame releases the veil without more pre-roll');
+    pump(PREROLL_SMOOTH_FRAMES + 1);
+    assert.equal(b.overlay.classList.contains('hidden'), true, 'the late world frame lifts the veil after its smooth pre-roll');
     assert.equal(b.state.render.veilLiftReason, 'first-draw');
     b.presenter.destroy();
 
@@ -853,27 +853,32 @@ function fixture(mode = 'loading') {
   return { doc, overlay, lockup, parts, bus, state, priorDocument };
 }
 
-async function makePresenter(f) {
+async function makePresenter(f, stall = {}) {
   const { createLoadingPresenter } = await import('../src/ui/loadingPresenter.js');
-  return createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, hideDelayMs: 5 });
+  return createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, hideDelayMs: 5, stall });
 }
 
-test('a missing first world frame without a live opening owner offers startup recovery', async (t) => {
+test('a first world frame that never comes is a stall: no 20 s ceiling, one startup failure after 90 s of no progress', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const f = fixture();
   f.doc.defaultView.requestAnimationFrame = () => 1;
   f.doc.defaultView.cancelAnimationFrame = () => {};
   f.state.render.renderer = { info: { render: { frame: 10 } } };
   f.state.render.firstPlayableFrameAt = null;
-  const presenter = await makePresenter(f);
+  let stallNow = 0;
+  const presenter = await makePresenter(f, { now: () => stallNow });
+  const advance = (ms) => { for (let spent = 0; spent < ms; spent += 1000) { stallNow += 1000; t.mock.timers.tick(1000); } };
   try {
     f.bus.emit('game:loadingProgress', { id: 'entering-flight', progress: .96 });
     f.state.mode = 'flight';
     f.bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
     f.state.render.renderer.info.render.frame += 1;
-    t.mock.timers.tick(21_000);
+    advance(30_000);
     assert.equal(f.overlay.classList.contains('hidden'), false);
-    assert.equal(f.overlay.dataset.startupFailure, 'FIRST_VISIBLE_FRAME_TIMEOUT');
+    assert.equal(f.overlay.dataset.startupFailure, undefined, 'the old 20 s first-draw ceiling is gone');
+    advance(70_000);
+    assert.equal(f.overlay.classList.contains('hidden'), false);
+    assert.equal(f.overlay.dataset.startupFailure, 'LOADING_STALLED');
     assert.equal(f.bus.events.filter(event => event.name === 'game:startFailed').length, 1);
   } finally {
     presenter.destroy();

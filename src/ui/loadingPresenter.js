@@ -98,8 +98,6 @@ export {
   flightCardRows,
   flightCardRowText,
 } from './loadingFlightCard.js';
-// Longest the flight reveal waits on the opening first draw before lifting the veil anyway.
-export const FIRST_DRAW_REVEAL_CAP_MS = 20000;
 export const FIRST_DRAW_STAGE_LABEL_MS = 3000;
 // UI-VEIL-1: how long one printed percent may stand before the row trades it for a moving light.
 export const PCT_STALL_MS = 1500;
@@ -143,7 +141,8 @@ export function createRevealAdmission({
   census = () => null,
   readPending = () => null,
   // Named hard gates (the Foundry hall's flight-rig compile, the title dwell's hand-over): while any
-  // is open the drain cap does not apply and the reveal waits; only the 20 s first-draw ceiling bounds it.
+  // is open the drain cap does not apply and the reveal waits with no clock: it opens when the gate's
+  // work finishes, and a gate that fails ends the launch (GATE_FAILED), never the veil.
   readHardPending = () => 0,
   settleTerm = () => null,
   onResident = () => {},
@@ -325,7 +324,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   // The film was stopped under a place: a cold-boot stage that follows without a hide restarts it.
   let artPausedUnderPlace = false;
   let retainedPointerMove = null, needsPointerBridge = false;
-  let hideTimer = null, activeStage = null, revealRaf = null, revealPollTimer = null, revealDeadlineTimer = null, revealCapTimer = null, revealStageTimer = null;
+  let hideTimer = null, activeStage = null, revealRaf = null, revealPollTimer = null, revealDeadlineTimer = null, revealStageTimer = null;
   let workTimer = null, pendingWork = null, pendingWorkReceipt = null, accumulator = null, disposed = false;
   let startupFailure = null, failurePane = null;
   let newGamePending = false;
@@ -711,8 +710,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     revealPollTimer = null;
     if (revealDeadlineTimer !== null) clearTimeout(revealDeadlineTimer);
     revealDeadlineTimer = null;
-    if (revealCapTimer !== null) clearTimeout(revealCapTimer);
-    revealCapTimer = null;
     if (revealStageTimer !== null) clearTimeout(revealStageTimer);
     revealStageTimer = null;
   }
@@ -1026,7 +1023,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     return new Promise((resolve) => {
       const review = { wave, isCurrent, resolve, mounted: false, mountTimer: null };
       openingArmoryReview = review;
-      const deadline = now() + FIRST_DRAW_REVEAL_CAP_MS;
       const checkMount = () => {
         if (openingArmoryReview !== review) return;
         if (!isCurrent() || state?.mode !== 'loading') { finishOpeningArmoryReview(false); return; }
@@ -1034,8 +1030,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           review.mounted = true;
           if (state.render) state.render.veilLiftReason = 'opening-armory';
           hide({ completed: false });
-        } else if (now() >= deadline) {
-          finishOpeningArmoryReview(false);
         } else {
           review.mountTimer = setTimeout(checkMount, 50);
         }
@@ -1063,17 +1057,17 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     ring?.report({ id: 'entering-flight', progress: .96, ceiling: .997, label: 'Presenting the first frame' });
     // Pair rAF with a timer for a throttled tab. A renderer tick can be an empty canvas;
     // firstPlayableFrameAt is the renderer's evidence that the world actually drew.
-    // The veil can forgo pre-roll at its cap. The opening owner still owns first-picture failure.
+    // The pre-roll keeps its own smoothness cap; the first draw has no clock (the stall watch owns a dead one).
     const render = state?.render;
     const revealGeneration = render?.admissionRunGeneration;
     const tracksFirstDraw = !!render && Object.prototype.hasOwnProperty.call(render, 'firstPlayableFrameAt');
     const firstDrawSubmitted = () => (!continueAdmission || continueAdmission.submittedFrame > 0)
       && (!tracksFirstDraw || Number.isFinite(render.firstPlayableFrameAt));
-    let capped = false;
     // After the first playable paint, keep the veil (sim still held) while the renderer's
     // per-object pipeline admissions drain: streamed meshes for what the camera sees compile and
     // take their exact-target admission draw here instead of in the first playable seconds.
-    // Ready after a short quiet window with nothing pending; the cap still bounds the wait.
+    // Ready after a short quiet window with nothing pending (the soft drain cap still bounds that
+    // quiet window); named hard gates and the first draw have no clock: the veil lifts when they finish.
     // LAUNCH-4: a resident lift (no program created since the veil rose, nothing pending) is ready
     // as soon as nothing is pending; the drain cap stays only as a ceiling.
     const clockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -1118,32 +1112,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // the lift frame instead made the first uncovered frame pay their first layout, first paint and
     // the start of every paused animation; this keeps that frame a single class change.
     if (overlay.dataset) overlay.dataset.veilScene = '1';
-    function onRevealCap() {
-      revealCapTimer = null; capped = true;
-      if (continueAdmission && !firstDrawSubmitted()) {
-        cancelRevealWait();
-        if (currentContinueAdmission() === continueAdmission) continueAdmission.fail?.();
-        return;
-      }
-      poll('cap');
-    }
-    function armRevealDeadlines() {
-      revealCapTimer = setTimeout(onRevealCap, FIRST_DRAW_REVEAL_CAP_MS);
-      revealDeadlineTimer = setTimeout(() => {
-        revealDeadlineTimer = null;
-        if (disposed || state?.render !== render || render?.admissionRunGeneration !== revealGeneration) return;
-        if (firstDrawSubmitted()) {
-          poll('deadline');
-        } else if (continueAdmission && currentContinueAdmission() === continueAdmission) {
-          continueAdmission.fail?.();
-        } else if (typeof render?.releaseOpeningPresentationHold !== 'function') {
-          bus.emit('game:startFailed', {
-            code: 'FIRST_VISIBLE_FRAME_TIMEOUT', stage: 'first-picture',
-            error: 'The first world picture could not be presented.',
-          });
-        }
-      }, 20500);
-    }
     // HITCH-HUNT-2: pre-roll behind the veil. The real scene is presented under the veil until a
     // run of consecutive frames comes in under budget (src/ui/veilPreroll.js), so the first-use
     // costs of the first flight frames are paid where nobody sees them; bounded by its own cap.
@@ -1174,7 +1142,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       const tScene = clockNow();
       const now = clockNow();
       if (source === 'raf') preroll.frame(now, sceneReady);
-      if (armoryPresented || (firstDrawReady && (capped || (sceneReady && preroll.settled(now))))) {
+      if (armoryPresented || (firstDrawReady && sceneReady && preroll.settled(now))) {
         if (render) render.veilLiftReason = armoryPresented ? 'opening-armory' : 'first-draw';
         if (render) render.veilPreroll = { ...preroll.snapshot(now), capped: preroll.capped(now), resident: admission.resident() };
         // HITCH-HUNT-3: the exact instant the picture is uncovered. The soak reads its frames from
@@ -1195,7 +1163,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         };
         // A resident lift has no needle left to finish, and neither does an exact Adventure opening:
         // the picture is uncovered at once.
-        const finishMs = armoryPresented || capped ? REVEAL_FINISH_MS
+        const finishMs = armoryPresented ? REVEAL_FINISH_MS
           : (exactAdventureOpening ? 0 : admission.finishMs());
         if (ring?.mounted && finishMs > 0) revealDeadlineTimer = setTimeout(reveal, finishMs);
         else reveal(); // no decorative instrument to finish on minimal shells
@@ -1214,7 +1182,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     };
     revealRaf = raf(() => poll('raf'));
     revealPollTimer = setTimeout(() => poll('timer'), 200);
-    armRevealDeadlines();
   }
   function removeFailurePane() {
     if (failurePane) {

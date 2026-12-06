@@ -1,12 +1,12 @@
 // R27: nothing a run can show is compiled at first sight. The Foundry hall's flight-rig compile and
 // anything the title dwell hands over on Play are NAMED HARD GATES: the loading veil's own reveal gate
 // (createRevealAdmission, the function the presenter builds) waits for them past the Swarm 500 ms and
-// general 3000 ms drain caps. Only the presenter's 20 s first-draw ceiling bounds them.
+// general 3000 ms drain caps. No clock bounds them: they open when their work finishes (or fail the launch).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  createRevealAdmission, SWARM_ADMISSION_DRAIN_CAP_MS, ADMISSION_DRAIN_CAP_MS, FIRST_DRAW_REVEAL_CAP_MS,
+  createRevealAdmission, SWARM_ADMISSION_DRAIN_CAP_MS, ADMISSION_DRAIN_CAP_MS,
 } from '../src/ui/loadingPresenter.js';
 import {
   registerHardAdmissionGate, pendingHardAdmissionGates, hardAdmissionGateNames, clearHardAdmissionGatesForTests,
@@ -35,6 +35,7 @@ test('with the 500 ms Swarm cap in force the reveal waits for the hall compile, 
   g.at(0); assert.equal(g.admission.settled(), false);
   g.at(600); assert.equal(g.admission.settled(), false, 'past the 500 ms Swarm cap, still waiting');
   g.at(5000); assert.equal(g.admission.settled(), false, 'past the 3000 ms general cap too');
+  g.at(60_000); assert.equal(g.admission.settled(), false, 'and a full minute later: no ceiling lifts the veil on an open gate');
   finish();
   await Promise.resolve(); await Promise.resolve();
   assert.equal(pendingHardAdmissionGates(), 0);
@@ -54,7 +55,8 @@ test('without a hard gate the drain caps behave as before', () => {
   g.at(0); g.admission.settled();
   g.at(500); assert.equal(g.admission.settled(), true);
   assert.equal(ADMISSION_DRAIN_CAP_MS, 3000);
-  assert.ok(FIRST_DRAW_REVEAL_CAP_MS >= 20000, 'the first-draw ceiling is the only cap on a gate');
+  const presenterSource = readFileSync(new URL('../src/ui/loadingPresenter.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(presenterSource, /FIRST_DRAW_REVEAL_CAP_MS|revealCapTimer/, 'no ceiling bounds a hard gate: it opens when its work finishes');
 });
 
 test('items the runner hands over on Play become hard gates through the sink', async () => {
