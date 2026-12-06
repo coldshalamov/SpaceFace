@@ -139,6 +139,39 @@ export function createParkedJobLane({ id, door = null, priority = 10, run, runne
 }
 
 /**
+ * A yield gate: the lane a title warm family parks in at every internal wait. `yieldToMain()` returns
+ * a promise that the runner resolves, one waiter per tick, in the lane's door order; the measured
+ * time from that resume to the family's next wait is charged to the runner as debt. `gate()` holds
+ * every waiter back (the stock reserve's lead over the other warms) without a timer. On abort every
+ * waiter is released at once, so the family's own `active()` checks end it; it never hangs.
+ */
+export function createYieldGateLane({ id, door = null, priority = 0, runner, now, gate = () => true }) {
+  const waiters = [];
+  let resumedAt = -1;
+  const release = () => { for (const resolve of waiters.splice(0)) resolve(); resumedAt = -1; };
+  const lane = {
+    id, door, priority, persistent: false,
+    hasWork: () => waiters.length > 0 && gate() === true,
+    step(_budgetMs, out) {
+      out.done = false;
+      const resolve = waiters.shift();
+      if (!resolve) return;
+      resumedAt = now();
+      resolve();
+      out.wait = true;
+    },
+    abort: release,
+    handOver: () => [],
+    reset: release,
+  };
+  const yieldToMain = () => {
+    if (resumedAt >= 0) { runner.charge(Math.max(0, now() - resumedAt)); resumedAt = -1; }
+    return new Promise((resolve) => { waiters.push(resolve); runner.wake(); });
+  };
+  return { lane, yieldToMain, size: () => waiters.length };
+}
+
+/**
  * The dwell's task intake: every self-scheduling title-time warmer (the shared background
  * dispatcher in compilePresentSlice.js, star prep, the floor-mark bake slicer, the type governor's
  * hidden backlog) hands its next slice here instead of posting a task or arming an idle callback.

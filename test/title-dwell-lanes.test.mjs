@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createTitleDwellRunner } from '../src/render/titleDwellRunner.js';
 import {
   createCanvasDrainLane, createScreenPrewarmLane, createParkedJobLane,
-  paintWarmAllowed, TITLE_PAINT_WARM_SCREENS,
+  createYieldGateLane, paintWarmAllowed, TITLE_PAINT_WARM_SCREENS,
 } from '../src/render/titleDwellLanes.js';
 import { canvasDrainAllowed } from '../src/render/canvasTextureStore.js';
 
@@ -122,4 +122,25 @@ test('parked job: a job that finishes leaves the runner idle', async () => {
   }));
   for (let i = 0; i < 6; i++) await r.frame();
   assert.equal(r.frames.length, 0);
+});
+
+test('yield gate lane: one waiter resumes per tick, the gate holds them, abort releases all', async () => {
+  const r = rig();
+  let open = false;
+  const g = createYieldGateLane({ id: 'g', door: 'swarm', priority: 1, runner: r.runner, now: r.now, gate: () => open });
+  r.runner.registerLane(g.lane);
+  r.runner.start();
+  const resumed = [];
+  for (let i = 0; i < 3; i++) g.yieldToMain().then(() => resumed.push(i));
+  await r.frame();
+  assert.deepEqual(resumed, [], 'gate shut: nobody resumes');
+  open = true; r.runner.wake();
+  await r.frame();
+  assert.deepEqual(resumed, [0], 'one waiter per tick');
+  await r.frame();
+  assert.deepEqual(resumed, [0, 1]);
+  r.runner.abortAndHandOver();
+  await r.frame();
+  assert.deepEqual(resumed, [0, 1, 2], 'abort releases every parked waiter');
+  assert.equal(g.size(), 0);
 });

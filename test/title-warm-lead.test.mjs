@@ -21,12 +21,12 @@ function ownerWith({ offered = false, warm = null, report = null } = {}) {
 
 test('no offered stock warm means the secondary warms never wait', () => {
   const owner = ownerWith({ offered: false, warm: null });
-  assert.equal(render._titleStockLeadReady.call(owner), true);
+  assert.equal(render._stockLeadStaged.call(owner), true);
 });
 
 test('the offer flag covers the window before the stock walk mints its report', () => {
   const owner = ownerWith({ offered: true, warm: null });
-  assert.equal(render._titleStockLeadReady.call(owner), false,
+  assert.equal(render._stockLeadStaged.call(owner), false,
     'the arena warm armed in the same microtask must not race ahead of the stock timer');
 });
 
@@ -36,13 +36,13 @@ test('the lead releases once the stock opening ships are staged, or the walk fin
     warm: { pending: true },
     report: { shipTarget: 12, shipStaged: 3, finishedPhase: null },
   });
-  assert.equal(render._titleStockLeadReady.call(owner), false);
+  assert.equal(render._stockLeadStaged.call(owner), false);
   owner.state.render.titleFlightReserve.shipStaged = 4;
-  assert.equal(render._titleStockLeadReady.call(owner), true,
+  assert.equal(render._stockLeadStaged.call(owner), true,
     'four opening hulls are the lead: the picture no longer waits behind the hall');
   owner.state.render.titleFlightReserve.shipStaged = 0;
   owner.state.render.titleFlightReserve.finishedPhase = 'active';
-  assert.equal(render._titleStockLeadReady.call(owner), true,
+  assert.equal(render._stockLeadStaged.call(owner), true,
     'a walk that finished (or ran out of stock) never blocks the hall');
 });
 
@@ -52,9 +52,9 @@ test('a shorter ship target releases on that target, and a cancelled walk never 
     warm: { pending: true },
     report: { shipTarget: 2, shipStaged: 2, finishedPhase: null },
   });
-  assert.equal(render._titleStockLeadReady.call(owner), true);
+  assert.equal(render._stockLeadStaged.call(owner), true);
   const cancelled = ownerWith({ offered: true, warm: { pending: true, cancelled: true }, report: null });
-  assert.equal(render._titleStockLeadReady.call(cancelled), true,
+  assert.equal(render._stockLeadStaged.call(cancelled), true,
     'a launch cancels the title walk; waiting warms must stop waiting at once');
 });
 
@@ -70,8 +70,9 @@ test('the stock offer marks itself synchronously at the mount, and the warms are
   render._offerTitleWarmLanes.call(owner);
   assert.equal(owner._titleStockWarmOffered, true);
   const runner = getTitleDwellRunner();
-  assert.deepEqual(runner.laneIds().sort(), ['title-adventure-opening', 'title-roster', 'title-stock-reserve']);
-  assert.deepEqual(runner.order(), ['title-stock-reserve', 'title-roster', 'title-adventure-opening'],
+  const warmIds = runner.laneIds().filter((id) => !id.startsWith('title-yield-')).sort();
+  assert.deepEqual(warmIds, ['title-adventure-opening', 'title-roster', 'title-stock-reserve']);
+  assert.deepEqual(runner.order().filter((id) => !id.startsWith('title-yield-')), ['title-stock-reserve', 'title-roster', 'title-adventure-opening'],
     'the default door is Swarm: the stock reserve first, then the roster, then the Continue door');
   resetTitleDwellRunnerForTests();
 });

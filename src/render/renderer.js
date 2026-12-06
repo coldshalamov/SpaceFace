@@ -55,6 +55,7 @@ import * as THREE from 'three';
 import { VENUE_SECTOR_ID as COUNTERWEIGHT_SECTOR_ID } from '../features/counterweightCircuit/definition.js';
 import { retireUiStageForContextLoss, resumeUiStageAfterContextRestore } from './uiStage.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
+import { createYieldGateLane } from './titleDwellLanes.js';
 import { updatePresentedSceneMatrices } from './presentedSceneMatrices.js';
 import { notePresentationBind, presentationBindIsCurrent } from './presentationBindMemo.js';
 import { spawnBatchNeedsMeshReconcile } from './spawnReconcileGate.js';
@@ -26707,18 +26708,8 @@ export const render = {
     // A Continue save already has its own envelope-driven sector warm. The fixed harbour
     // opening cast is the wrong working set for that click and only competes with it.
     if (state.menuContinueSavePresent === true) return;
-    if (titleSwarmWarmEnabled() && this._titleStockWarmOffered && this._menuAdventureWarmDeferredForStock !== true
-        && !this._titleStockLeadReady()) {
-      this._menuAdventureWarmDeferredForStock = true;
-      void this._waitTitleStockLead(2500).then(() => {
-        this._menuAdventureWarmDeferredForStock = false;
-        if (this.state !== state || state.mode !== 'menu' || this._menuAdventureOpeningWarm) return;
-        this._beginMenuAdventureOpeningWarm();
-      }).catch(() => { this._menuAdventureWarmDeferredForStock = false; });
-      return;
-    }
     const warm = this._beginCrucibleBoundedRosterWarm({
-      yieldToMain: yieldToBrowser,
+      yieldToMain: () => (this._dwellYield ? this._dwellYield('adventure') : yieldToBrowser()),
       profile: 'opening',
     });
     if (!warm || !warm.root) return;
@@ -26731,7 +26722,7 @@ export const render = {
     warm.menuCensusPromise = (async () => {
       try {
         await this._finishCrucibleBoundedRosterWarm(warm, {
-          yieldToMain: yieldToBrowser,
+          yieldToMain: () => (this._dwellYield ? this._dwellYield('adventure') : yieldToBrowser()),
           // Menu dwell owns this budget; the launch joins the same promise instead of
           // starting a second instantiation pass.
           budgetRemainingMs: () => 60000,
@@ -26771,8 +26762,8 @@ export const render = {
           await compileScenePipelinesForRenderTarget(renderer, scratch, unit, this.cam.obj, scene);
         } catch (_) { /* linear-target warm is best-effort */ }
         compiledUnits += 1;
-        // One holder per presented frame keeps the title interactive while the opening fleet links.
-        await nextPresentedFrame();
+        // One holder per runner tick keeps the title interactive while the opening fleet links.
+        await (this._dwellYield ? this._dwellYield('adventure') : yieldToBrowser());
       }
       return { units: units.length, compiledUnits };
     } finally {
@@ -26830,19 +26821,9 @@ export const render = {
     // posts the same hull decodes and the same GPU links; offered beside the stock it put the
     // stock's first body 24 s deep (the 41-body walk took 39 s). Give the stock its lead first,
     // then let the door's warm run — its runway is the player's dwell, not the veil.
-    if (titleSwarmWarmEnabled() && this._titleStockWarmOffered && this._menuWarmDeferredForStock !== true
-        && !this._titleStockLeadReady() && state.mode === 'menu') {
-      this._menuWarmDeferredForStock = true;
-      void this._waitTitleStockLead(2500).then(() => {
-        this._menuWarmDeferredForStock = false;
-        if (this.state !== state || state.mode !== 'menu' || this._earlyCrucibleWarm) return;
-        this._beginMenuCrucibleRosterWarm();
-      }).catch(() => { this._menuWarmDeferredForStock = false; });
-      return;
-    }
     try {
       const warm = this._beginCrucibleBoundedRosterWarm({
-        yieldToMain: yieldToBrowser,
+        yieldToMain: () => (this._dwellYield ? this._dwellYield('roster') : yieldToBrowser()),
         profile: 'crucible',
       });
       if (!warm || !warm.root) return;
@@ -27076,6 +27057,7 @@ export const render = {
     let sliceStartedAt = now();
     let lastDebitAt = sliceStartedAt;
     const paceIfDue = async () => {
+      if (this._dwellYieldActive?.()) { await (this._dwellYield ? this._dwellYield('scene') : yieldToBrowser()); return; }
       const tick = now();
       if (tick - sliceStartedAt <= 4 && pacedFrameSpend() < PACED_FRAME_BUDGET_MS) return;
       notePacedFrameSpend(tick - lastDebitAt);
@@ -27087,7 +27069,6 @@ export const render = {
       // LOAD-2: the title's own arena warm waits its turn behind the round-1 stock. Four
       // concurrent GPU warms made the stock's first body queue 24 s; the rock/scene cohort is
       // the least urgent (the hall and stock cover the veil's own subjects) so it yields.
-      if (warm.titleForecast === true) await this._waitTitleStockLead(2500);
       // Rock program families: the leaf/detail warm group, then the pool's variant and
       // keyed instanced chunks — the same admissions cook.rockPools performs behind the
       // veil. The buckets are pool-owned and persist past this root; minting them early
@@ -27161,7 +27142,8 @@ export const render = {
       let cursor = 0;
       const worker = async () => {
         while (cursor < requests.length && alive()) {
-          await waitForBootInputIdle({ isActive: () => alive() && state.mode === 'menu' });
+          if (this._dwellYieldActive?.()) await (this._dwellYield ? this._dwellYield('scene') : yieldToBrowser());
+          else await waitForBootInputIdle({ isActive: () => alive() && state.mode === 'menu' });
           if (!alive()) break;
           const request = requests[cursor++];
           let record = null;
@@ -27214,7 +27196,7 @@ export const render = {
       const ownsMenuPost = () => alive() && state.mode === 'menu';
       if (ownsMenuPost() && typeof this.bloom?.prepareResources === 'function') {
         const yieldForMenuPost = async () => {
-          await yieldToBrowser();
+          await (this._dwellYield ? this._dwellYield('scene') : yieldToBrowser());
           if (!ownsMenuPost()) throw new DOMException('Menu post-processing warm owner became inactive', 'AbortError');
         };
         try { await track(this.bloom.prepareResources(yieldForMenuPost), 'menu-scene:post'); }
@@ -28295,11 +28277,25 @@ export const render = {
     // Synchronous offer flag: the other warms' lead wait must see that a stock warm is coming
     // even though its own lane step runs a tick or more later.
     if (titleSwarmWarmEnabled() && !this._titleSwarmWarm?.pending) this._titleStockWarmOffered = true;
-    const once = (id, door, priority, run) => {
+    // The runner's clock for the lead cap (a plain comparison, no timer): the other warms may start
+    // once the stock's opening ships are staged, or 2.5 s after the offer, whichever comes first.
+    const offeredAt = performance.now();
+    const leadOpen = () => this._stockLeadStaged() || performance.now() - offeredAt > 2500;
+    const nowMs = () => performance.now();
+    // One yield gate per family: every internal wait of a warm parks in its gate lane and is
+    // resumed by the runner's tick, in door order, never on a timer or a bare presented frame.
+    this._dwellGates = {
+      stock: createYieldGateLane({ id: 'title-yield-stock', door: 'swarm', priority: 1, runner, now: nowMs }),
+      adventure: createYieldGateLane({ id: 'title-yield-adventure', door: 'continue', priority: 2, runner, now: nowMs, gate: leadOpen }),
+      roster: createYieldGateLane({ id: 'title-yield-roster', door: 'swarm', priority: 3, runner, now: nowMs, gate: leadOpen }),
+      scene: createYieldGateLane({ id: 'title-yield-scene', door: 'swarm', priority: 4, runner, now: nowMs, gate: leadOpen }),
+    };
+    for (const gate of Object.values(this._dwellGates)) runner.registerLane(gate.lane);
+    const once = (id, door, priority, run, gate = null) => {
       let armed = true;
       runner.registerLane({
         id, door, priority, persistent: false,
-        hasWork: () => armed && this.state?.mode === 'menu',
+        hasWork: () => armed && this.state?.mode === 'menu' && (!gate || gate()),
         step: (_budget, out) => {
           armed = false;
           out.done = true;
@@ -28316,10 +28312,29 @@ export const render = {
       if (!titleSwarmWarmEnabled() || this._titleSwarmWarm?.pending) { this._titleStockWarmOffered = false; return; }
       void this.warmTitleSwarmRound().catch(() => null);
     });
-    once('title-adventure-opening', 'continue', 2, () => this._beginMenuAdventureOpeningWarm());
+    once('title-adventure-opening', 'continue', 2, () => this._beginMenuAdventureOpeningWarm(), leadOpen);
     once('title-roster', 'swarm', 3, () => {
       this._beginMenuCrucibleRosterWarm();
-    });
+    }, leadOpen);
+  },
+
+  /**
+   * Where a title warm waits. While the dwell runner is running a family parks in its yield gate
+   * (one resume per runner tick, measured); outside the dwell (launch, after Play, hidden page,
+   * reduced hosts) it is the ordinary browser yield, exactly as the same code behaves in loading.
+   */
+  _dwellYield(kind) {
+    const gate = this._dwellGates && this._dwellGates[kind];
+    const runner = getTitleDwellRunner();
+    if (gate && this.state?.mode === 'menu' && runner.isStarted() && !runner.isAborted() && !runner.isHidden()) {
+      return gate.yieldToMain();
+    }
+    return yieldToBrowser();
+  },
+
+  _dwellYieldActive() {
+    const runner = getTitleDwellRunner();
+    return !!this._dwellGates && this.state?.mode === 'menu' && runner.isStarted() && !runner.isAborted() && !runner.isHidden();
   },
 
   /**
@@ -28330,7 +28345,7 @@ export const render = {
    * staged (the hulls the opening picture needs) or a bounded lead expires, then take the
    * lanes. `awaitStock` is a no-op when the stock warm is not offered (a non-title menu).
    */
-  _titleStockLeadReady() {
+  _stockLeadStaged() {
     if (!this._titleStockWarmOffered && !this._titleSwarmWarm) return true;
     const warm = this._titleSwarmWarm;
     if (warm && warm.cancelled === true) return true;
@@ -28338,15 +28353,6 @@ export const render = {
     if (!report) return false;
     return (report.shipStaged | 0) >= Math.min(4, report.shipTarget | 0)
       || report.finishedPhase != null;
-  },
-
-  async _waitTitleStockLead(capMs = 12000) {
-    if (!this._titleStockWarmOffered && !this._titleSwarmWarm) return;
-    const started = performance.now();
-    while (!this._titleStockLeadReady() && performance.now() - started < capMs) {
-      if (this.state?.mode !== 'menu' || this._contextLost === true) return;
-      await nextPresentedFrame();
-    }
   },
 
   async warmTitleSwarmRound(forecast = null) {
@@ -28364,10 +28370,11 @@ export const render = {
     // The Foundry HDRI lands asynchronously; let an in-flight load settle before the reserve
     // pins its environment (bounded — a slow load must not eat the dwell).
     if (state.render && this._foundryIblPromise) {
-      await Promise.race([
-        Promise.resolve(this._foundryIblPromise).catch(() => null),
-        new Promise((resolve) => setTimeout(resolve, 1500)),
-      ]);
+      // No timer race: park in the stock gate (one runner tick per check) until the load settles
+      // or a bounded number of ticks passes.
+      let iblSettled = false;
+      Promise.resolve(this._foundryIblPromise).catch(() => null).then(() => { iblSettled = true; });
+      for (let tick = 0; !iblSettled && tick < 120 && state.mode === 'menu'; tick++) await (this._dwellYield ? this._dwellYield('stock') : yieldToBrowser());
       if (state.mode !== 'menu') return skip('left-title');
     }
     const door = forecast || doorSwarmRoundForecast();
@@ -28416,10 +28423,7 @@ export const render = {
     warm.promise = this._prepareFlightStockReserve(rows, active, 1, null, null, null, {
       stockScope: 'foundry',
       reportKey: 'titleFlightReserve',
-      sliceYield: async () => {
-        if (state.mode === 'menu') await waitForBootInputIdle({ isActive: () => state.mode === 'menu' });
-        await nextPresentedFrame();
-      },
+      sliceYield: () => (this._dwellYield ? this._dwellYield('stock') : yieldToBrowser()),
       finishActive: () => !warm.cancelled && this.state === state
         && this._contextLost !== true && state.mode === 'loading'
         && state.run?.ruleset === SWARM_RULESET && state.run?.arenaId === door.arenaId,
@@ -28578,13 +28582,8 @@ export const render = {
       // last admissions were in flight. No new title bodies start after the menu boundary;
       // giving the existing cohort a bounded finish window turns the two walks into one
       // ordered pipeline, after which reconcile adopts the completed witnesses.
-      const titleWarm = this._titleSwarmWarm;
-      if (titleWarm?.pending && titleWarm.door?.arenaId === run.arenaId) {
-        await Promise.race([
-          Promise.resolve(titleWarm.promise).catch(() => null),
-          new Promise((resolve) => setTimeout(resolve, 1500)),
-        ]);
-      }
+      // (The title stock walk stops at Play by design: no race on its promise. The launch reserve
+      // below reconciles whatever the title staged and builds the rest inside its own deadline.)
       if (!active()) return { done: false, result: null };
       const reserve = this._prepareFlightStockReserve(rows, active, wave, null, null, null, { prefetchMissingGeology })
         .finally(() => { done = true; });
@@ -28831,7 +28830,7 @@ export const render = {
       let nextPlanned = 0;
       const stoppedRows = new Set();
       const prepareOne = async ({ row, counts, workIndex, index, mayFinish }) => {
-        if (state.mode === 'menu') await waitForBootInputIdle({ isActive: () => state.mode === 'menu' });
+        if (state.mode === 'menu') await (this._dwellYield ? this._dwellYield('stock') : yieldToBrowser());
         if (!windowOpen() || stoppedRows.has(row)) return;
         const spec = createFoundryFlightPreparationEntity({
           ...row.exemplar, id: `${role}:${group.id}:${row.key}:${index}`,
