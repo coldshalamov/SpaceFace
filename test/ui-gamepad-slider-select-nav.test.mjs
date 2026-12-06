@@ -19,6 +19,12 @@ import { fakeDom } from './helpers/fake-dom.mjs';
 
 // ---- DOM stub ------------------------------------------------------------------------------------
 const doc = fakeDom();
+// The real DOM uppercases tag names (a <select> reads tagName 'SELECT', an <input> 'INPUT'), and
+// src/ui/input.js tells a dropdown from other controls by that exact case (isPadFocusable's
+// `el.tagName !== 'SELECT'`, the PAD_WIDGET_TAG regex). The stub keeps the case the builder passed,
+// so model the platform: every element this test makes gets the uppercase name the browser gives.
+const mk = (tag) => { const node = doc._make(tag); node.tagName = String(tag).toUpperCase(); return node; };
+doc.createElement = (tag) => mk(tag);
 const docListeners = {};
 doc.addEventListener = (type, fn) => { (docListeners[type] = docListeners[type] || []).push(fn); };
 doc.removeEventListener = () => {};
@@ -30,31 +36,67 @@ doc.documentElement = {
   getAttribute: () => null,
   classList: { add() {}, remove() {}, contains: () => false, toggle() {} },
 };
-doc.body = doc._make('body');
+doc.body = mk('body');
 doc.querySelector = () => null;
 doc.querySelectorAll = () => [];
 
-const screenRoot = doc._make('div');
+const screenRoot = mk('div');
 screenRoot.style.display = 'flex';
 screenRoot.dataset.screen = 'settings';
-const screensRoot = doc._make('div');
+const screensRoot = mk('div');
 screensRoot.querySelectorAll = () => [screenRoot];
 screensRoot.querySelector = () => null;
 doc.getElementById = (id) => (id === 'screens' ? screensRoot : null);
 screenRoot.parentNode = screensRoot;
 
-const pane = doc._make('div');
+const pane = mk('div');
 pane.parentNode = screenRoot;
 screenRoot.children.push(pane);
 
 globalThis.document = doc;
 globalThis.window = { addEventListener() {}, removeEventListener() {}, SF: null };
-globalThis.KeyboardEvent = class KeyboardEvent { constructor() {} };
+// The real KeyboardEvent carries what it was built with, so listeners can read ev.key and veto
+// with preventDefault(). The old stub carried nothing, so moveFocus's group path could never see
+// a veto and every synthetic keydown looked unhandled.
+globalThis.KeyboardEvent = class KeyboardEvent {
+  constructor(type, init = {}) {
+    this.type = type;
+    this.key = init.key;
+    this.code = init.code;
+    this.bubbles = !!init.bubbles;
+    this.cancelable = !!init.cancelable;
+    this.defaultPrevented = false;
+  }
+  preventDefault() { if (this.cancelable) this.defaultPrevented = true; }
+};
+
+// An honest closest: walk this -> parentNode to the top, matching only what src/ui/input.js and
+// src/ui/kit/focusLadder.js actually ask for (tag names, [attr], [attr="value"], comma lists).
+// The old `closest = () => this` answered "yes, you are inside a listbox / radiogroup / select"
+// for every control on screen, which sent the pad path into widgets that own no arrows.
+function closestMatches(node, sel) {
+  const attr = sel.match(/^\[([^=\]]+)(?:="([^"]*)")?\]$/);
+  if (attr) {
+    const name = attr[1];
+    let value = node.attributes ? node.attributes[name] : undefined;
+    if (value == null && name.startsWith('data-') && node.dataset) value = node.dataset[name.slice(5)];
+    if (value == null) return false;
+    return attr[2] === undefined || String(value) === attr[2];
+  }
+  return String(node.tagName).toLowerCase() === sel.toLowerCase();
+}
+function realClosest(selector) {
+  const parts = String(selector).split(',').map((s) => s.trim()).filter(Boolean);
+  for (let node = this; node; node = node.parentNode) {
+    if (parts.some((sel) => closestMatches(node, sel))) return node;
+  }
+  return null;
+}
 
 const CONTROL_TAGS = new Set(['input', 'select', 'button']);
 function walk(node, out = []) {
   for (const child of node.children || []) {
-    if (CONTROL_TAGS.has(child.tagName)) out.push(child);
+    if (CONTROL_TAGS.has(String(child.tagName).toLowerCase())) out.push(child);
     walk(child, out);
   }
   return out;
@@ -71,7 +113,7 @@ function dress(control, rect) {
   control.focus = () => { doc.activeElement = control; };
   control.dispatchEvent = (ev) => { for (const fn of control.listeners[ev.type] || []) fn(ev); return true; };
   control.getBoundingClientRect = () => rect;
-  control.closest = () => control;
+  control.closest = realClosest;
   return control;
 }
 
@@ -103,8 +145,9 @@ function selectSemantics(sel) {
 function layOut(controls) {
   controls.forEach((control, i) => {
     dress(control, { left: 0, top: i * 40, width: 240, height: 30, right: 240, bottom: i * 40 + 30 });
-    if (control.tagName === 'select') selectSemantics(control);
-    else if (control.tagName === 'input') stringValue(control);
+    const tag = String(control.tagName).toLowerCase();
+    if (tag === 'select') selectSemantics(control);
+    else if (tag === 'input') stringValue(control);
   });
 }
 
@@ -309,10 +352,10 @@ test('at a limit, only a control in the same row may take the press (compound ro
   const build = paneBuilder(pane);
   build.select('Spare', () => 'b', [['a', 'A'], ['b', 'B']], () => {});
   const sel = walk(pane)[0];
-  const apply = dress(doc._make('button'), { left: 300, top: 0, width: 60, height: 30, right: 360, bottom: 30 });
+  const apply = dress(mk('button'), { left: 300, top: 0, width: 60, height: 30, right: 360, bottom: 30 });
   apply.parentNode = pane;
   pane.children.push(apply);
-  const below = dress(doc._make('button'), { left: 300, top: 80, width: 60, height: 30, right: 360, bottom: 110 });
+  const below = dress(mk('button'), { left: 300, top: 80, width: 60, height: 30, right: 360, bottom: 110 });
   below.parentNode = pane;
   pane.children.push(below);
   dress(sel, { left: 0, top: 0, width: 240, height: 30, right: 240, bottom: 30 });
@@ -333,8 +376,8 @@ test('at a limit, only a control in the same row may take the press (compound ro
 test('plain buttons keep spatial Left/Right focus movement', () => {
   const rig = makeRig();
   clearPane();
-  const a = dress(doc._make('button'), { left: 0, top: 0, width: 60, height: 30, right: 60, bottom: 30 });
-  const b = dress(doc._make('button'), { left: 100, top: 0, width: 60, height: 30, right: 160, bottom: 30 });
+  const a = dress(mk('button'), { left: 0, top: 0, width: 60, height: 30, right: 60, bottom: 30 });
+  const b = dress(mk('button'), { left: 100, top: 0, width: 60, height: 30, right: 160, bottom: 30 });
   for (const btn of [a, b]) { btn.parentNode = pane; pane.children.push(btn); }
   a.focus();
   rig.press('right');
@@ -346,7 +389,7 @@ test('plain buttons keep spatial Left/Right focus movement', () => {
 
 test('the stepper: grid snap, float drift, defaults, and what it refuses', () => {
   const range = (props) => {
-    const el = dress(doc._make('input'), { left: 0, top: 0, width: 1, height: 1, right: 1, bottom: 1 });
+    const el = dress(mk('input'), { left: 0, top: 0, width: 1, height: 1, right: 1, bottom: 1 });
     Object.assign(el, { type: 'range' }, props);
     stringValue(el);
     return el;
@@ -388,8 +431,8 @@ test('the stepper: grid snap, float drift, defaults, and what it refuses', () =>
   assert.equal(stepPadValueControl(drift, 'up'), false, 'only Left/Right step a value');
   assert.equal(stepPadValueControl(drift, 'down'), false);
 
-  const button = dress(doc._make('button'), { left: 0, top: 0, width: 1, height: 1, right: 1, bottom: 1 });
-  const text = Object.assign(dress(doc._make('input'), { left: 0, top: 0, width: 1, height: 1, right: 1, bottom: 1 }), { type: 'text', value: 'x' });
+  const button = dress(mk('button'), { left: 0, top: 0, width: 1, height: 1, right: 1, bottom: 1 });
+  const text = Object.assign(dress(mk('input'), { left: 0, top: 0, width: 1, height: 1, right: 1, bottom: 1 }), { type: 'text', value: 'x' });
   assert.equal(padValueControlKind(button), null);
   assert.equal(padValueControlKind(text), null, 'a text field is not a slider');
   assert.equal(stepPadValueControl(text, 'right'), false);
@@ -399,9 +442,9 @@ test('the stepper: grid snap, float drift, defaults, and what it refuses', () =>
   assert.equal(padValueControlKind(disabled), null, 'a disabled slider is not steppable');
 
   // Dropdown: skips disabled/hidden options, refuses a one-option list.
-  const sel = watch(dress(doc._make('select'), { left: 0, top: 0, width: 1, height: 1, right: 1, bottom: 1 }));
+  const sel = watch(dress(mk('select'), { left: 0, top: 0, width: 1, height: 1, right: 1, bottom: 1 }));
   for (const [value, extra] of [['a', {}], ['b', { disabled: true }], ['c', { hidden: true }], ['d', {}]]) {
-    sel.appendChild(Object.assign(doc._make('option'), { value }, extra));
+    sel.appendChild(Object.assign(mk('option'), { value }, extra));
   }
   selectSemantics(sel);
   events.length = 0;
@@ -411,8 +454,8 @@ test('the stepper: grid snap, float drift, defaults, and what it refuses', () =>
   assert.equal(stepPadValueControl(sel, 'left'), true);
   assert.equal(sel.value, 'a');
   assert.deepEqual(events, ['input', 'change', 'input', 'change']);
-  const lone = dress(doc._make('select'), { left: 0, top: 0, width: 1, height: 1, right: 1, bottom: 1 });
-  lone.appendChild(Object.assign(doc._make('option'), { value: 'only' }));
+  const lone = dress(mk('select'), { left: 0, top: 0, width: 1, height: 1, right: 1, bottom: 1 });
+  lone.appendChild(Object.assign(mk('option'), { value: 'only' }));
   selectSemantics(lone);
   assert.equal(stepPadValueControl(lone, 'right'), false);
 });
