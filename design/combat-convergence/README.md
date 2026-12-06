@@ -14,13 +14,13 @@ The intended ten-second story is: recognize a dangerous formation, select an act
 
 ## What is already there
 
-Pull already deploys a gravity well. Gyre Snare already has gather, accrete, and launch code, plus a dedicated renderer. Cloak already has sensor gating and lock-loss behavior. Weapon identities and glyph infrastructure already exist. Tactical AI already has maneuver and formation machinery. The program is principally convergence and maturation, with a specific new paired-shield mechanic and bounded expansions. Do not rebuild those foundations because their player-facing result is weak. Read [the evidence and decision register](00_EVIDENCE_AND_DECISIONS.md).
+Pull already deploys a gravity well. Gyre Snare already has gather, accrete, and launch code, plus a dedicated renderer. Cloak already has sensor gating and lock-loss behavior. Weapon identities and glyph infrastructure already exist. Tactical AI already has maneuver and formation machinery. The program is principally convergence and maturation, with a specific new paired-shield mechanic and bounded expansions. Do not rebuild those foundations because their player-facing result is weak. Read [the evidence and decision register](../../docs/systems/combat.md).
 
 ## Packet map
 
 | Packet | Outcome | Read first |
 |---|---|---|
-| [01 — Arsenal and input](01_ARSENAL_AND_INPUT.md) | The player knows what is fitted, available, selected, and about to happen | Evidence E01–E04, E10 |
+| [01 — Arsenal and input](../../docs/systems/combat.md) | The player knows what is fitted, available, selected, and about to happen | Evidence E01–E04, E10 |
 | [02 — Readability and targeting](02_COMBAT_READABILITY_AND_TARGETING.md) | Ships, NPCs, props, targets, threats, and opportunities are distinguishable without surrendering mouse aim | 01, evidence E07/E10/E11 |
 | [03 — Flight AI and swarm choreography](03_FLIGHT_AI_AND_SWARM_CHOREOGRAPHY.md) | Enemies fly intentional, physically achievable maneuvers and react coherently to disruption | Evidence E05/E06/E08 |
 | [04 — Stealth, attention, and raiding](04_STEALTH_ATTENTION_AND_RAIDING.md) | Observable suspicion, real evasion, exclusive openers, and loot-without-boss-kill routes | 02, 03 |
@@ -28,7 +28,7 @@ Pull already deploys a gravity well. Gyre Snare already has gather, accrete, and
 | [06 — Linked shield pylons](06_LINKED_SHIELD_PYLONS.md) | Successive deployed endpoints create a selective, destructible shield panel | 02, 05; research R04 |
 | [07 — Responsive battlefields](07_RESPONSIVE_BATTLEFIELDS.md) | Purposeful layouts and consistent materials make manipulation and stealth worth using | 03–06 |
 | [08 — Damage, destruction, and look](08_DAMAGE_DESTRUCTION_AND_LOOK.md) | Readable bright subjects, concussed survivors, smoking failures, and satisfying bounded explosions | 02, 03, 05 |
-| [09 — Performance and lifecycles](09_PERFORMANCE_AND_LIFECYCLES.md) | The complete experience fits existing budgets without hiding work or lowering default quality | All packets as interfaces, not wholesale implementation |
+| [09 — Performance and lifecycles](../../docs/systems/combat.md) | The complete experience fits existing budgets without hiding work or lowering default quality | All packets as interfaces, not wholesale implementation |
 | [10 — Reference encounters and acceptance](10_REFERENCE_ENCOUNTERS_AND_ACCEPTANCE.md) | Reproducible player routes prove the combined experience | 01–09 |
 | [11 — Agent orchestration](11_AGENT_ORCHESTRATION.md) | Capability-aware assignments, exact ownership, useful research, integration, and adversarial review | README, 00, chosen packet |
 | [12 — Research tasks and sources](12_RESEARCH_TASKS_AND_SOURCES.md) | Close important unknowns with evidence rather than inventing another architecture | The research task's source slice |

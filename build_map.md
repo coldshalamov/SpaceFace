@@ -101,11 +101,11 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 3 | [CX-064](design/program/codex/CX-064-side-modes-finished-or-hidden.md) | D/M | # CX-064: Side modes are finished or not reachable: the rover, Field Build, third-person and planets |
 | 3 | [CX-070](design/program/codex/CX-070-web-release.md) | M/I | # CX-070: The web release. Strangers open a link and play a smooth, complete game: fast, cached, honest about limits |
 | 3 | [CX-085](design/program/codex/CX-085-the-electron-shell.md) | M/I | # CX-085: The Play SpaceFace shell. It launches like a real game: one click, full screen, the right icon, never a dev window |
-| 3 | [CX-092](design/program/codex/CX-092-gun-families-complete.md) | B | # CX-092: The gun families complete. Every family distinct in damage, kick, rhythm, sound and look |
+| 3 | [CX-092](docs/systems/weapons.md) | B | # CX-092: The gun families complete. Every family distinct in damage, kick, rhythm, sound and look |
 | 3 | [CX-106](design/program/codex/CX-106-the-first-five-minutes-scored.md) | C/D/I | # CX-106: The first five rounds, scripted second by second. Five lessons, each one the easiest way to win, ending in a boss you feed |
 | 3 | [CX-113](design/program/codex/CX-113-boss-design-sheets.md) | C | # CX-113: Boss design sheets. Exact phases, telegraphs, timings, weak points and deaths for all six (implements CX-021) |
 | 3 | [CX-114](design/program/codex/CX-114-the-thirty-rounds-table.md) | C | # CX-114: The thirty rounds, decided. Name → twist → cast → gates → the moment (the lead's table; Codex implements, never redesigns) |
-| 3 | [CX-115](design/program/codex/CX-115-gun-families-decided.md) | B | # CX-115: The gun families, decided. Damage, kick, rhythm, heat, status, look and sound per family (implements CX-011/CX-092) |
+| 3 | [CX-115](docs/systems/weapons.md) | B | # CX-115: The gun families, decided. Damage, kick, rhythm, heat, status, look and sound per family (implements CX-011/CX-092) |
 | 3 | [CX-120](design/program/codex/CX-120-enemy-sheets-decided.md) | B/C | # CX-120: Enemy sheets, decided. Size, speed, attacks with exact telegraphs, behaviour and the counter for every kind (implements CX-028) |
 | 3 | [CX-121](design/program/codex/CX-121-interface-states-decided.md) | I | # CX-121: Interface states, decided. Every control's look in every state, plus each show-route screen's primary action (implements CX-055) |
 | 3 | [CX-131](design/program/codex/CX-131-title-scene-decided.md) | H/I | # CX-131: The title scene, decided. Camera, staging, light and the tug loop, in numbers (implements CX-054) |
@@ -118,7 +118,7 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 3 | [CX-154](design/program/codex/CX-154-powers-and-statuses-numbers-decided.md) | B | # CX-154: The five powers and the statuses, in numbers (implements CX-052, CX-017 and POWERS-PHYSICS-1's targets) |
 | 3 | [CX-155](design/program/codex/CX-155-enemy-bodies-decided.md) | H/B | # CX-155: Enemy bodies, decided. Which existing hull each enemy kind wears, and its role marker, so no new art is invented (implements CX-028/120) |
 | 3 | [CX-177](design/program/codex/CX-177-the-collision-law.md) | B | # CX-177: The collision law. Bumps are free, slams hurt, and nothing pinballs unless the player started it |
-| 3 | [CX-178](design/program/codex/CX-178-shields-and-hull-decided.md) | B | # CX-178: Shields and hull, decided. How damage is absorbed, recovered and shown (guards every combat plan) |
+| 3 | [CX-178](docs/systems/combat.md) | B | # CX-178: Shields and hull, decided. How damage is absorbed, recovered and shown (guards every combat plan) |
 | 4 | [CX-016](design/program/codex/CX-016-towable-hazards-totems.md) | B | # CX-016: Towable hazards. Latch an Arc Coil, a gravity totem or a brazier and drag it into the fight |
 | 4 | [CX-017](design/program/codex/CX-017-statuses-as-physics.md) | B | # CX-017: Statuses that matter. Fire spreads, cryo slows mass, shock arcs, and each meets the room |
 | 4 | [CX-022](design/program/codex/CX-022-destination-builds-in-one-run.md) | C/F | # CX-022: Every destination build is reachable in one Swarm run, and feels like its sentence |
@@ -146,9 +146,9 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 4 | [CX-086](design/program/codex/CX-086-ships-move-like-machines.md) | H/B | # CX-086: Ships move like machines. Thrusters fire where the physics says, hulls bank, and engines show effort |
 | 4 | [CX-087](design/program/codex/CX-087-rocks-and-fields.md) | H | # CX-087: Rocks and fields. Asteroids look heavy, varied and lit, because they are the game's ammunition |
 | 4 | [CX-088](design/program/codex/CX-088-region-skies.md) | H/E | # CX-088: Region skies you'd recognise in a screenshot. Each region has its sky, its sun and its light |
-| 4 | [CX-089](design/program/codex/CX-089-difficulty-as-composition.md) | C | # CX-089: Difficulty as composition. Easy, Normal and Hard change who shows up and how they fight, never their hit points |
+| 4 | [CX-089](docs/systems/swarm.md) | C | # CX-089: Difficulty as composition. Easy, Normal and Hard change who shows up and how they fight, never their hit points |
 | 4 | [CX-091](design/program/codex/CX-091-living-traffic.md) | E | # CX-091: Living traffic. Helios and the lanes are busy with ships doing visible work, calm until you touch them |
-| 4 | [CX-093](design/program/codex/CX-093-pickups-glow-from-within.md) | B/H | # CX-093: Pickups and canisters glow from their own material, read at a glance, and can be thrown |
+| 4 | [CX-093](docs/systems/combat.md) | B/H | # CX-093: Pickups and canisters glow from their own material, read at a glance, and can be thrown |
 | 4 | [CX-094](design/program/codex/CX-094-the-shipyard.md) | F/I | # CX-094: The shipyard. Your hull on a lit stand, parts fitted in place, choices you can feel before you buy |
 | 4 | [CX-097](design/program/codex/CX-097-lanes-are-fun.md) | D | # CX-097: Lanes are fun to fly. Drafting, lane boost, and choosing your line through the field |
 | 4 | [CX-099](design/program/codex/CX-099-jobs-are-physical.md) | D/F | # CX-099: The job board. Every job is a physical verb, eight kinds, so the work itself is fun |
@@ -159,7 +159,7 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 4 | [CX-117](design/program/codex/CX-117-fifteen-hulls-decided.md) | F | # CX-117: The fifteen hulls, decided. Mass class, handling, mounts and one signature rule each (implements CX-047) |
 | 4 | [CX-118](design/program/codex/CX-118-look-parameters-decided.md) | H | # CX-118: Look parameters, decided. Light, material, sky and post values per scene, so the look never drifts (implements CX-050/051/088) |
 | 4 | [CX-122](design/program/codex/CX-122-economy-numbers-decided.md) | F | # CX-122: Economy numbers, decided. Prices and pays that make CX-037's curve real (credits; tuned only by CX-103 within ±20%) |
-| 4 | [CX-123](design/program/codex/CX-123-swarm-scrap-economy-decided.md) | C | # CX-123: Swarm's scrap economy, decided. What kills pay, what the Crate and the Forge cost, and how a run ramps (implements CX-023) |
+| 4 | [CX-123](docs/systems/swarm.md) | C | # CX-123: Swarm's scrap economy, decided. What kills pay, what the Crate and the Forge cost, and how a run ramps (implements CX-023) |
 | 4 | [CX-126](design/program/codex/CX-126-line-trial-courses-decided.md) | B/C | # CX-126: The ten Line Trial courses, decided. Name, place, the line through it, and the technique each teaches (implements CX-107) |
 | 4 | [CX-128](design/program/codex/CX-128-rover-minigame-decided.md) | F | # CX-128: The rover minigame, decided. Two minutes, exact blocks, fuel and depth (implements CX-032) |
 | 4 | [CX-133](design/program/codex/CX-133-map-glyphs-decided.md) | I | # CX-133: Map glyphs, decided. One glyph per thing across the minimap, the chart and the HUD (implements CX-043) |
@@ -168,7 +168,7 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 4 | [CX-140](design/program/codex/CX-140-phone-and-pad-feel-decided.md) | I | # CX-140: Phone controls and pad rumble, decided. Layout in px and rumble in numbers (implements CX-071 and CX-072) |
 | 4 | [CX-146](design/program/codex/CX-146-station-tabs-decided.md) | I/D | # CX-146: Station tabs, decided. What Jobs, Market, Shipyard and People show, row by row (a content contract; the layout stays as today) |
 | 4 | [CX-149](design/program/codex/CX-149-names-decided.md) | J | # CX-149: Names, decided. Rivals, ships, wrecks, rocks and places Codex may draw from (no other names may be invented) |
-| 4 | [CX-157](design/program/codex/CX-157-forged-guns-decided.md) | B/F | # CX-157: Forged guns, decided. One Forged variant per family: a stat step and one named trait (implements CX-023/036/092) |
+| 4 | [CX-157](docs/systems/weapons.md) | B/F | # CX-157: Forged guns, decided. One Forged variant per family: a stat step and one named trait (implements CX-023/036/092) |
 | 5 | [CX-025](design/program/codex/CX-025-daily-seed-and-run-card.md) | C | # CX-025: A daily seed, a local best board, and a run card people can share |
 | 5 | [CX-033](design/program/codex/CX-033-asteroid-build-puzzle.md) | F | # CX-033: The asteroid build puzzle. Build inside a rock, where what is next to what decides everything |
 | 5 | [CX-034](design/program/codex/CX-034-drones-and-yard-raids.md) | E/F | # CX-034: Drones carry the money, pirates hunt the drones, and your yard gets raided by named Swarm rounds |
@@ -1036,7 +1036,7 @@ salvage crew with a working reef edge; Razor-Ring first).
   and `13_EXTENSION_ROADMAP.md`): contamination as a chart layer, growth aboard (biofilm creep,
   quarantine hold, airlock purge), the uncanny market (spore futures, confiscation auctions,
   specimen transport with custody), ecology as ordnance; plus the Bolus sector's LATER items
-  (`16_THE_BOLUS.md`/`17_BOLUS_CUT.md`). Re-read reward verbs against R1 when activated.
+  (`16_THE_BOLUS.md`/`docs/systems/alien-ecology.md`). Re-read reward verbs against R1 when activated.
 - **Planbank starters worth recovering** (the 300-packet bank's texts live in git history; the
   family was drained and its index removed — recover a packet by commit): stable intent across
   camera change, acquisition confidence in crowds, a cutter committing to geometry, the opening

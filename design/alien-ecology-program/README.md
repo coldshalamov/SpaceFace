@@ -19,20 +19,20 @@ The program obeys current canon unless the owner later explicitly revises it. In
 
 - 00_CANON_SYNTHESIS.md — cosmology, biology, retcons, and hard creative laws.
 - 01_CONTAMINATION_MODEL.md — the systemic pressure model and how geography becomes progressively stranger without scripting every location.
-- 02_FAUNA_AND_HOST_TAXONOMY.md — host classes, behavior grammar, hive-field effects, and creature families.
-- 03_ENVIRONMENTAL_INFESTATION.md — fungus kits, infected wrecks, stations, asteroids, hazards, audio, scanner language, and visual progression.
+- docs/systems/alien-ecology.md — host classes, behavior grammar, hive-field effects, and creature families.
+- docs/systems/alien-ecology.md — fungus kits, infected wrecks, stations, asteroids, hazards, audio, scanner language, and visual progression.
 - 04_WORLD_PROGRESSION.md — campaign/world gradient from clean core to domain threshold.
 - 05_ENCOUNTERS_MISSIONS_STORY.md — encounter grammar, mission families, narrative escalation, and systemic story opportunities.
 - 06_UNLOCKS_REWARDS_AND_ECONOMY.md — progression, equipment, salvage, technology, rewards, and risk.
 - 07_PRECURSOR_MACHINE_LAYER.md — the legendary creator civilization, Verge-Layers, robots, structures, rules, and their relationship to the biological threat.
-- 08_ENGINEERING_ARCHITECTURE.md — concrete integration seams in the current repo, determinism, persistence, performance, asset strategy, and test surfaces.
+- docs/systems/alien-ecology.md — concrete integration seams in the current repo, determinism, persistence, performance, asset strategy, and test surfaces.
 - 09_VERTICAL_SLICE.md — the smallest complete slice that proves the entire direction before content multiplication.
 - 10_EXECUTION_ROADMAP.md — dependency-ordered phases and agent-sized packets.
 - 11_CONTENT_CATALOG.md — a large quarry of creatures, sites, events, rewards, machine relics, setpieces, and late-game moments.
 - 12_MIGRATION_AND_CONFLICTS.md — how to reconcile Understory, Mycelia, Vael "alien" metadata, Vethari canon, and Verge-Layers without throwing away existing work.
 - 16_THE_BOLUS.md — interior sector. A colonized carrier throat between Charon and Ashfall: ship set, hold list, and the build contract.
-- 17_BOLUS_CUT.md — the readable cut on top of that contract: canal, silhouettes, and the edge-triggered swings.
-- 18_BOLUS_PLAY.md — how the throat plays: lane, tooth, iris, cough. Motion and cues. No captions.
+- docs/systems/alien-ecology.md — the readable cut on top of that contract: canal, silhouettes, and the edge-triggered swings.
+- docs/systems/alien-ecology.md — how the throat plays: lane, tooth, iris, cough. Motion and cues. No captions.
 
 ## North-star rules
 

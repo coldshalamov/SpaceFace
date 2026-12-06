@@ -135,7 +135,7 @@ The service enforces these limits; the benchmark observes them without changing 
 
 | Deliverable | Focused result and important cases |
 |---|---|
-| D1 | Eleven catalog statuses audited against the base commit; the table above is copied from `docs/STATUS_AUDIT.md`. |
+| D1 | Eleven catalog statuses audited against the base commit; the table above is copied from `docs/systems/combat.md`. |
 | D2 | **11/11**: 30-WU inclusion / 31-WU exclusion, 6-tick cadence, 60-tick cooldown, id order, rolling spread cap, immunity, authored collision radii, loose bodies and recycled-occupant identity. |
 | D3 | **10/10**: actual tether cut, contact ages 119/120/121, duplicate contacts, expiry/extinguishing, stale generations and disposal. Existing version-1 physics contact receipt; no new physics query. |
 | D4 | **8/8**: all-stack extinguish, queued burn cancellation, reason `cryo`, simultaneous applications and due-cryo/spread ordering, rejected cryo leaves fire intact. |

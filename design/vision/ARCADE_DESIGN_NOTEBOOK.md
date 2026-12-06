@@ -1,7 +1,7 @@
 <!-- LIFETIME: DURABLE — cumulative creative investigation; retain lineage and dated changes. -->
 # SpaceFace arcade design notebook
 
-**Started 10 September 2026.** Companion to the [mechanical diagnosis](CRUCIBLE_ARCADE_POSTMORTEM.md), grounded in the [owner's vision](../VISION.md). This is a growing design argument about the game we want, not another defect ranking.
+**Started 10 September 2026.** Companion to the [mechanical diagnosis](../../docs/systems/combat.md), grounded in the [owner's vision](../VISION.md). This is a growing design argument about the game we want, not another defect ranking.
 
 The desired experience is bigger than a functioning list of guns. You fly one wonderfully controllable ship through a crowd of physical opportunities. A fleeing enemy, a loose panel, a curling stream of bullets and a broken machine can all become ingredients. Your choices make something excessive happen; the resulting wreckage changes what you can do next.
 
@@ -398,4 +398,4 @@ These are productive tradeoffs to investigate, not reasons to flatten the game i
 
 **Questions for the next creative pass:** Which enemy or arena response makes each combination surprising a second time? What playful interaction is missing from the weaker build styles? What would make a quiet Adventure route memorable with the same tools? Answer these by extending the relevant entries and adding new connections. If play disproves an idea, record the specific failure and revise it; do not erase the rest of the investigation.
 
-Primary design sources: [VISION](../VISION.md), [Crucible master plan](CRUCIBLE_SURVIVAL_MASTER_PLAN.md), [physical-play grammar](../PHYSICAL_PLAY_GRAMMAR.md), [mechanical diagnosis](CRUCIBLE_ARCADE_POSTMORTEM.md). The existing [attack-trait catalog](../../src/data/attackTraits.js) supplies some adjacent building blocks; it does not establish that the composite experiences above are implemented.
+Primary design sources: [VISION](../VISION.md), [Crucible master plan](CRUCIBLE_SURVIVAL_MASTER_PLAN.md), [physical-play grammar](../PHYSICAL_PLAY_GRAMMAR.md), [mechanical diagnosis](../../docs/systems/combat.md). The existing [attack-trait catalog](../../src/data/attackTraits.js) supplies some adjacent building blocks; it does not establish that the composite experiences above are implemented.

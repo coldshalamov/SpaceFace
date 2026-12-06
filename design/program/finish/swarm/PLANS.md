@@ -2,7 +2,7 @@
 # SWARM — implementation plans
 
 > **For the implementing agent:** read [`README.md`](./README.md) in full first — §4 (taste bar)
-> is the acceptance standard for every plan — and the rows of [`AUDIT.md`](./AUDIT.md) your plan
+> is the acceptance standard for every plan — and the rows of [`docs/systems/swarm.md`](../../../../docs/systems/swarm.md) your plan
 > cites. Take one plan at a time, task by task: test-first where the behaviour is logic,
 > screenshot-first where it is look. Each plan ends with **"How you will get this wrong"** — read
 > it before you start, not after.
@@ -83,7 +83,7 @@ the field deploy owner (`grep -rn "field_well_standard" src/systems`), `src/comb
 
 ```js
 // src/data/swarmFeelProfile.js — every Swarm-only feel number in one place
-// (design/program/finish/swarm/AUDIT.md). Read through swarmFeel(state): it returns
+// (docs/systems/swarm.md). Read through swarmFeel(state): it returns
 // this profile during a live Swarm run and null otherwise, so every owner keeps its Adventure
 // value when it gets null. Values are starting points; tune by play and record changes here.
 // Data imports data only: compare against SWARM_RULESET, never import a system from here.

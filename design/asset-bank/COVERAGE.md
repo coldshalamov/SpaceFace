@@ -100,7 +100,7 @@ only when its actual shape earns reuse. Do not bulk-wire this older bank.
 including nerve lace, collars, lungs, chimneys and dead crowns. [Ancient-machine data](../../src/data/precursorMachines.js)
 and its renderer already represent kinds and sites. Batch D is **authored, reusable anatomy and
 host/contact variants**, not a claim that ecology or ancient machines are blank IDs. It must preserve
-[ecology taxonomy](../alien-ecology-program/02_FAUNA_AND_HOST_TAXONOMY.md) and
+[ecology taxonomy](../../docs/systems/alien-ecology.md) and
 [precursor-machine canon](../alien-ecology-program/07_PRECURSOR_MACHINE_LAYER.md). Adventure ecology,
 Swarm Brood, rogue Foundry machines and ancient machines remain distinct families.
 

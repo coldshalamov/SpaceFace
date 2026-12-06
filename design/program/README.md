@@ -50,7 +50,7 @@ banks and ticket ledgers". The folders:
 - [`FUN_CONVERGENCE_LOOP.md`](./FUN_CONVERGENCE_LOOP.md) (+ `_GOAL.txt`) — the feel-guts loop; `scripts/check-rulings-guards.mjs` reads its guard section.
 - [`GRAPHICS_PROGRAM.md`](./GRAPHICS_PROGRAM.md), [`GRAPHICS_3D_CAMPAIGN.md`](./GRAPHICS_3D_CAMPAIGN.md) (+ `_GOAL.txt`), [`VISUAL_WORLD_CLEANUP.md`](./VISUAL_WORLD_CLEANUP.md), [`MODEL_STOCKTAKE.md`](./MODEL_STOCKTAKE.md), [`FLEET_VISUAL_INTEGRITY.md`](./FLEET_VISUAL_INTEGRITY.md), [`DYNAMIC_GRAPHICS_INVESTIGATION.md`](./DYNAMIC_GRAPHICS_INVESTIGATION.md), [`ASTEROID_WORKS_ART_CAMPAIGN.md`](./ASTEROID_WORKS_ART_CAMPAIGN.md) / [`ASTEROID_WORKS_PLAYFIELD.md`](./ASTEROID_WORKS_PLAYFIELD.md) — the graphics/3D/asset program law.
 - [`RACING_FLIGHT_PROGRAM.md`](./RACING_FLIGHT_PROGRAM.md) — the racing packets (RF-01…RF-08).
-- [`ARSENAL_EXPERIENCE.md`](./ARSENAL_EXPERIENCE.md) — the weapons-and-powers audit matrix.
+- [`docs/systems/weapons.md`](../../docs/systems/weapons.md) — the weapons-and-powers audit matrix.
 - [`ORPHAN_HARVEST_*`](./ORPHAN_HARVEST_PLAYBOOK.md), [`WORKTREE_RECOVERY.md`](./WORKTREE_RECOVERY.md) — orphaned-work recovery playbooks.
 
 Work is planned on [`../../build_map.md`](../../build_map.md) (chunks and banks) and dispatched

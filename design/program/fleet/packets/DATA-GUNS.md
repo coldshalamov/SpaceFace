@@ -1,7 +1,7 @@
-# DATA-GUNS: put `CX-115-gun-families-decided.md` into the game's data, exactly
+# DATA-GUNS: put `docs/systems/weapons.md` into the game's data, exactly
 
 Seat: DeepSeek (grunt data entry; Codex reviews). Read `design/program/codex/README.md`, `TASTE-RULES.md`, then the sheet
-`design/program/codex/CX-115-gun-families-decided.md`.
+`docs/systems/weapons.md`.
 
 ## Do
 - Implement the sheet's tables **exactly** in the weapon data files and `design/overhaul/31_WEAPONS_AND_STATUS.md` §Measured.
@@ -11,7 +11,7 @@ Seat: DeepSeek (grunt data entry; Codex reviews). Read `design/program/codex/REA
 - Sim-changing data: run DATA lanes marked YES **one at a time** (never two in parallel), because each may re-record the golden.
 - If `npm run check:sim`'s sha256 moves:
   - for data that is meant to change behaviour, re-record `test/47a.telemetry.save-v27.expected.json` in the same
-    commit, with `data from CX-115-gun-families-decided.md` in the message;
+    commit, with `data from docs/systems/weapons.md` in the message;
   - first run `git log -3 -- test/47a.telemetry.save-v27.expected.json`. If another lane re-recorded since you started,
     stop and report.
 

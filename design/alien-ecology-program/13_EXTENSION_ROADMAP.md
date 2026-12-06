@@ -9,7 +9,7 @@ current PQ work.
 
 ## What is already built (do not redo)
 
-- **Phases 0–10 complete** (see `IMPLEMENTATION_PHASE_0_4.md` and PR #170's
+- **Phases 0–10 complete** (see `docs/systems/alien-ecology.md` and PR #170's
   description): canon, contamination/revelation model, infestation prop kit,
   fauna drive FSM, Cinder Nursery slice, the Phase-5 toolkit (memory priors,
   point contamination, ambient growth, capture/exposure), content waves A+B

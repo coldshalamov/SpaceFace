@@ -284,7 +284,7 @@ Meridian = Ceres, Hollow = Pallas, Cinder = Charon, Skerris = Sker Haven).
 - **Build:** the Hive-hulk (P1), the Long Field (P2), the Maw dismantle states (P1).
 
 ### The Bolus — "The throat: a colonised carrier, one line, no answer."
-- Existing interior (`design/alien-ecology-program/16_THE_BOLUS.md`, `18_BOLUS_PLAY.md`). It is the
+- Existing interior (`design/alien-ecology-program/16_THE_BOLUS.md`, `docs/systems/alien-ecology.md`). It is the
   terminal register: no jokes, no music stings.
 
 ---

@@ -27,7 +27,7 @@ For an already-open matching PR, the agent should continue that outcome where pe
 Start with a **small coherent front**, not 52 uncoordinated writers:
 
 - **Helios/Lantern Ward:** [EC-S01 — Helios Prime — A harbor worth coming home to](commissions/sectors/EC-S01-helios-prime.md). Complete the home port, its people, work and all three inherited stories. Use the existing lamp source rather than starting it again.
-- **Foundry plus the first Swarm block:** [EC-A01 — Ricochet Foundry](commissions/swarm/EC-A01-ricochet-foundry.md) and [EC-Z01 — The Pack — rounds 1–10](commissions/swarm/EC-Z01-the-pack.md). These can be one accountable lead with two specialists, or two coordinated owners with disjoint room/planner paths. The first complete arcade route is the test.
+- **Foundry plus the first Swarm block:** [EC-A01 — Ricochet Foundry](commissions/swarm/EC-A01-ricochet-foundry.md) and [EC-Z01 — The Pack — rounds 1–10](../../../docs/systems/swarm.md). These can be one accountable lead with two specialists, or two coordinated owners with disjoint room/planner paths. The first complete arcade route is the test.
 - **The defects that would spoil both:** current engine owner uses [EC-G11 — A machine that keeps its promises — smoothness, residency and load](commissions/shared/EC-G11-a-machine-that-keeps-its-promises.md); camera owner uses [EC-G02 — The camera is a trustworthy instrument — scale, enclosure and navigation](commissions/shared/EC-G02-the-camera-is-a-trustworthy-instrument.md); current art/presentation owner uses [EC-G03 — A lit, materially coherent universe — environments, scale and asset integration](commissions/shared/EC-G03-a-lit-materially-coherent-universe.md). These are extensions of the existing lanes, not new competing teams. Keep the native X1 visual approval gate explicit.
 
 Have [EC-G13 — Integration director — complete coverage without a new bureaucracy](commissions/shared/EC-G13-integration-director.md) integrate those outcomes through existing native status/claims. The next authored expansion is Ceres and Tethys, alongside people/interaction, meaningful fitting and ordinary work. Charon then proves visible consequences; Dione/Io and owned operations establish a growing political/economic world. Other sector owners can progress concurrently when their exact paths and shared interfaces are clear. This is a recommended order, not a replacement scheduler or a rule that all shared systems must be perfect before any content can ship.
@@ -97,10 +97,10 @@ Open `SpaceFace_Commission_Library.html` locally for search, category filtering,
 | [EC-A05 — Storm Lattice](commissions/swarm/EC-A05-storm-lattice.md) | storm_lattice |
 | [EC-A06 — Asteroid Mill](commissions/swarm/EC-A06-asteroid-mill.md) | asteroid_mill |
 | [EC-A07 — The Hive](commissions/swarm/EC-A07-the-hive.md) | the_hive |
-| [EC-Z01 — The Pack — rounds 1–10](commissions/swarm/EC-Z01-the-pack.md) | 1–10 |
-| [EC-Z02 — The Wing — rounds 11–20](commissions/swarm/EC-Z02-the-wing.md) | 11–20 |
-| [EC-Z03 — The Anvil — rounds 21–30](commissions/swarm/EC-Z03-the-anvil.md) | 21–30 |
-| [EC-Z04 — The Choir — rounds 31–40 and continued mastery](commissions/swarm/EC-Z04-the-choir.md) | 31–40 |
+| [EC-Z01 — The Pack — rounds 1–10](../../../docs/systems/swarm.md) | 1–10 |
+| [EC-Z02 — The Wing — rounds 11–20](../../../docs/systems/swarm.md) | 11–20 |
+| [EC-Z03 — The Anvil — rounds 21–30](../../../docs/systems/swarm.md) | 21–30 |
+| [EC-Z04 — The Choir — rounds 31–40 and continued mastery](../../../docs/systems/swarm.md) | 31–40 |
 | [EC-C01 — The thirty-wave Crucible — a course with an ending](commissions/swarm/EC-C01-the-thirty-wave-crucible.md) | Separate thirty-wave arc |
 
 ### Shared experiences
