@@ -17995,290 +17995,360 @@ if (_isProjectileTrailGateImport()) {
   }
 }
 
-export function createVfxPrecompileSalvo({ vfxTextures } = {}) {
+// The warm-up salvo is an ordered list of labelled sections so the incremental warm can yield to the main
+// thread between them. Both drivers below loop over this one list; child order is identical either way.
+const VFX_SALVO_SECTIONS = [
+  {
+    label: 'force-power-shards',
+    build(group, ctx) {
+      group.add(createForceSurfacePrecompileMesh());
+      group.add(createPowerFxPrecompileGroup());
+
+      const shardPrecompile = createShardStreakCloud(group, 12);
+      const points = shardPrecompile.mesh;
+      points.name = 'SF_Precompile_PooledParticleBurst';
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        shardPrecompile.position.setXYZ(i, Math.cos(a) * 4, 1 + (i % 3) * 0.5, Math.sin(a) * 4);
+        shardPrecompile.color.setXYZ(i, i % 2 ? 1 : 0.35, 0.78, i % 2 ? 0.28 : 1);
+        shardPrecompile.size.setX(i, 2 + (i % 3));
+        shardPrecompile.alpha.setX(i, 0.85);
+        shardPrecompile.trailAxis.setX(i, a + Math.PI * 0.5);
+        shardPrecompile.trailStretch.setX(i, 3 + (i % 4));
+      }
+      for (const key of ['aShardPos', 'aColor', 'aSize', 'aAlpha', 'aTrailAxis', 'aTrailStretch']) {
+        shardPrecompile.geometry.getAttribute(key).needsUpdate = true;
+      }
+      points.count = 6;
+      shardPrecompile.material.uniforms.uTrailTime.value = 0.8;
+      points.frustumCulled = false;
+      group.add(points);
+    },
+  },
+  {
+    label: 'trails-streaks',
+    build(group, ctx) {
+      const precompileTrail = createPrecompileTrailSurfaces();
+      precompileTrail.ribbon.position.set(-8, 1, -4);
+      precompileTrail.streak.position.set(10, 1, -6);
+      precompileTrail.streak.scale.set(0.8, 1, 4);
+      group.add(precompileTrail.ribbon);
+      group.add(precompileTrail.streak);
+      // Batched fleet-ribbon program (per-vertex tint/shade attributes — a distinct program key
+      // from the solo ribbon). Without a staged exemplar the first live NPC cohort mint links
+      // inside the bloom pass.
+      if (precompileTrail.ribbonBatch) {
+        precompileTrail.ribbonBatch.position.set(16, 1, -4);
+        group.add(precompileTrail.ribbonBatch);
+      }
+    },
+  },
+  {
+    label: 'seam-sprites',
+    build(group, ctx) {
+      // Seam markers are instanced, vertex-coloured, additive, double-sided circles. None of the
+      // generic sprite or trail probes has that exact program key, so an inactive seam pool can leave
+      // its shader unlinked until a nearby asteroid wakes it during a measured flight window.
+      const seamMarkers = createSeamMarkerPipelineMesh({ visibleInstances: 1 });
+      seamMarkers.mesh.name = 'SF_Precompile_SeamMarkers';
+      seamMarkers.mesh.position.set(0, 0.1, -7);
+      group.add(seamMarkers.mesh);
+
+      const spriteBatches = ctx.spriteBatches = createInstancedSpriteBuckets(
+        group, 6, undefined, undefined, undefined, undefined, ctx.vfxTextures?.flipbookTextures,
+      );
+      resetInstancedSpriteBuckets(spriteBatches);
+      writeInstancedSprite(spriteBatches, false, {
+        x: -3, y: 1.5, z: -6, scale: 5, opacity: 0.8, roll: 0, r: 1, g: 0.85, b: 0.5,
+      });
+      writeInstancedSprite(spriteBatches, false, {
+        x: 0, y: 1.5, z: -6, scale: 7, opacity: 0.6, roll: 0.4, r: 1, g: 0.5, b: 0.25,
+      });
+      writeInstancedSprite(spriteBatches, true, {
+        x: 3, y: 1.5, z: -6, scale: 8, opacity: 0.8, roll: 0, r: 0.4, g: 0.8, b: 1,
+      });
+      writeInstancedSprite(spriteBatches, true, {
+        x: 6, y: 1.5, z: -6, scale: 9, opacity: 0.65, roll: 0.2, r: 0.55, g: 0.96, b: 1,
+      });
+      writeInstancedSprite(spriteBatches, 'smoke', {
+        x: 0, y: 1.2, z: -9, scale: 6, opacity: 0.5, roll: 0.7, r: 0.24, g: 0.21, b: 0.19,
+      });
+      writeInstancedSprite(spriteBatches, 'combustion', {
+        x: 6, y: 1.2, z: -9, scale: 5, scaleX: 8, scaleY: 4, opacity: 0.65,
+        roll: 0.35, r: 1, g: 0.34, b: 0.08,
+      });
+      commitInstancedSpriteBuckets(spriteBatches);
+    },
+  },
+  {
+    label: 'lean-gpu-particles',
+    build(group, ctx) {
+      // Lean effects (SF_RENDER_PATH): the GPU-aged shard / streak / smoke families are their own
+      // program keys. One record each, drawn mid-life, links them behind the loading veil.
+      if (effectsLeanEnabled()) {
+        const smokeSheet = flipbookSheetTexture(ctx.spriteBatches, 'smoke');
+        const leanWarm = createGpuParticlePool(group, {
+          shardCapacity: 4, streakCapacity: 2, puffCapacity: smokeSheet ? 2 : 0, smokeSheet,
+        });
+        leanWarm.spawnShard(-4, 1.2, -12, 6, 0, 2, 1, 2.5, 0.6, 1, 0.8, 0.3, 0.6, 0.2, 0.1,
+          1.4, 0.3, 4, 0.37, 0);
+        leanWarm.spawnStreak(0, 1, -12, 0, 0, 1, 1.2, 4, 0.5, 1, 0.9, 0.6, 0.7, 0);
+        if (leanWarm.hasPuffFamily()) {
+          leanWarm.spawnPuff(4, 1, -12, 0, 0, 1, 3, 6, 0.4, 0, 0.3, 0.3, 0.32, 0.2, 0.61, 1, 0);
+        }
+        leanWarm.advance(0.25);
+        leanWarm.commit();
+        for (const mesh of leanWarm.meshes()) mesh.name = `SF_Precompile_${mesh.name}`;
+      }
+    },
+  },
+  {
+    label: 'gas',
+    build(group, ctx) {
+      // A GL program links on first DRAW, and the gas pool is empty until something explodes - so
+      // without a staged draw here the first burst in flight would link a raymarch program mid-frame.
+      // One body per family, because the family index selects different uniform-array branches.
+      // The gas textures are refcounted and shared, so this warm-up costs no extra GPU memory.
+      const gasWarm = createGasSystem(group);
+      gasWarm.emitCombustion({ x: -6, y: 1.2, z: -11, scale: 3, severity: 1, heading: 0.2 });
+      gasWarm.emitFractureDust({ x: -2, y: 1.2, z: -11, scale: 2.4, severity: 0.8, heading: 1.0 });
+      gasWarm.emitVent({
+        x: 2, y: 1.2, z: -11, scale: 2, severity: 0.7, heading: 2.0,
+        occluderX: 1, occluderY: 1.2, occluderZ: -11, occluderRadius: 1.2,
+      });
+      gasWarm.emitAmbient({ x: 6, y: 1.2, z: -11, scale: 5, severity: 1 });
+      gasWarm.update(0, null);
+      gasWarm.update(0.016, null);
+    },
+  },
+  {
+    label: 'rupture',
+    build(group, ctx) {
+      // Admit the same program key during startup, so the first real rupture does not compile it
+      // inside a combat frame. All four material constructions share this single instanced shader —
+      // family is attribute-encoded (aShape.x), so one emit already links the program — but the
+      // combat variant matrix is enumerated anyway: it proves each family's admission path in the
+      // warm and stays correct if a family ever splits into its own material or define.
+      const ruptureWarm = new ExplosionRupture(group, { capacity: 32 });
+      const ruptureFamilyEntries = [
+        { materialId: 'fuel' },                                       // fuel
+        { sourceType: 'asteroid' },                                   // mineral
+        { sourceType: 'ship', cause: 'ship_collision' },              // armor
+        { sourceType: 'ship', cause: 'generic' },                     // reactor
+      ];
+      for (const probe of ruptureFamilyEntries) {
+        ruptureWarm.emitPhase('rupture', {
+          serial: 7, classId: 'ordinary', x: 0, z: -8, radius: 3, dirX: 1, dirZ: 0,
+          ...probe,
+        });
+      }
+      ruptureWarm.update(0.16);
+    },
+  },
+  {
+    label: 'tether-cables-beams',
+    build(group, ctx) {
+      // Combat-only pools mint lazily on their first event — the snarl cable's lit flat-shading
+      // instanced program, the NPC service-cable massline ribbon program, and the sustained-beam
+      // core/sheath onBeforeCompile variants all used to link inside a presented combat frame.
+      // A specimen in the salvo resolves each exact program key; the pool itself stays lazy.
+      const tetherWarm = new TetherWebFx(group, (x, z, out) => { out.x = x; out.z = z; return out; });
+      tetherWarm.mesh.setMatrixAt(0, new THREE.Matrix4());
+      tetherWarm.mesh.count = 1;
+      tetherWarm.mesh.instanceMatrix.needsUpdate = true;
+      tetherWarm.mesh.visible = true;
+      const npcCableWarm = new NpcCableFx(group, (x, z, out) => { out.x = x; out.z = z; return out; }, null);
+      if (npcCableWarm.cables && npcCableWarm.cables[0] && npcCableWarm.cables[0].group) {
+        npcCableWarm.cables[0].group.visible = true;
+      }
+      group.add(createPersistentBeamPrecompileMeshes(THREE));
+    },
+  },
+  {
+    label: 'weapon-surfaces',
+    build(group, ctx) {
+      const weaponBolts = createEnergyBoltPrecompileMesh();
+      weaponBolts.name = 'SF_Precompile_WeaponEnergyBolts';
+      weaponBolts.position.set(0, 2, -8);
+      group.add(weaponBolts);
+      const weaponSurfaces = new WeaponDischargePool(group, { capacity: 2 });
+      const warmPose = { x: 2, y: 1.2, z: -8, ax: 1, ay: 0, az: 0, targetId: null, attached: false, slant: 0 };
+      const warmFlash = { life: 1, size0: 2, size1: 2.4, opacity0: 1, r: 0.2, g: 0.8, b: 1 };
+      weaponSurfaces.spawn({ variant: 'pulse-bolt' }, warmPose, 'warmup', warmFlash);
+      warmPose.ax = 0; warmPose.az = 1;
+      weaponSurfaces.spawnImpact(warmPose, IMPACT_KIND.SHIELD, 'pulse-bolt', warmFlash);
+      weaponSurfaces.update(0);
+      const weaponRibbons = new WeaponRibbonPool(group, { capacity: 1, segments: 8 });
+      weaponRibbons.spawn({
+        entityId: 1, x: -2, y: 1.2, z: -8, width: 0.5,
+        colorHead: '#34cfff', colorTail: '#5f80ff', linger: 0.1,
+      });
+      weaponRibbons.pushHead(1, 0, 1.2, -8);
+      weaponRibbons.update(0);
+      const weaponDistortion = new DistortionField({ capacity: 1 });
+      weaponDistortion.spawn({ x: 4, y: 1.2, z: -8, radius: 4, strength: 1, life: 1 });
+      weaponDistortion.update(0);
+      group.add(weaponDistortion.mesh);
+      const weaponScorch = new HullScorchPool(group, { capacity: 1 });
+      weaponScorch.spawn({
+        localX: -4, localY: 0.2, localZ: -8, nx: 0, ny: 1, nz: 0, life: 1,
+      });
+      weaponScorch.update(0);
+    },
+  },
+  {
+    label: 'thruster-plumes',
+    build(group, ctx) {
+      // Warm the exact production thruster shader/material path during startup for every live
+      // engine family (VP-220). Without this staging draw the player ship suppresses its legacy
+      // trail immediately, then compiles plume layers on the first real burn — and a late compile
+      // can leave the pilot with no propulsion feedback. Recipe-driven so startup and live draw
+      // cannot silently drift apart.
+      const thrusterTextures = ctx.vfxTextures?.thrusterTextures ?? loadKestrelThrusterTextures();
+      const packs = listThrusterRecipePacks();
+      for (let i = 0; i < packs.length; i++) {
+        const pack = packs[i];
+        const plume = new ContinuousPlumeSystem(THREE, pack.main, {
+          textures: thrusterTextures,
+          maxSockets: 1,
+          distortionEnabled: false,
+        });
+        plume.update(1 / 60, 1, [{ x: -18 + i * 2.5, y: 1, z: -12, ax: 1, ay: 0, az: 0 }], {
+          boost: i === 0 ? 0.65 : 0.2,
+          a11y: { reducedMotion: false, reducedFlash: false, lowQuality: false, qualityTier: 'high' },
+        });
+        plume.group.name = i === 0
+          ? 'SF_Precompile_Hitch_Main_Plume'
+          : `SF_Precompile_Family_${pack.profileId}`;
+        plume.group.userData.precompileStaging = true;
+        plume.group.userData.engineProfileId = pack.profileId;
+        group.add(plume.group);
+      }
+    },
+  },
+  {
+    label: 'plasma-volume',
+    build(group, ctx) {
+      // Warm the raymarch program too. It is by far the most expensive shader in the thruster path, it
+      // is what draws the player's own exhaust, and it would otherwise compile on the first tap of the
+      // throttle. The main drive and the retro jets share one program, so a single staging draw covers
+      // both; only uniform values differ between them.
+      const stagingVolume = new VolumetricPlumeSystem(THREE, {
+        name: 'SF_Precompile_Plasma_Volume',
+        maxNozzles: 1,
+        ...PLAYER_PLASMA_STREAM_RECIPE.volume,
+      });
+      stagingVolume.attach(group);
+      stagingVolume.setCameraPosition(0, 6, 12);
+      stagingVolume.update(1 / 60, [{ x: -22, y: 1, z: -12, ax: 1, ay: 0, az: 0 }], {
+        ...PLAYER_PLASMA_STREAM_RECIPE.volume,
+        drive: 1,
+        boost: 0.5,
+        lengthWU: PLAYER_PLASMA_STREAM_RECIPE.jet.lengthWU,
+        exitRadiusWU: PLAYER_PLASMA_STREAM_RECIPE.jet.exitRadiusWU,
+        tailRadiusWU: PLAYER_PLASMA_STREAM_RECIPE.jet.exitRadiusWU
+          * PLAYER_PLASMA_STREAM_RECIPE.volume.tailFlare,
+      });
+      stagingVolume.group.userData.precompileStaging = true;
+    },
+  },
+  {
+    label: 'emergent-arcade',
+    build(group, ctx) {
+      // Emergent combat structures (energy arcs, pressure rings, deposits, splinters) live in a
+      // lazily-created pool — the first real event used to link 4 bespoke programs plus the
+      // force-particle transport inside a presented combat frame. One packet per family drives
+      // every instanced mesh visible here so the link lands inside the salvo.
+      const emergentWarm = createEmergentPrimitivePools();
+      group.add(emergentWarm.group);
+      emergentWarm.update({
+        simTime: 0.016,
+        emergent: {
+          presentation: [
+            { kind: 'arc', x: -12, z: -14, x2: -9, z2: -14, scale: 1, yaw: 0 },
+            { kind: 'ring', x: -4, z: -14, x2: -4, z2: -14, scale: 3, yaw: 0 },
+            { kind: 'gel', x: 4, z: -14, x2: 4, z2: -14, scale: 8, yaw: 0 },
+            { kind: 'prism', x: 12, z: -14, x2: 12, z2: -14, scale: 2, yaw: 0.6 },
+          ],
+          presentationCount: 4,
+          flashes: [
+            { kind: 'arc', x: -12, z: -14, x2: -9, z2: -14, scale: 1, yaw: 0, ttl: 0.1 },
+            { kind: 'ring', x: -4, z: -14, x2: -4, z2: -14, scale: 3, yaw: 0, ttl: 0.15 },
+          ],
+          fields: [{ x: 4, z: -14, radius: 8, life: 1.5 }],
+          prisms: [{ x: 12, z: -14, radius: 2, yaw: 0.6, life: 2 }],
+        },
+      }, null);
+
+      // Retained payloads use a lit instanced alpha shader. Stage the same material and instance
+      // attributes so a player's first sticky dart does not introduce a new combat-frame program.
+      const payloadWarm = new EmergentPayloadPresentation(group, {
+        toLocal: (x, z, out) => { out.x = x; out.z = z; return out; },
+      });
+      for (const mesh of payloadWarm.meshes.values()) {
+        mesh.count = 1;
+        mesh.visible = true;
+        mesh.geometry.getAttribute('iAlpha').setX(0, 1);
+      }
+
+      // Arcade structural pools (blades, broken arcs, physical shards, plates) are created lazily on
+      // the first structural impact — 2 additive surface programs + 2 lit standard variants used to
+      // link inside the same combat frame the wreck announced. A spawn plus one update flips each
+      // pool's instanced mesh visible here so the link lands in the salvo instead.
+      const arcadeWarm = new ArcadeStructuralFx(group);
+      arcadeWarm.spawnBlade({ life: 0.4, x: -14, z: -14, length0: 3, width0: 1.2, color: 0xffb060 });
+      arcadeWarm.spawnArc({ life: 0.4, x: -10, z: -14, length0: 2, width0: 1, color: 0xffd090 });
+      arcadeWarm.spawnShard({ life: 0.4, x: 14, z: -14, length0: 1.5, width0: 1 });
+      arcadeWarm.spawnPlate({ life: 0.4, x: 18, z: -14, length0: 2.5, width0: 1.6 });
+      arcadeWarm.update(0.016);
+    },
+  },
+  {
+    label: 'fracture-vein',
+    build(group, ctx) {
+      // Fracture-vein strips (asteroidMotionPresentation ensureVeinRig) mount nested under an
+      // already-presented asteroid root the first time a rock cracks past 2% — outside the scene
+      // mount watch — with a program key nothing else pins: mapless MeshBasicMaterial, additive,
+      // double-sided, forceSinglePass, toneMapped:false. One strip with the byte-matched recipe
+      // stages the link at startup instead of inside a mining frame.
+      const veinSpecimenGeo = new THREE.BufferGeometry();
+      veinSpecimenGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+        -0.5, 0, -14, 0.5, 0, -14, 0, 0.5, -14,
+      ]), 3));
+      const veinSpecimen = new THREE.Mesh(veinSpecimenGeo, new THREE.MeshBasicMaterial({
+        color: 0xff9a3c, transparent: true, opacity: 0.85,
+        blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true,
+        side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
+      }));
+      veinSpecimen.name = 'SF_Precompile_FractureVein';
+      group.add(veinSpecimen);
+    },
+  },
+];
+
+export const VFX_SALVO_SECTION_LABELS = Object.freeze(VFX_SALVO_SECTIONS.map((s) => s.label));
+
+function beginVfxPrecompileSalvo({ vfxTextures } = {}) {
   const group = new THREE.Group();
   group.name = 'SF_Precompile_VFX_Salvo';
-  group.add(createForceSurfacePrecompileMesh());
-  group.add(createPowerFxPrecompileGroup());
+  return { group, ctx: { vfxTextures, spriteBatches: null } };
+}
 
-  const shardPrecompile = createShardStreakCloud(group, 12);
-  const points = shardPrecompile.mesh;
-  points.name = 'SF_Precompile_PooledParticleBurst';
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    shardPrecompile.position.setXYZ(i, Math.cos(a) * 4, 1 + (i % 3) * 0.5, Math.sin(a) * 4);
-    shardPrecompile.color.setXYZ(i, i % 2 ? 1 : 0.35, 0.78, i % 2 ? 0.28 : 1);
-    shardPrecompile.size.setX(i, 2 + (i % 3));
-    shardPrecompile.alpha.setX(i, 0.85);
-    shardPrecompile.trailAxis.setX(i, a + Math.PI * 0.5);
-    shardPrecompile.trailStretch.setX(i, 3 + (i % 4));
-  }
-  for (const key of ['aShardPos', 'aColor', 'aSize', 'aAlpha', 'aTrailAxis', 'aTrailStretch']) {
-    shardPrecompile.geometry.getAttribute(key).needsUpdate = true;
-  }
-  points.count = 6;
-  shardPrecompile.material.uniforms.uTrailTime.value = 0.8;
-  points.frustumCulled = false;
-  group.add(points);
-
-  const precompileTrail = createPrecompileTrailSurfaces();
-  precompileTrail.ribbon.position.set(-8, 1, -4);
-  precompileTrail.streak.position.set(10, 1, -6);
-  precompileTrail.streak.scale.set(0.8, 1, 4);
-  group.add(precompileTrail.ribbon);
-  group.add(precompileTrail.streak);
-  // Batched fleet-ribbon program (per-vertex tint/shade attributes — a distinct program key
-  // from the solo ribbon). Without a staged exemplar the first live NPC cohort mint links
-  // inside the bloom pass.
-  if (precompileTrail.ribbonBatch) {
-    precompileTrail.ribbonBatch.position.set(16, 1, -4);
-    group.add(precompileTrail.ribbonBatch);
-  }
-
-  // Seam markers are instanced, vertex-coloured, additive, double-sided circles. None of the
-  // generic sprite or trail probes has that exact program key, so an inactive seam pool can leave
-  // its shader unlinked until a nearby asteroid wakes it during a measured flight window.
-  const seamMarkers = createSeamMarkerPipelineMesh({ visibleInstances: 1 });
-  seamMarkers.mesh.name = 'SF_Precompile_SeamMarkers';
-  seamMarkers.mesh.position.set(0, 0.1, -7);
-  group.add(seamMarkers.mesh);
-
-  const spriteBatches = createInstancedSpriteBuckets(
-    group, 6, undefined, undefined, undefined, undefined, vfxTextures?.flipbookTextures,
-  );
-  resetInstancedSpriteBuckets(spriteBatches);
-  writeInstancedSprite(spriteBatches, false, {
-    x: -3, y: 1.5, z: -6, scale: 5, opacity: 0.8, roll: 0, r: 1, g: 0.85, b: 0.5,
-  });
-  writeInstancedSprite(spriteBatches, false, {
-    x: 0, y: 1.5, z: -6, scale: 7, opacity: 0.6, roll: 0.4, r: 1, g: 0.5, b: 0.25,
-  });
-  writeInstancedSprite(spriteBatches, true, {
-    x: 3, y: 1.5, z: -6, scale: 8, opacity: 0.8, roll: 0, r: 0.4, g: 0.8, b: 1,
-  });
-  writeInstancedSprite(spriteBatches, true, {
-    x: 6, y: 1.5, z: -6, scale: 9, opacity: 0.65, roll: 0.2, r: 0.55, g: 0.96, b: 1,
-  });
-  writeInstancedSprite(spriteBatches, 'smoke', {
-    x: 0, y: 1.2, z: -9, scale: 6, opacity: 0.5, roll: 0.7, r: 0.24, g: 0.21, b: 0.19,
-  });
-  writeInstancedSprite(spriteBatches, 'combustion', {
-    x: 6, y: 1.2, z: -9, scale: 5, scaleX: 8, scaleY: 4, opacity: 0.65,
-    roll: 0.35, r: 1, g: 0.34, b: 0.08,
-  });
-  commitInstancedSpriteBuckets(spriteBatches);
-
-  // Lean effects (SF_RENDER_PATH): the GPU-aged shard / streak / smoke families are their own
-  // program keys. One record each, drawn mid-life, links them behind the loading veil.
-  if (effectsLeanEnabled()) {
-    const smokeSheet = flipbookSheetTexture(spriteBatches, 'smoke');
-    const leanWarm = createGpuParticlePool(group, {
-      shardCapacity: 4, streakCapacity: 2, puffCapacity: smokeSheet ? 2 : 0, smokeSheet,
-    });
-    leanWarm.spawnShard(-4, 1.2, -12, 6, 0, 2, 1, 2.5, 0.6, 1, 0.8, 0.3, 0.6, 0.2, 0.1,
-      1.4, 0.3, 4, 0.37, 0);
-    leanWarm.spawnStreak(0, 1, -12, 0, 0, 1, 1.2, 4, 0.5, 1, 0.9, 0.6, 0.7, 0);
-    if (leanWarm.hasPuffFamily()) {
-      leanWarm.spawnPuff(4, 1, -12, 0, 0, 1, 3, 6, 0.4, 0, 0.3, 0.3, 0.32, 0.2, 0.61, 1, 0);
-    }
-    leanWarm.advance(0.25);
-    leanWarm.commit();
-    for (const mesh of leanWarm.meshes()) mesh.name = `SF_Precompile_${mesh.name}`;
-  }
-
-  // A GL program links on first DRAW, and the gas pool is empty until something explodes - so
-  // without a staged draw here the first burst in flight would link a raymarch program mid-frame.
-  // One body per family, because the family index selects different uniform-array branches.
-  // The gas textures are refcounted and shared, so this warm-up costs no extra GPU memory.
-  const gasWarm = createGasSystem(group);
-  gasWarm.emitCombustion({ x: -6, y: 1.2, z: -11, scale: 3, severity: 1, heading: 0.2 });
-  gasWarm.emitFractureDust({ x: -2, y: 1.2, z: -11, scale: 2.4, severity: 0.8, heading: 1.0 });
-  gasWarm.emitVent({
-    x: 2, y: 1.2, z: -11, scale: 2, severity: 0.7, heading: 2.0,
-    occluderX: 1, occluderY: 1.2, occluderZ: -11, occluderRadius: 1.2,
-  });
-  gasWarm.emitAmbient({ x: 6, y: 1.2, z: -11, scale: 5, severity: 1 });
-  gasWarm.update(0, null);
-  gasWarm.update(0.016, null);
-
-  // Admit the same program key during startup, so the first real rupture does not compile it
-  // inside a combat frame. All four material constructions share this single instanced shader —
-  // family is attribute-encoded (aShape.x), so one emit already links the program — but the
-  // combat variant matrix is enumerated anyway: it proves each family's admission path in the
-  // warm and stays correct if a family ever splits into its own material or define.
-  const ruptureWarm = new ExplosionRupture(group, { capacity: 32 });
-  const ruptureFamilyEntries = [
-    { materialId: 'fuel' },                                       // fuel
-    { sourceType: 'asteroid' },                                   // mineral
-    { sourceType: 'ship', cause: 'ship_collision' },              // armor
-    { sourceType: 'ship', cause: 'generic' },                     // reactor
-  ];
-  for (const probe of ruptureFamilyEntries) {
-    ruptureWarm.emitPhase('rupture', {
-      serial: 7, classId: 'ordinary', x: 0, z: -8, radius: 3, dirX: 1, dirZ: 0,
-      ...probe,
-    });
-  }
-  ruptureWarm.update(0.16);
-
-  // Combat-only pools mint lazily on their first event — the snarl cable's lit flat-shading
-  // instanced program, the NPC service-cable massline ribbon program, and the sustained-beam
-  // core/sheath onBeforeCompile variants all used to link inside a presented combat frame.
-  // A specimen in the salvo resolves each exact program key; the pool itself stays lazy.
-  const tetherWarm = new TetherWebFx(group, (x, z, out) => { out.x = x; out.z = z; return out; });
-  tetherWarm.mesh.setMatrixAt(0, new THREE.Matrix4());
-  tetherWarm.mesh.count = 1;
-  tetherWarm.mesh.instanceMatrix.needsUpdate = true;
-  tetherWarm.mesh.visible = true;
-  const npcCableWarm = new NpcCableFx(group, (x, z, out) => { out.x = x; out.z = z; return out; }, null);
-  if (npcCableWarm.cables && npcCableWarm.cables[0] && npcCableWarm.cables[0].group) {
-    npcCableWarm.cables[0].group.visible = true;
-  }
-  group.add(createPersistentBeamPrecompileMeshes(THREE));
-
-  const weaponBolts = createEnergyBoltPrecompileMesh();
-  weaponBolts.name = 'SF_Precompile_WeaponEnergyBolts';
-  weaponBolts.position.set(0, 2, -8);
-  group.add(weaponBolts);
-  const weaponSurfaces = new WeaponDischargePool(group, { capacity: 2 });
-  const warmPose = { x: 2, y: 1.2, z: -8, ax: 1, ay: 0, az: 0, targetId: null, attached: false, slant: 0 };
-  const warmFlash = { life: 1, size0: 2, size1: 2.4, opacity0: 1, r: 0.2, g: 0.8, b: 1 };
-  weaponSurfaces.spawn({ variant: 'pulse-bolt' }, warmPose, 'warmup', warmFlash);
-  warmPose.ax = 0; warmPose.az = 1;
-  weaponSurfaces.spawnImpact(warmPose, IMPACT_KIND.SHIELD, 'pulse-bolt', warmFlash);
-  weaponSurfaces.update(0);
-  const weaponRibbons = new WeaponRibbonPool(group, { capacity: 1, segments: 8 });
-  weaponRibbons.spawn({
-    entityId: 1, x: -2, y: 1.2, z: -8, width: 0.5,
-    colorHead: '#34cfff', colorTail: '#5f80ff', linger: 0.1,
-  });
-  weaponRibbons.pushHead(1, 0, 1.2, -8);
-  weaponRibbons.update(0);
-  const weaponDistortion = new DistortionField({ capacity: 1 });
-  weaponDistortion.spawn({ x: 4, y: 1.2, z: -8, radius: 4, strength: 1, life: 1 });
-  weaponDistortion.update(0);
-  group.add(weaponDistortion.mesh);
-  const weaponScorch = new HullScorchPool(group, { capacity: 1 });
-  weaponScorch.spawn({
-    localX: -4, localY: 0.2, localZ: -8, nx: 0, ny: 1, nz: 0, life: 1,
-  });
-  weaponScorch.update(0);
-
-  // Warm the exact production thruster shader/material path during startup for every live
-  // engine family (VP-220). Without this staging draw the player ship suppresses its legacy
-  // trail immediately, then compiles plume layers on the first real burn — and a late compile
-  // can leave the pilot with no propulsion feedback. Recipe-driven so startup and live draw
-  // cannot silently drift apart.
-  const thrusterTextures = vfxTextures?.thrusterTextures ?? loadKestrelThrusterTextures();
-  const packs = listThrusterRecipePacks();
-  for (let i = 0; i < packs.length; i++) {
-    const pack = packs[i];
-    const plume = new ContinuousPlumeSystem(THREE, pack.main, {
-      textures: thrusterTextures,
-      maxSockets: 1,
-      distortionEnabled: false,
-    });
-    plume.update(1 / 60, 1, [{ x: -18 + i * 2.5, y: 1, z: -12, ax: 1, ay: 0, az: 0 }], {
-      boost: i === 0 ? 0.65 : 0.2,
-      a11y: { reducedMotion: false, reducedFlash: false, lowQuality: false, qualityTier: 'high' },
-    });
-    plume.group.name = i === 0
-      ? 'SF_Precompile_Hitch_Main_Plume'
-      : `SF_Precompile_Family_${pack.profileId}`;
-    plume.group.userData.precompileStaging = true;
-    plume.group.userData.engineProfileId = pack.profileId;
-    group.add(plume.group);
-  }
-
-  // Warm the raymarch program too. It is by far the most expensive shader in the thruster path, it
-  // is what draws the player's own exhaust, and it would otherwise compile on the first tap of the
-  // throttle. The main drive and the retro jets share one program, so a single staging draw covers
-  // both; only uniform values differ between them.
-  const stagingVolume = new VolumetricPlumeSystem(THREE, {
-    name: 'SF_Precompile_Plasma_Volume',
-    maxNozzles: 1,
-    ...PLAYER_PLASMA_STREAM_RECIPE.volume,
-  });
-  stagingVolume.attach(group);
-  stagingVolume.setCameraPosition(0, 6, 12);
-  stagingVolume.update(1 / 60, [{ x: -22, y: 1, z: -12, ax: 1, ay: 0, az: 0 }], {
-    ...PLAYER_PLASMA_STREAM_RECIPE.volume,
-    drive: 1,
-    boost: 0.5,
-    lengthWU: PLAYER_PLASMA_STREAM_RECIPE.jet.lengthWU,
-    exitRadiusWU: PLAYER_PLASMA_STREAM_RECIPE.jet.exitRadiusWU,
-    tailRadiusWU: PLAYER_PLASMA_STREAM_RECIPE.jet.exitRadiusWU
-      * PLAYER_PLASMA_STREAM_RECIPE.volume.tailFlare,
-  });
-  stagingVolume.group.userData.precompileStaging = true;
-
-  // Emergent combat structures (energy arcs, pressure rings, deposits, splinters) live in a
-  // lazily-created pool — the first real event used to link 4 bespoke programs plus the
-  // force-particle transport inside a presented combat frame. One packet per family drives
-  // every instanced mesh visible here so the link lands inside the salvo.
-  const emergentWarm = createEmergentPrimitivePools();
-  group.add(emergentWarm.group);
-  emergentWarm.update({
-    simTime: 0.016,
-    emergent: {
-      presentation: [
-        { kind: 'arc', x: -12, z: -14, x2: -9, z2: -14, scale: 1, yaw: 0 },
-        { kind: 'ring', x: -4, z: -14, x2: -4, z2: -14, scale: 3, yaw: 0 },
-        { kind: 'gel', x: 4, z: -14, x2: 4, z2: -14, scale: 8, yaw: 0 },
-        { kind: 'prism', x: 12, z: -14, x2: 12, z2: -14, scale: 2, yaw: 0.6 },
-      ],
-      presentationCount: 4,
-      flashes: [
-        { kind: 'arc', x: -12, z: -14, x2: -9, z2: -14, scale: 1, yaw: 0, ttl: 0.1 },
-        { kind: 'ring', x: -4, z: -14, x2: -4, z2: -14, scale: 3, yaw: 0, ttl: 0.15 },
-      ],
-      fields: [{ x: 4, z: -14, radius: 8, life: 1.5 }],
-      prisms: [{ x: 12, z: -14, radius: 2, yaw: 0.6, life: 2 }],
-    },
-  }, null);
-
-  // Retained payloads use a lit instanced alpha shader. Stage the same material and instance
-  // attributes so a player's first sticky dart does not introduce a new combat-frame program.
-  const payloadWarm = new EmergentPayloadPresentation(group, {
-    toLocal: (x, z, out) => { out.x = x; out.z = z; return out; },
-  });
-  for (const mesh of payloadWarm.meshes.values()) {
-    mesh.count = 1;
-    mesh.visible = true;
-    mesh.geometry.getAttribute('iAlpha').setX(0, 1);
-  }
-
-  // Arcade structural pools (blades, broken arcs, physical shards, plates) are created lazily on
-  // the first structural impact — 2 additive surface programs + 2 lit standard variants used to
-  // link inside the same combat frame the wreck announced. A spawn plus one update flips each
-  // pool's instanced mesh visible here so the link lands in the salvo instead.
-  const arcadeWarm = new ArcadeStructuralFx(group);
-  arcadeWarm.spawnBlade({ life: 0.4, x: -14, z: -14, length0: 3, width0: 1.2, color: 0xffb060 });
-  arcadeWarm.spawnArc({ life: 0.4, x: -10, z: -14, length0: 2, width0: 1, color: 0xffd090 });
-  arcadeWarm.spawnShard({ life: 0.4, x: 14, z: -14, length0: 1.5, width0: 1 });
-  arcadeWarm.spawnPlate({ life: 0.4, x: 18, z: -14, length0: 2.5, width0: 1.6 });
-  arcadeWarm.update(0.016);
-
-  // Fracture-vein strips (asteroidMotionPresentation ensureVeinRig) mount nested under an
-  // already-presented asteroid root the first time a rock cracks past 2% — outside the scene
-  // mount watch — with a program key nothing else pins: mapless MeshBasicMaterial, additive,
-  // double-sided, forceSinglePass, toneMapped:false. One strip with the byte-matched recipe
-  // stages the link at startup instead of inside a mining frame.
-  const veinSpecimenGeo = new THREE.BufferGeometry();
-  veinSpecimenGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
-    -0.5, 0, -14, 0.5, 0, -14, 0, 0.5, -14,
-  ]), 3));
-  const veinSpecimen = new THREE.Mesh(veinSpecimenGeo, new THREE.MeshBasicMaterial({
-    color: 0xff9a3c, transparent: true, opacity: 0.85,
-    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true,
-    side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
-  }));
-  veinSpecimen.name = 'SF_Precompile_FractureVein';
-  group.add(veinSpecimen);
-
+export function createVfxPrecompileSalvo(opts = {}) {
+  const { group, ctx } = beginVfxPrecompileSalvo(opts);
+  for (const section of VFX_SALVO_SECTIONS) section.build(group, ctx);
   // Deliberately NO light here: precompile.js tops the scene up to the exact runtime event-light
   // pool count. An extra salvo light would warm shaders against count+1 — every warmed program
   // would then miss the cache in real gameplay and recompile mid-combat.
+  return group;
+}
+
+export async function buildVfxPrecompileSalvoSliced(opts, yieldToMain) {
+  const { group, ctx } = beginVfxPrecompileSalvo(opts || {});
+  for (let i = 0; i < VFX_SALVO_SECTIONS.length; i++) {
+    VFX_SALVO_SECTIONS[i].build(group, ctx);
+    if (typeof yieldToMain === 'function' && i < VFX_SALVO_SECTIONS.length - 1) await yieldToMain();
+  }
   return group;
 }
 

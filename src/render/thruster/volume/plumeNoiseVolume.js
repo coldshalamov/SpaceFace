@@ -135,6 +135,12 @@ function ridgedFilament(u, v, w) {
  * instead of bunching into blobs.
  */
 function bakeCurlInto(out, pot, n) {
+  for (const _slab of bakeCurlSlabs(out, pot, n)) { /* drain */ }
+}
+
+// Same arithmetic and order as one monolithic pass; yields after each z-slab of the derivative pass
+// and once per z-slab of the byte-encode pass so a driver can cut the work into small slices.
+function* bakeCurlSlabs(out, pot, n) {
   const nn = n * n;
   const idx = (x, y, z) => (wrap(z, n) * nn) + (wrap(y, n) * n) + wrap(x, n);
   const [ax, ay, az] = pot;
@@ -161,16 +167,20 @@ function bakeCurlInto(out, pot, n) {
         if (m > peak) peak = m;
       }
     }
+    yield z;
   }
 
   // Normalize to the byte range so the shader can decode with a plain *2-1 and get a unit-ish
   // swirl regardless of the potential's arbitrary amplitude.
   const scale = 0.5 / peak;
-  for (let i = 0; i < n * nn; i++) {
-    const o = i * 4;
-    out[o] = Math.max(0, Math.min(255, Math.round((cx[i] * scale + 0.5) * 255)));
-    out[o + 1] = Math.max(0, Math.min(255, Math.round((cy[i] * scale + 0.5) * 255)));
-    out[o + 2] = Math.max(0, Math.min(255, Math.round((cz[i] * scale + 0.5) * 255)));
+  for (let z = 0; z < n; z++) {
+    for (let i = z * nn; i < (z + 1) * nn; i++) {
+      const o = i * 4;
+      out[o] = Math.max(0, Math.min(255, Math.round((cx[i] * scale + 0.5) * 255)));
+      out[o + 1] = Math.max(0, Math.min(255, Math.round((cy[i] * scale + 0.5) * 255)));
+      out[o + 2] = Math.max(0, Math.min(255, Math.round((cz[i] * scale + 0.5) * 255)));
+    }
+    yield z;
   }
 }
 
@@ -178,13 +188,12 @@ let sharedTexture = null;
 let sharedRefs = 0;
 let lastBakeMs = 0;
 let bakeCount = 0;
+let syncBakeCount = 0;
 
-function bakeVolumeTexture(THREE_NS) {
-  const T = THREE_NS || THREE;
-  const n = VOLUME_SIZE;
+/** The whole bake as z-slabs. Yields after every slab of every pass, finally returns the bytes. */
+function* plumeBakeSlabs(n = VOLUME_SIZE) {
   const nn = n * n;
   const count = n * nn;
-  const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
   const pot = [new Float32Array(count), new Float32Array(count), new Float32Array(count)];
   for (let z = 0; z < n; z++) {
@@ -199,10 +208,11 @@ function bakeVolumeTexture(THREE_NS) {
         pot[2][i] = fbm(u, v, w, POTENTIAL_PERIOD, POTENTIAL_OCTAVES, 71);
       }
     }
+    yield;
   }
 
   const data = new Uint8Array(count * 4);
-  bakeCurlInto(data, pot, n);
+  yield* bakeCurlSlabs(data, pot, n);
 
   for (let z = 0; z < n; z++) {
     const w = z / n;
@@ -215,8 +225,18 @@ function bakeVolumeTexture(THREE_NS) {
         data[i * 4 + 3] = Math.max(0, Math.min(255, Math.round(d * 255)));
       }
     }
+    yield;
   }
+  return data;
+}
 
+function nowMs() {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+function textureFromBytes(THREE_NS, data) {
+  const T = THREE_NS || THREE;
+  const n = VOLUME_SIZE;
   const tex = new T.Data3DTexture(data, n, n, n);
   tex.format = T.RGBAFormat;
   tex.type = T.UnsignedByteType;
@@ -234,31 +254,78 @@ function bakeVolumeTexture(THREE_NS) {
   tex.unpackAlignment = 1;
   tex.needsUpdate = true;
   tex.name = 'sf-plume-noise-volume';
-
-  const finished = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  lastBakeMs = finished - started;
-  bakeCount++;
   return tex;
 }
 
+function drainBakeSync() {
+  const gen = plumeBakeSlabs(VOLUME_SIZE);
+  for (;;) {
+    const step = gen.next();
+    if (step.done) return step.value;
+  }
+}
+
+let ensurePromise = null;
+
 /**
- * Acquire the shared plume noise volume, baking it on first use.
+ * Bake the shared volume in ~`sliceMs` slices, yielding to the main thread between slices, so no
+ * frame pays for it. Resolves to the shared texture. One shared promise: concurrent callers join it.
+ */
+export function ensurePlumeNoiseVolume({
+  now = nowMs, yieldToMain, sliceMs = 2, THREE_NS = THREE,
+} = {}) {
+  if (sharedTexture) return Promise.resolve(sharedTexture);
+  if (ensurePromise) return ensurePromise;
+  const yielder = typeof yieldToMain === 'function'
+    ? yieldToMain
+    : () => new Promise((resolve) => setTimeout(resolve, 0));
+  ensurePromise = (async () => {
+    const started = now();
+    const gen = plumeBakeSlabs(VOLUME_SIZE);
+    let sliceStart = now();
+    let data = null;
+    for (;;) {
+      if (sharedTexture) return sharedTexture; // a sync acquire beat us to it
+      const step = gen.next();
+      if (step.done) { data = step.value; break; }
+      if (now() - sliceStart >= sliceMs) {
+        await yielder();
+        sliceStart = now();
+      }
+    }
+    if (!sharedTexture) {
+      sharedTexture = textureFromBytes(THREE_NS, data);
+      lastBakeMs = now() - started;
+      bakeCount++;
+    }
+    return sharedTexture;
+  })().finally(() => { ensurePromise = null; });
+  return ensurePromise;
+}
+
+/**
+ * Acquire the shared plume noise volume.
  *
- * Every caller must pair this with `releasePlumeNoiseVolume()`. The texture outlives individual
- * plume systems on purpose: re-baking costs ~150 ms and the field is identical for every engine.
+ * Every caller must pair this with `releasePlumeNoiseVolume()`. If the warm has not baked it yet
+ * this drains the same slab generator synchronously (tests, or a plume made before the warm) and
+ * counts it in `syncBakes`.
  */
 export function acquirePlumeNoiseVolume(THREE_NS = THREE) {
-  if (!sharedTexture) sharedTexture = bakeVolumeTexture(THREE_NS);
+  if (!sharedTexture) {
+    const started = nowMs();
+    sharedTexture = textureFromBytes(THREE_NS, drainBakeSync());
+    lastBakeMs = nowMs() - started;
+    bakeCount++;
+    syncBakeCount++;
+  }
   sharedRefs++;
   return sharedTexture;
 }
 
+// The texture is kept for the session: a mode change that drops every plume must never re-bake it.
 export function releasePlumeNoiseVolume() {
   if (!sharedTexture) return;
   sharedRefs = Math.max(0, sharedRefs - 1);
-  if (sharedRefs > 0) return;
-  sharedTexture.dispose();
-  sharedTexture = null;
 }
 
 export function inspectPlumeNoiseVolume() {
@@ -267,6 +334,7 @@ export function inspectPlumeNoiseVolume() {
     baked: !!sharedTexture,
     refs: sharedRefs,
     bakes: bakeCount,
+    syncBakes: syncBakeCount,
     bakeMs: lastBakeMs,
     bytes: VOLUME_SIZE * VOLUME_SIZE * VOLUME_SIZE * 4,
     channels: 'rgb=curl,a=ridged-filaments',
@@ -276,4 +344,4 @@ export function inspectPlumeNoiseVolume() {
 export const PLUME_VOLUME_SIZE = VOLUME_SIZE;
 
 // Exported for the unit gate: the bake is pure, so its field properties are testable without a GPU.
-export const __testables = { valueNoise, fbm, ridgedFilament, hashLattice, bakeCurlInto, wrap, fade };
+export const __testables = { plumeBakeSlabs, drainBakeSync, valueNoise, fbm, ridgedFilament, hashLattice, bakeCurlInto, wrap, fade };

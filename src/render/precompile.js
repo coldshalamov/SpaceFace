@@ -32,7 +32,8 @@ import { build47aScenarioProp } from './scenarioProps47a.js';
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
 import { pacedBootShellYield } from '../core/bootShellPacing.js';
 import { createWormholePipelineMesh } from './spaceBackground.js';
-import { createVfxPrecompileSalvo, visiblePointLightBudget } from './vfx.js';
+import { buildVfxPrecompileSalvoSliced, createVfxPrecompileSalvo, visiblePointLightBudget } from './vfx.js';
+import { ensurePlumeNoiseVolume } from './thruster/volume/plumeNoiseVolume.js';
 import { GAS_VOLUME_PAYLOAD_READY } from './combat/gas/gasVolumeData.js';
 import { DENSITY_VOLUME_PAYLOAD_READY } from './combat/densityVolumeData.js';
 import { createBombPresentationPrecompileMesh } from './bombPresentation.js';
@@ -454,27 +455,47 @@ async function precompileNow(
       const globalWarmup = new THREE.Group();
       globalWarmup.name = 'SF_Precompile_Global_Pipelines';
       staging.add(globalWarmup);
+      // One warm-up group per task: the incremental warm yields after each so no single frame
+      // carries all of the construction work.
+      const yieldBetweenGroups = incremental ? yieldToMain : null;
       addWeaponProjectileWarmup(globalWarmup, vf, index);
+      if (yieldBetweenGroups) await yieldBetweenGroups();
       addBeamWarmup(globalWarmup);
+      if (yieldBetweenGroups) await yieldBetweenGroups();
       canopyPipelineWarmup = addAuthoredCanopyPipelineWarmup(globalWarmup);
+      if (yieldBetweenGroups) await yieldBetweenGroups();
       addAuthoredOpaquePipelineWarmup(canopyPipelineWarmup);
+      if (yieldBetweenGroups) await yieldBetweenGroups();
       canopyPipelineWarmup.add(createCanonicalShaderWarmupGroup());
+      if (yieldBetweenGroups) await yieldBetweenGroups();
       addBombPresentationWarmup(canopyPipelineWarmup);
+      if (yieldBetweenGroups) await yieldBetweenGroups();
       addLateWorldPipelineWarmup(canopyPipelineWarmup);
+      if (yieldBetweenGroups) await yieldBetweenGroups();
       // Only the common-rock probe needs decoded rock maps. Awaiting them here overlaps the texture
       // load with every ship/global compile above instead of idling the driver before any work.
       await waitForRockSurfaceLibraryReady();
       // Wave-143: the salvo synchronously decodes the transient-density + gas volume films.
       // Both payloads arrive via dynamic import kicked at module eval — settle them here so
       // the synchronous decoder contract holds (the same promise gates _initPools at boot).
-      await Promise.all([GAS_VOLUME_PAYLOAD_READY, DENSITY_VOLUME_PAYLOAD_READY]);
+      // The plume's 64^3 noise volume bakes in ~2 ms slabs here (not one ~150 ms call inside the salvo).
+      await Promise.all([
+        GAS_VOLUME_PAYLOAD_READY,
+        DENSITY_VOLUME_PAYLOAD_READY,
+        ensurePlumeNoiseVolume({ yieldToMain }),
+      ]);
       const commonRockWarmup = addCommonRockPipelineWarmup(canopyPipelineWarmup, vf);
+      if (yieldBetweenGroups) await yieldBetweenGroups();
       // OPTIC-LOOK-1: the refractive prism and scorched absorber compile behind
       // the veil so programsOnGlass stays 0 when the Foundry lattice appears.
       addOpticCellPipelineWarmup(canopyPipelineWarmup, vf);
-      const vfxWarmup = createVfxPrecompileSalvo();
+      if (yieldBetweenGroups) await yieldBetweenGroups();
+      const vfxWarmup = incremental
+        ? await buildVfxPrecompileSalvoSliced({}, yieldToMain)
+        : createVfxPrecompileSalvo();
       globalWarmup.add(vfxWarmup);
       retainVfxPipelineWarmups(vfxWarmup, canopyPipelineWarmup);
+      if (yieldBetweenGroups) await yieldBetweenGroups();
       addShipAuxPipelineWarmup(scene, canopyPipelineWarmup);
       if (incremental) {
         globalWarmup.updateMatrixWorld(true);
