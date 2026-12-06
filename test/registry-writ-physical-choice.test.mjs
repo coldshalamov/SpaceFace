@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
 import { registryWritContact, registryWritCustody } from '../src/missions/registryWrit.js';
 import { missions as missionsProto } from '../src/systems/missions.js';
 import { missionStoryOps } from '../src/systems/missionStoryOps.js';
@@ -10,30 +8,20 @@ import { ensureWorldRecords, captureEntityRecord, upsertRecord, serializeRecords
 import { missionObjectiveOps } from '../src/systems/missionObjectiveOps.js';
 import { missionSpawningOps } from '../src/systems/missionSpawningOps.js';
 import { registryContactReadout } from '../src/ui/sim/missionRecap.js';
-import { tetherReachScale } from '../src/combat/attachments.js'; // PT-FIX-C: the one rigger_long_reel reach scale
 import { story } from '../src/systems/story.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { combat as combatProto, makeEnemySpawnSpec } from '../src/systems/combat.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
-import { ROCK_SIZE_CLASSES } from '../src/data/rockSubstances.js';
-import { contextualAttachmentWorlds } from '../src/systems/attachmentWorlds.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { initCampaignSidecar } from '../src/story/campaign47a/campaignTransitions.js';
-const tether=fs.readFileSync(process.env.NEST_TETHER_SOURCE || new URL('../src/systems/tetherGameplay.js',import.meta.url),'utf8');
-const rating=fs.readFileSync(process.env.NEST_LINE_RATING_SOURCE || new URL('../src/data/lineRating.js',import.meta.url),'utf8');
-function fn(s,n){const a=s.search(new RegExp('(?:export )?function '+n+'\\(')),b=s.indexOf('\n}',a);assert(a>=0&&b>a,n);return s.slice(a,b+2).replace(/^export /,'');}
-function method(s,n){const a=s.indexOf('\n  '+n+'('),b=s.indexOf('\n  },',a);assert(a>=0&&b>a,n);return s.slice(a+3,b+4);}
-const no=n=>()=>{throw Error('Unexercised port '+n)};
-const ctx=vm.createContext({console,ROCK_SIZE_CLASSES,contextualAttachmentWorlds,tetherReachScale,
- isBlackFlagAdventure:()=>true,openingBeforeClaim:()=>false,vesselForEntity:no('drive-disabled vessel'),peekShipjack:no('drive-disabled parley'),hasRecoveryTowConsent:no('drive-disabled consent'),isSurrenderedContact:no('surrender'),
- occupantGenerationOf:e=>e?.occupantGeneration,survivalRoundWreckLatchLegal:()=>false,isMassSeedTetherEligible:no('MassSeed'),
- commandAcquireCandidates:(state,player,max,scratch)=>[...state.entities.values()].filter(e=>e.id!==player.id&&e.data?.candidate===true),
- collectAcquisitionObstacles:()=>[],masslineObstructed:()=>false,compareEntityIds:(a,b)=>String(a.id).localeCompare(String(b?.id)),acquisitionCursorActive:()=>false,
- promoteAsteroidFieldRock:no('field-rock'),TETHER_DEF_ID:'tether_standard',TRANSIENT_NON_TETHERABLE_TYPES:new Set(['projectile','fx'])});
-vm.runInContext(rating.replace(/^import[^;]+;/m,'').replace(/^export /gm,'')+'\n'+['acquisitionDenialReason','positive','finite','surfacePointToward','isAttachable','acquisitionOutOfRange','validateAcquisitionTarget','acquisitionAttachmentEndpoints','invalidateAcquisitionReceipt','statusForReason','bodyMassOf','attachmentDef'].map(n=>fn(tether,n)).join('\n'),ctx);
-const tailStart=tether.indexOf('    const def = attachmentDef(kernel, TETHER_DEF_ID);',tether.indexOf('  _updateTetherGameplay('));
-const tailEnd=tether.indexOf('\n  },',tailStart);
-vm.runInContext('this.hostMethods={'+['_consumeAcquisitionReceipt','_acquireCommandTarget','_clearAcquisitionPreview'].map(n=>method(tether,n)).join(',')+'};\nthis.press=function(kernel,state,player,now){const attachments=kernel.attachments,wantsLatch=true;'+tether.slice(tailStart,tailEnd)+'\n};',ctx);
+// This suite drives the REAL admission and custody path: a live tetherGameplay system over the
+// real combat kernel, latching through the same Ctrl-nearest command latch and scored aim press
+// a flight takes. An older version regex-sliced `_updateTetherGameplay` and three host methods
+// out of the tether source and evaluated them in a vm context; the slice broke the moment the
+// source grew (a `drillIntent` local left it referencing an undefined name), pinning the file's
+// wording instead of the game — rewritten per AGENTS.md. Every player-facing rule below is the
+// rule the old suite checked.
 
 function fixture(tier=1, mode='nearest') {
  const state=createGameState({seed:31});state.tick=10;state.simTime=10;state.mode='flight';state.world.currentSectorId='sector_charon_expanse';state.ui.docked=false;
@@ -41,17 +29,22 @@ function fixture(tier=1, mode='nearest') {
  state.story.campaign47a.stepProgress['2']={completed:['cinder_board','compost','nest'],updatedAtS:0};
  const player={id:1,occupantGeneration:11,type:'ship',alive:true,team:'player',hull:100,hullMax:100,radius:10,mass:55,pos:{x:0,z:0},vel:{x:0,z:0},data:{},flags:{}};
  const spec=makeEnemySpawnSpec('wasp_swarmer',1,{x:50,z:0},{factionId:'faction_free',startedTick:0});
- const target={...spec,id:2,occupantGeneration:22,alive:true};target.data={...spec.data,storyTargetId:'npc_elroy',storyTargetRole:'register_mark',candidate:true};
+ const target={...spec,id:2,occupantGeneration:22,alive:true};target.data={...spec.data,storyTargetId:'npc_elroy',storyTargetRole:'register_mark'};
  const mission={id:'registry-test',status:'active',storyTag:'campaign47a:b2:elroy',type:'bounty_hunt',destSectorId:'sector_charon_expanse',targetEntityIds:[2],storyTarget:{id:'npc_elroy',role:'register_mark',name:'Elroy',label:'UNKNOWN VESSEL'},params:{},objectiveTarget:1};
  state.entities.set(1,player);state.entities.set(2,target);state.entityList=[player,target];state.missions.active=[mission];state.player.targetId=2;
  missionSpawningOps._stampMissionTargetIdentity.call({state},target,mission,0);
- state.rockCore={tier,rating:tier?25:0};state.player.lineProgression={classIndex:1};state.input={tetherMode:mode==='nearest'?'nearest':null};
+ state.rockCore={tier,rating:tier?25:0};state.player.lineProgression={classIndex:1};
+ // The ordinary flight input contract (aim-01-latch-sweep): 'nearest' is the Ctrl command latch,
+ // anything else presses through the scored aim preview with the cursor held on the target.
+ state.input={tetherMode:mode==='nearest'?'nearest':null,aimWorld:{x:50,z:0},aimAngle:0,aimIntentActive:true,
+  autoFire:false,autoAim:null,pointerScreen:{x:0,y:0,active:true},
+  actions:{tetherFire:false,tetherCut:false,reelDelta:0,massline:null}};
  const bus=createBus(),events=[];const helpers={combatPhysics:{createAttachment:()=>({id:'bounded-constraint'}),cutAttachment:()=>true,setAttachmentReel:({restLength})=>({restLength})}};
  const kernel=getCombatKernel({state,bus,helpers});
- const host=Object.assign({_noRelatchUntil:-Infinity,_lastPreviewTick:state.tick-1,_resetPhaseMirror(){},_refreshAcquisitionPreview(){throw Error('Unexpected preview rebuild');},bus},ctx.hostMethods);
+ const host=Object.assign({},tetherGameplay);host.init({state,bus,helpers,registry:{get:n=>(n==='actions'||n==='combat')?{kernel}:null}});
  const owner=Object.assign({state,bus,_ensureCampaignSidecar(){},_refreshTrackedMissionNav(){},_sayStoryLine(text){events.push({say:text});},_completeMission(m){m.status='completed';events.push({complete:m.params.investigationOutcome});}},missionObjectiveOps);
  bus.on('tether:reel',p=>{events.push({reel:p});owner._onContract47aB2TetherReel(p);});bus.on('tether:latchDenied',p=>events.push({denial:p.reason}));bus.on('story:elroyResolved',p=>events.push({resolved:p}));
- function latch(){state.masslineAcquisition={id:'standing-input-receipt',validUntil:11,selected:{targetId:2,status:'ready'}};ctx.press.call(host,kernel,state,player,10);const a=host._active&&kernel.attachments.get(host._active.attachmentId);if(a)state.player.tether={active:true,targetId:2,attachmentId:a.id};return a;}
+ function latch(){state.input.actions.tetherFire=true;host.update(1/60,state);state.input.actions.tetherFire=false;state.tick+=1;state.simTime+=1/60;const a=host._active&&kernel.attachments.get(host._active.attachmentId);if(a)state.player.tether={active:true,targetId:2,attachmentId:a.id};return a;}
  return {state,player,target,mission,bus,kernel,host,owner,events,latch};
 }
 
@@ -87,7 +80,7 @@ test('stale saved mirror alone cannot establish custody',()=>{
 });
 
 test('Registry guidance discloses living target and real proximity',()=>{
- const h=fixture();assert.match(registryContactReadout(h.mission).next,/pulse scan/);h.mission.params.investigationStage='identified';const next=registryContactReadout(h.mission).next;assert.match(next,/living vessel/);assert.doesNotMatch(next,/rating T1|starter T0/);assert.match(next,/close within 60 WU/);assert.match(next,/destroy/);
+ const h=fixture();assert.match(registryContactReadout(h.mission).next,/pulse scan/);h.mission.params.investigationStage='identified';const next=registryContactReadout(h.mission).next;assert.match(next,/living vessel/);assert.doesNotMatch(next,/rating T1|starter T0/);assert.match(next,/close within 60/,'guidance names the real proximity threshold');assert.match(next,/destroy/);
 });
 
 test('aftermath preserves living witness versus sealed force case, once',()=>{

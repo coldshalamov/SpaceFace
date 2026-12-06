@@ -59,7 +59,13 @@ test('actual generic cargo package swap preserves family bands, sharing and auth
       const size=new THREE.Box3().setFromObject(body).getSize(new THREE.Vector3());
       assert.ok(Math.abs(Math.max(size.x,size.y,size.z)-2*e.radius)<1e-4,'existing authored collision-envelope fit remains');
       const frame=root.getObjectByName('ProceduralPropScaleFrame');
-      frame?.traverse(o=>{if(o.isMesh)assert.equal(o.visible,false,'the assertion examines the authored replacement, not a visible precursor');});
+      // CX-093: the real swap hides the whole procedural form, then deliberately re-seats the
+      // amber manifest placard lit on top of the authored pod so cargo reads at flight range
+      // (visualOverrides mount tail, right after hideProceduralPropDrawables). It is the one
+      // sanctioned survivor; every other procedural mesh must be a hidden precursor.
+      frame?.traverse(o=>{if(o.isMesh&&o.name!=='CargoAmberPlacard')assert.equal(o.visible,false,'the assertion examines the authored replacement, not a visible precursor');});
+      const placard=root.getObjectByName('CargoAmberPlacard');
+      assert.ok(placard?.isMesh&&placard.visible===true,'CX-093 amber placard stays seated and lit on the authored pod');
     }
     const bands=roots.map(r=>material(r.getObjectByName('payload_PackagedBody'),'Material_Accent'));
     const source=f.record().primitives.find(p=>p.material.name==='Material_Accent').material;
