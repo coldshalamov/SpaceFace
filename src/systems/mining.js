@@ -238,19 +238,12 @@ const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 
 // ── FB-090 owner-local quiet latch ─────────────────────────────────────────────
-// Bench A/B: production default ON. Mining's tick is a chain of self-gated no-ops at rest —
+// Mining's tick is a chain of self-gated no-ops at rest —
 // parked-ore flush (empty lists), beam edge (not firing), heat cool (heat==0), rich-core watch
 // (resolved), noise decay (noise==0), and the pickup sweep (empty pickup index, no dirty rows).
 // The latch proves that rest state once, then skips the tail until a wake signal lands:
 // fireGroup 2 polled live, spawn/loot/pickup membership bumps the entity-index version, the
 // mining event handlers clear it directly, and a 0.5 s rescan bounds any stray writer.
-let MINING_QUIET_LATCH = true;
-export function setMiningQuietLatchForBench(enabled) {
-  MINING_QUIET_LATCH = enabled !== false;
-}
-export function getMiningQuietLatchForBench() {
-  return MINING_QUIET_LATCH !== false;
-}
 
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const MINING_QUIET_RESCAN_TICKS = 30;
@@ -378,21 +371,16 @@ export const mining = {
       && parkedIdle
       && pickupsIdle
       && membership != null;
-    if (MINING_QUIET_LATCH !== false) {
-      const quiet = this._miningQuiet;
-      if (quiet
-          && stillQuiet
-          && quiet.membership === membership
-          && ((tick - (quiet.armedTick | 0)) < MINING_QUIET_RESCAN_TICKS)) {
-        publishMiningQuiet(state, true);
-        return;
-      }
-      this._miningQuiet = stillQuiet ? { membership, armedTick: tick } : null;
-      publishMiningQuiet(state, !!this._miningQuiet);
-    } else if (this._miningQuiet) {
-      this._miningQuiet = null;
-      publishMiningQuiet(state, false);
+    const quiet = this._miningQuiet;
+    if (quiet
+        && stillQuiet
+        && quiet.membership === membership
+        && ((tick - (quiet.armedTick | 0)) < MINING_QUIET_RESCAN_TICKS)) {
+      publishMiningQuiet(state, true);
+      return;
     }
+    this._miningQuiet = stillQuiet ? { membership, armedTick: tick } : null;
+    publishMiningQuiet(state, !!this._miningQuiet);
 
     this._flushParkedOre();
     if (player) {

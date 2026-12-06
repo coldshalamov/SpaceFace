@@ -71,20 +71,13 @@ export function mawCollisionDamageAllowed(state, target, other, receipt) {
 }
 
 // ── FB-090 owner-local quiet latch ─────────────────────────────────────────────
-// Bench A/B: production default ON. Every piece of per-tick work here lives in two
+//: production default ON. Every piece of per-tick work here lives in two
 // collections that are populated ONLY by this system's own event handlers: physics:impact /
 // tether:whipImpact feed _pendingCraftContacts, and fracture consequences feed _tearOffLive.
 // When both are empty the tick is a proven no-op (the stranded-contact sweep iterates an empty
 // map, the tear-off sweep an empty set), so the latch just skips publishing them. Any impact
 // event refills a collection and the next tick runs live again — the handlers themselves are
 // the wake path; no player-distance heuristic, no shared scheduler flag.
-let COLLISION_CONSEQUENCES_QUIET_LATCH = true;
-export function setCollisionConsequencesQuietLatchForBench(enabled) {
-  COLLISION_CONSEQUENCES_QUIET_LATCH = enabled !== false;
-}
-export function getCollisionConsequencesQuietLatchForBench() {
-  return COLLISION_CONSEQUENCES_QUIET_LATCH !== false;
-}
 
 function publishConsequenceQuiet(state, latched) {
   const rt = state.collisionConsequenceRuntime || (state.collisionConsequenceRuntime = {});
@@ -182,7 +175,7 @@ export const collisionConsequences = {
     const hasQueuedWork = (this._pendingCraftContacts && this._pendingCraftContacts.size > 0)
       || (this._tearOffLive && this._tearOffLive.size > 0);
     publishConsequenceQuiet(state, !hasQueuedWork);
-    if (COLLISION_CONSEQUENCES_QUIET_LATCH !== false && !hasQueuedWork) return;
+    if (!hasQueuedWork) return;
     this._resolveStrandedCraftContactsBefore(nonNegativeTick(state.tick));
     if (this._tearOffLive && this._tearOffLive.size) {
       for (const id of this._tearOffLive) {
@@ -1075,12 +1068,6 @@ export const collisionConsequences = {
     resetPendingSlams();
   },
 
-  // Thin test seam: drive the overkill note path without booting the whole registry.
-  // The bus route is init()'s `combat:damage` subscription; the sim route is damage.js
-  // emitting combat:damage synchronously inside routeDamage's kill stack.
-  __noteLethalBlowForTest(payload) {
-    return this._onCombatDamage(payload || {});
-  },
 };
 
 /** Fraction of contact damage the body on the player's Line takes while it is being swung. */

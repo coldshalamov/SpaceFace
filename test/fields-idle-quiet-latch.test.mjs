@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import { FIELD_FLAGS } from '../src/data/fields.js';
 import {
   fields,
-  setFieldsIdleQuietLatchForBench,
-  getFieldsIdleQuietLatchForBench,
 } from '../src/systems/fields.js';
 
 function withFlag(on, fn) {
@@ -82,7 +80,6 @@ function step(host, state) {
 
 test('quiet latch engages on idle flight with no field interest', () => {
   withFlag(true, () => {
-    setFieldsIdleQuietLatchForBench(true);
     const state = makeState();
     const host = makeHost(state);
     const rt = step(host, state);
@@ -95,7 +92,6 @@ test('quiet latch engages on idle flight with no field interest', () => {
 
 test('membership bump wakes idle quiet latch', () => {
   withFlag(true, () => {
-    setFieldsIdleQuietLatchForBench(true);
     const state = makeState();
     const host = makeHost(state);
     step(host, state);
@@ -143,7 +139,6 @@ test('membership bump wakes idle quiet latch', () => {
 
 test('player cone deploy leaves idle and clears latch', () => {
   withFlag(true, () => {
-    setFieldsIdleQuietLatchForBench(true);
     const state = makeState();
     const host = makeHost(state);
     step(host, state);
@@ -172,22 +167,9 @@ test('player cone deploy leaves idle and clears latch', () => {
   });
 });
 
-test('bench toggle restores always-walk idle path', () => {
-  withFlag(true, () => {
-    setFieldsIdleQuietLatchForBench(false);
-    assert.equal(getFieldsIdleQuietLatchForBench(), false);
-    const state = makeState();
-    const host = makeHost(state);
-    const rt = step(host, state);
-    assert.equal(rt.quietLatched, false);
-    assert.equal(host._fieldsIdleQuiet, null);
-    setFieldsIdleQuietLatchForBench(true);
-  });
-});
 
 test('latched idle skips discover until rescan window', () => {
   withFlag(true, () => {
-    setFieldsIdleQuietLatchForBench(true);
     const state = makeState();
     const host = makeHost(state);
     step(host, state);

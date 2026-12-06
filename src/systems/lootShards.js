@@ -105,16 +105,6 @@ export const SUPERDENSE_FIELD_RESPONSE = 2.5;
 /** PQ-148.02 — outlaw catch-net body that stops a flying pod past a customs cone. */
 export const OUTLAW_CATCH_NET_TYPE = 'outlaw_catch_net';
 
-/** Bench A/B: production default ON. Quiet latch skips catch-net census
- * (payloads + shipLike isOutlawCatchNet / isJettisonedCargoPod) when both bags
- * stay empty. Soft-GPU fps not claimed. */
-let CATCH_NETS_EMPTY_QUIET_LATCH = true;
-export function setCatchNetsEmptyQuietLatchForBench(enabled) {
-  CATCH_NETS_EMPTY_QUIET_LATCH = enabled !== false;
-}
-export function getCatchNetsEmptyQuietLatchForBench() {
-  return CATCH_NETS_EMPTY_QUIET_LATCH !== false;
-}
 
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const CATCH_NETS_EMPTY_QUIET_RESCAN_TICKS = 30;
@@ -823,20 +813,15 @@ export const lootShards = {
     // no flying pods exist. Latch when both bags stay empty; wake on membership, a
     // live net/pod, or 0.5 s rescan. Soft-GPU fps not claimed. Fresh lootShards
     // residual after #145 customs cones (same helpers, different owner).
-    if (CATCH_NETS_EMPTY_QUIET_LATCH !== false) {
-      const membership = catchNetsMembershipVersion(state);
-      const tick = state.tick | 0;
-      const quiet = this._catchNetsQuiet;
-      if (quiet
-        && membership != null
-        && quiet.membership === membership
-        && ((tick - (quiet.armedTick | 0)) < CATCH_NETS_EMPTY_QUIET_RESCAN_TICKS)) {
-        publishCatchNetsQuiet(state, true);
-        return;
-      }
-    } else if (this._catchNetsQuiet) {
-      this._catchNetsQuiet = null;
-      publishCatchNetsQuiet(state, false);
+    const membership = catchNetsMembershipVersion(state);
+    const tick = state.tick | 0;
+    const quiet = this._catchNetsQuiet;
+    if (quiet
+      && membership != null
+      && quiet.membership === membership
+      && ((tick - (quiet.armedTick | 0)) < CATCH_NETS_EMPTY_QUIET_RESCAN_TICKS)) {
+      publishCatchNetsQuiet(state, true);
+      return;
     }
     const index = state.entityIndex;
     // Prior empty-payloads early-out: no payload bucket means no pods to catch.
@@ -844,12 +829,10 @@ export const lootShards = {
     // non-jettisoned payloads exist but neither nets nor flying pods do.
     if (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.payloads)
       && index.payloads.length === 0) {
-      if (CATCH_NETS_EMPTY_QUIET_LATCH !== false) {
-        const membership = catchNetsMembershipVersion(state);
-        if (membership != null) {
-          this._catchNetsQuiet = { membership, armedTick: state.tick | 0 };
-          publishCatchNetsQuiet(state, true);
-        }
+      const membership = catchNetsMembershipVersion(state);
+      if (membership != null) {
+        this._catchNetsQuiet = { membership, armedTick: state.tick | 0 };
+        publishCatchNetsQuiet(state, true);
       }
       return;
     }
@@ -911,7 +894,6 @@ export const lootShards = {
 
   // A census with an empty bag: arm the quiet latch only when both bags are empty.
   _settleEmptyCatchCensus(state, netsEmpty, podsEmpty) {
-    if (CATCH_NETS_EMPTY_QUIET_LATCH === false) return;
     const membership = catchNetsMembershipVersion(state);
     if (membership != null && netsEmpty && podsEmpty) {
       this._catchNetsQuiet = { membership, armedTick: state.tick | 0 };

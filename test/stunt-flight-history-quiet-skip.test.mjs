@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { bindStuntEvidence, unbindStuntEvidence } from '../src/combat/stuntEvidence.js';
 import {
   StuntFlightObserver,
-  setStuntFlightHistoryQuietSkipForBench,
 } from '../src/combat/stuntFlightEvidence.js';
 
 function makeQuietState() {
@@ -43,7 +42,6 @@ function makeQuietState() {
 }
 
 test('quiet history skip: no nearby-body frames while tracks empty and projectile lane empty', () => {
-  setStuntFlightHistoryQuietSkipForBench(true);
   const state = makeQuietState();
   bindStuntEvidence(state);
   const observer = new StuntFlightObserver();
@@ -57,24 +55,8 @@ test('quiet history skip: no nearby-body frames while tracks empty and projectil
   unbindStuntEvidence(state);
 });
 
-test('bench toggle off still records history on quiet ticks', () => {
-  setStuntFlightHistoryQuietSkipForBench(false);
-  const state = makeQuietState();
-  bindStuntEvidence(state);
-  const observer = new StuntFlightObserver();
-  for (let t = 0; t < 30; t++) {
-    state.tick = t;
-    state.simTime = t / 60;
-    observer.update(state);
-  }
-  assert.equal(observer.tracks.size, 0);
-  assert.ok(observer.history.length >= 20, `expected history, got ${observer.history.length}`);
-  unbindStuntEvidence(state);
-  setStuntFlightHistoryQuietSkipForBench(true);
-});
 
 test('live projectile lane keeps history recording even with no open tracks', () => {
-  setStuntFlightHistoryQuietSkipForBench(true);
   const state = makeQuietState();
   const shot = {
     id: 2, type: 'projectile', alive: true, ownerId: 1, team: 1,

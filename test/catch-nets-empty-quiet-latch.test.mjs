@@ -5,8 +5,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import {
   lootShards,
-  setCatchNetsEmptyQuietLatchForBench,
-  getCatchNetsEmptyQuietLatchForBench,
 } from '../src/systems/lootShards.js';
 
 function boot() {
@@ -56,9 +54,7 @@ function boot() {
 }
 
 test('catch-nets empty quiet latch arms and skips census', () => {
-  assert.equal(getCatchNetsEmptyQuietLatchForBench(), true);
   const { state } = boot();
-  setCatchNetsEmptyQuietLatchForBench(true);
   for (let i = 0; i < 5; i++) {
     state.tick++;
     lootShards.update(1 / 60, state);
@@ -76,7 +72,6 @@ test('catch-nets empty quiet latch arms and skips census', () => {
 
 test('catch-nets empty quiet latch wakes on net+pod and catches', () => {
   const { state, helpers, payloads } = boot();
-  setCatchNetsEmptyQuietLatchForBench(true);
   for (let i = 0; i < 5; i++) {
     state.tick++;
     lootShards.update(1 / 60, state);
@@ -110,16 +105,4 @@ test('catch-nets empty quiet latch wakes on net+pod and catches', () => {
   assert.equal(state.lootShardsRuntime?.catchNetsQuietLatched, false);
   assert.equal(pod.data.caughtByNet, true);
   assert.equal(pod.data.caughtByNetId, net.id);
-});
-
-test('catch-nets empty quiet latch can be disabled for bench', () => {
-  const { state } = boot();
-  setCatchNetsEmptyQuietLatchForBench(false);
-  assert.equal(getCatchNetsEmptyQuietLatchForBench(), false);
-  for (let i = 0; i < 5; i++) {
-    state.tick++;
-    lootShards.update(1 / 60, state);
-  }
-  assert.notEqual(state.lootShardsRuntime?.catchNetsQuietLatched, true);
-  setCatchNetsEmptyQuietLatchForBench(true);
 });

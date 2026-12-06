@@ -43,18 +43,6 @@ const MAX_TIME_TO_CLOSEST_S = 2.5;
 const MAX_SURFACE_MISS = 96;
 const LATCH_SCALE = 2.6;
 
-/** Bench A/B: production default ON. Quiet latch skips flybyFocus shipLike
- * census (pickFlybyTarget) when no closing hostile/training pass remains.
- * Soft-GPU fps not claimed. Prior pick-only probe looked thin (~0.55 µs); full
- * update abs is ~7+ µs/call — clears thin-abs band. Fresh near-clock residual
- * outside pirate-star / bounty / salvage / sanctuary / cones / catch-nets clusters. */
-let FLYBY_FOCUS_EMPTY_QUIET_LATCH = true;
-export function setFlybyFocusEmptyQuietLatchForBench(enabled) {
-  FLYBY_FOCUS_EMPTY_QUIET_LATCH = enabled !== false;
-}
-export function getFlybyFocusEmptyQuietLatchForBench() {
-  return FLYBY_FOCUS_EMPTY_QUIET_LATCH !== false;
-}
 
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const FLYBY_FOCUS_EMPTY_QUIET_RESCAN_TICKS = 30;
@@ -475,22 +463,18 @@ export const flybyFocus = {
     // shipLike census (pickFlybyTarget kinematics) every tick past cooldown.
     // Latch when pick stays empty; wake on membership, hostile spawn/tag, or
     // 0.5 s rescan. Soft-GPU fps not claimed.
-    if (FLYBY_FOCUS_EMPTY_QUIET_LATCH !== false) {
-      const laneVersion = entityIndexLaneVersion(st, FLYBY_FOCUS_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(st) : laneVersion;
-      const tick = st.tick | 0;
-      const wakeSeq = this._pickWakeSeq | 0;
-      const quiet = this._pickQuiet;
-      if (quiet
-        && membership != null
-        && quiet.membership === membership
-        && quiet.wakeSeq === wakeSeq
-        && ((tick - (quiet.armedTick | 0)) < FLYBY_FOCUS_EMPTY_QUIET_RESCAN_TICKS)) {
-        publishFlybyFocusQuiet(st, true);
-        return;
-      }
-    } else if (this._pickQuiet) {
-      this._pickQuiet = null;
+    const laneVersion = entityIndexLaneVersion(st, FLYBY_FOCUS_QUIET_LANES);
+    const membership = laneVersion === -1 ? entityIndexVersion(st) : laneVersion;
+    const tick = st.tick | 0;
+    const wakeSeq = this._pickWakeSeq | 0;
+    const quiet = this._pickQuiet;
+    if (quiet
+      && membership != null
+      && quiet.membership === membership
+      && quiet.wakeSeq === wakeSeq
+      && ((tick - (quiet.armedTick | 0)) < FLYBY_FOCUS_EMPTY_QUIET_RESCAN_TICKS)) {
+      publishFlybyFocusQuiet(st, true);
+      return;
     }
 
     const list = indexedShipLikeScan(st);
@@ -503,17 +487,15 @@ export const flybyFocus = {
     // claimed-salvage path can deliver a towing player to that lesson.
     if (pick && tethered && !isTrainingFocusTarget(st.entities.get(pick.id), player)) pick = null;
     if (!pick) {
-      if (FLYBY_FOCUS_EMPTY_QUIET_LATCH !== false) {
-        const laneVersion = entityIndexLaneVersion(st, FLYBY_FOCUS_QUIET_LANES);
-        const membership = laneVersion === -1 ? entityIndexVersion(st) : laneVersion;
-        if (membership != null) {
-          this._pickQuiet = {
-            membership,
-            wakeSeq: this._pickWakeSeq | 0,
-            armedTick: st.tick | 0,
-          };
-          publishFlybyFocusQuiet(st, true);
-        }
+      const laneVersion = entityIndexLaneVersion(st, FLYBY_FOCUS_QUIET_LANES);
+      const membership = laneVersion === -1 ? entityIndexVersion(st) : laneVersion;
+      if (membership != null) {
+        this._pickQuiet = {
+          membership,
+          wakeSeq: this._pickWakeSeq | 0,
+          armedTick: st.tick | 0,
+        };
+        publishFlybyFocusQuiet(st, true);
       }
       return;
     }

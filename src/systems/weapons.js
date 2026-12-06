@@ -431,14 +431,6 @@ function arcadeGunTarget(e, target, state) {
 }
 
 
-/** Bench A/B: production default ON. Quiet NPC weapon idle latch. */
-let WEAPONS_NPC_QUIET_LATCH = true;
-export function setWeaponsNpcQuietLatchForBench(enabled) {
-  WEAPONS_NPC_QUIET_LATCH = enabled !== false;
-}
-export function getWeaponsNpcQuietLatchForBench() {
-  return WEAPONS_NPC_QUIET_LATCH !== false;
-}
 
 /** Membership / idle rescan while latched (0.5 s @ 60 Hz). */
 const WEAPONS_NPC_QUIET_RESCAN_TICKS = 30;
@@ -833,50 +825,44 @@ export const weapons = {
     // Wake on membership, live projectiles/mines, attack bag, beam owners, or 0.5 s rescan.
     // Soft-GPU fps not claimed. Different angle from held packCombat single-dirty /
     // sampleProjectileEvidence surface-cadence / preStep-all-sleeping.
-    if (WEAPONS_NPC_QUIET_LATCH !== false) {
-      const membership = weaponsEntityIndexVersion(state);
-      const tick = state.tick | 0;
-      const attackEmpty = !this._attackLive || this._attackLive.size === 0;
-      const beamsIdle = this._beamFiring.size === 0 && this._beamFiringPrev.size === 0;
-      const projectilesIdle = !anyIndexedProjectile(state);
-      const minesIdle = !anyIndexedVectorMine(state);
-      const quiet = this._weaponsQuiet;
-      // Tactical AI runs earlier in the registry tick and publishes quietLatched.
-      // When AI is awake, NPCs may take fire intent without membership churn — wake with it.
-      // Absent tactical runtime (fixtures) keeps membership/rescan/projectile wakes only.
-      const tacticalQuiet = !state.tacticalAiRuntime
-        || state.tacticalAiRuntime.quietLatched !== false;
-      if (quiet
-        && membership != null
-        && quiet.membership === membership
-        && attackEmpty
-        && beamsIdle
-        && projectilesIdle
-        && minesIdle
-        && tacticalQuiet
-        && ((tick - (quiet.armedTick | 0)) < WEAPONS_NPC_QUIET_RESCAN_TICKS)) {
-        this._runWeaponsNpcQuietIdle(dt, state);
-        return;
-      }
-      const tacticalQuietArm = !state.tacticalAiRuntime
-        || state.tacticalAiRuntime.quietLatched !== false;
-      if (membership != null
-        && attackEmpty
-        && beamsIdle
-        && projectilesIdle
-        && minesIdle
-        && tacticalQuietArm
-        && npcWeaponsSubsystemQuiet(state)) {
-        this._weaponsQuiet = { membership, armedTick: tick };
-        this._runWeaponsNpcQuietIdle(dt, state);
-        return;
-      }
-      this._weaponsQuiet = null;
-    } else if (this._weaponsQuiet) {
-      // Bench disable mid-latch: drop dead latch state (the flag republishes false
-      // on this tick's normal-path tail).
-      this._weaponsQuiet = null;
+    const membership = weaponsEntityIndexVersion(state);
+    const tick = state.tick | 0;
+    const attackEmpty = !this._attackLive || this._attackLive.size === 0;
+    const beamsIdle = this._beamFiring.size === 0 && this._beamFiringPrev.size === 0;
+    const projectilesIdle = !anyIndexedProjectile(state);
+    const minesIdle = !anyIndexedVectorMine(state);
+    const quiet = this._weaponsQuiet;
+    // Tactical AI runs earlier in the registry tick and publishes quietLatched.
+    // When AI is awake, NPCs may take fire intent without membership churn — wake with it.
+    // Absent tactical runtime (fixtures) keeps membership/rescan/projectile wakes only.
+    const tacticalQuiet = !state.tacticalAiRuntime
+      || state.tacticalAiRuntime.quietLatched !== false;
+    if (quiet
+      && membership != null
+      && quiet.membership === membership
+      && attackEmpty
+      && beamsIdle
+      && projectilesIdle
+      && minesIdle
+      && tacticalQuiet
+      && ((tick - (quiet.armedTick | 0)) < WEAPONS_NPC_QUIET_RESCAN_TICKS)) {
+      this._runWeaponsNpcQuietIdle(dt, state);
+      return;
     }
+    const tacticalQuietArm = !state.tacticalAiRuntime
+      || state.tacticalAiRuntime.quietLatched !== false;
+    if (membership != null
+      && attackEmpty
+      && beamsIdle
+      && projectilesIdle
+      && minesIdle
+      && tacticalQuietArm
+      && npcWeaponsSubsystemQuiet(state)) {
+      this._weaponsQuiet = { membership, armedTick: tick };
+      this._runWeaponsNpcQuietIdle(dt, state);
+      return;
+    }
+    this._weaponsQuiet = null;
 
     sampleProjectileEvidence(state,this.bus);
     ensureWeaponRuntime(this);
