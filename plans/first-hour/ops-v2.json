@@ -4395,6 +4395,31 @@
      "status": "building"
     },
     "reason": "lane 2 (Devin VM) order 17:10 from lead/next-batch aa0c8fd1e95; files disjoint from the Adventure builder."
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.save-continue-nowait",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "moved to lane 1 (Devin VM) 17:05 after its reload-drift fix: both Neon seats are out of AI credits."
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.cut-fortify-legacy-swarm",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "Ember FH1-CUT-FORTIFY queued for 19:01 (quota reset); builder commits Part A then Part B itself (the brief's no-commit line is void)."
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.del-ai-test-hooks",
+    "fields": {
+     "status": "landed",
+     "landedIn": "66a61bc900d"
+    },
+    "reason": "lane 2 placement: both motion-lab reds are red at the base a587833f875 too (pre-existing)."
    }
   ]
  }
