@@ -979,14 +979,13 @@ export class Sg02DynamicBodyOwner {
     if (Number.isFinite(restore.accumulator) && restore.accumulator >= 0) this.accumulator = restore.accumulator;
     const byId = new Map([...this.records.values()].map(rec => [String(rec.entity.id), rec]));
     for (const [savedId, saved] of rows) {
-      const id = remap ? remap.get(savedId) : savedId;
+      const id = remap ? (remap.get(savedId) ?? savedId) : savedId;
       if (id == null) continue;
       const rec = byId.get(String(id));
       const entity = rec?.entity, original = originalContracts.get(entity);
       if (!entity || entity.alive === false || !rec.spec.dynamic
         || !original || !entities.includes(entity) || original.life !== entity.occupantGeneration
         || original.spec !== entity.physicsBody || original.data !== entity.data) continue;
-      if (mirrors.some(mirror => mirror.entity === entity.pos || mirror.entity === entity.prevPos)) continue;
       if (!remap && (!Number.isSafeInteger(saved.sourceLife) || saved.sourceLife <= 0
         || occupantGenerationOf(entity) !== saved.sourceLife)) continue;
       const episode = saved.contactEpisode;
@@ -994,6 +993,45 @@ export class Sg02DynamicBodyOwner {
       // not players) — restored as a stamp behind the restore tick, never a refreshed window.
       if (Number.isSafeInteger(episode?.impulseAgeTicks) && episode.impulseAgeTicks >= 0) {
         rec._impulseStampTick = tick - episode.impulseAgeTicks;
+      }
+      // Schema 5 rows are the body truth for regenerated entities as well as serialized ones:
+      // sector respawning rebuilds a rock at its authored pose with zero velocity, while the row
+      // carries the pose and momentum the physics world had when the save was written. Apply the
+      // planar state before the same-body gate; otherwise the gate circularly refuses exactly the
+      // regenerated bodies the row exists to restore.
+      if ([saved.x, saved.z, saved.vx, saved.vz, saved.yaw, saved.wy].every(Number.isFinite)) {
+        const local = globalToFrame({ x: saved.x, z: saved.z }, this._frameOrigin, {});
+        const wy = boundedYawRate(saved.wy);
+        entity.pos.x = saved.x;
+        entity.pos.z = saved.z;
+        if (entity.prevPos && typeof entity.prevPos === 'object') {
+          entity.prevPos.x = saved.x;
+          entity.prevPos.z = saved.z;
+        }
+        entity.vel.x = saved.vx;
+        entity.vel.z = saved.vz;
+        entity.rot = saved.yaw;
+        entity.angVel = saved.wy;
+        const floorBody = rec.floorBody === true;
+        const currentY = floorBody ? finite(bodyTranslation(rec.body).y) : 0;
+        const currentVy = floorBody ? finite(bodyLinvel(rec.body).y) : 0;
+        setBodyTranslation(rec.body, { x: local.x, y: currentY, z: local.z }, true);
+        if (!floorBody) setBodyRotation(rec.body, quatFromYawInto(saved.yaw, _quatWriteScratch), true);
+        invalidatePreStepYaw(rec);
+        setBodyLinvel(rec.body, { x: saved.vx, y: currentVy, z: saved.vz }, true);
+        if (!floorBody) setBodyAngvel(rec.body, { x: 0, y: -wy, z: 0 }, true);
+        this._setBodyPose(rec, local.x, local.z);
+        this._markPostDirty(rec, POST_P_DIRTY | POST_V_DIRTY);
+        this._bodyTable.setKinematics(this._ensureRow(rec), local.x, local.z, saved.vx, saved.vz, saved.yaw, wy);
+        rec.snapshot.id = entity.id;
+        const snapshot = rec.snapshot[SNAPSHOT_SCALARS];
+        snapshot.x = saved.x;
+        snapshot.z = saved.z;
+        snapshot.yaw = saved.yaw;
+        snapshot.vx = saved.vx;
+        snapshot.vz = saved.vz;
+        snapshot.wy = wy;
+        rec.snapshot.revision = rec.revision;
       }
       // Everything below describes the body AS SAVED; an entity that moved since is a different body.
       if (!sameBodyPose(entity, saved)) continue;
@@ -7130,7 +7168,7 @@ function orderEntitiesForRestore(entities, restore) {
   if (!restore || !restore.order.length) return entities;
   const rank = new Map();
   for (const savedId of restore.order) {
-    const id = restore.remap ? restore.remap.get(savedId) : savedId;
+    const id = restore.remap ? (restore.remap.get(savedId) ?? savedId) : savedId;
     if (id != null && !rank.has(String(id))) rank.set(String(id), rank.size);
   }
   if (!rank.size) return entities;
