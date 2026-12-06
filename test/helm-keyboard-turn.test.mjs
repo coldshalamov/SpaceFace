@@ -111,5 +111,6 @@ test('helm-assist: on an attached Line, W plus A or D is the orbit chord (no arr
     send('KeyW', false);
     tick(2);
     assert.equal(flight.moveX, sign, `${code} without W strafes again`);
+    assert.equal(flight.turnIntentFromAim, true, 'the swing chord does not latch the nose: the cursor takes it back on release');
   }
 });

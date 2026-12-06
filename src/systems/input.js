@@ -1930,6 +1930,7 @@ export const input = {
     let kbdTurn = 0;
     let kbdMoveX = 0;
     let kbdLineOrbit = 0;
+    let helmYawKeyTurn = false; // helm: a yaw key (arrow) is turning the nose this tick
     let pilotProjection = null;
     if (pilot) {
       // PILOT: A/D always yaws the nose, whether coasting, thrusting, or braking.
@@ -1964,6 +1965,7 @@ export const input = {
       const sideLeft = this._held(state, 'strafeLeft');
       const strafeRight = !helmOrbit && (sideRight || wheelOn('strafeRight'));
       const strafeLeft = !helmOrbit && (sideLeft || wheelOn('strafeLeft'));
+      helmYawKeyTurn = this._held(state, 'yawRight') !== this._held(state, 'yawLeft');
       kbdTurn = ((this._held(state, 'yawRight') || (helmOrbit && sideRight)) ? 1 : 0)
         - ((this._held(state, 'yawLeft') || (helmOrbit && sideLeft)) ? 1 : 0);
       kbdLineOrbit = kbdTurn;
@@ -1984,8 +1986,10 @@ export const input = {
       kbdLineOrbit = kbdTurn;
       kbdMoveX = (strafeRight ? 1 : 0) - (strafeLeft ? 1 : 0);
     }
-    // Helm assist: a yaw key held this tick (before device ownership can zero kbdTurn).
-    const helmYawKeyHeld = helm && kbdTurn !== 0;
+    // Helm assist: a yaw key held this tick (before device ownership can zero kbdTurn). Only the
+    // yaw keys latch the nose to the keyboard: the W+A/D swing chord is a mouse pilot's move, so
+    // the cursor takes the nose back the moment the chord is released (as before W-1).
+    const helmYawKeyHeld = helm && helmYawKeyTurn && kbdTurn !== 0;
     let kbdMoveZ = pilotProjection
       ? pilotProjection.moveZ
       : (up ? 1 : 0) - (down ? 1 : 0);
