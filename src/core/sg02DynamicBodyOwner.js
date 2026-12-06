@@ -69,6 +69,7 @@ import { simCoreFlag } from './simCoreFlags.js';
 import { SIM_TIER } from '../world/activityClassification.js';
 import { combatFlag } from '../data/featureFlags.js';
 import { resolveGovernedCombatSpeed } from './flight/propulsionCatalog.js';
+import { dressingDirtyYawRowsForLayer } from '../world/solidDressing.js';
 
 export const SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION = 1;
 // The save envelope's physics section: schema 5 is exportBodyRecords(); load rebuilds Rapier from entities.
@@ -1174,7 +1175,11 @@ export class Sg02DynamicBodyOwner {
         }
       }
       this._staticLayerVersion = this._deferredStaticLayer ? null : version;
+      // Every live row was visited above, so a pending yaw is already applied or minted fresh.
+      dressingDirtyYawRowsForLayer(staticEntities)?.clear();
       if (sphOn) { sph.record('sg02.syncStatic', nowNs() - sphT); sphT = nowNs(); }
+    } else {
+      this._syncDirtyStaticYaws(staticEntities);
     }
 
     let dynamicCount = 0;
@@ -1351,6 +1356,39 @@ export class Sg02DynamicBodyOwner {
     return true;
   }
 
+  // Spinning solid dressing publishes a live yaw for projectile sweeps.
+  // Keep its retained collider aligned without translating or reminting it.
+  _applySolidDressingYaw(rec, entity, kinRow) {
+    if (entity.dressingResident !== true || entity.collides !== true) return;
+    const table = this._bodyTable;
+    const yaw = finite(entity.rot);
+    if (yaw !== table.kinYaw[kinRow] && !claimsOrchardFrame(entity) && !claimsOrchardPod(entity)) {
+      setBodyRotation(rec.body, quatFromYawInto(yaw, _quatWriteScratch), true);
+      invalidatePreStepYaw(rec);
+      table.kinYaw[kinRow] = yaw;
+      rec.snapshot[SNAPSHOT_SCALARS].yaw = yaw;
+    }
+  }
+
+  // O(dirty) path for a static layer whose only change is spinning solid rows: rotate the
+  // retained fixed colliders in place. A row with no minted record yet stays pending.
+  _syncDirtyStaticYaws(staticEntities) {
+    const dirty = dressingDirtyYawRowsForLayer(staticEntities);
+    if (!dirty || dirty.size === 0) return;
+    for (const row of dirty) {
+      if (!row || row.alive === false || row.collides !== true || row.physicsBody === false) {
+        dirty.delete(row);
+        continue;
+      }
+      const rec = this.records.get(row.id);
+      if (!rec || rec.spec.dynamic || recordBelongsToPriorLife(rec, row)) continue;
+      const kinRow = this._ensureRow(rec);
+      if (!this._bodyTable.kinKnown(kinRow)) continue;
+      this._applySolidDressingYaw(rec, row, kinRow);
+      dirty.delete(row);
+    }
+  }
+
   _reuseUnchangedStaticRecord(entity, spec) {
     const rec = this.records.get(entity.id);
     if (!rec || rec.spec.dynamic || recordBelongsToPriorLife(rec, entity)
@@ -1364,17 +1402,7 @@ export class Sg02DynamicBodyOwner {
     const dx = localX - finite(table.kinX[kinRow]);
     const dz = localZ - finite(table.kinZ[kinRow]);
     if (dx * dx + dz * dz > POSE_RESYNC_EPS2) return false;
-    if (entity.dressingResident === true && entity.collides === true) {
-      const yaw = finite(entity.rot);
-      // Spinning solid dressing publishes a live yaw for projectile sweeps.
-      // Keep its retained collider aligned without translating or reminting it.
-      if (yaw !== table.kinYaw[kinRow] && !claimsOrchardFrame(entity) && !claimsOrchardPod(entity)) {
-        setBodyRotation(rec.body, quatFromYawInto(yaw, _quatWriteScratch), true);
-        invalidatePreStepYaw(rec);
-        table.kinYaw[kinRow] = yaw;
-        rec.snapshot[SNAPSHOT_SCALARS].yaw = yaw;
-      }
-    }
+    this._applySolidDressingYaw(rec, entity, kinRow);
     // Keep event/ownership identity current even when a save/rebuild supplied an equivalent
     // replacement object. This mirrors `_syncRecord` without replacing the body.
     this._noteStaticRecoilBinding(rec, entity);

@@ -18,7 +18,7 @@ function physicsDressingState(table) {
   if (!physical) {
     const rows = new WeakSet();
     for (const row of table.rows) if (isSolidDressingRow(row)) rows.add(row);
-    physical = { version: table.version, rows };
+    physical = { version: table.version, rows, dirtyYawRows: new Set() };
     physicsDressing.set(table, physical);
   }
   return physical;
@@ -26,6 +26,15 @@ function physicsDressingState(table) {
 
 export function dressingPhysicsVersion(table) {
   return physicsDressingState(table).version;
+}
+
+/**
+ * Solid rows whose yaw alone moved since the physics owner last looked. A pure spin leaves the
+ * static roster and every collider position as they were, so it rides this set and never bumps
+ * dressingPhysicsVersion (which would rebuild the static layers every tick).
+ */
+export function dressingPhysicsDirtyYawRows(table) {
+  return physicsDressingState(table).dirtyYawRows;
 }
 
 function publishDressingPhysicsChange(physical, row) {
@@ -142,6 +151,52 @@ export function markDressingRowPoseDirty(state, id) {
   return true;
 }
 
+function journalDressingRow(table, row) {
+  if (!(table.dirtyPoseIds instanceof Set)) table.dirtyPoseIds = new Set();
+  table.dirtyPoseIds.add(row.id);
+  table.version++;
+  markAuxRowDirty(table, row.id);
+}
+
+/** Solid-ness of the row differs from what the physics owner last published. */
+function solidityFlipped(physical, row) {
+  return isSolidDressingRow(row) !== physical.rows.has(row);
+}
+
+/**
+ * Journal a yaw-only write (a spinning prop). Visual journal as the pose mark does, but a row
+ * that stays solid joins the dirty-yaw set instead of bumping the physics version; only a
+ * solidity flip publishes a physics change.
+ */
+export function markDressingRowYawDirty(state, id) {
+  const table = state && state.world && state.world.dressing;
+  const row = table && table.byId && table.byId.get(id);
+  if (!row) return false;
+  const physical = physicsDressingState(table);
+  if (solidityFlipped(physical, row)) {
+    physical.dirtyYawRows.delete(row);
+    publishDressingPhysicsChange(physical, row);
+  } else if (isSolidDressingRow(row)) {
+    physical.dirtyYawRows.add(row);
+  }
+  journalDressingRow(table, row);
+  return true;
+}
+
+/** Journal a visual-only write (label, integrity); the physics version moves only on a solidity flip. */
+export function markDressingRowVisualDirty(state, id) {
+  const table = state && state.world && state.world.dressing;
+  const row = table && table.byId && table.byId.get(id);
+  if (!row) return false;
+  const physical = physicsDressingState(table);
+  if (solidityFlipped(physical, row)) {
+    physical.dirtyYawRows.delete(row);
+    publishDressingPhysicsChange(physical, row);
+  }
+  journalDressingRow(table, row);
+  return true;
+}
+
 export function dropDressingRow(state, id) {
   const table = state && state.world && state.world.dressing;
   if (!table || id == null) return false;
@@ -155,6 +210,7 @@ export function dropDressingRow(state, id) {
   if (idx >= 0) table.rows.splice(idx, 1);
   table.byId.delete(id);
   table.version++;
+  physical.dirtyYawRows.delete(row);
   publishDressingPhysicsChange(physical, row);
   markAuxRowRemoved(table, id);
   clearEntityRuntime(row);
@@ -176,6 +232,7 @@ export function dropDressingSector(state, sectorId, keep = null) {
     row.alive = false;
     table.rows.splice(i, 1);
     table.byId.delete(row.id);
+    physical.dirtyYawRows.delete(row);
     publishDressingPhysicsChange(physical, row);
     markAuxRowRemoved(table, row.id);
     clearEntityRuntime(row);

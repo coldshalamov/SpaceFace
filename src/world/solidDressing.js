@@ -18,7 +18,12 @@
 import { primitiveBlocksSegment } from '../combat/lineOfSight.js';
 import { modelTruthRow, modelTruthSkinPrimitives } from '../data/modelTruth.js';
 import { skinContains } from '../data/modelTruthMath.js';
-import { dressingPhysicsVersion, ensureDressingTable, isSolidDressingRow } from './dressingTable.js';
+import {
+  dressingPhysicsDirtyYawRows,
+  dressingPhysicsVersion,
+  ensureDressingTable,
+  isSolidDressingRow,
+} from './dressingTable.js';
 
 // Below this the drawn object is smaller than the smallest craft hull — colliding it would
 // put an invisible keep-out wall around a light pin a pilot can barely see.
@@ -115,6 +120,13 @@ const DRESSING_VERSION_SPAN = 0x2000000; // 2^25
 
 const EMPTY_BASE_STATICS = Object.freeze([]);
 const LAYER_CACHE = new WeakMap(); // dressing table -> base roster -> folded layer
+const LAYER_TABLE = new WeakMap(); // folded statics array -> its dressing table
+
+/** The spinning solid rows owed a yaw write for a folded static layer (null for any other array). */
+export function dressingDirtyYawRowsForLayer(statics) {
+  const table = statics && LAYER_TABLE.get(statics);
+  return table ? dressingPhysicsDirtyYawRows(table) : null;
+}
 
 export function dressingStaticVersion(state, baseVersion = 0) {
   const table = ensureDressingTable(state);
@@ -150,6 +162,7 @@ export function dressingStaticLayerFor(state, baseStatics = EMPTY_BASE_STATICS, 
       staticVersion: dressingVersion * DRESSING_VERSION_SPAN + base,
     };
     layers.set(roster, cache);
+    LAYER_TABLE.set(statics, table);
   }
   return cache;
 }

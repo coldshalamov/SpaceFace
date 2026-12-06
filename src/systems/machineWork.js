@@ -3,7 +3,7 @@
 import { ensureAlienEcologyState } from '../data/alienEcologyState.js';
 import { MACHINE_SITES, machineKindById } from '../data/precursorMachines.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { markDressingRowPoseDirty } from '../world/dressingTable.js';
+import { markDressingRowVisualDirty } from '../world/dressingTable.js';
 
 function siteRecord(state, siteId) {
   const ae = ensureAlienEcologyState(state);
@@ -210,7 +210,7 @@ function tickFoundryRepair(world, entity, dt, site, rec) {
     component.data.machineIntegrity = job.integrity;
     component.data.name = `Foundry gantry — ${Math.round(job.integrity * 100)}% integrity`;
     component.data.scanLabel = component.data.name;
-    markDressingRowPoseDirty(world.state, component.id);
+    markDressingRowVisualDirty(world.state, component.id);
     world.bus.emit('audio:cue', { id: 'scan_resolve', position: component.pos });
     log(world, site.name, `GANTRY REPAIRED TO ${Math.round(job.integrity * 100)}%. ${job.material} CHARGES REMAIN.`);
   }
@@ -319,7 +319,7 @@ export function tickCustodianWork(world, entity, dt) {
     component.data.machineIntegrity = job.integrity;
     component.data.name = `Maintenance pylon — ${Math.round(job.integrity * 100)}% integrity`;
     component.data.scanLabel = component.data.name;
-    markDressingRowPoseDirty(state, component.id);
+    markDressingRowVisualDirty(state, component.id);
     world.bus.emit('audio:cue', { id: 'scan_resolve', position: component.pos });
     log(world, site.name, `PYLON REPAIRED TO ${Math.round(job.integrity * 100)}%. ${job.material} REPAIR CHARGES REMAIN.`);
     if (job.material === 0) {

@@ -217,7 +217,7 @@ import {
   dropDressingSector,
   insertDressingRow,
   getDressingRow,
-  markDressingRowPoseDirty,
+  markDressingRowYawDirty,
 } from '../world/dressingTable.js';
 import { markAuxRowDirty, markAuxRowRemoved } from '../world/auxRowJournal.js';
 import { stampSolidDressing } from '../world/solidDressing.js';
@@ -4870,8 +4870,7 @@ export const world = {
       if (ent) ent.rot += row.spin * dt;
       // Dormant dressing rows (no live entity) need the journal for the renderer pose
       // gate; live ids no-op inside the mark. Otherwise the prop freezes at insert yaw.
-      markDressingRowPoseDirty(this.state, row.id);
-      if (!live) markAuxRowDirty(this.state.world.dressing, row.id);
+      if (!markDressingRowYawDirty(this.state, row.id) && !live) markAuxRowDirty(this.state.world.dressing, row.id);
     }
   },
 
