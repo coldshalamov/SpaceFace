@@ -172,3 +172,25 @@ function clamp(value, min, max) {
   const finite = Number.isFinite(value) ? value : 0;
   return finite < min ? min : finite > max ? max : finite;
 }
+
+// ── One law ladder (2026-12-06, lane 2 build) ────────────────────────────────────────────────
+// The response tier IS the heat tier. There is no second ladder: an incident never dispatches on
+// its own timer from creation; it climbs with the player's heat and only the intercept tier
+// authorizes weapons and spawns the patrol. Thresholds key off the heat system's own constants:
+// the intercept gate IS the WANTED gate (0.15), so the patrol response and every other wanted
+// consumer agree on what "the law is hunting you" means.
+export const LAW_RESPONSE_TIER = Object.freeze({
+  WARNING: 'warning',
+  HAIL: 'hail',
+  INTERCEPT: 'intercept',
+});
+export const LAW_RESPONSE_INTERCEPT_HEAT = 0.15;   // WANTED_THRESHOLD in src/systems/heat.js
+export const LAW_RESPONSE_HAIL_HEAT = 0.08;        // sustained fire climbs out of warning here
+
+export function lawResponseTierFor(heat) {
+  const h = Number(heat) || 0;
+  if (h >= LAW_RESPONSE_INTERCEPT_HEAT) return LAW_RESPONSE_TIER.INTERCEPT;
+  if (h >= LAW_RESPONSE_HAIL_HEAT) return LAW_RESPONSE_TIER.HAIL;
+  if (h > 0) return LAW_RESPONSE_TIER.WARNING;
+  return null;
+}

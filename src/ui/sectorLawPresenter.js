@@ -249,6 +249,29 @@ export function authorityIncidentReadout(payload, state, simTime = state && stat
   const eta = payload.dispatchAt == null ? null : Math.max(0, Number(payload.dispatchAt) - Number(simTime || 0));
   const units = Array.isArray(payload.responderIds) ? payload.responderIds.length : 0;
   const causeLine = incidentCauseLine(payload, collisionLine);
+  // ONE LAW LADDER (2026-12-06): a player-attacker incident is presented by its heat tier alone.
+  // The warning rung belongs to the amber alert-lane line — no authority card at all. Hail shows
+  // the middle rung with no weapons authorized. Only the intercept tier may say INTERCEPT or
+  // count a dispatch ETA, and the countdown reads in whole seconds.
+  if (payload.playerLadder === true && status !== 'resolved' && status !== 'responding') {
+    const tier = payload.responseTier || null;
+    if (tier !== 'hail' && tier !== 'intercept') return null;
+    if (tier === 'hail') {
+      return Object.freeze({
+        mode: 'incident', danger: false,
+        flag: 'DISTRESS LOGGED', authority, station, target,
+        headline: 'PATROL HAILING — STAND DOWN',
+        detail: causeLine, statusText: 'WEAPONS HOLD', eta: null,
+      });
+    }
+    return Object.freeze({
+      mode: 'incident', danger: true,
+      flag: 'DISTRESS LOGGED', authority, station, target,
+      headline: 'PATROL DISPATCH PENDING',
+      detail: `${causeLine}${firstLawOptionLine(payload, state)}`,
+      statusText: eta == null ? 'ETA —' : `ETA ${Math.max(0, Math.ceil(eta))} S`, eta,
+    });
+  }
   if (status === 'resolved') {
     const disengaged = payload.outcome === 'disengaged';
     return Object.freeze({
@@ -279,7 +302,7 @@ export function authorityIncidentReadout(payload, state, simTime = state && stat
     mode: 'incident', danger: true,
     flag: 'DISTRESS LOGGED', authority, station, target,
     headline: 'PATROL DISPATCH PENDING',
-    detail: `${causeLine}${firstLawOptionLine(payload, state)}`, statusText: eta == null ? 'ETA —' : `ETA ${eta.toFixed(1)} S`, eta,
+    detail: `${causeLine}${firstLawOptionLine(payload, state)}`, statusText: eta == null ? 'ETA —' : `ETA ${Math.max(0, Math.ceil(eta))} S`, eta,
   });
 }
 
@@ -441,7 +464,13 @@ export function createSectorLawPresenter(ctx) {
     const joined = incidentJoinsCollision(payload, story);
     const collisionLine = joined ? story.line : null;
     const view = authorityIncidentReadout(payload, state, state.simTime, collisionLine);
-    if (!view) return false;
+    // A player-ladder incident that falls back to the warning rung (heat settled, cooled) has no
+    // authority card at that tier — clear the card if it is the one on screen rather than leaving
+    // a stale hail up.
+    if (!view) {
+      if (payload && active && active.incident && active.incident.id === payload.id) hide();
+      return false;
+    }
     active = { mode: view.mode, incident: { ...payload }, collisionLine, storyLinked: joined,
       hideAt: view.mode === 'receipt' ? Number(state.simTime || 0) + RECEIPT_TTL_S : Infinity };
     root.className = view.danger ? 'sf-law--incident sf-law--danger' : 'sf-law--receipt';

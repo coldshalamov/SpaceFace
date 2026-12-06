@@ -78,6 +78,8 @@ import { patrolCanInitiateScan } from './encounterScripts.js';
 import { effectiveRegionalSecurity } from './regionalEcology.js';
 import {
   authorityResponsePolicy,
+  lawResponseTierFor,
+  LAW_RESPONSE_TIER,
   rankLawfulResponders,
   reserveArrivalPoint,
   RESERVE_STATION_LAUNCH_CLEARANCE_WU,
@@ -1259,6 +1261,13 @@ export const lawSecurity = {
           || (player && protectedStationAt(state, player))
           || ceresDistressJurisdiction(state, target);
         if (jurisdiction && (isLawful(target) || isProtectedCivilian(target))) {
+          // ONE LAW LADDER: every applied hit inside the ring is reported to the one heat owner.
+          // Hits are witnessed by definition inside a jurisdiction — heat prices them as
+          // conviction-eligible, and the response tier below climbs exactly with the ledger.
+          this._emit('law:witnessedAssault', {
+            victimId: target.id, attackerId: attacker.id,
+            stationId: jurisdiction.stationId || null,
+          });
           this._openIncident(attacker, target, jurisdiction, isLawful(target) ? 'player_assault' : 'player_piracy');
           return;
         }
@@ -1319,6 +1328,12 @@ export const lawSecurity = {
       || (slotHauler && (protectedStationAt(state, target)
         || (attacker.id === state.playerId && protectedStationAt(state, attacker))));
     if (!jurisdiction) return;
+    if (attacker.id === state.playerId) {
+      this._emit('law:witnessedAssault', {
+        victimId: target.id, attackerId: attacker.id,
+        stationId: jurisdiction.stationId || null,
+      });
+    }
     this._openIncident(attacker, target, jurisdiction,
       attacker.id === state.playerId
         ? (isLawful(target) ? 'player_assault' : 'player_piracy')
@@ -1758,7 +1773,18 @@ export const lawSecurity = {
     const patrolResponse = scaleBySector(currentSectorId(state), 'patrolResponse', 1);
     incident.security = policy.security;
     incident.dispatchDelayS = policy.dispatchDelayS * patrolResponse;
-    incident.dispatchAt = incident.startedAt + incident.dispatchDelayS;
+    // ONE LAW LADDER (2026-12-06): a player-attacker incident is priced in heat and never runs
+    // as a second state. No countdown starts at open; the response tier IS the heat tier, read
+    // every tick in _updateIncident, and the dispatch delay only starts counting when heat
+    // reaches the intercept tier. NPC-attacker incidents keep the standing timer — NPCs carry
+    // no heat ledger.
+    incident.playerLadder = attacker && attacker.id === state.playerId ? true : undefined;
+    if (incident.playerLadder) {
+      incident.responseTier = lawResponseTierFor(state.player && state.player.heat);
+      incident.dispatchAt = null;
+    } else {
+      incident.dispatchAt = incident.startedAt + incident.dispatchDelayS;
+    }
     incident.responderCap = policy.responderCap;
     incident.reserveAllowed = jurisdiction.rankFromVictim === true ? false : policy.reserveAllowed;
     incident.rankFromVictim = jurisdiction.rankFromVictim === true;
@@ -1771,8 +1797,10 @@ export const lawSecurity = {
     // distress line let two incidents read as the same event, and a numeric
     // target id never survived into the provenance record.
     const targetKey = victim && victim.id != null ? String(victim.id) : '';
-    const citation = incidentCitation(cause, incidentVictimLabel(state, victim), incident.dispatchDelayS)
-      || `CONTROL: distress logged. Patrol ETA ${incident.dispatchDelayS.toFixed(2)} seconds.`;
+    const citation = incident.playerLadder
+      ? `CONTROL: assault witnessed against ${incidentVictimLabel(state, victim) || 'a protected hull'}. Response is priced on your ledger.`
+      : (incidentCitation(cause, incidentVictimLabel(state, victim), incident.dispatchDelayS)
+        || `CONTROL: distress logged. Patrol ETA ${incident.dispatchDelayS.toFixed(2)} seconds.`);
     this._say('alert', citation, `law:distress:${incident.id}`, jurisdiction.factionId);
     this._emit('law:distressRaised', publicIncident(incident));
     this._emit('law:incidentOpened', publicIncident(incident));
@@ -2362,11 +2390,30 @@ export const lawSecurity = {
     }
     const ringOrigin = incidentRingOrigin(incident, victim, station);
     const now = state.simTime || 0;
+    // ONE LAW LADDER: for a player-attacker incident the response tier is re-read from the heat
+    // ledger every tick. Below the intercept tier there is no countdown at all; reaching the
+    // intercept tier starts the security-scaled dispatch delay from THAT moment; falling back
+    // below it (bounty settled, heat cleared) withdraws the countdown. The hail transition is
+    // announced once per entry so the presenter and comms can show the middle rung.
+    if (incident.playerLadder) {
+      const tier = lawResponseTierFor(state.player && state.player.heat);
+      const prevTier = incident.responseTier;
+      incident.responseTier = tier;
+      if (tier === LAW_RESPONSE_TIER.INTERCEPT) {
+        if (incident.dispatchAt == null) incident.dispatchAt = now + incident.dispatchDelayS;
+      } else {
+        incident.dispatchAt = null;
+        if (tier === LAW_RESPONSE_TIER.HAIL && prevTier !== LAW_RESPONSE_TIER.HAIL) {
+          this._say('alert', 'CONTROL: patrol hailing — hold fire and stand down, or response escalates.', `law:hail:${incident.id}`, incident.factionId);
+        }
+      }
+      if (tier !== prevTier) this._emit('law:distressRaised', publicIncident(incident));
+    }
     let outcome = null;
     if (!attacker || attacker.alive === false) outcome = 'threat_cleared';
     else if ((incident.status === 'distress'
       || (incident.status === 'responding' && incident.spawnBudgetDeferred))
-      && now >= incident.dispatchAt) {
+      && incident.dispatchAt != null && now >= incident.dispatchAt) {
       this._dispatchIncident(incident, victim || station, attacker);
     }
     else if (ringOrigin && distance2(attacker.pos, ringOrigin) > Math.pow(incident.radius + RESPONSE_CLEARANCE, 2)
@@ -8255,6 +8302,8 @@ function publicIncident(incident) {
     victimAnchor: incident.victimAnchor ? { ...incident.victimAnchor } : null,
     cause: incident.cause,
     status: incident.status,
+    responseTier: incident.responseTier || null,
+    playerLadder: incident.playerLadder === true || undefined,
     outcome: incident.outcome || null,
     responderIds: incident.responderIds.slice(),
     startedAt: incident.startedAt,
