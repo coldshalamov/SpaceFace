@@ -429,6 +429,9 @@ async function loadFoundryGeologyPackage(name, renderer) {
   const metadata = JSON.parse(text);
   const pilot = renderPackagePilotForAssetId(metadata.assetId);
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  // Today's Foundry rock packages ship their KTX2 maps as external files, so three's GLTFParser
+  // takes the browser URL path (`self.URL`); Node has no `self`, so the fake supplies it.
+  if (typeof globalThis.self === 'undefined') globalThis.self = globalThis;
   const texture = () => new CompressedTexture([], 4, 4);
   gltf.setKTX2Loader({
     parse(_bytes, onLoad) { onLoad(texture()); },
@@ -514,6 +517,10 @@ test('Foundry stock draws simultaneous authored field lives after earlier arena 
         return boundary;
       } },
     };
+    // Today's rule: the reserve runs up to 6 parallel lanes while loading/menu (one first body per row starts
+    // together) and ONE lane in flight. The between-rounds replenish this test pins is a flight-mode job, so run
+    // it in flight; under 'loading' the cold row's first body legitimately starts alongside the retained one.
+    state.mode = 'flight';
     const replenished = await render._prepareFlightStockReserve.call(owner, [cold, stock], () => phase === 'wave_intro',
       12, () => phase === 'active');
     assert.deepEqual(attempts, [stockRecipe.data.placeId], 'only the retained family starts before activation');

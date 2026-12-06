@@ -229,7 +229,8 @@ test('intentional sector enter cooks the live next scene behind the jump shell',
   // A lazily-created trail carries a never-compiled material and never-uploaded geometry; it is
   // routed through the pending admission latch so its first thrust frame does not pay both inside
   // the presented pass (diag20 GPU brick: unstamped SF_RibbonTrail + a physical,STANDARD link).
-  assert.match(vfx, /trailRender\.compileObjectPipelines\(trailMesh\)/);
+  assert.match(vfx, /trailRender\.compileObjectPipelines\(batch\.mesh\)/,
+    'a minted ribbon trail is compiled once on its shared batch mesh (one program for every NPC lane), not per trail mesh');
   assert.match(vfx, /restLiveFlightEffectsAfterCook/);
   assert.doesNotMatch(renderer, /includeGlobalPipelines:\s*true/);
   assert.doesNotMatch(renderer, /precompilePipelines\(/);

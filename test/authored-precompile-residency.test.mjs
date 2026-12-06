@@ -170,8 +170,8 @@ test('synthetic shader precompile creates zero authored asset residency demand',
     'canonical-opaque-std-instanced', 'canonical-opaque-std-instanced-color', 'canonical-opaque-std-instanced-notangent',
     'canonical-opaque-std-vc', 'canonical-unlit-basic-additive', 'canonical-unlit-basic-instanced',
     'canonical-unlit-basic-opaque', 'common-rock-instanced-pbr', 'hitch-main-plume',
-    'ship-shield-bubble', 'vfx-salvo',
-  ]);
+    'optic-cell', 'ship-shield-bubble', 'vfx-salvo',
+  ], 'the global precompile warm also retains the Foundry optic-cell look (OPTIC-LOOK-1) beside the other warmed families');
   assert.deepEqual(retainedAuthoredOpaquePipelines.sort((a, b) => a.id.localeCompare(b.id)), [
     {
       id: 'authored-opaque-clearcoat', map: true, normalMap: true, aoMap: true,
@@ -209,7 +209,7 @@ test('synthetic shader precompile creates zero authored asset residency demand',
       'canonical-opaque-std-instanced', 'canonical-opaque-std-instanced-color', 'canonical-opaque-std-instanced-notangent',
       'canonical-opaque-std-vc', 'canonical-unlit-basic-additive', 'canonical-unlit-basic-instanced',
       'canonical-unlit-basic-opaque', 'common-rock-instanced-pbr', 'hitch-main-plume',
-      'ship-shield-bubble', 'vfx-salvo',
+      'optic-cell', 'ship-shield-bubble', 'vfx-salvo',
     ],
   );
   const retainedPrograms = getPrecompileKeepAliveDiagnostics(renderer).programs;

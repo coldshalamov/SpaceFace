@@ -10,6 +10,7 @@ import {
 } from '../src/render/latePipelineAdmission.js';
 import { shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import { isEntityRenderRelevant } from '../src/render/renderer.js';
+import { isInitialAuthoredCompositionEntity } from '../src/render/partsLibrary.js';
 import { resolveTouchDrawableSession } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { cookLiveSceneGpu } from '../src/render/liveSceneCook.js';
 import { touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
@@ -233,9 +234,21 @@ test('GPU-stage loading builds the on-table 47-A spindle, not the far wreck', ()
     camera: { zoom: 144 },
     render: {},
   };
-  assert.equal(isEntityRenderRelevant(spindle, loading), false);
+  // Today's rule (VISIBLE-1, renderer.js entityInsideNearSolidDeadlineBand): a collision body inside
+  // the 600 WU contact band of the player is relevant in every mode, loading included, because the
+  // player can hit it. The on-table spindle collides, so it is relevant before and after GPU admission.
+  assert.equal(isInitialAuthoredCompositionEntity(spindle, loading), false,
+    'the on-table spindle still stays out of the opening composition; its dedicated cook lane builds it');
+  assert.equal(isEntityRenderRelevant(spindle, loading), true,
+    'a solid inside the contact band is relevant even while loading');
   assert.equal(isEntityRenderRelevant(nearbyWreck, loading), false);
+  // Without the contact-solid rule (a non-colliding spindle), the original gate still holds: the
+  // cook lane admits it only once live-sector GPU admission opens.
+  const ghostSpindle = { ...spindle, collides: false };
+  loading.entities.set(2, ghostSpindle);
+  assert.equal(isEntityRenderRelevant(ghostSpindle, loading), false);
   loading.render.liveSectorGpuAdmission = true;
+  assert.equal(isEntityRenderRelevant(ghostSpindle, loading), true);
   assert.equal(isEntityRenderRelevant(spindle, loading), true);
   assert.equal(isEntityRenderRelevant(nearbyWreck, loading), false);
 });
@@ -414,7 +427,8 @@ test('admission queues compiles during loading and retries the starting sector a
   assert.match(renderer, /collectFirstFlightLayerDrawables/);
   assert.match(renderer, /Nearby opening ships first-drew mule\/wasp LOD0/);
   assert.match(renderer, /collectVfxGpuResidencyRoots\(\)/);
-  assert.match(renderer, /Count-0 \/ drawRange-0 effect drawables/);
+  assert.match(renderer, /Include count-0 and drawRange-0 effect layers/,
+    'the opening cook still walks the count-0 and drawRange-0 effect layers (comment reworded from "effect drawables")');
   assert.match(renderer, /restLiveFlightEffectsAfterCook/);
   const bloom = await readFile(new URL('../src/render/bloom.js', import.meta.url), 'utf8');
   assert.match(bloom, /unstampedVisible/);
@@ -457,7 +471,8 @@ test('individual exact-target touches reuse only the current cook drawable censu
   assert.equal(resolveTouchDrawableSession(census, otherScene, 7), null);
   assert.equal(resolveTouchDrawableSession(census, scene, 8), null);
   assert.equal(resolveTouchDrawableSession(null, scene, 7), null);
-  assert.match(renderer, /_touchPostRoute\(this\._selectPostRoute\(\), subject, cam\.obj, scene, \{ drawableSession \}\)/);
+  assert.match(renderer, /_touchPostRoute\(this\._selectPostRoute\(\), subject, cam\.obj, scene, \{ drawableSession, \.\.\.programOptions \}\)/,
+    'the exact touch passes the current cook drawable census plus the caller program options');
   assert.match(renderer, /const restore = revealSubjectWithAncestors\(subject\);[\s\S]{0,140}touchExactTargetSubject\(subject\)/,
     'the owner reveal/submit cancellation envelope remains in place');
   assert.match(renderer, /typeof isActive === 'function' && !isActive\(subject\)\)\) throw ownerInactiveTouchError\(\)/,
