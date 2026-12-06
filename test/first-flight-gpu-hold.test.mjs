@@ -183,7 +183,7 @@ test('intentional sector enter cooks the live next scene behind the jump shell',
   const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const freeze = await readFile(new URL('../src/core/presentationFreeze.js', import.meta.url), 'utf8');
   assert.match(renderer, /holdAuthoredUpgradeQueueForFirstFlight/);
-  assert.match(renderer, /prepareLiveSectorAfterJump/);
+  assert.match(renderer, /runArrivalMaterialization/);
   assert.match(renderer, /jump-hold-leftover-fx/);
   assert.match(renderer, /headed sector-entry run70/);
   assert.match(renderer, /holdLeftoverFx/);
@@ -207,7 +207,7 @@ test('intentional sector enter cooks the live next scene behind the jump shell',
   assert.match(renderer, /meshNeedsAuthoredDecode/);
   assert.match(renderer, /reattachResidentGpuMeshes/);
   assert.match(renderer, /headed reattach run68 TDR/);
-  assert.match(renderer, /loading-sector-prewarm-reset/);
+  assert.match(renderer, /loading-sector-reset/);
   assert.doesNotMatch(renderer, /session-recook-opening-buffers/);
   assert.match(renderer, /session-recook-visuals-already-ready/);
   assert.match(renderer, /hulls-only-hold-leftover-fx/);

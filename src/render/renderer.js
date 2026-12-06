@@ -4,7 +4,7 @@ import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLife
 import { assertCompleteAppearanceAdmission, isOwnerInactiveCancellation } from './appearanceAdmissionReceipt.js';
 import { rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { renderPackagePilotForSourceUrl } from './renderPackageManifest.js';
-import { createSectorArchetypeBank } from './sectorArchetypeBank.js';
+import { createSectorArchetypeBank, wireSectorLoaderTriggers } from './sectorArchetypeBank.js';
 import { releaseStaticBatchGeometryForObject, retainStaticBatchGeometryForObject, staticBatchGeometryCacheStats } from './staticBatchGeometryCache.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { createShadowDepthStageMethods } from './runtime/shadowDepthStage.js';
@@ -328,7 +328,7 @@ import {
 import { entityIsMissionCritical, entityRequiresAuthoredPresentation, hasExplicitAuthoredPayloadPresentation,
   PRESENTATION_ADMISSION, setPresentationAdmission } from '../core/presentationAdmission.js';
 import { WHOLE_SHIP_LOD_RUNTIME_DEMOTION, isOrdinaryLodShip } from './wholeShipLodPolicy.js';
-import { ACE_MEMORY_META_KEYS, capitalBossWingRosterRows, liveSectorFullExtrasStubs, promotedAceShapeForRecord, queuedSpawnRequestRoster, saveEnvelopeFullExtrasStubs, saveEnvelopeSectorStubs, scriptedOnboardingRosterRows } from './saveEnvelopeSectorWarm.js';
+import { ACE_MEMORY_META_KEYS, capitalBossWingRosterRows, promotedAceShapeForRecord, saveEnvelopeFullExtrasStubs, saveEnvelopeSectorStubs, scriptedOnboardingRosterRows } from './saveEnvelopeSectorWarm.js';
 import { aceById, escalatedStyleFromMemory, returnCrewForAce, stanceForRecord, styleLoadoutForAce } from '../data/namedAces.js';
 import { ROCK_BODIES } from '../data/rockSubstances.js';
 import { wreckEcologyScavengerShipDefId } from '../systems/aftermathWrecks.js';
@@ -337,7 +337,6 @@ import {
   bindAuthoredAssetPerfCounters,
   loadAuthoredPart,
   peekSettledAuthoredEntries,
-  prepareSectorEntry,
   preloadAuthoredParts,
 } from './assetLoader.js';
 import {
@@ -859,7 +858,6 @@ import {
   declaredPlaceTargetRadius,
   willEntityEnterAuthoredUpgradeRunway,
 } from './authoredAdmissionPolicy.js';
-import { predictNextSector } from './sectorPredict.js';
 import {
   unfreezeHiddenSubtreeMatrices,
   updateMatrixWorldSteps,
@@ -3138,20 +3136,6 @@ function settleRebuildBridges(owner, frameDt) {
   }
 }
 
-// One release path for a sector-prewarm record, shared by the prewarm controller's
-// closure scope and module-level residency drives — the handoff-hold tail below runs
-// far outside the controller method where `releaseSectorPrewarm` is defined.
-function releaseSectorPrewarmRecord(owner, record, reason) {
-  if (!record || record.active !== true) return 0;
-  record.active = false;
-  record.boundaryAbort = owner._sectorBoundaryPreparations
-    ? owner._sectorBoundaryPreparations.abortRecords(record.boundaryRecords, reason)
-    : null;
-  return owner._assetResidency
-    ? owner._assetResidency.releaseOwner(record.owner, reason)
-    : 0;
-}
-
 // STREAM-BUILD-1: the truthful census of what the player can see and hit. A body counts as
 // 'real' only when a non-stand-in drawable draws — wrap-time substrate flags used to lie about
 // committed hulls, and the queue's own diagnostics never measured on-screen stand-ins at all.
@@ -3755,19 +3739,6 @@ export function serviceRenderMeshResidency(owner, frameDt) {
       // The seam's dirty flag requests a whole-world recovery scan. Once the visual blend has
       // finished, discard that seam-only request and let the ordinary spatial poll self-heal.
       owner._meshReconcileDirty = false;
-      // The predicted prewarm pinned the destination cohort while the spatial runway was
-      // frozen; the ordinary lanes are live again, so the pin can drop now. Only the held
-      // record may drop: a re-charge minted inside the window owns the slot now and must
-      // not lose its pin to this seam's tail (mirror of the pending-id guard below).
-      if (owner._incomingSectorPrewarm
-          && owner._incomingSectorPrewarm.sectorId === owner._sectorHandoffSectorId) {
-        releaseSectorPrewarmRecord(owner, owner._incomingSectorPrewarm, 'continuous-sector-entry-uses-spatial-runway');
-        owner._incomingSectorPrewarm = null;
-      }
-      if (owner._authoredSectorPrewarmPendingId === owner._sectorHandoffSectorId) {
-        owner._authoredSectorPrewarmPendingId = null;
-        owner._authoredSectorPrewarmPending = null;
-      }
       // A deferred cohort still queued at hold end used to drain inline here — a
       // fat sector's leftover chunked steps land a real brick inside the presented
       // blend-release frame. The hold is the only drain owner for its epoch: while
@@ -4839,7 +4810,7 @@ function queueOrRequestAuthoredUpgrade(owner, entity, mesh, state, scan = null) 
   if (ceresWorkfleetRole(entity) || mesh?.userData?.appearanceReplacementFailure) {
     owner?._retryAppearanceReplacement?.(entity, mesh);
   }
-  if (!canRequestAuthoredUpgrade(entity, state, owner && owner._authoredSectorPrewarmPendingId)) return;
+  if (!canRequestAuthoredUpgrade(entity, state)) return;
   // A terminal verdict that published nothing drawable is retryable while the entity stays
   // relevant — a transient fetch/decode miss must not blank the owner for the session. The
   // residency poll cadence plus the policy's own backoff bound the queue churn this adds.
@@ -4865,7 +4836,7 @@ function queueOrRequestAuthoredUpgrade(owner, entity, mesh, state, scan = null) 
         currentEntity = boundaryLiveEntity(subject, entity);
         if (currentEntity.occupantGeneration !== entity.occupantGeneration || currentEntity.mesh !== subject) return;
       }
-      if (!canRequestAuthoredUpgrade(currentEntity, state, owner && owner._authoredSectorPrewarmPendingId)) return;
+      if (!canRequestAuthoredUpgrade(currentEntity, state)) return;
       // The deferred re-check runs across at least one yielded frame — re-derive the live
       // camera terms rather than grading on the scan minted at pass head.
       requestAuthoredUpgrade(subject, owner.renderer, owner.scene,
@@ -4882,11 +4853,9 @@ function queueOrRequestAuthoredUpgrade(owner, entity, mesh, state, scan = null) 
     postVisible ? { admissionVisible: true } : undefined);
 }
 
-function canRequestAuthoredUpgrade(entity, state, pendingSectorId = null) {
-  if (!entity || (representativeActorForId(state, entity.id) !== entity
-      && !isEntityAuthoredUpgradeRelevant(entity, state))) return false;
-  if (!pendingSectorId) return true;
-  return String(entitySectorId(entity) || '') !== String(pendingSectorId);
+function canRequestAuthoredUpgrade(entity, state) {
+  return !!entity && (representativeActorForId(state, entity.id) === entity
+    || isEntityAuthoredUpgradeRelevant(entity, state));
 }
 
 export function entityIsOnReadableGlass(entity, state) {
@@ -7165,35 +7134,6 @@ function warmKillHulkDecode(owner, entity, sectorIdOverride) {
  * specs (id space differs from live ids, so the entity-id dedupe does not apply); the
  * loader's url::slot dedupe keeps repeated records to one decode per file.
  */
-/**
- * FULL-extras promote warm — a bag materialized REDUCED mounts its dressing/enemies/boss/POI
- * live actors only at/after sector:enter, so the live-entity census the charge warm walks
- * never names their files. `liveSectorFullExtrasStubs` enumerates exactly the promote cohort
- * off the live bag's own gates; the stubs resolve through the same packaged/ship/roster lanes
- * as every other warm and stay file-deduped against the census warm.
- */
-function warmLiveSectorFullExtras(owner, sectorId, opts = {}) {
-  const state = owner && owner.state;
-  const renderer = owner && owner.renderer;
-  if (!state || !renderer || !renderer.domElement || !sectorId) return;
-  const stubs = liveSectorFullExtrasStubs(state, String(sectorId), opts.bag || null);
-  if (!stubs.sectorId) return;
-  if (owner._sectorArchetypeBank) {
-    owner._sectorArchetypeBank.preloadPredictedSectorDelta({
-      targetSectorId: stubs.sectorId,
-      state,
-    }).catch(() => {});
-  }
-  for (const stub of stubs.placeStubs) {
-    Promise.resolve(warmPackagedEntityDecode(owner, stub, null, false, stubs.sectorId)).catch(() => {});
-  }
-  for (const stub of stubs.shipStubs) warmSaveEnvelopeEntityDecode(owner, stub, stubs.sectorId);
-  // The '-decode-runway' suffix is load-bearing: deadlineClass + WARM_PURPOSE_RESIDENCY_ROLE
-  // both classify off /runway/, and without it these roster hulls post AMBIENT and hard-pin
-  // on the session fallback owner instead of riding the warm lease.
-  warmEnemyRosterDecode(owner, stubs.roster, 'sector-full-extras-decode-runway', stubs.sectorId);
-}
-
 function warmSaveEnvelopeEntityDecode(owner, entity, sectorIdOverride) {
   const renderer = owner && owner.renderer;
   if (!renderer || !entity || entity.alive === false || entity.isPlayer === true) return;
@@ -7257,251 +7197,6 @@ function kickWaveHullDecodeAssets(owner, hullKeys) {
     });
   }
   return started;
-}
-
-/**
- * Wave-4 predict lane — warm the predicted next sector's authored decode census before the
- * authored triggers fire. The only authored trigger for a whole-sector warm is
- * `jump:chargeStart` (≈3 s of charge), and its record then occupies `_incomingSectorPrewarm`
- * through the settle→publish lifecycle; the route executor, the armed autopilot/waypoint, and
- * the ship's own ballistic gate approach all name the destination tens of seconds earlier
- * (`predictNextSector`). So the speculative warm keeps its own residency owner and never
- * touches the prewarm record slots at all: it only retains decoded blueprints via
- * `preloadAuthoredParts`, the same serial ambient path the record's census uses, and
- * `admitAuthoredAssetTask` dedupes `url::slot`, so the authored record instant-hits every
- * file the prediction already decoded instead of decoding it during the charge window.
- *
- * Retraction is the mirror of admission: the warm owner is released the poll after the
- * prediction drops or moves, or the moment any prewarm record covers that sector (the
- * record's own census takes over the same decode work). Released files land back in the
- * soft package cache they would have come from anyway — prefetch earlier, never load less.
- */
-// The second hop of declared route intent — the only source that can name a sector two
-// jumps out deterministically. Engaged executors advance `legIndex` (their plot stays
-// untrimmed), unengaged plots trim `nav.route.legs` at each sector:enter — mirror
-// predictNextSector's own read of both shapes. Kinematic intent never yields a second hop.
-function predictedSecondHopSectorId(state) {
-  const nav = state && state.nav;
-  const currentSectorId = String((state.world && state.world.currentSectorId) || '');
-  const executor = nav && nav.executor;
-  if (executor && executor.engaged === true && executor.status !== 'arrived') {
-    const legs = Array.isArray(executor.legs) ? executor.legs : [];
-    const legIndex = Number.isInteger(executor.legIndex) ? executor.legIndex : 0;
-    const next = legs[legIndex + 1];
-    return next && typeof next.toSectorId === 'string' && next.toSectorId !== currentSectorId
-      ? next.toSectorId : null;
-  }
-  const route = nav && nav.route;
-  const legs = route && Array.isArray(route.legs) ? route.legs : null;
-  // Same gate predictNextSector applies to the unengaged fallback: a plotted route the
-  // player hasn't taken is not travel intent — don't arm hop-2 warm for it.
-  if (nav && nav.autoTravel === true && legs) {
-    for (let i = 0; i < legs.length - 1; i++) {
-      const leg = legs[i];
-      if (leg && String(leg.from) === currentSectorId) {
-        const next = legs[i + 1];
-        return next && typeof next.to === 'string' && next.to !== currentSectorId ? next.to : null;
-      }
-    }
-  }
-  return null;
-}
-
-function sectorPrewarmRecordOwns(owner, sectorId) {
-  const exact = String(sectorId || '');
-  if (!exact) return false;
-  const incoming = owner._incomingSectorPrewarm;
-  if (incoming && incoming.active === true && incoming.sectorId === exact) return true;
-  const pending = owner._authoredSectorPrewarmPending;
-  if (pending && pending.active === true && pending.sectorId === exact) return true;
-  const current = owner._currentSectorPrewarm;
-  return !!(current && current.active === true && current.sectorId === exact);
-}
-
-// Route-weighted 2-deep residency: the leg AFTER the predicted hop decodes during the
-// current hop's flight+charge, so a multi-hop route never starts a charge on a cold
-// census. Same warm-owner/soft-lease machinery as the depth-1 predicted warm — byte
-// pressure evicts it first, so it can never starve live owners. Reconciles against the
-// freshly computed second hop every poll: a replot, an arrive, or an authored record
-// taking the same sector retires the arm exactly like the depth-1 lane.
-function updateRouteDeepSectorWarm(owner, state, census, releaseOwner) {
-  const recordOwns = (sectorId) => sectorPrewarmRecordOwns(owner, sectorId);
-  const deep = owner._routeDeepSectorWarm && owner._routeDeepSectorWarm.active === true
-    ? owner._routeDeepSectorWarm : null;
-  const deepSectorId = predictedSecondHopSectorId(state);
-  const predicted = owner._predictedSectorWarm && owner._predictedSectorWarm.active === true
-    ? owner._predictedSectorWarm : null;
-  if (deep) {
-    // An authored record or the depth-1 warm covering the same sector makes this arm
-    // redundant — its decoded files stay resident under that owner.
-    const absorbed = recordOwns(deep.sectorId) || (predicted && predicted.sectorId === deep.sectorId);
-    if (absorbed || deepSectorId !== deep.sectorId) {
-      deep.active = false;
-      releaseOwner(deep.owner, absorbed
-        ? 'route-deep-sector-warm-absorbed'
-        : 'route-deep-sector-warm-retracted');
-      owner._routeDeepSectorWarm = null;
-    }
-  }
-  if (!deepSectorId || recordOwns(deepSectorId)
-    || (predicted && predicted.sectorId === deepSectorId)
-    || (owner._routeDeepSectorWarm && owner._routeDeepSectorWarm.sectorId === deepSectorId)) return;
-  const requests = census(deepSectorId);
-  if (!requests || !requests.length) return;
-  const warmOwner = { type: 'route-deep-sector-warm', sectorId: deepSectorId };
-  const nextWarm = {
-    sectorId: deepSectorId,
-    owner: warmOwner,
-    active: true,
-    settled: null,
-    requestCount: requests.length,
-    source: 'route-deep',
-  };
-  const isActive = () => nextWarm.active === true && owner._routeDeepSectorWarm === nextWarm;
-  owner._routeDeepSectorWarm = nextWarm;
-  preloadAuthoredParts(requests.map((request) => ({
-    ...request,
-    residencyOwner: warmOwner,
-    residencyRole: 'sector-predicted',
-    sectorId: deepSectorId,
-    isResidencyOwnerActive: isActive,
-  })), owner.renderer)
-    .then((settled) => { nextWarm.settled = settled; })
-    .catch(() => {});
-}
-
-// Queued world:spawnRequest rows flush inside a sector's enter sequence — their forced
-// enemyTypeId cohorts get no roster arm anywhere else, so the approach/deep warm polls the
-// corridor legs' queues and warms the hulls through the decode runway. The queue outlives
-// its ownerless warms — the rows stay resident through demote and save/load while the
-// soft-lease decodes evict under byte pressure — so the arm re-posts whenever the poll
-// finds a roster: file dedupe no-ops what still lives and re-pins the lease mid-approach.
-function warmQueuedSpawnRequestDecodes(owner, state, sectorId) {
-  if (!sectorId) return;
-  const roster = queuedSpawnRequestRoster(state.world, sectorId);
-  if (!roster.length) return;
-  warmEnemyRosterDecode(owner, roster, 'spawn-request-decode-runway', sectorId);
-}
-
-// Cross-sector asset losses log pendingInterventions rows that materialize on sector:enter
-// (_materializePendings) — a wreck picked by id-hash off the six-file aftermath table plus
-// modular-kit site ships whose hull selection is id-seeded (not enumerable pre-spawn). The
-// approach arm covers the enumerable body: the whole bounded wreck cohort via the exemplar
-// specs, so the recovery site's centerpiece arrives decoded; the id-seeded modular picks
-// keep the ordinary entity:spawned kick.
-function warmPendingInterventionDecodes(owner, state, sectorId) {
-  if (!sectorId) return;
-  const pendings = state && state.pendingInterventions;
-  if (!Array.isArray(pendings) || !pendings.length) return;
-  let pending = false;
-  for (const rec of pendings) {
-    if (rec && rec.sectorId === sectorId) { pending = true; break; }
-  }
-  if (!pending) return;
-  // The rows persist until intervention:resolved while the ownerless warms evict under
-  // pressure or on demote — no seen-latch here: re-post each poll and let file dedupe
-  // no-op what still lives (a once-fired latch stranded the cohort cold on re-entry).
-  for (const stub of wreckVisualExemplarSpecs(`intervention-warm:${sectorId}:`)) {
-    Promise.resolve(warmPackagedEntityDecode(owner, stub, null, false, sectorId)).catch(() => {});
-  }
-  // The site's two ships — 'pirate' guard and 'fleeing_trader' jumper — carry no defId, so
-  // they resolve the seeded modular pick. The pool is closed: decode the whole bounded set.
-  warmSeededModularPool(owner, sectorId, 'intervention-warm:modular');
-}
-
-export function updatePredictedSectorPrewarm(owner) {
-  const iterator = updatePredictedSectorPrewarmSteps(owner);
-  let step = iterator.next();
-  while (!step.done) step = iterator.next();
-  return step.value;
-}
-
-// Stepped twin: the route-deep warm, next-sector prediction, spawn-request and
-// intervention warms, and the prewarm census each ride their own step — the
-// residency poll drives this inside its slice clock, and a fat-sector census
-// or a deep predict walk used to run whole inside one next().
-export function* updatePredictedSectorPrewarmSteps(owner) {
-  const state = owner && owner.state;
-  if (!state || state.mode !== 'flight') return;
-  const census = typeof owner._sectorPrewarmRequests === 'function' ? owner._sectorPrewarmRequests : null;
-  const residency = owner._assetResidency;
-  const releaseOwner = residency && typeof residency.releaseOwner === 'function'
-    ? residency.releaseOwner.bind(residency) : null;
-  if (!census || !releaseOwner) return;
-  updateRouteDeepSectorWarm(owner, state, census, releaseOwner);
-  yield;
-  const recordOwns = (sectorId) => sectorPrewarmRecordOwns(owner, sectorId);
-  const warm = owner._predictedSectorWarm && owner._predictedSectorWarm.active === true
-    ? owner._predictedSectorWarm : null;
-  const prediction = predictNextSector(state, {
-    heldSectorId: warm ? warm.sectorId : null,
-  });
-  yield;
-  warmQueuedSpawnRequestDecodes(owner, state, prediction && prediction.sectorId);
-  yield;
-  warmQueuedSpawnRequestDecodes(owner, state, predictedSecondHopSectorId(state));
-  yield;
-  warmPendingInterventionDecodes(owner, state, prediction && prediction.sectorId);
-  yield;
-  warmPendingInterventionDecodes(owner, state, predictedSecondHopSectorId(state));
-  yield;
-  const syncCorridor = () => {
-    if (typeof residency.setEvictionCorridor !== 'function') return;
-    // Rank by the prediction itself, not the warm arms — bytes resident under ANY owner
-    // for a corridor leg deserve protection; a retracted arm just narrows the corridor.
-    residency.setEvictionCorridor([
-      state.world && state.world.currentSectorId,
-      prediction ? prediction.sectorId : null,
-      predictedSecondHopSectorId(state),
-    ]);
-  };
-  if (warm) {
-    // An authored record covering the same sector makes the speculative warm redundant — its
-    // decoded files stay resident under the record's owner and the soft package cache.
-    const absorbed = recordOwns(warm.sectorId);
-    if (absorbed || !prediction || prediction.sectorId !== warm.sectorId) {
-      warm.active = false;
-      releaseOwner(warm.owner, absorbed
-        ? 'predicted-sector-warm-absorbed'
-        : 'predicted-sector-warm-retracted');
-      owner._predictedSectorWarm = null;
-    } else {
-      return;
-    }
-  }
-  if (!prediction || recordOwns(prediction.sectorId)) { syncCorridor(); return; }
-  const sectorId = prediction.sectorId;
-  const requests = census(sectorId);
-  if (!requests || !requests.length) { syncCorridor(); return; }
-  const warmOwner = { type: 'predicted-sector-warm', sectorId };
-  const nextWarm = {
-    sectorId,
-    owner: warmOwner,
-    active: true,
-    settled: null,
-    requestCount: requests.length,
-    source: prediction.source,
-    ttcSeconds: Number.isFinite(prediction.ttcSeconds) ? prediction.ttcSeconds : null,
-  };
-  const isActive = () => nextWarm.active === true && owner._predictedSectorWarm === nextWarm;
-  owner._predictedSectorWarm = nextWarm;
-  preloadAuthoredParts(requests.map((request) => ({
-    ...request,
-    residencyOwner: warmOwner,
-    residencyRole: 'sector-predicted',
-    sectorId,
-    isResidencyOwnerActive: isActive,
-  })), owner.renderer)
-    .then((settled) => { nextWarm.settled = settled; })
-    .catch(() => {});
-  if (owner._sectorArchetypeBank) {
-    owner._sectorArchetypeBank.preloadPredictedSectorDelta({
-      targetSectorId: sectorId,
-      state,
-      isAborted: () => !isActive(),
-    }).catch(() => {});
-  }
-  syncCorridor();
 }
 
 function captureObjectHome(object) {
@@ -9772,9 +9467,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
     stormWarn('render:sector-boundary-abort', '[render] sector boundary abort failed', error);
   }
   try { cancelAuthoredUpgradeQueue(scene, 'renderer-destroyed'); } catch (_) {}
-  for (const record of [owner._incomingSectorPrewarm, owner._currentSectorPrewarm, owner._authoredSectorPrewarmPending]) {
-    if (record) record.active = false;
-  }
   // Retained roster-prewarm roots share the prewarm lifecycle: release them with the rest so a
   // renderer swap mid-run cannot strand hidden admission subjects in the scene being retired.
   try { owner._releaseSurvivalRosterPrewarm?.('renderer-destroyed'); } catch (_) { /* best effort */ }
@@ -9788,15 +9480,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   if (contextLost) {
     try { residency?.handleContextLost?.(); } catch (_) { /* best effort */ }
   }
-  const releasedResidencyOwners = new Set();
-  if (residency && typeof residency.releaseOwner === 'function') {
-    for (const record of [owner._incomingSectorPrewarm, owner._currentSectorPrewarm, owner._authoredSectorPrewarmPending]) {
-      const residencyOwner = record && record.owner;
-      if (!residencyOwner || releasedResidencyOwners.has(residencyOwner)) continue;
-      releasedResidencyOwners.add(residencyOwner);
-      try { residency.releaseOwner(residencyOwner, 'renderer-destroyed'); } catch (_) { /* best effort */ }
-    }
-  }
+  try { owner._sectorArchetypeBank?.dispose?.('renderer-destroyed'); } catch (_) { /* best effort */ }
   // Restore temporary diagnostic overrides before disposing the scene they reference.
   try { state?.render?.perfEntityIsolation?.restore?.(); } catch (_) { /* best effort */ }
   try { state?.render?.perfMaterialIsolation?.restore?.(); } catch (_) { /* best effort */ }
@@ -10002,7 +9686,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._snapshotFence = null;
   owner._persistentSubmitLanes = null;
   owner._entityFrame = null;
-  owner._sectorPrewarmGeneration = 0;
   owner._dynamicBuffers = null;
   owner._contactShadowPool = null;
   owner._floorMarks = null;
@@ -10017,12 +9700,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._phaseBlinkPresentation = null;
   owner._assetResidency = null;
   owner._sectorBoundaryPreparations = null;
-  owner._incomingSectorPrewarm = null;
-  owner._currentSectorPrewarm = null;
-  owner._authoredSectorPrewarmPending = null;
-  owner._authoredSectorPrewarmPendingId = null;
-  owner._predictedSectorWarm = null;
-  owner._routeDeepSectorWarm = null;
   owner._hazardVisuals = [];
   owner._meshBuildQueue = [];
   owner._meshBuildQueuedIds = null;
@@ -12579,25 +12256,7 @@ export const render = {
     this._postOpeningPipelineAdmissionReleased = false;
     this._postOpeningRescanRequested = false;
     this._pendingPostOpeningSector = null;
-    this._incomingSectorPrewarm = null;
-    this._currentSectorPrewarm = null;
-    this._authoredSectorPrewarmPendingId = null;
-    this._authoredSectorPrewarmPending = null;
-    if (this._predictedSectorWarm) {
-      this._predictedSectorWarm.active = false;
-      if (this._assetResidency) {
-        this._assetResidency.releaseOwner(this._predictedSectorWarm.owner, 'predicted-sector-warm-reset');
-      }
-      this._predictedSectorWarm = null;
-    }
-    if (this._routeDeepSectorWarm) {
-      this._routeDeepSectorWarm.active = false;
-      if (this._assetResidency) {
-        this._assetResidency.releaseOwner(this._routeDeepSectorWarm.owner, 'route-deep-sector-warm-reset');
-      }
-      this._routeDeepSectorWarm = null;
-    }
-    this._sectorPrewarmGeneration = 0;
+    if (this._sectorArchetypeBank) this._sectorArchetypeBank.releaseAll('renderer-reset');
     this._authoredPreparationEpoch = 0;
     // PQ-210.00 survival roster prewarm: exemplar spec ids admitted or in flight, the weapon
     // ids already given a projectile exemplar, and the hidden roots RETAINED so the warmed
@@ -20696,8 +20355,8 @@ export const render = {
       }
     };
     // Single-source predicate for the emit-side deferral (core/sectorEnterDefer.js):
-    // true exactly when this listener's own gating reaches compileSectorPipelines and
-    // prepareLiveSectorAfterJump will run its census — a live GPU, a hard enter, flight
+    // true exactly when this listener's own gating reaches runArrivalMaterialization and
+    // it will run its census — a live GPU, a hard enter, flight
     // mode, and no session-recook-keep. Anything else takes the inline emit path.
     state.render.sectorEnterCookWillRun = (payload) => state.mode === 'flight'
       && !!(payload && (payload.sectorId || (payload.sector && payload.sector.id)))
@@ -20714,7 +20373,7 @@ export const render = {
       && !!(payload && (payload.sectorId || (payload.sector && payload.sector.id)))
       && payload.continuous === true
       && !(gpu && gpu.software === true);
-    state.render.prepareLiveSectorAfterJump = async (sector, enterEpoch, cookOwner) => {
+    state.render.runArrivalMaterialization = async (sector, enterEpoch, cookOwner) => {
       if (!rendererGenerationIsActive() || this.state !== state) {
         return { skipped: true, reason: 'sector-superseded' };
       }
@@ -21312,6 +20971,13 @@ export const render = {
           built: jumpBuilt,
           firstFlightEntities: firstFlightEntities.length,
         });
+        // The arrival's files: the loader's prefetch started at the charge and the tunnel joined it;
+        // the GPU legs below need the destination's hulls decoded, so wait for the load to settle
+        // (decoded or counted failed, never a timer). The veil is the only thing that waits.
+        if (cookOwner && cookOwner.loadReady) {
+          try { await cookOwner.loadReady; } catch (_) { /* a failed load keeps the procedural boundary */ }
+          if (cookStale()) return cookSuperseded;
+        }
         // Helios leftover FX (entity:fx:77/81) is still compiling when the Ceres
         // jump shell starts. Flushing that queue then 1x1ing firstFlightRoots
         // TDR'd Intel in prepareStartupGpuResidency (headed sector-entry run70).
@@ -21323,6 +20989,10 @@ export const render = {
           yieldToMain: yieldLiveSectorGpu,
         });
         if (cookStale()) return cookSuperseded;
+        // The fenced touch draw ran: the loader's readiness for this arrival epoch.
+        if (cookOwner && cookOwner.sectorId && this._sectorArchetypeBank) {
+          this._sectorArchetypeBank.noteTouchDraw(cookOwner.sectorId, cookOwner.enterEpoch);
+        }
         await this._admitAdventureFlightStock(() => !cookStale() && state.render.sectorShellAdmission === true,
           performance.now() + 8000, yieldLiveSectorGpu, 'jump', () => !cookStale(),
           () => adventureJumpDeferredStockReady(state, cookEntry));
@@ -22428,9 +22098,6 @@ export const render = {
       resolveAsteroidInstanceEntityId: (object, instanceId) => (
         resolveAsteroidInstanceEntityId(this._asteroidInstancePool, object, instanceId)
       ),
-      // The bag is populated but not yet published to sectorContents when this fires —
-      // pass it through so the warm enumeration reads the cohort being mounted.
-      warmSectorFullExtras: (sectorId, bag) => warmLiveSectorFullExtras(this, sectorId, { bag }),
     };
     Object.assign(ctx.helpers, helperBindings);
     this._helperBindings = { target: ctx.helpers, values: helperBindings };
@@ -22763,480 +22430,11 @@ export const render = {
       }
       this._publishAssetResidencyDiagnostics();
     });
-    // Sector-scoped prewarm collects ride the bySectorId bucket under the standard index
-    // guard — the request/coverage/stage predicates all filter on the canonical claim
-    // chain, so a bucket member set is verdict-identical (the coverage census keeps its
-    // per-member entities.get authority check; a Set cannot duplicate members, so the
-    // duplicate check is vacuous, never weaker). entityList remains the source while the
-    // index is unready. Same string-key assumption as the other bucket conversions.
-    const sectorPrewarmEligiblePool = (sectorId) => {
-      const index = state.entityIndex;
-      if (index && index.__spacefaceEntityIndexV1 === true
-          && index.ready === true && index.bySectorId instanceof Map
-          && sectorId != null) {
-        return index.bySectorId.get(sectorId) || [];
-      }
-      return state.entityList || [];
-    };
-    const sectorPrewarmRequests = (sectorId) => {
-      const player = state.entities && state.entities.get(state.playerId);
-      return authoredPrewarmRequestsForEntities(sectorPrewarmEligiblePool(sectorId), {
-        sectorId,
-        playerId: state.playerId,
-        playerPos: player && player.pos,
-        viewportHeight: this.viewport && this.viewport.height,
-        initialLodForEntity: (entity) => initialWholeShipLodForBoundary(entity, this._meshes?.get(entity.id)),
-      });
-    };
-    const reviseSectorPrewarmPopulation = (record, count = 1) => {
-      if (!record || count <= 0) return;
-      record.boundaryRevision = (Number(record.boundaryRevision) || 0) + count;
-      record.certification = null;
-    };
-    const sectorPrewarmEntityIsEligible = (record, entity) => !!record
-      && !!entity
-      && entity.alive !== false
-      && entity.id !== state.playerId
-      && String(entitySectorId(entity) || '') === record.sectorId
-      && entityHasOwnSectorPrewarmPlan(entity, record.sectorId, state.playerId);
-    const sectorPrewarmCoverageOptions = (record) => ({
-      entities: state.entities,
-      entityList: sectorPrewarmEligiblePool(record && record.sectorId),
-      meshes: this._meshes,
-      sectorId: record.sectorId,
-      playerId: state.playerId,
-      fingerprintForEntity: authoredCompositionFingerprintForEntity,
-      isEligible: (entity) => sectorPrewarmEntityIsEligible(record, entity),
-      preparationEpoch: this._authoredPreparationEpoch,
-      contextGeneration: this._contextRecovery.generation,
-      preparationSignature: authoredBoundaryPreparationSignature(
-        renderer, state, this._contextRecovery.generation,
-      ),
-      contextLost: this._contextLost === true,
-    });
-    const validateCurrentSectorPrewarmPopulation = (record) => {
-      for (const request of sectorPrewarmRequests(record.sectorId)) {
-        const key = `${request.url}::${request.slot || '*'}`;
-        if (!record.requestKeys?.has(key)) {
-          throw failClosedSectorPrewarm(
-            new Error(`Incoming authored request ${key} joined after the certified warm set`),
-            'SPACEFACE_SECTOR_PREWARM_INCOMPLETE_PUBLICATION',
-          );
-        }
-      }
-      return record.stageBoundaries === false
-        || validateSectorPrewarmPopulationCoverage(record, sectorPrewarmCoverageOptions(record));
-    };
-    const currentSectorPrewarmEnvelope = (record) => ({
-      record: this._authoredSectorPrewarmPending,
-      sectorId: record?.sectorId,
-      generation: this._sectorPrewarmGeneration,
-      preparationEpoch: this._authoredPreparationEpoch,
-      contextGeneration: this._contextRecovery.generation,
-      preparationSignature: authoredBoundaryPreparationSignature(
-        renderer, state, this._contextRecovery.generation,
-      ),
-      contextLost: this._contextLost === true,
-    });
-    const certifiedSectorPrewarmIsCurrent = (record) => sectorPrewarmCertificationIsCurrent(
-      record,
-      record?.certification,
-      {
-        ...currentSectorPrewarmEnvelope(record),
-        validatePopulation: validateCurrentSectorPrewarmPopulation,
-      },
-    );
-    /**
-     * Reveal one near arrival body the instant its own preparation is ready, instead of holding it
-     * behind the whole sector's certified set.
-     *
-     * The set contract is untouched: the fixpoint still settles, publishes, validates exact
-     * coverage and certifies the entire population, and a body revealed here is simply already LIVE
-     * when it gets there (publication skips LIVE members and coverage accepts them). If the reveal
-     * is not cleanly available at that moment it is declined without disturbing the record, because
-     * an aborted member would fail the sector's publication closed.
-     */
-    const armNearBodyEarlyPublication = (record, prepared) => {
-      if (!prepared) return;
-      if (prepared.earlyPublishArmed === true) {
-        // The settle-time verdict is not final: a body that resolved while the player was still
-        // outside the arrival band keeps its READY record, so every later staging pass re-judges
-        // the live range and reveals it the moment the band reaches it — a stalled sibling can no
-        // longer hold a ready near body behind the certified set.
-        if (record.active === true
-            && prepared.earlyPublishClaimed !== true
-            && prepared.state === SECTOR_BOUNDARY_PREPARATION_STATE.ready
-            && bodyIsInsideSectorArrivalBand(state, prepared.entity)) {
-          prepared.earlyPublishClaimed = true;
-          void this._sectorBoundaryPreparations.publishIfReady(prepared)
-            .then((published) => {
-              if (published === true) {
-                record.earlyPublished = (Number(record.earlyPublished) || 0) + 1;
-              } else {
-                prepared.earlyPublishClaimed = false;
-              }
-            })
-            .catch(() => { prepared.earlyPublishClaimed = false; });
-        }
-        return;
-      }
-      prepared.earlyPublishArmed = true;
-      Promise.resolve(prepared.settled)
-        .catch(() => null)
-        .then(() => {
-          if (record.active !== true) return false;
-          // The band is judged here, not at staging time: the destination is prewarmed while the
-          // player is still in the sector they are leaving.
-          if (!bodyIsInsideSectorArrivalBand(state, prepared.entity)) return false;
-          return this._sectorBoundaryPreparations.publishIfReady(prepared);
-        })
-        .then((published) => {
-          if (published === true) {
-            record.earlyPublished = (Number(record.earlyPublished) || 0) + 1;
-          }
-        })
-        .catch(() => {});
-    };
-    const stageSectorPrewarmBoundaries = (record, entities = sectorPrewarmEligiblePool(record && record.sectorId)) => {
-      if (!record || record.active !== true || record.stageBoundaries === false) return record;
-      if (!record.boundaryRecords) record.boundaryRecords = new Set();
-      if (!record.liveBoundaryPromises) record.liveBoundaryPromises = new Map();
-      if (!Number.isFinite(record.boundaryRevision)) record.boundaryRevision = 0;
-      let prunedRecords = 0;
-      pruneSettledSectorBoundaryRecords(record.boundaryRecords, {
-        isLiveRecordCurrent: (prepared) => isLiveSectorBoundaryRecordCurrent(prepared, {
-          ...sectorPrewarmCoverageOptions(record),
-          isEligible: (entity) => sectorPrewarmEntityIsEligible(record, entity),
-        }),
-        onPruned: () => { prunedRecords++; },
-        onCleanupBlocked: (prepared) => {
-          this._sectorBoundaryPreparations.retryBlockedCleanup?.(prepared);
-        },
-      });
-      reviseSectorPrewarmPopulation(record, prunedRecords);
-      const eligibleIds = new Set();
-      // Nearest first, so the reservations enter the serial admission lane in a stable, useful
-      // order rather than entity-table order. For a destination still being prewarmed this range
-      // is measured from the sector the player is leaving, so it is a tiebreak, not the decision:
-      // the queue re-grades on the live range at every admission.
-      const staged = [];
-      const stagingPlayer = state.entities.get(state.playerId);
-      const stagingX = stagingPlayer && stagingPlayer.pos ? stagingPlayer.pos.x : 0;
-      const stagingZ = stagingPlayer && stagingPlayer.pos ? stagingPlayer.pos.z : 0;
-      for (const entity of entities || []) {
-        if (!sectorPrewarmEntityIsEligible(record, entity)) continue;
-        staged.push({
-          entity,
-          distanceWU: entity.pos
-            ? Math.hypot(entity.pos.x - stagingX, entity.pos.z - stagingZ)
-            : Number.POSITIVE_INFINITY,
-        });
-      }
-      staged.sort((a, b) => a.distanceWU - b.distanceWU);
-      for (const { entity, distanceWU } of staged) {
-        eligibleIds.add(entity.id);
-        const liveBoundary = this._meshes.get(entity.id);
-        if (liveBoundary) {
-          const publishedRecord = [...record.boundaryRecords].find((prepared) => (
-            prepared?.id === entity.id
-              && prepared.entity === entity
-              && prepared.boundary === liveBoundary
-              && prepared.state === SECTOR_BOUNDARY_PREPARATION_STATE.live
-          ));
-          if (publishedRecord) {
-            if (record.liveBoundaryPromises.delete(entity.id)) {
-              reviseSectorPrewarmPopulation(record);
-            }
-            continue;
-          }
-          const existingLiveEntry = record.liveBoundaryPromises.get(entity.id);
-          const currentFingerprint = authoredCompositionFingerprintForEntity(entity);
-          if (!existingLiveEntry
-              || existingLiveEntry.entity !== entity
-              || existingLiveEntry.boundary !== liveBoundary
-              || existingLiveEntry.fingerprint !== currentFingerprint) {
-            const liveEntry = {
-              id: entity.id,
-              entity,
-              boundary: liveBoundary,
-              sectorId: record.sectorId,
-              fingerprint: currentFingerprint,
-              preparationEpoch: this._authoredPreparationEpoch,
-              contextGeneration: this._contextRecovery.generation,
-              preparationSignature: authoredBoundaryPreparationSignature(
-                renderer, state, this._contextRecovery.generation,
-              ),
-              promise: null,
-            };
-            liveEntry.promise = requestAuthoredUpgrade(liveBoundary, renderer, scene, {
-              residencyRole: 'sector-prepared-live-boundary',
-              sectorId: record.sectorId,
-              // A body that already owns a live root still competes for the same serial lane, so
-              // it grades on the live range to the player exactly like a hidden prepared one.
-              sectorArrivalBody: true,
-              admissionVisible: entityIsOnReadableGlass(entity, state),
-              isResidencyOwnerActive: () => record.active === true
-                && state.entities.get(liveEntry.id) === liveEntry.entity
-                && this._meshes.get(liveEntry.id) === liveEntry.boundary
-                && liveEntry.entity.mesh === liveEntry.boundary
-                && liveEntry.entity.alive !== false
-                && liveEntry.preparationEpoch === this._authoredPreparationEpoch
-                && liveEntry.contextGeneration === this._contextRecovery.generation
-                && liveEntry.preparationSignature === authoredBoundaryPreparationSignature(
-                  renderer, state, this._contextRecovery.generation,
-                )
-                && this._contextLost !== true,
-            });
-            record.liveBoundaryPromises.set(entity.id, liveEntry);
-            reviseSectorPrewarmPopulation(record);
-          }
-          continue;
-        }
-        if (record.liveBoundaryPromises.delete(entity.id)) {
-          reviseSectorPrewarmPopulation(record);
-        }
-        const prepared = this._sectorBoundaryPreparations.reserve({
-          id: entity.id,
-          entity,
-          sectorId: record.sectorId,
-          generation: record.generation,
-          prewarm: record,
-          stagedRangeWU: distanceWU,
-          fingerprint: authoredCompositionFingerprintForEntity(entity),
-          preparationEpoch: this._authoredPreparationEpoch,
-          contextGeneration: this._contextRecovery.generation,
-          preparationSignature: authoredBoundaryPreparationSignature(
-            renderer, state, this._contextRecovery.generation,
-          ),
-        });
-        if (prepared) {
-          if (!record.boundaryRecords.has(prepared)) {
-            record.boundaryRecords.add(prepared);
-            reviseSectorPrewarmPopulation(record);
-          }
-          armNearBodyEarlyPublication(record, prepared);
-        }
-      }
-      for (const id of [...record.liveBoundaryPromises.keys()]) {
-        if (!eligibleIds.has(id) && record.liveBoundaryPromises.delete(id)) {
-          reviseSectorPrewarmPopulation(record);
-        }
-      }
-      return record;
-    };
-    const settleSectorBoundaryPreparations = async (record, options = {}) => {
-      if (!record || record.active !== true) return false;
-      return settleSectorPrewarmPopulationFixpoint(record, {
-        isActive: () => record.contextGeneration === this._contextRecovery.generation
-          && record.preparationEpoch === this._authoredPreparationEpoch
-          && record.preparationSignature === authoredBoundaryPreparationSignature(
-            renderer, state, this._contextRecovery.generation,
-          )
-          && this._contextLost !== true,
-        refreshPopulation: () => {
-          refreshSectorPrewarmPopulation(record);
-        },
-        settlePrefetch: options.includePrefetch === true
-          ? async (pending) => {
-            await Promise.resolve(pending).catch((error) => {
-              record.prefetchError = error;
-              return [];
-            });
-          }
-          : null,
-        settleBoundaryRecords: async (boundarySnapshot) => {
-          const admitted = [...boundarySnapshot];
-          try {
-            await settleSectorBoundaryRecordSnapshot(boundarySnapshot, {
-              settleRecords: (records) => this._sectorBoundaryPreparations.settleRecords(records),
-              entities: state.entities,
-              sectorId: record.sectorId,
-              currentRecordForId: (id) => this._sectorBoundaryPreparations.get(id),
-            });
-          } catch (error) {
-            if ([...boundarySnapshot].some((prepared) => (
-              prepared?.cleanupBlocked === true
-                || prepared?.state === SECTOR_BOUNDARY_PREPARATION_STATE.aborting
-            ))) {
-              throw failClosedSectorPrewarm(error, 'SPACEFACE_SECTOR_PREWARM_CLEANUP_QUARANTINE');
-            }
-            throw error;
-          }
-          // Reconciliation intentionally works on the stable-attempt snapshot. Propagate only its
-          // proven removals to the live population; additions remain visible to the identity check.
-          for (const prepared of admitted) {
-            if (!boundarySnapshot.has(prepared)) record.boundaryRecords?.delete(prepared);
-          }
-        },
-        settleLiveBoundaryEntries: (liveEntries) => settleLiveSectorBoundaryAdmissions(liveEntries, {
-          entities: state.entities,
-          meshes: this._meshes,
-          // The claimant map is the generation's ownership table for live admissions: an entry
-          // no longer installed there was superseded (refresh, early publication, lane switch)
-          // and is a withdrawal, not a loss.
-          currentLiveEntryForId: (id) => record.liveBoundaryPromises?.get(id),
-          fingerprintForEntity: authoredCompositionFingerprintForEntity,
-          preparationEpoch: this._authoredPreparationEpoch,
-          contextGeneration: this._contextRecovery.generation,
-          preparationSignature: authoredBoundaryPreparationSignature(
-            renderer, state, this._contextRecovery.generation,
-          ),
-          contextLost: this._contextLost === true,
-        }),
-        publishBoundaryRecords: options.publish === true
-          ? (boundarySnapshot) => publishSectorBoundaryRecordSnapshot(boundarySnapshot, {
-            publishRecords: (records) => this._sectorBoundaryPreparations.publishRecords(records),
-            currentRecordForId: (id) => this._sectorBoundaryPreparations.get(id),
-            sectorId: record.sectorId,
-          })
-          : null,
-        validatePopulation: options.publish === true
-          ? () => validateCurrentSectorPrewarmPopulation(record)
-          : null,
-        certifyPopulation: options.publish === true
-          ? (currentRecord, snapshot) => {
-            validateCurrentSectorPrewarmPopulation(currentRecord);
-            return createSectorPrewarmCertification(
-              currentRecord,
-              snapshot,
-              currentSectorPrewarmEnvelope(currentRecord),
-            );
-          }
-          : null,
-      });
-    };
-    const releaseSectorPrewarm = (record, reason) => releaseSectorPrewarmRecord(this, record, reason);
-    const appendSectorPrewarmRequests = (record, requests) => {
-      if (!record || record.active !== true) return Promise.resolve([]);
-      const additions = [];
-      for (const request of requests || []) {
-        const key = `${request.url}::${request.slot || '*'}`;
-        if (record.requestKeys.has(key)) continue;
-        record.requestKeys.add(key);
-        record.requests.push(request);
-        additions.push(request);
-      }
-      if (additions.length === 0) return record.promise;
-      reviseSectorPrewarmPopulation(record, additions.length);
-      record.promise = record.promise.catch((error) => {
-        record.prefetchError = error;
-        return [];
-      }).then(() => {
-        if (record.active !== true) return [];
-        return preloadAuthoredParts(additions.map((request) => ({
-          ...request,
-          residencyOwner: record.owner,
-          residencyRole: 'sector-prewarm',
-          sectorId: record.sectorId,
-          isResidencyOwnerActive: () => record.active === true,
-        })), renderer);
-      });
-      return record.promise;
-    };
-    const refreshSectorPrewarmPopulation = (record) => {
-      if (!record || record.active !== true) return record;
-      appendSectorPrewarmRequests(record, sectorPrewarmRequests(record.sectorId));
-      if (record.stageBoundaries !== false) stageSectorPrewarmBoundaries(record);
-      record.populationSeeded = true;
-      record.populationCoverageDirty = false;
-      return record;
-    };
-    const beginIncomingSectorPrewarm = (sectorId, options = {}) => {
-      const exactSectorId = sectorId == null ? null : String(sectorId);
-      if (!exactSectorId) return null;
-      const stageBoundaries = options.stageBoundaries !== false;
-      const existing = this._incomingSectorPrewarm;
-      if (existing && existing.active === true && existing.sectorId === exactSectorId) {
-        if (existing.stageBoundaries !== stageBoundaries) {
-          existing.populationCoverageDirty = true;
-        }
-        existing.stageBoundaries = stageBoundaries;
-        if (stageBoundaries) {
-          if (sectorPrewarmPopulationNeedsSynchronousRefresh(existing)) {
-            refreshSectorPrewarmPopulation(existing);
-          }
-        } else {
-          if (sectorPrewarmPopulationNeedsSynchronousRefresh(existing)) {
-            refreshSectorPrewarmPopulation(existing);
-          }
-          if (!existing.boundaryRecords?.size) return existing;
-          const retiredCount = existing.boundaryRecords.size;
-          existing.boundaryAbort = this._sectorBoundaryPreparations.abortRecords(
-            existing.boundaryRecords,
-            'continuous-sector-entry-uses-runtime-reconcile',
-          );
-          existing.boundaryRecords.clear();
-          reviseSectorPrewarmPopulation(existing, retiredCount);
-        }
-        return existing;
-      }
-      if (existing) releaseSectorPrewarm(existing, 'incoming-sector-prewarm-superseded');
-      const record = {
-        sectorId: exactSectorId,
-        generation: ++this._sectorPrewarmGeneration,
-        owner: Object.freeze({
-          type: 'asset-incoming-sector',
-          sectorId: exactSectorId,
-          generation: this._sectorPrewarmGeneration,
-        }),
-        active: true,
-        preparationEpoch: this._authoredPreparationEpoch,
-        contextGeneration: this._contextRecovery.generation,
-        preparationSignature: authoredBoundaryPreparationSignature(
-          renderer, state, this._contextRecovery.generation,
-        ),
-        requestKeys: new Set(),
-        requests: [],
-        promise: Promise.resolve([]),
-        prefetchError: null,
-        stageBoundaries,
-        boundaryRevision: 0,
-        boundaryRecords: new Set(),
-        liveBoundaryPromises: new Map(),
-        certification: null,
-        rotationCertificationRequired: false,
-        populationSeeded: false,
-        populationCoverageDirty: true,
-      };
-      this._incomingSectorPrewarm = record;
-      refreshSectorPrewarmPopulation(record);
-      return record;
-    };
-    // updatePredictedSectorPrewarm (residency poll) reuses this census for its speculative warm.
-    this._sectorPrewarmRequests = sectorPrewarmRequests;
-    const settleSectorPrewarmRequests = (record) => settleSectorBoundaryPreparations(record, {
-      includePrefetch: true,
-    });
-    // Presentation tier: the prewarm census + full-extras + roster warm are a bounded sweep
-    // of decode posts — drain-lane work, not something the jump emit should pay inside the
-    // update tick. The payload already carries the target sector, so the ≤4-frame lag
-    // against a multi-second charge window changes nothing the warm covers.
-    onBus('jump:chargeStart', ({ targetSectorId, via, interdictionPool } = {}) => {
-      beginIncomingSectorPrewarm(targetSectorId);
-      // A REDUCED-resident destination mounts its FULL-extras cohort (dressing, ambient
-      // enemies, boss, POI live actors) at promote — none of it is in the live-entity census
-      // the prewarm walks, so arm the same files inside the charge window.
-      warmLiveSectorFullExtras(this, targetSectorId);
-      // A drive jump rolls interdiction on arrival — the squad's hulls decode during the
-      // charge alongside the destination census instead of at the ambush reveal.
-      if (via === 'drive' && Array.isArray(interdictionPool) && interdictionPool.length) {
-        warmEnemyRosterDecode(this, interdictionPool, 'interdiction-decode-runway', targetSectorId);
-      }
-    }, { presentation: true });
-    // An unfiled jump's destination only exists at confirm — the chargeStart arm above
-    // no-ops on its null targetSectorId, leaving the whole post-confirm charge window
-    // (~3.5-8s; chargeT is frozen until _unfiledConfirmed) unused while the destination
-    // census + FULL-extras cohort would decode inside enterSector.
-    onBus('jump:unfiledConfirmed', ({ returnSectorId, interdictionPool } = {}) => {
-      beginIncomingSectorPrewarm(returnSectorId);
-      warmLiveSectorFullExtras(this, returnSectorId);
-      // The chargeStart arm warmed this pool under the ORIGIN sector's lease (null target) —
-      // it demotes on the return entry. Re-warm under the return sector so the ambush
-      // squad's hulls survive to the reveal.
-      if (Array.isArray(interdictionPool) && interdictionPool.length) {
-        warmEnemyRosterDecode(this, interdictionPool, 'interdiction-decode-runway', returnSectorId);
-      }
-    }, { presentation: true });
+    // The sector loader (sectorArchetypeBank): sector travel runs through the jump machine, so the
+    // destination is data, never a prediction. Each trigger leases the destination under its own
+    // owner; the sector load is the closed manifest stack (hulls, stations, gates, fields, traffic),
+    // decoded at background concurrency, paced against the frame wallet.
+    wireSectorLoaderTriggers(onBus, () => (this.renderer && this.renderer.domElement ? this._sectorArchetypeBank : null), state);
     // A disrupted lane segment only publishes while the player closes on it inside the
     // corridor — the fire's own trigger is crossing the boundary, so this approach arm is
     // the only decode lead its squad gets. Presentation tier: the plan replay and decode
@@ -23244,29 +22442,6 @@ export const render = {
     onBus('lane:ambushArmed', (payload) => {
       warmLaneAmbushDecode(this, payload);
     }, { presentation: true });
-    // Free-flight membership latches a candidate MEMBERSHIP_DWELL_S before the continuous
-    // enterSector — arm the promote cohort's decode during the dwell (the bag must already
-    // be materialized REDUCED; liveSectorFullExtrasStubs no-ops otherwise). Presentation
-    // tier so the stub walk lands in the drain lane, not inside the latch tick.
-    onBus('sector:membershipCandidate', ({ sectorId } = {}) => {
-      warmLiveSectorFullExtras(this, sectorId);
-    }, { presentation: true });
-    onBus('player:death', ({ recoverable, recovery } = {}) => {
-      // A recoverable defeat fixes its recovery dock in the receipt while the after-action
-      // modal dwells — the destination census decodes through that window instead of
-      // starting at the enter frame. An untaken plan retires through the same
-      // mismatch/abort machinery as any superseded prewarm.
-      const targetSectorId = recovery && recovery.sectorId;
-      if (recoverable !== true || targetSectorId == null) return;
-      if (String(targetSectorId) === String(state.world && state.world.currentSectorId || '')) return;
-      beginIncomingSectorPrewarm(targetSectorId);
-      warmLiveSectorFullExtras(this, targetSectorId);
-    });
-    onBus('jump:chargeAbort', () => {
-      const incoming = this._incomingSectorPrewarm;
-      if (incoming) releaseSectorPrewarm(incoming, 'jump-charge-aborted');
-      this._incomingSectorPrewarm = null;
-    });
     onBus('entity:spawned', ({ entity } = {}) => {
       if (!entity) return;
       // The residency poll is deliberately a 250 ms cadence for ambient work. A contact that
@@ -23274,21 +22449,6 @@ export const render = {
       // its mesh build a queue slot in this event turn; the normal drain still owns the bounded
       // build budget and authored upgrade/pipeline admission remains unchanged.
       enqueueSpawnedEntityMesh(this, entity, state);
-      const spawnedSectorId = entitySectorId(entity);
-      const pending = this._authoredSectorPrewarmPending?.active === true
-        && this._authoredSectorPrewarmPending.sectorId === String(spawnedSectorId || '')
-        ? this._authoredSectorPrewarmPending
-        : (this._incomingSectorPrewarm?.active === true
-          && this._incomingSectorPrewarm.sectorId === String(spawnedSectorId || '')
-          ? this._incomingSectorPrewarm
-          : null);
-      if (pending) {
-        appendSectorPrewarmRequests(pending, authoredPrewarmRequestsForEntities([entity], {
-          sectorId: pending.sectorId,
-          playerId: state.playerId,
-        }));
-        stageSectorPrewarmBoundaries(pending, [entity]);
-      }
       // Event-driven decode kick: mid-flight combat cohorts (nemesis wing, bounty pair,
       // reinforcement squads) and payoff props arrive as same-tick groups; the 0.25 s runway
       // poll plus its 2-per-poll cap serializes them behind ambient warm. The spawn event is
@@ -23360,14 +22520,6 @@ export const render = {
       // decode it into the destination sector's residency before the targets materialize.
       if (!Array.isArray(archetypes)) return;
       warmEnemyRosterDecode(this, archetypes, 'mission-target-decode-runway', destSectorId);
-    });
-    onBus('jump:arrive', ({ sectorId } = {}) => {
-      const pending = this._authoredSectorPrewarmPending;
-      const exactSectorId = sectorId == null ? null : String(sectorId);
-      if (!pending || pending.active !== true || pending.sectorId !== exactSectorId) return;
-      if (sectorPrewarmPopulationNeedsSynchronousRefresh(pending)) {
-        refreshSectorPrewarmPopulation(pending);
-      }
     });
     onBus('sector:exit', ({ sectorId } = {}) => {
       if (this._assetResidency) {
@@ -23456,17 +22608,8 @@ export const render = {
         });
       }
       const exactSectorId = sectorId == null ? null : String(sectorId);
-      if (this._currentSectorPrewarm && this._currentSectorPrewarm.sectorId === exactSectorId) {
-        releaseSectorPrewarm(this._currentSectorPrewarm, 'sector-prewarm-exited');
-        this._currentSectorPrewarm = null;
-      }
-      if (this._incomingSectorPrewarm && this._incomingSectorPrewarm.sectorId === exactSectorId) {
-        releaseSectorPrewarm(this._incomingSectorPrewarm, 'pending-sector-prewarm-exited');
-        this._incomingSectorPrewarm = null;
-      }
-      if (this._authoredSectorPrewarmPendingId === exactSectorId) {
-        this._authoredSectorPrewarmPendingId = null;
-        this._authoredSectorPrewarmPending = null;
+      if (this._sectorArchetypeBank && exactSectorId) {
+        this._sectorArchetypeBank.releaseSector(exactSectorId, { owner: 'arrival' });
       }
       this._publishAssetResidencyDiagnosticsDeferred();
     });
@@ -23711,23 +22854,18 @@ export const render = {
       clearWaveHullRunwayKeys(this.state);
       if (this._waveHullDecodePending) this._waveHullDecodePending.clear();
     });
-    const compileSectorPipelines = async (sector, enterEpoch, cookOwner) => {
-      if (gpu.software) {
-        return {
-          skipped: true,
-          reason: 'software renderer uses bounded on-demand pipeline admission',
-        };
-      }
-      // Predicted catalogs stay dead. Cook the live next-sector graph behind
-      // the jump shell, then hold that working set.
-      if (typeof state.render.prepareLiveSectorAfterJump === 'function') {
-        return state.render.prepareLiveSectorAfterJump(sector, enterEpoch, cookOwner);
-      }
-      return {
-        skipped: true,
-        reason: 'live-scene-cook-owns-next-sector',
-        sectorId: sector && sector.id || null,
-      };
+    // The arrival of a hard enter (jump, Continue, respawn, Swarm arena): the sector loader takes the
+    // 'arrival' lease and starts (or joins) the load of the sector's closed stack; the arrival's own
+    // materialization waits on it before the touch draw. The veil lifts when both are done.
+    const beginSectorArrivalLoad = (exactSectorId, enterEpoch, event, arenaId) => {
+      const bank = this._sectorArchetypeBank;
+      if (!bank || !exactSectorId || !this.renderer || !this.renderer.domElement) return null;
+      const survival = event === 'swarm:arenaEntered';
+      const loadOptions = survival ? { isSurvival: true, arenaId: arenaId || exactSectorId } : {};
+      bank.beginArrival(exactSectorId, enterEpoch == null ? null : enterEpoch, loadOptions);
+      const handle = bank.loadSector(exactSectorId, { owner: 'arrival', state, ...loadOptions });
+      // A Swarm arena's cast was decoded by the launch warm; its files never hold the veil.
+      return handle ? { handle, gate: survival ? null : handle.ready } : null;
     };
     const onSectorEntered = ({
       sectorId, sector, continuous, noTeleport, enterEpoch, enterTick, arenaId,
@@ -23871,7 +23009,7 @@ export const render = {
         }
       }
       } catch (error) {
-        // A synchronous throw before compileSectorPipelines attaches its release would pin
+        // A synchronous throw before the arrival materialization attaches its release would pin
         // the emit-time latch for the rest of the flight: residency evicts stay frozen and
         // every post-census spawn stays meshless. Release only an arm this emit owns.
         if (state.render.sectorShellAdmissionSerial === (enterEpoch != null ? enterEpoch : null)) {
@@ -23880,6 +23018,11 @@ export const render = {
         }
         throw error;
       }
+      // A hard enter (jump, Continue, respawn, Swarm arena) leases the sector under the loader. The
+      // loader's prefetch (charge, recovery) or this call starts the load; the arrival waits on it.
+      const arrivalLoad = state.mode !== 'loading' && continuous !== true && exactSectorId
+        ? beginSectorArrivalLoad(exactSectorId, enterEpoch, event, arenaId)
+        : null;
       const pipelinePrecompile = state.mode === 'loading'
         ? Promise.resolve({
           skipped: true,
@@ -23893,10 +23036,19 @@ export const render = {
           : (() => {
             const entryStale = captureLiveSectorCookStale();
             // Only this invocation may stamp its receipt: a provider can synchronously
-            // start a newer cook before compileSectorPipelines returns. No-mint skips
+            // start a newer cook before the arrival materialization returns. No-mint skips
             // retain the entry generation and still release their own latch.
-            const cookOwner = { generation: this._liveSectorCookGeneration };
-            const precompile = compileSectorPipelines(sector, enterEpoch, cookOwner);
+            const cookOwner = {
+              generation: this._liveSectorCookGeneration,
+              sectorId: exactSectorId,
+              enterEpoch: enterEpoch == null ? null : enterEpoch,
+              loadReady: arrivalLoad ? arrivalLoad.gate : null,
+            };
+            const precompile = gpu.software
+              ? Promise.resolve({ skipped: true, reason: 'software renderer uses bounded on-demand pipeline admission' })
+              : (typeof state.render.runArrivalMaterialization === 'function'
+                ? state.render.runArrivalMaterialization(sector, enterEpoch, cookOwner)
+                : Promise.resolve({ skipped: true, reason: 'live-scene-cook-owns-next-sector', sectorId: exactSectorId }));
             return precompile.finally(() => {
             if (entryStale(cookOwner.generation)) return;
             state.render.sectorShellAdmission = false;
@@ -23906,7 +23058,7 @@ export const render = {
             // travel burst cannot evict and rebuild it (that dump TDR'd Intel). Its 20 s is the
             // OPENING's number: the player's first flight starts on a cold GPU with the whole hub
             // still compiling. This branch runs only in flight — a gate jump or a direct sector
-            // enter — where the destination has already been cooked by prepareLiveSectorAfterJump,
+            // enter — where the destination has already been cooked by runArrivalMaterialization,
             // so the same 20 s only held the arrival reconcile shut: measured on the Intel laptop,
             // seed 4242, the jump ring 207 WU off the bow was composed by +5 s and then sat
             // `pending` until the hold expired at +20 s (probe-sector-arrival-admission --diagnose:
@@ -23924,17 +23076,8 @@ export const render = {
 
       if (state.mode === 'loading' || !exactSectorId) {
         // Run reset/New Game can publish its loading-sector enter without a preceding sector:exit.
-        // Retire every prior preparation generation explicitly so reset cannot strand decoded owners.
-        const stalePrewarms = new Set([
-          this._incomingSectorPrewarm,
-          this._currentSectorPrewarm,
-          this._authoredSectorPrewarmPending,
-        ].filter(Boolean));
-        for (const stale of stalePrewarms) releaseSectorPrewarm(stale, 'loading-sector-prewarm-reset');
-        this._incomingSectorPrewarm = null;
-        this._currentSectorPrewarm = null;
-        this._authoredSectorPrewarmPending = null;
-        this._authoredSectorPrewarmPendingId = null;
+        // Drop every lease explicitly so reset cannot strand a pinned destination.
+        if (this._sectorArchetypeBank) this._sectorArchetypeBank.releaseAll('loading-sector-reset');
         if (this._assetResidency && exactSectorId) queueResidencyWarmMint(this._assetResidency, exactSectorId);
         clearDecodeRunwayDedupe(this);
         state.render.pipelinePrecompileReady = pipelinePrecompile;
@@ -23954,16 +23097,11 @@ export const render = {
         // normal spatial authored-upgrade runway. Do not assemble a whole-sector decode/GPU batch
         // at the seam; that batch is exactly the admission spike the visual transition is meant to
         // hide. Intentional jumps retain the prepare-then-publish contract below.
-        // Keep a matching predicted pin until the hold ends: the spatial runway that is
-        // supposed to own the cohort is frozen for the whole window, so releasing here
-        // would leave nothing able to re-request the pin. A stale/different-sector record
-        // still releases now; supersession inside the window releases it there instead.
-        if (this._incomingSectorPrewarm && this._incomingSectorPrewarm.sectorId !== exactSectorId) {
-          releaseSectorPrewarm(this._incomingSectorPrewarm, 'continuous-sector-entry-uses-spatial-runway');
-          this._incomingSectorPrewarm = null;
+        // The crossing lease (taken at the membership candidate) becomes the arrival lease: the
+        // neighbour's closed stack stays leased for the whole stay, never decoded at the seam.
+        if (this._sectorArchetypeBank && exactSectorId) {
+          this._sectorArchetypeBank.beginArrival(exactSectorId, enterEpoch == null ? null : enterEpoch);
         }
-        this._authoredSectorPrewarmPendingId = null;
-        this._authoredSectorPrewarmPending = null;
         // A fresh seam: persistent-skip stamps from a prior hold must not exclude a row
         // whose relevance moved with the camera between holds.
         this._holdExemptPersistentSkips = null;
@@ -23990,211 +23128,29 @@ export const render = {
         return;
       }
 
-      let prewarm = this._incomingSectorPrewarm;
-      if (this._assetResidency && exactSectorId && typeof this._assetResidency.pinSectorResidency === 'function') {
-        this._assetResidency.pinSectorResidency(exactSectorId);
-      }
-      if (this._sectorArchetypeBank && exactSectorId) {
-        // Pause any speculative predicted-sector dressing preload immediately so the arrival
-        // jump cook and near jump gate get 100% of decode/compile lanes, then finish any
-        // remaining off-glass cast delta at low concurrency once pipelinePrecompile settles.
-        this._sectorArchetypeBank.cancelPredictedPreload();
-        const bank = this._sectorArchetypeBank;
-        Promise.resolve(pipelinePrecompile).finally(() => {
-          if (state.world && state.world.currentSectorId === exactSectorId) {
-            bank.prepareSectorCast({
-              sectorId: exactSectorId,
-              state,
-              pinActive: true,
-              concurrency: 2,
-            }).catch(() => {});
-          }
-        });
-      }
-      const stageExactBoundaries = continuous !== true;
-      if (!prewarm || prewarm.active !== true || prewarm.sectorId !== exactSectorId) {
-        if (prewarm) releaseSectorPrewarm(prewarm, 'incoming-sector-prewarm-mismatch');
-        prewarm = beginIncomingSectorPrewarm(exactSectorId, {
-          stageBoundaries: stageExactBoundaries,
-        });
-      } else if (prewarm.stageBoundaries !== stageExactBoundaries) {
-        prewarm = beginIncomingSectorPrewarm(exactSectorId, {
-          stageBoundaries: stageExactBoundaries,
-        });
-      }
-      if (sectorPrewarmPopulationNeedsSynchronousRefresh(prewarm)) {
-        refreshSectorPrewarmPopulation(prewarm);
-      }
-      // A charge-owned record was fully seeded once and receives exact entity:spawned additions.
-      // The settle fixpoint below still performs the authoritative full census before publication;
-      // avoid repeating that same O(population) work synchronously inside the arrival event.
-      // Exact hidden boundaries suppress ordinary authored upgrades only on intentional charge
-      // entries. Continuous crossings keep the established spatial runway + two-build drain live.
-      this._authoredSectorPrewarmPendingId = stageExactBoundaries ? exactSectorId : null;
-      this._authoredSectorPrewarmPending = prewarm;
-      const preparation = settleSectorPrewarmRequests(prewarm).then((settled) => {
-        if (!settled) {
-          if (prewarm.active === true) releaseSectorPrewarm(prewarm, 'sector-prewarm-generation-invalidated');
-          return null;
-        }
-        return prepareSectorEntry(renderer, exactSectorId, prewarm.requests.slice(), {
-          owner: prewarm.owner,
-          residency: this._assetResidency,
-          // The entry seam's deferred rotate hands its paced legs back through this hook —
-          // chain them behind the sector-exit cleanup drive FIFO, exactly like the exit path's
-          // own warm mints, so the swap reports rotated immediately while the release/retain/
-          // coverage work drains on the paced slice clock.
-          queueWarmMint: (mintIter) => {
-            const self = this;
-            const existing = self._sectorExitCleanupIter;
-            if (existing) {
-              const fused = (function* () { yield* existing; yield* mintIter; })();
-              fused.onAbandoned = () => {
-                try { existing.onAbandoned?.(); } catch (_) { /* best effort */ }
-                try { mintIter.onAbandoned?.(); } catch (_) { /* best effort */ }
-              };
-              self._sectorExitCleanupIter = fused;
-            } else {
-              self._sectorExitCleanupIter = mintIter;
-            }
-          },
-          isEntryActive: () => prewarm.active === true
-            && state.world
-            && state.world.currentSectorId === exactSectorId
-            && sectorPrewarmGenerationEnvelopeMatches(
-              prewarm,
-              currentSectorPrewarmEnvelope(prewarm),
-            )
-            && (prewarm.rotationCertificationRequired !== true
-              || certifiedSectorPrewarmIsCurrent(prewarm)),
-          warmShaders: async () => {
-            prewarm.rotationCertificationRequired = true;
-            prewarm.certification = null;
-            await pipelinePrecompile;
-            const settled = await settleSectorBoundaryPreparations(prewarm, {
-              includePrefetch: true,
-              publish: true,
-            });
-            if (!settled && prewarm.active === true) {
-              releaseSectorPrewarm(prewarm, 'sector-prewarm-generation-invalidated');
-            }
-          },
-        });
-      }).then((prepared) => {
-        if (!prepared) return prepared;
-        if (prepared.cancelled) {
-          if (prewarm.active === true) {
-            releaseSectorPrewarm(prewarm, 'sector-prewarm-final-certification-invalidated');
-          }
-          if (this._incomingSectorPrewarm === prewarm) this._incomingSectorPrewarm = null;
-          return prepared;
-        }
-        if (prewarm.active !== true) return prepared;
-        if (this._currentSectorPrewarm && this._currentSectorPrewarm !== prewarm) {
-          releaseSectorPrewarm(this._currentSectorPrewarm, 'sector-prewarm-replaced');
-        }
-        this._currentSectorPrewarm = prewarm;
-        if (this._incomingSectorPrewarm === prewarm) this._incomingSectorPrewarm = null;
-        return prepared;
-      }).catch(async (error) => {
-        if (!rendererGenerationIsActive()) return null;
-        const abortingRecords = new Set(prewarm.boundaryRecords || []);
-        const abortOutcomes = await this._sectorBoundaryPreparations.abortRecords(
-          abortingRecords,
-          'sector-prewarm-preparation-failed',
-        );
-        error = promoteSectorPrewarmAbortQuarantine(abortingRecords, abortOutcomes, error);
-        const preInvalidationError = error;
-        error = promoteSectorPrewarmGenerationInvalidation(
-          prewarm,
-          currentSectorPrewarmEnvelope(prewarm),
-          error,
-        );
-        if (error !== preInvalidationError
-            && preInvalidationError?.preventSectorFallbackRotation !== true) {
-          // A raw rejection that lands after the generation's renderer envelope already moved on
-          // is a stale-generation withdrawal, not an invariant: the newer generation owns the
-          // census, publication, and residency rotation now. Retire any still-claimed record and
-          // resolve quietly — the same terminal state a cleanly declined settle produces — while
-          // a genuine fail-closed failure (e.g. a quarantined teardown) stays loud below.
-          if (prewarm.active === true) {
-            releaseSectorPrewarm(prewarm, 'sector-prewarm-generation-invalidated');
-          }
-          return null;
-        }
-        if (error?.preventSectorFallbackRotation !== true) prewarm.boundaryRecords?.clear();
-        if (error?.preventSectorFallbackRotation === true) {
-          releaseSectorPrewarm(prewarm, 'sector-prewarm-invariant-failed');
-          stormWarn('sector-authored-prewarm-invariant-failed-residen', '[render] sector authored prewarm invariant failed; residency was not rotated', error);
-          throw error;
-        }
-        // Asset failures keep the established procedural boundary visible. The helper itself never
-        // rotates an incomplete set; this lifecycle-only fallback prevents a failed optional asset
-        // from leaving residency labelled as the sector the player already departed.
-        if (prewarm.active === true && state.world && state.world.currentSectorId === exactSectorId) {
-          if (this._assetResidency) queueResidencyWarmMint(this._assetResidency, exactSectorId);
-          clearDecodeRunwayDedupe(this);
-          if (this._currentSectorPrewarm && this._currentSectorPrewarm !== prewarm) {
-            releaseSectorPrewarm(this._currentSectorPrewarm, 'failed-sector-prewarm-replaced');
-          }
-          this._currentSectorPrewarm = prewarm;
-          if (this._incomingSectorPrewarm === prewarm) this._incomingSectorPrewarm = null;
-        }
-        stormWarn('sector-authored-prewarm-failed-retaining-procedu', '[render] sector authored prewarm failed; retaining procedural boundaries', error);
-        return null;
-      }).finally(() => {
-        if (!rendererGenerationIsActive()) return;
-        if (this._authoredSectorPrewarmPending === prewarm) {
-          this._authoredSectorPrewarmPendingId = null;
-          this._authoredSectorPrewarmPending = null;
-          this._meshReconcileDirty = true;
-          if (!holdFirstFlightStreaming(state)) {
-            // Chunked across browser yields — the post-preparation upgrade mint
-            // used to walk every kept mesh inside the sector-preparation .finally,
-            // paying O(meshes) in one microtask under the loading shell.
-            const upgradeMintPass = (async () => {
-              const legNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-                ? performance.now() : Date.now());
-              let legStarted = legNow();
-              let ledgerSkips = 0;
-              let visited = 0;
-              for (const [id, mesh] of this._meshes) {
-                if (!rendererGenerationIsActive()) return;
-                const entity = state.entities.get(id);
-                if (canRequestAuthoredUpgrade(entity, state, null)) {
-                  requestAuthoredUpgrade(mesh, renderer, scene,
-                    entityIsOnReadableGlass(entity, state) ? { admissionVisible: true } : undefined);
-                }
-                if ((++visited % 32) === 0) {
-                  notePacedFrameSpend(legNow() - legStarted);
-                  // Ride the paced wallet: a beat the paced lanes already spent
-                  // parks the walk instead of yield-stacking on it; the aging
-                  // bound (same shape as the despawn drain's) keeps a
-                  // permanently-busy stretch from starving the pass outright.
-                  while (pacedFrameSpend() >= PACED_FRAME_BUDGET_MS && ledgerSkips < 2) {
-                    ledgerSkips += 1;
-                    await yieldToBrowser();
-                  }
-                  ledgerSkips = 0;
-                  await yieldToBrowser();
-                  legStarted = legNow();
-                }
-              }
-              notePacedFrameSpend(legNow() - legStarted);
-            })();
-            // The chunked walk is fire-and-forget — .finally never awaits the
-            // callback's floating async work, so a throw must swallow here or
-            // it lands as an unhandled rejection the old sync loop never raised.
-            upgradeMintPass.catch(() => {});
-          }
-        }
-        this._publishAssetResidencyDiagnosticsDeferred();
+      // The residency rotate (the departed sector's warm retain, then the switch) rides the paced
+      // cleanup drive like the loading and continuous branches; the loader's lease already pinned the
+      // destination and keeps its decoded files owned for the stay.
+      if (this._assetResidency && exactSectorId) queueResidencyWarmMint(this._assetResidency, exactSectorId);
+      clearDecodeRunwayDedupe(this);
+      this._meshReconcileDirty = true;
+      state.render.pipelinePrecompileReady = pipelinePrecompile;
+      // Failure rule: a rejected arrival keeps the procedural boundary visible, logs once, and the
+      // veil still lifts (the .finally above). A hung load is the watched-progress failure screen's
+      // business, never a timer here.
+      pipelinePrecompile.catch((error) => {
+        stormWarn('sector-arrival-failed-retaining-procedural', '[render] sector arrival failed; retaining procedural bodies', error);
       });
-      state.render.pipelinePrecompileReady = preparation;
-      // A fail-closed arrival (an invariant broke; console.error above carries the cause) still
-      // rejects for whoever awaits the gate, but in flight nothing awaits it, and the rejection
-      // escaped as an uncaught page error while ordinary residency went on drawing the sector.
-      preparation.catch(() => {});
+      // Off-glass dressing and field rocks the live world holds (not in the closed stack) top up at
+      // low concurrency once the arrival settles, as before.
+      if (this._sectorArchetypeBank) {
+        const bank = this._sectorArchetypeBank;
+        Promise.resolve(pipelinePrecompile).catch(() => null).then(() => {
+          if (!rendererGenerationIsActive() || !state.world || state.world.currentSectorId !== exactSectorId) return;
+          bank.prepareSectorCast({ sectorId: exactSectorId, state, pinActive: true, concurrency: 2 }).catch(() => {});
+        });
+      }
+      this._publishAssetResidencyDiagnosticsDeferred();
     };
     onBus('sector:enter', payload => onSectorEntered(payload));
     onBus('swarm:arenaEntered', payload => onSectorEntered({
@@ -32089,8 +31045,6 @@ export const render = {
       }
     }
     for (const _ of kickDecodeRunwayAssetsSteps(this, presentationList)) yield;
-    updatePredictedSectorPrewarmSteps
-      && (yield* updatePredictedSectorPrewarmSteps(this));
     yield;
     warmEncounterPendingDecode(this);
     warmPendingReinforcementsDecode(this);
@@ -32956,7 +31910,7 @@ export const render = {
           void compileFn(m, { debugBy: 'entity-mesh-mount' });
         }
       }
-      if (canRequestAuthoredUpgrade(e, this.state, this._authoredSectorPrewarmPendingId)) {
+      if (canRequestAuthoredUpgrade(e, this.state)) {
         queueOrRequestAuthoredUpgrade(this, e, m, this.state);
       }
       noteShadowMeshAdded(this, m);
@@ -33059,7 +32013,7 @@ export const render = {
     if (this.state.render && typeof this.state.render.compileObjectPipelines === 'function') {
       void this.state.render.compileObjectPipelines(m, { debugBy: 'entity-mesh-mount' });
     }
-    if (canRequestAuthoredUpgrade(e, this.state, this._authoredSectorPrewarmPendingId)) {
+    if (canRequestAuthoredUpgrade(e, this.state)) {
       queueOrRequestAuthoredUpgrade(this, e, m, this.state);
     }
     noteShadowMeshAdded(this, m);
@@ -33081,7 +32035,7 @@ export const render = {
     const waiting = (previousVisible || predecessorVisible) && !isFirstFlightProtectedEntity(entity)
       && (!packetCargo || !next?.userData?.authoredPendingFallbackDrawn)
       && (!next || hasUnresidentGeometry(next)
-        || canRequestAuthoredUpgrade(entity, this.state, this._authoredSectorPrewarmPendingId));
+        || canRequestAuthoredUpgrade(entity, this.state));
     const keepPredecessor = waiting && predecessorVisible
       && (!previousVisible || !rebuildBridgeDrawable(previous));
     if (keepPredecessor) {
@@ -40277,7 +39231,7 @@ export function firstFlightDeferredReleaseSimTime(state) {
 /**
  * Re-arm the first-flight publication release against the arrival clock.
  *
- * `prepareLiveSectorAfterJump` ends by re-applying the opening's two publication guards —
+ * `runArrivalMaterialization` ends by re-applying the opening's two publication guards —
  * `holdAuthoredUpgradeQueueForFirstFlight` (the authored upgrade queue refuses to schedule another
  * frame) and `freezeOpeningGraphPublication` (`commitAuthored*Boundary` awaits a gate). Both are
  * lifted only by the opening's one-shot latch, which `mode:changed -> 'loading'` arms and

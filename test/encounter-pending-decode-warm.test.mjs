@@ -46,12 +46,12 @@ test('encounter pending squads warm through the roster decode lane inside the de
     'no once-fired latch: every in-window poll re-posts so an eviction re-decodes');
 });
 
-test('the pending-squad warm runs on the residency poll beside sector prewarm', () => {
+test('the pending-squad warm runs on the residency poll', () => {
   // "Beside" means in the same warm block — the frame-pacing ladder interleaves `yield;`
   // statements between the calls, so a two-statement window (not adjacent lines) is the contract.
   assert.match(rendererSrc,
-    /updatePredictedSectorPrewarmSteps\s*&&\s*\(yield\*\s*updatePredictedSectorPrewarmSteps\(this\)\);\s*\r?\n\s*yield;\s*\r?\n\s*warmEncounterPendingDecode\(this\);/,
-    'warmEncounterPendingDecode must be wired beside updatePredictedSectorPrewarmSteps');
+    /kickDecodeRunwayAssetsSteps\(this, presentationList\)\)\s*yield;\s*\r?\n\s*yield;\s*\r?\n\s*warmEncounterPendingDecode\(this\);/,
+    'warmEncounterPendingDecode must be wired after the decode-runway kick');
 });
 
 test('non-wave ship runway polls carry a warm residency role so the decode survives byte pressure', () => {

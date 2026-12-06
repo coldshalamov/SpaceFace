@@ -1,11 +1,23 @@
-// Universal Sector Archetype Bank.
+// The sector loader (the one place a sector's closed cast is made resident).
 //
-// Coordinates closed-cast sector preloading and pinning so all unique models and canonical
-// textures for the active sector (peak Adventure sector static cast = 47.4 MB VRAM) stay
-// GPU-resident for the entire stay in that sector, while predicted jump destinations stream
-// only their delta ahead of arrival.
+// Sector travel runs through the jump machine, so adjacency is data and nothing is predicted:
+//   prefetchSector(id)  jump charge / recoverable death / continuous-crossing candidate: the
+//                       destination's sector and pack tiers (the mode tier is resident from
+//                       launch) decode at low concurrency, paced, under a lease owner.
+//   loadSector(id)      the tunnel and the arrival: joins what the prefetch started, repeats none
+//                       of it, settles when every file of the stack settled.
+//   releaseSector(id)   a lease owner lets go; the pin goes when no owner holds the sector, the
+//                       decoded files stay cached and evictable.
+//   isSectorReady(id)   files settled and the fenced touch draw of the arrival epoch is done.
+// A bounded LRU keyed on the sector-tier manifest id keeps recent destinations; it never evicts a
+// leased sector (the one the player stands in holds the 'arrival' lease).
+//
+// prepareSectorCast below is the launch warm's pinned closed-cast preload (the opening owns it).
 
-import { levelStackFor } from './contentManifest.js';
+import { levelStackFor, needSetFor } from './contentManifest.js';
+import { SECTORS } from '../data/sectors.js';
+import { pacedFrameSpend, PACED_FRAME_BUDGET_MS } from './decodeTaskBudget.js';
+import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
 import {
   WHOLE_SHIP_FILE_BY_DEF_ID,
   WHOLE_SHIP_FILE_BY_HOSTILE_ID,
@@ -167,6 +179,23 @@ function castKindOfRow(row) {
 }
 
 /**
+ * The cast items one level stack names, minus its mode tier (the mode tier is resident from
+ * launch). Pure: the manifest rows only, never the live world, so a load's file set is fixed the
+ * moment it starts and cannot grow while arrival materialization spawns.
+ */
+export function stackCastItems(stack) {
+  const byKey = new Map();
+  for (const level of stack || []) {
+    if (level.tier === 'mode') continue;
+    for (const row of level.rows) {
+      for (const file of row.files) addCastItem(byKey, file, castKindOfRow(row), row.family);
+    }
+  }
+  return [...byKey.values()]
+    .sort((a, b) => a.priority - b.priority || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+/**
  * The closed visual cast for `sectorId` (an Adventure sector) or a Swarm run (`options.isSurvival`
  * or `state.run.kind === 'survival'`): every file the manifest rows of that level stack name, plus
  * the live entities, dressing rows, field rocks and far actors the world holds. The static part is
@@ -269,11 +298,10 @@ export function createSectorArchetypeBank(options = {}) {
   const residentArchetypeKeys = new Set();
   const inFlightBySector = new Map(); // sectorId -> Promise
   let activeSectorId = null;
-  let predictedSectorId = null;
 
   function makeDefaultLoadItem(renderer, role) {
     if (!renderer || !renderer.domElement) return null;
-    return async (item, { sectorId }) => {
+    return async (item, { sectorId, owner = null, isActive = null }) => {
       const spec = resolveSectorCastItemLoadSpec(item);
       if (!spec) return null;
       return loadAuthoredPart(spec.url, {
@@ -282,6 +310,8 @@ export function createSectorArchetypeBank(options = {}) {
         optional: true,
         residencyRole: role,
         sectorId,
+        ...(owner ? { residencyOwner: owner } : null),
+        ...(typeof isActive === 'function' ? { isResidencyOwnerActive: isActive } : null),
       }).catch(() => null);
     };
   }
@@ -380,36 +410,334 @@ export function createSectorArchetypeBank(options = {}) {
     });
   }
 
-  /**
-   * Stream only the uncached delta for a predicted jump destination (jump-gate approach or
-   * jump:chargeStart). Uses lower background concurrency so live flight stays smooth.
-   */
-  async function preloadPredictedSectorDelta({
-    targetSectorId,
-    state,
-    loadItem,
-    concurrency = Math.max(2, Math.floor(defaultConcurrency() / 2)),
-    isAborted = null,
-  } = {}) {
-    const target = String(targetSectorId || '');
-    if (!target || target === activeSectorId) {
-      return { sectorId: target || null, skipped: true, reason: 'already-active' };
+  // -------------------------------------------------------------------------------------------
+  // THE SECTOR LOADER. One entry per destination, keyed on its sector-tier manifest id.
+  // -------------------------------------------------------------------------------------------
+  const FILE_BYTES_ESTIMATE = options.fileBytesEstimate || (1.3 * 1024 * 1024);
+  const getPresetId = typeof options.getPresetId === 'function' ? options.getPresetId : () => 'medium';
+  const isVeiled = typeof options.isVeiled === 'function' ? options.isVeiled : () => false;
+  const stackFor = typeof options.stackFor === 'function' ? options.stackFor : levelStackFor;
+  const neighborsOf = typeof options.neighborsOf === 'function'
+    ? options.neighborsOf
+    : (sid) => (SECTORS.find((row) => row.id === sid)?.neighbors || []);
+  const sectorLoads = new Map(); // sector-tier manifestId -> entry
+  const entryIdBySector = new Map(); // sectorId -> manifestId
+  const leaseSector = new Map(); // single-lease owner ('charge','crossing','recovery','arrival') -> sectorId
+  const warnedLoadFailures = new Set();
+  const modeBytesByPreset = new Map();
+  let ownerGeneration = 0;
+  const warn = typeof options.warn === 'function' ? options.warn : (...args) => { try { console.warn(...args); } catch (_) { /* diagnostics only */ } };
+
+  function loadStackFor(sid, { isSurvival = false, arenaId = null } = {}) {
+    const presetId = getPresetId();
+    return isSurvival
+      ? stackFor({ mode: 'swarm', arenaId: arenaId || sid, presetId })
+      : stackFor({ mode: 'adventure', sectorId: sid, presetId });
+  }
+
+  function entryForSector(sid, loadOptions = {}) {
+    const known = entryIdBySector.get(sid);
+    if (known && sectorLoads.has(known)) return sectorLoads.get(known);
+    const stack = loadStackFor(sid, loadOptions);
+    const sectorTier = stack.find((level) => level.tier === 'sector') || stack[stack.length - 1];
+    const manifestId = (sectorTier && sectorTier.manifestId) || `sector:${sid}`;
+    let entry = sectorLoads.get(manifestId);
+    if (!entry) {
+      const items = stackCastItems(stack);
+      entry = {
+        sectorId: sid,
+        manifestId,
+        manifestIds: Object.freeze(stack.filter((level) => level.tier !== 'mode').map((level) => level.manifestId)),
+        items,
+        bytes: items.length * FILE_BYTES_ESTIMATE,
+        leases: new Set(),
+        lastUsed: 0,
+        owner: Object.freeze({ type: 'asset-incoming-sector', sectorId: sid, generation: ++ownerGeneration }),
+        pinned: false,
+        run: null,
+        settled: false,
+        failed: 0,
+        unresolved: 0,
+        textures: [],
+        loadedKeys: new Set(),
+        touchEpoch: undefined,
+        arrivalEpoch: undefined,
+        survival: loadOptions.isSurvival === true,
+      };
+      sectorLoads.set(manifestId, entry);
     }
-    predictedSectorId = target;
-    return prepareSectorCast({
-      sectorId: target,
-      state,
-      loadItem,
-      concurrency,
-      isAborted: () => (typeof isAborted === 'function' && isAborted())
-        || predictedSectorId !== target
-        || activeSectorId === target,
-      pinActive: false,
+    entryIdBySector.set(sid, manifestId);
+    return entry;
+  }
+
+  let useClock = 0;
+  const touch = (entry) => { entry.lastUsed = ++useClock; };
+
+  function retireEntry(entry, reason) {
+    entry.leases.clear();
+    if (entry.pinned) {
+      entry.pinned = false;
+      unpinTextureBankSector(entry.sectorId);
+      if (residency && typeof residency.unpinSectorResidency === 'function') residency.unpinSectorResidency(entry.sectorId);
+    }
+    if (residency && typeof residency.releaseOwner === 'function') {
+      try { residency.releaseOwner(entry.owner, reason); } catch (_) { /* residency tears down on its own slices */ }
+    }
+  }
+
+  /** Evict least-recently-used unleased entries over budget: non-adjacent to the arrival sector first. */
+  function enforceLoaderBudget() {
+    const need = needSetFor(getPresetId());
+    const presetId = getPresetId();
+    if (!modeBytesByPreset.has(presetId)) {
+      modeBytesByPreset.set(presetId, (stackFor({ mode: 'adventure', presetId })[0]?.files.length || 0) * FILE_BYTES_ESTIMATE);
+    }
+    const modeBytes = modeBytesByPreset.get(presetId);
+    const capacity = Math.max(0, need.byteBudgetMB * 1024 * 1024 - modeBytes);
+    let total = 0;
+    for (const entry of sectorLoads.values()) total += entry.bytes;
+    if (total <= capacity) return 0;
+    const arrivalSector = leaseSector.get('arrival') || null;
+    const near = new Set(arrivalSector ? neighborsOf(arrivalSector) : []);
+    const candidates = [...sectorLoads.values()]
+      .filter((entry) => entry.leases.size === 0)
+      .sort((a, b) => (near.has(a.sectorId) ? 1 : 0) - (near.has(b.sectorId) ? 1 : 0) || a.lastUsed - b.lastUsed);
+    let evicted = 0;
+    for (const entry of candidates) {
+      if (total <= capacity) break;
+      total -= entry.bytes;
+      retireEntry(entry, 'sector-load-evicted');
+      sectorLoads.delete(entry.manifestId);
+      if (entryIdBySector.get(entry.sectorId) === entry.manifestId) entryIdBySector.delete(entry.sectorId);
+      evicted += 1;
+    }
+    return evicted;
+  }
+
+  function addLease(entry, owner) {
+    entry.leases.add(owner);
+    touch(entry);
+    if (!entry.pinned) {
+      entry.pinned = true;
+      if (residency && typeof residency.pinSectorResidency === 'function') residency.pinSectorResidency(entry.sectorId);
+    }
+  }
+
+  function dropLease(entry, owner) {
+    if (!entry.leases.delete(owner)) return false;
+    if (entry.leases.size === 0 && entry.pinned) {
+      // Pin goes; the decoded files stay cached and evictable (disposal is residency's own slices).
+      entry.pinned = false;
+      unpinTextureBankSector(entry.sectorId);
+      if (residency && typeof residency.unpinSectorResidency === 'function') residency.unpinSectorResidency(entry.sectorId);
+    }
+    return true;
+  }
+
+  function takeLease(owner, entry) {
+    const previousId = leaseSector.get(owner);
+    if (previousId && previousId !== entry.sectorId) {
+      const previous = sectorLoads.get(entryIdBySector.get(previousId));
+      if (previous) dropLease(previous, owner);
+    }
+    leaseSector.set(owner, entry.sectorId);
+    addLease(entry, owner);
+  }
+
+  async function pacedTurn() {
+    // Unveiled legs ride the shared per-frame wallet: a frame already spent parks this leg to the next
+    // background turn (bounded, so a permanently busy stretch cannot starve it). Under the veil the
+    // full wallet is the loader's.
+    if (isVeiled()) return;
+    for (let guard = 0; guard < 4 && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS; guard += 1) {
+      await new Promise((resolve) => postTaskAtBackgroundPriorityBounded(resolve));
+    }
+  }
+
+  function startRun(entry, { state = null, loadItem = null, concurrency = 2 } = {}) {
+    if (entry.run) return entry.run;
+    const pending = entry.items.filter((item) => !residentArchetypeKeys.has(item.key));
+    if (pending.length === 0) {
+      entry.settled = true;
+      return Promise.resolve(Object.freeze({ sectorId: entry.sectorId, requested: 0, completed: 0, failed: 0, aborted: false }));
+    }
+    entry.settled = false;
+    const effectiveLoadItem = typeof loadItem === 'function'
+      ? loadItem
+      : makeDefaultLoadItem(defaultRenderer, 'sector-prewarm');
+    const isActive = () => entry.leases.size > 0 && sectorLoads.get(entry.manifestId) === entry;
+    const chained = runBoundedParallel(pending, concurrency, async (item) => {
+      await pacedTurn();
+      if (!isActive()) return;
+      let result = null;
+      if (typeof effectiveLoadItem === 'function') {
+        result = await effectiveLoadItem(item, { sectorId: entry.sectorId, owner: entry.owner, isActive, state });
+      }
+      if (result === null) { entry.unresolved += 1; return; }
+      if (result) collectTexturesFromRecord(result, entry.textures);
+      entry.loadedKeys.add(item.key);
+      loadedKeysBySector.set(entry.sectorId, entry.loadedKeys);
+      residentArchetypeKeys.add(item.key);
+    }, () => !isActive()).then((outcome) => {
+      if (entry.run === chained) entry.run = null;
+      // Settled means the run reached its end, whether or not every file decoded: a file that cannot
+      // load keeps the procedural boundary and never holds the veil (logged once).
+      entry.settled = outcome.aborted !== true && isActive();
+      entry.failed += outcome.failed;
+      if ((outcome.failed > 0 || entry.unresolved > 0) && !warnedLoadFailures.has(entry.manifestId)) {
+        warnedLoadFailures.add(entry.manifestId);
+        warn(`[render] sector load ${entry.sectorId}: ${outcome.failed} failed, ${entry.unresolved} unresolved; keeping procedural bodies`);
+      }
+      return Object.freeze({
+        sectorId: entry.sectorId, requested: pending.length, completed: outcome.completed,
+        failed: outcome.failed, aborted: outcome.aborted,
+      });
+    });
+    entry.run = chained;
+    return chained;
+  }
+
+  function handleFor(entry, owner, run) {
+    return Object.freeze({
+      sectorId: entry.sectorId,
+      manifestIds: entry.manifestIds,
+      ready: run,
+      cancel: () => releaseSectorLease(entry.sectorId, owner),
     });
   }
 
-  function cancelPredictedPreload() {
-    predictedSectorId = null;
+  function releaseSectorLease(sectorId, owner) {
+    const sid = sectorId == null ? leaseSector.get(owner) : String(sectorId);
+    if (!sid) return false;
+    if (leaseSector.get(owner) === sid) leaseSector.delete(owner);
+    const id = entryIdBySector.get(sid);
+    const entry = id ? sectorLoads.get(id) : null;
+    if (!entry) return false;
+    const dropped = dropLease(entry, owner);
+    enforceLoaderBudget();
+    return dropped;
+  }
+
+  /**
+   * Start readying a destination at background concurrency (jump charge, recoverable death, a
+   * continuous-crossing candidate). Idempotent per sector: a second call joins the first. A second
+   * destination under the same single-lease owner releases the first one's lease (retarget).
+   */
+  function prefetchSector(sectorId, { owner = 'charge', state = null, loadItem = null, concurrency = 2, isSurvival = false, arenaId = null } = {}) {
+    const sid = String(sectorId || '');
+    if (!sid) return null;
+    const entry = entryForSector(sid, { isSurvival, arenaId });
+    takeLease(owner, entry);
+    const run = startRun(entry, { state, loadItem, concurrency });
+    enforceLoaderBudget();
+    return handleFor(entry, owner, run);
+  }
+
+  /** The tunnel and the arrival: joins an in-flight prefetch, repeats nothing it finished. */
+  function loadSector(sectorId, { owner = 'arrival', state = null, loadItem = null, concurrency = 2, isSurvival = false, arenaId = null } = {}) {
+    return prefetchSector(sectorId, { owner, state, loadItem, concurrency, isSurvival, arenaId });
+  }
+
+  /**
+   * The arrival conversion at sector:enter: the sector the player now stands in takes the
+   * 'arrival' lease (the previous arrival sector's lease goes), the charge/crossing/recovery leases
+   * naming it fold into it, and the canonical textures it decoded are pinned for the stay.
+   */
+  function beginArrival(sectorId, enterEpoch = null, loadOptions = {}) {
+    const sid = String(sectorId || '');
+    if (!sid) return null;
+    const entry = entryForSector(sid, loadOptions);
+    // A charge lease naming this sector folds into the arrival; a candidate or recovery lease for
+    // anywhere else is a plan the player did not take, and goes with this enter.
+    if (leaseSector.get('charge') === sid) { leaseSector.delete('charge'); dropLease(entry, 'charge'); }
+    for (const owner of ['crossing', 'recovery']) {
+      const heldId = leaseSector.get(owner);
+      if (!heldId) continue;
+      leaseSector.delete(owner);
+      const held = sectorLoads.get(entryIdBySector.get(heldId));
+      if (held && held !== entry) dropLease(held, owner);
+      else if (held) dropLease(held, owner);
+    }
+    takeLease('arrival', entry);
+    entry.arrivalEpoch = enterEpoch;
+    entry.touchEpoch = undefined;
+    activeSectorId = sid;
+    if (entry.textures.length > 0) pinTextureBankForSector(sid, entry.textures);
+    enforceLoaderBudget();
+    return entry;
+  }
+
+  /** The fenced touch draw of an arrival epoch ran: the one remaining GPU step. */
+  function noteTouchDraw(sectorId, enterEpoch = null) {
+    const id = entryIdBySector.get(String(sectorId || ''));
+    const entry = id ? sectorLoads.get(id) : null;
+    if (!entry || entry.arrivalEpoch !== enterEpoch) return false;
+    entry.touchEpoch = enterEpoch;
+    return true;
+  }
+
+  /** Every file of the stack settled (decoded, or counted failed). */
+  function isSectorLoaded(sectorId) {
+    const id = entryIdBySector.get(String(sectorId || ''));
+    const entry = id ? sectorLoads.get(id) : null;
+    return !!entry && entry.settled === true && entry.run === null;
+  }
+
+  /** Loaded, and the fenced touch draw of the current arrival epoch has run. */
+  function isSectorReady(sectorId) {
+    const id = entryIdBySector.get(String(sectorId || ''));
+    const entry = id ? sectorLoads.get(id) : null;
+    return !!entry && isSectorLoaded(sectorId)
+      && entry.arrivalEpoch !== undefined && entry.touchEpoch === entry.arrivalEpoch;
+  }
+
+  /**
+   * Drop an owner's lease. `sectorId` null releases whatever the owner holds (the jump abort carries no
+   * target). Decoded files stay cached; the pin goes only when no owner holds the sector.
+   */
+  function releaseSector(sectorId, { owner = 'charge' } = {}) {
+    return releaseSectorLease(sectorId, owner);
+  }
+
+  /** Every lease goes (a new game or a loading reset); decoded files stay cached. */
+  function releaseAll(reason = 'sector-load-reset') {
+    for (const entry of sectorLoads.values()) {
+      entry.leases.clear();
+      if (entry.pinned) {
+        entry.pinned = false;
+        unpinTextureBankSector(entry.sectorId);
+        if (residency && typeof residency.unpinSectorResidency === 'function') residency.unpinSectorResidency(entry.sectorId);
+      }
+    }
+    leaseSector.clear();
+    return reason;
+  }
+
+  /** The renderer is torn down: retire every entry and its residency owner. */
+  function dispose(reason = 'renderer-destroyed') {
+    for (const entry of [...sectorLoads.values()]) retireEntry(entry, reason);
+    sectorLoads.clear();
+    entryIdBySector.clear();
+    leaseSector.clear();
+  }
+
+  /** The load requests ({ url, slot }) of a sector's stack, for callers that need the decoded records. */
+  function sectorLoadRequests(sectorId, loadOptions = {}) {
+    const sid = String(sectorId || '');
+    if (!sid) return [];
+    const entry = entryForSector(sid, loadOptions);
+    const out = [];
+    for (const item of entry.items) {
+      const spec = resolveSectorCastItemLoadSpec(item);
+      if (spec) out.push({ url: spec.url, slot: spec.slot });
+    }
+    return out;
+  }
+
+  function leaseTable() {
+    const out = {};
+    for (const [owner, sid] of leaseSector) out[owner] = sid;
+    return Object.freeze(out);
   }
 
   /**
@@ -445,7 +773,8 @@ export function createSectorArchetypeBank(options = {}) {
   function stats() {
     return Object.freeze({
       activeSectorId,
-      predictedSectorId,
+      loaderEntries: sectorLoads.size,
+      leases: leaseTable(),
       residentArchetypes: residentArchetypeKeys.size,
       trackedSectors: loadedKeysBySector.size,
       inFlightSectors: inFlightBySector.size,
@@ -454,11 +783,65 @@ export function createSectorArchetypeBank(options = {}) {
 
   return Object.freeze({
     prepareSectorCast,
-    preloadPredictedSectorDelta,
-    cancelPredictedPreload,
+    prefetchSector,
+    loadSector,
+    releaseSector,
+    beginArrival,
+    noteTouchDraw,
+    isSectorLoaded,
+    isSectorReady,
+    leaseTable,
+    releaseAll,
+    dispose,
+    sectorLoadRequests,
     releaseSectorPin,
     noteArchetypeEvicted,
     isSectorCastResident,
     stats,
+  });
+}
+
+/**
+ * The jump machine's triggers for the sector loader. Sector travel is data, never a prediction:
+ * each trigger leases the destination under its own owner. The charge window (about 3 s) is the
+ * lead time. The tunnel start joins the charge prefetch and must NOT arm the sector shell veil
+ * (that latch freezes the full-tick systems that carry the tunnel to sector:enter). The abort
+ * releases by owner, only the charge lease.
+ */
+export function wireSectorLoaderTriggers(onBus, getBank, state) {
+  const prefetchDestination = (sectorId, owner) => {
+    const bank = getBank();
+    const exact = sectorId == null ? null : String(sectorId);
+    if (!bank || !exact) return null;
+    return bank.prefetchSector(exact, { owner, state });
+  };
+  onBus('jump:chargeStart', ({ targetSectorId } = {}) => {
+    prefetchDestination(targetSectorId, 'charge');
+  }, { presentation: true });
+  onBus('jump:unfiledConfirmed', ({ returnSectorId } = {}) => {
+    prefetchDestination(returnSectorId, 'charge');
+  }, { presentation: true });
+  onBus('jump:start', ({ to } = {}) => {
+    const bank = getBank();
+    if (!bank) return;
+    const target = to != null ? String(to) : bank.leaseTable().charge;
+    if (target) bank.loadSector(target, { owner: 'charge', state });
+  });
+  // Free-flight membership latches a candidate MEMBERSHIP_DWELL_S before the continuous
+  // enterSector: that dwell is the crossing's lead. One crossing lease; a new candidate replaces it.
+  onBus('sector:membershipCandidate', ({ sectorId } = {}) => {
+    prefetchDestination(sectorId, 'crossing');
+  }, { presentation: true });
+  // A recoverable defeat fixes its recovery dock in the receipt while the after-action modal
+  // dwells: the destination loads through that window.
+  onBus('player:death', ({ recoverable, recovery } = {}) => {
+    const targetSectorId = recovery && recovery.sectorId;
+    if (recoverable !== true || targetSectorId == null) return;
+    if (String(targetSectorId) === String(state && state.world && state.world.currentSectorId || '')) return;
+    prefetchDestination(targetSectorId, 'recovery');
+  });
+  onBus('jump:chargeAbort', () => {
+    const bank = getBank();
+    if (bank) bank.releaseSector(null, { owner: 'charge' });
   });
 }

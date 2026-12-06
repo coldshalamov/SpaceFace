@@ -174,7 +174,7 @@ test('a sliced yield lets small items share a frame and always yields when force
 test('the live cook compiles its touch subjects as one cohort before drawing them', async () => {
   const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const start = renderer.indexOf('state.render.cookLiveSceneGpu = async');
-  const end = renderer.indexOf('state.render.prepareLiveSectorAfterJump = async', start);
+  const end = renderer.indexOf('state.render.runArrivalMaterialization = async', start);
   assert.ok(start >= 0 && end > start);
   const cook = renderer.slice(start, end);
   assert.match(cook,

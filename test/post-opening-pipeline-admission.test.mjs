@@ -374,7 +374,7 @@ test('admission queues compiles during loading and retries the starting sector a
   assert.match(renderer, /resumeAuthoredUpgradeQueueForLoadingHulls/);
   assert.match(renderer, /session-recook-hold-leftover-fx/);
   assert.match(renderer, /held-first-flight/);
-  assert.match(renderer, /prepareLiveSectorAfterJump/);
+  assert.match(renderer, /runArrivalMaterialization/);
   assert.match(renderer, /sectorShellAdmission/);
   assert.match(renderer, /firstFlightResidencyHoldUntil/);
   assert.match(renderer, /collectFirstFlightEffectRoots/);

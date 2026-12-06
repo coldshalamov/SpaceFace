@@ -10,7 +10,9 @@ import {
   diffSectorCastManifest,
   resolveSectorCastItemLoadSpec,
   sectorCastSummary,
+  stackCastItems,
 } from '../src/render/sectorArchetypeBank.js';
+import { levelStackFor } from '../src/render/contentManifest.js';
 import { createAssetResidencyRegistry } from '../src/render/assetResidency.js';
 
 test('collectSectorCastSpecs resolves complete closed cast across all 25 Adventure sectors', () => {
@@ -88,16 +90,20 @@ test('sectorArchetypeBank preloads in parallel, pins active sector against soft 
   const sweep = residency.releaseUnreferencedCacheOwners('mid-flight-check', { maxCacheOnlyBytes: 1024 });
   assert.equal(sweep.evicted.length, 0, 'pinned active-sector assets cannot evict mid-flight');
 
-  // Predictive delta to Ceres only loads archetypes not already resident from Helios!
+  // The jump-charge prefetch to Ceres (the sector loader: the sector and pack tiers of the closed
+  // stack, the mode tier is resident from launch) only loads archetypes not already resident from Helios.
   const heliosCount = loadedKeys.length;
   const ceresManifest = collectSectorCastSpecs(simCeres.state, 'sector_ceres_belt');
-  const expectedDelta = diffSectorCastManifest(ceresManifest, new Set(loadedKeys));
-  const deltaReceipt = await bank.preloadPredictedSectorDelta({
-    targetSectorId: 'sector_ceres_belt',
+  const expectedDelta = diffSectorCastManifest(
+    { items: stackCastItems(levelStackFor({ mode: 'adventure', sectorId: 'sector_ceres_belt' })) },
+    new Set(loadedKeys),
+  );
+  const deltaReceipt = await bank.prefetchSector('sector_ceres_belt', {
+    owner: 'charge',
     state: simCeres.state,
     loadItem,
     concurrency: 4,
-  });
+  }).ready;
   assert.equal(deltaReceipt.requested, expectedDelta.length, 'jump prewarm streams ONLY the uncached delta');
   assert.ok(deltaReceipt.requested < ceresManifest.items.length,
     'shared Helios/Ceres archetypes are skipped during Ceres jump delta');
@@ -105,6 +111,9 @@ test('sectorArchetypeBank preloads in parallel, pins active sector against soft 
 
   // Rotating out of Helios unpins Helios so departed-only assets become eligible for cross-sector LRU.
   bank.releaseSectorPin('sector_helios_prime');
+  // The charge lease still pins the destination; cancelling the jump drops it (files stay cached).
+  assert.deepEqual(residency.pinnedSectorIds(), ['sector_ceres_belt']);
+  bank.releaseSector(null, { owner: 'charge' });
   assert.deepEqual(residency.pinnedSectorIds(), []);
 
   // Verify real manifest items resolve cleanly to release GLB URLs and slots.

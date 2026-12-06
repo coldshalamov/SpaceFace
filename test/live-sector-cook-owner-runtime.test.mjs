@@ -77,9 +77,8 @@ function walk(node) {
       && source.slice(node.start, node.end).includes('admissionOptions.isActive(subject) !== true')) {
     ownerActiveAdmissionMatches.push(node);
   }
-  if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'prepareLiveSectorAfterJump') cookNode = node.right;
+  if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'runArrivalMaterialization') cookNode = node.right;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'pipelinePrecompile') pipelineNode = node.init;
-  if (node.type === 'VariableDeclarator' && node.id?.name === 'compileSectorPipelines') compileNode = node.init;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'captureLiveSectorCookStale') guardNode = node.init;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'prepareLiveSectorBeforeFlight') preflightNode = node.right;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'cookLiveSceneGpu') gpuNode = node.right;
@@ -115,7 +114,6 @@ if (enterNode?.type === 'Identifier' && enterNode.name === 'onSectorEntered' && 
 const enterCode = source.slice(enterNode.start, enterNode.end);
 const preflightCode = source.slice(preflightNode.start, preflightNode.end);
 const gpuCode = source.slice(gpuNode.start, gpuNode.end);
-const compileCode = source.slice(compileNode.start, compileNode.end);
 const guardCode = guardNode ? source.slice(guardNode.start, guardNode.end) : null;
 const openingCaptureCode = source.slice(openingCaptureNode.start, openingCaptureNode.end);
 const loadingCode = source.slice(loadingNode.start, loadingNode.end);
@@ -938,7 +936,7 @@ function fixture(providers = [], overrides = {}) {
     resolveWorldPresentationEntity: () => null, stormWarn: noop,
     warmAsteroidInstanceKeys: () => 0, collectAsteroidInstancePoolLeafResources: () => [],
     requestAuthoredUpgrade: async () => ({ status: 'no-authored-upgrade' }),
-    exactSectorId: 'ceres', sector: { id: 'ceres' }, continuous: false, enterEpoch: 7,
+    exactSectorId: 'ceres', sector: { id: 'ceres' }, continuous: false, enterEpoch: 7, arrivalLoad: null,
     // Ledger consults inside the cook's slice clocks: a never-spent wallet keeps
     // the fixture on the private-clock path it asserts (ordering, cancellation).
     notePacedFrameSpend: noop, pacedFrameSpend: () => 0, PACED_FRAME_BUDGET_MS: 8,
@@ -949,9 +947,9 @@ function fixture(providers = [], overrides = {}) {
   owner._admitAdventureFlightStock = evaluateRendererMethod('_admitAdventureFlightStock', owner, values);
   if (guardCode) values.captureLiveSectorCookStale = evaluate(guardCode, owner, values);
   const cook = evaluate(cookCode, owner, values);
-  state.render.prepareLiveSectorAfterJump = cook;
+  state.render.runArrivalMaterialization = cook;
   values.gpu = { software: false };
-  values.compileSectorPipelines = evaluate(compileCode, owner, values);
+  values.beginSectorArrivalLoad = () => null;
   return { state, owner, frames, marks, values, cook };
 }
 function* provider(log) {
@@ -1080,7 +1078,7 @@ test('actual complete renderer rechecks epoch after awaited GPU stage', async ()
 });
 test('actual pipeline expression prevents stale completion flags', async () => {
   const f = fixture(), pending = deferred();
-  f.values.compileSectorPipelines = (_sector, _epoch, receipt) => { f.owner._liveSectorCookGeneration++; if (receipt) receipt.generation = f.owner._liveSectorCookGeneration; return pending.promise; };
+  f.state.render.runArrivalMaterialization = (_sector, _epoch, receipt) => { f.owner._liveSectorCookGeneration++; if (receipt) receipt.generation = f.owner._liveSectorCookGeneration; return pending.promise; };
   const completion = evaluate(pipelineCode, f.owner, f.values);
   f.state.enterSerialSeq = f.state.world.enterSerial = 8;
   f.state.render.firstFlightResidencyHoldUntil = 99;
@@ -1091,7 +1089,7 @@ test('actual pipeline expression prevents stale completion flags', async () => {
 });
 test('actual pipeline captures entry before a provider synchronously starts restore', async () => {
   const f = fixture();
-  f.values.compileSectorPipelines = (_sector, _epoch, receipt) => {
+  f.state.render.runArrivalMaterialization = (_sector, _epoch, receipt) => {
     f.owner._liveSectorCookGeneration++;
     if (receipt) receipt.generation = f.owner._liveSectorCookGeneration;
     f.state.enterSerialSeq = f.state.world.enterSerial = 8;
@@ -1102,7 +1100,7 @@ test('actual pipeline captures entry before a provider synchronously starts rest
 });
 test('actual pipeline normal completion still releases admission', async () => {
   const f = fixture();
-  f.values.compileSectorPipelines = (_sector, _epoch, receipt) => { f.owner._liveSectorCookGeneration++; if (receipt) receipt.generation = f.owner._liveSectorCookGeneration; return Promise.resolve({ ok: true }); };
+  f.state.render.runArrivalMaterialization = (_sector, _epoch, receipt) => { f.owner._liveSectorCookGeneration++; if (receipt) receipt.generation = f.owner._liveSectorCookGeneration; return Promise.resolve({ ok: true }); };
   await evaluate(pipelineCode, f.owner, f.values);
   assert.equal(f.state.render.sectorShellAdmission, false);
   assert.equal(f.state.render.firstFlightResidencyHoldUntil, 12);
@@ -1117,7 +1115,7 @@ test('worker sector serial survives event replay until its current cook settles'
   f.state.timeScale = 0; f.state.ui = { screenStack: [] };
   // The main mirror begins without a serial; the worker's current snapshot owns it.
   delete f.state.world.enterSerial;
-  f.values.compileSectorPipelines = (_sector, _epoch, receipt) => {
+  f.state.render.runArrivalMaterialization = (_sector, _epoch, receipt) => {
     f.owner._liveSectorCookGeneration++;
     receipt.generation = f.owner._liveSectorCookGeneration;
     return pending.promise;
@@ -1182,7 +1180,7 @@ test('New Game replacement uses existing monotonically advanced world serial', a
 });
 test('actual pipeline honors renderer reinitialization without a new cook', async () => {
   const f = fixture(), pending = deferred();
-  f.values.compileSectorPipelines = (_sector, _epoch, receipt) => { f.owner._liveSectorCookGeneration++; if (receipt) receipt.generation = f.owner._liveSectorCookGeneration; return pending.promise; };
+  f.state.render.runArrivalMaterialization = (_sector, _epoch, receipt) => { f.owner._liveSectorCookGeneration++; if (receipt) receipt.generation = f.owner._liveSectorCookGeneration; return pending.promise; };
   const completion = evaluate(pipelineCode, f.owner, f.values);
   f.owner._rendererGeneration++;
   pending.resolve({ ok: true });
@@ -1312,7 +1310,7 @@ test('actual restore entry stops old jump without publishing against the replace
 
 test('actual restore plus keep-GPU preserves replacement hold from old pipeline', async () => {
   const f = fixture(), restore = realRestoreFixture(f), pending = deferred();
-  f.values.compileSectorPipelines = (_sector, _epoch, receipt) => { f.owner._liveSectorCookGeneration++; if (receipt) receipt.generation = f.owner._liveSectorCookGeneration; return pending.promise; };
+  f.state.render.runArrivalMaterialization = (_sector, _epoch, receipt) => { f.owner._liveSectorCookGeneration++; if (receipt) receipt.generation = f.owner._liveSectorCookGeneration; return pending.promise; };
   const pipeline = evaluate(pipelineCode, f.owner, f.values);
   const restoring = restore.owner._restoreAsync({}, 'latest');
   f.state.mode = 'loading';
@@ -1335,7 +1333,7 @@ test('actual restore plus keep-GPU preserves replacement hold from old pipeline'
 test('actual provider-triggered restore cannot be adopted by the pipeline finalizer', async () => {
   const f = fixture(), restore = realRestoreFixture(f);
   f.owner._simHelpers.sectorCookProviders = [() => restore.owner._openRestoreSession({}, 'latest', {})];
-  f.values.compileSectorPipelines = (sector, epoch, receipt) => f.cook(sector, epoch, receipt);
+  f.state.render.runArrivalMaterialization = (sector, epoch, receipt) => f.cook(sector, epoch, receipt);
   const pipeline = evaluate(pipelineCode, f.owner, f.values);
   assert.equal(f.state.world.enterSerial, 8);
   await flush(pipeline, f.frames);
@@ -2007,7 +2005,7 @@ for(const stage of ['gpu','preflight','pipeline']) test('state identity replacem
   run=f.preflight();
   await nextTurn();
  }else{
-  f.values.compileSectorPipelines=()=>pending.promise;
+  f.state.render.runArrivalMaterialization=()=>pending.promise;
   run=evaluate(pipelineCode,f.owner,f.values);
  }
  f.owner.state={...f.state};
