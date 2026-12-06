@@ -4336,6 +4336,65 @@
      "status": "building"
     },
     "reason": "Claude builder launched 17:00 (SCREENS free after the HUD binder)."
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.title-dwell-runner",
+    "fields": {
+     "status": "landed",
+     "landedIn": "c147d9fb743 69e7ed635ce f0e76d884e8 3322ac838ba"
+    },
+    "reason": "T4 number in (lane 2, 1 boot each): Swarm Play-to-flight 34.0 s -> 27.6 s. The worst first-5-s flight frame rose 150 -> 617 ms (compile landing after the veil); lane 2 re-measures on aa0c8fd1e95 now that the startup timers that lifted the veil early are deleted."
+   },
+   {
+    "op": "edit",
+    "id": "engine.dev-flag-build-time",
+    "fields": {
+     "status": "landed",
+     "landedIn": "aa0c8fd1e95"
+    },
+    "reason": "zcode 17.6 min: player build stubs devMode.js to SF_DEV=false and folds the gate sites; sandbox and physics-venue chunks 2 -> 0, ~110 KB less JS; 7 transform tests."
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.in-text-entry",
+    "fields": {
+     "status": "landed",
+     "landedIn": "9d38ddd1606"
+    },
+    "reason": "Claude builder: 13 private typing checks -> src/input/textEntry.js (autoTargetAssist, replay, field build included); check:sim exact; 76/76 on the input files."
+   },
+   {
+    "op": "edit",
+    "id": "engine.boot-chunk-split",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "Claude builder launched 17:15 (P1 title time; brief by neon2)."
+   },
+   {
+    "op": "edit",
+    "id": "content.pack-enemy-accessor",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "zcode FH1-PACK-ENEMY-ACCESSOR started 16:57."
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.save-continue-nowait",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "neon1 FH1-SAVE-CONTINUE-NOWAIT queued behind its brief run."
+   },
+   {
+    "op": "edit",
+    "id": "engine.del-dead-modules",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "lane 2 (Devin VM) order 17:10 from lead/next-batch aa0c8fd1e95; files disjoint from the Adventure builder."
    }
   ]
  }
