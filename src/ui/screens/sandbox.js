@@ -6,7 +6,8 @@
 // src/ui/sandbox/sandboxSetup.js for the contract and writer order.
 //
 // Three production guards (root AGENTS.md §6 one game path): (1) IS_DEV folds false at build time so
-// the module is dead-code-eliminated, (2) the main-menu button is IS_DEV-gated, (3) mount() bails
+// the module is dead-code-eliminated, (2) uiRoot.js registers the screen only in a dev build (and
+// the title row that opens it shows only when devSurfacesOpen asks — devMode.js), (3) mount() bails
 // if IS_DEV is false. Gameplay itself never forks.
 
 import { IS_DEV } from '../../core/devMode.js';
