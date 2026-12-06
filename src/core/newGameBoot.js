@@ -378,13 +378,6 @@ export async function runNewGameSimBoot({
         'The dynamic physics backend did not initialize.');
     }
   }
-  // Swarm writes its own run records; the warm would re-adopt the native world before the worker
-  // has installed the scored arena. First autosave must not pay the cold physics export in flight
-  // (R27); the other readers are warm enough.
-  const saveSystem = registry.get('save');
-  if (!swarmBoot && saveSystem && typeof saveSystem.warmPhysicsCapture === 'function') {
-    saveSystem.warmPhysicsCapture();
-  }
   if (opts.name) state.player.name = opts.name;
   if (opts.difficulty) state.settings.gameplay.difficulty = opts.difficulty;
   return { ok: true };

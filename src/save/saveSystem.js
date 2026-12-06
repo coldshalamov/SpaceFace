@@ -19,7 +19,7 @@ import {
   slotMetaBeats,
   slotMetaScore,
 } from './saveSlotIdentity.js';
-import { validateNativeAttestationTables, compactNativeAttestationTables } from './nativeAttestationTables.js';
+import { validatePhysicsSavePayload } from './physicsSaveValidation.js';
 import { readOrchardSaveSection, orchardHistoryFitsTick } from '../data/anvilOrchard.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { configureRacingCorridorSession } from '../world/racingCorridor.js';
@@ -1224,28 +1224,16 @@ export const save = {
     ];
   },
 
-  /** Build the `data` payload (plain JSON, deps-first key order). No mesh/THREE/Map/fn/Infinity. */
+  /**
+   * The physics section: the owner's body records (schema 5) plus entity-side recoil. A pure read of
+   * tables the owner already keeps, so it costs about a millisecond and the same on every save (R27).
+   */
   _serializeNativePhysics() {
-    const liveQuickCapture = this._activePacedSave?.liveQuickCapture;
-    const timings = liveQuickCapture?.serializerTimings;
-    let started = timings ? workNowMs() : 0;
-    // Live Quick preserves the active solver and its transient workspace. Direct
-    // serialization retains the historical canonical replay boundary.
-    const nativePhysics = liveQuickCapture
-      ? this._callSerialize('physics', { canonicalize: false })
-      : this._callSerialize('physics');
-    if (timings) {
-      const ended = workNowMs();
-      timings.push({ key: 'physics.export', ms: ended - started });
-      started = ended;
-    }
-    if (nativePhysics == null) return nativePhysics;
-    // Physics can retain entity-side anchored recoil when no native snapshot is admissible.
-    if (Object.keys(nativePhysics).length === 1 && Object.hasOwn(nativePhysics, 'anchoredRecoil')) return nativePhysics;
-    const compact = compactNativeAttestationTables(nativePhysics);
-    if (timings) timings.push({ key: 'physics.compactAttestations', ms: workNowMs() - started });
-    if (!compact) throw new Error('native_attestation_encode_failed');
-    return compact;
+    const timings = this._activePacedSave?.liveQuickCapture?.serializerTimings;
+    const started = timings ? workNowMs() : 0;
+    const physics = this._callSerialize('physics');
+    if (timings) timings.push({ key: 'physics.export', ms: workNowMs() - started });
+    return physics;
   },
 
   serializeData() {
@@ -4365,22 +4353,6 @@ export const save = {
       playtimeS: Math.floor(this.state.meta.playtimeS || 0),
       slot: AUTOSAVE_SLOT,
     };
-  },
-
-  /**
-   * The one named boot step: run only the physics reader's export (same call the autosave's
-   * physics reader makes, canonicalize on) under the loading veil and retain nothing.
-   * First autosave must not pay the cold physics export in flight (R27); the other readers are
-   * warm enough. Loading-only; a no-op when no physics backend is registered.
-   */
-  warmPhysicsCapture() {
-    if (!this.state || this.state.mode !== 'loading' || !this._hasPlayerEntity()) return false;
-    if (!this.registry?.get?.('physics')) return false;
-    try { this._serializeNativePhysics(); } catch (error) {
-      console.warn('[save] physics capture warm failed', error);
-      return false;
-    }
-    return true;
   },
 
   _captureAutosaveSlice(job, capture) {
@@ -8095,7 +8067,6 @@ export const save = {
           }),
         });
       }
-      this.warmPhysicsCapture();
       if (finalizeLoadedGame) {
         let finalizerResult;
         try {
@@ -9380,11 +9351,11 @@ function importLimitFailure(reason, limit, actual) {
  */
 export function preflightSaveImport(value, options = SAVE_IMPORT_LIMITS) {
   const dataDescriptor = value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, 'data') : null;
-  if (dataDescriptor && !('value' in dataDescriptor)) return { ok: false, reason: 'native_attestation_accessor' };
+  if (dataDescriptor && !('value' in dataDescriptor)) return { ok: false, reason: 'physics_save_accessor' };
   const dataValue = dataDescriptor && dataDescriptor.value;
   const physicsDescriptor = dataValue && typeof dataValue === 'object' ? Object.getOwnPropertyDescriptor(dataValue, 'physics') : null;
-  if (physicsDescriptor && !('value' in physicsDescriptor)) return { ok: false, reason: 'native_attestation_accessor' };
-  const nativeVerdict = validateNativeAttestationTables(physicsDescriptor && physicsDescriptor.value);
+  if (physicsDescriptor && !('value' in physicsDescriptor)) return { ok: false, reason: 'physics_save_accessor' };
+  const nativeVerdict = validatePhysicsSavePayload(physicsDescriptor && physicsDescriptor.value);
   if (!nativeVerdict.ok) return nativeVerdict;
 
   const source = options && typeof options === 'object' ? options : SAVE_IMPORT_LIMITS;

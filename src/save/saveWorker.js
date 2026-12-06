@@ -1,4 +1,4 @@
-import { validateNativeAttestationTables } from './nativeAttestationTables.js';
+import { validatePhysicsSavePayload } from './physicsSaveValidation.js';
 import { fnv1a } from './checksum.js';
 import { isSafeSlotThumbnail } from './slotStill.js';
 
@@ -252,11 +252,11 @@ const PREFLIGHT_MAX_COLLECTION_ITEMS = 50_000;
 const PREFLIGHT_MAX_PERSISTENT_ENTITIES = 2_048;
 export function preflightSaveImport(value) {
   const dataDescriptor = value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, 'data') : null;
-  if (dataDescriptor && !('value' in dataDescriptor)) return { ok: false, reason: 'native_attestation_accessor' };
+  if (dataDescriptor && !('value' in dataDescriptor)) return { ok: false, reason: 'physics_save_accessor' };
   const dataValue = dataDescriptor && dataDescriptor.value;
   const physicsDescriptor = dataValue && typeof dataValue === 'object' ? Object.getOwnPropertyDescriptor(dataValue, 'physics') : null;
-  if (physicsDescriptor && !('value' in physicsDescriptor)) return { ok: false, reason: 'native_attestation_accessor' };
-  const nativeVerdict = validateNativeAttestationTables(physicsDescriptor && physicsDescriptor.value);
+  if (physicsDescriptor && !('value' in physicsDescriptor)) return { ok: false, reason: 'physics_save_accessor' };
+  const nativeVerdict = validatePhysicsSavePayload(physicsDescriptor && physicsDescriptor.value);
   if (!nativeVerdict.ok) return nativeVerdict;
 
   const persistent = value && typeof value === 'object'
@@ -574,116 +574,85 @@ export function cardEnvFromEnvelope(env) {
 // intentionally self-contained: Function#toString output is not closure-safe after minification.
 export const SAVE_WORKER_SOURCE = String.raw`
 'use strict';
-function validateNativeAttestationTables(payload, validateLegacy = false) {
-  const fail = reason => ({ ok: false, reason: 'native_attestation_' + reason });
+function validatePhysicsSavePayload(payload) {
+  const fail = reason => ({ ok: false, reason: 'physics_save_' + reason });
   const own = (o, k) => Object.getOwnPropertyDescriptor(o, k);
   if (payload == null) return { ok: true, legacy: true };
   if (typeof payload !== 'object' || Array.isArray(payload)) return fail('shape');
-  const schema = own(payload, 'schema');
-  if (schema && !('value' in schema)) return fail('accessor');
-  if (schema?.value !== 4) {
-    if (own(payload, 'attestations')) return fail('mixed_format');
-    if (!validateLegacy) return { ok: true, legacy: true };
+  const schemaDescriptor = own(payload, 'schema');
+  if (schemaDescriptor && !('value' in schemaDescriptor)) return fail('accessor');
+  const schema = schemaDescriptor ? schemaDescriptor.value : undefined;
+  if (schema !== 4 && own(payload, 'attestations')) return fail('mixed_format');
+  const MAX_NODES = 200000, MAX_CHARS = 12 * 1024 * 1024, MAX_BODIES = 2048;
+  let nodes = 0, chars = 0;
+  const active = new Set();
+  function visit(v, depth) {
+    if (++nodes > MAX_NODES) throw Error('nodes');
+    if (depth > 62) throw Error('depth');
+    if (v === null || typeof v === 'boolean') return;
+    if (typeof v === 'string') { chars += v.length; if (chars > MAX_CHARS) throw Error('bytes'); return; }
+    if (typeof v === 'number') { if (!Number.isFinite(v)) throw Error('type'); return; }
+    if (typeof v !== 'object') throw Error('type');
+    if (active.has(v)) throw Error('cycle');
+    const array = Array.isArray(v), proto = Object.getPrototypeOf(v);
+    if (array ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) throw Error('prototype');
+    const keys = Reflect.ownKeys(v);
+    if (keys.some(k => typeof k !== 'string')) throw Error('symbol');
+    if (array ? (v.length > 50000 || keys.length !== v.length + 1) : keys.length > 50000) throw Error('collection');
+    active.add(v);
+    for (const k of keys) {
+      if (array && k === 'length') continue;
+      const d = own(v, k);
+      if (!d || !('value' in d) || !d.enumerable || k === '__proto__' || k === 'constructor' || k === 'prototype') throw Error('descriptor');
+      if (!array) chars += k.length;
+      visit(d.value, depth + 1);
+    }
+    active.delete(v);
   }
-  const MAX_NODES = 200000, MAX_BYTES = 12 * 1024 * 1024;
-  function stringBytes(s) {
-    let n = 2;
-    for (let i = 0; i < s.length; i++) {
-      const c = s.charCodeAt(i);
-      if (c === 34 || c === 92 || c === 8 || c === 9 || c === 10 || c === 12 || c === 13) n += 2;
-      else if (c < 32) n += 6;
-      else if (c < 128) n++;
-      else if (c < 2048) n += 2;
-      else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length && s.charCodeAt(i + 1) >= 0xdc00 && s.charCodeAt(i + 1) <= 0xdfff) { n += 4; i++; }
-      else if (c >= 0xd800 && c <= 0xdfff) n += 6;
-      else n += 3;
-      if (n > MAX_BYTES) throw Error('bytes');
+  try { visit(payload, 0); } catch (error) { return fail(error.message || 'invalid'); }
+  if (schema !== 5) {
+    if (schema === 3 || schema === 4) {
+      const bodies = payload.bodies;
+      if (bodies != null && (typeof bodies !== 'object' || Array.isArray(bodies) || Object.keys(bodies).length > MAX_BODIES)) return fail('count');
     }
-    return n;
+    return { ok: true, legacy: true };
   }
-  function measure(root) {
-    const active = new Set(); let nodes = 0, bytes = 0, maxDepth = 0;
-    function visit(v, depth) {
-      if (++nodes > MAX_NODES) throw Error('nodes');
-      if (depth > 62) throw Error('depth');
-      maxDepth = Math.max(depth, maxDepth);
-      if (v === null) bytes += 4;
-      else if (typeof v === 'string') bytes += stringBytes(v);
-      else if (typeof v === 'boolean') bytes += v ? 4 : 5;
-      else if (typeof v === 'number' && Number.isFinite(v)) bytes += String(Object.is(v, -0) ? 0 : v).length;
-      else if (typeof v === 'object') {
-        if (active.has(v)) throw Error('cycle');
-        const array = Array.isArray(v), proto = Object.getPrototypeOf(v);
-        if (array ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) throw Error('prototype');
-        const keys = Reflect.ownKeys(v);
-        if (keys.some(k => typeof k !== 'string')) throw Error('symbol');
-        const entries = [];
-        if (array) {
-          if (v.length > 50000 || keys.length !== v.length + 1) throw Error('collection');
-          for (let i = 0; i < v.length; i++) { const d = own(v, String(i)); if (!d || !('value' in d) || !d.enumerable) throw Error('descriptor'); entries.push(d.value); }
-        } else {
-          if (keys.length > 50000) throw Error('collection');
-          for (const k of keys) { const d = own(v, k); if (!d || !('value' in d) || !d.enumerable || k === '__proto__' || k === 'constructor' || k === 'prototype') throw Error('descriptor'); entries.push([k, d.value]); }
-        }
-        active.add(v); bytes += 2 + Math.max(0, entries.length - 1);
-        for (const entry of entries) { if (array) visit(entry, depth + 1); else { bytes += stringBytes(entry[0]) + 1; visit(entry[1], depth + 1); } if (bytes > MAX_BYTES) throw Error('bytes'); }
-        active.delete(v);
-      } else throw Error('type');
-      if (bytes > MAX_BYTES) throw Error('bytes');
+  const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const num = v => typeof v === 'number' && Number.isFinite(v);
+  const nat = v => Number.isSafeInteger(v) && v >= 0;
+  const only = (o, allowed) => Object.keys(o).every(k => allowed.includes(k));
+  if (!only(payload, ['schema', 'backend', 'tick', 'accumulator', 'frameOrigin', 'frameOriginSeq', 'bodyOrder', 'bodies', 'anchoredRecoil', 'coreFlightAttitude'])) return fail('shape');
+  if (payload.backend !== 'rapier-dynamic' || !nat(payload.tick) || !num(payload.accumulator) || payload.accumulator < 0
+    || !nat(payload.frameOriginSeq) || !isObject(payload.frameOrigin) || !num(payload.frameOrigin.x) || !num(payload.frameOrigin.z)) return fail('header');
+  const order = payload.bodyOrder, bodies = payload.bodies;
+  if (!Array.isArray(order) || !isObject(bodies)) return fail('shape');
+  if (order.length > MAX_BODIES || Object.keys(bodies).length !== order.length || new Set(order).size !== order.length) return fail('count');
+  const allowed = ['x', 'z', 'vx', 'vz', 'yaw', 'wy', 'sleeping', 'sleepAllowed', 'sourceLife', 'isPlayer', 'massScale', 'inertiaScale', 'tumble', 'contactEpisode', 'floor'];
+  for (const id of order) {
+    const d = typeof id === 'string' ? own(bodies, id) : null;
+    if (!d) return fail('body_order');
+    const row = d.value;
+    if (!isObject(row) || !only(row, allowed)) return fail('body_shape');
+    if (!['x', 'z', 'vx', 'vz', 'yaw', 'wy'].every(k => num(row[k])) || typeof row.sleeping !== 'boolean') return fail('body_state');
+    if (!(row.sleepAllowed === null || typeof row.sleepAllowed === 'boolean')) return fail('body_state');
+    if (!(row.sourceLife === null || nat(row.sourceLife))) return fail('body_state');
+    if (row.isPlayer !== undefined && row.isPlayer !== true) return fail('body_state');
+    if (row.tumble !== undefined && row.tumble !== true) return fail('body_state');
+    for (const k of ['massScale', 'inertiaScale']) if (row[k] !== undefined && !(num(row[k]) && row[k] > 0)) return fail('body_state');
+    const c = row.contactEpisode;
+    if (c !== undefined) {
+      if (!isObject(c) || !only(c, ['lastTick', 'cumulativeDeltaV', 'impulseAgeTicks'])
+        || !(c.lastTick === null || nat(c.lastTick)) || !num(c.cumulativeDeltaV) || c.cumulativeDeltaV < 0
+        || (c.impulseAgeTicks !== undefined && !nat(c.impulseAgeTicks))) return fail('contact_episode');
     }
-    visit(root, 0); return { nodes, bytes, maxDepth };
+    const f = row.floor;
+    if (f !== undefined) {
+      if (!isObject(f) || !only(f, ['y', 'vy', 'q', 'w']) || !num(f.y) || !num(f.vy)
+        || !Array.isArray(f.q) || f.q.length !== 4 || !f.q.every(num)
+        || !Array.isArray(f.w) || f.w.length !== 3 || !f.w.every(num)) return fail('floor');
+    }
   }
-  try {
-    const compact = measure(payload);
-    if (schema?.value !== 4) return { ok: true, legacy: true, expandedNodes: compact.nodes, expandedBytes: compact.bytes };
-    const tables = payload.attestations, bodies = payload.bodies;
-    if (!tables || Array.isArray(tables) || Object.keys(tables).sort().join(',') !== 'contracts,native,schema' || tables.schema !== 1
-      || !Array.isArray(tables.contracts) || !Array.isArray(tables.native)
-      || !bodies || Array.isArray(bodies)) return fail('shape');
-    const ids = Object.keys(bodies);
-    if (ids.length > 2048 || tables.contracts.length > ids.length || tables.native.length > ids.length) return fail('count');
-    const order = payload.bodyOrder;
-    if (!Array.isArray(order) || order.length !== ids.length || new Set(order).size !== ids.length || order.some(id => typeof id !== 'string' || !own(bodies, id))) return fail('body_order');
-    const allowed = 'bodyResponseInertiaScale,bodyResponseMassScale,contactEpisode,contractRef,createdCanSleep,effectiveInertiaY,effectiveMass,forcesDirty,handle,identity,nativeRef,sleepAllowed,sourceLife,state,tumbleMaterial';
-    const used = [new Set(), new Set()];
-    const base = { ...payload, bodies: {} }; delete base.attestations;
-    let expanded = measure(base);
-    // Replace the empty bodies object's two braces with the equivalent per-body members.
-    for (let index = 0; index < order.length; index++) {
-      const id = order[index], row = bodies[id];
-      if (!row || Array.isArray(row) || Object.keys(row).sort().join(',') !== allowed) return fail('body_shape');
-      const refs = [row.contractRef, row.nativeRef], lists = [tables.contracts, tables.native];
-      for (let k = 0; k < 2; k++) {
-        const ref = refs[k];
-        if (!Number.isSafeInteger(ref) || ref < 0 || ref >= lists[k].length) return fail('reference');
-        if (!used[k].has(ref)) { if (ref !== used[k].size) return fail('reference_order'); used[k].add(ref); }
-      }
-      const material = {};
-      for (const key of Object.keys(row)) {
-        if (key === 'contractRef') material.contract = tables.contracts[row.contractRef];
-        else if (key === 'nativeRef') material.native = tables.native[row.nativeRef];
-        else material[key] = row[key];
-      }
-      const cost = measure(material);
-      if (cost.maxDepth + 2 > 62) return fail('depth');
-      expanded.nodes += cost.nodes; expanded.bytes += stringBytes(id) + 1 + cost.bytes + (index ? 1 : 0);
-      if (expanded.nodes > MAX_NODES) return fail('expanded_nodes');
-      if (expanded.bytes > MAX_BYTES) return fail('expanded_bytes');
-    }
-    for (const [i, list] of [tables.contracts, tables.native].entries()) {
-      if (used[i].size !== list.length) return fail('unused');
-      const seen = new Set();
-      for (const row of list) {
-        if (!row || typeof row !== 'object' || Array.isArray(row)) return fail('table_shape');
-        const expected = i === 0 ? 'canSleep,collisionGroups,manifest,material,proportions,proxyScale,spec' : 'angularDamping,centerOfMass,colliders,enabled,inertia,inverseMass,linearDamping,mass,type';
-        if (Object.keys(row).sort().join(',') !== expected) return fail('table_shape');
-        if (i === 1 && (!['angularDamping','linearDamping','mass','type'].every(k => Number.isFinite(row[k])) || typeof row.enabled !== 'boolean' || !Array.isArray(row.colliders))) return fail('table_type');
-        if (i === 0 && (typeof row.canSleep !== 'boolean' || !Number.isSafeInteger(row.collisionGroups) || !row.spec || typeof row.spec !== 'object')) return fail('table_type');
-        const key = JSON.stringify(row); if (seen.has(key)) return fail('duplicate'); seen.add(key);
-      }
-    }
-    return { ok: true, legacy: false, compactNodes: compact.nodes, expandedNodes: expanded.nodes, expandedBytes: expanded.bytes };
-  } catch (error) { return fail(error.message || 'invalid'); }
+  return { ok: true, legacy: false };
 }
 
 function fnv1a(value) {
@@ -888,11 +857,11 @@ var PREFLIGHT_MAX_PERSISTENT_ENTITIES = 2048;
 // Import-free twin of saveSystem's preflightSaveImport — identical limits, reasons, and order.
 function preflightSaveImport(value) {
   const dataDescriptor = value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, 'data') : null;
-  if (dataDescriptor && !('value' in dataDescriptor)) return { ok: false, reason: 'native_attestation_accessor' };
+  if (dataDescriptor && !('value' in dataDescriptor)) return { ok: false, reason: 'physics_save_accessor' };
   const dataValue = dataDescriptor && dataDescriptor.value;
   const physicsDescriptor = dataValue && typeof dataValue === 'object' ? Object.getOwnPropertyDescriptor(dataValue, 'physics') : null;
-  if (physicsDescriptor && !('value' in physicsDescriptor)) return { ok: false, reason: 'native_attestation_accessor' };
-  const nativeVerdict = validateNativeAttestationTables(physicsDescriptor && physicsDescriptor.value);
+  if (physicsDescriptor && !('value' in physicsDescriptor)) return { ok: false, reason: 'physics_save_accessor' };
+  const nativeVerdict = validatePhysicsSavePayload(physicsDescriptor && physicsDescriptor.value);
   if (!nativeVerdict.ok) return nativeVerdict;
 
   var persistent = value && typeof value === 'object'

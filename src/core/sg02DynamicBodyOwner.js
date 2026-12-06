@@ -1,10 +1,10 @@
-import { expandNativeAttestationTables, validateNativeAttestationTables } from '../save/nativeAttestationTables.js';
+import { validatePhysicsSavePayload } from '../save/physicsSaveValidation.js';
 import { consumeSaucerVelocity } from './physicsAuthority.js';
 import { planarProxyPrismHalfHeight, planarProxyObbHalfHeight } from './planarProxyGeometry.js';
 import { mergeConvexPlanarFan } from './convexPlanarFan.js';
 export { planarProxyPrismHalfHeight, planarProxyObbHalfHeight } from './planarProxyGeometry.js';
 // SG-02 dynamic body owner.
-import { claimsOrchardFrame, claimsOrchardPod, prepareOrchardFrameConstruction, initializeOrchardFrame, retainConstructedOrchardFrame, readOrchardFramePose, orchardFrameSnapshotReady, retainAdoptedOrchardFrame, prepareOrchardFrameTransfer, orchardFrameRootMatches, orchardConstructionCurrent, orchardFrameSpines, registerOrchardOwner, resetOrchardOwnerWorld, retireOrchardOwner, orchardOwnerAvailable, requestOrchardMotion, beginOrchardOwnerStep, orchardStepCurrent, finishOrchardOwnerStep, cancelOrchardOwnerStep, publishOrchardCompletedContacts, orchardNativeExportReady, publishOrchardPoseReceipts, detachOrchardFrame, prepareOrchardResidencyRetirement, retainOrchardResidentPod, permitOrchardNativeSolve, orchardNativeMutationReady, recoverOrchardFrame, permitOrchardConstructionRehomes, queryOrchardPodCavity, prepareOrchardPodInsertion, cancelOrchardPodInsertion, prepareOrchardPodFill, requestOrchardFiniteRelease, requestOrchardFiniteClose, prepareOrchardPodCollection, commitOrchardPodLoss, orchardFixedPodRootMatches, prepareOrchardPodHandoff, resumeOrchardPodHandoff, readOrchardPodReady, orchardReadyTransferEntryCurrent, orchardRestoreInputsCurrent, resolveOrchardRestoreBody } from './anvilOrchardNative.js';
+import { claimsOrchardFrame, claimsOrchardPod, prepareOrchardFrameConstruction, initializeOrchardFrame, retainConstructedOrchardFrame, readOrchardFramePose, orchardFrameSnapshotReady, prepareOrchardFrameTransfer, orchardFrameRootMatches, orchardConstructionCurrent, orchardFrameSpines, registerOrchardOwner, retireOrchardOwner, orchardOwnerAvailable, requestOrchardMotion, beginOrchardOwnerStep, orchardStepCurrent, finishOrchardOwnerStep, cancelOrchardOwnerStep, publishOrchardCompletedContacts, orchardNativeExportReady, publishOrchardPoseReceipts, detachOrchardFrame, prepareOrchardResidencyRetirement, retainOrchardResidentPod, permitOrchardNativeSolve, orchardNativeMutationReady, recoverOrchardFrame, permitOrchardConstructionRehomes, queryOrchardPodCavity, prepareOrchardPodInsertion, cancelOrchardPodInsertion, prepareOrchardPodFill, requestOrchardFiniteRelease, requestOrchardFiniteClose, prepareOrchardPodCollection, commitOrchardPodLoss, orchardFixedPodRootMatches, prepareOrchardPodHandoff, resumeOrchardPodHandoff, readOrchardPodReady, orchardRestoreInputsCurrent } from './anvilOrchardNative.js';
 //
 // The same authority powers the focused laboratory checks and the explicit production
 // `rapier-dynamic` backend. Flight/combat write membrane commands; this owner consumes them,
@@ -71,20 +71,8 @@ import { combatFlag } from '../data/featureFlags.js';
 import { resolveGovernedCombatSpeed } from './flight/propulsionCatalog.js';
 
 export const SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION = 1;
-export const SG02_WORLD_SNAPSHOT_SCHEMA_VERSION = 3;
-// Independent of envelope schema: NEXT schema 2 also carried shallow geometry.
-// Missing/mismatched revisions require authoritative entity-state reconstruction.
-// A bump must keep the outgoing literal in SG02_RETAINED_CONTACT_REVISIONS unless the
-// serialized scalar body record itself changed (it has not since the fields shipped).
-export const SG02_NATIVE_GEOMETRY_REVISION = 'xz-convex-prism-obb-v4';
-// Geometry stamps under which the snapshot's scalar body record — identity, sourceLife,
-// kinematics, contract, contactEpisode — uses the current format. The revision guards
-// opaque solver bytes and native collider layout (v4 merged exact convex fan unions);
-// the retained contact budget never reads either, so every shipped revision may donate
-// it. Unknown stamps still fail closed. Extend on a scalar-format change only.
-const SG02_RETAINED_CONTACT_REVISIONS = new Set([
-  'xz-support-prism-v2', 'xz-support-prism-obb-v3', SG02_NATIVE_GEOMETRY_REVISION,
-]);
+// The save envelope's physics section: schema 5 is exportBodyRecords(); load rebuilds Rapier from entities.
+export const SG02_BODY_RECORDS_SCHEMA_VERSION = 5;
 export const SG02_DYNAMIC_BODY_OWNER_DT = 1 / 60;
 export const SG02_DYNAMIC_BODY_OWNER_QUANTUM = 1e-4;
 // Contact-force receipts are gameplay signals, not solver inputs. A zero threshold makes every
@@ -534,7 +522,6 @@ export class Sg02DynamicBodyOwner {
     this._floorLawKey = null;
     this._floorStatic = null;
     this._floorConversions = null;
-    this._adoptedJoints = null;
     this._staticLayerVersion = null;
     this._frameOrigin = {
       x: finite(options.frameOrigin && options.frameOrigin.x),
@@ -761,317 +748,66 @@ export class Sg02DynamicBodyOwner {
   }
 
   /**
-   * Full-fidelity world capture for save envelopes. Entity-level saves carry each body's
-   * position/velocity scalars, but a world rebuilt from them loses the solver's private state —
-   * contact-manifold warm starts, island sleep verdicts, activation energy — and the first
-   * rebuilt step answers a marginal resting contact up to an f32 ulp differently, which then
-   * grows downstream. `World.takeSnapshot()` preserves that state bit-for-bit; the record side
-   * (entity ↔ body handles) is stored alongside so the restore can rebind without `userData`.
+   * The save envelope's physics section: one small record per body, read from the entity and body
+   * tables the owner already keeps (no Rapier snapshot, no attestation). Entity scalars carry
+   * position and velocity; this adds what a rebuilt world cannot re-derive: resting sleep, the
+   * 3D state of a floor body, body-response scales, tumble material and the contact-episode and
+   * throw-provenance clocks. Load rebuilds Rapier from the entities and applies these records
+   * (`rebuildWorldFromEntities[Steps]`), so a save never pays for a solver snapshot (R27).
    */
-  exportWorldSnapshot() {
-    if(!orchardNativeExportReady(this))return null;
-    const world = this.world;
-    if (!world || typeof world.takeSnapshot !== 'function'
-      || this._contactImpacts.length) return null;
+  exportBodyRecords() {
+    if (!orchardNativeExportReady(this)) return null;
     for (const record of this.records.values()) if (!orchardFrameSnapshotReady(this, record)) return null;
     for (const pending of this._pendingNativeRebuilds.values()) if (pending.entity?.data?.orchardCollars !== undefined) return null;
-    const nativeGeometryParameters = planarGeometryParameters(world);
-    if (!nativeGeometryParameters || !matchesPlanarPrismGeometry(world, this.RAPIER, nativeGeometryParameters)) return null;
-    let bytes;
-    try { bytes = world.takeSnapshot(); }
-    catch (err) { return null; }
-    if (!(bytes instanceof Uint8Array) || !bytes.length) return null;
     const bodies = {};
+    const bodyOrder = [];
     for (const [id, rec] of this.records) {
-      if (!rec || !rec.body) return null;
-      bodies[id] = {
-        handle: String(rec.body.handle),
-        identity: nativeEntityIdentity(rec.entity),
-        sourceLife: occupantGenerationOf(rec.entity),
-        state: nativeEntityKinematics(rec.entity),
-        contract: nativeBodyContract(rec.entity, rec.spec),
-        native: nativeBodyProperties(rec.body, rec.colliders),
-        effectiveMass: rec.effectiveMass,
-        effectiveInertiaY: rec.effectiveInertiaY,
-        bodyResponseMassScale: rec.bodyResponseMassScale,
-        bodyResponseInertiaScale: rec.bodyResponseInertiaScale,
-        tumbleMaterial: rec._tumbleMaterial === true,
-        forcesDirty: rec._forcesDirty === true,
-        createdCanSleep: rec._createdCanSleep === true,
+      if (!rec || !rec.body || !rec.entity) return null;
+      const entity = rec.entity, key = String(id);
+      const row = {
+        x: finite(entity.pos?.x), z: finite(entity.pos?.z), vx: finite(entity.vel?.x), vz: finite(entity.vel?.z),
+        yaw: finite(entity.rot), wy: finite(entity.angVel),
+        sleeping: rec.spec.dynamic === true && rec.body.isSleeping() === true,
         sleepAllowed: rec._sleepAllowed ?? null,
-        contactEpisode: { lastTick: rec._playerContactLastTick ?? null,
-          cumulativeDeltaV: rec._playerContactCumulativeDeltaV ?? 0,
-          // S1: recent-throw provenance survives save/load as an AGE, so a body thrown just
-          // before the save still reads thrown for the rest of the provenance window.
-          ...(Number.isSafeInteger(rec._impulseStampTick) && rec._impulseStampTick <= this.tick
-            ? { impulseAgeTicks: this.tick - rec._impulseStampTick } : {}) },
+        sourceLife: occupantGenerationOf(entity) ?? null,
       };
-    }
-    const attachments = {};
-    for (const [id, attachment] of this.attachments) {
-      attachments[id] = nativeAttachmentDescriptor(attachment);
+      if (entity.isPlayer === true) row.isPlayer = true;
+      if (rec.bodyResponseMassScale !== 1) row.massScale = rec.bodyResponseMassScale;
+      if (rec.bodyResponseInertiaScale !== 1) row.inertiaScale = rec.bodyResponseInertiaScale;
+      if (rec._tumbleMaterial === true) row.tumble = true;
+      const lastTick = rec._playerContactLastTick ?? null, debt = rec._playerContactCumulativeDeltaV ?? 0;
+      const impulseAge = Number.isSafeInteger(rec._impulseStampTick) && rec._impulseStampTick <= this.tick
+        ? this.tick - rec._impulseStampTick : null;
+      // S1: recent-throw provenance survives save/load as an AGE, so a body thrown just
+      // before the save still reads thrown for the rest of the provenance window.
+      if (lastTick !== null || debt > 0 || impulseAge !== null) {
+        row.contactEpisode = { lastTick, cumulativeDeltaV: debt, ...(impulseAge !== null ? { impulseAgeTicks: impulseAge } : {}) };
+      }
+      if (rec.floorBody === true) {
+        const t = bodyTranslation(rec.body), v = bodyLinvel(rec.body), q = bodyRotation(rec.body), w = bodyAngvel(rec.body);
+        row.floor = { y: finite(t.y), vy: finite(v.y), q: [finite(q.x), finite(q.y), finite(q.z), finite(q.w)],
+          w: [finite(w.x), finite(w.y), finite(w.z)] };
+      }
+      bodies[key] = row;
+      bodyOrder.push(key);
     }
     return {
-      schema: SG02_WORLD_SNAPSHOT_SCHEMA_VERSION,
-      nativeGeometryRevision: SG02_NATIVE_GEOMETRY_REVISION,
-      nativeGeometryParameters,
+      schema: SG02_BODY_RECORDS_SCHEMA_VERSION,
       backend: 'rapier-dynamic',
-      runtime: nativeRuntimeContract(this),
-      snapshot: encodeSnapshotBytes(bytes),
-      bodies,
-      bodyOrder: Array.from(this.records.keys(), String),
-      ceresBodyOrder: Array.from(this.ceresWorkfleetRecords, rec => String(rec.entity.id)),
-      dynamicBodyOrder: Array.from(this.dynamicRecords, rec => String(rec.entity.id)),
-      attachments,
-      attachmentOrder: Array.from(this.attachments.keys()),
       tick: this.tick,
       accumulator: finite(this.accumulator),
       frameOrigin: { x: this._frameOrigin.x, z: this._frameOrigin.z },
       frameOriginSeq: this._frameOriginSeq,
+      bodyOrder,
+      bodies,
     };
-  }
-
-  /**
-   * Native continuation is an all-owner transaction. Resolve identities before adopting any
-   * handle; a missing actor, changed body contract, or unclaimed joint means scalar fallback.
-   * Schema 1 had only raw IDs and cannot establish this contract; old saves remain loadable.
-   */
-  adoptWorldSnapshot(payload, entities = [], options = {}) {
-    if(options.orchardColdRestore!==true && !orchardReadyTransferEntryCurrent(this))return false;
-    if(options.orchardRestoreInputs && !orchardRestoreInputsCurrent(options.orchardRestoreInputs,this))return false;
-    const destinationBoundary = retainNativeDestination(this);
-    payload = expandNativeAttestationTables(payload);
-    if (!payload || payload.schema !== 3
-      || payload.nativeGeometryRevision !== SG02_NATIVE_GEOMETRY_REVISION
-      || !samePlanarGeometryParameters(payload.nativeGeometryParameters, planarGeometryParameters(this.world))
-      || payload.backend !== 'rapier-dynamic' || !payload.bodies || !payload.attachments
-      || Array.isArray(payload.bodies) || Array.isArray(payload.attachments)
-      || typeof payload.snapshot !== 'string' || !payload.snapshot
-      || !payload.runtime?.engineVersion
-      || !sameNativeValue(payload.runtime, nativeRuntimeContract(this))
-      || !sameNativeKeys(payload.bodyOrder, payload.bodies)
-      || !sameNativeKeys(payload.attachmentOrder, payload.attachments)
-      || !Array.isArray(payload.dynamicBodyOrder)) return false;
-    let candidate = null;
-    let restored = null;
-    let validator = null;
-    try {
-      if (!Number.isSafeInteger(payload.tick) || payload.tick < 0
-        || !Number.isFinite(payload.accumulator) || payload.accumulator < 0
-        || !Number.isFinite(payload.frameOrigin?.x) || !Number.isFinite(payload.frameOrigin?.z)
-        || !Number.isSafeInteger(payload.frameOriginSeq) || payload.frameOriginSeq < 0) return false;
-      if (options.entityIdRemap != null) {
-        if (!(options.entityIdRemap instanceof Map)) return false;
-        const targets = new Set();
-        for (const [key, value] of options.entityIdRemap) {
-          if (typeof key !== 'string' || value == null) return false;
-          // Save owners may include semantic aliases (for example 'player'). Only
-          // body claims must be one-to-one; aliases never authorize another body.
-          if (!Object.prototype.hasOwnProperty.call(payload.bodies, key)) continue;
-          if (targets.has(String(value))) return false;
-          targets.add(String(value));
-        }
-      }
-      const bytes = decodeSnapshotBytes(payload.snapshot);
-      if (!bytes || !bytes.length) return false;
-      restored = this.RAPIER.World.restoreSnapshot(bytes);
-      if (!restored) return false;
-      if (!samePlanarGeometryParameters(planarGeometryParameters(restored), payload.nativeGeometryParameters)
-        || !matchesPlanarPrismGeometry(restored, this.RAPIER, payload.nativeGeometryParameters)) {
-        throw new Error('native_geometry_changed');
-      }
-      candidate = new Sg02DynamicBodyOwner(this.RAPIER, {
-        fixedDt: this.fixedDt, quantum: this.quantum, mode: this.mode,
-        captureContactImpacts: this.captureContactImpacts, publishTelemetry: this.publishTelemetry,
-        frameOrigin: payload.frameOrigin, frameOriginSeq: payload.frameOriginSeq,
-      });
-      candidate.world.free();
-      candidate.world = restored;
-      resetOrchardOwnerWorld(candidate, ORCHARD_OWNER_CAPABILITIES.get(candidate), createOrchardNativeLane(this.RAPIER, restored, orchardRapierBaseline(this.RAPIER)));
-      restored = null;
-      if (!sameNativeValue(nativeRuntimeContract(candidate), payload.runtime)) throw new Error('native_runtime_changed');
-      candidate._restoringNative = true;
-      validator = new Sg02DynamicBodyOwner(this.RAPIER, {
-        fixedDt: this.fixedDt, quantum: this.quantum, captureContactImpacts: this.captureContactImpacts, frameOrigin: payload.frameOrigin,
-      });
-      candidate.tick = Math.max(0, Math.trunc(finite(payload.tick)));
-      candidate.accumulator = Math.max(0, finite(payload.accumulator));
-      const live = entities.filter(entity => {if(options.orchardColdRestore!==true && !orchardReadyTransferEntryCurrent(this))throw Error('orchard_ready_predecessor_changed');return entity && entity.alive !== false && (resolveOrchardRestoreBody(options.orchardRestoreInputs,entity)?.spec || resolvePhysicsBodySpec(entity));});
-      const byId = new Map(live.map(entity => [String(entity.id), entity]));
-      if (byId.size !== live.length) throw new Error('duplicate_current_identity');
-      const claimed = new Set(), handles = new Set(), remapped = new Map();
-      for (const savedId of payload.bodyOrder) {
-        const saved = payload.bodies[savedId];
-        if (!saved || typeof saved.handle !== 'string' || !saved.handle
-          || !Number.isFinite(Number(saved.handle)) || String(Number(saved.handle)) !== saved.handle
-          || !['tumbleMaterial', 'forcesDirty', 'createdCanSleep'].every(key => typeof saved[key] === 'boolean')
-          || !(saved.sleepAllowed === null || typeof saved.sleepAllowed === 'boolean')) {
-          throw new Error('invalid_native_body_descriptor');
-        }
-        const mappedId = options.entityIdRemap?.get(savedId);
-        let entity = mappedId != null ? byId.get(String(mappedId)) : null;
-        if (!options.entityIdRemap) entity = byId.get(savedId);
-        // Regenerated fixed scenery does not pass through the persistent-actor allocator.
-        // Match its identity AND authored contract AND native pose uniquely, never raw ID.
-        if (!entity && mappedId == null && options.entityIdRemap) {
-          const matches = live.filter(value => {
-            const spec = (resolveOrchardRestoreBody(options.orchardRestoreInputs,value)?.spec || resolvePhysicsBodySpec(value));
-            return !spec.dynamic && !claimed.has(value.id)
-              && sameNativeValue(nativeEntityIdentity(value), saved.identity)
-              && sameNativeValue(nativeBodyContract(value, spec), saved.contract)
-              && snapshotBodyPoseMatches(candidate, candidate.world.getRigidBody(Number(saved.handle)), value, spec);
-          });
-          if (matches.length === 1) entity = matches[0];
-        }
-        if (!entity || claimed.has(entity.id)) throw new Error('unresolved_body_identity');
-        // Raw-ID adoption is only a same-life shortcut. The save owner's explicit remap
-        // authorizes a newly spawned life; a reused live number alone never does.
-        if (!options.entityIdRemap && saved.sourceLife != null
-          && occupantGenerationOf(entity) !== saved.sourceLife) throw new Error('body_life_changed');
-        const spec = (resolveOrchardRestoreBody(options.orchardRestoreInputs,entity)?.spec || resolvePhysicsBodySpec(entity));
-        const handle = Number(saved.handle), body = candidate.world.getRigidBody(handle);
-        if (!body || handles.has(handle)
-          || !sameNativeValue(nativeEntityIdentity(entity), saved.identity)
-          || !sameNativeValue(nativeEntityKinematics(entity), saved.state)
-          || !sameNativeValue(nativeBodyContract(entity, spec), saved.contract)) throw new Error('body_contract_changed');
-        const colliders = Array.from({ length: body.numColliders() }, (_, index) => body.collider(index));
-        // Both native readers already return canonical plain data. Normalize the saved
-        // attestation once for the restored geometry and the independent authored check.
-        const restoredNative = JSON.stringify(nativeBodyProperties(body, colliders));
-        const savedNative = JSON.stringify(nativePlain(saved.native));
-        if (restoredNative !== savedNative
-          || !nativeMassMatches(body, spec, saved)
-          || !snapshotBodyPoseMatches(candidate, body, entity, spec)) {
-          throw new Error('native_body_mismatch');
-        }
-        // Compare native geometry against an independently constructed current authored body,
-        // not merely against metadata captured alongside the same opaque native bytes.
-        const scratchEntity = { ...entity, pos: { ...entity.pos }, prevPos: { ...entity.prevPos },
-          vel: { ...entity.vel }, flags: { ...entity.flags }, data: nativePlain(entity.data || {}) };
-        if (Object.hasOwn(entity, 'occupantGeneration')) Object.defineProperty(scratchEntity, 'occupantGeneration', Object.getOwnPropertyDescriptor(entity, 'occupantGeneration'));
-        const expected = validator._createRecord(scratchEntity, spec);
-        validator._applyBodyResponse(expected, { massScale: saved.bodyResponseMassScale, inertiaScale: saved.bodyResponseInertiaScale });
-        if (saved.tumbleMaterial) validator._syncTumbleMaterial(expected, true);
-        expected.body.recomputeMassPropertiesFromColliders();
-        if (JSON.stringify(nativeBodyProperties(expected.body, expected.colliders)) !== savedNative) {
-          throw new Error('authored_native_geometry_changed');
-        }
-        const rec = this._adoptRecord.call(candidate, entity, spec, body, colliders);
-        // Prime articulation mirrors without rewriting/waking the accepted native colliders.
-        for (const key of ['ceresWorkfleetFraction', 'ceresWorkfleetRole']) {
-          if (expected[key] != null) rec[key] = expected[key];
-        }
-        if (ceresWorkfleetSlideRole(entity)) {
-          rec.ceresWorkfleetEntity = entity; rec.ceresWorkfleetLife = entity.occupantGeneration;
-          candidate.ceresWorkfleetRecords.add(rec);
-        }
-        validator.world.removeRigidBody(expected.body);
-        validator._colliderOwners.clear(); validator.ceresWorkfleetRecords.clear();
-        rec.effectiveMass = saved.effectiveMass;
-        rec.effectiveInertiaY = saved.effectiveInertiaY;
-        rec.bodyResponseMassScale = saved.bodyResponseMassScale;
-        rec.bodyResponseInertiaScale = saved.bodyResponseInertiaScale;
-        rec._tumbleMaterial = saved.tumbleMaterial === true;
-        rec._forcesDirty = saved.forcesDirty === true;
-        rec._createdCanSleep = saved.createdCanSleep === true;
-        if (saved.sleepAllowed != null) rec._sleepAllowed = saved.sleepAllowed;
-        if (!saved.contactEpisode || !(saved.contactEpisode.lastTick === null
-          || Number.isFinite(saved.contactEpisode.lastTick))
-          || !Number.isFinite(saved.contactEpisode.cumulativeDeltaV)
-          || saved.contactEpisode.cumulativeDeltaV < 0) throw new Error('invalid_contact_episode');
-        rec._playerContactLastTick = saved.contactEpisode.lastTick;
-        rec._playerContactCumulativeDeltaV = saved.contactEpisode.cumulativeDeltaV;
-        if (saved.contactEpisode.impulseAgeTicks != null) {
-          if (!Number.isSafeInteger(saved.contactEpisode.impulseAgeTicks)
-            || saved.contactEpisode.impulseAgeTicks < 0) throw new Error('invalid_contact_episode');
-          rec._impulseStampTick = candidate.tick - saved.contactEpisode.impulseAgeTicks;
-        }
-        claimed.add(entity.id); handles.add(handle); remapped.set(savedId, entity.id);
-      }
-      if (claimed.size !== live.length) throw new Error('unclaimed_current_body');
-      // Pooled bodies and bodies waiting for disposal can ride takeSnapshot into the bytes.
-      // Drop unclaimed disabled bodies on adoption. An unclaimed enabled body still means
-      // that the payload omitted a native body and keeps the atomic rejection.
-      const unclaimed = [];
-      candidate.world.forEachRigidBody(body => {
-        if (!handles.has(body.handle)) unclaimed.push(body);
-      });
-      for (const body of unclaimed) {
-        if (body.isEnabled()) throw new Error('unrepresented_native_body');
-        const colliders = Array.from({ length: body.numColliders() }, (_, index) => body.collider(index));
-        for (const collider of colliders) {
-          if (candidate.world.getCollider(collider.handle) === collider) {
-            candidate.world.removeCollider(collider, false);
-          }
-        }
-        if (candidate.world.getRigidBody(body.handle) === body) candidate.world.removeRigidBody(body);
-      }
-      const restoreOrder = (keys, expected) => {
-        const ordered = keys.map(key => candidate.records.get(remapped.get(key)));
-        if (ordered.length !== expected.size || new Set(ordered).size !== expected.size
-          || ordered.some(rec => !expected.has(rec))) throw new Error('native_owner_order_mismatch');
-        return new Set(ordered);
-      };
-      candidate.dynamicRecords = restoreOrder(payload.dynamicBodyOrder, candidate.dynamicRecords);
-      candidate.ceresWorkfleetRecords = restoreOrder(payload.ceresBodyOrder, candidate.ceresWorkfleetRecords);
-      candidate._adoptedJoints = new Map();
-      const jointHandles = new Set();
-      const semantic = options.attachments;
-      for (const id of payload.attachmentOrder) {
-        const saved = payload.attachments[id];
-        const ownerId = remapped.get(String(saved.ownerId)), targetId = remapped.get(String(saved.targetId));
-        if (ownerId == null || targetId == null) throw new Error('unresolved_joint_endpoint');
-        if (semantic && !nativeAttachmentMatchesSemantic(saved, semantic[id], ownerId, targetId)) {
-          throw new Error('attachment_contract_changed');
-        }
-        const current = typeof options.resolveAttachmentContract === 'function'
-          ? options.resolveAttachmentContract(id) : null;
-        const currentPolicy = nativeAttachmentPolicy(current, saved.defId);
-        const savedPolicy = nativeAttachmentPolicy(saved, saved.defId);
-        if (!currentPolicy || !savedPolicy || !sameNativeValue(currentPolicy, savedPolicy)) {
-          throw new Error('attachment_policy_changed');
-        }
-        if (saved.joint != null) {
-          const handle = Number(saved.joint.handle), joint = candidate.world.getImpulseJoint(handle);
-          if (!joint || jointHandles.has(handle)
-            || !sameNativeValue(nativeJointProperties(joint), saved.joint.native)
-            || joint.body1().handle !== candidate.records.get(ownerId).body.handle
-            || joint.body2().handle !== candidate.records.get(targetId).body.handle) throw new Error('joint_identity_changed');
-          candidate._adoptedJoints.set(id, { joint, saved });
-          jointHandles.add(handle);
-        }
-        if (!candidate.createAttachment({ ...saved, attachmentId: id, ownerId, targetId })) {
-          throw new Error('attachment_adoption_failed');
-        }
-      }
-      if (semantic && Object.values(semantic).some(value => value?.state === 'active' && !candidate.attachments.has(value.id))) {
-        throw new Error('unclaimed_semantic_attachment');
-      }
-      if (candidate._adoptedJoints.size) throw new Error('unbound_native_joint');
-      candidate.world.impulseJoints.forEach(joint => {
-        if (!jointHandles.has(joint.handle)) throw new Error('unclaimed_native_joint');
-      });
-      if (candidate.world.multibodyJoints?.len() > 0) throw new Error('unsupported_multibody_joint');
-      candidate._adoptedJoints = null;
-      candidate._restoringNative = false;
-      validator.dispose();
-      validator = null;
-      this._commitNativeOwner(candidate, [], { destinationBoundary, orchardColdRestore:options.orchardColdRestore===true,orchardFiniteState:options.orchardFiniteState,orchardRestoreInputs:options.orchardRestoreInputs });
-      candidate = null;
-      return true;
-    } catch (_) {
-      if (validator) validator.dispose();
-      if (candidate) candidate.dispose();
-      else if (restored) restored.free();
-      return false;
-    }
   }
 
   // A fallback owns a fresh complete world, never old bodies with their owner maps cleared.
   rebuildWorldFromEntities(entities = [], options = {}) {
     if(options.orchardRestoreInputs && !orchardRestoreInputsCurrent(options.orchardRestoreInputs,this))throw Error('orchard_restore_inputs_changed');
     const destinationBoundary = retainNativeDestination(this);
-    const contactRestore = retainPlayerContactRestore(options);
+    const bodyRestore = retainBodyRecords(options);
     const originalContracts = new Map(entities.filter(Boolean).map(entity => [entity, {
       spec: entity.physicsBody, data: entity.data, life: entity.occupantGeneration,
     }]));
@@ -1083,12 +819,15 @@ export class Sg02DynamicBodyOwner {
     });
     // The rebuilt owner's step clock continues, never rewinds: throw provenance and contact
     // episodes are stamped in tick space, so a zeroed clock would read live stamps as future.
-    candidate.tick = Math.max(this.tick, contactRestore ? contactRestore.tick : 0);
+    candidate.tick = Math.max(this.tick, bodyRestore ? bodyRestore.tick : 0);
+    // The floor law decides which bodies are 3D floor bodies; the rebuilt world needs it before it mints any.
+    const floorLaw = Object.hasOwn(options, 'floorLaw') ? options.floorLaw : this._floorLaw;
+    if (floorLaw) candidate.setFloorLaw(floorLaw);
     try {
       // Construction may move coincident spawns. Stage those mirrors too so a later
       // native construction failure cannot mutate entities belonging to the old owner.
       const originals = new Map();
-      const staged = entities.map(entity => {
+      const staged = orderEntitiesForRestore(entities, bodyRestore).map(entity => {
         if (!entity) return entity;
         const scratch = { ...entity, pos: entity.pos && { ...entity.pos },
           prevPos: entity.prevPos && { ...entity.prevPos }, vel: entity.vel && { ...entity.vel },
@@ -1113,7 +852,7 @@ export class Sg02DynamicBodyOwner {
         rec.entity = entity;
         if (ceresWorkfleetSlideRole(entity)) {rec.ceresWorkfleetEntity=entity;rec.ceresWorkfleetLife=entity.occupantGeneration;}
       }
-      candidate._restorePlayerContactEpisodes(contactRestore, originalContracts, entities, mirrors);
+      candidate._restoreBodyRecords(bodyRestore, originalContracts, entities, mirrors);
       this._commitNativeOwner(candidate, mirrors, { destinationBoundary, originalContracts, orchardColdRestore:options.orchardColdRestore===true,orchardFiniteState:options.orchardFiniteState,orchardRestoreInputs:options.orchardRestoreInputs });
     } catch (error) { candidate.dispose(); throw error; }
   }
@@ -1169,7 +908,7 @@ export class Sg02DynamicBodyOwner {
   *rebuildWorldFromEntitiesSteps(entities = [], options = {}, yieldEvery = 16) {
     if(options.orchardRestoreInputs && !orchardRestoreInputsCurrent(options.orchardRestoreInputs,this))throw Error('orchard_restore_inputs_changed');
     const destinationBoundary = retainNativeDestination(this);
-    const contactRestore = retainPlayerContactRestore(options);
+    const bodyRestore = retainBodyRecords(options);
     const originalContracts = new Map(entities.filter(Boolean).map(entity => [entity, {
       spec: entity.physicsBody, data: entity.data, life: entity.occupantGeneration,
     }]));
@@ -1180,13 +919,16 @@ export class Sg02DynamicBodyOwner {
       frameOriginSeq: options.frameOriginSeq ?? this._frameOriginSeq,
     });
     // The rebuilt owner's step clock continues, never rewinds (see rebuildWorldFromEntities).
-    candidate.tick = Math.max(this.tick, contactRestore ? contactRestore.tick : 0);
+    candidate.tick = Math.max(this.tick, bodyRestore ? bodyRestore.tick : 0);
+    // The floor law decides which bodies are 3D floor bodies; the rebuilt world needs it before it mints any.
+    const floorLaw = Object.hasOwn(options, 'floorLaw') ? options.floorLaw : this._floorLaw;
+    if (floorLaw) candidate.setFloorLaw(floorLaw);
     let committed = false;
     try {
       // Construction may move coincident spawns. Stage those mirrors too so a later
       // native construction failure cannot mutate entities belonging to the old owner.
       const originals = new Map();
-      const staged = entities.map(entity => {
+      const staged = orderEntitiesForRestore(entities, bodyRestore).map(entity => {
         if (!entity) return entity;
         const scratch = { ...entity, pos: entity.pos && { ...entity.pos },
           prevPos: entity.prevPos && { ...entity.prevPos }, vel: entity.vel && { ...entity.vel },
@@ -1213,7 +955,7 @@ export class Sg02DynamicBodyOwner {
         if (ceresWorkfleetSlideRole(entity)) {rec.ceresWorkfleetEntity=entity;rec.ceresWorkfleetLife=entity.occupantGeneration;}
       }
       yield 'native-rebuild-mirrored';
-      candidate._restorePlayerContactEpisodes(contactRestore, originalContracts, entities, mirrors);
+      candidate._restoreBodyRecords(bodyRestore, originalContracts, entities, mirrors);
       this._commitNativeOwner(candidate, mirrors, { destinationBoundary, originalContracts, orchardColdRestore:options.orchardColdRestore===true,orchardFiniteState:options.orchardFiniteState,orchardRestoreInputs:options.orchardRestoreInputs });
       committed = true;
     } finally {
@@ -1224,14 +966,18 @@ export class Sg02DynamicBodyOwner {
     }
   }
 
-  // The collision episode is gameplay budget, not a native handle/solver cache. A foreign
-  // nonpersistent joint may require scalar reconstruction without replenishing this player's
-  // already-spent budget. Keep the same per-body identity/contract gates as exact adoption.
-  _restorePlayerContactEpisodes(restore, originalContracts, entities, mirrors) {
+  // Apply the saved body records to the freshly built bodies. Contact budgets, throw provenance,
+  // resting sleep, body-response scales, tumble material and a floor body's 3D state are gameplay
+  // facts a scalar rebuild cannot re-derive. A record applies only to the body it describes: the
+  // same explicit remap or same-life check, the same unmoved entity, and (for everything but the
+  // throw stamp) the same saved pose. A body the save does not describe simply keeps its scalar
+  // rebuild.
+  _restoreBodyRecords(restore, originalContracts, entities, mirrors) {
     if (!restore || !restore.current()) return;
-    const { claims, remap, tick } = restore;
+    const { rows, remap, tick } = restore;
+    if (Number.isFinite(restore.accumulator) && restore.accumulator >= 0) this.accumulator = restore.accumulator;
     const byId = new Map([...this.records.values()].map(rec => [String(rec.entity.id), rec]));
-    for (const [savedId, saved] of claims) {
+    for (const [savedId, saved] of rows) {
       const id = remap ? remap.get(savedId) : savedId;
       if (id == null) continue;
       const rec = byId.get(String(id));
@@ -1240,15 +986,34 @@ export class Sg02DynamicBodyOwner {
         || !original || !entities.includes(entity) || original.life !== entity.occupantGeneration
         || original.spec !== entity.physicsBody || original.data !== entity.data) continue;
       if (mirrors.some(mirror => mirror.entity === entity.pos || mirror.entity === entity.prevPos)) continue;
-      if (!remap && (!Number.isSafeInteger(saved?.sourceLife) || saved.sourceLife <= 0
+      if (!remap && (!Number.isSafeInteger(saved.sourceLife) || saved.sourceLife <= 0
         || occupantGenerationOf(entity) !== saved.sourceLife)) continue;
-      const episode = saved?.contactEpisode;
+      const episode = saved.contactEpisode;
       // S1: recent-throw provenance survives rebuild for ANY body (thrown rocks and hulls are
       // not players) — restored as a stamp behind the restore tick, never a refreshed window.
       if (Number.isSafeInteger(episode?.impulseAgeTicks) && episode.impulseAgeTicks >= 0) {
         rec._impulseStampTick = tick - episode.impulseAgeTicks;
       }
-      if (entity.isPlayer !== true) continue;
+      // Everything below describes the body AS SAVED; an entity that moved since is a different body.
+      if (!sameBodyPose(entity, saved)) continue;
+      if (saved.massScale !== 1 || saved.inertiaScale !== 1) {
+        this._applyBodyResponse(rec, { massScale: saved.massScale, inertiaScale: saved.inertiaScale });
+      }
+      if (saved.tumble === true) this._syncTumbleMaterial(rec, true);
+      const f = saved.floor;
+      if (f && rec.floorBody === true) {
+        const t = bodyTranslation(rec.body), v = bodyLinvel(rec.body);
+        setBodyTranslation(rec.body, { x: t.x, y: f.y, z: t.z }, false);
+        setBodyRotation(rec.body, { x: f.q[0], y: f.q[1], z: f.q[2], w: f.q[3] }, false);
+        setBodyLinvel(rec.body, { x: v.x, y: f.vy, z: v.z }, false);
+        setBodyAngvel(rec.body, { x: f.w[0], y: f.w[1], z: f.w[2] }, false);
+      }
+      // Rapier sleep clears velocities, so only an exactly resting body is put back to sleep.
+      const resting = saved.vx === 0 && saved.vz === 0 && saved.wy === 0
+        && (!f || (f.vy === 0 && f.w[0] === 0 && f.w[1] === 0 && f.w[2] === 0));
+      if (saved.sleeping === true && resting && (rec.floorBody === true || rec._createdCanSleep === true)
+        && typeof rec.body.isSleeping === 'function' && !rec.body.isSleeping()) sleepBody(rec.body);
+      if (entity.isPlayer !== true || saved.isPlayer !== true) continue;
       // A stale episode is still honest provenance: older envelopes serialized the world tick
       // as 0, so a real saved lastTick reads as "from the future" here, and an episode older
       // than the bridge window simply resets its give budget at the next live contact (the
@@ -1256,22 +1021,6 @@ export class Sg02DynamicBodyOwner {
       // Dropping either case loses the throw/contact history the save contract preserves.
       if (!episode || !Number.isSafeInteger(episode.lastTick) || episode.lastTick < 0
         || !Number.isFinite(episode.cumulativeDeltaV) || episode.cumulativeDeltaV < 0) continue;
-      if (![entity.pos?.x, entity.pos?.z, entity.vel?.x, entity.vel?.z, entity.rot, entity.angVel].every(Number.isFinite)) continue;
-      const spec = resolvePhysicsBodySpec(entity);
-      // The contract embedded at capture pins the spec AS AUTHORED THEN; a shipped content
-      // revision bump (the field that forces this rebuild) makes that pin differ from today's
-      // spec even when the body's physical terms are identical. Spec equivalence is enforced
-      // above against the live record; here the contract must match on the terms that describe
-      // the body — manifest, material, groups, proportions, scale, sleep — not the authoring
-      // provenance that legitimately moved.
-      const savedContract = saved.contract && typeof saved.contract === 'object'
-        ? saved.contract : null;
-      const contractMatches = savedContract != null && spec
-        && sameNativeValue({ ...nativeBodyContract(entity, spec), spec: savedContract.spec }, savedContract);
-      if (!spec || !sameNativeValue(spec, rec.spec)
-        || !sameNativeValue(nativeEntityIdentity(entity), saved.identity)
-        || !sameNativeValue(nativeEntityKinematics(entity), saved.state)
-        || !contractMatches) continue;
       rec._playerContactLastTick = episode.lastTick;
       rec._playerContactCumulativeDeltaV = episode.cumulativeDeltaV;
     }
@@ -1357,127 +1106,6 @@ export class Sg02DynamicBodyOwner {
       try { cleanup(); }
       catch (_) { this._diagnostics.nativeCleanupFailed = true; }
     }
-  }
-
-  /**
-   * Re-adopt a payload this owner just exported, replacing the live world with the byte-restored
-   * one. Rapier's restored world layout is canonical with respect to the snapshot bytes, but the
-   * organic layout it replaces is not itself serializable (dimforge/rapier#910: broad-phase
-   * workspace state does not round-trip). Canonicalizing at save time is what makes
-   * "save and keep flying" bit-identical to "save, quit, reload".
-   * Entities come from the live records — the same objects a respawned load would resolve.
-   */
-  canonicalizeWorldSnapshot(payload) {
-    if (!payload || typeof payload !== 'object') return false;
-    const entities = [];
-    for (const rec of this.records.values()) {
-      if (rec && rec.entity && !entities.includes(rec.entity)) entities.push(rec.entity);
-    }
-    // Save-time canonicalization owns the live attachment contracts already. The staged
-    // restore must validate them just as a semantic load does, including rope policy.
-    const contracts = new Map();
-    for (const [id, attachment] of this.attachments) contracts.set(id, nativeAttachmentDescriptor(attachment));
-    return this.adoptWorldSnapshot(payload, entities, {
-      resolveAttachmentContract: (id) => contracts.get(id),
-    });
-  }
-
-  /**
-   * Record assembly for a snapshot-restored body — the `_createRecord` tail with the WASM
-   * objects supplied instead of built. Kinematics are read back from the body (the snapshot
-   * is the authority), so every record mirror starts bit-identical to solver state.
-   */
-  _adoptRecord(entity, spec, body, colliders) {
-    const material = contactMaterialFor(entity, spec);
-    const proxyManifest = proxyManifestForBody(entity, spec);
-    const translation = bodyTranslation(body);
-    const linvel = bodyLinvel(body);
-    const angvel = bodyAngvel(body);
-    const yaw = wrapAngle(yawFromQuat(bodyRotation(body)));
-    const posX = translation.x;
-    const posZ = translation.z;
-    const global = frameToGlobal({ x: posX, z: posZ }, this._frameOrigin, this._globalScratch);
-    const wy = -finite(angvel.y) || 0;
-    // Snapshot-restored bodies carry the same collider contract a constructed record would,
-    // so they retire into the same pool (the restore contract already validated it).
-    const poolGeo = poolGeometryFor(entity, spec, proxyManifest);
-    const poolKey = poolGeo ? this._bodyPoolKey(entity, spec, material, poolGeo) : null;
-    const record = {
-      entity,
-      spec,
-      revision: spec.revision,
-      bodyBinding: null,
-      _anchoredRecoilProfile: undefined,
-      body,
-      collider: colliders[0],
-      colliders,
-      ccdEnabled: typeof body.isCcdEnabled === 'function' ? body.isCcdEnabled() : !!spec.ccd,
-      coincidentSpines: colliders.map((owned) => coincidentSpineForCollider(owned)),
-      _createdCanSleep: spec.dynamic === true && mayRapierIslandSleep(entity, spec) === true,
-      _postStepSleepSkip: false,
-      _postStepReadTick: -1,
-      _poseLife: occupantGenerationOf(entity),
-      // During the pre-step command pass, cache the native angular sample so the expected
-      // kinematics capture does not ask Rapier for the same vector a second time. The cache is
-      // opened only for that pass and is updated by every owner-side yaw write; it is never used
-      // after world.step(), where solver state is authoritative again.
-      _preStepAngularCaptureOpen: false,
-      _preStepAngularValid: false,
-      // The expected-yaw mirror is valid only after an authoritative post-step native read and
-      // only for the owner-controlled pre-step window. Dirty/rebound records take one native
-      // quaternion read before they can re-enter the fast path; this preserves direct-write and
-      // save/load boundaries without bypassing rotation() globally.
-      _preStepYawCaptureOpen: false,
-      _preStepYawValid: false,
-      _preStepYawTrusted: false,
-      _preStepYawDirty: true,
-      _preStepYaw: 0,
-      proxyId: proxyManifest ? proxyManifest.id : null,
-      poolKey,
-      poolGeo: poolGeo || null,
-      appliedForce: zero3(),
-      appliedTorque: zero3(),
-      controlForce: zero3(),
-      controlTorque: zero3(),
-      _ownedControlReceipt: null,
-      _ownedControlReceiptTick: -1,
-      // Rapier's user_force/user_torque accumulators persist across world.step() and are
-      // captured by takeSnapshot(): the restored body can carry the last step's stale force,
-      // which the baseline clears via resetBodyForces at the top of the next _stepFixed.
-      // Marking dirty makes the first post-restore step run that same reset instead of
-      // integrating the stale force a second time alongside the new command.
-      _forcesDirty: true,
-      expected: { vx: 0, vz: 0, wy: 0, yaw: 0, x: 0, z: 0 },
-      _row: -1,
-      // The published kinematics live in the body table's kin* columns; this is the record's
-      // view of them for readers outside the owner (physicsBodyTable.js RowKinematics).
-      kinematics: null,
-      maxSpeed: Infinity,
-      effectiveMass: spec.mass,
-      effectiveInertiaY: spec.inertiaY,
-      bodyResponseMassScale: 1,
-      bodyResponseInertiaScale: 1,
-      snapshot: createBodySnapshot(
-        this.quantum, entity.id, global.x, global.z, yaw, linvel.x, linvel.z, wy, spec.revision,
-      ),
-    };
-    record._row = this._bodyTable.alloc(record, entity, posX, posZ);
-    record.kinematics = this._bodyTable.kinematicsView(record);
-    this._bodyTable.setKinematics(record._row, posX, posZ, linvel.x, linvel.z, yaw, wy);
-    retainAdoptedOrchardFrame(this, record);
-    for (const owned of colliders) this._colliderOwners.set(owned.handle, { rec: record, collider: owned });
-    this.records.set(entity.id, record);
-    if (spec.dynamic) this.dynamicRecords.add(record);
-    else this._addStaticRecord(record);
-    // Same contract as rebindEntity: the restored body already holds the entity's saved
-    // scalars, so the next sync must not force a scalar pose write over solver state.
-    this._reboundEntityIds.add(entity.id);
-    // The restored WASM sleep verdict is authoritative; keep the entity mirror honest so
-    // sleep-skip and serialize paths read the same answer the solver holds.
-    if (!this._restoringNative) entity.physicsSleeping = spec.dynamic === true && typeof body.isSleeping === 'function'
-      ? body.isSleeping() === true
-      : false;
-    return record;
   }
 
   syncFromEntityLayers(staticEntities = [], dynamicEntities = [], staticVersion = 0, orderedEntities = null, options = null) {
@@ -2096,10 +1724,8 @@ export class Sg02DynamicBodyOwner {
     };
     this._createAttachmentJoints(attachment);
     this.attachments.set(attachment.id, attachment);
-    if (!this._restoringNative) {
-      this._wakeSleepingBody(owner);
-      this._wakeSleepingBody(target);
-    }
+    this._wakeSleepingBody(owner);
+    this._wakeSleepingBody(target);
     return { id: attachment.id, attachmentId: attachment.id, ownerId: attachment.ownerId, targetId: attachment.targetId };
   }
 
@@ -5906,16 +5532,6 @@ export class Sg02DynamicBodyOwner {
   _createAttachmentJoints(attachment) {
     attachment.contactJoint = null;
     if (usesLegacyRopeSpring(attachment.spring)) {
-      const restored = this._adoptedJoints?.get(attachment.id);
-      if (restored) {
-        if (!sameNativeValue(attachment.anchorA, restored.saved.sourceAnchorLocal)
-          || !sameNativeValue(attachment.anchorB, restored.saved.targetAnchorLocal)
-          || attachment.restLength !== restored.saved.restLength) throw new Error('joint_anchor_changed');
-        this._adoptedJoints.delete(attachment.id);
-        attachment.contactJoint = restored.joint;
-        return;
-      }
-      if (this._restoringNative) throw new Error('missing_native_joint');
       if (!this.RAPIER.JointData.rope) return;
       attachment.contactJoint = this.world.createImpulseJoint(
         this.RAPIER.JointData.rope(attachment.restLength, attachment.anchorA, attachment.anchorB),
@@ -6569,175 +6185,6 @@ function yawFromQuat(q) {
   return -Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
 }
 
-// Deterministic pair key for restored impulse joints — f64 handles print in whatever notation
-// JS picks; both sides feed the same handles so the key matches on a lookup.
-function jointPairKey(a, b) {
-  return a <= b ? a + '|' + b : b + '|' + a;
-}
-
-// Base64 is the envelope's binary channel. btoa/atob exist in browsers and modern Node;
-// Buffer covers any older host without dragging in a dependency.
-// Save-time only: canonical values keep typed shape arrays and property order JSON-stable.
-function nativePlain(value) {
-  if (ArrayBuffer.isView(value)) return Array.from(value);
-  if (Array.isArray(value)) return value.map(nativePlain);
-  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort()
-    .filter(key => typeof value[key] !== 'function' && value[key] !== undefined)
-    .map(key => [key, nativePlain(value[key])]));
-  return typeof value === 'number' && !Number.isFinite(value) ? null : value;
-}
-function sameNativeValue(a, b) { return JSON.stringify(nativePlain(a)) === JSON.stringify(nativePlain(b)); }
-function sameNativeKeys(order, records) {
-  return Array.isArray(order) && order.length === Object.keys(records).length
-    && new Set(order).size === order.length
-    && order.every(key => typeof key === 'string' && Object.prototype.hasOwnProperty.call(records, key));
-}
-function nativeRuntimeContract(owner) {
-  const parameters = owner.world.integrationParameters;
-  return nativePlain({ engine: 'rapier3d-compat', engineVersion: owner.RAPIER.version?.() || null,
-    fixedDt: owner.fixedDt, quantum: owner.quantum, mode: owner.mode,
-    captureContactImpacts: owner.captureContactImpacts, gravity: owner.world.gravity,
-    integration: Object.fromEntries(['dt', 'contact_erp', 'contact_natural_frequency', 'lengthUnit', 'normalizedAllowedLinearError',
-      'normalizedPredictionDistance', 'numSolverIterations', 'numInternalPgsIterations',
-      'minIslandSize', 'maxCcdSubsteps'].map(key => [key, parameters[key]])) });
-}
-function nativeEntityKinematics(entity) {
-  return { x: finite(entity.pos?.x), z: finite(entity.pos?.z), vx: finite(entity.vel?.x),
-    vz: finite(entity.vel?.z), yaw: finite(entity.rot), wy: finite(entity.angVel) };
-}
-function nativeEntityIdentity(entity) {
-  const data = entity.data || {};
-  return nativePlain({ type: entity.type, isPlayer: entity.isPlayer === true,
-    defId: entity.defId ?? data.defId ?? null, shipId: entity.shipId ?? data.shipId ?? null,
-    worldRecordId: data.worldRecordId ?? entity.worldRecordId ?? null,
-    worldObjectId: data.worldObjectId ?? null, siteId: data.siteId ?? null,
-    worldSiteId: data.worldSiteId ?? entity.worldSiteId ?? null,
-    worldSitePayloadId: data.worldSitePayloadId ?? null,
-    worldSiteComponentId: data.worldSiteComponentId ?? null,
-    worldSiteCollisionProxyId: data.worldSiteCollisionProxyId ?? null,
-    worldSiteProxy: data.worldSiteProxy ?? null,
-    persistenceOwner: data.persistenceOwner ?? null,
-    payloadId: data.payloadId ?? null, stationId: data.stationId ?? entity.stationId ?? null,
-    gateId: data.gateId ?? entity.gateId ?? null, poiId: data.poiId ?? null });
-}
-function nativeBodyContract(entity, spec) {
-  const manifest = proxyManifestForBody(entity, spec);
-  return nativePlain({ spec, manifest,
-    proxyScale: manifest ? proxyScaleFor(entity, manifest) : null,
-    proportions: spec.shape === 'capsule' ? resolveCraftProportions(entity, spec) : null,
-    material: contactMaterialFor(entity, spec),
-    collisionGroups: computeCollisionGroups(entity, spec, contactMaterialFor(entity, spec)),
-    canSleep: mayRapierIslandSleep(entity, spec) });
-}
-function nativeColliderShape(collider) {
-  // Read the actual native geometry. collider.shape may cache the pre-hull input vertices
-  // on a freshly created wrapper, whereas a restored wrapper exposes canonical hull vertices.
-  const type = collider.shapeType();
-  if (type === 0) return { type, radius: collider.radius() };
-  if (type === 1 || type === 12) return { type, halfExtents: collider.halfExtents(),
-    ...(type === 12 ? { borderRadius: collider.roundRadius() } : {}) };
-  if (type === 2) return { type, radius: collider.radius(), halfHeight: collider.halfHeight() };
-  if (type === 9 || type === 16) return { type, vertices: collider.vertices(), indices: collider.indices(),
-    ...(type === 16 ? { borderRadius: collider.roundRadius() } : {}) };
-  throw new Error('unsupported_native_shape');
-}
-function nativeBodyProperties(body, colliders) {
-  return nativePlain({ type: body.bodyType(), enabled: body.isEnabled(), inverseMass: body.effectiveInvMass(),
-    mass: body.mass(), inertia: body.principalInertia(),
-    centerOfMass: body.localCom(), linearDamping: body.linearDamping(), angularDamping: body.angularDamping(),
-    colliders: colliders.map(collider => ({ shape: nativeColliderShape(collider),
-      translation: collider.translationWrtParent(), rotation: collider.rotationWrtParent(),
-      enabled: collider.isEnabled(), activeEvents: collider.activeEvents(),
-      activeCollisionTypes: collider.activeCollisionTypes(), contactSkin: collider.contactSkin(),
-      contactForceEventThreshold: collider.contactForceEventThreshold(),
-      sensor: collider.isSensor(), groups: collider.collisionGroups(), solverGroups: collider.solverGroups(),
-      friction: collider.friction(), restitution: collider.restitution(), density: collider.density(),
-      frictionCombineRule: collider.frictionCombineRule(), restitutionCombineRule: collider.restitutionCombineRule(),
-    })) });
-}
-function nativeMassMatches(body, spec, saved) {
-  if (body.isDynamic() !== spec.dynamic) return false;
-  if (!spec.dynamic) return true;
-  const close = (a, b) => Number.isFinite(a) && Number.isFinite(b)
-    && Math.abs(a - b) <= Math.max(1e-6, Math.abs(b) * 2e-6);
-  return saved.bodyResponseMassScale > 0 && saved.bodyResponseInertiaScale > 0
-    && close(saved.effectiveMass, spec.mass * saved.bodyResponseMassScale)
-    && close(saved.effectiveInertiaY, spec.inertiaY * saved.bodyResponseInertiaScale)
-    && close(body.mass(), saved.effectiveMass)
-    && close(body.principalInertia().y, saved.effectiveInertiaY);
-}
-function nativeJointProperties(joint) {
-  return nativePlain({ type: joint.type(), body1: String(joint.body1().handle), body2: String(joint.body2().handle),
-    anchor1: joint.anchor1(), anchor2: joint.anchor2(), contactsEnabled: joint.contactsEnabled() });
-}
-function nativeAttachmentDescriptor(attachment) {
-  return nativePlain({ attachmentId: attachment.id, defId: attachment.defId,
-    ownerId: attachment.ownerId, targetId: attachment.targetId,
-    sourceSocketId: attachment.sourceSocketId, targetSocketId: attachment.targetSocketId,
-    sourceAnchorLocal: attachment.anchorA, targetAnchorLocal: attachment.anchorB,
-    restLength: attachment.restLength, break: attachment.break, spring: attachment.spring,
-    forceScale: attachment.forceScale, reelRevision: attachment.reelRevision,
-    springState: attachment.springState, tick: attachment.createdTick,
-    joint: attachment.contactJoint ? { handle: String(attachment.contactJoint.handle),
-      native: nativeJointProperties(attachment.contactJoint) } : null });
-}
-function nativeAttachmentMatchesSemantic(saved, semantic, ownerId, targetId) {
-  return semantic?.state === 'active' && semantic.id === saved.attachmentId
-    && semantic.ownerId === ownerId && semantic.targetId === targetId && semantic.defId === saved.defId
-    && semantic.sourceSocketId === saved.sourceSocketId && semantic.targetSocketId === saved.targetSocketId
-    && sameNativeValue(normalizeLocalAnchor(semantic.sourceAnchorLocal), normalizeLocalAnchor(saved.sourceAnchorLocal))
-    && sameNativeValue(normalizeLocalAnchor(semantic.targetAnchorLocal), normalizeLocalAnchor(saved.targetAnchorLocal))
-    && semantic.restLength === saved.restLength
-    && Math.max(0, Math.trunc(finite(semantic.reelRevision))) === saved.reelRevision
-    && sameNativeValue(normalizeSpringState(semantic.physicsSpringState), normalizeSpringState(saved.springState));
-}
-function nativeAttachmentPolicy(input, defId) {
-  if (!input || !['restLength', 'break', 'spring', 'forceScale', 'reelRevision', 'springState']
-    .every(key => Object.prototype.hasOwnProperty.call(input, key))
-    || !Number.isFinite(input.restLength) || !(input.restLength > 0)
-    || !input.break || typeof input.break !== 'object' || Array.isArray(input.break)
-    || !input.spring || typeof input.spring !== 'object' || Array.isArray(input.spring)
-    || (Object.prototype.hasOwnProperty.call(input.spring, 'canonicalizeReplay')
-      && typeof input.spring.canonicalizeReplay !== 'boolean')) return null;
-  const brk = normalizeBreak(input.break);
-  return {
-    restLength: input.restLength,
-    break: brk,
-    spring: normalizeSpring(input.spring, defId, input.break),
-    forceScale: clamp(finite(input.forceScale, 1), 0, 4),
-    reelRevision: Math.max(0, Math.trunc(finite(input.reelRevision))),
-    springState: normalizeSpringState(input.springState),
-  };
-}
-
-function encodeSnapshotBytes(bytes) {
-  if (typeof Buffer === 'function' && typeof Buffer.from === 'function') {
-    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
-  }
-  let binary = '';
-  const CHUNK = 0x8000;
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
-  }
-  return btoa(binary);
-}
-
-function decodeSnapshotBytes(text) {
-  if (typeof text !== 'string' || !text) return null;
-  try {
-    if (typeof Buffer === 'function' && typeof Buffer.from === 'function') {
-      const buf = Buffer.from(text, 'base64');
-      return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-    }
-    const binary = atob(text);
-    const out = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
-    return out;
-  } catch (err) {
-    return null;
-  }
-}
-
 function quantize(value, quantum) {
   return Math.round(finite(value) / quantum) * quantum;
 }
@@ -7249,62 +6696,6 @@ function applyFloorLift(rec, impulse, law) {
   applyBodyImpulse(rec.body, _vecWriteScratch, true);
 }
 
-// Compound planar collision proxies (PQ-008 / SF-08 → F18). Manifest primitives are authored in
-// normalized station-local units and become a bounded static collider set on the fixed body. The
-// body transform (station pos/rot) composes at the body level, so primitives stay entity-local.
-// This runs ONCE at record creation — never per frame.
-// Native contact settings are part of the exact replay contract, independently
-// of the scale-relative geometric extrusion policy.
-function planarGeometryParameters(world) {
-  const p = world && world.integrationParameters;
-  if (!p) return null;
-  const result = {
-    lengthUnit: p.lengthUnit,
-    normalizedPredictionDistance: p.normalizedPredictionDistance,
-    normalizedAllowedLinearError: p.normalizedAllowedLinearError,
-  };
-  if (!(result.lengthUnit > 0) || result.normalizedPredictionDistance < 0
-      || result.normalizedAllowedLinearError < 0
-      || !Object.values(result).every(Number.isFinite)) return null;
-  return result;
-}
-
-function samePlanarGeometryParameters(a, b) {
-  return !!a && !!b && a.lengthUnit === b.lengthUnit
-    && a.normalizedPredictionDistance === b.normalizedPredictionDistance
-    && a.normalizedAllowedLinearError === b.normalizedAllowedLinearError;
-}
-
-function matchesPlanarPrismGeometry(world, R, parameters) {
-  let matches = true;
-  world.forEachCollider((collider) => {
-    if (!matches) return;
-    if (collider.shapeType() === R.ShapeType.Cuboid) {
-      const half=collider.halfExtents();
-      matches=!!half && half.y === Math.fround(planarProxyObbHalfHeight(half.x,half.z));
-      return;
-    }
-    if (collider.shapeType() !== R.ShapeType.ConvexPolyhedron) return;
-    const vertices = collider.shape.vertices;
-    if (!vertices || vertices.length < 18 || vertices.length % 3 !== 0) { matches = false; return; }
-    const planar = [];
-    for (let i = 0; i < vertices.length; i += 3) {
-      if (![vertices[i], vertices[i + 1], vertices[i + 2]].every(Number.isFinite)) { matches = false; return; }
-      planar.push({ x: vertices[i], z: vertices[i + 2] });
-    }
-    const expectedHalfY = Math.fround(planarProxyPrismHalfHeight(planar, 1, parameters));
-    let upper = false; let lower = false;
-    for (let i = 1; i < vertices.length; i += 3) {
-      if (Math.abs(vertices[i]) !== expectedHalfY) { matches = false; return; }
-      upper ||= vertices[i] > 0;
-      lower ||= vertices[i] < 0;
-    }
-    matches = upper && lower;
-  });
-  return matches;
-}
-
-
 function convexPrismDesc(R, verts, scale, parameters) {
   const halfY = planarProxyPrismHalfHeight(verts, scale, parameters);
   const points = new Float32Array(verts.length * 6);
@@ -7351,6 +6742,10 @@ function convexPlanarParts(manifest, scale) {
   return parts;
 }
 
+// Compound planar collision proxies (PQ-008 / SF-08 → F18). Manifest primitives are authored in
+// normalized station-local units and become a bounded static collider set on the fixed body. The
+// body transform (station pos/rot) composes at the body level, so primitives stay entity-local.
+// This runs ONCE at record creation — never per frame.
 function buildCompoundProxyColliderDescs(R, entity, manifest, material, spec, captureContactImpacts = true, parameters = {}) {
   const scale = proxyScaleFor(entity, manifest);
   const hasConvexHull = typeof R.ColliderDesc.convexHull === 'function';
@@ -7479,14 +6874,6 @@ function massPropertiesOnlyChanged(rec, spec) {
     current.shape === spec.shape &&
     current.material === spec.material &&
     contactOverrideEquals(current.contact, spec.contact);
-}
-
-// Authored fixed Orchard roots require exact source pose validation. A failed strict
-// match must never fall through to the ordinary moving-body numerical tolerance.
-function snapshotBodyPoseMatches(owner, body, entity, spec) {
-  if (claimsOrchardFrame(entity)) return orchardFrameRootMatches(owner, body, entity);
-  if (!spec.dynamic && claimsOrchardPod(entity)) return orchardFixedPodRootMatches(owner, body, entity);
-  return bodyStateMatchesEntity({ body }, entity, owner._frameOrigin, owner._frameScratch);
 }
 
 function bodyStateMatchesEntity(rec, entity, frameOrigin, frameScratch) {
@@ -7626,39 +7013,104 @@ function orchardAllocationClaimed(owner, world, queue, body, colliders = []) {
   return !current() || semanticClaim();
 }
 
+// The saved scalars still describe this entity exactly (the save round-trips them verbatim).
+function sameBodyPose(entity, saved) {
+  return [entity.pos?.x, entity.pos?.z, entity.vel?.x, entity.vel?.z, entity.rot, entity.angVel].every(Number.isFinite)
+    && entity.pos.x === saved.x && entity.pos.z === saved.z && entity.vel.x === saved.vx && entity.vel.z === saved.vz
+    && entity.rot === saved.yaw && entity.angVel === saved.wy;
+}
+
+/**
+ * Read any `data.physics` payload the game ever wrote into one shape: { tick, accumulator, order,
+ * rows: Map(savedId -> record) }. Schema 5 is the current body-record export. Schema 3/4 are the
+ * retired solver-snapshot envelopes: their per-body fields are read directly and the snapshot bytes
+ * and attestation tables are never decoded. Null, `{ anchoredRecoil }` and unknown shapes return
+ * null (the world is then rebuilt from entity scalars alone). Rows are fresh plain copies, so a
+ * later mutation of the payload cannot change a retained claim.
+ */
+export function normalizePhysicsSavePayload(payload) {
+  if (!payload || typeof payload !== 'object' || !validatePhysicsSavePayload(payload).ok) return null;
+  const schema = payload.schema;
+  if ((schema !== 3 && schema !== 4 && schema !== 5) || payload.backend !== 'rapier-dynamic'
+    || !Array.isArray(payload.bodyOrder) || !payload.bodies || typeof payload.bodies !== 'object') return null;
+  const nat = v => Number.isSafeInteger(v) && v >= 0;
+  const positiveOr1 = v => (Number.isFinite(v) && v > 0 ? v : 1);
+  const rows = new Map(), order = [];
+  for (const id of payload.bodyOrder) {
+    if (typeof id !== 'string' || !Object.hasOwn(payload.bodies, id) || rows.has(id)) continue;
+    const r = payload.bodies[id];
+    if (!r || typeof r !== 'object') continue;
+    let row;
+    if (schema === 5) {
+      row = { x: r.x, z: r.z, vx: r.vx, vz: r.vz, yaw: r.yaw, wy: r.wy, sleeping: r.sleeping === true,
+        sleepAllowed: typeof r.sleepAllowed === 'boolean' ? r.sleepAllowed : null,
+        sourceLife: nat(r.sourceLife) ? r.sourceLife : null, isPlayer: r.isPlayer === true,
+        massScale: positiveOr1(r.massScale), inertiaScale: positiveOr1(r.inertiaScale), tumble: r.tumble === true,
+        contactEpisode: null, floor: null };
+    } else {
+      const s = r.state;
+      if (!s || typeof s !== 'object' || !['x', 'z', 'vx', 'vz', 'yaw', 'wy'].every(k => Number.isFinite(s[k]))) continue;
+      row = { x: s.x, z: s.z, vx: s.vx, vz: s.vz, yaw: s.yaw, wy: s.wy, sleeping: false,
+        sleepAllowed: typeof r.sleepAllowed === 'boolean' ? r.sleepAllowed : null,
+        sourceLife: nat(r.sourceLife) ? r.sourceLife : null, isPlayer: r.identity?.isPlayer === true,
+        massScale: positiveOr1(r.bodyResponseMassScale), inertiaScale: positiveOr1(r.bodyResponseInertiaScale),
+        tumble: r.tumbleMaterial === true, contactEpisode: null, floor: null };
+    }
+    const c = r.contactEpisode;
+    if (c && typeof c === 'object' && (c.lastTick === null || nat(c.lastTick))
+      && Number.isFinite(c.cumulativeDeltaV) && c.cumulativeDeltaV >= 0) {
+      row.contactEpisode = { lastTick: c.lastTick, cumulativeDeltaV: c.cumulativeDeltaV };
+      if (nat(c.impulseAgeTicks)) row.contactEpisode.impulseAgeTicks = c.impulseAgeTicks;
+    }
+    const f = schema === 5 ? r.floor : null;
+    if (f && Array.isArray(f.q) && f.q.length === 4 && Array.isArray(f.w) && f.w.length === 3
+      && Number.isFinite(f.y) && Number.isFinite(f.vy)) row.floor = { y: f.y, vy: f.vy, q: [...f.q], w: [...f.w] };
+    rows.set(id, row);
+    order.push(id);
+  }
+  return { tick: nat(payload.tick) ? payload.tick : 0,
+    accumulator: Number.isFinite(payload.accumulator) && payload.accumulator >= 0 ? payload.accumulator : 0,
+    order, rows };
+}
+
 // Capture the save owner's mapping before paced construction can yield. Semantic aliases do
 // not claim bodies; duplicate body claims, a changed map, or a changed restore clock refuse
 // only this optional metadata transfer. The scalar world remains an honest reconstruction.
-function retainPlayerContactRestore(options) {
-  const source = options.contactEpisodeSnapshot;
-  const payload = expandNativeAttestationTables(source);
-  const tick = options.contactEpisodeTick, sourceMap = options.entityIdRemap;
-  if (!payload || !validateNativeAttestationTables(payload, true).ok
-    || payload.schema !== 3 || payload.backend !== 'rapier-dynamic'
-    || !SG02_RETAINED_CONTACT_REVISIONS.has(payload.nativeGeometryRevision)
-    || !payload.bodies || Array.isArray(payload.bodies) || !sameNativeKeys(payload.bodyOrder, payload.bodies)
-    || !Number.isSafeInteger(tick) || tick < 0
+function retainBodyRecords(options) {
+  const source = options.bodyRecords;
+  const normalized = normalizePhysicsSavePayload(source);
+  const tick = options.bodyRecordsTick, sourceMap = options.entityIdRemap;
+  if (!normalized || !Number.isSafeInteger(tick) || tick < 0
     || (sourceMap != null && !(sourceMap instanceof Map))) return null;
   const remap = sourceMap == null ? null : new Map(sourceMap), targets = new Set();
   if (remap) for (const [id, target] of remap) {
     if (typeof id !== 'string' || target == null) return null;
-    if (!Object.hasOwn(payload.bodies, id)) continue;
+    if (!normalized.rows.has(id)) continue;
     if (targets.has(String(target))) return null;
     targets.add(String(target));
   }
-  // Retain only gameplay-budget claims, never opaque solver bytes or unrelated bodies:
-  // player contact episodes, and any body carrying live S1 throw provenance (a stamped
-  // impulse age is itself the claim's reason to exist).
-  // The table validator bounds traversal and excludes accessors/nonfinite values before cloning.
-  const claims = payload.bodyOrder.filter(id => payload.bodies[id]?.identity?.isPlayer === true
-    || (Number.isSafeInteger(payload.bodies[id]?.contactEpisode?.impulseAgeTicks)
-      && payload.bodies[id].contactEpisode.impulseAgeTicks >= 0))
-    .map(id => { const saved = payload.bodies[id]; return [id, nativePlain({
-      identity: saved.identity, sourceLife: saved.sourceLife, state: saved.state,
-      contract: saved.contract, contactEpisode: saved.contactEpisode,
-    })]; });
-  return { claims, remap, tick, current: () => options.contactEpisodeSnapshot === source
-    && options.contactEpisodeTick === tick && options.entityIdRemap === sourceMap
+  return { rows: normalized.rows, order: normalized.order, accumulator: normalized.accumulator, remap, tick,
+    current: () => options.bodyRecords === source
+    && options.bodyRecordsTick === tick && options.entityIdRemap === sourceMap
     && (!remap || (sourceMap.size === remap.size && [...remap].every(([id, target]) => sourceMap.get(id) === target)))
-    && (typeof options.contactEpisodeCurrent !== 'function' || options.contactEpisodeCurrent()) };
+    && (typeof options.bodyRecordsCurrent !== 'function' || options.bodyRecordsCurrent()) };
+}
+
+// Bodies the save described are minted first, in the saved order (so solver iteration order
+// matches the saved world); anything new keeps its place after them.
+function orderEntitiesForRestore(entities, restore) {
+  if (!restore || !restore.order.length) return entities;
+  const rank = new Map();
+  for (const savedId of restore.order) {
+    const id = restore.remap ? restore.remap.get(savedId) : savedId;
+    if (id != null && !rank.has(String(id))) rank.set(String(id), rank.size);
+  }
+  if (!rank.size) return entities;
+  const saved = [], rest = [];
+  for (const entity of entities) {
+    const r = entity ? rank.get(String(entity.id)) : undefined;
+    if (r === undefined) rest.push(entity); else saved.push([r, entity]);
+  }
+  saved.sort((a, b) => a[0] - b[0]);
+  return [...saved.map(pair => pair[1]), ...rest];
 }

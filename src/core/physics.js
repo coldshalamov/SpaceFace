@@ -21,7 +21,7 @@ import {
   directContactCausalActorId,
   mayRapierIslandSleep,
   preSolveRadialClosingSpeed,
-  SG02_WORLD_SNAPSHOT_SCHEMA_VERSION,
+  SG02_BODY_RECORDS_SCHEMA_VERSION,
 } from './sg02DynamicBodyOwner.js';
 import { hasActiveSpatialHash } from './spatialQuery.js';
 import {
@@ -659,45 +659,34 @@ export const physics = {
   },
 
   /**
-   * Save-envelope physics payload. Entity scalars round-trip position and velocity, but a
-   * rebuilt Rapier world loses contact-manifold warm starts, so its first post-load step can
-   * differ by an f32 ulp that then grows downstream. The owner's world snapshot preserves the
-   * solver's private state bit-for-bit; serialize() returns null whenever SG-02 is not the
-   * live authority so non-rapier saves stay untouched.
+   * Save-envelope physics payload: the owner's body records (schema 5) plus the entity-side
+   * sidecars. Load rebuilds Rapier from the entities and applies these records, so nothing here
+   * touches the solver; serialize() returns null whenever SG-02 is not the live authority so
+   * non-rapier saves stay untouched.
    */
-  serialize({ canonicalize = true } = {}) {
+  serialize() {
     if(this._nativeRestorePending || this._nativeRestoreDeferred)return null;
     const owner = this._sg02;
-    if (!owner || typeof owner.exportWorldSnapshot !== 'function') return null;
-    // B0: the chaos-control body is not the owner's; it must not ride the snapshot bytes (adoption
-    // would refuse it). The next sync re-adds it on whatever world is then live, the same point a
-    // loaded continuation adds it, so save-and-continue still matches save-and-reload.
+    if (!owner || typeof owner.exportBodyRecords !== 'function') return null;
+    // B0: the chaos-control body is not the owner's save state; the next sync re-adds it on whatever
+    // world is then live, the same point a loaded continuation adds it.
     if (physicsChaosControlEnabled()) removePhysicsChaosControlBody(owner);
     try {
-      const payload = owner.exportWorldSnapshot();
-      // A restored Rapier world is canonical w.r.t. its snapshot bytes, but the organic
-      // world it replaces is not itself serializable (broad-phase workspace state,
-      // dimforge/rapier#910). Re-adopting our own export keeps the post-save continuation
-      // bit-identical to the post-load continuation instead of letting the two worlds'
-      // internal layouts drift.
-      if (canonicalize && payload && typeof owner.canonicalizeWorldSnapshot === 'function') {
-        try { owner.canonicalizeWorldSnapshot(payload); }
-        catch (err) { console.error('[physics] SG-02 post-save canonicalization failed', err); }
-      }
+      const payload = owner.exportBodyRecords();
       const anchoredRecoil = collectAnchoredRecoil(this.state);
       if (payload) {
-        // Recoil rides beside the solver snapshot in the same physics row: it is entity-side
-        // state (entity.physicsBody.anchorRecoil), not native state the snapshot can carry.
+        // Recoil rides beside the body records in the same physics row: it is entity-side
+        // state (entity.physicsBody.anchorRecoil) the owner does not hold.
         if (anchoredRecoil.length) payload.anchoredRecoil = anchoredRecoil;
         // B3: the exact attitude of every body flying in the core rides beside it the same way
-        // (Rapier's snapshot keeps its own bodies' quaternions; entity.rot alone is one rounding off).
+        // (entity.rot alone is one rounding off).
         const attitude = this._coreFlight ? this._coreFlightAttitudes() : null;
         if (attitude) payload.coreFlightAttitude = attitude;
         return payload;
       }
       return anchoredRecoil.length ? { anchoredRecoil } : null;
     } catch (err) {
-      console.error('[physics] SG-02 world snapshot export failed', err);
+      console.error('[physics] SG-02 body record export failed', err);
       return null;
     }
   },
@@ -763,9 +752,9 @@ export const physics = {
     if (!live()) return false;
     const state = this.state;
     const payload = this._pendingSg02Snapshot;
-    const contactEpisodeTick = state.tick;
+    const restoreTick = state.tick;
     const restoreContext=this._nativeRestoreContext,context=restoreContext || {},owner=this._sg02,epoch=this._sg02Token;
-    const contactEpisodeIdRemap = context.entityIdRemap || state.sessionEntityIdRemap;
+    const restoreIdRemap = context.entityIdRemap || state.sessionEntityIdRemap;
     const retainedCells=[['state',state],['_sg02',owner],['_sg02Token',epoch],['_nativeRestoreContext',restoreContext],['_pendingSg02Snapshot',payload],['_nativeRestorePending',true],['_nativeRestoreDeferred',false]];
     const current=()=>this._nativeRestoreLease===lease && retainedCells.every(([key,value])=>{const d=Object.getOwnPropertyDescriptor(this,key);return d && 'value' in d && d.value===value;});
     if(restoreContext!==null && !orchardRestoreContextCurrent(restoreContext)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
@@ -791,39 +780,22 @@ export const physics = {
     const needsOrchardInputs=restoreContext!==null && orchardRestoreInputsRequired(state,entities);
     const orchardRestoreInputs=needsOrchardInputs?captureOrchardRestoreInputs(context,state,entities,this,ORCHARD_RESTORE_CAPABILITIES.get(this)):null;
     if(needsOrchardInputs && (!orchardRestoreInputs || !orchardRestoreInputsCurrent(orchardRestoreInputs))){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
-    let adopted = false;
-    let reason = !payload ? 'legacy_missing' : payload.schema !== SG02_WORLD_SNAPSHOT_SCHEMA_VERSION && payload.schema !== 4 ? 'legacy_native_schema' : 'identity_or_contract_changed';
-    if (context.pendingBodyRefs?.length) reason = 'unresolved_semantic_bodies';
-    else if (payload && (payload.frameOrigin?.x !== worldFrameOrigin(state).x
-      || payload.frameOrigin?.z !== worldFrameOrigin(state).z)) reason = 'frame_origin_changed';
-    else if (payload) {
-      adopted = this._sg02.adoptWorldSnapshot(payload, entities, {
-        orchardRestoreInputs,
-        orchardColdRestore:this._nativeRestoreContext!==null,
-        orchardFiniteState:this._nativeRestoreContext!==null?state:undefined,
-        entityIdRemap: context.entityIdRemap || state.sessionEntityIdRemap,
-        attachments: state.combat?.attachments?.byId || {},
-        resolveAttachmentContract: this.helpers?.describeCombatPhysicsAttachment,
-      });
-    }
-    yield 'native-restore-adopted';
-    if (!live() || !current()) return 'superseded';
-    if(!adopted && orchardRestoreInputs && !orchardRestoreInputsCurrent(orchardRestoreInputs)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
-    if (!adopted) {
-      for (const step of owner.rebuildWorldFromEntitiesSteps(entities, {
-        frameOrigin: worldFrameOrigin(state), frameOriginSeq: worldFrameOriginSeq(state),
-        contactEpisodeSnapshot: payload, contactEpisodeTick,
-        contactEpisodeCurrent: () => current() && state.tick === contactEpisodeTick
-          && (context.entityIdRemap || state.sessionEntityIdRemap) === contactEpisodeIdRemap,
-        entityIdRemap: contactEpisodeIdRemap,
-        orchardRestoreInputs,
-        orchardColdRestore:this._nativeRestoreContext!==null,
-        orchardFiniteState:this._nativeRestoreContext!==null?state:undefined,
-      })) {
-        yield step;
-        // Closing the staged iterator disposes its scratch world before it can commit.
-        if (!current()) return 'superseded';
-      }
+    if(orchardRestoreInputs && !orchardRestoreInputsCurrent(orchardRestoreInputs)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
+    // The one load path: Rapier is rebuilt from the entities and the saved body records are applied to it.
+    for (const step of owner.rebuildWorldFromEntitiesSteps(entities, {
+      frameOrigin: worldFrameOrigin(state), frameOriginSeq: worldFrameOriginSeq(state),
+      floorLaw: resolveArenaFloorLaw(state),
+      bodyRecords: payload, bodyRecordsTick: restoreTick,
+      bodyRecordsCurrent: () => current() && state.tick === restoreTick
+        && (context.entityIdRemap || state.sessionEntityIdRemap) === restoreIdRemap,
+      entityIdRemap: restoreIdRemap,
+      orchardRestoreInputs,
+      orchardColdRestore:this._nativeRestoreContext!==null,
+      orchardFiniteState:this._nativeRestoreContext!==null?state:undefined,
+    })) {
+      yield step;
+      // Closing the staged iterator disposes its scratch world before it can commit.
+      if (!current()) return 'superseded';
     }
     if(!current())return 'superseded';
     this._pendingSg02Snapshot = null;
@@ -836,17 +808,17 @@ export const physics = {
     this._diag.rapierReady = true;
     this._diag.sg02Ready = true;
     if (!state.physicsRuntime) state.physicsRuntime = {};
-    state.physicsRuntime.nativeRestore = { mode: adopted ? 'native' : 'scalar', exact: adopted, reason: adopted ? null : reason };
-    return adopted;
+    state.physicsRuntime.nativeRestore = nativeRestoreReceipt(payload, context);
+    return true;
   },
 
   _finishNativeRestore() {
     if (!this._sg02 || !this._nativeRestorePending || this._nativeRestoreDeferred || this._nativeRestoreLease) return false;
     const state = this.state;
     const payload = this._pendingSg02Snapshot;
-    const contactEpisodeTick = state.tick;
+    const restoreTick = state.tick;
     const restoreContext=this._nativeRestoreContext,context=restoreContext || {},owner=this._sg02,epoch=this._sg02Token;
-    const contactEpisodeIdRemap = context.entityIdRemap || state.sessionEntityIdRemap;
+    const restoreIdRemap = context.entityIdRemap || state.sessionEntityIdRemap;
     const retainedCells=[['state',state],['_sg02',owner],['_sg02Token',epoch],['_nativeRestoreContext',restoreContext],['_pendingSg02Snapshot',payload],['_nativeRestorePending',true],['_nativeRestoreDeferred',false]];
     const current=()=>retainedCells.every(([key,value])=>{const d=Object.getOwnPropertyDescriptor(this,key);return d && 'value' in d && d.value===value;});
     if(restoreContext!==null && !orchardRestoreContextCurrent(restoreContext)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
@@ -866,35 +838,18 @@ export const physics = {
     const needsOrchardInputs=restoreContext!==null && orchardRestoreInputsRequired(state,entities);
     const orchardRestoreInputs=needsOrchardInputs?captureOrchardRestoreInputs(context,state,entities,this,ORCHARD_RESTORE_CAPABILITIES.get(this)):null;
     if(needsOrchardInputs && (!orchardRestoreInputs || !orchardRestoreInputsCurrent(orchardRestoreInputs))){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
-    let adopted = false;
-    let reason = !payload ? 'legacy_missing' : payload.schema !== SG02_WORLD_SNAPSHOT_SCHEMA_VERSION && payload.schema !== 4 ? 'legacy_native_schema' : 'identity_or_contract_changed';
-    if (context.pendingBodyRefs?.length) reason = 'unresolved_semantic_bodies';
-    else if (payload && (payload.frameOrigin?.x !== worldFrameOrigin(state).x
-      || payload.frameOrigin?.z !== worldFrameOrigin(state).z)) reason = 'frame_origin_changed';
-    else if (payload) {
-      adopted = this._sg02.adoptWorldSnapshot(payload, entities, {
-        orchardRestoreInputs,
-        orchardColdRestore:this._nativeRestoreContext!==null,
-        orchardFiniteState:this._nativeRestoreContext!==null?state:undefined,
-        entityIdRemap: context.entityIdRemap || state.sessionEntityIdRemap,
-        attachments: state.combat?.attachments?.byId || {},
-        resolveAttachmentContract: this.helpers?.describeCombatPhysicsAttachment,
-      });
-    }
-    if(!current())return false;
-    if(!adopted && orchardRestoreInputs && !orchardRestoreInputsCurrent(orchardRestoreInputs)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
-    if (!adopted) {
-      this._sg02.rebuildWorldFromEntities(entities, {
-        frameOrigin: worldFrameOrigin(state), frameOriginSeq: worldFrameOriginSeq(state),
-        contactEpisodeSnapshot: payload, contactEpisodeTick,
-        contactEpisodeCurrent: () => current() && state.tick === contactEpisodeTick
-          && (context.entityIdRemap || state.sessionEntityIdRemap) === contactEpisodeIdRemap,
-        entityIdRemap: contactEpisodeIdRemap,
-        orchardRestoreInputs,
-        orchardColdRestore:this._nativeRestoreContext!==null,
-        orchardFiniteState:this._nativeRestoreContext!==null?state:undefined,
-      });
-    }
+    if(orchardRestoreInputs && !orchardRestoreInputsCurrent(orchardRestoreInputs)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
+    this._sg02.rebuildWorldFromEntities(entities, {
+      frameOrigin: worldFrameOrigin(state), frameOriginSeq: worldFrameOriginSeq(state),
+      floorLaw: resolveArenaFloorLaw(state),
+      bodyRecords: payload, bodyRecordsTick: restoreTick,
+      bodyRecordsCurrent: () => current() && state.tick === restoreTick
+        && (context.entityIdRemap || state.sessionEntityIdRemap) === restoreIdRemap,
+      entityIdRemap: restoreIdRemap,
+      orchardRestoreInputs,
+      orchardColdRestore:this._nativeRestoreContext!==null,
+      orchardFiniteState:this._nativeRestoreContext!==null?state:undefined,
+    });
     if(!current())return false;
     this._pendingSg02Snapshot = null;
     this._nativeRestorePending = false;
@@ -905,8 +860,8 @@ export const physics = {
     this._diag.rapierReady = true;
     this._diag.sg02Ready = true;
     if (!state.physicsRuntime) state.physicsRuntime = {};
-    state.physicsRuntime.nativeRestore = { mode: adopted ? 'native' : 'scalar', exact: adopted, reason: adopted ? null : reason };
-    return adopted;
+    state.physicsRuntime.nativeRestore = nativeRestoreReceipt(payload, context);
+    return true;
   },
 
   async prepareBackend(state, options = {}) {
@@ -2946,6 +2901,14 @@ function worldFrameOrigin(state) {
 // Anchored recoil persists as [{ key, rest, x, z, vx, vz, pose }] beside the world snapshot;
 // only live (unsettled, nonzero) offsets are worth a row. `pose` is the entity's recoiled
 // kinematics verbatim so a native restore can adopt the snapshot bit-for-bit.
+// What the load told the rest of the game: schema-5 body records applied (exact), or a rebuild from
+// entity scalars alone (older saves, saves with no physics section, unresolved semantic bodies).
+function nativeRestoreReceipt(payload, context) {
+  if (context.pendingBodyRefs?.length) return { mode: 'scalar', exact: false, reason: 'unresolved_semantic_bodies' };
+  if (payload && payload.schema === SG02_BODY_RECORDS_SCHEMA_VERSION) return { mode: 'body-records', exact: true, reason: null };
+  return { mode: 'scalar', exact: false, reason: payload ? 'legacy_native_schema' : 'legacy_missing' };
+}
+
 function collectAnchoredRecoil(state) {
   const list = state && state.entityList;
   const out = [];
