@@ -2,7 +2,7 @@ import { resolveCollisionProxyManifest, proxyWorldPrimitives, resolveDockAnchor 
 import { canvasFont } from '../canvasFonts.js';
 import { hudCanvasTextPx, RADAR_NAMES_MIN_BOX_PX } from '../hudSize.js';
 import { formatDistance } from '../units.js';
-import { ENEMY_TYPES, enemyKindWord } from '../../data/enemies.js';
+import { ENEMY_KIND_WORD_BY_ID } from '../../data/enemies.js';
 import { drawTradeHubPlan, tradeHubPlan } from './harborPlan.js';
 import { createRockFieldPainter, isRockRecord } from './rockFieldRegion.js';
 // The hologram's ink and its painters are shared with the chart's console (holoField.js): one system.
@@ -529,10 +529,9 @@ function drawFrameBezel(ctx, width, height, cut) {
  * word ("Freighter", "Sniper", "Station"). Never clipped, never "…". An enemy with no name, or
  * whose name is too long, uses the authored kind word the edge arrow also prints.
  */
-const ENEMY_KIND_WORD = new Map(ENEMY_TYPES.map((row) => [row.id, enemyKindWord(row)]));
 export function contactDisplayName(entity, role, { isSwarm = false } = {}) {
   const data = entity && entity.data;
-  const kind = data && (ENEMY_KIND_WORD.get(data.enemyTypeId) || ENEMY_KIND_WORD.get(data.lootTableId));
+  const kind = data && (ENEMY_KIND_WORD_BY_ID.get(data.enemyTypeId) || ENEMY_KIND_WORD_BY_ID.get(data.lootTableId));
   const word = kind || (role === 'civilian' ? (isSwarm ? '' : civilianWord(entity)) : contactRoleWord(role));
   const raw = (data && (data.arenaBossName || data.name || data.callsign || data.enemyName || data.label)) || entity?.name || '';
   const cleaned = String(raw).replace(/\s+\d+(?:\.\d+)?\s*(?:wu|u)\b/gi, '').replace(/[…]+/g, '').replace(/\s+/g, ' ').trim();

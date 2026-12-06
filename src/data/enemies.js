@@ -1000,6 +1000,13 @@ export function enemyKindWord(row) {
   return '';
 }
 
+// One column table per field consumers read (FH1 pack-derived-tables), built once at load in
+// row order; a reader's own defaulting stays at its read. ENEMY_KIND_WORD_BY_ID needs the
+// function and KIND_BY_ID above it, so it lives here, after them.
+export const ENEMY_NAME_BY_ID = frozenIndex(ENEMY_TYPES, (e) => e.id, (e) => e.name);
+export const ENEMY_MASS_BY_ID = frozenIndex(ENEMY_TYPES, (e) => e.id, (e) => e.mass);
+export const ENEMY_KIND_WORD_BY_ID = frozenIndex(ENEMY_TYPES, (e) => e.id, (e) => enemyKindWord(e));
+
 // ── DUST P6 (BS-7): authored Enemy Mind archetypes ─────────────────────────────
 // The 9-verb utility mind (src/ai/enemyMind) reads a pilot's personality from this
 // doctrine-keyed table, authored next to the fiction it describes. Precedence per pilot:

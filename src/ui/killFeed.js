@@ -2,7 +2,7 @@
 // presenter — top-right, pointer-events none, at most four rows, gone after 4.5 s. Muted and
 // deaf players get the same "that one is down, and why" beat the audio floor carries.
 
-import { ENEMY_TYPES } from '../data/enemies.js';
+import { ENEMY_NAME_BY_ID } from '../data/enemies.js';
 import { SHIPS } from '../data/ships.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
 import { isIronMawEntity } from '../data/ironMawIdentity.js';
@@ -12,10 +12,6 @@ import { requestUiFrame } from './uiFrameClock.js';
 import { isSwarmHudActive } from './swarmGlass.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 
-const ENEMY_NAME_BY_ID = new Map();
-for (const row of (Array.isArray(ENEMY_TYPES) ? ENEMY_TYPES : [])) {
-  if (row && row.id && row.name) ENEMY_NAME_BY_ID.set(row.id, row.name);
-}
 const SHIP_NAME_BY_ID = new Map();
 for (const row of (Array.isArray(SHIPS) ? SHIPS : [])) {
   if (row && row.id && row.name) SHIP_NAME_BY_ID.set(row.id, row.name);

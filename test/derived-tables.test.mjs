@@ -26,6 +26,13 @@ import {
   FACTION_PERSONALITY_BY_ID,
   FACTION_COLOR_BY_ID,
 } from '../src/data/factions.js';
+import {
+  ENEMY_TYPES,
+  ENEMY_NAME_BY_ID,
+  ENEMY_MASS_BY_ID,
+  ENEMY_KIND_WORD_BY_ID,
+  enemyKindWord,
+} from '../src/data/enemies.js';
 
 // Assert one exported column against its rows, re-derived here rather than trusted.
 function assertColumn(label, table, rows, valueOf) {
@@ -77,5 +84,19 @@ test('every faction has a short and a name (the dropped short||name fallbacks we
   for (const row of FACTION_META) {
     assert.ok(row.short && row.short.length > 0, `${row.id} short`);
     assert.ok(row.name && row.name.length > 0, `${row.id} name`);
+  }
+});
+
+// ── Enemies (src/data/enemies.js) ──────────────────────────────────────────────────
+
+assertColumn('ENEMY_NAME_BY_ID', ENEMY_NAME_BY_ID, ENEMY_TYPES, (row) => row.name);
+assertColumn('ENEMY_MASS_BY_ID', ENEMY_MASS_BY_ID, ENEMY_TYPES, (row) => row.mass);
+assertColumn('ENEMY_KIND_WORD_BY_ID', ENEMY_KIND_WORD_BY_ID, ENEMY_TYPES, (row) => enemyKindWord(row));
+
+test('every enemy has a name and a finite mass (the dropped guards and fallbacks were dead)', () => {
+  assert.equal(ENEMY_TYPES.length, 35);
+  for (const row of ENEMY_TYPES) {
+    assert.ok(row.name && row.name.length > 0, `${row.id} name`);
+    assert.ok(Number.isFinite(row.mass), `${row.id} mass`);
   }
 });

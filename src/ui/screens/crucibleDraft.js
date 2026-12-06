@@ -31,7 +31,7 @@ import { fortifyAvailable } from '../swarmFortifyPanel.js';
 import { MODULES } from '../../data/modules.js';
 import { SWARM_DRAFT_EVERY } from '../../data/swarmMode.js';
 import { arsenalIdentity } from '../../data/arsenalIdentity.js';
-import { ENEMY_TYPES } from '../../data/enemies.js';
+import { ENEMY_NAME_BY_ID } from '../../data/enemies.js';
 import { SURVIVAL_DRAFT_CHOICES, swarmSellPrice } from '../../data/survivalDraft.js';
 import { SWARM_CATEGORIES, catalogBlurbFor } from '../../data/swarmCatalog.js';
 import { swarmRoundPreview } from '../../data/swarmLadder.js';
@@ -1144,7 +1144,6 @@ export function firstSwarmIntermission(run, offers) {
 }
 
 /** SWARM-04 §6.5 — the next-round sentence shared by the armory and the refit bench. */
-const SWARM_ENEMY_NAME_BY_ID = new Map(ENEMY_TYPES.map((enemy) => [enemy.id, enemy.name]));
 
 /**
  * The shared shop next-round model. The zone and event are authored by the ladder; the values that
@@ -1165,7 +1164,7 @@ export function swarmForecastForRun(run, nextWave) {
     if (!authored || !authored.zone || typeof authored.zone.name !== 'string') return null;
     const roster = [...new Set((Array.isArray(swarm.roster) ? swarm.roster : [])
       .filter((entry) => entry && (Number(entry.weight) || 0) > 0)
-      .map((entry) => SWARM_ENEMY_NAME_BY_ID.get(entry.enemyId))
+      .map((entry) => ENEMY_NAME_BY_ID.get(entry.enemyId))
       .filter((name) => typeof name === 'string' && name.length > 0))];
     return {
       ...authored,

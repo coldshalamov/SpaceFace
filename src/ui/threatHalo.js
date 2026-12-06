@@ -19,7 +19,7 @@ import {
 import { pluralWord } from './numberFormat.js';
 import { flightHudSize } from './hudSize.js';
 import { formatDistance } from './units.js';
-import { ENEMY_TYPES, enemyKindWord } from '../data/enemies.js';
+import { ENEMY_KIND_WORD_BY_ID } from '../data/enemies.js';
 
 
 export {
@@ -146,11 +146,10 @@ const TETHER_CUT_WINDOW_TICKS = tetherPlan && Number.isFinite(tetherPlan.commitT
 // The kind is the enemy's authored short word (enemies.enemyKindWord), else the last word of a
 // role, never the article "The". The distance steps in 10 m (0.1 km past a kilometre) so a
 // closing hull rewrites the tag a few times a second, not every frame.
-const HALO_ENEMY_KIND = new Map(ENEMY_TYPES.map((row) => [row.id, enemyKindWord(row)]));
 export function haloKindWord(entity, role = '') {
   const data = (entity && entity.data) || {};
   if (data.arenaBossName) return data.arenaBossName;
-  const kind = HALO_ENEMY_KIND.get(data.enemyTypeId) || HALO_ENEMY_KIND.get(data.lootTableId);
+  const kind = ENEMY_KIND_WORD_BY_ID.get(data.enemyTypeId) || ENEMY_KIND_WORD_BY_ID.get(data.lootTableId);
   if (kind) return kind;
   const raw = String(role || '').trim().toLowerCase().replace(/[_-]+/g, ' ');
   const words = raw.split(/\s+/).filter((word) => word && !/^(?:the|a|an|unknown)$/.test(word));

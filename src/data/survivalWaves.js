@@ -8,7 +8,7 @@
 // arenas keep dreadnought_boss, and the owning tests carry that disposition).
 
 import { COMBAT_LAB_ARENAS } from './combatLabSetups.js';
-import { ENEMY_TYPES } from './enemies.js';
+import { ENEMY_MASS_BY_ID, ENEMY_TYPES } from './enemies.js';
 
 export const SURVIVAL_WAVE_SCHEMA_VERSION = 1;
 
@@ -61,7 +61,6 @@ const SPAWN_BUDGET_DEFAULT_MAX = 24;
 
 const ENEMY_IDS = new Set(ENEMY_TYPES.map((enemy) => enemy.id));
 /** PQ-140 — authored mass per roster id, for the physical-problem props gate below. */
-const ENEMY_MASS = new Map(ENEMY_TYPES.map((enemy) => [enemy.id, enemy.mass]));
 const ROLE_SET = new Set(SURVIVAL_WAVE_ROLES);
 const GATE_SET = new Set(SURVIVAL_GATE_GROUPS);
 /** Set view of SURVIVAL_ARENA_PHASES for the validator below. Kept private on purpose:
@@ -304,11 +303,11 @@ export function questionPropsIssues(recipe) {
   }
   if (props.pair) {
     const [mover, receiver] = props.pair;
-    const moverMass = ENEMY_MASS.get(mover);
+    const moverMass = ENEMY_MASS_BY_ID.get(mover);
     if (moverMass != null && moverMass > 96) {
       issues.push(issue('packages', `question ${props.id} shoves ${mover} at mass ${moverMass}: beyond the starter kit's momentum budget`));
     }
-    const receiverMass = ENEMY_MASS.get(receiver);
+    const receiverMass = ENEMY_MASS_BY_ID.get(receiver);
     if (receiverMass != null && receiverMass <= 0) {
       issues.push(issue('packages', `question ${props.id} shoves into ${receiver} at mass ${receiverMass}: nothing to receive`));
     }
@@ -325,14 +324,14 @@ export function questionPropsIssues(recipe) {
     }
   }
   if (props.throwable) {
-    const lightest = Math.min(...[...bodies.keys()].map((id) => ENEMY_MASS.get(id) ?? Infinity));
+    const lightest = Math.min(...[...bodies.keys()].map((id) => ENEMY_MASS_BY_ID.get(id) ?? Infinity));
     if (!(lightest <= THROW_CLASS_MAX_MASS)) {
       issues.push(issue('packages', `question ${props.id} throws mass but the lightest body fields at mass ${lightest} > ${THROW_CLASS_MAX_MASS}`));
     }
   }
   if (Number.isInteger(props.heavyMin)) {
     let heaviest = 0;
-    for (const id of bodies.keys()) heaviest = Math.max(heaviest, ENEMY_MASS.get(id) ?? 0);
+    for (const id of bodies.keys()) heaviest = Math.max(heaviest, ENEMY_MASS_BY_ID.get(id) ?? 0);
     if (heaviest < props.heavyMin) {
       issues.push(issue('packages', `question ${props.id} leans on terrain but the heaviest body fields at mass ${heaviest} < ${props.heavyMin}`));
     }
