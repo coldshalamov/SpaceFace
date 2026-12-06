@@ -96,3 +96,20 @@ test('helm-assist: after release the nose stays put until the mouse moves more t
   tick(5);
   assert.equal(flight.turnIntentFromAim, true, 'and the cursor keeps it');
 });
+
+test('helm-assist: on an attached Line, W plus A or D is the orbit chord (no arrows needed)', () => {
+  // W-1 review: the swing must survive for a mouse + WASD pilot. Forward plus a side key on an
+  // attached Line turns the swing; A/D strafe again the moment the Line is off or W is released.
+  for (const [code, sign] of [['KeyA', -1], ['KeyD', 1]]) {
+    const { state, send, tick, flight } = makeHelm();
+    state.player.tether = { active: true, targetId: 2 };
+    send('KeyW');
+    send(code);
+    tick(10);
+    assert.equal(flight.moveX, 0, `W+${code} on a Line does not strafe`);
+    assert.equal(flight.turnIntent, sign, `W+${code} on a Line turns the swing`);
+    send('KeyW', false);
+    tick(2);
+    assert.equal(flight.moveX, sign, `${code} without W strafes again`);
+  }
+});

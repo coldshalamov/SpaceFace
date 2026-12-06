@@ -1954,12 +1954,18 @@ export const input = {
       kbdTurn = pilotProjection.turnIntent;
     } else if (helm) {
       // HELM ASSIST: the yaw keys (Left/Right arrows) always turn the nose, with or without
-      // thrust, and A/D are the strafe keys. On an attached Line the same yaw keys held with
-      // forward are the orbit chord (Flight V3 tracks the swing off kbdLineOrbit). While a yaw
-      // key is down the keyboard owns the nose — see the cursor-follow block further down.
-      const strafeRight = this._held(state, 'strafeRight') || wheelOn('strafeRight');
-      const strafeLeft = this._held(state, 'strafeLeft') || wheelOn('strafeLeft');
-      kbdTurn = (this._held(state, 'yawRight') ? 1 : 0) - (this._held(state, 'yawLeft') ? 1 : 0);
+      // thrust, and A/D are the strafe keys. On an attached Line, forward plus a side key is the
+      // orbit chord (Flight V3 tracks the swing off kbdLineOrbit): A/D as well as the arrows, so a
+      // mouse + WASD pilot keeps the swing with no hand on the arrows (W-1, 2026-12-06). While the
+      // chord or a yaw key is down the keyboard owns the nose — see the cursor-follow block below.
+      const line = state.player?.tether;
+      const helmOrbit = up && !down && !kbdBrakeHeld && line?.active === true && line.targetId != null;
+      const sideRight = this._held(state, 'strafeRight');
+      const sideLeft = this._held(state, 'strafeLeft');
+      const strafeRight = !helmOrbit && (sideRight || wheelOn('strafeRight'));
+      const strafeLeft = !helmOrbit && (sideLeft || wheelOn('strafeLeft'));
+      kbdTurn = ((this._held(state, 'yawRight') || (helmOrbit && sideRight)) ? 1 : 0)
+        - ((this._held(state, 'yawLeft') || (helmOrbit && sideLeft)) ? 1 : 0);
       kbdLineOrbit = kbdTurn;
       kbdMoveX = (strafeRight ? 1 : 0) - (strafeLeft ? 1 : 0);
     } else {
