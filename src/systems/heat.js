@@ -404,7 +404,7 @@ export const heat = {
     // event also announces de-escalation, which must not itself create a fresh WANTED incident.
     bus.on('faction:aggro', (p) => {
       if (p && p.isAggro === false) return;
-      this._raise(FactionsAggroAdd, 'faction hostile');
+      this._raise(FactionsAggroAdd, 'faction hostile', p && p.factionId != null ? { factionId: p.factionId } : null);
     });
 
     // These boundaries may move simTime backwards while the system instance survives. Per-burst
@@ -598,12 +598,17 @@ export const heat = {
       }
       this._burstAccrued = (this._burstAccrued || 0) + HIT_NONHOSTILE;
       this._lastHitT = now;
-      this._raise(Math.min(HIT_NONHOSTILE, Math.max(0, HIT_SUSPICION_MAX - (player.heat || 0))), 'unprovoked hit');
+      this._raise(Math.min(HIT_NONHOSTILE, Math.max(0, HIT_SUSPICION_MAX - (player.heat || 0))), 'unprovoked hit', {
+        victimId: p.targetId,
+        rammed: !!(p.origin && p.origin.kind === 'collision'),
+      });
     }
   },
 
   // Add to heat and emit a changed event (throttled to avoid spamming the HUD every chip).
-  _raise(delta, reason) {
+  // `facts` (victimId/rammed/factionId) are ids only; the HUD builds the words. They ride the one
+  // emit this raise triggers and are dropped when the throttle swallows it.
+  _raise(delta, reason, facts = null) {
     const player = this.state.player;
     if (!player) return;
     // THE RUN SEAL (PQ-135). Heat is campaign state: it raises WANTED, and WANTED sends law hunters
@@ -627,7 +632,7 @@ export const heat = {
       const bandMoved = heatLevelFor(player.heat) > heatLevelFor(before);
       const now = this.state.simTime || 0;
       if (crossed || bandMoved || now - this._lastEmit > 0.4) {
-        this._emitChanged(reason, crossed || bandMoved, before);
+        this._emitChanged(reason, crossed || bandMoved, before, facts);
       }
     }
   },
@@ -903,7 +908,7 @@ export const heat = {
    * Single writer still owns only player.heat; this enriches the public observation packet so
    * law/heat telegraphs can key the WANTED flip and suspicion intensity without inventing state.
    */
-  _emitChanged(reason, force = false, previousValue = null) {
+  _emitChanged(reason, force = false, previousValue = null, facts = null) {
     const now = this.state.simTime || 0;
     if (!force && now - this._lastEmit <= 0.4) return;
     this._lastEmit = now;
@@ -930,6 +935,12 @@ export const heat = {
       suspicion: value <= 0 ? 0 : Math.min(1, value / WANTED_THRESHOLD),
       threshold: WANTED_THRESHOLD,
     };
+    // Plain enumerable ids so the facts survive the worker structured clone; omitted when absent.
+    if (facts) {
+      if (facts.victimId != null) packet.victimId = facts.victimId;
+      if (typeof facts.rammed === 'boolean') packet.rammed = facts.rammed;
+      if (facts.factionId != null) packet.factionId = facts.factionId;
+    }
     // Band the value just left, carried so audio/VFX read the level transition off the packet
     // instead of re-deriving it from the raw scalar. Non-enumerable: additive, and it must not
     // leak into any clonePlain/JSON serialization of this packet.

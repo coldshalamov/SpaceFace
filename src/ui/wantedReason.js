@@ -12,6 +12,8 @@ import {
   wantedTierFor,
 } from '../systems/heat.js';
 import { SECTORS } from '../data/sectors.js';
+import { FACTION_META } from '../data/factions.js';
+import { resolveKillVictimName } from './killFeed.js';
 
 export const WANTED_KIND_LABELS = Object.freeze({
   payload_theft: 'CARGO THEFT',
@@ -182,4 +184,49 @@ export function wantedAlertText(value, reason, refresh, context = null) {
   const why = reason || '';
   if (refresh) return 'WANTED · HUNTERS INBOUND' + why + clear;
   return 'WANTED' + why + clear;
+}
+
+// ── The suspicion line: a crime names itself the moment heat first moves ─────────────────────
+// Heat below WANTED never reaches the red line, so each act that raises it speaks once in amber.
+// The packet carries ids only (victimId, rammed, factionId); every word is built here.
+const SUSPICION_TAIL = ' · Security is watching';
+const FACTION_NAME_BY_ID = new Map();
+for (const f of Array.isArray(FACTION_META) ? FACTION_META : []) {
+  if (f && f.id) FACTION_NAME_BY_ID.set(f.id, f.short || f.name || f.id);
+}
+
+function suspicionVictimWords(victimId, state) {
+  const entity = state && state.entities && typeof state.entities.get === 'function' && victimId != null
+    ? state.entities.get(victimId) : null;
+  const named = resolveKillVictimName({ id: victimId }, state);
+  // The kill feed's last resort is the bare type word ("Ship"); a class word reads better here.
+  if (named && !/^(ship|boss|base|drone)$/i.test(named)) return named;
+  const d = (entity && entity.data) || {};
+  const cls = typeof d.shipClass === 'string' ? d.shipClass.replace(/_/g, ' ').trim() : '';
+  if (cls) return (/^[aeiou]/i.test(cls) ? 'an ' : 'a ') + cls.toLowerCase();
+  return 'a ship';
+}
+
+/** The one amber line for a sub-WANTED heat rise, or null when the cause has no line. */
+export function suspicionLineText(packet, state) {
+  if (!packet || typeof packet !== 'object') return null;
+  switch (packet.reason) {
+    case 'unprovoked hit': {
+      const who = suspicionVictimWords(packet.victimId, state);
+      return packet.rammed === true
+        ? `Rammed ${who}${SUSPICION_TAIL}`
+        : `Fired on ${who}${SUSPICION_TAIL} · Hold fire`;
+    }
+    case 'smuggling bust':
+      return `Contraband found${SUSPICION_TAIL}`;
+    case 'customs weir bolt':
+      return `Ran the customs weir${SUSPICION_TAIL}`;
+    case 'faction hostile': {
+      const id = packet.factionId;
+      const name = (id != null && FACTION_NAME_BY_ID.get(id)) || 'A faction';
+      return `${name} turned hostile${SUSPICION_TAIL}`;
+    }
+    default:
+      return null;
+  }
 }

@@ -35,7 +35,7 @@ import { createHudMeta, HUD_META_CSS } from './hudMeta.js';
 import { icon } from './station/icons.js';
 import { glyphSvg, hasGlyph } from './glyphs.js';
 import { itemThumbHtml, injectItemThumbnailStyles } from './icons/itemThumbnails.js';
-import { wantedAlertText, wantedKindText } from './wantedReason.js';
+import { suspicionLineText, wantedAlertText, wantedKindText } from './wantedReason.js';
 import { formatCount } from './numberFormat.js';
 import { reservedCargoQty, salvageBayReading, sellableCargoQty, unitsPerSlotFor } from '../systems/cargo.js';
 import { freeSlotCount, packItemsIntoSlots } from '../data/cargoSlots.js';
@@ -5785,12 +5785,30 @@ export function createHud(ctx, alerts) {
     if (packet && packet.zone) return { ...state, zone: packet.zone };
     return state;
   }
+  // Below WANTED the red line stays silent, so the first heat rise from each crime speaks once in
+  // amber (W2-CRIME-LINE). The same reason and victim stay quiet for 6 s of sim time, so a held
+  // trigger is one line. The WANTED line replaces it.
+  let suspicionKey = '';
+  let suspicionAt = -Infinity;
+  function syncSuspicionLine(packet, wanted) {
+    if (wanted) { alerts.clear('suspicion'); return; }
+    if (!packet || !(packet.value > packet.previousValue) || !(packet.value < packet.threshold)) return;
+    const text = suspicionLineText(packet, state);
+    if (!text) return;
+    const now = Number(state.simTime) || 0;
+    const key = `${packet.reason}|${packet.victimId ?? packet.factionId ?? ''}`;
+    if (key === suspicionKey && now - suspicionAt < 6 && now >= suspicionAt) return;
+    suspicionKey = key;
+    suspicionAt = now;
+    alerts.raise({ key: 'suspicion', sev: 'warn', text, ttl: 5 });
+  }
   function syncWantedAlert(packet = null) {
     if (!alerts) return;
     const v = packet && typeof packet.value === 'number'
       ? packet.value
       : (state.player && state.player.heat) || 0;
     const wanted = v >= 0.15;
+    syncSuspicionLine(packet, wanted);
     if (packet) wantedReason = wantedKindText(packet, state.player);
     else if (wanted) wantedReason = wantedKindText(null, state.player) || wantedReason;
     if (wanted) {
