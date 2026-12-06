@@ -22237,7 +22237,7 @@ export const render = {
     const savedSectorId = data.world && data.world.currentSectorId != null
       ? String(data.world.currentSectorId) : null;
     const bank = this._sectorArchetypeBank;
-    if (bank && savedSectorId) bank.loadSector(savedSectorId, { owner: 'arrival', state: this.state });
+    if (bank && savedSectorId) if (savedSectorId !== String(this.state?.world?.currentSectorId || '')) bank.loadSector(savedSectorId, { owner: 'continue', state: this.state });
     // Serialized records carry the live `isPlayer` flag the warm skips, so strip it for the
     // file-level decode (the spawned entity still takes the authored-hero path, onto a warm cache).
     if (entities && entities.player && typeof entities.player === 'object') {

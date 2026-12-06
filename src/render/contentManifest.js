@@ -50,6 +50,7 @@ import { TRAFFIC_ROLES, CERES_ACTIVITY_CAST } from '../data/trafficPresentationR
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../data/wreckAftermathDressing.js';
 import { LAST_SHIFT } from '../data/lastShift.js';
+import { STATION_KIT_OVERLAY_FILE_BY_FACTION, TRADE_HUB_OVERLAY_FILE_BY_FACTION } from '../data/stationKitOverlays.js';
 
 export const CONTENT_MANIFEST_SCHEMA = 1;
 
@@ -451,6 +452,20 @@ registerManifestSource('adventure.encounters', () => {
     return ids.map((id) => makeRow({ family: 'sector-ambient', id: `encounter:${id}`, tier: 'sector', level, files: enemyHullFiles(id) }));
   });
 });
+
+// A station carries its owner faction's garnish kit (and, on a trade hub, the authored overlay):
+// they are drawn with the station itself, so they load with the sector, not at the glass.
+registerManifestSource('adventure.stationKits', () => SECTORS.flatMap((sector) => {
+  const level = sectorLevelId(sector.id);
+  return (sector.stations || []).flatMap((station) => {
+    const files = new Set();
+    const kit = STATION_KIT_OVERLAY_FILE_BY_FACTION[station.factionId];
+    if (kit) files.add(kit);
+    const hub = station.type === 'trade_hub' ? TRADE_HUB_OVERLAY_FILE_BY_FACTION[station.factionId] : null;
+    if (hub) files.add(hub);
+    return files.size ? [makeRow({ family: 'sector-place', id: `kit:${station.id}`, tier: 'sector', level, files: [...files] })] : [];
+  });
+}));
 
 // The Last Shift recorder is the one authored story prop the old save-envelope warm named by hand;
 // it is a closed row of its sector now, so a jump or Continue into Ceres decodes it with the rest.

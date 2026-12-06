@@ -100,6 +100,7 @@ import { WRECK_AFTERMATH_MODEL_BY_ID, WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '.
 import { buildAlienGrowthProp } from './faunaVisuals.js'; // Alien Ecology â€” procedural infestation kit
 import { buildMachineProp } from './machineVisuals.js'; // Verge-Layer machine structures (doc 07)
 import { dropWedgedAuthoredTasks, invalidateFailedAuthoredAssets, loadAuthoredPart, peekSettledAuthoredRecords } from './assetLoader.js';
+import { STATION_KIT_OVERLAY_FILE_BY_FACTION, TRADE_HUB_OVERLAY_FILE_BY_FACTION } from '../data/stationKitOverlays.js';
 import { detachBoundaryResolvingMarker, installBoundaryResolvingMarker, packagedPropSpec } from './visualOverrides.js';
 import { getAssetResidency } from './assetResidency.js';
 import { attachAuthoredMotionDriver, attachAuthoredMotionDriverSteps, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
@@ -426,11 +427,6 @@ const STATION_ARCHETYPE_FILES = Object.freeze([
 ]);
 // PQ-193.09: existing foundry trade-hub overlay identities. Garnish on the live hub, never a
 // replacement body and never a new faction system.
-const TRADE_HUB_OVERLAY_FILE_BY_FACTION = Object.freeze({
-  faction_free: 'places/var_station_trade_hub_free_overlay_v01.glb',
-  faction_mts: 'places/var_station_trade_hub_mts_overlay_v01.glb',
-  faction_scn: 'places/var_station_trade_hub_scn_overlay_v01.glb',
-});
 const TRADE_HUB_OVERLAY_FILES = Object.freeze(Object.values(TRADE_HUB_OVERLAY_FILE_BY_FACTION));
 // Row 512: faction station kits. One authored garnish set per expansion faction in a
 // canonical station-envelope shell (tools/blender/forge/station_kit.py); at compose the
@@ -438,22 +434,6 @@ const TRADE_HUB_OVERLAY_FILES = Object.freeze(Object.values(TRADE_HUB_OVERLAY_FI
 // bounds x STATION_KIT_FIT_MARGIN, so the same refinery reads Drift orange in Ceres and
 // Vael nacre in the Veil without a body per faction x archetype. The three authored Helios
 // overlays keep precedence on the hub they were built for.
-const STATION_KIT_OVERLAY_FILE_BY_FACTION = Object.freeze({
-  faction_scn: 'places/var_station_kit_concord_v01.glb',
-  faction_mts: 'places/var_station_kit_meridian_v01.glb',
-  faction_dmc: 'places/var_station_kit_drift_v01.glb',
-  faction_reach: 'places/var_station_kit_reach_v01.glb',
-  faction_quiet: 'places/var_station_kit_quiet_v01.glb',
-  faction_vael: 'places/var_station_kit_vael_v01.glb',
-  faction_free: 'places/var_station_kit_frontier_v01.glb',
-  faction_choir: 'places/var_station_kit_choir_v01.glb',
-  faction_helix: 'places/var_station_kit_helix_v01.glb',
-  faction_understory: 'places/var_station_kit_understory_v01.glb',
-  faction_fulfillment: 'places/var_station_kit_fulfillment_v01.glb',
-  faction_archive: 'places/var_station_kit_archive_v01.glb',
-  faction_pitborn: 'places/var_station_kit_pitborn_v01.glb',
-  faction_verge_layers: 'places/var_station_kit_verge_v01.glb',
-});
 const STATION_KIT_OVERLAY_FILES = Object.freeze(Object.values(STATION_KIT_OVERLAY_FILE_BY_FACTION));
 const STATION_KIT_OVERLAY_FILE_SET = new Set(STATION_KIT_OVERLAY_FILES);
 // The kit's own measured bounds are the canonical shell: garnish authored at the shell

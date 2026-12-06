@@ -38,11 +38,27 @@ test('readiness waits for the touch draw of the same epoch', async () => {
   assert.equal(bank.isSectorReady(CERES), true);
 });
 
-test('failed files settle the load so the veil can lift on the procedural boundary', async () => {
+test('failed files settle the load, so the arrival gate resolves and the veil can lift on the procedural boundary', async () => {
   const state = { render: {} };
   const { bank } = bankWith();
   bank.beginArrival(CERES, 1);
   const handle = bank.loadSector(CERES, { owner: 'arrival', state, loadItem: async () => { throw new Error('decode failed'); } });
-  await handle.ready;
-  assert.equal(bank.isSectorLoaded(CERES) === true || bank.isSectorLoaded(CERES) === false, true);
+  await handle.ready; // resolves (does not reject, does not hang)
+  assert.equal(bank.isSectorReady(CERES), false, 'not ready until the touch draw, but the gate itself has settled');
+  bank.noteTouchDraw(CERES, 1);
+  assert.equal(bank.isSectorReady(CERES), true, 'a failed file never blocks readiness forever');
+});
+
+test('Continue: a menu prefetch survives the loading-mode reset and is not decoded twice', async () => {
+  const state = { render: {} };
+  const { bank } = bankWith();
+  let decoded = 0;
+  const loadItem = async () => { decoded++; return {}; };
+  await bank.loadSector(CERES, { owner: 'continue', state, loadItem }).ready;
+  const first = decoded;
+  assert.ok(first > 0);
+  bank.releaseAll('loading-sector-reset');
+  assert.equal(bank.leaseTable().continue ?? null, null);
+  await bank.loadSector(CERES, { owner: 'arrival', state, loadItem }).ready;
+  assert.equal(decoded, first, 'the files stay cached through the reset; the restore decodes nothing again');
 });
