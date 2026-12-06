@@ -217,9 +217,9 @@ whole-body routing; inspect the exact `defId` in both maps before assuming which
 - `npm run check:visual-stability` — 360 sampled frames, no flicker/blank surfaces.
 - `getAuthoredAssetDiagnostic(renderer, url, slot)` in `assetLoader.js` — returns the actual contract failure for a specific URL.
 
-### Ownership signals (do not touch `assets/**` or `src/render/**` while active)
+### Release build folders
 
-`assets/ships/release.__lock/`, `release.__building/`, `release.__previous/`. See `assets/AGENTS.md`.
+`assets/ships/release.__lock/`, `release.__building/` and `release.__previous/` are scratch folders the release asset build (`scripts/build-sg04-release-assets.mjs`) creates while it runs and removes after. They are not ownership signals and nobody waits on them; never edit them by hand, and if a stale one is left behind after the build exited, delete it.
 
 ---
 

@@ -10,6 +10,6 @@ not runtime truth until it is promoted through the owning manifest/build/integra
 - Do not make a tool pass by lowering visual quality, deleting validation, or wiring an unaccepted
   candidate directly into runtime.
 - External assets require documented origin, license, hashes, and adaptation role.
-- Inspect active asset locks/authoring signals before export or promotion.
+- Export and promotion go through the release asset build (`scripts/build-sg04-release-assets.mjs`); its scratch folders under `assets/ships/release.__*` are not locks to wait on.
 - Keep generated/scratch outputs outside tracked source unless the artifact-retention policy admits
   them. See `docs/ARTIFACT_RETENTION.md`.
