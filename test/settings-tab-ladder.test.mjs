@@ -201,3 +201,27 @@ test('the More cue is re-read after every build, so Access shows it when rows ru
   assert.equal(pane.scrollTop, 0, 'a new page opens at its top');
   void doc; void dispatch;
 });
+
+test('every Off/On and choice group is a radiogroup named by its row label, its words are radios with aria-checked', (t) => {
+  const { dom, pane, ctx } = mount('Audio');
+  t.after(() => dom.restore());
+  const row = pane.querySelector('[data-sf-row="mono-audio"]');
+  const group = row.querySelector('[role="radiogroup"]');
+  assert.ok(group, 'the toggle is a radiogroup');
+  const label = row.querySelector(`#${group.getAttribute('aria-labelledby')}`);
+  assert.ok(label && label.textContent === 'Mono audio', 'its accessible name is the setting label, not a bare Off');
+  const radios = group.querySelectorAll('button');
+  assert.deepEqual(radios.map((b) => b.getAttribute('role')), ['radio', 'radio']);
+  assert.equal(radios.filter((b) => b.getAttribute('aria-checked') === 'true').length, 1);
+  radios.find((b) => b.dataset.action === 'on').click();
+  assert.equal(ctx.state.settings.audio.mono, true);
+  const now = row.querySelectorAll('button');
+  assert.equal(now.find((b) => b.dataset.action === 'on').getAttribute('aria-checked'), 'true');
+  assert.equal(now.find((b) => b.dataset.action === 'off').getAttribute('aria-checked'), 'false');
+  // no settings toggle anywhere is left as a nameless pair of words
+  for (const g of pane.querySelectorAll('.k-words')) {
+    if (!g.querySelector('[data-action="on"]')) continue;
+    assert.equal(g.getAttribute('role'), 'radiogroup');
+    assert.ok(g.getAttribute('aria-labelledby'));
+  }
+});

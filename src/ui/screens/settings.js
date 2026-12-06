@@ -47,7 +47,7 @@ import {
   evaluateChecklist,
 } from '../accessibilityChecklist.js';
 import { recordMotionChoice, applyTextScaleFromSettings, applyFirstLightPreset, FIRST_LIGHT_PRESET } from '../accessibility.js';
-import { el, words, settle, cue } from '../kit/index.js';
+import { el, words, settle, cue, bindFocusLadder } from '../kit/index.js';
 // ORRERY (design/frontend/ORRERY.md §6 Meta): the categories on a Ladder with the Hand, the sliders as
 // graduated Scales, and a live preview of what the focused row changes beside the list.
 import { injectOrrerySettings, dressSettingsPane, attachSpotlight } from '../orrery/settingsLayouts.js';
@@ -216,65 +216,22 @@ function chosenLocale(settings) {
 let refs = null;
 
 // ---- One Tab ladder, one focus owner -------------------------------------------------------------
-// The screen owns Tab: tab strip (one stop, arrows move between tabs) -> every control in the pane in
-// visual order (a toggle group is one stop with arrows inside; a slider, select or button is one
-// stop) -> Back -> round to the tab strip. Shift+Tab walks it backwards. Native Tab used to drop
-// focus at the toggle -> slider seam and every rebuild of the pane blurred to the page, so the screen
-// computes the next stop itself and puts focus back on the same row (`data-sf-row`) after a rebuild.
+// The screen owns Tab through the kit's bindFocusLadder (src/ui/kit/focusLadder.js): tab strip (one
+// stop, arrows move between tabs) -> every control in the pane in visual order (a toggle group is one
+// stop with arrows inside; a slider, select or button is one stop) -> Back -> round to the tab strip.
+// Shift+Tab walks it backwards. Every rebuild of the pane would blur focus to the page, so the ladder
+// remembers the row (`data-sf-row`) and the control in it, and puts focus back after the rebuild.
 const CONTROL_TAGS = new Set(['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA']);
-const ladderRoots = new WeakSet();
+let settingsLadder = null;
 
-/** Real controls under `node` in document order; `tabbable` leaves out roving members at tabindex -1. */
-function collectControls(node, tabbable, out = []) {
+/** The ladder's stops: real controls in document order; roving members parked at tabindex -1 are left out. */
+function settingsStops(node, out = []) {
   if (!node || node.hidden === true || (typeof node.getAttribute === 'function' && node.getAttribute('aria-hidden') === 'true')) return out;
   const tag = String(node.tagName || '').toUpperCase();
-  if (CONTROL_TAGS.has(tag) && !node.disabled && !(tabbable && node.tabIndex < 0)) out.push(node);
+  if (CONTROL_TAGS.has(tag) && !node.disabled && !(node.tabIndex < 0)) out.push(node);
   if (tag === 'SELECT') return out;
-  for (const child of node.children || []) collectControls(child, tabbable, out);
+  for (const child of node.children || []) settingsStops(child, out);
   return out;
-}
-
-function documentOf(node) {
-  return (node && node.ownerDocument) || (typeof document !== 'undefined' ? document : null);
-}
-
-/** Which row and which control inside it holds focus, when focus is inside the pane. */
-function rememberFocus(pane) {
-  const doc = documentOf(pane);
-  const at = doc && doc.activeElement;
-  if (!at || at === pane || typeof pane.contains !== 'function' || !pane.contains(at) || typeof at.closest !== 'function') return null;
-  const row = at.closest('[data-sf-row]');
-  if (!row) return null;
-  return { key: row.getAttribute('data-sf-row'), index: Math.max(0, collectControls(row, false).indexOf(at)) };
-}
-
-/** Focus the remembered row's control again; the first row when that row is gone. */
-function restoreFocus(pane, memory) {
-  if (!memory) return;
-  const row = pane.querySelector(`[data-sf-row="${memory.key}"]`) || pane.querySelector('[data-sf-row]');
-  const controls = row ? collectControls(row, false) : [];
-  const target = controls[Math.min(memory.index, controls.length - 1)];
-  if (target && typeof target.focus === 'function') target.focus({ preventScroll: true });
-}
-
-function settingsTabLadder(ev, rootEl) {
-  if (!ev || ev.key !== 'Tab' || ev.ctrlKey || ev.altKey || ev.metaKey || !refs || refs.root !== rootEl) return;
-  if (settingsScreen._capturing) return;
-  const stops = collectControls(rootEl, true);
-  if (!stops.length) return;
-  const doc = documentOf(rootEl);
-  const at = doc && doc.activeElement;
-  let index = stops.indexOf(at);
-  if (index < 0 && at && typeof at.closest === 'function') {
-    const group = at.closest('.k-words');
-    if (group) index = stops.findIndex((stop) => group.contains(stop));
-  }
-  const last = stops.length - 1;
-  let next;
-  if (ev.shiftKey) next = index <= 0 ? last : index - 1;
-  else next = index < 0 || index >= last ? 0 : index + 1;
-  ev.preventDefault();
-  stops[next].focus();
 }
 
 // One frame-cap controller for the whole screen. It resolves the effective cap (honouring VSync)
@@ -750,10 +707,11 @@ export const settingsScreen = {
       more.classList.toggle('is-on', left > 36);
       pane.classList.toggle('has-more', left > 36);
     };
-    if (typeof rootEl.addEventListener === 'function' && !ladderRoots.has(rootEl)) {
-      ladderRoots.add(rootEl);
-      rootEl.addEventListener('keydown', (ev) => settingsTabLadder(ev, rootEl));
-    }
+    if (settingsLadder) settingsLadder.dispose();
+    settingsLadder = bindFocusLadder(rootEl, {
+      stops: settingsStops,
+      enabled: () => !!refs && refs.root === rootEl && !settingsScreen._capturing,
+    });
     if (typeof pane.addEventListener === 'function') {
       pane.addEventListener('scroll', syncMore, { passive: true });
       more.addEventListener('click', () => { pane.scrollBy({ top: Math.max(120, pane.clientHeight * 0.8), behavior: 'smooth' }); });
@@ -773,7 +731,7 @@ export const settingsScreen = {
     let preview = null;
     try { preview = createSettingsPreview(); } catch (e) { preview = null; }
     if (preview) rootEl.insertBefore(preview.el, foot);
-    refs = { root: rootEl, title, hang, pane, foot, tabBtns, active: 'Audio', preview, arrive: false, spot: null, syncMore };
+    refs = { root: rootEl, title, hang, pane, foot, tabBtns, active: 'Audio', preview, arrive: false, spot: null, syncMore, ladder: settingsLadder };
     try { refs.spot = attachSpotlight(rootEl); } catch (e) { refs.spot = null; }
     if (preview && typeof pane.addEventListener === 'function') {
       const rowOf = (target) => (target && typeof target.closest === 'function' ? target.closest('.k-row') : null);
@@ -944,7 +902,7 @@ export const settingsScreen = {
   _render(ctx, { restoreFocus: keepFocus = true } = {}) {
     if (!refs) return;
     const pane = refs.pane;
-    const held = keepFocus ? rememberFocus(pane) : null;
+    const held = keepFocus && settingsLadder ? settingsLadder.remember(pane) : null;
     pane.innerHTML = '';
     refs.familyValue = null;
     const s = ctx.state.settings;
@@ -1390,7 +1348,7 @@ export const settingsScreen = {
     // a category arrives row by row when it is opened; a rebuild after a change does not replay it
     dressSettingsPane(pane, { arrive: !!refs.arrive });
     refs.arrive = false;
-    restoreFocus(pane, held);
+    if (settingsLadder) settingsLadder.restore(held, pane);
     if (typeof refs.syncMore === 'function') refs.syncMore();
   },
 
@@ -1813,6 +1771,7 @@ export const settingsScreen = {
     this._localeRequest = (this._localeRequest || 0) + 1;
     try { if (refs && refs.preview) refs.preview.dispose(); } catch (e) { /* cosmetic */ }
     try { if (refs && refs.spot) refs.spot.dispose(); } catch (e) { /* cosmetic */ }
+    try { if (refs && refs.ladder) refs.ladder.dispose(); } catch (e) { /* cosmetic */ }
     refs = null;
   },
 };

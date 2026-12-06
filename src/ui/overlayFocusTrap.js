@@ -38,23 +38,11 @@ export function focusFirstControl(container, preferred = null) {
  * Trap Tab / Shift+Tab inside `container`. Returns true when the event was handled (caller
  * should stopImmediatePropagation); false when native Tab should advance within the overlay.
  */
-export function trapOverlayTab(container, ev, { stops = null, step = false } = {}) {
+export function trapOverlayTab(container, ev) {
   if (!ev || ev.key !== 'Tab') return false;
-  // `stops` lets a screen name its own Tab order (a function returning the elements, in order) when
-  // document order is not the order the player sees; `step` makes the trap walk the order itself
-  // instead of leaving the middle of it to native Tab (roving lists park most buttons at tabindex -1).
-  const items = stops ? stops(container) : focusableIn(container);
+  const items = focusableIn(container);
   if (!items.length) return false;
   const active = container.ownerDocument?.activeElement ?? globalThis.document?.activeElement;
-  if (step) {
-    const at = active ? items.indexOf(active) : -1;
-    const next = at < 0
-      ? (ev.shiftKey ? items.length - 1 : 0)
-      : (at + (ev.shiftKey ? -1 : 1) + items.length) % items.length;
-    ev.preventDefault();
-    items[next].focus();
-    return true;
-  }
   if (!active || !items.includes(active)) {
     ev.preventDefault();
     (ev.shiftKey ? items[items.length - 1] : items[0]).focus();

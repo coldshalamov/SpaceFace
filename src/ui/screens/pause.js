@@ -28,7 +28,7 @@ import { laneSetMode } from '../../core/simLaneCommands.js';
 import { IS_DEV } from '../../core/devMode.js';
 import { CREDITS } from '../../data/credits.js';
 import { leftoverVersionLabel, leftoverVersionDisplay, paintLeftoverVersion, titleLabOpen } from './mainMenu.js';
-import { el, words, settle, cue } from '../kit/index.js';
+import { el, words, settle, cue, bindFocusLadder } from '../kit/index.js';
 import { createArcRail } from '../orrery/arcRail.js';
 import { postTaskAtBackgroundPriorityBounded } from '../../core/backgroundPost.js';
 import { isPhoneLayout } from '../../systems/mobile/model.js';
@@ -642,11 +642,8 @@ export function pauseTabStops(root) {
   const pins = Array.from(root.querySelectorAll('[role="link"]')).filter((n) => !n.hidden);
   return [...pauseVerbButtons(root), ...pins];
 }
-let pauseTabRoot = null;
-function onPauseTab(ev) {
-  if (!ev || ev.key !== 'Tab' || ev.ctrlKey || ev.altKey || ev.metaKey || photo || !pauseTabRoot) return;
-  if (trapOverlayTab(pauseTabRoot, ev, { stops: pauseTabStops, step: true }) && typeof ev.stopPropagation === 'function') ev.stopPropagation();
-}
+/** The kit's one Tab ladder for the pause sheet (bound in mount, dropped on remount). */
+let pauseTabLadder = null;
 
 let els = null;
 /** ORRERY: pause is the title's dial held mid-flight (design/frontend/ORRERY.md §6 Pause). */
@@ -1198,7 +1195,7 @@ export const pauseScreen = {
     // boxes, words over the world, ONE lit row plate following focus (styles/kit.css §PAUSE). Every
     // verb lives in this single list: an earlier build split four "core" choices from a disclosure
     // labelled Operations, which hid Main Menu and Quit behind a second identically-labelled
-    // Operations row. Arrows keep the kit's roving walk; Tab visits every verb (onPauseTab).
+    // Operations row. Arrows keep the kit's roving walk; Tab visits every verb (the kit's focus ladder).
     const stage = el('nav', 'dp-frame__col--tight');
     stage.setAttribute('aria-label', coreText('paused'));
     const items = [];
@@ -1401,7 +1398,7 @@ export const pauseScreen = {
     // One TICK per group (ORRERY 3.2: an arc carries at most nine): Resume leads, then each group is one
     // tick with its name as the row's legend and its verbs on one line after it. The Hand swings to the row;
     // within it only the awake verb lights. Up/down steps between rows, left/right along one. The rail is
-    // the arrows' walk only: Tab visits every verb (onPauseTab).
+    // the arrows' walk only: Tab visits every verb (the kit's focus ladder).
     // a smaller dial, higher: its lowest tick clears the key strip at every height
     pauseRail = phone ? null : createArcRail({ host: stage, list, frame: rootEl, grouped: true, dense: true, span: 56,
       place: (W, H) => ({ pivot: { x: Math.min(112, Math.max(56, Math.round(W * 0.056))), y: Math.round(H * 0.55) }, re: Math.round(H * 0.3), centerDeg: 90 }) });
@@ -1447,12 +1444,8 @@ export const pauseScreen = {
     // one at tabindex -1 and re-parks them on every focus), then the flight-brief pin, wrapping.
     for (const b of pauseVerbButtons(rootEl)) b.tabIndex = 0;
     stage.addEventListener('focusin', () => { for (const b of pauseVerbButtons(rootEl)) b.tabIndex = 0; });
-    if (pauseTabRoot !== rootEl) {
-      if (pauseTabRoot && typeof pauseTabRoot.removeEventListener === 'function') pauseTabRoot.removeEventListener('keydown', onPauseTab);
-      rootEl.addEventListener('keydown', onPauseTab);
-      pauseTabRoot = rootEl;
-    }
-
+    if (pauseTabLadder) pauseTabLadder.dispose();
+    pauseTabLadder = bindFocusLadder(rootEl, { stops: pauseTabStops, enabled: () => !photo });
     const bResume = list.querySelector(`[data-action="${resumeAction}"]`);
     els = { bResume, title, stage, briefObjective, briefNext, briefSave, versionText, seedText };
     briefLast.objective = undefined;

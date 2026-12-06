@@ -50,6 +50,22 @@ function rowKeyTaken(node, key) {
   return false;
 }
 
+/** One segmented choice is a radiogroup named by its row label; each word is a radio (the list items are plain wrappers). */
+function asRadioGroup(ctl) {
+  ctl.setAttribute('role', 'radiogroup');
+  for (const b of ctl.querySelectorAll('.k-word')) {
+    b.setAttribute('role', 'radio');
+    if (b.parentElement && b.parentElement !== ctl) b.parentElement.setAttribute('role', 'none');
+  }
+}
+
+/** The live word is the checked radio. aria-pressed stays as the paint hook the deckplate and orrery sheets
+ *  key their lit state on (assistive tech ignores it on a radio); aria-checked is what is announced. */
+function markChoice(b, on) {
+  b.setAttribute('aria-checked', String(!!on));
+  b.setAttribute('aria-pressed', String(!!on));
+}
+
 export function paneBuilder(pane) {
   let list = null;
   const rowsList = () => {
@@ -88,18 +104,19 @@ export function paneBuilder(pane) {
       ctl.appendChild(r); ctl.appendChild(v); li.appendChild(ctl);
       return li;
     },
-    /** Two words, Off · On, the live one pressed. */
+    /** Two words, Off · On, the live one pressed. A named radiogroup: a screen reader says "High contrast, Off, 1 of 2". */
     toggle(labelText, get, onChange) {
       const { li, label } = labelled(labelText, null);
       label.id = nextControlId();
       const sync = (on) => {
-        for (const b of ctl.querySelectorAll('.k-word')) b.setAttribute('aria-pressed', String((b.dataset.action === 'on') === !!on));
+        for (const b of ctl.querySelectorAll('.k-word')) markChoice(b, (b.dataset.action === 'on') === !!on);
       };
       const ctl = words([{ action: 'off', label: 'Off' }, { action: 'on', label: 'On' }], {
         row: true, size: 'body', ariaLabel: labelText,
         onPick: (action) => { const nv = action === 'on'; if (nv === !!get()) { sync(nv); return; } onChange(nv); sync(nv); },
       });
       ctl.setAttribute('aria-labelledby', label.id);
+      asRadioGroup(ctl);
       sync(get());
       li.appendChild(ctl);
       return li;
@@ -109,13 +126,14 @@ export function paneBuilder(pane) {
       const { li, label } = labelled(labelText, null);
       label.id = nextControlId();
       const sync = (value) => {
-        for (const b of ctl.querySelectorAll('.k-word')) b.setAttribute('aria-pressed', String(b.dataset.action === 'choice:' + value));
+        for (const b of ctl.querySelectorAll('.k-word')) markChoice(b, b.dataset.action === 'choice:' + value);
       };
       const ctl = words(options.map(([val, txt]) => ({ action: 'choice:' + val, label: txt })), {
         row: true, size: 'body', ariaLabel: labelText,
         onPick: (action) => { const val = action.slice('choice:'.length); onPick(val); sync(get()); },
       });
       ctl.setAttribute('aria-labelledby', label.id);
+      asRadioGroup(ctl);
       sync(get());
       li.appendChild(ctl);
       return li;

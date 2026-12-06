@@ -11,7 +11,7 @@ import { shipDisplayName } from '../../data/ships.js';
 import { requestCodexTab } from '../codexRequests.js';
 import { coreText } from '../localizedCoreCopy.js';
 import { canQuit, requestQuit } from '../quitGame.js';
-import { el, words, settle, stamp, reducedMotion, cue } from '../kit/index.js';
+import { el, words, settle, stamp, reducedMotion, cue, bindFocusLadder } from '../kit/index.js';
 import { isSaveSlotId, selectLatestOccupiedSlot } from '../../save/saveSlotIdentity.js';
 import { isTitleSaveReadFailure, saveErrorText } from '../saveFeedback.js';
 import { injectOrreryScreens } from '../orrery/screenLayouts.js';
@@ -532,15 +532,6 @@ function titleTabLadder(r) {
     return typeof b.getClientRects === 'function' && b.getClientRects().length > 0;
   });
 }
-/** Tab / Shift+Tab: the next stop on the ladder, wrapping. From outside the ladder (focus on the page
- *  itself), forward lands on the first stop and backward on the last. */
-function titleTabTarget(ladder, active, backward) {
-  if (!ladder.length) return null;
-  const at = ladder.indexOf(active);
-  if (at < 0) return backward ? ladder[ladder.length - 1] : ladder[0];
-  return ladder[(at + (backward ? -1 : 1) + ladder.length) % ladder.length];
-}
-
 export const mainMenuScreen = {
   id: 'mainMenu',
 
@@ -728,26 +719,30 @@ export const mainMenuScreen = {
       try { b.focus({ preventScroll: true }); } catch (_) { /* focus is best-effort */ }
     };
     stage.addEventListener('pointerover', onPointerWake);
-    // ONE focus ladder (titleTabLadder): Tab and Shift+Tab step along it, and the arrow keys and the
-    // D-pad are the spatial accelerator over the SAME list (Left/Right between the doors and along the
-    // row, Up/Down between the doors, the row and the fine line). The kit's per-group roving never
-    // moves focus here: this capture handler takes every one of those keys first. It lives on rootEl
-    // (never stage) because the fine line is rootEl's own child, not stage's. rootEl survives
-    // remounts, so the previous binding is removed before this mount adds its own, and dispose takes
-    // it down for good. stopPropagation keeps the screen manager's document-level focus trap from
+    // ONE focus ladder (titleTabLadder): Tab and Shift+Tab step along it (the kit's bindFocusLadder), and
+    // the arrow keys and the D-pad are the spatial accelerator over the SAME list (Left/Right between the
+    // doors and along the row, Up/Down between the doors, the row and the fine line). The kit's per-group
+    // roving never moves focus here: these capture handlers take every one of those keys first. They live
+    // on rootEl (never stage) because the fine line is rootEl's own child, not stage's. rootEl survives
+    // remounts, so the previous bindings are removed before this mount adds its own, and dispose takes
+    // them down for good. stopPropagation keeps the screen manager's document-level focus trap from
     // seeing the move and wrapping it.
     if (this._onLadderKey) rootEl.removeEventListener('keydown', this._onLadderKey, true);
+    if (this._tabLadder) this._tabLadder.dispose();
+    this._tabLadder = bindFocusLadder(rootEl, {
+      stops: () => titleTabLadder(refs),
+      isUsable: titleVerbUsable,
+      capture: true,
+      focusOptions: { preventScroll: true },
+      onMove: () => cue('move'),
+    });
     this._onLadderKey = (ev) => {
       if (ev.altKey || ev.ctrlKey || ev.metaKey || !refs) return;
-      const arrow = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key);
-      if (!arrow && ev.key !== 'Tab') return;
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key)) return;
       const ladder = titleTabLadder(refs);
       const active = document.activeElement;
-      let next;
-      if (ev.key === 'Tab') next = titleTabTarget(ladder, active, ev.shiftKey);
-      else if (ladder.includes(active)) next = titleSpatialTarget(ladder, active, ev.key);
-      else return;
-      if (!arrow && !next) return;
+      if (!ladder.includes(active)) return;
+      const next = titleSpatialTarget(ladder, active, ev.key);
       ev.preventDefault();
       ev.stopPropagation();
       if (!next) return;
@@ -1248,6 +1243,7 @@ export const mainMenuScreen = {
     if (arcRail) { arcRail.dispose(); arcRail = null; }
     if (this._onLadderKey && refs && refs.root) refs.root.removeEventListener('keydown', this._onLadderKey, true);
     this._onLadderKey = null;
+    if (this._tabLadder) { this._tabLadder.dispose(); this._tabLadder = null; }
     if (this._glossDetach) { this._glossDetach(); this._glossDetach = null; }
     this._glossAwake = null;
     if (this._onFullscreenKey && typeof window !== 'undefined') window.removeEventListener('keydown', this._onFullscreenKey, true);
