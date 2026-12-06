@@ -112,7 +112,7 @@ export const LINE_HEAD_MODULES = Object.freeze(LINE_HEADS.map((head) => Object.f
   id: `mod_line_${head.id}`,
   name: head.name,
   slotType: 'utility',
-  size: 'M',
+  size: 'S',
   tier: HEAD_TIERS[head.rarityFloor] || 1,
   mass: head.rarityFloor === 'relic' ? 8 : 5,
   price: HEAD_PRICES[head.id] || 0,

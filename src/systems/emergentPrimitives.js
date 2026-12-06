@@ -30,6 +30,7 @@ import {
   EMERGENT_POOL,
   EMERGENT_TUNING,
   emergentWeaponByKind,
+  emergentWeaponDef,
 } from '../data/emergentPrimitives.js';
 import { createEmergentVoice } from '../audio/emergentPrimitiveVoice.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
@@ -375,6 +376,12 @@ export function launchEmergent(state, owner, def, angle) {
     cue(state, 'sfx_emergent_crackle', owner.pos.x, owner.pos.z, 20);
     return true;
   }
+  if (kind === 'arc_caster') {
+    const speed = def.projSpeed || 360;
+    launchBolt(state, owner, aim, 'arc_caster', speed, (def.range || 220) / speed, 1, def.id);
+    cue(state, 'sfx_emergent_crackle', owner.pos.x, owner.pos.z, 10);
+    return true;
+  }
   if (kind === 'grav') {
     launchBolt(state, owner, aim, 'grav', 300, 2.4, 1, def.id);
     cue(state, 'sfx_emergent_spring', owner.pos.x, owner.pos.z, 16);
@@ -589,6 +596,37 @@ function onHit(state, slot, target, sys) {
     cue(state, 'sfx_emergent_crackle', target.pos.x, target.pos.z, 18);
     return;
   }
+  if (kind === 'arc_caster') {
+    const def = emergentWeaponDef(slot.weaponId) || emergentWeaponByKind('arc_caster');
+    const world = state.emergent;
+    if (!def || world.arcLock) return;
+    const shooter = ent(state, slot.ownerId);
+    world.arcLock = true;
+    try {
+      hurt(sys, state, target, num(def.dmg), 'emp', slot.ownerId);
+      const sp = Math.hypot(slot.vx, slot.vz) || 1;
+      const imp = num(def.impulsePerHit);
+      give(state, target, (slot.vx / sp) * imp, (slot.vz / sp) * imp, 'arc_caster', state.tick);
+      flash(world, 'arc', slot.x, slot.z, target.pos.x, target.pos.z, 1);
+      cue(state, 'sfx_emergent_crackle', target.pos.x, target.pos.z, imp);
+      let lineage = null;
+      const compiled = compileEmergentAttack(def);
+      if (compiled.ok) {
+        syncProcWorldTick(world.procWorld, state.tick | 0);
+        lineage = createLineage({
+          spec: compiled.spec,
+          world: world.procWorld,
+          createdTick: state.tick | 0,
+          sourceEntityId: slot.ownerId == null ? null : slot.ownerId,
+        });
+        lineage.spec = compiled.spec;
+      }
+      arcFrom(state, target, sys, lineage, new Set(), casterArcSpec(def, shooter));
+    } finally {
+      world.arcLock = false;
+    }
+    return;
+  }
   if (kind === 'grav') {
     const row = ownerRow(state.emergent, slot.ownerId);
     if (!row.grav || row.grav === target.id) {
@@ -739,23 +777,27 @@ function coated(world, id, simTime) {
   return false;
 }
 
-function arcFrom(state, source, sys, parent, visited) {
+/**
+ * The one chain walker. A spec says how far and how many jumps it makes and what each jump does:
+ * { depth, range, damage (number or fn(jump)), impulse, heat, provenance, accept(candidate), attackerId }.
+ * Nearest accepted candidate wins; equal distances go to the lower entity id so the walk is deterministic.
+ */
+function arcFrom(state, source, sys, parent, visited, spec) {
   if (!source || visited.has(source.id)) return;
   visited.add(source.id);
   const world = state.emergent;
   let cursor = source;
   let lineage = parent;
-  for (let depth = 0; depth < EMERGENT_LIMITS.arcDepth; depth++) {
+  for (let depth = 0; depth < spec.depth; depth++) {
     let best = null;
-    let bestD = T.arcRange;
-    const list = nearbyEntities(state, cursor.pos.x, cursor.pos.z, T.arcRange);
+    let bestD = spec.range;
+    const list = nearbyEntities(state, cursor.pos.x, cursor.pos.z, spec.range);
     for (let i = 0; i < list.length; i++) {
       const candidate = list[i];
       if (!candidate || !candidate.pos || visited.has(candidate.id) || candidate.type === 'fx') continue;
-      const profile = physicalProfile(candidate);
-      if (!profile || profile.conductivity < 0.35) continue;
+      if (!spec.accept(candidate)) continue;
       const d = Math.hypot(candidate.pos.x - cursor.pos.x, candidate.pos.z - cursor.pos.z);
-      if (d < bestD) {
+      if (d < bestD || (best && d === bestD && candidate.id < best.id)) {
         best = candidate;
         bestD = d;
       }
@@ -775,13 +817,48 @@ function arcFrom(state, source, sys, parent, visited) {
     const dx = best.pos.x - cursor.pos.x;
     const dz = best.pos.z - cursor.pos.z;
     const len = Math.hypot(dx, dz) || 1;
-    give(state, best, (dx / len) * T.arcImpulse, (dz / len) * T.arcImpulse, 'conductive_arc', state.tick);
-    hurt(sys, state, best, 4, 'emp', null);
-    addHeat(state, best, T.arcHeat, sys);
+    give(state, best, (dx / len) * spec.impulse, (dz / len) * spec.impulse, spec.provenance, state.tick);
+    hurt(sys, state, best, typeof spec.damage === 'function' ? spec.damage(depth + 1) : spec.damage, 'emp', spec.attackerId == null ? null : spec.attackerId);
+    addHeat(state, best, spec.heat, sys);
     flash(world, 'arc', cursor.pos.x, cursor.pos.z, best.pos.x, best.pos.z, 1);
-    cue(state, 'sfx_emergent_crackle', best.pos.x, best.pos.z, T.arcImpulse);
+    cue(state, 'sfx_emergent_crackle', best.pos.x, best.pos.z, spec.impulse);
     cursor = best;
   }
+}
+
+function primerArcSpec() {
+  return {
+    depth: EMERGENT_LIMITS.arcDepth,
+    range: T.arcRange,
+    damage: 4,
+    impulse: T.arcImpulse,
+    heat: T.arcHeat,
+    provenance: 'conductive_arc',
+    attackerId: null,
+    accept(candidate) {
+      const profile = physicalProfile(candidate);
+      return !!profile && profile.conductivity >= 0.35;
+    },
+  };
+}
+
+/** The Arc Caster's jumps: two more enemy ships in the pack, each weaker than the last. */
+function casterArcSpec(def, shooter) {
+  const chain = def.emergentChain || { count: 2, range: 80 };
+  const shooterTeam = shooter ? shooter.team : undefined;
+  return {
+    depth: chain.count,
+    range: chain.range,
+    damage: (jump) => num(def.dmg) * Math.pow(0.75, jump),
+    impulse: num(def.impulsePerHit),
+    heat: 0,
+    provenance: 'arc_caster',
+    attackerId: shooter ? shooter.id : null,
+    accept(candidate) {
+      return candidate.type === 'ship' && candidate.alive !== false
+        && (!shooter || (candidate.id !== shooter.id && candidate.team !== shooterTeam));
+    },
+  };
 }
 
 export function noteEmergentEnergyHit(state, target, amount, attackerId, sys) {
@@ -801,7 +878,7 @@ export function noteEmergentEnergyHit(state, target, amount, attackerId, sys) {
       sourceEntityId: attackerId == null ? null : attackerId,
     });
     lineage.spec = compiled.spec;
-    arcFrom(state, target, sys, lineage, new Set());
+    arcFrom(state, target, sys, lineage, new Set(), primerArcSpec());
   } finally {
     world.arcLock = false;
   }

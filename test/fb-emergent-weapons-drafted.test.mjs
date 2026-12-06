@@ -122,7 +122,7 @@ test('FB-021: the primer is gated behind the detonator — never on the shelf fi
 
   const draftArgs = {
     seed: SEED, hullId: 'ship_hornet', fittings: [null, null, null],
-    pickCount: 0, ruleset: SWARM_RULESET, count: 100,
+    pickCount: 0, ruleset: SWARM_RULESET, count: 1000, // W-2 2026-12-06: Line heads fit S slots now; the whole shelf outgrew 100 cards
   };
   // Before the primer's debut wave the detonator is already legal while the primer is not.
   const early = offerDraft({ ...draftArgs, wave: sticky.fromWave });
@@ -161,7 +161,7 @@ test('FB-021: every emergent card is draftable in the Crucible under the shape r
   // late wave carries all four, each landing on a legal slot.
   const result = offerDraft({
     seed: SEED, wave: 12, hullId: 'ship_hornet', fittings: [null, null, null],
-    pickCount: 0, ruleset: SWARM_RULESET, count: 100,
+    pickCount: 0, ruleset: SWARM_RULESET, count: 1000, // W-2 2026-12-06: Line heads fit S slots now; the whole shelf outgrew 100 cards
   });
   assert.equal(result.ok, true);
   for (const [offerId, defId] of FOUR) {
