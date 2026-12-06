@@ -131,8 +131,10 @@ globalThis.ResizeObserver = FakeRO;
 function railWithFonts() {
   resetUiFrameClockForTests();
   FakeRO.all.length = 0;
-  let resolveReady;
-  const ready = new Promise((res) => { resolveReady = res; });
+  // a re-armable fonts.ready: each fire() is one plain build() (the relayout path), not a forced layout()
+  const callbacks = [];
+  const ready = { then(fn) { callbacks.push(fn); } };
+  const resolveReady = () => callbacks.forEach((fn) => fn());
   sizes.hostW = 1280; sizes.hostH = 720; sizes.liW = 140; sizes.btnH = 36;
   const m = mount();
   m.doc.fonts = { status: 'loading', ready };
@@ -140,19 +142,33 @@ function railWithFonts() {
   return { ...m, r, resolveReady, ro: FakeRO.all[FakeRO.all.length - 1] };
 }
 
-test('a rebuild with an unchanged signature reads and writes nothing; a changed host width rebuilds', async () => {
-  const { r, resolveReady, ro } = railWithFonts();
-  pumpUiFrame(); pumpUiFrame();   // the two-frame relayout: the one convergence pass the mount build owns
+test('a build always reads; with unchanged measurements it writes nothing, and one changed verb width reseats', () => {
+  const { r, list, ro, resolveReady } = railWithFonts();
+  pumpUiFrame(); pumpUiFrame();   // the two-frame relayout
+  resolveReady(); resolveReady(); // converge: the dial reads its own painted result until it stops moving
+  const seatedBefore = seatsOf(list);
   log.length = 0;
-  resolveReady();                  // fonts.ready: the plain build, nothing changed
-  await Promise.resolve(); await Promise.resolve();
-  assert.deepEqual(log, [], 'a settled rebuild touches nothing');
+  resolveReady();                  // the plain build path (fonts.ready), nothing changed
+  assert.ok(log.some((e) => e.r), 'the read pass still runs');
+  assert.deepEqual(log.filter((e) => e.w), [], 'unchanged measurements: zero style writes');
+  const firstWrite = log.findIndex((e) => e.w);
+  assert.equal(firstWrite, -1);
+  assert.deepEqual(seatsOf(list), seatedBefore);
   // the same size reported again is not a resize
+  log.length = 0;
   ro.cb([]);
   assert.deepEqual(log, [], 'an observer report of the built size does nothing');
+  // a verb's measured width changes (the dial's type rules applied): the seats are rewritten
+  log.length = 0;
+  sizes.liW = 200;
+  resolveReady();
+  assert.ok(log.some((e) => e.w === 'left'), 'a changed measured width rewrites the seats');
+  const firstW = log.findIndex((e) => e.w === 'left' || e.w === 'top');
+  assert.ok(log.slice(firstW).every((e) => !e.r), 'every read is still before the seat writes');
+  // a changed host width rebuilds too
+  log.length = 0;
   sizes.hostW = 1100;
   ro.cb([]);
-  assert.ok(log.some((e) => e.r), 'a new host width measures');
   assert.ok(log.some((e) => e.w === 'left'), 'a new host width reseats the verbs');
   r.dispose();
 });

@@ -560,34 +560,19 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
 
   // The size the last build seated the dial for: an observer report of that same size is not a resize.
   let builtW = -1; let builtH = -1;
-  // What the last build seated from. A rebuild whose inputs match does nothing: the two-frame relayout,
-  // the fonts-ready pass, the text observer and the arrival timer all re-run the same measure and the
-  // same writes with nothing moved, and each one is a whole-page layout. `builds` is capped at one so the
-  // FIRST relayout still runs (the mount build has no painted rects to bound a head by; the second pass
-  // converges on them), and the arrival class is in the signature so the pass after the rise settles runs.
-  let lastSig = null; let builds = 0;
-  const buildSignature = () => {
-    const words = [];
-    for (const li of items()) words.push(li.textContent);
-    for (const h of heads) { const t = h && h.node && typeof h.node.querySelector === 'function' ? h.node.querySelector('.orr-arcrail__legend') : null; words.push(t ? t.textContent : ''); }
-    const fontsState = doc.fonts ? doc.fonts.status : '';
-    const locale = (doc.documentElement && doc.documentElement.getAttribute('data-locale')) || '';
-    return [host.clientWidth, host.clientHeight, fontsState, locale, root.classList.contains('is-arriving') ? 1 : 0, Math.min(builds, 1), words.join('')].join('|');
-  };
+  // The measurements the last build was decided on. Every build runs its read pass (one layout);
+  // when every number it reads — host size, verb boxes, head lengths, the probes, the painted ink —
+  // equals what the previous build read, the write pass would write the same seats again, so it is
+  // skipped. Words change size when fonts load or the dial's type rules apply with the host size, text
+  // and fonts.status all unchanged, so the decision rests on the measured sizes, not on a signature of
+  // their causes. A build that changed the page makes the NEXT build's reads differ, so the dial still
+  // converges (the second pass sees painted rects the first lacked) and then stops.
+  let lastKey = null;
   function build(force = false) {
-    const sig = buildSignature();
-    if (!force && sig === lastSig) return;
-    lastSig = sig;
-    builds += 1;
     const W = host.clientWidth || doc.documentElement.clientWidth;
     const H = host.clientHeight || doc.documentElement.clientHeight;
     builtW = host.clientWidth; builtH = host.clientHeight;
     let all = rows();
-    // a re-seat inside the arrival window would replay the head/rule entrances on the new nodes —
-    // the entrance is a first-open gesture, not a relayout one. Strip the class once heads have
-    // painted: a relayout exists because the seat was wrong, so verbs snapping to the corrected
-    // seat beats heads re-fading over and over (REV)
-    if (heads.length && host.classList.contains('orr-arcrail-host--arriving')) host.classList.remove('orr-arcrail-host--arriving');
     // harvest the words the last build's heads actually render before this pass re-engraves them
     const localeTag = (doc.documentElement && doc.documentElement.getAttribute('data-locale')) || '';
     if (localeTag !== headTextLocale) { headTextByGroup.clear(); headWidthByGroup.clear(); headTextLocale = localeTag; }
@@ -610,7 +595,7 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
     // DOM write, so the page lays out once for all of it (a read after a write is a forced layout, and
     // the old per-verb measure-then-seat loop paid one per row). The probes are the only thing mounted
     // first: they must exist to be measured, and they are read in this same pass.
-    host.classList.remove('orr-arcrail-host--tight');
+    const wasTight = host.classList.contains('orr-arcrail-host--tight');
     const mountProbes = () => {
       const out = [];
       for (const row of all) {
@@ -636,7 +621,7 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
       for (const { t } of probes) t.remove();
       return fresh;
     };
-    const probes0 = grouped ? mountProbes() : null;
+    const probes0 = grouped && !wasTight ? mountProbes() : null;
     const hostRect = grouped || typeof clearOf === 'function' ? host.getBoundingClientRect() : null;
     // clearOf: the screen's own words the dial's rings break round, read before the rail is rewritten
     const clearBoxes = typeof clearOf === 'function'
@@ -679,7 +664,36 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
         inkOf.set(li, rec);
       }
     }
-    const fresh0 = probes0 ? readProbes(probes0) : null;
+    let fresh0 = probes0 ? readProbes(probes0) : null;
+    // the measured state this build would be decided on: if it is the one the last build saw, the seats
+    // it would write are the seats already on the page
+    const rd = (n) => (Number.isFinite(n) ? Math.round(n * 100) : 'x');
+    const key = [host.clientWidth, host.clientHeight, doc.fonts ? doc.fonts.status : '', localeTag, wasTight ? 'T' : '',
+      host.classList.contains('orr-arcrail-host--arriving') ? 'a' : '', root.classList.contains('is-arriving') ? 'A' : '',
+      rd(awakeDrop), hostRect ? [hostRect.left, hostRect.top, hostRect.width, hostRect.height].map(rd).join(',') : '',
+      clearBoxes.map((b) => [b.left, b.top, b.width, b.height].map(rd).join(',')).join(';'),
+      fresh0 ? [...fresh0.entries()].map(([g, v]) => `${g}=${rd(v)}`).join(',') : '',
+      all.map((row) => `${row.group ?? ''}[${row.items.map((li) => {
+        const b = li.querySelector('button') || li;
+        const rec = inkOf.get(li);
+        return `${li.textContent}:${rd(b.offsetHeight)}:${rd(li.offsetWidth)}${rec ? `:${rec.top}:${rd(rec.painted)}:${rec.awake ? 1 : 0}` : ''}`;
+      }).join('|')}]`).join(';'),
+      heads.map((h) => {
+        const t = h && h.node && typeof h.node.querySelector === 'function' ? h.node.querySelector('.orr-arcrail__legend') : null;
+        let w = 0;
+        if (t && !h.cont) { try { w = t.getComputedTextLength() || 0; } catch (_) { w = 0; } }
+        return `${t ? t.textContent : ''}:${rd(w)}`;
+      }).join(';')].join('#');
+    if (!force && key === lastKey) return;
+    lastKey = key;
+    // a re-seat inside the arrival window would replay the head/rule entrances on the new nodes —
+    // the entrance is a first-open gesture, not a relayout one. Strip the class once heads have
+    // painted: a relayout exists because the seat was wrong, so verbs snapping to the corrected
+    // seat beats heads re-fading over and over (REV)
+    if (heads.length && host.classList.contains('orr-arcrail-host--arriving')) host.classList.remove('orr-arcrail-host--arriving');
+    // past this line the build writes: the normal form first, the tight form only if it must
+    host.classList.remove('orr-arcrail-host--tight');
+    if (wasTight && grouped) fresh0 = readProbes(mountProbes());
     // clustered: every verb its own tick, a wider gap where its group changes, the group's name
     // engraved on the rim beside its cluster
     const gaps = [];
