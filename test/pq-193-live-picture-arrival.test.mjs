@@ -243,7 +243,7 @@ test('reverse brake is one volumetric retro family with no leftover needle trail
   assert.equal(typeof PLAYER_RETRO_VOLUME_RECIPE.id, 'string');
   assert.ok(PLAYER_RETRO_VOLUME_RECIPE.lengthWU > 0);
   const vfx = readFileSync(resolve(ROOT, 'src/render/vfx.js'), 'utf8');
-  const start = vfx.indexOf('  _updateRetroVolume(player, actuators, dt, a11y)');
+  const start = vfx.indexOf('  _updateRetroVolume(player, actuators, dt, a11y'); // the method also takes an allocation argument now
   const end = vfx.indexOf('  _hideEnergyPlumes() {');
   assert.ok(start >= 0 && end > start, 'shipped reverse path must remain in vfx.js');
   const body = vfx.slice(start, end);
