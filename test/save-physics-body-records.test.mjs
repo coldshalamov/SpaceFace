@@ -102,8 +102,16 @@ test('reload rebuilds Rapier on the one path and replays identically N times', a
     for (let n = 0; n < 3; n++) {
       const loaded = clone(saved), owner = await world([]);
       try {
+        for (const e of loaded) {
+          e.vel.x = 0; e.vel.z = 0; e.rot = 0; e.angVel = 0;
+        }
         owner.rebuildWorldFromEntities(loaded, { bodyRecords: records, bodyRecordsTick: 12, entityIdRemap: identity(loaded.map(e => e.id)) });
         assert.equal(owner.records.size, 60);
+        for (const e of loaded) {
+          const row = records.bodies[String(e.id)];
+          assert.deepEqual(poseOf(e), [row.x, row.z, row.vx, row.vz, row.yaw, row.wy],
+            'a regenerated entity receives the planar pose and momentum its body record saved');
+        }
         run(owner, loaded, 60);
         runs.push(loaded.map(poseOf));
       } finally { owner.dispose(); }
