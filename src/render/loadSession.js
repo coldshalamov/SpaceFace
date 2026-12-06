@@ -1,0 +1,324 @@
+// One disposable LoadSession per launch / restore / retry / arrival.
+//
+// Every per-load flag, hold, handle and stamp the renderer and its readiness owners used to scatter
+// over `renderer._*` and `state.render.*` lives here, in one object that is created at a loading
+// mode change and dropped whole. A session carries one cancellation token (`signal`): aborting it
+// runs the registered cleanups (a held graph-publication gate resolves, a roster iterator closes, a
+// scheduled first paint is forgotten) and detaches every continuation that captured it.
+//
+// Pure module: no Three.js, no DOM, no timers. The sector loader's per-owner child tokens
+// (`sectorLoad`) hang off the same signal, so a parent abort cascades to every in-flight lease.
+
+/** Own-property view of a session group: `render.<key>` forwards to `session[group][field]`. */
+const BRIDGE = Object.freeze({
+  firstPlayableFrameAt: ['paint', 'firstPlayableFrameAt'],
+  openingFirstPicturePhase: ['picture', 'phase'],
+  sectorShellAdmission: ['holds', 'sectorShellAdmission'],
+  sectorShellAdmissionSerial: ['holds', 'sectorShellAdmissionSerial'],
+  flightVeilHoldsSim: ['veil', 'holdsSim'],
+  pipelinePrecompileReady: ['promises', 'pipelinePrecompile'],
+  openingCookLedger: ['census', 'cookLedger'],
+  requiredPackageAdmission: ['census', 'requiredPackageAdmission'],
+  // Read by modules outside the render owners' files (partsLibrary, visualOverrides,
+  // authoredUpgradePolicy, the diagnostics report): views until those readers move.
+  openingGraphPublicationFrozen: ['holds', 'graphPublicationFrozen'],
+  waitForOpeningGraphPublicationRelease: ['holds', 'waitForGraphPublicationRelease'],
+  deferNoncriticalMeshStreaming: ['holds', 'deferMeshStreaming'],
+});
+
+export const LOAD_SESSION_BRIDGE_KEYS = Object.freeze(Object.keys(BRIDGE));
+
+const SESSION_KINDS = Object.freeze(['boot', 'launch', 'restore', 'sector']);
+
+function createPicture() {
+  return {
+    ready: false, owner: null, phase: null, prepared: false, preparedLeaves: new WeakMap(),
+    envFrozen: false, admission: null, admissionCohort: null, plan: null, receipt: null,
+    shadowAdmission: null, preSubmitRefusals: 0, diagnosticsDeferred: false,
+    hashes: null, hashesVerified: false, globalProgramKeys: null, openingProgramKeys: null,
+    resourceIdentitySets: null, firstDrawSubmittedAt: null, firstVisibleGpuCounts: null,
+    firstDrawIdentity: null, firstDrawObservation: null, preSubmitValidation: null, validation: null,
+  };
+}
+
+// Fields of `picture` the Swarm Again / F9 recook must NOT carry: the ready flag, its owner and
+// its phase are cleared before the recook decision is made, so the new session starts unready
+// while the cooked GPU set, the opening receipt and the first-draw stamps stay.
+const PICTURE_NOT_CARRIED = Object.freeze(['ready', 'owner', 'phase']);
+
+function createOpening() {
+  return {
+    loadingAdmission: null, loadingMeshesReady: null, pendingPostOpeningSector: null,
+    preSubmitDrain: null, admissionWatch: null,
+  };
+}
+
+function createPromises() {
+  return {
+    pipelinePrecompile: null, exactPipelineWarmup: null, openingSubmission: null,
+    postOpeningPipelines: null, liveSceneCook: null, authoredGpuAdmission: null,
+    openingGpuResidency: null, liveScenePresent: null, openingLiveSector: null,
+  };
+}
+
+function createHolds() {
+  return {
+    deferMeshStreaming: false, firstFlightDeferred: true, firstFlightDeferredUntil: null,
+    firstFlightResidencyUntil: null, graphPublicationGate: null, graphPublicationFrozen: false,
+    vfxFrozen: false, waitForGraphPublicationRelease: null, sectorShellAdmission: false,
+    sectorShellAdmissionSerial: null,
+  };
+}
+
+function createPaint() {
+  return { firstPlayableFrameAt: null, task: null, scheduled: false, scheduledAtMs: null, rearms: 0 };
+}
+
+function createRoster() {
+  return { liveSectorFirstFlightIds: null, arrivalIds: null, arrivalIter: null };
+}
+
+function createCensus() {
+  return { cookLedger: null, requiredPackageAdmission: null };
+}
+
+function createVeil() {
+  return { holdsSim: false };
+}
+
+/**
+ * Per-owner child tokens for the sector loader: `charge | crossing | recovery | arrival` each hold
+ * at most one lease. A child aborts when the session aborts, when the same owner begins a new
+ * destination (retarget), or when the owner is cancelled by name.
+ */
+class SectorLoadTokens {
+  constructor(session) {
+    this._session = session;
+    this.byOwner = new Map();
+  }
+
+  /** Lease `sectorId` for `owner`; any earlier lease of that owner is cancelled (retarget). */
+  begin(sectorId, { owner = 'charge' } = {}) {
+    const session = this._session;
+    const prior = this.byOwner.get(owner);
+    if (prior) this._end(prior, 'retarget');
+    const controller = new AbortController();
+    const entry = { sectorId: sectorId == null ? null : String(sectorId), owner, controller, signal: controller.signal };
+    if (session.aborted) controller.abort(session.abortReason);
+    else session.signal.addEventListener('abort', () => this._end(entry, session.abortReason), { once: true });
+    this.byOwner.set(owner, entry);
+    return entry;
+  }
+
+  /** Cancel one owner's lease only (a jump abort cancels 'charge', never 'crossing' or 'arrival'). */
+  cancel({ owner = 'charge', reason = 'cancelled' } = {}) {
+    const entry = this.byOwner.get(owner);
+    if (!entry) return false;
+    this._end(entry, reason);
+    return true;
+  }
+
+  /** The destination was entered: the named owners' lease on `sectorId` becomes the arrival lease. */
+  promote(sectorId, fromOwners = ['charge', 'recovery']) {
+    const sid = sectorId == null ? null : String(sectorId);
+    let promoted = null;
+    for (const owner of fromOwners) {
+      const entry = this.byOwner.get(owner);
+      if (!entry || entry.sectorId !== sid) continue;
+      this.byOwner.delete(owner);
+      promoted = entry;
+    }
+    if (!promoted) return null;
+    const previousArrival = this.byOwner.get('arrival');
+    if (previousArrival && previousArrival !== promoted) this._end(previousArrival, 'arrival-replaced');
+    promoted.owner = 'arrival';
+    this.byOwner.set('arrival', promoted);
+    return promoted;
+  }
+
+  active(owner) {
+    const entry = this.byOwner.get(owner);
+    return entry && !entry.signal.aborted ? entry : null;
+  }
+
+  _end(entry, reason) {
+    if (this.byOwner.get(entry.owner) === entry) this.byOwner.delete(entry.owner);
+    if (!entry.signal.aborted) entry.controller.abort(reason);
+  }
+}
+
+let nextSessionId = 1;
+
+export class LoadSession {
+  constructor({ generation = null, kind = 'boot', keepGpu = false } = {}) {
+    this.id = nextSessionId++;
+    this.generation = generation;
+    this.kind = SESSION_KINDS.includes(kind) ? kind : 'boot';
+    this.keepGpu = keepGpu === true;
+    this.publishSeq = 0;
+    this._controller = new AbortController();
+    this.signal = this._controller.signal;
+    this.aborted = false;
+    this.abortReason = null;
+    this.disposed = false;
+    this._abortHooks = [];
+    this.picture = createPicture();
+    this.opening = createOpening();
+    this.promises = createPromises();
+    this.holds = createHolds();
+    this.paint = createPaint();
+    this.roster = createRoster();
+    this.census = createCensus();
+    this.veil = createVeil();
+    this.sectorLoad = new SectorLoadTokens(this);
+  }
+
+  /** True while nothing has aborted or replaced this session. */
+  isActive() {
+    return !this.aborted;
+  }
+
+  /** Stamp a publication so a deferred continuation can tell a newer gate has published. */
+  touchPublish() {
+    this.publishSeq += 1;
+    return this.publishSeq;
+  }
+
+  /** Run `fn(reason)` once when this session aborts (immediately when it already has). */
+  onAbort(fn) {
+    if (typeof fn !== 'function') return () => {};
+    if (this.aborted) {
+      try { fn(this.abortReason); } catch (_) { /* cleanup is best effort */ }
+      return () => {};
+    }
+    this._abortHooks.push(fn);
+    return () => {
+      const index = this._abortHooks.indexOf(fn);
+      if (index >= 0) this._abortHooks.splice(index, 1);
+    };
+  }
+
+  abort(reason = 'aborted') {
+    if (this.aborted) return false;
+    this.aborted = true;
+    this.disposed = true;
+    this.abortReason = reason;
+    const hooks = this._abortHooks;
+    this._abortHooks = [];
+    // Cleanups first (a gate resolves, an iterator closes), then the token cascades to the
+    // sector-load children and to every fetch/decode that captured the signal.
+    for (const fn of hooks) {
+      try { fn(reason); } catch (_) { /* cleanup is best effort */ }
+    }
+    this._cleanup();
+    try { this._controller.abort(reason); } catch (_) { /* already aborted */ }
+    return true;
+  }
+
+  _cleanup() {
+    const holds = this.holds;
+    const gate = holds.graphPublicationGate;
+    if (gate && typeof gate.resolveRelease === 'function') {
+      try { gate.resolveRelease(); } catch (_) { /* best effort */ }
+    }
+    const iter = this.roster.arrivalIter;
+    if (iter && typeof iter.return === 'function') {
+      try { iter.return(); } catch (_) { /* best effort */ }
+    }
+    this.roster.arrivalIter = null;
+    this.paint.task = null;
+    this.paint.scheduled = false;
+    this.paint.scheduledAtMs = null;
+  }
+}
+
+export function createLoadSession(options = {}) {
+  return new LoadSession(options);
+}
+
+const bridgedRenders = new WeakSet();
+
+/** Where a render-state object, a state or a renderer keeps its live session (null when none yet). */
+export function getLoadSession(src) {
+  if (!src) return null;
+  const own = src._loadSession;
+  if (own) return own;
+  const render = src.render;
+  if (render && typeof render === 'object') return render.loadSession || null;
+  return src.loadSession || null;
+}
+
+function installSession(owner, state, session) {
+  if (owner) owner._loadSession = session;
+  const render = state && state.render;
+  if (render) {
+    // Non-enumerable: a clone or dump of render state must not walk the whole session.
+    Object.defineProperty(render, 'loadSession', {
+      value: session, writable: true, configurable: true, enumerable: false,
+    });
+    bindLoadSessionBridge(render);
+  }
+}
+
+/**
+ * Make `owner` and `state.render` agree on one live session, creating the first one when neither has
+ * any. Safe to call from every entry point (idempotent). Returns the session.
+ */
+export function ensureLoadSession(owner, state, options = {}) {
+  let session = getLoadSession(owner) || getLoadSession(state);
+  if (!session || session.disposed) session = createLoadSession(options);
+  installSession(owner, state, session);
+  return session;
+}
+
+/**
+ * Drop the previous session whole (abort it, run its cleanups) and install a fresh one. `keepGpu`
+ * carries ONLY `picture` across (minus ready/owner/phase) so a same-sector recook does not
+ * recompile the cooked set.
+ */
+export function replaceLoadSession(owner, state, { reason = 'replaced', keepGpu = false, generation = null, kind = 'launch' } = {}) {
+  const prev = getLoadSession(owner) || getLoadSession(state);
+  const next = createLoadSession({ generation, kind, keepGpu });
+  if (keepGpu === true && prev) {
+    for (const key of Object.keys(next.picture)) {
+      if (PICTURE_NOT_CARRIED.includes(key)) continue;
+      next.picture[key] = prev.picture[key];
+    }
+  }
+  // Pointers swap first so a cleanup that reads the live session sees the new one, then the old
+  // session aborts: any late write from a captured continuation lands on the detached object.
+  installSession(owner, state, next);
+  if (prev) prev.abort(reason);
+  return next;
+}
+
+/** Teardown: abort the live session and leave a blank one so late readers never see null. */
+export function dropLoadSession(owner, state, reason = 'dropped') {
+  const prev = getLoadSession(owner) || getLoadSession(state);
+  const next = createLoadSession({ kind: 'boot' });
+  installSession(owner, state, next);
+  if (prev) prev.abort(reason);
+  return next;
+}
+
+/**
+ * Forwarding views for the keys that code outside the render owners still reads or writes on
+ * `state.render`. They hold no value of their own: each read and write goes to the live session, so
+ * a session swap resets them atomically. A value already present on the object is adopted once.
+ */
+export function bindLoadSessionBridge(render) {
+  if (!render || typeof render !== 'object' || bridgedRenders.has(render)) return render;
+  bridgedRenders.add(render);
+  for (const key of LOAD_SESSION_BRIDGE_KEYS) {
+    const [group, field] = BRIDGE[key];
+    const adopted = Object.prototype.hasOwnProperty.call(render, key) ? render[key] : undefined;
+    Object.defineProperty(render, key, {
+      configurable: true,
+      enumerable: true,
+      get() { return render.loadSession[group][field]; },
+      set(value) { render.loadSession[group][field] = value; },
+    });
+    if (adopted !== undefined && render.loadSession) render.loadSession[group][field] = adopted;
+  }
+  return render;
+}
