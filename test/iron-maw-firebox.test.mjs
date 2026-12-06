@@ -1,9 +1,15 @@
 import test from 'node:test';
-import { IRON_MAW } from '../src/data/encounters/capital-boss/iron-maw.js';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { ironMawFireFade, ironMawFirePulse, updateIronMawFirebox } from '../src/render/ironMawFirebox.js';
+import { IRON_MAW } from '../src/data/encounters/capital-boss/iron-maw.js';
+import {
+  ironMawFireFade, ironMawFirePulse, ironMawJawAngle, ironMawJawFade, updateIronMawFirebox,
+} from '../src/render/ironMawFirebox.js';
 import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
+
+const RULE = 'W-2 2026-12-06: the jaw is the authored body, driven; no runtime mesh, no card, no ring';
+const DEG24 = (24 * Math.PI) / 180;
 
 function mawState() {
   return {
@@ -18,13 +24,66 @@ function mawState() {
       },
     },
     entities: new Map([[1, {
-      id: 1, alive: true, radius: 100, pos: { x: 100, z: 200 }, rot: 0,
-      data: { lootTableId: 'dreadnought_boss' },
+      id: 1, alive: true, radius: 28, pos: { x: 100, z: 200 }, rot: 0,
+      data: { capitalBodyId: 'iron_maw', lootTableId: 'dreadnought_boss' },
     }]]),
   };
 }
 
-test('Iron Maw firebox pulse and fades stay inside their authored envelopes', () => {
+/** A Maw body as the package carries it: a throat mesh with its own material, two mandible pivots, a socket. */
+function mawBody({ throat = true, mandibles = true, socket = true } = {}) {
+  const root = new THREE.Group();
+  root.add(new THREE.Mesh(new THREE.BoxGeometry(50, 10, 40), new THREE.MeshStandardMaterial({ name: 'Material_Hull' })));
+  const material = new THREE.MeshStandardMaterial({ color: 0x2a1208 });
+  material.name = 'Material_Emissive_Throat';
+  const meshes = [];
+  if (throat) {
+    for (const lod of ['LOD0', 'LOD1']) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(10, 1, 10), material);
+      mesh.name = `${lod}_MAW_THROAT`;
+      meshes.push(mesh);
+      root.add(mesh);
+    }
+  }
+  const pivots = {};
+  if (mandibles) {
+    for (const name of ['MOTION_MANDIBLE_L', 'MOTION_MANDIBLE_R']) {
+      const pivot = new THREE.Object3D();
+      pivot.name = name;
+      pivot.position.set(9.5, 0, name.endsWith('L') ? -17 : 17);
+      root.add(pivot);
+      pivots[name] = pivot;
+    }
+  }
+  let sock = null;
+  if (socket) {
+    sock = new THREE.Object3D();
+    sock.name = 'SOCKET_Maw_Throat';
+    sock.position.set(18, -3.4, 0);
+    root.add(sock);
+  }
+  root.updateMatrixWorld(true);
+  return { root, material, meshes, pivots, socket: sock };
+}
+
+function makeOwner(options = {}) {
+  const state = mawState();
+  const scene = new THREE.Scene();
+  const requested = [];
+  bindNocturneScene(scene, {
+    createLight(id, type, opts) {
+      requested.push({ id, type, options: opts });
+      return { name: id, position: new THREE.Vector3(), intensity: 0, distance: opts.range, dispose() {} };
+    },
+  });
+  const body = mawBody(options);
+  const meshes = new Map(options.loaded === false ? [] : [[1, body.root]]);
+  const owner = { scene, state, _meshes: meshes };
+  return { owner, state, scene, requested, ...body };
+}
+const run = (owner, frames, dt = 1 / 60) => { for (let i = 0; i < frames; i++) updateIronMawFirebox(owner, dt); };
+
+test('Iron Maw pulse and fades stay inside their authored envelopes', () => {
   let min = Infinity;
   let max = -Infinity;
   for (let i = 0; i < 240; i++) {
@@ -41,82 +100,89 @@ test('Iron Maw firebox pulse and fades stay inside their authored envelopes', ()
   assert.equal(alpha, 0, 'fire fades out within 0.4 s');
 });
 
+test('the jaw opens in 0.35 s, closes in 0.5 s, and rests shut', () => {
+  let jaw = 0;
+  for (let i = 0; i < 20; i++) jaw = ironMawJawFade(jaw, true, 1 / 60);
+  assert.ok(jaw < 1, 'not yet open at 0.33 s');
+  jaw = ironMawJawFade(jaw, true, 1 / 60);
+  jaw = ironMawJawFade(jaw, true, 1 / 60);
+  assert.equal(jaw, 1, 'open by 0.37 s');
+  for (let i = 0; i < 29; i++) jaw = ironMawJawFade(jaw, false, 1 / 60);
+  assert.ok(jaw > 0, 'still closing at 0.48 s');
+  for (let i = 0; i < 2; i++) jaw = ironMawJawFade(jaw, false, 1 / 60);
+  assert.equal(jaw, 0, 'shut by 0.52 s');
+  assert.equal(ironMawJawAngle(0), 0);
+  assert.ok(Math.abs(ironMawJawAngle(1) - DEG24) < 1e-12, 'fully open is 24 degrees');
+});
 
-const RULE = 'W-2 2026-12-06: the jaw is a depth-tested furnace in the bow plus one pool light; no card, no ring';
-
-// A boss body: a hull box 200 long, 40 tall, centred on the root, so its bow deck is at y = 20.
-function bossRoot(state, x = 0, z = 0) {
-  const root = new THREE.Group();
-  root.position.set(x, 0, z);
-  root.add(new THREE.Mesh(new THREE.BoxGeometry(200, 40, 100), new THREE.MeshStandardMaterial()));
-  root.updateMatrixWorld(true);
-  return root;
-}
-
-function makeOwner({ withRoot = true } = {}) {
-  const state = mawState();
-  const scene = new THREE.Scene();
-  const requested = [];
-  bindNocturneScene(scene, {
-    createLight(id, type, options) {
-      requested.push({ id, type, options });
-      return { name: id, position: new THREE.Vector3(), intensity: 0, distance: options.range, dispose() {} };
-    },
-  });
-  const root = bossRoot(state);
-  const owner = { scene, state, _meshes: new Map(withRoot ? [[1, root]] : []), _frameMembrane: { toLocal: (p, out) => { out.x = p.x; out.z = p.z; return out; } } };
-  return { owner, root, requested, scene };
-}
-
-test('the open jaw is one depth-tested furnace under the boss root, with no card and no ring', () => {
+test('no runtime furnace mesh is built: the jaw is the authored body, driven', () => {
   const { owner, root, scene } = makeOwner();
-  for (let i = 0; i < 13; i++) updateIronMawFirebox(owner, 1 / 60);
+  const before = [];
+  root.traverse((o) => before.push(o));
+  run(owner, 30);
+  const after = [];
+  root.traverse((o) => after.push(o));
+  assert.deepEqual(after, before, `${RULE}: nothing is added under the boss root`);
+  assert.equal(scene.children.length, 0, 'nothing is added loose to the scene');
+  let sprites = 0; let tori = 0;
+  root.traverse((o) => { if (o.isSprite) sprites++; if (o.geometry && /Torus|Ring/.test(o.geometry.type)) tori++; });
+  assert.equal(sprites + tori, 0, RULE);
+  assert.equal(root.getObjectByName(['Iron', 'Maw', 'Furnace'].join('')), undefined);
+  const src = readFileSync(new URL('../src/render/ironMawFirebox.js', import.meta.url), 'utf8');
+  for (const gone of ['build' + 'FurnaceGeometry', 'measure' + 'DeckY', 'Iron' + 'MawFurnace', 'count' + 'Meshes', 'new THREE.Mesh']) {
+    assert.ok(!src.includes(gone), `the trough is deleted: ${gone}`);
+  }
+});
+
+test('the throat material is cloned once and driven base * alpha * pulse', () => {
+  const { owner, material, meshes } = makeOwner();
+  run(owner, 1);
+  const clone = meshes[0].material;
+  assert.notEqual(clone, material, 'the authored material is never driven directly');
+  assert.equal(meshes[1].material, clone, 'both LOD throat meshes share the one clone');
+  run(owner, 40);
   const fx = owner._ironMawFirebox;
   assert.equal(fx.alpha, 1);
-  assert.equal(fx.furnace.parent, root, `${RULE}: the furnace moves and turns with the hull`);
-  assert.equal(fx.furnace.visible, true);
-  assert.equal(fx.furnace.material.depthTest, true, RULE);
-  assert.equal(fx.furnace.material.depthWrite, true, RULE);
-  assert.equal(fx.furnace.material.transparent, false, RULE);
-  assert.equal(fx.furnace.renderOrder, 0, `${RULE}: ordinary opaque pass, no render-order lift`);
-  assert.equal(fx.furnace.material.side, THREE.DoubleSide);
-  assert.ok(fx.furnace.material.emissiveIntensity > 2, 'the furnace glows while open');
-  let sprites = 0; let tori = 0; let depthOff = 0;
-  const walk = (o) => {
-    if (o.isSprite) sprites++;
-    if (o.geometry && /Torus|Ring/.test(o.geometry.type)) tori++;
-    if (o.material && o.material.depthTest === false) depthOff++;
-  };
-  scene.traverse(walk); root.traverse(walk);
-  assert.equal(sprites, 0, `${RULE}: no Sprite`);
-  assert.equal(tori, 0, `${RULE}: no torus or ring`);
-  assert.equal(depthOff, 0, `${RULE}: nothing in the jaw draws with the depth test off`);
-  assert.equal(scene.children.length, 0, 'nothing is added loose to the scene');
-  assert.equal(scene.children.some((o) => o.isLight), false, 'the jaw never constructs a THREE light');
+  assert.equal(meshes[0].material, clone, 'cloned once, not per frame');
+  const expected = 3.0 * fx.alpha * ironMawFirePulse(fx.time);
+  assert.ok(Math.abs(clone.emissiveIntensity - expected) < 1e-9, `glow ${clone.emissiveIntensity} vs ${expected}`);
+  assert.ok(clone.emissiveIntensity > 2.3, 'the open throat is hot');
+  assert.equal(material.emissiveIntensity, 1, 'the authored material is untouched');
 });
 
-test('the furnace front edge is on the mouth near edge and its top sits on the bow deck', () => {
-  const { owner, root } = makeOwner();
-  for (let i = 0; i < 13; i++) updateIronMawFirebox(owner, 1 / 60);
+test('alpha 0 is dark: a shut jaw has a cold throat, a shut jaw and no light', () => {
+  const { owner, state, meshes, pivots, requested } = makeOwner();
+  run(owner, 40);
+  state.capitalBossEncounters.fights['swarm:w3'].phase = 'attack';
+  run(owner, 40);
   const fx = owner._ironMawFirebox;
-  root.updateMatrixWorld(true);
-  const boss = owner.state.entities.get(1);
-  const spec = IRON_MAW.swarmMouth;
-  const front = new THREE.Vector3(0, 0, 0).applyMatrix4(fx.furnace.matrixWorld);
-  const ahead = (front.x - boss.pos.x) * Math.cos(boss.rot) + (front.z - boss.pos.z) * Math.sin(boss.rot);
-  // The root here sits at the origin, the boss entity at (100, 200): measure relative to the root's own frame.
-  const aheadInRoot = front.x * Math.cos(boss.rot) + front.z * Math.sin(boss.rot);
-  assert.ok(Math.abs(aheadInRoot - (spec.centerAhead - spec.radius)) <= 0.5, `${RULE}: front edge ${aheadInRoot} vs near edge ${spec.centerAhead - spec.radius} (${ahead})`);
-  assert.ok(Math.abs(fx.deckY - 20) < 1e-6, `deck height is the hull's top at the bow, got ${fx.deckY}`);
-  assert.ok(Math.abs(front.y - 20.3) < 1e-6, 'the furnace floor lies 0.3 WU over the deck');
-  const bb = new THREE.Box3().setFromObject(fx.furnace);
-  assert.ok(bb.min.x >= front.x - spec.radius * 0.8 - 1e-6 && bb.max.x <= front.x + 1e-6, 'it runs back from the front edge into the bow');
-  assert.ok(Math.abs((bb.max.z - bb.min.z) - spec.radius * 0.9) < 1e-6, 'its width is 0.9 mouth radius');
+  assert.equal(fx.alpha, 0);
+  assert.equal(meshes[0].material.emissiveIntensity, 0);
+  assert.equal(fx.light.intensity, 0, 'a closed jaw throws no light');
+  assert.ok(pivots.MOTION_MANDIBLE_L.quaternion.angleTo(new THREE.Quaternion()) < 1e-9, 'jaw rests shut');
+  assert.equal(requested.length, 1, 'closing and opening reuse the one light');
 });
 
-test('one scene light named iron-maw-throat is requested and follows the fade', () => {
-  const { owner, requested } = makeOwner();
-  for (let i = 0; i < 40; i++) updateIronMawFirebox(owner, 1 / 60);
+test('the mandibles reach +-24 degrees open and rest closed', () => {
+  const { owner, state, pivots } = makeOwner();
+  const L = pivots.MOTION_MANDIBLE_L;
+  const R = pivots.MOTION_MANDIBLE_R;
+  const rest = new THREE.Quaternion();
+  assert.ok(L.quaternion.angleTo(rest) < 1e-9);
+  run(owner, 30);
+  assert.ok(Math.abs(L.quaternion.angleTo(rest) - DEG24) < 1e-9, 'port mandible open 24 degrees');
+  assert.ok(Math.abs(R.quaternion.angleTo(rest) - DEG24) < 1e-9, 'starboard mandible open 24 degrees');
+  const eul = new THREE.Euler().setFromQuaternion(L.quaternion, 'YXZ');
+  const eulR = new THREE.Euler().setFromQuaternion(R.quaternion, 'YXZ');
+  assert.ok(eul.y > 0 && eulR.y < 0, 'they swing apart: opposite yaw about the vertical axis');
+  state.capitalBossEncounters.fights['swarm:w3'].phase = 'attack';
+  run(owner, 40);
+  assert.ok(L.quaternion.angleTo(rest) < 1e-9 && R.quaternion.angleTo(rest) < 1e-9, 'shut again');
+});
+
+test('one scene light named iron-maw-throat follows the fade and sits at the throat socket', () => {
+  const { owner, requested, socket, root } = makeOwner();
+  run(owner, 40);
   assert.equal(requested.length, 1, `${RULE}: exactly one light`);
   assert.equal(requested[0].id, 'iron-maw-throat');
   assert.equal(requested[0].type, 'point');
@@ -125,87 +191,68 @@ test('one scene light named iron-maw-throat is requested and follows the fade', 
   assert.ok(requested[0].options.priority >= 3, 'high priority');
   const fx = owner._ironMawFirebox;
   assert.ok(fx.light.intensity > 0, 'the jaw is lit while open');
-  owner.state.capitalBossEncounters.fights['swarm:w3'].phase = 'attack';
-  for (let i = 0; i < 25; i++) updateIronMawFirebox(owner, 1 / 60);
-  assert.equal(fx.alpha, 0);
-  assert.equal(fx.light.intensity, 0, 'a closed jaw throws no light');
-  assert.equal(fx.furnace.visible, true, `${RULE}: the closed jaw is a dark hatch, the trough stays`);
-  assert.equal(fx.furnace.material.emissiveIntensity, 0, 'the closed hatch does not glow');
-  assert.equal(requested.length, 1, 'closing and opening reuse the one light');
+  const at = new THREE.Vector3();
+  socket.getWorldPosition(at);
+  assert.ok(Math.abs(fx.light.position.x - at.x) < 1e-9 && Math.abs(fx.light.position.z - at.z) < 1e-9, 'over the throat socket');
+  assert.ok(fx.light.position.y > at.y, 'lifted above the throat floor');
+  assert.equal(root.parent, null);
 });
 
-test('no boss root yet means nothing is drawn, never a card', () => {
-  const { owner, scene } = makeOwner({ withRoot: false });
-  for (let i = 0; i < 20; i++) assert.equal(updateIronMawFirebox(owner, 1 / 60), false);
-  assert.equal(scene.children.length, 0);
-  assert.equal(owner._ironMawFirebox.furnace.parent, null, RULE);
-  owner._meshes.set(1, bossRoot(owner.state));
-  for (let i = 0; i < 13; i++) updateIronMawFirebox(owner, 1 / 60);
-  assert.equal(owner._ironMawFirebox.furnace.visible, true, 'it appears once the hull has loaded');
+test('a missing node or an unloaded model draws nothing with the light at 0', () => {
+  for (const options of [{ loaded: false }, { throat: false }, { mandibles: false }, { socket: false }]) {
+    const { owner, scene, meshes, pivots } = makeOwner(options);
+    for (let i = 0; i < 20; i++) assert.equal(updateIronMawFirebox(owner, 1 / 60), false, JSON.stringify(options));
+    assert.equal(owner._ironMawFirebox.light.intensity, 0, JSON.stringify(options));
+    assert.equal(scene.children.length, 0);
+    for (const mesh of meshes) assert.equal(mesh.material.emissiveIntensity, 1, 'a half-built body is left exactly as loaded');
+    for (const pivot of Object.values(pivots)) assert.ok(pivot.quaternion.angleTo(new THREE.Quaternion()) < 1e-9);
+  }
+  const { owner, state, root } = makeOwner({ loaded: false });
+  run(owner, 5);
+  owner._meshes.set(1, mawBody().root);
+  run(owner, 30);
+  assert.ok(owner._ironMawFirebox.light.intensity > 0, 'it lights up once the body has loaded');
+  void state; void root;
 });
 
-test('a steady open-jaw frame builds nothing new', () => {
-  const { owner, root, scene } = makeOwner();
-  for (let i = 0; i < 13; i++) updateIronMawFirebox(owner, 1 / 60);
+test('a steady open-jaw frame allocates nothing', () => {
+  const { owner, root, scene, meshes } = makeOwner();
+  run(owner, 40);
   const fx = owner._ironMawFirebox;
-  const keep = [fx, fx.furnace, fx.furnace.geometry, fx.furnace.material, fx.light];
+  const keep = [fx, fx.rig, fx.light, meshes[0].material];
   const kids = root.children.length;
-  let geometries = 0;
-  const orig = THREE.BufferGeometry.prototype.setAttribute;
-  THREE.BufferGeometry.prototype.setAttribute = function (...a) { geometries++; return orig.apply(this, a); };
-  try {
-    for (let i = 0; i < 120; i++) updateIronMawFirebox(owner, 1 / 60);
-  } finally { THREE.BufferGeometry.prototype.setAttribute = orig; }
-  assert.equal(geometries, 0, `${RULE}: no geometry is built per frame`);
-  assert.deepEqual([owner._ironMawFirebox, fx.furnace, fx.furnace.geometry, fx.furnace.material, fx.light], keep);
+  const counts = { vec: 0, quat: 0, color: 0, clone: 0, geo: 0 };
+  const wrap = (proto, key, field) => { const o = proto[key]; proto[key] = function (...a) { counts[field]++; return o.apply(this, a); }; return () => { proto[key] = o; }; };
+  const undo = [
+    wrap(THREE.Vector3.prototype, 'clone', 'vec'), wrap(THREE.Quaternion.prototype, 'clone', 'quat'),
+    wrap(THREE.Color.prototype, 'clone', 'color'), wrap(THREE.Material.prototype, 'clone', 'clone'),
+    wrap(THREE.BufferGeometry.prototype, 'setAttribute', 'geo'),
+  ];
+  const ctor = THREE.Matrix4.prototype.clone; void ctor;
+  try { run(owner, 120); } finally { for (const u of undo) u(); }
+  assert.deepEqual(counts, { vec: 0, quat: 0, color: 0, clone: 0, geo: 0 }, 'no clone, no geometry per frame');
+  assert.deepEqual([fx, fx.rig, fx.light, meshes[0].material], keep, 'same owner, rig, light and clone');
   assert.equal(root.children.length, kids);
   assert.equal(scene.children.length, 0);
 });
 
-test('a paused Iron Maw fight keeps its furnace lit and still', () => {
-  const { owner } = makeOwner();
-  for (let i = 0; i < 13; i++) updateIronMawFirebox(owner, 1 / 60);
+test('a paused Iron Maw fight keeps its throat lit and still', () => {
+  const { owner, state, meshes } = makeOwner();
+  run(owner, 40);
   const fx = owner._ironMawFirebox;
-  const glow = fx.furnace.material.emissiveIntensity;
+  const glow = meshes[0].material.emissiveIntensity;
   const lit = fx.light.intensity;
-  owner.state.mode = 'paused';
-  for (let i = 0; i < 30; i++) updateIronMawFirebox(owner, 0);
+  state.mode = 'paused';
+  run(owner, 30, 0);
   assert.equal(fx.alpha, 1, 'pause does not put the fire out');
-  assert.equal(fx.furnace.visible, true);
-  assert.equal(fx.furnace.material.emissiveIntensity, glow, 'a held world does not pulse the fire');
+  assert.equal(meshes[0].material.emissiveIntensity, glow, 'a held world does not pulse the fire');
   assert.equal(fx.light.intensity, lit, 'a held world does not pulse the light');
 });
 
-test('W-2 2026-12-06: where the deck rises behind the bow tip, the furnace sits on the highest deck under it, never buried', () => {
-  const { owner, root } = makeOwner();
-  const spec = IRON_MAW.swarmMouth;
-  const front = spec.centerAhead - spec.radius;
-  // A low prow at the tip and a tall superstructure starting just behind it, both inside the furnace's footprint.
-  root.clear();
-  const prow = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 20), new THREE.MeshStandardMaterial());
-  prow.position.set(front - 2, 0, 0);
-  // The tower stands 10-18 WU behind the tip: inside the 24 WU footprint, outside a bow-tip-only band.
-  const tower = new THREE.Mesh(new THREE.BoxGeometry(8, 30, 20), new THREE.MeshStandardMaterial());
-  tower.position.set(front - 14, 0, 0);
-  // A mast well aft of the footprint is not under the furnace and must not lift it.
-  const mast = new THREE.Mesh(new THREE.BoxGeometry(4, 60, 4), new THREE.MeshStandardMaterial());
-  mast.position.set(front - 40, 0, 0);
-  root.add(prow, tower, mast);
-  root.updateMatrixWorld(true);
-  for (let i = 0; i < 13; i++) updateIronMawFirebox(owner, 1 / 60);
-  const fx = owner._ironMawFirebox;
-  assert.ok(Math.abs(fx.deckY - 15) < 1e-6, `the trough rests on the tower top (15), not the prow (2) nor the aft mast (30): got ${fx.deckY}`);
-});
-
-test('W-2 2026-12-06: a held world (no game time) still attaches the furnace as soon as the hull has loaded', () => {
-  const { owner, root } = makeOwner();
-  const hull = root.children.slice();
-  root.clear();
-  updateIronMawFirebox(owner, 0);
-  assert.equal(owner._ironMawFirebox.furnace.visible, false, 'no hull yet, no furnace');
-  root.add(...hull);
-  root.updateMatrixWorld(true);
-  updateIronMawFirebox(owner, 0);
-  assert.equal(owner._ironMawFirebox.furnace.parent, root, 'the furnace attaches on the next call, with zero game time');
-  assert.ok(Math.abs(owner._ironMawFirebox.deckY - 20) < 1e-6);
+test('an unfought Maw (Adventure) is never touched: no fight, no driver, no light', () => {
+  const { owner, state, scene } = makeOwner();
+  delete state.capitalBossEncounters;
+  assert.equal(updateIronMawFirebox(owner, 1 / 60), false);
+  assert.equal(owner._ironMawFirebox, undefined, 'nothing is built for a body with no Swarm fight');
+  assert.equal(scene.children.length, 0);
 });

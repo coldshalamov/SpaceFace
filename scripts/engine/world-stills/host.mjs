@@ -50,7 +50,7 @@ function followShift() {
   }
 }
 /** --maw=open (look-dev only): hold a live Swarm Iron Maw's jaw open through the game's own stunned-open rule
- *  (readIronMawMouth), so a still can show the furnace. It edits the posed state only; never used by record/check. */
+ *  (readIronMawMouth), so a still can show the open jaw. It edits the posed state only; never used by record/check. */
 function poseMaw() {
   if (!window.__wsFlags || window.__wsFlags.maw !== 'open') return;
   const fights = S.rt.state.capitalBossEncounters && S.rt.state.capitalBossEncounters.fights;
@@ -61,38 +61,36 @@ function poseMaw() {
       rec.mawStunUntil = (Number(rec.clock) || 0) + 1e6;
     }
   }
-  // A posed still advances no game time, so the furnace's fade-in would never run: show it at full glow.
-  if (render._ironMawFirebox) render._ironMawFirebox.alpha = 1;
+  // A posed still advances no game time, so the fades would never run: show the jaw fully open and the throat at full glow.
+  if (render._ironMawFirebox) { render._ironMawFirebox.alpha = 1; render._ironMawFirebox.jaw = 1; }
 }
 const drawFollowed = () => { poseMaw(); followShift(); render.drawPreparedFrame(); };
 
-/** Where the live Swarm Iron Maw and its furnace are (WS_VERBOSE diag): fight, boss row, visual root, jaw, furnace
- *  state and the furnace's projected screen position (NDC, -1..1; |x|,|y| > 1 is off-frame, z > 1 behind). */
+/** Where the live Swarm Iron Maw and its jaw are (WS_VERBOSE diag): fight, boss row, visual root, mouth, and the driver's
+ *  state: fire and jaw openings, the throat material's glow, the pool light, the two mandible angles (degrees off their
+ *  rest pose) and the throat socket's projected screen position (NDC, -1..1; |x|,|y| > 1 is off-frame, z > 1 behind). */
 function mawDiag(r) {
   const st = S.rt.state, fight = liveSwarmIronMaw(st);
   const boss = fight ? st.entities.get(fight.bossId) : null;
   const root = boss && render._meshes && typeof render._meshes.get === 'function' ? render._meshes.get(boss.id) : null;
   const fx = render._ironMawFirebox || null;
+  const rig = fx && fx.rig && fx.rig.ready ? fx.rig : null;
   const r1 = (n) => +Number(n).toFixed(2);
+  const deg = (node, rest) => r1(node.quaternion.angleTo(rest) * 180 / Math.PI);
   let ndc = null;
-  if (fx && fx.furnace.parent && r.camera) {
-    const v = new THREE.Vector3(); fx.furnace.getWorldPosition(v); const w = v.toArray().map(r1);
+  if (rig && r.camera) {
+    const v = new THREE.Vector3(); rig.socket.getWorldPosition(v); const w = v.toArray().map(r1);
     v.project(r.camera); ndc = { x: r1(v.x), y: r1(v.y), z: r1(v.z), world: w };
   }
   return {
     fight: !!fight, mouthOpen: !!readIronMawMouth(st, {}),
     boss: boss ? { alive: boss.alive, x: r1(boss.pos.x), z: r1(boss.pos.z), radius: boss.radius } : null,
     root: root ? { visible: root.visible, children: root.children.length, scale: r1(root.scale.x), state: root.userData && root.userData.authoredAssetState, kinds: (() => { const k = {}; root.traverse((o) => { const t = o.isInstancedMesh ? 'instanced' : o.isSkinnedMesh ? 'skinned' : o.isMesh ? (o.material && [].concat(o.material).some((m) => m && m.transparent) ? 'meshTransparent' : 'mesh') : o.isLOD ? 'lod' : o.type; k[t] = (k[t] || 0) + 1; }); return k; })() } : null,
-    fx: fx ? { visible: fx.furnace.visible, parented: !!fx.furnace.parent, alpha: r1(fx.alpha), deckY: r1(fx.deckY), meshes: fx.meshCount, light: r1(fx.light.intensity), local: fx.furnace.position.toArray().map(r1) } : null,
+    fx: fx ? { rigReady: !!rig, alpha: r1(fx.alpha), jaw: r1(fx.jaw), light: r1(fx.light.intensity),
+      throatGlow: rig && rig.clones[0] ? r1(rig.clones[0].emissiveIntensity) : null, throatMeshes: rig ? rig.throatMeshes.length : 0,
+      mandibleDeg: rig ? { L: deg(rig.mandL, rig.restL), R: deg(rig.mandR, rig.restR) } : null } : null,
     ndc,
-    direct: (() => { try { const ok = updateIronMawFirebox(render, 1 / 60); const f = render._ironMawFirebox; return { ok, visible: f && f.furnace.visible, meshes: f && f.meshCount, deckY: f && r1(f.deckY), light: f && r1(f.light.intensity), sameOwner: render._foundrySet ? 'set' : 'noSet', sameState: render.state === st, rsFight: (() => { const rf = liveSwarmIronMaw(render.state); if (!rf) return null; const rb = render.state.entities && render.state.entities.get(rf.bossId); return { bossId: rf.bossId, simBossId: fight && fight.bossId, rb: !!rb, alive: rb && rb.alive, meshesType: typeof (render._meshes && render._meshes.get), root: !!(rb && render._meshes && render._meshes.get && render._meshes.get(rb.id)), mode: render.state.mode }; })() }; } catch (e) { return { err: String(e && e.stack || e).slice(0, 400) }; } })(),
-    deckProbe: root ? (() => { const out = { meshes: 0, withPos: 0, arrays: 0, verts: 0, err: null, maxY: null };
-      try { root.updateWorldMatrix(true, true); const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(); const rel = new THREE.Matrix4(); const v = new THREE.Vector3(); let maxY = -Infinity;
-        root.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || o.name === 'IronMawFurnace') return; out.meshes++; const a = o.geometry && o.geometry.attributes && o.geometry.attributes.position; if (!a) return; out.withPos++; if (a.array || (a.data && a.data.array)) out.arrays++; out.verts += a.count; rel.multiplyMatrices(inv, o.matrixWorld); for (let i = 0; i < Math.min(a.count, 4000); i++) { v.fromBufferAttribute(a, i).applyMatrix4(rel); if (v.y > maxY) maxY = v.y; } });
-        out.maxY = Number.isFinite(maxY) ? r1(maxY) : String(maxY);
-        const bins = {}; root.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || o.name === 'IronMawFurnace') return; const a = o.geometry && o.geometry.attributes && o.geometry.attributes.position; if (!a) return; rel.multiplyMatrices(inv, o.matrixWorld);
-          for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(rel); const b = Math.floor(v.x / 4) * 4; const e = bins[b] || (bins[b] = { top: -Infinity, halfW: 0 }); if (v.y > e.top) e.top = v.y; if (Math.abs(v.z) > e.halfW) e.halfW = Math.abs(v.z); } });
-        out.profile = Object.keys(bins).map(Number).sort((x, y) => x - y).filter((b) => b >= -8).map((b) => `${b}:${r1(bins[b].top)}/${r1(bins[b].halfW)}`).join(' '); } catch (e) { out.err = String(e && e.message || e); } return out; })() : null,
+    direct: (() => { try { const ok = updateIronMawFirebox(render, 1 / 60); const f = render._ironMawFirebox; return { ok, rigReady: !!(f && f.rig && f.rig.ready), light: f && r1(f.light.intensity), sameOwner: render._foundrySet ? 'set' : 'noSet', sameState: render.state === st, mode: render.state.mode }; } catch (e) { return { err: String(e && e.stack || e).slice(0, 400) }; } })(),
   };
 }
 
