@@ -513,13 +513,11 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
     if (showHealth) {
       if (group.scaleHost.style.display !== 'block') group.scaleHost.style.display = 'block';
       if (group.gauge.style.display === 'none') group.gauge.style.display = 'block';
-      // W-COLOSSI (row 547): the bar is the parts. A colossus with live plates reads its
-      // attached-parts fraction — the instrument drains as the player tears the body apart —
-      // and only a plate-less fight (the Last Argument's data-only parts) still shows hull.
-      const partsLive = readout.partsLive === true && readout.partsTotal > 0;
-      const frac = partsLive && readout.partsTotal > 0
-        ? Math.max(0, Math.min(1, readout.partsAttached / readout.partsTotal))
-        : readout.hullFraction;
+      // The bar is the boss's own meter, read from the one boss record: hull for a hull boss,
+      // attached plates only for a boss whose score ends the fight on parts. Plates are pips
+      // (spoken in the gauge's value text), never the fill.
+      const partsMeter = readout.winMeter === 'parts';
+      const frac = readout.meterFraction;
       if (group.frac !== frac) {
         group.frac = frac;
         group.scaleInst.set(frac, INSTANT);
@@ -531,12 +529,15 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
       }
       // The accessible name rides the boss identity AND the instrument's meaning — a reused
       // group re-labels when either changes.
-      const gaugeName = `${readout.name}|${partsLive ? 'parts' : 'hull'}`;
+      const pips = readout.pips;
+      let attached = 0;
+      if (pips) for (const plate of pips) if (plate.attached) attached += 1;
+      const gaugeName = `${readout.name}|${partsMeter ? 'parts' : 'hull'}|${pips ? `${pct}|${attached}/${pips.length}` : ''}`;
       if (group.gaugeName !== gaugeName) {
         group.gaugeName = gaugeName;
-        group.gauge.setAttribute('aria-label', partsLive
-          ? `${readout.name} parts remaining`
-          : `${readout.name} hull`);
+        group.gauge.setAttribute('aria-label', partsMeter ? `${readout.name} parts remaining` : `${readout.name} hull`);
+        if (pips) group.gauge.setAttribute('aria-valuetext', `${pct} percent, ${attached} of ${pips.length} plates attached`);
+        else group.gauge.removeAttribute('aria-valuetext');
       }
     } else {
       // Swarm owns its champion bar; the adapter adds no second one — and the semantic
@@ -545,7 +546,11 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
       if (group.scaleHost.style.display !== 'none') group.scaleHost.style.display = 'none';
       if (group.gauge.style.display !== 'none') group.gauge.style.display = 'none';
       if (group.pct !== -1) { group.pct = -1; group.gauge.removeAttribute('aria-valuenow'); }
-      if (group.gaugeName != null) { group.gaugeName = null; group.gauge.removeAttribute('aria-label'); }
+      if (group.gaugeName != null) {
+        group.gaugeName = null;
+        group.gauge.removeAttribute('aria-label');
+        group.gauge.removeAttribute('aria-valuetext');
+      }
     }
     const boss = entities && typeof entities.get === 'function' ? entities.get(readout.bossId) : null;
     group._bossPos = boss && boss.pos ? boss.pos : null;

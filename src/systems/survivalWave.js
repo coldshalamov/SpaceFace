@@ -1316,6 +1316,7 @@ export const survivalWave = {
         // FB-024: the capital champion's single hull runs the authored score. FB-027: a
         // compositional champion's bodies carry the row's hunter trick.
         capitalBoss: !!(capitalScore || characterScore),
+        capitalEncounterId: capitalScore || characterScore || null,
         trickId: this._swarm && entry.champion === true && this._swarm.bossTrickId
           ? this._swarm.bossTrickId
           : null,

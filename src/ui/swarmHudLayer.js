@@ -236,6 +236,24 @@ export function createSwarmHudLayer() {
     }
   }
 
+  // Weak-point pips: one small lamp per authored plate, lit while attached. `pips` is a string
+  // of '1'/'0' (attached/torn); the children are rebuilt only when the string changes.
+  function setPips(node, pips) {
+    if (!node) return;
+    const val = pips == null ? '' : String(pips);
+    const key = `${node.__swKey}:pips`;
+    if (cache[key] === val) return;
+    cache[key] = val;
+    node.hidden = val === '';
+    while (node.firstChild) node.removeChild(node.firstChild);
+    for (let i = 0; i < val.length; i++) {
+      const pip = document.createElement('span');
+      pip.className = 'sf-swhud__boss-pip';
+      pip.dataset.attached = val[i];
+      node.appendChild(pip);
+    }
+  }
+
   function setHidden(node, hidden) {
     if (!node) return;
     const next = !!hidden;
@@ -441,6 +459,9 @@ export function createSwarmHudLayer() {
     const bossId = mk('div', 'sf-swhud__boss-id', bossHead);
     const bossKicker = mk('span', 'sf-swhud__boss-kicker', bossId);
     const bossName = mk('span', 'sf-swhud__boss-name', bossId);
+    const bossPips = mk('span', 'sf-swhud__boss-pips', bossHead);
+    bossPips.setAttribute('aria-hidden', 'true');
+    bossPips.hidden = true;
     const bossPct = mk('span', 'sf-swhud__boss-pct', bossHead);
     const bossBar = mk('div', 'sf-swhud__boss-bar', boss);
     const bossBurn = mk('div', 'sf-swhud__boss-burn', bossBar);
@@ -490,7 +511,7 @@ export function createSwarmHudLayer() {
       lv, lvN, lvRide, picks,
       notes, cast, castGlyphs, castLine, castAnswer, guidance, twist, heroCue, mods, death,
       centre, round, roundKicker, roundName, roundSep, roundStat, roundNum, roundUnit,
-      boss, bossKicker, bossName, bossPct, bossBurn, bossFill, bossInst,
+      boss, bossKicker, bossName, bossPips, bossPct, bossBurn, bossFill, bossInst,
       chain, chainMult, chainPay, chainCount, chainLine, chainFill,
       purse, roomMult, scrapNum, scoreNum,
     };
@@ -562,6 +583,7 @@ export function createSwarmHudLayer() {
       out[i++] = v.bossPctText;
       out[i++] = v.bossFracQ;
       out[i++] = v.bossAria;
+      out[i++] = v.bossPips;
       out[i++] = v.bossInst;
       out[i++] = v.roundKicker;
       out[i++] = v.roundName;
@@ -670,6 +692,7 @@ export function createSwarmHudLayer() {
     if (showBoss) {
       setText(d.bossKicker, view.bossKicker);
       setTextSwap(d.bossName, view.bossName, view.reduced, freshMount);
+      setPips(d.bossPips, view.bossPips);
       setText(d.bossPct, view.bossPctText);
       setScaleX(d.bossFill, view.bossFracQ);
       setScaleX(d.bossBurn, view.bossFracQ);
@@ -1142,6 +1165,28 @@ export const SWARM_HUD_LAYER_CSS = `
   line-height: 1;
   color: var(--dp-ink, #e8e2d4);
   flex: none;
+}
+.sf-swhud__boss-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-left: auto;
+  margin-right: 8px;
+}
+.sf-swhud__boss-pips[hidden] { display: none; }
+.sf-swhud__boss-pip {
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  border: 1px solid rgb(232 226 212 / .55);
+  background: var(--dp-lamp-hot, #ffd98c);
+  box-shadow: 0 0 5px rgb(255 217 140 / .55);
+}
+.sf-swhud__boss-pip[data-attached="0"] {
+  background: transparent;
+  border-color: rgb(232 226 212 / .28);
+  box-shadow: none;
 }
 .sf-swhud__boss-bar {
   position: relative;

@@ -241,6 +241,9 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   const pilotFloor = SWARM_MIN_ARRIVAL_WU + 1e-6;
   const r = Math.max(0, finite(radius));
   const clearOptions = { ...options, skipHallPieces: true };
+  // A capital hull arrives as one: a score-backed champion is flagged by its caller (its authored
+  // radius can be under the stock capital radius), every other body by its radius.
+  const capital = options.capital === true || r >= FOUNDRY_CAPITAL_ARRIVAL_RADIUS;
   const canSeat = makeSeatTest(state, r, clearOptions, predicate);
   // Round one comes in through the gatehouse beside the start pocket: seat it inside the bay,
   // behind the closed door, so the door opens on camera and the pack pours out.
@@ -253,14 +256,14 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   // couple of hundred WU off — not through the bearing's door across the level.
   // Near the start pocket that door is the gatehouse: the capital is lifted into its bay and the
   // big door opens again for something much bigger.
-  if (r >= FOUNDRY_CAPITAL_ARRIVAL_RADIUS && pilot && hall.gateDoor
+  if (capital && pilot && hall.gateDoor
     && Math.hypot(hall.gateDoor.pos.x - pilot.x, hall.gateDoor.pos.z - pilot.z) <= FOUNDRY_CAPITAL_GATE_REACH_WU) {
     const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat);
     if (seat) return seat;
   }
   const doors = options.foundryDoorId
     ? hall.doors.filter((door) => door.id === options.foundryDoorId)
-    : (r >= FOUNDRY_CAPITAL_ARRIVAL_RADIUS && pilot
+    : (capital && pilot
       ? hall.doors.slice().sort((a, b) => Math.hypot(a.pos.x - pilot.x, a.pos.z - pilot.z)
         - Math.hypot(b.pos.x - pilot.x, b.pos.z - pilot.z))
       : rankFoundryDoors(hall, from, proposed));

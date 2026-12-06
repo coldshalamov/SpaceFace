@@ -40,7 +40,7 @@ test('plate readouts reuse live cells and trim torn or absent plates', () => {
   assert.equal(plates.length, 0, 'missing plate records cannot leave stale anchors');
 });
 
-test('a broken plate ledger falls back to the hull readout — a corrupted fight is not a stripped colossus', () => {
+test('a broken plate ledger shows no plate pips — a corrupted fight is not a stripped colossus; the bar is hull either way', () => {
   const spec = requireCapitalBossEncounter('capital_boss_tollman');
   const authored = spec.plates.map((p) => ({ id: p.id, attached: true, strainTicks: 0 }));
   const fight = createCapitalBossFight({
@@ -56,34 +56,35 @@ test('a broken plate ledger falls back to the hull readout — a corrupted fight
   // Whole ledger missing — the pre-fix mismatched-clone shape: plated spec, no record.
   fight.plates = null;
   let rd = readout();
-  assert.equal(rd.partsLive, false, 'a missing ledger falls back to the hull readout');
-  assert.equal(rd.hullFraction, 0.6, 'the fallback answers the hull the record still carries');
-  assert.equal(rd.partsAttached, 0, 'no anchors were ever counted');
+  assert.equal(rd.pips, null, 'a missing ledger draws no pips');
+  assert.equal(rd.winMeter, 'hull');
+  assert.equal(rd.meterFraction, 0.6, 'the bar answers the hull the record still carries');
 
   // Present but empty — the same corruption shape.
   fight.plates = [];
-  assert.equal(readout().partsLive, false, 'an empty ledger is not a stripped colossus');
+  assert.equal(readout().pips, null, 'an empty ledger is not a stripped colossus');
 
   // Foreign ids — the array exists but tracks none of the authored plates.
   fight.plates = [{ id: 'plate_not_in_spec', attached: true, strainTicks: 0 }];
-  assert.equal(readout().partsLive, false, 'a mismatched ledger never claims 0% parts');
+  assert.equal(readout().pips, null, 'a mismatched ledger never claims plates');
 
-  // Partial coverage — one authored plate unrecorded, its state unknowable — stays on hull.
+  // Partial coverage — one authored plate unrecorded, its state unknowable — draws none.
   fight.plates = [authored[0]];
-  assert.equal(readout().partsLive, false, 'a partial ledger is still a broken ledger');
+  assert.equal(readout().pips, null, 'a partial ledger is still a broken ledger');
 
-  // The genuine stripped colossus: every authored plate recorded, every one torn.
+  // The genuine stripped colossus: every authored plate recorded, every one torn. The pips
+  // read honestly torn, and the bar does not move: hull is still 60%.
   fight.plates = authored.map((rec) => ({ ...rec, attached: false }));
   rd = readout();
-  assert.equal(rd.partsLive, true, 'a fully torn, fully recorded colossus still reads parts');
-  assert.equal(rd.partsAttached, 0, 'honest zero — the record proves the parts are off');
-  assert.equal(rd.partsTotal, authored.length);
+  assert.equal(rd.pips.length, authored.length);
+  assert.ok(rd.pips.every((pip) => pip.attached === false), 'honest zero — the record proves the parts are off');
+  assert.equal(rd.meterFraction, 0.6, 'tearing every plate never moves a hull boss bar');
 
-  // And the healthy fight reads its parts as before.
+  // And the healthy fight reads every pip lit.
   fight.plates = authored;
   rd = readout();
-  assert.equal(rd.partsLive, true);
-  assert.equal(rd.partsAttached, authored.length);
+  assert.ok(rd.pips.every((pip) => pip.attached === true));
+  assert.equal(rd.meterFraction, 0.6);
 });
 
 test('mouthAperture draws open caliper brackets, never a closed circle (no rings around things, owner 2026-11-23)', () => {

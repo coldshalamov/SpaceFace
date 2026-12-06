@@ -18,6 +18,8 @@ import { prepareFoundryPressApproach, startFoundryPressApproach } from './foundr
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { findClearSpawnPoint } from './spawnClearance.js';
 import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
+import { stampCapitalHullStats } from '../missions/capitalBossSpawn.js';
+import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { swarmDoctrineStamp, SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
 import { swarmCharacterFor, swarmCharacterStamp } from '../data/swarmCharacter.js';
 import { swarmFeel, SWARM_FEEL_STAMP } from '../data/swarmFeelProfile.js';
@@ -348,6 +350,14 @@ export function materializeWaveBatch(ctx, request) {
       }
       const spec = makeEnemySpawnSpec(req.enemyId, level, pos);
       if (!spec) continue;
+      // A score-backed champion is the body its score was written for, not the stock row it
+      // borrows a model from: stamp hull, shield, armour, mass, radius and speed from the
+      // score's own capital hull actor BEFORE the seat search reads the radius.
+      if (req.capitalBoss === true && typeof req.capitalEncounterId === 'string') {
+        const hullActor = requireCapitalBossEncounter(req.capitalEncounterId).actors
+          .find((actor) => actor && actor.role === 'capital_hull');
+        if (hullActor) stampCapitalHullStats(spec, hullActor);
+      }
       if (req.swarm !== true && !pinned) {
         // R11 shared admission: live bodies + dormant field rocks + 2 s paths, then a
         // bounded deterministic walk through the batch stream. The legacy shove stays as
@@ -385,7 +395,8 @@ export function materializeWaveBatch(ctx, request) {
         const radius = Number.isFinite(spec.radius) ? spec.radius : 10;
         const seatOptions = { anchor, velocity: spec.vel, reserved,
           clusterCenter: clumped ? { x: clumpX, z: clumpZ } : null,
-          clusterRadius: SWARM_CLUMP_RADIUS_WU, require, ingress: true, gate: ingressGroup };
+          clusterRadius: SWARM_CLUMP_RADIUS_WU, require, ingress: true, gate: ingressGroup,
+          capital: req.capitalBoss === true };
         const route = req.foundryPressRoute;
         let open = null;
         if (route && !fortifiedIngress) {

@@ -295,29 +295,29 @@ test('a mid-fight save keeps the colossus parts — restore re-spawns nothing', 
   h2.capSys.destroy();
 });
 
-test('no HP bar: the readout makes the parts the progress signal', () => {
+test('the bar is hull, plates are pips: tearing a part drains a pip and never the bar', () => {
   const h = bootScoreFight('capital_boss_hive_hulk');
   const spec = requireCapitalBossEncounter('capital_boss_hive_hulk');
   tick(h, 5);
   const readout = () => capitalBossReadouts(h.state, []).find((r) => r && r.fightId === h.fightId);
   let rd = readout();
   assert.ok(rd, 'the fight projects a readout');
-  assert.equal(rd.partsLive, true, 'a live colossus reads its parts');
-  assert.equal(rd.partsTotal, spec.plates.length);
-  assert.equal(rd.partsAttached, spec.plates.length, 'the bar starts full — every part aboard');
-  // Tear a part and the read drains by exactly one share.
+  assert.equal(rd.winMeter, 'hull', 'a hull boss is won on hull');
+  assert.equal(rd.pips.length, spec.plates.length);
+  assert.ok(rd.pips.every((pip) => pip.attached), 'every part starts aboard');
+  const before = rd.meterFraction;
+  // Tear a part and exactly one pip goes dark; the hull bar stays where the guns left it.
   const plate = spec.plates[0];
   latchAt(h, plateAnchorLocal(h, plate.id), plate.holdTension + 0.05);
   tick(h, 40);
   rd = readout();
-  assert.equal(rd.partsAttached, spec.plates.length - 1, 'the bar drains as parts come off');
-  // The Last Argument stays the exception: its plates are data-only, so its readout keeps the
-  // hull instrument — the one boss whose bar is not its parts.
-  assert.equal(rd.hullFraction != null, true, 'hull data still exists internally — never a bar');
+  assert.equal(rd.pips.filter((pip) => pip.attached).length, spec.plates.length - 1, 'a torn part darkens one pip');
+  assert.equal(rd.meterFraction, rd.hullFraction, 'the bar is the hull fraction');
+  assert.ok(Math.abs(rd.meterFraction - before) < 0.5, 'a torn plate does not halve the bar');
   h.capSys.destroy();
 });
 
-test('the swarm boss meter counts parts, never hull, while a colossus carries live plates', () => {
+test('the swarm boss meter reads hull and carries plates as pips while a colossus has live plates', () => {
   const h = bootScoreFight('capital_boss_nest_carrier', { swarm: true });
   const spec = requireCapitalBossEncounter('capital_boss_nest_carrier');
   tick(h, 5);
@@ -325,23 +325,24 @@ test('the swarm boss meter counts parts, never hull, while a colossus carries li
   // materializer stamps in production.
   h.boss.data.swarmChampion = true;
   const vitals = survivalHud._bossVitals(h.state);
-  assert.ok(vitals && vitals.parts, 'the champion bar reads parts, not hull');
-  assert.equal(vitals.parts.total, spec.plates.length);
-  assert.equal(vitals.parts.attached, spec.plates.length);
+  assert.ok(vitals && vitals.winMeter === 'hull', 'the champion bar is a hull bar');
+  assert.equal(vitals.plates.length, spec.plates.length);
+  assert.ok(vitals.plates.every((plate) => plate.attached));
   const plate = spec.plates[0];
   latchAt(h, plateAnchorLocal(h, plate.id), plate.holdTension + 0.05);
   tick(h, 40);
   const after = survivalHud._bossVitals(h.state);
-  assert.equal(after.parts.attached, spec.plates.length - 1,
-    'the meter drains a share when a part tears');
-  // A compositional champion — no score fight — keeps the shipped hull meter.
+  assert.equal(after.plates.filter((p) => p.attached).length, spec.plates.length - 1,
+    'a torn part darkens one pip');
+  assert.ok(Math.abs(after.pct - vitals.pct) < 0.5, 'and does not halve the hull bar');
+  // A compositional champion — no score fight — keeps the same hull meter, with no pips.
   const h2 = bootScoreFight('capital_boss_nest_carrier', { swarm: true });
   tick(h2, 1);
   h2.boss.data.swarmChampion = true;
   delete h2.state.capitalBossEncounters.fights[h2.fightId];
   const plain = survivalHud._bossVitals(h2.state);
-  assert.ok(plain && plain.parts == null && plain.pct != null,
-    'an un-scored champion still reads hull — only colossi go bar-less');
+  assert.ok(plain && plain.plates.length === 0 && plain.pct != null,
+    'an un-scored champion reads hull with no pips');
   h.capSys.destroy();
   h2.capSys.destroy();
 });

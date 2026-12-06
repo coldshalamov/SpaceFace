@@ -2215,26 +2215,8 @@ export const missionObjectiveOps = {
           });
           spec.data = spec.data || {};
           delete spec.data.reinforcements;
-          if (Number.isFinite(actor.hull)) {
-            spec.hull = actor.hull;
-            spec.hullMax = actor.hull;
-          }
-          if (Number.isFinite(actor.shield)) {
-            spec.shield = actor.shield;
-            spec.shieldMax = actor.shield;
-            spec.shieldRegenRate = 0;
-          }
-          if (Number.isFinite(actor.armor)) {
-            spec.armorHp = actor.armor;
-            spec.armorMax = actor.armor;
-            spec.armorFlat = 0;
-          }
-          if (Number.isFinite(actor.mass)) spec.mass = actor.mass;
-          if (Number.isFinite(actor.radius)) spec.radius = actor.radius;
-          if (Number.isFinite(actor.maxSpeed)) spec.maxSpeed = actor.maxSpeed;
-          if (actor.shipClass) spec.data.shipClass = actor.shipClass;
-          spec.flags = spec.flags || {};
-          spec.flags.invuln = false;
+          // Hull, shield, armour, mass, radius and speed come from the score's own actor in
+          // decorateCapitalBossSpawnSpec below — the same stamp Swarm uses.
           spec.rot = rot;
         } else {
           spec = {

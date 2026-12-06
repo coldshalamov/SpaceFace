@@ -1,6 +1,35 @@
 import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { findSwarmLocalSeat } from '../systems/swarmSafety.js';
 
+/**
+ * The ONE place a score's own `capital_hull` actor becomes a body. Missions and Swarm both
+ * arrive here with a stock enemy spec (the archetype's hull/shield/armour/mass/radius/speed)
+ * and leave with the numbers the score was written against: its hull, a shield and armour of
+ * 0 unless the actor authors one, and its mass, radius and top speed. Mutates a NEW spec.
+ */
+export function stampCapitalHullStats(spec, actor) {
+  if (!spec || !actor) throw new TypeError('Capital hull stats need a spec and an actor');
+  spec.data = spec.data || {};
+  if (Number.isFinite(actor.hull)) {
+    spec.hull = actor.hull;
+    spec.hullMax = actor.hull;
+  }
+  if (Number.isFinite(actor.shield)) {
+    spec.shield = actor.shield;
+    spec.shieldMax = actor.shield;
+    spec.shieldRegenRate = 0;
+  }
+  if (Number.isFinite(actor.armor)) {
+    spec.armorHp = actor.armor;
+    spec.armorMax = actor.armor;
+    spec.armorFlat = 0;
+  }
+  if (Number.isFinite(actor.mass)) spec.mass = actor.mass;
+  if (Number.isFinite(actor.radius)) spec.radius = actor.radius;
+  if (Number.isFinite(actor.maxSpeed)) spec.maxSpeed = actor.maxSpeed;
+  if (actor.shipClass) spec.data.shipClass = actor.shipClass;
+  return spec;
+}
 /** Call INSIDE _spawnCapitalBossTargets, before helpers.spawnEntity(spec). Mutates a NEW spec, not GameState. */
 export function decorateCapitalBossSpawnSpec(spec,actor,encounter,{missionId,index=0}={}) {
   if(!spec||!actor||!encounter?.score||!missionId) throw new TypeError('Capital spawn context missing');
@@ -8,6 +37,7 @@ export function decorateCapitalBossSpawnSpec(spec,actor,encounter,{missionId,ind
     capitalBossActorKey:`${missionId}/${actor.role}/${index}`,missionPinned:true};
   // Verified combat/save persistence includes only player + flags.persistent entities.
   spec.flags={...(spec.flags||{}),persistent:true};
+  if(actor.kind==='ship') stampCapitalHullStats(spec,actor);
   if(actor.role==='capital_hull') {
     spec.data.ai={...(spec.data.ai||{}),combatDoctrineId:actor.combatDoctrineId,identityStock:true};
     spec.data.capitalScoreOwned=true;

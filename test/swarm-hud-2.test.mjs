@@ -464,11 +464,14 @@ test('the boss plate reads live hull and parts before an older bridge receipt', 
     assert.equal(d.bossName.textContent, 'Iron Maw');
     assert.equal(d.bossPct.textContent, '80%', 'old names and census do not follow the new body');
 
+    // One torn plate darkens a pip; it never halves the bar. The bar is the boss's hull (80%).
     state.capitalBossEncounters = {
-      fights: { 'swarm:w5': { bossId: 2, plates: [{ attached: true }, { attached: false }] } },
+      fights: { 'swarm:w5': { bossId: 2, encounterId: 'capital_boss_hulk',
+        plates: [{ id: 'rudder_plate', attached: true }, { id: 'bow_plate', attached: false }] } },
     };
     survivalHud.update(DT, state);
-    assert.equal(d.bossPct.textContent, '50%');
-    assert.equal(d.boss.getAttribute('aria-label'), 'Iron Maw parts remaining 1 of 2');
+    assert.equal(d.bossPct.textContent, '80%', 'plates are pips, never the bar: hull is still 80%');
+    assert.equal(d.boss.getAttribute('aria-label'), 'Iron Maw hull 80 percent, 1 of 2 plates attached');
+    assert.deepEqual([...d.bossPips.children].map((pip) => pip.dataset.attached), ['1', '0']);
   });
 });

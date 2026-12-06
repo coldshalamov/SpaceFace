@@ -2,8 +2,8 @@
 // A transparent overlay canvas and the host camera's XZ->pixel projection are the only ports.
 import {requireCapitalBossEncounter} from '../data/encounters/capital-boss.js';
 import {IRON_MAW} from '../data/encounters/capital-boss/iron-maw.js';
-import {LAST_ARGUMENT} from '../data/lastArgument.js';
 import {capitalPlatePull,capitalPlateUnderLine} from '../combat/capitalPlates.js';
+import {buildCapitalBossRecord,capitalBossMeterFraction} from '../systems/capitalBossRecord.js';
 import {ironMawRecoveryInstruction,readIronMawMouth} from '../combat/capitalBossGeometry.js';
 const TAU=Math.PI*2;
 /** Closed outlines, error <= 0.5 WU for authored dimensions. Lane ends remain rounded. */
@@ -80,7 +80,7 @@ export function capitalBossReadouts(state,out,mouth=readIronMawMouth(state)) {
    if(!readout||typeof readout!=='object'){
     readout={fightId:null,encounterId:null,bossId:null,name:'',actId:null,actTitle:'',
      hull:0,hullMax:0,hullFraction:0,phase:null,clock:0,move:null,plates:null,plateHold:null,
-     partsAttached:0,partsTotal:0,partsLive:false};
+     winMeter:'hull',meterFraction:0,pips:null};
     // The pooled move record rides a hidden slot so a readout still reads as plain data.
     Object.defineProperty(readout,'_move',{value:null,writable:true,enumerable:false});
     list[n]=readout;
@@ -101,19 +101,6 @@ export function capitalBossReadouts(state,out,mouth=readIronMawMouth(state)) {
    readout.plateHold=null;
    const plateSpecs=spec&&Array.isArray(spec.plates)?spec.plates:null;
    const plateRecs=Array.isArray(r.plates)?r.plates:null;
-   // The parts gauge is only honest while the fight record tracks every plate the spec
-   // authored — an absent, empty, or mismatched r.plates is corrupted fight data, not a
-   // stripped colossus, so the mount must fall back to the hull readout, never a silent 0%.
-   let plateSpecN=0,plateMatchN=0;
-   if(plateSpecs){
-    for(let pi=0;pi<plateSpecs.length;pi+=1){
-     const pspec=plateSpecs[pi];
-     if(!pspec)continue;
-     plateSpecN+=1;
-     if(!plateRecs)continue;
-     for(let ri=0;ri<plateRecs.length;ri+=1){const q=plateRecs[ri];if(q&&q.id===pspec.id){plateMatchN+=1;break;}}
-    }
-   }
    if(plateSpecs&&plateRecs){
     const br=Math.max(1,Number(boss.radius)||20);
     const rot=Number(boss.rot)||0;
@@ -149,15 +136,15 @@ export function capitalBossReadouts(state,out,mouth=readIronMawMouth(state)) {
    }
    platesOut.length=cellN;
    readout.plates=platesOut;
-   // W-COLOSSI (row 547): the bar is the parts. When this fight carries live plates — every
-   // score boss except the Last Argument, whose authored parts are data-only — the mount's
-   // gauge reads attached-parts fraction instead of hull. `cellN` counts attached plates,
-   // so a fully stripped colossus reads 0 while its bare hull still fights. A record that
-   // cannot account for every authored plate is a broken fight, not a stripped one — it
-   // falls back to the hull readout rather than print a silent 0%.
-   readout.partsTotal=plateSpecs?plateSpecs.length:0;
-   readout.partsAttached=cellN;
-   readout.partsLive=!!(plateSpecN>0&&plateMatchN===plateSpecN&&r.encounterId!==LAST_ARGUMENT.scoreId);
+   // The bar is the boss's own meter, read from the one boss record (systems/capitalBossRecord):
+   // hull for a hull boss, attached plates only when the score says the fight ends on parts.
+   // Plates ride along as `pips`. A record that cannot account for every authored plate is a
+   // broken fight, not a stripped one, so it reports no pips rather than a silent 0%.
+   const record=buildCapitalBossRecord(state,r);
+   readout.winMeter=record?record.winMeter:'hull';
+   const meter=capitalBossMeterFraction(record);
+   readout.meterFraction=meter==null?readout.hullFraction:clamp01(meter);
+   readout.pips=record&&record.plates.length?record.plates:null;
    const cast=r.cast;
    const mouthOpen=mouth?.fight===r?mouth:null;
    const recovery=mouthOpen?.jawOpen?r.recovery:null;

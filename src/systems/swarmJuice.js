@@ -35,6 +35,7 @@
 import { createRewardDeathLedger, runOwnsReward } from '../combat/rewardEligibility.js';
 import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
 import { styleCauseFromKill } from './survivalStyle.js';
+import { capitalBossMeterFraction, capitalBossRecordFor } from './capitalBossRecord.js';
 import { STRUCTURAL_FX_CUE_KIND } from '../presentation/cueArbitration.js';
 import { WAVE_CLEARED_SEAM } from './survivalRun.js';
 import { swarmBossFor, swarmNewcomerFor, SWARM_BOSS_ROTATION } from '../data/swarmMode.js';
@@ -766,7 +767,16 @@ export const swarmJuice = {
       hullMax += Math.max(0, Number(entity.hullMax) || 0);
     }
     this._bossAlive = alive;
-    const frac = hullMax > 0 ? Math.max(0, Math.min(1, hull / hullMax)) : (this._boss.size ? 0 : -1);
+    let frac = hullMax > 0 ? Math.max(0, Math.min(1, hull / hullMax)) : (this._boss.size ? 0 : -1);
+    // The run-over reads the same boss record as the live plate: a boss whose score ends the
+    // fight on parts reports its parts here too, so the two never disagree.
+    if (alive > 0) {
+      for (const [entity, row] of this._boss) {
+        if (row.dead) continue;
+        const record = capitalBossRecordFor(state, entity.id);
+        if (record && record.winMeter === 'parts') frac = capitalBossMeterFraction(record);
+      }
+    }
     const total = this._boss.size;
     // The bar's truth is the whole signature: pooled hull AND the census. A body joining
     // or falling at an unchanged fraction still moves the card's N/M read.

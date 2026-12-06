@@ -553,7 +553,7 @@ test('damage generated one tick before fireAt stamps the warning tick, not fireA
 });
 
 // ── 2 · Adventure name, act, health are real readouts ─────────────────────────────────
-test('Adventure shows boss name, act title, and a parts instrument on the live entity', () => {
+test('Adventure shows boss name, act title, and a hull instrument with plate pips on the live entity', () => {
   const env = installDom(1280, 720);
   try {
     const h = bootScoreFight(TOLLMAN);
@@ -573,35 +573,37 @@ test('Adventure shows boss name, act title, and a parts instrument on the live e
     const actTitles = score.acts.map((a) => a.title);
     assert.deepEqual(actsSeen, score.acts.map((a) => a.id), 'all three authored acts ran');
     assert.equal(g.children[1].textContent, actTitles[2], 'the readout names the current act');
-    // W-COLOSSI (row 547): a plated score boss's instrument reads the fight's own
-    // attached-parts fraction, not the entity hull — the Tollman's two authored plates
-    // shed with their authored acts above, so re-joining the ledger reads full, half of
-    // it reads half, and the accessible name says what the bar is actually counting.
+    // One boss record: the instrument is the boss's HULL (the thing that ends the fight); the
+    // Tollman's two authored plates are pips spoken in the gauge's value text. Tearing one
+    // never moves the bar.
     const gauge = findAll(g, (n) => n.attributes && n.attributes.role === 'progressbar')[0];
     const liveFight = h.state.capitalBossEncounters.fights[h.fightId];
     for (const rec of liveFight.plates) rec.attached = true;
     tick(h, 1, mount);
-    assert.equal(gauge.getAttribute('aria-valuenow'), '100',
-      'all parts attached reads 100');
-    assert.equal(gauge.getAttribute('aria-label'), `${g.children[0].textContent} parts remaining`,
-      'a plated score boss names its instrument parts, not hull');
+    const hullPct = String(Math.round(h.boss.hull / h.boss.hullMax * 100));
+    assert.equal(gauge.getAttribute('aria-valuenow'), hullPct, 'the bar reads hull');
+    assert.equal(gauge.getAttribute('aria-label'), `${g.children[0].textContent} hull`,
+      'a plated score boss names its instrument hull, not parts');
+    const plateCount = liveFight.plates.length;
+    assert.ok(gauge.getAttribute('aria-valuetext').endsWith(`${plateCount} of ${plateCount} plates attached`));
     liveFight.plates[1].attached = false;
     tick(h, 1, mount);
-    assert.equal(gauge.getAttribute('aria-valuenow'), '50',
-      'one of two parts attached reads 50');
+    assert.equal(gauge.getAttribute('aria-valuenow'), hullPct,
+      'a torn plate darkens a pip and never moves the bar');
+    assert.ok(gauge.getAttribute('aria-valuetext').endsWith(`${plateCount - 1} of ${plateCount} plates attached`));
     // A boss whose hull field was never stamped (or dropped by a partial restore) used to
     // divide undefined into the fraction and print aria-valuenow="NaN" — the projection
-    // still clamps its published hull to zero, and the parts-backed gauge answers the
-    // plate ledger, so a missing hull can surface nothing but the live fraction. The
-    // sim itself rejects non-finite hull bounds, so this is probed at the draw seam.
+    // still clamps its published hull to zero, so a missing hull reads an honest empty
+    // bar and never NaN. The sim itself rejects non-finite hull bounds, so this is probed
+    // at the draw seam.
     delete h.boss.hull;
     mount.draw(h.state);
     const r = capitalBossReadouts(h.state)[0];
     assert.ok(Number.isFinite(r.hull) && Number.isFinite(r.hullFraction),
       'a missing hull projects finite readout numbers');
     assert.equal(r.hullFraction, 0, 'a missing hull reads as an empty fraction');
-    assert.equal(gauge.getAttribute('aria-valuenow'), '50',
-      'a missing hull still answers the live parts fraction, never NaN');
+    assert.equal(gauge.getAttribute('aria-valuenow'), '0',
+      'a missing hull reads an empty bar, never NaN');
     // Presentation emits nothing of its own — it only reads. Two separate claims, both
     // load-bearing: the swarm family is a hard ZERO in this Adventure fight (a fabricated
     // swarm:* payload with no origin used to satisfy the old predicate), and every damage
@@ -806,8 +808,8 @@ test('readout placement stays inside the viewport at 1280 and 1920; survival add
       assert.ok(svgNode, 'the scale node exists in the pool');
       assert.ok(gauge, 'the semantic gauge node exists in the pool');
       assert.notEqual(gauge.style.display, 'none', 'adventure exposes the semantic gauge');
-      assert.equal(gauge.getAttribute('aria-label'), `${g.children[0].textContent} parts remaining`,
-        'the live gauge names the boss and its instrument — a plated score boss counts parts');
+      assert.equal(gauge.getAttribute('aria-label'), `${g.children[0].textContent} hull`,
+        'the live gauge names the boss and its instrument — a plated score boss still reads hull');
       // Survival: Swarm owns its champion bar — the SVG and the progressbar both hide, and
       // the hidden node answers no stale hull claim.
       const prevRun = h.state.run;
@@ -823,7 +825,7 @@ test('readout placement stays inside the viewport at 1280 and 1920; survival add
       h.state.run = prevRun;
       mount.draw(h.state);
       assert.notEqual(gauge.style.display, 'none', 'adventure restores the semantic gauge');
-      assert.equal(gauge.getAttribute('aria-label'), `${g.children[0].textContent} parts remaining`,
+      assert.equal(gauge.getAttribute('aria-label'), `${g.children[0].textContent} hull`,
         'the restored gauge names the live boss');
       assert.ok(Number.isFinite(Number(gauge.getAttribute('aria-valuenow'))),
         'the restored gauge carries a live instrument value');
@@ -899,15 +901,14 @@ test('simultaneous fights resolve to non-overlapping readouts; equal instrument 
     assert.ok(!boxOverlap(boxes[0], boxes[1]),
       `same-anchor readouts cannot share pixels (${JSON.stringify(boxes)})`);
     // Equal instrument percentages, different bosses: each pooled gauge names its own
-    // boss — under W-COLOSSI both read attached parts, so the accessible name is the
-    // parts claim, not hull.
+    // boss — both read hull, so the accessible name is the hull claim.
     const gauges = visible.map(
       (g) => findAll(g, (n) => n.attributes && n.attributes.role === 'progressbar')[0]);
     assert.equal(gauges.length, 2, 'each readout carries an instrument gauge');
     const labels = gauges.map((g) => g.attributes['aria-label']);
     const names = visible.map((g) => g.children[0].textContent);
-    assert.equal(labels[0], `${names[0]} parts remaining`);
-    assert.equal(labels[1], `${names[1]} parts remaining`);
+    assert.equal(labels[0], `${names[0]} hull`);
+    assert.equal(labels[1], `${names[1]} hull`);
     assert.notEqual(labels[0], labels[1],
       'an unchanged instrument percentage must not retain the previous boss name');
     mount.destroy();
@@ -1227,7 +1228,7 @@ test('identities opened in one frame share one announcement, cast first; readout
   } finally { env.restore(); }
 });
 
-test('a corrupted plate ledger falls back to the hull gauge — never a silent 0% parts', () => {
+test('a corrupted plate ledger draws no pips — the bar is hull whatever the ledger says', () => {
   const env = installDom(1280, 720);
   try {
     const h = bootScoreFight(TOLLMAN);
@@ -1239,8 +1240,8 @@ test('a corrupted plate ledger falls back to the hull gauge — never a silent 0
     const gauge = findAll(g, (n) => n.attributes && n.attributes.role === 'progressbar')[0];
     const name = g.children[0].textContent;
     const liveFight = h.state.capitalBossEncounters.fights[h.fightId];
-    assert.equal(gauge.getAttribute('aria-label'), `${name} parts remaining`,
-      'a healthy plated fight reads its parts');
+    assert.equal(gauge.getAttribute('aria-label'), `${name} hull`, 'a healthy plated fight reads hull');
+    assert.ok(gauge.getAttribute('aria-valuetext'), 'and speaks its plates');
 
     // The broken-ledger shapes a corrupted or mismatched fight record can arrive in —
     // missing, empty, foreign ids, or a ledger that lost track of one authored plate.
@@ -1253,24 +1254,25 @@ test('a corrupted plate ledger falls back to the hull gauge — never a silent 0
     ]) {
       liveFight.plates = broken;
       mount.draw(h.state);
-      assert.equal(gauge.getAttribute('aria-label'), `${name} hull`,
-        `corrupted fight data reads hull, not a stripped colossus (${JSON.stringify(broken)})`);
+      assert.equal(gauge.getAttribute('aria-label'), `${name} hull`);
+      assert.equal(gauge.getAttribute('aria-valuetext'), null,
+        `corrupted fight data speaks no plates (${JSON.stringify(broken)})`);
       assert.equal(gauge.getAttribute('aria-valuenow'), '40',
-        'the fallback answers the hull fraction the record still carries');
+        'the bar answers the hull fraction the record still carries');
     }
 
-    // The genuine stripped colossus still reads 0 parts — the fallback is not a cover-up.
+    // The genuine stripped colossus: every pip dark, and the bar still the hull.
     liveFight.plates = spec.plates.map((p) => ({ id: p.id, attached: false, strainTicks: 0 }));
     mount.draw(h.state);
-    assert.equal(gauge.getAttribute('aria-label'), `${name} parts remaining`);
-    assert.equal(gauge.getAttribute('aria-valuenow'), '0',
-      'a fully torn, fully recorded colossus reads its honest zero');
+    assert.equal(gauge.getAttribute('aria-label'), `${name} hull`);
+    assert.equal(gauge.getAttribute('aria-valuenow'), '40', 'a fully torn colossus does not read 0');
+    assert.ok(gauge.getAttribute('aria-valuetext').includes(`0 of ${spec.plates.length} plates attached`));
 
-    // And a healthy ledger reads its parts again — the fallback never latches.
+    // And a healthy ledger reads its plates again — the fallback never latches.
     liveFight.plates = spec.plates.map((p) => ({ id: p.id, attached: true, strainTicks: 0 }));
     mount.draw(h.state);
-    assert.equal(gauge.getAttribute('aria-label'), `${name} parts remaining`);
-    assert.equal(gauge.getAttribute('aria-valuenow'), '100');
+    assert.equal(gauge.getAttribute('aria-valuenow'), '40');
+    assert.ok(gauge.getAttribute('aria-valuetext').includes(`${spec.plates.length} of ${spec.plates.length} plates attached`));
     mount.destroy();
     h.capSys.destroy();
   } finally { env.restore(); }

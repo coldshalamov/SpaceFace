@@ -517,24 +517,26 @@ test('SWARM-05: a living boss never reads as a dead zero-percent bar', () => {
   assert.equal(vitals.pct, 0.005, 'zero hull while still alive keeps a visible ember');
   assert.equal(survivalBossFigureText(vitals), '1%');
 
+  // A fully stripped but living colossus: the bar is still its hull, the pips are dark.
   const stripped = {
     entities: new Map([
-      [7, { id: 7, alive: true, hull: 400, hullMax: 680, data: { swarmChampion: true } }],
+      [7, { id: 7, alive: true, hull: 340, hullMax: 680, data: { swarmChampion: true } }],
     ]),
     capitalBossEncounters: {
       fights: {
         fight: {
           bossId: 7,
+          encounterId: 'capital_boss_hulk',
           terminal: null,
-          plates: [{ attached: false }, { attached: false }],
+          plates: [{ id: 'rudder_plate', attached: false }, { id: 'bow_plate', attached: false }],
         },
       },
     },
   };
   const parts = survivalHud._bossVitals(stripped);
-  assert.equal(parts.parts.attached, 0);
-  assert.equal(parts.pct, 0.005, 'a fully stripped but living colossus still reads as alive');
-  assert.equal(survivalBossFigureText(parts), '1%');
+  assert.deepEqual(parts.plates.map((p) => p.attached), [false, false], 'every pip reads torn');
+  assert.equal(parts.pct, 0.5, 'plates are pips: the bar is the hull, not a stripped 0.5%');
+  assert.equal(survivalBossFigureText(parts), '50%');
 });
 
 test('the death dial seats above the results foot so its legend never prints under a way out', () => {

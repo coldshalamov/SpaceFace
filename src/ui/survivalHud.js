@@ -20,6 +20,7 @@ import {
   SURVIVAL_WAVE_INTRO_TICKS,
 } from '../systems/survivalRun.js';
 import { waveOpeningLine } from '../systems/survivalAnnounce.js';
+import { buildCapitalBossRecord, capitalBossMeterFraction } from '../systems/capitalBossRecord.js';
 import { isSwarmDeepRun, isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { arcadeEffectsLevel, kilnHostsArena } from '../data/swarmJuice.js';
@@ -326,9 +327,16 @@ export function chainWindowRemaining(chainAt, simNow) {
   return Math.max(0, chainAt + SWARM_CHAIN_WINDOW_S - simNow);
 }
 
+/** Attached / total of a boss record's plate pips. */
+function plateTally(plates) {
+  let attached = 0;
+  for (const plate of plates || []) if (plate && plate.attached) attached += 1;
+  return { attached, total: plates ? plates.length : 0 };
+}
+
 /**
  * The boss row's figure is a percent of its own meter — hull fraction, or the
- * attached-plate fraction for a score-backed colossus. Never a bare N/M: "2/2"
+ * attached-plate fraction for a boss whose score ends the fight on parts. Never a bare N/M: "2/2"
  * read as a second boss census beside the announcer's alive/total (FIX-04).
  */
 export function survivalBossFigureText(vitals) {
@@ -894,11 +902,10 @@ export const survivalHud = {
           ? bossVitals.name
           : (bossVitals.count > 1 ? `BOSS ×${bossVitals.count}` : 'BOSS');
         this._setText(dom.bossWord, bossLabel);
-        // W-COLOSSI (row 547): the bar is the parts — a score-backed colossus drains
-        // as plates tear free, never its hull. The figure is a percent of that same
-        // fraction: a bare "2/2" read as a second boss census beside the announcer's
-        // alive/total (FIX-04); the parts count still speaks in the aria-label.
-        const parts = bossVitals.parts || null;
+        // The bar is the boss's own meter (hull unless its score ends the fight on parts);
+        // plates are pips. The figure is a percent of that same fraction: a bare "2/2" read
+        // as a second boss census beside the announcer's alive/total (FIX-04).
+        const parts = bossVitals.winMeter === 'parts' ? plateTally(bossVitals.plates) : null;
         this._setText(dom.bossFig, survivalBossFigureText(bossVitals));
         this._setStyle(dom.bossFill, 'width', `${pct == null ? 0 : Math.round(pct * 100)}%`);
         const hullWord = bossVitals.name || 'Boss';
@@ -1176,9 +1183,11 @@ export const survivalHud = {
       v.bossPctText = matchingBridge && matchingBridge.total > 1
         ? `${matchingBridge.alive}/${matchingBridge.total} · ${pctStr}`
         : (entityBoss && entityBoss.count > 1 ? `×${entityBoss.count} · ${pctStr}` : pctStr);
-      v.bossAria = entityBoss?.parts
-        ? `${baseName} parts remaining ${entityBoss.parts.attached} of ${entityBoss.parts.total}`
-        : `${baseName} hull ${Math.round(frac * 100)} percent`;
+      const tally = entityBoss && entityBoss.plates && entityBoss.plates.length ? plateTally(entityBoss.plates) : null;
+      v.bossAria = entityBoss?.winMeter === 'parts' && tally
+        ? `${baseName} parts remaining ${tally.attached} of ${tally.total}`
+        : `${baseName} hull ${Math.round(frac * 100)} percent${tally ? `, ${tally.attached} of ${tally.total} plates attached` : ''}`;
+      v.bossPips = entityBoss && entityBoss.plates ? entityBoss.plates.map((plate) => (plate.attached ? '1' : '0')).join('') : '';
       const instruction = swarmChainBridge.bossInstruction;
       v.bossInst = move && instruction ? `${move} · ${instruction}` : move;
       v.roundKicker = kicker;
@@ -1193,6 +1202,7 @@ export const survivalHud = {
       v.bossPctText = '';
       v.bossFracQ = 0;
       v.bossAria = '';
+      v.bossPips = '';
       v.bossInst = '';
 
       // DEMO-SWARM-UX-2: `wave_intro` is the round already starting — the header keeps the
@@ -1622,26 +1632,26 @@ export const survivalHud = {
     // Iron Maw keeps fighting after its last plate tears. Keep a half-percent ember so the
     // player can see the fight is not over; one percent is also what the figure rounds to.
     const livePct = (pct) => (pct == null ? null : Math.max(0.005, pct));
-    // W-COLOSSI (row 547): a Colossus carries no HP bar — the bar is its parts. When a live
-    // capital-score fight backs this wave's champion, the meter reads attached-plate parts
-    // instead of hull: it drains as the player tears the boss apart. Compositional boss rounds keep
-    // the shipped hull meter — only score-backed champions have parts to count.
+    // One boss record (capitalBossRecord): the meter is whatever ends THIS fight — hull for a hull
+    // boss, so a gun hit, a ram and a jaw bite all move the bar; attached plates only for a boss
+    // whose score says the fight ends on parts. Plates ride along as pips, never as the fill.
     const fights = state.capitalBossEncounters && state.capitalBossEncounters.fights;
     if (fights && typeof fights === 'object') {
       for (const key in fights) {
         const r = fights[key];
-        if (!r || r.terminal != null || !Array.isArray(r.plates) || !r.plates.length) continue;
+        if (!r || r.terminal != null) continue;
         const bossEntity = entities.get && entities.get(r.bossId);
         const bossData = bossEntity && bossEntity.data;
         if (!bossData || (bossData.swarmChampion !== true && bossData.circuitCommander !== true)) continue;
-        const total = r.plates.length;
-        let attached = 0;
-        for (const rec of r.plates) if (rec && rec.attached === true) attached += 1;
-        return { count, pct: total > 0 ? livePct(attached / total) : null,
-          name: name || null, parts: { attached, total } };
+        const record = buildCapitalBossRecord(state, r);
+        if (!record) continue;
+        const hullPct = max > 0 ? hull / max : null;
+        const parts = record.winMeter === 'parts' ? capitalBossMeterFraction(record) : null;
+        return { count, pct: livePct(parts != null ? parts : hullPct), name: name || null,
+          winMeter: record.winMeter, plates: record.plates };
       }
     }
-    return { count, pct: max > 0 ? livePct(hull / max) : null, name };
+    return { count, pct: max > 0 ? livePct(hull / max) : null, name, winMeter: 'hull', plates: [] };
   },
 
   // ---- DOM ------------------------------------------------------------------
