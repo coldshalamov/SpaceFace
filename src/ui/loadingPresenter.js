@@ -133,7 +133,7 @@ export function sameProgramCensus(before, after) {
 /** The first-draw admission gate the reveal waits on, with the resident-lift decision.
  *  Off the resident path it is today's gate exactly: drain cap since the first poll, then pending
  *  admissions quiet for ADMISSION_QUIET_MS. `readPending` returns pendingPipelineAdmissions() (or
- *  null when there is no gauge); `settleTerm` the veil-settle share of it. */
+ *  null when there is no gauge); `settleTerm` the veil-readiness share of it. */
 export function createRevealAdmission({
   drainCapMs = ADMISSION_DRAIN_CAP_MS,
   now = () => Date.now(),
@@ -1093,7 +1093,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         if (typeof pendingFn !== 'function') return null;
         try { return Number(pendingFn()) || 0; } catch (_) { return null; }
       },
-      settleTerm: () => render?.veilSettleTerm,
+      settleTerm: () => render?.veilReadinessTerm,
       onResident: (resident) => { if (render) render.veilResidentLift = resident; },
     });
     const admissionsSettled = () => admission.settled();

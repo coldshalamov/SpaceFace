@@ -424,7 +424,7 @@ async function pressAndLift(clickAt) {
       pressWindow: F ? F.snapshotRange(at, pressEnd) : null,
       liftAt, liftReason: R.veilLiftReason || null, preroll: R.veilPreroll || null,
       liftCost: R.veilLiftCost || null, hideCost: R.veilHideCost || null,
-      pollCost: R.veilPollCost || null, veilSettle: R.veilSettle || null, veilDrain: R.veilDrain || null,
+      pollCost: R.veilPollCost || null, veilReadiness: R.veilReadiness || null, veilDrain: R.veilDrain || null,
       liftFrames: liftAt != null && F ? F.firstFrames(liftAt, 5) : null,
       liftWindow: liftAt != null && F ? F.snapshotRange(liftAt, liftAt + 2000) : null,
       liftOwners: liftAt != null && F ? F.longFrameOwners(liftAt, liftAt + 2000) : null,

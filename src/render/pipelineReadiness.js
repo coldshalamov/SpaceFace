@@ -1725,6 +1725,118 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
   };
 }
 
+// VEIL READINESS (R27, oc1v1/oc1v7/LAUNCH-4). After the first world picture the veil still holds the
+// sim until the boot leftovers are paid behind it: (i) the main thread has been genuinely idle for a
+// few consecutive idle periods (so the browser's idle-time GC and deferred tasks run behind the
+// shell) after a short minimum veiled time, and (ii) programs created behind the veil but never
+// drawn are first-used one per frame, so their driver link is paid veiled. It is one synthetic
+// pending unit added to pendingPipelineAdmissions() while either is open, published as
+// render.veilReadinessTerm so the presenter can read the pipeline admissions without it.
+//
+// It owns no wall ceiling. Each part ends by its own work: the idle wait on its idle periods OR on a
+// FRAME count behind the veil (a saturated main thread that never idles still finishes), the drain
+// when the unused pool is empty OR a no-progress rule (the pool size did not move over
+// VEIL_DRAIN_STUCK_STEPS drain steps: a lost context or a disposed program) which records
+// render.veilDrain.stuck and is not a launch failure. The presenter's soft admission quiet window
+// stays the one bound on how long the veil waits for soft work.
+//
+// LAUNCH-4: a resident lift (the presenter sets render.veilResidentLift at first draw) skips the
+// minimum veiled time; it still waits its idle periods so restart garbage collects under the veil.
+export const VEIL_MIN_MS = 1200;
+export const VEIL_IDLE_MS = 16;
+export const VEIL_IDLE_PERIODS = 3;
+export const VEIL_IDLE_FRAMES = 120;
+export const VEIL_DRAIN_GAP_MS = 8;
+export const VEIL_DRAIN_STUCK_STEPS = 30;
+
+const veilNowMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
+  ? performance.now() : Date.now());
+
+export function createVeilReadiness(render, options = {}) {
+  const host = options.host || globalThis;
+  const minMs = Number.isFinite(options.minMs) ? options.minMs : VEIL_MIN_MS;
+  const idleMs = Number.isFinite(options.idleMs) ? options.idleMs : VEIL_IDLE_MS;
+  const periods = Number.isFinite(options.idlePeriods) ? options.idlePeriods : VEIL_IDLE_PERIODS;
+  const idleFrames = Number.isFinite(options.idleFrames) ? options.idleFrames : VEIL_IDLE_FRAMES;
+  const stuckSteps = Number.isFinite(options.drainStuckSteps) ? options.drainStuckSteps : VEIL_DRAIN_STUCK_STEPS;
+  const clock = typeof options.now === 'function' ? options.now : veilNowMs;
+  const unusedPrograms = typeof options.unusedPrograms === 'function' ? options.unusedPrograms : () => null;
+  let lastDrain = -Infinity;
+  let drained = 0;
+  let unmoved = 0;
+  let drainStuck = false;
+  const ric = typeof host.requestIdleCallback === 'function' ? host.requestIdleCallback.bind(host) : null;
+  let since = null;
+  let streak = 0;
+  let frames = 0;
+  let settled = false;
+  let armed = false;
+  let generation = 0;
+  const reset = () => {
+    generation += 1; since = null; streak = 0; frames = 0; settled = false; armed = false;
+    lastDrain = -Infinity; drained = 0; unmoved = 0; drainStuck = false;
+  };
+  // One forced first use per frame-ish gap; returns 1 while unused programs remain.
+  const drainStep = (t, elapsed) => {
+    if (drainStuck) return 0;
+    let pool = null;
+    try { pool = unusedPrograms(); } catch (_) { pool = null; }
+    if (!pool || typeof pool.drain !== 'function') return 0;
+    if (t - lastDrain < VEIL_DRAIN_GAP_MS) return pool.size > 0 ? 1 : 0;
+    lastDrain = t;
+    if (pool.size === 0) { unmoved = 0; return 0; }
+    const before = pool.size;
+    const left = pool.drain(1);
+    drained += Math.max(0, before - left);
+    unmoved = left < before ? 0 : unmoved + 1;
+    if (left > 0 && unmoved >= stuckSteps) drainStuck = true;
+    render.veilDrain = { drained, left, ms: Math.round(elapsed), stuck: drainStuck };
+    return left > 0 && !drainStuck ? 1 : 0;
+  };
+  const watchIdle = () => {
+    if (!ric || settled || since === null) return;
+    const owner = generation;
+    armed = true;
+    ric((deadline) => {
+      // A previous launch's queued idle callback cannot count toward a new veil or
+      // disarm its watcher after a retry/Continue replaces the presentation owner.
+      if (owner !== generation) return;
+      armed = false;
+      if (settled || since === null) return;
+      let left = 0;
+      try { left = deadline && !deadline.didTimeout ? Number(deadline.timeRemaining()) || 0 : 0; } catch (_) { left = 0; }
+      streak = left >= idleMs ? streak + 1 : 0;
+      watchIdle();
+    }, { timeout: 500 });
+  };
+  const publish = (term) => {
+    if (render && typeof render === 'object' && render.veilReadinessTerm !== term) render.veilReadinessTerm = term;
+    return term;
+  };
+  return function veilReadinessPending() {
+    const held = render && render.flightVeilHoldsSim === true;
+    const drawn = held && Number.isFinite(render.firstPlayableFrameAt);
+    if (!drawn) { if (since !== null || settled) reset(); return publish(0); }
+    const t = clock();
+    if (since === null) { since = t; streak = 0; frames = 0; }
+    frames += 1;
+    const draining = drainStep(t, t - since);
+    if (settled) return publish(draining);
+    if (!armed) watchIdle();
+    const elapsed = t - since;
+    // Read on every call: the presenter decides residency on the same call that starts `since`.
+    const resident = render.veilResidentLift === true;
+    const floorMs = resident ? 0 : minMs;
+    const idled = streak >= periods || !ric;
+    if (elapsed >= floorMs && (idled || frames >= idleFrames)) {
+      settled = true;
+      render.veilReadiness = { ms: Math.round(elapsed), idlePeriods: streak, frames, byFrames: !idled, resident };
+      return publish(draining);
+    }
+    return publish(1);
+  };
+}
+
 // HARD ADMISSION GATES (R27): work a launch must finish before the loading veil lifts, named so the
 // reveal can wait for it past the ordinary drain caps (the Swarm 500 ms and general 3000 ms caps
 // bound only the soft pending admissions). The Foundry hall's compile against the flight rig, and

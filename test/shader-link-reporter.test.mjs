@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { installShaderLinkReporter, prepareExactShaderProgram, rebindShaderLinkReporter } from '../src/render/shaderLinkReporter.js';
-import { createVeilSettle } from '../src/render/veilSettle.js';
+import { createVeilReadiness } from '../src/render/pipelineReadiness.js';
 
 const LINK_STATUS = 0x8b82;
 
@@ -294,7 +294,7 @@ test('veil admission remains pending until a KHR program is ready, then performs
   let now = 0;
   const idle = [];
   const render = { flightVeilHoldsSim: true, firstPlayableFrameAt: 1 };
-  const pending = createVeilSettle(render, {
+  const pending = createVeilReadiness(render, {
     now: () => now,
     host: { requestIdleCallback: (cb) => idle.push(cb) },
     unusedPrograms: () => renderer.userData.spacefaceUnusedPrograms,

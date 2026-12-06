@@ -28,7 +28,6 @@ export const BASE_ALLOW = {
   'feel.js': { sim: 'screen-space feel (shake, vignette, FOV punch, speed lines) is camera/UI', scale: 'screen-space feel owns the hit-stop scale' },
   'slowFrameOffer.js': { scale: 'UI offer logic; no motion' },
   'uiStage.js': { wall: 'admission milestone clock, not animation' },
-  'veilSettle.js': { wall: 'loading-veil settle timing (UI), not world animation' },
   // --- the two large mixed files: wall reads are budgets/telemetry; other clocks are count-pinned ---
   'renderer.js': {
     wall: 'load, compile, residency and retry budgets plus telemetry; world motion in this file takes the WorldFrame',

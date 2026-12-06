@@ -37,7 +37,6 @@ import {
 import { arenaFloorShadowY, createContactShadowSelection, selectContactShadowsOnReceivers } from './contactShadowReceivers.js';
 import { createFloorMarksSystem } from './floorMarks.js';
 import { isPhysicalMachinery, bindMachineryPresentation, machineryPresentationPlace, machineryRequestedPresentation, invalidateMachineryPresentation } from '../core/machineryPresentation.js';
-import { createVeilSettle } from './veilSettle.js';
 import { noteLaneFault, serviceFaultEpoch } from '../core/warnDedup.js';
 import { busFaultSummary } from '../core/eventBus.js';
 import { waitForBootInputIdle } from '../core/bootScheduler.js';
@@ -692,6 +691,7 @@ import {
   formatOpeningCookLedger,
   observePipelineAdmission,
   registerHardAdmissionGate,
+  createVeilReadiness,
   pendingHardAdmissionGates,
   recordOpeningCookStep,
   createProgressDeadline,
@@ -15399,8 +15399,8 @@ export const render = {
       return pipelines;
     };
     state.render.compileCurrentPipelines = () => pipelineAdmissions.compileExplicit(scene);
-    // The veil-settle term is non-zero only after the first picture while the veil holds the sim.
-    const veilSettlePending = createVeilSettle(state.render, {
+    // The veil-readiness term is non-zero only after the first picture while the veil holds the sim.
+    const veilReadinessPending = createVeilReadiness(state.render, {
       unusedPrograms: () => (renderer && renderer.userData ? renderer.userData.spacefaceUnusedPrograms : null),
     });
     // Hidden-link window for packaged-body admissions (linkObjectProgramsWhileHidden).
@@ -15415,7 +15415,7 @@ export const render = {
     state.render.pendingHardAdmissions = () => pendingHardAdmissionGates(state.render.admissionRunGeneration);
     state.render.pendingPipelineAdmissions = () => {
       installHiddenLinkWindow();
-      return pipelineAdmissions.pendingCount + veilSettlePending();
+      return pipelineAdmissions.pendingCount + veilReadinessPending();
     };
     // Read only on explicit startup-report requests; the loading tick does no extra census.
     // A committed actor may own the root before flight while its structural facade is meshless.

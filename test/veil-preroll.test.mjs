@@ -47,7 +47,7 @@ test('a host that never runs smooth still lifts at the cap', () => {
 // the fixed timers (1200 ms floor, 400 ms quiet, 500 ms Swarm drain, 200 ms needle) do not.
 // The series below drives the presenter's own gate (createRevealAdmission) with the real settle and
 // pre-roll, frame by frame at 60 Hz, the way the reveal poll composes them.
-import { createVeilSettle } from '../src/render/veilSettle.js';
+import { createVeilReadiness } from '../src/render/pipelineReadiness.js';
 import {
   createRevealAdmission, programCensus, sameProgramCensus,
   ADMISSION_DRAIN_CAP_MS, SWARM_ADMISSION_DRAIN_CAP_MS, ADMISSION_QUIET_MS, REVEAL_FINISH_MS,
@@ -61,7 +61,7 @@ function liftSeries({ swarm = true, baselineIds = [3, 7, 9], censusIds = () => b
   const idle = () => { const q = cbs.splice(0); for (const cb of q) cb({ didTimeout: false, timeRemaining: () => 40 }); };
   // The same-sector recook keeps the first-picture stamp: the veil holds over a finite one.
   const render = { flightVeilHoldsSim: true, firstPlayableFrameAt: 1 };
-  const settle = createVeilSettle(render, { host, now: () => t });
+  const settle = createVeilReadiness(render, { host, now: () => t });
   let frame = 0;
   render.pendingPipelineAdmissions = () => admissions(frame) + settle();
   const admission = createRevealAdmission({
@@ -70,7 +70,7 @@ function liftSeries({ swarm = true, baselineIds = [3, 7, 9], censusIds = () => b
     baseline: baselineIds ? programCensus(rendererWith(baselineIds)) : null,
     census: () => programCensus(rendererWith(censusIds(frame))),
     readPending: () => Number(render.pendingPipelineAdmissions()) || 0,
-    settleTerm: () => render.veilSettleTerm,
+    settleTerm: () => render.veilReadinessTerm,
     onResident: (resident) => { render.veilResidentLift = resident; },
   });
   const preroll = createVeilPreroll();
@@ -101,8 +101,8 @@ test('a resident Again lifts within 250 ms of its first draw, with no needle wai
     const run = liftSeries({ swarm });
     assert.equal(run.resident, true);
     assert.ok(run.liftMs <= 250, `${swarm ? 'Swarm' : 'Adventure'} resident lift took ${run.liftMs.toFixed(1)} ms`);
-    assert.equal(run.render.veilSettle.resident, true, 'the settle still ran its idle periods');
-    assert.ok(run.render.veilSettle.idlePeriods >= 3);
+    assert.equal(run.render.veilReadiness.resident, true, 'the readiness wait still ran its idle periods');
+    assert.ok(run.render.veilReadiness.idlePeriods >= 3);
   }
 });
 
