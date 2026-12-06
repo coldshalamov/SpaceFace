@@ -230,7 +230,6 @@ function seedFrame(id, recipeId, recipe, members, tick, seed) {
     reformHeading: heading,
     cycle: 0,
     morphAborted: false,
-    passComplete: false,
     members: new Map(),
     sockets: { lead: null, left: null, right: null, rear: null },
     lastTarget: { id: null, x: 0, z: 0, vx: 0, vz: 0, radius: 8 },
@@ -669,13 +668,11 @@ function advancePhase(frame, recipe, target, tick, dt) {
       if (age >= holdS || dist > breakRange) {
         frame.extendStartedTick = tick;
         frame.passTick = frame.passTick == null ? tick : frame.passTick;
-        frame.passComplete = true;
         enterPhase(frame, recipe, PHASE.EXTEND, tick);
       }
     } else if (age >= recipe.strikeWindowS + STRIKE_STALEMATE_S || passU > 12) {
       frame.extendStartedTick = tick;
       frame.passTick = frame.passTick == null ? tick : frame.passTick;
-      frame.passComplete = true;
       enterPhase(frame, recipe, PHASE.EXTEND, tick);
     }
   } else if (phase === PHASE.EXTEND) {
@@ -700,7 +697,6 @@ function advancePhase(frame, recipe, target, tick, dt) {
     // entry, outside the band, where the tighten transit belongs.
     frame.spacingScale = 1.85;
     const settled = formationSettled(frame);
-    if (frame.passComplete && frame.morphU >= 1) return;
     if ((frame.morphU >= 1 && settled) || age >= recipe.morphReformS + 1.6) {
       frame.cycle += 1;
       frame.morphAborted = false;

@@ -1,5 +1,6 @@
 // VERB-17: auto-target assist has an off and a strength in Gameplay settings.
-// Full is today's authored correction (the default — nothing already flying changes);
+// W-1 2026-12-06: the strength scales G's auto mode only; with G off mouse aim is never corrected.
+// Full is today's authored correction (the default);
 // off yields zero aim correction; light/standard converge lazily on the same solution.
 // The key persists with the rest of gameplay settings; the contextual targetAssistDisabled
 // kill-switch keeps its own semantics.
@@ -35,7 +36,7 @@ function boot(strength) {
   state.entityList.push(player, target);
   state.playerId = 1;
   state.player.targetId = 2;
-  state.input.autoFire = false;
+  state.input.autoFire = true; // the strength scales G's auto mode
   const RAW = 0.7;
   state.input.aimAngle = RAW;
   const bus = createBus();
@@ -60,6 +61,14 @@ test('full is the default and applies the authored correction', () => {
   const explicit = boot('full');
   tick(explicit);
   assert.equal(explicit.state.input.aimAngle, fullAngle, 'explicit full matches the default');
+});
+
+test('W-1 2026-12-06: with G off even full strength leaves mouse aim exactly where the cursor put it', () => {
+  const harness = boot('full');
+  harness.state.input.autoFire = false;
+  tick(harness);
+  assert.equal(harness.state.input.aimAngle, harness.RAW, 'raw aim untouched, exactly');
+  assert.ok(!harness.state.input.autoAim, 'no provenance marker');
 });
 
 test('off yields zero aim correction and stays quiet', () => {

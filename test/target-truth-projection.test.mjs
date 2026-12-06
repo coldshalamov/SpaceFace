@@ -45,11 +45,12 @@ function ship(id, team, x, z, extra = {}) {
   }, id * 10);
 }
 
-function boot({ strength } = {}) {
+function boot({ strength, autoFire = false } = {}) {
   const state = createGameState(4242);
   state.mode = 'flight';
   state.simTime = 100;
   if (strength !== undefined) state.settings.gameplay.targetAssistStrength = strength;
+  state.input.autoFire = autoFire;
   state.entities.clear();
   state.entityList.length = 0;
   const player = stamp({
@@ -85,8 +86,20 @@ test('nothing selected: free aim, the cursor is authoritative, and the aim point
   assert.equal(h.state.input.aimAngle, RAW, 'with no target the assist leaves the cursor aim alone');
 });
 
-test('a hostile selected with assist on: assist reason, effective == selection, cursor yields', () => {
+test('W-1 2026-12-06: with G off a selected hostile is information only — mouse aim follows the cursor', () => {
   const h = boot().add(ship(2, 1, 200, 80)).select(2);
+  const t = h.project();
+  assert.equal(t.reason, TARGET_REASON.SELECTION);
+  assert.equal(t.effectiveGunTargetId, null);
+  assert.equal(t.manualAimAuthoritative, true);
+  assert.equal(t.leadTargetId, 2, 'the lead pip still shows where to aim');
+  h.tick();
+  assert.equal(h.state.input.aimAngle, RAW, 'G off: the guns go where the cursor points');
+  assert.ok(!h.state.input.autoAim, 'and no aim provenance is published');
+});
+
+test('a hostile selected in G mode with assist on: assist reason, effective == selection, cursor yields', () => {
+  const h = boot({ autoFire: true }).add(ship(2, 1, 200, 80)).select(2);
   const t = h.project();
   assert.equal(t.reason, TARGET_REASON.ASSIST);
   assert.equal(t.selectedId, 2);
@@ -100,7 +113,7 @@ test('a hostile selected with assist on: assist reason, effective == selection, 
 });
 
 test('saved assist strengths are preserved: light stays assisted but partial, off is information only', () => {
-  const light = boot({ strength: 'light' }).add(ship(2, 1, 200, 80)).select(2);
+  const light = boot({ strength: 'light', autoFire: true }).add(ship(2, 1, 200, 80)).select(2);
   const lt = light.project();
   assert.equal(lt.reason, TARGET_REASON.ASSIST);
   assert.equal(lt.assistScale, 0.4);
@@ -167,17 +180,17 @@ test('the line overrides the cursor even with assist off — the projection must
 test('a neutral or a rock on the line never claims the guns', () => {
   for (const body of [ship(6, 2, 0, 140), { id: 7, type: 'asteroid', alive: true, flags: {}, team: 0, radius: 30,
     pos: { x: 0, z: 140 }, vel: { x: 0, z: 0 }, rot: 0, mass: 900, data: {} }]) {
-    const h = boot().add(ship(2, 1, 400, 0), body).select(2).latch(body.id);
+    const h = boot({ autoFire: true }).add(ship(2, 1, 400, 0), body).select(2).latch(body.id);
     const t = h.project();
     assert.equal(t.tetherTargetId, null, `${body.type} on the line is physical attachment only`);
-    assert.equal(t.reason, TARGET_REASON.ASSIST, 'the hostile selection keeps the guns');
+    assert.equal(t.reason, TARGET_REASON.ASSIST, 'in G mode the hostile selection keeps the guns');
     assert.equal(t.effectiveGunTargetId, 2);
     assert.equal(t.divergent, false);
   }
 });
 
 test('target death retires the bracket and falls back to free aim — never to an unrelated hull', () => {
-  const h = boot().add(ship(2, 1, 400, 0), ship(4, 1, 120, 30)).select(2);
+  const h = boot({ autoFire: true }).add(ship(2, 1, 400, 0), ship(4, 1, 120, 30)).select(2);
   assert.equal(h.project().effectiveGunTargetId, 2);
   h.state.entities.get(2).alive = false;
   const t = h.project();
@@ -194,7 +207,7 @@ test('target death retires the bracket and falls back to free aim — never to a
 });
 
 test('a recycled id does not inherit the bracket, the lock, or the aim assist', () => {
-  const h = boot().add(ship(2, 1, 400, 0)).select(2);
+  const h = boot({ autoFire: true }).add(ship(2, 1, 400, 0)).select(2);
   assert.equal(h.project().effectiveGunTargetId, 2);
   // the original dies; the allocator hands its number to a new hostile hull
   h.state.entities.delete(2);
@@ -258,7 +271,7 @@ test('a concealed target gets no wallhack bracket and no aim assist, only an exp
 });
 
 test('reacquisition follows sensor truth: a scan burn or closing inside the cloak radius restores it', () => {
-  const h = boot();
+  const h = boot({ autoFire: true });
   const foe = cloakedFoe(h);
   h.select(2);
   assert.equal(h.project().selectedStatus, SELECTION_STATUS.CONCEALED);

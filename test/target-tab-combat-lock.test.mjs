@@ -23,15 +23,24 @@ function scene() {
   return { state, player, near, far, bus, messages };
 }
 
-test('combat target leads guns by default without engaging draw-to-fly', () => {
+test('W-1 2026-12-06: a combat target is selected, but the guns follow the cursor until G is on', () => {
   const { state, near, bus } = scene();
   targetNearestHostileToPlayer(state, bus, { quiet: true });
   assert.equal(state.player.targetId, near.id);
+  const raw = state.input.aimAngle;
   tickAutoTarget(state, 1 / 60, bus, createAutoTargetRuntime());
-  assert.equal(state.input.autoAim?.targetId, near.id);
-  assert.equal(state.input.autoFire, false);
+  assert.ok(!state.input.autoAim, 'G off: no gun lead');
+  assert.equal(state.input.aimAngle, raw, 'G off: mouse aim untouched');
   assert.equal(state.input.drawFlight, undefined);
   assert.deepEqual(state.input.aimWorld, { x: 35, z: -20 }, 'manual Massline cursor stays physical');
+});
+
+test('in G mode the combat target leads the guns', () => {
+  const { state, near, bus } = scene();
+  targetNearestHostileToPlayer(state, bus, { quiet: true });
+  state.input.autoFire = true;
+  tickAutoTarget(state, 1 / 60, bus, createAutoTargetRuntime());
+  assert.equal(state.input.autoAim?.targetId, near.id);
   assert(state.input.aimAngle > 0, 'guns lead the moving target');
 });
 
