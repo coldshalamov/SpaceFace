@@ -64,13 +64,13 @@ test('feature copy and assembled templates reach the existing source-text lookup
   }
   assert.equal(byMessage.has(circuitReceipt), false, 'a composed receipt is not falsely claimed as an exact lookup');
   assert.equal(byMessage.has(CINDERGLASS_JOB_TEXT.offerDetail), false, 'interpolated terms do not match their template');
-  assert.ok(byMessage.has(result.detailTemplate), 'result template is extracted');
+  assert.equal(byMessage.has(result.detail), false, 'the composed Circuit receipt is built from sentences, not a template, so it is not claimed as an exact lookup');
   assert.ok(byMessage.has(CINDERGLASS_JOB_TERMS_COPY.template), 'terms template is extracted');
   const prompt = cinderglassJobPublicPrompt({ token: 'test', detail: CINDERGLASS_JOB_TEXT.offerDetail });
   assert.deepEqual(prompt.detailCopy, CINDERGLASS_JOB_TERMS_COPY);
   assert.equal(cinderglassJobPublicPrompt({ token: 'test', detail: 'Different terms' }).detailCopy, undefined);
   assert.equal(COUNTERWEIGHT_EVENTS[0].tagline, 'Tow the practice load into the receiving cradle — arrive gentle.');
-  assert.equal(COUNTERWEIGHT_EVENTS[0].legs[1].hint, 'Seat the load in the cradle at ≤ 4 WU/s');
+  assert.equal(COUNTERWEIGHT_EVENTS[0].legs[1].hint, 'Seat the load in the cradle at ≤ 4 m/s');
   assert.ok(!entries.some(e => e.message === 'breakwaterSpurPrompt' || e.message === 'destroyed'
     || (e.path.includes('rigWorkshop') && e.message === 'warning') || e.message.endsWith('.glb')));
 
@@ -104,14 +104,12 @@ test('feature copy and assembled templates reach the existing source-text lookup
     // demonstrates lookup of the extracted key rather than the unknown-text fallback.
     source.setGameLocale('es-MX');
     for (const [template, values, english] of [
-      [result.detailTemplate, result.detailValues, circuitReceipt],
       [CINDERGLASS_JOB_TERMS_COPY.template, CINDERGLASS_JOB_TERMS_COPY.values, CINDERGLASS_JOB_TEXT.offerDetail],
     ]) {
       assert.equal(source.localizeText(template, values), source.gameLocalization.t(byMessage.get(template).key, values));
       assert.notEqual(source.localizeText(template, values), english);
     }
     source.setGameLocale('en-US');
-    assert.equal(source.localizeText(result.detailTemplate, result.detailValues), circuitReceipt);
     assert.equal(source.localizeText(CINDERGLASS_JOB_TERMS_COPY.template, CINDERGLASS_JOB_TERMS_COPY.values), CINDERGLASS_JOB_TEXT.offerDetail);
     for (const message of [...exact, circuitReceipt, CINDERGLASS_JOB_TEXT.offerDetail]) {
       assert.equal(source.localizeText(message), message);
@@ -159,10 +157,10 @@ async function checkMountedReaders(source, result) {
     assert.equal(resultNode.textContent, result.detail);
     assert.equal(termsNode.textContent, CINDERGLASS_JOB_TEXT.offerDetail);
     source.setGameLocale('es-MX');
-    assert.equal(resultNode.textContent, source.localizeText(result.detailTemplate, result.detailValues));
+    assert.equal(resultNode.textContent, source.localizeText(result.detail),
+      'composed receipts are not templated and pass through lookup unchanged');
     assert.equal(termsNode.textContent, source.localizeText(CINDERGLASS_JOB_TERMS_COPY.template, CINDERGLASS_JOB_TERMS_COPY.values));
     assert.match(termsNode.textContent, /450CR.*300CR.*150CR/);
-    assert.notEqual(resultNode.textContent, result.detail);
     source.setGameLocale('en-US');
     assert.equal(resultNode.textContent, result.detail, 'locale switch restores original result including line breaks');
     assert.equal(termsNode.textContent, CINDERGLASS_JOB_TEXT.offerDetail, 'locale switch restores original terms');
@@ -170,8 +168,9 @@ async function checkMountedReaders(source, result) {
     const updated = resultOfferSpec({ outcome: 'failed', reason: 'arrival_speed', reasonDetail: 3.2, rewardStatus: 'wallet_full' });
     bus.emit('counterweightCircuit:offer', updated);
     observer.update(resultNode);
-    assert.equal(resultNode.textContent, source.localizeText(updated.detailTemplate, updated.detailValues));
-    assert.match(resultNode.textContent, /3\.2 WU\/s/);
+    assert.equal(resultNode.textContent, source.localizeText(updated.detail),
+      'composed receipts are not templated and pass through lookup unchanged');
+    assert.match(resultNode.textContent, /Result: arrival speed\./, 'the updated failed-run result replaced the first one in place');
     assert.equal(deck.hasDecision(CIRCUIT_PROMPT_ID), true, 'template updates preserve the decision identity');
     assert.equal(deck.hasDecision(CINDERGLASS_PROMPT_ID), true);
     source.setGameLocale('en-US');

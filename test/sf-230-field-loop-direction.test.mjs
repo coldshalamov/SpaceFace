@@ -109,28 +109,40 @@ test('a live well publishes a loop spec anchored to its emitter — the pull dir
   });
 });
 
-test('winding fields start quiet; dissipating fields sag before expiry — strength is the envelope', () => {
+test('a Pull well is at authored strength from its first tick (the yank) and holds; strength is the envelope', () => {
   withFlag(true, () => {
     const t = boot();
     press(t, 'deployWell');
     const rec = t.state.fields.active.find((r) => r.kind === 'well');
     assert.ok(rec, 'well record published');
-    const deployed = t.state.fields.deployed[rec.id];
-    assert.ok(deployed, 'deployed record carries expireAt');
-    // Windup: just deployed, inside FIELD_WINDUP_S — envelope below full.
-    const windup = collectFieldLoopSpecs(t.state).find((s) => s.fieldId === rec.id);
-    assert.ok(windup.envelope < 1, `winding envelope ${windup.envelope} should sit below 1`);
-    // Mid-life: full strength.
+    const first = collectFieldLoopSpecs(t.state).find((s) => s.fieldId === rec.id);
+    assert.ok(first.envelope > 0.99, `the Pull well starts at full envelope (the one-feel phase table yanks 3x, then holds): ${first.envelope}`);
     const target = t.state.simTime + 2;
     while (t.state.simTime < target) t.sim.step();
     const mid = collectFieldLoopSpecs(t.state).find((s) => s.fieldId === rec.id);
-    assert.ok(mid.envelope > windup.envelope, 'active phase is louder than windup');
+    assert.ok(mid, 'the held well is still sounding');
+    assert.ok(mid.envelope > 0.99, `the Pull well holds its authored strength mid-life: ${mid.envelope}`);
+  });
+});
+
+test('a Shove repulsor berm sags before expiry — it fades to nothing, and its loop pitch sags with it', () => {
+  withFlag(true, () => {
+    const t = boot();
+    press(t, 'deployRepulsor');
+    const rec = t.state.fields.active.find((r) => r.kind === 'repulsor');
+    assert.ok(rec, 'repulsor record published');
+    const deployed = t.state.fields.deployed[rec.id];
+    assert.ok(deployed, 'deployed record carries expireAt');
+    const early = collectFieldLoopSpecs(t.state).find((s) => s.fieldId === rec.id);
+    assert.ok(early, 'the berm sounds while it pushes');
+    const mid = early;
     // Dissipating: the last FIELD_DISSIPATE_S of life sags toward silence.
     const end = deployed.expireAt - FIELD_DISSIPATE_S / 2;
     while (t.state.simTime < end) t.sim.step();
     const tail = collectFieldLoopSpecs(t.state).find((s) => s.fieldId === rec.id);
     assert.ok(tail, 'dissipating field still wanted — the sag is heard, not cut');
     assert.ok(tail.envelope < 0.6, `dissipating envelope ${tail.envelope} should sag`);
+    assert.ok(tail.envelope < early.envelope, 'the berm is quieter at its tail than at its start');
     assert.ok(fieldLoopPitch(tail.envelope) < fieldLoopPitch(mid.envelope), 'pitch sags with strength');
   });
 });

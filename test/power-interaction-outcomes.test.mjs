@@ -148,19 +148,19 @@ fieldTest('focus loss and modal resume do not synthesize a Rig toggle or replay 
   t.host.releaseHeldControls('blur'); t.step();
   assertCone(t, true, 'focus loss releases input without switching off a persistent tool');
   t.key('Digit5', true, { repeat: true }); t.key('Digit5', false); t.step();
-  // Ruling 2026-11-21: a repeat on a key the game holds up is the held-through-blur key re-arming
-  // as the press it is — the cone folds on that edge, and the key-up still fires nothing.
-  assertCone(t, false, 'a repeat after blur re-arms as a press and folds the cone');
+  // Discrete verbs in SAMPLED_EDGE_ACTIONS (input.js) are not re-armed by a key repeat, so after a
+  // blur a repeat then key-up leaves the cone exactly as it was; only a fresh press toggles.
+  assertCone(t, true, 'a repeat after blur is not a press: the cone is unchanged and the key-up fires nothing');
   t.key('Digit5', true); t.step();
-  assertCone(t, true, 'a fresh press still works');
+  assertCone(t, false, 'a fresh press still toggles');
   t.state.ui = { screenStack: ['pause'] }; t.step();
   t.state.ui.screenStack = []; t.step();
-  assertCone(t, true, 'a modal across a resting key does not fire it');
+  assertCone(t, false, 'a modal across a resting key does not fire it');
   t.key('Digit5', false); t.step();
   t.key('Digit5', true); t.host.releaseHeldControls('blur'); t.step();
-  assertCone(t, true, 'an uncommitted held press is cancelled on focus loss');
+  assertCone(t, false, 'an uncommitted held press is cancelled on focus loss');
   t.key('Digit5', false); t.step();
-  assert.deepEqual(t.coneEvents(), [true, false, true]);
+  assert.deepEqual(t.coneEvents(), [true, false]);
 });
 
 fieldTest('Shove deploys its real repulsor on press, never on repeat or release, and detonates nothing (R17)', () => {

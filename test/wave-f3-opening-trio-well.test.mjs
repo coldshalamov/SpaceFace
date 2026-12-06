@@ -59,7 +59,9 @@ test('Wave F3: opening trio spawns 3 raiders inside one well diameter and separa
     // Now spawn in simulation and assert live entity positions match the trio geometry
     const { sim, state } = makeHarness(seed);
     const dir = state.encounterDirector;
-    dir.pending = [{ ...raidPlan, dueAt: 0, defers: 0 }];
+    // fireReadyExpired takes the director's own hold-expired path so the authored plan fires;
+    // opening-raid-waits-for-laden-carrier.test.mjs owns the carrier-wait behaviour.
+    dir.pending = [{ ...raidPlan, dueAt: 0, defers: 0, fireReadyExpired: true }];
     dir.pressure.combat = 30;
 
     sim.runTicks(60);

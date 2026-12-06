@@ -68,11 +68,11 @@ test('Well Golf: a shove injects the hull into a field it would have missed; the
     assert.ok(!s.tricks[0].factualTags.includes('rock_discovery'),'a terminal four seconds after the shove is outside the three-second Rock Discovery window');
   }finally{s.close();}
 });
-test('Well Golf negatives: an untouched pass through the field, or a path that already entered it, earns nothing even with a terrain kill',async()=>{
+test('Well Golf negatives: an untouched pass through the field, or a path that already entered it, earns nothing; the world bump is an uncaused scratch, not a kill',async()=>{
   const drift=await wellGolf({start:{x:-300,z:170},aim:{x:0,z:175},shove:false,rock:{x:175,z:-35}});
-  try{assert.equal(drift.a.alive,false,'the field still flings the untouched hull into the rock');assert.equal(drift.tricks.length,0);assert.equal(drift.fieldExit(),null);}finally{drift.close();}
+  try{assert.equal(drift.a.alive,true,'R11: an uncaused contact is capped at 15% of hull and is never a kill (ownerless arena fields do not energise ships)');assert.ok(drift.a.hull>=85,`the untouched hull only takes the capped scratch (hull ${drift.a.hull})`);assert.equal(drift.tricks.length,0);assert.equal(drift.fieldExit(),null);}finally{drift.close();}
   const already=await wellGolf({start:{x:-300,z:150},aim:{x:0,z:175},rock:{x:175,z:-35}});
-  try{assert.equal(already.a.alive,false);assert.equal(already.tricks.length,0,JSON.stringify(already.tricks.map(t=>t.trickId)));assert.equal(already.fieldExit(),null,'no causal entry, no field edge');}finally{already.close();}
+  try{assert.equal(already.a.alive,true,'R11: an uncaused contact is never a kill');assert.ok(already.a.hull>=85,`only the capped scratch lands (hull ${already.a.hull})`);assert.equal(already.tricks.length,0,JSON.stringify(already.tricks.map(t=>t.trickId)));assert.equal(already.fieldExit(),null,'no causal entry, no field edge');}finally{already.close();}
 });
 test('the standard Well captures a thrown light hull instead of releasing it: no exit, no Well Golf',async()=>{
   const s=await wellGolf({kind:'well',aim:{x:0,z:200},rock:{x:900,z:900}});try{

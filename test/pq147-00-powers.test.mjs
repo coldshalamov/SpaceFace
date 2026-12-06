@@ -235,9 +235,10 @@ test('the power rail surfaces real field/seed/scoop state on PULL, SHOVE, PIN an
     assert.equal(rail[POWER_SLOT.shove].state, 'ready');
     assert.equal(rail[POWER_SLOT.rig].state, 'armed', 'the cone is on');
     t.state.fields.coneActive = false;
-    const scoop = readRailModel(t.state, 1)[POWER_SLOT.rig];
-    assert.equal(scoop.state, 'armed', 'with the cone folded, RIG reads the open scoop');
-    assert.match(scoop.why, /Scoop is open/);
+    const plow = readRailModel(t.state, 1)[POWER_SLOT.rig];
+    assert.equal(plow.state, 'ready', 'R17: slot 5 is the Plow only, so with the cone folded it is ready even beside an open planet scoop');
+    assert.equal(plow.name, 'Plow', 'R17: slot 5 is the Plow only');
+    assert.doesNotMatch(plow.why || '', /Scoop/, 'R17: the Plow slot does not read the planet scoop');
   });
 });
 

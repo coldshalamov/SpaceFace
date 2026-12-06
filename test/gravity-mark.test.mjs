@@ -27,7 +27,7 @@ test('Gravity Marker is a real small-slot field setup weapon, not free target se
 
   assert.ok(weapon, 'the outfitting catalog exposes the Gravity Marker');
   assert.equal(weapon.size, 'S', 'the Hitch can exchange its gun for the setup tool');
-  assert.equal(weapon.requiresTech, 'tech_graviton_drives');
+  assert.equal(weapon.requiresTech, undefined, 'retired into Pull: owned copies keep working, no research gate');
   assert.ok(weapon.dmg > 0 && weapon.dmg < 10, 'the mark is a hit-confirm, not a DPS weapon');
   assert.deepEqual(weapon.statuses, [{ id: GRAVITY_MARK_STATUS_ID, stacks: 1 }]);
   // The five powers (owner 2026-10-22): PULL marks the locked target it lands on, so the marker is

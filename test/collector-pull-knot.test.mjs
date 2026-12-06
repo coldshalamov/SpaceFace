@@ -33,6 +33,8 @@ async function boot({ seed = 61, fitted = true, cap = 100 } = {}) {
   state.mode = 'flight';
   state.input.actions = {};
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  // The held-key preview is the Aim-first opt-in (R17); the default fires on press and previews nothing.
+  state.settings.gameplay.powerFire = 'aim';
   const ps = sim.registry.get('physics');
   assert.equal(await ps.prepareBackend(state), true, 'rapier-dynamic backend initializes headless');
   const player = sim.spawn({

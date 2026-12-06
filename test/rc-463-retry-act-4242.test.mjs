@@ -105,7 +105,7 @@ function runUntilStarted(h) {
 }
 
 test('a lost Tollman fight rewinds its act on recovery instead of leaving a silent braked hulk', () => {
-  const h = boot();
+  const h = boot({ sectorId: 'sector_helios_prime', stationId: 'station_helios', stationPos: { x: 1400, z: 0 } });
   runUntilStarted(h);
   const actIndex = fightOf(h).actIndex;
   const bossHull = h.boss.hull;

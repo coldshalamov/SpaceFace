@@ -7,8 +7,8 @@
   "volume": "cone",
   "title": "Clearing lane",
   "rule": "A WEDGE PLOWS A LANE AHEAD OF THE NOSE",
-  "sentence": "Hold a forward wedge that plows a lane ahead of the nose.",
-  "instruction": "Toggle the Clearing Cone and fly through the clutter. Only what sits in the wedge moves.",
+  "sentence": "Tap Plow to scoop loose rocks into a wall at your bow. Tap again to fire them all forward.",
+  "instruction": "Tap Plow to scoop the clutter into a wall, then tap again to fire it forward. Only what sits in the wedge moves.",
   "seed": 14707,
   "ticks": 90
 }
