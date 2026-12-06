@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { installDom } from './helpers/mini-dom.mjs';
 
 import { sandboxScreen } from '../src/ui/screens/sandbox.js';
 import {
@@ -352,7 +353,7 @@ test('Wave B11: a live scored run refuses lab controls even if a rack were mount
   assert.ok(applyCrucibleLabControl(ctx, requestRefill()), 'refill applies in the lab');
 });
 
-test('Wave B11: the lab is on the front door, not behind a dev flag', () => {
+test('Wave B11: Practice is a player path; the Sandbox entry lives in the dev-only lab row', () => {
   const menu = readFileSync(fileURLToPath(new URL('../src/ui/screens/mainMenu.js', import.meta.url)), 'utf8');
   const door = readFileSync(fileURLToPath(new URL('../src/ui/screens/crucible.js', import.meta.url)), 'utf8');
   assert.match(menu, /action: 'sandbox', label: 'Sandbox'/);
@@ -361,32 +362,28 @@ test('Wave B11: the lab is on the front door, not behind a dev flag', () => {
   assert.equal(typeof ensurePhysicsLabRoute, 'function');
 });
 
-test('Wave B11: Physics lab / Sandbox screen mounts on default route without dev flag', () => {
-  const { doc, makeNode } = createDomStub();
-  const prevDoc = globalThis.document;
-  globalThis.document = doc;
+test('Wave B11: the Sandbox screen module mounts its harness when a dev build registers it', () => {
+  const dom = installDom();
   try {
-    const rootEl = makeNode('div');
+    const rootEl = dom.document.createElement('div');
     const { ctx } = createLabHarness();
     sandboxScreen.mount(rootEl, ctx);
 
     assert.ok(rootEl.classList.contains('sf-sandbox'), 'sandbox CSS class must be applied to rootEl');
     assert.equal(rootEl.dataset.stamp, 'SANDBOX / TEST HARNESS');
-    assert.ok(rootEl.children.length > 0, 'screen must mount DOM elements without IS_DEV barrier');
+    assert.ok(rootEl.children.length > 0, 'the screen mounts its DOM; only uiRoot registration (SF_DEV) decides whether a build can open it');
   } finally {
     sandboxScreen.onHide();
-    globalThis.document = prevDoc;
+    dom.restore();
   }
 });
 
 test('hidden Sandbox telemetry sleeps until shown and owns only one visible refresh timer', () => {
-  const { doc, makeNode } = createDomStub();
-  const previousDocument = globalThis.document;
+  const dom = installDom();
   const previousSetInterval = globalThis.setInterval;
   const previousClearInterval = globalThis.clearInterval;
   const timers = new Map();
   let nextTimer = 0;
-  globalThis.document = doc;
   globalThis.setInterval = (fn, ms) => {
     assert.equal(ms, 250);
     const id = ++nextTimer;
@@ -398,7 +395,7 @@ test('hidden Sandbox telemetry sleeps until shown and owns only one visible refr
   ctx.registry = { get() { return null; } };
   const refreshTimers = () => { for (const fn of [...timers.values()]) fn(); };
   try {
-    const root = makeNode('div');
+    const root = dom.document.createElement('div');
     sandboxScreen.mount(root, ctx); // uiRoot prewarming never calls onHide.
     const findTick = node => String(node.className).includes('sf-lab-tel-tick') ? node
       : node.children.map(findTick).find(Boolean);
@@ -431,7 +428,7 @@ test('hidden Sandbox telemetry sleeps until shown and owns only one visible refr
   } finally {
     sandboxScreen.onHide();
     sim.dispose();
-    globalThis.document = previousDocument;
+    dom.restore();
     globalThis.setInterval = previousSetInterval;
     globalThis.clearInterval = previousClearInterval;
   }

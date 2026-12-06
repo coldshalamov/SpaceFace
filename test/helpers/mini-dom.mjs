@@ -137,6 +137,8 @@ export function makeDocument() {
       },
       remove() { detach(this); },
       replaceWith(...kids) { replaceWithNodes(this, kids); },
+      replaceChild(next, old) { if (old && old.parentNode === this) replaceWithNodes(old, [next]); return old; },
+      removeChild(child) { if (child && child.parentNode === this) detach(child); return child; },
       insertAdjacentElement(where, child) {
         if (where === 'beforebegin') return this.parentNode ? this.parentNode.insertBefore(child, this) : null;
         if (where === 'afterbegin') return this.insertBefore(child, this.childNodes[0] || null);
