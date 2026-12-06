@@ -30,6 +30,11 @@ each other while they do that.
   an answer; neither is a heavy system that cannot hold frame rate.
 - **Prefer one good system to two competing ones.** When you find two implementations of the same
   idea, keep the better one, move its callers over and delete the other.
+- **The professional test.** Before you keep, extend or add any structure, ask: would a studio that ships
+  games for a living build it this way, and could a senior engineer explain this design to their lead without
+  being fired? Four clocks where one will do (they drift apart and the game judders), five lists of the same
+  ships, twenty modules hiding one stall: no. Replace it with the one obvious system and delete the rest. You
+  know what professional work looks like; the owner should never have to point these out.
 
 ## Who runs the work
 
@@ -136,8 +141,10 @@ reviewers failed work for missing evidence, which bought more captures; finished
 - **Biggest player-felt problem first.** A 45-second hang outranks a 0.3-second shave.
 - **Differences inside run-to-run noise are not wins**, and not worth a re-run: change something
   bigger.
-- **Land fast.** PRs are reviewed and merged the same hour. Unfinished work in the shared tree sits
-  behind an off-by-default flag so everyone's checks stay green.
+- **Land fast.** PRs are reviewed and merged the same hour. A job ends wired in: the
+  player meets it on the default launch, every caller is moved, and the code it replaces is deleted in the same
+  change. Never leave work behind an off-by-default switch, a second path or an unwired module; if it cannot be
+  finished, it does not land. (Owner, 2026-12-05: the repo filled with half-built systems this way.)
 
 **Drastic rules (owner, 2026-12-04: "the measures need to get more drastic").**
 - **Build, don't tune.** Speed comes from building the replacement structure in

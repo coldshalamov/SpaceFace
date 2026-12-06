@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 import { applyHudPresentationFromSettings } from '../src/ui/hudLayout.js';
 import { HUD_SIZE_STEPS, VISOR_HUD_CSS, effectiveHudSize } from '../src/ui/orrery/visorHudSkin.js';
+import { flightHudSize } from '../src/ui/hudSize.js';
+import { layoutThreatHaloZones } from '../src/ui/threatHalo.js';
 
 test('the flight HUD is drawn at UI scale x HUD scale, held to what the window has room for', () => {
   // untouched settings leave the HUD exactly as authored at every window size
@@ -47,4 +49,31 @@ test('the root is marked sized only while UI scale x HUD scale is away from 1', 
   assert.equal(attrs.has('data-sf-hud-sized'), false);
   applyHudPresentationFromSettings({ uiScale: 1.2, video: {} }, root);
   assert.equal(attrs.get('data-sf-hud-sized'), '1', 'UI scale alone sizes the HUD too');
+});
+
+test('the live size comes from the saved settings, clamped as they are applied, and phones stay at 1', () => {
+  assert.equal(flightHudSize({ uiScale: 1, video: { hudScale: 1.5 } }, 1920, 1080), 1.5);
+  assert.equal(flightHudSize({ uiScale: 1.35, video: { hudScale: 1.25 } }, 1920, 1080), 1.5, 'held to the window cap');
+  assert.equal(flightHudSize({ uiScale: 1, video: { hudScale: 9 } }, 1280, 720), 1.3, 'HUD scale clamps to 1.5, then the 1280 cap');
+  assert.equal(flightHudSize({ uiScale: 1.35, video: { hudScale: 1.25 } }, 390, 844, true), 1, 'phone flight keeps its own geometry');
+  assert.equal(flightHudSize(null, 1920, 1080), 1);
+});
+
+test('the off-screen arrows keep clear of the HUD at the size it is drawn', () => {
+  const zones = (w, h, size) => {
+    const rects = Array.from({ length: 8 }, () => ({ x: 0, y: 0, width: 0, height: 0 }));
+    layoutThreatHaloZones(w, h, size, rects, {});
+    return rects;
+  };
+  // at size 1 the zones are the ones the arrows always used (measured against the live HUD 2026-12-05)
+  const one = zones(1920, 1080, 1);
+  assert.deepEqual([Math.round(one[0].width), Math.round(one[0].y), Math.round(one[1].x), Math.round(one[1].y)], [842, 767, 1412, 552]);
+  // at 1.5 the live instruments reach 1164 px right and 692 px down, the dock 1282 px left and 647 px up,
+  // the top-left column 498 px right
+  const big = zones(1920, 1080, 1.5);
+  assert.ok(big[0].width >= 1164 && big[0].y <= 692, 'the cluster zone holds the grown instruments');
+  assert.ok(big[1].x <= 1282 && big[1].y <= 647, 'the dock zone holds the grown chart');
+  assert.ok(big[3].width >= 498, 'the left column zone holds the grown column');
+  // the flight skin draws the top-left column full size in small windows (306 px wide from 22 px in)
+  assert.ok(zones(960, 540, 1)[3].width >= 328, 'no small-window shrink on the left column');
 });

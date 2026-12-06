@@ -177,6 +177,10 @@ function isPadWidget(el) {
 function isPadFocusable(el, root) {
   if (!el) return false;
   if (el.disabled || el.hidden || el.inert) return false;
+  // A dropdown's own face (the <button> a customizable select draws its closed box with,
+  // settingsControls.js) is part of the dropdown: the select is the stop. Counted on its own it sat
+  // on top of its select, took the D-pad's Down, refused focus, and the highlight stalled there.
+  if (el.tagName !== 'SELECT' && typeof el.closest === 'function' && el.closest('select')) return false;
   if (typeof el.getAttribute === 'function') {
     if (el.getAttribute('aria-hidden') === 'true') return false;
     if (el.getAttribute('aria-disabled') === 'true') return false;
