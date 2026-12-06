@@ -291,7 +291,7 @@ branches, promote candidates, or bypass G0-G7 acceptance.
 Its hierarchy is bright force against colored, materially varied hulls: deep space remains darkest;
 world geometry uses varied industrial materials; ships retain strong faction paint and identity;
 engines and machinery are bright; Massline, fields, weapons, and destruction are brightest. The
-unchanged [`MASSLINE_PRESENTATION_UVP.md`](./design/program/roadmap/active/MASSLINE_PRESENTATION_UVP.md)
+unchanged [`docs/systems/massline.md`](docs/systems/massline.md)
 is its implemented foundation and focused receipt, not a new route-acceptance claim. Execute the
 recovery dependency chain and five-minute Ceres gate before R8 showcase work; only after that
 showcase is also accepted, use the active packet for the gated five-cell, asset-promotion, and

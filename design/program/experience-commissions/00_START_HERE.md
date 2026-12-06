@@ -27,7 +27,7 @@ For an already-open matching PR, the agent should continue that outcome where pe
 Start with a **small coherent front**, not 52 uncoordinated writers:
 
 - **Helios/Lantern Ward:** [EC-S01 — Helios Prime — A harbor worth coming home to](commissions/sectors/EC-S01-helios-prime.md). Complete the home port, its people, work and all three inherited stories. Use the existing lamp source rather than starting it again.
-- **Foundry plus the first Swarm block:** [EC-A01 — Ricochet Foundry](commissions/swarm/EC-A01-ricochet-foundry.md) and [EC-Z01 — The Pack — rounds 1–10](../../../docs/systems/swarm.md). These can be one accountable lead with two specialists, or two coordinated owners with disjoint room/planner paths. The first complete arcade route is the test.
+- **Foundry plus the first Swarm block:** [EC-A01 — Ricochet Foundry](../../../docs/systems/swarm-arenas.md) and [EC-Z01 — The Pack — rounds 1–10](../../../docs/systems/swarm.md). These can be one accountable lead with two specialists, or two coordinated owners with disjoint room/planner paths. The first complete arcade route is the test.
 - **The defects that would spoil both:** current engine owner uses [EC-G11 — A machine that keeps its promises — smoothness, residency and load](commissions/shared/EC-G11-a-machine-that-keeps-its-promises.md); camera owner uses [EC-G02 — The camera is a trustworthy instrument — scale, enclosure and navigation](commissions/shared/EC-G02-the-camera-is-a-trustworthy-instrument.md); current art/presentation owner uses [EC-G03 — A lit, materially coherent universe — environments, scale and asset integration](commissions/shared/EC-G03-a-lit-materially-coherent-universe.md). These are extensions of the existing lanes, not new competing teams. Keep the native X1 visual approval gate explicit.
 
 Have [EC-G13 — Integration director — complete coverage without a new bureaucracy](commissions/shared/EC-G13-integration-director.md) integrate those outcomes through existing native status/claims. The next authored expansion is Ceres and Tethys, alongside people/interaction, meaningful fitting and ordinary work. Charon then proves visible consequences; Dione/Io and owned operations establish a growing political/economic world. Other sector owners can progress concurrently when their exact paths and shared interfaces are clear. This is a recommended order, not a replacement scheduler or a rule that all shared systems must be perfect before any content can ship.
@@ -90,13 +90,13 @@ Open `SpaceFace_Commission_Library.html` locally for search, category filtering,
 
 | Commission | Scope |
 |---|---|
-| [EC-A01 — Ricochet Foundry](commissions/swarm/EC-A01-ricochet-foundry.md) | helios_core |
-| [EC-A02 — Lagrange Crucible](commissions/swarm/EC-A02-lagrange-crucible.md) | lagrange_crucible |
-| [EC-A03 — Cinder Sluice](commissions/swarm/EC-A03-cinder-sluice.md) | cinder_sluice |
-| [EC-A04 — Cryo Drift](commissions/swarm/EC-A04-cryo-drift.md) | cryo_drift |
-| [EC-A05 — Storm Lattice](commissions/swarm/EC-A05-storm-lattice.md) | storm_lattice |
-| [EC-A06 — Asteroid Mill](commissions/swarm/EC-A06-asteroid-mill.md) | asteroid_mill |
-| [EC-A07 — The Hive](commissions/swarm/EC-A07-the-hive.md) | the_hive |
+| [EC-A01 — Ricochet Foundry](../../../docs/systems/swarm-arenas.md) | helios_core |
+| [EC-A02 — Lagrange Crucible](../../../docs/systems/swarm-arenas.md) | lagrange_crucible |
+| [EC-A03 — Cinder Sluice](../../../docs/systems/swarm-arenas.md) | cinder_sluice |
+| [EC-A04 — Cryo Drift](../../../docs/systems/swarm-arenas.md) | cryo_drift |
+| [EC-A05 — Storm Lattice](../../../docs/systems/swarm-arenas.md) | storm_lattice |
+| [EC-A06 — Asteroid Mill](../../../docs/systems/swarm-arenas.md) | asteroid_mill |
+| [EC-A07 — The Hive](../../../docs/systems/swarm-arenas.md) | the_hive |
 | [EC-Z01 — The Pack — rounds 1–10](../../../docs/systems/swarm.md) | 1–10 |
 | [EC-Z02 — The Wing — rounds 11–20](../../../docs/systems/swarm.md) | 11–20 |
 | [EC-Z03 — The Anvil — rounds 21–30](../../../docs/systems/swarm.md) | 21–30 |
@@ -107,12 +107,12 @@ Open `SpaceFace_Commission_Library.html` locally for search, category filtering,
 
 | Commission | Native parents |
 |---|---|
-| [EC-G01 — People with addresses — residents, conversations and mission signals](commissions/shared/EC-G01-people-with-addresses.md) | W4, W5, X3, X5, LW-02 |
+| [EC-G01 — People with addresses — residents, conversations and mission signals](../../../docs/systems/living-world.md) | W4, W5, X3, X5, LW-02 |
 | [EC-G02 — The camera is a trustworthy instrument — scale, enclosure and navigation](commissions/shared/EC-G02-the-camera-is-a-trustworthy-instrument.md) | X5, W3, E1, LW-07, LW-08 |
 | [EC-G03 — A lit, materially coherent universe — environments, scale and asset integration](commissions/shared/EC-G03-a-lit-materially-coherent-universe.md) | X1, X2, E6, E7, W3, P4 |
 | [EC-G04 — The universe answers — audio, music and physical feedback](../../../docs/systems/audio.md) | X4, X3, W3, SWARM |
 | [EC-G05 — Own places, operate routes, change the balance of the galaxy](commissions/shared/EC-G05-own-places-operate-routes-change-the-balance-of-the-galaxy.md) | W1, P3, W3, PQ-177, PQ-155, LW-11, LW-12 |
-| [EC-G06 — The world bears the result — visible consequences, infestation and recovery](commissions/shared/EC-G06-the-world-bears-the-result.md) | W3, W4, LW-09, LW-11, PQ-151 |
+| [EC-G06 — The world bears the result — visible consequences, infestation and recovery](../../../docs/systems/living-world.md) | W3, W4, LW-09, LW-11, PQ-151 |
 | [EC-G07 — A ship you build and keep — meaningful fittings and physical identity](../../../docs/systems/ships.md) | P1, P2, P3, P4 |
 | [EC-G08 — Combat worth mastering — shared verbs and enemy character](commissions/shared/EC-G08-combat-worth-mastering.md) | SWARM, PQ-137, PQ-139, PQ-140, PQ-174, PQ-175, PQ-176 |
 | [EC-G09 — One continuing Adventure — campaign, contacts and long-term progression](commissions/shared/EC-G09-one-continuing-adventure.md) | W1, W4, P3, LW-11, LW-12 |

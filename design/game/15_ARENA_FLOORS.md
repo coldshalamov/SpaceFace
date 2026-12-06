@@ -1,6 +1,6 @@
 # 15 — The seven arena floors
 
-**From the lead designer, 2026-11-10.** Each arena's identity, hazard and room changes are already designed in `design/program/finish/bible/ARENAS.md`. This page adds what makes a horde mode a *place you learn*: where the guns hang, where the freight runs, what the doors open, what the levers do, and the route a good player runs. Read with [12 — Swarm: the Pit](12_SWARM_THE_PIT.md).
+**From the lead designer, 2026-11-10.** Each arena's identity, hazard and room changes are already designed in `docs/systems/swarm-arenas.md`. This page adds what makes a horde mode a *place you learn*: where the guns hang, where the freight runs, what the doors open, what the levers do, and the route a good player runs. Read with [12 — Swarm: the Pit](12_SWARM_THE_PIT.md).
 
 **The Course names and the recipe book are the same thing.** The on-screen round names in 12 are what the player sees; the compositions in ARENAS §"wave-recipe book" are how they are made (*Lights Out* is Blackout, *Tug of War* is The Leash, *Long Shots* is Sniper Alley, *Breadcrumbs* is Minefield, *The Umbrella* is The Warden Wall, *Hands Off* is Anchors Aweigh, *The Law* is Customs Check, *Hot Potato* is Dart Rush).
 

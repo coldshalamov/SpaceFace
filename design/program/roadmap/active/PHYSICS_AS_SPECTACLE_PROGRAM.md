@@ -34,7 +34,7 @@ independently accepted asset-promotion waves, and bounded technical rendering fi
 
 Lifecycle and acceptance remain separate:
 
-- The original [`MASSLINE_PRESENTATION_UVP.md`](./MASSLINE_PRESENTATION_UVP.md) is an implemented
+- The original [`docs/systems/massline.md`](../../../../docs/systems/massline.md) is an implemented
   foundation, history, and focused receipt. It remains unchanged. Its source/focused proof is not
   Browser/Electron route acceptance or visual acceptance.
 - Published commit `0c615a98` is the net corrective result for the presentation-gate work introduced
@@ -474,7 +474,7 @@ Return `BLOCKED` or a shared-change request when:
 
 ## References
 
-- [`MASSLINE_PRESENTATION_UVP.md`](./MASSLINE_PRESENTATION_UVP.md) — unchanged implemented foundation
+- [`docs/systems/massline.md`](../../../../docs/systems/massline.md) — unchanged implemented foundation
   and focused receipt.
 - User-approved Professional Recovery R0–R8 sequencing — controlling current direction recorded in
   this packet; no separate tracked authority file existed at admission.

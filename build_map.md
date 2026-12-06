@@ -133,7 +133,7 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 4 | [CX-042](design/program/codex/CX-042-stations-as-lit-places.md) | D/H | # CX-042: Stations are lit places you arrive at. Helios first, from the approach to the berth to the screens |
 | 4 | [CX-043](design/program/codex/CX-043-the-chart-and-navigation.md) | D/I | # CX-043: The chart and navigation. A map you can read in a second, and travel that never gets you lost |
 | 4 | [CX-045](docs/systems/progression.md) | F | # CX-045: The Pilot Tree. Six styles, capstones that break rules, and the math proves specialising wins |
-| 4 | [CX-046](design/program/codex/CX-046-line-class.md) | F | # CX-046: Line Class. Tonnes moved in either door raise one shared rank that unlocks Line techniques |
+| 4 | [CX-046](docs/systems/massline.md) | F | # CX-046: Line Class. Tonnes moved in either door raise one shared rank that unlocks Line techniques |
 | 4 | [CX-047](docs/systems/ships.md) | F/H | # CX-047: Hulls. Light, medium and heavy ships play differently on the same rope, and each hull has an identity |
 | 4 | [CX-049](design/program/codex/CX-049-salvage-and-wrecks.md) | F/E | # CX-049: Salvage. Every wreck is a physical prize you can tow, crack open and sell |
 | 4 | [CX-050](design/program/codex/CX-050-three-reference-frames.md) | H | # CX-050: Light like the three reference frames: every glow has a source and lands on a surface |
@@ -144,7 +144,7 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 4 | [CX-071](design/program/codex/CX-071-phones.md) | I/M | # CX-071: Phones. Landscape twin-stick play that feels native, at a steady frame rate, with readable text |
 | 4 | [CX-072](design/program/codex/CX-072-controllers.md) | I | # CX-072: Controllers. Full parity, the right glyphs, and rumble that tells you mass |
 | 4 | [CX-086](design/program/codex/CX-086-ships-move-like-machines.md) | H/B | # CX-086: Ships move like machines. Thrusters fire where the physics says, hulls bank, and engines show effort |
-| 4 | [CX-087](design/program/codex/CX-087-rocks-and-fields.md) | H | # CX-087: Rocks and fields. Asteroids look heavy, varied and lit, because they are the game's ammunition |
+| 4 | [CX-087](docs/systems/asteroid-works.md) | H | # CX-087: Rocks and fields. Asteroids look heavy, varied and lit, because they are the game's ammunition |
 | 4 | [CX-088](design/program/codex/CX-088-region-skies.md) | H/E | # CX-088: Region skies you'd recognise in a screenshot. Each region has its sky, its sun and its light |
 | 4 | [CX-089](docs/systems/swarm.md) | C | # CX-089: Difficulty as composition. Easy, Normal and Hard change who shows up and how they fight, never their hit points |
 | 4 | [CX-091](design/program/codex/CX-091-living-traffic.md) | E | # CX-091: Living traffic. Helios and the lanes are busy with ships doing visible work, calm until you touch them |
@@ -161,7 +161,7 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 4 | [CX-122](design/program/codex/CX-122-economy-numbers-decided.md) | F | # CX-122: Economy numbers, decided. Prices and pays that make CX-037's curve real (credits; tuned only by CX-103 within ±20%) |
 | 4 | [CX-123](docs/systems/swarm.md) | C | # CX-123: Swarm's scrap economy, decided. What kills pay, what the Crate and the Forge cost, and how a run ramps (implements CX-023) |
 | 4 | [CX-126](design/program/codex/CX-126-line-trial-courses-decided.md) | B/C | # CX-126: The ten Line Trial courses, decided. Name, place, the line through it, and the technique each teaches (implements CX-107) |
-| 4 | [CX-128](design/program/codex/CX-128-rover-minigame-decided.md) | F | # CX-128: The rover minigame, decided. Two minutes, exact blocks, fuel and depth (implements CX-032) |
+| 4 | [CX-128](docs/systems/asteroid-works.md) | F | # CX-128: The rover minigame, decided. Two minutes, exact blocks, fuel and depth (implements CX-032) |
 | 4 | [CX-133](design/program/codex/CX-133-map-glyphs-decided.md) | I | # CX-133: Map glyphs, decided. One glyph per thing across the minimap, the chart and the HUD (implements CX-043) |
 | 4 | [CX-135](design/program/codex/CX-135-effects-sheet-decided.md) | H/B | # CX-135: The effects sheet, decided. Size, life, count and colour for every common effect (implements CX-051/018/013) |
 | 4 | [CX-136](design/program/codex/CX-136-arena-layouts-decided.md) | C/H | # CX-136: Arena layouts, decided. Floor, gates, machines, cover and rock spawns for the five arenas (implements CX-026) |
@@ -194,12 +194,12 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 5 | [CX-119](docs/systems/audio.md) | K | # CX-119: Sound direction, decided. Every family's character and every place's music, so no sound is a guess (implements CX-065/066/067) |
 | 5 | [CX-124](design/program/codex/CX-124-towns-and-residents-decided.md) | E/D | # CX-124: Towns and residents, decided. What each of the 18 towns is, its hazard, its landmark, and one resident with a want (implements CX-031/101) |
 | 5 | [CX-125](docs/systems/story.md) | J | # CX-125: The campaign's missions, decided. Every mission in Acts I-V: the objective, the verbs, the failure mutation and the radio lines (implements CX-060 with CX-108's canon) |
-| 5 | [CX-127](design/program/codex/CX-127-asteroid-works-view-decided.md) | F/I | # CX-127: The asteroid works view, decided. How the build puzzle looks and is controlled (implements CX-033's UI) |
+| 5 | [CX-127](docs/systems/asteroid-works.md) | F/I | # CX-127: The asteroid works view, decided. How the build puzzle looks and is controlled (implements CX-033's UI) |
 | 5 | [CX-134](design/program/codex/CX-134-faction-palettes-decided.md) | H/J | # CX-134: Faction palettes and markings, decided. Exact colours and one marking each (implements CX-063) |
 | 5 | [CX-142](docs/systems/story.md) | J/I | # CX-142: Adventure's crafted moments, decided. The ticket paid, the raid warning, the wingman's voice, and the endings (implements CX-034/035/108) |
 | 5 | [CX-148](design/program/codex/CX-148-codex-and-records-screens-decided.md) | I | # CX-148: The codex, catalogue, achievements and statistics screens, decided (a content contract; the layout stays as today) |
 | 5 | [CX-150](design/program/codex/CX-150-world-progression-decided.md) | E/G | # CX-150: World progression, decided. Region unlocks, ore by region, the front's sectors and standing levels (implements CX-032/038/062/101/125) |
-| 5 | [CX-152](design/program/codex/CX-152-yards-in-the-world-decided.md) | H/F | # CX-152: Yards in the world, decided. How a player's asteroid works and drones look from the cockpit (implements CX-033/034/041 visuals) |
+| 5 | [CX-152](docs/systems/asteroid-works.md) | H/F | # CX-152: Yards in the world, decided. How a player's asteroid works and drones look from the cockpit (implements CX-033/034/041 visuals) |
 | 5 | [CX-156](design/program/codex/CX-156-adventure-encounters-decided.md) | D/E | # CX-156: Adventure encounters by region, decided. Who you meet, how many, and how dangerous (implements CX-031/062/101 combat content) |
 | 5 | [CX-158](design/program/codex/CX-158-cosmetics-and-swarm-hulls-decided.md) | F | # CX-158: Cosmetics and Swarm hull availability, decided (every unlockable look, and when each hull appears in the Pit) |
 | 5 | [CX-159](design/program/codex/CX-159-the-crowd-and-the-house-lights.md) | C/H | # CX-159: The crowd and the house lights. The Pit feels like a show through light in the room, never through HUD |
@@ -984,7 +984,7 @@ mistake, M35 the route that closes ahead, M36 the universe keeps working. **9 re
 named owners** (the never-built ones) — M01, M11, M13, M15, M20, M24, M25, M29, M30; their
 one-line asks live in the admit-sfq-m ledger (e.g. a wreck that is a ship the player actually
 lost; a restitution offer; shortage→delivery; a room with a different law). The staged math every brief cites is
-[`design/missions/PLAYSPACE_AND_BALANCE.md`](design/missions/PLAYSPACE_AND_BALANCE.md)
+[`docs/systems/missions.md`](docs/systems/missions.md)
 (time-to-contact, turning/catch space, release runway, the three-mass-scale reference scene).
 [`design/missions/SEED_QUARRY.md`](design/missions/SEED_QUARRY.md) holds 18 authored optional
 seeds (tow-train rescue, cargo umbrella, counterweight ferry, billiards demolition under a
