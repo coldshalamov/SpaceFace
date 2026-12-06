@@ -97,7 +97,7 @@ const packagedFiles = new Set(RENDER_PACKAGE_PILOTS
   .map((pilot) => pilot.sourceUrl.slice('assets/ships/release/parts/'.length)));
 const identityFunctions = [
   'salvageTenderRequiresAuthoredHull', 'isKilnbackEntity', 'isScissorwakeEntity',
-  'isTowlineCrewEntity', 'isIlexArkEntity', 'isRedKiteEntity', 'isSableVennEntity',
+  'isTowlineCrewEntity', 'isIronMawEntity', 'isIlexArkEntity', 'isRedKiteEntity', 'isSableVennEntity',
   'ceresWorkfleetRole',
 ];
 const identityStubs = Object.fromEntries(identityFunctions.map((name) => [name, () => false]));
@@ -148,7 +148,7 @@ const makeOrdinary = new Function('__d', `const { ${ordinaryDependencies.join(',
 const selectorDependencies = [
   'salvageTenderWholeShipVisual', 'isLastArgument', 'LAST_ARGUMENT_SPEC',
   'isPalletJackEntity', 'isMothlightTender', 'isKilnbackEntity', 'isScissorwakeEntity',
-  'isTowlineCrewEntity', 'isIlexArkEntity', 'isRedKiteEntity', 'isSableVennEntity',
+  'isTowlineCrewEntity', 'isIronMawEntity', 'isIlexArkEntity', 'isRedKiteEntity', 'isSableVennEntity',
   'ceresWorkfleetRole', 'CERES_BREAKER_FILE', 'CERES_BREAKER_ASSET',
   'ordinaryWholeShipVisualForEntity',
   'liveWholeShipSelection', 'requiresProductionWholeShipForEntity',
