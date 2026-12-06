@@ -85,6 +85,27 @@ const SF_DEBUG = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)
 // surface as one rate-limited player toast over the bus captured right after createBus() below —
 // never through `window.SF`, which the retail bundle strips (SF_DEBUG_ONLY).
 
+/**
+ * The title chunk built the state first. Keep its ui, render and settings objects (the screen stack,
+ * the loading presenter and the title's applied profile hold them) and fill in everything the game
+ * adds around them.
+ */
+function adoptTitleState(title, fresh) {
+  const fillMissing = (into, from) => {
+    for (const key of Object.keys(from)) {
+      if (!(key in into)) { into[key] = from[key]; continue; }
+      const a = into[key];
+      const b = from[key];
+      if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && Object.getPrototypeOf(a) === Object.prototype) fillMissing(a, b);
+    }
+  };
+  for (const key of Object.keys(fresh)) {
+    if (key === 'ui' || key === 'render' || key === 'settings') fillMissing(title[key], fresh[key]);
+    else title[key] = fresh[key];
+  }
+  return title;
+}
+
 // The live game state, once boot() has made it. The recovery pane's "Copy details" and the
 // diagnostics report read it; null until then (a failure before the state exists still reports).
 let diagnosticsState = null;
@@ -110,12 +131,14 @@ async function boot(handoff = null) {
     await runtimeDataReady;
     bootMark('runtime-data');
     const seed = (Date.now() & 0x7fffffff) >>> 0;
-    const state = createGameState(seed);
+    // Under the title chunk the state object already exists and the title is showing from it: the
+    // game's fields fill in around the title's ui/render/settings so there is still ONE state.
+    const state = handoff ? adoptTitleState(handoff.state, createGameState(seed)) : createGameState(seed);
     diagnosticsState = state;
     // Renderer/VFX are initialized before the save system in registry order. Consume the persisted
     // profile first so their boot resources match the player's settings on the very first frame.
     // This is read-only and therefore leaves the raw profile byte-identical.
-    bootstrapProfileSettingsBeforeRegistry(state);
+    if (!handoff) bootstrapProfileSettingsBeforeRegistry(state); // the title chunk already applied the profile
     bootMark('state-created');
     // English source copy needs no inventory. A saved language/URL choice is prepared before
     // registry initialization can mount its first interactive localized screen.
@@ -126,10 +149,13 @@ async function boot(handoff = null) {
     // typeof window). createRegistry also re-applies from state.settings.gameplay.runtimeProfile.
     if (!state.settings.gameplay) state.settings.gameplay = {};
     if (!state.settings.gameplay.runtimeProfile) state.settings.gameplay.runtimeProfile = 'production';
-    const timeEffects = createTimeEffects(state);
+    const timeEffects = handoff ? handoff.timeEffects : createTimeEffects(state);
     const runTransitionGuard = createRunTransitionGuard();
     timeEffects.set('runtime:boot-menu', { scale: 0 });
-    const bus = createBus();
+    const bus = handoff ? handoff.bus : createBus();
+    // Boot progress only paints the loading veil when the player has raised it (a press before the
+    // game was ready); under the title chunk the title is showing and nothing may cover it.
+    const emitBootProgress = (payload) => { if (!handoff || handoff.veilUp()) bus.emit('game:loadingProgress', payload); };
     // Startup journal (boot milestones into localStorage): dev-only evidence,
     // never written by a player bundle.
     const startupJournal = SF_DEBUG ? installStartupJournal({ bus, state }) : null;
@@ -173,11 +199,12 @@ async function boot(handoff = null) {
     const presentationJournal = createPresentationJournal(undefined, {
       isEntityJournaled: entityIsJournaled,
     });
-    const loadingPresenter = createLoadingPresenter({ document, bus, state });
-    const startupReportControl = mountStartupReportControl({ document, state, bus });
+    const loadingPresenter = handoff ? handoff.loadingPresenter : createLoadingPresenter({ document, bus, state });
+    const startupReportControl = handoff ? handoff.startupReportControl : mountStartupReportControl({ document, state, bus });
     // SFQ-B228: the same instance showBootError uses — one pane owner over #boot-overlay.
+    if (handoff) bootFailurePresenterInstance = handoff.failurePresenter;
     const failurePresenter = bootRecoveryPresenter();
-    bus.emit('game:loadingProgress', { id: 'boot-contract', progress: .18, ceiling: .20,
+    emitBootProgress({ id: 'boot-contract', progress: .18, ceiling: .20,
       label: 'Preparing flight systems', detail: 'Reading the opening scenario' });
     const contract = await contractPromise;
     const helpers = {
@@ -193,7 +220,7 @@ async function boot(handoff = null) {
     const simLaneFlags = resolveSimLaneFlags();
     for (const w of simLaneFlags.warnings) console.warn(`[simLane] ${w}`);
     bootMark('registry-eval-start', simLaneFlags.lane);
-    const ctx = {
+    const ctxFields = {
       state,
       bus,
       three: THREE,
@@ -203,6 +230,8 @@ async function boot(handoff = null) {
       presentationJournal,
       simLane: simLaneFlags.lane,
     };
+    // One ctx too: the title's screen manager and its screens already hold it.
+    const ctx = handoff ? Object.assign(handoff.ctx, ctxFields) : ctxFields;
 
     const createFullRegistry = async () => (await import('./core/registry.js')).createRegistry(ctx);
     let registry;
@@ -254,7 +283,7 @@ async function boot(handoff = null) {
       // larger slices convert that scheduling overhead back into time-to-title.
       budgetMs: 10,
       onProgress({ completed, total }) {
-        bus.emit('game:loadingProgress', {
+        emitBootProgress({
           id: 'boot-systems', progress: .20 + .72 * (total ? completed / total : 1), ceiling: .94,
           label: 'Starting flight systems', detail: systemsOnlineDetail(completed, total),
         });
@@ -531,7 +560,7 @@ async function boot(handoff = null) {
     // Route through the presenter, not a direct DOM toggle: it owns the overlay's lifecycle —
     // on hide it also stops and destroys the boot artwork's worker/WebGL2 context, which
     // otherwise kept rendering into the hidden canvas for the rest of the session.
-    bus.emit('game:loadingProgress', { id: 'boot-menu', progress: .96, ceiling: .997,
+    emitBootProgress({ id: 'boot-menu', progress: .96, ceiling: .997,
       label: 'Opening the command deck', detail: 'All systems online' });
     // Keep the boot loading overlay up until the title screen is actually on the stack when
     // booting into menu mode — lifting earlier exposes empty space / a blank HUD before mainMenu mounts.
@@ -544,11 +573,17 @@ async function boot(handoff = null) {
     }
     await nextPaint();
     bootMark('title-paint');
-    loadingPresenter.hide();
-    bootMark('title-visible');
-    // The first screen root actually on the page is the player's real "title usable"
-    // point — the shell can lift a beat before uiRoot pushes it, so poll the DOM.
-    markTitleInteractiveWhenScreenMounts();
+    if (handoff) {
+      // The title chunk already lifted the veil, marked the title visible and interactive and started
+      // the dwell runner; a veil the player raised since belongs to the press that raised it.
+      titleInteractive = true;
+    } else {
+      loadingPresenter.hide();
+      bootMark('title-visible');
+      // The first screen root actually on the page is the player's real "title usable"
+      // point — the shell can lift a beat before uiRoot pushes it, so poll the DOM.
+      markTitleInteractiveWhenScreenMounts();
+    }
     // The title dwell runner (src/render/titleDwellRunner.js) is the one scheduler for title-time
     // warm work: 4 ms of measured main-thread work per presented frame, debited from the shared
     // paced-spend ledger. The canvas-texture store's PNG encodes are its first lane: one queued
@@ -580,6 +615,9 @@ async function boot(handoff = null) {
     setHiddenBacklogIntake(dwellTasks.intake);
     for (const evt of ['mode:changed', 'ui:screenTop', 'dock:docked', 'dock:undocked']) bus.on(evt, () => dwellRunner.wake());
 
+    // The title chunk's frame pump hands over to uiRoot.frame here, in the same task: exactly one
+    // pump of the UI frame clock is ever live.
+    handoff?.stopTitleClock();
     loopController = startLoop(state, registry, {
       bus,
       // Under the flip the presentation lane reads the transport journal and
@@ -960,6 +998,9 @@ async function boot(handoff = null) {
         registry,
       });
     }
+    // A press made before the game could answer (Continue, New Game) is answered now that every
+    // listener exists; screen presses were never lost: mainMenu waits for the screen to register.
+    if (handoff) handoff.replayIntents(handoff.takeIntents());
   } catch (err) {
     showBootError(err);
   }

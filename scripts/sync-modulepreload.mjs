@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// Keeps index.html's generated <link rel="modulepreload"> source closure in sync with the eager
-// static-import closure of src/main.js. Hand-maintained hints remain explicit in index.html.
+// Keeps index.html's generated <link rel="modulepreload"> source closure in sync with the static
+// import closure of the TITLE chunk: src/ui/bootEntry.js + src/ui/titleEntry.js (and the two
+// dynamic imports the boot path makes). The game graph is deliberately NOT hinted: it streams in
+// behind the title (src/ui/gameGraphWaves.js). Hand-maintained hints remain explicit in index.html.
 //
 // Why: on the unbundled path the transitive src graph is otherwise discovered fetch-by-fetch
 // during the post-media eval cascade. modulepreload fetches and prepares modules without executing them, so
@@ -17,7 +19,9 @@ import { dirname, join, normalize } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const INDEX = join(root, 'index.html');
-const MAIN = join(root, 'src/main.js');
+// The title chunk's roots, and the dynamic imports the boot path makes before the game exists.
+const ROOT_FILES = ['src/ui/bootEntry.js', 'src/ui/titleEntry.js'].map((p) => join(root, p));
+const DYNAMIC_BOOT_ROOTS = ['./src/ui/loadingTerminalArt.js', './src/ui/introSignalRemixBoot.js'];
 
 const BEGIN = '<!-- modulepreload:registry:begin -->';
 const END = '<!-- modulepreload:registry:end -->';
@@ -103,12 +107,12 @@ if (importmapMatch) {
 }
 
 const existing = preloadedHrefs(htmlSansBlock);
-const mainImports = staticImports(MAIN, importmap);
+const mainImports = [...ROOT_FILES.flatMap((file) => staticImports(file, importmap)), ...DYNAMIC_BOOT_ROOTS];
 
-// Eager source closure: follow main.js only. Existing hand-maintained hints are still honored by
+// Eager source closure: follow the title chunk only. Existing hand-maintained hints are still honored by
 // the document but are not traversal roots; expanding their lazy routes here pulled the whole
 // simulation catalog into the boot hint wave. The whole simulation registry is also intentionally
-// absent: main.js imports it dynamically only for the in-process fallback, after the default
+// absent: the game runtime imports it dynamically only for the in-process fallback, after the default
 // presentation registry / worker lane has failed or been declined. Normal imports fetch each
 // deferred route's dependencies when that route is actually selected.
 const seen = new Set(existing);

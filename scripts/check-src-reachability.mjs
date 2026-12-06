@@ -38,6 +38,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = resolve(ROOT, 'src');
 const ENTRY = resolve(SRC, 'main.js');
+// The page loads bootEntry first; it reaches main.js through titleEntry and the game graph waves.
+const ENTRIES = [resolve(SRC, 'ui/bootEntry.js'), ENTRY];
 const BASELINE_PATH = resolve(ROOT, 'test/src-reachability.baseline.json');
 
 const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(?\s*|\bexport\s+\*\s+from\s*)['"]([^'"]+)['"]/g;
@@ -63,9 +65,9 @@ function resolveSpecifier(fromFile, spec) {
   return `${base}.js`;
 }
 
-export function collectReachable(entry = ENTRY) {
+export function collectReachable(entry = ENTRIES) {
   const seen = new Set();
-  const stack = [entry];
+  const stack = [].concat(entry);
   while (stack.length) {
     const file = stack.pop();
     if (seen.has(file)) continue;

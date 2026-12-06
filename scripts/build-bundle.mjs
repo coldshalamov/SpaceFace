@@ -181,10 +181,11 @@ async function build() {
     console.log('[bundle] esbuild metafile → ' + METAFILE_OUT);
   }
 
-  // L1-16 boot-diet gate: the title's main thread must not evaluate the simulation. Count the
-  // src/(systems|sim|ai|combat)/ inputs inside the main entry closure and the presentationRegistry
-  // chunk closure; the count only goes down as presentation helpers move leafward. Fail the build
-  // when it rises above the ratchet — the number in the gate is the current measured ceiling.
+  // L1-16 boot-diet gate: the title's main thread must not evaluate the simulation. The TITLE closure
+  // (the entry plus the titleEntry chunk and what they import statically) must hold ZERO inputs from
+  // src/{sim,systems,ai,combat,render}/, vendor/ or node_modules/. The GAME closure (the chunk titleEntry
+  // imports behind the title, plus the presentationRegistry chunk) keeps the old ratchet: the count only
+  // goes down as presentation helpers move leafward, and the build fails when it rises above it.
   assertBootDietBudget(result.metafile);
 
   // Copy every URL-fetched runtime root from one canonical map. Ship authoring sources, Blender
@@ -351,12 +352,41 @@ function bootDietClosureChunkNames(metafile, entryKey) {
   return { chunks: seen, files, prefix };
 }
 
+// The title chunk may import none of these (engine.boot-chunk-split): the page is interactive before the
+// game graph exists, and the graph streams in behind it.
+const BOOT_DIET_TITLE_BANNED_PREFIXES = ['src/sim/', 'src/systems/', 'src/ai/', 'src/combat/', 'src/render/', 'vendor/', 'node_modules/'];
+
+/** Banned inputs inside the title closure: bootEntry's chunk, the titleEntry chunk and their static imports. */
+function bootDietTitleOffenders(metafile) {
+  const outputs = metafile && metafile.outputs ? metafile.outputs : {};
+  const entry = bootDietClosureChunkNames(metafile, 'main.js');
+  const titleKey = [...entry.files.keys()].find((name) => entry.files.get(name).inputs && 'src/ui/titleEntry.js' in entry.files.get(name).inputs);
+  if (!titleKey) throw new Error('[bundle] boot-diet gate: no chunk contains src/ui/titleEntry.js');
+  const title = bootDietClosureChunkNames(metafile, titleKey);
+  const offenders = new Map();
+  for (const closure of [entry, title]) {
+    for (const chunk of closure.chunks) {
+      const info = closure.files.get(chunk) || outputs[closure.prefix + chunk];
+      if (!info) continue;
+      // The entry's dynamic-import hop reaches the game chunks too (it walks one dynamic level); only
+      // chunks the title statically needs count, so skip the entry closure's dynamic targets.
+      if (closure === entry && chunk !== 'main.js' && chunk !== titleKey && !title.chunks.has(chunk)) continue;
+      for (const inputName of Object.keys(info.inputs || {})) {
+        if (BOOT_DIET_TITLE_BANNED_PREFIXES.some((p) => inputName.startsWith(p))) offenders.set(inputName, true);
+      }
+    }
+  }
+  return { offenders: [...offenders.keys()], titleKey };
+}
+
 function bootDietSimInputs(metafile) {
   const outputs = metafile && metafile.outputs ? metafile.outputs : {};
   const offenders = new Map();
   const closures = [];
   const main = bootDietClosureChunkNames(metafile, 'main.js');
-  closures.push(main);
+  const titleKey = [...main.files.keys()].find((name) => main.files.get(name).inputs && 'src/ui/titleEntry.js' in main.files.get(name).inputs);
+  // The game closure is what the title chunk imports (one dynamic hop) behind the title.
+  closures.push(titleKey ? bootDietClosureChunkNames(metafile, titleKey) : main);
   const pregKey = [...main.files.keys()].find((name) => name.startsWith('presentationRegistry-'));
   if (pregKey) closures.push(bootDietClosureChunkNames(metafile, pregKey));
   for (const { chunks, files, prefix } of closures) {
@@ -374,6 +404,14 @@ function bootDietSimInputs(metafile) {
 }
 
 function assertBootDietBudget(metafile) {
+  const title = bootDietTitleOffenders(metafile);
+  console.log(`[bundle] boot-diet gate: ${title.offenders.length} sim/render/vendor inputs in the title closure (budget 0)`);
+  if (title.offenders.length) {
+    throw new Error(
+      `[bundle] boot-diet gate FAILED: ${title.offenders.length} inputs from src/{sim,systems,ai,combat,render}, vendor or node_modules in the title closure.\n`
+      + 'The title chunk (bootEntry.js + titleEntry.js) imports no game graph: it streams in behind the title (gameGraphWaves.js).\n'
+      + `  ${title.offenders.sort().slice(0, 12).join('\n  ')}`);
+  }
   const offenders = bootDietSimInputs(metafile);
   console.log(`[bundle] boot-diet gate: ${offenders.length} sim-domain inputs on the title's main thread (budget ${BOOT_DIET_MAX_SIM_INPUTS})`);
   if (offenders.length > BOOT_DIET_MAX_SIM_INPUTS) {

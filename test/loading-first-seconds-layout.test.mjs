@@ -36,15 +36,6 @@ test('D2: the cache really is invalidated on resize and refilled by objectiveEdg
   assert.match(hud, /objectiveEdgeBoxes\.stale\s*=\s*false/, 'the refill marks it fresh');
 });
 
-test('D6: the boot emblem is an HTML image ahead of the SVG, not an SVG node inside it', () => {
-  const ring = read('src/ui/orrery/bootRing.js');
-  assert.match(ring, /const emblem = document\.createElement\('img'\);/);
-  assert.match(ring, /emblem\.className = 'boot-ring__emblem boot-ring__emblem-layer';/);
-  assert.match(ring, /shell\.append\(emblem, svg\)/, 'the layer sits under the SVG in the shell (no worker canvas layer: I1)');
-  assert.doesNotMatch(ring, /svg\.append\([^)]*emblem/, 'the SVG no longer carries the rotating emblem');
-  assert.match(ring, /aria-hidden/, 'a decorative image stays out of the accessibility tree');
-});
-
 test('D6: the emblem layer is promoted and positioned, and the overlay contains layout and paint', () => {
   const instrument = read('styles/boot-instrument.css');
   const layer = instrument.match(/\.boot-instrument \.boot-ring__emblem-layer\s*\{([^}]*)\}/);

@@ -122,24 +122,12 @@ async function start() {
     armBootFilmSkip(overlay, artwork);
     bootMark('boot-media-requested');
   } catch (error) { console.warn('[boot] artwork unavailable', error); }
-  // The game graph evaluates while the movie proves itself — native playback is
-  // compositor-driven, so the eval burst cannot freeze the film. The old
-  // media-first handoff serialized the whole module graph behind the playback
-  // proof: up to 9 s of dead time before main.js even began.
+  // TITLE-FIRST: the page waits only for the title chunk (titleEntry.js, ~100 small modules with
+  // no simulation, render or vendor code). The game graph streams in behind the title, one small
+  // wave per presented frame (gameGraphWaves.js), and main.js boots under the title when the last
+  // wave has evaluated. The refusal return above keeps a refused page from fetching any of it.
   bootMark('main-import-start');
-  const mainModule = import('../main.js');
-  // BOOT-PARALLEL-1: the presentation registry graph (renderer, HUD and screen owners, the
-  // modules main.js does not import itself) used to start downloading only when boot() reached
-  // it, after the game graph had downloaded and evaluated and the opening data had arrived:
-  // three network phases in series, which a phone's high-latency link pays in full. Every lane
-  // needs it (main.js imports it on the worker lane; core/registry.js imports it statically on
-  // the in-process lane), so request it beside the game graph. The module map keeps one record
-  // per URL: main.js's own import('./runtime/presentationRegistry.js') joins this load instead
-  // of starting another, and a failure resurfaces there, inside boot()'s recovery path, as it
-  // did before. The refusal return above keeps a refused page from fetching either graph.
-  // Its modules may now evaluate before boot() has loaded the census, set the locale or read the
-  // saved settings, so none of them may read those at module scope (none does today).
-  import('../runtime/presentationRegistry.js').catch(() => { /* boot() re-imports and reports */ });
+  const titleModule = import('./titleEntry.js');
   void Promise.all([ring?.ready, artwork?.playbackReady ?? artwork?.ready])
     .then((proofs) => {
       bootMark('boot-media-proof', proofs?.[1]?.reason || proofs?.[1]?.status || 'settled');
@@ -147,9 +135,15 @@ async function start() {
     .catch(() => {});
   await yieldForBootPaint();
   try {
-    await mainModule;
-    bootMark('main-module-evaluated');
-    clearStartupRetry(sessionStore());
+    const { mountTitle } = await titleModule;
+    bootMark('title-module-evaluated');
+    const title = await mountTitle({ document, window });
+    bootMark('main-module-pending');
+    // The retry guard only clears once the game itself has booted under the title.
+    title.gameReady.then(() => {
+      bootMark('main-module-evaluated');
+      clearStartupRetry(sessionStore());
+    }).catch(() => { /* the title already presented the failure pane */ });
     // Boot's rich optics are baked into its clip. The live remix remains on the
     // title route, but cannot put a frozen opaque GL canvas over native boot media.
     void import('./introSignalRemixBoot.js').then(module => module.installIntroSignalRemix())

@@ -787,6 +787,12 @@ export const ui = {
     this.ctx = ctx;
     this.state = ctx.state;
     this.bus = ctx.bus;
+    // The title chunk (titleEntry.js) built the stage, the screen manager, the confirm binding and the
+    // kit bindings before the game existed, and the main menu is already on its stack. The first init
+    // takes them over once instead of building second ones and wiping the title; every later init
+    // (a new game) builds its own as always.
+    const adopted = ctx.titleAdoption || null;
+    ctx.titleAdoption = null;
     // Keep undock interception live while the screen-only station app is still loading. The
     // shared model module is already in the flight UI dependency graph; this does not import
     // stationScreen/stationApp or their screen-only closure.
@@ -799,19 +805,21 @@ export const ui = {
     // from the game's state. A screen never sets either itself.
     if (typeof this._kitSoundDispose === 'function') { try { this._kitSoundDispose(); } catch (_) {} }
     if (this._kitTemperature && typeof this._kitTemperature.dispose === 'function') { try { this._kitTemperature.dispose(); } catch (_) {} }
-    try { this._kitSoundDispose = bindSound(ctx.bus); } catch (e) { console.warn('[ui] kit sound bind failed', e); }
-    try { this._kitTemperature = bindTemperature(ctx.bus, ctx.state); } catch (e) { console.warn('[ui] kit temperature bind failed', e); }
+    if (adopted) { this._kitSoundDispose = adopted.kitSoundDispose; this._kitTemperature = adopted.kitTemperature; } else {
+      try { this._kitSoundDispose = bindSound(ctx.bus); } catch (e) { console.warn('[ui] kit sound bind failed', e); }
+      try { this._kitTemperature = bindTemperature(ctx.bus, ctx.state); } catch (e) { console.warn('[ui] kit temperature bind failed', e); }
+    }
     // The shared confirm modal lives outside the screen stack: a prompt pending across
     // death / game over / exit-to-menu must be released or its top-layer focus trap blocks
     // the after-action sheet underneath (F-START-04). Re-init replaces the binding.
     if (typeof this._confirmBusOff === 'function') { try { this._confirmBusOff(); } catch (_) {} }
-    this._confirmBusOff = bindConfirmBus(this.bus);
+    this._confirmBusOff = adopted ? adopted.confirmBusOff : bindConfirmBus(this.bus);
 
     // EC-G16 "one glass" (packet G16-01): the Stage owns the four transient popup slots — the
     // centre dialog (#modal-backdrop + #screens), the top banner (#alerts), the receipt feed
     // (#toasts) and the prompt deck. Built before the hosts so each mounts inside its named
     // slot; whatever is shown through stage.show() queues instead of overlapping.
-    this.stage = createStage(ctx);
+    this.stage = adopted ? adopted.stage : createStage(ctx);
     ctx.stage = this.stage;
     // DEMO-SWARM-TUTOR-1: the Swarm teaching lane. One card at a time on its own left-margin seat
     // (never over the fight's centre, never the story speaker's seat), retired when its mechanic
@@ -863,7 +871,7 @@ export const ui = {
 
     // screen manager — expose on ctx + on this system so screens can reach it (§ screens
     // resolve ctx.screenManager / registry.get('ui').screenManager / .manager).
-    this.screenManager = createScreenManager(ctx);
+    this.screenManager = adopted ? adopted.screenManager : createScreenManager(ctx);
     this.manager = this.screenManager;
     ctx.screenManager = this.screenManager;
     ctx.screens = this.screenManager;
@@ -1843,7 +1851,10 @@ export const ui = {
         if (!isScreenRegistrationCycleCurrent(registrationCycle)) return;
         const def = mod && (mod[name] || mod.default);
         if (!def || !def.id) { console.warn(`[ui] screen "${name}" missing valid export`); return; }
-        try { this.screenManager.register(def); }
+        // The title chunk registered the main menu and it is on the stack: registering it again
+        // would replace the live screen under the player's hands.
+        const alreadyLive = def.id === 'mainMenu' && this.screenManager.hasScreen('mainMenu');
+        try { if (!alreadyLive) this.screenManager.register(def); }
         catch (err) { console.error(`[ui] register("${def.id}") failed:`, err); return; }
         if (!this._registeredScreens) this._registeredScreens = new Set();
         this._registeredScreens.add(def.id);

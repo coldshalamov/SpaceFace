@@ -1,6 +1,6 @@
-// BOOT-PARALLEL-1: the boot entry requests the presentation registry graph in the same turn as the
-// game graph, instead of leaving it for boot() to request after the game graph has downloaded and
-// evaluated and the opening data has arrived (three network phases in series on a phone link).
+// TITLE-FIRST (engine.boot-chunk-split): the boot entry imports ONLY the title chunk (titleEntry.js). The
+// game graph and the presentation registry graph are no longer requested here: they stream in behind the
+// title (gameGraphWaves.js) and main.js boots under it. A refused page imports nothing at all.
 // The real bootEntry source runs here with its static imports stubbed and every import() recorded.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +14,7 @@ const BOOT_ENTRY = readFileSync(BOOT_ENTRY_URL, 'utf8');
 const MAIN = readFileSync(MAIN_URL, 'utf8');
 const CORE_REGISTRY = readFileSync(new URL('src/core/registry.js', ROOT), 'utf8');
 
+const TITLE_CHUNK = './titleEntry.js';
 const GAME_GRAPH = '../main.js';
 const REGISTRY_GRAPH = '../runtime/presentationRegistry.js';
 const INTRO_REMIX = './introSignalRemixBoot.js';
@@ -33,7 +34,7 @@ function compileBootEntry() {
   return { factory, names };
 }
 
-function bootEntryHarness({ refused = false, registryImport = null } = {}) {
+function bootEntryHarness({ refused = false, gameReady = Promise.resolve(true) } = {}) {
   const events = [];
   const imports = [];
   const stubs = {
@@ -55,7 +56,7 @@ function bootEntryHarness({ refused = false, registryImport = null } = {}) {
   const importModule = (specifier) => {
     imports.push(specifier);
     events.push(`import:${specifier}`);
-    if (specifier === REGISTRY_GRAPH && registryImport) return registryImport();
+    if (specifier === TITLE_CHUNK) return Promise.resolve({ mountTitle: async () => { events.push('title-mounted'); return { gameReady }; } });
     if (specifier === INTRO_REMIX) return Promise.resolve({ installIntroSignalRemix() {} });
     return Promise.resolve({});
   };
@@ -69,56 +70,54 @@ function bootEntryHarness({ refused = false, registryImport = null } = {}) {
   return { start, events, imports };
 }
 
-test('the presentation registry graph is requested in the same turn as the game graph', async () => {
+test('the page waits for the title chunk only: no game graph and no registry graph at boot', async () => {
   const entry = bootEntryHarness();
   const running = entry.start();
-  // Nothing has been awaited yet: both downloads are already in flight.
-  assert.deepEqual(entry.imports, [GAME_GRAPH, REGISTRY_GRAPH],
-    'the registry graph starts beside the game graph, not after boot() reaches it');
+  // Nothing has been awaited yet: the title chunk is the only download in flight.
+  assert.deepEqual(entry.imports, [TITLE_CHUNK], 'the entry requests the title chunk and nothing else');
   const at = (event) => entry.events.indexOf(event);
-  assert.ok(at(`import:${GAME_GRAPH}`) < at(`import:${REGISTRY_GRAPH}`), 'the game graph is requested first');
-  assert.ok(at(`import:${REGISTRY_GRAPH}`) < at('yield'), 'both are requested before the entry yields to paint');
+  assert.ok(at(`import:${TITLE_CHUNK}`) < at('yield'), 'the title chunk is requested before the entry yields to paint');
   await running;
-  assert.deepEqual(entry.imports, [GAME_GRAPH, REGISTRY_GRAPH, INTRO_REMIX],
-    'the entry requests the registry once; main.js joins that load through the module map');
-  assert.ok(entry.events.includes('game-graph-loaded'));
+  assert.deepEqual(entry.imports, [TITLE_CHUNK, INTRO_REMIX], 'the title optics are the only other import');
+  assert.ok(entry.events.includes('title-mounted'));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(entry.events.includes('game-graph-loaded'), 'the retry guard clears once the game has booted under the title');
+  assert.ok(!BOOT_ENTRY.includes(GAME_GRAPH) && !BOOT_ENTRY.includes(REGISTRY_GRAPH), 'bootEntry names neither graph');
 });
 
-test('a refused page requests neither graph', async () => {
+test('a refused page requests no module at all', async () => {
   const entry = bootEntryHarness({ refused: true });
   await entry.start();
   assert.deepEqual(entry.imports, [], 'the refusal page downloads no game code at all');
   assert.ok(!entry.events.includes('ring-start'));
 });
 
-test('a failed early registry load stays quiet and leaves the game graph to boot and report it', async () => {
+test('a game graph that fails after the title is up stays quiet in the entry', async () => {
   const unhandled = [];
   const onUnhandled = (reason) => unhandled.push(reason);
   process.on('unhandledRejection', onUnhandled);
   try {
-    const entry = bootEntryHarness({ registryImport: () => Promise.reject(new Error('registry chunk 404')) });
+    const entry = bootEntryHarness({ gameReady: Promise.reject(new Error('wave 404')) });
     await entry.start();
     await new Promise((resolve) => setImmediate(resolve));
-    assert.deepEqual(unhandled, [], 'the early request handles its own rejection');
-    assert.ok(entry.events.includes('game-graph-loaded'), 'the game graph still loads and boot() runs');
+    assert.deepEqual(unhandled, [], 'the entry handles the rejection itself');
+    assert.ok(!entry.events.includes('game-graph-loaded'), 'a failed game never clears the retry guard');
     assert.ok(!entry.events.includes('startup-failure'),
-      "the entry does not show the startup dead end for it: boot()'s own import reports it in the recovery pane");
+      "the entry does not show the startup dead end for it: the title's own failure pane reports it with Retry");
   } finally {
     process.off('unhandledRejection', onUnhandled);
   }
 });
 
-test('main.js joins the same module record, and every lane needs the graph', () => {
-  assert.ok(BOOT_ENTRY.includes(`import('${REGISTRY_GRAPH}')`),
-    'a literal specifier, so the retail bundler points both import sites at one chunk');
-  const fromEntry = new URL(REGISTRY_GRAPH, BOOT_ENTRY_URL).href;
-  const fromMain = new URL('./runtime/presentationRegistry.js', MAIN_URL).href;
-  assert.equal(fromEntry, fromMain, 'one URL, so one module map entry and one download');
-  assert.equal(fromEntry, REGISTRY_URL.href);
+test('the title chunk imports main.js by literal specifier, and the registry graph is still one module record', () => {
+  const TITLE = readFileSync(new URL('src/ui/titleEntry.js', ROOT), 'utf8');
+  assert.ok(TITLE.includes("import('../main.js')"), 'a literal specifier, so the retail bundler points at one chunk');
+  const fromTitle = new URL(GAME_GRAPH, new URL('src/ui/titleEntry.js', ROOT)).href;
+  assert.equal(fromTitle, MAIN_URL.href);
   assert.ok(existsSync(REGISTRY_URL));
   assert.ok(MAIN.includes("await import('./runtime/presentationRegistry.js')"),
     'the worker lane still awaits the registry inside boot(), where a failed load reaches showBootError');
   assert.match(CORE_REGISTRY,
     /^import \{[^}]*\bcreatePresentationRegistry\b[^}]*\} from '\.\.\/runtime\/presentationRegistry\.js';/m,
-    'the in-process lane imports the same graph statically, so the early request is never wasted');
+    'the in-process lane imports the same graph statically');
 });

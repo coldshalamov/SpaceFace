@@ -1,0 +1,182 @@
+// TITLE ENTRY: the first thing the player can use, and the only thing the boot page waits for.
+//
+// bootEntry.js imports this file instead of the game. It builds the title the way the game will
+// find it later: ONE event bus, ONE plain state object, ONE ctx, the screen manager with the main
+// menu on it, the loading presenter and the failure pane. It imports no simulation, system, AI,
+// combat, render or vendor code (test/boot-chunk-split.test.mjs walks the closure and fails on
+// any), so the page needs ~100 small modules before the doors are live instead of ~2,000.
+//
+// Behind the title the game graph streams in (gameGraphWaves.js, one small wave per presented
+// frame on the title dwell runner). When the last wave has evaluated, main.js's bootGameRuntime()
+// adopts everything built here (same bus, state, ctx, stage, screen manager, loading presenter,
+// failure pane and dwell runner) and starts the game under the title without a second title.
+//
+// Play before the stream finishes: any press that needs the game (Continue, New Game, Swarm,
+// Load, Settings, Help...) aborts the dwell, the loading veil goes up, the remaining waves are
+// imported at once behind it, and the press is carried over to the game when it boots.
+
+import { bootMark, bootMarkOnce } from '../core/bootTimeline.js';
+import { createBus } from '../core/eventBus.js';
+import { createTimeEffects } from '../core/timeEffects.js';
+import { defaultSettings } from '../core/defaultSettings.js';
+import { bootstrapProfileSettingsBeforeRegistry } from '../core/graphicsProfileBootstrap.js';
+import { installGlobalErrorBoundary, attachErrorBoundary } from '../core/errorBoundary.js';
+import { SF_DEV } from '../core/devMode.js';
+import { getTitleDwellRunner } from '../core/titleDwellRunner.js';
+import { ensureLocaleReady, setGameLocale, startupLocale } from '../localization/sourceText.js';
+import { applyAccessibility } from './accessibility.js';
+import { ensureStylesheet as ensureStationStylesheet } from './station/stationStyles.js';
+import { ensureHudStylesheet } from './views/hudStylesheet.js';
+import { bindSound, bindTemperature } from './kit/index.js';
+import { bindConfirmBus } from './confirm.js';
+import { createStage } from './stage.js';
+import { createScreenManager } from './screenManager.js';
+import { mainMenuScreen } from './screens/mainMenu.js';
+import { createLoadingPresenter } from './loadingPresenter.js';
+import { mountStartupReportControl } from './startupReportControl.js';
+import { createRuntimeFailurePresenter, describeBootFailure } from './runtimeFailurePresenter.js';
+import { pumpUiFrame } from './uiFrameClock.js';
+import { createGameGraphWaves, createEarlyPressCapture } from './gameGraphWaves.js';
+
+// main.js (and anything else that loads it) must not boot on its own once the title owns the page.
+globalThis.__SF_TITLE_HANDOFF__ = true;
+
+/** Query flags whose route boots the game straight away (nothing to wait on at the title). */
+const DEV_ROUTE_RE = /[?&](dev|swarmRound|sector)=/;
+
+function overlayIsUp(doc) {
+  const overlay = doc.getElementById?.('boot-overlay');
+  return !!overlay && overlay.style.display !== 'none' && !overlay.classList.contains('hidden');
+}
+
+/** The state the title needs: what mainMenu, the screen manager, the stage and the presenter read. */
+function createTitleState() {
+  return {
+    mode: 'menu',
+    settings: defaultSettings(),
+    ui: {
+      screenStack: [], docked: false, dockedStationId: null, dockInRange: false, dockInRangeStationId: null,
+      activeStationTab: 'market', radarRange: 4000, toasts: [], alerts: [], trackedMissionId: null, mapOpenIntent: null,
+    },
+    render: {},
+    world: { sectors: {}, currentSectorId: null },
+  };
+}
+
+/**
+ * Build the title and start streaming the game behind it. Resolves when the title is interactive;
+ * `gameReady` settles when the game has booted under it (rejects on a load failure, which the
+ * failure pane has already presented).
+ */
+export async function mountTitle({ document: doc = document, window: win = window } = {}) {
+  bootMark('title-entry-begin');
+  installGlobalErrorBoundary();
+  // The shell's quit hook: until main.js registers the real one (save flush) a Quit from the title
+  // must not hang waiting for a handler that does not exist yet.
+  try { win.spacefaceShell?.onPrepareQuit?.(async () => ({ ok: true })); } catch { /* no shell */ }
+
+  const state = createTitleState();
+  bootstrapProfileSettingsBeforeRegistry(state);
+  bootMark('title-state-created');
+  await ensureLocaleReady(state.settings?.locale || startupLocale);
+  setGameLocale(state.settings?.locale || startupLocale);
+  bootMark('locale-ready', state.settings?.locale || startupLocale);
+  applyAccessibility(state.settings);
+  ensureStationStylesheet();
+  ensureHudStylesheet();
+
+  const bus = createBus();
+  attachErrorBoundary({ getState: () => state });
+  const timeEffects = createTimeEffects(state);
+  const ctx = { state, bus, three: null, registry: null, helpers: { prepareLocale: ensureLocaleReady }, timeEffects, simLane: 'main' };
+  bus.on('settings:changed', () => applyAccessibility(state.settings));
+
+  const adoption = {
+    stage: null, screenManager: null, confirmBusOff: null, kitSoundDispose: null, kitTemperature: null,
+  };
+  adoption.stage = createStage(ctx);
+  ctx.stage = adoption.stage;
+  try { adoption.kitSoundDispose = bindSound(bus); } catch (error) { console.warn('[title] kit sound bind failed', error); }
+  try { adoption.kitTemperature = bindTemperature(bus, state); } catch (error) { console.warn('[title] kit temperature bind failed', error); }
+  adoption.confirmBusOff = bindConfirmBus(bus);
+  adoption.screenManager = createScreenManager(ctx);
+  ctx.screenManager = adoption.screenManager;
+  ctx.screens = adoption.screenManager;
+  adoption.screenManager.register(mainMenuScreen);
+  ctx.titleAdoption = adoption;
+
+  const loadingPresenter = createLoadingPresenter({ document: doc, bus, state });
+  const startupReportControl = mountStartupReportControl({ document: doc, state, bus });
+  const failurePresenter = createRuntimeFailurePresenter({ document: doc, getDiagnosticsState: () => state });
+
+  // The one frame clock the title's springs, text effects and dwell runner ride, until the game
+  // loop's uiRoot.frame takes the pump over (stopTitleClock runs just before startLoop).
+  let clockFrame = 0;
+  let clockOn = true;
+  const pump = (now) => {
+    clockFrame = 0;
+    if (!clockOn) return;
+    try { pumpUiFrame(now); } catch (error) { console.warn('[title] frame pump failed', error); }
+    if (clockOn) clockFrame = win.requestAnimationFrame(pump);
+  };
+  clockFrame = win.requestAnimationFrame(pump);
+  const stopTitleClock = () => {
+    clockOn = false;
+    if (clockFrame) { win.cancelAnimationFrame?.(clockFrame); clockFrame = 0; }
+  };
+
+  // The one dwell runner, and the game graph as its first lane.
+  const runner = getTitleDwellRunner();
+  const waves = createGameGraphWaves({ runner, now: () => (win.performance?.now?.() ?? Date.now()) });
+  runner.registerLane(waves.lane);
+
+  // A press that needs the game before the stream is done: stop the dwell, finish the graph now
+  // behind the veil (the loading presenter raises it on game:load / game:new and on mainMenu's
+  // opening-screen progress), and keep the press for the game to answer.
+  const early = createEarlyPressCapture({
+    bus, runner, waves, onPress: () => bootMark('title-early-press'),
+  });
+
+  // Hover and focus aim the dwell at a door (a no-op while the graph is the only lane).
+  bus.on('ui:titleDoorIntent', ({ door, source } = {}) => {
+    try { runner.focusDoor(door, { source: source === 'hover' ? 'hover' : 'focus' }); } catch { /* optional */ }
+  });
+
+  const handoff = {
+    state, ctx, bus, runner, waves, timeEffects,
+    stage: adoption.stage, screenManager: adoption.screenManager,
+    loadingPresenter, failurePresenter, startupReportControl,
+    adoption,
+    stopTitleClock,
+    veilUp: () => overlayIsUp(doc),
+    /** The presses made before the game could answer; capture ends here. */
+    takeIntents: () => early.take(),
+    /** Re-emit them now that the game's listeners exist. */
+    replayIntents(list = []) { for (const { name, payload } of list) bus.emit(name, payload); },
+  };
+
+  // Open the title: the main menu on the stack, the veil down, the dwell started.
+  adoption.screenManager.pushScreen('mainMenu');
+  bootMark('title-mounted');
+  await new Promise((resolve) => win.requestAnimationFrame(() => resolve()));
+  loadingPresenter.hide();
+  bootMarkOnce('title-visible');
+  bootMarkOnce('title-interactive');
+  runner.start();
+
+  const gameReady = (async () => {
+    if (SF_DEV && DEV_ROUTE_RE.test(win.location?.search || '')) early.press('dev-route');
+    await waves.ready;
+    bootMark('game-graph-streamed');
+    const { bootGameRuntime } = await import('../main.js');
+    await bootGameRuntime(handoff);
+    return true;
+  })();
+  gameReady.catch((error) => {
+    console.error('[SpaceFace] game graph failed to load', error);
+    early.release();
+    try { failurePresenter.show(describeBootFailure(error)); } catch (paneError) { console.error('[title] failure pane unavailable', paneError); }
+  });
+
+  return { handoff, gameReady };
+}

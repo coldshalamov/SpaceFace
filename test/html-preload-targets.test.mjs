@@ -53,10 +53,9 @@ test('missing source targets are reported even when other preloads resolve', () 
 test('every index.html source modulepreload points to a shipped file', () => {
   const targets = sourcePreloads(readFileSync(new URL('index.html', root), 'utf8'));
   assert.ok(targets.length > 0, 'must inspect real source modulepreloads');
-  assert.ok(targets.some((target) => target.startsWith('src/data/encounters/')),
-    'must include the encounter preload wave');
-  assert.ok(!targets.includes('src/core/registry.js'),
-    'the full simulation registry stays on its ordinary dynamic-import fallback path');
+  assert.ok(targets.includes('src/ui/titleEntry.js'), 'the title chunk is preloaded');
+  assert.deepEqual(targets.filter((target) => target.startsWith('src/sim/') || target.startsWith('src/systems/') || target.startsWith('src/ai/') || target.startsWith('src/combat/') || target.startsWith('src/render/') || target === 'src/main.js'), [],
+    'the game graph is not preloaded: it streams in behind the title (gameGraphWaves.js)');
   assert.deepEqual(targets.filter((target) => target.startsWith('src/render/characters/ruckusMeshData/')), [],
     'RU-7 payloads stay off unconditional source preloads and load through explicit warm demand');
   const missing = missingTargets(targets, (target) => {

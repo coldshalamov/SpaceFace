@@ -31,7 +31,7 @@ const ALLOW = new Map([
   ['src/ui/introSignalRemixBoot.js', [1, BOOT]],
   ['src/ui/loadingProgressDriver.js', [1, BOOT]],
   ['src/ui/loadingTerminalArt.js', [1, BOOT]],
-  ['src/ui/orrery/bootRing.js', [1, BOOT]],
+  ['src/ui/titleEntry.js', [3, BOOT]], // the title's own frame pump (it stops before the game loop starts) and one paint wait
   // Diagnostics and capture tools.
   ['src/core/runtimeWitness.js', [1, 'runtime liveness witness: must keep beating when frames stop, to report the stall']],
   ['src/testing/playerTruth/reader.js', [2, 'player-truth harness reader: measures the browser frame itself (test harness, not shipped play)']],
@@ -47,7 +47,8 @@ const ALLOW = new Map([
   ['src/systems/mobile/view.js', [1, 'phone deck view: coalesces its repaint to one frame (pending move onto the UI frame clock)']],
   // Render-owned.
   ['src/render/asteroidInteriorPreview.js', [1, RENDER]],
-  ['src/render/decodeTaskBudget.js', [3, RENDER]],
+  ['src/render/decodeTaskBudget.js', [1, RENDER]],
+  ['src/core/pacedSlice.js', [2, RENDER]], // the paced-spend ledger moved here from decodeTaskBudget (title leaf)
   ['src/render/graphicsLab.js', [1, RENDER]],
   ['src/render/npuLab.js', [2, RENDER]],
   ['src/render/npuPlayground.js', [2, RENDER]],

@@ -44,9 +44,9 @@ test('the refusal page carries the exact plain words and a Try anyway link on gr
 
 test('a refused page never fetches the game graph', () => {
   assert.match(BOOT_ENTRY, /if \(typeof window !== 'undefined' && window\.__SF_REFUSAL__\) return;/,
-    'bootEntry returns before its dynamic import of main.js');
-  assert.ok(BOOT_ENTRY.indexOf('window.__SF_REFUSAL__') < BOOT_ENTRY.indexOf("import('../main.js')"),
-    'the refusal check runs before the game graph import');
+    'bootEntry returns before its dynamic import of the title chunk');
+  assert.ok(BOOT_ENTRY.indexOf('window.__SF_REFUSAL__') < BOOT_ENTRY.indexOf("import('./titleEntry.js')"),
+    'the refusal check runs before the title chunk import');
   // The boot film is 11 MB; a refused page must not fetch it either.
   assert.match(HTML, /if \(window\.__SF_REFUSAL__ \|\| !video \|\| reduced\) return;/);
 });

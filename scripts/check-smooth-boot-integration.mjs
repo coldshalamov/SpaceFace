@@ -10,7 +10,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const paths=['src/main.js','src/core/registry.js','src/core/newGameStartTransition.js',
 'src/core/bootScheduler.js','src/core/bootSystemInit.js','src/core/bootWork.js',
 'src/ui/loadingPresenter.js','src/ui/bootEntry.js','src/ui/loadingProgressModel.js',
-'src/ui/loadingProgressDriver.js','src/ui/orrery/bootRing.js',
+'src/ui/loadingProgressDriver.js',
 'src/render/startupGpuResidency.js','src/render/pipelineReadiness.js','scripts/build-bundle.mjs'];
 for(const path of paths){
   const result=spawnSync(process.execPath,['--check',resolve(root,path)],{encoding:'utf8'});
