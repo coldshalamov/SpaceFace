@@ -98,7 +98,7 @@ globalThis.requestAnimationFrame = () => 1;
 globalThis.cancelAnimationFrame = () => {};
 
 function fallbackHarness(video = {}) {
-  const renderer = { toneMappingExposure: 0, toneMapping: null };
+  const renderer = { toneMappingExposure: 0, toneMapping: THREE.NeutralToneMapping };
   const harness = Object.create(render);
   Object.assign(harness, {
     state: { settings: { video }, render: {} },
@@ -120,32 +120,34 @@ test('the straight-to-canvas flight route tone-maps with PBR Neutral, not ACES F
   const { harness, renderer } = fallbackHarness();
   harness._syncPostOptions(true);
   assert.equal(renderer.toneMapping, THREE.NeutralToneMapping,
-    'a context-loss or degraded-post frame keeps flight\'s Neutral curve instead of switching to ACES Filmic');
+    'the route leaves the constructor\'s curve alone: a context-loss or degraded-post frame keeps flight\'s Neutral curve');
   assert.equal(renderer.toneMappingExposure, FLIGHT_BASE_EXPOSURE,
     'with no player or sector exposure the route runs flight\'s base exposure');
 
   const authored = fallbackHarness();
   authored.harness._sectorPost = { exposure: 0.94 };
   authored.harness._syncPostOptions(true);
-  assert.equal(authored.renderer.toneMapping, THREE.NeutralToneMapping);
+  assert.equal(authored.renderer.toneMapping, THREE.NeutralToneMapping,
+    'the route leaves the constructor\'s curve alone');
   assert.equal(authored.renderer.toneMappingExposure, 0.94,
     'the route follows the sector\'s authored exposure exactly as the composite does');
 
   const off = fallbackHarness({ acesToneMapping: false });
   off.harness._syncPostOptions(true);
-  assert.equal(off.renderer.toneMapping, THREE.NoToneMapping,
-    'the tone-map off switch still means no curve at all');
+  assert.equal(off.renderer.toneMapping, THREE.NeutralToneMapping,
+    'tone mapping is one curve for the whole session; a settings file cannot switch it');
 });
 
 test('a sector crossing keeps the straight-to-canvas route on PBR Neutral through the blend', () => {
   const { harness, renderer } = fallbackHarness();
   harness._applySectorPostTransitionOptions({ exposure: 0.97, acesToneMapping: true });
   assert.equal(renderer.toneMapping, THREE.NeutralToneMapping,
-    'the mid-transition frames use the same Neutral curve as the settled sector');
+    'the mid-transition frames leave the constructor\'s Neutral curve alone, same as the settled sector');
   assert.equal(renderer.toneMappingExposure, 0.97);
 
   harness._applySectorPostTransitionOptions({ acesToneMapping: false });
-  assert.equal(renderer.toneMapping, THREE.NoToneMapping);
+  assert.equal(renderer.toneMapping, THREE.NeutralToneMapping,
+    'tone mapping is one curve for the whole session; a settings file cannot switch it');
   assert.equal(renderer.toneMappingExposure, FLIGHT_BASE_EXPOSURE);
 });
 

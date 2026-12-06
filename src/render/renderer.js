@@ -10259,7 +10259,6 @@ export const render = {
             dynamicBuffers.handleContextRestored();
             // Re-apply renderer config that the new context defaults lose.
             this.renderer.setClearColor(0x060912, 1);
-            if (this._shadowSettingOn && this._keyLight) this.renderer.shadowMap.enabled = false; // re-gated by _syncShadowMapEnabled on next frame
             this._shadowMapDirty = true;
             this._shadowRefreshScheduled = false;
             this._activeShadowCamera = null;
@@ -10365,10 +10364,11 @@ export const render = {
               // Dummy catalog precompile is illegal mid-flight, including restore.
               // Compile the live scene that already owns the table, then yield so
               // Intel can finish links without a second TDR.
-              // Shadows must be armed for the compile: line above disables shadowMap.enabled and
-              // _syncShadowMapEnabled re-gates it on the next frame, so a shadowless compile leaves
-              // every lit material one numDirLightShadows variant short at the first post-restore
-              // draw (~12 s of synchronous links inside bloomScene).
+              // Shadows must be armed for the compile: the restore leaves shadowMap.enabled as it was
+              // (it is a JS property and survives the context swap), but the shadow depth light is
+              // not armed yet, so a shadowless compile would leave every lit material one
+              // numDirLightShadows variant short at the first post-restore draw (~12 s of
+              // synchronous links inside bloomScene).
               const restoreAdmissionShadows = armAdmissionShadows({
                 renderer,
                 light: this._shadowDepthLight(),
@@ -27563,9 +27563,6 @@ export const render = {
     if (this.bloom) this.bloom.setOptions(options);
     if (this.renderer) {
       this.renderer.toneMappingExposure = transitionExposure;
-      this.renderer.toneMapping = options.acesToneMapping === false
-        ? THREE.NoToneMapping
-        : THREE.NeutralToneMapping;
     }
     if (this._renderGraph) {
       const graphOptions = this._sectorPostTransition.graphOptions;
@@ -27663,9 +27660,6 @@ export const render = {
     // and tone mapper aligned so that exceptional route still degrades predictably.
     if (this.renderer) {
       this.renderer.toneMappingExposure = displayExposure;
-      this.renderer.toneMapping = norm.acesToneMapping === false
-        ? THREE.NoToneMapping
-        : THREE.NeutralToneMapping;
     }
     if (this._renderGraph) {
       const graphOpts = {

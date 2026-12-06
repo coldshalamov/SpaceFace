@@ -92,7 +92,7 @@ test('the roughness-breakup patch keeps its authored map slot', () => {
   assert.equal(material.userData.spacefaceProgramCanon, PROGRAM_CANON_VERSION);
 });
 
-test('non-PBR materials, the exempt flag, and the kill switch are respected', () => {
+test('non-PBR materials and the exempt flag are respected', () => {
   const basic = new THREE.MeshBasicMaterial();
   const exempt = new THREE.MeshStandardMaterial();
   exempt.userData.spacefaceProgramCanonExempt = true;
@@ -108,17 +108,6 @@ test('non-PBR materials, the exempt flag, and the kill switch are respected', ()
   assert.equal(exempt.map, null);
   assert.equal(exempt.dithering, false);
   assert.equal(exempt.userData.spacefaceProgramCanon, undefined);
-
-  globalThis.__SF_PROGRAM_CANON_OFF__ = true;
-  try {
-    const material = new THREE.MeshStandardMaterial();
-    const disabled = canonicalizeAuthoredProgramState(meshWith(material));
-    assert.deepEqual(disabled, { skipped: 'disabled' });
-    assert.equal(material.map, null);
-    assert.equal(material.userData.spacefaceProgramCanon, undefined);
-  } finally {
-    delete globalThis.__SF_PROGRAM_CANON_OFF__;
-  }
 });
 
 test('neutral stand-ins are shared singletons with exact texel data', () => {

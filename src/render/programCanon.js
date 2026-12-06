@@ -80,10 +80,9 @@ function materialCarriesBreakupPatch(material) {
 /**
  * Give every authored PBR material under `root` the same texture-slot set and dithering=true so
  * one linked program serves every variant. Idempotent via the userData version stamp. Returns
- * counts, or { skipped: 'disabled' } under the __SF_PROGRAM_CANON_OFF__ kill switch.
+ * counts.
  */
 export function canonicalizeAuthoredProgramState(root) {
-  if (globalThis.__SF_PROGRAM_CANON_OFF__ === true) return { skipped: 'disabled' };
   const filled = { map: 0, normalMap: 0, roughnessMap: 0, metalnessMap: 0, aoMap: 0, emissiveMap: 0 };
   const report = { materials: 0, changed: 0, dithered: 0, filled, exempt: 0 };
   const seen = new Set();
@@ -387,7 +386,6 @@ function mintProgramSpecimen(object, material) {
  * admission root is unpublished for the whole window — and are detached after compile.
  */
 export function mountCanonicalProgramSpecimens(root) {
-  if (globalThis.__SF_PROGRAM_SPECIMENS_OFF__ === true) return null;
   if (!root || typeof root.traverse !== 'function' || typeof root.add !== 'function') return null;
   const pending = [];
   const queued = new Set();

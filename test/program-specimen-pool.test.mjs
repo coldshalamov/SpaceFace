@@ -170,13 +170,4 @@ test('material arrays, skinned/instanced carriers, and the kill switch', () => {
   assert.equal(d4.isInstancedMesh, true);
   assert.equal(d4.instanceColor.itemSize, 3);
   settleCanonicalProgramSpecimens(root, mount);
-
-  globalThis.__SF_PROGRAM_SPECIMENS_OFF__ = true;
-  try {
-    const off = mountCanonicalProgramSpecimens(
-      rootWith(new THREE.Mesh(geometryWith(), new THREE.MeshBasicMaterial({ name: 'SF_SpecimenTest_E' }))));
-    assert.equal(off, null);
-  } finally {
-    delete globalThis.__SF_PROGRAM_SPECIMENS_OFF__;
-  }
 });

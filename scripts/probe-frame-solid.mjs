@@ -72,7 +72,6 @@ const browserPath = process.env.SF_PROBE_BROWSER
     'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   ].find((candidate) => existsSync(candidate));
 const CENSUS = process.argv.includes('--census');
-const NO_CANON = process.argv.includes('--no-program-canon');
 // Main-thread CPU profile over the flight route (sampling adds a little overhead; compare
 // profiled runs only with profiled runs).
 const CPU_PROFILE = process.argv.includes('--cpu-profile');
@@ -199,7 +198,7 @@ try {
     if (msg.location()?.url?.includes('__spaceface_player_store')) return;
     consoleErrors.push(`[${msg.type()}] ${msg.text().slice(0, 300)}`);
   });
-  await page.addInitScript((flags) => {
+  await page.addInitScript(() => {
     // CDP inlines console string args whole — one giant log line overflows the pipe
     // transport before any listener can trim it. Truncate at the source.
     for (const method of ['log', 'info', 'warn', 'error', 'debug']) {
@@ -214,12 +213,11 @@ try {
     // Arm the production perf counters (read once at renderer construction) so in-flight
     // shader links are counted and attributed. Unarmed, the counter reads 0 — a false pass.
     window.__SPACEFACE_PERF_COUNTERS__ = true;
-    if (flags.noProgramCanon) window.__SF_PROGRAM_CANON_OFF__ = true;
     // GPU driver resets are the failure this lane has hit on this host before; count them so a
     // lost-context run cannot read as a clean measurement.
     window.__SF_CONTEXT_LOSSES__ = 0;
     document.addEventListener('webglcontextlost', () => { window.__SF_CONTEXT_LOSSES__++; }, true);
-  }, { noProgramCanon: NO_CANON });
+  });
   await page.goto(`${baseUrl}?simLane=${SIM_LANE}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 300_000 });
 
@@ -880,7 +878,6 @@ try {
     headless: HEADLESS,
     route: ROUTE, seed: SEED, simLane: SIM_LANE, routeIdentity,
     residency,
-    programCanon: !NO_CANON,
     sourceOverlay: BASELINE_SOURCE_IDENTITY ? {
       manifest: path.relative(ROOT, BASELINE_SOURCE_PATH).replace(/\\/g, '/'),
       requested: BASELINE_SOURCE_IDENTITY,
