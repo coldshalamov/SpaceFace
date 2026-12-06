@@ -30,6 +30,11 @@ each other while they do that.
   an answer; neither is a heavy system that cannot hold frame rate.
 - **Prefer one good system to two competing ones.** When you find two implementations of the same
   idea, keep the better one, move its callers over and delete the other.
+- **The professional test.** Before you keep, extend or add any structure, ask: would a studio that ships
+  games for a living build it this way, and could a senior engineer explain this design to their lead without
+  being fired? Four clocks where one will do (they drift apart and the game judders), five lists of the same
+  ships, twenty modules hiding one stall: no. Replace it with the one obvious system and delete the rest. You
+  know what professional work looks like; the owner should never have to point these out.
 
 ## Who runs the work
 
