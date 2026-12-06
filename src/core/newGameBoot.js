@@ -378,12 +378,6 @@ export async function runNewGameSimBoot({
         'The dynamic physics backend did not initialize.');
     }
   }
-  const saveSystem = registry.get('save');
-  // Swarm writes its own run records. The campaign warm would snapshot and re-adopt
-  // the native world before the worker has even installed the scored arena.
-  if (!swarmBoot && saveSystem && typeof saveSystem.primeAutosaveCapture === 'function') {
-    saveSystem.primeAutosaveCapture();
-  }
   if (opts.name) state.player.name = opts.name;
   if (opts.difficulty) state.settings.gameplay.difficulty = opts.difficulty;
   return { ok: true };

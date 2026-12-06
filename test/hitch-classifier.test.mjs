@@ -208,7 +208,7 @@ test('completed autosave blocking work is available to the next hitch interval',
   const perf = ensurePerfRuntime(state);
   perf.setHitchAttributionEnabled(true);
   perf.beginFrame(0.016, 0, 0);
-  perf.recordSave({ autosave: true, totalMs: 45, totalBlockingMs: 40, ok: true });
+  perf.recordSave({ autosave: true, elapsedMs: 45, totalBlockingMs: 40, ok: true });
   perf.recordFrameCallback(45);
   perf.beginFrame(0.05, 50, 50);
   const report = perf.getHitchHistogram();

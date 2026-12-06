@@ -1087,7 +1087,7 @@ export function ensurePerfRuntime(state) {
       dst.eventLights = Number(stats.eventLights) || 0;
     },
     recordSave(timing = {}) {
-      const totalMs = Number(timing.totalMs);
+      const totalMs = Number(timing.elapsedMs);
       const autosave = !!timing.autosave;
       const ok = timing.ok !== false;
       // Tier-1 causal mirror: one snapshot event per completed save with the serializer count.

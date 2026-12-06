@@ -94,7 +94,6 @@ test('superseding a staged scalar rebuild suppresses the old save commit and fin
   let reachedStagedRebuild = false;
   let committed = 0;
   let finalized = 0;
-  let primed = 0;
   let reportedError = 0;
   system.completeRestoreSteps = function* (options) {
     const steps = complete.call(this, options);
@@ -121,11 +120,10 @@ test('superseding a staged scalar rebuild suppresses the old save commit and fin
     sim.bus.on('save:restoreCommitted', () => { committed++; });
     sim.bus.on('save:error', () => { reportedError++; });
     saver.helpers.finalizeLoadedGame = () => { finalized++; };
-    saver.primeAutosaveCapture = () => { primed++; };
     const result = await saver._restoreAsync(restored.data, 'interrupted');
     assert.equal(reachedStagedRebuild, true);
     assert.deepEqual(result, { restored: false, stale: true, superseded: true, slot: 'interrupted', drained: null });
-    assert.deepEqual({ committed, finalized, primed, reportedError }, { committed: 0, finalized: 0, primed: 0, reportedError: 0 });
+    assert.deepEqual({ committed, finalized, reportedError }, { committed: 0, finalized: 0, reportedError: 0 });
     assert.equal(sim.state.player.credits, 5678);
   } finally { system._sg02?.dispose(); sim.dispose(); }
 });

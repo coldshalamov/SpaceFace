@@ -2806,18 +2806,13 @@ export const save = {
       ok: !!ok,
       failure,
       // Elapsed includes safe idle/task gaps; CPU and max slice expose actual main-thread cost.
-      durationMs: elapsedMs,
-      totalMs: elapsedMs,
       elapsedMs,
       // Backward-compatible field name. This is the sum of synchronous wall/block observations,
-      // not OS CPU accounting; see blockingClock below. Worker round-trip gaps are never included.
+      // not OS CPU accounting (high-resolution sync wall clock). Worker round-trip gaps are never included.
       totalCpuMs: totalBlockingMs,
       totalBlockingMs,
       maxBlockingSliceMs,
       maxBlockingPhase: maxBlockingSample ? maxBlockingSample.phase : 'none',
-      blockingClock: 'high_resolution_sync_wall',
-      targetSliceMs: AUTOSAVE_TARGET_SLICE_MS,
-      hardSliceMs: AUTOSAVE_HARD_SLICE_MS,
       observedTargetMet,
       observedHardLimitMet,
       blockingSamples: samples.map(({ phase, ms }) => ({ phase, ms })),
@@ -4370,61 +4365,6 @@ export const save = {
       playtimeS: Math.floor(this.state.meta.playtimeS || 0),
       slot: AUTOSAVE_SLOT,
     };
-  },
-
-  /**
-   * Exercise the exact production capture readers once while the loading shell still owns the
-   * route. The first browser invocation pays module/JIT setup that can otherwise make the first
-   * real autosave exceed its 12 ms main-thread task limit even though subsequent captures are
-   * comfortably bounded. No snapshot is retained or written, and this is deliberately refused in
-   * playable modes so performance preparation can never become a hidden in-flight hitch.
-   */
-  primeAutosaveCapture() {
-    if (!this.state || this.state.mode !== 'loading' || !this._hasPlayerEntity()) return false;
-    const plan = this._saveCapturePlan();
-    // The warm keeps every reader but owns the slice order (nothing is retained), so the one
-    // mutating reader runs inside this synchronous first slice: 'physics' exports AND
-    // re-adopts the live Rapier world (save-time canonicalization in physics.serialize) —
-    // deferred into a later wall-clock slice it raced flight start and rebuilt the world
-    // with a different body set per run, flipping the sim's downstream hash.
-    const physicsIdx = plan.findIndex(([key]) => key === 'physics');
-    if (physicsIdx > 0) plan.unshift(plan.splice(physicsIdx, 1)[0]);
-    const incrementalPlayer = this._shouldCapturePlayerIncrementally();
-    // A slice armed by restore A must never resume inside restore B's loading window
-    // (mode is 'loading' again, so the mode guard alone can't tell them apart — B's
-    // reads would capture mid-restore state under A's captured plan).
-    const restoreSeq = this._restoreSequence;
-    const runSlice = (index) => {
-      try {
-        const started = workNowMs();
-        while (index < plan.length) {
-          const [key, read] = plan[index++];
-          // The large-player path is deliberately warmed by its bounded production batches.
-          // Running the synchronous compatibility serializer here would reintroduce the same
-          // loading brick.
-          if (key === 'player' && incrementalPlayer) continue;
-          read();
-          if (workNowMs() - started >= AUTOSAVE_TARGET_SLICE_MS) break;
-        }
-      } catch (error) {
-        // Save reliability does not depend on preparation. A later real save still owns its
-        // normal error receipt and defensive fallback behavior.
-        console.warn('[save] autosave capture preparation failed', error);
-        return false;
-      }
-      if (index < plan.length) {
-        // Same macrotask cadence the autosave capture slices use: bounded reads between
-        // painted frames instead of one ~50-read monolith at the end of the restore. The warm
-        // only exists for loading mode; once flight starts, the first real autosave reads
-        // again anyway, so a stale slice simply stops. A newer restore's own prime re-arms
-        // under its own sequence — this chain belongs to the minted session only.
-        if (this.state.mode !== 'loading' || !this._hasPlayerEntity()
-            || this._restoreSequence !== restoreSeq) return true;
-        this._scheduleAutosaveWork(() => runSlice(index));
-      }
-      return true;
-    };
-    return runSlice(0);
   },
 
   _captureAutosaveSlice(job, capture) {
@@ -8139,7 +8079,6 @@ export const save = {
           }),
         });
       }
-      this.primeAutosaveCapture();
       if (finalizeLoadedGame) {
         let finalizerResult;
         try {
