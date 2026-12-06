@@ -3384,53 +3384,6 @@ export const HUD_CSS = `
     .sf-objarrow__chev, .sf-objarrow__mark { fill:CanvasText; stroke:CanvasText; }
     .sf-objarrow__mark-bloom { display:none; }
   }
-  /* ===== Short screens (max-height 480): one seat for the radar and the target readout =====
-     playtest 1325 finding 15. The dock hung from the bottom edge under a 164-208 px radar, so on a
-     390 px tall window its stack reached the verb arc's band (pivot at 56% of the height). Here the
-     dock hangs from the TOP-right instead, the radar shrinks to 132 px, and the target is a compact
-     card (name + range) directly under it: 8 + 132 + 5 + 44 = 189 px, inside the top half (195 of
-     390). When the top-right utility row (COMMS / HAIL / RADIO) has chips, the dock steps below it.
-     Touch flight keeps its own seats (mobileFlightLayouts.js), so it is excluded here. */
-  @media (max-height:480px) {
-    :root:not([data-sf-mobile-flight="1"]) #hud {
-      --sf-radar-size:132px; --sf-short-dock-w:236px; --sf-short-dock-top:calc(8px + var(--sf-safe-inset-top, 0px));
-    }
-    :root:not([data-sf-mobile-flight="1"]) #hud:has(.sf-visor-utility-row:not(:empty)) {
-      --sf-short-dock-top:calc(56px + var(--sf-safe-inset-top, 0px));
-    }
-    :root:not([data-sf-mobile-flight="1"]) #hud .sf-radar canvas { width:132px !important; height:132px !important; }
-    :root:not([data-sf-mobile-flight="1"]) #hud .sf-rightdock {
-      top:var(--sf-short-dock-top) !important; bottom:auto !important; transform-origin:100% 0 !important;
-      width:var(--sf-short-dock-w) !important; gap:5px;
-    }
-    :root:not([data-sf-mobile-flight="1"]) #hud .sf-rightdock > .sf-radar-wrap { order:-1; --sf-kit-radar-rim:8px; }
-    /* the visor chart: a 132 px plate with its Chart / Survey keys stacked at its left, not under it */
-    :root:not([data-sf-mobile-flight="1"]) body #hud .sf-radar-wrap--chart {
-      width:100% !important; flex-direction:row-reverse; align-items:flex-end; justify-content:flex-start; gap:6px;
-    }
-    :root:not([data-sf-mobile-flight="1"]) body #hud .sf-radar-wrap--chart .sf-radar {
-      width:160px !important; height:132px !important; flex:none;
-    }
-    :root:not([data-sf-mobile-flight="1"]) body #hud .sf-radar-wrap--chart .sf-flight-chart__footer {
-      flex-direction:column; align-items:stretch; justify-content:flex-end; width:auto; margin:0; gap:4px;
-    }
-    :root:not([data-sf-mobile-flight="1"]) body #hud .sf-radar-wrap--chart .sf-flight-chart__footer::before { display:none; }
-    :root:not([data-sf-mobile-flight="1"]) #hud .sf-rightdock > .sf-target:not(.sf-target--detail) {
-      max-height:44px !important; overflow:hidden !important; padding:4px 8px; gap:2px; position:relative;
-    }
-    :root:not([data-sf-mobile-flight="1"]) #hud .sf-target:not(.sf-target--detail) .sf-target__name {
-      white-space:nowrap; text-overflow:ellipsis; min-width:0;
-    }
-    /* the live "guns on you" line stays announced to screen readers, it just stops taking a row */
-    :root:not([data-sf-mobile-flight="1"]) #hud .sf-target:not(.sf-target--detail) .sf-target__engaged {
-      position:absolute !important; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); margin:0 !important;
-    }
-    :root:not([data-sf-mobile-flight="1"]) #hud .sf-target:not(.sf-target--detail) :is(.sf-target__meta, .sf-target__threat, .sf-target__intent, .sf-target__more) {
-      display:none !important;
-    }
-    /* the card the pilot opens on purpose may grow, scrolling inside its own box */
-    :root:not([data-sf-mobile-flight="1"]) #hud .sf-rightdock > .sf-target.sf-target--detail { max-height:40dvh !important; overflow-y:auto; }
-  }
   ${MOBILE_FLIGHT_LAYOUT_CSS}
   `;
 
