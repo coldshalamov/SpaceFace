@@ -293,7 +293,11 @@ export function plainWorkDetail(receipt, work) {
 // The render graph's readiness module, handed over by the game runtime once it is loaded (the title
 // chunk imports no render code, so the presenter cannot import it statically). Presenters read it lazily.
 let installedReadiness = null;
-export function installLoadingReadiness(mod) { installedReadiness = mod || null; }
+const readinessWaiters = new Set();
+export function installLoadingReadiness(mod) {
+  installedReadiness = mod || null;
+  for (const wake of Array.from(readinessWaiters)) { try { wake(); } catch (_) { /* a presenter's own problem */ } }
+}
 
 export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600, stall = {} } = {}) {
   if (!document || !bus || typeof bus.on !== 'function') return NOOP;
@@ -779,17 +783,12 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   let stallStageSignature = '';
   const unsubscribeStallWork = observeBootWork(() => { stallProgressSeq += 1; });
   // The readiness module (the render graph's gate registry, gauge and stall detector) is NOT a static
-  // import: the title chunk imports no render code. It is absent at the title and loaded before any
-  // load can stall (the stall watch asks for it on start; hard gates only exist once the renderer,
-  // which imports it, has run, so a null here means "no gates", never "unknown").
+  // import: the title chunk imports no render code. The game runtime installs it
+  // (installLoadingReadiness) once the render graph has loaded. Until then there are no hard gates
+  // (the renderer registers them, and it imports that module), so null means "no gates", and a stall
+  // watch that was asked for starts the moment the module arrives.
   let readiness = null;
-  let readinessLoad = null;
   const takeInstalledReadiness = () => { if (!readiness && installedReadiness) readiness = installedReadiness; return readiness; };
-  const loadReadiness = () => {
-    if (takeInstalledReadiness()) return Promise.resolve(readiness);
-    readinessLoad = readinessLoad || import('../render/pipelineReadiness.js').then((mod) => { readiness = mod; return mod; });
-    return readinessLoad;
-  };
   const stallProgressMark = () => {
     const render = state?.render;
     let pending = null;
@@ -819,14 +818,16 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     start() {
       stallWanted = true;
       if (realStallWatch) { realStallWatch.start(); return; }
-      if (takeInstalledReadiness()) { buildStallWatch(readiness); realStallWatch?.start(); return; }
-      loadReadiness().then((mod) => {
-        buildStallWatch(mod);
-        if (stallWanted && realStallWatch) realStallWatch.start();
-      }).catch(() => { /* no readiness module: no stall detector, the load itself reports */ });
+      if (takeInstalledReadiness()) { buildStallWatch(readiness); realStallWatch?.start(); }
     },
     stop() { stallWanted = false; realStallWatch?.stop(); },
   };
+  const onReadinessInstalled = () => {
+    if (disposed || !stallWanted || realStallWatch || !takeInstalledReadiness()) return;
+    buildStallWatch(readiness);
+    realStallWatch?.start();
+  };
+  readinessWaiters.add(onReadinessInstalled);
   // The one door to the existing "Startup could not finish" screen from inside the presenter: the
   // Continue launch's own `fail` path when it owns the launch, `game:startFailed` otherwise. Never both.
   function raiseLoadFailure(code, stage, message) {
@@ -1449,7 +1450,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     releaseHoldNow();
     if (disposed) return;
     for (const unsub of unsubs) if (typeof unsub === 'function') unsub();
-    unsubscribePaint(); unsubscribeWork(); unsubscribeStallWork(); stallWatch.stop(); foregroundGauge?.dispose(); cancelRevealWait(); clearWork();
+    unsubscribePaint(); unsubscribeWork(); unsubscribeStallWork(); stallWatch.stop(); readinessWaiters.delete(onReadinessInstalled); foregroundGauge?.dispose(); cancelRevealWait(); clearWork();
     if (hideTimer !== null) clearTimeout(hideTimer);
     hideTimer = null; detachPointer(); removeFailurePane(); (terminalArt || NO_ART).destroy();
     try { if (flightCard && flightCard.parentNode) flightCard.parentNode.removeChild(flightCard); } catch (_) { /* overlay owns the card */ }

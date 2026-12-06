@@ -46,13 +46,14 @@ import { onUiFrame } from './ui/uiFrameClock.js';
 import { canvasDrainAllowed, canvasTextureStorePending, drainStep as drainCanvasTextureStep, setCanvasTextureQueuedListener } from './render/canvasTextureStore.js';
 import { getTitleDwellRunner, setTitleHandOverSink } from './core/titleDwellRunner.js';
 import { registerHardAdmissionGate } from './render/pipelineReadiness.js';
+import * as pipelineReadiness from './render/pipelineReadiness.js';
 import { createCanvasDrainLane, createParkedJobLane, createTaskIntakeLane } from './render/titleDwellLanes.js';
 import { setBackgroundIntake } from './render/compilePresentSlice.js';
 import { setStarPrepIntake } from './render/spaceBackground.js';
 import { setFloorMarksIdleIntake } from './render/floorMarks.js';
 import { setHiddenBacklogIntake } from './ui/orrery/typeGovernor.js';
 import { ensureStylesheet as ensureStationStylesheet } from './ui/station/stationStyles.js';
-import { createLoadingPresenter, systemsOnlineDetail } from './ui/loadingPresenter.js';
+import { createLoadingPresenter, installLoadingReadiness, systemsOnlineDetail } from './ui/loadingPresenter.js';
 import { mountStartupReportControl } from './ui/startupReportControl.js';
 import { registerToastAction } from './ui/toastAction.js';
 import { installSlowFrameOffer, SLOW_OFFER_ACTION_ID } from './render/slowFrameOffer.js';
@@ -88,8 +89,11 @@ const SF_DEBUG = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)
 // diagnostics report read it; null until then (a failure before the state exists still reports).
 let diagnosticsState = null;
 
-async function boot() {
+async function boot(handoff = null) {
   bootMark('main-boot-begin');
+  // The title chunk imports no render code, so the loading presenter reads its readiness module
+  // (gates, stall watch) from here, where the render graph is already loaded.
+  installLoadingReadiness(pipelineReadiness);
   installGlobalErrorBoundary();
   try {
     const modelTruthCensusUrl = runtimeAssetUrl('src/data/modelTruthCensus.json', import.meta.url);
@@ -1861,4 +1865,8 @@ async function sha256Hex(text) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-boot();
+// The title chunk (src/ui/titleEntry.js) owns the first seconds and calls bootGameRuntime(handoff)
+// once the game graph has streamed in. Anything else that loads this file (tests, tools, the
+// in-process dev route) boots it directly.
+export function bootGameRuntime(handoff) { return boot(handoff); }
+if (!globalThis.__SF_TITLE_HANDOFF__) boot();
