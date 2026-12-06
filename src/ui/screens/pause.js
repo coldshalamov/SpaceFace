@@ -25,9 +25,9 @@ import { focusFirstControl, trapOverlayTab } from '../overlayFocusTrap.js';
 import { escapeHtml } from '../comms.js';
 import { canQuit, requestQuit } from '../quitGame.js';
 import { laneSetMode } from '../../core/simLaneCommands.js';
-import { IS_DEV } from '../../core/devMode.js';
+import { SF_DEV, devSurfacesOpen } from '../../core/devMode.js';
 import { CREDITS } from '../../data/credits.js';
-import { leftoverVersionLabel, leftoverVersionDisplay, paintLeftoverVersion, titleLabOpen } from './mainMenu.js';
+import { leftoverVersionLabel, leftoverVersionDisplay, paintLeftoverVersion } from './mainMenu.js';
 import { el, words, settle, cue, bindFocusLadder } from '../kit/index.js';
 import { createArcRail } from '../orrery/arcRail.js';
 import { postTaskAtBackgroundPriorityBounded } from '../../core/backgroundPost.js';
@@ -1263,11 +1263,12 @@ export const pauseScreen = {
       nav(ctx, 'pushScreen', 'codex');
       if (ctx.bus && typeof ctx.bus.emit === 'function') ctx.bus.emit('ui:endingArchiveOpen');
     }, { group: 'Reference', bank: true, icon: 'ledger' });
-    // DEV ONLY — Sandbox testing harness (grant weapon now, spawn enemy now, etc.). IS_DEV-gated so
-    // it never appears in packaged builds. Same screen as the main-menu Sandbox button.
+    // DEV ONLY — Sandbox testing harness (grant weapon now, spawn enemy now, etc.). Never appears
+    // in packaged builds. Same screen as the main-menu Sandbox button.
     // TITLE-02: practice and test modes (Physics challenges, Circuits, Sandbox) are not on a player's
-    // pause menu; the dev switch (?titleLab=1) that shows them on the title shows them here.
-    const labOpen = titleLabOpen();
+    // pause menu; the one dev predicate (devSurfacesOpen, devMode.js — the same ?titleLab=1 ask that
+    // shows them on the title) shows them here, and SF_DEV keeps the rows out of a player build.
+    const labOpen = SF_DEV && devSurfacesOpen();
     if (labOpen && !inRun) mk('Physics challenges', () => nav(ctx, 'pushScreen', 'physicsVenues'), { group: 'Play', bank: true, icon: 'utility' });
     // MOB-02: the phone flight HUD dropped its "View & circuits" chip; the board (routes, best times, chase/overhead)
     // is reached from here instead, so the phone loses no verb.

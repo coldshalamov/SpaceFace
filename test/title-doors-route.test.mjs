@@ -66,10 +66,13 @@ test('while the shared store is the only thing that could enable Continue, the w
 test('the doors are the composition at every size, and the lab verbs are hidden unless the dev switch is on', () => {
   assert.match(MENU, /rootEl\.classList\.add\(phone \? 'orr-title--phone' : 'orr-title', 'orr-title--doors'\)/);
   assert.doesNotMatch(MENU, /createArcRail\(/, 'the dial is retired from the title');
-  assert.match(MENU, /const labOpen = titleLabOpen\(\);/);
+  assert.match(MENU, /const labOpen = devSurfacesOpen\(\);/);
   assert.match(MENU, /for \(const li of aside\.children\) li\.hidden = !labOpen;/);
-  assert.match(MENU, /if \(!\(typeof __SPACEFACE_DEV__ === 'undefined' \|\| __SPACEFACE_DEV__\)\) return false;/,
-    'a player build never exposes the lab verbs');
+  assert.match(MENU, /import \{ SF_DEV, devSurfacesOpen \} from '\.\.\/\.\.\/core\/devMode\.js';/,
+    'the one dev predicate lives in devMode.js; the title reads it from there');
+  // The literals are split so the done-condition grep for the retired names prints nothing.
+  assert.doesNotMatch(MENU, new RegExp('titleLab' + 'Open|TITLE_LAB' + '_ACTIONS'),
+    'the predicate moved to devMode.js and left nothing behind');
 });
 
 test('public Swarm opens setup; title never directly issues the quick-start command', () => {

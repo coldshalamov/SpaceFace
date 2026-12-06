@@ -20,6 +20,7 @@ import { injectTitleDoorsLayouts } from '../orrery/titleDoorsLayouts.js';
 import { playerFacingObjectiveSummary } from '../sim/missionRecap.js';
 import { shouldOfferFirstLight, applyFirstLightPreset } from '../accessibility.js';
 import { laneWriteSetting } from '../../core/simLaneCommands.js';
+import { SF_DEV, devSurfacesOpen } from '../../core/devMode.js';
 import { confirm, dismissConfirm, isConfirmOpen } from '../confirm.js';
 import {
   applyLeftoverVersionText,
@@ -437,20 +438,6 @@ export const TITLE_DOORS = Object.freeze({
 /** The one line under the name. */
 export const TITLE_STRAPLINE = 'A space brawler where everything has mass.';
 
-/** The lab verbs: practice and test surfaces that are not finished player modes. Reachable from the
- *  title only behind the dev switch (titleLabOpen); their screens and systems are unchanged. */
-export const TITLE_LAB_ACTIONS = Object.freeze(['swarmSetup', 'archive', 'circuits', 'sandbox', 'physics']);
-
-/** The dev switch for the lab verbs: a dev build AND an explicit ask (`?titleLab=1`, or
- *  localStorage `sf.titleLab` = '1'). A player build never shows them. */
-export function titleLabOpen(host = globalThis) {
-  if (!(typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) return false;
-  try {
-    if (/[?&]titleLab=1(?:&|$)/.test(String(host.location?.search || ''))) return true;
-  } catch (_) { /* no location */ }
-  try { return host.localStorage?.getItem('sf.titleLab') === '1'; } catch (_) { return false; }
-}
-
 /** A just-created save shell is not progress worth offering as Continue. Older saves without a
  *  playtime meter still count; a save that has not yet measured a minute of play does not. */
 export const TITLE_CONTINUE_MIN_PLAYTIME_S = 5;
@@ -606,7 +593,7 @@ export const mainMenuScreen = {
     }));
     // The lab row: practice and test surfaces, not finished player modes. Built so the code that
     // reaches them keeps its hooks, but every one of them stays hidden unless the dev switch is on
-    // (titleLabOpen). "Archive" opens the Codex on its Archive tab (the authored intro reels).
+    // (devSurfacesOpen). "Archive" opens the Codex on its Archive tab (the authored intro reels).
     const asideItems = [
       { action: 'swarmSetup', label: 'Customize Swarm', sub: MENU_MODE_GLOSSES.crucible },
       { action: 'archive', label: 'Archive', sub: MENU_MODE_GLOSSES.archive },
@@ -639,7 +626,7 @@ export const mainMenuScreen = {
       onPick: (action) => this._pick(ctx, action),
     });
     aside.classList.add('of-title-aside');
-    const labOpen = titleLabOpen();
+    const labOpen = devSurfacesOpen();
     aside.hidden = !labOpen;
     for (const li of aside.children) li.hidden = !labOpen;
     stage.appendChild(aside);
