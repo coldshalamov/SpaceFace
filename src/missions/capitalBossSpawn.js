@@ -28,6 +28,7 @@ export function stampCapitalHullStats(spec, actor) {
   if (Number.isFinite(actor.radius)) spec.radius = actor.radius;
   if (Number.isFinite(actor.maxSpeed)) spec.maxSpeed = actor.maxSpeed;
   if (actor.shipClass) spec.data.shipClass = actor.shipClass;
+  if (actor.bodyId) spec.data.capitalBodyId = actor.bodyId;
   return spec;
 }
 /** Call INSIDE _spawnCapitalBossTargets, before helpers.spawnEntity(spec). Mutates a NEW spec, not GameState. */

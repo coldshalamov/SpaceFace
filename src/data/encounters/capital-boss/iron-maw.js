@@ -63,7 +63,7 @@ export const IRON_MAW = freezeDeep({
   },
   subsystemRoles: SUBSYSTEM_ROLES,
   actors: [hullActor({ label: 'IRON MAW', archetype: 'bruiser_brawler', hull: 680,
-    mass: 420, radius: 28, speed: 54, doctrine: 'capital_broadside' }), ballast('KEEL BALLAST', 180)],
+    mass: 420, radius: 28, speed: 54, doctrine: 'capital_broadside', bodyId: 'iron_maw' }), ballast('KEEL BALLAST', 180)],
   plates: [
     { id: 'rudder_plate', label: 'rudder plate', anchor: { x: -0.58, z: 0 }, radius: 8, mass: 80,
       holdTension: 0.75, covers: 'subsystem_drive', shedOnAct: 0 },

@@ -5,6 +5,7 @@
 import { ENEMY_TYPES } from '../data/enemies.js';
 import { SHIPS } from '../data/ships.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
+import { isIronMawEntity } from '../data/ironMawIdentity.js';
 import { isThrownMassTag } from '../combat/killCausality.js';
 import { getMotionReduced } from './accessibility.js';
 import { requestUiFrame } from './uiFrameClock.js';
@@ -169,7 +170,7 @@ function ironMawDeathLine(payload, state) {
     ? state.entities.get(payload && payload.id) : null;
   const data = entity && entity.data;
   if (!data) return null;
-  return data.lootTableId === 'dreadnought_boss' || data.capitalBossEncounterId === IRON_MAW.id
+  return data.lootTableId === 'dreadnought_boss' || isIronMawEntity(entity)
     ? IRON_MAW.swarmMouth.death.killFeedLine : null;
 }
 

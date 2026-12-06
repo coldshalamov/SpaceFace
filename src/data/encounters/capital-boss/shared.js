@@ -27,10 +27,11 @@ export function beat(spec) {
     expose: null, ...spec,
   };
 }
-export function hullActor({ label, archetype, hull, mass, radius, speed, doctrine }) {
+export function hullActor({ label, archetype, hull, mass, radius, speed, doctrine, bodyId }) {
   return { role: 'capital_hull', kind: 'ship', count: 1, hostile: true, scanLabel: label,
     archetype, hull, shield: 0, armor: 0, mass, radius, maxSpeed: speed,
-    shipClass: 'capital', combatDoctrineId: doctrine, tetherable: true };
+    shipClass: 'capital', combatDoctrineId: doctrine, tetherable: true,
+    ...(bodyId ? { bodyId } : {}) };
 }
 export function ballast(label, mass, radius = 12) {
   return { role: 'throw_mass', kind: 'asteroid', count: 3, scanLabel: label,
