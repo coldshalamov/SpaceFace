@@ -694,10 +694,7 @@ import {
   createVeilReadiness,
   pendingHardAdmissionGates,
   recordOpeningCookStep,
-  createProgressDeadline,
-  renderWorkProgressMark,
 } from './pipelineReadiness.js';
-import { flightStockReserveBudgetMs, openingGateBudgetMs } from './startupPacing.js';
 import {
   adventureJumpDeferredStockReady,
   adventureOpeningControlWindowHoldsStreaming,
@@ -1306,7 +1303,7 @@ const OPENING_LATE_ADMISSION_EXEMPTIONS = Object.freeze([]);
 // flight. On runners without KHR_parallel_shader_compile those stages are fire-and-forget, so the
 // first presented flight frame can race ahead of them and link/upload inside the visible pass;
 // the pre-submit gate counts unsettled handles and keeps that frame behind the shell until the
-// recorded admission chain lands (bounded by OPENING_PICTURE_HOLD_FAILSAFE_MS).
+// recorded admission chain lands (no clock bounds it: a dead chain is the load stall watch's business).
 const OPENING_ADMISSION_HANDLE_KEYS = Object.freeze([
   'pipelinePrecompileReady',
   'exactPipelineWarmupReady',
@@ -1430,7 +1427,6 @@ const CACHE_LEASE_MAX_IDLE_MS = 30_000;
 const CACHE_LEASE_MAX_BYTES = 128 * 1024 * 1024;
 // The opening first-picture hold is a startup latch measured in frames, not seconds. If the paint
 // latch has not ended it after this long, the paint callback is never coming; resume streaming.
-const OPENING_PICTURE_HOLD_FAILSAFE_MS = 15000;
 // The first-playable release runs on the browser task after a complete world draw. Re-arm if
 // that task is lost or delayed this long, as during a lifecycle transition.
 const FIRST_PLAYABLE_PAINT_REARM_MS = 2000;
@@ -9989,7 +9985,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._pendingPostOpeningSector = null;
   owner._openingEnvFrozen = false;
   owner._openingFirstPicturePrepared = false;
-  owner._openingPictureHoldSinceMs = null;
   clearFirstPlayablePaintSchedule(owner);
   owner._firstPlayablePaintRearms = 0;
   owner._meshReconcileDirty = false;
@@ -14946,8 +14941,8 @@ export const render = {
       state.render.firstPlayableOpeningProgramKeys = producerCensus.openingProgramKeys;
       state.render.firstPlayableResourceIdentitySets = producerCensus.resourceIdentitySets;
     };
-    state.render.prepareOpeningFirstPicture = (timeoutMs, options) => (
-      this.prepareOpeningFirstPicture(timeoutMs, options)
+    state.render.prepareOpeningFirstPicture = (options) => (
+      this.prepareOpeningFirstPicture(options)
     );
     state.render.prepareFoundryNextWave = () => this._warmFoundryNextWave();
     state.render.foundryFlightStockClaimed = (entity, key) => this._noteFoundryFlightStockClaim(entity, key);
@@ -15650,7 +15645,6 @@ export const render = {
         const exactAdmission = await prepareMobileOpeningFirstPicture(state.render, {
           state,
           strict: true,
-          timeoutMs: openingGateBudgetMs(),
           yieldToMain: yieldToBrowser,
           isActive: () => !recookStale(),
         });
@@ -15757,22 +15751,12 @@ export const render = {
             ? collectFirstFlightEffectRoots(scene).filter(root => root.name === 'SF_ArcadeStructuralFx')
             : [];
           const actorIds = new Set(firstFlightActors.map((entity) => entity.id));
-          // Slow GL (software rasterisers, CPU-starved CI) can spend the whole base budget in the
-          // actor's authored upgrade + strict pipeline compile while still linking programs. The
-          // base deadline is unchanged; it only slides while measurable work advances (capped at
-          // one more base budget), so a wedged admission still fails at its base deadline.
-          let actorSteps = 0;
-          const actorBudget = createProgressDeadline(openingGateBudgetMs(), {
-            startedAt: exactStarted,
-            now: () => performance.now(),
-            progress: () => actorSteps + renderWorkProgressMark(state.render),
-          });
+          // Slow GL (software rasterisers, CPU-starved CI) can spend a long time in the actor's
+          // authored upgrade + strict pipeline compile while still linking programs. There is no
+          // actor deadline: each step awaits its own promise, and a wedged admission is the load
+          // stall watch's business.
           const assertExactActive = () => {
             if (!exactActive || recookStale()) throw new Error('opening first-flight actor admission superseded');
-            actorSteps += 1;
-            if (!actorBudget.check()) {
-              throw new Error('opening first-flight actor admission timed out');
-            }
           };
           const driveActors = async (steps) => {
             try {
@@ -15809,17 +15793,6 @@ export const render = {
                 await driveActors(this._drainMeshBuildQueueSteps(1));
               }
             }
-            let actorTimer;
-            const actorDeadline = new Promise((_, reject) => {
-              const arm = () => {
-                actorTimer = setTimeout(() => {
-                  if (actorBudget.check()) { arm(); return; }
-                  exactActive = false;
-                  reject(new Error('opening first-flight actor admission timed out'));
-                }, Math.max(1, actorBudget.remainingMs()));
-              };
-              arm();
-            });
             let playerPlasmaWarm = null;
             try {
               for (const entity of firstFlightActors) {
@@ -15838,11 +15811,11 @@ export const render = {
                   admissionVisible: true,
                   ...(exactLife ? { isResidencyOwnerActive: isActive } : {}),
                 });
-                let requestResult = await Promise.race([request(), actorDeadline]);
+                let requestResult = await request();
                 if (exactLife && isActive() && authoredReadmissionStatus(root.userData.authoredAssetState)) {
                   await yieldToBrowser();
                   assertExactActive();
-                  if (isActive()) requestResult = await Promise.race([request(), actorDeadline]);
+                  if (isActive()) requestResult = await request();
                 }
                 assertExactActive();
                 if (!lifeIsCurrent()) continue;
@@ -15851,10 +15824,10 @@ export const render = {
                   throw new Error(`opening first-flight authored actor ${entity.id} (${entity.type}) is unavailable`
                     + ` [${root?.userData?.authoredAssetState || 'no-root'}, ${requestResult?.status || 'no-verdict'}]`);
                 }
-                await Promise.race([admitSubjectPipelines(root, {
+                await admitSubjectPipelines(root, {
                   openingRequired: true, strict: true, urgent: true,
                   isActive,
-                }), actorDeadline]);
+                });
                 assertExactActive();
                 if (exactLife && (!isActive()
                     || (root.userData.authoredAssetState === 'authored-prepared'
@@ -15864,10 +15837,10 @@ export const render = {
               }
               for (const root of immediatePoolRoots) {
                 assertExactActive();
-                await Promise.race([admitSubjectPipelines(root, {
+                await admitSubjectPipelines(root, {
                   openingRequired: true, strict: true, urgent: true,
                   isActive: () => exactActive && !recookStale() && root.parent === scene,
-                }), actorDeadline]);
+                });
                 assertExactActive();
               }
               if (typeof warmPlayerPlasma === 'function') {
@@ -15881,26 +15854,20 @@ export const render = {
                   }
                   // Prepare the same player ribbon/forge/throat that first thrust will draw,
                   // including the forge's two face programs, before sealing the first picture.
-                  await Promise.race([admitSubjectPipelines(root, {
+                  await admitSubjectPipelines(root, {
                     openingRequired: true, strict: true, urgent: true,
                     isActive: () => exactActive && !recookStale() && root.parent === scene
                       && playerPlasmaWarm.isActive(),
-                  }), actorDeadline]);
+                  });
                   assertExactActive();
                 }
               }
             } finally {
-              try { playerPlasmaWarm?.releaseWarmSamples?.(); }
-              finally { clearTimeout(actorTimer); }
+              try { playerPlasmaWarm?.releaseWarmSamples?.(); } catch (_) { /* release is best-effort */ }
             }
           }
-          // Actor admission may already be on a residual progress-deadline crumb when this
-          // seal begins (CI software GL often spends most of the actor window on plasma/actors).
-          // Retain at least the same openingGateBudgetMs() picture window the cook barrier uses
-          // instead of starving prepareOpeningFirstPicture into a ~1s cohort timeout.
           const admitted = await prepareMobileOpeningFirstPicture(state.render, {
             state, strict: true,
-            timeoutMs: Math.max(openingGateBudgetMs(), Math.max(1, actorBudget.remainingMs())),
             yieldToMain: yieldToBrowser,
             isActive: () => exactActive && !recookStale(),
           });
@@ -16052,7 +16019,7 @@ export const render = {
                       && !holdExempt(entity)) continue;
                   immediateEntities.push(entity);
                 }
-                if (immediateEntities.length > 0 && actorBudget.check() && !recookStale()) {
+                if (immediateEntities.length > 0 && !recookStale()) {
                   // Optional lane: a window spent by the required lanes must degrade
                   // to the ordinary first-flight queue, not fail the opening.
                   try {
@@ -16073,7 +16040,7 @@ export const render = {
                     ...deferredTail.filter((id) => !immediateIds.has(id)));
                   while (this._meshBuildQueueHead < this._meshBuildQueue.length
                       && immediateIds.has(this._meshBuildQueue[this._meshBuildQueueHead])
-                      && actorBudget.check() && !recookStale()) {
+                      && !recookStale()) {
                     const builtId = this._meshBuildQueue[this._meshBuildQueueHead];
                     const drainSteps = this._drainMeshBuildQueueSteps(1);
                     const headBefore = this._meshBuildQueueHead;
@@ -16086,7 +16053,7 @@ export const render = {
                     if (builtRoot) firstFlightBuiltRoots.push({ id: builtId, root: builtRoot });
                   }
                   } catch (enqueueError) {
-                    if (actorBudget.check() && !recookStale()) throw enqueueError;
+                    if (!recookStale()) throw enqueueError;
                   }
                 }
               }
@@ -16112,7 +16079,7 @@ export const render = {
               // linking inside a presented pass. Both sides ride the same latch:
               // new mints stay useful while the first-frame hold is still covering
               // the queue, and compiles settle through it too.
-              const optionalWarmActive = () => !recookStale() && actorBudget.check()
+              const optionalWarmActive = () => !recookStale()
                 && (state.mode === 'loading'
                   || !Number.isFinite(state.render && state.render.firstPlayableFrameAt));
               const optionalWarmSettle = () => !recookStale() && (state.mode === 'loading'
@@ -16558,14 +16525,13 @@ export const render = {
       // PQ-210.02 — the open route deserves the same room: widened cook coverage means more
       // entities finish behind the shell, and the 20 s envelope left the buffer census,
       // upgrade compose, and post-opening pipeline waits timing out into presented flight.
-      // The cap is a fail-open ceiling, not a target — a fast host still exits early.
-      const PREPARE_BUDGET_MS = survivalRunHoldsArena(state) ? openingGateBudgetMs(60000) : 20000;
-      const remainingMs = () => Math.max(400, PREPARE_BUDGET_MS - (prepareNow() - prepareStarted));
+      // There is no whole-cook budget any more: each step below awaits its own promise (some keep
+      // their own per-step slice), and a wedged cook is the load stall watch's business.
       let meshBuildDrains = 0;
       const drainMeshBuildsBehindShell = async (deadlineMs = 8000) => {
         const step = `live.meshBuilds${++meshBuildDrains}`;
         const started = prepareNow();
-        const cap = Math.min(deadlineMs, remainingMs());
+        const cap = deadlineMs;
         const queued = this._meshBuildQueue.length - this._meshBuildQueueHead;
         // Counted for the loading shell's detail line: a multi-second drain reads as real
         // "n of m" progress instead of a parked stage (DEMO-LOAD-1). Presentation-only.
@@ -16656,11 +16622,10 @@ export const render = {
         ]) {
           while (lane?.transitioning) {
             if (cookStale()) return cookSuperseded;
-            // Fail open like every other bounded step of this cook: a plate that has not decoded inside the
-            // budget (slow network on the hosted build) finishes uploading in flight, as it always did; throwing
-            // here would abandon the census, touch, compile and admission steps after it.
-            if (prepareNow() - prepareStarted >= PREPARE_BUDGET_MS
-              || prepareNow() - skyStarted >= SKY_UPLOAD_STEP_BUDGET_MS) { skyTimedOut = true; break; }
+            // A plate that has not decoded inside its own step budget (slow network on the hosted build)
+            // finishes uploading in flight, as it always did; throwing here would abandon the census,
+            // touch, compile and admission steps after it.
+            if (prepareNow() - skyStarted >= SKY_UPLOAD_STEP_BUDGET_MS) { skyTimedOut = true; break; }
             await yieldLiveSectorGpu();
             if (cookStale()) return cookSuperseded;
             if (lane.pump({ beforeFlight: true })) adopt();
@@ -16818,7 +16783,7 @@ export const render = {
         ? Promise.resolve({ skipped: true, settled: true, reason: 'session-recook-visuals-already-ready' })
         : waitForOpeningCompositionSettled(state, {
           stale: cookStale,
-          timeoutMs: Math.min(loadPolicy.compositionSettleMs, remainingMs()),
+          timeoutMs: loadPolicy.compositionSettleMs,
           yieldToMain: yieldAndFlushLiveSectorGpu,
           renderer,
           scene,
@@ -16828,7 +16793,7 @@ export const render = {
         ? Promise.resolve({ skipped: true, reason: 'session-recook-hold-leftover-fx' })
         : waitForAuthoredUpgradeQueueIdle(scene, {
           stale: cookStale,
-          timeoutMs: Math.min(loadPolicy.compositionSettleMs, remainingMs()),
+          timeoutMs: loadPolicy.compositionSettleMs,
           yieldToMain: yieldAndFlushLiveSectorGpu,
         });
       // Both siblings can reject before their turn to be awaited, or after this
@@ -16896,7 +16861,7 @@ export const render = {
         const drain = (async () => {
           try {
             pending = await state.render.drainPendingPipelineAdmissions({
-              timeoutMs: Math.min(4000, remainingMs()),
+              timeoutMs: 4000,
               stale: cookStale,
             });
           } catch (error) {
@@ -17483,12 +17448,9 @@ export const render = {
       // Survival's widened cook enqueues the whole arena, not just the opening table — the
       // 8 s default can leave a backlog that drains as in-flight builds + links, and a spent
       // remainingMs() would skip the drain entirely, pushing boundary builds into the first
-      // flight seconds. Give a live run a real floor; the shared PREPARE_BUDGET_MS cap still
-      // bounds the steps around it.
+      // flight seconds. A live run gets a real floor.
       if (cookStale()) return cookSuperseded;
-      await drainMeshBuildsBehindShell(survivalRunHoldsArena(state)
-        ? Math.max(30000, remainingMs())
-        : 8000);
+      await drainMeshBuildsBehindShell(survivalRunHoldsArena(state) ? 60000 : 8000);
       if (cookStale()) return cookSuperseded;
       liveStepStarted = prepareNow();
       // Routine telemetry, not a defect: every New Game cooks the first-flight set behind the
@@ -17515,7 +17477,7 @@ export const render = {
         const barrierStarted = prepareNow();
         const barrierIsActive = () => !cookStale();
         let barrierDeadlineOpen = true;
-        const barrierDeadline = prepareNow() + Math.min(20000, remainingMs());
+        const barrierDeadline = prepareNow() + 20000;
         const barrierTimedIsActive = () => barrierDeadlineOpen && !cookStale();
         try {
           // Authored bodies still awaiting admission (floor pads, arena debris, a
@@ -17532,7 +17494,7 @@ export const render = {
           }
           const barrierIdlePromise = waitForAuthoredUpgradeQueueIdle(scene, {
             stale: cookStale,
-            timeoutMs: Math.min(15000, remainingMs()),
+            timeoutMs: 15000,
             yieldToMain: yieldAndFlushLiveSectorGpu,
           });
           barrierIdlePromise.catch(() => {});
@@ -17813,7 +17775,6 @@ export const render = {
           // path: publish seal → plan capture → submission drain → residency.
           const admitted = await prepareMobileOpeningFirstPicture(state.render, {
             state, strict: true,
-            timeoutMs: Math.max(openingGateBudgetMs(), Math.min(20000, remainingMs())),
             yieldToMain: yieldAndFlushLiveSectorGpu,
             isActive: barrierIsActive,
           });
@@ -17865,7 +17826,7 @@ export const render = {
           // warm adds bounded decode + compile + shadow-depth stages on top, and truncating
           // them is what drains program links into the round. 120 s stays far under the
           // 360 s outer gate and every inner step is still individually capped.
-          deadlineMs: survivalRunHoldsArena(state) ? 120000 : Math.min(20000, remainingMs()),
+          deadlineMs: survivalRunHoldsArena(state) ? 120000 : 20000,
         });
       if (cookStale()) return cookSuperseded;
       recordOpeningCookStep(state.render, 'live.cook', liveStepStarted, recook ? 'skipped' : 'resolved');
@@ -17879,7 +17840,7 @@ export const render = {
         ? { skipped: true, reason: 'session-recook-hold-leftover-fx' }
         : await waitForAuthoredUpgradeQueueIdle(scene, {
           stale: cookStale,
-          timeoutMs: Math.min(8000, remainingMs()),
+          timeoutMs: 8000,
           yieldToMain: yieldAndFlushLiveSectorGpu,
         });
       if (cookStale()) return cookSuperseded;
@@ -17947,7 +17908,7 @@ export const render = {
             }
           }
         }
-        if (staleSubjects.length > 0 && prepareNow() - prepareStarted < PREPARE_BUDGET_MS) {
+        if (staleSubjects.length > 0) {
           // Lit pool materials key on the shadow map state; arm it for the admit window so a
           // still-shadowless loading frame cannot bake a variant the first presented frame
           // would have to re-link.
@@ -17962,7 +17923,7 @@ export const render = {
               ? await mintTouchDrawableSession(scene) : null;
             if (cookStale()) return cookSuperseded;
             materialSettle = await admitOpeningUnitsAcrossSlices({
-              deadlineMs: Math.min(6000, remainingMs()),
+              deadlineMs: 6000,
               units: uniqueAdmissionUnits(staleSubjects),
               renderer,
               beginReadinessBatch: () => beginScenePipelineReadinessBatch(renderer),
@@ -18047,14 +18008,9 @@ export const render = {
         let firstPictureError = null;
         if (ownsFirstPictureBarrier) {
           try {
-            // The broad cook's 20s work budget is not the exact picture's deadline. Its residual
-            // may already be the 400ms floor when this required barrier begins; retain the same
-            // 20s picture window used by the public launch owner instead of starving this handover.
-            // Both remain bounded by the existing outer current-sector admission envelope.
+            // The exact picture has no deadline of its own: it ends when it is ready or the launch fails.
             if (cookStale()) return cookSuperseded;
-            await this.prepareOpeningFirstPicture(survivalRunHoldsArena(state)
-              ? Math.max(30000, remainingMs())
-              : openingGateBudgetMs(), { isActive: () => !cookStale() });
+            await this.prepareOpeningFirstPicture({ isActive: () => !cookStale() });
             if (cookStale()) return cookSuperseded;
             // This picture seeds derived pools for the cook; required runway actors can still
             // be decoding outside its visible wait set. Keep their commits open until the full
@@ -18072,8 +18028,8 @@ export const render = {
         if (this._rosterPrewarmPending && this._rosterPrewarmPending.size > 0) {
           const prewarmStarted = prepareNow();
           // The survival cohort includes the ~140-file part/place/archetype catalog, and the
-          // earlier cook steps can spend the whole PREPARE_BUDGET_MS window before this wait
-          // runs — clipping to remainingMs() then released the shell after ~3 s while holders
+          // earlier cook steps can spend a long time before this wait
+          // runs — a clipped settle released the shell after ~3 s while holders
           // were still attaching, so their links/uploads landed inside the fight. The settle
           // gets an absolute cap instead: the outer gpu-resources wait tolerates the overrun,
           // and the post-opening sweep + whole-scene census below still run after it to cover
@@ -18189,7 +18145,7 @@ export const render = {
           // 'compiling-pipelines', and its off-frame compiles landed inside the round (+78 s
           // wr:/st:/place cluster). 60 s floor, 90 s cap; the outer gpu-resources gate has the
           // headroom and every step after this one stays individually bounded.
-          const drainDeadline = drainStarted + Math.min(90000, Math.max(60000, remainingMs()));
+          const drainDeadline = drainStarted + 90000;
           let drainResult = null;
           let drainOutcome = 'resolved';
           for (;;) {
@@ -18661,8 +18617,7 @@ export const render = {
         // outstanding work; otherwise the settle releases while their subtrees still hold
         // never-compiled materials. Bounded: past the loads wait cap the loop proceeds anyway
         // and the never-linked sweep below compiles whatever has attached by then.
-        const loadsWaitDeadline = settleStarted
-          + Math.min(25000, Math.max(5000, remainingMs() / 4));
+        const loadsWaitDeadline = settleStarted + 25000;
         let pendingLoadNames = null;
         // One _meshes walk per settle iteration serves both jobs — kick rows still
         // awaiting authored admission AND count pending direct loads. Two separate
@@ -18713,7 +18668,7 @@ export const render = {
           if (names && names.length > 0) pendingLoadNames = names;
           return pending;
         };
-        const settleDeadline = settleStarted + Math.min(120000, Math.max(60000, remainingMs()));
+        const settleDeadline = settleStarted + 120000;
         let settleResult = null;
         let settleOutcome = 'resolved';
         let neverLinkedSweeps = 0;
@@ -18958,7 +18913,7 @@ export const render = {
       if (!recook && !survivalRunHoldsArena(state) && finalOpening?.settled === true) {
         if (cookStale()) return cookSuperseded;
         const pictureSealStarted = prepareNow();
-        await this.prepareOpeningFirstPicture(openingGateBudgetMs(), { isActive: () => !cookStale() });
+        await this.prepareOpeningFirstPicture({ isActive: () => !cookStale() });
         if (cookStale()) return cookSuperseded;
         // Late commits can change instance/shadow pools when the exact picture is republished.
         // Seal those final resources before rebuilding the plan and receipt from their identities.
@@ -24333,7 +24288,6 @@ export const render = {
           this._activityFrameTick = null;
           state.render.activityFrame = null;
           this._pendingPostOpeningSector = null;
-          this._openingPictureHoldSinceMs = null;
           clearFirstPlayablePaintSchedule(this);
           this._firstPlayablePaintRearms = 0;
           this._firstFlightDeferredHold = true;
@@ -28069,8 +28023,7 @@ export const render = {
           isActive: postPictureIsActive,
         });
         if (!open) return null;
-        const warmDeadline = performance.now() + flightStockReserveBudgetMs();
-        const warmActive = () => postPictureIsActive() && performance.now() < warmDeadline;
+        const warmActive = () => postPictureIsActive();
         const warmResult = await this._prepareFlightStockReserve(deferredRows, warmActive, null, null, null, null, {
           reportKey: 'adventureDeferredFlightReserve',
         }).catch(() => null);
@@ -28120,10 +28073,10 @@ export const render = {
    * A between-round wait pauses play at a wave intro, so its fail-safe must land before the
    * simulation's own backstop: the player gets a round with whatever stock exists, not a
    * two-minute empty arena because one admission wedged. Slow hosts still get their wider class
-   * window, bounded so the renderer always speaks before the sim's 120 s ceiling.
+   * window, held to a fixed 60 s so the renderer always speaks before the sim's 120 s ceiling.
    */
   _foundryBetweenRoundStockBudgetMs() {
-    return Math.min(openingGateBudgetMs(15000), 90000);
+    return 60000;
   },
 
   _nextFoundryWaveStockHoldOwner() {
@@ -28580,8 +28533,7 @@ export const render = {
       });
       return null;
     }
-    const deadline = reserveStarted + flightStockReserveBudgetMs();
-    const active = () => !isStale() && performance.now() < deadline && state.mode === 'loading';
+    const active = () => !isStale() && state.mode === 'loading';
     const prefetchMissingGeology = waitForOpening && run.arenaId === FOUNDRY_ARENA_ID;
     const runPass = async () => {
       let done = false;
@@ -36299,7 +36251,7 @@ export const render = {
    * producer census is frozen. Hidden, offscreen, unmounted, and deferred roots never enter this
    * wait set and remain on the normal streaming runway.
    */
-  async prepareOpeningFirstPicture(timeoutMs = openingGateBudgetMs(), options = {}) {
+  async prepareOpeningFirstPicture(options = {}) {
     const ownerState = this.state;
     const ownerRenderState = ownerState && ownerState.render;
     const ownerWorld = ownerState && ownerState.world;
@@ -36333,11 +36285,9 @@ export const render = {
     const world = ownerWorld;
     const serial = ownerEnterSerial;
     if (this._openingFirstPicturePrepared && renderState?.openingGraphPublicationFrozen) return true;
-    const waitMs = Math.max(1, Number(timeoutMs) || 20000);
     const started = typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now()
       : Date.now();
-    const deadline = started + waitMs;
     const previousDefer = this._deferNoncriticalMeshStreaming === true;
     const previousRenderDefer = this.state && this.state.render
       ? this.state.render.deferNoncriticalMeshStreaming === true
@@ -36355,7 +36305,7 @@ export const render = {
       await renderState?.beginOpeningLoadingAdmission?.();
       assertOwnerCurrent();
       preparationStage = 'adventure-flight-stock';
-      const flightStockDeadline = Math.min(deadline, performance.now() + 8000);
+      const flightStockDeadline = performance.now() + 8000;
       const openingEntry = Object.freeze({
         enterSerial: ownerState.world?.enterSerial,
         sectorId: ownerState.world?.currentSectorId,
@@ -36405,7 +36355,7 @@ export const render = {
         auxGrowthReady = await Promise.race([
           waitForShipAuxPoolGrowth(this._shipAuxPool).then(() => true),
           new Promise((resolve) => {
-            auxGrowthTimeout = setTimeout(() => resolve(false), Math.min(4000, waitMs));
+            auxGrowthTimeout = setTimeout(() => resolve(false), 4000);
           }),
         ]);
       } finally {
@@ -36555,27 +36505,8 @@ export const render = {
             if (!preparedHandoffCohort) {
               preparationStage = 'authored-boundary-cohort';
               preparedHandoffCohort = true;
-              const cohortNow = typeof performance !== 'undefined' && typeof performance.now === 'function'
-                ? performance.now()
-                : Date.now();
-              const cohortRemaining = deadline - cohortNow;
-              if (!(cohortRemaining > 0)) {
-                throw new Error('opening authored boundary cohort timed out');
-              }
-              let cohortTimeout = null;
-              let cohort;
-              try {
-                cohort = await Promise.race([
-                  prepareFirstQueuedAuthoredBoundaryForOpening(this.scene),
-                  new Promise((resolve) => {
-                    cohortTimeout = setTimeout(() => resolve(null), cohortRemaining);
-                  }),
-                ]);
-              } finally {
-                if (cohortTimeout !== null) clearTimeout(cohortTimeout);
-              }
+              const cohort = await prepareFirstQueuedAuthoredBoundaryForOpening(this.scene);
               assertOwnerCurrent();
-              if (cohort === null) throw new Error('opening authored boundary cohort timed out');
               if (this.state && this.state.render) {
                 this.state.render.openingAuthoredBoundaryCohort = cohort;
               }
@@ -36586,24 +36517,9 @@ export const render = {
             if (!auxGrowthReady) {
               // The aux pool only has to be settled before the census freezes the graph — a growth
               // that committed mid-publish is captured by re-running the loop once.
-              const auxNow = typeof performance !== 'undefined' && typeof performance.now === 'function'
-                ? performance.now()
-                : Date.now();
-              const auxRemaining = deadline - auxNow;
-              if (!(auxRemaining > 0)) throw new Error('opening ship auxiliary pool admission timed out');
-              let auxLateTimeout = null;
-              try {
-                auxGrowthReady = await Promise.race([
-                  waitForShipAuxPoolGrowth(this._shipAuxPool).then(() => true),
-                  new Promise((resolve) => {
-                    auxLateTimeout = setTimeout(() => resolve(false), auxRemaining);
-                  }),
-                ]);
-              } finally {
-                if (auxLateTimeout !== null) clearTimeout(auxLateTimeout);
-              }
+              await waitForShipAuxPoolGrowth(this._shipAuxPool);
+              auxGrowthReady = true;
               assertOwnerCurrent();
-              if (!auxGrowthReady) throw new Error('opening ship auxiliary pool admission timed out');
               continue;
             }
             // A survival arena is mounted content, not a curated first picture: freezing the
@@ -36636,18 +36552,9 @@ export const render = {
           }
           pending.push(...late);
         }
-        const now = typeof performance !== 'undefined' && typeof performance.now === 'function'
-          ? performance.now()
-          : Date.now();
         preparationStage = 'upgrade-settle';
-        const remaining = deadline - now;
-        if (!(remaining > 0)) throw new Error('opening first-picture preparation timed out');
-        const settled = await Promise.race([
-          Promise.all(pending),
-          new Promise((resolve) => setTimeout(() => resolve(null), remaining)),
-        ]);
+        await Promise.all(pending);
         assertOwnerCurrent();
-        if (settled === null) throw new Error('opening first-picture preparation timed out');
       }
       throw new Error('opening first-picture boundary did not settle');
     } catch (error) {
@@ -36655,7 +36562,6 @@ export const render = {
         const detail = {
           stage: preparationStage, pass: preparationPass, pendingCount,
           elapsedMs: Math.round((globalThis.performance?.now?.() ?? Date.now()) - started),
-          budgetMs: waitMs,
           owner: {
             worldEnterSerial: ownerEnterSerial ?? null,
             admissionRunGeneration: ownerGeneration ?? null,
@@ -37332,25 +37238,6 @@ export const render = {
     // do exactly that for 1–2 frames per heavy hit: every hull froze, the sim ran on underneath,
     // and the picture then snapped a frame or two forward — the player's own ship included. Weight
     // on impact is a time dip (feel.js hit-stop), which resumes from where it stopped.
-    // Failsafe: the opening hold normally ends in the browser task after the first
-    // playable draw. If that callback never fires (lost paint signal, validation-time mode flip),
-    // the hold would freeze syncEntityViews/camera/instance submission for the rest of the session.
-    // Release it after a bounded grace so a missed latch degrades to one stale picture, not a
-    // permanently frozen presentation.
-    if (holdOpeningPicture && !holdLoadingGpu) {
-      const nowMs = typeof performance !== 'undefined' && typeof performance.now === 'function'
-        ? performance.now()
-        : Date.now();
-      if (this._openingPictureHoldSinceMs == null) this._openingPictureHoldSinceMs = nowMs;
-      else if (nowMs - this._openingPictureHoldSinceMs > OPENING_PICTURE_HOLD_FAILSAFE_MS) {
-        releaseOpeningMeshDefer(this, this.state.mode);
-        if (typeof this.state.render.resumeDeferredPipelineAdmissions === 'function') {
-          void this.state.render.resumeDeferredPipelineAdmissions();
-        }
-      }
-    } else {
-      this._openingPictureHoldSinceMs = null;
-    }
     // ONE WORLD CLOCK: the opening hold draws a prepared still; its decor free-runs on the wall.
     if (holdOpeningPicture) this._beginWorldFrame(frameDt, true);
     if (!holdOpeningPicture) {
@@ -37629,9 +37516,8 @@ export const render = {
         // Non-KHR/software runners fire-and-forget the pipeline-readiness stages, so the first
         // presented frame can race ahead of the recorded admission handles and link or upload
         // inside the visible pass — every such row lands as an unexplained late admission (and a
-        // synchronous driver brick). Hold the frame while any handle is unsettled, bounded by the
-        // opening-picture failsafe so a dead chain degrades to the old fail-open instead of
-        // wedging behind a black canvas.
+        // synchronous driver brick). Hold the frame while any handle is unsettled. There is no timer:
+        // a dead chain is the load stall watch's business, never a fail-open.
         const pendingAdmission = this._openingAdmissionPendingCount()
           + (!openingFirstPictureIsReady(this.state)
             && typeof this.state.render.pendingPipelineAdmissions === 'function'
@@ -37640,47 +37526,40 @@ export const render = {
         // Unsettled admission handles refuse this draw. Nothing already
         // on screen is removed.
         if (pendingAdmission > 0) {
-          const nowMs = typeof performance !== 'undefined' && typeof performance.now === 'function'
-            ? performance.now()
-            : Date.now();
-          if (this._openingAdmissionHoldSinceMs == null) this._openingAdmissionHoldSinceMs = nowMs;
-          if (nowMs - this._openingAdmissionHoldSinceMs <= OPENING_PICTURE_HOLD_FAILSAFE_MS) {
-            const refusals = (this._openingPreSubmitRefusals || 0) + 1;
-            this._openingPreSubmitRefusals = refusals;
-            this.state.render.openingSubmissionPreSubmitValidation = {
-              ok: false,
-              reason: 'opening-admission-pending',
-              pendingAdmissionHandles: pendingAdmission,
-              refusedFrames: refusals,
-            };
-            // The ambient lane's auto-flush is deferred for the first flight window, so a queued
-            // compile only ever pumps through waitForCaptured here or the paced one-per-present
-            // drain — the release-then-pay order this gate exists to prevent. Entities spawning
-            // on the opening beats keep re-queuing; each refused frame re-captures, so their
-            // compiles still finish behind the shell instead of draining inside visible frames.
-            if (typeof this.state.render.pendingPipelineAdmissions === 'function'
-                && Number(this.state.render.pendingPipelineAdmissions()) > 0
-                && !this._openingPreSubmitDrain) {
-              this._openingPreSubmitDrain = Promise.resolve()
-                // Bounded like the other drains (8 s mirrors flushPipelinesBehindShell):
-                // a never-settling admission entry used to keep the drain non-null
-                // forever, parking every later re-kick for the rest of the window.
-                .then(() => this.state.render.drainPendingPipelineAdmissions({ timeoutMs: 8000 }))
-                .catch(() => {})
-                .finally(() => { this._openingPreSubmitDrain = null; });
-            }
-            // The bounded hold is the designed path on fire-and-forget runners, so the first
-            // refusal is telemetry (strict-warning gates must not read it as a defect); a hold
-            // still counting at 2-second cadence is the abnormal signal worth warning about.
-            if (refusals === 1 || refusals % 120 === 0) {
-              (refusals === 1 ? console.info : console.warn)(
-                `[render] opening submission pre-submit gate holding pendingAdmissionHandles=${pendingAdmission} refusedFrames=${refusals}`,
-              );
-            }
-            return false;
+          const refusals = (this._openingPreSubmitRefusals || 0) + 1;
+          this._openingPreSubmitRefusals = refusals;
+          this.state.render.openingSubmissionPreSubmitValidation = {
+            ok: false,
+            reason: 'opening-admission-pending',
+            pendingAdmissionHandles: pendingAdmission,
+            refusedFrames: refusals,
+          };
+          // The ambient lane's auto-flush is deferred for the first flight window, so a queued
+          // compile only ever pumps through waitForCaptured here or the paced one-per-present
+          // drain — the release-then-pay order this gate exists to prevent. Entities spawning
+          // on the opening beats keep re-queuing; each refused frame re-captures, so their
+          // compiles still finish behind the shell instead of draining inside visible frames.
+          if (typeof this.state.render.pendingPipelineAdmissions === 'function'
+              && Number(this.state.render.pendingPipelineAdmissions()) > 0
+              && !this._openingPreSubmitDrain) {
+            this._openingPreSubmitDrain = Promise.resolve()
+              // Bounded like the other drains (8 s mirrors flushPipelinesBehindShell):
+              // a never-settling admission entry used to keep the drain non-null
+              // forever, parking every later re-kick for the rest of the window.
+              .then(() => this.state.render.drainPendingPipelineAdmissions({ timeoutMs: 8000 }))
+              .catch(() => {})
+              .finally(() => { this._openingPreSubmitDrain = null; });
           }
+          // The bounded hold is the designed path on fire-and-forget runners, so the first
+          // refusal is telemetry (strict-warning gates must not read it as a defect); a hold
+          // still counting at 2-second cadence is the abnormal signal worth warning about.
+          if (refusals === 1 || refusals % 120 === 0) {
+            (refusals === 1 ? console.info : console.warn)(
+              `[render] opening submission pre-submit gate holding pendingAdmissionHandles=${pendingAdmission} refusedFrames=${refusals}`,
+            );
+          }
+          return false;
         }
-        this._openingAdmissionHoldSinceMs = null;
         // Casters can arm late — living-hull patches and merged weapon meshes only get
         // castShadow once their presentation upgrades commit, after the drain's shadow-depth
         // warm — so their depth variants would link inside this first presented shadow pass
@@ -37875,35 +37754,11 @@ export const render = {
                 .catch(() => {})
                 .finally(() => { this._openingPreSubmitDrain = null; });
             }
-            // Bounded hold, same failsafe as the admission-pending gate above: a
-            // missing-set entry whose owner churned out of the plan can never be
-            // submitted by the first picture (the sets are object identity — a truly
-            // attached-but-unuploaded resource is not "missing"), so a refused entry
-            // that survives the whole recovery window is a stale receipt row, not a
-            // first-draw risk. Degrade to fail-open instead of parking every frame
-            // behind a black canvas while the sim runs.
-            const holdNowMs = typeof performance !== 'undefined' && typeof performance.now === 'function'
-              ? performance.now()
-              : Date.now();
-            if (this._openingMissingHoldSinceMs == null) this._openingMissingHoldSinceMs = holdNowMs;
-            if (holdNowMs - this._openingMissingHoldSinceMs <= OPENING_PICTURE_HOLD_FAILSAFE_MS) {
-              return false;
-            }
-            if (this._openingMissingHoldFailOpen !== true) {
-              this._openingMissingHoldFailOpen = true;
-              console.error('[render] opening submission pre-submit gate failed open after failsafe '
-                + JSON.stringify({
-                  reason: preSubmitValidation.reason || null,
-                  missingProgramKeys: preSubmitValidation.missingProgramKeys || [],
-                  missingProgramBindings: preSubmitValidation.missingProgramBindings || [],
-                  missingGeometryBufferIds: preSubmitValidation.missingGeometryBufferIds || [],
-                  missingTextureIds: preSubmitValidation.missingTextureIds || [],
-                  missingShadowResourceIds: preSubmitValidation.missingShadowResourceIds || [],
-                  refusedFrames: refusals,
-                }));
-            }
+            // No timer: the gate re-probes the live plan every refused frame and reopens the moment
+            // the missing set empties. A set that never empties is a load that cannot finish; the
+            // load stall watch raises the error screen (Retry) instead of releasing the frame.
+            return false;
           } else {
-            this._openingMissingHoldSinceMs = null;
             // Uncaptured extras (already resident) used to force extrasOnly fail-open and leave
             // the identity gate red (quiet-witness: uncaptured-first-draw-resource). Recapture
             // once so receipt.before absorbs the live census; prefer an honest ok over fail-open.

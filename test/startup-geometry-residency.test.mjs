@@ -1044,7 +1044,7 @@ test('opening policy preserves geometry batches and the composition settle on ev
   const end = RENDERER_SOURCE.indexOf('state.render.cookLiveSceneGpu = async', start);
   const preflight = RENDERER_SOURCE.slice(start, end);
   assert.match(preflight, /const residencyPolicy = \(\) => openingLoadPolicy\(/);
-  assert.match(preflight, /timeoutMs: Math\.min\(loadPolicy\.compositionSettleMs, remainingMs\(\)\)/);
+  assert.match(preflight, /timeoutMs: loadPolicy\.compositionSettleMs/);
   assert.match(preflight, /warmResidency = await prepareStartupGeometryResidency\(renderer, warmRoots, \{\s*geometryBatchDrawables: residencyPolicy\(\)\.geometryBatchDrawables,/);
   assert.match(preflight, /const firstPicturePlan = state\.render\.openingSubmissionPlan;[\s\S]*?collectOpeningResidencySubjects\(firstPicturePlan\)[\s\S]*?firstFrameResidency = await prepareStartupGpuResidency\(renderer, firstPictureResidencySubjects, \{\s*geometryBatchDrawables: residencyPolicy\(\)\.geometryBatchDrawables,/);
 });

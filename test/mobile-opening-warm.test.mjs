@@ -83,23 +83,6 @@ test('incomplete producer plans and rejected GPU admission fail mobile launch', 
   await assert.rejects(prepareMobileOpeningFirstPicture(resources.render, { yieldToMain: async () => {} }), /resources were not admitted/);
 });
 
-test('mobile required residency exposes its outer timeout as the active owner', async () => {
-  let requiredOptions = null;
-  const fixture = mobileAdmissionFixture({
-    prepareOpeningGpuResources(options) {
-      requiredOptions = options;
-      return new Promise(() => {});
-    },
-  });
-  await assert.rejects(prepareMobileOpeningFirstPicture(fixture.render, {
-    timeoutMs: 10,
-    yieldToMain: async () => {},
-  }), /admission timed out/);
-  assert.equal(requiredOptions.required, true);
-  assert.equal(requiredOptions.isActive(), false,
-    'the required residency owner is cancelled when the outer mobile bound expires');
-});
-
 test('mobile required residency stops publishing after replacement', async () => {
   let active = true;
   let requiredOptions = null;
@@ -140,15 +123,6 @@ test('a replaced opening never captures or publishes into the new generation', a
   const fixture = mobileAdmissionFixture({ async prepareOpeningFirstPicture() { active = false; return true; } });
   await assert.rejects(prepareMobileOpeningFirstPicture(fixture.render, { isActive: () => active }), /superseded/);
   assert.deepEqual(fixture.calls, []);
-});
-
-test('a stuck exact submission has a bounded failure route', async () => {
-  const fixture = mobileAdmissionFixture({ drainOpeningSubmissionPlan: () => new Promise(() => {}) });
-  await assert.rejects(prepareMobileOpeningFirstPicture(fixture.render, {
-    timeoutMs: 10,
-    yieldToMain: async () => {},
-  }), /admission timed out/);
-  assert.deepEqual(fixture.calls, ['prepare', 'capture']);
 });
 
 test('priming admission observers during loading clears resolved handles and keeps real pending work', async () => {

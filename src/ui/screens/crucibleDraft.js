@@ -51,7 +51,6 @@ import {
 } from '../../systems/survivalExtraction.js';
 import { canContinueSurvivalEndless, continueSurvivalEndless } from '../../systems/survivalEndless.js';
 import { planOrdinarySwarmRound } from '../../runtime/survivalRoundPlan.js';
-import { flightStockReserveBudgetMs } from '../../render/startupPacing.js';
 import {
   circuitBossFor,
   circuitChoicesFor,
@@ -170,12 +169,9 @@ export function waitForCrucibleLaunchWarm(state, phase, { legacy = false } = {})
   if (warm?.pending && (warm.wave == null || warm.wave === wave + 1)
       && typeof warm.promise?.then === 'function') pending.push(warm.promise);
   if (!pending.length) return null;
-  let timeout;
-  return Promise.race([
-    Promise.allSettled(pending),
-    new Promise((resolve) => { timeout = setTimeout(resolve, flightStockReserveBudgetMs(180000)); }),
-  ]).then(() => {
-    clearTimeout(timeout);
+  // No timer: the round launches when the field's stock has really settled (each owner settles
+  // or rejects on its own), never on a clock that lets the Armory open on an unready stock.
+  return Promise.allSettled(pending).then(() => {
     const current = state.run;
     return state.render === render && render.admissionRunGeneration === admission
       && current?.phase === phase && current.wave === wave

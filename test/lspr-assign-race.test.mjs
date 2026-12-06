@@ -103,7 +103,7 @@ test('the present leg still runs when the mode flips to flight while prepare set
   const info = console.info;
   console.info = () => {};
   try {
-    await waitForOpeningGpuResources(state, 50, { settleTail: false });
+    await waitForOpeningGpuResources(state,  { settleTail: false });
   } finally {
     console.info = info;
   }
@@ -125,7 +125,7 @@ test('a call that starts outside the loading shell still skips the present leg',
   const info = console.info;
   console.info = () => {};
   try {
-    await waitForOpeningGpuResources(state, 50);
+    await waitForOpeningGpuResources(state);
   } finally {
     console.info = info;
   }
@@ -141,7 +141,7 @@ test('an awaited cook (hardware route) still runs the full present leg', async (
   const info = console.info;
   console.info = () => {};
   try {
-    await waitForOpeningGpuResources(state, 50, { settleTail: true, presentBudgetMs: 50 });
+    await waitForOpeningGpuResources(state,  { settleTail: true, presentBudgetMs: 50 });
   } finally {
     console.info = info;
   }
@@ -324,7 +324,7 @@ test('park-only without a renderer leg still assigns LSPR and never mints accept
   console.info = () => {};
   let verdict;
   try {
-    verdict = await waitForOpeningGpuResources(state, 50, { settleTail: false });
+    verdict = await waitForOpeningGpuResources(state,  { settleTail: false });
   } finally {
     console.info = info;
   }

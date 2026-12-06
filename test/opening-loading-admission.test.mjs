@@ -19,11 +19,9 @@ import {
   holdOpeningPresentationUntilPaint, openingLoadingModeResetAction,
   openingFirstPictureIsReady, beginOpeningCookLedger, recordOpeningCookStep,
 } from '../src/render/pipelineReadiness.js';
-import { __setStartupBudgetScaleForTests } from '../src/render/startupPacing.js';
 
 // Budget assertions below test the wiring, not this host's device class — pin the scale so
 // a contended/small dev host cannot read a multiplied ceiling as a contract change.
-__setStartupBudgetScaleForTests(1);
 
 const deferred = () => {
   let resolve, reject;
@@ -408,7 +406,7 @@ test('a strict sector receipt admits the current picture once and still drains t
     return { remainingCount: 0 };
   };
 
-  assert.equal(await waitForOpeningFirstPicture(state, 1000), true);
+  assert.equal(await waitForOpeningFirstPicture(state), true);
   assert.deepEqual(calls, ['begin', 'seal', 'capture', 'submission', 'resources', 'warm']);
   assert.equal(render.requiredPackageAdmission.ready, true);
   assert.equal(render.openingFirstPictureReady, true);
@@ -433,7 +431,7 @@ test('the outer gate runs its strict path for lenient, unrecognized or stale sec
     if (reason === 'context') state.contextRestoreSeq = 1;
     render.openingLiveSectorReady = Promise.resolve({ exactFirstPicture: true, ...cooked });
 
-    assert.equal(await waitForOpeningFirstPicture(state, 1000), true, reason);
+    assert.equal(await waitForOpeningFirstPicture(state), true, reason);
     assert.deepEqual(calls, [
       'seal', 'capture', strict ? 'submission' : 'lenient', 'resources',
       'begin', 'seal', 'capture', 'submission', 'resources',
@@ -475,8 +473,8 @@ test('a required GPU rejection survives a boundary catching its own error', asyn
 test('New Game and Continue callers join one exact sequence and acceptance follows resources', async () => {
   const resources = deferred();
   const { state, calls } = fixture({ prepareOpeningGpuResources: () => resources.promise });
-  const first = waitForOpeningFirstPicture(state, 1000);
-  const second = waitForOpeningFirstPicture(state, 1000);
+  const first = waitForOpeningFirstPicture(state);
+  const second = waitForOpeningFirstPicture(state);
   assert.equal(first, second);
   await flush();
   assert.equal(state.render.openingFirstPictureReady, undefined);
@@ -497,7 +495,7 @@ test('first-picture cancellation reports the exact captured and current residenc
       return resources.promise;
     },
   });
-  const first = waitForOpeningFirstPicture(state, 1000);
+  const first = waitForOpeningFirstPicture(state);
   await flush();
   assert.equal(typeof isActive?.ownerSnapshot, 'function');
 
@@ -614,12 +612,12 @@ test('only a current loading transition retries a typed owner-inactive first-pic
     });
     const options = { isActive: () => true, isTransitionCurrent: () => scenario.current };
     if (scenario.resolves) {
-      assert.equal(await waitForOpeningFirstPictureWithSingleOwnerRetry(state, 1000, options), true,
+      assert.equal(await waitForOpeningFirstPictureWithSingleOwnerRetry(state,  options), true,
         scenario.name);
       assert.equal(state.render.openingFirstPictureReady, true, scenario.name);
     } else {
       await assert.rejects(
-        waitForOpeningFirstPictureWithSingleOwnerRetry(state, 1000, options),
+        waitForOpeningFirstPictureWithSingleOwnerRetry(state,  options),
         scenario.failure,
         scenario.name,
       );
@@ -655,7 +653,7 @@ for (const kind of ['legacy', 'structured', 'superseded']) {
         return { opening: { settled: true } };
       },
     });
-    const opening = waitForOpeningFirstPictureWithSingleOwnerRetry(state, 1000, { isTransitionCurrent: () => true });
+    const opening = waitForOpeningFirstPictureWithSingleOwnerRetry(state,  { isTransitionCurrent: () => true });
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(state.render.openingLiveSectorReady, null, 'settled failed cook is released');
     state.contextRestoreSeq = 1;
@@ -671,12 +669,11 @@ for (const kind of ['legacy', 'structured', 'superseded']) {
 }
 
 test('a lost opening cook stays failed if loading is canceled, the context stays lost, or it is lost again', async () => {
-  for (const scenario of ['canceled', 'deadline', 'new-loss', 'retry-loss']) {
+  for (const scenario of ['canceled', 'new-loss', 'retry-loss']) {
     const contextRecovery = { losses: 0, generation: 0, pending: false };
     const contextLoss = new Error('webgl-context-lost-during-live-sector-cook');
     let sectorAttempts = 0;
     let current = true;
-    let now = 0;
     const { state } = fixture({
       contextRecovery, contextLost: false,
       async prepareLiveSectorBeforeFlight() {
@@ -687,14 +684,12 @@ test('a lost opening cook stays failed if loading is canceled, the context stays
         throw contextLoss;
       },
     });
-    const rejection = assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(state, 1000, {
-      ...(scenario === 'deadline' ? { now: () => now } : {}),
-      presentBudgetMs: 1000, isTransitionCurrent: () => current,
+    const rejection = assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(state,  {
+      isTransitionCurrent: () => current,
     }), error => error === contextLoss);
     await new Promise(resolve => setImmediate(resolve));
 
     if (scenario === 'canceled') current = false;
-    if (scenario === 'deadline') now = 2000;
     if (scenario === 'new-loss') contextRecovery.losses += 1;
     if (scenario === 'retry-loss') {
       contextRecovery.generation = 1;
@@ -716,14 +711,14 @@ test('a late rejected owner cannot clear a newer first-picture run or sector coo
     prepareLiveSectorBeforeFlight: () => (++cookCalls === 1 ? oldCook.promise : newCook.promise),
   });
 
-  const oldRun = waitForOpeningFirstPicture(state, 1000);
+  const oldRun = waitForOpeningFirstPicture(state);
   await flush();
   const oldOwnerCook = state.render.openingLiveSectorReady;
   assert.ok(oldOwnerCook);
 
   state.render.admissionRunGeneration += 1;
   state.render.openingLiveSectorReady = newCook.promise;
-  const newRun = waitForOpeningFirstPicture(state, 1000);
+  const newRun = waitForOpeningFirstPicture(state);
   assert.notEqual(newRun, oldRun);
   await flush();
   assert.equal(state.render.openingLiveSectorReady, newCook.promise);
@@ -734,41 +729,18 @@ test('a late rejected owner cannot clear a newer first-picture run or sector coo
   await assert.rejects(oldRun, (error) => error.code === 'GPU_RESIDENCY_OWNER_INACTIVE');
   assert.equal(state.render.openingLiveSectorReady, newCook.promise,
     'retiring the old run must preserve the newer owner’s sector cook');
-  assert.equal(waitForOpeningFirstPicture(state, 1000), newRun,
+  assert.equal(waitForOpeningFirstPicture(state), newRun,
     'the old rejection must not evict the newer cached first-picture run');
 
   newCook.resolve({ skipped: false, opening: { settled: true } });
   assert.equal(await newRun, true);
 });
 
-test('typed owner retry cannot start after the original readiness deadline expires', async () => {
-  let now = 0;
-  let sectorAttempts = 0;
-  const ownerFailure = Object.assign(new Error('owner superseded at the deadline'), {
-    name: 'AbortError', code: 'GPU_RESIDENCY_OWNER_INACTIVE',
-  });
-  const { state } = fixture({
-    prepareLiveSectorBeforeFlight: () => {
-      sectorAttempts += 1;
-      now = 2000;
-      return Promise.reject(ownerFailure);
-    },
-  });
-
-  await assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(state, 1000, {
-    isActive: () => true,
-    isTransitionCurrent: () => true,
-    now: () => now,
-    presentBudgetMs: 1000,
-  }), ownerFailure);
-  assert.equal(sectorAttempts, 1);
-});
-
 test('launch joins the current-sector cook before sealing the exact picture', async () => {
   const cook = deferred();
   const { state, calls } = fixture({ openingLiveSectorReady: cook.promise });
-  const first = waitForOpeningFirstPicture(state, 1000);
-  assert.equal(waitForOpeningFirstPicture(state, 1000), first);
+  const first = waitForOpeningFirstPicture(state);
+  assert.equal(waitForOpeningFirstPicture(state), first);
   await flush();
   assert.deepEqual(calls, ['begin'], 'no exact plan is sealed while imminent-sector work is pending');
   cook.resolve({ skipped: false, opening: { settled: true } });
@@ -786,8 +758,8 @@ test('a resident restart records the sector and exact picture in its own cook le
     return { skipped: true, reason: 'session-recook-keep-gpu' };
   };
 
-  const first = waitForOpeningFirstPicture(state, 1000);
-  assert.equal(waitForOpeningFirstPicture(state, 1000), first);
+  const first = waitForOpeningFirstPicture(state);
+  assert.equal(waitForOpeningFirstPicture(state), first);
   assert.equal(await first, true);
   assert.equal(prior.length, 1);
   assert.equal(render.openingCookLedger[0].kind, 'opening-recook');
@@ -802,7 +774,7 @@ test('a failed or cancelled current-sector cook never authorizes the exact pictu
   for (const result of [false, { partial: true }, { reason: 'sector-superseded' },
     { cook: { reason: 'sector-superseded' } }, { opening: { settled: false } }]) {
     const { state, calls } = fixture({ openingLiveSectorReady: Promise.resolve(result) });
-    await assert.rejects(waitForOpeningFirstPicture(state, 1000), /current-sector preparation did not complete/);
+    await assert.rejects(waitForOpeningFirstPicture(state), /current-sector preparation did not complete/);
     assert.deepEqual(calls, ['begin']);
     assert.notEqual(state.render.openingFirstPictureReady, true);
   }
@@ -820,7 +792,7 @@ test('a failed current-sector composition preserves its bounded admission receip
     },
   }) });
 
-  await assert.rejects(waitForOpeningFirstPicture(state, 1000), (error) => {
+  await assert.rejects(waitForOpeningFirstPicture(state), (error) => {
     assert.match(error.message, /reason=unstartable pending=7/);
     assert.match(error.message, /ids=player\/wing\/actor-3\/actor-4\/actor-5\/actor-6/);
     assert.deepEqual(error.diagnostic, {
@@ -836,53 +808,6 @@ test('a failed current-sector composition preserves its bounded admission receip
   assert.notEqual(state.render.openingFirstPictureReady, true);
 });
 
-test('the current-sector wait remains bounded and cannot submit after its deadline', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const cook = deferred();
-  const { state, calls } = fixture({ openingLiveSectorReady: cook.promise });
-  const first = waitForOpeningFirstPicture(state, 20, { presentBudgetMs: 20 });
-  const rejected = assert.rejects(first, /timed out at current-sector/);
-  await flush(); t.mock.timers.tick(20); await rejected;
-  cook.resolve({ skipped: false }); await flush();
-  assert.deepEqual(calls, ['begin']);
-  assert.notEqual(state.render.openingFirstPictureReady, true);
-  assert.equal(state.render.openingFirstPicturePhase.stage, 'current-sector');
-  assert.equal(state.render.openingFirstPicturePhase.outcome, 'timeout');
-  assert.ok(state.render.openingCookLedger.some(row => row.step === 'exact.current-sector' && row.outcome === 'timeout'));
-});
-
-test('sector preparation keeps its existing bounded envelope and cannot consume the exact-picture window', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const cook = deferred(), seal = deferred();
-  const { state, calls } = fixture({ prepareLiveSectorBeforeFlight: () => cook.promise,
-    prepareOpeningFirstPicture: () => seal.promise });
-  const ready = waitForOpeningFirstPicture(state, 20);
-  const rejected = assert.rejects(ready, /timed out at seal/);
-  await flush();
-  assert.equal(state.render.openingFirstPicturePhase.budgetMs, 120000,
-    'the sector owner retains its established ordinary-route ceiling');
-  t.mock.timers.tick(30); await flush();
-  assert.equal(state.render.openingFirstPicturePhase.outcome, 'pending');
-  cook.resolve({ skipped: false }); await flush();
-  assert.equal(state.render.openingFirstPicturePhase.stage, 'seal');
-  assert.equal(state.render.openingFirstPicturePhase.budgetMs, 20, 'the exact window starts after the sector settles');
-  t.mock.timers.tick(20); await rejected;
-  seal.resolve(true); await flush();
-  assert.deepEqual(calls, ['begin'], 'a late seal cannot capture or submit');
-});
-
-function livePictureBarrier(owner) {
-  const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const start = source.indexOf('if (ownsFirstPictureBarrier) {');
-  const end = source.indexOf('// PQ-210.00 — a roster-prewarm exemplar', start);
-  assert.ok(start > 0 && end > start);
-  return new Function('state', 'remainingMs', 'cookStale', 'cookSuperseded', 'survivalRunHoldsArena',
-    'openingGateBudgetMs', 'releaseOpeningGraphPublication',
-    `return (async () => { let firstPictureError = null; const ownsFirstPictureBarrier = true;
-      ${source.slice(start, end)} return firstPictureError; })();`)
-    .call(owner, owner.state, () => 400, () => false, {}, () => false, () => 20000, releaseOpeningGraphPublication);
-}
-
 function pendingPictureOwner() {
   const work = deferred(); let pending = true;
   const state = { mode: 'loading', world: { enterSerial: 1 }, render: { admissionRunGeneration: 1 } };
@@ -894,7 +819,18 @@ function pendingPictureOwner() {
   return { owner, complete() { pending = false; work.resolve(); } };
 }
 
-test('the real live-sector handover gives required batch preparation its existing picture window', async (t) => {
+function livePictureBarrier(owner) {
+  const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  const start = source.indexOf('if (ownsFirstPictureBarrier) {');
+  const end = source.indexOf('// PQ-210.00 — a roster-prewarm exemplar', start);
+  assert.ok(start > 0 && end > start);
+  return new Function('state', 'cookStale', 'cookSuperseded', 'survivalRunHoldsArena', 'releaseOpeningGraphPublication',
+    `return (async () => { let firstPictureError = null; const ownsFirstPictureBarrier = true;
+      ${source.slice(start, end)} return firstPictureError; })();`)
+    .call(owner, owner.state, () => false, {}, () => false, releaseOpeningGraphPublication);
+}
+
+test('the real live-sector handover gives required batch preparation the whole picture window with no clock', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let now = 0; t.mock.method(performance, 'now', () => now);
   const { owner, complete } = pendingPictureOwner();
@@ -906,25 +842,6 @@ test('the real live-sector handover gives required batch preparation its existin
   now = 1000; complete();
   assert.equal(await barrier, null);
   assert.equal(owner._openingFirstPicturePrepared, true);
-});
-
-test('the real picture window still expires and its pool-census owner propagates the failure', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let now = 0; t.mock.method(performance, 'now', () => now);
-  const { owner } = pendingPictureOwner();
-  const barrier = livePictureBarrier(owner);
-  await flush(); await flush();
-  now = 20000; t.mock.timers.tick(20000);
-  const error = await barrier;
-  assert.match(error, /opening first-picture preparation timed out/);
-  assert.notEqual(owner._openingFirstPicturePrepared, true);
-  const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const start = source.indexOf("recordOpeningCookStep(state.render, 'live.firstFramePoolCensus'");
-  const end = source.indexOf('\n      }\n      // Final ambient seal:', start);
-  assert.ok(start > 0 && end > start);
-  const finish = new Function('state', 'recordOpeningCookStep', 'censusStarted', 'firstPictureError',
-    'firstFrameResidency', 'firstPictureResidencySubjects', source.slice(start, end));
-  assert.throws(() => finish(owner.state, () => {}, 0, error, { skipped: false }, []), /preparation timed out/);
 });
 
 test('final live-sector handover replaces only stale composition samples with a fresh owner verdict', async () => {
@@ -951,7 +868,7 @@ test('final live-sector handover replaces only stale composition samples with a 
         assert.equal(options.meshes, owner._meshes); return fresh;
       }, recordOpeningCookStep: (...row) => rows.push(row),
       loadPolicy: openingLoadPolicy({ shouldAwaitGpuCook: true, mode: 'loading' }),
-      survivalRunHoldsArena: () => false, legOptions: {}, openingGateBudgetMs: () => 20000,
+      survivalRunHoldsArena: () => false, legOptions: {},
       prepareStartupGpuResidency: async () => ({ skipped: false }), residencyPolicy: () => ({}),
       createSlicedYield: fn => fn, yieldToBrowser: async () => {}, pacedFrameSpend: () => 0,
       PACED_FRAME_BUDGET_MS: 8, notePacedFrameSpend() {}, recordAuthoredAdmissionBlockingSlice() {},
@@ -969,22 +886,6 @@ test('final live-sector handover replaces only stale composition samples with a 
   }
 });
 
-test('an exact-picture timeout names the active resource phase and retains earlier timings', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const residency = deferred();
-  const { state } = fixture({ prepareOpeningGpuResources: () => residency.promise });
-  const ready = waitForOpeningFirstPicture(state, 20);
-  const rejected = assert.rejects(ready, /timed out at residency/);
-  await flush(); t.mock.timers.tick(20); await rejected;
-  assert.deepEqual(state.render.openingCookLedger.filter(row => row.step.startsWith('exact.'))
-    .map(row => [row.step, row.outcome]), [
-    ['exact.mesh-staging', 'resolved'], ['exact.seal', 'resolved'], ['exact.capture', 'resolved'],
-    ['exact.submission', 'resolved'], ['exact.residency', 'timeout'],
-  ]);
-  residency.resolve({ skipped: false }); await flush();
-  assert.notEqual(state.render.openingFirstPictureReady, true);
-});
-
 test('a completed picture cannot authorize a different context, sector, run or renderer', async () => {
   for (const replace of [
     (state) => { state.contextRestoreSeq = 1; },
@@ -997,7 +898,7 @@ test('a completed picture cannot authorize a different context, sector, run or r
     (state) => { state.render.renderer = {}; },
   ]) {
     const { state } = fixture();
-    await waitForOpeningFirstPicture(state, 1000);
+    await waitForOpeningFirstPicture(state);
     assert.equal(openingFirstPictureIsReady(state), true);
     replace(state);
     assert.equal(openingFirstPictureIsReady(state), false);
@@ -1012,7 +913,7 @@ test('incomplete plans, partial residency and failed resources cannot accept fli
     { prepareOpeningGpuResources: async () => { throw new Error('required ship.glb missing'); } },
   ]) {
     const { state } = fixture(override);
-    await assert.rejects(waitForOpeningFirstPicture(state, 1000), /incomplete|loading-budget|did not complete|ship.glb missing/);
+    await assert.rejects(waitForOpeningFirstPicture(state), /incomplete|loading-budget|did not complete|ship.glb missing/);
     assert.notEqual(state.render.requiredPackageAdmission?.status, 'accepted');
     assert.notEqual(state.render.openingFirstPictureReady, true);
   }
@@ -1024,7 +925,7 @@ test('strict picture failure retains its capture diagnostic for teardown', async
     state.render.openingPlanCaptureFailure = detail;
     return { complete: false };
   } });
-  await assert.rejects(waitForOpeningFirstPicture(state, 1000), /opening submission plan is incomplete/);
+  await assert.rejects(waitForOpeningFirstPicture(state), /opening submission plan is incomplete/);
   assert.equal(state.render.openingFirstPicturePlanFailure, detail);
 });
 
@@ -1039,7 +940,7 @@ test('an Again whose plan census drifts once is recaptured inside the same trans
     return { complete: true, firstPlayablePipelineSet: { complete: true } };
   } });
   const options = { isActive: () => true, isTransitionCurrent: () => true };
-  assert.equal(await waitForOpeningFirstPictureWithSingleOwnerRetry(drifted.state, 1000, options), true);
+  assert.equal(await waitForOpeningFirstPictureWithSingleOwnerRetry(drifted.state,  options), true);
   assert.equal(captures, 2);
   assert.equal(drifted.state.render.openingFirstPictureReady, true);
 
@@ -1052,7 +953,7 @@ test('an Again whose plan census drifts once is recaptured inside the same trans
     stuck.state.render.openingPlanCaptureFailure = detail;
     return { complete: false };
   } });
-  await assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(stuck.state, 1000, options),
+  await assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(stuck.state,  options),
     /opening submission plan is incomplete \(incomplete-plan emptyRoots=2 firstPlayable=missing-root\)/);
   assert.equal(broken, 2, 'one retry, not a loop');
   assert.notEqual(stuck.state.render.openingFirstPictureReady, true);
@@ -1060,21 +961,9 @@ test('an Again whose plan census drifts once is recaptured inside the same trans
   // A stale transition never retries.
   let stale = 0;
   const gone = fixture({ captureOpeningSubmissionPlan: () => { stale += 1; return { complete: false }; } });
-  await assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(gone.state, 1000,
+  await assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(gone.state, 
     { isActive: () => true, isTransitionCurrent: () => false }), /incomplete/);
   assert.equal(stale, 1);
-});
-
-test('a bounded readiness deadline stops late submission without authorizing flight', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const seal = deferred();
-  const { state, calls } = fixture({ prepareOpeningFirstPicture: () => seal.promise });
-  const ready = waitForOpeningFirstPicture(state, 20);
-  const rejected = assert.rejects(ready, /timed out/);
-  await flush(); t.mock.timers.tick(20); await rejected;
-  seal.resolve(true); await flush();
-  assert.equal(calls.includes('submission'), false);
-  assert.notEqual(state.render.openingFirstPictureReady, true);
 });
 
 test('world, generation and context replacement discard stale completions', async () => {
@@ -1085,7 +974,7 @@ test('world, generation and context replacement discard stale completions', asyn
   ]) {
     const seal = deferred();
     const { state, calls } = fixture({ prepareOpeningFirstPicture: () => seal.promise });
-    const old = waitForOpeningFirstPicture(state, 1000);
+    const old = waitForOpeningFirstPicture(state);
     const rejected = assert.rejects(old, /superseded/);
     await flush(); replace(state); seal.resolve(true); await rejected;
     assert.equal(calls.includes('submission'), false);
@@ -1118,14 +1007,9 @@ test('the exact delta key invalidates material, texture, geometry and context ch
 test('actual paint releases only the main hold and preserves pause or worker slow time', () => {
   const state = { mode: 'flight', timeScale: 1, world: {}, render: { admissionRunGeneration: 1, worldSubmittedFrames: 0 } };
   const effects = createTimeEffects(state);
-  let now = 0;
   effects.set('bullet-time', { scale: .35 });
   effects.set('runtime:pause', { scale: 0 });
-  let scheduled;
-  holdOpeningPresentationUntilPaint(state, effects, assert.fail, {
-    now: () => now,
-    schedule: (callback) => { scheduled = callback; return 1; }, cancel() { scheduled = null; },
-  });
+  holdOpeningPresentationUntilPaint(state, effects);
   assert.equal(state.render.releaseOpeningPresentationHold(), false);
   assert.equal(effects.describeRequests()['runtime:first-picture'].scale, 0);
   state.render.worldSubmittedFrames = 1;
@@ -1133,12 +1017,11 @@ test('actual paint releases only the main hold and preserves pause or worker slo
   assert.equal(effects.describeRequests()['runtime:first-picture'], undefined);
   assert.equal(state.timeScale, 0);
   effects.clear('runtime:pause'); assert.equal(state.timeScale, .35);
-  assert.equal(scheduled, null);
 });
 
 test('a completed exact first picture preserves the existing optional handoff hold', async () => {
   const { state } = fixture();
-  await waitForOpeningFirstPicture(state, 1000);
+  await waitForOpeningFirstPicture(state);
   state.mode = 'flight';
   const resumeCalls = [];
   state.render.resumeDeferredPipelineAdmissions = (...options) => { resumeCalls.push(options); };
@@ -1147,188 +1030,6 @@ test('a completed exact first picture preserves the existing optional handoff ho
   assert.deepEqual(resumeCalls, [[]], 'the existing hold is consulted without a force override');
   assert.notEqual(owner._postOpeningPipelineAdmissionReleased, true);
   assert.equal(owner._openingLoadingAdmission, null);
-});
-
-test('an old paint cannot release a replacement launch, and a missing picture fails recoverably', () => {
-  const state = { mode: 'flight', timeScale: 1, world: {}, render: { admissionRunGeneration: 1, worldSubmittedFrames: 0 } };
-  const effects = createTimeEffects(state);
-  const timers = [];
-  let now = 0;
-  const options = {
-    timeoutMs: 20,
-    now: () => now,
-    schedule: (callback) => { timers.push(callback); return timers.length; }, cancel() {},
-  };
-  holdOpeningPresentationUntilPaint(state, effects, assert.fail, options);
-  const oldRelease = state.render.releaseOpeningPresentationHold;
-  state.render.admissionRunGeneration++;
-  let failure;
-  holdOpeningPresentationUntilPaint(state, effects, (error) => { failure = error; }, options);
-  state.render.worldSubmittedFrames++;
-  assert.equal(oldRelease(), false); assert.equal(state.timeScale, 0);
-  now = 20;
-  timers[1]();
-  assert.match(failure.message, /Retry Launch/);
-  assert.equal(state.timeScale, 1);
-});
-
-test('the first-picture deadline counts foreground time across hidden and resume transitions', () => {
-  const state = { mode: 'flight', timeScale: 1, world: {}, render: { admissionRunGeneration: 1, worldSubmittedFrames: 0 } };
-  const effects = createTimeEffects(state);
-  const timers = [];
-  const listeners = new Set();
-  const visibilityTarget = {
-    visibilityState: 'visible',
-    addEventListener(_event, listener) { listeners.add(listener); },
-    removeEventListener(_event, listener) { listeners.delete(listener); },
-  };
-  let lifecycleUnsubscribed = 0;
-  const lifecyclePort = { subscribe() { return () => { lifecycleUnsubscribed++; }; } };
-  let now = 0;
-  let failure;
-  const options = {
-    timeoutMs: 10,
-    now: () => now,
-    visibilityTarget,
-    lifecyclePort,
-    schedule: (callback) => { timers.push(callback); return timers.length; },
-    cancel() {},
-  };
-  const dispatchVisibility = () => { for (const listener of [...listeners]) listener(); };
-  const runLatestTimer = () => timers.at(-1)();
-  holdOpeningPresentationUntilPaint(state, effects, (error) => { failure = error; }, options);
-
-  now = 5;
-  visibilityTarget.visibilityState = 'hidden';
-  dispatchVisibility();
-  now = 100;
-  timers[0]();
-  runLatestTimer();
-  assert.equal(failure, undefined, 'background time cannot fail the launch');
-
-  visibilityTarget.visibilityState = 'visible';
-  dispatchVisibility();
-  now = 104;
-  runLatestTimer();
-  assert.equal(failure, undefined, 'only four resumed foreground milliseconds have elapsed');
-  now = 105;
-  runLatestTimer();
-  assert.match(failure.message, /Retry Launch/);
-  assert.equal(listeners.size, 0);
-  assert.equal(lifecycleUnsubscribed, 1);
-});
-
-test('pending context recovery defers first-picture failure to the graphics recovery owner', () => {
-  const state = {
-    mode: 'flight',
-    timeScale: 1,
-    world: {},
-    render: {
-      admissionRunGeneration: 1,
-      worldSubmittedFrames: 0,
-      contextLost: true,
-      contextRecovery: { pending: true, generation: 0 },
-    },
-  };
-  const effects = createTimeEffects(state);
-  const timers = [];
-  let now = 0;
-  let failure;
-  const options = {
-    timeoutMs: 10,
-    now: () => now,
-    schedule: (callback) => { timers.push(callback); return timers.length; },
-    cancel() {},
-  };
-  const runLatestTimer = () => timers.at(-1)();
-  holdOpeningPresentationUntilPaint(state, effects, (error) => { failure = error; }, options);
-
-  now = 100;
-  runLatestTimer();
-  assert.equal(failure, undefined, 'context recovery remains the active failure authority');
-
-  state.render.contextLost = false;
-  state.render.contextRecovery.pending = false;
-  state.render.contextRecovery.generation = 1;
-  runLatestTimer();
-  assert.equal(failure, undefined, 'the healthy foreground budget starts after recovery');
-  now = 110;
-  runLatestTimer();
-  assert.match(failure.message, /Retry Launch/);
-});
-
-test('a queued stale first-picture deadline retires abandoned generation, world, or renderer ownership', () => {
-  for (const mutate of [
-    (state) => { state.render.admissionRunGeneration++; },
-    (state) => { state.world = {}; },
-    (state) => { state.render = { admissionRunGeneration: 2, worldSubmittedFrames: 0 }; },
-  ]) {
-    const state = { mode: 'flight', timeScale: 1, world: {}, render: { admissionRunGeneration: 1, worldSubmittedFrames: 0 } };
-    const oldRender = state.render;
-    const effects = createTimeEffects(state);
-    const timers = [];
-    const listeners = new Set();
-    let lifecycleUnsubscribed = 0;
-    let failures = 0;
-    const visibilityTarget = {
-      visibilityState: 'visible',
-      addEventListener(_event, listener) { listeners.add(listener); },
-      removeEventListener(_event, listener) { listeners.delete(listener); },
-    };
-    const lifecyclePort = { subscribe() { return () => { lifecycleUnsubscribed++; }; } };
-    const cancel = holdOpeningPresentationUntilPaint(state, effects, () => { failures++; }, {
-      timeoutMs: 20,
-      visibilityTarget,
-      lifecyclePort,
-      schedule: (callback) => { timers.push(callback); return timers.length; },
-      cancel() {},
-    });
-    mutate(state);
-    timers[0]();
-    cancel();
-    assert.equal(failures, 0);
-    assert.equal(effects.describeRequests()['runtime:first-picture'], undefined);
-    assert.equal(listeners.size, 0);
-    assert.equal(lifecycleUnsubscribed, 1);
-    assert.equal(oldRender.releaseOpeningPresentationHold, null);
-    assert.equal(oldRender.cancelOpeningPresentationHold, null);
-  }
-});
-
-test('stale visibility and lifecycle callbacks retire their abandoned first-picture hold', () => {
-  for (const dispatchStale of ['visibility', 'lifecycle']) {
-    const state = { mode: 'flight', timeScale: 1, world: {}, render: { admissionRunGeneration: 1, worldSubmittedFrames: 0 } };
-    const effects = createTimeEffects(state);
-    const listeners = new Set();
-    let lifecycleListener;
-    let lifecycleUnsubscribed = 0;
-    const visibilityTarget = {
-      visibilityState: 'visible',
-      addEventListener(_event, listener) { listeners.add(listener); },
-      removeEventListener(_event, listener) { listeners.delete(listener); },
-    };
-    const lifecyclePort = {
-      subscribe(listener) {
-        lifecycleListener = listener;
-        return () => { lifecycleUnsubscribed++; };
-      },
-    };
-    holdOpeningPresentationUntilPaint(state, effects, assert.fail, {
-      visibilityTarget,
-      lifecyclePort,
-      schedule: () => 1,
-      cancel() {},
-    });
-    state.world = {};
-    if (dispatchStale === 'visibility') {
-      for (const listener of [...listeners]) listener();
-    } else {
-      lifecycleListener({ state: 'foreground-visible' });
-    }
-    assert.equal(effects.describeRequests()['runtime:first-picture'], undefined);
-    assert.equal(listeners.size, 0);
-    assert.equal(lifecycleUnsubscribed, 1);
-  }
 });
 
 test('explicit cancellation retires its stale generation/world without clearing a replacement hold', () => {
@@ -1352,47 +1053,3 @@ test('explicit cancellation retires its stale generation/world without clearing 
   }
 });
 
-test('the first-picture deadline does not expire while the armory intentionally freezes world submission', () => {
-  const state = { mode: 'flight', timeScale: 1, world: {}, ui: { screenStack: ['crucibleDraft'] },
-    render: { admissionRunGeneration: 1, worldSubmittedFrames: 0 } };
-  const effects = createTimeEffects(state), timers = [];
-  let now = 0, failure;
-  holdOpeningPresentationUntilPaint(state, effects, error => { failure = error; }, {
-    timeoutMs: 10, now: () => now, visibilityTarget: null, lifecyclePort: null,
-    schedule(callback) { timers.push(callback); return timers.length; }, cancel() {},
-  });
-  try {
-    now = 60000; timers.at(-1)();
-    assert.equal(failure, undefined, 'browsing and fitting cannot fail an intentionally withheld world picture');
-    assert.equal(state.timeScale, 0, 'the real first-picture hold still protects the spawn');
-    state.ui.screenStack = []; timers.at(-1)();
-    assert.equal(state.render.releaseOpeningPresentationHold(), false, 'closing the armory is not a world paint');
-    now += 9; timers.at(-1)();
-    assert.equal(failure, undefined, 'the unchanged rendering allowance begins when submission is possible');
-    state.render.worldSubmittedFrames++;
-    assert.equal(state.render.releaseOpeningPresentationHold(), true);
-    assert.equal(state.timeScale, 1);
-  } finally { state.render.cancelOpeningPresentationHold?.(); }
-});
-
-test('the first-picture deadline resumes bounded after an intervening menu freeze', () => {
-  const state = { mode: 'flight', timeScale: 1, world: {}, ui: { screenStack: [] },
-    render: { admissionRunGeneration: 1, worldSubmittedFrames: 0 } };
-  const effects = createTimeEffects(state), timers = [];
-  let now = 0, failure;
-  holdOpeningPresentationUntilPaint(state, effects, error => { failure = error; }, {
-    timeoutMs: 10, now: () => now, visibilityTarget: null, lifecyclePort: null,
-    schedule(callback) { timers.push(callback); return timers.length; }, cancel() {},
-  });
-  try {
-    now = 4; state.ui.screenStack.push('pause');
-    now = 20; timers.at(-1)();
-    assert.equal(failure, undefined, 'a freeze between timer deliveries cannot consume the remaining window');
-    now = 200; state.ui.screenStack = []; timers.at(-1)();
-    now = 209; timers.at(-1)();
-    assert.equal(failure, undefined);
-    now = 210; timers.at(-1)();
-    assert.match(failure?.message || '', /first world picture.*Retry Launch/);
-    assert.equal(state.timeScale, 1, 'a real missing world picture still fails recoverably');
-  } finally { state.render.cancelOpeningPresentationHold?.(); }
-});

@@ -66,7 +66,6 @@ import {
   waitForOpeningFirstPictureWithSingleOwnerRetry,
   holdOpeningPresentationUntilPaint,
 } from './render/pipelineReadiness.js';
-import { authoredVisualBudgetMs, openingGateBudgetMs } from './render/startupPacing.js';
 import { releaseUiStage } from './render/uiStage.js';
 import { SCENARIO_47A_CONTRACT_PATH } from './data/scenarios/47aLiveScene.js';
 import { loadModelTruthCensus } from './data/modelTruth.js';
@@ -79,16 +78,6 @@ import { runtimeAssetUrl } from './core/runtimeAssetUrl.js';
 // SF_DEBUG is the one dev flag (src/core/devMode.js): SF_DEV is false in the player bundle,
 // so the SF_DEBUG_ONLY labels below and every journal/recorder call site fold away there.
 const SF_DEBUG = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__);
-// Device-scaled (startupPacing.js): a handset streams the opening payload over one radio and
-// decodes it on a slow CPU, so the same fail-closed ceilings are met several times over.
-const INITIAL_AUTHORED_VISUAL_TIMEOUT_MS = authoredVisualBudgetMs(180000);
-// One bounded second window before declaring startup failure. Staging pipelines keep
-// running between waits, so a transient stall (host contention, driver-variant compile
-// burst) resolves inside a short retry; a persistent stall still fails quickly. Kept
-// short so the app-side worst case stays inside the route's own load bound.
-const AUTHORED_VISUAL_RETRY_TIMEOUT_MS = openingGateBudgetMs(30000);
-
-
 
 // Global error boundary (src/core/errorBoundary.js). Uncaught exceptions and unhandled promise
 // rejections are logged to the console, kept in a bounded ring for the diagnostics report, and
@@ -877,10 +866,8 @@ async function boot() {
           // offer as already shown so the title screen cannot raise its confirm mid-mount.
           const access = state && state.settings && state.settings.accessibility;
           if (access && typeof access === 'object') access.firstLightOffered = true;
-          // The fail-closed startup budgets are tuned for real devices (startupPacing.js); an
-          // inspection route may run on a contended/software-GL host that legitimately needs the
-          // widest class ceiling — detectStartupBudgetScale pins it for ?dev=screen: routes.
-          // Gates still settle as soon as their work completes; a wedge still dies, later.
+          // Startup has no wall budgets: an inspection route on a slow or software-GL host simply
+          // waits for its work, and the load stall watch fails a launch that stops moving.
           // &devsetup=<sandbox preset id> launches through the harness's own pipeline instead of
           // a bare game:new — so `?dev=screen:drill&devsetup=drill` boots a real drill session
           // (asteroid + session + screen open) rather than a screen that pops for lack of one.
@@ -1081,7 +1068,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       (elapsed) => (elapsed > 8000 ? 'Still loading the ships' : 'Bringing the ships in for the first flight'),
       () => {
         Promise.resolve(state.render?.beginOpeningLoadingAdmission?.()).catch(() => {});
-        return waitForAuthoredPartLibrary(state, INITIAL_AUTHORED_VISUAL_TIMEOUT_MS);
+        return waitForAuthoredPartLibrary(state);
       },
     ),
     waitForVisuals: () => withLoadingGatePulse(
@@ -1098,7 +1085,6 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       },
       () => waitForInitialAuthoredVisualsWithRetry(
         state,
-        INITIAL_AUTHORED_VISUAL_TIMEOUT_MS,
         () => runTransitionGuard.isCurrent(transitionToken),
         bus,
         'new-game',
@@ -1132,19 +1118,12 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
           const physicsSystem = registry.get('physics');
           if (!physicsSystem || typeof physicsSystem.prepareBackend !== 'function') return true;
           physicsPrep = Promise.resolve()
-            .then(() => physicsSystem.prepareBackend(state, { reset: true, initTimeoutMs: openingGateBudgetMs() }));
+            .then(() => physicsSystem.prepareBackend(state, { reset: true }));
         }
         try {
-          // Same outer bound the Continue gate runs (main.js ~1052): prepareBackend's
-          // internal init race only bounds one leg — a wedge anywhere else inside it
-          // would hold the loading shell forever.
-          return await Promise.race([
-            physicsPrep,
-            new Promise((_, reject) => setTimeout(
-              () => reject(new Error(`physics backend preparation timed out after ${openingGateBudgetMs()}ms`)),
-              openingGateBudgetMs(),
-            )),
-          ]);
+          // The owner's own init failure rejects here; a wedge anywhere else is the load stall
+          // watch's business. No second wall race.
+          return await physicsPrep;
         } catch (error) {
           console.warn('[startup] physics backend preparation failed', error);
           return false;
@@ -1182,10 +1161,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
 
 async function waitForRequiredOpeningPicture(state, isActive) {
   try {
-    const budgetMs = state.run?.kind === 'survival'
-      ? INITIAL_AUTHORED_VISUAL_TIMEOUT_MS
-      : openingGateBudgetMs();
-    return await waitForOpeningFirstPictureWithSingleOwnerRetry(state, budgetMs, {
+    return await waitForOpeningFirstPictureWithSingleOwnerRetry(state, {
       isActive,
       isTransitionCurrent: isActive,
     });
@@ -1309,8 +1285,8 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
     // prepare is idempotent (joins _sg02Init mid-settle, re-mints only when torn
     // down); never {reset:true} — that would dispose a live owner mid-restore.
     continuePhysicsPrep = Promise.resolve(continuePhysicsPrep)
-      .then(() => physicsSystem.prepareBackend(state, { initTimeoutMs: openingGateBudgetMs() }),
-        () => physicsSystem.prepareBackend(state, { initTimeoutMs: openingGateBudgetMs() }));
+      .then(() => physicsSystem.prepareBackend(state),
+        () => physicsSystem.prepareBackend(state));
     continuePhysicsPrep.catch(() => {});
   }
 
@@ -1318,12 +1294,8 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
     if (!continuePhysicsPrep) return;
     const stopPulse = startGatePulse('physics-authority', 0.94, 'Preparing flight dynamics',
       () => 'Waking the flight authority');
-    let timer;
     try {
-      const physicsReady = await Promise.race([
-        continuePhysicsPrep,
-        new Promise(resolve => { timer = setTimeout(() => resolve(false), openingGateBudgetMs()); }),
-      ]);
+      const physicsReady = await continuePhysicsPrep;
       if (physicsReady !== false || !isCurrent()) return;
       throw new Error('The dynamic physics backend did not initialize after save load.');
     } catch (cause) {
@@ -1333,7 +1305,6 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
       error.cause = cause;
       throw error;
     } finally {
-      clearTimeout(timer);
       stopPulse();
     }
   }
@@ -1352,16 +1323,9 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
 
   try {
     const restoredSettings = state.settings;
-    let localeTimer;
-    let localeReady;
-    try {
-      localeReady = await Promise.race([
-        ensureLocaleReady(restoredSettings?.locale || startupLocale),
-        new Promise(resolve => { localeTimer = setTimeout(() => resolve(false), openingGateBudgetMs()); }),
-      ]);
-    } finally {
-      clearTimeout(localeTimer);
-    }
+    // A rejected catalog load is the failure; a slow one simply takes its time.
+    const localeReady = await Promise.resolve(ensureLocaleReady(restoredSettings?.locale || startupLocale))
+      .then((value) => value, () => false);
     if (!runTransitionGuard.isCurrent(transitionToken) || state.settings !== restoredSettings) return { stale: true };
     if (localeReady === false) {
       throw new GameStartReadinessError('LOCALE_UNAVAILABLE', 'language', 'The language catalog did not finish loading.');
@@ -1385,7 +1349,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
     const gateStartedMs = nowMs();
     let libraryReady;
     try {
-      libraryReady = await waitForAuthoredPartLibrary(state, INITIAL_AUTHORED_VISUAL_TIMEOUT_MS);
+      libraryReady = await waitForAuthoredPartLibrary(state);
     } finally {
       stopLibraryPulse();
     }
@@ -1416,7 +1380,6 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
     try {
       visualsReady = await waitForInitialAuthoredVisualsWithRetry(
         state,
-        INITIAL_AUTHORED_VISUAL_TIMEOUT_MS,
         () => runTransitionGuard.isCurrent(transitionToken),
         bus,
       );
@@ -1530,8 +1493,6 @@ function enterFlightMode(state, bus, options = {}) {
   const runTransitionGuard = options && options.runTransitionGuard;
   const transitionToken = options && options.transitionToken;
   const continueSlot = options && options.continueSlot;
-  const holdOptions = options && options.holdOptions && typeof options.holdOptions === 'object'
-    ? options.holdOptions : {};
   let lateFailureHandled = false;
   const handleLateFailure = (error) => {
     if (lateFailureHandled) return false;
@@ -1566,7 +1527,7 @@ function enterFlightMode(state, bus, options = {}) {
       'RESTORED_FRAME_UNAVAILABLE', 'first-picture', 'The restored flight could not show its committed frame.',
     ));
   }
-  holdOpeningPresentationUntilPaint(state, timeEffects, handleLateFailure, holdOptions);
+  holdOpeningPresentationUntilPaint(state, timeEffects);
   laneSetMode(state, bus, 'flight');
   timeEffects.clear('runtime:boot-menu');
   timeEffects.clear('runtime:loading');
@@ -1598,83 +1559,61 @@ function failGameStart(state, bus, error, text, runTransitionGuard = null, trans
   return true;
 }
 
-async function waitForAuthoredPartLibrary(state, timeoutMs = 20000) {
+async function waitForAuthoredPartLibrary(state) {
   const ready = state && state.render && state.render.authoredPartLibraryReady;
   if (!ready || typeof ready.then !== 'function') return false;
-  const settlement = await Promise.race([
-    ready.then(
-      (value) => ({ settled: true, usable: isAuthoredPartLibraryUsable(value) }),
-      () => ({ settled: true, usable: false }),
-    ),
-    delay(timeoutMs).then(() => ({ settled: false, usable: false })),
-  ]);
+  // No wall race: the library's own promise settles (usable or not), or the load stall watch fails the launch.
+  const settlement = await ready.then(
+    (value) => ({ settled: true, usable: isAuthoredPartLibraryUsable(value) }),
+    () => ({ settled: true, usable: false }),
+  );
   if (settlement.usable) return true;
-  if (!settlement.settled) {
-    console.warn('[SpaceFace] authored part library was not preloaded before world spawn');
-    return false;
-  }
 
   const retry = state && state.render && state.render.retryAuthoredPartLibrary;
   if (typeof retry !== 'function') return false;
   const retried = retry();
-  const retryResult = await Promise.race([
-    Promise.resolve(retried).then(
-      (value) => isAuthoredPartLibraryUsable(value),
-      () => false,
-    ),
-    delay(timeoutMs).then(() => false),
-  ]);
+  const retryResult = await Promise.resolve(retried).then(
+    (value) => isAuthoredPartLibraryUsable(value),
+    () => false,
+  );
   if (!retryResult) console.warn('[SpaceFace] authored part library retry did not produce a usable library');
   return retryResult;
 }
 
-// One bounded second window before declaring startup failure. Staging pipelines keep
-// running between waits, so a transient stall (host contention, driver-variant compile
-// burst) resolves inside the retry while a persistent stall still fails closed. Without
-// this a one-shot timeout lands the player on a frozen menu with a valid save (D31).
-async function waitForInitialAuthoredVisualsWithRetry(state, timeoutMs, isCurrent = null, bus = null, transition = 'continue') {
-  let ready = await waitForInitialAuthoredVisuals(state, timeoutMs, isCurrent);
-  if (ready || (isCurrent && !isCurrent())) return ready;
-  console.warn('[SpaceFace] authored visuals staging stalled; retrying once before declaring startup failure', authoredVisualReadiness(state));
-  if (bus && typeof bus.emit === 'function') {
-    bus.emit('game:loadingProgress', {
-      id: 'authored-visuals',
-      progress: 0.5,
-      label: 'Building the opening scene',
-      detail: 'Still placing ships and stations. Almost there.',
-      transition,
-    });
-  }
-  ready = await waitForInitialAuthoredVisuals(state, AUTHORED_VISUAL_RETRY_TIMEOUT_MS, isCurrent);
-  return ready;
-}
-
-async function waitForInitialAuthoredVisuals(state, timeoutMs = 20000, isCurrent = null) {
+// Waits for the authored visuals the opening needs to finish staging. There is no wall budget:
+// staging pipelines keep running, so the wait ends when they are ready, when the launch is
+// replaced (`isCurrent` goes false), or when the load stall watch fails a wedged launch. Once the
+// wait runs long the loading line says so.
+async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null, bus = null, transition = 'continue') {
   const started = nowMs();
   let readiness = authoredVisualReadiness(state);
   let heartbeatLogged = false;
-  // The readiness scan is O(entityList) with per-entity status derives; on a contended host the
-  // old every-frame poll ran it thousands of times inside its own bound. Full-rate early (the
-  // first ~0.5s where a fast boot flips ready), then one scan per four presented frames — a
-  // ~66ms granularity far tighter than any link/compile leg underneath it.
+  // The readiness scan is O(entityList) with per-entity status derives; on a contended host an
+  // every-frame poll ran it thousands of times. Full-rate early (the first ~0.5s where a fast boot
+  // flips ready), then one scan per four presented frames: ~66ms granularity, far tighter than any
+  // link/compile leg underneath it.
   let frames = 0;
-  while (!readiness.pipelineReady && nowMs() - started < timeoutMs) {
+  while (!readiness.pipelineReady) {
     frames += 1;
     await nextFrame();
     if (isCurrent && !isCurrent()) return false;
     if (frames > 30 && frames % 4 !== 0) continue;
     readiness = authoredVisualReadiness(state);
-    // A same-session restore re-stages every required pipeline; on a contended host the gate
-    // can sit inside its own bound long enough that probes and players both wonder what is
-    // stuck. Name the blocking entries once mid-wait instead of only at the timeout warn.
     if (!heartbeatLogged && nowMs() - started > 25000) {
       heartbeatLogged = true;
       console.warn('[SpaceFace] authored visuals still staging after 25s', readiness);
+      if (bus && typeof bus.emit === 'function') {
+        bus.emit('game:loadingProgress', {
+          id: 'authored-visuals',
+          progress: 0.5,
+          label: 'Building the opening scene',
+          detail: 'Still placing ships and stations. Almost there.',
+          transition,
+        });
+      }
     }
   }
-  if (readiness.pipelineReady) return true;
-  console.warn('[SpaceFace] initial authored visuals were not staged before pipeline preparation', readiness);
-  return false;
+  return true;
 }
 
 function authoredVisualReadiness(state) {

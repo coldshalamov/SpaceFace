@@ -31,7 +31,6 @@ import { createTimeEffects } from '../src/core/timeEffects.js';
 import { laneSetMode } from '../src/core/simLaneCommands.js';
 import { mountStartupFailurePresenter } from './helpers/startup-failure-presenter.mjs';
 import { textLines } from './helpers/fake-dom.mjs';
-import { __setStartupBudgetScaleForTests, openingGateBudgetMs } from '../src/render/startupPacing.js';
 
 const MAIN_PATH = new URL('../src/main.js', import.meta.url);
 const SOAK_PROBE_PATH = new URL('../scripts/lib/releaseSoakProbe.mjs', import.meta.url);
@@ -175,25 +174,18 @@ test('every await in finalizeLoadedGame is a bounded wait', () => {
     'waitForInitialAuthoredVisualsWithRetry',
     'waitForRequiredOpeningPicture',
     'Promise',
-    // Bounded by its own internal race: waitForPhysics() gives the physics authority the shared
-    // openingGateBudgetMs() deadline and throws a typed GameStartReadinessError on expiry, so a
-    // never-settling backend cannot hold mode:'loading' open (D35).
+    // waitForPhysics() awaits the physics prep promise with no clock; a backend that never comes
+    // up is the load stall watch's business (LOADING_STALLED error screen with Retry).
     'waitForPhysics',
+    'continuePhysicsPrep',
   ]);
   for (const callee of awaited) {
     assert(allowed.has(callee),
       `finalizeLoadedGame awaits "${callee}" with no declared bound — every load-finalizer wait`
       + ' must carry its own deadline so a never-settling promise cannot freeze mode:loading (D35)');
   }
-  assert.match(body, /const physicsReady = await Promise\.race\([\s\S]*?setTimeout\(\(\) => resolve\(false\), openingGateBudgetMs\(\)\)/,
-    'the explicit Promise.race must use the shared finite physics failure budget');
-  __setStartupBudgetScaleForTests(1);
-  try {
-    assert.equal(openingGateBudgetMs(), 20000,
-      'the physics owner resolves its documented 20-second base through the shared bounded budget');
-  } finally {
-    __setStartupBudgetScaleForTests(null);
-  }
+  assert.doesNotMatch(body, /openingGateBudgetMs|setTimeout\(\(\) => resolve\(false\)/,
+    'physics readiness carries no wall-clock ceiling any more');
 });
 
 test('frame waits carry a timer fallback so starved rAF cannot hang the load chain', async (t) => {

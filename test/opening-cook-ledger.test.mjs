@@ -153,33 +153,6 @@ test('cook ledger rows carry wall ms, outcome, detail, and time since the cook b
   assert.doesNotMatch(line, /queued=3/);
 });
 
-test('the opening wait records how each gate ended', async () => {
-  const state = {
-    mode: 'loading',
-    render: {
-      prepareOpeningGpuResources: async () => ({ skipped: false }),
-      prepareLiveSectorBeforeFlight: () => new Promise(() => {}),
-    },
-  };
-  const info = console.info;
-  const lines = [];
-  console.info = (line) => { lines.push(line); };
-  try {
-    // presentBudgetMs: the live-sector gate's own ceiling is 120 s; shrink it so the timeout path runs in ms.
-    assert.equal(await waitForOpeningGpuResources(state, 20, { presentBudgetMs: 20 }), false);
-  } finally {
-    console.info = info;
-  }
-  const steps = state.render.openingCookLedger.map((row) => `${row.step}:${row.outcome}`);
-  assert.deepEqual(steps, [
-    'begin:resolved',
-    'wait.prepareOpeningGpuResources:resolved',
-    'wait.prepareLiveSectorBeforeFlight:timeout',
-  ]);
-  // A cook that outlives the gate logs only when it really ends.
-  assert.deepEqual(lines, []);
-});
-
 test('a sliced yield lets small items share a frame and always yields when forced', async () => {
   let clock = 0;
   let frames = 0;
@@ -240,13 +213,13 @@ test('the live-sector cook flushes the admission lane while it waits', async () 
     && keepGpu.indexOf('await recookFlightReserve;') > keepGpu.indexOf('live.sessionRecookRehearsal'),
     'the same-sector recook overlaps stock with mesh rebuilds and the rehearsal, then waits for it');
   // Both waits share the openingLoadPolicy ceiling (COMPOSITION_SETTLE_MS=12000 — PR #444's
-  // A/B kept the 12 s settle), still bounded by the cook's own remaining window.
-  const settleWaits = cook.match(/timeoutMs: Math\.min\(loadPolicy\.compositionSettleMs, remainingMs\(\)\),\s*yieldToMain: yieldAndFlushLiveSectorGpu/g);
+  // A/B kept the 12 s settle), each wait keeps its own policy slice.
+  const settleWaits = cook.match(/timeoutMs: loadPolicy\.compositionSettleMs,\s*yieldToMain: yieldAndFlushLiveSectorGpu/g);
   assert.equal(settleWaits && settleWaits.length, 2, 'settle and upgrade-idle waits share the policy ceiling');
   // PR #218 moved the stale-material settle onto the sliced lane: its cap is a
   // deadlineMs argument and, in the loading shell, the yield is the createSlicedYield twin (it takes a frame
   // budget so stragglers share frames; the jump shell keeps the plain flush-per-item yield).
-  assert.match(cook, /deadlineMs: Math\.min\(6000, remainingMs\(\)\)/);
+  assert.match(cook, /deadlineMs: 6000/);
   assert.match(cook, /\(state\.mode === 'loading' \|\| state\.render\?\.flightVeilHoldsSim === true\)\s*\?\s*createSlicedYield\(yieldAndFlushLiveSectorGpu, \{[\s\S]*?\}\)\s*:\s*yieldAndFlushLiveSectorGpu/);
 });
 

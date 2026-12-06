@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
-import { openingGateBudgetMs } from '../src/render/startupPacing.js';
 
 const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 const pipeline = readFileSync(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8');
@@ -24,7 +23,7 @@ const loadingSource = between(renderer, '    state.render.beginOpeningLoadingAdm
   '    const openingCohort = createOpeningAdmissionCohort();');
 
 function fixture() {
-  const context = vm.createContext({ setTimeout, clearTimeout, performance, openingGateBudgetMs,
+  const context = vm.createContext({ setTimeout, clearTimeout, performance,
     reportBootWork() {}, yieldToBrowser: () => Promise.resolve() });
   vm.runInContext(`${readinessSource}\n${releaseSource}\n`
     + 'globalThis.api = { waitForOpeningFirstPicture, waitForCurrentRenderPipelines, '
@@ -63,7 +62,7 @@ function fixture() {
     drainOpeningPipelinePlan: async () => { calls.push('pipeline:drain'); },
   });
   return { api, owner, state, calls,
-    start: options => api.waitForOpeningFirstPicture(state, 1000, options) };
+    start: options => api.waitForOpeningFirstPicture(state,  options) };
 }
 
 for (const replacement of ['flight', 'cancelled-loading', 'render', 'world', 'serial',
@@ -119,7 +118,7 @@ test('overlapping launch callers still join the same queued mesh entry', async (
 test('ordinary nonloading pipeline warmup still skips opening mesh and picture work', async () => {
   const f = fixture();
   f.state.mode = 'flight';
-  assert.equal(await f.api.waitForCurrentRenderPipelines(f.state, 1000), true);
+  assert.equal(await f.api.waitForCurrentRenderPipelines(f.state), true);
   assert.deepEqual(f.calls, ['pipeline:capture', 'pipeline:drain', 'capture', 'submission']);
   assert.equal(f.state.render.openingGraphPublicationFrozen, false);
   assert.equal(f.owner._openingLoadingAdmission, undefined);

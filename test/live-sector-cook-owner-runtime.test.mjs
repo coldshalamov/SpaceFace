@@ -21,7 +21,7 @@ import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from '../src/render/ope
 import { collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectUnresidentInstancedDrawablesSteps } from '../src/render/startupGpuResidency.js';
 import { stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import { retainPackageGeometryCpu } from '../src/render/packageCpuDetach.js';
-import { createOpeningLoadingAdmission, createProgressDeadline, createSlicedYield, observePipelineAdmission, prepareMobileOpeningFirstPicture, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
+import { createOpeningLoadingAdmission, createSlicedYield, observePipelineAdmission, prepareMobileOpeningFirstPicture, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
 import { createCatalogStationRestore } from '../src/save/catalogStationRestore.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createRunState } from '../src/core/runState.js';
@@ -454,12 +454,12 @@ test('the actual first-picture facade forwards the readiness cancellation guard 
   let active = true;
   const options = { isActive: () => active };
   const called = [];
-  const owner = { prepareOpeningFirstPicture: async (...args) => { called.push(args); return args[1].isActive(); } };
+  const owner = { prepareOpeningFirstPicture: async (...args) => { called.push(args); return args[0].isActive(); } };
   const facade = evaluate(pictureCode, owner, {});
-  assert.equal(await facade(20, options), true);
+  assert.equal(await facade(options), true);
   active = false;
-  assert.equal(await facade(20, options), false);
-  assert.deepEqual(called, [[20, options], [20, options]], 'the facade preserves the owning guard identity');
+  assert.equal(await facade(options), false);
+  assert.deepEqual(called, [[options], [options]], 'the facade preserves the owning guard identity');
 });
 
 function loadingFixture() {
@@ -492,8 +492,8 @@ test('actual per-subject staging starts early and the broad cook starts once at 
   assert.equal(await meshes, true, 'mesh preparation does not recursively join the sector cook');
   await nextTurn();
   assert.equal(f.calls.length, 0, 'library and visual staging cannot start a broad census/freeze');
-  const ready = waitForOpeningFirstPicture(f.state, 1000);
-  assert.equal(waitForOpeningFirstPicture(f.state, 1000), ready);
+  const ready = waitForOpeningFirstPicture(f.state);
+  assert.equal(waitForOpeningFirstPicture(f.state), ready);
   await nextTurn();
   assert.equal(f.calls.length, 1, 'the post-visual gate starts the current-sector owner during loading');
   assert.equal(f.calls[0].isActive(), true);
@@ -512,7 +512,7 @@ test('the picture gate rejects a replaced world, generation, context or loading 
     f => { f.state.mode = 'menu'; },
   ]) {
     const f = loadingFixture();
-    const ready = waitForOpeningFirstPicture(f.state, 1000);
+    const ready = waitForOpeningFirstPicture(f.state);
     const rejected = assert.rejects(ready, /superseded/);
     await nextTurn();
     replace(f);
@@ -1369,9 +1369,7 @@ function preflightFixture() {
     waitForOpeningCompositionSettled: () => opening.promise,
     waitForAuthoredUpgradeQueueIdle: async () => ({ idle: true }),
     observePipelineAdmission,
-    // startupPacing device-scaled budget; the fixture pins the desktop-scale window.
-    openingGateBudgetMs: () => 20000,
-    createProgressDeadline, renderWorkProgressMark,
+    renderWorkProgressMark,
   });
   return { ...f, opening, preflight: evaluate(preflightCode, f.owner, f.values) };
 }

@@ -155,7 +155,7 @@ test('one superseded opening owner gets a fresh gate, then exactly one flight ha
     waitForLibrary: () => true,
     waitForVisuals: () => true,
     waitForWarmup: () => true,
-    waitForGpuResources: () => waitForOpeningFirstPictureWithSingleOwnerRetry(state, 1000, {
+    waitForGpuResources: () => waitForOpeningFirstPictureWithSingleOwnerRetry(state,  {
       isActive: () => guard.isCurrent(token),
       isTransitionCurrent: () => guard.isCurrent(token),
     }),

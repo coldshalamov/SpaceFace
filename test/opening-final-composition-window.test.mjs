@@ -48,7 +48,7 @@ function fixture({ status = 'authored', supersede = false, overrides = {} } = {}
   };
   // Renderer methods access their captured state through this.
   Object.assign(values, {
-    survivalRunHoldsArena: () => false, openingGateBudgetMs: () => 20000,
+    survivalRunHoldsArena: () => false,
     prepareStartupGpuResidency: async () => ({ skipped: false }),
     residencyPolicy: () => ({}), createSlicedYield: fn => fn,
     yieldToBrowser: values.yieldAndFlushLiveSectorGpu,
@@ -187,7 +187,7 @@ function queuedPublicationFixture() {
     renderer, scene, sectorId: 'test', recordOpeningCookStep() {},
     console: { info() {}, warn() {} }, resumed: true, upgrades: {}, pending: {}, cook: {}, leftover: {},
     runFlightReservePromise: Promise.resolve(),
-    survivalRunHoldsArena: () => false, openingGateBudgetMs: () => 1000,
+    survivalRunHoldsArena: () => false,
     releaseOpeningGraphPublication, ownsFirstPictureBarrier: true,
     prepareStartupGpuResidency: async () => { events.push(['residency', boundary.userData.hull.uuid]); return { skipped: false }; },
     residencyPolicy: () => ({}), createSlicedYield: fn => fn, yieldToBrowser: () => delay(2),

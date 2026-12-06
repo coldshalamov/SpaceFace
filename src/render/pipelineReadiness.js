@@ -1,18 +1,11 @@
 import { shouldStartHeavyAdmission } from './admissionSliceBudget.js';
 import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTaskBudget.js';
 import { reportBootWork } from '../core/bootWork.js';
-import { shouldFreezeFlightSubmit } from '../core/presentationFreeze.js';
 import { armCallbackAfterPresent } from './compilePresentSlice.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { cookLiveSceneGpu } from './liveSceneCook.js';
 import { settleOpeningCompositionTail } from './precompile.js';
-import { openingGateBudgetMs } from './startupPacing.js';
 import { yieldToBrowser } from './startupGpuResidency.js';
-
-// Device-scaled default for the short fail-closed startup budgets (startupPacing.js): a
-// handset meets the same ceilings several times over, and the fixed 20 s wall refused every
-// phone launch back to the main menu (D188/D242).
-const DEFAULT_OPENING_BUDGET_MS = openingGateBudgetMs(20000);
 
 function gpuContextIsLost(state) {
   const render = state && state.render;
@@ -54,19 +47,16 @@ function raceDeadline(promise, timeoutMs, timeoutValue) {
   return Promise.race([promise, limit.promise]).finally(() => limit.cancel());
 }
 
-async function settleWithin(promise, timeoutMs) {
-  const limit = timeout(timeoutMs);
+/**
+ * Wait for a promise to settle, however long that takes, and report how it ended as
+ * `{ ok: true, value }` or `{ ok: false, error }`. There is no timeout: a startup wait ends when its
+ * work ends (the owner promise settles) or the load stall watch fails the launch.
+ */
+async function waitUntilSettled(promise) {
   try {
-    return await Promise.race([
-      Promise.resolve(promise).then(
-        (value) => ({ ok: true, value }),
-        (error) => ({ ok: false, error }),
-      ),
-      limit.promise,
-    ]);
-  } finally {
-    // The loser of the race must not keep a multi-minute timer alive after the gate moved on.
-    limit.cancel();
+    return { ok: true, value: await promise };
+  } catch (error) {
+    return { ok: false, error };
   }
 }
 
@@ -185,93 +175,24 @@ export function openingLoadingModeResetAction(state, admission, player) {
   return 'retire-cohort';
 }
 
-/** The main time-effects owner holds the spawn state until an actual world submit has painted. */
-export function holdOpeningPresentationUntilPaint(state, timeEffects, onFailure, options = {}) {
+/**
+ * The main time-effects owner holds the spawn state until an actual world submit has painted.
+ * The hold has no clock: it ends when a world frame is submitted (`release`), when the launch is
+ * replaced or abandoned (`cancel`), or when the launch fails (the failure path cancels it). A picture
+ * that never comes is the load stall watch's business while the veil is up.
+ */
+export function holdOpeningPresentationUntilPaint(state, timeEffects) {
   const render = state.render;
   openingPresentationHolds.get(state)?.cancel();
   const generation = render.admissionRunGeneration;
   const world = state.world;
   const baseline = Number(render.worldSubmittedFrames) || 0;
-  const schedule = options.schedule || setTimeout;
-  const cancelTimer = options.cancel || clearTimeout;
-  const timeoutMs = Math.max(0, Number(options.timeoutMs ?? DEFAULT_OPENING_BUDGET_MS) || 0);
-  const inactivePollMs = Math.max(25, Number(options.inactivePollMs ?? 250) || 0);
-  const visibilityTarget = openingVisibilityTarget(options);
-  const lifecyclePort = openingLifecyclePort(options);
-  let lifecycleForeground = true;
   let active = true;
-  let timer = null;
-  let timerArmed = false;
-  let timerSequence = 0;
-  let activeElapsedMs = 0;
-  let lastAccountingAt = null;
-  let wasCounting = false;
-  let wasInContextRecovery = false;
-  let wasSubmitFrozen = shouldFreezeFlightSubmit(state);
-  let initialized = false;
-  let observedContextGeneration = Number.isFinite(Number(render.contextRecovery?.generation))
-    ? Number(render.contextRecovery.generation) : null;
-
-  const contextRecoveryActive = () => render.contextRecovery?.terminal === true || gpuContextIsLost(state);
-  const foreground = () => {
-    if (typeof options.isForeground === 'function') {
-      try { return options.isForeground() !== false; } catch { return false; }
-    }
-    if (visibilityTarget?.visibilityState === 'hidden' || visibilityTarget?.hidden === true) return false;
-    return lifecycleForeground;
-  };
   const current = () => active && openingPresentationHolds.get(state)?.release === release
     && state.render === render && state.world === world
     && render.admissionRunGeneration === generation && render.releaseOpeningPresentationHold === release;
-  const sample = (now) => {
-    const contextGeneration = Number.isFinite(Number(render.contextRecovery?.generation))
-      ? Number(render.contextRecovery.generation) : null;
-    if (contextGeneration !== observedContextGeneration) {
-      observedContextGeneration = contextGeneration;
-      activeElapsedMs = 0;
-      lastAccountingAt = null;
-      wasCounting = false;
-    }
-    const recoveryActive = contextRecoveryActive();
-    if (recoveryActive !== wasInContextRecovery) {
-      activeElapsedMs = 0;
-      lastAccountingAt = null;
-      wasCounting = false;
-    }
-    wasInContextRecovery = recoveryActive;
-    const submitFrozen = shouldFreezeFlightSubmit(state);
-    if (submitFrozen !== wasSubmitFrozen) {
-      // Armory, dock and pause intentionally withhold the world submit. A menu can open
-      // between timer deliveries; begin a fresh bounded paint window when it closes.
-      activeElapsedMs = 0;
-      lastAccountingAt = null;
-      wasCounting = false;
-    }
-    wasSubmitFrozen = submitFrozen;
-    const canCount = foreground() && !recoveryActive && !submitFrozen;
-    if (wasCounting && lastAccountingAt !== null) {
-      activeElapsedMs += Math.max(0, now - lastAccountingAt);
-    }
-    if (canCount) {
-      lastAccountingAt = now;
-      wasCounting = true;
-    } else {
-      lastAccountingAt = null;
-      wasCounting = false;
-    }
-    return canCount;
-  };
   const cancel = () => {
     active = false;
-    timerSequence += 1;
-    if (timerArmed) {
-      cancelTimer(timer);
-      timer = null;
-      timerArmed = false;
-    }
-    visibilityTarget?.removeEventListener?.('visibilitychange', onVisibilityChange);
-    if (typeof lifecycleUnsubscribe === 'function') lifecycleUnsubscribe();
-    lifecycleUnsubscribe = null;
     if (render.releaseOpeningPresentationHold === release) {
       render.releaseOpeningPresentationHold = null;
       render.cancelOpeningPresentationHold = null;
@@ -283,57 +204,6 @@ export function holdOpeningPresentationUntilPaint(state, timeEffects, onFailure,
       timeEffects.clear('runtime:first-picture');
     }
   };
-  let lifecycleUnsubscribe = null;
-  const reschedule = () => {
-    if (!active || !current()) return;
-    if (timerArmed) {
-      timerSequence += 1;
-      cancelTimer(timer);
-      timer = null;
-      timerArmed = false;
-    }
-    arm();
-  };
-  const onVisibilityChange = () => {
-    if (!active) return;
-    if (!current()) { cancel(); return; }
-    sample(openingClockNow(options));
-    if (initialized) reschedule();
-  };
-  const onLifecycle = (command) => {
-    const lifecycleState = command?.state;
-    if (OPENING_INACTIVE_LIFECYCLE_STATES.has(lifecycleState)) lifecycleForeground = false;
-    else if (lifecycleState === 'foreground-visible' || lifecycleState === 'foreground-occluded') lifecycleForeground = true;
-    if (!active) return;
-    if (!current()) { cancel(); return; }
-    sample(openingClockNow(options));
-    if (initialized) reschedule();
-  };
-  const onTimer = (sequence) => {
-    if (sequence !== timerSequence || !timerArmed) {
-      if (active && !current()) cancel();
-      return;
-    }
-    timer = null;
-    timerArmed = false;
-    if (!current()) { cancel(); return; }
-    const canCount = sample(openingClockNow(options));
-    if (!current()) { cancel(); return; }
-    if (canCount && activeElapsedMs >= timeoutMs) {
-      cancel();
-      onFailure?.(new Error('The first world picture could not be presented. Retry Launch.'));
-      return;
-    }
-    arm();
-  };
-  function arm() {
-    if (!active || !current()) return;
-    const canCount = foreground() && !contextRecoveryActive() && !shouldFreezeFlightSubmit(state);
-    const delay = canCount ? Math.max(0, timeoutMs - activeElapsedMs) : inactivePollMs;
-    const sequence = ++timerSequence;
-    timerArmed = true;
-    timer = schedule(() => onTimer(sequence), delay);
-  }
   const release = () => {
     if (!current()) { cancel(); return false; }
     if (state.mode !== 'flight' || !(Number(render.worldSubmittedFrames) > baseline)) return false;
@@ -344,22 +214,11 @@ export function holdOpeningPresentationUntilPaint(state, timeEffects, onFailure,
   render.cancelOpeningPresentationHold = cancel;
   openingPresentationHolds.set(state, { release, cancel });
   timeEffects.set('runtime:first-picture', { scale: 0 });
-  sample(openingClockNow(options));
-  visibilityTarget?.addEventListener?.('visibilitychange', onVisibilityChange);
-  if (typeof lifecyclePort?.subscribe === 'function') lifecycleUnsubscribe = lifecyclePort.subscribe(onLifecycle);
-  initialized = true;
-  arm();
   return cancel;
 }
 
-function openingPresentBudgetMs(state, timeoutMs, options = {}) {
-  return Number.isFinite(options.presentBudgetMs) && options.presentBudgetMs >= 0
-    ? options.presentBudgetMs
-    : state?.run?.kind === 'survival' ? Math.max(timeoutMs, 360000) : Math.max(timeoutMs, openingGateBudgetMs(120000));
-}
-
 /** Both launch routes join one exact-picture preparation owned by this renderer/run/context. */
-export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BUDGET_MS, options = {}) {
+export function waitForOpeningFirstPicture(state, options = {}) {
   const render = state?.render;
   if (!render) return Promise.reject(new Error('opening renderer is unavailable'));
   const owner = openingPictureOwner(state, render);
@@ -410,7 +269,6 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
     if (gpuContextIsLost(state)) throw new Error('WebGL context was lost while preparing the first picture');
   };
   let phase = null;
-  let phaseBudgetMs = timeoutMs;
   let rejectedSectorCook = null;
   let sectorContextLost = false;
   let residentLedger = null;
@@ -427,29 +285,20 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
     if (!phase || phase.outcome !== 'pending' || !isActive() || render.openingFirstPicturePhase !== phase) return;
     phase.outcome = outcome;
     phase.ms = Math.round(ledgerNow() - phase.startedAt);
-    recordPhase(`exact.${phase.stage}`, phase.startedAt, outcome, { budgetMs: phase.budgetMs });
+    recordPhase(`exact.${phase.stage}`, phase.startedAt, outcome);
   };
   const startPhase = (stage) => {
     assertActive();
     finishPhase('resolved');
-    phase = { stage, startedAt: ledgerNow(), budgetMs: phaseBudgetMs, outcome: 'pending' };
+    phase = { stage, startedAt: ledgerNow(), outcome: 'pending' };
     render.openingFirstPicturePhase = phase;
   };
-  const bounded = async (work, budgetMs) => {
-    const deadlineRemaining = Number.isFinite(options.deadlineAt)
-      ? Math.max(0, Number(options.deadlineAt) - openingClockNow(options))
-      : budgetMs;
-    const effectiveBudgetMs = Math.min(budgetMs, deadlineRemaining);
-    const settled = await settleWithin(work, effectiveBudgetMs);
+  // Every phase waits for its own work: it ends when the owner promise settles (its own error
+  // propagates) or the load stall watch fails the launch. No phase has a wall budget.
+  const awaited = async (work) => {
+    const settled = await waitUntilSettled(work);
     if (settled.ok) return settled.value;
-    if (settled.error) throw settled.error;
-    const error = new Error(`opening first-picture admission timed out at ${phase?.stage || 'unknown'} `
-      + `after ${Math.round(ledgerNow() - (phase?.startedAt ?? ledgerNow()))}ms (budget ${effectiveBudgetMs}ms)`);
-    error.stage = phase?.stage;
-    error.timeout = true;
-    finishPhase('timeout');
-    active = false;
-    throw error;
+    throw settled.error;
   };
   const work = (async () => {
     // The direct keep-GPU route never opens the older GPU-resource wait's ledger. Pin this
@@ -460,26 +309,24 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
       residentLedger = beginOpeningCookLedger(render, 'opening-recook', generation);
     }
     startPhase('mesh-staging');
-    await bounded(Promise.resolve().then(() => {
+    await awaited(Promise.resolve().then(() => {
       // The launch may be replaced before this queued callback runs. Mesh staging releases the
       // current graph/defer holds, so reject stale work before entering that mutating owner.
       assertActive();
       return render.beginOpeningLoadingAdmission?.();
-    }), timeoutMs);
+    }));
     assertActive();
     // Main calls this gate after its library and visual prerequisites. Per-subject work
     // starts earlier, but the broad cook must census/freeze their committed composition.
-    // Preserve that owner's existing ceiling; it must not spend the exact picture's 20s.
     let sectorReceipt;
     if (render.openingLiveSectorReady || typeof render.prepareLiveSectorBeforeFlight === 'function') {
-      phaseBudgetMs = openingPresentBudgetMs(state, timeoutMs, options);
       startPhase('current-sector');
       const sectorCook = render.openingLiveSectorReady || observePipelineAdmission(Promise.resolve()
         .then(() => render.prepareLiveSectorBeforeFlight({ isActive })));
       render.openingLiveSectorReady = sectorCook;
       let cooked;
       try {
-        cooked = await bounded(sectorCook, phaseBudgetMs);
+        cooked = await awaited(sectorCook);
       } catch (error) {
         const ownerInactive = error?.code === 'GPU_RESIDENCY_OWNER_INACTIVE';
         sectorContextLost = openingContextWasLost(error) || ((ownerInactive
@@ -520,16 +367,14 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
       }
       sectorReceipt = exactOpeningReceipts.get(cooked?.exactOpeningReceipt);
     } else if (state.run?.kind === 'survival') {
-      phaseBudgetMs = openingPresentBudgetMs(state, timeoutMs, options);
       startPhase('current-sector');
-      const cooked = await bounded(waitForOpeningGpuResources(state, timeoutMs, { settleTail: true, throwOnError: true }), phaseBudgetMs);
+      const cooked = await awaited(waitForOpeningGpuResources(state, { settleTail: true, throwOnError: true }));
       assertActive();
       if (cooked !== true) throw new Error(render.requiredPackageAdmission?.reason || 'arena GPU admission did not complete');
     }
-    phaseBudgetMs = timeoutMs;
     const prepareExactPicture = async () => {
       startPhase('seal');
-      if (await render.prepareOpeningFirstPicture(timeoutMs, { isActive }) === false) {
+      if (await render.prepareOpeningFirstPicture({ isActive }) === false) {
         throw new Error('opening first-picture preparation failed');
       }
       assertActive();
@@ -642,12 +487,12 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
       finishPhase('resolved');
       return true;
     })();
-    return bounded(exactWork, timeoutMs);
+    return awaited(exactWork);
   })();
   // Cancellation stops future submissions; raw work retains its existing resource owners until it retires.
   work.catch(() => {});
   const promise = work.catch((error) => {
-    finishPhase(error?.timeout ? 'timeout' : 'error');
+    finishPhase('error');
     if (openingFirstPictureRuns.get(render)?.promise === promise) {
       if (rejectedSectorCook && render.openingLiveSectorReady === rejectedSectorCook && ownsLoadingWorld()) {
         // Only the rejected cook is retired here. The renderer's promise has already unwound.
@@ -669,52 +514,39 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
   return promise;
 }
 
-async function waitForOpeningContextRebuild(loss, state, deadlineAt, options, isTransitionCurrent) {
+async function waitForOpeningContextRebuild(loss, state, options, isTransitionCurrent) {
   const { recovery, recoveryGeneration, recoveryLosses, isCurrent } = loss;
   if (!Number.isSafeInteger(recoveryGeneration) || !Number.isSafeInteger(recoveryLosses)) return false;
+  // Waits for the renderer's own recovery verdict: rebuilt (true), or terminal / superseded (false).
   for (;;) {
-    const remainingMs = deadlineAt - openingClockNow(options);
-    if (remainingMs <= 0 || !isTransitionCurrent() || !isCurrent() || recovery.terminal === true
+    if (!isTransitionCurrent() || !isCurrent() || recovery.terminal === true
         || recovery.losses > recoveryLosses + 1 || recovery.generation > recoveryGeneration + 1) return false;
     if (recovery.losses === recoveryLosses + 1 && recovery.generation === recoveryGeneration + 1
         && recovery.pending === false && state.render.contextLost === false && !gpuContextIsLost(state)) return true;
-    await new Promise(resolve => setTimeout(resolve, Math.min(16, remainingMs)));
+    await new Promise(resolve => setTimeout(resolve, 16));
   }
 }
 
 const OPENING_PLAN_INCOMPLETE = 'OPENING_PLAN_INCOMPLETE';
 
-/** Retry the opening gate once within its original transition and deadline. */
-export async function waitForOpeningFirstPictureWithSingleOwnerRetry(state, timeoutMs, options = {}) {
-  const baseTimeoutMs = Math.max(1, Number(timeoutMs) || DEFAULT_OPENING_BUDGET_MS);
-  const startedAt = openingClockNow(options);
-  const totalBudgetMs = openingPresentBudgetMs(state, baseTimeoutMs, options) + baseTimeoutMs;
-  const deadlineAt = startedAt + totalBudgetMs;
+/** Retry the opening gate once within its original transition. */
+export async function waitForOpeningFirstPictureWithSingleOwnerRetry(state, options = {}) {
   const isTransitionCurrent = () => {
     if (typeof options.isTransitionCurrent !== 'function') return false;
     try { return options.isTransitionCurrent() === true; } catch { return false; }
   };
   let attempt = 0;
   for (;;) {
-    const remainingMs = Math.max(0, deadlineAt - openingClockNow(options));
-    const attemptTimeoutMs = attempt === 0 ? baseTimeoutMs : Math.min(baseTimeoutMs, remainingMs);
-    const presentBudgetMs = attempt === 0
-      ? options.presentBudgetMs
-      : Math.min(openingPresentBudgetMs(state, baseTimeoutMs, options), remainingMs);
-    const firstPicture = waitForOpeningFirstPicture(state, attemptTimeoutMs, {
-      ...options,
-      deadlineAt,
-      ...(presentBudgetMs === undefined ? {} : { presentBudgetMs }),
-    });
+    const firstPicture = waitForOpeningFirstPicture(state, options);
     try {
       return await firstPicture;
     } catch (error) {
-      if (attempt !== 0 || state?.mode !== 'loading' || !isTransitionCurrent() || openingClockNow(options) >= deadlineAt) throw error;
+      if (attempt !== 0 || state?.mode !== 'loading' || !isTransitionCurrent()) throw error;
       if (error?.code === OPENING_PLAN_INCOMPLETE) {
         // The plan census is stepped across presents, so a restart in a populated room (an Again
         // after real flight) can see a root change between its candidate and producer passes. The
         // capture already retries inside itself; one more whole capture, inside the same
-        // transition and deadline, is the same remedy one level up. A plan that is genuinely
+        // transition, is the same remedy one level up. A plan that is genuinely
         // incomplete fails the second capture too and still reports its own reason.
         attempt += 1;
         continue;
@@ -722,7 +554,7 @@ export async function waitForOpeningFirstPictureWithSingleOwnerRetry(state, time
       const supersededOwner = error?.name === 'AbortError' && error?.code === 'GPU_RESIDENCY_OWNER_INACTIVE';
       const loss = openingSectorContextLosses.get(firstPicture);
       if (loss) {
-        if (!await waitForOpeningContextRebuild(loss, state, deadlineAt, options, isTransitionCurrent)) throw error;
+        if (!await waitForOpeningContextRebuild(loss, state, options, isTransitionCurrent)) throw error;
       } else if (!supersededOwner) throw error;
       attempt += 1;
     }
@@ -739,10 +571,8 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
   const state = options.state;
   if (strict && state?.render !== render) throw new Error('strict opening renderer is not owned by this state');
   const owner = strict ? openingPictureOwner(state, render) : null;
-  const timeoutMs = Math.max(1, Number(options.timeoutMs) || DEFAULT_OPENING_BUDGET_MS);
   const yieldToMain = typeof options.yieldToMain === 'function' ? options.yieldToMain : yieldToBrowser;
   let active = true;
-  let progressMark = 0;
   const isActive = () => active && (!owner || (state.mode === 'loading' && state.render === render
     && state.world === owner.world && state.world?.enterSerial === owner.serial
     && state.world?.currentSectorId === owner.sector && state.contextRestoreSeq === owner.context
@@ -755,13 +585,11 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
       throw error;
     }
   };
-  const startedAt = ledgerNow();
   const work = (async () => {
     assertActive();
-    if (await render.prepareOpeningFirstPicture(timeoutMs, { isActive }) === false) {
+    if (await render.prepareOpeningFirstPicture({ isActive }) === false) {
       throw new Error('mobile opening first-picture preparation failed');
     }
-    progressMark += 1;
     assertActive();
     if (strict) render.openingFirstPicturePlanFailure = null;
     let plan;
@@ -772,7 +600,6 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
           assertActive();
           const step = steps.next();
           if (step.done) { plan = step.value; break; }
-          progressMark += 1;
           await yieldToMain();
         }
       } finally {
@@ -788,7 +615,6 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
       }
       throw new Error('mobile opening submission plan is incomplete');
     }
-    progressMark += 1;
     const submissionWork = strict
       ? Promise.resolve(render.drainOpeningSubmissionPlan(plan, { strict: true, isActive }))
       : render.drainOpeningSubmissionPlan(plan);
@@ -797,7 +623,6 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
       render.exactPipelineWarmupReady = submissionWork;
     }
     const submission = await submissionWork;
-    progressMark += 1;
     assertActive();
     assertMobileOpeningGraphicsHealthy(render);
     if (submission === false || submission?.ok === false) {
@@ -818,17 +643,10 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
     }
     return { plan, submission, resources };
   })();
-  const settled = await settleWhileProgressing(work, timeoutMs, {
-    startedAt,
-    progress: () => progressMark + linkedProgramCount(render),
-    windowMs: options.progressWindowMs,
-    extensionCapMs: options.slowGlExtensionCapMs,
-  });
+  // No wall budget: the admission ends when its work ends; a wedge is the load stall watch's business.
+  const settled = await waitUntilSettled(work);
   active = false;
-  if (!settled.ok) {
-    throw settled.error || new Error(`mobile opening first-picture admission timed out after ${Math.round(settled.elapsedMs)}ms `
-      + `(budget ${timeoutMs}ms, slow-GL extension ${Math.round(settled.extendedMs)}ms)`);
-  }
+  if (!settled.ok) throw settled.error;
   const admitted = settled.value;
   if (strict && admitted.plan === render.openingSubmissionPlan
       && (!admitted.resources.openingSubmissionPlan || admitted.resources.openingSubmissionPlan === admitted.plan)) {
@@ -847,88 +665,6 @@ function linkedProgramCount(render) {
   const programs = Array.isArray(info?.programs) ? info.programs.length : 0;
   const memory = info?.memory || {};
   return programs * 1e6 + (Number(memory.textures) || 0) * 1e3 + (Number(memory.geometries) || 0);
-}
-
-// Slow-GL tolerance for the exact first picture (shard-4 timeouts on the 1.5-1.7x slower CI image
-// ubuntu-24.04 20261025.353.1; software GL on slow handsets). The base budget is unchanged, so a
-// normal-speed host settles exactly as before. When the base expires while the admission is still
-// measurably advancing (a pipeline stage finished, a capture step yielded, or the renderer linked
-// another program within the last window), the deadline slides forward one window at a time, up to
-// a cap of one more base budget. A wedged admission makes no progress and still fails within one
-// window of its base deadline.
-export const FIRST_PICTURE_PROGRESS_WINDOW_MS = 5000;
-
-export async function settleWhileProgressing(promise, baseMs, options = {}) {
-  const now = typeof options.now === 'function' ? options.now : ledgerNow;
-  const progress = typeof options.progress === 'function' ? options.progress : () => 0;
-  const windowMs = Math.max(1, Number(options.windowMs) || FIRST_PICTURE_PROGRESS_WINDOW_MS);
-  const capMs = Math.max(0, Number(options.extensionCapMs ?? Math.max(baseMs, DEFAULT_OPENING_BUDGET_MS)) || 0);
-  const startedAt = Number.isFinite(options.startedAt) ? options.startedAt : now();
-  const baseDeadline = startedAt + baseMs;
-  const hardDeadline = baseDeadline + capMs;
-  let deadline = baseDeadline;
-  let extendedMs = 0;
-  let mark = progress();
-  const timeout = () => ({ ok: false, timeout: true, elapsedMs: now() - startedAt, extendedMs });
-  const outcome = Promise.resolve(promise).then(
-    (value) => ({ ok: true, value }),
-    (error) => ({ ok: false, error }),
-  );
-  for (;;) {
-    const settled = await raceDeadline(outcome, Math.max(0, deadline - now()), null);
-    const checkedAt = now();
-    // Preserve a typed admission failure even when its delivery was delayed. Successful work
-    // still has to fit the granted absolute deadline; a late timer cannot buy more wall time.
-    if (settled?.ok === false) return settled;
-    if (settled && checkedAt <= deadline && checkedAt <= hardDeadline) return settled;
-    if (checkedAt >= hardDeadline) return timeout();
-    const next = progress();
-    const advanced = next !== mark;
-    mark = next;
-    const nextDeadline = Math.min(hardDeadline, checkedAt + windowMs);
-    if (!advanced || nextDeadline <= deadline) return timeout();
-    deadline = nextDeadline;
-    extendedMs = deadline - baseDeadline;
-    if (settled) return settled;
-  }
-}
-
-// Sliding deadline for multi-step admissions that cannot be wrapped in one promise (the
-// first-flight actor admission checks its deadline between sub-steps and from a timer). Same
-// policy as settleWhileProgressing: the base deadline is unchanged, so normal-speed hosts behave
-// exactly as before; once it passes, each check that sees new progress (a linked program, an
-// uploaded texture/geometry, or a finished sub-step) slides the deadline one window forward, up
-// to one more base budget. No progress within a window still fails at the base deadline (or
-// within one window of it).
-export function createProgressDeadline(baseMs, options = {}) {
-  const now = typeof options.now === 'function' ? options.now : ledgerNow;
-  const progress = typeof options.progress === 'function' ? options.progress : () => 0;
-  const windowMs = Math.max(1, Number(options.windowMs) || FIRST_PICTURE_PROGRESS_WINDOW_MS);
-  const startedAt = Number.isFinite(options.startedAt) ? options.startedAt : now();
-  const base = Math.max(1, Number(baseMs) || 1);
-  const capMs = Math.max(0, Number(options.extensionCapMs ?? base) || 0);
-  const baseDeadline = startedAt + base;
-  const hardDeadline = baseDeadline + capMs;
-  let deadline = baseDeadline;
-  let mark = progress();
-  return {
-    get deadline() { return deadline; },
-    get extendedMs() { return deadline - baseDeadline; },
-    remainingMs() { return deadline - now(); },
-    /** True when the admission may continue; false once it has expired without progress. */
-    check() {
-      const t = now();
-      if (t < deadline) return true;
-      if (t >= hardDeadline) return false;
-      const next = progress();
-      const advanced = next !== mark;
-      mark = next;
-      const nextDeadline = Math.min(hardDeadline, t + windowMs);
-      if (!advanced || nextDeadline <= deadline) return false;
-      deadline = nextDeadline;
-      return true;
-    },
-  };
 }
 
 export function renderWorkProgressMark(render) {
@@ -1054,8 +790,7 @@ function ledgerNow() {
 }
 
 function settleOutcome(result) {
-  if (result && result.ok === true) return 'resolved';
-  return result && result.timeout === true ? 'timeout' : 'error';
+  return result && result.ok === true ? 'resolved' : 'error';
 }
 
 /**
@@ -1222,11 +957,9 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
   let issueSpentMs = 0;
   let issueHandoffPending = false;
   let tailSettle = Promise.resolve();
-  // Bound each caller's wait without treating its timeout as cancellation of the
-  // underlying owner. Only actual settlement or an explicit issue acknowledgement
-  // can release renderer state for the next spec.
-  const LINK_RUN_TAIL_TIMEOUT_MS = 50000;
-  const LINK_TAIL_TIMEOUT_RESULT = Object.freeze({ tailTimeout: true });
+  // A caller waits for its link's own settlement: there is no tail timeout. Only actual settlement or
+  // an explicit issue acknowledgement releases renderer state for the next spec; a link that never
+  // settles is the load stall watch's business.
   let nextAdmissionId = 0;
   let settledAdmissions = 0;
   let boundedResume = false;
@@ -1388,11 +1121,9 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
       spec.subjects, spec.path, compileOptions,
     ));
     observePipelineAdmission(run, onRejected);
-    const bounded = raceDeadline(run, LINK_RUN_TAIL_TIMEOUT_MS, LINK_TAIL_TIMEOUT_RESULT);
-    spec.resolveRun(bounded);
-    tailSettle = tailSettle.then(() => bounded.catch(() => null));
+    spec.resolveRun(run);
+    tailSettle = tailSettle.then(() => run.catch(() => null));
     const next = () => { settlingLinks -= 1; releaseIssue(); pumpLinks(); };
-    // A timeout settles the caller but does not retire an issuing/linked owner.
     // Actual work alone releases its outstanding-settlement cap; the issue slot
     // is also released by its explicit post-restoration acknowledgement.
     run.then(next, next);
@@ -2075,13 +1806,13 @@ export function createGpuResidencyAdmissionTracker(prepare) {
  * in the scene. The second phase is intentionally invoked only after authored visual readiness:
  * compiling before GLB composition exists merely warms a different set of program keys.
  */
-export async function waitForCurrentRenderPipelines(state, timeoutMs = DEFAULT_OPENING_BUDGET_MS) {
+export async function waitForCurrentRenderPipelines(state) {
   const render = state && state.render;
   if (!render) return true;
 
   const procedural = render.pipelinePrecompileReady;
   if (procedural && typeof procedural.then === 'function') {
-    const result = await settleWithin(procedural, timeoutMs);
+    const result = await waitUntilSettled(procedural);
     if (!result.ok) return false;
   }
   if (gpuContextIsLost(state)) return false;
@@ -2118,7 +1849,7 @@ export async function waitForCurrentRenderPipelines(state, timeoutMs = DEFAULT_O
     }
     const exact = Promise.resolve().then(() => drainPipelines(pipelinePlan));
     render.exactPipelineWarmupReady = exact;
-    const result = await settleWithin(exact, timeoutMs);
+    const result = await waitUntilSettled(exact);
     if (!result.ok) return false;
     if (gpuContextIsLost(state)) return false;
   }
@@ -2129,13 +1860,12 @@ export async function waitForCurrentRenderPipelines(state, timeoutMs = DEFAULT_O
   // hidden scene-wide discovery frame.
   if (typeof captureSubmission === 'function') {
     if (loadingOwnsOpeningSubmission && typeof prepareOpeningFirstPicture === 'function') {
-      const prepared = await settleWithin(
+      const prepared = await waitUntilSettled(
         Promise.resolve().then(async () => {
-          const result = await prepareOpeningFirstPicture(timeoutMs);
+          const result = await prepareOpeningFirstPicture();
           if (result === false) throw new Error('opening first-picture preparation failed');
           return result;
         }),
-        timeoutMs,
       );
       if (!prepared.ok || gpuContextIsLost(state)) return false;
     }
@@ -2176,7 +1906,7 @@ export async function waitForCurrentRenderPipelines(state, timeoutMs = DEFAULT_O
     const submission = Promise.resolve().then(() => drainSubmission(submissionPlan));
     render.openingSubmissionReady = submission;
     if (loadingOwnsOpeningSubmission) render.exactPipelineWarmupReady = submission;
-    const submissionResult = await settleWithin(submission, timeoutMs);
+    const submissionResult = await waitUntilSettled(submission);
     if (!submissionResult.ok) return false;
     if (gpuContextIsLost(state)) return false;
   }
@@ -2187,7 +1917,7 @@ export async function waitForCurrentRenderPipelines(state, timeoutMs = DEFAULT_O
   if (loadingOwnsOpeningSubmission && typeof render.preparePostOpeningPipelines === 'function') {
     const remaining = Promise.resolve().then(() => render.preparePostOpeningPipelines());
     render.postOpeningPipelinesReady = remaining;
-    const remainingResult = await settleWithin(remaining, timeoutMs);
+    const remainingResult = await waitUntilSettled(remaining);
     if (!remainingResult.ok) return false;
     if (gpuContextIsLost(state)) return false;
   }
@@ -2201,7 +1931,7 @@ export async function waitForCurrentRenderPipelines(state, timeoutMs = DEFAULT_O
       && typeof render.prepareLiveSectorBeforeFlight !== 'function') {
     const liveCook = Promise.resolve().then(() => cookLiveSceneGpu(state));
     render.liveSceneCookReady = liveCook;
-    const liveResult = await settleWithin(liveCook, timeoutMs);
+    const liveResult = await waitUntilSettled(liveCook);
     if (!liveResult.ok) return false;
     if (gpuContextIsLost(state)) return false;
   }
@@ -2215,7 +1945,7 @@ export async function waitForCurrentRenderPipelines(state, timeoutMs = DEFAULT_O
     }
     const residency = Promise.resolve().then(() => drainResidency(residencyPlan));
     render.authoredGpuAdmissionReady = residency;
-    const residencyResult = await settleWithin(residency, timeoutMs);
+    const residencyResult = await waitUntilSettled(residency);
     if (!residencyResult.ok) return false;
   }
   return gpuContextIsLost(state) !== true;
@@ -2427,11 +2157,8 @@ export function commitRequiredPackageAdmission(render, capturedGeneration, class
  * No new timer: a cook that has not settled stays pending, and a late result whose
  * generation changed writes nothing.
  */
-// This path fires exactly when the bounded gates already judged the cook too slow — awaiting
-// the same cook's real completion would park embark for minutes on a contended host with no
-// rejection route. The settle borrows the gate's own contract: bounded, then classify.
-const REQUIRED_PACKAGE_SETTLE_TIMEOUT_MS = 45000;
-
+// The settle waits for the cook's real completion (no timeout): a wedged cook is the load stall
+// watch's business, and a rejection classifies through the owner's own error.
 export async function settleRequiredPackageAdmission(state) {
   const render = state && state.render;
   if (!render) return null;
@@ -2441,11 +2168,11 @@ export async function settleRequiredPackageAdmission(state) {
   const livePromise = render.liveScenePresentReady;
   let prepareSettled = null;
   if (preparePromise && typeof preparePromise.then === 'function') {
-    prepareSettled = await settleWithin(preparePromise, REQUIRED_PACKAGE_SETTLE_TIMEOUT_MS);
+    prepareSettled = await waitUntilSettled(preparePromise);
   }
   let liveSettled = null;
   if (livePromise && typeof livePromise.then === 'function') {
-    liveSettled = await settleWithin(livePromise, REQUIRED_PACKAGE_SETTLE_TIMEOUT_MS);
+    liveSettled = await waitUntilSettled(livePromise);
   }
   if (render.admissionRunGeneration !== generation) {
     return classifyRequiredPackageAdmission({
@@ -2501,7 +2228,7 @@ export async function settleRequiredPackageAdmission(state) {
   return render.requiredPackageAdmission || classification;
 }
 
-export async function waitForOpeningGpuResources(state, timeoutMs = DEFAULT_OPENING_BUDGET_MS, options = {}) {
+export async function waitForOpeningGpuResources(state, options = {}) {
   const render = state && state.render;
   const sectorId = state && state.world && state.world.currentSectorId;
   const capturedGeneration = render ? render.admissionRunGeneration : undefined;
@@ -2545,7 +2272,7 @@ export async function waitForOpeningGpuResources(state, timeoutMs = DEFAULT_OPEN
   const settleTail = async () => {
     if (options.settleTail !== true || !(state && state.mode === 'loading')) return;
     const tailStarted = ledgerNow();
-    const tail = await settleOpeningCompositionTail(state, { budgetMs: DEFAULT_OPENING_BUDGET_MS });
+    const tail = await settleOpeningCompositionTail(state);
     if (render) render.openingCompositionTail = tail;
     recordOpeningCookStep(render, 'opening.compositionTail', tailStarted,
       tail && tail.skipped === true ? 'skipped' : 'resolved');
@@ -2571,7 +2298,7 @@ export async function waitForOpeningGpuResources(state, timeoutMs = DEFAULT_OPEN
     const prepareStarted = ledgerNow();
     const preparePromise = Promise.resolve().then(() => prepare());
     if (sameGeneration()) render.openingGpuResidencyReady = preparePromise;
-    const result = await settleWithin(preparePromise, timeoutMs);
+    const result = await waitUntilSettled(preparePromise);
     recordOpeningCookStep(render, 'wait.prepareOpeningGpuResources', prepareStarted, settleOutcome(result));
     if (!sameGeneration()) {
       if (render.openingGpuResidencyReady === preparePromise) render.openingGpuResidencyReady = null;
@@ -2641,28 +2368,13 @@ export async function waitForOpeningGpuResources(state, timeoutMs = DEFAULT_OPEN
       : (parkOnly ? { skipped: true, reason: 'park-only' } : cookLiveSceneGpu(state, { present: true, skipBuffers: true }))
   ));
   if (sameGeneration()) render.liveScenePresentReady = presentCook;
-  // PQ-210.00 — a survival arena cooks its whole bounded field (hulls, promoted rock
-  // variants, site props) behind this wait; the default 20 s window routinely truncates it
-  // on a busy host, and the overflow lands inside the fight at the deferred-hold release.
-  // The inner prepare budget is already the survival-aware one (60 s) but the settle, queue
-  // drain, post-opening sweep and pool census each carry their own cap on top of it — a
-  // contended host can spend ~2x that before the last pipeline lands. Give the gate room
-  // for the whole sequence so the shell is what pays, not the round. PQ-210.02 gives the
-  // open route the same margin: its prepare budget is 40 s and the tail steps sit on top
-  // of it, so a 20 s gate still releases mid-cook. 120 s is the bounded ceiling — a fast
-  // host finishes early, a wedged cook still fails open.
-  // options.presentBudgetMs overrides the ceiling for a caller (a test) that wants the timeout path in
-  // milliseconds instead of two minutes.
-  const presentBudgetMs = openingPresentBudgetMs(state, timeoutMs, options);
-  const presentResult = await settleWithin(presentCook, presentBudgetMs);
+  // PQ-210.00 — a survival arena cooks its whole bounded field (hulls, promoted rock variants, site
+  // props) behind this wait. The wait has no ceiling: the shell is what pays, never the round, so a
+  // slow host holds the loading screen until the cook really ends (or the stall watch fails it).
+  const presentResult = await waitUntilSettled(presentCook);
   const presentOutcome = settleOutcome(presentResult);
   recordOpeningCookStep(render, 'wait.prepareLiveSectorBeforeFlight', presentStarted, presentOutcome);
-  if (presentOutcome === 'timeout') {
-    // The gate stopped waiting but the cook keeps running into flight; log it when it really ends.
-    presentCook.then(finishLedger, finishLedger);
-  } else {
-    finishLedger();
-  }
+  finishLedger();
   if (!sameGeneration()) {
     if (render.liveScenePresentReady === presentCook) render.liveScenePresentReady = null;
     return false;
@@ -2695,20 +2407,6 @@ export async function waitForOpeningGpuResources(state, timeoutMs = DEFAULT_OPEN
     return true;
   }
   if (!presentResult.ok || lost) {
-    const existingAdmission = render.requiredPackageAdmission;
-    const acceptedHere = !!(existingAdmission
-      && existingAdmission.status === 'accepted'
-      && existingAdmission.generation === capturedGeneration);
-    // A live-sector timeout must not demote an acceptance this generation already recorded.
-    if (presentResult && presentResult.timeout === true && !acceptedHere) {
-      publish(classifyRequiredPackageAdmission({
-        capturedGeneration,
-        currentGeneration: generationNow(),
-        existing: existingAdmission,
-        settled: { timeout: true },
-        resumeAccepted: false,
-      }));
-    }
     return false;
   }
   const accepted = classifyRequiredPackageAdmission({

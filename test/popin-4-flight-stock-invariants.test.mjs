@@ -7,10 +7,6 @@ import { createGameState } from '../src/core/gameState.js';
 import { MAIN_TO_SIM_BUS_EVENTS } from '../src/core/mainToSimEventSurface.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import {
-  __setStartupBudgetScaleForTests,
-  flightStockReserveBudgetMs,
-} from '../src/render/startupPacing.js';
-import {
   authoredUpgradePriority,
   releaseClaimedFoundryFlightBoundary,
 } from '../src/render/partsLibrary.js';
@@ -52,20 +48,6 @@ function tickMachine(state, count = 1) {
     survivalRun.update(DT);
   }
 }
-
-test('flightStockReserveBudgetMs scales generously for desktop and handset hosts', () => {
-  try {
-    __setStartupBudgetScaleForTests(2);
-    assert.equal(flightStockReserveBudgetMs(), 300000);
-    assert.equal(flightStockReserveBudgetMs(400000), 400000);
-    __setStartupBudgetScaleForTests(4);
-    assert.equal(flightStockReserveBudgetMs(), 540000);
-    __setStartupBudgetScaleForTests(6);
-    assert.equal(flightStockReserveBudgetMs(), 540000);
-  } finally {
-    __setStartupBudgetScaleForTests(null);
-  }
-});
 
 test('authoredUpgradePriority ranks flight-stock ships ahead of ambient and dressing in every mode', () => {
   const shipStock = {
@@ -214,7 +196,7 @@ test('Again, paused between-round screens, and ambient budget priority are wired
   assert.match(PROBE_SOURCE, /foundryFlightReserve/);
 });
 
-test('waitForCrucibleLaunchWarm uses the generous flightStockReserveBudgetMs ceiling', async () => {
+test('waitForCrucibleLaunchWarm waits on the stock itself and arms no timer', async () => {
   const originalSetTimeout = globalThis.setTimeout;
   const delays = [];
   globalThis.setTimeout = (fn, ms, ...args) => {
@@ -231,8 +213,7 @@ test('waitForCrucibleLaunchWarm uses the generous flightStockReserveBudgetMs cei
       },
     };
     const p = waitForCrucibleLaunchWarm(state, 'draft');
-    assert.ok(delays.length > 0 && delays[0] >= 300000,
-      `expected generous stock reserve wait budget (>= 300000 ms), got ${delays[0]}`);
+    assert.equal(delays.length, 0, 'the launch warm must not arm a clock; the load stall watch owns hangs');
     finish();
     assert.equal(await p, true);
   } finally {

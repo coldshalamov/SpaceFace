@@ -9,7 +9,7 @@ test('the awaited launch gate preserves a real first-picture graphics rejection'
     admissionRunGeneration: 1,
     prepareLiveSectorBeforeFlight: async () => { throw cause; },
   } };
-  await assert.rejects(waitForOpeningGpuResources(state, 100, { throwOnError: true }), error => error === cause);
+  await assert.rejects(waitForOpeningGpuResources(state,  { throwOnError: true }), error => error === cause);
 });
 
 test('the awaited launch gate preserves an upload failure before scene preparation', async () => {
@@ -20,6 +20,6 @@ test('the awaited launch gate preserves an upload failure before scene preparati
     prepareOpeningGpuResources: async () => { throw cause; },
     prepareLiveSectorBeforeFlight: async () => { sceneCalls++; },
   } };
-  await assert.rejects(waitForOpeningGpuResources(state, 100, { throwOnError: true }), error => error === cause);
+  await assert.rejects(waitForOpeningGpuResources(state,  { throwOnError: true }), error => error === cause);
   assert.equal(sceneCalls, 0);
 });

@@ -107,7 +107,7 @@ test('disposed opening owner closes a parked publish iterator without retry, fal
   const parked = deferred();
   globalThis.scheduler = { yield: () => parked.promise };
   try {
-    const pending = fixture.owner.prepareOpeningFirstPicture(2000);
+    const pending = fixture.owner.prepareOpeningFirstPicture();
     await flush();
     assert.equal(counters.started, 1, 'the real publish driver reached its first yield');
     // The current loading owner freezes publication only at the final census. Stamp retirement
@@ -157,7 +157,7 @@ test('replacement owner generation cancels publish and upgrade waits without tou
   const parked = deferred();
   globalThis.scheduler = { yield: () => parked.promise };
   try {
-    const pending = fixture.owner.prepareOpeningFirstPicture(2000);
+    const pending = fixture.owner.prepareOpeningFirstPicture();
     await flush();
     assert.equal(counters.started, 1);
     fixture.owner.state = successorState;
@@ -202,7 +202,7 @@ test('live owner preserves one TypeError re-mint and successful second publish',
     syncFallbackCalls += 1;
     return true;
   };
-  const result = await fixture.owner.prepareOpeningFirstPicture(2000);
+  const result = await fixture.owner.prepareOpeningFirstPicture();
   assert.equal(result, true);
   assert.equal(publishCalls, 3, 'initial fault remints once, then final publication runs once');
   assert.equal(syncFallbackCalls, 0, 'a live owner still succeeds before the sync fallback');
@@ -264,7 +264,7 @@ test('upgrade-owner cancellation closes its parked iterator before the skipped-s
   const parked = deferred();
   globalThis.scheduler = { yield: () => parked.promise };
   try {
-    const pending = fixture.owner.prepareOpeningFirstPicture(2000);
+    const pending = fixture.owner.prepareOpeningFirstPicture();
     await flush();
     assert.equal(publishCalls, 1);
     assert.equal(counters.started, 1, 'the upgrade driver reached its parked iterator');

@@ -196,7 +196,7 @@ test('intentional sector enter cooks the live next scene behind the jump shell',
   assert.match(renderer, /Nearby opening ships first-drew mule\/wasp LOD0/);
   assert.match(renderer, /entity.type === 'wreck'/);
   assert.match(renderer, /Leftover FX compiles \(entity:fx:77\/80\/81\) must finish behind the shell/);
-  assert.match(renderer, /timeoutMs: Math.min\(8000, remainingMs\(\)\)/);
+  assert.match(renderer, /timeoutMs: 8000/);
   assert.match(renderer, /F9 rematerializes the sector while the previous flight's meshes still/);
   assert.match(renderer, /webgl-context-lost-during-live-sector-cook/);
   assert.match(renderer, /session-recook-hold-leftover-fx/);

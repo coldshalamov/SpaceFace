@@ -67,7 +67,7 @@ test('a rejected package stays rejected when the live cook fulfills and New Game
       waitForLibrary: () => true,
       waitForVisuals: () => true,
       waitForWarmup: () => true,
-      waitForGpuResources: () => waitForOpeningGpuResources(state, 1000),
+      waitForGpuResources: () => waitForOpeningGpuResources(state),
       readPackageAdmission: () => state.render.requiredPackageAdmission,
       awaitSettledPackageAdmission: () => settleRequiredPackageAdmission(state),
       enterFlight() { flights += 1; },
@@ -103,7 +103,7 @@ test('a rejected package stays rejected when the live cook fulfills and New Game
   assert.equal(later.publish, false);
 });
 
-test('a timed-out opening package is not ready and New Game waits for the cook already in flight', async () => {
+test('a slow opening package is not ready and New Game waits for the cook with no clock', async () => {
   const guard = createRunTransitionGuard();
   const token = guard.begin('new-game');
   const prepare = defer();
@@ -128,19 +128,18 @@ test('a timed-out opening package is not ready and New Game waits for the cook a
     waitForLibrary: () => true,
     waitForVisuals: () => true,
     waitForWarmup: () => true,
-    waitForGpuResources: () => waitForOpeningGpuResources(state, 40),
+    waitForGpuResources: () => waitForOpeningGpuResources(state),
     readPackageAdmission: () => state.render.requiredPackageAdmission,
     awaitSettledPackageAdmission: () => settleRequiredPackageAdmission(state),
     reportProgress(stage) { progress.push(stage); },
     enterFlight() { flights += 1; },
   });
 
-  await until(() => progress.some((stage) => stage.id === 'gpu-resources' && stage.detail === 'The opening package is still preparing'));
-  assert.equal(flights, 0);
-  assert.equal(state.render.requiredPackageAdmission.status, 'pending');
-  assert.equal(state.render.requiredPackageAdmission.ready, false);
-  assert.notEqual(state.render.requiredPackageAdmission.status, 'rejected');
-  assert.ok(timeline.includes('live-sector'));
+  await until(() => timeline.includes('prepare-started'));
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.equal(flights, 0, 'no clock releases New Game while the package is still preparing');
+  assert.notEqual(state.render.requiredPackageAdmission?.status, 'rejected');
+  assert.notEqual(state.render.requiredPackageAdmission?.ready, true);
 
   prepare.resolve({ skipped: false, packageId: 'ship_kestrel' });
   assert.deepEqual(await pending, { stale: false, enteredFlight: true });
@@ -183,7 +182,7 @@ test('a replaced run cannot publish its package into the run that superseded it'
     waitForLibrary: () => true,
     waitForVisuals: () => true,
     waitForWarmup: () => true,
-    waitForGpuResources: () => waitForOpeningGpuResources(state, 1000),
+    waitForGpuResources: () => waitForOpeningGpuResources(state),
     readPackageAdmission: () => state.render.requiredPackageAdmission,
     awaitSettledPackageAdmission: () => settleRequiredPackageAdmission(state),
     enterFlight() { flights += 1; },
@@ -220,7 +219,7 @@ test('a sector stamp from another run is not ready until this run accepts the pa
       return { skipped: false };
     },
   });
-  assert.equal(await waitForOpeningGpuResources(state, 1000), true);
+  assert.equal(await waitForOpeningGpuResources(state), true);
   assert.deepEqual(called, ['prepare', 'live-sector']);
   assert.equal(state.render.requiredPackageAdmission.status, 'accepted');
   assert.equal(state.render.requiredPackageAdmission.ready, true);
@@ -234,7 +233,7 @@ test('an accepted package with no id still resumes after the sector is stamped',
     prepareOpeningGpuResources: async () => ({ skipped: false }),
     prepareLiveSectorBeforeFlight: async () => ({ skipped: false }),
   });
-  assert.equal(await waitForOpeningGpuResources(state, 1000), true);
+  assert.equal(await waitForOpeningGpuResources(state), true);
   assert.equal(state.render.requiredPackageAdmission.status, 'accepted');
   assert.equal(state.render.requiredPackageAdmission.ready, true);
   assert.equal(state.render.requiredPackageAdmission.packageId, null);
@@ -249,7 +248,7 @@ test('an accepted package with no id still resumes after the sector is stamped',
     called.push('live-sector');
     return { skipped: false };
   };
-  assert.equal(await waitForOpeningGpuResources(state, 1000), true);
+  assert.equal(await waitForOpeningGpuResources(state), true);
   assert.deepEqual(called, ['live-sector']);
   assert.equal(state.render.requiredPackageAdmission.status, 'accepted');
   assert.equal(state.render.requiredPackageAdmission.ready, true);
@@ -262,9 +261,10 @@ test('a pending admission stays pending when the sector stamp appears', async ()
     prepareOpeningGpuResources: () => new Promise(() => {}),
     prepareLiveSectorBeforeFlight: async () => ({ skipped: false }),
   });
-  assert.equal(await waitForOpeningGpuResources(state, 30), false);
-  assert.equal(state.render.requiredPackageAdmission.status, 'pending');
-  assert.equal(state.render.requiredPackageAdmission.ready, false);
+  // A pending record already stamped for this run (an earlier unfinished attempt).
+  state.render.requiredPackageAdmission = {
+    status: 'pending', ready: false, packageId: null, reason: '', generation: 6,
+  };
 
   const called = [];
   state.render.sessionLiveSectorCookedId = 'sector_helios_prime';
@@ -276,7 +276,7 @@ test('a pending admission stays pending when the sector stamp appears', async ()
     called.push('live-sector');
     return { skipped: false };
   };
-  assert.equal(await waitForOpeningGpuResources(state, 1000), false);
+  assert.equal(await waitForOpeningGpuResources(state), false);
   assert.deepEqual(called, []);
   assert.equal(state.render.requiredPackageAdmission.status, 'pending');
   assert.equal(state.render.requiredPackageAdmission.ready, false);
@@ -284,7 +284,7 @@ test('a pending admission stays pending when the sector stamp appears', async ()
   assert.doesNotMatch(state.render.requiredPackageAdmission.reason || '', /canceled run/);
 });
 
-test('a live-sector timeout does not demote an accepted same-sector package', async () => {
+test('a live-sector cook does not demote an accepted same-sector package', async () => {
   const state = loadingState({
     admissionRunGeneration: 6,
     requiredPackageAdmission: {
@@ -298,22 +298,15 @@ test('a live-sector timeout does not demote an accepted same-sector package', as
     prepareOpeningGpuResources: async () => {
       throw new Error('prepare should not run on an accepted resume');
     },
-    prepareLiveSectorBeforeFlight: () => new Promise(() => {}),
+    prepareLiveSectorBeforeFlight: async () => ({ skipped: false }),
   });
-  assert.equal(await waitForOpeningGpuResources(state, 20), false);
-  const record = state.render.requiredPackageAdmission;
-  assert.equal(record.status, 'accepted');
-  assert.equal(record.ready, true);
-  assert.equal(record.packageId, 'ship_kestrel');
-  assert.equal(record.generation, 6);
-  assert.doesNotMatch(record.reason || '', /canceled run/);
 
   const called = [];
   state.render.prepareLiveSectorBeforeFlight = async () => {
     called.push('live-sector');
     return { skipped: false };
   };
-  assert.equal(await waitForOpeningGpuResources(state, 1000), true);
+  assert.equal(await waitForOpeningGpuResources(state), true);
   assert.deepEqual(called, ['live-sector']);
   assert.equal(state.render.requiredPackageAdmission.status, 'accepted');
   assert.equal(state.render.requiredPackageAdmission.ready, true);
@@ -326,7 +319,7 @@ test('an accepted package is ready, and a stand-in or missing package is not', a
     prepareOpeningGpuResources: async () => ({ skipped: false, packageId: 'ship_kestrel' }),
     prepareLiveSectorBeforeFlight: async () => ({ skipped: false }),
   });
-  assert.equal(await waitForOpeningGpuResources(accepted, 1000), true);
+  assert.equal(await waitForOpeningGpuResources(accepted), true);
   assert.equal(accepted.render.requiredPackageAdmission.status, 'accepted');
   assert.equal(accepted.render.requiredPackageAdmission.ready, true);
   assert.equal(accepted.render.requiredPackageAdmission.packageId, 'ship_kestrel');
@@ -336,7 +329,7 @@ test('an accepted package is ready, and a stand-in or missing package is not', a
     prepareOpeningGpuResources: async () => ({ skipped: false, authoredAssetState: 'procedural-settled' }),
     prepareLiveSectorBeforeFlight: async () => ({ skipped: false }),
   });
-  assert.equal(await waitForOpeningGpuResources(procedural, 1000), false);
+  assert.equal(await waitForOpeningGpuResources(procedural), false);
   assert.equal(procedural.render.requiredPackageAdmission.status, 'rejected');
   assert.equal(procedural.render.requiredPackageAdmission.ready, false);
 
@@ -345,7 +338,7 @@ test('an accepted package is ready, and a stand-in or missing package is not', a
     prepareOpeningGpuResources: async () => null,
     prepareLiveSectorBeforeFlight: async () => ({ skipped: false }),
   });
-  assert.equal(await waitForOpeningGpuResources(missing, 1000), false);
+  assert.equal(await waitForOpeningGpuResources(missing), false);
   assert.equal(missing.render.requiredPackageAdmission.status, 'rejected');
   assert.equal(missing.render.requiredPackageAdmission.ready, false);
   assert.match(missing.render.requiredPackageAdmission.reason, /missing/);
@@ -355,22 +348,21 @@ test('an accepted package is ready, and a stand-in or missing package is not', a
     prepareOpeningGpuResources: async () => ({ skipped: true, reason: 'opening-plan-incomplete' }),
     prepareLiveSectorBeforeFlight: async () => ({ skipped: false }),
   });
-  assert.equal(await waitForOpeningGpuResources(incomplete, 1000), false);
+  assert.equal(await waitForOpeningGpuResources(incomplete), false);
   assert.ok(!incomplete.render.requiredPackageAdmission || incomplete.render.requiredPackageAdmission.status !== 'accepted');
   assert.ok(!incomplete.render.requiredPackageAdmission || incomplete.render.requiredPackageAdmission.status !== 'rejected');
 });
 
-test('the opening budgets stay the existing ceilings and a failed package does not clear another body', () => {
+test('the opening budgets are gone and a failed package does not clear another body', () => {
   const readiness = readFileSync(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8');
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   const loader = readFileSync(new URL('../src/render/renderPackageLoader.js', import.meta.url), 'utf8');
-  assert.match(readiness, /Math\.max\(timeoutMs, 360000\)/);
-  assert.match(readiness, /Math\.max\(timeoutMs, openingGateBudgetMs\(120000\)\)/);
-  // 1e75f5b68 added the settle-tail options argument to the same opening budget; startupPacing
-  // (2026-10-23) device-scales that ceiling so handsets meet it. The bounded fail-closed
-  // expression, not the old fixed literal, is the contract this pin guards.
-  assert.match(main, /waitForOpeningFirstPicture\(state, budgetMs/);
-  assert.match(main, /INITIAL_AUTHORED_VISUAL_TIMEOUT_MS\s*: openingGateBudgetMs\(\)/);
+  assert.doesNotMatch(readiness, /Math\.max\(timeoutMs, 360000\)/);
+  assert.doesNotMatch(readiness, /openingGateBudgetMs/);
+  // The opening picture wait carries no budget argument: it ends when the picture is ready, and a
+  // load that cannot finish is the stall watch's business.
+  assert.match(main, /waitForOpeningFirstPictureWithSingleOwnerRetry\(state, \{/);
+  assert.doesNotMatch(main, /openingGateBudgetMs|INITIAL_AUTHORED_VISUAL_TIMEOUT_MS/);
   assert.doesNotMatch(main, /void cook\.catch/);
   assert.match(main, /admissionRunGeneration = transitionToken\.generation/);
   assert.match(loader, /if \(cache\.get\(contentHash\) === entry\) cache\.delete\(contentHash\)/);

@@ -7,7 +7,6 @@ import { resetCombatInputMode } from '../../src/core/newGameBoot.js';
 import { laneCommandSink, laneSetMode } from '../../src/core/simLaneCommands.js';
 import { GameStartReadinessError, describeGameStartFailure } from '../../src/core/newGameStartTransition.js';
 import { holdOpeningPresentationUntilPaint } from '../../src/render/pipelineReadiness.js';
-import { openingGateBudgetMs } from '../../src/render/startupPacing.js';
 import { createAuthoritativeRuntime } from '../../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../../src/systems/ships.js';
 import { encodeSavePayload } from '../../src/save/saveWorker.js';
@@ -59,7 +58,7 @@ export async function productionContinueFixture({
   const deps = {
     resetCombatInputMode, createTimeEffects, laneCommandSink, laneSetMode,
     bootMark: (name, detail) => bootMark(name, detail, bootHost),
-    GameStartReadinessError, describeGameStartFailure, holdOpeningPresentationUntilPaint, openingGateBudgetMs,
+    GameStartReadinessError, describeGameStartFailure, holdOpeningPresentationUntilPaint,
     // Production imports captured by the extracted finalizer. Locale preparation and accessibility
     // are outside this fixture's contract, so provide deterministic ports instead of omitting the bindings.
     ensureLocaleReady: async () => true, startupLocale: 'en-US', applyAccessibility() {},

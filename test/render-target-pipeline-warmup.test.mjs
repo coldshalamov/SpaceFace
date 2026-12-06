@@ -865,7 +865,7 @@ test('startup waits for procedural warm-up, then drains captured authored openin
     },
   };
 
-  const ready = await waitForCurrentRenderPipelines(state, 1000);
+  const ready = await waitForCurrentRenderPipelines(state);
 
   assert.equal(ready, true);
   assert.deepEqual(timeline, [
@@ -909,7 +909,7 @@ test('startup drains the immutable exact opening submission before GPU residency
     },
   };
 
-  assert.equal(await waitForCurrentRenderPipelines(state, 1000), true);
+  assert.equal(await waitForCurrentRenderPipelines(state), true);
   assert.deepEqual(timeline, [
     'pipeline',
     'submission:capture',
@@ -944,7 +944,7 @@ test('startup publishes the final opening visibility boundary before freezing ex
     },
   };
 
-  assert.equal(await waitForCurrentRenderPipelines(state, 1000), true);
+  assert.equal(await waitForCurrentRenderPipelines(state), true);
   assert.deepEqual(timeline, [
     'opening:prepare',
     'opening:published',
@@ -1058,7 +1058,7 @@ test('loading startup bypasses broad authored queues and admits the exact submis
     },
   };
 
-  assert.equal(await waitForCurrentRenderPipelines(state, 1000), true);
+  assert.equal(await waitForCurrentRenderPipelines(state), true);
   assert.equal(broadCaptureCalls, 0);
   assert.equal(exactCaptureCalls, 1);
   assert.equal(exactDrainCalls, 1);
@@ -1109,7 +1109,7 @@ test('startup selects residency started by captured pipeline continuations and e
   };
 
   let readinessSettled = false;
-  const readiness = waitForCurrentRenderPipelines(state, 1_000).then((result) => {
+  const readiness = waitForCurrentRenderPipelines(state).then((result) => {
     readinessSettled = true;
     return result;
   });
@@ -1176,7 +1176,7 @@ test('inactive captured root without residency does not reserve or delay startup
     },
   };
 
-  assert.equal(await waitForCurrentRenderPipelines(state, 50), true,
+  assert.equal(await waitForCurrentRenderPipelines(state), true,
     'an inactive root that starts no residency cannot hold the loading gate');
   assert.deepEqual(await pipeline, { skipped: true, reason: 'inactive' });
   assert.equal(residencyPlan?.pendingCount, 0,
@@ -1193,7 +1193,7 @@ test('startup fails closed when exact authored pipeline compilation rejects', as
     },
   };
 
-  assert.equal(await waitForCurrentRenderPipelines(state, 1000), false);
+  assert.equal(await waitForCurrentRenderPipelines(state), false);
 });
 
 test('startup fails closed when the GPU context is lost', async () => {
@@ -1206,7 +1206,7 @@ test('startup fails closed when the GPU context is lost', async () => {
     },
   };
 
-  assert.equal(await waitForCurrentRenderPipelines(state, 1000), false);
+  assert.equal(await waitForCurrentRenderPipelines(state), false);
 });
 
 test('pipeline admission tracker batches subjects into one driver compile and exposes one readiness gate', async () => {

@@ -36,7 +36,7 @@ test('loading waitForCurrentRenderPipelines drains optional post-opening pipelin
     },
   };
 
-  assert.equal(await waitForCurrentRenderPipelines(state, 1000), true);
+  assert.equal(await waitForCurrentRenderPipelines(state), true);
   assert.deepEqual(timeline, ['exact:capture', 'exact:drain', 'post-opening']);
   assert.equal(typeof state.render.postOpeningPipelinesReady?.then, 'function');
   assert.equal(typeof state.render.liveSceneCookReady?.then, 'function');
@@ -112,7 +112,7 @@ test('post-opening drain is optional so existing loading mocks without it still 
       drainOpeningSubmissionPlan: async () => {},
     },
   };
-  assert.equal(await waitForCurrentRenderPipelines(state, 1000), true);
+  assert.equal(await waitForCurrentRenderPipelines(state), true);
 });
 
 test('standard materials pick up the live PMREM so compile and first bloom share the env key', () => {
@@ -273,7 +273,7 @@ test('GPU residency recooks the live scene with a real present after maps land',
       },
     },
   };
-  assert.equal(await waitForOpeningGpuResources(state, 1000), true);
+  assert.equal(await waitForOpeningGpuResources(state), true);
   assert.deepEqual(timeline, ['gpu', ['present-cook', true, true]]);
   assert.equal(typeof state.render.liveScenePresentReady?.then, 'function');
 });
@@ -296,7 +296,7 @@ test('pipeline warmup does not whole-scene 1x1 when prepareLiveSectorBeforeFligh
       },
     },
   };
-  assert.equal(await waitForCurrentRenderPipelines(state, 1000), true);
+  assert.equal(await waitForCurrentRenderPipelines(state), true);
   assert.deepEqual(cooked, []);
 });
 
@@ -315,29 +315,8 @@ test('GPU residency prefers a live-sector upgrade drain before the present cook'
       },
     },
   };
-  assert.equal(await waitForOpeningGpuResources(state, 1000), true);
+  assert.equal(await waitForOpeningGpuResources(state), true);
   assert.deepEqual(timeline, ['gpu', 'live-sector']);
-});
-
-test('GPU residency still cooks the live sector when opening prepare times out', async () => {
-  const timeline = [];
-  const state = {
-    mode: 'loading',
-    render: {
-      prepareOpeningGpuResources: () => new Promise(() => {
-        timeline.push('gpu-hang');
-      }),
-      prepareLiveSectorBeforeFlight: async () => {
-        timeline.push('live-sector');
-        return { skipped: false };
-      },
-    },
-  };
-  assert.equal(await waitForOpeningGpuResources(state, 20), false);
-  assert.equal(state.render.requiredPackageAdmission.status, 'pending');
-  assert.equal(state.render.requiredPackageAdmission.ready, false);
-  assert.notEqual(state.render.requiredPackageAdmission.status, 'rejected');
-  assert.ok(timeline.includes('live-sector'));
 });
 
 test('same-sector F9 recook skips the opening GPU 1x1 and still cooks the live sector', async () => {
@@ -365,7 +344,7 @@ test('same-sector F9 recook skips the opening GPU 1x1 and still cooks the live s
       },
     },
   };
-  assert.equal(await waitForOpeningGpuResources(state, 1000), true);
+  assert.equal(await waitForOpeningGpuResources(state), true);
   assert.deepEqual(timeline, ['live-sector']);
 });
 
