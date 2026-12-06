@@ -61,7 +61,7 @@ export function validatePhysicsSavePayload(payload) {
   const order = payload.bodyOrder, bodies = payload.bodies;
   if (!Array.isArray(order) || !isObject(bodies)) return fail('shape');
   if (order.length > MAX_BODIES || Object.keys(bodies).length !== order.length || new Set(order).size !== order.length) return fail('count');
-  const allowed = ['x', 'z', 'vx', 'vz', 'yaw', 'wy', 'sleeping', 'sleepAllowed', 'sourceLife', 'isPlayer', 'massScale', 'inertiaScale', 'tumble', 'contactEpisode', 'floor'];
+  const allowed = ['x', 'z', 'vx', 'vz', 'yaw', 'wy', 'sleeping', 'sleepAllowed', 'sourceLife', 'entityType', 'stableKey', 'isPlayer', 'massScale', 'inertiaScale', 'tumble', 'contactEpisode', 'floor'];
   for (const id of order) {
     const d = typeof id === 'string' ? own(bodies, id) : null;
     if (!d) return fail('body_order');
@@ -70,6 +70,8 @@ export function validatePhysicsSavePayload(payload) {
     if (!['x', 'z', 'vx', 'vz', 'yaw', 'wy'].every(k => num(row[k])) || typeof row.sleeping !== 'boolean') return fail('body_state');
     if (!(row.sleepAllowed === null || typeof row.sleepAllowed === 'boolean')) return fail('body_state');
     if (!(row.sourceLife === null || nat(row.sourceLife))) return fail('body_state');
+    if (!(row.entityType === undefined || (typeof row.entityType === 'string' && row.entityType.length <= 80))
+      || !(row.stableKey === undefined || (typeof row.stableKey === 'string' && row.stableKey.length <= 240))) return fail('body_state');
     if (row.isPlayer !== undefined && row.isPlayer !== true) return fail('body_state');
     if (row.tumble !== undefined && row.tumble !== true) return fail('body_state');
     for (const k of ['massScale', 'inertiaScale']) if (row[k] !== undefined && !(num(row[k]) && row[k] > 0)) return fail('body_state');

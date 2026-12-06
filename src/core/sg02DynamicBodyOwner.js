@@ -772,6 +772,9 @@ export class Sg02DynamicBodyOwner {
         sleepAllowed: rec._sleepAllowed ?? null,
         sourceLife: occupantGenerationOf(entity) ?? null,
       };
+      row.entityType = entity.type;
+      const stableKey = stableBodyKeyOf(entity);
+      if (stableKey) row.stableKey = stableKey;
       if (entity.isPlayer === true) row.isPlayer = true;
       if (rec.bodyResponseMassScale !== 1) row.massScale = rec.bodyResponseMassScale;
       if (rec.bodyResponseInertiaScale !== 1) row.inertiaScale = rec.bodyResponseInertiaScale;
@@ -978,14 +981,25 @@ export class Sg02DynamicBodyOwner {
     const { rows, remap, tick } = restore;
     if (Number.isFinite(restore.accumulator) && restore.accumulator >= 0) this.accumulator = restore.accumulator;
     const byId = new Map([...this.records.values()].map(rec => [String(rec.entity.id), rec]));
+    const stableEntities = new Map();
+    for (const entity of entities) {
+      const key = stableBodyKeyOf(entity);
+      if (!key) continue;
+      if (stableEntities.has(key)) stableEntities.set(key, null);
+      else stableEntities.set(key, entity);
+    }
     for (const [savedId, saved] of rows) {
-      const id = remap ? (remap.get(savedId) ?? savedId) : savedId;
+      let id = remap ? remap.get(savedId) : null;
+      if (id == null && saved.stableKey) id = stableEntities.get(saved.stableKey)?.id ?? null;
+      if (id == null) id = savedId;
       if (id == null) continue;
       const rec = byId.get(String(id));
       const entity = rec?.entity, original = originalContracts.get(entity);
       if (!entity || entity.alive === false || !rec.spec.dynamic
         || !original || !entities.includes(entity) || original.life !== entity.occupantGeneration
         || original.spec !== entity.physicsBody || original.data !== entity.data) continue;
+      if ((saved.entityType && entity.type !== saved.entityType)
+        || (saved.stableKey && stableBodyKeyOf(entity) !== saved.stableKey)) continue;
       if (!remap && (!Number.isSafeInteger(saved.sourceLife) || saved.sourceLife <= 0
         || occupantGenerationOf(entity) !== saved.sourceLife)) continue;
       const episode = saved.contactEpisode;
@@ -7089,6 +7103,19 @@ function orchardAllocationClaimed(owner, world, queue, body, colliders = []) {
   return !current() || semanticClaim();
 }
 
+function stableBodyKeyOf(entity) {
+  const d = entity && entity.data;
+  if (!d || typeof d !== 'object') return null;
+  if (d.worldRecordId != null) return 'world:' + d.worldRecordId;
+  if (d.asteroidSlotId != null) return 'asteroid:' + d.asteroidSlotId;
+  if (d.authoredBoulderId != null) return 'boulder:' + d.authoredBoulderId;
+  if (d.opticStructureId != null) return 'optic:' + d.opticStructureId;
+  if (d.ecology && d.ecology.siteId != null) return 'ecology:' + d.ecology.siteId;
+  if (d.machine && d.machine.siteId != null) return 'machine:' + d.machine.siteId;
+  if (d.oneOffId != null) return 'oneoff:' + d.oneOffId;
+  return null;
+}
+
 // The saved scalars still describe this entity exactly (the save round-trips them verbatim).
 function sameBodyPose(entity, saved) {
   return [entity.pos?.x, entity.pos?.z, entity.vel?.x, entity.vel?.z, entity.rot, entity.angVel].every(Number.isFinite)
@@ -7176,15 +7203,20 @@ function retainBodyRecords(options) {
 // matches the saved world); anything new keeps its place after them.
 function orderEntitiesForRestore(entities, restore) {
   if (!restore || !restore.order.length) return entities;
-  const rank = new Map();
+  const rank = new Map(), stableRank = new Map();
   for (const savedId of restore.order) {
+    const row = restore.rows.get(savedId);
     const id = restore.remap ? (restore.remap.get(savedId) ?? savedId) : savedId;
-    if (id != null && !rank.has(String(id))) rank.set(String(id), rank.size);
+    const r = rank.size;
+    if (id != null && !rank.has(String(id))) rank.set(String(id), r);
+    if (row && row.stableKey && !stableRank.has(row.stableKey)) stableRank.set(row.stableKey, r);
   }
   if (!rank.size) return entities;
   const saved = [], rest = [];
   for (const entity of entities) {
-    const r = entity ? rank.get(String(entity.id)) : undefined;
+    let r = entity ? rank.get(String(entity.id)) : undefined;
+    const stableKey = stableBodyKeyOf(entity);
+    if (r === undefined && stableKey) r = stableRank.get(stableKey);
     if (r === undefined) rest.push(entity); else saved.push([r, entity]);
   }
   saved.sort((a, b) => a[0] - b[0]);
