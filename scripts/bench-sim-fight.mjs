@@ -97,6 +97,7 @@ const WEAPON_ID = typeof argv.weapon === 'string' ? argv.weapon : null;
 const STATUS_STATS = argv['status-stats'] === true;
 const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
   : join(ROOT, '.devshots/sim-bench', `${SCENE}${SOURCE_AB ? '-source-ab' : AB ? '-ab' : ''}${ORDINARY_REPLIES ? '-ordinary-replies' : ''}.json`);
+const ADVENTURE_ROW_IDS = ['sg02.syncStatic', 'physics.sweep.setup', 'plants', 'titles', 'world'];
 const TOP = Number(argv.top || 34);
 const RESULT_SENTINEL = 'BENCH_RESULT_JSON ';
 
@@ -963,6 +964,14 @@ async function runArm(label, flags) {
     if (PROFILE) {
       const snap = profiler.snapshot();
       out.profileStep = snap.step;
+      if (SCENE === 'adventure') {
+        // The Adventure opening's known per-tick taxes, read before the 0.004 ms filter drops
+        // them; a row that never ran reports zero instead of vanishing.
+        out.adventureRows = ADVENTURE_ROW_IDS.map((id) => {
+          const s = snap.systems.find((row) => row.id === id);
+          return { id, msPerTick: s ? s.meanMsPerTick : 0, p50: s ? s.p50 : 0, p95: s ? s.p95 : 0, max: s ? s.max : 0, calls: s ? s.calls : 0 };
+        });
+      }
       out.systems = snap.systems.filter((s) => s.meanMsPerTick >= 0.004)
         .sort((a, b) => b.meanMsPerTick - a.meanMsPerTick)
         .map((s) => ({ id: s.id, nested: s.nested, msPerTick: s.meanMsPerTick, p50: s.p50, p95: s.p95, max: s.max, calls: s.calls }));
@@ -1103,6 +1112,10 @@ if (COMPARE) {
     for (const s of res.systems.slice(0, TOP)) console.log(`  ${(s.nested ? '. ' : '') + s.id}`.padEnd(40) + String(s.msPerTick).padStart(8) + '   p50 ' + String(s.p50).padStart(7) + '  p95 ' + String(s.p95).padStart(7) + '  max ' + String(s.max).padStart(7));
     const rest = res.systems.slice(TOP).filter((s) => !s.nested);
     console.log(`  (${rest.length} more top-level rows: ${r2(rest.reduce((a, s) => a + s.msPerTick, 0))} ms)`);
+  }
+  if (res.adventureRows && !EMIT_RESULT) {
+    console.log('adventure rows:');
+    for (const r of res.adventureRows) console.log(`  ${r.id}`.padEnd(24) + `mean ${r.msPerTick}  p50 ${r.p50}  p95 ${r.p95}  max ${r.max}  calls ${r.calls}`);
   }
   if (res.tail && !EMIT_RESULT) console.log('TAIL ' + JSON.stringify(res.tail));
 }
