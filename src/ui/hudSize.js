@@ -52,7 +52,7 @@ export const HUD_TEXT_VARS_CSS = Object.entries(HUD_TEXT_TIERS)
   .map(([tier, px]) => `--sf-hud-fs-${tier}:max(${HUD_TEXT_FLOOR_PX}px, calc(${px}px * var(--sf-text-scale, 1)));`)
   .join(' ');
 
-const stepApplies =(step, width, height) => {
+const stepApplies = (step, width, height) => {
   if (step.minAspect != null && !(height > 0 && width / height >= step.minAspect)) return false;
   if (step.maxWidth == null && step.maxHeight == null) return true;
   return (step.maxWidth != null && width <= step.maxWidth) || (step.maxHeight != null && height <= step.maxHeight);
