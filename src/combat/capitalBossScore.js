@@ -171,12 +171,12 @@ export function stepCapitalBossFight(r,o) {
   if(r.actIndex<0) {
     if(r.clock>=r.nextAt) {
       let index=0;
-      for(let i=1;i<s.acts.length;i++) if(shouldEnter(s.acts[i],boss,disabled)) index=i;
+      for(let i=1;i<s.acts.length;i++) if(shouldEnter(s.acts[i],boss,disabled,o.stallTicks)) index=i;
       enterAct(index);
     }
   } else {
     let next=r.actIndex;
-    for(let i=r.actIndex+1;i<s.acts.length;i++) if(shouldEnter(s.acts[i],boss,disabled)) next=i;
+    for(let i=r.actIndex+1;i<s.acts.length;i++) if(shouldEnter(s.acts[i],boss,disabled,o.stallTicks)) next=i;
     if(next!==r.actIndex) enterAct(next);
   }
   if(r.cast && !usable(getBeat(s,r.cast.beatId))) {
@@ -255,8 +255,9 @@ export function stepCapitalBossFight(r,o) {
   } else {order(r.phase);wingGate(r.phase==='recovery');}
   r.clock++;return out;
 }
-function shouldEnter(act,boss,disabled) {
-  return boss.hull/boss.hullMax<=act.enter.hullAtMost || (act.enter.anyDisabled||[]).some(id=>disabled.has(id));
+function shouldEnter(act,boss,disabled,stallTicks) {
+  return boss.hull/boss.hullMax<=act.enter.hullAtMost || (act.enter.anyDisabled||[]).some(id=>disabled.has(id))
+    || (Number.isFinite(stallTicks) && act.enter.stalledTicksAtLeast != null && stallTicks >= act.enter.stalledTicksAtLeast);
 }
 function lockedHeading(boss,target,beat,disabled,mirror) {
   const first=beat.shapes[0];

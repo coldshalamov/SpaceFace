@@ -209,7 +209,7 @@ const SWARM_LAST_STAND_DOCTRINE = 'brawler_commit';
 // 1.8-2.4 km out behind a partition and turn the end of a round into a 20-40 s walk. When the
 // round is down to three non-boss hulls and none has been inside this range for six seconds of
 // sim time, they receive a real hunt order: close to their own engagement range at boost speed,
-// then fight. The boss is exempt (BOSS-UNSTICK-1 owns it).
+// then fight. The boss is exempt (the Maw's stall clock, capitalBossEncounters._stepMawStall, owns boss pressure).
 const SWARM_HUNT_MAX = 3;
 const SWARM_HUNT_RANGE_WU = 360;
 const SWARM_HUNT_QUIET_TICKS = 6 * 60;
@@ -2111,7 +2111,7 @@ export const survivalWave = {
    * receives a real ATTACK_RUN order through the ordinary doctrine path and closes at boost
    * speed. The order names the pilot and is an authoritative assignment, so no squad vote,
    * morale fallback, egress beat or Enemy Mind waypoint can keep the hull parked across the
-   * hall. Bosses are exempt: their choreography belongs to BOSS-UNSTICK-1.
+   * hall. Bosses are exempt: their pressure belongs to the Maw's stall clock (capitalBossEncounters._stepMawStall).
    */
   _commitHunt() {
     if (!this._swarm || !this._cohort || this._cohort.size === 0) return;

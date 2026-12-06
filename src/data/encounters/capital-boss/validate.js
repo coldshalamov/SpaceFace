@@ -59,6 +59,7 @@ export function validateCapitalBossEncounter(e, vocabulary={}) {
     check(IDS.test(act.id)&&!actIds.has(act.id),`${e.id}: act id`);actIds.add(act.id);
     check(finite(act.enter?.hullAtMost)&&act.enter.hullAtMost<prior,`${act.id}: descending hull thresholds`);
     prior=act.enter?.hullAtMost;
+    check(act.enter?.stalledTicksAtLeast==null||integer(act.enter.stalledTicksAtLeast,1),`${act.id}: stall threshold`);
     check((act.enter?.anyDisabled||[]).every(id=>SUBSYSTEMS.has(id)),`${act.id}: subsystem vocabulary`);
     check(Object.entries(act.disabledBarks||{}).every(([id,text])=>SUBSYSTEMS.has(id)&&typeof text==='string'&&text.length>15),`${act.id}: causal dialogue`);
     check(Array.isArray(act.pattern)&&act.pattern.length>0&&Array.isArray(act.opening),`${act.id}: executable sequence`);

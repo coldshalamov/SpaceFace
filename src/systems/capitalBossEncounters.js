@@ -685,6 +685,16 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       }
       return count;
     },
+    // One stall clock for the Swarm Maw: fight ticks since its hull last dropped. The score reads it
+    // (stalledTicksAtLeast) so an idle pilot is pressed into acts II and III; any hull loss resets it.
+    _stepMawStall(record, state) {
+      const boss = state.entities.get(record.bossId);
+      const hull = boss && Number.isFinite(boss.hull) ? boss.hull : undefined;
+      if (hull === undefined) return;
+      if (Number.isFinite(record.mawLastHull) && hull < record.mawLastHull) record.mawStallTicks = 0;
+      else if (record.started && !record.terminal && !record.suspended) record.mawStallTicks = (record.mawStallTicks | 0) + 1;
+      record.mawLastHull = hull;
+    },
     _stepMawFood(record, state) {
       if (!isSwarmIronMawFight(record) || !record.started || state.run?.ruleset !== SWARM_RULESET) return 0;
       const wave = state.run.wave;
@@ -813,6 +823,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
           target:r.targetKilled?{id:r.targetId,alive:false,hull:0}:o.target,
           canStartCast:isSwarmIronMawFight(r)
             &&state.run?.ruleset===SWARM_RULESET?canStartMawCast:undefined,
+          stallTicks:isSwarmIronMawFight(r)?(r.mawStallTicks|0):undefined,
           tick:state.tick,simTime:state.simTime})) runCommand(c,r);
         const clock=previous||{};
         clock.tick=r.lastTick;clock.simTime=state.simTime;clock.world=state.world;
@@ -825,6 +836,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
         if (isSwarmIronMawFight(r)) {
           system._checkMawKeelbreaker(r, state);
           system._stepMawFood(r, state);
+          system._stepMawStall(r, state);
         }
       }
       for (const id of Object.keys(root().fights).sort(sort)) {
