@@ -111,3 +111,14 @@ test('the live HUD obstacle list reserves the flight vitals legend overflow', ()
   assert.equal(placed.x < legend.left + legend.width && placed.x + placed.w > legend.left
     && placed.y < legend.top + legend.height && placed.y + placed.h > legend.top, false);
 });
+
+test('the live HUD obstacle list reserves Swarm round cards for latch denial words', () => {
+  const selectors = LIVE_HUD_PANEL_SELECTORS.split(',').map((s) => s.trim());
+  assert.ok(selectors.includes('.sf-sj__col'));
+  const roundCard = { left: 390, top: 116, width: 270, height: 82 };
+  const placed = placeBracketWords({ x: 520, y: 188 }, null,
+    { w: 142, h: 24 }, { w: 1280, h: 720 }, [roundCard]);
+  assert.notEqual(placed.hidden, true);
+  assert.equal(placed.x < roundCard.left + roundCard.width && placed.x + placed.w > roundCard.left
+    && placed.y < roundCard.top + roundCard.height && placed.y + placed.h > roundCard.top, false);
+});
