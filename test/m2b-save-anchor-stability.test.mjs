@@ -26,7 +26,6 @@ import {
   LATTICE_WU as EAST_LATTICE,
 } from '../src/data/frontierRegions/east.js';
 import {
-  FROZEN_CORE_SECTOR_IDS,
   LATTICE_WU as NORTH_LATTICE,
   NORTH_ORIGINS,
   NORTH_SECTOR_IDS,
@@ -129,7 +128,6 @@ test('frozen original 10 global origins remain exact', () => {
   assert.equal(Object.keys(SECTOR_GLOBAL_ORIGINS).length, 25);
 
   // Pack freeze lists must agree with the canonical story set.
-  assert.deepEqual([...FROZEN_CORE_SECTOR_IDS], [...FROZEN_STORY_IDS]);
   assert.deepEqual([...FROZEN_STORY_SECTOR_IDS], [...FROZEN_STORY_IDS]);
 
   for (const id of FROZEN_STORY_IDS) {

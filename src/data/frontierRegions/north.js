@@ -3,38 +3,17 @@
 //
 // Wired: ./index.js aggregates these records into FRONTIER_SECTORS / FRONTIER_ANCHORS /
 // FRONTIER_ZONES / FRONTIER_ORIGINS, which merge into live SECTORS via sectors.js.
-// This file freezes the original 10 story
-// region IDs and ships four additive frontier sectors with:
+// Four additive frontier sectors with:
 //   - sector cards (same shape as src/data/sectors.js)
 //   - 4096-lattice galactic origins (same mapping as sectorCoordinates.js)
 //   - local station/gate/field/POI anchors (same shape as sectorAnchors.js)
 //   - named zones (same shape as sectorZones.js)
 //
-// Pure data. No non-deterministic RNG. No runtime deps. Deterministic IDs only.
-// Gate local XZ use the live bearingGate convention (GATE_R=0.82 toward neighbor map node).
+// Pure data. No non-deterministic RNG. Deterministic IDs only.
+// Gate local XZ use the live bearingGate convention (toward neighbor map node).
 
 /** Lattice spacing (world units) between adjacent map-graph nodes — matches SECTOR_ORIGIN_LATTICE_WU. */
 export const LATTICE_WU = 4096;
-
-/** Gate ring fraction of worldRadius — matches sectorAnchors.js GATE_R. */
-export const GATE_R = 0.82;
-
-/**
- * Frozen original 10 authored story-region IDs.
- * This pack must never redefine, relocate, or overwrite these.
- */
-export const FROZEN_CORE_SECTOR_IDS = Object.freeze([
-  'sector_helios_prime',
-  'sector_ceres_belt',
-  'sector_tethys_junction',
-  'sector_vesta_forge',
-  'sector_pallas_drift',
-  'sector_io_reach',
-  'sector_charon_expanse',
-  'sector_sker_haven',
-  'sector_veil_nebula',
-  'sector_ashfall_reach',
-]);
 
 /** Stable ordered sector IDs in this cluster (deterministic scan order). */
 export const NORTH_SECTOR_IDS = Object.freeze([
@@ -45,7 +24,7 @@ export const NORTH_SECTOR_IDS = Object.freeze([
 ]);
 
 /** Assigned map origin cells {x,y} — map.y maps to galactic Z. */
-export const NORTH_ORIGIN_CELLS = Object.freeze({
+const NORTH_ORIGIN_CELLS = Object.freeze({
   sector_rhea_cinder: Object.freeze({ x: -6, y: 12 }),
   sector_haumea_rift: Object.freeze({ x: -3, y: 14 }),
   sector_eris_margin: Object.freeze({ x: 1, y: 14 }),
@@ -54,7 +33,7 @@ export const NORTH_ORIGIN_CELLS = Object.freeze({
 
 /** Inline copies of SECTOR_PALETTE_CLASSES (core/belt/fringe/anomaly) — no shared import.
  *  Values mirror sectors.js exactly; the Lacquer & Starlight unification retune applies here too. */
-export const NORTH_PALETTE = Object.freeze({
+const NORTH_PALETTE = Object.freeze({
   belt: Object.freeze({
     key: 0xffd59a, rim: 0x71a4bf, fill: 0xbca58d, ambient: 0x594a52,
     fog: 0x090705, fogDensity: 0.00002, nebulaTint: 0x8a4a1e, dust: 0xc0793d,
@@ -871,71 +850,3 @@ export const NORTH_ZONES = Object.freeze({
     }),
   ]),
 });
-
-/**
- * Explicit reciprocal gate edge descriptors for later canonical integration.
- * Intra-cluster edges must appear once with sorted endpoints; integration edges
- * mark core destinations that still need reciprocal core-side gates.
- */
-export const NORTH_GATE_EDGES = Object.freeze([
-  Object.freeze({
-    a: 'sector_rhea_cinder',
-    b: 'sector_haumea_rift',
-    integration: false,
-    aLocal: Object.freeze({ x: 3411, z: 2274 }),
-    bLocal: Object.freeze({ x: -3480, z: -2320 }),
-  }),
-  Object.freeze({
-    a: 'sector_haumea_rift',
-    b: 'sector_eris_margin',
-    integration: false,
-    aLocal: Object.freeze({ x: 4182, z: 0 }),
-    bLocal: Object.freeze({ x: -4264, z: 0 }),
-  }),
-  Object.freeze({
-    a: 'sector_haumea_rift',
-    b: 'sector_phoebe_echo',
-    integration: false,
-    aLocal: Object.freeze({ x: 3266, z: 2612 }),
-    bLocal: Object.freeze({ x: -3522, z: -2817 }),
-  }),
-  Object.freeze({
-    a: 'sector_eris_margin',
-    b: 'sector_phoebe_echo',
-    integration: false,
-    aLocal: Object.freeze({ x: 1034, z: 4137 }),
-    bLocal: Object.freeze({ x: -1094, z: -4375 }),
-  }),
-  Object.freeze({
-    a: 'sector_rhea_cinder',
-    b: 'sector_sker_haven',
-    integration: true,
-    aLocal: Object.freeze({ x: -994, z: -3978 }),
-    bLocal: null, // core-side reciprocal deferred
-  }),
-  Object.freeze({
-    a: 'sector_eris_margin',
-    b: 'sector_ashfall_reach',
-    integration: true,
-    aLocal: Object.freeze({ x: 3015, z: -3015 }),
-    bLocal: null,
-  }),
-]);
-
-/** Cluster package root — self-contained export for tests and later merge. */
-export const NORTH_CLUSTER = Object.freeze({
-  id: 'north',
-  latticeWu: LATTICE_WU,
-  gateR: GATE_R,
-  frozenCoreSectorIds: FROZEN_CORE_SECTOR_IDS,
-  sectorIds: NORTH_SECTOR_IDS,
-  originCells: NORTH_ORIGIN_CELLS,
-  origins: NORTH_ORIGINS,
-  sectors: NORTH_SECTORS,
-  anchors: NORTH_ANCHORS,
-  zones: NORTH_ZONES,
-  gateEdges: NORTH_GATE_EDGES,
-  palette: NORTH_PALETTE,
-});
-
-export default NORTH_CLUSTER;

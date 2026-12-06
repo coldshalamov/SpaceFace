@@ -1,4 +1,5 @@
-// Focused M2b NORTH frontier cluster acceptance (self-contained pack; not yet wired live).
+// Contract for the M2b NORTH frontier region: the region file exports sector data only —
+// no cluster records, no gate-edge tables. Sector/anchor/zone/origin shape is pinned here.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -6,14 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
 import {
-  FROZEN_CORE_SECTOR_IDS,
-  LATTICE_WU,
   NORTH_ANCHORS,
-  NORTH_CLUSTER,
-  NORTH_GATE_EDGES,
-  NORTH_ORIGIN_CELLS,
   NORTH_ORIGINS,
-  NORTH_PALETTE,
   NORTH_SECTOR_IDS,
   NORTH_SECTORS,
   NORTH_ZONES,
@@ -63,56 +58,46 @@ function sectorById(id) {
   return NORTH_SECTORS.find((s) => s.id === id);
 }
 
-test('north cluster export is self-contained and lattice-aligned', () => {
-  assert.equal(NORTH_CLUSTER.id, 'north');
-  assert.equal(LATTICE_WU, 4096);
-  assert.equal(LATTICE_WU, SECTOR_ORIGIN_LATTICE_WU);
-  assert.equal(NORTH_CLUSTER.latticeWu, LATTICE_WU);
+test('exports the assigned north ids on the shared lattice', () => {
+  assert.equal(SECTOR_ORIGIN_LATTICE_WU, 4096);
   assert.deepEqual([...NORTH_SECTOR_IDS], Object.keys(ASSIGNED_CELLS));
   assert.equal(NORTH_SECTORS.length, 4);
   assert.deepEqual(
     NORTH_SECTORS.map((s) => s.id),
     [...NORTH_SECTOR_IDS],
   );
+  for (const id of NORTH_SECTOR_IDS) {
+    assert.ok(NORTH_ORIGINS[id], `missing origin ${id}`);
+    assert.ok(NORTH_ANCHORS[id], `missing anchors ${id}`);
+    assert.ok(NORTH_ZONES[id], `missing zones ${id}`);
+  }
 });
 
-test('freezes the original 10 story regions without collision', () => {
-  assert.equal(FROZEN_CORE_SECTOR_IDS.length, 10);
-  const liveIds = SECTORS.map((s) => s.id).filter((id) => FROZEN_CORE_SECTOR_IDS.includes(id)).sort();
-  const frozenSorted = [...FROZEN_CORE_SECTOR_IDS].sort();
-  assert.deepEqual(frozenSorted, liveIds, 'frozen core IDs must match live SECTORS');
+test('frontier ids stay off the live story set and origins match live tables', () => {
+  const storyIds = new Set(SECTORS.filter((s) => s.charted).map((s) => s.id));
   for (const id of NORTH_SECTOR_IDS) {
-    assert.ok(!FROZEN_CORE_SECTOR_IDS.includes(id), `frontier id collides with core: ${id}`);
+    assert.ok(!storyIds.has(id), `frontier id collides with story set: ${id}`);
     assert.deepEqual(SECTOR_GLOBAL_ORIGINS[id], NORTH_ORIGINS[id]);
-  }
-  // Live core origins stay on the same lattice and are untouched by this pack.
-  for (const id of FROZEN_CORE_SECTOR_IDS) {
-    const o = SECTOR_GLOBAL_ORIGINS[id];
-    assert.ok(hasXZ(o), `missing live origin: ${id}`);
-    // Use === so lattice remainder -0 (from negative origins) still passes.
-    assert.ok((o.x % LATTICE_WU) === 0, `${id} origin.x not on lattice`);
-    assert.ok((o.z % LATTICE_WU) === 0, `${id} origin.z not on lattice`);
   }
 });
 
 test('assigned origin cells map to unique 4096-lattice global origins', () => {
+  const lattice = SECTOR_ORIGIN_LATTICE_WU;
   const seen = new Set();
   for (const id of NORTH_SECTOR_IDS) {
-    const cell = NORTH_ORIGIN_CELLS[id];
     const expected = ASSIGNED_CELLS[id];
-    assert.deepEqual(cell, expected, id);
     const origin = NORTH_ORIGINS[id];
     assert.deepEqual(origin, {
-      x: expected.x * LATTICE_WU,
-      z: expected.y * LATTICE_WU,
+      x: expected.x * lattice,
+      z: expected.y * lattice,
     });
     const key = `${origin.x},${origin.z}`;
     assert.ok(!seen.has(key), `duplicate origin ${key}`);
     seen.add(key);
-    // No collision with frozen core galactic origins.
-    for (const coreId of FROZEN_CORE_SECTOR_IDS) {
-      const co = SECTOR_GLOBAL_ORIGINS[coreId];
-      assert.notEqual(`${co.x},${co.z}`, key, `${id} collides with ${coreId}`);
+    // No collision with any other live galactic origin.
+    for (const [otherId, co] of Object.entries(SECTOR_GLOBAL_ORIGINS)) {
+      if (otherId === id) continue;
+      assert.notEqual(`${co.x},${co.z}`, key, `${id} collides with ${otherId}`);
     }
   }
 });
@@ -146,11 +131,7 @@ test('sector cards use existing faction/palette/danger vocabularies', () => {
     for (const p of sector.pois) {
       assert.ok(POI_TYPE_SET.has(p.type), `${p.id} poi type`);
     }
-    assert.deepEqual(sector.position, NORTH_ORIGIN_CELLS[sector.id]);
-  }
-  // Inline palette vocabulary is a subset of live keys.
-  for (const key of Object.keys(NORTH_PALETTE)) {
-    assert.ok(PALETTE_KEYS.has(key));
+    assert.deepEqual(sector.position, ASSIGNED_CELLS[sector.id]);
   }
 });
 
@@ -197,38 +178,7 @@ test('local anchors cover stations, reciprocal gates, fields, and POIs', () => {
   }
 });
 
-test('intra-cluster gate edges are reciprocal; integration stubs are one-sided', () => {
-  const internal = NORTH_GATE_EDGES.filter((e) => !e.integration);
-  const integration = NORTH_GATE_EDGES.filter((e) => e.integration);
-  assert.ok(internal.length >= 3);
-  assert.ok(integration.length >= 1);
-
-  for (const edge of internal) {
-    assert.ok(NORTH_SECTOR_IDS.includes(edge.a));
-    assert.ok(NORTH_SECTOR_IDS.includes(edge.b));
-    assert.ok(hasXZ(edge.aLocal) && hasXZ(edge.bLocal));
-    const aSec = sectorById(edge.a);
-    const bSec = sectorById(edge.b);
-    assert.ok(aSec.neighbors.includes(edge.b));
-    assert.ok(bSec.neighbors.includes(edge.a));
-    const aGate = NORTH_ANCHORS[edge.a].gates.find((g) => g.to === edge.b);
-    const bGate = NORTH_ANCHORS[edge.b].gates.find((g) => g.to === edge.a);
-    assert.ok(aGate && bGate, `missing reciprocal anchors ${edge.a}<->${edge.b}`);
-    assert.deepEqual(aGate.pos, edge.aLocal);
-    assert.deepEqual(bGate.pos, edge.bLocal);
-  }
-
-  for (const edge of integration) {
-    assert.ok(NORTH_SECTOR_IDS.includes(edge.a));
-    assert.ok(FROZEN_CORE_SECTOR_IDS.includes(edge.b), `integration target not core: ${edge.b}`);
-    assert.equal(edge.bLocal, null);
-    assert.ok(hasXZ(edge.aLocal));
-    const aGate = NORTH_ANCHORS[edge.a].gates.find((g) => g.to === edge.b);
-    assert.ok(aGate && aGate.integration === true);
-    assert.deepEqual(aGate.pos, edge.aLocal);
-  }
-
-  // Full neighbor symmetry inside the north set.
+test('north neighbors are symmetric inside the cluster', () => {
   for (const id of NORTH_SECTOR_IDS) {
     const sector = sectorById(id);
     for (const n of sector.neighbors) {
@@ -264,13 +214,4 @@ test('source is deterministic pure data (no non-deterministic RNG calls)', () =>
   assert.ok(!/\bDate\.now\s*\(/.test(src), 'Date.now() forbidden');
   assert.ok(!/\bperformance\.now\s*\(/.test(src), 'performance.now() forbidden');
   assert.ok(!/\bcrypto\.getRandomValues\s*\(/.test(src), 'crypto randomness forbidden');
-});
-
-test('cluster package wires all parallel maps', () => {
-  assert.equal(NORTH_CLUSTER.sectors, NORTH_SECTORS);
-  assert.equal(NORTH_CLUSTER.anchors, NORTH_ANCHORS);
-  assert.equal(NORTH_CLUSTER.zones, NORTH_ZONES);
-  assert.equal(NORTH_CLUSTER.origins, NORTH_ORIGINS);
-  assert.equal(NORTH_CLUSTER.gateEdges, NORTH_GATE_EDGES);
-  assert.equal(NORTH_CLUSTER.frozenCoreSectorIds, FROZEN_CORE_SECTOR_IDS);
 });
