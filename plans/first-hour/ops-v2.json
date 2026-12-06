@@ -4209,6 +4209,29 @@
      "landedIn": "dca2cd2c6d4 5d01882aabf d79d856d172 b541ac78a07 df269f195cd 9378be0b1fb"
     },
     "reason": "zcode 17.7 min. Lead gate: ui-bench title+pause shots and --walk (no lab words, every verb reachable); bundle: sandbox and physicsVenues are lazy chunks behind the runtime SF_DEV check, never fetched on a player boot; check:sim exact (builder). Old-rule test wave-b11 rewritten (fixed in its own commit)."
+   },
+   {
+    "op": "add",
+    "id": "engine.dev-flag-build-time",
+    "job": {
+     "id": "engine.dev-flag-build-time",
+     "title": "The player bundle ships no dev-only code: SF_DEV folds to false at build time across modules",
+     "stage": 2,
+     "firstHour": true,
+     "lane": "ASSETS",
+     "hours": 2,
+     "movesSim": false,
+     "files": [
+      "src/core/devMode.js",
+      "scripts/build-bundle.mjs",
+      "test/dev-flag-build-time.test.mjs"
+     ],
+     "intent": "Design call made (lead 2026-12-06). build-bundle defines __SPACEFACE_DEV__ false, but SF_DEV is a computed const exported from devMode.js, so esbuild cannot fold it through imports: the shipped chunk keeps `Ld&&AW.push(...)` and ships the sandbox and physicsVenues chunks plus every SF_DEV-gated recorder. Fix in the build, not at call sites: an esbuild onLoad plugin in build-bundle.mjs serves devMode.js as `export const SF_DEV=false` literals (and devSurfacesOpen returning false) so minify drops every gated branch; if esbuild still does not inline the imported literal, replace the import at bundle time with a define of the identifier. Test: build once, assert build/web has no sandbox-*.js / physicsVenues-*.js chunk and no `Move the world.` string; check:sim exact.",
+     "dependsOn": [],
+     "priority": "P2",
+     "status": "todo"
+    },
+    "reason": "lead gate of hide-dev-surfaces 2026-12-06: the runtime check holds (shipped value !1) but the dev chunks and gated code still ship"
    }
   ]
  }

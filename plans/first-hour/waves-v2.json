@@ -1,8 +1,8 @@
 {
- "generated": "2026-12-06T21:12:48.310Z",
+ "generated": "2026-12-06T21:28:33.425Z",
  "counts": {
-  "jobs": 952,
-  "firstHour": 624,
+  "jobs": 953,
+  "firstHour": 625,
   "pulledIn": 1,
   "ext": 328,
   "externalDepsIgnored": [
@@ -25,7 +25,7 @@
   ]
  },
  "rankCounts": [
-  482,
+  483,
   128,
   0,
   14
@@ -62,9 +62,9 @@
    "jobs": [
     "engine.adventure-sim-early",
     "render-frame.program-trace-freeze",
+    "engine.dev-flag-build-time",
     "uiflight.hud-binder",
-    "audio-save.save-continue-nowait",
-    "content.pack-enemy-accessor"
+    "audio-save.save-continue-nowait"
    ]
   },
   {
@@ -74,7 +74,7 @@
     "render-frame.load-session",
     "ui-screens.focus-walker",
     "engine.del-dead-modules",
-    "content.purge-frontier-dead"
+    "content.pack-enemy-accessor"
    ]
   },
   {
@@ -84,7 +84,7 @@
     "render-frame.asset-loader-one-retain",
     "ui-screens.style-tokens-lint",
     "engine.del-probe-scaffolding",
-    "render-frame.cook-lods"
+    "content.purge-frontier-dead"
    ]
   },
   {
@@ -94,7 +94,7 @@
     "render-frame.jump-sector-load",
     "ui-screens.kit-helpers-one",
     "gameplay.del-dead-combat",
-    "ui-screens.title-recompose-art"
+    "render-frame.cook-lods"
    ]
   },
   {
@@ -103,7 +103,8 @@
    "jobs": [
     "render-frame.render-interface-writers",
     "ui-screens.settings-first-hour-fixes",
-    "engine.clock-fixedstep"
+    "engine.clock-fixedstep",
+    "ui-screens.title-recompose-art"
    ]
   },
   {
@@ -3741,7 +3742,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 6,
+   "wave": 7,
    "ext": false
   },
   "ui-screens.settings-first-hour-fixes": {
@@ -4878,7 +4879,7 @@
    "hours": 2,
    "priority": null,
    "rank": 0,
-   "wave": 4,
+   "wave": 5,
    "ext": false
   },
   "engine.schedule-cadence-one": {
@@ -4918,7 +4919,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 5,
+   "wave": 6,
    "ext": false
   },
   "ui-screens.again-fresh-seed": {
@@ -4982,7 +4983,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 3,
+   "wave": 4,
    "ext": false
   },
   "content.pack-cook": {
@@ -11184,6 +11185,14 @@
    "rank": 0,
    "wave": 3,
    "ext": false
+  },
+  "engine.dev-flag-build-time": {
+   "lane": "ASSETS",
+   "hours": 2,
+   "priority": "P2",
+   "rank": 0,
+   "wave": 3,
+   "ext": false
   }
  },
  "laneStats": [
@@ -11249,11 +11258,11 @@
   },
   {
    "lane": "ASSETS",
-   "jobs": 35,
-   "hours": 106.5,
+   "jobs": 36,
+   "hours": 108.5,
    "chain": 225.5,
    "rk": [
-    22,
+    23,
     13,
     0,
     0
