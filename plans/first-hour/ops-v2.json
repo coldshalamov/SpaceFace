@@ -4129,9 +4129,10 @@
     "op": "edit",
     "id": "F3-MANIFEST",
     "fields": {
-     "status": "building"
+     "status": "landed",
+     "landedIn": "ea4e5a5a28a 1339233aa72 a8dbebd73f4 fc4bb29886f 1a8186a4191 3ce11646336 a182650e93e c7e926eb423"
     },
-    "reason": "Claude builder a894be62db472b307, Q2 yes: sectorCastManifest.js deleted in this job"
+    "reason": "one catalogue (sectorCastManifest.js deleted); Swarm 1-30 36.17 MB, Helios 70.21 MB pinned; live rocks/dressing/wrecks not yet rows (manifest-rest)."
    },
    {
     "op": "edit",
@@ -4158,6 +4159,15 @@
      "landedIn": "abdb7927685 (merge of lane 1 PR #1326)"
     },
     "reason": "local gate: maw tests 36/36, check:sim exact; lane behaviour-lock 17/17"
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.save-physics-slice",
+    "fields": {
+     "status": "landed",
+     "landedIn": "331c263d270 18716b4835b 266726c17dd 12ec7b9b908 c39776c2c90 025304d879e"
+    },
+    "reason": "lead gate: save tests 119/119, check:sim exact, check:sg02:save-reload OK; the two sg02 depth reds proven red before (old tests on old code). Save physics 35-107 ms -> 0.1-3 ms, 219 KB -> 18.7 KB. Leftover: retainAdoptedOrchardFrame (anvilOrchardNative.js) has no callers."
    }
   ]
  }
