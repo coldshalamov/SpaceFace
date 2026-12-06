@@ -5300,7 +5300,7 @@ function runOverBossFrac(result) {
   return Number.isFinite(frac) && frac > 0 ? Math.min(1, frac) : null;
 }
 
-/** The Killed-by detail's boss segment: "Iron Maw · 18% left", or '' with no champion standing. */
+/** The Killed-by detail's boss segment is labelled as progress, never mistaken for the killer. */
 function runOverBossDetail(result, killerName) {
   const frac = runOverBossFrac(result);
   if (frac == null) return '';
@@ -5309,7 +5309,7 @@ function runOverBossDetail(result, killerName) {
   const left = `${Math.max(1, Math.round(frac * 100))}% left`;
   // The killer row already names the champion when it did the killing: just say what it had left.
   if (!name || (killerName && String(killerName).toLowerCase() === name.toLowerCase())) return left;
-  return `${name} · ${left}`;
+  return `Boss: ${name} · ${left}`;
 }
 
 /** Madame Kiln's one line about what the pilot did — eight words or fewer, never a stat dump. */

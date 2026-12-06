@@ -1658,7 +1658,7 @@ test('a round-5 death to a nearly dead Iron Maw says how much it had left, and K
   const text = lines.join('\n');
   const detail = lines.find((line) => line.includes('% left'));
   assert.ok(detail, text);
-  assert.ok(detail.includes('Iron Maw · 18% left'), detail);
+  assert.ok(detail.includes('Boss: Iron Maw · 18% left'), detail);
   assert.ok(lines.includes('“One more bite, darling. One more.”'), text);
   // The layout is unchanged: one Killed-by row, Best moment, and Again are all still there.
   assert.equal(lines.filter((line) => line === 'Killed by').length, 1, text);
@@ -1677,7 +1677,7 @@ test('Kiln splits the boss line on how much hull the champion had left', async (
   assert.equal(at(null), 'The boss sends its regards.', 'no champion on record keeps the old line');
   assert.equal(at(0), 'The boss sends its regards.', 'a champion at zero is not standing');
   // A sliver of hull never rounds to "0% left".
-  assert.match(runOverKiller({ ...ROUND_5_MAW_DEATH, boss: { name: 'Iron Maw', frac: 0.001 } }).detail, /Iron Maw · 1% left$/);
+  assert.match(runOverKiller({ ...ROUND_5_MAW_DEATH, boss: { name: 'Iron Maw', frac: 0.001 } }).detail, /Boss: Iron Maw · 1% left$/);
   // The champion that did the killing is not named twice.
   const byMaw = runOverKiller({ ...ROUND_5_MAW_DEATH, defeat: { ...ROUND_5_MAW_DEATH.defeat, attacker: 'Iron Maw' } });
   assert.equal(byMaw.name, 'Iron Maw');
