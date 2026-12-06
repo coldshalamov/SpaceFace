@@ -26,8 +26,29 @@ import {
   swarmEligibleEnemyIds,
 } from '../data/swarmMode.js';
 import { swarmCastIdsFor } from '../data/swarmCourseCast.js';
+import { registerManifestSource } from '../core/manifestRegistry.js';
 
 export const CONTENT_MANIFEST_SCHEMA = 1;
+
+/**
+ * The four tiers a level's rows live in: the title shell, a mode (Swarm, Adventure), a sector or
+ * arena, and an encounter pack (one boss, one authored encounter). See levelManifest.
+ */
+export const MANIFEST_TIERS = Object.freeze(['title', 'mode', 'sector', 'pack']);
+
+/** The seam content domains register their rows through (src/core/manifestRegistry.js). */
+export { registerManifestSource };
+
+/**
+ * One manifest row. `key` stays the string today's ledger and sortEntries read: `family|id`, hull
+ * rows `enemy-hull|id|shipId|shape`. Extra fields (shipId, silhouette, unknown) ride along; `tier`,
+ * `level` and `files` only exist on rows (the level API), never on the legacy `entries`.
+ */
+export function makeRow({ family, id, tier = 'mode', level = null, files = [], key = null, ...rest }) {
+  return Object.freeze({
+    family, id, tier, level, files: Object.freeze([...files]), key: key || `${family}|${id}`, ...rest,
+  });
+}
 
 /** One wrap of the boss rotation plus its escalated second pass — every champion row and guard. */
 export const SWARM_MANIFEST_DEFAULT_MAX_WAVE = 150;
