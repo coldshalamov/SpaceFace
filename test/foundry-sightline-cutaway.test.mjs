@@ -27,6 +27,12 @@ test('Foundry sightline cutaway respects row yaw when testing the corridor', () 
   assert.equal(foundryRowBlocksSightline(narrowYawedWall, camera, player, { padWu: 0, clearanceWu: 0 }), false);
 });
 
+test('Foundry sightline cutaway clears the visible hull beside the centre ray', () => {
+  const offsetWall = [10, 15, -35, 4, 30, 10, 0x111111];
+  assert.equal(foundryRowBlocksSightline(offsetWall, camera, player), true);
+  assert.equal(foundryRowBlocksSightline(offsetWall, camera, player, { padWu: 0, clearanceWu: 0 }), false);
+});
+
 test('Foundry machinery cutaway hides and restores the blocking instance in hall-local space', () => {
   const row = [0, 15, -35, 24, 30, 10, 0x111111];
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), 1);
@@ -49,7 +55,7 @@ test('Foundry machinery cutaway hides and restores the blocking instance in hall
   assert.equal(mesh.userData.sightlineCutawayCount, 1);
   assert.notDeepEqual(Array.from(mesh.instanceMatrix.array), Array.from(authored));
 
-  testCamera.position.set(210, 100, -95);
+  testCamera.position.set(400, 100, -95);
   testCamera.updateMatrixWorld(true);
   assert.equal(publish(testCamera, testPlayer), true);
   assert.equal(mesh.userData.sightlineCutawayCount, 0);
