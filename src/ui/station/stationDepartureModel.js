@@ -2,7 +2,7 @@
 // Pure state → chip/step records shared by the live "Orbital Command" shell (stationApp.js):
 // the Undock tile's READY/CHECK/RISK summary, the Departure Check chips, and the 3-step
 // Getting Started handoff. Live consumers import this module directly.
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { projectCargoCustody } from '../sim/custodyProjection.js';
 import { isPlayerWanted } from '../../systems/heat.js';
 import { wantedClearClause } from '../wantedReason.js';
@@ -13,7 +13,6 @@ import { playerYardSummary } from './serviceQuotes.js';
 import { sellableCargoQuantity } from '../../systems/cargoReservations.js';
 import { firstDockHandoffVisible as showFirstDockHandoff } from '../../presentation/stationBerthStage.js';
 
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 
 function clamp01(value, fallback) {
   const n = Number(value);

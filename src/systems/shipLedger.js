@@ -13,7 +13,7 @@
 import { hash32 } from '../core/rng.js';
 import { livingHullScars, livingHullRenown } from '../core/livingHull.js';
 import { activeHullIdentity, activeOwnedShip } from '../data/hullIdentity.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { SECTORS } from '../data/sectors.js';
 import { SHIPS } from '../data/ships.js';
@@ -44,7 +44,6 @@ export const VOLS_ANNOTATION_BEAT_GATE = 3;
 export const SHIP_LEDGER_EVIDENCE_SITE_ID = 'world_site_wreck_cathedral';
 export const SHIP_LEDGER_EVIDENCE_MAX_REVISIONS = 4;
 
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((entry) => [entry.id, entry]));
 
 // PQ-142.01 — how the hull's own record reads as prose. The vocabulary is closed on both sides:
 // these keys are exactly LIVING_HULL_SCAR_SURFACES / LIVING_HULL_SCAR_BANDS in core/livingHull.js,

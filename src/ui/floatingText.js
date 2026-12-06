@@ -2,7 +2,7 @@
 // other beats: ore yield, credits, bounty, pickups). Pure presentation: subscribes
 // to bus events, reads entity transforms via helpers.worldToScreen, never touches sim state. Gated
 // on state.settings.showDamageNumbers. Driven each frame by hud.frame() -> update().
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { MODULES } from '../data/modules.js';
 import { WEAPONS } from '../data/weapons.js';
 import { BODY_MODULES } from '../data/claimableBodies.js';
@@ -30,8 +30,6 @@ const _ftWorld = { x: 0, y: 0, z: 0 };
 const _ftScreen = { x: 0, y: 0, onScreen: false };
 
 // Lookup tables built once at module load
-const CMDTY_BY_ID = Object.create(null);
-for (const c of COMMODITIES) CMDTY_BY_ID[c.id] = c;
 // A 'module'-kind pickup carries its def id in `commodityId`, not a commodity — resolve it
 // against the same catalogues entityResolver.js:44 merges so a drop names the def, never the id.
 const MODULE_BY_ID = Object.create(null);
@@ -83,7 +81,7 @@ export function pickupFloatingTextSpec(payload) {
   if (isCreditChipPickup(payload)) {
     return { qty, text: '+' + qty + ' cr', cls: 'sf-ft--credits' };
   }
-  const def = CMDTY_BY_ID[payload && payload.commodityId];
+  const def = CMDTY_BY_ID.get(payload && payload.commodityId);
   if (!def) {
     // RC-04 — not a cargo commodity. The run's own pods stamp their worth into `amount` as RUN
     // credits (the swarmEvents 'swarm_supply_pod' drop and the asteroid-mill 'mill_ore' both pay
@@ -898,7 +896,7 @@ export function createFloatingText(ctx) {
     const reported = miningYieldReportedAmount(p);
     if (!p || !p.pos || !(reported > 0)) return;
     if (p.minerId != null && p.minerId !== state.playerId) return;
-    const def = CMDTY_BY_ID[p.commodityId];
+    const def = CMDTY_BY_ID.get(p.commodityId);
     const name = def ? def.name : (p.commodityId || 'Ore');
     const cat = def ? def.category : '';
     const cls = (cat === 'raw ore' || cat === 'crystal') ? 'sf-ft--ore'
@@ -970,7 +968,7 @@ export function createFloatingText(ctx) {
   on('economy:eventStarted', (p) => {
     if (!p) return;
     if (!shouldToastMarketAlert(state)) return;
-    const cmdty = CMDTY_BY_ID[p.commodityId];
+    const cmdty = CMDTY_BY_ID.get(p.commodityId);
     const station = STATION_BY_ID[p.stationId];
     const cmdtyName = cmdty ? cmdty.name : (p.commodityId || 'Unknown');
     const stationName = station ? station.name : (p.stationId || 'Unknown');

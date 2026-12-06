@@ -8,7 +8,7 @@
 // Listens to the additive `cargo:jettisoned` seam (cargo.js emits it unconditionally; the event
 // itself is not state and nothing in the sim harness subscribes). Flag-gated; player-only.
 import { massline2Flag } from '../data/featureFlags.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID as MASS_BY_ID } from '../data/commodities.js';
 
 const JETTISON_EJECT_SPEED = 60;   // wu/s the dumped mass is "pushed" backward at
 const JETTISON_DV_MAX = 45;        // wu/s cap so a full-hold dump is a kick, not a teleport
@@ -39,7 +39,6 @@ export function dropKickCargoPod(helpers, state, pod, heading, speed = DROP_KICK
   return accepted !== false;
 }
 
-const MASS_BY_ID = new Map((COMMODITIES || []).map((c) => [c.id, c]));
 
 export const jettisonImpulse = {
   id: 'jettisonImpulse',

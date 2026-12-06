@@ -14,9 +14,8 @@
 // Engine path: economy.illicitCargo() → remainingIllicit({stacks,hiddenCapacity}).exposedStacks,
 // and runScan consumes that — only exposed illicit stacks are scanned. This module stays pure.
 
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 
-const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 
 // ── tunables mirrored from economy.js:46-50 (projection only; engine remains authority) ──────
 export const BASE_SCAN = 0.25;

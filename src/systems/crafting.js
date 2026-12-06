@@ -12,7 +12,7 @@
 // enough that planning your production is a real decision. Recipes with timeS:0 remain instant for
 // backward compatibility (basic refining).
 import { BLUEPRINTS, BLUEPRINT_BY_ID, LEGACY_MATERIAL_OUTPUTS } from '../data/blueprints.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { MODULES } from '../data/modules.js';
 import { techDisplayName } from '../data/tech.js';
 import { packItemsIntoSlots, slotCountForCargoCap } from '../data/cargoSlots.js';
@@ -30,7 +30,6 @@ const DEFAULT_TIME_S = {
   ship: 120,       // manufacturing a whole ship is a serious commitment — the empire-building beat
 };
 const QUEUE_CAPACITY = 1; // one slot per station — capacity IS the strategic constraint
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 
 function registryName(map, id) {

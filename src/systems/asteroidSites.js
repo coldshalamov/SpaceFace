@@ -57,7 +57,7 @@ import {
   previewStoreReconciliation, wouldOwnComponent, storePressure, stagedCourierLoad,
 } from './siteLogistics.js';
 import { SECTORS, dangerIndex } from '../data/sectors.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { asteroidMass } from '../data/sectorPhysical.js';
 import { drawSeeded, hash32 } from '../core/rng.js';
@@ -119,7 +119,6 @@ import {
 const WORLD_SITE_PAYLOAD_CAPTURE_TICKS = 15;
 
 const { COLS, ROWS } = DRILL_CONST;
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 
 function commoditySpoken(id) {

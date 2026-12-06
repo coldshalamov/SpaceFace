@@ -24,7 +24,7 @@ import { winnowCarrierHandoffReady } from '../world/vestaWinnowRecovery.js';
 //   impact) only holds when the price reference is the FIXED baseEq and the role multiplies the
 //   stock target. We honor the schema field names (equilibrium = role-modified drift target,
 //   baseEq = fixed reference). Absolute early ROI is now moderated for M3 career parity.
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITIES , COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { traderDentScale, traderFeeScale, traderServiceScale, traderVolumeBuyScale, traderVolumeSellMult } from '../data/pilotWork.js';
 import { TALLY_THREE, tallyThreeSource } from '../data/tallyThree.js';
 import { ILEX_ARK, validIlexOutcome } from '../data/ilexArk.js';
@@ -553,7 +553,6 @@ function normalizeCredits(value) {
 }
 
 // ---- static lookups (built once) ----------------------------------------------------------
-const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 
 /** A berth's authored display name, falling back to the id when the registry has none. */
 function stationDisplayNameFor(state, stationId) {

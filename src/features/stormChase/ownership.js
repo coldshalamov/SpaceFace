@@ -1,6 +1,6 @@
 // GLASSWAKE sample custody. This module owns only the expedition's plain receipt ledger.
 // Cargo/economy/lifetime stay with their existing production owners, supplied as bound ports.
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITY_BY_ID as DEFINITIONS } from '../../data/commodities.js';
 
 export const SAMPLE_LIMITS = Object.freeze({
   count: 6, quantity: 8, bonusCr: 2000, chargeStepS: 0.25,
@@ -9,7 +9,6 @@ export const SAMPLE_LIMITS = Object.freeze({
 
 const STATUSES = new Set(['pending', 'drifting', 'charged', 'settling', 'extracted', 'lost']);
 const TERMINAL = new Set(['extracted', 'lost']);
-const DEFINITIONS = new Map(COMMODITIES.map((item) => [item.id, item]));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 const text = (v, fallback = '') => typeof v === 'string' ? v.slice(0, 160) : fallback;

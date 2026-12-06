@@ -14,14 +14,13 @@
 // Nothing here ticks: regimes, events, shelves and charts all evaluate at the
 // moment a surface asks for them.
 import { hash32 } from '../core/rng.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITIES , COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { ECONOMY_BALANCE as BALANCE } from '../data/economyDerived.js';
 import { SECTORS } from '../data/sectors.js';
 import { averageBoundedPrice } from './economyMath.js';
 import { stationInfo, toleratesContraband } from './stationMarketProfile.js';
 import { pressureRecipesForRegion } from './regionalSupply.js';
 
-const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const lerp = (a, b, t) => a + (b - a) * t;

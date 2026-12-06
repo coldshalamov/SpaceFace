@@ -7,13 +7,12 @@
 // because the dialog and its Plan key mount on doc.body, outside .ast-screen and its sheet —
 // and speaks the screen's own voice: glass slips with a bone crown line, bone hairline row
 // rules, a ghost dismiss, and ONE amber verb. Structure, state and the owner APIs are untouched.
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITIES , COMMODITY_BY_ID as goods } from '../../data/commodities.js';
 import { SITE_MACHINES, SITE_RECIPES, SITE_BALANCE } from '../../data/sites.js';
 import { INDUSTRY_KITS, planSiteVisit, planSiteProduction, summarizeIndustryCargo } from '../../systems/siteIndustryPlanner.js';
 import { injectOrrery } from '../orrery/tokens.js';
 import { injectDrillLayouts } from '../orrery/drillLayouts.js';
 
-const goods = new Map(COMMODITIES.map((c) => [c.id, c]));
 const machines = new Map(SITE_MACHINES.map((m) => [m.id, m]));
 const recipes = new Map(SITE_RECIPES.map((r) => [r.id, r]));
 const name = (id) => id === 'pod' ? 'Courier pod' : (goods.get(id)?.name || id);

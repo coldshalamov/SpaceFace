@@ -1,7 +1,7 @@
 // Event-owned contact continuity and recent berth traffic. This system never writes economy,
 // faction, cargo, credits, heat, missions, or traffic; it records conversations and receipts.
 
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { MODULES } from '../data/modules.js';
 import { hash32 } from '../core/rng.js';
 import { createManifestTable } from './manifestGame.js';
@@ -34,7 +34,6 @@ import {
 } from '../data/dossArchive.js';
 import { CERES_RETURN_CONTACT, CERES_RETURN_STATION, ceresReturnChoiceAllowed, ceresReturnReply } from '../story/ceresShiftReturn.js';
 
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((def) => [def.id, def]));
 const MODULE_BY_ID = new Map(MODULES.map((def) => [def.id, def]));
 const MAX_TRAFFIC_RECEIPTS = 8;
 const MAX_PENDING_VONN_RECEIPTS = 8;
@@ -277,7 +276,7 @@ export const stationContacts = {
     on('economy:tradeCompleted', p => {
       if (p?.side !== 'sell' || !(p.qty > 0) || !p.receiptId) return;
       if (p.commodityId === 'cmdty_scrap_metal') this._rememberCastDeed('latch.child', p.receiptId, 1);
-      const commodity = COMMODITIES.find(def => def.id === p.commodityId);
+      const commodity = COMMODITY_BY_ID.get(p.commodityId);
       if (p.stationId === 'station_sker' && ['contraband', 'illegal'].includes(commodity?.legality)) {
         this._rememberCastDeed('vane.favor', p.receiptId, 1);
       }

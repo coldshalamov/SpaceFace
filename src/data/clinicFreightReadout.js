@@ -1,10 +1,9 @@
 // Recent clinic knowledge, not a second ledger. All authoritative state is read-only.
 import { SECTORS } from './sectors.js';
-import { COMMODITIES } from './commodities.js';
+import { COMMODITY_BY_ID as goods } from './commodities.js';
 const NYX = 'station_nyx_march';
 const LEGS = ['station_hyperion_cut', 'station_ceres', 'station_tethys'];
 const stations = new Map(SECTORS.flatMap(s => (s.stations || []).map(st => [st.id, st])));
-const goods = new Map(COMMODITIES.map(c => [c.id, c]));
 const unavailable = 'Nothing on my desk confirms that drop yet. Bring me a receipt and I will read it to you.';
 const number = n => new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(n);
 const object = x => !!x && typeof x === 'object' && !Array.isArray(x);

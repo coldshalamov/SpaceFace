@@ -18,10 +18,9 @@ import {
   marketIntelligence,
 } from './marketIntelligence.js';
 import { causeFor } from './causeLedger.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { SECTORS } from '../data/sectors.js';
 
-const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const STATION_TO_SECTOR = new Map();
 for (const sec of SECTORS) {
   for (const st of (sec.stations || [])) {

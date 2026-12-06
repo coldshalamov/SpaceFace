@@ -18,7 +18,7 @@
 // generator is deterministic so tests + any deterministic replay of surfaced headlines are stable;
 // the DOM ticker itself is cosmetic and may use timers/rAF freely (guarded by typeof window).
 
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { commodityDisplayName } from './commodityNames.js';
 import { SECTORS } from '../data/sectors.js';
 import { hash32 } from '../core/rng.js';
@@ -41,7 +41,6 @@ function sectorDisplayName(id) {
   return (sector && sector.name) || String(id);
 }
 
-const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const STATION_NAME_BY_ID = new Map();
 for (const sector of SECTORS) {
   for (const station of sector.stations || []) {

@@ -18,7 +18,7 @@ import {
   alive, entityById, priorOutcome, publishSituationNews, settleSituation,
 } from '../../systems/crSituationKit.js';
 import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from '../../ai/doctrine.js';
-import { COMMODITIES } from '../commodities.js';
+import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../commodities.js';
 
 export const encounterOrder = 1206;
 export const trigger = deepFreeze({
@@ -36,7 +36,6 @@ export const trigger = deepFreeze({
   gates: { sectorIds: ['sector_tethys_junction', 'sector_helios_prime'] },
 });
 
-const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 
 export const FIRE_SALE = Object.freeze({
   windowS: 420,               // scene lifetime — the lot's own pickup TTL outlives it

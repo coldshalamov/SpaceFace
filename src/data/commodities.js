@@ -5,6 +5,7 @@ import { COMMODITY_FLAVOR } from './commodityFlavor.js';
 export { COMMODITY_FLAVOR } from './commodityFlavor.js';
 import { COMMODITY_MORAL_TAGS } from './commodityMoralTags.js'; // BP-12 CARGO_REPUTATION_GLYPH addendum
 export { COMMODITY_MORAL_TAGS, MORAL_TAGS } from './commodityMoralTags.js';
+import { frozenIndex } from './rowIndex.js';
 // basePrice (cr/u): price at equilibrium stock. volatility: event amplitude.
 // elasticity: price curve steepness. legality: 'legal'|'restricted'|'contraband'.
 // volPerU / massPerU: hold footprint. producedBy/consumedBy: station-type roles.
@@ -155,7 +156,7 @@ export const COMMODITY_PRESENTATION_BY_CATEGORY = Object.freeze({
   protocol: Object.freeze({ id: 'cargo-family-protocol', color: '#7f8cff' }),
 });
 const DEFAULT_COMMODITY_PRESENTATION = Object.freeze({ id: 'cargo-family-general', color: '#9fd8a0' });
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((commodity) => [commodity.id, commodity]));
+export const COMMODITY_BY_ID = frozenIndex(COMMODITIES);
 // AE-076/122 — biohazard lots breathe on the manifest; cargo audit needs the flag by id.
 export function commodityIsBiohazard(commodityId) {
   const c = COMMODITY_BY_ID.get(commodityId);

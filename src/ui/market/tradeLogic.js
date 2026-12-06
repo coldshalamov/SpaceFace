@@ -6,7 +6,7 @@
 // Uses an industrial control panel layout with commodity card grid, left category filter rail,
 // right intel panel, and an expanded canvas price history & prediction chart.
 import { planTradeLoad } from '../../economy/tradePlanning.js';
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { economyBaseEqForSize, economySpotPriceForRole } from '../../systems/economy.js';
 import { massLoadFactor } from '../../systems/ships.js';
 import { stationSurchargeWaiverActive } from '../../systems/factions.js';
@@ -20,7 +20,6 @@ import { effectiveSectorFor } from '../../systems/sectorSim.js';
 import { isUnsellableCargo, sellableCargoQuantity, slotFitFor } from '../../systems/cargo.js';
 import { formatCount } from '../numberFormat.js';
 
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const STEP_PRESETS = [1, 10, 100];
 
 const STATION_SECTOR = new Map();

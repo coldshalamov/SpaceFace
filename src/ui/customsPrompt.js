@@ -2,12 +2,11 @@
 // `player:scannedByPatrol` is a fact emitted after the worker has already resolved its scan.
 // This UI system reports outcomes and never opens a second, post-resolution decision deck.
 
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { counted } from './numberFormat.js';
 
 
-const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 
 // Kept as pure estimate helpers for existing diagnostics. The economy remains the authority for
 // actual fines and bribe debits; these helpers do not make a scan decision or write player state.

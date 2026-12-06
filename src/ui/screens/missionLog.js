@@ -29,7 +29,7 @@ export { objectiveText, continueRecap } from '../sim/missionRecap.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { starterRamSentence } from '../../data/starterJobs.js';
 import { labelCase } from '../labelCase.js';
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../../data/commodities.js';
 import { confirm } from '../confirm.js';
 import { FACTION_BY_ID } from '../../data/factions.js';
 import { STORY_BEATS } from '../../data/missions.js';
@@ -349,7 +349,6 @@ function missionClockFrac(m, simTime) {
   return total > 0 ? Math.max(0, Math.min(1, remaining / total)) : null;
 }
 
-const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 
 // Station/sector lookups + objective wording live in ../sim/missionRecap.js (sim-safe home —
 // the whole-sim worker lane imports them through systems/onboarding.js).

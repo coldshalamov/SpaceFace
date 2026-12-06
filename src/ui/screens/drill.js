@@ -16,7 +16,7 @@ import {
 import { BEAMS, ORES } from '../../data/mining.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { MODULES } from '../../data/modules.js';
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { entitySpanHtml, decorateEntityNode } from '../entityResolver.js';
 import { escapeHtml } from '../comms.js';
 import { prefersReducedMotion } from '../effects/effectRuntime.js';
@@ -26,7 +26,6 @@ import { stagger, reducedMotion } from '../orrery/motion.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 const { COLS, ROWS, TILE, SCAN_RADIUS, SCAN_COOLDOWN_S, SCAN_ACTIVE_S, GAS_TELL_RADIUS } = DRILL_CONST;
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 
 /** A full hold leaves the unpaid units in the vein. The screen must not call that waste. */
 export const DRILL_CARGO_FULL_BANNER =

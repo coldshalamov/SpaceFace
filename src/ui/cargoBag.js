@@ -18,7 +18,7 @@
 // asks the one question itself. Nothing runs per frame: the grid re-renders on cargo:changed while
 // open, writing only the slots that changed.
 
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID as CMDTY } from '../data/commodities.js';
 import { MODULES } from '../data/modules.js';
 import { CARGO_SLOTS } from '../data/cargoSlots.js';
 import { bagSections, reservedCargoQty, unitsPerSlotFor } from '../systems/cargo.js';
@@ -35,7 +35,6 @@ const DRAG_START_PX = 6;
 // Swarm's one money word is Scrap; everywhere else credits read cr.
 let moneyState = null;
 function money() { const r = moneyState && moneyState.run; return r && r.kind === 'survival' && r.phase && r.phase !== 'inactive' ? 'Scrap' : 'cr'; }
-const CMDTY = new Map(COMMODITIES.map((c) => [c.id, c]));
 let MODULE_BY_ID = null;
 function moduleDef(id) {
   if (!MODULE_BY_ID) MODULE_BY_ID = new Map((Array.isArray(MODULES) ? MODULES : Object.values(MODULES || {})).map((m) => [m && m.id, m]));

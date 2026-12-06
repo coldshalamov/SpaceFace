@@ -15,7 +15,7 @@ import {
   spawnDebrisCachePods,
 } from '../data/scanReveal.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { SECTORS } from '../data/sectors.js';
 import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
@@ -637,7 +637,7 @@ function stationRows() {
 }
 
 function buyersFor(commodityId) {
-  const commodity = COMMODITIES.find((row) => row.id === commodityId);
+  const commodity = COMMODITY_BY_ID.get(commodityId);
   if (!commodity) return [];
   const types = new Set(commodity.consumedBy || []);
   return stationRows()

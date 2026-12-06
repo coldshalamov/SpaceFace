@@ -77,7 +77,7 @@ import { entityIndexVersion, entityIndexLaneVersion, indexedTypeScan, bumpCollid
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { addCargo, removeCargo, sellableCargoQuantity } from './cargo.js';
 import { dockIntentStatus } from '../core/dockIntent.js';
-import { commodityIsBiohazard, COMMODITIES } from '../data/commodities.js';
+import { commodityIsBiohazard, COMMODITY_BY_ID } from '../data/commodities.js';
 import { ALIEN_ECOLOGY_SCHEMA, ensureAlienEcologyState } from '../data/alienEcologyState.js';
 import { stationBerthAdmits } from '../data/frontierRumors.js';
 import { hasContractsDesk } from '../data/missions.js';
@@ -3649,7 +3649,7 @@ function applyEncounterEdge(world, row, sectorId, fauna) {
 }
 
 function ripeningBasePrice(commodityId) {
-  const def = COMMODITIES.find((c) => c && c.id === commodityId);
+  const def = COMMODITY_BY_ID.get(commodityId);
   return def && Number.isFinite(def.basePrice) ? def.basePrice : 0;
 }
 

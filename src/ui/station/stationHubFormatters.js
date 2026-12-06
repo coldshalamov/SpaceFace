@@ -3,10 +3,9 @@
 // hostile save data can never reach innerHTML unescaped (save-import HTML-safety contract).
 // Live consumers import this module directly.
 import { escapeHtml } from '../comms.js';
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { canonicalCargoItemId, normalizeCargoItemKey } from './stationHubModel.js';
 
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 
 export function prettyId(id) {
   return String(id || '')

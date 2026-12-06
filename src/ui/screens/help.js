@@ -18,7 +18,7 @@
 
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { SHIPS } from '../../data/ships.js';
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITIES , COMMODITY_BY_ID } from '../../data/commodities.js';
 import { ORES, ASTEROIDS } from '../../data/mining.js';
 import { FACTION_META, FACTION_BY_ID } from '../../data/factions.js';
 import { createListControls } from '../listControls.js';
@@ -1318,7 +1318,7 @@ export const helpScreen = {
     stage.append(dialHost, reading);
     const dial = createPriceDial(dialHost, { items: sorted, glyph: (cat) => commodityGlyphHtml(cat, 'orr-hpdial__svg'), onPick: (id) => pick(id) });
     const paint = (swing) => {
-      const c = COMMODITIES.find((x) => x.id === this._good);
+      const c = COMMODITY_BY_ID.get(this._good);
       if (!c) return;
       reading.innerHTML = '';
       const legalRole = legalityRole(c.legality);

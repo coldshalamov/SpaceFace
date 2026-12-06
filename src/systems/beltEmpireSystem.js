@@ -4,8 +4,7 @@
 // Zero wall-clock timers, zero Math.random(), zero Three.js/DOM, and never writes credits directly.
 import { hash32 } from '../core/rng.js';
 import { SITE_MACHINE_BY_ID, SITE_RECIPE_BY_ID, SITE_BALANCE, RAID_RULES } from '../data/sites.js';
-import { COMMODITIES } from '../data/commodities.js';
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import {
   BELT_ORBITAL_STRUCTURES,
   BELT_DRONE_TYPES,

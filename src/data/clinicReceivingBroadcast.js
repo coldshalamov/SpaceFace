@@ -1,7 +1,7 @@
 // Cut counts goods; this never identifies recipients or claims clinical outcomes.
 // The shared readout is immutable across PR531/532, not another receipt owner.
 import {clinicFreightReadout} from './clinicFreightReadout.js';
-import {COMMODITIES} from './commodities.js';
+import { COMMODITY_BY_ID } from './commodities.js';
 import { pluralWord } from '../core/numberFormat.js';
 
 const CUT='station_hyperion_cut', SECTOR='sector_hyperion_cut';
@@ -13,7 +13,7 @@ export function clinicReceivingBroadcast(state, station) {
     || state?.world?.currentSectorId!==SECTOR) return null;
   const fact=clinicFreightReadout(state);
   if (fact.status!=='verified' || fact.stationId!==CUT) return null;
-  const commodity=COMMODITIES.find(c=>c.id===fact.commodityId)?.name;
+  const commodity=COMMODITY_BY_ID.get(fact.commodityId)?.name;
   if (!commodity) return null;
   const stock=Object.hasOwn(fact,'stock')?fact.stock:null;
   const count=stock===null?'Current market count unavailable.'

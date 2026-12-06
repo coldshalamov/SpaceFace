@@ -6,7 +6,7 @@
 import { SECTORS, dangerTier } from '../../data/sectors.js';
 import { worksObjectiveLine } from '../../data/worksContractWords.js';
 import { commodityDisplayName } from '../commodityNames.js';
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITIES , COMMODITY_BY_ID } from '../../data/commodities.js';
 import { FACTION_META } from '../../data/factions.js';
 import {
   effectiveSectorFor,
@@ -28,7 +28,6 @@ import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 const FACTION_NAME = Object.create(null);
 const FACTION_COLOR = Object.create(null);
 const SECTOR_NAME = new Map(SECTORS.map((s) => [s.id, s.name]));
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const DEFAULT_MEMORY_COMMODITY = 'cmdty_ore_iron';
 
 // INF-057 star-map context memory. The screen read a camera bag from state.ui on open, but

@@ -90,7 +90,7 @@ import { ENCOUNTER_MODULES } from '../data/encounters/index.generated.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { ENCOUNTER_SCRIPTS } from './encounterScripts.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID as CMDTY } from '../data/commodities.js';
 import { SECTORS } from '../data/sectors.js';
 import {
   isResonanceObeliskSignal,
@@ -320,7 +320,6 @@ const CERES_ACTIVITY_AMBUSH_MARKER = 'ceresActivityAmbushPhase';
 const CERES_ACTIVITY_AMBUSH_RESTORE = 'ceresActivityAmbushRestore';
 const CERES_ACTIVITY_AMBUSH_GUN_RANGE = 180;
 
-const CMDTY = new Map(COMMODITIES.map((c) => [c.id, c]));
 const LEGALITY_FINE_MULT = { restricted: 0.8, illegal: 1.2, contraband: 1.5 };
 const CIVIL_ZONE_TYPES = new Set(['civilian_core', 'trade_lane', 'patrol_corridor', 'border_checkpoint', 'refinery_approach', 'colony']);
 // The mystery deck banks pressure where its authored wrecks live; the patrol deck banks it where

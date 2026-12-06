@@ -12,12 +12,11 @@
 //
 // Pure and DOM-free: no imports beyond data catalogs, no timers, no sim writes.
 
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { aceById } from '../data/namedAces.js';
 import { marketQuoteValue } from './marketDriverPresenter.js';
 import { parseEntityRef, entityLabel, findContractRecord } from './entityResolver.js';
 
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 
 export const WATCHLIST_SCHEMA_VERSION = 1;
 // The receipts lane is two lines of attention; the watch list is a pinned stack ABOVE it. Eight is

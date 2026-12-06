@@ -11,7 +11,7 @@ import { marketFrameHtml } from '../../views/stationFrames.js';
 // words with a quantity beside them. Emits ui:buy / ui:sell {commodityId, qty}; the trade math, the
 // quotes and the route logic are untouched. Field Hardware chrome (kit plates, keys, quiet type)
 // is pinned from this module; buy/sell stay the same verbs.
-import { COMMODITIES, commodityPresentationFor } from '../../../data/commodities.js';
+import { COMMODITIES, commodityPresentationFor , COMMODITY_BY_ID as CMDTY_BY_ID } from '../../../data/commodities.js';
 import { createLaunderService, requestLaunderQuote } from '../launderService.js';
 import { canLaunderSalvageAtStation } from '../../../data/salvageLegality.js';
 import { FACTION_LABELS } from '../../../data/encounters.js';
@@ -21,7 +21,7 @@ import { injectOrreryMarket, qtyFromDialPoint, setQtyDial } from '../../orrery/m
 import { syncScrollExtent } from '../../orrery/scrollExtent.js';
 import { injectStationMarketLayouts } from '../../orrery/station-marketLayouts.js';
 import { injectItemThumbnailStyles } from '../../icons/itemThumbnails.js';
-import { isPhoneLayout } from '../../../systems/mobile/model.js';
+import { isPhoneLayout } from '../../phoneLayout.js';
 import { dressLampKey } from '../../orrery/lampKey.js';
 import { arcD, polar } from '../../orrery/svg.js';
 import { SECTORS } from '../../../data/sectors.js';
@@ -69,7 +69,6 @@ import { laneCommandSink, laneRpc, nextLaneToken } from '../../../core/simLaneCo
 import { applyCommodityGlyph } from '../../icons/index.js';
 import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
 
-const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 function marketIntentSessionToken() {
   const cryptoApi = globalThis.crypto;
   if (cryptoApi && typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID();

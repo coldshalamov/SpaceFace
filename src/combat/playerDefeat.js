@@ -6,7 +6,7 @@ import { ENEMY_BY_ID } from '../data/enemies.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { MODULES } from '../data/modules.js';
 import { SECTORS } from '../data/sectors.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { formatCount, formatNumber, resolveNumberLocale } from '../core/numberFormat.js';
@@ -16,7 +16,6 @@ import { RANGE_RAIL_ROWS, rangeRungIndex, sentenceCase } from '../data/rangeRail
 const MODULE_BY_ID = new Map(MODULES.map((entry) => [entry.id, entry]));
 const SHIP_BY_ID = new Map(SHIPS.map((entry) => [entry.id, entry]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((entry) => [entry.id, entry]));
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((entry) => [entry && entry.id, entry]));
 const STATION_BY_ID = new Map();
 
 for (const sector of SECTORS) {

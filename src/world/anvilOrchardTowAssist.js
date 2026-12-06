@@ -3,7 +3,7 @@
 import { ANVIL_ORCHARD, normalizeOrchardRecord } from '../data/anvilOrchard.js';
 import { isOrchardPod, isOrchardFrame } from '../data/anvilOrchardIdentity.js';
 import { PLANET_SITE } from '../data/planets.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { stableRecordId, RECORD_KIND } from './worldRecords.js';
 
 const leases = new WeakMap(), quotes = new WeakMap();
@@ -51,7 +51,7 @@ export function orchardTowQuote(state, worker) {
     best = { pod, lot }; distance = d;
   }
   if (!best) return null;
-  const basePrice = COMMODITIES.find(c => c.id === ANVIL_ORCHARD.commodityId)?.basePrice;
+  const basePrice = COMMODITY_BY_ID.get(ANVIL_ORCHARD.commodityId)?.basePrice;
   if (!(basePrice > 0)) return null;
   const quote = { workerId: worker.id, workerGeneration: worker.occupantGeneration,
     targetId: best.pod.id, targetGeneration: best.pod.occupantGeneration, lotId: best.lot.id,

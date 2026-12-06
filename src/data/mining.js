@@ -13,7 +13,7 @@
 // 28 cr in the market, `cmdty_refined_metals` was called "Iron Ingot" here and "Refined Metals"
 // there, and the codex ore table (src/ui/screens/help.js) renders THIS table — so the help screen
 // told new players prices the game does not honour. See PHYSICAL_PLAY_GRAMMAR §9.5.5.
-import { COMMODITIES } from './commodities.js';
+import { COMMODITIES , COMMODITY_BY_ID } from './commodities.js';
 
 const TAU = Math.PI * 2;
 
@@ -106,7 +106,7 @@ export const ORES = [
 // An id absent from COMMODITIES would be a data bug, so it is left with no price rather than a
 // silently invented one — check-data-refs.mjs already fails on an unresolvable cmdty_ id.
 for (const ore of ORES) {
-  const cmdty = COMMODITIES.find((c) => c.id === ore.id);
+  const cmdty = COMMODITY_BY_ID.get(ore.id);
   if (!cmdty) continue;
   ore.name = cmdty.name;
   ore.baseValue = cmdty.basePrice;

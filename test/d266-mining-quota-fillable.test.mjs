@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sectorFieldOreWeights } from '../src/data/mining.js';
-import { SECTOR_BY_ID, MINEABLE_CMDTYS, CMDTY_BY_ID } from '../src/systems/missions.js';
+import { SECTOR_BY_ID, MINEABLE_CMDTYS } from '../src/systems/missions.js';
+import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../src/data/commodities.js';
 import { mulberry32 } from '../src/core/rng.js';
 
 const HELIOS = SECTOR_BY_ID.get('sector_helios_prime');

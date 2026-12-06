@@ -1,4 +1,4 @@
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITIES , COMMODITY_BY_ID } from '../../data/commodities.js';
 import {
   economyBaseEqForSize,
   economyEquilibriumForListing,
@@ -12,7 +12,6 @@ import { SHIPS } from '../../data/ships.js';
 import { rankTradeRoutes } from './localSpaceMapModel.js';
 
 const COMMODITY_NAME_BY_ID = new Map(COMMODITIES.map((commodity) => [commodity.id, commodity.name]));
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((commodity) => [commodity.id, commodity]));
 const DEFAULT_RISK = 0.18;
 
 function clamp01(value) {

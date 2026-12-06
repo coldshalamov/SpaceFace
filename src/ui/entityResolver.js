@@ -20,7 +20,7 @@
 import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { FACTION_DOCTRINES } from '../data/factionDoctrines.js';
 import { conductFor, conductLine, deriveConductStance } from '../data/factionConduct.js';
-import { COMMODITIES, COMMODITY_FLAVOR } from '../data/commodities.js';
+import { COMMODITIES, COMMODITY_FLAVOR , COMMODITY_BY_ID } from '../data/commodities.js';
 import { SECTORS } from '../data/sectors.js';
 import { stationServiceOutage } from '../systems/economy.js';
 import { SHIPS } from '../data/ships.js';
@@ -37,7 +37,6 @@ export const ENTITY_TYPES = Object.freeze([
 ]);
 
 // ── indexes (built once; the data modules are frozen catalogues) ───────────────────────────────
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 const MODULE_BY_ID = new Map(MODULES.concat(WEAPONS, BODY_MODULES).map((m) => [m.id, m]));

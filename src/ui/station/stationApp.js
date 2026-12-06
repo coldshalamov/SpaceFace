@@ -41,7 +41,7 @@ import { buildServiceBundle } from './concourseModel.js';
 import { SECTORS } from '../../data/sectors.js';
 import { stationInfoFor } from '../../systems/missions.js';
 import { FACTION_BY_ID as FACTION_REC } from '../../data/factions.js';
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITIES , COMMODITY_BY_ID as CMDTY_REC } from '../../data/commodities.js';
 import { escapeHtml } from '../comms.js';
 import { entitySpanHtml, decorateEntityNode } from '../entityResolver.js';
 import { confirm } from '../confirm.js';
@@ -86,7 +86,6 @@ export function stationReceiptOverlapsControls(receiptRect, controls) {
 const STATION_REC = new Map();
 for (const sec of SECTORS) for (const s of (sec.stations || [])) STATION_REC.set(s.id, { station: s, sector: sec });
 const CMDTY_NAME = new Map(COMMODITIES.map((c) => [c.id, c.name]));
-const CMDTY_REC = new Map(COMMODITIES.map((c) => [c.id, c]));
 function titleCaseWords(v) { return String(v || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()); }
 
 // Legacy handoff/departure targets → the new destinations.

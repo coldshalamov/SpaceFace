@@ -10,7 +10,7 @@ import {
   CAPITAL_BOSS_SOURCE, authoredSetPieceById, megaHeistById, missionMinRepForRisk,
   STORY_BRANCH_INTROS, STORY_BRANCH_INTRO_MIN_REP, STORY_BRANCH_INTRO_TAG, SET_PIECE_MISSIONS,
 } from '../data/missions.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITIES , COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { stationMinRepFor } from '../data/dockDeny.js';
 import { hash32 } from '../core/rng.js';
 import { FRONTIER_FIRST_NAMES, FRONTIER_LAST_NAMES, PASSENGER_WHY_LINES } from '../data/barks.js';
@@ -45,7 +45,6 @@ import { pluralWord } from '../core/numberFormat.js';
 export const TYPE_BY_ID = new Map(MISSION_TYPES.map((t) => [t.type, t]));
 // Offer-mix arrays are ordered to match MISSION_TYPES; remember that order for weighted picks.
 export const TYPE_ORDER = MISSION_TYPES.map((t) => t.type);
-export const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 export const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 
 // station id → mission-board identity resolved from the SECTORS graph. Physical `type` remains

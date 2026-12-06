@@ -5,11 +5,11 @@ import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { hasBodyAttachment, orchardTowLease } from './anvilOrchardTowAssist.js';
 
 const KEY = 'anvilOrchardHarvest';
-const VOLUME = COMMODITIES.find(row => row.id === ANVIL_ORCHARD.commodityId).volPerU;
+const VOLUME = COMMODITY_BY_ID.get(ANVIL_ORCHARD.commodityId).volPerU;
 const live = (state, entity) => entity?.alive === true && entity.hull > 0 && state.entities?.get(entity.id) === entity;
 function memory(state) {
   const hints = state.player.hints ||= {};

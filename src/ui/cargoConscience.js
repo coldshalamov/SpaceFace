@@ -18,10 +18,9 @@
 // reads the cargo manifest (a plain object) and the commodity catalog directly. Budget: spawn:none ·
 // voice:none · draw:none (a glyph within the existing cargo panel).
 
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { MORAL_TAGS } from '../data/commodityMoralTags.js';
 
-const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const SET_MORAL = new Set(MORAL_TAGS);
 
 // The faction each moral tag leans toward (cosmetic display keys only — not hostility-coupled).

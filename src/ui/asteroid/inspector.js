@@ -16,7 +16,7 @@
 //   - the card is pointer-transparent, so it can never steal the hover that created it.
 import { CONTACT_RULES, SITE_MACHINE_BY_ID } from '../../data/sites.js';
 import { commodityDisplayName } from '../commodityNames.js';
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { arcGauge } from '../orrery/instruments.js';
 import { injectOrrery } from '../orrery/tokens.js';
 import { MATERIALS, ORE_TINTS } from './asteroidRenderer2d.js';
@@ -33,7 +33,6 @@ function seatWord(defId, mode, profile) {
 import { counted } from '../numberFormat.js';
 
 
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 
 export function commodityName(id) {
   const c = COMMODITY_BY_ID.get(id);

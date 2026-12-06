@@ -2,9 +2,9 @@
 // leaves a crate in its wake. The pilot matches that lane and scoops the crate.
 // Identity and tuned scalars only. The mission owner settles pay and failure.
 
-import { COMMODITIES } from './commodities.js';
+import { COMMODITY_BY_ID } from './commodities.js';
 
-const STOLEN = COMMODITIES.find((row) => row && row.id === 'cmdty_stolen_goods');
+const STOLEN = COMMODITY_BY_ID.get('cmdty_stolen_goods');
 
 export const WAKE_HANDOFF = Object.freeze({
   id: 'm07_cargo_in_the_wake',

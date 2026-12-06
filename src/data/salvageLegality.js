@@ -4,7 +4,7 @@
 // file maps classified/military wreck salvage to a restricted salvage commodity so runScan can reuse
 // its shipped fine/confiscation path.
 
-import { COMMODITIES } from './commodities.js';
+import { COMMODITY_BY_ID } from './commodities.js';
 import { SECTORS } from './sectors.js';
 import { wreckClassById } from './wreckClasses.js';
 
@@ -19,7 +19,6 @@ export const LAUNDER_LEDGER_MAX = 16;
 
 const BLACKMARKET_STATIONS = new Set();
 const STATION_BY_ID = new Map();
-const COMMODITY_BY_ID = new Map((COMMODITIES || []).map((row) => [row.id, row]));
 for (const sector of SECTORS) {
   for (const station of (sector.stations || [])) {
     STATION_BY_ID.set(station.id, station);

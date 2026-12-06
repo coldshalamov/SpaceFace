@@ -5,7 +5,7 @@
 // crack and records the receipt/readout for UI consumers.
 import { hash32 } from '../core/rng.js';
 import { ORES } from '../data/mining.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { WARM_CARGO_CONTRACT } from '../data/economyContractTemplates.js';
 import { removeCargo } from './cargo.js';
 
@@ -38,7 +38,6 @@ const STATE_VERSION = 1;
 const FRAGILE_TAG_SET = new Set(FRAGILE_CARGO_TAGS);
 const FRAGILE_TRADE_SET = new Set(FRAGILE_CARGO_TRADE_GOODS);
 const ORE_BY_ID = new Map(ORES.map((ore) => [ore.id, ore]));
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const FRAGILE_GLYPH = Object.freeze({
   token: 'fragile',
   label: 'Fragile',

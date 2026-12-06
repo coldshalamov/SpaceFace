@@ -1,4 +1,4 @@
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { commodityDisplayName } from './commodityNames.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import {
@@ -30,7 +30,6 @@ import {
 import { counted } from './numberFormat.js';
 
 
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const STATION_SECTOR_BY_ID = new Map();
 const STATION_BY_ID = new Map();

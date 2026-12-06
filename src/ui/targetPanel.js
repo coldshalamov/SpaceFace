@@ -45,7 +45,7 @@ import { finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 import { oreTableByWeight, oreTableForAsteroidType } from '../data/mining.js';
 import { listSelectableComponents } from '../systems/interactionDescriptors.js';
 import { glyphSvg } from './glyphs.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { commodityCatalogLegality, restrictedSalvageForWreck } from '../data/salvageLegality.js';
 import { richSeamOpportunityForEntity } from '../systems/fieldDepletion.js';
 import { missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
@@ -76,7 +76,6 @@ import { pluralWord } from './numberFormat.js';
 
 
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((commodity) => [commodity.id, commodity]));
 const STATION_BY_ID = new Map(SECTORS.flatMap((sector) => sector.stations || []).map((s) => [s.id, s]));
 const ZONE_BY_ID = new Map(Object.values(SECTOR_ZONES).flat().map((zone) => [zone.id, zone]));
 const CATALOG_IDS = new Set([...SHIP_BY_ID.keys(), ...STATION_BY_ID.keys(), ...ZONE_BY_ID.keys(),

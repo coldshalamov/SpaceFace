@@ -47,7 +47,7 @@ import {
 } from './cargoCustody.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { addCargo, removeCargo, sellableCargoQuantity, slotFitFor } from './cargo.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import {
   normalizeOutpostOperation, outpostCommodity, outpostInputCapacity, outpostInputIds,
   outpostInputUsed, outpostLevel, outpostSaleExplanation, outpostTransferAccess,
@@ -104,7 +104,6 @@ const feedsOutpostGood = (g, goodId) => (
 const DRONE_BY_ID = new Map(DRONES.map((d) => [d.id, d]));
 const TRADER_BY_ID = new Map(TRADERS.map((t) => [t.id, t]));
 const OUTPOST_BY_ID = new Map(OUTPOSTS.map((o) => [o.id, o]));
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((good) => [good.id, good]));
 const TECH_BY_ID = new Map(TECH_NODES.map((node) => [node.id, node]));
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const ASTEROID_BY_ID = new Map(ASTEROIDS.map((a) => [a.id, a]));

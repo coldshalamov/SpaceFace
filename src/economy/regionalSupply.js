@@ -12,7 +12,7 @@
 // Future consumers (economy tick, sectorSim market_pressure, missions) may apply recipes;
 // this module only authors the intent.
 
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITIES , COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { SECTORS } from '../data/sectors.js';
 import {
   REGIONAL_ECONOMY_PROFILES,
@@ -55,7 +55,6 @@ export const REGIONAL_CAUSE_AXIS = 'pricePressure';
 /** Max recipes emitted per region (produce + consume lines, each capped). */
 export const MAX_RECIPES_PER_REGION = MAX_LINES_PER_SIDE * 2;
 
-const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const STATION_ROLE_SET = new Set(STATION_ROLES);
 

@@ -1,7 +1,7 @@
 // Shared dock service quotes and readiness data.
 // Live dock controls are rendered by stationApp.
 
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { presenceServiceForStation } from '../../data/factionPresence.js';
 import { SERVICE_PRICES, INSURANCE_DEFAULTS, loanLimitFor, cargoPolicyQuoteFor, serviceUnitCr, stationOffersService, stationServiceOutage, stationConditionsFor, stationRefuelRation, AMMO_BATCH, EMERGENCY_FUEL_U, emergencyRepairReserve } from '../../systems/economy.js';
 import { planSurveyFix, openSurveyFix, soldBearingOpen, bearingCharted, SURVEY_FIX_PRICE } from '../../systems/surveyFix.js';
@@ -93,7 +93,7 @@ export function runFactionPresenceDockAction(bus, state, stationId, serviceId) {
 }
 
 export { AMMO_BATCH };                    // munitions per ammo purchase — owned by economy now
-const MUNITIONS = COMMODITIES.find((c) => c.id === 'cmdty_munitions') || { volPerU: 1 };
+const MUNITIONS = COMMODITY_BY_ID.get('cmdty_munitions') || { volPerU: 1 };
 
 const FUEL_WARN_FRAC = 0.45;
 const FUEL_BAD_FRAC = 0.25;

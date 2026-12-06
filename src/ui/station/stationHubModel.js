@@ -3,9 +3,8 @@
 // exit gate the docked shell commits undocks through, the hold sell-price projection the cargo
 // manifest reads, the mission-board readiness badge, cargo-key normalization for persisted
 // manifests, and the hub root-class contract. Live consumers import this module directly.
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITY_BY_ID } from '../../data/commodities.js';
 
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 
 // === Station exit owner (UIUX-STATION-EXIT-CONFIRMATION) ────────────────────────────────────────
 // Centralizes implicit Back (Esc/B/E/backdrop) vs explicit Undock. Input.js may still

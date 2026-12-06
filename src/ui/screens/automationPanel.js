@@ -9,7 +9,7 @@
 import { DRONES, TRADERS, BUILDABLE_OUTPOSTS as OUTPOSTS, AUTO_BALANCE } from '../../data/automation.js';
 import { MODULES } from '../../data/modules.js';
 import { CLAIM_REFINERY_RECIPES } from '../../data/sites.js';
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITIES , COMMODITY_BY_ID } from '../../data/commodities.js';
 import { TECH_NODES } from '../../data/tech.js';
 import { droneBayCapacityForState, droneRecoveryCost, normalizeAutomationRecordId, passiveCapPerMinForTier } from '../../systems/automation.js';
 import { seedCharterOffer, seedCharterRecord, SEED_CHARTER_STATION, SEED_CHARTER_SECTOR } from '../../systems/seedCharter.js';
@@ -33,8 +33,7 @@ import { SECTORS } from '../../data/sectors.js';
 import { MAX_PROGRAM_STEPS, MAX_PROGRAM_NAME_LENGTH, validateProgram } from '../../systems/alphabet.js';
 
 const DRONE_DISPLAY_ORE_ID = 'cmdty_ore_iron';
-const DRONE_DISPLAY_ORE_VALUE = (COMMODITIES.find((c) => c.id === DRONE_DISPLAY_ORE_ID) || {}).basePrice || 28;
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((commodity) => [commodity.id, commodity]));
+const DRONE_DISPLAY_ORE_VALUE = (COMMODITY_BY_ID.get(DRONE_DISPLAY_ORE_ID) || {}).basePrice || 28;
 const TECH_BY_ID = new Map(TECH_NODES.map((t) => [t.id, t]));
 const STATION_NAMES = new Map(SECTORS.flatMap((sector) => (sector.stations || []).map((station) => [station.id, station.name])));
 

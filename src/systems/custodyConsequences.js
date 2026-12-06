@@ -8,14 +8,13 @@
 // restitution). Law posts the yard; this file is the only writer of the bill. Heat and economy
 // stay behind their events.
 import { hash32 } from '../core/rng.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID as RECOVERY_GOODS } from '../data/commodities.js';
 import { SECTORS } from '../data/sectors.js';
 import { SHIPS } from '../data/ships.js';
 
 const RECOVERY_SOURCE = 'custodyRecovery';
 const RECOVERY_STATIONS = new Map(SECTORS.flatMap((sector) => (sector.stations || [])
   .map((station) => [station.id, { ...station, sectorId: sector.id }])));
-const RECOVERY_GOODS = new Map(COMMODITIES.map((good) => [good.id, good]));
 
 export const IMPOUND_RESTITUTION_CR = 700;
 export const IMPOUND_WORK_S = 4;

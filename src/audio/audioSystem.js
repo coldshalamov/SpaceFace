@@ -165,7 +165,7 @@ import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isOpticEnergyBolt, isOpticOrdnance, opticMaterialOf } from '../combat/opticField.js';
 import { pickupHoldIsFull, successfulPickupAmount } from '../core/pickupAcceptance.js';
 import { slotUnitsFit, unitsPerSlotForDef } from '../data/cargoSlots.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { CombatDoctrineId } from '../ai/combatDoctrine.js';
@@ -6304,7 +6304,7 @@ export const audio = {
     const defFor = (commodityId) => {
       const registry = this.state.content?.commodities;
       return (Array.isArray(registry) ? registry.find(c => c.id === commodityId)
-        : registry?.[commodityId]) || COMMODITIES.find(c => c.id === commodityId);
+        : registry?.[commodityId]) || COMMODITY_BY_ID.get(commodityId);
     };
     let unit = this.rt._pickupHoldRefusedUnit || 0;
     let refusedId = this.rt._pickupHoldRefusedCommodity || null;

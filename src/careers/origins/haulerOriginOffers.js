@@ -2,7 +2,7 @@
 // Emits shapes compatible with missions.js accept path (mission:offered). Isolated candidate only.
 
 import { hash32 } from '../../core/rng.js';
-import { COMMODITIES } from '../../data/commodities.js';
+import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { MISSION_TUNING } from '../../data/missions.js';
 import {
   applyHaulerStepChoice,
@@ -14,7 +14,6 @@ import {
   haulerRewardMultiplier,
 } from './haulerOriginData.js';
 
-const COMMODITY_BY_ID = new Map(COMMODITIES.map((commodity) => [commodity.id, commodity]));
 
 /**
  * Deterministic mission id for a step attempt.

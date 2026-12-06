@@ -14,7 +14,7 @@ import { contractsFrameHtml } from '../../views/stationFrames.js';
 // `.sx-ct-row.is-pick`, `.sx-job[data-active-mid]`, `.sx-job__track[data-track]`,
 // `.sx-ct-commit[data-accept]`, `.sx-dossier__summary` and `.sx-tag[data-why]` are inert hooks the
 // checks and probes query.
-import { COMMODITIES } from '../../../data/commodities.js';
+import { COMMODITIES , COMMODITY_BY_ID as CMDTY } from '../../../data/commodities.js';
 import { economyReadView } from '../../../systems/economy.js';
 import { FACTION_BY_ID as FAC } from '../../../data/factions.js';
 import { MISSION_TYPES } from '../../../data/missions.js';
@@ -73,7 +73,6 @@ import { counted } from '../../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
 
 
-const CMDTY = new Map(COMMODITIES.map((c) => [c.id, c]));
 const MISSION_DEF = new Map(MISSION_TYPES.map((def) => [def.type, def]));
 const STATION_DEF = new Map(SECTORS.flatMap((sector) => (
   (sector.stations || []).map((station) => [station.id, station])

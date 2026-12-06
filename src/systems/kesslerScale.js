@@ -14,7 +14,7 @@ import { kesslerWorksiteSpecs, kesslerReceiptLabel, kesslerPadPosition, kesslerD
 import { insertDressingRow, dropDressingRow } from '../world/dressingTable.js';
 import { stampSolidDressing } from '../world/solidDressing.js';
 import { KESSLER_SCALE } from '../data/kessler.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { spawnJettisonedCargoPod } from './lootShards.js';
 import { kesslerPodEligible, kesslerReadCheck, kesslerPlateRead, kesslerTrueRead, kesslerVarianceSeen } from '../characters/kesslerRules.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
@@ -181,7 +181,7 @@ export function createKesslerScale() {
       if ((s.entityList || []).some((e) => e?.alive !== false
           && e.data?.kesslerDelivered === true)) return;
       const id = typeof commodityId === 'string' && commodityId ? commodityId : 'cmdty_alloys';
-      const def = COMMODITIES.find((c) => c.id === id);
+      const def = COMMODITY_BY_ID.get(id);
       const pod = spawnJettisonedCargoPod(s, {
         pos: kesslerDeliveredCratePosition(), vel: { x: 0, z: 0 },
         radius: 3, commodityId: id,

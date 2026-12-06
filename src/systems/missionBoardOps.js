@@ -1,4 +1,5 @@
 import { isWeighingOperation } from '../missions/weighingWorksite.js';
+import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { syncDioneTargetPracticeOffer } from '../missions/dioneTargetPractice.js';
 import { syncWorksContractOffers } from '../missions/worksContractRuntime.js';
 import { starterWorkSite, STARTER_WORKDAY_VERSION } from '../missions/starterWorkday.js';
@@ -25,7 +26,7 @@ import { isFragileCommodity } from './fragileCargo.js';
 import { sectorFieldOreWeights } from '../data/mining.js';
 import { towClassMassFor } from './shipCapabilities.js';
 import { customsWeirForSector } from '../world/customsWeir.js';
-import { ALL_STATIONS, BRANCH_INTRO_BY_FACTION, BULK_HAUL_FEE, BULK_HAUL_MIN_MASS_U, BULK_HAUL_PAY_MULT, BULK_HAUL_TYPE, CMDTY_BY_ID, CONTRABAND_CMDTYS, LEGAL_TRADE_CMDTYS, MINEABLE_CMDTYS, ONBOARDING_CHOICE_LOOPS, ONBOARDING_CHOICE_SOURCE, POSTED_BOARD_SOURCE, SECTOR_BY_ID, SET_PIECE_DISPOSITION_OBJECTIVES, SIZE_TIER, STATION_INFO, TYPE_BY_ID, TYPE_ORDER, campaign47aOutcomeKey, campaign47aRouteKind, cargoFootprint, clamp, completedEndgamePull, isCapitalBossMission, isCompetingStarvedRow, isFingerprintBoardSource, missionOfferMinRep, mulberryLocal, passengerIdentityFor, round, sectorDistanceWu, setPieceUpfrontCost, stampAuthoredTwist, stampCapitalBossTwist, stationInfoFor, withClauseBriefSuffix } from './missionShared.js';
+import { ALL_STATIONS, BRANCH_INTRO_BY_FACTION, BULK_HAUL_FEE, BULK_HAUL_MIN_MASS_U, BULK_HAUL_PAY_MULT, BULK_HAUL_TYPE, CONTRABAND_CMDTYS, LEGAL_TRADE_CMDTYS, MINEABLE_CMDTYS, ONBOARDING_CHOICE_LOOPS, ONBOARDING_CHOICE_SOURCE, POSTED_BOARD_SOURCE, SECTOR_BY_ID, SET_PIECE_DISPOSITION_OBJECTIVES, SIZE_TIER, STATION_INFO, TYPE_BY_ID, TYPE_ORDER, campaign47aOutcomeKey, campaign47aRouteKind, cargoFootprint, clamp, completedEndgamePull, isCapitalBossMission, isCompetingStarvedRow, isFingerprintBoardSource, missionOfferMinRep, mulberryLocal, passengerIdentityFor, round, sectorDistanceWu, setPieceUpfrontCost, stampAuthoredTwist, stampCapitalBossTwist, stationInfoFor, withClauseBriefSuffix } from './missionShared.js';
 import { AUTHORED_SET_PIECES, AUTHORED_SET_PIECE_SOURCE, AUTHORED_SET_PIECE_TYPE, CAPITAL_BOSS, CAPITAL_BOSSES, CAPITAL_BOSS_SOURCE, CAPITAL_BOSS_TYPE, MEGA_HEISTS, MEGA_HEIST_SOURCE, MISSION_TUNING, MISSION_TYPE_PHYSICAL_VERB, ONE_LOAD_CARGO_TYPES, PHYSICAL_MISSION_VARIANTS, RANK_CONTRACT_BY_FACTION, RANK_CONTRACT_SOURCE, SET_PIECE_MISSIONS, STORY_BRANCH_INTRO_TAG, buildAuthoredSetPieceOffer, buildCapitalBossOffer, buildMegaHeistOffer, hasContractsDesk, missionStandingGateForMinRep, offerHistoryMultiplier, offerHistoryTierFor, physicalMissionVariantFor, withBountyHeadMoney } from '../data/missions.js';
 import { LANDMARK_QUEST_SOURCE, validateLandmarkQuestOffer } from '../data/landmarkMissions.js';
 import { SET_PIECE_MISSION_SOURCE, buildSetPieceMissionOffers } from './setPieceMissionOffers.js';
@@ -1164,7 +1165,7 @@ export const missionBoardOps = {
     const info = stationInfoFor(this.state, fact.saleStationId);
     if (!info) return false;
     const spilledId = typeof fact.commodityId === 'string' ? fact.commodityId : '';
-    const commodity = CMDTY_BY_ID.get(spilledId) || CMDTY_BY_ID.get('cmdty_scrap_metal');
+    const commodity = COMMODITY_BY_ID.get(spilledId) || COMMODITY_BY_ID.get('cmdty_scrap_metal');
     const qty = Math.max(1, Math.min(12, Math.floor(Number(fact.qty) || 0) || 4));
     const unit = commodity ? commodity.basePrice : 10;
     const goodsName = commodity ? commodity.name : 'the spilled cargo';
@@ -1870,7 +1871,7 @@ export const missionBoardOps = {
     const dest = this._pickBulkHaulDestination(info, rng);
     if (!dest) return null;
     const cmdtyId = 'cmdty_ore_iron';
-    const commodity = CMDTY_BY_ID.get(cmdtyId);
+    const commodity = COMMODITY_BY_ID.get(cmdtyId);
     const basePrice = commodity && commodity.basePrice || 28;
     const massU = BULK_HAUL_MIN_MASS_U + Math.floor(rng() * 16);
     const expectedPayout = round((massU * basePrice * BULK_HAUL_PAY_MULT) * (1 - BULK_HAUL_FEE));
@@ -1991,16 +1992,16 @@ export const missionBoardOps = {
     switch (typeId) {
       case 'cargo_delivery':
       case 'passenger_transport': {
-        const cmdtyId = typeId === 'cargo_delivery' ? pick(LEGAL_TRADE_CMDTYS.filter((id) => (CMDTY_BY_ID.get(id)?.marketTier || 0) <= Math.max(info.sectorTier || 0,dest?.sectorTier || 0))) : null;
+        const cmdtyId = typeId === 'cargo_delivery' ? pick(LEGAL_TRADE_CMDTYS.filter((id) => (COMMODITY_BY_ID.get(id)?.marketTier || 0) <= Math.max(info.sectorTier || 0,dest?.sectorTier || 0))) : null;
         const qty = typeId === 'cargo_delivery' ? (6 + Math.floor(rng() * 16)) : 1; // 6..21u or 1 passenger
-        const unitVal = cmdtyId ? (CMDTY_BY_ID.get(cmdtyId).basePrice || 50) : 0;
+        const unitVal = cmdtyId ? (COMMODITY_BY_ID.get(cmdtyId).basePrice || 50) : 0;
         const cargoValue = cmdtyId ? unitVal * qty : 800;
         return { cmdtyId, qty, cargoValue, fValue: 1 + cargoValue / 8000, taskTime: 20, passengers: typeId === 'passenger_transport' ? 1 : 0 };
       }
       case 'bulk_trade': {
-        const cmdtyId = pick(LEGAL_TRADE_CMDTYS.filter((id) => (CMDTY_BY_ID.get(id)?.marketTier || 0) <= Math.max(info.sectorTier || 0,dest?.sectorTier || 0)));
+        const cmdtyId = pick(LEGAL_TRADE_CMDTYS.filter((id) => (COMMODITY_BY_ID.get(id)?.marketTier || 0) <= Math.max(info.sectorTier || 0,dest?.sectorTier || 0)));
         const qty = 12 + Math.floor(rng() * 28); // 12..39u quota to sell at dest
-        const unitVal = CMDTY_BY_ID.get(cmdtyId).basePrice || 50;
+        const unitVal = COMMODITY_BY_ID.get(cmdtyId).basePrice || 50;
         const cargoValue = unitVal * qty;
         return { cmdtyId, qty, progress: 0, cargoValue, fValue: 1 + cargoValue / 8000, taskTime: qty * 1.5 };
       }
@@ -2010,7 +2011,7 @@ export const missionBoardOps = {
         // back to the ordinary tier draw. D266: an unfillable quota (ice/hydrogen at Helios)
         // is a dead offer to the mining-first player.
         const tierCap = Math.max(info.sectorTier || 0, dest?.sectorTier || 0);
-        const tierOk = (id) => (CMDTY_BY_ID.get(id)?.marketTier || 0) <= tierCap;
+        const tierOk = (id) => (COMMODITY_BY_ID.get(id)?.marketTier || 0) <= tierCap;
         const fieldOres = sectorFieldOreWeights(SECTOR_BY_ID.get((dest && dest.sectorId) || info.sectorId));
         const fillable = [...fieldOres.keys()].filter((id) => MINEABLE_CMDTYS.includes(id) && tierOk(id));
         let cmdtyId;
@@ -2024,21 +2025,21 @@ export const missionBoardOps = {
           cmdtyId = pick(MINEABLE_CMDTYS.filter(tierOk));
         }
         const qty = 10 + Math.floor(rng() * 30); // 10..39u
-        const unitVal = CMDTY_BY_ID.get(cmdtyId).basePrice || 30;
+        const unitVal = COMMODITY_BY_ID.get(cmdtyId).basePrice || 30;
         const cargoValue = unitVal * qty;
         return { cmdtyId, qty, progress: 0, cargoValue, fValue: 1 + cargoValue / 8000, taskTime: qty * 3 };
       }
       case 'salvage_retrieval': {
         const cmdtyId = pick(['cmdty_scrap_metal', 'cmdty_salvage_electronics']);
         const qty = 4 + Math.floor(rng() * 10);
-        const unitVal = CMDTY_BY_ID.get(cmdtyId).basePrice || 30;
+        const unitVal = COMMODITY_BY_ID.get(cmdtyId).basePrice || 30;
         const cargoValue = unitVal * qty;
         return { cmdtyId, qty, cargoValue, fValue: 1 + cargoValue / 8000, taskTime: 30 };
       }
       case 'smuggling_run': {
         const cmdtyId = pick(CONTRABAND_CMDTYS);
         const qty = 4 + Math.floor(rng() * 12);
-        const unitVal = CMDTY_BY_ID.get(cmdtyId).basePrice || 150;
+        const unitVal = COMMODITY_BY_ID.get(cmdtyId).basePrice || 150;
         const cargoValue = unitVal * qty;
         return { cmdtyId, qty, cargoValue, fValue: 1 + cargoValue / 8000, taskTime: 20 };
       }
@@ -2141,7 +2142,7 @@ export const missionBoardOps = {
 
   _titleFor(typeId, p, dest) {
     const destName = dest ? dest.name : 'destination';
-    const cName = (id) => { const c = CMDTY_BY_ID.get(id); return c ? c.name : 'cargo'; };
+    const cName = (id) => { const c = COMMODITY_BY_ID.get(id); return c ? c.name : 'cargo'; };
     switch (typeId) {
       case 'cargo_delivery': return `Haul ${p.qty} ${cName(p.cmdtyId)} to ${destName}`;
       case 'bulk_trade': return `Sell ${p.qty} ${cName(p.cmdtyId)} at ${destName}`;
@@ -2182,7 +2183,7 @@ export const missionBoardOps = {
   _briefFor(typeId, p, dest, origin) {
     const destName = dest && dest.name ? dest.name : 'the destination';
     const fromName = origin && origin.name ? origin.name : 'here';
-    const cName = (id) => { const c = CMDTY_BY_ID.get(id); return c ? c.name : 'cargo'; };
+    const cName = (id) => { const c = COMMODITY_BY_ID.get(id); return c ? c.name : 'cargo'; };
     const clamp90 = (line) => (line.length <= 90 ? line : `${line.slice(0, 87).trimEnd()}...`);
     let line;
     switch (typeId) {

@@ -14,7 +14,7 @@ import { createSimulation } from '../core/sim.js';
 import { hash32, mulberry32 } from '../core/rng.js';
 import { snapshotSimState, canonicalStringify } from '../core/simSnapshot.js';
 import { AUTO_BALANCE } from '../data/automation.js';
-import { COMMODITIES } from '../data/commodities.js';
+import { COMMODITIES , COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
 import { planGateScene } from '../data/gateControl.js';
 import { ASTEROIDS, BEAMS } from '../data/mining.js';
@@ -80,7 +80,6 @@ const HAULER_ROUTE_RECOVERY_S = 7 * 60;
 // completed serve strands the career at an empty dock (D80).
 const HAULER_CONTRACT_RESERVE_CR = 300;
 
-const CMDTY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
