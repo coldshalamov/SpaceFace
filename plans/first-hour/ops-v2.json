@@ -4275,6 +4275,67 @@
      "status": "building"
     },
     "reason": "Claude builder launched 16:45 (SAVE lane free)"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.startup-ceilings-delete",
+    "fields": {
+     "status": "landed",
+     "landedIn": "6739942fcd3 9b092b469c5 6091d07b764 a85e9a1eed9 7ad44953fa6"
+    },
+    "reason": "Claude builder: steps 1-5, ~1,330 lines net deleted, one 90 s no-progress stall watch raises the error screen and never releases; check:sim exact; step 6 dropped from the job. Lead boot of the batch pending."
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.hud-binder",
+    "fields": {
+     "status": "landed",
+     "landedIn": "0cc7b88842f"
+    },
+    "reason": "zcode 30.4 min, one commit (hud.js carried both steps). check:sim exact; modulepreload in sync."
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.save-keys-one",
+    "fields": {
+     "status": "landed",
+     "landedIn": "d0866d24222"
+    },
+    "reason": "Claude builder: one storage-key table (src/save/storageKeys.json) shared by core, shared store and Electron; its 4 reds proven pre-existing."
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.del-bench-setters",
+    "fields": {
+     "status": "landed",
+     "landedIn": "fbb59d9266b"
+    },
+    "reason": "lane 1 PR #1328 plumbing-merged; 31/31 + weapons file green, check:sim exact."
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.del-ai-test-hooks",
+    "fields": {
+     "status": "landed",
+     "landedIn": "66a61bc900d"
+    },
+    "reason": "lane 2 PR #1329 plumbing-merged; check:sim exact; 2 motion-lab reds (tracking contact impulse, M2 slalom) sent to lane 2 for placement."
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.jump-sector-load",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "Claude builder launched 17:00 (RENDER free after startup-ceilings)."
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.in-text-entry",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "Claude builder launched 17:00 (SCREENS free after the HUD binder)."
    }
   ]
  }
