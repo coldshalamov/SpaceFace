@@ -669,8 +669,8 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
         boss.prevRot = boss.rot;
         swings.update(DT, state);
         swings.update(DT, state);
-        assert.deepEqual(swallowBites(swallows, [slag, plate]), [boss.hullMax * 0.14 * 0.12, boss.hullMax * 0.20 * 0.12]);
-        assert.ok(!slag.alive && !plate.alive && creeping.alive, 'swept crossings count without a Line at drift credit; slow bodies stay');
+        assert.deepEqual(swallowBites(swallows, [slag, plate]), [0, 0]);
+        assert.ok(!slag.alive && !plate.alive && creeping.alive, 'swept crossings are eaten without a Line at drift credit (zero damage); slow bodies stay');
 
         const stationary = shove({ ironMawSlug: true }, 0);
         boss.prevPos.set(boss.pos.x - 100 * jaw.forwardX, 0, boss.pos.z - 100 * jaw.forwardZ);
@@ -741,13 +741,13 @@ function swallowCreditFixture(bodySetup = null, data = {}) {
   return { ...h, body, event, before };
 }
 
-test('Maw intake credit: drift pays 0.12, never extends the jaw, and owns no kill', () => {
+test('Maw intake credit: drift is eaten for nothing, never extends the jaw, and owns no kill', () => {
   const h = swallowCreditFixture(null, { detonator: true });
   assert.equal(h.event?.bite, 'liveDart');
   assert.equal(h.event?.credit, 'none');
   assert.equal(h.event?.rootVerb, null);
-  assert.equal(h.event?.damage, h.boss.hullMax * 0.25 * 0.12, 'an unfed live Dart is 3% of the bar');
-  assert.equal(h.routed[0]?.attackerId, null, 'drift carries no player kill attribution');
+  assert.equal(h.event?.damage, 0, 'W2-MAW-CREDIT: drift deals the Maw no hull damage');
+  assert.equal(h.routed.length, 0, 'drift routes no damage packet at all');
   assert.equal(h.fight.recovery.durationTicks, h.before.durationTicks, 'drift does not extend the open jaw');
   assert.equal(h.fight.nextAt, h.before.nextAt);
   assert.equal(named(h, 'toast').length, 0, 'drift earns no Kiln lesson line');

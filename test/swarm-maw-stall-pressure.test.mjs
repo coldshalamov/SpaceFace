@@ -150,15 +150,24 @@ function stepSys(h, n) {
   }
 }
 
-test('system: the Swarm Maw counts stall ticks, a hull drop resets them, and act II waits', () => {
+// The player takes hull off the boss the way the combat kernel reports it.
+function playerHit(h, amount = 1) {
+  h.boss.hull -= amount;
+  h.bus.emit('combat:damage', { targetId: h.boss.id, attackerId: h.state.playerId, hullDamage: amount, hullHit: true, origin: { kind: 'weapon' } });
+}
+
+test('system: the Swarm Maw counts stall ticks, a player hit resets them, and act II waits', () => {
   const h = openMawOnWave(SPEC_WAVE);
   stepSys(h, 300);
   assert.equal(h.fight.started, true);
   const counted = h.fight.mawStallTicks;
   assert.ok(counted >= 290, `a constant hull counts every live tick (got ${counted})`);
-  h.boss.hull -= 1;
+  h.boss.hull -= 1; // hull lost to nothing the player did: the clock keeps counting
   stepSys(h, 1);
-  assert.equal(h.fight.mawStallTicks, 0, 'any hull loss resets the clock');
+  assert.equal(h.fight.mawStallTicks, counted + 1, 'hull loss without the player does not reset the clock');
+  playerHit(h);
+  stepSys(h, 1);
+  assert.equal(h.fight.mawStallTicks, 0, 'hull the player took resets the clock');
   stepSys(h, 10);
   assert.equal(h.fight.mawStallTicks, 10);
   assert.equal(h.fight.actIndex, 0);
@@ -199,4 +208,88 @@ test('save: the stall clock survives a save/restore round trip', () => {
   const saved = JSON.parse(JSON.stringify(h.fight));
   assert.ok(saved.mawStallTicks > 0);
   assert.equal(restoreCapitalBossFight(saved).mawStallTicks, saved.mawStallTicks);
+});
+
+// ---- W2-MAW-CREDIT: the Maw only loses hull to what the player did ----
+import { readIronMawMouth } from '../src/combat/capitalBossGeometry.js';
+import { stampAssistChain } from '../src/combat/impulseKernel.js';
+
+function rockInOpenMouth(h, speed) {
+  const mouth = readIronMawMouth(h.state);
+  assert.ok(mouth, 'the jaw is open');
+  const step = speed * DT;
+  const body = h.ctx.helpers.spawnEntity({
+    type: 'asteroid', team: 1, mass: 20, radius: 8, occupantGeneration: 1,
+    pos: { x: mouth.x - mouth.forwardX * step, z: mouth.z - mouth.forwardZ * step },
+    vel: { x: -mouth.forwardX * speed, z: -mouth.forwardZ * speed }, data: {},
+  });
+  body.prevPos = { x: mouth.x, z: mouth.z };
+  return body;
+}
+const bitesOpen = IRON_MAW.swarmMouth.bites.slugOrSlag.open;
+
+test('credit: a drift body in the open jaw is eaten with zero hull loss and no damage call', () => {
+  const h = openMawOnWave(SPEC_WAVE);
+  h.fight.mawStunUntil = h.fight.clock + 400;
+  const hull = h.boss.hull;
+  const rock = rockInOpenMouth(h, 200);
+  h.capSys.scanSwarmMawIntake(DT);
+  assert.equal(rock.alive, false, 'the jaw still eats drift');
+  assert.equal(h.helpers.routed.length, 0, 'no damage is routed for drift');
+  assert.equal(h.boss.hull, hull);
+  const meal = h.emitted.filter((e) => e.event === 'capitalBoss:mawSwallowed').at(-1)?.payload;
+  assert.equal(meal?.credit, 'none');
+  assert.equal(meal?.damage, 0);
+});
+
+test('credit: a body on the Line pays the full open bite; a shot-knocked body pays 0.35', () => {
+  const h = openMawOnWave(SPEC_WAVE);
+  h.fight.mawStunUntil = h.fight.clock + 400;
+  const line = rockInOpenMouth(h, 200);
+  h.state.player = h.state.player || {};
+  h.state.player.tether = { active: true, targetId: line.id, attachmentId: 'credit-line' };
+  h.capSys.scanSwarmMawIntake(DT);
+  assert.equal(line.alive, false);
+  assert.ok(Math.abs(h.helpers.routed.at(-1).packet.channels.kinetic - h.boss.hullMax * bitesOpen) < 1e-9);
+  h.state.player.tether = null;
+  const shot = rockInOpenMouth(h, 200);
+  stampAssistChain(shot, { rootActorId: h.state.playerId, rootVerb: 'weapon_hit',
+    startedAt: h.state.simTime, startedTick: h.state.tick, hops: 0 });
+  h.capSys.scanSwarmMawIntake(DT);
+  assert.equal(shot.alive, false);
+  assert.ok(Math.abs(h.helpers.routed.at(-1).packet.channels.kinetic - h.boss.hullMax * bitesOpen * 0.35) < 1e-9);
+});
+
+test('credit: one player hit at 9.5 s then 90 s idle: acts arrive at hit + 1800 and hit + 4500', () => {
+  const h = openMawOnWave(SPEC_WAVE);
+  stepSys(h, 570);
+  playerHit(h);
+  const hullAfterHit = h.boss.hull;
+  stepSys(h, 1); // the step that consumes the hit resets the clock
+  const hitTick = h.state.tick;
+  let act2 = null, act3 = null;
+  for (let i = 0; i < 5400 && act3 == null; i++) {
+    stepSys(h, 1);
+    // drift keeps feeding the jaw all along: it must change nothing
+    if (i % 60 === 0) { h.fight.mawStunUntil = h.fight.clock + 400; rockInOpenMouth(h, 200); h.capSys.scanSwarmMawIntake(DT); }
+    assert.equal(h.boss.hull, hullAfterHit, 'the Maw never loses hull after the hit');
+    if (act2 == null && h.fight.actIndex >= 1) act2 = h.state.tick - hitTick;
+    if (act3 == null && h.fight.actIndex >= 2) act3 = h.state.tick - hitTick;
+  }
+  assert.ok(Math.abs(act2 - 1800) <= 1, `act II at hit + 1800 (got ${act2})`);
+  assert.ok(Math.abs(act3 - 4500) <= 1, `act III at hit + 4500 (got ${act3})`);
+});
+
+test('credit: a player hit at tick T makes act II wait until T + 1800', () => {
+  const h = openMawOnWave(SPEC_WAVE);
+  stepSys(h, 1500);
+  assert.equal(h.fight.actIndex, 0);
+  playerHit(h);
+  stepSys(h, 1);
+  const t = h.state.tick;
+  stepSys(h, 1790);
+  assert.equal(h.fight.actIndex, 0, 'the hit pushed act II back');
+  stepSys(h, 20);
+  assert.ok(h.fight.actIndex >= 1);
+  assert.ok(h.state.tick - t <= 1815);
 });

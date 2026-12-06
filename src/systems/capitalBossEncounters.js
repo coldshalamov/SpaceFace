@@ -312,20 +312,26 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
     const onPlayerLine = isOnPlayerLine(state, body);
     // R45-MAW-CREDIT: the jaw still eats anything that reaches it, but the boss is beaten by
     // the player's verb. A body on or released from the Line pays in full; one the player shot
-    // in pays at 0.35; drift pays at 0.12. A currently latched or tracked body is the player's
-    // feed even when its freshest assist stamp came from the shot that knocked it loose.
+    // in pays at 0.35; drift (the Maw's own slugs, food Wasps, husks) is eaten for the room's
+    // sake but deals NOTHING: the boss never loses hull to what the player did not cause.
+    // A currently latched or tracked body is the player's feed even when its freshest assist
+    // stamp came from the shot that knocked it loose.
     const credit = onPlayerLine || (chain && chain.rootVerb !== 'weapon_hit') ? 'full'
       : chain ? 'shot' : 'none';
-    const creditScale = credit === 'full' ? 1 : credit === 'shot' ? 0.35 : 0.12;
-    const hit = helpers.routeCombatDamage({
-      attackerId: chain?.rootActorId ?? null,
-      targetId: boss.id,
-      packet: { channels: { kinetic: boss.hullMax * mawSpec.bites[bite].open * creditScale }, subsystemShare: 0,
-        flags: { structuralHull: true, ignoreFriendlyFire: true },
-        source: { kind: 'iron_maw_intake', entityId: body.id, credit, ...(chain && { assistChain: chain }) } },
-      origin: { kind: 'iron_maw_intake', id: body.id },
-    });
-    if (!(hit?.hullDamage > 0) || !helpers.removeEntity(body.id, { reason: 'iron_maw_swallowed' })) return false;
+    let hit = { hullDamage: 0 };
+    if (credit !== 'none') {
+      const creditScale = credit === 'full' ? 1 : 0.35;
+      hit = helpers.routeCombatDamage({
+        attackerId: chain?.rootActorId ?? null,
+        targetId: boss.id,
+        packet: { channels: { kinetic: boss.hullMax * mawSpec.bites[bite].open * creditScale }, subsystemShare: 0,
+          flags: { structuralHull: true, ignoreFriendlyFire: true },
+          source: { kind: 'iron_maw_intake', entityId: body.id, credit, ...(chain && { assistChain: chain }) } },
+        origin: { kind: 'iron_maw_intake', id: body.id },
+      });
+      if (!(hit?.hullDamage > 0)) return false;
+    }
+    if (!helpers.removeEntity(body.id, { reason: 'iron_maw_swallowed' })) return false;
     if (bite === 'liveDart') {
       // Damage can finish the fight synchronously. Extend only the still-live opening that
       // admitted this Dart. The jaw that stays open after 120 seconds needs no timer. Drift is
@@ -599,6 +605,12 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       // only the Foreman's score carries a beat authored `packetSource: 'mirror'`, and the
       // score asks this record at fire time. A gun hit writes the copy; a thrown body's
       // collision origin never does, which is the whole "it cannot copy a rock" rule.
+      // Iron Maw pressure clock: only hull the player took off the Maw counts.
+      listen('combat:damage',p=>{
+        if(!p||p.targetId==null||!(p.hullDamage>0)||p.attackerId==null||p.attackerId!==ctx.state.playerId) return;
+        const r=liveSwarmIronMaw(ctx.state);
+        if(r&&r.bossId===p.targetId) r.mawPlayerHullHit=true;
+      });
       listen('combat:damage',p=>{
         if(!p||p.targetId==null||!p.origin||p.origin.kind!=='weapon') return;
         const weaponId=p.weaponId||p.origin.weaponId||p.origin.id;
@@ -685,15 +697,17 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       }
       return count;
     },
-    // One stall clock for the Swarm Maw: fight ticks since its hull last dropped. The score reads it
-    // (stalledTicksAtLeast) so an idle pilot is pressed into acts II and III; any hull loss resets it.
+    // One stall clock for the Swarm Maw: fight ticks since the player last took hull off it. The
+    // score reads it (stalledTicksAtLeast) so an idle pilot is pressed into acts II and III. Only
+    // hull loss the player caused (combat:damage with the player, or an assist chain rooted at the
+    // player, as attacker) resets it. The clock starts with the fight, so a pilot who never fires
+    // sees act II at fight tick 1800: that is intended pressure.
     _stepMawStall(record, state) {
       const boss = state.entities.get(record.bossId);
-      const hull = boss && Number.isFinite(boss.hull) ? boss.hull : undefined;
-      if (hull === undefined) return;
-      if (Number.isFinite(record.mawLastHull) && hull < record.mawLastHull) record.mawStallTicks = 0;
+      if (!boss || !Number.isFinite(boss.hull)) return;
+      if (record.mawPlayerHullHit) { record.mawPlayerHullHit = false; record.mawStallTicks = 0; }
       else if (record.started && !record.terminal && !record.suspended) record.mawStallTicks = (record.mawStallTicks | 0) + 1;
-      record.mawLastHull = hull;
+      record.mawLastHull = boss.hull;
     },
     _stepMawFood(record, state) {
       if (!isSwarmIronMawFight(record) || !record.started || state.run?.ruleset !== SWARM_RULESET) return 0;
