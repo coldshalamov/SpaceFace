@@ -1,7 +1,7 @@
-# DATA-TREE: put `CX-116-pilot-tree-nodes-decided.md` into the game's data, exactly
+# DATA-TREE: put `docs/systems/progression.md` into the game's data, exactly
 
 Seat: DeepSeek (grunt data entry; Codex reviews). Read `design/program/codex/README.md`, `TASTE-RULES.md`, then the sheet
-`design/program/codex/CX-116-pilot-tree-nodes-decided.md`.
+`docs/systems/progression.md`.
 
 ## Do
 - Implement the sheet's tables **exactly** in the pilot tree data and node effects.
@@ -11,7 +11,7 @@ Seat: DeepSeek (grunt data entry; Codex reviews). Read `design/program/codex/REA
 - Sim-changing data: run DATA lanes marked YES **one at a time** (never two in parallel), because each may re-record the golden.
 - If `npm run check:sim`'s sha256 moves:
   - for data that is meant to change behaviour, re-record `test/47a.telemetry.save-v27.expected.json` in the same
-    commit, with `data from CX-116-pilot-tree-nodes-decided.md` in the message;
+    commit, with `data from docs/systems/progression.md` in the message;
   - first run `git log -3 -- test/47a.telemetry.save-v27.expected.json`. If another lane re-recorded since you started,
     stop and report.
 

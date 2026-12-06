@@ -1,5 +1,5 @@
 # SPEC3-F2 — Mining & Resources (specs 13–15)
-**Thread:** F2 · **Reads:** `_context/02_SIM_ECONOMY_WORLD.md` §0.1/§3.5/§6, GDD §5 · **Status:** PLAN
+**Thread:** F2 · **Reads:** `docs/systems/economy.md` §0.1/§3.5/§6, GDD §5 · **Status:** PLAN
 **Thread pitch:** finish mining's arc from chore → craft → industry: mastery polish on the Mining 2.0
 minigame, a refining/production chain that makes ore *mean* something, and a prospecting loop that
 makes finding the rock as fun as cracking it.

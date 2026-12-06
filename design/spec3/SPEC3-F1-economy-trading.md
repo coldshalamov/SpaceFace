@@ -1,5 +1,5 @@
 # SPEC3-F1 — Economy & Trading (specs 10–12)
-**Thread:** F1 · **Reads:** `_context/02_SIM_ECONOMY_WORLD.md` §1/§5/§7, GDD §11 · **Status:** PLAN
+**Thread:** F1 · **Reads:** `docs/systems/economy.md` §1/§5/§7, GDD §11 · **Status:** PLAN
 **Thread pitch:** the economy sim is the crown jewel and it's running in the dark. These specs turn
 already-computed depth into visible, playable, strategic systems — then add the one missing layer
 (economic warfare) that makes the market a battlefield.

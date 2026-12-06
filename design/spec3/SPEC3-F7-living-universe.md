@@ -1,5 +1,5 @@
 # SPEC3-F7 — World & Living Universe (specs 29–32)
-**Thread:** F7 · **Reads:** `_context/02_SIM_ECONOMY_WORLD.md` §4/§5, GDD pillar 4 · **Status:** PLAN
+**Thread:** F7 · **Reads:** `docs/systems/economy.md` §4/§5, GDD pillar 4 · **Status:** PLAN
 **Thread pitch:** "the universe was here before you" — traffic that flies its own routes, sectors
 with authored souls, secrets worth the frontier, and a story that pays the whole thing off.
 

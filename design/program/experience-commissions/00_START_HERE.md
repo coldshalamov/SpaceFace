@@ -110,7 +110,7 @@ Open `SpaceFace_Commission_Library.html` locally for search, category filtering,
 | [EC-G01 — People with addresses — residents, conversations and mission signals](commissions/shared/EC-G01-people-with-addresses.md) | W4, W5, X3, X5, LW-02 |
 | [EC-G02 — The camera is a trustworthy instrument — scale, enclosure and navigation](commissions/shared/EC-G02-the-camera-is-a-trustworthy-instrument.md) | X5, W3, E1, LW-07, LW-08 |
 | [EC-G03 — A lit, materially coherent universe — environments, scale and asset integration](commissions/shared/EC-G03-a-lit-materially-coherent-universe.md) | X1, X2, E6, E7, W3, P4 |
-| [EC-G04 — The universe answers — audio, music and physical feedback](commissions/shared/EC-G04-the-universe-answers.md) | X4, X3, W3, SWARM |
+| [EC-G04 — The universe answers — audio, music and physical feedback](../../../docs/systems/audio.md) | X4, X3, W3, SWARM |
 | [EC-G05 — Own places, operate routes, change the balance of the galaxy](commissions/shared/EC-G05-own-places-operate-routes-change-the-balance-of-the-galaxy.md) | W1, P3, W3, PQ-177, PQ-155, LW-11, LW-12 |
 | [EC-G06 — The world bears the result — visible consequences, infestation and recovery](commissions/shared/EC-G06-the-world-bears-the-result.md) | W3, W4, LW-09, LW-11, PQ-151 |
 | [EC-G07 — A ship you build and keep — meaningful fittings and physical identity](commissions/shared/EC-G07-a-ship-you-build-and-keep.md) | P1, P2, P3, P4 |

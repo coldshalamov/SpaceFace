@@ -1,5 +1,5 @@
 # SPEC3-F5 — Ships, Modules & Progression (specs 23–25)
-**Thread:** F5 · **Reads:** GDD_2_0 §11, constitution, `_context/02_SIM_ECONOMY_WORLD.md` §3 · **Status:** PLAN
+**Thread:** F5 · **Reads:** GDD_2_0 §11, constitution, `docs/systems/economy.md` §3 · **Status:** PLAN
 **Thread pitch:** turn the existing 13-hull / ~35-module / 28-node catalog into a build *system* —
 one where physics enforces role fantasy, every choice is a felt tradeoff, and loot feeds identity
 instead of inflation.

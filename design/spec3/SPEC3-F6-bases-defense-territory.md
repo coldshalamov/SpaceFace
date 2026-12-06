@@ -7,7 +7,7 @@
 > inside you work with the rover. Raid defense as a playable fight is still wanted — see
 > [`build_map.md`](../../build_map.md) chunk E.
 
-**Thread:** F6 · **Reads:** `_context/02_SIM_ECONOMY_WORLD.md` §6, GDD §12 note · **Status:** PLAN
+**Thread:** F6 · **Reads:** `docs/systems/economy.md` §6, GDD §12 note · **Status:** PLAN
 **Thread pitch:** the ambitious layer — a place that is *yours*, sieges you defend like a flying
 tower-defense, and a faction war you can finally see and swing. Built almost entirely from systems
 that already run.

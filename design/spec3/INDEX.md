@@ -2,7 +2,7 @@
 
 **What SPEC3 is:** the plan set that takes SpaceFace from "solid 2.0" to a genre-leading bar.
 Constitution + full manifest: [`_context/06_PLANNING_CONSTITUTION.md`](_context/06_PLANNING_CONSTITUTION.md).
-Codebase recon for sim/economy/world: [`_context/02_SIM_ECONOMY_WORLD.md`](_context/02_SIM_ECONOMY_WORLD.md).
+Codebase recon for sim/economy/world: [`docs/systems/economy.md`](../../docs/systems/economy.md).
 Design authority remains `design/GDD_2_0.md`; SPEC3 extends it, never contradicts its pillars.
 
 Specs are grouped by thread into one file per thread (SPEC3-Fx-*.md), each containing its block of
