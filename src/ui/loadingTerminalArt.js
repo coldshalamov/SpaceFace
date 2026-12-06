@@ -1654,26 +1654,6 @@ function createEngineGL(host) {
   };
 }
 
-// Stringify the engine for the worker. The factories are fully self-contained;
-// shader sources travel through the host object.
-const WORKER_BOOTSTRAP = (prefer2D) => `
-const factoryGL = ${createEngineGL.toString()};
-const factory2D = ${createEngine.toString()};
-const tableaux = ${createSignalTableaux.toString()};
-const sources = ${JSON.stringify(GL_SOURCES)};
-const engine = ${prefer2D ? 'factory2D' : 'factoryGL'}({
-  post: (m) => self.postMessage(m),
-  raf: self.requestAnimationFrame ? (fn) => self.requestAnimationFrame(fn) : (fn) => setTimeout(() => fn(Date.now()), 16),
-  cancel: self.requestAnimationFrame ? (id) => self.cancelAnimationFrame(id) : (id) => clearTimeout(id),
-  now: () => Date.now(),
-  document: null,
-  engine2D: factory2D,
-  tableaux: tableaux,
-  sources: sources,
-});
-self.onmessage = (e) => engine.receive(e.data);
-`;
-
 let activeTerminalInstance = null;
 
 export function createTerminalArtwork({
@@ -1695,8 +1675,6 @@ export function createTerminalArtwork({
   // test/loading-boot-resilience.test.mjs; do not drop this in a rewrite.
   if (canvas.__sfTerminalArt) return canvas.__sfTerminalArt;
 
-  let worker = null;
-  let workerUrl = null;
   let mainEngine = null;
   let mainRafId = null;
   let running = false;
@@ -1723,8 +1701,7 @@ export function createTerminalArtwork({
     if (!rect || rect.width <= 0 || rect.height <= 0) return;
     const nx = ((e.clientX - rect.left) / rect.width) * 2.0 - 1.0;
     const ny = ((e.clientY - rect.top) / rect.height) * 2.0 - 1.0;
-    if (worker) worker.postMessage({ type: 'pointer', x: nx, y: ny });
-    else if (mainEngine) mainEngine.receive({ type: 'pointer', x: nx, y: ny });
+    if (mainEngine) mainEngine.receive({ type: 'pointer', x: nx, y: ny });
   }
   if (overlay && typeof overlay.addEventListener === 'function') {
     overlay.addEventListener('pointermove', onPointerMove, { passive: true });
@@ -1750,15 +1727,12 @@ export function createTerminalArtwork({
   } catch {}
 
   // ── host selection ──────────────────────────────────────────────────────
-  // transferControlToOffscreen is IRREVERSIBLE. After a successful transfer
-  // there is no fallback context — if the Worker then fails we keep the
-  // transferred OffscreenCanvas and drive the SAME engine on the main thread.
-  // Pinned by test/loading-boot-resilience.test.mjs.
-  let offscreen = null;
-  // Engine health visibility: the worker posts glFallback / glInitError /
-  // glRuntimeError when the artwork degrades. Nobody must ACT on these (the
-  // artwork is decoration), but they should not vanish either — the dev lab
-  // surfaces them via instance.__status() and the console gets one warn line.
+  // The artwork engine runs on the main thread (I1: no UI workers). The canvas is never
+  // transferred, so a 2D or GL context is always still available here.
+  // Engine health visibility: the engine posts glFallback / glInitError / glRuntimeError when
+  // the artwork degrades. Nobody must ACT on these (the artwork is decoration), but they
+  // should not vanish either — the dev lab surfaces them via instance.__status() and the
+  // console gets one warn line.
   let engineStatus = 'boot';
   const recordStatus = (m) => {
     if (!m || typeof m.type !== 'string') return;
@@ -1767,44 +1741,10 @@ export function createTerminalArtwork({
     else if (m.type === 'glRuntimeError') engineStatus = 'gl-runtime-error: ' + (m.message || '?');
     try { console.warn('[boot] loading artwork', engineStatus); } catch {}
   };
-  try {
-    if (
-      typeof globalThis.Worker === 'function' &&
-      typeof globalThis.Blob === 'function' &&
-      typeof canvas.transferControlToOffscreen === 'function'
-    ) {
-      offscreen = canvas.transferControlToOffscreen();
-      canvas.__sfTransferred = true; // irreversible from this line on
-      try {
-        offscreen.width = w;
-        offscreen.height = h;
-      } catch {}
-      const blob = new Blob([WORKER_BOOTSTRAP(force2D)], { type: 'application/javascript' });
-      workerUrl = URL.createObjectURL(blob);
-      worker = new Worker(workerUrl);
-      worker.onmessage = (e) => recordStatus(e && e.data);
-      worker.postMessage(
-        {
-          type: 'init',
-          canvas: offscreen,
-          width: w,
-          height: h,
-          reducedMotion: reducedAtInit,
-        },
-        [offscreen]
-      );
-    }
-  } catch (err) {
-    worker = null;
-    try { console.warn('[boot] loading artwork worker unavailable; using main-thread render', err); } catch {}
-  }
-
-  // Main-thread engine: either the canvas was never transferred, or the
-  // transfer succeeded but the worker died — in that case render straight
-  // onto the OffscreenCanvas we still hold.
+  // Main-thread engine, drawn straight onto the page canvas.
   const canUse2d = (el) => !!el && !el.__sfTransferred && typeof el.getContext === 'function';
-  if (!worker) {
-    const target = offscreen || (canUse2d(canvas) ? canvas : null);
+  {
+    const target = canUse2d(canvas) ? canvas : null;
     if (target && target.getContext) {
       try {
         try {
@@ -1889,16 +1829,14 @@ export function createTerminalArtwork({
     // host is gone.
     __engine: {
       receive(msg) {
-        if (worker) worker.postMessage(msg);
-        else if (mainEngine) mainEngine.receive(msg);
+        if (mainEngine) mainEngine.receive(msg);
       },
     },
     start() {
       if (running) return;
       running = true;
       startTime = 0;
-      if (worker) worker.postMessage({ type: 'start' });
-      else if (mainEngine) mainEngine.receive({ type: 'start' });
+      if (mainEngine) mainEngine.receive({ type: 'start' });
       mainRafId = safeRaf(telemetryLoop);
     },
     stop() {
@@ -1910,8 +1848,7 @@ export function createTerminalArtwork({
         safeCancelRaf(mainRafId);
         mainRafId = null;
       }
-      if (worker) worker.postMessage({ type: 'stop' });
-      else if (mainEngine) mainEngine.receive({ type: 'stop' });
+      if (mainEngine) mainEngine.receive({ type: 'stop' });
     },
     updateProgress(stage = {}) {
       const amount = Math.max(0, Math.min(1, Number(stage.progress) || 0));
@@ -1920,20 +1857,11 @@ export function createTerminalArtwork({
       if (Math.abs(amount - lastPostedProgress) >= 0.0035 || currentStageId !== lastPostedStageId) {
         lastPostedProgress = amount;
         lastPostedStageId = currentStageId;
-        if (worker) worker.postMessage({ type: 'progress', progress: amount, id: currentStageId });
-        else if (mainEngine) mainEngine.receive({ type: 'progress', progress: amount });
+        if (mainEngine) mainEngine.receive({ type: 'progress', progress: amount });
       }
     },
     destroy() {
       this.stop();
-      if (worker) {
-        try { worker.terminate(); } catch {}
-        worker = null;
-      }
-      if (workerUrl) {
-        try { URL.revokeObjectURL(workerUrl); } catch {}
-        workerUrl = null;
-      }
       if (mainEngine) {
         try { mainEngine.receive({ type: 'destroy' }); } catch {}
         mainEngine = null;

@@ -30,10 +30,8 @@ const ALLOW = new Map([
   ['src/ui/introSignalRemix.js', [1, BOOT]],
   ['src/ui/introSignalRemixBoot.js', [1, BOOT]],
   ['src/ui/loadingProgressDriver.js', [1, BOOT]],
-  ['src/ui/loadingTerminalArt.js', [2, BOOT]],
+  ['src/ui/loadingTerminalArt.js', [1, BOOT]],
   ['src/ui/orrery/bootRing.js', [1, BOOT]],
-  ['src/ui/orrery/bootRingWorker.js', [1, 'boot ring worker: its own thread and OffscreenCanvas, off the main thread']],
-  ['src/ui/asteroid/asteroidRenderer3d.js', [1, 'watchdog worker source string: beats from a worker so a stalled main thread can be detected']],
   // Diagnostics and capture tools.
   ['src/core/runtimeWitness.js', [1, 'runtime liveness witness: must keep beating when frames stop, to report the stall']],
   ['src/testing/playerTruth/reader.js', [2, 'player-truth harness reader: measures the browser frame itself (test harness, not shipped play)']],

@@ -1,6 +1,5 @@
-// The existing ORRERY face, with a small worker-owned progress layer. The cinematic is untouched.
+// The existing ORRERY face: an SVG progress ring painted on the main thread. The cinematic is untouched.
 import { createLoadingProgressModel } from '../loadingProgressModel.js';
-import { createBootRingWorker } from './bootRingWorker.js';
 import { insignia } from './insignia.js';
 const mounted = new WeakMap();
 const NS = 'http://www.w3.org/2000/svg';
@@ -72,10 +71,8 @@ export function mountBootRing(document, overlay) {
   percent.textContent = '0%';
   live.append(bloom, fill, marks, head, percent);
   svg.append(grad, rim, track, live);
-  const canvas = document.createElement('canvas');
-  canvas.className = 'boot-ring-layer'; canvas.setAttribute('aria-hidden', 'true');
-  shell.append(emblem, svg, canvas); row.insertBefore(shell, row.firstChild);
-  let worker = null, workerReady = false, running = false, disposed = false;
+  shell.append(emblem, svg); row.insertBefore(shell, row.firstChild);
+  let running = false, disposed = false;
   let frame = null, netTimer = null, lastRafPaint = -Infinity;
   let lastNotify = -Infinity, lastAria = -Infinity, lastPaint = -1, lastSample = null;
   let epoch = 0;
@@ -88,16 +85,11 @@ export function mountBootRing(document, overlay) {
   const readMotion = () => !!(motionQuery?.matches || document.documentElement?.classList?.contains('sf-reduce-motion'));
   const updateMotion = () => {
     const next = readMotion(); if (next === motion) return;
-    motion = next; model.setReduced(motion); worker?.post({ type: 'motion', reduced: motion });
+    motion = next; model.setReduced(motion);
   };
-  function fallback() {
-    workerReady = false; shell.classList.remove('boot-instrument--worker');
-    // Never touch the transferred canvas context; SVG is an independent, already-painted fallback.
-    worker?.destroy(); worker = null; lastPaint = -1; paint(clock()); resolveReady(false);
-  }
   function paint(t) {
     const f = model.tick(t);
-    if (!workerReady && Math.abs(f - lastPaint) > .00005) {
+    if (Math.abs(f - lastPaint) > .00005) {
       lastPaint = f;
       const dash = `${f.toFixed(5)} 1`;
       fill.setAttribute('stroke-dasharray', dash); bloom.setAttribute('stroke-dasharray', dash);
@@ -122,9 +114,6 @@ export function mountBootRing(document, overlay) {
     if (disposed || !running || document.hidden) return;
     lastRafPaint = t;
     paint(t);
-    // Forward the vsync beat: the worker paints in-step with presentation instead
-    // of free-running on its own timer, so the needle sweeps without visible hops.
-    if (workerReady) worker?.post({ type: 'frame' });
     frame = host.requestAnimationFrame?.(loop) ?? null;
   }
   // Timer net for the main-thread fallback paint: rAF alone can stall on an occluded
@@ -144,11 +133,9 @@ export function mountBootRing(document, overlay) {
     frame = null;
     if (netTimer !== null) clearNet(netTimer);
     netTimer = null;
-    worker?.post({ type: 'pause' });
   }
   function startClock() {
     if (disposed || !running || document.hidden) return;
-    worker?.post({ type: 'resume' });
     if (frame === null && host.requestAnimationFrame) frame = host.requestAnimationFrame(loop);
     if (netTimer === null) { lastRafPaint = clock(); netTimer = scheduleNet(netTick, 100); }
   }
@@ -156,12 +143,10 @@ export function mountBootRing(document, overlay) {
     const key = Math.round(Math.max(0, Math.min(.997, Number(value) || 0)) * 200);
     if (!key || marked.has(key)) return;
     marked.add(key);
-    if (forward) worker?.post({ type: 'mark', value });
     const a = key / 200 * 360;
     marks.append(element(document, 'path', { d: `M${point(57, a).join(' ')}L${point(69, a).join(' ')}` }));
   }
   const visibility = () => { if (document.hidden) pauseClock(); else startClock(); };
-  const contrastChanged = () => { if (contrastQuery?.matches) fallback(); };
   const api = {
     mounted: true,
     ready,
@@ -169,46 +154,29 @@ export function mountBootRing(document, overlay) {
       if (disposed) return;
       if (reset) { epoch++; marked.clear(); marks.replaceChildren(); lastPaint = -1; lastSample = null; }
       stage = next; model.report(next, clock(), reset); updateMotion(); mark(next.progress, false);
-      worker?.post({ type: 'stage', stage: next, reset, epoch });
-      if (!running || document.hidden) worker?.post({ type: 'pause' });
       if (!host.requestAnimationFrame) model.adopt(Number(next.progress) || 0);
       paint(clock());
     },
-    set(value) { model.adopt(Number(value)); worker?.post({ type: 'set', value }); paint(clock()); }, // legacy hooks
+    set(value) { model.adopt(Number(value)); paint(clock()); }, // legacy hooks
     mark,
-    finish() { model.finish(); worker?.post({ type: 'finish' }); },
+    finish() { model.finish(); },
     start() { if (!disposed) { running = true; updateMotion(); startClock(); } },
     stop() { running = false; pauseClock(); },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    snapshot() { return { ...model.snapshot(), workerReady, running, workerSample: lastSample }; },
+    snapshot() { return { ...model.snapshot(), running }; },
     destroy() {
       if (disposed) return; api.stop(); disposed = true;
-      worker?.destroy(); worker = null; resolveReady(false); listeners.clear();
+      resolveReady(false); listeners.clear();
       document.removeEventListener?.('visibilitychange', visibility);
       motionQuery?.removeEventListener?.('change', updateMotion);
-      contrastQuery?.removeEventListener?.('change', contrastChanged);
       observer?.disconnect(); shell.remove(); mounted.delete(overlay);
     },
   };
   mounted.set(overlay, api);
   updateMotion(); model.report(stage, clock()); paint(clock());
-  if (!contrastQuery?.matches) {
-    let fontUrl;
-    try { fontUrl = new URL('styles/fonts/archivo-var-latin-standard-normal.woff2', document.baseURI).href; } catch { /* probes */ }
-    worker = createBootRingWorker(canvas, { stage, reduced: motion, fontUrl,
-      onReady() {
-        if (disposed) return;
-        workerReady = true; shell.classList.add('boot-instrument--worker'); resolveReady(true);
-        if (!running || document.hidden) worker?.post({ type: 'pause' });
-      },
-      onSample(sample) { if (sample.epoch !== epoch) return; lastSample = sample; model.adopt(sample.shown); },
-      onFailure: fallback,
-    });
-  }
-  if (!worker) resolveReady(false);
+  resolveReady(false);
   document.addEventListener?.('visibilitychange', visibility);
   motionQuery?.addEventListener?.('change', updateMotion);
-  contrastQuery?.addEventListener?.('change', contrastChanged);
   if (typeof host.MutationObserver === 'function' && document.documentElement) {
     observer = new host.MutationObserver(updateMotion);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });

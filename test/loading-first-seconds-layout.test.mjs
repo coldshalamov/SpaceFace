@@ -40,7 +40,7 @@ test('D6: the boot emblem is an HTML image ahead of the SVG, not an SVG node ins
   const ring = read('src/ui/orrery/bootRing.js');
   assert.match(ring, /const emblem = document\.createElement\('img'\);/);
   assert.match(ring, /emblem\.className = 'boot-ring__emblem boot-ring__emblem-layer';/);
-  assert.match(ring, /shell\.append\(emblem, svg, canvas\)/, 'the layer sits under the SVG in the shell');
+  assert.match(ring, /shell\.append\(emblem, svg\)/, 'the layer sits under the SVG in the shell (no worker canvas layer: I1)');
   assert.doesNotMatch(ring, /svg\.append\([^)]*emblem/, 'the SVG no longer carries the rotating emblem');
   assert.match(ring, /aria-hidden/, 'a decorative image stays out of the accessibility tree');
 });

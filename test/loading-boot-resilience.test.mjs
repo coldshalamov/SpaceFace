@@ -115,25 +115,25 @@ test('initialising the same canvas twice does not throw', { skip }, async () => 
   });
 });
 
-test('a failure after the transfer never falls back to getContext', { skip }, async () => {
-  // transferControlToOffscreen() succeeds, THEN Worker construction fails. The old code set
-  // offscreenSupported=false in the catch and then called getContext() on a canvas whose control
-  // was already gone. There is no context to fall back to; the only correct answer is to give up
-  // on the artwork quietly.
+test('the artwork never constructs a Worker or transfers the canvas (I1)', { skip }, async () => {
+  // UI code owns no workers. Even when the host offers Worker and OffscreenCanvas transfer, the
+  // artwork draws on the main thread and leaves the canvas usable for its own context.
   const { createTerminalArtwork } = await import('../src/ui/loadingTerminalArt.js');
-  const canvas = makeCanvas('late-fail');
+  const canvas = makeCanvas('no-worker');
   const overlay = makeOverlay();
-  const doc = makeDoc({ 'late-fail': canvas });
-  const BoomWorker = class { constructor() { throw new Error('worker blocked (CSP)'); } };
+  const doc = makeDoc({ 'no-worker': canvas });
+  let spawned = 0;
+  const CountingWorker = class { constructor() { spawned++; } };
   withBrowserGlobals(() => {
     let art;
     assert.doesNotThrow(() => {
       art = createTerminalArtwork({ canvas, overlay, document: doc });
-    }, 'losing the worker after the transfer must degrade, not throw');
-    assert.ok(canvas._transferred, 'precondition: the canvas really was transferred');
-    assert.ok(art && typeof art.start === 'function', 'a usable no-op instance should still come back');
+    });
+    assert.equal(spawned, 0, 'no Worker is constructed');
+    assert.ok(!canvas._transferred, 'the canvas is never transferred away');
+    assert.ok(art && typeof art.start === 'function', 'a usable instance comes back');
     assert.doesNotThrow(() => { art.start(); art.updateProgress({ progress: 0.5 }); art.stop(); art.destroy(); });
-  }, { workerCtor: BoomWorker });
+  }, { workerCtor: CountingWorker });
 });
 
 test('the loading presenter survives artwork that throws outright', { skip }, async () => {

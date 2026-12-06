@@ -4,7 +4,6 @@ import { createLoadingProgressModel } from '../src/ui/loadingProgressModel.js';
 import { createBootScheduler, waitForBootInputIdle, yieldForBootPaint } from '../src/core/bootScheduler.js';
 import { runBootInitializers } from '../src/core/bootSystemInit.js';
 import { beginBootWork, observeBootWork, reportBootWork, createBootWorkAccumulator } from '../src/core/bootWork.js';
-import { bootRingWorkerRuntime } from '../src/ui/orrery/bootRingWorker.js';
 import vm from 'node:vm';
 
 function advance(model, from, to, step = 1000 / 60) {
@@ -176,18 +175,4 @@ test('warm-up milestones earn visible progress, never a step count',()=>{
   }
   assert.ok(last.progress>.78, 'each milestone moves the bar inside its band');
   assert.equal(last.milestones,5);
-});
-test('worker runtime serializes without closure dependencies, pauses and tags reset epochs',()=>{
-  const posted=[],timers=new Map();let serial=0,time=0;
-  const ctx=new Proxy({}, {get(target,key){if(key in target)return target[key];return ()=>{};},set(t,k,v){t[k]=v;return true;}});
-  const sandbox={performance:{now:()=>time,timeOrigin:1000},postMessage:m=>posted.push(m),
-    setTimeout:fn=>{timers.set(++serial,fn);return serial;},clearTimeout:id=>timers.delete(id),close(){},onmessage:null};
-  vm.createContext(sandbox);vm.runInContext(`(${bootRingWorkerRuntime.toString()})(${createLoadingProgressModel.toString()});`,sandbox);
-  const send=data=>sandbox.onmessage({data});
-  send({type:'init',canvas:{getContext:()=>ctx},stage:{id:'gpu-resources',progress:.9}});
-  assert.ok(posted.some(p=>p.type==='ready'));assert.equal(timers.size,1);
-  send({type:'pause'});assert.equal(timers.size,0);
-  time=1000;send({type:'stage',reset:true,epoch:3,stage:{id:'preparing-run',progress:.08}});
-  assert.equal(posted.filter(p=>p.type==='sample').at(-1).epoch,3);
-  send({type:'destroy'});assert.equal(timers.size,0);
 });
