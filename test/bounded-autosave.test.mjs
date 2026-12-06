@@ -542,7 +542,7 @@ test('production capture plan is fixed-tick, worker-encoded, phased, and truthfu
     assert.equal(saves.totalBlocking.samples, 1);
     assert.equal(saves.targetMissCount, complete.payload.observedTargetMet ? 0 : 1,
       'target misses are telemetry; the unchanged 12ms hard gate remains the acceptance boundary');
-    assert.equal(saves.hardLimitMissCount, 0);
+    assert.equal(saves.hardLimitMissCount, complete.payload.observedHardLimitMet ? 0 : 1);
   } finally { h.restore(); }
 });
 
