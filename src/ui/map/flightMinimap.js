@@ -1,5 +1,6 @@
 import { resolveCollisionProxyManifest, proxyWorldPrimitives, resolveDockAnchor } from '../../data/collisionProxyManifests.js';
 import { canvasFont } from '../canvasFonts.js';
+import { hudCanvasTextPx, RADAR_NAMES_MIN_BOX_PX } from '../hudSize.js';
 import { formatDistance } from '../units.js';
 import { ENEMY_TYPES, enemyKindWord } from '../../data/enemies.js';
 import { drawTradeHubPlan, tradeHubPlan } from './harborPlan.js';
@@ -213,7 +214,8 @@ function createCountGlyphCache(doc, dpr) {
         g.font = font;
         const m = g.measureText(text);
         const w = Math.ceil((m.width || text.length * 7) + COUNT_GLYPH_PAD * 2);
-        const h = 11 + COUNT_GLYPH_PAD * 2 + 2;
+        const fontPx = parseFloat((/(\d+(?:\.\d+)?)px/.exec(font) || [])[1]) || 11;
+        const h = Math.ceil(fontPx) + COUNT_GLYPH_PAD * 2 + 2;
         c.width = Math.max(1, Math.ceil(w * scale));
         c.height = Math.max(1, Math.ceil(h * scale));
         g.setTransform(scale, 0, 0, scale, 0, 0);
@@ -627,6 +629,12 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
   const drawCostSamples = [];
   const steadyCostSamples = [];
   const textWidthMemo = new Map();
+  // The one size every word on this canvas is drawn at: it renders at the HUD text floor (14 px) or more at
+  // the size the chart is shown (hudCanvasTextPx). A box under RADAR_NAMES_MIN_BOX_PX wide (the phone's)
+  // shows icons and rings only: the objective's name and distance live in the mission strip there.
+  let textPx = hudCanvasTextPx(1);
+  let showNames = true;
+  let textScaleKey = '';
 
   // Label text never touches the on-screen canvas. Setting a font, measuring or drawing text on a
   // canvas that is in the document makes the browser bring the page's styles up to date first,
@@ -652,7 +660,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
     let w = textWidthMemo.get(key);
     if (w === undefined) {
       const g = textMeasureCtx();
-      g.font = canvasFont(weight, 12, 'read');
+      g.font = canvasFont(weight, textPx, 'read');
       w = g.measureText(text).width;
       if (textWidthMemo.size >= 256) textWidthMemo.clear();
       textWidthMemo.set(key, w);
@@ -672,7 +680,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
       canvasEl.width = Math.max(1, Math.ceil(cssW * dpr));
       canvasEl.height = Math.max(1, Math.ceil(TEXT_ROW_H * 2 * dpr));
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.font = canvasFont(weight, 12, 'read');
+      g.font = canvasFont(weight, textPx, 'read');
       g.textAlign = 'left';
       g.textBaseline = 'middle';
       if (outlined) {
@@ -856,7 +864,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
 
       const northX = width * 0.5;
       g.fillStyle = 'rgba(220, 240, 246, 0.84)';
-      g.font = canvasFont(650, 12, 'data');
+      g.font = canvasFont(650, textPx, 'data');
       g.textAlign = 'center';
       g.textBaseline = 'top';
       g.fillText('N', northX, 4);
@@ -871,7 +879,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
       // Subtle E / W cardinal markers on desktop flanks; S only when vertical margin clears the bezel
       if (width >= 220) {
         g.fillStyle = 'rgba(186, 216, 228, 0.52)';
-        g.font = canvasFont(600, 11, 'data');
+        g.font = canvasFont(600, textPx, 'data');
         g.textAlign = 'left';
         g.textBaseline = 'middle';
         g.fillText('E', cx + scopeR + 6, cy);
@@ -938,9 +946,30 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
     syncLayerSizes();
   };
 
+  // Words are sized from how big the canvas is actually SHOWN: CSS box width (with any CSS scale on it) over
+  // the logical width. Measured only when the box, the HUD size or the window changes, never per frame.
+  function syncTextScale() {
+    const view = doc.defaultView;
+    const key = `${width}|${height}|${displayScale}|${view ? view.innerWidth : 0}x${view ? view.innerHeight : 0}`;
+    if (key === textScaleKey) return;
+    const rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
+    const measured = !!(rect && rect.width > 0);
+    if (measured) textScaleKey = key;
+    showNames = !measured || rect.width >= RADAR_NAMES_MIN_BOX_PX;
+    const nextPx = hudCanvasTextPx(measured ? rect.width / width : 1);
+    if (Math.abs(nextPx - textPx) < 0.01) return;
+    textPx = nextPx;
+    textSprites.clear();
+    textWidthMemo.clear();
+    staticKey = '';
+  }
+
+  // The phone's chart box is 96 px square; the logical size follows the box so the canvas is never stretched.
+  const MIN_CHART_W = 80;
+  const MIN_CHART_H = 80;
   const setSize = (w, h) => {
-    width = Math.max(140, Math.round(w));
-    height = Math.max(96, Math.round(h));
+    width = Math.max(MIN_CHART_W, Math.round(w));
+    height = Math.max(MIN_CHART_H, Math.round(h));
     syncLayerSizes();
   };
   setSize(width, height);
@@ -978,7 +1007,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(([entry]) => {
     const { width: w, height: h } = entry.contentRect;
     cachedRect = null;
-    if (w > 120 && h > 72 && (Math.round(w) !== width || Math.round(h) !== height)) {
+    if (w >= MIN_CHART_W && h >= MIN_CHART_H && (Math.round(w) !== width || Math.round(h) !== height)) {
       setSize(w, h);
       requestDraw();
     }
@@ -1038,7 +1067,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
     // Current range printed ONCE, small (12px), in m/km — never 'u'.
     const rangeLabel = formatMinimapDistance(range);
     if (rangeLabel) {
-      g.font = canvasFont(600, 12, 'data');
+      g.font = canvasFont(600, textPx, 'data');
       g.textAlign = 'right';
       g.textBaseline = 'bottom';
       g.fillStyle = 'rgba(196, 228, 238, 0.88)';
@@ -1046,7 +1075,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
     }
 
     if (blind) {
-      g.font = canvasFont(600, 12, 'read');
+      g.font = canvasFont(600, textPx, 'read');
       g.textAlign = 'left';
       g.textBaseline = 'top';
       g.fillStyle = COLOR_COURSE;
@@ -1344,6 +1373,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
     berthTarget = null,
   }) {
     const t0 = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
+    syncTextScale();
     const cut = chamferSize(width);
 
     // Docking approach zoom only in calm Adventure flight when approaching a targeted dock
@@ -1394,7 +1424,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
     // 1. Static Layer (well + rings + N + range) — quantized to displayed resolution (100m at km scale, 25m below)
     const rangeStep = range >= 1000 ? 100 : 25;
     const rangeKey = Math.max(100, Math.round(range / rangeStep) * rangeStep);
-    const nextStaticKey = `${width}|${height}|${dpr}|${rangeKey}|${Math.round(gunRange / 10)}|${Math.round(lineReach / 10)}|${blind ? 1 : 0}|${isSwarm ? 1 : 0}|${expanded ? 1 : 0}`;
+    const nextStaticKey = `${width}|${height}|${dpr}|${rangeKey}|${Math.round(gunRange / 10)}|${Math.round(lineReach / 10)}|${blind ? 1 : 0}|${isSwarm ? 1 : 0}|${expanded ? 1 : 0}|${textPx.toFixed(2)}`;
     if (nextStaticKey !== staticKey) {
       paintStaticLayer({ cx, cy, scale, range: rangeKey, gunRange, lineReach, blind, cut });
       staticKey = nextStaticKey;
@@ -1615,7 +1645,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
     const drawClusterCount = (x, y, count, color) => {
       if (!(count > 1)) return;
       const text = count > 99 ? '99+' : String(count);
-      drawCountGlyph(ctx, text, x + 7, y - 6, color, canvasFont(700, 11, 'data'));
+      drawCountGlyph(ctx, text, x + 7, y - 6, color, canvasFont(700, textPx, 'data'));
     };
 
     hoverTargets.length = 0;
@@ -2048,7 +2078,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
         ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, 23);
         if (wordSprite) blitTextRow(ctx, wordSprite, 1, bx + 8, by + 12.5);
         else {
-          ctx.font = canvasFont(650, 12, 'read');
+          ctx.font = canvasFont(650, textPx, 'read');
           ctx.fillStyle = '#ffd9cf';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
@@ -2106,7 +2136,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
       else {
         // No detached canvas on this host: draw the words directly.
         const text = `${steady || ''}${changing || ''}`;
-        ctx.font = canvasFont(weight, 12, 'read');
+        ctx.font = canvasFont(weight, textPx, 'read');
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.strokeStyle = 'rgba(4, 12, 18, 0.92)';
@@ -2119,8 +2149,8 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
       return true;
     };
 
-    // Label priority 1: Objective
-    if (objectiveAnchor && objectiveText) {
+    // Label priority 1: Objective (names are for boxes wide enough to hold them; the phone's shows icons only)
+    if (showNames && objectiveAnchor && objectiveText) {
       drawSmartLabel(objectiveText, objectiveDistText, objectiveAnchor, COLOR_COURSE, { tagged: true, markRadius: 11 });
     }
 
@@ -2168,7 +2198,7 @@ export function createFlightMinimap(doc, baseDpr, requestDraw) {
       captionRows.push(row);
       if (cand === hoverContact) hoverRow = row;
     }
-    const focusContact = resolveContactCaption(captionRows, { hoverRow, targetId })?.cand || null;
+    const focusContact = showNames ? (resolveContactCaption(captionRows, { hoverRow, targetId })?.cand || null) : null;
     if (focusContact) {
       const sameAsObjective = !hoverActive && objectiveAnchor
         && Math.hypot(focusContact.x - objectiveAnchor.x, focusContact.y - objectiveAnchor.y) < 18;

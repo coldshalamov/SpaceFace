@@ -73,6 +73,20 @@ export const hudTextVarsCssFor = (sizeExpr) => Object.entries(HUD_TEXT_TIERS)
   .map(([tier, px]) => `--sf-hud-fs-${tier}:max(${HUD_TEXT_FLOOR_PX}px, calc(${HUD_TEXT_FLOOR_PX}px / ${sizeExpr}), calc(${px}px * var(--sf-text-scale, 1)));`)
   .join(' ');
 
+/**
+ * The one canvas word size for the HUD's canvases (radar dial, flight minimap). A canvas is drawn at its
+ * logical size and then shown at `screenScale` (on-screen px per logical px: CSS box width / logical width,
+ * times any CSS scale on it). The size returned renders at HUD_TEXT_FLOOR_PX or more once shown; canvasFont
+ * additionally never goes under its own 12 px minimum.
+ */
+export function hudCanvasTextPx(screenScale) {
+  const s = Number.isFinite(screenScale) && screenScale > 0 ? screenScale : 1;
+  return HUD_TEXT_FLOOR_PX / s;
+}
+
+/** A radar box narrower than this (CSS px on screen, the phone's) shows icons and rings, not contact names. */
+export const RADAR_NAMES_MIN_BOX_PX = 180;
+
 const stepApplies = (step, width, height) => {
   if (step.minAspect != null && !(height > 0 && width / height >= step.minAspect)) return false;
   if (step.maxWidth == null && step.maxHeight == null) return true;

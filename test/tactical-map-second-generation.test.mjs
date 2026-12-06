@@ -187,7 +187,9 @@ test('the public radar is a native crisp renderer, not a blurred legacy canvas c
     ...[...radar.matchAll(/(?:font-size:|\.font\s*=\s*['"`][^'"`]*?)(\d+(?:\.\d+)?)px/g)],
     ...[...radar.matchAll(/canvasFont\(\s*[^,()]*,\s*(\d+(?:\.\d+)?)/g)],
   ].map((match) => Number(match[1]));
-  assert.ok(textSizes.length > 0);
+  // The radar no longer writes a literal size: every canvas word takes the one HUD text floor helper
+  // (hudCanvasTextPx), which renders at 14 px or more at the dial's shown scale.
+  assert.match(radar, /hudCanvasTextPx/);
   assert.ok(textSizes.every((size) => size >= 12), `radar text below 12px: ${textSizes}`);
 });
 

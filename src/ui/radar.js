@@ -58,7 +58,7 @@ import { BINDINGS } from './bindings.js';
 import { svg as orrSvg, circularText } from './orrery/svg.js';
 import { orbitRing, ring as orrRing, hand as orrHand } from './orrery/instruments.js';
 import { injectOrrery } from './orrery/tokens.js';
-import { flightHudSize } from './hudSize.js';
+import { flightHudSize, hudCanvasTextPx } from './hudSize.js';
 import GLYPHS from '../../assets/ui/kit/assets/radar/radar-glyph-paths.json' with { type: 'json' };
 
 export const MOBILE_RADAR_METRICS = Object.freeze({ size: 96, center: 48, radius: 44 });
@@ -1255,7 +1255,13 @@ export function placeRadarObjectiveLabel(textWidth, markerX, markerY, size, cent
 // Range plate layout is a pure function of (range, expanded, metrics.size). Cache it so
 // settled flight does not re-measureText + lift-search every HUD frame (cpu-profile-flight:
 // drawRangePlate ~102 ms self over 60 s settled).
+// The one canvas word size on the dial: renders at the HUD text floor or more at the size the dial is shown
+// (hudCanvasTextPx). The radar instance sets it from the dial's measured on-screen scale (syncDialTextScale).
+let dialTextPx = hudCanvasTextPx(1);
+const dialFont = () => canvasFont(700, dialTextPx, 'data');
+
 const _rangePlateCache = {
+  textPx: NaN,
   range: NaN,
   expanded: null,
   size: NaN,
@@ -1269,7 +1275,8 @@ const _rangePlateCache = {
 function rangePlateLayout(metrics, range, expanded) {
   const size = metrics.size;
   if (
-    _rangePlateCache.range === range
+    _rangePlateCache.textPx === dialTextPx
+    && _rangePlateCache.range === range
     && _rangePlateCache.expanded === expanded
     && _rangePlateCache.size === size
   ) {
@@ -1285,12 +1292,12 @@ function rangePlateLayout(metrics, range, expanded) {
   const probe = _rangePlateCache._probe;
   let width;
   if (probe) {
-    probe.font = canvasFont(700, 12, 'data');
+    probe.font = dialFont();
     width = Math.ceil(probe.measureText(text).width) + 12;
   } else {
     width = text.length * 7 + 12;
   }
-  const height = 18;
+  const height = Math.max(18, Math.ceil(dialTextPx) + 6);
   const radius = size / 2;
   let lift = 8;
   for (let i = 0; i < 40; i++) {
@@ -1299,6 +1306,7 @@ function rangePlateLayout(metrics, range, expanded) {
     if (Math.hypot(dx, dy) <= radius - 4) break;
     lift += 2;
   }
+  _rangePlateCache.textPx = dialTextPx;
   _rangePlateCache.range = range;
   _rangePlateCache.expanded = expanded;
   _rangePlateCache.size = size;
@@ -1313,7 +1321,7 @@ function rangePlateLayout(metrics, range, expanded) {
 function drawRangePlate(g, metrics, range, expanded) {
   const layout = rangePlateLayout(metrics, range, expanded);
   g.save();
-  g.font = canvasFont(700, 12, 'data');
+  g.font = dialFont();
   g.fillStyle = 'rgba(11,13,16,0.90)';
   g.fillRect(layout.x, layout.y, layout.width, layout.height);
   g.strokeStyle = 'rgba(174,183,182,0.42)';
@@ -1427,7 +1435,7 @@ function drawHeatZoneDirect(g, zone, playerX, playerZ, scale, center, radius) {
   g.restore();
 
   g.save();
-  g.font = canvasFont(700, 12, 'data');
+  g.font = dialFont();
   g.textAlign = 'center';
   g.textBaseline = 'bottom';
   g.fillStyle = outside ? 'rgba(255,205,95,0.94)' : 'rgba(255,84,112,0.88)';
@@ -1702,6 +1710,7 @@ export function createRadar(ctx) {
   // configure time so the per-tick paint is a blit, not a text shaping pass.
   const northSprite = document.createElement('canvas');
   const northSpriteLogical = { w: 24, h: 18 };
+  let dialTextScaleKey = '';
   const g = canvas.getContext('2d');
   const background = backgroundCanvas.getContext('2d');
   if (!g || !background) {
@@ -1757,18 +1766,38 @@ export function createRadar(ctx) {
     background.imageSmoothingEnabled = true;
     drawBackground(background, center, radius, { grid: !orreryFrame });
     // Raster the 'N' once at this DPR: the sprite's bottom edge aligns with the old baseline.
+    rasterNorth();
+    if (orreryFrame) mountOrreryFrame();
+  }
+
+  function rasterNorth() {
+    northSpriteLogical.w = Math.max(24, Math.ceil(dialTextPx * 2));
+    northSpriteLogical.h = Math.max(18, Math.ceil(dialTextPx) + 6);
     northSprite.width = Math.round(northSpriteLogical.w * dpr);
     northSprite.height = Math.round(northSpriteLogical.h * dpr);
     const ng = northSprite.getContext('2d');
     if (ng) {
       ng.setTransform(dpr, 0, 0, dpr, 0, 0);
       ng.fillStyle = 'rgba(232,226,212,0.62)';
-      ng.font = canvasFont(700, 12, 'data');
+      ng.font = dialFont();
       ng.textAlign = 'center';
       ng.textBaseline = 'bottom';
       ng.fillText('N', northSpriteLogical.w / 2, northSpriteLogical.h);
     }
-    if (orreryFrame) mountOrreryFrame();
+  }
+
+  // The dial's words are sized from how big the dial is SHOWN (CSS box over logical size, with any CSS scale
+  // on it). Measured only when the dial's size, the window or the HUD size changes, never per paint.
+  function syncDialTextScale() {
+    const key = `${configuredSize}|${window.innerWidth}x${window.innerHeight}|${state.settings && state.settings.uiScale}|${state.settings && state.settings.video && state.settings.video.hudScale}`;
+    if (key === dialTextScaleKey) return;
+    const rect = canvas.getBoundingClientRect();
+    const measured = rect.width > 0 && configuredSize > 0;
+    if (measured) dialTextScaleKey = key;
+    const next = hudCanvasTextPx(measured ? rect.width / configuredSize : 1);
+    if (Math.abs(next - dialTextPx) < 0.01) return;
+    dialTextPx = next;
+    rasterNorth();
   }
 
   configureCanvas(COMPACT_SIZE, COMPACT_C, COMPACT_R);
@@ -2324,6 +2353,7 @@ export function createRadar(ctx) {
     if (expanded) configureCanvas(EXPAND_SIZE, EXPAND_C, EXPAND_R);
     else { const m = restingMetrics(); configureCanvas(m.size, m.center, m.radius); }
 
+    syncDialTextScale();
     const metrics = expanded ? tacticalRadarMetrics(true) : restingMetrics();
     const size = configuredSize;
     const center = configuredCenter;
@@ -2863,7 +2893,7 @@ export function createRadar(ctx) {
     if (!boardBlind && !(state.run?.kind === 'survival' && state.run.phase !== 'inactive')
       && (Array.isArray(pings) || contactsHaveLivePing(contacts, state.simTime))) {
       g.save();
-      g.font = canvasFont(700, 12, 'data');
+      g.font = dialFont();
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.strokeStyle = TACTICAL_MAP_PALETTE.objective;

@@ -3875,13 +3875,13 @@ export function createHud(ctx, alerts) {
     .sf-tell--BAIT .sf-tell__icon, .sf-tell--COVER .sf-tell__icon,
     .sf-tell--PEEL .sf-tell__icon { color:var(--k-signal); }
     .sf-tell__glyph { display:block; }
-    .sf-tell__kind { font-weight:700; font-size:var(--k-fs-data); color:var(--k-red); }
+    .sf-tell__kind { font-weight:700; color:var(--k-red); }
     .sf-tell--TETHER .sf-tell__kind, .sf-tell--LAUNCH .sf-tell__kind,
     .sf-tell--CURTAIN .sf-tell__kind, .sf-tell--STALK .sf-tell__kind,
     .sf-tell--SCAN .sf-tell__kind, .sf-tell--SEAL .sf-tell__kind,
     .sf-tell--BAIT .sf-tell__kind, .sf-tell--COVER .sf-tell__kind,
     .sf-tell--PEEL .sf-tell__kind { color:var(--k-signal); }
-    .sf-tell__hint { color:var(--k-bone-62); font-size:var(--k-fs-data);
+    .sf-tell__hint { color:var(--k-bone-62);
       overflow:hidden; text-overflow:ellipsis; }
     /* A phone's chip is narrower than the longest answer: the hint wraps to a second line
        instead of losing its last words to an ellipsis. */
