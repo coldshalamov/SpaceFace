@@ -214,6 +214,69 @@ function chosenLocale(settings) {
 }
 
 let refs = null;
+
+// ---- One Tab ladder, one focus owner -------------------------------------------------------------
+// The screen owns Tab: tab strip (one stop, arrows move between tabs) -> every control in the pane in
+// visual order (a toggle group is one stop with arrows inside; a slider, select or button is one
+// stop) -> Back -> round to the tab strip. Shift+Tab walks it backwards. Native Tab used to drop
+// focus at the toggle -> slider seam and every rebuild of the pane blurred to the page, so the screen
+// computes the next stop itself and puts focus back on the same row (`data-sf-row`) after a rebuild.
+const CONTROL_TAGS = new Set(['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA']);
+const ladderRoots = new WeakSet();
+
+/** Real controls under `node` in document order; `tabbable` leaves out roving members at tabindex -1. */
+function collectControls(node, tabbable, out = []) {
+  if (!node || node.hidden === true || (typeof node.getAttribute === 'function' && node.getAttribute('aria-hidden') === 'true')) return out;
+  const tag = String(node.tagName || '').toUpperCase();
+  if (CONTROL_TAGS.has(tag) && !node.disabled && !(tabbable && node.tabIndex < 0)) out.push(node);
+  if (tag === 'SELECT') return out;
+  for (const child of node.children || []) collectControls(child, tabbable, out);
+  return out;
+}
+
+function documentOf(node) {
+  return (node && node.ownerDocument) || (typeof document !== 'undefined' ? document : null);
+}
+
+/** Which row and which control inside it holds focus, when focus is inside the pane. */
+function rememberFocus(pane) {
+  const doc = documentOf(pane);
+  const at = doc && doc.activeElement;
+  if (!at || at === pane || typeof pane.contains !== 'function' || !pane.contains(at) || typeof at.closest !== 'function') return null;
+  const row = at.closest('[data-sf-row]');
+  if (!row) return null;
+  return { key: row.getAttribute('data-sf-row'), index: Math.max(0, collectControls(row, false).indexOf(at)) };
+}
+
+/** Focus the remembered row's control again; the first row when that row is gone. */
+function restoreFocus(pane, memory) {
+  if (!memory) return;
+  const row = pane.querySelector(`[data-sf-row="${memory.key}"]`) || pane.querySelector('[data-sf-row]');
+  const controls = row ? collectControls(row, false) : [];
+  const target = controls[Math.min(memory.index, controls.length - 1)];
+  if (target && typeof target.focus === 'function') target.focus({ preventScroll: true });
+}
+
+function settingsTabLadder(ev, rootEl) {
+  if (!ev || ev.key !== 'Tab' || ev.ctrlKey || ev.altKey || ev.metaKey || !refs || refs.root !== rootEl) return;
+  if (settingsScreen._capturing) return;
+  const stops = collectControls(rootEl, true);
+  if (!stops.length) return;
+  const doc = documentOf(rootEl);
+  const at = doc && doc.activeElement;
+  let index = stops.indexOf(at);
+  if (index < 0 && at && typeof at.closest === 'function') {
+    const group = at.closest('.k-words');
+    if (group) index = stops.findIndex((stop) => group.contains(stop));
+  }
+  const last = stops.length - 1;
+  let next;
+  if (ev.shiftKey) next = index <= 0 ? last : index - 1;
+  else next = index < 0 || index >= last ? 0 : index + 1;
+  ev.preventDefault();
+  stops[next].focus();
+}
+
 // One frame-cap controller for the whole screen. It resolves the effective cap (honouring VSync)
 // and publishes it to state.render.frameCap; it never rewrites settings.video, so the persisted
 // request and the live value stay separate. TODO(renderer): the render-frame scheduler is outside
@@ -687,6 +750,10 @@ export const settingsScreen = {
       more.classList.toggle('is-on', left > 36);
       pane.classList.toggle('has-more', left > 36);
     };
+    if (typeof rootEl.addEventListener === 'function' && !ladderRoots.has(rootEl)) {
+      ladderRoots.add(rootEl);
+      rootEl.addEventListener('keydown', (ev) => settingsTabLadder(ev, rootEl));
+    }
     if (typeof pane.addEventListener === 'function') {
       pane.addEventListener('scroll', syncMore, { passive: true });
       more.addEventListener('click', () => { pane.scrollBy({ top: Math.max(120, pane.clientHeight * 0.8), behavior: 'smooth' }); });
@@ -706,7 +773,7 @@ export const settingsScreen = {
     let preview = null;
     try { preview = createSettingsPreview(); } catch (e) { preview = null; }
     if (preview) rootEl.insertBefore(preview.el, foot);
-    refs = { root: rootEl, title, hang, pane, foot, tabBtns, active: 'Audio', preview, arrive: false, spot: null };
+    refs = { root: rootEl, title, hang, pane, foot, tabBtns, active: 'Audio', preview, arrive: false, spot: null, syncMore };
     try { refs.spot = attachSpotlight(rootEl); } catch (e) { refs.spot = null; }
     if (preview && typeof pane.addEventListener === 'function') {
       const rowOf = (target) => (target && typeof target.closest === 'function' ? target.closest('.k-row') : null);
@@ -733,7 +800,9 @@ export const settingsScreen = {
     });
     refs.pane.setAttribute('aria-labelledby', refs.tabBtns[tab].id);
     refs.arrive = true;
-    this._render(ctx);
+    // A new page opens at its top, so its "More" cue (Access, Video, Controls) reads the whole page.
+    refs.pane.scrollTop = 0;
+    this._render(ctx, { restoreFocus: false });
     try { if (refs.preview) refs.preview.show(tab, ctx.state.settings); } catch (e) { /* the preview is cosmetic */ }
     if (!silent) {
       try { settle(refs.pane, { from: 'left', state: 'settings:' + tab }); } catch (e) { /* motion is cosmetic */ }
@@ -872,9 +941,10 @@ export const settingsScreen = {
     return moved;
   },
 
-  _render(ctx) {
+  _render(ctx, { restoreFocus: keepFocus = true } = {}) {
     if (!refs) return;
     const pane = refs.pane;
+    const held = keepFocus ? rememberFocus(pane) : null;
     pane.innerHTML = '';
     refs.familyValue = null;
     const s = ctx.state.settings;
@@ -965,9 +1035,7 @@ export const settingsScreen = {
       const advancedVideo = build.word(refs.videoAdvanced ? 'Hide advanced video' : 'Advanced video', () => {
         refs.videoAdvanced = !refs.videoAdvanced;
         this._render(ctx);
-        refs.pane.querySelector('[data-sf-video-advanced]')?.focus();
-      });
-      advancedVideo.dataset.sfVideoAdvanced = '1';
+      }, undefined, { key: 'video-advanced' });
       advancedVideo.setAttribute('aria-expanded', String(refs.videoAdvanced === true));
       if (refs.videoAdvanced) {
         if (isModePreset) {
@@ -1322,6 +1390,8 @@ export const settingsScreen = {
     // a category arrives row by row when it is opened; a rebuild after a change does not replay it
     dressSettingsPane(pane, { arrive: !!refs.arrive });
     refs.arrive = false;
+    restoreFocus(pane, held);
+    if (typeof refs.syncMore === 'function') refs.syncMore();
   },
 
   _renderGamepadSettings(ctx, pane, build = paneBuilder(pane)) {

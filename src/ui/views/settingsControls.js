@@ -30,6 +30,26 @@ export function bindCommittedRange(input, valueLabel, fmt, onValue) {
   paint();
 }
 
+/**
+ * The stable name of a control row: `data-sf-row` on the row (or on the word itself). The screen
+ * reads it before it rebuilds the pane and puts focus back on the same row afterwards. Derived from
+ * the label, unique within the pane (a repeat gets -2, -3 ... in build order).
+ */
+export function settingsRowKey(pane, text) {
+  const base = String(text || 'row').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'row';
+  let key = base;
+  for (let n = 2; rowKeyTaken(pane, key); n += 1) key = `${base}-${n}`;
+  return key;
+}
+
+function rowKeyTaken(node, key) {
+  for (const child of node.children || []) {
+    if (typeof child.getAttribute === 'function' && child.getAttribute('data-sf-row') === key) return true;
+    if (rowKeyTaken(child, key)) return true;
+  }
+  return false;
+}
+
 export function paneBuilder(pane) {
   let list = null;
   const rowsList = () => {
@@ -43,6 +63,7 @@ export function paneBuilder(pane) {
   };
   const labelled = (labelText, forId) => {
     const li = row();
+    li.setAttribute('data-sf-row', settingsRowKey(pane, labelText));
     const label = el(forId ? 'label' : 'span', 'k-t-body k-62', labelText);
     if (forId) label.htmlFor = forId;
     li.appendChild(label);
@@ -168,11 +189,12 @@ export function paneBuilder(pane) {
       return p;
     },
     /** A word that acts (Reset to defaults). */
-    word(labelText, onClick, note) {
+    word(labelText, onClick, note, { key } = {}) {
       list = null;
       const wrap = el('div', 'k-words k-words--row');
       const b = el('button', 'k-word k-word--body', labelText);
       b.type = 'button';
+      b.setAttribute('data-sf-row', settingsRowKey(pane, key || labelText));
       b.addEventListener('click', () => { cue('confirm'); onClick(); });
       wrap.appendChild(b);
       if (note) wrap.appendChild(el('span', 'k-t-fine k-38', note));
