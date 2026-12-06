@@ -10,12 +10,8 @@ import {
   predictPq017PrecisionBrakeStopTrajectory,
   projectPq017PilotKeyState,
 } from '../scripts/lib/pq017PublicControlTrajectory.mjs';
-import {
-  DEFAULTS as INPUT_DEFAULTS,
-  input,
-  projectPilotFlightControls,
-  transitionFlightKeyState,
-} from '../src/systems/input.js';
+import { input, projectPilotFlightControls, transitionFlightKeyState } from '../src/systems/input.js';
+import { DEFAULTS as INPUT_DEFAULTS } from '../src/data/inputBindingLabels.js';
 
 test('PQ-017 exact key tape exhaustively shares the production Pilot projection', () => {
   const codes = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'Digit0'];

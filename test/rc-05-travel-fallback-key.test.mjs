@@ -12,11 +12,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  DEFAULTS,
-  applyFlightKeyEvent,
-  resolveActionLabel,
-} from '../src/systems/input.js';
+import { applyFlightKeyEvent } from '../src/systems/input.js';
+import { DEFAULTS, resolveActionLabel } from '../src/data/inputBindingLabels.js';
 import { INTERFACE_KEY_OWNERS } from '../src/ui/screens/settings.js';
 import { resolveSlotLabels, resolveSlotKeys } from '../src/ui/powerRail.js';
 import { verbBindingLabel } from '../src/onboarding/verbSpeech.js';

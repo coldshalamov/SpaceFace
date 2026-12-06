@@ -858,7 +858,7 @@ async function runRover(page) {
     await shot('00-approach');
     const labels = await page.evaluate(async () => {
       const { BINDINGS } = await import('/src/ui/bindings.js');
-      const { resolveActionCodes } = await import('/src/systems/input.js');
+      const { resolveActionCodes } = await import('/src/data/inputBindingLabels.js');
       const codes = resolveActionCodes(window.SF.state, 'tether') || [];
       return { tether: codes.find((c) => /^(Key|Digit)/.test(c)) || null, drill: BINDINGS.drill && BINDINGS.drill.code };
     });
@@ -1063,7 +1063,7 @@ async function runPlanet(page) {
     await place(960, { tangential: true, speed: 90 });
     await page.waitForTimeout(1200);
     facts.planetKeys = await page.evaluate(async () => {
-      const { resolveActionCodes } = await import('/src/systems/input.js');
+      const { resolveActionCodes } = await import('/src/data/inputBindingLabels.js');
       const codes = resolveActionCodes(window.SF.state, 'scoop') || [];
       return { code: codes.find((c) => /^(Key|Digit)/.test(c)) || null, all: codes };
     });

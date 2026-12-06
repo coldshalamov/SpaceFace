@@ -16,7 +16,8 @@ import test from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createSimulation } from '../src/core/sim.js';
-import { DEFAULTS, PILOT_BINDINGS, resolveActionCodes, input } from '../src/systems/input.js';
+import { input } from '../src/systems/input.js';
+import { DEFAULTS, PILOT_BINDINGS, resolveActionCodes } from '../src/data/inputBindingLabels.js';
 import { cargo as cargoSystem } from '../src/systems/cargo.js';
 
 class FakeEventTarget {

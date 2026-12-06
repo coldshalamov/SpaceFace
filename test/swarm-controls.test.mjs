@@ -3,7 +3,7 @@
 // Swarm run and still resolves normally in Adventure.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveActionCodes } from '../src/systems/input.js';
+import { resolveActionCodes } from '../src/data/inputBindingLabels.js';
 import {
   isSwarmControls, swarmFlightActionAllowed, SWARM_FLIGHT_ACTIONS,
   SWARM_RAIL_SLOTS, swarmRailSlotAllowed, SWARM_HELP_ROWS,

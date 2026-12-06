@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { controlSections } from '../src/ui/screens/help.js';
-import { DEFAULTS } from '../src/systems/input.js';
+import { DEFAULTS } from '../src/data/inputBindingLabels.js';
 
 test('flight help lists travel burn and the five powers from the live binding map', () => {
   const state = { settings: { controls: {}, gameplay: {} }, mode: 'flight', ui: {} };

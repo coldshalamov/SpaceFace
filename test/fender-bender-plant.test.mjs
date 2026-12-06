@@ -31,7 +31,6 @@ import {
   FENDER_BENDER_DOCK_REPORT,
   isFenderBenderPlantEligible,
   evaluateFenderBenderImpact,
-  fenderBenderPlant,
 } from '../src/systems/fenderBenderPlant.js';
 
 function makeCivilian(id = 'civ_trader_1', {
@@ -333,32 +332,4 @@ test('PL-02 Fender bender: Cooldown prevents repeat trigger within cooldownS', (
   const thirdAlarm = ctx.events.find((e) => e.name === FENDER_BENDER_ALARM_EVENT);
   assert.ok(thirdAlarm, 'past cooldown allows new fender bender');
   assert.equal(civ.data.lampsFlashing, true);
-});
-
-test('PL-02 Fender bender: Standalone system object lifecycle', () => {
-  const ctx = createTestContext({ simTime: 500 });
-  const player = makePlayer({ x: 92, z: 100 });
-  const civ = makeCivilian('civ_standalone', { x: 100, z: 100, parked: true });
-
-  ctx.entities.set(player.id, player);
-  ctx.entities.set(civ.id, civ);
-
-  fenderBenderPlant.init({ state: ctx.state, bus: ctx.bus, helpers: ctx.helpers });
-
-  ctx.bus.emit('physics:impact', {
-    aId: player.id,
-    bId: civ.id,
-    playerInvolved: true,
-    impulse: 150,
-  });
-
-  assert.equal(civ.data.lampsFlashing, true);
-
-  // Update ticks with standalone system
-  ctx.state.simTime = 502;
-  fenderBenderPlant.update(1 / 60, ctx.state);
-
-  const shoutEvent = ctx.events.find((e) => e.name === FENDER_BENDER_SHOUT_EVENT);
-  assert.ok(shoutEvent, 'standalone system step resolved fender bender');
-  assert.equal(shoutEvent.payload.text, FENDER_BENDER_SHOUT_BARK);
 });

@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 
 import { createUiInput } from '../src/ui/input.js';
 import { BINDINGS } from '../src/ui/bindings.js';
-import { DEFAULTS } from '../src/systems/input.js';
+import { DEFAULTS } from '../src/data/inputBindingLabels.js';
 
 const failures = [];
 function check(name, fn) {

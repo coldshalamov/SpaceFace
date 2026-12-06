@@ -7,7 +7,7 @@ import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { ships } from '../src/systems/ships.js';
 import { onboarding } from '../src/systems/onboarding.js';
-import { resolveActionLabel } from '../src/systems/input.js';
+import { resolveActionLabel } from '../src/data/inputBindingLabels.js';
 import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
 import { WEAPONS } from '../src/data/weapons.js';

@@ -4,7 +4,7 @@ import {CERES_WORKFLEET_CONTRACT as C} from '../src/data/ceresWorkfleet.js';
 import {ceresWorkfleetHardwareSpec} from '../src/data/ceresWorkfleetHardware.js';
 import {captureEntityRecord} from '../src/world/worldRecords.js';
 import {save} from '../src/save/saveSystem.js';
-import {isThrowArmPayload} from '../src/systems/input.js';
+import { isThrowArmPayload } from '../src/systems/masslineThrow.js';
 import {PRODUCTION_UPDATE_ORDER} from '../src/runtime/authoritativeSystemManifest.js';
 function fixture(){
  const player={id:1,occupantGeneration:4,alive:true,type:'ship'},target={id:8,occupantGeneration:7,alive:true,type:'payload'};

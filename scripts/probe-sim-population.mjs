@@ -65,12 +65,6 @@ await send(1, { kind: 'mode', mode: 'flight' });
 for (let i = 0; i < 40; i++) { await new Promise((ok) => setImmediate(ok)); await send(1); }
 if (ROUND > 0) for (let i = 0; i < 240 && state.run && state.run.phase !== 'active'; i++) await send(4);
 
-if (argv.experiment === 'homeImmune') {
-  // Experiment: homing combat loot ignores force fields.
-  const fsys = lane.host.registry.get('fields');
-  const orig = fsys._forceableBody.bind(fsys);
-  fsys._forceableBody = (e) => (e && e.type === 'pickup' && e.data && e.data.combatLoot === true && state.simTime >= (e.data.homeAt || 0)) ? false : orig(e);
-}
 if (argv.chiptrace === true) {
   const ms = lane.host.registry.get('mining');
   const ou = ms.update.bind(ms); const op = ms._updatePickups.bind(ms);

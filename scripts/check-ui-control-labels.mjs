@@ -10,13 +10,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { BINDINGS } from '../src/ui/bindings.js';
-import {
-  DEFAULTS,
-  MOUSE_ACTION_LABELS,
-  resolveActionCodes,
-  resolveActionLabel,
-  TAUGHT_FLIGHT_ACTIONS,
-} from '../src/systems/input.js';
+import { TAUGHT_FLIGHT_ACTIONS } from '../src/systems/input.js';
+import { DEFAULTS, MOUSE_ACTION_LABELS, resolveActionCodes, resolveActionLabel } from '../src/data/inputBindingLabels.js';
 import { controlPrompt, setPromptScheme } from '../src/ui/controlPrompts.js';
 import { readOrdnanceModel } from '../src/ui/orrery/hudAdapter.js';
 import { POWER_SLOT } from '../src/ui/powerRail.js';

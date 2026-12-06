@@ -3,7 +3,7 @@ import test from 'node:test';
 import { crucibleCombatLines, crucibleFittingDescription, mountCrucibleCombatReadout } from '../src/ui/crucibleCombatReadout.js';
 import { crucibleFocus, CRUCIBLE_FOCUS_CLASS } from '../src/ui/crucibleFocus.js';
 import { crucibleDraftScreen, offerCardLines } from '../src/ui/screens/crucibleDraft.js';
-import { resolveActionLabel } from '../src/systems/input.js';
+import { resolveActionLabel } from '../src/data/inputBindingLabels.js';
 import { SWARM_DRAFT_OFFERS } from '../src/data/swarmDraft.js';
 
 function fixture() {

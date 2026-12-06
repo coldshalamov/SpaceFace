@@ -13,10 +13,10 @@ import {
   bootstrapProfileSettingsBeforeRegistry,
 } from '../src/core/graphicsProfileBootstrap.js';
 import { save } from '../src/save/saveSystem.js';
-import {
-  input, DEFAULTS, applyFlightKeyEvent, captureDisplayedLineIdentity, flightKeyDownDescriptor, flightMouseDownDescriptor,
-  shouldNeutralizeFlightInput,
-} from '../src/systems/input.js';
+import { input, applyFlightKeyEvent } from '../src/systems/input.js';
+import { DEFAULTS } from '../src/data/inputBindingLabels.js';
+import { captureDisplayedLineIdentity, flightKeyDownDescriptor, flightMouseDownDescriptor } from '../src/core/inputCapture.js';
+import { shouldNeutralizeFlightInput } from '../src/data/inputCapturePredicates.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
 

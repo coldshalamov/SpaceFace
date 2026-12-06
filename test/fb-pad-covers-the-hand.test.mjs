@@ -24,7 +24,8 @@ import {
   parseGamepadChord,
   resolveGamepadBindings,
 } from '../src/systems/gamepad.js';
-import { DEFAULTS as INPUT_DEFAULTS, input } from '../src/systems/input.js';
+import { input } from '../src/systems/input.js';
+import { DEFAULTS as INPUT_DEFAULTS } from '../src/data/inputBindingLabels.js';
 import { heldPower } from '../src/systems/powerVerbs.js';
 import { GAMEPAD_REBINDABLE } from '../src/ui/screens/settings.js';
 import { createBus } from '../src/core/eventBus.js';

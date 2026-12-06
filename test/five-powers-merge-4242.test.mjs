@@ -15,7 +15,8 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
-import { input, applyFlightKeyEvent, resolveActionCodes, DEFAULTS, TAUGHT_FLIGHT_ACTIONS } from '../src/systems/input.js';
+import { input, applyFlightKeyEvent, TAUGHT_FLIGHT_ACTIONS } from '../src/systems/input.js';
+import { resolveActionCodes, DEFAULTS } from '../src/data/inputBindingLabels.js';
 import { GAMEPAD_DEFAULT_BINDINGS, resolveGamepadBindings } from '../src/systems/gamepad.js';
 import {
   POWER_VERBS, POWER_VERB_ALIASES, bombUsesCharge, resolveRigTarget, savedCodesForPower,
@@ -295,7 +296,7 @@ test('retired arsenal leaves the adventure shop and tech tree; its job has a hom
 
 test('resetting or rebinding a power row clears the keys saved under its old names', async () => {
   const { settingsScreen } = await import('../src/ui/screens/settings.js');
-  const { PILOT_BINDINGS } = await import('../src/systems/input.js');
+  const { PILOT_BINDINGS } = await import('../src/data/inputBindingLabels.js');
   const state = { settings: { gameplay: { controlScheme: 'pilot' }, controls: {
     bindings: { deployWell: ['KeyZ'], chargeThrow: ['KeyT'] },
     gamepad: { enabled: true, deadzone: 0.12, invertY: false, bindings: { deployWell: ['r1+dLeft'] } },

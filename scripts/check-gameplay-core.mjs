@@ -41,7 +41,8 @@ import { heat } from '../src/systems/heat.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { createSimulation } from '../src/core/sim.js';
 import { missions } from '../src/systems/missions.js';
-import { DEFAULTS as INPUT_DEFAULTS, input as inputSystem } from '../src/systems/input.js';
+import { input as inputSystem } from '../src/systems/input.js';
+import { DEFAULTS as INPUT_DEFAULTS } from '../src/data/inputBindingLabels.js';
 import { autoTargetAssist } from '../src/systems/autoTargetAssist.js';
 import {
   toggleAutoTarget,

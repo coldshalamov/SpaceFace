@@ -5856,7 +5856,7 @@ export const missions = {
       reason: reason || 'failed',
       source: m.source || undefined,
       causeFingerprint: m.cause && m.cause.fingerprint || undefined,
-      // Never suppressed: aftermathWrecks, haulerOriginSystem and the receipt log consume this
+      // Never suppressed: aftermathWrecks and the receipt log consume this
       // event. The mutation fields are additive so descriptor-less failures keep the exact
       // legacy payload shape.
       ...(mutation ? { mutatedToMissionId: mutation.missionId, mutationTag: mutation.tag } : {}),

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { applyFlightKeyEvent, flightMouseDownDescriptor, input, shouldNeutralizeFlightInput } from '../src/systems/input.js';
+import { applyFlightKeyEvent, input } from '../src/systems/input.js';
+import { flightMouseDownDescriptor } from '../src/core/inputCapture.js';
+import { shouldNeutralizeFlightInput } from '../src/data/inputCapturePredicates.js';
 import { createMasslineInputGrammar } from '../src/systems/masslineInputGrammar.js';
 
 class FakeEventTarget {

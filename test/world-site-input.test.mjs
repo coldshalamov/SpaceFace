@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { input, DEFAULTS, selectedWorldSiteTarget } from '../src/systems/input.js';
+import { input } from '../src/systems/input.js';
+import { DEFAULTS } from '../src/data/inputBindingLabels.js';
+import { selectedWorldSiteTarget } from '../src/core/inputCapture.js';
 import { mining } from '../src/systems/mining.js';
 import { cycleTarget } from '../src/ui/uiRoot.js';
 

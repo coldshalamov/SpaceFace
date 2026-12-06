@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 // rebindable, untouched profiles migrated once, custom maps preserved.
 
 import { createSimulation } from '../src/core/sim.js';
-import { domKeyEvent, input, resolveActionCodes, resolveActionLabel } from '../src/systems/input.js';
+import { domKeyEvent, input } from '../src/systems/input.js';
+import { resolveActionCodes, resolveActionLabel } from '../src/data/inputBindingLabels.js';
 import { createSwarmCallinsDirector } from '../src/systems/swarmCallins.js';
 import {
   contextActionAllowed,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
-import { fields } from '../src/systems/fields.js';
+import { fields, fieldBodyProfile } from '../src/systems/fields.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
 import { FIELD_FLAGS } from '../src/data/fields.js';
@@ -212,7 +212,7 @@ test('a released Orchard pod stays outside the gust through a native maximum-spo
       const liveField = fieldSystem.kernelList().find(field => field.id === ANVIL_ORCHARD_GUST_PROFILE.id);
       assert.ok(liveField, 'the saved phase registered the actual local gust before the native solve');
       return sampleFieldAcceleration(entity.pos, entity.vel, [liveField], state.simTime,
-        fieldSystem._profileFor(entity, state), { ax: 0, az: 0 });
+        fieldBodyProfile(entity, state), { ax: 0, az: 0 });
     }
 
     for (let tick = ANVIL_ORCHARD.openingSteps + 1; tick < gustEndTick; tick += 1) {

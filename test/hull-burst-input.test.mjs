@@ -12,7 +12,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
-import { DEFAULTS, PILOT_BINDINGS, input } from '../src/systems/input.js';
+import { input } from '../src/systems/input.js';
+import { DEFAULTS, PILOT_BINDINGS } from '../src/data/inputBindingLabels.js';
 import { GAMEPAD_DEFAULT_BINDINGS } from '../src/systems/gamepad.js';
 import { GAMEPAD_REBINDABLE, REBINDABLE } from '../src/ui/screens/settings.js';
 import { controlSections, gamepadControlRows } from '../src/ui/screens/help.js';

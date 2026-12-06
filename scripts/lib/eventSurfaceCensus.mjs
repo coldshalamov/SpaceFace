@@ -423,11 +423,9 @@ const PRESENTATION_RE = /^(src\/(ui|render|audio|presentation)\/|src\/main\.js$)
 const isPresentationPath = (rel) => PRESENTATION_RE.test(rel);
 
 // Harness code: drives its own in-process sim on its own bus — emits never
-// touch the lane boundary. src/balance/** and src/testing/** are dev harnesses;
-// haulerOriginSystem.js is a never-registered candidate module (dead code).
+// touch the lane boundary. src/balance/** and src/testing/** are dev harnesses.
 const HARNESS_RE = /^src\/(balance|testing)\//;
-const HARNESS_FILES = new Set(['src/careers/origins/haulerOriginSystem.js']);
-const isHarnessPath = (rel) => HARNESS_RE.test(rel) || HARNESS_FILES.has(rel);
+const isHarnessPath = (rel) => HARNESS_RE.test(rel);
 
 const presentationRanges = registeredPresentationRanges(resolve(ROOT, 'src/runtime/presentationRegistry.js'));
 
@@ -677,8 +675,7 @@ function emitMarkdown(path) {
   L.push('');
   L.push('Sim side defaults to the import closure of `src/runtime/laneSimulationService.js`, excluding');
   L.push('presentation paths (`src/ui/`, `src/render/`, `src/audio/`, `src/presentation/`,');
-  L.push('`src/main.js`) and harness paths (`src/balance/**`, `src/testing/**`,');
-  L.push('`src/careers/origins/haulerOriginSystem.js`). Registered presentation factories');
+  L.push('`src/main.js`) and harness paths (`src/balance/**`, `src/testing/**`). Registered presentation factories');
   L.push('are main-side according to the current manifest capability, even when node-safe.');
   L.push('Local event-parameter helpers are resolved by lexical binding. Main side = everything else.');
   L.push('');

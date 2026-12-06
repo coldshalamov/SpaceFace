@@ -12,7 +12,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { input, DEFAULTS } from '../src/systems/input.js';
+import { input } from '../src/systems/input.js';
+import { DEFAULTS } from '../src/data/inputBindingLabels.js';
 import { SLICES } from '../src/ui/contextWheel.js';
 import { applyMasslineFlightModifiers } from '../src/systems/flightV3.js';
 import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';

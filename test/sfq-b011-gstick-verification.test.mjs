@@ -36,7 +36,8 @@ import {
   recordDynamicFlightStick,
   resetDynamicFlightStick,
 } from '../src/systems/dynamicFlightStick.js';
-import { DEFAULTS, HOLD_TO_TOGGLE_ACTIONS, MOUSE_ACTION_LABELS } from '../src/systems/input.js';
+import { HOLD_TO_TOGGLE_ACTIONS } from '../src/systems/input.js';
+import { DEFAULTS, MOUSE_ACTION_LABELS } from '../src/data/inputBindingLabels.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 

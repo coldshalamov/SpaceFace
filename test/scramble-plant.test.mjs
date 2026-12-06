@@ -18,7 +18,7 @@ import {
 } from '../src/core/entity.js';
 import { spawnJettisonedCargoPod } from '../src/systems/lootShards.js';
 import {
-  scramblePlant,
+  scramblePlantOps,
   SCRAMBLE_PLANT_ACTIVE_EVENT,
   SCRAMBLE_HAIL_EVENT,
   SCRAMBLE_POD_GRABBED_EVENT,
@@ -31,6 +31,35 @@ import {
   SCRAMBLE_THIEF_DROP_LINE,
   SCRAMBLE_TUNING,
 } from '../src/systems/scramblePlant.js';
+
+// Test harness: production runs these ops as the traffic mixin; this wraps them in a minimal
+// lifecycle so the plant can be stepped without the whole traffic system.
+const scramblePlant = {
+  name: 'scramblePlant',
+  init(ctx) {
+    this.bus = ctx.bus;
+    this.state = ctx.state;
+    this.helpers = ctx.helpers;
+    this._initScramblePlant(ctx);
+  },
+  update(dt, state) {
+    this.state = state;
+    if (!state || (state.mode && state.mode !== 'flight')) return;
+    const player = (state.playerId != null && state.entities && state.entities.get)
+      ? state.entities.get(state.playerId)
+      : null;
+    const stations = state.stations || [];
+    if (state.entities && typeof state.entities.values === 'function') {
+      for (const e of state.entities.values()) {
+        this._reactScramblePlant(e, null, stations, state, player);
+      }
+    }
+  },
+  destroy() {
+    this._resetScramblePlant();
+  },
+  ...scramblePlantOps,
+};
 
 function makeBus() {
   const listeners = new Map();

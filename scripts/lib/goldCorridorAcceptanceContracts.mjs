@@ -116,7 +116,7 @@ export const SEMANTIC_OUTCOME_MAP = deepFreeze([
     module: 'src/careers/origins/',
     symbol: 'career:origin:offered | HUNTER_ORIGIN_EVENTS.* | PROSPECTOR_EVENTS.*',
     evidenceKind: 'event',
-    rawRef: 'src/careers/origins/haulerOriginSystem.js:176; hunterOrigin.js:169,222; prospectorOrigin.js:111',
+    rawRef: 'hunterOrigin.js:169,222; prospectorOrigin.js:111',
     confidence: 'verified',
     note: 'All three careers publish origin events; event NAMES differ per career (not one shared vocabulary).',
   },

@@ -43,7 +43,6 @@ import {
   haulerMissionId,
   readMarketTruth,
 } from '../src/careers/origins/haulerOriginOffers.js';
-import { createHaulerOriginSystem } from '../src/careers/origins/haulerOriginSystem.js';
 import {
   attachCreditAuthority,
   collectBusEvents,
@@ -365,104 +364,6 @@ check('mission_completed path skips double step payout', () => {
     i.event === 'economy:grantCredits' && String(i.payload.reason).startsWith('hauler_origin_step:')));
   assert.ok(!r.intents.some((i) =>
     i.event === 'economy:grantCredits' && String(i.payload.reason).includes('collateral_refund')));
-});
-
-// ── System integration (isolated init, not registered) ─────────────────────
-check('system reacts to dock:docked and career accept intents', () => {
-  const state = makeHaulerState({ simTime: 100, meta: { seed: 7 } });
-  const bus = makeBus();
-  attachCreditAuthority(bus, state);
-  const log = collectBusEvents(bus);
-  const sys = createHaulerOriginSystem();
-  sys.init({ state, bus, helpers: {} });
-
-  bus.emit('dock:docked', { stationId: 'station_helios' });
-  assert.ok(log.of('career:origin:offered').length >= 1);
-  const view = sys.getView();
-  assert.equal(view.status, 'offered');
-  assert.equal(view.nonBinding, true);
-
-  bus.emit('career:origin:accept', { careerId: HAULER_CAREER_ID, source: 'missionLog' });
-  assert.equal(sys.getView().status, 'active');
-  assert.equal(log.of('mission:offered').length, 0);
-
-  bus.emit('career:hauler:delivered', { stationId: 'station_coalition' });
-  assert.equal(sys.getView().status, 'offered');
-  assert.equal(sys.getView().stepIndex, 1);
-});
-
-check('system records priced market legs from economy:tradeCompleted, not ui:buy/ui:sell requests', () => {
-  const state = seedIronSpreadMarkets(makeHaulerState({ simTime: 0 }));
-  const bus = makeBus();
-  attachCreditAuthority(bus, state);
-  const sys = createHaulerOriginSystem();
-  sys.init({ state, bus, helpers: {} });
-
-  const fire = (result) => {
-    if (result && result.intents) for (const i of result.intents) bus.emit(i.event, i.payload);
-  };
-  fire(onFirstDock(state, 'station_helios', 0));
-  fire(acceptOrigin(state, 1));
-  fire(evaluateStepSignal(state, { kind: 'manual_delivery', stationId: 'station_coalition' }, 2));
-  fire(chooseHaulerStep(state, 'bonded_express', 3));
-  fire(acceptOrigin(state, 3));
-  fire(evaluateStepSignal(state, { kind: 'manual_delivery', stationId: 'station_ceres' }, 4));
-  fire(acceptOrigin(state, 5));
-
-  // ensureHaulerOriginState migrates+reattaches on every call — always re-read.
-  assert.equal(ensureHaulerOriginState(state).activeContract.stepId, 'market_spread');
-
-  // A bare trade request is not a receipt — it can still fail at the economy
-  // authority and it carries no unitPrice/total, so it must not record a leg.
-  state.player.dockedStationId = 'station_beltout';
-  bus.emit('ui:buy', { commodityId: 'cmdty_ore_iron', qty: 10, expectedTotal: 260 });
-  assert.equal(ensureHaulerOriginState(state).marketLegs.buy, null);
-
-  // The executed receipt carries the real ticket the spread check requires.
-  bus.emit('economy:tradeCompleted', {
-    stationId: 'station_beltout', commodityId: 'cmdty_ore_iron', side: 'buy',
-    qty: 10, unitAvg: 26, total: 260,
-  });
-  const buyLeg = ensureHaulerOriginState(state).marketLegs.buy;
-  assert.equal(buyLeg.unitPrice, 26);
-  assert.equal(buyLeg.total, 260);
-  assert.equal(buyLeg.stationId, 'station_beltout');
-
-  state.player.dockedStationId = 'station_ceres';
-  bus.emit('economy:tradeCompleted', {
-    stationId: 'station_ceres', commodityId: 'cmdty_ore_iron', side: 'sell',
-    qty: 10, unitAvg: 32, total: 320,
-  });
-  assert.equal(ensureHaulerOriginState(state).status, 'completed');
-});
-
-check('system newGame resets origin without touching other careers root peers', () => {
-  const state = makeHaulerState();
-  state.careers.origins = { hunter: { status: 'active' } }; // peer origin blob — must survive
-  const bus = makeBus();
-  const sys = createHaulerOriginSystem();
-  sys.init({ state, bus });
-  onFirstDock(state, 'station_helios', 0);
-  acceptOrigin(state, 1);
-  sys.newGame();
-  assert.equal(state.careers.origins.hauler.status, 'idle');
-  assert.equal(state.careers.origins.hunter.status, 'active');
-});
-
-check('save blob from system serialize migrates cleanly', () => {
-  const state = makeHaulerState({ meta: { seed: 3 } });
-  const bus = makeBus();
-  const sys = createHaulerOriginSystem();
-  sys.init({ state, bus });
-  bus.emit('dock:docked', { stationId: 'station_helios' });
-  sys.accept();
-  const blob = sys.serialize();
-  const state2 = makeHaulerState();
-  const sys2 = createHaulerOriginSystem();
-  sys2.init({ state: state2, bus: makeBus() });
-  sys2.applySave(blob);
-  assert.equal(sys2.getView().status, 'active');
-  assert.equal(sys2.getView().stepId, 'manifest_truth');
 });
 
 // ── Forbidden nondeterminism in candidate sources ──────────────────────────

@@ -5,7 +5,7 @@ import * as scoring from '../src/combat/masslineTargetScoring.js';
 const { rankMasslineIntent } = scoring;
 import { isAttachable, tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { createBus } from '../src/core/eventBus.js';
-import { flightKeyDownDescriptor } from '../src/systems/input.js';
+import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 import { masslineHud, resolveMasslineBracketRead } from '../src/ui/masslineHud.js';
 import { gamepadGlyphForAction, getPromptDevice, setPromptDevice } from '../src/ui/bindings.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';

@@ -507,7 +507,6 @@ export const fields = {
       entityOf: null,
     };
     this._membershipProfile = {};
-    this._bodyProfile ={ mass: 1, type: null, team: null, id: null, fieldResponseMult: 1, physicsMassScale: 1, boosting: false, hitchedTo: null, primed: false, materialCategory: null };
     this._inertOccupancy = new Set();
     this._inertTouched = new Set();
     this._coneCenter = { x: 0, z: 0 };
@@ -2203,11 +2202,6 @@ export const fields = {
 
   // ── force application (the ONE kernel → membrane) ────────────────────────────────────────────
 
-  _forceableBody(e) {
-    // Gating here spares wasted membrane writes and keeps the affected count honest.
-    return isForceableFieldBody(e);
-  },
-
   _collectFieldCandidates(field, state, out) {
     const envelope = (field.kind === FIELD_KINDS.SHEET || field.kind === FIELD_KINDS.LANE)
       ? Math.hypot(finite(field.radius, 0), finite(field.halfWidth, 0)) : finite(field.radius, 0);
@@ -2226,12 +2220,6 @@ export const fields = {
       },
     });
     return queryPhysicalBodies(state, field.center, envelope, this.helpers, out, opts);
-  },
-
-  _profileFor(e, state) {
-    const profile = fieldBodyProfile(e, state, this._bodyProfile);
-    profile.primed = this._isPrimedLight(e, state);
-    return profile;
   },
 
   _considerMassState(field, entity) {
@@ -2524,37 +2512,6 @@ export const fields = {
       return ambiguous;
     }
     const match = mf[0];
-    let row = this._evidenceRows.get(match);
-    if (!row) {
-      row = {
-        kind: 'field',
-        tick: 0,
-        provenance: { actorId: null, tag: `field_${match.kind}`, field: { id: null, ownerId: null, x: 0, z: 0, radius: 0 } },
-      };
-      this._evidenceRows.set(match, row);
-    }
-    const p = row.provenance, pf = p.field;
-    row.tick = state.tick;
-    p.actorId = match.ownerId;
-    pf.id = match.id; pf.ownerId = match.ownerId;
-    pf.x = match.center.x; pf.z = match.center.z; pf.radius = match.radius;
-    return row;
-  },
-
-  _fieldEvidence(entity, fields, state, profile) {
-    let match = null;
-    for (const f of fields) {
-      if (!(f.radius > 0) || !f.center
-        || !fieldContainsPoint(f, entity.pos.x, entity.pos.z)
-        || (profile && !fieldAffectsBody(f, profile))) continue;
-      if (match) {
-        const ambiguous = this._evidenceAmbiguous;
-        ambiguous.tick = state.tick;
-        return ambiguous;
-      }
-      match = f;
-    }
-    if (!match) return null;
     let row = this._evidenceRows.get(match);
     if (!row) {
       row = {

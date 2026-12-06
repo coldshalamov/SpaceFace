@@ -7,18 +7,10 @@ import {
   resolveActionCodes, resolveActionLabel, formatBindingCode, MOUSE_ACTION_LABELS, DEFAULTS,
 } from '../data/inputBindingLabels.js';
 import { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
-export { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
-// The binding tables and label resolver live in the data leaf so presentation prints key labels
-// without evaluating the simulation; re-exported here so the input system's many readers keep
-// their imports.
-export {
-  DEFAULT_BINDINGS, SCHEME_BINDINGS, PILOT_BINDINGS, VERB_BINDINGS, activeScheme,
-  resolveActionCodes, resolveActionLabel, formatBindingCode, MOUSE_ACTION_LABELS, DEFAULTS,
-} from '../data/inputBindingLabels.js';
 // The DOM/input capture seam lives in the core leaf so the presenting realm (simLaneMain's
 // title-thread capture, the HUD's line reads) never evaluates the input system. The reducer
 // below consumes the same leaf, so the lane wire contract and the live tick share one owner;
-// the capture symbols are re-exported here for the input system's many existing readers.
+// the input system imports what it needs from it.
 import {
   actionForCode,
   activePlayerLine,
@@ -33,19 +25,6 @@ import {
   modalInputActive,
   selectedWorldSiteTarget,
   viewportSize,
-} from '../core/inputCapture.js';
-export {
-  bindFlightPointerSurface,
-  captureDisplayedLineIdentity,
-  displayedPlayerLine,
-  eventCode,
-  flightKeyDownDescriptor,
-  flightKeyUpDescriptor,
-  flightMouseDownDescriptor,
-  modalInputActive,
-  selectedWorldSiteTarget,
-  setLaneModalActive,
-  setLaneViewport,
 } from '../core/inputCapture.js';
 // Input system: samples keyboard + mouse, projects the cursor to the world plane, and writes
 // state.input each tick. THREE control schemes, picked by settings.gameplay.controlScheme
@@ -106,7 +85,6 @@ import { isThrowArmPayload, releaseAssistMode } from './masslineThrow.js';
 import { resolveSteeringView } from './racingSteer.js';
 import { noteSwarmPilotAction, swarmPilotHasActed, swarmPilotIsActing } from './swarmSafety.js';
 import { FLIGHT_CORE_KEYS, isSwarmControls } from '../data/swarmControls.js';
-export { isThrowArmPayload } from './masslineThrow.js';
 import { contextActionAllowed, contextStockBindings } from '../data/inputContexts.js';
 import { armedOrdnanceCounts } from '../data/arsenalPresentation.js';
 import {

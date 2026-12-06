@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { flightV3 } from '../src/systems/flightV3.js';
-import { fields } from '../src/systems/fields.js';
+import { fields, fieldBodyProfile } from '../src/systems/fields.js';
 import { planetRuntime } from '../src/systems/planetRuntime.js';
 import { traffic } from '../src/systems/traffic.js';
 import { world } from '../src/systems/world.js';
@@ -57,7 +57,7 @@ function canonicalPull(fieldsSys) {
   return fieldsSys.kernelList().find(field => field.id === `${PLANET_SITE.id}_pull`);
 }
 function forceReceipt(fieldsSys, entity, state, list = fieldsSys.kernelList()) {
-  const profile = fieldsSys._profileFor(entity, state);
+  const profile = fieldBodyProfile(entity, state);
   return sampleFieldAcceleration(entity.pos, entity.vel, list, state.simTime, profile, { ax: 0, az: 0 });
 }
 

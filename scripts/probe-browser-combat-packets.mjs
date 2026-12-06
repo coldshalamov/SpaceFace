@@ -710,7 +710,7 @@ async function exerciseFireLatency(page) {
 async function exerciseLine(page) {
   await page.evaluate(async () => {
     window.__SF_LANE_FORCE__?.({ holdRepliesMs: 0 });
-    const { flightKeyDownDescriptor } = await import('/src/systems/input.js');
+    const { flightKeyDownDescriptor } = await import('/src/core/inputCapture.js');
     window.__sfRuntimeDisplayedTarget = () => {
       const descriptor = flightKeyDownDescriptor(window.SF.state, { code: 'KeyF' });
       const preview = descriptor.tetherPreview;

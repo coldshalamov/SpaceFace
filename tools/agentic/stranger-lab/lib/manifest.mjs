@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listJourneys } from './journeys.mjs';
 import { listPersonas } from './personas.mjs';
-import { DEFAULTS } from '../../../../src/systems/input.js';
+import { DEFAULTS } from '../../../../src/data/inputBindingLabels.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../../..');

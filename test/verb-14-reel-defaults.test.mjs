@@ -11,7 +11,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
-import { DEFAULTS, PILOT_BINDINGS, formatBindingCode, resolveActionCodes, input } from '../src/systems/input.js';
+import { input } from '../src/systems/input.js';
+import { DEFAULTS, PILOT_BINDINGS, formatBindingCode, resolveActionCodes } from '../src/data/inputBindingLabels.js';
 import { BINDINGS as UI_BINDINGS } from '../src/ui/bindings.js';
 import { REBINDABLE, REBIND_LABELS } from '../src/ui/screens/settings.js';
 import { controlSections } from '../src/ui/screens/help.js';

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { onboarding } from '../src/systems/onboarding.js';
-import { resolveActionLabel } from '../src/systems/input.js';
+import { resolveActionLabel } from '../src/data/inputBindingLabels.js';
 
 // TEACH-04 — fitting the transverse snare head speaks its deploy verb once, naming the
 // player's live bound latch key. The head is inert until it is asked to lay the line,

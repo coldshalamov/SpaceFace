@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
-import { fields } from '../src/systems/fields.js';
+import { fields, fieldBodyProfile } from '../src/systems/fields.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
 import { FIELD_FLAGS } from '../src/data/fields.js';
@@ -184,7 +184,7 @@ for (const scenario of [
     assert.equal(native.records.get(pod.id).body.isDynamic(), true);
     assert.ok(physicsFacade.readOrchardPodReady(pod, state));
     const initialPull = sampleFieldAcceleration(pod.pos,pod.vel,[planetWell],state.simTime,
-      fieldSystem._profileFor(pod,state),{ax:0,az:0});
+      fieldBodyProfile(pod,state),{ax:0,az:0});
     assert.ok(Math.hypot(initialPull.ax,initialPull.az)>1, 'released pod is exposed to real canonical pull');
 
     ensureCombatState(state);
@@ -219,7 +219,7 @@ for (const scenario of [
       const liveField = fieldSystem.kernelList().find(field => field.id === ANVIL_ORCHARD_GUST_PROFILE.id);
       assert.ok(liveField, 'the saved phase registered the actual local gust before the native solve');
       return sampleFieldAcceleration(entity.pos, entity.vel, [liveField], state.simTime,
-        fieldSystem._profileFor(entity, state), { ax: 0, az: 0 });
+        fieldBodyProfile(entity, state), { ax: 0, az: 0 });
     }
 
     for (let tick = state.tick + 1; tick < gustEndTick; tick += 1) {

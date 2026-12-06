@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 
 import { settingsScreen, REBINDABLE } from '../src/ui/screens/settings.js';
 import { setGamepadCaptureHandler, getGamepadCaptureHandler } from '../src/ui/bindings.js';
-import { DEFAULTS as INPUT_DEFAULTS } from '../src/systems/input.js';
+import { DEFAULTS as INPUT_DEFAULTS } from '../src/data/inputBindingLabels.js';
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 

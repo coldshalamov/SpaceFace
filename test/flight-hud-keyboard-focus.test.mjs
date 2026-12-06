@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createUiInput } from '../src/ui/input.js';
 import { flightHudFocusShortcut, voiceDismissBindingMatches } from '../src/ui/bindings.js';
-import { DEFAULTS } from '../src/systems/input.js';
+import { DEFAULTS } from '../src/data/inputBindingLabels.js';
 
 class Target {
   constructor() { this.listeners = new Map(); }

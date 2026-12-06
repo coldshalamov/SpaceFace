@@ -345,7 +345,8 @@ function makeFakePad(id = 'modality-harness-pad') {
 // One install is needed before the modules load so they see a browser-shaped global.
 installDom();
 const { createGameState } = await import('../src/core/gameState.js');
-const { input, DEFAULTS } = await import('../src/systems/input.js');
+const { input } = await import('../src/systems/input.js');
+const { DEFAULTS } = await import('../src/data/inputBindingLabels.js');
 const { autoTargetAssist } = await import('../src/systems/autoTargetAssist.js');
 const { save } = await import('../src/save/saveSystem.js');
 

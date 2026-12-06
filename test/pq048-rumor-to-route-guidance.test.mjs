@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { frontierRumorOffer, TETHYS_BLACK_MARKET_DISCOVERY } from '../src/data/frontierRumors.js';
-import { DEFAULTS as INPUT_DEFAULTS } from '../src/systems/input.js';
+import { DEFAULTS as INPUT_DEFAULTS } from '../src/data/inputBindingLabels.js';
 import { BINDINGS } from '../src/ui/bindings.js';
 import { MAP_FOCUS } from '../src/ui/mapAuthority.js';
 import {

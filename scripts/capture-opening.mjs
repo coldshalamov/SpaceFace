@@ -373,7 +373,7 @@ async function aimAt(screen) {
 
 async function tetherCode() {
   return page.evaluate(async () => {
-    const { resolveActionCodes } = await import('/src/systems/input.js');
+    const { resolveActionCodes } = await import('/src/data/inputBindingLabels.js');
     const codes = resolveActionCodes(window.SF.state, 'tether') || [];
     return codes.find((c) => !/^mouse/i.test(c)) || codes[0] || 'Space';
   }).catch(() => 'Space');

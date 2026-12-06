@@ -12,7 +12,7 @@ import { staticVerbSentence } from '../src/data/arsenalWords.js';
 import { RAIL_SLOTS, SUPPORT_SLOTS } from '../src/ui/powerRail.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
 import { resolveImpulseChargeCapacity } from '../src/systems/impulseCharges.js';
-import { DEFAULTS } from '../src/systems/input.js';
+import { DEFAULTS } from '../src/data/inputBindingLabels.js';
 import { findAll } from './helpers/fake-dom.mjs';
 import { installDom } from './helpers/mini-dom.mjs';
 

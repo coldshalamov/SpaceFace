@@ -8,7 +8,7 @@ import { IMPULSE_CHARGES } from '../src/data/impulseCharges.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { onboarding } from '../src/systems/onboarding.js';
-import { resolveActionLabel } from '../src/systems/input.js';
+import { resolveActionLabel } from '../src/data/inputBindingLabels.js';
 
 const TRAP = 'mod_repulsion_trap_s';
 

@@ -19,7 +19,7 @@ import {
   SWARM_FLIGHT_ACTIONS,
   swarmFlightActionAllowed,
 } from '../src/data/swarmControls.js';
-import { resolveActionCodes, resolveActionLabel } from '../src/systems/input.js';
+import { resolveActionCodes, resolveActionLabel } from '../src/data/inputBindingLabels.js';
 import { openGalaxyMap } from '../src/ui/mapAuthority.js';
 import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
 

@@ -11,7 +11,9 @@ import * as hud from '../src/ui/hud.js';
 import { glyphSvg } from '../src/ui/glyphs.js';
 import { createBus } from '../src/core/eventBus.js';
 import { POWER_SLOT } from '../src/ui/powerRail.js';
-import { domKeyEvent, flightKeyDownDescriptor, isUiCommandTarget } from '../src/systems/input.js';
+import { domKeyEvent } from '../src/systems/input.js';
+import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
+import { isUiCommandTarget } from '../src/data/inputCapturePredicates.js';
 import { installSimCommandSink } from '../src/core/simLaneCommands.js';
 
 test('destroying the HUD releases its event-bus subscriptions', () => {

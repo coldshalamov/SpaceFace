@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { PILOT_BINDINGS } from '../src/systems/input.js';
+import { PILOT_BINDINGS } from '../src/data/inputBindingLabels.js';
 import { GAMEPAD_DEFAULT_BINDINGS } from '../src/systems/gamepad.js';
 import { controlPrompt, CONTROL_PROMPTS } from '../src/ui/controlPrompts.js';
 import { promptLabel } from '../src/ui/bindings.js';

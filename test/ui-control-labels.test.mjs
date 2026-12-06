@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {
-  input,
-  resolveActionCodes,
-  resolveActionLabel,
-  shouldNeutralizeFlightInput,
-  TAUGHT_FLIGHT_ACTIONS,
-} from '../src/systems/input.js';
+import { input, TAUGHT_FLIGHT_ACTIONS } from '../src/systems/input.js';
+import { resolveActionCodes, resolveActionLabel } from '../src/data/inputBindingLabels.js';
+import { shouldNeutralizeFlightInput } from '../src/data/inputCapturePredicates.js';
 import { BINDINGS } from '../src/ui/bindings.js';
 import { resolveDrillControlMap } from '../src/ui/screens/drill.js';
 import { controlPrompt, setPromptScheme } from '../src/ui/controlPrompts.js';

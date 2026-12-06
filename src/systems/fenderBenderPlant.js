@@ -409,33 +409,3 @@ export const fenderBenderPlantOps = {
     return false;
   },
 };
-
-/** Standalone system implementation for testing or modular lifecycle registration. */
-export const fenderBenderPlant = {
-  id: 'fenderBenderPlant',
-  name: 'fenderBenderPlant',
-
-  init(ctx) {
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers;
-    this._fenderBenderPlantMemory = new Map();
-    this._initFenderBenderPlant(ctx);
-  },
-
-  ...fenderBenderPlantOps,
-
-  update(dt, state) {
-    if (!state || state.mode !== 'flight') return;
-    const player = state.playerId ? state.entities?.get?.(state.playerId) : null;
-    for (const [id, row] of this._fenderBenderPlantMemory) {
-      if (!row || !row.reactionState) continue;
-      const entity = state.entities?.get?.(id);
-      if (!entity || entity.alive === false) {
-        row.reactionState = null;
-        continue;
-      }
-      this._reactFenderBenderPlant(entity, null, null, state, player);
-    }
-  },
-};

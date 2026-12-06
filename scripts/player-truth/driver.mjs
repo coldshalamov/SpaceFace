@@ -307,7 +307,7 @@ async function holdPublicKeys(page, codes, seconds, until = null) {
 async function resolveBoostCode(page) {
   try {
     const code = await page.evaluate(async () => {
-      const { resolveActionCodes } = await import('../../src/systems/input.js');
+      const { resolveActionCodes } = await import('../../src/data/inputBindingLabels.js');
       return resolveActionCodes(window.SF.state, 'boost')[0] || null;
     });
     return typeof code === 'string' && code ? code : 'ShiftLeft';
@@ -609,7 +609,7 @@ async function releaseFightMassline(page) {
   if (await page.evaluate(readAttachedMassline)) {
     if (await page.evaluate(readCombatPhaseEnded)) return false;
     const cutCode = await page.evaluate(async () => {
-      const { resolveActionCodes } = await import('../../src/systems/input.js');
+      const { resolveActionCodes } = await import('../../src/data/inputBindingLabels.js');
       return resolveActionCodes(window.SF.state, 'tether')[0] || null;
     });
     if (!cutCode) return false;
@@ -639,7 +639,7 @@ async function searchFightBeat(page, tg, beat, minimumSearchS = 0) {
   let reachable = null;
   if (Number.isFinite(tg?.radarRel)) {
     const boostCode = await page.evaluate(async () => {
-      const { resolveActionCodes } = await import('../../src/systems/input.js');
+      const { resolveActionCodes } = await import('../../src/data/inputBindingLabels.js');
       return resolveActionCodes(window.SF.state, 'boost')[0] || null;
     });
     const held = new Set();

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { DEFAULTS } from '../src/systems/input.js';
+import { DEFAULTS } from '../src/data/inputBindingLabels.js';
 import { GAMEPAD_DEFAULT_BINDINGS } from '../src/systems/gamepad.js';
 import {
   GAMEPAD_REBIND_LABELS,

@@ -10,7 +10,7 @@ async function loadAdapter(path, replacements) {
   return import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 }
 const promptModule = await loadAdapter('../src/ui/ceresNinthMouthPrompt.js', [
-  ["import { resolveActionLabel } from '../systems/input.js';", "const resolveActionLabel=()=>'';"],
+  ["import { resolveActionLabel } from '../data/inputBindingLabels.js';", "const resolveActionLabel=()=>'';"],
   ["import { getPromptDevice, gamepadGlyphForAction } from './bindings.js';", "const getPromptDevice=()=> 'touch', gamepadGlyphForAction=()=>'';"],
 [
   "import { getPromptDeck } from './promptDeck.js';",

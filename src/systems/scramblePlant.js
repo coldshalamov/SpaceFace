@@ -678,34 +678,3 @@ export const scramblePlantOps = {
     return false;
   },
 };
-
-/**
- * Standalone wrapper for tests and modular lifecycle; production wiring is the
- * scramblePlantOps mixin inside traffic (single intent writer).
- */
-export const scramblePlant = {
-  name: 'scramblePlant',
-  init(ctx) {
-    this.bus = ctx.bus;
-    this.state = ctx.state;
-    this.helpers = ctx.helpers;
-    this._initScramblePlant(ctx);
-  },
-  update(dt, state) {
-    this.state = state;
-    if (!state || (state.mode && state.mode !== 'flight')) return;
-    const player = (state.playerId != null && state.entities && state.entities.get)
-      ? state.entities.get(state.playerId)
-      : null;
-    const stations = state.stations || [];
-    if (state.entities && typeof state.entities.values === 'function') {
-      for (const e of state.entities.values()) {
-        this._reactScramblePlant(e, null, stations, state, player);
-      }
-    }
-  },
-  destroy() {
-    this._resetScramblePlant();
-  },
-  ...scramblePlantOps,
-};

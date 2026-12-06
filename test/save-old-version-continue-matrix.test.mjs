@@ -8,7 +8,7 @@ import { cargo } from '../src/systems/cargo.js';
 import { combat } from '../src/systems/combat.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { flightV3 } from '../src/systems/flightV3.js';
-import { isThrowArmPayload } from '../src/systems/input.js';
+import { isThrowArmPayload } from '../src/systems/masslineThrow.js';
 import { save, preflightSaveImport } from '../src/save/saveSystem.js';
 import { encodeSavePayloadFinal, restorePrepareSaveJsonAsync } from '../src/save/saveWorker.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';

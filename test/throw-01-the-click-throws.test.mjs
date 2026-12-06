@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
-import { input, domPointerMoveEvent, flightKeyDownDescriptor } from '../src/systems/input.js';
+import { input, domPointerMoveEvent } from '../src/systems/input.js';
+import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
 
 const DT = 1 / 60;

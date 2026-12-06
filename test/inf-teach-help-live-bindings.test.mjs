@@ -19,12 +19,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
-import {
-  DEFAULTS,
-  formatBindingCode,
-  resolveActionCodes,
-  resolveActionLabel,
-} from '../src/systems/input.js';
+import { DEFAULTS, formatBindingCode, resolveActionCodes, resolveActionLabel } from '../src/data/inputBindingLabels.js';
 import { controlSections } from '../src/ui/screens/help.js';
 import { REBIND_LABELS, REBINDABLE } from '../src/ui/screens/settings.js';
 import { BEATS } from '../src/systems/onboarding.js';
