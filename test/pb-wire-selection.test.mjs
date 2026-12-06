@@ -26,7 +26,6 @@ import { resolveWaypointPresentationPosition } from '../src/ui/navigationWaypoin
 import { captureEntitySelection, resolveEntitySelection } from '../src/ui/sim/stableSelection.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { resolveGateApproachTarget } from '../src/render/cameraDirector.js';
-import { predictNextSector } from '../src/render/sectorPredict.js';
 import { save } from '../src/save/saveSystem.js';
 
 const SEED = 4242;
@@ -271,15 +270,9 @@ test('PB-285: a re-materialized gate keeps the armed burn, the throw aim and the
   const approach = resolveGateApproachTarget(state, player);
   assert.ok(approach, 'the armed gate still resolves');
   assert.equal(approach.gate.id, 12);
-
-  // And sector warming still predicts the armed destination through the stamp.
-  const prediction = predictNextSector(state);
-  assert.ok(prediction, 'a prediction survives the swap');
-  assert.equal(prediction.sectorId, 'sector_b');
-  assert.equal(prediction.source, 'autopilot-gate');
 });
 
-test('PB-285: a mid-burn recycle closes the throw, the approach read and the warm', () => {
+test('PB-285: a mid-burn recycle closes the throw and the approach read', () => {
   const state = boot();
   state.world.currentSectorId = 'sector_a';
   const player = state.entities.get(0);
@@ -307,9 +300,8 @@ test('PB-285: a mid-burn recycle closes the throw, the approach read and the war
   assert.equal(aim.targetId, null);
   assert.deepEqual({ x: aim.target.pos.x, z: aim.target.pos.z }, { x: 300, z: 0 });
 
-  // The approach read and the warm prediction close the same way — never onto the recycler.
+  // The approach read closes the same way — never onto the recycler.
   assert.equal(resolveGateApproachTarget(state, player), null);
-  assert.equal(predictNextSector(state), null);
 });
 
 test('PB-285 REV: a seeded throw re-proves its stamped bind every tick, then chases the fix', () => {
@@ -560,10 +552,6 @@ test('PB-285: the live route consumes the model — draw reconciles, every commi
   const camSrc = readFileSync(join(ROOT, 'src/render/cameraDirector.js'), 'utf8');
   assert.ok(camSrc.includes('resolveEntitySelection(state, autopilot.stable)'),
     'the gate-approach instrument reads the stamped autopilot bind');
-  const predictSrc = readFileSync(join(ROOT, 'src/render/sectorPredict.js'), 'utf8');
-  assert.ok(predictSrc.includes('resolveEntitySelection(state, autopilot.stable)') &&
-    predictSrc.includes('resolveEntitySelection(state, waypoint.stable)'),
-    'the sector warmer reads both stamped binds');
   const scanSrc = readFileSync(join(ROOT, 'src/systems/scanner.js'), 'utf8');
   assert.ok(scanSrc.includes('entityStable') && scanSrc.includes('recordEntity('),
     'signal records stamp at write and validate at emit — no stale id rides out');

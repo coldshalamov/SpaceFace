@@ -106,7 +106,7 @@ test('cheap reads do not call getReport; post reports absent/failed telemetry ho
  assert.equal(charonCameraPageOperation('post').post.effectiveSceneScale,.5);assert.equal(calls,1);
  window.__THREE_GAME_DIAGNOSTICS__.getReport=()=>{throw Error('telemetry broken');};
  assert.match(charonCameraPageOperation('post').error,/telemetry broken/);
- delete window.__THREE_GAME_DIAGNOSTICS__;assert.deepEqual(charonCameraPageOperation('post'),{boundaryFailures:null,boundaryFailureError:null,available:false,error:null,post:null});
+ delete window.__THREE_GAME_DIAGNOSTICS__;assert.deepEqual(charonCameraPageOperation('post'),{available:false,error:null,post:null});
  }finally{delete globalThis.window;}
 });
 test('post telemetry deadline prevents subsequent screenshot dispatch',async()=>{
@@ -161,20 +161,16 @@ test('software observation distinguishes hidden prepared boundary from absent me
  try {const {state}=stateFixture();const e=state.entityList[0];delete e.mesh;
  const record={state:'preparing',active:true,generation:8,boundary:{visible:false,userData:{authoredAssetState:'loading'}}};
  const world=window.SF.registry.get('world');
- const owner={_sectorBoundaryPreparations:{get:id=>id===e.id?record:null},_reconcileIter:{},_reconcileEpoch:5,
- _firstFlightDeferredHold:true,_postOpeningPipelineAdmissionReleased:false,_authoredSectorPrewarmPendingId:'sector_charon_expanse'};
+ const owner={_reconcileIter:{},_reconcileEpoch:5,
+ _firstFlightDeferredHold:true,_postOpeningPipelineAdmissionReleased:false};
  window.SF.registry.get=name=>name==='render'?owner:world;
  state.render.softwareRenderer=true;state.render.activityFrame={complete:true,renderGlassIds:new Set([e.id]),renderRunwayIds:[]};
  state.render.firstFlightDeferredHoldUntil=20;state.simTime=2.5;
  let r=charonCameraPageOperation('read');
  assert.equal(r.transition.pending,false);assert.equal(r.transition.reconcileActive,true);
  assert.equal(r.transition.deferredHoldUntil,20);assert.equal(r.transition.simTime,2.5);
- assert.equal(r.subjects[0].meshPresent,false);assert.equal(r.subjects[0].boundaryPreparation.assetState,'loading');
- assert.equal(r.subjects[0].boundaryPreparation.visible,false);assert.equal(r.subjects[0].inActivityGlass,true);
+ assert.equal(r.subjects[0].meshPresent,false);assert.equal(r.subjects[0].inActivityGlass,true);
  assert.equal(r.subjects[0].inActivityRunway,false);assert.equal(r.ready,false);
- record.error=new Error('decode failed');assert.equal(charonCameraPageOperation('read').subjects[0].boundaryPreparation.error,'decode failed');
- state.render.sectorBoundaryPrewarm={failures:()=>[{id:e.id,state:'disposed',error:'prior failure'}]};
- assert.equal(charonCameraPageOperation('post').boundaryFailures[0].error,'prior failure');
  }finally{delete globalThis.window;}
 });
 
@@ -221,10 +217,9 @@ test('nonadvancing presentation never manufactures the second view, even in long
 test('owner phase and queue observations are bounded raw snapshots without publishing',()=>{
  try {const {state}=stateFixture();const world=window.SF.registry.get('world');
  const timings={decodeMs:12,composeMs:Infinity,secret:'not copied'};
- const boundary={visible:false,userData:{authoredAssetState:'loading',authoredPreparePhase:'awaiting-publication',__admissionPhaseTimings:timings}};
  const jobs=Array.from({length:200},(_,i)=>({sequence:i,entityId:1,slot:'hull',key:'x'.repeat(500),status:i===100?'running':'ready',startedAtMs:10,endedAtMs:i===100?null:20,phases:timings,assetUrls:['not copied']}));
  const diagnostics={activeJobs:1,activeAdmissionSlots:1,jobs,partLoads:jobs};
- const owner={scene:{userData:{authoredUpgradeDiagnostics:diagnostics}},_sectorBoundaryPreparations:{get:id=>id===1?{boundary,state:'preparing'}:null}};
+ const owner={scene:{userData:{authoredUpgradeDiagnostics:diagnostics}}};
  window.SF.registry.get=name=>name==='render'?owner:world;
  const before=JSON.stringify(diagnostics),r=charonCameraPageOperation('read');
  assert.equal(r.authoredQueue.partLoads[0].slot,'hull');
@@ -233,9 +228,7 @@ test('owner phase and queue observations are bounded raw snapshots without publi
  assert.equal(r.authoredQueue.jobs[0].key.length,240);assert.equal(r.authoredQueue.jobRecordCount,200);
  assert.equal(r.authoredQueue.jobs[0].assetUrls,undefined);assert.equal(r.authoredQueue.jobs[0].phases.secret,undefined);
  assert.equal(r.authoredQueue.jobs[0].phases.composeMs,null);
- assert.equal(r.subjects[0].boundaryPreparation.preparePhase,'awaiting-publication');
- assert.equal(r.subjects[0].boundaryPreparation.phaseTimings.decodeMs,12);
- assert.equal(boundary.visible,false);assert.equal(JSON.stringify(diagnostics),before);
+ assert.equal(JSON.stringify(diagnostics),before);
  delete owner.scene;assert.equal(charonCameraPageOperation('read').authoredQueue,null);
  }finally{delete globalThis.window;}
 });

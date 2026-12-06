@@ -71,16 +71,6 @@ export function charonCameraPageOperation(action) {
       cacheStatus:short(row.cacheStatus),startedAtMs:finite(row.startedAtMs),
       endedAtMs:finite(row.endedAtMs),durationMs:finite(row.durationMs)})),
   } : null;
-  const boundary = id => {
-    const record = owner?._sectorBoundaryPreparations?.get?.(id);
-    if (!record) return null;
-    return {state:record.state??null,active:bool(record.active),generation:finite(record.generation),
-      preparePhase:short(record.boundary?.userData?.authoredPreparePhase),
-      phaseTimings:phaseTimings(record.boundary?.userData?.__admissionPhaseTimings),
-      rootPresent:!!record.boundary,assetState:record.boundary?.userData?.authoredAssetState??null,
-      visible:bool(record.boundary?.visible),error:record.error?String(record.error.message||record.error).slice(0,1000):null,
-      abortReason:record.abortReason??null,cleanupBlocked:record.cleanupBlocked===true};
-  };
   let admissionLane=null,admissionLaneError=null;
   try {
     const lane=render.sampleOpeningCookLane?.();
@@ -113,7 +103,6 @@ export function charonCameraPageOperation(action) {
     postOpeningPipelineReleased:bool(owner?._postOpeningPipelineAdmissionReleased),
     firstPlayableFrameAt:finite(render.firstPlayableFrameAt),
     activityFrameComplete:bool(activity?.complete),
-    authoredSectorPrewarmPendingId:owner?._authoredSectorPrewarmPendingId??null,
     lastPresentDtMs:finite(render.lastPresentDtMs),
     evidenceScope:'Raw owner state only; membership and holds do not alone prove owed-mesh eligibility.',
   };
@@ -121,11 +110,8 @@ export function charonCameraPageOperation(action) {
     let post=null,error=null;
     try { post=window.__THREE_GAME_DIAGNOSTICS__?.getReport?.()?.post??null; }
     catch (e) { error=String(e?.message||e).slice(0,1000); }
-    let boundaryFailures=null,boundaryFailureError=null;
-    try {boundaryFailures=render.sectorBoundaryPrewarm?.failures?.()??null;}
-    catch(e){boundaryFailureError=String(e?.message||e).slice(0,1000);}
     const finite=v=>Number.isFinite(v)?v:null;
-    return {boundaryFailures,boundaryFailureError,available:!!post,error,post:post?{
+    return {available:!!post,error,post:post?{
       activePath:post.activePath??null,effectiveSceneScale:finite(post.effectiveSceneScale),
       drawingBufferWidth:finite(post.drawingBufferWidth),drawingBufferHeight:finite(post.drawingBufferHeight),
       contentWidth:finite(post.bloom?.contentWidth),contentHeight:finite(post.bloom?.contentHeight),
@@ -239,7 +225,6 @@ export function charonCameraPageOperation(action) {
     buildRetryAtSim:finite(e._meshBuildRetryAtSim),buildRetryAtWallMs:finite(e._meshBuildRetryAtWallMs),
     presentationTier:e.activity?.presentationTier??null,presentationAdmission:e.presentationAdmission??null,
     inActivityGlass:member(activity?.renderGlassIds,e.id),inActivityRunway:member(activity?.renderRunwayIds,e.id),
-    boundaryPreparation:boundary(e.id),
     inFirstFlight:render.liveSectorFirstFlightIds?.has?.(e.id)??null}: {subject:names[i],missing:true});
   return {sectorId:s.world?.currentSectorId,mode:s.mode,transition,authoredQueue,admissionLane,admissionLaneError,tick:s.tick,presentCount:s.render?.presentCount??null,
     gpu:s.render?.gpu?{...s.render.gpu}:null,softwareRenderer:s.render?.softwareRenderer??null,dynResScale:Number.isFinite(s.render?.dynResScale)?s.render.dynResScale:null,

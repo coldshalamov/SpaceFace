@@ -1,7 +1,7 @@
 // The two Foundry Taps have the same static package. Their previous draw may
 // cover detached preparation, but each new boundary still owes its own draw.
 import { openingPreparedLeafKey } from './runtime/openingAdmissionPlanning.js';
-import { authoredBoundaryPreparationSignature } from './runtime/sectorBoundaryLifecycle.js';
+import { authoredBoundaryPreparationSignature } from './runtime/residencyAdmissionQueries.js';
 import { currentResidencyContextGeneration, geometryGpuResident } from './residencyManager.js';
 import { detachPackageGeometry, detachedGeometryUploadPending, isPackageTextureDetached } from './packageCpuDetach.js';
 import { materialTextureFault } from './textureReadiness.js';

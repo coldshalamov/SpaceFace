@@ -8,32 +8,6 @@ import { createSectorArchetypeBank, wireSectorLoaderTriggers } from './sectorArc
 import { releaseStaticBatchGeometryForObject, retainStaticBatchGeometryForObject, staticBatchGeometryCacheStats } from './staticBatchGeometryCache.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { createShadowDepthStageMethods } from './runtime/shadowDepthStage.js';
-import {
-  clearEntityMeshReference,
-  authoredBoundaryPreparationSignature,
-  createSectorBoundaryGenerationManager,
-  publishPreparedSectorBoundary,
-  disposePreparedSectorBoundary,
-} from './runtime/sectorBoundaryLifecycle.js';
-import {
-  entitySectorId,
-  SECTOR_BOUNDARY_PREPARATION_STATE,
-  isLiveSectorBoundaryRecordCurrent,
-  pruneSettledSectorBoundaryRecords,
-  reconcileSettledSectorBoundaryRecords,
-  settleSectorBoundaryRecordSnapshot,
-  snapshotSectorPrewarmPopulation,
-  failClosedSectorPrewarm,
-  sectorPrewarmGenerationEnvelopeMatches,
-  promoteSectorPrewarmAbortQuarantine,
-  promoteSectorPrewarmGenerationInvalidation,
-  createSectorPrewarmCertification,
-  sectorPrewarmCertificationIsCurrent,
-  settleSectorPrewarmPopulationFixpoint,
-  publishSectorBoundaryRecordSnapshot,
-  validateSectorPrewarmPopulationCoverage,
-  settleLiveSectorBoundaryAdmissions,
-} from './runtime/sectorPrewarmPopulation.js';
 import { arenaFloorShadowY, createContactShadowSelection, selectContactShadowsOnReceivers } from './contactShadowReceivers.js';
 import { createFloorMarksSystem } from './floorMarks.js';
 import { isPhysicalMachinery, bindMachineryPresentation, machineryPresentationPlace, machineryRequestedPresentation, invalidateMachineryPresentation } from '../core/machineryPresentation.js';
@@ -122,20 +96,18 @@ import {
   renderAdmissionEnv,
   renderResidencyRadius,
   scanEnvPlayer,
-  sectorPrewarmPopulationNeedsSynchronousRefresh,
   survivalRunHoldsArena,
   swarmFirstPictureLiftEnabled,
   _landmarkKeepOptsFor,
   _landmarkKeepOptsForScan,
-  entityHasOwnSectorPrewarmPlan,
   entityIsOnReadableGlassScan,
   dormantRockOnLiveCamera,
+  clearEntityMeshReference,
+  authoredBoundaryPreparationSignature,
 } from './runtime/residencyAdmissionQueries.js';
 export {
-  entityHasOwnSectorPrewarmPlan,
   holdFirstFlightStreaming,
   makeHoldExemptMeshBuildEvaluator,
-  sectorPrewarmPopulationNeedsSynchronousRefresh,
 };
 import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
 import { installShaderLinkReporter, rebindShaderLinkReporter } from './shaderLinkReporter.js';
@@ -4383,7 +4355,7 @@ function* holdExemptDegradeWalk(owner, state, evaluator) {
     owner._meshes,
     owner._meshBuildQueuedIds,
     owner._meshBuildQueue,
-    (entity) => !owner._sectorBoundaryPreparations?.has(entity.id) && evaluator(entity),
+    evaluator,
     null, null, null);
   yield* kickDecodeRunwayAssetsSteps(owner, merged);
   owner._holdExemptRepartition = true;
@@ -4426,7 +4398,7 @@ function driveHoldExemptDegrade(owner, state, sliceMs) {
           owner._meshes,
           owner._meshBuildQueuedIds,
           owner._meshBuildQueue,
-          (entity) => !owner._sectorBoundaryPreparations?.has(entity.id) && evaluator(entity),
+          evaluator,
           null, null);
         for (;;) { if (kickDecodeRunwayAssetsSteps(owner, entities).next().done) break; }
         owner._holdExemptRepartition = true;
@@ -4684,8 +4656,7 @@ function enqueueHoldExemptMeshBuildsSliced(owner, sliceMs) {
           // The evaluator is read live off the owner so the row-boundary
           // refresh below can re-mint it mid-commit — a suspended commit
           // otherwise grades late rows on a frozen glass snapshot.
-          (entity) => !owner._sectorBoundaryPreparations?.has(entity.id)
-            && owner._holdExemptCommitExempt(entity),
+          (entity) => owner._holdExemptCommitExempt(entity),
           null,
           null,
           () => {
@@ -5849,9 +5820,6 @@ function* kickDecodeRunwayAssetsSteps(owner, entities) {
     const bd0 = owner._meshes && entity ? owner._meshes.get(entity.id) : null;
     if (!meshNeedsAuthoredDecode(owner, entity, bd0)) return false;
     if (pending.has(entity.id)) return false;
-    // A prep-pinned entity decodes through its own boundary record's lane — a runway
-    // start here just joins the same task while burning one of the two pick slots.
-    if (owner._sectorBoundaryPreparations && owner._sectorBoundaryPreparations.has(entity.id)) return false;
     // An in-flight boundary job already owns this entity's pipeline tail — re-picking
     // would burn a start slot on library-deduped no-ops every poll until it settles.
     if (bd0 && bd0.userData && bd0.userData.authoredUpgradePromise) return false;
@@ -8647,26 +8615,6 @@ function getPooledNavLightSources(root) {
   return sources;
 }
 
-/**
- * Reveal early only what the player can actually see from where they arrived.
- *
- * The reveal itself costs no extra GPU work — it is a bookkeeping transaction over a body whose
- * composition and pipelines are already resident — so the arrival cook still owns every compile
- * that could brick a weak GPU. The band is read against the live player pose, because a sector is
- * prewarmed while the player is still in the sector they are leaving.
- */
-export function bodyIsInsideSectorArrivalBand(state, entity) {
-  if (!entity || entity.alive === false) return false;
-  if (String(entitySectorId(entity) || '') !== String(state?.world?.currentSectorId || '')) return false;
-  const player = state && state.playerId != null ? state.entities.get(state.playerId) : null;
-  const range = planarRangeWU(entity, player);
-  if (range == null) return false;
-  // What the player sees is the body's nearest edge, not its centre: the Wreck Cathedral (drawn
-  // radius 360) parked 400 WU off stood 40 WU from the hull, yet waited behind the whole sector's
-  // certified set. Presence radius is the same envelope view culling uses.
-  return isInsideSectorArrivalBand(Math.max(0, range - entityVisualCullRadius(entity)));
-}
-
 function noteShadowMeshAdded(owner, root) {
   if (owner && typeof owner._noteShadowMeshAdded === 'function') {
     owner._noteShadowMeshAdded(root);
@@ -9156,7 +9104,7 @@ const RENDER_STATE_REFERENCE_KEYS = Object.freeze([
   'startupGpuResidency', 'rockSurfaceLibraryReady', 'rockFamilyLibraryReady', 'creatureSkinLibraryReady', 'planetDetailLibraryReady', 'authoredPartLibraryReady',
   'dynamicBufferRanges', 'presentationWorld', 'presentationPublisher', 'presentationQueries',
   'presentationFrame', 'snapshotFence', 'activityFrame', 'entityFrame', 'hlod', 'entityViewSync',
-  'asteroidInstancePool', 'renderGraph', 'bloom', 'contextRecovery', 'sectorBoundaryPrewarm',
+  'asteroidInstancePool', 'renderGraph', 'bloom', 'contextRecovery',
   'perfEntityIsolation', 'perfMaterialIsolation', 'debug', 'openingSubmissionPlan',
   'openingSubmissionReceipt', 'openingAdmissionCohort', 'openingAuthoredBoundaryCohort',
   'openingFirstVisibleGpuCounts', 'openingSubmissionFirstDrawSubmittedAt',
@@ -9460,12 +9408,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   try { releaseOpeningGraphPublication(owner); } catch (_) { /* best effort */ }
   owner._contextRestoreReceipt = null;
   retireAppearanceGpuGeneration(owner, 'renderer-destroyed');
-  const boundaryManager = owner._sectorBoundaryPreparations;
-  try {
-    boundaryManager?.abortAll?.('renderer-destroyed');
-  } catch (error) {
-    stormWarn('render:sector-boundary-abort', '[render] sector boundary abort failed', error);
-  }
   try { cancelAuthoredUpgradeQueue(scene, 'renderer-destroyed'); } catch (_) {}
   // Retained roster-prewarm roots share the prewarm lifecycle: release them with the rest so a
   // renderer swap mid-run cannot strand hidden admission subjects in the scene being retired.
@@ -9699,7 +9641,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._crucibleGhostPresentation = null;
   owner._phaseBlinkPresentation = null;
   owner._assetResidency = null;
-  owner._sectorBoundaryPreparations = null;
   owner._hazardVisuals = [];
   owner._meshBuildQueue = [];
   owner._meshBuildQueuedIds = null;
@@ -10982,7 +10923,6 @@ export const render = {
         this._authoredPreparationEpoch++;
         // Program pins die with the context; let the next admissions re-mint specimens.
         clearCanonicalProgramSpecimens();
-        this._sectorBoundaryPreparations?.abortAll('webgl-context-lost');
         // The depth-admission shadow clones and scratch targets are module-owned, outside the
         // scene/resource roots below. Abandon their lost-generation handles now so ordinary
         // renderer destruction after a restore cannot dispatch their stale Three dispose hooks.
@@ -12285,200 +12225,6 @@ export const render = {
     // screen's own re-emits retarget it when the arena pick changes.
     this._menuSwarmSceneWarm = null;
     this._menuSwarmSpec = null;
-    this._sectorBoundaryPreparations = createSectorBoundaryGenerationManager({
-      startBudgetPerTurn: RUNTIME_MESH_BUILD_BUDGET,
-      captureBeforeStart: (record) => {
-        if (!rendererGenerationIsActive()) return;
-        record.presentationAdmissionBefore = record.entity?.presentationAdmission;
-      },
-      buildBoundary: (record) => (
-        rendererGenerationIsActive() && this.vf ? this.vf.build(record.entity) : null
-      ),
-      mountBoundary: (record) => {
-        if (!rendererGenerationIsActive()) return;
-        const boundary = record.boundary;
-        const entity = record.entity;
-        const local = this._frameMembrane.toLocal(entity.pos, _meshLocalXZ);
-        boundary.position.set(local.x, 0, local.z);
-        boundary.rotation.y = -(entity.rot || 0);
-        if (boundary.matrixAutoUpdate === false) boundary.updateMatrix();
-        if (entity.type === 'ship' || entity.type === 'station') {
-          attachContactShadow(boundary, entity);
-          const lodLevel = boundary.userData && boundary.userData.lod
-            ? boundary.userData.lod.level : null;
-          this._syncShadowCasterPolicyChecked(boundary, lodLevel, entity);
-        }
-        boundary.visible = false;
-        scene.add(boundary);
-      },
-      requestPreparation: (record) => {
-        if (!rendererGenerationIsActive()) return Promise.resolve({ cancelled: true });
-        return requestAuthoredUpgrade(record.boundary, renderer, scene, {
-          deferPackagePoolActivation: true,
-          deferBoundaryPublication: true,
-          overlapAuthoredPipelineCompile: false,
-          residencyRole: 'sector-prepared-boundary',
-          sectorId: record.sectorId,
-          // Admission order for the arrival burst grades on the live distance to the player.
-          sectorArrivalBody: true,
-          isResidencyOwnerActive: () => rendererGenerationIsActive()
-            && record.active === true
-            && record.boundary && record.boundary.parent === scene
-            && record.entity && record.entity.alive !== false,
-        });
-      },
-      isPrepared: (record) => {
-        if (!rendererGenerationIsActive()) return false;
-        const authoredState = record.boundary?.userData?.authoredAssetState;
-        return authoredState === 'authored-prepared'
-          || authoredState === 'same-semantic-fallback-prepared';
-      },
-      validate: (record) => rendererGenerationIsActive()
-        && record.prewarm?.active === true
-        && record.generation === record.prewarm.generation
-        && record.entity?.alive !== false
-        && state.entities.get(record.id) === record.entity
-        && String(entitySectorId(record.entity) || '') === record.sectorId
-        && String(state.world?.currentSectorId || '') === record.sectorId
-        && record.fingerprint === authoredCompositionFingerprintForEntity(record.entity)
-        && record.preparationEpoch === this._authoredPreparationEpoch
-        && record.contextGeneration === this._contextRecovery.generation
-        && record.preparationSignature === authoredBoundaryPreparationSignature(
-          renderer, state, this._contextRecovery.generation,
-        )
-        && this._contextLost !== true
-        && record.boundary?.parent === scene
-        && !this._meshes.has(record.id)
-        && !record.entity.mesh,
-      publishBoundary: (record) => {
-        if (!rendererGenerationIsActive()) return false;
-        return publishPreparedSectorBoundary(record, {
-          publishAuthoredBoundary: publishPreparedAuthoredBoundary,
-          seatBoundary: ({ entity, boundary }) => {
-            const local = this._frameMembrane.toLocal(entity.pos, _meshLocalXZ);
-            boundary.position.set(local.x, 0, local.z);
-            boundary.rotation.y = -(entity.rot || 0);
-            if (boundary.matrixAutoUpdate === false) boundary.updateMatrix();
-          },
-          meshes: this._meshes,
-          bindPresentationMesh: (entity, boundary) => this._bindPresentationMesh(entity, boundary),
-          unbindPresentationMesh: (id, boundary) => this._unbindPresentationMesh(id, boundary),
-          registerAsteroid: (entity, boundary) => (
-            registerAsteroidBaseLeaf(this._asteroidInstancePool, entity, boundary)
-          ),
-          releaseAsteroid: (id) => releaseAsteroidInstancesForEntity(this._asteroidInstancePool, id),
-          markShadowReceiversDirty: () => { this._markShadowReceiversDirty(); },
-          noteShadowMeshRemoved: (boundary) => { this._noteShadowMeshRemoved?.(boundary); },
-        });
-      },
-      disposeBoundary: (record) => {
-        const recordContextGeneration = record && record.contextGeneration;
-        const boundaryDisposeMeasure = { receivers: 0, settled: false };
-        const currentContextGeneration = () => this._contextRecovery?.generation;
-        return disposePreparedSectorBoundary(record, {
-          unbindPresentationMesh: (id, boundary) => rendererGenerationIsActive()
-            ? this._unbindPresentationMesh(id, boundary, true) : false,
-          releaseAsteroid: (id) => rendererGenerationIsActive()
-            ? releaseAsteroidInstancesForEntity(this._asteroidInstancePool, id) : false,
-          meshes: this._meshes,
-          removeBoundary: (boundary) => { if (boundary.parent === scene) scene.remove(boundary); },
-          disposePreparedBoundary: (boundary) => (
-            rendererGenerationIsActive() && this._contextLost !== true
-              && recordContextGeneration === currentContextGeneration()
-              ? disposePreparedAuthoredBoundary(boundary) : false
-          ),
-          disposeBoundaryObject: async (boundary) => {
-            // A renderer destroy after context loss must abandon old-context resources; the generic
-            // Object3D walk is reserved for a live-context teardown.
-            if (!rendererGenerationIsActive() || this._contextLost === true
-                || recordContextGeneration !== currentContextGeneration()) return false;
-            if (typeof disposeObjectSteps !== 'function') {
-              const settled = disposeObject(boundary, boundaryDisposeMeasure, this.state);
-              boundaryDisposeMeasure.settled = true;
-              return settled;
-            }
-            // A fat packaged boundary's whole-subtree teardown used to land atomically
-            // inside the presented frame that retired it — drive the Steps twin at the
-            // same wall bound every other drain observes. Flight debits the paced
-            // ledger and yields to the next present; non-flight slices on the wall
-            // clock alone so a loading-shell teardown can't freeze the only
-            // animation either.
-            const disposeIter = disposeObjectSteps(boundary, boundaryDisposeMeasure, this.state);
-            const disposeNow = () => (typeof performance !== 'undefined'
-              && typeof performance.now === 'function' ? performance.now() : Date.now());
-            const disposeInFlight = state.mode === 'flight';
-            let disposeSliceStart = disposeNow();
-            for (;;) {
-              let stepDone = false;
-              try {
-                stepDone = disposeIter.next().done === true;
-              } catch (error) {
-                // Same contract as the paced despawn lane: a hook throw tears the
-                // subtree — flag it so a later remount re-arms policy sync, leave
-                // measure.settled false so the receiver tally recounts dirty, and
-                // consume the corpse instead of killing the whole dispose drive.
-                stormWarn('boundary-dispose-iterator-step-failed', '[render] boundary dispose iterator step failed', error);
-                if (boundary && boundary.userData) boundary.userData.sfDespawnPartialTeardown = true;
-                return true;
-              }
-              if (stepDone) {
-                boundaryDisposeMeasure.settled = true;
-                return true;
-              }
-              const disposeTick = disposeNow();
-              if (disposeTick - disposeSliceStart > 4
-                  || (disposeInFlight && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) {
-                if (disposeInFlight) notePacedFrameSpend(disposeTick - disposeSliceStart);
-                if (disposeInFlight && typeof yieldToNextPresent === 'function') {
-                  await yieldToNextPresent();
-                } else if (typeof yieldToBrowser === 'function') {
-                  await yieldToBrowser();
-                }
-                // A context loss while parked abandons the remaining walk — the
-                // generic teardown is reserved for live-context resources.
-                if (!rendererGenerationIsActive() || this._contextLost === true
-                    || recordContextGeneration !== currentContextGeneration()) {
-                  if (boundary && boundary.userData) boundary.userData.sfDespawnPartialTeardown = true;
-                  return false;
-                }
-                disposeSliceStart = disposeNow();
-              }
-            }
-          },
-          markShadowReceiversDirty: () => {
-            if (!rendererGenerationIsActive()) return;
-            // A completed teardown already measured the subtree's receivers —
-            // settle the tally exactly instead of paying a whole-scene recount
-            // next frame. An abandoned or skipped walk leaves `settled` false
-            // and the recount stands.
-            if (boundaryDisposeMeasure.settled === true) {
-              this._noteShadowMeshRemoved?.(record && record.boundary,
-                boundaryDisposeMeasure.receivers);
-            } else {
-              this._markShadowReceiversDirty();
-            }
-          },
-          noteShadowMeshRemoved: (boundary) => {
-            if (rendererGenerationIsActive()) this._noteShadowMeshRemoved?.(boundary);
-          },
-        });
-      },
-      restoreEntity: (record) => {
-        if (!rendererGenerationIsActive()) return;
-        const entity = record.entity;
-        if (!record.beforeStartCaptured
-            || !entity
-            || state.entities.get(record.id) !== entity
-            || this._meshes.has(record.id)) return;
-        if (record.presentationAdmissionBefore === undefined) delete entity.presentationAdmission;
-        else entity.presentationAdmission = record.presentationAdmissionBefore;
-        this._meshReconcileDirty = true;
-      },
-    });
-    state.render.sectorBoundaryPrewarm = {
-      inspect: () => this._sectorBoundaryPreparations.inspect(),
-      failures: () => this._sectorBoundaryPreparations.inspectFailures(),
-    };
     clearFirstPlayablePaintSchedule(this);
     this._firstPlayablePaintRearms = 0;
     this._hazardVisuals = []; // hazard zone visual meshes for the current sector
@@ -22134,11 +21880,6 @@ export const render = {
     // point for structural hull and loadout changes.
     onBus('ship:appearanceChanged', ({ id }) => {
       if (representativeActorForId(this.state, id)?.type === 'ship') return;
-      if (this._sectorBoundaryPreparations?.has(id)) {
-        this._sectorBoundaryPreparations.abortEntity(id, 'ship-appearance-changed-during-sector-prewarm');
-        this._meshReconcileDirty = true;
-        return;
-      }
       render.rebuildShipMesh(id);
     });
     onBus('ship:livingHullChanged', ({ id, livingHull } = {}) => {
@@ -22286,7 +22027,6 @@ export const render = {
         this._rigidOpaqueBatchController?.setShadowDepthDisabled(false);
       }
       this._authoredPreparationEpoch++;
-      this._sectorBoundaryPreparations?.abortAll('video-settings-changed-during-sector-prewarm');
       const vd = state.settings.video;
       this._syncPostOptions();
       if (p.key === 'shadows' || p.key == null) {
@@ -29352,7 +29092,6 @@ export const render = {
       }
       return;
     }
-    this._sectorBoundaryPreparations?.abortEntity(id, 'entity-destroyed-during-sector-prewarm');
     releaseAsteroidInstancesForEntity(this._asteroidInstancePool, id);
     const mesh = this._meshes.get(id);
     if (mesh) this._detachDestroyedEntityMesh(id, mesh, receipt);
@@ -29508,7 +29247,6 @@ export const render = {
     }
     try {
       if (previous) {
-        this._sectorBoundaryPreparations?.abortEntity(entity.id, 'prepared-flight-stock-mounted');
         this._detachDestroyedEntityMesh(entity.id, previous);
       }
       applyRepresentativeActorPose(mesh, entity, this._frameMembrane.origin);
@@ -30113,9 +29851,6 @@ export const render = {
     }
     const isClaimed = (boundary) => {
       if (claimed.has(boundary)) return true;
-      if (this._sectorBoundaryPreparations
-          && typeof this._sectorBoundaryPreparations.isBoundaryClaimed === 'function'
-          && this._sectorBoundaryPreparations.isBoundaryClaimed(boundary)) return true;
       if (typeof inspectAuthoredBoundaryRegistrations === 'function') {
         const regs = inspectAuthoredBoundaryRegistrations(scene, boundary);
         if (regs && (regs.preparedRoots > 0 || regs.queuedLifecycle
@@ -30337,7 +30072,6 @@ export const render = {
 
   clearAllMeshes(keepPlayer) {
     this._touchDrawableCensus = null;
-    this._sectorBoundaryPreparations?.abortAll('render-mesh-clear');
     // Whole-tree teardown stays synchronous — flush the deferred corpse tails with it.
     clearWreckRetirementBridges(this);
     flushDisposeQueueLane(this, '_despawnDisposeQueue', '_despawnDisposeHead');
@@ -30845,8 +30579,7 @@ export const render = {
       this._meshes,
       this._meshBuildQueuedIds,
       this._meshBuildQueue,
-      (entity) => !this._sectorBoundaryPreparations?.has(entity.id)
-        && isEntityRenderRelevant(entity, state, null, reconcileScanOpts),
+      (entity) => isEntityRenderRelevant(entity, state, null, reconcileScanOpts),
       (entity) => tGlass(entity) <= TABLE_BUILD_URGENT_SECONDS,
       (entity) => tGlass(entity),
       refreshOnNewerSweepBeat,
@@ -31083,7 +30816,6 @@ export const render = {
       const entity = presentationList[index];
       stats.entityVisits++;
       if (!entity || this._meshes.has(entity.id)
-          || this._sectorBoundaryPreparations?.has(entity.id)
           || !isEntityRenderRelevant(entity, state, null, residencyScanOpts)) continue;
       // Candidates about to cross the glass drain ahead of ordinary runway filler.
       const urgent = tGlass(entity) <= TABLE_BUILD_URGENT_SECONDS;
@@ -31519,7 +31251,6 @@ export const render = {
       const admitNewcomer = (entity) => {
         if (!entity || entity.id == null || entity.alive === false || firstFlightIds.has(entity.id)) return;
         if (entity.type === 'asteroid') return;
-        if (this._sectorBoundaryPreparations && this._sectorBoundaryPreparations.has(entity.id)) return;
         if (!isEntityRenderRelevant(entity, this.state, null, newcomerOpts)
             && !entityWithinPlayerRadius(entity, this.state,
               renderResidencyRadius(this.state, 'prefetch', entity))) return;
@@ -31662,10 +31393,10 @@ export const render = {
       const mounted = this._meshes.get(id);
       const replacement = needsPacketCargoMesh(e, mounted) ? mounted : null;
       const alreadyServed = !e || e.alive === false || e._noMesh || (mounted && !replacement);
-      const irrelevant = !alreadyServed && !this._sectorBoundaryPreparations?.has(id)
+      const irrelevant = !alreadyServed
         && !this._openingLoadingAdmission?.owns(e)
         && !isEntityRenderRelevant(e, this.state, null, drainScanOpts);
-      if (alreadyServed || this._sectorBoundaryPreparations?.has(id) || irrelevant) {
+      if (alreadyServed || irrelevant) {
         // Persistent-for-this-drain-epoch classes: a dead/_noMesh/already-built row
         // re-enqueues and re-hoists on every exempt beat while it cannot build. Stamp
         // it so the hold's hoisted prefix only counts rows that can still cover — the
@@ -31961,11 +31692,6 @@ export const render = {
       return this._replaceShipAppearance(id, { ...options, packetActor });
     }
     if (ceresWorkfleetRole(this.state?.entities?.get(id))) return this._rebuildCeresMachineryMesh(id, options);
-    if (this._sectorBoundaryPreparations?.has(id)) {
-      this._sectorBoundaryPreparations.abortEntity(id, 'ship-rebuild-during-sector-prewarm');
-      this._meshReconcileDirty = true;
-      return;
-    }
     const e = this.state.entities.get(id);
     if (!e || e.alive === false) return;
     const old = this._meshes.get(id);
@@ -32099,11 +31825,6 @@ export const render = {
   },
 
   _replaceShipAppearance(id, options = {}) {
-    if (this._sectorBoundaryPreparations?.has(id)) {
-      this._sectorBoundaryPreparations.abortEntity(id, 'ship-rebuild-during-sector-prewarm');
-      this._meshReconcileDirty = true;
-      return;
-    }
     const state = this.state;
     const packetActor = options.packetActor;
     const e = packetActor || state.entities.get(id);
@@ -39144,7 +38865,6 @@ export const render = {
     );
     if (before !== after) {
       this._authoredPreparationEpoch++;
-      this._sectorBoundaryPreparations?.abortAll('render-target-resized-during-sector-prewarm');
     }
     this.cam.onResize();
     if (this.spaceBg && this.spaceBg.onResize) this.spaceBg.onResize();

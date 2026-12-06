@@ -25,7 +25,6 @@ import {
 } from '../tabletopPolicy.js';
 import { SHADOW_ORTHO_EXTENT } from '../shadowCasterPolicy.js';
 import { authoredRunwayHorizonSeconds, declaredPlaceTargetRadius } from '../authoredAdmissionPolicy.js';
-import { authoredPrewarmRequestsForEntities } from '../partsLibrary.js';
 import { entityVisualCullRadius } from '../visualCullRadius.js';
 import { isAuthoredPendingStatus } from '../entityMeshVisibility.js';
 import { isOnLiveCameraView } from '../cameraClearanceGuard.js';
@@ -57,11 +56,6 @@ export function entityHomeSectorMismatch(entity, state) {
   return !!(state && state.render && (
     state.render.liveSectorGpuAdmission === true
     || state.render.sectorShellAdmission === true));
-}
-
-export function sectorPrewarmPopulationNeedsSynchronousRefresh(record) {
-  return record?.active === true
-    && (record.populationSeeded !== true || record.populationCoverageDirty === true);
 }
 
 export function playerEntityForRenderState(state) {
@@ -440,23 +434,6 @@ export function swarmFirstPictureLiftEnabled(state) {
   return SWARM_FIRST_PICTURE_DEFAULT;
 }
 
-/**
- * Sector-arrival staging eligibility: does THIS body carry its own authored plan to prepare?
- * The request builder appends the sector-wide spawnable-archetype set by default, which made every
- * procedural rock, hidden site proxy and art-less fx "eligible". None of them can reach prepared
- * admission, so the certified arrival set failed on every entry, and every body in it (the Wreck
- * Cathedral included) stayed undrawn until the set was thrown away and rebuilt (~45 s measured).
- * A mesh-less proxy never gets a boundary at all — the same law as isEntityRenderRelevant.
- */
-export function entityHasOwnSectorPrewarmPlan(entity, sectorId, playerId = null) {
-  if (!entity || entity.alive === false || entity._noMesh) return false;
-  return authoredPrewarmRequestsForEntities([entity], {
-    sectorId,
-    playerId,
-    includeSpawnableArchetypes: false,
-  }).length > 0;
-}
-
 // shouldKeepPersistentLandmarkResident reads its options synchronously — one pooled
 // struct per residency evaluation instead of a six-field literal per entity per poll.
 const _landmarkKeepOpts = {
@@ -714,4 +691,26 @@ export function makeHoldExemptMeshBuildEvaluator(state, glassIds) {
     (e) => entityIsOnReadableGlassScan(e, state, scan),
     () => scan.env,
   );
+}
+
+/** Drop an entity's mesh references when the mesh it points at is the one being retired. */
+export function clearEntityMeshReference(entity, mesh) {
+  if (!entity) return;
+  if (entity.mesh === mesh) entity.mesh = null;
+  if (entity.view && entity.view.root === mesh) entity.view = null;
+}
+
+/** The renderer-state signature an authored upgrade was prepared under (stale when it changes). */
+export function authoredBoundaryPreparationSignature(renderer, state, contextGeneration = 0) {
+  const canvas = renderer && renderer.domElement;
+  return JSON.stringify({
+    contextGeneration,
+    width: Number(canvas && canvas.width) || 0,
+    height: Number(canvas && canvas.height) || 0,
+    pixelRatio: Number(renderer && renderer.getPixelRatio && renderer.getPixelRatio()) || 1,
+    outputColorSpace: renderer && renderer.outputColorSpace || null,
+    toneMapping: renderer && renderer.toneMapping || null,
+    shadows: !!(renderer && renderer.shadowMap && renderer.shadowMap.enabled),
+    video: state && state.settings && state.settings.video || {},
+  });
 }

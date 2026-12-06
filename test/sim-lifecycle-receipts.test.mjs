@@ -160,7 +160,6 @@ test('worker death replay retires only the previous occupant root after id reuse
       assert.deepEqual([boundId, root, dispose], [id, oldRoot, true]);
     },
     _appearanceReplacements: new Map([[id, { cancel() { assert.fail('successor appearance'); } }]]),
-    _sectorBoundaryPreparations: { abortEntity() { assert.fail('successor preparation'); } },
     _queueAssetResidencyDiagnosticsPublish() {},
   };
 

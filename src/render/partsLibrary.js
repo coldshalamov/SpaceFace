@@ -92,7 +92,7 @@ import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } 
 import { FIRST_ADVENTURE_TRAFFIC_KEY } from '../runtime/adventureTrafficRecipes.js';
 import { HELIOS_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { noteSharedTextureConsumer, releaseSharedTextureConsumer } from './pooledPresentationMarks.js';
-import { authoredBoundaryPreparationSignature } from './runtime/sectorBoundaryLifecycle.js';
+import { authoredBoundaryPreparationSignature } from './runtime/residencyAdmissionQueries.js';
 import { WEAPONS } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
 import { EVERYDAY_SPACE_KIT_MODEL_BY_ID, EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID } from '../data/everydaySpaceKitDressing.js';

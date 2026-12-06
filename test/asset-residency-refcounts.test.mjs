@@ -576,18 +576,11 @@ test('headless real release-GLB traversal plateaus through live sector events an
         const deadline = performance.now() + timeoutMs;
         while (true) {
           const snapshot = residency.canonicalDiagnostics();
-          const boundaryRecords = typeof renderState.sectorBoundaryPrewarm?.inspect === 'function'
-            ? renderState.sectorBoundaryPrewarm.inspect()
-            : [];
-          const activePrewarm = boundaryRecords.some((record) => (
-            record && record.active === true
-            && ['RESERVED', 'PREPARING', 'PUBLISHING', 'ABORTING'].includes(record.state)
-          ));
-          if (snapshot.pendingRequests === 0 && !activePrewarm) return snapshot;
+          if (snapshot.pendingRequests === 0) return snapshot;
           if (performance.now() >= deadline) {
             throw new Error(
               `residency did not quiesce at ${label}: `
-              + `pending=${snapshot.pendingRequests}, prewarm=${JSON.stringify(boundaryRecords)}`,
+              + `pending=${snapshot.pendingRequests}`,
             );
           }
           await new Promise((resolve) => setTimeout(resolve, 20));
@@ -670,14 +663,7 @@ test('headless real release-GLB traversal plateaus through live sector events an
       let final = residency.canonicalDiagnostics();
       while (performance.now() - evictionStartedAt <= 2000) {
         const previewAssets = final.assets.filter((asset) => asset.roles.includes('preview'));
-        const boundaryRecords = typeof window.SF.state.render.sectorBoundaryPrewarm?.inspect === 'function'
-          ? window.SF.state.render.sectorBoundaryPrewarm.inspect()
-          : [];
-        const activePrewarm = boundaryRecords.some((record) => (
-          record && record.active === true
-          && ['RESERVED', 'PREPARING', 'PUBLISHING', 'ABORTING'].includes(record.state)
-        ));
-        if (previewAssets.length === 0 && final.pendingRequests === 0 && !activePrewarm) break;
+        if (previewAssets.length === 0 && final.pendingRequests === 0) break;
         await new Promise((resolve) => setTimeout(resolve, 20));
         final = residency.canonicalDiagnostics();
       }

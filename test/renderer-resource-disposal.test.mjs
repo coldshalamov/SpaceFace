@@ -32,7 +32,6 @@ function makeOwner(order, { contextLost = false } = {}) {
   };
   const owner = {
     _contextRestoreReceipt: { cancel: () => order.push('cancel') },
-    _sectorBoundaryPreparations: { abortAll: () => { order.push('abort'); return Promise.resolve([]); } },
     _assetResidency: {
       releaseOwner: () => { order.push('release-residency'); },
     },
@@ -101,7 +100,6 @@ test('renderer resource disposal is ordered, exact-once, and clears generation r
   assert.equal(result, true);
   assert.deepEqual(order, [
     'cancel',
-    'abort',
     'adaptive:false',
     'entity-isolation-restore',
     'material-isolation-restore',
@@ -150,7 +148,6 @@ test('context-loss disposal abandons old-context GPU resources while still clear
 
   assert.deepEqual(order, [
     'cancel',
-    'abort',
     'adaptive:false',
     'entity-isolation-restore',
     'material-isolation-restore',
