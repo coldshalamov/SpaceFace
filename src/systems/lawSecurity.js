@@ -1220,13 +1220,15 @@ export const lawSecurity = {
     // can, a wreck). A thrown body carries its responsible actor's id instead; only that actor can
     // be an aggressor (owner 2026-11-19: a bumped crate opened a navy intercept in the tutorial).
     if (payload.origin?.kind === 'collision' && INERT_IMPACTOR_TYPES.has(attacker.type)) return;
-    // W-1: the opening is the flying lesson, so the pilot's own contact harm is an accident for as
-    // long as it lasts. Gunfire is adjudicated as always.
-    if (attacker.id === state.playerId && payload.origin?.kind === 'collision'
-      && openingCollisionGrace(state)) return;
+    // W-1: the opening is the flying lesson, so the pilot's own contact is an accident for as long
+    // as it lasts: a bump never ends an inspection as an assault. Each contact is still remembered
+    // below (SF-159), so one bump opens nothing while a run of rams on one hull is the attack it is,
+    // grace or not. Gunfire is adjudicated as always.
+    const openingContact = attacker.id === state.playerId && payload.origin?.kind === 'collision'
+      && openingCollisionGrace(state);
     const player = entityById(state, state.playerId);
 
-    this._observeInspectionCollateral(payload, attacker, target);
+    if (!openingContact) this._observeInspectionCollateral(payload, attacker, target);
 
     // Shooting a parley squad is an explicit refusal, not an unlabelled hostility transition.
     if (attacker.id === state.playerId && target.data && target.data.ai && target.data.ai.parleySquadId) {

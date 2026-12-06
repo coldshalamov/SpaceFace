@@ -297,7 +297,8 @@ export const MAIL_LETTERS = Object.freeze([
     id: 'mail_job_scn_02', kind: 'job', from: 'Concord Customs Desk',
     subject: 'Bounty license invitation',
     body: 'Your record shows you can end a fight you did not start. Licensed bounty work pays in warrants, not promises. Registry desk, third window.',
-    triggers: [E('law:killedAdjudicated')],
+    // Only a kill the law cleared as lawful (a hostile who started it); never an accident or a charge.
+    triggers: [E('law:killedAdjudicated', { outcome: 'lawful' })],
   },
   {
     id: 'mail_job_quiet_01', kind: 'job', from: 'A Quiet Courier',
@@ -559,7 +560,8 @@ export const MAIL_LETTERS = Object.freeze([
     id: 'mail_fan_09', kind: 'fan', from: 'A rescued witness',
     subject: 'I watched you fight',
     body: 'The raider had us cold and you turned into its approach like it owed you money. I owe you my hull. This letter is the deposit.',
-    triggers: [E('law:killedAdjudicated')],
+    // Only when the kill saved a hull from a raider (the verdict names the saved hull).
+    triggers: [E('law:killedAdjudicated', { outcome: 'lawful', pirate: true })],
   },
   {
     id: 'mail_fan_10', kind: 'fan', from: 'A dockhand',

@@ -135,6 +135,22 @@ test('opening: a collision that ends a sustained assault still charges unlawful_
   run.sim.dispose();
 });
 
+test('opening: a run of rams on one hauler is remembered, so the ram that kills it is an unlawful kill', () => {
+  // The grace covers a bump, not a deliberate ramming run: each contact is still recorded as harm
+  // (SF-159), so repeated rams on one hull end in the same verdict as repeated gunfire.
+  const run = boot({ opening: true });
+  const victim = run.berthHauler();
+  for (let i = 0; i < 4; i++) {
+    hit(run, victim, { origin: { kind: 'collision' }, impactorId: run.state.playerId });
+    run.state.simTime += 1;
+  }
+  run.bus.emit('entity:killed', killPayload(run, victim, { cause: 'ship_collision' }));
+  assert.notEqual(run.adjudicated[0].outcome, 'accident', 'a ramming run is not an accident');
+  assert.equal(run.adjudicated[0].sustainedAssault, true);
+  assert.equal(run.receipts.at(-1).kind, 'unlawful_kill');
+  run.sim.dispose();
+});
+
 test('after the dock beat the same collision kill charges reckless_kill as before', () => {
   const run = boot({ opening: false });
   const victim = run.berthHauler();
