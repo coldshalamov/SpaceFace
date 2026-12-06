@@ -66,7 +66,12 @@ function collectReceiptHelpers(node) {
 }
 collectReceiptHelpers(parse(HUD_SRC, { sourceType: 'module' }));
 assert.equal(receiptHelperOwners.length, receiptHelperNames.size);
+// The flight HUD reads geometry through its geometry owner (hudGeometry.js). With no ResizeObserver in
+// Node the owner measures on demand, so these harnesses keep driving the placers with fake rectangles.
+import { createHudGeometry } from '../src/ui/hudGeometry.js';
 function runInNewContext(code, context) {
+  if (!context.geometry) context.geometry = createHudGeometry({ windowRef: null });
+  if (context.lastRightDockLeft === undefined) context.lastRightDockLeft = '';
   return runOwnerInNewContext(`${HUD_ELEMENT_QUERY_STAND_INS}
     var receiptGeometryRects = null;
     var keptQueryScopes = new Map();

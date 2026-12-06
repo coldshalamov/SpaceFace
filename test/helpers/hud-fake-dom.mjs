@@ -279,7 +279,14 @@ export function installDom() {
   globalThis.getComputedStyle = () => ({ display: 'block', getPropertyValue: () => '' });
   globalThis.requestAnimationFrame = () => 1;
   globalThis.cancelAnimationFrame = () => {};
-  globalThis.ResizeObserver = class { observe() {} disconnect() {} unobserve() {} };
+  // Inert, except for the HUD geometry owner's observer: that one reports a plate the moment it is observed
+  // (a real observer does so after the next layout), so fake plates are measured through the same cache.
+  globalThis.ResizeObserver = class {
+    constructor(callback) { this.callback = callback; }
+    observe(target) { if (this.callback && this.callback.measuresPlates) this.callback([{ target }]); }
+    disconnect() {}
+    unobserve() {}
+  };
   return {
     doc,
     restore() {

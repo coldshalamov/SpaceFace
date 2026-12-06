@@ -803,7 +803,15 @@ export function createSwarmHudLayer() {
     }
 
     // The plate just left: seat the lane on the foot that is actually there now.
-    if (wasPlateUp && !plateUp) publishCentreFoot();
+    // Read after the next paint (layout is clean then) rather than here, straight after this frame's writes.
+    if (wasPlateUp && !plateUp) deferCentreFoot();
+  }
+  let centreFootDeferred = false;
+  function deferCentreFoot() {
+    if (centreFootDeferred) return;
+    if (typeof requestAnimationFrame !== 'function') { publishCentreFoot(); return; }
+    centreFootDeferred = true;
+    requestAnimationFrame(() => setTimeout(() => { centreFootDeferred = false; publishCentreFoot(); }, 0));
   }
 
   return {

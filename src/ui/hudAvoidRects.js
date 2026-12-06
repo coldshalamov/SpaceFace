@@ -251,6 +251,12 @@ function selectorNodes(doc, query, keep) {
   return els;
 }
 
+// The flight HUD installs its geometry owner (hudGeometry.js) here: plate rectangles then come from its
+// cache, filled where the browser has already laid out, and the sweep below never asks the DOM. With no
+// reader installed (screens, tests) the sweep reads the elements itself, as before.
+let avoidRectReader = null;
+export function setAvoidRectReader(fn) { avoidRectReader = typeof fn === 'function' ? fn : null; }
+
 function readRectRows(doc, query, exclude, keep = null, rectMemo = null) {
   let elements;
   try {
@@ -264,7 +270,7 @@ function readRectRows(doc, query, exclude, keep = null, rectMemo = null) {
     if (rectMemo && rectMemo.has(el)) {
       rect = rectMemo.get(el);
     } else {
-      rect = visibleRect(el.getBoundingClientRect?.());
+      rect = visibleRect(avoidRectReader ? avoidRectReader(el) : el.getBoundingClientRect?.());
       if (rectMemo) rectMemo.set(el, rect);
     }
     if (rect) rows.push({ el, rect });

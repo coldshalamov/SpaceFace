@@ -23,7 +23,8 @@ import { mountIonStormHud } from './ionStormHud.js';
 import { mountTravelVectorHud } from './travelVectorHud.js';
 import { createTargetPanel, targetDisplayName, authoredSiteRosterDetail, isWorldSiteWorkTarget as isWorldSiteWorkTargetEntity } from './targetPanel.js';
 import { createFloatingText } from './floatingText.js';
-import { afterLayout, createAvoidRects, invalidateAvoidRects } from './hudAvoidRects.js';
+import { afterLayout, createAvoidRects, invalidateAvoidRects, setAvoidRectReader } from './hudAvoidRects.js';
+import { createHudGeometry } from './hudGeometry.js';
 import { HUD_RATES } from './hudRates.js';
 import { createFrameTaskScheduler } from '../core/frameTaskScheduler.js';
 import { seatPhoneTell } from './phoneTellSeat.js';
@@ -2396,6 +2397,13 @@ export function createHud(ctx, alerts) {
   // recovery). Keep every bus subscription owned by this instance so a detached HUD cannot
   // continue doing work or retain its old state through the shared bus.
   const hudUnsubscribers = [];
+  // The one owner of measured HUD geometry (hudGeometry.js): every placer below reads rectangles, content
+  // heights and the few computed-style words from its cache, which is filled where the browser has already
+  // laid out (ResizeObserver callback, a task after paint). Nothing in a frame or a placement flush asks
+  // the DOM where a plate is. A real change re-seats the lanes once through onChange.
+  const geometry = createHudGeometry({ onChange: () => { invalidateAndPlaceHudOverlays(); publishClusterReserve(); } });
+  setAvoidRectReader((el) => geometry.rect(el));
+  hudUnsubscribers.push(() => { setAvoidRectReader(null); geometry.destroy(); });
   // Lean presentation (track D, src/ui/hudLeanInputs.js): one input record per HUD; each family
   // paints only when its slice changed or its own animation is live. Null on the legacy path, so
   // every `hudLean` branch below leaves the old code exactly as it was.
@@ -2498,7 +2506,8 @@ export function createHud(ctx, alerts) {
   const publishClusterReserve = () => {
     const occupant = root.querySelector('.orr-hud-cluster .orr-cluster');
     if (!occupant) return;
-    const rect = occupant.getBoundingClientRect();
+    const rect = geometry.rect(occupant);
+    if (!rect) return; // the geometry owner re-publishes once the cluster has been laid out
     const h = Math.max(0, (typeof window !== 'undefined' ? window.innerHeight : 0) - rect.top);
     root.style.setProperty('--sf-cluster-h', `${Math.ceil(h)}px`);
   };
@@ -7017,6 +7026,7 @@ export function createHud(ctx, alerts) {
     return box && box.width > 0 && box.height > 0 ? box : null;
   }
   function invalidateObjectiveEdgeBoxes() {
+    geometry.refresh(); // plates may have moved without resizing: one re-read after the next paint
     objectiveEdgeBoxes.stale = true;
     externalCaptionsStale = true;
     flightTextObstaclesStale = true;
@@ -7058,6 +7068,7 @@ export function createHud(ctx, alerts) {
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('resize', invalidateObjectiveEdgeBoxes);
   }
+  let lastRightDockLeft = '';
   function objectiveEdgeObstacles() {
     if (!objectiveEdgeBoxes.stale) return objectiveEdgeBoxes;
     objectiveEdgeBoxes.stale = false;
@@ -7084,7 +7095,8 @@ export function createHud(ctx, alerts) {
       && typeof document.documentElement.style.setProperty === 'function') {
       const value = `${Math.round(objectiveEdgeBoxes.right.left)}px`;
       const style = document.documentElement.style;
-      if (style.getPropertyValue?.('--sf-rightdock-left') !== value) {
+      if (lastRightDockLeft !== value) {
+        lastRightDockLeft = value;
         style.setProperty('--sf-rightdock-left', value);
       }
     }
@@ -7216,16 +7228,12 @@ export function createHud(ctx, alerts) {
         && !el.classList.contains('sf-toast--out'))
         || (owner === 'caption' && el.classList?.contains('sf-caption')
           && el.classList.contains('show'));
-      const getStyle = document.defaultView?.getComputedStyle || globalThis.getComputedStyle;
-      if (typeof getStyle === 'function') {
-        try {
-          const style = getStyle.call(document.defaultView || globalThis, el);
-          if (style?.display === 'none' || style?.visibility === 'hidden' || style?.visibility === 'collapse'
-            || (!enteringOverlay && Number.parseFloat(style?.opacity) === 0)) continue;
-        } catch (_) { /* geometry remains the visibility fallback for partial DOM hosts */ }
-      }
+      // Computed-style words come from the geometry cache (read where layout is already clean).
+      const style = geometry.style(el);
+      if (style && (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse'
+        || (!enteringOverlay && Number.parseFloat(style.opacity) === 0))) continue;
       // The dock alert's legacy readout writer runs after allocation and owns its fixed box.
-      const rect = cachedRect || (owner === 'alert' ? el.getBoundingClientRect?.() : readReceiptRect(el));
+      const rect = cachedRect || (owner === 'alert' ? geometry.rect(el) : readReceiptRect(el));
       if (!rect || !(rect.width > 0) || !(rect.height > 0)) continue;
       entries.push({ owner, rect });
     }
@@ -7636,9 +7644,9 @@ export function createHud(ctx, alerts) {
   }
   function readReceiptRect(el, freshRect = null) {
     if (!el) return null;
-    if (!receiptGeometryRects) return el.getBoundingClientRect?.();
+    if (!receiptGeometryRects) return geometry.rect(el);
     if (!receiptGeometryRects.has(el)) {
-      receiptGeometryRects.set(el, freshRect ?? el.getBoundingClientRect?.());
+      receiptGeometryRects.set(el, freshRect ?? geometry.rect(el));
       receiptGeometryRects.measured = true;
     }
     return receiptGeometryRects.get(el);
@@ -7871,19 +7879,13 @@ export function createHud(ctx, alerts) {
       && nowMs - (placeAlertLaneInSafeBands._quickAt ?? -Infinity) < 250) {
       return;
     }
-    const readRect = (el, freshRect = null) => (typeof readReceiptRect === 'function'
-      ? readReceiptRect(el, freshRect) : el?.getBoundingClientRect?.());
-    const getStyle = document.defaultView?.getComputedStyle || globalThis.getComputedStyle;
+    const readRect = (el, freshRect = null) => readReceiptRect(el, freshRect);
     const visibleCards = alertCards.filter((el) => {
       if (!el || el.hidden || el.style?.display === 'none' || el.style?.visibility === 'hidden') return false;
       const rect = readRect(el, freshAlertRects?.get(el));
       if (rect) return rect.width > 0 && rect.height > 0;
-      if (typeof getStyle === 'function') {
-        try {
-          const style = getStyle.call(document.defaultView || globalThis, el);
-          if (style?.display === 'none' || style?.visibility === 'hidden' || style?.visibility === 'collapse') return false;
-        } catch (_) { /* partial DOM hosts use the element rectangle below */ }
-      }
+      const style = geometry.style(el);
+      if (style && (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse')) return false;
       return true;
     });
     if (!visibleCards.length) { restoreAlertLanePlacement(lane); return; }
@@ -7898,7 +7900,7 @@ export function createHud(ctx, alerts) {
     // A lane already seated at this slot keeps that height (its width is the one that will be
     // written), so a settled re-place is one read and only the writes that changed; a lane arriving
     // or moved reads once more after its width lands, because wrapping changes with width.
-    const laneHeightBefore = lane.scrollHeight;
+    const laneHeightBefore = geometry.scrollHeight(lane);
     const slot = overlaySafeSlot(layout, w, h);
     const seatedAtSlot = !!(alertLanePlacementActive && slot && slot.width > 0 && lane.style
       && lane.style.position === 'fixed' && lane.style.left === `${Math.round(slot.x)}px`
@@ -7916,7 +7918,7 @@ export function createHud(ctx, alerts) {
         write(lane, key, value);
       }
     }
-    const contentHeight = Math.max(48, (seatedAtSlot ? laneHeightBefore : lane.scrollHeight) || visibleCards.reduce((sum, el) =>
+    const contentHeight = Math.max(48, laneHeightBefore || visibleCards.reduce((sum, el) =>
       sum + (readRect(el)?.height || 0), 0));
     const bands = freeOverlayBands(slot, h, layout, new Set(alertCards));
     const band = bands.find((candidate) => candidate.bottom - candidate.top >= contentHeight + 8) || bands[0];
@@ -7955,7 +7957,7 @@ export function createHud(ctx, alerts) {
     setReceiptStyle(target, 'maxHeight', `${maxHeight}px`);
     // One read: a second scrollHeight after the overflowY write forced another layout, and a
     // scrollbar only makes overflowing text taller, so the pointer decision cannot change.
-    const overflows = (reuseHeight ? measuredScrollHeight : target.scrollHeight) > maxHeight;
+    const overflows = (reuseHeight ? measuredScrollHeight : (geometry.scrollHeight(target) || 0)) > maxHeight;
     setReceiptStyle(target, 'overflowY', overflows ? 'auto' : 'visible');
     setReceiptStyle(target, 'textAlign', 'center');
     setReceiptStyle(target, 'transform', 'none');
@@ -7990,7 +7992,7 @@ export function createHud(ctx, alerts) {
         if (height === undefined) prepareReceiptCaptionSize(candidate, el);
         const bands = freeOverlayBands(candidate, h, layout, el, true);
         if (height === undefined) {
-          height = Math.max(48, el.scrollHeight || el.getBoundingClientRect?.().height || 48);
+          height = Math.max(48, geometry.scrollHeight(el) || geometry.rect(el)?.height || 48);
           if (memo) { if (!memo.has(el)) memo.set(el, new Map()); memo.get(el).set(memoKey, height); }
         }
         const band = bands.find((available) => available.bottom - available.top >= height + 8);
@@ -8101,15 +8103,15 @@ export function createHud(ctx, alerts) {
     let captionSlot = slot.captionSlot || slot;
     prepareReceiptCaptionSize(captionSlot);
     let captionBands = slot.captionSlot ? freeOverlayBands(captionSlot, h, layout) : freeOverlayBands(slot, h, layout);
-    let captionScrollHeight = caption.scrollHeight;
-    let captionHeight = Math.max(48, captionScrollHeight || caption.getBoundingClientRect?.().height || 0);
+    let captionScrollHeight = geometry.scrollHeight(caption) || 0;
+    let captionHeight = Math.max(48, captionScrollHeight || geometry.rect(caption)?.height || 0);
     let captionBand = captionBands.find((band) => band.bottom - band.top >= captionHeight + 8);
     if (slot.captionSlot && !captionBand) {
       captionSlot = slot;
       prepareReceiptCaptionSize(captionSlot);
       captionBands = freeOverlayBands(slot, h, layout);
-      captionScrollHeight = caption.scrollHeight;
-      captionHeight = Math.max(48, captionScrollHeight || caption.getBoundingClientRect?.().height || 0);
+      captionScrollHeight = geometry.scrollHeight(caption) || 0;
+      captionHeight = Math.max(48, captionScrollHeight || geometry.rect(caption)?.height || 0);
       captionBand = captionBands.find((band) => band.bottom - band.top >= captionHeight + 8);
     }
     placeCaptionInSafeSlot(caption, layout, captionSlot, null, captionBand || captionBands[0], captionScrollHeight);
@@ -8190,7 +8192,7 @@ export function createHud(ctx, alerts) {
     receiptGeometryRects.measured = false;
     // Share Swarm membership only inside this flush. Its owners can remount between flushes.
     receiptGeometryRects.q?.delete('.sf-crun, .sf-sj__col');
-    try { placeReceiptLane(); }
+    try { placeReceiptLane(); geometry.refresh(); }
     catch (error) {
       // A failed placement cannot retain a half-invalidated snapshot.
       receiptGeometryRects = null;
@@ -8287,7 +8289,7 @@ export function createHud(ctx, alerts) {
       for (let i = 0; i < cards.length; i++) {
         const el = cards[i];
         if (!el || el.hidden) continue;
-        const r = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+        const r = geometry.rect(el);
         if (r && mayShare && !receiptGeometryRects.has(el)) (measuredAlerts ||= new Map()).set(el, r);
         if (r && r.height > 1) bottom = Math.max(bottom, r.bottom);
       }
@@ -8364,13 +8366,7 @@ export function createHud(ctx, alerts) {
       refreshFlightTextObstacleSnapshot(receiptCards);
       return;
     }
-    const receiptGap = (() => {
-      if (typeof getComputedStyle !== 'function') return 0;
-      if (receiptGeometryRects && receiptGeometryRects.gap != null) return receiptGeometryRects.gap;
-      const gap = Math.max(0, parseFloat(getComputedStyle(laneRoot).rowGap) || 0);
-      if (receiptGeometryRects) receiptGeometryRects.gap = gap;
-      return gap;
-    })();
+    const receiptGap = Math.max(0, parseFloat(geometry.style(laneRoot)?.rowGap) || 0);
     const receiptHeight = Math.max(lane.height,
       receiptCards.reduce((sum, card) => sum + (readReceiptRect(card)?.height || 0), 0)
         + Math.max(0, receiptCards.length - 1) * receiptGap);
@@ -8379,10 +8375,10 @@ export function createHud(ctx, alerts) {
       const sig = `${caption.textContent}|${caption.style?.width}|${caption.style?.maxWidth}|${caption.style?.left}|${caption.style?.overflowY}|${w}x${h}`;
       const hit = receiptGeometryRects?.measured === true
         && caption._sfScrollH && caption._sfScrollH.sig === sig;
-      captionScrollHeight = hit ? caption._sfScrollH.h : caption.scrollHeight;
+      captionScrollHeight = hit ? caption._sfScrollH.h : (geometry.scrollHeight(caption) || 0);
       if (!hit) caption._sfScrollH = { sig, h: captionScrollHeight };
     }
-    let captionHeight = captionVisible ? Math.max(48, captionScrollHeight || caption.getBoundingClientRect?.().height || 0) : 0;
+    let captionHeight = captionVisible ? Math.max(48, captionScrollHeight || geometry.rect(caption)?.height || 0) : 0;
     const gap = captionVisible ? 12 : 0;
     if (captionVisible && slot.captionSlot && !captionBands.some((band) => band.bottom - band.top >= captionHeight + 8)) {
       // At compact landscape sizes an alert can consume the small left strip above the power
@@ -8395,9 +8391,9 @@ export function createHud(ctx, alerts) {
       const sig = `${caption.textContent}|${caption.style?.width}|${caption.style?.maxWidth}|${caption.style?.left}|${caption.style?.overflowY}|${w}x${h}`;
       const hit = receiptGeometryRects?.measured === true
         && caption._sfScrollH && caption._sfScrollH.sig === sig;
-      captionScrollHeight = hit ? caption._sfScrollH.h : caption.scrollHeight;
+      captionScrollHeight = hit ? caption._sfScrollH.h : (geometry.scrollHeight(caption) || 0);
       if (!hit) caption._sfScrollH = { sig, h: captionScrollHeight };
-      captionHeight = Math.max(48, captionScrollHeight || caption.getBoundingClientRect?.().height || 0);
+      captionHeight = Math.max(48, captionScrollHeight || geometry.rect(caption)?.height || 0);
     }
     const splitBand = captionVisible ? ((slot.captionSlot ? captionBands : bands).find((band) => band.bottom - band.top >= captionHeight + 8)
       || (slot.captionSlot ? captionBands : bands)[0]) : null;

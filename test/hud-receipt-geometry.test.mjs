@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parse } from '@babel/parser';
 import { HUD_ELEMENT_QUERY_STAND_INS } from './helpers/hudElementQueryStandIns.mjs';
+import { createHudGeometry } from '../src/ui/hudGeometry.js';
 
 // Execute the production nested allocator/flush owners with a small DOM geometry boundary.
 // This checks ordering and placement; it does not simulate browser layout cost or pixels.
@@ -103,6 +104,8 @@ function fixture({ cards = 1, captionHeight = 56, captionSlot = true,
   const pendingTimers = [];
   const context = {
     Set,
+    // No ResizeObserver in Node: the geometry owner measures on demand, as the placers always did.
+    geometry: createHudGeometry({ windowRef: null }), lastRightDockLeft: '',
     // placeReceiptLane re-points the Swarm column observer from state.run (ac5fde80c2).
     state: { run: null },
     performance: { now: () => performanceNow },
@@ -486,6 +489,7 @@ test('transient invalidation preserves structural boxes; resize batches objectiv
   const left = structural('left', 12), right = structural('right', 880), rail = structural('rail', 20);
   let dockValue = '';
   const context = {
+    lastRightDockLeft: '', geometry: { refresh() {}, rect: (el) => el.getBoundingClientRect(), style: () => null },
     objectiveEdgeBoxes: { stale: true }, leftContext: left, rightDock: right,
     orreryCluster: { host: { querySelector: () => rail } }, root: { querySelector: () => rail },
     readReceiptRect: el => el.getBoundingClientRect(),
