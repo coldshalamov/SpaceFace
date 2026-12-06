@@ -230,7 +230,9 @@ export function modelTruthRowForEntity(entity) {
   const data = entity.data || {};
   // Hot path (physics sync, LOS, scanning): short-circuit lookups in the canonical priority
   // order, no per-call key array.
-  const row = (data.defId && byIdMap().get(data.defId))
+  // A capital hull's own body id wins: its defId is the stock hull it was spawned from (ship_leviathan).
+  const row = (data.capitalBodyId && byIdMap().get(data.capitalBodyId))
+    || (data.defId && byIdMap().get(data.defId))
     || (data.placeId && byIdMap().get(data.placeId))
     || (data.archetypeGlb && byIdMap().get(data.archetypeGlb))
     || (data.typeId && byIdMap().get(data.typeId))

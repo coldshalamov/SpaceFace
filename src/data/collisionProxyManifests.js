@@ -255,6 +255,7 @@ export function isCompoundSkinDynamicEligible(entity) {
   if (data.compoundSkin === true) return true;
   if (SKIN_DYNAMIC_TYPES.has(entity.type)) return true;
   if (data.defId === 'ship_atlas' || data.defId === 'ship_colossus' || data.defId === 'ship_leviathan') return true;
+  if (data.capitalBodyId === 'iron_maw') return true;
   if (data.defId === 'dreadnought_boss' || data.typeId === 'dreadnought_boss' || data.silhouette === 'dreadnought_enemy' || data.defId === 'dreadnought_enemy') return true;
   if (data.isMajorWreck === true || (entity.type === 'wreck' && typeof data.placeId === 'string' && data.placeId.startsWith('place_aftermath_wreck_'))) return true;
   return false;

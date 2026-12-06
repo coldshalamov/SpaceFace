@@ -4179,6 +4179,16 @@ const PILOTS = [
     "sourceUrl": "assets/ships/release/parts/wholeships/swarm_warden.glb"
   },
   {
+    "assetId": "sf.render.iron-maw",
+    "expectedContentHash": "e1696eef4511fea1b540e46fcf2c713ab7d7fa9bbd40a046972da8f5053fa034",
+    "key": "iron-maw",
+    "metadataUrl": "assets/ships/release/render-packages/iron-maw/render-package.json",
+    "runtimeAssetId": "SF_SHIP_IRON_MAW",
+    "slot": "hull",
+    "sourceSha256": "bb76fc21395e336bc27db0d0b40ed8de65351546a047f16d5d4d400cfaceb547",
+    "sourceUrl": "assets/ships/release/parts/wholeships/iron_maw.glb"
+  },
+  {
     "assetId": "sf.render.swarm-jackal",
     "expectedContentHash": "1d772950136e04409894edb7ea8ff9be0a3f41560d800950a5c08d78d903c1f1",
     "key": "swarm-jackal",

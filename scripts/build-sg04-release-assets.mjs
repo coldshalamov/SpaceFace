@@ -106,6 +106,8 @@ const WHOLE_SHIP_FILES = [
   'ilex_vault.glb', 'ilex_vault_lod1.glb', 'ilex_vault_lod2.glb',
   'red_kite.glb', 'red_kite_lod1.glb', 'red_kite_lod2.glb',
   'sable_patchwork.glb', 'sable_patchwork_lod1.glb', 'sable_patchwork_lod2.glb',
+  // The Iron Maw's own capital body: one file, its three LODs inside it (like the Swarm specialists).
+  'iron_maw.glb',
   'kestrel.glb',
   'kestrel_lod1.glb',
   'kestrel_lod2.glb',

@@ -44,6 +44,7 @@ import { isIlexArkEntity, isIlexVaultEntity, ILEX_ARK_RADIUS } from '../data/ile
 import { isKilnbackEntity, isKilnbackCask } from './kilnbackVisuals.js';
 import { KILNBACK_RADIUS } from '../data/kilnbackBody.js';
 import { isScissorwakeEntity, SCISSORWAKE_RADIUS } from '../data/scissorwakeBody.js';
+import { isIronMawEntity, IRON_MAW_BODY_RADIUS } from '../data/ironMawIdentity.js';
 import { isTowlineCrewEntity, isTowlineCleanupEntity, towlineCrewRadius } from '../data/towlineTableBodies.js';
 import { isBorrowedVoiceRing, isBorrowedVoiceRecorder } from '../data/borrowedVoiceBody.js';
 import { isPalletJackEntity, PALLET_JACK_RADIUS } from '../data/palletJackBody.js';
@@ -1493,7 +1494,7 @@ function authoredPreloadPlanKey(entity, options) {
     data.defId, data.hullDefId, data.factionId,
     data.lootTableId, data.silhouette, data.assetRef, data.trafficRole,
     data.towlineMemberId, data.towlineBody, data.authoredAssetId, data.persistenceOwner,
-    data.mothlightKey, data.mothlightLampId, data.kilnbackKey, data.kilnbackCaskId,
+    data.mothlightKey, data.mothlightLampId, data.kilnbackKey, data.kilnbackCaskId, data.capitalBodyId,
     data.authoredCharacter, data.redKiteActorId, data.worldRecordId,
     data.itinerary?.kind, data.itinerary?.role,
     data.ceresWorkfleetRole, data.placeId,
@@ -1631,6 +1632,7 @@ const REQUIRED_WHOLE_SHIP_ASSET_REFS = Object.freeze(new Set([
 export function requiresProductionWholeShipForEntity(entity) {
   if (salvageTenderRequiresAuthoredHull(entity)) return true;
   if (isKilnbackEntity(entity) || isScissorwakeEntity(entity) || isTowlineCrewEntity(entity)) return true;
+  if (entity?.type === 'ship' && isIronMawEntity(entity)) return true;
   if (isIlexArkEntity(entity)) return true;
   if (isRedKiteEntity(entity)) return true;
   if (isSableVennEntity(entity)) return true;
@@ -2155,6 +2157,7 @@ export function wholeShipHullPlacement(record) {
     : String(record.assetId).startsWith('SF_SHIP_MOTHLIGHT_TENDER') ? 1 / MOTHLIGHT_RADIUS
     : String(record.assetId).startsWith('SF_SHIP_KILNBACK') ? 1 / KILNBACK_RADIUS
     : String(record.assetId).startsWith('SF_SHIP_SCISSORWAKE') ? 1 / SCISSORWAKE_RADIUS
+    : String(record.assetId).startsWith('SF_SHIP_IRON_MAW') ? 1 / IRON_MAW_BODY_RADIUS
     : String(record.assetId).startsWith('SF_SHIP_ILEX_ARK') ? 1 / ILEX_ARK_RADIUS
     : String(record.assetId).startsWith('SF_SHIP_RED_KITE') ? 1 / RED_KITE_RADIUS
     : String(record.assetId).startsWith('SF_SHIP_SABLE_PATCHWORK') ? 1 / SABLE_VENN_RADIUS
@@ -2171,6 +2174,8 @@ export function wholeShipVisualForEntity(entity, options = {}) {
   if (isMothlightTender(entity)) return liveWholeShipSelection('wholeships/mothlight.glb','SF_SHIP_MOTHLIGHT_TENDER','mothlight');
   if (isKilnbackEntity(entity)) return liveWholeShipSelection('wholeships/kilnback.glb','SF_SHIP_KILNBACK','kilnback');
   if (isScissorwakeEntity(entity)) return liveWholeShipSelection('wholeships/scissorwake.glb','SF_SHIP_SCISSORWAKE','scissorwake');
+  // The Iron Maw's own body. Its chunks, halves, slugs and scrap carry the encounter id too; only the hull is a ship.
+  if (entity?.type === 'ship' && isIronMawEntity(entity)) return liveWholeShipSelection('wholeships/iron_maw.glb','SF_SHIP_IRON_MAW','iron_maw');
   if (isTowlineCrewEntity(entity)) {
     const family='towline_'+entity.data.towlineMemberId;
     return liveWholeShipSelection('wholeships/'+family+'.glb',entity.data.authoredAssetId,family);
@@ -2333,6 +2338,26 @@ export function liveSolidGlbCatalog() {
       colliderKind: 'capsule',
       proportionsKey: enemy.silhouette || enemy.shipId || enemy.id,
       silhouette: enemy.silhouette || null,
+      solid: true,
+      packagedLive: !!(selection && selection.file),
+    });
+  }
+
+  // The Iron Maw's own capital body. Selected by its capitalBodyId stamp, never by the defId it spawns from.
+  {
+    const selection = wholeShipVisualForEntity({
+      type: 'ship', alive: true, id: 'iron_maw', radius: IRON_MAW_BODY_RADIUS,
+      data: { defId: 'ship_leviathan', capitalBodyId: 'iron_maw' },
+    }, { requiredWholeShip: true });
+    add({
+      id: 'iron_maw',
+      family: 'enemy-hull',
+      file: selection && selection.file || null,
+      lodFamily: (selection && selection.lodFamily) || null,
+      fit: 'ship',
+      entityRadius: IRON_MAW_BODY_RADIUS,
+      colliderKind: 'capsule',
+      proportionsKey: 'iron_maw',
       solid: true,
       packagedLive: !!(selection && selection.file),
     });
@@ -13384,6 +13409,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   if (hullRecord && isSableVennEntity(entity)) root.userData.sableVennAuthoredSource = {assetId:hullRecord.assetId,file:hullRecord.url};
   if (hullRecord && isIlexArkEntity(entity)) root.userData.ilexArkAuthoredSource = {assetId:hullRecord.assetId,file:hullRecord.url};
   if (hullRecord && isKilnbackEntity(entity)) root.userData.kilnbackAuthoredSource = {assetId:hullRecord.assetId,file:hullRecord.url};
+  if (hullRecord && entity?.type === 'ship' && isIronMawEntity(entity)) root.userData.ironMawAuthoredSource = {assetId:hullRecord.assetId,file:hullRecord.url};
   if (hullRecord && isScissorwakeEntity(entity)) root.userData.scissorwakeAuthoredSource = {assetId:hullRecord.assetId,file:hullRecord.url};
   if (hullRecord && isTowlineCrewEntity(entity)) root.userData.towlineAuthoredSource = {assetId:hullRecord.assetId,file:hullRecord.url};
   if (hullRecord && isPalletJackEntity(entity)) root.userData.palletJackAuthoredSource = {assetId:hullRecord.assetId,file:hullRecord.url};
@@ -13537,7 +13563,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   }
   ensureStandardSockets(hull, hullRecord);
   if (!ceresWorkfleetRole(entity) && !isRedKiteEntity(entity) && !isSableVennEntity(entity) && !isIlexArkEntity(entity)
-    && !isKilnbackEntity(entity) && !isScissorwakeEntity(entity) && !isTowlineCrewEntity(entity)) {
+    && !isKilnbackEntity(entity) && !isScissorwakeEntity(entity) && !isTowlineCrewEntity(entity) && !(entity?.type === 'ship' && isIronMawEntity(entity))) {
     attachRetroMounts(hull, entity, palette, selected.get('engine')?.url, hullRecord, hullPartRoot);
   }
 

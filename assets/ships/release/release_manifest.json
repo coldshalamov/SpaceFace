@@ -7077,6 +7077,20 @@
       "ktx2Textures": 6,
       "meshoptBufferViews": 12,
       "contractNodeCount": 0
+    },
+    {
+      "id": "wholeship_iron_maw",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/iron_maw.glb",
+      "release": "assets/ships/release/parts/wholeships/iron_maw.glb",
+      "sourceSha256": "57a7f4c6b0a72cf8244961d051550389594f7662348d2783469817c2251fe75e",
+      "releaseSha256": "bb76fc21395e336bc27db0d0b40ed8de65351546a047f16d5d4d400cfaceb547",
+      "sourceBytes": 1949204,
+      "releaseBytes": 880704,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 228,
+      "contractNodeCount": 82
     }
   ]
 }

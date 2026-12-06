@@ -1,0 +1,109 @@
+{
+ "schema": "spaceface.rigidMotionBank.v1",
+ "rigId": "iron_maw",
+ "sourceAssetId": "SF_SHIP_IRON_MAW",
+ "sourceGlbSha256": "57a7f4c6b0a72cf8244961d051550389594f7662348d2783469817c2251fe75e",
+ "fps": 60,
+ "bindings": [
+  {
+   "id": "mandible_l",
+   "node": "MOTION_MANDIBLE_L",
+   "parent": null,
+   "restPose": {
+    "translation": [
+     9.5,
+     0,
+     -17
+    ],
+    "rotation": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "requiredAtLod": [
+    0
+   ]
+  },
+  {
+   "id": "mandible_r",
+   "node": "MOTION_MANDIBLE_R",
+   "parent": null,
+   "restPose": {
+    "translation": [
+     9.5,
+     0,
+     17
+    ],
+    "rotation": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "scale": [
+     1,
+     1,
+     1
+    ]
+   },
+   "requiredAtLod": [
+    0
+   ]
+  }
+ ],
+ "clips": [
+  {
+   "name": "maw_rest_contract",
+   "durationS": 0.016666666666666666,
+   "loop": false,
+   "endMode": "rest",
+   "channels": [
+    {
+     "group": "mandible_l",
+     "path": "rotation",
+     "times": [
+      0.0,
+      0.016666666666666666
+     ],
+     "values": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "interpolation": "slerp"
+    },
+    {
+     "group": "mandible_r",
+     "path": "rotation",
+     "times": [
+      0.0,
+      0.016666666666666666
+     ],
+     "values": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "interpolation": "slerp"
+    }
+   ]
+  }
+ ]
+}

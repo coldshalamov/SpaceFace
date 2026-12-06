@@ -1432,6 +1432,20 @@
       "npc_root": "SF_PROP_KILNBACK_CASK_ROOT",
       "note": "Original SF20 source with measured native collision and causal runtime presentation."
     },
+    "iron_maw": {
+      "layout": "npc",
+      "file": "iron_maw",
+      "asset_id": "SF_SHIP_IRON_MAW",
+      "part_id": "wholeship_iron_maw",
+      "npc_root": "SF_SHIP_IRON_MAW_ROOT",
+      "dynamic_name_includes": [
+        "MOTION_",
+        "MAW_THROAT",
+        "HOOK_DRIVE",
+        "HOOK_NAV"
+      ],
+      "note": "Original Forge Iron Maw: furnace barge with swinging mandibles and a lit throat; live file is the closed jaw with the throat dark."
+    },
     "scissorwake": {
       "layout": "npc",
       "file": "scissorwake",
