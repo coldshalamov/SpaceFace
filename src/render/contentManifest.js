@@ -26,6 +26,9 @@ import {
   swarmEligibleEnemyIds,
 } from '../data/swarmMode.js';
 import { swarmCastIdsFor } from '../data/swarmCourseCast.js';
+import { SWARM_BROOD_FAMILIES } from '../data/swarmBrood.js';
+import { SWARM_BROOD_LATE_FAMILIES } from '../data/swarmBroodLate.js';
+import { SWARM_MACHINE_FAMILIES } from '../data/swarmMachine.js';
 import { registerManifestSource, manifestSourceKinds, manifestSourceRows } from '../core/manifestRegistry.js';
 import {
   WHOLE_SHIP_FILE_BY_DEF_ID,
@@ -282,6 +285,19 @@ registerManifestSource('swarm.arenas', () => {
 registerManifestSource('swarm.player', (ctx) => (ctx.playerShipId
   ? [makeRow({ family: 'player-hull', id: ctx.playerShipId, tier: 'mode', level: LEVEL_MODE_SWARM, files: shipDefFiles(ctx.playerShipId) })]
   : []));
+
+// The Brood, its late families and the Machine are crowd bodies drawn by the instance layer
+// (broodPresentation), not enemy hulls: each family is a `brood-body` row (own lane, level API
+// only, no files) and never an enemy-hull. Every family any wave up to `maxWave` can field.
+registerManifestSource('swarm.brood', (ctx) => {
+  const rows = [];
+  for (const family of [...SWARM_BROOD_FAMILIES, ...SWARM_BROOD_LATE_FAMILIES, ...SWARM_MACHINE_FAMILIES]) {
+    if (family && typeof family.id === 'string' && (Number(family.fromWave) || 1) <= ctx.maxWave) {
+      rows.push(makeRow({ family: 'brood-body', id: family.id, tier: 'mode', level: LEVEL_MODE_SWARM }));
+    }
+  }
+  return rows;
+});
 
 // One encounter pack per boss: the champion and every package it brings (a boss is a pack tier).
 registerManifestSource('swarm.bosses', () => SWARM_BOSS_ROTATION.map((boss) => {
