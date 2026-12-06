@@ -4489,6 +4489,32 @@
      "intentAppend": "LANDED 17:45: the owners export the indexes (ENEMY_BY_ID in enemies.js, FACTION_BY_ID in factions/index.js, COMMODITY_BY_ID in commodities.js, STATION_BY_ID and STATION_SECTOR_BY_ID in sectors.js) instead of a new rowIndex.js; 133 private rebuilds gone; each faction kit colour and palette is the FACTION_PALETTES row (12 of 14 kit copies had drifted on hull; nothing read them). Replays exact at every step."
     },
     "reason": "zcode landed steps A-D; its run died at step E and the lead finished step E."
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.jump-sector-load",
+    "fields": {
+     "status": "landed",
+     "landedIn": "52d0af1e441,db58e3448cc,e6ba7994511,8efc0ebe4e9,856515dbc3a,527991c4a99",
+     "intentAppend": "LANDED 18:00 (Claude builder): one sector loader leases and decodes the destination during the drive charge; the predictor, prewarm census, boundary-staging manager, save-envelope warm and ~30 per-system warmers are deleted (renderer.js +116/-2438); Continue and the menu scene use the loader; station faction kits and the Ceres recorder prop joined their sector rows (Helios pin 70.21 -> 78.45 MB, deliberate). Unplayed: the lead plays the jump in the next batch boot. Left: ~130 seeded dressing props outside every sector list (carried to residency-plan-core), the heist-cue and mission-target decode kicks (carried to residency-plan-core), the 8 s arrival flight-stock wait (carried to F3-READINESS)."
+    },
+    "reason": "Six commits landed; three leftovers carried to their owners."
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.residency-plan-core",
+    "fields": {
+     "intentAppend": "CARRIED 18:00 from jump-sector-load: (1) the Plan covers every seeded body: about 130 distinct dressing props (wreck debris, cargo pods, small rocks, kit dressing) seeded in sectors are in no sector row and decode on arrival through the spawn-time top-up; they join their sector rows and the closure test extends to dressing, so nothing decodes at the glass. (2) The heist cue and the mission target list still kick the shared roster decode directly; they become prefetch(manifestId) calls on the loader."
+    },
+    "reason": "Leftovers of the jump-sector loader belong to the residency owner."
+   },
+   {
+    "op": "edit",
+    "id": "F3-READINESS",
+    "fields": {
+     "intentAppend": "CARRIED 18:00 from jump-sector-load: the sector arrival still has its own 8 s flight-stock wait; it becomes the one readiness event (veil lifts when the arrival load and first draw are done), with no timer."
+    },
+    "reason": "The arrival timer is a readiness concern."
    }
   ]
  }

@@ -1,8 +1,8 @@
 {
- "generated": "2026-12-06T22:41:31.231Z",
+ "generated": "2026-12-06T23:07:40.758Z",
  "counts": {
-  "jobs": 943,
-  "firstHour": 615,
+  "jobs": 942,
+  "firstHour": 614,
   "pulledIn": 1,
   "ext": 328,
   "externalDepsIgnored": [
@@ -30,12 +30,13 @@
    "render-frame.title-dwell-runner",
    "audio-save.build-update-gate",
    "render-frame.startup-ceilings-delete",
+   "render-frame.jump-sector-load",
    "engine.adventure-sim-early",
    "audio-save.save-autosave-constants"
   ]
  },
  "rankCounts": [
-  473,
+  472,
   128,
   0,
   14
@@ -50,8 +51,8 @@
    "jobs": [
     "audio-save.save-continue-nowait",
     "uiflight.cut-fortify-legacy-swarm",
-    "render-frame.jump-sector-load",
     "engine.boot-chunk-split",
+    "render-frame.program-trace-freeze",
     "engine.del-probe-scaffolding"
    ]
   },
@@ -60,8 +61,8 @@
    "ext": false,
    "jobs": [
     "audio-save.save-physics-slice",
-    "render-frame.program-trace-freeze",
     "render-frame.asset-index-build",
+    "render-frame.load-session",
     "ui-screens.del-media-dead",
     "gameplay.del-dead-combat"
    ]
@@ -70,7 +71,7 @@
    "wave": 3,
    "ext": false,
    "jobs": [
-    "render-frame.load-session",
+    "render-frame.asset-loader-one-retain",
     "content.pack-derived-tables",
     "ui-screens.focus-walker",
     "engine.clock-fixedstep"
@@ -80,7 +81,7 @@
    "wave": 4,
    "ext": false,
    "jobs": [
-    "render-frame.asset-loader-one-retain",
+    "render-frame.render-interface-writers",
     "ui-screens.style-tokens-lint",
     "engine.check-sim-production-host",
     "content.purge-frontier-dead"
@@ -90,7 +91,7 @@
    "wave": 5,
    "ext": false,
    "jobs": [
-    "render-frame.render-interface-writers",
+    "render-frame.residency-plan-core",
     "ui-screens.kit-helpers-one",
     "gameplay.boss-record",
     "render-frame.cook-lods"
@@ -100,7 +101,7 @@
    "wave": 6,
    "ext": false,
    "jobs": [
-    "render-frame.residency-plan-core",
+    "render-frame.program-cache",
     "ui-screens.settings-first-hour-fixes",
     "engine.three-resolve-hook",
     "ui-screens.title-recompose-art"
@@ -110,7 +111,7 @@
    "wave": 7,
    "ext": false,
    "jobs": [
-    "render-frame.program-cache",
+    "render-frame.swarm-load",
     "ui-screens.del-dead-maps",
     "engine.frame-clock-grow"
    ]
@@ -119,25 +120,25 @@
    "wave": 8,
    "ext": false,
    "jobs": [
-    "render-frame.swarm-load",
-    "ui-screens.kit-components-a",
-    "engine.legacy47a-reads"
-   ]
-  },
-  {
-   "wave": 9,
-   "ext": false,
-   "jobs": [
     "render-frame.precompile-stubs-delete",
     "render-frame.stock-hold-removal",
     "render-frame.crucible-draft-no-waits"
    ]
   },
   {
-   "wave": 10,
+   "wave": 9,
    "ext": false,
    "jobs": [
     "render-frame.draw-guards-delete",
+    "ui-screens.kit-components-a",
+    "engine.legacy47a-reads"
+   ]
+  },
+  {
+   "wave": 10,
+   "ext": false,
+   "jobs": [
+    "render-frame.partslibrary-throttles",
     "ui-screens.shell-surface-state",
     "engine.tests-delete-pins"
    ]
@@ -146,7 +147,7 @@
    "wave": 11,
    "ext": false,
    "jobs": [
-    "render-frame.partslibrary-throttles",
+    "render-frame.adventure-opening-load",
     "uiflight.style-floor-ratchet",
     "engine.trace-test"
    ]
@@ -155,7 +156,7 @@
    "wave": 12,
    "ext": false,
    "jobs": [
-    "render-frame.adventure-opening-load",
+    "render-frame.residency-ledgers-collapse",
     "ui-screens.language-picker-english-only",
     "engine.budget-table"
    ]
@@ -164,7 +165,7 @@
    "wave": 13,
    "ext": false,
    "jobs": [
-    "render-frame.residency-ledgers-collapse",
+    "F3-READINESS",
     "meta.onboarding-ui-01",
     "engine.input-ring-sample"
    ]
@@ -173,9 +174,9 @@
    "wave": 14,
    "ext": false,
    "jobs": [
-    "F3-READINESS",
     "ui-screens.text-scale-one-variable",
-    "engine.legacy47a-profile-delete"
+    "engine.legacy47a-profile-delete",
+    "render-frame.material-ratchet"
    ]
   },
   {
@@ -184,7 +185,7 @@
    "jobs": [
     "ui-screens.shell-descriptors-a",
     "engine.raw-clock-lint",
-    "render-frame.material-ratchet"
+    "F3-SHADERS"
    ]
   },
   {
@@ -193,7 +194,7 @@
    "jobs": [
     "uiflight.cut-travel-tape",
     "engine.tests-tier-t0",
-    "F3-SHADERS"
+    "render-frame.shadows-freeze-delete"
    ]
   },
   {
@@ -202,7 +203,7 @@
    "jobs": [
     "uiflight.cut-hud-dead-paths",
     "gameplay.flight-tune",
-    "render-frame.shadows-freeze-delete"
+    "render-frame.post-graph-parity"
    ]
   },
   {
@@ -211,7 +212,7 @@
    "jobs": [
     "uiflight.in-bindings",
     "meta.del-latches-01",
-    "render-frame.post-graph-parity"
+    "gameplay.telegraph-pool-bump"
    ]
   },
   {
@@ -220,7 +221,7 @@
    "jobs": [
     "ui-screens.del-first-light",
     "meta.cues-03",
-    "gameplay.telegraph-pool-bump"
+    "rc.del-fx-vfx"
    ]
   },
   {
@@ -229,7 +230,7 @@
    "jobs": [
     "ui-screens.map-authority-one-latch",
     "meta.del-dead-misc-01",
-    "rc.del-fx-vfx"
+    "render-frame.exposure-one-writer"
    ]
   },
   {
@@ -238,7 +239,7 @@
    "jobs": [
     "content.onb-wanted-line",
     "engine.flags-sim-core-physics",
-    "render-frame.exposure-one-writer"
+    "rc.fx-pool-families"
    ]
   },
   {
@@ -247,7 +248,7 @@
    "jobs": [
     "uiflight.cut-dead-modules",
     "meta.del-economy-scaffold-01",
-    "rc.fx-pool-families"
+    "rc.del-fx-thruster"
    ]
   },
   {
@@ -256,7 +257,7 @@
    "jobs": [
     "ui-screens.move-range-rung-index",
     "gameplay.damage-pool",
-    "rc.del-fx-thruster"
+    "rc.fx-callers-weapons"
    ]
   },
   {
@@ -265,7 +266,7 @@
    "jobs": [
     "ui-screens.settings-from-schema",
     "gameplay.del-tether-legacy",
-    "rc.fx-callers-weapons"
+    "rc.fx-callers-force"
    ]
   },
   {
@@ -283,7 +284,7 @@
    "jobs": [
     "uiflight.fix-disruption-once",
     "engine.adaptive-pace-timescale",
-    "rc.fx-callers-force"
+    "rc.rocks-surface"
    ]
   },
   {
@@ -292,7 +293,7 @@
    "jobs": [
     "uiflight.hud-rates",
     "gameplay.del-dead-swarm",
-    "rc.rocks-surface"
+    "rc.del-partslib-dead"
    ]
   },
   {
@@ -310,7 +311,7 @@
    "jobs": [
     "uiflight.in-pad-sample",
     "F0-CHECKS",
-    "rc.del-partslib-dead"
+    "rc.del-looks-dead"
    ]
   },
   {
@@ -321,7 +322,7 @@
     "audio-save.save-reg-api",
     "gameplay.flight-profile-readers",
     "F11-CONTENT-PACK",
-    "rc.del-looks-dead"
+    "rc.look-table-a"
    ]
   },
   {
@@ -332,7 +333,7 @@
     "audio-save.save-reg-restore-table",
     "render-frame.table-scale-core",
     "content.boss-record-schema",
-    "rc.look-table-a"
+    "render-frame.preflight-scene-cook-delete"
    ]
   },
   {
@@ -353,7 +354,7 @@
     "ui-screens.reduced-motion-one-store",
     "F11-TEXT",
     "F1-SAVE-L1",
-    "render-frame.preflight-scene-cook-delete"
+    "render-frame.labs-to-tools"
    ]
   },
   {
@@ -364,7 +365,7 @@
     "uiflight.in-glyphs",
     "audio-save.save-chain-fixtures",
     "content.sector-schema",
-    "render-frame.labs-to-tools"
+    "ui-screens.shell-readers-render"
    ]
   },
   {
@@ -375,7 +376,7 @@
     "uiflight.layout-short-window",
     "audio-save.save-crash-injection",
     "rc.hull-values",
-    "ui-screens.shell-readers-render"
+    "gameplay.del-camera-husk"
    ]
   },
   {
@@ -386,7 +387,7 @@
     "uiflight.in-rebind",
     "audio-save.save-import-validation",
     "content.sector-records-fh",
-    "gameplay.del-camera-husk"
+    "ui-screens.footage-hook-null"
    ]
   },
   {
@@ -397,7 +398,7 @@
     "uiflight.in-hud-actions",
     "audio-save.save-reg-fail-visible",
     "rc.foundry-kit-art",
-    "ui-screens.footage-hook-null"
+    "gameplay.camera-projection"
    ]
   },
   {
@@ -408,7 +409,7 @@
     "F5-INPUT-FOCUS",
     "audio-save.save-profile-scope",
     "rc.helios-station",
-    "gameplay.camera-projection"
+    "render-frame.del-renderer-dead-code"
    ]
   },
   {
@@ -419,7 +420,7 @@
     "ui-screens.del-crucible-legacy",
     "rc.flip-hulls",
     "uiflight.te-hints-save",
-    "render-frame.del-renderer-dead-code"
+    "rc.look-table-b"
    ]
   },
   {
@@ -439,8 +440,7 @@
    "jobs": [
     "F0-SCHEDULE",
     "uiflight.layout-notice-seats",
-    "content.sector-landmarks-fh",
-    "rc.look-table-b"
+    "content.sector-landmarks-fh"
    ]
   },
   {
@@ -3574,7 +3574,7 @@
    "hours": 2.5,
    "priority": null,
    "rank": 1,
-   "wave": 36,
+   "wave": 35,
    "ext": false
   },
   "uiflight.style-floor-ratchet": {
@@ -3630,7 +3630,7 @@
    "hours": 2,
    "priority": null,
    "rank": 0,
-   "wave": 19,
+   "wave": 18,
    "ext": false
   },
   "meta.onboarding-ui-01": {
@@ -3726,7 +3726,7 @@
    "hours": 2,
    "priority": null,
    "rank": 0,
-   "wave": 30,
+   "wave": 29,
    "ext": false
   },
   "render-frame.del-dead-labs": {
@@ -3790,7 +3790,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 31,
+   "wave": 30,
    "ext": false
   },
   "engine.three-resolve-hook": {
@@ -3806,7 +3806,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 38,
+   "wave": 37,
    "ext": false
   },
   "engine.del-probe-scaffolding": {
@@ -3910,7 +3910,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 20,
+   "wave": 19,
    "ext": false
   },
   "render-frame.labs-to-tools": {
@@ -3918,7 +3918,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 34,
+   "wave": 33,
    "ext": false
   },
   "ui-screens.shell-readers-render": {
@@ -3926,7 +3926,7 @@
    "hours": 4,
    "priority": null,
    "rank": 1,
-   "wave": 35,
+   "wave": 34,
    "ext": false
   },
   "ui-screens.shell-descriptors-a": {
@@ -3950,7 +3950,7 @@
    "hours": 5,
    "priority": null,
    "rank": 0,
-   "wave": 8,
+   "wave": 9,
    "ext": false
   },
   "ui-screens.text-scale-one-variable": {
@@ -3990,7 +3990,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 41,
+   "wave": 39,
    "ext": false
   },
   "rc.cook-gate": {
@@ -4054,7 +4054,7 @@
    "hours": 2,
    "priority": null,
    "rank": 1,
-   "wave": 37,
+   "wave": 36,
    "ext": false
   },
   "rc.del-fx-thruster": {
@@ -4062,7 +4062,7 @@
    "hours": 2,
    "priority": null,
    "rank": 0,
-   "wave": 23,
+   "wave": 22,
    "ext": false
   },
   "render-frame.del-release-mode": {
@@ -4110,7 +4110,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 39,
+   "wave": 38,
    "ext": false
   },
   "engine.legacy47a-reads": {
@@ -4118,7 +4118,7 @@
    "hours": 3.5,
    "priority": null,
    "rank": 0,
-   "wave": 8,
+   "wave": 9,
    "ext": false
   },
   "engine.frame-clock-grow": {
@@ -4815,7 +4815,7 @@
    "hours": 3.5,
    "priority": "P1",
    "rank": 0,
-   "wave": 2,
+   "wave": 1,
    "ext": false
   },
   "render-frame.asset-index-build": {
@@ -4991,7 +4991,7 @@
    "hours": 3.5,
    "priority": "P1",
    "rank": 0,
-   "wave": 3,
+   "wave": 2,
    "ext": false
   },
   "render-frame.material-ratchet": {
@@ -4999,7 +4999,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 15,
+   "wave": 14,
    "ext": false
   },
   "meta.settle-02": {
@@ -5039,7 +5039,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 4,
+   "wave": 3,
    "ext": false
   },
   "content.sector-records-fh": {
@@ -5135,7 +5135,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 5,
+   "wave": 4,
    "ext": false
   },
   "render-frame.residency-plan-core": {
@@ -5143,7 +5143,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 6,
+   "wave": 5,
    "ext": false
   },
   "audio-save.save-chain-fixtures": {
@@ -5399,7 +5399,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 8,
+   "wave": 7,
    "ext": false
   },
   "content.dir-tension-core": {
@@ -5687,7 +5687,7 @@
    "hours": 2,
    "priority": "P1",
    "rank": 0,
-   "wave": 9,
+   "wave": 8,
    "ext": false
   },
   "render-frame.crucible-draft-no-waits": {
@@ -5695,7 +5695,7 @@
    "hours": 2,
    "priority": "P1",
    "rank": 0,
-   "wave": 9,
+   "wave": 8,
    "ext": false
   },
   "render-frame.partslibrary-throttles": {
@@ -5703,7 +5703,7 @@
    "hours": 3.5,
    "priority": "P1",
    "rank": 0,
-   "wave": 11,
+   "wave": 10,
    "ext": false
   },
   "ui-screens.on-action-first-hour": {
@@ -5815,7 +5815,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 13,
+   "wave": 12,
    "ext": false
   },
   "uiflight.pr-control-prompts": {
@@ -6223,7 +6223,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 12,
+   "wave": 11,
    "ext": false
   },
   "ui-screens.save-index-consumers": {
@@ -6343,7 +6343,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 33,
+   "wave": 31,
    "ext": false
   },
   "gameplay.feel-press-cue": {
@@ -6440,14 +6440,6 @@
    "priority": null,
    "rank": 0,
    "wave": 119,
-   "ext": false
-  },
-  "render-frame.jump-sector-load": {
-   "lane": "RENDER",
-   "hours": 4,
-   "priority": "P1",
-   "rank": 0,
-   "wave": 1,
    "ext": false
   },
   "uiflight.wm-contact-marks": {
@@ -6551,7 +6543,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 14,
+   "wave": 13,
    "ext": false
   },
   "gameplay.intercept-one": {
@@ -6647,7 +6639,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 7,
+   "wave": 6,
    "ext": false
   },
   "rc.flip-hulls": {
@@ -6695,7 +6687,7 @@
    "hours": 2,
    "priority": null,
    "rank": 0,
-   "wave": 29,
+   "wave": 27,
    "ext": false
   },
   "ui-screens.station-session-model": {
@@ -6751,7 +6743,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 9,
+   "wave": 8,
    "ext": false
   },
   "ui-screens.station-quotes-shared": {
@@ -6783,7 +6775,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 10,
+   "wave": 9,
    "ext": false
   },
   "uiflight.wm-floorpad-tags": {
@@ -6815,7 +6807,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 16,
+   "wave": 15,
    "ext": false
   },
   "render-frame.shadows-freeze-delete": {
@@ -6823,7 +6815,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 17,
+   "wave": 16,
    "ext": false
   },
   "render-frame.post-graph-parity": {
@@ -6831,7 +6823,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 18,
+   "wave": 17,
    "ext": false
   },
   "uiflight.tc-doctrine-tells": {
@@ -6847,7 +6839,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 22,
+   "wave": 21,
    "ext": false
   },
   "render-frame.exposure-one-writer": {
@@ -6855,7 +6847,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 21,
+   "wave": 20,
    "ext": false
   },
   "rc.rocks-surface": {
@@ -6863,7 +6855,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 27,
+   "wave": 26,
    "ext": false
   },
   "render-frame.instance-feed-wire": {
@@ -6895,7 +6887,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 24,
+   "wave": 23,
    "ext": false
   },
   "render-frame.lighting-frame": {
@@ -6927,7 +6919,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 26,
+   "wave": 24,
    "ext": false
   },
   "render-frame.light-pool-uniform": {
@@ -11106,11 +11098,11 @@
   },
   {
    "lane": "RENDER",
-   "jobs": 116,
-   "hours": 393.5,
+   "jobs": 115,
+   "hours": 389.5,
    "chain": 240,
    "rk": [
-    89,
+    88,
     27,
     0,
     0
@@ -11174,8 +11166,8 @@
   {
    "id": "F3-READINESS",
    "old": 179,
-   "new": 14,
-   "two": 14
+   "new": 13,
+   "two": 13
   },
   {
    "id": "engine.adventure-sim-budget",
