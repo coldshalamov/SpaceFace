@@ -5,12 +5,7 @@
 // consequence. Pure data plus pure reads: the bar (ui/station/barContacts.js) shows the buyer at a
 // matching berth; the sim owner (systems/uniqueWrecks.js) settles the sale and records it in
 // `player.uniqueWrecks.storyRewards[rewardId].disposition`. Nothing here writes state.
-import { SECTORS } from './sectors.js';
-
-const STATION_BY_ID = new Map();
-for (const sector of SECTORS) {
-  for (const station of (sector.stations || [])) STATION_BY_ID.set(station.id, station);
-}
+import { STATION_BY_ID } from './sectors.js';
 
 /** Bar contact ids carry this prefix + the reward id; the sim owner listens for it on ui:talkContact. */
 export const STORY_BUYER_CONTACT_PREFIX = 'contact_story_buyer:';

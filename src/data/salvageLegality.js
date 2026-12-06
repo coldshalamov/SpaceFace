@@ -5,7 +5,7 @@
 // its shipped fine/confiscation path.
 
 import { COMMODITY_BY_ID } from './commodities.js';
-import { SECTORS } from './sectors.js';
+import { SECTORS, STATION_BY_ID } from './sectors.js';
 import { wreckClassById } from './wreckClasses.js';
 
 export const COMMON_SALVAGE_COMMODITY_ID = 'cmdty_salvage_electronics';
@@ -18,10 +18,8 @@ export const LAUNDER_DOCK_RANGE = 200;
 export const LAUNDER_LEDGER_MAX = 16;
 
 const BLACKMARKET_STATIONS = new Set();
-const STATION_BY_ID = new Map();
 for (const sector of SECTORS) {
   for (const station of (sector.stations || [])) {
-    STATION_BY_ID.set(station.id, station);
     if (station.type === 'blackmarket' || (station.services || []).includes('black_market')) {
       BLACKMARKET_STATIONS.add(station.id);
     }

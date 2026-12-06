@@ -21,7 +21,7 @@ import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { FACTION_DOCTRINES } from '../data/factionDoctrines.js';
 import { conductFor, conductLine, deriveConductStance } from '../data/factionConduct.js';
 import { COMMODITIES, COMMODITY_FLAVOR , COMMODITY_BY_ID } from '../data/commodities.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, STATION_BY_ID, STATION_SECTOR_BY_ID } from '../data/sectors.js';
 import { stationServiceOutage } from '../systems/economy.js';
 import { SHIPS } from '../data/ships.js';
 import { MODULES } from '../data/modules.js';
@@ -40,14 +40,6 @@ export const ENTITY_TYPES = Object.freeze([
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 const MODULE_BY_ID = new Map(MODULES.concat(WEAPONS, BODY_MODULES).map((m) => [m.id, m]));
-const STATION_BY_ID = new Map();
-const SECTOR_OF_STATION = new Map();
-for (const sec of SECTORS) {
-  for (const st of (sec.stations || [])) {
-    STATION_BY_ID.set(st.id, st);
-    SECTOR_OF_STATION.set(st.id, sec.id);
-  }
-}
 
 /** `"faction:faction_scn"` -> `{ type, id }`, or null for anything malformed or off-vocabulary. */
 export function parseEntityRef(ref) {
@@ -277,7 +269,7 @@ function serviceLabel(state, stationId, service) {
 function stationDossier(state, id) {
   const st = STATION_BY_ID.get(id);
   if (!st) return null;
-  const sectorId = SECTOR_OF_STATION.get(id);
+  const sectorId = STATION_SECTOR_BY_ID.get(id)?.id;
   const facts = [
     { k: 'Type', v: String(st.type || '').replace(/_/g, ' '), tone: 'calm' },
   ];
@@ -596,8 +588,8 @@ export function searchEntities(state, query, { limit = 14 } = {}) {
   for (const f of FACTION_META) push('faction', f.id, f.name);
   for (const c of COMMODITIES) push('commodity', c.id, c.name);
   for (const [id, st] of STATION_BY_ID) {
-    const sec = SECTOR_OF_STATION.get(id);
-    const secName = sec && SECTOR_BY_ID.get(sec) ? SECTOR_BY_ID.get(sec).name : '';
+    const sec = STATION_SECTOR_BY_ID.get(id);
+    const secName = sec && sec.name ? sec.name : '';
     push('station', id, st && st.name, secName ? `in ${secName}` : '');
   }
   for (const h of SHIPS) push('hull', h.id, h.name);

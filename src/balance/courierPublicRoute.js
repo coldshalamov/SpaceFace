@@ -11,6 +11,7 @@ import { planGateScene } from '../data/gateControl.js';
 import { COMMODITIES } from '../data/commodities.js';
 import { MISSION_TUNING } from '../data/missions.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
+import { STATION_BY_ID, STATION_SECTOR_BY_ID } from '../data/sectors.js';
 import { SECTORS } from '../data/sectors.js';
 import { SHIPS } from '../data/ships.js';
 import {
@@ -106,14 +107,6 @@ export const COURIER_ROUTE_PACING = Object.freeze({
 });
 
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
-const STATION_TO_SECTOR = new Map();
-const STATION_BY_ID = new Map();
-for (const sec of SECTORS) {
-  for (const st of sec.stations || []) {
-    STATION_TO_SECTOR.set(st.id, sec);
-    STATION_BY_ID.set(st.id, st);
-  }
-}
 const _MathRandom = Math.random;
 const _DateNow = Date.now;
 let _blocked = false;
@@ -162,7 +155,7 @@ export function stationTravelTimeS(aStationId, bStationId) {
   const a = STATION_BY_ID.get(aStationId);
   const b = STATION_BY_ID.get(bStationId);
   if (!a || !b || !a.pos || !b.pos) {
-    return travelTimeS(STATION_TO_SECTOR.get(aStationId)?.id, STATION_TO_SECTOR.get(bStationId)?.id);
+    return travelTimeS(STATION_SECTOR_BY_ID.get(aStationId)?.id, STATION_SECTOR_BY_ID.get(bStationId)?.id);
   }
   return Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z) / (MISSION_TUNING.cruiseSpeedRef || 140);
 }
@@ -526,8 +519,8 @@ function findBoardOffer(ctx, typeId, stationIds, options = {}) {
   const maxToll = options.maxToll != null ? options.maxToll : Infinity;
   const ordered = preferSectorId
     ? [
-      ...stationIds.filter((id) => STATION_TO_SECTOR.get(id)?.id === preferSectorId),
-      ...(sameSectorOnly ? [] : stationIds.filter((id) => STATION_TO_SECTOR.get(id)?.id !== preferSectorId)),
+      ...stationIds.filter((id) => STATION_SECTOR_BY_ID.get(id)?.id === preferSectorId),
+      ...(sameSectorOnly ? [] : stationIds.filter((id) => STATION_SECTOR_BY_ID.get(id)?.id !== preferSectorId)),
     ]
     : [...stationIds];
   for (const stationId of ordered) {
@@ -544,7 +537,7 @@ function findBoardOffer(ctx, typeId, stationIds, options = {}) {
       // authority's preflight so the probe does not burn loop time on gated contracts.
       && (!ctx.missions._acceptPreflight || ctx.missions._acceptPreflight(s).ok));
     if (!offer) continue;
-    const boardSector = STATION_TO_SECTOR.get(stationId)?.id;
+    const boardSector = STATION_SECTOR_BY_ID.get(stationId)?.id;
     if (sameSectorOnly && preferSectorId && boardSector !== preferSectorId) continue;
     const boardToll = (boardSector && fromSectorId && boardSector !== fromSectorId)
       ? routeTollAmount(seed, fromSectorId, boardSector, 0)
@@ -892,7 +885,7 @@ export function runCourierPublicRoute(options = {}) {
     const stepId = ownNow.activeContract.stepId;
     const destStationId = mission.destStationId || ownNow.activeContract.destStationId;
     const destSectorId = mission.destSectorId
-      || STATION_TO_SECTOR.get(destStationId)?.id
+      || STATION_SECTOR_BY_ID.get(destStationId)?.id
       || currentSectorId;
     const originStationId = mission.originStationId
       || ownNow.activeContract.originStationId
@@ -1041,8 +1034,8 @@ export function runCourierPublicRoute(options = {}) {
     } else if (mission.type === 'bulk_trade') {
       const buyStationId = originStationId || 'station_beltout';
       const sellStationId = destStationId || 'station_ceres';
-      const buySector = STATION_TO_SECTOR.get(buyStationId)?.id || currentSectorId;
-      const sellSector = STATION_TO_SECTOR.get(sellStationId)?.id || currentSectorId;
+      const buySector = STATION_SECTOR_BY_ID.get(buyStationId)?.id || currentSectorId;
+      const sellSector = STATION_SECTOR_BY_ID.get(sellStationId)?.id || currentSectorId;
       const cmdtyId = mission.params?.cmdtyId || ownNow.activeContract.commodityId;
       const qtyNeed = Math.max(1, mission.params?.qty || ownNow.activeContract.qty || 1);
 
@@ -1227,8 +1220,8 @@ export function runCourierPublicRoute(options = {}) {
   // high-sec gate tolls from dominating the 30-minute viability window.
   const buyStationId = 'station_beltout';
   const sellStationId = 'station_ceres';
-  const buySector = STATION_TO_SECTOR.get(buyStationId);
-  const sellSector = STATION_TO_SECTOR.get(sellStationId);
+  const buySector = STATION_SECTOR_BY_ID.get(buyStationId);
+  const sellSector = STATION_SECTOR_BY_ID.get(sellStationId);
   const freightHubSectorId = buySector?.id || 'sector_ceres_belt';
   let boardSkips = 0;
 
@@ -1286,7 +1279,7 @@ export function runCourierPublicRoute(options = {}) {
 
     // When board offers are toll-expensive or missing, freestyle same-sector freight carries the window.
     if (hit && boardSkips < (COURIER_ROUTE_PACING.arbAfterBoardSkips || 2)) {
-      const boardSector = STATION_TO_SECTOR.get(hit.stationId)?.id;
+      const boardSector = STATION_SECTOR_BY_ID.get(hit.stationId)?.id;
       if (boardSector && boardSector !== currentSectorId) {
         const legBoard = travelTimeS(currentSectorId, boardSector) + DOCK_OVERHEAD_S;
         if (ctx.state.simTime + legBoard > horizonS) break;
@@ -1333,7 +1326,7 @@ export function runCourierPublicRoute(options = {}) {
         receipt.failedContracts += 1;
       } else if (accepted.type === 'cargo_delivery') {
         const destSt = accepted.destStationId;
-        const destSec = accepted.destSectorId || STATION_TO_SECTOR.get(destSt)?.id;
+        const destSec = accepted.destSectorId || STATION_SECTOR_BY_ID.get(destSt)?.id;
         if (destSec && destSec !== currentSectorId) {
           const leg = travelTimeS(currentSectorId, destSec) + DOCK_OVERHEAD_S;
           if (ctx.state.simTime + leg > horizonS) break;
@@ -1400,7 +1393,7 @@ export function runCourierPublicRoute(options = {}) {
         const cmdtyId = accepted.params?.cmdtyId;
         const qtyNeed = Math.max(1, accepted.params?.qty || 1);
         const destSt = accepted.destStationId || sellStationId;
-        const destSec = accepted.destSectorId || STATION_TO_SECTOR.get(destSt)?.id;
+        const destSec = accepted.destSectorId || STATION_SECTOR_BY_ID.get(destSt)?.id;
         // Buy wherever we are if stock exists; else go to beltout.
         let buyAt = hit.stationId;
         ctx.econ.ensureMarket(buyAt);

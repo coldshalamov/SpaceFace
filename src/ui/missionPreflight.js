@@ -15,7 +15,7 @@ import {
 import { MODULES } from '../data/modules.js';
 import { SHIPS } from '../data/ships.js';
 import { missionConditionById } from '../data/missionConditions.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, STATION_BY_ID } from '../data/sectors.js';
 import { stationBerthRefusal } from '../data/frontierRumors.js';
 import { forecastTransitFor, sectorSignalFor } from '../systems/sectorSim.js';
 import { authoredTenderHaul } from '../missions/tenderHaul.js';
@@ -31,13 +31,9 @@ import { counted } from './numberFormat.js';
 
 
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
-const STATION_SECTOR_BY_ID = new Map();
-const STATION_BY_ID = new Map();
+const STATION_SECTOR_ID_BY_ID = new Map();
 for (const sector of SECTORS) {
-  for (const station of sector.stations || []) {
-    STATION_SECTOR_BY_ID.set(station.id, sector.id);
-    STATION_BY_ID.set(station.id, station);
-  }
+  for (const station of sector.stations || []) STATION_SECTOR_ID_BY_ID.set(station.id, sector.id);
 }
 const MARKET_STAGED_CARGO_MISSIONS = new Set(['cargo_delivery', 'bulk_trade', 'smuggling_run', 'tender_haul']);
 const ECONOMY_ROUTE_MISSIONS = new Set(['cargo_delivery', 'bulk_trade', 'smuggling_run', 'passenger_transport', 'tender_haul']);
@@ -550,7 +546,7 @@ function shipFuelFraction(state) {
 function missionDestSectorId(m) {
   if (!m) return null;
   if (m.destSectorId) return m.destSectorId;
-  if (m.destStationId && STATION_SECTOR_BY_ID.has(m.destStationId)) return STATION_SECTOR_BY_ID.get(m.destStationId);
+  if (m.destStationId && STATION_SECTOR_ID_BY_ID.has(m.destStationId)) return STATION_SECTOR_ID_BY_ID.get(m.destStationId);
   const raw = String(m.dest || '');
   return raw.startsWith('sector_') ? raw : null;
 }
@@ -910,7 +906,7 @@ export function missionPreflight(m, state) {
     }
     // The route truth the desk prints: one jump, named both ends, because the sectors are direct
     // neighbors — it stands in for the shared route-scope chip, which is skipped for the tender.
-    const originSectorId = m.stationId ? STATION_SECTOR_BY_ID.get(m.stationId) : null;
+    const originSectorId = m.stationId ? STATION_SECTOR_ID_BY_ID.get(m.stationId) : null;
     const destSectorId = missionDestSectorId(m);
     const destSector = destSectorId ? SECTOR_BY_ID.get(destSectorId) : null;
     if (originSectorId && destSectorId && originSectorId !== destSectorId) {

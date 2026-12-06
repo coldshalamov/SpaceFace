@@ -15,7 +15,7 @@ import { livingHullScars, livingHullRenown } from '../core/livingHull.js';
 import { activeHullIdentity, activeOwnedShip } from '../data/hullIdentity.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { FACTION_BY_ID } from '../data/factions.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, STATION_BY_ID } from '../data/sectors.js';
 import { SHIPS } from '../data/ships.js';
 import { uniqueWreckById } from '../data/uniqueWrecks.js';
 import { stuntAccountFor } from '../combat/stuntWitnesses.js';
@@ -64,10 +64,6 @@ const SCAR_BAND_PHRASE = Object.freeze({
 });
 const SHIP_BY_ID = new Map(SHIPS.map((entry) => [entry.id, entry]));
 const SECTOR_BY_ID = new Map(SECTORS.map((entry) => [entry.id, entry]));
-const STATION_BY_ID = new Map();
-for (const sector of SECTORS) {
-  for (const station of sector.stations || []) STATION_BY_ID.set(station.id, station);
-}
 
 const ENCOUNTER_TITLES = Object.freeze({
   depth_h1_distress_from_inside: 'the distress from inside',

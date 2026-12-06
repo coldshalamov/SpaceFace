@@ -9,6 +9,7 @@ import { createSimulation } from '../core/sim.js';
 import { hash32 } from '../core/rng.js';
 import { planGateScene } from '../data/gateControl.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
+import { STATION_SECTOR_BY_ID } from '../data/sectors.js';
 import { MISSION_TUNING } from '../data/missions.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { SECTORS } from '../data/sectors.js';
@@ -49,10 +50,6 @@ const HUNTER_BOARD_STATIONS = Object.freeze([
 ]);
 
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
-const STATION_TO_SECTOR = new Map();
-for (const sec of SECTORS) {
-  for (const st of sec.stations || []) STATION_TO_SECTOR.set(st.id, sec);
-}
 const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 
 const _MathRandom = Math.random;
@@ -414,8 +411,8 @@ function findBoardOffer(ctx, typeId, stationIds, options = {}) {
   const seed = options.seed != null ? options.seed : (ctx.seed || 0);
   const ordered = preferSectorId
     ? [
-      ...stationIds.filter((id) => STATION_TO_SECTOR.get(id)?.id === preferSectorId),
-      ...stationIds.filter((id) => STATION_TO_SECTOR.get(id)?.id !== preferSectorId),
+      ...stationIds.filter((id) => STATION_SECTOR_BY_ID.get(id)?.id === preferSectorId),
+      ...stationIds.filter((id) => STATION_SECTOR_BY_ID.get(id)?.id !== preferSectorId),
     ]
     : [...stationIds];
   for (const stationId of ordered) {
@@ -427,7 +424,7 @@ function findBoardOffer(ctx, typeId, stationIds, options = {}) {
       && !String(s.storyTag || '').startsWith('origin.')
       && !String(s.id || '').startsWith('offer_sp1_'));
     if (!offer) continue;
-    const boardSector = STATION_TO_SECTOR.get(stationId)?.id;
+    const boardSector = STATION_SECTOR_BY_ID.get(stationId)?.id;
     const boardToll = (boardSector && fromSectorId && boardSector !== fromSectorId)
       ? routeTollAmount(seed, fromSectorId, boardSector, 0)
       : 0;
@@ -944,7 +941,7 @@ export function runHunterPublicRoute(options = {}) {
       continue;
     }
 
-    const boardSectorId = STATION_TO_SECTOR.get(bountyHit.stationId)?.id || currentSectorId;
+    const boardSectorId = STATION_SECTOR_BY_ID.get(bountyHit.stationId)?.id || currentSectorId;
     if (boardSectorId !== currentSectorId) {
       const boardLeg = travelTimeS(currentSectorId, boardSectorId) + DOCK_OVERHEAD_S;
       if (ctx.state.simTime + boardLeg > horizonS) break;

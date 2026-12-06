@@ -58,7 +58,7 @@ import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { targetConditionReadout } from './targetCondition.js';
 import { BINDINGS } from './bindings.js';
-import { SECTORS, stationContactServices } from '../data/sectors.js';
+import { SECTORS, stationContactServices , STATION_BY_ID } from '../data/sectors.js';
 import { PASSENGER_LINER_ITINERARY_KIND } from '../data/laneContacts.js';
 import { SECTOR_ZONES } from '../data/sectorZones.js';
 import { stationServiceLabel } from './station/stationHubModel.js';
@@ -76,7 +76,6 @@ import { pluralWord } from './numberFormat.js';
 
 
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
-const STATION_BY_ID = new Map(SECTORS.flatMap((sector) => sector.stations || []).map((s) => [s.id, s]));
 const ZONE_BY_ID = new Map(Object.values(SECTOR_ZONES).flat().map((zone) => [zone.id, zone]));
 const CATALOG_IDS = new Set([...SHIP_BY_ID.keys(), ...STATION_BY_ID.keys(), ...ZONE_BY_ID.keys(),
   ...COMMODITY_BY_ID.keys(), ...SECTORS.map((sector) => sector.id)]);

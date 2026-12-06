@@ -106,10 +106,6 @@ export const PROSPECTOR_ROUTE_PACING = Object.freeze({
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
-const STATION_TO_SECTOR = new Map();
-for (const sec of SECTORS) {
-  for (const st of sec.stations || []) STATION_TO_SECTOR.set(st.id, sec);
-}
 
 const _MathRandom = Math.random;
 const _DateNow = Date.now;
@@ -1079,7 +1075,7 @@ export function runProspectorPublicRoute(options = {}) {
       );
     } else if (mission.type === 'bulk_trade') {
       const sellStation = mission.destStationId || def.destStationId || CERES_STATION_ID;
-      const sellSector = STATION_TO_SECTOR.get(sellStation)?.id || destSectorId;
+      const sellSector = STATION_SECTOR_BY_ID.get(sellStation)?.id || destSectorId;
       const needCmdty = (mission.params && mission.params.cmdtyId) || 'cmdty_ore_iron';
       const needQty = Math.max(1, (mission.params && mission.params.qty) || 6);
       // Ensure hold has ore for sell (prior mining_quota should have filled it).
@@ -1349,7 +1345,7 @@ export function runProspectorPublicRoute(options = {}) {
       continue;
     }
 
-    const sellSec = STATION_TO_SECTOR.get(HOME_STATION_ID)?.id || HOME_SECTOR_ID;
+    const sellSec = STATION_SECTOR_BY_ID.get(HOME_STATION_ID)?.id || HOME_SECTOR_ID;
     const legSell = travelTimeS(currentSectorId, sellSec) + DOCK_OVERHEAD_S;
     if (ctx.state.simTime + legSell > horizonS) {
       receipt.loops.push({ phase: 'freestyle', loop: freestyleLoops, fail: 'horizon_before_sell' });

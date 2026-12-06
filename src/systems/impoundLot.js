@@ -43,7 +43,7 @@ import {
 } from '../core/livingHull.js';
 import { LAWFUL_STATION_FACTIONS } from '../data/factions/index.js';
 import { deedLine } from '../data/deedPhrases.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, STATION_BY_ID } from '../data/sectors.js';
 import { SHIPS } from '../data/ships.js';
 import { DEED_KINDS, hullPaperDeed } from './deedRecord.js';
 
@@ -1185,12 +1185,7 @@ function sectorById(sectorId) {
 }
 
 function stationById(stationId) {
-  if (!stationId) return null;
-  for (const sector of SECTORS) {
-    const station = (sector.stations || []).find((row) => row.id === stationId);
-    if (station) return station;
-  }
-  return null;
+  return (stationId && STATION_BY_ID.get(stationId)) || null;
 }
 
 function shipyardIn(sectorId) {

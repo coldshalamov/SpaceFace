@@ -8,7 +8,7 @@ import { WEAPONS } from '../data/weapons.js';
 import { BODY_MODULES } from '../data/claimableBodies.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { SALVAGE_RIGHTS_KIND, salvageRightsItemsOf, isCreditChipPickup } from '../data/killRewards.js';
-import { SECTORS } from '../data/sectors.js';
+import { STATION_BY_ID } from '../data/sectors.js';
 import { successfulPickupAmount } from '../core/pickupAcceptance.js';
 import { damageLayer, admitLayerVoice } from '../audio/hitVoice.js';
 import { shouldHideOwnRepDelta } from '../story/endings/publicIdentity.js';
@@ -34,10 +34,6 @@ const _ftScreen = { x: 0, y: 0, onScreen: false };
 // against the same catalogues entityResolver.js:44 merges so a drop names the def, never the id.
 const MODULE_BY_ID = Object.create(null);
 for (const m of MODULES.concat(WEAPONS, BODY_MODULES)) if (m && m.id) MODULE_BY_ID[m.id] = m;
-const STATION_BY_ID = Object.create(null);
-for (const sec of SECTORS) {
-  if (sec.stations) for (const st of sec.stations) STATION_BY_ID[st.id] = st;
-}
 const STYLE_ID = 'sf-floattext-style';
 
 // Kit geometry, ported inline from src/ui/damageIndicators.js so the floating pips and the
@@ -969,7 +965,7 @@ export function createFloatingText(ctx) {
     if (!p) return;
     if (!shouldToastMarketAlert(state)) return;
     const cmdty = CMDTY_BY_ID.get(p.commodityId);
-    const station = STATION_BY_ID[p.stationId];
+    const station = STATION_BY_ID.get(p.stationId);
     const cmdtyName = cmdty ? cmdty.name : (p.commodityId || 'Unknown');
     const stationName = station ? station.name : (p.stationId || 'Unknown');
     const typeLabel = p.type ? p.type.toUpperCase() : 'EVENT';

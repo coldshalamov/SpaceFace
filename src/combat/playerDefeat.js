@@ -16,11 +16,11 @@ import { RANGE_RAIL_ROWS, rangeRungIndex, sentenceCase } from '../data/rangeRail
 const MODULE_BY_ID = new Map(MODULES.map((entry) => [entry.id, entry]));
 const SHIP_BY_ID = new Map(SHIPS.map((entry) => [entry.id, entry]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((entry) => [entry.id, entry]));
-const STATION_BY_ID = new Map();
+const STATION_DEFEAT_BY_ID = new Map();
 
 for (const sector of SECTORS) {
   for (const station of sector.stations || []) {
-    STATION_BY_ID.set(station.id, { ...station, sectorId: sector.id, security: sector.security });
+    STATION_DEFEAT_BY_ID.set(station.id, { ...station, sectorId: sector.id, security: sector.security });
   }
 }
 
@@ -347,7 +347,7 @@ export function liveStationPosition(state, stationId) {
 // defeat recovery would choose — the chooser stays one authority.
 export function chooseLawfulStation(state) {
   const remembered = state.player && state.player.insurance && state.player.insurance.lastStationId;
-  const rememberedDef = STATION_BY_ID.get(remembered);
+  const rememberedDef = STATION_DEFEAT_BY_ID.get(remembered);
   if (rememberedDef && stationIsLawful(rememberedDef)) return rememberedDef;
 
   const currentSectorId = state.world && state.world.currentSectorId;
@@ -355,9 +355,9 @@ export function chooseLawfulStation(state) {
   const local = currentSector && (currentSector.stations || []).find(stationIsLawful);
   if (local) return { ...local, sectorId: currentSector.id, security: currentSector.security };
 
-  const helios = STATION_BY_ID.get('station_helios');
+  const helios = STATION_DEFEAT_BY_ID.get('station_helios');
   if (helios) return helios;
-  return [...STATION_BY_ID.values()].find(stationIsLawful) || null;
+  return [...STATION_DEFEAT_BY_ID.values()].find(stationIsLawful) || null;
 }
 
 // Row 463 "Retry act": the boss-staging berth aims the player's re-entry bearing at the sector's

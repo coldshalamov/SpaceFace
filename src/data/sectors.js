@@ -17,6 +17,7 @@ import { appendPq019FacilityPois } from './heistFacilities.js';
 import { BOLUS_PALETTE, bolusSectorCard } from './theBolus.js';
 import { appendSectorWonderPois } from './sectorWonders.js';
 import { NOCTURNE_LAYOUTS } from './nocturneLighting.js';
+import { frozenIndex } from './rowIndex.js';
 // Per ARCHITECTURE §0.8:
 //   dangerTier(s) = clamp(round((1 - s.security) * 5), 0, 5)
 //   wealthIndex(s) = clamp(0.3 + 0.16*tier + 0.10*(1-security), 0.3, 1.6)
@@ -1566,12 +1567,18 @@ export const SECTORS = [
   .map(applyClaimableBodySites)
   .map(applyPlanetStateAssignments);
 
-const CONTACT_STATION_BY_ID = new Map(SECTORS.flatMap((sector) =>
-  (sector.stations || []).map((station) => [station.id, station])));
+const STATION_ROWS = SECTORS.flatMap((sector) => sector.stations || []);
+// One station index and one station→its-sector index (Q1), built from the FINAL SECTORS array.
+export const STATION_BY_ID = frozenIndex(STATION_ROWS);
+export const STATION_SECTOR_BY_ID = frozenIndex(
+  SECTORS.flatMap((sector) => (sector.stations || []).map((station) => [station.id, sector])),
+  (pair) => pair[0],
+  (pair) => pair[1],
+);
 
 // Locking a berth discloses public services only; the black-market desk stays hidden.
 export function stationContactServices(stationId) {
-  const station = CONTACT_STATION_BY_ID.get(stationId);
+  const station = STATION_BY_ID.get(stationId);
   return (station?.services || []).filter((service) => service !== 'black_market');
 }
 

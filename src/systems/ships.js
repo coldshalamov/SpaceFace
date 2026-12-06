@@ -18,7 +18,7 @@ import { BEAMS } from '../data/mining.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { slotCountForCargoCap } from '../data/cargoSlots.js';
 import { slotsNeededForHold } from './cargo.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, STATION_BY_ID as SHIPWORKS_STATION_BY_ID } from '../data/sectors.js';
 import { sableShipworksAvailable } from '../data/sableVenn.js';
 import { LINE_HEAD_BY_ID, lineHeadBehavior, lineMetaEarned, normalizeModuleProvenance, PROVENANCE_TIERS } from '../data/lineProgression.js';
 // PORT-PRO-FIVE KINETIC CATALYSTS: recovered relics fit once, from their held instance.
@@ -104,10 +104,6 @@ const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 const TECH_BY_ID = new Map(TECH_NODES.map((t) => [t.id, t]));
 const BEAM_BY_ID = new Map(BEAMS.map((b) => [b.id, b]));
-const SHIPWORKS_STATION_BY_ID = new Map();
-for (const sector of SECTORS) {
-  for (const station of sector.stations || []) SHIPWORKS_STATION_BY_ID.set(station.id, station);
-}
 // any fittable def (weapon OR module) by id
 function defById(id) { return MODULE_BY_ID.get(id) || WEAPON_BY_ID.get(id) || null; }
 

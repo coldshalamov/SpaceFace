@@ -16,6 +16,7 @@ import { snapshotSimState, canonicalStringify } from '../core/simSnapshot.js';
 import { AUTO_BALANCE } from '../data/automation.js';
 import { COMMODITIES , COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
+import { STATION_BY_ID, STATION_SECTOR_BY_ID } from '../data/sectors.js';
 import { planGateScene } from '../data/gateControl.js';
 import { ASTEROIDS, BEAMS } from '../data/mining.js';
 import { MISSION_TUNING, MISSION_TYPES } from '../data/missions.js';
@@ -85,14 +86,6 @@ const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 const TECH_BY_ID = new Map(TECH_NODES.map((n) => [n.id, n]));
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
-const STATION_TO_SECTOR = new Map();
-const STATION_BY_ID = new Map();
-for (const sec of SECTORS) {
-  for (const st of sec.stations || []) {
-    STATION_TO_SECTOR.set(st.id, sec);
-    STATION_BY_ID.set(st.id, st);
-  }
-}
 
 /** Career-specific rate bands (cr/min of earnedValue over that independent horizon). */
 export const CAREER_BANDS = Object.freeze({
@@ -172,7 +165,7 @@ export function stationTravelTimeS(aStationId, bStationId) {
   const a = STATION_BY_ID.get(aStationId);
   const b = STATION_BY_ID.get(bStationId);
   if (!a || !b || !a.pos || !b.pos) {
-    return travelTimeS(STATION_TO_SECTOR.get(aStationId)?.id, STATION_TO_SECTOR.get(bStationId)?.id);
+    return travelTimeS(STATION_SECTOR_BY_ID.get(aStationId)?.id, STATION_SECTOR_BY_ID.get(bStationId)?.id);
   }
   return Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z) / (MISSION_TUNING.cruiseSpeedRef || 140);
 }
@@ -426,8 +419,8 @@ function findBoardOffer(ctx, typeId, stationIds, options = {}) {
   const accept = typeof options.accept === 'function' ? options.accept : null;
   const ordered = preferSectorId
     ? [
-      ...stationIds.filter((id) => STATION_TO_SECTOR.get(id)?.id === preferSectorId),
-      ...stationIds.filter((id) => STATION_TO_SECTOR.get(id)?.id !== preferSectorId),
+      ...stationIds.filter((id) => STATION_SECTOR_BY_ID.get(id)?.id === preferSectorId),
+      ...stationIds.filter((id) => STATION_SECTOR_BY_ID.get(id)?.id !== preferSectorId),
     ]
     : [...stationIds];
   for (const stationId of ordered) {
@@ -443,7 +436,7 @@ function findBoardOffer(ctx, typeId, stationIds, options = {}) {
       && !(excluded && s.id != null && excluded.has(s.id))
       && (!accept || accept(s)));
     if (!offer) continue;
-    const boardSector = STATION_TO_SECTOR.get(stationId)?.id;
+    const boardSector = STATION_SECTOR_BY_ID.get(stationId)?.id;
     const boardToll = (boardSector && fromSectorId && boardSector !== fromSectorId)
       ? routeTollAmount(seed, fromSectorId, boardSector, 0)
       : 0;
@@ -1017,7 +1010,7 @@ function runHauler(horizonS, options = {}) {
     'station_ceres', 'station_helios', 'station_forge', 'station_coalition',
     'station_tethys', 'station_customs',
   ]);
-  const buySector = STATION_TO_SECTOR.get(buyStationId);
+  const buySector = STATION_SECTOR_BY_ID.get(buyStationId);
   ctx.econ.ensureMarket(buyStationId);
   for (const stationId of sellStationIds) ctx.econ.ensureMarket(stationId);
 
@@ -1035,7 +1028,7 @@ function runHauler(horizonS, options = {}) {
         if ((retiredUntil.get(laneKey) || 0) > (ctx.state.simTime || 0)) continue;
         const sellEntry = ctx.state.economy.markets[sellStationId]?.[c.id];
         if (!sellEntry || sellEntry.role !== 'consume') continue;
-        const sellSector = STATION_TO_SECTOR.get(sellStationId);
+        const sellSector = STATION_SECTOR_BY_ID.get(sellStationId);
         if (!sellSector) continue;
         const sellToll = routeTollAmount(seed, buySector.id, sellSector.id, 0);
         const returnToll = routeTollAmount(seed, sellSector.id, buySector.id, 0);
@@ -1122,11 +1115,11 @@ function runHauler(horizonS, options = {}) {
     const freeVol = capVol - (ctx.state.player.cargo.usedVolume || 0);
     if (freeVol < qty * volPer) return null;
     const destStationId = offer.destStationId;
-    const destSectorId = offer.destSectorId || STATION_TO_SECTOR.get(destStationId)?.id;
-    const boardSectorId = STATION_TO_SECTOR.get(hit.stationId)?.id;
+    const destSectorId = offer.destSectorId || STATION_SECTOR_BY_ID.get(destStationId)?.id;
+    const boardSectorId = STATION_SECTOR_BY_ID.get(hit.stationId)?.id;
     if (!destStationId || !STATION_BY_ID.has(destStationId) || !destSectorId || !boardSectorId) return null;
     const legToBoardS = currentStationId === hit.stationId ? 0
-      : ((STATION_TO_SECTOR.get(currentStationId)?.id === boardSectorId
+      : ((STATION_SECTOR_BY_ID.get(currentStationId)?.id === boardSectorId
         ? stationTravelTimeS(currentStationId, hit.stationId)
         : travelTimeS(currentSectorId, boardSectorId)) + DOCK_OVERHEAD_S);
     const tollToBoard = boardSectorId !== currentSectorId
@@ -1144,7 +1137,7 @@ function runHauler(horizonS, options = {}) {
       const buyQuote = preloaded ? { ok: true, qty, total: 0 }
         : ctx.econ.quote(buyAt, cmdtyId, 'buy', qty);
       if (!buyQuote.ok || buyQuote.qty < qty) continue; // full manifest in one lot or skip
-      const buySectorId = STATION_TO_SECTOR.get(buyAt)?.id;
+      const buySectorId = STATION_SECTOR_BY_ID.get(buyAt)?.id;
       if (!buySectorId) continue;
       const legToBuyS = buyAt === hit.stationId ? 0
         : ((buySectorId === boardSectorId
@@ -1492,7 +1485,7 @@ function runHauler(horizonS, options = {}) {
     // Never buy cargo the horizon cannot sell: the buy action (8s) plus the sell
     // leg must fit before the buy executes, or earnedValue books a full lot as
     // pure loss (no free liquidation at horizon end).
-    const sellSector = STATION_TO_SECTOR.get(best.sellStationId);
+    const sellSector = STATION_SECTOR_BY_ID.get(best.sellStationId);
     const leg2S = stationTravelTimeS(buyStationId, best.sellStationId) + DOCK_OVERHEAD_S;
     if (t + 8 + leg2S > horizonS) {
       receipt.loops.push({ loop: loops, note: 'buy_skipped_horizon_before_sell', t: round1(t) });
@@ -1651,7 +1644,7 @@ function runHunter(horizonS, options = {}) {
       seed,
     });
     if (!hit) return false;
-    const boardSec = STATION_TO_SECTOR.get(hit.stationId)?.id || currentSectorId;
+    const boardSec = STATION_SECTOR_BY_ID.get(hit.stationId)?.id || currentSectorId;
     if (boardSec !== currentSectorId) {
       const leg = travelTimeS(currentSectorId, boardSec) + DOCK_OVERHEAD_S;
       if (t + leg > horizonS) return false;
@@ -1748,7 +1741,7 @@ function runHunter(horizonS, options = {}) {
     // board falls through to the home docks rather than idling the epoch away.
     const inHuntSector = (o) => (o && o.destSectorId) === huntSectorId;
     const homeBoards = HUNTER_BOARD_STATIONS.filter(
-      (id) => STATION_TO_SECTOR.get(id)?.id === currentSectorId);
+      (id) => STATION_SECTOR_BY_ID.get(id)?.id === currentSectorId);
     const scan = (stationIds, huntOnly, credits) => findBoardOffer(ctx, 'bounty_hunt', stationIds, {
       preferSectorId: currentSectorId,
       fromSectorId: currentSectorId,
@@ -1807,7 +1800,7 @@ function runHunter(horizonS, options = {}) {
     // station's rich offer and accepted it in place, eliminating the travel/toll/time that makes
     // the Hunter route honest and producing one held-out income spike.
     const boardStation = bountyHit.stationId;
-    const boardSectorId = STATION_TO_SECTOR.get(boardStation)?.id || currentSectorId;
+    const boardSectorId = STATION_SECTOR_BY_ID.get(boardStation)?.id || currentSectorId;
     if (boardSectorId !== currentSectorId) {
       const legBoard = travelTimeS(currentSectorId, boardSectorId) + DOCK_OVERHEAD_S;
       if (t + legBoard > horizonS) break;
@@ -1992,7 +1985,7 @@ function runHunter(horizonS, options = {}) {
     // the same live ui:service path the home dock serves (D69); no gate is crossed, so no toll.
     if (currentSectorId === huntSectorId) {
       const fieldBoards = HUNTER_BOARD_STATIONS.filter(
-        (id) => STATION_TO_SECTOR.get(id)?.id === huntSectorId);
+        (id) => STATION_SECTOR_BY_ID.get(id)?.id === huntSectorId);
       const fieldNext = fieldBoards.length
         ? findBoardOffer(ctx, 'bounty_hunt', fieldBoards, {
           preferSectorId: currentSectorId,
@@ -2311,7 +2304,7 @@ function runProspector(horizonS, options = {}) {
       || (held.slotCount > 0 && slotsUsed >= Math.ceil(held.slotCount * 0.85));
     if (!timeToSell) continue;
 
-    const sellSec = STATION_TO_SECTOR.get(sellStationId);
+    const sellSec = STATION_SECTOR_BY_ID.get(sellStationId);
     const legSell = travelTimeS(currentSectorId, sellSec.id) + DOCK_OVERHEAD_S;
     if (t + legSell > horizonS) {
       receipt.loops.push({ loop: loops, fail: 'horizon_before_sell' });
@@ -2942,8 +2935,8 @@ function continueCohortActions(ctx, careerId, remainS, seed) {
     const sellStationId = 'station_ceres';
     ctx.econ.ensureMarket(buyStationId);
     ctx.econ.ensureMarket(sellStationId);
-    const buySector = STATION_TO_SECTOR.get(buyStationId);
-    const sellSector = STATION_TO_SECTOR.get(sellStationId);
+    const buySector = STATION_SECTOR_BY_ID.get(buyStationId);
+    const sellSector = STATION_SECTOR_BY_ID.get(sellStationId);
     let currentSectorId = ctx.state.world.currentSectorId || NEW_GAME.startingSectorId;
     while ((ctx.state.simTime || 0) < end) {
       let cmdtyId = null;
@@ -3006,7 +2999,7 @@ function continueCohortActions(ctx, careerId, remainS, seed) {
       addCargo(ctx.state, 'cmdty_silicate', yieldU);
       const ship = SHIP_BY_ID.get(ctx.currentShipId) || SHIP_BY_ID.get(NEW_GAME.shipId);
       if (ctx.state.player.cargo.usedVolume >= ship.cargo * 0.85) {
-        const sellSec = STATION_TO_SECTOR.get(sellStationId);
+        const sellSec = STATION_SECTOR_BY_ID.get(sellStationId);
         const leg = travelTimeS(currentSectorId, sellSec.id) + DOCK_OVERHEAD_S;
         if ((ctx.state.simTime || 0) + leg > end) break;
         const mv = tryTravel(ctx, {
@@ -3034,7 +3027,7 @@ function continueCohortActions(ctx, careerId, remainS, seed) {
         loops += 1;
         continue;
       }
-      const boardSec = STATION_TO_SECTOR.get(hit.stationId)?.id || currentSectorId;
+      const boardSec = STATION_SECTOR_BY_ID.get(hit.stationId)?.id || currentSectorId;
       if (boardSec !== currentSectorId) {
         const leg = travelTimeS(currentSectorId, boardSec) + DOCK_OVERHEAD_S;
         if ((ctx.state.simTime || 0) + leg > end) break;

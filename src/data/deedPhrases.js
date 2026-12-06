@@ -9,10 +9,9 @@ import { hash32 } from '../core/rng.js';
 import { counted } from '../core/numberFormat.js';
 import { SECTORS } from './sectors.js';
 import { FACTION_BY_ID } from './factions.js';
+import { STATION_BY_ID } from './sectors.js';
 
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
-const STATION_BY_ID = new Map();
-for (const s of SECTORS) for (const st of (s.stations || [])) STATION_BY_ID.set(st.id, st);
 
 export function deedPlaceName(deed) {
   if (!deed) return 'somewhere';
