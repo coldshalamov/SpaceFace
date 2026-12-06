@@ -164,6 +164,10 @@ export const SWARM_ADVENTURE_ONLY_IDS = Object.freeze(new Set([
   // machine sites and fauna mining. Not a fight in this room.
   'mod_precursor_handshake_s', 'mod_quiet_equation_s', 'mod_lattice_coupler_s',
   'mod_resonant_massline_m',
+  // Line heads whose whole effect is Adventure's law and information economy (W-2 2026-12-06:
+  // heads fit an S bay now, so they reach the Swarm shelf): hidden from cargo scales, provenance
+  // scans, a Directorate fine. The physical heads (weld, override, bell, spore, clamp) stay.
+  'mod_line_head_hush', 'mod_line_head_index', 'mod_line_head_seal',
 ]));
 
 /** True when a def does something in a Swarm fight. */

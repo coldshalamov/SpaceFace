@@ -11,6 +11,8 @@ import { MODULES } from '../src/data/modules.js';
 import { LINE_HEAD_MODULES } from '../src/data/lineProgression.js';
 import { emergentPrimitives, ensureEmergent, launchEmergent, noteEmergentEnergyHit } from '../src/systems/emergentPrimitives.js';
 import { buildSlotList, fits, findMasslineHeadConflict } from '../src/systems/ships.js';
+import { offerDraft } from '../src/data/survivalDraft.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
 
 const DT = 1 / 60;
 
@@ -100,6 +102,23 @@ test('W-2 2026-12-06: a Line head fits every starter hull, and a second head is 
   const byId = new Map(MODULES.map((m) => [m.id, m]));
   const second = findMasslineHeadConflict(['mod_line_head_breaker'], 1, byId.get('mod_line_head_coupler'));
   assert.ok(second, 'a second head is refused');
+});
+
+test('W-2 2026-12-06: Swarm drafts never deal a Line head earned between runs, nor an Adventure-only head', () => {
+  const heads = new Map(LINE_HEAD_MODULES.map((h) => [h.id, h]));
+  const adventureOnly = new Set(['mod_line_head_hush', 'mod_line_head_index', 'mod_line_head_seal']);
+  let physical = 0;
+  for (const hullId of ['ship_kestrel', 'ship_pelican', 'ship_wasp', 'ship_mule']) {
+    const draft = offerDraft({ seed: 1, wave: 10, hullId, fittings: [], ruleset: SWARM_RULESET, count: 1000 });
+    for (const offer of draft.offers || []) {
+      const head = heads.get(offer.defId);
+      if (!head) continue;
+      assert.ok(!head.lineGate, `${hullId} was dealt the gated head ${head.id}`);
+      assert.ok(!adventureOnly.has(head.id), `${hullId} was dealt the Adventure-only head ${head.id}`);
+      physical += 1;
+    }
+  }
+  assert.ok(physical > 0, 'the physical heads (weld, override, bell, spore, clamp) stay on the Swarm shelf');
 });
 
 test('W-2 2026-12-06: a save with a head in an M slot still fits', () => {
