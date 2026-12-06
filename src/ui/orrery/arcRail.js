@@ -1170,9 +1170,7 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
     const row = seatedRows[i];
     if (!row) return;
     liftRow(i);
-    const first = rowButtons(row)[0];
-    // hover takes focus here too, so the mouse and the keyboard still share one awake word
-    if (first && doc.activeElement !== first) { try { first.focus({ preventScroll: true }); } catch (_) { first.focus(); } }
+    // hover lifts and points at the row; it never moves focus (a hover-time focus() forces a layout)
     pointAt(i);
   };
   const onHeadOut = (e) => {
@@ -1201,8 +1199,7 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
     const b = buttonOf(e.target);
     const i = indexOf(e.target);
     if (i < 0 || !b) return;
-    // hover takes focus, so the mouse and the keyboard share the one awake word
-    if (doc.activeElement !== b) { try { b.focus({ preventScroll: true }); } catch (_) {} }
+    // hover lifts, points and wakes the word; focus stays where the keyboard put it (a hover-time focus() forces a layout)
     liftRow(i);
     pointAt(i);
     wake(b);

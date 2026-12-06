@@ -880,8 +880,8 @@ export function createPowerRail(options = {}) {
     const ring = node.querySelector('.sf-pslot__sweep circle');
     if (!ring) return;
     if (slot.state === 'cooling' && slot.cooldownMs > 0) {
-      ring.style.animation = 'none';
-      void ring.getBoundingClientRect();
+      // The rail's innerHTML was rebuilt just above, so this ring is a fresh node and its animation
+      // starts from zero on its own: no restart trick, and no forced layout to flush one.
       ring.style.animation = `sf-pslot-sweep ${slot.cooldownMs}ms linear forwards`;
     } else {
       ring.style.animation = 'none';

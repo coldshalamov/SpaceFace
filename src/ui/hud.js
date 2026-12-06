@@ -6202,7 +6202,8 @@ export function createHud(ctx, alerts) {
       const keyed = resolveTrackerActionKey(state, actionLine);
       setTextSwap(mtActionText, keyed ? keyed.text : actionLine);
       setText(mtActionKey, keyed ? keyed.key : '');
-      setHidden(mtActionKey, !keyed);
+      // Touch has no keyboard cap to show ("RMB / F"); the chip is for keyboard and controller play.
+      setHidden(mtActionKey, !keyed || document.documentElement.getAttribute('data-sf-mobile-flight') === '1');
       // When the compass bearing dial (sf-mt-dial) is visible, omit the redundant leading
       // octant arrow from the compact reading line (at 14 px, ↙ reads like a checkmark on an
       // active step). The full `mtObj` line keeps the bearing glyph for non-dial surfaces.

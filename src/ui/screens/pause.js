@@ -712,6 +712,7 @@ let photo = null;
 let photoOpener = null;
 // FB-085: the pause route owns P (BINDINGS.photo) — the handler lives while this screen is top.
 let pausePhotoKeyHandler = null;
+let pauseFocusToken = 0;
 // The Capture button's acknowledgement label reverts after this long (the result is a saved
 // file the page cannot show — photo mode hides the receipt rails, kit.css body.k-photo).
 const PHOTO_ACK_MS = 1400;
@@ -1504,9 +1505,17 @@ export const pauseScreen = {
     if (els) {
       if (els.title) settle(els.title, { from: 'left', state: 'pause-title' });
       if (els.stage) settle(els.stage, { from: 'left', delay: 60, state: 'pause-words' });
-      // preventScroll: the sheet is fixed full-screen, so scrolling Resume into view only cost a
-      // synchronous layout inside the key press.
-      if (els.bResume) try { els.bResume.focus({ preventScroll: true }); } catch (e) {}
+      // Focus once, after the sheet's first frame: focus() on a just-shown screen makes the browser
+      // style and lay it out inside the Esc key press. preventScroll: the sheet is fixed full-screen.
+      // A pause closed before that frame is not focused.
+      const resume = els.bResume;
+      if (resume && typeof requestAnimationFrame === 'function') {
+        const token = ++pauseFocusToken;
+        requestAnimationFrame(() => {
+          if (token !== pauseFocusToken) return;
+          try { resume.focus({ preventScroll: true }); } catch (e) {}
+        });
+      } else if (resume) try { resume.focus({ preventScroll: true }); } catch (e) {}
     }
     // The world behind the pause is the live flight picture, not a mount of its own: the frame is
     // ready as soon as the words are (KIT_SPEC §11.7 capture contract).
@@ -1538,6 +1547,7 @@ export const pauseScreen = {
   },
 
   onHide(ctx) {
+    pauseFocusToken += 1; // a focus queued for the next frame no longer applies
     // Leaving the stack while in photo mode (a bus-driven exit) must not strand body.k-photo.
     if (photo) exitPhoto(photo.rootEl, ctx);
     // FB-085: the P route is live only while this screen is top.

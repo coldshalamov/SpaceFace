@@ -48,9 +48,27 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     paletteAt = -Infinity;
   }
 
+  // The palette is a table built once and rebuilt only when something that feeds the tokens changed:
+  // the root's class and style attributes (settings, text scale, colour-blind mode, theme), the body
+  // class, or the HUD root's class. Reading those attributes touches no layout; the style read below
+  // (getComputedStyle + token reads) forces one, so it no longer runs on a timer inside the frame.
+  let paletteSig = null;
+  function paletteSignature() {
+    const root = typeof document !== 'undefined' ? document.documentElement : null;
+    const body = typeof document !== 'undefined' ? document.body : null;
+    return [
+      root && root.className, root && typeof root.getAttribute === 'function' ? root.getAttribute('style') : '',
+      body && body.className, styleRoot && styleRoot.className,
+    ].join('|');
+  }
   function refreshPalette(force = false) {
     const now = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
-    if (!force && now - paletteAt < 500) return;
+    if (!force) {
+      if (paletteAt !== -Infinity && paletteAt > 0 && now - paletteAt < 250) return; // a burst of class flips settles first
+      const sig = paletteSignature();
+      if (paletteAt !== -Infinity && paletteSig !== null && sig === paletteSig) return;
+      paletteSig = sig;
+    } else paletteSig = paletteSignature();
     paletteAt = now;
     const source = ensureProbe() || document.documentElement;
     const style = typeof getComputedStyle === 'function' ? getComputedStyle(source) : null;

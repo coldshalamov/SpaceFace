@@ -22,22 +22,6 @@ function manifestCargoLabel(id) {
   return commodityDisplayName(id).toUpperCase();
 }
 
-export const STABLE_LOAD_DIAL_CLEARANCE_PX = 44;
-
-export function seatStableLoadClearOfSpeedDial(line, doc) {
-  const view = doc && doc.defaultView;
-  const dial = doc && typeof doc.querySelector === 'function' ? doc.querySelector('.orr-speeddial') : null;
-  if (!line || !line.style || !view || !dial || typeof dial.getBoundingClientRect !== 'function'
-    || typeof line.getBoundingClientRect !== 'function') return null;
-  const dialRect = dial.getBoundingClientRect();
-  const ownRect = line.getBoundingClientRect();
-  const overlaps = dialRect.height > 0 && dialRect.left < ownRect.right && dialRect.right > ownRect.left;
-  line.style.bottom = overlaps
-    ? `max(248px, ${Math.round(view.innerHeight - dialRect.top + STABLE_LOAD_DIAL_CLEARANCE_PX)}px)`
-    : '';
-  return line.style.bottom;
-}
-
 export function createHudMeta(ctx) {
   const { bus, state } = ctx;
   const unsubscribers = [];
