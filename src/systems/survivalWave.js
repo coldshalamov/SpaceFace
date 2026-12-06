@@ -28,7 +28,7 @@ import {
 import { catalogQuestionIssues } from '../data/survivalWaves.js';
 import { WAVE_30_FINALE_ENEMY_ID, WAVE_30_SYSTEM_EVENT } from '../data/survivalActs.js';
 import { arenaBossIdentityFor } from '../data/arenaBossIdentities.js';
-import { CAPITAL_BOSS_REGENT_ENCOUNTER_ID } from '../data/encounters/capital-boss.js';
+import { CAPITAL_BOSS_ENCOUNTER_ID, CAPITAL_BOSS_REGENT_ENCOUNTER_ID } from '../data/encounters/capital-boss.js';
 import {
   SWARM_BOSS_ENEMY_ID,
   SWARM_GATE_FLARE_S,
@@ -1210,9 +1210,9 @@ export const survivalWave = {
         this._pending[write++] = item;
         continue;
       }
-      const mawReserve = run?.ruleset === SWARM_RULESET && this._wave === 5
+      const mawReserve = run?.ruleset === SWARM_RULESET && this._swarm?.bossScoreId === CAPITAL_BOSS_ENCOUNTER_ID
         && entry.staged === true && entry.enemyId === 'detonator_dart';
-      const maw = mawReserve ? this.state.capitalBossEncounters?.fights?.['swarm:w5'] : null;
+      const maw = mawReserve ? this.state.capitalBossEncounters?.fights?.[`swarm:w${this._wave}`] : null;
       // A materialized champion can have no score listener in a compatibility host.
       // In that case the reserve remains ordinary wave debt and cannot strand the round.
       if (mawReserve && (maw || !this._capitalFightId) && maw?.mawSupplyRequestedAt == null && !maw?.mawSupplyTell

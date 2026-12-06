@@ -13,6 +13,9 @@ export function validateCapitalBossEncounter(e, vocabulary={}) {
   if(!e || !e.score) return {ok:false,errors:[...errors,'missing executable score']};
   const s=e.score,boss=e.actors?.find(a=>a.role==='capital_hull');
   check(s.version===1,'score.version');
+  // W-2 2026-12-06: the Swarm mouth never overlaps the hull it is cut into.
+  if(e.swarmMouth) check(finite(e.swarmMouth.centerAhead)&&finite(e.swarmMouth.radius,1)&&finite(boss?.radius,1)&&
+    e.swarmMouth.centerAhead-e.swarmMouth.radius>=boss.radius,'swarmMouth near edge is inside the hull');
   check(boss?.count===1&&finite(boss.hull,1)&&boss.shield===0&&boss.armor===0,'damageable capital actor');
   check(Array.isArray(s.acts)&&s.acts.length===3,'exactly three acts');
   check(Array.isArray(s.beats)&&s.beats.length>0,'nonempty score');

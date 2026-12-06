@@ -25,11 +25,11 @@ test('run:started resets swarm drop state the same as run:ended', () => {
 test('survivalWave.destroy detaches a live capital fight record like the character fight', () => {
   const bus = createBus();
   const sys = Object.create(survivalWave);
-  sys.bus = bus; sys._unsubs = []; sys._capitalFightId = 'swarm:w5';
+  sys.bus = bus; sys._unsubs = []; sys._capitalFightId = 'swarm:w3';
   let detach = null;
   bus.on('capitalBoss:detach', (p) => { detach = p; });
   sys.destroy();
-  assert.equal(detach?.fightId, 'swarm:w5', 'destroy releases the champion fight record');
+  assert.equal(detach?.fightId, 'swarm:w3', 'destroy releases the champion fight record');
   assert.equal(sys._capitalFightId, null);
 });
 

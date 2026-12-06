@@ -208,7 +208,8 @@ test('the Iron Maw boss bar follows each worker-projected jaw opening and live D
   state.mode = 'flight';
   state.playerId = 1;
   state.run = { kind: 'survival', ruleset: 'swarm', wave: 5, phase: 'active' };
-  const fightId = 'swarm:w5';
+  // The wave owner keys its fight `swarm:w${wave}`; the HUD still looks the live fight up by the run's wave.
+  const fightId = `swarm:w${state.run.wave}`;
   const hullInstruction = 'Ram it while it is open.';
   const latchInstruction = 'Latch something. Throw it in.';
   const throwInstruction = 'Throw anything in.';

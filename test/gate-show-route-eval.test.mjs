@@ -142,9 +142,9 @@ test('Swarm observation treats an authored capital telegraph as boss engagement'
     entities: new Map([[77, boss]]),
   };
   const cleanup = instrumentSwarmObservation(obs)({ state, bus });
-  listeners.get('capitalBoss:started')({ fightId: 'swarm:w5', bossId: 77 });
+  listeners.get('capitalBoss:started')({ fightId: 'swarm:w3', bossId: 77 });
   state.simTime = 178;
-  listeners.get('capitalBoss:telegraph')({ fightId: 'swarm:w5', beatId: 'port_battery' });
+  listeners.get('capitalBoss:telegraph')({ fightId: 'swarm:w3', beatId: 'port_battery' });
   cleanup();
   assert.equal(obs.boss.id, 77);
   assert.equal(obs.boss.engagedAt, 178);

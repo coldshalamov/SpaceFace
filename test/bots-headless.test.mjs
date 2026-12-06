@@ -32,7 +32,8 @@ test('the Swarm bot range opens the seeded Foundry fight at its first round', as
       maxTicks: 240,
       completion: ({ state }) => {
         if (state.run.phase !== 'active') return null;
-        const fight = state.capitalBossEncounters?.fights?.['swarm:w5'];
+        // W-2 2026-12-06: find the Maw by its record, never by a wave-5 fight id.
+        const fight = Object.values(state.capitalBossEncounters?.fights ?? {}).find((f) => f.encounterId === 'capital_boss_hulk' && f.fightId.startsWith('swarm:'));
         start = {
           wave: state.run.wave,
           arena: state.run.arenaId,

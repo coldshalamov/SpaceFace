@@ -18,8 +18,11 @@ export const IRON_MAW = freezeDeep({
   placeName: 'Coalition capital lane',
   twist: 'The guns announce a bearing and cannot take it back. Break the drive; throw into the coast.',
   swarmMouth: {
-    centerAhead: 70,
-    radius: 40,
+    // W-2 2026-12-06: refit to the 28-radius hull. The mouth's near edge (58 - 30) is the bow.
+    centerAhead: 58,
+    radius: 30,
+    // The drift floor: a body with no player Line or assist chain must move faster than this to
+    // be swallowed. The player's own payloads have no floor.
     speedAbove: 80,
     // 5.0 s of open jaw, then the last Dart buys 2 more seconds.
     openTicks: 300,

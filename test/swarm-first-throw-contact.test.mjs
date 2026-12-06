@@ -101,6 +101,8 @@ function harness({ runPatch = {}, planPatch = {}, rockPatch = {}, victimPatch = 
     // OVH-01c2 — masslineImpacts now reads the pilot record (rigger_crane); this fixture is a
     // pilot-less run, so the port answers the tree's "off means identical" leg.
     pilotHas: () => false,
+    // W-2 2026-12-06: the jaw scan is gated on a live Swarm Maw fight, which this wave-one fixture never has.
+    liveSwarmIronMaw: () => null,
     // A released throw stamps the player's assist chain on the mass (the real kernel owns it).
     stampAssistChain,
   });

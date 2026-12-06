@@ -3,7 +3,7 @@
 import { performance } from 'node:perf_hooks';
 import { bootHeadlessGame, BotInputBridge, BOT_FRAME_DT, swarmLaunchConfig } from './harness.js';
 import { createBotWorldSnapshot, createPilotBot } from './pilotBot.js';
-import { IRON_MAW } from '../../data/encounters/capital-boss/iron-maw.js';
+import { isSwarmIronMawFight } from '../../combat/capitalBossGeometry.js';
 import { lineBodyMassT, lineRelationWord } from '../../ui/lineRelation.js';
 import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
 import { swarmKillClass } from '../../systems/survivalRewards.js';
@@ -411,7 +411,7 @@ export async function runBotSession({
   const offs = [];
   const on = (event, fn) => offs.push(rt.bus.on(event, fn));
   on('capitalBoss:start', (p) => {
-    if (mode !== 'swarm' || state.run?.wave !== 5 || p.encounterId !== IRON_MAW.id) return;
+    if (mode !== 'swarm' || !isSwarmIronMawFight(p)) return;
     const boss = state.entities.get(p.bossId);
     if (!boss) return;
     metrics.ironMaw = {

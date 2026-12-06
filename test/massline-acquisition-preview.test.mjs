@@ -1341,6 +1341,8 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
     occupantGeneration: 9 };
   const state = { mode: 'flight', simTime: 12, playerId: p.id, player: { tether: { active: false } },
     run: { kind: 'survival', ruleset: 'swarm', wave: 5, phase: 'active' },
+    // W-2 2026-12-06: 'Latch Detonator' is the Maw round's caption, known by the live Swarm Maw fight, not by wave 5.
+    capitalBossEncounters: { fights: { 'swarm:w2': { fightId: 'swarm:w2', encounterId: 'capital_boss_hulk', bossId: 99 } } },
     entities: new Map([[p.id, p], [dart.id, dart], [crate.id, crate]]), massline2: {},
     settings: { controls: { bindings: {} }, video: { motionReduce: true } },
     masslineAcquisition: { id: 'ready-dart', validUntil: 13,

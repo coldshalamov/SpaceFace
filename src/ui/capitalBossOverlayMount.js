@@ -7,7 +7,7 @@
 // reduced-motion setting, and restore-on-load / destroy-on-teardown. No renderer clock enters
 // gameplay: clockForFight reads each fight's OWN encounter clock, which the sim freeze holds still.
 import { createCapitalBossOverlay, capitalBossReadouts } from '../presentation/capitalBossPresentation.js';
-import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
+import { isSwarmIronMawFight, readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { arcadeEffectsLevel } from '../data/swarmJuice.js';
 import { svg } from './orrery/svg.js';
 import { scale } from './orrery/instruments.js';
@@ -612,7 +612,7 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
     live.length = 0;
     for (const group of groups) {
       const readout = readouts[group.index];
-      const maw = readout?.fightId === 'swarm:w5';
+      const maw = !!readout && isSwarmIronMawFight(state?.capitalBossEncounters?.fights?.[String(readout.fightId)]);
       if (readout && foldIntoBar && (!maw || barAvailable)) {
         foldMoveIntoBar(group, readout);
         hideGroup(group);

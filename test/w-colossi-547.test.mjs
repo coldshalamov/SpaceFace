@@ -82,7 +82,7 @@ function bootScoreFight(encounterId, { attachmentService = null, swarm = false }
     hull: 1000, hullMax: 1000, radius: 30, type: 'ship', team: 1, data: {},
   };
   state.entities.set(boss.id, boss); state.entityList.push(boss);
-  const fightId = swarm ? `swarm:w547:${encounterId}` : `contract:${encounterId}`;
+  const fightId = swarm ? `swarm:w${547}:${encounterId}` : `contract:${encounterId}`;
   if (swarm) {
     // A swarm champion has no mission row — the active run is its owner.
     state.run = { kind: 'survival', phase: 'active' };

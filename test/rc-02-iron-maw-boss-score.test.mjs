@@ -172,7 +172,7 @@ test('the landed champion opens the Iron Maw score and the script moves', () => 
   const start = named(h, 'capitalBoss:start');
   assert.equal(start.length, 1, 'capitalBoss:start fired exactly once');
   assert.equal(start[0].payload.encounterId, 'capital_boss_hulk');
-  const fight = fightStore(h).fights['swarm:w5'];
+  const fight = fightStore(h).fights[MAW_FIGHT_ID];
   assert.ok(fight, 'the fight record opened under the wave fight id');
   assert.equal(fight.encounterId, 'capital_boss_hulk');
   assert.equal(fight.bossId, boss.id);
@@ -205,7 +205,7 @@ test('the landed champion opens the Iron Maw score and the script moves', () => 
 });
 
 function advanceToFirstMawHeavyTell(h) {
-  const fight = fightStore(h).fights['swarm:w5'];
+  const fight = fightStore(h).fights[MAW_FIGHT_ID];
   for (let i = 0; i < 650 && fight.recovery?.beatId !== 'sounding_shot'; i++) tick(h);
   assert.equal(fight.recovery?.beatId, 'sounding_shot');
   tick(h, fight.nextAt - fight.clock);
@@ -244,7 +244,7 @@ test('the first heavy warning waits for the normal reserved Dart admission after
   assert.equal(warning.payload.fireAt - warning.payload.startedAt, beat.tellTicks, 'the warning keeps its full authored lead');
 
   h.bus.emit('run:ended', { reason: 'retry' });
-  assert.equal(fightStore(h).fights['swarm:w5'], undefined, 'retiring the run clears the old request and receipt');
+  assert.equal(fightStore(h).fights[MAW_FIGHT_ID], undefined, 'retiring the run clears the old request and receipt');
   h.state.run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: SEED });
   Object.assign(h.state.run, { arenaId: ARENA, wave: 5, phase: 'active', retireToken: 2 });
   resetSwarmPressureState();
@@ -563,8 +563,8 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
       // Put the normally acquired body on a valid incoming line to isolate the outcome.
       let mouth = readIronMawMouth(state);
       const { boss, fight, forwardX, forwardZ } = mouth;
-      assert.equal(mouth.radius, 40);
-      assert.ok(Math.abs(Math.hypot(mouth.x - boss.pos.x, mouth.z - boss.pos.z) - 70) < 1e-8);
+      assert.equal(mouth.radius, 30, 'W-2 2026-12-06: the mouth is radius 30, refit to the 28-radius body');
+      assert.ok(Math.abs(Math.hypot(mouth.x - boss.pos.x, mouth.z - boss.pos.z) - 58) < 1e-8, 'W-2 2026-12-06: its centre is 58 ahead, so its near edge is the bow');
       const facade = paintedState();
       const painted = readIronMawMouth(facade);
       assert.deepEqual([painted?.x, painted?.z, painted?.radius], [mouth.x, mouth.z, mouth.radius],
@@ -601,7 +601,10 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
       const previousRecoveryDuration = openedRecovery?.durationTicks;
       if (lethal) boss.hull = boss.hullMax * 0.25;
       const incomingSpeed = 160;
-      Object.assign(body.pos, { x: boss.pos.x + 110 * forwardX, z: boss.pos.z + 110 * forwardZ });
+      // W-2 2026-12-06: the body starts on the far rim of the refit mouth (58 + 30 ahead), the same
+      // 'already at the lip' place 110 was for the old 70/40 mouth, so the lethal row swallows before the act change.
+      const startAhead = IRON_MAW.swarmMouth.centerAhead + IRON_MAW.swarmMouth.radius;
+      Object.assign(body.pos, { x: boss.pos.x + startAhead * forwardX, z: boss.pos.z + startAhead * forwardZ });
       Object.assign(body.vel, { x: -incomingSpeed * forwardX, z: -incomingSpeed * forwardZ });
       Object.assign(player.pos, { x: body.pos.x + 126 * forwardZ, z: body.pos.z - 126 * forwardX });
       state.input.aimWorld = { x: mouth.x, z: mouth.z };
@@ -689,8 +692,8 @@ function bootOpenMawCredit() {
   };
   h.state.entities.set(boss.id, boss);
   h.state.entityList.push(boss);
-  fightStore(h).fights['swarm:w5'] = {
-    fightId: 'swarm:w5', encounterId: 'capital_boss_hulk', bossId: boss.id,
+  fightStore(h).fights[MAW_FIGHT_ID] = {
+    fightId: MAW_FIGHT_ID, encounterId: 'capital_boss_hulk', bossId: boss.id,
     terminal: null, bossKilled: false, suspended: false, phase: 'recovery', clock: 10,
     recovery: { beatId: 'port_battery', startedAt: 10, durationTicks: 300 },
     nextAt: 310, wings: {},
@@ -710,7 +713,7 @@ function bootOpenMawCredit() {
   h.state.player = h.state.player || {};
   const mouth = readIronMawMouth(h.state);
   assert.ok(mouth, 'the authored aperture is open for the intake credit fixture');
-  return { ...h, boss, mouth, routed, fight: fightStore(h).fights['swarm:w5'] };
+  return { ...h, boss, mouth, routed, fight: fightStore(h).fights[MAW_FIGHT_ID] };
 }
 
 function mawCrossingBody(h, data = {}) {
@@ -789,7 +792,7 @@ test('the act structure is the authored one: act II calls the maw screen wing', 
   startWave(h, 5);
   const boss = capitalBody(h);
   tick(h, 400);
-  const fight = fightStore(h).fights['swarm:w5'];
+  const fight = fightStore(h).fights[MAW_FIGHT_ID];
   assert.equal(fight.started, true);
 
   // Push the hull under act II's authored threshold — II · THE BROKEN RUDDER requests the
@@ -821,11 +824,11 @@ test('killing the champion resolves the score as a victory, not a disappearance'
   boss.hull = 0;
   h.bus.emit('entity:killed', { id: boss.id });
   tick(h, 3);
-  const fight = fightStore(h).fights['swarm:w5'];
+  const fight = fightStore(h).fights[MAW_FIGHT_ID];
   assert.equal(fight.terminal, 'victory', 'champion death is the score\u2019s authored ending');
 
   h.bus.emit('run:wavePlanned', { wave: 6, plan: planFor(6) });
-  assert.equal(fightStore(h).fights['swarm:w5'], undefined, 'the fight detaches with the wave');
+  assert.equal(fightStore(h).fights[MAW_FIGHT_ID], undefined, 'the fight detaches with the wave');
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -841,9 +844,11 @@ import { MAW_SEAM_FIRE_TICKS, MAW_DEATH_SEAM_TICKS } from '../src/presentation/c
 import { activeFoundryHall, ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { formatKillFeedEntry, killFeedSentence } from '../src/ui/killFeed.js';
 import { swarmCastFor } from '../src/data/swarmCourseCast.js';
+// W-2 2026-12-06: this round is wave 5, so the real spawn path keys its fight `swarm:w${wave}`; nothing in src reads that key as the Maw test any more (the record's encounter and `swarm:` prefix do).
+const MAW_FIGHT_ID = `swarm:w${5}`;
 
 function mawFight(h) {
-  return fightStore(h).fights['swarm:w5'];
+  return fightStore(h).fights[MAW_FIGHT_ID];
 }
 
 function armMawLine(h, body) {
@@ -937,7 +942,7 @@ test('CX-113 after 120 s the jaw never shuts, even between beats', () => {
     const mouth = readIronMawMouth(h.state);
     assert.ok(mouth, 'at 120 s the weak point stays open');
     assert.equal(mouth.stuckOpen, true);
-    assert.equal(mouth.radius, 40);
+    assert.equal(mouth.radius, 30, 'W-2 2026-12-06: the mouth is radius 30');
     const readout = capitalBossReadouts(h.state)[0];
     assert.equal(readout?.move?.mouth, true, 'the permanent mercy opening still tells the pilot what to do');
     assert.equal(readout?.move?.title, 'Jaw open');
@@ -1048,7 +1053,7 @@ test('CX-113 a Keelbreaker that ends on the Maw\'s own wreckage stuns it, jaw op
       data: { capitalPlate: { fightId: fight.fightId } },
     });
     fight.cast = {
-      id: 'swarm:w5:keelbreaker-test', beatId: 'keelbreaker', startedAt: fight.clock,
+      id: 'swarm:w3:keelbreaker-test', beatId: 'keelbreaker', startedAt: fight.clock,
       locked: true, fired: true, hitKeys: [], heading: boss.rot, shapes: [],
     };
     const frozenClock = fight.clock;

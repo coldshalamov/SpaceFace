@@ -62,11 +62,11 @@ test('Iron Maw’s live opening clears incidental callouts and does not replay t
   const h = boot();
   t.after(() => swarmJuiceHud.destroy());
   const bossId = 10;
-  h.state.run.wave = 5;
+  h.state.run.wave = 3;
   h.state.entities = new Map([[bossId, { id: bossId, alive: true, pos: { x: 50, z: 0 },
     radius: 40, data: { lootTableId: 'dreadnought_boss' } }]]);
-  const fight = { encounterId: IRON_MAW.id, bossId, phase: 'windup', clock: 100 };
-  h.state.capitalBossEncounters = { fights: { 'swarm:w5': fight } };
+  const fight = { fightId: 'swarm:w3', encounterId: IRON_MAW.id, bossId, phase: 'windup', clock: 100 };
+  h.state.capitalBossEncounters = { fights: { 'swarm:w3': fight } };
   h.emit('swarm:bossHp', { name: 'Iron Maw', hp: 90, maxHp: 100 });
   h.emit('swarm:announce', { kind: 'collateral', text: 'COLLATERAL' });
   h.tick();

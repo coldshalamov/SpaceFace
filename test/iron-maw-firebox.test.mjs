@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { IRON_MAW } from '../src/data/encounters/capital-boss/iron-maw.js';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { ironMawFireFade, ironMawFirePulse, updateIronMawFirebox } from '../src/render/ironMawFirebox.js';
@@ -26,8 +27,8 @@ function mawState() {
     run: { kind: 'survival', phase: 'active', wave: 5 },
     capitalBossEncounters: {
       fights: {
-        'swarm:w5': {
-          encounterId: 'capital_boss_hulk', bossId: 1, phase: 'recovery', suspended: false,
+        'swarm:w3': {
+          fightId: 'swarm:w3', encounterId: 'capital_boss_hulk', bossId: 1, phase: 'recovery', suspended: false,
           clock: 10, recovery: { beatId: 'port_battery', startedAt: 0, durationTicks: 300 },
         },
       },
@@ -69,11 +70,12 @@ test('Iron Maw firebox parks one hot core and one ground cookie at the open mout
   assert.equal(fx.alpha, 1);
   assert.equal(fx.core.visible, true);
   assert.equal(fx.ground.visible, true);
-  assert.equal(fx.core.position.x, 126, 'mouth x is frame-local plus the bow-lip offset');
+  assert.equal(fx.core.position.x, 100 - 50 + IRON_MAW.swarmMouth.centerAhead + 6, 'W-2 2026-12-06: mouth x is frame-local plus the bow-lip offset, from the refit mouth (centre 58 ahead)');
   assert.equal(fx.core.position.z, 225, 'mouth z is frame-local');
-  assert.ok(fx.core.scale.x >= 57 && fx.core.scale.x <= 73, `core diameter ${fx.core.scale.x}`);
+  const diameter = IRON_MAW.swarmMouth.radius * 0.9 * 2;
+  assert.ok(fx.core.scale.x >= diameter * 0.79 && fx.core.scale.x <= diameter * 1.01, `W-2 2026-12-06: core diameter follows the radius-30 mouth, got ${fx.core.scale.x}`);
   assert.equal(fx.core.scale.y, fx.core.scale.x, 'the hot core fills the round aperture');
-  assert.equal(fx.ground.position.x, 175, 'cookie reaches ahead along the bow heading');
+  assert.equal(fx.ground.position.x, 100 - 50 + IRON_MAW.swarmMouth.centerAhead + 55, 'cookie reaches ahead along the bow heading');
   assert.equal(fx.ground.position.z, 225);
   assert.ok(Math.abs(fx.ground.rotation.y) < 1e-12);
   assert.equal(fx.ground.material.blending, THREE.AdditiveBlending);
@@ -86,7 +88,7 @@ test('Iron Maw firebox parks one hot core and one ground cookie at the open mout
   assert.equal(fx.core.position.y, 0, 'the core sits at the height the bow flies');
   assert.equal(scene.children.length, 2, 'one persistent core plus one persistent ground quad');
 
-  owner.state.capitalBossEncounters.fights['swarm:w5'].phase = 'attack';
+  owner.state.capitalBossEncounters.fights['swarm:w3'].phase = 'attack';
   for (let i = 0; i < 25; i++) updateIronMawFirebox(owner, 1 / 60);
   assert.equal(fx.alpha, 0);
   assert.equal(fx.core.visible, false, 'closed jaw has no fire core');

@@ -15,7 +15,8 @@ import { forecastCadenceWindow, solveCadenceRelease } from '../src/combat/massli
 const DEG = Math.PI / 180;
 const MOUTH = IRON_MAW.swarmMouth;
 
-// A Swarm wave-5 Iron Maw whose jaw is held open by a Keelbreaker stun. The boss sits so its
+// W-2 2026-12-06: the Maw is a Swarm fight by its record, not by wave 5 (this one is wave 3).
+// A Swarm Iron Maw whose jaw is held open by a Keelbreaker stun. The boss sits so its
 // mouth (MOUTH.centerAhead along its nose) lands on (mouthX, mouthZ).
 function mawWorld({ stake = 'contender', mouthX = 600, mouthZ = 0, bossRot = Math.PI, open = true } = {}) {
   const player = { id: 1, type: 'ship', alive: true, team: 'player', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6 };
@@ -25,7 +26,7 @@ function mawWorld({ stake = 'contender', mouthX = 600, mouthZ = 0, bossRot = Mat
     pos: { x: mouthX - Math.cos(bossRot) * MOUTH.centerAhead, z: mouthZ - Math.sin(bossRot) * MOUTH.centerAhead },
     vel: { x: 4, z: -3 }, data: { lootTableId: 'dreadnought_boss' },
   };
-  const fight = { encounterId: IRON_MAW.id, bossId: boss.id, phase: 'approach', clock: 100,
+  const fight = { fightId: 'swarm:w3', encounterId: IRON_MAW.id, bossId: boss.id, phase: 'approach', clock: 100,
     mawStunUntil: open ? 400 : 0, suspended: false, terminal: false, bossKilled: false };
   const entityList = [player, payload, boss];
   const state = {
@@ -33,8 +34,8 @@ function mawWorld({ stake = 'contender', mouthX = 600, mouthZ = 0, bossRot = Mat
     entities: new Map(entityList.map((e) => [e.id, e])), entityList,
     player: { targetId: null, tether: { active: true, targetId: payload.id } },
     input: { actions: {}, aimIntentActive: false, aimWorld: null },
-    run: { kind: 'survival', phase: 'active', wave: 5, telemetry: { swarmStake: stake } },
-    capitalBossEncounters: { fights: { 'swarm:w5': fight } },
+    run: { kind: 'survival', phase: 'active', wave: 3, telemetry: { swarmStake: stake } },
+    capitalBossEncounters: { fights: { 'swarm:w3': fight } },
     settings: { gameplay: {} },
   };
   const host = { ...masslineThrow };
@@ -139,7 +140,11 @@ test('the jaw only pulls inside 700 WU and only while it is open', () => {
   const otherWave = mawWorld();
   otherWave.state.run.wave = 4;
   stickAt(otherWave, 0);
-  assert.ok(!atMouth(resolve(otherWave), otherWave), 'not a Maw round');
+  assert.ok(atMouth(resolve(otherWave), otherWave), 'W-2 2026-12-06: the jaw pulls on any wave the Maw appears, because the fight record says so');
+  const noMaw = mawWorld();
+  noMaw.state.capitalBossEncounters.fights = {};
+  stickAt(noMaw, 0);
+  assert.ok(!atMouth(resolve(noMaw), noMaw), 'no live Maw fight, no jaw');
 });
 
 test('with the jaw shut the stick point and the keyboard bind stand as aimed', () => {
@@ -169,8 +174,8 @@ test('a held press on the moving mouth survives the Maw\'s own motion', async ()
     pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: { lootTableId: 'dreadnought_boss' } };
   const placeBoss = () => { boss.pos.x = f.victim.pos.x - MOUTH.centerAhead; boss.pos.z = f.victim.pos.z; };
   f.state.entities.set(boss.id, boss); f.state.entityList.push(boss);
-  f.state.run = { kind: 'survival', phase: 'active', wave: 5, telemetry: { swarmStake: 'exhibition' } };
-  f.state.capitalBossEncounters = { fights: { 'swarm:w5': { encounterId: IRON_MAW.id, bossId: boss.id,
+  f.state.run = { kind: 'survival', phase: 'active', wave: 3, telemetry: { swarmStake: 'exhibition' } };
+  f.state.capitalBossEncounters = { fights: { 'swarm:w3': { fightId: 'swarm:w3', encounterId: IRON_MAW.id, bossId: boss.id,
     phase: 'approach', clock: 100, mawStunUntil: 100000 } } };
   // Find a real release window 30-66 ticks ahead against the mouth-sized target.
   let ahead = null;

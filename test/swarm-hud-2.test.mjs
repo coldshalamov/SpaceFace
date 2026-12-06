@@ -466,7 +466,7 @@ test('the boss plate reads live hull and parts before an older bridge receipt', 
 
     // One torn plate darkens a pip; it never halves the bar. The bar is the boss's hull (80%).
     state.capitalBossEncounters = {
-      fights: { 'swarm:w5': { bossId: 2, encounterId: 'capital_boss_hulk',
+      fights: { 'swarm:w3': { bossId: 2, encounterId: 'capital_boss_hulk',
         plates: [{ id: 'rudder_plate', attached: true }, { id: 'bow_plate', attached: false }] } },
     };
     survivalHud.update(DT, state);

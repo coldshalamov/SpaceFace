@@ -26,6 +26,7 @@ import { createSelectorRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { representativeActorForId, representativePlayer, structuralActorIsSuperseded } from '../render/representativeCombatActors.js';
 import { massline2Flag } from '../data/featureFlags.js';
+import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
 import {
   clearHudSignature,
   clearHudSignatures,
@@ -1892,7 +1893,7 @@ export const masslineHud = {
       && Number.isFinite(receipt.validUntil) && state.simTime <= receipt.validUntil
       && state.run?.phase === 'active' && isSwarmGlass(state);
     let dartCaption = '';
-    if (readyDart && state.run.wave === 5) dartCaption = 'Latch Detonator';
+    if (readyDart && liveSwarmIronMaw(state)) dartCaption = 'Latch Detonator';
     if (readyDart && state.run.wave === 3 && dartLessonIsCurrent(state, target)) dartCaption = 'Latch';
     const read = resolveMasslineBracketRead(selected.status, selected.reason);
     const seedPreview = target.type === 'massSeed' ? massSeedLatchPreview(target) : null;

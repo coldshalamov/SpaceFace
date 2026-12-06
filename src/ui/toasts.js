@@ -23,6 +23,7 @@ import { isVoiceOwnedAlertToast } from './alerts.js';
 import { admitReceipt, markFirstUseHint, RECEIPT_MAX, shouldShowFirstUseHint, stuntDetectionReceipt } from './hudAttention.js';
 import { jumpAbortReceipt } from './jumpNotice.js';
 import { resolveObjectiveHudLayout } from './hud.js';
+import { isSwarmIronMawFight } from '../combat/capitalBossGeometry.js';
 import { glyphSvg } from './glyphs.js';
 import { bindAutomationPayoffUi } from './automationPayoff.js';
 import { counterplayDoctrineById } from '../ai/counterplay/catalog.js';
@@ -1010,7 +1011,8 @@ export function capitalBossCounteredReceipt(payload) {
 
 export function capitalBossExposureReceipt(payload) {
   if (!payload || payload.exposure == null) return null;
-  if (payload.fightId === 'swarm:w5' && payload.mouthLine) return null;
+  // W-2 2026-12-06: only the Iron Maw's recovery carries a mouth line, whatever wave it comes on.
+  if (payload.mouthLine) return null;
   const title = String(payload.title || '').trim();
   if (!title) return null;
   return {
@@ -1082,7 +1084,7 @@ export function bindCapitalBossReceipts(bus, getState) {
     if (seen.size > 64) seen.delete(seen.values().next().value);
     // Iron Maw's timed instructions use its live boss readout. A delayed attack
     // toast can outlast the move and compete with the next recovery opening.
-    if (payload.fightId === 'swarm:w5') return;
+    if (isSwarmIronMawFight(getState?.()?.capitalBossEncounters?.fights?.[String(payload.fightId)])) return;
     bus.emit('toast', receipt);
   });
   bus.on('capitalBoss:started', (payload) => {

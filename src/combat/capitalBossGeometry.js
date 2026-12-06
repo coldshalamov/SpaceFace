@@ -83,12 +83,22 @@ export function bodyIntersectsBossShapes(body, shapes, useSweep=true) {
     : circleIntersectsBossShape(body.pos,r,s));
 }
 
+/** W-2 2026-12-06: the one Maw predicate. The Iron Maw is a Swarm fight by its record, never by its wave. */
+export function isSwarmIronMawFight(record) {
+  return !!record && record.encounterId === IRON_MAW.id
+    && typeof record.fightId === 'string' && record.fightId.startsWith('swarm:');
+}
+
 export function liveSwarmIronMaw(state) {
   const run = state?.run;
   if (run?.kind !== 'survival' || run.phase !== 'active') return null;
-  const record = state.capitalBossEncounters?.fights?.[`swarm:w${run.wave}`];
-  return record?.encounterId === IRON_MAW.id && !record.terminal && !record.bossKilled
-    ? record : null;
+  const fights = state.capitalBossEncounters?.fights;
+  if (!fights) return null;
+  for (const id in fights) {
+    const record = fights[id];
+    if (isSwarmIronMawFight(record) && !record.terminal && !record.bossKilled) return record;
+  }
+  return null;
 }
 
 function hasLiveMawPayload(state, targetId, generation) {
@@ -116,7 +126,6 @@ export function ironMawRecoveryInstruction(state) {
 
 /** The single bow aperture used by throw prediction, the flight picture and actual intake. */
 export function readIronMawMouth(state, out = {}) {
-  if (state?.run?.wave !== 5) return null;
   const fight = liveSwarmIronMaw(state);
   if (!fight || fight.suspended) return null;
   const spec = IRON_MAW.swarmMouth;
@@ -130,7 +139,7 @@ export function readIronMawMouth(state, out = {}) {
   const stuckOpen = fight.clock >= spec.stuckOpenTicks;
   if (!jawOpen && !stunnedOpen && !stuckOpen) return null;
   const boss = state.entities.get(fight.bossId);
-  if (!boss?.alive || boss.data?.lootTableId !== 'dreadnought_boss' || !(boss.radius > 0)) return null;
+  if (!boss?.alive || !(boss.radius > 0)) return null;
 
   const { centerAhead, radius } = spec;
   out.fight = fight;

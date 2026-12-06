@@ -31,6 +31,7 @@ import { pilotHas } from '../data/pilotTree.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isHostileToPlayer } from './scanner.js';
 import { stampAssistChain } from '../combat/impulseKernel.js';
+import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
 
 const WHIP_IMPACT_MIN_SPEED = 25;   // wu/s — mirrors SNAP_CATCH_MIN_SPEED ("genuinely moving")
 export const WHIP_IMPACT_SOLID = 55; // wu/s relSpeed — rating floor for a 'solid' hit
@@ -128,7 +129,7 @@ export const masslineImpacts = {
     }
 
     // The jaw takes any moving body. Check this tick's solved sweep before Line recoil.
-    if (state.run?.wave === 5) {
+    if (liveSwarmIronMaw(state)) {
       const sling = this._sling && getEntity(state, this._sling.massId);
       const swallowed = this.registry?.get?.('capitalBossEncounters')?.scanSwarmMawIntake?.(dt, sling);
       if (swallowed && swallowed === sling) this._sling = null;

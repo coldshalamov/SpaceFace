@@ -280,8 +280,8 @@ for (const target of ['ordinary first', 'ordinary last', 'handled last', 'select
   for (const e of handled) recordImpulseProvenance(e, { actorId: h.player.id, appliedTick: h.s.tick, tag: 'collision', magnitude: 100 });
   const offcut = h.add({ type: 'wreck', pos: { x: 900, z: 0 }, radius: 7, mass: 35,
     physicsBody: { dynamic: true, radius: 7, mass: 35 }, data: { swarmBossChunk: true, physicalRole: 'throw_mass',
-      capitalBossEncounterId: 'capital_boss_hulk', capitalBossActorKey: 'swarm:w5/boss_chunk/0' } });
-  h.s.run.telemetry.foundryMawOffcut = { id: offcut.id, generation: offcut.occupantGeneration, fightId: 'swarm:w5' };
+      capitalBossEncounterId: 'capital_boss_hulk', capitalBossActorKey: 'swarm:w3/boss_chunk/0' } });
+  h.s.run.telemetry.foundryMawOffcut = { id: offcut.id, generation: offcut.occupantGeneration, fightId: 'swarm:w3' };
   const e = { 'ordinary first': h.ordinary[0], 'ordinary last': h.ordinary[63], 'handled last': handled[7],
     'selected cover': h.cover, 'Maw offcut': offcut }[target];
   assert.equal(h.contact(e), 0);

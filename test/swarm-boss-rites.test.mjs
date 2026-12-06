@@ -49,9 +49,9 @@ function fixture() {
     hull: 260, hullMax: 260, radius: 16, team: 0 });
   state.playerId = player.id;
   const owner = sim.registry.get('capitalBossEncounters');
-  owner.start({ encounterId: 'capital_boss_hulk', fightId: 'swarm:w5:iron_maw',
+  owner.start({ encounterId: 'capital_boss_hulk', fightId: 'swarm:w3:iron_maw',
     bossId: boss.id, targetId: player.id });
-  const record = () => state.capitalBossEncounters.fights['swarm:w5:iron_maw'];
+  const record = () => state.capitalBossEncounters.fights['swarm:w3:iron_maw'];
   return { sim, state, boss, owner, record, emitted, dispose() { sim.dispose(); } };
 }
 

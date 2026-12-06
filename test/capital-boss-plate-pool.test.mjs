@@ -137,8 +137,8 @@ test('Maw intake and death fire expire when the terminal fight clock stops', () 
     clockForFight: () => 800, simulationTick: () => simulationTick,
   });
   const pos = { x: 400, z: 300 };
-  bus.emit('capitalBoss:mawDeath', { fightId: 'swarm:w5', pos });
-  bus.emit('capitalBoss:mawSwallowed', { fightId: 'swarm:w5', pos, bossPos: { x: 330, z: 300 } });
+  bus.emit('capitalBoss:mawDeath', { fightId: 'swarm:w3', pos });
+  bus.emit('capitalBoss:mawSwallowed', { fightId: 'swarm:w3', pos, bossPos: { x: 330, z: 300 } });
   simulationTick = 1600 + MAW_SEAM_FIRE_TICKS - 1;
   overlay.draw();
   assert(strokes.includes(2.4) && strokes.includes(3.2));

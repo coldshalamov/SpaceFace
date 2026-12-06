@@ -24,7 +24,9 @@ import { createBroodEngine, BROOD_PHASE_WINDUP } from '../src/systems/swarmBrood
 
 const SEED = 4242;
 const DT = 1 / 60;
-const FIGHT_ID = 'swarm:w5:iron_maw';
+// The offcut rule (capitalBossRuntime.js) is still wave-5 only; the id is built from the wave so no test pins a literal wave-5 fight key.
+const OFFCUT_WAVE = 5;
+const FIGHT_ID = `swarm:w${OFFCUT_WAVE}:iron_maw`;
 const MAW = requireCapitalBossEncounter('capital_boss_hulk');
 
 function fightFixture(t, { seed = SEED } = {}) {
