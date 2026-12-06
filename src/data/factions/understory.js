@@ -1,5 +1,7 @@
+import { FACTION_PALETTES } from '../palettes.js';
+
 export const faction = {
-  id: 'faction_understory', name: 'The Understory', short: 'Understory', color: '#8FA82E',
+  id: 'faction_understory', name: 'The Understory', short: 'Understory', color: FACTION_PALETTES.faction_understory.primary,
   personality: 'saprophyte', startingRep: 0,
   homeSectors: ['sector_charon_expanse', 'sector_eunomia_gulf'],
   controls: ['graveyard salvage', 'post-battle wreck recovery', 'wreckage exchange'],
@@ -10,10 +12,7 @@ export const faction = {
     faction_helix: 0.0, faction_fulfillment: 0.0, faction_archive: 0.0,
     faction_pitborn: 0.0, faction_verge_layers: 0.0,
   },
-  palette: {
-    primary: '#8FA82E', secondary: '#3A2A10', accent: '#3A2A10',
-    hull: '#687A28', emissive: '#D0E060', thruster: '#C7D98A',
-  },
+  palette: FACTION_PALETTES.faction_understory,
   shipRoles: [
     { role: 'gardener-skiff', weight: 0.35, hullIds: ['ship_kestrel', 'ship_drifter'], source: 'overgrowthKit' },
     { role: 'rot-frigate', weight: 0.35, hullIds: ['ship_wasp', 'ship_hornet', 'ship_bastion'], source: 'lossLedgerOnly' },

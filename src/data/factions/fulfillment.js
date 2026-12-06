@@ -1,5 +1,7 @@
+import { FACTION_PALETTES } from '../palettes.js';
+
 export const faction = {
-  id: 'faction_fulfillment', name: 'The Fulfillment', short: 'Fulfillment', color: '#F0F0E8',
+  id: 'faction_fulfillment', name: 'The Fulfillment', short: 'Fulfillment', color: FACTION_PALETTES.faction_fulfillment.primary,
   personality: 'clinical_automaton', startingRep: 0,
   homeSectors: [],
   controls: ['fixed shipping routes', 'holding-pattern waypoints', 'administrative boarding'],
@@ -10,10 +12,7 @@ export const faction = {
     faction_helix: 0.0, faction_understory: 0.0, faction_archive: 0.0,
     faction_pitborn: 0.0, faction_verge_layers: 0.0,
   },
-  palette: {
-    primary: '#F0F0E8', secondary: '#C0C8C8', accent: '#40B8E0',
-    hull: '#D8D8D0', emissive: '#40B8E0', thruster: '#A0E0F0',
-  },
+  palette: FACTION_PALETTES.faction_fulfillment,
   shipRoles: [
     { role: 're-router-hauler', weight: 0.6, hullIds: ['ship_mule', 'ship_pelican', 'ship_atlas'] },
     { role: 'escort-frigate', weight: 0.2, hullIds: ['ship_bastion', 'ship_warden'] },

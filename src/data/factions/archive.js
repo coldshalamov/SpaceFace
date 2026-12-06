@@ -1,5 +1,7 @@
+import { FACTION_PALETTES } from '../palettes.js';
+
 export const faction = {
-  id: 'faction_archive', name: 'The Archive', short: 'Archive', color: '#3A2A5A',
+  id: 'faction_archive', name: 'The Archive', short: 'Archive', color: FACTION_PALETTES.faction_archive.primary,
   personality: 'archivist', startingRep: 0,
   homeSectors: ['sector_pallas_drift', 'sector_orcus_shadow'],
   controls: ['the Severed Codex', 'reading-room stations', 'document exchange'],
@@ -10,10 +12,7 @@ export const faction = {
     faction_helix: 0.0, faction_understory: 0.0, faction_fulfillment: 0.0,
     faction_pitborn: 0.0, faction_verge_layers: 0.0,
   },
-  palette: {
-    primary: '#3A2A5A', secondary: '#1A0A2A', accent: '#B88830',
-    hull: '#3A2A5A', emissive: '#B88830', thruster: '#8060C0',
-  },
+  palette: FACTION_PALETTES.faction_archive,
   shipRoles: [
     { role: 'censor-frigate', weight: 0.5, hullIds: ['ship_ranger', 'ship_bastion'] },
     { role: 'abbot-cruiser', weight: 0.25, hullIds: ['ship_warden', 'ship_colossus'] },

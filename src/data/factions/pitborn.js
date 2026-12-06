@@ -1,5 +1,7 @@
+import { FACTION_PALETTES } from '../palettes.js';
+
 export const faction = {
-  id: 'faction_pitborn', name: 'The Pitborn', short: 'Pitborn', color: '#C8501C',
+  id: 'faction_pitborn', name: 'The Pitborn', short: 'Pitborn', color: FACTION_PALETTES.faction_pitborn.primary,
   personality: 'pitborn_patchwork', startingRep: 40,
   homeSectors: ['sector_ashfall_reach'],
   controls: ['deep-space anchorage', 'salvage yards', 'wreck fences'],
@@ -10,10 +12,7 @@ export const faction = {
     faction_helix: 0.0, faction_understory: 0.0, faction_fulfillment: 0.0,
     faction_archive: 0.0, faction_verge_layers: 0.0,
   },
-  palette: {
-    primary: '#C8501C', secondary: '#4A3028', accent: '#E8B43A',
-    hull: '#6B584F', emissive: '#B06020', thruster: '#D87838',
-  },
+  palette: FACTION_PALETTES.faction_pitborn,
   shipRoles: [
     { role: 'salvage-tender', weight: 0.45, hullIds: ['ship_mule', 'ship_pelican', 'ship_ironback'] },
     { role: 'yard-defense-gunship', weight: 0.3, hullIds: ['ship_drifter', 'ship_hornet', 'ship_bastion'] },

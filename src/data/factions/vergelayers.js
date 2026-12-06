@@ -1,5 +1,7 @@
+import { FACTION_PALETTES } from '../palettes.js';
+
 export const faction = {
-  id: 'faction_verge_layers', name: 'The Verge-Layers', short: 'Verge-Layers', color: '#B0A8B8',
+  id: 'faction_verge_layers', name: 'The Verge-Layers', short: 'Verge-Layers', color: FACTION_PALETTES.faction_verge_layers.primary,
   personality: 'nacre_precursor', startingRep: 0,
   homeSectors: ['sector_veil_nebula', 'sector_ashfall_reach'],
   controls: ['jump-gate network', 'priority transit', 'gate-closure audits'],
@@ -10,10 +12,7 @@ export const faction = {
     faction_helix: 0.0, faction_understory: 0.0, faction_fulfillment: 0.0,
     faction_archive: 0.0, faction_pitborn: 0.0,
   },
-  palette: {
-    primary: '#B0A8B8', secondary: '#6A6080', accent: '#6A6080',
-    hull: '#B0A8B8', emissive: '#C0B8D8', thruster: '#C0B8D8',
-  },
+  palette: FACTION_PALETTES.faction_verge_layers,
   shipRoles: [
     { role: 'surveyor-prism', weight: 0.6, hullIds: ['ship_wasp', 'ship_ranger'] },
     { role: 'revocation-lattice', weight: 0.3, hullIds: ['ship_bastion', 'ship_warden'] },
