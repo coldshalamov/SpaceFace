@@ -8,7 +8,7 @@ const dir = path.dirname(url.fileURLToPath(import.meta.url));
 const merged = JSON.parse(fs.readFileSync(path.join(dir, 'jobs-merged.json'), 'utf8'));
 const sources = JSON.parse(fs.readFileSync(path.join(dir, 'ops-v2.json'), 'utf8'));
 const LANES = new Set(['SIM', 'RENDER', 'SCREENS', 'ASSETS', 'SAVE', 'AUDIO']);
-const RANK = { lead: 6, skeptic: 5, 'rules-I46-49': 4, 'neon-d2': 3, v22: 2, critic: 1 };
+const RANK = { lead: 6, convergence: 5, skeptic: 5, 'rules-I46-49': 4, 'neon-d2': 3, v22: 2, critic: 1 };
 const rank = (s) => RANK[s] ?? 0;
 
 const jobs = new Map();

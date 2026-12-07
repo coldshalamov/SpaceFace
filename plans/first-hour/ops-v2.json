@@ -3827,6 +3827,706 @@
   "notes": "Rules I46-49 verified corrections as ops; F-TARGET-SIM, F-TARGET-UI, F-USE-SIM and F-USE-UI are created by the v22 source ops. The unsplit F-TARGET and F-USE are removed by v22. I46 roped-rock-claims-guns REFUTED as a defect (already holds). I47 gap on combat:454/1414 REFUTED. saveSystem:9068 FALSE, i-frames at 9017-9024."
  },
  {
+  "source": "convergence",
+  "ops": [
+   {
+    "op": "edit",
+    "id": "render-frame.stock-hold-removal",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: remove the dependsOn render-frame.swarm-load. Its own text says it is safe first (no headless replay emits run:waveStockHold). Delete the sim-side waits (survivalRun.js, mainToSimEventSurface.js) and the renderer emit in one change so the sim never waits on render. Gate: git grep waveStockHold -- src is empty; check:sim exact. 2 h.",
+     "filesAdd": [
+      "src/render/renderer.js"
+     ]
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.foundry-light-splat",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: the Foundry deck must read as a surface in every frame, never black or a flat wash. (1) Deck albedo comes from the new deck set (rc.foundry-deck-art) at linear luminance about 0.10-0.14 on plating, 0.06 on grating, so unlit deck is dark steel with visible seams. (2) Hemisphere fill so the unlit deck is at least 18 percent of the brightest pool's luminance; warm key from furnace, cool blue shadow stay. (3) Splat map RGBA16F; wall and machine footprints mask it (a pool stops at a wall). (4) Hot sources (furnace mouths, slag, muzzle flashes, wall lamps) each add one pooled light and one splat, never per particle. (5) Delete MeshBasicMaterial floor and walls: no unlit surface in the hall except lamp lenses/signs (test walks the hall graph). Budget: at most 0.8 ms on the 155U at Low. CHECK: world-stills foundry-r1-t900 and foundry-r12-t700; lead opens both PNGs; render-frame.stills-wash-gate passes. SKEPTIC FIX: the 0.8 ms and 18 percent figures are starting values the lead judges by one look, not gates. The lead opening foundry-r1-t900 and foundry-r12-t700 after landing also settles whether the navy wash was the floor or the clear colour."
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "render-frame.foundry-light-splat",
+    "value": "P1",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "content.swarm-rounds-6-30",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: void the swarmCourseCast.js header (line 56-59) claim that package bodies sum to swarmPressureAt(w,0). Today rounds 16-29 all open with exactly 19 bodies, round 23 puts 19 Zealots on 8 bearings on tick 0, round 29 puts 19 on 8 bearings right after the quiet. Author openings per row at 6-8 bodies (rounds 6-15) and 8-10 (16-29), containing the signature kind plus fodder, at most 4 bearings in any 2 s window. Budgets (SWARM_ROUND_BUDGET) and the 30 concurrency ceiling stay unchanged (no new cap number). (2) BEATS: each non-boss round 6-29 gets `beats:[{trigger,packages}]`: beat 2 fires when beat 1's live bodies fall to about 40 percent (state, not a clock; long fallback 60 s only so a stalled player is never stuck), arrives through a DIFFERENT blast door with the existing gate flare, carries the round's specialist or heavies; beat 3 on beat 2's same rule is the round's finish (Warden dome, Choir singer, heavy line). Stream between beats draws fodder only so a specialist never arrives unplaced. A beat is owed like a debut and gated on the previous beat having landed. Rounds 1-5 keep their recipes; boss rounds keep their shape but prove the beat structure first (boss 10/20/25/30 chaff authored to serve the boss). (3) ONE SILHOUETTE PER ROUND: Reaver moves from round 12 to 18 (its Scrap-theft twist); round 12 keeps Corsair only; Lawman debuts at 19, Cutter at 21. Round 8: drop the mine_drift card (Jackal mines are the round). At most ONE explosive source per round among {Jackal mines, Dart fuse, volatile affix, mine card} (no chain the player did not start). (4) LATE ESCALATION BY ABILITY: rounds 21-29 each carry ONE authored affix on the signature kind from swarmElites.js (21 commander on Bruisers, 22 splitter on tethered pairs, 23 shielded singer, 24 hasted Reavers, 26 shielded Wardens, 27 volatile Bruiser on the freight, 28 one volatile and one splitter, 29 magnetic Reaver) with a visible hull mark; add `affix` to the row contract AND the spawner (neither carries it today; verify before building) and give rounds 20-24 one new silhouette or room verb since they add none. (5) Delete SWARM_ACT keys 26-28 (shadowed by cast rows, never run); the cast row is the sole debut authority for rounds 1-30 and the SWARM_ROSTER fromWave comments are corrected. (6) Replace this._wave literals 1, 3, 26 in survivalWave.js:~1282-1296 with row flags (pressRoute, dartLesson, pairedWard). (7) Fold into the shape check below the old test/swarm-course-golden.test.mjs hashes, then delete that golden. Replays swarm-r6..r30 move; lead re-records once. Beat arrival tells must be legible at 1280x720 and phone: lead checks one world-stills frame of the gate flare.",
+     "filesAdd": [
+      "src/data/swarmCourseCast.js",
+      "src/data/swarmCourse.js",
+      "src/data/swarmMode.js",
+      "src/systems/survivalWave.js",
+      "src/systems/survivalWavePlanner.js",
+      "src/systems/swarmElites.js"
+     ],
+     "hours": 6
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "content.swarm-rounds-6-30",
+    "value": "P1",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "add",
+    "id": "content.swarm-course-shape-check",
+    "job": {
+     "title": "Extend test/swarm-course-cast.test.mjs (do not add a parallel file) with a pure data check, no sim, no boot...",
+     "lane": "SIM",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 1.5,
+     "movesSim": false,
+     "dependsOn": [],
+     "files": [
+      "test/swarm-course-cast.test.mjs",
+      "test/swarm-course-golden.test.mjs"
+     ],
+     "absorbed": [],
+     "intent": "Extend test/swarm-course-cast.test.mjs (do not add a parallel file) with a pure data check, no sim, no boot, under a second. Import the cast table and fail on: (1) authored arrivals in any 2 s window above 10 bodies (rounds 1-15) or 12 (16-29); (2) more than 4 distinct bearings in one 2 s window; (3) more than one new enemy kind debuting in a round; (4) rounds 20-29 adding no new kind, affix or room verb; (5) a boss-round opening above 11; (6) more than one explosive source (Jackal mine, Dart fuse, volatile affix, mine card) in a round. Messages state the experience ('a wall of bodies the player cannot read'). Delete test/swarm-course-golden.test.mjs in the same change. Do not check an arenaPhase/twist conflict table (not verified).",
+     "priority": "P1"
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.swarm-wave-ledger",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: beats are cohorts in the ledger (a cohort has a trigger of 'previous cohort at or under a live fraction' plus a long fallback, and is owed like a debut), not a new mechanism. The ledger replaces the composed-vs-stream split the beats need."
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "gameplay.swarm-wave-ledger",
+    "value": "P1",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "content.swarm-rounds-1-5",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: delete the '(0-10 s)' and '(10-25 s)' wording from the job and its brief. No beat in rounds 1-5 is timed from round start. Teaching beats are situations: the rope prompt shows only while a latchable rock is within latch range and a hostile is within 600 WU of it, and never twice; the rock is authored static debris, not spawned on a timer. Swing, throw, chain: each round places its enabling object (heavier body, wall, second pack) at authored coordinates and the prompt fires on proximity. Do NOT add a fire-hold: the Swarm horde still arrives on round 1 (test/swarm-overhaul-calm-start.test.mjs:195); round 1 stays quiet by composition (few, slow, distinct, telegraphed kinds) and an idle Easy pilot is still untouched for 30 s. Do not add bodies to bring a beat sooner. Table C replay move noted. Judged by one play by the lead; no timing assertions."
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "content.swarm-rounds-1-5",
+    "value": "P1",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "content.swarm-floor-economy",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: fodder pays 10 Scrap a kill plus 2 x quota per clear, so a pilot holds about 500-650 Scrap by end of round 3; the proposed 250-350 Scrap round-2/3 wall guns are affordable at the end of round 2 (about 190-250). Keep the 650 Crate. Do not also lower the Forge (3500) or Taps. Re-check prices once the beats land in content.swarm-rounds-6-30, since beats move the kill rate."
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "content.swarm-floor-economy",
+    "value": "P2",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "add",
+    "id": "ui-screens.ds-bench-audit",
+    "job": {
+     "title": "Add a seconds-long no-boot report mode `node scripts/ui-bench.mjs --audit` (npm run check:ui-audit), also p...",
+     "lane": "SCREENS",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 3.5,
+     "movesSim": false,
+     "dependsOn": [],
+     "files": [
+      "scripts/ui-bench.mjs",
+      "tools/ui-bench-controls.js",
+      "scripts/ui-contrast.mjs",
+      "test/ui-bench-audit.test.mjs"
+     ],
+     "absorbed": [],
+     "intent": "Add a seconds-long no-boot report mode `node scripts/ui-bench.mjs --audit` (npm run check:ui-audit), also printed after --shot and --walk for that shot's screen. Uses the bench's real DOM and composited screenshot (scripts/ui-contrast.mjs). Per visible text node: (a) INSET: distance from text box to the nearest ancestor border/fill edge under 12 px at 1920x1080 (scaled by text scale; exempt pills, keycaps, chips, icon badges) is reported; (b) CONTRAST on composited pixels 4.5:1 (7:1 under 16 px), plus forbidden pairs (text hue equal to its own fill hue, i.e. amber on amber tint; grey text on lamp fill); (c) CLIP: text rect leaving its card, covered by the bottom action bar, or cut by overflow; (d) DEV STRINGS: /\\bPip\\b|\\bSpanner\\b|undefined|null|\\[object|TODO|machine preview/ and Wave next to Round in the same screen. Output one line per defect with screen id, selector, numbers and PNG path. HARD FAIL (exit 1) only on unambiguous classes: clip/covered, dev strings, text hue equal to its fill. Inset and contrast are a REPORT (no allowlist, no zero-tolerance gate) that the builder reads and fixes, then opens the PNG; a screen is done when its report is clean and the builder looked at 1280x720 and phone. Runs at 1920x1080, 1280x720 and phone 844x390. Test: test/ui-bench-audit.test.mjs feeds synthetic HTML with a 0 px heading, 10 px inset, amber-on-amber, a clipped line and one clean card. Lint of colours outside the token palette is a printed list per screen. Name which kit/dom.js components exist before listing them.",
+     "priority": "P2"
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.kit-components-a",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: kit.card({variant,selected,onPick}) returns {root, head, body, foot, update, dispose}; padding --dp-sp-4 (16) all sides, compact variant 12, never less; text never within 12 px of a border or fill edge; gap inside 8 between lines and 12 between blocks, 16 between cards, 24+ between groups; slots head/body/foot with an optional hairline; variants plain, raised, selected, compact, media (art bleeds, text keeps 16), stat-box; owns focus ring and hover; min-height 44 px when a card is a button. The selected state changes only edge (2 px lamp) and an 8 percent tint; text colours are unchanged. Amber/lamp is text only for money and the single live value on a surface; a lamp-fill button carries dark text and dark keycaps; keycaps are never grey on lamp fill. Three text tones only (text, text-2, quiet), selected by size and weight, not by darker grey. (3) Rename .k-panel to .k-hang (layout helper). (4) Row, Badge, Toggle, Slider, Select take sizes and colours only from tokens (row 56 px, side padding 16). (5) test/kit-card.test.mjs: computed padding 16 on every side (12 compact); selected card text colours equal plain card text colours. Delete the second ramp: --k-fs-* is removed (callers moved to --dp-fs-*), not aliased to different sizes. Specific hex values stay the lead's art call; do not invent a palette table.",
+     "filesAdd": [
+      "src/ui/deckplate/tokens.js",
+      "src/ui/kit/card.js",
+      "test/kit-card.test.mjs"
+     ],
+     "hours": 8
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "ui-screens.kit-components-a",
+    "value": "P2",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.style-tokens-lint",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: drop the 'baseline-and-ratchet so violations only shrink' goal for ported screens. scripts/check-style-lint.mjs (does not exist yet) fails raw hex/rgba and off-scale padding/gap/font-size only in files a screen job has already moved; other files are reported only. Delete --k-fs-* instead of aliasing it. Add a composited-pixel text contrast check by reusing scripts/ui-contrast.mjs on the ui-bench stills, including text over a selected-card tint (shared with ui-screens.ds-bench-audit)."
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "ui-screens.style-tokens-lint",
+    "value": "P2",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "add",
+    "id": "ui-screens.ds-swarm-shop",
+    "job": {
+     "title": "First caller of the kit Card: the three Swarm shop surfaces (between-round Ship equipment, Rearm, Refit).",
+     "lane": "SCREENS",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 6,
+     "movesSim": false,
+     "dependsOn": [
+      "ui-screens.kit-components-a",
+      "ui-screens.draft-split"
+     ],
+     "files": [
+      "src/ui/screens/crucibleDraft.js",
+      "src/ui/screens/crucible.js",
+      "src/ui/orrery/cruciblePreparation.js",
+      "src/ui/orrery/cruciblePreparationLayouts.js",
+      "styles/crucible.css"
+     ],
+     "absorbed": [],
+     "intent": "First caller of the kit Card: the three Swarm shop surfaces (between-round Ship equipment, Rearm, Refit). One writer with ui-screens.draft-split (same file, take its CSS-grid rule as given; this job owns styling and strings only). Calls: (a) ONE head on all three, anchored top-left at the screen margin (title, one sentence under it); Rearm no longer floats its title at mid-screen; Run Scrap in a top-right stat-box. (b) One vocabulary: ROUND everywhere ('Round 3 cleared', 'Launch round 4'); delete 'Wave' from these screens. (c) Delete dev strings from the player view: 'Pip - inspect Spanner - prepare' and the Pip log sentence (keep helper state in the model; a real instruction is one plain line 'Confirm to fit it in slot 3'). (d) Delete the duplicate 'Hardware family' art box (same weapon image drawn twice). (e) Replace the dot-joined stats string '2.5/s - 0 dmg - 240 m - Heavy kick - 20s burst' with a two-column stat table (Fire rate, Damage, Range, Kick, Burst; labels quiet left, values right); the detail panel is one Card whose height hugs its content (no empty 90 px tail); Install button full width with price and 'N Scrap left' on one row. (f) Do NOT delete the 'More'/'Installed equipment' disclosures or the chip row facts (Turning and braking 7/10, guns from N Scrap) until the model is checked: move each fact to the detail table or keep it; only remove ones that duplicate something on screen. (g) Equal-height featured cards, one hint line 'Fits slot 3' instead of two stacked lines. (h) Launch round N is the one lamp button with dark text and a dark Enter keycap; secondary buttons same height. (i) Rearm: three equal Card cells (icon 56, title, body, quiet line at 14 px not 12); Refit: compact cards, no 11-12 px lines (14 px floor), Strip/Fit pills the same height, Take the win and Keep going the same height with keycaps dark on lamp. Old crucible card rules and _fitDealtRowToStage are deleted as moved. CHECK: ui-bench --shot=crucibleDraft, crucible-rearm, crucible-refit at 1920x1080, 1280x720, 844x390; open each PNG; --walk; --audit clean.",
+     "priority": "P2"
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.station-first-hour-concourse",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: pull the Jobs tab forward as a first-hour slice (station-contracts.png, station-bar.png). Calls: section headings 'Posted here' and 'Yours' sit INSIDE the card padding (today 0 px from the border; 24 px above, 8 below); rows 56 px with 16 px side inset; price in lamp on every row (not only the selected one); 'FEATURED' is a quiet outlined pill, not bold grey; the Tracked state is a pill with dark text on lamp fill or a lamp outline with normal text, never amber on amber tint; 12 px gap between row text and its right chip. The scroll region gets padding-bottom and scroll-padding-bottom equal to the dock action bar height plus 16 so no row (People 'Kessler', Jobs 'Yours') ever sits under it. Undock stays bottom-right on every tab. Apply the same card padding (16 horizontal, 12 vertical minimum, 24+ between groups) to Market, Shipyard and People via the Card primitive. Real file paths: src/ui/station/screens/contracts.js and src/ui/station/stationStyles.js (not stationContracts.js). CHECK: ui-bench --shot=station-contracts, station-bar at 1280x720 and 960x540, open the PNGs, --walk.",
+     "filesAdd": [
+      "src/ui/station/stationStyles.js",
+      "styles/station.css"
+     ]
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "ui-screens.station-first-hour-concourse",
+    "value": "P2",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.station-css-flat",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: the first-hour tabs move in ui-screens.station-first-hour-concourse; this job finishes the remaining tabs on the same Card primitive. Replace the '8-12 px inside' rule with 16 px card padding (12 compact), 24+ between groups, at most 4 type sizes per screen."
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "ui-screens.station-css-flat",
+    "value": "P2",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.style-floor-ratchet",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: the sizes come from the existing --dp-fs-* ramp: critical readouts --dp-fs-read (20) or larger, secondary labels --dp-fs-body (16), legends --dp-fs-data (14); no HUD rule has a literal px font size. After the remaining flight-skin rules have moved, raise scripts/check-type-floor.mjs FLOOR from 12 to 14 as the LAST step of this job (not earlier, or it turns unrelated files red), and delete the --dp-fs-etch 12 px role. If raising a size makes a readout overflow, change its layout, never shrink below the floor. The builder shoots flight at 1280x720 and 844x390 and opens the PNGs.",
+     "filesAdd": [
+      "src/ui/deckplate/tokens.js"
+     ]
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "uiflight.style-floor-ratchet",
+    "value": "P2",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.phone-hud",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: the five power buttons (Pull, Shove, Pin, Bomb, Plow) overlap each other and Line, and More is a rectangle among circles. One round button style for all power buttons and More (44 px minimum hit, 60 visual), laid on one arc with at least 12 px between neighbouring edges, labels at 14 px, no overlap with the Gun button or minimap. Fold the 'no two interactive rects intersect' check into ui-bench --audit for the phone flight shot."
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "uiflight.phone-hud",
+    "value": "P2",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "content.onb-five-beat-harbour",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: the 14-row BEATS table, the rescue rail (swing/shove/grab and RESCUE_* tables), raid sub-rail restaging, claimed-salvage (Claims Cutter, three pickups, 120 s window, search ring), missingThree, the mining 'seam' tutorial beat, and the power-situation props, and any helper only they use. The rail ends at mission:accepted (the haul ambush belongs to the job, taught by the job, and keeps Shove as already merged); no thrust/brake/marker/focus/burst/disengage drills; the pilot docks once (remove the second 'dock' beat). The crime lesson leaves the opening and lives as an optional witnessed-theft event after the first delivery via content.onb-wanted-line. Spawn census for the opening: one rock, one raider, one hauler plus the harbour traffic owned by the sector cast sheet. Replays adv-47a, adv-sector-traffic, adv-econ-mining may move; lead adds the Table C row and re-records. Confirm one outstanding conflict: content.jobs-first-job-row demands exact replays while this job moves adv-47a; the first job moves with this job."
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "content.onb-five-beat-harbour",
+    "value": "P2",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "content.jobs-first-job-row",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: the first paid act is the fight, not rock-cutting. The 47-A contract's 12.4 t sample is a real body 600-800 WU out; the pilot ropes and tows it home, and at about 40 percent of the route two light raiders of distinct kinds (one fast, one armed) call in only once the load is on the line, so the tow-versus-throw trade-off is the fight. Beat headlineVerb 'mine' becomes 'tow'. Mining jobs move behind it as steps two to four. Pelican and Wasp starters keep their own first jobs with the same two-raider pattern. Pay stays at existing numbers (47-A 450; starter steps 420/640/840 rise monotonically; do not invent a new chain). Check: node test that the spawn table has exactly 2 hostile bodies and 1 sample, none within 200 WU of the seat. Moves adv-47a with content.onb-five-beat-harbour (same Table C row).",
+     "filesAdd": [
+      "src/data/starterJobs.js",
+      "src/data/missionsData.js"
+     ],
+     "movesSim": true
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "content.jobs-first-job-row",
+    "value": "P2",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "add",
+    "id": "content.adv-first-board-clamp",
+    "job": {
+     "title": "Until the first mission:settled of a save, the Helios board holds the 47-A row first and tracked, one start...",
+     "lane": "SIM",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 3,
+     "movesSim": true,
+     "dependsOn": [
+      "content.onb-five-beat-harbour",
+      "meta.offers-01"
+     ],
+     "files": [
+      "src/systems/missionBoardOps.js",
+      "src/data/starterJobs.js"
+     ],
+     "absorbed": [],
+     "intent": "Until the first mission:settled of a save, the Helios board holds the 47-A row first and tracked, one starter-chain row for the hull, and two procedural rows capped through the one quote model (meta.offers-01 / content.careers-contracts-fold), not a post-filter: pay at most about 2.3x the 47-A pay (about 1,000), one hop or less in the same sector, risk tier 1, no passenger/escort, and at least one fight row (bounty or salvage-with-raider). After the first settle the board returns to the normal scale. Today a fresh board shows 1,389 to 4,174 against 420 and 450 for the authored jobs (station-contracts.png, verify the PNG). Test: seeds {1,7,47,99} assert the cap, 47-A first, and a fight row present.",
+     "priority": "P2"
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "add",
+    "id": "content.adv-dead-unlock-rewards",
+    "job": {
+     "title": "Beat 0 rewards unlock mod_mining_laser_s and beat 2 unlocks wpn_pulse_laser_s; both are already in NEW_GAME...",
+     "lane": "SIM",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 1,
+     "movesSim": true,
+     "dependsOn": [],
+     "files": [
+      "src/data/missionsData.js",
+      "src/data/newGameDefaults.js"
+     ],
+     "absorbed": [],
+     "intent": "Beat 0 rewards unlock mod_mining_laser_s and beat 2 unlocks wpn_pulse_laser_s; both are already in NEW_GAME.fittedModules (newGameDefaults.js, missionsData.js:2782, :2793). Replace each with a credit or standing reward, or a real not-yet-owned catalogue item the builder picks from the shop list (do not invent 'first heavy weapon'). Add a validator in the missions data check: every unlock id exists in the shop and is not in NEW_GAME.fittedModules. movesSim true (rewards change save state).",
+     "priority": "P2"
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "content.onb-lesson-silence",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: (1) lesson-active is true for the rope beat, the raider beat, and the haul until delivery only while the tracker shows the ambush; berth, board and free flight are silent. (2) COLD START ONE VOICE (src/data/narrative.js COLD_START: four comms in 20 s today): during the rope beat only Kael's single line may be live (14 words or fewer, held until first latch or 12 s); the dockmaster pair merges into ONE line fired on dock approach within 600 WU; the registry ping becomes a Codex log entry with no popup. Check: replay the first 20 s and fail if more than one popup or notice is live at any tick. No word-count caps on the tracker line.",
+     "filesAdd": [
+      "src/systems/onboarding.js",
+      "src/data/narrative.js"
+     ]
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "content.onb-lesson-silence",
+    "value": "P2",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "content.dir-grace",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: extend the existing test/opening-grace-hostiles.test.mjs (no census of body counts): no hostile body and no WANTED or heat before the first job accept, except the beat-2 raider after the pilot fires, latches it, or comes within 120 WU; and the opening cast is removed when its beat closes. For Swarm, add one assertion to test/swarm-overhaul-calm-start.test.mjs that round 1's authored cohort has at most 3 distinct kinds. Do not add a new calm-opening test file.",
+     "filesAdd": [
+      "test/swarm-overhaul-calm-start.test.mjs"
+     ]
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "content.dir-grace",
+    "value": "P3",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "engine.check-arch",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: STAGE 1 NOW: remove the dependency on F11-CONTENT-PACK and land only the structural checks as hard-fails on git grep/git ls-files (seconds, no boot, about 1.5 h): sim never imports three or the DOM (src/systems/onboarding.js on a shrinking allowlist); no Math.random/Date.now/performance.now in sim code; exactly one assignment site each for toneMappingExposure (exclude the two preview renderers pipSpannerPreview.js and shipPreviewMount.js, which set a constant 1) and timeScale; no new grid or spatial-hash constructor; no new src/render file whose name contains admission, residency, readiness, prewarm or opening. STAGE 2 (after F11): file-size, SF_ flag and raw-clock counts as limits. No count baselines in stage 1.",
+     "filesAdd": [
+      "scripts/check-arch.mjs",
+      "package.json"
+     ],
+     "hours": 1.5
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "engine.check-arch",
+    "value": "P3",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.exposure-one-writer",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: remove the dependency on render-frame.post-graph-parity. One function setExposure(frame, value) in renderer.js is the only writer; the five in-game sites (renderer.js 27497, 27594, 37386; camera.js 1270; nocturne/runtime.js 195) become multipliers into it (sectorDimmer, brightness, nocturne). Add the one-writer static scan in the same change, excluding the two preview renderers. 3 h."
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "render-frame.exposure-one-writer",
+    "value": "P3",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "engine.hitstop-single-writer",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: remove the dependency on engine.contact-buffer for the delete half. timeEffects.js becomes the only writer of timeScale; hitstop never dilates the sim (60 ms cap, once per 0.8 s) and is published as a presentation record from the existing impact event. First check each of frameTruth, presentationRunner, simLaneMain, simulationRunner: delete only real writers, keep legitimate readers or forwarders. Only the severity table reading ImpactRecord waits for contact-buffer. Re-record the golden in the same change and say so. Gate: static scan shows timeScale assigned only in timeEffects.js.",
+     "filesAdd": [
+      "src/core/frameTruth.js",
+      "src/core/simulationRunner.js"
+     ],
+     "hours": 3
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "engine.hitstop-single-writer",
+    "value": "P3",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "add",
+    "id": "SIM.del-fun-verdicts",
+    "job": {
+     "title": "Stop treating feel metrics as gates (AGENTS.md: a feel number is a hint, never a gate).",
+     "lane": "SIM",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 2,
+     "movesSim": false,
+     "dependsOn": [],
+     "files": [
+      "scripts/lib/bench/funMetrics.mjs",
+      "scripts/measure-fun-loop.mjs",
+      "scripts/check-playtest-gates.mjs",
+      "docs/TASK_ROUTER.md"
+     ],
+     "absorbed": [],
+     "intent": "Stop treating feel metrics as gates (AGENTS.md: a feel number is a hint, never a gate). In scripts/lib/bench/funMetrics.mjs remove the FUN_THRESHOLDS verdict labels (fun/thin/instant/alive/dead); in scripts/measure-fun-loop.mjs delete the keep-or-revert decision and the threshold column so it prints raw facts headed 'hints, not gates' and exits 0; delete the nothingHappenedSeconds metric (calm stretches are allowed) and the verbs-per-hour release gate in check-playtest-gates (keep completion and session-2 return as observed facts). Edit the docs/TASK_ROUTER.md row and FUN_CONVERGENCE_LOOP thresholds to say 'hints, not gates'. Keep the arithmetic tests. Do NOT touch KNOCK_BUDGET_LIMITS or the knock tests (a separate design call). First verify consumers with git grep.",
+     "priority": "P3"
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "rc.cook-gate",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: keep steps (1) missing package/hash/LOD sibling and (5) missing edge-wear channel as hard failures. Texel density becomes a printed column per size class with only a failure for a row below 0.5x of the best-in-class value, derived inside the script (no new data file of targets, not the fleet median). DELETE the 35 percent silhouette fill and 8 percent pixel-difference tests; fleet-look.mjs --table renders the plan-view contact sheet at 40 px and 120 px and the lead opens it ('can I find my ship in a second' is a human look). Only machine check on silhouettes: not blank or clipped. Per-class cost caps (triangles, material slots, texture size) from the asset-class table (for example Foundry props 150k tris resident total, at most 2 materials per prop; scene ceilings per preset) fail rows over their class cap; run scripts/cook-collapse-materials.mjs and fail a row whose material count still exceeds the cap. No texel or fill number may be used to modify a model to pass."
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "rc.cook-gate",
+    "value": "P3",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "F3-SHADERS",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: add an acceptance clause, keep the existing count work: a trace test shows zero program compiles after the first presented frame across a recorded round with no look change. The program count is printed as information and no material variant is merged to hit it."
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "F3-SHADERS",
+    "value": "P3",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "engine.budget-table",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: add boss-round scenes to the measured scene list (the Swarm round plan with highest concurrent demand, e.g. round 10 or 20 with boss, beside swarm12, swarm20 and --scene=adventure). Fail on a regression of more than 25 percent against the committed copy per scene; fix heavy scenes by architecture, never by removing bodies."
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "engine.budget-table",
+    "value": "P3",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "add",
+    "id": "rc.foundry-deck-art",
+    "job": {
+     "title": "Author the Foundry deck as a real surface, one shared KTX2 PBR set (albedo ETC1S, normal UASTC, ORM ETC1S),...",
+     "lane": "ASSETS",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 4,
+     "movesSim": false,
+     "dependsOn": [],
+     "files": [
+      "assets/ships/release/surfaces/foundry/",
+      "tools/blender/forge/foundry_kit.py",
+      "test/foundry-deck-assets.test.mjs"
+     ],
+     "absorbed": [],
+     "intent": "Author the Foundry deck as a real surface, one shared KTX2 PBR set (albedo ETC1S, normal UASTC, ORM ETC1S), 1024 px tile on Low and 2048 on Balanced/High (preset chosen once at load, no runtime switching): brushed-steel deck plate in 4 seam variants; floor grating with real normal depth; and one 2048 decal atlas (yellow-black hazard stripes, painted freight-lane edges and arrows, bay numbers, scorch, oil and slag stains, chipped paint, bank stencils). Rules: no flat colour field larger than 200 WU without a seam, stain or paint line; plates 160 WU so a 144 WU camera frame always shows 1 to 2 seams; baked AO decals at every solid's footprint. Cost: one material, one draw for deck chunks, at most 6 MB resident on Low. Publish via FORGE.md and add LookTable rows. Test: set exists, sizes and mip chains within budget, atlas has no UV overlap. CHECK: lead opens world-stills foundry-r1-t100 after render-frame.foundry-light-splat lands. SKEPTIC FIX: one shared deck set, one material, one draw, no flat field over about 200 WU; no invented MB or resolution numbers. Its decal atlas also feeds rc.foundry-kit-art (one trim sheet, not two). Lands in the same window as render-frame.foundry-light-splat; the splat is built against today's deck and judged again on this set.",
+     "priority": "P3"
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "rc.foundry-kit-art",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: LOD0 triangle caps billet stack 2.5k, hazard bumper 1.5k, gatehouse arch 8k, smelter bank 6k, press column 10k; LOD1 40 percent, LOD2 18 percent via render-frame.cook-lods; total resident hall kit about 150k triangles (today about 457k in 18 draws); at most 2 materials per prop (shared trim sheet plus one lamp slot), trim sheet 2048 px on Balanced/High and 1024 on Low. Chamfer hard edges via baked edge wear, not geometry. Value rule: machines a step lighter than walls, walls a step lighter than the deck; bank blocks keep bank colour, never grey. Delete the BoxGeometry kit and INGOT_TINTS grey blocks when rc.foundry-kit-wire lands. SKEPTIC FIX: walls keep today's heights (north and south are low on purpose so a ship flying just inside stays visible). Total hall kit well under the measured 457k triangles in 18 draws, at most 2 materials per prop, bevels by baked edge wear.",
+     "filesAdd": [
+      "src/render/arenaSets/foundrySet.js"
+     ]
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "rc.foundry-kit-art",
+    "value": "P3",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "rc.stills-diff",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: Fold in the wash gate (render-frame.stills-wash-gate, not a parallel script): three image checks on real world-stills PNGs (modal-colour fraction, black fraction, featureless-block fraction) with a shrinking allow-list per still id; add ceres-belt and helios-harbour stills. No triangle, draw-call or MB ceilings (proxy numbers). Seconds-long, no-boot image check on existing world-stills PNGs (pure node PNG decode, no GPU). Per still compute the fraction within 6/255 of the modal colour (flat wash), the fraction under 8/255 luminance (black void), and the fraction of 32x32 blocks with luminance std under 2 (featureless). Record in stills.json. FAIL when wash over 55 percent, black over 60 percent or featureless over 70 percent, with a per-still allow-list that only shrinks (foundry-r12-t700, foundry-r1-t100, adv-helios-traffic-t800, each tagged with the job that retires it). Add stills ceres-belt, pallas-drift, helios-harbour at 1280x720 for render-frame.critic-sky-first-hour. Test: a synthetic flat-navy PNG and a half-black PNG fail. The lead still opens the PNG as the judge."
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "rc.stills-diff",
+    "value": "P2",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "add",
+    "id": "ui-screens.crucible-door-plate",
+    "job": {
+     "title": "Replace backdrop-crucible-door.jpg (a single orange-red wash with grey cubes and no hall walls) with a real...",
+     "lane": "ASSETS",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 3,
+     "movesSim": false,
+     "dependsOn": [
+      "render-frame.foundry-light-splat",
+      "rc.foundry-kit-wire"
+     ],
+     "files": [
+      "assets/ui/backdrops/backdrop-crucible-door.jpg"
+     ],
+     "absorbed": [],
+     "intent": "Replace backdrop-crucible-door.jpg (a single orange-red wash with grey cubes and no hall walls) with a real frame shot once from the live Foundry via world-stills with a fixed hero camera, 2560x1440, camera 25-30 degrees above the deck looking down the freight lane toward the furnace: lit deck with seams and lane paint, furnace mouth as the single warm key, two bevelled presses, a conveyor with ingots, hall wall with lamps and ribs, the player hull lower right with rim light. Warm key, cool-blue shadow, no red-orange fog wash, nothing above 0.9 luminance outside the furnace. Export JPEG q82 at 1920 wide (at most 350 KB); text-safe left third darker by 20 percent baked into the plate. CHECK: ui-bench --shot=crucibleDraft at 1920x1080 and phone; lead opens the PNG. SKEPTIC FIX: waits only on the lit hall (light splat and kit wire); the left-third darkening is a gradient baked in the plate.",
+     "priority": "P3"
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.title-recompose-art",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: do not crop the 2560x1440 plate (a crop drops under menu-safe resolution and blurs). Re-shoot from the live renderer at 2560x1440: camera lower and about 20 percent closer so the rock ledge fills the bottom 55 percent, hauler and lit shack in the right two-thirds with the shack door as key, sky at most 35 percent of height graded blue, visible rim light on the hauler. Adventure postcard uses a Helios station shot at golden hour so both doors are lit and legible. Each at most 350 KB JPEG q82 at 1920 wide. CHECK: ui-bench --shot=title at 1920x1080 and phone; lead opens both PNGs. SKEPTIC FIX: re-shoot at 2560x1440 with the ledge filling the lower half and the shack door as the key light; never crop a lower-resolution plate."
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "ui-screens.title-recompose-art",
+    "value": "P3",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "add",
+    "id": "gameplay.calm-contact-one-rule",
+    "job": {
+     "title": "In Swarm, bumps the player did not cause do no hull damage",
+     "lane": "SIM",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 2,
+     "movesSim": true,
+     "dependsOn": [],
+     "files": [
+      "src/systems/collisionConsequences.js",
+      "src/combat/impulseKernel.js",
+      "src/systems/freightLane.js",
+      "test/calm-world-no-input.test.mjs (new)"
+     ],
+     "absorbed": [],
+     "intent": "WHAT THE PLAYER GETS: in Swarm, bodies the player has not touched cannot hurt each other; a gentle bump never costs hull. RULE: (a) Swarm only: uncaused impact damage is 0 (delete the 15 percent cap in impulseKernel.js ~903 and the freightLane.js:347 clamp; freight collisions follow the same zero rule). (b) Adventure keeps its authored non-Swarm branch (NPC-versus-NPC rams, wreck impacts and hazards stay real); only the starter_pulse_plink and passiveCounterpart cases route through the same helper, so both doors read one function for \"is the player the root of this contact\". (c) A hazard contact (crusher, furnace, pylon, kill zone) is caused only when the target is player-rooted, as today (collisionConsequences.js ~1437): an unrooted enemy drifting into a furnace takes 0. GATE: test/calm-world-no-input.test.mjs, 18000 ticks, empty tape, parked invulnerable player: zero hull loss on non-player bodies from uncaused contact in Swarm round 1, and zero collision deaths in Adventure Helios. Table C: only runs that contained an uncaused bump move; re-record them in the same commit and name them.",
+     "priority": "P1"
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.rope-aim-latch",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: THE ROPE NEVER REFUSES FOR GEOMETRY (law 1, R12). isMasslineObstructed reports the NEAREST blocker by segment-to-centre distance, not list order (asteroidField.js ~700). A rock blocks only when the line passes inside 0.8 of its disc radius (a graze does not block). When the first obstruction is a rock: latch the aimed ENEMY if it is still within the forgiveness margin of the line past the rim; latch the rock instead only when the rock is dead centre on the line (inside 0.5 radius). Never silently swap the target to a rock whenever blocked: the chosen enemy must stay grabbable behind scenery. Delete the \"blocked\" toast.",
+     "movesSim": true
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "gameplay.rope-aim-latch",
+    "value": "P1",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "engine.phys-material-rows",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: LOOSE MATTER COMES TO REST (calm until you touch it, and after). Add values to the existing per-class damping (no new column): linear damping per second rock 0.08, wreck 0.08, debris 0.30, payload/pod/buoy/prop 0.15, pickup 0.35; a loose tumbling hull 0.06; hulls under a helm none. Damping applies only to bodies the player or a hit set moving: a \"touched\" flag, cleared when speed falls under 3 WU/s, so authored ambient asteroid drift and slow Adventure wrecks keep moving. Towed payloads and anything under rope tension (state.player.tether targetId) take 0, so the swing keeps its momentum. Rest/sleep under 3 WU/s for 1 s applies only to touched bodies. CHECK: a thrown rock at 340 WU/s keeps speed above 55 at 8 s and is under 25 by 35 s in a room with no floor law; an ambient drift rock moves at its authored speed after 120 s.",
+     "movesSim": true
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "engine.phys-material-rows",
+    "value": "P2",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "edit",
+    "id": "engine.phys-floor-gravity",
+    "fields": {
+     "intentAppend": "\n\nCONVERGENCE 12-06: RESOLUTION (replaces the Rapier gravity-scale plan): extend src/data/arenaFloorLaw.js with one LAWS row per place marked bounded, selected by arenaFloorLawFor(placeId) and the existing floorBody path in sg02DynamicBodyOwner (gravity 150, hoverY, friction, 0.02 linear damping). No rapierBodyIO or physicsAuthority edits. Gate: the Foundry rest test unchanged, check:sim exact, and one data row for a second bounded place proves no code change is needed.",
+     "filesRemove": [
+      "src/core/rapierBodyIO.js",
+      "src/core/physicsAuthority.js"
+     ]
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "setPriority",
+    "id": "engine.phys-floor-gravity",
+    "value": "P3",
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "add",
+    "id": "gameplay.powers-bends-live",
+    "job": {
+     "title": "Every Pilot Tree card does what its text says (Shockwave recharge fix)",
+     "lane": "SIM",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 1,
+     "movesSim": false,
+     "dependsOn": [],
+     "files": [
+      "src/systems/fields.js",
+      "src/systems/powerVerbs.js",
+      "test/pilot-tree-no-dead-cards.test.mjs (new)"
+     ],
+     "absorbed": [],
+     "intent": "WHAT THE PLAYER GETS: the Shockwave card really makes Shove recharge at x0.75. Bug: powerVerbs.js:131 pilotPowerCooldownScale(state, power) applies 0.75 only when power === \"shove\", and fields.js:1525 calls it with no power. Pass the power kind there and at every other site that fires Shove (check bombs.js, impulseCharges.js, massSeed.js each pass the right power). Unit test: the Shove cooldown with conjurer_shove_wave is 0.75 of without it, and other powers are unchanged. One structural check: every id in PILOT_LIVE_NODE_IDS (src/data/pilotLive.js) is read somewhere in src outside pilotTree.js, pilotLive.js and src/ui. Do not build Leash, Sinker or Avalanche here (lead call: the first capstone, Avalanche, comes after the existing cards are honest).",
+     "priority": "P2"
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   },
+   {
+    "op": "add",
+    "id": "gameplay.room-kill-pay-both-doors",
+    "job": {
+     "title": "A room or physical kill pays more than a gun kill in Adventure too (law 3)",
+     "lane": "SIM",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 1.5,
+     "movesSim": true,
+     "dependsOn": [
+      "gameplay.damage-death-payer"
+     ],
+     "files": [
+      "src/systems/survivalRewards.js",
+      "src/combat/killCausality.js",
+      "src/systems/bounty.js"
+     ],
+     "absorbed": [],
+     "intent": "WHAT THE PLAYER GETS: law 3 holds in both doors: a kill whose cause is the room or physics (crush, furnace, black hole, planet, wall slam, rock throw) pays more than a gun kill. Today only Swarm pays it (survivalRewards.js:233). RULE: the multiplier is a table row keyed by cause class: Swarm room 2.5; Adventure room 1.5, applied to bounty credits and XP only, never to chain or boss pay. It is read from the Death record gameplay.damage-death-payer creates, with owner = that record's player-rooted flag; with no player-rooted owner, Adventure pays nothing extra. The 1.5 lives in the economy curve data rows (src/data/economy*.js, beside the other pay curves), not in the payer. Test: one Death record per cause class and door; assert multiplier 1, 1.5 or 2.5.",
+     "priority": "P2"
+    },
+    "reason": "convergence review wf_dcb13bab-4c3 (7 domains, skeptic per domain, merge)"
+   }
+  ]
+ },
+ {
   "source": "lead",
   "ops": [
    {
@@ -10668,6 +11368,134 @@
     "id": "audio-save.critic-save-live-fight",
     "dep": "F-TRAVEL",
     "reason": "LEAD dep audit 12-06 (wf_9d08d260-4e9): ordering only, the scheduler already separates shared files. Jump/travel via-policy work is unrelated to B's fight-state rematerialisation; shared world.js only."
+   },
+   {
+    "op": "edit",
+    "id": "content.swarm-rounds-6-30",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): BEATS. Rounds 6-29 are three authored cohorts in the one course table. Opening: 6-8 bodies, authored per row and never derived from swarmPressureAt; delete SWARM_OPENING_PRESSURE and the \"packages sum to 0.62 x ceiling\" header rule (swarmCourseCast.js:56-59). Beat 2 fires on state: when beat 1's live bodies fall to 40 percent, with a 60 s fallback. It comes through a different blast door and carries the round's specialist. Beat 3, the finisher, follows the same rule from beat 2. Between beats only fodder trickles, at most 3 live at once. Boss rounds keep their current shape. Build rounds 6-15 first, then 16-29. ESCALATION after round 16 is ability, mass and room, never count. The concurrency ceiling of 30 stays a ceiling, not a target. Rounds 20-29 each carry one authored affix on a named cohort (commander, splitter, shielded, hasted, volatile, magnetic). The cast row and the spawner each gain the field; there is no affix reference today. Volatile never shares a round with Jackal mines or Darts. Rounds 20-24 each add one room verb, so the last third has something new. ONE NEW SILHOUETTE PER ROUND: Reaver debuts at 18 (its theft twist) and leaves round 12, Cutter moves to 21 and Lawman stays at 19. Round 8 drops the mine_drift card: the Jackal mines and the Darts are the round, and \"shove the Darts into the mines\" stays the answer. Delete SWARM_ACT keys 26-28, which the cast shadows, and the round-number literals in survivalWave.js (w===26, w===3, w===1). They move to row data. Re-record the swarm replays once, in one batch, after this lands, and say so in the commit."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.swarm-wave-ledger",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): Beats are cohorts in this ledger, not a new mechanism. The ledger owes each cohort and opens the next on the state trigger the course row names. It is the only place a reinforcement is decided. The fodder trickle between beats is a cohort too."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.swarm-room-plan",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): ROOM COLUMN. Each course row names its live hall machines: at most two, none armed in the first 6 s; Lights Out and Quiet have none. That replaces SWARM_ARENA_PHASE_CYCLE[(w-1)%6]. Step 1 traces every consumer of arenaPhase in the Foundry hall (foundryArenaPlan.js and the planner, survivalWavePlanner.js:785) and lists what each phase really does. The modulo cycle is deleted only when the column covers each consumer. ROCKS: authored static debris stockpiles in the hall, restocked only when drained, with nothing spawning around the pilot. The 20-body loose cap stays until the T4 measures a higher one. A rock sits within rope reach of the round-1 pack by authoring, so the rope lesson happens because the room offers it."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "content.swarm-rounds-1-5",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): The rope prompt fires on state (a latchable rock within latch range of a hostile), never on a timer. The round places that rock as authored static debris. The \"0-10 s, 10-25 s\" times in this job are hints for the author, not triggers."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.style-tokens-lint",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): ONE TOKEN LAYER: extend --dp-* only. Add a spacing scale (--dp-sp-1..6 = 4, 8, 12, 16, 24, 32 px) beside the existing --dp-fs-* type ramp, and delete the --k-fs-* ramp. No second namespace. Card padding is 16 px, compact 12 px. Text sits at least 12 px from any card fill edge; chips, pills and keycaps keep their own 6-8 px. Three text tones only (primary, secondary, quiet), each at least 4.5:1 on its fill, picked from the live palette. The amber lamp colour is text only for money and the one live value. A selected card is a lamp edge plus an 8 percent tint, with the text colours unchanged. Lamp text never sits on a lamp tint. Cool teal stays the flight HUD data colour; amber is the screens' accent."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.style-floor-ratchet",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): Type floor: 14 px at the 1080p reference for all screen text, and 16-18 px for critical HUD readouts, all scaled by the one text-scale variable. The 12 px etch role is deleted. check-type-floor.mjs FLOOR goes 12 -> 14 in the same change that moves the last flight-skin rules, never before."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.kit-components-a",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): The kit card factory owns its padding from the --dp-sp scale, so a screen cannot ship a card whose text touches its border. The Swarm shop (crucibleDraft.js) is the first caller, then station Jobs, Market and People."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "rc.foundry-kit-art",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): Value plan, lead call: the deck is darkest, the walls one step lighter, the machines one step lighter again, and the furnace brightest. No outlines and no rings. Wall heights stay as they are: the north and south walls are low on purpose so a ship flying just inside them stays visible."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.foundry-light-splat",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): The first Swarm frame is the weakest in the game (black unlit floor). This job and rc.foundry-kit-art lead the look work. Judge it on one world-stills frame of the Foundry hall at round 1 and round 12, opened and looked at."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "rc.cook-gate",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): The ship texel target per size class is the best current ship in that class, computed by the script from the live hulls (no hand-kept data file). The gate fails only below 0.5x of it. The ships are judged by eye on a contact sheet for whether a player can find their own in a second; a median-texel band is not a quality score."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "content.swarm-rounds-1-5",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): Round 1 is calm by composition: few, slow, distinct, telegraphed kinds. It is not calm by holding fire: the existing Swarm tests that pin the horde arriving at once stay true."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "content.swarm-course-shape-check",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): Round 8 keeps its Jackal mines and its Darts: \"shove the Darts into the mines\" is a chain the player starts. The Darts enter from the bearing opposite the minefield, so the round can never set itself off. The course shape check allows two explosive sources only in a row whose stated answer names both."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "content.jobs-first-job-row",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): Lead call: the first paid job is the 47-A sample as a towed 12.4 t haul with a two-raider ambush; mining moves behind it, so the first paid act is the rope and the fight. The claimed-salvage crime lesson leaves the opening and becomes an optional witnessed-theft event after the first delivery. Replays that cover the opening move: re-record them in the same commit and name them. Start capital stays 5,000 in this pass (the 700/1,100 figures were invented and touch every ship price); whether the first purchase must be earned is decided by the economy job, with its curve."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "rc.helios-station",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): The cyan ring around the central tower stays only if it is lit physical geometry: an emissive inlay in the deck that throws real light on the plating. If it is a flat additive glow decal, it goes. A glow with no surface under it is a ring, and rings are banned."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "engine.bodies-ship-rows",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): Lead call: every job in this rewrite chain lands with its callers moved and the old path deleted. No job leaves the old and new systems live side by side; that is what makes fixing one thing break another."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "meta.del-research-01",
+    "fields": {
+     "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): Lead call: research points leave the game. techVerbLadder nodes are re-priced in credits in the same change, so nothing references RP afterwards."
+    },
+    "reason": "lead design call, convergence wf_dcb13bab-4c3"
    }
   ]
  }
