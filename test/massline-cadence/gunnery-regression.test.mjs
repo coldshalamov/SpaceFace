@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as before from './baseline/tetherFireControl.js';
 import * as after from '../../src/combat/tetherFireControl.js';
+import { solveLeadSolution } from '../../src/combat/leadAngle.js';
 import { seeded } from '../../scripts/lib/masslineCadenceFixture.mjs';
 test('all legacy fire-control exports remain available',()=>assert.deepEqual(Object.keys(after),Object.keys(before)));
 test('unchanged gunnery, pair kinematics and ownership match baseline in 1000 fixed-seed cases',()=>{
@@ -13,6 +14,19 @@ test('unchanged gunnery, pair kinematics and ownership match baseline in 1000 fi
       ['tetherPairKinematics',[a,b]],['orbitalConstraintState',[a,b]],
       ['aimTrueProjectileVelocity',[angle,speed,a.vel]],['solveTetherLeadSolution',[a,b,speed]],
       ['masslineOwnsGuns',[tether,b,i%3!==0]],['solutionToleranceRad',[b.radius,speed]],
-    ])assert.deepEqual(after[name](...args),before[name](...args),`${name}, case ${i}`);
+    ]){
+      if(name==='solveTetherLeadSolution'){
+        // Constrained (rotating) pairs keep the frozen baseline; the unconstrained branch is the one
+        // aim solver, leadAngle.solveLeadSolution (the old private two-pass loop is gone).
+        const got=after[name](...args);
+        if(got.constrained)assert.deepEqual(got,before[name](...args),`${name}, case ${i}`);
+        else{
+          const s=solveLeadSolution(a,b,speed);
+          assert.deepEqual(got,{angle:s.angle,time:s.timeS,predicted:s.aimPoint,constrained:false,omega:got.omega},`${name} unconstrained, case ${i}`);
+        }
+        continue;
+      }
+      assert.deepEqual(after[name](...args),before[name](...args),`${name}, case ${i}`);
+    }
   }
 });

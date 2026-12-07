@@ -1,4 +1,5 @@
 import { solveCadenceRelease } from './masslineReleaseGeometry.js';
+import { solveLeadSolution } from './leadAngle.js';
 
 // Massline fire control + throw-release solvers (Wave M2 §3.1/§3.3,
 // design/revamp/MASSLINE_PHYSICS_IDENTITY.md).
@@ -13,10 +14,10 @@ import { solveCadenceRelease } from './masslineReleaseGeometry.js';
 // signed angular rate; the COM itself drifts ballistically. That turns lead prediction from a
 // guess into a two-line rotation extrapolation.
 //
-// Frame convention matches weapons.solveLeadAngle exactly: the intercept is solved in the
+// Frame convention: the constrained intercept is solved in the
 // shooter's inertial frame (relative position advanced by relative motion, projectile at
 // `projSpeed`), fixed-point iterated. With rotation rate 0 this degrades to the same math as
-// solveLeadAngle, which is the correct slack-line fallback.
+// leadAngle.solveLeadSolution, the one aim solver, which is the slack-line fallback.
 
 const TWO_PI = Math.PI * 2;
 
@@ -185,31 +186,18 @@ export function solveTetherLeadSolution(shooter, target, projSpeed, opts = {}) {
   const sp = (shooter && shooter.pos) || { x: 0, z: 0 };
   const sv = (shooter && shooter.vel) || { x: 0, z: 0 };
   const tp = (target && target.pos) || { x: 0, z: 0 };
-  const tv = (target && target.vel) || { x: 0, z: 0 };
   const ps = Math.max(1, finite(projSpeed, 1));
   const taut = opts.taut !== false;
 
   const kin = tetherPairKinematics(shooter, target);
   // Below this angular rate the circle is indistinguishable from a line within projectile flight
-  // times; use the linear model (identical to weapons.solveLeadAngle).
+  // times; use the one aim solver (leadAngle.solveLeadSolution).
   const constrained = taut && Math.abs(kin.omega) > ORBIT_OMEGA_MIN;
 
   let t = 0;
-  let px = tp.x - sp.x, pz = tp.z - sp.z;
   if (!constrained) {
-    const rvx = finite(tv.x) - finite(sv.x), rvz = finite(tv.z) - finite(sv.z);
-    for (let i = 0; i < 2; i++) {
-      const aimx = px + rvx * t, aimz = pz + rvz * t;
-      t = Math.hypot(aimx, aimz) / ps;
-    }
-    const aimx = px + rvx * t, aimz = pz + rvz * t;
-    return {
-      angle: Math.atan2(aimz, aimx),
-      time: t,
-      predicted: { x: sp.x + aimx, z: sp.z + aimz },
-      constrained: false,
-      omega: kin.omega,
-    };
+    const s = solveLeadSolution(shooter, target, ps);
+    return { angle: s.angle, time: s.timeS, predicted: s.aimPoint, constrained: false, omega: kin.omega };
   }
 
   // Target offset from the COM rotates at kin.omega and the COM drifts ballistically. The shipped
