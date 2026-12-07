@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-07T06:53:03.220Z",
+ "generated": "2026-12-07T06:57:04.668Z",
  "counts": {
   "jobs": 926,
   "firstHour": 590,
@@ -2366,7 +2366,7 @@
    "wave": 280,
    "ext": true,
    "jobs": [
-    "meta.mission-split-01",
+    "gameplay.swarm-room-plan",
     "audio-save.save-sync-twins-delete",
     "ui-screens.achievements-stats",
     "content.sector-records-core",
@@ -2378,7 +2378,7 @@
    "wave": 281,
    "ext": true,
    "jobs": [
-    "meta.mission-split-02",
+    "meta.mission-split-01",
     "ui-screens.del-orrery-and-deck-dead",
     "audio-save.save-idb-commit-wire",
     "render-frame.manifest-rest",
@@ -2390,7 +2390,7 @@
    "wave": 282,
    "ext": true,
    "jobs": [
-    "meta.mission-split-03",
+    "meta.mission-split-02",
     "ui-screens.style-area-ports",
     "audio-save.save-namespaces",
     "render-frame.sky-one-star-system",
@@ -2402,7 +2402,7 @@
    "wave": 283,
    "ext": true,
    "jobs": [
-    "content.story-beat-rows",
+    "meta.mission-split-03",
     "ui-screens.chart-routes-and-works",
     "audio-save.save-restore-aside",
     "render-frame.ship-micro-motion-channels",
@@ -2414,7 +2414,7 @@
    "wave": 284,
    "ext": true,
    "jobs": [
-    "meta.offers-02",
+    "content.story-beat-rows",
     "ui-screens.text-lint-and-stills",
     "audio-save.ci-workflows",
     "audio-save.save-queue-coalesce",
@@ -2426,7 +2426,7 @@
    "wave": 285,
    "ext": true,
    "jobs": [
-    "content.nemesis-interface",
+    "meta.offers-02",
     "ui-screens.range-rebuild",
     "audio-save.ci-checks-json",
     "render-frame.gpu-resource-table",
@@ -2438,7 +2438,7 @@
    "wave": 286,
    "ext": true,
    "jobs": [
-    "F-JOBS",
+    "content.nemesis-interface",
     "uiflight.style-sidecar-cluster",
     "content.dir-cards-patrol",
     "ui-screens.title-live-attract",
@@ -2450,11 +2450,11 @@
    "wave": 287,
    "ext": true,
    "jobs": [
-    "meta.mission-delete-01",
+    "F-JOBS",
     "ui-screens.settings-capture-and-mix",
     "content.moments-batch-encounters-b",
-    "content.sites-save-adapters",
     "audio-save.idb-helpers-one",
+    "audio-save.save-rollback-delete",
     "audio-save.aud-cue-ids-plants-c"
    ]
   },
@@ -2462,10 +2462,10 @@
    "wave": 288,
    "ext": true,
    "jobs": [
-    "content.dir-request-rest",
+    "meta.mission-delete-01",
     "content.purge-tools-to-scripts",
+    "content.sites-save-adapters",
     "ui-screens.accessibility-deep",
-    "audio-save.save-rollback-delete",
     "render-frame.arena-kit-merge",
     "audio-save.aud-cue-ids-plants-d"
    ]
@@ -2474,7 +2474,7 @@
    "wave": 289,
    "ext": true,
    "jobs": [
-    "gameplay.swarm-room-plan",
+    "content.dir-request-rest",
     "content.sector-oneoffs-merge",
     "ui-screens.on-action-long-tail",
     "render-frame.del-rigid-batch",
@@ -8567,7 +8567,7 @@
    "hours": 3,
    "priority": null,
    "rank": null,
-   "wave": 289,
+   "wave": 280,
    "ext": true
   },
   "audio-save.save-reg-adapters-a": {
@@ -8607,7 +8607,7 @@
    "hours": 4,
    "priority": null,
    "rank": null,
-   "wave": 280,
+   "wave": 281,
    "ext": true
   },
   "meta.hold-03": {
@@ -8663,7 +8663,7 @@
    "hours": 16,
    "priority": null,
    "rank": null,
-   "wave": 286,
+   "wave": 287,
    "ext": true
   },
   "audio-save.save-reg-adapters-b": {
@@ -8687,7 +8687,7 @@
    "hours": 3,
    "priority": null,
    "rank": null,
-   "wave": 287,
+   "wave": 288,
    "ext": true
   },
   "content.char-kit": {
@@ -8703,7 +8703,7 @@
    "hours": 4,
    "priority": null,
    "rank": null,
-   "wave": 281,
+   "wave": 282,
    "ext": true
   },
   "ui-screens.codex-record": {
@@ -8767,7 +8767,7 @@
    "hours": 3,
    "priority": null,
    "rank": null,
-   "wave": 284,
+   "wave": 285,
    "ext": true
   },
   "audio-save.save-env-drop-settings": {
@@ -8815,7 +8815,7 @@
    "hours": 4,
    "priority": null,
    "rank": null,
-   "wave": 282,
+   "wave": 283,
    "ext": true
   },
   "meta.scheduler-02": {
@@ -8863,7 +8863,7 @@
    "hours": 3,
    "priority": null,
    "rank": null,
-   "wave": 283,
+   "wave": 284,
    "ext": true
   },
   "audio-save.aud-threatear-delete": {
@@ -8887,7 +8887,7 @@
    "hours": 3,
    "priority": null,
    "rank": null,
-   "wave": 285,
+   "wave": 286,
    "ext": true
   },
   "content.special500-prune": {
@@ -8927,7 +8927,7 @@
    "hours": 2,
    "priority": null,
    "rank": null,
-   "wave": 287,
+   "wave": 288,
    "ext": true
   },
   "content.jobs-offer-sources-b": {
@@ -9031,7 +9031,7 @@
    "hours": 4,
    "priority": null,
    "rank": null,
-   "wave": 288,
+   "wave": 289,
    "ext": true
   },
   "content.nemesis-sources": {
@@ -10463,7 +10463,7 @@
    "hours": 2,
    "priority": null,
    "rank": null,
-   "wave": 288,
+   "wave": 287,
    "ext": true
   },
   "uiflight.bind-adopt": {

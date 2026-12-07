@@ -12983,6 +12983,28 @@
      "intentAppend": "\n\nLEAD 12-07 02:00: zcode seat FH1-TEXT-BOOT. Design call: an English boot does no catalog work at all (no fetch of en-US.generated.json, no reverse index, no readiness scans, no translated warm); the catalog loads on demand only when a non-English locale is chosen. The catalog files stay on disk, so the scripts that read them are unchanged."
     },
     "reason": "zcode seat"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.program-cache",
+    "fields": {
+     "status": "building",
+     "filesAdd": [
+      "src/render/pipelineAutoFlushPolicy.js",
+      "src/render/pipelineReadiness.js"
+     ],
+     "intentAppend": "\n\nLEAD 12-07 02:10: cloud lane 2 (T4, real GPU) finishes it. Number: lane 2 measured ~60 s from Play to flight in Swarm on the T4 (real GPU, not SwiftShader); the lead's local ledger at 8511c2d0703 put 55 s in gate:render-pipelines, with 18 s timeouts on three ship_wasp pipelines still compiling and a capped veil preroll (worst frame 18.9 s). Design call sent: the cache compiles the whole Swarm key table in load (compileAsync, polled) and its gate is the only program wait; the cook's 18 s compile timeouts go; the 20 s FIRST_FLIGHT_PIPELINE_HOLD_S and the lean hold stamps are deleted once a T4 boot shows 0 programs linked after load; fold same-material keys through programCanon if the census shows duplicates."
+    },
+    "reason": "lane 2"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.swarm-room-plan",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07 02:10: cloud lane 1 builds it from the brief (one PR; the lead re-records the moved swarm replays after landing)."
+    },
+    "reason": "lane 1"
    }
   ]
  }
