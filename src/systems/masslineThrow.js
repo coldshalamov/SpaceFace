@@ -848,11 +848,16 @@ export const masslineThrow = {
     // current speed along the swing the physics already earned. The impulse rides the same
     // authority every deliberate push uses; the swing's own exit is untouched without the node.
     if (mode === 'launch' && aim && aim.target && aim.target.pos && payload.pos) {
-      const speedNow = Math.hypot(finite(payload.vel && payload.vel.x), finite(payload.vel && payload.vel.z));
-      const bearing = solveLeadAngle({ pos: payload.pos, vel: payload.vel || ZERO_VELOCITY },
-        { pos: aim.target.pos, vel: aim.target.vel || ZERO_VELOCITY }, LINE_LAUNCH_DV + speedNow);
+      // A launch goes where the player aimed whatever the rope was doing: the body's own velocity is
+      // cancelled and replaced by LINE_LAUNCH_DV along the lead bearing (solved from rest at that
+      // speed; no intercept falls back to the plain bearing inside the solver).
+      const vx = finite(payload.vel && payload.vel.x);
+      const vz = finite(payload.vel && payload.vel.z);
+      const bearing = solveLeadAngle({ pos: payload.pos, vel: ZERO_VELOCITY },
+        { pos: aim.target.pos, vel: aim.target.vel || ZERO_VELOCITY }, LINE_LAUNCH_DV);
       const mass = Math.max(0.1, finite(payload.physicsBody && payload.physicsBody.mass, finite(payload.mass, 1)));
-      queuePhysicsImpulse(payload, { x: Math.cos(bearing) * mass * LINE_LAUNCH_DV, y: 0, z: Math.sin(bearing) * mass * LINE_LAUNCH_DV });
+      queuePhysicsImpulse(payload, { x: mass * (Math.cos(bearing) * LINE_LAUNCH_DV - vx), y: 0,
+        z: mass * (Math.sin(bearing) * LINE_LAUNCH_DV - vz) });
       impulses.push({ source: 'line_launch', impulse: null, dvWu: LINE_LAUNCH_DV, angle: bearing });
     }
     const sweetSpotDv = mode === 'snap' && pilotHas(state, 'rigger_sweet_spot')

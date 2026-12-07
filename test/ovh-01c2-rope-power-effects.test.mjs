@@ -992,3 +992,40 @@ test('the player\'s ship only: an NPC never reads the pilot record', () => {
   assert.equal(pilotPowerReachScale(npcDrop.st), 1.4,
     'the record itself still answers for the player — the owner gates it, the record does not');
 });
+
+test('line launch (owner 2026-12-07): the released body leaves at 140 wu/s toward the lock whatever the rope was doing', () => {
+  const launch = (vel) => withThrowFlags(() => {
+    const h = ropeHarness({});
+    const payload = h.spawn(2, 'asteroid', 100, 0, {
+      mass: 40, vel, physicsBody: { dynamic: true, mass: 40 },
+    });
+    const created = h.attachments.create({
+      defId: 'tether_standard', ownerId: h.player.id, targetId: payload.id,
+      sourceWorld: { x: 0, y: 0, z: 0 }, targetWorld: { x: 84, y: 0, z: 0 },
+    });
+    assert.ok(created.ok, 'the line is up');
+    h.state.player.tether = {
+      active: true, attachmentId: created.attachment.id, targetId: payload.id,
+      phase: 'loaded', strain: 0.3, load: 0.5, restLength: 100,
+    };
+    const system = Object.create(masslineThrow);
+    system.init({ state: h.state, bus: h.bus, helpers: {}, registry: h.registry });
+    // The lock sits behind the player (the body is 100 wu out on +x; the target is at -x, z-offset).
+    const aim = { entity: null, target: { pos: { x: -300, z: 200 }, vel: { x: 0, z: 0 } } };
+    assert.equal(system._executeThrow(h.state, h.player, payload, aim, {
+      valid: true, errorRad: 0, tolRad: 1, onSolution: true, interceptAngle: 0, payloadSpeed: 0, timeOfFlight: 1,
+    }, 'launch'), true);
+    const command = consumePhysicsCommand(payload);
+    assert.equal(command.impulses.length, 1, 'one queued impulse, no direct velocity write');
+    const imp = command.impulses[0];
+    const out = { x: vel.x + imp.x / 40, z: vel.z + imp.z / 40 };
+    const want = Math.atan2(200 - payload.pos.z, -300 - payload.pos.x);
+    return { speed: Math.hypot(out.x, out.z), off: Math.abs(Math.atan2(Math.sin(Math.atan2(out.z, out.x) - want),
+      Math.cos(Math.atan2(out.z, out.x) - want))) };
+  });
+  for (const vel of [{ x: 0, z: 0 }, { x: -150, z: 0 }, { x: 0, z: 140 }, { x: 90, z: -90 }]) {
+    const r = launch(vel);
+    assert.ok(Math.abs(r.speed - 140) < 0.01, `leaves at the launch speed, not v + 140 (v=${JSON.stringify(vel)}): ${r.speed}`);
+    assert.ok(r.off < 0.02, `points at the lock within a degree (v=${JSON.stringify(vel)}): ${r.off} rad`);
+  }
+});
