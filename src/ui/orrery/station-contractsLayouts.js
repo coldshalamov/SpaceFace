@@ -81,8 +81,12 @@ ${TAB} .sx-ct__rows .sx-ct-row > .sx-ct-row__rew { grid-column:2 !important; gri
    chart's fixed height ended, ~140px above the foot at 1920x1080). The reading column keeps its rows packed at
    the top; the free height goes to one last row the chart spans. */
 @media (min-width:1101px) and (min-height:801px) {
-  ${DTAB} .sx-ct__dossier > .sx-dossier { min-height:100% !important; grid-template-rows:repeat(17, auto) minmax(0, 1fr) !important; }
+  ${DTAB} .sx-ct__dossier > .sx-dossier { min-height:100% !important; grid-template-rows:repeat(17, auto) minmax(max-content, 1fr) !important; }
   ${DTAB} .sx-dossier > .orr-ct-route { height:auto !important; min-height:clamp(380px, 52vh, 560px); align-self:stretch !important; }
+  /* the card reads terms at the top and the action at its foot: Accept takes the last row, level with the chart's
+     route reading, so the job's height is one composed card, not a 430px hole under a key at mid-height. The row
+     is never shorter than the key, so a job with long terms pushes the key down, never up over them. */
+  ${DTAB} .sx-dossier > .sx-dossier__foot { grid-row:18 !important; align-self:end !important; }
   /* the chart's route reading ("1 jump · to Tethys Junction") stands inside its glass, off the bottom edge */
   ${DTAB} .sx-dossier > .orr-ct-route > .orr-route__caption { bottom:14px !important; }
 }
