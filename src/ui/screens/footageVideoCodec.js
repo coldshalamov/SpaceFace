@@ -346,9 +346,9 @@ function abortDecode(signal) {
 
 /** Materialize one encoded ring entry only when a viewer/export asks for actual pixels. */
 export async function decodeFootageFrameToBlob(frame, { signal, scope = globalThis } = {}) {
+  abortDecode(signal);
   const encoded = frame?.encoded;
   if (!encoded || typeof scope.VideoDecoder !== 'function' || typeof scope.EncodedVideoChunk !== 'function') return null;
-  abortDecode(signal);
   const width = Math.max(1, Number(frame.width || encoded.width || encoded.codedWidth || 1));
   const height = Math.max(1, Number(frame.height || encoded.height || encoded.codedHeight || 1));
   const decoderConfig = {
