@@ -164,7 +164,7 @@ ${PH} .sf-pause-words :is(.k-word.k-word--primary, .dp-lit__item.dp-lit__item--p
 ${PH} .sf-pause-words :is(.k-word, .dp-lit__item)[data-action="pause-0"] {
   color:rgb(${HOT}) !important;
   text-shadow:0 0 1px rgb(255 226 178 / .45), 0 0 14px rgb(255 217 140 / .28) !important; }
-${PH} .sf-pause-brief { margin:0 0 20px !important; padding-bottom:4px !important; }
+${PH} .sf-pause-brief { margin:0 0 20px !important; padding-bottom:16px !important; }
 ${PH} .sf-pause-brief .sf-slot-name { font-size:21px !important; line-height:1.2 !important; }
 /* the kind word (TRACKED) is an inline span: on its own line it no longer runs into the job's name */
 ${PH} .orr-brief__kind { display:block !important; margin:0 0 4px !important; line-height:16px !important; }
@@ -340,7 +340,7 @@ ${BOTH} > .sf-pause-foot [data-role="version"] {
   ${PH} { gap:6px !important; }
   ${PH} .dp-frame__col { gap:6px !important; }
   ${PH} > .dp-frame__body { gap:6px !important; }
-  ${PH} .sf-pause-brief { margin:0 0 4px !important; padding-bottom:0 !important; }
+  ${PH} .sf-pause-brief { margin:0 0 4px !important; padding-bottom:14px !important; }
   ${PH} .sf-pause-brief .sf-slot-name { font-size:16px !important; line-height:1.1 !important; gap:2px !important; }
   ${PH} .orr-brief__kind { margin:0 0 1px !important; line-height:12px !important; }
   ${PH} .orr-brief__name { font-size:16px !important; line-height:1.1 !important; }
@@ -387,7 +387,7 @@ ${BOTH} > .sf-pause-foot [data-role="version"] {
   ${PN} { gap:6px !important; }
   ${PN} .dp-frame__col { gap:6px !important; }
   ${PN} > .dp-frame__body { gap:6px !important; }
-  ${PN} .sf-pause-brief { margin:0 0 4px !important; padding-bottom:0 !important; }
+  ${PN} .sf-pause-brief { margin:0 0 4px !important; padding-bottom:14px !important; }
   ${PN} .sf-pause-brief .sf-slot-name { font-size:16px !important; line-height:1.1 !important; gap:2px !important; }
   ${PN} .orr-brief__kind { margin:0 0 1px !important; line-height:12px !important; }
   ${PN} .orr-brief__name { font-size:16px !important; line-height:1.1 !important; }
