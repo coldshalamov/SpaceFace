@@ -42,7 +42,7 @@ test('Audio: Tab visits every toggle and every slider in order, then Back, then 
   t.after(() => dom.restore());
   const expected = rowKeys(pane);
   assert.ok(expected.length >= 13, `Audio lists its rows (${expected.length})`);
-  assert.deepEqual(expected.slice(0, 5), ['mute-all', 'mute-when-the-window-loses-focus', 'mono-audio', 'night-mode', 'master']);
+  assert.deepEqual(expected.slice(0, 5), ['mute-all', 'mute-when-the-window-loses-focus', 'mono-audio', 'night-mode-loudness', 'master']);
 
   // From nowhere, the first Tab lands on the tab strip's one stop.
   const first = press();

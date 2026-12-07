@@ -830,7 +830,6 @@ export function createPowerRail(options = {}) {
         description: (given.description || slot.description || '')
           + (slot.index === BOMB_SLOT_INDEX
             ? (cycleLabel ? ` Cycle: ${cycleLabel}.` : '')
-              + (labels[POWER_SLOT.shove] ? ` Shove sets armed ordnance off: ${labels[POWER_SLOT.shove]}.` : ' Shove sets armed ordnance off.')
             : ''),
         why: given.why || '',
         live: given.live === true,

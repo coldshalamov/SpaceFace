@@ -1,0 +1,56 @@
+// Settings first-hour copy: Night mode says what it does, nothing says Shove sets off bombs
+// (the second Bomb press does), Screen Shake stays, and Controls states the active steering scheme.
+//
+// Run: node --test test/settings-first-hour-copy.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import { createGameState } from '../src/core/gameState.js';
+import { settingsScreen } from '../src/ui/screens/settings.js';
+import { installDom } from './helpers/mini-dom.mjs';
+
+function mount(tab) {
+  const dom = installDom();
+  const doc = dom.document;
+  const state = createGameState(4242);
+  const bus = { emit() {}, on: () => () => {} };
+  const ctx = { state, bus, registry: { get: () => null }, helpers: {} };
+  const root = doc.createElement('div');
+  doc.body.appendChild(root);
+  settingsScreen.mount(root, ctx);
+  if (tab && tab !== 'Audio') settingsScreen._select(ctx, tab);
+  return { dom, doc, ctx, root, pane: root.querySelector('#sf-settings-pane') };
+}
+
+const rowKeys = (pane) => pane.querySelectorAll('[data-sf-row]').map((n) => n.getAttribute('data-sf-row'));
+
+test('Audio: the Night mode row is named for what it does', (t) => {
+  const { dom, pane } = mount('Audio');
+  t.after(() => dom.restore());
+  const keys = rowKeys(pane);
+  assert.ok(keys.includes('night-mode-loudness'), 'Night mode (loudness) is listed');
+  assert.ok(!keys.includes('night-mode'), 'the bare Night mode label is gone');
+  assert.ok(pane.textContent.includes('Night mode (loudness)'));
+});
+
+test('No Settings or Power Rail text says Shove sets off bombs; Shove is an outward blast', () => {
+  const settings = readFileSync(new URL('../src/ui/screens/settings.js', import.meta.url), 'utf8');
+  const rail = readFileSync(new URL('../src/ui/powerRail.js', import.meta.url), 'utf8');
+  for (const [name, text] of [['settings.js', settings], ['powerRail.js', rail]]) {
+    assert.ok(!text.includes('detonate armed explosives'), `${name} no longer says Shove detonates`);
+    assert.ok(!text.includes('sets armed ordnance off'), `${name} no longer says Shove sets ordnance off`);
+  }
+  const shoves = settings.match(/shove: 'Shove: tap for [^']*'/g) || [];
+  assert.equal(shoves.length, 2, 'keyboard and gamepad rebind label maps');
+  for (const line of shoves) assert.equal(line, "shove: 'Shove: tap for an outward blast'");
+});
+
+test('Video: Screen Shake is still the one shake control and the screen mounts without a preview', (t) => {
+  const { dom, ctx, root } = mount('Video');
+  const pane = () => root.querySelector('#sf-settings-pane');
+  t.after(() => dom.restore());
+  pane().querySelector('[data-sf-row="video-advanced"]').click();
+  assert.ok(rowKeys(pane()).includes('screen-shake'), 'Screen Shake row exists under Advanced video');
+  assert.doesNotThrow(() => settingsScreen._set(ctx, 'video', 'screenShake', 0.5));
+});

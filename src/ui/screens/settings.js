@@ -282,7 +282,7 @@ export const REBIND_LABELS = {
   tether: 'Line · tap to latch or release, hold to reel',
   contextWheel: 'Context wheel: hold, aim a slice, release to choose',
   pull: 'Pull: gravity well at your aim',
-  shove: 'Shove: tap for outward blast + detonate armed explosives',
+  shove: 'Shove: tap for an outward blast',
   pin: 'Pin: drops an anchor for the Line',
   bomb: 'Bomb: sticky charge, or the chosen drift bomb',
   rig: 'Plow: tap to turn the clearing wedge on or off',
@@ -319,7 +319,7 @@ export const GAMEPAD_REBINDABLE = [
 export const GAMEPAD_REBIND_LABELS = {
   accept: 'Accept',
   dock: 'Dock (when prompted)',
-  shove: 'Shove: tap for outward blast + detonate armed explosives',
+  shove: 'Shove: tap for an outward blast',
   cancel: 'Back / cancel',
   massline: 'Line: hook, swing, throw',
   contextWheel: 'Context wheel: hold, aim a slice, release to choose',
@@ -923,7 +923,7 @@ export const settingsScreen = {
       rowToggle('Mute all', () => a.muted, (v) => this._set(ctx, 'audio', 'muted', v));
       rowToggle('Mute when the window loses focus', () => a.muteOnFocusLoss === true, (v) => this._set(ctx, 'audio', 'muteOnFocusLoss', v));
       rowToggle('Mono audio', () => a.mono === true, (v) => this._set(ctx, 'audio', 'mono', v));
-      rowToggle('Night mode', () => a.nightMode === true, (v) => this._set(ctx, 'audio', 'nightMode', v));
+      rowToggle('Night mode (loudness)', () => a.nightMode === true, (v) => this._set(ctx, 'audio', 'nightMode', v));
       rowSlider('Master', () => a.master, 0, 1, 0.01, pct, (v, persist) => this._set(ctx, 'audio', 'master', v, persist));
       rowSlider('SFX', () => a.sfx, 0, 1, 0.01, pct, (v, persist) => this._set(ctx, 'audio', 'sfx', v, persist));
       rowSlider('Music', () => a.music, 0, 1, 0.01, pct, (v, persist) => this._set(ctx, 'audio', 'music', v, persist));
