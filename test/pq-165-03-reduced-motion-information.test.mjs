@@ -35,7 +35,10 @@ test('PQ-165.03 a shield hit still names the side without shake', () => {
     after: { shield: 20, shieldMax: 55 },
   });
   assert.equal(cue.layer, 'shield');
-  assert.equal(cue.glyph, 'S');
+  // Since 2ca9319f994 the cue is a plain wedge with no letter: the shield side is named by the
+  // shield tone (distinct from the hull's danger red) and the wedge points back at the attacker.
+  assert.equal(cue.tone, 'shield', 'a shield hit reads by its shield tone, not a letter or shake');
+  assert.equal(cue.sourceKey, 'actor:9', 'the wedge points back at the attacker');
   const feel = resolveCollisionFeel({ dp: 80 }, {
     deltaV: 80, playerDistance: 0, motionReduce: true, mode: 'flight',
   });
