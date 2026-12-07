@@ -60,3 +60,30 @@ test('nothing can cover Launch: the picture and room tag take no clicks, the pan
   const src = (await import('node:fs')).readFileSync(new URL('../src/ui/orrery/cruciblePreparation.js', import.meta.url), 'utf8');
   assert.ok(src.indexOf("make('div', 'sf-play__art')") < src.indexOf("make('div', 'sf-play__panel')"), 'panel follows art in draw order');
 });
+
+test('Enter launches from the door even when focus was lost to the page; a focused pick keeps its own Enter', async (t) => {
+  const { doc, front } = mount(t);
+  const { crucibleScreen, isOtherEnterControl } = await import('../src/ui/screens/crucible.js');
+  let launched = 0;
+  const host = { _front: front, _doorView: 'play', _playSwarm: () => { launched += 1; } };
+  const enter = { key: 'Enter', repeat: false };
+  // focus on nothing (after a wait or a click on the picture): the advertised Enter still launches
+  if (doc.activeElement && typeof doc.activeElement.blur === 'function') doc.activeElement.blur();
+  if (doc.activeElement === front.play) doc.body.focus?.();
+  assert.equal(isOtherEnterControl(doc.body), false, 'the page itself never owns Enter');
+  assert.equal(isOtherEnterControl(null), false, 'no focus never owns Enter');
+  assert.equal(crucibleScreen.onKey.call(host, enter), true, 'Enter with focus lost launches round 1');
+  assert.equal(launched, 1);
+  // a pick that holds focus keeps its own Enter: it changes the pick, it never launches
+  const sel = front.el.querySelector('.sf-play-pick__opts button');
+  if (sel) {
+    sel.focus();
+    assert.equal(isOtherEnterControl(sel), true);
+    assert.equal(crucibleScreen.onKey.call(host, enter), false, 'Enter on a pick is the pick');
+    assert.equal(launched, 1);
+  }
+  // held Enter does not launch twice
+  front.play.focus();
+  assert.equal(crucibleScreen.onKey.call(host, { key: 'Enter', repeat: true }), true);
+  assert.equal(launched, 1, 'a held key repeats nothing');
+});

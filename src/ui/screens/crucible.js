@@ -199,6 +199,16 @@ function fhUrl(rel) {
 function forcedColorsActive() {
   return typeof matchMedia === 'function' && matchMedia('(forced-colors: active)').matches;
 }
+/** True when focus sits on a control whose native Enter means something else (a pick, More, a link). */
+export function isOtherEnterControl(node) {
+  if (!node || typeof node !== 'object') return false;
+  if (typeof document !== 'undefined' && (node === document.body || node === document.documentElement)) return false;
+  const tag = String(node.tagName || '').toUpperCase();
+  if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return true;
+  if (node.isContentEditable) return true;
+  const role = typeof node.getAttribute === 'function' ? node.getAttribute('role') : null;
+  return role === 'button' || role === 'radio' || role === 'option' || role === 'link';
+}
 // Materials (sprite borders, fills) are the deckplate sheet's, bridged from the fh-* classes; a pin
 // that set them inline would outrank the sheet. Forced colours keeps every pin (the system palette).
 const DP_MATERIAL_PROP = /^(border-image|border-style$|border-width$|background)/;
@@ -2913,11 +2923,13 @@ export const crucibleScreen = {
     }
   },
 
-  /** A native selector owns its Enter key. Only the explicit Launch control may start a run. */
+  /** Launch says Enter, so Enter launches from anywhere on the front. Only another control that
+   *  holds focus (the ship, a pick, More) keeps its own native Enter. Focus lost to the page after a
+   *  wait or a click on the picture must not leave the advertised key dead. */
   onKey(ev) {
     if (!this._front || this._doorView !== 'play' || ev.key !== 'Enter') return false;
     const active = typeof document !== 'undefined' ? document.activeElement : null;
-    if (active !== this._front.play) return false;
+    if (active !== this._front.play && isOtherEnterControl(active)) return false;
     if (!ev.repeat) this._playSwarm?.();
     return true;
   },
