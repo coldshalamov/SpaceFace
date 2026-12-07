@@ -49,8 +49,8 @@ const FITTABLE_BY_ID = new Map();
 for (const item of [...WEAPONS, ...MODULES]) FITTABLE_BY_ID.set(item.id, item);
 const DIFFICULTIES = [
   ['casual', 'Casual', 'Much softer combat. Learn the ropes.'],
-  ['standard', 'Standard', 'The intended balance.'],
-  ['veteran', 'Veteran', 'Full combat baseline. No damage padding.'],
+  ['standard', 'Standard', 'The balance the game is tuned for.'],
+  ['veteran', 'Veteran', 'Harder fights; hits are not softened.'],
   ['ironman', 'Ironman', 'Veteran combat. Death ends the run.'],
 ];
 const DEFAULT_DIFFICULTY = 'standard';
@@ -319,14 +319,32 @@ function showFirstRunSplash(ctx) {
   (document.getElementById('ui-root') || document.body).appendChild(splash);
   // Fade in, hold ~2.5s, fade out, remove. Hold/fade clocks start now; rAF only adds the
   // visible class so a stalled frame cannot gate the opening tutorial.
+  let finished = false;
+  let fadeTimer = 0;
+  let holdTimer = 0;
+  const startedAt = Date.now();
   const finish = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(fadeTimer);
+    clearTimeout(holdTimer);
+    window.removeEventListener('keydown', onInput, true);
+    window.removeEventListener('pointerdown', onInput, true);
     if (splash.parentNode) splash.remove();
     if (ctx && ctx.bus) ctx.bus.emit('ui:firstRunSplash:done', { skipped: false });
   };
+  // A player who touches a key or the pointer after ~400 ms is done reading: the same done event
+  // fires now. The full hold only plays for an idle player.
+  function onInput() {
+    if (Date.now() - startedAt < 400) return;
+    finish();
+  }
+  window.addEventListener('keydown', onInput, true);
+  window.addEventListener('pointerdown', onInput, true);
   requestUiFrame(() => splash.classList.add('open'));
-  setTimeout(() => {
+  holdTimer = setTimeout(() => {
     splash.classList.remove('open');
-    setTimeout(finish, 600);
+    fadeTimer = setTimeout(finish, 600);
   }, 2500);
 }
 

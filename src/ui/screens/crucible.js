@@ -5450,7 +5450,7 @@ export function runOverBestMoment(result) {
   if (chain >= 5) return `${chain} kills in one chain.`;
   const kills = Number(result && result.kills) || 0;
   if (kills > 0) return `${counted(kills, 'kill', 'kills')} before the end.`;
-  return 'No kills yet. The room is a weapon: use it.';
+  return 'No kills this run.';
 }
 
 /**

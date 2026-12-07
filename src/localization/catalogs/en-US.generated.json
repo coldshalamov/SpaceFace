@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "8bc4986c2a69593c94e3776a65d6beaf7fffbd7630c7bb4ea0a5ba5762288f12",
+  "inventoryDigest": "f1d966fe4467f4adf2820399368202961755a05ae4b1736cef234f31d8892f53",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.02a8c25cf822": "Right mouse or F",
@@ -19,13 +19,13 @@
     "loc.index.template.text.8441fa364609": "Mouse · ← → turn",
     "loc.index.template.text.92419592527a": "Fire",
     "loc.index.template.text.9b34cafbf798": "0%",
+    "loc.index.template.text.a3919aa3bd88": "W A S D",
     "loc.index.template.text.a6805870540f": "Fly",
     "loc.index.template.text.afc3320c978d": "Steer and aim",
     "loc.index.template.text.b2bd33e743b6": "Best with mouse and keyboard, full screen.",
     "loc.index.template.text.c85070cbadec": "Boost",
     "loc.index.template.text.d8eb9d97e7f5": "Flight controls",
     "loc.index.template.text.e099e457cc4e": ": rope something. Tap again to throw it.",
-    "loc.index.template.text.ea49406f2303": "W ← A S → D",
     "loc.src.careers.ladders.careerladders.field.name.9c6ead4d07ca": "careerLadders",
     "loc.src.careers.ladders.haulerladderdefs.field.label.26de6c9e2dc5": "Pay the lane toll",
     "loc.src.careers.ladders.haulerladderdefs.field.label.6693138572e8": "Run the guns",

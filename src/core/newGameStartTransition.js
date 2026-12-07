@@ -189,8 +189,9 @@ export function describeGameStartFailure(error) {
     text = 'The flight renderer did not finish preparing. Retry Launch; saved games are unchanged.';
   } else if (code === 'GPU_RESIDENCY_UNAVAILABLE') {
     text = 'The opening flight materials did not finish preparing. Retry Launch; saved games are unchanged.';
+    // The package id and machine reason are for the console, never the retry sentence on the pane.
     const reason = typeof error?.message === 'string' ? error.message.trim() : '';
-    if (reason) text = `${text} ${reason}`;
+    if (reason) console.warn('[startup] opening flight materials failed:', reason);
   } else if (code === 'PHYSICS_BACKEND_UNAVAILABLE') {
     text = 'The flight physics systems did not finish preparing. Retry Launch; saved games are unchanged.';
   } else if (code === 'NEW_GAME_PLUS_UNAVAILABLE') {

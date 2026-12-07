@@ -116,8 +116,8 @@ test('New Game: Standard has its own honest blurb, not Casual copy', () => {
   const src = readFileSync(new URL('../src/ui/screens/newGame.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /'Standard',\s*'Softer hits on you/i,
     'Standard must not carry Casual-style softer-hits blurb');
-  assert.match(src, /'Standard',\s*'The intended balance\.'/,
-    'Standard describes the intended balance');
+  assert.match(src, /'Standard',\s*'The balance the game is tuned for\.'/,
+    'Standard describes the balance the game is tuned for');
 });
 
 test('New Game: starter role labels match Shipyard shipRoleLattice, Drill Amp carries its S size, and no orphan stat blurb shows at rest', () => {
@@ -129,7 +129,7 @@ test('New Game: starter role labels match Shipyard shipRoleLattice, Drill Amp ca
     screen.mount(root, { state, bus, registry: { get: () => null } });
     try {
       const diffDesc = findAll(root, (n) => n.id === 'sf-ng-difficulty-desc')[0];
-      assert.equal(diffDesc.textContent, 'Standard — The intended balance.');
+      assert.equal(diffDesc.textContent, 'Standard — The balance the game is tuned for.');
 
       // Starter picker sub-labels match Shipyard roleLattice verbatim.
       const starterSubs = findAll(root, (n) => n.classList && n.classList.contains('k-word-sub'))

@@ -398,7 +398,7 @@ export function firstDockHandoffSteps(state = {}) {
         ? (activeJobs === 1
             ? 'One job active and already on your nav.'
             : activeJobs + ' jobs active. Track the one you want next.')
-        : 'Accept a nearby, low-risk contract. Track puts it on your nav.',
+        : 'Accept a low-risk contract. Track puts it on your nav.',
       kind: missionDone ? 'ok' : 'warn',
       done: missionDone,
       targetTab: 'missions',

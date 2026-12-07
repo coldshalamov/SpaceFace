@@ -57,7 +57,7 @@ test('the recorder names every hit and keeps the best moment structured', () => 
   assert.equal(runOverBestMoment({ bestMoment: stunt }), 'Rock Discovery: you put a Wasp into a rock in round 4.');
   assert.deepEqual(bestMomentFor({ bestChain: 12, chainWave: 3 }), { kind: 'chain', count: 12, wave: 3 });
   assert.equal(runOverBestMoment({ bestMoment: { kind: 'chain', count: 12, wave: 3 } }), '12 kills in one chain in round 3.');
-  assert.equal(runOverBestMoment({ kills: 0 }), 'No kills yet. The room is a weapon: use it.');
+  assert.equal(runOverBestMoment({ kills: 0 }), 'No kills this run.');
 });
 
 test('figures and build read as a player says them', () => {
