@@ -36,7 +36,12 @@ export const TELEKINESIS_AIM_WINDOW_S = 0.24;
 /** Sim seconds to recharge the one cast charge, by level (Swarm cards and Adventure nodes raise level). */
 export const TELEKINESIS_RECHARGE_S = Object.freeze([8, 7, 6, 5, 4]);
 
-export const TELEKINESIS_MAX_BOXES = 4;
+/** Boxes in one cast with no node, and the most any pilot can hold (Wide Mind adds two). */
+export const TELEKINESIS_BASE_BOXES = 4;
+export const TELEKINESIS_MAX_BOXES = 6;
+export const STRONG_MIND_NODE_ID = 'conjurer_strong_mind';
+export const WIDE_MIND_NODE_ID = 'conjurer_wide_mind';
+export const GRAVITY_STORM_NODE_ID = 'conjurer_gravity_storm';
 /** A drag shorter than this on either axis is a tap, not a box. */
 export const TELEKINESIS_MIN_EDGE_WU = 12;
 /** The budget never concentrates below this total area: the bullet ceiling. */
@@ -74,6 +79,25 @@ export function telekinesisLevelRow(level) {
 export function telekinesisRechargeS(level) {
   const index = Math.max(1, Math.min(TELEKINESIS_RECHARGE_S.length, Math.trunc(finite(level, 1)))) - 1;
   return TELEKINESIS_RECHARGE_S[index];
+}
+
+/** Telekinesis level: 1, +1 Strong Mind, +2 Gravity Storm, never past the table. */
+export function telekinesisLevelFor(state) {
+  let level = 1;
+  if (pilotHas(state, STRONG_MIND_NODE_ID)) level += 1;
+  if (pilotHas(state, GRAVITY_STORM_NODE_ID)) level += 2;
+  return Math.min(TELEKINESIS_LEVELS.length, level);
+}
+
+/** Boxes this pilot may draw in one cast. */
+export function telekinesisMaxBoxes(state) {
+  return pilotHas(state, WIDE_MIND_NODE_ID) ? TELEKINESIS_MAX_BOXES : TELEKINESIS_BASE_BOXES;
+}
+
+/** Recharge seconds for this pilot: the level's row, halved by Gravity Storm. */
+export function telekinesisRechargeFor(state, level) {
+  const base = telekinesisRechargeS(level);
+  return pilotHas(state, GRAVITY_STORM_NODE_ID) ? base * 0.5 : base;
 }
 
 /** Does this pilot have telekinesis? Swarm: always. Adventure: once the Powers node is taken. */
