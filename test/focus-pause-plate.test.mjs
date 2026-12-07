@@ -172,3 +172,12 @@ test('a hold plate whose fresh draw never reaches the submit seam still leaves o
     delete globalThis.document;
   }
 });
+
+test('slow world time never raises the Loading plate over a live fight (a crawl makes ticks rarer, not the picture stale)', () => {
+  const held = createFlightPictureWatchdog();
+  assert.equal(held(0, true, 0, null, 0.15), false);
+  // Telekinesis slows the world to a crawl: one picture every ~330 ms is current, not a stall.
+  assert.equal(held(400, true, 100, null, 0.15), false, 'a 300 ms old picture at 15% time is live');
+  assert.equal(held(400, true, 100, null, 1), true, 'the same age at full speed is still a real stall');
+  assert.equal(held(5000, true, 100, null, 0.15), true, 'a genuine stall in slow time still trips the plate, later');
+});
