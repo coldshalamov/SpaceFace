@@ -84,7 +84,7 @@ export const MOBILE_SCREEN_CSS = `
     ${P}.orr-pause--phone .dp-title__name { font-size:26px !important; line-height:1.05 !important; margin-bottom:0 !important; }
     ${P}.orr-pause--phone > .dp-frame__body { flex:1 1 0 !important; min-height:0 !important; overflow-x:hidden !important; overflow-y:auto !important;
       overscroll-behavior:contain; scroll-padding-block:12px; scrollbar-width:thin;
-      background:transparent !important; box-shadow:none !important; padding:4px 8px 6px 8px !important; margin:0 -8px !important; }
+      background:transparent !important; box-shadow:none !important; padding:4px 8px 50px 8px !important; margin:0 -8px !important; }
     ${P}.orr-pause--phone > .dp-frame__body > .dp-frame__col { display:grid !important;
       grid-template-columns:minmax(200px,.68fr) minmax(0,1.32fr) !important; column-gap:16px !important;
       height:auto !important; min-height:0 !important; overflow:visible !important; align-content:start !important; }
@@ -197,8 +197,13 @@ export const MOBILE_SCREEN_CSS = `
     ${N} #sf-ng-difficulty-desc, ${N} .sf-ng-body > :has([aria-label="First flight"]) .k-sentence { display:none !important; }
   }
 
-  /* Settings: the five categories wrap onto a second row so CONTROLS is never scrolled out of sight; give explanatory labels their whole line. */
-  ${S} { display:flex !important; flex-direction:column; gap:14px !important; overflow-y:auto !important; }
+  /* Settings: the five categories wrap onto a second row so CONTROLS is never scrolled out of sight; give explanatory labels their whole line.
+     The screen root is the phone scroll owner, so it carries the panel fold: rows snap to whole
+     rows (the desktop pane's snapFold has no phone pane to cut) and the scroll ends one row height
+     early, so the last row never rests half-cut. The header row (the pinned ‹ Back pill's 44px
+     plus its 12px gap) is reserved: rows rest below it, never behind it. */
+  ${S} { display:flex !important; flex-direction:column; gap:14px !important; overflow-y:auto !important;
+    scroll-snap-type:y proximity; scroll-padding-top:56px; padding-bottom:64px !important; }
   ${S} > :is(.k-title, .k-hang, #sf-settings-pane, .orr-set-preview, .k-foot) { flex:none; width:100% !important; min-width:0 !important; }
   ${S} .sf-tabbar { flex-direction:row !important; flex-wrap:wrap !important; width:100% !important; gap:0 8px !important;
     overflow:visible !important; background:none !important; padding:0 0 6px !important; }
@@ -210,7 +215,7 @@ export const MOBILE_SCREEN_CSS = `
   ${S} .sf-tabbar .sf-tab[aria-selected="true"] { color:var(--dp-hand-hot) !important; }
   ${S} #sf-settings-pane { max-height:none !important; overflow:visible !important; padding:0 !important;
     -webkit-mask-image:none !important; mask-image:none !important; --orr-scale-w:min(60vw,240px); }
-  ${S} #sf-settings-pane .k-row { grid-template-columns:minmax(0,1fr) !important; padding:10px 0 10px 22px !important; row-gap:8px !important; }
+  ${S} #sf-settings-pane .k-row { grid-template-columns:minmax(0,1fr) !important; padding:10px 0 10px 22px !important; row-gap:8px !important; scroll-snap-align:start; }
   ${S} #sf-settings-pane .k-row > * { grid-column:1 !important; grid-row:auto !important; min-width:0; max-width:100%; }
   ${S} #sf-settings-pane .k-row > :is(label, span.k-t-body) { font-size:12px !important; line-height:1.35 !important; letter-spacing:.09em !important; }
   ${S} #sf-settings-pane .k-row > .k-words--row { width:100%; max-width:100%; flex-wrap:wrap !important; }
@@ -866,9 +871,11 @@ export const MOBILE_SCREEN_CSS = `
   ${C}[data-layout="narrow"] .gm-viewport { -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
     mask-image:linear-gradient(to bottom, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%); }
 
-  /* The reference screens are pages: neither their category rail nor their rig can sit off-right. */
+  /* The reference screens are pages: neither their category rail nor their rig can sit off-right.
+     The page ends one touch row early and rests below the pinned Close pill's row, so no ladder
+     row or rig row is ever half-cut at the fold. */
   ${H} { display:flex !important; flex-direction:column; gap:16px !important; overflow-y:auto !important;
-    scrollbar-width:none; }
+    scrollbar-width:none; scroll-padding-top:56px; padding-bottom:56px !important; }
   ${H}::-webkit-scrollbar { display:none; }
   /* ui-polish-421: Help page (esp. FACTIONS) taller than the phone — hard clip, no fold cue.
      Fade the foot while more remains below; clear the mask at the end so CLOSE stays solid. */
@@ -884,7 +891,14 @@ export const MOBILE_SCREEN_CSS = `
   ${H} .orr-help__tabs .sf-tab { width:auto !important; padding:8px 12px !important; min-height:44px !important; }
   ${H} .orr-help__tabs .sf-tab::before, ${H} .orr-help__tabs .sf-tab::after { display:none !important; }
   ${H} .orr-help-controls { grid-template-columns:minmax(0,1fr) !important; height:auto !important; gap:20px !important; }
-  ${H} .orr-help-controls__rig { min-height:320px !important; }
+  /* The rig's own phone composition (helpRig.js: the hull in a top pool, every callout a full-width
+     touch row under it) engages only under 560px of rig width. A landscape phone hands the rig the
+     whole ~800px, so it ran the desktop projected callouts in a 320px berth and the fold cut the
+     hull in half with its tail callouts below it, out of reach (phone review 2-after/help.png).
+     Cap the berth to the width the phone composition needs; JS and CSS then agree on one layout.
+     The 320px floor stays: the rig's first layout pass stands down under 240px of height, before
+     the phone class exists to give the berth its content height. */
+  ${H} .orr-help-controls__rig { min-height:320px !important; max-width:540px !important; margin-inline:auto !important; }
   ${H} .orr-help-controls__rig.is-phone { display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
     gap:8px 12px; padding-top:280px; }
   ${H} .orr-help-controls__rig.is-phone .orr-hrig__st { position:relative !important; inset:auto !important;
@@ -1073,6 +1087,17 @@ ${P}.orr-pause--phone > .sf-pause-foot :is(.dp-kbd, .sf-pause-key, .sf-pause-key
   ${D} > .sf-play .sf-play__key { display:none !important; }
   ${D} > .sf-play .sf-play__pitch { display:none !important; }
   ${D} > .sf-play .sf-play-ship.is-inline .sf-play-ship__yard { height:150px !important; }
+}
+/* Save / Load on a short landscape phone: Export, Import and Back are pinned in the header, top right (44px keys),
+   and the slot's own Load / Save here / Delete row sits at the top of its card, above the facts, never below the fold. */
+@media (orientation:landscape) and (max-height:520px) {
+  ${V} > .k-foot { order:-1 !important; position:sticky !important; top:0 !important; align-self:flex-end !important;
+    margin:0 0 -56px auto !important; padding:0 !important; z-index:20 !important; background:transparent !important;
+    display:flex !important; justify-content:flex-end !important; gap:8px !important; width:auto !important; }
+  ${V} > .k-foot .k-word { min-height:44px !important; min-width:72px !important; background:rgb(5 7 10 / .92) !important; border-radius:6px !important; }
+  ${V} .sf-save-ledger { display:flex !important; flex-direction:column !important; }
+  ${V} .sf-save-actions { order:-1 !important; margin:4px 0 8px !important; padding:0 !important; }
+  ${V} .sf-save-actions .k-word { min-height:44px !important; }
 }
 /* Animatable edge-fade widths for the phone station signs strip (registered so the scroll timeline can tween them). */
 @property --sxb-signs-fade { syntax:"<length>"; inherits:false; initial-value:40px; }

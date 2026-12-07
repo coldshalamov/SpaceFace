@@ -152,6 +152,12 @@ export function injectMissionLogLayouts(doc = globalThis.document) {
   @media (min-width: 640px) and (max-height: 400px) {
     ${ML} .sf-mlog-card { padding: 8px 8px 10px; }
   }
+  /* The one phone panel rule (lead, FH1-PHONE-B-ROWS): every phone panel pads its scroll bottom by
+     one row height, so no row ever rests half-cut. The dossier stage is the mission card's scroll:
+     at phone landscape (844x390) the archive sheet's vh clamp left it 16px — under half of the
+     card's 44px verbs — and the card's authorization line sat on the fold (phone review
+     step1-after/pause--05-mission-log.png). Phones end the stage one row early instead. */
+  html:root[data-sf-mobile="1"] ${ML} > .k-stage.sf-mlog-stage { padding-bottom: 44px !important; }
   `;
   doc.head.appendChild(style);
 }
