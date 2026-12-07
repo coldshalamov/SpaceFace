@@ -57,12 +57,12 @@ test('a player who never opens Settings still reads the dual Xbox/PlayStation re
   assert.equal(rows.get('Boost'), 'RB / R1');
   assert.equal(rows.get('Brake / full stop'), 'L3');
   // CONTROLLER-1: the five powers sit in rank order on the right thumb and the left bumper.
-  assert.equal(rows.get('Shove (repulsor; sets off armed ordnance)'), 'B / ○');
+  assert.equal(rows.get('Shove: blasts things back'), 'B / ○');
   assert.equal(rows.get('Accept / confirm'), 'A / Cross');
   assert.equal(rows.get('Line'), 'LT / L2');
   assert.equal(rows.get('Countermeasure'), 'LB / L1 + A / Cross');
-  assert.equal(rows.get('Bomb (selected ordnance)'), 'Y / △');
-  assert.equal(rows.get('Cycle ordnance'), 'hold D-Pad Down — context wheel');
+  assert.equal(rows.get('Bomb (selected bomb)'), 'Y / △');
+  assert.equal(rows.get('Cycle bombs'), 'hold D-Pad Down — context wheel');
   assert.equal(rows.get('Cycle target'), 'LB / L1 + R3');
   assert.equal(rows.get('Open chart'), 'View / Select');
   assert.equal(rows.get('Open codex'), 'Guide (or Pause → Codex)');
@@ -148,7 +148,7 @@ test('an unbound button says so, and the retired burst verb leaves no phantom ro
   // honest-unbound case needs a verb with no wheel slice — pin has none.
   const cleared = byLabel(gamepadControlRows(
     resolveGamepadBindings(padState({ pin: [] }).settings)));
-  assert.equal(cleared.get('Pin (anchor)'), 'Not set — Settings → Controls',
+  assert.equal(cleared.get('Pin (anchor)'), 'Not set. Set it in Settings',
     'a binding the player cleared is their choice and says so');
 
   // The hull burst is a boost upgrade now (owner principle 2026-09-30): no pad verb, so the sheet

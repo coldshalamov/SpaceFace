@@ -124,12 +124,12 @@ export const GAMEPAD_ROW_ACTIONS = Object.freeze([
   // G18-02: the overflow verbs are the wheel's slices; hold-Y names the wheel itself.
   ['Context wheel (hold: aim a slice, release to choose)', 'contextWheel', (g) => `hold ${g}`],
   ['Brake / full stop', 'brake', (g) => g],
-  ['Shove (repulsor; sets off armed ordnance)', 'shove', (g) => g],
+  ['Shove: blasts things back', 'shove', (g) => g],
   ['Accept / confirm', 'accept', (g) => g],
   ['Line', 'massline', (g) => g],
   ['Countermeasure', 'countermeasure', (g) => g],
-  ['Bomb (selected ordnance)', 'bomb', (g) => g],
-  ['Cycle ordnance', 'cycleBomb', (g) => g],
+  ['Bomb (selected bomb)', 'bomb', (g) => g],
+  ['Cycle bombs', 'cycleBomb', (g) => g],
   ['Cycle target', 'cycleTarget', (g) => g],
   ['Open chart', 'map', (g) => g],
   ['Open codex', 'codex', (g) => `${g} (or Pause → Codex)`],
@@ -168,8 +168,8 @@ const GAMEPAD_STATIC_LABELS = Object.freeze(new Set([
 // Gaps between action rows are the static ones above; see gamepadControlRows.
 const GAMEPAD_ROW_ORDER = Object.freeze([
   'Fly (yaw + throttle)', 'Aim weapons',
-  'Fire', 'Mine beam', 'Boost', 'Context wheel (hold: aim a slice, release to choose)', 'Brake / full stop', 'Shove (repulsor; sets off armed ordnance)', 'Accept / confirm',
-  'Line', 'Countermeasure', 'Bomb (selected ordnance)', 'Cycle ordnance',
+  'Fire', 'Mine beam', 'Boost', 'Context wheel (hold: aim a slice, release to choose)', 'Brake / full stop', 'Shove: blasts things back', 'Accept / confirm',
+  'Line', 'Countermeasure', 'Bomb (selected bomb)', 'Cycle bombs',
   'Cycle target', 'Open chart', 'Open codex', 'Open mission log', 'Pause', 'Dock / activate',
   'Cancel / back', 'Station tab: previous', 'Station tab: next', 'Travel burn', 'Auto-target',
   'Cloak', 'Bullet time', 'Cruise drive',
@@ -190,7 +190,7 @@ const GAMEPAD_STATIC_TEXT = Object.freeze({
 // Two different reasons a row can name no button. A player who cleared a binding chose that; a
 // verb the game ships with no default button at all is on the context wheel under G18-02 — the
 // sheet says where it lives instead of calling it a gap.
-const UNBOUND_BY_PLAYER = 'Not set — Settings → Controls';
+const UNBOUND_BY_PLAYER = 'Not set. Set it in Settings';
 // Pad actions that are wheel slices (the wheel itself keeps its hold-Y seat).
 const WHEEL_SLICE_PAD_ACTIONS = Object.freeze(new Set([
   'mine', 'brake', 'countermeasure', 'travelBurn', 'cycleBomb', 'scanPulse', 'siteBeam',
@@ -227,7 +227,7 @@ export function gamepadControlRows(map) {
       // A player who cleared a binding chose that; a verb the game ships with no default button is
       // the game's own gap, and saying otherwise blames the profile for the design.
       const shipped = gamepadButtonNames(action, GAMEPAD_DEFAULT_BINDINGS);
-      return [label, null, shipped.length ? UNBOUND_BY_PLAYER : 'no default button — bind it under Settings → Controls'];
+      return [label, null, shipped.length ? UNBOUND_BY_PLAYER : 'No default button. Set it in Settings'];
     }
     // A dual Xbox/PlayStation spelling already uses ' / ' as its own separator, so a chord must
     // join with ' or ' — otherwise the two separators are indistinguishable in the cell.
@@ -317,7 +317,7 @@ export function controlSections(state) {
       ['Mine beam (hold)', 'mine'],
       ['Draw-to-fly (optional toggle)', 'autoFire'],
       ['Countermeasure', 'countermeasure'],
-      ['Line: hook, swing, throw', 'tether'],
+      ['Line: rope, swing, throw', 'tether'],
       ['Line directional control', null, directional || '—'],
       ['Line dedicated reel in', 'reelIn'],
       ['Line dedicated pay out', 'reelOut'],
@@ -330,7 +330,7 @@ export function controlSections(state) {
       power('shove', 'shove'),
       power('pin', 'pin'),
       power('bomb', 'bomb'),
-      ['Cycle ordnance (the sticky charge, then your loaded bombs)', 'cycleBomb'],
+      ['Cycle bombs (the sticky charge, then your loaded bombs)', 'cycleBomb'],
       power('rig', 'rig'),
       power('gyre', 'gyreSnare'),
       // The worked example: a physical proposition, not a rotation — built from the same entries and the
@@ -354,7 +354,7 @@ export function controlSections(state) {
     ])],
     ['Interface (fixed keys)', [
       ['Aim weapons freely', null, 'Backspace, then Mouse'],
-      ['Deep-core extraction', null, `${BINDINGS.drill.label} (target an asteroid)`],
+      ['Mine far inside big rocks', null, `${BINDINGS.drill.label} (target an asteroid)`],
       ['Claim body / open base', null, `${BINDINGS.claimBase.label} (near a colony/moon)`],
       ['Cycle combat lock', null, 'Tab / Shift+Tab'],
       ['Release combat lock', null, 'Backspace'],
@@ -407,7 +407,7 @@ export function controlSections(state) {
       contextCard.push(['Steer & aim', null, keys]);
       continue;
     }
-    if (verb === 'Line: hook, swing, throw') {
+    if (verb === 'Line: rope, swing, throw') {
       contextCard.push([verb, null, liveLineLabel(state)]);
       continue;
     }
@@ -485,7 +485,7 @@ function fixedRowCodes(state) {
   return new Map([
     ['Move', moveCodes],
     ['Fire', ['Mouse0', ...resolveActionCodes(state, 'fire')]],
-    ['Line: hook, swing, throw', resolveActionCodes(state, 'tether')],
+    ['Line: rope, swing, throw', resolveActionCodes(state, 'tether')],
     ['Pull · Shove · Pin · Bomb · Plow', ['pull', 'shove', 'pin', 'bomb', 'rig'].flatMap((a) => resolveActionCodes(state, a))],
     ['Boost', resolveActionCodes(state, 'boost')],
     ['Mine beam', resolveActionCodes(state, 'mine')],
@@ -495,7 +495,7 @@ function fixedRowCodes(state) {
     ['Dock / interact', code(BINDINGS.dock)],
     ['Map', code(BINDINGS.localmap)],
     ['Aim weapons freely', ['Backspace']],
-    ['Deep-core extraction', code(BINDINGS.drill)],
+    ['Mine far inside big rocks', code(BINDINGS.drill)],
     ['Claim body / open base', code(BINDINGS.claimBase)],
     ['Cycle combat lock', ['Tab']],
     ['Release combat lock', ['Backspace']],
@@ -1044,7 +1044,7 @@ export const helpScreen = {
       const out = [];
       const cardMatchByStation = {
         fire: 'Fire',
-        tether: 'Line: hook, swing, throw',
+        tether: 'Line: rope, swing, throw',
         boost: 'Boost',
         mine: 'Mine beam',
         scanPulse: 'Scan',

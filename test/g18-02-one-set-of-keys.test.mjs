@@ -159,7 +159,7 @@ test('G18-02: the Swarm card matches the unified table', () => {
   assert.equal(verbs['Move'], 'W A S D');
   assert.equal(verbs['Aim'], 'Mouse');
   assert.equal(verbs['Fire'], 'LMB');
-  assert.equal(verbs['Line: hook, swing, throw'], 'RMB / F', 'R17: the default Line binding is RMB / F');
+  assert.equal(verbs['Line: rope, swing, throw'], 'RMB / F', 'R17: the default Line binding is RMB / F');
   assert.equal(verbs['Boost / dash'], 'Shift');
   assert.equal(verbs['Interact'], 'E');
   // G18-02b: Q is the wheel in the Swarm door too; the Call-in slice lives inside it.

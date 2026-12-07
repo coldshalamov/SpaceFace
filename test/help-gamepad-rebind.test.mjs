@@ -30,10 +30,10 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
   assert.deepEqual(stock[4], ['Boost', null, 'RB / R1']);
   assert.deepEqual(stock[5], ['Context wheel (hold: aim a slice, release to choose)', null, 'hold D-Pad Down']);
   assert.deepEqual(stock[6], ['Brake / full stop', null, 'L3']);
-  assert.deepEqual(stock[7], ['Shove (repulsor; sets off armed ordnance)', null, 'B / ○']);
+  assert.deepEqual(stock[7], ['Shove: blasts things back', null, 'B / ○']);
   assert.deepEqual(stock[8], ['Accept / confirm', null, 'A / Cross']);
   assert.deepEqual(stock[9], ['Line', null, 'LT / L2']);
-  assert.deepEqual(stock[11], ['Bomb (selected ordnance)', null, 'Y / △']);
+  assert.deepEqual(stock[11], ['Bomb (selected bomb)', null, 'Y / △']);
   assert.deepEqual(stock[13], ['Cycle target', null, 'LB / L1 + R3']);
   assert.deepEqual(stock[14], ['Open chart', null, 'View / Select']);
   assert.deepEqual(stock[18], ['Dock / activate', null, 'D-Pad Up (when prompted)']);
@@ -49,8 +49,8 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
   const taught = [
     ['fire', 'Fire'], ['mine', 'Mine beam'], ['boost', 'Boost'], ['contextWheel', 'Context wheel (hold: aim a slice, release to choose)'],
     ['brake', 'Brake / full stop'],
-    ['shove', 'Shove (repulsor; sets off armed ordnance)'], ['accept', 'Accept / confirm'], ['massline', 'Line'],
-    ['countermeasure', 'Countermeasure'], ['bomb', 'Bomb (selected ordnance)'], ['cycleBomb', 'Cycle ordnance'],
+    ['shove', 'Shove: blasts things back'], ['accept', 'Accept / confirm'], ['massline', 'Line'],
+    ['countermeasure', 'Countermeasure'], ['bomb', 'Bomb (selected bomb)'], ['cycleBomb', 'Cycle bombs'],
     ['cycleTarget', 'Cycle target'], ['map', 'Open chart'], ['codex', 'Open codex'],
     ['pause', 'Pause'], ['dock', 'Dock / activate'], ['cancel', 'Cancel / back'],
     ['tabPrev', 'Station tab: previous'], ['tabNext', 'Station tab: next'], ['travelBurn', 'Travel burn'],
@@ -85,7 +85,7 @@ test('a deliberately unbound action names itself instead of printing a phantom b
   const map = resolveGamepadBindings(padState({ fire: [] }).settings);
   assert.deepEqual(map.fire, [], 'explicit empty list stays an unbind');
   const rows = gamepadControlRows(map);
-  assert.equal(rows[2][2], 'Not set — Settings → Controls');
+  assert.equal(rows[2][2], 'Not set. Set it in Settings');
   // A wheel slice keeps naming the wheel — unbinding its (empty) seat changes nothing.
   assert.deepEqual(map.cycleBomb, []);
   assert.match(rows[12][2], /context wheel/);
