@@ -430,6 +430,8 @@ import {
 } from './masslineLatchRim.js';
 import { createPowerPreview } from './powerPreview.js';
 import { createTelekinesisVfx } from './telekinesisVfx.js';
+import { createTargetReticle } from './targetReticle.js';
+import { selectNext } from '../combat/targetSelect.js';
 import { PowerFx, createPowerFxPrecompileGroup } from './vfx/kit/powerFx.js';
 import { applyPowerLight, hasPowerDeck } from './vfx/kit/powerVisualShared.js';
 import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
@@ -2133,6 +2135,8 @@ export const vfx = {
     disposeVfxRoot(this._monofilamentBlade && this._monofilamentBlade.mesh, disposeState);
     invokeVfxDisposer(this._telekinesisVfx, 'telekinesis vfx');
     this._telekinesisVfx = null;
+    invokeVfxDisposer(this._targetReticle, 'target reticle');
+    this._targetReticle = null;
     invokeVfxDisposer(this._powerFx, 'power vfx kit');
     this._powerFx = null;
     invokeVfxDisposer(this._shipMarkers, 'ship markers');
@@ -2281,6 +2285,7 @@ export const vfx = {
     this._stormStaticLastStep = null;
     this._stormZones = null;
     this._telekinesisVfx = null;
+    this._targetReticle = null;
     this._lights = [];
     this._ambientFixtureReads = null;
     this._ambientFixtureClock = 0;
@@ -2352,6 +2357,8 @@ export const vfx = {
     add(this._apexFlare && this._apexFlare.mesh);
     add(this._monofilamentBlade && this._monofilamentBlade.mesh);
     add(this._telekinesisVfx && this._telekinesisVfx.group);
+    add(this._targetReticle && this._targetReticle.group);
+    add(this._targetReticle && this._targetReticle.sigil && this._targetReticle.sigil.mesh);
     add(this._seamMarkers && this._seamMarkers.mesh);
     add(this._combatBeams && this._combatBeams.group);
     add(this._fieldGeom && this._fieldGeom.mesh);
@@ -2660,6 +2667,7 @@ export const vfx = {
     this._initMasslineSwingTrace();
     this._initPowerPreview();
     this._initTelekinesisVfx();
+    this._initTargetReticle();
     this._initMasslineChainReadout();
     this._initMonofilamentBlade();
     this._initDockingCradle();
@@ -3358,6 +3366,7 @@ export const vfx = {
       // The two loaded-matter owners retain global anchors and local GPU descriptors.
       this._masslineReleaseArc?.matter?.reproject(ox, oz);
       this._apexFlare?.reproject(ox, oz);
+      this._targetReticle?.reproject(ox, oz);
       // A frame-origin jump is a discontinuity for a camera-prominent wake. Clear/reseed at the
       // current nozzle on the next update instead of risking one frame that joins two coordinate
       // spaces with a screen-crossing strip.
@@ -8340,6 +8349,22 @@ export const vfx = {
     this._telekinesisLocalize = (x, z, out) => this._toLocalXZ(x, z, out);
     this._telekinesisOpts = { reduced: false };
   },
+  // The pointer: the cursor in flight and, on a lock, the selection circle (sel.targeting S4).
+  // Read-only; hides the platform cursor only while it is drawing (`state.render.worldPointerLive`).
+  _initTargetReticle() {
+    if (!this._scene) return;
+    this._targetReticle?.dispose();
+    const raycast = this.helpers && typeof this.helpers.raycastToPlane === 'function'
+      ? (ndc, out) => this.helpers.raycastToPlane(ndc, out) : null;
+    this._targetReticle = createTargetReticle({ scene: this._scene, raycast, selectNext });
+  },
+  _targetReticle: null,
+  _updateTargetReticle(dt) {
+    const r = this._targetReticle;
+    if (!r) return false;
+    this._telekinesisOpts.reduced = this._isReduced();
+    return r.update(this.state, this._telekinesisLocalize, this._telekinesisOpts, dt);
+  },
   _telekinesisLocalize: null,
   _telekinesisOpts: null,
   _updateTelekinesisVfx() {
@@ -12386,6 +12411,7 @@ export const vfx = {
     // Telekinesis presentation: one property read while idle; outside the wake registry because it
     // owns its own idle latch and must also zero the slow-time grey when the mode changes.
     this._updateTelekinesisVfx();
+    this._updateTargetReticle(dt);
     this._updatePowerFx(dt);
     this._updateShipMarkers();
     if (this._gyreRelevant() || this._gyreSnareFx) this._updateGyreSnare(dt);

@@ -1,0 +1,623 @@
+// src/render/selectionSigil.js — the ORRERY selection sigil.
+//
+// The action-RPG "this one" marker, as a SpaceFace instrument. INF-045's flat ring said *where* the
+// lock is, never what the game thought of it, and a thin torus at 1.18x hull radius reads as debug
+// chrome the moment a fight gets busy. This is the successor: a ground-plane astrolabe deck, drawn
+// entirely from light, that assembles itself onto a subject and then keeps working.
+//
+// WHY A SINGLE QUAD AND NOT GEOMETRY. Every element here is an analytic 2D shape in the flight
+// plane: rings, arc segments, a graduated scale, radial hairlines, regular polygons, L-brackets.
+// A tessellated version would need thousands of vertices to stay crisp at a chase camera and would
+// still alias. An SDF fragment program is exact at every zoom, costs one draw call, and — because
+// edges antialias against screen derivatives rather than a fixed pixel width — the hairline scale
+// keeps its designed weight whether the target is a hull filling the screen or a distant speck.
+// This is the same argument the force-surface language makes, applied to a flat object.
+//
+// WHY IT IS NOT A SOFT CARD. It is a world-space object lying in the flight plane, not a
+// camera-facing quad, and it is not a card: there is no radial-alpha blob standing in for the
+// object. The wash under the instrument is a designed pool with a crisp inner rim, and every other
+// layer is a hard-edged analytic figure.
+//
+// LAYERING (outermost first). Brackets sit outside a graduated bezel rail; the rail carries a
+// 96-division scale and a travelling index arm; two counter-rotating arc cages turn inside it; a
+// 48/49 vernier pair beats against itself; the class emblem holds the centre. No two layers share a
+// radius band, so nothing z-fights and the eye reads depth from the ordering alone.
+//
+// CLASS IS SHAPE FIRST, TINT SECOND. hostile/friendly/cargo are three different emblems, so the
+// marker is legible in greyscale, under any colour-vision, and to a player who never looks at the
+// HUD bracket. Tint reinforces; it never carries the information alone. The class reuses
+// `targetBracketShape`, so the world sigil and the DOM lock bracket cannot disagree.
+//
+// ACCESSIBILITY. `motionReduce` pins every phase to zero and completes the assembly instantly: the
+// fully-arranged instrument is strictly MORE information than the animated one, so reduced motion
+// loses nothing but movement. `flashReduce` drops hot-core radiance and the travelling acquire
+// ring while leaving every figure at full strength. Nothing here dims as an animation channel
+// (VFX standard B17): arrival and departure are structural — the layers draw themselves outward
+// from the centre and retract inward again.
+
+import * as THREE from 'three';
+
+import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+// Pure, DOM-free, Three-free policy. The render layer borrowing it is deliberate: the three-way
+// classification already has one owner, and a second copy in src/render is how the HUD bracket and
+// the world marker slowly start telling the player different stories.
+import { resolveTargetContourEntity } from './targetContour.js';
+import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
+
+
+export const SELECTION_SIGIL_RENDER_ORDER = 18;
+export const SELECTION_SIGIL_LIFT = 0.5;
+
+/**
+ * Radius fit. The instrument is authored in normalized plane units and scaled to the body, so the
+ * fit is a fixed multiple rather than slope+bias: that keeps the whole layout scale-invariant,
+ * which is why one shader serves a cargo pod and a capital hull. The flat multiple is also what
+ * the shader's uHull contract assumes — the marked hull's edge always lands at the same fraction of
+ * the instrument, so the socket rim is always exactly on the silhouette.
+ */
+export const SIGIL_RADIUS_SCALE = 3.0;
+export const SIGIL_RADIUS_MIN = 6;
+export const SIGIL_RADIUS_MAX = 170;
+
+/** Departure is a structural reverse of the arrival order, not a dissolve. */
+export const SIGIL_RETRACT_SECONDS = 0.34;
+
+export const SIGIL_CLASS = Object.freeze({
+  HOSTILE: 'hostile',
+  FRIENDLY: 'friendly',
+  CARGO: 'cargo',
+});
+
+const CLASS_CODE = Object.freeze({ hostile: 0, friendly: 1, cargo: 2 });
+
+const PALETTE = Object.freeze({
+  // hostile = red; friendly = the game's own focus (blue: a lesson or objective pointing at it);
+  // cargo = any other object (gray).
+  hostile: Object.freeze({ primary: 0xff2a3d, secondary: 0xff9a80 }),
+  friendly: Object.freeze({ primary: 0x3d8bff, secondary: 0xb0d4ff }),
+  cargo: Object.freeze({ primary: 0xaab3c0, secondary: 0xe9eef5 }),
+});
+
+// A hitch must not teleport the instrument through its own assembly.
+const MAX_STEP_SECONDS = 0.1;
+const TINT_TAU_SECONDS = 0.09;
+// The vernier pointer's mechanism: hold at the mark, snap past it, rock back, hold again.
+const VERNIER_DETENTS = 24;
+const VERNIER_HOLD_SECONDS = 0.40;
+const VERNIER_MOVE_SECONDS = 0.22;
+
+const _primaryTo = new THREE.Color();
+const _secondaryTo = new THREE.Color();
+
+/**
+ * Classify a subject for the sigil. Shares the HUD's shape policy verbatim.
+ * @returns {string} one of SIGIL_CLASS.
+ */
+export function classifySelectionSubject(entity, hostile, focus = false) {
+  if (!entity) return SIGIL_CLASS.CARGO;
+  if (focus) return SIGIL_CLASS.FRIENDLY;
+  return hostile ? SIGIL_CLASS.HOSTILE : SIGIL_CLASS.CARGO;
+}
+
+/** Object circles are smaller than a hostile's: one graduated ring at about 0.8x. */
+export const SIGIL_OBJECT_SCALE = 0.8;
+/** How far the upper rune layer floats above the deck layer, in world units (the parallax). */
+export const SIGIL_UPPER_LIFT = 2.4;
+
+/**
+ * The subject rule is INF-045's, unchanged: the live SELECTION wins, and the engaged gun target
+ * only subjects when there is no live selection, so the guns never fire at a ship with no mark
+ * anywhere. `targetContour.js` owns that rule; this adds the class the emblem and palette need.
+ * An active swarm fight returns null — see swarmWithholdsSelectionSigil.
+ *
+ * @returns {{id, x, z, radius, klass}|null} world-space subject, or null when unmarked.
+ */
+export function resolveSelectionSigil(state) {
+  const subject = resolveTargetContourEntity(state);
+  if (!subject || !subject.pos) return null;
+  const player = (state && state.player) || null;
+  return {
+    id: subject.id,
+    x: subject.pos.x,
+    z: subject.pos.z,
+    radius: Math.max(2, Number(subject.radius) || 6),
+    klass: classifySelectionSubject(subject, isHostileToPlayer(subject, player && player.team, state)),
+  };
+}
+
+export function sigilRadius(entityRadius, scale = SIGIL_RADIUS_SCALE) {
+  const raw = Number(entityRadius);
+  const base = Number.isFinite(raw) && raw > 0 ? raw : 6;
+  const mul = Number.isFinite(scale) && scale > 0 ? scale : SIGIL_RADIUS_SCALE;
+  return Math.min(SIGIL_RADIUS_MAX, Math.max(SIGIL_RADIUS_MIN, base * mul));
+}
+
+const SIGIL_VERT = /* glsl */`
+varying vec2 vP;
+void main() {
+  vP = position.xz;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+// Summoning circle. One analytic SDF figure per layer: the BASE layer lies on the deck (pool, rim,
+// graduated tick band, hexagram, vertex nodes), the UPPER layer floats a few units above it (a rune
+// ring that counter-rotates, and an inner triangle), so the eye gets parallax from two heights
+// under the tilted chase camera. Short light posts rise from the hexagon vertices (a third mesh).
+// Class is shape first: hostile = hexagram + runes + posts (red); object = ONE graduated ring,
+// slow, 0.8x (gray); focus = rings + rotating brackets, no hexagram (blue, the game's own pointing).
+// `uPhase` carries every angle pre-multiplied by motion, so reduced motion is one uniform at zero.
+const SIGIL_FRAG = /* glsl */`
+precision highp float;
+varying vec2 vP;
+
+uniform vec3  uPrimary;
+uniform vec3  uSecondary;
+uniform float uKlass;   // 0 hostile, 1 focus (blue), 2 object (gray)
+uniform float uPhase;
+uniform float uStepped; // unused (kept so older callers' uniform writes stay valid)
+uniform float uAge;
+uniform float uInstant;
+uniform float uRetract;
+uniform float uFlash;
+uniform float uHull;
+uniform float uGain;
+uniform float uLayer;   // 0 deck, 1 upper
+
+const float TAU = 6.28318530718;
+const float PI = 3.14159265359;
+float gpx;
+
+float gPixel(vec2 p) { return max(length(dFdx(p)), length(dFdy(p))) * 0.75 + 1e-6; }
+float stroke(float d, float w) { return 1.0 - smoothstep(max(w - gpx, 0.0), w + gpx, d); }
+float hash(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
+vec2 rot(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
+
+// Distance to the outline of a regular n-gon of circumradius R.
+float polyOutline(vec2 p, float n, float R) {
+  float seg = TAU / n;
+  float k = floor(atan(p.y, p.x) / seg + 0.5) * seg;
+  vec2 q = rot(p, -k);
+  float ap = R * cos(seg * 0.5);
+  float half_ = R * sin(seg * 0.5);
+  return length(vec2(q.x - ap, max(abs(q.y) - half_, 0.0)));
+}
+
+void main() {
+  gpx = gPixel(vP);
+  float r = length(vP);
+  if (r > 0.995) discard;
+  float ang = atan(vP.y, vP.x);
+  float klass = uKlass;
+  bool hostile = klass < 0.5;
+  bool focus = klass > 0.5 && klass < 1.5;
+  bool object = klass > 1.5;
+
+  // Arrival draws outward from the centre; retraction runs it back in. Reduced motion is instant.
+  float e = uInstant > 0.5 ? 1.0 : clamp(uAge / 0.30, 0.0, 1.0);
+  float front = (1.0 - pow(1.0 - e, 2.4)) * 1.02 * uRetract;
+  float shown = 1.0 - smoothstep(front - 0.05, front, r);
+  if (shown <= 0.001) discard;
+
+  vec3 L = vec3(0.0);
+  float ph = uPhase;
+
+  if (uLayer < 0.5) {
+    // pool + crisp rim
+    float pool = (0.05 + 0.10 * smoothstep(0.45, 0.97, r)) * (1.0 - smoothstep(0.965, 0.985, r));
+    L += uPrimary * pool;
+    L += uPrimary * stroke(abs(r - 0.965), 0.011) * 1.15;
+    if (object) {
+      // one graduated ring, slow
+      L += uSecondary * stroke(abs(r - 0.86), 0.010) * 0.95;
+      float t = fract((ang + ph * 0.18) / TAU * 48.0);
+      float tick = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.14, 0.24, t));
+      L += uPrimary * tick * smoothstep(0.88, 0.89, r) * (1.0 - smoothstep(0.945, 0.95, r)) * 0.9;
+    } else {
+      L += uPrimary * stroke(abs(r - 0.885), 0.006) * 0.75;
+      float t = fract((ang + ph * 0.35) / TAU * 72.0);
+      float tick = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.12, 0.2, t));
+      float longTick = step(fract((ang + ph * 0.35) / TAU * 12.0), 0.04);
+      float band = smoothstep(0.905, 0.915, r) * (1.0 - smoothstep(0.945 + 0.012 * longTick, 0.955, r));
+      L += uPrimary * tick * band * 0.9;
+      if (hostile) {
+        // hexagram, counter-rotating against the tick band
+        vec2 q = rot(vP, -ph * 0.5);
+        float d1 = polyOutline(q, 3.0, 0.80);
+        float d2 = polyOutline(rot(q, PI / 3.0), 3.0, 0.80);
+        L += uPrimary * stroke(min(d1, d2), 0.0075) * 1.1;
+        // vertex nodes
+        for (int i = 0; i < 6; i++) {
+          vec2 v = rot(vec2(0.80, 0.0), float(i) * PI / 3.0 - ph * 0.5 + PI * 0.5);
+          L += uSecondary * (1.0 - smoothstep(0.024 - gpx, 0.024 + gpx, length(vP - v))) * 1.5;
+        }
+        L += uPrimary * stroke(abs(r - 0.46), 0.006) * 0.7;
+      } else {
+        // focus: rotating brackets
+        float seg = fract((ang - ph * 0.6) / TAU * 4.0);
+        float arc = step(seg, 0.22) * stroke(abs(r - 0.74), 0.014);
+        L += uSecondary * arc * 1.2;
+        L += uPrimary * stroke(abs(r - 0.5), 0.006) * 0.8;
+      }
+    }
+  } else {
+    if (object) discard;
+    // rune ring, counter-rotating, with an inner triangle
+    float cells = 20.0;
+    float a = (ang - ph * 0.8) / TAU * cells;
+    float idx = floor(a);
+    float u = fract(a);
+    float v = (r - 0.585) / 0.155;
+    float runes = 0.0;
+    if (v > 0.0 && v < 1.0) {
+      float hx = hash(idx + 1.0);
+      float bar0 = (1.0 - smoothstep(0.07, 0.10, abs(u - (0.2 + hx * 0.6))))
+        * step(0.08, v) * step(v, 0.42 + hash(idx + 2.0) * 0.5);
+      float bar1 = (1.0 - smoothstep(0.07, 0.10, abs(v - (0.22 + hash(idx + 3.0) * 0.56))))
+        * step(0.12, u) * step(u, 0.32 + hash(idx + 4.0) * 0.55);
+      float dotg = 1.0 - smoothstep(0.08, 0.11, length(vec2(u, v) - vec2(hash(idx + 5.0), hash(idx + 6.0))));
+      runes = max(max(bar0, bar1), dotg * step(0.5, hash(idx + 7.0)));
+      runes *= step(0.15, hash(idx + 8.0)); // a few empty cells so it reads as script, not a gear
+    }
+    L += uSecondary * runes * 1.35;
+    L += uPrimary * (stroke(abs(r - 0.585), 0.005) + stroke(abs(r - 0.74), 0.005)) * 0.8;
+    if (hostile) {
+      vec2 q = rot(vP, ph * 1.1);
+      L += uPrimary * stroke(polyOutline(q, 3.0, 0.40), 0.007) * 0.95;
+    } else {
+      L += uPrimary * stroke(abs(r - 0.30), 0.006) * 0.8;
+    }
+  }
+
+  // Acquire flash: a travelling ring on arrival (off under reduced motion; softer under flashReduce).
+  if (uInstant < 0.5 && uAge < 0.55 && uLayer < 0.5) {
+    float f = clamp(uAge / 0.46, 0.0, 1.0);
+    float rr = mix(0.10, 1.01, 1.0 - pow(1.0 - f, 2.4));
+    L += uPrimary * stroke(abs(r - rr), 0.014) * sin(PI * f) * 1.0 * uFlash;
+  }
+
+  gl_FragColor = vec4(L * shown * uGain, 1.0);
+}
+`;
+
+const POST_VERT = /* glsl */`
+varying float vH;
+void main() {
+  vH = position.y;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+// Short light posts rising from the hexagon vertices: hot at the base, fading to nothing at the tip.
+const POST_FRAG = /* glsl */`
+precision highp float;
+varying float vH;
+uniform vec3 uPrimary;
+uniform vec3 uSecondary;
+uniform float uAge;
+uniform float uInstant;
+uniform float uRetract;
+uniform float uGain;
+void main() {
+  float e = uInstant > 0.5 ? 1.0 : clamp((uAge - 0.12) / 0.26, 0.0, 1.0);
+  float h = clamp(vH, 0.0, 1.0);
+  float a = pow(1.0 - h, 1.6) * e * uRetract;
+  vec3 c = mix(uPrimary, uSecondary, pow(1.0 - h, 3.0));
+  gl_FragColor = vec4(c * a * 1.6 * uGain, 1.0);
+}
+`;
+
+export class SelectionSigil {
+  constructor(scene = null) {
+    const geometry = new THREE.PlaneGeometry(2, 2, 1, 1);
+    geometry.rotateX(-Math.PI / 2);
+    const material = new THREE.ShaderMaterial({
+      name: 'sf-selection-sigil',
+      uniforms: {
+        uPrimary: { value: new THREE.Color(PALETTE.friendly.primary) },
+        uSecondary: { value: new THREE.Color(PALETTE.friendly.secondary) },
+        uKlass: { value: CLASS_CODE.friendly },
+        uPhase: { value: 0 },
+        uStepped: { value: 0 },
+        uAge: { value: 1 },
+        uInstant: { value: 0 },
+        uRetract: { value: 1 },
+        uFlash: { value: 1 },
+        uHull: { value: 1 / SIGIL_RADIUS_SCALE },
+        // The selected body is the combat subject. Keep the instrument below the
+        // radiance of a weapon contact so chips, shield hits and attached tools
+        // remain readable inside it at the gameplay camera.
+        uGain: { value: 1.0 },
+      },
+      vertexShader: SIGIL_VERT,
+      fragmentShader: SIGIL_FRAG,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      // rtScene is linear HDR and a raw ShaderMaterial never receives three's tonemapping chunk,
+      // so this program writes linear radiance deliberately: the rails sit near 1.0 and the hot
+      // figures run past 2.0, which is what the selective bright-pass feeds on. Nothing is clamped
+      // flat, and nothing is authored as a flat bright sticker either.
+      toneMapped: false,
+    });
+    // A planar additive surface cannot contribute from a back-face pass. See planarAdditivePolicy.
+    material.forceSinglePass = true;
+
+    const mesh = new THREE.Mesh(geometry, material);
+    // Upper layer: the same plane lifted a little, sharing every uniform cell but its layer id, so the
+    // rune ring parallaxes against the deck under the tilted camera. One extra draw, no extra state.
+    const upperMaterial = material.clone();
+    upperMaterial.uniforms = { ...material.uniforms, uLayer: { value: 1 } };
+    upperMaterial.forceSinglePass = true;
+    const upper = new THREE.Mesh(geometry, upperMaterial);
+    upper.name = 'sf-selection-sigil-upper';
+    upper.position.y = SIGIL_UPPER_LIFT;
+    upper.frustumCulled = false;
+    upper.renderOrder = SELECTION_SIGIL_RENDER_ORDER + 1;
+    mesh.add(upper);
+    // Light posts at the six hexagon vertices (hostile only): two crossed quads each, y 0..1.
+    const postGeometry = new THREE.BufferGeometry();
+    {
+      const pos = [];
+      const idx = [];
+      const w = 0.02;
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3 + Math.PI / 2;
+        const cx = Math.cos(a) * 0.80; const cz = Math.sin(a) * 0.80;
+        for (let k = 0; k < 2; k++) {
+          const dx = k === 0 ? w : 0; const dz = k === 0 ? 0 : w;
+          const base = pos.length / 3;
+          pos.push(cx - dx, 0, cz - dz, cx + dx, 0, cz + dz, cx + dx, 1, cz + dz, cx - dx, 1, cz - dz);
+          idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
+      }
+      postGeometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      postGeometry.setIndex(idx);
+    }
+    const postMaterial = new THREE.ShaderMaterial({
+      name: 'sf-selection-sigil-posts',
+      uniforms: {
+        uPrimary: material.uniforms.uPrimary, uSecondary: material.uniforms.uSecondary,
+        uAge: material.uniforms.uAge, uInstant: material.uniforms.uInstant,
+        uRetract: material.uniforms.uRetract, uGain: material.uniforms.uGain,
+      },
+      vertexShader: POST_VERT, fragmentShader: POST_FRAG,
+      transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, toneMapped: false,
+    });
+    postMaterial.forceSinglePass = true;
+    const posts = new THREE.Mesh(postGeometry, postMaterial);
+    posts.name = 'sf-selection-sigil-posts';
+    posts.frustumCulled = false;
+    posts.renderOrder = SELECTION_SIGIL_RENDER_ORDER + 2;
+    posts.visible = false;
+    mesh.add(posts);
+    this._posts = posts;
+    this._upper = upper;
+    mesh.name = 'sf-selection-sigil';
+    mesh.userData.presentationRole = 'target-instrument';
+    // A selection must answer immediately; prepare this live material before flight handoff.
+    mesh.userData.spacefaceOpeningImmediateFirstUse = true;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = SELECTION_SIGIL_RENDER_ORDER;
+    mesh.visible = false;
+    if (scene && typeof scene.add === 'function') scene.add(mesh);
+
+    this.mesh = mesh;
+    this._u = material.uniforms;
+    this._x = 0;
+    this._z = 0;
+    this._radius = 0;
+    this._id = null;
+    this._klass = SIGIL_CLASS.FRIENDLY;
+    this._tintTarget = null;
+    this._tintSettled = false;
+    this._clock = 0;
+    // Reduced motion freezes the clock itself rather than only the arrival: uPhase is the only
+    // driver of the rotating cages and the travelling index arm, so advancing it would keep the
+    // instrument moving under a preference that asked it not to.
+    this._motionReduce = false;
+    this._age = 0;
+    this._retract = 1;
+    this._vernierHold = 0;
+    this._vernierMove = 1;
+    this._vernierIndex = 0;
+    this._accessibilityId = '';
+    this._disposed = false;
+  }
+
+  _applyAccessibility(settings) {
+    const profile = resolveVfxAccessibilityProfile(settings);
+    if (profile.id === this._accessibilityId) return;
+    this._accessibilityId = profile.id;
+    const reducedMotion = profile.id === 'reduced-motion' || profile.id === 'reduced-motion-and-flash';
+    this._u.uInstant.value = reducedMotion ? 1 : 0;
+    this._motionReduce = reducedMotion;
+    // flashOpacityScale is the shared authored answer for "this much less radiance". Identity —
+    // every figure, every graduation, the whole emblem — is untouched by it.
+    this._u.uFlash.value = profile.flashOpacityScale;
+  }
+
+  _tint(klass, dt) {
+    const palette = PALETTE[klass] || PALETTE[SIGIL_CLASS.FRIENDLY];
+    this._u.uKlass.value = CLASS_CODE[klass] != null ? CLASS_CODE[klass] : CLASS_CODE.friendly;
+    // The authored class is true the moment it is handed over; only the PALETTE eases. Diagnostics
+    // and the emblem branch must never lag a frame behind what the player is actually locked on.
+    this._klass = klass;
+    if (this._tintTarget === klass && this._tintSettled) return;
+    _primaryTo.set(palette.primary);
+    _secondaryTo.set(palette.secondary);
+    this._tintTarget = klass;
+    if (dt <= 0) {
+      this._u.uPrimary.value.copy(_primaryTo);
+      this._u.uSecondary.value.copy(_secondaryTo);
+      this._tintSettled = true;
+      return;
+    }
+    // Exponential ease ONTO the palette, with k derived from dt so the move takes the same wall
+    // time at 30 fps and 144 fps. Interpolating from a one-time snapshot instead is the trap: with
+    // a fixed from, a fixed to and a fixed k, lerp returns one constant intermediate colour every
+    // frame and the tint stalls one step from the target forever.
+    const k = 1 - Math.exp(-dt / TINT_TAU_SECONDS);
+    this._u.uPrimary.value.lerp(_primaryTo, k);
+    this._u.uSecondary.value.lerp(_secondaryTo, k);
+    this._tintSettled = Math.max(
+      Math.abs(this._u.uPrimary.value.r - _primaryTo.r),
+      Math.abs(this._u.uSecondary.value.g - _secondaryTo.g),
+    ) < 1 / 255;
+  }
+
+  // The vernier pointer's mechanism. It holds at a mark, snaps one detent past it with a mechanical
+  // overshoot, rocks back, and holds again — the instrument has a moving part, not only rotors.
+  _stepVernier(dt) {
+    const detent = (Math.PI * 2) / VERNIER_DETENTS;
+    if (this._u.uInstant.value > 0.5) {
+      this._u.uStepped.value = this._vernierIndex * detent;
+      return;
+    }
+    this._vernierHold += dt;
+    if (this._vernierHold >= VERNIER_HOLD_SECONDS) {
+      this._vernierHold -= VERNIER_HOLD_SECONDS;
+      this._vernierIndex = (this._vernierIndex + 1) % VERNIER_DETENTS;
+      this._vernierMove = 0;
+    }
+    if (this._vernierMove < 1) {
+      this._vernierMove = Math.min(1, this._vernierMove + dt / VERNIER_MOVE_SECONDS);
+      const x = this._vernierMove - 1;
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      const eased = 1 + c3 * x * x * x + c1 * x * x;
+      this._u.uStepped.value = (this._vernierIndex - 1) * detent + eased * detent;
+    }
+  }
+
+
+  /**
+   * Track a subject. Called every frame it exists, so it also advances the instrument's clock.
+   * @param {{id:*, radius:number, klass:string}} subject resolved by resolveSelectionSigil.
+   * @param {number} x local-frame X (the caller keeps its own rebase scratch).
+   * @param {number} z local-frame Z.
+   * @param {number} dt presentation-frame seconds.
+   * @param {object|null} settings game settings, for the shared accessibility profile.
+   * @returns {boolean} false when the mark is refused (bad fix, or disposed).
+   */
+  setSubject(subject, x, z, dt = 0, settings = null) {
+    if (this._disposed || !this.mesh) return false;
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+    const step = Math.min(Math.max(Number(dt) || 0, 0), MAX_STEP_SECONDS);
+    const klass = subject && (subject.klass === SIGIL_CLASS.HOSTILE || subject.klass === SIGIL_CLASS.CARGO)
+      ? subject.klass
+      : SIGIL_CLASS.FRIENDLY;
+
+    this._applyAccessibility(settings);
+    // A new subject re-runs the whole arrival. The instrument is born on the new body rather than
+    // sliding across the sector, so a retarget reads as a fresh acquisition, not a teleport.
+    if (!subject || subject.id !== this._id) {
+      this._age = 0;
+      this._vernierHold = 0;
+      this._vernierMove = 1;
+    }
+    this._retract = 1;
+    if (!this._motionReduce) this._clock += step;
+    this._age += step;
+
+    const fit = SIGIL_RADIUS_SCALE * (klass === SIGIL_CLASS.CARGO ? SIGIL_OBJECT_SCALE : 1);
+    const radius = sigilRadius(subject && subject.radius, fit);
+    this._id = subject ? subject.id : null;
+    this._x = x;
+    this._z = z;
+    this._radius = radius;
+    this.mesh.position.set(x, SELECTION_SIGIL_LIFT, z);
+    this.mesh.scale.set(radius, 1, radius);
+    this._u.uHull.value = 1 / SIGIL_RADIUS_SCALE;
+    this._u.uGain.value = 1.0;
+    this._tint(klass, step);
+
+    this._u.uPhase.value = this._clock * 0.62;
+    this._u.uAge.value = this._age;
+    this._u.uRetract.value = 1;
+    this._stepVernier(step);
+    this._syncPosts(radius, klass === SIGIL_CLASS.HOSTILE);
+    this.mesh.visible = true;
+    return true;
+  }
+
+  _syncPosts(radius, show) {
+    const posts = this._posts;
+    if (!posts) return;
+    posts.visible = show;
+    // The hexagon turns with the deck layer (shader: -phase * 0.5); a Y rotation of +a is a plane rotation of -a.
+    posts.rotation.y = this._u.uPhase.value * 0.5;
+    posts.scale.y = Math.min(10, Math.max(2.4, radius * 0.14));
+  }
+
+  /**
+   * Begin (or continue) folding the instrument away. Structural, not a dissolve: each layer's
+   * front runs back inward in the reverse of its arrival, then the mesh is hidden outright.
+   */
+  clear(dt = 0, settings = null) {
+    if (this._disposed || !this.mesh || !this.mesh.visible) return;
+    this._applyAccessibility(settings);
+    const step = Math.min(Math.max(Number(dt) || 0, 0), MAX_STEP_SECONDS);
+    // Reduced motion reaches every state instantly. A fold nothing can see is just a delayed
+    // disappearance, so the mark goes now.
+    if (this._u.uInstant.value > 0.5 || step <= 0) {
+      this._retract = 1;
+      this._id = null;
+      this._age = 0;
+      this.mesh.visible = false;
+      return;
+    }
+    this._retract -= step / SIGIL_RETRACT_SECONDS;
+    if (this._retract <= 0) {
+      this._retract = 1;
+      this._id = null;
+      this._age = 0;
+      this.mesh.visible = false;
+      return;
+    }
+    if (!this._motionReduce) this._clock += step;
+    this._u.uPhase.value = this._clock * 0.62;
+    this._u.uAge.value = this._age;
+    this._u.uRetract.value = this._retract;
+    this._stepVernier(step);
+    this._syncPosts(this._radius, this._klass === SIGIL_CLASS.HOSTILE);
+  }
+
+  /** World rebase: the local frame moved under the marker; keep it on the same body. */
+  reproject(dx, dz) {
+    if (this._disposed || !this.mesh) return;
+    if (!dx && !dz) return;
+    this._x += dx;
+    this._z += dz;
+    this.mesh.position.x = this._x;
+    this.mesh.position.z = this._z;
+  }
+
+  inspect() {
+    return {
+      schema: 'spaceface.selection-sigil.v1',
+      visible: !!(this.mesh && this.mesh.visible),
+      renderOrder: this.mesh ? this.mesh.renderOrder : null,
+      klass: this._klass,
+      radius: this._radius,
+      x: this._x,
+      z: this._z,
+    };
+  }
+
+  dispose() {
+    if (this._disposed) return;
+    this._disposed = true;
+    if (this.mesh) {
+      this.mesh.removeFromParent();
+      if (this.mesh.geometry) this.mesh.geometry.dispose();
+      if (this.mesh.material) this.mesh.material.dispose();
+      if (this._upper && this._upper.material) this._upper.material.dispose();
+      if (this._posts) { this._posts.geometry.dispose(); this._posts.material.dispose(); }
+      this.mesh = null;
+    }
+    this._u = null;
+  }
+}

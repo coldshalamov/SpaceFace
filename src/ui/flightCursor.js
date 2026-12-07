@@ -20,7 +20,8 @@ export function nativeFlightCursorCss({ lamp, hot, outline }) {
     + `<circle cx="50" cy="50" r="3" fill="${escape(hot)}"/></svg>`;
   return `body.sf-flight-pointer, body.sf-flight-pointer * {
     cursor: url("data:image/svg+xml,${encodeURIComponent(svg)}") 24 24, crosshair !important;
-  }`;
+  }
+  body.sf-flight-pointer.sf-flight-pointer-world, body.sf-flight-pointer.sf-flight-pointer-world * { cursor: none !important; }`;
 }
 
 export function installNativeFlightCursor(doc) {

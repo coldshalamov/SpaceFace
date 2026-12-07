@@ -1098,7 +1098,7 @@ export const ui = {
       if (hitTickTimeout) clearTimeout(hitTickTimeout);
       flightPointer.destroy();
       nativeCursor.destroy();
-      document.body.classList.remove('sf-flight-cursor', 'sf-flight-pointer');
+      document.body.classList.remove('sf-flight-cursor', 'sf-flight-pointer', 'sf-flight-pointer-world');
       reticle.remove();
       this._syncFlightCursor = null;
       this._destroyFlightCursor = null;
@@ -1150,6 +1150,7 @@ export const ui = {
     let lastReticleY = NaN;
     let lastFlightPathPoints = '';
     let lastReticleDisplay = null;
+    let lastWorldPointer = false;
     let lastReticleMode = null;
     let lastCursorMode = null;
     let lastFlightPathDisplay = null;
@@ -1216,6 +1217,14 @@ export const ui = {
         lastCursorMode = cursorMode;
         document.body.classList.toggle('sf-flight-pointer', cursorMode === 'mouse');
         document.body.classList.toggle('sf-flight-cursor', cursorMode === 'stick');
+      }
+      // The world pointer (render/targetReticle.js) is the cursor while it draws: the platform
+      // image goes away only once it reports itself live, so a stalled renderer never leaves the
+      // player with no pointer at all.
+      const worldPointer = cursorMode === 'mouse' && !!(st && st.render && st.render.worldPointerLive);
+      if (worldPointer !== lastWorldPointer) {
+        lastWorldPointer = worldPointer;
+        document.body.classList.toggle('sf-flight-pointer-world', worldPointer);
       }
       const nextReticleDisplay = targetCursorVisible ? 'block' : 'none';
       if (lastReticleDisplay !== nextReticleDisplay) {

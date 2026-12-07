@@ -1,0 +1,494 @@
+// The pointer: ONE world-space object that is the mouse cursor in flight and, on a lock, becomes the
+// selection circle (owner, sel.targeting S4). Read-only: it draws what the sim selected
+// (`state.player.targetId`) and what the input layer reports about the leash
+// (`state.render.pointerLeash`), and never writes sim state.
+//
+//   free     a small energy crosshair of GPU particles at the pointer, white-cyan, with a short comet
+//            tail while it moves. It replaces the platform cursor (the OS image is hidden while this
+//            draws; `state.render.worldPointerLive` tells the UI layer so).
+//   sweep    on a new lock the core flies to the target (~150 ms, ease-out), the crosshair arms
+//            gathering into it.
+//   locked   the core sits at the target and the selection sigil assembles outward under the hull:
+//            hostile red (counter-rotating glyph layers, light posts), object gray (0.8x, one graduated
+//            ring), game focus blue. The core leans off the centre along the leash offset with a
+//            stretched tail back to the centre; the colour never changes while the leash holds.
+//   leave    when the lock drops (break, clear, death) the sigil folds, the core turns neutral and
+//            returns to the live pointer, carrying the direction it was dragged.
+//
+// During telekinesis near-freeze the sim ticks about twice a wall second, so a Tab is predicted here
+// with the sim's own chooser (`selectNext`) and drawn at once; the sim confirms on its next tick.
+//
+// One Points draw. Every buffer is built once; nothing allocates per frame.
+
+import * as THREE from 'three';
+import * as timeEffects from '../core/timeEffects.js';
+import { SelectionSigil, SIGIL_CLASS, resolveSelectionSigil, sigilRadius } from './selectionSigil.js';
+import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
+
+/**
+ * The leash (owner: "it has to drag a bit in the direction of the movement but not break loose ...
+ * unless it's moved off its base a lot"). The INPUT layer owns the spring and the break edge; this one
+ * table is the shared set of numbers so a played tuning call is one edit. The input layer writes
+ * `state.render.pointerLeash = { x, y, max }` each frame while a lock is shown: the offset of the
+ * pointer from the lock point in screen pixels (y down) and the break distance in pixels.
+ */
+export const POINTER_LEASH = Object.freeze({
+  breakPx: 170,
+  breakShortSideFrac: 0.16,
+  springHalfLifeS: 0.35,
+  /** How far the core may lean, in sigil radii, at the end of the leash. */
+  leanMaxRadii: 0.8,
+  /** Presentation smoothing of the reported offset (seconds). */
+  followTauS: 0.04,
+});
+
+/** The distance at which the input layer breaks the lock. */
+export function leashBreakPx(viewW, viewH) {
+  return Math.max(POINTER_LEASH.breakPx, Math.min(viewW, viewH) * POINTER_LEASH.breakShortSideFrac);
+}
+
+export const RETICLE = Object.freeze({
+  sweepS: 0.15,
+  burstS: 0.3,
+  leaveTauS: 0.07,
+  leaveColorS: 0.2,
+  /** How long a predicted Tab holds before the sim's answer is trusted again. */
+  predictHoldS: 1.5,
+  y: 3,
+  renderOrder: 46,
+});
+
+const N_CORE = 1;
+const ARMS = 4;
+const ARM_STEPS = 3;
+const N_ARM = ARMS * ARM_STEPS;
+const N_TRAIL = 6;
+const N_TAIL = 14;
+const N_BURST = 48;
+const I_CORE = 0;
+const I_ARM = N_CORE;
+const I_TRAIL = I_ARM + N_ARM;
+const I_TAIL = I_TRAIL + N_TRAIL;
+const I_BURST = I_TAIL + N_TAIL;
+export const RETICLE_PARTICLES = I_BURST + N_BURST;
+
+const ARM_PX = [11, 16.5, 22];
+const CORE_PX = 7.5;
+const ARM_SIZE_PX = 3.6;
+const NEUTRAL = new THREE.Color(0.72, 0.95, 1.0);
+const TAU = Math.PI * 2;
+/** Particle sizes above are in nominal px; the soft falloff of a point sprite needs about this much to read. */
+const SIZE_SCALE = 2.6;
+
+const POINT_VERT = /* glsl */`
+attribute float aAlpha;
+attribute float aSize;
+attribute vec3 aTint;
+uniform float uDpr;
+varying float vAlpha;
+varying vec3 vTint;
+varying float vHot;
+void main() {
+  vAlpha = aAlpha;
+  vTint = aTint;
+  vHot = aSize > 14.0 ? 1.0 : 0.0;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = aSize * uDpr;
+}
+`;
+
+const POINT_FRAG = /* glsl */`
+precision highp float;
+varying float vAlpha;
+varying vec3 vTint;
+varying float vHot;
+void main() {
+  vec2 q = gl_PointCoord - 0.5;
+  float d = length(q) * 2.0;
+  if (d > 1.0 || vAlpha <= 0.002) discard;
+  float halo = exp(-d * d * 2.4);
+  float core = exp(-d * d * 14.0);
+  vec3 c = vTint * halo + vec3(1.0) * core * (0.55 + 0.45 * vHot);
+  gl_FragColor = vec4(c * vAlpha, 1.0);
+}
+`;
+
+function easeOut(t) { const u = 1 - Math.min(1, Math.max(0, t)); return 1 - u * u * u; }
+
+export function createTargetReticle({
+  scene = null,
+  eventTarget = (typeof window !== 'undefined' ? window : null),
+  raycast = null,        // helpers.raycastToPlane(ndc, out) -> { x, z } global world, or falsy
+  selectNext = null,     // src/combat/targetSelect.js selectNext, to predict Tab during slow time
+  pacing = (st) => timeEffects.easedPacingScale(st), // the eased pace: below 0.5 the sim answers a Tab too slowly to wait for
+  resolve = resolveSelectionSigil, // who is selected: (state) => {id, x, z, radius, klass} | null
+} = {}) {
+  const sigil = new SelectionSigil(scene);
+
+  // ---- the one Points draw ----
+  const positions = new Float32Array(RETICLE_PARTICLES * 3);
+  const tints = new Float32Array(RETICLE_PARTICLES * 3);
+  const alphas = new Float32Array(RETICLE_PARTICLES);
+  const sizes = new Float32Array(RETICLE_PARTICLES);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('aTint', new THREE.BufferAttribute(tints, 3).setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1).setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1).setUsage(THREE.DynamicDrawUsage));
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+  const material = new THREE.ShaderMaterial({
+    name: 'sf-target-reticle',
+    uniforms: { uDpr: { value: 1 } },
+    vertexShader: POINT_VERT,
+    fragmentShader: POINT_FRAG,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+  const points = new THREE.Points(geometry, material);
+  points.frustumCulled = false;
+  points.renderOrder = RETICLE.renderOrder;
+  points.visible = false;
+  points.name = 'sf-target-reticle';
+  const group = new THREE.Group();
+  group.name = 'sf-target-reticle-group';
+  group.add(points);
+  if (scene && scene.add) scene.add(group);
+
+  // ---- main-thread pointer (the sim's aimWorld lags at near-freeze) ----
+  const screen = { x: 0, y: 0, has: false };
+  const ndc = { x: 0, y: 0 };
+  const hit = { x: 0, z: 0 };
+  const hit2 = { x: 0, z: 0 };
+  const cursor = { x: 0, z: 0, ok: false, wpp: 0.5 };
+  const pl = { x: 0, z: 0 };       // pointer, local frame
+  const tl = { x: 0, z: 0 };       // target, local frame
+  const subject = { id: null, x: 0, z: 0, radius: 6, klass: SIGIL_CLASS.CARGO };
+  let tabPending = 0;
+  let stateRef = null;
+  function onMove(e) {
+    if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) { screen.x = e.clientX; screen.y = e.clientY; screen.has = true; }
+  }
+  function onKey(e) {
+    if (e.code !== 'Tab' && e.key !== 'Tab') return;
+    if (e.repeat) return;
+    tabPending = e.shiftKey ? -1 : 1;
+  }
+  function onLeave() { screen.has = false; }
+  const events = [['mousemove', onMove], ['mousedown', onMove], ['keydown', onKey], ['blur', onLeave]];
+  if (eventTarget && eventTarget.addEventListener) {
+    for (const [type, fn] of events) eventTarget.addEventListener(type, fn, { passive: true, capture: true });
+  }
+
+  function updateCursor() {
+    cursor.ok = false;
+    if (!raycast || !screen.has || typeof window === 'undefined' || !(window.innerWidth > 0) || !(window.innerHeight > 0)) return;
+    // The same cursor-to-ndc rule the sim lane uses (core/simLaneMain.js raycastCursor).
+    const st = stateRef;
+    const mouse = st && st.settings && st.settings.controls && st.settings.controls.mouse;
+    const sens = mouse && Number.isFinite(mouse.sensitivity) && mouse.sensitivity > 0 ? mouse.sensitivity : 1;
+    ndc.x = (screen.x / window.innerWidth * 2 - 1) * sens;
+    ndc.y = (1 - screen.y / window.innerHeight * 2) * sens * (mouse && mouse.invertY ? -1 : 1);
+    const h = raycast(ndc, hit);
+    if (!h || !Number.isFinite(h.x) || !Number.isFinite(h.z)) return;
+    cursor.x = h.x; cursor.z = h.z; cursor.ok = true;
+    // World units per screen pixel at the pointer: one more ground hit a pixel to the right.
+    ndc.x += 2 / window.innerWidth;
+    const h2 = raycast(ndc, hit2);
+    if (h2 && Number.isFinite(h2.x) && Number.isFinite(h2.z)) {
+      const w = Math.hypot(h2.x - cursor.x, h2.z - cursor.z);
+      if (w > 1e-4) cursor.wpp += (w - cursor.wpp) * 0.5;
+    }
+  }
+
+  // ---- state machine ----
+  let mode = 'free';           // free | sweep | locked
+  let lockId = null;
+  let lockKlass = SIGIL_CLASS.HOSTILE;
+  let lockRadius = 6;
+  let sweepT = 1;
+  let startX = 0; let startZ = 0;
+  let cx = 0; let cz = 0;      // the core, local frame
+  let px = 0; let pz = 0;      // previous core, for the comet tail
+  let offX = 0; let offZ = 0;  // free-mode offset from the pointer, decaying
+  let leanX = 0; let leanZ = 0;
+  let burstT = 9;
+  let colorMix = 1;            // 1 = lock colour, 0 = neutral (leaving)
+  let leaveT = 9;
+  let clock = 0;
+  let sigilOn = false;
+  let hasPos = false;
+  let predId = null;
+  let predKind = 'hostile';
+  let predCycle = null;
+  let predUntil = 0;
+  const lockPrimary = new THREE.Color();
+  const lockSecondary = new THREE.Color();
+  const tint = new THREE.Color();
+  const tint2 = new THREE.Color();
+  let live = false;
+
+  function setLockColors(klass) {
+    // The sigil owns the palette; read it back from its uniforms after the first setSubject, and
+    // use the same hexes here so the particles and the circle are one colour.
+    if (klass === SIGIL_CLASS.HOSTILE) { lockPrimary.setHex(0xff2a3d); lockSecondary.setHex(0xff9a80); }
+    else if (klass === SIGIL_CLASS.FRIENDLY) { lockPrimary.setHex(0x3d8bff); lockSecondary.setHex(0xb0d4ff); }
+    else { lockPrimary.setHex(0xaab3c0); lockSecondary.setHex(0xe9eef5); }
+  }
+  setLockColors(lockKlass);
+
+  function put(i, x, z, a, s, c) {
+    const k = i * 3;
+    positions[k] = x; positions[k + 1] = RETICLE.y; positions[k + 2] = z;
+    tints[k] = c.r; tints[k + 1] = c.g; tints[k + 2] = c.b;
+    alphas[i] = a; sizes[i] = s * SIZE_SCALE;
+  }
+  function hideRange(from, n) { for (let i = from; i < from + n; i++) alphas[i] = 0; }
+
+  function resolveSubject(st, localize) {
+    // A predicted Tab is drawn at once while the sim catches up.
+    let ent = null;
+    let klass = null;
+    const player = st && st.player;
+    if (predId != null) {
+      if (player && player.targetId === predId) predId = null;
+      else if (clock >= predUntil) { predId = null; predCycle = null; }
+      else {
+        ent = resolveWorldPresentationEntity(st, predId);
+        if (!ent || ent.alive === false || !ent.pos) { predId = null; ent = null; }
+        else klass = predKind === 'object' ? SIGIL_CLASS.CARGO : SIGIL_CLASS.HOSTILE;
+      }
+    }
+    if (ent) {
+      subject.id = ent.id; subject.radius = Math.max(2, Number(ent.radius) || 6); subject.klass = klass;
+      localize(ent.pos.x, ent.pos.z, tl);
+      subject.x = tl.x; subject.z = tl.z;
+      return subject;
+    }
+    const s = resolve(st);
+    if (!s) return null;
+    // The game's own pointing (a lesson or objective) names a focus target; everything else is the
+    // selection the player made.
+    subject.id = s.id; subject.radius = s.radius;
+    subject.klass = player && player.targetKind === 'focus' ? SIGIL_CLASS.FRIENDLY : s.klass;
+    localize(s.x, s.z, tl);
+    subject.x = tl.x; subject.z = tl.z;
+    return subject;
+  }
+
+  function predictTab(st) {
+    const dir = tabPending; tabPending = 0;
+    if (!selectNext || !dir || !st || !st.player) return;
+    // Only during near-freeze: at normal pace the sim answers within a tick.
+    const pace = pacing(st);
+    if (!(pace < 0.5)) return;
+    if (!cursor.ok) return;
+    const kind = dir < 0 ? 'object' : 'hostile';
+    try {
+      const cycle = predId != null && predCycle ? predCycle : (st.player.selectCycle || null);
+      const r = selectNext(st, kind, cursor, cycle);
+      if (r && r.id != null) { predId = r.id; predKind = r.kind || kind; predCycle = r.cycle || null; predUntil = clock + RETICLE.predictHoldS; }
+    } catch (_) { /* a prediction is a courtesy: the sim's answer still lands */ }
+  }
+
+  function hide() {
+    if (points.visible) points.visible = false;
+    if (sigilOn) { sigil.clear(0, null); sigilOn = false; }
+    mode = 'free'; lockId = null; hasPos = false; colorMix = 1; offX = offZ = 0; leanX = leanZ = 0;
+  }
+
+  function update(state, localize, opts = null, dt = 1 / 60) {
+    stateRef = state;
+    const reduced = !!(opts && opts.reduced);
+    const step = Math.min(Math.max(Number(dt) || 0, 0), 0.1);
+    const flightOn = typeof document !== 'undefined' && document.body
+      && document.body.classList.contains('sf-flight-pointer');
+    const render = state && state.render;
+    if (!flightOn || !state || !state.player) {
+      if (live || points.visible || sigilOn) hide();
+      live = false;
+      if (render && render.worldPointerLive) render.worldPointerLive = false;
+      return false;
+    }
+    clock += step;
+    updateCursor();
+    if (cursor.ok) localize(cursor.x, cursor.z, pl);
+
+    if (tabPending) predictTab(state);
+    const sub = resolveSubject(state, localize);
+
+    if (sub && sub.id !== lockId) {
+      // A new lock: the core sweeps from wherever it is to the new target.
+      startX = hasPos ? cx : (cursor.ok ? pl.x : sub.x);
+      startZ = hasPos ? cz : (cursor.ok ? pl.z : sub.z);
+      sweepT = reduced ? 1 : 0;
+      mode = reduced ? 'locked' : 'sweep';
+      lockId = sub.id; lockKlass = sub.klass; lockRadius = sub.radius;
+      setLockColors(lockKlass);
+      colorMix = 1; burstT = reduced ? 9 : 0;
+      offX = offZ = 0;
+      if (sigilOn) { sigil.clear(0.016, state.settings); }
+    } else if (!sub && lockId != null) {
+      // The lock dropped: fly back to the pointer from where the core was, carrying its lean.
+      lockId = null; mode = 'free';
+      offX = cx - (cursor.ok ? pl.x : cx);
+      offZ = cz - (cursor.ok ? pl.z : cz);
+      leaveT = 0;
+    }
+
+    // ---- the core ----
+    const wpp = cursor.wpp;
+    if (mode === 'free') {
+      const tx = cursor.ok ? pl.x : cx;
+      const tz = cursor.ok ? pl.z : cz;
+      if (leaveT < 9) {
+        leaveT += step;
+        const k = reduced ? 0 : Math.exp(-step / RETICLE.leaveTauS);
+        offX *= k; offZ *= k;
+        colorMix = Math.max(0, 1 - leaveT / RETICLE.leaveColorS);
+        if (leaveT > 0.6) { offX = offZ = 0; leaveT = 9; colorMix = 0; }
+      } else colorMix = 0;
+      px = cx; pz = cz;
+      cx = tx + offX; cz = tz + offZ;
+      leanX = leanZ = 0;
+    } else {
+      // Leash lean: the reported offset (screen px, y down) read through a short follow.
+      const lp = render && render.pointerLeash;
+      let lx = 0; let lz = 0;
+      if (lp && Number.isFinite(lp.x) && Number.isFinite(lp.y)) { lx = lp.x * wpp; lz = lp.y * wpp; }
+      const cap = sigilRadius(lockRadius, lockKlass === SIGIL_CLASS.CARGO ? 2.4 : 3) * POINTER_LEASH.leanMaxRadii;
+      const m = Math.hypot(lx, lz);
+      if (m > cap && m > 1e-6) { lx *= cap / m; lz *= cap / m; }
+      const f = reduced ? 1 : 1 - Math.exp(-step / POINTER_LEASH.followTauS);
+      leanX += (lx - leanX) * f; leanZ += (lz - leanZ) * f;
+      px = cx; pz = cz;
+      if (mode === 'sweep') {
+        sweepT = Math.min(1, sweepT + step / RETICLE.sweepS);
+        const e = easeOut(sweepT);
+        cx = startX + (sub.x + leanX - startX) * e;
+        cz = startZ + (sub.z + leanZ - startZ) * e;
+        if (sweepT >= 1) { mode = 'locked'; burstT = 0; }
+      } else {
+        cx = sub.x + leanX; cz = sub.z + leanZ;
+      }
+    }
+    if (!hasPos) { px = cx; pz = cz; hasPos = true; }
+
+    // ---- the sigil ----
+    if (mode === 'locked') {
+      sigil.setSubject({ id: sub.id, radius: sub.radius, klass: sub.klass }, sub.x, sub.z, step, state.settings);
+      sigilOn = true;
+    } else if (sigilOn) {
+      sigil.clear(step, state.settings);
+      if (!sigil.mesh || !sigil.mesh.visible) sigilOn = false;
+    }
+
+    // ---- particles ----
+    draw(step, reduced, wpp, sub);
+    material.uniforms.uDpr.value = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+    for (const name of ['position', 'aTint', 'aAlpha', 'aSize']) geometry.attributes[name].needsUpdate = true;
+    const show = cursor.ok || mode !== 'free';
+    points.visible = show;
+    live = show && cursor.ok;
+    if (render) render.worldPointerLive = live;
+    return show;
+  }
+
+  function draw(step, reduced, wpp, sub) {
+    // The core colour: the lock colour while locked, neutral once it is leaving.
+    tint.copy(NEUTRAL).lerp(lockSecondary, colorMix);
+    tint2.copy(NEUTRAL).lerp(lockPrimary, colorMix);
+    const sweeping = mode === 'sweep';
+    const gather = mode === 'free' ? 1 : sweeping ? 1 - easeOut(sweepT) : 0;
+    put(I_CORE, cx, cz, 1, CORE_PX + (mode === 'locked' ? 1.5 : 0), tint);
+
+    // Crosshair arms: gather into the core while sweeping, gone while locked.
+    for (let a = 0; a < ARMS; a++) {
+      const ang = a * (TAU / ARMS);
+      const dx = Math.cos(ang); const dz = Math.sin(ang);
+      for (let s = 0; s < ARM_STEPS; s++) {
+        const i = I_ARM + a * ARM_STEPS + s;
+        const r = ARM_PX[s] * wpp * gather;
+        const tw = reduced ? 1 : 0.78 + 0.22 * Math.sin(clock * 7 + a * 1.7 + s * 2.1);
+        put(i, cx + dx * r, cz + dz * r, gather > 0.02 ? (0.95 - s * 0.18) * tw * Math.min(1, gather * 1.4) : 0, ARM_SIZE_PX - s * 0.5, tint2);
+      }
+    }
+
+    // Comet tail behind the core while it moves (free and sweep).
+    const vx = cx - px; const vz = cz - pz;
+    const sp = Math.hypot(vx, vz);
+    const moving = !reduced && mode !== 'locked' && sp > 0.4 * wpp;
+    for (let t = 0; t < N_TRAIL; t++) {
+      const i = I_TRAIL + t;
+      if (!moving) { alphas[i] = 0; continue; }
+      const k = (t + 1) / (N_TRAIL + 1);
+      const len = Math.min(sp * 5, 70 * wpp);
+      put(i, cx - (vx / sp) * len * k, cz - (vz / sp) * len * k, 0.8 * (1 - k), 3.2 * (1 - k * 0.6), tint2);
+    }
+
+    // Leash tail: a stretched run of motes from the sigil centre to the leaning core.
+    const lean = Math.hypot(leanX, leanZ);
+    const leashOn = mode === 'locked' && sub && lean > 0.35 * wpp;
+    for (let t = 0; t < N_TAIL; t++) {
+      const i = I_TAIL + t;
+      if (!leashOn) { alphas[i] = 0; continue; }
+      const k = t / N_TAIL;
+      // The spring sags slightly: motes bow sideways in proportion to the stretch, a little more at the middle.
+      const bow = Math.sin(k * Math.PI) * Math.min(0.12, lean * 0.0015);
+      const nx = -leanZ / lean; const nz = leanX / lean;
+      put(i, sub.x + leanX * k + nx * bow * lean, sub.z + leanZ * k + nz * bow * lean,
+        (0.4 + 0.6 * k) * Math.min(1, lean / (6 * wpp + 1e-6)), 3 + 3 * k, tint2);
+    }
+
+    // Assembly burst: motes run out from the centre to the rim as the circle draws itself.
+    const burstOn = mode === 'locked' && burstT < RETICLE.burstS && sub;
+    if (burstOn) burstT += step;
+    for (let b = 0; b < N_BURST; b++) {
+      const i = I_BURST + b;
+      if (!burstOn || burstT >= RETICLE.burstS) { alphas[i] = 0; continue; }
+      const u = burstT / RETICLE.burstS;
+      const rim = sigilRadius(sub.radius, lockKlass === SIGIL_CLASS.CARGO ? 2.4 : 3) * 0.92;
+      const ang = b * 2.399963 + (b & 1 ? 0.5 : 0);
+      const r = rim * easeOut(u) * (0.55 + 0.45 * ((b * 37) % 11) / 10);
+      put(i, sub.x + Math.cos(ang) * r, sub.z + Math.sin(ang) * r, (1 - u) * 0.9, 3 * (1 - 0.5 * u), tint2);
+    }
+  }
+
+  return {
+    group,
+    sigil,
+    update,
+    /** World rebase: the local frame moved under everything this owns. */
+    reproject(dx, dz) {
+      if (!dx && !dz) return;
+      cx += dx; cz += dz; px += dx; pz += dz; startX += dx; startZ += dz;
+      sigil.reproject(dx, dz);
+    },
+    dispose() {
+      if (eventTarget && eventTarget.removeEventListener) {
+        for (const [type, fn] of events) eventTarget.removeEventListener(type, fn, { capture: true });
+      }
+      group.removeFromParent();
+      geometry.dispose();
+      material.dispose();
+      sigil.dispose();
+    },
+    _debug: {
+      get mode() { return mode; },
+      get lockId() { return lockId; },
+      get predicted() { return predId; },
+      get core() { return { x: cx, z: cz }; },
+      get lean() { return { x: leanX, z: leanZ }; },
+      get colorMix() { return colorMix; },
+      points,
+      alphas,
+      sizes,
+      positions,
+      screen,
+      pressTab(shift = false) { tabPending = shift ? -1 : 1; },
+    },
+  };
+}
