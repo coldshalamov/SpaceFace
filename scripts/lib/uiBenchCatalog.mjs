@@ -76,6 +76,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // ...and the same line with its shot BLOCKED (a rock or a hostile shield panel on the line): the pip is
   // struck through and the tag says so. Composition only; the query is tested in gun-line-denial.
   { id: 'flight-line-blocked', screen: 'flight', backdrop: 'world' },
+  // A locked fighter on screen with the sim's lead drawn ahead of it: the pip, the radar mark and the lock circle agree.
+  { id: 'flight-lead-pip', screen: 'flight', backdrop: 'world' },
   // Packet 02 contact marks: living hulls too small to read by silhouette wear one mark in the
   // radar's IFF shapes (triangle hostile, diamond friendly, square neutral worker); debris none.
   { id: 'flight-contacts', screen: 'flight', backdrop: 'world' },

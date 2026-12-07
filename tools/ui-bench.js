@@ -1470,7 +1470,7 @@ async function goto(rawId) {
       // flight. A flight shot must carry the same mark or it photographs an empty frame.
       document.body.dataset.gameMode = 'flight';
       if (id === 'crucibleHud') await mountCrucibleHud();
-      else await mountFlightHud({ lineTarget: rawId === 'flight-line-target' || rawId === 'flight-line-blocked', blockedLine: rawId === 'flight-line-blocked', contactMarks: rawId === 'flight-contacts' });
+      else await mountFlightHud({ lineTarget: rawId === 'flight-line-target' || rawId === 'flight-line-blocked', blockedLine: rawId === 'flight-line-blocked', leadPip: rawId === 'flight-lead-pip', contactMarks: rawId === 'flight-contacts' });
       if (id === 'mobileFlight') await mountMobileDeck(shot);
       current = id;
       currentScreen = null;
@@ -1950,6 +1950,20 @@ async function mountFlightHud(opts = {}) {
     // target's velocity times a flight time, so the pip, radar mark and red circle can be photographed together.
     const locked = state.entities.get(11);
     if (locked && locked.vel) state.player.aimLead = { targetId: 11, dx: locked.vel.x * 0.7, dz: locked.vel.z * 0.7, valid: true };
+  }
+  if (opts.leadPip) {
+    // A locked fighter on screen, ahead and to the right of the player, flying along its heading, with a
+    // stand-in for the sim's published lead (combat/aimPoint.js): the offset from the target runs ahead of it
+    // along that heading. The pip, the radar's lead mark and the lock circle can be seen agreeing.
+    const raider = state.entities.get(13);
+    if (raider) {
+      const heading = -0.5, speed = 70;
+      raider.pos = { x: 300, y: 0, z: -110 };
+      raider.rot = heading;
+      raider.vel = { x: Math.cos(heading) * speed, y: 0, z: Math.sin(heading) * speed };
+      state.player.targetId = 13;
+      state.player.aimLead = { targetId: 13, dx: Math.cos(heading) * 120, dz: Math.sin(heading) * 120, valid: true };
+    }
   }
   if (opts.contactMarks) {
     // Packet 02: living contacts too small on screen to read by silhouette get one mark in the
