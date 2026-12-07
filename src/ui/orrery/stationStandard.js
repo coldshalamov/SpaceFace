@@ -784,8 +784,6 @@ ${P} .sx-mkt .sx-mkt-filter { display:inline-flex !important; align-items:center
   text-transform:uppercase !important; color:rgb(${BONE} / .88) !important; cursor:pointer; }
 ${P} .sx-mkt .sx-mkt-filter::before, ${P} .sx-mkt .sx-mkt-filter::after { content:none !important; display:none !important; }
 ${P} .sx-mkt .sx-mkt-filter:is(:hover, :focus-visible) { border-color:rgb(158 220 233 / .68) !important; background:rgb(28 48 64 / .95) !important; color:#fff !important; outline:none !important; }
-/* inset: the filter words wrap to a last row at the strip's clipping edge, where an outside ring is cut off */
-${P} .sx-mkt .sx-mkt-filter:focus-visible { outline:2px solid rgb(${AMBER}) !important; outline-offset:-2px !important; }
 ${P} .sx-mkt .sx-mkt-filter:is([aria-pressed="true"], [aria-selected="true"], [aria-current], .is-active, .is-on, .is-selected, .on) {
   border-color:rgb(230 202 143 / .82) !important;
   background:linear-gradient(180deg, rgb(224 181 94 / .26) 0%, rgb(224 181 94 / .10) 100%) !important;

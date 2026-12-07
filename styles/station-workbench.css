@@ -131,6 +131,6 @@ html:root body #screens#screens > .sx-berth .sx-ct__hang[data-ext-end="0"] {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent);
 }
 
-/* The filter words wrap to a second row: keep the rows 12 px apart so a focused word's ring never lands
-   on the selected word above it (the walker read the neighbour's amber edge as a 1.0:1 ring). */
-html:root body #screens#screens > .sx-berth :has(> .sx-mkt-filter) { row-gap: 12px !important; }
+/* The filter words wrap to a second row: the list itself (the li parent of each word) keeps the rows
+   12 px apart, the words' ring is set inside the word in stationFlatLayouts.js. */
+html:root body #screens#screens > .sx-berth ul.sx-mkt-browser__filters { display: flex !important; flex-wrap: wrap !important; row-gap: 12px !important; }
