@@ -572,7 +572,10 @@ export function configureCspSafeKtx2Loader(ktx2, options = {}) {
       return worker;
     });
   }
-  const idleTrimMs = Number.isFinite(options.idleTrimMs) ? options.idleTrimMs : 15_000;
+  // The pre-warmed workers live for the session. An idle trim would retire them during a menu
+  // dwell and make the next texture decode pay start-up on a presented frame, which is the stall
+  // this pre-warm exists to remove. Hosts that explicitly want the old trim pass idleTrimMs.
+  const idleTrimMs = Number.isFinite(options.idleTrimMs) ? options.idleTrimMs : 0;
   const setIdleTimer = options.setTimer || setTimeout;
   const clearIdleTimer = options.clearTimer || clearTimeout;
   let idleTrimTimer = null;
