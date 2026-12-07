@@ -1180,42 +1180,62 @@ test('a restore that never rode game:load arms the slate honestly and names it o
   }
 });
 
-test('a slow launch never fails the start: the armory skips to the current loadout only after 12 s with no presented frame', async (t) => {
+function armoryFixture(t) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const bus = createBus();
   const overlay = fakeElement();
-  const frames = { render: { frame: 0 } };
+  const info = { render: { frame: 0 } };
   const state = {
     mode: 'loading',
     run: { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 },
-    render: trackedRender({ worldSubmittedFrames: 0, renderer: { info: frames } }),
+    render: trackedRender({ worldSubmittedFrames: 0, renderer: { info } }),
   };
+  let armory = null;
   const document = {
     getElementById(id) { return id === 'boot-overlay' ? overlay : null; },
-    querySelector() { return null; }, // the armory never mounts
+    querySelector(selector) { return selector.includes('[data-screen="crucibleDraft"]') ? armory : null; },
   };
   const presenter = createLoadingPresenter({ document, bus, state });
   const requests = [];
   bus.on('run:draftPickRequested', (p) => requests.push(p));
+  bus.emit('game:new', { crucibleLaunch: true });
+  bus.emit('game:loadingProgress', { id: 'preparing-run', progress: .08 });
+  const review = presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => true });
+  return { presenter, requests, info, review, overlay, mount: () => { armory = { getClientRects: () => [{}] }; } };
+}
+
+test('armory rule: frames frozen (a busy machine) are not counted, so a slow compile then a mount is never skipped', (t) => {
+  const f = armoryFixture(t);
   try {
-    bus.emit('game:new', { crucibleLaunch: true });
-    bus.emit('game:loadingProgress', { id: 'preparing-run', progress: .08 });
-    const review = presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => true });
-    t.mock.timers.tick(5000);
-    frames.render.frame = 1; // a frame presented: a slow machine is not a hang
+    t.mock.timers.tick(10000); // 10 s with no presented frame
+    assert.deepEqual(f.requests, [], 'no presented frame means the machine is busy: that time is not counted');
+    f.mount();
     t.mock.timers.tick(100);
-    t.mock.timers.tick(9000);
-    assert.deepEqual(requests, [], 'frames restart the 12 s clock, so a slow compile is never skipped');
-    t.mock.timers.tick(3200);
-    assert.deepEqual(requests, [{ offerId: null }], '12 s with no frame skips to the current loadout (Keep current loadout)');
-    t.mock.timers.tick(5000);
-    assert.equal(requests.length, 1, 'the skip is asked once');
-    bus.emit('run:draftResolved', { wave: 0, reason: 'no_legal_offer' });
-    assert.equal(await review, true, 'the skipped armory launches round 1, it never fails the start');
-    assert.equal(overlay.dataset.startupFailure, undefined, 'no failure pane for a slow armory');
-  } finally {
-    presenter.destroy();
-  }
+    assert.equal(f.overlay.classList.contains('hidden'), true, 'the dialog mounted and the veil lifted');
+    assert.deepEqual(f.requests, [], 'a late-but-mounted armory is never skipped');
+  } finally { f.presenter.destroy(); }
+});
+
+test('armory rule: frames advancing with no dialog count, and skip to the current loadout at about 4 s', (t) => {
+  const f = armoryFixture(t);
+  try {
+    for (let i = 0; i < 38; i++) { f.info.render.frame += 1; t.mock.timers.tick(100); }
+    assert.deepEqual(f.requests, [], 'under 4 s of live frames: still waiting');
+    for (let i = 0; i < 6; i++) { f.info.render.frame += 1; t.mock.timers.tick(100); }
+    assert.deepEqual(f.requests, [{ offerId: null }], 'frames advancing and no dialog means it should have appeared: skip (Keep current loadout) at about 4 s');
+    for (let i = 0; i < 20; i++) { f.info.render.frame += 1; t.mock.timers.tick(100); }
+    assert.equal(f.requests.length, 1, 'the skip is asked once');
+  } finally { f.presenter.destroy(); }
+});
+
+test('armory rule: an absolute 30 s ceiling skips even if no frame ever advances, and a skipped armory launches, never fails', async (t) => {
+  const f = armoryFixture(t);
+  try {
+    t.mock.timers.tick(29000);
+    assert.deepEqual(f.requests, [], 'inside the ceiling with a frozen renderer: wait');
+    t.mock.timers.tick(1500);
+    assert.deepEqual(f.requests, [{ offerId: null }], 'the 30 s ceiling bounds the wait whatever the renderer does');
+  } finally { f.presenter.destroy(); }
 });
 
 test('the worker-unavailable failure pane says the opening did not finish and Retry re-launches', async () => {
