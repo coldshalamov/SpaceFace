@@ -575,7 +575,7 @@ function missionPurposeText(m) {
   if (registryContactReadout(m)) return 'Check the named vessel’s registry and choose how to resolve the writ.';
   if (!m) return 'Complete the contract and secure its payout.';
   // Paperwork deep-read: authorization / admin field / full contract body (B0 mass story).
-  if (m.description && String(m.description).includes('MASS ON ACCEPT')) {
+  if (m.description && String(m.description).includes('REF 44-C')) {
     return String(m.description).trim();
   }
   if (m.authorization) {
@@ -588,7 +588,12 @@ function missionPurposeText(m) {
   }
   const authored = m.why || m.motive || m.brief || m.description || m.instruction || m.summary
     || (m.params && (m.params.why || m.params.reason || m.params.authorization));
-  if (authored) return String(authored).trim();
+  // A job's rules text (cause.details, e.g. the shortage-at-the-gate rules) sits under its body as plain text.
+  if (authored) {
+    const rules = m.cause && typeof m.cause.details === 'string' ? m.cause.details.trim() : '';
+    return rules ? `${String(authored).trim()}
+${rules}` : String(authored).trim();
+  }
   switch (m.type) {
     case 'cargo_delivery': return 'Protect chain of custody and complete the contracted handoff.';
     case 'bulk_trade': return 'Fill destination demand before the route or price window closes.';
