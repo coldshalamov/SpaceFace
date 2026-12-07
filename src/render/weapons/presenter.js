@@ -34,7 +34,7 @@ import {
   resolveWeaponRecipe,
 } from './recipes.js';
 import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE } from '../../data/fields.js';
-import { worldSizeForPixels } from './pixelFloor.js';
+import { boltPixelFloor, boltWorldWidth, worldSizeForPixels } from './pixelFloor.js';
 import { readOwnedExceptionalSpeed } from '../velocityLanguage.js';
 import { combatPaceBoltStreakScale } from '../combatPacePresentation.js';
 import { noteWorldLayer, worldNowFor } from '../worldFrame.js';
@@ -801,11 +801,12 @@ export class WeaponVfxPresenter {
       bolt.prevX = tailLocal.x; bolt.prevY = y; bolt.prevZ = tailLocal.z;
       bolt.ax = ax; bolt.ay = 0; bolt.az = az;
       bolt.length = motor ? recipe.flight.dashLength * lodScale * paceStreakScale : 0;
-      bolt.width = recipe.flight.width; bolt.intensity = recipe.flight.intensity;
+      const playerBolt = !motor && entity.ownerId === (this.state && this.state.playerId);
+      bolt.width = boltWorldWidth(recipe.flight.width, playerBolt); bolt.intensity = recipe.flight.intensity;
       bolt.variant = recipe.flight.boltVariant;
       bolt.coreR = cr; bolt.coreG = cg; bolt.coreB = cb;
       bolt.sheathR = _color.r; bolt.sheathG = _color.g; bolt.sheathB = _color.b;
-      bolt.minPixels = recipe.flight.pixelFloor;
+      bolt.minPixels = boltPixelFloor(recipe.flight.pixelFloor, playerBolt);
       if (motor) {
         // No smear for a powered nozzle: put the fixed hot end at the actual missile rear.
         const rear = Math.max(.35, finiteOr(entity.radius, .7));
