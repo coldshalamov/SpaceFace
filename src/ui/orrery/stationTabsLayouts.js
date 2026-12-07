@@ -117,7 +117,10 @@ ${T} .sx-job__meta { font-size: 12px !important; color:rgb(${BONE} / .6) !import
 ${T} .sx-job__track { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:3px 8px !important; font-size: 12px !important; letter-spacing:.06em !important;
   color:rgb(${BONE} / .8) !important; }
 ${T} .sx-job__track::after { display:none !important; }
-${T} .sx-job__track::before { all:unset !important; content:"●  " !important; font-size: 12px; vertical-align:2px; color:rgb(248 244 234) !important; }
+/* the dot marks a pressed (tracked) button only: an untracked 'Track' keeps the glyph's box at
+   transparent ink, so the word holds its left inset and never jumps when the button toggles */
+${T} .sx-job__track::before { all:unset !important; content:"●  " !important; font-size: 12px; vertical-align:2px; color:transparent !important; }
+${T} .sx-job__track[aria-pressed="true"]::before { color:rgb(248 244 234) !important; }
 ${T} .sx-job__track:is(:hover, :focus-visible) { color:var(--dp-hand, #f2b950) !important; outline:none !important; }
 ${T} .sx-ct__none { color:rgb(${BONE} / .6) !important; font-size:12.5px !important; }
 /* the dossier: no panel; the reading in the left column, the route orrery standing beside it */

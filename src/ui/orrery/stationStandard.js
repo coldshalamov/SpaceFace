@@ -1872,7 +1872,11 @@ ${PA}[data-operation="concourse"] .sxb-ops {
    wrapped line. The kind of job now sits on its own quiet line above the job's own words, and
    the pay stands at the right. */
 ${PA} .sx-ct__rows .sx-ct-row .sx-ct-row__title > .sx-ct-row__type {
-  display:flex !important; width:max-content; margin:0 0 2px !important;
+  /* the badge word is never cut: when kind and badge don't share one line, the badge drops whole to
+     its own line under the kind ('Mining quota' / 'RECOMMENDED') — never an ellipsis, never a smaller
+     font than the kind. The cell clamps the line (the rows scroller clips at its right edge), so the
+     line wraps instead of painting past the edge. Same rule for FEATURED. */
+  display:flex !important; width:max-content; max-width:100%; flex-wrap:wrap; margin:0 0 2px !important;
   font-size:12px !important; letter-spacing:.08em !important; opacity:.7 !important;
 }
 ${PA} .sx-ct__rows .sx-ct-row .sx-ct-row__title { white-space:normal !important; }
