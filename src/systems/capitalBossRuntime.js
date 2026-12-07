@@ -26,7 +26,7 @@ import { spawnCapitalBossWing } from '../missions/capitalBossSpawn.js';
 import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { makeEnemySpawnSpec } from './combat.js';
 import { missions } from './missions.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { swarmLevel } from '../data/swarmMode.js';
 import { WAVE_30_SYSTEM_EVENT } from '../data/survivalActs.js';
 import { SURVIVAL_COHORT_TAG, levelForWave } from './waveMaterialization.js';
@@ -36,8 +36,6 @@ import { SWARM_MAW_OFFCUT, SWARM_MAW_OFFCUT_KEEP_KEY, SWARM_MAW_OFFCUT_TAG } fro
 import { initBossArmorPlates, accumulateBossPlateTear } from '../combat/bossArmorPlates.js';
 import { KILN_FIGHT_LINES } from '../data/swarmJuice.js';
 import { isSwarmIronMawFight } from '../combat/capitalBossGeometry.js';
-
-const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 
 /**
  * FB-024 — swarm champion fights carry the `swarm:` prefix on their fight id; the record

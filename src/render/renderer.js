@@ -493,7 +493,7 @@ import {
   swarmCombatShieldRadius,
   updateEntityShieldBubblePresentation,
 } from './weapons/shieldBubblePresentation.js';
-import { SECTOR_PALETTE_CLASSES, SECTORS } from '../data/sectors.js';
+import { SECTOR_PALETTE_CLASSES, SECTOR_BY_ID } from '../data/sectors.js';
 import { syncMarrowCone, disposeMarrowCone } from './marrowCone.js';
 import { HeroRig } from './heroRig.js';
 import { NocturneRuntime } from './nocturne/runtime.js';
@@ -1327,7 +1327,6 @@ function describeOpeningInstancedPbrLeaves(scene, plan) {
 }
 
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
-const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 
 /** The sector record an arena-enter event paints from: the worker mirror when present,
  * otherwise the authored catalog. `world.sectors` is a throttled leaf, so an arena switch

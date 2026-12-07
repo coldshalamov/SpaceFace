@@ -139,11 +139,6 @@ const ALLOWED_PRIVATE_COPIES = new Map([
   ['data/discoveryPresentation.js', 'filtered subset (food)'],
   // The shared builder itself.
   ['data/rowIndex.js', 'the builder'],
-  // Whole-sector-row indexes left with a builder mid-edit on 2026-12-07 (FH1 pack-sector-index
-  // moved every free reader onto sectors.js's shared SECTOR_BY_ID). Remove when their owners land.
-  ['render/renderer.js', 'left, file busy — remove when the owner lands'],
-  ['systems/capitalBossRuntime.js', 'left, file busy — remove when the owner lands'],
-  ['systems/world.js', 'left, file busy — remove when the owner lands'],
 ]);
 
 function listJsFiles(dir) {
