@@ -213,6 +213,11 @@ const CARD_CSS = `
 @media (max-width: 760px) {
   #sf-teach-lane { top: auto; bottom: max(262px, 31vh); left: calc(12px + var(--sf-safe-inset-x, 0px)); }
 }
+/* Short landscape phone: the card sits in the upper-left safe band, under the LV badge and the flyby tag, so it never
+   covers the speed dial, the Hull / Shield / Heat readout or the powers row at the bottom left. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #sf-teach-lane { top: 112px; bottom: auto; left: calc(var(--sf-hud-edge, 20px) + var(--sf-safe-inset-x, 0px)); }
+}
 @media (prefers-reduced-motion: reduce) {
   .sf-teach--out { transition: none; transform: none; }
 }
