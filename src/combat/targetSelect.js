@@ -1,0 +1,286 @@
+// One selection (sel.targeting S2). Tab picks a hostile, Shift-Tab picks an object, and the guns,
+// the powers, the Line and the pointer all read that one choice (combat/aimPoint.js).
+//
+// `selectNext` is PURE: it reads the state and returns the next pick plus the cycle record to keep,
+// so the main thread can call it to predict the answer while the sim confirms on its next tick.
+// Deterministic: sim time, distances and ids only. No rng, no wall clock.
+//
+// `tickSelection` is the sim side. It runs inside the autoTargetAssist system right after input,
+// consumes `state.input.selectEdges` ({ kind: 'tab' | 'shiftTab' | 'break' | 'clear', x, z }), keeps
+// `state.player.targetId` / `targetKind` / `selectCycle`, and walks to the next hostile when the
+// locked hostile dies (objects never auto-advance). The old automatic acquisition is gone: a lock
+// exists because the pilot pressed Tab, or because a stick-aim mode (G, an idle pad stick) needs a
+// body to follow and asks for the nearest hostile.
+import { isHostileToPlayer, SCANNER_CONTACT_RANGE } from '../systems/scannerReadModel.js';
+import { presentationAllowsTargetLock } from '../core/presentationAdmission.js';
+import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
+import { isPirateDisengaged } from '../systems/pirateDisengage.js';
+import { bindSelection, concealedFromPlayer } from './targetIdentity.js';
+import { MASSIVE_ANCHOR_MIN_MASS } from './masslineTargetScoring.js';
+import { targetAssistScale } from './autoTargetMode.js';
+import { occupantGenerationOf } from '../core/entity.js';
+
+/** A Tab pressed within this many sim seconds of the last one walks the same frozen list. */
+export const SELECT_CYCLE_WINDOW_S = 2;
+/** Stick-aim modes (G, an idle pad stick) ask for a body to follow this often (sim seconds). */
+export const SELECT_STICK_REFRESH_S = 0.12;
+
+const OBJECT_TYPES = new Set(['asteroid', 'wreck', 'pickup', 'payload']);
+
+function playerOf(state) {
+  return state && state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
+}
+
+function finite(v, fallback = 0) {
+  return Number.isFinite(v) ? v : fallback;
+}
+
+function inRange(player, e) {
+  const dx = e.pos.x - player.pos.x;
+  const dz = e.pos.z - player.pos.z;
+  return dx * dx + dz * dz <= SCANNER_CONTACT_RANGE * SCANNER_CONTACT_RANGE;
+}
+
+/** A ship or drone the pilot may lock as an enemy right now. */
+export function isSelectableHostile(state, player, e) {
+  if (!player || !player.pos || !e || e === player || e.alive === false || !e.pos) return false;
+  if (e.type !== 'ship' && e.type !== 'drone') return false;
+  if (!verbAcceptsType('target', e.type)) return false;
+  if (!isHostileToPlayer(e, player.team, state)) return false;
+  if (!presentationAllowsTargetLock(e, state)) return false;
+  if (isPirateDisengaged(e)) return false;
+  if (concealedFromPlayer(state, e)) return false;
+  return inRange(player, e);
+}
+
+/** A free rock, wreck, pickup or cargo body the Line could throw. Never a landmark, station or gate. */
+export function isSelectableObject(state, player, e) {
+  if (!player || !player.pos || !e || e === player || e.alive === false || !e.pos) return false;
+  if (!OBJECT_TYPES.has(e.type)) return false;
+  if (e.data && (e.data.masslineTetherable === false || e.data.role === 'world_site_component'
+    || e.data.role === 'world_site_collision')) return false;
+  if (e.flags && e.flags.masslineTetherable === false) return false;
+  if (e.physicsBody === false) return false;
+  if (e.type === 'asteroid') {
+    const mass = Number(e.mass);
+    if (!(mass > 0) || mass >= MASSIVE_ANCHOR_MIN_MASS) return false;
+  }
+  if (!presentationAllowsTargetLock(e, state)) return false;
+  return inRange(player, e);
+}
+
+function legal(state, kind, player, e) {
+  return kind === 'object' ? isSelectableObject(state, player, e) : isSelectableHostile(state, player, e);
+}
+
+function bodyDistance(player, e) {
+  return Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+}
+
+function entityRows(state) {
+  if (Array.isArray(state.entityList)) return state.entityList;
+  return state.entities && typeof state.entities.values === 'function' ? [...state.entities.values()] : [];
+}
+
+/** Legal bodies of one kind, ordered by distance from the ship then id. */
+export function collectSelectable(state, kind) {
+  const player = playerOf(state);
+  const rows = [];
+  if (!player || !player.pos) return rows;
+  const list = entityRows(state);
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (legal(state, kind, player, e)) rows.push({ e, d: bodyDistance(player, e) });
+  }
+  rows.sort(compareRows);
+  return rows;
+}
+
+function compareRows(a, b) {
+  if (a.d !== b.d) return a.d - b.d;
+  const ai = a.e.id;
+  const bi = b.e.id;
+  if (Number.isFinite(ai) && Number.isFinite(bi)) return ai - bi;
+  const as = String(ai);
+  const bs = String(bi);
+  return as < bs ? -1 : as > bs ? 1 : 0;
+}
+
+function simNow(state) {
+  return Number.isFinite(state && state.simTime) ? state.simTime : finite(state && state.tick) / 60;
+}
+
+/**
+ * The next selection. `kind` is 'hostile' or 'object'; `pointer` is the pointer's world point
+ * ({x, z}) or null; `cycle` is the record the last call returned (state.player.selectCycle).
+ * Returns { id, kind, cycle }: id is null when nothing is selectable (cycle is then null).
+ * The first press takes the body nearest the pointer (the ship when there is no pointer); presses
+ * within SELECT_CYCLE_WINDOW_S walk the list frozen at the first press, wrapping.
+ */
+export function selectNext(state, kind, pointer, cycle) {
+  const k = kind === 'object' ? 'object' : 'hostile';
+  const player = playerOf(state);
+  const now = simNow(state);
+  if (!player || !player.pos) return { id: null, kind: k, cycle: null };
+
+  if (cycle && cycle.kind === k && Array.isArray(cycle.ids) && cycle.ids.length && now <= cycle.until) {
+    const n = cycle.ids.length;
+    for (let step = 1; step <= n; step++) {
+      const index = (finite(cycle.index) + step) % n;
+      const e = state.entities.get(cycle.ids[index]);
+      if (legal(state, k, player, e)) {
+        return { id: e.id, kind: k, cycle: { kind: k, ids: cycle.ids, index, until: now + SELECT_CYCLE_WINDOW_S } };
+      }
+    }
+  }
+
+  const rows = collectSelectable(state, k);
+  if (!rows.length) return { id: null, kind: k, cycle: null };
+  const hasPointer = !!(pointer && Number.isFinite(pointer.x) && Number.isFinite(pointer.z));
+  const ax = hasPointer ? pointer.x : player.pos.x;
+  const az = hasPointer ? pointer.z : player.pos.z;
+  let best = 0;
+  let bestCost = Infinity;
+  for (let i = 0; i < rows.length; i++) {
+    const e = rows[i].e;
+    const cost = Math.max(0, Math.hypot(e.pos.x - ax, e.pos.z - az) - Math.max(0, finite(e.radius)));
+    if (cost < bestCost) { bestCost = cost; best = i; }
+  }
+  const ids = rows.map((row) => row.e.id);
+  return { id: ids[best], kind: k, cycle: { kind: k, ids, index: best, until: now + SELECT_CYCLE_WINDOW_S } };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sim side
+
+const memoByState = new WeakMap();
+
+function memoFor(state) {
+  let m = memoByState.get(state);
+  if (!m) { m = { id: null, gen: 0, kind: null, nextStickAt: 0 }; memoByState.set(state, m); }
+  return m;
+}
+
+function kindOfBody(state, player, e) {
+  if (!e) return null;
+  if ((e.type === 'ship' || e.type === 'drone') && isHostileToPlayer(e, player.team, state)) return 'hostile';
+  return 'object';
+}
+
+function writeSelection(state, memo, id, kind, cycle) {
+  const p = state.player;
+  if (state.ui && state.ui.componentSelection && state.ui.componentSelection.targetId !== id) {
+    state.ui.componentSelection = null;
+  }
+  p.targetId = id;
+  p.targetKind = id == null ? null : kind;
+  p.selectCycle = cycle || null;
+  if (state.ui && state.ui.objectSelection != null) state.ui.objectSelection = null;
+  bindSelection(state);
+  const e = id == null ? null : state.entities.get(id);
+  memo.id = id;
+  memo.gen = e ? finite(occupantGenerationOf(e)) : 0;
+  memo.kind = id == null ? null : kind;
+}
+
+function applyEdge(state, memo, player, edge) {
+  const inp = state.input;
+  const kind = edge && edge.kind;
+  if (kind === 'tab' || kind === 'shiftTab') {
+    const want = kind === 'tab' ? 'hostile' : 'object';
+    const pointer = Number.isFinite(edge.x) && Number.isFinite(edge.z) ? edge : null;
+    const cycle = state.player.selectCycle;
+    const pick = selectNext(state, want, pointer, cycle);
+    if (pick.id == null) {
+      // Nothing of that kind in reach: the lock stays as it is.
+      return;
+    }
+    writeSelection(state, memo, pick.id, pick.kind, pick.cycle);
+    if (inp) inp.targetAssistDisabled = false;
+  } else if (kind === 'break' || kind === 'clear') {
+    writeSelection(state, memo, null, null, null);
+    // A cleared lock stays cleared: the stick-aim refresh below honours this until the next Tab.
+    if (inp) {
+      inp.targetAssistDisabled = true;
+      if (inp.autoAim) inp.autoAim = null;
+    }
+  }
+}
+
+function bodyGone(state, memo) {
+  if (memo.id == null) return false;
+  const e = state.entities.get(memo.id);
+  if (!e || e.alive === false) return true;
+  const gen = occupantGenerationOf(e);
+  return memo.gen !== 0 && gen != null && finite(gen) !== memo.gen;
+}
+
+/**
+ * Per-tick selection upkeep. Call once per sim step, in flight, after input has published its edges.
+ */
+export function tickSelection(state) {
+  if (!state || !state.player || !state.entities) return;
+  const player = playerOf(state);
+  if (!player || !player.pos) return;
+  const memo = memoFor(state);
+  const inp = state.input;
+  const now = simNow(state);
+
+  const edges = inp && inp.selectEdges;
+  if (Array.isArray(edges) && edges.length) {
+    for (let i = 0; i < edges.length; i++) applyEdge(state, memo, player, edges[i]);
+  }
+
+  // An expired cycle is dropped so the next Tab starts fresh from the pointer.
+  const cycle = state.player.selectCycle;
+  if (cycle && !(now <= cycle.until)) state.player.selectCycle = null;
+
+  const id = state.player.targetId == null ? null : state.player.targetId;
+  if (id != null) {
+    const e = state.entities.get(id);
+    if (!e || e.alive === false) {
+      // The selected body died or was removed. A hostile hands the lock to the next nearest hostile;
+      // an object never does.
+      const wasHostile = (memo.id === id ? memo.kind : state.player.targetKind) === 'hostile';
+      writeSelection(state, memo, null, null, null);
+      if (wasHostile) advanceHostile(state, memo, player);
+      return;
+    }
+    if (memo.id !== id) {
+      // Someone else wrote the selection (a saved lock, onboarding, the fold writer): adopt it.
+      const kind = kindOfBody(state, player, e);
+      memo.id = id;
+      memo.gen = finite(occupantGenerationOf(e));
+      memo.kind = kind;
+    }
+    state.player.targetKind = memo.kind;
+    return;
+  }
+
+  // No selection now. If one was held and its body is gone, it was a kill or a removal.
+  if (memo.id != null) {
+    const gone = bodyGone(state, memo);
+    const wasHostile = memo.kind === 'hostile';
+    memo.id = null; memo.gen = 0; memo.kind = null;
+    if (state.player.targetKind != null) state.player.targetKind = null;
+    if (gone && wasHostile) { advanceHostile(state, memo, player); return; }
+  } else if (state.player.targetKind != null) {
+    state.player.targetKind = null;
+  }
+
+  // Stick-aim modes (G combat stick, an idle pad stick) have no pointer to aim with, so they ask
+  // for the nearest hostile. A pilot who cleared the lock (assist off) is left alone.
+  if (inp && (inp.autoFire === true || inp.aimFromIdleStick === true)
+    && inp.targetAssistDisabled !== true && targetAssistScale(state) > 0 && now >= memo.nextStickAt) {
+    memo.nextStickAt = now + SELECT_STICK_REFRESH_S;
+    advanceHostile(state, memo, player);
+  }
+}
+
+function advanceHostile(state, memo, player) {
+  const rows = collectSelectable(state, 'hostile');
+  if (!rows.length) return;
+  const e = rows[0].e;
+  writeSelection(state, memo, e.id, 'hostile', null);
+  void player;
+}

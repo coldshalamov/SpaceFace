@@ -1,0 +1,118 @@
+// sel.targeting S2: Tab / Shift-Tab / break / clear edges drive one selection; a dead hostile hands
+// the lock to the next nearest hostile; objects never auto-advance; a cleared lock stays cleared.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { selectNext, tickSelection, SELECT_CYCLE_WINDOW_S } from '../src/combat/targetSelect.js';
+
+function ship(id, x, z, extra = {}) {
+  return { id, type: 'ship', team: 1, alive: true, pos: { x, z }, vel: { x: 0, z: 0 }, radius: 12, mass: 500,
+    data: { ai: { archetype: 'pirate' }, combat: {} }, ...extra };
+}
+function rock(id, x, z, mass = 12) {
+  return { id, type: 'asteroid', team: null, alive: true, pos: { x, z }, vel: { x: 0, z: 0 }, radius: 12, mass, collides: true, data: {} };
+}
+function world(contacts) {
+  const player = { id: 1, type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 8, mass: 16, data: {} };
+  const entityList = [player, ...contacts];
+  return {
+    mode: 'flight', simTime: 10, tick: 600, playerId: 1,
+    player: { targetId: null },
+    entities: new Map(entityList.map((e) => [e.id, e])), entityList,
+    input: { selectEdges: [], aimWorld: { x: 0, z: 0 } },
+  };
+}
+function step(state, edges = []) {
+  state.input.selectEdges = edges;
+  state.tick += 1; state.simTime += 1 / 60;
+  tickSelection(state);
+  state.input.selectEdges = [];
+}
+
+test('first Tab takes the hostile nearest the pointer; more Tabs walk the frozen list by distance from the ship', () => {
+  const s = world([ship(10, 100, 0), ship(11, 200, 0), ship(12, 300, 0), rock(20, 50, 50)]);
+  step(s, [{ kind: 'tab', x: 210, z: 0 }]);
+  assert.equal(s.player.targetId, 11);
+  assert.equal(s.player.targetKind, 'hostile');
+  step(s, [{ kind: 'tab', x: -999, z: 0 }]);
+  assert.equal(s.player.targetId, 12, 'walks on from the first pick, ignoring the pointer');
+  step(s, [{ kind: 'tab', x: 0, z: 0 }]);
+  assert.equal(s.player.targetId, 10, 'wraps');
+  // After the window a Tab starts again from the pointer.
+  s.simTime += SELECT_CYCLE_WINDOW_S + 0.5;
+  step(s, [{ kind: 'tab', x: 305, z: 0 }]);
+  assert.equal(s.player.targetId, 12);
+});
+
+test('Shift-Tab selects objects only, and sets targetKind object', () => {
+  const s = world([ship(10, 100, 0), rock(20, 60, 0), rock(21, 120, 10, 99999)]);
+  step(s, [{ kind: 'shiftTab', x: 0, z: 0 }]);
+  assert.equal(s.player.targetId, 20, 'the throwable rock, never the anchor-sized one or the ship');
+  assert.equal(s.player.targetKind, 'object');
+});
+
+test('break and clear drop the lock, and it stays dropped for a second of ticks', () => {
+  for (const kind of ['break', 'clear']) {
+    const s = world([ship(10, 100, 0)]);
+    step(s, [{ kind: 'tab', x: 100, z: 0 }]);
+    assert.equal(s.player.targetId, 10);
+    step(s, [{ kind, x: 0, z: 0 }]);
+    assert.equal(s.player.targetId, null);
+    for (let i = 0; i < 60; i++) step(s);
+    assert.equal(s.player.targetId, null, `${kind}: nothing re-locks on its own`);
+    assert.equal(s.player.targetKind, null);
+  }
+});
+
+test('a hostile that dies hands the lock to the next nearest hostile; an object does not', () => {
+  const s = world([ship(10, 100, 0), ship(11, 200, 0), ship(12, 300, 0)]);
+  step(s, [{ kind: 'tab', x: 100, z: 0 }]);
+  assert.equal(s.player.targetId, 10);
+  s.entities.get(10).alive = false;
+  step(s);
+  assert.equal(s.player.targetId, 11);
+  assert.equal(s.player.targetKind, 'hostile');
+
+  const o = world([ship(10, 100, 0), rock(20, 60, 0)]);
+  step(o, [{ kind: 'shiftTab', x: 60, z: 0 }]);
+  assert.equal(o.player.targetId, 20);
+  o.entities.get(20).alive = false;
+  step(o);
+  assert.equal(o.player.targetId, null, 'a lost object does not jump to a hostile');
+});
+
+test('a hostile removed outright (id gone) also advances; a lock cleared by someone else does not', () => {
+  const s = world([ship(10, 100, 0), ship(11, 200, 0)]);
+  step(s, [{ kind: 'tab', x: 100, z: 0 }]);
+  s.entities.delete(10); s.entityList = s.entityList.filter((e) => e.id !== 10);
+  s.player.targetId = null; // the id recycler nulls the pointer
+  step(s);
+  assert.equal(s.player.targetId, 11);
+
+  const t = world([ship(10, 100, 0), ship(11, 200, 0)]);
+  step(t, [{ kind: 'tab', x: 100, z: 0 }]);
+  t.player.targetId = null; // a script clears it while the body lives
+  step(t);
+  assert.equal(t.player.targetId, null);
+});
+
+test('stick-aim modes keep a body to follow unless the pilot cleared the lock', () => {
+  const s = world([ship(10, 100, 0)]);
+  s.input.autoFire = true;
+  step(s);
+  assert.equal(s.player.targetId, 10);
+  step(s, [{ kind: 'clear', x: 0, z: 0 }]);
+  for (let i = 0; i < 30; i++) step(s);
+  assert.equal(s.player.targetId, null);
+  step(s, [{ kind: 'tab', x: 100, z: 0 }]);
+  assert.equal(s.player.targetId, 10);
+});
+
+test('selectNext is pure and deterministic', () => {
+  const s = world([ship(10, 100, 0), ship(11, 100, 0), ship(12, 250, 0)]);
+  const a = selectNext(s, 'hostile', { x: 100, z: 0 }, null);
+  const b = selectNext(s, 'hostile', { x: 100, z: 0 }, null);
+  assert.deepEqual(a, b);
+  assert.equal(a.id, 10, 'equal distance breaks by id');
+  assert.equal(s.player.targetId, null, 'does not write state');
+  assert.deepEqual(a.cycle.ids, [10, 11, 12]);
+});

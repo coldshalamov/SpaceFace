@@ -7,6 +7,7 @@ import {
   toggleAutoTarget,
   tickAutoTarget,
 } from '../combat/autoTargetMode.js';
+import { tickSelection } from '../combat/targetSelect.js';
 
 const { BINDINGS: DEFAULT_BINDINGS, SCHEMES: SCHEME_BINDINGS } = DEFAULTS;
 
@@ -285,6 +286,8 @@ export const autoTargetAssist = {
       if (!enabled) setPointerLock(false);
       this._pointerLockAcquired = false;
     }
+    // One selection: Tab / Shift-Tab / break / clear edges, hostile auto-advance on death.
+    tickSelection(live);
     tickAutoTarget(live, dt, this.bus, this._runtime);
   },
 };

@@ -61,11 +61,8 @@ export function toggleAutoTarget(state, bus, runtime = createAutoTargetRuntime()
   if (inp.autoTargetPath) inp.autoTargetPath.active = false;
   if (inp.autoFire) {
     runtime.refreshT = AUTO_TARGET_REFRESH_S;
-    // VERB-17: at assist off the toggle still arms the stick, but nothing is selected for
-    // it — selection is aim correction's source, and off means zero correction.
-    if (bus && inp.targetAssistDisabled !== true && targetAssistScale(state) > 0) {
-      bus.emit('ui:targetNearestHostileToPlayer');
-    }
+    // The stick's body to follow comes from targetSelect.tickSelection (nearest hostile, unless the
+    // pilot cleared the lock or turned the assist off).
   } else {
     runtime.refreshT = 0;
     if (inp.autoAim && inp.targetAssistDisabled === true) inp.autoAim = null;
@@ -251,12 +248,6 @@ export function tickAutoTarget(state, dt, bus, runtime = createAutoTargetRuntime
         Math.sqrt(magnitude),
       );
     }
-  }
-
-  runtime.refreshT = Math.max(0, (runtime.refreshT || 0) - dt);
-  if (runtime.refreshT <= 0 && inp.targetAssistDisabled !== true && targetAssistScale(state) > 0) {
-    runtime.refreshT = AUTO_TARGET_REFRESH_S;
-    if (bus) bus.emit('ui:targetNearestHostileToPlayer', { quiet: true });
   }
 }
 
