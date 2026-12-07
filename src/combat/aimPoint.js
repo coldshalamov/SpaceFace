@@ -6,7 +6,8 @@
 // Guns, powers, the Line latch, the telekinesis throw, the aim assist and the reticle read this and
 // nothing else; they keep no picker of their own. Pure and allocation-free when `out` is passed.
 // The lock itself is made by combat/targetSelect.js (Tab / Shift-Tab) and read from
-// state.player.targetId; this file never writes state.
+// state.player.targetId. The one write is `publishAimLead` below: the sim's lead, offered to the
+// readers that live off the sim thread (the HUD, the radar, the reticle) as a mirrored offset.
 import { solveLeadSolution } from './leadAngle.js';
 import { playerAimLeadSpeed } from './aimAssist.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
@@ -104,4 +105,33 @@ export function resolveAimPoint(state, out = null) {
   dest.lead = false;
   pointerPoint(state, player, dest);
   return dest;
+}
+
+const _lead = { x: 0, z: 0, targetId: null, kind: null, lead: false };
+
+/**
+ * Publish the sim's one lead as `state.player.aimLead` = { targetId, dx, dz, valid }: the offset
+ * from the locked hostile's position to where a round fired now meets it, plus the target id. The
+ * mirror carries it (a record far under 1 KB) so the HUD, the radar and the reticle draw the lead
+ * the guns actually use, on the presented hull, instead of each solving their own. Unsaved: the
+ * save writer drops it and the next tick rebuilds it. Deterministic: a pure function of the state.
+ * Called once per sim tick by the telekinesis system, which already runs every flight tick.
+ */
+export function publishAimLead(state) {
+  const player = state && state.player;
+  if (!player) return null;
+  let rec = player.aimLead;
+  if (!rec || typeof rec !== 'object') rec = player.aimLead = { targetId: null, dx: 0, dz: 0, valid: false };
+  const aim = resolveAimPoint(state, _lead);
+  const body = aim.kind === 'hostile' && aim.lead ? lockedBody(state) : null;
+  if (body) {
+    rec.targetId = body.id;
+    rec.dx = aim.x - body.pos.x;
+    rec.dz = aim.z - body.pos.z;
+    rec.valid = true;
+  } else {
+    rec.targetId = aim.kind === 'hostile' || aim.kind === 'object' ? aim.targetId : null;
+    rec.dx = 0; rec.dz = 0; rec.valid = false;
+  }
+  return rec;
 }

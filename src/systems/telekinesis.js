@@ -19,6 +19,7 @@
 // Time: the sim only REQUESTS a scale with an easeMs; the clock hosts ease pacing in wall time
 // (src/core/clock.js PacingRamp). Sim ticks stay fixed. Deterministic: state.simTime only.
 import { createTimeEffects, normalizeGameSpeed, GAME_SPEED_TIME_SOURCE } from '../core/timeEffects.js';
+import { publishAimLead } from '../combat/aimPoint.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed } from '../combat/physicalEffects.js';
 import { momentDetector } from './momentDetector.js';
 import {
@@ -112,6 +113,8 @@ export const telekinesis = {
       }
     }
     this._moments.update(dt, state);
+    // The one lead, mirrored for the HUD, radar and reticle (combat/aimPoint.js). Runs every flight tick.
+    if (state.mode === 'flight') publishAimLead(state);
 
     const tk = ensureTelekinesis(state);
     if (!tk) return;

@@ -171,3 +171,23 @@ test('every exit from aim ends idle at timeScale 1 with the ease-out, none leave
     assert.equal(h.tk().boxes.length, 0, name + ': no boxes left');
   }
 });
+
+test('the sim publishes one unsaved lead: target id plus the offset from the target to where a round meets it', async () => {
+  const { resolveAimPoint } = await import('../src/combat/aimPoint.js');
+  const h = boot();
+  h.state.entities.get(2).vel = { x: 40, z: 0 };
+  h.state.player.targetId = 2; h.state.player.targetKind = 'hostile';
+  h.step();
+  const lead = h.state.player.aimLead;
+  assert.ok(lead, 'the lead record exists after one tick');
+  const aim = resolveAimPoint(h.state);
+  const body = h.state.entities.get(2);
+  assert.equal(lead.valid, aim.lead);
+  assert.equal(lead.targetId, 2);
+  assert.ok(Math.abs(lead.dx - (aim.x - body.pos.x)) < 1e-9 && Math.abs(lead.dz - (aim.z - body.pos.z)) < 1e-9,
+    'the offset is the guns\' own lead');
+  assert.ok(JSON.stringify(lead).length < 200, 'a tiny record');
+  h.state.player.targetId = null;
+  h.step();
+  assert.deepEqual([h.state.player.aimLead.valid, h.state.player.aimLead.targetId], [false, null], 'no lock, no lead');
+});

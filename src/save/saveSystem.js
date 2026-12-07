@@ -9751,6 +9751,8 @@ function serializePlayerRecord(state, capturedCollections = null) {
   delete out.cargo;
   // Telekinesis aim/charge is transient play state (src/systems/telekinesis.js): never saved.
   delete out.telekinesis;
+  // The sim's published lead (combat/aimPoint.js publishAimLead) is rebuilt every tick, never saved.
+  delete out.aimLead;
   // The salvage bay is saved once, as an optional key of the cargo record (_serializeCargo), never twice.
   delete out.salvageBay;
   // stationContacts owns these durable station stories; the player envelope carries their
