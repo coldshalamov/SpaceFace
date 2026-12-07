@@ -135,3 +135,27 @@ Pinned tests to check (git grep before touching): `test/ui-css-sidecars.test.mjs
 3. Q3 default accepted: the --fh-* kit root is vendored, untouched, and named in the lint as a known root.
 4. Q4 default accepted: a z ladder in deckplate/tokens.js from the measured values in use; no existing declaration changes.
 5. Order: Ember edits src/ui/orrery/tokens.js for the Fortify cut from 19:01; this job's edits there start after that lands. The before and after bench shots must match.
+
+## LEAD ADDITIONS 12-06 22:20 (first-hour convergence review; these override the sections above where they differ)
+
+The owner's complaint is the reason for this job: wonky colour pairs, text touching card borders, no
+spacing on most screens. This job lays the one system the screen jobs then move onto.
+
+1. **The lint does not ratchet a baseline.**
+   - It hard-fails raw hex/rgba colour and off-scale padding, gap and font-size only in files a screen job has already moved onto the system. It keeps a short `MOVED` list in the script; each screen job adds its files.
+   - Every other file is reported, not failed. Step 1's baseline file and `--update` ratchet are dropped. z-index, `createElement('style')` and `!important` stay report-only outside `MOVED`.
+2. **A spacing scale in `src/ui/deckplate/tokens.js`.**
+   - `--dp-sp-1..7` = 4, 8, 12, 16, 24, 32, 48 px, beside the `--dp-fs-*` ramp.
+   - `--dp-pad-card: var(--dp-sp-4)` (16 px) and `--dp-pad-card-compact: var(--dp-sp-3)` (12 px). The gap between card groups is 24 px or more.
+   - No second namespace (`--sp-*`, `--t-*` and `--surface-*` are forbidden).
+3. **Delete the `--k-fs-*` ramp** instead of aliasing it. Each reader moves to the nearest `--dp-fs-*` step. List every pixel that changes and cover it in the after-shots.
+4. **Three text tones.** Add `--dp-text-1` (primary), `--dp-text-2` (secondary) and `--dp-text-3` (quiet).
+   - Pick each from the live palette (the existing ink values; no invented hexes).
+   - Each tone measures at least 4.5:1 on every card fill it sits on. The contrast test of section 6 covers these three tones over the card fills, and over the selected-card tint.
+5. **Lamp roles.**
+   - `--dp-lamp-text` is reserved for money and the one live value.
+   - A selected card is `--dp-lamp-edge` plus an 8 percent lamp tint, with the text colours unchanged.
+   - The lint reports any rule that sets lamp text on a lamp-tinted fill.
+   - Teal phosphor stays the flight HUD's read-only data colour. Amber is the screens' accent.
+6. **Contrast is checked on composited pixels.** Reuse `scripts/ui-contrast.mjs` on the ui-bench stills; the DOM audit cannot see composited colour (memory: ui-contrast measures composited pixels). Share the routine with `ui-screens.ds-bench-audit`.
+7. **Still nothing visible changes in this job**, except the `--k-fs-*` readers in item 3, which move to the nearest step and are shown before and after. The visible moves happen in `ui-screens.kit-components-a` (the card factory owns its padding from `--dp-sp`) and the screen jobs (Swarm shop first: `ui-screens.ds-swarm-shop`).
