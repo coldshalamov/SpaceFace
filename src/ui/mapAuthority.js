@@ -110,7 +110,9 @@ function resolveScreenManager(ctx) {
 export function openGalaxyMap(ctx, intent = {}) {
   if (!ctx) return false;
   setMapOpenIntent(ctx.state, { source: intent && intent.source, ...intent });
-  setMapOpen(ctx.state, true);
+  // ONE latch, set only after the push that can fail has succeeded. It used to be taken first, so a chart
+  // that threw while mounting left ui.mapOpen true and every ship control dead (the input context read
+  // 'map'). A failed open now hands input back to flight and says so in one plain line.
   const mgr = resolveScreenManager(ctx);
   if (mgr) {
     if (typeof mgr.top === 'function' && mgr.top() === MAP_SCREEN_ID) {
@@ -124,12 +126,31 @@ export function openGalaxyMap(ctx, intent = {}) {
       }
       return true;
     }
-    mgr.pushScreen(MAP_SCREEN_ID);
+    // screenManager.pushScreen returns false when the screen could not be built (and throws on a bad mount).
+    let pushed;
+    try { pushed = mgr.pushScreen(MAP_SCREEN_ID); } catch (e) { return failMapOpen(ctx, e); }
+    if (pushed === false) return failMapOpen(ctx, null);
+    setMapOpen(ctx.state, true);
     return true;
   }
   if (ctx.bus && typeof ctx.bus.emit === 'function') {
-    ctx.bus.emit('ui:pushScreen', { id: MAP_SCREEN_ID });
+    try { ctx.bus.emit('ui:pushScreen', { id: MAP_SCREEN_ID }); } catch (e) { return failMapOpen(ctx, e); }
+    setMapOpen(ctx.state, true);
     return true;
+  }
+  return false;
+}
+
+const MAP_OPEN_FAILED_LINE = 'The chart would not open. Flight controls are back.';
+
+/** A chart that failed to mount: release input back to flight, drop the intent, write ONE plain line. */
+function failMapOpen(ctx, error) {
+  setMapOpen(ctx.state, false);
+  if (ctx.state && ctx.state.ui) ctx.state.ui.mapOpenIntent = null;
+  console.error('[mapAuthority] chart failed to open', error || '(screen could not be built)');
+  const voice = ctx.helpers && ctx.helpers.voice;
+  if (voice && typeof voice.say === 'function') {
+    try { voice.say({ channel: 'comms', text: MAP_OPEN_FAILED_LINE, kind: 'info' }); } catch (_) { /* the log line above is the record */ }
   }
   return false;
 }
