@@ -77,3 +77,50 @@ test('an NPC shield break stays silent on the warning blip', () => {
     try { audio.destroy(); } catch (_) {}
   }
 });
+
+test('a player EMP combat:damage plays ui_deny once', () => {
+  const { bus, plays } = makeHost(300, 5);
+  try {
+    bus.emit('combat:damage', {
+      targetId: 'player', attackerId: 'npc', amount: 5, applied: 5,
+      type: 'ion', damageType: 'emp', emp: true, channels: { ion: 5 },
+      shieldDamage: 5, armorDamage: 0, hullDamage: 0, dominantLayer: 'shield',
+      brokeShield: false, shieldAbsorbed: true, isPlayer: true, pos: { x: 0, z: 0 },
+    });
+    assert.equal(plays.filter((p) => p.recipeId === 'sfx_ui_error').length, 1, 'player EMP blips once');
+  } finally {
+    try { audio.destroy(); } catch (_) {}
+  }
+});
+
+test('a player EMP that also breaks the shield plays ui_deny once', () => {
+  const { bus, plays } = makeHost(300, 5);
+  try {
+    // damage.js emits shieldDown before combat:damage; the shared guard must collapse them.
+    bus.emit('shieldDown', { combatantId: 'player', pos: { x: 0, z: 0 } });
+    bus.emit('combat:damage', {
+      targetId: 'player', attackerId: 'npc', amount: 5, applied: 5,
+      type: 'ion', damageType: 'emp', emp: true, channels: { ion: 5 },
+      shieldDamage: 5, armorDamage: 0, hullDamage: 0, dominantLayer: 'shield',
+      brokeShield: true, shieldAbsorbed: true, isPlayer: true, pos: { x: 0, z: 0 },
+    });
+    assert.equal(plays.filter((p) => p.recipeId === 'sfx_ui_error').length, 1, 'shield-breaking EMP blips only once');
+  } finally {
+    try { audio.destroy(); } catch (_) {}
+  }
+});
+
+test('an NPC EMP combat:damage stays silent on the warning blip', () => {
+  const { bus, plays } = makeHost(300, 5);
+  try {
+    bus.emit('combat:damage', {
+      targetId: 'npc', attackerId: 'player', amount: 5, applied: 5,
+      type: 'ion', damageType: 'emp', emp: true, channels: { ion: 5 },
+      shieldDamage: 5, armorDamage: 0, hullDamage: 0, dominantLayer: 'shield',
+      brokeShield: false, shieldAbsorbed: true, isPlayer: false, pos: { x: 400, z: 0 },
+    });
+    assert.equal(plays.filter((p) => p.recipeId === 'sfx_ui_error').length, 0, 'NPC EMP has no ui_deny blip');
+  } finally {
+    try { audio.destroy(); } catch (_) {}
+  }
+});
