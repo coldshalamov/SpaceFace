@@ -563,9 +563,6 @@ async function compareRuns(baseline, candidate, options) {
   };
 }
 
-function isPending47aEnvelopeDiff(diff) {
-  return diff && (diff.kind === 'expectedHash' || diff.kind === 'expectedTraceCount');
-}
 
 function runSummary(label, run) {
   return {
