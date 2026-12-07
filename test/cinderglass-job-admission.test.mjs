@@ -115,20 +115,28 @@ test('full pending save/Continue gives the new life its own hint and preserves u
     }
     assert.equal(originals.find(e => e.id === carrier.id).flags.otherOwner, 'retained');
     assert.equal(envelope.data.entities.player.flags.forceRender, true, 'non-Cinder focus serialization is unchanged');
-    const identities = originals.map(e => [e.id, e.data.worldRecordId]).sort();
+    // Entity ids are runtime handles remapped on load by design; the stable identity is the world record id.
+    const identities = originals.map(e => e.data.worldRecordId).sort();
     p.bus.emit('save:restoring', {});
     assert.equal(save._prepareEnvelope(envelope).ok, true, JSON.stringify(save._prepareEnvelope(envelope)));
     assert.equal(save.loadEnvelope(envelope, 'pending-cinderglass'), true);
     await t.lane.tick({ tick: 5, steps: 1, commands: [] });
     p.ui.frame(1, t.state);
-    assert.deepEqual(t.bodies().map(e => [e.id, e.data.worldRecordId]).sort(), identities);
+    assert.deepEqual(t.bodies().map(e => e.data.worldRecordId).sort(), identities,
+      'Continue keeps the operation bodies by world record id (entity ids are remapped runtime handles), with no duplicate layby');
+    assert.equal(t.state.entityList.filter(e => e.alive !== false && e.data?.cinderglassOperationId === t.sys._cg.operationId).length, 8,
+      'no operation body (the layby included) is spawned twice on Continue');
     assert.equal(t.sys._cg.phase, 'dispatch');
     for (const e of t.bodies()) assert.equal(e.flags.forceRender, true);
     assert.equal(p.receipts.length, 0);
     assert.equal(t.action('abandon').ok, true);
     p.ui.frame(1, t.state);
-    for (const e of t.bodies()) assert.equal(e.flags.forceRender, e.id === carrier.id ? true : undefined);
-    assert.equal(t.state.entities.get(carrier.id).flags.otherOwner, 'retained');
+    // The carrier comes back under a new entity id; follow it by its world record id.
+    const carrierNow = t.bodies().find(e => e.data.worldRecordId === carrier.data.worldRecordId);
+    assert.ok(carrierNow, 'the carrier is restored');
+    for (const e of t.bodies()) assert.equal(e.flags.forceRender, e === carrierNow ? true : undefined);
+    assert.equal(carrierNow.flags.otherOwner, 'retained');
+    assert.equal(t.sys._cg.entities.carrierId, carrierNow.id, 'the operation keeps the carrier by its new entity id');
   } finally { p.ui.destroy(); t.lane.shutdown(); }
 });
 
