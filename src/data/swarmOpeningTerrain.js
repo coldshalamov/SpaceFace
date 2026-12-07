@@ -68,8 +68,11 @@ export function planSwarmOpeningTerrain({ stage, anchor, existing = [], occupied
 // the lane wall. `frame` 'anchor' = offset from the pilot's anchor, 'lane' = offset from the
 // freight lane's centre. Candidates, not promises: a spot that does not fit is dropped.
 export const LESSON_STATIONS = Object.freeze([
-  { round: 3, object: 'heavy', frame: 'anchor', x: 130, z: -60, radius: 13.5, material: 'metal' },
-  { round: 3, object: 'heavy', frame: 'anchor', x: -140, z: 120, radius: 13.5, material: 'metal' },
+  // Probed against the live hall, the wave-3 bank court and the start pocket's rocks: these three
+  // seats are clear; (130,-60) and (-140,120) were not.
+  { round: 3, object: 'heavy', frame: 'anchor', x: -100, z: 25, radius: 13.5, material: 'metal' },
+  { round: 3, object: 'heavy', frame: 'anchor', x: 50, z: -100, radius: 13.5, material: 'metal' },
+  { round: 3, object: 'heavy', frame: 'anchor', x: -75, z: -25, radius: 13.5, material: 'metal' },
   { round: 4, object: 'wall', frame: 'lane', x: -300, z: -125, radius: 13, material: 'rock' },
   { round: 4, object: 'wall', frame: 'lane', x: 0, z: -125, radius: 13, material: 'rock' },
   { round: 4, object: 'wall', frame: 'lane', x: 300, z: -125, radius: 13, material: 'rock' },
