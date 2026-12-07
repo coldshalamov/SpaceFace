@@ -11990,6 +11990,129 @@
      "intent": "WHAT THE PLAYER GETS: tabbing through the station market filter strip shows a visible ring on every chip, including \"Military\", the first chip on the wrapped second row. The walker measures 1.0:1 there now: some rule beats the focus ring. Find the winning rule with getComputedStyle in a ui-bench page script, delete the rule that beats it, and do not stack another override. At 844x390 the More cue is pinned to the scroller bottom, so mid-list it sits on a card. Make it a gradient fade in the scroller own padding, never over a row. Re-walk station (1920x1080, 960x540) and station-market (1920x1080, 844x390 --phone) and open the PNGs."
     },
     "reason": "leftovers of station focus fixes"
+   },
+   {
+    "op": "edit",
+    "id": "rc.del-looks-dead",
+    "fields": {
+     "status": "landed",
+     "landedIn": "a899c493b6b 9bd0647ccf4 7ec9d8670ba b51ce81e275",
+     "intentAppend": "\n\nLEAD 00:05: landed (DeepSeek). Enemy specialist fallbacks share one inline body, the stand-in merge switch is gone, and a failed visual counts into one exported fallback counter. Left: invalidateVisualFactoryCaches and createOpeningStandInWarmSubject (still referenced), and the pre-existing opening-effect-warm child-count red."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "meta.del-dead-misc-01",
+    "fields": {
+     "status": "landed",
+     "landedIn": "7302390f267 99e0cf623ad c27708787ed f35efd60218",
+     "intentAppend": "\n\nLEAD 00:05: landed (DeepSeek). One plant reaction chain, so one bump gives one popup (2 -> 1). The six unique-wreck stubs are one frozen script, and the hauler origin, the prospector system copy and averageLivePrice are gone. The two dead renderer.js listeners and holdHasOre moved to render-frame.del-dead-listeners."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.cut-travel-tape",
+    "fields": {
+     "status": "landed",
+     "landedIn": "c9684604764",
+     "intentAppend": "\n\nLEAD 00:05: landed (neon2), with before and after flight shots."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.cut-hud-dead-paths",
+    "fields": {
+     "status": "landed",
+     "landedIn": "262a8b41770 af042d27830",
+     "intentAppend": "\n\nLEAD 00:05: landed (neon2). The unbudgeted HUD frame path, the duplicate clocks and diagnostics, and the dead nodes are deleted; one geometry owner reads layout. Unused .sf-vtape, .sf-objectives and .sf-nav-readout selectors remain in hudStyles.js, mobileCssSource.js, visorHudSkin.js, domBridge.js and hudAvoidRects.js."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.style-floor-ratchet",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 00:05: building on neon2 (packet FH1-HUD-FLOOR, with fix-disruption-once). Also delete the dead .sf-vtape, .sf-objectives and .sf-nav-readout selectors in hudStyles.js and visorHudSkin.js while there."
+    },
+    "reason": "building"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.fix-disruption-once",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "building"
+   },
+   {
+    "op": "edit",
+    "id": "meta.del-latches-01",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "building (DeepSeek, FH1-DEL-LATCHES)"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.del-dead-swarm",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "building (DeepSeek, FH1-DEL-DEAD-SWARM)"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.del-camera-husk",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 00:05: zcode builds the camera files (FH1-DEL-CAMERA-HUSK). The renderer.js shake plumbing it lists dead goes to render-frame.del-dead-listeners."
+    },
+    "reason": "building"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.swarm-load",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 00:05: lane 2 measured the Swarm veil at 60.7 s on a real T4 GPU (61.7 s on master). This is the biggest player-felt problem in the build. The builder measures the split (cast decode, program compile, arena set, other) before cutting."
+    },
+    "reason": "building"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.station-chip-contrast",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "building"
+   },
+   {
+    "op": "add",
+    "id": "render-frame.del-dead-listeners",
+    "job": {
+     "title": "Delete renderer listeners and helpers that nothing feeds anymore",
+     "lane": "RENDER",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 0.5,
+     "movesSim": false,
+     "priority": "P3",
+     "dependsOn": [
+      "render-frame.swarm-load",
+      "gameplay.del-camera-husk"
+     ],
+     "files": [
+      "src/render/renderer.js",
+      "src/careers/origins/prospectorOriginAppraisal.js"
+     ],
+     "absorbed": [],
+     "intent": "Pure deletion, behaviour identical. renderer.js still listens for traffic:fenderBenderAlarm and station:dockLampFlash, and neither has had an emitter since 7302390f267. Delete both listeners and their handlers. Delete the renderer.js camera-shake plumbing that FH1-DEL-CAMERA-HUSK lists as dead in its receipt. Delete prospectorOriginAppraisal.holdHasOre (no consumer). Checks: node --check, own-tree tests that name these listeners (git grep), check:sim exact."
+    },
+    "reason": "leftovers of seat deletions"
    }
   ]
  }
