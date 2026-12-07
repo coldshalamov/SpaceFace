@@ -311,6 +311,9 @@ test('Foundry scenery mounts exclusively on Swarm Foundry entry and retires with
     _ensureKeyLightShadows() {},
     _syncShadowMapEnabled() {},
     _updateShadowFollow() {},
+    // The hall admission compile gate (registerHardAdmissionGate) is exercised by the
+    // boot path, not these mount/retire pins — the stub admits nothing.
+    _admitFoundryHallForFlight: async () => null,
     _syncFoundrySet: render._syncFoundrySet,
     _reconcileFoundrySetWithRun: render._reconcileFoundrySetWithRun,
   };
@@ -350,7 +353,10 @@ test('ordinary space arenas choose the open stage before the run mirror and repl
       state: { mode: 'flight', run: legacyRun, entities: new Map([[1, { pos: { x: 40, z: 60 } }]]), playerId: 1 },
       scene: new THREE.Scene(),
       _markShadowReceiversDirty() {},
-      _syncFoundrySet: render._syncFoundrySet,
+      // The hall admission compile gate (registerHardAdmissionGate) is exercised by the
+    // boot path, not these mount/retire pins — the stub admits nothing.
+    _admitFoundryHallForFlight: async () => null,
+    _syncFoundrySet: render._syncFoundrySet,
       _syncArenaStageSet: render._syncArenaStageSet,
       _reconcileFoundrySetWithRun: render._reconcileFoundrySetWithRun,
     };
@@ -400,6 +406,9 @@ test('the Foundry keeps shadows when the player turns them on', () => {
     _ensureKeyLightShadows() {},
     _syncShadowMapEnabled() {},
     _updateShadowFollow() {},
+    // The hall admission compile gate (registerHardAdmissionGate) is exercised by the
+    // boot path, not these mount/retire pins — the stub admits nothing.
+    _admitFoundryHallForFlight: async () => null,
     _syncFoundrySet: render._syncFoundrySet,
   };
   assert.equal(owner._syncFoundrySet('swarm:arenaEntered', run), true);
