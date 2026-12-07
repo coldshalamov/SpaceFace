@@ -120,14 +120,16 @@ test('feel punch is silent in photo mode so a store still is clean', () => {
   assert.equal(off.silencePunch, false);
 
   const state = {
-    camera: { zoom: 144, trauma: 0.5 },
+    camera: { zoom: 144 },
     render: {},
     settings: { video: { bloom: true, fov: 50 } },
   };
   const photo = createPhotoModeState(state);
   composePhotoStoreFrame(state, photo);
   assert.equal(photo.filters, false);
-  assert.equal(state.camera.trauma, 0);
+  // R10 (69b72e5f7ea): camera shake is gone, so there is no trauma channel to zero. The rule
+  // that remains: store composition leaves the sim camera untouched and never grows a kick field.
+  assert.deepEqual(state.camera, { zoom: 144 });
   const held = photo.zoom;
   composePhotoStoreFrame(state, photo);
   assert.equal(photo.zoom, held, 'store composition must not compound');
