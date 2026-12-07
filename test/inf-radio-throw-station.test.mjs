@@ -39,6 +39,11 @@ function makeHarness(seed = 47) {
   return { bus, voices, queue, state, system };
 }
 
+// The massline system's throw receipt is the live record the band reads.
+function recordThrow(h, payloadId, time) {
+  h.state.massline2 = { throw: { lastThrow: { payloadId, time } } };
+}
+
 function tuneStatic(h) {
   h.bus.emit('band:tune', { channelId: 'the_static', source: 'test' });
   h.system.update(0, h.state); // ident
@@ -69,7 +74,7 @@ test('throwing a ship into a station opens the deed key and the Static airs it',
   // Player throws the victim ship
   const throwTime = h.state.simTime + 10;
   h.state.simTime = throwTime;
-  h.bus.emit('massline:throw', { payloadId: 'victim_ship', payloadSpeed: 120 });
+  recordThrow(h, 'victim_ship', h.state.simTime);
 
   // 2 seconds later, victim impacts the station
   h.state.simTime = throwTime + 2;
@@ -96,7 +101,7 @@ test('non-ship thrown into station opens nothing', () => {
   });
 
   h.state.simTime = 10;
-  h.bus.emit('massline:throw', { payloadId: 'asteroid_1', payloadSpeed: 120 });
+  recordThrow(h, 'asteroid_1', h.state.simTime);
 
   h.state.simTime = 12;
   h.bus.emit('physics:impact', { aId: 'asteroid_1', bId: 'station_main', dp: 500 });
@@ -115,7 +120,7 @@ test('thrown ship hitting an asteroid opens nothing', () => {
   });
 
   h.state.simTime = 10;
-  h.bus.emit('massline:throw', { payloadId: 'victim_ship', payloadSpeed: 120 });
+  recordThrow(h, 'victim_ship', h.state.simTime);
 
   h.state.simTime = 12;
   h.bus.emit('physics:impact', { aId: 'victim_ship', bId: 'asteroid_1', dp: 500 });
@@ -134,7 +139,7 @@ test('thrown ship hitting a jump gate opens nothing', () => {
   });
 
   h.state.simTime = 10;
-  h.bus.emit('massline:throw', { payloadId: 'victim_ship', payloadSpeed: 120 });
+  recordThrow(h, 'victim_ship', h.state.simTime);
 
   h.state.simTime = 12;
   h.bus.emit('physics:impact', { aId: 'victim_ship', bId: 'gate_helios', dp: 500 });
@@ -170,7 +175,7 @@ test('impact occurring too long after throw (> 5s) expires', () => {
   });
 
   h.state.simTime = 10;
-  h.bus.emit('massline:throw', { payloadId: 'victim_ship', payloadSpeed: 120 });
+  recordThrow(h, 'victim_ship', h.state.simTime);
 
   // 7 seconds later — throw has expired
   h.state.simTime = 17.5;

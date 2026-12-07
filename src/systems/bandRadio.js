@@ -518,45 +518,30 @@ export const bandRadio = {
     });
     this._listen('band:bearingResolved', (payload) => this._acceptBearingResolution(payload));
     this._listen('band:bearingUnavailable', (payload) => this._rejectBearingResolution(payload));
-    this._thrownShips = new Map();
-    this._listen('massline:throw', (payload) => {
-      if (!payload || payload.payloadId == null) return;
-      const state = this.state;
-      const entity = state && state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(payload.payloadId)
-        : (Array.isArray(state && state.entityList) ? state.entityList.find((e) => e && e.id === payload.payloadId) : null);
-      if (entity && entity.type === 'ship' && entity.id !== (state && state.playerId)) {
-        const now = Number(state && state.simTime) || 0;
-        this._thrownShips.set(entity.id, now);
-        while (this._thrownShips.size > 16) {
-          this._thrownShips.delete(this._thrownShips.keys().next().value);
-        }
-      }
-    });
     this._listen('physics:impact', (payload) => {
-      if (!payload || !this._thrownShips || this._thrownShips.size === 0) return;
+      if (!payload) return;
       const state = this.state;
+      // The massline system owns the live throw receipt; the band reads its record instead of
+      // tracking thrown hulls a second time.
+      const thrown = state && state.massline2 && state.massline2.throw && state.massline2.throw.lastThrow;
+      if (!thrown || thrown.payloadId == null) return;
       const now = Number(state && state.simTime) || 0;
+      const thrownAt = Number(thrown.time);
+      if (!Number.isFinite(thrownAt) || now < thrownAt || now - thrownAt > 5.0) return;
       const aId = payload.aId;
       const bId = payload.bId;
-      let thrownShipId = null;
       let otherId = null;
-      if (this._thrownShips.has(aId)) {
-        thrownShipId = aId;
-        otherId = bId;
-      } else if (this._thrownShips.has(bId)) {
-        thrownShipId = bId;
-        otherId = aId;
-      }
-      if (thrownShipId == null) return;
-      const thrownAt = this._thrownShips.get(thrownShipId);
-      if (now < thrownAt || now - thrownAt > 5.0) { this._thrownShips.delete(thrownShipId); return; }
-      const other = state && state.entities && typeof state.entities.get === 'function'
+      if (thrown.payloadId === aId) otherId = bId;
+      else if (thrown.payloadId === bId) otherId = aId;
+      if (otherId == null) return;
+      const thrownEntity = state.entities && typeof state.entities.get === 'function'
+        ? state.entities.get(thrown.payloadId)
+        : (Array.isArray(state.entityList) ? state.entityList.find((e) => e && e.id === thrown.payloadId) : null);
+      if (!thrownEntity || thrownEntity.type !== 'ship' || thrownEntity.id === state.playerId) return;
+      const other = state.entities && typeof state.entities.get === 'function'
         ? state.entities.get(otherId)
-        : (Array.isArray(state && state.entityList) ? state.entityList.find((e) => e && e.id === otherId) : null);
+        : (Array.isArray(state.entityList) ? state.entityList.find((e) => e && e.id === otherId) : null);
       if (other && other.type === 'station' && !(other.data && other.data.isGate)) {
-        // A bounce off a rock first does not spend the throw; only the station does.
-        this._thrownShips.delete(thrownShipId);
         const own = this._ensureState();
         for (const eventKey of deriveBandEventKeys('band:throwShipStation', {}, state)) {
           if (BAND_EVENT_KEYS.includes(eventKey)) own.eventKeys[eventKey] = true;
@@ -617,7 +602,6 @@ export const bandRadio = {
     this.state.bandRadio = defaultBandRadioState();
     // Mercy deed ledger is session state: a fresh run starts with a clean chalk board.
     if (this._mercyObserver) this._mercyObserver.reset();
-    if (this._thrownShips) this._thrownShips.clear();
     if (this._recentNearMissTimes) this._recentNearMissTimes.length = 0;
     this._lastStatusSignature = null;
     this._lastBedSignature = null;
@@ -816,7 +800,6 @@ export const bandRadio = {
       this._mercyObserver.destroy();
       this._mercyObserver = null;
     }
-    if (this._thrownShips) this._thrownShips.clear();
     if (this._recentNearMissTimes) this._recentNearMissTimes.length = 0;
     for (const unsub of this._unsubs || []) {
       try { unsub(); } catch (_) {}
