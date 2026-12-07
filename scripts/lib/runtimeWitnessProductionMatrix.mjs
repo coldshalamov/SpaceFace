@@ -38,7 +38,7 @@ export function readStartupRouteMarks({ captureFirstPlayableFrame = false } = {}
   const marks = window.__SF_STARTUP_ROUTE_MARKS__ || null;
   if (!captureFirstPlayableFrame || marks?.launch?.trusted !== true || marks.firstPlayableFrame) return marks;
   const state = window.SF?.state;
-  const atMs = state?.render?.firstPlayableFrameAt;
+  const atMs = state?.render?.loadSession?.paint?.firstPlayableFrameAt;
   if (state?.mode === 'flight' && Number.isFinite(atMs) && atMs >= marks.launch.atMs) {
     marks.firstPlayableFrame = { atMs, observation: 'renderer first playable frame' };
   }

@@ -308,8 +308,8 @@ function installRecorder(installOptions) {
   window.addEventListener('keyup', (e) => { if (e && e.code) B.keys[e.code] = false; }, true);
   window.addEventListener('blur', () => { B.keys = Object.create(null); });
   const live = () => S.mode === 'flight' && S.timeScale > 0 && !(S.ui && S.ui.docked === true)
-    && !(S.render && S.render.flightVeilHoldsSim === true);
-  const playable = () => Number.isFinite(S.render && S.render.firstPlayableFrameAt);
+    && !(S.render && S.render.loadSession?.veil?.holdsSim === true);
+  const playable = () => Number.isFinite(S.render && S.render.loadSession?.paint?.firstPlayableFrameAt);
   const wave = () => (S.run && Number.isInteger(S.run.wave) ? S.run.wave : null);
   const phase = () => (S.run ? S.run.phase || null : null);
   const ev = (kind, data) => { if (B.events.length < 20000) B.events.push({ t: +performance.now().toFixed(1), kind, wave: wave(), phase: phase(), ...data }); };
@@ -469,7 +469,7 @@ function installRecorder(installOptions) {
         try { owners = ownersOf(fresh); } catch (_) { /* diagnostic only */ }
         const t1 = performance.now();
         B.obs.push({ kind: 'owner-scan', from: t0, to: t1 });
-        B.programs.push({ t: +now.toFixed(1), live: isLive, playable: playable(), veil: S.render.flightVeilHoldsSim === true, mode: S.mode,
+        B.programs.push({ t: +now.toFixed(1), live: isLive, playable: playable(), veil: S.render.loadSession?.veil?.holdsSim === true, mode: S.mode,
           wave: wave(), phase: phase(), arena: (S.run && S.run.arenaId) || null, total: n, count: fresh.length, scanMs: +(t1 - t0).toFixed(1),
           names: fresh.map((p) => `${String(p.name || '')}|${String(p.cacheKey || '').split(',').slice(0, 2).join(',')}`.slice(0, 90)).slice(0, 24), owners });
       } else if (n < B.seenPrograms) B.seenPrograms = n;
@@ -544,7 +544,7 @@ function installRecorder(installOptions) {
         focus: document.hasFocus(), vis: document.visibilityState, laneError: g?.error ?? null });
       // transitions worth a line
       const top = window.SF.ctx?.screenManager?.top?.() ?? null;
-      const cur = { mode: S.mode, wave: wave(), phase: phase(), arena: (S.run && S.run.arenaId) || null, top, veil: S.render?.flightVeilHoldsSim === true,
+      const cur = { mode: S.mode, wave: wave(), phase: phase(), arena: (S.run && S.run.arenaId) || null, top, veil: S.render?.loadSession?.veil?.holdsSim === true,
         veilLiftReason: S.render?.loadSession?.veil.liftReason ?? null,
         docked: !!(S.ui && S.ui.docked), waypoint: S.nav?.waypoint?.label || null, sector: (S.world && S.world.currentSectorId) || null,
         freeze: (window.__SF_FREEZE_LOG__ || []).length, onboarding: JSON.stringify(shallow(S.onboarding)).slice(0, 600) };
@@ -611,7 +611,7 @@ function installRecorder(installOptions) {
   B.sampleReserve = (nowMs = +performance.now().toFixed(1)) => {
     const render = S.render;
     if (!render) return;
-    const ledger = render.openingCookLedger;
+    const ledger = render.loadSession?.census?.cookLedger;
     if (Array.isArray(ledger) && ledger.length) {
       let rec = B.cookSeen.get(ledger);
       if (!rec) {
@@ -858,7 +858,7 @@ async function waitTitle(label) {
   await page.waitForFunction(() => { const b = document.querySelector('[data-screen="mainMenu"] [data-action="swarm"], [data-screen="mainMenu"] [data-action="newGame"]'); return !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && b.getClientRects().length > 0; }, null, { timeout: 90_000 });
   mark(`${label}-title-usable`, { intro });
 }
-const controlProbe = () => page.evaluate(() => { const S = window.SF.state; const me = S.entities?.get?.(S.playerId); return { live: S.mode === 'flight' && S.timeScale > 0 && S.render?.flightVeilHoldsSim !== true, playable: Number.isFinite(S.render?.firstPlayableFrameAt), phase: S.run?.phase ?? null, speed: me?.vel ? Math.hypot(me.vel.x || 0, me.vel.z || 0) : 0, wave: S.run?.wave ?? null, mode: S.mode }; }).catch(() => null);
+const controlProbe = () => page.evaluate(() => { const S = window.SF.state; const me = S.entities?.get?.(S.playerId); return { live: S.mode === 'flight' && S.timeScale > 0 && S.render?.loadSession?.veil?.holdsSim !== true, playable: Number.isFinite(S.render?.loadSession?.paint?.firstPlayableFrameAt), phase: S.run?.phase ?? null, speed: me?.vel ? Math.hypot(me.vel.x || 0, me.vel.z || 0) : 0, wave: S.run?.wave ?? null, mode: S.mode }; }).catch(() => null);
 /** From a press to control: first live+playable frame, and the first time held W actually moves the ship. */
 async function timeToControl(label, pressedAt, { timeoutMs = 400_000, onPoll = null, holdKey = 'KeyW' } = {}) {
   const out = { pressedAt, liveS: null, movedS: null };

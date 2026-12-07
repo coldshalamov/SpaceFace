@@ -565,7 +565,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   // on screen. On the worker lane the clock runs in the worker, so the hold must reach it the
   // moment the veil arms (not at the next rAF, which a slow first draw delays by seconds), and
   // no lifecycle resume may restart the clock while the veil still holds.
-  const flightVeilHeld = () => !!(state.render && state.render.flightVeilHoldsSim === true);
+  const flightVeilHeld = () => !!(state.render && state.render.loadSession?.veil?.holdsSim === true);
   let veilClockHeld = false;
   let graphicsClockHeld = false;
   let workerClockWanted = false;
@@ -1340,7 +1340,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   }
 
   function flightPictureEligible() {
-    return state.mode === 'flight' && state.timeScale > 0 && state.render?.flightVeilHoldsSim !== true
+    return state.mode === 'flight' && state.timeScale > 0 && state.render?.loadSession?.veil?.holdsSim !== true
       && !shouldFreezeFlightSubmit(state) && !shouldSkipFlightDraw(state)
       && state.render?.contextRecovery?.pending !== true && state.render?.contextRecovery?.simPaused !== true;
   }
@@ -1495,7 +1495,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     if (shouldSkipFullTickSystems(state)) return false;
     if (!(Number(state.timeScale) > 0)) return false;
     const r = state.render;
-    if (!r || !Number.isFinite(r.firstPlayableFrameAt)) return false;
+    if (!r || !Number.isFinite(r.loadSession?.paint?.firstPlayableFrameAt)) return false;
     return true;
   }
 

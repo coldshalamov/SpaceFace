@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { charonCameraEnabled, charonCameraPageOperation, captureCharonCameraDiagnostic, runOptionalCharonCameraDiagnostic } from '../scripts/lib/charonCameraDiagnostics.mjs';
 import { getLoadSession } from '../src/render/loadSession.js';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { stageLoadSession } from '../src/render/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 
@@ -137,10 +137,10 @@ test('finished hard-enter admission permits only then the owner relocation',asyn
  assert.equal(r.report.transitionSamples[0].pending,true);assert.equal(r.report.transitionSamples[1].pending,false);
 });
 test('live admission guard rejects camera mutation even when every subject is authored',()=>{
- try {const {state,calls}=stateFixture();state.render.sectorShellAdmission=true;
+ try {const {state,calls}=stateFixture();getLoadSession(state.render).holds.sectorShellAdmission=true;
  let r=charonCameraPageOperation('read');assert.equal(r.ready,false);assert.equal(r.transition.pending,true);
  assert.throws(()=>charonCameraPageOperation('frame'),/admission pending/);assert.equal(calls.length,0);
- state.render.sectorShellAdmission=false;state.render.liveSectorGpuAdmission=true;
+ getLoadSession(state.render).holds.sectorShellAdmission=false;state.render.liveSectorGpuAdmission=true;
  assert.throws(()=>charonCameraPageOperation('frame'),/admission pending/);assert.equal(calls.length,0);
  state.render.liveSectorGpuAdmission=false;assert.equal(charonCameraPageOperation('read').ready,true);
  }finally{delete globalThis.window;}
@@ -165,8 +165,8 @@ test('software observation distinguishes hidden prepared boundary from absent me
  try {const {state}=stateFixture();const e=state.entityList[0];delete e.mesh;
  const record={state:'preparing',active:true,generation:8,boundary:{visible:false,userData:{authoredAssetState:'loading'}}};
  const world=window.SF.registry.get('world');
- const owner=seedLoadSession({_reconcileIter:{},_reconcileEpoch:5,
- _firstFlightDeferredHold:true,_postOpeningPipelineAdmissionReleased:false});
+ const owner=stageLoadSession({_reconcileIter:{},_reconcileEpoch:5,
+ 'holds.firstFlightDeferred':true,_postOpeningPipelineAdmissionReleased:false});
  window.SF.registry.get=name=>name==='render'?owner:world;
  state.render.softwareRenderer=true;state.render.activityFrame={complete:true,renderGlassIds:new Set([e.id]),renderRunwayIds:[]};
  getLoadSession(state).holds.firstFlightDeferredUntil=20;state.simTime=2.5;

@@ -38,7 +38,7 @@ export function dockIntentStatus(state, payload) {
   // presentation shell can still be cooking; that is not a second pending gameplay jump.
   // The receipt already binds that exact new sector epoch and station. Manual docking may
   // never cross the shell-admission fence using an older flight command.
-  if (state.render?.sectorShellAdmission === true && payload.via !== 'tow') return 'stale';
+  if (state.render?.loadSession?.holds?.sectorShellAdmission === true && payload.via !== 'tow') return 'stale';
   const station = receipt.station;
   if (!station) return 'unbound'; // ordinary compatibility, but no verified target for recognition
   return state.entities?.get(station.id) === station && station.alive

@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HalfFloatType } from 'three';
@@ -11,8 +12,8 @@ function makeWitness() {
     matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 4, 7, -2, 1] },
     quaternion: { x: 0, y: 1, z: 0, w: 0 }, fov: 50, zoom: 1,
   };
-  const render = { worldSubmittedFrames: 0, firstPlayableFrameAt: 70, admissionRunGeneration: 9,
-    combatActors: { epoch: 12, coverageTick: 90, timeOrigin: 10_000, monotonicMs: 99 } };
+  const render = stageLoadSession({ worldSubmittedFrames: 0, 'paint.firstPlayableFrameAt': 70, admissionRunGeneration: 9,
+    combatActors: { epoch: 12, coverageTick: 90, timeOrigin: 10_000, monotonicMs: 99 } });
   const frame = { committedPicture: { admissionGeneration: 9, epoch: 11, sequence: 4,
     coverageTick: 80, timeOrigin: 9_000, monotonicMs: 1_081 } };
   const owner = { cam: { obj: camera }, _frameMembrane: { origin: { x: -40, z: 30 } } };

@@ -26,6 +26,7 @@ import { createBroodEngine, BROOD_PHASE_WINDUP, BROOD_PHASE_DASH } from '../src/
 import { swarmBroodPopulation } from '../src/data/swarmBrood.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 const DT = 1 / 60;
 const PLAN = [{ id: 'charger', count: 2 }, { id: 'spitter', count: 1 }];
@@ -177,7 +178,7 @@ function coverFixture(t, { count = 64, native = false } = {}) {
   const sim = createSimulation({ seed: 4242, systems: native ? [flightV3, physics, combat] : [] });
   t.after(() => sim.dispose());
   const s = sim.state, events = [];
-  s.mode = 'flight'; s.rockCore = { ratingT: 0 }; s.render.sectorShellAdmission = false;
+  s.mode = 'flight'; s.rockCore = { ratingT: 0 }; getLoadSession(s.render).holds.sectorShellAdmission = false;
   s.settings.gameplay.physicsBackend = 'rapier-dynamic';
   s.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 }),
     phase: 'active', wave: 7, arenaId: 'helios_core' };
@@ -295,7 +296,7 @@ async function native(t) {
   t.after(() => sim.dispose());
   const { state, bus } = sim;
   state.mode = 'flight'; state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.render.sectorShellAdmission = false;
+  getLoadSession(state.render).holds.sectorShellAdmission = false;
   state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 }),
     phase: 'active', wave: 7, arenaId: 'helios_core', arenaMutators: [] };
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },

@@ -131,7 +131,7 @@ try {
       await live.waitForFunction(() => {
         const state = window.SF && window.SF.state;
         return state && state.mode === 'flight'
-          && Number.isFinite(state.render && state.render.firstPlayableFrameAt);
+          && Number.isFinite(state.render && state.render.loadSession?.paint?.firstPlayableFrameAt);
       }, null, { timeout: 180_000 });
       await live.keyboard.press('KeyW');
       await live.evaluate((ms) => new Promise((resolve) => setTimeout(resolve, ms)), 400);

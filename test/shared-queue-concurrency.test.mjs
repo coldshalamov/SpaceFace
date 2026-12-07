@@ -1,3 +1,4 @@
+import { getLoadSession, stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -22,7 +23,7 @@ assert.ok(begin > 0 && end > begin);
 const body = source.slice(begin + 'const compileForCurrentTarget = '.length, end).trim().replace(/;$/, '');
 
 function fixture({ parallel = false, active = () => true, rejectIndex = -1, mode = 'flight', stampDelayMs = 0, urgent = true, stampWait = null, forbidBatchJoin = false } = {}) {
-  const state = { mode, render: { firstPlayableFrameAt: 1 } };
+  const state = { mode, render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1 }) };
   const root = new THREE.Group();
   root.visible = false;
   root.userData.pipelinesPending = true;
@@ -83,7 +84,7 @@ function fixture({ parallel = false, active = () => true, rejectIndex = -1, mode
     openingCompileIssueKey, shouldSliceFlightAdmission, beginScenePipelineReadinessBatch: openBatch,
     compileSubjectsAcrossPresents, makeGpuQueuePacer, makeGpuQueueSubmitter, postTaskAtBackgroundPriorityBounded, observePipelineAdmission,
     admissionPaceYield: async () => {}, pacedFrameSpend: () => 0,
-    PACED_FRAME_BUDGET_MS: 4, notePacedFrameSpend: () => {} };
+    PACED_FRAME_BUDGET_MS: 4, notePacedFrameSpend: () => {}, getLoadSession };
   const compile = new Function(...Object.keys(deps), `return (${body});`).call(
     { _shadowSettingOn: false, _shadowDepthEnabled: () => false, _selectPostRoute: () => 'fixture' }, ...Object.values(deps));
   const tracker = createPipelineAdmissionTracker(compile);

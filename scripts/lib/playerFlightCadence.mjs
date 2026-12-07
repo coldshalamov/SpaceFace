@@ -17,8 +17,8 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
   }
   const state = window.SF?.state;
   const render = state?.render;
-  if (state?.mode !== 'flight' || !Number.isFinite(render?.firstPlayableFrameAt)
-      || render.flightVeilHoldsSim === true) {
+  if (state?.mode !== 'flight' || !Number.isFinite(render?.loadSession?.paint?.firstPlayableFrameAt)
+      || render.loadSession?.veil?.holdsSim === true) {
     return { status: 'unavailable', reason: 'flight-not-revealed' };
   }
 
@@ -35,7 +35,7 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
       || run?.kind !== 'survival' || run.ruleset !== 'swarm' || run.phase !== 'active'
       || run.retireToken !== runToken || !Number.isInteger(run.wave)) return 'swarm-fight-changed';
     if (window.document?.visibilityState === 'hidden') return 'page-hidden';
-    if (state.timeScale === 0 || render.flightVeilHoldsSim === true) return 'simulation-paused';
+    if (state.timeScale === 0 || render.loadSession?.veil?.holdsSim === true) return 'simulation-paused';
     return null;
   }
   if (matureSwarm) {

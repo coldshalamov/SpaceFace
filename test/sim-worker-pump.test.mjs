@@ -5,6 +5,7 @@ import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createPresentationRunner } from '../src/core/presentationRunner.js';
 import { laneDomEvent } from '../src/core/simLaneCommands.js';
 import { LOOP_FIXED_DT, MAX_CATCHUP_STEPS } from '../src/core/simulationRunner.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function makeScheduler() {
   let now = 0;
@@ -250,14 +251,14 @@ test('the flight veil hold stops a worker-owned clock when it arms and blocks li
     assert.deepEqual(clockStates.at(-1), { active: true, reason: 'startup' });
     assert.equal(typeof state.render.onFlightVeilHoldChanged, 'function', 'the runner publishes the veil hook');
     // loadingPresenter arms the hold on mode:changed('flight') — before any rAF runs.
-    state.render.flightVeilHoldsSim = true;
+    getLoadSession(state.render).veil.holdsSim = true;
     state.render.onFlightVeilHoldChanged(true);
     assert.deepEqual(clockStates.at(-1), { active: false, reason: 'flight-veil' },
       'the worker clock stops the moment the veil arms, not at the next frame');
     now += 1000 / 60;
     queued.shift()(now);
     assert.equal(clockStates.at(-1).active, false, 'frames under the veil keep the clock stopped');
-    state.render.flightVeilHoldsSim = false;
+    getLoadSession(state.render).veil.holdsSim = false;
     state.render.onFlightVeilHoldChanged(false);
     assert.deepEqual(clockStates.at(-1), { active: true, reason: 'flight-veil-lift' },
       'the lift resumes the clock the lifecycle wanted');

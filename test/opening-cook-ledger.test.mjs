@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -16,6 +17,7 @@ import {
   recordOpeningCookStep,
   waitForOpeningGpuResources,
 } from '../src/render/pipelineReadiness.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 const require = createRequire(import.meta.url);
 const { parse: parseJs } = require(require.resolve('@babel/parser', {
@@ -132,7 +134,7 @@ test('one drain issues every queued admission as a single cohort', async () => {
 test('cook ledger rows carry wall ms, outcome, detail, and time since the cook began', async () => {
   const render = {};
   const ledger = beginOpeningCookLedger(render, 'opening');
-  assert.equal(render.openingCookLedger, ledger);
+  assert.equal(getLoadSession(render).census.cookLedger, ledger);
   const started = performance.now();
   await wait(5);
   const row = recordOpeningCookStep(render, 'live.openingComposition', started, 'timeout', {
@@ -147,7 +149,7 @@ test('cook ledger rows carry wall ms, outcome, detail, and time since the cook b
   assert.equal(row.pending, 4);
   assert.equal('ignored' in row, false);
   recordOpeningCookStep(render, 'lane', NaN, 'sample', { queued: 3 });
-  const line = formatOpeningCookLedger(render.openingCookLedger);
+  const line = formatOpeningCookLedger(getLoadSession(render).census.cookLedger);
   assert.match(line, /^\[render\] opening ledger \d+ ms: live\.openingComposition \d+ms timeout \(pending=4,ids=323\/324\)/);
   assert.match(line, /lane samples 1$/);
   assert.doesNotMatch(line, /queued=3/);
@@ -363,7 +365,7 @@ test('cookLiveSceneGpu records cook.rockPools across populated, empty, and faili
       entities: new Map(),
       entityList: [],
       world: { currentSectorId: 'sector_helios_prime', asteroidField: { rocks: [] } },
-      render: { openingCookLedger: [] },
+      render: stageLoadSession({ 'census.cookLedger': [] }),
       run: { kind: 'survival', phase: 'active' },
     };
     const scene = { environment: {}, children: [], add() {}, remove() {}, traverse() {} };
@@ -376,7 +378,7 @@ test('cookLiveSceneGpu records cook.rockPools across populated, empty, and faili
     };
     const env = new Proxy({
       state, scene, renderer, cam: { obj: {} }, THREE: {},
-      POST_PROCESS_ROUTE: { BLOOM: 'bloom', GRAPH: 'graph' },
+      POST_PROCESS_ROUTE: { BLOOM: 'bloom', GRAPH: 'graph' }, getLoadSession,
       captureLiveSectorCookStale: () => () => false,
       resolveWorldPresentationEntity: () => null,
       collectFirstFlightCookEntitiesSteps: () => (function* () { return []; })(),

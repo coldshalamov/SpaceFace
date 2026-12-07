@@ -77,8 +77,8 @@ try {
     return !!(state && state.mode === 'flight'
       && window.__sfMissionCargoLaunch?.started === true
       && player && player.alive && player.hull > 0
-      && render && render.flightVeilHoldsSim !== true
-      && Number.isFinite(render.firstPlayableFrameAt));
+      && render && render.loadSession?.veil?.holdsSim !== true
+      && Number.isFinite(render.loadSession?.paint?.firstPlayableFrameAt));
   }, null, { timeout: START_TIMEOUT_MS, polling: 250 }).catch(async (error) => {
     const detail = await page.evaluate(() => {
       const state = window.SF && window.SF.state;
@@ -105,15 +105,15 @@ try {
         tick: state && state.tick,
         simTime: state && state.simTime,
         player: player ? { id: player.id, alive: player.alive !== false, hull: player.hull } : null,
-        flightVeilHoldsSim: render && render.flightVeilHoldsSim,
-        firstPlayableFrameAt: render && render.firstPlayableFrameAt != null
-          ? render.firstPlayableFrameAt : null,
+        flightVeilHoldsSim: render && render.loadSession?.veil?.holdsSim,
+        firstPlayableFrameAt: render && render.loadSession?.paint?.firstPlayableFrameAt != null
+          ? render.loadSession?.paint?.firstPlayableFrameAt : null,
         firstPlayableGate: {
           gameStarted: window.__sfMissionCargoLaunch?.started === true,
           flightMode: state?.mode === 'flight',
           playerAlive: player?.alive !== false && player?.hull > 0,
-          veilReleased: render?.flightVeilHoldsSim !== true,
-          firstPlayableStamped: Number.isFinite(render?.firstPlayableFrameAt),
+          veilReleased: render?.loadSession?.veil?.holdsSim !== true,
+          firstPlayableStamped: Number.isFinite(render?.loadSession?.paint?.firstPlayableFrameAt),
           openingPictureReady: render?.loadSession?.picture.ready === true,
           openingFirstDrawSubmittedAt: Number.isFinite(render?.loadSession?.picture.firstDrawSubmittedAt)
             ? render.loadSession?.picture.firstDrawSubmittedAt : null,
@@ -127,8 +127,8 @@ try {
           openingPicturePrepared: renderOwner?.loadSession?.picture.prepared === true,
           meshStreamingDeferred: renderOwner?.loadSession?.holds.deferMeshStreaming === true,
         },
-        firstPicturePhase: render && render.openingFirstPicturePhase != null
-          ? render.openingFirstPicturePhase : null,
+        firstPicturePhase: render && render.loadSession?.picture?.phase != null
+          ? render.loadSession?.picture?.phase : null,
         openingFailures: {
           currentSector: render && render.openingCurrentSectorFailure || null,
           firstPicture: firstPictureFailure ? {

@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { observePlayerFlightCadence } from '../scripts/lib/playerFlightCadence.mjs';
@@ -11,8 +12,8 @@ function stubPage(t) {
   let now = 1_000;
   let timer;
   let cleared = false;
-  const render = { firstPlayableFrameAt: 900, frameCap: 60, admissionRunGeneration: 1,
-    readWorldRaster: () => ({ width: 1280, height: 720, path: 'bloom' }) };
+  const render = stageLoadSession({ 'paint.firstPlayableFrameAt': 900, frameCap: 60, admissionRunGeneration: 1,
+    readWorldRaster: () => ({ width: 1280, height: 720, path: 'bloom' }) });
   const frameTruth = { startedAtMs: 500, frames: {
     size: 4, count: 4, write: 1, columns: {
       wallMs: [612, 490, 510, 590], rawFrameDtMs: [900, 901, 17, 33], callbackMs: [902, 903, 5, 25],

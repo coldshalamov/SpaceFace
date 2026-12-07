@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PNG } from 'pngjs';
 import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions, waitForPlayerBuildFlightDom } from '../scripts/lib/playerBuildResolutionEvidence.mjs';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { stageLoadSession } from '../src/render/loadSession.js';
 import { getLoadSession } from '../src/render/loadSession.js';
 
 function stubPage(t, canvas, source) {
@@ -74,9 +74,9 @@ test('source opening evidence keeps the browser phase boundaries and the slow co
     { step: 'lane', ms: 90_000, t: 64_012 }, ...steps, exactResidency];
   const validation = { ok: false, reason: 'opening-admission-pending', pendingAdmissionHandles: 1, refusedFrames: 12 };
   const veilPreroll = { smoothRun: 4, waitedMs: 52 };
-  const stagedRender = seedLoadSession({
-    openingCookLedger, openingFirstPicturePhase, openingSubmissionFirstDrawSubmittedAt: 64_601,
-    firstPlayableFrameAt: 64_607, openingSubmissionPreSubmitValidation: validation,
+  const stagedRender = stageLoadSession({
+    'census.cookLedger': openingCookLedger, 'picture.phase': openingFirstPicturePhase, 'picture.firstDrawSubmittedAt': 64_601,
+    'paint.firstPlayableFrameAt': 64_607, 'picture.preSubmitValidation': validation,
   });
   Object.assign(getLoadSession(stagedRender).veil, {
     shownAt: 162, liftAt: 64_690, liftCost: { at: 64_890 }, liftReason: 'first-draw', preroll: veilPreroll,
@@ -128,11 +128,11 @@ test('source opening evidence keeps the browser phase boundaries and the slow co
 });
 
 test('source Adventure opening drops inherited Swarm timing while keeping the current reveal', (t) => {
-  const render = seedLoadSession({
-    openingCookLedger: [{ step: 'begin', startedAt: 100 }, { step: 'exact.residency', t: 15 }],
-    openingFirstPicturePhase: { stage: 'residency', startedAt: 110, ms: 5 },
-    openingSubmissionFirstDrawSubmittedAt: 140, firstPlayableFrameAt: 155,
-    openingSubmissionPreSubmitValidation: { ok: false, reason: 'opening-admission-pending' },
+  const render = stageLoadSession({
+    'census.cookLedger': [{ step: 'begin', startedAt: 100 }, { step: 'exact.residency', t: 15 }],
+    'picture.phase': { stage: 'residency', startedAt: 110, ms: 5 },
+    'picture.firstDrawSubmittedAt': 140, 'paint.firstPlayableFrameAt': 155,
+    'picture.preSubmitValidation': { ok: false, reason: 'opening-admission-pending' },
   });
   Object.assign(getLoadSession(render).veil, { shownAt: 200, liftAt: 240, liftReason: 'first-draw' });
   stubPage(t, null, { state: { render } });
@@ -207,10 +207,10 @@ test('a capture error reports the renderer admission blocker before flight entry
     reason: 'incomplete-plan',
     uncoveredProgramLeaf: { leafName: 'SF_FloorShadow_ship', reason: 'missing-opening-program-key' },
   };
-  stubPage(t, null, { state: { render: {
-    openingFirstPicturePhase: { stage: 'capture', startedAt: 300, outcome: 'error' },
+  stubPage(t, null, { state: { render: stageLoadSession({
+    'picture.phase': { stage: 'capture', startedAt: 300, outcome: 'error' },
     openingPlanCaptureFailure,
-  } } });
+  }) } });
   const beforeLaunch = { atMs: 240, timeOriginMs: 1_000 };
   const evidence = readPlayerBuildOpening({ beforeLaunch });
   assert.equal(evidence.browserTiming.flightEnteredAtMs, null);

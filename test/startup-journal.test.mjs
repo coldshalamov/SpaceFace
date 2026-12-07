@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installStartupJournal, STARTUP_JOURNAL_KEY } from '../src/core/startupJournal.js';
 import { buildDiagnosticsReport } from '../src/ui/diagnosticsReport.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function fixture(storage = new Map()) {
   const listeners = new Map();
@@ -51,12 +52,12 @@ test('first-picture hold remains observable after mode advances to flight', () =
   const f = fixture();
   let reads = 0;
   f.state.mode = 'flight'; f.state.tick = 0;
-  f.state.render.firstPlayableFrameAt = null;
+  getLoadSession(f.state.render).paint.firstPlayableFrameAt = null;
   f.state.render.releaseOpeningPresentationHold = () => false;
   f.state.render.authoredVisualReadiness = () => { reads++; return { playerStatus: 'loading' }; };
   assert.equal(f.journal.snapshot().loading.playerStatus, 'loading');
   delete f.state.render.releaseOpeningPresentationHold;
-  f.state.render.firstPlayableFrameAt = 100;
+  getLoadSession(f.state.render).paint.firstPlayableFrameAt = 100;
   assert.equal(f.journal.snapshot().loading, undefined);
   assert.equal(reads, 1, 'released flight does not perform the staging census');
   f.journal.dispose();
@@ -66,7 +67,7 @@ test('production startup evidence survives a new document without an unload call
   const first = fixture();
   first.bus.emit('game:new', { name: 'PRIVATE_PILOT', seed: 999 });
   first.state.mode = 'loading';
-  first.state.render.openingFirstPicturePhase = { stage: 'current-sector', outcome: 'pending' };
+  getLoadSession(first.state.render).picture.phase = { stage: 'current-sector', outcome: 'pending' };
   first.bus.emit('game:loadingProgress', { id: 'render-pipelines', label: 'Preparing the visuals' });
   first.sample();
   const next = fixture(first.storage);
@@ -101,8 +102,8 @@ test('flight mode alone is not a completed launch; first presented picture is', 
   f.bus.emit('mode:changed', { mode: 'flight' });
   f.sample();
   assert.notEqual(f.journal.snapshot().current.status, 'playing');
-  f.state.render.firstPlayableFrameAt = 123;
-  f.state.render.flightVeilHoldsSim = false;
+  getLoadSession(f.state.render).paint.firstPlayableFrameAt = 123;
+  getLoadSession(f.state.render).veil.holdsSim = false;
   f.sample();
   assert.equal(f.journal.snapshot().current.status, 'playing');
   f.journal.dispose();
@@ -131,7 +132,7 @@ test('repeated progress is coalesced, storage is bounded and hostile storage is 
 
 test('a previous flight picture cannot certify a fresh launch before its world is built', () => {
   const f = fixture();
-  f.state.mode = 'flight'; f.state.render.firstPlayableFrameAt = 123;
+  f.state.mode = 'flight'; getLoadSession(f.state.render).paint.firstPlayableFrameAt = 123;
   f.bus.emit('game:new', {});
   assert.equal(f.journal.snapshot().current.status, 'launch-requested');
   f.sample();

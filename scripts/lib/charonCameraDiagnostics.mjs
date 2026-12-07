@@ -81,10 +81,10 @@ export function charonCameraPageOperation(action) {
         .map(key=>[key,bool(lane[key])]))};
   } catch(error) {admissionLaneError=short(error?.message||String(error));}
   const transition = {
-    pending: render.sectorShellAdmission === true || render.liveSectorGpuAdmission === true,
-    sectorShellAdmission: render.sectorShellAdmission === true,
+    pending: render.loadSession?.holds?.sectorShellAdmission === true || render.liveSectorGpuAdmission === true,
+    sectorShellAdmission: render.loadSession?.holds?.sectorShellAdmission === true,
     liveSectorGpuAdmission: render.liveSectorGpuAdmission === true,
-    enterSerial: finite(s.world?.enterSerial), shellSerial: finite(render.sectorShellAdmissionSerial),
+    enterSerial: finite(s.world?.enterSerial), shellSerial: finite(render.loadSession?.holds?.sectorShellAdmissionSerial),
     cookGeneration: finite(owner?._liveSectorCookGeneration),
     firstFlightCount: finite(render.loadSession?.roster.liveSectorFirstFlightIds?.size),
     residencyHoldUntil: finite(render.loadSession?.holds.firstFlightResidencyUntil), simTime: finite(s.simTime),
@@ -101,7 +101,7 @@ export function charonCameraPageOperation(action) {
     firstFlightDeferredHold:bool(owner?.loadSession?.holds.firstFlightDeferred),
     deferredHoldUntil:finite(render.loadSession?.holds.firstFlightDeferredUntil),
     postOpeningPipelineReleased:bool(owner?._postOpeningPipelineAdmissionReleased),
-    firstPlayableFrameAt:finite(render.firstPlayableFrameAt),
+    firstPlayableFrameAt:finite(render.loadSession?.paint?.firstPlayableFrameAt),
     activityFrameComplete:bool(activity?.complete),
     lastPresentDtMs:finite(render.lastPresentDtMs),
     evidenceScope:'Raw owner state only; membership and holds do not alone prove owed-mesh eligibility.',

@@ -67,7 +67,7 @@ async function checkpoint(label) {
         intensity: o.intensity, x: o.position.x, y: o.position.y, z: o.position.z });
     });
     return { mode: state?.mode, playerId: state?.playerId, entityCount: state?.entities?.size,
-      sector: state?.world?.currentSectorId, firstPlayableFrameAt: state?.render?.firstPlayableFrameAt,
+      sector: state?.world?.currentSectorId, firstPlayableFrameAt: state?.render?.loadSession?.paint?.firstPlayableFrameAt,
       nocturne: state?.render?.nocturne?.getDiagnostics(),
       renderer: (() => { const r = state?.render?.renderer; if (!r) return null;
         const gl = r.getContext(); const ext = gl.getExtension('WEBGL_debug_renderer_info');

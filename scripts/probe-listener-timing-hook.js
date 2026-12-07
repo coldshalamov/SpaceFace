@@ -156,7 +156,7 @@
   let last = 0;
   const loop = (t) => {
     if (last && t - last >= 50 && H.frames.length < 4000) {
-      H.frames.push({ t: +last.toFixed(1), dt: +(t - last).toFixed(1), mode: S.mode, veil: S.render && S.render.flightVeilHoldsSim === true });
+      H.frames.push({ t: +last.toFixed(1), dt: +(t - last).toFixed(1), mode: S.mode, veil: S.render && S.render.loadSession?.veil?.holdsSim === true });
     }
     last = t;
     requestAnimationFrame(loop);

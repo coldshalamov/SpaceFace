@@ -11,14 +11,14 @@ import {
   serviceRenderMeshResidency,
   stableMeshKeyForEntity,
 } from '../src/render/renderer.js';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { stageLoadSession } from '../src/render/loadSession.js';
 
 test('dock, screen stack, and sector-shell cook freeze 3D submit', () => {
   assert.equal(shouldFreezeFlightSubmit({ ui: { docked: true, screenStack: [] } }), true);
   assert.equal(shouldFreezeFlightSubmit({ ui: { docked: false, screenStack: ['map'] } }), true);
   assert.equal(shouldFreezeFlightSubmit({
     ui: { docked: false, screenStack: [] },
-    render: { sectorShellAdmission: true },
+    render: stageLoadSession({ 'holds.sectorShellAdmission': true }),
   }), true);
   assert.equal(shouldFreezeFlightSubmit({
     ui: { docked: false, screenStack: [] },
@@ -36,23 +36,23 @@ test('first-flight streaming hold keeps the cooked GPU set until the latch', () 
   assert.equal(holdFirstFlightStreaming({
     mode: 'flight',
     simTime: 12,
-    render: seedLoadSession({ firstFlightResidencyHoldUntil: 20 }),
+    render: stageLoadSession({ 'holds.firstFlightResidencyUntil': 20 }),
   }), true);
   assert.equal(holdFirstFlightStreaming({
     mode: 'flight',
     simTime: 21,
-    render: seedLoadSession({ firstFlightResidencyHoldUntil: 20 }),
+    render: stageLoadSession({ 'holds.firstFlightResidencyUntil': 20 }),
   }), false);
   assert.equal(holdFirstFlightStreaming({
     mode: 'flight',
     simTime: 2,
-    render: { sectorShellAdmission: true },
+    render: stageLoadSession({ 'holds.sectorShellAdmission': true }),
   }), false);
   assert.equal(holdFirstFlightStreaming({ mode: 'loading', simTime: 0 }), false);
   assert.equal(holdFirstFlightStreaming({
     mode: 'flight',
     simTime: 2,
-    render: seedLoadSession({ continueRestoreLoadingGeneration: 7, admissionRunGeneration: 7, firstFlightResidencyHoldUntil: 3.5 }),
+    render: stageLoadSession({ continueRestoreLoadingGeneration: 7, admissionRunGeneration: 7, 'holds.firstFlightResidencyUntil': 3.5 }),
   }), true, 'a Continue session keeps the first-flight / arrival residency hold');
 });
 
@@ -67,16 +67,16 @@ test('sector-shell admission only keeps the first-flight cook set relevant', () 
     simTime: 6,
     entities: new Map([[1, player], [9, extra]]),
     camera: { zoom: 144 },
-    render: seedLoadSession({ sectorShellAdmission: true, liveSectorFirstFlightIds: new Set([1]) }),
+    render: stageLoadSession({ 'holds.sectorShellAdmission': true, 'roster.liveSectorFirstFlightIds': new Set([1]) }),
   };
   assert.equal(isEntityRenderRelevant(player, state), true);
   assert.equal(isEntityRenderRelevant(extra, state), false);
 });
 
 test('residency service reports the first-flight hold and clears a banked full scan', () => {
-  const owner = seedLoadSession({
-    state: { mode: 'flight', simTime: 8, render: seedLoadSession({ firstFlightResidencyHoldUntil: 20 }) },
-    _deferNoncriticalMeshStreaming: false,
+  const owner = stageLoadSession({
+    state: { mode: 'flight', simTime: 8, render: stageLoadSession({ 'holds.firstFlightResidencyUntil': 20 }) },
+    'holds.deferMeshStreaming': false,
     _sectorHandoffStreamHoldS: 0,
     _meshReconcileDirty: true,
     _renderResidencyPollS: 0,
@@ -87,9 +87,9 @@ test('residency service reports the first-flight hold and clears a banked full s
 
 test('same-sector F9 recook keeps resident GPU meshes', () => {
   const calls = [];
-  const owner = seedLoadSession({
-    _sessionRecookKeepGpu: true,
-    _deferNoncriticalMeshStreaming: true,
+  const owner = stageLoadSession({
+    'keepGpu': true,
+    'holds.deferMeshStreaming': true,
     _meshReconcileDirty: true,
     _meshes: new Map(),
     _meshBuildQueue: [7],
@@ -309,7 +309,7 @@ test('a packaged wreck ON the opening runway is part of the first picture and st
     simTime: 6,
     entities: new Map([[1, player], [9, onRunway]]),
     camera: { zoom: 144 },
-    render: seedLoadSession({ sectorShellAdmission: true, liveSectorFirstFlightIds: new Set([1]) }),
+    render: stageLoadSession({ 'holds.sectorShellAdmission': true, 'roster.liveSectorFirstFlightIds': new Set([1]) }),
   };
   assert.equal(isEntityRenderRelevant(onRunway, state), true,
     'the wreck 40 WU from the player is on the authored opening composition (startupAuthoredContactOnRunway)');

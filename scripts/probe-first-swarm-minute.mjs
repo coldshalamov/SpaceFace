@@ -381,9 +381,9 @@ const readLoadingSample = () => page.evaluate(() => {
   };
   if (!visible(overlay)) return { active: false };
   const render = st && st.render;
-  const ledger = Array.isArray(render?.openingCookLedger) ? render.openingCookLedger : [];
+  const ledger = Array.isArray(render?.loadSession?.census?.cookLedger) ? render.loadSession?.census?.cookLedger : [];
   const last = ledger.length ? ledger[ledger.length - 1] : null;
-  const phase = render?.openingFirstPicturePhase || null;
+  const phase = render?.loadSession?.picture?.phase || null;
   return {
     active: true,
     mode: st?.mode || null,
@@ -421,12 +421,12 @@ async function captureLoadingFinal(tag) {
       ? window.__SF_BOOT_TIMELINE__.table() : null);
     const journal = safe(() => window.__SF_STARTUP__ && typeof window.__SF_STARTUP__.snapshot === 'function'
       ? window.__SF_STARTUP__.snapshot() : null);
-    const ledger = safe(() => Array.isArray(render?.openingCookLedger) ? render.openingCookLedger : null);
+    const ledger = safe(() => Array.isArray(render?.loadSession?.census?.cookLedger) ? render.loadSession?.census?.cookLedger : null);
     return {
       timeline, journal, cookLedger: ledger,
-      firstPicturePhase: safe(() => render?.openingFirstPicturePhase) || null,
-      requiredPackageAdmission: safe(() => render?.requiredPackageAdmission) || null,
-      firstPlayableFrameAt: Number.isFinite(render?.firstPlayableFrameAt) ? render.firstPlayableFrameAt : null,
+      firstPicturePhase: safe(() => render?.loadSession?.picture?.phase) || null,
+      requiredPackageAdmission: safe(() => render?.loadSession?.census?.requiredPackageAdmission) || null,
+      firstPlayableFrameAt: Number.isFinite(render?.loadSession?.paint?.firstPlayableFrameAt) ? render.loadSession?.paint?.firstPlayableFrameAt : null,
       veilLiftReason: render?.loadSession?.veil.liftReason || null,
       programs: render?.renderer?.info?.programs?.length ?? null,
       geometries: render?.renderer?.info?.memory?.geometries ?? null,
@@ -1353,7 +1353,7 @@ const readDartGunnerFrame = () => page.evaluate(() => {
   const frame = { wave: run?.wave ?? null, phase: run?.phase ?? null, outcome: run?.outcome ?? null,
     simTime: state?.simTime ?? null, tick: state?.tick ?? null, alive: me?.alive ?? null, card, draft, runOver };
   if (!me?.alive || run?.phase !== 'active' || run.wave >= 3 || state.mode !== 'flight' || top || card || draft || runOver
-      || document.visibilityState !== 'visible' || state.timeScale <= 0 || state.render?.flightVeilHoldsSim
+      || document.visibilityState !== 'visible' || state.timeScale <= 0 || state.render?.loadSession?.veil?.holdsSim
       || visible('#boot-overlay') || visible('#sf-focus-pause') || visible('#sf-world-hold')) return frame;
   const intent = window.__swarmMinute.dartGunner(state);
   if (!intent) return { ...frame, repeated: true };
@@ -1416,7 +1416,7 @@ const readDartLessonFrame = (life) => page.evaluate((expected) => {
   if (!render || state?.run?.wave !== 3 || state.mode !== 'flight') return ready;
   const veil = document.getElementById('boot-overlay');
   const screen = game.ctx?.screenManager?.top?.();
-  const covered = !Number.isFinite(render?.firstPlayableFrameAt) || render.flightVeilHoldsSim === true
+  const covered = !Number.isFinite(render?.loadSession?.paint?.firstPlayableFrameAt) || render.loadSession?.veil?.holdsSim === true
     || Boolean(veil?.getClientRects().length && !veil.classList.contains('hidden') && veil.style.display !== 'none')
     || Boolean(render.contextRecovery?.pending || document.getElementById('sf-focus-pause')
       || document.getElementById('sf-world-hold') || screen) || state.timeScale <= 0 || document.visibilityState !== 'visible';

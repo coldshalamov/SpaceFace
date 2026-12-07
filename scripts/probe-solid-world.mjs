@@ -176,7 +176,7 @@ try {
   const waitForFlight = () => page.waitForFunction(() => {
     const state = window.SF && window.SF.state;
     return state && state.mode === 'flight'
-      && Number.isFinite(state.render && state.render.firstPlayableFrameAt);
+      && Number.isFinite(state.render && state.render.loadSession?.paint?.firstPlayableFrameAt);
     // The opening cook alone now runs ~90-130 s on this host (foreign admission
     // work holds the pre-submit gate for hundreds of refused frames, then a
     // depth-rehearse present can take tens of seconds more); the leaf measures

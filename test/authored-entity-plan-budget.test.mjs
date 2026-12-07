@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -6,6 +7,7 @@ import * as THREE from 'three';
 import { SHIPS } from '../src/data/ships.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import * as partsLibrary from '../src/render/partsLibrary.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function makeStubCanvas() {
   const context = {
@@ -916,8 +918,8 @@ test(`current identity owns admission independently of speculative work: ${scena
   const previous={window:globalThis.window,raf:globalThis.requestAnimationFrame,scheduler:globalThis.scheduler};
   globalThis.requestAnimationFrame=fn=>{frames.push(fn);return frames.length;};
   globalThis.scheduler={postTask:fn=>{frames.push(fn);return frames.length;}};
-  globalThis.window={SF:{state:{mode:'flight',entities:new Map([[entity.id,entity]]),world:{currentSectorId:'sector_helios_prime'},render:{scene,firstPlayableFrameAt:1,
-    compileObjectPipelines(root){compiled=root;return pipelineGate;},prepareAuthoredGpuResidency(){return {skipped:false};}}}}};
+  globalThis.window={SF:{state:{mode:'flight',entities:new Map([[entity.id,entity]]),world:{currentSectorId:'sector_helios_prime'},render:stageLoadSession({scene,'paint.firstPlayableFrameAt':1,
+    compileObjectPipelines(root){compiled=root;return pipelineGate;},prepareAuthoredGpuResidency(){return {skipped:false};}})}}};
   let done;
   const pump=async n=>{for(let i=0;i<n;i++){const pending=frames.splice(0);for(const fn of pending)fn();await Promise.resolve();}};
   try {
@@ -987,12 +989,12 @@ test('the prepared Seed Ark publishes after first paint when it is in view', asy
     mode: 'loading', playerId: player.id, camera: { zoom: 144 },
     entities: new Map([[player.id, player], [ark.id, ark]]), entityList: [player, ark],
     world: { currentSectorId: 'sector_tethys_junction' },
-    render: {
-      scene, renderer, admissionRunGeneration: 1, openingGraphPublicationFrozen: true,
-      waitForOpeningGraphPublicationRelease: () => publication,
+    render: stageLoadSession({
+      scene, renderer, admissionRunGeneration: 1, 'holds.graphPublicationFrozen': true,
+      'holds.waitForGraphPublicationRelease': () => publication,
       compileObjectPipelines: async () => ({ skipped: false }),
       prepareAuthoredGpuResidency: async () => ({ skipped: false }),
-    },
+    }),
   };
   const loadAuthoredPart = async url => {
     const record = fixtureRecord(url);
@@ -1038,17 +1040,17 @@ test('the prepared Seed Ark publishes after first paint when it is in view', asy
     assert.notEqual(boundary.userData.authoredAssetState, 'authored', 'the first picture still owns loading');
     ark.pos.x = 9000;
     state.mode = 'flight';
-    state.render.firstPlayableFrameAt = 1;
+    getLoadSession(state.render).paint.firstPlayableFrameAt = 1;
     await pump(20);
     assert.notEqual(boundary.userData.authoredAssetState, 'authored', 'off-camera preparation remains parked');
     ark.pos.x = 42;
     await pump(120);
     assert.equal(boundary.userData.authoredAssetState, 'authored', 'visible Ark publishes without releasing the frozen graph');
-    assert.equal(state.render.openingGraphPublicationFrozen, true);
+    assert.equal(getLoadSession(state.render).holds.graphPublicationFrozen, true);
     assert((await completion).result);
   } finally {
     partsLibrary.cancelAuthoredUpgradeQueue(scene);
-    state.render.openingGraphPublicationFrozen = false;
+    getLoadSession(state.render).holds.graphPublicationFrozen = false;
     releasePublication();
     await pump(120);
     await completion;
@@ -1130,9 +1132,9 @@ for (const scenario of ['coarse', 'approach', 'identity-change', 'context-loss']
     globalThis.scheduler = { postTask: fn => { scheduled.push(fn); return scheduled.length; } };
     globalThis.window = { SF: { state: { mode: 'flight', entities: new Map([[entity.id, entity]]),
       camera: { obj: camera }, world: { currentSectorId: 'sector_helios_prime' },
-      render: { scene, viewport, firstPlayableFrameAt: 1,
+      render: stageLoadSession({ scene, viewport, 'paint.firstPlayableFrameAt': 1,
         compileObjectPipelines() { compiled++; return gate; },
-        prepareAuthoredGpuResidency() { return { skipped: false }; } } } } };
+        prepareAuthoredGpuResidency() { return { skipped: false }; } }) } } };
     const options = { releaseMode: true, isResidencyOwnerActive: () => ownerActive,
       loadAuthoredPart: async url => { loads.push(url); const record = fixtureRecord(url);
         if (url.includes('wasp_production_v1')) record.assetId = 'SF_WASP_PRODUCTION_V1'; return record; } };

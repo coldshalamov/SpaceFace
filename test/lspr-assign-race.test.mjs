@@ -333,7 +333,7 @@ test('park-only without a renderer leg still assigns LSPR and never mints accept
   }
   assert.ok(getLoadSession(state).promises.liveScenePresent, 'LSPR assigned');
   assert.deepEqual(await getLoadSession(state).promises.liveScenePresent, { skipped: true, reason: 'park-only' });
-  const admission = state.render.requiredPackageAdmission;
+  const admission = getLoadSession(state.render).census.requiredPackageAdmission;
   assert.ok(!admission || admission.status !== 'accepted', 'park-only does not publish acceptance');
   assert.equal(verdict, true);
 });

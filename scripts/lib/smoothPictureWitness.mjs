@@ -91,7 +91,7 @@ export function observeSmoothPicture({ mode = 'arm', capacity = 0, wave, bounds 
     lastId = frameId;
     if (count === capacity) { overflow = true; return; }
     const at = clock.now();
-    const covered = !Number.isFinite(render.firstPlayableFrameAt) || render.flightVeilHoldsSim === true
+    const covered = !Number.isFinite(render.loadSession?.paint?.firstPlayableFrameAt) || render.loadSession?.veil?.holdsSim === true
       || render.contextRecovery?.pending === true || doc.visibilityState !== 'visible'
       || doc.getElementById('sf-world-hold') || doc.getElementById('sf-focus-pause')
       || (veil && veil.style.display !== 'none' && !veil.classList.contains('hidden'));

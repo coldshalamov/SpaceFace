@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -2860,12 +2861,12 @@ test('Foundry reserve transfers promoted slots and rejected roots release held t
   const scene = new THREE.Scene(), renderer = {}, fixture = await packageShipFixture();
   let touches = 0;
   const state = { mode: 'flight', entities: new Map(), world: { currentSectorId: 'sector_helios_prime' },
-    run: { kind: 'survival', arenaId: 'helios_core' }, render: {
-      renderer, scene, firstPlayableFrameAt: 1,
+    run: { kind: 'survival', arenaId: 'helios_core' }, render: stageLoadSession({
+      renderer, scene, 'paint.firstPlayableFrameAt': 1,
       compileObjectPipelines: async root => { root.userData.sfAdmittedOnce = true; return { skipped: false }; },
       prepareAuthoredGpuResidency: async () => ({ skipped: false }),
       touchSubjectExactTarget: async () => { touches++; return { skipped: false }; },
-    } };
+    }) };
   const previousWindow = globalThis.window;
   globalThis.window = { ...(previousWindow || {}), SF: { state } };
   const options = { releaseMode: true, libraryScope: 'foundry-reserve-pool-lifetime', bootstrapPlan: {},
@@ -3024,8 +3025,8 @@ for (const scenario of ['approach', 'protection', 'failure', 'stale', 'parked'])
   const previousWindow = globalThis.window;
   globalThis.window = { ...(previousWindow || {}), SF: { state: { mode: 'flight', entities, camera: { obj: camera },
     world: { currentSectorId: 'sector_helios_prime' },
-    render: { scene, viewport, firstPlayableFrameAt: 1, compileObjectPipelines: options.prepareAuthoredPipelines,
-      prepareAuthoredGpuResidency: options.prepareAuthoredGpuResidency } } } };
+    render: stageLoadSession({ scene, viewport, 'paint.firstPlayableFrameAt': 1, compileObjectPipelines: options.prepareAuthoredPipelines,
+      prepareAuthoredGpuResidency: options.prepareAuthoredGpuResidency }) } } };
   const waitUntil = async (fn, message) => { for (let i=0; i<500 && !fn(); i++) await new Promise(resolve => setTimeout(resolve, 0)); assert.ok(fn(), message); };
   const spawn = async id => {
     const entity = { id, type: 'ship', alive: true, team: 1, radius: 12, pos: {x:0,z:0}, data: { defId:'ship_wasp', lootTableId:'lancer_sniper' } };

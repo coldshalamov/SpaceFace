@@ -123,7 +123,7 @@ test('an accepted world draw schedules the opening release directly on one brows
   assert.equal(f.owner.drawPreparedFrame(), true);
   assert.equal(tasks.length, 1);
   tasks.shift()();
-  assert.ok(Number.isFinite(f.owner.state.render.firstPlayableFrameAt));
+  assert.ok(Number.isFinite(getLoadSession(f.owner.state.render).paint.firstPlayableFrameAt));
 });
 
 test('geometry admitted behind the hold and geometry admitted on submission are distinct', () => {

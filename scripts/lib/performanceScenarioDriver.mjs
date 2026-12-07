@@ -909,7 +909,7 @@ export async function waitForPerformanceScenarioReady(page, scenarioId, { timeou
             runningForMs: j.startedAtMs != null ? Math.round(performance.now() - j.startedAtMs) : null,
             boundaryState: jobUd?.authoredAssetState || null,
             preparePhase: jobUd?.authoredPreparePhase || null,
-            graphFrozen: state.render?.openingGraphPublicationFrozen === true || null,
+            graphFrozen: state.render?.loadSession?.holds?.graphPublicationFrozen === true || null,
           };
         });
     }

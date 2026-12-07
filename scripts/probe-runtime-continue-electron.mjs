@@ -499,8 +499,8 @@ async function verify() {
               && await page.evaluate(flightReadyInPage)) {
             evidence.samples.push(current);
             evidence.timing = { ...(evidence.timing || {}), controlMs: await page.evaluate(() => Math.round(performance.now() - (window.__sfContinueClickPerfAt || performance.now()))),
-              firstPlayablePaintMs: await page.evaluate(() => Number.isFinite(window.SF?.state?.render?.firstPlayableFrameAt)
-                ? Math.round(window.SF.state.render.firstPlayableFrameAt - (window.__sfContinueClickPerfAt || 0)) : null) };
+              firstPlayablePaintMs: await page.evaluate(() => Number.isFinite(window.SF?.state?.render?.loadSession?.paint?.firstPlayableFrameAt)
+                ? Math.round(window.SF.state.render.loadSession?.paint?.firstPlayableFrameAt - (window.__sfContinueClickPerfAt || 0)) : null) };
             break;
           }
         }
@@ -901,9 +901,9 @@ async function installPreparedImpactObserver(page) {
         const obscured = boot && !boot.hidden && boot.getClientRects().length && style.display !== 'none'
           && style.visibility !== 'hidden' && Number(style.opacity) > 0.01;
         if (state.mode === 'flight' && state.timeScale > 0 && !state.ui?.docked
-            && !state.render.flightVeilHoldsSim && !document.body.classList.contains('ui-modal-open')
+            && !state.render.loadSession?.veil?.holdsSim && !document.body.classList.contains('ui-modal-open')
             && !obscured && document.visibilityState === 'visible'
-            && state.render.worldSubmittedFrames > 0 && Number.isFinite(state.render.firstPlayableFrameAt)
+            && state.render.worldSubmittedFrames > 0 && Number.isFinite(state.render.loadSession?.paint?.firstPlayableFrameAt)
             && admission?.started === true && Number.isSafeInteger(admission.uncoveredFrame)
             && state.render.worldSubmittedFrames >= admission.uncoveredFrame && admission.picture?.tick === savedTick
             && contextActionAllowed(state, 'massline') && packet?.epoch > initialEpoch && packet.tick >= savedTick
@@ -1161,7 +1161,7 @@ async function readStatus(page) {
         picture: continuePicture.picture, submittedFrame: continuePicture.submittedFrame,
         uncoveredFrame: continuePicture.uncoveredFrame, started: continuePicture.started ?? false,
         acknowledgements: continuePicture.acknowledgements ?? 0,
-        veilHeld: state.render.flightVeilHoldsSim ?? null, workerClockRequested: lane?.workerClockRequested ?? null,
+        veilHeld: state.render.loadSession?.veil?.holdsSim ?? null, workerClockRequested: lane?.workerClockRequested ?? null,
         worker: lane?.workerClockLastDiagnostics?.continueAdmission ?? null } : null,
       worldSubmitted: state?.render?.worldSubmittedFrames ?? 0,
       video: state?.settings?.video ? { preset: state.settings.video.qualityPreset,
@@ -1174,18 +1174,18 @@ async function readStatus(page) {
       readiness: readiness ? { ready: readiness.ready, pipelineReady: readiness.pipelineReady,
         blockers: blockers(readiness.flightReadyBlockers), pending: blockers(readiness.openingGatePending), windowRoots } : null,
       openingTrace: {
-        ledger: render?.openingCookLedger?.slice(-40) ?? null,
-        firstPicturePhase: render?.openingFirstPicturePhase ?? null,
-        firstPlayableFrameAt: render?.firstPlayableFrameAt ?? null,
+        ledger: render?.loadSession?.census?.cookLedger?.slice(-40) ?? null,
+        firstPicturePhase: render?.loadSession?.picture?.phase ?? null,
+        firstPlayableFrameAt: render?.loadSession?.paint?.firstPlayableFrameAt ?? null,
         veilLiftAt: render?.loadSession?.veil.liftAt ?? null,
         veilLiftReason: render?.loadSession?.veil.liftReason ?? null,
-        flightVeilHoldsSim: render?.flightVeilHoldsSim ?? null,
+        flightVeilHoldsSim: render?.loadSession?.veil?.holdsSim ?? null,
         pendingPipelineAdmissions: typeof render?.pendingPipelineAdmissions === 'function' ? render.pendingPipelineAdmissions() : null,
         meshBuilds: render?.meshBuildQueueLength ?? null,
       },
       openingGpu: terminal || visualFail ? {
         recovery: render?.contextRecovery,
-        ledger: render?.openingCookLedger?.slice(-32),
+        ledger: render?.loadSession?.census?.cookLedger?.slice(-32),
         firstPictureFailure: render?.openingFirstPictureFailure,
         gpu: render?.renderer?.info ? {
           memory: render.renderer.info.memory,

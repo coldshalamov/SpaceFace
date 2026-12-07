@@ -69,7 +69,7 @@ try {
           catalog: r.rosterCatalogProgress
             ? `${r.rosterCatalogProgress.loaded}/${r.rosterCatalogProgress.total}h${r.rosterCatalogProgress.holders}c${r.rosterCatalogProgress.compiles}`
             : null,
-          ledger: (r.openingCookLedger || []).map((e) => `${e.step}:${e.outcome}`).join(' '),
+          ledger: (r.loadSession?.census?.cookLedger || []).map((e) => `${e.step}:${e.outcome}`).join(' '),
         };
       }).catch((e) => ({ err: String(e && e.message || e).slice(0, 120) }));
       mark(`poll ${JSON.stringify(info)}`);
@@ -79,7 +79,7 @@ try {
     await page.waitForFunction(() => {
       const state = window.SF && window.SF.state;
       return state && state.mode === 'flight'
-        && Number.isFinite(state.render && state.render.firstPlayableFrameAt);
+        && Number.isFinite(state.render && state.render.loadSession?.paint?.firstPlayableFrameAt);
     }, null, { timeout: 180_000 });
     mark('flight reached');
   } finally {

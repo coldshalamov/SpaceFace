@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -10,7 +11,7 @@ for (const tier of ['R0_GLASS', 'R2_METADATA']) {
     const scene=new THREE.Scene(),boundary=new THREE.Group();boundary.visible=false;scene.add(boundary);
     const player={id:1,alive:true,pos:{x:0,z:0}},entity={id:2,type:'place',alive:true,pos:{x:tier==='R0_GLASS'?50:50000,z:0},radius:20,
       activity:{presentationTier:tier},data:{placeId:'place_charon_colony_service_barge'}};
-    const state={mode:'flight',playerId:1,entities:new Map([[1,player],[2,entity]]),world:{},camera:{zoom:144},render:{firstPlayableFrameAt:1,gpu:{tier:'software'}}};
+    const state={mode:'flight',playerId:1,entities:new Map([[1,player],[2,entity]]),world:{},camera:{zoom:144},render:stageLoadSession({'paint.firstPlayableFrameAt':1,gpu:{tier:'software'}})};
     globalThis.window={SF:{state}};let received;
     try {
       const done=enqueueBoundaryUpgrade(scene,{boundary,entity,renderer:null,options:{deferBoundaryPublication:true},run:({options})=>{received=options;return true;}});
@@ -35,7 +36,7 @@ for(const change of ['approach','still-ambient','recycled-id','departed-sector',
   globalThis.setTimeout=(fn,ms,...args)=>ms===5000?(wakes.push(fn),{unref(){}}):oldTimeout(fn,ms,...args);
   const scene=new THREE.Scene(),boundary=new THREE.Group();boundary.visible=false;boundary.userData.admissionEpoch=1;scene.add(boundary);
   const player={id:1,alive:true,pos:{x:0,z:0}},entity={id:2,type:'place',alive:true,pos:{x:50000,z:0},radius:20,activity:{presentationTier:'R2_METADATA'},data:{placeId:'place_charon_colony_service_barge'}};
-  const state={mode:'flight',playerId:1,entities:new Map([[1,player],[2,entity]]),world:{currentSectorId:'charon'},camera:{zoom:144},render:{firstPlayableFrameAt:1,gpu:{tier:'software'}}};
+  const state={mode:'flight',playerId:1,entities:new Map([[1,player],[2,entity]]),world:{currentSectorId:'charon'},camera:{zoom:144},render:stageLoadSession({'paint.firstPlayableFrameAt':1,gpu:{tier:'software'}})};
   globalThis.window={SF:{state}};let received,release,futureConsumerRead;let active=true;
   const work=new Promise(resolve=>{release=resolve;});
   try {
@@ -47,7 +48,7 @@ for(const change of ['approach','still-ambient','recycled-id','departed-sector',
    if(change==='departed-sector')state.world.currentSectorId='helios';
    if(change==='stale-epoch')boundary.userData.admissionEpoch=2;
    if(change==='owner-inactive')active=false;
-   if(change==='shell-active')state.render.sectorShellAdmission=true;
+   if(change==='shell-active')state.render.loadSession.holds.sectorShellAdmission=true;
    if(change==='gpu-active')state.render.liveSectorGpuAdmission=true;
    if(change==='loading-mode')state.mode='loading';
    wakes.shift()();for(let i=0;i<30;i++)await Promise.resolve();

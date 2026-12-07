@@ -769,8 +769,8 @@ function armSwarmControl(input, readFoundryProjection) {
       if (state?.render !== render || state.mode !== 'flight' || !(state.timeScale > 0)
         || run?.ruleset !== 'swarm' || run.phase !== 'active' || run.wave !== 1
         || !Number.isSafeInteger(run.retireToken) || run.retireToken === previousRun
-        || !Number.isFinite(render.firstPlayableFrameAt) || render.firstPlayableFrameAt < evidence.clickAtMs
-        || !Number.isSafeInteger(render.worldSubmittedFrames) || render.flightVeilHoldsSim === true
+        || !Number.isFinite(render.loadSession?.paint?.firstPlayableFrameAt) || render.loadSession?.paint?.firstPlayableFrameAt < evidence.clickAtMs
+        || !Number.isSafeInteger(render.worldSubmittedFrames) || render.loadSession?.veil?.holdsSim === true
         || render.contextRecovery?.pending || render.contextRecovery?.simPaused || state.ui?.screenStack?.length
         || document.visibilityState !== 'visible' || document.getElementById('sf-world-hold')
         || document.getElementById('sf-focus-pause')) return;
@@ -794,7 +794,7 @@ function armSwarmControl(input, readFoundryProjection) {
       const speed = Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);
       if (!evidence.reveal) {
         evidence.reveal = { atMs, worldFrame, token: run.retireToken, id: player.id, generation, admission,
-          firstPlayableFrameAtMs: render.firstPlayableFrameAt };
+          firstPlayableFrameAtMs: render.loadSession?.paint?.firstPlayableFrameAt };
         if (foundryLandmarks) {
           // Capture the establishing camera on this submitted frame. The trusted
           // movement used by the separate control witness dismisses that camera.
@@ -930,7 +930,7 @@ async function recoverAgainRoute() {
         && getComputedStyle(button).visibility !== 'hidden';
       const again = document.querySelector('.sf-runover button[data-action="again"]');
       if (again && visible(again)) return 'run-over';
-      if (state.run.phase !== 'active' || state.render?.flightVeilHoldsSim
+      if (state.run.phase !== 'active' || state.render?.loadSession?.veil?.holdsSim
         || state.render?.contextRecovery?.pending || document.getElementById('sf-world-hold')) return false;
       const actionName = button => (button.getAttribute('aria-label') || button.textContent).trim();
       const confirm = document.querySelector('.sf-confirm button.sf-confirm__ok');
@@ -976,7 +976,7 @@ async function runSwarmAgainCycles() {
         const cut = (v) => (v == null ? null : JSON.parse(JSON.stringify(v, (k, x) => (typeof x === 'string' ? x.slice(0, 200) : x))));
         return cut({ mode: window.SF?.state?.mode, planFailure: r?.openingFirstPicturePlanFailure,
           captureFailure: r?.openingPlanCaptureFailure, sectorFailure: r?.openingCurrentSectorFailure,
-          phase: r?.openingFirstPicturePhase,
+          phase: r?.loadSession?.picture?.phase,
           failurePane: document.querySelector('[data-startup-failure]')?.getAttribute('data-startup-diagnostic') ?? null });
       }).catch(() => null);
       if (!swarmAgainSoak) throw error;
@@ -1346,7 +1346,7 @@ try {
         loadingStage: overlay?.dataset.loadingStage,
         loading: overlay?.innerText?.replace(/\s+/g, ' ').trim().slice(0, 300),
         screen: [...body.querySelectorAll('#screens [data-screen]')].find(el => el.getClientRects().length)?.dataset.screen,
-        firstPlayableFrameAt: render?.firstPlayableFrameAt,
+        firstPlayableFrameAt: render?.loadSession?.paint?.firstPlayableFrameAt,
         veilLiftReason: render?.loadSession?.veil.liftReason,
         openingAdmission: render?.loadSession?.picture.preSubmitValidation?.reason,
       };

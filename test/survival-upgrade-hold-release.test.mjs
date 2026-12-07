@@ -15,6 +15,7 @@ import {
   holdAuthoredUpgradeQueueForFirstFlight,
 } from '../src/render/partsLibrary.js';
 import { applyFirstPlayablePaintRelease } from '../src/render/renderer.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function heldScene() {
   const scene = new THREE.Scene();
@@ -68,7 +69,7 @@ for (const cooked of [false, true]) {
    // The real opening cohort leaves a blanket hold, even when no queued body remains.
    const cohort=await prepareFirstQueuedAuthoredBoundaryForOpening(scene);assert.equal(cohort.prepared,false);
    assert.equal(describeAuthoredUpgradeQueue(scene).openingHeld,true);
-   if(cooked){o.state.render.firstPlayableFrameAt=1;holdAuthoredUpgradeQueueForFirstFlight(scene);}
+   if(cooked){getLoadSession(o.state.render).paint.firstPlayableFrameAt=1;holdAuthoredUpgradeQueueForFirstFlight(scene);}
    let glassRuns=0,ambientRuns=0;
    const enqueue=(entity,run)=>{const boundary=new THREE.Group();boundary.visible=false;scene.add(boundary);return enqueueBoundaryUpgrade(scene,{boundary,entity,run,options:{deferBoundaryPublication:true}});};
    const glassDone=enqueue(glass,()=>{glassRuns++;return true;});

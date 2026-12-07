@@ -170,8 +170,8 @@ async function main() {
       // Wait for flight mode — authored-visual readiness can take a while on software WebGL.
       await page.waitForFunction(() => {
         const state = window.SF?.state;
-        return state?.mode === 'flight' && state.render?.flightVeilHoldsSim !== true
-          && Number.isFinite(state.render?.firstPlayableFrameAt);
+        return state?.mode === 'flight' && state.render?.loadSession?.veil?.holdsSim !== true
+          && Number.isFinite(state.render?.loadSession?.paint?.firstPlayableFrameAt);
       }, null, { timeout: 180_000, polling: 500 });
       if (TRAVEL_MS > 0) {
         await page.keyboard.down('w');

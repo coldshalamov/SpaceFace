@@ -139,9 +139,9 @@ export async function armSmoothDisplayWitness(page, { exe, hwnd, out, seconds })
         drawMarker(frameId);
         rows.push({ frameId, t, simTime: state.simTime, tick: state.tick, worldEpoch: render.combatActors?.epoch,
           coverageTick: render.combatActors?.coverageTick, graphicsGeneration: render.presentedContextGeneration,
-          revealed: Number.isFinite(render.firstPlayableFrameAt) && render.firstPlayableFrameAt <= t, cover,
+          revealed: Number.isFinite(render.loadSession?.paint?.firstPlayableFrameAt) && render.loadSession?.paint?.firstPlayableFrameAt <= t, cover,
           live: state.mode === 'flight' && state.timeScale > 0 && state.entities.get(state.playerId)?.alive !== false
-            && render.flightVeilHoldsSim !== true && !state.ui?.screenStack?.length,
+            && render.loadSession?.veil?.holdsSim !== true && !state.ui?.screenStack?.length,
           actors, line: line ? { targetId: line.targetId, generation: line.targetGeneration,
             attachmentId: line.attachmentId, length: line.restLength } : null,
           shots: state.weaponVfxProjectiles?.filter(row => row.ownerId === state.playerId)

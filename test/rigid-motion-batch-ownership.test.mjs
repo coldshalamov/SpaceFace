@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -325,11 +326,11 @@ test('the default renderer admits one verified live writer and keeps overlapping
     mode: 'flight', contextRestoreSeq: 0,
     entities: new Map([[id, entity]]),
     world: { enterSerial: 1, currentSectorId: 'fixture' },
-    render: {
-      firstPlayableFrameAt: 1,
+    render: stageLoadSession({
+      'paint.firstPlayableFrameAt': 1,
       admissionRunGeneration: 1,
       compileObjectPipelines: () => ({ pipelines: {}, gpuResidency: {}, geometryResidency: {}, results: {} }),
-    },
+    }),
   };
   const owner = Object.assign(Object.create(renderSystem), {
     scene, state, renderer: {}, _opaqueBatchSupported: true,

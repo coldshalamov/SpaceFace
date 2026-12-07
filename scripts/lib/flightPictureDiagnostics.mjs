@@ -31,7 +31,7 @@ export function readFlightPictureSnapshot() {
     observedAtMs: performance.now(), mode: state?.mode ?? null,
     presentCount: render?.presentCount ?? null,
     presentCountMeaning: 'prepareFrame entries, not GPU completion',
-    firstPlayableFrameAt: render?.firstPlayableFrameAt ?? null,
+    firstPlayableFrameAt: render?.loadSession?.paint?.firstPlayableFrameAt ?? null,
     gpu: render?.gpu ? { ...render.gpu } : null,
     softwareRenderer: render?.softwareRenderer ?? null,
     dynResScale: render?.dynResScale ?? null,

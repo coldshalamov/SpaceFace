@@ -1,4 +1,5 @@
 import { createFootageVideoCodec } from './footageVideoCodec.js';
+import { getLoadSession } from '../../render/loadSession.js';
 
 // Actual presented pixels, independent of simulation and its native renderer objects.
 // The ring lives only in this UI module; no Blob, stream, video or bitmap enters GameState.
@@ -311,7 +312,7 @@ export function installFlightFootage(bus, {
       return;
     }
     recordMetadata(state);
-    const firstPictureAt = state.render?.firstPlayableFrameAt;
+    const firstPictureAt = getLoadSession(state.render)?.paint.firstPlayableFrameAt;
     const current = clock();
     openingSince ??= Number.isFinite(firstPictureAt) ? firstPictureAt : current;
     if (current - openingSince < openingDelay) return;

@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -51,7 +52,7 @@ test('runway-skirt bodies do not outrank an explicitly locked target as strict o
     entities: new Map([[player.id, player], [target.id, target], [skirtContact.id, skirtContact]]),
     world: { currentSectorId: 'sector-test' },
     camera: { liveZoom: 144 },
-    render: { firstPlayableFrameAt: 1, gpu: { tier: 'hardware' } },
+    render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, gpu: { tier: 'hardware' } }),
   };
   globalThis.window = { SF: { state } };
   try {

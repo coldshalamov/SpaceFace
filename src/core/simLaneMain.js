@@ -589,7 +589,7 @@ export function createSimLaneRuntime({
   function readyContinuePicture() {
     const restore = currentContinue();
     return workerClockRequested === true && restore?.uncoveredFrame > 0 && restore.started !== true
-      && state.mode === 'flight' && state.render.flightVeilHoldsSim !== true
+      && state.mode === 'flight' && state.render.loadSession?.veil?.holdsSim !== true
       ? restore.picture : undefined;
   }
   function matchesContinuePicture(packet, staged) {
@@ -2861,7 +2861,7 @@ export function createSimLaneRuntime({
     const restore = currentContinue();
     return workerClockMode === 'worker-local' && workerClockRequested
       && frameOwnsReplyApply() && state.timeScale > 0 && !state.ui?.screenStack?.length
-      && state.ui?.docked !== true && state.render?.flightVeilHoldsSim !== true
+      && state.ui?.docked !== true && state.render?.loadSession?.veil?.holdsSim !== true
       && state.render?.contextRecovery?.pending !== true && state.render?.contextRecovery?.simPaused !== true
       && (!restore || restore.started === true) && pendingRpcs.size === 0
       && workerClockLastAppliedCommandSequence >= compatibilityBarrierCommandSequence;
@@ -4568,7 +4568,7 @@ export function createSimLaneRuntime({
   function sampleLaneUiFold() {
     const stack = state.ui && Array.isArray(state.ui.screenStack) ? state.ui.screenStack.length : 0;
     const modal = modalInputActive();
-    const sectorShellAdmission = state.render?.sectorShellAdmission === true;
+    const sectorShellAdmission = state.render?.loadSession?.holds?.sectorShellAdmission === true;
     if (modal === lastModalActive && stack === lastScreenStackLen
       && sectorShellAdmission === lastSectorShellAdmission) return;
     lastModalActive = modal;

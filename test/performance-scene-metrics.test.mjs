@@ -13,7 +13,7 @@ import {
   performancePipelineFingerprint,
 } from '../scripts/lib/performanceSceneMetrics.mjs';
 import { authoredPrefetchRadius, tableTravelSpeed } from '../src/render/tabletopPolicy.js';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { stageLoadSession } from '../src/render/loadSession.js';
 
 test('performance warmup settles terminal fallbacks but the strict fallback budget remains', () => {
   const source = readFileSync(new URL('../scripts/probe-performance-profile.mjs', import.meta.url), 'utf8');
@@ -153,11 +153,11 @@ test('pipeline readiness exposes queue, fallback, admission, residency, and rece
     } } };
     const state = {
       entityList: [{ type: 'ship', alive: true, mesh: { userData: { authoredAssetState: 'fallback' } } }],
-      render: seedLoadSession({
+      render: stageLoadSession({
         scene,
         authoredPartLibraryReady: Promise.resolve(),
-        pipelinePrecompileReady: Promise.resolve(),
-        exactPipelineWarmupReady: Promise.resolve(),
+        'promises.pipelinePrecompile': Promise.resolve(),
+        'promises.exactPipelineWarmup': Promise.resolve(),
         assetResidency: { residentBytes: 123, nested: {} },
       }),
     };

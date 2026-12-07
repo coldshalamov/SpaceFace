@@ -15,6 +15,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import * as partsLibrary from '../src/render/partsLibrary.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function beltArrivalRuntimeState({ mode = 'loading', composedCamera = true } = {}) {
   const player = { id: 'player', team: 0, alive: true, pos: { x: 0, z: 0 } };
@@ -154,7 +155,7 @@ test('a new loading cohort drains required hulls after the previous first-flight
     await harness.runNextFrame();
     await harness.runNextFrame();
     assert.deepEqual(harness.starts, ['restored-player']);
-    assert.equal(runtimeState.render.firstPlayableFrameAt, undefined);
+    assert.equal(Number.isFinite(getLoadSession(runtimeState.render).paint.firstPlayableFrameAt), false);
     harness.releases.get('restored-player')();
     await new Promise((resolve) => setImmediate(resolve));
   } finally {

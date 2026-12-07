@@ -133,7 +133,7 @@ try {
       const { describeAuthoredUpgradeQueue } = await import('/src/render/partsLibrary.js');
       return { mode: state.mode, tick: state.tick, epoch: render.combatActors?.epoch,
         admission: render.authoredVisualReadiness?.(), queue: describeAuthoredUpgradeQueue(render.scene),
-        cook: render.openingCookLedger?.slice(-12), laneError: simLaneDiag()?.error };
+        cook: render.loadSession?.census?.cookLedger?.slice(-12), laneError: simLaneDiag()?.error };
     }).catch(() => null);
     await page.screenshot({
       path: path.join(STAGING, 'failure-screenshot.png'),

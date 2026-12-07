@@ -244,8 +244,8 @@ try {
               const state = window.SF && window.SF.state;
               if (!state) return;
               const render = state.render || {};
-              const phase = render.openingFirstPicturePhase;
-              const ledger = Array.isArray(render.openingCookLedger) ? render.openingCookLedger : [];
+              const phase = render.loadSession?.picture?.phase;
+              const ledger = Array.isArray(render.loadSession?.census?.cookLedger) ? render.loadSession?.census?.cookLedger : [];
               const failure = render.openingFirstPictureFailure;
               const pendingRoots = Array.isArray(failure && failure.meshes)
                 ? failure.meshes.filter((row) => row && (row.pending || row.lod
@@ -382,8 +382,8 @@ try {
           samples: window.__SF_OPENING_DIAG__ || [],
           finalMode: state && state.mode,
           finalSimTime: state && state.simTime,
-          finalPhase: state?.render?.openingFirstPicturePhase || null,
-          finalLedger: state?.render?.openingCookLedger || null,
+          finalPhase: state?.render?.loadSession?.picture?.phase || null,
+          finalLedger: state?.render?.loadSession?.census?.cookLedger || null,
           lastFailureSample: (window.__SF_OPENING_DIAG__ || []).slice().reverse()
             .find((sample) => sample && sample.failure)?.failure || null,
         };

@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -119,10 +120,10 @@ test('a newly built runway asteroid uses the urgent pipeline lane', async () => 
       entityList: [player, asteroid],
       camera: { zoom: 144, fov: 50, aspect: 16 / 9, tilt: 60 },
       settings: { video: {} },
-      render: {
-        firstPlayableFrameAt: 1, lastPresentDtMs: 0,
+      render: stageLoadSession({
+        'paint.firstPlayableFrameAt': 1, lastPresentDtMs: 0,
         compileObjectPipelines: (root, options) => calls.push({ root, options }),
-      },
+      }),
     };
     const owner = {
       state,

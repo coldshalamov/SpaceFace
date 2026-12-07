@@ -418,13 +418,13 @@ export async function readTarget({ selectedOnly = false } = {}) {
         hasEntityMesh: !!e.mesh, meshBuildFailures: number(e._meshBuildFailures),
         meshBuildLastError: typeof e._meshBuildLastError === 'string' ? e._meshBuildLastError.slice(0, 240) : null,
         meshBuildRetryAtSim: number(e._meshBuildRetryAtSim), meshBuildRetryAtWallMs: number(e._meshBuildRetryAtWallMs),
-        deferNoncriticalMeshStreaming: boolean(render.deferNoncriticalMeshStreaming),
-        firstPlayableFrameAt: number(render.firstPlayableFrameAt),
+        deferNoncriticalMeshStreaming: boolean(render.loadSession?.holds?.deferMeshStreaming),
+        firstPlayableFrameAt: number(render.loadSession?.paint?.firstPlayableFrameAt),
         firstFlightResidencyHoldUntil: number(render.loadSession?.holds.firstFlightResidencyUntil),
         firstFlightDeferredHoldUntil: number(render.loadSession?.holds.firstFlightDeferredUntil),
-        openingGraphPublicationFrozen: boolean(render.openingGraphPublicationFrozen),
+        openingGraphPublicationFrozen: boolean(render.loadSession?.holds?.graphPublicationFrozen),
         liveSectorGpuAdmission: boolean(render.liveSectorGpuAdmission),
-        sectorShellAdmission: boolean(render.sectorShellAdmission), laneFaults,
+        sectorShellAdmission: boolean(render.loadSession?.holds?.sectorShellAdmission), laneFaults,
       };
     }
     row = { reason, count: 1, sample: {

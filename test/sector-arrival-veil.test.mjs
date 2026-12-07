@@ -1,8 +1,10 @@
 // The arrival veil: the loader never arms it, and a sector counts as ready only after the
 // arrival's fenced touch draw for the same enter epoch.
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSectorArchetypeBank } from '../src/render/sectorArchetypeBank.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 const CERES = 'sector_ceres_belt';
 
@@ -20,11 +22,11 @@ function bankWith(loadItem) {
 }
 
 test('loading never touches the shell veil flag', async () => {
-  const state = { render: { sectorShellAdmission: false } };
+  const state = { render: stageLoadSession({ 'holds.sectorShellAdmission': false }) };
   const { bank, loadItem } = bankWith(async () => ({}));
   bank.beginArrival(CERES, 7);
   await bank.loadSector(CERES, { owner: 'arrival', state, loadItem: async () => ({}) }).ready;
-  assert.equal(state.render.sectorShellAdmission, false);
+  assert.equal(getLoadSession(state.render).holds.sectorShellAdmission, false);
 });
 
 test('readiness waits for the touch draw of the same epoch', async () => {

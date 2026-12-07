@@ -71,7 +71,7 @@ export function observePlayerLineResponse({ mode = 'arm', code = 'KeyF', control
       && world?.currentSectorId === sector && world?.enterSerial === enter
       && state.entities.get(playerId) === player && player?.alive === true
       && state.run?.retireToken === runToken && render.admissionRunGeneration === admission
-      && Number.isFinite(render.firstPlayableFrameAt) && render.flightVeilHoldsSim !== true
+      && Number.isFinite(render.loadSession?.paint?.firstPlayableFrameAt) && render.loadSession?.veil?.holdsSim !== true
       && !render.contextRecovery?.pending && !render.contextRecovery?.simPaused
       && doc.visibilityState === 'visible' && !doc.getElementById('sf-focus-pause')
       && !doc.getElementById('sf-world-hold')

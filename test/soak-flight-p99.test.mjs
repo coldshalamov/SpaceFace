@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { installSoakFrameRecorder } from '../scripts/lib/soakFrameRecorder.mjs';
 import { summarizeSoakStatus, sustainedFlightP99Verdict } from '../scripts/soak.mjs';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function recorder() {
   const origin = 2700;
@@ -54,9 +55,9 @@ function capturedWindows(lateMs) {
   state.mode = 'loading';
   advance(300);
   state.mode = 'flight';
-  state.render.flightVeilHoldsSim = true;
+  getLoadSession(state.render).veil.holdsSim = true;
   advance(300);
-  state.render.flightVeilHoldsSim = false;
+  getLoadSession(state.render).veil.holdsSim = false;
   state.mode = 'paused';
   advance(400);
   state.mode = 'flight';

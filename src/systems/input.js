@@ -1040,7 +1040,7 @@ export const input = {
     if (!gp || typeof globalThis.navigator?.getGamepads !== 'function') return;
     const state = this.state;
     if (captureMode || !(state.timeScale > 0) || state.ui?.cargoPanelOpen || state.ui?.docked
-        || state.render?.flightVeilHoldsSim || shouldNeutralizeFlightInput(state, modalInputActive())) {
+        || state.render?.loadSession?.veil?.holdsSim || shouldNeutralizeFlightInput(state, modalInputActive())) {
       // Menus still poll their native pad for navigation and remapping while flight is fenced.
       gp.clearLaneFrame();
       gp.captureMode = captureMode;

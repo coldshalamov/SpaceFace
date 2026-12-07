@@ -10,6 +10,7 @@ import {
   createAssetResidencyRegistry,
   protectSharedGpuResource,
 } from '../src/render/assetResidency.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function gpuResource(label, byteSize = 1024) {
   let disposals = 0;
@@ -571,7 +572,7 @@ test('headless real release-GLB traversal plateaus through live sector events an
       };
       const settleResidency = async (label, timeoutMs = 2_000) => {
         const renderState = window.SF.state.render;
-        const readiness = renderState.pipelinePrecompileReady;
+        const readiness = getLoadSession(renderState).promises.pipelinePrecompile;
         if (readiness && typeof readiness.then === 'function') await readiness.catch(() => {});
         const deadline = performance.now() + timeoutMs;
         while (true) {

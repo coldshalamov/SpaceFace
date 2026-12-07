@@ -175,7 +175,7 @@ try {
   await page.click('.sf-ng-launch');
   await page.waitForFunction(() => window.SF.state.mode === 'flight', null, { timeout: 240_000 });
   await page.waitForFunction(() => Number.isFinite(window.SF.state.render
-    && window.SF.state.render.firstPlayableFrameAt), null, { timeout: 180_000 });
+    && window.SF.state.render.loadSession?.paint?.firstPlayableFrameAt), null, { timeout: 180_000 });
   await sleep(4000); // let the camera settle + admission decode
 
   const station = await page.evaluate((id) => {

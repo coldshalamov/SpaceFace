@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -74,11 +75,10 @@ test('spawnable exemplar manifest covers every scripted-intro species', () => {
   assert.equal(bySpecies.get('drone').length, 1, 'drone exemplar');
   assert.ok(bySpecies.get('payload').length >= 2, 'generic + rescue payload exemplars');
   assert.ok(bySpecies.get('beacon').length >= 3, 'live + dead + rescueExit beacon exemplars');
-  // Lane traffic: one exemplar per bounded freighter variant (LANE_FREIGHTER_VARIANTS = 8).
+  // Lane traffic: one exemplar covers the one mule body every seeded layout builds.
   const freighters = bySpecies.get('freighter') || [];
-  assert.equal(freighters.length, 8, 'one exemplar per bounded lane-freighter variant');
-  const variants = new Set(freighters.map((spec) => spec.data && spec.data.laneVariant));
-  assert.equal(variants.size, freighters.length, 'each freighter exemplar a distinct variant');
+  assert.equal(freighters.length, 1, 'one exemplar for the lane-freighter family');
+  assert.equal(freighters[0].data && freighters[0].data.laneVariant, 0, 'the exemplar carries a lane variant for the opening warm filter');
   // The rescue-flagged exemplars carry exactly the data packagedPropSpec switches on.
   const rescuePod = specs.find((spec) => spec.type === 'payload' && spec.data.distressBeacon);
   assert.ok(rescuePod && rescuePod.data.rescuePriority === true, 'rescue pod flags');
@@ -493,7 +493,7 @@ test('stale opening hulk compile completion cannot release or use the replacemen
     const programs = new Map([['hulk', { cacheKey: 'hulk-key', getUniforms() { firstUseCalls += 1; } }]]);
     const state = {
       mode: 'loading', world: {}, contextRestoreSeq: 1,
-      render: { admissionRunGeneration: 1, firstPlayableFrameAt: null },
+      render: stageLoadSession({ admissionRunGeneration: 1, 'paint.firstPlayableFrameAt': null }),
     };
     const owner = {
       state,
@@ -600,7 +600,7 @@ test('compile rejection releases its own hold and a released loading owner canno
   const programs = new Map([['hulk', { cacheKey: 'hulk-key', getUniforms() { firstUseCalls += 1; } }]]);
   const state = {
     mode: 'loading', world: {}, contextRestoreSeq: 4,
-    render: { admissionRunGeneration: 9, firstPlayableFrameAt: null },
+    render: stageLoadSession({ admissionRunGeneration: 9, 'paint.firstPlayableFrameAt': null }),
   };
   const owner = {
     state, scene: new THREE.Scene(), cam: { obj: new THREE.PerspectiveCamera() },
@@ -642,7 +642,7 @@ test('a stale queued first-use cannot double-retire a pin already replaced by a 
     const programs = new Map([['hulk', { cacheKey: 'hulk-key', getUniforms() {} }]]);
     const state = {
       mode: 'loading', world: {}, contextRestoreSeq: 7,
-      render: { admissionRunGeneration: 1, firstPlayableFrameAt: null },
+      render: stageLoadSession({ admissionRunGeneration: 1, 'paint.firstPlayableFrameAt': null }),
     };
     const owner = {
       state, scene: new THREE.Scene(), cam: { obj: new THREE.PerspectiveCamera() },
@@ -689,7 +689,7 @@ test('a lost or replaced WebGL owner abandons its stale warm without GPU disposa
   const programs = new Map([['hulk', { cacheKey: 'hulk-key', getUniforms() { firstUseCalls += 1; } }]]);
   const state = {
     mode: 'loading', world: {}, contextRestoreSeq: 12,
-    render: { admissionRunGeneration: 22, firstPlayableFrameAt: null },
+    render: stageLoadSession({ admissionRunGeneration: 22, 'paint.firstPlayableFrameAt': null }),
   };
   const owner = {
     state, scene: new THREE.Scene(), cam: { obj: new THREE.PerspectiveCamera() },
@@ -728,7 +728,7 @@ test('live teardown retires a settled candidate before its deferred idle first-u
     const programs = new Map([['hulk', { cacheKey: 'hulk-key', getUniforms() {} }]]);
     const state = {
       mode: 'loading', world: {}, contextRestoreSeq: 33,
-      render: { admissionRunGeneration: 44, firstPlayableFrameAt: null },
+      render: stageLoadSession({ admissionRunGeneration: 44, 'paint.firstPlayableFrameAt': null }),
     };
     const owner = {
       state, scene: new THREE.Scene(), cam: { obj: new THREE.PerspectiveCamera() },
@@ -768,7 +768,7 @@ test('teardown force-retires a compile-pending candidate before native renderer 
   const programs = new Map([['hulk', { cacheKey: 'hulk-key', getUniforms() {} }]]);
   const state = {
     mode: 'loading', world: {}, contextRestoreSeq: 61,
-    render: { admissionRunGeneration: 72, firstPlayableFrameAt: null },
+    render: stageLoadSession({ admissionRunGeneration: 72, 'paint.firstPlayableFrameAt': null }),
   };
   const owner = {
     state, scene: new THREE.Scene(), cam: { obj: new THREE.PerspectiveCamera() },
@@ -798,7 +798,7 @@ test('explicit contextLost teardown abandons candidate handles even before owner
   const programs = new Map([['hulk', { cacheKey: 'hulk-key', getUniforms() {} }]]);
   const state = {
     mode: 'loading', world: {}, contextRestoreSeq: 81,
-    render: { admissionRunGeneration: 92, firstPlayableFrameAt: null },
+    render: stageLoadSession({ admissionRunGeneration: 92, 'paint.firstPlayableFrameAt': null }),
   };
   const owner = {
     state, scene: new THREE.Scene(), cam: { obj: new THREE.PerspectiveCamera() },

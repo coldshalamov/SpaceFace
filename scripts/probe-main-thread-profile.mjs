@@ -450,8 +450,8 @@ function readGpuAndOpeningInPage() {
     // The loading-shell cook ledger (src/render/pipelineReadiness.js): one row per awaited step.
     openingCookLedger: (() => {
       try {
-        const ledger = window.SF?.state?.render?.openingCookLedger
-          ?? window.SF?.registry?.get?.('render')?.state?.render?.openingCookLedger;
+        const ledger = window.SF?.state?.render?.loadSession?.census?.cookLedger
+          ?? window.SF?.registry?.get?.('render')?.state?.render?.loadSession?.census?.cookLedger;
         return Array.isArray(ledger) ? JSON.parse(JSON.stringify(ledger)) : null;
       } catch { return null; }
     })(),
@@ -1381,7 +1381,7 @@ function readNocturneShadowRouteStateInPage() {
 async function enableNocturneShadowsThroughPublicSettings(page) {
   await page.waitForFunction(() => window.SF?.state?.mode === 'flight'
     && Number(window.SF?.state?.tick) > 0
-    && Number.isFinite(window.SF?.state?.render?.firstPlayableFrameAt),
+    && Number.isFinite(window.SF?.state?.render?.loadSession?.paint?.firstPlayableFrameAt),
   null, { timeout: 180_000, polling: 100 });
   const before = await page.evaluate(readNocturneShadowRouteStateInPage);
   if (before.mode !== 'flight' || before.nocturne !== true || before.nocturneShadows !== false
@@ -2637,19 +2637,19 @@ try {
         }
         return out;
       };
-      const ledger = Array.isArray(render?.openingCookLedger)
-        ? render.openingCookLedger.slice(-50).map((row) => scalarFields(row, 32))
+      const ledger = Array.isArray(render?.loadSession?.census?.cookLedger)
+        ? render.loadSession?.census?.cookLedger.slice(-50).map((row) => scalarFields(row, 32))
         : null;
-      const requiredPackageAdmission = scalarFields(render?.requiredPackageAdmission, 24);
+      const requiredPackageAdmission = scalarFields(render?.loadSession?.census?.requiredPackageAdmission, 24);
       const firstPictureState = render?.openingFirstPictureState || render?.openingFirstPicture || null;
       const openingFirstPicture = {
         ready: typeof render?.loadSession?.picture.ready === 'boolean'
           ? render.loadSession?.picture.ready
           : (typeof firstPictureState?.ready === 'boolean' ? firstPictureState.ready : null),
-        phase: typeof render?.openingFirstPicturePhase === 'string'
-          ? render.openingFirstPicturePhase
-          : (typeof render?.openingFirstPicturePhase?.stage === 'string'
-            ? render.openingFirstPicturePhase.stage
+        phase: typeof render?.loadSession?.picture?.phase === 'string'
+          ? render.loadSession?.picture?.phase
+          : (typeof render?.loadSession?.picture?.phase?.stage === 'string'
+            ? render.loadSession?.picture?.phase.stage
             : (typeof firstPictureState?.phase === 'string' ? firstPictureState.phase : null)),
       };
       const capturedPlan = render?.capturedPlan || render?.capturedplan || render?.loadSession?.picture.plan || null;

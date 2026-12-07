@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -899,7 +900,7 @@ function fixture(providers = [], overrides = {}) {
   let now = 0;
   const state = { mode: 'flight', enterSerialSeq: 7, simTime: 10,
     world: { currentSectorId: 'ceres', enterSerial: 7 }, entities: new Map(),
-    render: { sectorShellAdmission: true, sectorShellAdmissionSerial: 7, cookLiveSceneGpu: async () => ({ ok: true }) } };
+    render: stageLoadSession({ 'holds.sectorShellAdmission': true, 'holds.sectorShellAdmissionSerial': 7, cookLiveSceneGpu: async () => ({ ok: true }) }) };
   const owner = { state, _rendererGeneration: 2, _liveSectorCookGeneration: 0, _simHelpers: { sectorCookProviders: providers },
     _meshes: new Map(), _meshBuildQueue: [], _meshBuildQueueHead: 0, _meshBuildQueuedIds: new Set(),
     _buildRunFlightReserve: async () => null };
@@ -1087,7 +1088,7 @@ test('actual pipeline expression prevents stale completion flags', async () => {
   getLoadSession(f.state).holds.firstFlightResidencyUntil = 99;
   pending.resolve({ ok: true });
   await completion;
-  assert.equal(f.state.render.sectorShellAdmission, true);
+  assert.equal(getLoadSession(f.state.render).holds.sectorShellAdmission, true);
   assert.equal(getLoadSession(f.state).holds.firstFlightResidencyUntil, 99);
 });
 test('actual pipeline captures entry before a provider synchronously starts restore', async () => {
@@ -1099,13 +1100,13 @@ test('actual pipeline captures entry before a provider synchronously starts rest
     return Promise.resolve({ skipped: true, reason: 'sector-superseded' });
   };
   await evaluate(pipelineCode, f.owner, f.values);
-  assert.equal(f.state.render.sectorShellAdmission, true);
+  assert.equal(getLoadSession(f.state.render).holds.sectorShellAdmission, true);
 });
 test('actual pipeline normal completion still releases admission', async () => {
   const f = fixture();
   f.state.render.runArrivalMaterialization = (_sector, _epoch, receipt) => { f.owner._liveSectorCookGeneration++; if (receipt) receipt.generation = f.owner._liveSectorCookGeneration; return Promise.resolve({ ok: true }); };
   await evaluate(pipelineCode, f.owner, f.values);
-  assert.equal(f.state.render.sectorShellAdmission, false);
+  assert.equal(getLoadSession(f.state.render).holds.sectorShellAdmission, false);
   assert.equal(getLoadSession(f.state).holds.firstFlightResidencyUntil, 12);
 });
 
@@ -1139,21 +1140,21 @@ test('worker sector serial survives event replay until its current cook settles'
   assert.equal(f.state.world.enterSerial, 7, 'the canonical serial remains after the temporary event shim');
   pending.resolve({ ok: true });
   await pipeline;
-  assert.equal(f.state.render.sectorShellAdmission, false, 'the current cook releases its own admission');
+  assert.equal(getLoadSession(f.state.render).holds.sectorShellAdmission, false, 'the current cook releases its own admission');
   // An old replay still sees its own serial during dispatch, but must not release
   // the successor's admission after the authoritative mirror advances.
   pending = deferred();
   worker.world.enterSerial = 8;
-  f.state.render.sectorShellAdmission = true;
-  f.state.render.sectorShellAdmissionSerial = 8;
+  getLoadSession(f.state.render).holds.sectorShellAdmission = true;
+  getLoadSession(f.state.render).holds.sectorShellAdmissionSerial = 8;
   receive({ kind: 'clockTick', stateTick: 2, simTime: 2 / 60,
     domainUpdates: differ.diff(worker, 2).updates,
     events: [{ t: 'sector:enter', p: { sectorId: 'ceres', enterEpoch: 7 }, m: 'flight', es: 7 }] });
   assert.equal(f.state.world.enterSerial, 8, 'the successor serial survives old-event replay');
   pending.resolve({ ok: true });
   await pipeline;
-  assert.equal(f.state.render.sectorShellAdmission, true, 'old completion cannot release the successor');
-  assert.equal(f.state.render.sectorShellAdmissionSerial, 8);
+  assert.equal(getLoadSession(f.state.render).holds.sectorShellAdmission, true, 'old completion cannot release the successor');
+  assert.equal(getLoadSession(f.state.render).holds.sectorShellAdmissionSerial, 8);
 });
 
 for (const [label, supersede] of [
@@ -1188,7 +1189,7 @@ test('actual pipeline honors renderer reinitialization without a new cook', asyn
   f.owner._rendererGeneration++;
   pending.resolve({ ok: true });
   await completion;
-  assert.equal(f.state.render.sectorShellAdmission, true);
+  assert.equal(getLoadSession(f.state.render).holds.sectorShellAdmission, true);
 });
 test('current FIFO deferral and registered census twins execute exactly once', async () => {
   let calls = 0;
@@ -1322,13 +1323,13 @@ test('actual restore plus keep-GPU preserves replacement hold from old pipeline'
   f.values.reattachResidentGpuMeshes = () => {};
   f.values.prepareMobileOpeningFirstPicture = async () => ({ exactOpeningReceipt: null }); // the exact-picture census is the loading admission's own seam
   getLoadSession(f.state).holds.firstFlightResidencyUntil = null;
-  f.state.render.sectorShellAdmissionSerial = 8;
+  getLoadSession(f.state.render).holds.sectorShellAdmissionSerial = 8;
   assert.equal((await evaluate(preflightCode, f.owner, f.values)()).reason, 'session-recook-keep-gpu');
   assert.equal(f.owner._liveSectorCookGeneration, 1);
   pending.resolve({ skipped: true });
   await pipeline;
-  assert.equal(f.state.render.sectorShellAdmission, true);
-  assert.equal(f.state.render.sectorShellAdmissionSerial, 8);
+  assert.equal(getLoadSession(f.state.render).holds.sectorShellAdmission, true);
+  assert.equal(getLoadSession(f.state.render).holds.sectorShellAdmissionSerial, 8);
   assert.equal(getLoadSession(f.state).holds.firstFlightResidencyUntil, null);
   restore.boundary.resolve();
   await restoring;
@@ -1342,7 +1343,7 @@ test('actual provider-triggered restore cannot be adopted by the pipeline finali
   assert.equal(f.state.world.enterSerial, 8);
   await flush(pipeline, f.frames);
   assert.deepEqual(f.marks, []);
-  assert.equal(f.state.render.sectorShellAdmission, true);
+  assert.equal(getLoadSession(f.state.render).holds.sectorShellAdmission, true);
 });
 
 function preflightFixture() {
@@ -1353,7 +1354,7 @@ function preflightFixture() {
   // seal. Use the real renderer method's guarded idempotent path, not a fake success callback.
   bindRendererOwnerMethods(f.owner);
   getLoadSession(f.owner).picture.prepared = true;
-  f.state.render.openingGraphPublicationFrozen = true;
+  getLoadSession(f.state.render).holds.graphPublicationFrozen = true;
   Object.assign(f.values, {
     // Full-sector cook is now the survival path; ordinary Adventure is tested below through
     // the required-picture owner rather than this broad-cook cancellation fixture.
@@ -1733,7 +1734,7 @@ test('actual normal jump composed with actual GPU cook completes once', async ()
 
 test('actual GPU non-admitted early-out remains unchanged', async () => {
   const f = gpuFixture();
-  f.state.render.sectorShellAdmission = false;
+  getLoadSession(f.state.render).holds.sectorShellAdmission = false;
   assert.equal((await f.gpu()).reason, 'not-loading');
   assert.deepEqual(f.marks, []);
 });
@@ -1791,7 +1792,7 @@ test('normal pipeline skip without generation mint still releases its own latch'
   const f = fixture();
   f.values.gpu.software = true;
   await evaluate(pipelineCode, f.owner, f.values);
-  assert.equal(f.state.render.sectorShellAdmission, false);
+  assert.equal(getLoadSession(f.state.render).holds.sectorShellAdmission, false);
   assert.equal(getLoadSession(f.state).holds.firstFlightResidencyUntil, 12);
 });
 
@@ -1808,7 +1809,7 @@ test('actual compile receipt prevents same-entry nested cook from lending its ge
   const oldPipeline = evaluate(pipelineCode, f.owner, f.values);
   await flush(oldPipeline, f.frames);
   assert.equal(f.owner._liveSectorCookGeneration, 2);
-  assert.equal(f.state.render.sectorShellAdmission, true);
+  assert.equal(getLoadSession(f.state.render).holds.sectorShellAdmission, true);
   gpu.resolve({ ok: true });
   assert.equal((await flush(newer, f.frames)).skipped, false);
 });
@@ -1821,7 +1822,7 @@ for (const [mode, shell] of [['loading', true], ['pause', true], ['flight', fals
     f.state.render.sectorEnterCookWillRun = () => true;
     lifecycleHelpers.deferSectorEnterMaterialization(f.state, { enterEpoch: 8 }, sector => calls.push(sector.id));
     f.state.mode = mode;
-    f.state.render.sectorShellAdmission = shell;
+    getLoadSession(f.state.render).holds.sectorShellAdmission = shell;
     assert.equal((await f.cook({ id: 'ceres' }, 7)).reason, 'stale-enter-superseded');
     assert.deepEqual(calls, []);
     assert.equal(f.state.render.deferredEnterMaterializers.length, 1);
@@ -2020,7 +2021,7 @@ for(const stage of ['gpu','preflight','pipeline']) test('state identity replacem
  if(stage!=='pipeline')assert.equal(result.reason,'sector-superseded');
  assert.equal(f.marks.includes('hold'),false);
  assert.equal(f.marks.includes('rest-effects'),false);
- assert.equal(f.state.render.sectorShellAdmission,true);
+ assert.equal(getLoadSession(f.state.render).holds.sectorShellAdmission,true);
 });
 
 test('Ceres appearance owner survives a stale same-sector enter epoch', () => {
@@ -2269,7 +2270,7 @@ test('LOAD-02 flag-on: survival preflight seals the exact in-view picture and re
   // The deferred tail leg was kicked with its marker option.
   assert.equal(f.tailCalls.length, 1);
   assert.equal(f.tailCalls[0].deferredAfterFirstPicture, true);
-  assert.equal(f.state.render.openingVfxFrozen, true, 'survival finally arms the VFX hold');
+  assert.equal(getLoadSession(f.state.render).holds.vfxFrozen, true, 'survival finally arms the VFX hold');
 });
 
 test('LOAD-02 flag-off: survival preflight runs the unchanged broad cook', async () => {
@@ -2300,7 +2301,7 @@ test('LOAD-02 deferred leg waits for the first flight paint, then runs the full 
   f.state.mode = 'paused';
   await nextTurn();
   assert.equal(done, false, 'pause parks the tail for the same flight');
-  f.state.render.firstPlayableFrameAt = 10;
+  getLoadSession(f.state.render).paint.firstPlayableFrameAt = 10;
   f.state.mode = 'flight';
   const result = await flush(run, f.frames);
   assert.equal(result.skipped, false);
@@ -2323,7 +2324,7 @@ test('LOAD-02 deferred leg after an admitted flight paint proceeds without waiti
   const f = swarmFixture(true);
   f.state.mode = 'flight';
   getLoadSession(f.state).picture.ready = true;
-  f.state.render.firstPlayableFrameAt = 10;
+  getLoadSession(f.state.render).paint.firstPlayableFrameAt = 10;
   f.opening.resolve({ settled: true });
   const result = await flush(f.preflight({ deferredAfterFirstPicture: true }), f.frames);
   assert.equal(result.skipped, false);

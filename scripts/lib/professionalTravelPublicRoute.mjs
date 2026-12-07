@@ -678,7 +678,7 @@ export async function runProfessionalTravelPublicRoute({
         && entry.payload?.continuous !== true);
       return state?.mode === 'flight' && state?.world?.currentSectorId === sectorId
         && state.render?.worldSubmittedFrames > frame && state.tick > tick
-        && arrived && entered && state.render.sectorShellAdmission !== true
+        && arrived && entered && state.render.loadSession?.holds?.sectorShellAdmission !== true
         && state.ui?.fulfillmentBlackoutActive !== true;
     }, { sectorId: startSectorId, frame: firstReturnFrame.worldSubmittedFrames,
       tick: firstReturnFrame.tick }, { timeout: jumpTimeoutMs });
@@ -923,7 +923,7 @@ async function readTravelSnapshot(page, captureReserve = false) {
       sectorId,
       sectorName: sector?.name || null,
       worldSubmittedFrames: state?.render?.worldSubmittedFrames ?? 0,
-      sectorShellAdmission: state?.render?.sectorShellAdmission === true || state?.ui?.fulfillmentBlackoutActive === true,
+      sectorShellAdmission: state?.render?.loadSession?.holds?.sectorShellAdmission === true || state?.ui?.fulfillmentBlackoutActive === true,
       player: player ? {
         id: player.id,
         life: player.occupantGeneration,
@@ -936,7 +936,7 @@ async function readTravelSnapshot(page, captureReserve = false) {
       ...(captureReserve ? { adventureFlightReserve: reserve ? {
         target: reserve.target, staged: reserve.staged, missing: reserve.missing,
         bound: reserve.bound, parked: reserve.parked, reused: reserve.reused, rows: reserve.rows,
-      } : null, preparedActors, trafficActors, adventureReserveCook: state?.render?.openingCookLedger
+      } : null, preparedActors, trafficActors, adventureReserveCook: state?.render?.loadSession?.census?.cookLedger
         ?.find(row => row.step === 'exact.adventureFlightReserve' || row.step === 'jump.adventureFlightReserve') ?? null } : {}),
       authored: {
         // Same correction as `flightReadyInPage`: ask the engine its own question. `ready` is

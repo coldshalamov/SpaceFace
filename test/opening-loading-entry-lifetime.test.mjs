@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import { getLoadSession } from '../src/render/loadSession.js';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { stageLoadSession } from '../src/render/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 
@@ -38,11 +38,11 @@ function fixture() {
   const state = { mode: 'loading', simTime: 0,
     world: { currentSectorId: 'helios', enterSerial: 1 }, contextRestoreSeq: 0,
     entityList: [], entities: new Map(),
-    render: { renderer: {}, admissionRunGeneration: 1, deferNoncriticalMeshStreaming: false,
-      openingGraphPublicationFrozen: false, openingVfxFrozen: false } };
-  const owner = seedLoadSession({ state, _meshes: new Map(), _meshBuildQueuedIds: new Set(),
-    _meshBuildQueue: [], _meshBuildQueueHead: 0, _deferNoncriticalMeshStreaming: false,
-    _openingFirstPicturePrepared: false });
+    render: stageLoadSession({ renderer: {}, admissionRunGeneration: 1, 'holds.deferMeshStreaming': false,
+      'holds.graphPublicationFrozen': false, 'holds.vfxFrozen': false }) };
+  const owner = stageLoadSession({ state, _meshes: new Map(), _meshBuildQueuedIds: new Set(),
+    _meshBuildQueue: [], _meshBuildQueueHead: 0, 'holds.deferMeshStreaming': false,
+    'picture.prepared': false });
   // This is the complete live renderer's mesh-entry owner, including the graph/defer reset
   // before its asynchronous iterator checks. Empty required entities avoid graphics work.
   new Function('state', 'cam', 'THREE', 'openingSubmissionCamera', '_meshLocalXZ',
@@ -87,17 +87,17 @@ for (const replacement of ['flight', 'cancelled-loading', 'render', 'world', 'se
     if (replacement === 'context') f.state.contextRestoreSeq++;
     if (replacement === 'context-lost') f.state.render.contextLost = true;
     const current = f.state.render;
-    getLoadSession(f.owner).holds.deferMeshStreaming = current.deferNoncriticalMeshStreaming = true;
+    getLoadSession(f.owner).holds.deferMeshStreaming = getLoadSession(current).holds.deferMeshStreaming = true;
     getLoadSession(f.owner).picture.prepared = true;
     f.api.freezeOpeningGraphPublication(f.owner);
     const gate = getLoadSession(f.owner).holds.graphPublicationGate;
     await assert.rejects(pending, /superseded|context was lost/);
     assert.deepEqual(f.calls, [], 'reject before the real mesh owner can reset successor state');
     assert.equal(getLoadSession(f.owner).holds.deferMeshStreaming, true);
-    assert.equal(current.deferNoncriticalMeshStreaming, true);
+    assert.equal(getLoadSession(current).holds.deferMeshStreaming, true);
     assert.equal(getLoadSession(f.owner).picture.prepared, true);
     assert.equal(getLoadSession(f.owner).holds.graphPublicationGate, gate);
-    assert.equal(current.openingGraphPublicationFrozen, true);
+    assert.equal(getLoadSession(current).holds.graphPublicationFrozen, true);
     assert.equal(getLoadSession(f.owner).opening.loadingAdmission ?? undefined, undefined);
   });
 }
@@ -107,7 +107,7 @@ test('current loading owner still stages and admits one exact picture', async ()
   assert.equal(await f.start(), true);
   assert.deepEqual(f.calls, ['begin', 'seal', 'capture', 'submission', 'resources']);
   assert.equal(getLoadSession(f.state).picture.ready, true);
-  assert.equal(f.state.render.requiredPackageAdmission.status, 'accepted');
+  assert.equal(getLoadSession(f.state.render).census.requiredPackageAdmission.status, 'accepted');
 });
 
 test('overlapping launch callers still join the same queued mesh entry', async () => {
@@ -124,6 +124,6 @@ test('ordinary nonloading pipeline warmup still skips opening mesh and picture w
   f.state.mode = 'flight';
   assert.equal(await f.api.waitForCurrentRenderPipelines(f.state), true);
   assert.deepEqual(f.calls, ['pipeline:capture', 'pipeline:drain', 'capture', 'submission']);
-  assert.equal(f.state.render.openingGraphPublicationFrozen, false);
+  assert.equal(getLoadSession(f.state.render).holds.graphPublicationFrozen, false);
   assert.equal(getLoadSession(f.owner).opening.loadingAdmission ?? undefined, undefined);
 });

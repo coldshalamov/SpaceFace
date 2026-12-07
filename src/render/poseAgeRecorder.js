@@ -11,6 +11,7 @@
 // Read by the probes and the no-freeze gate through window.__SF_POSE_AGE__.
 
 import { POSE_ROW, POSE_ROW_STRIDE } from '../core/simPoseTable.js';
+import { getLoadSession } from './loadSession.js';
 import { getLatestSnapshotFence } from './snapshotFence.js';
 const fenceScratch = { x: 0, y: 0, z: 0, rot: 0, valid: false };
 
@@ -72,7 +73,7 @@ function presentingLive(state) {
   if (!(Number(state.timeScale) > 0)) return false;
   if (state.ui && state.ui.docked === true) return false;
   // The flight reveal veil holds the simulation on purpose while the first picture settles.
-  if (state.render && state.render.flightVeilHoldsSim === true) return false;
+  if (state.render && getLoadSession(state.render).veil.holdsSim === true) return false;
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
   return true;
 }
@@ -288,7 +289,7 @@ let silentSinceMs = -1;
 function noteSilentHold(state, now, gap) {
   const silent = !!state && state.mode === 'flight' && !(Number(state.timeScale) > 0)
     && !(state.ui && state.ui.docked === true)
-    && !(state.render && state.render.flightVeilHoldsSim === true)
+    && !(state.render && getLoadSession(state.render).veil.holdsSim === true)
     && !(state.ui && Array.isArray(state.ui.screenStack) && state.ui.screenStack.length > 0)
     && !(typeof document !== 'undefined' && (document.visibilityState === 'hidden'
       || document.getElementById('sf-focus-pause')));

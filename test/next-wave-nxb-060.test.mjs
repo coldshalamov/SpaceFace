@@ -12,12 +12,13 @@ import {
   settleRequiredPackageAdmission,
   waitForOpeningGpuResources,
 } from '../src/render/pipelineReadiness.js';
+import { getLoadSession, stageLoadSession } from '../src/render/loadSession.js';
 
 function loadingState(render, world) {
   return {
     mode: 'loading',
     world: world || { currentSectorId: 'sector_helios_prime' },
-    render,
+    render: stageLoadSession(render),
   };
 }
 
@@ -68,7 +69,7 @@ test('a rejected package stays rejected when the live cook fulfills and New Game
       waitForVisuals: () => true,
       waitForWarmup: () => true,
       waitForGpuResources: () => waitForOpeningGpuResources(state),
-      readPackageAdmission: () => state.render.requiredPackageAdmission,
+      readPackageAdmission: () => getLoadSession(state.render).census.requiredPackageAdmission,
       awaitSettledPackageAdmission: () => settleRequiredPackageAdmission(state),
       enterFlight() { flights += 1; },
     }),
@@ -83,7 +84,7 @@ test('a rejected package stays rejected when the live cook fulfills and New Game
     },
   );
 
-  const record = state.render.requiredPackageAdmission;
+  const record = getLoadSession(state.render).census.requiredPackageAdmission;
   assert.equal(record.status, 'rejected');
   assert.equal(record.ready, false);
   assert.equal(record.packageId, 'ship_kestrel');
@@ -129,7 +130,7 @@ test('a slow opening package is not ready and New Game waits for the cook with n
     waitForVisuals: () => true,
     waitForWarmup: () => true,
     waitForGpuResources: () => waitForOpeningGpuResources(state),
-    readPackageAdmission: () => state.render.requiredPackageAdmission,
+    readPackageAdmission: () => getLoadSession(state.render).census.requiredPackageAdmission,
     awaitSettledPackageAdmission: () => settleRequiredPackageAdmission(state),
     reportProgress(stage) { progress.push(stage); },
     enterFlight() { flights += 1; },
@@ -138,15 +139,15 @@ test('a slow opening package is not ready and New Game waits for the cook with n
   await until(() => timeline.includes('prepare-started'));
   await new Promise((resolve) => setTimeout(resolve, 150));
   assert.equal(flights, 0, 'no clock releases New Game while the package is still preparing');
-  assert.notEqual(state.render.requiredPackageAdmission?.status, 'rejected');
-  assert.notEqual(state.render.requiredPackageAdmission?.ready, true);
+  assert.notEqual(getLoadSession(state.render).census.requiredPackageAdmission?.status, 'rejected');
+  assert.notEqual(getLoadSession(state.render).census.requiredPackageAdmission?.ready, true);
 
   prepare.resolve({ skipped: false, packageId: 'ship_kestrel' });
   assert.deepEqual(await pending, { stale: false, enteredFlight: true });
   assert.equal(flights, 1);
-  assert.equal(state.render.requiredPackageAdmission.status, 'accepted');
-  assert.equal(state.render.requiredPackageAdmission.ready, true);
-  assert.equal(state.render.requiredPackageAdmission.packageId, 'ship_kestrel');
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.status, 'accepted');
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.ready, true);
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.packageId, 'ship_kestrel');
 });
 
 test('a replaced run cannot publish its package into the run that superseded it', async () => {
@@ -162,10 +163,10 @@ test('a replaced run cannot publish its package into the run that superseded it'
   const called = [];
   const state = loadingState({
     admissionRunGeneration: token.generation,
-    requiredPackageAdmission: null,
+    'census.requiredPackageAdmission': null,
     prepareOpeningGpuResources: async () => {
       state.render.admissionRunGeneration = newer.generation;
-      state.render.requiredPackageAdmission = { ...newer };
+      getLoadSession(state.render).census.requiredPackageAdmission = { ...newer };
       guard.begin('replacement-launch');
       return { skipped: false, packageId: 'ship_mule' };
     },
@@ -183,7 +184,7 @@ test('a replaced run cannot publish its package into the run that superseded it'
     waitForVisuals: () => true,
     waitForWarmup: () => true,
     waitForGpuResources: () => waitForOpeningGpuResources(state),
-    readPackageAdmission: () => state.render.requiredPackageAdmission,
+    readPackageAdmission: () => getLoadSession(state.render).census.requiredPackageAdmission,
     awaitSettledPackageAdmission: () => settleRequiredPackageAdmission(state),
     enterFlight() { flights += 1; },
   });
@@ -192,17 +193,17 @@ test('a replaced run cannot publish its package into the run that superseded it'
   assert.equal(result.enteredFlight, false);
   assert.equal(flights, 0);
   assert.deepEqual(called, []);
-  assert.equal(state.render.requiredPackageAdmission.packageId, 'ship_kestrel');
-  assert.equal(state.render.requiredPackageAdmission.status, 'rejected');
-  assert.equal(state.render.requiredPackageAdmission.ready, false);
-  assert.equal(state.render.requiredPackageAdmission.generation, newer.generation);
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.packageId, 'ship_kestrel');
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.status, 'rejected');
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.ready, false);
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.generation, newer.generation);
 });
 
 test('a sector stamp from another run is not ready until this run accepts the package', async () => {
   const called = [];
   const state = loadingState({
     admissionRunGeneration: 3,
-    requiredPackageAdmission: {
+    'census.requiredPackageAdmission': {
       status: 'accepted',
       ready: true,
       packageId: 'ship_kestrel',
@@ -221,10 +222,10 @@ test('a sector stamp from another run is not ready until this run accepts the pa
   });
   assert.equal(await waitForOpeningGpuResources(state), true);
   assert.deepEqual(called, ['prepare', 'live-sector']);
-  assert.equal(state.render.requiredPackageAdmission.status, 'accepted');
-  assert.equal(state.render.requiredPackageAdmission.ready, true);
-  assert.equal(state.render.requiredPackageAdmission.generation, 3);
-  assert.equal(state.render.requiredPackageAdmission.packageId, 'ship_kestrel');
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.status, 'accepted');
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.ready, true);
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.generation, 3);
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.packageId, 'ship_kestrel');
 });
 
 test('an accepted package with no id still resumes after the sector is stamped', async () => {
@@ -234,9 +235,9 @@ test('an accepted package with no id still resumes after the sector is stamped',
     prepareLiveSectorBeforeFlight: async () => ({ skipped: false }),
   });
   assert.equal(await waitForOpeningGpuResources(state), true);
-  assert.equal(state.render.requiredPackageAdmission.status, 'accepted');
-  assert.equal(state.render.requiredPackageAdmission.ready, true);
-  assert.equal(state.render.requiredPackageAdmission.packageId, null);
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.status, 'accepted');
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.ready, true);
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.packageId, null);
 
   const called = [];
   state.render.sessionLiveSectorCookedId = 'sector_helios_prime';
@@ -250,9 +251,9 @@ test('an accepted package with no id still resumes after the sector is stamped',
   };
   assert.equal(await waitForOpeningGpuResources(state), true);
   assert.deepEqual(called, ['live-sector']);
-  assert.equal(state.render.requiredPackageAdmission.status, 'accepted');
-  assert.equal(state.render.requiredPackageAdmission.ready, true);
-  assert.equal(state.render.requiredPackageAdmission.packageId, null);
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.status, 'accepted');
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.ready, true);
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.packageId, null);
 });
 
 test('a pending admission stays pending when the sector stamp appears', async () => {
@@ -262,7 +263,7 @@ test('a pending admission stays pending when the sector stamp appears', async ()
     prepareLiveSectorBeforeFlight: async () => ({ skipped: false }),
   });
   // A pending record already stamped for this run (an earlier unfinished attempt).
-  state.render.requiredPackageAdmission = {
+  getLoadSession(state.render).census.requiredPackageAdmission = {
     status: 'pending', ready: false, packageId: null, reason: '', generation: 6,
   };
 
@@ -278,16 +279,16 @@ test('a pending admission stays pending when the sector stamp appears', async ()
   };
   assert.equal(await waitForOpeningGpuResources(state), false);
   assert.deepEqual(called, []);
-  assert.equal(state.render.requiredPackageAdmission.status, 'pending');
-  assert.equal(state.render.requiredPackageAdmission.ready, false);
-  assert.equal(state.render.requiredPackageAdmission.generation, 6);
-  assert.doesNotMatch(state.render.requiredPackageAdmission.reason || '', /canceled run/);
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.status, 'pending');
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.ready, false);
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.generation, 6);
+  assert.doesNotMatch(getLoadSession(state.render).census.requiredPackageAdmission.reason || '', /canceled run/);
 });
 
 test('a live-sector cook does not demote an accepted same-sector package', async () => {
   const state = loadingState({
     admissionRunGeneration: 6,
-    requiredPackageAdmission: {
+    'census.requiredPackageAdmission': {
       status: 'accepted',
       ready: true,
       packageId: 'ship_kestrel',
@@ -308,9 +309,9 @@ test('a live-sector cook does not demote an accepted same-sector package', async
   };
   assert.equal(await waitForOpeningGpuResources(state), true);
   assert.deepEqual(called, ['live-sector']);
-  assert.equal(state.render.requiredPackageAdmission.status, 'accepted');
-  assert.equal(state.render.requiredPackageAdmission.ready, true);
-  assert.equal(state.render.requiredPackageAdmission.packageId, 'ship_kestrel');
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.status, 'accepted');
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.ready, true);
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.packageId, 'ship_kestrel');
 });
 
 test('an accepted package is ready, and a stand-in or missing package is not', async () => {
@@ -320,9 +321,9 @@ test('an accepted package is ready, and a stand-in or missing package is not', a
     prepareLiveSectorBeforeFlight: async () => ({ skipped: false }),
   });
   assert.equal(await waitForOpeningGpuResources(accepted), true);
-  assert.equal(accepted.render.requiredPackageAdmission.status, 'accepted');
-  assert.equal(accepted.render.requiredPackageAdmission.ready, true);
-  assert.equal(accepted.render.requiredPackageAdmission.packageId, 'ship_kestrel');
+  assert.equal(getLoadSession(accepted.render).census.requiredPackageAdmission.status, 'accepted');
+  assert.equal(getLoadSession(accepted.render).census.requiredPackageAdmission.ready, true);
+  assert.equal(getLoadSession(accepted.render).census.requiredPackageAdmission.packageId, 'ship_kestrel');
 
   const procedural = loadingState({
     admissionRunGeneration: 8,
@@ -330,8 +331,8 @@ test('an accepted package is ready, and a stand-in or missing package is not', a
     prepareLiveSectorBeforeFlight: async () => ({ skipped: false }),
   });
   assert.equal(await waitForOpeningGpuResources(procedural), false);
-  assert.equal(procedural.render.requiredPackageAdmission.status, 'rejected');
-  assert.equal(procedural.render.requiredPackageAdmission.ready, false);
+  assert.equal(getLoadSession(procedural.render).census.requiredPackageAdmission.status, 'rejected');
+  assert.equal(getLoadSession(procedural.render).census.requiredPackageAdmission.ready, false);
 
   const missing = loadingState({
     admissionRunGeneration: 8,
@@ -339,9 +340,9 @@ test('an accepted package is ready, and a stand-in or missing package is not', a
     prepareLiveSectorBeforeFlight: async () => ({ skipped: false }),
   });
   assert.equal(await waitForOpeningGpuResources(missing), false);
-  assert.equal(missing.render.requiredPackageAdmission.status, 'rejected');
-  assert.equal(missing.render.requiredPackageAdmission.ready, false);
-  assert.match(missing.render.requiredPackageAdmission.reason, /missing/);
+  assert.equal(getLoadSession(missing.render).census.requiredPackageAdmission.status, 'rejected');
+  assert.equal(getLoadSession(missing.render).census.requiredPackageAdmission.ready, false);
+  assert.match(getLoadSession(missing.render).census.requiredPackageAdmission.reason, /missing/);
 
   const incomplete = loadingState({
     admissionRunGeneration: 8,
@@ -349,8 +350,8 @@ test('an accepted package is ready, and a stand-in or missing package is not', a
     prepareLiveSectorBeforeFlight: async () => ({ skipped: false }),
   });
   assert.equal(await waitForOpeningGpuResources(incomplete), false);
-  assert.ok(!incomplete.render.requiredPackageAdmission || incomplete.render.requiredPackageAdmission.status !== 'accepted');
-  assert.ok(!incomplete.render.requiredPackageAdmission || incomplete.render.requiredPackageAdmission.status !== 'rejected');
+  assert.ok(!getLoadSession(incomplete.render).census.requiredPackageAdmission || getLoadSession(incomplete.render).census.requiredPackageAdmission.status !== 'accepted');
+  assert.ok(!getLoadSession(incomplete.render).census.requiredPackageAdmission || getLoadSession(incomplete.render).census.requiredPackageAdmission.status !== 'rejected');
 });
 
 test('the opening budgets are gone and a failed package does not clear another body', () => {

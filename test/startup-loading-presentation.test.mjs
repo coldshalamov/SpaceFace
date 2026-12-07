@@ -350,7 +350,7 @@ test('a mounted opening Swarm armory releases the veil without a world submissio
     pump();
     assert.equal(overlay.classList.contains('hidden'), true);
     assert.equal(getLoadSession(state.render).veil.liftReason, 'opening-armory');
-    assert.equal(state.render.firstPlayableFrameAt, null);
+    assert.equal(getLoadSession(state.render).paint.firstPlayableFrameAt, null);
     assert.equal(state.render.worldSubmittedFrames, 0);
     assert.equal(getLoadSession(state.render).veil.holdsSim, false, 'the armory owns the pause once it is revealed');
   } finally {
@@ -386,7 +386,7 @@ test('Swarm reviews Equipment under the loading clock and re-covers on accepted 
     t.mock.timers.tick(50);
     assert.equal(overlay.classList.contains('hidden'), true);
     assert.equal(state.mode, 'loading');
-    assert.equal(state.render.firstPlayableFrameAt, null);
+    assert.equal(getLoadSession(state.render).paint.firstPlayableFrameAt, null);
     assert.equal(overlay.dataset.firstPlayableFrameAt, undefined, 'the Equipment reveal has no flight receipt');
     bus.emit('game:loadingProgress', { id: 'preparing-run', progress: .08 });
     bus.emit('run:draftPickRejected', { wave: 0, reason: 'circuit_choice_owed' });
@@ -450,7 +450,7 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
       'a presented frame before the first playable paint must keep the veil up');
     assert.equal(a.overlay.dataset.firstPlayableFrameAt, undefined);
     assert.equal(getLoadSession(a.state.render).veil.holdsSim, true, 'the veil holds the sim while it waits');
-    a.state.render.firstPlayableFrameAt = 1234;
+    getLoadSession(a.state.render).paint.firstPlayableFrameAt = 1234;
     a.bus.emit('game:loadingProgress', { id: 'late-gpu-progress', progress: .9 });
     pump(PREROLL_SMOOTH_FRAMES + 1); // HITCH-HUNT-2: the pre-roll's run of smooth frames
     assert.equal(a.overlay.classList.contains('hidden'), true,
@@ -482,14 +482,14 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     t.mock.timers.tick(800); pump(1);
     assert.equal(b.overlay.classList.contains('hidden'), false, 'the veil never lifts on a clock while the first frame is missing');
     assert.equal(getLoadSession(b.state.render).veil.holdsSim, true);
-    b.state.render.firstPlayableFrameAt = 21_000;
+    getLoadSession(b.state.render).paint.firstPlayableFrameAt = 21_000;
     pump(PREROLL_SMOOTH_FRAMES + 1);
     assert.equal(b.overlay.classList.contains('hidden'), true, 'the late world frame lifts the veil after its smooth pre-roll');
     assert.equal(getLoadSession(b.state.render).veil.liftReason, 'first-draw');
     b.presenter.destroy();
 
     const c = run();
-    c.state.render.firstPlayableFrameAt = 1;
+    getLoadSession(c.state.render).paint.firstPlayableFrameAt = 1;
     pump(PREROLL_SMOOTH_FRAMES + 1); // HITCH-HUNT-2: the pre-roll's run of smooth frames
     const oldRelease = [...rafQueue.values()].at(-1);
     assert.equal(typeof oldRelease, 'function');
@@ -501,11 +501,11 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     assert.equal(c.overlay.classList.contains('hidden'), false);
     assert.equal(c.overlay.dataset.firstPlayableFrameAt, undefined, 'the next load retires the old receipt');
     assert.equal(getLoadSession(c.state.render).veil.holdsSim, false);
-    c.state.render.firstPlayableFrameAt = null;
+    getLoadSession(c.state.render).paint.firstPlayableFrameAt = null;
     c.state.mode = 'flight';
     c.bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
     c.state.render.renderer.info.render.frame += 1;
-    c.state.render.firstPlayableFrameAt = 2;
+    getLoadSession(c.state.render).paint.firstPlayableFrameAt = 2;
     pump(PREROLL_SMOOTH_FRAMES + 1);
     assert.equal(c.overlay.dataset.firstPlayableFrameAt, '2');
     assert.equal(getLoadSession(c.state.render).veil.holdsSim, true);
@@ -524,7 +524,7 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     let failures = 0;
     d.state.render.admissionRunGeneration = 5;
     d.state.render.continueAdmission = { admission: 5, submittedFrame: 0, fail: () => { failures++; } };
-    d.state.render.firstPlayableFrameAt = 1;
+    getLoadSession(d.state.render).paint.firstPlayableFrameAt = 1;
     pump(PREROLL_SMOOTH_FRAMES + 1);
     assert.equal(d.overlay.classList.contains('hidden'), true);
     assert.equal(d.overlay.dataset.firstPlayableFrameAt, undefined, 'a previous admission cannot claim the new picture');
@@ -560,7 +560,7 @@ test('the exact Adventure opening paint receipt does not require a later rendere
     bus.emit('game:loadingProgress', { id: 'entering-flight', progress: 0.96 });
     state.mode = 'flight';
     bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
-    state.render.firstPlayableFrameAt = 100;
+    getLoadSession(state.render).paint.firstPlayableFrameAt = 100;
     for (let i = 0; i < PREROLL_SMOOTH_FRAMES + 1; i++) {
       const current = [...rafQueue.values()];
       rafQueue.clear();
@@ -609,7 +609,7 @@ test('an Adventure exact opening drains and pre-rolls like every launch, then sk
     state.mode = 'flight';
     bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
     info.render.frame = 11;
-    state.render.firstPlayableFrameAt = 100;
+    getLoadSession(state.render).paint.firstPlayableFrameAt = 100;
     pump(PREROLL_SMOOTH_FRAMES + 1);
     const hidden = overlay.classList.contains('hidden');
     presenter.destroy();
@@ -637,7 +637,7 @@ test('an Adventure exact opening drains and pre-rolls like every launch, then sk
 test('the flight veil holds the sim: presentationRunner advances nothing while flightVeilHoldsSim', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../src/core/presentationRunner.js', import.meta.url), 'utf8');
-  assert.match(src, /const flightVeilHeld = \(\) => !!\(state\.render && state\.render\.flightVeilHoldsSim === true\);/);
+  assert.match(src, /const flightVeilHeld = \(\) => !!\(state\.render && state\.render\.loadSession\?\.veil\?\.holdsSim === true\);/);
   // Held frames prepare without advancing, except the veil warm steps (one fixed step per
   // presented frame, cap 1, at most VEIL_WARM_MAX_STEPS per hold) that move the cold first step
   // and first interval ticks behind the veil.
@@ -737,7 +737,7 @@ test('the flight picture is laid out behind the veil, and the lift is timed', (t
     assert.equal(f.overlay.dataset.veilScene, '1',
       'the HUD/screens are laid out under the veil while the pre-roll presents the flight');
     f.state.render.renderer.info.render.frame += 1;
-    f.state.render.firstPlayableFrameAt = 1;
+    getLoadSession(f.state.render).paint.firstPlayableFrameAt = 1;
     pump(PREROLL_SMOOTH_FRAMES + 1);
     assert.equal(f.overlay.classList.contains('hidden'), true, 'the pre-roll still lifts the veil');
     assert.notEqual(f.overlay.dataset.veilScene, '1', 'a lifted veil lets the next launch re-cover them');
@@ -876,7 +876,7 @@ test('a first world frame that never comes is a stall: no 20 s ceiling, one star
   f.doc.defaultView.requestAnimationFrame = () => 1;
   f.doc.defaultView.cancelAnimationFrame = () => {};
   f.state.render.renderer = { info: { render: { frame: 10 } } };
-  f.state.render.firstPlayableFrameAt = null;
+  getLoadSession(f.state.render).paint.firstPlayableFrameAt = null;
   let stallNow = 0;
   const presenter = await makePresenter(f, { now: () => stallNow });
   const advance = (ms) => { for (let spent = 0; spent < ms; spent += 1000) { stallNow += 1000; t.mock.timers.tick(1000); } };
@@ -919,7 +919,7 @@ test('a startup failure cancels an uncovered reveal before its world submit', (t
     f.state.mode = 'flight';
     f.bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
     f.state.render.renderer.info.render.frame += 1;
-    f.state.render.firstPlayableFrameAt = 1;
+    getLoadSession(f.state.render).paint.firstPlayableFrameAt = 1;
     for (let i = 0; i <= PREROLL_SMOOTH_FRAMES; i++) pump(); // HITCH-HUNT-2: the pre-roll's run
     t.mock.timers.tick(200);
     assert.equal(f.overlay.classList.contains('hidden'), true);

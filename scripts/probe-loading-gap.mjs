@@ -207,7 +207,7 @@ async function main() {
     // First playable flight frame is the game's own receipt, not a mode guess.
     await page.waitForFunction(() => {
       const st = window.SF && window.SF.state;
-      return st && st.mode === 'flight' && Number.isFinite(st.render && st.render.firstPlayableFrameAt);
+      return st && st.mode === 'flight' && Number.isFinite(st.render && st.render.loadSession?.paint?.firstPlayableFrameAt);
     }, null, { timeout: 600000 });
     await page.evaluate(() => window.__sfMark('firstFlight'));
     report.marks.launchToFirstFlightMs = Date.now() - launchAt;

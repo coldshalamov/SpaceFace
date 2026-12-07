@@ -768,7 +768,7 @@ const clickButton = (source) => page.evaluate((src) => {
 }, source).catch(() => null);
 const status = () => page.evaluate(() => {
   const S = window.SF.state; const vis = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
-  return { live: S.mode === 'flight' && S.timeScale > 0 && S.render?.flightVeilHoldsSim !== true && !(S.ui && S.ui.docked), playable: Number.isFinite(S.render?.firstPlayableFrameAt),
+  return { live: S.mode === 'flight' && S.timeScale > 0 && S.render?.loadSession?.veil?.holdsSim !== true && !(S.ui && S.ui.docked), playable: Number.isFinite(S.render?.loadSession?.paint?.firstPlayableFrameAt),
     wave: S.run?.wave ?? null, phase: S.run?.phase ?? null, card: vis(document.querySelector('[data-pilot-cards]')), runOver: vis(document.querySelector('.sf-runover__again')),
     speed: (() => { const me = S.entities?.get?.(S.playerId); return me?.vel ? Math.hypot(me.vel.x || 0, me.vel.z || 0) : 0; })(), entities: S.entities?.size ?? null };
 }).catch(() => null);

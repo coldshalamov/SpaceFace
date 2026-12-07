@@ -28,6 +28,7 @@ import { SAB_V8_CODEC } from '../scripts/lib/simSabV8Codec.mjs';
 import { getPromptDevice, setPromptDevice, getGamepadCaptureHandler, setGamepadCaptureHandler } from '../src/ui/bindings.js';
 import { queryAsteroidField } from '../src/world/asteroidField.js';
 import { resolveWorldPresentationEntity } from '../src/world/presentationSources.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function waitFor(predicate, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
@@ -882,7 +883,7 @@ test('the real worker clock preserves loading and sector holds, Bullet Time, hit
     // An ordinary hard sector enter holds the main renderer while its destination cooks.
     // The worker stays on its healthy clock and publishes keepalive replies under the same hold.
     const beforeSector = await probe();
-    state.render.sectorShellAdmission = true;
+    getLoadSession(state.render).holds.sectorShellAdmission = true;
     lane.runner.prepareWithoutAdvance();
     const sectorHeld = await probe();
     assert.equal(sectorHeld.render.sectorShellAdmission, true);
@@ -894,7 +895,7 @@ test('the real worker clock preserves loading and sector holds, Bullet Time, hit
     assert.ok(sectorKeepalive.tick > sectorHeld.tick, 'the worker continues its keepalive steps');
     assert.equal(sectorKeepalive.simTime, sectorHeld.simTime, 'physics and gameplay time stay held');
 
-    state.render.sectorShellAdmission = false;
+    getLoadSession(state.render).holds.sectorShellAdmission = false;
     lane.runner.prepareWithoutAdvance();
     const sectorReleased = await probe();
     assert.equal(sectorReleased.skipFullTick, false);
@@ -2524,7 +2525,7 @@ test('browser worker clock reply wire settles paused ACKs and Crucible RPCs', { 
     state.timeScale = 0;
     state.ui.screenStack = ['loading-shell'];
     state.ui.docked = true;
-    state.render.sectorShellAdmission = true;
+    getLoadSession(state.render).holds.sectorShellAdmission = true;
     lane.runner.prepareWithoutAdvance();
     await waitFor(() => lane.getDiagnostics().workerClockCommandInFlight === false);
     const loadingProbe = await laneRpc('probeState');
@@ -2589,7 +2590,7 @@ test('browser worker clock reply wire settles paused ACKs and Crucible RPCs', { 
     state.timeScale = 0;
     state.ui.screenStack = [];
     state.ui.docked = false;
-    state.render.sectorShellAdmission = false;
+    getLoadSession(state.render).holds.sectorShellAdmission = false;
     // Mirror the public loading -> flight transition into the authoritative
     // worker. Directly changing the fixture's main mirror alone leaves the
     // worker in loading/menu mode and makes any later physics result invalid.
@@ -2663,7 +2664,7 @@ test('browser worker clock reply wire settles paused ACKs and Crucible RPCs', { 
     // freeze after the active Rapier path has been exercised above.
     state.ui.screenStack = ['clock-test-freeze'];
     state.ui.docked = true;
-    state.render.sectorShellAdmission = true;
+    getLoadSession(state.render).holds.sectorShellAdmission = true;
     lane.runner.prepareWithoutAdvance();
     await waitFor(() => lane.getDiagnostics().workerClockCommandInFlight === false);
     state.timeScale = 1;

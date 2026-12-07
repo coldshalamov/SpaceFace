@@ -125,7 +125,7 @@ try {
         screenStack: st.ui && Array.isArray(st.ui.screenStack) ? st.ui.screenStack.length : null,
         fulfillmentBlackoutActive: st.ui && st.ui.fulfillmentBlackoutActive,
       },
-      sectorShellAdmission: !!(st.render && st.render.sectorShellAdmission),
+      sectorShellAdmission: !!(st.render && st.render.loadSession?.holds?.sectorShellAdmission),
       entityCount: st.entityList.length,
       mode: st.mode,
       render: st.render && {

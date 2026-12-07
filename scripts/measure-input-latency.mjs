@@ -26,7 +26,7 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
   const renderer = game?.registry?.get?.('render');
   if (window[key] || window[drawKey] != null) return 'draw-witness-in-use';
   if (state?.mode !== 'flight' || run?.ruleset !== 'swarm' || run.phase !== 'active'
-      || !player?.alive || !Number.isSafeInteger(life) || !Number.isFinite(render?.firstPlayableFrameAt)
+      || !player?.alive || !Number.isSafeInteger(life) || !Number.isFinite(render?.loadSession?.paint?.firstPlayableFrameAt)
       || !Number.isSafeInteger(token) || !renderer || !vfx) return 'flight-not-ready';
   if (render.frameCap !== rate) return 'effective-frame-cap-mismatch';
 
@@ -72,7 +72,7 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
     if (render.presentedContextGeneration !== context || render.contextRecovery?.pending
         || render.contextRecovery?.simPaused) fail('graphics-context-changed');
     if (render.frameCap !== rate) fail('effective-frame-cap-changed');
-    if (!(state.timeScale > 0) || render.flightVeilHoldsSim || state.ui?.screenStack?.length
+    if (!(state.timeScale > 0) || render.loadSession?.veil?.holdsSim || state.ui?.screenStack?.length
         || document.getElementById('sf-world-hold') || document.getElementById('sf-focus-pause')) fail('flight-held');
     return interruption;
   }

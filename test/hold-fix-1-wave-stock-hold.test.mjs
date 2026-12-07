@@ -12,6 +12,7 @@ import {
   SURVIVAL_WAVE_INTRO_TICKS,
   survivalRun,
 } from '../src/systems/survivalRun.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 const DT = 1 / 60;
 
@@ -235,7 +236,7 @@ test('F3: a wedged between-round admission releases the hold on its wall deadlin
     assert.equal(owner._foundryShipStockBuilding(), false,
       'the residency poll and ambient work stop being suppressed once the hold expires');
     assert.equal(state.render.foundryWaveStockHoldTimeouts, 1);
-    assert.ok(state.render.openingCookLedger.some((row) => row.step === 'live.foundryFlightReserve'
+    assert.ok(getLoadSession(state.render).census.cookLedger.some((row) => row.step === 'live.foundryFlightReserve'
       && row.outcome === 'hold-timeout' && row.wave === 1),
     'the timeout leaves a cook-ledger diagnostic');
 

@@ -74,8 +74,8 @@ try {
     return !!(state && state.mode === 'flight'
       && window.__sfStationEgressLaunch?.started === true
       && player && player.alive && player.hull > 0
-      && render && render.flightVeilHoldsSim !== true
-      && Number.isFinite(render.firstPlayableFrameAt));
+      && render && render.loadSession?.veil?.holdsSim !== true
+      && Number.isFinite(render.loadSession?.paint?.firstPlayableFrameAt));
   }, null, { timeout: START_TIMEOUT_MS, polling: 250 }).catch(async (error) => {
     const detail = await page.evaluate(() => {
       const state = window.SF && window.SF.state;
@@ -91,11 +91,11 @@ try {
           alive: player.alive !== false,
           hull: player.hull,
         } : null,
-        flightVeilHoldsSim: render && render.flightVeilHoldsSim,
-        firstPlayableFrameAt: render && render.firstPlayableFrameAt != null
-          ? render.firstPlayableFrameAt : null,
-        firstPicturePhase: render && render.openingFirstPicturePhase != null
-          ? render.openingFirstPicturePhase : null,
+        flightVeilHoldsSim: render && render.loadSession?.veil?.holdsSim,
+        firstPlayableFrameAt: render && render.loadSession?.paint?.firstPlayableFrameAt != null
+          ? render.loadSession?.paint?.firstPlayableFrameAt : null,
+        firstPicturePhase: render && render.loadSession?.picture?.phase != null
+          ? render.loadSession?.picture?.phase : null,
       };
     }).catch(() => null);
     throw new Error(`${error.message} :: Station launch state ${JSON.stringify(detail)} :: page errors ${JSON.stringify(issues.errorIssues())}`);

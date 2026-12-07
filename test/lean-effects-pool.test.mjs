@@ -20,6 +20,7 @@ import {
 } from '../src/render/vfx/gpuParticlePool.js';
 import { vfx } from '../src/render/vfx.js';
 import { createDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 const H = 1 / 60;
 
@@ -694,7 +695,7 @@ test('the opening hold keeps lean spawns out, like the legacy pool', () => {
   const saved = globalThis.__sfRfx;
   try {
     const { system, state } = makeOwner('lean');
-    state.render.openingVfxFrozen = true;
+    getLoadSession(state.render).holds.vfxFrozen = true;
     const c = new THREE.Color('#ffffff');
     assert.equal(system._spawnParticle(0, 0, 1, 0, 1, 1, 1, c, c, 1, 0, 0), null);
     assert.equal(system._leanEffects.stats.spawns, 0);

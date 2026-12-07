@@ -9,6 +9,7 @@ import test from 'node:test';
 // first and compose quickly. Every GPU tier now consumes the same explicit player + shell set;
 // optional actors remain diagnostics and stream after the first flight frame.
 import * as partsLibrary from '../src/render/partsLibrary.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function makeEntity({ id, type = 'ship', status = 'missing', isPlayer = false, pos = null, data = {} }) {
   return {
@@ -118,7 +119,7 @@ test('runtime glass stops blocking once the first playable frame has painted', (
   // After the first playable picture has painted, that same actor is ordinary on-demand
   // traffic: it still gets its authored upgrade, but the startup verdict must not flap
   // closed for every inbound hull for the rest of the session.
-  state.render.firstPlayableFrameAt = 1000;
+  getLoadSession(state.render).paint.firstPlayableFrameAt = 1000;
   assert.equal(partsLibrary.authoredCriticalVisualReadiness(state).ready, true);
   // The deferred verdict must not widen: the actor stays diagnostic, not a blocker.
   const readiness = partsLibrary.authoredCriticalVisualReadiness(state);

@@ -8,7 +8,7 @@ import {
   releasedPlayableFlightInPage,
 } from '../scripts/probe-context-recovery-electron.mjs';
 import { getLoadSession } from '../src/render/loadSession.js';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { stageLoadSession } from '../src/render/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 
@@ -127,10 +127,10 @@ test('released-flight predicate requires visible unpaused authored flight, not t
     tick: 8,
     simTime: 1,
     ui: { docked: false, screenStack: [] },
-    render: seedLoadSession({
-      openingFirstPictureReady: true,
-      firstPlayableFrameAt: 42,
-      flightVeilHoldsSim: false,
+    render: stageLoadSession({
+      'picture.ready': true,
+      'paint.firstPlayableFrameAt': 42,
+      'veil.holdsSim': false,
     }),
   };
   const requests = {};
@@ -160,12 +160,12 @@ test('released-flight predicate requires visible unpaused authored flight, not t
     assert.equal(releasedPlayableFlightInPage(), true,
       'the exact opening-cohort marker is diagnostic and does not define global flight control');
     getLoadSession(state).picture.ready = true;
-    state.render.firstPlayableFrameAt = null;
+    getLoadSession(state.render).paint.firstPlayableFrameAt = null;
     assert.equal(releasedPlayableFlightInPage(), false);
-    state.render.firstPlayableFrameAt = 42;
-    state.render.flightVeilHoldsSim = true;
+    getLoadSession(state.render).paint.firstPlayableFrameAt = 42;
+    getLoadSession(state.render).veil.holdsSim = true;
     assert.equal(releasedPlayableFlightInPage(), false);
-    state.render.flightVeilHoldsSim = false;
+    getLoadSession(state.render).veil.holdsSim = false;
     requests['runtime:first-picture'] = { scale: 0 };
     assert.equal(releasedPlayableFlightInPage(), false);
     delete requests['runtime:first-picture'];

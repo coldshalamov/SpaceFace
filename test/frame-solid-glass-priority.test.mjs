@@ -36,7 +36,7 @@ import * as partsLibrary from '../src/render/partsLibrary.js';
 import { PRESENTATION_TIER } from '../src/world/activityClassification.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { collectJournalPresentationEntities } from '../src/world/presentationSources.js';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { stageLoadSession } from '../src/render/loadSession.js';
 
 const R0 = PRESENTATION_TIER.R0_GLASS;
 const R1 = PRESENTATION_TIER.R1_RUNWAY;
@@ -49,7 +49,7 @@ test('Counterweight urgently uploads only the exact mounted authored preparation
     authoredPackageUrl: `assets/ships/release/parts/${file}` } };
   const e = { id: 13, occupantGeneration: 22, homeSectorId: sector, mesh: r,
     data: { counterweightAttempt: 4, packagedPropFile: file } };
-  const state = { mode: 'flight', world: { currentSectorId: sector }, render: { firstPlayableFrameAt: 0 },
+  const state = { mode: 'flight', world: { currentSectorId: sector }, render: stageLoadSession({ 'paint.firstPlayableFrameAt': 0 }),
     entities: new Map([[e.id, e]]), counterweightCircuitView: { phase: 'staged', attemptId: 4,
       admission: { generation: 3, bodies: [{ id: e.id, generation: 22, file }] } } };
   const uploads = [];
@@ -462,10 +462,10 @@ test('live mesh builds send on-glass pipelines to the urgent lane and discard st
     const calls = [];
     const state = {
       mode: 'flight', simTime: 10, entities: new Map(), entityList: [],
-      render: {
-        firstPlayableFrameAt: 1, lastPresentDtMs: 0,
+      render: stageLoadSession({
+        'paint.firstPlayableFrameAt': 1, lastPresentDtMs: 0,
         compileObjectPipelines: (root, options) => { calls.push({ root, options }); },
-      },
+      }),
     };
     const makeOwner = (id) => {
       const entity = { id, type: 'wreck', alive: true, pos: { x: 5000, z: 5000 }, rot: 0,
@@ -512,7 +512,7 @@ test('an off-glass dormant rock earns residency before any contact in settled fl
       Object.assign(state.camera, { zoom: 144, fov: 50, tilt: 60 });
       const player = sim.spawn({ type: 'ship', isPlayer: true, radius: 7, pos: { x: 0, z: 0 } });
       state.playerId = player.id;
-      state.render = { firstPlayableFrameAt: mode === 'flight' ? 1 : undefined };
+      state.render = stageLoadSession({ 'paint.firstPlayableFrameAt': mode === 'flight' ? 1 : undefined });
       const rock = insertAsteroidFieldRock(state, {
         pos: { x: 0, z: 230 }, vel: { x: 0, z: 0 }, radius: 16, mass: 400,
         data: { typeId: 'ast_common_rock' },
@@ -534,7 +534,7 @@ test('an off-glass dormant rock earns residency before any contact in settled fl
         },
         onError: error => assert.fail(error),
       });
-      const owner = seedLoadSession({
+      const owner = stageLoadSession({
         state, scene,
         _initialMeshReconcileComplete: true,
         _meshBuildLateSkips: 0,
@@ -545,7 +545,7 @@ test('an off-glass dormant rock earns residency before any contact in settled fl
         _meshesVersion: 0,
         _liveGeometryAdmissions: admissions,
         // The opening cook already picked its roster before calling the drain.
-        _openingLoadingAdmission: { owns: entity => mode === 'loading' && entity === rock },
+        'opening.loadingAdmission': { owns: entity => mode === 'loading' && entity === rock },
         vf: { build: entity => entity === rock ? root : null },
         _bindPresentationMesh: render._bindPresentationMesh,
         _frameMembrane: { toLocal: (pos, out) => Object.assign(out, pos) },
@@ -588,7 +588,7 @@ test('dormant metallic rock reaches its bucket before the next poll when the liv
     // A followed/gliding camera can be wider than the scalar envelope recorded before follow.
     camera.position.set(0, 260 * Math.sqrt(3) / 2, -130);
     camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
-    state.render = { firstPlayableFrameAt: 1, camera };
+    state.render = stageLoadSession({ 'paint.firstPlayableFrameAt': 1, camera });
     const player = sim.spawn({ type: 'ship', isPlayer: true, radius: 8, pos: origin });
     state.playerId = player.id;
     const rockAt = (x, z) => insertAsteroidFieldRock(state, {

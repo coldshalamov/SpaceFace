@@ -151,7 +151,7 @@ async function launchSwarmRound1(page, baseUrl) {
       const sf = window.SF;
       const st = sf?.state;
       return st?.mode === 'flight' && st?.run?.kind === 'survival' && st?.run?.phase === 'active'
-        && Number.isFinite(st?.render?.firstPlayableFrameAt);
+        && Number.isFinite(st?.render?.loadSession?.paint?.firstPlayableFrameAt);
     });
     if (ok) break;
     await new Promise((r) => setTimeout(r, 750));
@@ -193,7 +193,7 @@ async function measureRound8Frames(page, paceEnabled) {
         wave: st?.run?.wave || 0,
         phase: st?.run?.phase || '',
         simTime: st?.simTime || 0,
-        playable: Number.isFinite(st?.render?.firstPlayableFrameAt),
+        playable: Number.isFinite(st?.render?.loadSession?.paint?.firstPlayableFrameAt),
         reset: (st?.simTime || 0) < prev.simTime - 0.5 || st?.mode !== 'flight' || st?.run?.phase !== 'active',
       };
     }, prevStamp);

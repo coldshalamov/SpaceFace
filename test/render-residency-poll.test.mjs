@@ -16,7 +16,7 @@ import {
 } from '../src/render/tabletopPolicy.js';
 import { insertFarActor } from '../src/world/farActorTable.js';
 import { applyAsteroidFieldPresentationDelta, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { stageLoadSession } from '../src/render/loadSession.js';
 
 function entity(id, {
   type = 'asteroid',
@@ -191,8 +191,8 @@ test('ordinary residency poll keeps exact runway semantics in two retained colle
 
 test('residency service runs full recovery once, then drains without repeating scans', () => {
   const calls = [];
-  const owner = seedLoadSession({
-    _deferNoncriticalMeshStreaming: false,
+  const owner = stageLoadSession({
+    'holds.deferMeshStreaming': false,
     _renderResidencyPollS: 0,
     _meshReconcileDirty: true,
     _meshBuildQueue: [11, 12, 13],
@@ -226,8 +226,8 @@ test('residency service runs full recovery once, then drains without repeating s
 
 test('continuous sector handoff defers the seam recovery scan through the visual blend', () => {
   const calls = [];
-  const owner = seedLoadSession({
-    _deferNoncriticalMeshStreaming: false,
+  const owner = stageLoadSession({
+    'holds.deferMeshStreaming': false,
     _renderResidencyPollS: 0,
     _meshReconcileDirty: true,
     _sectorHandoffStreamHoldS: 1.5,
@@ -262,7 +262,7 @@ test('an empty mesh queue discovers a dormant rock even while a retained poll is
     entityList: [player],
     world: {},
     camera: { focus: { x: 2000, z: 0 }, zoom: 144, fov: 50, aspect: 16 / 9 },
-    render: { firstPlayableFrameAt: 1, activityFrame: { complete: true } },
+    render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, activityFrame: { complete: true } }),
   };
   const seen = insertAsteroidFieldRock(state, { pos: { x: 33, z: 0 }, radius: 8 });
   const elsewhere = insertAsteroidFieldRock(state, { pos: { x: 0, z: 270 }, radius: 8 });
@@ -315,7 +315,7 @@ test('a same-cell field update cannot restart the visible-rock discovery slice',
     mode: 'flight', simTime: 60, playerId: player.id, entities: new Map([[player.id, player]]),
     entityList: [player], world: {},
     camera: { focus: { x: 0, z: 0 }, zoom: 144, fov: 50, aspect: 16 / 9 },
-    render: { firstPlayableFrameAt: 1, activityFrame: { complete: true } },
+    render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, activityFrame: { complete: true } }),
   };
   const outside = insertAsteroidFieldRock(state, { pos: { x: -270, z: 0 } });
   for (let index = 1; index < 256; index++) {

@@ -77,7 +77,7 @@ try {
   const openingSubmission = await page.waitForFunction(() => {
     const render = window.SF?.state?.render;
     if (!render) return null;
-    const firstPlayable = Number.isFinite(render.firstPlayableFrameAt);
+    const firstPlayable = Number.isFinite(render.loadSession?.paint?.firstPlayableFrameAt);
     const validation = render.loadSession?.picture.validation || null;
     if (!firstPlayable && !validation) return null;
     return {
@@ -86,7 +86,7 @@ try {
       firstVisibleGpuCounts: render.loadSession?.picture.firstVisibleGpuCounts || null,
       route: render.loadSession?.picture.plan?.route || null,
       openingSubmissionFirstDrawSubmittedAt: render.loadSession?.picture.firstDrawSubmittedAt || null,
-      firstPlayableFrameAt: render.firstPlayableFrameAt || null,
+      firstPlayableFrameAt: render.loadSession?.paint?.firstPlayableFrameAt || null,
     };
   }, null, { timeout: START_TIMEOUT_MS });
   const openingSubmissionSnapshot = await openingSubmission.jsonValue();

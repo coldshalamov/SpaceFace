@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -51,11 +52,11 @@ test('Continue drains one queued heavy root through geometry residency before fi
       SF: {
         state: {
           mode: 'loading',
-          render: {
+          render: stageLoadSession({
             scene,
-            firstPlayableFrameAt: null,
-            deferNoncriticalMeshStreaming: true,
-          },
+            'paint.firstPlayableFrameAt': null,
+            'holds.deferMeshStreaming': true,
+          }),
         },
       },
     };
@@ -144,11 +145,11 @@ test('loading hulls-only cohort skips leftover FX in flight and admits a queued 
           mode: 'loading',
           playerId: 1,
           entities: new Map([[1, { id: 1, type: 'ship', isPlayer: true, alive: true, pos: { x: 0, z: 0 } }]]),
-          render: {
+          render: stageLoadSession({
             scene,
-            firstPlayableFrameAt: null,
-            deferNoncriticalMeshStreaming: true,
-          },
+            'paint.firstPlayableFrameAt': null,
+            'holds.deferMeshStreaming': true,
+          }),
         },
       },
     };

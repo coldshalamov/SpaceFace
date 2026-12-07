@@ -26,6 +26,7 @@ import {
   applyQualityPreset,
   videoMatchesQualityTier,
 } from '../core/videoSettingsDefaults.js';
+import { getLoadSession } from './loadSession.js';
 import { laneWriteSetting } from '../core/simLaneCommands.js';
 import { presentReceipt } from '../core/receiptPresenter.js';
 
@@ -217,7 +218,7 @@ export function installSlowFrameOffer({
     if (flightInterrupted(state)) return false;
     const render = state.render;
     // Past the opening: the first playable frame has been minted (loading frames never count).
-    if (!render || !Number.isFinite(render.firstPlayableFrameAt)) return false;
+    if (!render || !Number.isFinite(getLoadSession(render).paint.firstPlayableFrameAt)) return false;
     const gpu = render.gpu;
     if (gpu && (gpu.software === true || gpu.tier === 'software')) return false;
     if (isHidden()) return false;

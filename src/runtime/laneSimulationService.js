@@ -2626,7 +2626,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
             difficulty: state.settings.gameplay.difficulty,
             runtimeProfile: state.settings.gameplay.runtimeProfile,
           } : null,
-          render: state.render ? { sectorShellAdmission: state.render.sectorShellAdmission === true } : null,
+          render: state.render ? { sectorShellAdmission: state.render.loadSession?.holds?.sectorShellAdmission === true } : null,
           world: state.world ? {
             currentSectorId: state.world.currentSectorId,
             frameOrigin: state.world.frameOrigin
@@ -3148,7 +3148,14 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
         // The live renderer owns the arrival hold and its release. Apply the
         // ordered edge before stepping so the existing freeze runs keepalives.
         if (state.render && typeof p.sectorShellAdmission === 'boolean') {
-          state.render.sectorShellAdmission = p.sectorShellAdmission;
+          // The lane's render replica has no renderer: it carries a bare `loadSession` stand-in
+          // with just the `holds` group the sim reads (the render thread's real session has more).
+          if (!state.render.loadSession) {
+            Object.defineProperty(state.render, 'loadSession', {
+              value: { holds: {} }, writable: true, configurable: true, enumerable: false,
+            });
+          }
+          state.render.loadSession.holds.sectorShellAdmission = p.sectorShellAdmission;
         }
         // The sim reads ui.screenStack's DEPTH for neutralization; contents are
         // presentation-owned and never cross the lane.

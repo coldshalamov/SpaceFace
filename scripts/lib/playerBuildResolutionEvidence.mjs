@@ -114,7 +114,7 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLong
   const openingPaintMarks = flightEnteredAtMs === null ? null : marks.filter(mark =>
     mark?.name?.startsWith('opening-paint-') && Number.isFinite(mark.t)
     && mark.t >= flightEnteredAtMs && mark.t <= observedAtMs).slice(0, 24);
-  const ledger = render?.openingCookLedger;
+  const ledger = render?.loadSession?.census?.cookLedger;
   const begin = Array.isArray(ledger) ? ledger.find(row => row?.step === 'begin') : null;
   const openingCookStartedAtMs = fromThisLaunch(begin?.startedAt);
   let rows = openingCookStartedAtMs === null ? null : ledger.filter(row => row?.step && row.step !== 'lane');
@@ -127,7 +127,7 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLong
     if (residency) rows.push(residency);
     rows.sort((a, b) => a.t - b.t);
   }
-  const phase = render?.openingFirstPicturePhase;
+  const phase = render?.loadSession?.picture?.phase;
   const openingFirstPicturePhase = fromThisLaunch(phase?.startedAt) === null ? null : phase;
   const veilLiftAtMs = fromThisLaunch(render?.loadSession?.veil.liftAt);
   const truth = includeLongWork ? window.SF?.state?.frameTruth ?? window.__SF_FRAME_TRUTH__ : null;
@@ -150,7 +150,7 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLong
       flightEnteredAtMs,
       firstFlightFrameAtMs,
       firstDrawSubmittedAtMs: fromThisLaunch(render?.loadSession?.picture.firstDrawSubmittedAt),
-      firstPlayableFrameAtMs: fromThisLaunch(render?.firstPlayableFrameAt),
+      firstPlayableFrameAtMs: fromThisLaunch(render?.loadSession?.paint?.firstPlayableFrameAt),
       veilShownAtMs: fromThisLaunch(render?.loadSession?.veil.shownAt),
       veilLiftAtMs,
       veilHideStartedAtMs: fromThisLaunch(render?.loadSession?.veil.liftCost?.at),

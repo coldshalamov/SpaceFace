@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -846,8 +847,8 @@ test('startup waits for procedural warm-up, then drains captured authored openin
   const pipelinePlan = { watermark: 4, pendingCount: 2 };
   const residencyPlan = { watermark: 9, pendingCount: 2 };
   const state = {
-    render: {
-      pipelinePrecompileReady: Promise.resolve().then(() => { timeline.push('procedural'); }),
+    render: stageLoadSession({
+      'promises.pipelinePrecompile': Promise.resolve().then(() => { timeline.push('procedural'); }),
       captureOpeningPipelinePlan: () => {
         timeline.push('pipelines:capture');
         return pipelinePlan;
@@ -865,7 +866,7 @@ test('startup waits for procedural warm-up, then drains captured authored openin
         assert.strictEqual(plan, residencyPlan);
         timeline.push('residency:ready');
       },
-    },
+    }),
   };
 
   const ready = await waitForCurrentRenderPipelines(state);
@@ -892,8 +893,8 @@ test('startup drains the immutable exact opening submission before GPU residency
   });
   const residencyPlan = { watermark: 2, pendingCount: 0 };
   const state = {
-    render: {
-      pipelinePrecompileReady: Promise.resolve(),
+    render: stageLoadSession({
+      'promises.pipelinePrecompile': Promise.resolve(),
       captureOpeningPipelinePlan: () => pipelinePlan,
       drainOpeningPipelinePlan: async () => { timeline.push('pipeline'); },
       captureOpeningSubmissionPlan: () => {
@@ -909,7 +910,7 @@ test('startup drains the immutable exact opening submission before GPU residency
         return residencyPlan;
       },
       drainOpeningGpuResidencyPlan: async () => { timeline.push('residency'); },
-    },
+    }),
   };
 
   assert.equal(await waitForCurrentRenderPipelines(state), true);
@@ -928,8 +929,8 @@ test('startup publishes the final opening visibility boundary before freezing ex
   const root = { visible: false };
   const state = {
     mode: 'loading',
-    render: {
-      pipelinePrecompileReady: Promise.resolve(),
+    render: stageLoadSession({
+      'promises.pipelinePrecompile': Promise.resolve(),
       prepareOpeningFirstPicture: async () => {
         assert.equal(root.visible, false, 'the actor is still hidden during the loading phase');
         timeline.push('opening:prepare');
@@ -944,7 +945,7 @@ test('startup publishes the final opening visibility boundary before freezing ex
         return { complete: true, firstPlayablePipelineSet: { complete: true } };
       },
       drainOpeningSubmissionPlan: async () => { timeline.push('opening:drain'); },
-    },
+    }),
   };
 
   assert.equal(await waitForCurrentRenderPipelines(state), true);
@@ -1034,8 +1035,8 @@ test('loading startup bypasses broad authored queues and admits the exact submis
   let exactDrainCalls = 0;
   const state = {
     mode: 'loading',
-    render: {
-      pipelinePrecompileReady: Promise.resolve(),
+    render: stageLoadSession({
+      'promises.pipelinePrecompile': Promise.resolve(),
       captureOpeningPipelinePlan: () => {
         broadCaptureCalls++;
         throw new Error('loading must not capture the broad authored queue');
@@ -1058,7 +1059,7 @@ test('loading startup bypasses broad authored queues and admits the exact submis
       drainOpeningGpuResidencyPlan: () => {
         throw new Error('loading must not drain broad residency');
       },
-    },
+    }),
   };
 
   assert.equal(await waitForCurrentRenderPipelines(state), true);
@@ -1189,11 +1190,11 @@ test('inactive captured root without residency does not reserve or delay startup
 
 test('startup fails closed when exact authored pipeline compilation rejects', async () => {
   const state = {
-    render: {
-      pipelinePrecompileReady: Promise.resolve(),
+    render: stageLoadSession({
+      'promises.pipelinePrecompile': Promise.resolve(),
       captureOpeningPipelinePlan: () => ({ watermark: 1, pendingCount: 1 }),
       drainOpeningPipelinePlan: async () => { throw new Error('authored compile failed'); },
-    },
+    }),
   };
 
   assert.equal(await waitForCurrentRenderPipelines(state), false);
@@ -1201,12 +1202,12 @@ test('startup fails closed when exact authored pipeline compilation rejects', as
 
 test('startup fails closed when the GPU context is lost', async () => {
   const state = {
-    render: {
+    render: stageLoadSession({
       contextLost: true,
-      pipelinePrecompileReady: Promise.resolve(),
+      'promises.pipelinePrecompile': Promise.resolve(),
       captureOpeningPipelinePlan: () => ({ watermark: 1, pendingCount: 1 }),
       drainOpeningPipelinePlan: async () => ({ skipped: false }),
-    },
+    }),
   };
 
   assert.equal(await waitForCurrentRenderPipelines(state), false);

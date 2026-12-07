@@ -11,7 +11,7 @@ import { waitForOpeningCompositionSettled, buildAuthoredStationArchetype, enqueu
 import { openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
 import { prepareStartupGpuResidency as prepareRealStartupGpuResidency } from '../src/render/startupGpuResidency.js';
 import { getLoadSession } from '../src/render/loadSession.js';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { stageLoadSession } from '../src/render/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 
@@ -144,7 +144,7 @@ function queuedPublicationFixture() {
     data: { stationId: 'station_ceres', placeId: 'place_station_trade_hub', dockRadius: 72 } };
   const state = { mode: 'loading', playerId: 1, entities: new Map([[1, player], [2, entity]]),
     entityList: [player, entity], world: { enterSerial: 1, currentSectorId: 'test' },
-    render: seedLoadSession({ renderer, admissionRunGeneration: 1, openingSubmissionReceipt: { prior: true } }),
+    render: stageLoadSession({ renderer, admissionRunGeneration: 1, 'picture.receipt': { prior: true } }),
     camera: { zoom: 144 } };
   globalThis.window = { SF: { state } };
   const cohort = createOpeningLoadingAdmission({ entities: state.entityList,
@@ -172,9 +172,9 @@ function queuedPublicationFixture() {
   const camera = new THREE.OrthographicCamera(-20, 20, 20, -20, 1, 1000);
   camera.position.set(0, 100, 0); camera.up.set(0, 0, -1); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(true);
   const owner = Object.create(render);
-  Object.assign(owner, seedLoadSession({ state, renderer, scene, cam: { obj: camera },
+  Object.assign(owner, stageLoadSession({ state, renderer, scene, cam: { obj: camera },
     _meshes: new Map([[1, player.mesh], [2, boundary]]), _shipAuxPool: { pendingGrowth: null },
-    _openingLoadingAdmission: cohort, _envMap: {}, _envMapSource: 'reflection-cards',
+    'opening.loadingAdmission': cohort, _envMap: {}, _envMapSource: 'reflection-cards',
     _foundryEnvTexture: null, _rendererGeneration: 1, _contextRecovery: { generation: 1 } }));
   const captures = [];
   owner._publishOpeningFirstPictureSteps = function* () {
@@ -226,7 +226,7 @@ test('late required publication settles before exact picture reseal and plan rec
     assert.equal(f.owner._openingFirstPictureUpgradePromises().length, 0);
     const provisional = f.provisional(); await flush();
     f.firstDecode.resolve(); await f.first; await provisional;
-    assert.equal(f.state.render.openingGraphPublicationFrozen, false,
+    assert.equal(getLoadSession(f.state.render).holds.graphPublicationFrozen, false,
       'a provisional census cannot freeze the broader composition it still waits for');
     const before = f.boundary.userData.hull.uuid;
     f.lateDecode.resolve();
@@ -238,7 +238,7 @@ test('late required publication settles before exact picture reseal and plan rec
     const finalLeaf = f.boundary.userData.hull.uuid;
     assert.notEqual(finalLeaf, before, 'the real authored subtree replaced its pending root');
     assert.equal(f.captures.at(-1), finalLeaf, 'exact picture was republished after that replacement');
-    assert.equal(f.state.render.openingGraphPublicationFrozen, true, 'final graph remains protected until reveal');
+    assert.equal(getLoadSession(f.state.render).holds.graphPublicationFrozen, true, 'final graph remains protected until reveal');
     assert.deepEqual(f.events, [['residency', finalLeaf], ['plan', finalLeaf], ['receipt', finalLeaf]]);
     assert.equal(getLoadSession(f.state).picture.receipt.leaf, finalLeaf);
   } finally { f.close(); }

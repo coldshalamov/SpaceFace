@@ -1075,10 +1075,10 @@ async function continuePaidFreight({ receipt, credits, cargo }, timeout) {
       const style = getComputedStyle(element);
       return style.visibility !== 'hidden' && Number(style.opacity) > 0.01;
     };
-    if (state?.mode !== 'flight' || !Number.isFinite(render?.firstPlayableFrameAt)
-      || render.firstPlayableFrameAt <= after || !(render.worldSubmittedFrames > 0)
+    if (state?.mode !== 'flight' || !Number.isFinite(render?.loadSession?.paint?.firstPlayableFrameAt)
+      || render.loadSession?.paint?.firstPlayableFrameAt <= after || !(render.worldSubmittedFrames > 0)
       || visible('boot-overlay') || !visible('hud') || !visible('gl-canvas')) return false;
-    return { firstPlayableFrameAt: render.firstPlayableFrameAt, worldDraws: render.worldSubmittedFrames,
+    return { firstPlayableFrameAt: render.loadSession?.paint?.firstPlayableFrameAt, worldDraws: render.worldSubmittedFrames,
       hasEnvironmentMap: !!render.envMap, sector: state.world.currentSectorId };
   }, beforeLoad, { timeout: timeout(240000) }).then((handle) => handle.jsonValue());
   R.milestones.firstFreightContinuePicture = picture;

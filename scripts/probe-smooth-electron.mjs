@@ -420,7 +420,7 @@ try {
     const S = window.SF.state;
     const renderOwner = window.SF.registry?.get('render');
     const live = () => S.mode === 'flight' && S.timeScale > 0 && !(S.ui && S.ui.docked === true)
-      && !(S.render && S.render.flightVeilHoldsSim === true);
+      && !(S.render && S.render.loadSession?.veil?.holdsSim === true);
     const gpuBoundary = () => ({
       pageMs: performance.now(), tick: S.tick, simTime: S.simTime,
       worldSubmittedFrames: S.render.worldSubmittedFrames ?? null,
@@ -492,7 +492,7 @@ try {
     const loop = (now) => {
       if (!R.on) return;
       const combatReady = S.run?.kind !== 'survival' || (S.run.phase === 'active' && S.tick >= 150);
-      if (gpuDiagnosticMs && R.gpuDiagnosticArmed && combatReady && live() && Number.isFinite(S.render?.firstPlayableFrameAt)) {
+      if (gpuDiagnosticMs && R.gpuDiagnosticArmed && combatReady && live() && Number.isFinite(S.render?.loadSession?.paint?.firstPlayableFrameAt)) {
         R.gpuDiagnosticArmed = false;
         const capture = R.startGpuCapture();
         activeGpu = capture;
@@ -507,12 +507,12 @@ try {
           activeGpu = null;
         }
       }
-      if (R.referenceArmed && live() && Number.isFinite(S.render?.firstPlayableFrameAt)) {
+      if (R.referenceArmed && live() && Number.isFinite(S.render?.loadSession?.paint?.firstPlayableFrameAt)) {
         R.referenceArmed = false;
         R.seg = 1;
         const player = S.entities.get(S.playerId);
         void window.__smStartReference({
-          pageMs: performance.now(), firstPlayableFrameAt: S.render.firstPlayableFrameAt,
+          pageMs: performance.now(), firstPlayableFrameAt: S.render.loadSession?.paint?.firstPlayableFrameAt,
           tick: S.tick, simTime: S.simTime, worldSeed: S.meta?.seed ?? null, wave: S.run?.wave ?? null,
           playerId: S.playerId, position: player?.pos ? { x: player.pos.x, z: player.pos.z } : null,
           rotation: player?.rot ?? null, entities: S.entities.size,
@@ -646,7 +646,7 @@ try {
   };
   const isLive = () => page.evaluate(() => {
     const s = window.SF.state;
-    return s.mode === 'flight' && Number.isFinite(s.render && s.render.firstPlayableFrameAt) && s.timeScale > 0;
+    return s.mode === 'flight' && Number.isFinite(s.render && s.render.loadSession?.paint?.firstPlayableFrameAt) && s.timeScale > 0;
   }).catch(() => false);
   const beginRoute = async (referenceStarted = null, confirmForeground = null) => {
     const t0 = Date.now();
@@ -1181,7 +1181,7 @@ try {
           beams: render.combatBeams?.beams.length ?? 0, graphPrep: render.startupGpuResidency?.post ?? null,
           foundryReserve: render.foundryFlightReserve ?? null,
           adventureReserve: render.adventureFlightReserve ?? null,
-          reserveCook: render.openingCookLedger?.find(row => row.step === 'live.foundryFlightReserve'
+          reserveCook: render.loadSession?.census?.cookLedger?.find(row => row.step === 'live.foundryFlightReserve'
             || row.step === 'live.adventureFlightReserve') ?? null };
       });
       if (ACCEPTED_PICTURE_CAMERA) {

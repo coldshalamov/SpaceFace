@@ -44,7 +44,7 @@ function percentile(p) {
 export function noteFrameRatePresent(state, nowMs, log) {
   const live = !!state && state.mode === 'flight' && Number(state.timeScale) > 0
     && !(state.ui && state.ui.docked === true)
-    && !(state.render && state.render.flightVeilHoldsSim === true);
+    && !(state.render && state.render.loadSession?.veil?.holdsSim === true);
   if (!live) { lastPresentMs = -1; return; }
   const simTime = Number(state.simTime) || 0;
   if (windowStartMs < 0) reset(nowMs, simTime);

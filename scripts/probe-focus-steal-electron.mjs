@@ -112,7 +112,7 @@ try {
   const t0 = Date.now();
   for (;;) {
     const ok = await page.evaluate(() => { const s = window.SF.state; return s.mode === 'flight' && s.timeScale > 0
-      && Number.isFinite(s.render && s.render.firstPlayableFrameAt); }).catch(() => false);
+      && Number.isFinite(s.render && s.render.loadSession?.paint?.firstPlayableFrameAt); }).catch(() => false);
     if (ok) break;
     await page.evaluate(() => {
       const n = (s) => String(s || '').replace(/\s+/g, ' ').trim();

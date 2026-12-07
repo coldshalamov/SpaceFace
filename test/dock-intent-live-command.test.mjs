@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createDockIntent, dockIntentStatus } from '../src/core/dockIntent.js';
@@ -30,7 +31,7 @@ const fences = {
   blackout: f => { f.state.ui.fulfillmentBlackoutActive = true; },
   charging: f => { f.state.jump = { state: 'CHARGING' }; },
   jumping: f => { f.state.jump = { state: 'JUMPING' }; },
-  sectorShell: f => { f.state.render = { sectorShellAdmission: true }; },
+  sectorShell: f => { f.state.render = stageLoadSession({ 'holds.sectorShellAdmission': true }); },
 };
 for (const [name, mutate] of Object.entries(fences)) test(`issued intent loses permission at the current ${name} fence`, () => {
   const f = setup();
@@ -50,7 +51,7 @@ test('root reproducer: same exact actor dies and reaches gameover before UI comm
 });
 test('existing fresh-destination tow can finish through its presentation cook, but cannot revive a dead pilot', () => {
   const f = setup('tow');
-  f.state.render = { sectorShellAdmission: true };
+  f.state.render = stageLoadSession({ 'holds.sectorShellAdmission': true });
   assert.equal(commitDockedUiState(f.state, f.receipt, f.bus), true);
   const dead = setup('tow'); dead.actor.alive = false;
   assert.equal(commitDockedUiState(dead.state, dead.receipt, dead.bus), false);

@@ -297,7 +297,7 @@ function playableStartupSnapshot() {
     timeScale: state?.timeScale,
     firstPictureReady: render?.loadSession?.picture.ready ?? null,
     firstPictureHold: typeof render?.releaseOpeningPresentationHold === 'function',
-    flightVeilHoldsSim: render?.flightVeilHoldsSim === true,
+    flightVeilHoldsSim: render?.loadSession?.veil?.holdsSim === true,
     worldSubmittedFrames: render?.worldSubmittedFrames ?? null,
     firstDrawSubmittedAt: render?.loadSession?.picture.firstDrawSubmittedAt ?? null,
     preSubmitOk: validation?.ok ?? null,
@@ -314,7 +314,7 @@ async function waitForRunningFlight(page) {
       const state = window.SF?.state;
       return state?.mode === 'flight' && Number(state.timeScale) > 0
         && typeof state.render?.releaseOpeningPresentationHold !== 'function'
-        && state.render?.flightVeilHoldsSim !== true
+        && state.render?.loadSession?.veil?.holdsSim !== true
         && Number.isFinite(state.tick) && state.tick > tick
         && Number.isFinite(state.simTime) && state.simTime > simTime;
     }, baseline, { timeout: T(30000) });
@@ -1241,7 +1241,7 @@ try {
           return { tick: st?.tick, simTime: st?.simTime, mode: st?.mode, paused: st?.ui?.paused,
             timeScale: st?.timeScale, timeEffects: window.SF?.timeEffects?.describeRequests?.(),
             docked: st?.ui?.docked, screenStack: st?.ui?.screenStack,
-            sectorShellAdmission: st?.render?.sectorShellAdmission, loading: window.__playableLoad,
+            sectorShellAdmission: st?.render?.loadSession?.holds?.sectorShellAdmission, loading: window.__playableLoad,
             loop: { lifecycle: window.SF?.loop?.getLifecycleState?.(), suspended: window.SF?.loop?.isSuspended?.(),
               diagnostics: window.SF?.loop?.getDiagnostics?.() },
             veils: [...document.querySelectorAll('#boot-overlay, .sf-loading, #sf-loading, [data-screen="loading"]')]
@@ -1429,11 +1429,11 @@ try {
       lifecycle: {
         firstDrawSubmittedAt:
           window.SF?.state?.render?.loadSession?.picture.firstDrawSubmittedAt ?? null,
-        firstPlayableFrameAt: window.SF?.state?.render?.firstPlayableFrameAt ?? null,
+        firstPlayableFrameAt: window.SF?.state?.render?.loadSession?.paint?.firstPlayableFrameAt ?? null,
         preSubmitOk:
           window.SF?.state?.render?.loadSession?.picture.preSubmitValidation?.ok ?? null,
         validationOk: window.SF?.state?.render?.loadSession?.picture.validation?.ok ?? null,
-        graphFrozen: window.SF?.state?.render?.openingGraphPublicationFrozen ?? null,
+        graphFrozen: window.SF?.state?.render?.loadSession?.holds?.graphPublicationFrozen ?? null,
       },
       baselineInstancedPbrProgramKeys: baselineProgramKeys.filter((key) => (
         String(key).startsWith('physical,STANDARD,')

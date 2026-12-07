@@ -6,7 +6,8 @@ import { createSimulation } from '../src/core/sim.js';
 import { notePacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../src/render/decodeTaskBudget.js';
 import { render, serviceRenderMeshResidency } from '../src/render/renderer.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { stageLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 test('first-flight hold enqueues the rescue set and on-glass rows instead of starving them', () => {
   // Live-confirmed: the rescue rock spawned at flight start sat meshless until the hold
@@ -46,7 +47,7 @@ test('first-flight hold enqueues the rescue set and on-glass rows instead of sta
     render: {},
   };
   let drained = 0;
-  const owner = seedLoadSession({
+  const owner = stageLoadSession({
     state,
     _activityFrame: { renderGlassIds: [3], renderRunwayIds: [] },
     _meshes: new Map(),
@@ -56,7 +57,7 @@ test('first-flight hold enqueues the rescue set and on-glass rows instead of sta
     _renderResidencyPollS: 0,
     _sectorHandoffStreamHoldS: 0,
     _meshReconcileDirty: true,
-    _deferNoncriticalMeshStreaming: false,
+    'holds.deferMeshStreaming': false,
     _drainProtectedFirstFlightBuilds() { drained += 1; return 0; },
   });
   // The exempt collect is sliced across beats now — one call can spend its slice on the
@@ -82,7 +83,7 @@ function heldFieldFixture(hasVisibleRock) {
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, .1, 14000);
   camera.position.set(0, 72 * Math.sqrt(3), -72);
   camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
-  state.render = seedLoadSession({ firstPlayableFrameAt: 1, firstFlightResidencyHoldUntil: 20, camera });
+  state.render = stageLoadSession({ 'paint.firstPlayableFrameAt': 1, 'holds.firstFlightResidencyUntil': 20, camera });
   state.playerId = sim.spawn({ type: 'ship', isPlayer: true, radius: 8, pos: { x: 0, z: 0 } }).id;
   const rockAt = (x, z) => insertAsteroidFieldRock(state, {
     pos: { x, z }, radius: 18, data: { typeId: 'ast_metallic' },
@@ -111,14 +112,14 @@ test('Adventure opening control window pre-empts the first-flight mesh tail', ()
   const { sim, owner } = heldFieldFixture(true);
   try {
     const now = performance.now();
-    owner.state.render.firstPlayableFrameAt = now - 100;
+    getLoadSession(owner.state.render).paint.firstPlayableFrameAt = now - 100;
     owner.state.render.adventureOpeningControlWindow = true;
     owner.state.input = { keys: {}, _activitySeq: 1 };
-    owner.state.render.firstPlayableFrameAt = Number.NaN;
+    getLoadSession(owner.state.render).paint.firstPlayableFrameAt = Number.NaN;
     assert.notEqual(serviceRenderMeshResidency(owner, 1 / 60), 'held-opening-control',
       'the control window must not block the exact opening cooks before first paint');
     owner.state.render.adventureOpeningControlWindow = true;
-    owner.state.render.firstPlayableFrameAt = now - 100;
+    getLoadSession(owner.state.render).paint.firstPlayableFrameAt = now - 100;
     assert.equal(serviceRenderMeshResidency(owner, 1 / 60), 'held-opening-control');
     assert.equal(owner._meshBuildQueue.length, 0, 'the control window does not even collect the tail');
     owner.state.render.adventureOpeningFirstHelmInputAt = now - 600;

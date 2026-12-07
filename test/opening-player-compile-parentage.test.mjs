@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -20,7 +21,7 @@ function fixture({ compileSubject = null, linkBatch = null } = {}) {
   hull.name = 'Authored_Kestrel_Hull'; player.add(hull);
   other.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
   scene.add(player, other);
-  const state = { mode: 'loading', simTime: 0, playerId: 1, render: { firstPlayableFrameAt: null } };
+  const state = { mode: 'loading', simTime: 0, playerId: 1, render: stageLoadSession({ 'paint.firstPlayableFrameAt': null }) };
   const owner = {
     _meshes: new Map([[1, player], [2, other]]),
     _selectPostRoute: () => 'bloom',

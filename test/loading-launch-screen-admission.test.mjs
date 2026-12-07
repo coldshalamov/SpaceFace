@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { shouldFreezeFlightSubmit, shouldSkipFullTickSystems, canvasIsProtectedDuringFreeze } from '../src/core/presentationFreeze.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 test('loading cooks real opening actors while its public launcher stays modal', () => {
   const state = { mode: 'loading', ui: { screenStack: ['physicsVenues'] }, render: {} };
@@ -20,7 +21,7 @@ test('ordinary modal flight and sector-shell cooking retain their existing freez
   const state = { mode: 'flight', ui: { screenStack: ['physicsVenues'] }, render: {} };
   assert.equal(shouldFreezeFlightSubmit(state), true);
   assert.equal(shouldSkipFullTickSystems(state), true);
-  state.mode = 'loading'; state.render.sectorShellAdmission = true;
+  state.mode = 'loading'; getLoadSession(state.render).holds.sectorShellAdmission = true;
   assert.equal(shouldFreezeFlightSubmit(state), true, 'sector-shell cook owns its working set');
   assert.equal(shouldSkipFullTickSystems(state), true);
 });

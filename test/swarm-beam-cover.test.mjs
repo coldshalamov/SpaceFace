@@ -8,6 +8,7 @@ import { physics } from '../src/core/physics.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { clearPhysicsBodyNativeFailure, markPhysicsBodyNativeFailure, physicsBodyNativeReady, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 const DT = 1 / 60;
 function fixture(t, { cover = true, extraRocks = 0, flight = false } = {}) {
@@ -15,7 +16,7 @@ function fixture(t, { cover = true, extraRocks = 0, flight = false } = {}) {
   t.after(() => sim.dispose());
   const { state, bus } = sim;
   state.mode = 'flight'; state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  state.render.sectorShellAdmission = false;
+  getLoadSession(state.render).holds.sectorShellAdmission = false;
   state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 }), phase: 'active', wave: 64 };
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 90, z: 0 }, vel: { x: 0, z: 0 },
     radius: 8, mass: 40, hull: 100, hullMax: 100, collides: true, data: {} });

@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  LOAD_SESSION_BRIDGE_KEYS,
-  bindLoadSessionBridge,
   createLoadSession,
   dropLoadSession,
   ensureLoadSession,
@@ -122,33 +120,49 @@ test('dropLoadSession aborts and leaves a blank live session', () => {
   assert.equal(getLoadSession(owner), blank);
 });
 
-test('the bridge forwards the cross-layer keys with no copy and resets on a swap', () => {
-  const state = { render: { firstPlayableFrameAt: 5 } };
+test('a swap resets the cross-layer stamps and the session pointer stays out of a dump of render state', () => {
+  const state = { render: {} };
   const owner = {};
   const first = ensureLoadSession(owner, state);
-  // A value written before the bridge existed is adopted once.
-  assert.equal(first.paint.firstPlayableFrameAt, 5);
-  for (const key of LOAD_SESSION_BRIDGE_KEYS) {
-    assert.equal(Object.prototype.hasOwnProperty.call(state.render, key), true, key);
-  }
-  state.render.sectorShellAdmission = true;
-  state.render.sectorShellAdmissionSerial = 3;
-  state.render.flightVeilHoldsSim = true;
-  assert.equal(first.holds.sectorShellAdmission, true);
-  assert.equal(first.veil.holdsSim, true);
+  first.holds.sectorShellAdmission = true;
+  first.holds.sectorShellAdmissionSerial = 3;
+  first.veil.holdsSim = true;
   first.paint.firstPlayableFrameAt = 9;
-  assert.equal(state.render.firstPlayableFrameAt, 9);
-  replaceLoadSession(owner, state, { reason: 'mode-loading' });
-  assert.equal(state.render.firstPlayableFrameAt, null);
-  assert.equal(state.render.sectorShellAdmission, false);
-  assert.equal(state.render.sectorShellAdmissionSerial, null);
-  assert.equal(state.render.flightVeilHoldsSim, false);
-  // Binding twice does not stack views.
-  const before = Object.getOwnPropertyDescriptor(state.render, 'firstPlayableFrameAt').get;
-  bindLoadSessionBridge(state.render);
-  assert.equal(Object.getOwnPropertyDescriptor(state.render, 'firstPlayableFrameAt').get, before);
-  // The session pointer itself stays out of a clone or dump of render state.
+  const next = replaceLoadSession(owner, state, { reason: 'mode-loading' });
+  assert.equal(next.paint.firstPlayableFrameAt, null);
+  assert.equal(next.holds.sectorShellAdmission, false);
+  assert.equal(next.holds.sectorShellAdmissionSerial, null);
+  assert.equal(next.veil.holdsSim, false);
+  assert.equal(state.render.loadSession, next);
   assert.equal(Object.keys(state.render).includes('loadSession'), false);
+});
+
+// The 12 names the render state used to carry as forwarding views are gone from src/: every reader
+// goes through the session (render code) or reads state.render.loadSession.<group>.<field> (sim
+// code, which may not import render modules).
+test('no deleted render-state key survives in src/', () => {
+  const OLD = [
+    'openingFirstPicturePhase', 'sectorShellAdmissionSerial', 'flightVeilHoldsSim', 'pipelinePrecompileReady',
+    'openingCookLedger', 'requiredPackageAdmission', 'openingGraphPublicationFrozen', 'deferNoncriticalMeshStreaming',
+    'openingVfxFrozen',
+  ];
+  const root = new URL('../src/', import.meta.url);
+  const hits = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const next = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir);
+      if (entry.isDirectory()) { walk(next); continue; }
+      if (!/.(m?js)$/.test(entry.name)) continue;
+      const text = fs.readFileSync(next, 'utf8');
+      for (const key of OLD) {
+        const re = new RegExp('\.' + key + '\b');
+        if (re.test(text)) hits.push(next.pathname.split('/src/')[1] + ' ' + key);
+      }
+      if (/render??.(sectorShellAdmission|firstPlayableFrameAt)/.test(text)) hits.push(next.pathname.split('/src/')[1] + ' render.<stamp>');
+    }
+  };
+  walk(root);
+  assert.deepEqual(hits, [], 'render-state forwarding views are deleted; read the LoadSession group field instead');
 });
 
 test('sectorLoad: retarget, cancel by owner, promote to arrival, parent abort cascades', () => {

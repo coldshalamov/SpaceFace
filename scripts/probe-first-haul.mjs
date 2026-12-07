@@ -823,7 +823,7 @@ async function waitTitle(label) {
 const controlProbe = () => page.evaluate(() => {
   const S = window.SF.state;
   const me = S.entities?.get?.(S.playerId);
-  return { live: S.mode === 'flight' && S.timeScale > 0 && S.render?.flightVeilHoldsSim !== true, playable: Number.isFinite(S.render?.firstPlayableFrameAt), speed: me?.vel ? Math.hypot(me.vel.x || 0, me.vel.z || 0) : 0, mode: S.mode };
+  return { live: S.mode === 'flight' && S.timeScale > 0 && S.render?.loadSession?.veil?.holdsSim !== true, playable: Number.isFinite(S.render?.loadSession?.paint?.firstPlayableFrameAt), speed: me?.vel ? Math.hypot(me.vel.x || 0, me.vel.z || 0) : 0, mode: S.mode };
 }).catch(() => null);
 async function timeToControl(label, pressedAt, { timeoutMs = 400_000, onPoll = null } = {}) {
   const out = { pressedAt, liveS: null };

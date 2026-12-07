@@ -2,12 +2,14 @@
 // programs link and buffers upload behind the loading shell. Left mounted for the run they were
 // 13,845 of 16,506 scene nodes in a seed-4242 Crucible fight, and three walks hidden subtrees in
 // every scene.updateMatrixWorld(): ~11 ms a frame on the owner's iGPU, 22 fps -> 40+ fps once parked.
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import * as THREE from 'three';
 
 import { applyFirstPlayablePaintRelease, render } from '../src/render/renderer.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 const RENDERER_SOURCE = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 
@@ -108,7 +110,7 @@ test('the flight boundary parks bounded warm roots the skipped live-sector cook 
     'ordinary opening teardown removes only its own root from shared ownership');
   assert.equal(owner._warmDisposeQueue.length, 1,
     'the released opening root uses the existing paced disposal lane');
-  assert.ok(Number.isFinite(owner.state.render.firstPlayableFrameAt), 'the flight latch still stamps');
+  assert.ok(Number.isFinite(getLoadSession(owner.state.render).paint.firstPlayableFrameAt), 'the flight latch still stamps');
 
   applyFirstPlayablePaintRelease(owner);
   assert.equal(opening.parent, null, 're-running the release keeps the warm roots parked');
@@ -123,7 +125,7 @@ test('ordinary opening warm waits for late attachments, then releases without to
   opening.userData.warmBuilding = true;
   const owner = {
     scene,
-    state: { mode: 'flight', render: { firstPlayableFrameAt: 1, parkedWarmRoots: [opening] } },
+    state: { mode: 'flight', render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, parkedWarmRoots: [opening] }) },
     _rosterPrewarmRoots: [opening, crucible],
     _releaseOrdinaryOpeningWarm(reason) {
       return render._releaseOrdinaryOpeningWarm.call(this, reason);

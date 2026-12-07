@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -420,7 +421,7 @@ test('a strict sector receipt admits the current picture once and still drains t
 
   assert.equal(await waitForOpeningFirstPicture(state), true);
   assert.deepEqual(calls, ['begin', 'seal', 'capture', 'submission', 'resources', 'warm']);
-  assert.equal(render.requiredPackageAdmission.ready, true);
+  assert.equal(getLoadSession(render).census.requiredPackageAdmission.ready, true);
   assert.equal(getLoadSession(render).picture.ready, true);
 });
 
@@ -493,7 +494,7 @@ test('New Game and Continue callers join one exact sequence and acceptance follo
   assert.deepEqual(calls, ['begin', 'seal', 'capture', 'submission']);
   resources.resolve({ skipped: false });
   assert.equal(await first, true);
-  assert.equal(state.render.requiredPackageAdmission.status, 'accepted');
+  assert.equal(getLoadSession(state.render).census.requiredPackageAdmission.status, 'accepted');
   assert.equal(getLoadSession(state).picture.ready, true);
   assert.equal(openingFirstPictureIsReady(state), true);
 });
@@ -774,9 +775,9 @@ test('a resident restart records the sector and exact picture in its own cook le
   assert.equal(waitForOpeningFirstPicture(state), first);
   assert.equal(await first, true);
   assert.equal(prior.length, 1);
-  assert.equal(render.openingCookLedger[0].kind, 'opening-recook');
-  assert.equal(render.openingCookLedger[0].admissionRunGeneration, 2);
-  assert.deepEqual(render.openingCookLedger.map(row => row.step), [
+  assert.equal(getLoadSession(render).census.cookLedger[0].kind, 'opening-recook');
+  assert.equal(getLoadSession(render).census.cookLedger[0].admissionRunGeneration, 2);
+  assert.deepEqual(getLoadSession(render).census.cookLedger.map(row => row.step), [
     'begin', 'exact.mesh-staging', 'live.sessionRecookPayloads', 'exact.current-sector',
     'exact.seal', 'exact.capture', 'exact.submission', 'exact.residency',
   ]);
@@ -868,7 +869,7 @@ test('final live-sector handover replaces only stale composition samples with a 
     { settled: false, pending: 1, reason: 'unstartable' },
     { settled: false, pending: 1, reason: 'timeout' }]) {
     const initial = { settled: false, pending: 3, reason: 'timeout' };
-    const state = { render: { openingCookLedger: [{ step: 'live.openingComposition', outcome: 'timeout' }] } };
+    const state = { render: stageLoadSession({ 'census.cookLedger': [{ step: 'live.openingComposition', outcome: 'timeout' }] }) };
     const owner = { _meshes: new Map(), prepareOpeningFirstPicture: async () => true,
       _parkBoundedWarmRoots: () => ({ roots: 0, nodes: 0 }) }, rows = [];
     const env = { state, opening: initial, recook: false, sectorId: 'helios',
@@ -892,7 +893,7 @@ test('final live-sector handover replaces only stale composition samples with a 
     assert.equal(result.opening, fresh);
     assert.equal(state.render.openingCompositionSettle, fresh);
     assert.equal(initial.settled, false, 'the earlier diagnostic sample remains truthful');
-    assert.equal(state.render.openingCookLedger[0].outcome, 'timeout');
+    assert.equal(getLoadSession(state.render).census.cookLedger[0].outcome, 'timeout');
     assert.equal(rows[0][1], 'live.openingCompositionFinal');
     assert.equal(owner._sessionLiveSectorCookedId, fresh.settled ? 'helios' : undefined);
   }
@@ -926,7 +927,7 @@ test('incomplete plans, partial residency and failed resources cannot accept fli
   ]) {
     const { state } = fixture(override);
     await assert.rejects(waitForOpeningFirstPicture(state), /incomplete|loading-budget|did not complete|ship.glb missing/);
-    assert.notEqual(state.render.requiredPackageAdmission?.status, 'accepted');
+    assert.notEqual(getLoadSession(state.render).census.requiredPackageAdmission?.status, 'accepted');
     assert.notEqual(getLoadSession(state).picture.ready, true);
   }
 });

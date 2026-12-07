@@ -1,6 +1,7 @@
 // HITCH-HUNT-2: the veil lifts onto smooth frames (pre-roll behind the veil), never hangs.
 // Soak (first Swarm launch, before): the first five frames after the lift were 217 / 250 / 150 /
 // 117 / 167 ms — first-use costs of the first presented flight frames, paid in front of the player.
+import { stageLoadSession } from '../src/render/loadSession.js';
 import test from 'node:test';
 import { getLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
@@ -61,7 +62,7 @@ function liftSeries({ swarm = true, baselineIds = [3, 7, 9], censusIds = () => b
   const host = { requestIdleCallback: (cb) => { cbs.push(cb); return cbs.length; } };
   const idle = () => { const q = cbs.splice(0); for (const cb of q) cb({ didTimeout: false, timeRemaining: () => 40 }); };
   // The same-sector recook keeps the first-picture stamp: the veil holds over a finite one.
-  const render = { flightVeilHoldsSim: true, firstPlayableFrameAt: 1 };
+  const render = stageLoadSession({ 'veil.holdsSim': true, 'paint.firstPlayableFrameAt': 1 });
   const settle = createVeilReadiness(render, { host, now: () => t });
   let frame = 0;
   render.pendingPipelineAdmissions = () => admissions(frame) + settle();

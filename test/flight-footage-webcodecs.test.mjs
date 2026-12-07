@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -106,7 +107,7 @@ function makeFallbackBrowser(mode) {
   };
   const state = {
     mode: 'flight', paused: false, tick: 6,
-    render: { renderer: { domElement: source }, canvas: source, firstPlayableFrameAt: 0 },
+    render: stageLoadSession({ renderer: { domElement: source }, canvas: source, 'paint.firstPlayableFrameAt': 0 }),
     replay: { latestPoseSample: { tick: 6, poses: [], events: [] } },
   };
   class Frame {
@@ -357,7 +358,7 @@ test('installFlightFootage prefers WebCodecs by default and transfers presented 
   }
   const state = {
     mode: 'flight', paused: false, tick: 6,
-    render: { renderer: { domElement: source }, canvas: source, firstPlayableFrameAt: 0 },
+    render: stageLoadSession({ renderer: { domElement: source }, canvas: source, 'paint.firstPlayableFrameAt': 0 }),
     replay: { latestPoseSample: { tick: 6, poses: [], events: [] } },
   };
   const document = {
@@ -512,7 +513,7 @@ test('without VideoEncoder the recorder builds no codec worker, installs no hook
   const source = { width: 640, height: 360, captureStream() { throw new Error('not reached'); } };
   const state = {
     mode: 'flight', paused: false, tick: 6,
-    render: { renderer: { domElement: source }, canvas: source, firstPlayableFrameAt: 0 },
+    render: stageLoadSession({ renderer: { domElement: source }, canvas: source, 'paint.firstPlayableFrameAt': 0 }),
     replay: { latestPoseSample: { tick: 6, poses: [], events: [] } },
   };
   Object.defineProperty(globalThis, 'document', { configurable: true, value: {

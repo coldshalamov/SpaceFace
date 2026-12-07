@@ -2,6 +2,7 @@
 // the presented picture through WebCodecs only; a host without a codec records no pixels, and
 // recording() still returns the pose tape. No canvas encode ever runs on the main thread, and
 // status() reads captureBackend webcodecs throughout.
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -42,7 +43,7 @@ function fakeBrowser() {
     mode: 'flight',
     paused: false,
     tick: 6,
-    render: { renderer: { domElement: source }, canvas: source, firstPlayableFrameAt: 0 },
+    render: stageLoadSession({ renderer: { domElement: source }, canvas: source, 'paint.firstPlayableFrameAt': 0 }),
     replay: { latestPoseSample: { tick: 6, poses: [], events: [] } },
   };
   return {

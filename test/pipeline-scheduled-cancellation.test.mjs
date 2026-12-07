@@ -126,6 +126,7 @@ test('live mesh post-present bridge observes its adopted promise while preservin
     import assert from 'node:assert/strict';
     import os from 'node:os';
     import * as THREE from 'three';
+    import { stageLoadSession } from ${JSON.stringify(new URL('../src/render/loadSession.js', import.meta.url).href)};
     import { createPipelineAdmissionTracker } from ${JSON.stringify(new URL('../src/render/pipelineReadiness.js', import.meta.url).href)};
     import { compilePipelineSubject, render } from ${JSON.stringify(new URL('../src/render/renderer.js', import.meta.url).href)};
     os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
@@ -151,14 +152,14 @@ test('live mesh post-present bridge observes its adopted promise while preservin
         radius: 20, data: {}, activity: { presentationTier: 'R1_RUNWAY' } };
       const state = {
         mode: 'flight', simTime: 10, entities: new Map([[id, entity]]), entityList: [entity],
-        render: {
-          firstPlayableFrameAt: 1, lastPresentDtMs: 0,
+        render: stageLoadSession({
+          'paint.firstPlayableFrameAt': 1, lastPresentDtMs: 0,
           compileObjectPipelines(subject, options) {
             const promise = compilePipelineSubject(tracker, subject, options, false);
             calls.push({ subject, options, promise });
             return promise;
           },
-        },
+        }),
       };
       const owner = {
         state, scene: new THREE.Scene(), _initialMeshReconcileComplete: true,

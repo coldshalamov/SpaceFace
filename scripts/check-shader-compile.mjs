@@ -212,7 +212,7 @@ try {
           plannedLeaves: planSubjects.length },
         timestamps: { worldSubmittedFrames: finite(render?.worldSubmittedFrames),
           openingSubmissionFirstDrawSubmittedAt: finite(render?.loadSession?.picture.firstDrawSubmittedAt),
-          firstPlayableFrameAt: finite(render?.firstPlayableFrameAt), firstPlayablePaintAt: finite(render?.firstPlayablePaintAt) } };
+          firstPlayableFrameAt: finite(render?.loadSession?.paint?.firstPlayableFrameAt), firstPlayablePaintAt: finite(render?.firstPlayablePaintAt) } };
     };
     console.info = function (...args) {
       try {

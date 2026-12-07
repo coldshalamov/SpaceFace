@@ -6,7 +6,7 @@ import {
   isEntityAuthoredUpgradeRelevant,
   isEntityRenderRelevant,
 } from '../src/render/renderer.js';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { stageLoadSession } from '../src/render/loadSession.js';
 
 const RENDERER_SOURCE = readFileSync(
   new URL('../src/render/renderer.js', import.meta.url), 'utf8',
@@ -42,7 +42,7 @@ test('loading authored-upgrade relevance honours the widened first-flight set', 
   // Published into liveSectorFirstFlightIds by the widened cook: must request its
   // authored body while the upgrade queue is resumed behind the shell.
   const widened = makeLoadingState({
-    render: seedLoadSession({ liveSectorFirstFlightIds: new Set([42]) }),
+    render: stageLoadSession({ 'roster.liveSectorFirstFlightIds': new Set([42]) }),
   });
   assert.equal(isEntityAuthoredUpgradeRelevant(wreck, widened), true);
   // A far entity the widening did not publish still must not upgrade during loading.
@@ -61,7 +61,7 @@ test('shell-gated relevance admits published widened ids and nothing else', () =
     simTime: 4,
     entities: new Map([[1, player], [5, drone], [6, outsider]]),
     camera: { zoom: 144 },
-    render: seedLoadSession({ sectorShellAdmission: true, liveSectorFirstFlightIds: new Set([1, 5]) }),
+    render: stageLoadSession({ 'holds.sectorShellAdmission': true, 'roster.liveSectorFirstFlightIds': new Set([1, 5]) }),
   };
   assert.equal(isEntityRenderRelevant(drone, state), true);
   assert.equal(isEntityRenderRelevant(outsider, state), false);

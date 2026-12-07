@@ -2785,7 +2785,7 @@ async function launchProductionCrucible(targetPage, route) {
     const veil = document.getElementById('boot-overlay');
     return state?.mode === 'flight' && state?.run?.kind === 'survival' && state?.run?.ruleset === 'swarm'
       && state?.run?.phase === 'active' && (state.entityList || []).some((entity) => entity?.alive !== false && entity?.data?.runCohort === 'survival')
-      && (!requirePicture || (Number.isFinite(state.render?.firstPlayableFrameAt) && state.render?.flightVeilHoldsSim !== true
+      && (!requirePicture || (Number.isFinite(state.render?.loadSession?.paint?.firstPlayableFrameAt) && state.render?.loadSession?.veil?.holdsSim !== true
         && (!veil || veil.classList.contains('hidden') || veil.style.display === 'none')));
   }, SAMPLE_LINE_RESPONSE, { timeout: 300_000 });
   if (route?.id === 'warm-dense-combat') await targetPage.waitForTimeout(2_500);
@@ -3261,8 +3261,8 @@ async function installNoSubmitDiagnostic(targetPage) {
       this.renderer.setRenderTarget(null);
       this.renderer.clear(true, true, true);
       trace.drawSubmit.push(performance.now() - startedAt);
-      if (this.state?.mode === 'flight' && !Number.isFinite(this.state?.render?.firstPlayableFrameAt)) {
-        this.state.render.firstPlayableFrameAt = performance.now();
+      if (this.state?.mode === 'flight' && !Number.isFinite(this.state?.render?.loadSession?.paint?.firstPlayableFrameAt)) {
+        this.state.render.loadSession.paint.firstPlayableFrameAt = performance.now();
       }
       return true;
     };
@@ -3696,7 +3696,7 @@ try {
     return {
       renderWork: state?.perfRuntime?.getReport?.().renderWork || null,
       admission: includeCook && render ? {
-        cookLedger: render.openingCookLedger ?? null,
+        cookLedger: render.loadSession?.census?.cookLedger ?? null,
         titleFlightReserve: render.titleFlightReserve ?? null,
         titleSwarmWarm: render.titleSwarmWarm ?? null,
         titleFoundryWarm: render.titleFoundryWarm ?? null,

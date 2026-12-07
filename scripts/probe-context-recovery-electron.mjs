@@ -256,7 +256,7 @@ async function readPageState(page) {
       submissionGates: {
         renderOwnerAvailable: !!owner,
         worldSubmittedFrames: Number.isFinite(state?.render?.worldSubmittedFrames) ? state.render.worldSubmittedFrames : null,
-        sectorShellAdmission: bool(state?.render?.sectorShellAdmission),
+        sectorShellAdmission: bool(state?.render?.loadSession?.holds?.sectorShellAdmission),
         blackout: bool(state?.ui?.fulfillmentBlackoutActive),
         ownerContextLost: bool(owner?._contextLost),
         glContextLost,
@@ -275,14 +275,14 @@ async function readPageState(page) {
       },
       opening: state?.render ? {
         firstPictureReady: state.render.loadSession?.picture.ready === true,
-        firstPlayableFrameAt: Number.isFinite(state.render.firstPlayableFrameAt)
-          ? Number(state.render.firstPlayableFrameAt) : null,
-        flightVeilHoldsSim: state.render.flightVeilHoldsSim === true,
-        firstPicturePhase: state.render.openingFirstPicturePhase ? {
-          stage: state.render.openingFirstPicturePhase.stage || null,
-          outcome: state.render.openingFirstPicturePhase.outcome || null,
-          ms: Number.isFinite(Number(state.render.openingFirstPicturePhase.ms))
-            ? Number(state.render.openingFirstPicturePhase.ms) : null,
+        firstPlayableFrameAt: Number.isFinite(state.render.loadSession?.paint?.firstPlayableFrameAt)
+          ? Number(state.render.loadSession?.paint?.firstPlayableFrameAt) : null,
+        flightVeilHoldsSim: state.render.loadSession?.veil?.holdsSim === true,
+        firstPicturePhase: state.render.loadSession?.picture?.phase ? {
+          stage: state.render.loadSession?.picture?.phase.stage || null,
+          outcome: state.render.loadSession?.picture?.phase.outcome || null,
+          ms: Number.isFinite(Number(state.render.loadSession?.picture?.phase.ms))
+            ? Number(state.render.loadSession?.picture?.phase.ms) : null,
         } : null,
         currentSectorFailure: state.render.openingCurrentSectorFailure || null,
         gpuResidencyOwnerInactive: state.render.lastGpuResidencyOwnerInactive ? {
@@ -362,8 +362,8 @@ export function releasedPlayableFlightInPage({ minimumTick = null, minimumSimTim
     && Number.isFinite(state.timeScale) && state.timeScale > 0
     && !pauseRequested
     && document.visibilityState === 'visible'
-    && Number.isFinite(render.firstPlayableFrameAt)
-    && render.flightVeilHoldsSim !== true
+    && Number.isFinite(render.loadSession?.paint?.firstPlayableFrameAt)
+    && render.loadSession?.veil?.holdsSim !== true
     && Number.isFinite(tick) && Number.isFinite(simTime)
     && (!Number.isFinite(minimumTick) || tick >= minimumTick)
     && (!Number.isFinite(minimumSimTime) || simTime >= minimumSimTime);

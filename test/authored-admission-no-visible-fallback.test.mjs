@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -44,7 +45,7 @@ import { ILLUSTRATED_SURFACE_KEY } from '../src/render/illustratedSurface.js';
 import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
 import { disposeObjectNode, render } from '../src/render/renderer.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
-import { renderPackagePilotForAssetId } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { modelTruthRow } from '../src/data/modelTruth.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/survivalArenas.js';
 import { planFoundryGeologyReserve } from '../src/runtime/foundryVisualReservePlan.js';
@@ -427,7 +428,7 @@ async function loadFoundryGeologyPackage(name, renderer) {
     readFile(new URL('render.glb', directory)),
   ]);
   const metadata = JSON.parse(text);
-  const pilot = renderPackagePilotForAssetId(metadata.assetId);
+  const pilot = lookupAsset(metadata.assetId);
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   // Today's Foundry rock packages ship their KTX2 maps as external files, so three's GLTFParser
   // takes the browser URL path (`self.URL`); Node has no `self`, so the fake supplies it.
@@ -1914,7 +1915,7 @@ test('a live wreck or drone on the opening table holds loading readiness until a
   const inboundShip = { ...wreck, id: 35, type: 'ship' };
   flight.entities = new Map([...state.entities, [inboundShip.id, inboundShip]]);
   flight.entityList = [...state.entityList, inboundShip];
-  flight.render = { firstPlayableFrameAt: 1, activityFrame: { renderGlassIds: new Set([inboundShip.id]) } };
+  flight.render = stageLoadSession({ 'paint.firstPlayableFrameAt': 1, activityFrame: { renderGlassIds: new Set([inboundShip.id]) } });
   assert.equal(authoredCriticalVisualReadiness(flight).ready, true, 'normal flight never re-arms its reveal gate');
   const recovery = authoredCriticalVisualReadiness(flight, { windowRecovery: true });
   assert.deepEqual(recovery.flightReadyBlockers.map(entry => entry.metadata?.id), [inboundShip.id]);

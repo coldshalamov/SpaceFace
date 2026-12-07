@@ -15,7 +15,7 @@ export function shouldFreezeFlightSubmit(state) {
   // Loading owns a real opening-scene cook. A retained launch screen must not
   // prevent prepareFrame from admitting the actors its visual gate awaits.
   // Simulation pause is evaluated separately below; the loading veil owns input.
-  if (state?.mode === 'loading' && state.render?.sectorShellAdmission !== true) return false;
+  if (state?.mode === 'loading' && state.render?.loadSession?.holds?.sectorShellAdmission !== true) return false;
   return hasFlightFreeze(state);
 }
 
@@ -35,7 +35,7 @@ function hasFlightFreeze(state) {
   if (Array.isArray(stack) && stack.length > 0) return true;
   // Intentional sector arrival cooks the live next scene before the first
   // Ceres present. Keep bloom off that working set until the cook returns.
-  if (state && state.render && state.render.sectorShellAdmission === true) return true;
+  if (state && state.render && state.render.loadSession?.holds?.sectorShellAdmission === true) return true;
   return false;
 }
 
@@ -121,5 +121,5 @@ export function shouldSkipFlightDraw(state) {
 export function canvasIsProtectedDuringFreeze(state) {
   if (!state) return true;
   if (state.mode === 'loading') return true;
-  return !!(state.render && state.render.sectorShellAdmission === true);
+  return !!(state.render && state.render.loadSession?.holds?.sectorShellAdmission === true);
 }

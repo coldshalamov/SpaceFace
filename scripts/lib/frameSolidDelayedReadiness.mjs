@@ -450,7 +450,7 @@ export function installFrameSolidDelayedReadiness(config = {}) {
         pending: { geometry: pendingGeometry, pipelines: pendingPipelines, authored: pendingAuthored },
         authoredAssetState: status,
         authoredVisualRoot: data.authoredVisualRoot || null,
-        firstPlayableFrameAt: Number.isFinite(Number(render.firstPlayableFrameAt)) ? Number(render.firstPlayableFrameAt) : null,
+        firstPlayableFrameAt: Number.isFinite(Number(render.loadSession?.paint?.firstPlayableFrameAt)) ? Number(render.loadSession?.paint?.firstPlayableFrameAt) : null,
         liveSectorGpuAdmission: render.liveSectorGpuAdmission === true,
         openingCohort: cohort,
         queue,

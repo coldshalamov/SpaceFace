@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -12,6 +13,7 @@ import * as partsLibrary from '../src/render/partsLibrary.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
 import { fileRecord, glbMetrics } from '../scripts/lib/graphics-asset-receipts.mjs';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 const CAPSULE_ASSET_ID = 'pod_cargo_container';
 const CAPSULE_PART_FILE = 'pods/pod_cargo_container.glb';
@@ -233,14 +235,14 @@ test('prepared on-camera cargo publishes during the post-picture graph hold', as
   let waited = false;
   const state = {
     mode: 'flight', playerId: player.id, entities: new Map([[player.id, player], [entity.id, entity]]),
-    camera: { zoom: 144 }, render: {
-      firstPlayableFrameAt: 1000, openingGraphPublicationFrozen: true,
+    camera: { zoom: 144 }, render: stageLoadSession({
+      'paint.firstPlayableFrameAt': 1000, 'holds.graphPublicationFrozen': true,
       waitForOpeningGraphPublicationRelease() {
         waited = true;
-        state.render.openingGraphPublicationFrozen = false;
+        getLoadSession(state.render).holds.graphPublicationFrozen = false;
         return Promise.resolve();
       },
-    },
+    }),
   };
 
   const upgraded = await partsLibrary.upgradeAuthoredCargoCapsuleBoundaryForProbe(
@@ -253,7 +255,7 @@ test('prepared on-camera cargo publishes during the post-picture graph hold', as
   assert.equal(waited, false, 'cargo passes its live owner to the deadline-glass gate');
   assert.equal(upgraded, true);
   assert.equal(boundary.userData.authoredVisualRoot, 'authored-root');
-  assert.equal(state.render.openingGraphPublicationFrozen, true, 'background publication stays held');
+  assert.equal(getLoadSession(state.render).holds.graphPublicationFrozen, true, 'background publication stays held');
 });
 
 test('pipeline rejection disposes the detached authored composition and preserves the hidden substrate', async () => {

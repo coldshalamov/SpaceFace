@@ -36,7 +36,7 @@
   window.__mf = H;
   const now = () => performance.now();
   const live = () => S.mode === 'flight' && S.timeScale > 0 && !(S.ui && S.ui.docked === true)
-    && !(S.render && S.render.flightVeilHoldsSim === true);
+    && !(S.render && S.render.loadSession?.veil?.holdsSim === true);
 
   // ---- main-thread task service: a 50 ms timer and a posted-message ping ---------------------
   let timerAt = now();

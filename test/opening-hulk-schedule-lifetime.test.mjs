@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -24,7 +25,7 @@ for (const phase of ['animation', 'idle', 'timer']) {
     const programs = new Map([['hulk', { cacheKey: 'hulk', getUniforms() { uses++; } }]]);
     const owner = {
       state: { mode: 'loading', world: {}, contextRestoreSeq: 1,
-        render: { admissionRunGeneration: 1, firstPlayableFrameAt: null } },
+        render: stageLoadSession({ admissionRunGeneration: 1, 'paint.firstPlayableFrameAt': null }) },
       scene: new THREE.Scene(), cam: { obj: new THREE.PerspectiveCamera() },
       renderer: { properties: { get: () => ({ programs }) } },
       _selectPostRoute: () => 'test', _compilePostRoute: () => Promise.resolve(),

@@ -22,9 +22,11 @@ const VIDEO_KEYS = [
   'bloom', 'postFx', 'shadows', 'particleQuality', 'renderGraph', 'motionReduce',
 ];
 // Live renderer flags (state.render) worth knowing; only primitives are printed.
-const RENDER_KEYS = [
-  'dynResScale', 'renderGraphUnavailable', 'pipelinePrecompileReady',
-  'deferNoncriticalMeshStreaming', 'openingVfxFrozen',
+const RENDER_KEYS = ['dynResScale', 'renderGraphUnavailable'];
+// Per-load holds live on the render's LoadSession (state.render.loadSession.<group>.<field>).
+const SESSION_FLAGS = [
+  ['deferNoncriticalMeshStreaming', 'holds', 'deferMeshStreaming'],
+  ['openingVfxFrozen', 'holds', 'vfxFrozen'],
 ];
 
 let versionPayload = null;
@@ -154,6 +156,10 @@ export function buildDiagnosticsReport(state, opts = {}) {
       const flags = RENDER_KEYS
         .filter((k) => render[k] !== undefined && render[k] !== null && typeof render[k] !== 'object' && typeof render[k] !== 'function')
         .map((k) => k + '=' + plain(render[k]));
+      for (const [name, group, field] of SESSION_FLAGS) {
+        const value = render.loadSession?.[group]?.[field];
+        if (value !== undefined && value !== null && typeof value !== 'object') flags.push(name + '=' + plain(value));
+      }
       flags.push('renderGraph=' + plain(!!render.renderGraph));
       return 'Renderer flags: ' + flags.join(', ');
     });

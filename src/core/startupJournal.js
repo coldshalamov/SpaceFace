@@ -94,13 +94,13 @@ export function installStartupJournal({ bus, state, host = globalThis, document 
     if (disposed) return;
     try {
       const render = state?.render;
-      const phase = render?.openingFirstPicturePhase;
+      const phase = render?.loadSession?.picture?.phase;
       current.phase = text(phase?.stage) || current.phase;
       const info = render?.renderer?.info;
       const value = cleanSample({ mode: state?.mode, tick: state?.tick,
         phase: phase?.stage, phaseOutcome: phase?.outcome,
-        contextLost: render?.contextLost, firstPlayableFrameAt: render?.firstPlayableFrameAt,
-        veil: render?.flightVeilHoldsSim, geometries: info?.memory?.geometries,
+        contextLost: render?.contextLost, firstPlayableFrameAt: render?.loadSession?.paint?.firstPlayableFrameAt,
+        veil: render?.loadSession?.veil?.holdsSim, geometries: info?.memory?.geometries,
         textures: info?.memory?.textures, programs: info?.programs?.length });
       // Only the explicit phone-support route pays the existing owner census, once per
       // sample or lifecycle interruption. Ordinary launches retain their no-census contract.
@@ -113,11 +113,11 @@ export function installStartupJournal({ bus, state, host = globalThis, document 
       }
       const encoded = JSON.stringify(value);
       if (lastSample !== encoded || dirty) { lastSample = encoded; current.sample = value; persist(); }
-      if (launchInProgress() && state?.mode === 'flight' && Number.isFinite(render?.firstPlayableFrameAt)
-          && render.firstPlayableFrameAt !== priorPicture
-          && render?.flightVeilHoldsSim !== true) {
+      if (launchInProgress() && state?.mode === 'flight' && Number.isFinite(render?.loadSession?.paint?.firstPlayableFrameAt)
+          && render.loadSession?.paint?.firstPlayableFrameAt !== priorPicture
+          && render?.loadSession?.veil?.holdsSim !== true) {
         // Visibility callbacks can sample the same picture long after the launch settled.
-        priorPicture = render.firstPlayableFrameAt;
+        priorPicture = render.loadSession?.paint?.firstPlayableFrameAt;
         current.status = 'playing'; record('first-playable-picture'); stopSampling();
       }
     } catch { /* a partial renderer is valid diagnostic input */ }
@@ -132,7 +132,7 @@ export function installStartupJournal({ bus, state, host = globalThis, document 
     removers.push(bus.on(event, (payload = {}) => {
       // A prepared-room retry can start without publishing another game:new.
       if (event === 'game:new' || event === 'game:load' || (event === 'game:retryStart' && current.status === 'failed')) {
-        priorPicture = state?.render?.firstPlayableFrameAt;
+        priorPicture = state?.render?.loadSession?.paint?.firstPlayableFrameAt;
         delete current.loading;
         current.status = 'launch-requested'; current.phase = null; startSampling();
       } else if (event === 'game:loadingProgress' && launchInProgress() && !String(payload.id || '').startsWith('boot-')) {

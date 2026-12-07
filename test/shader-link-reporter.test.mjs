@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import test from 'node:test';
 import { getLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
@@ -294,7 +295,7 @@ test('veil admission remains pending until a KHR program is ready, then performs
   renderer.info.programs.push(program);
   let now = 0;
   const idle = [];
-  const render = { flightVeilHoldsSim: true, firstPlayableFrameAt: 1 };
+  const render = stageLoadSession({ 'veil.holdsSim': true, 'paint.firstPlayableFrameAt': 1 });
   const pending = createVeilReadiness(render, {
     now: () => now,
     host: { requestIdleCallback: (cb) => idle.push(cb) },

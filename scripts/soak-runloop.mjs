@@ -289,7 +289,7 @@ async function sample(step) {
       witness: window.__SF_WITNESS__?.verdict?.() || null,
       renderInfo: window.SF?.perf?.renderInfo?.getSummary?.(120) || null,
       renderAnomalies: window.SF?.perf?.renderInfo?.anomalies?.slice?.(-12) || null,
-      openingCookLedger: Array.isArray(R.openingCookLedger) ? R.openingCookLedger.slice(-80) : null,
+      openingCookLedger: Array.isArray(R.loadSession?.census?.cookLedger) ? R.loadSession?.census?.cookLedger.slice(-80) : null,
       titleSwarmWarm: R.titleSwarmWarm || null,
       titleFoundryWarm: R.titleFoundryWarm || null,
       menuSceneWarm: R.menuSceneWarm || null,
@@ -365,8 +365,8 @@ async function status() {
       runPhase: S?.run?.phase || null,
       wave: S?.run?.wave ?? null,
       retireToken: S?.run?.retireToken ?? null,
-      playable: Number.isFinite(S?.render?.firstPlayableFrameAt),
-      playableAt: Number.isFinite(S?.render?.firstPlayableFrameAt) ? S.render.firstPlayableFrameAt : null,
+      playable: Number.isFinite(S?.render?.loadSession?.paint?.firstPlayableFrameAt),
+      playableAt: Number.isFinite(S?.render?.loadSession?.paint?.firstPlayableFrameAt) ? S.render.loadSession?.paint?.firstPlayableFrameAt : null,
       hold: typeof S?.render?.releaseOpeningPresentationHold === 'function',
       speed: me?.vel ? Math.hypot(me.vel.x || 0, me.vel.z || 0) : null,
       alive: me ? me.alive !== false : null,
@@ -507,7 +507,7 @@ async function waitForControl(name, timeoutS = CONTROL_TIMEOUT_S) {
     const r = window.SF?.state?.render;
     const cut = (v) => (v == null ? null : JSON.parse(JSON.stringify(v, (k, x) => (typeof x === 'string' ? x.slice(0, 200) : x))));
     return cut({ planFailure: r?.openingFirstPicturePlanFailure, captureFailure: r?.openingPlanCaptureFailure,
-      currentSectorFailure: r?.openingCurrentSectorFailure, phase: r?.openingFirstPicturePhase,
+      currentSectorFailure: r?.openingCurrentSectorFailure, phase: r?.loadSession?.picture?.phase,
       admissionRunGeneration: r?.admissionRunGeneration });
   }).catch(() => null);
   throw new Error(`${name}: control not reached in ${timeoutS}s; last=${JSON.stringify(st)}; why=${JSON.stringify(why).slice(0, 6000)}`);
@@ -695,7 +695,7 @@ async function runSoak() {
     report.transitions.push({ name: 'title-to-adventure-control',
       seconds: round((Date.now() - adventureStartedAt) / 1000, 2) });
     const adventureControlAt = Date.now();
-    const adventureVeilAt = await page.evaluate(() => Number.isFinite(window.SF?.state?.render?.firstPlayableFrameAt) ? window.SF.state.render.firstPlayableFrameAt : performance.now()).catch(() => null);
+    const adventureVeilAt = await page.evaluate(() => Number.isFinite(window.SF?.state?.render?.loadSession?.paint?.firstPlayableFrameAt) ? window.SF.state.render.loadSession?.paint?.firstPlayableFrameAt : performance.now()).catch(() => null);
     await sleep(10000);
     const adventurePostVeilFrames = Number.isFinite(adventureVeilAt)
       ? await page.evaluate(([a, b]) => window.__soakFrames?.snapshotRange(a, b), [adventureVeilAt, adventureVeilAt + 10000]).catch(() => null)

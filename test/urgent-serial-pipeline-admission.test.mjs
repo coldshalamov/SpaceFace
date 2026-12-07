@@ -1,3 +1,4 @@
+import { getLoadSession, stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -41,7 +42,7 @@ test('real batched owner restores staged roots before another pending link issue
       return used;
     } };
   const state = { mode: 'loading', render: {}, perfRuntime: { tier1: { admissionSubject: 'baseline' } } };
-  const deps = { state, renderer, THREE, ...homeFns, shouldSliceFlightAdmission, makeGpuQueuePacer,
+  const deps = { getLoadSession, state, renderer, THREE, ...homeFns, shouldSliceFlightAdmission, makeGpuQueuePacer,
     admissionSubjectLabel: root => root.name,
     compileSubjectColorAndDepth: (subject, _route, options) => compileScenePipelinesForRenderTarget(renderer, 'target', subject, null, scene, options) };
   const compile = new Function(...Object.keys(deps), `return (${body});`).call(
@@ -70,7 +71,7 @@ test('real batched owner restores staged roots before another pending link issue
 });
 
 function fixture({ parallel = false, active = () => true, rejectIndex = -1, mode = 'flight', stampDelayMs = 0, stampGate = null, urgent = true, split = false, pendingLinks = false, issuePacing, now, onSubmit } = {}) {
-  const state = { mode, render: { firstPlayableFrameAt: 1 } };
+  const state = { mode, render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1 }) };
   const root = new THREE.Group();
   root.visible = false;
   root.userData.pipelinesPending = true;
@@ -111,7 +112,7 @@ function fixture({ parallel = false, active = () => true, rejectIndex = -1, mode
     else await Promise.resolve();
     return compileScenePipelinesForRenderTarget(renderer, null, subject, null, root, options);
   };
-  const deps = { state, renderer, compileSubjectColorAndDepth, collectUniqueCompileSubjects,
+  const deps = { getLoadSession, state, renderer, compileSubjectColorAndDepth, collectUniqueCompileSubjects,
     openingCompileIssueKey, shouldSliceFlightAdmission, beginScenePipelineReadinessBatch,
     compileSubjectsAcrossPresents, makeGpuQueuePacer, postTaskAtBackgroundPriorityBounded, observePipelineAdmission,
     admissionPaceYield: async () => {}, pacedFrameSpend: () => 0,

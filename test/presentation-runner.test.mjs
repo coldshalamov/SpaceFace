@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -5,6 +6,7 @@ import { LOOP_FIXED_DT, startLoop } from '../src/core/loop.js';
 import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { createPresentationRuntimeCloser } from '../src/core/presentationRunner.js';
 import { createSnapshotFence } from '../src/render/snapshotFence.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function createRaf() {
   let nextId = 1;
@@ -56,7 +58,7 @@ function createStubSimulationRunner(order, caps, stepsFor = () => 0) {
 test('input timing waits for the first uncovered accepted packet that covers the completed input', () => {
   const raf = createRaf();
   const state = { mode: 'flight', accumulator: 0, timeScale: 1, tick: 8, simTime: 8 * LOOP_FIXED_DT,
-    render: { flightVeilHoldsSim: true } };
+    render: stageLoadSession({ 'veil.holdsSim': true }) };
   let inputPending = true;
   let submitted = false;
   let coverageTick = 7;
@@ -94,7 +96,7 @@ test('input timing waits for the first uncovered accepted packet that covers the
     submitted = true;
     raf.flushOne(1032);
     assert.equal(count(), 0, 'a world submit under the loading veil is not visible flight evidence');
-    state.render.flightVeilHoldsSim = false;
+    getLoadSession(state.render).veil.holdsSim = false;
     raf.flushOne(1048);
     assert.equal(count(), 0, 'the first uncovered packet predates the consumed input');
     coverageTick = 8;

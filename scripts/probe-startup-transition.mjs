@@ -172,7 +172,7 @@ try {
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.state.mode === 'flight', null, { timeout: timeoutMs });
   await page.waitForFunction(() => Number.isFinite(
     window.SF && window.SF.state && window.SF.state.render
-      && window.SF.state.render.firstPlayableFrameAt,
+      && window.SF.state.render.loadSession?.paint?.firstPlayableFrameAt,
   ), null, { timeout: timeoutMs });
   await page.screenshot({ path: flightShot });
   await page.waitForTimeout(250);
@@ -182,7 +182,7 @@ try {
     if (window.__SF_STARTUP_OBSERVER__) window.__SF_STARTUP_OBSERVER__.disconnect();
     const click = trace.marks.find((entry) => entry.name === 'startup-click');
     const flight = [...trace.marks].reverse().find((entry) => entry.name === 'mode:flight');
-    const firstPlayableFrameAt = sf.state.render.firstPlayableFrameAt;
+    const firstPlayableFrameAt = sf.state.render.loadSession?.paint?.firstPlayableFrameAt;
     const afterClick = (entry) => !click || entry.at >= click.at;
     const frames = trace.frames.filter(afterClick);
     const longtasks = trace.longtasks.filter((entry) => !click || entry.start + entry.duration >= click.at);

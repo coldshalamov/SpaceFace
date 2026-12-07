@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -14,6 +15,7 @@ import {
   adventureOpeningDeferredStockReady,
   waitForAdventureDeferredStockOpen,
 } from '../src/render/deferredAdventureStock.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function entityForRecipe(recipe) {
   return {
@@ -55,7 +57,7 @@ function deferredState() {
     mode: 'flight',
     input: { keys: {}, _activitySeq: 4 },
     world: { enterSerial: 7, currentSectorId: 'sector_helios_prime' },
-    render: { sectorShellAdmission: false, openingGraphPublicationFrozen: false, flightVeilHoldsSim: false, firstPlayableFrameAt: 1000 },
+    render: stageLoadSession({ 'holds.sectorShellAdmission': false, 'holds.graphPublicationFrozen': false, 'veil.holdsSim': false, 'paint.firstPlayableFrameAt': 1000 }),
   };
 }
 
@@ -75,16 +77,16 @@ test('deferred Adventure stock waits for the real opening post-reveal state', ()
   assert.equal(adventureOpeningDeferredStockReady(deferredState(), 8999, 2000, entry), false);
   assert.equal(adventureOpeningDeferredStockReady(deferredState(), 9000, 2000, entry), true,
     'an untouched helm only delays the stock for a bounded control window');
-  state.render.sectorShellAdmission = true;
+  getLoadSession(state.render).holds.sectorShellAdmission = true;
   assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), false);
-  state.render.sectorShellAdmission = false;
-  state.render.openingGraphPublicationFrozen = true;
+  getLoadSession(state.render).holds.sectorShellAdmission = false;
+  getLoadSession(state.render).holds.graphPublicationFrozen = true;
   assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), false);
-  state.render.openingGraphPublicationFrozen = false;
-  state.render.flightVeilHoldsSim = true;
+  getLoadSession(state.render).holds.graphPublicationFrozen = false;
+  getLoadSession(state.render).veil.holdsSim = true;
   assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), false,
     'the veil-held opening cannot accept helm input, so the stock must not race it');
-  state.render.flightVeilHoldsSim = false;
+  getLoadSession(state.render).veil.holdsSim = false;
 });
 
 test('Adventure opening control window holds the mesh tail only until the helm proves out', () => {

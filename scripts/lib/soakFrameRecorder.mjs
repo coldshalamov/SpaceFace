@@ -36,7 +36,7 @@ export function installSoakFrameRecorder(host = globalThis, { compareFlight = fa
     const frame = render?.worldSubmittedFrames;
     if (host.document?.visibilityState !== 'visible' || state?.mode !== 'flight' || !(state.timeScale > 0)
         || state.ui?.docked || state.ui?.screenStack?.length || state.ui?.agentFeedbackActive || state.ui?.fulfillmentBlackoutActive
-        || render?.flightVeilHoldsSim || render?.sectorShellAdmission || render?.contextRecovery?.pending
+        || render?.loadSession?.veil?.holdsSim || render?.loadSession?.holds?.sectorShellAdmission || render?.contextRecovery?.pending
         || render?.contextRecovery?.simPaused || (state.run?.kind === 'survival' && state.run.phase !== 'active')
         || (requiredRuleset && state.run?.ruleset !== requiredRuleset)) {
       clearFlightInterval();

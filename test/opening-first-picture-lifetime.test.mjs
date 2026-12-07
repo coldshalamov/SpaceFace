@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createSnapshotFence, packPresentationWorldToFenceSteps } from '../src/render/snapshotFence.js';
 import { getLoadSession } from '../src/render/loadSession.js';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { stageLoadSession } from '../src/render/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 
@@ -42,13 +42,13 @@ function deferred() {
 
 function ownerFixture() {
   const nativeRenderer = { name: 'opening-owner-renderer' };
-  const renderState = {
+  const renderState = stageLoadSession({
     admissionRunGeneration: 4,
     renderer: nativeRenderer,
-    deferNoncriticalMeshStreaming: false,
-    openingGraphPublicationFrozen: false,
-    openingVfxFrozen: false,
-  };
+    'holds.deferMeshStreaming': false,
+    'holds.graphPublicationFrozen': false,
+    'holds.vfxFrozen': false,
+  });
   const state = {
     mode: 'loading',
     render: renderState,
@@ -56,7 +56,7 @@ function ownerFixture() {
     contextRestoreSeq: 2,
   };
   const owner = Object.create(renderSystem);
-  Object.assign(owner, seedLoadSession({
+  Object.assign(owner, stageLoadSession({
     state,
     renderer: nativeRenderer,
     scene: {},
@@ -68,10 +68,10 @@ function ownerFixture() {
     _envMap: {},
     _envMapSource: 'reflection-cards',
     _foundryEnvTexture: null,
-    _openingGraphPublicationGate: null,
-    _openingLoadingAdmission: null,
-    _openingFirstPicturePrepared: false,
-    _deferNoncriticalMeshStreaming: false,
+    'holds.graphPublicationGate': null,
+    'opening.loadingAdmission': null,
+    'picture.prepared': false,
+    'holds.deferMeshStreaming': false,
     _activityFrame: { prior: true },
     _activityFrameTick: 17,
   }));
@@ -117,7 +117,7 @@ test('disposed opening owner closes a parked publish iterator without retry, fal
     // The current loading owner freezes publication only at the final census. Stamp retirement
     // sentinels here so the stale-finally check still detects a write after disposal.
     getLoadSession(fixture.owner).picture.prepared = true;
-    fixture.renderState.deferNoncriticalMeshStreaming = true;
+    getLoadSession(fixture.renderState).holds.deferMeshStreaming = true;
     fixture.owner._rendererResourcesDisposed = true;
     fixture.owner.state = null;
     parked.resolve();
@@ -127,7 +127,7 @@ test('disposed opening owner closes a parked publish iterator without retry, fal
     assert.equal(syncFallbackCalls, 0, 'cancellation never runs the permissive sync fallback');
     assert.equal(getLoadSession(fixture.owner).picture.prepared, true,
       'stale cleanup does not rewrite the disposed owner latch');
-    assert.equal(fixture.renderState.deferNoncriticalMeshStreaming, true,
+    assert.equal(getLoadSession(fixture.renderState).holds.deferMeshStreaming, true,
       'stale cleanup does not write through the disposed state');
   } finally {
     globalThis.scheduler = priorScheduler;
@@ -144,13 +144,13 @@ test('replacement owner generation cancels publish and upgrade waits without tou
     return true;
   };
   const successorRenderer = { name: 'successor-renderer' };
-  const successorRender = {
+  const successorRender = stageLoadSession({
     admissionRunGeneration: 5,
     renderer: successorRenderer,
-    deferNoncriticalMeshStreaming: false,
-    openingGraphPublicationFrozen: false,
-    openingVfxFrozen: false,
-  };
+    'holds.deferMeshStreaming': false,
+    'holds.graphPublicationFrozen': false,
+    'holds.vfxFrozen': false,
+  });
   const successorState = {
     mode: 'loading',
     render: successorRender,
@@ -180,11 +180,11 @@ test('replacement owner generation cancels publish and upgrade waits without tou
       'the old call does not clear the replacement owner readiness latch');
     assert.equal(fixture.owner._openingPublishDegradeEpoch, 91);
     assert.equal(fixture.owner._openingPublishDegradeVerdict, 'successor-cache');
-    assert.equal(successorRender.deferNoncriticalMeshStreaming, false,
+    assert.equal(getLoadSession(successorRender).holds.deferMeshStreaming, false,
       'the stale finally path leaves successor defer state untouched');
-    assert.equal(successorRender.openingGraphPublicationFrozen, false,
+    assert.equal(getLoadSession(successorRender).holds.graphPublicationFrozen, false,
       'the stale path cannot publish the old graph gate into the successor');
-    assert.equal(successorRender.openingVfxFrozen, false);
+    assert.equal(getLoadSession(successorRender).holds.vfxFrozen, false);
   } finally {
     globalThis.scheduler = priorScheduler;
   }

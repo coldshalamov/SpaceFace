@@ -12,7 +12,7 @@ import { destructionReceiptMatchesPresentationOwner, render, serviceRenderMeshRe
 import { noteSharedTextureConsumer } from '../src/render/pooledPresentationMarks.js';
 import { createPlayerTruthLifeTracker, createPlayerTruthDrawIdentity, installPlayerTruthReader } from '../src/testing/playerTruth/reader.js';
 import { checkPopping, checkLodChurn, CLS, VIS } from '../scripts/player-truth/checks.mjs';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { stageLoadSession } from '../src/render/loadSession.js';
 
 test('plain position-bearing receipts keep their meaning while actual entities become life-qualified refs', () => {
   const entity = makeEntity({ id: 391, type: 'asteroid', pos: { x: -1831.8, z: -2252 } });
@@ -199,11 +199,11 @@ test('loading ignores destruction residue for a live restored entity', () => {
   root.userData.presentationOccupantGeneration = 1;
   entity.mesh = root; entity.view = { root };
   scene.add(root);
-  const owner = seedLoadSession({
+  const owner = stageLoadSession({
     scene,
     state: { mode: 'loading', entities: new Map([[id, entity]]) },
     _meshes: new Map([[id, root]]), _meshesVersion: 0,
-    _openingLoadingAdmission: { owns: candidate => candidate === entity },
+    'opening.loadingAdmission': { owns: candidate => candidate === entity },
     _despawnDisposeQueue: [],
     _bindPresentationMesh() {},
     _unbindPresentationMesh() { assert.fail('live opening root must stay bound'); },

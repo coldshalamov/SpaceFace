@@ -43,6 +43,7 @@ import {
   measurePlayerTruthBodyOcclusion,
   playerTruthOpaqueBounds,
 } from '../src/testing/playerTruth/reader.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function makeRoot() {
   const root = new THREE.Group();
@@ -827,7 +828,7 @@ test('default batch waits for the first picture and promotes only a current prep
   scene.updateMatrixWorld(true);
   try {
     // An old stamp must not authorize a new loading/frozen picture.
-    state.render.firstPlayableFrameAt = 5;
+    getLoadSession(state.render).paint.firstPlayableFrameAt = 5;
     freezeOpeningGraphPublication(owner);
     owner._syncAuthoredInstanceSubmission(100);
     assert.equal(owner._syncRigidOpaqueBatchProbe(), undefined);
@@ -840,10 +841,10 @@ test('default batch waits for the first picture and promotes only a current prep
     assert.equal(a.layers.mask, 1); assert.equal(b.layers.mask, 1);
 
     // The actual first paint sets the new latch; the publication owner still controls its hold.
-    state.render.firstPlayableFrameAt = null;
+    getLoadSession(state.render).paint.firstPlayableFrameAt = null;
     state.mode = 'flight';
     applyFirstPlayablePaintRelease(owner);
-    assert.ok(Number.isFinite(state.render.firstPlayableFrameAt));
+    assert.ok(Number.isFinite(getLoadSession(state.render).paint.firstPlayableFrameAt));
     assert.equal(owner._syncRigidOpaqueBatchProbe(), undefined, 'the frozen graph remains protected after paint');
     releaseOpeningGraphPublication(owner);
     const first = owner._syncRigidOpaqueBatchProbe();

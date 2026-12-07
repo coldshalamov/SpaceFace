@@ -10,6 +10,7 @@ import {
   readStartupRouteMarks,
   alignStartupRouteMarks,
 } from '../scripts/lib/runtimeWitnessProductionMatrix.mjs';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function withStartupMarkRealm(run) {
   const oldWindow = globalThis.window, oldDocument = globalThis.document, oldPerformance = globalThis.performance;
@@ -76,19 +77,19 @@ test('Crucible observes the trusted public Launch button and latches the native 
     state.mode = 'loading';
     setTime(150);
     busHandlers['game:started']();
-    state.render.firstPlayableFrameAt = 155;
+    getLoadSession(state.render).paint.firstPlayableFrameAt = 155;
     assert.equal(readStartupRouteMarks({ captureFirstPlayableFrame: true }).firstPlayableFrame, null, 'still loading');
     state.mode = 'flight';
-    state.render.firstPlayableFrameAt = 99;
+    getLoadSession(state.render).paint.firstPlayableFrameAt = 99;
     assert.equal(readStartupRouteMarks({ captureFirstPlayableFrame: true }).firstPlayableFrame, null, 'stale launch');
-    state.render.firstPlayableFrameAt = 155;
+    getLoadSession(state.render).paint.firstPlayableFrameAt = 155;
     assert.equal(readStartupRouteMarks().firstPlayableFrame, null, 'capture is explicit');
 
     setTime(240);
     const marks = readStartupRouteMarks({ captureFirstPlayableFrame: true });
     assert.deepEqual(marks.firstPlayableFrame, { atMs: 155, observation: 'renderer first playable frame' });
     assert.equal(marks.publicInput, null);
-    state.render.firstPlayableFrameAt = 260;
+    getLoadSession(state.render).paint.firstPlayableFrameAt = 260;
     setTime(300);
     handlers.keydown({ code: 'KeyW', isTrusted: true });
     const result = alignStartupRouteMarks(readStartupRouteMarks({ captureFirstPlayableFrame: true }));

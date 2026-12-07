@@ -6,6 +6,7 @@ import { shouldFreezeFlightSubmit, shouldSkipFullTickSystems } from '../src/core
 import { createChaseCamera } from '../src/render/camera.js';
 import { enterPhotoForTest, exitPhotoForTest } from './helpers/photoPresentation.mjs';
 import { POST_PROCESS_ROUTE, render as renderer } from '../src/render/renderer.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function pausedPhoto() {
   const player = {
@@ -92,8 +93,8 @@ test('Photo cannot bypass a refused prepared frame or loading/sector/dock/modal 
   assert.equal(refused.state.camera.focus.x, 0);
 
   for (const configure of [
-    state => { state.render.sectorShellAdmission = true; },
-    state => { state.mode = 'loading'; state.render.sectorShellAdmission = true; },
+    state => { getLoadSession(state.render).holds.sectorShellAdmission = true; },
+    state => { state.mode = 'loading'; getLoadSession(state.render).holds.sectorShellAdmission = true; },
     state => { state.ui.docked = true; },
     state => { state.ui.screenStack = ['galaxyMap']; },
     state => { state.ui.screenStack = ['station']; },

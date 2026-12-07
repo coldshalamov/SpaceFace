@@ -500,7 +500,7 @@ try {
           }, darkId);
           if (!jumped) throw new Error('no world.enterSector');
           await waitFor(page, `sector ${darkId}`, (id) => window.SF.state.mode === 'flight' && window.SF.state.world.currentSectorId === id
-            && (window.SF.state.simTime - (window.__benchJumpAt || 0)) >= 4 && !window.SF.state.render.sectorShellAdmission, 150_000, darkId);
+            && (window.SF.state.simTime - (window.__benchJumpAt || 0)) >= 4 && !window.SF.state.render.loadSession?.holds?.sectorShellAdmission, 150_000, darkId);
         } catch (e) { inPage = false; log('in-page jump failed:', e.message); }
       }
       if (inPage) {

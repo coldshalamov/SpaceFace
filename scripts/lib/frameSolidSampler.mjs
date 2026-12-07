@@ -314,7 +314,7 @@ export async function installFrameSolidSampler() {
     const state = SF.state;
     const render = state && state.render;
     const camera = render && render.camera;
-    if (!state || state.mode !== 'flight' || !render || !Number.isFinite(render.firstPlayableFrameAt)
+    if (!state || state.mode !== 'flight' || !render || !Number.isFinite(render.loadSession?.paint?.firstPlayableFrameAt)
         || !camera || !camera.projectionMatrix || !camera.matrixWorldInverse) {
       lastFrameAt = 0;
       return;

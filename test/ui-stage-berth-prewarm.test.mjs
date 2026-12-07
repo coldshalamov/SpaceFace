@@ -1,6 +1,7 @@
 // The berth loads, compiles and uploads during the approach (D67). Its draw belongs to the
 // docked picture. The first station frame can adopt the prepared stage without repeating
 // admission, while flight submits nothing for the hidden berth.
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -72,8 +73,8 @@ function flightState(log) {
     ui: { dockInRange: true, docked: false, screenStack: [] },
     player: { activeShipIndex: 0, ownedShips: [{ defId: 'ship_kestrel' }] },
     settings: { video: { motionReduce: true } },
-    render: {
-      firstPlayableFrameAt: 1,
+    render: stageLoadSession({
+      'paint.firstPlayableFrameAt': 1,
       // The renderer's present-sliced residency lane, as `state.render.prepareAuthoredGpuResidency`
       // publishes it: the prewarm must ride it instead of bursting initTexture on a timer.
       prepareAuthoredGpuResidency(subject) {
@@ -81,7 +82,7 @@ function flightState(log) {
         log.push({ op: 'residency', roots: roots.map((root) => root.name) });
         return Promise.resolve({ skipped: false, textures: roots.length });
       },
-    },
+    }),
   };
 }
 

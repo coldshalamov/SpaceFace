@@ -196,7 +196,7 @@ try {
   await page.waitForFunction(() => {
     const state = window.SF && window.SF.state;
     return state && state.mode === 'flight'
-      && Number.isFinite(state.render && state.render.firstPlayableFrameAt);
+      && Number.isFinite(state.render && state.render.loadSession?.paint?.firstPlayableFrameAt);
     // The crucible survival cook now front-loads the whole roster catalog (GLB decode +
     // program links + a whole-scene buffer census) behind the shell; on a contended box
     // that pushes launch past 300 s. What the probe measures is the flight sample, not the
@@ -487,7 +487,7 @@ try {
   // which prep step timed out, and how much of the catalog/pipeline backlog was left.
   const cookLedger = await page.evaluate(() => {
     const render = window.SF.state && window.SF.state.render;
-    const ledger = Array.isArray(render && render.openingCookLedger) ? render.openingCookLedger : [];
+    const ledger = Array.isArray(render && render.loadSession?.census?.cookLedger) ? render.loadSession?.census?.cookLedger : [];
     return {
       // PQ-210.02 counted exit: the boot-order tail settle's receipt (kicks, wait, final
       // queue/residency counters) — proof the shell, not the first 20 s, paid the leftover

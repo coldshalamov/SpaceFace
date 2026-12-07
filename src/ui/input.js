@@ -10,6 +10,7 @@
 // The UI never mutates sim state; docking sets ui.docked + emits dock:docked + pushes 'station'.
 
 import { isTextEntryTarget } from '../input/textEntry.js';
+import { getLoadSession } from '../render/loadSession.js';
 import { isConfirmOpen, confirmGamepadAccept, confirmGamepadCancel, confirmGamepadNav } from './confirm.js';
 import { getPromptDeck } from './promptDeck.js';
 import {
@@ -1370,7 +1371,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     const render = state.render;
     if (state.mode !== 'flight' || state.paused || state.timeScale <= 0 || getGamepadConfig().enabled === false
       || screenManager.isOpen() || isConfirmOpen() || isUiInteractionFenced(state) || shouldFreezeFlightSubmit(state)
-      || render?.flightVeilHoldsSim || render?.contextLost || render?.contextRecovery?.pending
+      || getLoadSession(render)?.veil.holdsSim || render?.contextLost || render?.contextRecovery?.pending
       || render?.contextRecovery?.simPaused || state.entities?.get?.(state.playerId)?.alive !== true) return false;
     screenManager.pushScreen('pause');
     bus.emit('audio:cue', { id: 'ui_open' });

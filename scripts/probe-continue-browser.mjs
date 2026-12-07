@@ -102,7 +102,7 @@ try {
     const packet = SF.simLaneDiag().combatDrawPackets;
     const line = render.combatLine?.tether;
     const player = state.entities.get(state.playerId);
-    if (state.mode !== 'flight' || state.timeScale <= 0 || render.flightVeilHoldsSim === true
+    if (state.mode !== 'flight' || state.timeScale <= 0 || render.loadSession?.veil?.holdsSim === true
         || stage?.picture?.tick !== expected.tick || !stage.uncoveredFrame || stage.started !== true
         || packet?.mode !== transport || !(packet.tick > expected.tick) || packet.epoch !== stage.picture.epoch
         || player?.data?.defId !== expected.defId || line?.attachmentId !== expected.attachment) return false;
@@ -140,7 +140,7 @@ try {
       const panel = document.querySelector('#boot-overlay');
       return {
         lane: sf?.ctx?.simLane, mode: state?.mode, timeScale: state?.timeScale, tick: state?.tick,
-        admission: render?.continueAdmission, hold: render?.flightVeilHoldsSim,
+        admission: render?.continueAdmission, hold: render?.loadSession?.veil?.holdsSim,
         orbitWitness: window.__sfContinueOrbitWitness,
         playerDef: state?.entities.get(state.playerId)?.data?.defId,
         packet: diag?.combatDrawPackets, clock: diag?.workerClockLastDiagnostics?.flightStep,

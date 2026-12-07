@@ -1,5 +1,6 @@
 // SF-263 — a complex body commits whole, or not at all. Preparation may be
 // sliced and canceled; a stale generation cannot publish a partial body.
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
@@ -26,6 +27,7 @@ import { createPresentationPublisher } from '../src/render/presentationPublisher
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createAssetResidencyRegistry } from '../src/render/assetResidency.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
@@ -291,16 +293,16 @@ test('SF-263 an aborted package generation never returns a mountable partial bod
 });
 
 test('SF-263 a mismatched or canceled admission generation does not publish a ready body', async () => {
-  const render = {
+  const render = stageLoadSession({
     admissionRunGeneration: 7,
-    requiredPackageAdmission: {
+    'census.requiredPackageAdmission': {
       status: 'accepted',
       ready: true,
       packageId: 'ship_kestrel',
       reason: '',
       generation: 7,
     },
-  };
+  });
   const superseded = classifyRequiredPackageAdmission({
     capturedGeneration: 6,
     currentGeneration: 7,
@@ -315,9 +317,9 @@ test('SF-263 a mismatched or canceled admission generation does not publish a re
     ready: true,
     packageId: 'ship_half',
   }), false);
-  assert.equal(render.requiredPackageAdmission.packageId, 'ship_kestrel');
-  assert.equal(render.requiredPackageAdmission.generation, 7);
-  assert.equal(render.requiredPackageAdmission.ready, true);
+  assert.equal(getLoadSession(render).census.requiredPackageAdmission.packageId, 'ship_kestrel');
+  assert.equal(getLoadSession(render).census.requiredPackageAdmission.generation, 7);
+  assert.equal(getLoadSession(render).census.requiredPackageAdmission.ready, true);
 
   const canceled = classifyRequiredPackageAdmission({
     capturedGeneration: 7,
@@ -327,14 +329,14 @@ test('SF-263 a mismatched or canceled admission generation does not publish a re
   assert.equal(canceled.status, 'rejected');
   assert.equal(canceled.ready, false);
   assert.equal(commitRequiredPackageAdmission(render, 7, canceled), true);
-  assert.equal(render.requiredPackageAdmission.status, 'rejected');
-  assert.equal(render.requiredPackageAdmission.ready, false);
-  assert.equal(render.requiredPackageAdmission.generation, 7);
+  assert.equal(getLoadSession(render).census.requiredPackageAdmission.status, 'rejected');
+  assert.equal(getLoadSession(render).census.requiredPackageAdmission.ready, false);
+  assert.equal(getLoadSession(render).census.requiredPackageAdmission.generation, 7);
 
   const late = classifyRequiredPackageAdmission({
     capturedGeneration: 7,
     currentGeneration: 7,
-    existing: render.requiredPackageAdmission,
+    existing: getLoadSession(render).census.requiredPackageAdmission,
     settled: { ok: true, value: { assetId: 'ship_half', packageId: 'ship_half' } },
   });
   assert.equal(late.status, 'rejected');
@@ -346,8 +348,8 @@ test('SF-263 a mismatched or canceled admission generation does not publish a re
     ready: true,
     packageId: 'ship_half',
   }), false);
-  assert.equal(render.requiredPackageAdmission.status, 'rejected');
-  assert.equal(render.requiredPackageAdmission.ready, false);
+  assert.equal(getLoadSession(render).census.requiredPackageAdmission.status, 'rejected');
+  assert.equal(getLoadSession(render).census.requiredPackageAdmission.ready, false);
 
   const compiled = [];
   const tracker = createPipelineAdmissionTracker((subjects) => {

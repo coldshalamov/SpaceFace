@@ -9,26 +9,6 @@
 // Pure module: no Three.js, no DOM, no timers. The sector loader's per-owner child tokens
 // (`sectorLoad`) hang off the same signal, so a parent abort cascades to every in-flight lease.
 
-/** Own-property view of a session group: `render.<key>` forwards to `session[group][field]`. */
-const BRIDGE = Object.freeze({
-  firstPlayableFrameAt: ['paint', 'firstPlayableFrameAt'],
-  openingFirstPicturePhase: ['picture', 'phase'],
-  sectorShellAdmission: ['holds', 'sectorShellAdmission'],
-  sectorShellAdmissionSerial: ['holds', 'sectorShellAdmissionSerial'],
-  flightVeilHoldsSim: ['veil', 'holdsSim'],
-  pipelinePrecompileReady: ['promises', 'pipelinePrecompile'],
-  openingCookLedger: ['census', 'cookLedger'],
-  requiredPackageAdmission: ['census', 'requiredPackageAdmission'],
-  // Read by modules outside the render owners' files (partsLibrary, visualOverrides,
-  // authoredUpgradePolicy, vfx, the diagnostics report): views until those readers move.
-  openingGraphPublicationFrozen: ['holds', 'graphPublicationFrozen'],
-  waitForOpeningGraphPublicationRelease: ['holds', 'waitForGraphPublicationRelease'],
-  deferNoncriticalMeshStreaming: ['holds', 'deferMeshStreaming'],
-  openingVfxFrozen: ['holds', 'vfxFrozen'],
-});
-
-export const LOAD_SESSION_BRIDGE_KEYS = Object.freeze(Object.keys(BRIDGE));
-
 /** Promise handles the pre-submit gate counts: it holds the first draw behind every unsettled one. */
 export const OPENING_ADMISSION_HANDLES = Object.freeze([
   'pipelinePrecompile', 'exactPipelineWarmup', 'openingSubmission', 'liveSceneCook',
@@ -271,8 +251,6 @@ export function createLoadSession(options = {}) {
   return new LoadSession(options);
 }
 
-const bridgedRenders = new WeakSet();
-
 /**
  * The live session of a state, a renderer or a render-state object. Reading never allocates once a
  * session exists; the first read of something that has none (a title that touches render state
@@ -311,7 +289,6 @@ function adoptSession(src, state, render) {
     Object.defineProperty(src, 'loadSession', {
       value: session, writable: true, configurable: true, enumerable: false,
     });
-    bindLoadSessionBridge(src);
   }
   return session;
 }
@@ -327,7 +304,6 @@ function installSession(owner, state, session) {
     Object.defineProperty(render, 'loadSession', {
       value: session, writable: true, configurable: true, enumerable: false,
     });
-    bindLoadSessionBridge(render);
   }
 }
 
@@ -380,24 +356,29 @@ export function dropLoadSession(owner, state, reason = 'dropped') {
   return next;
 }
 
+const STAGE_KEY = /^(paint|holds|veil|picture|promises|census|opening|roster)\.([A-Za-z]\w*)$/;
+
 /**
- * Forwarding views for the keys that code outside the render owners still reads or writes on
- * `state.render`. They hold no value of their own: each read and write goes to the live session, so
- * a session swap resets them atomically. A value already present on the object is adopted once.
+ * Stage a unit-test literal onto its session: every key written as `'group.field'` (and the bare
+ * `keepGpu`) on `target`, `target.render` or `target.state.render` is written to the live session of
+ * `target` and removed from the literal, so one literal can carry both the fake render fields and
+ * the per-load state a test needs. Returns `target`. Production code never calls this.
  */
-export function bindLoadSessionBridge(render) {
-  if (!render || typeof render !== 'object' || bridgedRenders.has(render)) return render;
-  bridgedRenders.add(render);
-  for (const key of LOAD_SESSION_BRIDGE_KEYS) {
-    const [group, field] = BRIDGE[key];
-    const adopted = Object.prototype.hasOwnProperty.call(render, key) ? render[key] : undefined;
-    Object.defineProperty(render, key, {
-      configurable: true,
-      enumerable: true,
-      get() { return render.loadSession[group][field]; },
-      set(value) { render.loadSession[group][field] = value; },
-    });
-    if (adopted !== undefined && render.loadSession) render.loadSession[group][field] = adopted;
+export function stageLoadSession(target) {
+  const owners = [target];
+  if (target && typeof target === 'object') {
+    if (target.render && typeof target.render === 'object') owners.push(target.render);
+    if (target.state && target.state.render && typeof target.state.render === 'object') owners.push(target.state.render);
   }
-  return render;
+  const session = getLoadSession(target);
+  for (const source of owners) {
+    for (const key of Object.keys(source)) {
+      const hit = STAGE_KEY.exec(key);
+      if (hit) session[hit[1]][hit[2]] = source[key];
+      else if (key !== 'keepGpu') continue;
+      else session.keepGpu = source[key];
+      delete source[key];
+    }
+  }
+  return target;
 }

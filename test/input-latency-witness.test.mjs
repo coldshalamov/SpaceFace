@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
@@ -7,7 +8,7 @@ test('latency witness requires trusted new input and a brighter accepted same-li
   let time = 0;
   const events = new Map();
   const player = { id: 5, alive: true, occupantGeneration: 4 };
-  const render = { frameCap: 60, firstPlayableFrameAt: 0, admissionRunGeneration: 2, presentedContextGeneration: 1, worldSubmittedFrames: 0 };
+  const render = stageLoadSession({ frameCap: 60, 'paint.firstPlayableFrameAt': 0, admissionRunGeneration: 2, presentedContextGeneration: 1, worldSubmittedFrames: 0 });
   const state = { timeScale: 1, mode: 'flight', playerId: 5, input: { moveZ: 0 }, render,
     entities: new Map([[5, player]]), run: { ruleset: 'swarm', phase: 'active', arenaId: 'helios_core', wave: 1, retireToken: 1 } };
   const uniforms = { uDrive: { value: 0 }, uOpacity: { value: 1 }, uRadiance: { value: 1 } };

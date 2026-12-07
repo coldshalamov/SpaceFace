@@ -129,7 +129,7 @@ async function collectRun(page, label) {
       resources: probe.resources,
       longtasks: probe.longtasks,
       paints: probe.paints,
-      ledger: window.SF?.state?.render?.openingCookLedger || null,
+      ledger: window.SF?.state?.render?.loadSession?.census?.cookLedger || null,
     };
   }).catch(() => null);
   return { label, ...(data || {}) };

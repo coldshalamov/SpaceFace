@@ -94,8 +94,8 @@ try {
       }
       const state = window.SF?.state;
       return state?.mode === 'flight' && window.__sfBarLaunch?.started === true
-        && state.render?.flightVeilHoldsSim !== true
-        && Number.isFinite(state.render?.firstPlayableFrameAt);
+        && state.render?.loadSession?.veil?.holdsSim !== true
+        && Number.isFinite(state.render?.loadSession?.paint?.firstPlayableFrameAt);
     }, null, {
       timeout: START_TIMEOUT_MS,
       polling: 250,
@@ -108,9 +108,9 @@ try {
         return {
           launch: window.__sfBarLaunch,
           mode: state?.mode, tick: state?.tick, simTime: state?.simTime,
-          flightVeilHoldsSim: render?.flightVeilHoldsSim,
-          firstPlayableFrameAt: render?.firstPlayableFrameAt ?? null,
-          firstPicturePhase: render?.openingFirstPicturePhase ?? null,
+          flightVeilHoldsSim: render?.loadSession?.veil?.holdsSim,
+          firstPlayableFrameAt: render?.loadSession?.paint?.firstPlayableFrameAt ?? null,
+          firstPicturePhase: render?.loadSession?.picture?.phase ?? null,
           cookLane: render?.sampleOpeningCookLane?.() ?? null,
           postOpening: {
             inFlight: !!owner?._postOpeningPipelinesInFlight,
@@ -126,8 +126,8 @@ try {
           contextLost: render?.contextLost,
           enterSerial: state?.world?.enterSerial,
           admissionRunGeneration: render?.admissionRunGeneration,
-          cook: Array.isArray(render?.openingCookLedger)
-            ? render.openingCookLedger.slice(-12)
+          cook: Array.isArray(render?.loadSession?.census?.cookLedger)
+            ? render.loadSession?.census?.cookLedger.slice(-12)
             : null,
           visibleText: document.body.innerText.slice(0, 1000),
         };

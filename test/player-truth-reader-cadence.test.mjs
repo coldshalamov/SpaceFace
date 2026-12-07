@@ -1,7 +1,9 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { installPlayerTruthReader } from '../src/testing/playerTruth/reader.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 test('covered flight keeps live observations without spending visual probe budgets before reveal', () => {
   let callback;
@@ -15,7 +17,7 @@ test('covered flight keeps live observations without spending visual probe budge
   const state = {
     mode: 'flight', simTime: 0, tick: 0, playerId: 1,
     entityList: [player], entities: new Map([[1, player]]),
-    render: { camera, scene: new THREE.Scene(), meshes: new Map(), flightVeilHoldsSim: true },
+    render: stageLoadSession({ camera, scene: new THREE.Scene(), meshes: new Map(), 'veil.holdsSim': true }),
   };
   const win = {
     innerWidth: 1280, innerHeight: 720,
@@ -38,7 +40,7 @@ test('covered flight keeps live observations without spending visual probe budge
     assert.equal(covered.px, undefined);
     assert.ok(!measures.includes('player-truth:reader:px'));
     wall = 16; state.tick++; player.pos.x = 12; player.occupantGeneration = 8;
-    state.render.flightVeilHoldsSim = false;
+    getLoadSession(state.render).veil.holdsSim = false;
     const revealed = frame();
     assert.equal(reader.identityFor(1, 7), 1, 'old player-life receipts retain their own identity');
     assert.notEqual(reader.identityFor(1, 8), 1, 'replacement pilot cannot inherit old force evidence');

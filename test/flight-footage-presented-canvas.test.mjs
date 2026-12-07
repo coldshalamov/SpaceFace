@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -78,7 +79,7 @@ function installBrowser({ withVideoFrame = true } = {}) {
     mode: 'flight',
     paused: false,
     tick: 6,
-    render: { renderer, canvas: source, firstPlayableFrameAt: 0 },
+    render: stageLoadSession({ renderer, canvas: source, 'paint.firstPlayableFrameAt': 0 }),
     replay: { latestPoseSample: { tick: 6, poses: [], events: [] } },
   };
   Object.defineProperty(globalThis, 'document', { configurable: true, value: document });

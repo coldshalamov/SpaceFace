@@ -10,6 +10,7 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { createSpecial500DeathBell } from '../src/systems/special500DeathBell.js';
 import { feel as feelDefinition } from '../src/render/feel.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 // CPU interfaces for the existing DOM/canvas feedback and the renderer's submission seam.
 // No renderer, browser, AudioContext or GPU is constructed. Feel, the render phase,
@@ -147,14 +148,14 @@ test('route, dock, modal, Photo and sector-admission transitions discard the old
     ['dock', s => { s.ui.docked = true; }],
     ['map', s => { s.ui.screenStack = ['galaxyMap']; }],
     ['Photo', s => { s.mode = 'paused'; s.ui.screenStack = ['pause']; s.render.photoMode = { active: true }; }],
-    ['sector admission', s => { s.render.sectorShellAdmission = true; }],
+    ['sector admission', s => { getLoadSession(s.render).holds.sectorShellAdmission = true; }],
   ];
   for (const [name, transition] of transitions) usingFixture(f => {
     f.die(); transition(f.state);
     f.bus.emit('mode:changed', { to: f.state.mode });
     assert.equal(f.feel.isDeathBellFrameHeld(f.state), false, name);
     f.state.mode = 'flight'; f.state.ui.docked = false; f.state.ui.screenStack = [];
-    f.state.render.photoMode = null; f.state.render.sectorShellAdmission = false;
+    f.state.render.photoMode = null; getLoadSession(f.state.render).holds.sectorShellAdmission = false;
     assert.equal(f.present(), true, `${name}: returning to flight cannot resurrect the lease`);
   });
 });

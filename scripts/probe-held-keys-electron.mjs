@@ -51,7 +51,7 @@ try {
   const t0 = Date.now();
   let pressedDoor = false;
   for (;;) {
-    const st = await page.evaluate(() => { const s = window.SF.state; return { flight: s.mode === 'flight' && Number.isFinite(s.render && s.render.firstPlayableFrameAt), mode: s.mode }; }).catch(() => ({}));
+    const st = await page.evaluate(() => { const s = window.SF.state; return { flight: s.mode === 'flight' && Number.isFinite(s.render && s.render.loadSession?.paint?.firstPlayableFrameAt), mode: s.mode }; }).catch(() => ({}));
     if (st.flight) break;
     if (!pressedDoor) {
       const door = ROUTE === 'swarm' ? /^Swarm/i : /^New Game$/i;

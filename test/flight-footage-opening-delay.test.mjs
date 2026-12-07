@@ -5,10 +5,12 @@
 // each) while the player was still paying for the opening. The recorder now starts 5 s after
 // the first playable frame (metadata keeps recording during the delay). With no codec at all
 // there is no encode, no main-thread canvas and no capture, and the status says unavailable.
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { installFlightFootage } from '../src/ui/screens/flightFootageCapture.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 class FakeWorker {
   static instances = [];
@@ -75,7 +77,7 @@ function fakeBrowser() {
     mode: 'flight',
     paused: false,
     tick: 6,
-    render: { renderer: { domElement: source }, canvas: source, firstPlayableFrameAt: 0 },
+    render: stageLoadSession({ renderer: { domElement: source }, canvas: source, 'paint.firstPlayableFrameAt': 0 }),
     replay: { latestPoseSample: { tick: 6, poses: [], events: [] } },
   };
   return {
@@ -132,7 +134,7 @@ test('a new game restarts the opening window from its own first playable frame',
 
     handlers.get('game:new')();
     assert.equal(footage.ring.frames.length, 0, 'a new game clears the old ring');
-    browser.state.render.firstPlayableFrameAt = 7000; // the new game's own first picture
+    getLoadSession(browser.state.render).paint.firstPlayableFrameAt = 7000; // the new game's own first picture
     browser.advance(8000);
     await browser.poll();
     browser.hook()?.(browser.state.render.renderer.domElement);

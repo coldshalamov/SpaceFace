@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -24,10 +25,10 @@ function fixture(overrides = {}) {
   const state = {
     mode: 'flight',
     player: { pos: { x: 0, z: 0 } },
-    render: {
-      firstPlayableFrameAt: 1,
+    render: stageLoadSession({
+      'paint.firstPlayableFrameAt': 1,
       activityFrame: { renderGlassIds: new Set([entity.id]) },
-    },
+    }),
     ...overrides.state,
   };
   return { entity, mesh, state };

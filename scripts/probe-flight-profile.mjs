@@ -77,7 +77,7 @@ try {
   const t0 = Date.now();
   if (OPEN) await page.evaluate(() => window.SF.bus.emit('game:new', { name: 'Profile' }));
   else await page.evaluate(async () => { const l = await import('/src/ui/crucibleLaunch.js'); const s = l.crucibleSetupFor({ seed: 4242 }); l.requestCrucibleRun(window.SF.bus, s.value, s.ruleset); });
-  await page.waitForFunction(() => { const s = window.SF.state; return s.mode === 'flight' && Number.isFinite(s.render && s.render.firstPlayableFrameAt); }, null, { timeout: 560000 });
+  await page.waitForFunction(() => { const s = window.SF.state; return s.mode === 'flight' && Number.isFinite(s.render && s.render.loadSession?.paint?.firstPlayableFrameAt); }, null, { timeout: 560000 });
   const launchS = (Date.now() - t0) / 1000;
   const launchBusy = busy(cl0, cpuSnapshot());
   let launchSummary = [];
@@ -95,7 +95,7 @@ try {
     let total = 0, visibleReach = 0, meshes = 0;
     scene.traverse((o) => { total++; if (o.isMesh || o.isInstancedMesh || o.isPoints || o.isLine || o.isSprite) meshes++; });
     scene.traverseVisible(() => { visibleReach++; });
-    const ledger = (render.openingCookLedger || []).filter((r) => r && r.step !== 'lane' && r.step !== 'begin')
+    const ledger = (render.loadSession?.census?.cookLedger || []).filter((r) => r && r.step !== 'lane' && r.step !== 'begin')
       .map((r) => `${r.step} ${r.ms}ms ${r.outcome}${Object.keys(r).filter((k) => !['step', 'ms', 'outcome', 't'].includes(k)).map((k) => ` ${k}=${typeof r[k] === 'object' ? JSON.stringify(r[k]).slice(0, 80) : String(r[k]).slice(0, 80)}`).join('')}`);
     const info = render.renderer && render.renderer.info;
     return { total, visibleReach, meshes, programs: info && info.programs && info.programs.length, geometries: info && info.memory && info.memory.geometries, textures: info && info.memory && info.memory.textures, entities: window.SF.state.entityList.length, ledger };

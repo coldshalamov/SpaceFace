@@ -123,8 +123,8 @@ const readPresses = () => page.evaluate(() => window.__cap?.presses || 0).catch(
 const readOpeningCook = () => page.evaluate(() => {
   const render = window.SF?.state?.render;
   return {
-    phase: render?.openingFirstPicturePhase ?? null,
-    ledger: render?.openingCookLedger ?? [],
+    phase: render?.loadSession?.picture?.phase ?? null,
+    ledger: render?.loadSession?.census?.cookLedger ?? [],
   };
 }).catch(() => null);
 const mmss = (t) => {

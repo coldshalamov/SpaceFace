@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -472,8 +473,8 @@ test('the opening publication gate refuses a foreign generation and settles for 
   const fixture = liveRenderFixture();
   try {
     const released = deferred();
-    fixture.render.openingGraphPublicationFrozen = true;
-    fixture.render.waitForOpeningGraphPublicationRelease = () => released.promise;
+    getLoadSession(fixture.render).holds.graphPublicationFrozen = true;
+    getLoadSession(fixture.render).holds.waitForGraphPublicationRelease = () => released.promise;
 
     await assert.rejects(
       waitForOpeningGraphPublicationRelease({ expectedRender: {} }),
@@ -482,13 +483,13 @@ test('the opening publication gate refuses a foreign generation and settles for 
     );
 
     const gate = waitForOpeningGraphPublicationRelease({ expectedRender: fixture.render });
-    fixture.render.openingGraphPublicationFrozen = false;
+    getLoadSession(fixture.render).holds.graphPublicationFrozen = false;
     released.resolve('released');
     assert.equal(await gate, 'released');
 
     const stale = deferred();
-    fixture.render.openingGraphPublicationFrozen = true;
-    fixture.render.waitForOpeningGraphPublicationRelease = () => stale.promise;
+    getLoadSession(fixture.render).holds.graphPublicationFrozen = true;
+    getLoadSession(fixture.render).holds.waitForGraphPublicationRelease = () => stale.promise;
     const staleGate = waitForOpeningGraphPublicationRelease({ expectedRender: fixture.render });
     fixture.render.admissionRunGeneration = 9;
     stale.resolve('released');
@@ -1151,7 +1152,7 @@ test('releasing an opening warm drops cached drawables and disposed package reco
     },
   };
   const owner = Object.assign(Object.create(renderSystem), {
-    state: { mode: 'flight', render: { firstPlayableFrameAt: 1, parkedWarmRoots: [root] } },
+    state: { mode: 'flight', render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, parkedWarmRoots: [root] }) },
     scene,
     _rosterPrewarmRoots: [root],
     _earlyCrucibleWarm: warm,
@@ -1223,10 +1224,10 @@ test('a restored context can arm a first playable paint without waiting on the o
   assert.equal(scheduleFirstPlayablePaintRelease(owner), true, 'the replacement may arm on its first submitted frame');
   const restoredPaint = queue.shift();
   oldPaint();
-  assert.ok(!Number.isFinite(state.render.firstPlayableFrameAt), 'the old context cannot prove a restored paint (paint.firstPlayableFrameAt stays unset)');
+  assert.ok(!Number.isFinite(getLoadSession(state.render).paint.firstPlayableFrameAt), 'the old context cannot prove a restored paint (paint.firstPlayableFrameAt stays unset)');
   assert.equal(scheduleFirstPlayablePaintRelease(owner), false, 'the successor task still owns the arm');
   restoredPaint();
-  const firstPlayable = state.render.firstPlayableFrameAt;
+  const firstPlayable = getLoadSession(state.render).paint.firstPlayableFrameAt;
   assert.ok(Number.isFinite(firstPlayable));
   assert.equal(getLoadSession(owner).holds.deferMeshStreaming, false);
 
@@ -1234,5 +1235,5 @@ test('a restored context can arm a first playable paint without waiting on the o
   state.contextRestoreSeq++;
   assert.deepEqual(await runWebGlContextRestoreRebuild(owner, recovery, async () => ({})), { ok: true, generation: 2 });
   assert.equal(scheduleFirstPlayablePaintRelease(owner), false, 'steady flight needs no second opening paint receipt');
-  assert.equal(state.render.firstPlayableFrameAt, firstPlayable);
+  assert.equal(getLoadSession(state.render).paint.firstPlayableFrameAt, firstPlayable);
 });

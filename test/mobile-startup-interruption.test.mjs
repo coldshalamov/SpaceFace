@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { installStartupJournal, STARTUP_JOURNAL_KEY } from '../src/core/startupJournal.js';
 import { buildDiagnosticsReport } from '../src/ui/diagnosticsReport.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 const restoreProgress = {
   id: 'restoring-save', progress: 0.12, label: 'Restoring flight state',
@@ -159,7 +160,7 @@ test('phone lock and unlock cannot replay a first picture or overwrite a failed 
   };
   const reveal = (at) => {
     f.state.mode = 'flight';
-    f.state.render.firstPlayableFrameAt = at;
+    getLoadSession(f.state.render).paint.firstPlayableFrameAt = at;
     f.bus.emit('ui:loadingHidden', { mode: 'flight' });
   };
   f.launch();
@@ -170,7 +171,7 @@ test('phone lock and unlock cannot replay a first picture or overwrite a failed 
 
   // The worker has not yet mirrored the failed transition back to the title.
   f.bus.emit('game:startFailed', { code: 'RESTORED_FRAME_UNAVAILABLE' });
-  f.state.render.firstPlayableFrameAt = 121;
+  getLoadSession(f.state.render).paint.firstPlayableFrameAt = 121;
   f.bus.emit('game:loadingProgress', restoreProgress);
   lockAndUnlock();
   assert.equal(current().status, 'failed');

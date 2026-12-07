@@ -314,10 +314,10 @@ async function measureLaunch({ isolated, route, temp, runIndex, label }) {
           run: { kind: run.kind, ruleset: run.ruleset, phase: run.phase, wave: run.wave },
           sector: st && st.world && st.world.currentSectorId || null,
           hostiles,
-          firstPlayableFrameAt: st && st.render && st.render.firstPlayableFrameAt || null,
+          firstPlayableFrameAt: st && st.render && st.render.loadSession?.paint?.firstPlayableFrameAt || null,
           startupGpuResidency: st && st.render && st.render.startupGpuResidency || null,
-          openingCookLedger: st && st.render && st.render.openingCookLedger || null,
-          openingFirstPicturePhase: st && st.render && st.render.openingFirstPicturePhase || null,
+          openingCookLedger: st && st.render && st.render.loadSession?.census?.cookLedger || null,
+          openingFirstPicturePhase: st && st.render && st.render.loadSession?.picture?.phase || null,
           openingCurrentSectorFailure: st && st.render && st.render.openingCurrentSectorFailure || null,
           loaderDiagnostics: st && st.render && (st.render.loaderDiagnostics || st.render.authoredAssets) || null,
         },
@@ -547,7 +547,7 @@ async function installPageProbe(page) {
         if (run.phase !== 'active' || !(run.wave >= 1)) {
           return this._why('phase', { phase: run.phase, wave: run.wave });
         }
-        if (!Number.isFinite(st.render && st.render.firstPlayableFrameAt)) return this._why('no-first-frame');
+        if (!Number.isFinite(st.render && st.render.loadSession?.paint?.firstPlayableFrameAt)) return this._why('no-first-frame');
         const wts = sf.ctx && sf.ctx.helpers && sf.ctx.helpers.worldToScreen;
         if (typeof wts !== 'function') return this._why('no-wts');
         const playerTeam = this._playerTeam(st);
@@ -582,7 +582,7 @@ async function installPageProbe(page) {
         if (!player || player.alive === false || !(Number(player.hull) > 0)) return false;
         const sector = st.world && st.world.currentSectorId;
         if (typeof sector !== 'string' || !sector.startsWith('sector_helios')) return false;
-        if (!Number.isFinite(st.render && st.render.firstPlayableFrameAt)) return false;
+        if (!Number.isFinite(st.render && st.render.loadSession?.paint?.firstPlayableFrameAt)) return false;
         const readiness = typeof sf.authoredVisualReadiness === 'function' ? sf.authoredVisualReadiness() : null;
         if (!readiness || readiness.ready !== true) return false;
         if (document.body.classList.contains('ui-modal-open')) return false;
@@ -673,7 +673,7 @@ async function collectLegDiagnostics(page) {
       mode: st && st.mode,
       run: st && st.run ? { kind: st.run.kind, ruleset: st.run.ruleset, phase: st.run.phase, wave: st.run.wave } : null,
       sector: st && st.world && st.world.currentSectorId || null,
-      firstPlayableFrameAt: st && st.render && st.render.firstPlayableFrameAt || null,
+      firstPlayableFrameAt: st && st.render && st.render.loadSession?.paint?.firstPlayableFrameAt || null,
       entities: st && st.entityList ? st.entityList.length : null,
       screensVisible: screens,
       buttons: [...document.querySelectorAll('button')]

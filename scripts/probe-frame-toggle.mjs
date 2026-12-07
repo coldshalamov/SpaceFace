@@ -93,7 +93,7 @@ try {
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 180000 });
   const t0 = Date.now();
   for (;;) {
-    const st = await page.evaluate(() => { const s = window.SF.state; return { flight: s.mode === 'flight' && Number.isFinite(s.render && s.render.firstPlayableFrameAt), mode: s.mode }; }).catch(() => ({}));
+    const st = await page.evaluate(() => { const s = window.SF.state; return { flight: s.mode === 'flight' && Number.isFinite(s.render && s.render.loadSession?.paint?.firstPlayableFrameAt), mode: s.mode }; }).catch(() => ({}));
     if (st.flight) break;
     if (ROUTE === 'swarm') {
       await page.evaluate(() => {
@@ -226,7 +226,7 @@ try {
       if (!R.on) return;
       const now = performance.now();
       const f = { dt: +(now - R.last).toFixed(2), side: R.side, age: now - (R.sideAt || now), mode: S.mode, dyn: S.render.dynResScale, bound: S.render.dynResBound, dynEl: S.render.dynResEligible, dynOn: S.render.dynResEnabled,
-        why: S.render.dynResEligible === false ? [S.mode, S.paused, S.timeScale, S.render.openingFirstPictureReady, S.render.flightVeilHoldsSim, S.render.liveSectorGpuAdmission, Number.isFinite(S.render.firstPlayableFrameAt)].join(',') : null };
+        why: S.render.dynResEligible === false ? [S.mode, S.paused, S.timeScale, S.render.openingFirstPictureReady, S.render.loadSession?.veil?.holdsSim, S.render.liveSectorGpuAdmission, Number.isFinite(S.render.loadSession?.paint?.firstPlayableFrameAt)].join(',') : null };
       R.last = now;
       try {
         const s = perf.readFrameSample(R.sample);

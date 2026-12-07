@@ -4,7 +4,8 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { startupParseOnlySource } from '../src/ui/bootStartupFailure.js';
 import { captureStartupFailureDiagnostics as capture, observeStartupFailureEvents as observe } from '../scripts/lib/startup-failure-diagnostics.mjs';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { stageLoadSession } from '../src/render/loadSession.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function busFixture() {
   const listeners = new Map();
@@ -40,8 +41,8 @@ test('capture retains actual gate ownership, phase and ledger scalar timing', ()
   const row = Object.freeze({ step: 'exact.mesh-staging', outcome: 'resolved', t: 55, ms: 12 });
   const sf = { state: { mode: 'loading', tick: 0, contextRestoreSeq: 3,
     world: { enterSerial: 9, currentSectorId: 'helios' },
-    render: { admissionRunGeneration: 4, openingFirstPicturePhase: phase,
-      openingCookLedger: Object.freeze([row]), requiredPackageAdmission: { status: 'pending' } } } };
+    render: stageLoadSession({ admissionRunGeneration: 4, 'picture.phase': phase,
+      'census.cookLedger': Object.freeze([row]), 'census.requiredPackageAdmission': { status: 'pending' } }) } };
   const result = capture(sf);
   assert.equal(result.firstPicturePhase.stage, 'current-sector');
   assert.equal(result.firstPicturePhase.budgetMs, 120000);
@@ -49,13 +50,13 @@ test('capture retains actual gate ownership, phase and ledger scalar timing', ()
   assert.equal(result.world.enterSerial, 9);
   assert.equal(result.render.admissionRunGeneration, 4);
   assert.equal(result.requiredPackageAdmission.status, 'pending');
-  assert.equal(sf.state.render.openingFirstPicturePhase, phase);
-  assert.equal(sf.state.render.openingCookLedger[0], row);
+  assert.equal(getLoadSession(sf.state.render).picture.phase, phase);
+  assert.equal(getLoadSession(sf.state.render).census.cookLedger[0], row);
 });
 
 test('capture never invokes getters, thenables or renderer controls and ignores cyclic graphs', () => {
   const fail = () => { throw Error('must not execute'); };
-  const render = seedLoadSession({ openingFirstPicturePhase: { stage: 'seal' }, openingLiveSectorReady: { then: fail },
+  const render = stageLoadSession({ 'picture.phase': { stage: 'seal' }, 'promises.openingLiveSector': { then: fail },
     prepareOpeningFirstPicture: fail, renderer: { token: 'secret-do-not-copy' } });
   Object.defineProperty(render, 'openingFirstPictureReady', { get: fail });
   const sf = { state: { render } }; sf.state.entityList = [sf];
@@ -69,7 +70,7 @@ test('capture never invokes getters, thenables or renderer controls and ignores 
 test('ledger, event count and strings are capped; nonfinite values never enter JSON', () => {
   const long = 'x'.repeat(5000);
   const rows = Array.from({ length: 200 }, (_, i) => ({ step: long, ms: i, reason: long }));
-  const result = capture({ state: { tick: Infinity, render: { openingCookLedger: rows } } },
+  const result = capture({ state: { tick: Infinity, render: stageLoadSession({ 'census.cookLedger': rows }) } },
     { events: Array.from({ length: 100 }, () => ({ event: long, detail: long })) });
   assert.equal(result.cookLedger.length, 24);
   assert.equal(result.cookLedger[0].ms, 176);
@@ -86,7 +87,7 @@ test('array index accessors and overridden methods never execute during capture'
   Object.defineProperty(ledger, 'constructor', { get: fail });
   ledger.slice = fail;
   ledger.map = fail;
-  const result = capture({ state: { render: { openingCookLedger: ledger } } }, { events: ledger });
+  const result = capture({ state: { render: stageLoadSession({ 'census.cookLedger': ledger }) } }, { events: ledger });
   assert.equal(result.cookLedger[0].step, 'safe');
   assert.equal(result.cookLedger[1].step, null);
   assert.equal(result.events.length, 2);

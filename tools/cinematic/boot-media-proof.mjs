@@ -193,8 +193,8 @@ try {
     const { state, progress } = __bootMediaProof;
     const { render } = state;
     if (!progress.snapshot().complete || !document.querySelector('video').paused
-        || document.querySelector('#boot-overlay').style.display !== 'none' || render.flightVeilHoldsSim
-        || !Number.isFinite(render.firstPlayableFrameAt)) return false;
+        || document.querySelector('#boot-overlay').style.display !== 'none' || render.loadSession?.veil?.holdsSim
+        || !Number.isFinite(render.loadSession?.paint?.firstPlayableFrameAt)) return false;
     return { frame: render.renderer.info.render.frame, submitted: render.worldSubmittedFrames };
   }, null, { timeout: 6000 });
   const handoffFrames = await handoff.jsonValue();

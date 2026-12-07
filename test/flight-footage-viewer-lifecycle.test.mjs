@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -19,7 +20,7 @@ function setupRecorder() {
     mode: 'flight',
     paused: false,
     tick: 12,
-    render: { canvas: { width: 640, height: 360 }, firstPlayableFrameAt: 0 },
+    render: stageLoadSession({ canvas: { width: 640, height: 360 }, 'paint.firstPlayableFrameAt': 0 }),
     replay: { latestPoseSample: { tick: 12, poses: [], events: [] } },
   };
   Object.defineProperty(globalThis, 'document', {

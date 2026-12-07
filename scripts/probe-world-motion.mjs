@@ -100,7 +100,7 @@ try {
     const phase = await page.evaluate(() => {
       const sf = window.SF, s = sf?.state;
       return { mode: s?.mode, scale: s?.timeScale, mesh: !!s?.entities?.get(s.playerId)?.mesh,
-        held: s?.render?.flightVeilHoldsSim === true,
+        held: s?.render?.loadSession?.veil?.holdsSim === true,
         failed: /SAVE\/LOAD FAILED/.test(document.body.innerText),
         failures: sf?.eventTrace?.events?.slice(-30).map(e => ({ type: e.type || e.name || e.event,
           error: String(e.payload?.error?.message || e.payload?.error || e.payload?.message || '') })).filter(e => e.error) };

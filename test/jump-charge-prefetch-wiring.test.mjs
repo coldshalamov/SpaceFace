@@ -1,8 +1,10 @@
 // The jump machine's triggers drive the sector loader's lease table: the real wiring function the
 // renderer installs, a stub bus, and the real bank with a fake residency and fake file loader.
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSectorArchetypeBank, wireSectorLoaderTriggers } from '../src/render/sectorArchetypeBank.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 const CERES = 'sector_ceres_belt';
 const TETHYS = 'sector_tethys_junction';
@@ -12,7 +14,7 @@ function rig() {
   const handlers = new Map();
   const onBus = (name, fn) => { handlers.set(name, fn); };
   const emit = (name, payload) => handlers.get(name)?.(payload);
-  const state = { world: { currentSectorId: HELIOS }, render: { sectorShellAdmission: false } };
+  const state = { world: { currentSectorId: HELIOS }, render: stageLoadSession({ 'holds.sectorShellAdmission': false }) };
   const bank = createSectorArchetypeBank({
     residency: { pinSectorResidency: () => true, unpinSectorResidency: () => true, releaseOwner: () => {} },
     stackFor: ({ sectorId, mode }) => (mode === 'adventure' && sectorId
@@ -47,7 +49,7 @@ test('jump:start joins the charge lease and never arms the shell veil', () => {
   emit('jump:chargeStart', { targetSectorId: CERES });
   emit('jump:start', { to: CERES });
   assert.equal(bank.leaseTable().charge, CERES);
-  assert.equal(state.render.sectorShellAdmission, false, 'the veil freezes the tunnel; it is armed only at sector:enter');
+  assert.equal(getLoadSession(state.render).holds.sectorShellAdmission, false, 'the veil freezes the tunnel; it is armed only at sector:enter');
   emit('jump:start', {});
   assert.equal(bank.leaseTable().charge, CERES, 'no target joins the existing charge lease');
 });

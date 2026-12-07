@@ -6,6 +6,7 @@ import { economy } from '../src/systems/economy.js';
 import { cargo, addCargo } from '../src/systems/cargo.js';
 import { stationServices } from '../src/systems/stationServices.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 const STATION = 'station_helios';
 const IRON = 'cmdty_ore_iron';
@@ -187,7 +188,7 @@ test('SFQ-B115: frozen maps, pause surfaces, and arrival cooks do not dispatch w
     h.law._reconcileJobResponses = () => { reconciliations++; };
     for (const surface of ['map', 'pause', 'arrival']) {
       h.state.ui.screenStack = surface === 'arrival' ? [] : [surface];
-      h.state.render.sectorShellAdmission = surface === 'arrival';
+      getLoadSession(h.state.render).holds.sectorShellAdmission = surface === 'arrival';
       h.law.update(10, h.state);
       assert.equal(reconciliations, 0, `${surface} cannot dispatch responders behind the frozen picture`);
       assert.equal(h.state.lawSecurity.fineOffer.status, 'working');

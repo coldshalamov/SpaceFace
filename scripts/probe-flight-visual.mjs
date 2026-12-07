@@ -350,11 +350,11 @@ async function getOpeningAdmissionDiagnostics(page, issues) {
     });
     return { available: true, observedAt: performance.now(), mode: state.mode,
       tick: finite(state.tick), simTime: finite(state.simTime), warnings,
-      firstPlayableFrameAt: finite(render.firstPlayableFrameAt),
-      flightVeilHoldsSim: render.flightVeilHoldsSim === true,
-      firstPicturePhase: render.openingFirstPicturePhase ? {
-        stage: text(render.openingFirstPicturePhase.stage), outcome: text(render.openingFirstPicturePhase.outcome),
-        ms: finite(render.openingFirstPicturePhase.ms), budgetMs: finite(render.openingFirstPicturePhase.budgetMs),
+      firstPlayableFrameAt: finite(render.loadSession?.paint?.firstPlayableFrameAt),
+      flightVeilHoldsSim: render.loadSession?.veil?.holdsSim === true,
+      firstPicturePhase: render.loadSession?.picture?.phase ? {
+        stage: text(render.loadSession?.picture?.phase.stage), outcome: text(render.loadSession?.picture?.phase.outcome),
+        ms: finite(render.loadSession?.picture?.phase.ms), budgetMs: finite(render.loadSession?.picture?.phase.budgetMs),
       } : null,
       preSubmit: validation(render.loadSession?.picture.preSubmitValidation),
       final: validation(render.loadSession?.picture.validation),
@@ -377,7 +377,7 @@ async function getOpeningAdmissionDiagnostics(page, issues) {
           compiling: finite(queue.compiling), held: queue.held === true,
           jobs: (queue.jobs || []).slice(0, 8).map((job) => ({ key: text(job.key),
             lifecycle: text(job.lifecycle), status: text(job.status) })) } : null } : null,
-      compositionSteps: (render.openingCookLedger || [])
+      compositionSteps: (render.loadSession?.census?.cookLedger || [])
         .filter((row) => /^live\.openingComposition/.test(row.step || '')).slice(0, 4)
         .map((row) => ({ step: text(row.step), outcome: text(row.outcome), ms: finite(row.ms),
           reason: text(row.reason), pending: finite(row.pending), ids: text(row.ids), statuses: text(row.statuses) })),

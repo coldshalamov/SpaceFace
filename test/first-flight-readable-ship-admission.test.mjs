@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -16,7 +17,7 @@ test('first-flight hold admits a readable ship while leaving place and distant s
   globalThis.requestAnimationFrame = (callback) => scheduled.push(callback);
   globalThis.window = { SF: { state: {
     mode: 'flight',
-    render: { firstPlayableFrameAt: 1, sectorShellAdmission: false },
+    render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, 'holds.sectorShellAdmission': false }),
     playerId: 'player',
     entities: new Map([['player', { pos: { x: 0, z: 0 } }]]),
   } } };
@@ -77,7 +78,7 @@ test('a slow station cannot occupy the only slot for a first-flight ship contact
   globalThis.window = { SF: { state: {
     mode: 'flight', playerId: 'player',
     entities: new Map([['player', { pos: { x: 0, z: 0 } }]]),
-    render: { firstPlayableFrameAt: 1, sectorShellAdmission: false },
+    render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, 'holds.sectorShellAdmission': false }),
   } } };
   const scene = new THREE.Scene();
   let finishStation;
@@ -165,7 +166,7 @@ test('a non-ship job stalled in flight past the stall bound lets one queued ship
   globalThis.window = { SF: { state: {
     mode: 'flight', playerId: 'player',
     entities: new Map([['player', { pos: { x: 0, z: 0 } }]]),
-    render: { firstPlayableFrameAt: 1, sectorShellAdmission: false },
+    render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, 'holds.sectorShellAdmission': false }),
   } } };
   performance.now = () => fakeNow;
   const scene = new THREE.Scene();
@@ -255,7 +256,7 @@ test('first-flight hold admits readable authored contacts of every kind before t
   globalThis.requestAnimationFrame = (callback) => scheduled.push(callback);
   globalThis.window = { SF: { state: {
     mode: 'flight',
-    render: { firstPlayableFrameAt: 1, sectorShellAdmission: false },
+    render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, 'holds.sectorShellAdmission': false }),
     playerId: 'player',
     entities: new Map([['player', { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } }]]),
   } } };
@@ -323,7 +324,7 @@ test('first-flight hold admits the live authored FX POI on glass, not ambient or
   globalThis.requestAnimationFrame = (callback) => scheduled.push(callback);
   const live = { mode: 'flight', simTime: 10, playerId: 1,
     world: { currentSectorId: 'sector_charon_expanse' },
-    render: { firstPlayableFrameAt: 1, sectorShellAdmission: false },
+    render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, 'holds.sectorShellAdmission': false }),
     camera: { liveZoom: 144 }, entities: new Map([[1, { pos: { x: 0, z: 0 } }]]) };
   globalThis.window = { SF: { state: live } };
   const scene = new THREE.Scene();
@@ -409,8 +410,8 @@ for (const gate of ['loading', 'shell', 'gpu']) {
     globalThis.window = { SF: { state: {
       mode: gate === 'loading' ? 'loading' : 'flight', playerId: 1,
       entities: new Map([[542, entity], [1, { pos: { x: 0, z: 0 } }]]),
-      render: { firstPlayableFrameAt: 1, sectorShellAdmission: gate === 'shell',
-        liveSectorGpuAdmission: gate === 'gpu' },
+      render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, 'holds.sectorShellAdmission': gate === 'shell',
+        liveSectorGpuAdmission: gate === 'gpu' }),
     } } };
     let ran = false;
     let completion;

@@ -242,7 +242,7 @@ try {
   await page.waitForFunction(() => {
     const state = window.SF && window.SF.state;
     return state && state.mode === 'flight'
-      && Number.isFinite(state.render && state.render.firstPlayableFrameAt);
+      && Number.isFinite(state.render && state.render.loadSession?.paint?.firstPlayableFrameAt);
   }, null, { timeout: 600_000 });
   let pocket = null;
   if (ROUTE === 'ceres-refinery') {

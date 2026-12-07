@@ -12,6 +12,7 @@ import { SWARM_BROOD_FAMILIES } from '../src/data/swarmBrood.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { createSwarmFortifyEffects } from '../src/systems/swarmFortifyEffects.js';
 import { swarmArena } from '../src/systems/swarmArena.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function runState(sim, wave = 1) {
   sim.state.mode = 'flight';
@@ -19,7 +20,7 @@ function runState(sim, wave = 1) {
   sim.state.settings.gameplay.physicsBackend = 'custom';
   sim.state.ui.screenStack = [];
   sim.state.ui.docked = false;
-  sim.state.render.sectorShellAdmission = false;
+  getLoadSession(sim.state.render).holds.sectorShellAdmission = false;
   sim.state.run = {
     kind: 'survival', ruleset: 'swarm', phase: 'active', wave,
     seed: 8181, credits: 1000, score: 0,

@@ -24,7 +24,7 @@ try {
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 150000 });
   const t0 = Date.now();
   while (true) {
-    const ok = await page.evaluate(() => { const s = window.SF.state; return s.mode === 'flight' && Number.isFinite(s.render && s.render.firstPlayableFrameAt); });
+    const ok = await page.evaluate(() => { const s = window.SF.state; return s.mode === 'flight' && Number.isFinite(s.render && s.render.loadSession?.paint?.firstPlayableFrameAt); });
     if (ok) break;
     if (Date.now() - t0 > 560000) throw new Error('no flight');
     await new Promise((r) => setTimeout(r, 1000));

@@ -1,6 +1,7 @@
 // R27 / I18: a hard admission gate has no timer. It opens when its work finishes; a fatal gate
 // that fails ends the launch loudly (GATE_FAILED on the one startup-failure screen); a best-effort
 // title hand-over item that fails releases quietly. Nothing is ever lifted because a clock ran out.
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -103,10 +104,10 @@ test('the presenter turns a failed fatal gate into one GATE_FAILED startup failu
   const failures = [];
   bus.on('game:startFailed', (payload) => failures.push(payload));
   const info = { render: { frame: 10 } };
-  const render = {
-    renderer: { info }, admissionRunGeneration: 9, firstPlayableFrameAt: 10, worldSubmittedFrames: 0,
+  const render = stageLoadSession({
+    renderer: { info }, admissionRunGeneration: 9, 'paint.firstPlayableFrameAt': 10, worldSubmittedFrames: 0,
     pendingPipelineAdmissions: () => 0, pendingHardAdmissions: () => 0,
-  };
+  });
   R = render;
   const state = { mode: 'loading', render };
   const presenter = createLoadingPresenter({ document, bus, state });

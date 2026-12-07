@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
@@ -139,8 +140,8 @@ test('worker pad loss leaves explicit disable and existing flight holds alone', 
     try {
       if (reason === 'disabled') f.state.settings.controls.gamepad.enabled = false;
       if (reason === 'modal') f.state.ui.screenStack.push('settings');
-      if (reason === 'flight veil') f.state.render = { flightVeilHoldsSim: true };
-      if (reason === 'sector admission') f.state.render = { sectorShellAdmission: true };
+      if (reason === 'flight veil') f.state.render = stageLoadSession({ 'veil.holdsSim': true });
+      if (reason === 'sector admission') f.state.render = stageLoadSession({ 'holds.sectorShellAdmission': true });
       if (reason === 'context recovery') f.state.render = { contextRecovery: { pending: true } };
       if (reason !== 'disabled') f.unplug();
       f.tick();

@@ -93,7 +93,7 @@ const STATE_PROBE = `(() => {
     timeScale: state && state.timeScale,
     docked: state && state.ui && state.ui.docked,
     stack: state && state.ui && state.ui.screenStack,
-    admission: state && state.render && state.render.sectorShellAdmission,
+    admission: state && state.render && state.render.loadSession?.holds?.sectorShellAdmission,
   };
 })()`;
 

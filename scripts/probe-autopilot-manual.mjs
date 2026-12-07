@@ -41,7 +41,7 @@ try {
   await page.evaluate(() => { const a = window.SF.state.settings && window.SF.state.settings.accessibility; if (a) a.firstLightOffered = true; window.SF.bus.emit('game:new', { seed: 4242 }); });
   const t0 = Date.now();
   for (;;) {
-    const ok = await page.evaluate(() => { const s = window.SF.state; return s.mode === 'flight' && s.timeScale > 0 && Number.isFinite(s.render && s.render.firstPlayableFrameAt); }).catch(() => false);
+    const ok = await page.evaluate(() => { const s = window.SF.state; return s.mode === 'flight' && s.timeScale > 0 && Number.isFinite(s.render && s.render.loadSession?.paint?.firstPlayableFrameAt); }).catch(() => false);
     if (ok) break;
     await page.evaluate(PRESS_THROUGH_SCREENS).catch(() => {});
     if (Date.now() - t0 > 240000) throw new Error('no flight');

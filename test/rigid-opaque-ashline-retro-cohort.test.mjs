@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -158,7 +159,7 @@ function makeOwner(records, {
   }
   scene.updateMatrixWorld(true);
   const state = {
-    mode: 'flight', entities, render: { firstPlayableFrameAt: 1, compileObjectPipelines: compile, admissionRunGeneration: 1 },
+    mode: 'flight', entities, render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, compileObjectPipelines: compile, admissionRunGeneration: 1 }),
     world: { enterSerial: 1, currentSectorId: 'test' }, contextRestoreSeq: 0,
   };
   const owner = Object.assign(Object.create(renderSystem), {

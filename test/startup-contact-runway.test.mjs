@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -8,6 +9,7 @@ import {
   waitForOpeningGraphPublicationRelease,
 } from '../src/render/partsLibrary.js';
 import { FLIGHT_READY_ROLE } from '../src/render/flightReadySet.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 const RENDERER_SOURCE = readFileSync(
   new URL('../src/render/renderer.js', import.meta.url), 'utf8',
@@ -76,7 +78,7 @@ test('the runway gate is loading-only: post-picture flight contacts never re-blo
   );
   const flying = makeLoadingState([wreck], {
     mode: 'flight',
-    render: { firstPlayableFrameAt: 1000 },
+    render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1000 }),
   });
   const readiness = authoredCriticalVisualReadiness(flying);
   assert.equal(readiness.flightReadyBlockers.some((entry) => entry.metadata
@@ -150,16 +152,16 @@ function makePublicationFixture(entityPos) {
     entities: new Map([[1, player], [331, wreck]]),
     entityList: [player, wreck],
     camera: { zoom: 144 },
-    render: {
-      openingGraphPublicationFrozen: true,
-      waitForOpeningGraphPublicationRelease: () => gate.promise,
-      firstPlayableFrameAt: 1000,
+    render: stageLoadSession({
+      'holds.graphPublicationFrozen': true,
+      'holds.waitForGraphPublicationRelease': () => gate.promise,
+      'paint.firstPlayableFrameAt': 1000,
       activityFrame: null,
-    },
+    }),
     world: { currentSectorId: 'sector_helios_prime' },
   };
   gate.release = () => {
-    state.render.openingGraphPublicationFrozen = false;
+    getLoadSession(state.render).holds.graphPublicationFrozen = false;
     resolveGate();
   };
   return { state, wreck, gate };
@@ -228,7 +230,7 @@ test('the gate still owns ambiguous waits: no entity and pre-picture both park',
   await withSfState(state, async () => {
     const anonymous = waitForOpeningGraphPublicationRelease();
     assert.ok(anonymous instanceof Promise, 'no entity means the legacy parked wait');
-    state.render.firstPlayableFrameAt = undefined;
+    getLoadSession(state.render).paint.firstPlayableFrameAt = undefined;
     const prePicture = waitForOpeningGraphPublicationRelease({ entity: wreck });
     assert.ok(prePicture instanceof Promise,
       'before the first picture the gate batches publications exactly as before');

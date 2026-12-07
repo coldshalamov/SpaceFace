@@ -95,8 +95,8 @@ try {
     return !!(state && state.mode === 'flight'
       && window.__sfMissionHandoffLaunch?.started === true
       && player && player.alive && player.hull > 0
-      && render && render.flightVeilHoldsSim !== true
-      && Number.isFinite(render.firstPlayableFrameAt));
+      && render && render.loadSession?.veil?.holdsSim !== true
+      && Number.isFinite(render.loadSession?.paint?.firstPlayableFrameAt));
   }, null, { timeout: START_TIMEOUT_MS, polling: 250 }).catch(async (error) => {
     const detail = await page.evaluate(() => {
       const state = window.SF && window.SF.state;
@@ -153,11 +153,11 @@ try {
             stage: overlay.dataset.loadingStage || null,
             startupFailure: overlay.dataset.startupFailure || null };
         })(),
-        flightVeilHoldsSim: render && render.flightVeilHoldsSim,
-        firstPlayableFrameAt: render && render.firstPlayableFrameAt != null
-          ? render.firstPlayableFrameAt : null,
-        firstPicturePhase: render && render.openingFirstPicturePhase != null
-          ? render.openingFirstPicturePhase : null,
+        flightVeilHoldsSim: render && render.loadSession?.veil?.holdsSim,
+        firstPlayableFrameAt: render && render.loadSession?.paint?.firstPlayableFrameAt != null
+          ? render.loadSession?.paint?.firstPlayableFrameAt : null,
+        firstPicturePhase: render && render.loadSession?.picture?.phase != null
+          ? render.loadSession?.picture?.phase : null,
         readiness: render ? {
           openingFirstPictureReady: render.loadSession?.picture.ready ?? null,
           openingFirstPictureOwner: render.loadSession?.picture.owner ? {
@@ -167,8 +167,8 @@ try {
             context: render.loadSession?.picture.owner.context ?? null,
           } : null,
           liveSectorGpuAdmission: render.liveSectorGpuAdmission ?? null,
-          sectorShellAdmission: render.sectorShellAdmission ?? null,
-          sectorShellAdmissionSerial: render.sectorShellAdmissionSerial ?? null,
+          sectorShellAdmission: render.loadSession?.holds?.sectorShellAdmission ?? null,
+          sectorShellAdmissionSerial: render.loadSession?.holds?.sectorShellAdmissionSerial ?? null,
           openingFirstPresentAdmission: render.openingFirstPresentAdmission ?? null,
           worldSubmittedFrames: render.worldSubmittedFrames ?? null,
           presentCount: render.presentCount ?? null,

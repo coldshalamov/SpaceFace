@@ -4,6 +4,7 @@
 // (the once-per-session latch must not be spent on a toast nobody can see), never count a paused,
 // docked or screen-covered sim, and accepting must go through the same settings path the
 // Settings screen uses. The receipt goes through the presentation-only route, never the bus.
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -36,13 +37,13 @@ function feed(watch, seconds, dtMs, eligible = true) {
 function liveState(overrides = {}) {
   const state = createGameState(1);
   state.mode = 'flight';
-  state.render = {
+  state.render = stageLoadSession({
     ...(state.render || {}),
-    firstPlayableFrameAt: 1000,
+    'paint.firstPlayableFrameAt': 1000,
     lastPresentDtMs: 16.7,
     gpu: { renderer: 'ANGLE (Intel, Intel(R) UHD Graphics 620)', vendor: 'Google Inc.', software: false, tier: 'integrated' },
     ...(overrides.render || {}),
-  };
+  });
   if (overrides.video) Object.assign(state.settings.video, overrides.video);
   if (overrides.mode) state.mode = overrides.mode;
   return state;
@@ -193,7 +194,7 @@ test('only live flight past the opening counts', () => {
     ['menu', liveState({ mode: 'menu' })],
     ['docked', liveState({ mode: 'docked' })],
     ['loading', liveState({ mode: 'loading' })],
-    ['no first playable frame', liveState({ render: { firstPlayableFrameAt: null } })],
+    ['no first playable frame', liveState({ render: { 'paint.firstPlayableFrameAt': null } })],
   ]) {
     const h = harness({ state });
     h.play(120, 60);

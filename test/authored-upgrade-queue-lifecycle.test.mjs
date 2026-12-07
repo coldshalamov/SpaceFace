@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -12,6 +13,7 @@ import {
   inspectAuthoredBoundaryRegistrations,
   waitForOpeningGraphPublicationRelease,
 } from '../src/render/partsLibrary.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 function deferred() {
   let resolve;
@@ -238,8 +240,8 @@ test('a station parked at opening publication cancels and releases its detached 
   const pump = framePump();
   const previousWindow = globalThis.window;
   const publication = deferred();
-  const render = { admissionRunGeneration: 1, openingGraphPublicationFrozen: true,
-    waitForOpeningGraphPublicationRelease: () => publication.promise };
+  const render = stageLoadSession({ admissionRunGeneration: 1, 'holds.graphPublicationFrozen': true,
+    'holds.waitForGraphPublicationRelease': () => publication.promise });
   globalThis.window = { SF: { state: { render, entities: new Map(), world: {}, camera: {} } } };
   const fixture = stationFixture((record) => Promise.resolve(record));
   try {
@@ -253,7 +255,7 @@ test('a station parked at opening publication cancels and releases its detached 
     await flush();
     assert.equal(inspectAuthoredBoundaryRegistrations(fixture.scene, fixture.boundary).preparedRoots, 0);
 
-    render.openingGraphPublicationFrozen = false;
+    getLoadSession(render).holds.graphPublicationFrozen = false;
     const freshCompletion = fixture.boundary.userData.requestAuthoredUpgrade(fixture.renderer, fixture.scene);
     pump.frame();
     assert.equal((await freshCompletion).result, true);
@@ -280,8 +282,8 @@ for (const visible of [true, false]) {
     const camera = new THREE.PerspectiveCamera(90, 16 / 9, 1, 14_000);
     camera.position.set(0, 144, -83);
     camera.lookAt(0, 0, 0);
-    const render = { scene, renderer, camera, admissionRunGeneration: 1, firstPlayableFrameAt: 1,
-      openingGraphPublicationFrozen: true, waitForOpeningGraphPublicationRelease: () => publication.promise };
+    const render = stageLoadSession({ scene, renderer, camera, admissionRunGeneration: 1, 'paint.firstPlayableFrameAt': 1,
+      'holds.graphPublicationFrozen': true, 'holds.waitForGraphPublicationRelease': () => publication.promise });
     const state = { mode: 'flight', playerId: player.id, entities: new Map([[player.id, player], [entity.id, entity]]),
       world: {}, camera: { zoom: 144 }, render };
     entity.mesh = boundary;
@@ -303,13 +305,13 @@ for (const visible of [true, false]) {
       }
       load.resolve();
       await flush();
-      assert.equal(render.openingGraphPublicationFrozen, true);
+      assert.equal(getLoadSession(render).holds.graphPublicationFrozen, true);
       assert.equal(boundary.userData.authoredAssetState, visible ? 'authored' : 'compiling-pipelines');
       if (visible) assert.equal((await completion).status, 'authored');
       else assert.equal(boundary.userData.authoredPreparePhase, 'awaiting-publication');
     } finally {
       load.resolve();
-      render.openingGraphPublicationFrozen = false;
+      getLoadSession(render).holds.graphPublicationFrozen = false;
       publication.resolve();
       cancelAuthoredUpgradeQueue(scene);
       await flush();
@@ -326,7 +328,7 @@ test('steady flight ranks current Everyday dressing ahead of its previous visibl
   const player = { id: 'pilot', type: 'ship', alive: true, pos: { x: 0, z: 0 } };
   const state = {
     mode: 'flight', playerId: player.id, entities: new Map([[player.id, player]]), world: {},
-    camera: { zoom: 144 }, render: { scene, renderer, firstPlayableFrameAt: 1 },
+    camera: { zoom: 144 }, render: stageLoadSession({ scene, renderer, 'paint.firstPlayableFrameAt': 1 }),
   };
   const unbind = bindAuthoredPartsRuntime(renderer, scene, () => state);
   const started = [];
@@ -374,8 +376,8 @@ test('first-flight glass admits one in-frame contact while prepared publication 
   const firstContact = deferred();
   const state = {
     mode: 'loading', entities: new Map(), world: {}, camera: { zoom: 144 },
-    render: { scene, renderer, openingGraphPublicationFrozen: true,
-      waitForOpeningGraphPublicationRelease: () => publication.promise },
+    render: stageLoadSession({ scene, renderer, 'holds.graphPublicationFrozen': true,
+      'holds.waitForGraphPublicationRelease': () => publication.promise }),
   };
   const unbind = bindAuthoredPartsRuntime(renderer, scene, () => state);
   const started = [];
@@ -411,7 +413,7 @@ test('first-flight glass admits one in-frame contact while prepared publication 
     state.mode = 'flight';
     state.playerId = 90;
     state.entities.set(90, { id: 90, type: 'ship', alive: true, isPlayer: true, pos: { x: 0, z: 0 } });
-    state.render.firstPlayableFrameAt = performance.now();
+    getLoadSession(state.render).paint.firstPlayableFrameAt = performance.now();
     const camera = new THREE.PerspectiveCamera(90, 16 / 9, 1, 14_000);
     camera.position.set(0, 144, -83);
     camera.lookAt(0, 0, 0);
@@ -436,7 +438,7 @@ test('first-flight glass admits one in-frame contact while prepared publication 
     await flush();
     assert.deepEqual(started, [1, 2, 3, 4, 6, 7], 'the next contact can still qualify before its mesh is mounted');
   } finally {
-    state.render.openingGraphPublicationFrozen = false;
+    getLoadSession(state.render).holds.graphPublicationFrozen = false;
     publication.resolve();
     activeGpu.resolve();
     firstContact.resolve();

@@ -88,7 +88,7 @@ try {
   });
   await page.waitForFunction(() => window.SF.state.mode === 'flight', null, { timeout: 240_000 });
   await page.waitForFunction(() => Number.isFinite(window.SF.state.render
-    && window.SF.state.render.firstPlayableFrameAt), null, { timeout: 180_000 });
+    && window.SF.state.render.loadSession?.paint?.firstPlayableFrameAt), null, { timeout: 180_000 });
   // Timed series: catch the arc lifetime + field state at each beat.
   const fieldSnaps = [];
   for (const [tag, waitMs] of [['t2', 2000], ['t6', 4000], ['t15', 9000], ['t30', 15000], ['t60', 30000]]) {

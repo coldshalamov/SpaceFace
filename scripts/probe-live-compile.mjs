@@ -86,7 +86,7 @@ try {
   }).catch(() => null);
   const t0 = Date.now();
   for (;;) {
-    const st = await page.evaluate(() => { const s = window.SF.state; const d = window.__THREE_GAME_DIAGNOSTICS__; return { flight: s.mode === 'flight' && Number.isFinite(s.render && s.render.firstPlayableFrameAt), mode: s.mode, calls: d && d.info ? d.info.calls : 0 }; }).catch(() => ({}));
+    const st = await page.evaluate(() => { const s = window.SF.state; const d = window.__THREE_GAME_DIAGNOSTICS__; return { flight: s.mode === 'flight' && Number.isFinite(s.render && s.render.loadSession?.paint?.firstPlayableFrameAt), mode: s.mode, calls: d && d.info ? d.info.calls : 0 }; }).catch(() => ({}));
     if (st.flight && st.calls > 0) break;
     await pressScreens();
     if (Date.now() - t0 > 400000) throw new Error(`no flight (mode ${st.mode})`);
@@ -125,7 +125,7 @@ try {
     };
     const loop = () => {
       const now = performance.now();
-      const live = S.mode === 'flight' && !S.paused && Number(S.timeScale) > 0 && S.render.flightVeilHoldsSim !== true;
+      const live = S.mode === 'flight' && !S.paused && Number(S.timeScale) > 0 && S.render.loadSession?.veil?.holdsSim !== true;
       if (live && !L.live) L.liveSince = now;
       if (L.last && live && L.live && now - L.liveSince > 1500 && now - L.last > 100 && L.gaps.length < 300) L.gaps.push({ at: Math.round(now), ms: Math.round(now - L.last) });
       L.live = live;

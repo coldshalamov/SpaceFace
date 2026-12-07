@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -75,8 +76,8 @@ test('save failure reaches diagnostic-only catch, while original console gate st
 test('actual snapshot calls getReport once and preserves zero/false telemetry', () => {
   let calls = 0;
   const previous = globalThis.window;
-  globalThis.window = { SF: { state: { render: { presentCount: 3, dynResScale: 1,
-    softwareRenderer: false, firstPlayableFrameAt: 0, gpu: { software: false } } } },
+  globalThis.window = { SF: { state: { render: stageLoadSession({ presentCount: 3, dynResScale: 1,
+    softwareRenderer: false, 'paint.firstPlayableFrameAt': 0, gpu: { software: false } }) } },
     __THREE_GAME_DIAGNOSTICS__: { getReport() { calls++; return { post: { effectiveSceneScale: 1,
       bloom: { contentWidth: 1280, contentHeight: 720, contentScale: 1, casSharpenActive: false, grain: 0 } } }; } } };
   try {

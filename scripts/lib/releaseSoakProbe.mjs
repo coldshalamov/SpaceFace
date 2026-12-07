@@ -1618,7 +1618,7 @@ export function readFailureRuntimeSnapshot() {
   const state = window.SF?.state || null;
   const render = state?.render || null;
   const overlay = document.getElementById('boot-overlay');
-  const admission = render?.requiredPackageAdmission || null;
+  const admission = render?.loadSession?.census?.requiredPackageAdmission || null;
   const owner = render?.lastGpuResidencyOwnerInactive || null;
   return {
     document: {
@@ -1648,11 +1648,11 @@ export function readFailureRuntimeSnapshot() {
         || render.renderer?.__sfTextureUploadFailure || null,
       bufferResizeDiagnosticPerformanceEligible: render.bufferResizeDiagnostic?.performanceEligible ?? null,
       firstPictureReady: render.loadSession?.picture.ready === true,
-      firstPicturePhase: render.openingFirstPicturePhase ? {
-        stage: render.openingFirstPicturePhase.stage || null,
-        outcome: render.openingFirstPicturePhase.outcome || null,
-        ms: Number.isFinite(Number(render.openingFirstPicturePhase.ms))
-          ? Number(render.openingFirstPicturePhase.ms) : null,
+      firstPicturePhase: render.loadSession?.picture?.phase ? {
+        stage: render.loadSession?.picture?.phase.stage || null,
+        outcome: render.loadSession?.picture?.phase.outcome || null,
+        ms: Number.isFinite(Number(render.loadSession?.picture?.phase.ms))
+          ? Number(render.loadSession?.picture?.phase.ms) : null,
       } : null,
       firstPictureOwner: render.loadSession?.picture.owner ? {
         generation: render.loadSession?.picture.owner.generation ?? null,
@@ -1673,8 +1673,8 @@ export function readFailureRuntimeSnapshot() {
         subjectName: owner.subjectName || null,
         owner: owner.owner || null,
       } : null,
-      cookLedgerTail: Array.isArray(render.openingCookLedger)
-        ? render.openingCookLedger.slice(-12).map((row) => ({
+      cookLedgerTail: Array.isArray(render.loadSession?.census?.cookLedger)
+        ? render.loadSession?.census?.cookLedger.slice(-12).map((row) => ({
           step: row?.step || null,
           outcome: row?.outcome || null,
           ms: Number.isFinite(Number(row?.ms)) ? Number(row.ms) : null,
@@ -2708,7 +2708,7 @@ export async function waitForSoakLoadLanding(page, { timeoutMs = 210_000, graceM
   }
   if (landed === 'menu') {
     const detail = await page.evaluate(() => ({
-      phase: window.SF?.state?.render?.openingFirstPicturePhase?.stage || null,
+      phase: window.SF?.state?.render?.loadSession?.picture?.phase?.stage || null,
       plan: window.SF?.state?.render?.openingFirstPicturePlanFailure || null,
       message: (document.querySelector('[data-startup-stage]')?.textContent || '').trim().slice(0, 500),
     })).catch(() => null);
@@ -5096,7 +5096,7 @@ async function sampleRafWindow(page, {
     async function awaitPipelinePrerequisites(timeoutMs) {
       const candidates = [
         ['authoredPartLibraryReady', state?.render?.authoredPartLibraryReady],
-        ['pipelinePrecompileReady', state?.render?.pipelinePrecompileReady],
+        ['pipelinePrecompileReady', state?.render?.loadSession?.promises?.pipelinePrecompile],
         ['backgroundPipelinePrecompileReady', state?.render?.backgroundPipelinePrecompileReady],
         ['exactPipelineWarmupReady', state?.render?.loadSession?.promises.exactPipelineWarmup],
       ].filter(([, promise]) => promise && typeof promise.then === 'function');

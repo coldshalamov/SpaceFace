@@ -508,7 +508,7 @@ try {
     await page.waitForTimeout(500);
   }
   await page.waitForFunction(() => window.SF.state.mode === 'flight'
-    && window.SF.state.render && Number.isFinite(window.SF.state.render.firstPlayableFrameAt),
+    && window.SF.state.render && Number.isFinite(window.SF.state.render.loadSession?.paint?.firstPlayableFrameAt),
     null, { timeout: 180_000 });
 
   const install = await page.evaluate(installAuthoredAppearProbe);

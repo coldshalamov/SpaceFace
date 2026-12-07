@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -23,8 +24,8 @@ test('loading waitForCurrentRenderPipelines drains optional post-opening pipelin
   const timeline = [];
   const state = {
     mode: 'loading',
-    render: {
-      pipelinePrecompileReady: Promise.resolve(),
+    render: stageLoadSession({
+      'promises.pipelinePrecompile': Promise.resolve(),
       captureOpeningSubmissionPlan: () => {
         timeline.push('exact:capture');
         return { complete: true, firstPlayablePipelineSet: { complete: true } };
@@ -36,7 +37,7 @@ test('loading waitForCurrentRenderPipelines drains optional post-opening pipelin
         timeline.push('post-opening');
         return { skipped: false };
       },
-    },
+    }),
   };
 
   assert.equal(await waitForCurrentRenderPipelines(state), true);
@@ -106,14 +107,14 @@ test('flight mode refuses a live-scene cook so dummy mid-flight prewarm stays de
 test('post-opening drain is optional so existing loading mocks without it still pass', async () => {
   const state = {
     mode: 'loading',
-    render: {
-      pipelinePrecompileReady: Promise.resolve(),
+    render: stageLoadSession({
+      'promises.pipelinePrecompile': Promise.resolve(),
       captureOpeningSubmissionPlan: () => ({
         complete: true,
         firstPlayablePipelineSet: { complete: true },
       }),
       drainOpeningSubmissionPlan: async () => {},
-    },
+    }),
   };
   assert.equal(await waitForCurrentRenderPipelines(state), true);
 });
@@ -285,8 +286,8 @@ test('pipeline warmup does not whole-scene 1x1 when prepareLiveSectorBeforeFligh
   const cooked = [];
   const state = {
     mode: 'loading',
-    render: {
-      pipelinePrecompileReady: Promise.resolve(),
+    render: stageLoadSession({
+      'promises.pipelinePrecompile': Promise.resolve(),
       captureOpeningSubmissionPlan: () => ({
         complete: true,
         firstPlayablePipelineSet: { complete: true },
@@ -297,7 +298,7 @@ test('pipeline warmup does not whole-scene 1x1 when prepareLiveSectorBeforeFligh
         cooked.push('warmup-whole-scene');
         return { skipped: false, liveScene: true };
       },
-    },
+    }),
   };
   assert.equal(await waitForCurrentRenderPipelines(state), true);
   assert.deepEqual(cooked, []);
@@ -327,9 +328,9 @@ test('same-sector F9 recook skips the opening GPU 1x1 and still cooks the live s
   const state = {
     mode: 'loading',
     world: { currentSectorId: 'sector_helios_prime' },
-    render: {
+    render: stageLoadSession({
       admissionRunGeneration: 4,
-      requiredPackageAdmission: {
+      'census.requiredPackageAdmission': {
         status: 'accepted',
         ready: true,
         packageId: 'ship_kestrel',
@@ -345,7 +346,7 @@ test('same-sector F9 recook skips the opening GPU 1x1 and still cooks the live s
         timeline.push('live-sector');
         return { skipped: false };
       },
-    },
+    }),
   };
   assert.equal(await waitForOpeningGpuResources(state), true);
   assert.deepEqual(timeline, ['live-sector']);

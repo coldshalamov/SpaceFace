@@ -463,7 +463,7 @@ function installArrivalWitness({ wave, placeId }) {
     const boot = document.getElementById('boot-overlay');
     if (document.getElementById('sf-world-hold') || (boot && !boot.classList.contains('hidden') && boot.style.display !== 'none')
         || render.contextRecovery?.pending === true
-        || render.sectorShellAdmission === true || render.flightVeilHoldsSim === true
+        || render.loadSession?.holds?.sectorShellAdmission === true || render.loadSession?.veil?.holdsSim === true
         || state.ui?.fulfillmentBlackoutActive === true) return result;
     result.covered = false;
     result.graph = Boolean(frame.graph);
@@ -620,7 +620,7 @@ async function inspectArrivalPng(buffer, expectedSize = null) {
 async function saveArrivalWitness(page, arm) {
   const evidence = await page.evaluate(() => ({
     result: window.__adaptiveArrivalWitness ?? null,
-    openingReserve: window.SF?.state?.render?.openingCookLedger?.filter(row => row.step?.includes('foundry')),
+    openingReserve: window.SF?.state?.render?.loadSession?.census?.cookLedger?.filter(row => row.step?.includes('foundry')),
   }));
   if (!evidence.result) return { status: 'unknown', reason: 'witness was not installed' };
   const { pictures, ...data } = evidence.result;
@@ -1084,7 +1084,7 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
         const state = window.SF.state;
         const overlay = document.getElementById('boot-overlay');
         return { active: state.mode === 'flight' && state.run?.phase === 'active' && state.run.wave === wave
-            && !state.render.flightVeilHoldsSim,
+            && !state.render.loadSession?.veil?.holdsSim,
           mode: state.mode, tick: state.tick, phase: state.run?.phase ?? null, wave: state.run?.wave ?? null,
           loadingStage: overlay?.dataset.loadingStage ?? null,
           failure: window.__readReferenceFightFailure() };
@@ -1290,7 +1290,7 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
           secondActive = await page.evaluate(({ wave }) => {
             const state = window.SF.state;
             return state.mode === 'flight' && state.run?.phase === 'active' && state.run.wave === wave
-              && !state.render.flightVeilHoldsSim;
+              && !state.render.loadSession?.veil?.holdsSim;
           }, { wave: tape.wave }).catch(() => false);
           if (secondActive) break;
           await page.evaluate(PRESS_THROUGH_SCREENS).catch(() => {});

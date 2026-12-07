@@ -153,7 +153,7 @@ try {
   await page.evaluate(() => window.SF.bus.emit('game:new', { name: 'Stream' }));
   const tNew = Date.now();
   while (true) {
-    const ok = await page.evaluate(() => { const s = window.SF.state; return s.mode === 'flight' && Number.isFinite(s.render && s.render.firstPlayableFrameAt); });
+    const ok = await page.evaluate(() => { const s = window.SF.state; return s.mode === 'flight' && Number.isFinite(s.render && s.render.loadSession?.paint?.firstPlayableFrameAt); });
     if (ok) break;
     if (Date.now() - tNew > 560000) throw new Error('no flight');
     await new Promise((r) => setTimeout(r, 1000));

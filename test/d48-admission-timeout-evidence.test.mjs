@@ -2,6 +2,7 @@
 // timeout diagnostic must retain the row's evidence contract — the in-flight prepare phase,
 // asset/root identity, renderer generation, elapsed wall time, and graphics-context state — so
 // a recurrence can be told apart from a native main-thread stall without a live reproduction.
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -22,12 +23,12 @@ test('D48: admission timeout stamps prepare phase, root identity, generation, el
   globalThis.window = { SF: { state: {
     mode: 'flight', playerId: 'player',
     entities: new Map([['player', { pos: { x: 0, z: 0 } }]]),
-    render: {
-      firstPlayableFrameAt: 1,
-      sectorShellAdmission: false,
+    render: stageLoadSession({
+      'paint.firstPlayableFrameAt': 1,
+      'holds.sectorShellAdmission': false,
       admissionRunGeneration: 7,
       contextLost: false,
-    },
+    }),
   } } };
   performance.now = () => fakeNow;
   const scene = new THREE.Scene();

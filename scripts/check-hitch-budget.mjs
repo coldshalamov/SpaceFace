@@ -307,7 +307,7 @@ async function waitForStressAssets(page) {
       ]);
     };
     const authoredPartLibrary = await promiseStatus(renderState.authoredPartLibraryReady);
-    const pipelinePrecompile = await promiseStatus(renderState.pipelinePrecompileReady);
+    const pipelinePrecompile = await promiseStatus(renderState.loadSession?.promises?.pipelinePrecompile);
     const backgroundPipelinePrecompile = await promiseStatus(renderState.backgroundPipelinePrecompileReady);
     const exactPipelineWarmup = await promiseStatus(renderState.loadSession?.promises.exactPipelineWarmup);
     if (!authoredPartLibrary.settled || !pipelinePrecompile.settled
@@ -357,7 +357,7 @@ async function waitForRenderWarmup(page) {
       ]);
     };
     const authoredPartLibrary = await wait(render && render.authoredPartLibraryReady, 'authoredPartLibraryReady');
-    const pipelinePrecompile = await wait(render && render.pipelinePrecompileReady, 'pipelinePrecompileReady');
+    const pipelinePrecompile = await wait(render && render.loadSession?.promises?.pipelinePrecompile, 'pipelinePrecompileReady');
     const backgroundPipelinePrecompile = await wait(
       render && render.backgroundPipelinePrecompileReady,
       'backgroundPipelinePrecompileReady',
@@ -430,7 +430,7 @@ async function warmStressPipelines(page) {
       }
     };
     await wait(render && render.authoredPartLibraryReady);
-    await wait(render && render.pipelinePrecompileReady);
+    await wait(render && render.loadSession?.promises?.pipelinePrecompile);
     await wait(render && render.backgroundPipelinePrecompileReady);
     await wait(render && render.loadSession?.promises.exactPipelineWarmup);
     if (render && typeof render.compileCurrentPipelines === 'function') {

@@ -7,10 +7,12 @@
 // loading veil), kept through pause, loading and new runs, and a new run only starts a new
 // capture session. It still records nothing outside flight and nothing inside the opening delay,
 // and it never does a bitmap readback: the frame goes to the codec as a VideoFrame.
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { installFlightFootage } from '../src/ui/screens/flightFootageCapture.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 
 class FakeWorker {
   static instances = [];
@@ -51,7 +53,7 @@ function installBrowser() {
   };
   const state = {
     mode: 'menu', paused: false, tick: 6,
-    render: { renderer: { domElement: source }, canvas: source, firstPlayableFrameAt: null },
+    render: stageLoadSession({ renderer: { domElement: source }, canvas: source, 'paint.firstPlayableFrameAt': null }),
     replay: { latestPoseSample: { tick: 6, poses: [], events: [] } },
   };
   Object.defineProperty(globalThis, 'document', { configurable: true, value: document });
@@ -106,7 +108,7 @@ test('the recorder is built at the title, kept through the veil, and records onl
     b.state.mode = 'loading'; b.at(1000); b.poll();
     assert.equal(b.hook(), hook, 'kept through the loading veil');
 
-    b.state.mode = 'flight'; b.state.render.firstPlayableFrameAt = 2000; b.at(2500); b.poll();
+    b.state.mode = 'flight'; getLoadSession(b.state.render).paint.firstPlayableFrameAt = 2000; b.at(2500); b.poll();
     assert.equal(b.hook(), hook, 'the lift does not rebuild it');
     hook(b.state.render.renderer.domElement);
     assert.equal(b.calls.frames, 0, 'nothing recorded inside the opening delay');
@@ -126,7 +128,7 @@ test('the recorder is built at the title, kept through the veil, and records onl
 test('pause and Again keep the recorder; a new run only starts a new capture session', async () => {
   const b = installBrowser();
   try {
-    b.state.mode = 'flight'; b.state.render.firstPlayableFrameAt = 0; b.at(0); b.poll();
+    b.state.mode = 'flight'; getLoadSession(b.state.render).paint.firstPlayableFrameAt = 0; b.at(0); b.poll();
     b.at(6000); b.poll();
     const hook = b.hook();
     assert.equal(typeof hook, 'function');
@@ -143,7 +145,7 @@ test('pause and Again keep the recorder; a new run only starts a new capture ses
     b.state.mode = 'loading'; b.poll();
     assert.equal(b.hook(), hook, 'Again keeps the recorder');
     assert.equal(b.footage.ring.frames.length, 0, 'the old run\'s clip ring is cleared');
-    b.state.mode = 'flight'; b.state.render.firstPlayableFrameAt = 9000; b.at(9500); b.poll();
+    b.state.mode = 'flight'; getLoadSession(b.state.render).paint.firstPlayableFrameAt = 9000; b.at(9500); b.poll();
     b.state.tick = 600; b.state.replay.latestPoseSample.tick = 600;
     hook(b.state.render.renderer.domElement);
     assert.equal(b.calls.frames, 0, 'the new run waits out its own opening delay');

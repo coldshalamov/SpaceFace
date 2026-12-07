@@ -1493,7 +1493,7 @@ async function waitForAuthoredAssetsSteady(cdp) {
         ]);
       };
       const authoredPartLibrary = await promiseStatus(renderState && renderState.authoredPartLibraryReady);
-      const pipelinePrecompile = await promiseStatus(renderState && renderState.pipelinePrecompileReady);
+      const pipelinePrecompile = await promiseStatus(renderState && renderState.loadSession?.promises?.pipelinePrecompile);
       let queue = { pending: 0, running: false };
       try {
         const partsLibrary = await import('./src/render/partsLibrary.js');

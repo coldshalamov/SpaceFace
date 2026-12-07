@@ -106,8 +106,8 @@ try {
     let previousKey;
     bus.on('game:loadingProgress', stage => {
       const render = state.render;
-      const phase = render?.openingFirstPicturePhase;
-      const step = render?.openingCookLedger?.at(-1);
+      const phase = render?.loadSession?.picture?.phase;
+      const step = render?.loadSession?.census?.cookLedger?.at(-1);
       const key = `${stage?.id}|${phase?.stage}|${phase?.outcome}|${step?.step}|${step?.outcome}`;
       if (key === previousKey) return;
       previousKey = key;
@@ -221,7 +221,7 @@ try {
       const recovery = window.SF?.state?.render?.contextRecovery;
       return recovery ? { generation: recovery.generation, losses: recovery.losses, pending: recovery.pending } : null;
     })(),
-    openingStage: window.SF?.state?.render?.openingCookLedger?.at(-1)?.step,
+    openingStage: window.SF?.state?.render?.loadSession?.census?.cookLedger?.at(-1)?.step,
     startup: document.body?.innerText?.trim().slice(0, 200),
   })), 3000).catch(() => null);
 } finally {

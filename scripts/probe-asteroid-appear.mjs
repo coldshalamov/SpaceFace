@@ -228,7 +228,7 @@ async function installAsteroidAppearProbe() {
   renderer.render = function sfAsteroidAppearColorPass(sceneArg, camera) {
     const state = SF.state;
     const r = state?.render;
-    if (probe.stop || activePass || state?.mode !== 'flight' || !Number.isFinite(r?.firstPlayableFrameAt)
+    if (probe.stop || activePass || state?.mode !== 'flight' || !Number.isFinite(r?.loadSession?.paint?.firstPlayableFrameAt)
         || !sceneArg || sceneArg !== render.scene || camera !== render.cam?.obj
         || renderer.__sfPresentedPass !== true || renderer.__sfExactTargetTouch
         || renderer.__sfGraphNormalPass === true || sceneArg.overrideMaterial) {
@@ -709,7 +709,7 @@ async function installAsteroidAppearProbe() {
         || pass.worldFrame !== r?.worldSubmittedFrames || pass.scene !== render.scene || render.renderer !== renderer
         || !state || state.mode !== 'flight'
         || !pass.camera?.projectionMatrix || !pass.camera.matrixWorldInverse
-        || !Number.isFinite(r.firstPlayableFrameAt)
+        || !Number.isFinite(r.loadSession?.paint?.firstPlayableFrameAt)
     ) return;
     const { camera, frame } = pass;
     const priorRescue = lastObservedRescue;
@@ -890,8 +890,8 @@ async function installAsteroidAppearProbe() {
             camera: camera.position.toArray(), projectionView: Array.from(projView.elements),
             noMeshFlag: item.entity?._noMesh === true,
             admission: {
-              firstPlayableFrameAt: r.firstPlayableFrameAt,
-              sectorShell: r.sectorShellAdmission === true,
+              firstPlayableFrameAt: r.loadSession?.paint?.firstPlayableFrameAt,
+              sectorShell: r.loadSession?.holds?.sectorShellAdmission === true,
               liveSectorGpu: r.liveSectorGpuAdmission === true,
               activityComplete: af?.complete === true,
             },
@@ -1212,7 +1212,7 @@ try {
   await page.waitForFunction(() => {
     const state = window.SF && window.SF.state;
     return state && state.mode === 'flight'
-      && Number.isFinite(state.render && state.render.firstPlayableFrameAt);
+      && Number.isFinite(state.render && state.render.loadSession?.paint?.firstPlayableFrameAt);
   }, null, { timeout: 600_000 });
 
   const routeIdentity = await page.evaluate(() => ({

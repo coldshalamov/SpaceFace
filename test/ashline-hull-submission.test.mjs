@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -80,7 +81,7 @@ async function fixture({ compile = () => ({ pipelines: {}, gpuResidency: {} }), 
   }
   const state = { mode: 'flight', playerId: 'elsewhere', contextRestoreSeq: 0, entities,
     world: { enterSerial: 1, currentSectorId: 'test' },
-    render: { firstPlayableFrameAt: 1, admissionRunGeneration: 1, compileObjectPipelines: compile } };
+    render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, admissionRunGeneration: 1, compileObjectPipelines: compile }) };
   const owner = Object.assign(Object.create(renderSystem), { state, scene, renderer: {},
     _meshes: meshes, _opaqueBatchSupported: true,
     _entityFrame: { shipAux: records.map(record => ({ mesh: record.root, visible: true, viewCulled: false })) } });

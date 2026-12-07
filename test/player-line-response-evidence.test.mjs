@@ -1,3 +1,4 @@
+import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { observePlayerLineResponse, readLineAimPoints } from '../scripts/lib/playerLineResponseEvidence.mjs';
@@ -30,12 +31,12 @@ function makeFlight() {
   const elements = new Map();
   const player = { id: 1, alive: true, occupantGeneration: 7 };
   const world = { currentSectorId: 'arena', enterSerial: 3, frameOrigin: { x: 200, z: -300 } };
-  const render = { firstPlayableFrameAt: 10, admissionRunGeneration: 4, worldSubmittedFrames: 20, camera: {},
+  const render = stageLoadSession({ 'paint.firstPlayableFrameAt': 10, admissionRunGeneration: 4, worldSubmittedFrames: 20, camera: {},
     getSubmittedLineMark() {
       return readyMark ? { submittedPicture: true, displayed: true, sourceId: 1, sourceGeneration: 7,
         selected: { status: 'ready', targetId: 22, occupantGeneration: 3 } } : null;
     },
-  };
+  });
   const state = { mode: 'flight', timeScale: 1, playerId: 1, player: {}, world, render,
     run: { retireToken: 10 }, entities: new Map([[player.id, player]]) };
   const frame = { sequence: 1 };
