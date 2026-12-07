@@ -25742,8 +25742,9 @@ export const render = {
   },
 
   /**
-   * Arm one prep's share of the round-stock hold. The owner token is what the simulation
-   * refcounts: replacing a pending same-wave prep arms a second share, and each prep may only
+   * Arm one prep's share of the between-round stock hold. The hold is the renderer's own record
+   * that a prep is building: it pauses ambient work and the residency poll, and the simulation
+   * never sees it. Replacing a pending same-wave prep arms a second share, and each prep may only
    * release its own. The wall timer releases a wedged prep's share with a cook-ledger diagnostic
    * so the residency poll resumes even while the hung admission is still outstanding.
    */
@@ -25766,7 +25767,6 @@ export const render = {
       timer: null,
     };
     holds.add(hold);
-    this._setFoundryWaveStockHold(wave, hold.retireToken, true, holdOwner);
     // The budget measures time the player actually waits at the wave intro — an armory dwell
     // is not a stall, and aborting stock for it would hand the round stand-ins it did not need.
     const phase = this._foundryRunPhase ?? this.state?.run?.phase;
@@ -25791,7 +25791,6 @@ export const render = {
       hold.timer = null;
     }
     this._foundryStockHolds?.delete(hold);
-    this._setFoundryWaveStockHold(hold.wave, hold.retireToken, false, hold.owner);
   },
 
   _expireFoundryWaveStockHold(hold) {
@@ -25825,18 +25824,6 @@ export const render = {
     for (const hold of [...(this._foundryStockHolds || [])]) {
       if (hold.wave === wave && hold.owner === owner) this._endFoundryWaveStockHold(hold);
     }
-  },
-
-  _setFoundryWaveStockHold(wave, retireToken, held, owner = null) {
-    const bus = this.bus;
-    if (!bus || typeof bus.emit !== 'function') return;
-    if (held && (!Number.isInteger(wave) || wave < 1)) return;
-    bus.emit('run:waveStockHold', {
-      wave,
-      retireToken: retireToken ?? null,
-      held: held === true,
-      holdOwner: Number.isInteger(owner) ? owner : null,
-    });
   },
 
   _reclaimDeadRunFoundryMeshes() {
