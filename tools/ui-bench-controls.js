@@ -76,7 +76,7 @@ function controlIdentityBase(element) {
   });
 }
 
-function controlLabel(element) {
+export function controlLabel(element) {
   return (element?.getAttribute?.('aria-label') || element?.innerText
     || element?.dataset?.action || element?.textContent || '')
     .trim().replace(/\s+/g, ' ').slice(0, 48);
@@ -135,12 +135,8 @@ export function measureControlReachability(doc, surface) {
         findings.push(`${prefix}: rect has no visible area`);
         continue;
       }
-      const visibility = visibleControlRect(doc, el, r, view);
-      const offscreenX = r.left < 0 || r.right > view.innerWidth;
-      const offscreenY = r.top < 0 || r.bottom > view.innerHeight;
-      const canScrollIntoView = visibility.clippedByScrollableAncestor && !visibility.blockedByClip
-        && (!offscreenX || visibility.scrollableX) && (!offscreenY || visibility.scrollableY);
-      if (!canScrollIntoView && (r.left < 0 || r.top < 0 || r.right > view.innerWidth || r.bottom > view.innerHeight)) {
+      const { visibility, canScrollIntoView, outside } = frameVerdict(doc, el, r, view);
+      if (outside) {
         findings.push(`${prefix}: rect is not fully inside the viewport (${Math.round(r.left)},${Math.round(r.top)}–${Math.round(r.right)},${Math.round(r.bottom)})`);
       }
       // Test a point the user can currently see. A center outside a scrollport is not a pointer
@@ -160,6 +156,16 @@ export function measureControlReachability(doc, surface) {
       }
   }
   return findings;
+}
+
+/** Is the rect outside the viewport with no scroll ancestor able to bring it in? One rule for the reachability and focus walks. */
+function frameVerdict(doc, el, r, view) {
+  const visibility = visibleControlRect(doc, el, r, view);
+  const offscreenX = r.left < 0 || r.right > view.innerWidth;
+  const offscreenY = r.top < 0 || r.bottom > view.innerHeight;
+  const canScrollIntoView = visibility.clippedByScrollableAncestor && !visibility.blockedByClip
+    && (!offscreenX || visibility.scrollableX) && (!offscreenY || visibility.scrollableY);
+  return { visibility, canScrollIntoView, outside: !canScrollIntoView && (offscreenX || offscreenY) };
 }
 
 function coveringPresentation(doc) {
@@ -190,7 +196,7 @@ function queryFirst(doc, selector) {
   }
 }
 
-function activeModal(doc, view) {
+export function activeModal(doc, view) {
   let modals = [];
   // Prefer the browser's actual top-layer modal query (which distinguishes showModal() from a
   // merely open dialog). Fall back to the app's explicit aria-modal owners for custom dialogs.
@@ -201,11 +207,11 @@ function activeModal(doc, view) {
   return modals.filter(el => isVisibleElement(el, view)).at(-1) || null;
 }
 
-function isScreenRoot(el) {
+export function isScreenRoot(el) {
   return !!(el.matches?.('.screen[data-screen], [data-screen][role="dialog"]'));
 }
 
-function isVisibleElement(el, view) {
+export function isVisibleElement(el, view) {
   if (!el || el.hidden) return false;
   for (let node = el; node && node.nodeType !== 9; node = node.parentElement || node.parentNode) {
     if (node.hidden) return false;
@@ -216,7 +222,7 @@ function isVisibleElement(el, view) {
   return !!rect && rect.width > 0 && rect.height > 0;
 }
 
-function visibleControlRect(doc, el, rect, view) {
+export function visibleControlRect(doc, el, rect, view) {
   const visible = { left: Math.max(0, rect.left), top: Math.max(0, rect.top),
     right: Math.min(view.innerWidth, rect.right), bottom: Math.min(view.innerHeight, rect.bottom) };
   const clipRegion = { left: 0, top: 0, right: view.innerWidth, bottom: view.innerHeight };
@@ -262,4 +268,362 @@ function visibleControlRect(doc, el, rect, view) {
     blockedByClip: (outsideClipX && !scrollableX) || (outsideClipY && !scrollableY) || blockedX || blockedY,
     scrollableX, scrollableY,
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The focus walk (scripts/ui-bench.mjs `--walk` / `--focus`). Pure judges first: they take plain data
+// so `node --test` runs them with no browser. `readFocus*` and the in-page helpers after them are the
+// only functions that read computed style; they hand plain data back to node.
+// ---------------------------------------------------------------------------------------------
+
+/** Screens the bench cannot open from their opener (the bench page has no input router). Back is Escape, then the screen's own Back or Close control. */
+export const BENCH_OPENERS = { settings: 'pause' };
+
+export const FOCUS_LIMIT_DESKTOP = 24;
+export const FOCUS_LIMIT_PHONE = 44;
+export const RING_MIN_CONTRAST = 3;
+
+/** rgb(), rgba(), color(srgb ...) and #hex to {r,g,b,a}; `transparent` and anything else to null. */
+export function parseCssColor(text) {
+  const t = String(text ?? '').trim().toLowerCase();
+  if (!t || t === 'transparent') return null;
+  let m = /^#([0-9a-f]{3,8})$/.exec(t);
+  if (m) {
+    let h = m[1];
+    if (h.length === 3 || h.length === 4) h = [...h].map(c => c + c).join('');
+    if (h.length !== 6 && h.length !== 8) return null;
+    return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16),
+      a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1 };
+  }
+  m = /^rgba?\(([^)]+)\)$/.exec(t);
+  if (m) {
+    const parts = m[1].split(/[\s,/]+/).filter(Boolean).map(v => (v.endsWith('%') ? Number.parseFloat(v) / 100 : Number(v)));
+    if (parts.length < 3 || parts.slice(0, 3).some(v => !Number.isFinite(v))) return null;
+    const channel = (v, raw) => Math.max(0, Math.min(255, /%$/.test(raw) ? v * 255 : v));
+    const raws = m[1].split(/[\s,/]+/).filter(Boolean);
+    return { r: channel(parts[0], raws[0]), g: channel(parts[1], raws[1]), b: channel(parts[2], raws[2]),
+      a: parts.length > 3 && Number.isFinite(parts[3]) ? Math.max(0, Math.min(1, parts[3])) : 1 };
+  }
+  m = /^color\(srgb\s+([^)]+)\)$/.exec(t);
+  if (m) {
+    const parts = m[1].split(/[\s/]+/).filter(Boolean).map(Number);
+    if (parts.length < 3 || parts.slice(0, 3).some(v => !Number.isFinite(v))) return null;
+    return { r: parts[0] * 255, g: parts[1] * 255, b: parts[2] * 255, a: parts.length > 3 && Number.isFinite(parts[3]) ? parts[3] : 1 };
+  }
+  return null;
+}
+
+function relativeLuminance({ r, g, b }) {
+  const lin = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/** WCAG contrast of `fg` over `bg` (fg's alpha is composited on bg; bg is taken as opaque). Null when a colour is missing or fg is fully transparent. */
+export function contrastRatio(fg, bg) {
+  if (!fg || !bg || !(fg.a > 0)) return null;
+  const a = fg.a ?? 1;
+  const top = { r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a) };
+  const l1 = relativeLuminance(top), l2 = relativeLuminance(bg);
+  const hi = Math.max(l1, l2), lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Split a computed box-shadow on its top-level commas. */
+function splitShadows(text) {
+  const out = []; let depth = 0, start = 0;
+  const s = String(text || '');
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '(') depth++;
+    else if (s[i] === ')') depth--;
+    else if (s[i] === ',' && depth === 0) { out.push(s.slice(start, i).trim()); start = i + 1; }
+  }
+  out.push(s.slice(start).trim());
+  return out.filter(Boolean);
+}
+
+function parseShadow(text) {
+  if (/\binset\b/.test(text)) return null;
+  const color = /(rgba?\([^)]*\)|color\([^)]*\)|#[0-9a-f]{3,8})/i.exec(text)?.[1] || '';
+  const nums = [...text.replace(color, '').matchAll(/(-?\d*\.?\d+)px/g)].map(m => Number(m[1]));
+  const [x = 0, y = 0, blur = 0, spread = 0] = nums;
+  return { color: parseCssColor(color), x, y, blur, spread };
+}
+
+/**
+ * What the player sees on focus, from the focused and the unfocused computed style of one control:
+ * `{kind: 'outline'|'shadow'|'fill'|'none', color, width, expand}`. `expand` is how far the ring reaches
+ * past the border box, which is where the screenshot band is read.
+ */
+export function classifyRing(focused, unfocused) {
+  const f = focused || {}, u = unfocused || null;
+  const outlineOn = f.outlineStyle && f.outlineStyle !== 'none' && f.outlineWidth > 0;
+  const outlineSame = u && u.outlineStyle === f.outlineStyle && u.outlineWidth === f.outlineWidth
+    && u.outlineColor === f.outlineColor && u.outlineOffset === f.outlineOffset;
+  if (outlineOn && !outlineSame) {
+    return { kind: 'outline', color: f.outlineStyle === 'auto' ? null : parseCssColor(f.outlineColor), auto: f.outlineStyle === 'auto',
+      width: f.outlineWidth, expand: (f.outlineOffset || 0) + f.outlineWidth };
+  }
+  if (f.boxShadow && f.boxShadow !== 'none' && f.boxShadow !== (u && u.boxShadow)) {
+    const before = new Set(splitShadows(u && u.boxShadow));
+    const fresh = splitShadows(f.boxShadow).filter(item => !before.has(item)).map(parseShadow).filter(item => item && item.color && item.color.a > 0);
+    fresh.sort((a, b) => (b.spread * 2 + b.blur) - (a.spread * 2 + a.blur));
+    const best = fresh[0];
+    if (best) {
+      const width = best.spread > 0 ? best.spread : best.blur / 2;
+      return { kind: 'shadow', color: best.color, width, expand: Math.max(0, best.spread + Math.max(Math.abs(best.x), Math.abs(best.y))) || width };
+    }
+  }
+  if (u && (u.borderColor !== f.borderColor || u.backgroundColor !== f.backgroundColor)) {
+    return { kind: 'fill', color: null, width: 0, expand: 0 };
+  }
+  return { kind: 'none', color: null, width: 0, expand: 0 };
+}
+
+/**
+ * Contrast of the ring against what the player sees: the 2 px band just outside the ring in the
+ * screenshot, ring colour composited on each pixel, the weakest tenth of the band. `image` is
+ * `{width, height, data}` (RGBA); `origin` is the page position of its top-left pixel; `outer` is the
+ * ring's outer rect `{left, top, right, bottom}` in page pixels.
+ */
+export function ringBandContrast(image, origin, outer, color, scale = 1) {
+  if (!image || !color) return null;
+  const x0 = Math.floor(outer.left) - 2, x1 = Math.ceil(outer.right) + 2, y0 = Math.floor(outer.top) - 2, y1 = Math.ceil(outer.bottom) + 2;
+  const ratios = [];
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const inside = x >= Math.floor(outer.left) && x < Math.ceil(outer.right) && y >= Math.floor(outer.top) && y < Math.ceil(outer.bottom);
+      if (inside) continue;
+      const px = Math.round((x - origin.x) * scale), py = Math.round((y - origin.y) * scale);
+      if (px < 0 || py < 0 || px >= image.width || py >= image.height) continue;
+      const i = (py * image.width + px) * 4;
+      const ratio = contrastRatio(color, { r: image.data[i], g: image.data[i + 1], b: image.data[i + 2], a: 1 });
+      if (ratio !== null) ratios.push(ratio);
+    }
+  }
+  if (!ratios.length) return null;
+  ratios.sort((a, b) => a - b);
+  return { ratio: ratios[Math.floor((ratios.length - 1) * 0.1)], samples: ratios.length };
+}
+
+export function focusLimit({ phone, viewport } = {}) {
+  return phone || (viewport && viewport.width < 700) ? FOCUS_LIMIT_PHONE : FOCUS_LIMIT_DESKTOP;
+}
+
+const trap = (kind, label, detail) => ({ kind, label, detail });
+
+/**
+ * One focused stop (plain data from readFocusStop plus the ring read) to its findings:
+ * `{traps, notes}`. Stop: `{label, tag, rect, hiddenBy, offFrame, hitParentMin, ring: {kind, auto}, ringContrast}`.
+ */
+export function judgeFocusStop(stop, { phone = false, viewport = null } = {}) {
+  const traps = [], notes = [], label = stop.label || '(unlabeled)';
+  if (stop.hiddenBy) { traps.push(trap('HIDDEN', label, `focus lands on something hidden (${stop.hiddenBy})`)); return { traps, notes }; }
+  const w = Math.round(stop.rect?.width || 0), h = Math.round(stop.rect?.height || 0);
+  if (!(stop.rect?.width > 0) || !(stop.rect?.height > 0)) { traps.push(trap('ZERO-SIZE', label, `focus lands on a ${w}x${h} box`)); return { traps, notes }; }
+  const at = viewport ? ` at ${viewport.width}x${viewport.height}` : '';
+  if (stop.offFrame) traps.push(trap('OFF-FRAME', label, `focus lands outside the screen${at} and nothing scrolls it in`));
+  const kind = stop.ring?.kind || 'none';
+  if (kind === 'none') traps.push(trap('NO RING', label, 'focused, no outline and no shadow change'));
+  else if (typeof stop.ringContrast === 'number') {
+    if (stop.ringContrast < RING_MIN_CONTRAST) traps.push(trap('NO RING', label, `ring ${stop.ringContrast.toFixed(1)}:1 against what is behind it, needs ${RING_MIN_CONTRAST}:1`));
+  } else if (kind === 'fill') notes.push(`ring on "${label}" is a fill change, not measured`);
+  else if (stop.ring?.auto) notes.push(`ring on "${label}" is the browser default, not measured`);
+  else notes.push(`ring on "${label}" not measured (no screenshot)`);
+  const limit = focusLimit({ phone, viewport });
+  const smallest = Math.min(w, h);
+  if (smallest < limit && !(stop.hitParentMin >= limit)) traps.push(trap('TOO SMALL', label, `${w}x${h}${at}, limit ${limit}`));
+  return { traps, notes };
+}
+
+/**
+ * Tab and Shift+Tab to findings. `forward` / `reverse`: `[{key, label}]` (reverse starts at the first stop);
+ * `closed`: the cycle came back to its first stop or left the page; `inventory`: `[{key, label, keyboardStop}]`;
+ * `arrowReached`: keys an arrow walk landed on.
+ */
+export function judgeTabOrder({ forward = [], reverse = [], closed = true, inventory = [], arrowReached = [] } = {}) {
+  const traps = [];
+  if (!closed) traps.push(trap('KEYBOARD-TRAP', forward[0]?.label || '', `Tab never came back to the first stop in ${forward.length} presses`));
+  const fwdKeys = forward.map(s => s.key), revKeys = reverse.map(s => s.key);
+  if (closed && forward.length) {
+    const setsDiffer = new Set(fwdKeys).size !== new Set(revKeys).size || fwdKeys.some(k => !revKeys.includes(k));
+    if (setsDiffer) traps.push(trap('KEYBOARD-TRAP', forward[0].label, 'Tab and Shift+Tab visit different controls'));
+    else {
+      const expected = [fwdKeys[0], ...fwdKeys.slice(1).reverse()];
+      if (expected.some((k, i) => k !== revKeys[i])) traps.push(trap('REVERSE ORDER', forward[0].label, 'Shift+Tab is not the exact reverse of Tab'));
+    }
+  }
+  const seen = new Set([...fwdKeys, ...arrowReached]);
+  for (const item of inventory) {
+    if (item.keyboardStop && !seen.has(item.key)) traps.push(trap('UNREACHABLE (tab)', item.label, `"${item.label}" is shown but no Tab or arrow reaches it`));
+  }
+  return traps;
+}
+
+/** The pad graph (`[{id, label, edges: {up, down, left, right}}]`, edge = id or null) to UNREACHABLE (pad) and DEAD END (pad). */
+export function judgePadGraph(nodes = []) {
+  const traps = [];
+  if (!nodes.length) return { traps, reached: 0, deadEnds: 0 };
+  const byId = new Map(nodes.map(n => [n.id, n]));
+  const reached = new Set([nodes[0].id]);
+  for (const queue = [nodes[0].id]; queue.length;) {
+    const node = byId.get(queue.shift());
+    for (const to of Object.values(node.edges || {})) {
+      if (to !== null && to !== undefined && byId.has(to) && !reached.has(to)) { reached.add(to); queue.push(to); }
+    }
+  }
+  let deadEnds = 0;
+  for (const node of nodes) {
+    if (!reached.has(node.id)) traps.push(trap('UNREACHABLE (pad)', node.label, `"${node.label}" is shown but no d-pad direction reaches it`));
+    const out = Object.values(node.edges || {}).some(to => to !== null && to !== undefined && to !== node.id);
+    if (nodes.length > 1 && !out) { deadEnds++; traps.push(trap('DEAD END (pad)', node.label, `"${node.label}" has no d-pad way out`)); }
+  }
+  return { traps, reached: reached.size, deadEnds };
+}
+
+/** Arrow moves `[{from, key, to, toState, hiddenBy}]` (toState 'body' | 'stop' | 'same') to LOST and HIDDEN. */
+export function judgeArrowMoves(moves = []) {
+  const traps = [];
+  for (const move of moves) {
+    if (move.toState === 'body') traps.push(trap('LOST', move.from, `${move.key} drops focus to the page`));
+    else if (move.hiddenBy) traps.push(trap('HIDDEN', move.from, `${move.key} lands on "${move.to}", which is hidden (${move.hiddenBy})`));
+  }
+  return traps;
+}
+
+/** The printed block. Strings are the contract: the lead reads the last line, then the TRAP lines. */
+export function formatFocusVerdict(report) {
+  const r = report, vp = r.viewport ? ` ${r.viewport.width}x${r.viewport.height}` : '';
+  const row = (name, text) => `    ${name.padEnd(9)}${text}`;
+  const list = (r.tab?.labels || []).join(' > ');
+  const lines = [`  FOCUS ${r.id}${vp}`];
+  lines.push(row('tab', `${String(r.tab?.labels?.length ?? 0)} stops   ${list}`.trimEnd()));
+  lines.push(row('reverse', `${r.reverse?.count ?? 0} stops   ${r.reverse?.matches ? 'matches' : 'does not match'}`));
+  lines.push(row('arrows', `${r.arrows?.moves ?? 0} moves  ${r.arrows?.lost ?? 0} lost`));
+  lines.push(row('pad', r.pad?.error ? `unavailable  ${r.pad.error}` : `${r.pad?.items ?? 0} items   ${r.pad?.reached ?? 0} reached  ${r.pad?.deadEnds ?? 0} dead ends`));
+  lines.push(row('accept', `${r.accept?.acted ?? 0} of ${r.accept?.tried ?? 0} act   back ${r.back || 'none (root screen)'}`));
+  const b = r.boxes || {};
+  lines.push(row('boxes', b.smallest
+    ? `smallest ${b.smallest.width}x${b.smallest.height} (${b.smallest.label})  limit ${b.limit}  phone-limit ${FOCUS_LIMIT_PHONE} ${b.limit === FOCUS_LIMIT_PHONE ? 'applied' : 'not applied'}`
+    : `no stops  limit ${b.limit}`));
+  const g = r.ring || {};
+  lines.push(row('ring', `${g.visible ?? 0} of ${g.total ?? 0} visible${g.weakest ? `  weakest ${g.weakest.ratio.toFixed(1)}:1 (${g.weakest.label})` : ''}${g.unmeasured ? `  ${g.unmeasured} unmeasured (${g.unmeasuredWhy || 'no screenshot'})` : ''}`));
+  for (const note of r.notes || []) lines.push(`    note  ${note}`);
+  for (const t of r.traps || []) lines.push(`    TRAP  ${t.kind.padEnd(19)}${t.detail.startsWith('"') || !t.label ? '' : `"${t.label}" `}${t.detail}`);
+  lines.push((r.traps || []).length ? `  FOCUS FAIL ${r.id}  ${r.traps.length} trap${r.traps.length === 1 ? '' : 's'}` : `  FOCUS ok  ${r.id}`);
+  return lines.join('\n');
+}
+
+// ---- in-page readers (browser only; they return plain data) ------------------------------------
+
+const FOCUS_ROOTS = ['#screens', '#hud', '#ui-root'];
+const FOCUS_SELECTOR = 'button, a, [role="tab"], [role="button"], input, select, summary, textarea, [data-action], [data-why], [tabindex]';
+
+/** Why the node is not on screen for a player: the same rule as isVisibleElement, with the cause named. Empty when shown. */
+export function hiddenReason(el, view) {
+  for (let node = el; node && node.nodeType !== 9; node = node.parentElement || node.parentNode) {
+    if (node.hidden) return 'hidden';
+    if (node.inert || node.getAttribute?.('inert') != null) return 'inert';
+    if (node.getAttribute?.('aria-hidden') === 'true') return 'aria-hidden';
+    const style = view.getComputedStyle(node);
+    if (style.display === 'none') return 'display:none';
+    if (/hidden|collapse/.test(style.visibility)) return `visibility:${style.visibility}`;
+    if (Number(style.opacity) === 0) return 'opacity:0';
+  }
+  return '';
+}
+
+/** Every control the bench would list, in document order, as elements (the focus walk's inventory). While a modal owns input, only its controls. */
+export function focusInventoryElements(doc) {
+  const view = doc.defaultView, seen = new Set(), found = [];
+  const modal = activeModal(doc, view);
+  const scoped = modal && !isScreenRoot(modal) ? modal : null;
+  for (const selector of FOCUS_ROOTS) {
+    const root = doc.querySelector(selector);
+    if (!root) continue;
+    for (const el of root.querySelectorAll(FOCUS_SELECTOR)) {
+      if (seen.has(el) || el.closest('#bench-bar, #bench-broken, #bench-intent, [inert]')) continue;
+      if (scoped && !scoped.contains(el)) continue;
+      if (!isVisibleElement(el, view)) continue;
+      seen.add(el); found.push(el);
+    }
+  }
+  return found;
+}
+
+function keyboardStopOf(el) {
+  if (el.matches?.(':disabled') || el.tabIndex < 0) return false;
+  if (el.tagName === 'INPUT' && el.type === 'radio') return false; // a radio group is one Tab stop and arrow stops by design
+  return true;
+}
+
+function stopLabel(el) {
+  const direct = controlLabel(el);
+  if (direct) return direct;
+  const labelled = el.labels?.[0]?.innerText || el.getAttribute?.('title') || el.getAttribute?.('name') || el.id || el.getAttribute?.('placeholder');
+  return String(labelled || el.tagName || '').trim().replace(/\s+/g, ' ').slice(0, 48).toLowerCase();
+}
+
+/** Plain inventory rows: `{key, label, keyboardStop}`; `key` is the index in document order, stable across reloads of one arrival. */
+export function readFocusInventory(doc) {
+  return focusInventoryElements(doc).map((el, key) => ({ key, label: stopLabel(el), keyboardStop: keyboardStopOf(el) }));
+}
+
+function numberPx(text) { const n = Number.parseFloat(text); return Number.isFinite(n) ? n : 0; }
+
+/** The computed pieces a focus ring is made of (outline, shadow, border and fill colour). */
+export function readFocusStyle(el, view) {
+  const s = view.getComputedStyle(el);
+  return { outlineStyle: s.outlineStyle, outlineWidth: numberPx(s.outlineWidth), outlineOffset: numberPx(s.outlineOffset),
+    outlineColor: s.outlineColor, boxShadow: s.boxShadow, borderColor: s.borderColor, backgroundColor: s.backgroundColor };
+}
+
+/** One control as plain data for judgeFocusStop (the only place a stop's computed style and rect are read). */
+export function readFocusStop(el, view = el.ownerDocument.defaultView) {
+  const doc = el.ownerDocument, r = el.getBoundingClientRect();
+  const rect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+  const hiddenBy = hiddenReason(el, view);
+  const offFrame = !hiddenBy && r.width > 0 && r.height > 0 ? frameVerdict(doc, el, r, view).outside : false;
+  const hit = el.parentElement?.closest?.('button, [role="button"], a[href]') || null;
+  const hr = hit ? hit.getBoundingClientRect() : null;
+  return { label: stopLabel(el), tag: String(el.tagName || '').toLowerCase(), role: el.getAttribute?.('role') || '',
+    rect, hiddenBy, offFrame, hitParentMin: hr ? Math.min(hr.width, hr.height) : null, style: readFocusStyle(el, view) };
+}
+
+/** Where the starting point of sequential focus navigation sits: before everything, nothing focused. */
+export function resetFocusStart(doc) {
+  const probe = doc.createElement('span');
+  probe.tabIndex = -1;
+  doc.body.prepend(probe);
+  probe.focus();
+  probe.remove();
+  doc.__sfFocusPrev = null;
+}
+
+function finishTransitions(doc) {
+  for (const a of doc.getAnimations?.() || []) {
+    if (a.constructor?.name === 'CSSTransition') { try { a.finish(); } catch { /* gone */ } }
+  }
+}
+
+/** What has focus now. `body` when nothing; else the stop, plus the unfocused style of the stop focus just left. */
+export function readActiveStop(doc) {
+  const view = doc.defaultView;
+  finishTransitions(doc);
+  const el = doc.activeElement, inventory = focusInventoryElements(doc);
+  const prev = doc.__sfFocusPrev && doc.__sfFocusPrev !== el && doc.__sfFocusPrev.isConnected ? doc.__sfFocusPrev : null;
+  const prevStyle = prev ? readFocusStyle(prev, view) : null;
+  const keyOf = (node) => { const i = inventory.indexOf(node); return i >= 0 ? i : `?${stopLabel(node)}`; };
+  const prevKey = prev ? keyOf(prev) : null;
+  if (!el || el === doc.body || el === doc.documentElement) { doc.__sfFocusPrev = null; return { state: 'body', prevKey, prevStyle }; }
+  doc.__sfFocusPrev = el;
+  return { state: 'stop', key: keyOf(el), stop: readFocusStop(el, view), prevKey, prevStyle };
+}
+
+/** Focus the inventory control with this key. False when it is not there or refuses focus. */
+export function focusInventoryKey(doc, key) {
+  const el = focusInventoryElements(doc)[key];
+  if (!el) return false;
+  el.focus({ preventScroll: true });
+  doc.__sfFocusPrev = el;
+  return doc.activeElement === el;
 }

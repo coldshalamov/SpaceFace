@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeDom } from './helpers/fake-dom.mjs';
+import { readFileSync } from 'node:fs';
 import {
   measureControlReachability, resolveBenchControl, snapshotBenchControls,
+  parseCssColor, contrastRatio, classifyRing, ringBandContrast, judgeFocusStop, judgeTabOrder, judgePadGraph,
+  judgeArrowMoves, formatFocusVerdict, readFocusStop, readFocusStyle, hiddenReason,
 } from '../tools/ui-bench-controls.js';
 
 function fixture() {
@@ -306,4 +309,164 @@ test('indistinguishable controls remain untried when a duplicate disappears on r
   assert.equal(resolveBenchControl([first, second], rows[0].identity), null);
   assert.equal(resolveBenchControl([second], rows[0].identity), null,
     'the remaining duplicate must not impersonate the missing original');
+});
+
+// ---- the focus walk's pure judges ------------------------------------------------------------------
+
+const rectOf = (width, height) => ({ left: 10, top: 10, right: 10 + width, bottom: 10 + height, width, height });
+const goodStop = (over = {}) => ({ label: 'Resume', tag: 'button', rect: rectOf(120, 40), hiddenBy: '', offFrame: false,
+  hitParentMin: null, ring: { kind: 'outline' }, ringContrast: 5, ...over });
+const kinds = (verdict) => verdict.traps.map(t => t.kind);
+
+test('parseCssColor and contrastRatio: exact black on white, identical colours, translucent ring, transparent rejected', () => {
+  const black = parseCssColor('rgb(0, 0, 0)'), white = parseCssColor('#fff');
+  assert.deepEqual(white, { r: 255, g: 255, b: 255, a: 1 });
+  assert.equal(Math.round(contrastRatio(black, white)), 21);
+  assert.equal(contrastRatio(white, white), 1);
+  assert.equal(parseCssColor('transparent'), null, 'transparent is not a colour a ring can be judged by');
+  assert.equal(contrastRatio(parseCssColor('rgba(0, 0, 0, 0)'), white), null, 'a fully transparent ring has no contrast');
+  const half = contrastRatio(parseCssColor('rgba(0, 0, 0, 0.5)'), white);
+  assert.ok(half > 3 && half < 5, `half black over white composites to mid grey, got ${half}`);
+  assert.deepEqual(parseCssColor('color(srgb 1 0 0 / 0.5)'), { r: 255, g: 0, b: 0, a: 0.5 });
+});
+
+test('judgeFocusStop: hidden, zero size, off frame, no ring, weak ring each fail; unmeasured rings are notes', () => {
+  assert.deepEqual(kinds(judgeFocusStop(goodStop({ hiddenBy: 'display:none' }))), ['HIDDEN']);
+  assert.deepEqual(kinds(judgeFocusStop(goodStop({ rect: rectOf(0, 20) }))), ['ZERO-SIZE']);
+  assert.deepEqual(kinds(judgeFocusStop(goodStop({ offFrame: true }), { viewport: { width: 960, height: 540 } })), ['OFF-FRAME']);
+  assert.deepEqual(kinds(judgeFocusStop(goodStop({ ring: { kind: 'none' }, ringContrast: null }))), ['NO RING']);
+  const weak = judgeFocusStop(goodStop({ ringContrast: 2.1 }));
+  assert.deepEqual(kinds(weak), ['NO RING']);
+  assert.match(weak.traps[0].detail, /2\.1:1/);
+  const unmeasured = judgeFocusStop(goodStop({ ringContrast: null }));
+  assert.deepEqual(unmeasured.traps, []);
+  assert.equal(unmeasured.notes.length, 1, 'a ring with no screenshot is a note, never a trap');
+  assert.deepEqual(judgeFocusStop(goodStop({ ring: { kind: 'fill' }, ringContrast: null })).traps, []);
+});
+
+test('judgeFocusStop: TOO SMALL at 23 px on desktop and 43 px on a phone; 24 and 44 pass; a big hit parent excuses a small glyph', () => {
+  const desk = { viewport: { width: 1920, height: 1080 } }, phone = { phone: true, viewport: { width: 390, height: 844 } };
+  assert.deepEqual(kinds(judgeFocusStop(goodStop({ rect: rectOf(80, 23) }), desk)), ['TOO SMALL']);
+  assert.deepEqual(judgeFocusStop(goodStop({ rect: rectOf(80, 24) }), desk).traps, []);
+  assert.deepEqual(kinds(judgeFocusStop(goodStop({ rect: rectOf(80, 43) }), phone)), ['TOO SMALL']);
+  assert.deepEqual(judgeFocusStop(goodStop({ rect: rectOf(80, 44) }), phone).traps, []);
+  assert.deepEqual(kinds(judgeFocusStop(goodStop({ rect: rectOf(30, 30) }), { viewport: { width: 600, height: 900 } })), ['TOO SMALL'],
+    'a viewport under 700 px wide takes the phone limit');
+  assert.deepEqual(judgeFocusStop(goodStop({ rect: rectOf(18, 18), hitParentMin: 48 }), phone).traps, []);
+});
+
+test('judgeTabOrder: a closed cycle passes; a cycle that never closes is a keyboard trap; reverse must be the exact reverse; unreached controls are named', () => {
+  const stops = ['A', 'B', 'C'].map((label, key) => ({ key, label }));
+  const rev = [stops[0], stops[2], stops[1]];
+  const inventory = [...stops.map(s => ({ ...s, keyboardStop: true })), { key: 3, label: 'Tab-less', keyboardStop: false }];
+  assert.deepEqual(judgeTabOrder({ forward: stops, reverse: rev, closed: true, inventory }), []);
+  assert.deepEqual(judgeTabOrder({ forward: stops, reverse: rev, closed: false, inventory }).map(t => t.kind), ['KEYBOARD-TRAP']);
+  assert.deepEqual(judgeTabOrder({ forward: stops, reverse: stops, closed: true, inventory }).map(t => t.kind), ['REVERSE ORDER']);
+  assert.deepEqual(judgeTabOrder({ forward: stops, reverse: [stops[0], stops[2]], closed: true, inventory }).map(t => t.kind), ['KEYBOARD-TRAP']);
+  const missing = [...inventory, { key: 4, label: 'Delete save', keyboardStop: true }];
+  const unreached = judgeTabOrder({ forward: stops, reverse: rev, closed: true, inventory: missing });
+  assert.deepEqual(unreached.map(t => t.kind), ['UNREACHABLE (tab)']);
+  assert.match(unreached[0].detail, /Delete save/);
+  assert.deepEqual(judgeTabOrder({ forward: stops, reverse: rev, closed: true, inventory: missing, arrowReached: [4] }), [],
+    'a roving sibling reached by an arrow from a visited stop is reached');
+});
+
+test('judgePadGraph: connected passes; an island is unreachable; an edgeless node among others is a dead end; one item is fine', () => {
+  const node = (id, edges = {}) => ({ id, label: `n${id}`, edges: { up: null, down: null, left: null, right: null, ...edges } });
+  const line = [node(0, { down: 1 }), node(1, { up: 0, down: 2 }), node(2, { up: 1, down: 3 }), node(3, { up: 2 })];
+  assert.deepEqual(judgePadGraph(line).traps, []);
+  assert.equal(judgePadGraph(line).reached, 4);
+  const island = judgePadGraph([node(0, { down: 1 }), node(1, { up: 0 }), node(2, { right: 3 }), node(3, { left: 2 })]);
+  assert.deepEqual(island.traps.map(t => t.kind), ['UNREACHABLE (pad)', 'UNREACHABLE (pad)']);
+  const dead = judgePadGraph([node(0, { down: 1 }), node(1, { up: 0 }), node(2)]);
+  assert.deepEqual(dead.traps.map(t => t.kind).sort(), ['DEAD END (pad)', 'UNREACHABLE (pad)']);
+  assert.equal(dead.deadEnds, 1);
+  assert.deepEqual(judgePadGraph([node(0)]).traps, [], 'a single-item screen is not a dead end');
+});
+
+test('judgeArrowMoves: focus dropped to the page is LOST, focus on a hidden node is HIDDEN, a button that stays put is fine', () => {
+  const moves = [
+    { from: 'A', key: 'ArrowRight', to: 'A', toState: 'same' },
+    { from: 'A', key: 'ArrowDown', to: 'B', toState: 'stop' },
+    { from: 'B', key: 'ArrowLeft', to: '', toState: 'body' },
+    { from: 'B', key: 'ArrowUp', to: 'Ghost', toState: 'stop', hiddenBy: 'opacity:0' },
+  ];
+  assert.deepEqual(judgeArrowMoves(moves).map(t => t.kind), ['LOST', 'HIDDEN']);
+});
+
+test('formatFocusVerdict prints the exact blocks the lead reads', () => {
+  const ok = { id: 'title', viewport: { width: 1920, height: 1080 },
+    tab: { labels: ['Continue', 'New Game', 'Swarm', 'Settings', 'Codex', 'Quit'] }, reverse: { count: 6, matches: true },
+    arrows: { moves: 24, lost: 0 }, pad: { items: 6, reached: 6, deadEnds: 0 }, accept: { tried: 6, acted: 6 },
+    back: 'none (root screen)', boxes: { smallest: { width: 38, height: 32, label: 'Quit' }, limit: 24 },
+    ring: { visible: 6, total: 6, weakest: { ratio: 4.1, label: 'New Game' }, unmeasured: 1, unmeasuredWhy: 'no screenshot' }, traps: [] };
+  assert.equal(formatFocusVerdict(ok), [
+    '  FOCUS title 1920x1080',
+    '    tab      6 stops   Continue > New Game > Swarm > Settings > Codex > Quit',
+    '    reverse  6 stops   matches',
+    '    arrows   24 moves  0 lost',
+    '    pad      6 items   6 reached  0 dead ends',
+    '    accept   6 of 6 act   back none (root screen)',
+    '    boxes    smallest 38x32 (Quit)  limit 24  phone-limit 44 not applied',
+    '    ring     6 of 6 visible  weakest 4.1:1 (New Game)  1 unmeasured (no screenshot)',
+    '  FOCUS ok  title',
+  ].join('\n'));
+  const failing = { ...ok, traps: [
+    { kind: 'UNREACHABLE (tab)', label: 'Delete save', detail: '"Delete save" is shown but no Tab or arrow reaches it' },
+    { kind: 'NO RING', label: 'Resume', detail: 'focused, no outline and no shadow change' },
+    { kind: 'TOO SMALL', label: 'Close', detail: '18x18 at 1920x1080, limit 24' },
+  ] };
+  const lines = formatFocusVerdict(failing).split('\n');
+  assert.deepEqual(lines.slice(-4), [
+    '    TRAP  UNREACHABLE (tab)  "Delete save" is shown but no Tab or arrow reaches it',
+    '    TRAP  NO RING            "Resume" focused, no outline and no shadow change',
+    '    TRAP  TOO SMALL          "Close" 18x18 at 1920x1080, limit 24',
+    '  FOCUS FAIL title  3 traps',
+  ], 'a failing screen prints one TRAP line per defect and ends on the verdict');
+});
+
+test('classifyRing and ringBandContrast read the ring the player sees', () => {
+  const none = { outlineStyle: 'none', outlineWidth: 0, outlineOffset: 0, outlineColor: 'rgb(0, 0, 0)', boxShadow: 'none', borderColor: 'rgb(1, 1, 1)', backgroundColor: 'rgb(2, 2, 2)' };
+  const outlined = { ...none, outlineStyle: 'solid', outlineWidth: 2, outlineOffset: 3, outlineColor: 'rgb(255, 200, 0)' };
+  const ring = classifyRing(outlined, none);
+  assert.equal(ring.kind, 'outline');
+  assert.equal(ring.expand, 5);
+  assert.equal(classifyRing(none, none).kind, 'none');
+  assert.equal(classifyRing(outlined, outlined).kind, 'none', 'an outline that is always on is not a focus indicator');
+  const shadowed = classifyRing({ ...none, boxShadow: 'rgb(255, 255, 255) 0px 0px 0px 3px, rgba(0, 0, 0, 0.5) 0px 0px 4px 0px' }, none);
+  assert.equal(shadowed.kind, 'shadow');
+  assert.equal(shadowed.width, 3);
+  assert.equal(classifyRing({ ...none, backgroundColor: 'rgb(9, 9, 9)' }, none).kind, 'fill');
+  // 8x8 image: a dark picture around a ring at x,y 2..5 -> white ring over black band is 21:1, over white band 1:1
+  const image = (value) => ({ width: 8, height: 8, data: Uint8ClampedArray.from({ length: 8 * 8 * 4 }, (_, i) => (i % 4 === 3 ? 255 : value)) });
+  const white = parseCssColor('rgb(255, 255, 255)');
+  const outer = { left: 2, top: 2, right: 6, bottom: 6 };
+  assert.equal(Math.round(ringBandContrast(image(0), { x: 0, y: 0 }, outer, white).ratio), 21);
+  assert.equal(ringBandContrast(image(255), { x: 0, y: 0 }, outer, white).ratio, 1);
+  assert.equal(ringBandContrast(null, { x: 0, y: 0 }, outer, white), null, 'no screenshot, no measurement');
+});
+
+test('readFocusStop reads outline, shadow, hidden chain and hit parent over a stubbed computed style', () => {
+  const styles = new Map();
+  const view = { innerWidth: 1000, innerHeight: 600, getComputedStyle: (node) => ({ display: 'block', visibility: 'visible', opacity: '1',
+    overflow: 'visible', outlineStyle: 'solid', outlineWidth: '2px', outlineOffset: '1px', outlineColor: 'rgb(255, 0, 0)',
+    boxShadow: 'none', borderColor: 'rgb(0, 0, 0)', backgroundColor: 'rgb(0, 0, 0)', ...(styles.get(node) || {}) }) };
+  const doc = { defaultView: view, activeElement: null };
+  const node = (extra = {}) => ({ nodeType: 1, ownerDocument: doc, hidden: false, parentElement: null, tagName: 'BUTTON', id: '',
+    dataset: {}, innerText: 'Close', textContent: 'Close', getAttribute: () => null, closest: () => null, ...extra });
+  const parent = node({ tagName: 'DIV', getBoundingClientRect: () => rectOf(200, 60) });
+  const el = node({ parentElement: parent, getBoundingClientRect: () => rectOf(18, 18),
+    parentElementClosest: null });
+  parent.closest = () => parent;
+  el.parentElement = Object.assign(parent, { closest: () => parent });
+  const stop = readFocusStop(el, view);
+  assert.equal(stop.label, 'Close');
+  assert.equal(stop.hitParentMin, 60);
+  assert.equal(stop.style.outlineWidth, 2);
+  assert.equal(stop.style.outlineOffset, 1);
+  assert.equal(stop.hiddenBy, '');
+  styles.set(parent, { opacity: '0' });
+  assert.equal(readFocusStop(el, view).hiddenBy, 'opacity:0', 'a hidden ancestor hides the stop');
+  assert.equal(hiddenReason(node({ hidden: true }), view), 'hidden');
+  assert.equal(readFocusStyle(el, view).outlineColor, 'rgb(255, 0, 0)');
 });
