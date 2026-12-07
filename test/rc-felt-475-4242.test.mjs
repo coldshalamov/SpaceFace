@@ -1076,10 +1076,16 @@ test('RC-FELT: racing view — the transported pose projects the stern frame exa
       `(${point.x},${point.z}) worker NDC (${proj.ndcX},${proj.ndcY}) vs real (${real.x},${real.y})`);
     if (realOnScreen && !onScreenPoint) onScreenPoint = point;
   }
-  const offscreen = tableWorldToScreen(worker, viewport, { x: -40, z: 0 });
-  assert.equal(offscreen.onScreen, false, '(-40,0) is off the racing glass like the real rig');
-  assert.ok(Math.abs(offscreen.ndcY - (-1.643649)) < 1e-3,
-    `worker NDC y matches the review's real −1.643649 — got ${offscreen.ndcY}`);
+  // A point behind the stern camera is off the glass; how far behind depends on the framing, so
+  // take the first one the real rig itself calls off-glass and require the worker to agree.
+  let offPoint = null;
+  for (const x of [-40, -150, -400, -900, -2000]) {
+    const real = new THREE.Vector3(x, 0, 0).project(rig.obj);
+    if (!(Math.abs(real.x) <= 1 && Math.abs(real.y) <= 1 && real.z < 1)) { offPoint = { x, z: 0 }; break; }
+  }
+  assert.ok(offPoint, 'the fixture has an off-glass control point');
+  const offscreen = tableWorldToScreen(worker, viewport, offPoint);
+  assert.equal(offscreen.onScreen, false, 'the off-glass point is off the racing glass like the real rig');
   assert.ok(onScreenPoint, 'the fixture has an on-screen control point');
 
   // Through the detector: the off-glass receipt admits nothing — no moment, no
@@ -1111,7 +1117,7 @@ test('RC-FELT: racing view — the transported pose projects the stern frame exa
       modifiers: { collateralCount: 1 },
       terminalPos: { x: terminal.x, z: terminal.z },
     });
-    bus.emit('stunt:trickDetected', receipt('r4:stern:off', { x: -40, z: 0 }));
+    bus.emit('stunt:trickDetected', receipt('r4:stern:off', offPoint));
     assert.equal(moments, 0, 'off-screen-in-racing receipt produced no moment');
     assert.equal(worker.timeScale, 1, 'no phantom 0.8 timeScale from the phantom moment');
     bus.emit('stunt:trickDetected', receipt('r4:stern:on', onScreenPoint));

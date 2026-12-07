@@ -1339,6 +1339,10 @@ function builtinDomainLeafViewFor(segs) {
   if (segs.length === 1 && ['massline2', 'fields', 'gyreSnare', 'travelLanes'].includes(segs[0])) {
     return { project: segs[0], hotPresentation: true };
   }
+  // massline2 is mirrored two levels deep (DOMAIN_EXPAND), so the one-root projection below never sees it:
+  // the solver read leaves carry their own bounded field list.
+  if (segs.length === 3 && segs[0] === 'massline2' && segs[1] === 'throw'
+    && (segs[2] === 'solution' || segs[2] === 'selfSolution')) return { project: 'lineSolution', hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'capitalBossEncounters') return { project: 'capitalBossPresentation' };
   if ((segs.length === 1 && segs[0] === 'world.lastShift')
       || (segs.length === 2 && segs[0] === 'world' && segs[1] === 'lastShift')) {
@@ -1630,6 +1634,7 @@ function projectDomainLeaf(rule, v, state) {
     return { throw: shown, cloak: selectPresentationFields(v.cloak, ['active','available','energy','radius','baseRadius']),
       bulletTime: selectPresentationFields(v.bulletTime, ['active','energy']) };
   }
+  if (rule?.project === 'lineSolution') return selectPresentationFields(v, LINE_SOLUTION_FIELDS);
   if (rule?.project === 'fields') {
     if (!v || typeof v !== 'object') return null;
     const deployed = {};

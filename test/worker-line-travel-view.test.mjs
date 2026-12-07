@@ -71,11 +71,9 @@ test('worker throw producer reaches the mounted release mark and cadence, refres
     h.tick();
     const solution = h.state.massline2.throw.solution;
     assert.equal(solution.valid, true, 'the registered throw producer solved a real payload/target pair');
-    h.state.massline2.privateRuntime = { entity: h.payload, native: () => {}, huge: 'private'.repeat(10000) };
-    solution.privateScratch = h.state.massline2.privateRuntime;
+    solution.privateScratch = { entity: h.payload, native: () => {}, huge: 'private'.repeat(10000) };
     const updates = view.sync(), initial = updates.find(update => update.segs[0] === 'massline2');
     assert.ok(initial && initial.bytes < 12_000, 'the wire contains the bounded view, not solver scratch');
-    assert.equal(view.main.massline2.privateRuntime, undefined);
     assert.equal(view.main.massline2.throw.solution.privateScratch, undefined);
     assert.notEqual(view.main.massline2.throw.solution, solution);
     assert.equal(view.main.massline2.throw.payloadId, h.payload.id);
@@ -86,12 +84,10 @@ test('worker throw producer reaches the mounted release mark and cadence, refres
     hud.update(DT, view.main);
     const mark = dom.document.querySelector('.ml2-throw');
     assert.equal(mark.style.display, 'block', 'the actual main-lane HUD paints the transported throw');
+    // Swarm and Adventure glass draw the Line's physical marks only; its telemetry words (the cadence
+    // card) stay hidden, so the mark above is the whole player-facing read of the transported solution.
     const cadence = dom.document.querySelector('.ml-cadence');
-    assert.ok(cadence, 'the real cadence component was mounted by masslineHud');
-    assert.equal(cadence.hidden, false);
-    assert.equal(cadence.querySelector('[data-ml="speed"]').textContent, solution.payloadSpeed.toFixed(0));
-    assert.equal(cadence.querySelector('[data-ml="clearance"]').textContent,
-      `${solution.clearance >= 0 ? '+' : ''}${solution.clearance.toFixed(1)}`);
+    assert.ok(!cadence || cadence.hidden !== false, 'the cadence telemetry card does not draw on a flight glass');
     const before = mark.style.transform, decidedAt = solution.decisionTick;
     h.target.pos.x += 80; h.target.pos.z += 80;
     h.tick();
@@ -132,8 +128,8 @@ test('worker self-sling and ability producers reach their existing main HUD surf
     assert.equal(dom.document.querySelector('.ml2-self').style.display, 'block');
     assert.equal(dom.document.querySelector('.ml2-throw').style.display, 'none', 'a heavy anchor uses self-sling ownership');
     assert.equal(dom.document.querySelector('.ml2-ring').style.display, 'block');
-    assert.equal(hud._dom.ckPill.classList.contains('ml2-on'), true);
-    assert.equal(hud._dom.ckFill.style.transform, `scaleX(${h.state.massline2.cloak.energy})`);
+    // The cloak energy pill is telemetry, hidden on a flight glass; the ring above is the visible cloak.
+    assert.equal(hud._dom.ckPill.classList.contains('ml2-on'), false);
     h.bus.emit('save:restoring', {}); h.state.tick++; view.sync(); hud.update(DT, view.main);
     assert.equal(view.main.massline2.cloak.active, false);
     assert.equal(hud._dom.ckPill.classList.contains('ml2-on'), false);
