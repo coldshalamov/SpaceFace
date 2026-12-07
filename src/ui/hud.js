@@ -109,9 +109,9 @@ import {
   objectiveVisible,
 } from './objectiveRecall.js';
 import { mountRadarKit } from './views/flightInstruments.js';
-import { computeLeadPipOverlay, leadSolution, primaryProjSpeed, hasBallisticWeapon } from '../ai/gunnery.js';
+import { computeLeadPipOverlay, primaryProjSpeed, hasBallisticWeapon } from '../ai/gunnery.js';
 import {
-  createTargetTruth, projectTargetTruth, lineLeadSolution, SELECTION_STATUS, TARGET_REASON,
+  createTargetTruth, projectTargetTruth, SELECTION_STATUS, TARGET_REASON,
 } from '../combat/targetTruth.js';
 import { classifyContact, contactMark, gunLineDenial, isSurrenderedContact } from '../combat/contactClassifier.js';
 import { confirm } from './confirm.js';
@@ -2970,15 +2970,22 @@ export function createHud(ctx, alerts) {
   const contactMarkScreen = { x: 0, y: 0, onScreen: false };
   const contactMarkEdgeWorld = { x: 0, y: 0, z: 0 };
   const contactMarkEdgeScreen = { x: 0, y: 0, onScreen: false };
-  // The pip's solver: the line's own constrained solve for the hull on the line, the free-flight
-  // lead for everything else. Created once; no per-frame allocation.
-  // The line's solve uses the speed the FIRE PATH uses for it (targetTruth.lineLeadSolution), not
-  // the pip's gun-only speed: in a mixed battery the two differ, and the pip must describe the
-  // angle the guns actually take.
-  const truthLeadSolution = (shooter, target, speed) => (
-    targetTruth.tetherTargetId != null && target && target.id === targetTruth.tetherTargetId
-      ? lineLeadSolution(state, shooter, target)
-      : leadSolution(shooter, target, speed));
+  // The pip reads the sim's one lead (`state.player.aimLead` = offset from the target, published every
+  // flight tick by combat/aimPoint.js): the same point the guns fire at. It is drawn on the target's
+  // presented hull plus (dx, dz), and hidden when the lead is not valid or belongs to another lock.
+  // The HUD solves no lead of its own. (frameView.js will swap the presented-position source later.)
+  const noLead = Object.freeze({ valid: false });
+  const simLead = { valid: true, x: 0, z: 0, angle: 0 };
+  const simLeadSolution = (shooter, target) => {
+    const rec = state.player && state.player.aimLead;
+    if (!rec || rec.valid !== true || !target || rec.targetId !== target.id || state.player.targetId !== target.id) return noLead;
+    const anchor = presentedEntityAnchor(target) || target.pos;
+    if (!anchor) return noLead;
+    simLead.x = anchor.x + rec.dx;
+    simLead.z = anchor.z + rec.dz;
+    simLead.angle = Math.atan2(simLead.z - shooter.pos.z, simLead.x - shooter.pos.x);
+    return simLead;
+  };
   // Shared hidden verdict: computeLeadPipOverlay is only called with a live target; the
   // no-target path below runs every frame and never mutates the verdict (visible/x/y reads).
   const leadPipHidden = Object.freeze({ visible: false });
@@ -4113,7 +4120,7 @@ export function createHud(ctx, alerts) {
     const pipOverlay = leadAnchor ? computeLeadPipOverlay(p, leadEnt, state, {
       worldToScreen: helpers.worldToScreen,
       isHostileToPlayer,
-      leadSolution: truthLeadSolution,
+      leadSolution: simLeadSolution,
       hasBallisticWeapon,
       primaryProjSpeed,
     }) : leadPipHidden;
