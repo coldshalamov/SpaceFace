@@ -3,8 +3,6 @@
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 export { runtimeAssetUrl };
 export const RUNTIME_WORKERS = Object.freeze([
-  Object.freeze({ id: 'digest', source: 'src/render/renderPackageDigestWorker.js',
-    output: 'workers/renderPackageDigestWorker.js', type: 'classic', format: 'iife' }),
   Object.freeze({ id: 'prepass', source: 'src/render/glbPrepassWorker.js',
     output: 'workers/glbPrepassWorker.js', type: 'module', format: 'esm' }),
   Object.freeze({ id: 'foundryLightBake', source: 'src/render/arenaSets/foundryLightBakeWorker.js',

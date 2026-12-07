@@ -1,12 +1,9 @@
 import {
   assertValidRenderPackage,
-  computeRenderPackageContentHash,
-  computeRenderPackageRuntimeHash,
   renderPackageContentIdentity,
   RENDER_PACKAGE_SEMANTIC_EXTRAS_KEY,
   RENDER_PACKAGE_SEMANTIC_EXTRAS_SCHEMA,
   stableJsonStringify,
-  stableJsonValue,
 } from '../contracts/renderPackage.js';
 import {
   createAssetResidencyRegistry,
@@ -16,7 +13,6 @@ import * as THREE from 'three';
 import { activeDecodeClass, regradeGltfCompile, regradeGltfParse, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget } from './decodeTaskBudget.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
 import { noteHitchTelemetryEvent } from '../core/hitchTelemetry.js';
-import { createRenderPackageDigester } from './renderPackageDigest.js';
 import { sharedGlbPrepasser } from './glbPrepass.js';
 import {
   createPackageDetachManifest,
@@ -35,8 +31,6 @@ const SHA256_RE = /^[a-f0-9]{64}$/;
 
 let defaultDecoderModules = null;
 
-const VERIFIED_METADATA_CACHE_MAX = 512;
-const VERIFIED_METADATA_CACHE_MAX_BYTES = 16 * 1024 * 1024;
 const VERIFIED_RESOURCE_CACHE_MAX = 128;
 const VERIFIED_RESOURCE_CACHE_MAX_BYTES = 8 * 1024 * 1024;
 
@@ -75,9 +69,6 @@ export function createRenderPackageLoader(options = {}) {
   const sourceFallback = typeof options.loadSourceFallback === 'function'
     ? options.loadSourceFallback
     : null;
-  const contentDigest = typeof options.contentDigest === 'function'
-    ? options.contentDigest
-    : null;
   const prepareDecoded = typeof options.prepareDecoded === 'function'
     ? options.prepareDecoded
     : null;
@@ -89,8 +80,6 @@ export function createRenderPackageLoader(options = {}) {
   const cache = new Map();
   let ownerSequence = 0;
   let disposed = false;
-  const verifiedMetadataCache = new Map();
-  let verifiedMetadataBytes = 0;
 
   // Admission ledger: each decode generation rides one async-admission token. An evicted or
   // superseded generation's token aborts so a late decode fails its assertActive instead of
@@ -205,77 +194,27 @@ export function createRenderPackageLoader(options = {}) {
     requestAdmission.assertActive();
     if (disposed) throw new Error('Render package loader has been disposed.');
     assertValidRenderPackage(metadataValue);
+    const metadata = deepFreeze(metadataValue);
     const expectedHash = normalizeExpectedContentHash(expectedContentHash);
     const expectedRuntime = normalizeExpectedRuntimeHash(expectedRuntimeHash);
-    // Re-loads of an already verified package (same URL, same declared and expected trust anchors)
-    // reuse the verified canonical metadata instead of re-canonicalizing and re-hashing the whole
-    // table on the main thread — that work recurred on every in-flight admission (perf: steady
-    // flight paid ~0.35 s/45 s in stableJsonValue + SHA-256 for packages it had already proven).
-    const verifiedKey = typeof metadataUrl === 'string' && metadataValue && typeof metadataValue === 'object'
-      ? `${metadataUrl}|${metadataValue.contentHash}|${metadataValue.runtimeHash || ''}|${expectedHash || ''}|${expectedRuntime || ''}`
-      : null;
-    // Declared hashes are claims, not evidence that a new response has identical bytes.
-    // JSON serialization is cheaper than canonicalization + hashing, but a changed payload
-    // must take the complete verification path even when its declarations stay unchanged.
-    const payload = verifiedKey ? JSON.stringify(metadataValue) : null;
-    const prior = verifiedKey ? verifiedMetadataCache.get(verifiedKey) : null;
-    const verifiedHit = prior && prior.payload === payload ? prior.metadata : null;
-    const metadata = verifiedHit || deepFreeze(stableJsonValue(metadataValue));
-    if (!verifiedHit) await verifyMetadataTrustAnchors(metadata, expectedHash, expectedRuntime, requestAdmission);
-    if (verifiedKey && !verifiedHit) {
-      const bytes = payload.length * 2;
-      if (prior) { verifiedMetadataBytes -= prior.bytes; verifiedMetadataCache.delete(verifiedKey); }
-      while (verifiedMetadataCache.size && (verifiedMetadataCache.size >= VERIFIED_METADATA_CACHE_MAX
-          || verifiedMetadataBytes + bytes > VERIFIED_METADATA_CACHE_MAX_BYTES)) {
-        const oldest = verifiedMetadataCache.keys().next().value;
-        verifiedMetadataBytes -= verifiedMetadataCache.get(oldest).bytes;
-        verifiedMetadataCache.delete(oldest);
-      }
-      if (bytes <= VERIFIED_METADATA_CACHE_MAX_BYTES) {
-        verifiedMetadataCache.set(verifiedKey, { metadata, payload, bytes });
-        verifiedMetadataBytes += bytes;
-      }
+    // First-party packages verify once at build time: scripts/build-asset-index.mjs pins every
+    // contentHash and provenance SHA-256 into src/render/assetIndex.json, checked byte-fresh by
+    // scripts/check-release-manifest-pins.mjs before any push. The runtime route therefore only
+    // binds the fetched metadata to the index row the caller asked for; the bytes themselves are
+    // bound by the declared byte length at fetch (fetchVerifiedRenderBytes / Resource) instead of
+    // a runtime SHA-256 pass over ~125 MB of GLB per boot.
+    if (expectedHash && metadata.contentHash !== expectedHash) {
+      throw new Error(
+        `Render package trust-anchor mismatch for ${metadata.assetId}: ${metadata.contentHash} != ${expectedHash}.`,
+      );
+    }
+    if (expectedRuntime && metadata.runtimeHash !== expectedRuntime) {
+      throw new Error(
+        `Render package runtime trust-anchor mismatch for ${metadata.assetId}: `
+        + `${metadata.runtimeHash || 'missing'} != ${expectedRuntime}.`,
+      );
     }
     return loadVerified(metadata, baseUrl, expectedHash, expectedRuntime, loadOptions, requestAdmission, metadataUrl);
-  }
-
-  async function verifyMetadataTrustAnchors(metadata, expectedHash, expectedRuntime, requestAdmission) {
-    const computedHash = await computeRenderPackageContentHash(metadata, {
-      ...(contentDigest ? { digest: contentDigest } : {}),
-    });
-    requestAdmission.assertActive();
-    if (computedHash !== metadata.contentHash) {
-      throw new Error(
-        `Render package content hash mismatch for ${metadata.assetId}: ${computedHash} != ${metadata.contentHash}.`,
-      );
-    }
-    if (expectedHash && computedHash !== expectedHash) {
-      throw new Error(
-        `Render package trust-anchor mismatch for ${metadata.assetId}: ${computedHash} != ${expectedHash}.`,
-      );
-    }
-    if (metadata.runtimeHash || expectedRuntime) {
-      if (!metadata.runtimeHash || !metadata.runtime) {
-        throw new Error(`Render package runtime trust anchor is missing for ${metadata.assetId}.`);
-      }
-      const computedRuntimeHash = await computeRenderPackageRuntimeHash(metadata, {
-        ...(contentDigest ? { digest: contentDigest } : {}),
-      });
-      requestAdmission.assertActive();
-      if (computedRuntimeHash !== metadata.runtimeHash) {
-        throw new Error(
-          `Render package runtime hash mismatch for ${metadata.assetId}: `
-          + `${computedRuntimeHash} != ${metadata.runtimeHash}.`,
-        );
-      }
-      if (expectedRuntime && computedRuntimeHash !== expectedRuntime) {
-        throw new Error(
-          `Render package runtime trust-anchor mismatch for ${metadata.assetId}: `
-          + `${computedRuntimeHash} != ${expectedRuntime}.`,
-        );
-      }
-    }
-
   }
 
   async function loadVerified(metadata, baseUrl, expectedHash, expectedRuntime, loadOptions, requestAdmission, metadataUrl) {
@@ -676,7 +615,6 @@ export function createRenderPackageLoader(options = {}) {
   function dispose(reason = 'render-package-loader-disposed') {
     if (disposed) return false;
     disposed = true;
-    verifiedMetadataCache.clear(); verifiedMetadataBytes = 0;
     defaultResourceCache?.dispose();
     for (const entry of cache.values()) {
       // Repeated loads share one package-cache owner but each contributes a lease. Retirement
@@ -1456,34 +1394,17 @@ export async function fetchVerifiedRenderBytes(
   fetchImpl, url, metadata, onProgress = null, { stallMs = RENDER_PACKAGE_FETCH_STALL_MS } = {},
 ) {
   const read = async (cache) => fetchWithStallBound(fetchImpl, url, cache, onProgress, stallMs);
-  // Hash each read ONCE. The first-pass `matches()` helper hashed the bytes to decide whether to
-  // re-read, and the verification below then hashed the very same bytes again — two full SHA-256
-  // passes over every render package on the happy path, and the packages are ~125 MB of GLB per
-  // boot. Both checks are preserved exactly; only the duplicate pass is gone.
-  const digestOf = async (candidate) => (
-    candidate.byteLength === metadata.render.bytes ? sha256Hex(candidate) : null
-  );
-  // First read: zero-copy worker hash. The bytes come back on the same buffer, so the only main-thread
-  // copy of each streamed package (the worker's private copy) is gone. A worker lost mid-hash takes
-  // the buffer with it; that read is then treated like a stale read and re-fetched below. Package URLs
-  // are content-hash immutable, so force-cache skips the ETag revalidation round-trip 'no-cache' paid
-  // per fetch; a stale or corrupted body still fails the SHA-256 check and re-reads via 'reload' below.
+  // First-party packages verify once at build time (the asset index pins every contentHash and
+  // provenance SHA-256), so the runtime check is the declared byte length. Package URLs are
+  // content-hash immutable, so force-cache skips the ETag revalidation round-trip 'no-cache' paid
+  // per fetch; a truncated or stale-cached body re-reads once via 'reload' below (D188 streaming
+  // and the stall bound are unchanged).
   let bytes = await read('force-cache');
-  let digest = null;
-  if (bytes.byteLength === metadata.render.bytes) {
-    const kept = await sha256HexKeepingBytes(bytes);
-    bytes = kept.bytes;
-    digest = kept.hex;
-  }
-  if (!bytes || digest !== metadata.render.sha256) {
+  if (bytes.byteLength !== metadata.render.bytes) {
     bytes = await read('reload');
-    digest = await digestOf(bytes);
   }
   if (bytes.byteLength !== metadata.render.bytes) {
     throw new Error(`Render package byte length mismatch for ${metadata.assetId}: ${bytes.byteLength} != ${metadata.render.bytes}.`);
-  }
-  if (digest !== metadata.render.sha256) {
-    throw new Error(`Render package SHA-256 mismatch for ${metadata.assetId}: ${digest} != ${metadata.render.sha256}.`);
   }
   return bytes;
 }
@@ -1543,18 +1464,13 @@ export function createVerifiedRenderResourceCache({
 
 async function fetchVerifiedRenderResource(fetchImpl, url, assetId, resource, onProgress) {
   let bytes = await fetchWithStallBound(fetchImpl, url, 'force-cache', onProgress);
-  let digest = bytes.byteLength === resource.bytes ? await sha256Hex(bytes) : null;
-  if (digest !== resource.sha256) {
+  if (bytes.byteLength !== resource.bytes) {
     bytes = await fetchWithStallBound(fetchImpl, url, 'reload', onProgress);
-    digest = bytes.byteLength === resource.bytes ? await sha256Hex(bytes) : null;
   }
   if (bytes.byteLength !== resource.bytes) {
     throw new Error(`Render package resource byte length mismatch for ${assetId} ${resource.uri}: ${bytes.byteLength} != ${resource.bytes}.`);
   }
-  if (digest !== resource.sha256) {
-    throw new Error(`Render package resource SHA-256 mismatch for ${assetId} ${resource.uri}.`);
-  }
-  rememberVerifiedImageSourceKey(bytes, digest, resource.mimeType);
+  rememberVerifiedImageSourceKey(bytes, resource.sha256, resource.mimeType);
   return bytes;
 }
 
@@ -1857,17 +1773,4 @@ function resourceBaseUrl(url) {
     const slash = String(url).lastIndexOf('/');
     return slash >= 0 ? String(url).slice(0, slash + 1) : '';
   }
-}
-
-// GLB bytes are hashed in a worker so verification never runs on the main thread; the calling thread is
-// the fallback (renderPackageDigest.js).
-let renderPackageDigester = null;
-function sha256Hex(bytes) {
-  renderPackageDigester ||= createRenderPackageDigester();
-  return renderPackageDigester.sha256Hex(bytes);
-}
-
-function sha256HexKeepingBytes(bytes) {
-  renderPackageDigester ||= createRenderPackageDigester();
-  return renderPackageDigester.sha256HexKeepingBytes(bytes);
 }

@@ -21,7 +21,6 @@
     "src/render/backendDecision.js": "PQ-044 (PERF-10 conditional WebGPU/TSL) is DEFERRED, so nothing on the default route selects a backend yet. Gated by scripts/check-backend-decision.mjs and scripts/check-render-path-parity.mjs; landed 2026-08-07.",
     "src/render/webgpuPresent.js": "Present half of the same deferred PQ-044 slice; the WebGL present path is the only one wired. Gated by scripts/check-render-path-parity.mjs; landed 2026-08-21.",
     "src/render/batchedInstanceRenderer.js": "Perf-rescue candidate held out of the default route until its own acceptance runs. Gated by scripts/check-batched-instance-renderer.mjs; landed 2026-08-07.",
-    "src/render/renderPackageDigestWorker.js": "Worker loaded via new URL() from renderPackageDigest.js; the static import graph cannot see that wire.",
     "src/ui/commandDeckRefit.js": "Off-route additive presentation lab; production does not import or auto-mount. Tests and commandDeckRefitHooks remain on the station path.",
     "src/ui/orrery/flightInstruments.js": "ORRERY flight-instrument cluster staged by the live frontend refactor (Title/Bar/Industry rows landing on master); wire to the default route when the cluster mounts.",
     "src/ui/orrery/flightPreview.js": "ORRERY flight preview staged alongside flightInstruments.js by the same live refactor; wire with the cluster or retire it.",

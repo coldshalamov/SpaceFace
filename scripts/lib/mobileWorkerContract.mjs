@@ -7,7 +7,7 @@
 
 import { RUNTIME_WORKERS, runtimeWorkerUrl } from '../../src/render/runtimeWorkers.js';
 
-const CONTRACT_IDS = Object.freeze(['digest', 'prepass']);
+const CONTRACT_IDS = Object.freeze(['prepass']);
 const MAX_CRITICAL_RECORDS = 64;
 const DEFAULT_RESPONSE_LIMIT = 3000;
 const DEFAULT_FAILURE_LIMIT = 500;
@@ -254,12 +254,7 @@ export function validateWorkerContractFixture({ assets = {}, roundTrips = {} } =
       fixtureFailure(failures, id, roundTrip?.kind || 'badreply');
       continue;
     }
-    if (id === 'digest') {
-      if (roundTrip.hex !== roundTrip.expectedHex) fixtureFailure(failures, id, 'digest-mismatch');
-      if (roundTrip.returnedText !== 'SpaceFace mobile worker contract') {
-        fixtureFailure(failures, id, 'digest-text-mismatch');
-      }
-    } else if (roundTrip.ok !== true || roundTrip.glbMatches !== true) {
+    if (roundTrip.ok !== true || roundTrip.glbMatches !== true) {
       fixtureFailure(failures, id, 'prepass-bad-reply');
     }
     if (roundTrip.detached !== true) fixtureFailure(failures, id, 'transfer-not-detached');
@@ -333,18 +328,7 @@ function mobileWorkerContractInPage({ workerUrls, timeoutMs, fetchTimeoutMs }) {
   };
 
   return (async () => {
-    const digestAsset = await verifyWorkerAsset('digest', workerUrls.digest);
     const prepassAsset = await verifyWorkerAsset('prepass', workerUrls.prepass);
-    const input = new TextEncoder().encode('SpaceFace mobile worker contract');
-    const expectedHex = [...new Uint8Array(await crypto.subtle.digest('SHA-256', input))]
-      .map(value => value.toString(16).padStart(2, '0')).join('');
-    const digest = await roundTrip('digest', workerUrls.digest, 'classic',
-      { id: 7, buffer: input.buffer, keep: true }, [input.buffer]);
-    if (digest?.hex !== expectedHex) throw new Error(`digest worker returned an unexpected SHA-256: ${digest?.hex || '(missing)'}`);
-    if (new TextDecoder().decode(digest?.buffer) !== 'SpaceFace mobile worker contract') {
-      throw new Error('digest worker did not return the transferred bytes');
-    }
-    if (input.byteLength !== 0) throw new Error('digest input ArrayBuffer was not detached');
     const glb = makeGlb();
     const expectedGlb = [...new Uint8Array(glb)];
     const prepass = await roundTrip('prepass', workerUrls.prepass, 'module', { id: 9, glb }, [glb]);
@@ -355,8 +339,7 @@ function mobileWorkerContractInPage({ workerUrls, timeoutMs, fetchTimeoutMs }) {
     if (glb.byteLength !== 0) throw new Error('prepass GLB ArrayBuffer was not detached');
     return {
       urls: workerUrls,
-      assets: { digest: digestAsset, prepass: prepassAsset },
-      digest: { hex: digest.hex, expectedHex, returnedText: 'SpaceFace mobile worker contract', detached: input.byteLength === 0 },
+      assets: { prepass: prepassAsset },
       prepass: { ok: true, glbMatches: true, detached: glb.byteLength === 0 },
       capabilities: { points: navigator.maxTouchPoints ?? null, coarse: matchMedia('(pointer: coarse)').matches,
         touchEvents: 'ontouchstart' in window },
@@ -395,7 +378,7 @@ export async function runMobileWorkerContract(page, {
   hostMarginMs = DEFAULT_HOST_MARGIN_MS,
 } = {}) {
   if (!page || typeof page.evaluate !== 'function') throw new TypeError('A Playwright page is required');
-  if (!workerUrls?.digest || !workerUrls?.prepass) throw new TypeError('digest and prepass worker URLs are required');
+  if (!workerUrls?.prepass) throw new TypeError('prepass worker URLs are required');
   const hostDeadlineMs = mobileWorkerContractHostDeadlineMs({
     timeoutMs, fetchTimeoutMs, marginMs: hostMarginMs,
   });

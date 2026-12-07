@@ -25,7 +25,6 @@
     "test/proteus-den-working-margin.test.mjs",
     "test/release-publish-retry.test.mjs",
     "test/render-hitch-attribution.test.mjs",
-    "test/render-package-digest.test.mjs",
     "test/rope-scale-kessler-evidence.test.mjs",
     "test/serial-submit-ownership.test.mjs",
     "test/shared-queue-concurrency.test.mjs",

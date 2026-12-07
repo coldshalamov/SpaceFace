@@ -7,7 +7,7 @@
 // serves the same byte-identical results straight off the parser's predecoded/presliced maps.
 // What the loader builds from them is unchanged, so the produced scene graph is identical.
 //
-// Failure discipline mirrors renderPackageDigest.js: each job first takes one shared decode-budget
+// Failure discipline: each job first takes one shared decode-budget
 // token; a worker lost while holding the buffer resolves `null` and the caller re-reads the package
 // (content-hash immutable, so force-cache makes the re-read cheap); a clean error reply hands the
 // GLB back inside the result so the stock parse still runs on the same bytes. When workers are
