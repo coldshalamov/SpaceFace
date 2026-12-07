@@ -36,7 +36,7 @@ function firstLoopNeedsSafeWork(state) {
   const ob = state && state.onboarding;
   if (!ob || ob.finished === true) return false;
   const beatDoneAt = ob.beatDoneAt || {};
-  return beatDoneAt.choice == null && activeJobs(state).length === 0;
+  return beatDoneAt.choice == null && deskJobCount(state) === 0;
 }
 
 function missionDestName(m) {
@@ -59,7 +59,7 @@ function missionRecommendationReason(m, preflight, readiness, consequences) {
     ? '+' + consequences.reward.toLocaleString('en-US') + ' cr'
     : 'contract payout';
   const routeChip = (preflight.chips || []).find((chip) =>
-    chip && (chip.text === 'Local sector' || /^Jump route: /.test(chip.text) || /^Route: /.test(chip.text))
+    chip && (chip.text === 'Local system' || /^Jump route: /.test(chip.text) || /^Route: /.test(chip.text))
   );
   const route = routeChip ? routeChip.text : missionDestName(m || {});
   if (readiness.state === 'blocked') {
