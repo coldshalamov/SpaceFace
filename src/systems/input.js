@@ -933,6 +933,24 @@ function telekinesisAiming(host) {
   return telekinesisPhase(host) === 'aim';
 }
 
+/**
+ * True when the cast is open or about to open on the step these edges ride: a right press still in
+ * the unpublished buffer, with the power ready, opens aim before the telekinesis system reads the
+ * left edge that follows it on the same step (it reads the list in order). At the 0.03x crawl one sim
+ * step spans about half a second of wall time, so a quick box-then-arrow lands both drags on one
+ * step; read only from the published phase, that left press went to the guns and the cast never
+ * threw (lane 1, 12-07: one box, slowed time, the rock never moved).
+ */
+function telekinesisAimingOrOpening(host) {
+  if (telekinesisAiming(host)) return true;
+  const pending = host._tkPending;
+  if (!pending || !pending.some((edge) => edge.kind === 'right' && edge.pressed)) return false;
+  if (telekinesisPhase(host) !== 'idle' && telekinesisPhase(host) != null) return false;
+  const tk = host.state?.player?.telekinesis;
+  const now = host.state?.simTime;
+  return !(tk && Number.isFinite(tk.readyAt) && Number.isFinite(now) && now < tk.readyAt);
+}
+
 function telekinesisCursor(host) {
   // The combat stick (autoFire) pins the pointer ndc to the screen centre, so a right drag would be
   // zero-size; the lane's own cursor projection stays the real cursor in that mode.
@@ -1019,7 +1037,7 @@ export function domMouseDownEvent(host, d = {}) {
   }
   if (d.button === 0) {
     if (!host._m0 && !host._tkLeftDown && d.neutralize !== true && d.uiCommand !== true) {
-      if (telekinesisAiming(host)) {
+      if (telekinesisAimingOrOpening(host)) {
         // Guns do not fire while aiming: the left button is the throw direction.
         host._tkLeftDown = true;
         pushTelekinesisEdge(host, 'left', true);

@@ -137,10 +137,14 @@ test('reference-tape descriptors (type and button only) still produce the edges'
     host.ingestLaneDomEvent({ type: 'mouseup', button: 2 });
     host.ingestLaneDomEvent({ type: 'mousedown', button: 0 });
     host.ingestLaneDomEvent({ type: 'mouseup', button: 0 });
-    assert.deepEqual(host._keyEdgeQueue.map((e) => e.action), ['fire'], 'LMB still replays as fire when not aiming');
+    // The box opens aim on this same step, so the left press behind it is the arrow (12-07 rule).
+    assert.equal(host._keyEdgeQueue?.length ?? 0, 0, 'LMB behind a box on the same step is the arrow, not fire');
     const edges = tick(host, state);
     assert.deepEqual(edges.map((e) => [e.kind, e.pressed, e.x, e.z]),
-      [['right', true, 30, 40], ['right', false, 130, 140]]);
+      [['right', true, 30, 40], ['right', false, 130, 140], ['left', true, 130, 140], ['left', false, 130, 140]]);
+    host.ingestLaneDomEvent({ type: 'mousedown', button: 0 });
+    host.ingestLaneDomEvent({ type: 'mouseup', button: 0 });
+    assert.deepEqual(host._keyEdgeQueue.map((e) => e.action), ['fire'], 'LMB still replays as fire when not aiming');
   } finally { host.destroy(); }
 });
 
@@ -161,6 +165,39 @@ test('two boxes, a direction drag and a release between two slow ticks arrive in
     ]);
     assert.equal(host._keyEdgeQueue?.length ?? 0, 0, 'no fire edge from the aiming left button');
     assert.deepEqual(tick(host, state), [], 'delivered once');
+  } finally { host.destroy(); }
+});
+
+test('a box and the arrow on the same slow step: the left press after a pending right press is the arrow, not gun fire', () => {
+  // At the 0.03x crawl one sim step spans about half a second of wall time, so a quick box then
+  // arrow lands both drags before the sim publishes phase 'aim' (lane 1, 12-07).
+  const state = makeState();
+  const host = makeHost(state);
+  try {
+    state.player.telekinesis = { phase: 'idle', readyAt: 0 };
+    const at = (x, z) => cursor(host, x, z);
+    at(0, 0); down(host, state, 2); at(100, 100); up(host, 2);
+    at(10, 10); down(host, state, 0); at(400, 10); up(host, 0);
+    const edges = tick(host, state);
+    assert.deepEqual(edges.map((e) => `${e.kind}:${e.pressed ? 'down' : 'up'}`),
+      ['right:down', 'right:up', 'left:down', 'left:up'], 'the arrow rides the same step, after the box');
+    assert.equal(host._keyEdgeQueue?.length ?? 0, 0, 'the arrow press does not fire the guns');
+  } finally { host.destroy(); }
+});
+
+test('a left press after a right press the recharge will refuse still fires the guns', () => {
+  const state = makeState();
+  const host = makeHost(state);
+  try {
+    state.simTime = 5;
+    state.player.telekinesis = { phase: 'idle', readyAt: 9 };
+    down(host, state, 2); up(host, 2);
+    down(host, state, 0);
+    assert.deepEqual(host._keyEdgeQueue.map((e) => e.action), ['fire'], 'a recharging power leaves the guns alone');
+    up(host, 0);
+    tick(host, state);
+    down(host, state, 0);
+    assert.deepEqual(host._keyEdgeQueue.map((e) => e.action).filter((a) => a === 'fire').length >= 1, true);
   } finally { host.destroy(); }
 });
 
