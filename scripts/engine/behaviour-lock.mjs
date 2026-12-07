@@ -28,7 +28,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import os from 'node:os';
 import { stableEntityKeyOf } from '../../src/core/stableEntityIdentity.js';
-import { isHostileToPlayer } from '../../src/systems/scannerReadModel.js';
+import { comparePersistentSnapshots, persistentSnapshot } from '../lib/persistentSet.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPLAY_DIR = join(ROOT, 'design', 'program', 'engine', 'replays');
@@ -89,62 +89,6 @@ function familyCounts(state) {
   const sorted = {};
   for (const k of Object.keys(counts).sort()) sorted[k] = counts[k];
   return sorted;
-}
-
-// The reload lock is not a whole-world snapshot. Adventure saves intentionally regenerate the
-// ambient sector; the comparable set is the stable-identity delta play can observe.
-function persistentEntityFacts(state, entity) {
-  if (!entity || entity.isPlayer || entity.id === state.playerId) return null;
-  const key = stableEntityKeyOf(entity);
-  if (!key) return null;
-  const data = entity.data || {};
-  const flags = entity.flags || {};
-  const player = state.entities && state.entities.get(state.playerId);
-  const playerTeam = player ? player.team : 1;
-  let engaged = false;
-  if ((entity.type === 'ship' || entity.type === 'drone') && player && player.pos && entity.pos
-    && isHostileToPlayer(entity, playerTeam, state)) {
-    const combat = data.combat || {};
-    const dx = entity.pos.x - player.pos.x;
-    const dz = entity.pos.z - player.pos.z;
-    engaged = combat.targetId === state.playerId || combat.lockTarget === state.playerId
-      || dx * dx + dz * dz <= 1000 * 1000;
-  }
-  const resourceTouched = entity.type === 'asteroid' && !!(data.resourceBodyId || data.tethered
-    || data.displaced || data.tracked || data.playerModified || data.missionOwned || data.authoredBoulderId);
-  const durable = !!(data.worldRecordId || data.jobId || data.missionId || flags.persistent
-    || flags.missionPinned || data.oneOffId || data.spawnedOnce);
-  if (!durable && !resourceTouched && !engaged) return null;
-  const facts = {
-    type: entity.type,
-    alive: entity.alive !== false,
-    x: entity.pos && Number.isFinite(entity.pos.x) ? entity.pos.x : null,
-    z: entity.pos && Number.isFinite(entity.pos.z) ? entity.pos.z : null,
-    vx: entity.vel && Number.isFinite(entity.vel.x) ? entity.vel.x : null,
-    vz: entity.vel && Number.isFinite(entity.vel.z) ? entity.vel.z : null,
-    rot: Number.isFinite(entity.rot) ? entity.rot : null,
-    angVel: Number.isFinite(entity.angVel) ? entity.angVel : null,
-    hull: Number.isFinite(entity.hull) ? entity.hull : null,
-    shield: Number.isFinite(entity.shield) ? entity.shield : null,
-    jobId: data.jobId ?? null,
-    missionId: data.missionId ?? null,
-  };
-  if (entity.type === 'asteroid') {
-    facts.oreHp = Number.isFinite(data.oreHP) ? data.oreHP : (Number.isFinite(entity.oreHp) ? entity.oreHp : null);
-    facts.oreHpMax = Number.isFinite(data.oreHPMax) ? data.oreHPMax : (Number.isFinite(entity.oreHpMax) ? entity.oreHpMax : null);
-    facts.yieldU = Number.isFinite(data.yieldU) ? data.yieldU : (Number.isFinite(entity.yieldU) ? entity.yieldU : null);
-    facts.resourceBodyId = data.resourceBodyId ?? null;
-  }
-  return [key, facts];
-}
-
-function persistentSnapshot(state) {
-  const out = {};
-  for (const entity of state.entityList) {
-    const row = persistentEntityFacts(state, entity);
-    if (row) out[row[0]] = row[1];
-  }
-  return out;
 }
 
 async function loadHarness() {
@@ -441,7 +385,7 @@ async function runSfSim47a(spec, variant, outPath) {
   const { spawnSync } = await import('node:child_process');
   const args = ['scripts/sf-sim.mjs', 'run', '47a', '--seed', String(spec.seed), '--ticks', String(spec.ticks),
     '--inputs', spec.inputs, '--hash'];
-  if (variant === 'reload') args.push('--reload-at', String(spec.reloadAt));
+  if (variant === 'reload' || variant === 'reload2') args.push('--reload-at', String(spec.reloadAt));
   const run = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (run.status !== 0) throw new Error(`sf-sim failed: ${(run.stderr || run.stdout).slice(-400)}`);
   const out = JSON.parse(run.stdout);
@@ -451,7 +395,8 @@ async function runSfSim47a(spec, variant, outPath) {
       pop: { digest: 'external', n: 0 }, ev: { digest: 'external', n: 0 } }],
     pulses: '',
     final: variant === 'main' ? { sha256: out.sha256, metricsDigest: sha(JSON.stringify(out.metrics ?? null)), traceDigest: sha(JSON.stringify(out.traceSummary ?? null)) } : { sha256: out.sha256 },
-    eventsByName: variant === 'main' ? (out.traceSummary?.types ?? {}) : {}, reloaded: variant === 'reload' ? { ok: true, tick: spec.reloadAt } : null, notes: [],
+    eventsByName: variant === 'main' ? (out.traceSummary?.types ?? {}) : {}, reloaded: (variant === 'reload' || variant === 'reload2') ? { ok: true, tick: spec.reloadAt } : null, notes: [],
+    persistentAtReload: variant === 'main' ? out.persistentAtCanonical : out.persistentAtReload,
   };
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, JSON.stringify(result));
@@ -513,41 +458,12 @@ function diffRuns(expected, actual) {
   return fields.size ? { fields: [...fields], tick } : null;
 }
 
-function comparePersistentSets(main, rel) {
-  const a = main && main.persistentAtReload && typeof main.persistentAtReload === 'object' ? main.persistentAtReload : null;
-  const b = rel && rel.persistentAtReload && typeof rel.persistentAtReload === 'object' ? rel.persistentAtReload : null;
-  if (!a || !b) return { identical: false, differences: ['missing persistent-set snapshot'] };
-  const differences = [];
-  // The uninterrupted run defines the stable persistent set. Save serialization can itself
-  // stamp/capture additional ambient bodies; those belong to regeneration unless they were
-  // already stable in the run being interrupted.
-  for (const key of Object.keys(a).sort()) {
-    const av = a[key]; const bv = b[key];
-    if (!av) differences.push(`${key}: absent in straight run, present after reload`);
-    else if (!bv) differences.push(`${key}: present in straight run, absent after reload`);
-    else {
-      for (const field of [...new Set([...Object.keys(av), ...Object.keys(bv)])].sort()) {
-        if (JSON.stringify(av[field]) !== JSON.stringify(bv[field])) {
-          differences.push(`${key}.${field}: ${JSON.stringify(av[field])} -> ${JSON.stringify(bv[field])}`);
-          break;
-        }
-      }
-    }
-    if (differences.length >= 8) break;
-  }
-  return { identical: differences.length === 0, differences };
-}
 
 // Reload correctness has two separate parts: the stable persistent set must match the
 // uninterrupted run at the reload tick, and the post-load continuation must be deterministic
 // run-to-run. The ambient regenerated world is deliberately not compared wholesale.
 function reloadVerdict(main, rel, rel2, atTick) {
-  // sf-sim-47a is still an external process boundary: it proves its reload inside sf-sim and
-  // cannot expose the live entity set. The production-host port removes this boundary; until
-  // then the stable-set rule applies to in-process Adventure replays, while the external one
-  // still proves run-to-run determinism below.
-  const external = main && main.external === 'sf-sim-47a';
-  const persistent = external ? { identical: true, differences: [] } : comparePersistentSets(main, rel);
+  const persistent = comparePersistentSnapshots(main && main.persistentAtReload, rel && rel.persistentAtReload);
   const repeatDiff = rel2 ? diffRuns(rel, rel2) : { fields: ['missing-repeat'], tick: atTick };
   return { identical: persistent.identical && !repeatDiff,
     persistentIdentical: persistent.identical,

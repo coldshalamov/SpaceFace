@@ -67,6 +67,13 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
     const saveSys = h.registry.get('save');
     envelope = envelope || saveSys.serialize(source);
     const ok = saveSys.loadEnvelope(envelope, source);
+    if (ok) {
+      const { preparePhysicsBackend } = await import('../lib/simScenarioDriver.mjs');
+      await preparePhysicsBackend(h.registry, h.state, 'rapier-dynamic', {
+        reset: true,
+        sg02Snapshot: envelope.data && envelope.data.physics,
+      });
+    }
     return { ok, tick: h.state.tick, envelope };
   };
 
