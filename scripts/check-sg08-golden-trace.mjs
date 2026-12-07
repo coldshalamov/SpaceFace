@@ -89,14 +89,22 @@ function checkCueWindow(records, expectedCue) {
   assert.equal(audio.payload.gain, expectedCue.audioGain, `${expectedCue.id} audio gain`);
 
   const ui = findCueRecord(windowRecords, 'alert', expectedCue.id);
-  assert(ui, `${expectedCue.id} UI alert output should exist`);
-  assert.equal(ui.payload.key, expectedCue.uiKey, `${expectedCue.id} UI key`);
-  assert.equal(ui.payload.shape, expectedCue.shape, `${expectedCue.id} UI shape`);
+  if ((expectedCue.outputLanes || []).includes('ui')) {
+    assert(ui, `${expectedCue.id} UI alert output should exist`);
+    assert.equal(ui.payload.key, expectedCue.uiKey, `${expectedCue.id} UI key`);
+    assert.equal(ui.payload.shape, expectedCue.shape, `${expectedCue.id} UI shape`);
+  } else {
+    assert(!ui, `${expectedCue.id} stays out of the shared UI lane when its owner suppresses that lane`);
+  }
 
   const caption = findCueRecord(windowRecords, 'presentation:caption', expectedCue.id);
-  assert(caption, `${expectedCue.id} accessibility caption should exist`);
-  assert.equal(caption.payload.shape, expectedCue.shape, `${expectedCue.id} caption shape`);
-  assert.equal(caption.payload.reducedMotion, false, `${expectedCue.id} default motion transform`);
+  if ((expectedCue.outputLanes || []).includes('accessibility')) {
+    assert(caption, `${expectedCue.id} accessibility caption should exist`);
+    assert.equal(caption.payload.shape, expectedCue.shape, `${expectedCue.id} caption shape`);
+    assert.equal(caption.payload.reducedMotion, false, `${expectedCue.id} default motion transform`);
+  } else {
+    assert(!caption, `${expectedCue.id} stays out of the caption lane when its owner suppresses accessibility output`);
+  }
 
   const camera = findCueRecord(windowRecords, 'camera:shake', expectedCue.id);
   if (expectedCue.cameraAmount == null) {

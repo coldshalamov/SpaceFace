@@ -426,6 +426,10 @@ async function run47a({
     }
     update47aScenarioActorIntents(state, { counterTetherProbe });
     await h.step(1);
+    // The production scenario calendar can settle its safe-opening posture after the harness
+    // has staged the scripted cast. Reassert the harness-owned activation after the step so
+    // snapshots and the next tick see the same live combat handoff.
+    update47aScenarioActorIntents(state, { counterTetherProbe });
     if (canonicalizeAt != null && state.tick === canonicalizeAt && persistentAtCanonical == null) {
       const saveSys = registry.get('save');
       if (saveSys && typeof saveSys.serialize === 'function') saveSys.serialize('sf-sim-canonicalize');

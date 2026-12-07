@@ -35,7 +35,7 @@ function shop(cash=1000) {
   for(const next of ['arena_intro','wave_intro','active','cleanup']) {
     bus.emit('run:transitionRequested',{expectedPhase:phase,nextPhase:next});phase=next;
   }
-  state.run.wave=1;bus.emit('run:awardRequested',{credits:cash,reason:'round_loot'});
+  state.run.wave=10;bus.emit('run:awardRequested',{credits:cash,reason:'round_loot'});
   bus.emit('run:transitionRequested',{expectedPhase:'cleanup',nextPhase:'draft'});
   return {state,bus,player};
 }
