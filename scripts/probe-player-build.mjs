@@ -1213,6 +1213,12 @@ try {
     record('CHROMIUM_HARDWARE', true, gpu.renderer);
   }
 
+  // The title is interactive long before the game exists: the game graph streams in behind it and
+  // main.js publishes window.SF only when it takes the title over. Wait for that handoff (the
+  // stream's worst case) instead of asserting a game handle at the first title frame.
+  if (sourceRoot) {
+    await page.waitForFunction(() => typeof window.SF === 'object', null, { timeout: T(60000) }).catch(() => {});
+  }
   const hooks = await page.evaluate(() => ({
     SF: typeof window.SF,
     WITNESS: typeof window.__SF_WITNESS__,
@@ -1342,7 +1348,7 @@ try {
         screen: [...body.querySelectorAll('#screens [data-screen]')].find(el => el.getClientRects().length)?.dataset.screen,
         firstPlayableFrameAt: render?.firstPlayableFrameAt,
         veilLiftReason: render?.veilLiftReason,
-        openingAdmission: render?.openingSubmissionPreSubmitValidation?.reason,
+        openingAdmission: render?.loadSession?.picture.preSubmitValidation?.reason,
       };
     }, undefined, { timeout: 2500 }).catch(() => null);
     await capture('failure.png').catch(() => {});

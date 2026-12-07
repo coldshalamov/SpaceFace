@@ -205,7 +205,7 @@ async function build() {
   await validateRetailModuleWorkers({ outdir: OUT });
 
   // Write a bundled index.html (no importmap — the bundle resolves everything).
-  const bundledHtml = await buildBundledHtml();
+  const bundledHtml = await buildBundledHtml(result.metafile);
   await writeFile(join(OUT, 'index.html'), bundledHtml, 'utf8');
 
   // Deterministic, hash-bound receipt: no timestamps, sorted file records, exact declared
@@ -425,7 +425,7 @@ function assertBootDietBudget(metafile) {
 
 // Build the production index.html: same DOM shell as the dev index.html, but loads the bundled
 // main.js (no importmap — the bundle inlines three/rapier) and the copied CSS.
-async function buildBundledHtml() {
+async function buildBundledHtml(metafile) {
   const devHtml = await readFile(join(ROOT, 'index.html'), 'utf8');
   // The dev html has an importmap script + a module script pointing at ./src/main.js. Replace both
   // with a single module script pointing at the bundled ./main.js (esbuild names it after the first
@@ -458,7 +458,41 @@ async function buildBundledHtml() {
   if (/["'(]\s*\.\/src\//.test(html) || /from\s+['"]\.\/src\//.test(html)) {
     throw new Error('index.html rewrite missed a source-module reference; update buildBundledHtml');
   }
-  return pinVercelReleaseHtml(html, process.env.VERCEL_URL);
+  return pinVercelReleaseHtml(withGamePreloadList(html, metafile), process.env.VERCEL_URL);
+}
+
+/**
+ * The chunks the title fetches ahead, at low priority, while the player looks at it (gameGraphWaves.js
+ * fetchGameGraphAhead reads them from #sf-game-preloads): everything the titleEntry chunk reaches, statically
+ * or dynamically, that is not already part of the title itself. Derived from the build graph, never listed by hand.
+ */
+function gameChunkPreloadList(metafile) {
+  const entry = bootDietClosureChunkNames(metafile, 'main.js', false);
+  const titleKey = [...entry.files.keys()].find((name) => entry.files.get(name).inputs && 'src/ui/titleEntry.js' in entry.files.get(name).inputs);
+  if (!titleKey) throw new Error('[bundle] no chunk contains src/ui/titleEntry.js');
+  const title = bootDietClosureChunkNames(metafile, titleKey, false);
+  const titleSet = new Set([...entry.chunks, ...title.chunks]);
+  const seen = new Set();
+  const stack = [titleKey];
+  while (stack.length) {
+    const info = entry.files.get(stack.pop());
+    for (const imp of info?.imports || []) {
+      if (!imp.path || (imp.kind !== 'import-statement' && imp.kind !== 'dynamic-import')) continue;
+      const target = imp.path.startsWith(entry.prefix) ? imp.path.slice(entry.prefix.length) : imp.path;
+      if (!entry.files.has(target) || seen.has(target) || titleSet.has(target)) continue;
+      seen.add(target);
+      stack.push(target);
+    }
+  }
+  const sourceOnly = (name) => Object.keys(entry.files.get(name).inputs || {}).every((input) => input === 'src/ui/gameGraphModules.js');
+  return [...seen].filter((name) => !sourceOnly(name)).sort().map((name) => './' + name);
+}
+
+function withGamePreloadList(html, metafile) {
+  const list = gameChunkPreloadList(metafile);
+  const tag = '<script type="application/json" id="sf-game-preloads">' + JSON.stringify(list) + '</script>';
+  if (!html.includes('</head>')) throw new Error('index.html has no head to carry the game preload list');
+  return html.replace('</head>', () => tag + '\n</head>');
 }
 
 async function runLockedBuild() {

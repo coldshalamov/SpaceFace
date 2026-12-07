@@ -36,7 +36,8 @@ import { createLoadingPresenter } from './loadingPresenter.js';
 import { mountStartupReportControl } from './startupReportControl.js';
 import { createRuntimeFailurePresenter, describeBootFailure } from './runtimeFailurePresenter.js';
 import { pumpUiFrame } from './uiFrameClock.js';
-import { createGameGraphWaves, createEarlyPressCapture, OPENING_SCREEN_ID } from './gameGraphWaves.js';
+import { createTitlePadPoller } from './titlePadPoller.js';
+import { createGameGraphWaves, createEarlyPressCapture, fetchGameGraphAhead, OPENING_SCREEN_ID } from './gameGraphWaves.js';
 
 // main.js (and anything else that loads it) must not boot on its own once the title owns the page.
 globalThis.__SF_TITLE_HANDOFF__ = true;
@@ -123,15 +124,19 @@ export async function mountTitle({ document: doc = document, window: win = windo
   // loop's uiRoot.frame takes the pump over (stopTitleClock runs just before startLoop).
   let clockFrame = 0;
   let clockOn = true;
+  // The controller on the title: polled in this same frame until the game's own pad input takes over.
+  const padPoller = createTitlePadPoller({ document: doc, navigator: win.navigator });
   const pump = (now) => {
     clockFrame = 0;
     if (!clockOn) return;
     try { pumpUiFrame(now); } catch (error) { console.warn('[title] frame pump failed', error); }
+    try { padPoller.poll(now); } catch (error) { console.warn('[title] pad poll failed', error); }
     if (clockOn) clockFrame = win.requestAnimationFrame(pump);
   };
   clockFrame = win.requestAnimationFrame(pump);
   const stopTitleClock = () => {
     clockOn = false;
+    padPoller.stop();
     if (clockFrame) { win.cancelAnimationFrame?.(clockFrame); clockFrame = 0; }
   };
 
@@ -179,6 +184,8 @@ export async function mountTitle({ document: doc = document, window: win = windo
   bootMarkOnce('title-visible');
   bootMarkOnce('title-interactive');
   runner.start();
+  // The bytes of the whole game stream in at full speed from here; only evaluation is paced by frames.
+  fetchGameGraphAhead({ document: doc, base: import.meta.url, loadSourceModules: () => import('./gameGraphModules.js') });
 
   const gameReady = (async () => {
     if (SF_DEV && DEV_ROUTE_RE.test(win.location?.search || '')) early.press('dev-route');

@@ -13,7 +13,9 @@
 //   - Scheduling belongs to the title dwell runner: ONE wave in flight, at least one presented
 //     frame between waves (a nominal 4 ms debit makes the runner skip a tick), and the runner's own
 //     33 ms cool-down pauses the stream the moment a frame runs long.
-//   - Play before the stream finishes: drainNow() imports everything left at once (behind the
+//   - Fetching never waits on frames: fetchGameGraphAhead() hints every game module (or retail chunk) at low
+//     priority from the first interactive frame, so only evaluation is sliced.
+//   - Play before the stream finishes: drainNow() evaluates everything left back to back (behind the
 //     loading veil), through Promises only, because an occluded window pauses rAF.
 //
 // Presentation-side only. No Math.random, no wall time except the injected `now`.
@@ -30,7 +32,7 @@ export const GAME_GRAPH_WAVES = Object.freeze([
   Object.freeze({ id: "src/core/simLaneMain.js", load: () => import("../core/simLaneMain.js") }),
   Object.freeze({ id: "src/core/loop.js", load: () => import("../core/loop.js") }),
   Object.freeze({ id: "src/systems/telemetry.js", load: async () => { await import("./clipCaptureRuntime.js"); await import("../systems/telemetry.js"); } }),
-  Object.freeze({ id: "src/render/staticBatchGeometryCache.js", load: async () => { await import("../systems/achievements.js"); await import("../systems/devSectorJump.js"); await import("../core/eventTrace.js"); await import("../core/runTransitionGuard.js"); await import("../core/gameStartRecovery.js"); await import("../runtime/workerContinueTransition.js"); await import("../core/newGameBoot.js"); await import("../render/canvasTextureStore.js"); await import("../render/admissionSliceBudget.js"); await import("../render/liveSceneCook.js"); await import("../render/staticBatchGeometryCache.js"); } }),
+  Object.freeze({ id: "src/render/staticBatchGeometryCache.js", load: async () => { await import("../systems/achievements.js"); await import("../systems/devSectorJump.js"); await import("../core/eventTrace.js"); await import("../core/runTransitionGuard.js"); await import("../core/gameStartRecovery.js"); await import("../runtime/workerContinueTransition.js"); await import("../core/newGameBoot.js"); await import("../render/canvasTextureStore.js"); await import("../render/admissionSliceBudget.js"); await import("../render/loadSession.js"); await import("../render/liveSceneCook.js"); await import("../render/staticBatchGeometryCache.js"); } }),
   Object.freeze({ id: "src/render/machineVisuals.js", load: async () => { await import("../render/contentManifest.js"); await import("../render/swarmFortifyVisuals.js"); await import("../render/ironKrakenWreckVisuals.js"); await import("../render/lastShiftVisualIdentity.js"); await import("../features/rigWorkshop/presentation.js"); await import("../render/appearanceAdmissionReceipt.js"); await import("../features/salvageTender/visualIdentity.js"); await import("../render/anvilOrchardVisuals.js"); await import("../render/latchNineVisuals.js"); await import("../render/tallyThreeVisuals.js"); await import("../data/sableVennBody.js"); await import("../data/ilexArkBody.js"); await import("../render/kilnbackVisuals.js"); await import("../data/ironMawIdentity.js"); await import("../data/towlineTableBodies.js"); await import("../render/ceresCradleLayoutVisuals.js"); await import("../render/ceresWorkfleetVisuals.js"); await import("../render/ceresWorkfleetPackageNodes.js"); await import("../render/ceresShipbreakVisuals.js"); await import("../render/modularFinHandedness.js"); await import("../render/modularMultiroleCockpitPlacement.js"); await import("../render/swarmSpecialistVisuals.js"); await import("../render/representativeCombatActors.js"); await import("../runtime/foundryVisualReservePlan.js"); await import("../render/pooledPresentationMarks.js"); await import("../render/faunaVisuals.js"); await import("../render/machineVisuals.js"); } }),
   Object.freeze({ id: "src/render/nestBayVisuals.js", load: async () => { await import("../render/assetLoader.js"); await import("../features/cinderglassJob/physical.js"); await import("../render/ships/kestrelHero.js"); await import("../render/ships/concordPatrol.js"); await import("../render/ships/reaverPirate.js"); await import("../render/ships/meridianTrader.js"); await import("../render/ships/driftBarge.js"); await import("../render/ships/quietRaider.js"); await import("../render/ships/vaelSniper.js"); await import("../render/scenarioProps47a.js"); await import("../render/foundryTapPreparation.js"); await import("../render/scenarioPropBatching.js"); await import("../render/releaseMode.js"); await import("../render/transparentSinglePassPolicy.js"); await import("../render/nestBayVisuals.js"); } }),
   Object.freeze({ id: "src/render/visualFactory.js", load: () => import("../render/visualFactory.js") }),
@@ -45,6 +47,34 @@ export const GAME_GRAPH_WAVES = Object.freeze([
   Object.freeze({ id: "src/runtime/presentationRegistry.js", load: () => import("../runtime/presentationRegistry.js") }),
 ]);
 // </generated:waves>
+
+/**
+ * Start fetching the whole game graph in the background, at low priority, as modulepreload links. The page
+ * lists its own game chunks when it is the retail build (a JSON script the build writes from the esbuild
+ * metafile); the source route lists every game module from the generated gameGraphModules.js. Returns the
+ * number of links added. Never throws: a hint that fails costs speed, not correctness.
+ */
+export async function fetchGameGraphAhead({ document: doc, loadSourceModules, base }) {
+  try {
+    const listed = doc.getElementById?.('sf-game-preloads');
+    let hrefs;
+    if (listed) hrefs = JSON.parse(listed.textContent || '[]').map((href) => new URL(href, doc.baseURI).href);
+    else hrefs = (await loadSourceModules()).GAME_GRAPH_MODULES.map((spec) => new URL(spec, base).href);
+    const fragment = doc.createDocumentFragment();
+    for (const href of hrefs) {
+      const link = doc.createElement('link');
+      link.rel = 'modulepreload';
+      link.setAttribute('fetchpriority', 'low');
+      link.href = href;
+      fragment.appendChild(link);
+    }
+    doc.head.appendChild(fragment);
+    return hrefs.length;
+  } catch (error) {
+    console.warn('[title] game graph fetch-ahead unavailable', error);
+    return 0;
+  }
+}
 
 /** What one finished wave costs the runner: a nominal slice, so the next tick is a skipped frame. */
 export const WAVE_DEBIT_MS = 4;
@@ -120,10 +150,11 @@ export function createGameGraphWaves({ runner = null, waves = GAME_GRAPH_WAVES, 
       const rest = waves.slice(index);
       index = waves.length;
       stats.burstWaves = rest.length;
-      if (rest.length) {
-        const results = await Promise.allSettled(rest.map((wave) => Promise.resolve().then(() => wave.load())));
-        const bad = results.find((r) => r.status === 'rejected');
-        if (bad) fail(bad.reason);
+      // Back to back, in table order, with no frame between and no long-frame pause: the player is waiting
+      // behind the veil. Strictly sequential so every import cycle resolves in the order the table was cut
+      // for (the bytes were fetched ahead in parallel by fetchGameGraphAhead, so nothing waits on the network).
+      for (const wave of rest) {
+        try { await wave.load(); } catch (error) { fail(error); break; }
       }
       if (failure) throw failure;
       finish();

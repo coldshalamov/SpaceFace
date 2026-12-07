@@ -146,7 +146,7 @@ test('a frame that runs past 33 ms pauses the stream', async () => {
   assert.equal(r.loads.length, before, 'no wave starts while frames are over the 33 ms cool-down');
 });
 
-test('drainNow imports every remaining wave at once, with promises only, and rejects on the first failure', async () => {
+test('drainNow evaluates every remaining wave back to back in table order, with promises only, and rejects on the first failure', async () => {
   const r = wavesRig({ count: 5 });
   r.runner.start();
   r.frame();
@@ -154,8 +154,9 @@ test('drainNow imports every remaining wave at once, with promises only, and rej
   const draining = r.stream.drainNow();
   await r.settleOne(); // the in-flight wave finishes first
   for (let i = 0; i < 6; i++) await Promise.resolve();
-  assert.deepEqual(r.loads, [0, 1, 2, 3, 4], 'the rest start together, no frame needed (an occluded window pauses rAF)');
-  while (r.gates.length) r.gates.shift()();
+  assert.deepEqual(r.loads, [0, 1], 'one at a time in table order (an import cycle resolves in the order the table was cut for), no frame needed');
+  for (let i = 0; i < 8 && r.gates.length; i++) { r.gates.shift()(); for (let k = 0; k < 6; k++) await Promise.resolve(); }
+  assert.deepEqual(r.loads, [0, 1, 2, 3, 4]);
   assert.equal(await draining, true);
   assert.ok(r.stream.isDone());
 
