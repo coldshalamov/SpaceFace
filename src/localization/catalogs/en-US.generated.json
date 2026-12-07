@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "9a1c5c04bb366da290b9d4d8dde8ab0b2c12233e7fa6e6cf158d4f7ac81f9acb",
+  "inventoryDigest": "3e60a011b85296a461954ea88e3373d3c8d3fa4eb318d193d364d745a8e9c947",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -16413,7 +16413,7 @@
     "loc.src.ui.screens.crucible.attr.aria.label.8a07dd940d18": "Run what killed you: a seeded drill of your last Adventure death ({who}). Practice — no records, no rewards.",
     "loc.src.ui.screens.crucible.attr.aria.label.8e0d3a7e93d4": "Hangar upgrades",
     "loc.src.ui.screens.crucible.attr.aria.label.9058a09e45c6": "Arena",
-    "loc.src.ui.screens.crucible.attr.aria.label.9573ac8b223d": "Practice room: sling range. No records, no rewards. Spawn, latch, throw, and slow time stay on screen. Relaunch to reset.",
+    "loc.src.ui.screens.crucible.attr.aria.label.973a1f71c2a2": "Practice room: sling range. No records, no rewards. Rope, reel, and throw on screen. Relaunch to reset.",
     "loc.src.ui.screens.crucible.attr.aria.label.9e1f9de2c753": "Today's local daily board",
     "loc.src.ui.screens.crucible.attr.aria.label.a280ecf99cb4": "Hangar hull rack",
     "loc.src.ui.screens.crucible.attr.aria.label.c516da9db5ad": "Zone {zone_number}, {zone_name}, from round {wave}. {stars} of 3 stars banked.",
