@@ -39,6 +39,16 @@ function powerKeys(state) {
   return parts.join(' · ');
 }
 
+/** In the default helm scheme the mouse steers the nose and the turn keys (arrows) also turn it, while
+ *  A/D strafe. The note names the live yawLeft/yawRight keys so a rebind is followed; with no key on
+ *  either action there is nothing to teach and the note is dropped. */
+function turnNote(state) {
+  const left = resolveActionCodes(state, 'yawLeft');
+  const right = resolveActionCodes(state, 'yawRight');
+  if (!left.length || !right.length) return undefined;
+  return `${formatBindingCode(left[0])} ${formatBindingCode(right[0])} turn`;
+}
+
 /** Rows in the order a first minute needs them: `verb` is the action, `keys` the live binding(s).
  *  The first row is the Line (`lead`): it reads as one sentence, `<keys>: rope something...`. */
 export function flightCardRows(state) {
@@ -53,7 +63,7 @@ export function flightCardRows(state) {
   return [
     { verb: 'The Line', keys: lineKeys(state), note: FLIGHT_CARD_LINE_LEAD, lead: true },
     { verb: 'Fly', keys: moves.length ? moves.join(' ') : 'W A S D' },
-    { verb: 'Aim', keys: 'Mouse' },
+    { verb: 'Steer and aim', keys: 'Mouse', note: turnNote(state) },
     { verb: 'Fire', keys: 'Left mouse' },
     { verb: 'Powers', keys: powerKeys(state) },
     { verb: 'Boost', keys: resolveActionLabel(state, 'boost') || 'Shift' },

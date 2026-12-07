@@ -42,7 +42,7 @@ test('the loading card leads with the Line, then says the five things a stranger
   assert.equal(rows[0].verb, 'The Line', 'the Line leads the card');
   assert.equal(rows[0].lead, true);
   assert.equal(flightCardRowText(rows[0]), 'Right mouse or F: rope something. Tap again to throw it.');
-  assert.deepEqual(rows.slice(1).map((row) => row.verb), ['Fly', 'Aim', 'Fire', 'Powers', 'Boost', 'Pause'],
+  assert.deepEqual(rows.slice(1).map((row) => row.verb), ['Fly', 'Steer and aim', 'Fire', 'Powers', 'Boost', 'Pause'],
     'the other rows keep their order under it');
   const markup = readFileSync(new URL('index.html', ROOT), 'utf8');
   assert.match(markup, /<ul class="boot-flt__list">\s*<li class="boot-flt__row boot-flt__row--lead"><span class="boot-flt__keys">Right mouse or F<\/span><span class="boot-flt__lead-words">: rope something\. Tap again to throw it\.<\/span><\/li>\s*<li class="boot-flt__row"><span class="boot-flt__verb">Fly<\/span>/,
@@ -53,7 +53,12 @@ test('the loading card leads with the Line, then says the five things a stranger
   assert.equal(FLIGHT_CARD_FOOTER, 'Best with mouse and keyboard, full screen.');
   assert.equal(byVerb.Fly.keys, helmMoveKeys(), 'Fly lists forward, turn-left, strafe-left, reverse, turn-right, strafe-right');
   assert.equal(byVerb.Fly.keys, 'W ← A S → D', 'arrows turn the nose, A and D strafe');
-  assert.equal(byVerb.Aim.keys, 'Mouse');
+  // Rule: the mouse steers the nose and the arrow keys turn it too (A/D strafe), so the card says so
+  // from the live yawLeft/yawRight bindings; with neither bound the note is dropped.
+  assert.equal(byVerb['Steer and aim'].keys, 'Mouse');
+  assert.equal(flightCardRowText(byVerb['Steer and aim']), 'Steer and aim — Mouse · ← → turn');
+  const unbound = flightCardRows({ settings: { controls: { bindings: { yawLeft: [], yawRight: [] } }, gameplay: { controlScheme: 'helm-assist' } } });
+  assert.equal(flightCardRowText(unbound.find((row) => row.verb === 'Steer and aim')), 'Steer and aim — Mouse', 'no turn keys, no note');
   assert.equal(byVerb.Fire.keys, 'Left mouse');
   assert.equal(flightCardRowText(byVerb.Powers), 'Powers — 1 Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow');
   assert.equal(byVerb.Boost.keys, 'Shift');
