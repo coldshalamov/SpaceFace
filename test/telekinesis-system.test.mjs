@@ -63,16 +63,14 @@ test('not owned in Adventure without the node: nothing happens', () => {
   assert.equal(h.state.timeScale, 1);
 });
 
-test('drags make boxes (capped), a tap with boxes does not leave, cancel clears then leaves', () => {
+test('drags make boxes (capped), a tap with boxes does not leave, cancel ends the cast', () => {
   const h = boot();
   h.step(R(true, 0, 0)); h.step(R(false, 0, 0)); // the entering tap stays in aim
   assert.equal(h.tk().phase, 'aim');
   for (let i = 0; i < TELEKINESIS_MAX_BOXES + 2; i++) { h.step(R(true, 90, 90)); h.step(R(false, 150, 150)); }
   assert.equal(h.tk().boxes.length, TELEKINESIS_MAX_BOXES);
   h.step(CANCEL);
-  assert.equal(h.tk().boxes.length, 0); assert.equal(h.tk().phase, 'aim');
-  h.step(R(true, 5, 5)); h.step(R(false, 5, 5)); // a tap with nothing lit leaves
-  assert.equal(h.tk().phase, 'idle');
+  assert.equal(h.tk().boxes.length, 0); assert.equal(h.tk().phase, 'idle', 'cancel with boxes ends the cast, it does not sit in aim');
   assert.equal(h.state.timeScale, 1);
   assert.equal(readTimeEaseMs(h.state), TELEKINESIS_EASE_OUT_MS);
   assert.ok(h.events.some(([n]) => n === 'bulletTime:end'));
@@ -139,4 +137,37 @@ test('the telekinesis record stays small enough to ship every pass', () => {
   assert.ok(JSON.stringify(h.tk()).length < 1024);
   h.tk().lastCast = { tick: 1, boxes: Array(4).fill({ x0: 1.123456, z0: 2.123456, x1: 3.123456, z1: 4.123456 }), dir: { x: 0.123456789, z: 0.987654321 }, ids: Array.from({ length: 32 }, (_, i) => 100000 + i) };
   assert.ok(JSON.stringify(h.tk()).length < 1024);
+});
+
+// Every way out of aim ends in phase idle with the clock back at full speed and the ease-out asked
+// for: the owner's worst bug class is a near-freeze that does not end (issue 1355).
+test('every exit from aim ends idle at timeScale 1 with the ease-out, none leaves a stuck freeze', () => {
+  const exits = {
+    'cancel with no boxes': (h) => h.step(CANCEL),
+    'cancel with boxes': (h) => { h.step(R(true, 90, 90)); h.step(R(false, 150, 150)); h.step(CANCEL); },
+    'cancel in the middle of a drag (button still down)': (h) => { h.step(R(true, 90, 90)); h.step(CANCEL); },
+    'cancel in the middle of a direction drag': (h) => { h.step(L(true, 5, 5)); h.step(CANCEL); },
+    'tap with nothing lit': (h) => { h.step(R(true, 5, 5)); h.step(R(false, 5, 5)); },
+    'fire': (h) => { h.step(R(true, 90, 90)); h.step(R(false, 150, 150)); h.step(L(true, 0, 0)); h.step(L(false, 50, 0)); },
+    'fire with nothing caught': (h) => { h.step(L(true, 0, 0)); h.step(L(false, 50, 0)); },
+    'aim window runs out': (h) => { for (let i = 0; i < Math.ceil(TELEKINESIS_AIM_WINDOW_S / DT) + 2; i++) h.step(); },
+    'a screen opens (pause, map, blur)': (h) => { h.state.ui.screenStack = [{ id: 'pause' }]; h.step(); },
+    'docking': (h) => { h.state.ui.docked = true; h.step(); },
+    'death': (h) => { h.state.entities.get(1).alive = false; h.step(); },
+    'scene change': (h) => { h.state.mode = 'menu'; h.step(); },
+    'scene change event': (h) => h.system.bus.emit('mode:changed', { mode: 'menu' }),
+    'save restore': (h) => h.system.bus.emit('save:restoring', {}),
+  };
+  for (const [name, exit] of Object.entries(exits)) {
+    const h = boot();
+    h.state.ui = h.state.ui || {};
+    h.step(R(true, 0, 0)); h.step(R(false, 0, 0));
+    assert.equal(h.tk().phase, 'aim', name + ': entered aim');
+    assert.equal(h.state.timeScale, TELEKINESIS_SCALE, name + ': slowed');
+    exit(h);
+    assert.equal(h.tk().phase, 'idle', name + ': phase');
+    assert.equal(h.state.timeScale, 1, name + ': time is back at full speed');
+    assert.equal(readTimeEaseMs(h.state), TELEKINESIS_EASE_OUT_MS, name + ': ramps out over the ease-out');
+    assert.equal(h.tk().boxes.length, 0, name + ': no boxes left');
+  }
 });

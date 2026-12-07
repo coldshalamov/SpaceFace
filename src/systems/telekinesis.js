@@ -166,8 +166,10 @@ export const telekinesis = {
       this._rightFrom = null;
       tk.vectorFrom = null;
       if (tk.phase !== 'aim') return;
-      if (tk.boxes.length > 0) tk.boxes.length = 0;
-      else this._leave(state, tk, 'cancel');
+      // A cancel always ends the cast, boxes or none. The input system drops its right-button hold
+      // when it sends a cancel, so no button is still down to keep aim open: staying in aim with the
+      // boxes cleared was a stuck near-freeze until the window ran out.
+      this._leave(state, tk, 'cancel');
     } else if (edge.kind === 'left' && tk.phase === 'aim') {
       if (edge.pressed) tk.vectorFrom = { x: edge.x, z: edge.z };
       else if (tk.vectorFrom) this._fire(state, tk, edge);
