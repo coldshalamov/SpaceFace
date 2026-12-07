@@ -830,7 +830,8 @@ function offerCompare(offer, best = {}) {
   const x0 = 70; const x1 = 290;
   [['dps', 'Fire', 20], ['impulsePerHit', 'Impact', 50]].forEach(([key, word, y]) => {
     const mine = finiteNum(def[key]);
-    if (mine == null) return;
+    // A zero axis (the detonator's direct fire) is not drawn as an empty bar reading 0.
+    if (mine == null || mine <= 0) return;
     const theirs = fitted ? finiteNum(fitted[key]) : null;
     const max = Math.max(mine, theirs || 0, Number(best[key]) || 0) || 1;
     const label = svgNode('text', { x: 0, y: y + 4, class: 'orr-armory-compare__word' });
@@ -3326,7 +3327,9 @@ export const crucibleRefitScreen = {
         // ship — fitting the chosen spare, or stripping the fitted part. It is the same delta the
         // ghost bars draw beside the ship, not a second comparison.
         const rowChange = this._benchTraitChange(context, row, state);
-        const tagsEl = el('span', 'sf-bench__traits-tags');
+        // A fitted row's tags preview the strip (all minus): they rest hidden and show on the row's
+        // hover or focus, so equipped gear never wears red loss tags at rest (styles/crucible.css).
+        const tagsEl = el('span', `sf-bench__traits-tags${state === 'fitted' ? ' is-strip-preview' : ''}`);
         const tagCount = appendTraitTagWords(tagsEl, rowChange ? rowChange.tags : []);
         if (!tagCount && rowChange) tagsEl.textContent = 'No stat change';
         tagsEl.hidden = !rowChange;

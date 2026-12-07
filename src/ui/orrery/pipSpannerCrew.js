@@ -14,10 +14,10 @@ export function createPipSpannerCrew({ host, doc = host?.ownerDocument } = {}) {
   const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 280 76'); svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
-  const showSchematic = shown => {
-    if (shown) svg.removeAttribute('hidden');
-    else svg.setAttribute('hidden', '');
-  };
+  // The line-drawing fallback read as unexplained telemetry; when the authored crew cannot draw,
+  // nothing stands in for it (the install receipt still speaks).
+  const showSchematic = () => svg.setAttribute('hidden', '');
+  showSchematic();
   const shape = (tag, attrs, parent = svg) => {
     const node = doc.createElementNS('http://www.w3.org/2000/svg', tag);
     for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
