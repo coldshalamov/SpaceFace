@@ -161,7 +161,7 @@ reviewers failed work for missing evidence, which bought more captures; finished
   the lead changes the approach, not the budget.
 - **One agent per area.** At most one writer in the simulation, one in render, one in screens, one in assets,
   plus the two VM lanes. Agents never share files, so nobody debugs someone else's half-done work.
-- **No new plan documents.** Findings go straight into build briefs or the VM queue.
+- **No new plan documents.** Findings go straight into build briefs, plan jobs or a lane order.
 
 ## Checking your work
 
