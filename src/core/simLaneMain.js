@@ -1379,6 +1379,10 @@ export function createSimLaneRuntime({
     };
   }
   const poseFeed = { active: false, snapshot: null, advanced: false, frame: 0 };
+  // The façade only needs the pose table laid over it when the table moved or something else
+  // wrote the same rows since (a reply, a journal fold, a spawn, a lifecycle flip). A frame with
+  // none of those (a 144 Hz display between ticks, the telekinesis freeze) does no pose work.
+  let poseFacadePending = true;
   let poseTransferArrivals = 0;
   let poseFeedFrames = 0;
   let poseFeedLastAdvanceAtMs = -1;
@@ -1560,6 +1564,7 @@ export function createSimLaneRuntime({
 
   function syncCombatDrawAdmission() {
     if (!combatDrawEnabled || currentDrawAdmission()) return;
+    poseFacadePending = true;
     closeCombatPictureSource();
     // New Game, Again and Continue stage their first scene while their clock is held.
     // The previous epoch cannot mask the new world's prepared births in that window.
@@ -1613,6 +1618,7 @@ export function createSimLaneRuntime({
   }
 
   function foldLaneFacadePose(record, row) {
+    poseFacadePending = true;
     applyFacadePose(readModel, record.entityId, record, row);
     noteFacadePoseChanged(row);
   }
@@ -1620,6 +1626,7 @@ export function createSimLaneRuntime({
   const structuralPlayerReceipts = new WeakMap();
 
   function applyLaneSpawnInfos(infos, currentState, worldGeneration, admissionGeneration) {
+    poseFacadePending = true;
     applySpawnInfos(readModel, infos, currentState, worldGeneration,
       combatDrawEnabled ? (row, info) => {
         noteFacadePoseChanged(row);
@@ -1874,14 +1881,22 @@ export function createSimLaneRuntime({
     if (combatDrawObservation && state.render?.contextRecovery?.pending !== true) {
       if (requiredOutcomes.cover(outcomeCoverageWithPresentedClock(combatDrawObservation))) acknowledgeRequiredOutcomes();
     }
-    newerLegacyPoseIds.clear();
     poseFacadeRows = 0;
     // Lean: the newest render-table slot's hot fields first (rows the combat packet draws keep
     // their own writer); the pose feed below still owns the combat bookkeeping.
     if (leanActive) poseFacadeRows += lean.copyTableToFacade(leanFacadeRowOwnedElsewhere);
     if (poseFeed.active) {
-      applyPoseFeedToFacade(poseFeed.snapshot);
+      // The same table laid over an untouched façade is a no-op: skip it (and keep the
+      // fresh-legacy set the last real pass built, which the actor pass below still reads).
+      if (poseFacadePending || combatActorProjectionPending) {
+        poseFacadePending = false;
+        newerLegacyPoseIds.clear();
+        applyPoseFeedToFacade(poseFeed.snapshot);
+      }
       if (!combatDrawEnabled) flyProjectilesTo(poseFeed.snapshot.simTime);
+    } else {
+      newerLegacyPoseIds.clear();
+      poseFacadePending = true;
     }
     poseFacadeRows += publishCombatActorFacadePoses(combatActorProjectionPending, true);
     combatActorProjectionPending = false;
@@ -1894,6 +1909,7 @@ export function createSimLaneRuntime({
     poseFeed.advanced = false;
     if (laneClosed || !ready) {
       poseFeed.active = false;
+      poseFacadePending = true;
       poseProjectionDeferred = false;
       combatActorProjectionPending = false;
       resetFlightPictureHold();
@@ -1906,7 +1922,9 @@ export function createSimLaneRuntime({
     poseFeed.snapshot = snapshot;
     poseFeed.frame++;
     poseFeed.advanced = advanced;
+    const wasActive = poseFeed.active;
     poseFeed.active = snapshot.valid === true && snapshot.lifecycleGeneration === lifecycleGeneration;
+    if (advanced || poseFeed.active !== wasActive) poseFacadePending = true;
     syncCombatDrawAdmission();
     const combatDraw = combatFrameReceiver?.read();
     // A packet can outlive its lifecycle between transport receipt and projection. Continue's
@@ -2223,6 +2241,7 @@ export function createSimLaneRuntime({
   }
 
   function applyClockReply(msg, resume = null, sliceBudgetMs = 0, mirrorBudgetMs = 0) {
+    poseFacadePending = true;
       try {
         // A parked reply is not applied yet: its ACK, command watermark and directive flush wait
         // for the slice that finishes it.
@@ -4932,6 +4951,7 @@ export function createSimLaneRuntime({
     setLifecycleGeneration(value, { discardFlightInput = false } = {}) {
       const nextGeneration = Number.isSafeInteger(value) && value >= 0 ? value : lifecycleGeneration;
       if (nextGeneration !== lifecycleGeneration) {
+        poseFacadePending = true;
         closeCombatPictureSource();
         newerLegacyPoseIds.clear();
         retainedLegacyActorPoses.clear();

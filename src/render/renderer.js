@@ -392,6 +392,7 @@ import {
   snapshotHasEntityGeneration,
   snapshotIndexOf,
 } from './snapshotFence.js';
+import { beginFrameRecord, sealFrameRecord } from './presentedFrameRecord.js';
 import { getActivePoseFeed } from '../core/simPoseTable.js';
 import { recordPresentedPoseAge, notePoseAgeRebase } from './poseAgeRecorder.js';
 import {
@@ -2599,12 +2600,21 @@ function presentationRowQuarantined(owner, mesh) {
 // capture every frame: retry spacing doubles per fault (1 s → 30 s ceiling)
 // and resets on heal, so a transient burst can never silence a service drive
 // for the rest of the sector.
+// One property key per label, built the first time the label is seen: the per-frame call sites
+// (about 40 a frame) used to build a fresh template string each call.
+const PRESENTED_TAIL_KEYS = new Map();
+function presentedTailKey(label) {
+  let key = PRESENTED_TAIL_KEYS.get(label);
+  if (key === undefined) { key = `_presentedTailFault_${label}`; PRESENTED_TAIL_KEYS.set(label, key); }
+  return key;
+}
 function tryPresentedCall(owner, label, run, fallback = undefined) {
   const epoch = serviceFaultEpoch(owner.state);
-  const key = `_presentedTailFault_${label}`;
+  const key = presentedTailKey(label);
   const latched = owner[key] || (owner[key] = { epoch: -1, warned: false, faults: 0, retryAt: 0 });
   if (latched.epoch !== epoch) { latched.epoch = epoch; latched.warned = false; latched.faults = 0; latched.retryAt = 0; }
-  if (Date.now() < latched.retryAt) return fallback;
+  // A healthy tail (retryAt 0) reads no clock; only a tail that is backing off asks the wall.
+  if (latched.retryAt !== 0 && Date.now() < latched.retryAt) return fallback;
   try {
     const result = run();
     // A healed tail drops the escalation — the next fault restarts at the
@@ -34014,8 +34024,12 @@ export const render = {
         updateShipPitchPresentation(this.state, worldFrame.dt, worldFrame.t);
       });
       this.syncEntityViews(alpha);
-      if (this.state && this.state.render) this.state.render.interpolationAlpha = Number.isFinite(this._snapshotPresentationAlpha)
+      // ONE ALPHA: the hulls above were posed on the fence's alpha; the camera and the frame record
+      // take that same value (the loop alpha only when there is no fence this frame).
+      const frameAlpha = Number.isFinite(this._snapshotPresentationAlpha)
         ? Math.max(0, Math.min(1, this._snapshotPresentationAlpha)) : alpha;
+      if (this.state && this.state.render) this.state.render.interpolationAlpha = frameAlpha;
+      beginFrameRecord(this.state, frameAlpha, this._snapshotFence, worldFrame.dt, frameDt);
       if (this.cam && typeof this.cam.follow === 'function') {
         // The player hull was just posed from the snapshot fence; hand the camera that exact
         // presented position so follow/lookahead/safe-rect never track a narrower sim-tick window
@@ -34031,9 +34045,10 @@ export const render = {
         tryPresentedCall(this, 'camera-follow', () => {
           // World-attached camera motion takes the world frame; the steered framing (and Photo's
           // free camera, while the world is paused) takes the wall present step (camera.js).
-          this.cam.follow(worldFrame.dt, alpha, presented, this._cameraClearanceAt, cameraFrameDt, this._foundrySet?.center);
+          this.cam.follow(worldFrame.dt, frameAlpha, presented, this._cameraClearanceAt, cameraFrameDt, this._foundrySet?.center);
           this._updateCameraOccluders(worldFrame.dt);
         });
+        sealFrameRecord(this.state, this.cam.obj);
       }
     } else if (this.state && this.state.render) {
       // prepareOpeningFirstPicture already published the exact final pose, visibility, camera, and
