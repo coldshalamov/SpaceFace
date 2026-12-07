@@ -346,8 +346,9 @@ test('Equipment shows the free starting gun, its slot and an explicit launch wit
   try {
     const card = m.screen._cards.children.find(node => node.classList.contains('sf-cru-card'));
     assert.match(card.getAttribute('aria-label'), /Free.*slot 1/i);
-    const head = card.children.find(node => node.classList.contains('sf-cru-cardhead'));
-    assert.equal(head.children.find(node => node.classList.contains('sf-cru-price')).textContent, 'Free');
+    // The plain card is a kit card now: its price sits in the kit head, one level below the card.
+    const within = (node, cls) => node.classList?.contains(cls) ? node : (node.children || []).map(child => within(child, cls)).find(Boolean);
+    assert.equal(within(card, 'sf-cru-price').textContent, 'Free');
     assert.match(m.screen._sub.textContent, /keep it for this run/i);
     assert.match(m.screen._launchSummary.textContent, /0 Scrap left/);
     assert.equal(m.screen._skip.dataset.label, 'Launch round 1 without a gun');

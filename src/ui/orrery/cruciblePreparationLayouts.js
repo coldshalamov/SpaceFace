@@ -1044,7 +1044,7 @@ ${RE} .k-foot .k-words { position:relative; z-index:1; }
   }
   ${RE} .sf-cru-card.sf-cru-card {
     min-height:0 !important; height:auto !important; max-height:none !important;
-    padding:6px 6px 8px 10px !important; gap:3px !important; overflow:visible !important;
+    padding:var(--dp-pad-card-compact) !important; gap:var(--dp-sp-2) !important; overflow:visible !important;
   }
   ${RE} .sf-cru-card:focus-visible { outline:1px solid #ffd98c !important; outline-offset:1px; }
   ${RE} .sf-cru-card :is(.sf-cru-name, .sf-cru-blurb, .sf-cru-activation, .sf-cru-slot) {
@@ -1245,10 +1245,26 @@ ${A} .orr-armory-purchase {
   color:#121213 !important; font-weight:700 !important;
   letter-spacing:0 !important; text-transform:none !important;
 }
-/* Gauntlet Rearm cards: feature rich hardware plate alongside clean type hierarchy */
-${RE} .sf-cru-cards .sf-cru-card.sf-cru-card { display:grid !important; grid-template-columns:76px minmax(0,1fr) !important; grid-auto-rows:max-content !important; column-gap:16px !important; row-gap:4px !important; align-content:start !important; border:1px solid rgb(255 255 255 / .30) !important; border-radius:8px !important; background:rgb(18 18 19 / .97) !important; padding:12px 14px !important; }
-${RE} .sf-cru-card > .sf-thumb.orr-rearm-card-thumb { grid-column:1; grid-row:1 / span 5; align-self:start; }
-${RE} .sf-cru-card > :not(.sf-thumb) { grid-column:2; min-width:0; }
+/* Rearm cards are kit cards (src/ui/kit/card.js, styles/kit.css): the factory owns padding, edge and focus.
+   The legacy .sf-cru-card plate rules above still match the class the pick scripts look for, so this one
+   block states what a Rearm card is and wins over them. Three equal-height cells; the icon is 56px. */
+${RE} .sf-cru-cards .sf-cru-card.k-card.k-card {
+  display:flex !important; flex-direction:row !important; align-items:flex-start !important; gap:var(--dp-sp-4) !important; height:auto !important; min-height:0 !important;
+  padding:var(--dp-pad-card) !important; background-color:var(--dp-field) !important; background-image:none !important;
+  border:1px solid var(--dp-rule-hi) !important; border-radius:var(--dp-sp-2) !important; box-shadow:none !important; opacity:1 !important; }
+${RE} .sf-cru-cards .sf-cru-card.k-card::before, ${RE} .sf-cru-cards .sf-cru-card.k-card::after { content:none !important; }
+${RE} .sf-cru-cards .sf-cru-card.k-card:is(:focus-visible, .is-selected) {
+  background-image:linear-gradient(var(--dp-lamp-tint), var(--dp-lamp-tint)) !important;
+  border-color:var(--dp-lamp-edge) !important; box-shadow:inset 0 0 0 2px var(--dp-lamp-edge) !important; outline:0 !important; }
+${RE} .sf-cru-cards .sf-cru-card.k-card:hover:not(:disabled):not(:focus-visible) { border-color:var(--dp-text-2) !important; }
+${RE} .sf-cru-card.k-card .orr-rearm-card-thumb { width:56px !important; height:56px !important; }
+${RE} .sf-cru-card.k-card .sf-cru-name { color:var(--dp-text-1) !important; text-shadow:none !important; margin:0 !important; }
+${RE} .sf-cru-card.k-card .sf-cru-blurb, ${RE} .sf-cru-card.k-card .sf-cru-activation { color:var(--dp-text-1) !important; font-size:var(--dp-fs-body) !important; margin:0 !important; }
+${RE} .sf-cru-card.k-card .sf-cru-activation { color:var(--dp-text-2) !important; }
+${RE} .sf-cru-card.k-card :is(.sf-cru-verb, .sf-cru-key) { color:var(--dp-text-2) !important; }
+${RE} .sf-cru-card.k-card .sf-cru-slot, ${RE} .sf-cru-card.k-card .sf-cru-afford { color:var(--dp-text-3) !important; font-size:var(--dp-fs-data) !important; opacity:1 !important; margin:0 !important; }
+${RE} .sf-cru-card.k-card .sf-cru-price { margin-left:auto; color:var(--dp-lamp-text) !important; font-size:var(--dp-fs-data) !important; }
+${RE} .sf-cru-card.k-card:is(:hover, :focus-visible):not(:disabled) .sf-cru-verb { color:var(--dp-text-2) !important; }
 ${A} .orr-armory-purchase:disabled {
   border-color:rgb(255 255 255 / .24) !important;
   background:rgb(20 20 21 / .88) !important;
@@ -1534,25 +1550,16 @@ html body #screens#screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-c
    and bottom edges it had ~300px of nothing above the offers and ~340px below. It is one block now,
    centred, 24px between its parts. */
 html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) {
-  display:flex !important; flex-direction:column !important; justify-content:center !important; gap:24px !important; }
+  display:flex !important; flex-direction:column !important; justify-content:flex-start !important; gap:24px !important; }
 html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) > * { flex:none !important; margin-top:0 !important; margin-bottom:0 !important; }
 html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-stage {
   justify-content:flex-start !important; gap:32px !important; padding:0 !important; min-height:0 !important; }
 html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-filters { display:none !important; }
-/* The purse stands beside the keys as a plain card on their centre line. It was a loose gold line
-   bottom-aligned in the key row, its middle 8px under the keys'. */
-html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .k-foot.sf-cru-foot { align-items:center !important; gap:16px !important; }
-html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .k-foot .sf-cru-fine {
-  margin:0 !important; padding:0 12px !important; height:36px !important; display:inline-flex !important; align-items:center !important; gap:6px !important;
-  background:#141416 !important; border:1px solid rgb(255 255 255 / .08) !important; border-radius:8px !important;
-  font-size:13px !important; color:#9a9da4 !important; }
-/* Three offers are read side by side, so all three stay solid: the kit's spotlight (the others at 62%,
-   which let the paused scene through their text) is for long lists. The focused offer carries the same
-   2px gold edge as a door on the title and a pilot card. */
-html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards .sf-cru-card.sf-cru-card { opacity:1 !important; }
-html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards .sf-cru-card.sf-cru-card:is(:hover, :focus-visible) { border-color:rgb(255 255 255 / .32) !important; }
-html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards .sf-cru-card.sf-cru-card:focus-visible {
-  outline:2px solid #f2b950 !important; outline-offset:2px !important; border-color:#f2b950 !important; }
+/* The purse is the kit pill beside the keys, on their centre line. */
+html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .k-foot .k-pill.sf-cru-wallet { padding:var(--dp-sp-2) var(--dp-sp-3) !important; }
+html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .k-foot.sf-cru-foot { align-items:center !important; gap:var(--dp-sp-4) !important; }
+html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .k-foot .sf-cru-fine { margin:0 !important; padding:0 !important; display:inline-flex !important; align-items:center !important; gap:var(--dp-sp-2) !important; }
+html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards { align-items:stretch !important; gap:var(--dp-sp-4) !important; }
 /* On a sideways phone the centred block (a 42px title, 24px gaps, 24px padding, a 74px thumb per offer) ran
    136px taller than the screen, and Keep current loadout and Re-roll sat wholly below its edge with no
    scroll to reach them (bench crucible-rearm 844x390). The title shares one line with its sentence, the
@@ -1566,7 +1573,7 @@ html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual
   html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-stage { gap:0 !important; }
   html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-stage > .orr-rail-scale { display:none !important; }
   html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-stage > .sf-cru-cards { padding:2px 2px 4px !important; }
-  html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards .sf-cru-card.sf-cru-card { padding:10px 12px !important; column-gap:12px !important; row-gap:3px !important; }
+  html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards .sf-cru-card.sf-cru-card { padding:var(--dp-pad-card-compact) !important; column-gap:var(--dp-sp-3) !important; row-gap:var(--dp-sp-2) !important; }
   html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards .sf-cru-card .orr-rearm-card-thumb { width:56px !important; height:56px !important; }
   html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards .sf-cru-card .sf-cru-name { font-size:16px !important; line-height:1.15 !important; }
   html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .k-foot.sf-cru-foot { flex-shrink:0 !important; }

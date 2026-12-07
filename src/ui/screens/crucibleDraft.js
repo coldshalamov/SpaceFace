@@ -62,7 +62,7 @@ import {
   CIRCUIT_STAGE_COUNT,
 } from '../../systems/survivalCircuit.js';
 import { survivalRun } from '../../systems/survivalRun.js';
-import { el, settle, cue, attachHoldVerb } from '../kit/index.js';
+import { el, settle, cue, attachHoldVerb, card as kitCard, pill as kitPill } from '../kit/index.js';
 import { crucibleFittingDescription } from '../crucibleCombatReadout.js';
 import { decorateEntityNode, entityLabel } from '../entityResolver.js';
 import { createStationRow } from '../orrery/stopDial.js';
@@ -1511,9 +1511,12 @@ export const crucibleDraftScreen = {
     foot.appendChild(words);
 
     const fine = el('p', 'k-t-fine k-38 sf-cru-fine');
-    const wallet = el('span', 'sf-cru-wallet', '');
-    fine.appendChild(wallet);
-    this._wallet = wallet;
+    // The wallet is the kit pill (money tone: the amber lamp is for money). It stays one DOM node for the
+    // whole screen; refresh writes it through _setWallet.
+    this._walletPill = kitPill({ label: '', tone: 'money', doc: rootEl.ownerDocument || document });
+    this._walletPill.root.classList.add('sf-cru-wallet');
+    fine.appendChild(this._walletPill.root);
+    this._wallet = this._walletPill.root;
     const hint = el('span', 'sf-cru-hint', '');
     fine.appendChild(hint);
     this._hint = hint;
@@ -2004,6 +2007,8 @@ export const crucibleDraftScreen = {
     // INF-060: a purchase rebuilds the cards; the player stays on the same offer instead of
     // being thrown back to the first card (or into detached-focus limbo).
     const savedFocus = focusedControlId(rootEl);
+    for (const kc of this._kitCards || []) kc.dispose();
+    this._kitCards = [];
     cards.innerHTML = '';
     const starterSlot = starterOnly ? loadoutRows.find(row => row.startingEquipment === true)?.slotIndex : null;
     const isStartingGun = offer => offer.purchased && offer.id === startingGun?.offerId && offer.defId === startingGun?.defId;
@@ -2143,9 +2148,12 @@ export const crucibleDraftScreen = {
     reroll.setAttribute('aria-disabled', lines.disabled ? 'true' : 'false');
     setWordShown(reroll, !starterOnly && lines.visible);
     // The balance, and which draw this is — a player who has paid twice should be able to see it.
-    this._wallet.textContent = shop ? (this._reading ? '' : `${context.state.run.credits} Scrap to spend`) : lines.visible
+    const walletText = shop ? (this._reading ? '' : `${context.state.run.credits} Scrap to spend`) : lines.visible
       ? (lines.draw ? `${lines.wallet} · ${lines.draw}` : lines.wallet)
       : '';
+    if (this._walletPill) this._walletPill.update({ label: walletText });
+    else this._wallet.textContent = walletText;
+    this._root?.classList?.toggle('sf-rearm', !shop);
     // The keys a card cannot print on itself. Esc and R ride inside their own keys; the offer
     // numbers are on the cards.
     const keyCount = starterOnly ? Math.min(SURVIVAL_DRAFT_CHOICES, digitCards.length)
@@ -2571,7 +2579,70 @@ export const crucibleDraftScreen = {
     return card;
   },
 
+  /**
+   * The Rearm (and the plain drafts that share it): one kit card per offer. The kit owns the padding,
+   * the edge and the focus ring; this builds the words and wires the pick.
+   */
+  _buildKitCard(ctx, offer, keyNumber) {
+    const lines = offerCardLines(offer, ctx.state);
+    const status = offer.purchaseStatus;
+    const fitted = offer.purchased && (!status || status === 'Fitted');
+    const doc = this._root?.ownerDocument || globalThis.document;
+    const kc = kitCard({
+      variant: 'plain',
+      doc,
+      onPick: () => {
+        // Availability is only a quote. The owner notice confirms success or rejection after the
+        // receipt; a worker-backed click must never announce a purchase early.
+        const quote = offer.startingEquipment ? fittingQuote(offer) : null;
+        this._emitIntentAndRefresh(ctx, 'run:draftPickRequested', { offerId: offer.id, ...(quote ? { quote } : {}) });
+      },
+    });
+    (this._kitCards ||= []).push(kc);
+    const root = kc.root;
+    root.classList.add('sf-cru-card');
+    root.classList.toggle('sf-cru-card--evo', offer.kind === 'evolution');
+    root.type = 'button';
+    root.dataset.offerId = offer.id;
+    const thumb = itemThumbElement(offer, { size: 'hero', className: 'orr-rearm-card-thumb', showCrest: true }, doc) || equipmentSvg(offer);
+    const head = [];
+    const key = el('p', 'sf-cru-key', keyNumber <= 3 ? String(keyNumber) : '');
+    key.setAttribute('aria-hidden', 'true');
+    head.push(key, el('p', 'sf-cru-verb', lines.verb));
+    const body = [el('h2', 'sf-cru-name', lines.name), el('p', 'sf-cru-blurb', lines.blurb)];
+    if (lines.activation) body.push(el('p', 'sf-cru-activation', lines.activation));
+    const foot = [];
+    let terms = `${lines.slot}`;
+    if (Number.isFinite(offer.price)) {
+      const onManifest = offer.kind === 'hull' && Number.isInteger(offer._ownedIndex);
+      head.push(el('p', 'sf-cru-price', offer.purchased ? (status || 'FITTED') : onManifest ? 'On manifest' : offer.startingEquipment ? 'Free' : `${offer.price} Scrap`));
+      if (offer.lockedIn || offer.held) head.push(el('p', 'sf-cru-held', offer.lockedIn ? 'Held in' : 'Held for the next armory'));
+      if (offer.unavailableReason && !offer.purchased) foot.push(el('p', 'sf-cru-afford', offer.unavailableReason));
+      const cost = offer.startingEquipment ? 'Free' : `${offer.price} credits`;
+      terms = status ? `${status}. ${lines.slot}` : `${cost}. ${offer.unavailableReason || lines.slot}`;
+    }
+    foot.push(el('p', 'sf-cru-slot', lines.slot));
+    // An unaffordable item must LOOK unavailable: a wall of identical rows is how a refused purchase
+    // reads as a purchase that silently did nothing. The reason line names the unlock.
+    const unavailable = Number.isFinite(offer.price) && !offer.available && !offer.purchased;
+    kc.update({
+      icon: thumb || null,
+      head,
+      body,
+      foot,
+      disabled: Number.isFinite(offer.price) ? !offer.available : false,
+      label: `${lines.verb}. ${lines.name}. ${lines.blurb} ${lines.activation}. ${terms}`,
+      hint: [lines.verb, lines.name, lines.blurb, !offer.purchased && offer.replacesName ? `Replaces ${offer.replacesName}` : status].filter(Boolean).join('. '),
+    });
+    if (Number.isFinite(offer.price)) root.disabled = !offer.available;
+    root.classList.toggle('is-unavail', Number.isFinite(offer.price) && !offer.available && !fitted);
+    root.classList.toggle('is-fitted', !!fitted);
+    if (unavailable) root.setAttribute('aria-disabled', 'true'); else root.removeAttribute('aria-disabled');
+    return root;
+  },
+
   _buildCard(ctx, offer, keyNumber) {
+    if (!(ctx.state?.run?.ruleset === 'swarm' && this._visualArmory)) return this._buildKitCard(ctx, offer, keyNumber);
     const lines = offerCardLines(offer, ctx.state);
     const status = offer.purchaseStatus;
     const fitted = offer.purchased && (!status || status === 'Fitted');
