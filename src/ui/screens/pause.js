@@ -17,7 +17,7 @@ import { worksNextStep } from '../../data/worksContractWords.js';
 import { injectDeckplate } from '../deckplate/index.js';
 import { confirm } from '../confirm.js';
 import { BINDINGS } from '../bindings.js';
-import { SECTORS } from '../../data/sectors.js';
+import { SECTOR_BY_ID } from '../../data/sectors.js';
 import { MAP_FOCUS, mapHandoffAction, openGalaxyMap } from '../mapAuthority.js';
 import { localizeText } from '../../localization/sourceText.js';
 import { coreText } from '../localizedCoreCopy.js';
@@ -55,7 +55,6 @@ import {
   isPhotoModeActive,
 } from '../../render/camera.js';
 
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 /** The photo-mode hint fades after this long (Task B §1.7: two seconds). */
 const PHOTO_HINT_MS = 2000;
 export const PHOTO_LABEL = 'Photo';

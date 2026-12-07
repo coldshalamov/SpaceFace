@@ -15,7 +15,7 @@ import {
 import { MODULES } from '../data/modules.js';
 import { SHIPS } from '../data/ships.js';
 import { missionConditionById } from '../data/missionConditions.js';
-import { SECTORS, STATION_BY_ID } from '../data/sectors.js';
+import { SECTORS, STATION_BY_ID, SECTOR_BY_ID } from '../data/sectors.js';
 import { stationBerthRefusal } from '../data/frontierRumors.js';
 import { forecastTransitFor, sectorSignalFor } from '../systems/sectorSim.js';
 import { authoredTenderHaul } from '../missions/tenderHaul.js';
@@ -30,7 +30,6 @@ import {
 import { counted } from './numberFormat.js';
 
 
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const STATION_SECTOR_ID_BY_ID = new Map();
 for (const sector of SECTORS) {
   for (const station of sector.stations || []) STATION_SECTOR_ID_BY_ID.set(station.id, sector.id);

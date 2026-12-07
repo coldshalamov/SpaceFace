@@ -1,4 +1,4 @@
-import { SECTORS } from '../../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../../data/sectors.js';
 import { barGreetingBarkFor } from '../../data/barks.js';
 import { stationContactMemoryFor } from '../../data/stationContacts.js';
 import { newestUngreetedPlayerTitleSeen } from '../../data/titles.js';
@@ -99,7 +99,7 @@ export function stationWarPostureLineFor(state, factionId) {
     const winner = typeof flip.newOwner === 'string' && flip.newOwner ? flip.newOwner : null;
     const loser = typeof flip.previousOwner === 'string' && flip.previousOwner ? flip.previousOwner : null;
     if (!winner || !loser || winner === loser) continue;
-    const sector = SECTORS.find((entry) => entry && entry.id === flip.sectorId);
+    const sector = SECTOR_BY_ID.get(flip.sectorId);
     // inf-desk-compose — an authored sector names itself; an unmapped one is never minted into
     // a fake place name: the desk says the honest noun it already used for a blank ground.
     const ground = (sector && sector.name) || 'the contested lane';

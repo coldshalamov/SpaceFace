@@ -24,7 +24,7 @@ import { injectItemThumbnailStyles } from '../../icons/itemThumbnails.js';
 import { isPhoneLayout } from '../../phoneLayout.js';
 import { dressLampKey } from '../../orrery/lampKey.js';
 import { arcD, polar } from '../../orrery/svg.js';
-import { SECTORS } from '../../../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../../../data/sectors.js';
 import { isUnsellableCargo, releasableContractUnits, reservedCargoQuantity, sellableCargoQuantity, slotFitFor, unitsPerSlotFor } from '../../../systems/cargo.js';
 import { fillSlots, freeSlotCount } from '../../../data/cargoSlots.js';
 import { compareDockedFreight, formatFreightComparison, marketStockStatus } from '../../../systems/economy.js';
@@ -340,7 +340,7 @@ export function trackedCargoGuidance(state, cmdtyId, commodityName) {
   ) || 1));
   const held = heldQty(state, cmdtyId);
   // A station id is resolved to its name ("Tethys Trade Hub", never "station_tethys").
-  const sectorName = (id) => { const sec = id ? SECTORS.find((x) => x.id === id) : null; return sec && sec.name; };
+  const sectorName = (id) => { const sec = id ? SECTOR_BY_ID.get(id) : null; return sec && sec.name; };
   const destination = mission.destinationName || mission.destName
     || (mission.params && (mission.params.destinationName || mission.params.destName))
     || (mission.destStationId && STATION_NAME.get(mission.destStationId))

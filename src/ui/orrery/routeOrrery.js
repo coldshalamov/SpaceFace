@@ -11,7 +11,7 @@
 // A screen hands in the host and calls `set()` with the origin and destination; the instrument
 // reads the world's sector graph itself. Without a layout (node tests) or a graph it stands down.
 
-import { SECTORS, dangerIndex } from '../../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID, dangerIndex } from '../../data/sectors.js';
 import { svg, polar, arcD, ticksD } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { reducedMotion, createSpring } from './motion.js';
@@ -88,7 +88,6 @@ function injectStyle(doc) {
   doc.head.appendChild(style);
 }
 
-const SECTOR = new Map(SECTORS.map((s) => [s.id, s]));
 const SECTOR_OF_STATION = new Map(SECTORS.flatMap((s) => (s.stations || []).map((st) => [st.id, s.id])));
 
 /** The sector a station stands in (null when unknown). */
@@ -100,14 +99,14 @@ export function sectorOfStation(stationId) {
 export function jumpDepths(from) {
   const depth = new Map();
   const parent = new Map();
-  if (!SECTOR.has(from)) return { depth, parent };
+  if (!SECTOR_BY_ID.has(from)) return { depth, parent };
   depth.set(from, 0);
   const queue = [from];
   while (queue.length) {
     const id = queue.shift();
     const d = depth.get(id);
-    for (const n of (SECTOR.get(id).neighbors || [])) {
-      if (!SECTOR.has(n) || depth.has(n)) continue;
+    for (const n of (SECTOR_BY_ID.get(id).neighbors || [])) {
+      if (!SECTOR_BY_ID.has(n) || depth.has(n)) continue;
       depth.set(n, d + 1);
       parent.set(n, id);
       queue.push(n);
@@ -238,9 +237,9 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     const W = host.clientWidth || 0;
     const H = host.clientHeight || 0;
     if (!data || !data.origin || W < 200 || H < 150) { standDown(); return; }
-    const origin = SECTOR.get(data.origin);
+    const origin = SECTOR_BY_ID.get(data.origin);
     if (!origin) { standDown(); return; }
-    const dest = data.dest && SECTOR.get(data.dest) ? data.dest : null;
+    const dest = data.dest && SECTOR_BY_ID.get(data.dest) ? data.dest : null;
     const route = dest ? jumpRoute(data.origin, dest) : [];
     if (dest && !route.length) { standDown(); return; }
     const key = `${W}x${H}|${data.origin}>${dest}|${data.destName}`;
@@ -275,7 +274,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     for (const [id, d] of depth) {
       if (d < 1 || d > rings) continue;
       if (!byRing.has(d)) byRing.set(d, []);
-      byRing.get(d).push({ id, deg: bearingOf(origin, SECTOR.get(id)), onRoute: route.includes(id) });
+      byRing.get(d).push({ id, deg: bearingOf(origin, SECTOR_BY_ID.get(id)), onRoute: route.includes(id) });
     }
     const place = new Map([[data.origin, { x: cx, y: cy, deg: 0, onRoute: true, d: 0 }]]);
     for (const [d, list] of byRing) {
@@ -436,8 +435,8 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
       || placeName({ ...place.get(data.origin), id: data.origin, deg: below ? 0 : 180 }, hereLines, { reserve: true });
     // then the destination: the sector it lies in, and the berth under it
     const destLines = dest && !local
-      ? [{ text: String(SECTOR.get(dest).name || dest).toUpperCase(), cls: 'orr-route__name--live' }]
-        .concat(data.destName && String(data.destName).toUpperCase() !== String(SECTOR.get(dest).name || '').toUpperCase()
+      ? [{ text: String(SECTOR_BY_ID.get(dest).name || dest).toUpperCase(), cls: 'orr-route__name--live' }]
+        .concat(data.destName && String(data.destName).toUpperCase() !== String(SECTOR_BY_ID.get(dest).name || '').toUpperCase()
           ? [{ text: String(data.destName).toUpperCase(), cls: 'orr-route__name--berth', small: true }] : [])
       : null;
     // a destination on the rim hangs just outside its berth on a solid leader, never in a lane
@@ -450,7 +449,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
       .sort((a, b) => (Number(b[1].onRoute) - Number(a[1].onRoute)) || (a[1].d - b[1].d));
     const drawn = new Map();
     for (const [id, p] of others) {
-      const spot = placeName({ ...p, id }, [{ text: String(SECTOR.get(id).name || id).toUpperCase(), cls: p.onRoute ? 'orr-route__name--live' : 'orr-route__name--faint', small: !p.onRoute }], { reserve: true, outside: true });
+      const spot = placeName({ ...p, id }, [{ text: String(SECTOR_BY_ID.get(id).name || id).toUpperCase(), cls: p.onRoute ? 'orr-route__name--live' : 'orr-route__name--faint', small: !p.onRoute }], { reserve: true, outside: true });
       if (spot) drawn.set(id, spot);
     }
 
@@ -460,7 +459,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     const seen = new Set();
     for (const [id, p] of place) {
       if (!isDrawn(id)) continue;
-      for (const n of (SECTOR.get(id).neighbors || [])) {
+      for (const n of (SECTOR_BY_ID.get(id).neighbors || [])) {
         const q = place.get(n);
         if (!q || !isDrawn(n)) continue;
         const k = id < n ? `${id}|${n}` : `${n}|${id}`;
@@ -521,7 +520,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     // threat: a red arc round the sectors on the way where the lane is dangerous
     for (const id of route) {
       if (id === data.origin) continue;
-      const s = SECTOR.get(id);
+      const s = SECTOR_BY_ID.get(id);
       const p = place.get(id);
       if (!s || !p) continue;
       const danger = dangerIndex(s);
@@ -543,7 +542,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
         layer.appendChild(fade(svg('circle', { cx: f(p.x), cy: f(p.y), r: 3.5, class: 'orr-route__dot' }), 200 + li * 40));
       }
       if (spot.leader) layer.appendChild(fade(svg('path', { d: leaderD(spot.leader), class: 'orr-core orr-route__leader', 'stroke-width': 1.4, 'stroke-dasharray': '2.5 3' }), 240 + li * 40));
-      layer.appendChild(fade(textLines(spot, [{ text: String(SECTOR.get(id).name || id).toUpperCase(), cls: p.onRoute ? 'orr-route__name--live' : 'orr-route__name--faint', small: !p.onRoute }]), 260 + li * 40));
+      layer.appendChild(fade(textLines(spot, [{ text: String(SECTOR_BY_ID.get(id).name || id).toUpperCase(), cls: p.onRoute ? 'orr-route__name--live' : 'orr-route__name--faint', small: !p.onRoute }]), 260 + li * 40));
       li += 1;
     }
     // here: a crosshair node at the centre, the berth's name beside it
@@ -591,8 +590,8 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     else if (local) { jumps.textContent = '0'; via.textContent = 'JUMPS · THIS SECTOR'; }
     else {
       const n = route.length - 1;
-      const mids = route.slice(1, -1).map((id) => (SECTOR.get(id).name || id).toUpperCase());
-      const destSector = (SECTOR.get(dest).name || dest).toUpperCase();
+      const mids = route.slice(1, -1).map((id) => (SECTOR_BY_ID.get(id).name || id).toUpperCase());
+      const destSector = (SECTOR_BY_ID.get(dest).name || dest).toUpperCase();
       jumps.textContent = String(n);
       via.textContent = `${pluralWord(n, 'JUMP', 'JUMPS')} · ${mids.length ? `VIA ${mids.join(' · ')} TO ` : 'TO '}${destSector}`;
     }

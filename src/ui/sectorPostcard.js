@@ -21,7 +21,7 @@
 // noTouch honored: world.js / uiRoot.js / bindings.js / sectors.js / sectorZones.js are imported
 // read-only, never edited. HUD rule: clean non-diegetic card — no cockpit/helmet motifs.
 
-import { SECTORS, dangerTier } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID, dangerTier } from '../data/sectors.js';
 import { zonesForSector } from '../data/sectorZones.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { getSectorWayOfLife } from '../data/sectorWayOfLife.js';
@@ -178,7 +178,7 @@ function prettySectorName(sectorId) {
  * card (all other fields null/empty), never throws.
  */
 export function buildPostcard(state, sectorId, ecologyReadout = null) {
-  const sector = SECTORS.find((s) => s && s.id === sectorId) || null;
+  const sector = SECTOR_BY_ID.get(sectorId) || null;
 
   // Rumor line: the freshest headline that provably belongs to THIS sector (CLOUD-02). The
   // rolling log is global; a foreign incident is not local news and records without provenance

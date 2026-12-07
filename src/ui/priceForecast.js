@@ -19,9 +19,8 @@
 // sectorSignalFor contract) or not at all. Budget: spawn:none · voice:none · draw:none.
 
 import { sectorSignalFor } from '../systems/sectorSim.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 
 // |trend.pricePressure| above this → an arrow; below → steady/no arrow. Tuned to the kernel's own
 // meaningful-movement band (dangerModel uses ±0.0015 as its trend gate; prices move slower, so we

@@ -2,7 +2,7 @@
 // sector changes. It does not follow the sim tick, and it never prints a seed,
 // a frame rate, an entity id, or any other debug field.
 
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { activeAuthoredRace } from '../systems/racingSteer.js';
 
 export const MENU_TITLE = 'SpaceFace';
@@ -96,7 +96,7 @@ export function syncWindowTitle(doc, view, menuTitle = MENU_TITLE) {
 // Resolve authored names from the game even when the command bar is not mounted.
 export function readWindowTitleView(state) {
   const id = state?.world?.currentSectorId;
-  const sector = id ? SECTORS.find(item => item.id === id) : null;
+  const sector = id ? SECTOR_BY_ID.get(id) : null;
   return {
     mode: state?.mode,
     sectorName: sector?.name || '',

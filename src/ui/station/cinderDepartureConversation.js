@@ -5,7 +5,7 @@ import { furnaceDetailRead } from '../../missions/furnaceArrivalScene.js';
 import { authoredCinderRoute, cinderAccounting, CINDER_TAG } from '../../missions/cinderRoute.js';
 import { isPlayerWanted } from '../../systems/heat.js';
 import { pluralWord } from '../../core/numberFormat.js';
-import { SECTORS } from '../../data/sectors.js';
+import { SECTOR_BY_ID } from '../../data/sectors.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 const PREFIX = 'cinder_departure:';
@@ -103,7 +103,7 @@ export function cinderDepartureReply(ctx, stationId, contact, choiceId) {
   const fine = read.fineCr ? `The Ceres scan fine still shows ${read.fineCr} cr unpaid. ` : '';
   const held = read.withheld ? '47-A’s freight payment is still withheld. ' : '';
   if (action === 'desk') {
-    const sector = SECTORS.find(s => s.id === SECTOR[DESK]);
+    const sector = SECTOR_BY_ID.get(SECTOR[DESK]);
     const station = sector?.stations?.find(s => s.id === DESK);
     if (!station?.pos) return answer('The host cannot verify the Tethys berth on this chart. Check the Mission Log.');
     ctx.bus?.emit('ui:setCourse', { pos: sectorLocalToGlobalForSector(station.pos, sector.id), sectorId: sector.id,

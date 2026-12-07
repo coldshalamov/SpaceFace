@@ -23,11 +23,10 @@
 
 import { CAUSE_PHRASES, CAUSE_AXES, DIRECTION_WORDS, TREND_EPSILON } from '../data/causePhrases.js';
 import { sectorSignalFor } from '../systems/sectorSim.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { showWhyTip, hideWhyTip } from './whyReveal.js';
 
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const STATION_NAME_BY_ID = new Map(SECTORS.flatMap((sector) => (sector.stations || []).map((station) => [station.id, station.name])));
 const STATION_TO_SECTOR = new Map();
 for (const sec of SECTORS) for (const st of (sec.stations || [])) STATION_TO_SECTOR.set(st.id, sec.id);

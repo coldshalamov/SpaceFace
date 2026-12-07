@@ -21,7 +21,7 @@
 // The HUD READS state for display and never mutates sim state (ARCHITECTURE §0.6).
 
 import { SHIPS } from '../data/ships.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { weaponHeatSummary } from './weaponHeat.js';
 import { buildDamageReadout } from '../combat/playerDefeat.js';
 
@@ -156,7 +156,7 @@ export function createCommandBar(ctx) {
   // The current sector lives on state.world.currentSectorId (world.js:144), not state.player.
   function sectorLabel() {
     const id = state.world && state.world.currentSectorId;
-    const s = id ? SECTORS.find((x) => x.id === id) : null;
+    const s = id ? SECTOR_BY_ID.get(id) : null;
     return s ? s.name : (id || '—').replace(/_/g, ' ');
   }
 

@@ -20,7 +20,7 @@
 
 import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { commodityDisplayName } from './commodityNames.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { hash32 } from '../core/rng.js';
 import { stationLiveEvents } from '../economy/marketModel.js';
 import { deedsFor, markNoted, wasNoted } from '../systems/deedRecord.js';
@@ -37,7 +37,7 @@ import { counted } from './numberFormat.js';
 
 // A headline names the place, not its id. An id that does not resolve is printed as given.
 function sectorDisplayName(id) {
-  const sector = SECTORS.find((row) => row && row.id === id);
+  const sector = SECTOR_BY_ID.get(id);
   return (sector && sector.name) || String(id);
 }
 

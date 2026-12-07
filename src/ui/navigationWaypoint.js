@@ -7,9 +7,8 @@
 // absent during admission, destruction, or a save/load boundary.
 
 import { resolveEntitySelection } from './sim/stableSelection.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 
 export function resolveWaypointPresentationEntity(state, waypoint) {
   const id = waypoint?.presentationEntityId;

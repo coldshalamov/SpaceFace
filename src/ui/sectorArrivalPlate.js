@@ -16,7 +16,7 @@
 //   • sectorArrivalPlate (registry SYSTEMS-only entry) — records the arrival on state.ui.sectorArrival
 //     (additive UI state, NOT in the sim snapshot hash). No DOM of its own.
 
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { sectorGreetingBarkFor } from '../data/barks.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 
@@ -37,7 +37,7 @@ export function buildArrivalPlate(sectorId, sectorRecord = null) {
   const id = String(sectorId || '');
   const known = sectorRecord && typeof sectorRecord.name === 'string' && sectorRecord.name
     ? sectorRecord
-    : SECTORS.find((s) => s && s.id === id) || null;
+    : SECTOR_BY_ID.get(id) || null;
   const name = known ? known.name : prettySectorName(id);
   const line = sectorGreetingBarkFor(id, 0);
   return { sectorId: id, name, line };

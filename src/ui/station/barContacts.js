@@ -31,7 +31,7 @@ import { ilexGreenhouseFor, ilexGreenhouseReply } from '../../data/ilexGreenhous
 import { SORI_COMPARISON_CONTACT_ID, soriComparisonContact, soriComparisonReply } from '../../data/soriComparisonReturn.js';
 import { FACTION_BY_ID } from '../../data/factions.js';
 import { BINDINGS } from '../bindings.js';
-import { SECTORS, surveyDataPrice } from '../../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID, surveyDataPrice } from '../../data/sectors.js';
 import { COMMODITIES, COMMODITY_BY_ID }  from '../../data/commodities.js';
 import { economyLiveEvents } from '../../economy/marketModel.js';
 import { missionPreflight } from '../missionPreflight.js';
@@ -91,7 +91,6 @@ import { pluralWord } from '../numberFormat.js';
 
 /* ── lookup tables ──────────────────────────────────────────────────── */
 
-const SECTOR_BY_ID    = new Map(SECTORS.map(s => [s.id, s]));
 
 const KURTZ_DESK_CHOICES = new Set(['takeLedger', 'openLedger', 'approach', 'desk']);
 

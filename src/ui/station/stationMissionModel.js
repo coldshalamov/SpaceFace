@@ -2,13 +2,12 @@
 // Pure, DOM-free mission-board logic shared by station surfaces and checks: the board
 // recommendation policy (best next contract or prep blocker), the active-mission reader, and the
 // keyboard-activation rule for focusable mission cards.
-import { SECTORS, STATION_BY_ID } from '../../data/sectors.js';
+import { STATION_BY_ID, SECTOR_BY_ID } from '../../data/sectors.js';
 import { STORY_BEATS } from '../../data/missions.js';
 import { missionPreflight, missionConsequenceSummary } from '../missionPreflight.js';
 import { prettyId, prettyType } from './stationHubFormatters.js';
 import { missionBoardReadiness } from './stationHubModel.js';
 
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 
 /** Count live active jobs (status null/active) from sim state. */
 export function activeMissionCount(state) {
