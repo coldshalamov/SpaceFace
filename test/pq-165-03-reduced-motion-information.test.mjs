@@ -63,7 +63,7 @@ test('PQ-165.03 a hull scrape still points at the other body when motion is redu
 });
 
 test('PQ-165.03 a starved mill still has a word on the flight HUD', () => {
-  assert.equal(blockedOutputAlertText({ machineId: 'mill-1', state: 'starved' }), 'OUTPUT BLOCKED');
+  assert.equal(blockedOutputAlertText({ machineId: 'mill-1', state: 'starved' }), 'Output blocked');
   assert.equal(blockedOutputAlertText({ state: 'running' }), null);
 });
 
