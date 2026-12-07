@@ -693,8 +693,8 @@ export const mainMenuScreen = {
     const lineKey = ((ctx && ctx.state && resolveActionLabel(ctx.state, 'tether')) || 'F').replace(/^RMB\s*\/\s*/, '') || 'F';
     const dockKey = ((ctx && ctx.state && resolveActionLabel(ctx.state, 'dock')) || 'E');
     const DOOR_VERBS = {
-      swarm: [[lineKey, 'Rope'], ['RMB', 'Telekinesis'], [TARGET_KEY_HOSTILE, 'Target']],
-      adventure: [[lineKey, 'Rope'], [TARGET_KEY_HOSTILE, 'Target'], [dockKey, 'Dock']],
+      swarm: [[lineKey, 'Line'], ['RMB', 'Telekinesis'], [TARGET_KEY_HOSTILE, 'Target']],
+      adventure: [[lineKey, 'Line'], [TARGET_KEY_HOSTILE, 'Target'], [dockKey, 'Dock']],
     };
     const dressDoor = (button, door, go, art) => {
       if (!button) return null;
