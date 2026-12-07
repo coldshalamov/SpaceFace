@@ -45,7 +45,7 @@ Design call (lead + advisor, 12-07 11:20). The spawner is the one authority; a p
 4. **Restock:** `src/systems/swarmArena.js` ~1746 `_topUpHallStockpiles` refuses to restock a drained pile while the
    pilot is within 600 WU. Add a round-start restock for rounds 4 and 5 so the pile the question names is there.
 
-Number (one new acceptance test, `test/swarm-one-round-authority.test.mjs`): for rounds 1-5 in the default Foundry room
+Number: one new acceptance test, `test/swarm-one-round-authority.test.mjs`. for rounds 1-5 in the default Foundry room
 (`FOUNDRY_ARENA_ID`) AND one open arena: banner text === announcer text; card verb === the course entry's answer verb;
 the spawn plan from `planSwarmWave` contains the enemy kind the question names; round 4's Bruiser carries
 `weaponDamageMult` < 0.3; the round-4/5 pile is stocked at round start. Today 0 of 5 rounds agree → 5 of 5.
