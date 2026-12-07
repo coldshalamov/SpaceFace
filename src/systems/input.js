@@ -591,7 +591,6 @@ export function applyFlightKeyEvent(host, event = {}) {
   // in a cast is its cancel, handled above.
   if (pressed && (code === 'Tab' || code === 'Backspace')) {
     pushSelectEdge(host, code === 'Backspace' ? 'clear' : (event.shiftKey === true ? 'shiftTab' : 'tab'));
-    requestInstantTick();
     return true;
   }
   const action = actionForCode(host.state, code);
@@ -851,6 +850,7 @@ function stickWorldDirection(host, state, player, axes) {
 // at the top of this file and re-exported for the input system's existing readers.
 
 export function domKeyEvent(host, d = {}) {
+  if (d.repeat !== true) requestInstantTick(); // a key edge is read on the next frame while time is almost frozen
   applyFlightKeyEvent(host, {
     code: d.code,
     pressed: d.pressed === true,
@@ -998,9 +998,20 @@ function abandonTelekinesisGesture(host) {
   host._tkLeftDown = false;
 }
 
+// A mouse edge that carries the world point under the pointer re-seats the lane cursor first, so the
+// telekinesis box corners are where the pointer was at the press and the release.
+function seatCursorWorld(host, d) {
+  const c = d && d.cursorWorld;
+  if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.z)) return;
+  const hit = host._laneCursorProjection || (host._laneCursorProjection = { x: 0, z: 0 });
+  hit.x = c.x; hit.z = c.z;
+}
+
 export function domMouseDownEvent(host, d = {}) {
   if (!host) return;
+  seatCursorWorld(host, d);
   domPointerMoveEvent(host, d);
+  requestInstantTick(); // a press is a verb edge: read on the next frame while time is almost frozen
   if (d.offCanvas === true || (!host._canvas && d.uiCommand === true)) {
     host._m0 = false; host._m1 = false; host._lineMouseDown = null;
     host._tkRightHeld = false; host._tkLeftDown = false;
@@ -1030,11 +1041,12 @@ export function domMouseDownEvent(host, d = {}) {
 
 export function domMouseUpEvent(host, d = {}) {
   if (!host) return;
+  seatCursorWorld(host, d);
+  requestInstantTick();
   if (d.button === 0) {
     if (host._tkLeftDown) {
       host._tkLeftDown = false;
       pushTelekinesisEdge(host, 'left', false);
-      requestInstantTick();
     }
     host._m0 = false;
   }
@@ -1042,7 +1054,6 @@ export function domMouseUpEvent(host, d = {}) {
   if (d.button === 2 && host._tkRightHeld) {
     host._tkRightHeld = false;
     pushTelekinesisEdge(host, 'right', false);
-    if (d.tap === true) requestInstantTick();
   }
 }
 
@@ -2381,8 +2392,8 @@ export const input = {
         } else if (inp.aimAssistTargetId != null) delete inp.aimAssistTargetId;
       } else if (inp.aimAssistTargetId != null) delete inp.aimAssistTargetId;
       this._aimAssistPrevAngle = inp.aimAngle;
-      const controllerDrawToFly = inp.autoFire && gpAimActive && !tpAimActive && !kbmRecent;
-      writeAutoTargetVector(inp, worldX, worldZ, controllerDrawToFly, ax, ay);
+      const controllerStickAim = inp.autoFire && gpAimActive && !tpAimActive && !kbmRecent;
+      writeAutoTargetVector(inp, worldX, worldZ, controllerStickAim, ax, ay);
     } else {
       this._aimAssistPrevAngle = null;
       if (inp.aimFromStick) delete inp.aimFromStick;
@@ -2416,7 +2427,7 @@ export const input = {
 
     // D-pad up is unused by ordinary flight and remains UI navigation while a screen is open.
     // In flight it requests the same explicit auto-target toggle as G; the next registered owner
-    // consumes this edge. Holding the right stick is the only controller draw-to-fly authority.
+    // consumes this edge. Holding the right stick is the only controller combat-stick authority.
     acts.autoTargetToggle = !!(gp && gp.isConnected()
       && this._gamepadLifecycleActionAllowed('autoTarget')
       && gp.actions.autoTarget && gp.actions.autoTarget.pressed)

@@ -214,7 +214,8 @@ export function takeInstantTickRequest() {
 // not: the world keeps its slow crawl while the player draws.
 export function isInstantTelekinesisEdge(d) {
   if (!d || d.repeat === true) return false;
-  // A right-button tap leaves aim: as quick as a fire. A right drag is a box and keeps the crawl.
-  if (d.type === 'mouseup') return d.button === 0 || (d.button === 2 && d.tap === true);
-  return d.type === 'keydown' && (d.code === 'Backspace' || d.code === 'Tab');
+  // Every button or key edge is a verb edge (a box closing, the throw arrow, a cancel, a Tab lock, the
+  // line's press and release): while time is almost frozen the sim must read it on the next frame, not
+  // up to half a second later. Pointer travel and held-key repeats are not edges.
+  return d.type === 'mousedown' || d.type === 'mouseup' || d.type === 'keydown' || d.type === 'keyup';
 }

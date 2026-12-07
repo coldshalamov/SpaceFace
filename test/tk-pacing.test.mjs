@@ -47,17 +47,19 @@ test('pullNextTick raises owed time to exactly one tick and never more', () => {
   assert.equal(c.pullNextTick(), 0); assert.equal(c.accumulator, 2.5 * SIM_DT, 'never lowered');
 });
 
-test('only a left release or a Backspace press pulls a tick; box drags do not', () => {
+test('every button and key edge pulls a tick; pointer travel and repeats do not', () => {
   assert.equal(isInstantTelekinesisEdge({ type: 'mouseup', button: 0 }), true);
-  assert.equal(isInstantTelekinesisEdge({ type: 'mouseup', button: 2 }), false);
-  assert.equal(isInstantTelekinesisEdge({ type: 'mousedown', button: 0 }), false);
+  assert.equal(isInstantTelekinesisEdge({ type: 'mouseup', button: 2 }), true, 'a box drag release is read at once');
+  assert.equal(isInstantTelekinesisEdge({ type: 'mousedown', button: 0 }), true);
+  assert.equal(isInstantTelekinesisEdge({ type: 'keyup', code: 'KeyF' }), true, 'the line release throws at once');
+  assert.equal(isInstantTelekinesisEdge({ type: 'mousemove' }), false);
   assert.equal(isInstantTelekinesisEdge({ type: 'keydown', code: 'Backspace' }), true);
   assert.equal(isInstantTelekinesisEdge({ type: 'keydown', code: 'Backspace', repeat: true }), false);
   assert.equal(isInstantTelekinesisEdge({ type: 'keydown', code: 'Tab' }), true, 'a Tab lock lands on the next frame');
-  assert.equal(isInstantTelekinesisEdge({ type: 'keydown', code: 'KeyW' }), false);
+  assert.equal(isInstantTelekinesisEdge({ type: 'keydown', code: 'KeyW', repeat: true }), false);
 });
 
-test('a right-button tap leaves aim at once; a right drag is a box and keeps the crawl', async () => {
+test('a right-button tap and a right drag release both pull a tick', async () => {
   const { flightMouseDownDescriptor, flightMouseUpDescriptor } = await import('../src/core/inputCapture.js');
   const down = (x, y) => flightMouseDownDescriptor({ button: 2, clientX: x, clientY: y, target: null, timeStamp: 1 }, null, {}, null);
   down(100, 100);
@@ -67,7 +69,7 @@ test('a right-button tap leaves aim at once; a right drag is a box and keeps the
   down(100, 100);
   const drag = flightMouseUpDescriptor({ button: 2, clientX: 220, clientY: 180, timeStamp: 3 });
   assert.equal(drag.tap, undefined);
-  assert.equal(isInstantTelekinesisEdge(drag), false);
+  assert.equal(isInstantTelekinesisEdge(drag), true, 'a right drag release is a verb edge too');
 });
 
 test('time effects carry the ease in on the lowering request and the release ease on its lift', () => {

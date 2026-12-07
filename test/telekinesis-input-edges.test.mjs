@@ -243,24 +243,27 @@ test('pad telekinesis does nothing when the pilot does not own it', () => {
   } finally { host.destroy(); }
 });
 
-test('fallback clock: a fire, a right tap and a cancel each raise the instant-tick request; a right drag does not', async () => {
+test('fallback clock: every press, release and cancel raises the instant-tick request; nothing else does', async () => {
   const { takeInstantTickRequest } = await import('../src/core/clock.js');
   const state = makeState();
   const host = makeHost(state);
   try {
     takeInstantTickRequest();
-    // A right drag (a box) keeps the slow crawl.
+    // A right press is a verb edge, and so is the release that closes a box.
     down(host, state, 2);
+    assert.equal(takeInstantTickRequest(), true, 'a press is an instant edge');
     host.ingestLaneDomEvent({ type: 'mouseup', button: 2, timeStamp: 1100 });
-    assert.equal(takeInstantTickRequest(), false, 'a drag is not an instant edge');
+    assert.equal(takeInstantTickRequest(), true, 'a drag release is an instant edge');
     // A right tap leaves aim at once.
     down(host, state, 2);
+    takeInstantTickRequest();
     host.ingestLaneDomEvent({ type: 'mouseup', button: 2, tap: true, timeStamp: 1100 });
     assert.equal(takeInstantTickRequest(), true, 'a tap is an instant edge');
     assert.equal(takeInstantTickRequest(), false, 'the request is taken once');
     // A left release that fires a cast.
     state.player.telekinesis = { phase: 'aim' };
     down(host, state, 0);
+    takeInstantTickRequest();
     up(host, 0);
     assert.equal(takeInstantTickRequest(), true, 'a fire release is an instant edge');
     // Backspace cancels an open cast.
