@@ -279,14 +279,12 @@ export function createRenderPackageLoader(options = {}) {
         if (cache.get(contentHash) === existing) cache.delete(contentHash);
         return loadResolved(metadata, baseUrl, expectedHash, expectedRuntime, loadOptions, requestAdmission, metadataUrl);
       }
-      // Same dead-tail window as the GLB lane: the shared entry null-settled before this
-      // joiner's liveness registered — re-admit against a fresh entry under the joiner's
-      // own options rather than inheriting the miss into the caller's retry arm.
+      // A shared entry that resolved null produced no mountable package generation. Drop it so
+      // the next request decodes fresh instead of inheriting the miss forever (the GLB lane's
+      // settled-null eviction); this request takes the miss, never a nested retry.
       if (loaded == null) {
         if (cache.get(contentHash) === existing) cache.delete(contentHash);
-        if (typeof loadOptions.isResidencyOwnerActive === 'function'
-          && !loadOptions.isResidencyOwnerActive()) return null;
-        return loadResolved(metadata, baseUrl, expectedHash, expectedRuntime, loadOptions, requestAdmission, metadataUrl);
+        return null;
       }
       retainConsumer(existing.key);
       // retainPackageOwner owns both cases: an entry still held bumps its lease count, an

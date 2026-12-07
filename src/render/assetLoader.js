@@ -165,6 +165,51 @@ export const ASSET_RUNTIME_DECODER_CONTRACT = Object.freeze({
   ]),
 });
 
+/**
+ * The roles an authored asset can be kept resident under. These are the classes the loader itself
+ * posts; a caller may pass a more specific warm-purpose role through its request (the residency
+ * governor reads 'warm|runway|prewarm|armory|predicted' from it), but every entry point still goes
+ * through one retain call and one of these classes.
+ */
+export const ASSET_RETAIN_ROLE = Object.freeze({
+  PREVIEW: 'preview',
+  LIVE_BOUNDARY: 'live-boundary',
+  RUNTIME_CACHE: 'runtime-cache',
+  DECODE_CACHE: 'decode-cache',
+  RENDER_PACKAGE_CACHE: 'render-package-cache',
+  SECTOR_PREWARM: 'sector-prewarm',
+});
+
+const ASSET_RETAIN_ROLE_VALUES = new Set(Object.values(ASSET_RETAIN_ROLE));
+
+/**
+ * The one call that keeps an authored asset resident.
+ *
+ * `residency.retain` is the registry's single refcount path (assetResidency.js); this wrapper is
+ * its only authored-asset entry point. Preview leases, the post-decode cache lease and the
+ * render-package lease all land here, so owner/sector/demand metadata is shaped in one place and
+ * a new retain path cannot quietly grow a different flag set.
+ */
+export function retainAuthoredAsset(renderer, key, owner, options = {}) {
+  if (!renderer || !key || !owner) return false;
+  const residency = options.residency || getAssetResidency(renderer);
+  if (!residency || typeof residency.retain !== 'function') return false;
+  const role = options.role ? String(options.role) : ASSET_RETAIN_ROLE.RUNTIME_CACHE;
+  const metadata = {
+    role,
+    sectorId: options.sectorId == null ? null : String(options.sectorId),
+  };
+  if (options.softLease === true) metadata.softLease = true;
+  if (options.decodeWarm === true) metadata.decodeWarm = true;
+  if (options.decodeServed === true) metadata.decodeServed = true;
+  return residency.retain(String(key), owner, metadata);
+}
+
+/** True when `role` is one of the loader's own retain classes (callers may pass a warm role). */
+export function isAssetRetainRole(role) {
+  return ASSET_RETAIN_ROLE_VALUES.has(String(role || ''));
+}
+
 const warned = new Set();
 // Ambient tasks a deadline-or-visible caller joined — their remaining decode posts and their
 // compile tail re-grade to the joiner's class, matching the budget.promote + flag window the
@@ -733,7 +778,7 @@ export function createAuthoredAssetLease(renderer, options = {}) {
     type: 'authored-asset-lease',
     id: options.ownerId == null ? null : String(options.ownerId),
   });
-  const role = options.role || 'preview';
+  const role = options.role || ASSET_RETAIN_ROLE.PREVIEW;
   const sectorId = options.sectorId == null ? null : String(options.sectorId);
   let active = true;
   const isActive = () => active && !!residency && !residency.isOwnerReleased(owner);
@@ -750,9 +795,6 @@ export function createAuthoredAssetLease(renderer, options = {}) {
     load(url, requestOptions = {}) {
       if (!active) return Promise.resolve(null);
       return loadAuthoredPart(url, { ...requestOptions, renderer, ...loadOptions });
-    },
-    retain(key) {
-      return active && !!residency && residency.retain(key, owner, { role, sectorId });
     },
     release(reason = 'authored-asset-lease-released') {
       if (!active) return 0;
@@ -1017,14 +1059,9 @@ export async function loadAuthoredPart(url, options = {}) {
     return null;
   });
   if (!blueprint) {
-    // A join that landed inside the dead-tail window (the shared task's compile evaluated
-    // before this consumer's liveness registered) re-admits once through a fresh task —
-    // the evicted cacheKey rebuilds under this consumer's own options instead of failing
-    // the boundary into the readmission retry arm.
-    if (joinedPendingTask === task && authoredConsumerIsActive(options)) {
-      if (request) request.cancel('dead-tail-join');
-      return loadAuthoredPart(url, options);
-    }
+    // The shared task produced no blueprint: either this consumer joined a task that its creator
+    // abandoned mid-decode (owner-departed) or the decode genuinely failed. Both resolve to the
+    // caller's procedural fallback; a retry is a new request, never recursion inside this one.
     if (request) request.cancel('decode-failed');
     return null;
   }
@@ -1039,16 +1076,17 @@ export async function loadAuthoredPart(url, options = {}) {
   // Only boundary-scoped loads need the soft lease — the default runtime-cache owner already pins
   // non-boundary decodes for the session, and a second lease there would defeat invalidation.
   if (residency && options.residencyOwner) {
-    residency.retain(cacheKey, runtime.decodeCacheOwner, {
-      role: 'decode-cache',
-      sectorId: options.sectorId || null,
+    const warm = WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || ''));
+    retainAuthoredAsset(renderer, cacheKey, runtime.decodeCacheOwner, {
+      role: ASSET_RETAIN_ROLE.DECODE_CACHE,
+      sectorId: options.sectorId,
       // Warm-purpose decodes (sector prewarm, decode runway, roster warm) speculate on future
       // use — a never-touched prewarm otherwise reads as the oldest idle entry and is the first
       // casualty of byte pressure, so the spawn it covered still pops cold. Non-warm boundary
       // retains are served bodies: they earn the same sweep immunity and lose the byte-pressure
       // sort last — observed demand outranks speculated demand on return visits.
-      decodeWarm: WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || '')),
-      decodeServed: !WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || '')),
+      decodeWarm: warm,
+      decodeServed: !warm,
     });
   }
   return blueprint;
@@ -1161,7 +1199,7 @@ export async function prepareSectorEntry(renderer, sectorId, requestsOrUrls, opt
           renderer,
           sectorId: exactSectorId,
           residencyOwner: owner,
-          residencyRole: 'sector-prewarm',
+          residencyRole: ASSET_RETAIN_ROLE.SECTOR_PREWARM,
           isResidencyOwnerActive: isEntryActive,
         });
       }
@@ -1646,7 +1684,8 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
   if (!authoredConsumerIsActive(options) && !runtime.assets.has(cacheKey)) return null;
   const packageConsumer = {
     residencyOwner: options.residencyOwner || runtime.defaultResidencyOwner,
-    residencyRole: options.residencyRole || (options.residencyOwner ? 'live-boundary' : 'runtime-cache'),
+    residencyRole: options.residencyRole
+      || (options.residencyOwner ? ASSET_RETAIN_ROLE.LIVE_BOUNDARY : ASSET_RETAIN_ROLE.RUNTIME_CACHE),
     residencySectorId: options.sectorId || null,
     residencySoftLease: !options.residencyOwner
       && WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || '')),
@@ -1665,7 +1704,8 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
       // eviction can reclaim mid-mount (decode→evict→retry livelock). Scopeless callers claim
       // the shared runtime-cache session owner, matching the late-retain fallback below.
       residencyOwner: options.residencyOwner || runtime.defaultResidencyOwner,
-      residencyRole: options.residencyRole || (options.residencyOwner ? 'live-boundary' : 'runtime-cache'),
+      residencyRole: options.residencyRole
+        || (options.residencyOwner ? ASSET_RETAIN_ROLE.LIVE_BOUNDARY : ASSET_RETAIN_ROLE.RUNTIME_CACHE),
       residencySectorId: options.sectorId || null,
       // Same ownerless-warm predicate as the GLB lane: with no boundary lifecycle to release
       // the pin, a non-soft warm role on the session fallback owner would pin the package
@@ -1761,12 +1801,19 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
     const ownerlessWarm = !options.residencyOwner
       && WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || ''));
     if (owner) {
-      claimed = record.renderPackage.retain(owner, {
-        role: options.residencyRole || (options.residencyOwner ? 'live-boundary' : 'runtime-cache'),
-        sectorId: options.sectorId || null,
+      const retainOptions = {
+        role: options.residencyRole
+          || (options.residencyOwner ? ASSET_RETAIN_ROLE.LIVE_BOUNDARY : ASSET_RETAIN_ROLE.RUNTIME_CACHE),
+        sectorId: options.sectorId,
         ...(ownerlessWarm ? { softLease: true, decodeWarm: true } : {}),
-      });
-      // Same decode-cache lease the GLB lane takes above (:858): a boundary-scoped serve used
+      };
+      // The package carries its own residency registry; the renderer lane posts through the one
+      // authored retain call. Headless runtime fixtures (no renderer) keep the package's guarded
+      // facade, which is the same registry call with its released/evicted check.
+      claimed = options.renderer
+        ? retainAuthoredAsset(options.renderer, record.residency.key, owner, retainOptions)
+        : record.renderPackage.retain(owner, retainOptions);
+      // Same decode-cache lease the GLB lane takes above: a boundary-scoped serve used
       // to leave a strictly package-cache-only residue — first casualty of the idle sweep and
       // of byte pressure — and the staleness hook then dropped the deduped task, so every
       // same-kind repeat ship paid a whole re-decode. The served lease keeps the blueprint
@@ -1775,9 +1822,9 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
       if (decodeResidency && options.residencyOwner
           && record.residency && record.residency.key) {
         const warmRole = WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || ''));
-        decodeResidency.retain(record.residency.key, runtime.decodeCacheOwner, {
-          role: 'decode-cache',
-          sectorId: options.sectorId || null,
+        retainAuthoredAsset(options.renderer, record.residency.key, runtime.decodeCacheOwner, {
+          role: ASSET_RETAIN_ROLE.DECODE_CACHE,
+          sectorId: options.sectorId,
           decodeWarm: warmRole,
           decodeServed: !warmRole,
         });
