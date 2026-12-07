@@ -43,19 +43,19 @@
     "audio:cue"
   ],
   "phase0ObservedTraceCounts": {
-    "audio:cue": 3,
-    "camera:shake": 1,
-    "combat:damage": 2,
+    "audio:cue": 14,
+    "camera:shake": 0,
+    "combat:damage": 5,
     "combat:fire": 17,
     "economy:tick": 2,
-    "presentation:audioCue": 2,
+    "presentation:audioCue": 3,
     "presentation:cameraCue": 1,
-    "presentation:caption": 2,
-    "presentation:cue": 4,
-    "presentation:cueApplied": 4,
-    "presentation:uiCue": 2,
-    "presentation:vfxCue": 2,
-    "projectile:hit": 2,
+    "presentation:caption": 1,
+    "presentation:cue": 10,
+    "presentation:cueApplied": 10,
+    "presentation:uiCue": 1,
+    "presentation:vfxCue": 28,
+    "projectile:hit": 6,
     "scenario:actorBindings": 1,
     "scenario:beatEntered": 1,
     "scenario:dialogueLine": 1,
@@ -63,11 +63,11 @@
     "scenario:loaded": 1,
     "ship:boostStart": 1,
     "ship:boostStop": 1,
-    "ship:thrust": 360,
+    "ship:thrust": 218,
     "tether:attached": 1
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "63e8df38df2c427abe3060a79ff06a75c46b4fd2f5d85ce8b89b88a2ced4b31e",
+    "authoritativeHash": "09902e4b1cbf0ad6fe994a865a2e51e6b84bcb0725e7d198dc54d5d0b1e0844a",
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
     "firstHostileShotTickMax": 5400,
@@ -275,6 +275,9 @@
     "SHIP-TRIAD-1 count completion (lead, 2026-11-30): projectile:hit 4->2 and presentation:cue/cueApplied 6->4 are the same two dropped hits and their cue fanout; 4220e07412 left them stale.",
     "Run sha256 after the Hitch retune: 1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b (was 4dac41d0fdfa01057c5226c239f0e7b268065daaa05a3fe259431ab9333838cc).",
     "2026-12-02 CX-181 re-record check: the Swarm Foundry now runs the press, hearth, and smelter hazards. The 47-A Adventure tape ran 20 times with reload at tick 600 and reproduced the existing hash and trace counts.",
-    "2026-12-04 lead re-record: bullets leave Rapier (c807c30c8c8). The 47-A snapshot lists Rapier bodies, so the hash moves (1abc1d30... -> 63e8df38...); trace and metric counts are unchanged; 20 runs with reload at tick 600 reproduce the new hash."
+    "2026-12-04 lead re-record: bullets leave Rapier (c807c30c8c8). The 47-A snapshot lists Rapier bodies, so the hash moves (1abc1d30... -> 63e8df38...); trace and metric counts are unchanged; 20 runs with reload at tick 600 reproduce the new hash.",
+    "2026-12-07 lead re-record at 636fcd98cae over the 12-06/12-07 landed batch: PR 1344 production sim host, PR 1346 Swarm room plan, engine jobs E1-E8 (9a276345dd9 camera shake only on a pilot hull hit or hero beat, 716ee68a9a7 words, 636fcd98cae starters).",
+    "The prior authoritativeHash was 63e8df38...; the new one is 09902e4b.... Counts that moved: audio:cue 3->14, combat:damage 2->5, projectile:hit 2->6, presentation:cue/cueApplied 4->10, vfxCue 2->28, audioCue 2->3, caption 2->1, uiCue 2->1.",
+    "camera:shake 1->0 (the 47-A tape has no pilot hull hit or hero beat) and ship:thrust 360->218. The CLI no longer waves the legacy 63e8 envelope through: a wrong hash or count now fails check:sim."
   ]
 }

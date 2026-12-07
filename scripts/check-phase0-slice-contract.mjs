@@ -251,8 +251,10 @@ assert.equal(envelope.phase0ObservedTraceCounts['combat:fire'], 17, 'expected te
 // presentation cues 9 -> 7 — golden-diff HEAD vs that master is bit-identical, so the re-pin
 // absorbs upstream drift, not branch behavior. These assertions consume that accepted
 // golden; they do not re-record it.
-assert.equal(envelope.phase0ObservedTraceCounts['projectile:hit'], 2, 'expected telemetry should pin observed projectile hit count');
-assert.equal(envelope.phase0ObservedTraceCounts['combat:damage'], 2, 'expected telemetry should pin observed combat damage count');
+// 2026-12-07 lead re-record at 636fcd98cae (PR 1344/1346 + engine E1-E8, see the envelope notes) moved
+// hits 2 -> 6 and damage 2 -> 5.
+assert.equal(envelope.phase0ObservedTraceCounts['projectile:hit'], 6, 'expected telemetry should pin observed projectile hit count');
+assert.equal(envelope.phase0ObservedTraceCounts['combat:damage'], 5, 'expected telemetry should pin observed combat damage count');
 assert.equal(envelope.phase0ObservedTraceCounts['economy:tick'], 2, 'expected telemetry should pin observed economy tick count');
 // 2026-09-25 3d6491e1e (D46) restored the authored 47-A tether warn arc, which adds one presentation cue in the
 // accepted golden (6 -> 7); the pin follows the accepted record, it does not re-record it.
@@ -262,7 +264,8 @@ assert.equal(envelope.phase0ObservedTraceCounts['economy:tick'], 2, 'expected te
 // 2026-10-07: the same master-merge re-record as the hits above moves cue/cueApplied 9 -> 7.
 // 2026-10-07 (later): the LEGACY_47A_MASSLINE_BREAK re-derivation to the current physics peaks
 // restores tether.near_break again (t233), cue/cueApplied 7 -> 8.
-assert.equal(envelope.phase0ObservedTraceCounts['presentation:cue'], 4, 'expected telemetry should pin SG-08 presentation cue count');
+// 2026-12-07: the lead re-record at 636fcd98cae moves cue/cueApplied 4 -> 10 with the hit fanout above.
+assert.equal(envelope.phase0ObservedTraceCounts['presentation:cue'], 10,'expected telemetry should pin SG-08 presentation cue count');
 assert.equal(envelope.phase0ObservedTraceCounts['scenario:loaded'], 1, 'expected telemetry should pin scenario load count');
 assert.equal(envelope.phase0ObservedTraceCounts['scenario:factsInitialized'], 1, 'expected telemetry should pin scenario fact initialization count');
 assert.equal(envelope.phase0ObservedTraceCounts['scenario:actorBindings'], 1, 'expected telemetry should pin scenario actor-binding audit count');
