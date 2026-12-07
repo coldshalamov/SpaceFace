@@ -401,12 +401,12 @@ export const BEATS = [
   { // THRUST/BRAKE — OPENING-1b: no speed drill before the first throw; the rock is on screen at
     // spawn and the situation teaches flying. These wait behind the first dock with the drills.
     key: 'thrust',
-    line: 'Thrust until the speed shows 40.',
+    line: 'Thrust until the speed shows 40 m/s.',
     done: 'speedUp',
   },
   {
     key: 'brake',
-    line: 'Brake until it shows 10.',
+    line: 'Brake until the speed shows 10 m/s.',
     done: 'speedDown',
   },
   { // Behind the first dock (the 15–40 minute slot): the firing drills resume one at a time.
@@ -540,7 +540,7 @@ const MISSING_THREE_GATE_ROUTE = Object.freeze({
 
 // Cold-open premise (spec2/03 B0 "no modal"): the tutorial voice frames the 47-A contract at the
 // opening beat rather than via a modal. This carries the 47-A intent that the intro card used to own.
-const COLD_OPEN_PREMISE = 'Papers say one weight. Your scale says another.';
+const COLD_OPEN_PREMISE = 'The contract says one weight. Your scale says another.';
 // Surfaced when the firing lesson first hands the player a trigger, so the starter weapon is named,
 // not just felt. Pulled from NEW_GAME's fitted starter loadout (see check:phase0-slice-contract).
 // The hull is Hitch — the callsign the opening already uses; the market copy keeps the class name.

@@ -447,8 +447,8 @@ test('seed 4242 route: rope and throw, berth, raid, claimed, seam and dock in si
   advanceTime(h); tick(h);
   assert.deepEqual(ob.pace.folded, { thrust: 'flown', brake: 'flown' });
   assert.equal(h.seen.folded.length, 2);
-  assert.ok(!tutorialLines(h).includes('Thrust until the speed shows 40.'));
-  assert.ok(!tutorialLines(h).includes('Brake until it shows 10.'));
+  assert.ok(!tutorialLines(h).includes('Thrust until the speed shows 40 m/s.'));
+  assert.ok(!tutorialLines(h).includes('Brake until the speed shows 10 m/s.'));
   driveDrillTo(h, 'burst');
   const actor = h.sys._trainingActor();
   const dx = actor.pos.x - player.pos.x, dz = actor.pos.z - player.pos.z;

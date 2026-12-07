@@ -19,8 +19,8 @@ function stateWithBindings(bindings, device = 'keyboard') {
 
 test('opening flight prompts name the current default bindings', () => {
   const st = stateWithBindings({});
-  assert.equal(taughtVerbLine(st, 'thrust', 'Thrust until the speed shows 40.'),
-    'Thrust until the speed shows 40. (W/↑)');
+  assert.equal(taughtVerbLine(st, 'thrust', 'Thrust until the speed shows 40 m/s.'),
+    'Thrust until the speed shows 40 m/s. (W/↑)');
   assert.equal(taughtVerbLine(st, 'tether', 'Rope the loose rock.'), 'Rope the loose rock. (RMB / F)');
   assert.equal(taughtVerbLine(st, 'tether:target:acquired', 'Latch it. Massline.'),
     'Latch it. Massline. (RMB / F)');
@@ -51,9 +51,9 @@ test('the label is live: a rebound tether key is the one that prints', () => {
 
 test('no label resolves to no suffix — the authored line stands', () => {
   const touch = stateWithBindings({}, 'touch');
-  assert.equal(taughtVerbLine(touch, 'thrust', 'Thrust until the speed shows 40.'),
-    'Thrust until the speed shows 40.');
-  assert.equal(taughtVerbLine({}, 'brake', 'Brake until it shows 10.'), 'Brake until it shows 10.',
+  assert.equal(taughtVerbLine(touch, 'thrust', 'Thrust until the speed shows 40 m/s.'),
+    'Thrust until the speed shows 40 m/s.');
+  assert.equal(taughtVerbLine({}, 'brake', 'Brake until the speed shows 10 m/s.'), 'Brake until the speed shows 10 m/s.',
     'an untaught id passes through untouched');
   assert.equal(taughtVerbLine({}, 'thrust', ''), '');
 });
@@ -70,6 +70,6 @@ test('SEED-ST-05: the winch line names the whole reel chord with live labels', (
 });
 
 test('the beat table itself is untouched — lines stay authored, keys join at speak time', () => {
-  assert.equal(BEATS.find((b) => b.key === 'thrust').line, 'Thrust until the speed shows 40.');
+  assert.equal(BEATS.find((b) => b.key === 'thrust').line, 'Thrust until the speed shows 40 m/s.'); // first-hour words pass 12-07
   assert.equal(BEATS.find((b) => b.key === 'seam').followups[0].line, 'Scan the bright spots.');
 });
