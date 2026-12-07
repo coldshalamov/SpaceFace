@@ -153,8 +153,8 @@ export function survivalRoleProblem(role) {
   return SURVIVAL_ROLE_PROBLEMS[role] || null;
 }
 
-/** PQ-175.00 — answering verbs reuse PQ-174.03. Do not invent a second vocabulary. */
-export const SURVIVAL_ANSWER_VERBS = Object.freeze(['well', 'rope', 'shove', 'throw']);
+/** PQ-175.00 — one verb vocabulary for wave questions (extended with the three core verbs). */
+export const SURVIVAL_ANSWER_VERBS = Object.freeze(['rope', 'telekinesis', 'lock', 'throw', 'shove', 'well']);
 const ANSWER_VERB_SET = new Set(SURVIVAL_ANSWER_VERBS);
 
 /**
@@ -164,13 +164,13 @@ const ANSWER_VERB_SET = new Set(SURVIVAL_ANSWER_VERBS);
 export const SURVIVAL_TEMPLATE_QUESTIONS = freezeDeep({
   1: {
     id: 'identical_mass',
-    question: 'Six identical lights on one bearing. Throw them into each other before they close.',
-    answerVerb: 'throw',
+    question: 'Six lights on one bearing. Stop time, box them, throw them into each other.',
+    answerVerb: 'telekinesis',
   },
   2: {
-    id: 'split_behind',
-    question: 'The second pack arrives behind you. Shove the rear so you can turn.',
-    answerVerb: 'shove',
+    id: 'strafer_lead',
+    question: 'The fast one circles wide. Tab it and let your guns lead it.',
+    answerVerb: 'lock',
   },
   3: {
     id: 'tether_pull',
@@ -178,14 +178,14 @@ export const SURVIVAL_TEMPLATE_QUESTIONS = freezeDeep({
     answerVerb: 'rope',
   },
   4: {
-    id: 'three_gate_anvil',
-    question: 'A hull that will not shake, a salted wake, chaff from a third door. Shove the miner into the brawler.',
-    answerVerb: 'shove',
+    id: 'heavy_only_mass',
+    question: 'Bullets bounce off the heavy. Rope a rock and throw it, or stop time and throw the pile.',
+    answerVerb: 'throw',
   },
   5: {
     id: 'ace_in_the_noise',
-    question: 'The ace is behind the chaff. Throw mass into it rather than grinding the swarm.',
-    answerVerb: 'throw',
+    question: 'The ace hides in the chaff. Tab the ace, then throw the room at it.',
+    answerVerb: 'lock',
   },
   6: {
     id: 'snare_holds_the_room',
@@ -251,9 +251,9 @@ export const HEAVY_TERRAIN_MIN_MASS = 150;
  */
 export const SURVIVAL_QUESTION_PROPS = freezeDeep({
   1: { id: 'identical_mass', bodies: ['wasp_swarmer'], throwable: true },
-  2: { id: 'split_behind', bodies: ['wasp_swarmer', 'reaver_pirate', 'detonator_dart'], pair: ['reaver_pirate', 'wasp_swarmer'] },
+  2: { id: 'strafer_lead', bodies: ['wasp_swarmer', 'lancer_sniper'] },
   3: { id: 'tether_pull', bodies: ['tether_control_raider'] },
-  4: { id: 'three_gate_anvil', bodies: ['mine_layer_jackal', 'bruiser_brawler'], pair: ['mine_layer_jackal', 'bruiser_brawler'] },
+  4: { id: 'heavy_only_mass', bodies: ['bruiser_brawler', 'wasp_swarmer'], throwable: true },
   5: { id: 'ace_in_the_noise', bodies: ['wasp_swarmer', 'corsair_raider'], throwable: true },
   6: { id: 'snare_holds_the_room', bodies: ['field_anchor_controller'], heavyMin: HEAVY_TERRAIN_MIN_MASS },
   7: { id: 'ghosts_and_choir', bodies: ['choir_zealot'], clusterMin: 3 },
@@ -432,7 +432,13 @@ function swarmProblemFromPackages(packages) {
       answerVerb: 'shove',
     };
   }
-  if (gates.size === 2) return SURVIVAL_TEMPLATE_QUESTIONS[2];
+  if (gates.size === 2) {
+    return {
+      id: 'split_behind',
+      question: 'The second pack arrives behind you. Shove the rear so you can turn.',
+      answerVerb: 'shove',
+    };
+  }
   // Self-contained fallback (see screened_pack): "six identical lights on one bearing" would
   // misname any other count or bearing.
   return {
@@ -886,20 +892,17 @@ function tenWaveBlock(arenaId, gateA, gateB) {
       arenaPhase: 'idle', blockingRoles: ['mass'], cleanupTicks: 180,
       xp: 52, credits: 12,
     }),
-    // Q: The second group arrives from the far side while you are still committed to the first —
-    // do you finish the kill or break off? Same quiet room as wave 1 on purpose: the only new
-    // thing is that the fight now has a behind.
+    // Q: The fast one circles wide while the first pack closes — can you tab it and let your
+    // guns lead it instead of chasing? Same quiet room as wave 1 on purpose: target selection
+    // is the only new thing.
     waveRecipe({
-      arenaId, wave: 2, shape: 'split_arrival',
+      arenaId, wave: 2, shape: 'strafer_lead',
       objectiveKind: 'resolve_hostiles', threatBudget: 12,
       packages: [
         pkg(0, gateA, 'mass', 'wasp_swarmer', 5),
-        pkg(75, gateB, 'pressure', 'reaver_pirate', 3),
-        // Two fuse-lit darts land in the rear push half a second behind the raiders — the wave's
-        // shove lesson now pays double: a dart shoved forward converts into the front pack.
-        pkg(105, gateB, 'pressure', 'detonator_dart', 2),
+        pkg(60, gateB, 'reach', 'lancer_sniper', 2),
       ],
-      arenaPhase: 'idle', blockingRoles: ['mass', 'pressure'], cleanupTicks: 180,
+      arenaPhase: 'idle', blockingRoles: ['mass', 'reach'], cleanupTicks: 180,
       xp: 64, credits: 16,
     }),
     // Q: Can you keep your own Massline when something on the far end is pulling back?
@@ -915,11 +918,11 @@ function tenWaveBlock(arenaId, gateA, gateB) {
       arenaPhase: 'shutter_slow', blockingRoles: ['control', 'mass'], cleanupTicks: 180,
       xp: 76, credits: 20,
     }),
-    // Q: One hull that will not be shaken, a salted wake, and chaff from a third side — can you
-    // still choose where to be? The brawler commits for ~90-120 ticks before it breaks away, so
-    // "just outrun it" is off the table for exactly as long as the mines are being laid.
+    // Q: Bullets bounce off the heavy while throwable mass crowds in — can you rope a rock and
+    // throw it, or stop time and throw the pile? The salted wake still punishes the obvious lane,
+    // but the answer is mass, not shoving the miner.
     waveRecipe({
-      arenaId, wave: 4, shape: 'three_gate_anvil',
+      arenaId, wave: 4, shape: 'heavy_only_mass',
       objectiveKind: 'resolve_hostiles', threatBudget: 14,
       packages: [
         pkg(0, gateA, 'pressure', 'bruiser_brawler', 1),

@@ -19,7 +19,7 @@ import { planFoundryRockStockpiles } from '../src/data/foundryArenaPlan.js';
 import { planSwarmOpeningTerrain, swarmOpeningTerrainStage } from '../src/data/swarmOpeningTerrain.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
-import { rockSizeClassForRadius, swarmArena } from '../src/systems/swarmArena.js';
+import { rockSizeClassForRadius, swarmArena, swarmDebrisLiveMassT } from '../src/systems/swarmArena.js';
 
 const AT = { x: 720, z: -980 };
 
@@ -95,6 +95,21 @@ test('round one: the live admission path seats all six beside the fuse and banks
   assert.equal(rocks.length, 6, 'every round-one rock is admitted; none is silently dropped');
   assert.ok(rocks.every(rock => isThrowableRock(rock)));
   assert.deepEqual(rocks.map(rock => rock.pos), hall.openingRocks.map(({ x, z }) => ({ x, z })));
+});
+
+test('gate court stockpile sits within 200 WU of start with throwable rocks for rounds 1, 4 and 5', () => {
+  const hall = planFoundryHall({ at: AT });
+  const gate = planFoundryRockStockpiles(hall).find((pile) => pile.id === 'gate_court');
+  assert.ok(gate, 'the gate court stockpile is authored');
+  const gateDistance = Math.hypot(gate.x - hall.start.x, gate.z - hall.start.z);
+  assert.ok(gateDistance <= 200, `gate court centre is ${gateDistance.toFixed(1)} WU from start`);
+  const near = gate.spots.filter((rock) => Math.hypot(rock.x - hall.start.x, rock.z - hall.start.z) <= 200);
+  assert.ok(near.length >= 3, `only ${near.length} gate-court rocks are within 200 WU of start`);
+  for (const rock of near) {
+    const mass = swarmDebrisLiveMassT(rock.radius, 1);
+    assert.ok(isThrowableRock({ type: 'asteroid', mass }),
+      `rock at ${rock.x},${rock.z} (mass ${mass}) is not throwable`);
+  }
 });
 
 test('hall stockpiles never land on shop pads, even when hall and pilot anchors differ', () => {
