@@ -14,6 +14,34 @@ import {
 
 const WORKER_FILE = new URL('../vendor/addons/libs/basis/basis_transcoder.worker.js', import.meta.url);
 
+test('the boot pre-warm creates every declared pool worker once, before the first decode', async () => {
+  const pool = new WorkerPool(3);
+  pool.setWorkerLimit(3);
+  const created = [];
+  pool.setWorkerCreator(() => {
+    const worker = new EventTarget();
+    worker.postMessage = () => {};
+    worker.terminate = () => {};
+    created.push(worker);
+    return worker;
+  });
+  let inits = 0;
+  const loader = {
+    workerConfig: Object.freeze({ dxtSupported: true }),
+    workerPool: pool,
+    async init() { inits += 1; },
+  };
+  const owner = createSharedKtx2LoaderOwner({ createLoader: async () => loader });
+  assert.equal(await owner.prewarm(), 3, 'every pool slot is filled by the boot pre-warm');
+  assert.equal(created.length, 3);
+  assert.equal(await owner.prewarm(), 3, 'a repeated boot await reuses the filled pool');
+  assert.equal(created.length, 3, 'no second worker set is created');
+  assert.equal(inits, 1, 'the transcoder is fetched/initialised once');
+  const acquired = await owner.acquire(null);
+  assert.equal(acquired, loader);
+  owner.release(acquired);
+});
+
 test('park trimming retires only idle Basis workers and recreates their slots on demand', async () => {
   const pool = new WorkerPool(2);
   pool.setWorkerLimit(2);
