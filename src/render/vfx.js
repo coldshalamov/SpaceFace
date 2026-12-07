@@ -430,7 +430,7 @@ import {
 } from './masslineLatchRim.js';
 import { createPowerPreview } from './powerPreview.js';
 import { createTelekinesisVfx } from './telekinesisVfx.js';
-import { createTargetReticle } from './targetReticle.js';
+import { createTargetReticle, createTargetReticlePrecompile } from './targetReticle.js';
 import { PowerFx, createPowerFxPrecompileGroup } from './vfx/kit/powerFx.js';
 import { applyPowerLight, hasPowerDeck } from './vfx/kit/powerVisualShared.js';
 import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
@@ -18083,6 +18083,14 @@ const VFX_SALVO_SECTIONS = [
       }));
       veinSpecimen.name = 'SF_Precompile_FractureVein';
       group.add(veinSpecimen);
+    },
+  },
+  {
+    // The pointer and the selection circle mount mid-flight on the first Tab; their programs link
+    // here, never inside the frame that draws the lock (the draw guard hides an unlinked drawable).
+    label: 'target-reticle',
+    build(group) {
+      group.add(createTargetReticlePrecompile());
     },
   },
 ];

@@ -7,6 +7,10 @@ import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createUiInput } from '../src/ui/input.js';
+import * as THREE from 'three';
+import { createTargetReticle } from '../src/render/targetReticle.js';
+import { resolveSelectionSigil, SIGIL_CLASS } from '../src/render/selectionSigil.js';
+import { resolveWorldPresentationEntity } from '../src/world/presentationSources.js';
 import { laneCommandSink, uninstallSimCommandSink, installSimCommandSink } from '../src/core/simLaneCommands.js';
 
 class Target { constructor(){this.listeners=new Map();} addEventListener(type,fn){const a=this.listeners.get(type)||[];a.push(fn);this.listeners.set(type,a);} removeEventListener(type,fn){this.listeners.set(type,(this.listeners.get(type)||[]).filter(x=>x!==fn));} dispatch(type,event){for(const fn of this.listeners.get(type)||[])fn(event);} }
@@ -39,6 +43,12 @@ test('real Shift-Tab and Backspace reach the production worker and the main mirr
   await flush();
   assert.equal(state.player.targetId,site.id,'Shift-Tab reaches the worker and picks the nearest object');
   assert.equal(main.player.targetId,site.id,'the pick returns to the main mirror');
+  { // the circle's subject on the MIRRORED main state: the lock must reach what the reticle draws
+    assert.equal(resolveWorldPresentationEntity(main,site.id),main.entities.get(site.id),'the mirror resolves the same body');
+    const sub=resolveSelectionSigil(main);
+    assert.ok(sub,'the reticle has a subject for the mirrored object lock');
+    assert.equal(sub.id,site.id);assert.equal(sub.klass,SIGIL_CLASS.CARGO,'an object lock is the gray circle');
+  }
   press('Backspace');await flush();
   assert.equal(state.player.targetId,null,'Backspace clears the lock in the worker');
   press('Tab',true);await flush();
@@ -52,6 +62,20 @@ test('real Shift-Tab and Backspace reach the production worker and the main mirr
   press('Tab');await flush();
   assert.equal(state.player.targetId,foe.id,'Tab picks the hostile in a Swarm round, unfocused');
   assert.equal(main.player.targetId,foe.id,'and the main mirror sees the lock');
+  { const sub=resolveSelectionSigil(main);
+    assert.ok(sub,'the reticle has a subject for the mirrored hostile lock');
+    assert.equal(sub.id,foe.id);assert.equal(sub.klass,SIGIL_CLASS.HOSTILE,'a hostile lock is the red circle');
+    // and the reticle itself, fed the mirrored state frame by frame, draws the lock
+    const reticle=createTargetReticle({scene:new THREE.Scene(),eventTarget:new Target()});
+    const oldCl=doc.body.classList;doc.body.classList={contains:c=>c==='sf-flight-pointer',add(){},remove(){}};
+    try{
+      for(let i=0;i<24;i++)reticle.update(main,(x,z,out)=>{out.x=x;out.z=z;return out},{wallDt:1/60,wallT:i/60,reduced:false});
+      assert.equal(reticle._debug.lockId,foe.id,'the reticle locked the mirrored hostile');
+      assert.equal(reticle._debug.sigilOn,true,'the circle is up');
+      assert.equal(reticle.sigil.inspect().visible,true);
+      assert.equal(reticle.sigil.inspect().klass,SIGIL_CLASS.HOSTILE);
+    }finally{doc.body.classList=oldCl;reticle.dispose()}
+  }
   // The leash break is a main-thread bus event: it must cross the lane and drop the lock in the worker.
   bus.emit('ui:selectBreak',{x:1,y:0});await flush();
   assert.equal(state.player.targetId,null,'the leash break crosses to the worker and drops the lock');

@@ -464,3 +464,19 @@ export function createTargetReticle({
     },
   };
 }
+
+/**
+ * One throwaway pointer + selection circle for the startup shader warm-up (vfx.js salvo): the real
+ * materials, every part visible, so the programs link before the first Tab instead of inside the
+ * frame that draws the lock.
+ */
+export function createTargetReticlePrecompile() {
+  const reticle = createTargetReticle({ scene: null, eventTarget: null });
+  const group = new THREE.Group();
+  group.name = 'SF_Precompile_TargetReticle';
+  reticle._debug.points.visible = true;
+  group.add(reticle.group);
+  reticle.sigil.setSubject({ id: -1, radius: 8, klass: SIGIL_CLASS.HOSTILE }, 0, 0, 0, null);
+  if (reticle.sigil.mesh) group.add(reticle.sigil.mesh);
+  return group;
+}
