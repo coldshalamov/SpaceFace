@@ -140,7 +140,7 @@ Do not present these as final work:
 
 - `assets/ships/release.__lock/` is the release asset build's own mutex: a second build refuses to
   start while the pid in its `owner.json` runs, and the build stages into `release.__building/`. The
-  Helios hub Blender builders hold a per-folder `authoring.__lock` for the length of a run. What
+  Helios hub Blender builders hold a per-folder `authoring.__lock` for the length of a run. What each
   release folder means and how to clear a stale one is in `docs/COMMON_BUGS.md`, "Release build
   folders"; `tools/AGENTS.md` covers a stale `authoring.__lock`. Never remove a lock while its
   build process is running, and never write a lock in another process's name.
