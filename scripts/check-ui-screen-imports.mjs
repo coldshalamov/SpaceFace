@@ -460,8 +460,8 @@ if (!newGameSrc.includes('let launching = false')
   console.log('ok   newGameScreen - Launch is guarded during async startup');
   ok++;
 }
-if (!mainMenuSrc.includes("setScreenButtonReady(refs.bNew, ctx, 'newGame', 'New Game')")
-  || !mainMenuSrc.includes("pushWhenReady(ctx, 'newGame', 'New Game')")
+if (!mainMenuSrc.includes("setScreenButtonReady(refs.bNew, ctx, 'newGame', 'New game')")
+  || !mainMenuSrc.includes("pushWhenReady(ctx, 'newGame', 'New game')")
   || !mainMenuSrc.includes("setScreenButtonReady(refs.bLoad, ctx, 'saveLoad', 'Load Game')")
   || !mainMenuSrc.includes("setScreenButtonReady(refs.bSettings, ctx, 'settings', 'Settings')")
   || !uiRootSrc.includes("this._registeredScreens.has('newGame')")
