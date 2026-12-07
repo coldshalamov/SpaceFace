@@ -17,7 +17,7 @@ Budget: 75 minutes.
 
 ## Check
 - `node scripts/test-kit/own-tree.mjs --own=<your files> -- node --import ./scripts/test-kit/register.mjs --test <tests that read those strings>` (≤8 test files per call; `git grep -l -F "<old>" -- test` finds them).
-- `node scripts/test-kit/own-tree.mjs --own=<your files> -- npm run -s check:sim` stays exit 0.
+- the 47-A hash compare under the machine lock, `node scripts/fleet/game-lock.mjs run -- node scripts/test-kit/own-tree.mjs --own=<your files> -- node scripts/sf-sim.mjs run 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --hash --repeat 2` (once with `--own=` empty for the base, once with your files; compare the hashes; never the 20-repeat check:sim, which starved the machine 12-07 and is red until the golden re-record) stays exit 0.
 
 ## Do not touch
 `src/ui/screens/{settings,crucible,crucibleDraft,help}.js`, `src/ui/swarmTeaching.js`, `src/ui/orrery/cruciblePreparation.js`,

@@ -10,13 +10,13 @@ Changes: `src/core/simCoreFlags.js` ships two finished speed paths switched off:
 The Adventure sim step costs ~14 ms p50 against an 8 ms budget (tacticalAI ~30%, physics ~22%). The owner's rule:
 built-but-off is not allowed — each one becomes the default or is deleted.
 
-Number: Adventure sim step p50 and p95 (ms) from `node scripts/bench-sim-fight.mjs --scene=adventure --profile`,
+Number: Adventure sim step p50 and p95 (ms) from `node scripts/fleet/game-lock.mjs run -- node scripts/bench-sim-fight.mjs --scene=adventure --profile`,
 and the same for `--scene=swarm12`: before → after. Target: Adventure p50 under 10 ms.
 
 Budget: 90 minutes.
 
 ## Build
-1. Measure: `node scripts/bench-sim-fight.mjs --scene=adventure --ab=simLean` and `--ab=s0BodySleep` (the bench's
+1. Measure: `node scripts/fleet/game-lock.mjs run -- node scripts/bench-sim-fight.mjs --scene=adventure --ab=simLean` and `--ab=s0BodySleep` (the bench's
    own A/B arms; alternate OFF/ON), then both together, then the same on `--scene=swarm12`. Two runs each. Record the
    numbers in the receipt.
 2. Decide per flag: if ON is faster beyond run-to-run noise in either scene AND the behaviour-lock replays stay
@@ -29,7 +29,7 @@ Budget: 90 minutes.
 
 ## Check
 - `node scripts/test-kit/own-tree.mjs --own=<your files> -- node --import ./scripts/test-kit/register.mjs --test <tests for touched files>` (≤8 files per call).
-- `node scripts/test-kit/own-tree.mjs --own=<your files> -- npm run -s check:sim` — the 47-A golden already moved at
+- the 47-A hash compare under the machine lock, `node scripts/fleet/game-lock.mjs run -- node scripts/test-kit/own-tree.mjs --own=<your files> -- node scripts/sf-sim.mjs run 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --hash --repeat 2` (once with `--own=` empty for the base, once with your files; compare the hashes; never the 20-repeat check:sim, which starved the machine 12-07 and is red until the golden re-record) — the 47-A golden already moved at
   HEAD from other intended changes; report whether YOUR change moves it further, do not re-record.
 
 ## Do not touch

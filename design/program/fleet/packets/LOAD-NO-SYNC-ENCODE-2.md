@@ -40,7 +40,7 @@ Budget: 90 minutes.
 
 ## Check
 - `node scripts/test-kit/own-tree.mjs --own=<your files> -- node --import ./scripts/test-kit/register.mjs --test <your test> <tests for files you touched>` (at most 8 test files per call).
-- `node scripts/test-kit/own-tree.mjs --own=<your files> -- npm run -s check:sim` must stay exit 0 (render-only change; no replay may move).
+- the 47-A hash compare under the machine lock, `node scripts/fleet/game-lock.mjs run -- node scripts/test-kit/own-tree.mjs --own=<your files> -- node scripts/sf-sim.mjs run 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --hash --repeat 2` (once with `--own=` empty for the base, once with your files; compare the hashes; never the 20-repeat check:sim, which starved the machine 12-07 and is red until the golden re-record) must stay exit 0 (render-only change; no replay may move).
 - No game boots.
 
 ## Do not touch

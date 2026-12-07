@@ -52,7 +52,7 @@ Budget: 120 minutes.
 
 ## Check
 - `node scripts/test-kit/own-tree.mjs --own=<your files> -- node --import ./scripts/test-kit/register.mjs --test <the survival wave tests>` (≤8 test files per call).
-- `node scripts/test-kit/own-tree.mjs --own=<your files> -- npm run -s check:sim`: this moves Swarm replays on
+- the 47-A hash compare under the machine lock, `node scripts/fleet/game-lock.mjs run -- node scripts/test-kit/own-tree.mjs --own=<your files> -- node scripts/sf-sim.mjs run 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --hash --repeat 2` (once with `--own=` empty for the base, once with your files; compare the hashes; never the 20-repeat check:sim, which starved the machine 12-07 and is red until the golden re-record): this moves Swarm replays on
   purpose; say which moved. Do NOT re-record any golden or replay (the lead does it at a beat).
 - `node scripts/fleet/head-link-check.mjs` after you commit. No game boots.
 

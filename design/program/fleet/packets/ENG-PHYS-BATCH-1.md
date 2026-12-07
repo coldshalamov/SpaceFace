@@ -14,7 +14,7 @@ Verified at HEAD: `rapierBodyIO.js` imports only the layout constants from it (l
 batch backend THE implementation of `readRows`/`writeRows`; keep the class-accessor loop only as the fallback for a world that
 `rapierBatchIOAvailable` rejects (tests with fake worlds), in the same two functions, not a flag.
 
-Number: `node scripts/bench-sim-fight.mjs --scene=adventure --profile` physics `readback` + `preStep` + `syncDynamic` ms p50, before -> after
+Number: `node scripts/fleet/game-lock.mjs run -- node scripts/bench-sim-fight.mjs --scene=adventure --profile` physics `readback` + `preStep` + `syncDynamic` ms p50, before -> after
 (two runs each, alternate). Target: the three together drop by at least a third. Replay hashes (`check:sim`) must NOT move: the batch path is
 bit-identical by construction (same f32 box, same per-body field order translation, rotation, linvel, angvel).
 
@@ -28,7 +28,7 @@ Budget: 90 minutes.
 
 ## Check
 - `node scripts/test-kit/own-tree.mjs --own=<your files> -- node --import ./scripts/test-kit/register.mjs --test test/rapier-batch-io.test.mjs <your new test> <other sg02 physics tests that import rapierBodyIO; find with git grep -ln rapierBodyIO -- test>` (at most 8 per call).
-- `node scripts/test-kit/own-tree.mjs --own=<your files> -- npm run -s check:sim` exit 0 and the digest unchanged versus HEAD with only your edits (report both).
+- the 47-A hash compare under the machine lock, `node scripts/fleet/game-lock.mjs run -- node scripts/test-kit/own-tree.mjs --own=<your files> -- node scripts/sf-sim.mjs run 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --hash --repeat 2` (once with `--own=` empty for the base, once with your files; compare the hashes; never the 20-repeat check:sim, which starved the machine 12-07 and is red until the golden re-record) exit 0 and the digest unchanged versus HEAD with only your edits (report both).
 - `node scripts/engine/behaviour-lock.mjs check --dir=.devshots/lock/phys-batch` unchanged.
 - Bench numbers above. No game boots.
 
