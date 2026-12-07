@@ -61,7 +61,7 @@ for (const replacement of ['ledger', 'source-data']) {
   test(`loading Continue refuses ${replacement} replacement before the body-record rebuild`, async () => {
     const h = await ready();
     const prototype = Object.getPrototypeOf(h.owner), adopt = prototype._syncRecord;
-    let changed = false, completion;
+    let changed = false, completion, refusedPod = null;
     try {
       const state = h.sim.state, saves = h.sim.registry.get('save');
       const envelope = JSON.parse(JSON.stringify(saves.serialize('orchard-loading-tampered')));
@@ -72,6 +72,8 @@ for (const replacement of ['ledger', 'source-data']) {
       };
       prototype._syncRecord = function (entity, ...args) {
         const result = adopt.call(this, entity, ...args);
+        // Keep the pod the refused load builds, so we can prove it is gone afterwards.
+        if (!refusedPod) refusedPod = state.entityList.find(e => e !== h.pod && e.data?.orchardKind === 'pod') || null;
         if (!changed && entity !== h.frame && entity.data?.orchardKind === 'frame') {
           changed = true;
           if (replacement === 'ledger') state.sites.anvilOrchard = structuredClone(state.sites.anvilOrchard);
@@ -79,7 +81,7 @@ for (const replacement of ['ledger', 'source-data']) {
         }
         return result;
       };
-      saves.loadEnvelope(envelope);
+      assert.equal(saves.loadEnvelope(envelope), false, 'a refused Continue reports the refusal and rolls back');
       assert.equal(changed, true);
       // The refused Continue rolls back to the untouched flight it left: the finalizer admits that
       // accepted rollback world, never the rejected native inputs.
@@ -89,7 +91,10 @@ for (const replacement of ['ledger', 'source-data']) {
       assert.equal(await h.facade.prepareBackend(state), true);
       const pod = state.entityList.find(e => e.data?.orchardKind === 'pod');
       assert.notEqual(pod, h.pod, 'the rollback restored fresh entities');
-      assert.equal(h.facade.readOrchardPodReady(h.pod), null, 'the refused load pod never reads as ready');
+      assert.ok(refusedPod, 'the refused load built a pod');
+      assert.equal(state.entities.get(refusedPod.id) === refusedPod || state.entityList.includes(refusedPod), false,
+        'the refused load pod is gone from the world after the rollback');
+      assert.equal(h.facade.readOrchardPodReady(refusedPod), null, 'the refused load pod never reads as ready');
     } finally { prototype._syncRecord = adopt; h.close(); }
   });
 }
