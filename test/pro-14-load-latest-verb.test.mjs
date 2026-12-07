@@ -101,49 +101,20 @@ test('PRO-14: the confirmation the verb shows is the save browser own sentence',
   assert.match(body, /replace your current game/i, 'the verb names what is replaced');
 });
 
-test('PRO-14: the death screen routes the load through that confirmation', () => {
+// Owner review 2026-12-07: "Load save" and "Load latest" were two verbs for one idea. The death screen now
+// has ONE load verb, "Load earlier save", which opens the browser (newest save first, its own confirmation,
+// Ironman gate). The model still names the newest slot so the screen can warm it while the sheet is read.
+test('PRO-14: the death screen has one load verb, and still warms the newest save', () => {
   const src = readFileSync(new URL('../src/ui/screens/gameOver.js', import.meta.url), 'utf8');
-  // One confirm() call, with the shared body and danger: true — never a bare game:load on click.
-  assert.match(src, /const ok = await confirm\(\{/, 'the click goes through confirm()');
-  assert.match(src, /body: loadConfirmBody\(id, meta\)/, 'it uses the shared trusted-slot sentence');
-  assert.match(src, /danger: true/, 'a destructive load is marked dangerous');
-  // The slot is re-resolved at click time, so a slot that vanished cannot be loaded.
-  assert.match(src, /const model = afterActionModel\(ctx\);[\s\S]{0,200}if \(!model\.canLoadLatest\)/,
-    'the click re-checks the model instead of trusting build time');
-  // game:load may only fire AFTER the confirmation resolves true.
-  const confirmAt = src.indexOf('const ok = await confirm({');
-  const loadAt = src.indexOf("ctx.bus.emit('game:load'");
-  assert.ok(confirmAt > 0 && loadAt > confirmAt, 'the load is emitted after the confirmation');
-  assert.match(src, /if \(!ok\) return;/, 'a declined confirmation does not load');
-});
-
-test('PRO-14: the verb sits in the after-action row beside the recovery key', () => {
-  const src = readFileSync(new URL('../src/ui/screens/gameOver.js', import.meta.url), 'utf8');
+  assert.ok(src.includes("wordItem(list, 'Load earlier save')"), 'the one load verb');
+  assert.ok(!src.includes("wordItem(list, 'Load latest')") && !src.includes("wordItem(list, 'Load save')"), 'no second load verb');
   const retry = src.indexOf("wordItem(list, 'Continue from the recovery dock'");
-  const latest = src.indexOf("wordItem(list, 'Load latest'");
-  const loadSave = src.indexOf("wordItem(list, 'Load save'");
-  assert.ok(retry > 0 && latest > 0 && loadSave > 0, 'all three verbs are built');
-  assert.ok(latest > retry, 'Load latest comes after the recovery key — beside it, not before');
-  assert.ok(loadSave > retry, 'the full save browser still sits next to the recovery key');
-  // Both save routes remain: the quick one and the browser. The browser is not replaced by it.
-  assert.ok(loadSave > 0 && latest > 0, 'the death screen keeps both save routes');
-  assert.match(src, /\[this\._retryButton, this\._latestButton, this\._loadButton/,
-    'the verb is part of the row dressing');
+  assert.ok(retry > 0 && src.indexOf("wordItem(list, 'Load earlier save'") > retry, 'it sits after the recovery key');
+  assert.match(src, /save:loadSpeculationTarget/, 'the newest save is still warmed while the sheet is open');
 });
 
-// ---------------------------------------------------------------------------------------
 // Go-beyond: the two unavailable reasons must not share a lie
 // ---------------------------------------------------------------------------------------
-
-test('PRO-14: Ironman hides the verb, an empty drawer explains itself', () => {
-  const src = readFileSync(new URL('../src/ui/screens/gameOver.js', import.meta.url), 'utf8');
-  assert.match(src, /if \(model\.ironman\) \{\s*button\.hidden = true;/,
-    'Ironman withdraws the verb rather than greying it with an excuse');
-  assert.match(src, /No save to load yet/,
-    'an empty drawer says the true reason instead of blaming the difficulty');
-  assert.match(src, /button\.removeAttribute\('title'\);\s*button\.removeAttribute\('aria-label'\);/,
-    'the withdrawn verb leaves no dangling label');
-});
 
 test('PRO-14: the model tolerates a half-built state', () => {
   // The screen is built during route transitions; state.save may not exist yet.

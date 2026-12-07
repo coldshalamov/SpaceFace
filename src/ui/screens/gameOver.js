@@ -34,9 +34,7 @@ import { NEW_GAME, DEFAULT_STARTER_ID, starterById } from '../../data/newGameDef
 import { escapeHtml } from '../comms.js';
 import { injectDeckplate } from '../deckplate/index.js';
 import { selectLatestOccupiedSlot } from '../../save/saveSystem.js';
-import { confirm } from '../confirm.js';
 import { labelCaseChain } from '../labelCase.js';
-import { loadConfirmBody } from './saveLoad.js';
 import { rangeRungIndex } from './range.js';
 import { killcamStageRequestFor } from '../../sim/killcamTape.js';
 import { isPlayerWanted, heatLevelFor, heatClearSecondsForLevel, wantedTierInfo } from '../../systems/heat.js';
@@ -518,7 +516,7 @@ export const gameOverScreen = {
     foot.appendChild(list);
 
     const bRetry = wordItem(list, 'Continue from the recovery dock', 'k-word--primary sf-go-retry');
-    bRetry.title = 'Apply the shown recovery receipt and continue beside the named lawful dock';
+    bRetry.title = 'Apply the shown recovery receipt and continue beside the named dock';
     bRetry.setAttribute('aria-label', 'Continue from the recovery dock with the shown consequences');
     if (bRetry.childNodes) dressLampKey(bRetry);
     else bRetry.classList.add('orr-lampkey');
@@ -545,9 +543,9 @@ export const gameOverScreen = {
     });
     this._bossRetryButton = bBossRetry;
 
-    const bLoad = wordItem(list, 'Load save');
-    bLoad.title = 'Open saved games without applying recovery consequences';
-    bLoad.setAttribute('aria-label', 'Load save instead of recovering this ship');
+    const bLoad = wordItem(list, 'Load earlier save');
+    bLoad.title = 'Open your saved games, newest first, without applying recovery consequences';
+    bLoad.setAttribute('aria-label', 'Load an earlier save instead of recovering this ship');
     bLoad.addEventListener('click', () => {
       cue('confirm');
       const mgr = getManager(ctx);
@@ -555,38 +553,6 @@ export const gameOverScreen = {
       else ctx.bus.emit('ui:pushScreen', { id: 'saveLoad' });
     });
     this._loadButton = bLoad;
-
-    // PRO-14: "Load latest" beside the recovery key. "Load save" above still opens the full browser
-    // for picking a specific slot; this is the one-tap route back to the newest autosave, which is
-    // what a player who just died almost always wants.
-    const bLatest = wordItem(list, 'Load latest');
-    bLatest.classList.add('sf-go-loadlatest');
-    this._latestButton = bLatest;
-    bLatest.addEventListener('click', async () => {
-      cue('confirm');
-      // Resolve the slot AGAIN at click time: the slot index may have changed since the screen was
-      // built (an autosave can land while the player reads the after-action sheet).
-      const model = afterActionModel(ctx);
-      if (!model.canLoadLatest) {
-        // Re-checked rather than trusted from build time, so the button can never fire a load of a
-        // slot that no longer exists — or any load at all in Ironman.
-        this._syncLoadLatest(ctx);
-        return;
-      }
-      const id = model.loadLatestSlot;
-      const meta = (ctx.state.save && ctx.state.save.slots && ctx.state.save.slots[id]) || null;
-      // The SAME trusted-slot confirmation the save browser uses, with the SAME sentence. Never
-      // bypass it: this load silently discards everything since the last write.
-      const ok = await confirm({
-        title: 'Load this save?',
-        body: loadConfirmBody(id, meta),
-        confirmLabel: 'Load',
-        danger: true,
-      });
-      if (!ok) return;
-      ctx.bus.emit('game:over:dismissed', {});
-      ctx.bus.emit('game:load', { slot: id });
-    });
 
     const bNew = wordItem(list, 'New Game');
     bNew.title = 'Start a fresh run';
@@ -898,48 +864,21 @@ export const gameOverScreen = {
   /** Restore is the one Lamp Key: the recovery berth when there is one, else the route the screen
    *  focuses (Load save, or New Game in Ironman). The other words are small verbs with a notch. */
   /**
-   * Show, hide, or explain the "Load latest" verb.
-   *
-   * The two reasons it is unavailable are DIFFERENT and must not share copy: an Ironman death is a
-   * rule ("this difficulty does not offer it"), an empty save drawer is a fact ("there is nothing
-   * to go back to"). Saying "Ironman" to a player with no saves would be a lie about why.
+   * Warm the newest save while the player reads the sheet. Death then Load is the highest-frequency
+   * reload: the envelope speculation lane is armed here (and re-armed on refresh, since an autosave
+   * landing on an open sheet bumps the store generation). The ONE load verb ("Load earlier save")
+   * opens the browser, which lists that newest save first; Ironman keeps its own gate there.
    */
   _syncLoadLatest(ctx) {
-    const button = this._latestButton;
-    if (!button || !button.classList) return null;
     const model = afterActionModel(ctx);
-    if (model.canLoadLatest) {
-      button.hidden = false;
-      button.removeAttribute('aria-disabled');
-      button.classList.remove('sf-word--unavailable');
-      button.title = 'Return to ' + model.loadLatestSlot + ', your most recent save';
-      button.setAttribute('aria-label', 'Load your most recent save, ' + model.loadLatestSlot);
-      // Death→Load-latest is the highest-frequency reload: arm the envelope speculation lane
-      // while the player reads the sheet (and re-arm on refresh — an autosave landing while
-      // it is open bumps the store generation, which re-resolves the prepare internally).
-      if (ctx && ctx.bus && model.loadLatestSlot) {
-        ctx.bus.emit('save:loadSpeculationTarget', { slot: model.loadLatestSlot });
-      }
-      return model;
+    if (model.canLoadLatest && ctx && ctx.bus && model.loadLatestSlot) {
+      ctx.bus.emit('save:loadSpeculationTarget', { slot: model.loadLatestSlot });
     }
-    // Ironman is a deliberate withdrawal, not a missing feature: the verb leaves the row entirely
-    // rather than sitting there greyed with an excuse.
-    if (model.ironman) {
-      button.hidden = true;
-      button.removeAttribute('title');
-      button.removeAttribute('aria-label');
-      return model;
-    }
-    button.hidden = false;
-    button.classList.add('sf-word--unavailable');
-    button.setAttribute('aria-disabled', 'true');
-    button.title = 'No save to load yet';
-    button.setAttribute('aria-label', 'Load latest save: no save to load yet');
     return model;
   },
 
   _dressRestore(primary) {
-    for (const button of [this._retryButton, this._latestButton, this._loadButton, this._newButton, this._menuButton]) {
+    for (const button of [this._retryButton, this._loadButton, this._newButton, this._menuButton]) {
       if (!button || !button.classList) continue;
       if (button === primary) {
         if (!button._orrDressed && button.childNodes) { dressLampKey(button); button._orrDressed = true; }
@@ -1019,13 +958,13 @@ export const gameOverScreen = {
           [receipt.direction, String(receipt.dominantLayer || 'hull').toUpperCase()].filter(Boolean).join(' '),
           receipt.subsystemId && String(receipt.subsystemId).replace(/_/g, ' ').toUpperCase(),
         ].filter(Boolean).join(', '),
-        receipt.vitalsPct && `shield ${receipt.vitalsPct.shield}% · armour ${receipt.vitalsPct.armor}% · hull ${receipt.vitalsPct.hull}%`,
+        receipt.vitalsPct && `shield ${receipt.vitalsPct.shield}% · armor ${receipt.vitalsPct.armor}% · hull ${receipt.vitalsPct.hull}%`,
       ].filter(Boolean).join(' · ') : 'Unresolved',
       dock: recovery.stationName || 'No recovery route',
       cost: recovery.costCr != null ? costText : '-',
       cargo: cargoText,
       // a table's note arrives in its own capitals ("STARTER RECOVERY · 500 CR DEDUCTIBLE · hull insurance"): shown as written
-      insurance: labelCaseChain(recovery.coverageNote || recovery.insuranceStatus || 'No recovery coverage'),
+      insurance: labelCaseChain(recovery.coverageNote || recovery.insuranceStatus || 'No recovery coverage').replace(/\bCR\b/g, 'cr'),
     };
     for (const key in values) {
       if (key === 'cause') continue; // the title carries the cause (below)
@@ -1092,8 +1031,8 @@ export const gameOverScreen = {
     if (this._recoveryEl) {
       if (recoverable) {
         const dockHtml = recovery.stationId
-          ? entitySpanHtml('station:' + recovery.stationId, escapeHtml(recovery.stationName || 'lawful dock'))
-          : escapeHtml(recovery.stationName || 'lawful dock');
+          ? entitySpanHtml('station:' + recovery.stationId, escapeHtml(recovery.stationName || 'the dock'))
+          : escapeHtml(recovery.stationName || 'the dock');
         this._recoveryEl.innerHTML = `RECOVERY BERTH · ${dockHtml} · ${escapeHtml(costText)} · ${escapeHtml(cargoText)}`;
         this._recoveryEl.hidden = false;
       } else if (ironman) {

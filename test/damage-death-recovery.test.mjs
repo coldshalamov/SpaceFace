@@ -687,7 +687,7 @@ test('after-action screen offers recovery-berth continue and load routes with po
   assert.match(source, /Continue from the recovery dock/);
   assert.match(source, /player:recoveryRequested/);
   assert.match(source, /player:recoveryFailed/);
-  assert.match(source, /Load save/);
+  assert.match(source, /Load earlier save/);
   assert.match(source, /receipt\.cause/);
   assert.match(source, /_defaultButton/);
   assert.match(source, /data:\s*\{\s*locked:\s*true\s*\}/);
