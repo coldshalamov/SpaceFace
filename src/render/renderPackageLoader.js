@@ -26,6 +26,10 @@ import {
 import { dedupeGltfTextureSources, rememberVerifiedImageSourceKey } from './imageSourceDedupe.js';
 import { dedupWarn } from '../core/warnDedup.js';
 
+// The one build-time asset index. Render consumers read it through this module; sim data
+// modules import src/render/assetIndex.js directly (this module carries Three).
+export { ASSET_INDEX, assetIndexEntries, lookupAsset } from './assetIndex.js';
+
 const ABSOLUTE_URL_RE = /^[a-z][a-z\d+.-]*:/i;
 const SHA256_RE = /^[a-f0-9]{64}$/;
 
