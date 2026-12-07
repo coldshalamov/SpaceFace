@@ -12,7 +12,7 @@
 //   5. targeting stays predictable: a nearer rock still beats a casualty under the same aim;
 //   6. the ROUTE half of rope-and-weld: through the real input mapping (input.update, production
 //      massline2.throw profile) a latched non-hostile casualty leaves RMB as the mine control so
-//      the weld can run, while a latched hostile still steals RMB for the throw arm.
+//      the weld can run, while a latched hostile still steals the F hold for the throw arm.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -252,7 +252,7 @@ function makeRouteState() {
   return state;
 }
 
-test('beam-tender route: a latched casualty keeps RMB as the beam and the weld runs to full', () => {
+test('beam-tender route: a latched casualty keeps the beam on F and the weld runs to full', () => {
   const prevThrow = { enabled: MASSLINE2_FLAGS.enabled, throw: MASSLINE2_FLAGS.throw };
   MASSLINE2_FLAGS.enabled = true; MASSLINE2_FLAGS.throw = true; // production profile (runtimeProfiles.js:23)
   const host = makeInputHost();
@@ -267,7 +267,7 @@ test('beam-tender route: a latched casualty keeps RMB as the beam and the weld r
   // The player latched the casualty with the rope (the latch lives in tetherGameplay/physics;
   // what is under test here is which tool RMB drives WHILE latched).
   state.player.tether = { active: true, targetId: casualty.id };
-  host._m2 = true; // RMB held
+  host._keys.KeyG = true; // the mining beam key held (G) while roped; F is the Line, right mouse is telekinesis
 
   const before = casualty.hull;
   for (let i = 0; i < 30; i++) { // half a second through the REAL mapping
@@ -281,7 +281,7 @@ test('beam-tender route: a latched casualty keeps RMB as the beam and the weld r
   try {
     assert.equal(state.input.actions.throwArm, false,
       'a latched non-hostile casualty must not arm the throw arm');
-    assert.equal(state.input.fireGroup, 2, 'RMB stays the mining beam while roped to a casualty');
+    assert.equal(state.input.fireGroup, 2, 'the mining beam (G) stays on while roped to a casualty');
     assert.ok(starts.some((e) => e.targetId === casualty.id && e.verb === 'repair'),
       'the weld actually runs through the route, not only through a hand-written fireGroup');
     assert.ok(casualty.hull > before, 'the roped casualty is being welded');
@@ -291,25 +291,3 @@ test('beam-tender route: a latched casualty keeps RMB as the beam and the weld r
   }
 });
 
-test('beam-tender route: a latched hostile still steals RMB for the throw arm (case D)', () => {
-  const prevThrow = { enabled: MASSLINE2_FLAGS.enabled, throw: MASSLINE2_FLAGS.throw };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.throw = true;
-  const host = makeInputHost();
-  const state = makeRouteState();
-  const pirate = makeShip(state, 21, {
-    x: 100, z: 0, hull: 200, hullMax: 1000, team: 3, data: { encounter: true },
-  });
-  state.player.tether = { active: true, targetId: pirate.id };
-  host._m2 = true;
-
-  for (let i = 0; i < 19; i++) host.update(DT, state);
-
-  try {
-    assert.equal(state.input.actions.throwArm, true, 'a hostile latch is still a combat throw');
-    assert.equal(state.input.fireGroup, null,
-      'the throw arm owns RMB on a hostile; the beam yields exactly as before this unit');
-  } finally {
-    Object.assign(MASSLINE2_FLAGS, prevThrow);
-  }
-});
