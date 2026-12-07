@@ -444,7 +444,7 @@ export function titlePrimaryAction(hasSave) {
  */
 export const TITLE_DOORS = Object.freeze({
   swarm: Object.freeze({ kicker: 'Arcade runs', name: 'Swarm', line: 'Thirty rounds in Madame Kiln\u2019s Foundry', go: 'Set up run' }),
-  adventure: Object.freeze({ kicker: 'Open world', name: 'Adventure', line: 'Start as hired labour in the Helios harbour', go: 'New game', goSaved: 'Continue' }),
+  adventure: Object.freeze({ kicker: 'Open world', name: 'Adventure', line: 'Start as hired labor in the Helios harbour', go: 'New game', goSaved: 'Continue' }),
 });
 
 /** The one line under the name. */

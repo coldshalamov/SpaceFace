@@ -512,7 +512,7 @@ ${PFN} .sf-pause-words :is(.k-word, .dp-lit__item)[aria-current="true"] {
   box-shadow:inset 0 0 0 1px #f2b950, var(--dp-fin-bevel) !important; border-radius:6px !important; color:#ffd98c !important; }
 ${PFN} .sf-pause-words :is(.k-word, .dp-lit__item):is(:hover, :focus-visible):not([aria-current="true"]) {
   background:var(--dp-fin-key-face), rgb(255 255 255 / .06) !important; box-shadow:var(--dp-fin-bevel) !important; }
-${PFN} .sf-pause-words :is(.k-word, .dp-lit__item):focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
+${PFN} .sf-pause-words :is(.k-word, .dp-lit__item):focus-visible { outline:2px solid #f2b950 !important; outline-offset:3px !important; }
 ${PFN} .sf-pause-words :is(.k-word, .dp-lit__item)[aria-current="true"]:focus-visible { outline-color:#fff !important; }
 html.sf-reduce-motion ${PF} .orr-arcrail-host .dp-lit__item { transition:none !important; }
 html.sf-reduce-motion ${PF} .orr-arcrail-host .dp-lit__item:is(:hover, :focus-visible) { transform:none !important; }
