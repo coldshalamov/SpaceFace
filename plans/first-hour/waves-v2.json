@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-07T03:04:00.736Z",
+ "generated": "2026-12-07T03:23:41.634Z",
  "counts": {
   "jobs": 940,
   "firstHour": 612,
@@ -81,7 +81,7 @@
    "wave": 3,
    "ext": false,
    "jobs": [
-    "render-frame.residency-plan-core",
+    "render-frame.foundry-light-splat",
     "content.swarm-course-shape-check",
     "uiflight.lh-model-split",
     "content.swarm-floor-economy",
@@ -92,7 +92,7 @@
    "wave": 4,
    "ext": false,
    "jobs": [
-    "render-frame.adventure-opening-load",
+    "render-frame.residency-plan-core",
     "content.dir-ledger-classes",
     "ui-screens.ds-bench-audit",
     "ui-screens.title-recompose-art",
@@ -103,7 +103,7 @@
    "wave": 5,
    "ext": false,
    "jobs": [
-    "render-frame.draw-guards-delete",
+    "render-frame.adventure-opening-load",
     "content.swarm-mode-split",
     "uiflight.style-floor-ratchet",
     "rc.foundry-deck-art",
@@ -114,10 +114,10 @@
    "wave": 6,
    "ext": false,
    "jobs": [
-    "render-frame.stock-hold-removal",
-    "render-frame.foundry-light-splat",
+    "render-frame.draw-guards-delete",
+    "gameplay.intercept-one",
     "ui-screens.kit-components-a",
-    "content.pack-sector-index",
+    "rc.foundry-kit-art",
     "F1-SAVE-L2"
    ]
   },
@@ -125,10 +125,10 @@
    "wave": 7,
    "ext": false,
    "jobs": [
-    "render-frame.swarm-load",
-    "gameplay.intercept-one",
+    "render-frame.stock-hold-removal",
+    "render-frame.asset-loader-one-retain",
     "ui-screens.journal-strip",
-    "rc.foundry-kit-art",
+    "content.pack-sector-index",
     "audio-save.save-chain-fixtures"
    ]
   },
@@ -136,9 +136,9 @@
    "wave": 8,
    "ext": false,
    "jobs": [
-    "render-frame.asset-loader-one-retain",
-    "render-frame.crucible-draft-no-waits",
+    "render-frame.swarm-load",
     "gameplay.rope-aim-latch",
+    "ui-screens.station-first-hour-concourse",
     "F11-CONTENT-PACK",
     "audio-save.save-profile-scope"
    ]
@@ -148,8 +148,8 @@
    "ext": false,
    "jobs": [
     "render-frame.program-cache",
+    "render-frame.crucible-draft-no-waits",
     "gameplay.swarm-ruleset",
-    "ui-screens.station-first-hour-concourse",
     "content.boss-record-schema",
     "audio-save.save-restore-worker-async"
    ]
@@ -4022,7 +4022,7 @@
    "hours": 3,
    "priority": "P3",
    "rank": 0,
-   "wave": 7,
+   "wave": 6,
    "ext": false
   },
   "rc.helios-station": {
@@ -4942,7 +4942,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 8,
+   "wave": 7,
    "ext": false
   },
   "content.sector-records-fh": {
@@ -5046,7 +5046,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 3,
+   "wave": 4,
    "ext": false
   },
   "audio-save.save-chain-fixtures": {
@@ -5302,7 +5302,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 7,
+   "wave": 8,
    "ext": false
   },
   "content.dir-tension-core": {
@@ -5590,7 +5590,7 @@
    "hours": 2,
    "priority": "P1",
    "rank": 0,
-   "wave": 6,
+   "wave": 7,
    "ext": false
   },
   "render-frame.crucible-draft-no-waits": {
@@ -5598,7 +5598,7 @@
    "hours": 2,
    "priority": "P1",
    "rank": 0,
-   "wave": 8,
+   "wave": 9,
    "ext": false
   },
   "render-frame.partslibrary-throttles": {
@@ -6126,7 +6126,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 4,
+   "wave": 5,
    "ext": false
   },
   "ui-screens.save-index-consumers": {
@@ -6454,7 +6454,7 @@
    "hours": 2,
    "priority": null,
    "rank": 0,
-   "wave": 7,
+   "wave": 6,
    "ext": false
   },
   "gameplay.rope-aim-latch": {
@@ -6670,7 +6670,7 @@
    "hours": 7,
    "priority": "P2",
    "rank": 0,
-   "wave": 9,
+   "wave": 8,
    "ext": false
   },
   "render-frame.draw-guards-delete": {
@@ -6678,7 +6678,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 5,
+   "wave": 6,
    "ext": false
   },
   "uiflight.wm-floorpad-tags": {
@@ -6878,7 +6878,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 6,
+   "wave": 3,
    "ext": false
   },
   "render-frame.env-bind-delete-pmrem": {
@@ -11062,7 +11062,7 @@
    "hours": 2,
    "priority": null,
    "rank": 1,
-   "wave": 6,
+   "wave": 7,
    "ext": false
   },
   "ui-screens.station-focus-fixes": {
@@ -11164,7 +11164,7 @@
    "id": "engine.adventure-sim-budget",
    "old": "191*",
    "new": 49,
-   "two": 32
+   "two": 33
   },
   {
    "id": "audio-save.save-physics-slice",
@@ -11176,25 +11176,25 @@
    "id": "F9-ONE-BRAIN",
    "old": 218,
    "new": 37,
-   "two": 22
+   "two": 23
   },
   {
    "id": "F8-PHYSICS-CONTACT",
    "old": 274,
    "new": 68,
-   "two": 44
+   "two": 45
   },
   {
    "id": "engine.phys-batched-pass",
    "old": 246,
    "new": 27,
-   "two": 16
+   "two": 17
   },
   {
    "id": "F2-GRID",
    "old": 211,
    "new": 63,
-   "two": 26
+   "two": 27
   }
  ]
 }

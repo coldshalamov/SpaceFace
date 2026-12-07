@@ -11532,6 +11532,57 @@
      "intentAppend": "\n\nLEAD 22:25: building (Sonnet tether builder, job 2), uncommitted in the tree; it carries the commander-bit fix."
     },
     "reason": "building claude"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.foundry-light-splat",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 22:35: building on a Sonnet builder (deck art follows on the same builder) from plans/first-hour/briefs/render-frame.foundry-light-splat.md."
+    },
+    "reason": "building a Sonnet builder (deck art follows on the same builder)"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.calm-contact-one-rule",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 22:35: building on a Sonnet builder (content.swarm-rounds-1-5 follows on the same builder) from plans/first-hour/briefs/gameplay.calm-contact-one-rule.md."
+    },
+    "reason": "building a Sonnet builder (content.swarm-rounds-1-5 follows on the same builder)"
+   },
+   {
+    "op": "edit",
+    "id": "content.swarm-course-shape-check",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 22:35: building on DeepSeek (packet FH1-SHAPE-CHECK) from plans/first-hour/briefs/content.swarm-course-shape-check.md."
+    },
+    "reason": "building DeepSeek (packet FH1-SHAPE-CHECK)"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.weapon-identity-data",
+    "fields": {
+     "intentAppend": "\n\nLEAD 22:35: neon1 built most of it and ran out of Gemini credits before committing; a Sonnet builder is landing its uncommitted work."
+    },
+    "reason": "takeover"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.ds-bench-audit",
+    "fields": {
+     "intentAppend": "\n\nLEAD 22:35: queued on zcode (packet FH1-BENCH-AUDIT; hydrogen is out of Gemini credits)."
+    },
+    "reason": "queued"
+   },
+   {
+    "op": "edit",
+    "id": "rc.del-looks-dead",
+    "fields": {
+     "intentAppend": "\n\nLEAD 22:35: moved to DeepSeek (packet FH1-DEL-LOOKS-DEAD; flash is out of Gemini credits and never started it)."
+    },
+    "reason": "moved"
    }
   ]
  }
