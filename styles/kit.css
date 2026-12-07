@@ -32,7 +32,7 @@
   --k-text: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 
   /* colour — the only colours that exist */
-  --k-bone-rgb: 234 230 223;
+  --k-bone-rgb: 234 230 223;                             /* distinct: nearest --dp-ink (232 226 212) */
   --k-bone: rgb(var(--k-bone-rgb));
   /* THE DIM TIERS ARE LEGIBILITY FLOORS, NOT DECORATION. 0.62 and 0.38 were picked as a visual
      ramp; measured against the composited frame (scripts/ui-contrast.mjs) they put mission-log's
@@ -44,12 +44,12 @@
   --k-bone-62: rgb(var(--k-bone-rgb) / 0.82);
   --k-bone-38: rgb(var(--k-bone-rgb) / 0.66);
   --k-hair: rgb(var(--k-bone-rgb) / 0.14);
-  --k-ink: #0a0b0d;
-  --k-gold: #f2b950;
-  --k-red: #ff4d3d;
+  --k-ink: #0a0b0d;                                      /* distinct: nearest --dp-metal-0 */
+  --k-gold: var(--dp-lamp);
+  --k-red: #ff4d3d;                                      /* distinct: nearest --dp-danger (#ff5038) */
   --k-white: #ffffff;
-  --k-good: #9bd8a0;
-  --k-bad: #ff7a6b;
+  --k-good: #9bd8a0;                                     /* distinct: no dp twin */
+  --k-bad: #ff7a6b;                                      /* distinct: nearest --dp-danger-hot (#ff8a70) */
 
   /* live temperature — overridden by html[data-k-temp]; a screen never sets these */
   --k-signal: var(--k-gold);
@@ -78,7 +78,7 @@
 
   /* motion */
   --k-ease: cubic-bezier(0.2, 0, 0, 1);
-  --k-d-focus: 80ms;
+  --k-d-focus: var(--dp-d-cut);
   --k-d-settle: 140ms;
   --k-d-temp: 400ms;
   --k-shift: calc(12px * var(--k-s));
