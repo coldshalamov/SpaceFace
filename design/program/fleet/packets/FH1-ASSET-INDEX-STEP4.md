@@ -37,3 +37,5 @@ This laptop's SSD link drops under heavy disk I/O and blue-screens the machine. 
 
 ## Report
 Lead with done or not done. Then give the commit shas, the HEAD importer count before and after, the test batches with their pass counts, and every hunk you left uncommitted and why.
+
+LEAD 22:58 RESUME: the 02:49Z zcode run committed 2fbdb8409b9 (pilot tests) and then stopped with "engine did not start the turn". Its uncommitted edits to test/render-package-consumer-retention.test.mjs, test/render-package-loader.test.mjs, test/render-package-pilots.test.mjs and test/render-package-slow-network.test.mjs are yours: read `git diff -- <file>` for each, finish them, check through `node scripts/test-kit/own-tree.mjs --own=<those files> -- node --test <files>`, and commit by exact path. Then finish whatever importers of renderPackageManifest.js remain.
