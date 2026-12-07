@@ -219,11 +219,14 @@ const PAINT_FRAGMENT = /* glsl */`
     // not a radial glow. Broad value shoulders read as gouache at the shipping camera.
     float dust = smoothstep(0.02, 0.08, abs(p.y + 0.025 + 0.025 * sin(p.x * 13.0)));
     float pigment = (disk * mix(0.34, 1.0, dust) + nucleus * 0.85) * edge * grain;
-    float painted = mix(pigment, floor(pigment * 16.0) / 16.0, 0.20);
-    vec3 cold = vec3(0.19, 0.34, 0.56);
-    vec3 warm = vec3(0.87, 0.62, 0.34);
-    if (abs(vFamily - 1.0) < 0.5) cold = vec3(0.38, 0.24, 0.16);
-    if (abs(vFamily - 3.0) < 0.5) cold = vec3(0.32, 0.24, 0.53);
+    float painted = mix(pigment, floor(pigment * 16.0) / 16.0, 0.05);
+    // These pigments are authored as display (sRGB) values, but the fragment writes into the linear
+    // working space that the output transform then encodes: without this they were encoded twice
+    // (washed, sticker-bright). pow 2.2 brings them to linear so the galaxy sits back as distant light.
+    vec3 cold = pow(vec3(0.19, 0.34, 0.56), vec3(2.2));
+    vec3 warm = pow(vec3(0.87, 0.62, 0.34), vec3(2.2));
+    if (abs(vFamily - 1.0) < 0.5) cold = pow(vec3(0.38, 0.24, 0.16), vec3(2.2));
+    if (abs(vFamily - 3.0) < 0.5) cold = pow(vec3(0.32, 0.24, 0.53), vec3(2.2));
     vec3 colour = mix(cold, warm, smoothstep(0.15, 0.80, nucleus));
     float opacity = min(0.92, painted * vWeight * 2.2);
     if (opacity < 0.001) discard;
