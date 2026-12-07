@@ -12,7 +12,7 @@ import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
 import {
   TELEKINESIS_SCALE, TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS, TELEKINESIS_AIM_WINDOW_S,
-  TELEKINESIS_MAX_BOXES, TELEKINESIS_TIME_SOURCE, telekinesisRechargeS,
+  TELEKINESIS_BASE_BOXES as TELEKINESIS_MAX_BOXES, TELEKINESIS_TIME_SOURCE, telekinesisRechargeS,
 } from '../src/data/telekinesis.js';
 
 const DT = 1 / 60;
@@ -42,6 +42,8 @@ function boot(extra = []) {
 }
 const R = (pressed, x, z) => ({ kind: 'right', pressed, x, z });
 const L = (pressed, x, z) => ({ kind: 'left', pressed, x, z });
+// A box is the LEFT press-drag-release while the right button is held.
+const BOX = (h, x0, z0, x1, z1) => { h.step(L(true, x0, z0)); h.step(L(false, x1, z1)); };
 const CANCEL = { kind: 'cancel', pressed: true, x: 0, z: 0 };
 
 test('right press enters aim: slow time with its ease, bulletTime:start, charge untouched', () => {
@@ -63,11 +65,11 @@ test('not owned in Adventure without the node: nothing happens', () => {
   assert.equal(h.state.timeScale, 1);
 });
 
-test('drags make boxes (capped), a tap with boxes does not leave, cancel ends the cast', () => {
+test('left drags make boxes (capped) and keep aim open, cancel ends the cast', () => {
   const h = boot();
-  h.step(R(true, 0, 0)); h.step(R(false, 0, 0)); // the entering tap stays in aim
+  h.step(R(true, 0, 0)); // the right press enters aim and is held
   assert.equal(h.tk().phase, 'aim');
-  for (let i = 0; i < TELEKINESIS_MAX_BOXES + 2; i++) { h.step(R(true, 90, 90)); h.step(R(false, 150, 150)); }
+  for (let i = 0; i < TELEKINESIS_MAX_BOXES + 2; i++) { BOX(h, 90, 90, 150, 150); assert.equal(h.tk().phase, 'aim', 'a closed box does not end aim'); }
   assert.equal(h.tk().boxes.length, TELEKINESIS_MAX_BOXES);
   h.step(CANCEL);
   assert.equal(h.tk().boxes.length, 0); assert.equal(h.tk().phase, 'idle', 'cancel with boxes ends the cast, it does not sit in aim');
@@ -78,10 +80,10 @@ test('drags make boxes (capped), a tap with boxes does not leave, cancel ends th
 
 test('fire throws caught bodies along the arrow with player provenance, spends the charge, deduplicates', () => {
   const h = boot();
-  h.step(R(true, 0, 0)); h.step(R(false, 0, 0));
-  h.step(R(true, 80, 80)); h.step(R(false, 150, 150));   // catches 2 and 3? (100,100) yes, (130,100) yes
-  h.step(R(true, 90, 90)); h.step(R(false, 140, 140));   // overlapping box: no double throw
-  h.step(L(true, 0, 0)); h.step(L(false, 100, 0));
+  h.step(R(true, 0, 0));
+  BOX(h, 80, 80, 150, 150);   // catches 2 and 3? (100,100) yes, (130,100) yes
+  BOX(h, 90, 90, 140, 140);   // overlapping box: no double throw
+  h.step(R(false, 100, 0));   // the release throws toward the cursor
   assert.equal(h.tk().phase, 'idle');
   assert.equal(h.state.timeScale, 1);
   const cast = h.tk().lastCast;
@@ -103,9 +105,9 @@ test('fire throws caught bodies along the arrow with player provenance, spends t
 
 test('a cast that catches nothing ends aim and spends no charge', () => {
   const h = boot();
-  h.step(R(true, 0, 0)); h.step(R(false, 0, 0));
-  h.step(R(true, 300, 300)); h.step(R(false, 360, 360));
-  h.step(L(true, 0, 0)); h.step(L(false, 0, 100));
+  h.step(R(true, 0, 0));
+  BOX(h, 300, 300, 360, 360);
+  h.step(R(false, 0, 100));
   assert.equal(h.tk().phase, 'idle');
   assert.equal(h.tk().readyAt, 0);
   assert.deepEqual(h.tk().lastCast.ids, []);
@@ -113,7 +115,7 @@ test('a cast that catches nothing ends aim and spends no charge', () => {
 
 test('the aim window expiry cancels with no charge spent', () => {
   const h = boot();
-  h.step(R(true, 0, 0)); h.step(R(false, 0, 0));
+  h.step(R(true, 0, 0));
   for (let i = 0; i < Math.ceil(TELEKINESIS_AIM_WINDOW_S / DT) + 2; i++) h.step();
   assert.equal(h.tk().phase, 'idle');
   assert.equal(h.tk().readyAt, 0);
@@ -144,12 +146,12 @@ test('the telekinesis record stays small enough to ship every pass', () => {
 test('every exit from aim ends idle at timeScale 1 with the ease-out, none leaves a stuck freeze', () => {
   const exits = {
     'cancel with no boxes': (h) => h.step(CANCEL),
-    'cancel with boxes': (h) => { h.step(R(true, 90, 90)); h.step(R(false, 150, 150)); h.step(CANCEL); },
-    'cancel in the middle of a drag (button still down)': (h) => { h.step(R(true, 90, 90)); h.step(CANCEL); },
-    'cancel in the middle of a direction drag': (h) => { h.step(L(true, 5, 5)); h.step(CANCEL); },
-    'tap with nothing lit': (h) => { h.step(R(true, 5, 5)); h.step(R(false, 5, 5)); },
-    'fire': (h) => { h.step(R(true, 90, 90)); h.step(R(false, 150, 150)); h.step(L(true, 0, 0)); h.step(L(false, 50, 0)); },
-    'fire with nothing caught': (h) => { h.step(L(true, 0, 0)); h.step(L(false, 50, 0)); },
+    'cancel with boxes': (h) => { BOX(h, 90, 90, 150, 150); h.step(CANCEL); },
+    'cancel in the middle of a box drag (button still down)': (h) => { h.step(L(true, 90, 90)); h.step(CANCEL); },
+    'right release with nothing boxed': (h) => { h.step(R(false, 5, 5)); },
+    'fire': (h) => { BOX(h, 90, 90, 150, 150); h.step(R(false, 50, 0)); },
+    'fire with the cursor on the ship': (h) => { BOX(h, 90, 90, 150, 150); h.step(R(false, 0, 0)); },
+    'fire with nothing caught': (h) => { BOX(h, 500, 500, 560, 560); h.step(R(false, 50, 0)); },
     'aim window runs out': (h) => { for (let i = 0; i < Math.ceil(TELEKINESIS_AIM_WINDOW_S / DT) + 2; i++) h.step(); },
     'a screen opens (pause, map, blur)': (h) => { h.state.ui.screenStack = [{ id: 'pause' }]; h.step(); },
     'docking': (h) => { h.state.ui.docked = true; h.step(); },
@@ -161,7 +163,7 @@ test('every exit from aim ends idle at timeScale 1 with the ease-out, none leave
   for (const [name, exit] of Object.entries(exits)) {
     const h = boot();
     h.state.ui = h.state.ui || {};
-    h.step(R(true, 0, 0)); h.step(R(false, 0, 0));
+    h.step(R(true, 0, 0));
     assert.equal(h.tk().phase, 'aim', name + ': entered aim');
     assert.equal(h.state.timeScale, TELEKINESIS_SCALE, name + ': slowed');
     exit(h);
@@ -173,11 +175,11 @@ test('every exit from aim ends idle at timeScale 1 with the ease-out, none leave
 });
 
 test('the sim publishes one unsaved lead: target id plus the offset from the target to where a round meets it', async () => {
-  const { resolveAimPoint } = await import('../src/combat/aimPoint.js');
+  const { resolveAimPoint, publishAimLead } = await import('../src/combat/aimPoint.js');
   const h = boot();
   h.state.entities.get(2).vel = { x: 40, z: 0 };
   h.state.player.targetId = 2; h.state.player.targetKind = 'hostile';
-  h.step();
+  publishAimLead(h.state); // the selection owner (autoTargetAssist) calls this each tick
   const lead = h.state.player.aimLead;
   assert.ok(lead, 'the lead record exists after one tick');
   const aim = resolveAimPoint(h.state);
@@ -188,6 +190,6 @@ test('the sim publishes one unsaved lead: target id plus the offset from the tar
     'the offset is the guns\' own lead');
   assert.ok(JSON.stringify(lead).length < 200, 'a tiny record');
   h.state.player.targetId = null;
-  h.step();
+  publishAimLead(h.state);
   assert.deepEqual([h.state.player.aimLead.valid, h.state.player.aimLead.targetId], [false, null], 'no lock, no lead');
 });

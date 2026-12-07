@@ -39,7 +39,7 @@ const _impulse = { x: 0, z: 0 };
 const _impulseOptions = { scaleEnvironment: false };
 
 export function createTelekinesisState() {
-  return { phase: 'idle', boxes: [], level: 1, readyAt: 0, aimUntil: 0, vectorFrom: null, lastCast: null };
+  return { phase: 'idle', boxes: [], level: 1, maxBoxes: 4, readyAt: 0, aimUntil: 0, vectorFrom: null, lastCast: null };
 }
 
 function ensureTelekinesis(state) {
@@ -68,8 +68,7 @@ export const telekinesis = {
     this.helpers = ctx.helpers;
     this.timeEffects = ctx.timeEffects || createTimeEffects(ctx.state);
     this._gameSpeedApplied = null;
-    this._rightFrom = null;
-    this._enteringPress = false;
+    this._boxFrom = null;
     this._moments = Object.create(momentDetector);
     this._moments.init(ctx);
     this._unsubs = [];
@@ -116,6 +115,7 @@ export const telekinesis = {
     const tk = ensureTelekinesis(state);
     if (!tk) return;
     tk.level = telekinesisLevel(state);
+    tk.maxBoxes = telekinesisMaxBoxes(state); // the render's drawing limit reads this
     const edges = state.input && state.input.telekinesisEdges;
     if (!this._flightLive(state)) {
       if (tk.phase === 'aim') this._leave(state, tk, 'interrupted');
@@ -136,43 +136,36 @@ export const telekinesis = {
     return !!(player && player.alive !== false && player.pos);
   },
 
+  // The cast: hold RIGHT to enter aim (time slows). While it is held, LEFT press-drag-release draws a
+  // box (it stays listed). RIGHT release throws everything boxed toward the cursor, or, with nothing
+  // boxed, just leaves aim: the release always ends the cast, so aim can never be left open with no
+  // button down. Backspace cancels.
   _edge(state, tk, edge) {
     if (!edge) return;
     if (edge.kind === 'right') {
       if (edge.pressed) {
-        if (tk.phase === 'idle') {
-          if (!telekinesisOwned(state)) return;
-          if (state.simTime < tk.readyAt) {
-            if (this.bus) this.bus.emit('telekinesis:refused', { reason: 'recharging', readyAt: tk.readyAt });
-            return;
-          }
-          this._enter(state, tk);
-          this._enteringPress = true;
-        } else this._enteringPress = false;
-        this._rightFrom = { x: edge.x, z: edge.z };
-      } else if (tk.phase === 'aim' && this._rightFrom) {
-        const box = telekinesisBox(this._rightFrom, edge);
-        this._rightFrom = null;
-        if (box) {
-          if (tk.boxes.length < telekinesisMaxBoxes(state)) tk.boxes.push(box);
-        } else if (tk.boxes.length === 0 && !this._enteringPress) {
-          // A tap with nothing lit leaves. The tap that ENTERED aim does not: click once to
-          // start, then drag.
-          this._leave(state, tk, 'tap');
+        if (tk.phase !== 'idle') return;
+        if (!telekinesisOwned(state)) return;
+        if (state.simTime < tk.readyAt) {
+          if (this.bus) this.bus.emit('telekinesis:refused', { reason: 'recharging', readyAt: tk.readyAt });
+          return;
         }
-        this._enteringPress = false;
+        this._enter(state, tk);
+      } else if (tk.phase === 'aim') {
+        if (tk.boxes.length > 0) this._fire(state, tk, edge);
+        else this._leave(state, tk, 'release');
       }
     } else if (edge.kind === 'cancel') {
-      this._rightFrom = null;
+      this._boxFrom = null;
       tk.vectorFrom = null;
-      if (tk.phase !== 'aim') return;
-      // A cancel always ends the cast, boxes or none. The input system drops its right-button hold
-      // when it sends a cancel, so no button is still down to keep aim open: staying in aim with the
-      // boxes cleared was a stuck near-freeze until the window ran out.
-      this._leave(state, tk, 'cancel');
+      if (tk.phase === 'aim') this._leave(state, tk, 'cancel');
     } else if (edge.kind === 'left' && tk.phase === 'aim') {
-      if (edge.pressed) tk.vectorFrom = { x: edge.x, z: edge.z };
-      else if (tk.vectorFrom) this._fire(state, tk, edge);
+      if (edge.pressed) this._boxFrom = { x: edge.x, z: edge.z };
+      else if (this._boxFrom) {
+        const box = telekinesisBox(this._boxFrom, edge);
+        this._boxFrom = null;
+        if (box && tk.boxes.length < telekinesisMaxBoxes(state)) tk.boxes.push(box);
+      }
     }
   },
 
@@ -195,8 +188,7 @@ export const telekinesis = {
     tk.boxes.length = 0;
     tk.vectorFrom = null;
     tk.aimUntil = 0;
-    this._rightFrom = null;
-    this._enteringPress = false;
+    this._boxFrom = null;
     this.timeEffects.clear(TELEKINESIS_TIME_SOURCE, { easeMs: TELEKINESIS_EASE_OUT_MS });
     if (wasAim && this.bus) {
       this.bus.emit('bulletTime:end', { energy: 1, reason, easeMs: TELEKINESIS_EASE_OUT_MS });
@@ -209,10 +201,10 @@ export const telekinesis = {
   // spent only when at least one body actually moved.
   _fire(state, tk, edge) {
     const player = state.entities.get(state.playerId);
-    const fallback = player && player.pos ? { x: edge.x - player.pos.x, z: edge.z - player.pos.z } : null;
-    const dir = telekinesisDirection(tk.vectorFrom, edge, fallback);
+    // Toward the cursor at the release, from the player.
+    const dir = player && player.pos ? telekinesisDirection(player.pos, edge) : null;
     tk.vectorFrom = null;
-    if (!dir) return; // nothing aimable: stay in aim
+    if (!dir) { this._leave(state, tk, 'no-aim'); return; } // cursor on the ship: nothing aimable, leave
     const boxes = tk.boxes;
     const level = tk.level;
     const seen = new Set();
@@ -255,8 +247,7 @@ export const telekinesis = {
 
   // Drop aim without needing a live flight state (mode change, dock, death, restore).
   _hardReset(refill) {
-    this._rightFrom = null;
-    this._enteringPress = false;
+    this._boxFrom = null;
     const state = this.state;
     if (!state) return;
     const tk = state.player && state.player.telekinesis;

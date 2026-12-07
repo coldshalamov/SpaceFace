@@ -5,10 +5,10 @@
 //   - each box is a lit panel on the floor of the world with bright edge strips (never a ring). Its
 //     brightness follows the budget density on a log scale: a tiny box is hot white-amber, a big one a
 //     faint cool wash. It breathes slowly; reduced motion holds it still.
-//   - a dimmer panel follows the cursor from the right-press point while right mouse is held.
+//   - a dimmer panel follows the cursor from the left-press point while the left button drags a box.
 //   - every body the boxes catch wears four corner brackets in the panel colour. The catch test is
 //     the sim's own (`telekinesisCatches` + `telekinesisEligible`), so what lights up is what flies.
-//   - during the left drag: a stick with an arrowhead from the press point to the cursor, and each
+//   - once something is boxed: a stick with an arrowhead from the ship to the cursor, and each
 //     caught body's straight predicted path (deltaV x 0.5 s) ending in an arrowhead. Bodies that
 //     barely move (heavies) read muted grey.
 //   - slow time drains the picture toward grey and deepens the vignette (one uniform on both post
@@ -23,6 +23,7 @@ import * as timeEffects from '../core/timeEffects.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
 import {
   TELEKINESIS_MAX_BOXES,
+  TELEKINESIS_BASE_BOXES,
   TELEKINESIS_SCALE,
   TELEKINESIS_EASE_IN_MS,
   TELEKINESIS_EASE_OUT_MS,
@@ -76,6 +77,12 @@ function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 function lerp(a, b, t) { return a + (b - a) * t; }
 
 /** 0 = a huge faint box, 1 = a tiny hot one. Log scale over the density range the rulebook produces. */
+// The boxes this pilot may hold: the sim publishes it on the cast record (Wide Mind adds two).
+function boxLimit(tk) {
+  const n = tk && tk.maxBoxes;
+  return n > 0 && n <= TELEKINESIS_MAX_BOXES ? n : TELEKINESIS_BASE_BOXES;
+}
+
 export function telekinesisHeat(density) {
   const d = Number.isFinite(density) && density > 0 ? density : 1;
   return clamp01((Math.log10(d) + 1.3) / 2.3);
@@ -190,8 +197,10 @@ export function createTelekinesisVfx({
   const cursor = { x: 0, z: 0, ok: false };
   const ndc = { x: 0, y: 0 };
   const hit = { x: 0, z: 0 };
-  const right = { held: false, x: 0, z: 0 };
-  const left = { held: false, x: 0, z: 0 };
+  // The cast: RIGHT held opens aim and (on release) throws toward the cursor; LEFT press-drag-release
+  // draws a box while aim is open. `drag` is the left box drag, `aimHeld` the right button.
+  const drag = { held: false, x: 0, z: 0 };
+  const aimHeld = { held: false };
   let stateRef = null;
 
   function updateCursor() {
@@ -226,29 +235,30 @@ export function createTelekinesisVfx({
     if (e.button !== 2 && e.button !== 0) return;
     updateCursor();
     if (!cursor.ok) return;
-    if (e.button === 2) { right.held = true; right.x = cursor.x; right.z = cursor.z; return; }
-    // The throw vector only exists while aiming: a held fire button must not arm a stale one.
+    if (e.button === 2) { aimHeld.held = true; return; }
+    // A box only draws while aiming: a held fire button must not arm a stale one.
     const tk = stateRef && stateRef.player && stateRef.player.telekinesis;
-    if (tk && tk.phase === 'aim') { left.held = true; left.x = cursor.x; left.z = cursor.z; }
+    if (tk && tk.phase === 'aim') { drag.held = true; drag.x = cursor.x; drag.z = cursor.z; }
   }
   function onUp(e) {
     onMove(e);
-    if (e.button === 2 && right.held) {
-      right.held = false;
+    if (e.button === 2) aimHeld.held = false;
+    else if (e.button === 0 && drag.held) {
+      drag.held = false;
       updateCursor();
       const tk = stateRef && stateRef.player && stateRef.player.telekinesis;
       if (cursor.ok && tk && tk.phase === 'aim') {
-        const box = telekinesisBox(right, cursor);
+        const box = telekinesisBox(drag, cursor);
         const mirrored = tk.boxes ? Math.max(0, tk.boxes.length - pending.hidden) : 0;
-        if (box && mirrored + pending.n < TELEKINESIS_MAX_BOXES) {
+        if (box && mirrored + pending.n < boxLimit(tk)) {
           const r = records[pending.n++];
           r.x0 = box.x0; r.z0 = box.z0; r.x1 = box.x1; r.z1 = box.z1;
           r.base = mirrored + pending.n; r.age = 0;
         }
       }
-    } else if (e.button === 0) left.held = false;
+    }
   }
-  function onBlur() { right.held = false; left.held = false; }
+  function onBlur() { drag.held = false; aimHeld.held = false; }
   function onKey(e) {
     if (e.code !== 'Backspace' && e.key !== 'Backspace') return;
     const tk = stateRef && stateRef.player && stateRef.player.telekinesis;
@@ -256,7 +266,7 @@ export function createTelekinesisVfx({
     // Cancel: our record and every mirrored box vanish at once; the sim catches up on its next tick.
     pending.n = 0;
     pending.hidden = tk.boxes ? tk.boxes.length : 0;
-    right.held = false; left.held = false;
+    drag.held = false; aimHeld.held = false;
   }
   const events = [['mousemove', onMove], ['mousedown', onDown], ['mouseup', onUp], ['blur', onBlur], ['keydown', onKey]];
   if (eventTarget && eventTarget.addEventListener) {
@@ -482,7 +492,7 @@ export function createTelekinesisVfx({
         const simLen = simBoxes ? simBoxes.length : 0;
         if (simLen < pending.hidden || simLen === 0) pending.hidden = 0; // the sim has caught up with a cancel
         let have = 0;
-        for (let i = pending.hidden; i < simLen && have < TELEKINESIS_MAX_BOXES; i++) {
+        for (let i = pending.hidden; i < simLen && have < boxLimit(tk); i++) {
           const b = boxPool[have++]; const s = simBoxes[i];
           b.x0 = s.x0; b.z0 = s.z0; b.x1 = s.x1; b.z1 = s.z1;
           boxes.push(b);
@@ -497,14 +507,14 @@ export function createTelekinesisVfx({
           kept++;
         }
         pending.n = kept;
-        for (let i = 0; i < kept && have < TELEKINESIS_MAX_BOXES; i++) {
+        for (let i = 0; i < kept && have < boxLimit(tk); i++) {
           const b = boxPool[have++]; const r = records[i];
           b.x0 = r.x0; b.z0 = r.z0; b.x1 = r.x1; b.z1 = r.z1;
           boxes.push(b);
         }
         let extra = null; let extraStrength = 1;
-        if (right.held && cursor.ok && have < TELEKINESIS_MAX_BOXES) {
-          const dragged = telekinesisBox(right, cursor);
+        if (drag.held && cursor.ok && have < boxLimit(tk)) {
+          const dragged = telekinesisBox(drag, cursor);
           if (dragged) {
             extra = boxPool[have];
             extra.x0 = dragged.x0; extra.z0 = dragged.z0; extra.x1 = dragged.x1; extra.z1 = dragged.z1;
@@ -532,7 +542,9 @@ export function createTelekinesisVfx({
           } else refreshPoses(entities);
         }
         telekinesisHeatColor(heat, color);
-        const vf = left.held ? left : (tk.vectorFrom || null);
+        // While the right button is held with something boxed, the throw arrow runs from the ship to the cursor.
+        const me = boxes.length && aimHeld.held ? entities && entities.get(state.playerId) : null;
+        const vf = me && me.pos ? me.pos : null;
         const dir = vf && cursor.ok ? telekinesisDirection(vf, cursor, null) : null;
         for (let i = 0; i < bodies.n; i++) {
           const muted = dir && mutedBody(i);
@@ -560,7 +572,7 @@ export function createTelekinesisVfx({
         }
       } else {
         // not aiming: stale drag state must not survive into the next aim
-        if (right.held || left.held) { right.held = false; left.held = false; }
+        if (drag.held || aimHeld.held) { drag.held = false; aimHeld.held = false; }
         pending.n = 0; pending.hidden = 0;
         bodies.n = 0;
       }
@@ -587,7 +599,7 @@ export function createTelekinesisVfx({
       SLOW_TIME_POST_UNIFORMS.uSlowTime.value = 0;
     },
     /** Test seam: the live pointer state. */
-    _debug: { right, left, cursor, screen, pending, collapse, bodies, boxes },
+    _debug: { right: drag, left: aimHeld, cursor, screen, pending, collapse, bodies, boxes },
   };
 
   function streakLive() {

@@ -97,7 +97,7 @@ test('brightness follows density on a log scale: tiny is hot white-amber, big is
   assert.ok(hot[0] + hot[1] + hot[2] > wash[0] + wash[1] + wash[2], 'the wash is dimmer than the hot box');
 });
 
-test('the left drag draws the vector and one path per caught body; a heavy that barely moves reads muted', () => {
+test('holding right with a box draws the throw arrow and one path per caught body; a heavy that barely moves reads muted', () => {
   const r = rig();
   const tk = r.state.player.telekinesis;
   tk.phase = 'aim';
@@ -105,7 +105,8 @@ test('the left drag draws the vector and one path per caught body; a heavy that 
   r.entities.set(2, ent(2, 50, 50));
   r.tick();
   const before = r.quads(r.mesh(MARKS));
-  r.click('mousedown', 0, 50, 50);
+  r.entities.set(PLAYER_ID, ent(PLAYER_ID, 0, 0));
+  r.click('mousedown', 2, 50, 50);
   r.state.input.aimWorld.x = 250; r.state.input.aimWorld.z = 50;
   r.tick();
   // brackets 8 + stick 1 + head 1 + path 1 + head 1
@@ -116,6 +117,7 @@ test('the left drag draws the vector and one path per caught body; a heavy that 
 
   // a heavy in the same boxes: its path is muted (grey, dim)
   r.entities.clear();
+  r.entities.set(PLAYER_ID, ent(PLAYER_ID, 0, 0));
   r.entities.set(3, ent(3, 50, 50, 5000, 40));
   r.tick(60);
   const arrowAlpha = r.mesh(MARKS).geometry.attributes.color.array;
@@ -178,16 +180,16 @@ test('the panel breathes while aiming and holds still under reduced motion', () 
   assert.equal(sample(true), 0, 'reduced motion holds it');
 });
 
-test('a dragged right-press shows a dimmer rubber-band; a released box stays lit until the sim box lands', () => {
+test('a left drag shows a dimmer rubber-band; a released box stays lit until the sim box lands', () => {
   const r = rig();
   const tk = r.state.player.telekinesis;
   tk.phase = 'aim';
-  r.click('mousedown', 2, 0, 0);
+  r.click('mousedown', 0, 0, 0);
   r.state.input.aimWorld.x = 120; r.state.input.aimWorld.z = 90;
   r.tick();
   assert.equal(r.quads(r.mesh(GLOW)), 5);
   const full = r.mesh(GLOW).geometry.attributes.color.array[3];
-  r.click('mouseup', 2, 120, 90);
+  r.click('mouseup', 0, 120, 90);
   r.tick();
   assert.equal(r.quads(r.mesh(GLOW)), 5, 'the released drag is drawn at once, before any sim tick');
   const held = r.mesh(GLOW).geometry.attributes.color.array[3];
@@ -203,9 +205,9 @@ test('Backspace while aiming clears every box at once, before the sim has ticked
   const tk = r.state.player.telekinesis;
   tk.phase = 'aim';
   tk.boxes = [{ x0: 0, z0: 0, x1: 100, z1: 100 }];
-  r.click('mousedown', 2, 200, 0);
+  r.click('mousedown', 0, 200, 0);
   r.state.input.aimWorld.x = 300; r.state.input.aimWorld.z = 80;
-  r.click('mouseup', 2, 300, 80);
+  r.click('mouseup', 0, 300, 80);
   r.tick();
   assert.equal(r.quads(r.mesh(GLOW)), 10, 'one mirrored box and one released box');
   const key = new Event('keydown'); key.code = 'Backspace';

@@ -219,10 +219,18 @@ export function flightKeyUpDescriptor(event) {
 export const MOUSE_TAP_MAX_TRAVEL_PX = 6;
 const mouseDownAt = [null, null, null, null, null];
 
-export function flightMouseUpDescriptor(event) {
+// The world point under the cursor AT the event, when the lane can raycast. A mouse edge carries it so
+// the sim reads the edge where the pointer was, not where a later cursorProjection says it went.
+function stampCursorWorld(d, aimSample) {
+  const aim = typeof aimSample === 'function' ? aimSample() : null;
+  if (aim && Number.isFinite(aim.x) && Number.isFinite(aim.z)) d.cursorWorld = { x: aim.x, z: aim.z };
+}
+
+export function flightMouseUpDescriptor(event, aimSample) {
   const down = mouseDownAt[event.button];
   mouseDownAt[event.button] = null;
   const d = { type: 'mouseup', button: event.button, timeStamp: event.timeStamp };
+  stampCursorWorld(d, aimSample);
   if (down && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)
       && Math.hypot(event.clientX - down.x, event.clientY - down.y) <= MOUSE_TAP_MAX_TRAVEL_PX) d.tap = true;
   return d;
@@ -241,6 +249,7 @@ export function flightMouseDownDescriptor(event, canvas, pointer, state = null, 
     timeStamp: event.timeStamp,
     capturedAt: eventCaptureWallMs(event),
   };
+  stampCursorWorld(d, aimSample);
   return d;
 }
 
