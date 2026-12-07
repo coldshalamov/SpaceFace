@@ -97,7 +97,6 @@ function writePoseTable(state, journal) {
     appliedCommandSequence: localClock.appliedCommandSequence,
     steps: localClock.stepCount,
     replySequence: localClock.replySequence,
-    unacked: localClock.unackedSequences.length,
     // 1 + durable rows when a reply is being retained (not yet published), 0 otherwise.
     retained: localClock.latestReply ? 1 + (localClock.durableCount | 0) : 0,
     omitPose: combatOmitPoseFor(state),
@@ -576,6 +575,12 @@ function flushLeanDurable() {
 }
 
 // One lean turn: ring records, then the durable message (with the ring's spill), then trim.
+function localReleaseUnpublishedPack(pack) {
+  if (!pack || pack.sab !== true || !localClock.sabArena
+    || !Number.isSafeInteger(pack.sabSlot)) return;
+  try { sabFreePackSlot(localClock.sabArena.header, pack); } catch (_) { /* teardown is best-effort */ }
+}
+
 function publishLeanTurn(reply, detail) {
   const producer = lean.producer;
   const boundaries = lean.boundaries;
@@ -1413,29 +1418,11 @@ function localCommandsNeedDetail(commands) {
   }
   return false;
 }
-// A publish whose ACK never lands wedges sentAwaitingAck forever: every later
-// tick only deepens the retained reply while presentation freezes at the last
-// applied pose — invisible to the in-flight watchdog because nothing is in
-// flight. Past this age the ACK is treated as lost (the apply died mid-flight
-// or the consumer is hopelessly behind) and the lane re-baselines through the
-// existing full-rebuild path instead of waiting indefinitely.
-// NO-FREEZE (2026-11-21): the reply channel is ordered (postMessage FIFO), so an ACK that is
-// merely late is never a lost range. Past this age the worker frees the outstanding reply
-// credits and keeps publishing incrementally — bookkeeping only, never a rebuild, never a stop.
-// Poses ride the shared pose table, so a slow consumer cannot freeze the picture either way.
-// Measured 2026-11-21 (Electron Swarm): a 250 ms credit release let the worker post 30-67 replies
-// ahead of a busy main thread whose own message queue was holding the ACKs, so spawns/destroys
-// reached the picture seconds late (bodies drawn under an old identity). A late ACK now means
-// "main is behind": the worker keeps merging into one retained reply instead of flooding the
-// queue. Credits are freed only after a genuinely silent main (2 s), still without a rebuild.
-const LOCAL_STALE_ACK_MS = 2000;
-// Outstanding (un-ACKed) publish budget. Stop-and-wait on a single reply means
 // every ACK round-trip beyond one tick merges into an ever-growing retained
 // blob — bigger applies feed back into slower ACKs until the lane collapses
 // into multi-second update cycles. A small window keeps per-tick replies
 // small under mild congestion; the retained merge still bounds deep stalls.
 // Two in flight: one being applied, one queued. More only deepens main's message backlog.
-const LOCAL_MAX_UNACKED = 2;
 const LOCAL_TIMER_MS = LOCAL_FIXED_DT * 1000;
 const LOCAL_MAX_CONSECUTIVE_TASK_WAKES = 4;
 // Presentation gaps are diagnostics. Clock control messages own deliberate pause and suspension.
@@ -1448,8 +1435,6 @@ const LOCAL_PRESENTATION_GAP_MS = 1000;
 const LOCAL_PERF_WINDOW_MS = 15000;
 const LOCAL_PERF_SAMPLE_LIMIT = 8192;
 const LOCAL_JOURNAL_SCALAR_STRIDE = 18;
-const LOCAL_MERGED_PACK_MAX_RECORDS = 32768;
-const LOCAL_MERGED_PACK_MAX_SEGMENTS = 64;
 const localClock = {
   enabled: false,
   extendedFlightTiming: false,
@@ -1470,12 +1455,7 @@ const localClock = {
   // release a command flight even after the batch's own reply was coalesced.
   appliedCommandSequence: 0,
   pendingCommands: [],
-  pendingAckJournalEnd: 0,
   trimmedJournalEnd: 0,
-  sentAwaitingAck: false,
-  sentClockSequence: 0,
-  sentJournalEnd: 0,
-  postedJournalRanges: new Map(),
   lastHeartbeatAtMs: 0,
   // Latest production time stamped by the main thread, in epoch milliseconds.
   // Unlike lastHeartbeatAtMs (worker message-processing time), this tells a
@@ -1487,9 +1467,6 @@ const localClock = {
   // A gap between producer timestamps measures silence independently of message delivery.
   heartbeatSilences: 0,
   heartbeatSilenceMs: 0,
-  unackedSequences: [],
-  ackWatchdog: null,
-  staleAckRecoveries: 0,
   shedEventCount: 0,
   shedInputPublishCount: 0,
   shedCommandCount: 0,
@@ -1613,15 +1590,7 @@ const LOCAL_DURABLE_KEYS = Object.freeze([
 // A newer vitals patch can omit fields that an older retained row still needs to deliver.
 const LOCAL_LATEST_KEYS = Object.freeze(['entityVitals', 'domainUpdates']);
 const localReplyLatestRows = new WeakMap();
-const localReplyBlockedSpans = new WeakMap();
 
-// A worker-local clock can finish several authoritative ticks before the main
-// lane ACKs the previous presentation reply. Keep those ranges without
-// copying the typed columns on every tick; the one flattening copy happens
-// only when the coalesced reply is actually published. WeakMap metadata keeps
-// the wire reply free of implementation-only fields.
-const localReplyPackSegments = new WeakMap();
-const localReplyNeedsRebuild = new WeakSet();
 
 function localPackIsNonEmpty(pack) {
   if (!pack || !Number.isSafeInteger(pack.count) || pack.count <= 0
@@ -1633,104 +1602,17 @@ function localPackIsNonEmpty(pack) {
     && ArrayBuffer.isView(pack.typeIndex) && pack.typeIndex.length >= pack.count;
 }
 
-function localReplySegments(reply) {
-  if (!reply || typeof reply !== 'object') return [];
-  const retained = localReplyPackSegments.get(reply);
-  if (retained) return retained;
-  return localPackIsNonEmpty(reply.pack) ? [reply.pack] : [];
-}
 
-function localReleaseUnpublishedPack(pack) {
-  if (!pack || pack.sab !== true || !localClock.sabArena
-    || !Number.isSafeInteger(pack.sabSlot)) return;
-  try { sabFreePackSlot(localClock.sabArena.header, pack); } catch (_) { /* teardown is best-effort */ }
-}
 
-function localDropReplySegments(segments) {
-  for (const pack of segments || []) localReleaseUnpublishedPack(pack);
-}
 
-function localCanAppendPack(segments, next) {
-  if (!localPackIsNonEmpty(next) || !segments || segments.length === 0
-    || segments.length >= LOCAL_MERGED_PACK_MAX_SEGMENTS) return false;
-  const last = segments[segments.length - 1];
-  if (!localPackIsNonEmpty(last) || last.end !== next.start) return false;
-  let records = next.count;
-  const types = new Set();
-  for (const pack of segments) {
-    records += pack.count;
-    for (const type of Array.isArray(pack.typeTable) ? pack.typeTable : []) {
-      if (typeof type === 'string') types.add(type);
-    }
-  }
-  for (const type of Array.isArray(next.typeTable) ? next.typeTable : []) {
-    if (typeof type === 'string') types.add(type);
-  }
-  return records <= LOCAL_MERGED_PACK_MAX_RECORDS && types.size <= 0xffff;
-}
 
-function localBuildMergedPack(segments) {
-  if (!segments || segments.length < 2) return segments && segments[0];
-  let count = 0;
-  for (const pack of segments) count += pack.count;
-  if (count <= 0 || count > LOCAL_MERGED_PACK_MAX_RECORDS) return null;
-  const first = segments[0];
-  const last = segments[segments.length - 1];
-  const scalars = new Float64Array(count * LOCAL_JOURNAL_SCALAR_STRIDE);
-  const kinds = new Uint8Array(count);
-  const typeIndex = new Uint16Array(count);
-  const typeTable = [];
-  const typeIds = new Map();
-  const spawnEntityIds = [];
-  let offset = 0;
-  for (const pack of segments) {
-    const scalarLength = pack.count * LOCAL_JOURNAL_SCALAR_STRIDE;
-    scalars.set(pack.scalars.subarray(0, scalarLength), offset * LOCAL_JOURNAL_SCALAR_STRIDE);
-    kinds.set(pack.kinds.subarray(0, pack.count), offset);
-    const sourceTypes = Array.isArray(pack.typeTable) ? pack.typeTable : [];
-    for (let i = 0; i < pack.count; i++) {
-      const sourceIndex = pack.typeIndex[i];
-      const type = typeof sourceTypes[sourceIndex] === 'string' ? sourceTypes[sourceIndex] : '';
-      let targetIndex = typeIds.get(type);
-      if (targetIndex === undefined) {
-        targetIndex = typeTable.length;
-        if (targetIndex > 0xffff) return null;
-        typeTable.push(type);
-        typeIds.set(type, targetIndex);
-      }
-      typeIndex[offset + i] = targetIndex;
-    }
-    if (Array.isArray(pack.spawnEntityIds)) spawnEntityIds.push(...pack.spawnEntityIds);
-    offset += pack.count;
-  }
-  return {
-    count,
-    scalars,
-    kinds,
-    typeIndex,
-    typeTable,
-    spawnEntityIds,
-    start: first.start,
-    end: last.end,
-    sab: false,
-    sabSlot: null,
-  };
-}
 
-function localMaterializePack(reply) {
-  const segments = localReplyPackSegments.get(reply);
-  if (!segments || segments.length < 2) return reply && reply.pack;
-  const merged = localBuildMergedPack(segments);
-  if (!merged) return null;
-  // Copying is complete before releasing any SAB slots. Clone-backed packs
-  // simply become eligible for collection here.
-  localDropReplySegments(segments);
-  reply.pack = merged;
-  reply.journalStart = merged.start;
-  reply.journalEnd = merged.end;
-  localReplyPackSegments.delete(reply);
-  return merged;
-}
+
+
+
+
+
+
 
 function localArrayLength(reply, key) {
   return Array.isArray(reply && reply[key]) ? reply[key].length : 0;
@@ -1844,199 +1726,7 @@ function localStampCompletedMetadata(reply) {
   return reply;
 }
 
-function localMergeReply(previous, next) {
-  if (!previous) return next;
-  const capacity = localReplyBlockedSpans.get(previous);
-  if (capacity) capacity.exact = false;
-  if (previous.lifecycleGeneration !== next?.lifecycleGeneration || previous.journalValid !== true
-    || next?.journalValid !== true || next.orderedJournalRange === false) {
-    previous.orderedJournalRange = false;
-  }
-  const previousCompletedCount = localCompletedTickCount(previous);
-  const nextCompletedCount = localCompletedTickCount(next);
-  const previousFullCount = localCompletedFullRebuildCount(previous);
-  const nextFullCount = localCompletedFullRebuildCount(next);
-  const previousFullStart = Number.isSafeInteger(previous.journalFullRebuildStart)
-    ? previous.journalFullRebuildStart
-    : (previous.journalFullRebuild === true ? previous.journalStart : null);
-  const nextFullStart = Number.isSafeInteger(next?.journalFullRebuildStart)
-    ? next.journalFullRebuildStart
-    : (next?.journalFullRebuild === true ? next.journalStart : null);
-  const previousRebuildGeneration = Number.isSafeInteger(previous.journalRebuildGeneration)
-    ? previous.journalRebuildGeneration : 0;
-  const nextRebuildGeneration = Number.isSafeInteger(next?.journalRebuildGeneration)
-    ? next.journalRebuildGeneration : 0;
-  for (const key of LOCAL_DURABLE_KEYS) {
-    let incoming = next && Array.isArray(next[key]) ? next[key] : null;
-    if (!incoming || incoming.length === 0) continue;
-    if (key === 'events') {
-      // Ambient contact sparks are presentation-only on the main lane and are already
-      // dropped there after 250 ms. When ACK pressure folds several seconds into one
-      // retained reply, keeping them anyway only spends encode/decode/scan time ahead of
-      // the kills and receipts behind them. Worker-side gameplay consumed the emit already.
-      incoming = incoming.filter((event) => event?.t !== 'physics:impact'
-        || event.p?.playerInvolved === true || !Number.isFinite(event?.s) || !Number.isFinite(next?.simTime)
-        || (next.simTime - event.s) * 1000 < 250);
-      if (!incoming.length) continue;
-    }
-    if (!Array.isArray(previous[key])) previous[key] = [];
-    previous[key].push(...incoming);
-  }
-  if (Number.isSafeInteger(next?.inputPublishCount)) {
-    previous.inputPublishCount = (previous.inputPublishCount || 0) + next.inputPublishCount;
-  }
-  localMergeAuxRows(previous, next);
-  // Drop the oldest background impact effects first. The sim already consumed
-  // them, but the main bus still needs save/run lifecycle events and player hits.
-  if (Array.isArray(previous.events) && previous.events.length) {
-    const events = previous.events;
-    const nowSim = Number.isFinite(next?.simTime) ? next.simTime : previous.simTime;
-    let write = 0;
-    for (const event of events) {
-      const staleAmbientImpact = event?.t === 'physics:impact'
-        && event.p?.playerInvolved !== true && Number.isFinite(event?.s) && Number.isFinite(nowSim)
-        && (nowSim - event.s) * 1000 >= 250;
-      if (!staleAmbientImpact) events[write++] = event;
-    }
-    localClock.shedEventCount += events.length - write;
-    events.length = write;
-  }
-  if (Array.isArray(previous.events) && previous.events.length > LOCAL_EVENT_RETAIN_LIMIT) {
-    const events = previous.events;
-    let remaining = events.length - LOCAL_EVENT_RETAIN_LIMIT;
-    let write = 0;
-    for (const event of events) {
-      if (remaining > 0 && event?.t === 'physics:impact'
-        && event.p?.playerInvolved !== true) {
-        remaining -= 1;
-      } else {
-        events[write++] = event;
-      }
-    }
-    localClock.shedEventCount += events.length - write;
-    events.length = write;
-  }
-  if (Array.isArray(previous.inputPublishes) && previous.inputPublishes.length > LOCAL_INPUT_PUBLISH_RETAIN_LIMIT) {
-    const shed = previous.inputPublishes.length - LOCAL_INPUT_PUBLISH_RETAIN_LIMIT;
-    previous.inputPublishes.splice(0, shed);
-    localClock.shedInputPublishCount = (localClock.shedInputPublishCount || 0) + shed;
-  }
-  for (const key of LOCAL_LATEST_KEYS) localMergeLatestRows(previous, next, key);
-  const previousFullRebuild = previous.journalFullRebuild === true;
-  const nextFullRebuild = next?.journalFullRebuild === true;
-  const previousSegments = localReplySegments(previous);
-  const previousHasPack = previousSegments.length > 0;
-  const nextPack = next && next.pack;
-  const nextHasPack = localPackIsNonEmpty(nextPack);
-  let retainedStart = Number.isSafeInteger(previous.journalStart) ? previous.journalStart : null;
-  let retainedEnd = Number.isSafeInteger(previous.journalEnd) ? previous.journalEnd : null;
-  let retainedRange = false;
 
-  // Packs are the only replaceable payload that needs special treatment. A
-  // contiguous append keeps every spawn/destroy/transform/visual record in
-  // sequence, so the main journal can apply one incremental range and ACK its
-  // exact end. A gap or bounded-cap overflow falls back to the existing full
-  // rebuild path on the next worker tick.
-  if (nextHasPack && !nextFullRebuild) {
-    if (!previousHasPack) {
-      previous.pack = nextPack;
-      previous.journalStart = nextPack.start;
-      previous.journalEnd = nextPack.end;
-      retainedStart = nextPack.start;
-      retainedEnd = nextPack.end;
-      retainedRange = true;
-    } else if (localCanAppendPack(previousSegments, nextPack)) {
-      const mergedSegments = previousSegments.slice();
-      mergedSegments.push(nextPack);
-      localReplyPackSegments.set(previous, mergedSegments);
-      retainedStart = mergedSegments[0].start;
-      retainedEnd = mergedSegments[mergedSegments.length - 1].end;
-      previous.journalStart = retainedStart;
-      previous.journalEnd = retainedEnd;
-      retainedRange = true;
-    } else {
-      localDropReplySegments(previousSegments);
-      localReplyPackSegments.delete(previous);
-      previous.pack = nextPack;
-      previous.journalStart = nextPack.start;
-      previous.journalEnd = nextPack.end;
-      retainedStart = nextPack.start;
-      retainedEnd = nextPack.end;
-      // Do not publish a latest-only range as incremental. If this merge was
-      // already the publish turn (rather than an outstanding ACK), hold the
-      // reply until the next tick can carry a real journalRebuild command.
-      localReplyNeedsRebuild.add(previous);
-      retainedRange = true;
-    }
-  } else if (nextFullRebuild) {
-    localDropReplySegments(previousSegments);
-    localReplyPackSegments.delete(previous);
-    localReplyNeedsRebuild.delete(previous);
-    previous.pack = nextPack;
-    if (nextPack && Number.isSafeInteger(nextPack.start) && Number.isSafeInteger(nextPack.end)) {
-      previous.journalStart = nextPack.start;
-      previous.journalEnd = nextPack.end;
-      retainedStart = nextPack.start;
-      retainedEnd = nextPack.end;
-      retainedRange = true;
-    } else {
-      if (Number.isSafeInteger(next?.journalStart)) previous.journalStart = next.journalStart;
-      if (Number.isSafeInteger(next?.journalEnd)) previous.journalEnd = next.journalEnd;
-      retainedStart = Number.isSafeInteger(previous.journalStart) ? previous.journalStart : null;
-      retainedEnd = Number.isSafeInteger(previous.journalEnd) ? previous.journalEnd : null;
-      retainedRange = retainedStart !== null && retainedEnd !== null;
-    }
-  } else if (previousHasPack) {
-    retainedStart = previousSegments[0].start;
-    retainedEnd = previousSegments[previousSegments.length - 1].end;
-    retainedRange = true;
-  }
-
-  // State markers follow the newest authoritative reply. `pack` and its range
-  // are handled above so the marker still spans the retained contiguous range.
-  for (const key of [
-    'tick', 'arrivalNs', 'journalRebuildGeneration', 'journalValid',
-    'stateTick', 'simTime',
-    'workMs', 'packMs', 'boundaryMs', 'domainDiffMs', 'domainShipBytes',
-    'sendNs', 'clockAccumulator', 'clockDiagnostics',
-    'weaponVfxProjectiles', 'timeEffectsSnapshot',
-  ]) {
-    if (next && next[key] !== undefined) previous[key] = next[key];
-  }
-  // The key list above intentionally excludes completedTick/pack/range. Keep
-  // the latest tick attribution, but widen its journal span to the merged
-  // range so presentation can consume and ACK every retained record.
-  if (next && next.completedTick !== undefined) {
-    previous.completedTick = next.completedTick && typeof next.completedTick === 'object'
-      ? { ...next.completedTick } : next.completedTick;
-  }
-  if (retainedRange && previous.completedTick && typeof previous.completedTick === 'object') {
-    previous.completedTick.journalStart = retainedStart;
-    previous.completedTick.journalEnd = retainedEnd;
-  }
-  previous.journalFullRebuild = previousFullRebuild || nextFullRebuild;
-  if (previous.journalFullRebuild) {
-    previous.journalFullRebuildStart = nextFullRebuild
-      ? (nextFullStart ?? retainedStart)
-      : (previousFullStart ?? retainedStart);
-    previous.completedFullRebuildCount = previousFullCount + nextFullCount;
-  } else {
-    previous.journalFullRebuildStart = null;
-    previous.completedFullRebuildCount = 0;
-  }
-  previous.journalRebuildGeneration = Math.max(previousRebuildGeneration, nextRebuildGeneration);
-  if (previousCompletedCount + nextCompletedCount > 0) {
-    previous.completedTickCount = previousCompletedCount + nextCompletedCount;
-  }
-  previous.commandSequence = Math.max(
-    Number.isSafeInteger(previous.commandSequence) ? previous.commandSequence : 0,
-    Number.isSafeInteger(next?.commandSequence) ? next.commandSequence : 0,
-  );
-  previous.clockSequence = next?.clockSequence || previous.clockSequence;
-  previous.kind = next?.kind || previous.kind;
-  previous.seq = next?.seq || previous.seq;
-  return previous;
-}
 
 function localSetBackpressure(value) {
   const next = value === true;
@@ -2070,60 +1760,9 @@ function localRefreshDurablePressure() {
 // publishing one of those ranges directly would make the main journal lose
 // records. The returned action is kept pure so the wire fixture can exercise
 // the same safety decision without a wall-clock dependency.
-function localAckReplyAction(reply, {
-  ackJournalEnd = 0,
-  orderedPostedEnd = null,
-  active = false,
-  scale = 0,
-  needsRebuild = false,
-} = {}) {
-  if (!reply || !active || !(scale > 0)) return 'schedule';
-  // A dense retained reply is still contiguous and ordered: publish it. Only a real gap or a
-  // bounded-merge overflow needs the rebuild path.
-  if (needsRebuild) return 'schedule-rebuild';
-  if (Number.isSafeInteger(reply.journalStart) && reply.journalStart > ackJournalEnd
-    && reply.journalStart !== orderedPostedEnd) {
-    // The retained window starts past the last applied-watermark ack: the
-    // previous publish is still mid-apply on main (a paced visit spreads a
-    // dense range over several presents). That is ordinary backpressure, not
-    // a dropped hole — genuine drops are already flagged by needsRebuild or
-    // the merge cap. Keep retaining; rebuilds issued here self-amplify (each
-    // full republish congests the wire further and re-arms this check).
-    return 'schedule';
-  }
-  return 'publish';
-}
 
-async function publishRetainedReplyAfterAck(ackJournalEnd) {
-  const reply = localClock.latestReply;
-  // The standard reply stream is FIFO. A contiguous retained range can follow
-  // the last posted range while main is still applying earlier replies.
-  let orderedPostedEnd = null;
-  if (!sabEnv && reply?.journalValid === true && !reply.journalFullRebuild && reply.orderedJournalRange !== false
-    && reply.lifecycleGeneration === localClock.lifecycleGeneration) {
-    orderedPostedEnd = ackJournalEnd;
-    for (const sequence of localClock.unackedSequences) {
-      const range = localClock.postedJournalRanges.get(sequence);
-      if (!range || range.lifecycle !== reply.lifecycleGeneration || range.start !== orderedPostedEnd) {
-        orderedPostedEnd = null;
-        break;
-      }
-      orderedPostedEnd = range.end;
-    }
-  }
-  const action = localAckReplyAction(reply, {
-    ackJournalEnd,
-    orderedPostedEnd,
-    active: localClock.active,
-    scale: localClock.scale,
-    needsRebuild: localClock.needsRebuildOnSend || localReplyNeedsRebuild.has(reply),
-  });
-  if (action !== 'publish') {
-    if (reply && action === 'schedule-rebuild') localClock.needsRebuildOnSend = true;
-    return false;
-  }
-  return publishLocalReply(reply);
-}
+
+
 
 function postTickLikeReply(reply, envelope = sabEnv, waitForCapacity = true) {
   const tables = localReplyLatestRows.get(reply);
@@ -2154,49 +1793,11 @@ function postTickLikeReply(reply, envelope = sabEnv, waitForCapacity = true) {
   return true;
 }
 
-function localDisarmStaleAckWatchdog() {
-  const watchdog = localClock.ackWatchdog;
-  if (watchdog === null) return;
-  localClock.ackWatchdog = null;
-  clearTimeout(watchdog.timer);
-}
 
-function localRecoverStaleAck(watchdog) {
-  if (localClock.ackWatchdog !== watchdog) return;
-  localDisarmStaleAckWatchdog();
-  if (localClock.stopped || !localClock.unackedSequences.length) return;
-  if (localClock.unackedSequences[0] !== watchdog.clockSequence) {
-    // The head moved without a re-arm: watch the new head instead of going quiet. A silent
-    // return here left credits held for good.
-    localArmStaleAckWatchdog(localClock.unackedSequences[0]);
-    return;
-  }
-  // Free the credits. The channel is FIFO: every posted range still arrives in order, so the
-  // next publish stays incremental. (A full rebuild here was the old 'blip'.) The SAB envelope
-  // ring, which can genuinely refuse a post, folds instead of parking (publishLocalReply).
-  localClock.unackedSequences.length = 0;
-  localClock.postedJournalRanges.clear();
-  localClock.sentAwaitingAck = false;
-  localClock.staleAckRecoveries++;
-  localSetBackpressure(false);
-  if (localClock.latestReply && (!localClock.active || localClock.scale <= 0 || continueAdmissionHeld())) {
-    // The clock is idle (loading, paused): no tick will come to carry the retained reply, and it
-    // may hold the very RPC ack main is waiting on (a new game's boot). Publish it now, in order.
-    // Measured 2026-11-21: a Swarm "Run it again" sat on "Getting the ship ready" for minutes.
-    chain = chain.then(() => runLocalClockTick(true)).catch((error) => {
-      postErrorToMain({ kind: 'error', message: error?.message || String(error), stack: error?.stack || null });
-    });
-    return;
-  }
-  scheduleLocalClock();
-}
 
-function localArmStaleAckWatchdog(clockSequence) {
-  localDisarmStaleAckWatchdog();
-  const watchdog = { clockSequence, deadlineMs: localNowMs() + LOCAL_STALE_ACK_MS, timer: null };
-  localClock.ackWatchdog = watchdog;
-  watchdog.timer = setTimeout(() => localRecoverStaleAck(watchdog), LOCAL_STALE_ACK_MS);
-}
+
+
+
 
 function localJournalRebuildEnvelope() {
   return {
@@ -2206,86 +1807,9 @@ function localJournalRebuildEnvelope() {
   };
 }
 
-function localReplyCapacityBlocked(reply, envelope) {
-  if (!envelope) return false;
-  const capacity = localReplyBlockedSpans.get(reply);
-  let span = 1;
-  if (capacity?.envelope === envelope && capacity.generation === localClock.lifecycleGeneration) {
-    span = capacity.span;
-    if (!capacity.exact) {
-      // A merged reply can lose latest rows or replace its pack. Only wait on
-      // the minimum span still proven by its current binary tail.
-      const segments = localReplyPackSegments.get(reply);
-      const pack = reply.pack;
-      let tailBytes = 0;
-      if (segments?.length > 1) {
-        for (const segment of segments) tailBytes += segment.count * (LOCAL_JOURNAL_SCALAR_STRIDE * 8 + 3);
-      } else if (pack && pack.sab !== true) {
-        tailBytes = pack.scalars.byteLength + pack.kinds.byteLength + pack.typeIndex.byteLength;
-      }
-      span = Math.min(span, Math.max(1, Math.ceil(tailBytes / envelope.layout.replyPayloadBytes)));
-    }
-  }
-  return !sabEnvelopeReplyHasCapacity(envelope, span);
-}
 
-async function publishLocalReply(reply, envelope = sabEnv) {
-  if (localClock.stopped) return false;
-  const sequence = localClock.replySequence + 1;
-  let posted = false;
-  try {
-    // Skip preparation while the known span is still blocked. The writer
-    // checks the exact span before copying any prepared bytes.
-    if (!localReplyCapacityBlocked(reply, envelope)) {
-      localMaterializePack(reply);
-      reply.kind = 'clockTick';
-      reply.clockSequence = sequence;
-      reply.seq = `clock-${sequence}`;
-      posted = postTickLikeReply(reply, envelope, false);
-    }
-  } catch (error) {
-    // A refused post never earned a credit. Preserve the unsent owner for shutdown
-    // and let the existing error path close this lane instead of retrying it.
-    localClock.latestReply = reply;
-    localClock.active = false;
-    localClock.stopped = true;
-    cancelLocalClockWake();
-    localDisarmStaleAckWatchdog();
-    localRefreshDurablePressure();
-    throw error;
-  }
-  if (posted !== true) {
-    // Retain this owner and its credit for the next ACK or clock tick.
-    if (posted?.requiredCells > 1) {
-      localReplyBlockedSpans.set(reply, {
-        envelope, span: posted.requiredCells, generation: localClock.lifecycleGeneration, exact: true,
-      });
-    }
-    localClock.latestReply = reply;
-    localClock.replyRingFolds = (localClock.replyRingFolds || 0) + 1;
-    localRefreshDurablePressure();
-    return false;
-  }
-  localReplyBlockedSpans.delete(reply);
-  localClock.replySequence = sequence;
-  localReplyNeedsRebuild.delete(reply);
-  localClock.unackedSequences.push(sequence);
-  localClock.sentAwaitingAck = true;
-  localClock.sentClockSequence = sequence;
-  localClock.sentJournalEnd = Number.isSafeInteger(reply.journalEnd) ? reply.journalEnd : 0;
-  localClock.latestReply = null;
-  localClock.durableCount = 0;
-  localSetBackpressure(false);
-  if (!envelope && reply.journalValid === true && !reply.journalFullRebuild && reply.orderedJournalRange !== false
-    && Number.isSafeInteger(reply.journalStart) && Number.isSafeInteger(reply.journalEnd)
-    && reply.journalEnd >= reply.journalStart) {
-    localClock.postedJournalRanges.set(sequence, {
-      lifecycle: reply.lifecycleGeneration, start: reply.journalStart, end: reply.journalEnd,
-    });
-  }
-  if (localClock.unackedSequences.length === 1) localArmStaleAckWatchdog(sequence);
-  return true;
-}
+
+
 
 // ---- PERF-02 windowed lane accounting --------------------------------------
 // One bounded sample set per window: directive work and post-step projection costs,
@@ -2322,7 +1846,6 @@ function localPerfMark() {
     fires: localClock.timerFires,
     directives: localClock.directiveTick,
     backpressureMs: localClock.backpressureTotalMs,
-    staleAckRecoveries: localClock.staleAckRecoveries,
   };
 }
 
@@ -2369,7 +1892,6 @@ function localPerfRotate(now) {
     shedSteps: end.shed - start.shed,
     budgetDeferredSteps: end.deferred - start.deferred,
     backpressureMs: Math.round(end.backpressureMs - start.backpressureMs),
-    staleAckRecoveries: end.staleAckRecoveries - start.staleAckRecoveries,
     samples: localPerf.workMs.length,
     workMsP50: localPerfRound(localPerfPercentile(localPerf.workMs, 0.5)),
     workMsP95: localPerfRound(localPerfPercentile(localPerf.workMs, 0.95)),
@@ -2434,8 +1956,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   localClock.pendingCommandSequence = 0;
   const coalescedForPublish = localClock.needsRebuildOnSend;
   if (coalescedForPublish) commands.push(localJournalRebuildEnvelope());
-  const mainAckJournalEnd = lean.enabled ? 0 : localClock.pendingAckJournalEnd;
-  localClock.pendingAckJournalEnd = 0;
+  const mainAckJournalEnd = 0;
   const needsReply = force || steps > 0 || commands.length > 0 || mainAckJournalEnd > 0 || continueAdmissionReady != null;
   if (!needsReply) return;
   // Lean trims its own journal: everything up to the last turn's end already went out on the ring.
@@ -2501,7 +2022,6 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     reply.commandAcks = kept.length ? kept : undefined;
   }
   localClock.trimmedJournalEnd = Math.max(localClock.trimmedJournalEnd, ackJournalEnd);
-  if (localClock.pendingAckJournalEnd <= localClock.trimmedJournalEnd) localClock.pendingAckJournalEnd = 0;
   // A budget limit is a yield between steps. Restore the part of the reserved
   // debt that did not execute. The next turn still applies the normal debt cap.
   const executed = Number.isSafeInteger(reply.stepsExecuted) ? reply.stepsExecuted : steps;
@@ -2551,13 +2071,10 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     commands: localClock.commandCount,
     pendingCommands: localClock.pendingCommands.length,
     appliedCommandSequence: localClock.appliedCommandSequence,
-    awaitingAck: localClock.sentAwaitingAck,
-    unacked: localClock.unackedSequences.length,
     shedEvents: localClock.shedEventCount || 0,
     shedInputPublishes: localClock.shedInputPublishCount || 0,
     shedCommands: localClock.shedCommandCount || 0,
     rejectedContextInputs: localClock.rejectedContextInputs || 0,
-    staleAckRecoveries: localClock.staleAckRecoveries || 0,
     heartbeatSilences: localClock.heartbeatSilences || 0,
     heartbeatSilenceMs: Math.round(localClock.heartbeatSilenceMs || 0),
     owedTicks: localPerfRound(fixedClock.owedTicks),
@@ -2590,46 +2107,6 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     if (replyDetail) reply.clockDiagnostics.lean = leanDiagnostics();
     publishLeanTurn(reply, replyDetail);
     return;
-  }
-
-  // An acknowledgement can require one authoritative journal trim even while
-  // the game is paused. When no coalesced presentation/durable reply is
-  // waiting, that trim is an internal maintenance tick. A flight-input diff
-  // must still ship because building it already advanced the worker's shadow.
-  if (!publishReply && !localClock.sentAwaitingAck && !localClock.latestReply
-    && !hasInputDomainUpdates
-    && !localArrayLength(reply, 'events') && !localArrayLength(reply, 'storageOps')
-    && !localArrayLength(reply, 'auxUpserts') && !localArrayLength(reply, 'auxRemovals')) return;
-
-  if (localClock.unackedSequences.length >= LOCAL_MAX_UNACKED) {
-    // Pipeline saturated — fold this tick into the retained reply. Merging
-    // starts only once several replies are outstanding, which is what keeps
-    // a mildly congested lane shipping small per-tick replies instead of
-    // collapsing into a growing blob.
-    localClock.latestReply = localMergeReply(localClock.latestReply, reply);
-    localRefreshDurablePressure();
-    // Whatever is retained now waits on an ACK: make sure something is watching for a lost one.
-    if (!localClock.ackWatchdog) localArmStaleAckWatchdog(localClock.unackedSequences[0]);
-  } else {
-    if (localClock.latestReply) {
-      localClock.latestReply = localMergeReply(localClock.latestReply, reply);
-      if (coalescedForPublish) localClock.latestReply.journalFullRebuild = true;
-      if (!coalescedForPublish && localReplyNeedsRebuild.has(localClock.latestReply)) {
-        // A bounded merge can fail only when the outstanding range is no
-        // longer safely incremental. Retain its durable payload, then let the
-        // next worker tick carry the real rebuild RPC before publishing it.
-        localClock.needsRebuildOnSend = true;
-        // The final ACK may have freed every credit while flight is held.
-        // With no autonomous wake left, run the rebuild at zero steps now.
-        // Its armed rebuild flag bypasses this branch on the replacement turn.
-        if (!localClock.active || localClock.scale <= 0 || continueAdmissionHeld()) {
-          return runLocalClockTick(true);
-        }
-        return;
-      }
-      reply = localClock.latestReply;
-    }
-    await publishLocalReply(reply);
   }
 }
 
@@ -2823,94 +2300,16 @@ async function handleLocalClockControl(msg) {
 // FIFO protection. Applying it the moment the message arrives keeps the
 // publish pipeline moving while a heavy tick batch owns the chain; the
 // chained handler re-checks the sequence idempotently.
-async function localReleaseClockAck(clockSequence, ackJournalEnd) {
-  // Lean publishes nothing that waits for an ACK, and trims its own journal.
-  if (lean.enabled) return false;
-  // Clock replies repeat the journal end even if they carry no records. Free
-  // their reply credit, but never start another paused maintenance tick for a
-  // journal range already trimmed by the host.
-  if (Number.isSafeInteger(ackJournalEnd) && ackJournalEnd > localClock.trimmedJournalEnd) {
-    localClock.pendingAckJournalEnd = Math.max(localClock.pendingAckJournalEnd, ackJournalEnd);
-  }
-  if (!Number.isSafeInteger(clockSequence)) return false;
-  // ACKs are cumulative: applied-watermark seq N covers every published reply
-  // at or below N. Clearing only the covered prefixes frees pipeline slots;
-  // a stale ACK for a superseded publish clears nothing.
-  let cleared = 0;
-  while (localClock.unackedSequences.length
-    && localClock.unackedSequences[0] <= clockSequence) {
-    localClock.postedJournalRanges.delete(localClock.unackedSequences.shift());
-    cleared++;
-  }
-  if (!cleared) return false;
-  if (localClock.unackedSequences.length === 0) {
-    localClock.sentAwaitingAck = false;
-    localDisarmStaleAckWatchdog();
-  } else {
-    // The watchdog tracks the oldest outstanding publish — re-arm on the new
-    // head so a freed pipeline still catches a lost ACK for later replies.
-    localArmStaleAckWatchdog(localClock.unackedSequences[0]);
-  }
-  const ackEnd = Number.isSafeInteger(ackJournalEnd) ? ackJournalEnd : localClock.sentJournalEnd;
-  // The retained window starting past ackEnd is applied-watermark
-  // backpressure (the paced visit spreads a dense range over presents), not
-  // a dropped hole — arming needsRebuildOnSend here re-minted a full
-  // republish on every ACK under load, which is the rebuild-storm loop.
-  // True drops reach this path through localReplyNeedsRebuild instead.
-  localSetBackpressure(false);
-  return await publishRetainedReplyAfterAck(ackEnd);
-}
 
-function releaseLocalClockAckOnReceipt(msg) {
-  if (msg.kind !== 'clockAck' && msg.kind !== 'clockCommand') return;
-  if (!localClock.enabled || localClock.stopped) return;
-  if (Number.isSafeInteger(msg.lifecycleGeneration)
-    && msg.lifecycleGeneration !== localClock.lifecycleGeneration) return;
-  // A clock publish only try-posts into the reply ring: an ACK that lands while the ring is
-  // full frees its credit and the retained reply folds until cells free. Never drop it.
-  const sequence = msg.kind === 'clockAck' ? msg.clockSequence : msg.ackClockSequence;
-  localReleaseClockAck(sequence, msg.ackJournalEnd).catch((error) => {
-    postErrorToMain({
-      kind: 'error', seq: msg.seq,
-      message: error && error.message ? error.message : String(error),
-      stack: error && error.stack ? String(error.stack) : null,
-    });
-  });
-}
 
-function recoverClockCreditFromHeartbeat(msg) {
-  if (!localClock.enabled || localClock.stopped
-    || msg.lifecycleGeneration !== localClock.lifecycleGeneration
-    || !Number.isSafeInteger(msg.clockSequence)
-    || msg.clockSequence > localClock.replySequence
-    || !localClock.sentAwaitingAck || msg.clockSequence < localClock.unackedSequences[0]) return;
-  localReleaseClockAck(msg.clockSequence, msg.ackJournalEnd).then(scheduleLocalClock, error => {
-    postErrorToMain({
-      kind: 'error', message: error?.message || String(error), stack: error?.stack || null,
-    });
-  });
-}
+
+
+
 
 async function handleLocalClockAck(msg) {
   if (!localClock.enabled || localClock.stopped || lean.enabled) return;
   if (Number.isSafeInteger(msg.lifecycleGeneration)
     && msg.lifecycleGeneration !== localClock.lifecycleGeneration) return;
-  // localReleaseClockAck clears whichever pipeline slots this cumulative ACK
-  // covers — older-than-newest sequences still free real slots.
-  const retainedReplyPublished = await localReleaseClockAck(msg.clockSequence, msg.ackJournalEnd);
-  const needsImmediateMaintenance = !localClock.active || localClock.scale <= 0 || continueAdmissionHeld();
-  if (localClock.latestReply && !retainedReplyPublished) {
-    if (needsImmediateMaintenance) await runLocalClockTick(true);
-    else scheduleLocalClock();
-  } else if (localClock.pendingAckJournalEnd > 0) {
-    // Consume the main-side journal cursor once without manufacturing a fresh
-    // presentation reply. A paused lane therefore settles after one ACK. An
-    // active lane lets its next real timer tick carry the trim, avoiding an
-    // ACK-only zero-step host pack.
-    if (needsImmediateMaintenance) await runLocalClockTick(true, 0, false);
-    else scheduleLocalClock();
-  }
-  scheduleLocalClock();
 }
 
 function commandIsInstantTelekinesisEdge(env) {
@@ -2928,7 +2327,6 @@ async function handleLocalClockCommand(msg) {
   }
   applyPresentationTimeEffects(msg.timeEffectsSnapshot, localClock.lifecycleGeneration);
   refreshLocalClockScale(msg.timeScale);
-  await localReleaseClockAck(msg.ackClockSequence, msg.ackJournalEnd);
   if (Number.isSafeInteger(msg.commandSequence)) {
     localClock.pendingCommandSequence = Math.max(localClock.pendingCommandSequence, msg.commandSequence);
   }
@@ -3205,7 +2603,6 @@ async function dispatchDirective(msg) {
         posePort.close();
         posePort = null;
       }
-      localDisarmStaleAckWatchdog();
       cancelLocalClockWake();
       closeLocalClockWakeChannel();
       localClock.deadlineMs = 0;
@@ -3274,8 +2671,7 @@ async function sabParkLoop() {
       if (msg.kind === 'shutdown' || ((msg.kind === 'clockControl' || msg.kind === 'clockCommand')
         && Number.isSafeInteger(msg.lifecycleGeneration)
         && msg.lifecycleGeneration > localClock.lifecycleGeneration)) break;
-      releaseLocalClockAckOnReceipt(msg);
-    }
+        }
     for (const msg of batch) {
       if (localClock.enabled) {
         // Timer-driven ticks and SAB commands share this chain. Without this
@@ -3295,7 +2691,7 @@ async function sabParkLoop() {
 }
 
 // The deterministic transport fixture uses the same merge and send seams as the worker.
-export { localMergeReply, localMaterializePack, localAckReplyAction, localDurableCount, postTickLikeReply, publishLocalReply };
+export { localDurableCount, postTickLikeReply };
 
 self.onmessage = (event) => {
   if (directiveDecodeFailed) return;
@@ -3364,11 +2760,6 @@ self.onmessage = (event) => {
     if (localClock.wake && now - localClock.wake.dueAtMs >= LOCAL_TIMER_MS) {
       localClock.wake.fire();
     }
-    // Apply a valid ACK before checking the deadline. A foreground message can
-    // recover an expired credit even when the worker timer queue is delayed.
-    recoverClockCreditFromHeartbeat(msg);
-    const watchdog = localClock.ackWatchdog;
-    if (watchdog !== null && now >= watchdog.deadlineMs) localRecoverStaleAck(watchdog);
     if (Number.isSafeInteger(msg.motionSampleId)) {
       // This path stays out of the directive chain and the SAB reply ring, so
       // a stalled pose reply cannot also hide the current worker watermarks.
@@ -3387,10 +2778,7 @@ self.onmessage = (event) => {
         tickQueued: localClock.tickQueued,
         backpressured: localClock.backpressured,
         retainedRows: localClock.durableCount,
-        unacked: localClock.unackedSequences.length,
-        oldestUnackedSequence: localClock.unackedSequences[0] ?? null,
         replySequence: localClock.replySequence,
-        staleAckRecoveries: localClock.staleAckRecoveries,
         shedInputPublishes: localClock.shedInputPublishCount || 0,
         sabCommandSequence: header ? Atomics.load(header, SAB_CMD_SEQ_INDEX) : null,
         sabReplySequence: header ? Atomics.load(header, SAB_REPLY_SEQ_INDEX) : null,
@@ -3399,7 +2787,6 @@ self.onmessage = (event) => {
     }
     return;
   }
-  releaseLocalClockAckOnReceipt(msg);
   chain = chain.then(() => dispatchDirective(msg));
 };
 
@@ -3409,7 +2796,6 @@ self.onmessageerror = () => {
   localClock.active = false;
   localClock.stopped = true;
   cancelLocalClockWake();
-  localDisarmStaleAckWatchdog();
   // A lost directive has no sequence to acknowledge. Tell main on the same channel
   // that carries boot and ready, even if the reply ring has not been armed.
   try {

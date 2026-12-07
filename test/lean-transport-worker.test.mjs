@@ -470,8 +470,6 @@ test('lean publishes table + ring + durable channel: the ring equals what the re
 
     // The journal trims itself: no ACK ever arrived, yet the worker discarded what the ring carried.
     const lastDiag = worker.taps.at(-1).clockDiagnostics;
-    assert.equal(lastDiag.unacked, 0);
-    assert.equal(lastDiag.awaitingAck, false);
     assert.equal(lastDiag.backpressured, false);
     assert.equal(lastDiag.lean.enabled, true);
     assert.ok(lastDiag.lean.records > 300);
