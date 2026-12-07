@@ -1133,12 +1133,6 @@ export const factions = {
 
 // ── Public read API (consumed by economy / ai / missions / ui; never mutates state) ───────────
 
-/** Runtime standing record for a faction (rep, tier, aggro, …). Read-only snapshot semantics. */
-export function getStanding(factionId) {
-  if (!_state || !_state.factions) return null;
-  return _state.factions[factionId] || null;
-}
-
 /** Choice A's commission removes station markups, but never creates a discount by itself. */
 export function stationSurchargeWaiverActive(state = _state) {
   return state?.story?.flags?.surcharges_cleared === true;
@@ -1155,24 +1149,6 @@ export function priceModForState(state, factionId) {
     1 + 0.20 * Math.max(0, t) - 0.30 * Math.max(0, -t)));
   const surchargeWaived = standingBuy > 1 && stationSurchargeWaiverActive(state);
   return { buy: surchargeWaived ? 1 : standingBuy, sell, surchargeWaived };
-}
-
-/** Buy/sell price multipliers from standing (spec getRepPriceMod). Economy multiplies base price
- *  by these: t = rep/1000; allies get discounts, hostiles a surcharge. Returns {buy, sell}. */
-export function priceMod(factionId) {
-  return priceModForState(_state, factionId);
-}
-
-/** Tier name for a faction (cheap UI/AI read). */
-export function getTier(factionId) {
-  const rec = _state && _state.factions ? _state.factions[factionId] : null;
-  return rec ? rec.tier : tierOf(0);
-}
-
-/** Attack-on-sight / dock-lockout flag (rep <= -150). */
-export function isAggro(factionId) {
-  const rec = _state && _state.factions ? _state.factions[factionId] : null;
-  return rec ? !!rec.aggro : false;
 }
 
 /** Dock access gate: 'locked' | 'restricted' | 'full' (spec dockAccess). */

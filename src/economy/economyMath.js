@@ -50,24 +50,6 @@ export function averageBoundedPrice(base, reference, elasticity, stockA, stockB,
   return clamp(area / (originalZ - originalA), b * lo, b * hi);
 }
 
-/**
- * Exact integral of the complete live quote curve:
- * base * clamp(demand*cycle * clamp(stockCurve, stockLo, stockHi), finalLo, finalHi).
- * Both demand and cycle are constant during an atomic trade. The nested clamp is
- * still a clamped power curve; integrating it preserves order-size consistency.
- */
-export function averageLivePrice({
-  basePrice, baseEq, elasticity, stockLo, stockHi,
-  demand = 1, cycle = 1, priceLo = 0.4, priceHi = 2.6, finalLo = 0.35, finalHi = 2.8,
-}) {
-  const multiplier = Math.max(1e-9, finite(demand, 1) * finite(cycle, 1));
-  const lo = clamp(priceLo * multiplier, finalLo, finalHi);
-  const hi = clamp(priceHi * multiplier, finalLo, finalHi);
-  if (lo === hi) return basePrice * lo;
-  return averageBoundedPrice(basePrice * multiplier, baseEq, elasticity,
-    stockLo, stockHi, lo / multiplier, hi / multiplier);
-}
-
 /** Conservative integer settlement. Splitting a lot cannot improve its rounded consideration. */
 export function settleCredits(raw, side) {
   if (!Number.isFinite(raw) || raw < 0 || raw > Number.MAX_SAFE_INTEGER - 1) return null;

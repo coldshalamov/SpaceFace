@@ -477,7 +477,7 @@ export * from './missionShared.js';
 export const missions = {
   // The ops spreads must stay in the literal, not only in init: tests and tools clone or
   // call the exported composite without init, and a consumer that never initializes must
-  // still see every method. init re-attaches idempotently for any future consolidation.
+  // still see every method.
   ...missionBoardOps,
   ...missionObjectiveOps,
   ...missionSpawningOps,
@@ -635,9 +635,6 @@ export const missions = {
     // drop stale handlers from a previous init on a live bus
     for (const unsub of this._unsubs || []) { try { unsub(); } catch (_) {} }
     this._unsubs = [];
-    for (const ops of [missionStoryOps, missionSpawningOps, missionObjectiveOps, missionBoardOps]) {
-      for (const key of Object.keys(ops)) if (!Object.hasOwn(this, key)) this[key] = ops[key];
-    }
     this._racingSetPieces?.stop('reinitialize');
     this._racingSetPieces = null;
     this._adventureSpeedSetPieces?.dispose();
