@@ -4,7 +4,7 @@ import test from 'node:test';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { shouldFreezeFlightSubmit, shouldSkipFullTickSystems } from '../src/core/presentationFreeze.js';
 import { createChaseCamera } from '../src/render/camera.js';
-import { enterPhotoMode, exitPhotoMode } from '../src/ui/screens/pause.js';
+import { enterPhotoForTest, exitPhotoForTest } from './helpers/photoPresentation.mjs';
 import { POST_PROCESS_ROUTE, render as renderer } from '../src/render/renderer.js';
 
 function pausedPhoto() {
@@ -25,7 +25,7 @@ function pausedPhoto() {
   camera.snapToPlayer();
   let filter = null;
   state.render.renderGraph = { setPhotoFilters(next) { filter = next; } };
-  const photo = enterPhotoMode(state);
+  const photo = enterPhotoForTest(state);
   photo.inputX = 1;
   photo.exposure = 1.4;
   photo.filters = true;
@@ -55,7 +55,7 @@ function pausedPhoto() {
     refusePrepare() { ready = false; } };
 }
 
-test('Pause → Photo presents camera controls through the render phase while the world holds', () => {
+test('Photo presentation presents camera controls through the render phase while the world holds', () => {
   const ctx = pausedPhoto();
   const before = ctx.camera.obj.position.clone();
   for (let i = 0; i < 3; i++) runRenderUpdatePhase(ctx.args);
@@ -77,7 +77,7 @@ test('Pause → Photo presents camera controls through the render phase while th
   assert.equal(shouldFreezeFlightSubmit(ctx.state), true, 'Photo does not release the world freeze');
   assert.equal(shouldSkipFullTickSystems(ctx.state), true, 'Photo retains the simulation/input pause');
 
-  exitPhotoMode(ctx.state);
+  exitPhotoForTest(ctx.state);
   ctx.calls.length = 0;
   runRenderUpdatePhase(ctx.args);
   assert.deepEqual(ctx.calls.map(([name]) => name), ['feel', 'ui'], 'returning to Pause holds the last photo');

@@ -5,16 +5,20 @@ import test from 'node:test';
 
 import { CREDITS } from '../src/data/credits.js';
 import { creditsPlayerLine } from '../src/ui/screens/credits.js';
-import { PAUSE_MEDIA_ON_SHEET, pauseMapAction } from '../src/ui/screens/pause.js';
+import { pauseMapAction } from '../src/ui/screens/pause.js';
 import { recordsMilestoneRows } from '../src/ui/screens/statistics.js';
 
 const pauseSrc = readFileSync(new URL('../src/ui/screens/pause.js', import.meta.url), 'utf8');
 const pauseCss = readFileSync(new URL('../src/ui/orrery/pauseLayouts.js', import.meta.url), 'utf8');
 
-test('pause does not offer retired Operations or unfinished Media, and names the chart', () => {
-  assert.equal(PAUSE_MEDIA_ON_SHEET, false);
+test('pause carries no Replay, Clips or Photo rows, and names the chart', () => {
+  assert.doesNotMatch(pauseSrc, /PAUSE_MEDIA_ON_SHEET/);
+  assert.doesNotMatch(pauseSrc, /from\s+['"]\.\/replay\.js['"]/);
+  assert.doesNotMatch(pauseSrc, /from\s+['"]\.\/clips\.js['"]/);
+  assert.doesNotMatch(pauseSrc, /['"]Replay['"]/);
+  assert.doesNotMatch(pauseSrc, /['"]Clips['"]/);
+  assert.doesNotMatch(pauseSrc, /['"]Photo['"]/);
   assert.doesNotMatch(pauseSrc, /pushScreen',\s*'automation'/);
-  assert.match(pauseSrc, /if \(PAUSE_MEDIA_ON_SHEET\)/);
   const action = pauseMapAction({
     world: { currentSectorId: 'sector_helios' },
     nav: { waypoint: { label: 'Helios Station', pos: { x: 1, z: 2 }, sectorId: 'sector_helios' } },

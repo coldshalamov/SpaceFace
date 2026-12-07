@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createToasts } from '../src/ui/toasts.js';
 import { createScreenManager } from '../src/ui/screenManager.js';
 import { createGameState } from '../src/core/gameState.js';
-import { enterPhotoMode, exitPhotoMode } from '../src/ui/screens/pause.js';
+import { enterPhotoForTest, exitPhotoForTest } from './helpers/photoPresentation.mjs';
 
 function installDom() {
   const elements = new Map();
@@ -676,7 +676,7 @@ function makeBus() {
   assert.equal(document.activeElement, emptyRoot, 'control-free dialog focuses its root fallback');
 }
 
-// A hidden Photo-mode pause must restore the live presentation on every route out. The pause
+// A hidden photo presentation must restore the live presentation on every route out. The screen
 // hook needs the same context as mount/onShow; a bus-driven load/close cannot rely on its button.
 for (const route of ['pushScreen', 'popScreen', 'replaceScreen', 'closeAll', 'releaseScreen', 'destroy']) {
   installDom();
@@ -691,13 +691,13 @@ for (const route of ['pushScreen', 'popScreen', 'replaceScreen', 'closeAll', 're
     mount(el) { el.appendChild(document.createElement('button')); },
     onHide(hookCtx) {
       hiddenContext = hookCtx;
-      exitPhotoMode(hookCtx && hookCtx.state);
+      exitPhotoForTest(hookCtx && hookCtx.state);
     },
   });
   mgr.register({ id: 'settings', mount(el) { el.appendChild(document.createElement('button')); } });
   mgr.pushScreen('pause');
   const exposure = state.settings.video.exposure;
-  enterPhotoMode(state, { exposure: 1.9 });
+  enterPhotoForTest(state, { exposure: 1.9 });
   assert.equal(state.render.photoMode.active, true);
   if (route === 'pushScreen' || route === 'replaceScreen') mgr[route]('settings');
   else if (route === 'releaseScreen') mgr.releaseScreen('pause');

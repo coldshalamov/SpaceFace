@@ -7,7 +7,6 @@ import { readFileSync } from 'node:fs';
 
 const hail = readFileSync(new URL('../src/ui/contactHailPrompt.js', import.meta.url), 'utf8');
 const find = readFileSync(new URL('../src/ui/globalFind.js', import.meta.url), 'utf8');
-const pause = readFileSync(new URL('../src/ui/screens/pause.js', import.meta.url), 'utf8');
 const trap = readFileSync(new URL('../src/ui/overlayFocusTrap.js', import.meta.url), 'utf8');
 
 test('contactHailPrompt owns Escape while the details panel is open', () => {
@@ -34,15 +33,6 @@ test('globalFind Tab runs the full ring through trapOverlayTab', () => {
   assert.ok(onKey.includes('trapOverlayTab(pane'), 'full-ring trap wired');
   assert.ok(!onKey.includes('sf-find__dismiss\') : input)'), 'hardcoded two-element bounce retired');
   assert.ok(onKey.includes("ev.key === 'Escape'") && onKey.includes('close()'), 'Escape still closes cleanly');
-});
-
-test('pause Photo mode restores focus to the opener element', () => {
-  const enter = pause.slice(pause.indexOf('function enterPhoto('), pause.indexOf('function enterPhoto(') + 400);
-  assert.ok(enter.includes('photoOpener = document.activeElement'), 'opener captured entering Photo');
-  const exit = pause.slice(pause.indexOf('function exitPhoto('), pause.indexOf('function exitPhoto(') + 1500);
-  assert.ok(exit.includes('photoOpener') && exit.includes('isConnected'), 'exit prefers the opener when connected');
-  assert.ok(exit.includes('els.bResume') || exit.includes('els && els.bResume'), 'falls back to resume');
-  assert.ok(exit.includes('photoOpener = null'), 'opener reference released');
 });
 
 test('trapOverlayTab is a genuine wrap-around trap', () => {

@@ -1,14 +1,11 @@
-import { isTextEntryTarget } from '../../input/textEntry.js';
 import { createPauseFrame } from '../views/menuFrames.js';
 import { worksNextStep } from '../../data/worksContractWords.js';
 // Pause menu (ARCHITECTURE §5.4, design/specs/09). Opened by ESC in flight.
 // The sheet's line (design/frontend/direction/DIRECTION_SHEET.md, pause, amended by Task B §1.4):
 // the world held, not hidden — the frozen game at 0 % scrim; "Paused" at screen-title size top-left;
 // the flight brief as one sentence beneath it; the actions as a column of words down the left edge;
-// the HUD dims to 38 % rather than disappearing. Photo mode (§1.7) is a sub-state of this screen:
-// the pause root goes invisible under body.k-photo while the stack (and the sim pause) is unchanged.
-// Built on Deckplate (src/ui/deckplate/); this file owns no CSS beyond the photo deck's inline
-// seating (enterPhoto: the sheet had placed the bar mid-air, see the comment there). styles/pause.css is gone with the
+// the HUD dims to 38 % rather than disappearing.
+// Built on Deckplate (src/ui/deckplate/). styles/pause.css is gone with the
 // 2026-09-22 migration: it existed to claw back the seam spacing that kept the EXIT keys 22px under
 // the pane's lower edge, and dp-frame's scrolling column is why that cannot happen any more.
 // ScreenManager owns aggregate pause/resume events and the time-effects request. This screen owns
@@ -22,7 +19,6 @@ import { MAP_FOCUS, mapHandoffAction, openGalaxyMap } from '../mapAuthority.js';
 import { localizeText } from '../../localization/sourceText.js';
 import { coreText } from '../localizedCoreCopy.js';
 import { entitySpanHtml } from '../entityResolver.js';
-import { focusFirstControl, trapOverlayTab } from '../overlayFocusTrap.js';
 import { escapeHtml } from '../comms.js';
 import { canQuit, requestQuit } from '../quitGame.js';
 import { laneSetMode } from '../../core/simLaneSharedCommands.js';
@@ -35,93 +31,15 @@ import { postTaskAtBackgroundPriorityBounded } from '../../core/backgroundPost.j
 import { isPhoneLayout } from '../phoneLayout.js';
 import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { injectPauseLayouts, PAUSE_COLUMN_QUERY } from '../orrery/pauseLayouts.js';
-import { openReplay, forceCloseReplay, REPLAY_LABEL } from './replay.js';
-import { openClips, forceCloseClips, CLIPS_LABEL } from './clips.js';
 import { contract47aReadout, playerFacingContractTitle } from '../sim/missionRecap.js';
 import { swarmCircuitClosingLine } from '../../systems/survivalAnnounce.js';
 import { requestCodexTab } from '../codexRequests.js';
 import { writtenEndingArchive } from '../../story/endings/index.js';
 import { latestPlayerImpactFromTrace, pauseImpactCause } from '../../combat/presentationImpact.js';
 import { isSwarmGlass } from '../swarmGlass.js';
-import {
-  PHOTO_EXPOSURE_DEFAULT,
-  PHOTO_EXPOSURE_MAX,
-  PHOTO_EXPOSURE_MIN,
-  PHOTO_FILTERS_DEFAULT,
-  applyPhotoPresentation,
-  createPhotoModeState,
-  cyclePhotoFilterLook,
-  restorePhotoPresentation,
-  isPhotoModeActive,
-} from '../../render/camera.js';
 
-/** The photo-mode hint fades after this long (Task B §1.7: two seconds). */
-const PHOTO_HINT_MS = 2000;
-export const PHOTO_LABEL = 'Photo';
-// Photo, Replay and Clips stay off the pause sheet. Their overlays do not yet take pad focus
-// through an empty recording a player can trust, so the sheet does not offer them.
-export const PAUSE_MEDIA_ON_SHEET = false;
 export const ACHIEVEMENTS_LABEL = 'Achievements';
 export const ENDING_ARCHIVE_LABEL = 'Ending Archive';
-export const PHOTO_CAPTURE_LABEL = 'Capture';
-export const PHOTO_STORE_KIND = 'store';
-/** Live store-page stills land here so PQ-159.03 captures are used for the store page. */
-export const STORE_PAGE_REL = 'assets/store/page';
-/** Canonical screenshot the store page consumes (PQ-033.03 uploads this slot). */
-export const STORE_PAGE_SCREENSHOT = 'spaceface-store-headed.png';
-
-export function storePagePath(filename) {
-  return `${STORE_PAGE_REL}/${filename || STORE_PAGE_SCREENSHOT}`;
-}
-
-export function storePageScreenshotPath() {
-  return storePagePath(STORE_PAGE_SCREENSHOT);
-}
-
-/** Remember a capture on the live game state so Capture always owns the store-page slot. */
-export function bindStorePageStill(state, rel, dataUrl) {
-  if (!state || !rel || !dataUrl) return false;
-  if (!state.render) state.render = {};
-  const slot = state.render.storePage || (state.render.storePage = {});
-  slot[rel] = dataUrl;
-  if (rel === storePageScreenshotPath() || String(rel).endsWith(STORE_PAGE_SCREENSHOT)) {
-    slot.screenshot = dataUrl;
-    slot.path = storePageScreenshotPath();
-    slot.usedFor = 'store-page';
-  }
-  return true;
-}
-
-function resolveStorePageWriter(host) {
-  const explicit = host && typeof host.writeStorePage === 'function' ? host.writeStorePage : null;
-  const state = host && host.state;
-  if (!explicit && !state) return null;
-  return (rel, dataUrl) => {
-    if (explicit) explicit(rel, dataUrl);
-    bindStorePageStill(state, rel, dataUrl);
-  };
-}
-
-/** Bind a photo-mode PNG onto the store page screenshot slot (and keep a dated archive). */
-export function publishStoreStill(capture, writer) {
-  if (!capture || capture.ok === false || !capture.dataUrl || typeof writer !== 'function') {
-    return { ok: false, reason: 'no-store-writer' };
-  }
-  const archiveName = capture.filename || photoCaptureFilename();
-  const archiveRel = storePagePath(archiveName);
-  const canonicalRel = storePageScreenshotPath();
-  writer(archiveRel, capture.dataUrl);
-  if (archiveRel !== canonicalRel) writer(canonicalRel, capture.dataUrl);
-  return {
-    ok: true,
-    path: canonicalRel,
-    archive: archiveRel,
-    filename: STORE_PAGE_SCREENSHOT,
-    usedFor: 'store-page',
-    slot: 'screenshot',
-  };
-}
-export { isPhotoModeActive, PHOTO_FILTERS_DEFAULT, PHOTO_EXPOSURE_DEFAULT };
 
 /** Find the screen manager regardless of where uiRoot exposed it. Screens navigate
  *  by asking the manager to push/pop/replace; if it is not reachable we degrade to
@@ -706,17 +624,7 @@ function renderFlightBrief(ctx) {
   }
 }
 
-/* ---------- photo mode (Task B §1.7, sheet moment 12, PQ-159.03) ---------- */
-
-let photo = null;
-let photoOpener = null;
-// FB-085: the pause route owns P (BINDINGS.photo) — the handler lives while this screen is top.
-let pausePhotoKeyHandler = null;
 let pauseFocusToken = 0;
-// The Capture button's acknowledgement label reverts after this long (the result is a saved
-// file the page cannot show — photo mode hides the receipt rails, kit.css body.k-photo).
-const PHOTO_ACK_MS = 1400;
-let photoCaptureAckTimer = 0;
 let pauseRootEl = null;
 // The narrow-window switch (≤760 wide, or a narrow window too tall for the dial, takes the column).
 // mount reads it once, so a resize across it while pause is up must remount, or the sheet keeps the
@@ -747,426 +655,6 @@ function unwatchPauseNarrow() {
   const { mql, onChange } = pauseNarrowWatch;
   try { if (typeof mql.removeEventListener === 'function') mql.removeEventListener('change', onChange); else if (typeof mql.removeListener === 'function') mql.removeListener(onChange); } catch (e) {}
   pauseNarrowWatch = null;
-}
-
-function photoHintText() {
-  // Esc is the modal-close key uiInput owns; inside photo it returns to this screen.
-  if (isPhoneLayout()) return 'Capture saves the photo · Close returns to Pause';
-  return 'Esc to return · WASD pan · wheel zoom · Capture for the store page';
-}
-
-/** True when the keydown is the photo binding's key (the one binding the pause route owns). */
-function isPhotoBindingKey(ev) {
-  const binding = BINDINGS.photo;
-  if (!binding) return false;
-  return ev.key === binding.key || ev.key === binding.label || ev.code === binding.code;
-}
-
-export function photoCaptureFilename(kind = PHOTO_STORE_KIND, now = new Date()) {
-  const stamp = now && typeof now.toISOString === 'function'
-    ? now.toISOString().replace(/[:.]/g, '-').slice(0, 19)
-    : 'shot';
-  return 'spaceface-' + (kind || PHOTO_STORE_KIND) + '-' + stamp + '.png';
-}
-
-export function photoModeFlags(overrides = {}) {
-  return {
-    active: true,
-    hideHud: true,
-    freeCamera: overrides.freeCamera !== false,
-    filters: overrides.filters === true ? true : PHOTO_FILTERS_DEFAULT,
-    exposure: Number.isFinite(overrides.exposure) ? overrides.exposure : PHOTO_EXPOSURE_DEFAULT,
-    kind: overrides.kind || PHOTO_STORE_KIND,
-  };
-}
-
-export function enterPhotoMode(state, overrides = {}) {
-  const flags = photoModeFlags(overrides);
-  const photoState = createPhotoModeState(state, flags);
-  applyPhotoPresentation(state, photoState);
-  if (state && state.bus && typeof state.bus.emit === 'function') {
-    state.bus.emit('settings:changed', { section: 'video', key: 'exposure', source: 'photo' });
-  }
-  return photoState;
-}
-
-export function exitPhotoMode(state) {
-  restorePhotoPresentation(state);
-  if (state && state.bus && typeof state.bus.emit === 'function') {
-    state.bus.emit('settings:changed', { section: 'video', key: 'exposure', source: 'photo-exit' });
-  }
-  return state && state.render && state.render.photoMode;
-}
-
-export function capturePhotoPng(source, opts = {}) {
-  if (!source || typeof source.toDataURL !== 'function') {
-    return { ok: false, reason: 'no-canvas', mime: 'image/png', filename: photoCaptureFilename(opts.kind) };
-  }
-  let dataUrl;
-  try {
-    dataUrl = source.toDataURL('image/png');
-  } catch {
-    return { ok: false, reason: 'capture-failed', mime: 'image/png', filename: photoCaptureFilename(opts.kind) };
-  }
-  if (typeof dataUrl !== 'string' || dataUrl.indexOf('data:image/png') !== 0) {
-    return { ok: false, reason: 'not-png', mime: 'image/png', filename: photoCaptureFilename(opts.kind) };
-  }
-  return {
-    ok: true,
-    mime: 'image/png',
-    dataUrl,
-    filename: photoCaptureFilename(opts.kind || PHOTO_STORE_KIND),
-    kind: opts.kind || PHOTO_STORE_KIND,
-  };
-}
-
-// Async twin of capturePhotoPng for click paths: canvas.toBlob moves the PNG readback
-// + encode off the calling task (toDataURL pays both synchronously), then a FileReader
-// makes the same data URL stampSlotCard expects. Falls back to the sync capture where
-// toBlob/FileReader are unavailable (non-DOM test hosts).
-export function capturePhotoPngAsync(source, opts = {}) {
-  const kind = opts.kind || PHOTO_STORE_KIND;
-  if (!source || typeof source.toBlob !== 'function' || typeof FileReader !== 'function') {
-    return Promise.resolve(capturePhotoPng(source, opts));
-  }
-  const filename = photoCaptureFilename(kind);
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = (result) => { if (!settled) { settled = true; resolve(result); } };
-    try {
-      source.toBlob((blob) => {
-        if (!blob) {
-          done({ ok: false, reason: 'capture-failed', mime: 'image/png', filename });
-          return;
-        }
-        const reader = new FileReader();
-        reader.onload = () => {
-          const dataUrl = typeof reader.result === 'string' ? reader.result : null;
-          if (!dataUrl || dataUrl.indexOf('data:image/png') !== 0) {
-            done({ ok: false, reason: 'not-png', mime: 'image/png', filename });
-            return;
-          }
-          done({ ok: true, mime: 'image/png', dataUrl, filename, kind });
-        };
-        reader.onerror = () => done({ ok: false, reason: 'capture-failed', mime: 'image/png', filename });
-        try { reader.readAsDataURL(blob); }
-        catch { done({ ok: false, reason: 'capture-failed', mime: 'image/png', filename }); }
-      }, 'image/png');
-    } catch {
-      done({ ok: false, reason: 'capture-failed', mime: 'image/png', filename });
-    }
-  });
-}
-
-export function writePhotoCapture(capture, host = globalThis) {
-  if (!capture || capture.ok === false || !capture.dataUrl) {
-    return { ok: false, reason: (capture && capture.reason) || 'no-image' };
-  }
-  const electron = host && (host.sfDesktop || host.electronAPI || host.spaceface);
-  const writer = resolveStorePageWriter(host);
-  const store = typeof host.publishStoreStill === 'function'
-    ? host.publishStoreStill(capture)
-    : (writer ? publishStoreStill(capture, writer) : null);
-  if (electron && typeof electron.savePhoto === 'function') {
-    const result = electron.savePhoto({ filename: capture.filename, dataUrl: capture.dataUrl });
-    return { ok: true, via: 'electron', filename: capture.filename, result, storePage: store };
-  }
-  const doc = host && host.document;
-  if (doc && typeof doc.createElement === 'function') {
-    const a = doc.createElement('a');
-    a.href = capture.dataUrl;
-    a.download = capture.filename;
-    a.rel = 'noopener';
-    if (typeof a.click === 'function') a.click();
-    else if (doc.body && typeof doc.body.appendChild === 'function') {
-      doc.body.appendChild(a);
-      if (typeof a.click === 'function') a.click();
-      if (a.remove) a.remove();
-    }
-    return { ok: true, via: 'download', filename: capture.filename, storePage: store };
-  }
-  if (store && store.ok) return { ok: true, via: 'store-page', filename: capture.filename, storePage: store };
-  return { ok: false, reason: 'no-host', filename: capture.filename };
-}
-
-function resolvePhotoCanvas(ctx) {
-  const state = ctx && ctx.state;
-  const renderer = state && state.render && state.render.renderer;
-  if (renderer && renderer.domElement) return renderer.domElement;
-  const doc = globalThis.document;
-  if (doc && typeof doc.querySelector === 'function') {
-    return doc.querySelector('canvas');
-  }
-  return null;
-}
-
-function syncPhotoExposure(ctx, value) {
-  const state = ctx && ctx.state;
-  const photoState = state && state.render && state.render.photoMode;
-  if (!photoState || !photoState.active) return;
-  const next = Math.max(PHOTO_EXPOSURE_MIN, Math.min(PHOTO_EXPOSURE_MAX, Number(value)));
-  if (!Number.isFinite(next)) return;
-  photoState.exposure = next;
-  applyPhotoPresentation(state, photoState);
-  if (ctx.bus && typeof ctx.bus.emit === 'function') {
-    ctx.bus.emit('settings:changed', { section: 'video', key: 'exposure', source: 'photo' });
-  }
-}
-
-// FB-085 — the photo overlay owns the authored looks' SELECTION (the grades themselves live in
-// spaceRenderGraph.js PHOTO_FILTER_LOOKS): picking a look flips the filter flag on, and the
-// camera's per-frame sync hands the pair to the render graph. Exported for the focused pin.
-export function setPhotoLook(ctx, lookId) {
-  const state = ctx && ctx.state;
-  const photoState = state && state.render && state.render.photoMode;
-  if (!photoState || !photoState.active || typeof lookId !== 'string') return null;
-  photoState.filters = true;
-  photoState.filterLook = lookId;
-  return photoState.filterLook;
-}
-
-/** The Look control only exists when a live grade stage can honour it — the render
- *  graph route is opt-in; on the default bloom route the button would do nothing. */
-export function photoLookAvailable(state) {
-  const graph = state && state.render && state.render.renderGraph;
-  return !!(graph && typeof graph.setPhotoFilters === 'function');
-}
-
-/** Advance the photo look to the next authored one (the overlay's Look control). */
-export function cyclePhotoLook(ctx) {
-  const state = ctx && ctx.state;
-  const photoState = state && state.render && state.render.photoMode;
-  if (!photoState || !photoState.active) return null;
-  return setPhotoLook(ctx, cyclePhotoFilterLook(photoState.filterLook));
-}
-
-/** FB-085 — photo FOV reads/writes the one video.fov setting the chase camera already reads. */
-export function syncPhotoFov(ctx, value) {
-  const state = ctx && ctx.state;
-  if (!state || !state.settings) return null;
-  const next = Math.max(35, Math.min(90, Math.round(Number(value))));
-  if (!Number.isFinite(next)) return null;
-  if (!state.settings.video) state.settings.video = {};
-  state.settings.video.fov = next;
-  if (ctx.bus && typeof ctx.bus.emit === 'function') {
-    ctx.bus.emit('settings:changed', { section: 'video', key: 'fov', source: 'photo' });
-  }
-  return next;
-}
-
-export async function runPhotoCapture(ctx, host = globalThis) {
-  const state = ctx && ctx.state;
-  const render = ctx?.registry?.get?.('render');
-  const canvas = resolvePhotoCanvas(ctx);
-  // Pause retains the last composited picture, but WebGL may discard its drawing buffer after
-  // presentation. Submit the current prepared scene and begin readback in the same task.
-  if (!state?.render?.photoMode?.active || !canvas || !render
-    || render.state !== state || render.renderer !== state.render.renderer || render.renderer?.domElement !== canvas
-    || typeof render.drawPreparedFrame !== 'function') return { ok: false, reason: 'no-frame' };
-  try {
-    if (render.drawPreparedFrame() !== true) return { ok: false, reason: 'no-frame' };
-    const capture = await capturePhotoPngAsync(canvas, { kind: PHOTO_STORE_KIND });
-    return writePhotoCapture(capture, {
-      document: host.document, sfDesktop: host.sfDesktop, electronAPI: host.electronAPI,
-      spaceface: host.spaceface, writeStorePage: ctx.writeStorePage,
-      publishStoreStill: ctx.publishStoreStill, state,
-    });
-  } catch {
-    return { ok: false, reason: 'capture-failed' };
-  }
-}
-
-function bindPhotoKeys(photoState) {
-  return (ev) => {
-    if (!photo || !photoState) return;
-    const key = ev.key;
-    if (key === 'Escape') return; // owned by onKey
-    const down = ev.type === 'keydown';
-    const pressed = down ? 1 : 0;
-    if (key === 'w' || key === 'W' || key === 'ArrowUp') photoState.inputZ = down ? -pressed : (photoState.inputZ < 0 ? 0 : photoState.inputZ);
-    else if (key === 's' || key === 'S' || key === 'ArrowDown') photoState.inputZ = down ? pressed : (photoState.inputZ > 0 ? 0 : photoState.inputZ);
-    else if (key === 'a' || key === 'A' || key === 'ArrowLeft') photoState.inputX = down ? -pressed : (photoState.inputX < 0 ? 0 : photoState.inputX);
-    else if (key === 'd' || key === 'D' || key === 'ArrowRight') photoState.inputX = down ? pressed : (photoState.inputX > 0 ? 0 : photoState.inputX);
-    else if (down && (key === '+' || key === '=')) photoState.zoomInput = -1;
-    else if (down && (key === '-' || key === '_')) photoState.zoomInput = 1;
-    else if (down && (key === 'c' || key === 'C' || key === 'Enter')) {
-      ev.preventDefault();
-      runPhotoCapture(photo.ctx);
-    }
-  };
-}
-
-/** Enter photo mode: the pause root goes invisible, body.k-photo hides the HUD (kit.css), free
- *  camera + exposure + capture for store assets. The screen stack — and so the sim pause — is
- *  untouched. Filters stay off by default. */
-function enterPhoto(rootEl, ctx) {
-  if (photo) return;
-  // WS6: remember who opened Photo so exit returns focus to the very control they used.
-  photoOpener = document.activeElement || null;
-  const state = ctx && ctx.state;
-  const photoState = enterPhotoMode(state);
-  if (state && !state.bus && ctx.bus) state.bus = ctx.bus;
-  const host = rootEl.parentElement || document.body;
-  const hint = el('p', 'k-fine sf-photo-hint', photoHintText());
-  hint.setAttribute('role', 'status');
-  const bar = el('div', 'sf-photo-bar');
-  bar.setAttribute('role', 'dialog');
-  bar.setAttribute('aria-modal', 'true');
-  bar.setAttribute('aria-label', 'Photo mode controls');
-  // The scales ride the kit's .k-range instrument (bone hairline + tick thumb), the same slider
-  // the settings Scales use, with the same explicit slider ARIA (views/settingsControls.js).
-  const exposure = el('input', 'k-range');
-  exposure.type = 'range';
-  exposure.min = String(PHOTO_EXPOSURE_MIN);
-  exposure.max = String(PHOTO_EXPOSURE_MAX);
-  exposure.step = '0.05';
-  exposure.value = String(PHOTO_EXPOSURE_DEFAULT);
-  exposure.setAttribute('aria-label', 'Exposure');
-  exposure.setAttribute('role', 'slider');
-  exposure.setAttribute('aria-valuemin', String(PHOTO_EXPOSURE_MIN));
-  exposure.setAttribute('aria-valuemax', String(PHOTO_EXPOSURE_MAX));
-  const paintExposureAria = () => {
-    const v = Number(exposure.value);
-    exposure.setAttribute('aria-valuenow', String(v));
-    exposure.setAttribute('aria-valuetext', (Number.isFinite(v) ? v : PHOTO_EXPOSURE_DEFAULT).toFixed(2) + '×');
-  };
-  paintExposureAria();
-  exposure.addEventListener('input', () => {
-    paintExposureAria();
-    syncPhotoExposure(ctx, exposure.value);
-  });
-  // FB-085: the filter flag finally does something — the Look control cycles the three authored
-  // grades (the grade stage itself lives on the render graph; selection lives here). The graph
-  // route is opt-in: on the default bloom route no grade stage exists, so the control that can
-  // never change the picture stays off the bar instead of lying to the player.
-  const lookBtn = photoLookAvailable(state)
-    ? el('button', 'k-word k-word--fine fh-key fh-key--small', 'Look')
-    : null;
-  if (lookBtn) {
-    lookBtn.type = 'button';
-    lookBtn.setAttribute('aria-label', 'Cycle photo filter look');
-    lookBtn.addEventListener('click', () => {
-      const next = cyclePhotoLook(ctx);
-      if (next) lookBtn.textContent = `Look · ${next}`;
-    });
-  }
-  // Photo FOV rides the one video.fov setting the chase camera already reads (settings slider
-  // bounds 35–90); nothing new to persist — the settings route owns it.
-  const fov = el('input', 'k-range');
-  fov.type = 'range';
-  fov.min = '35';
-  fov.max = '90';
-  fov.step = '1';
-  const currentFov = state && state.settings && state.settings.video && Number(state.settings.video.fov);
-  fov.value = String(Number.isFinite(currentFov) ? Math.round(currentFov) : 50);
-  fov.setAttribute('aria-label', 'Photo field of view');
-  fov.setAttribute('role', 'slider');
-  fov.setAttribute('aria-valuemin', '35');
-  fov.setAttribute('aria-valuemax', '90');
-  const paintFovAria = () => {
-    fov.setAttribute('aria-valuenow', fov.value);
-    fov.setAttribute('aria-valuetext', fov.value + ' degrees');
-  };
-  paintFovAria();
-  fov.addEventListener('input', () => {
-    paintFovAria();
-    syncPhotoFov(ctx, fov.value);
-  });
-  const captureBtn = el('button', 'k-word k-word--fine fh-key fh-key--small', PHOTO_CAPTURE_LABEL);
-  captureBtn.type = 'button';
-  // The capture's result is a saved file off-page (a download or the desktop photo folder), and
-  // photo mode hides the receipt rails — so the key itself names the outcome, then reverts.
-  captureBtn.addEventListener('click', async () => {
-    if (captureBtn.disabled) return;
-    captureBtn.disabled = true;
-    const result = await runPhotoCapture(ctx);
-    captureBtn.disabled = false;
-    if (photoCaptureAckTimer) clearTimeout(photoCaptureAckTimer);
-    captureBtn.textContent = result && result.ok ? 'Captured' : 'No frame';
-    photoCaptureAckTimer = setTimeout(() => {
-      photoCaptureAckTimer = 0;
-      captureBtn.textContent = PHOTO_CAPTURE_LABEL;
-    }, PHOTO_ACK_MS);
-  });
-  const exposureControl = el('label', 'sf-photo-control');
-  exposureControl.appendChild(el('span', 'k-t-fine', 'Exposure'));
-  exposureControl.appendChild(exposure);
-  bar.appendChild(exposureControl);
-  if (lookBtn) bar.appendChild(lookBtn);
-  const fovControl = el('label', 'sf-photo-control');
-  fovControl.appendChild(el('span', 'k-t-fine', 'FOV'));
-  fovControl.appendChild(fov);
-  bar.appendChild(fovControl);
-  bar.appendChild(captureBtn);
-  const closeBtn = el('button', 'k-word k-word--fine fh-key fh-key--small', 'Close');
-  closeBtn.type = 'button';
-  closeBtn.setAttribute('aria-label', 'Close photo mode');
-  closeBtn.addEventListener('click', () => exitPhoto(rootEl, ctx));
-  bar.appendChild(closeBtn);
-  // The hint shares the deck's flow, so wrapped phone controls and 44px keys reserve their
-  // actual height instead of painting over an independently positioned bottom caption.
-  // Seat without a transform: kit settle animates transform back to none.
-  bar.style.position = 'absolute';
-  bar.style.left = 'var(--sf-safe-left, 0px)';
-  bar.style.right = 'var(--sf-safe-right, 0px)';
-  bar.style.width = 'fit-content';
-  bar.style.marginInline = 'auto';
-  bar.style.bottom = 'calc(var(--k-margin, 24px) + var(--sf-safe-bottom, 0px))';
-  bar.appendChild(hint);
-  host.appendChild(bar);
-  settle(hint, { from: 'bottom', state: 'photo-hint' });
-  settle(bar, { from: 'bottom', delay: 60, state: 'photo-bar' });
-  const onKey = (ev) => {
-    if (trapOverlayTab(bar, ev)) { ev.stopImmediatePropagation(); return; }
-    if (ev.key !== 'Escape') return;
-    ev.preventDefault();
-    ev.stopImmediatePropagation();
-    exitPhoto(rootEl, ctx);
-  };
-  const onMove = bindPhotoKeys(photoState);
-  const onWheel = (ev) => {
-    if (!photoState) return;
-    photoState.zoomInput = ev.deltaY > 0 ? 1 : -1;
-  };
-  // Capture phase on window: runs ahead of uiInput's document-level handler, which would otherwise
-  // pop the pause screen (and unpause the sim) on the same Esc.
-  window.addEventListener('keydown', onKey, true);
-  window.addEventListener('keydown', onMove, true);
-  window.addEventListener('keyup', onMove, true);
-  window.addEventListener('wheel', onWheel, { passive: true });
-  const fade = setTimeout(() => { if (photo && photo.hint === hint) hint.classList.add('k-out'); }, PHOTO_HINT_MS);
-  document.body.classList.add('k-photo');
-  rootEl.style.visibility = 'hidden';
-  rootEl.setAttribute('aria-hidden', 'true');
-  focusFirstControl(bar, captureBtn);
-  photo = { hint, bar, onKey, onMove, onWheel, fade, rootEl, ctx, exposure };
-  cue('open');
-}
-
-function exitPhoto(rootEl, ctx) {
-  if (!photo) return;
-  clearTimeout(photo.fade);
-  if (photoCaptureAckTimer) { clearTimeout(photoCaptureAckTimer); photoCaptureAckTimer = 0; }
-  window.removeEventListener('keydown', photo.onKey, true);
-  if (photo.onMove) {
-    window.removeEventListener('keydown', photo.onMove, true);
-    window.removeEventListener('keyup', photo.onMove, true);
-  }
-  if (photo.onWheel) window.removeEventListener('wheel', photo.onWheel);
-  if (photo.hint && photo.hint.parentNode) photo.hint.parentNode.removeChild(photo.hint);
-  if (photo.bar && photo.bar.parentNode) photo.bar.parentNode.removeChild(photo.bar);
-  document.body.classList.remove('k-photo');
-  const root = photo.rootEl || rootEl;
-  root.style.removeProperty('visibility');
-  root.removeAttribute('aria-hidden');
-  exitPhotoMode(ctx && ctx.state);
-  photo = null;
-  cue('close');
-  // WS6: focus returns to the control that opened Photo when it still lives, else the resume key.
-  const restoreTo = (photoOpener && photoOpener.isConnected) ? photoOpener : (els && els.bResume);
-  photoOpener = null;
-  if (restoreTo) try { restoreTo.focus(); } catch (e) {}
-  renderFlightBrief(ctx);
 }
 
 export const pauseScreen = {
@@ -1243,13 +731,6 @@ export const pauseScreen = {
     // Achievements (PQ-033.03): the local ledger — the same screen the title's fine line opens.
     if (!inRun) mk(ACHIEVEMENTS_LABEL, () => nav(ctx, 'pushScreen', 'achievements'), { group: 'Reference', bank: true, icon: 'ready' });
     mk('Records Wall', () => nav(ctx, 'pushScreen', 'statistics'), { group: inRun ? 'Run' : 'Reference', bank: true, icon: 'info' });
-    // Photo, Replay and Clips stay callable for their own screens, and off this sheet until a
-    // player can run them from the pad with an honest empty state.
-    if (PAUSE_MEDIA_ON_SHEET) {
-      mk(PHOTO_LABEL, () => enterPhoto(rootEl, ctx), { group: inRun ? 'Run' : 'Media', bank: true, icon: 'scan' });
-      if (!inRun) mk(REPLAY_LABEL, () => { forceCloseClips(); openReplay(rootEl, ctx); }, { group: 'Media', bank: true, icon: 'clock' });
-      if (!inRun) mk(CLIPS_LABEL, () => { forceCloseReplay(); openClips(rootEl, ctx); }, { group: 'Media', bank: true, icon: 'record' });
-    }
     // Ending Archive (B7): once the story owner has filed the written ending
     // (state.story.writtenFinale — the same record its ui:endingArchiveOpen handler serves), the
     // manuscript re-opens on demand. The codex deep-links to its Archive tab and the story owner
@@ -1415,7 +896,6 @@ export const pauseScreen = {
       keysLine.appendChild(el('span', 'dp-etch sf-pause-key-verb', verb));
     };
     keyHint('Esc', 'Resume');
-    if (PAUSE_MEDIA_ON_SHEET) keyHint('P', 'Photo');
     if (!inRun) {
       keyHint('F5', 'Quick Save');
       keyHint('F9', 'Quick Load');
@@ -1447,7 +927,7 @@ export const pauseScreen = {
     for (const b of pauseVerbButtons(rootEl)) b.tabIndex = 0;
     stage.addEventListener('focusin', () => { for (const b of pauseVerbButtons(rootEl)) b.tabIndex = 0; });
     if (pauseTabLadder) pauseTabLadder.dispose();
-    pauseTabLadder = bindFocusLadder(rootEl, { stops: pauseTabStops, enabled: () => !photo });
+    pauseTabLadder = bindFocusLadder(rootEl, { stops: pauseTabStops });
     const bResume = list.querySelector(`[data-action="${resumeAction}"]`);
     els = { bResume, title, stage, briefObjective, briefNext, briefSave, versionText, seedText };
     briefLast.objective = undefined;
@@ -1521,20 +1001,6 @@ export const pauseScreen = {
     // The world behind the pause is the live flight picture, not a mount of its own: the frame is
     // ready as soon as the words are (KIT_SPEC §11.7 capture contract).
     if (els && els.title && els.title.parentElement) els.title.parentElement.dataset.kReady = '1';
-    // FB-085: P (BINDINGS.photo) opens photo mode over this screen — capture phase, ahead of the
-    // uiInput route that would read the same press as "open pause" again. The photo overlay's own
-    // Esc route returns here. Photo mode owns the keys while it is up, so a live session ignores it.
-    if (PAUSE_MEDIA_ON_SHEET && !pausePhotoKeyHandler && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-      pausePhotoKeyHandler = (ev) => {
-        if (photo || ev.repeat || !isPhotoBindingKey(ev)) return;
-        if (isTextEntryTarget(ev.target)) return;
-        ev.preventDefault();
-        if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-        else if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
-        if (pauseRootEl) enterPhoto(pauseRootEl, ctx);
-      };
-      window.addEventListener('keydown', pausePhotoKeyHandler, true);
-    }
     this._loadVersion();
     cue('open');
   },
@@ -1547,16 +1013,6 @@ export const pauseScreen = {
 
   onHide(ctx) {
     pauseFocusToken += 1; // a focus queued for the next frame no longer applies
-    // Leaving the stack while in photo mode (a bus-driven exit) must not strand body.k-photo.
-    if (photo) exitPhoto(photo.rootEl, ctx);
-    // FB-085: the P route is live only while this screen is top.
-    if (pausePhotoKeyHandler) {
-      window.removeEventListener('keydown', pausePhotoKeyHandler, true);
-      pausePhotoKeyHandler = null;
-    }
-    // Replay/Clips are sibling overlays, not stacked screens — they must close with pause.
-    forceCloseReplay();
-    forceCloseClips();
     cue('close');
   },
   refresh(ctx) { renderFlightBrief(ctx); syncPauseRunSeed(ctx); },

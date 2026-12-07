@@ -394,18 +394,6 @@ const RAW_SURFACES = Object.freeze([
     owner: 'PQ-181',
     ownerLeaf: 'meta-shell',
   }),
-  surface({
-    id: 'photo-mode',
-    title: 'Photo mode',
-    archetype: 'META-SHELL',
-    ownerFile: 'src/ui/screens/pause.js',
-    // Not a stack screen: the pause sheet's "Photo" word (pause.js `enterPhoto`) hides the sheet
-    // and the HUD (body.k-photo) and mounts the exposure/look/FOV bar over the live picture.
-    root: ['.sf-photo-bar'],
-    entry: nested('pause', '[data-screen="pause"] [data-action]', 'Photo', 'pause → Photo'),
-    owner: 'PQ-181',
-    ownerLeaf: 'meta-shell',
-  }),
 
   // ---------------------------------------------------------------- the station
   surface({

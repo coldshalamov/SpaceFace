@@ -1,8 +1,7 @@
 // Package 5 — Everyday Steam-Ready Polish (W4 steam-readiness pass, 2026-11-20):
 //   1. the shared overlay focus trap contract, proved on a real DOM double;
-//   2. Photo mode / Replay / Clips wiring the trap, first-focus and dialog ARIA;
-//   3. quiet boot — no motion-preference modal, first boot lands on mainMenu;
-//   4. the bank-stream weapon voice and the polished core-loop hero recipes.
+//   2. quiet boot — no motion-preference modal, first boot lands on mainMenu;
+//   3. the bank-stream weapon voice and the polished core-loop hero recipes.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -100,26 +99,6 @@ test('focus trap: forward wrap, reverse wrap, mid-list passthrough, non-Tab igno
 test('FOCUSABLE_SELECTOR matches the shipped contract', () => {
   assert.equal(FOCUSABLE_SELECTOR,
     'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])');
-});
-
-test('photo mode, replay and clips wire the trap, first focus and dialog ARIA', () => {
-  const pause = readFileSync(new URL('../src/ui/screens/pause.js', import.meta.url), 'utf8');
-  assert.match(pause, /import \{ focusFirstControl, trapOverlayTab \} from '\.\.\/overlayFocusTrap\.js'/, 'pause imports the trap');
-  assert.match(pause, /trapOverlayTab\(bar, ev\)/, 'photo bar traps Tab');
-  assert.match(pause, /focusFirstControl\(bar, captureBtn\)/, 'photo focus lands on Capture');
-  assert.match(pause, /bar\.setAttribute\('role', 'dialog'\)/, 'photo bar is a dialog');
-  assert.match(pause, /bar\.setAttribute\('aria-modal', 'true'\)/, 'photo bar is modal');
-  assert.match(pause, /bar\.setAttribute\('aria-label', 'Photo mode controls'\)/, 'photo bar labelled');
-
-  const replay = readFileSync(new URL('../src/ui/screens/replay.js', import.meta.url), 'utf8');
-  assert.match(replay, /import \{ focusFirstControl, trapOverlayTab \} from '\.\.\/overlayFocusTrap\.js'/, 'replay imports the trap');
-  assert.match(replay, /trapOverlayTab\(container, ev\)/, 'replay traps Tab');
-  assert.match(replay, /focusFirstControl\(this\._view\.container\)/, 'replay onShow focuses first control');
-
-  const clips = readFileSync(new URL('../src/ui/screens/clips.js', import.meta.url), 'utf8');
-  assert.match(clips, /import \{ focusFirstControl, trapOverlayTab \} from '\.\.\/overlayFocusTrap\.js'/, 'clips imports the trap');
-  assert.match(clips, /trapOverlayTab\(container, ev\)/, 'clips traps Tab');
-  assert.match(clips, /focusFirstControl\(this\._view\.container\)/, 'clips onShow focuses first control');
 });
 
 test('quiet boot: no motion-preference modal even when the OS asks for reduced motion', () => {

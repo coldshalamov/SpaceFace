@@ -29,9 +29,9 @@
     "minManifestSurfaces": 30
   },
   "totals": {
-    "total": 40,
+    "total": 39,
     "green": 0,
-    "red": 40,
+    "red": 39,
     "measuredSurfaces": 31,
     "openedOnPublicRoute": 19,
     "failingCells": 754
@@ -658,37 +658,6 @@
       }
     },
     "statistics": {
-      "owner": "PQ-181",
-      "ownerFile": null,
-      "status": "red",
-      "measured": false,
-      "openedOnPublicRoute": false,
-      "cells": {
-        "reachable": "red",
-        "type-floor": "unproven",
-        "tabular-numerals": "unproven",
-        "dom-budget": "unproven",
-        "safe-frame": "unproven",
-        "pseudo-loc": "unproven",
-        "reference-frames": "red",
-        "type-roles": "unproven",
-        "colour-on-state": "unproven",
-        "motion-contract": "unproven",
-        "reduce-motion": "unproven",
-        "forced-colors": "unproven",
-        "layout-skeleton": "unproven",
-        "disclosure-tiers": "unproven",
-        "load-bearing-names": "unproven",
-        "data-states": "unproven",
-        "screen-memory": "unproven",
-        "keyboard": "unproven",
-        "gamepad": "unproven",
-        "contrast": "unproven",
-        "entity-links": "unproven",
-        "ui-frame-ms": "unmeasured"
-      }
-    },
-    "photo-mode": {
       "owner": "PQ-181",
       "ownerFile": null,
       "status": "red",

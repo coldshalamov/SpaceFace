@@ -1,6 +1,6 @@
 // FB-085 — photo mode's filter flag does something: a final grade pass with three authored
 // looks (src/render/post/spaceRenderGraph.js PHOTO_FILTER_LOOKS, staged by camera.js's per-frame
-// syncPhotoFilterStage, selected from the pause photo overlay).
+// syncPhotoFilterStage, selected by the photo-mode surface).
 //
 // Pins: filters OFF — the default — adds zero passes and zero targets (the graph is bit-identical
 // to before the stage existed); each authored look changes the composite deterministically for a
@@ -23,12 +23,6 @@ import {
   cyclePhotoFilterLook,
   syncPhotoFilterStage,
 } from '../src/render/camera.js';
-import {
-  cyclePhotoLook,
-  photoLookAvailable,
-  setPhotoLook,
-  syncPhotoFov,
-} from '../src/ui/screens/pause.js';
 
 function stubRenderer() {
   let target = null;
@@ -181,45 +175,15 @@ test('the camera hands the photo-mode filter truth to the graph every frame it i
   assert.equal(calls.length, 2);
 });
 
-test('the photo overlay picks and cycles looks, and photo FOV rides the one video.fov setting', () => {
-  const emitted = [];
-  const state = { render: {}, settings: { video: { fov: 50 } } };
-  state.render.photoMode = createPhotoModeState(state);
-  const ctx = { state, bus: { emit: (id, payload) => emitted.push([id, payload]) } };
-
-  // Nothing to pick when photo mode is not live.
-  state.render.photoMode.active = false;
-  assert.equal(setPhotoLook(ctx, 'warm'), null);
-  assert.equal(cyclePhotoLook(ctx), null);
-
-  state.render.photoMode.active = true;
-  assert.equal(setPhotoLook(ctx, 'warm'), 'warm');
-  assert.equal(state.render.photoMode.filters, true, 'picking a look turns the filter flag on');
-  assert.equal(cyclePhotoLook(ctx), 'mono');
-  assert.equal(state.render.photoMode.filterLook, 'mono');
-  assert.equal(cyclePhotoLook(ctx), PHOTO_FILTER_LOOK_DEFAULT);
-
-  // Photo FOV clamps to the settings slider's band and announces itself.
-  assert.equal(syncPhotoFov(ctx, 200), 90);
-  assert.equal(state.settings.video.fov, 90);
-  assert.equal(syncPhotoFov(ctx, 10), 35);
-  assert.equal(syncPhotoFov(ctx, 'not-a-number'), null);
-  assert.ok(emitted.every(([id]) => id === 'settings:changed'));
-  assert.ok(emitted.length >= 2);
-});
-
-test('RC-39 the Look control is absent on the default bloom route', () => {
-  // Default route: no render graph published → no grade stage → no Look control.
-  assert.equal(photoLookAvailable({ render: { renderGraph: null, photoMode: { active: true } } }), false);
-  assert.equal(photoLookAvailable({ render: {} }), false);
-  assert.equal(photoLookAvailable({}), false);
-  // A graph without the stage cannot honour the control either.
-  assert.equal(photoLookAvailable({ render: { renderGraph: {} } }), false);
-  // The live graph route publishes setPhotoFilters → the control exists and works.
+test('RC-39 the camera sync drives the real graph: off without a look, one pass with one', () => {
   const graph = buildGraph();
-  assert.equal(typeof graph.setPhotoFilters, 'function');
-  const state = { render: { renderGraph: graph, photoMode: createPhotoModeState({}) } };
-  assert.equal(photoLookAvailable(state), true);
-  const ctx = { state };
-  assert.equal(cyclePhotoLook(ctx), PHOTO_FILTER_LOOK_ORDER[1]);
+  // Filters off (default): the sync publishes an idempotent off — the stage never comes up.
+  syncPhotoFilterStage({ render: { renderGraph: graph, photoMode: createPhotoModeState({}) } });
+  assert.equal(graph.diagnostics().passFamilies.photoGrade, 0);
+  assert.equal(graph.diagnostics().photoFilterLook, null);
+  // Filters on with an authored look: one pass, that look, through the camera seam.
+  syncPhotoFilterStage({ render: { renderGraph: graph, photoMode: createPhotoModeState({}, { filters: true, filterLook: 'warm' }) } });
+  assert.equal(graph.diagnostics().passFamilies.photoGrade, 1);
+  assert.equal(graph.diagnostics().photoFilterLook, 'warm');
+  graph.dispose();
 });

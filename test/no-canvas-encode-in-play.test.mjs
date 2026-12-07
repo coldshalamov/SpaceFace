@@ -18,8 +18,6 @@ const ALLOW = new Map([
   ['src/render/canvasTextureStore.js', 'the texture-store drain: one queued texture per UI frame at times the player cannot feel'],
   // Save: one 160×90 JPEG per Save click (~1 ms), the small-canvas capture.
   ['src/save/slotStill.js', 'slot stills: one 160×90 JPEG per Save click, drawn and encoded in the click task'],
-  // Photo Mode: the player pressed the capture button — a deliberate click-time capture.
-  ['src/ui/screens/pause.js', 'Photo Mode export: encodes on the capture button the player pressed'],
   // Voyage log: encodes only when the player attaches a picture to an entry.
   ['src/ui/logbookMedia.js', 'logbook media: encodes when the player attaches a picture to a log entry'],
   // The flight-clip machinery: encoders run off the main thread or on an explicit export click.

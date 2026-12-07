@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { createChaseCamera } from '../src/render/camera.js';
 import { render } from '../src/render/renderer.js';
-import { enterPhotoMode } from '../src/ui/screens/pause.js';
+import { enterPhotoForTest } from './helpers/photoPresentation.mjs';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
@@ -34,7 +34,7 @@ function chaseState() {
   };
 }
 
-test('Pause → Photo pans through the real renderer prepareFrame while the world stays frozen', () => {
+test('Photo presentation pans through the real renderer prepareFrame while the world stays frozen', () => {
   // Run as a packaged release does: the presented-pose-age recorder (src/render/poseAgeRecorder.js:96-97)
   // is dev-only measurement and starts a 20 ms setInterval that would keep this process alive forever.
   const hadDevFlag = Object.hasOwn(globalThis, '__SPACEFACE_DEV__');
@@ -54,7 +54,7 @@ test('Pause → Photo pans through the real renderer prepareFrame while the worl
   };
   const camera = createChaseCamera(state, { innerWidth: 1600, innerHeight: 900 });
   camera.snapToPlayer();
-  const photo = enterPhotoMode(state);
+  const photo = enterPhotoForTest(state);
   photo.inputX = 1;
   // The real prepareFrame. Only the heavy scene-sync lanes that need a GPU scene are stubbed.
   const owner = Object.assign(Object.create(render), {

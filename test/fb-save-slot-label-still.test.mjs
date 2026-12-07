@@ -130,6 +130,4 @@ test('the Save screen calls the small capture and no longer imports the full-can
   const saveLoad = readFileSync(fileURLToPath(new URL('../src/ui/screens/saveLoad.js', import.meta.url)), 'utf8');
   assert.match(saveLoad, /captureSlotStill\(canvas\)/, 'the Save click captures through captureSlotStill');
   assert.doesNotMatch(saveLoad, /capturePhotoPngAsync/, 'the full-canvas PNG capture left the Save screen');
-  const pause = readFileSync(fileURLToPath(new URL('../src/ui/screens/pause.js', import.meta.url)), 'utf8');
-  assert.match(pause, /capturePhotoPngAsync/, 'Photo Mode keeps its capture (pause.js)');
 });
