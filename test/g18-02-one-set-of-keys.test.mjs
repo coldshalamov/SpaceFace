@@ -339,12 +339,12 @@ test('G18-02: Settings lists the wheel and every wheel slice as rebindable', () 
   assert.ok(REBINDABLE.includes('contextWheel'));
   assert.ok(GAMEPAD_REBINDABLE.includes('contextWheel'));
   for (const action of ['brake', 'reelIn', 'reelOut', 'strafeLeft', 'strafeRight',
-    'bulletTime', 'gyreSnare', 'cloak', 'countermeasure', 'scanPulse', 'cycleBomb',
+    'gyreSnare', 'cloak', 'countermeasure', 'scanPulse', 'cycleBomb',
     'travelBurn', 'cruise', 'jettisonLot', 'deployBeacon', 'deployShieldPylon',
     'siteBeam', 'autoFire']) {
     assert.ok(REBINDABLE.includes(action), `keyboard rebind row: ${action}`);
   }
-  for (const action of ['brake', 'mine', 'travelBurn', 'bulletTime', 'gyreSnare']) {
+  for (const action of ['brake', 'mine', 'travelBurn', 'gyreSnare']) {
     assert.ok(GAMEPAD_REBINDABLE.includes(action), `pad rebind row: ${action}`);
   }
 });

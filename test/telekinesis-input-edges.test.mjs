@@ -163,3 +163,82 @@ test('two boxes, a direction drag and a release between two slow ticks arrive in
     assert.deepEqual(tick(host, state), [], 'delivered once');
   } finally { host.destroy(); }
 });
+
+function padHost(state, pressed = {}) {
+  const host = makeHost(state);
+  const actions = {};
+  const names = ['telekinesis', 'fire', 'boost', 'brake', 'mine', 'countermeasure', 'massline', 'cargo'];
+  for (const n of names) actions[n] = { held: false, pressed: false, released: false, value: 0 };
+  host.gamepad = {
+    axes: { leftX: 0, leftY: 0, rightX: 0, rightY: 0, l2: 0, r2: 0 },
+    actions,
+    isConnected() { return true; },
+    tick() {},
+  };
+  return host;
+}
+const press = (host, name) => { host.gamepad.actions[name] = { held: true, pressed: true, released: false, value: 1 }; };
+const hold = (host, name) => { host.gamepad.actions[name] = { held: true, pressed: false, released: false, value: 1 }; };
+const lift = (host, name) => { host.gamepad.actions[name] = { held: false, pressed: false, released: true, value: 0 }; };
+
+test('pad: one press opens a single 160 WU box at the reticle, RT throws along the aim, a second press cancels', () => {
+  const state = makeState();
+  const host = padHost(state);
+  try {
+    cursor(host, 300, 0);
+    host.update(1 / 60, state);
+    press(host, 'telekinesis');
+    host.update(1 / 60, state);
+    const ed = state.input.telekinesisEdges.map((e) => ({ ...e }));
+    assert.deepEqual(ed.map((e) => [e.kind, e.pressed]), [['right', true], ['right', false]]);
+    const w = Math.abs(ed[1].x - ed[0].x), h = Math.abs(ed[1].z - ed[0].z);
+    assert.ok(Math.abs(w - 160) < 1e-6 && Math.abs(h - 160) < 1e-6, 'the reference 160 WU square');
+    assert.deepEqual([(ed[0].x + ed[1].x) / 2, (ed[0].z + ed[1].z) / 2], [state.input.aimWorld.x, state.input.aimWorld.z], 'centred on the reticle');
+
+    state.player.telekinesis = { phase: 'aim' };
+    lift(host, 'telekinesis');
+    press(host, 'fire');
+    host.update(1 / 60, state);
+    assert.deepEqual(state.input.telekinesisEdges.map((e) => [e.kind, e.pressed]), [['left', true]]);
+    assert.equal(state.input.fire, false, 'RT does not shoot while aiming');
+    hold(host, 'fire');
+    host.update(1 / 60, state);
+    lift(host, 'fire');
+    host.update(1 / 60, state);
+    const rel = state.input.telekinesisEdges[0];
+    assert.deepEqual([rel.kind, rel.pressed], ['left', false]);
+    assert.ok(Math.hypot(rel.x, rel.z) > 100, 'a point well past the tap edge, along the aim');
+
+    press(host, 'telekinesis');
+    host.update(1 / 60, state);
+    assert.deepEqual(state.input.telekinesisEdges.map((e) => e.kind), ['cancel']);
+  } finally { host.destroy(); }
+});
+
+test('pad: a held RT when the cast opens does not throw until pressed fresh', () => {
+  const state = makeState();
+  const host = padHost(state);
+  try {
+    state.input.aimWorld = { x: 300, z: 0 };
+    state.player.telekinesis = { phase: 'aim' };
+    press(host, 'fire');
+    host.update(1 / 60, state);
+    hold(host, 'fire');
+    state.player.telekinesis = { phase: 'idle' };
+    host.update(1 / 60, state);
+    state.player.telekinesis = { phase: 'aim' };
+    host.update(1 / 60, state);
+    assert.deepEqual(state.input.telekinesisEdges, []);
+  } finally { host.destroy(); }
+});
+
+test('pad telekinesis does nothing when the pilot does not own it', () => {
+  const state = makeState({ owned: false });
+  const host = padHost(state);
+  try {
+    state.input.aimWorld = { x: 300, z: 0 };
+    press(host, 'telekinesis');
+    host.update(1 / 60, state);
+    assert.deepEqual(state.input.telekinesisEdges, []);
+  } finally { host.destroy(); }
+});

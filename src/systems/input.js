@@ -7,7 +7,11 @@ import {
   resolveActionCodes, resolveActionLabel, formatBindingCode, MOUSE_ACTION_LABELS, DEFAULTS,
 } from '../data/inputBindingLabels.js';
 import { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
-import { telekinesisOwned } from '../data/telekinesis.js';
+import { telekinesisOwned, TELEKINESIS_REFERENCE_AREA_WU2 } from '../data/telekinesis.js';
+
+const TELEKINESIS_REFERENCE_EDGE_WU = Math.sqrt(TELEKINESIS_REFERENCE_AREA_WU2);
+// Pad and touch throw by a point this far along the aim: any drag past the tap edge reads as a direction.
+const TELEKINESIS_DEVICE_THROW_WU = 120;
 // The DOM/input capture seam lives in the core leaf so the presenting realm (simLaneMain's
 // title-thread capture, the HUD's line reads) never evaluates the input system. The reducer
 // below consumes the same leaf, so the lane wire contract and the live tick share one owner;
@@ -495,7 +499,7 @@ function resetHoldToggleLatches(latches, edges) {
 const KEY_EDGE_CAP = 64;
 // Touch snapshots can include a whole tap between fixed steps. Preserve discrete action presses
 // in the same bounded queue as keyboard edges; their final held levels alone cannot carry a tap.
-const SAMPLED_TOUCH_PRESS_ACTIONS = new Set([...POWER_VERBS, 'fire', 'deployShieldPylon', 'scanPulse']);
+const SAMPLED_TOUCH_PRESS_ACTIONS = new Set([...POWER_VERBS, 'fire', 'deployShieldPylon', 'scanPulse', 'telekinesis']);
 
 function flightEdgeQueue(host) {
   return host._keyEdgeQueue || (host._keyEdgeQueue = []);
@@ -1707,6 +1711,47 @@ export const input = {
       && gp.actions[action] && gp.actions[action].held);
   },
 
+  /**
+   * Pad (LB+X) and touch (the Telekinesis key): one press opens a single 160 WU box at the aim
+   * reticle, the fire button (RT / the touch fire key) throws along the aim, a second press cancels.
+   * They publish the same ordered edges as the mouse, so the telekinesis system has one input path.
+   */
+  _deviceTelekinesis(state, gp, tp, p, inp, gpFire, tpFire) {
+    const edges = inp.telekinesisEdges || (inp.telekinesisEdges = []);
+    const fireHeld = gpFire || tpFire;
+    const firePressed = fireHeld && !this._tkDevFirePrev;
+    this._tkDevFirePrev = fireHeld;
+    if (!telekinesisOwned(state) || !p || !p.pos) { this._tkDevLeft = false; return; }
+    const aiming = telekinesisPhase(this) === 'aim';
+    const padPress = this._padEdge(gp, 'telekinesis');
+    const touchPress = takeSampledPress(this, state, 'telekinesis')
+      || !!(tp && tp.isConnected() && tp.actions.telekinesis && tp.actions.telekinesis.pressed);
+    const aim = inp.aimWorld;
+    if (padPress || touchPress) {
+      if (aiming) {
+        edges.push({ kind: 'cancel', pressed: true, x: 0, z: 0 });
+        this._tkDevLeft = false;
+      } else if (aim && Number.isFinite(aim.x) && Number.isFinite(aim.z)) {
+        const h = TELEKINESIS_REFERENCE_EDGE_WU / 2;
+        edges.push({ kind: 'right', pressed: true, x: aim.x - h, z: aim.z - h });
+        edges.push({ kind: 'right', pressed: false, x: aim.x + h, z: aim.z + h });
+      }
+      return;
+    }
+    if (aiming && firePressed && !this._tkDevLeft) {
+      this._tkDevLeft = true;
+      edges.push({ kind: 'left', pressed: true, x: p.pos.x, z: p.pos.z });
+    } else if (this._tkDevLeft && !fireHeld) {
+      this._tkDevLeft = false;
+      let dx = aim ? aim.x - p.pos.x : 0;
+      let dz = aim ? aim.z - p.pos.z : 0;
+      let len = Math.hypot(dx, dz);
+      if (!(len > 1e-6)) { dx = Math.cos(p.rot || 0); dz = Math.sin(p.rot || 0); len = 1; }
+      edges.push({ kind: 'left', pressed: false,
+        x: p.pos.x + (dx / len) * TELEKINESIS_DEVICE_THROW_WU, z: p.pos.z + (dz / len) * TELEKINESIS_DEVICE_THROW_WU });
+    }
+  },
+
   _updateCountermeasureHold(held, inp) {
     const active = !!held;
     if (active) {
@@ -2181,7 +2226,11 @@ export const input = {
       const fwd = p.vel.x * Math.cos(p.rot || 0) + p.vel.z * Math.sin(p.rot || 0);
       if (fwd > S_BRAKE_MIN_FORWARD_SPEED) { inp.brake = true; inp.moveZ = 0; }
     }
-    inp.fire = kbdFire || gpFire || tpFire;
+    // Pad and touch reach telekinesis through the same edges the mouse makes; while a cast is open
+    // the fire button throws instead of shooting.
+    this._deviceTelekinesis(state, gp, tp, p, inp, !!gpFire, !!tpFire);
+    const tkDeviceAiming = telekinesisPhase(this) === 'aim';
+    inp.fire = kbdFire || (!tkDeviceAiming && (gpFire || tpFire));
     // Explicit device input interrupts the drawn route without switching off gun targeting.
     // Do not infer this from the auto pilot's axes one system later: those include reverse
     // components while turning and used to silently press the player's brake.

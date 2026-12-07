@@ -129,6 +129,9 @@ export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
   // The LB shift layer's spare combat seats — verbs a fight still wants a press for.
   countermeasure: Object.freeze(['l1+accept']), // LB+A pops the flare
   scanPulse: Object.freeze(['l1+cancel']),      // LB+B pings the scanner
+  // Telekinesis (right mouse on the keyboard): LB+X opens a single 160 WU box at the reticle in slow
+  // time; RT then throws along the aim; LB+X again cancels.
+  telekinesis: Object.freeze(['l1+action']),
   // The mining beam has a real key on the keyboard (G) — it gets a real held seat here too,
   // not a wheel slice; hold D-pad left to run the beam.
   mine: Object.freeze(['dLeft']),
@@ -375,6 +378,7 @@ const PAD_ACTION_CONTEXT = Object.freeze({
   // FB-003 chord-layer verbs are all flight-only: a modal owns the stick and the bumpers, so no
   // chord may reach through a screen.
   scanPulse: 'flight',
+  telekinesis: 'flight',
   pin: 'flight',
   pull: 'flight',
   rig: 'flight',

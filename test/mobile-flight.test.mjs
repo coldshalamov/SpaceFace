@@ -168,10 +168,10 @@ test('the Boost key latches without a stick and cancels on a lost contact',()=>{
  assert.equal(tick(m).flight.boost,true,'the latch and the stick coexist');
  m.reset();assert.equal(tick(m).flight.boost,false,'a cleared deck puts the burn out');
 });
-test('mobile time toggle clears on modal and cannot fire when resumed',()=>{
- const f=fixture();f.touch.mobile.activate({id:'bulletTime',kind:'toggle'});f.touch.tick(1/60,f.state,f.host);
- assert.equal(f.host._held(f.state,'bulletTime'),true);f.state.ui.screenStack=['pause'];f.touch.tick(1/60,f.state,f.host);
- assert.equal(f.host._held(f.state,'bulletTime'),false);f.state.ui.screenStack=[];f.touch.tick(1/60,f.state,f.host);assert.equal(f.host._held(f.state,'bulletTime'),false);
+test('mobile gyre toggle clears on modal and cannot fire when resumed',()=>{
+ const f=fixture();f.touch.mobile.activate({id:'gyreSnare',kind:'toggle'});f.touch.tick(1/60,f.state,f.host);
+ assert.equal(f.host._held(f.state,'gyreSnare'),true);f.state.ui.screenStack=['pause'];f.touch.tick(1/60,f.state,f.host);
+ assert.equal(f.host._held(f.state,'gyreSnare'),false);f.state.ui.screenStack=[];f.touch.tick(1/60,f.state,f.host);assert.equal(f.host._held(f.state,'gyreSnare'),false);
 });
 test('cancelling tether resets grammar, leaving the gun contact alive',()=>{
  const f=fixture();begin(f.model,'tether');begin(f.model,'fire',2);f.touch.tick(1/60,f.state,f.host);

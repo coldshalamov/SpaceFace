@@ -19,7 +19,7 @@ const VIRTUAL_ACTIONS = new Set([
   ...ALL_POWERS.filter((p) => p.kind !== 'ui').map((p) => p.id),
 ]);
 
-const HOLD_VERBS = ['boost', 'brake', 'bulletTime', 'massline', 'reelIn', 'reelOut', 'gyreSnare'];
+const HOLD_VERBS = ['boost', 'brake', 'massline', 'reelIn', 'reelOut', 'gyreSnare'];
 
 function clearAxes(touch) {
   touch.axes.leftX = 0; touch.axes.leftY = 0;
@@ -100,7 +100,7 @@ export function createLaneTouchReducer() {
     // the same reset the bridge performs on its main-lane host.
     const actions = frame.actions || {};
     const holdsNow = {
-      boost: !!actions.boost, brake: !!actions.brake, bulletTime: !!actions.bulletTime,
+      boost: !!actions.boost, brake: !!actions.brake,
       massline: !!actions.tether || !!actions.massline,
       reelIn: !!actions.reelIn, reelOut: !!actions.reelOut, gyreSnare: !!actions.gyreSnare,
     };

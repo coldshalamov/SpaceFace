@@ -25,7 +25,7 @@ export const POWER_PAGES = Object.freeze([
     power('scanPulse', 'SCAN', 'scan', 'Pulse the scanner.'),
     power('cruise', 'CRUISE', 'cruise', 'Toggle cruise.'),
     power('travelBurn', 'TRAVEL', 'boost', 'Toggle the travel-drive latch.'),
-    power('bulletTime', 'SLOW TIME', 'time', 'Toggle the mobile time-dilation hold; the meter still applies.', 'toggle'),
+    power('telekinesis', 'TELEKINESIS', 'time', 'Slow time and open a box at your reticle; press FIRE to throw everything in it along your aim. Press again to cancel.'),
     power('jettisonLot', 'JETTISON', 'jettison', 'Jettison a cargo lot. This changes your cargo.'),
     power('dock', 'DOCK', 'dock', 'Dock or activate the current station prompt.', 'ui'),
   ] },
