@@ -8,7 +8,8 @@
 //    following release speed, and break snap distinct from release.
 // 3. All 5 power signatures: distinct authored structure + real offline DSP PCM rendering and FFT
 //    spectral centroids differing pairwise by >= 15%.
-// 4. Voice caps: pooled <= MAX_AUDIO_VOICES, plus the continuous beds, in a busy 30-Wasp
+// 4. Voice pools: one-shots <= the preset one-shot pool, loops <= the loop pool, plus the
+//    continuous beds, in a busy 30-Wasp
 //    firefight with impacts, kills, ticking bombs, and all 5 powers active.
 
 import assert from 'node:assert/strict';
@@ -116,12 +117,12 @@ const {
   audio,
   AUDIO_RECIPE_BY_ID,
   COLLISION_CUE,
-  MAX_AUDIO_VOICES,
   resolveCollisionCue,
 } = await import('../src/audio/audioSystem.js');
 const {
   PITCH_SPREAD_CENTS,
   VOICE_CAPS,
+  VOICE_POOLS,
 } = await import('../src/audio/voiceBudget.js');
 const {
   BOMB_BLINK_CADENCE,
@@ -582,7 +583,7 @@ test('CX-066: each of the 5 powers exhibits its authored temporal/acoustic signa
 // 4. Voice caps: <= 24 simultaneous voices in a busy 30-Wasp fight
 // ---------------------------------------------------------------------------
 
-test('CX-066: busy 30-Wasp combat burst stays strictly <= 24 simultaneous voices and protects player fire', () => {
+test('CX-066: busy 30-Wasp combat burst stays inside the two preset pools and protects player fire', () => {
   const h = bootAudio();
   const rand = lcg(20261202);
 
@@ -611,6 +612,7 @@ test('CX-066: busy 30-Wasp combat burst stays strictly <= 24 simultaneous voices
 
   const powerRecipes = Object.values(POWER_AUDIO_SIGNATURES).map((p) => p.recipeId);
   let peakPoolVoices = 0;
+  let peakLoopVoices = 0;
   let peakTotalVoices = 0;
   let peakFirePerRecipe = 0;
   let peakHitPerRecipe = 0;
@@ -665,8 +667,10 @@ test('CX-066: busy 30-Wasp combat burst stays strictly <= 24 simultaneous voices
     }
 
     const poolCount = h.rt.voices.length;
-    const totalCount = poolCount + CONTINUOUS_BEDS;
+    const loopCount = (h.rt.loopVoices || []).length;
+    const totalCount = poolCount + loopCount + CONTINUOUS_BEDS;
     if (poolCount > peakPoolVoices) peakPoolVoices = poolCount;
+    if (loopCount > peakLoopVoices) peakLoopVoices = loopCount;
     if (totalCount > peakTotalVoices) peakTotalVoices = totalCount;
 
     const fireCount = h.rt.voices.filter((v) => v.recipeId === 'sfx_wpn_autocannon' && !v.loop).length;
@@ -677,16 +681,20 @@ test('CX-066: busy 30-Wasp combat burst stays strictly <= 24 simultaneous voices
     if (tickCount > peakTickPerRecipe) peakTickPerRecipe = tickCount;
   }
 
+  const oneShotPool = VOICE_POOLS.medium.oneShot;
+  const loopPool = VOICE_POOLS.medium.loop;
   console.log(
-    `[CX-066 30-Wasp voice budget] peakPool=${peakPoolVoices}/${MAX_AUDIO_VOICES} `
-    + `peakTotal=${peakTotalVoices}/${MAX_AUDIO_VOICES + CONTINUOUS_BEDS} `
+    `[CX-066 30-Wasp voice budget] oneShot=${peakPoolVoices}/${oneShotPool} `
+    + `loops=${peakLoopVoices}/${loopPool} `
+    + `peakTotal=${peakTotalVoices}/${oneShotPool + loopPool + CONTINUOUS_BEDS} `
     + `fire=${peakFirePerRecipe}/${VOICE_CAPS.fire} hit=${peakHitPerRecipe}/${VOICE_CAPS.hit} `
     + `tick=${peakTickPerRecipe}/${VOICE_CAPS.tick} playerShots=${playerShotsAdmitted}/10`,
   );
 
-  assert.ok(peakPoolVoices <= MAX_AUDIO_VOICES, `pooled voices ${peakPoolVoices} exceeded MAX_AUDIO_VOICES (${MAX_AUDIO_VOICES})`);
-  assert.ok(peakTotalVoices <= MAX_AUDIO_VOICES + CONTINUOUS_BEDS,
-    `total simultaneous voices ${peakTotalVoices} exceeded ${MAX_AUDIO_VOICES + CONTINUOUS_BEDS}`);
+  assert.ok(peakPoolVoices <= oneShotPool, `one-shot voices ${peakPoolVoices} exceeded the ${oneShotPool}-slot pool`);
+  assert.ok(peakLoopVoices <= loopPool, `loop voices ${peakLoopVoices} exceeded the ${loopPool}-slot pool`);
+  assert.ok(peakTotalVoices <= oneShotPool + loopPool + CONTINUOUS_BEDS,
+    `total simultaneous voices ${peakTotalVoices} exceeded ${oneShotPool + loopPool + CONTINUOUS_BEDS}`);
   assert.ok(peakFirePerRecipe <= VOICE_CAPS.fire, `autocannon fire voices ${peakFirePerRecipe} exceeded cap ${VOICE_CAPS.fire}`);
   assert.ok(peakHitPerRecipe <= VOICE_CAPS.hit, `hull hit voices ${peakHitPerRecipe} exceeded cap ${VOICE_CAPS.hit}`);
   assert.ok(peakTickPerRecipe <= VOICE_CAPS.tick, `bomb blink ticks ${peakTickPerRecipe} exceeded cap ${VOICE_CAPS.tick}`);

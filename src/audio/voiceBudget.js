@@ -1,20 +1,47 @@
-// src/audio/voiceBudget.js — per-sound voice caps and the repeated-SFX pitch spread.
+// src/audio/voiceBudget.js — the mixer's voice pools and the repeated-SFX pitch spread.
 //
-// AUDIO-AUDIT-1. The mixer owns the one global ceiling (MAX_AUDIO_VOICES in audioSystem.js),
-// but a busy Swarm second is not a global-count problem: it is thirty of the SAME gun firing at
-// once, or a rock field taking twenty identical chips. A global cap lets one sound fill the whole
-// budget and pushes every other voice out. These caps are per recipe, so a fight stays legible:
-// fire and hits stack a few deep, kills stay singular, and the rest of the world keeps its room.
+// AUDIO-AUDIT-1 / FH1-AUD-VOICE-POOLS. A busy Swarm second is not one flat count: it is thirty of
+// the SAME gun firing at once, or a rock field taking twenty identical chips, or a dozen sustained
+// loops pinning slots a one-shot needed. So the mixer has two pools, sized once from the picture
+// preset the player booted with:
+//
+//   one-shot pool  — every transient cue; class shares (shots/hits/blasts) bound one family so it
+//                    cannot eat the pool, and a reserve keeps voice/UI slots clear of world noise.
+//   loop pool      — every sustained voice; ranked by a live audibility score refreshed in the
+//                    20 Hz loop-position pass, so the quietest loop yields first.
 //
 // Pure except for the pitch draw, which takes an injectable random so tests are deterministic.
 // Audio is presentation; Math.random is legal here (see src/audio/AGENTS.md).
 
-/** One-shot concurrency caps by voice class. Loops are owned by the global cap instead. */
+/** Fixed per-preset pools. No runtime adaptivity: the boot preset decides, and it stays. */
+export const VOICE_POOLS = Object.freeze({
+  high: Object.freeze({ oneShot: 32, loop: 16 }),
+  medium: Object.freeze({ oneShot: 22, loop: 10 }),
+  low: Object.freeze({ oneShot: 16, loop: 8 }),
+  phone: Object.freeze({ oneShot: 16, loop: 8 }),
+  // Hardware bundles map to the authored picture tiers they resemble.
+  igpu60: Object.freeze({ oneShot: 22, loop: 10 }),
+  integrated: Object.freeze({ oneShot: 16, loop: 8 }),
+});
+
+/** The Balanced preset is the fresh-install picture and the fallback for an unknown id. */
+export const DEFAULT_VOICE_POOLS = VOICE_POOLS.medium;
+
+/** The one-shot half of the default pool. MAX_AUDIO_VOICES in audioSystem.js aliases this. */
+export const MAX_ONE_SHOT_VOICES = DEFAULT_VOICE_POOLS.oneShot;
+
+/** Slots every classed world cue leaves clear for voice/UI/warnings inside the one-shot pool. */
+export const ONE_SHOT_RESERVE_VOICES = 4;
+
+/** A stolen voice ramps out over this long, then disposes at its stopAt. Long enough to avoid a click. */
+export const STEAL_FADE_S = 0.01;
+
+/** One-shot concurrency caps by voice class, shared across every recipe in the class. */
 export const VOICE_CAPS = Object.freeze({
-  fire: 6,       // a gun's report, however many guns are firing
-  hit: 5,        // a projectile chip / impact layer on one surface
+  fire: 10,      // every gun's report, however many guns are firing
+  hit: 8,        // a projectile chip / impact layer on one surface
   kill: 3,       // a hull coming apart
-  explosion: 3,  // a blast body (kills often layer a confirm on top)
+  explosion: 4,  // a blast body (kills often layer a confirm on top)
   tick: 4,       // bomb countdown blink ticks
 });
 
@@ -30,8 +57,22 @@ function hasToken(id, tokens) {
   return tokens.some((token) => text.includes(token));
 }
 
+/** The fixed pools for a picture preset; an unknown id falls back to Balanced. */
+export function voicePoolsForPreset(presetId) {
+  const key = String(presetId || '').trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(VOICE_POOLS, key)
+    ? VOICE_POOLS[key]
+    : DEFAULT_VOICE_POOLS;
+}
+
+/** Classed world cues may occupy this many one-shot slots; the rest stay clear for voice/UI. */
+export function oneShotWorldLimit(pool = DEFAULT_VOICE_POOLS) {
+  const cap = Math.max(1, Number(pool && pool.oneShot) || MAX_ONE_SHOT_VOICES);
+  return Math.max(1, cap - Math.min(ONE_SHOT_RESERVE_VOICES, Math.floor(cap / 4)));
+}
+
 /**
- * Which cap class a one-shot recipe belongs to, or null when only the global ceiling applies.
+ * Which cap class a one-shot recipe belongs to, or null when only the pool ceiling applies.
  * A kill or a blast is named by its own word first; a hit is named by what it lands on, whatever
  * bus/category the recipe was filed under; everything else falls back to the recipe category.
  */
@@ -49,7 +90,7 @@ export function voiceClassFor(recipeId, recipe) {
   return null;
 }
 
-/** The concurrent cap for a one-shot recipe, or 0 when uncapped. */
+/** The concurrent cap for a one-shot class, or 0 when the class is uncapped. */
 export function voiceCapFor(recipeId, recipe, isLoop = false) {
   if (isLoop) return 0;
   const klass = voiceClassFor(recipeId, recipe);
@@ -67,36 +108,77 @@ export function countConcurrentVoices(voices, recipeId) {
   return count;
 }
 
+/** Live one-shot voices of one class, across every recipe in it. */
+export function countClassVoices(voices, klass) {
+  if (!Array.isArray(voices) || !klass) return 0;
+  let count = 0;
+  for (const voice of voices) {
+    if (!voice || voice.loop) continue;
+    if (voiceClassFor(voice.recipeId, voice.recipe) === klass) count++;
+  }
+  return count;
+}
+
 /**
- * Index of the oldest same-recipe one-shot that may be displaced, or -1. The player's own voice
- * and critical cues are never stolen: a pack firing over you must not silence your gun.
+ * Index of the oldest displaceable voice of a class, or -1. The player's own voice and critical
+ * cues are never displaced; includePrimary is only for the player's own new cue, which must land.
  */
-export function oldestDisplaceableVoice(voices, recipeId) {
+export function oldestDisplaceableVoice(voices, recipeId, opts = {}) {
   if (!Array.isArray(voices)) return -1;
+  const includePrimary = opts.includePrimary === true;
   let oldest = -1;
   let started = Infinity;
   for (let i = 0; i < voices.length; i++) {
     const voice = voices[i];
     if (!voice || voice.loop || voice.recipeId !== recipeId) continue;
-    if (voice.primary || voice.critical) continue;
+    if (voice.critical) continue;
+    if (voice.primary && !includePrimary) continue;
     const at = Number.isFinite(voice.startedAt) ? voice.startedAt : 0;
     if (at < started) { started = at; oldest = i; }
   }
   return oldest;
 }
 
-/** Pure admission verdict for a new one-shot. */
+/** Index of the oldest displaceable voice of a class, or -1. */
+export function oldestDisplaceableClassVoice(voices, klass, opts = {}) {
+  if (!Array.isArray(voices) || !klass) return -1;
+  const includePrimary = opts.includePrimary === true;
+  let oldest = -1;
+  let started = Infinity;
+  for (let i = 0; i < voices.length; i++) {
+    const voice = voices[i];
+    if (!voice || voice.loop) continue;
+    if (voiceClassFor(voice.recipeId, voice.recipe) !== klass) continue;
+    if (voice.critical || voice.warning || voice.refusalSource) continue;
+    if (voice.primary && !includePrimary) continue;
+    const at = Number.isFinite(voice.startedAt) ? voice.startedAt : 0;
+    if (at < started) { started = at; oldest = i; }
+  }
+  return oldest;
+}
+
+/**
+ * Pure admission verdict for a new one-shot. The cap is per CLASS: ten guns of five kinds share
+ * the same ten slots, so one family cannot own the pool. A protected new cue may displace the
+ * oldest voice of its class; the player's own shot may even displace an older shot of its own.
+ */
 export function admitOneShot(voices, recipeId, recipe, opts = {}) {
-  const cap = voiceCapFor(recipeId, recipe, false);
-  if (!cap) return { admit: true, stealIndex: -1, cap: 0 };
-  const live = countConcurrentVoices(voices, recipeId);
-  if (live < cap) return { admit: true, stealIndex: -1, cap };
-  const protectedCue = !!(opts.primary || opts.critical);
-  if (!protectedCue) return { admit: false, stealIndex: -1, cap };
-  const stealIndex = oldestDisplaceableVoice(voices, recipeId);
+  const klass = voiceClassFor(recipeId, recipe);
+  const cap = klass ? VOICE_CAPS[klass] : 0;
+  if (!cap) return { admit: true, stealIndex: -1, cap: 0, klass: null };
+  const live = countClassVoices(voices, klass);
+  if (live < cap) return { admit: true, stealIndex: -1, cap, klass };
+  const protectedCue = !!(opts.primary || opts.critical || opts.warning || opts.refusalSource);
+  if (!protectedCue) return { admit: false, stealIndex: -1, cap, klass };
+  let stealIndex = oldestDisplaceableClassVoice(voices, klass);
+  // The player's own shot is never dropped: if every slot in the class is held by protected
+  // voices (for example the player's earlier shots), the oldest of them makes room.
+  if (stealIndex < 0 && opts.primary) {
+    stealIndex = oldestDisplaceableClassVoice(voices, klass, { includePrimary: true });
+  }
   return stealIndex >= 0
-    ? { admit: true, stealIndex, cap }
-    : { admit: false, stealIndex: -1, cap };
+    ? { admit: true, stealIndex, cap, klass }
+    : { admit: false, stealIndex: -1, cap, klass };
 }
 
 /**

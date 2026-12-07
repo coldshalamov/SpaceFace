@@ -247,36 +247,45 @@ test('first play uses the synth graph and queues a bake; steady-state plays mint
   }
 });
 
-test('voice-cap steal retires the losing shell and the new voice reuses it', async () => {
+test('voice-cap steal fades the losing shell, retires it at stopAt, and the next play reuses it', async () => {
   const counts = zeroCounts();
   const restore = installMockOfflineContext(counts);
   try {
     const ctx = makeCtx(counts);
     const host = makeHost(ctx);
-    // AUDIO-AUDIT-1 caps combat recipes per sound (six for fire), so this test of the GLOBAL
-    // budget uses a sound with no per-recipe cap: the UI click. The budget's steal, the shell
-    // retirement and the reuse are recipe-agnostic; using an uncapped sound keeps the test
-    // pointed at the budget instead of at the new per-sound rule.
+    // AUDIO-AUDIT-1 caps combat classes per sound, so this test of the one-shot pool uses a
+    // sound with no class cap: the UI click. The budget's steal, the shell retirement and the
+    // reuse are recipe-agnostic; using an uncapped sound keeps the test pointed at the pool.
     const FILLER = 'sfx_ui_click';
     host.play(FILLER, { gain: 0.8 });
     await settle();
     gcFinished(host, ctx);
 
-    // Fill the cap with baked voices (each keeps its shell while alive).
+    // Fill the pool with baked voices (each keeps its shell while alive).
     while (host.rt.voices.length < MAX_AUDIO_VOICES) {
       assert.ok(host.play(FILLER, { gain: 0.8 }), 'baked play admitted under the cap');
     }
     assert.equal(host.rt.voices.length, MAX_AUDIO_VOICES);
 
-    // One more play: the budget steals the oldest disposable voice — a baked one —
-    // its shell hits the pool, and the new voice immediately reuses it. The whole
-    // steal+admit cycle mints a single BufferSource.
-    const b = totalCreated(counts);
+    // One more play: the pool steals the oldest disposable voice — a baked one. FH1-AUD-VOICE-
+    // POOLS fades that voice for 10 ms, so its shell is retired at stopAt by GC, not instantly;
+    // the admitted voice mints its own shell for those 10 ms.
     const admitted = host.play(FILLER, { gain: 0.8 });
     assert.ok(admitted && admitted._bakedShell, 'steal admitted a baked voice');
     assert.equal(host.rt.voices.length, MAX_AUDIO_VOICES, 'cap held through the steal');
+    const dying = host.rt._dyingVoices[0];
+    assert.ok(dying && dying._bakedShell, 'the loser is a baked voice waiting out its fade');
+
+    ctx.currentTime = dying.stopAt + 0.001;
+    host._gcVoices(ctx.currentTime);
+    assert.equal(host.rt._dyingVoices.length, 0, 'the faded shell was retired at stopAt');
+
+    // The next play reuses that retired shell: one BufferSource, no new gain nodes.
+    const b = totalCreated(counts);
+    const reused = host.play(FILLER, { gain: 0.8 });
+    assert.ok(reused && reused._bakedShell, 'the next play rides the retired shell');
     assert.equal(totalCreated(counts) - b, 1,
-      'steal+admit minted exactly one BufferSource — the dropped shell was reused');
+      'the retired shell is reused with exactly one BufferSource');
   } finally {
     restore();
   }

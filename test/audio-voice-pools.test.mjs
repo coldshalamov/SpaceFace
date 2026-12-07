@@ -1,0 +1,416 @@
+// FH1-AUD-VOICE-POOLS — the room has two pools: loops and one-shots.
+//
+// The old mixer had one 12-voice ceiling. Ten sustained loops pinned it, so a busy fight could
+// not start the mining beam, and a wall of protected one-shots could refuse the player's own gun.
+// This file proves the replacement headless: fixed preset pools, class shares with a voice/UI
+// reserve, a live audibility score refreshed at 20 Hz, pre-delayed cues that claim a slot only
+// when they start, 10 ms steal fades, and a 500-cue burst where both old failures reach zero.
+import assert from 'node:assert/strict';
+import test, { after } from 'node:test';
+
+import {
+  MAX_AUDIO_VOICES,
+  audio,
+} from '../src/audio/audioSystem.js';
+import { createBus } from '../src/core/eventBus.js';
+import {
+  MAX_ONE_SHOT_VOICES,
+  STEAL_FADE_S,
+  VOICE_CAPS,
+  VOICE_POOLS,
+  admitOneShot,
+  countClassVoices,
+  oneShotWorldLimit,
+  voicePoolsForPreset,
+} from '../src/audio/voiceBudget.js';
+
+// ---------------------------------------------------------------------------------------------
+// Preset pools — fixed at boot, never adaptive.
+// ---------------------------------------------------------------------------------------------
+
+test('the preset pools are the authored 48/32/24 tables', () => {
+  assert.deepEqual({ ...VOICE_POOLS.high }, { oneShot: 32, loop: 16 });
+  assert.deepEqual({ ...VOICE_POOLS.medium }, { oneShot: 22, loop: 10 });
+  assert.deepEqual({ ...VOICE_POOLS.low }, { oneShot: 16, loop: 8 });
+  assert.deepEqual({ ...VOICE_POOLS.phone }, { oneShot: 16, loop: 8 });
+  assert.equal(VOICE_POOLS.high.oneShot + VOICE_POOLS.high.loop, 48);
+  assert.equal(VOICE_POOLS.medium.oneShot + VOICE_POOLS.medium.loop, 32);
+  assert.equal(VOICE_POOLS.low.oneShot + VOICE_POOLS.low.loop, 24);
+  assert.equal(VOICE_POOLS.phone.oneShot + VOICE_POOLS.phone.loop, 24);
+  // Hardware bundles use the authored picture tier they resemble, not a new table.
+  assert.deepEqual({ ...voicePoolsForPreset('igpu60') }, { ...VOICE_POOLS.medium });
+  assert.deepEqual({ ...voicePoolsForPreset('integrated') }, { ...VOICE_POOLS.low });
+  assert.deepEqual({ ...voicePoolsForPreset('nonsense') }, { ...VOICE_POOLS.medium });
+  assert.equal(MAX_AUDIO_VOICES, MAX_ONE_SHOT_VOICES);
+  assert.equal(MAX_AUDIO_VOICES, VOICE_POOLS.medium.oneShot);
+});
+
+test('class shares are the authored shots 10, hits 8, blasts 4', () => {
+  assert.equal(VOICE_CAPS.fire, 10);
+  assert.equal(VOICE_CAPS.hit, 8);
+  assert.equal(VOICE_CAPS.explosion, 4);
+  const fire = { category: 'weapon' };
+  const voices = [];
+  for (let i = 0; i < 10; i++) {
+    voices.push({ recipeId: i % 2 ? 'sfx_wpn_autocannon' : 'sfx_wpn_pulse_laser', recipe: fire, loop: false });
+  }
+  assert.equal(countClassVoices(voices, 'fire'), 10);
+  assert.equal(admitOneShot(voices, 'sfx_wpn_flak', fire, {}).admit, false,
+    'an eleventh unprotected shot waits: the class share is full even across different guns');
+  const protectedVerdict = admitOneShot(voices, 'sfx_wpn_flak', fire, { primary: true });
+  assert.equal(protectedVerdict.admit, true, 'the player\'s own shot always finds a slot');
+  assert.ok(protectedVerdict.stealIndex >= 0);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Mock Web Audio host
+// ---------------------------------------------------------------------------------------------
+
+class MockAudioParam {
+  constructor(v = 1) { this.value = v; }
+  setValueAtTime(v) { this.value = v; return this; }
+  linearRampToValueAtTime(v) { this.value = v; return this; }
+  exponentialRampToValueAtTime(v) { this.value = v; return this; }
+  setTargetAtTime(v) { this.value = v; return this; }
+  cancelScheduledValues() { return this; }
+}
+class MockGainNode {
+  constructor(g = 1) { this.gain = new MockAudioParam(g); }
+  connect() {} disconnect() {}
+}
+class MockOscillatorNode {
+  constructor(owner) { this.frequency = new MockAudioParam(440); this.detune = new MockAudioParam(0); this.type = 'sine'; this.owner = owner; }
+  connect() {} disconnect() {}
+  start() { this.owner.oscillators.push(this); }
+  stop() {}
+}
+class MockBiquadFilterNode {
+  constructor() { this.frequency = new MockAudioParam(1000); this.Q = new MockAudioParam(1); this.type = 'lowpass'; }
+  connect() {} disconnect() {}
+}
+class MockBufferSource {
+  constructor() { this.buffer = null; this.loop = false; this.playbackRate = new MockAudioParam(1); }
+  connect() {} disconnect() {}
+  start() {} stop() {}
+}
+class MockAudioContext {
+  constructor() {
+    this.currentTime = 0; this.state = 'running'; this.sampleRate = 44100;
+    this.oscillators = [];
+  }
+  createBuffer(channels, length, sampleRate) {
+    return { length, sampleRate, numberOfChannels: channels, getChannelData() { return new Float32Array(length); } };
+  }
+  createGain() { return new MockGainNode(); }
+  createOscillator() { return new MockOscillatorNode(this); }
+  createBiquadFilter() { return new MockBiquadFilterNode(); }
+  createBufferSource() { return new MockBufferSource(); }
+  createDynamicsCompressor() {
+    return {
+      threshold: new MockAudioParam(-6), knee: new MockAudioParam(6), ratio: new MockAudioParam(12),
+      attack: new MockAudioParam(0.003), release: new MockAudioParam(0.25),
+      connect() {}, disconnect() {},
+    };
+  }
+  createStereoPanner() { return { pan: new MockAudioParam(0), connect() {}, disconnect() {} }; }
+  createWaveShaper() { return { curve: null, oversample: 'none', connect() {}, disconnect() {} }; }
+  createDelay(max = 1) { return { delayTime: new MockAudioParam(Math.min(0.1, max)), connect() {}, disconnect() {} }; }
+  createChannelMerger() { return { connect() {}, disconnect() {} }; }
+  createChannelSplitter() { return { connect() {}, disconnect() {} }; }
+  createConvolver() { return { buffer: null, normalize: true, connect() {}, disconnect() {} }; }
+  createPanner() { return { connect() {}, disconnect() {} }; }
+  resume() { this.state = 'running'; return Promise.resolve(); }
+  close() { this.state = 'closed'; return Promise.resolve(); }
+}
+
+globalThis.window = { addEventListener() {}, removeEventListener() {}, AudioContext: MockAudioContext };
+globalThis.performance = { now: () => 0 };
+globalThis.requestAnimationFrame = () => 0;
+globalThis.cancelAnimationFrame = () => {};
+
+after(() => { try { audio.destroy(); } catch (_) { /* already down */ } });
+
+function makeState() {
+  const player = {
+    id: 1, isPlayer: true, alive: true, type: 'ship', team: 'player',
+    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
+    hull: 100, hullMax: 100, shield: 100, shieldMax: 100, flags: {},
+  };
+  return {
+    playerId: 1, tick: 0, simTime: 0, mode: 'flight',
+    entities: new Map([[1, player]]), entityList: [player],
+    player: {
+      credits: 0, fuel: 100, cruise: { phase: 'idle' }, cargo: { items: {} },
+      tether: { active: false, targetId: null, strain: 0, load: 0, phase: 'slack' },
+    },
+    input: { moveX: 0, moveZ: 0, brake: false, fire: false, actions: {} },
+    world: { currentSectorId: 'sector_helios_prime', sectors: {}, activeSector: { stations: [] } },
+    settings: {
+      audio: { muted: false, master: 0.55, sfx: 0.7, music: 0.32, engine: 0.7, ambient: 0.7, combat: 0.7, ui: 0.7, comms: 0.7, voice: 1 },
+      video: { motionReduce: true, qualityPreset: 'medium' },
+      accessibility: { audioCues: true, captions: false },
+    },
+    ui: { docked: false, screenStack: [] },
+  };
+}
+
+function boot() {
+  try { audio.destroy(); } catch (_) {}
+  const state = makeState();
+  const bus = createBus();
+  audio.init({ state, bus, helpers: {} });
+  const ctx = audio._ensureContext();
+  assert.ok(ctx, 'mock AudioContext must come up');
+  audio.rt._bakeDisabled = true;
+  return { state, bus, ctx, rt: audio.rt };
+}
+
+// ---------------------------------------------------------------------------------------------
+// One-shot pool: class share + voice/UI reserve
+// ---------------------------------------------------------------------------------------------
+
+test('one-shots hold the preset pool; the classed world share leaves voice/UI slots clear', () => {
+  const h = boot();
+  const worldLimit = oneShotWorldLimit(VOICE_POOLS.medium);
+  assert.equal(worldLimit, 18);
+
+  // 10 shots + 8 hits = the whole classed world share (the hit cap stops at 8).
+  for (let i = 0; i < 10; i++) {
+    h.ctx.currentTime += 1 / 60;
+    assert.ok(audio.play('sfx_wpn_autocannon', { position: { x: 5, z: 0 }, gain: 0.75 }), `shot ${i} admitted`);
+  }
+  for (let i = 0; i < 8; i++) {
+    h.ctx.currentTime += 1 / 60;
+    assert.ok(audio.play('sfx.hullHit', { position: { x: 5, z: 0 }, gain: 0.7 }), `hit ${i} admitted`);
+  }
+  const worldLive = h.rt.voices.filter((v) => !v.loop).length;
+  assert.equal(worldLive, worldLimit, 'the classed world share is exactly full');
+
+  h.ctx.currentTime += 1 / 60;
+  assert.equal(audio.play('sfx.killLight', { position: { x: 5, z: 0 }, gain: 0.8 }), null,
+    'a world cue waits while the reserved voice/UI slots are clear');
+
+  h.ctx.currentTime += 1 / 60;
+  assert.ok(audio.play('sfx_ui_click', { gain: 0.8 }), 'UI still answers while the world share is full');
+
+  h.ctx.currentTime += 1 / 60;
+  assert.ok(audio.play('sfx_wpn_pulse_laser', { position: { x: 0, z: 0 }, gain: 0.85, primary: true }),
+    'the player\'s own shot still lands');
+  assert.ok(h.rt.voices.length <= MAX_AUDIO_VOICES, 'the one-shot pool cap holds');
+});
+
+test('a protected player shot is never dropped even when the pool is all protected voices', () => {
+  const h = boot();
+  // UI clicks have no class and are admitted; make them protected by keeping them recent.
+  for (let i = 0; i < MAX_AUDIO_VOICES; i++) {
+    h.ctx.currentTime += 1 / 120;
+    assert.ok(audio.play('sfx_ui_click', { gain: 0.8 }), `filler ${i}`);
+  }
+  assert.equal(h.rt.voices.length, MAX_AUDIO_VOICES);
+  h.ctx.currentTime += 1 / 60;
+  const shot = audio.play('sfx_wpn_pulse_laser', { position: { x: 0, z: 0 }, gain: 0.85, primary: true });
+  assert.ok(shot, 'the player\'s own shot takes the oldest slot rather than being dropped');
+  assert.ok(h.rt.voices.includes(shot));
+});
+
+// ---------------------------------------------------------------------------------------------
+// Live audibility score in the 20 Hz loop-position pass
+// ---------------------------------------------------------------------------------------------
+
+function loopHost() {
+  const h = boot();
+  const target = { id: 2, alive: true, pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 }, activity: { pinnedExact: true } };
+  h.state.entities.set(target.id, target);
+  h.state.entityList.push(target);
+  return { h, target };
+}
+
+test('the 20 Hz pass refreshes a loop\'s live distance and audibility score', () => {
+  const { h, target } = loopHost();
+  const loop = audio._startLoopVoice('sfx_mining_beam', target.pos, 0.6, {
+    entity: target, trackId: target.id, follow: true, busName: 'combat',
+  });
+  assert.ok(loop, 'the tracked loop starts');
+  h.rt.loops.testLoop = loop;
+  assert.ok(Math.abs(loop.dist - 100) < 1e-9, `initial distance ${loop.dist}`);
+  const nearScore = loop._audibility;
+  assert.ok(nearScore > 0);
+
+  h.state.entities.get(1).pos.x = 500;
+  h.ctx.currentTime += 0.05;
+  audio._updateLoopPositions(h.ctx.currentTime);
+  assert.ok(Math.abs(loop.dist - 400) < 1e-6, `distance moved live to ${loop.dist}`);
+  assert.ok(loop._audibility < nearScore, `audibility fell from ${nearScore} to ${loop._audibility}`);
+
+  h.state.entities.get(1).pos.x = 0;
+  h.ctx.currentTime += 0.05;
+  audio._updateLoopPositions(h.ctx.currentTime);
+  assert.ok(Math.abs(loop.dist - 100) < 1e-6, `distance moved back to ${loop.dist}`);
+  assert.ok(loop._audibility > 0 && loop._audibility > nearScore * 0.99, 'audibility recovered');
+});
+
+test('a fixed-position loop also tracks the listener, not a once-written distance', () => {
+  const { h } = loopHost();
+  const loop = audio._startLoopVoice('sfx_mining_beam', { x: 100, z: 0 }, 0.6);
+  assert.ok(loop);
+  h.rt.loops.testLoop = loop;
+  h.state.entities.get(1).pos.x = 500;
+  h.ctx.currentTime += 0.05;
+  audio._updateLoopPositions(h.ctx.currentTime);
+  assert.ok(Math.abs(loop.dist - 400) < 1e-6, `fixed loop distance refreshed to ${loop.dist}`);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Pre-delayed kill voice claims a slot only when it starts
+// ---------------------------------------------------------------------------------------------
+
+test('a kill voice scheduled 400 ms ahead holds no pool slot until it is due', () => {
+  const h = boot();
+  const boom = audio.play('sfx.killLight', {
+    position: { x: 20, z: 0 }, gain: 0.9, startTime: h.ctx.currentTime + 0.4,
+  });
+  assert.ok(boom, 'the cue is accepted for the future');
+  assert.equal(h.rt.voices.length, 0, 'it does not occupy the one-shot pool while silent');
+  assert.equal(h.rt._pendingVoices.length, 1, 'it waits in the pending list');
+
+  h.ctx.currentTime = 0.3;
+  audio._claimPendingVoices(h.ctx.currentTime);
+  assert.equal(h.rt.voices.length, 0, 'not claimed while it is still far in the future');
+
+  h.ctx.currentTime = 0.4 - 0.02;
+  audio._claimPendingVoices(h.ctx.currentTime);
+  assert.equal(h.rt._pendingVoices.length, 0, 'claimed at the start edge');
+  assert.equal(h.rt.voices.includes(boom), true, 'the voice is now in the pool');
+});
+
+test('a pre-delayed cue cannot evict a live voice while it waits', () => {
+  const h = boot();
+  for (let i = 0; i < 12; i++) {
+    h.ctx.currentTime += 1 / 120;
+    audio.play('sfx_ui_click', { gain: 0.8 });
+  }
+  const live = h.rt.voices.slice();
+  const boom = audio.play('sfx.killLight', {
+    position: { x: 20, z: 0 }, gain: 0.9, startTime: h.ctx.currentTime + 0.4,
+  });
+  assert.ok(boom);
+  assert.deepEqual(h.rt.voices, live, 'the waiting boom evicted nothing');
+  assert.equal(h.rt._pendingVoices.length, 1);
+});
+
+// ---------------------------------------------------------------------------------------------
+// 500-cue burst: before vs after
+// ---------------------------------------------------------------------------------------------
+
+const BURST_CUES = (() => {
+  const cues = [];
+  let t = 0;
+  const push = (cue) => { cues.push({ ...cue, t }); t += 1 / 120; };
+  for (let i = 0; i < 6; i++) push({ kind: 'warning', recipeId: 'sfx_hull_stress_groan' });
+  for (let i = 0; i < 6; i++) push({ kind: 'player', recipeId: 'sfx_wpn_pulse_laser', primary: true });
+  for (let i = 0; i < 10; i++) push({ kind: 'loop', recipeId: 'sfx_mining_beam' });
+  for (let i = 0; i < 478; i++) {
+    if (i % 2 === 0) push({ kind: 'player', recipeId: 'sfx_wpn_pulse_laser', primary: true });
+    else push({ kind: 'npc', recipeId: 'sfx_wpn_autocannon' });
+  }
+  return cues;
+})();
+
+/**
+ * The old single-pool admission, modelled exactly where this job changes it: a 12-voice total,
+ * per-recipe caps (fire 6, hit 5), loops refused when one-shots hold the slots, and protected
+ * player shots still lost when their own recipe cap is full.
+ */
+function legacyBurst(cues) {
+  const GLOBAL = 12;
+  const CAP = { fire: 6, hit: 5 };
+  const voices = [];
+  let loopsRefusedWhileOneShotsHeld = 0;
+  let playerShotsDropped = 0;
+  for (const cue of cues) {
+    for (let i = voices.length - 1; i >= 0; i--) {
+      const v = voices[i];
+      if (!v.loop && cue.t - v.at >= v.life) voices.splice(i, 1);
+    }
+    const oneShots = voices.filter((v) => !v.loop).length;
+    if (cue.kind === 'loop') {
+      if (voices.length >= GLOBAL) {
+        const idx = voices.findIndex((v) => !v.loop && !v.primary && !v.critical && !v.warning && !v.refusal);
+        if (idx >= 0) voices.splice(idx, 1);
+        else {
+          if (oneShots > 0) loopsRefusedWhileOneShotsHeld++;
+          continue;
+        }
+      }
+      voices.push({ loop: true, at: cue.t, life: Infinity });
+      continue;
+    }
+    const klass = cue.recipeId.includes('hull') ? 'hit' : 'fire';
+    const live = voices.filter((v) => !v.loop && v.recipeId === cue.recipeId).length;
+    if (live >= CAP[klass]) {
+      if (cue.primary) {
+        const idx = voices.findIndex((v) => !v.loop && v.recipeId === cue.recipeId && !v.primary && !v.critical);
+        if (idx >= 0) voices.splice(idx, 1);
+        else { playerShotsDropped++; continue; }
+      } else continue;
+    }
+    if (voices.length >= GLOBAL) {
+      const idx = voices.findIndex((v) => !v.loop && !v.primary && !v.critical && !v.warning && !v.refusal);
+      if (idx >= 0) voices.splice(idx, 1);
+      else if (cue.primary) { playerShotsDropped++; continue; }
+      else continue;
+    }
+    voices.push({
+      recipeId: cue.recipeId, at: cue.t, life: klass === 'hit' ? 0.4 : 0.16,
+      primary: cue.primary === true, warning: cue.kind === 'warning',
+    });
+  }
+  return { loopsRefusedWhileOneShotsHeld, playerShotsDropped };
+}
+
+test('a 500-cue burst: old refused 9 loops and dropped player shots; now both are zero', () => {
+  const before = legacyBurst(BURST_CUES);
+  assert.ok(before.loopsRefusedWhileOneShotsHeld > 0,
+    `the old mixer must show the refusal (got ${before.loopsRefusedWhileOneShotsHeld})`);
+  assert.ok(before.playerShotsDropped > 0,
+    `the old mixer must show the dropped player shot (got ${before.playerShotsDropped})`);
+
+  const h = boot();
+  let loopsRefusedWhileOneShotsHeld = 0;
+  let playerShotsDropped = 0;
+  let loopCount = 0;
+  for (const cue of BURST_CUES) {
+    h.ctx.currentTime = cue.t;
+    audio._gcVoices(cue.t);
+    if (cue.kind === 'loop') {
+      const oneShots = h.rt.voices.filter((v) => !v.loop).length;
+      const v = audio._startLoopVoice(cue.recipeId, null, 0.6);
+      if (v) loopCount++;
+      else if (oneShots > 0) loopsRefusedWhileOneShotsHeld++;
+    } else if (cue.kind === 'warning') {
+      audio.play(cue.recipeId, { position: { x: 10, z: 0 }, gain: 0.5, warning: true });
+    } else if (cue.kind === 'player') {
+      const v = audio.play(cue.recipeId, { position: { x: 0, z: 0 }, gain: 0.85, primary: true });
+      if (!v) playerShotsDropped++;
+    } else {
+      audio.play(cue.recipeId, { position: { x: 10, z: 0 }, gain: 0.75 });
+    }
+  }
+
+  console.log(`[FH1-AUD-VOICE-POOLS 500-cue] before: loopsRefused=${before.loopsRefusedWhileOneShotsHeld} `
+    + `playerDropped=${before.playerShotsDropped} | after: loopsRefused=${loopsRefusedWhileOneShotsHeld} `
+    + `playerDropped=${playerShotsDropped} | loops=${loopCount} oneShots=${h.rt.voices.length} pending=${h.rt._pendingVoices.length}`);
+
+  assert.equal(loopsRefusedWhileOneShotsHeld, 0,
+    'no loop may be refused because one-shots hold slots');
+  assert.equal(playerShotsDropped, 0, 'the player\'s own shot is never dropped');
+  assert.equal(loopCount, 10, 'every requested loop starts in its own pool');
+  assert.ok(h.rt.voices.length <= VOICE_POOLS.medium.oneShot,
+    `one-shot pool ${h.rt.voices.length} must stay inside ${VOICE_POOLS.medium.oneShot}`);
+  assert.ok(h.rt.loopVoices.length <= VOICE_POOLS.medium.loop,
+    `loop pool ${h.rt.loopVoices.length} must stay inside ${VOICE_POOLS.medium.loop}`);
+});
+
+test('steal fades are the authored 10 ms', () => {
+  assert.equal(STEAL_FADE_S, 0.01);
+});

@@ -39,7 +39,17 @@ import {
   resolveImpactAudioCue,
 } from '../presentation/causalVfxGrammar.js';
 import { combatVerbRecipe, installCombatVerbCueDispatch } from './combatVerbCues.js';
-import { admitOneShot, pitchSpreadCents, takesPitchSpread } from './voiceBudget.js';
+import {
+  DEFAULT_VOICE_POOLS,
+  MAX_ONE_SHOT_VOICES,
+  ONE_SHOT_RESERVE_VOICES,
+  STEAL_FADE_S,
+  admitOneShot,
+  pitchSpreadCents,
+  takesPitchSpread,
+  voiceClassFor,
+  voicePoolsForPreset,
+} from './voiceBudget.js';
 import { installWorldFeelSeams } from './worldFeelSeams.js';
 import { AFTERMATH_HUSH, admitAftermathHush, cloakBurnCue, distressCallForRun, mineArmedCue, mineDetonationCue, miningNoiseDangerCue, playAdmittedEarCue, wardedShotCue, wreckMemorialLine } from './combatFeedbackEar.js';
 import { bindMinimalActionAudio } from './minimalActionAudio.js';
@@ -363,7 +373,15 @@ export function isBossBody(entity) {
   return d.boss != null || d.encounterBoss != null;
 }
 
-export const MAX_AUDIO_VOICES = 12;
+// FH1-AUD-VOICE-POOLS — MAX_AUDIO_VOICES is the one-shot half of the default (Balanced) pool.
+// Loops have their own pool in `rt.loopVoices` and never spend these slots; the preset decides
+// both halves at boot via VOICE_POOLS in voiceBudget.js (High 32+16, Medium 22+10, Low/phone
+// 16+8). The total is `oneShot + loop`, so the Balanced mixer can now hold 32 audible voices.
+export const MAX_AUDIO_VOICES = MAX_ONE_SHOT_VOICES;
+// A scheduled cue (a kill boom 400 ms after its whine) is built on the audio clock now but does
+// not claim a pool slot until it is about to start. Otherwise a silent future voice evicts a
+// voice the player is hearing right now.
+const PENDING_VOICE_CLAIM_LEAD_S = 0.02;
 // PERF — voice creation rate, not just concurrency, used to hit the cap: every play() minted
 // 4-9 native nodes and _gcVoices disposed them a second later. Transient recipes now render
 // once to a PCM buffer through the same playRecipe graph (offline, unit gain/rate) and replay
@@ -2858,8 +2876,12 @@ export const audio = {
     const rt = this.state.audioRuntime = this.state.audioRuntime || {};
     rt.ctx = null;
     rt.masterGain = null; rt.limiter = null; rt.sfxBus = null; rt.musicBus = null;
-    rt.voices = [];               // active SFX voices (pooled, cap MAX_AUDIO_VOICES)
+    rt.voices = [];               // active one-shot voices (cap = the preset's one-shot pool)
+    rt.loopVoices = [];           // active sustained voices (the preset's separate loop pool)
+    rt._dyingVoices = [];         // stolen voices fading out (10 ms); disposed at stopAt
+    rt._pendingVoices = [];       // future-start cues built now, claiming a slot when they start
     rt.loops = {};                // keyed sustained voices: beam/mining/per-owner weapon beams
+    this._resolveVoicePool();     // fixed per picture preset: no runtime adaptivity
     // PCM bake cache + thin-shell pool: baked AudioBuffers survive an init/context swap
     // (buffers are context-portable), but node shells belong to one AudioContext.
     if (rt._bakeCache) {
@@ -3700,6 +3722,12 @@ export const audio = {
       if (rt.bandBed) rt.bandBed.setIntent(rt._paused ? { active: false, reason: 'pause' } : rt._bandBedIntent);
     });
     bus.on('settings:changed', (p) => {
+      // A picture preset is a deliberate boot-scale choice, not load adaptivity: re-read the
+      // fixed pool table only when the player actually selects a different preset.
+      if (p && p.section === 'video' && p.key === 'qualityPreset') {
+        this._resolveVoicePool();
+        return;
+      }
       if (!p || p.section === 'audio' || p.section == null) {
         if (!this._isMuted() && !rt.ctx) {
           this._ensureContext();
@@ -4217,6 +4245,9 @@ export const audio = {
     let ctx;
     try { ctx = new AC(); } catch (_) { return null; }
     rt.ctx = ctx;
+    // The first gesture is the practical boot for audio: the saved picture preset is loaded by
+    // then, so this is where the pool table becomes fixed for the session.
+    this._resolveVoicePool();
     rt._shellPool = new Map(); // node shells belong to the context that minted them
 
     // master -> limiter -> destination
@@ -4922,17 +4953,24 @@ export const audio = {
     const peak = Math.min(1, recipeAmp * callGain * att);
     if (peak < 0.0008) return null;
 
-    // AUDIO-AUDIT-1: a per-recipe cap keeps thirty identical guns from owning the global voice
+    // AUDIO-AUDIT-1: a per-class cap keeps thirty identical guns from owning the global voice
     // budget. A protected cue (the player's own gun, a kill receipt) may displace the oldest
-    // same-recipe voice; anything else waits rather than stacking into a wall of one sound.
+    // voice of its class; anything else waits rather than stacking into a wall of one sound.
     const isLoopRecipe = !!recipe.loop || (recipe.type && String(recipe.type).startsWith('continuous'));
-    if (!isLoopRecipe) {
+    const voiceT0 = opts.startTime !== undefined ? opts.startTime : ctx.currentTime;
+    // A cue scheduled well ahead (a kill boom behind its reactor whine) is built on the audio
+    // clock now, but its pool slot is claimed when it is due. A silent future voice must never
+    // evict or refuse a cue the player is hearing this instant.
+    const deferred = !isLoopRecipe && voiceT0 - ctx.currentTime > PENDING_VOICE_CLAIM_LEAD_S;
+    if (!isLoopRecipe && !deferred) {
       const verdict = admitOneShot(rt.voices, recipeId, recipe, {
         primary: opts.primary === true,
         critical: opts.critical === true,
+        warning: opts.warning === true,
+        refusalSource: opts.refusalSource || null,
       });
       if (!verdict.admit) return null;
-      if (verdict.stealIndex >= 0) this._dropVoiceAt(verdict.stealIndex);
+      if (verdict.stealIndex >= 0) this._dropVoiceAt(verdict.stealIndex, ctx.currentTime);
     }
 
     // AUDIO-AUDIT-1 / CX-066: repeated one-shots take a small ±4% detune so a long burst or
@@ -4987,11 +5025,19 @@ export const audio = {
     }
 
     this._noteRecipeHeard(recipeId);
-    if (!this._reserveVoiceSlot(mixCueStaysReadable(recipeId, opts) || this._isPriorityVoice(recipeId, opts))) {
+    const klass = isLoopRecipe ? null : voiceClassFor(recipeId, recipe);
+    // Voice and UI are never starved: their slots sit outside the classed world share, and a
+    // protected cue may take the least important one-shot when the pool is genuinely full.
+    const keepsReserve = busName === 'ui' || busName === 'comms'
+      || recipe.category === 'ui' || recipe.category === 'comms' || recipe.category === 'voice'
+      || klass === 'tick';
+    if (!deferred && !this._reserveVoiceSlot(
+      mixCueStaysReadable(recipeId, opts) || this._isPriorityVoice(recipeId, opts) || keepsReserve,
+      { klass, recipeId, busName, primary: opts.primary === true },
+    )) {
       return null;
     }
     let voice;
-    const voiceT0 = opts.startTime !== undefined ? opts.startTime : ctx.currentTime;
     if (bakedBuffer) {
       voice = this._playBakedVoice(ctx, recipe, targetBus, {
         buffer: bakedBuffer, t0: voiceT0, rate, lockRate, rateIsVariation,
@@ -5056,7 +5102,11 @@ export const audio = {
           loop: voice.loop,
         });
     }
-    rt.voices.push(voice);
+    if (deferred) {
+      (rt._pendingVoices || (rt._pendingVoices = [])).push(voice);
+    } else {
+      rt.voices.push(voice);
+    }
     emitAdmittedRecipeCaption(this, recipeId, recipe, opts, busName);
     return voice;
   },
@@ -5065,65 +5115,170 @@ export const audio = {
     return audioRecipeBasePeak(recipe);
   },
 
-  _dropVoiceAt(idx) {
-    const rt = this.rt;
-    const v = rt.voices[idx];
-    if (!v) return;
-    try { releaseVoice(rt.ctx, v); } catch (_) {}
-    if (v._bakedShell) this._retireBakedShell(v);
-    else disposeVoice(v);
-    if (v._panner) { try { v._panner.disconnect(); } catch (_) {} }
-    rt.voices.splice(idx, 1);
-    if (rt.loops) {
-      for (const key in rt.loops) if (rt.loops[key] === v) delete rt.loops[key];
+  /**
+   * FH1-AUD-VOICE-POOLS — the pool sizes are a boot decision, not a per-frame reaction. The
+   * player's picture preset chooses one fixed table (High 32+16, Medium 22+10, Low/phone 16+8);
+   * a change of preset re-reads the same table, and nothing shrinks a pool under load.
+   */
+  _resolveVoicePool() {
+    const state = this.state;
+    const rt = this.rt || (state && state.audioRuntime);
+    const video = state && state.settings && state.settings.video;
+    const presetId = video && video.qualityPreset;
+    const pool = voicePoolsForPreset(presetId);
+    if (rt) {
+      rt._voicePool = pool;
+      rt._voicePoolPreset = String(presetId || 'medium');
     }
+    return pool;
+  },
+
+  _voicePools() {
+    const rt = this.rt;
+    if (rt && rt._voicePool) return rt._voicePool;
+    return this._resolveVoicePool();
+  },
+
+  _liveOneShotCount() {
+    const rt = this.rt;
+    const voices = rt && rt.voices;
+    if (!Array.isArray(voices)) return 0;
+    let count = 0;
+    for (let i = 0; i < voices.length; i++) {
+      const v = voices[i];
+      if (v && !v.loop && !v._stopped) count++;
+    }
+    return count;
+  },
+
+  /** Oldest one-shot a new cue may take, lowest rank then oldest; -1 when every voice is protected. */
+  _oneShotVictimIndex() {
+    const rt = this.rt;
+    const voices = rt && rt.voices;
+    if (!Array.isArray(voices)) return -1;
+    const now = rt.ctx ? rt.ctx.currentTime : 0;
+    let worstIdx = -1;
+    let worstRank = Infinity;
+    let maxAge = -Infinity;
+    for (let i = 0; i < voices.length; i++) {
+      const v = voices[i];
+      if (!voiceBudgetDisposable(v)) continue;
+      const rank = rankVoiceForBudget(v);
+      const age = now - (v.startedAt || 0);
+      if (rank < worstRank || (rank === worstRank && age > maxAge)) {
+        worstRank = rank;
+        maxAge = age;
+        worstIdx = i;
+      }
+    }
+    return worstIdx;
   },
 
   /**
-   * Keep the voice count inside MAX_AUDIO_VOICES. A readable cue may displace a
-   * bomb-field loop; anything else waits rather than stacking past the budget.
+   * A stolen voice never clicks off: ramp its whole gain graph to the floor over 10 ms, stop its
+   * sources just after, and hand it to the dying list. `_gcVoices` disposes it at `stopAt`.
    */
-  _reserveVoiceSlot(protect) {
+  _fadeOutVoice(v, now) {
+    const rt = this.rt;
+    if (!v) return 0;
+    const t = Number.isFinite(now) ? now : (rt && rt.ctx ? rt.ctx.currentTime : 0);
+    const end = t + STEAL_FADE_S;
+    const ramp = (node) => {
+      const param = node && node.gain;
+      if (!param) return;
+      try {
+        if (param.cancelScheduledValues) param.cancelScheduledValues(t);
+        const current = Number.isFinite(param.value) && param.value > 0 ? param.value : 0.0001;
+        if (param.setValueAtTime) param.setValueAtTime(Math.max(0.0001, current), t);
+        if (param.exponentialRampToValueAtTime) param.exponentialRampToValueAtTime(0.0001, end);
+        else if (param.linearRampToValueAtTime) param.linearRampToValueAtTime(0.0001, end);
+      } catch (_) {}
+    };
+    ramp(v.gain);
+    for (const sub of v.subVoices || []) ramp(sub && sub.gain);
+    const stopAt = end + 0.005;
+    const stop = (sources) => {
+      for (const s of sources || []) { try { s.stop(stopAt); } catch (_) {} }
+    };
+    stop(v.sources);
+    for (const sub of v.subVoices || []) stop(sub && sub.sources);
+    for (const e of v.extra || []) { if (e && e.stop) { try { e.stop(stopAt); } catch (_) {} } }
+    v._stopped = true;
+    v.stopAt = stopAt;
+    return stopAt;
+  },
+
+  _retireVoice(v) {
+    if (!v) return;
+    if (v._bakedShell) this._retireBakedShell(v);
+    else disposeVoice(v);
+    if (v._panner) { try { v._panner.disconnect(); } catch (_) {} }
+  },
+
+  /** Drop one one-shot from the pool; it fades for 10 ms and is disposed by GC at stopAt. */
+  _dropVoiceAt(idx, now) {
+    const rt = this.rt;
+    if (!rt || !Array.isArray(rt.voices)) return;
+    const v = rt.voices[idx];
+    if (!v) return;
+    rt.voices.splice(idx, 1);
+    this._fadeOutVoice(v, now == null ? (rt.ctx ? rt.ctx.currentTime : 0) : now);
+    (rt._dyingVoices || (rt._dyingVoices = [])).push(v);
+  },
+
+  /** Drop one sustained loop; same 10 ms fade and stopAt disposal as a stolen one-shot. */
+  _dropLoopVoice(v, now) {
+    const rt = this.rt;
+    if (!rt || !v) return;
+    if (Array.isArray(rt.loopVoices)) {
+      const idx = rt.loopVoices.indexOf(v);
+      if (idx >= 0) rt.loopVoices.splice(idx, 1);
+    }
+    for (const key in rt.loops) if (rt.loops[key] === v) delete rt.loops[key];
+    this._fadeOutVoice(v, now == null ? (rt.ctx ? rt.ctx.currentTime : 0) : now);
+    (rt._dyingVoices || (rt._dyingVoices = [])).push(v);
+  },
+
+  /**
+   * One-shot pool admission. Classed world cues stop at the world share, leaving the reserved
+   * slots for voice/UI/warnings; a protected cue may take the least important live one-shot.
+   * The player's own shot is never refused, even when every remaining slot is protected.
+   */
+  _reserveVoiceSlot(protect, opts = {}) {
     const rt = this.rt;
     if (!rt || !rt.voices) return false;
-    const oldestDisposable = () => {
-      const now = rt.ctx ? rt.ctx.currentTime : 0;
-      let worstIdx = -1;
-      let worstRank = Infinity;
-      let maxAge = -Infinity;
-      for (let i = 0; i < rt.voices.length; i++) {
-        const v = rt.voices[i];
-        if (!voiceBudgetDisposable(v)) continue;
-        const rank = rankVoiceForBudget(v);
-        const age = now - (v.startedAt || 0);
-        if (rank < worstRank || (rank === worstRank && age > maxAge)) {
-          worstRank = rank;
-          maxAge = age;
-          worstIdx = i;
-        }
-      }
-      return worstIdx;
-    };
-    while (rt.voices.length >= MAX_AUDIO_VOICES) {
-      const idx = oldestDisposable();
+    const pool = this._voicePools();
+    const cap = Math.max(1, Number(pool.oneShot) || MAX_AUDIO_VOICES);
+    const klass = opts.klass || null;
+    const reserve = klass ? Math.min(ONE_SHOT_RESERVE_VOICES, Math.floor(cap / 4)) : 0;
+    const worldLimit = Math.max(1, cap - reserve);
+    const now = rt.ctx ? rt.ctx.currentTime : 0;
+    while (this._liveOneShotCount() >= cap) {
+      const idx = this._oneShotVictimIndex();
       if (idx < 0) break;
-      this._dropVoiceAt(idx);
+      this._dropVoiceAt(idx, now);
     }
-    if (rt.voices.length < MAX_AUDIO_VOICES) return true;
-    if (protect && rt.loops) {
-      for (const key of Object.keys(rt.loops)) {
-        if (!key.startsWith(BOMB_FIELD_LOOP_PREFIX) && !key.startsWith(BOMB_STATUS_LOOP_PREFIX)) continue;
-        const voice = rt.loops[key];
-        const idx = rt.voices.indexOf(voice);
-        if (idx >= 0) this._dropVoiceAt(idx);
-        else {
-          this._endLoopVoice(voice);
-          delete rt.loops[key];
-        }
-        if (rt.voices.length < MAX_AUDIO_VOICES) return true;
-      }
+    const live = this._liveOneShotCount();
+    if (live < cap) {
+      // A classed world cue may not eat the voice/UI reserve; protected cues may.
+      if (klass && live >= worldLimit && !protect) return false;
+      return true;
     }
-    return rt.voices.length < MAX_AUDIO_VOICES;
+    if (!protect) return false;
+    // Full of protected voices. Only the player's own cue may take one of them; the last resort
+    // keeps the guarantee that the player's own shot is heard, and is deliberately narrow.
+    if (opts.primary !== true) return false;
+    let oldest = -1;
+    let oldestAt = Infinity;
+    for (let i = 0; i < rt.voices.length; i++) {
+      const v = rt.voices[i];
+      if (!v || v.loop) continue;
+      const at = Number.isFinite(v.startedAt) ? v.startedAt : 0;
+      if (at < oldestAt) { oldestAt = at; oldest = i; }
+    }
+    if (oldest < 0) return false;
+    this._dropVoiceAt(oldest, now);
+    return this._liveOneShotCount() < cap;
   },
 
   _evictIfFull() {
@@ -7411,9 +7566,8 @@ export const audio = {
       att = clamp(1 - (d - D_NEAR) / (D_FAR - D_NEAR), 0, 1); att *= att;
       pan = clamp((position.x - pp.x) / PAN_SPAN, -1, 1);
     }
-    // One admission path: a full mixer evicts its lowest-ranked throwaway one-shot exactly as a
-    // one-shot does; primary, critical and warning voices and every running loop stay put.
-    if (rt.voices && rt.voices.length >= MAX_AUDIO_VOICES && !this._reserveVoiceSlot(false)) return null;
+    // Loops have their own pool: a one-shot crowd can never refuse a loop, and a loop never
+    // takes a one-shot slot. Only the loop pool's own cap applies, ranked by live audibility.
     // Shared-bus reconciliation: loops must hit the same per-bus gains as one-shots
     // (combat slider, ambient sidechain duck, engine bus, etc.). Never bypass onto sfxBus.
     let targetBus = rt.sfxBus;
@@ -7435,7 +7589,21 @@ export const audio = {
     // level here; the outer voice gain must carry distance only, or position updates multiply
     // that level a second time and make the cutter almost inaudible.
     const miningBeam = recipeId === 'sfx_mining_beam';
-    const peak = Math.min(1, this._ampFor(recipe) * (gain == null ? 1 : gain) * (miningBeam ? 1 : att));
+    const baseGain = this._ampFor(recipe) * (gain == null ? 1 : gain);
+    const peak = Math.min(1, baseGain * (miningBeam ? 1 : att));
+    // The loop pool is independent of the one-shot pool. A loop is refused only when every
+    // loop slot holds a MORE audible loop; then the quietest one yields (10 ms fade).
+    const liveLoops = [];
+    for (const voice of rt.loopVoices || []) {
+      if (voice && !voice._stopped) liveLoops.push(voice);
+    }
+    const loopCap = Math.max(1, Number(this._voicePools().loop) || DEFAULT_VOICE_POOLS.loop);
+    const audibility = Math.min(1, baseGain * att);
+    if (liveLoops.length >= loopCap) {
+      const victim = this._leastAudibleLoop(liveLoops, audibility);
+      if (!victim) return null;
+      this._dropLoopVoice(victim, ctx.currentTime);
+    }
     // PQ-158.00 hybrid loop: resident sample body + live synth layer, released together.
     const sampleBinding = rt._samples ? resolveSampleBinding(recipeId) : null;
     const sampleBuffer = sampleBinding ? rt._samples.acquire(sampleBinding.sampleId) : null;
@@ -7451,7 +7619,8 @@ export const audio = {
       id: rt._nextVoiceId++,
     }, rt._caches);
     v._panner = panner;
-    v._baseGain = miningBeam ? 1 : this._ampFor(recipe) * (gain == null ? 1 : gain);
+    v._baseGain = miningBeam ? 1 : baseGain;
+    v._audibility = audibility;
     if (miningBeam) v.gain.gain.value = att;
     v.busName = busName;
     v.recipeId = recipeId;
@@ -7459,7 +7628,12 @@ export const audio = {
     v.baseRate = baseLoopRate;
     v._baseLoopRate = baseLoopRate;
     if (entity) v._trackEntity = entity;
-    if (position) v.dist = Math.hypot(position.x - this._playerPos().x, position.z - this._playerPos().z);
+    if (position) {
+      v._loopPos = { x: position.x, z: position.z };
+      v.dist = Math.hypot(position.x - this._playerPos().x, position.z - this._playerPos().z);
+    } else {
+      v.dist = 0;
+    }
     if (options.trackId != null) v.trackId = options.trackId;
     v.role = busName === 'engine'
       ? 'engineLoop'
@@ -7471,8 +7645,25 @@ export const audio = {
         loop: true,
       });
     }
-    rt.voices.push(v);
+    (rt.loopVoices || (rt.loopVoices = [])).push(v);
     return v;
+  },
+
+  /** The quietest unprotected loop, or null when every live loop is at least as audible. */
+  _leastAudibleLoop(liveLoops, newcomerAudibility) {
+    let victim = null;
+    let lowest = Infinity;
+    for (const v of liveLoops) {
+      if (!v || v._stopped) continue;
+      if (v.primary || v.critical || v.warning || v.refusalSource) continue;
+      const scale = v._audioResidencyActive === false ? 0 : 1;
+      const score = Number.isFinite(v._audibility)
+        ? v._audibility
+        : (Number(v._baseGain) || Number(v.callGain) || 0) * scale;
+      if (score < lowest) { lowest = score; victim = v; }
+    }
+    if (!victim) return null;
+    return newcomerAudibility > lowest + 1e-6 ? victim : null;
   },
 
   _endLoopVoice(v) {
@@ -9964,7 +10155,7 @@ export const audio = {
     for (const filter of rt._adaptivePaceFilters || []) {
       this._setParam(filter && filter.frequency, mix.cutoffHz, now, 0.08);
     }
-    for (const voice of rt.voices || []) {
+    for (const voice of rt.loopVoices || []) {
       if (!voice || voice.loop !== true || voice.busName !== 'ambient') continue;
       const rate = (voice._baseLoopRate || 1) * (rt._bulletTimePitch || 1) * mix.rate;
       for (const source of voice.sources || []) {
@@ -9987,6 +10178,8 @@ export const audio = {
     rt._lastWallTime = nowWall;
 
     this._drainBarkPlumbing(now, nowWall);
+    // A pre-delayed cue takes its pool slot now, not when it was scheduled.
+    this._claimPendingVoices(now);
 
     // (re)start any desired loop voices that were requested while suspended — never while
     // paused: _onPause ended them deliberately and a resurrected loop would drone over the menu.
@@ -10008,6 +10201,14 @@ export const audio = {
       if (v.busName === 'combat' && !v._stopped) {
         hasCombat = true;
         break;
+      }
+    }
+    if (!hasCombat) {
+      for (const v of rt.loopVoices || []) {
+        if (v && v.busName === 'combat' && !v._stopped) {
+          hasCombat = true;
+          break;
+        }
       }
     }
     const targetDuck = hasCombat ? 0.501187 : 1.0;
@@ -10247,29 +10448,58 @@ export const audio = {
     }
   },
 
-  // Track positional loop voices (beam/mining) toward their target's current position.
+  // Track positional loop voices toward their target's current position AND refresh every loop's
+  // live audibility score. 20 Hz is plenty: this is the ranking the next steal reads.
   _updateLoopPositions(now) {
     const rt = this.rt;
     const entities = this.state && this.state.entities;
-    if (!entities || typeof entities.get !== 'function') return;
-    const seq = this.state.world && this.state.world.frameOriginSeq;
+    if (!rt || !entities || typeof entities.get !== 'function') return;
+    const world = this.state.world;
+    const seq = world && world.frameOriginSeq;
+    const origin = world && world.frameOrigin;
     if (originShiftReset(rt._audioOriginSeq, seq)) {
+      const prev = rt._audioOrigin;
+      const ox = Number(origin && origin.x);
+      const oz = Number(origin && origin.z);
+      const shifted = prev && Number.isFinite(ox) && Number.isFinite(oz);
+      const dx = shifted ? ox - prev.x : 0;
+      const dz = shifted ? oz - prev.z : 0;
       for (const k in rt.loops) {
-        const shifted = rt.loops[k];
-        if (!shifted) continue;
-        shifted._audioGainTarget = undefined;
-        shifted._audioPanTarget = undefined;
+        const voice = rt.loops[k];
+        if (!voice) continue;
+        voice._audioGainTarget = undefined;
+        voice._audioPanTarget = undefined;
+        // A stored fixed position is in frame-local coordinates too; carry it across the rebase.
+        if (shifted && voice.trackId == null && voice._loopPos) {
+          voice._loopPos.x += dx;
+          voice._loopPos.z += dz;
+        }
       }
+      rt._audioOrigin = Number.isFinite(ox) && Number.isFinite(oz) ? { x: ox, z: oz } : null;
+    } else if (!rt._audioOrigin && origin
+      && Number.isFinite(Number(origin.x)) && Number.isFinite(Number(origin.z))) {
+      rt._audioOrigin = { x: Number(origin.x), z: Number(origin.z) };
     }
     if (Number.isFinite(Number(seq))) rt._audioOriginSeq = Number(seq);
     const pp = this._playerPos();
     _exactAudioOpts.playerId = this.state && this.state.playerId;
-    for (const k in rt.loops) this._applyLoopPosition(rt.loops[k], rt, entities, pp, now);
+    // One voice can be keyed twice for a frame; score each voice once.
+    const seen = rt._loopScanSeen || (rt._loopScanSeen = new Set());
+    seen.clear();
+    for (const k in rt.loops) {
+      const v = rt.loops[k];
+      if (!v || seen.has(v)) continue;
+      seen.add(v);
+      this._applyLoopPosition(v, rt, entities, pp, now);
+    }
   },
 
   _applyLoopPosition(v, rt, entities, pp, now) {
-      if (!v || v.trackId == null) return;
-      const e = v._trackOwnerGeneration != null
+    if (!v) return;
+    const tracked = v.trackId != null;
+    let e = null;
+    if (tracked) {
+      e = v._trackOwnerGeneration != null
         ? weaponOwnerForLife(this.state, v.trackId, v._trackOwnerGeneration) : entities.get(v.trackId);
       if (e && !voiceInheritsOwner(v, e)) {
         for (const k in rt.loops) {
@@ -10296,89 +10526,192 @@ export const audio = {
         }
         return;
       }
-      const d = Math.hypot(e.pos.x - pp.x, e.pos.z - pp.z);
-      const exact = entityNeedsExactAudio(e, _exactAudioOpts);
-      const preserveRemote = v.busName === 'ui' || v.busName === 'combat';
-      if (!preserveRemote && exact !== true) {
-        if (v._audioResidencyActive !== false) {
-          try { v.gain.gain.setTargetAtTime(0.0001, now, 0.05); } catch (_) {}
-          v._audioResidencyActive = false;
-          v._audioGainTarget = 0.0001;
+    }
+    const pos = tracked ? e.pos : v._loopPos;
+    const envelope = Number.isFinite(v._fieldEnvelope) ? v._fieldEnvelope : 1;
+    const statusScale = Number.isFinite(v._statusScale) ? v._statusScale : 1;
+    const base = Number(v._baseGain) || Number(v.callGain) || 0;
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) {
+      // A non-positional bed (station room tone, fuel alarm) is ranked by its authored level.
+      v.dist = 0;
+      v._audibility = Math.max(0, base * envelope * statusScale
+        * (v._audioResidencyActive === false ? 0 : 1));
+      return;
+    }
+    const d = Math.hypot(pos.x - pp.x, pos.z - pp.z);
+    v.dist = d;
+    let att = clamp(1 - (d - D_NEAR) / (D_FAR - D_NEAR), 0, 1); att *= att;
+    const exact = tracked ? entityNeedsExactAudio(e, _exactAudioOpts) : true;
+    const preserveRemote = v.busName === 'ui' || v.busName === 'combat';
+    const floor = () => {
+      v._audibility = 0;
+      if (v._audioResidencyActive !== false) {
+        try { v.gain.gain.setTargetAtTime(0.0001, now, 0.05); } catch (_) {}
+        v._audioResidencyActive = false;
+        v._audioGainTarget = 0.0001;
+      }
+    };
+    if (!preserveRemote && exact !== true) { floor(); return; }
+    if (!preserveRemote && d > D_FAR) { floor(); return; }
+    if (preserveRemote && d > D_FAR) {
+      // Combat/UI loops skip the residency mute, so a beam carried past hearing would hold
+      // its node graph at the gain floor forever. Hold the floor briefly, then release it —
+      // want flags survive, and _frame re-arms through _startLoopVoice (a cheap no-op while
+      // still out of range) the moment the source crosses back inside hearing.
+      v._audibility = 0;
+      if (v._audioCulledSince == null) {
+        v._audioCulledSince = now;
+      } else if (now - v._audioCulledSince >= LOOP_HEARING_RELEASE_S) {
+        for (const k in rt.loops) {
+          if (rt.loops[k] !== v) continue;
+          this._endLoopVoice(v);
+          delete rt.loops[k];
         }
         return;
       }
-      if (!preserveRemote && d > D_FAR) {
-        if (v._audioResidencyActive !== false) {
-          try { v.gain.gain.setTargetAtTime(0.0001, now, 0.05); } catch (_) {}
-          v._audioResidencyActive = false;
-          v._audioGainTarget = 0.0001;
-        }
-        return;
+      if (v._audioResidencyActive !== false) {
+        try { v.gain.gain.setTargetAtTime(0.0001, now, 0.05); } catch (_) {}
+        v._audioResidencyActive = false;
+        v._audioGainTarget = 0.0001;
       }
-      if (preserveRemote && d > D_FAR) {
-        // Combat/UI loops skip the residency mute, so a beam carried past hearing would hold
-        // its node graph at the gain floor forever. Hold the floor briefly, then release it —
-        // want flags survive, and _frame re-arms through _startLoopVoice (a cheap no-op while
-        // still out of range) the moment the source crosses back inside hearing.
-        if (v._audioCulledSince == null) {
-          v._audioCulledSince = now;
-        } else if (now - v._audioCulledSince >= LOOP_HEARING_RELEASE_S) {
-          for (const k in rt.loops) {
-            if (rt.loops[k] !== v) continue;
-            this._endLoopVoice(v);
-            delete rt.loops[k];
-          }
-          return;
-        }
-        if (v._audioResidencyActive !== false) {
-          try { v.gain.gain.setTargetAtTime(0.0001, now, 0.05); } catch (_) {}
-          v._audioResidencyActive = false;
-          v._audioGainTarget = 0.0001;
-        }
-        return;
-      }
-      v._audioCulledSince = null;
-      v._audioResidencyActive = true;
-      let att = clamp(1 - (d - D_NEAR) / (D_FAR - D_NEAR), 0, 1); att *= att;
-      const pan = clamp((e.pos.x - pp.x) / PAN_SPAN, -1, 1);
-      const t = now == null ? rt.ctx.currentTime : now;
-      const isWeaponLoop = v.role === 'weaponLoop'
-        || (v.busName === 'combat' && v.loop);
-      const priorityDuck = isWeaponLoop
-        ? (rt._priorityDuckWeapon == null ? 1 : rt._priorityDuckWeapon)
-        : 1;
-      const envelope = Number.isFinite(v._fieldEnvelope) ? v._fieldEnvelope : 1;
-      const statusScale = Number.isFinite(v._statusScale) ? v._statusScale : 1;
-      const gainTarget = Math.max(0.0001, (v._baseGain || 0.3) * att * priorityDuck * envelope * statusScale);
-      if (!Number.isFinite(v._audioGainTarget) || Math.abs(v._audioGainTarget - gainTarget) > 1e-5) {
-        try { v.gain.gain.setTargetAtTime(gainTarget, t, 0.05); } catch (_) {}
-        v._audioGainTarget = gainTarget;
-      }
-      if (v._panner && (!Number.isFinite(v._audioPanTarget) || Math.abs(v._audioPanTarget - pan) > 1e-5)) {
-        try { v._panner.pan.setTargetAtTime(pan, t, 0.05); } catch (_) {}
-        v._audioPanTarget = pan;
-      }
-      if (v._remoteEngine) {
-        const playerEnt = this.state && this.state.playerId != null ? entities.get(this.state.playerId) : null;
-        const factor = dopplerFactor(pp, playerEnt && playerEnt.vel, e.pos, e.vel);
-        const base = Number.isFinite(v.baseRate) ? v.baseRate : 1;
-        this._setVoiceRate(v, base * factor);
-      }
+      return;
+    }
+    v._audioCulledSince = null;
+    v._audioResidencyActive = true;
+    const pan = clamp((pos.x - pp.x) / PAN_SPAN, -1, 1);
+    const t = now == null ? rt.ctx.currentTime : now;
+    const isWeaponLoop = v.role === 'weaponLoop'
+      || (v.busName === 'combat' && v.loop);
+    const priorityDuck = isWeaponLoop
+      ? (rt._priorityDuckWeapon == null ? 1 : rt._priorityDuckWeapon)
+      : 1;
+    const gainTarget = Math.max(0.0001, (v._baseGain || 0.3) * att * priorityDuck * envelope * statusScale);
+    v._audibility = Math.max(0, base * att * priorityDuck * envelope * statusScale);
+    if (!Number.isFinite(v._audioGainTarget) || Math.abs(v._audioGainTarget - gainTarget) > 1e-5) {
+      try { v.gain.gain.setTargetAtTime(gainTarget, t, 0.05); } catch (_) {}
+      v._audioGainTarget = gainTarget;
+    }
+    if (v._panner && (!Number.isFinite(v._audioPanTarget) || Math.abs(v._audioPanTarget - pan) > 1e-5)) {
+      try { v._panner.pan.setTargetAtTime(pan, t, 0.05); } catch (_) {}
+      v._audioPanTarget = pan;
+    }
+    if (v._remoteEngine && e) {
+      const playerEnt = this.state && this.state.playerId != null ? entities.get(this.state.playerId) : null;
+      const factor = dopplerFactor(pp, playerEnt && playerEnt.vel, e.pos, e.vel);
+      const baseRate = Number.isFinite(v.baseRate) ? v.baseRate : 1;
+      this._setVoiceRate(v, baseRate * factor);
+    }
   },
 
 
+  /** Silence a pending voice that will never start, then disconnect its graph. */
+  _stopVoiceNow(v) {
+    if (!v) return;
+    const rt = this.rt;
+    const t = rt && rt.ctx ? rt.ctx.currentTime : 0;
+    const stop = (sources) => {
+      for (const s of sources || []) { try { s.stop(t); } catch (_) {} }
+    };
+    stop(v.sources);
+    for (const sub of v.subVoices || []) stop(sub && sub.sources);
+    this._retireVoice(v);
+  },
+
+  /**
+   * Pre-delayed cues claim a slot here, just before they start. Until then they are not in the
+   * one-shot pool, so a boom queued behind a reactor whine cannot evict a voice the player is
+   * hearing now. The player's own delayed cue still lands through the protected admission path.
+   */
+  _claimPendingVoices(now) {
+    const rt = this.rt;
+    const pending = rt && rt._pendingVoices;
+    if (!Array.isArray(pending) || pending.length === 0) return;
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const v = pending[i];
+      if (!v) { pending.splice(i, 1); continue; }
+      const claimAt = (Number.isFinite(v.startedAt) ? v.startedAt : now) - PENDING_VOICE_CLAIM_LEAD_S;
+      if (now < claimAt) continue;
+      pending.splice(i, 1);
+      if (v._stopped || (v.stopAt !== Infinity && now >= v.stopAt)) {
+        this._stopVoiceNow(v);
+        continue;
+      }
+      const recipe = v.recipe;
+      const recipeId = v.recipeId || (recipe && recipe.id);
+      const verdict = admitOneShot(rt.voices, recipeId, recipe, {
+        primary: v.primary === true,
+        critical: v.critical === true,
+        warning: v.warning === true,
+        refusalSource: v.refusalSource || null,
+      });
+      if (!verdict.admit) {
+        this._stopVoiceNow(v);
+        continue;
+      }
+      if (verdict.stealIndex >= 0) this._dropVoiceAt(verdict.stealIndex, now);
+      const klass = voiceClassFor(recipeId, recipe);
+      const keepsReserve = v.busName === 'ui' || v.busName === 'comms'
+        || recipe.category === 'ui' || recipe.category === 'comms' || recipe.category === 'voice'
+        || klass === 'tick';
+      if (!this._reserveVoiceSlot(
+        mixCueStaysReadable(recipeId, v) || this._isPriorityVoice(recipeId, v) || keepsReserve,
+        { klass, recipeId, busName: v.busName, primary: v.primary === true },
+      )) {
+        this._stopVoiceNow(v);
+        continue;
+      }
+      rt.voices.push(v);
+    }
+  },
+
   _gcVoices(now) {
     const rt = this.rt;
+    if (!rt) return;
+    // Stolen voices finish their 10 ms fade here; the node graph is disposed at stopAt.
+    const dying = rt._dyingVoices;
+    if (Array.isArray(dying)) {
+      for (let i = dying.length - 1; i >= 0; i--) {
+        const v = dying[i];
+        if (!v) { dying.splice(i, 1); continue; }
+        if (v.stopAt === Infinity || now >= v.stopAt) {
+          this._retireVoice(v);
+          dying.splice(i, 1);
+        }
+      }
+    }
+    // A pending cue whose whole tail passed before the frame loop could claim it.
+    const pending = rt._pendingVoices;
+    if (Array.isArray(pending)) {
+      for (let i = pending.length - 1; i >= 0; i--) {
+        const v = pending[i];
+        if (!v) { pending.splice(i, 1); continue; }
+        if (v.stopAt !== Infinity && now >= v.stopAt) {
+          this._retireVoice(v);
+          pending.splice(i, 1);
+        }
+      }
+    }
     for (let i = rt.voices.length - 1; i >= 0; i--) {
       const v = rt.voices[i];
-      if (v.loop && !v._stopped) continue; // sustaining
+      if (!v) { rt.voices.splice(i, 1); continue; }
       if (v.stopAt !== Infinity && now >= v.stopAt) {
-        if (v._bakedShell) this._retireBakedShell(v);
-        else disposeVoice(v);
-        if (v._panner) { try { v._panner.disconnect(); } catch (_) {} }
+        this._retireVoice(v);
         rt.voices.splice(i, 1);
-        // also clear from loops map if present
+        // also clear from loops map if a legacy host parked a loop here
         for (const k in rt.loops) if (rt.loops[k] === v) delete rt.loops[k];
+      }
+    }
+    const loops = rt.loopVoices;
+    if (Array.isArray(loops)) {
+      for (let i = loops.length - 1; i >= 0; i--) {
+        const v = loops[i];
+        if (!v) { loops.splice(i, 1); continue; }
+        if (!v._stopped) continue; // sustaining
+        if (v.stopAt !== Infinity && now >= v.stopAt) {
+          this._retireVoice(v);
+          loops.splice(i, 1);
+          for (const k in rt.loops) if (rt.loops[k] === v) delete rt.loops[k];
+        }
       }
     }
   },

@@ -149,7 +149,7 @@ test('SF-236 an origin shift clears spatial memory and a reused id does not keep
   assert.equal(host.rt._audioOriginSeq, 2);
 });
 
-test('SF-237 a distant redundant loop yields before a refusal', () => {
+test('SF-237 a distant loop is its own pool and never yields to a one-shot', () => {
   const distant = { loop: true, dist: 1400, startedAt: 0 };
   const refusal = { refusalSource: 'weapons:denied', startedAt: 0 };
   const playerVerb = { primary: true, startedAt: 9 };
@@ -165,10 +165,12 @@ test('SF-237 a distant redundant loop yields before a refusal', () => {
     dropped.push(host.rt.voices[idx]);
     host.rt.voices.splice(idx, 1);
   };
-  const voices = [distant, refusal];
+  // FH1-AUD-VOICE-POOLS: loops are not in the one-shot pool at all. A distant loop lives in
+  // rt.loopVoices, so a one-shot admission never sees it and never steals it.
+  const voices = [refusal];
   while (voices.length < 12) voices.push({ startedAt: voices.length, dist: 10 });
-  host.rt = { ctx: { currentTime: 5 }, voices };
+  host.rt = { ctx: { currentTime: 5 }, voices, _voicePool: { oneShot: 22, loop: 10 } };
   assert.equal(host._reserveVoiceSlot(true), true);
-  assert.equal(dropped[0], distant);
-  assert.ok(host.rt.voices.includes(refusal));
+  assert.deepEqual(dropped, [], 'the one-shot pool has room and touches no loop');
+  assert.ok(host.rt.voices.includes(refusal), 'the refusal is still there');
 });

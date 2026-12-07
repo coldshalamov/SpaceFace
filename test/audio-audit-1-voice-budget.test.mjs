@@ -113,7 +113,7 @@ function boot() {
   return { state, bus, ctx, rt: audio.rt };
 }
 
-test('ten identical shots leave six voices; the player\'s own shot still wins a slot', () => {
+test('ten identical shots settle on the fire class share; the player\'s own shot still wins a slot', () => {
   const h = boot();
   for (let i = 0; i < 10; i++) {
     h.ctx.currentTime += 1 / 60;
@@ -128,7 +128,7 @@ test('ten identical shots leave six voices; the player\'s own shot still wins a 
   assert.equal(fire().filter((v) => v.primary).length, 1, 'the player\'s shot is the one that stays');
 });
 
-test('eight hull hits leave five voices; UI cues are not capped by the combat rule', () => {
+test('eight hull hits settle on the hit class share; UI cues are not capped by the combat rule', () => {
   const h = boot();
   for (let i = 0; i < 8; i++) {
     h.ctx.currentTime += 1 / 60;
