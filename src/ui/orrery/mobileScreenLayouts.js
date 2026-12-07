@@ -223,6 +223,18 @@ export const MOBILE_SCREEN_CSS = `
   ${S}[data-tab="audio"] > .orr-set-preview { display:none !important; }
   ${S} > .k-foot { order:5; position:relative !important; bottom:auto; z-index:5; padding:8px 0 !important; background:rgb(5 7 10 / .96); }
 
+  /* Short landscape phone: Back/Close is pinned in the header (sticky, top right, 44px) so a long list
+     can never scroll the escape off the glass; the title keeps the left and the content scrolls under. */
+  @media (orientation:landscape) and (max-height:520px) {
+    ${S} > .k-foot, ${H} > .k-foot.orr-help__foot { order:-1 !important; position:sticky !important; top:0 !important;
+      align-self:flex-end !important; width:auto !important; flex:none !important; z-index:20 !important;
+      margin:0 0 -56px auto !important; padding:0 !important; background:transparent !important;
+      display:flex !important; justify-content:flex-end !important; pointer-events:none !important; }
+    ${S} > .k-foot :is(.k-word, .sf-back), ${H} > .k-foot.orr-help__foot :is(.k-word, .sf-back) { min-height:44px !important; min-width:88px !important; pointer-events:auto !important;
+      background:rgb(5 7 10 / .92) !important; border-radius:6px !important; }
+    ${S} > .k-foot .dp-kbd, ${H} > .k-foot.orr-help__foot .dp-kbd { display:none !important; }
+  }
+
   /* Berth phone: identity, a swipeable tape, one row of vitals and the next step stay on glass; the tab body
      is the one scroll; the destinations sit above Undock. */
   ${B} { display:flex !important; flex-direction:column; gap:8px !important; overflow:hidden !important;
