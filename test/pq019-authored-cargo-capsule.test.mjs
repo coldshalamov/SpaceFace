@@ -276,6 +276,9 @@ test('pipeline rejection disposes the detached authored composition and preserve
     scene,
     {
       releaseMode: true,
+      // Prepared (deferred) cargo owns its cleanup journal and batch geometry clones (24d5375faa6);
+      // the non-deferred path leaves the shared static-batch cache geometry alone on purpose.
+      deferBoundaryPublication: true,
       loadAuthoredPart: async () => fixtureRecord(),
       prepareAuthoredPipelines: async (root) => {
         stagedRoot = root;
@@ -318,6 +321,7 @@ test('removal during pipeline compile disposes the uncommitted authored composit
     scene,
     {
       releaseMode: true,
+      deferBoundaryPublication: true,
       loadAuthoredPart: async () => fixtureRecord(),
       prepareAuthoredPipelines: async (root) => {
         stagedRoot = root;

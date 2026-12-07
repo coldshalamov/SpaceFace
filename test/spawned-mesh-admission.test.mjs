@@ -130,6 +130,7 @@ test('a newly built runway asteroid uses the urgent pipeline lane', async () => 
       scene: new THREE.Scene(),
       _initialMeshReconcileComplete: true,
       _meshBuildLateSkips: 0,
+      _bodyFamilyEpoch: () => 0,
       _meshBuildQueue: [asteroid.id],
       _meshBuildQueueHead: 0,
       _meshBuildQueuedIds: new Set([asteroid.id]),
