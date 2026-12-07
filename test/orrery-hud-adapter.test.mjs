@@ -145,14 +145,14 @@ test('the mounted Cluster follows live rebinds, prompt key ownership, and an int
     mounted = mountOrreryCluster(root, state, { bindings: DEFAULTS.BINDINGS });
     mounted.update(state, player, true);
     assert.equal(key(), 'P');
-    assert.match(socket().getAttribute('data-why'), /Hold RMB \/ P to reel in.*K PAY OUT.*J\/L ORBIT.*B PUMP/);
-    assert.match(socket().getAttribute('aria-label'), /Hold RMB \/ P to reel in/);
+    assert.match(socket().getAttribute('data-why'), /Hold P to reel in.*K PAY OUT.*J\/L ORBIT.*B PUMP/);
+    assert.match(socket().getAttribute('aria-label'), /Hold P to reel in/);
     assert.equal(socket().getAttribute('tabindex'), '0', 'the contextual controls remain focusable');
     state.settings.controls.bindings.tether = ['KeyU'];
     state.settings.controls.bindings.forward = ['KeyO'];
     mounted.update(state, player, true);
     assert.equal(key(), 'U', 'a rebind after mount updates the visible key as well as its tip');
-    assert.match(socket().getAttribute('data-why'), /Hold RMB \/ U to reel in/);
+    assert.match(socket().getAttribute('data-why'), /Hold U to reel in/);
     assert.doesNotMatch(socket().getAttribute('data-why'), /I REEL|\(Space · F\)/);
     const settled = socket();
     mounted.update(state, player, false);

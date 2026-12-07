@@ -30,15 +30,6 @@
 //     a player experiences as "you already told me that". The ROUND BRIEF is the deliberate
 //     exception — the player is in a new round, so its line may show again (`repeat: true`).
 //
-// ── The 'RMB Tow' tag is an instrument, not teaching chrome ────────────────────────────────────
-//
-// The packet that founded this lane counted the world-anchored latch tag ("RMB · TOW") with the
-// three cards as opening-frame clutter. It is not one: it is the Line's gunsight — a small chip
-// pinned to the body the Line would catch right now, answering "what will I catch" while the
-// cards answer "what is worth catching". It lives in the world, not in the margin, it never
-// overlaps the cards, and hiding it while the Line lesson is up would sabotage the exact verb
-// the lesson asks for. It stays. (Review XR-DEMO-SWARM-TUTOR-1 row "RMB Tow tag": decided.)
-//
 // ── Why the state is module-level, not owned by the mount ────────────────────────────────────
 //
 // `ui.init()` runs again for every new game — a fresh HUD, a fresh DOM — and Again is exactly

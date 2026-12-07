@@ -606,6 +606,11 @@ export function rigStations(state) {
     }
     out.push({ ...s, kb, pad });
   }
+  // Right mouse is telekinesis: a fixed mouse seat, shown once the pilot owns it (Swarm always).
+  if (telekinesisOwned(state)) {
+    out.push({ id: 'telekinesis', action: null, verb: 'Telekinesis', part: 'helm', fx: 'none', partName: 'helm',
+      side: 'right', mouse: 'Mouse2', kb: { main: resolveActionLabel(state, 'telekinesis', { empty: 'RMB' }), alt: '' }, pad: { main: '' } });
+  }
   return out;
 }
 

@@ -44,7 +44,7 @@ test('the loading card leads with the Line, then says the five things a stranger
   assert.equal(rows[0].verb, 'The Line', 'the Line leads the card');
   assert.equal(rows[0].lead, true);
   assert.equal(flightCardRowText(rows[0]), 'F: rope something. Tap again to throw it.');
-  assert.deepEqual(rows.slice(1).map((row) => row.verb), ['Fly', 'Steer and aim', 'Fire', 'Telekinesis', 'Powers', 'Boost', 'Pause'],
+  assert.deepEqual(rows.slice(1).map((row) => row.verb), ['Fly', 'Steer and aim', 'Fire', 'Powers', 'Boost', 'Pause'],
     'the other rows keep their order under it');
   const markup = readFileSync(new URL('index.html', ROOT), 'utf8');
   assert.match(markup, /<ul class="boot-flt__list">\s*<li class="boot-flt__row boot-flt__row--lead"><span class="boot-flt__keys">F<\/span><span class="boot-flt__lead-words">: rope something\. Tap again to throw it\.<\/span><\/li>\s*<li class="boot-flt__row"><span class="boot-flt__verb">Fly<\/span>/,
@@ -65,7 +65,13 @@ test('the loading card leads with the Line, then says the five things a stranger
   assert.equal(flightCardRowText(byVerb.Powers), 'Powers — 1 Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow');
   assert.equal(byVerb.Boost.keys, 'Shift');
   assert.equal(byVerb.Pause.keys, 'Esc');
-  assert.equal(rows.length, 8, 'the Telekinesis row is the only addition to the card');
+  assert.equal(rows.length, 7, 'no slogan or extra line rides the card');
+  // Telekinesis is taught only where the pilot owns it: Swarm from round 1, never a stranger's Adventure card.
+  const swarmRows = flightCardRows({ ...STRANGER_STATE, run: { ruleset: 'swarm' } });
+  const tk = swarmRows.find((row) => row.verb === 'Telekinesis');
+  assert.ok(tk, 'a Swarm card teaches Telekinesis');
+  assert.equal(tk.keys, 'Right mouse');
+  assert.ok(!rows.some((row) => row.verb === 'Telekinesis'), 'Adventure does not teach what it has not unlocked');
   for (const line of Object.values(LOADING_SCENE_LINE)) assert.doesNotMatch(line, /Crucible|AFTERMATH/i);
 });
 

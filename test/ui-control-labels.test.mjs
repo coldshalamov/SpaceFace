@@ -107,25 +107,25 @@ test('interface keys stay on the UI registry and do not drift from README-facing
   assert.equal(BINDINGS.missionLog.label, 'J');
 });
 
-test('active ORRERY line controls name RMB with the live keyboard seat and omit unbound axes', () => {
+test('active ORRERY line controls name the Line key (never RMB) from the binding table and omit unbound axes', () => {
   const state = pilotState({ forward: ['KeyI'], reverse: [], yawLeft: ['KeyJ'], yawRight: [], boost: [] });
   state.player = { cargo: { items: {} }, tether: { active: true } };
   state.entities = new Map();
   const line = readOrdnanceModel(state, null)[String(POWER_SLOT.line)];
-  assert.equal(line.key, 'RMB / F', 'R17: the Line is right mouse and F');
-  assert.match(line.tip, /Hold RMB \/ F to reel in · J ORBIT/);
+  assert.equal(line.key, 'F', 'the rail reads the binding table: the Line is F, right mouse is telekinesis');
+  assert.match(line.tip, /Hold F to reel in · J ORBIT/);
   assert.doesNotMatch(line.tip, /PAY OUT|PUMP|Space|SHIFT|KeyI/);
 
   state.settings.controls.bindings.tether = ['KeyG'];
   const remapped = readOrdnanceModel(state, null)[String(POWER_SLOT.line)];
-  assert.equal(remapped.key, 'RMB / G', 'R17: RMB stays fixed while the keyboard seat remains remappable');
-  assert.match(remapped.tip, /Hold RMB \/ G to reel in/);
+  assert.equal(remapped.key, 'G', 'a rebound Line key moves the rail label');
+  assert.match(remapped.tip, /Hold G to reel in/);
 
   // R17: "No prompt prints a blank or the word unbound" — the Line keeps right mouse when its
   // keyboard seat is cleared.
   state.settings.controls.bindings.tether = [];
-  assert.equal(resolveActionLabel(state, 'tether', { empty: 'unbound' }), 'RMB',
-    'R17: an unbound keyboard seat still names the fixed right-mouse Line');
+  assert.equal(resolveActionLabel(state, 'tether', { empty: 'unbound' }), 'unbound',
+    'an unbound Line key reads as unbound: right mouse is telekinesis and never the Line');
   state.settings.controls.bindings.tether = ['KeyG'];
 
   const host = Object.create(input);
