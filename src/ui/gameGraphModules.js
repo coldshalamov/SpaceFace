@@ -955,7 +955,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/canonicalMaterials.js",
   "../contracts/renderPackage.js",
   "../render/asyncAdmission.js",
-  "../render/renderPackageDigest.js",
   "../render/glbPrepass.js",
   "../render/renderPackageLoader.js",
   "../render/stormshiftCollectorMotion.js",
