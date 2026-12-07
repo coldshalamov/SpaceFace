@@ -241,6 +241,7 @@ test('one referenced alias lineage remains recoverable, while later distinct ali
   assert.throws(() => createCatalogStationRestore([station(603), station(604), station(605)], data), /ambiguous_catalog_station/);
 });
 
+import { systemCadenceTicks } from '../src/runtime/authoritativeSystemManifest.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
@@ -265,7 +266,9 @@ for (const cold of [false, true]) for (const damaged of [false, true]) test(`act
     const player = state.entities.get(state.playerId);
     assert(native._sg02.applyImpulse({ entityId: player.id, impulse: { x: player.mass * 5, z: 0 },
       provenance: { actorId: player.id }, tick: state.tick, reason: 'flight' }));
-    runtime.step(1 / 60);
+    // The titles owner sweeps witnesses on its cadence (systemCadenceTicks), not every tick: run past one full period
+    // so the sweep is certain to see the stunt root, instead of relying on which tick the impulse happened to land on.
+    runtime.runTicks(systemCadenceTicks('titles') + 1);
     const keys = ['station_forge', 'station_vesta_outlying_yard'];
     const carriers = () => keys.map(key => {
       const rows = state.entityList.filter(e => e.alive !== false && e.type === 'station' && e.data?.stationId === key);
