@@ -1,20 +1,15 @@
 // ORRERY settings preview (design/frontend/ORRERY.md §6 Meta: "Settings: every change previews live in a
 // miniature Cluster/HUD beside the list").
 //
-// One instrument beside the settings list that shows what the row being worked DRIVES, live, and a band
-// of light (the beam) from that row to the exact part of the instrument it moves:
-//   · AUDIO    — a mixer: every channel a ring of light round one pivot. The lit arc is what reaches the
-//                speakers (master x channel); the band beyond it, up to the channel's own notch, is what
-//                the master is holding back; Mute all drops every ring to that held band. The beam
-//                enters the channel's ring and the ring carries the light; the output rolls at the hub.
+// One instrument beside the settings list that shows what the row being worked DRIVES, live:
 //   · VIDEO / GAMEPLAY / ACCESS — the flight Cluster itself (flightCluster.js, the live HUD's
 //                instrument), in miniature, reacting where a setting is TRUE of the HUD: UI scale, bloom,
 //                high contrast, the readable font, reduced motion, screen shake, damage numbers, tutorial
-//                hints, captions, the flight model, FOV. The beam lands on the part that moved. A setting
-//                that changes the world and not the HUD (shadows, render scale, frame cap) lands on the
-//                legend, which says what it does — never on a number repeating the row.
+//                hints, captions, the flight model, FOV. A setting that changes the world and not the HUD
+//                (shadows, render scale, frame cap) lands on the legend, which says what it does.
 //   · CONTROLS — a bind dial with body (a glass disc inside a lit annulus): the verb's key huge and thin
 //                at its centre; while a row listens the annulus runs ice; the stick deadzone lights a disc.
+//   · AUDIO    — no instrument: the panel stands down and the list takes the width.
 // Over the instrument the LEGEND names the row and says, in a line, what it does. The Cluster's own amber
 // is re-toned to bone here: the one Hand on this screen is the settings Hand, not the miniature's.
 //
@@ -25,51 +20,13 @@ import { svg, arcD, polar, ticksD, circularText } from './svg.js';
 import { createSpring, reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
 import { createCounter } from './text.js';
-import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 import { VISOR_TOKENS, effectiveHudSize } from './visorHudSkin.js';
 
 const STYLE_ID = 'sf-orrery-settings-preview';
 const BONE = '236 230 216';
 const LABEL = 'font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-variation-settings:"wdth" 112, "wght" 650; font-weight:650; text-transform:uppercase;';
 
-/** The mixer's channels, outermost first. Keys are settings.audio keys; labels match the rows. */
-export const MIXER_CHANNELS = Object.freeze([
-  Object.freeze({ key: 'master', label: 'Master' }),
-  Object.freeze({ key: 'sfx', label: 'SFX' }),
-  Object.freeze({ key: 'music', label: 'Music' }),
-  Object.freeze({ key: 'engine', label: 'Engine' }),
-  Object.freeze({ key: 'ambient', label: 'Ambient' }),
-  Object.freeze({ key: 'combat', label: 'Combat' }),
-  Object.freeze({ key: 'ui', label: 'UI' }),
-  Object.freeze({ key: 'comms', label: 'Comms' }),
-  // Voice is the bark/speech gate (barkDirector reads `audio.voice !== 0`), already a row on the
-  // settings sheet — the mixer was the one place it never appeared.
-  Object.freeze({ key: 'voice', label: 'Voice' }),
-]);
-
-/**
- * A channel's level when the save has none. Shared by the ring and the settings row so they cannot
- * disagree: Voice is authored as 1.0 (`gameState.settings.audio.voice`), every other bus at 0.7.
- * A mixer that assumed 0.7 everywhere drew a Voice ring at 70 % beside a slider reading 100 %.
- */
-export function channelDefault(key) {
-  return key === 'voice' ? 1 : (key === 'master' ? 1 : 0.7);
-}
-
-function levelOf(audio, key) {
-  const v = audio && audio[key];
-  if (v == null) return channelDefault(key);
-  return Math.max(0, Math.min(1, Number(v) || 0));
-}
-
-/** What reaches the speakers for one channel: master x channel, zero when muted. Pure. */
-export function channelOutput(audio = {}, key = 'master') {
-  if (audio && audio.muted) return 0;
-  return key === 'master' ? levelOf(audio, 'master') : levelOf(audio, 'master') * levelOf(audio, key);
-}
-
 const CATEGORY_LINES = Object.freeze({
-  Audio: 'Eight channels under one master. Drag a level and watch the mix move.',
   Video: 'How the world is drawn and how the HUD glows. The preview is your live HUD.',
   Gameplay: 'Flight handling, difficulty and HUD hints.',
   Access: 'Contrast, motion, text size and captions. Changes show on the HUD instantly.',
@@ -82,16 +39,6 @@ export function settingEffect(label, value = '', settings = {}) {
   const v = String(value || '').trim();
   const num = parseFloat(v);
   const lines = {
-    'mute all': 'Silences every channel at once; the levels you set are kept.',
-    master: 'Scales every channel below it.',
-    sfx: 'Impacts, pickups and the ship’s machinery.',
-    music: 'The score.',
-    engine: 'Your engines and thrusters.',
-    ambient: 'The sector around you: stations, traffic, the void.',
-    combat: 'Weapons fire and hits.',
-    ui: 'Menu and HUD sounds.',
-    comms: 'Voices on the radio.',
-    voice: 'Whether barks and hails are spoken at all; at zero they stay written.',
     'quality mode': 'Pins resolution, particles, shadows and the render graph to a tested picture.',
     'hardware preset': 'A named bundle for one machine class: iGPU 60 or Integrated GPU.',
     bloom: 'Bright light spills into a soft glow round it.',
@@ -172,9 +119,6 @@ const CSS = `
 .orr-set-read__name { ${LABEL} font-size:16px; letter-spacing:.18em; color:rgb(255 253 248); display:inline-flex; align-self:flex-start; align-items:center; gap:14px;
   text-shadow:0 0 18px rgb(255 250 236 / .12);
   transition:color .5s var(--dp-ease-out, ease-out), text-shadow .5s var(--dp-ease-out, ease-out); }
-/* a row that drives nothing on the instrument: the legend itself takes the bead (no beam) */
-.orr-set-preview.is-unwired .orr-set-read__name::before { content:""; flex:none; width:7px; height:7px; border-radius:50%; background:rgb(248 244 234);
-  box-shadow:0 0 8px rgb(255 250 236 / .6); }
 .orr-set-read__name.is-flash { color:var(--dp-ice, #8fcbff); text-shadow:0 0 14px rgb(143 203 255 / .4); transition:none; }
 .orr-set-read__line { font-family:var(--dp-face-read, "Instrument Sans"); font-size:16px; line-height:1.5; color:rgb(${BONE} / .88); max-width:46ch; min-height:1.5em; }
 /* the stage holds one instrument at a time */
@@ -183,38 +127,13 @@ const CSS = `
 .orr-set-stage::before { left:2%; top:4%; border-width:1.5px 0 0 1.5px; }
 .orr-set-stage::after { right:2%; top:4%; border-width:1.5px 1.5px 0 0; }
 .orr-set-stage > * { position:absolute; inset:0; }
-.orr-set-preview:not([data-mode="mixer"]) .orr-set-mixer,
 .orr-set-preview:not([data-mode="hud"]) .orr-set-hud,
 .orr-set-preview:not([data-mode="dial"]) .orr-set-dial { display:none; }
-.orr-set-mixer svg, .orr-set-dial svg { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); width:min(100%, var(--orr-set-side, 560px)); height:auto; aspect-ratio:1; overflow:visible; }
+.orr-set-dial svg { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); width:min(100%, var(--orr-set-side, 560px)); height:auto; aspect-ratio:1; overflow:visible; }
 .orr-set-preview .orr-svg text { font-family:var(--dp-face-label, "Archivo"); }
 /* one geometry for every stroke in the preview: a pathLength dash under non-scaling-stroke is measured in
    screen pixels and over-fills any drawing smaller than its viewBox, so here strokes scale with their drawing */
 .orr-set-preview .orr-svg :is(.orr-core, .orr-bloom), .orr-set-preview .orr-svg path, .orr-set-preview .orr-svg circle { vector-effect:none !important; }
-/* the mixer */
-.orr-set-mixer .orr-set-mixer__lab { font-size:calc(12px * var(--orr-set-k, 1)); letter-spacing:.18em; fill:rgb(${BONE} / .7); text-anchor:end; font-weight:650; }
-.orr-set-mixer .orr-set-mixer__lab.is-focus { fill:rgb(248 244 234); }
-.orr-set-mixer .orr-set-mixer__grad { font-size:calc(12px * var(--orr-set-k, 1)); letter-spacing:.12em; fill:rgb(${BONE} / .66); text-anchor:middle; font-weight:600; }
-.orr-set-mixer .orr-set-mixer__groove { stroke:rgb(${BONE} / .08); }
-.orr-set-mixer .orr-set-mixer__held { stroke:rgb(${BONE} / .3); transition:stroke .2s linear; }
-.orr-set-mixer .orr-set-mixer__fill { transition:opacity .2s linear; }
-.orr-set-mixer .orr-set-ch:not(.is-focus) .orr-set-mixer__fill.orr-core { opacity:.78; }
-.orr-set-mixer .orr-set-ch:not(.is-focus) .orr-set-mixer__fill.orr-bloom { opacity:.14; }
-.orr-set-mixer .orr-set-ch.is-focus .orr-set-mixer__fill.orr-bloom { opacity:.4; }
-.orr-set-mixer .orr-set-ch.is-focus .orr-set-mixer__held { stroke:rgb(${BONE} / .4); }
-/* ridden: the ring carries the beam's light */
-.orr-set-mixer .orr-set-ch.is-live .orr-set-mixer__fill.orr-bloom { opacity:.7; stroke:var(--dp-ice, #8fcbff); }
-.orr-set-mixer .orr-set-ch.is-live .orr-set-mixer__fill.orr-core { stroke:rgb(236 246 255); }
-.orr-set-mixer.is-muted .orr-set-mixer__fill { opacity:0 !important; }
-.orr-set-mixer__hub { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); display:flex; flex-direction:column; align-items:center; gap:7px; }
-.orr-set-mixer__out { display:inline-flex; align-items:baseline; font-family:var(--dp-face-numeral, "Archivo"); font-variation-settings:"wdth" 100, "wght" 280; font-weight:280;
-  font-size:48px; line-height:1; font-variant-numeric:tabular-nums; color:var(--dp-phos, #dfeeff); letter-spacing:-.02em;
-  text-shadow:0 0 24px rgb(143 203 255 / .22); }
-.orr-set-mixer__out .orr-counter { height:1em; }
-.orr-set-mixer__out .orr-counter__digit { width:.56em; }
-.orr-set-mixer__out small { font-size:max(12px, .42em); margin-left:3px; color:rgb(${BONE} / .7); }
-.orr-set-mixer.is-muted .orr-set-mixer__out { font-size:22px; font-variation-settings:"wdth" 112, "wght" 650; letter-spacing:.24em; text-transform:uppercase; color:rgb(248 244 234); }
-.orr-set-mixer__outlab { ${LABEL} font-size: 12px; letter-spacing:.2em; color:rgb(${BONE} / .7); white-space:nowrap; }
 /* the miniature HUD */
 .orr-set-hud { --dp-hand:rgb(${BONE}); --dp-hand-hot:rgb(248 244 234); --dp-lamp:rgb(${BONE}); --dp-lamp-hot:rgb(248 244 234); overflow:visible; }
 /* the visor's ink, type and glass, as the flight skin sets them (no flight skin is set on a menu) */
@@ -332,26 +251,6 @@ const CSS = `
 .orr-set-foot::after { content:""; position:absolute; left:0; right:0; top:0; height:1px; background:linear-gradient(90deg, rgb(${BONE} / .35), rgb(${BONE} / 0) 70%); }
 @keyframes orr-set-live { 50% { opacity:.35; } }
 html.sf-reduce-motion .orr-set-preview *, html.sf-reduce-motion .orr-set-preview *::before { animation:none !important; transition:none !important; }
-/* the beam: a band of light from the row being worked to the part of the instrument it drives */
-.orr-set-beam { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; z-index:2; overflow:visible; opacity:0; transition:opacity .22s linear; }
-.orr-set-beam.is-on { opacity:1; }
-.orr-set-beam path, .orr-set-beam circle { vector-effect:none !important; }
-.orr-set-beam .orr-set-beam__core { stroke:rgb(255 253 248 / .92); transition:stroke .2s linear; }
-.orr-set-beam .orr-set-beam__glow { stroke:rgb(${BONE} / .48); transition:stroke .2s linear; }
-.orr-set-beam .orr-set-beam__pulse { stroke:rgb(255 253 248); stroke-dasharray:.06 1; stroke-dashoffset:.06; opacity:0; }
-.orr-set-beam.is-on .orr-set-beam__pulse { opacity:.9; animation:orr-set-beam-run 3.2s linear infinite; }
-.orr-set-beam.is-live .orr-set-beam__core { stroke:rgb(214 236 255 / .98); }
-.orr-set-beam.is-live .orr-set-beam__glow { stroke:rgb(143 203 255 / .48); }
-.orr-set-beam.is-live .orr-set-beam__pulse { stroke:rgb(255 255 255); stroke-dasharray:.14 1; opacity:1; animation:orr-set-beam-run 700ms linear infinite; }
-.orr-set-beam .orr-set-beam__end { fill:rgb(248 244 234); }
-.orr-set-beam .orr-set-beam__tip { stroke:rgb(248 244 234); }
-.orr-set-beam.is-live .orr-set-beam__tip { stroke:rgb(236 246 255); }
-.orr-set-beam .orr-set-beam__halo { fill:rgb(${BONE} / .18); }
-.orr-set-beam.is-live .orr-set-beam__end { fill:rgb(236 246 255); }
-.orr-set-beam.is-live .orr-set-beam__halo { fill:rgb(143 203 255 / .3); }
-@keyframes orr-set-beam-run { from { stroke-dashoffset:.06; } to { stroke-dashoffset:-1; } }
-html.sf-reduce-motion .orr-set-beam .orr-set-beam__pulse { animation:none !important; opacity:0 !important; }
-@media (forced-colors: active) { .orr-set-beam { display:none; } }
 @media (max-height:800px) {
   .orr-set-preview { row-gap:8px; grid-template-rows:auto minmax(0, 1fr) 0; }
   .orr-set-read { min-height:70px; gap:7px; }
@@ -372,181 +271,9 @@ function injectStyle(doc) {
   doc.head.appendChild(style);
 }
 
+/** The stage side the HUD's type sizes are authored at; a smaller stage scales them up (--orr-set-k). */
+const STAGE_REF_SIDE = 560;
 const f1 = (n) => Math.round(n * 10) / 10;
-const clamp01 = (n) => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0));
-
-/** A point in an SVG's user space, in client pixels (its viewBox scale and any page zoom included). */
-function svgPointToClient(svgEl, x, y) {
-  if (!svgEl || typeof svgEl.getBoundingClientRect !== 'function') return null;
-  const r = svgEl.getBoundingClientRect();
-  const vb = svgEl.viewBox && svgEl.viewBox.baseVal;
-  if (!vb || !vb.width || !r.width) return null;
-  return { x: r.left + ((x - vb.x) / vb.width) * r.width, y: r.top + ((y - vb.y) / vb.height) * r.height };
-}
-
-// ---- the mixer -----------------------------------------------------------------------------------
-// Ring geometry. The master keeps the outside; every other channel takes one ring inward, spaced by
-// whatever room is left between the first inner ring and the innermost floor. The step is DERIVED,
-// not fixed: a hard-coded 22px step put the ninth channel (Voice) at r=58, inside the drift ring
-// (r=62) and its hub (r=54). `innerMin` is the smallest ring the drawing can hold clear of both.
-const MIXER_GEOMETRY = Object.freeze({
-  side: 560, c: 280, master: 244, first: 212, innerMin: 96, span: 270,
-  /** The hub disc and the drift ticks inside the innermost channel: the floor `innerMin` clears. */
-  hub: 54, drift: 62,
-});
-export { MIXER_GEOMETRY };
-const MX = MIXER_GEOMETRY;
-
-/** Radius of channel `index` (0 = master). Pure, and the one place the ring ladder is defined. */
-export function mixerRingRadius(index) {
-  if (!(index > 0)) return MX.master;
-  const steps = Math.max(1, MIXER_CHANNELS.length - 2);
-  return MX.first - (Math.min(index, MIXER_CHANNELS.length - 1) - 1) * ((MX.first - MX.innerMin) / steps);
-}
-
-function buildMixer(doc) {
-  const host = doc.createElement('div');
-  host.className = 'orr-set-mixer';
-  const s = svg('svg', { class: 'orr-svg', viewBox: `0 0 ${MX.side} ${MX.side}`, 'aria-hidden': 'true' });
-  host.appendChild(s);
-  const { c } = MX;
-  // the graduated scale outside the master ring: every 5 %, majors at the quarters, a drift ring inside
-  s.appendChild(svg('path', { d: ticksD(c, c, MX.master + 8, 20, { from: 0, to: MX.span, len: 4, major: 5, majorLen: 9, inward: false }), class: 'orr-core orr-rest', 'stroke-width': 1.2, 'stroke-linecap': 'butt' }));
-  [0, 25, 50, 75, 100].forEach((v, i) => {
-    const [x, y] = polar(c, c, MX.master + 28, (MX.span * i) / 4);
-    const t = svg('text', { x: f1(x), y: f1(y + 3.5), class: 'orr-set-mixer__grad' });
-    t.textContent = String(v);
-    s.appendChild(t);
-  });
-  const drift = svg('g', { class: 'orr-drift', style: `transform-origin:${c}px ${c}px; --orr-drift-s:600s` });
-  drift.appendChild(svg('path', { d: ticksD(c, c, MX.drift, 48, { len: 3, major: 4, majorLen: 7 }), class: 'orr-core orr-faint', 'stroke-width': 1, 'stroke-linecap': 'butt' }));
-  s.appendChild(drift);
-  s.appendChild(svg('circle', { cx: c, cy: c, r: MX.hub, fill: 'rgb(8 11 16 / .7)', class: 'orr-core orr-rest', 'stroke-width': 1.5 }));
-
-  const channels = MIXER_CHANNELS.map((ch, i) => {
-    const r = mixerRingRadius(i);
-    const w = i === 0 ? 5 : 3.6;
-    const g = svg('g', { class: 'orr-set-ch' });
-    const d = arcD(c, c, r, 0, MX.span);
-    g.appendChild(svg('path', { d, class: 'orr-set-mixer__groove', fill: 'none', 'stroke-width': w, 'stroke-linecap': 'butt' }));
-    // what the master holds back: from the lit head to the channel's own notch, at rest light, full width
-    const held = svg('path', { d, class: 'orr-set-mixer__held', fill: 'none', 'stroke-width': w, 'stroke-linecap': 'butt', pathLength: 1, 'stroke-dasharray': '0 1' });
-    const bloom = svg('path', { d, class: 'orr-bloom orr-phos orr-set-mixer__fill', 'stroke-width': w + 6, 'stroke-linecap': 'butt', pathLength: 1, 'stroke-dasharray': '0 1' });
-    const fill = svg('path', { d, class: 'orr-core orr-phos orr-set-mixer__fill', 'stroke-width': w, 'stroke-linecap': 'butt', pathLength: 1, 'stroke-dasharray': '0 1' });
-    const tick = svg('path', { d: '', class: 'orr-core orr-hi orr-set-mixer__mark', 'stroke-width': 2, 'stroke-linecap': 'butt' });
-    g.append(held, bloom, fill, tick);
-    const [lx, ly] = polar(c, c, r, 0);
-    const lab = svg('text', { x: f1(lx - 14), y: f1(ly + 3.8), class: 'orr-set-mixer__lab' });
-    lab.textContent = ch.label.toUpperCase();
-    g.appendChild(lab);
-    s.appendChild(g);
-    let outNow = 0;
-    let rawNow = 0;
-    let muted = false;
-    const paintHeld = () => {
-      const a = muted ? 0 : clamp01(outNow);
-      const b = clamp01(Math.max(a, rawNow));
-      held.setAttribute('stroke-dasharray', `0 ${a.toFixed(4)} ${(b - a).toFixed(4)} 2`);
-    };
-    const paintFill = (v) => { outNow = v; const dash = `${clamp01(v)} 1`; fill.setAttribute('stroke-dasharray', dash); bloom.setAttribute('stroke-dasharray', dash); paintHeld(); };
-    const paintTick = (v) => {
-      rawNow = v;
-      const a = MX.span * clamp01(v);
-      const [x0, y0] = polar(c, c, r + w / 2 + 1, a);
-      const [x1, y1] = polar(c, c, r + w / 2 + 7, a);
-      tick.setAttribute('d', `M ${f1(x0)} ${f1(y0)} L ${f1(x1)} ${f1(y1)}`);
-      paintHeld();
-    };
-    const fillSpring = createSpring({ value: 0, preset: 'settle', onUpdate: paintFill });
-    const tickSpring = createSpring({ value: 0, preset: 'settle', onUpdate: paintTick });
-    paintFill(0); paintTick(0);
-    return { ...ch, r, g, lab, fillSpring, tickSpring, setMuted(m) { muted = m; paintHeld(); } };
-  });
-
-  const hub = doc.createElement('div');
-  hub.className = 'orr-set-mixer__hub';
-  const out = doc.createElement('b');
-  out.className = 'orr-set-mixer__out';
-  const outNum = doc.createElement('span');
-  const outUnit = doc.createElement('small');
-  outUnit.textContent = '%';
-  out.append(outNum, outUnit);
-  const outLab = doc.createElement('span');
-  outLab.className = 'orr-set-mixer__outlab';
-  hub.append(out, outLab);
-  host.appendChild(hub);
-  let counter = null;
-  let pctNow = 0;
-
-  let focusKey = 'master';
-  let audioNow = {};
-  let first = true;
-  const paintHub = () => {
-    if (audioNow.muted) {
-      counter = null;
-      outNum.className = '';
-      outNum.textContent = 'Muted';
-      outUnit.hidden = true;
-      outLab.textContent = 'Sound off';
-      return;
-    }
-    outUnit.hidden = false;
-    pctNow = Math.round(channelOutput(audioNow, focusKey) * 100);
-    if (!counter) counter = createCounter(outNum, { format: (n) => String(Math.round(n)) });
-    counter.set(pctNow);
-    const ch = MIXER_CHANNELS.find((c0) => c0.key === focusKey);
-    // The figure is what reaches the speakers (the channel times Master), said in plain words.
-    outLab.textContent = `${ch ? ch.label : 'Master'} · as heard`;
-  };
-  let liveTimer = 0;
-  return {
-    el: host,
-    set(audio = {}) {
-      audioNow = audio || {};
-      const muted = !!audioNow.muted;
-      host.classList.toggle('is-muted', muted);
-      const instant = first;
-      for (const ch of channels) {
-        const raw = audioNow[ch.key] == null ? channelDefault(ch.key) : audioNow[ch.key];
-        ch.setMuted(muted);
-        ch.fillSpring.set(channelOutput({ ...audioNow, muted: false }, ch.key), { instant });
-        ch.tickSpring.set(clamp01(Number(raw)), { instant });
-      }
-      first = false;
-      paintHub();
-    },
-    focus(key) {
-      if (!MIXER_CHANNELS.some((c0) => c0.key === key)) return;
-      focusKey = key;
-      for (const ch of channels) {
-        const on = ch.key === key;
-        ch.g.classList.toggle('is-focus', on);
-        ch.lab.classList.toggle('is-focus', on);
-      }
-      paintHub();
-    },
-    live(key) {
-      if (reducedMotion()) return;
-      for (const ch of channels) ch.g.classList.toggle('is-live', ch.key === key);
-      clearTimeout(liveTimer);
-      liveTimer = setTimeout(() => { for (const ch of channels) ch.g.classList.remove('is-live'); }, 1100);
-    },
-    /** Where the beam enters a channel: at its engraved name, the head of its ring (the ring carries the light on). */
-    terminus(key) {
-      const ch = channels.find((c0) => c0.key === key);
-      if (!ch) {
-        if (key !== 'mute') return null;
-        // the hub's left edge, entered level through the quadrant no ring runs in, well above the "100"
-        const t = svgPointToClient(s, c - 36, c - 40);
-        return t ? { ...t, dir: { x: -1, y: 0 }, chevron: true } : null;
-      }
-      let len = 48;
-      try { len = ch.lab.getComputedTextLength() || len; } catch (e) { /* no layout */ }
-      return svgPointToClient(s, c - 14 - len - 8, c - ch.r);
-    },
-    dispose() { clearTimeout(liveTimer); for (const ch of channels) { ch.fillSpring.stop(); ch.tickSpring.stop(); } },
-  };
-}
 
 // ---- the bind dial -------------------------------------------------------------------------------
 const DL = Object.freeze({ side: 420, c: 210, rim: 150, band: 16 });
@@ -623,16 +350,6 @@ function buildDial(doc) {
       host.classList.toggle('is-dz', on);
       if (on) dzSpring.set(Math.max(0, Math.min(0.5, v)));
     },
-    /** Where the beam lands: the key (its left edge), the deadzone's rim, or the scheme on the rim. */
-    terminus(kind) {
-      if (kind === 'dz') {
-        const v = Math.max(0.02, Math.min(0.5, dzSpring.target));
-        return svgPointToClient(s, c - dzR * 2 * v, c);
-      }
-      if (kind === 'scheme') return svgPointToClient(s, c - rim, c);
-      const r = key.getBoundingClientRect ? key.getBoundingClientRect() : null;
-      return r && r.width ? { x: r.left, y: r.top + r.height / 2 } : null;
-    },
     dispose() { dzSpring.stop(); clearTimeout(liveTimer); },
   };
 }
@@ -680,19 +397,6 @@ const DEMO_ORDNANCE = Object.freeze({
 // The room kept over the HUD for the hint and the damage number (Gameplay), for the UI scale reading
 // (Video, Access), and under it for the caption (Access).
 const RESERVE = Object.freeze({ hint: 66, scale: 36, cap: 40 });
-// Which part of the HUD each row drives. Flight model has no mark on the visor (the live HUD draws no
-// drift), so its row carries no beam and the legend says what it does.
-const HUD_TARGET = Object.freeze({
-  fov: 'fov',
-  // a setting of the whole HUD drops onto the ship's nose in the middle of the HUD, clear of the dial (and of
-  // the UI scale reading over its left end)
-  bloom: 'port', 'bloom strength': 'port', 'motion effects': 'port', 'screen shake': 'port',
-  'ui scale': 'scale', 'hud scale': 'scale', 'hud opacity': 'port',
-  'damage numbers': 'dmg', 'tutorial hints': 'hint',
-  'gameplay captions': 'cap', 'caption size': 'cap', 'solid caption backing': 'cap',
-  // the two that restyle the HUD's words drop onto the vitals they change (HULL, SHIELD, Heat)
-  'high contrast': 'words', 'readable font': 'words',
-});
 function buildHud(doc) {
   const host = doc.createElement('div');
   host.className = 'orr-set-hud';
@@ -757,7 +461,6 @@ function buildHud(doc) {
   let fovDeg = 60;
   let tabNow = '';
   let focusScale = false;
-  let footCorner = { x: 0, y: 0 };
   let dmgAt = { x: 0, y: 0 };
   let sNow = 1;
 
@@ -818,11 +521,10 @@ function buildHud(doc) {
     // the box marks a size that is not 1; at 1 it would only trace the HUD's own corners
     foot.classList.toggle('is-on', scaled || (focusScale && Math.abs(size - 1) > 0.01));
     scaleRead.classList.toggle('is-on', scaled || focusScale);
-    // the reading stands over the taller of the two boxes, right of the 1.00x bracket the beam lands on from the left
+    // the reading stands over the taller of the two boxes, right of the 1.00x bracket
     scaleRead.style.left = `${f1(left + 22)}px`;
     scaleRead.style.transform = 'none';
     scaleRead.style.top = `${f1(Math.max(0, Math.min(ft, top) - 32))}px`;   // over whichever box is taller
-    footCorner = { x: left, y: ft };
     placeFovRead(top);
   };
   // A narrow stage tucks the fan into the top-right corner with its reading stacked (degrees over FOV)
@@ -908,16 +610,6 @@ function buildHud(doc) {
     }).catch((error) => { clusterFailed = true; console.warn('[settings preview] the Cluster is unavailable', error); });
   };
 
-  const rectOf = (sel) => {
-    const n = sel ? frame.querySelector(sel) : null;
-    const r = n && n.getBoundingClientRect ? n.getBoundingClientRect() : null;
-    return r && r.width && r.height ? r : null;
-  };
-  const leftMid = (node) => {
-    const r = node && node.getBoundingClientRect ? node.getBoundingClientRect() : null;
-    return r && r.width ? { x: r.left, y: r.top + r.height / 2 } : null;
-  };
-
   return {
     el: host,
     show() { ensureCluster(); relayout(true); },
@@ -986,65 +678,34 @@ function buildHud(doc) {
         { transform: `${base} translate(0, 0)` },
       ], { duration: 360, easing: 'ease-out' });
     },
-    /** The part of the HUD a row drives, in client pixels, or null when it drives none. */
-    terminus(label) {
-      const t = HUD_TARGET[String(label || '').toLowerCase().trim()];
-      if (!t) return null;
-      // a stage point (host pixels, before any zoom on the preview) in client pixels
-      const hostPoint = (x, y) => {
-        const r = host.getBoundingClientRect();
-        const z = host.offsetWidth ? r.width / host.offsetWidth : 1;
-        return { x: r.left + x * z, y: r.top + y * z };
-      };
-      if (t === 'port') {
-        const nose = cluster ? rectOf('.sf-integrity__geometry') : null;
-        return nose ? { x: nose.left + nose.width / 2, y: nose.top - 2, dir: { x: 0, y: -1 }, chevron: true } : null;
-      }
-      if (t === 'words') {
-        const word = cluster ? rectOf('.sf-integrity__label') : null;
-        return word ? { x: word.left + Math.min(10, word.width / 2), y: word.top - 3, dir: { x: 0, y: -1 }, chevron: true } : null;
-      }
-      if (t === 'fov') {
-        const half = Math.min(70, fovDeg / 2);
-        const [x, y] = polar(FX, FY, FR, -half);
-        return svgPointToClient(fov, x, y);
-      }
-      if (t === 'scale') return { ...hostPoint(footCorner.x, footCorner.y), dir: { x: -1, y: 0 }, chevron: true };
-      if (t === 'dmg') return dmg.classList.contains('is-on') ? leftMid(dmg) : (cluster ? hostPoint(dmgAt.x, dmgAt.y) : null);
-      if (t === 'hint') return hint.classList.contains('is-on') ? leftMid(hint) : null;
-      if (t === 'cap') return cap.classList.contains('is-on') ? leftMid(capSpan) : null;
-      return null;
-    },
-    /** What the beam must not cross on this stage: the speed numeral, the vitals, the keys, the overlays not aimed at. */
-    obstacles() {
-      const boxes = [];
-      const add = (n) => { const r = n && n.getBoundingClientRect ? n.getBoundingClientRect() : null; if (r && r.width && r.height) boxes.push(r); };
-      for (const n of frame.querySelectorAll('.orr-cluster__speed .orr-numeral, .orr-cluster__speedfoot, .sf-integrity__geometry, .sf-integrity__compact-readouts > *, .orr-cluster__key, .orr-cluster__keytag, .orr-visor__more')) {
-        if (n.closest && n.closest('[style*="visibility: hidden"]')) continue;
-        add(n);
-      }
-      for (const n of [scaleRead, fovRead, dmg, hint]) if (n.classList.contains('is-on')) add(n);
-      if (fov.classList.contains('is-on')) add(fov);
-      const circles = [];
-      // the Speed Dial is a circle, read from its own rendered face (its box would also cover the open foot)
-      const fb = cluster ? rectOf('.orr-speeddial__face') : null;
-      if (fb) circles.push({ x: fb.left + fb.width / 2, y: fb.top + fb.height / 2, r: fb.width / 2 + 4 * sNow });
-      return { boxes, circles };
-    },
     dispose() { disposed = true; scaleSpring?.stop(); cluster?.dispose?.(); },
   };
 }
 
 // ---- the preview ---------------------------------------------------------------------------------
-const MODE_BY_TAB = Object.freeze({ Audio: 'mixer', Video: 'hud', Gameplay: 'hud', Access: 'hud', Controls: 'dial' });
+// Audio has no instrument: its list takes the screen's width and this panel stands down on it.
+const MODE_BY_TAB = Object.freeze({ Video: 'hud', Gameplay: 'hud', Access: 'hud', Controls: 'dial' });
 const FOOT_BY_TAB = Object.freeze({
-  Audio: 'Live mix',
   Video: 'Live HUD',
   Gameplay: 'Live HUD',
   Access: 'Live HUD',
   Controls: 'Live keys',
 });
-const SCHEME_NAMES = Object.freeze({ pilot: 'Pilot scheme · keyboard steers · mouse aims', 'helm-assist': 'Helm assist · mouse steering', classic: 'Classic throttle' });
+/**
+ * The steering schemes, once: the Controls select lists `name`, the sentence under it says `line`, and the bind
+ * dial's legend wears `name`. `id` is `settings.gameplay.controlScheme` (the game's default is 'helm-assist').
+ * The lines say what src/data/inputBindingLabels.js binds for each scheme.
+ */
+export const STEERING_SCHEMES = Object.freeze([
+  Object.freeze({ id: 'helm-assist', name: 'Standard', line: 'The ship faces your cursor; A and D strafe.' }),
+  Object.freeze({ id: 'pilot', name: 'Pilot', line: 'A and D turn the ship; the mouse aims the guns.' }),
+  Object.freeze({ id: 'classic', name: 'Classic Throttle', line: 'W and S thrust forward and back; A and D turn the ship.' }),
+]);
+const schemeName = (settings) => {
+  const id = (settings && settings.gameplay && settings.gameplay.controlScheme) || 'helm-assist';
+  const hit = STEERING_SCHEMES.find((x) => x.id === id) || STEERING_SCHEMES[0];
+  return hit.name;
+};
 
 /**
  * @returns {null | { el:HTMLElement, show(tab:string, settings:object):void, focusRow(row:HTMLElement):void,
@@ -1073,10 +734,9 @@ export function createSettingsPreview(doc = globalThis.document) {
 
   const stage = doc.createElement('div');
   stage.className = 'orr-set-stage';
-  const mixer = buildMixer(doc);
   const hud = buildHud(doc);
   const dial = buildDial(doc);
-  stage.append(mixer.el, hud.el, dial.el);
+  stage.append(hud.el, dial.el);
 
   const foot = doc.createElement('p');
   foot.className = 'orr-set-foot';
@@ -1086,22 +746,6 @@ export function createSettingsPreview(doc = globalThis.document) {
   let settingsNow = {};
   let focusedRow = null;
   let flashTimer = 0;
-
-  // ---- the beam ----------------------------------------------------------------------------------
-  const beam = svg('svg', { class: 'orr-svg orr-set-beam', 'aria-hidden': 'true' });
-  const beamGlow = svg('path', { d: '', class: 'orr-set-beam__glow', fill: 'none', 'stroke-width': 8, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
-  const beamCore = svg('path', { d: '', class: 'orr-set-beam__core', fill: 'none', 'stroke-width': 1.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
-  const beamPulse = svg('path', { d: '', class: 'orr-set-beam__pulse', fill: 'none', 'stroke-width': 4, 'stroke-linecap': 'round', pathLength: 1 });
-  const beamHaloA = svg('circle', { r: 7, class: 'orr-set-beam__halo' });
-  const beamA = svg('circle', { r: 3.5, class: 'orr-set-beam__end' });
-  const beamHaloB = svg('circle', { r: 9, class: 'orr-set-beam__halo' });
-  const beamB = svg('circle', { r: 4.5, class: 'orr-set-beam__end' });
-  const beamTip = svg('path', { d: '', class: 'orr-set-beam__tip', fill: 'none', 'stroke-width': 3, 'stroke-linejoin': 'miter', 'stroke-linecap': 'round', display: 'none' });
-  beam.append(beamGlow, beamCore, beamPulse, beamHaloA, beamA, beamHaloB, beamB, beamTip);
-  let beamRow = null;
-  let beamFrame = 0;
-  let liveTimer = 0;
-  const hideBeam = () => beam.classList.remove('is-on');
 
   const rowParts = (row) => {
     if (!row || typeof row.querySelector !== 'function') return null;
@@ -1132,206 +776,16 @@ export function createSettingsPreview(doc = globalThis.document) {
     return { label, val: String(val || '').trim(), sub, bind: !!bind, range: !!range };
   };
 
-  const channelOfRow = (row) => {
-    const parts = rowParts(row);
-    if (!parts) return null;
-    if (/^mute all$/i.test(parts.label)) return 'mute';
-    const hit = MIXER_CHANNELS.find((ch) => ch.label.toLowerCase() === parts.label.toLowerCase());
-    return hit ? hit.key : null;
-  };
-
-  // the point of the instrument this row drives, in client pixels (null: the legend takes the beam)
-  const terminusOf = (row) => {
-    const parts = rowParts(row);
-    if (!parts) return null;
-    if (tab === 'Audio') return mixer.terminus(channelOfRow(row));
-    if (tab === 'Controls') {
-      if (/deadzone/i.test(parts.label)) return dial.terminus('dz');
-      if (/control scheme/i.test(parts.label)) return dial.terminus('scheme');
-      if (parts.bind || (row.querySelector && row.querySelector(':scope > .k-t-emph'))) return dial.terminus('key');
-      return null;
-    }
-    return hud.terminus(parts.label);
-  };
-  const obstaclesNow = () => {
-    if (tab === 'Audio') {
-      const boxes = [];
-      for (const n of mixer.el.querySelectorAll('.orr-set-mixer__grad')) {
-        const r = n.getBoundingClientRect();
-        if (r.width && r.height) boxes.push(r);
-      }
-      return { boxes, circles: [] };
-    }
-    if (el.dataset.mode === 'hud') return hud.obstacles();
-    return { boxes: [], circles: [] };
-  };
-  const routeBeam = () => {
-    beamFrame = 0;
-    const root = el.parentElement;
-    if (!root || !beamRow || !beamRow.isConnected || typeof root.getBoundingClientRect !== 'function') { hideBeam(); return; }
-    if (beam.parentElement !== root) root.appendChild(beam);
-    const rr = root.getBoundingClientRect();
-    const zoom = root.offsetWidth ? rr.width / root.offsetWidth : 1;
-    const at = (x, y) => [(x - rr.left) / (zoom || 1), (y - rr.top) / (zoom || 1)];
-    const pane = root.querySelector('#sf-settings-pane');
-    const pr = pane ? pane.getBoundingClientRect() : rr;
-    const rowR = beamRow.getBoundingClientRect();
-    if (!rowR.height || rowR.bottom < pr.top + 10 || rowR.top > pr.bottom - 30) { hideBeam(); return; }
-    // stacked (a phone column): the instrument sits under the whole list, so a beam would run down
-    // through every row below the worked one; the beam only reads when the instrument is beside the rows
-    const er = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
-    if (er && er.width && er.left < pr.right - 2) { hideBeam(); return; }
-    const src = beamRow.querySelector(':scope > div.k-words--row > span')
-      || beamRow.querySelector(':scope > .k-words--row') || beamRow.querySelector('.sf-bind-btn')
-      || beamRow.querySelector(':scope > .k-t-emph') || beamRow.querySelector('select');
-    if (!src) { hideBeam(); return; }
-    // a row that drives nothing on the instrument has no beam: the legend says what it does
-    const tp = terminusOf(beamRow);
-    el.classList.toggle('is-unwired', !tp);
-    if (!tp) { hideBeam(); return; }
-    const sr = src.getBoundingClientRect();
-    const [sx0, sy] = at(sr.right, rowR.top + rowR.height / 2);
-    const [tx0, ty] = at(tp.x, tp.y);
-    const [paneRight] = at(pr.right, 0);
-    const sx = sx0 + 18;
-    const tx = tp.chevron ? tx0 : tx0 - 10;
-    if (tx - sx < 40) { hideBeam(); return; }
-    // keep-outs: no leg runs through a numeral, a read, a scale's words or the ring stack; the lane is
-    // the nearest clear height, and the last leg meets the target along its own approach (radial for a
-    // port) or drops onto it
-    const PAD = 9;
-    const obs = obstaclesNow();
-    const boxes = obs.boxes.map((r) => {
-      const [l, t] = at(r.left, r.top);
-      const [rt, b] = at(r.right, r.bottom);
-      return { l: l - PAD, t: t - PAD, r: rt + PAD, b: b + PAD };
-    }).filter((o) => !(tx >= o.l && tx <= o.r && ty >= o.t && ty <= o.b));
-    const circles = obs.circles.map((c) => { const [cx, cy] = at(c.x, c.y); return { x: cx, y: cy, r: c.r / (zoom || 1) + 4 }; });
-    const dir = tp.dir || null;
-    const segHitsBox = (x0, y0, x1, y1, o) => {
-      let t0 = 0; let t1 = 1;
-      const dx = x1 - x0; const dy = y1 - y0;
-      for (const [p, q] of [[-dx, x0 - o.l], [dx, o.r - x0], [-dy, y0 - o.t], [dy, o.b - y0]]) {
-        if (Math.abs(p) < 1e-9) { if (q < 0) return false; continue; }
-        const r = q / p;
-        if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
-      }
-      return t0 <= t1;
-    };
-    const segHitsCircle = (x0, y0, x1, y1, c) => {
-      const dx = x1 - x0; const dy = y1 - y0;
-      const len2 = dx * dx + dy * dy || 1;
-      const t = Math.max(0, Math.min(1, ((c.x - x0) * dx + (c.y - y0) * dy) / len2));
-      return Math.hypot(x0 + dx * t - c.x, y0 + dy * t - c.y) < c.r;
-    };
-    const cost = (pts) => {
-      let hits = 0;
-      for (let i = 1; i < pts.length - 1; i += 1) {
-        const [x0, y0] = pts[i];
-        const [x1, y1] = pts[i + 1];
-        for (const o of boxes) if (segHitsBox(x0, y0, x1, y1, o)) hits += 1;
-        // a radial approach enters the ring stack by construction: its last leg is exempt from the circle
-        const radial = dir && i === pts.length - 2 && Math.abs(dir.y) > 0.2;
-        if (!radial) for (const c of circles) if (segHitsCircle(x0, y0, x1, y1, c)) hits += 1;
-      }
-      return hits;
-    };
-    const lanes = new Set([ty]);
-    for (const o of boxes) { lanes.add(o.t - 1); lanes.add(o.b + 1); }
-    for (const c of circles) { lanes.add(c.y - c.r - 1); lanes.add(c.y + c.r + 1); }
-    let best = null;
-    for (const ly of [...lanes].sort((a, b) => Math.abs(a - ty) - Math.abs(b - ty))) {
-      let via;
-      if (dir && Math.abs(dir.y) > 0.2) {
-        const t = (ly - ty) / dir.y;
-        if (t < 8) continue;
-        via = [tx + dir.x * t, ly];
-      } else if (Math.abs(ly - ty) < 0.5) via = [tx, ty];
-      else via = [tx - (dir ? 0 : 0), ly];
-      if (via[0] - sx < 40) continue;
-      const bx = Math.max(sx + 14, Math.min(via[0] - 14, paneRight + 12));
-      const pts = [[sx, sy], [bx, sy], [bx, ly], via];
-      if (Math.hypot(via[0] - tx, via[1] - ty) > 0.5) pts.push([tx, ty]);
-      const hits = cost(pts);
-      if (!best || hits < best.hits) best = { pts, hits };
-      if (hits === 0) break;
-    }
-    if (!best) { hideBeam(); return; }
-    const pts = best.pts;
-    // corners cut at 45 degrees, like every leader in ORRERY
-    const r1 = (n) => Math.round(n * 10) / 10;
-    const clean = pts.filter((p, i) => i === 0 || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.5);
-    let d = `M ${r1(clean[0][0])} ${r1(clean[0][1])}`;
-    for (let i = 1; i < clean.length; i += 1) {
-      const [x, y] = clean[i];
-      if (i < clean.length - 1) {
-        const [px, py] = clean[i - 1];
-        const [nx, ny] = clean[i + 1];
-        const lin = Math.hypot(x - px, y - py);
-        const lout = Math.hypot(nx - x, ny - y);
-        const cut = Math.min(14, lin / 2, lout / 2);
-        const ax0 = x - ((x - px) / (lin || 1)) * cut;
-        const ay0 = y - ((y - py) / (lin || 1)) * cut;
-        const bx0 = x + ((nx - x) / (lout || 1)) * cut;
-        const by0 = y + ((ny - y) / (lout || 1)) * cut;
-        d += ` L ${r1(ax0)} ${r1(ay0)} L ${r1(bx0)} ${r1(by0)}`;
-      } else d += ` L ${r1(x)} ${r1(y)}`;
-    }
-    for (const p of [beamGlow, beamCore, beamPulse]) p.setAttribute('d', d);
-    for (const [n, x, y] of [[beamHaloA, sx, sy], [beamA, sx, sy], [beamHaloB, tx, ty], [beamB, tx, ty]]) { n.setAttribute('cx', r1(x)); n.setAttribute('cy', r1(y)); }
-    // a port ends in a chevron pointing along the last leg, into what it drives; a word ends in a bead
-    if (tp.chevron && clean.length >= 2) {
-      const [px, py] = clean[clean.length - 2];
-      const len = Math.hypot(tx - px, ty - py) || 1;
-      const ux = (tx - px) / len;
-      const uy = (ty - py) / len;
-      const L = 9;
-      const bxp = tx - ux * L;
-      const byp = ty - uy * L;
-      beamTip.setAttribute('d', `M ${r1(bxp - uy * 7)} ${r1(byp + ux * 7)} L ${r1(tx)} ${r1(ty)} L ${r1(bxp + uy * 7)} ${r1(byp - ux * 7)}`);
-      beamTip.removeAttribute('display');
-      beamB.setAttribute('display', 'none');
-      beamHaloB.setAttribute('display', 'none');
-    } else {
-      beamTip.setAttribute('display', 'none');
-      beamB.removeAttribute('display');
-      beamHaloB.removeAttribute('display');
-    }
-    beam.dataset.hits = String(best.hits);
-    beam.classList.add('is-on');
-  };
-  const queueBeam = () => {
-    if (beamFrame) return;
-    if (typeof requestAnimationFrame === 'function') beamFrame = requestUiFrame(routeBeam); else routeBeam();
-  };
-  const liveBeam = () => {
-    if (reducedMotion()) return;
-    beam.classList.add('is-live');
-    clearTimeout(liveTimer);
-    liveTimer = setTimeout(() => beam.classList.remove('is-live'), 1100);
-  };
-  let paneBound = null;
-  let rootRo = null;
-  const bindPane = () => {
-    const root = el.parentElement;
-    const pane = root && root.querySelector ? root.querySelector('#sf-settings-pane') : null;
-    if (!pane || pane === paneBound || typeof pane.addEventListener !== 'function') return;
-    paneBound = pane;
-    pane.addEventListener('scroll', queueBeam, { passive: true });
-    if (typeof ResizeObserver === 'function' && !rootRo) { rootRo = new ResizeObserver(queueBeam); rootRo.observe(root); }
-  };
-
   const sizeStage = () => {
     // layout pixels, not the screen's: under the 1440p zoom a client rect is 1.25x the space the Cluster lays out in
     const r = { width: stage.offsetWidth || 0, height: stage.offsetHeight || 0 };
     if (!r.width || !r.height) return;
     const side = Math.max(200, Math.min(r.width, r.height));
     stage.style.setProperty('--orr-set-side', `${Math.round(side)}px`);
-    stage.style.setProperty('--orr-set-k', String(Math.round((MX.side / Math.min(MX.side, side)) * 100) / 100));
+    stage.style.setProperty('--orr-set-k', String(Math.round((STAGE_REF_SIDE / Math.min(STAGE_REF_SIDE, side)) * 100) / 100));
     stage.style.setProperty('--orr-set-kd', String(Math.round((DL.side / Math.min(DL.side, side)) * 100) / 100));
     el.style.setProperty('--orr-set-side', `${Math.round(side)}px`);
     hud.resize(r.width, r.height);
-    queueBeam();
   };
   let ro = null;
   if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(sizeStage); ro.observe(stage); }
@@ -1357,7 +811,7 @@ export function createSettingsPreview(doc = globalThis.document) {
 
   const paintDial = (row) => {
     const parts = row ? rowParts(row) : null;
-    const scheme = SCHEME_NAMES[(settingsNow.gameplay && settingsNow.gameplay.controlScheme) || 'pilot'] || '';
+    const scheme = schemeName(settingsNow);
     if (parts && (parts.bind || parts.range || (row && row.querySelector(':scope > .k-t-emph')))) {
       dial.set({ keyText: parts.val, verbText: parts.label, scheme });
     } else {
@@ -1377,19 +831,19 @@ export function createSettingsPreview(doc = globalThis.document) {
   return {
     el,
     show(nextTab, settings = {}) {
-      tab = MODE_BY_TAB[nextTab] ? nextTab : 'Audio';
       settingsNow = settings || {};
+      // a page with no instrument (Audio) hides the panel; its list has the screen's width
+      if (!MODE_BY_TAB[nextTab]) { tab = nextTab; el.hidden = true; el.dataset.mode = 'none'; el.dataset.tab = String(nextTab || '').toLowerCase(); focusedRow = null; return; }
+      el.hidden = false;
+      tab = nextTab;
       el.dataset.mode = MODE_BY_TAB[tab];
       el.dataset.tab = tab.toLowerCase();
       kicker.textContent = tab;
       foot.textContent = FOOT_BY_TAB[tab];
-      mixer.set(settingsNow.audio || {});
       hud.set(settingsNow, { tab });
       if (MODE_BY_TAB[tab] === 'hud') hud.show();
       focusedRow = null;
-      bindPane();
       const row = firstRow();
-      beamRow = row;
       dial.deadzone(NaN);
       name.textContent = tab;
       line.textContent = CATEGORY_LINES[tab] || '';
@@ -1397,60 +851,43 @@ export function createSettingsPreview(doc = globalThis.document) {
         const first = rowParts(row);
         paintRead(first);
         hud.focusLabel(first && first.label);
-        if (tab === 'Audio') { const k = channelOfRow(row); mixer.focus(k && k !== 'mute' ? k : 'master'); }
-      } else if (tab === 'Audio') mixer.focus('master');
+      }
       paintDial(tab === 'Controls' ? row : null);
       sizeStage();
       const raf = globalThis.requestAnimationFrame;
-      if (typeof raf === 'function') raf(() => { sizeStage(); queueBeam(); });
-      // the category arrives row by row: the beam follows once the rows have landed
-      setTimeout(queueBeam, 520);
-      setTimeout(queueBeam, 1250);
+      if (typeof raf === 'function') raf(() => sizeStage());
     },
     focusRow(row) {
       if (!row || row === focusedRow) return;
       const parts = rowParts(row);
       if (!parts || !parts.label) return;
       focusedRow = row;
-      beamRow = row;
       paintRead(parts);
       hud.focusLabel(parts.label);
-      if (tab === 'Audio') { const k = channelOfRow(row); if (k && k !== 'mute') mixer.focus(k); }
       if (tab === 'Controls') { paintDial(row); dial.deadzone(deadzoneOf(row)); }
-      queueBeam();
     },
     refreshRow(row) {
       const parts = rowParts(row);
       if (!parts || !parts.label) return;
       focusedRow = row;
-      beamRow = row;
       paintRead(parts, { flash: true });
       hud.focusLabel(parts.label);
-      if (tab === 'Audio') { const k = channelOfRow(row); if (k && k !== 'mute') mixer.live(k); }
       if (tab === 'Controls') { paintDial(row); dial.deadzone(deadzoneOf(row)); dial.live(); }
-      liveBeam();
-      queueBeam();
-      setTimeout(queueBeam, 420);
     },
     changed(section, key, settings = {}) {
       settingsNow = settings || settingsNow;
-      if (section === 'audio') mixer.set(settingsNow.audio || {});
       hud.set(settingsNow, { tab });
       if (section === 'video' && key === 'screenShake') hud.shake(Number((settingsNow.video || {}).screenShake) / 100);
     },
     listen(on, row) {
       dial.listen(on);
-      if (row && on) { const parts = rowParts(row); if (parts) dial.set({ keyText: 'Press', verbText: parts.label, scheme: SCHEME_NAMES[(settingsNow.gameplay && settingsNow.gameplay.controlScheme) || 'pilot'] || '' }); }
+      if (row && on) { const parts = rowParts(row); if (parts) dial.set({ keyText: 'Press', verbText: parts.label, scheme: schemeName(settingsNow) }); }
       if (!on && focusedRow) paintDial(focusedRow);
     },
     dispose() {
       clearTimeout(flashTimer);
-      clearTimeout(liveTimer);
-      if (beamFrame) cancelUiFrame(beamFrame);
-      beam.remove();
-      rootRo?.disconnect?.();
       ro?.disconnect?.();
-      mixer.dispose(); hud.dispose(); dial.dispose();
+      hud.dispose(); dial.dispose();
     },
   };
 }

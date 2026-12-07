@@ -51,7 +51,7 @@ import { el, words, settle, cue, bindFocusLadder } from '../kit/index.js';
 // ORRERY (design/frontend/ORRERY.md §6 Meta): the categories on a Ladder with the Hand, the sliders as
 // graduated Scales, and a live preview of what the focused row changes beside the list.
 import { injectOrrerySettings, dressSettingsPane, attachSpotlight, snapFold, foldRows, nextFoldTop } from '../orrery/settingsLayouts.js';
-import { createSettingsPreview } from '../orrery/settingsPreview.js';
+import { createSettingsPreview, STEERING_SCHEMES } from '../orrery/settingsPreview.js';
 // PRO-08: the touch overlay's own vocabulary lives with the overlay, so the Settings rows and the
 // DOM builder can never disagree about what a legal scale or layout is.
 import {
@@ -740,6 +740,7 @@ export const settingsScreen = {
     try { preview = createSettingsPreview(); } catch (e) { preview = null; }
     if (preview) rootEl.insertBefore(preview.el, foot);
     refs = { root: rootEl, title, hang, pane, foot, tabBtns, active: 'Audio', preview, arrive: false, spot: null, syncMore: refit, ladder: settingsLadder };
+    if (rootEl.dataset) rootEl.dataset.tab = 'audio';
     try { refs.spot = attachSpotlight(rootEl); } catch (e) { refs.spot = null; }
     if (preview && typeof pane.addEventListener === 'function') {
       const rowOf = (target) => (target && typeof target.closest === 'function' ? target.closest('.k-row') : null);
@@ -765,6 +766,8 @@ export const settingsScreen = {
       b.tabIndex = active ? 0 : -1;
     });
     refs.pane.setAttribute('aria-labelledby', refs.tabBtns[tab].id);
+    // the layout reads the open page: Audio has no instrument beside it, so its list takes the width
+    if (refs.root.dataset) refs.root.dataset.tab = tab.toLowerCase();
     refs.arrive = true;
     // A new page opens at its top, so its "More" cue (Access, Video, Controls) reads the whole page.
     refs.pane.scrollTop = 0;
@@ -1381,13 +1384,15 @@ export const settingsScreen = {
       build.note('Colorblind mode also recolors radar blips and adds redundant shapes.');
     } else if (refs.active === 'Controls') {
       rowSelect('Control Scheme', () => s.gameplay.controlScheme || 'helm-assist',
-        [['helm-assist', 'Standard (ship faces the cursor, A/D strafe)'], ['pilot', 'Pilot (A/D turn the ship, mouse aims the guns)'], ['classic', 'Classic Throttle']],
+        STEERING_SCHEMES.map((x) => [x.id, x.name]),
         (v) => {
           this._set(ctx, 'gameplay', 'controlScheme', v);
           // Explicit choice: stop the one-time pilot migration (saveSystem) from overriding it.
           this._set(ctx, 'gameplay', 'controlSchemeV2', true);
           this._render(ctx);
         });
+      const steering = STEERING_SCHEMES.find((x) => x.id === (s.gameplay.controlScheme || 'helm-assist')) || STEERING_SCHEMES[0];
+      build.note('Steering: ' + steering.name + '. ' + steering.line);
       // NXI-003: which family actually owns the flight controls right now — the input owner's
       // accepted source, displayed once per deliberate switch. refresh() retexts this row in
       // place; it is not a control and carries no write path.

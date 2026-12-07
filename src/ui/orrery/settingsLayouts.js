@@ -89,14 +89,13 @@ ${S} > .k-title > p::after { content:""; width:72px; height:1px; background:line
 ${S} > .orr-set-preview { grid-area:preview; align-self:stretch; justify-self:stretch; min-height:0;
   background:var(--dp-fin-sheen), #14161b !important; border:1px solid rgb(255 255 255 / .12) !important;
   box-shadow:var(--dp-fin-plate) !important; }
-/* The focused channel owns the mixer's caption. Inner ring spacing becomes smaller than a
-   label at laptop sizes; keep every ring, and reveal its name as its control is focused. */
-${S} .orr-set-mixer .orr-set-ch:not(.is-focus) .orr-set-mixer__lab { visibility:hidden; }
-/* ui-polish-480: the hub caption (MASTER · OUT) hangs below the numeral, out where the inner rings
-   run, so the innermost lit arc struck through OUT at every width (1920, 1280, 960). It sits on its
-   own small dark chip with a hairline edge, so the rings pass behind it instead of through it. */
-${S} .orr-set-mixer__outlab { padding:3px 9px; border:1px solid rgb(255 255 255 / .12); border-radius:4px;
-  background:var(--dp-fin-well-bg); box-shadow:var(--dp-fin-well); line-height:1.25; }
+/* Audio has no instrument: the panel stands down (the phone's forced-visible card included) and the list takes
+   its column and the one beside it. */
+${S}[data-tab="audio"] > .orr-set-preview { display:none !important; }
+@media (min-width:901px) {
+  ${S}[data-tab="audio"] { grid-template-areas:"title title title" "hang stage stage" "foot foot foot" !important; }
+  ${S}[data-tab="audio"] #sf-settings-pane { max-width:860px !important; }
+}
 
 /* ------------------------------------------------ the category ladder -------------------------- */
 ${S} > .k-hang { overflow:visible !important; padding:0 !important; margin:0 !important; align-self:start; max-height:none !important; }
@@ -422,11 +421,6 @@ ${S} > .k-foot .sf-back:active { transform:translateY(1px); box-shadow:var(--dp-
   ${S} #sf-settings-pane .k-row > div.k-words--row > span { font-size:16px !important; }
   ${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word { font-size:12px !important; letter-spacing:.1em !important; }
   ${S} .sf-tabbar .sf-tab { letter-spacing:.14em !important; padding-right:4px !important; }
-  /* the mixer shrinks to ~220px here but its hub kept the 1280 numeral, so 55 % and MASTER · OUT sat
-     across the rings: a smaller numeral, a tighter caption, and a dark well under both */
-  ${S} .orr-set-mixer__hub { gap:4px; padding:10px 12px; background:radial-gradient(closest-side, rgb(5 7 10 / .88) 62%, rgb(5 7 10 / 0)); }
-  ${S} .orr-set-mixer__out { font-size:34px; }
-  ${S} .orr-set-mixer__outlab { letter-spacing:.12em; }
 }
 
 /* a 1440p screen shows the 1080p composition at 1.25 (the kit scale folded into the zoom), as the station does */
@@ -1079,11 +1073,18 @@ export function nextFoldTop(rowTops, scrollTop, clientHeight, band = FOLD_BAND) 
 export function foldRows(pane) {
   const tops = [];
   const bottoms = [];
+  // layout offsets summed up to the pane (a list may be its own offset parent), so a row mid-rise is measured where it settles
+  const topIn = (node) => {
+    let y = 0;
+    for (let n = node; n && n !== pane; n = n.offsetParent) y += n.offsetTop;
+    return y;
+  };
   const add = (node) => {
     const h = node.offsetHeight;
     if (!(h > 0)) return;
-    tops.push(node.offsetTop);
-    bottoms.push(node.offsetTop + h);
+    const top = topIn(node);
+    tops.push(top);
+    bottoms.push(top + h);
   };
   for (const child of pane.children || []) {
     if (child.classList && child.classList.contains('k-rows')) for (const li of child.children) add(li);

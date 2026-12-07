@@ -54,3 +54,22 @@ test('Video: Screen Shake is still the one shake control and the screen mounts w
   assert.ok(rowKeys(pane()).includes('screen-shake'), 'Screen Shake row exists under Advanced video');
   assert.doesNotThrow(() => settingsScreen._set(ctx, 'video', 'screenShake', 0.5));
 });
+
+test('Controls: one sentence says which steering scheme is active, and follows the select', (t) => {
+  const { dom, ctx, root } = mount('Controls');
+  t.after(() => dom.restore());
+  const read = () => root.querySelector('#sf-settings-pane').querySelectorAll('p')
+    .map((n) => String(n.textContent || '').trim()).filter((x) => x.startsWith('Steering:'));
+  assert.deepEqual(read(), ['Steering: Standard. The ship faces your cursor; A and D strafe.']);
+  settingsScreen._set(ctx, 'gameplay', 'controlScheme', 'pilot');
+  settingsScreen._render(ctx);
+  assert.deepEqual(read(), ['Steering: Pilot. A and D turn the ship; the mouse aims the guns.']);
+});
+
+test('Audio has no instrument: the preview panel hides and the screen is marked for the wide list', (t) => {
+  const { dom, ctx, root } = mount('Audio');
+  t.after(() => dom.restore());
+  assert.equal(root.dataset.tab, 'audio');
+  settingsScreen._select(ctx, 'Video');
+  assert.equal(root.dataset.tab, 'video');
+});
