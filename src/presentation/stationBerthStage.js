@@ -19,11 +19,16 @@ export function firstDockHandoffVisible(state, stationId) {
   if (ob?.finished === true || ob?.beatDoneAt?.choice != null) return false;
   if (!firstLoopOpen && !(Number.isFinite(storyIndex) && storyIndex <= 1)) return false;
   const jobs = state.missions?.active;
-  return ob?.beatDoneAt?.dock == null || !Array.isArray(jobs) || !jobs.some(activeJob);
+  // The installed 47-A is not a job taken from the board: until a desk job is held the strip stays up,
+  // so the dock where the three offers are posted still names Jobs as the next step.
+  return ob?.beatDoneAt?.dock == null || !Array.isArray(jobs) || !jobs.some(activeDeskJob);
 }
 
 export function stationArrivalDestination(state, stationId) {
   if (!firstDockHandoffVisible(state, stationId)) return 'concourse';
+  // Only the very first dock opens the board for the stranger. A later dock (the one where the three
+  // offers are posted) lands on the Concourse: its strip and the Jobs door's count point the way.
+  if (state.onboarding?.beatDoneAt?.dock != null) return 'concourse';
   const jobs = state.missions?.active;
   return Array.isArray(jobs) && jobs.some(activeDeskJob) ? 'concourse' : 'contracts';
 }
