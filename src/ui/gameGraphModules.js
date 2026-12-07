@@ -867,7 +867,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../data/bloomLadder.js",
   "../data/swarmBrood.js",
   "../core/manifestRegistry.js",
-  "../render/renderPackageManifest.js",
+  "../render/assetIndex.js",
   "../data/wholeShipVisualIdentity.js",
   "../data/wreckAftermathDressing.js",
   "../data/stationKitOverlays.js",
