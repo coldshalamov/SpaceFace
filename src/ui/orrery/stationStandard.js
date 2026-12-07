@@ -1385,11 +1385,20 @@ ${PA} .sx-cc__eyebrow {
 ${PA} .sx-cc__eyebrow .sf-entity-link { color:${ICE}; text-decoration:none; border-bottom:1px dotted rgb(158 220 233 / .45); }
 ${PA} .sx-cc__eyebrow .sf-entity-link:is(:hover, :focus-visible) { color:#fff1cf; border-bottom-color:${GOLD}; }
 ${PA} .sx-cc__name {
-  margin:0;
+  /* the focus ring (below) is the doors' gold outline: the walk reads the 2px band just outside it,
+     so the title keeps ~9px clear of the eyebrow's descenders and dotted underline above and ~7px of
+     the note below — they sat so tight that the band crossed their bright glyphs and the gold ring
+     measured 1.6:1 however bright it was (FH1-YOURS-ROUTE-1) */
+  margin:9px 0 7px;
   font-family:${TITLE}; font-size:clamp(26px, 2.8vw, 38px); font-weight:700; line-height:1.08;
   letter-spacing:.01em; color:#f4f7f5;
 }
 ${PA} .sx-cc__name .sf-entity-link { color:inherit; text-decoration:none; border-bottom:0; }
+/* the title's link takes the doors' own gold ring where keyboard focus lands: the faint field the
+   shared link sheet lays under a focused link (styles/ui.css) measures 1.6:1 on the hero backdrop,
+   and a keyboard player could not see where focus was (FH1-YOURS-ROUTE-1). !important because the
+   shared sheet zeroes the outline on every entity link. */
+${PA} .sx-cc__name .sf-entity-link:focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
 ${PA} .sx-cc__note {
   margin:6px 0 0; max-width:68ch;
   font-family:${UI}; font-size:14px; font-weight:500; line-height:1.4;
