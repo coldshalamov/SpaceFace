@@ -32,6 +32,8 @@ import { applyFeatureConfigToMaps } from '../src/data/featureFlags.js';
 import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { feel } from '../src/render/feel.js';
 import { vfx } from '../src/render/vfx.js';
+import { NocturneRuntime } from '../src/render/nocturne/runtime.js';
+class HeadlightPool { constructor() { this.slots = []; } dispose() {} }
 import { audio, AUDIO_RECIPE_BY_ID } from '../src/audio/audioSystem.js';
 
 const DEFAULT_KIT = [
@@ -110,6 +112,13 @@ function boot() {
 function wireLiveChannels(state, bus) {
   const restoreDom = installDomStub();
   state.render.scene = new THREE.Scene(); // lets vfx._initPools build the real light pool/presenter
+  // Event lights come from the shared Nocturne pool; a scene with no runtime admits none. Mount the
+  // real runtime (as pro-powers-light does) and record its light requests.
+  const lightRequests = [];
+  const headlights = new HeadlightPool(state.render.scene);
+  const nocturne = new NocturneRuntime({ scene: state.render.scene, renderer: { shadowMap: { enabled: false }, toneMappingExposure: 1 }, state, headlights });
+  const requestLight = nocturne.requestLight.bind(nocturne);
+  nocturne.requestLight = (request) => { lightRequests.push(request); return requestLight(request); };
   feel.init({ state, bus });
   vfx.init({ state, bus, helpers: {} });
   audio.init({ state, bus, helpers: {} });
@@ -131,7 +140,10 @@ function wireLiveChannels(state, bus) {
   return {
     played,
     camera,
+    lightRequests,
     restore() {
+      nocturne.dispose();
+      headlights.dispose();
       state.render.cameraCtrl = priorCameraCtrl;
       audio.play = originalPlay;
       audio.state = null;
@@ -227,8 +239,8 @@ for (const { id } of DEFAULT_KIT) {
 
       // Light: vfx's own projectile:hit subscription admitted an event light.
       assert.ok(vfx._weaponPresenter, 'vfx must have built the weapon presenter');
-      assert.ok(vfx._weaponPresenter.lights.live > lightsBefore,
-        `${id}: the contact must admit an event light under the full-effects profile`);
+      assert.ok(vfx._weaponPresenter.lights.live > lightsBefore && live.lightRequests.length > 0,
+        `${id}: the contact must request a light from the shared Nocturne pool`);
 
       // Sound: audio's own combat:damage subscription issued a cue request, and the shipped
       // default profile is unmuted — muted === false is the whole gate.
