@@ -184,11 +184,7 @@ export const telekinesis = {
     this.bus.emit('bulletTime:start', { energy: 1, scale: TELEKINESIS_SCALE, easeMs: TELEKINESIS_EASE_IN_MS });
     this.bus.emit('audio:cue', { id: 'massline.bulletTimeIn' });
     this.bus.emit('telekinesis:enter', { aimUntil: tk.aimUntil });
-    // Small zoom kiss when the chase camera owns composition (main-thread camera only).
-    const ctrl = state.render && state.render.cameraCtrl;
-    const reducedMotion = state.settings?.video?.motionReduce
-      || state.settings?.accessibility?.motionPreference === 'reduce';
-    if (!reducedMotion && ctrl && typeof ctrl.pushZoom === 'function') ctrl.pushZoom(-0.05, 0.3);
+    // The zoom kiss on entry is the camera's: render/feel.js listens for telekinesis:enter.
   },
 
   _leave(state, tk, reason) {

@@ -1074,6 +1074,16 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       if (ctrl && typeof ctrl.deathCam === 'function') ctrl.deathCam();
     });
 
+    // Telekinesis aim: a small zoom kiss on entry, driven here on the main thread where the camera
+    // lives (the sim never sees state.render.cameraCtrl). Reduced motion skips it.
+    bus.on('telekinesis:enter', () => {
+      const st = this.state;
+      const reduced = (st && st.settings && st.settings.video && st.settings.video.motionReduce)
+        || (st && st.settings && st.settings.accessibility && st.settings.accessibility.motionPreference === 'reduce');
+      const ctrl = st && st.render && st.render.cameraCtrl;
+      if (!reduced && ctrl && typeof ctrl.pushZoom === 'function') ctrl.pushZoom(-0.05, 0.3);
+    });
+
     // Boost pre-kick (F6): the dash fires on the press edge now, so the camera needs its
     // anticipation beat on that same edge — a small forward fov kick that leads the accel
     // overshoot, mirroring the jump chargeStart pattern. The plume/audio halves ride the

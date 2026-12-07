@@ -82,6 +82,16 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
     maxZoomMultiplier: 4.50,   // Line-owned zoom may exceed the ordinary fight band, still bounded
   }),
 
+  // A held selection (Tab lock) widens the frame to keep the ship and the target in view. Same
+  // machinery as the Line, with a much tighter zoom clamp and a bounded reach so a far target never
+  // drags the camera off the ship. Eased by the Line spring (about 300 ms), no shake.
+  selectionFraming: Object.freeze({
+    enabled: true,
+    maxZoomMultiplier: 1.7,   // clamped zoom range for a selection
+    reachScreens: 0.42,       // the target's pull is capped at this fraction of the screen span
+    zoomOutSettleS: 0.30,     // the widening eases in over about 300 ms
+  }),
+
   // Player containment law: player ship stays inside the central 70% of the view in 100% of frames.
   // Central 70% = NDC [-0.70, +0.70]; clamp inside 0.65 NDC so hull radius + tilt stay well inside.
   playerSafeZone: Object.freeze({

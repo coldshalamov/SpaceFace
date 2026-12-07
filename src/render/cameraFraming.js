@@ -428,7 +428,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     // Reusable scratch records (zero per-frame heap allocations).
     _options: { leadAhead: true, zoomBand: CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand },
     _span: { halfW: 0, halfH: 0, screenW: 0, screenH: 0 },
-    _line: { active: false, latched: false, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
+    _line: { active: false, latched: false, selection: false, maxMult: 1, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
     _lineZoom: { zoom: 0, fitsAtBase: false, marginWu: 0 },
     _clamp: { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false },
     _proj: { ndcX: 0, ndcY: 0, depth: 0, onScreen: false },
@@ -534,6 +534,8 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
   out.radius = 0;
   out.blend = 0;
   out.targetId = null;
+  out.selection = false;
+  out.maxMult = lineCfg ? lineCfg.maxZoomMultiplier : 1;
   if (!lineCfg || lineCfg.enabled === false || !state || !player) return out;
 
   // 1. Check active player tether or combat attachment.
@@ -589,6 +591,25 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
       out.radius = radius;
       out.blend = 1;
       out.targetId = targetEntity.id;
+      return out;
+    }
+  }
+
+  // 1b. A held selection (Tab lock) is framed like the Line's far end, within a tighter clamp.
+  const selCfg = config.selectionFraming;
+  if (!targetEntity && selCfg && selCfg.enabled !== false && state.player && state.player.targetId != null
+    && state.player.targetId !== player.id) {
+    const sel = resolveEntityById(state, state.player.targetId);
+    if (sel) {
+      out.active = true;
+      out.latched = false;
+      out.selection = true;
+      out.maxMult = selCfg.maxZoomMultiplier;
+      out.x = sel.pos.x - frameOriginX;
+      out.z = sel.pos.z - frameOriginZ;
+      out.radius = Math.max(0, finiteOr(sel.radius, 6));
+      out.blend = 1;
+      out.targetId = sel.id;
       return out;
     }
   }
@@ -671,8 +692,15 @@ export function stepCameraFraming(
   let targetLineBiasX = 0;
   let targetLineBiasZ = 0;
   if (line.active) {
-    const ldx = line.x - px;
-    const ldz = line.z - pz;
+    let ldx = line.x - px;
+    let ldz = line.z - pz;
+    if (line.selection) {
+      // Cap the pull on the focus (zoom still sees the real target): a far lock is partly framed,
+      // never allowed to drag the camera off the ship.
+      const reach = Math.max(screenW, screenH) * cfg.selectionFraming.reachScreens;
+      const rd = Math.hypot(ldx, ldz);
+      if (rd > reach && rd > 1e-6) { ldx *= reach / rd; ldz *= reach / rd; }
+    }
     const wx = cfg.lineFraming.midpointWeight * line.blend;
     const wzBase = ldz < 0 ? cfg.lineFraming.southZWeight : cfg.lineFraming.northZWeight;
     const wz = wzBase * line.blend;
@@ -923,16 +951,18 @@ export function stepCameraFraming(
       px, pz, playerRadius, line.x, line.z, line.radius,
       targetFocusX, targetFocusZ, baseZoom, fov, aspect, tiltDeg,
       cfg.lineFraming.safeNdc, cfg.lineFraming.arcMarginFraction,
-      baseZoom * cfg.lineFraming.maxZoomMultiplier, framingState._lineZoom,
+      baseZoom * line.maxMult, framingState._lineZoom,
     );
     zoomMultiplier = Math.max(zoomMultiplier, lineZoom.zoom / baseZoom);
   }
   const zoomMaxBound = line.active
-    ? Math.max(CAMERA_ZOOM_CEILING, baseZoom * cfg.lineFraming.maxZoomMultiplier)
+    ? Math.max(CAMERA_ZOOM_CEILING, baseZoom * line.maxMult)
     : Math.max(CAMERA_ZOOM_CEILING, baseZoom * (1 + zoomBand));
   const targetZoom = clamp(baseZoom * zoomMultiplier, CAMERA_ZOOM_FLOOR, zoomMaxBound);
 
-  const zoomSettleS = targetZoom > framingState.zoomSpring.value
+  const zoomSettleS = line.selection && targetZoom > framingState.zoomSpring.value
+    ? cfg.selectionFraming.zoomOutSettleS
+    : targetZoom > framingState.zoomSpring.value
     ? cfg.springs.zoomOutSettleS
     : cfg.springs.zoomInSettleS;
   const liveZoom = stepCriticalSpring(
