@@ -2,9 +2,7 @@
 // check-non-graphics-ci.mjs - derive a broad verification run that skips the art and release-asset checks.
 //
 // Use this while a release asset build is running: assets/ships/release.__lock/ is that build's mutex
-// and release.__building/ is its staged tree (see docs/COMMON_BUGS.md "Release build folders"). The
-// skipped segments (art, release assets, src/render) read or rebuild assets/ships, which is
-// mid-write during the build.
+// and release.__building/ is its staged tree (see docs/COMMON_BUGS.md "Release build folders").
 // The script reads package.json, removes those art/release validation segments from the existing
 // check:ci/check command, and either prints or runs the resulting non-graphics gate.
 import { spawnSync } from 'node:child_process';
