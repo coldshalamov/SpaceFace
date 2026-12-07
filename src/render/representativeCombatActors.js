@@ -2,7 +2,7 @@
 // packet lives masked until the same numeric ID appears with a newer occupant.
 import { representativeCombatRecipeForEntity } from '../runtime/representativeCombatActors.js';
 import { RESIDENCY_HELD } from './residencyManager.js';
-import { clearEntityMeshReference } from './runtime/residencyAdmissionQueries.js';
+import { clearEntityMeshReference } from './entityMeshReference.js';
 
 const ledgers = new WeakMap();
 // Recipe membership per structural life: the recipe selector reads only spawn-time identity

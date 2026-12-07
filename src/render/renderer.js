@@ -88,9 +88,9 @@ import {
   _landmarkKeepOptsForScan,
   entityIsOnReadableGlassScan,
   dormantRockOnLiveCamera,
-  clearEntityMeshReference,
   authoredBoundaryPreparationSignature,
 } from './runtime/residencyAdmissionQueries.js';
+import { clearEntityMeshReference } from './entityMeshReference.js';
 export {
   holdFirstFlightStreaming,
   makeHoldExemptMeshBuildEvaluator,

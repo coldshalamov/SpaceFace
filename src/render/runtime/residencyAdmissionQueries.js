@@ -666,13 +666,6 @@ export function makeHoldExemptMeshBuildEvaluator(state, glassIds) {
   );
 }
 
-/** Drop an entity's mesh references when the mesh it points at is the one being retired. */
-export function clearEntityMeshReference(entity, mesh) {
-  if (!entity) return;
-  if (entity.mesh === mesh) entity.mesh = null;
-  if (entity.view && entity.view.root === mesh) entity.view = null;
-}
-
 /** The renderer-state signature an authored upgrade was prepared under (stale when it changes). */
 export function authoredBoundaryPreparationSignature(renderer, state, contextGeneration = 0) {
   const canvas = renderer && renderer.domElement;
