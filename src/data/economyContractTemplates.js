@@ -42,9 +42,7 @@ export function shortageGateRepairProse({ station, commodity, supplier, volume }
     line: `${station}'s gate-side parts counter has run dry: deliver ${SHORTAGE_GATE_REPAIR.qty} units ${commodity}.`,
     brief: `Buy replacements at ${supplier}'s market, or cut parts from the marked wreck with a salvage beam. `
       + `The wreck is claimed, so cutting or towing it can provoke the crew. Bring ${volume} units of cargo room; there is no deposit.`,
-    details: 'The public gate route stays open. Decline by leaving this offer; abort from the Mission Log. '
-      + 'Wrong or short loads stay yours and the job stays open: replace lost parts, or finish sourcing the lot, then return. '
-      + `Delivery restocks the parts counter and applies a ${SHORTAGE_GATE_REPAIR.correctionDurationS}s price correction. A mining beam from the Helios Station outfitter will cut salvage.`,
+    details: `Carry ${SHORTAGE_GATE_REPAIR.qty} units of ${commodity} to ${station}'s gate-side parts counter.`,
   };
 }
 

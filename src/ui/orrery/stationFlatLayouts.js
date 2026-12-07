@@ -289,7 +289,7 @@ ${S} .sx-sw__rail .orr-extent--foot { display:none !important; }
    column ran under the plate's foot; in rows of cells the plate holds them whole */
 ${S} .sx-sw--flight .sx-sw__stats { background:${WELL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; }
 ${D} .sx-sw--flight .sx-sw__stats .sfs { max-width:none !important; }
-/* six readings, always (shipStats.js): an auto-fill track count gave five at 1920 and stranded Muscle alone on a
+/* six readings, always (shipStats.js): an auto-fill track count gave five at 1920 and stranded Ram power alone on a
    second row. Six across where the plate holds them, three by two below that */
 ${D} .sx-sw--flight .sfs__stats { grid-template-columns:repeat(3, minmax(0, 1fr)) !important; column-gap:24px !important; }
 @media (min-width:1600px) { ${D} .sx-sw--flight .sfs__stats { grid-template-columns:repeat(6, minmax(0, 1fr)) !important; } }

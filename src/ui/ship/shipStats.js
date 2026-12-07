@@ -95,11 +95,11 @@ export const SHIP_STAT_DEFS = Object.freeze([
   }),
   Object.freeze({
     id: 'muscle',
-    label: 'Muscle',
-    meaning: 'How much mass and ram momentum this hull brings, and how much Line load it can move.',
+    label: 'Ram power',
+    meaning: 'How hard this hull hits when it rams, and how much it can haul on the rope.',
     floor: 8,
     ceiling: 4000,
-    unit: 'ram authority',
+    unit: 'ram',
   }),
 ]);
 
@@ -353,15 +353,15 @@ export function powerRawFor(shipId, fittings, player, derived) {
  * Mass behind the collision, not a second tow bar. The dash impulse is mass-scaled by the flight
  * kernel, so `mass * impulse` is the dash momentum; multiplying by mass once more prices the fact
  * that the heavy hull is also the body that barely gives way in the collision. The tow class the
- * drive publishes then adjusts that ram authority, so a hull that can put weight under way still
+ * drive publishes then adjusts that ram power, so a hull that can put weight under way still
  * reads stronger without letting a light high-force hull out-muscle a ram. The 1,000/1,200 divisors
- * only keep the composite on the documented Muscle scale; both inputs come from this same derived
+ * only keep the composite on the documented Ram power scale; both inputs come from this same derived
  * block.
  */
 export function muscleRawFor(derived) {
   if (!derived) return 0;
   // Rated at dry mass, like the tow law: cargo makes the live collision heavier, but a consumable
-  // hold must not buy a permanent-looking hull trait. Cargo still costs Muscle through the tow term.
+  // hold must not buy a permanent-looking hull trait. Cargo still costs Ram power through the tow term.
   const mass = Math.max(0, finite(derived.dryMass, finite(derived.mass, 0)));
   const dashImpulse = Math.max(0, finite(derived.boost && derived.boost.dashImpulse, 0));
   const ramAuthority = mass * mass * dashImpulse / 1000;
@@ -597,7 +597,7 @@ const COMPARISON_MID_TENTHS = Math.round(((COMPARISON_SCALE.min + COMPARISON_SCA
  * the worst draws 2, and a trait the trio is close on (within a point) draws level at the middle
  * instead of inventing a winner. That is what makes the archetypes legible — the Light's speed bar
  * fills while the Juggernaut's drains, without pretending the Light can tow better because its
- * Muscle differs by a few tenths. The absolute 1–10 scale stays on the refit and the shipworks,
+ * Ram power differs by a few tenths. The absolute 1–10 scale stays on the refit and the shipworks,
  * where a gear delta has to be read.
  *
  * @param {object} sheet the chosen ship's absolute sheet

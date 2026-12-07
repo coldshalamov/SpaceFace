@@ -39,7 +39,7 @@ test('the comparing doors keep the raw readings and add only a presentation valu
   }
 });
 
-test('each of the six traits gets the trio’s own 2–9 band; Muscle is ram authority', () => {
+test('each of the six traits gets the trio’s own 2–9 band; Ram power is ram weight', () => {
   const views = ADVENTURE_SHEETS.map((sheet) => shipSheetComparedWith(sheet, ADVENTURE_SHEETS));
   for (const id of views[0].stats.map((stat) => stat.id)) {
     const rows = views.map((view) => view.stats.find((stat) => stat.id === id));
@@ -72,12 +72,12 @@ test('each of the six traits gets the trio’s own 2–9 band; Muscle is ram aut
   const hitchToughness = hitch.stats.find((stat) => stat.id === 'toughness').value;
   assert.ok(hitchToughness > COMPARISON_SCALE.min && hitchToughness < COMPARISON_SCALE.max,
     'the Balanced hull is the middle of the trio');
-  // SHIP-TRIAD-1 (a5135a5cf1) redefined Muscle as ram authority (mass × dash momentum), so
-  // the trio is now distinct on this axis too: Light < Balanced < Juggernaut. This replaces the
-  // old assumption that Adventure's Muscle was flat across the trio.
+  // SHIP-TRIAD-1 (a5135a5cf1) defined Ram power as ram weight (mass × dash momentum) plus tow
+  // class, so the trio is now distinct on this axis too: Light < Balanced < Juggernaut. This
+  // replaces the old assumption that Adventure's Ram power was flat across the trio.
   const muscle = (view) => view.stats.find((stat) => stat.id === 'muscle').absoluteTenths;
   assert.ok(muscle(wasp) < muscle(hitch) && muscle(hitch) < muscle(mule),
-    'Muscle is ram authority: Light < Balanced < Juggernaut');
+    'Ram power is ram weight: Light < Balanced < Juggernaut');
 });
 
 test('a higher raw reading never draws a lower bar', () => {
@@ -117,7 +117,7 @@ test('the rendered sheet prints the comparison caption and the strength line und
   const sheet = ADVENTURE_SHEETS[0];
   // SHIP-TRIAD-1 made every Adventure trait distinct across the trio, so a fully level trait
   // no longer occurs on the shipped set. Build the flat case explicitly to keep the tied
-  // rendering under test: the same three hulls with one shared Muscle reading.
+  // rendering under test: the same three hulls with one shared Ram power reading.
   const flatSheets = ADVENTURE_SHEETS.map((entry) => ({
     ...entry,
     stats: entry.stats.map((stat) => (stat.id === 'muscle'

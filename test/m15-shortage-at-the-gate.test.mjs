@@ -109,7 +109,10 @@ test('M15 seed 4242: a posted industrial shortage boards an offer, exposes prere
     assert.equal(row.collateral_cr, 0);
     assert.match(row.brief, /Ceres Refinery.*salvage beam/);
     assert.match(row.brief, /claimed.*2.8 units of cargo room/);
-    assert.match(row.cause.details, /public gate route stays open.*Decline.*abort/i);
+    assert.match(row.cause.details, /^Carry 4 units of Hull Plate to Forge Foundry's gate-side parts counter\.$/,
+      'the details are one plain haul sentence');
+    assert.doesNotMatch(row.cause.details, /price correction|decline|abort/i,
+      'the old decline/abort and price-correction lines are gone');
     assert.match(missionDossierSummary(row), /salvage beam.*2.8 units of cargo room/,
       'the actual pre-accept dossier projection exposes both acquisition routes and their prerequisites');
     dock(h, SUPPLIER); // leave the offer without accepting or moving cargo

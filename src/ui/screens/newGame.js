@@ -1027,7 +1027,11 @@ export const newGameScreen = {
       cancelHullRelease();
       setLaunching(false);
       if (wasLaunching) {
-        launchError.textContent = `${failure?.text || 'The game could not finish loading.'} Try Launch again.`;
+        // The start-failure texts already end with "Retry Launch" (core/newGameStartTransition.js,
+        // simLaneLaunchWait.js). One retry sentence is enough; append only when the text has none.
+        const failureText = failure?.text || 'The game could not finish loading.';
+        const saysRetry = /\bretry\b|\btry launch again\b/i.test(failureText);
+        launchError.textContent = saysRetry ? failureText : `${failureText} Try Launch again.`;
         launchError.hidden = false;
       }
       const hull = this.hull;
