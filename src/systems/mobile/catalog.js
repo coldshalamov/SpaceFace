@@ -13,7 +13,7 @@ export const POWER_PAGES = Object.freeze([
     power('rig', 'PLOW', 'cone', staticVerbSentence('rig')),
     // Same hold-to-toggle contract as the desktop latch: tap lashes the beam,
     // tap again bowls the clump straight ahead. It stays on the first page (gyre wave-63 reachability).
-    power('gyreSnare', 'GYRE', 'gyre', 'Tap to gather loose rocks and wrecks into one growing ball, then tap again to throw it.', 'toggle'),
+    power('gyreSnare', 'GYRE', 'gyre', 'Tap to gather loose rocks and wrecks into one growing ball, then tap once more to throw it.', 'toggle'),
   ] },
   { name: 'Gear', powers: [
     power('countermeasure', 'DECOY', 'decoy', 'Deploy the equipped countermeasure.'),

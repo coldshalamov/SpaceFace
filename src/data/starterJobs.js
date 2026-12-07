@@ -9,7 +9,7 @@ export const STARTER_JOBS = Object.freeze([
     shipId: 'ship_kestrel',
     requiredModule: 'mod_drill_amp',
     steps: Object.freeze([
-      Object.freeze({ step: 1, type: 'mining_quota', title: 'Cut iron for the berth repairs', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 420 }),
+      Object.freeze({ step: 1, type: 'mining_quota', title: 'Cut iron for the dock repairs', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 420 }),
       Object.freeze({ step: 2, type: 'mining_quota', title: 'Cut replacement stock at the claim rim', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 640 }),
       Object.freeze({ step: 3, type: 'mining_quota', title: 'Mine 2 iron at the outer seam', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 840 }),
     ]),

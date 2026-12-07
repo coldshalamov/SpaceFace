@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "42a058427dce6232267015a698afb2253d526871432074b6ea33543c1abfc219",
+  "inventoryDigest": "e7e9fc574b7026ac01c40d85e021bf75f1dc10c97729818f958ad3bd8afc3d5c",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -9219,11 +9219,11 @@
     "loc.src.data.starterjobs.field.title.07ecdd1c55b0": "Recover the loose 44-C lane buoy",
     "loc.src.data.starterjobs.field.title.22c661f06018": "Ram the claim-rim cutter",
     "loc.src.data.starterjobs.field.title.49b6ef57fefc": "Catch the drifting claim-rim buoy",
-    "loc.src.data.starterjobs.field.title.4d0df4cbae04": "Cut iron for the berth repairs",
     "loc.src.data.starterjobs.field.title.50bd9b9f58fa": "Ram the third runner — she heard about you",
     "loc.src.data.starterjobs.field.title.5a522f0cf31f": "Recover the heavy buoy",
     "loc.src.data.starterjobs.field.title.5bd102b08ec1": "Ram the gate dodger",
     "loc.src.data.starterjobs.field.title.5f81fc344a77": "Ram the gate runner",
+    "loc.src.data.starterjobs.field.title.7b2bcd90d73f": "Cut iron for the dock repairs",
     "loc.src.data.starterjobs.field.title.97f3b8b7ad9b": "Cut replacement stock at the claim rim",
     "loc.src.data.starterjobs.field.title.b51fe900f749": "Ram the lane skipper",
     "loc.src.data.starterjobs.field.title.c5c441a85ef8": "Mine 2 iron at the outer seam",

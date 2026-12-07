@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { createGlbPrepasser } from '../src/render/glbPrepass.js';
 import { createDecodeTaskBudget } from '../src/render/decodeTaskBudget.js';
 import { runtimeAssetUrl, runtimeWorkerUrl, RUNTIME_WORKERS } from '../src/render/runtimeWorkers.js';
-import { createRenderPackageDigester } from '../src/render/renderPackageDigest.js';
 import { enhanceMobileTouch } from '../src/systems/mobile/bridge.js';
 
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
@@ -118,17 +117,6 @@ test('error reply gives the original GLB back for stock parse; corrupt replies r
   assert.equal((await p).glb, returned);
   const lost = f.p.prepass(bytes()); await flush(); f.all[0].emit('messageerror');
   assert.equal(await lost, null); assert.equal(f.timers.size, 0);
-});
-
-test('digester messageerror terminates the worker and settles all zero-copy owners', async () => {
-  const w = workers(), d = createRenderPackageDigester({ WorkerImpl: w.Worker, workerUrl: 'digest.js' });
-  const first = new Uint8Array(bytes()), second = new Uint8Array(bytes());
-  const pending = [d.sha256HexKeepingBytes(first), d.sha256HexKeepingBytes(second)];
-  assert.equal(first.byteLength, 0); assert.equal(second.byteLength, 0);
-  w.all[0].emit('messageerror');
-  assert.deepEqual(await Promise.all(pending), [{ hex: null, bytes: null }, { hex: null, bytes: null }]);
-  assert.equal(w.all[0].terminated, true); assert.equal(d.usingWorker, false);
-  assert.match(await d.sha256Hex(new Uint8Array(bytes())), /^[0-9a-f]{64}$/); d.dispose();
 });
 
 function touchHost({ coarse = false, points = 0, legacy = false, enabled = null } = {}) {

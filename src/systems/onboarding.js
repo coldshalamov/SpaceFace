@@ -367,7 +367,7 @@ export const BEATS = [
     line: 'Dock at Helios Station.',
     done: 'docked',
   },
-  { // THE RAID — enemy becomes a projectile: latch, swing, release into the rock.
+  { // THE RAID — enemy becomes a projectile: rope, reel, throw into the rock.
     key: 'raid',
     line: 'Rope the raider or fly away.',
     followups: [
