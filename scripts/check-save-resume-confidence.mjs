@@ -100,15 +100,23 @@ assert.match(save, /_reconcileFlightReadyAfterLoad\(\)/,
   'load restore must clear stale dock state before save:loaded');
 for (const eventName of [
   'dock:docked',
-  'sector:enter',
   'jump:arrive',
-  'mission:accepted',
-  'economy:tradeCompleted',
+  'mission:completed',
+  'mission:failed',
+  'mission:expired',
   'story:beatAdvanced',
   'player:respawn',
 ]) {
   assert.match(save, new RegExp(`bus\\.on\\('${eventName}'[\\s\\S]*requestAutosave`),
     `save system must autosave on ${eventName}`);
+}
+assert.doesNotMatch(save, /bus\.on\('sector:enter'[\s\S]*?requestAutosave/,
+  'sector entry is not an autosave milestone: the live rules checkpoint undock, jump arrival, mission settlement, story, large payments, and respawn');
+assert.doesNotMatch(save, /bus\.on\('mission:accepted'[\s\S]*?requestAutosave/,
+  'accepting a mission is not durable progress until it settles');
+for (const eventName of ['economy:tradeCompleted', 'ship:purchased', 'module:purchased']) {
+  assert.match(save, new RegExp(`bus\\.on\\('${eventName}'[\\s\\S]*AUTOSAVE_PAYMENT_MIN_CR[\\s\\S]*requestAutosave\\('payment'`),
+    `save system must autosave ${eventName} only when the payment reaches the checkpoint threshold`);
 }
 assert.match(save, /if \(!options\.force && now - this\._lastAutosaveAt < AUTOSAVE_DEBOUNCE_MS\) return false;/,
   'forced autosaves should bypass only the debounce gate');
@@ -232,7 +240,7 @@ assert.equal(latestOccupiedSlot({
 // UI save feedback: F5/F9/autosave and Save/Load screen actions all converge through save events.
 // 'save:started' is intentionally not toasted — the write lands in milliseconds and 'Saved …'
 // follows, so two receipts for one press only crowded the lane (wireSaveFeedback's own comment).
-assert.match(uiRoot, /function wireSaveFeedback\(bus(?:,\s*isTitleMenuActive\s*=\s*null)?\)/,
+assert.match(uiRoot, /function wireSaveFeedback\(bus,/,
   'uiRoot must centralize save/load feedback');
 for (const eventName of ['save:completed', 'save:loaded', 'save:error']) {
   assert.match(uiRoot, new RegExp(`bus\\.on\\('${eventName}'`), `uiRoot must listen for ${eventName}`);
