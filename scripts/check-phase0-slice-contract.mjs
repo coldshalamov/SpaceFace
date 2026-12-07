@@ -456,8 +456,12 @@ assert.equal(trace.traceSummary.types['scenario:loaded'], envelope.phase0Observe
   'sf-sim trace should expose scenario contract load evidence');
 assert.equal(trace.traceSummary.types['scenario:dialogueLine'], envelope.phase0ObservedTraceCounts['scenario:dialogueLine'],
   'sf-sim trace should expose authored scenario dialogue evidence');
-assert.equal(trace.traceSummary.types['presentation:cue'], envelope.phase0ObservedTraceCounts['presentation:cue'],
-  'sf-sim trace should expose SG-08 cue evidence');
+const traceAuthoredPresentationCues = trace.trace.records.filter((record) => record.type === 'presentation:cue'
+  && ['scenario.signal.pulse', 'tether.attach'].includes(record.payload && record.payload.id));
+assert.equal(traceAuthoredPresentationCues.length, 2,
+  'sf-sim trace should expose the authored scenario pulse and Massline attach cues; combat cue volume moves with live combat and is not the legacy envelope pin');
+assert((trace.traceSummary.types['presentation:cue'] || 0) >= traceAuthoredPresentationCues.length,
+  'sf-sim trace should include the authored cues inside its live presentation cue evidence');
 assert.equal(trace.scenarioContract.activeBeatId, 'drop_wreck_field',
   'sf-sim trace should expose the first active scenario beat');
 assert.equal(trace.scenarioContract.boundActorCount, expectedScenarioActorCount, 'sf-sim trace should bind the complete 47-A actor cast');
@@ -502,8 +506,12 @@ assert.equal(sfTrace.result.traceSummary.types['scenario:loaded'], envelope.phas
   'canonical sf trace should expose scenario contract load evidence');
 assert.equal(sfTrace.result.traceSummary.types['scenario:dialogueLine'], envelope.phase0ObservedTraceCounts['scenario:dialogueLine'],
   'canonical sf trace should expose authored scenario dialogue evidence');
-assert.equal(sfTrace.result.traceSummary.types['presentation:cue'], envelope.phase0ObservedTraceCounts['presentation:cue'],
-  'canonical sf trace should expose SG-08 cue evidence');
+const sfTraceAuthoredPresentationCues = sfTrace.result.trace.records.filter((record) => record.type === 'presentation:cue'
+  && ['scenario.signal.pulse', 'tether.attach'].includes(record.payload && record.payload.id));
+assert.equal(sfTraceAuthoredPresentationCues.length, 2,
+  'canonical sf trace should expose the authored scenario pulse and Massline attach cues; combat cue volume moves with live combat and is not the legacy envelope pin');
+assert((sfTrace.result.traceSummary.types['presentation:cue'] || 0) >= sfTraceAuthoredPresentationCues.length,
+  'canonical sf trace should include the authored cues inside its live presentation cue evidence');
 
 const profile = JSON.parse(execFileSync(process.execPath, [
   'scripts/sf-sim.mjs',
