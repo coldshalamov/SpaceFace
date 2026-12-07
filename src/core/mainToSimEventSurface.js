@@ -312,7 +312,6 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'race:toggleView',
   'render:canvas-replaced',
   'setPiece:staged',
-  'ship:deathFlash',
   'ship:deathPop',
   'ship:rcsPulse',
   'sim:resume',

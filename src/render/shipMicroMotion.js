@@ -208,7 +208,7 @@ const GIMBAL_SMOOTH = 9.0;              // critically damped-ish follow rate
 const BOOST_FLASH_S = 0.38;             // ignition flare window
 const BOOST_IGNITION_KICK = 2.4;        // hull punch on the boost rising edge
 const DEATH_SPIRAL_S = 1.5;             // full spiral before dead drift owns the wreck
-const DEATH_FLASH_AT_S = 0.85;          // core detonation moment inside the spiral
+const DEATH_FLASH_AT_S = 0.85;          // seam pops stop here (no late core flash: vfx owns the one kill beat), inside the spiral
 const DEATH_KILL_MATCH_WU = 30;         // wreck must sit near a fresh kill to spiral
 const DEATH_KILL_MATCH_S = 3.0;         // kills older than this read as cold salvage
 const DEATH_SPIN_START = 7.0;           // rad/s at spiral ignition
@@ -685,9 +685,6 @@ export function createShipMicroMotionTracker() {
   // immediately, so sharing one object per event kind is safe and allocation-free.
   const rcsPulsePayload = { x: 0, z: 0, dirX: 1, dirZ: 0, intensity: 0, radius: 6, shipId: 0, runaway: false };
   const deathPopPayload = { x: 0, z: 0, radius: 6, shipId: 0, seam: 0 };
-  const deathFlashPayload = { x: 0, z: 0, radius: 6, shipId: 0 };
-  const spiralShakePayload = { amount: 0, position: { x: 0, z: 0 }, cause: 'explosion' };
-  const spiralAudioPayload = { id: '' };
   const contactSquashPayload = { entityId: null, dv: 0, mass: 0, normal: { x: 1, z: 0 }, pos: null };
 
   // feel.js classifies these receipts in a DEFERRED presentation listener, so a burst of
@@ -854,7 +851,6 @@ export function createShipMicroMotionTracker() {
         spiralT0: 0,
         spiralY: 0,
         spiralDir: 1,
-        spiralFlashDone: false,
         spiralPopCd: 0,
         spiralRcsCd: 0,
         spiralRcsSide: 1,
@@ -2697,7 +2693,6 @@ export function createShipMicroMotionTracker() {
       const idNum = Number(entity.id);
       rec.spiralDir = (Number.isFinite(idNum) && Math.abs(Math.trunc(idNum)) % 2 === 1) ? -1 : 1;
       rec.spiralY = 0;
-      rec.spiralFlashDone = false;
       rec.spiralPopCd = 0.12;
       rec.spiralRcsCd = 0;
       rec.spiralRcsSide = 1;
@@ -2766,21 +2761,6 @@ export function createShipMicroMotionTracker() {
       deathPopPayload.seam = seam;
       busRef.emit('ship:deathPop', deathPopPayload);
       rec.spiralPopCd = reduced ? 0.34 : 0.22;
-    }
-    // Core detonation flash: light, shake (distance-attenuated by the renderer), boom.
-    if (busRef && !rec.spiralFlashDone && age >= DEATH_FLASH_AT_S) {
-      rec.spiralFlashDone = true;
-      deathFlashPayload.x = entity.pos.x;
-      deathFlashPayload.z = entity.pos.z;
-      deathFlashPayload.radius = radius;
-      deathFlashPayload.shipId = entity.id != null ? entity.id : 0;
-      busRef.emit('ship:deathFlash', deathFlashPayload);
-      spiralShakePayload.amount = reduced ? 0.12 : 0.3;
-      spiralShakePayload.position.x = entity.pos.x;
-      spiralShakePayload.position.z = entity.pos.z;
-      busRef.emit('camera:shake', spiralShakePayload);
-      spiralAudioPayload.id = 'sfx_explosion_small';
-      busRef.emit('audio:cue', spiralAudioPayload);
     }
     return true;
   }

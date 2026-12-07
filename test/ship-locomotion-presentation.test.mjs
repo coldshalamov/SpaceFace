@@ -308,25 +308,19 @@ test('locomotion death: fresh wreck spirals with runaway RCS, pops, and one core
   assert.equal(tracker.updateDeathSpiral(wreck, mesh, 100.1, 0.016, {}), true, 'fresh wreck spirals');
   assert.ok(mesh.rotation.y !== 0, 'spiral yaws the hulk immediately');
 
-  let flashTime = -1;
   let t = 100.1;
   for (let i = 0; i < 130; i++) {
     t += 0.016;
     tracker.updateDeathSpiral(wreck, mesh, t, 0.016, {});
-    if (flashTime < 0 && bus.count('ship:deathFlash') > 0) flashTime = t;
   }
 
   const runaway = bus.payloads('ship:rcsPulse');
   assert.ok(runaway.length >= 3, `runaway RCS fires through the spiral: ${runaway.length}`);
   assert.ok(runaway.every((p) => p.runaway === true), 'spiral puffs are flagged runaway');
   assert.ok(bus.count('ship:deathPop') >= 2, `secondary seam pops fire: ${bus.count('ship:deathPop')}`);
-  assert.equal(bus.count('ship:deathFlash'), 1, 'core detonates exactly once');
-  assert.ok(flashTime - 100.1 >= 0.84 && flashTime - 100.1 < 0.95, `flash lands at ~0.85s of spiral age (got ${flashTime - 100.1})`);
-  assert.equal(bus.count('camera:shake'), 1, 'flash kicks the camera once');
-  const shake = bus.payloads('camera:shake')[0];
-  assert.ok(shake.position && Number.isFinite(shake.position.x), 'shake carries world position for falloff');
-  assert.equal(bus.count('audio:cue'), 1, 'flash plays one delayed detonation');
-  assert.equal(bus.payloads('audio:cue')[0].id, 'sfx_explosion_small');
+  assert.equal(bus.count('ship:deathFlash'), 0, 'no late core flash: the kill recipe owns the only flash');
+  assert.equal(bus.count('camera:shake'), 0);
+  assert.equal(bus.count('audio:cue'), 0, 'no second detonation sound from the spiral');
   assert.equal(tracker.getRecord(9).spiralState, 2, 'spiral settles to the holding state');
 });
 

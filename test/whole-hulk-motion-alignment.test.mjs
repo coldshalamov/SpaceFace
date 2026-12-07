@@ -45,7 +45,7 @@ test('bound fresh hulk retains death effects without independent pose or scale',
   assert.deepEqual(mesh.rotation, { x: 0, y: -0.5, z: 0 });
   assert.deepEqual(mesh.scale, { x: 2, y: 2, z: 2 });
   assert.ok(events.some((e) => e.name === 'ship:rcsPulse'));
-  assert.equal(events.filter((e) => e.name === 'ship:deathFlash').length, 1);
+  assert.equal(events.filter((e) => e.name === 'ship:deathFlash').length, 0);
 });
 
 test('late physics binding retires a running scale-in and spiral tilt', () => {

@@ -3243,7 +3243,6 @@ export const vfx = {
     // Aerospace locomotion receipts, emitted render-side by shipMicroMotion (never sim).
     add('ship:rcsPulse', (p) => this._onShipRcsPulse(p));
     add('ship:deathPop', (p) => this._onShipDeathPop(p));
-    add('ship:deathFlash', (p) => this._onShipDeathFlash(p));
   },
 
   // Spec2/02 §3 juice-stack trace: emit a presentation cue + audio cue for every
@@ -11567,29 +11566,6 @@ export const vfx = {
         0.4 + Math.random() * 0.3, 1.3, 0.1, this._c0, this._c1, 1.8, 0.15, 0);
     }
     this._eventLight({ x: p.x, z: p.z }, 'explosion', { severity: 'breach', sizeMul: scale });
-  },
-
-  _onShipDeathFlash(p) {
-    if (!this._scene || !p) return;
-    if (!Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
-    const r = Math.max(2, Number(p.radius) || 6);
-    const reduced = this._isReduced();
-    const burst = this._burst || 1;
-    const scale = Math.max(0.6, Math.min(2.0, r / 8)) * (reduced ? 0.7 : 1);
-    // Core detonation: collapsing white punch, hot debris fan, light (no shock ring).
-    this._spawnSprite(SPR_FLASH, p.x, 0.3, p.z, 0.14, 3.2 * scale, 0.9 * scale,
-      reduced ? 0.75 : 1.0, 0, '#ffffff', 0, 0, 1.4, 0);
-    this._c0.set('#ffe9c0'); this._c1.set('#4a1c08');
-    const count = Math.max(6, Math.round(14 * burst * (reduced ? 0.5 : 1)));
-    for (let k = 0; k < count; k++) {
-      const a = Math.random() * Math.PI * 2;
-      const sp = 20 + Math.random() * 55;
-      this._spawnParticle(p.x, p.z, Math.cos(a) * sp, Math.sin(a) * sp,
-        0.5 + Math.random() * 0.5, 1.6, 0.15, this._c0, this._c1, 1.2, 0.2, 0);
-    }
-    this._eventLight({ x: p.x, z: p.z }, 'explosion', {
-      severity: 'detonation', sizeMul: scale, distance: 120 + r * 5,
-    });
   },
 
   // The render alpha the renderer posed this frame's hulls with (accumulator/fixedDt, set in
