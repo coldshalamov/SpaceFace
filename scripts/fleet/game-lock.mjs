@@ -374,10 +374,16 @@ if (windows && held && !noJob) {
   child = spawn(WINDOWS_HOST, WINDOWS_ARGS, childOptions);
 } else {
   if (windows) childOptions.detached = true;
-  // Node is launched through the resolved interpreter path, so its own argv starts at index 1. Any
-  // other command keeps all of its arguments, since executable IS the command.
-  const args = commandIsNode ? executionCmd.slice(1) : executionCmd;
-  child = spawn(executable, args, childOptions);
+  if (needsShell) {
+    // npm/npx are .cmd shims on Windows: run them through cmd.exe with the job path's quoting.
+    const shell = process.env.ComSpec || join(SYSTEM32, 'cmd.exe');
+    child = spawn(shell, ['/d', '/s', '/c', '"' + executionCmd.map(q).join(' ') + '"'],
+      // Not detached: a detached cmd.exe loses the npm child's inherited output; taskkill /T still reaches it.
+      { ...childOptions, detached: false, windowsVerbatimArguments: true });
+  } else {
+    // executable is the resolved node path or the command itself; either way argv starts at index 1.
+    child = spawn(executable, executionCmd.slice(1), childOptions);
+  }
 }
 
 let stopCode = null;
@@ -420,6 +426,10 @@ function stop(code, reason) {
     if (stopPath) {
       // The job owner waits for all descendants before closing the lease.
       writeFileSync(stopPath, '');
+    } else if (windows) {
+      // Outside the Windows job (bench, headless slots) only a tree kill reaches the command's workers.
+      spawnSync(join(SYSTEM32, 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'],
+        { windowsHide: true, stdio: 'ignore', timeout: 10_000 });
     } else {
       child.kill(code === 124 ? 'SIGKILL' : 'SIGTERM');
       if (!windows && code !== 124) forceTimer = setTimeout(() => child.kill('SIGKILL'), 3_000);

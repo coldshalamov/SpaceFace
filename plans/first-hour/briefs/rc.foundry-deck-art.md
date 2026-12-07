@@ -64,7 +64,7 @@ Also written, because the job cannot land without them:
 - `scripts/encode-foundry-deck-ktx2.mjs` (new; imports `HULL_TEXTURE_PROFILES` from `scripts/build-hull-release-assets.mjs`, encodes the generator's PNGs to KTX2, writes markers and the manifest bytes/resident table).
 - `src/render/arenaSets/foundryDeckSurface.js` (new: tier resolver, loader for the sheet and atlas through `acquireSharedKtx2Loader`, `FOUNDRY_DECK_LOOK`, the per-instance cell attribute, the cell-UV shader hook `applyFoundryDeckCellUv(shader)`, the decal and AO row builder).
 - `src/render/arenaSets/foundrySet.js` (shared with the light-splat job and kit-art): `BAY`, `buildDeck`, `buildDeckPlateGeometry` comment, the deck texture load at :1079-1092 and :322, the paint mesh at :1099, deletion of the grout draw. Own hunks only, through `scripts/fleet/own-commit.sh`.
-- `src/render/arenaSets/foundryStoredLightMaterial.js` (dirty right now; the light-splat job owns it): exactly two small hunks, the call to `applyFoundryDeckCellUv` and the ORM/normal gloss lines. If its hunks are mid-edit, wait for that job's commit or write only your hunk and say so.
+- `src/render/arenaSets/foundryStoredLightMaterial.js`: exactly two small hunks, the call to `applyFoundryDeckCellUv` and the ORM/normal gloss lines. The light-splat job has landed (7762a1ef811); check `git diff -- <file>` first and keep any hunk that is not yours.
 - `src/render/arenaSets/foundryLevelArchitecture.js` (shared): export the paint layer table as `FOUNDRY_PAINT_LAYER` and delete the grate and slat rows. Two hunks.
 - `tools/blender/forge/FORGE.md`: one short paragraph under surfaces naming the deck set, its generator and where it ships.
 - `test/foundry-render-set.test.mjs`, `test/foundry-procedural-static-batch.test.mjs`, `test/draw-batch-opt.test.mjs`, `test/foundry-triangle-budget.test.mjs`, `scripts/lib/foundryDeckReplay.mjs`, `scripts/lib/depthNormalReplay.mjs` (and `scripts/probe-smooth-electron.mjs`, `scripts/probe-adaptive-combat-pace.mjs` only if they name the grout): only where they pin or use the old rule (section 6, step 3).
@@ -139,7 +139,7 @@ The deck is the player-visible change. Shoot, open each PNG yourself, fix what y
 - Keep line endings as found. Do not push. No game boots. Search with `git grep` or the Grep tool, never `grep -r` from the repo root, never `git log -S/-G/--all`.
 - No `Math.random()` or wall time in the generator or any placement rule: seeds only.
 - No new plan documents.
-- This job and the light-splat job both edit `foundrySet.js` and the stored-light material in the same window. If a hunk of yours collides, re-read the file as it is now and fit your change to it; do not wait for the other job.
+- The light-splat job already landed its edits to `foundrySet.js` and the stored-light material; build on them as they are.
 
 ## 10. Report
 
