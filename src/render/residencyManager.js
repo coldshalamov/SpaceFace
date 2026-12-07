@@ -68,6 +68,171 @@ export function createFrameWallet({
   };
 }
 
+/**
+ * Lifecycle of one resource key (a lowercase file ref). Only REQUESTED and DECODED (and FAILED) are
+ * written per file key today: GPU_RESIDENT and LINKED are legal states whose writer arrives with the
+ * follow-up that merges assetResidency, so no gate may wait for them (a gate on a state nobody
+ * writes is a veil freeze).
+ */
+export const RESOURCE_STATE = Object.freeze({
+  REQUESTED: 'REQUESTED', DECODED: 'DECODED', GPU_RESIDENT: 'GPU_RESIDENT', LINKED: 'LINKED', FAILED: 'FAILED',
+});
+const STATE_RANK = Object.freeze({ REQUESTED: 1, DECODED: 2, GPU_RESIDENT: 3, LINKED: 4 });
+const DEFAULT_PLAN_FILE_BYTES = 1.3 * 1024 * 1024;
+
+/**
+ * The one table of resource lifecycle states, and the Plans (a key set with a deadline class, made
+ * from a manifest level stack, never from a live scan) that ask whether a load is finished.
+ *
+ * The table owns exactly what nothing else has: the lifecycle state per key and Plan membership.
+ * Owners and bytes are read through the injected `registry` port ({ ownerCount, bytes, has }) over
+ * assetResidency, never copied, so there is one refcount. A row never carries owners or bytes.
+ *
+ * R27: `gate` is a read; nothing here releases a key because a Plan was cancelled (a cancelled Plan
+ * drops its claims, the keys it finished stay cached and evictable); a FAILED key never holds a
+ * gate.
+ */
+export function createResidencyPlanTable({ registry = null, fileBytesEstimate = DEFAULT_PLAN_FILE_BYTES } = {}) {
+  const rows = new Map(); // key -> { state }
+  const plans = new Set();
+  const keysBySector = new Map(); // sectorId -> Set<key> (what the sector's loads and casts decoded)
+  let planMisses = 0;
+  const norm = (key) => String(key || '').toLowerCase();
+  const rank = (state) => STATE_RANK[state] || 0;
+
+  function stateOf(key) { return rows.get(norm(key))?.state || null; }
+  function isResident(key) { return rank(stateOf(key)) >= STATE_RANK.DECODED; }
+
+  function notePlanKey(key, state, { sectorId = null } = {}) {
+    const k = norm(key);
+    if (!k || !(state in RESOURCE_STATE)) return false;
+    const row = rows.get(k);
+    if (!row) rows.set(k, { state });
+    else if (row.state === RESOURCE_STATE.FAILED) row.state = state; // a retry may start again
+    else if (state === RESOURCE_STATE.FAILED) { if (rank(row.state) < STATE_RANK.DECODED) row.state = state; }
+    else if (rank(state) > rank(row.state)) row.state = state; // never backward
+    if (sectorId && rank(rows.get(k).state) >= STATE_RANK.DECODED) {
+      const sid = String(sectorId);
+      if (!keysBySector.has(sid)) keysBySector.set(sid, new Set());
+      keysBySector.get(sid).add(k);
+    }
+    return true;
+  }
+
+  /** Eviction is the only way a row leaves. */
+  function noteEvicted(key) {
+    const k = norm(key);
+    rows.delete(k);
+    for (const set of keysBySector.values()) set.delete(k);
+  }
+
+  function createPlan({ id, keys, deadlineClass = DEADLINE_CLASS.BACKGROUND, owner = null, until = RESOURCE_STATE.DECODED, sectorId = null } = {}) {
+    const plan = {
+      id: String(id || ''),
+      keys: Object.freeze([...new Set([...(keys || [])].map(norm).filter(Boolean))]),
+      deadlineClass: DEADLINE_RANK[deadlineClass] === undefined ? DEADLINE_CLASS.BACKGROUND : deadlineClass,
+      owner,
+      until,
+      sectorId: sectorId == null ? null : String(sectorId),
+      cancelled: false,
+    };
+    plans.add(plan);
+    return plan;
+  }
+
+  /** A Plan's class only ever rises while it is live. */
+  function promotePlan(plan, deadlineClass) {
+    if (!plan || plan.cancelled || DEADLINE_RANK[deadlineClass] === undefined) return plan?.deadlineClass ?? null;
+    if (DEADLINE_RANK[deadlineClass] > DEADLINE_RANK[plan.deadlineClass]) plan.deadlineClass = deadlineClass;
+    return plan.deadlineClass;
+  }
+
+  /** The loader's own step back when the lease that raised a Plan goes while files are still pending. */
+  function demotePlan(plan, deadlineClass) {
+    if (!plan || plan.cancelled || DEADLINE_RANK[deadlineClass] === undefined) return plan?.deadlineClass ?? null;
+    if (DEADLINE_RANK[deadlineClass] < DEADLINE_RANK[plan.deadlineClass]) plan.deadlineClass = deadlineClass;
+    return plan.deadlineClass;
+  }
+
+  function keyDone(plan, key) {
+    const state = stateOf(key);
+    return state === RESOURCE_STATE.FAILED || rank(state) >= rank(plan.until);
+  }
+
+  /** { open, pending, failed }: a gate only ever blocks a BLOCKING plan, and only for keys the manifest names. */
+  function gate(plan) {
+    let pending = 0;
+    let failed = 0;
+    for (const key of plan.keys) {
+      const state = stateOf(key);
+      if (state === RESOURCE_STATE.FAILED) failed += 1;
+      else if (rank(state) < rank(plan.until)) pending += 1;
+    }
+    return { open: pending === 0 || plan.deadlineClass !== DEADLINE_CLASS.BLOCKING, complete: pending === 0, pending, failed };
+  }
+
+  /** A key's planned cost is fixed the first time a Plan prices it, so progress never goes backward. */
+  function costOf(plan, key) {
+    if (!plan.costs) plan.costs = new Map();
+    let cost = plan.costs.get(key);
+    if (cost === undefined) {
+      const registryBytes = registry && typeof registry.bytes === 'function' && isResident(key) ? Number(registry.bytes(key)) : 0;
+      const estimate = typeof fileBytesEstimate === 'function' ? Number(fileBytesEstimate(key)) : fileBytesEstimate;
+      cost = Number.isFinite(registryBytes) && registryBytes > 0 ? registryBytes : (Number.isFinite(estimate) && estimate > 0 ? estimate : 1);
+      plan.costs.set(key, cost);
+    }
+    return cost;
+  }
+
+  /** Finished cost over planned cost, 0..1: a 40 MB hull moves it more than a lamp. */
+  function progress(plan) {
+    let total = 0;
+    let done = 0;
+    for (const key of plan.keys) {
+      const cost = costOf(plan, key);
+      total += cost;
+      if (keyDone(plan, key)) done += cost;
+    }
+    return total > 0 ? Math.min(1, done / total) : 1;
+  }
+
+  /** The Plan drops its claims and nothing else: finished keys stay cached and evictable. */
+  function cancelPlan(plan) {
+    if (!plan) return false;
+    plan.cancelled = true;
+    return plans.delete(plan);
+  }
+
+  function ownerCount(key) {
+    return registry && typeof registry.ownerCount === 'function' ? registry.ownerCount(norm(key)) : 0;
+  }
+
+  function snapshot() {
+    const byState = {};
+    for (const row of rows.values()) byState[row.state] = (byState[row.state] || 0) + 1;
+    return {
+      rows: rows.size,
+      byState,
+      planMisses,
+      plans: [...plans].map((plan) => ({ id: plan.id, deadlineClass: plan.deadlineClass, progress: progress(plan), ...gate(plan) })),
+    };
+  }
+
+  return {
+    createPlan, promotePlan, demotePlan, cancelPlan, gate, progress, snapshot,
+    notePlanKey, noteEvicted, isResident, stateOf, ownerCount,
+    has: (key) => rows.has(norm(key)),
+    residentCount() { let n = 0; for (const row of rows.values()) if (rank(row.state) >= STATE_RANK.DECODED) n += 1; return n; },
+    trackedSectors: () => keysBySector.size,
+    sectorResident(sectorId) {
+      const set = keysBySector.get(String(sectorId));
+      return !!set && set.size > 0;
+    },
+    noteMiss() { planMisses += 1; return planMisses; },
+    get planMisses() { return planMisses; },
+  };
+}
+
 /** Geometry bytes small enough to upload inside one drawn frame without a brick. */
 export const RESIDENCY_INLINE_UPLOAD_BYTES = 256 * 1024;
 /** Total inline upload bytes one presented frame may perform. */
@@ -352,6 +517,8 @@ export function createResidencyManager(options = {}) {
     : null;
   const clock = typeof options.now === 'function' ? options.now : nowMs;
   const wallet = options.wallet || createFrameWallet();
+  /** The shared table of resource states and Plans (the renderer creates it once); its snapshot rides this one. */
+  const planTable = options.planTable || null;
   /**
    * VANISH-1 before/after: report mode reproduces the pre-fix rule (a presented drawable is
    * held while its new variant uploads) while still naming every episode. The default (false)
@@ -1736,6 +1903,7 @@ export function createResidencyManager(options = {}) {
       presentedUnreadyAdmits: counters.presentedUnreadyAdmits,
       presentedHoldRefusals: counters.presentedHoldRefusals,
       presentedHoldReport,
+      resourcePlans: planTable ? planTable.snapshot() : null,
       /**
        * VANISH-1: every presented-refusal episode with entity, drawable, material, geometry,
        * reason and frame duration. `presentedRefusalByCulprit` aggregates them as

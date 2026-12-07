@@ -51,3 +51,175 @@ test('the admission slice always reads the shared paced ledger (no per-caller op
   assert.equal(shouldContinueAdmissionSlice({ ...base, itemsDone: 1 }), false,
     'one wallet: a frame whose paced budget is spent stops every lane after its minimum item');
 });
+
+// ---------------------------------------------------------------------------------------------
+// The table of resource states and Plans.
+// ---------------------------------------------------------------------------------------------
+import { RESOURCE_STATE, createResidencyPlanTable } from '../src/render/residencyManager.js';
+import { createSectorArchetypeBank } from '../src/render/sectorArchetypeBank.js';
+
+const MB = 1024 * 1024;
+const fakeRegistry = (bytesByKey = {}, owners = {}) => ({
+  bytes: (key) => bytesByKey[key] || 0,
+  ownerCount: (key) => owners[key] || 0,
+  has: (key) => key in bytesByKey,
+});
+
+test('a key only moves forward through its states; eviction is the only way a row leaves', () => {
+  const table = createResidencyPlanTable({ registry: fakeRegistry() });
+  table.notePlanKey('A.glb', RESOURCE_STATE.REQUESTED);
+  table.notePlanKey('a.glb', RESOURCE_STATE.DECODED);
+  assert.equal(table.stateOf('a.glb'), RESOURCE_STATE.DECODED, 'the key is the lowercase file ref');
+  table.notePlanKey('a.glb', RESOURCE_STATE.REQUESTED);
+  assert.equal(table.stateOf('a.glb'), RESOURCE_STATE.DECODED, 'a late request never moves a decoded key backward');
+  table.notePlanKey('a.glb', RESOURCE_STATE.FAILED);
+  assert.equal(table.stateOf('a.glb'), RESOURCE_STATE.DECODED, 'a decoded key is not failed by a straggler');
+  table.noteEvicted('A.glb');
+  assert.equal(table.has('a.glb'), false);
+  table.notePlanKey('b.glb', RESOURCE_STATE.FAILED);
+  table.notePlanKey('b.glb', RESOURCE_STATE.REQUESTED);
+  assert.equal(table.stateOf('b.glb'), RESOURCE_STATE.REQUESTED, 'a failed key may be retried');
+});
+
+test('a BLOCKING gate opens when every key is decoded or failed, and never blocks a runway plan', () => {
+  const table = createResidencyPlanTable({ registry: fakeRegistry() });
+  const blocking = table.createPlan({ id: 'load', keys: ['a', 'b', 'c'], deadlineClass: DEADLINE_CLASS.BLOCKING });
+  const runway = table.createPlan({ id: 'prefetch', keys: ['a', 'b', 'c'], deadlineClass: DEADLINE_CLASS.RUNWAY });
+  table.notePlanKey('a', RESOURCE_STATE.DECODED);
+  table.notePlanKey('b', RESOURCE_STATE.REQUESTED);
+  assert.deepEqual(table.gate(blocking), { open: false, complete: false, pending: 2, failed: 0 });
+  assert.equal(table.gate(runway).open, true, 'a gate only ever blocks a BLOCKING plan');
+  assert.equal(table.gate(runway).complete, false, 'but the runway plan still knows it is unfinished');
+  table.notePlanKey('b', RESOURCE_STATE.DECODED);
+  table.notePlanKey('c', RESOURCE_STATE.FAILED);
+  assert.deepEqual(table.gate(blocking), { open: true, complete: true, pending: 0, failed: 1 },
+    'a file that cannot load keeps the procedural body and never holds the veil');
+});
+
+test('a gate never waits for a state nothing writes: DECODED is enough with the default until', () => {
+  const table = createResidencyPlanTable({ registry: fakeRegistry() });
+  const plan = table.createPlan({ id: 'load', keys: ['a'], deadlineClass: DEADLINE_CLASS.BLOCKING });
+  table.notePlanKey('a', RESOURCE_STATE.DECODED);
+  assert.equal(table.gate(plan).open, true, 'nothing writes GPU_RESIDENT or LINKED per file key yet; waiting for them would freeze the veil');
+});
+
+test('a plan class only rises while live; the loader steps it back explicitly', () => {
+  const table = createResidencyPlanTable();
+  const plan = table.createPlan({ id: 'p', keys: ['a'], deadlineClass: DEADLINE_CLASS.RUNWAY });
+  assert.equal(table.promotePlan(plan, DEADLINE_CLASS.BLOCKING), DEADLINE_CLASS.BLOCKING);
+  assert.equal(table.promotePlan(plan, DEADLINE_CLASS.BACKGROUND), DEADLINE_CLASS.BLOCKING, 'promote never lowers');
+  assert.equal(table.demotePlan(plan, DEADLINE_CLASS.RUNWAY), DEADLINE_CLASS.RUNWAY);
+});
+
+test('progress is finished cost over planned cost, weighted by bytes, and never goes backward as keys land', () => {
+  const table = createResidencyPlanTable({ fileBytesEstimate: (key) => ({ big: 40 * MB, lamp: 0.1 * MB })[key] || MB });
+  const plan = table.createPlan({ id: 'p', keys: ['big', 'lamp', 'other'], deadlineClass: DEADLINE_CLASS.BLOCKING });
+  const readings = [table.progress(plan)];
+  table.notePlanKey('lamp', RESOURCE_STATE.DECODED);
+  readings.push(table.progress(plan));
+  table.notePlanKey('big', RESOURCE_STATE.DECODED);
+  readings.push(table.progress(plan));
+  table.notePlanKey('other', RESOURCE_STATE.FAILED);
+  readings.push(table.progress(plan));
+  assert.deepEqual([...readings].sort((a, b) => a - b), readings, 'monotonic');
+  assert.equal(readings[0], 0);
+  assert.ok(readings[1] < 0.01, 'a lamp barely moves the number');
+  assert.ok(readings[2] > 0.9, 'a 40 MB hull moves it a lot');
+  assert.equal(readings[3], 1);
+});
+
+test('a cancelled plan drops its claims and removes no key another plan shares', () => {
+  const table = createResidencyPlanTable();
+  const a = table.createPlan({ id: 'a', keys: ['shared', 'only-a'], deadlineClass: DEADLINE_CLASS.RUNWAY });
+  const b = table.createPlan({ id: 'b', keys: ['shared'], deadlineClass: DEADLINE_CLASS.BLOCKING });
+  table.notePlanKey('shared', RESOURCE_STATE.DECODED);
+  table.notePlanKey('only-a', RESOURCE_STATE.REQUESTED);
+  table.cancelPlan(a);
+  assert.equal(table.stateOf('shared'), RESOURCE_STATE.DECODED, 'finished keys stay cached');
+  assert.equal(table.stateOf('only-a'), RESOURCE_STATE.REQUESTED, 'a cancelled run leaves its keys requested, never open');
+  assert.equal(table.gate(a).complete, false);
+  assert.equal(table.gate(b).open, true);
+  assert.equal(table.snapshot().plans.length, 1);
+});
+
+test('rows hold a lifecycle state and nothing else: owners and bytes come from the registry', () => {
+  const table = createResidencyPlanTable({ registry: fakeRegistry({ k: 5 * MB }, { k: 3 }) });
+  table.notePlanKey('k', RESOURCE_STATE.DECODED);
+  assert.equal(table.ownerCount('k'), 3, 'one refcount: read through the registry port');
+  const snap = JSON.stringify(table.snapshot());
+  assert.equal(/"owners"|"bytes"/.test(snap), false, 'the table never copies owners or bytes (ledger drift)');
+});
+
+// ---------------------------------------------------------------------------------------------
+// The sector loader is one Plan over the manifest rows.
+// ---------------------------------------------------------------------------------------------
+function loaderSetup() {
+  const files = ['wholeships/a.glb', 'wholeships/b.glb', 'wholeships/c.glb'];
+  const stackFor = ({ sectorId, mode }) => (mode === 'adventure' && sectorId
+    ? [
+      { tier: 'mode', manifestId: 'mode:adventure', files: [], rows: [] },
+      { tier: 'sector', manifestId: `manifest:${sectorId}`, files, rows: [{ family: 'enemy-hull', id: sectorId, files }] },
+    ]
+    : [{ tier: 'mode', manifestId: 'mode:adventure', files: [], rows: [] }]);
+  const planTable = createResidencyPlanTable({ fileBytesEstimate: MB });
+  const bank = createSectorArchetypeBank({ planTable, stackFor, getPresetId: () => 'medium', warn: () => {} });
+  return { bank, planTable, files };
+}
+
+test('isSectorLoaded is the Plan finishing, and the arrival joins a charge prefetch instead of restarting it', async () => {
+  const { bank, planTable } = loaderSetup();
+  const loaded = [];
+  const releases = [];
+  const loadItem = (item) => new Promise((resolve) => { loaded.push(item.key); releases.push(() => resolve({})); });
+  const charge = bank.prefetchSector('sector_ceres_belt', { owner: 'charge', loadItem, concurrency: 1 });
+  const plan = bank.planOf('sector_ceres_belt');
+  assert.equal(plan.deadlineClass, DEADLINE_CLASS.RUNWAY, 'a charge prefetch is a runway load');
+  assert.equal(bank.isSectorLoaded('sector_ceres_belt'), false);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  bank.beginArrival('sector_ceres_belt', 1);
+  assert.equal(bank.planOf('sector_ceres_belt'), plan, 'the same Plan: the run is not restarted');
+  assert.equal(plan.deadlineClass, DEADLINE_CLASS.BLOCKING, 'the arrival makes it BLOCKING: the veil waits on it');
+  assert.equal(planTable.gate(plan).open, false);
+  for (let i = 0; i < 20 && !bank.isSectorLoaded('sector_ceres_belt'); i += 1) {
+    while (releases.length) releases.shift()();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  await charge.ready;
+  assert.equal(bank.isSectorLoaded('sector_ceres_belt'), true);
+  assert.equal(planTable.gate(plan).open, true);
+  assert.equal(bank.loadProgress('sector_ceres_belt'), 1);
+  assert.equal(loaded.length, 3, 'each file decoded once');
+});
+
+test('a file that fails to load is counted once and the plan still opens', async () => {
+  const { bank, planTable } = loaderSetup();
+  const loadItem = async (item) => { if (item.key.endsWith('b.glb')) throw new Error('boom'); return {}; };
+  const handle = bank.loadSector('sector_ceres_belt', { owner: 'arrival', loadItem });
+  await handle.ready;
+  const gate = planTable.gate(bank.planOf('sector_ceres_belt'));
+  assert.equal(gate.open, true);
+  assert.equal(gate.failed, 1);
+});
+
+test('a lease that goes before the run finishes cancels nothing finished and leaves the keys requested', async () => {
+  const { bank, planTable } = loaderSetup();
+  let release = null;
+  const loadItem = () => new Promise((resolve) => { release = () => resolve({}); });
+  bank.prefetchSector('sector_ceres_belt', { owner: 'charge', loadItem, concurrency: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  bank.releaseSector(null, { owner: 'charge' });
+  bank.releaseAll();
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(bank.isSectorLoaded('sector_ceres_belt'), false, 'an aborted run is never reported loaded');
+  assert.equal(planTable.gate(bank.planOf('sector_ceres_belt')).complete, false);
+});
+
+test('prepareSectorCast marks keys DECODED in the same table the loader reads', async () => {
+  const { bank, planTable } = loaderSetup();
+  const state = { world: { currentSectorId: 'sector_ceres_belt' }, entities: new Map() };
+  await bank.prepareSectorCast({ sectorId: 'sector_ceres_belt', state, loadItem: async () => ({}), concurrency: 2, pinActive: false });
+  assert.ok(planTable.residentCount() > 0, 'the closed-cast top-up writes the one table');
+  assert.equal(bank.isSectorCastResident('sector_ceres_belt'), true);
+  assert.equal(bank.stats().residentArchetypes, planTable.residentCount());
+});

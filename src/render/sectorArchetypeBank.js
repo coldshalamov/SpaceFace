@@ -16,7 +16,7 @@
 
 import { levelStackFor, needSetFor } from './contentManifest.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
-import { DEADLINE_CLASS, createFrameWallet } from './residencyManager.js';
+import { DEADLINE_CLASS, RESOURCE_STATE, createFrameWallet, createResidencyPlanTable } from './residencyManager.js';
 import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
 import {
   WHOLE_SHIP_FILE_BY_DEF_ID,
@@ -216,7 +216,7 @@ export function sectorCastSummary(cast) {
 
 /** Items present in `targetCast` that are not already in `residentKeySet`. */
 export function diffSectorCastManifest(targetCast, residentKeySet) {
-  const resident = residentKeySet instanceof Set ? residentKeySet : new Set(residentKeySet || []);
+  const resident = residentKeySet && typeof residentKeySet.has === 'function' ? residentKeySet : new Set(residentKeySet || []);
   return (targetCast?.items || []).filter((item) => !resident.has(item.key));
 }
 
@@ -256,8 +256,10 @@ async function runBoundedParallel(items, concurrency, workerFn, isAborted) {
 export function createSectorArchetypeBank(options = {}) {
   const residency = options.residency || null;
   const defaultRenderer = options.renderer || null;
-  const loadedKeysBySector = new Map(); // sectorId -> Set<string>
-  const residentArchetypeKeys = new Set();
+  // The one table of resource states: every decoded file of a sector load or a closed-cast top-up is a
+  // row here, and a sector load is a Plan over its manifest rows. The renderer passes the shared table.
+  const planTable = options.planTable || createResidencyPlanTable({ fileBytesEstimate: options.fileBytesEstimate });
+  const residentKeys = Object.freeze({ has: (key) => planTable.isResident(key) });
   const inFlightBySector = new Map(); // sectorId -> Promise
   let activeSectorId = null;
 
@@ -324,13 +326,11 @@ export function createSectorArchetypeBank(options = {}) {
       }
     }
 
-    const pending = diffSectorCastManifest(manifest, residentArchetypeKeys);
+    const pending = diffSectorCastManifest(manifest, residentKeys);
     if (inFlightBySector.has(sid)) {
       await inFlightBySector.get(sid);
     }
 
-    const loadedSet = loadedKeysBySector.get(sid) || new Set();
-    loadedKeysBySector.set(sid, loadedSet);
     const texturesToPin = [];
     const effectiveLoadItem = typeof loadItem === 'function'
       ? loadItem
@@ -345,8 +345,7 @@ export function createSectorArchetypeBank(options = {}) {
           if (result === null) return;
           if (result) collectTexturesFromRecord(result, texturesToPin);
         }
-        loadedSet.add(item.key);
-        residentArchetypeKeys.add(item.key);
+        planTable.notePlanKey(item.key, RESOURCE_STATE.DECODED, { sectorId: sid });
       },
       isAborted,
     );
@@ -368,7 +367,7 @@ export function createSectorArchetypeBank(options = {}) {
       completed: outcome.completed,
       failed: outcome.failed,
       aborted: outcome.aborted,
-      residentCount: residentArchetypeKeys.size,
+      residentCount: planTable.residentCount(),
     });
   }
 
@@ -418,19 +417,31 @@ export function createSectorArchetypeBank(options = {}) {
         owner: Object.freeze({ type: 'asset-incoming-sector', sectorId: sid, generation: ++ownerGeneration }),
         pinned: false,
         run: null,
-        settled: false,
-        failed: 0,
-        unresolved: 0,
+        plan: null,
         textures: [],
-        loadedKeys: new Set(),
         touchEpoch: undefined,
         arrivalEpoch: undefined,
         survival: loadOptions.isSurvival === true,
       };
       sectorLoads.set(manifestId, entry);
     }
+    ensurePlan(entry);
     entryIdBySector.set(sid, manifestId);
     return entry;
+  }
+
+  /** A sector load is one Plan over its manifest rows; a cancelled Plan is made again when the entry is wanted. */
+  function ensurePlan(entry) {
+    if (entry.plan && !entry.plan.cancelled) return entry.plan;
+    entry.plan = planTable.createPlan({
+      id: entry.manifestId,
+      keys: entry.items.map((item) => item.key),
+      deadlineClass: DEADLINE_CLASS.BACKGROUND,
+      owner: entry.owner,
+      sectorId: entry.sectorId,
+    });
+    for (const owner of entry.leases) planTable.promotePlan(entry.plan, owner === 'arrival' ? DEADLINE_CLASS.BLOCKING : DEADLINE_CLASS.RUNWAY);
+    return entry.plan;
   }
 
   let useClock = 0;
@@ -438,6 +449,7 @@ export function createSectorArchetypeBank(options = {}) {
 
   function retireEntry(entry, reason) {
     entry.leases.clear();
+    planTable.cancelPlan(entry.plan);
     if (entry.pinned) {
       entry.pinned = false;
       unpinTextureBankSector(entry.sectorId);
@@ -488,6 +500,8 @@ export function createSectorArchetypeBank(options = {}) {
 
   function dropLease(entry, owner) {
     if (!entry.leases.delete(owner)) return false;
+    // The arrival lease went while files may still be pending: the Plan is a runway again (or nothing's).
+    if (owner === 'arrival' && entry.plan) planTable.demotePlan(entry.plan, entry.leases.size > 0 ? DEADLINE_CLASS.RUNWAY : DEADLINE_CLASS.BACKGROUND);
     if (entry.leases.size === 0 && entry.pinned) {
       // Pin goes; the decoded files stay cached and evictable (disposal is residency's own slices).
       entry.pinned = false;
@@ -505,6 +519,9 @@ export function createSectorArchetypeBank(options = {}) {
     }
     leaseSector.set(owner, entry.sectorId);
     addLease(entry, owner);
+    // A charge prefetch that the arrival joins becomes BLOCKING (the veil waits on it); every other
+    // owner makes or keeps it a runway load.
+    planTable.promotePlan(ensurePlan(entry), owner === 'arrival' ? DEADLINE_CLASS.BLOCKING : DEADLINE_CLASS.RUNWAY);
   }
 
   async function pacedTurn(deadlineClass = DEADLINE_CLASS.BACKGROUND) {
@@ -519,37 +536,39 @@ export function createSectorArchetypeBank(options = {}) {
 
   function startRun(entry, { state = null, loadItem = null, concurrency = 2 } = {}) {
     if (entry.run) return entry.run;
-    const pending = entry.items.filter((item) => !residentArchetypeKeys.has(item.key));
+    const plan = ensurePlan(entry);
+    const pending = entry.items.filter((item) => !planTable.isResident(item.key));
     if (pending.length === 0) {
-      entry.settled = true;
       return Promise.resolve(Object.freeze({ sectorId: entry.sectorId, requested: 0, completed: 0, failed: 0, aborted: false }));
     }
-    entry.settled = false;
+    for (const item of pending) planTable.notePlanKey(item.key, RESOURCE_STATE.REQUESTED);
+    let unresolved = 0;
     const effectiveLoadItem = typeof loadItem === 'function'
       ? loadItem
       : makeDefaultLoadItem(defaultRenderer, 'sector-prewarm');
     const isActive = () => entry.leases.size > 0 && sectorLoads.get(entry.manifestId) === entry;
     const chained = runBoundedParallel(pending, concurrency, async (item) => {
-      await pacedTurn();
+      await pacedTurn(plan.deadlineClass);
       if (!isActive()) return;
       let result = null;
-      if (typeof effectiveLoadItem === 'function') {
-        result = await effectiveLoadItem(item, { sectorId: entry.sectorId, owner: entry.owner, isActive, state });
+      try {
+        if (typeof effectiveLoadItem === 'function') {
+          result = await effectiveLoadItem(item, { sectorId: entry.sectorId, owner: entry.owner, isActive, state });
+        }
+      } catch (error) {
+        planTable.notePlanKey(item.key, RESOURCE_STATE.FAILED);
+        throw error;
       }
-      if (result === null) { entry.unresolved += 1; return; }
+      if (result === null) { unresolved += 1; planTable.notePlanKey(item.key, RESOURCE_STATE.FAILED); return; }
       if (result) collectTexturesFromRecord(result, entry.textures);
-      entry.loadedKeys.add(item.key);
-      loadedKeysBySector.set(entry.sectorId, entry.loadedKeys);
-      residentArchetypeKeys.add(item.key);
+      planTable.notePlanKey(item.key, RESOURCE_STATE.DECODED, { sectorId: entry.sectorId });
     }, () => !isActive()).then((outcome) => {
       if (entry.run === chained) entry.run = null;
-      // Settled means the run reached its end, whether or not every file decoded: a file that cannot
-      // load keeps the procedural boundary and never holds the veil (logged once).
-      entry.settled = outcome.aborted !== true && isActive();
-      entry.failed += outcome.failed;
-      if ((outcome.failed > 0 || entry.unresolved > 0) && !warnedLoadFailures.has(entry.manifestId)) {
+      // The run reached its end: a file that cannot load is FAILED, keeps the procedural boundary and
+      // never holds the veil (logged once). An aborted run leaves its keys REQUESTED, never open.
+      if ((outcome.failed > 0 || unresolved > 0) && !warnedLoadFailures.has(entry.manifestId)) {
         warnedLoadFailures.add(entry.manifestId);
-        warn(`[render] sector load ${entry.sectorId}: ${outcome.failed} failed, ${entry.unresolved} unresolved; keeping procedural bodies`);
+        warn(`[render] sector load ${entry.sectorId}: ${outcome.failed} failed, ${unresolved} unresolved; keeping procedural bodies`);
       }
       return Object.freeze({
         sectorId: entry.sectorId, requested: pending.length, completed: outcome.completed,
@@ -613,7 +632,7 @@ export function createSectorArchetypeBank(options = {}) {
     // A charge lease naming this sector folds into the arrival; a candidate or recovery lease for
     // anywhere else is a plan the player did not take, and goes with this enter.
     if (leaseSector.get('charge') === sid) { leaseSector.delete('charge'); dropLease(entry, 'charge'); }
-    for (const owner of ['crossing', 'recovery']) {
+    for (const owner of ['crossing', 'recovery', 'mission']) {
       const heldId = leaseSector.get(owner);
       if (!heldId) continue;
       leaseSector.delete(owner);
@@ -643,7 +662,20 @@ export function createSectorArchetypeBank(options = {}) {
   function isSectorLoaded(sectorId) {
     const id = entryIdBySector.get(String(sectorId || ''));
     const entry = id ? sectorLoads.get(id) : null;
-    return !!entry && entry.settled === true && entry.run === null;
+    return !!entry && entry.run === null && !!entry.plan && planTable.gate(entry.plan).complete;
+  }
+
+  /** The Plan of a sector's load, or null: the one thing that answers finished, how far, and who owns it. */
+  function planOf(sectorId) {
+    const id = entryIdBySector.get(String(sectorId || ''));
+    const entry = id ? sectorLoads.get(id) : null;
+    return entry ? entry.plan : null;
+  }
+
+  /** Finished cost over planned cost (0..1) of a sector's load; null when none is known. */
+  function loadProgress(sectorId) {
+    const plan = planOf(sectorId);
+    return plan ? planTable.progress(plan) : null;
   }
 
   /** Loaded, and the fenced touch draw of the current arrival epoch has run. */
@@ -666,6 +698,7 @@ export function createSectorArchetypeBank(options = {}) {
   function releaseAll(reason = 'sector-load-reset') {
     for (const entry of sectorLoads.values()) {
       entry.leases.clear();
+      planTable.cancelPlan(entry.plan);
       if (entry.pinned) {
         entry.pinned = false;
         unpinTextureBankSector(entry.sectorId);
@@ -720,17 +753,15 @@ export function createSectorArchetypeBank(options = {}) {
 
   function noteArchetypeEvicted(key) {
     if (!key) return;
-    const norm = String(key).toLowerCase();
-    residentArchetypeKeys.delete(norm);
-    for (const set of loadedKeysBySector.values()) set.delete(norm);
+    planTable.noteEvicted(key);
   }
 
   function isSectorCastResident(sectorId, state = null) {
     const sid = String(sectorId || '');
     if (!sid) return false;
-    if (!state) return (loadedKeysBySector.get(sid)?.size || 0) > 0;
+    if (!state) return planTable.sectorResident(sid);
     const manifest = collectSectorCastSpecs(state, sid);
-    return diffSectorCastManifest(manifest, residentArchetypeKeys).length === 0;
+    return diffSectorCastManifest(manifest, residentKeys).length === 0;
   }
 
   function stats() {
@@ -738,8 +769,8 @@ export function createSectorArchetypeBank(options = {}) {
       activeSectorId,
       loaderEntries: sectorLoads.size,
       leases: leaseTable(),
-      residentArchetypes: residentArchetypeKeys.size,
-      trackedSectors: loadedKeysBySector.size,
+      residentArchetypes: planTable.residentCount(),
+      trackedSectors: planTable.trackedSectors(),
       inFlightSectors: inFlightBySector.size,
     });
   }
@@ -753,6 +784,8 @@ export function createSectorArchetypeBank(options = {}) {
     noteTouchDraw,
     isSectorLoaded,
     isSectorReady,
+    planOf,
+    loadProgress,
     leaseTable,
     releaseAll,
     dispose,
