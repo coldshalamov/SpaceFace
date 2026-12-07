@@ -409,8 +409,6 @@ async function launchArmoryRound(page, round) {
       top: window.SF.ctx.screenManager.top(),
       phase: window.SF.state.run && window.SF.state.run.phase,
       wave: window.SF.state.run && window.SF.state.run.wave,
-      warmPending: !!(window.SF.state.render && window.SF.state.render.swarmDeferredWarm
-        && window.SF.state.render.swarmDeferredWarm.pending),
       buttons: [...document.querySelectorAll('#screens button')]
         .map((b) => b.textContent.replace(/\s+/g, ' ').trim() + (b.disabled ? ' [disabled]' : '')),
     })).catch(() => null);
