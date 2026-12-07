@@ -71,7 +71,7 @@ ballistic lead make fragile swarmers land 2–3 hits before the armed starter de
 Five fixed seeds, 55 focused tests, and live New Game/save/Continue passed; health is unchanged.
 Receipt and existing baseline-failure attribution: [PQ-206](./design/program/roadmap/active/PQ-206.md#pq-20601-completed-2026-09-20).
 
-### 1B.1 Retained campaign laws (verbatim from the previous front door)
+### 1B.1 Retained campaign laws (from the previous front door)
 
 **PQ-050 campaign law:** A live copy is not a quality-close.
 

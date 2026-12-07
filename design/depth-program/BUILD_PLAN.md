@@ -56,7 +56,7 @@ What a player remembers a year later: *the shipping AI had been looking for my s
 
 **Repository safety.** Follow the current root `AGENTS.md`, scoped `AGENTS.md`, and live runtime selection in `src/core/registry.js`. Do not copy volatile dirty-tree counts, branch assumptions, or backend status into this plan.
 
-**Wave 4.** `registry.js` gained ~10 systems in T4; `wreckClasses.js`/`aftermathWrecks.js` came from T4c; `parts_manifest.json`/`partsLibrary.js` are the shared asset registries. Wave 4 systems are your substrate, not your obstacle: `lossLedger`, `pirateDoctrines`, `namedAces`, `aceMemory`, `pirateRumor`, `contractClauses`, `stationBubbles`, `stationGlyphs`, `hazardLanguage` — fill them, never rebuild them.
+**Wave 4.** `registry.js` gained ~10 systems in T4; `wreckClasses.js`/`aftermathWrecks.js` are the T4c wreck systems; `parts_manifest.json`/`partsLibrary.js` are the shared asset registries. Wave 4 systems are your substrate, not your obstacle: `lossLedger`, `pirateDoctrines`, `namedAces`, `aceMemory`, `pirateRumor`, `contractClauses`, `stationBubbles`, `stationGlyphs`, `hazardLanguage` — fill them, never rebuild them.
 
 **Proof discipline.** Transcripts and iteration counts are not proof. A chunk is DONE when the relevant checks are green, player-facing evidence exists for visual or experiential claims, and the ledger records the result. First renders are rarely the bar, but repeated passes without a named defect are not progress either.
 

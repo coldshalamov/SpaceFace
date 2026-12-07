@@ -31,7 +31,7 @@ on the INFERENCE board ([`design/program/INFERENCE_IDEAS.md`](design/program/INF
 > [CX-181](design/program/codex/CX-181-the-foundry-is-a-place.md) the Foundry,
 > [CX-182](design/program/codex/CX-182-shadows-and-the-floor-remembers.md) shadows and marks.
 > They win over older text in the library or this map. [`WISH-THE-REPLAY.md`](design/program/WISH-THE-REPLAY.md)
-> is the separate one-agent brief the owner dispatches; Codex does not build it.
+> is the separate one-agent brief for the replay.
 
 The design it serves: [`design/overhaul/01_THE_GAME.md`](design/overhaul/01_THE_GAME.md) (what the
 game is) and [`design/game/`](design/game/README.md) (docs 09–20, what the work must produce). The
@@ -308,7 +308,7 @@ the replay files (`src/sim/killcamTape.js`,
 `src/render/killcamStage.js`, `src/render/titleAttractStage.js`, `src/render/uiStage.js`) and step 3 of CX-131.
 CX-079, CX-105 and the picture on CX-025's card use its recorder.
 
-## Chunk A — The engine holds 60 and nothing pops  *(perf owner's territory)*
+## Chunk A — The engine holds 60 and nothing pops
 
 The playable-flight spec, current priorities and acceptance live in
 [`design/overhaul/10_ENGINE.md`](design/overhaul/10_ENGINE.md); the measurement record in
@@ -965,8 +965,7 @@ ones when a chunk opens a small, physical moment.
 
 # Plans waiting for a plan (the reservoir)
 
-Small ideas and follow-ons that are not yet chunks or chores. A powerful agent promotes one into a
-chunk row (or a set of chores) before building it. Sources in parentheses.
+Small ideas and follow-ons that are not yet chunks or chores. Sources in parentheses.
 
 **The mission library** ([`design/missions/`](design/missions/), rescued from the September
 finish-expansion pack): **M01–M36 are fully-authored ordinary-world mission designs** — physical
