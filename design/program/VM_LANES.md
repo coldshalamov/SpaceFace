@@ -5,7 +5,7 @@
 
 The measurement VM runs Windows Server 2022 with eight Xeon cores, 32 GiB RAM, persistent disk, and an NVIDIA T4. Lane 1 measured on NVIDIA GRID 596.86 with Chrome reporting native D3D11. Use software route smoke checks on any VM whose current renderer still reports Basic Display. Software timing stays out of GPU comparisons. A commission can name a narrow candidate patch to measure.
 
-Keep both lane sessions working through their ordered queues. Publishing a report finishes that job. Take the next unfinished job immediately, including while its predecessor awaits review. If a blocker requires someone else's work, record the exact failure and switch to an independent job. When both lanes use the same VM, let the game lock serialize graphics work while the other lane prepares its next capture or analyzes its completed runs.
+Publishing a report finishes that job. When both lanes use the same VM, let the game lock serialize graphics work while the other lane prepares its next capture or analyzes its completed runs.
 
 Use the VM provider's supported NVIDIA Windows graphics driver for its GPU configuration. If it exposes NVIDIA vGPU, the guest driver must be compatible with the provider's host manager. Internet access can get the installer, and the provider determines which package exposes D3D11. [NVIDIA data-center driver notes](https://docs.nvidia.com/datacenter/tesla/tesla-release-notes-582-70/index.html) · [NVIDIA guest-driver compatibility](https://docs.nvidia.com/vgpu/latest/grid-vgpu-release-notes-microsoft-windows-server/release-notes.html)
 
@@ -135,7 +135,6 @@ The following is the old `vm-drop` program. Its jobs and branch fence are retain
 ```yaml
 refreshed: 2026-09-21
 purpose: a complete performance program for the remote machine — clean-machine measurement, diagnostics, and patch-series development the owner imports later
-use: pull, take the first job below that has no DONE.md, write only inside that job's folder, push the vm-drop branch
 expiresAfterDays: 14
 ```
 
@@ -159,32 +158,24 @@ If you are the remote machine:
 
 1. `git pull` on `master` before every job, then work on branch `vm-drop` (create it from current
    master if it is missing).
-2. Write **only** under `design/program/vm-drop/<job-id>/`. Creating that folder is the claim.
+2. Write **only** under `design/program/vm-drop/<job-id>/`.
 3. Three job kinds:
    - **Report jobs** change no code. Run the probe/instrument, write `report.md`, done.
    - **Patch jobs** deliver code as patches. Cut a scratch branch `vm-work/<job-id>` from current
      master (never `vm-drop`), edit `src/`/`test/`/`scripts/` there freely, test it, then export
      the finished work with `git format-patch` into `<job-folder>/patches/`. Push only the job
-     folder. The owner's machine applies the patches; you never merge them yourself.
+     folder. The owner's machine applies the patches.
    - **Stills jobs** render images into the folder; they change no code.
 4. Do not commit `src/`, `styles/`, `test/`, `design/program/NOW.md`,
    `design/program/roadmap/program-queue.json`, or this file to `vm-drop`. If a shared tool must
    change, copy it into your job folder and change the copy.
-5. Do not run `node scripts/program-dispatch.mjs`. Do not take a gameplay prompt. An empty
-   `NOW.md` is not a free checkout.
-6. Commit and push **only** files inside your job folder, on branch `vm-drop`. Do not merge to
-   master. Do not push any other branch.
-7. When the folder can be imported without you in the room, add `DONE.md` and start the next job
-   that has no folder yet. Do not edit this board to record it.
-8. Before every patch job: run `npm run check:baseline` on **untouched master** and record the
+5. When the folder can be imported without you in the room, add `DONE.md`.
+6. Before every patch job: run `npm run check:baseline` on **untouched master** and record the
    result in the folder. Your job is to leave baseline no worse, not to fix failures that were
    already there.
-9. Keep the machine otherwise idle during any measurement job — the cleanliness is the product.
-10. If a job blocks partway, ship the finished slice as a partial folder (patch what works, say
-    what is missing in `DONE.md`), then continue. A large job may split into `<id>-b`.
-
-If you are on the owner's machine: do not write under `design/program/vm-drop/`. Read it when you
-want to import something. Do not start a second copy of a job that already has a folder.
+7. Keep the machine otherwise idle during any measurement job — the cleanliness is the product.
+8. If a job blocks partway, ship the finished slice as a partial folder (patch what works, say
+   what is missing in `DONE.md`), then continue. A large job may split into `<id>-b`.
 
 Starter tools stay on. Do not add overheat locks, ammo starvation, or limits that make a tool quit.
 Ship and picture jobs do not need those, and they are not a reason to edit gameplay.
@@ -236,9 +227,6 @@ These need the owner's actual GPU/driver environment; a clean machine cannot ans
 
 ## Jobs, in order
 
-Take the first row whose folder does not exist. Finish it. Take the next. When the list is done,
-stop. Do not invent a job beyond this table.
-
 ### Phase A — baselines and instrumentation (cheap, everything below cites these)
 
 | Job id | Kind | What you produce | Why |
@@ -282,17 +270,16 @@ stop. Do not invent a job beyond this table.
 | `long-soak-witness` | report | One 60-minute headless witness session: heap size, resource counts, and phase timings at 5/15/30/60 min. `report.md` with growth curves and whether they plateau. | Feeds `residency-budget`; proves or disproves long-session degradation. |
 | `save-size-quiet` | report | One two-hour headless session. Record save bytes at start, 30/60/120 min. | Save growth is a slow leak class only an idle machine can size. |
 | `moonshot-assessment` | report | A written feasibility/payoff assessment of backlog #95–#100 against the *current* code (WebGPU renderer, worker sim, NPC hull triangle diet, far-ship impostors, fixed NPC hulls, baked contact shadows). Read the code, estimate honestly, recommend at most one worth doing. No implementation. | The owner decides architecture bets with numbers, not vibes. |
-| `everyday-kit-stills` | stills | Chase or berth stills of the pieces under `assets/incubator/everyday_space_kit/` so a person can see which read as objects. | Tail work — only after every perf row above. |
+| `everyday-kit-stills` | stills | Chase or berth stills of the pieces under `assets/incubator/everyday_space_kit/` so a person can see which read as objects. | Tail work. |
 | `npc-kit-stills` | stills | The same for `assets/incubator/npc_activity_pack/`. | Render only. |
 
-## Already claimed on `vm-drop` — do not redo
+## Job folders on `vm-drop`
 
-These folders exist on the remote branch; the corresponding work is spoken for regardless of local
-state: all `*-chase` ship jobs, `quiet-crucible`, `quiet-open-flight`, `quiet-solid-world`,
+These job folders exist on the remote branch: all `*-chase` ship jobs, `quiet-crucible`, `quiet-open-flight`, `quiet-solid-world`,
 `boot-times`, `sector-skies`, `wreck-piece-textures`, `mining-barge-wreck`,
 `live-ship-contact-sheet`.
 
-## Already closed — do not redo
+## Already closed
 
 | Leaf | Ship | Note |
 |---|---|---|
@@ -301,14 +288,13 @@ state: all `*-chase` ship jobs, `quiet-crucible`, `quiet-open-flight`, `quiet-so
 
 Hitch and Kestrel stay frozen.
 
-## If you were mid-Ranger on the live files
+## Ranger
 
-Cycles C2, C3, and C4 are already on master. Stop writing the live Ranger package and stop opening
-Ranger pull requests. Ranger has a claimed folder on `vm-drop`; do not start another.
+Cycles C2, C3, and C4 are already on master. Ranger has a job folder on `vm-drop`.
 
 ## Pointers
 
 - Outbox: `design/program/vm-drop/README.md`
 - Perf backlog (stale — verify against master): [`../perf/PERF_TOP10_AND_BACKLOG_2026-09-13.md`](../archive/perf/PERF_TOP10_AND_BACKLOG_2026-09-13.md)
-- Local checkout board: [`NOW.md`](./NOW.md) — read it, do not edit it
+- Old local checkout board (history): [`NOW.md`](./NOW.md)
 - Chase camera: [`../../tools/blender/spaceface_chase_camera.py`](../../tools/blender/spaceface_chase_camera.py)

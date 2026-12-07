@@ -111,17 +111,16 @@ Owner, 2026-09-22. Two kinds of agent work this repo.
   the owner, the done check, and what not to invent.
 
 This catalog is the job only when the owner said INFERENCE. An empty `program-dispatch`
-result is not that order. A "do N tasks" sitting claims free work on `build_map.md` and does
-N open rows there. An OPEN line whose files sit in that work is part of the row: ship it or mark
-it already true, and do not count it as one of the N.
+result is not that order. A "do N tasks" sitting does N open rows on `build_map.md`. An OPEN
+line whose files sit in that work is part of the row: ship it or mark it already true, and do
+not count it as one of the N.
 
 For bare INFERENCE or an explicit catalog request (not an explicit section-development
 request under §0.2), when the catalog has an OPEN line, that line outranks
 look-then-rotate (§0) and outranks a §23 campaign. `N` counts new complete production changes from catalog lines.
-Take the first OPEN line that is not claimed by another agent now and whose files no other agent is
-editing (check `git status`). The next line is a different
+Take the first OPEN line. The next line is a different
 group (picture, verb, world, instrument, fight, econ, story, law, mach, pro, teach — the
-seven latter opened by the Fable bank 2026-09-29) when one is free.
+seven latter opened by the Fable bank 2026-09-29) when one has an OPEN line.
 
 Do not EXPAND a catalog line into a new fantasy, a new system, or a second queue. If the
 live owner already meets the done check, mark the line SHIPPED with "already true" and
@@ -132,7 +131,7 @@ requested production N. If the line fights the vision, CUT it with one causal se
 
 **Owner batching direction, 2026-10-11:** resolved small leaves of the same causal repair and
 owner family may share scenario setup, adjacent checks and the meaningful integration critique.
-Claim each line's exact paths and retain its individual done sentence. Complete that bounded
+Retain each line's individual done sentence. Complete that bounded
 batch before rotating to an unrelated group. Count only distinct completed production outcomes;
 shared scaffolding, receipts and already-true reconciliation add no units. A new unresolved
 physical/design/system choice belongs on the build map, not in a grunt assignment. See
@@ -287,8 +286,7 @@ claim `unproven` and keep the production.
 
 Evidence must cover the exact claim and its named boundary cases. Source
 inspection establishes wiring; it does not establish an unobserved player
-lifecycle. Keep `implemented`/`focused_green` for local proof, and retain any
-broader acceptance action with the existing area owner. Do not promote nearby
+lifecycle. Keep `implemented`/`focused_green` for local proof. Do not promote nearby
 unit tests to `accepted` for an ordinary route they did not exercise.
 
 ### 3.4 ROTATE
@@ -368,7 +366,7 @@ For `N > 5`:
 Stop the task when `N` complete production units are committed and recorded,
 when the user explicitly changes or stops the task, when the execution
 environment ends, or when every remaining eligible unit has a concrete
-external dependency or exact live-path collision. A blocked candidate,
+external dependency. A blocked candidate,
 unchanged failure fingerprint, or thin filler is skipped while other eligible
 production units remain; it does not end the multi-unit request.
 
@@ -542,7 +540,7 @@ inf-berth-rumor 8ccbb59fcef3e12b6bc00894925c64257aa3b3bf — A berth arrival doe
 inf-relay-shelved 158c8604baeb3b3ca7bc1853ca1e26e9b6432d4e — A launched relay hauler that is off the map is not paid as if it docked.
 inf-drone-recall 0c7a49433fc31a9c2e0e45445ce4300f0d2ac2e2 — Recalling a mining drone names the credits that recall paid.
 Checks run once: 89 focused tests, 89 pass, 0 fail, exit 0, on the clean checkout. check:baseline on that checkout: 17/17 checks passed; exit 1 is wall time 105313ms against a 90000ms budget (massline alone 105312ms). That budget fingerprint predates this batch. These thirty do not edit that owner.
-Remaining blockers or next units: none. RC-49 stays released to ORRERY and was not taken.
+Remaining blockers or next units: none.
 ```
 
 The governing sentence:
