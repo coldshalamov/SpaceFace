@@ -1653,7 +1653,7 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         const paint = material => {
           const color = cinderglassJobLatchPaint(liveEntity, material?.name);
           if (color == null) return material;
-          const next = material.clone(); next.color.setHex(color); return next;
+          const next = cloneMaterialPreservingShaderHooks(material); next.color.setHex(color); return next;
         };
         object.material = Array.isArray(object.material) ? object.material.map(paint) : paint(object.material);
       });

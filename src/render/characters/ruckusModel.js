@@ -11,6 +11,7 @@ import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 import { primeDrawnCullStamps } from '../visualCullRadius.js';
 import { getWorldFrame } from '../worldFrame.js';
 import { decodeGlbBuffer } from '../renderPackageLoader.js';
+import { cloneObjectPreservingUserData, cloneMaterialPreservingUserData } from '../userDataClone.js';
 const sat = v => Math.max(0, Math.min(1, v));
 const templates = new Map();
 // The decoded GLB documents per key — one decode per authored file, reused by every template
@@ -93,12 +94,12 @@ function template(key) {
   }
 }
 function instance(key) {
-  const root = template(key).clone(true), materials = new Map(), joints = {};
+  const root = cloneObjectPreservingUserData(template(key), true), materials = new Map(), joints = {};
   root.traverse(o => {
     if (o.userData.ru7Joint) { joints[o.userData.ru7Joint] = o; o.userData.animated = true; o.userData.baseQuaternion = o.quaternion.clone(); }
     if (o.isMesh) {
       const base = o.material;
-      if (!materials.has(base)) { const m = base.clone(); m.userData = { ...base.userData, spacefaceSharedAsset: false }; materials.set(base, m); }
+      if (!materials.has(base)) { const m = cloneMaterialPreservingUserData(base); m.userData = { ...base.userData, spacefaceSharedAsset: false }; materials.set(base, m); }
       o.material = materials.get(base);
     }
   });

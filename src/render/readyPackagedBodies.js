@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { motionNodeNameFor } from '../contracts/motionBank.js';
+import { cloneMaterialPreservingUserData, clonePlainUserData } from './userDataClone.js';
 
 export const READY_BODY_LIMITS = Object.freeze({ templates: 32, nodes: 256, materials: 128, geometryBytes: 64 * 1024 * 1024 });
 
@@ -12,7 +13,7 @@ export function readyBodyMaterialSource(material) {
 }
 
 function ownedMaterialClone(material) {
-  const clone = material.clone();
+  const clone = cloneMaterialPreservingUserData(material);
   clone.onBeforeCompile = material.onBeforeCompile;
   clone.customProgramCacheKey = material.customProgramCacheKey;
   // These clones own disposal; authored roles, shader/look metadata and texture references stay.
@@ -51,7 +52,7 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
       delete userData.renderPackageInstance;
       for (const key of ['spacefaceSharedAsset', 'borrowedGeometryMaterial', 'sharedContactShadow', 'sharedShieldGeo']) delete userData[key];
       // Authored node metadata is plain GLTF data. A live owner/callback in it is not a template.
-      const data = JSON.parse(JSON.stringify(userData));
+      const data = clonePlainUserData(userData);
       const index = nodes.length;
       const mats = source.isMesh ? (Array.isArray(source.material) ? source.material : [source.material]) : [];
       for (const material of mats) if (!materials.has(material)) {
@@ -135,7 +136,7 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
         });
         const object = node.mesh ? new THREE.Mesh(node.geometry, node.multiMaterial ? mats : mats[0])
           : node.group ? new THREE.Group() : new THREE.Object3D();
-        object.name = node.name; object.userData = JSON.parse(JSON.stringify(node.data));
+        object.name = node.name; object.userData = clonePlainUserData(node.data);
         object.position.copy(node.position); object.quaternion.copy(node.quaternion); object.scale.copy(node.scale);
         object.matrix.copy(node.matrix); object.matrixAutoUpdate = node.matrixAutoUpdate;
         object.visible = node.visible; object.layers.mask = node.layers; object.renderOrder = node.renderOrder;

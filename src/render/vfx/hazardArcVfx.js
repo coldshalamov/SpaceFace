@@ -29,6 +29,7 @@ import { installIllustratedSurface, canonicalizeObjectSurfaceProgramKeys } from 
 import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
 import { HAZARD_TOTEM_TAG, hazardTotemKind } from '../../data/hazardTotems.js';
 import { buildFireBrazierVisual, updateFireBrazierVisuals } from './hazardFireVfx.js';
+import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 
 const BOLT_LIFE_S = 0.11;
 const BOLT_REJAG_S = 0.04;
@@ -294,7 +295,7 @@ export function buildArcCoilVisual(entity) {
   // The core well: a dark recess the band rings and the eye sits in.
   add(s.well, s.steelDark, 'coil-core-well', r, 0.6, r, top + 0.1);
   // The core band: one blue-white ring on the top face, the thing the top-down camera reads.
-  const bandMat = s.copper.clone();
+  const bandMat = cloneMaterialPreservingShaderHooks(s.copper);
   bandMat.color.setHex(0x101820);
   bandMat.emissive = new THREE.Color(kind.look.coreColor);
   bandMat.emissiveIntensity = 0.9;
@@ -302,7 +303,7 @@ export function buildArcCoilVisual(entity) {
   bandMat.metalness = 0.4;
   installIllustratedSurface(bandMat);
   const band = add(s.bandRing, bandMat, 'coil-core-band', r, r, r, top + 0.4, Math.PI / 2);
-  const eyeMat = bandMat.clone();
+  const eyeMat = cloneMaterialPreservingShaderHooks(bandMat);
   installIllustratedSurface(eyeMat);
   const eye = add(s.eye, eyeMat, 'coil-core-eye', r, r, r, top + 0.6, -Math.PI / 2);
   for (let i = 0; i < 4; i++) {

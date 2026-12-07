@@ -12,6 +12,7 @@
 //
 // Presentation only: nothing here reads or writes the simulation, and nothing uses randomness.
 import { createHitFlashBook } from './vfx/bodyHitRead.js';
+import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 
 /** One book for the renderer's lifetime; vfx.js feeds it, the renderer pass reads it. */
 export const hullHitFlashBook = createHitFlashBook(64);
@@ -91,7 +92,7 @@ function swapIn(group, rec) {
   for (let i = 0; i < rec.meshes.length; i += 1) {
     let clone = rec.clones[i];
     if (!clone) {
-      clone = rec.orig[i].clone();
+      clone = cloneMaterialPreservingShaderHooks(rec.orig[i]);
       clone.userData = { ...(rec.orig[i].userData || {}), sfHitFlashClone: true };
       rec.clones[i] = clone;
     }
@@ -170,7 +171,7 @@ export function warmHullHitFlash(group) {
   if (!rec.active) buildRecord(group, rec);
   for (let i = 0; i < rec.meshes.length; i += 1) {
     if (!rec.clones[i]) {
-      const clone = rec.orig[i].clone();
+      const clone = cloneMaterialPreservingShaderHooks(rec.orig[i]);
       clone.userData = { ...(rec.orig[i].userData || {}), sfHitFlashClone: true };
       rec.clones[i] = clone;
     }

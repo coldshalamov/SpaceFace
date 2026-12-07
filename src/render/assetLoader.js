@@ -19,6 +19,7 @@ import {
 import { activeDecodeClass, deadlineDecodeActive, DECODE_CLASS_RANK, regradeGltfCompile, regradeGltfParse, resolveDecodeTaskBudgetLimit, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget, withDeadlineDecodeClass, withVisibleDecodeClass } from './decodeTaskBudget.js';
 import { pinTextureBankForSector } from './textureBank.js';
 import { enforceCanonicalMaterialContract } from './canonicalMaterials.js';
+import { cloneMaterialPreservingUserData, projectUserDataForClone, restoreProjectedUserData } from './userDataClone.js';
 import { createRenderPackageLoader, disposeDecodedResources, startMeshoptWorkerPool } from './renderPackageLoader.js';
 import { loadMotionBank } from './authoredMotion.js';
 import { lookupAsset } from './assetIndex.js';
@@ -3039,12 +3040,21 @@ export function makeCanopyMaterial(source) {
   if (input.isMeshPhysicalMaterial) {
     // GLTFLoader has already decoded every KHR_materials_* extension. Cloning preserves physical
     // factors and texture identities, including texCoord channels and texture transforms.
-    physical = input.clone();
+    physical = cloneMaterialPreservingUserData(input);
   } else {
     // MeshPhysicalMaterial.copy() expects a physical source. Invoke the standard copy path directly
-    // for legacy canopies, then restore the physical shader defines.
+    // for legacy canopies, then restore the physical shader defines. The userData projection keeps
+    // a texture parked there from running a canvas PNG encode inside copy().
     physical = new THREE.MeshPhysicalMaterial();
-    THREE.MeshStandardMaterial.prototype.copy.call(physical, input);
+    const { projected, references } = projectUserDataForClone(input.userData || {});
+    const previousUserData = input.userData;
+    try {
+      input.userData = projected;
+      THREE.MeshStandardMaterial.prototype.copy.call(physical, input);
+    } finally {
+      input.userData = previousUserData;
+    }
+    if (references.length > 0) physical.userData = restoreProjectedUserData(physical.userData, references);
     physical.defines = { STANDARD: '', PHYSICAL: '' };
   }
 

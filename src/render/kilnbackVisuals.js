@@ -77,7 +77,7 @@ export function createKilnbackVisualDriver(root, entity) {
     const owned = materials.map(material => {
       if (!material.name?.startsWith('Material_Emissive_Amber')) return material;
       changed = true;
-      if (!clones.has(material)) { const clone = material.clone(); clones.set(material, clone);
+      if (!clones.has(material)) { const clone = cloneMaterialPreservingShaderHooks(material); clones.set(material, clone);
         hotMaterials.push({ material: clone, intensity: material.emissiveIntensity }); }
       return clones.get(material);
     });

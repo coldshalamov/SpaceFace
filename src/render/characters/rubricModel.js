@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { requestRubricSkins, rubricSkinRow } from '../rubricSkinLibrary.js';
+import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 
 const TAU = Math.PI * 2;
 const sat = x => Math.max(0, Math.min(1, x));
@@ -439,7 +440,7 @@ function buildMark(e) {
   // Smear: a second, wandering copy of the strike that shows the hull moved while the paint was wet.
   if (mk.style === 3) addBar(0.1, true, parts.ghosts); else addBar(0.09, false, parts.ghosts);
   // Every smear segment follows the same opacity; one owned material keeps the marks in sync.
-  const smearMaterial = strike.clone(); smearMaterial.opacity = 0;
+  const smearMaterial = cloneMaterialPreservingShaderHooks(strike); smearMaterial.opacity = 0;
   for (const gh of parts.ghosts) for (const en of gh.entries) { en.bar.material = smearMaterial; en.back.visible = false; }
   root.userData.updateAuthoredMotion = (entity, time, a11y = {}) => {
     const d = entity?.data?.rubricMark || {};

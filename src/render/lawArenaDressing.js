@@ -46,6 +46,7 @@ import { LAGRANGE_ARENA_ID } from '../systems/lagrangeCrucible.js';
 import { CRYO_ARENA_ID } from '../systems/cryoDriftArena.js';
 import { MILL_ARENA_ID, MILL_GRIND_STRENGTH } from '../systems/asteroidMillArena.js';
 import { HIVE_ARENA_ID } from '../systems/theHiveArena.js';
+import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import {
   STORM_ARENA_ID,
   STORM_CONDUCT_RANGE,
@@ -272,7 +273,7 @@ function crusherJawGeometry(boxGeo) {
  * the shared-asset tag is stripped so ordinary disposal paths may free it too.
  */
 function cloneEmissive(mat, sink) {
-  const clone = mat.clone();
+  const clone = cloneMaterialPreservingShaderHooks(mat);
   if (clone.userData) delete clone.userData.spacefaceSharedAsset;
   if (Array.isArray(sink)) sink.push(clone);
   return clone;

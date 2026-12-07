@@ -1,5 +1,6 @@
 import { Euler, Float32BufferAttribute, Matrix4, Vector3 } from 'three';
 import { isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu } from './packageCpuDetach.js';
+import { cloneObjectPreservingUserData } from './userDataClone.js';
 
 // These parts have a root at Z=0 and extend toward +Z. Stabilators are bilateral.
 const ONE_SIDED = /\/fins\/fin_(wedge|radiator_grid|swept_smuggler|crystalline|delta)\.glb$/;
@@ -99,7 +100,7 @@ export function mirroredFinGeometry(source) {
 }
 
 export function mirroredFinNode(source) {
-  const object = source.clone(false);
+  const object = cloneObjectPreservingUserData(source, false);
   reflectFinMatrix(source.matrix).decompose(object.position, object.quaternion, object.scale);
   object.updateMatrix();
   if (source.geometry) object.geometry = mirroredFinGeometry(source.geometry);

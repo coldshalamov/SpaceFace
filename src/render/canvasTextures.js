@@ -399,8 +399,16 @@ export function makeStarTexture(opts = {}) {
  * linear (no sRGB encode) — normal maps must stay linear.
  * opts: { size, seed, panelCount, bevel }   bevel = groove depth strength (0..1, ~0.5 default)
  */
+// One bake per distinct argument set, shared across the material libraries. The result is a pure
+// function of the seed (same bytes), and every existing caller already keeps its material alive
+// for the session, so this only replaces a repeated 256–1024px field bake (the load trace's 312 ms)
+// with a map lookup. Keys are a finite set of panel-count/seed buckets.
+const _hullNormalCache = new Map();
 export function makeHullNormalMap(opts = {}) {
   const { size = 256, seed = 23, panelCount = 12, bevel = 0.5 } = opts;
+  const cacheKey = `${size}|${seed}|${panelCount}|${bevel}`;
+  const cached = _hullNormalCache.get(cacheKey);
+  if (cached) return cached;
   const rnd = mulberry32(seed);
   const cols = Math.max(2, Math.round(Math.sqrt(panelCount)));
   const cw = size / cols;
@@ -475,7 +483,9 @@ export function makeHullNormalMap(opts = {}) {
     }
   }
   ctx.putImageData(img, 0, 0);
-  return finalize(canvas, { srgb: false });
+  const texture = finalize(canvas, { srgb: false });
+  _hullNormalCache.set(cacheKey, texture);
+  return texture;
 }
 
 /**

@@ -74,6 +74,7 @@ import { buildNurseryMineralRib } from './veilRayNurseryVisuals.js';
 import { buildMachineMesh } from './machineVisuals.js'; // Verge-Layer machines — pale procedural bodies
 import { buildFoldAberrantVisual, buildFoldPayloadVisual } from './foldAberrantVisual.js';
 import { detachBoundaryResolvingMarker, installBoundaryResolvingMarker } from './visualOverrides.js';
+import { cloneMaterialPreservingShaderHooks, cloneObjectPreservingUserData } from './materialClone.js';
 import { freezeStaticChildMatrices, freezeStaticChildMatricesSteps, freezeStaticTransformRootMarked, updateMatrixWorldSteps } from './staticChildMatrices.js';
 import {
   makeNoiseTexture, makeGreebleTexture, makeHullPanelTexture,
@@ -920,7 +921,7 @@ export function createDetonatorDartFuse(scale) {
   const root = lampFixture('#ff5030', scale, 1.1);
   const lens = root.children[1];
   lens.name = 'Detonator Dart fuse';
-  lens.material = lens.material.clone();
+  lens.material = cloneMaterialPreservingShaderHooks(lens.material);
   const material = lens.material;
   const steady = material.emissiveIntensity;
   const update = (entity, _time, a11y, state) => {
@@ -1204,7 +1205,7 @@ function weaponProp(wdefId, facing, size, pal, R, tier) {
       crystal.position.set(0.3 * s, 0.12 * s, sgn * 0.16 * s); barrel.add(crystal);
     }
     // heat-dissipation fins along the housing
-    const fin = new THREE.Mesh(weaponCoolingFinGeometry(true), housingMat.clone());
+    const fin = new THREE.Mesh(weaponCoolingFinGeometry(true), cloneMaterialPreservingShaderHooks(housingMat));
     fin.scale.setScalar(s); barrel.add(fin);
     coolingFins.push(fin);
   } else {
@@ -1220,7 +1221,7 @@ function weaponProp(wdefId, facing, size, pal, R, tier) {
     muzzle.position.x = (0.05 + 0.5 * len) * s; muzzle.scale.setScalar(s); barrel.add(muzzle);
     // cooling fins wrapping the barrel (read as a heavy machine gun / railgun) — sized to be clearly visible
     const finCount = size === 'L' ? 5 : size === 'M' ? 4 : 3;
-    const fin = new THREE.Mesh(weaponCoolingFinGeometry(false, finCount), housingMat.clone());
+    const fin = new THREE.Mesh(weaponCoolingFinGeometry(false, finCount), cloneMaterialPreservingShaderHooks(housingMat));
     fin.scale.setScalar(s); barrel.add(fin);
     coolingFins.push(fin);
     // a ventral ammo/feed belt box on kinetic guns (damageType hint)
@@ -1430,7 +1431,7 @@ function surfaceDetail(ctx) {
       if (roll < 0.34) {
         // vent cluster: 2-3 slats
         const v = new THREE.Mesh(ventGeo, darkMat); v.position.set(px, py, pz); v.scale.setScalar(R); g.add(v);
-        const v2 = v.clone(); v2.position.z = pz + 0.08 * R; g.add(v2);
+        const v2 = cloneObjectPreservingUserData(v, true); v2.position.z = pz + 0.08 * R; g.add(v2);
       } else if (roll < 0.55) {
         // access hatch with a handle
         const h = new THREE.Mesh(hatchGeo, ventMat); h.position.set(px, py, pz); h.scale.setScalar(R); g.add(h);
@@ -1789,7 +1790,7 @@ function buildFrigate(ctx) {
   // armored belt strip along the waterline-equivalent
   const belt = new THREE.Mesh(getGeometry('frig:belt', () => new THREE.BoxGeometry(L * 0.58, 0.04, 0.03)), emissiveMaterial(pal.accent, 0.34));
   belt.position.set(-L * 0.05 * R, 0, W * 0.46 * R); belt.scale.setScalar(R); g.add(belt);
-  const belt2 = belt.clone(); belt2.position.z = -W * 0.46 * R; g.add(belt2);
+  const belt2 = cloneObjectPreservingUserData(belt, true); belt2.position.z = -W * 0.46 * R; g.add(belt2);
 }
 
 function buildCapital(ctx) {
@@ -1959,7 +1960,7 @@ function buildBruiserArmor(ctx) {
   // beam/height profile. Scale order: (radiusX=W, height=L, radiusZ=profile).
   const body = new THREE.Mesh(getGeometry('edr:bruiserBody', () => new THREE.CylinderGeometry(0.55, 0.65, 1.0, 12)), hm);
   body.rotation.x = Math.PI / 2; body.scale.set(W * 1.3 * R, L * R, R); g.add(body);
-  const armorMat = hm.clone(); armorMat.color.multiplyScalar(0.55);
+  const armorMat = cloneMaterialPreservingShaderHooks(hm); armorMat.color.multiplyScalar(0.55);
   for (let i = 0; i < 3; i++) {
     const plate = new THREE.Mesh(hullSlabGeo(0.46, 0.06, 0.26), armorMat);
     plate.position.set(0, R * (0.38 + i * 0.045), L * R * (0.12 - i * 0.16)); plate.scale.setScalar(R); g.add(plate);
@@ -1984,7 +1985,7 @@ function buildTraderHaul(ctx) {
   hold.scale.set(R * 0.9, R * 0.8, L * R * 0.85); hold.position.set(0, 0, -L * R * 0.05); g.add(hold);
   const cock = new THREE.Mesh(getGeometry('edr:traderCock', () => new THREE.SphereGeometry(0.18, 8, 6)), ctx.cockpit);
   cock.scale.setScalar(R); cock.position.set(0, R * 0.1, L * R * 0.45); g.add(cock);
-  const contMat = hm.clone(); contMat.color.multiplyScalar(0.75);
+  const contMat = cloneMaterialPreservingShaderHooks(hm); contMat.color.multiplyScalar(0.75);
   for (let i = 0; i < 3; i++) {
     const c = new THREE.Mesh(hullSlabGeo(0.36, 0.18, 0.26), contMat);
     c.position.set((i - 1) * 0.22 * R, 0.34 * R, L * R * (0.02 - i * 0.1)); c.scale.setScalar(R); g.add(c);
@@ -3280,7 +3281,7 @@ function blinkerFixture(color, scale, phase, blinkers) {
   );
   const lens = new THREE.Mesh(
     getGeometry('nav:lens', () => new THREE.SphereGeometry(0.36, 12, 10)),
-    emissiveMaterial(color, 1.25).clone(),
+    cloneMaterialPreservingShaderHooks(emissiveMaterial(color, 1.25)),
   );
   lens.position.y = 0.18;
   lens.userData.blink = { phase: phase || 0, hz: 0.6 + ((phase || 0) % 0.6), base: 1.25 };
@@ -3974,16 +3975,16 @@ function buildSwarmRepairCell(e) {
     metalness: 0.1, roughness: 0.3,
   }), SHARED_MATERIAL_ROLE.HULL));
   // CX-093: green-white lit band wrapping the canister waist so repair canisters read from any angle.
-  const litBand = getMaterial('swarmrepair:litband', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+  const litBand = cloneMaterialPreservingShaderHooks(getMaterial('swarmrepair:litband', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0xdcfff2, emissive: new THREE.Color(REPAIR_BAND_GLOW), emissiveIntensity: 2.6,
     metalness: 0.12, roughness: 0.22,
-  }), SHARED_MATERIAL_ROLE.HULL)).clone();
+  }), SHARED_MATERIAL_ROLE.HULL)));
   // The crown cross is the heal mark; the material is cloned per drop so the breathe below
   // never paints a sibling cell (same per-entity clone convention as the gem glint).
-  const cross = getMaterial('swarmrepair:cross', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+  const cross = cloneMaterialPreservingShaderHooks(getMaterial('swarmrepair:cross', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0x0c2218, emissive: new THREE.Color(SWARM_REPAIR_GLOW), emissiveIntensity: 2.0,
     metalness: 0.15, roughness: 0.4,
-  }), SHARED_MATERIAL_ROLE.HULL)).clone();
+  }), SHARED_MATERIAL_ROLE.HULL)));
 
   const body = new THREE.Group();
   body.name = 'SwarmRepairCellBody';
@@ -4067,10 +4068,10 @@ function buildPowerChargeCell(e) {
     color: 0x2c3040, emissive: 0x0e081c, emissiveIntensity: 0.24,
     metalness: 0.84, roughness: 0.30,
   }), SHARED_MATERIAL_ROLE.HULL));
-  const coreMat = getMaterial('powercharge:core', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+  const coreMat = cloneMaterialPreservingShaderHooks(getMaterial('powercharge:core', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0x3c146c, emissive: new THREE.Color(POWER_CHARGE_VIOLET), emissiveIntensity: 2.8,
     metalness: 0.12, roughness: 0.18,
-  }), SHARED_MATERIAL_ROLE.HULL)).clone();
+  }), SHARED_MATERIAL_ROLE.HULL)));
 
   const body = new THREE.Group();
   body.name = 'PowerChargeCellBody';
@@ -4173,10 +4174,10 @@ function buildSwarmDrop(e) {
     color: 0x3a3530, emissive: 0x000000, emissiveIntensity: 0,
     metalness: 0.8, roughness: 0.35, flatShading: true,
   }), SHARED_MATERIAL_ROLE.HULL));
-  const lens = getMaterial(`swarmdrop:lens:${hue}`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+  const lens = cloneMaterialPreservingShaderHooks(getMaterial(`swarmdrop:lens:${hue}`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: new THREE.Color(hue).multiplyScalar(0.18), emissive: new THREE.Color(hue), emissiveIntensity: 1.8,
     metalness: 0.15, roughness: 0.22, flatShading: true,
-  }), SHARED_MATERIAL_ROLE.HULL)).clone();
+  }), SHARED_MATERIAL_ROLE.HULL)));
   const body = new THREE.Mesh(
     getGeometry('swarmdrop:cartridge:v1', swarmDropCartridgeGeometry),
     [shell, lens, shell, shell],
@@ -4226,7 +4227,7 @@ function buildPickup(e) {
     if (e.data.freightCustodyPod) {
       const lamp = canister.getObjectByName('PayloadTransponder');
       if (lamp && lamp.material && typeof lamp.material.clone === 'function') {
-        const beacon = lamp.material.clone();
+        const beacon = cloneMaterialPreservingShaderHooks(lamp.material);
         if (beacon.color) beacon.color.set(CUSTODY_POD_BEACON);
         if (beacon.emissive) beacon.emissive.set(CUSTODY_POD_BEACON);
         beacon.emissiveIntensity = 2.2;
@@ -4286,7 +4287,7 @@ function buildPickup(e) {
     ), SHARED_MATERIAL_ROLE.HULL)),
   );
   gem.scale.setScalar(R);
-  gem.material = gem.material.clone();
+  gem.material = cloneMaterialPreservingShaderHooks(gem.material);
   g.add(gem);
   g.userData.pickupHalo = null;
   g.userData.kind = 'pickup'; g.userData.gem = gem;
@@ -4336,7 +4337,7 @@ function buildProjectile(e) {
     const isTorpedo = presentation.variant === 'torpedo' || wid.includes('torpedo');
     if (isTorpedo) {
       g.userData.isTorpedo = true;
-      tip.material = tip.material.clone();
+      tip.material = cloneMaterialPreservingShaderHooks(tip.material);
       tip.material.emissive = new THREE.Color(0xff3300);
       tip.material.emissiveIntensity = 0.6;
       g.userData.warhead = tip;
@@ -5296,8 +5297,8 @@ export function* deadenPackagedHulkSteps(group, options = {}) {
       if (mats.every((m) => m && m.blending === THREE.AdditiveBlending)) {
         if (residualLife) {
           node.material = Array.isArray(node.material)
-            ? mats.map((m) => { const c = m.clone(); c.opacity = (m.opacity ?? 1) * 0.35; c.needsUpdate = true; return c; })
-            : (() => { const c = node.material.clone(); c.opacity = (node.material.opacity ?? 1) * 0.35; c.needsUpdate = true; return c; })();
+            ? mats.map((m) => { const c = cloneMaterialPreservingShaderHooks(m); c.opacity = (m.opacity ?? 1) * 0.35; c.needsUpdate = true; return c; })
+            : (() => { const c = cloneMaterialPreservingShaderHooks(node.material); c.opacity = (node.material.opacity ?? 1) * 0.35; c.needsUpdate = true; return c; })();
         } else {
           node.visible = false;
         }
@@ -5306,7 +5307,7 @@ export function* deadenPackagedHulkSteps(group, options = {}) {
           if (!m) return m;
           let clone = clones.get(m);
           if (!clone) {
-            clone = m.clone();
+            clone = cloneMaterialPreservingShaderHooks(m);
             // Material.clone() drops own-property shader patches — without these the dead
             // material keys a fresh program and links it at the kill moment (the +4
             // wreck_PackagedBody links). The dead state only moves uniforms, so the clone
@@ -7149,8 +7150,8 @@ function buildMasslineSnareAnchor(e) {
 function buildCircuitNode(e) {
   const g = new THREE.Group();
   const R = Math.max(4, (e && e.radius) || 8);
-  const flesh = emissiveMaterial('#d2642a', 0.9).clone();
-  const rootMat = emissiveMaterial('#6a3418', 0.4).clone();
+  const flesh = cloneMaterialPreservingShaderHooks(emissiveMaterial('#d2642a', 0.9));
+  const rootMat = cloneMaterialPreservingShaderHooks(emissiveMaterial('#6a3418', 0.4));
   const bulb = new THREE.Mesh(
     getGeometry('circuit-node:bulb', () => new THREE.SphereGeometry(0.62, 18, 14)),
     flesh,
@@ -7177,7 +7178,7 @@ function markCircuitCommander(mesh, e) {
   const R = Math.max(4, (e && e.radius) || 12);
   const crown = new THREE.Mesh(
     getGeometry('circuit-commander:crown', () => new THREE.OctahedronGeometry(0.32, 0).scale(1, 1.5, 1)),
-    emissiveMaterial('#ffd27a', 2.2).clone(),
+    cloneMaterialPreservingShaderHooks(emissiveMaterial('#ffd27a', 2.2)),
   );
   crown.name = 'circuit-commander';
   crown.position.y = R * 0.75;
@@ -7209,7 +7210,7 @@ function buildCircuitZone(e, ringRadius) {
   const ring = new THREE.Mesh(
     getGeometry(`circuit-zone:${inner}:${ringRadius}`, () => new THREE.RingGeometry(inner, ringRadius, 72)),
     (() => {
-      const mat = emissiveMaterial('#ffb03a', 1.6).clone();
+      const mat = cloneMaterialPreservingShaderHooks(emissiveMaterial('#ffb03a', 1.6));
       mat.side = THREE.DoubleSide;
       return mat;
     })(),
@@ -7266,7 +7267,7 @@ function buildBeacon(e) {
       ? getMaterial('beacon:lens:dead', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
           color: 0x23272c, roughness: 0.6, metalness: 0.3, emissive: 0x11151a, emissiveIntensity: 0.2,
         }), SHARED_MATERIAL_ROLE.HULL))
-      : emissiveMaterial('#ffb03a', 3.2).clone(),
+      : cloneMaterialPreservingShaderHooks(emissiveMaterial('#ffb03a', 3.2)),
   );
   lens.position.y = 0.86;
   g.add(lens);
@@ -7803,10 +7804,10 @@ function buildSurvivorPod(e) {
   // cloned so the two-short-one-long group phases per pod.
   add('survivorpod:mast', () => new THREE.CylinderGeometry(0.025, 0.035, 0.3, 6),
     retro, 'SurvivorPodLampMast', [-0.1, 0.49, 0]);
-  const lampMat = getMaterial('survivorpod:lamp', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+  const lampMat = cloneMaterialPreservingShaderHooks(getMaterial('survivorpod:lamp', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0x2a0f0c, emissive: new THREE.Color(MAYDAY_LAMP_COLOR), emissiveIntensity: 1.2,
     roughness: 0.4, metalness: 0.1,
-  }), SHARED_MATERIAL_ROLE.HULL)).clone();
+  }), SHARED_MATERIAL_ROLE.HULL)));
   add('survivorpod:lamp', () => new THREE.SphereGeometry(0.09, 8, 6),
     lampMat, 'SurvivorPodDistressLamp', [-0.1, 0.66, 0]);
   body.scale.setScalar(R);
@@ -7896,7 +7897,7 @@ function buildPayload(e) {
   // payloads keep one static light and pay nothing.
   if (e && e.data && e.data.playerJettisonOrigin
       && Number.isFinite(Number(e.data.pickupEmbargoUntil))) {
-    const claimMat = transponder.material.clone();
+    const claimMat = cloneMaterialPreservingShaderHooks(transponder.material);
     transponder.material = claimMat;
     g.userData.jettisonClaimLamp = {
       material: claimMat,

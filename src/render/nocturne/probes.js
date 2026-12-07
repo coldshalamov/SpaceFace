@@ -4,6 +4,7 @@
 // Sampling in the physical shader lights moving/instanced objects without material clones.
 import { Color, Matrix4, Vector3 } from 'three';
 import { NOCTURNE_CONTENT_LIMITS } from '../../data/nocturneLighting.js';
+import { cloneMaterialPreservingUserData } from '../userDataClone.js';
 
 export const NOCTURNE_PROBE_CAPACITY = NOCTURNE_CONTENT_LIMITS.maxProbes;
 export const NOCTURNE_PROBE_SHADER_KEY = 'nocturne-local-probes-v1';
@@ -147,7 +148,7 @@ export class NocturneProbes {
       const original = node.material;
       const map = (material) => {
         if (!material?.isMeshStandardMaterial && !material?.isMeshPhysicalMaterial) return material;
-        const clone = material.clone();
+        const clone = cloneMaterialPreservingUserData(material);
         clone.onBeforeCompile = material.onBeforeCompile;
         clone.customProgramCacheKey = material.customProgramCacheKey;
         clone.envMap = texture;

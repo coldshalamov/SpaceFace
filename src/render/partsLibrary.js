@@ -157,6 +157,7 @@ import {
   stampGeometryBatchKey,
 } from './materialBatchKey.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
+import { cloneMaterialPreservingUserData, cloneObjectPreservingUserData } from './userDataClone.js';
 import { installSwarmPebbleHotSlag } from './rockTriplanar.js';
 import {
   canBatchRenderPackageOwner,
@@ -12709,7 +12710,7 @@ function takeReadyFlightStockGeology(reserve, key, entity, renderer) {
       releaseBoundaryResidency(renderer, boundary, 'ready-flight-geology-superseded');
       return null;
     }
-    const root = template.root.clone(true);
+    const root = cloneObjectPreservingUserData(template.root, true);
     boundary.add(root);
     retainStaticBatchGeometryTree(root);
     const bindings = createBindings();
@@ -14629,7 +14630,7 @@ function* createFlightTemplateRootSteps(sourceRoot) {
         object.userData = flightTemplateCloneUserData(object.userData);
       });
     }
-    templateRoot = sourceRoot.clone(true);
+    templateRoot = cloneObjectPreservingUserData(sourceRoot, true);
     retainStaticBatchGeometryTree(templateRoot);
   } finally {
     for (const [object, userData] of sourceUserData) object.userData = userData;
@@ -15196,7 +15197,7 @@ function createFlightTemplateRootInstance(templateRoot) {
 // drains this generator, preserving identical userData/material state.
 function* createFlightTemplateRootInstanceSteps(templateRoot, sliceEvery = 128) {
   if (!templateRoot || typeof templateRoot.clone !== 'function') return null;
-  const root = templateRoot.clone(true);
+  const root = cloneObjectPreservingUserData(templateRoot, true);
   retainStaticBatchGeometryTree(root);
   const materials = new Map();
   const every = Math.max(1, Math.floor(Number(sliceEvery) || 1));
@@ -17286,7 +17287,7 @@ function createRenderPackageShipNodeFactory({
 }) {
   return ({ source }) => {
     if (suppressKestrelPersonalMark(record, source.name, palette)) {
-      const hidden = source.clone(false);
+      const hidden = cloneObjectPreservingUserData(source, false);
       hidden.visible = false;
       return hidden;
     }
@@ -17294,7 +17295,7 @@ function createRenderPackageShipNodeFactory({
     if (!canPoolRenderPackageShipMesh(source, tags)) return mirrorFinZ ? mirroredFinNode(source) : null;
 
     const material = sharedMaterialFor(source.material, tags, palette);
-    const object = mirrorFinZ ? mirroredFinNode(source) : source.clone(false);
+    const object = mirrorFinZ ? mirroredFinNode(source) : cloneObjectPreservingUserData(source, false);
     stampGeometryBatchKey(object.geometry, renderPackageGeometryIdentity(record, source.name) + (mirrorFinZ ? '|fin-port' : ''));
     object.material = material;
     object.userData = {
@@ -17414,7 +17415,7 @@ export async function warmRenderPackageShipPool(scene, record, witnessPairs, opt
     for (const owner of [pair.ownerA, pair.ownerB]) {
       for (const { source, material } of uniqueKeys.values()) {
         try {
-          const object = source.clone(false);
+          const object = cloneObjectPreservingUserData(source, false);
           object.material = material;
           object.userData = {
             ...(object.userData || {}),
@@ -19697,7 +19698,7 @@ export function runAuthoredInstancePoolCensusProbe() {
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const material = new THREE.MeshStandardMaterial();
   const bypassGeometry = geometry.clone();
-  const bypassMaterial = material.clone();
+  const bypassMaterial = cloneMaterialPreservingUserData(material);
   const owners = [];
   const previous = globalThis.__sfRfx;
   const switches = { ...previous, retainedChunkShadow: true };
@@ -20553,7 +20554,7 @@ function readabilityShellMaterial(base, palette = {}) {
   let material = sharedReadabilityShellVariants.get(key);
   if (!material) {
     material = base && typeof base.clone === 'function'
-      ? base.clone()
+      ? cloneMaterialPreservingUserData(base)
       : kit.pbrHullMaterial({
         hull: hullTint,
         accent: accentTint,
@@ -20650,7 +20651,7 @@ function buildFallbackNavLights(hull, materials, bindings) {
   // Two plain meshes on the shared sphere geometry â€” a per-ship InstancedMesh would owe a fresh
   // instanceMatrix bufferData on first draw, inside the round. Shared geometry is already
   // resident, so this variant uploads nothing. One extra draw call per nav-light-less hull.
-  const material = materials.accent.clone();
+  const material = cloneMaterialPreservingUserData(materials.accent);
   const lights = new THREE.Group();
   lights.name = 'GLTFKit_Nav_Lights';
   for (const side of [-1, 1]) {

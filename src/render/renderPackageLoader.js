@@ -21,6 +21,7 @@ import {
 } from './packageCpuDetach.js';
 import { dedupeGltfTextureSources, rememberVerifiedImageSourceKey } from './imageSourceDedupe.js';
 import { dedupWarn } from '../core/warnDedup.js';
+import { cloneObjectPreservingUserData } from './userDataClone.js';
 
 // The one build-time asset index. Render consumers read it through this module; sim data
 // modules import src/render/assetIndex.js directly (this module carries Three).
@@ -785,10 +786,11 @@ function buildInstancePlan(template, metadata, counters = null) {
 }
 
 /**
- * A flat rigid plan reconstructs nodes with `source.clone(false)`, which copies the transform,
- * visibility, shadow flags, layers and userData but shares geometry and materials. That is exact
- * for Object3D/Group/Mesh and wrong for anything carrying rebindable structure (skeletons, LOD
- * level tables, per-instance matrices) or scene-level state (lights, cameras).
+ * A flat rigid plan reconstructs nodes with cloneObjectPreservingUserData(source, false), which
+ * copies the transform, visibility, shadow flags, layers and plain userData but shares geometry,
+ * materials and their texture references. That is exact for Object3D/Group/Mesh and wrong for
+ * anything carrying rebindable structure (skeletons, LOD level tables, per-instance matrices) or
+ * scene-level state (lights, cameras).
  */
 function assertSceneRoot(template, metadata) {
   if (
@@ -989,10 +991,11 @@ class LoadedRenderPackage {
       const templateNodes = createNode ? plan.templateNodes : null;
       const instanceNodes = createNode ? new Set() : null;
 
-      // ONE flat pass. Every node is reconstructed rigidly with clone(false) — transform,
-      // visibility, shadow flags, layers and userData copied; geometry and materials SHARED with
-      // the template — and attached by its recorded parent index. Depth-first pre-order means a
-      // parent is always built before its children, so no fixup pass is needed.
+      // ONE flat pass. Every node is reconstructed rigidly with the projected-userData clone —
+      // transform, visibility, shadow flags, layers and plain userData copied; geometry, materials
+      // and their texture references SHARED with the template — and attached by its recorded
+      // parent index. Depth-first pre-order means a parent is always built before its children,
+      // so no fixup pass is needed.
       //
       // This replaces a recursive SkeletonUtils graph clone plus a full re-traversal that
       // revalidated every semantic locator payload from scratch, per instance. The validation and
@@ -1011,7 +1014,7 @@ class LoadedRenderPackage {
           planIndex: i,
           parentIndex: entry.parentIndex,
         }) : null;
-        const object = created == null ? entry.source.clone(false) : created;
+        const object = created == null ? cloneObjectPreservingUserData(entry.source, false) : created;
         if (!object?.isObject3D) {
           throw new TypeError(
             `Render package ${this.assetId} createNode() must return an Object3D or null for plan index ${i}.`,

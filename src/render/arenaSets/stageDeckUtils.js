@@ -6,6 +6,7 @@ import { loadAuthoredPart } from '../assetLoader.js';
 import { getAssetResidency } from '../assetResidency.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
 import { instantiatePackagedPrimitives } from '../visualFactory.js';
+import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { recordAtLod } from './foundrySet.js';
 
 export const PROP_ROOT = 'assets/ships/parts/places/';
@@ -487,7 +488,7 @@ function mountStaticChunks(parent, chunks, own, cheapMat = false) {
     own(mergedGeo);
     let material = baseMaterial;
     if (bakeVertexColors && typeof baseMaterial.clone === 'function') {
-      material = own(baseMaterial.clone());
+      material = own(cloneMaterialPreservingShaderHooks(baseMaterial));
       if (material.color) material.color.setHex(0xffffff);
       material.vertexColors = true;
       material.needsUpdate = true;

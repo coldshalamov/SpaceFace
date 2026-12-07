@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { protectSharedGpuResource } from './assetResidency.js';
 import { NOCTURNE_GPU_POINTS } from './nocturne/bridge.js';
 import { MATERIAL_ABI_ROLE } from './materialAbi.js';
+import { cloneMaterialPreservingUserData } from './userDataClone.js';
 
 export const PROGRAM_CANON_VERSION = 1;
 
@@ -282,7 +283,7 @@ export function canonicalProgramSpecimenSignature(material, object) {
 
 function cloneProgramSpecimenMaterial(material) {
   let clone = null;
-  try { clone = material.clone(); } catch (_) { return null; }
+  try { clone = cloneMaterialPreservingUserData(material); } catch (_) { return null; }
   if (!clone) return null;
   // Material.copy() drops own-property shader hooks and resets defines; reattach them
   // verbatim so the specimen mints the identical customProgramCacheKey surface.

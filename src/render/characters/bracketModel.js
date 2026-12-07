@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { BRACKET as C } from '../../data/bracket.js';
+import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 const TAU = Math.PI * 2;
 const sat = n => Math.max(0, Math.min(1, n));
 const smooth = n => { n = sat(n); return n * n * (3 - 2 * n); };
@@ -231,7 +232,7 @@ function buildHardware(root,m,part) {
   const bursts=[];
   for(let i=0;i<3;i++) {
     const g=group(root,`goal_pressure_hoop_${i}`,[56,1,-2],true);
-    const mat=m.eye.clone();mat.transparent=true;mat.depthWrite=false;
+    const mat=cloneMaterialPreservingShaderHooks(m.eye);mat.transparent=true;mat.depthWrite=false;
     rod(g,mat,[-12,0,-3],[12,0,-3],.24,'hoop_bottom');
     rod(g,mat,[-12,0,3],[12,0,3],.24,'hoop_top');
     rod(g,mat,[-12,0,-3],[-12,0,3],.24,'hoop_left');

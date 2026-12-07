@@ -28,6 +28,7 @@ import { FORCE_TAPE_MAX_LINES, FORCE_TAPE_MAX_FIELDS } from '../sim/forceTape.js
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { createReplayWeaponStage } from './replayWeaponStage.js';
 import { createReplayEnvironment } from './replayEnvironment.js';
+import { cloneObjectPreservingUserData } from './userDataClone.js';
 
 /** Sim wu → stage units. Same convention as the title attract so camera math translates. */
 const SCALE = 0.35;
@@ -225,7 +226,7 @@ export async function buildKillcamStage(built, io, options = {}) {
     const visual = visualKeys.get(slot.key);
     const proto = visual && visual.proto;
     if (!proto) return null;
-    const obj = proto.clone(true);
+    const obj = cloneObjectPreservingUserData(proto, true);
     const diameter = Math.max(4, slot.ship.radius * 2 * (slot.ship.type === 'ship' || !slot.ship.type ? SHIP_VISUAL_BOOST : 1));
     // Production-built props already carry their authored root scale.
     obj.scale.multiplyScalar((visual.unitScale || 0) * diameter);

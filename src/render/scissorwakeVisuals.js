@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SCISSORWAKE as C } from '../data/scissorwake.js';
 import { isScissorwakeEntity } from '../data/scissorwakeBody.js';
 import { scissorwakePresentation } from '../systems/scissorwake.js';
+import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 
 export const SCISSORWAKE_ASSET_ID = 'SF_SHIP_SCISSORWAKE';
 export const SCISSORWAKE_FILE = 'wholeships/scissorwake.glb';
@@ -38,7 +39,7 @@ export function createScissorwakeVisualDriver(root, entity) {
     const owned = list.map(material => {
       if (!material.name?.startsWith('Material_Emissive_Amber')) return material;
       changed = true;
-      if (!clones.has(material)) { const clone = material.clone(); clones.set(material, clone);
+      if (!clones.has(material)) { const clone = cloneMaterialPreservingShaderHooks(material); clones.set(material, clone);
         materials.push({ material: clone, intensity: material.emissiveIntensity }); }
       return clones.get(material);
     });

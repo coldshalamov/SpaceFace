@@ -8,6 +8,7 @@ import {
 import { setBackdropSuppressed } from '../backdropSuppression.js';
 import { FOUNDRY_GATE_LAMP_S } from '../../data/foundryHall.js';
 import { setCameraOccluderFloor } from '../cameraOccluders.js';
+import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import {
   FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows, foundryOccupancyBoxes,
 } from './foundryLevelArchitecture.js';
@@ -888,7 +889,7 @@ function coalesceMaterialBuckets(chunks, own, keepSingleInFallback = false, inte
     own(mergedGeometry);
     let material = baseMaterial;
     if (bakeVertexColors && typeof baseMaterial.clone === 'function') {
-      material = own(baseMaterial.clone());
+      material = own(cloneMaterialPreservingShaderHooks(baseMaterial));
       if (material.color) material.color.setHex(0xffffff);
       material.vertexColors = true;
       material.needsUpdate = true;

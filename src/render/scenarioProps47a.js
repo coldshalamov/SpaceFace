@@ -3,6 +3,7 @@ import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { installIllustratedSurface } from './illustratedSurface.js';
 import { createWorldStepper } from './worldFrame.js';
+import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 
 export const SCENARIO_47A_PROP_ASSET_IDS = Object.freeze({
   'asset.slice.47a_spindle': 'SF_47A_EVIDENCE_SPINDLE',
@@ -204,7 +205,7 @@ function buildEvidenceSpindle(entity) {
     addBox(root, brass, `Spindle_Seal_Tag_${z < 0 ? 'Port' : 'Starboard'}`, [R * 0.36, R * 0.05, R * 0.12], [R * 0.28, R * 0.44, z * R * 0.32], [0, 0, z * 0.14]);
   }
   const ping = addTorusX(root, signal, 'Spindle_Signal_Ring', R * 0.68, R * 0.018, [0, 0, 0], 10, 36);
-  ping.material = ping.material.clone();
+  ping.material = cloneMaterialPreservingShaderHooks(ping.material);
   attachPulse(ping, 1.8, 0.55, 1.1);
 
   addSocket(root, 'SOCKET_Tether_Massline', [0, 0, 0], 'tether', [1, 0, 0]);

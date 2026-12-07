@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { GYRE_SNARE } from '../../data/gyreSnare.js';
 import { worldNowFor } from '../worldFrame.js';
+import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 
 /**
  * Gyre Snare presentation — the held-verb telekinetic katamari lash.
@@ -730,7 +731,7 @@ export class GyreSnarePresentation {
     scene.add(this._trail);
     // A second ribbon slot: the soonest-dying secondary ball streaks too — a
     // second bowl mid-flight was invisible for its whole 9 s but the grave pop.
-    this._trail2Mat = this._trailMat.clone();
+    this._trail2Mat = cloneMaterialPreservingShaderHooks(this._trailMat);
     this._trail2 = new THREE.Mesh(trailGeo, this._trail2Mat);
     this._trail2.visible = false;
     this._trail2.frustumCulled = false;

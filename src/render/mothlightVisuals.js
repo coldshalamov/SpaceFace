@@ -3,6 +3,7 @@ import { worldNowFor } from './worldFrame.js';
 import { MOTHLIGHT as C, MOTHLIGHT_LAMP_IDS } from '../data/mothlight.js';
 import { isMothlightTender, isMothlightLamp } from '../data/mothlightBody.js';
 import { mothlightPresentation } from '../systems/mothlight.js';
+import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 
 export const MOTHLIGHT_MOTION_NODES = Object.freeze([
   ...Array.from({ length: 6 }, (_, i) => `MOTION_MOTHLIGHT_IRIS_${i + 1}`),
@@ -44,7 +45,7 @@ export function createMothlightVisualDriver(root, entity) {
       changed = true;
       // A stowed original never claims to be the currently drifting false light.
       const key = `${material.uuid}:${isStock ? 'stock' : 'signal'}`;
-      if (!clones.has(key)) { const clone = material.clone(); clones.set(key, clone);
+      if (!clones.has(key)) { const clone = cloneMaterialPreservingShaderHooks(material); clones.set(key, clone);
         owned.push({ material: clone, intensity: material.emissiveIntensity, stock: isStock }); }
       return clones.get(key);
     });

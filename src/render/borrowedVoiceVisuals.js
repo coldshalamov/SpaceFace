@@ -3,6 +3,7 @@ import { BORROWED_VOICE } from '../data/borrowedVoice.js';
 import { isBorrowedVoiceRing, isBorrowedVoiceRecorder } from '../data/borrowedVoiceBody.js';
 import { borrowedVoicePresentation } from '../systems/borrowedVoice.js';
 import { worldNowFor } from './worldFrame.js';
+import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 
 export const BORROWED_VOICE_FAN_NODES = Object.freeze(Array.from({ length: 6 }, (_, i) => `MOTION_BORROWED_VOICE_FAN_${i + 1}`));
 export const BORROWED_VOICE_RECEIVER_NODE = 'MOTION_BORROWED_VOICE_RECEIVER';
@@ -44,7 +45,7 @@ export function createBorrowedVoiceVisualDriver(root, entity) {
     const trace = /HOOK_BORROWED_SIGNAL_(\d)/.exec(node.name);
     const cloned = list.map(material => {
       if (!material.name?.startsWith('Material_Emissive_Cyan')) return material;
-      changed = true; const clone = material.clone(); owned.push(clone);
+      changed = true; const clone = cloneMaterialPreservingShaderHooks(material); owned.push(clone);
       signals.push({ material: clone, intensity: material.emissiveIntensity, index: trace ? Number(trace[1]) - 1 : -1 });
       clone.emissiveIntensity = 0; return clone;
     });
