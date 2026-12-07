@@ -124,15 +124,19 @@ async function withSwarmRoom(run) {
       await flush(1000, 0);
       await tick(1);
     };
-    // The edges the worker's telekinesis system reads, by sim tick.
+    // The edges the worker's telekinesis system reads, by sim tick, with the watched rock's sleep
+    // (entity flag and Rapier body) on that step before telekinesis acts on the edge.
     const edges = [];
+    const watch = { id: null };
     const tk = runtime.getSystem('telekinesis');
     const update = tk.update;
     tk.update = function (dt, st) {
-      for (const e of st.input?.telekinesisEdges || []) edges.push({ tick: st.tick, kind: e.kind, pressed: e.pressed });
+      const w = watch.id != null ? st.entities.get(watch.id) : null;
+      const asleep = w ? w.physicsSleeping === true && nativeAsleep(runtime, w) : null;
+      for (const e of st.input?.telekinesisEdges || []) edges.push({ tick: st.tick, kind: e.kind, pressed: e.pressed, asleep });
       return update.call(this, dt, st);
     };
-    await run({ host, main, state, runtime, player, tick, flush, settle, drag, view, simBus, edges, shipped });
+    await run({ host, main, state, runtime, player, tick, flush, settle, drag, view, simBus, edges, shipped, watch });
   } finally { lane?.close(); host.shutdown(); globalThis.document = oldDoc; globalThis.window = oldWin; }
 }
 
@@ -154,11 +158,12 @@ async function recharge({ state, tick, settle }) {
 }
 
 // Centre the view on the rock, RIGHT-drag a box round it, LEFT-drag an arrow to +x, release.
-async function boxAndThrow(h, rock, gesture = {}) {
-  const { state, tick, settle, drag, view, edges, shipped } = h;
+// expectAsleep: the rock's sleep on the step the left release runs the box query (the throw).
+async function boxAndThrow(h, rock, gesture = {}, expectAsleep = null) {
+  const { state, tick, settle, drag, view, edges, shipped, watch } = h;
   view.x = rock.pos.x; view.z = rock.pos.z;
   await settle();
-  edges.length = 0; shipped.length = 0;
+  edges.length = 0; shipped.length = 0; watch.id = rock.id;
   const from = { x: rock.pos.x, z: rock.pos.z };
   const pad = Math.max(rock.radius || 0, 10) + 30;
   await drag(2, { x: from.x - pad, z: from.z - pad }, { x: from.x + pad, z: from.z + pad }, gesture);
@@ -168,6 +173,13 @@ async function boxAndThrow(h, rock, gesture = {}) {
   await drag(0, { x: from.x, z: from.z }, { x: from.x + ARROW_WU, z: from.z }, gesture);
   const at = (kind, pressed) => edges.find((e) => e.kind === kind && e.pressed === pressed)?.tick;
   const ticks = { rightDown: at('right', true), rightUp: at('right', false), leftDown: at('left', true), leftUp: at('left', false) };
+  const asleepAt = (kind, pressed) => edges.find((e) => e.kind === kind && e.pressed === pressed)?.asleep;
+  const sleep = { boxOpens: asleepAt('right', true), throwQuery: asleepAt('left', false) };
+  watch.id = null;
+  if (typeof expectAsleep === 'boolean') {
+    assert.equal(sleep.boxOpens, expectAsleep, `the rock's sleep on the step the box opens (${JSON.stringify(sleep)})`);
+    assert.equal(sleep.throwQuery, expectAsleep, `the rock's sleep on the step the release queries the box (${JSON.stringify(sleep)})`);
+  }
   const cast = tk.lastCast;
   assert.ok(cast, `the left release throws (edges ${JSON.stringify(edges)})`);
   assert.ok(cast.ids.includes(rock.id), `the boxed rock ${rock.id} is in the cast (ids ${JSON.stringify(cast.ids)})`);
@@ -181,7 +193,7 @@ async function boxAndThrow(h, rock, gesture = {}) {
     `it leaves at the rulebook throw speed (${speed.toFixed(1)} wu/s, expected ${expected.toFixed(1)})`);
   assert.ok(rock.pos.x - from.x > 15, `it has left its seat (moved ${(rock.pos.x - from.x).toFixed(1)} wu)`);
   const moves = shipped.reduce((n, c) => n + c.types.filter((t) => t === 'mousemove').length, 0);
-  return { speed, expected, ticks, moves, shipped: shipped.map((c) => `${c.steps}:${c.types.join('+')}`) };
+  return { speed, expected, ticks, sleep, moves, shipped: shipped.map((c) => `${c.steps}:${c.types.join('+')}`) };
 }
 
 test('Swarm gate-court rock: a box over a rock asleep 20 s catches it and throws it along the arrow, exactly like an awake one', async (t) => {
@@ -198,14 +210,14 @@ test('Swarm gate-court rock: a box over a rock asleep 20 s catches it and throws
 
     await t.test('the sleeping rock is caught and thrown', async (st) => {
       const rock = asleep[0];
-      assert.equal(rock.physicsSleeping, true, 'still asleep the moment the box opens');
+      assert.equal(rock.physicsSleeping, true, 'still asleep before the gesture');
       assert.equal(nativeAsleep(runtime, rock), true, 'its Rapier body is asleep');
-      sleepingThrow = await boxAndThrow(h, rock);
+      sleepingThrow = await boxAndThrow(h, rock, {}, true);
       const { ticks } = sleepingThrow;
       assert.ok(ticks.rightUp - ticks.rightDown >= 3 && ticks.leftUp - ticks.leftDown >= 3,
         `each drag spans several sim steps (${JSON.stringify(ticks)})`);
       assert.ok(sleepingThrow.moves >= 8, `the drags' pointer moves crossed the lane (${sleepingThrow.shipped.join(' | ')})`);
-      st.diagnostic(`asleep rock ${rock.id}: ${sleepingThrow.speed.toFixed(1)} wu/s (rulebook ${sleepingThrow.expected.toFixed(1)})`);
+      st.diagnostic(`asleep rock ${rock.id}: ${sleepingThrow.speed.toFixed(1)} wu/s (rulebook ${sleepingThrow.expected.toFixed(1)}), sleep ${JSON.stringify(sleepingThrow.sleep)}`);
     });
 
     await t.test('control: an awake rock of the same court is thrown the same way', async (st) => {
@@ -217,7 +229,7 @@ test('Swarm gate-court rock: a box over a rock asleep 20 s catches it and throws
       await tick(2);
       assert.notEqual(rock.physicsSleeping, true, 'the control rock is awake');
       assert.equal(nativeAsleep(runtime, rock), false, 'its Rapier body is awake');
-      const awake = await boxAndThrow(h, rock);
+      const awake = await boxAndThrow(h, rock, {}, false);
       st.diagnostic(`awake rock ${rock.id}: ${awake.speed.toFixed(1)} wu/s (rulebook ${awake.expected.toFixed(1)})`);
       if (sleepingThrow) {
         assert.ok(Math.abs(awake.speed - sleepingThrow.speed) < sleepingThrow.expected * 0.1,
@@ -231,7 +243,7 @@ test('Swarm gate-court rock: a box over a rock asleep 20 s catches it and throws
       const rock = gateCourtRocks(state).find((e) => e !== asleep[0] && e !== asleep[1]
         && e.physicsSleeping === true && nativeAsleep(runtime, e));
       assert.ok(rock, 'another gate-court rock is still asleep');
-      const { ticks } = await boxAndThrow(h, rock, { moves: 1, oneStep: true });
+      const { ticks } = await boxAndThrow(h, rock, { moves: 1, oneStep: true }, true);
       assert.ok(ticks.rightDown === ticks.rightUp && ticks.leftDown === ticks.leftUp && ticks.leftDown > ticks.rightUp,
         `the box lands in one step and the arrow in the next (${JSON.stringify(ticks)})`);
     });
