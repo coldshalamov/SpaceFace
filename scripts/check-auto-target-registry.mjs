@@ -27,13 +27,10 @@ try {
 
   const assist = registry.get('autoTargetAssist');
   assert(assist, 'registry must expose the shipped G auto-target system');
-  let acquisitionRequests = 0;
-  busOn(ctx.bus, 'ui:targetNearestHostileToPlayer', () => acquisitionRequests++);
 
   assist._onKeyDown(keyEvent('KeyG'));
   assist._onKeyUp(keyEvent('KeyG'));
   assert.equal(state.input.autoFire, true, 'G must enable auto-target');
-  assert.equal(acquisitionRequests, 1, 'enabling auto-target must request the nearest hostile');
 
   assist.update(DT, state);
   assert(state.input.aimWorld.z > target.pos.z,

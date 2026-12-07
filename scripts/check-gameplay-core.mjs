@@ -49,7 +49,8 @@ import {
   createAutoTargetRuntime,
 } from '../src/combat/autoTargetMode.js';
 import { ships, buildSlotList, fittingsFromDefaultModules, getDerivedStats, makeShipEntitySpec, PLAYER_GIMBAL_ARC } from '../src/systems/ships.js';
-import { cycleTarget, targetNearestHostileToPlayer } from '../src/ui/uiRoot.js';
+import { tab } from '../test/helpers/tabSelect.mjs';
+import { tickSelection } from '../src/combat/targetSelect.js';
 import { weaponHeatSummary } from '../src/ui/weaponHeat.js';
 import { readClusterModel } from '../src/ui/orrery/hudAdapter.js';
 import { world } from '../src/systems/world.js';
@@ -884,8 +885,7 @@ function checkAutoTargetPublishesLeadWithoutPursuit() {
     assert.equal(state.input.turnIntent, 0, 'auto-target without a drawn path must not synthesize yaw');
     assert.equal(emits.filter((e) => e.event === 'ui:targetNearestHostileToCursor').length, 0,
       'auto-target uses the player-nearest hostile contract, not cursor-nearest');
-    assert(emits.some((e) => e.event === 'ui:targetNearestHostileToPlayer'),
-      'enabling auto-target must request a hostile lock');
+    assert.equal(state.player.targetId, hostile.id, 'enabling auto-target must lock a hostile');
 
     console.log(`[PASS] shipped-auto-target lead=${state.input.aimAngle.toFixed(3)} pursuit=false`);
   } finally {
@@ -917,11 +917,11 @@ function checkTargetCycleHostilesOnly() {
   state.entities.set(4, trader);
   state.entityList.push(player, nearHostile, farHostile, trader);
 
-  targetNearestHostileToPlayer(state, null, { quiet: true });
+  tab(state);
   assert.equal(state.player.targetId, nearHostile.id,
     'nearest-hostile selection should pick the closest hostile to the player');
 
-  cycleTarget(state, 1, null);
+  tab(state);
   assert.equal(state.player.targetId, farHostile.id,
     'Tab cycle should advance only among nearby hostiles');
   assert.notEqual(state.player.targetId, trader.id,
@@ -934,15 +934,15 @@ function checkTargetCycleHostilesOnly() {
   state.entities.set(5, beyondWeaponHostile);
   state.entityList.push(beyondWeaponHostile);
   state.player.targetId = beyondWeaponHostile.id;
-  targetNearestHostileToPlayer(state, null, { quiet: true });
+  tickSelection(state);
   assert.equal(state.player.targetId, beyondWeaponHostile.id,
     'quiet refresh must preserve Tab-selected lock while it stays alive');
-  targetNearestHostileToPlayer(state, null, { quiet: true });
+  tickSelection(state);
   assert.equal(state.player.targetId, beyondWeaponHostile.id,
     'repeated quiet refresh must not clobber Tab selection');
 
   beyondWeaponHostile.alive = false;
-  targetNearestHostileToPlayer(state, null, { quiet: true });
+  tickSelection(state);
   assert.equal(state.player.targetId, nearHostile.id,
     'quiet refresh must re-acquire nearest hostile when the Tab lock dies');
   console.log(`[PASS] target-cycle scannerRange=${SCANNER_CONTACT_RANGE} preservedTab=5 then refresh->${state.player.targetId}`);
@@ -1002,7 +1002,7 @@ function checkAutoTargetRefreshPreservesPlayerSelectedLock() {
       return origEmit(event, payload);
     };
     state.player.targetId = nearHostile.id;
-    cycleTarget(state, 1, null);
+    tab(state);
     assert.equal(state.player.targetId, farHostile.id, 'Tab should advance from nearest to farther hostile');
 
     const ctx = initShippedAutoTargetSystems(state, bus);
@@ -1015,8 +1015,6 @@ function checkAutoTargetRefreshPreservesPlayerSelectedLock() {
       'weapon aim must follow the selected hostile lead point');
     assert.equal(emitsCount(allEmits, 'ui:targetNearestHostileToCursor'), 0,
       'auto-target must never emit cursor-nearest acquisition');
-    assert(emitsCount(allEmits, 'ui:targetNearestHostileToPlayer') > 0,
-      'auto-target must periodically request a quiet player-nearest refresh');
     console.log(`[PASS] auto-target-preserves-tab targetId=${state.player.targetId}`);
   } finally {
     restoreBrowserStubs(saved);

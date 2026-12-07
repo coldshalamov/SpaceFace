@@ -4035,7 +4035,7 @@ export function createSimLaneRuntime({
   }
 
   function captureCursorAim() {
-    if (state.mode !== 'flight' || recoveryAimUnavailable()) return null;
+    if (state.mode !== 'flight' || state.render?.contextRecovery?.simPaused === true) return null;
     const hit = raycastCursor();
     return hit && Number.isFinite(hit.x) && Number.isFinite(hit.z)
       ? { x: hit.x, z: hit.z, active: true, screenX: cursorScreen.x, screenY: cursorScreen.y }

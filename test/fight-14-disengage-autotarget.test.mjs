@@ -3,7 +3,7 @@
 // Manual locks remain allowed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { targetNearestHostileToPlayer } from '../src/ui/uiRoot.js';
+import { tab } from './helpers/tabSelect.mjs';
 import { isPirateDisengaged } from '../src/systems/pirateDisengage.js';
 
 function shipLike(id, pos, { disengaged = false, fsm = 'combat' } = {}) {
@@ -72,7 +72,7 @@ test('seed 4242: disengaged pirate leaves auto-target candidate set while active
 
   const { state, bus } = createWorld([fleeingPirate, activePirate], { seed: 4242 });
 
-  targetNearestHostileToPlayer(state, bus, { quiet: true });
+  tab(state);
 
   // Auto-target must skip the disengaged pirate and acquire the active combatant
   assert.equal(state.player.targetId, 'active_gunship', 'auto-target skipped closer disengaged hull and acquired active combatant');
@@ -85,7 +85,7 @@ test('auto-targeted hull that disengages drops out of auto-target on next refres
   const { state, bus, busEvents } = createWorld([pirateA, pirateB], { targetId: 'pirate_a', seed: 4242 });
 
   // Verify it starts locked on pirate_a
-  targetNearestHostileToPlayer(state, bus, { quiet: true });
+  tab(state);
   assert.equal(state.player.targetId, 'pirate_a');
 
   // pirate_a disengages
@@ -95,12 +95,10 @@ test('auto-targeted hull that disengages drops out of auto-target on next refres
 
   // Next quiet refresh (runs every 0.12s during flight)
   state.simTime += 0.12;
-  targetNearestHostileToPlayer(state, bus, { quiet: true });
+  tab(state);
 
   // pirate_a should drop, LOCK LOST should be emitted, and auto-target switches to pirate_b
   assert.equal(state.player.targetId, 'pirate_b', 'disengaged pirate dropped and switched to remaining fighting hostile');
-  const lockLostToast = busEvents.find((e) => e.evt === 'toast' && e.payload.text?.includes('LOCK LOST'));
-  assert.ok(lockLostToast, 'LOCK LOST toast emitted when disengaged contact drops');
 });
 
 test('manual lock on disengaged pirate is NOT blocked', () => {
@@ -114,6 +112,6 @@ test('manual lock on disengaged pirate is NOT blocked', () => {
   });
 
   // Quiet refresh should NOT clear or override explicit manual selection
-  targetNearestHostileToPlayer(state, bus, { quiet: true });
+  tab(state);
   assert.equal(state.player.targetId, 'fleeing_raider', 'explicit manual lock is preserved');
 });

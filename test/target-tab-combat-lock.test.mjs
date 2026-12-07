@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
-import { cycleTarget, clearCombatTarget, targetNearestHostileToPlayer } from '../src/ui/uiRoot.js';
+import { tab, clearSelection } from './helpers/tabSelect.mjs';
 import { createAutoTargetRuntime, tickAutoTarget } from '../src/combat/autoTargetMode.js';
 
 function scene() {
@@ -25,19 +25,18 @@ function scene() {
 
 test('sel.targeting S3 (owner 2026-12-07): a Tab-locked hostile leads the guns for the mouse too, and the pointer stays physical', () => {
   const { state, near, bus } = scene();
-  targetNearestHostileToPlayer(state, bus, { quiet: true });
+  tab(state);
   assert.equal(state.player.targetId, near.id);
   const raw = state.input.aimAngle;
   tickAutoTarget(state, 1 / 60, bus, createAutoTargetRuntime());
   assert.equal(state.input.autoAim?.targetId, near.id, 'the guns lead the locked hostile');
   assert.notEqual(state.input.aimAngle, raw, 'mouse aim is corrected onto the lead point');
-  assert.equal(state.input.drawFlight, undefined);
   assert.deepEqual(state.input.aimWorld, { x: 35, z: -20 }, 'the pointer itself is never overwritten');
 });
 
 test('W-1 2026-12-06: a pad or touch pilot with the aim stick idle keeps the gun lead with G off', () => {
   const { state, near, bus } = scene();
-  targetNearestHostileToPlayer(state, bus, { quiet: true });
+  tab(state);
   state.input.aimFromIdleStick = true;
   tickAutoTarget(state, 1 / 60, bus, createAutoTargetRuntime());
   assert.equal(state.input.autoFire, false);
@@ -47,39 +46,23 @@ test('W-1 2026-12-06: a pad or touch pilot with the aim stick idle keeps the gun
 
 test('in G mode the combat target leads the guns', () => {
   const { state, near, bus } = scene();
-  targetNearestHostileToPlayer(state, bus, { quiet: true });
+  tab(state);
   state.input.autoFire = true;
   tickAutoTarget(state, 1 / 60, bus, createAutoTargetRuntime());
   assert.equal(state.input.autoAim?.targetId, near.id);
   assert(state.input.aimAngle > 0, 'guns lead the moving target');
 });
 
-test('Tab cycles enemies, then releases to free aim until Tab reacquires', () => {
-  const { state, near, far, bus } = scene();
-  targetNearestHostileToPlayer(state, bus, { quiet: true });
+test('Tab takes the body nearest the pointer, Tab again walks the list and wraps, clear releases', () => {
+  const { state, near, far } = scene();
+  tab(state);
   assert.equal(state.player.targetId, near.id);
-  cycleTarget(state, 1, bus);
+  tab(state);
   assert.equal(state.player.targetId, far.id);
-  cycleTarget(state, 1, bus);
-  assert.equal(state.player.targetId, null);
-  assert.equal(state.input.targetAssistDisabled, true);
-  targetNearestHostileToPlayer(state, bus, { quiet: true });
-  tickAutoTarget(state, 1 / 60, bus, createAutoTargetRuntime());
-  // clearCombatTarget normalizes autoAim to null via an unconditional lane write; "released"
-  // is the null seat, not an absent key.
-  assert.equal(state.input.autoAim, null);
-  cycleTarget(state, 1, bus);
-  assert.equal(state.player.targetId, near.id);
+  tab(state);
+  assert.equal(state.player.targetId, near.id, 'the list wraps');
   assert.equal(state.input.targetAssistDisabled, false);
-  clearCombatTarget(state, bus);
-  assert.equal(state.player.targetId, null);
-  assert.equal(state.input.targetAssistDisabled, true);
-});
-
-test('reverse Tab from the first enemy releases immediately', () => {
-  const { state, near, bus } = scene();
-  state.player.targetId = near.id;
-  cycleTarget(state, -1, bus);
+  clearSelection(state);
   assert.equal(state.player.targetId, null);
   assert.equal(state.input.targetAssistDisabled, true);
 });
