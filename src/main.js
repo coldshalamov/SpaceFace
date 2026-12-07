@@ -15,7 +15,7 @@ import { configureRacingCorridorSession } from './world/racingCorridor.js';
 import { SWARM_RULESET } from './data/swarmRuleset.js';
 import { createPresentationRuntimeCloser } from './core/presentationRunner.js';
 import { canonicalStringify } from './core/simSnapshot.js';
-import { installLiveClipDirector } from './ui/clipCaptureRuntime.js';
+import { installLiveClipDirector, uninstallLiveClipDirector } from './ui/clipCaptureRuntime.js';
 
 import { listUserMods, hasUserContent, userContentDirLabel } from './data/userContent.js';
 import { createTelemetry } from './systems/telemetry.js';
@@ -185,12 +185,46 @@ async function boot(handoff = null) {
           });
       },
     });
-    // PQ-160.01: rated moments mark clip windows on the live bus so Pause → Clips lists them.
-    // Production entity:killed has no tick; stamp sim tick + world seed onto the receipt.
-    installLiveClipDirector(bus, {
+    // The flight-clip recorder exists only while the player has turned capture on
+    // (Settings → Capture). While it is off there is no clip director, no captureStream, no
+    // MediaRecorder and no per-frame present hook: the recorder's encoder killed the renderer
+    // on machines without a power-efficient encode path, so it is never carried for free.
+    const clipDirectorOptions = {
       stateOf: () => state,
       seedOf: () => state && state.meta && state.meta.seed,
       tickOf: () => state && state.tick,
+    };
+    let clipCaptureInstalled = false;
+    let clipDeferRaf = null;
+    const installClipCapture = () => {
+      if (clipCaptureInstalled) return;
+      installLiveClipDirector(bus, clipDirectorOptions);
+      clipCaptureInstalled = true;
+    };
+    // Turning the toggle on inside a flight waits for the flight to end: the recorder's first
+    // tape is the next whole flight, never a mid-combat mid-flight join.
+    const armClipDeferral = () => {
+      if (clipDeferRaf != null || typeof requestAnimationFrame !== 'function') return;
+      const watch = () => {
+        clipDeferRaf = null;
+        if (clipCaptureInstalled || state?.settings?.capture?.recordFlightClips !== true) return;
+        if (state?.mode === 'flight') { clipDeferRaf = requestAnimationFrame(watch); return; }
+        installClipCapture();
+      };
+      clipDeferRaf = requestAnimationFrame(watch);
+    };
+    const syncClipCapture = () => {
+      if (state?.settings?.capture?.recordFlightClips === true) {
+        if (state?.mode === 'flight') armClipDeferral();
+        else installClipCapture();
+      } else if (clipCaptureInstalled) {
+        uninstallLiveClipDirector();
+        clipCaptureInstalled = false;
+      }
+    };
+    syncClipCapture();
+    bus.on('settings:changed', (payload) => {
+      if (payload?.section === 'capture' && payload?.key === 'recordFlightClips') syncClipCapture();
     });
     // Mirrors pushAlive()'s mesh test in presentationSources.js: entities the
     // rebuild collect can never republish must never journal — a spawn

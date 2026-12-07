@@ -26,7 +26,7 @@ export const RACING_RIG_RANGES = Object.freeze({
 export const PROFILE_ROOT_KEYS = Object.freeze(['uiScale', 'locale', 'showDamageNumbers', 'glassPreset']);
 
 /** Whole sections the profile carries verbatim (each is normalised as a section by the sanitizer). */
-export const PROFILE_WHOLE_SECTIONS = Object.freeze(['audio', 'video', 'controls', 'accessibility']);
+export const PROFILE_WHOLE_SECTIONS = Object.freeze(['audio', 'video', 'controls', 'accessibility', 'capture']);
 
 export function normalizeGlassPreset(value) {
   return GLASS_PRESET_IDS.includes(value) ? value : 'clean';
