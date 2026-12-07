@@ -101,8 +101,20 @@ export function classifySelectionSubject(entity, hostile, focus = false) {
 
 /** Object circles are smaller than a hostile's: one graduated ring at about 0.8x. */
 export const SIGIL_OBJECT_SCALE = 0.8;
-/** How far the upper rune layer floats above the deck layer, in world units (the parallax). */
-export const SIGIL_UPPER_LIFT = 2.4;
+/** How far the upper rune layer floats above the deck layer, in world units: a share of the circle's
+ * radius, clamped, so the parallax reads from the chase camera at every size. */
+export const SIGIL_UPPER_LIFT_RADII = 0.17;
+export const SIGIL_UPPER_LIFT_MIN = 3;
+export const SIGIL_UPPER_LIFT_MAX = 15;
+/** The hostile circle's outer ring breathes on this period (seconds). */
+export const SIGIL_BREATH_SECONDS = 1.2;
+/** Ember motes rising from the hostile ring (one Points draw, no per-frame allocation). */
+export const SIGIL_EMBERS = 40;
+export const SIGIL_POST_HEIGHT_RADII = 0.42;
+export const SIGIL_POST_HEIGHT_MIN = 7;
+export const SIGIL_POST_HEIGHT_MAX = 30;
+/** Object circles are the same marker at low intensity. */
+export const SIGIL_OBJECT_ALPHA = 0.3;
 
 /**
  * The subject rule is INF-045's, unchanged: the live SELECTION wins, and the engaged gun target
@@ -149,6 +161,7 @@ void main() {
 // `uPhase` carries every angle pre-multiplied by motion, so reduced motion is one uniform at zero.
 const SIGIL_FRAG = /* glsl */`
 precision highp float;
+const float SIGIL_OBJECT_ALPHA_GLSL = ${SIGIL_OBJECT_ALPHA.toFixed(2)};
 varying vec2 vP;
 
 uniform vec3  uPrimary;
@@ -163,6 +176,7 @@ uniform float uFlash;
 uniform float uHull;
 uniform float uGain;
 uniform float uLayer;   // 0 deck, 1 upper
+uniform float uBreath;  // 0..1, the outer ring's slow pulse
 
 const float TAU = 6.28318530718;
 const float PI = 3.14159265359;
@@ -181,6 +195,21 @@ float polyOutline(vec2 p, float n, float R) {
   float ap = R * cos(seg * 0.5);
   float half_ = R * sin(seg * 0.5);
   return length(vec2(q.x - ap, max(abs(q.y) - half_, 0.0)));
+}
+
+// Distance to a {n/2} star polygon of circumradius R (n straight chords).
+float starOutline(vec2 p, float n, float R) {
+  float d = 1e9;
+  for (int i = 0; i < 7; i++) {
+    float a0 = float(i) * TAU / n + PI * 0.5;
+    float a1 = float(i + 2) * TAU / n + PI * 0.5;
+    vec2 A = vec2(cos(a0), sin(a0)) * R;
+    vec2 B = vec2(cos(a1), sin(a1)) * R;
+    vec2 ab = B - A;
+    float t = clamp(dot(p - A, ab) / dot(ab, ab), 0.0, 1.0);
+    d = min(d, length(p - A - ab * t));
+  }
+  return d;
 }
 
 void main() {
@@ -205,9 +234,13 @@ void main() {
   if (uLayer < 0.5) {
     // pool + crisp rim
     float pool = (0.05 + 0.10 * smoothstep(0.45, 0.97, r)) * (1.0 - smoothstep(0.965, 0.985, r));
-    L += uPrimary * pool;
-    L += uPrimary * stroke(abs(r - 0.965), 0.011) * 1.15;
+    L += uPrimary * pool * (object ? 0.6 : 1.0);
+    float breathe = hostile ? 0.78 + 0.5 * uBreath : 1.0;
+    L += uPrimary * stroke(abs(r - 0.965), 0.011 + (hostile ? 0.004 * uBreath : 0.0)) * 1.15 * breathe;
+    if (hostile) L += uPrimary * stroke(abs(r - 0.965), 0.05) * 0.16 * uBreath;
     if (object) {
+      // faint heptagram, slow: the same marker, gray
+      L += uPrimary * stroke(starOutline(rot(vP, -ph * 0.12), 7.0, 0.80), 0.006) * SIGIL_OBJECT_ALPHA_GLSL;
       // one graduated ring, slow
       L += uSecondary * stroke(abs(r - 0.86), 0.010) * 0.95;
       float t = fract((ang + ph * 0.18) / TAU * 48.0);
@@ -241,10 +274,9 @@ void main() {
       }
     }
   } else {
-    if (object) discard;
-    // rune ring, counter-rotating, with an inner triangle
+    // rune ring, counter-rotating, with an inner triangle (an object wears it at low intensity, slower)
     float cells = 20.0;
-    float a = (ang - ph * 0.8) / TAU * cells;
+    float a = (ang - ph * (object ? 0.3 : 0.8)) / TAU * cells;
     float idx = floor(a);
     float u = fract(a);
     float v = (r - 0.585) / 0.155;
@@ -259,9 +291,12 @@ void main() {
       runes = max(max(bar0, bar1), dotg * step(0.5, hash(idx + 7.0)));
       runes *= step(0.15, hash(idx + 8.0)); // a few empty cells so it reads as script, not a gear
     }
-    L += uSecondary * runes * 1.35;
-    L += uPrimary * (stroke(abs(r - 0.585), 0.005) + stroke(abs(r - 0.74), 0.005)) * 0.8;
-    if (hostile) {
+    float lowK = object ? SIGIL_OBJECT_ALPHA_GLSL : 1.0;
+    L += uSecondary * runes * 1.35 * lowK;
+    L += uPrimary * (stroke(abs(r - 0.585), 0.005) + stroke(abs(r - 0.74), 0.005)) * 0.8 * lowK;
+    if (object) {
+      // no inner figure
+    } else if (hostile) {
       vec2 q = rot(vP, ph * 1.1);
       L += uPrimary * stroke(polyOutline(q, 3.0, 0.40), 0.007) * 0.95;
     } else {
@@ -281,9 +316,12 @@ void main() {
 `;
 
 const POST_VERT = /* glsl */`
+attribute float aU;
 varying float vH;
+varying float vU;
 void main() {
   vH = position.y;
+  vU = aU;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
@@ -291,6 +329,7 @@ void main() {
 const POST_FRAG = /* glsl */`
 precision highp float;
 varying float vH;
+varying float vU;
 uniform vec3 uPrimary;
 uniform vec3 uSecondary;
 uniform float uAge;
@@ -300,9 +339,53 @@ uniform float uGain;
 void main() {
   float e = uInstant > 0.5 ? 1.0 : clamp((uAge - 0.12) / 0.26, 0.0, 1.0);
   float h = clamp(vH, 0.0, 1.0);
-  float a = pow(1.0 - h, 1.6) * e * uRetract;
-  vec3 c = mix(uPrimary, uSecondary, pow(1.0 - h, 3.0));
-  gl_FragColor = vec4(c * a * 1.6 * uGain, 1.0);
+  // A hot thin core and a wide soft additive column around it, both fading to nothing at the tip.
+  float across = 1.0 - abs(vU);
+  float core = pow(across, 6.0);
+  float column = pow(across, 1.3) * 0.62;
+  float a = pow(1.0 - h, 1.5) * e * uRetract * (core + column);
+  vec3 c = mix(uPrimary, uSecondary, pow(1.0 - h, 3.0) * (0.35 + core));
+  gl_FragColor = vec4(c * a * 1.7 * uGain, 1.0);
+}
+`;
+
+// Ember motes: a few dozen points rise from the hostile ring and fade. Positions are computed in the
+// vertex shader from a per-mote seed and the circle's clock, so the draw has no per-frame CPU work.
+const EMBER_VERT = /* glsl */`
+attribute vec4 aSeed; // angle, rise rate, phase, size px
+uniform float uTime;
+uniform float uHeight;
+uniform float uDpr;
+uniform float uAge;
+uniform float uInstant;
+uniform float uRetract;
+varying float vA;
+varying float vC;
+void main() {
+  float life = fract(uTime * aSeed.y + aSeed.z);
+  float ang = aSeed.x + life * 0.5 * (aSeed.z > 0.5 ? 1.0 : -1.0);
+  float r = 0.955 + 0.03 * sin(life * 5.0 + aSeed.x * 3.0);
+  vec3 p = vec3(cos(ang) * r, life * uHeight, sin(ang) * r);
+  float e = uInstant > 0.5 ? 1.0 : clamp((uAge - 0.2) / 0.3, 0.0, 1.0);
+  vA = sin(3.14159265 * life) * (1.0 - life * 0.6) * e * uRetract;
+  vC = 1.0 - life;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  gl_PointSize = aSeed.w * uDpr * (1.0 - 0.55 * life);
+}
+`;
+const EMBER_FRAG = /* glsl */`
+precision highp float;
+uniform vec3 uPrimary;
+uniform vec3 uSecondary;
+uniform float uGain;
+varying float vA;
+varying float vC;
+void main() {
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  if (d > 1.0 || vA <= 0.003) discard;
+  float g = exp(-d * d * 3.0);
+  vec3 c = mix(uPrimary, uSecondary, vC * vC) * g + vec3(1.0, 0.9, 0.8) * exp(-d * d * 16.0) * 0.5 * vC;
+  gl_FragColor = vec4(c * vA * 2.2 * uGain, 1.0);
 }
 `;
 
@@ -322,6 +405,7 @@ export class SelectionSigil {
         uInstant: { value: 0 },
         uRetract: { value: 1 },
         uFlash: { value: 1 },
+        uBreath: { value: 0.5 },
         uHull: { value: 1 / SIGIL_RADIUS_SCALE },
         // The selected body is the combat subject. Keep the instrument below the
         // radiance of a weapon contact so chips, shield hits and attached tools
@@ -352,7 +436,7 @@ export class SelectionSigil {
     upperMaterial.forceSinglePass = true;
     const upper = new THREE.Mesh(geometry, upperMaterial);
     upper.name = 'sf-selection-sigil-upper';
-    upper.position.y = SIGIL_UPPER_LIFT;
+    upper.position.y = SIGIL_UPPER_LIFT_MIN;
     upper.frustumCulled = false;
     upper.renderOrder = SELECTION_SIGIL_RENDER_ORDER + 1;
     mesh.add(upper);
@@ -361,7 +445,8 @@ export class SelectionSigil {
     {
       const pos = [];
       const idx = [];
-      const w = 0.02;
+      const us = [];
+      const w = 0.075;
       for (let i = 0; i < 6; i++) {
         const a = i * Math.PI / 3 + Math.PI / 2;
         const cx = Math.cos(a) * 0.80; const cz = Math.sin(a) * 0.80;
@@ -369,10 +454,12 @@ export class SelectionSigil {
           const dx = k === 0 ? w : 0; const dz = k === 0 ? 0 : w;
           const base = pos.length / 3;
           pos.push(cx - dx, 0, cz - dz, cx + dx, 0, cz + dz, cx + dx, 1, cz + dz, cx - dx, 1, cz - dz);
+          us.push(-1, 1, 1, -1);
           idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
         }
       }
       postGeometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      postGeometry.setAttribute('aU', new THREE.Float32BufferAttribute(us, 1));
       postGeometry.setIndex(idx);
     }
     const postMaterial = new THREE.ShaderMaterial({
@@ -393,6 +480,38 @@ export class SelectionSigil {
     posts.renderOrder = SELECTION_SIGIL_RENDER_ORDER + 2;
     posts.visible = false;
     mesh.add(posts);
+    // Ember motes (hostile only), one extra draw.
+    const seeds = new Float32Array(SIGIL_EMBERS * 4);
+    for (let i = 0; i < SIGIL_EMBERS; i++) {
+      const f = (n) => { const x = Math.sin((i + 1) * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
+      seeds[i * 4] = f(1) * Math.PI * 2;
+      seeds[i * 4 + 1] = 0.16 + f(2) * 0.22;
+      seeds[i * 4 + 2] = f(3);
+      seeds[i * 4 + 3] = 4.5 + f(4) * 4;
+    }
+    const emberGeometry = new THREE.BufferGeometry();
+    emberGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SIGIL_EMBERS * 3), 3));
+    emberGeometry.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4));
+    emberGeometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+    const emberMaterial = new THREE.ShaderMaterial({
+      name: 'sf-selection-sigil-embers',
+      uniforms: {
+        uPrimary: material.uniforms.uPrimary, uSecondary: material.uniforms.uSecondary,
+        uAge: material.uniforms.uAge, uInstant: material.uniforms.uInstant,
+        uRetract: material.uniforms.uRetract, uGain: material.uniforms.uGain,
+        uTime: { value: 0 }, uHeight: { value: 10 }, uDpr: { value: 1 },
+      },
+      vertexShader: EMBER_VERT, fragmentShader: EMBER_FRAG,
+      transparent: true, depthWrite: false, depthTest: true,
+      blending: THREE.AdditiveBlending, toneMapped: false,
+    });
+    const embers = new THREE.Points(emberGeometry, emberMaterial);
+    embers.name = 'sf-selection-sigil-embers';
+    embers.frustumCulled = false;
+    embers.renderOrder = SELECTION_SIGIL_RENDER_ORDER + 3;
+    embers.visible = false;
+    mesh.add(embers);
+    this._embers = embers;
     this._posts = posts;
     this._upper = upper;
     mesh.name = 'sf-selection-sigil';
@@ -547,9 +666,26 @@ export class SelectionSigil {
     const posts = this._posts;
     if (!posts) return;
     posts.visible = show;
+    const height = Math.min(SIGIL_POST_HEIGHT_MAX, Math.max(SIGIL_POST_HEIGHT_MIN, radius * SIGIL_POST_HEIGHT_RADII));
+    // The upper layer floats a share of the radius above the deck: parallax from the chase camera.
+    if (this._upper) {
+      this._upper.position.y = show
+        ? Math.min(SIGIL_UPPER_LIFT_MAX, Math.max(SIGIL_UPPER_LIFT_MIN, radius * SIGIL_UPPER_LIFT_RADII))
+        : SIGIL_UPPER_LIFT_MIN * 0.5;
+    }
+    // The outer ring breathes (reduced motion holds it at half).
+    this._u.uBreath.value = this._motionReduce ? 0.5 : 0.5 + 0.5 * Math.sin(this._clock * Math.PI * 2 / SIGIL_BREATH_SECONDS);
+    const embers = this._embers;
+    if (embers) {
+      embers.visible = show && !this._motionReduce;
+      const eu = embers.material.uniforms;
+      eu.uTime.value = this._clock;
+      eu.uHeight.value = height * 1.1;
+      eu.uDpr.value = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+    }
     // The hexagon turns with the deck layer (shader: -phase * 0.5); a Y rotation of +a is a plane rotation of -a.
     posts.rotation.y = this._u.uPhase.value * 0.5;
-    posts.scale.y = Math.min(10, Math.max(2.4, radius * 0.14));
+    posts.scale.y = height;
   }
 
   /**
@@ -616,6 +752,7 @@ export class SelectionSigil {
       if (this.mesh.material) this.mesh.material.dispose();
       if (this._upper && this._upper.material) this._upper.material.dispose();
       if (this._posts) { this._posts.geometry.dispose(); this._posts.material.dispose(); }
+      if (this._embers) { this._embers.geometry.dispose(); this._embers.material.dispose(); }
       this.mesh = null;
     }
     this._u = null;
