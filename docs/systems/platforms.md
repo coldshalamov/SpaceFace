@@ -1,0 +1,190 @@
+# Platforms
+
+The shells the game runs in (browser, Electron desktop, phone), the four launchers, the player
+bundle, GPU switches in Electron, and the three input families (keyboard and mouse, gamepad, touch).
+Swarm and Adventure run the same game in every shell. A shell never changes gameplay.
+
+## 1. What the player meets
+
+On a desktop the player double-clicks **Play SpaceFace**. An Electron window opens full screen
+(or in the mode it was closed in), with a dark background colour so no white frame shows, and
+no menu bar. A second launch focuses the running game. Quitting from the pause menu or closing the
+window waits for the game to finish saving first.
+
+The browser launcher serves the same game on the same address, so saves are shared between the
+browser and the desktop app.
+
+On a gamepad the player flies with twin sticks: left stick moves, right stick aims, RT fires, LT is
+the Line, RB boosts, LB toggles the Plow, A/B/X/Y are Pull/Shove/Pin/Bomb. Prompts print the
+connected pad's face-button letters or PlayStation shapes. Rumble follows impacts, Line tension and
+verbs. Unplugging a pad pauses the flight and shows "Controller disconnected — keyboard and mouse are live."
+
+On a phone, held sideways, the game shows a touch deck: a floating left stick, a right-thumb gun
+zone, the Line button, five power buttons on an arc, and a Boost key. Held upright, a card says
+"Turn your phone sideways to fly". The deck appears on its own on a touch device and the first
+touch on any other device can turn it on.
+
+## 2. How it works
+
+**Launchers.** `scripts/launch.mjs` is the one launcher behind the four `.bat` files
+(`Play SpaceFace.bat`, `Play SpaceFace in Browser.bat`, `SpaceFace Dev.bat`,
+`SpaceFace Dev in Browser.bat`). Flags: `--build=player|dev`, `--shell=desktop|browser`, `--smoke`,
+`--web-root=<dir>`, `--no-build`, `--port`, `--no-open`. It shares `scripts/lib/gameServer.cjs`
+(static server and headers), `scripts/lib/electronLaunchProtocol.cjs` (launch receipts) and
+`scripts/lib/playerSaveStore.cjs` (the shared save store) with the checks, so the routes cannot drift.
+The player build rebuilds `build/web` when the stamp in `build/player-build-stamp.json` no longer
+matches the source; a desktop release named in `build/player-release.json` wins over that.
+
+**Player bundle.** `scripts/build-bundle.mjs` runs esbuild over `src/ui/bootEntry.js` (plus the
+loading art, workers and every screen as dynamic imports) into `build/web.__building`, validates it,
+then swaps it into `build/web`. ESM, code-split, minified, no source maps, targets
+`RETAIL_BROWSER_TARGETS` (Safari included). Dev-only flags are replaced by the stubs in
+`scripts/lib/playerDevModeStub.mjs`. `npm run dist` builds the bundle, then runs electron-builder
+(NSIS installer, GitHub publish feed, `build.electronFuses` in `package.json`).
+
+**Electron shell** (`electron/`). `main.cjs` owns the window, the loopback game server (fixed port
+41788 for players, 8123 for the dev browser), and GPU and V8 switches. `preload.cjs` exposes only
+`spacefaceShell` (quit, prepare-quit handler, clips, hitch reports, window mode, build info, Steam and
+Workshop status), `spacefaceQuit` and `spacefaceLifecycle`; the window runs with `contextIsolation`, `sandbox` and no
+Node integration. `windowState.cjs` persists bounds and mode in `window-state.json` under userData
+and validates them against current displays. `autoUpdate.cjs` (`configureAutoUpdate`) turns on
+electron-updater only for a packaged build, downloads in the background, and installs on quit.
+`steamworks.cjs` and `workshopMods.cjs` are optional Steam adapters that return
+`{ available: false }` when the binding is absent. `releaseIdentity.cjs` supplies the build id that
+crash reports carry. `shipPreview.cjs`, `npuLab.cjs` and `npuRecord.cjs` are dev tool shells, not the game.
+
+**Crash and hang recovery** (in `main.cjs`). A renderer that dies is reloaded once automatically;
+a second death inside `RENDERER_AUTO_RELOAD_WINDOW_MS` opens a Reload/Quit box. A renderer that stops
+answering gets a Wait/Reload box after `UNRESPONSIVE_GRACE_MS`. Crash reports are written to the
+crash-dump folder. F11 and Alt+Enter toggle full screen; the window's menu is removed.
+
+**GPU choice.** `decideSafeGraphics` reads `--safe-graphics` and any renderer or GPU-process fault
+report from the last ten minutes. `applyGpuHintSwitches` then adds `enable-gpu-rasterization`
+always, and `enable-zero-copy` and `force_high_performance_gpu` unless the launch is safe. On Windows
+ANGLE is pinned to Direct3D 11 (`SPACEFACE_ANGLE_BACKEND` overrides; `default` leaves it alone).
+Isolated evidence launches on Windows use software WebGL unless `SPACEFACE_EVIDENCE_HARDWARE_GPU=1`.
+
+**Cross-origin isolation.** `gameServer.cjs` sends COOP `same-origin` and COEP `require-corp`
+(require-corp because WebKit honours only that). `vercel.json` sends the same two headers for the
+public web build. Isolation unlocks SharedArrayBuffer and the sim worker transport.
+
+**Phone.** `src/systems/touch.js` `createTouch` wraps `src/systems/legacyTouch.js` with
+`enhanceMobileTouch` (`src/systems/mobile/bridge.js`). `shouldEnable` (`mobile/model.js`) turns the
+deck on for a coarse pointer with touch points and a short side of at least 280 px, unless
+`config.enabled` is set. The bridge sets `data-sf-mobile` on the document, emits `touch:enabled` and
+`touch:disabled`, and feeds intents into the existing input instance (no fake key events, no
+physics writes). `MobileGestures` and `shapeStick` (`mobile/model.js`) own gesture intent;
+`mountMobileView` (`mobile/view.js`) owns the DOM deck, the portrait card and `data-sf-phone`
+(short side 600 px or less); `mobile/wheel.js` is the overflow wheel; `mobile/catalog.js` lists
+the powers. `src/ui/phoneLayout.js` `isPhoneLayout` lets screens pick a phone composition.
+`src/ui/orrery/mobileScreenLayouts.js` holds the phone layouts for menus. `mobileVibrationPattern`
+turns a rumble pulse into `navigator.vibrate` durations, scaled by the haptics setting.
+`src/render/renderCapabilityProfile.js` `isMobileRenderContext` marks mobile browsers for
+first-picture and residency rules. Phone vibration reuses `HAPTIC_VERB_PULSES` on latch, cut, snare,
+dash, hit and kill events.
+
+**Gamepad.** `src/systems/gamepad.js` `createGamepad` samples the pad; `GAMEPAD_DEFAULT_BINDINGS`
+is the default map and `resolveGamepadBindings` overlays player remaps from
+`settings.controls.gamepad.bindings`. Aim assist lives in `src/combat/aimAssist.js`
+(`AIM_ASSIST_PROFILES`). Curves are `shapePadAxis` and `shapePadVector`. Glyphs:
+`detectGamepadGlyphFamily` reads the pad id (`ds` or `xb`, else none), writes
+`settings.controls.gamepad.glyphSet` (`xb`, `ds` or `fh`) on first connect or when a different
+family appears (never over `fh`), and `gamepadButtonLabels` and `gamepadFaceButtonLabel` print it.
+`src/ui/input.js` keeps the last-used device order (`syncPromptDevice`) so prompts show
+keyboard, pad or touch glyphs, and re-emits `dock:range` to repaint a live prompt. `gamepad.js` emits
+`gamepad:connected` and `gamepad:disconnected` (with the toast); `input.js` pushes the pause screen
+when a pad is lost in flight and nothing else owns the screen. Rumble is `computeHapticFrame` plus the pulse tables
+(`HAPTIC_VERB_PULSES`, `HAPTIC_RELEASE_PULSES`, `HAPTIC_WEAPON_FAMILY_PULSES`), played through the
+pad's dual-rumble actuator; `settings.accessibility.haptics` is `off`, `low` or `full`.
+
+**Saves.** Browser and Electron write the same files through the loopback route
+`/__spaceface_player_store` (`playerSaveStore.cjs`, key shapes from `src/save/storageKeys.json`), so
+the two shells see one set of saves. Gamepad and touch settings live in the profile
+(`settings.controls.gamepad`, `settings.accessibility.haptics`), not in a save slot.
+
+## 3. Rules and numbers in force
+
+- Ports: `PLAYER_PORT` 41788, `DEV_PORT` 8123, `START_TIMEOUT_MS` 120000 (`launch.mjs`).
+- Window: default 1480x920, minimum 1024x640, `backgroundColor` `#05070d`, full screen on a first
+  launch; a remembered mode wins.
+- Recovery: `RENDERER_AUTO_RELOAD_WINDOW_MS` 2 min, `UNRESPONSIVE_GRACE_MS` 15 s,
+  `UNRESPONSIVE_RECHECK_MS` 30 s.
+- Safe graphics: `SAFE_GRAPHICS_FRESH_MS` 10 min; it drops zero-copy and the high-performance pin.
+- V8: young generation pinned at 128 MB per semi-space (`SPACEFACE_SEMI_SPACE_MB`); disk cache
+  1 GB; background networking, component update, domain reliability and media router off.
+- Gamepad: stick deadzone 0.12 (`DEFAULT_DEADZONE`), right-stick deadzone 0.12, outer deadzone
+  `GAMEPAD_OUTER_DEADZONE` 0.05, curve `linear` or `expo` (expo blends 0.55 cubic), sensitivity 1.
+  Aim assist magnetism and friction: pad 0.35 and 0.4, touch 0.55 and 0.4, mouse 1 and 0 (mouse
+  only with target lock on).
+- Rumble: `HAPTIC_RUMBLE_MS` 120, `HAPTIC_REF_MOMENTUM` 120 WU/s, `HAPTIC_SLAM_REF_DP` 8000,
+  `HAPTIC_PULSE_MIN_GAP_TICKS` 5 (at most about 12 pulses a second). Phone vibration gap
+  `MOBILE_VIBRATE_MIN_GAP_S` 0.08.
+- Pad defaults: fire `r2`, Line `l2`, boost `r1`, brake `l3`, Pull `accept`, Shove `cancel`,
+  Pin `action`, Bomb `alt`, Plow `l1`, map `view`, camera `r3`, pause `menu`, interact `dUp`,
+  overflow wheel `dDown`, mine `dLeft`, cargo `dRight`.
+- Touch (`TUNING`, `mobile/model.js`): deadzone 0.12, response exponent 1.35, boost enters at 1.38
+  of stick radius and exits at 1.16, flick window 210 ms. Stick radius is 19 percent of the short
+  side clamped to 54-86 px. The left thumb zone is the left 40 percent of the screen
+  (`LEFT_ZONE`). Touch buttons have a 44 px minimum size. The arc powers are
+  `ARC_POWER_IDS` (pull, shove, pin, bomb, rig).
+- Phone picture (`videoSettingsDefaults.js`, `phone`): render scale 0.7, pixel ratio cap 1, one
+  bloom level at strength 0.32, no sun shadows, low particles, `frameCap` 30, no dynamic
+  resolution. It is a fixed picture, chosen in Settings, Video, Hardware preset.
+- The default frame cap is `DEFAULT_VIDEO_FRAME_CAP`, 60.
+
+## 4. Decided, not yet built
+
+- A fresh phone profile picks the Phone picture by itself at boot (coarse pointer, short side 600 px
+  or less). `isPhoneRenderContext` exists but nothing calls it, and the default preset is `medium`.
+- A continuous haptic on the Line's tension for touch (phones pulse on events only), and an 8 percent
+  stick dead zone on touch (the code uses 12 percent).
+- Touch Line pick with a larger screen-pixel radius.
+- Rumble silent in menus, and a light pad aim slowdown on enemies, both tunable in Settings. Pad aim
+  assist exists but has no Settings row.
+- One glyph service for keyboard, pad and touch, and one gamepad sample on the main thread for UI.
+- A crashed renderer relaunches and restores the last autosave with a line "SpaceFace restarted
+  after a problem." Today the shell reloads the game address and shows no such line.
+- A frozen build snapshot for the desktop shortcut; today `--web-root` and `player-release.json`
+  carry that choice.
+- Code signing for the Windows installer. `package.json` `build.win` has no certificate, so the
+  update feed is unsigned.
+- A per-switch A/B of the GPU switches on an integrated GPU has not been recorded.
+
+Not claimed: "no Reload accelerators" and "devtools disabled". The shell only removes the menu and
+never opens devtools.
+
+## 5. Traps
+
+- Only one process can bind the 41788 port. A second Electron launch quits at once; a probe
+  that needs its own game uses an isolated-evidence launch with its own userData and port.
+- Saves are shared by address. The browser dev build on 8123 has its own origin; only the player
+  build on 41788 shares saves with the desktop app.
+- GPU switches must be appended before Electron is ready; `decideSafeGraphics` runs at module
+  load for that reason. Moving it into a ready handler silently drops the switches.
+- A GPU fault makes the next launch safe for ten minutes (no zero-copy, no high-performance pin).
+  A slow second launch after a crash is that, not a regression.
+- `isPhoneLayout` needs `data-sf-mobile` set by the touch bridge; a narrow desktop window is not a
+  phone, because enabling requires a coarse pointer.
+- The portrait card and flight deck only show while `canFly` is true; screens and modals hide the
+  deck, so a phone bug that "loses the controls" is often a screen left on the stack.
+- Gamepad curves apply to derived intents only; the published axes stay the deadzoned raw values.
+- Pad glyph family comes from the browser's pad id string; Nintendo and generic pads keep the
+  stock letters.
+- The sim worker and the main thread each sample the pad; connect and disconnect events come only
+  from the sampler that emits connection events.
+
+## 6. Where to change X
+
+- A launcher flag or the build/rebuild rule: `scripts/launch.mjs`.
+- What goes into the player bundle: `scripts/build-bundle.mjs` and `scripts/lib/retailRuntimeWorkers.mjs`.
+- Window size, full screen, menu, hotkeys, crash recovery: `electron/main.cjs` (window creation,
+  `before-input-event`, the recovery helper with `recoverFromGone`).
+- Remembered window mode: `electron/windowState.cjs`.
+- GPU switches: `decideSafeGraphics` and `applyGpuHintSwitches` in `electron/main.cjs`.
+- Isolation headers: `staticHeaders` in `scripts/lib/gameServer.cjs`, and `vercel.json`.
+- Installer, update feed, fuses: the `build` block of `package.json`, `electron/autoUpdate.cjs`.
+- Phone controls, sizes, gestures: `src/systems/mobile/` (`model.js` numbers, `view.js` DOM,
+  `mobileCssSource.js` styles); phone screen layouts in `src/ui/orrery/mobileScreenLayouts.js`.
+- Phone picture numbers: the `phone` entry in `src/core/videoSettingsDefaults.js`.
+- Pad bindings, glyphs, curves, rumble: `src/systems/gamepad.js`; prompt device order in
+  `src/ui/input.js` and `src/ui/bindings.js`; defaults in `src/core/defaultSettings.js`.
