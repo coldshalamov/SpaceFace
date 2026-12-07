@@ -158,7 +158,9 @@ ${D} .k-foot .sf-back.k-word::after { all:unset !important; content:"ESC" / "" !
 ${D} .k-foot .sf-back.k-word :is(.k-kbd, .dp-kbd, kbd) { display:none !important; }
 ${D} .k-foot .sf-back.k-word:is(:hover, :focus-visible) { color:#ffd98c !important; border-color:#ffd98c !important; outline:none !important; text-decoration:none !important; }
 ${D} .k-foot .sf-back.k-word:focus-visible::after { color:#ffd98c !important; border-color:rgb(230 202 143 / .6) !important; }
-${D} :is(button,summary,input):focus-visible, ${A} :is(button,input,summary):focus-visible { outline:1px solid rgb(255 255 255 / .78) !important; outline-offset:1px !important; }
+${D} :is(button,summary,input):focus-visible { outline:1px solid rgb(255 255 255 / .78) !important; outline-offset:1px !important; }
+/* The armory takes the station-wide ring (consoleStandard §1): 2px lamp amber, 2px off the control, so it reads against the amber Launch key too. */
+${A} :is(button,input,summary):focus-visible { outline:2px solid var(--dp-lamp, #f2b950) !important; outline-offset:2px !important; }
 ${D} .orr-prep-tab:focus-visible { outline:1px solid rgb(230 202 143 / .85) !important; outline-offset:0px !important; }
 /* The armory's three planes: catalog, object/ship, transaction. */
 ${A} { display:grid !important; grid-template-columns:minmax(320px,.9fr) minmax(0,1.55fr) !important; grid-template-rows:auto minmax(0,1fr) auto !important; gap:24px 38px !important; padding:30px 48px 22px !important; width:100% !important; height:100dvh !important; max-width:none !important; max-height:none !important; margin:0 !important; overflow:hidden !important; }

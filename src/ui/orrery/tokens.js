@@ -186,7 +186,7 @@ html.sf-reduce-motion .orr-counter__digit > span { transition:none; }
   }
   /* every finished key wears the same focus ring: 2px of the key's light, clear of its edge */
   :is(${FIN_GOLD}, ${FIN_QUIET}, .sx-tile):focus-visible {
-    outline:2px solid var(--dp-fin-focus) !important;
+    outline:2px solid var(--dp-lamp-hot, #ffd98c) !important; /* opaque: the old 60% ring measured 3.3:1 on the armory's Launch key */
     outline-offset:3px !important;
   }
   /* Tabs and list keys sit in strips that scroll and would clip a ring drawn outside them, so theirs

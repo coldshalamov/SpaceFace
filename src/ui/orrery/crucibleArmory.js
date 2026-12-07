@@ -42,9 +42,12 @@ export function createVisualArmory({ root, reading, parts, onPurchase } = {}) {
   afterPurchase.id = 'sf-armory-install-balance';
   // The words remain accessible even when the catalog is empty or no illustration is available.
   const buy = make('button', 'orr-armory-purchase', 'Install'); buy.addEventListener('click', onPurchase);
-  buy.setAttribute('aria-describedby', `${fitline.id} ${afterPurchase.id}`);
+  // The button's name is its verb only; what it acts on rides in the description. A name that
+  // changed with every focused card made Tab and Shift+Tab walk "different" Install buttons.
+  const target = make('span', 'sr-only', ''); target.id = 'sf-armory-install-target';
+  buy.setAttribute('aria-describedby', `${target.id} ${fitline.id} ${afterPurchase.id}`);
   const refusal = make('p', 'orr-armory-refusal', '');
-  parts.buy.replaceChildren(fitline, afterPurchase, buy, refusal);
+  parts.buy.replaceChildren(fitline, afterPurchase, buy, target, refusal);
   const wallet = make('div', 'orr-armory-wallet');
   const balance = make('strong', '', '');
   const amount = make('span', 'orr-wallet-amount');
@@ -169,7 +172,8 @@ export function createVisualArmory({ root, reading, parts, onPurchase } = {}) {
       buy.textContent = offer.purchased ? purchasedWord : !offer.available ? 'Unavailable' : !armed ? 'Select an item to prepare'
         : offer.startingEquipment ? 'Fit free'
           : `${offer.kind === 'hull' ? (Number.isInteger(offer._ownedIndex) ? 'Switch ship' : 'Buy & fly') : offer.kind === 'service' ? 'Purchase' : 'Install'} · ${price.toLocaleString('en-US')} ${moneyWord}`;
-      buy.setAttribute('aria-label', `${buy.textContent}: ${lines.name}`);
+      buy.setAttribute('aria-label', buy.textContent.split(' · ')[0]);
+      target.textContent = `${lines.name}${buy.textContent.includes(' · ') ? `, ${buy.textContent.split(' · ')[1]}` : ''}.`;
       refusal.textContent = offer.purchased
         ? status === 'In spares' ? '' : status === 'Purchased' ? 'Already purchased this visit.' : 'This item is part of your current build.'
         : !offer.available ? offer.unavailableReason || 'This offer cannot be fitted to the current build.'
