@@ -10501,6 +10501,8 @@ export const audio = {
 
   _applyLoopPosition(v, rt, entities, pp, now) {
     if (!v) return;
+    // A loop already in its authored release must not have its gain re-targeted by this pass.
+    if (v._stopped) return;
     const tracked = v.trackId != null;
     let e = null;
     if (tracked) {
