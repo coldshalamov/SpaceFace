@@ -31,9 +31,10 @@ const LAUNCH_STAGE = Object.freeze({ id: 'launching', progress: .05, label: 'Lau
 const NO_ART = { updateProgress() {}, start() {}, stop() {}, destroy() {} };
 // The opening armory that has not shown is skipped for the player, never failed: the run starts on
 // the current loadout. Time with no presented frame means the machine is busy and is not counted;
-// time with frames advancing and no dialog means the dialog should have appeared, and counts. An
+// time with frames advancing and no dialog means the dialog should have appeared, and counts, but only after 10 s: a normal slow mount on a weak laptop with frames still
+// flowing takes 4-6 s, and a false skip costs the armory on every launch. An
 // absolute ceiling bounds the whole wait whatever the renderer does.
-const OPENING_ARMORY_LIVE_LIMIT_MS = 4000;
+const OPENING_ARMORY_LIVE_LIMIT_MS = 10000;
 const OPENING_ARMORY_CEILING_MS = 30000;
 const AGAIN_PREROLL = Object.freeze({ frames: 2, capMs: 800 });
 const NOOP = { show() {}, hide() {}, reviewOpeningArmory: () => Promise.resolve(false), destroy() {} };
