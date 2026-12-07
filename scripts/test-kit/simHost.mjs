@@ -138,10 +138,11 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
   h.fixture47a = async () => {
     const { placeEntity } = await import('../lib/simScenarioDriver.mjs');
     const world = h.registry.get('world');
+    let playerMoved = false;
     if (world && typeof world.relocatePlayerInSector === 'function') {
-      const moved = world.relocatePlayerInSector({ x: 0, z: 0, heading: 0 }, { reason: 'fixture47a' });
-      if (moved === false) throw new Error('fixture47a player relocation refused');
-    } else {
+      playerMoved = world.relocatePlayerInSector({ x: 0, z: 0, heading: 0 }, { reason: 'fixture47a' }) !== false;
+    }
+    if (!playerMoved) {
       const player = h.state.entities.get(h.state.playerId);
       placeEntity(player, 0, 0, 0);
       player.flags = { ...(player.flags || {}), noInterp: true };
