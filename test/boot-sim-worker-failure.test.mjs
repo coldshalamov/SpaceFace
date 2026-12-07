@@ -25,3 +25,13 @@ test('the boot error pane retries a failed worker on the main lane, and New Game
   const handler = main.indexOf("bus.on('game:new'");
   assert.ok(hoisted > 0 && hoisted < handler, 'the wait flag lives outside the New Game handler, so a second press is ignored');
 });
+
+test('a dead sim worker fails to the Retry screen within a minute, and expiry routes through showBootError', () => {
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const m = main.match(/const SIM_WORKER_INIT_WINDOW_MS = ([\d_]+);/);
+  assert.ok(m, 'the window constant exists');
+  const ms = Number(m[1].replace(/_/g, ''));
+  assert.ok(ms >= 45_000 && ms <= 60_000, `window ${ms} ms must be 45-60 s (measured cold eval 5.8 s x5 = 29 s, floor 45 s)`);
+  assert.match(main, /reject\(new Error\('sim worker init timed out'\)\), SIM_WORKER_INIT_WINDOW_MS/);
+  assert.match(main, /bootMark\('sim-worker-ready', 'failed'\);\s*showBootError\(error\);/);
+});

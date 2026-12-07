@@ -1008,8 +1008,13 @@ async function bootBody(handoff = null) {
   }
 }
 
-// How long boot waits for a live-but-slow sim worker before the in-process fallback (see boot()).
-const SIM_WORKER_INIT_WINDOW_MS = 180_000;
+// How long boot waits for the sim worker's readiness before failing to the Retry screen
+// (Retry reloads the page on the main-thread lane, so it never reuses the dead worker).
+// Measured 2026-12-07 in node on the show machine: the worker's module graph
+// (src/core/wholeSimBrowserWorker.js) evaluates in 5.8 s cold and 4.9-5.2 s warm.
+// Window = max(45 s, 5 x cold 5.8 s = 29 s) = 45 s, so a dead worker fails within a minute
+// while a cold, slow start still has ~8x headroom.
+const SIM_WORKER_INIT_WINDOW_MS = 45_000;
 
 // Start a fresh game from the main menu: clear any prior world, build the new one, enter flight.
 async function startNewGame(state, helpers, bus, registry, runTransitionGuard, transitionToken, opts, {
