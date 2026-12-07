@@ -6659,41 +6659,33 @@ _stepAnimation(now) {
       const html = this._discoveryTabHtml(state);
       return selectionHtml || /data-world-site-id=/.test(html) ? html : '';
     };
+    const placeHtml = () => join(
+      this._overviewTabHtml(state, selectionHtml),
+      // With nothing selected Here stays compact; a selection brings its services, its prices
+      // (the old Trade tab) and its danger.
+      selectionHtml && avail2.services.available ? this._servicesTabHtml(state) : '',
+      // Trade lanes (the old Trade tab) join a selected station once you hold a price to rank:
+      // before the first market visit there is nothing to show, so nothing is shown.
+      selectionHtml && this._selectedTarget && this._selectedTarget.kind === 'station'
+        && state && state.economy && state.economy.marketIntel && Object.keys(state.economy.marketIntel).length
+        ? this._economyTabHtml(state) : '',
+      selectionHtml && avail2.threat.available ? this._threatTabHtml(state) : '',
+      // The old Log: a selected World Site's history; any other selection lists what you have
+      // charted around it. With nothing selected Here stays three sections.
+      selectionHtml && avail2.history.available ? this._historyTabHtml() : '',
+      chartedHtml());
     switch (this._activeTab) {
-      case 'place': return join(
-        this._overviewTabHtml(state, selectionHtml),
-        // With nothing selected Here stays compact; a selection brings its services, its prices
-        // (the old Trade tab) and its danger.
-        selectionHtml && avail2.services.available ? this._servicesTabHtml(state) : '',
-        // Trade lanes (the old Trade tab) join a selected station once you hold a price to rank:
-        // before the first market visit there is nothing to show, so nothing is shown.
-        selectionHtml && this._selectedTarget && this._selectedTarget.kind === 'station'
-          && state && state.economy && state.economy.marketIntel && Object.keys(state.economy.marketIntel).length
-          ? this._economyTabHtml(state) : '',
-        selectionHtml && avail2.threat.available ? this._threatTabHtml(state) : '',
-        // The old Log: a selected World Site's history; any other selection lists what you have
-        // charted around it. With nothing selected Here stays three sections.
-        selectionHtml && avail2.history.available ? this._historyTabHtml() : '',
-        chartedHtml());
       case 'jobs': return join(
         avail2.missions.available ? this._missionsTabHtml(state) : '',
         avail2.careers.available ? this._careersTabHtml(state) : '');
-      case 'trade': return this._economyTabHtml(state);
       case 'log': return join(
         this._discoveryTabHtml(state),
         avail2.history.available ? this._historyTabHtml()
           : `<div class="gm-ins-section"><div class="gm-ins-title">History</div><div class="gm-ins-note">${escapeMapHtml(avail2.history.reason)}</div></div>`);
       case 'travel': return this._travelTabHtml(state);
-      case 'missions': return this._missionsTabHtml(state);
-      case 'economy': return this._economyTabHtml(state);
-      case 'threat': return this._threatTabHtml(state);
-      case 'careers': return this._careersTabHtml(state);
-      case 'services': return this._servicesTabHtml(state);
-      case 'discovery': return this._discoveryTabHtml(state);
-      case 'history': return this._historyTabHtml();
-      case 'overview':
+      case 'place':
       default:
-        return this._overviewTabHtml(state, selectionHtml);
+        return placeHtml();
     }
   },
 
