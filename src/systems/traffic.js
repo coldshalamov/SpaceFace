@@ -166,8 +166,6 @@ import { roadRageOps } from './roadRage.js';
 import { tailgaterOps } from './tailgater.js';
 import { rubberneckersOps } from './rubberneckers.js';
 import { nearMissPlantOps } from './nearMissPlant.js';
-import { applausePlantOps } from './applausePlant.js';
-import { fenderBenderPlantOps } from './fenderBenderPlant.js';
 import { busDoesntMoveOps } from './plants/busDoesntMove.js'; // PL-101..PL-256: world-reacts plant family
 import { doorstopOps } from './plants/doorstop.js';
 import { ducklingsOps } from './plants/ducklings.js';
@@ -1652,6 +1650,38 @@ export function normalizeDepotServices(rows) {
   return out;
 }
 
+// Per-tick plant reactions, in claim order. Each returns true when it took the hull for this
+// tick; the first claim wins and the caller syncs the traffic record before continuing. Both
+// the authored Ceres cast and the ambient hulls run this one list.
+const TRAFFIC_PLANT_REACTIONS = Object.freeze([
+  '_reactRoadRage',          // PL-05: twice-shoved civilian shoves back, then flees
+  '_reactTailgater',         // PL-06: loaded hauler cut off pursues for 20 s, horn down
+  '_reactRubberneckers',     // PL-03: passing civilians slow to look at a wreck
+  '_reactNearMissPlant',     // PL-01: swerve, flash lamps, report on the third near miss
+  '_reactScramblePlant',     // PL-04: civilians grab spilled pods and scatter
+  // PL-101..PL-256: world-reacts plants. Each claims a hull for the tick only when its own
+  // row fires; every movement goes through the reaction lease, never a raw write.
+  '_reactBusDoesntMove',
+  '_reactDoorstop',
+  '_reactDucklings',
+  '_reactFarBerth',
+  '_reactFreightManners',
+  '_reactKnownByName',
+  '_reactMistaken',
+  '_reactOneYank',
+  '_reactOrphanWreck',
+  '_reactPerspective',
+  '_reactSweepingLine',
+  '_reactWrongWay',
+  // PL-257..PL-373: small-mercies reactions — claim a hull only when their row fires.
+  '_reactGutterRun',
+  '_reactLesson',
+  '_reactUmbrella',
+  '_reactSpareKit',
+  '_reactWake',
+  '_reactYourBerth',
+]);
+
 export const traffic = {
   ...trafficConvoyOps,
   ...trafficJobOps,
@@ -1665,8 +1695,6 @@ export const traffic = {
   ...tailgaterOps,
   ...rubberneckersOps,
   ...nearMissPlantOps,
-  ...applausePlantOps,
-  ...fenderBenderPlantOps,
   ...busDoesntMoveOps,
   ...doorstopOps,
   ...ducklingsOps,
@@ -1695,6 +1723,14 @@ export const traffic = {
   ...scramblePlantOps,
   ...anvilTrafficMethods,
   name: 'traffic',
+
+  /** Run the one ordered plant-reaction list; true means a plant claimed this hull's tick. */
+  _runTrafficPlantReactions(e, rec, stations, state, player) {
+    for (const name of TRAFFIC_PLANT_REACTIONS) {
+      if (this[name](e, rec, stations, state, player)) return true;
+    }
+    return false;
+  },
   // Every serialized field is rebuilt by a normalizer, sliced, or primitive — saveSystem need
   // not defensively clone the (large) traffic payload a second time during autosave capture.
   saveSnapshotOwned: true,
@@ -1809,7 +1845,6 @@ export const traffic = {
     this._initTailgater(ctx);
     this._initRubberneckers(ctx);
     this._initNearMissPlant(ctx);
-    this._initFenderBenderPlant(ctx);
 // PL-101..PL-256: world-reacts plants install their listeners once, guarded internally.
     this._initBusDoesntMove(ctx);
     this._initDoorstop(ctx);
@@ -1867,7 +1902,6 @@ export const traffic = {
     this._unsubs.push(this.bus.on('sector:exit', (p) => this._onSectorExit(p)));
     // ECON-P2: freighter loss → owner-safe scarcity intents + named news (no wallet writes).
     this._unsubs.push(this.bus.on('entity:killed', (p) => this._onEntityKilled(p)));
-    this._initApplausePlantListeners?.();
     // Despawn is not a kill. A cutter removed by sector exit, residency demotion, or TTL holds
     // its wreck/payload reservation forever unless the destroy receipt releases it too.
     this._unsubs.push(this.bus.on('entity:destroyed', (p) => this._onEntityDestroyed(p)));
@@ -4212,108 +4246,7 @@ export const traffic = {
           this._ensureAmbushLoadedHaulerManifest(e, rec);
         }
         if (!e.data.jobId) this._assignCeresActivityJob(e, activityEntry);
-        // PL-05: road rage reaction
-        if (this._reactRoadRage(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        // PL-06: tailgater reaction (loaded hauler cut off pursues for 20 s with horn down)
-        if (this._reactTailgater(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        // PL-03: rubberneckers reaction (passing civilians slow to look at wreck, shooed by player)
-        if (this._reactRubberneckers(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        // PL-01: near miss plant reaction (swerve, flash lamps, "Lane's not yours, pal!", report on 3rd)
-        if (this._reactNearMissPlant(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        // PL-02: fender bender plant reaction (alarm lamp strobes, undocks to inspect dent, shout/report)
-        if (this._reactFenderBenderPlant(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        // PL-04: scramble plant reaction (civilians grab spilled pods and scatter)
-        if (this._reactScramblePlant(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        // PL-101..PL-256: world-reacts plants. Each claims a hull for the tick only when its
-        // own row fires; every movement goes through the reaction lease, never a raw write.
-        if (this._reactBusDoesntMove(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactDoorstop(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactDucklings(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactFarBerth(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactFreightManners(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactKnownByName(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactMistaken(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactOneYank(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactOrphanWreck(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactPerspective(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactSweepingLine(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactWrongWay(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        // PL-257..PL-373: small-mercies reactions — claim a hull only when their row fires.
-        if (this._reactGutterRun(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactLesson(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactUmbrella(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactSpareKit(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactWake(e, rec, stations, state, player)) {
-          this._syncTrafficRecordToData(e, rec);
-          continue;
-        }
-        if (this._reactYourBerth(e, rec, stations, state, player)) {
+        if (this._runTrafficPlantReactions(e, rec, stations, state, player)) {
           this._syncTrafficRecordToData(e, rec);
           continue;
         }
@@ -4327,108 +4260,7 @@ export const traffic = {
       // Retire only this exact rescue hull's old unleased generic tender assignment. Until
       // that owner releases it, the normal job and violence branches remain authoritative.
       if (rec.role === 'rescue' && e.data?.jobId) this._releaseLegacyRescueJob(e, rec);
-      // PL-05: twice-shoved civilian shoves back, then flees.
-      if (this._reactRoadRage(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      // PL-06: loaded hauler cut off pursues for 20 s with horn down
-      if (this._reactTailgater(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      // PL-03: rubberneckers reaction (passing civilians slow to look at wreck, shooed by player)
-      if (this._reactRubberneckers(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      // PL-01: near miss plant reaction (swerve, flash lamps, "Lane's not yours, pal!", report on 3rd)
-      if (this._reactNearMissPlant(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      // PL-02: fender bender plant reaction (alarm lamp strobes, undocks to inspect dent, shout/report)
-      if (this._reactFenderBenderPlant(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      // PL-04: scramble plant reaction (civilians grab spilled pods and scatter)
-      if (this._reactScramblePlant(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      // PL-101..PL-256: world-reacts plants. Each claims a hull for the tick only when its
-      // own row fires; every movement goes through the reaction lease, never a raw write.
-      if (this._reactBusDoesntMove(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactDoorstop(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactDucklings(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactFarBerth(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactFreightManners(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactKnownByName(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactMistaken(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactOneYank(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactOrphanWreck(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactPerspective(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactSweepingLine(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactWrongWay(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      // PL-257..PL-373: small-mercies reactions — claim a hull only when their row fires.
-      if (this._reactGutterRun(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactLesson(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactUmbrella(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactSpareKit(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactWake(e, rec, stations, state, player)) {
-        this._syncTrafficRecordToData(e, rec);
-        continue;
-      }
-      if (this._reactYourBerth(e, rec, stations, state, player)) {
+      if (this._runTrafficPlantReactions(e, rec, stations, state, player)) {
         this._syncTrafficRecordToData(e, rec);
         continue;
       }
