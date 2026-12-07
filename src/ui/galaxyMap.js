@@ -1144,19 +1144,6 @@ function humanizeId(id) {
   return words.join(' ') || String(id);
 }
 
-/**
- * The SYSTEM dial's radial scale, in the sector-local frame: inside the gate ring a point at r
- * stands at R·√(r/R) (angles hold; the ring and everything past it stay linear). The draw applies
- * the same map in screen space; this is what a camera must aim at to centre a mark as drawn.
- */
-export function warpSectorLocal(p, ringWU) {
-  if (!p || !(ringWU > 0)) return p;
-  const d = Math.hypot(p.x, p.z);
-  if (!(d > 1e-6) || d >= ringWU) return { x: p.x, z: p.z };
-  const k = Math.sqrt(ringWU / d);
-  return { x: p.x * k, z: p.z * k };
-}
-
 function sectorNameOf(state, sectorId) {
   if (!sectorId) return '';
   const live = state && state.world && state.world.sectors && state.world.sectors[sectorId];
@@ -8809,10 +8796,7 @@ _stepAnimation(now) {
       const focus = target.drawPos
         || globalToSectorLocalForSector(target, target.sectorId || currentSectorId(state));
       const sid = target.sectorId || currentSectorId(state);
-      // the dial draws the mark on its square-root scale: aim the camera where it is drawn
-      const shown = this._systemWarp && this._systemWarp.sectorId === sid
-        ? warpSectorLocal(focus, this._systemWarp.ringWU) : focus;
-      const globalFocus = sectorLocalToGlobalForSector({ x: shown.x, z: shown.z }, sid);
+      const globalFocus = sectorLocalToGlobalForSector({ x: focus.x, z: focus.z }, sid);
       this._camera = setSpan(
         setFocus(this._cameraOrInit(), globalFocus),
         spanForZoom(LEVEL_SYSTEM_AT + 0.5), // system scale
@@ -10936,56 +10920,12 @@ _drawSystem(g, state, w, h) {
     g.beginPath();
     g.rect(field.x - 8, field.y - 8, field.width + 16, field.height + 16);
     g.clip();
-    // The sector's own orrery: a graduated ring where its gates stand, a half ring inside it, the
-    // ring's radius read on its crown. The doors sit on the ring; the furniture lives inside it.
-    let dial = null;
-    this._dialScreen = null;
-    this._systemWarp = null;
-    let ringWU = 0;
-    const dialWords = [];
-    let quarterFigure = null;
-    // RECTANGULAR CHART: the dial is retired. Marks draw at their true projected positions
-    // across the whole viewport — no graduated gate ring, no square-root radial warp, no rim
-    // clip, no ring-crown captions. Every `if (dial)` branch below degrades to identity, and
-    // distance reads on the edge ruler instead of a ring crown.
-
-    // The warp is retired with the dial (rectangular chart): with `dial` null these are identity
-    // shims over the linear projection, kept so the draw paths below read unchanged.
-    const warp = (X, Y) => {
-      if (!dial) return { x: X, y: Y };
-      const dx = X - dial.x;
-      const dy = Y - dial.y;
-      const d = Math.hypot(dx, dy);
-      if (!(d > 1e-6) || d >= dial.r) return { x: X, y: Y };
-      const k = Math.sqrt(dial.r / d);
-      return { x: dial.x + dx * k, y: dial.y + dy * k };
-    };
-    // A disc under the map: the circle through its warped rim (centre = the rim's centroid).
-    const warpDisc = (X, Y, r) => {
-      if (!dial || !(r > 0)) { const c = warp(X, Y); return { x: c.x, y: c.y, r: Math.max(0, r || 0) }; }
-      const rim = [];
-      let mx = 0;
-      let my = 0;
-      for (let i = 0; i < 16; i += 1) {
-        const a = (i / 16) * Math.PI * 2;
-        const q = warp(X + Math.cos(a) * r, Y + Math.sin(a) * r);
-        rim.push(q); mx += q.x; my += q.y;
-      }
-      mx /= 16; my /= 16;
-      let rr = 0;
-      for (const q of rim) rr += Math.hypot(q.x - mx, q.y - my);
-      return { x: mx, y: my, r: rr / 16 };
-    };
-    if (dial) this._systemWarp = { ringWU, sectorId: model.sectorId };
-
     // Zones: regions of the sector as pools of light. Overlapping zones MERGE: each pool's light is laid
     // with 'lighten' (the brighter light wins, no darker Venn lens), and each rim is a band of light
     // clipped out of every other pool, so a cluster of zones wears one lit outline.
     const pools = model.zones.filter((z) => !z.hazard)
-      .map((z) => ({ z, ...warpDisc(sx(z.x), sz(z.z), z.radius * pxPerWU) }));
-    // The pools live inside the sector: clipped to the gate ring's inner edge.
+      .map((z) => ({ z, x: sx(z.x), y: sz(z.z), r: Math.max(0, z.radius * pxPerWU || 0) }));
     g.save();
-    if (dial) { g.beginPath(); g.arc(dial.x, dial.y, Math.max(8, dial.r - 6), 0, Math.PI * 2); g.clip(); }
     g.save();
     g.globalCompositeOperation = 'lighten';
     const poolOwner = (state.world && state.world.sectors && state.world.sectors[model.sectorId] && state.world.sectors[model.sectorId].owner) || (SECTOR_BY_ID.get(model.sectorId) || {}).factionId || null;
@@ -11016,8 +10956,7 @@ _drawSystem(g, state, w, h) {
     g.restore();
     for (const z of model.zones) {
       if (z.hazard && !this._layers.hazard) continue;
-      const zd = warpDisc(sx(z.x), sz(z.z), z.radius * pxPerWU);
-      const x = zd.x, y = zd.y, rr = zd.r;
+      const x = sx(z.x), y = sz(z.z), rr = Math.max(0, z.radius * pxPerWU || 0);
 
       // Zone centres are authored sector-local, but the click target arms an autopilot fix, which
       // world.js stores global.
@@ -11073,14 +11012,11 @@ _drawSystem(g, state, w, h) {
           color: CHART_INK.bone(0.8),
         });
         labelCandidates.push(zoneLabel);
-        // A pool that meets the gate ring may hang its name outside it, as the gates do; any other
-        // region's name stays inside the sector's ring.
-        const meetsRing = !!dial && Math.hypot(x - dial.x, y - dial.y) + rr >= dial.r - 30;
         labelCandidates.push({
           ...zoneLabel, id: `zone:${z.id}:rim`, rimLeader: true, rimOnly: true, unlessPlaced: zoneLabel.id, priority: 380,
-          within: meetsRing ? null : dial,
+          within: null,
           rimHidden: pools.filter((o) => o.z !== z).map((o) => ({ x: o.x, y: o.y, r: o.r })),
-          rimClip: dial ? { x: dial.x, y: dial.y, r: dial.r - 8 } : null,
+          rimClip: null,
         });
       }
     }
@@ -11093,8 +11029,7 @@ _drawSystem(g, state, w, h) {
         const cx = Number(f.center && f.center.x) || 0;
         const cz = Number(f.center && f.center.z) || 0;
         const radius = Number(f.clusterRadius) || Number(f.radius) || 300;
-        const fd = warpDisc(sx(cx), sz(cz), radius * pxPerWU);
-        const fx = fd.x, fy = fd.y, fr = fd.r;
+        const fx = sx(cx), fy = sz(cz), fr = Math.max(0, radius * pxPerWU || 0);
         const glyph = asteroidScanGlyph(f.type);
         const fieldName = `${FIELD_NAME_BY_TYPE[f.type] || 'Ore'} field`;
         g.save();
@@ -11131,7 +11066,7 @@ _drawSystem(g, state, w, h) {
     // Claim freight and manufactured corridors share the existing Route layer beneath their marks.
     if (this._layers.route) {
       for (const marker of model.ownership) {
-        if (marker.travelRoute) drawManufacturedTravelRoute(g, marker.travelRoute, sx, sz, true, warp);
+        if (marker.travelRoute) drawManufacturedTravelRoute(g, marker.travelRoute, sx, sz, true);
       }
     }
 
@@ -11144,9 +11079,8 @@ _drawSystem(g, state, w, h) {
         const fixed = !!bearing.drawFixedPos;
         const point = bearing.drawFixedPos || bearing.drawCenter;
         if (!point) continue;
-        const bd = warpDisc(sx(point.x), sz(point.z), fixed ? 0 : bearing.radius * pxPerWU);
-        const x = bd.x, y = bd.y;
-        const radiusPx = fixed ? 0 : bd.r;
+        const x = sx(point.x), y = sz(point.z);
+        const radiusPx = fixed ? 0 : Math.max(0, bearing.radius * pxPerWU || 0);
         const selected = !!(this._selectedTarget && this._selectedTarget.id === bearing.wreckId);
         drawUniqueWreckBearingMarker(g, x, y, radiusPx, { fixed, selected, phase: bearing.phase });
 
@@ -11213,15 +11147,14 @@ _drawSystem(g, state, w, h) {
       // patch. The rows carry only what the cards already show — never the target.
       for (const group of model.rumorCorroborations || []) {
         if (!group.drawConverge) continue;
-        const cw = warpDisc(sx(group.drawConverge.x), sz(group.drawConverge.z), 0);
-        if (!inField(cw.x, cw.y, 2)) continue;
+        const cx = sx(group.drawConverge.x), cy = sz(group.drawConverge.z);
+        if (!inField(cx, cy, 2)) continue;
         const arrows = [];
         for (const member of group.members) {
           if (!member.drawCenter) continue;
-          const bd = warpDisc(sx(member.drawCenter.x), sz(member.drawCenter.z), member.radius * pxPerWU);
-          arrows.push({ x: bd.x, y: bd.y });
+          arrows.push({ x: sx(member.drawCenter.x), y: sz(member.drawCenter.z) });
         }
-        drawRumorCorroborationArrows(g, arrows, cw.x, cw.y);
+        drawRumorCorroborationArrows(g, arrows, cx, cy);
       }
 
       // Scanner pings: same named course as the local map. Draw the sector-local point;
@@ -11229,16 +11162,16 @@ _drawSystem(g, state, w, h) {
       for (const ping of chartPingCourseTargets(state, model.sectorId)) {
         const local = globalToSectorLocalForSector({ x: ping.x, z: ping.z }, model.sectorId);
         if (!local) continue;
-        const pw = warp(sx(local.x), sz(local.z));
+        const px = sx(local.x), py = sz(local.z);
         g.save();
         g.fillStyle = CHART_INK.ice(0.16);
-        g.beginPath(); g.arc(pw.x, pw.y, 9, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(px, py, 9, 0, Math.PI * 2); g.fill();
         g.fillStyle = CHART_INK.ice(0.9);
         g.beginPath();
-        g.moveTo(pw.x, pw.y - 5); g.lineTo(pw.x + 5, pw.y); g.lineTo(pw.x, pw.y + 5); g.lineTo(pw.x - 5, pw.y);
+        g.moveTo(px, py - 5); g.lineTo(px + 5, py); g.lineTo(px, py + 5); g.lineTo(px - 5, py);
         g.closePath(); g.fill();
         g.restore();
-        this._clickTargets.push({ ...ping, sx: pw.x, sy: pw.y, radiusPx: 16 });
+        this._clickTargets.push({ ...ping, sx: px, sy: py, radiusPx: 16 });
       }
     }
 
@@ -11263,8 +11196,8 @@ _drawSystem(g, state, w, h) {
     if (wpDraw && this._layers.route && model.player) {
       const progress = reduced ? 1 : Math.min(1, Math.max(0, (this._nowMs() - (this._routeDrawStart == null ? -1e9 : this._routeDrawStart)) / 520));
       drawHandBeam(g, [
-        warp(sx(model.player.drawPos.x), sz(model.player.drawPos.z)),
-        warp(sx(wpDraw.x), sz(wpDraw.z)),
+        { x: sx(model.player.drawPos.x), y: sz(model.player.drawPos.z) },
+        { x: sx(wpDraw.x), y: sz(wpDraw.z) },
       ], { progress: 1 - Math.pow(1 - progress, 3), pulseT: reduced || this._line ? null : animT, head: false, alpha: this._line ? 0.4 : 1, tone: this._line ? 'bone' : 'hand' });
     }
 
@@ -11286,16 +11219,15 @@ _drawSystem(g, state, w, h) {
     for (const p of model.points) {
       if (!p.drawPos || p.kind !== 'poi' || p.statusLine) continue;
       if (p.id === hoverId || p.id === snapId || p.id === selectedPointId) continue;
-      const pw = warp(sx(p.drawPos.x), sz(p.drawPos.z));
-      if (inField(pw.x, pw.y, 6)) placeSpots.push({ id: p.id, x: pw.x, y: pw.y });
+      const px = sx(p.drawPos.x), py = sz(p.drawPos.z);
+      if (inField(px, py, 6)) placeSpots.push({ id: p.id, x: px, y: py });
     }
     const placeGroups = clusterMapPlaces(placeSpots).filter((group) => group.members.length >= PLACE_CLUSTER_MIN);
     const groupedPlaces = new Set();
     for (const group of placeGroups) for (const member of group.members) groupedPlaces.add(member.id);
     for (const p of model.points) {
       if (!p.drawPos) continue;
-      const pw = warp(sx(p.drawPos.x), sz(p.drawPos.z));
-      const x = pw.x, y = pw.y;
+      const x = sx(p.drawPos.x), y = sz(p.drawPos.z);
       const isGate = p.kind === 'gate';
       const isStation = p.kind === 'station';
       const displayName = isGate
@@ -11356,7 +11288,7 @@ _drawSystem(g, state, w, h) {
         const pointLabel = makeMapLabelCandidate(g, {
           id: `point:${p.id}`,
           kind: p.kind,
-          outsideOf: isGate ? this._dialScreen : null,
+          outsideOf: null,
           text: displayName,
           lines: pointLines,
           x,
@@ -11400,8 +11332,7 @@ _drawSystem(g, state, w, h) {
       for (const marker of model.ownership) {
         const draw = marker.drawPos;
         if (!draw || !Number.isFinite(draw.x) || !Number.isFinite(draw.z)) continue;
-        const cw = warp(sx(draw.x), sz(draw.z));
-        const x = cw.x, y = cw.y;
+        const x = sx(draw.x), y = sz(draw.z);
         const selected = !!(this._selectedTarget && this._selectedTarget.id === marker.id);
         const target = {
           ...marker,
@@ -11443,8 +11374,7 @@ _drawSystem(g, state, w, h) {
     // "You are here" — only for the sector you stand in (the model can survey a remote one).
     this._youScreen = null;
     if (model.player && model.player.inSector) {
-      const yw = warp(sx(model.player.drawPos.x), sz(model.player.drawPos.z));
-      const px = yw.x, py = yw.y;
+      const px = sx(model.player.drawPos.x), py = sz(model.player.drawPos.z);
       this._youScreen = { x: px, y: py };
       drawPlayerFixMark(g, px, py, model.player.rot, {
         scale: 1,
@@ -11455,7 +11385,7 @@ _drawSystem(g, state, w, h) {
     let objectivePlacement = null;
     let wpScreen = null;
     if (wpDraw && (this._layers.route || this._layers.mission)) {
-      let { x: wx, y: wy } = warp(sx(wpDraw.x), sz(wpDraw.z));
+      let wx = sx(wpDraw.x), wy = sz(wpDraw.z);
       const target = waypointClickTarget(wp, wpPos, wx, wy, state);
       if (!inField(wx, wy, 6)) {
         // The goal off the clear field: its tick on the field's border, pointing the way, and its
@@ -11487,49 +11417,18 @@ _drawSystem(g, state, w, h) {
     const systemReserved = [];
     if (wpScreen && this._layers.route && model.player && model.player.drawPos) {
       // Reserve a stub of the course just off the pin so the goal's words cannot settle on the beam.
-      const from = warp(sx(model.player.drawPos.x), sz(model.player.drawPos.z));
-      const stub = waypointTetherReserveRect(from.x, from.y, wpScreen.x, wpScreen.y);
+      const stub = waypointTetherReserveRect(sx(model.player.drawPos.x), sz(model.player.drawPos.z), wpScreen.x, wpScreen.y);
       if (stub) systemReserved.push(stub);
       systemReserved.push({ x: wpScreen.x - 16, y: wpScreen.y - 16, width: 32, height: 32 });
     }
     if (this._youScreen) systemReserved.push({ x: this._youScreen.x - 16, y: this._youScreen.y - 16, width: 32, height: 32 });
-    if (dial && quarterFigure) {
-      // The quarter-reach figure sits on the half ring where no mark stands near it (its flanks first;
-      // the crown is where a region likes to set its name).
-      const marksNow = this._clickTargets.filter((t) => t && t.kind !== 'zone' && Number.isFinite(t.sx))
-        .map((t) => ({ x: t.sx, y: t.sy }));
-      if (this._youScreen) marksNow.push(this._youScreen);
-      if (wpScreen) marksNow.push(wpScreen);
-      let seat = null;
-      [180, 0, -90, 90, -135, -45, 135, 45].forEach((deg, i) => {
-        const a = (deg * Math.PI) / 180;
-        const qx = dial.x + Math.cos(a) * dial.r * 0.5;
-        const qy = dial.y + Math.sin(a) * dial.r * 0.5;
-        let clear = Infinity;
-        for (const mk of marksNow) clear = Math.min(clear, Math.hypot(mk.x - qx, mk.y - qy));
-        const score = Math.min(clear, 90) - i * 2;
-        if (!seat || score > seat.score) seat = { qx, qy, score };
-      });
-      g.save();
-      g.font = chartFont(640, 12, { stretch: 'normal' });
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.lineJoin = 'round';
-      g.strokeStyle = 'rgba(5, 7, 10, 0.9)'; g.lineWidth = 5;
-      g.strokeText(quarterFigure.text, seat.qx, seat.qy);
-      g.fillStyle = CHART_INK.bone(0.74);
-      g.fillText(quarterFigure.text, seat.qx, seat.qy);
-      g.restore();
-      dialWords.push({ x: seat.qx - quarterFigure.width / 2 - 3, y: seat.qy - 6, width: quarterFigure.width + 6, height: 12 });
-    }
-    for (const r of dialWords) systemReserved.push(r);
     const poolRings = pools.map((pool) => ({
       x: pool.x, y: pool.y, r: pool.r, clear: 5,
       except: pools.filter((o) => o !== pool).map((o) => ({ x: o.x, y: o.y, r: o.r })),
     }));
-    const dialRings = dial ? [{ x: dial.x, y: dial.y, r: dial.r, clear: 10, hard: true }] : [];
     this._edgeScalePxPerWU = pxPerWU;
     const labelLayout = this._placeLabels(labelCandidates, w, h, {
-      reserved: systemReserved, rings: dialRings.concat(poolRings),
+      reserved: systemReserved, rings: poolRings,
     });
     this._lastLabelLayout = labelLayout;
     for (const placement of labelLayout) {
@@ -11541,7 +11440,7 @@ _drawSystem(g, state, w, h) {
     if (this._layers.mission) {
       for (const point of missionMapGeometry(state, trackedMissionOf(state))) {
         const local = globalToSectorLocalForSector(point, model.sectorId);
-        const { x: mx, y: my } = warp(sx(local.x), sz(local.z));
+        const mx = sx(local.x), my = sz(local.z);
         if (!inField(mx, my, 6)) continue;
         drawMissionPoint(g, mx, my, point.kind, point.done);
       }
@@ -12816,22 +12715,17 @@ export function clusterMapPlaces(spots, cellPx = PLACE_CLUSTER_PX) {
   return groups;
 }
 
-function drawManufacturedTravelRoute(g, route, sx, sz, useDrawFrame, warp = null) {
+function drawManufacturedTravelRoute(g, route, sx, sz, useDrawFrame) {
   if (!route || typeof sx !== 'function' || typeof sz !== 'function') return;
   const from = useDrawFrame ? route.drawFrom : route.from;
   // Freight has two endpoints; only a manufactured corridor has an intermediate relay.
   const support = (useDrawFrame ? route.drawSupport : route.support) || from;
   const to = useDrawFrame ? route.drawTo : route.to;
   if (!from || !support || !to) return;
-  let ax = sx(from.x), ay = sz(from.z);
-  let mx = sx(support.x), my = sz(support.z);
-  let bx = sx(to.x), by = sz(to.z);
+  const ax = sx(from.x), ay = sz(from.z);
+  const mx = sx(support.x), my = sz(support.z);
+  const bx = sx(to.x), by = sz(to.z);
   if (![ax, ay, mx, my, bx, by].every(Number.isFinite)) return;
-  if (typeof warp === 'function') {
-    ({ x: ax, y: ay } = warp(ax, ay));
-    ({ x: mx, y: my } = warp(mx, my));
-    ({ x: bx, y: by } = warp(bx, by));
-  }
 
   const dx = bx - ax;
   const dy = by - ay;

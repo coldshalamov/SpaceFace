@@ -213,11 +213,6 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
   assert.match(text, /per bar/, 'the edge ruler must print its figure');
   const ruler = (text.match(/[0-9][0-9.k]* WU per bar/) || [])[0] || 'per bar';
   ok(`SYSTEM draws no ring-crown captions; the edge ruler reads "${ruler}"`);
-
-  // 2. No warp: the screen keeps no systemWarp, so camera focus lands on true positions.
-  assert.equal(galaxyMapScreen._systemWarp, null, 'no radial warp may be registered');
-  assert.equal(galaxyMapScreen._dialScreen, null, 'no dial may be registered');
-  ok('no dial or radial warp is registered after a SYSTEM draw');
 }
 
 // 3. Source-level pins: the square-root scale and ring-crown text never come back silently.
