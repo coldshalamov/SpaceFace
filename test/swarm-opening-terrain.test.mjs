@@ -115,7 +115,8 @@ function arenaHarness({ source, clearance = true, pocket = false } = {}) {
   const events = new Map();
   const emitted = [];
   Object.assign(bindings, {
-    swarmOpeningTerrainStage: stageFor, planSwarmOpeningTerrain: plan,
+    swarmOpeningTerrainStage: stageFor, planSwarmOpeningTerrain: plan, planSwarmLessonObjects,
+    liveSwarmRun: (st) => (st.run && st.run.ruleset === 'swarm' && st.run.phase === 'active' ? st.run : null),
     swarmArenaTierForRun, swarmArenaDebrisLayout: () => layout,
     mulberry32: () => () => 0.5, validateRunState: () => ({ ok: true }),
     validateRunStateForTick: () => ({ ok: true }), isSwarmRuleset: x => x === 'swarm',
@@ -195,7 +196,7 @@ test('first-run lesson keeps its hold/release seam and its rock does not suppres
 
 test('negative control: removing production planner wiring removes the authored experience', () => {
   const src = fs.readFileSync(new URL('../src/systems/swarmArena.js', import.meta.url), 'utf8');
-  const broken = src.replace('const openingStage = swarmOpeningTerrainStage({', 'const openingStage = (() => null)({');
+  const broken = src.replace('const openingStage = spaceLevel ? null : swarmOpeningTerrainStage({', 'const openingStage = spaceLevel ? null : (() => null)({');
   assert.notEqual(broken, src, 'negative control must mutate the real call site');
   assert.equal(arenaHarness({ source: broken }).planWave(1).length, 0);
 });
