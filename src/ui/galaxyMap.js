@@ -9167,9 +9167,8 @@ _onCanvasDblClick(ev) {
   },
 
 _draw() {
-    const g0 = this._g;
-    if (!g0 || !this._canvas) return;
-    const g = safeChartContext(g0);
+    const g = this._g;
+    if (!g || !this._canvas) return;
     const state = this._ctx && this._ctx.state;
     const w = this._canvas.width / this._dpr, h = this._canvas.height / this._dpr;
     // The canvas clears to transparent: the sky behind the screen is the ground.
@@ -13054,42 +13053,6 @@ function edgeTickOnField(field, cx, cy, x, y, color, shape, target) {
   const tx = Math.max(x0, Math.min(x1, cx + dx * t));
   const ty = Math.max(y0, Math.min(y1, cy + dy * t));
   return { x: tx, y: ty, color, shape, target, angle: Math.atan2(dy, dx) };
-}
-
-
-const CHART_CONTEXT_METHODS = Object.freeze([
-  'save', 'restore', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'arc', 'ellipse', 'rect', 'stroke', 'fill',
-  'fillRect', 'clearRect', 'strokeRect', 'setLineDash', 'translate', 'rotate', 'scale', 'clip', 'fillText',
-  'strokeText', 'drawImage', 'setTransform',
-]);
-const safeContexts = new WeakMap();
-/**
- * The chart's canvas context, made safe for the headless fixtures the checks mount: a recording
- * stand-in that lacks a method the instruments use gets a no-op for it (a real 2D context has them
- * all and is returned as is). Reads and writes of style properties pass straight through.
- */
-function safeChartContext(g) {
-  if (!g || typeof g !== 'object') return g;
-  if (CHART_CONTEXT_METHODS.every((name) => typeof g[name] === 'function')
-    && typeof g.measureText === 'function'
-    && typeof g.createLinearGradient === 'function' && typeof g.createRadialGradient === 'function') return g;
-  let wrapped = safeContexts.get(g);
-  if (wrapped) return wrapped;
-  const noop = () => {};
-  const gradient = () => ({ addColorStop: noop });
-  wrapped = new Proxy(g, {
-    get(target, prop) {
-      const value = target[prop];
-      if (value !== undefined) return typeof value === 'function' ? value.bind(target) : value;
-      if (prop === 'measureText') return (text) => ({ width: String(text || '').length * 7 });
-      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return gradient;
-      if (typeof prop === 'string' && CHART_CONTEXT_METHODS.includes(prop)) return noop;
-      return value;
-    },
-    set(target, prop, value) { target[prop] = value; return true; },
-  });
-  safeContexts.set(g, wrapped);
-  return wrapped;
 }
 
 /** Blend a keyed hue toward the warm ink so classification survives without primary-color glare. */

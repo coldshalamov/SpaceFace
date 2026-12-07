@@ -6,6 +6,7 @@ import { createGamepad } from '../../src/systems/gamepad.js';
 import { createUiInput, listGamepadFocusables } from '../../src/ui/input.js';
 import { createScreenManager } from '../../src/ui/screenManager.js';
 import { commitStationUndock } from '../../src/ui/station/stationHubModel.js';
+import { safeChartContext } from '../../test/support/chartContext.mjs';
 
 export const SEED = 16400;
 export const BTN = Object.freeze({
@@ -528,14 +529,14 @@ class MiniEl {
     const kind = String(type || '2d');
     if (kind.includes('webgl') || kind === 'gpu') return null;
     const noop = () => {};
-    return {
+    return safeChartContext({
       fillRect: noop, clearRect: noop, drawImage: noop, beginPath: noop, closePath: noop,
       fill: noop, stroke: noop, arc: noop, moveTo: noop, lineTo: noop, save: noop, restore: noop,
       scale: noop, translate: noop, fillText: noop, strokeRect: noop, setLineDash: noop,
       bezierCurveTo: noop, quadraticCurveTo: noop, rect: noop, clip: noop,
       measureText: () => ({ width: 8 }),
       canvas: this, setTransform: noop, getImageData: () => ({ data: new Uint8ClampedArray(4) }),
-    };
+    });
   }
   remove() { if (this.parentNode && this.parentNode.removeChild) this.parentNode.removeChild(this); }
   removeChild(child) {
