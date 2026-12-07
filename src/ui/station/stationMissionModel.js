@@ -1,9 +1,11 @@
 // src/ui/station/stationMissionModel.js — station mission-board projections.
 // Pure, DOM-free mission-board logic shared by station surfaces and checks: the board
-// recommendation policy (best next contract or prep blocker), the active-mission reader, and the
-// keyboard-activation rule for focusable mission cards.
+// recommendation policy (best next contract or prep blocker), the ONE owner of the job a board
+// leads with (badge, sort, opening selection and the dock's attention all read it), the
+// active-mission reader, and the keyboard-activation rule for focusable mission cards.
 import { STATION_BY_ID, SECTOR_BY_ID } from '../../data/sectors.js';
 import { STORY_BEATS } from '../../data/missions.js';
+import { STARTER_JOBS, activeOwnedShip, shipCarriesModule, starterJobStepsDone } from '../../data/starterJobs.js';
 import { activeJobs } from '../trackedJob.js';
 import { isUnassignedContract47a } from '../../missions/missionAttention.js';
 import { missionPreflight, missionConsequenceSummary } from '../missionPreflight.js';
@@ -215,6 +217,174 @@ export function recommendMissionBoardOffer(slots = [], state = {}) {
     actionLabel: blocked ? 'Resolve Prep' : 'Accept Recommended',
     disabled: blocked,
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The board's lead job. One owner: the contracts board's badge, its sort, the row it opens on and
+// the dock's attention focus (missionDockAttention.js) all read these functions, so a first dock
+// can never badge one row while selecting another.
+// ---------------------------------------------------------------------------------------------
+
+export const FIRST_TRADE_SOURCE = 'firstTradeContract';
+export const WARM_CARGO_SOURCE = 'warmCargoContract';
+export const ONBOARDING_CHOICE_SOURCE = 'onboardingChoice';
+export const STARTER_JOB_SOURCE = 'starterJob';
+
+/** Final-disposition offers ride the board transport but are filings, not jobs. */
+export function isFinalDispositionFiling(mission) {
+  const choiceId = String(mission && mission.storyDisposition || '').trim();
+  const raw = mission && mission.finalDisposition;
+  return !!(choiceId && raw && String(raw.choiceId || '') === choiceId);
+}
+
+function firstHourBoardOpen(state) {
+  const ob = state && state.onboarding;
+  return !!(ob && ob.active && !ob.finished);
+}
+
+function offerBoardSlots(state, offer) {
+  const stationId = (offer && (offer.stationId || (offer.params && offer.params.stationId)))
+    || (state && state.ui && state.ui.dockedStationId);
+  const board = stationId && state && state.missions && state.missions.boards && state.missions.boards[stationId];
+  return board && Array.isArray(board.slots) ? board.slots : [];
+}
+
+/**
+ * True when `offer` is THIS pilot's own opening job, step 1, still waiting to be taken: the
+ * starter chain belongs to the active hull (Mule and Wasp share the plate, so the hull is the
+ * key), the hull still carries the chain's tool (the same check the mission system makes at
+ * accept), and neither the step nor a later one has been taken or completed.
+ */
+export function isPilotStarterLeadOffer(state, offer) {
+  if (!offer || offer.source !== STARTER_JOB_SOURCE) return false;
+  const params = offer.params || {};
+  if (params.starterStep !== 1) return false;
+  const job = STARTER_JOBS.find((row) => row.id === params.starterJobId);
+  const ship = activeOwnedShip(state);
+  if (!job || !ship || ship.defId !== job.shipId) return false;
+  if (!shipCarriesModule(ship, job.requiredModule)) return false;
+  if (starterJobStepsDone(state, job.id) > 0) return false;
+  const active = state && state.missions && Array.isArray(state.missions.active) ? state.missions.active : [];
+  return !active.some((m) => m && (m.status == null || m.status === 'active')
+    && m.params && m.params.starterJobId === job.id);
+}
+
+function pilotStarterLeadPosted(state, offer) {
+  return offerBoardSlots(state, offer).some((row) => isPilotStarterLeadOffer(state, row));
+}
+
+/**
+ * First-hour board labels are presentation over mission-owned provenance, never a second offer.
+ * In the first hour the pilot's own starter job leads (it is the work the New Game card, the
+ * dock's seam cutter and the hull's fit all point at); once it is taken the authored Ice
+ * Volatiles mass run leads, then the first trade haul.
+ */
+export function firstHourBoardOfferPresentation(state, offer) {
+  if (!firstHourBoardOpen(state) || !offer) return null;
+  const ob = state.onboarding;
+  const id = String(missionOfferId(offer));
+  const choiceIds = Array.isArray(ob.choiceOfferIds) ? ob.choiceOfferIds.map(String) : [];
+  const choiceIndex = choiceIds.indexOf(id);
+  if (offer.source === ONBOARDING_CHOICE_SOURCE && choiceIndex >= 0) {
+    const authored = offer.onboardingChoice || {};
+    const fallback = ['HAUL', 'BOUNTY', 'SURVEY'][choiceIndex] || 'CHOICE';
+    return { label: String(authored.label || fallback).toUpperCase(), rank: choiceIndex, kind: 'choice' };
+  }
+  if (choiceIds.length !== 0) return null;
+  if (isPilotStarterLeadOffer(state, offer)) {
+    return { label: 'RECOMMENDED', rank: -3, kind: 'recommended' };
+  }
+  if (offer.source === WARM_CARGO_SOURCE) {
+    if (pilotStarterLeadPosted(state, offer)) return null;
+    return { label: 'RECOMMENDED', rank: -2, kind: 'recommended' };
+  }
+  if (offer.source === FIRST_TRADE_SOURCE) {
+    // The mass-handling Ice Volatiles run is the recommendation while it is posted. The old
+    // preloaded fuel-cell haul remains the fallback recommendation only when that Line job is
+    // absent, and both yield to the pilot's own starter job.
+    const slots = offerBoardSlots(state, offer);
+    if (slots.some((row) => row && row.source === WARM_CARGO_SOURCE)) return null;
+    if (pilotStarterLeadPosted(state, offer)) return null;
+    return { label: 'RECOMMENDED', rank: -1, kind: 'recommended' };
+  }
+  return null;
+}
+
+/**
+ * The one best-next pick for an ORDINARY board, as `{ missionId, label, blocker }` — the shared
+ * policy above decides it, this only decides whether the board is allowed to show one.
+ * Two suppressions, both about not competing with a stronger authored voice:
+ *  · any authored first-hour presentation on the board owns the badge slot outright, so a second
+ *    "RECOMMENDED"-class badge cannot appear on a different row;
+ *  · final-disposition filings are withdrawn from the input — a filing carries no payout and no
+ *    accept blocker, so the score would happily "recommend" an irreversible ending.
+ */
+export function boardRecommendedOfferId(list = [], state = {}) {
+  const offers = (Array.isArray(list) ? list : []).filter(Boolean);
+  if (offers.some((offer) => firstHourBoardOfferPresentation(state, offer))) return { missionId: null, label: '' };
+  const ordinary = offers.filter((offer) => !isFinalDispositionFiling(offer));
+  if (!ordinary.length) return { missionId: null, label: '' };
+  const pick = recommendMissionBoardOffer(ordinary, state);
+  if (!pick || pick.missionId == null) return { missionId: null, label: '', blocker: '' };
+  return {
+    missionId: String(pick.missionId),
+    label: String(pick.label || ''),
+    blocker: String(pick.blocker || ''),
+  };
+}
+
+/**
+ * The ONE offer the board leads with, as a mission id (or null). Two sources, in the order the
+ * badge already resolves:
+ *  · the ordinary board's ready pick (a blocked pick is a prep target, not a job to hand a stranger);
+ *  · the authored first-hour RECOMMENDED row with the lowest rank (the pilot's starter job, then
+ *    the Ice Volatiles run, then the first trade haul).
+ */
+export function boardLeadOfferId(list = [], state = {}) {
+  const offers = (Array.isArray(list) ? list : []).filter(Boolean);
+  const pick = boardRecommendedOfferId(offers, state);
+  if (pick && pick.missionId && !pick.blocker) return String(pick.missionId);
+  let best = null;
+  let bestRank = Number.POSITIVE_INFINITY;
+  for (const offer of offers) {
+    const firstHour = firstHourBoardOfferPresentation(state, offer);
+    if (firstHour && firstHour.kind === 'recommended' && firstHour.rank < bestRank) {
+      best = offer;
+      bestRank = firstHour.rank;
+    }
+  }
+  return best ? String(missionOfferId(best)) : null;
+}
+
+function boardRowIsLoud(offer) {
+  return !!(offer && (offer.type === 'race' || offer.featured));
+}
+
+/**
+ * The row a board OPENS on (selected, dossier open) and the dock's attention focuses: the lead;
+ * else the badged pick even when it is prep-gated (its dossier says what to prep), unless that
+ * pick is a race or a featured premium row; else the first authored first-hour row; else the
+ * first row that is not a race or featured; else the first row. Null only for an empty board.
+ */
+export function boardOpeningOfferId(list = [], state = {}) {
+  const offers = (Array.isArray(list) ? list : []).filter(Boolean);
+  if (!offers.length) return null;
+  const lead = boardLeadOfferId(offers, state);
+  if (lead) return lead;
+  const pick = boardRecommendedOfferId(offers, state);
+  if (pick && pick.missionId) {
+    const picked = offers.find((offer) => String(missionOfferId(offer)) === pick.missionId);
+    if (picked && !boardRowIsLoud(picked)) return pick.missionId;
+  }
+  let authored = null;
+  let authoredRank = Number.POSITIVE_INFINITY;
+  for (const offer of offers) {
+    const firstHour = firstHourBoardOfferPresentation(state, offer);
+    if (firstHour && firstHour.rank < authoredRank) { authored = offer; authoredRank = firstHour.rank; }
+  }
+  if (authored) return String(missionOfferId(authored));
+  const quiet = offers.find((offer) => !boardRowIsLoud(offer));
+  return String(missionOfferId(quiet || offers[0]));
 }
 
 /**
