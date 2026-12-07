@@ -519,6 +519,7 @@
     "player-truth": "node scripts/player-truth/run.mjs",
     "capture:opening": "node scripts/fleet/game-lock.mjs run -- node scripts/capture-opening.mjs",
     "content:check": "node scripts/content/check.mjs",
+    "check:arch": "node scripts/engine/check-arch.mjs",
     "gate": "node scripts/fleet/game-lock.mjs run -- node scripts/fleet/gate.mjs",
     "gate:show": "node scripts/fleet/game-lock.mjs run -- node scripts/gate-show-route.mjs",
     "check:play-route": "node scripts/probe-player-build.mjs --route-only",
