@@ -46,7 +46,7 @@ import { applyAccessibility } from './ui/accessibility.js';
 import { onUiFrame } from './ui/uiFrameClock.js';
 import { canvasDrainAllowed, canvasTextureStorePending, drainStep as drainCanvasTextureStep, setCanvasTextureQueuedListener } from './render/canvasTextureStore.js';
 import { getTitleDwellRunner, setTitleHandOverSink } from './core/titleDwellRunner.js';
-import { registerHardAdmissionGate } from './render/pipelineReadiness.js';
+import { registerHardAdmissionGate, failPendingHardAdmissionGates } from './render/pipelineReadiness.js';
 import * as pipelineReadiness from './render/pipelineReadiness.js';
 import { createCanvasDrainLane, createParkedJobLane, createTaskIntakeLane } from './render/titleDwellLanes.js';
 import { setBackgroundIntake } from './render/compilePresentSlice.js';
@@ -627,6 +627,12 @@ async function boot(handoff = null) {
     const dwellRunner = getTitleDwellRunner();
     // Whatever the title had not finished when Play was pressed finishes behind the veil: each
     // handed-over item becomes a hard gate the reveal waits on, exempt from the drain caps.
+    // A click at any moment of boot is legal, but no admission gate may wait on a dead lane:
+    // when the sim lane fails, every pending hard gate rejects at once and the veil shows the
+    // existing load-error screen with the reason instead of hanging behind the dead source.
+    bus.on('sim:laneFailed', ({ error } = {}) => {
+      failPendingHardAdmissionGates(state.render, new Error('simulation lane failed: ' + (error || 'unknown')));
+    });
     setTitleHandOverSink((items) => {
       for (const item of items) {
         if (item && typeof item.finish === 'function') registerHardAdmissionGate(state.render, `title:${item.id || 'item'}`, Promise.resolve().then(() => item.finish()));

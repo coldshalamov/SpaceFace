@@ -494,6 +494,14 @@ function laneBoundedPerfWindow(window) {
  * deps.simulationRunner and journal is the transport journal to hand to
  * deps.presentationJournal.
  */
+// One sim lane per session, one owner (the 21:55 design call): the first live creation
+// wins and every later caller for the same state object — title warm, a handoff, a fast
+// Play press re-entering boot — receives that same runtime instead of constructing a
+// second Worker. close() clears the slot, so a true teardown (session end, context loss)
+// lets the next request build a fresh lane. Keyed on the state object so independent
+// test fixtures keep constructing independent lanes.
+let liveLaneRuntime = null;
+
 export function createSimLaneRuntime({
   state,
   registry,
@@ -505,6 +513,9 @@ export function createSimLaneRuntime({
   pumpScheduler,
   clockMode,
 }) {
+  if (liveLaneRuntime && liveLaneRuntime.state === state && !liveLaneRuntime.closed) {
+    return liveLaneRuntime.runtime;
+  }
   const resolved = flags || resolveSimLaneFlags();
   if (!resolved || resolved.lane !== SIM_LANE.WORKER) return null;
   const laneSaveRelayFallback = new Map();
@@ -1992,6 +2003,9 @@ export function createSimLaneRuntime({
     laneError = String(message).slice(0, 240);
     laneErrorSite = site || null;
     close();
+    // No admission gate may wait on a dead lane: the veil turns this into gate rejections
+    // and shows the load-error screen with the reason instead of hanging (design call 21:55).
+    try { bus?.emit?.('sim:laneFailed', { error: laneError, site: laneErrorSite }); } catch (_) { /* the lane dies either way */ }
   }
   function assertLaneOpen() {
     if (laneClosed) {
@@ -5272,6 +5286,7 @@ export function createSimLaneRuntime({
   }
 
   function close() {
+    if (liveLaneRuntime && liveLaneRuntime.state === state) liveLaneRuntime.closed = true;
     if (laneClosed) return false;
     const closingForLaneFailure = laneError !== null;
     if (workerClockMode === 'worker-local') {
@@ -5373,7 +5388,7 @@ export function createSimLaneRuntime({
     return true;
   }
 
-  return {
+  const ownedRuntime = {
     runner,
     journal,
     lane: SIM_LANE.WORKER,
@@ -5381,6 +5396,8 @@ export function createSimLaneRuntime({
     close,
     getDiagnostics: runner.getDiagnostics,
   };
+  liveLaneRuntime = { state, runtime: ownedRuntime, closed: false };
+  return ownedRuntime;
 }
 
 // The channel contract simLaneMain consumes. A browser Worker is the default;
