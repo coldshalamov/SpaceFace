@@ -13507,6 +13507,67 @@
      "status": "building"
     },
     "reason": "screens builder next job"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.del-dead-labs",
+    "fields": {
+     "status": "landed",
+     "landedIn": "ac4548deb67"
+    },
+    "reason": "deepseek seat FH1-DEAD-LABS"
+   },
+   {
+    "op": "edit",
+    "id": "content.boss-record-schema",
+    "fields": {
+     "status": "landed",
+     "landedIn": "87a884e4050"
+    },
+    "reason": "zcode seat FH1-BOSS-SCHEMA"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.asset-loader-one-retain",
+    "fields": {
+     "status": "landed",
+     "landedIn": "6bc64709e24 71fef0440e5 f2e963e19cd fc44f38bd94"
+    },
+    "reason": "deepseek seat FH1-ASSET-LOADER-RETAIN"
+   },
+   {
+    "op": "edit",
+    "id": "content.dir-ledger-classes",
+    "fields": {
+     "status": "open",
+     "intentAppend": "\n\nLEAD 12-07: started and reverted unlanded (owner first-hour show priority: count-only, no player effect before 12-08)."
+    },
+    "reason": "deferred past the show"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.station-css-flat",
+    "fields": {
+     "status": "open",
+     "intentAppend": "\n\nLEAD 12-07: deferred past the 12-08 show (no player effect; risk to every station tab)."
+    },
+    "reason": "deferred past the show"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.critic-results-lockout",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "screens builder wave 1 W2"
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.continue-entity-identity",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "save builder job 1"
    }
   ]
  }
