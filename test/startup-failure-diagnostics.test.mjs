@@ -60,7 +60,8 @@ test('capture never invokes getters, thenables or renderer controls and ignores 
   Object.defineProperty(render, 'openingFirstPictureReady', { get: fail });
   const sf = { state: { render } }; sf.state.entityList = [sf];
   const result = capture(sf);
-  assert.equal(result.render.openingFirstPictureReady, null);
+  assert.equal(result.render.openingFirstPictureReady, false,
+    'capture answers from the LoadSession picture group (data only) and never runs the getter on render');
   assert.equal(JSON.stringify(result).includes('secret-do-not-copy'), false);
   assert.equal(result.firstPicturePhase.stage, 'seal');
 });

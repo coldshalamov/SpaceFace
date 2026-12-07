@@ -252,12 +252,12 @@ test('a stale armed paint latch re-arms while the first-playable stamp is still 
   // firstPlayableFrameAt never stamped — streaming, the residency hold, and the probe's
   // flight wait all wedged behind a frame that had already submitted. The release is
   // idempotent, so once the arm outlives the rearm grace the latch must schedule again.
-  const wedged = {
+  const wedged = seedLoadSession({
     state: { mode: 'flight', render: {} },
     _firstPlayablePaintScheduled: true,
     _firstPlayablePaintScheduledAtMs: performance.now() - 60000,
     _deferNoncriticalMeshStreaming: true,
-  };
+  });
   assert.equal(shouldScheduleFirstPlayablePaintRelease(wedged), true);
   assert.equal(getLoadSession(wedged).paint.rearms, 1);
   applyFirstPlayablePaintRelease(wedged);
@@ -270,11 +270,11 @@ test('a flag armed without a timestamp re-arms immediately while the stamp is mi
   // timestamp — the opening-picture failsafe calls it directly. That state means "released, no
   // chain pending": if firstPlayableFrameAt is still missing the next frame must re-arm at once
   // rather than waiting out a grace measured from nothing.
-  const released = {
+  const released = seedLoadSession({
     state: { mode: 'flight', render: {} },
     _firstPlayablePaintScheduled: true,
     _deferNoncriticalMeshStreaming: true,
-  };
+  });
   assert.equal(shouldScheduleFirstPlayablePaintRelease(released), true);
   assert.equal(getLoadSession(released).paint.rearms, 1);
 });
@@ -291,7 +291,7 @@ test('the paint release keeps working when the first painted frame is no longer 
     _firstPlayablePaintScheduled: true,
   });
   applyFirstPlayablePaintRelease(owner);
-  assert.equal(owner.state.render.firstPlayableFrameAt, undefined);
+  assert.ok(!Number.isFinite(getLoadSession(owner).paint.firstPlayableFrameAt), 'a non-flight paint stamps no first-playable time');
   assert.equal(getLoadSession(owner).holds.deferMeshStreaming, false);
   assert.equal(getLoadSession(owner).paint.scheduled, false);
 });

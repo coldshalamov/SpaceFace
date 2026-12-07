@@ -21,18 +21,32 @@ export function captureStartupFailureDiagnostics(sf, observer = null) {
   const state = read(sf, 'state');
   const render = read(state, 'render');
   const world = read(state, 'world');
-  const ledger = read(render, 'openingCookLedger');
+  // The per-load fields live on the render's LoadSession (a non-enumerable data property); its
+  // groups are plain data, so reading them never runs a getter. A render with no session (an
+  // older shape or a fixture) still answers from its own flat data properties.
+  const session = read(render, 'loadSession');
+  const picture = read(session, 'picture');
+  const holds = read(session, 'holds');
+  const census = read(session, 'census');
+  const pick = (grouped, flat) => grouped !== undefined && grouped !== null ? grouped : flat;
+  const ledger = pick(read(census, 'cookLedger'), read(render, 'openingCookLedger'));
   const events = read(observer, 'events');
   return {
     schema: 'spaceface.startupFailureDiagnostics.v1',
     capturedAtMs: performance.now(),
     state: select(state, ['mode', 'tick', 'playerId', 'contextRestoreSeq']),
     world: select(world, ['enterSerial', 'currentSectorId']),
-    render: select(render, ['admissionRunGeneration', 'openingFirstPictureReady',
-      'openingGraphPublicationFrozen', 'deferNoncriticalMeshStreaming', 'contextLost']),
-    firstPicturePhase: select(read(render, 'openingFirstPicturePhase'),
+    render: {
+      ...select(render, ['admissionRunGeneration', 'contextLost']),
+      ...Object.fromEntries([
+        ['openingFirstPictureReady', pick(read(picture, 'ready'), read(render, 'openingFirstPictureReady'))],
+        ['openingGraphPublicationFrozen', pick(read(holds, 'graphPublicationFrozen'), read(render, 'openingGraphPublicationFrozen'))],
+        ['deferNoncriticalMeshStreaming', pick(read(holds, 'deferMeshStreaming'), read(render, 'deferNoncriticalMeshStreaming'))],
+      ].map(([key, value]) => [key, scalar(value)])),
+    },
+    firstPicturePhase: select(pick(read(picture, 'phase'), read(render, 'openingFirstPicturePhase')),
       ['stage', 'startedAt', 'budgetMs', 'outcome', 'ms']),
-    requiredPackageAdmission: select(read(render, 'requiredPackageAdmission'),
+    requiredPackageAdmission: select(pick(read(census, 'requiredPackageAdmission'), read(render, 'requiredPackageAdmission')),
       ['status', 'ready', 'reason', 'packageId', 'generation']),
     cookLedger: tail(ledger, 24,
       ['step', 'stage', 'outcome', 'startedAt', 't', 'ms', 'budgetMs', 'reason']),
