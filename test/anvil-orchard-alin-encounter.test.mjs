@@ -61,7 +61,7 @@ test('late forecast remains truthful and active caption clears at the gust bound
   const h = await encounter();
   try {
     h.tick(650);
-    assert.match(h.heard.at(-1).text, /Gust approaching.*Wind toward NE\./); // +z is flight north
+    assert.match(h.heard.at(-1).text, /Gust approaching.*Wind toward NW\./); // player compass (cc6b7ad3bf4): +z is north, world +x is west, so a +x,+z wind blows toward NW
     assert.doesNotMatch(h.heard.at(-1).text, /in two/);
     h.sim.state.tick = 720; h.sim.state.simTime = 12;
     h.voice.update(0, h.sim.state);

@@ -1207,6 +1207,10 @@ function recoveryTransientStorage(entity,data) {
     if(!('value' in d))return false;
     if(d.value==null)return true;
     const vector=d.value;
+    if(vector instanceof ColumnVec3){
+      // Transform-table view: x/y/z are accessor-backed on the prototype; read them through the view.
+      return ['x','y','z'].every(axis=>Number.isFinite(vector[axis]));
+    }
     return typeof vector==='object' && Reflect.ownKeys(vector).every(axis=>'value' in Object.getOwnPropertyDescriptor(vector,axis))
       && ['x','y','z'].every(axis=>{
         const coordinate=Object.getOwnPropertyDescriptor(vector,axis);
@@ -1325,7 +1329,9 @@ export function recoverOrchardFrame(owner,capability,createRecord,allocationClai
       const scratch=Object.create(Object.getPrototypeOf(p.entity),Object.getOwnPropertyDescriptors(p.entity));
       for(const key of ['pos','prevPos','vel']) {
         const d=Object.getOwnPropertyDescriptor(p.entity,key);
-        if(d?.value && typeof d.value==='object')Object.defineProperty(scratch,key,{...d,
+        // A transform-table view would write through to the live entity; stage a plain copy.
+        if(d?.value instanceof ColumnVec3)Object.defineProperty(scratch,key,{...d,value:{x:d.value.x,y:d.value.y,z:d.value.z}});
+        else if(d?.value && typeof d.value==='object')Object.defineProperty(scratch,key,{...d,
           value:Object.create(Object.getPrototypeOf(d.value),Object.getOwnPropertyDescriptors(d.value))});
       }
       ticket.view=recoveryView(owner,q,ticket);

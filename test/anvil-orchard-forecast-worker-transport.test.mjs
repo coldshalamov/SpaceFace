@@ -6,6 +6,7 @@ import { PLANET_SITE } from '../src/data/planets.js';
 import { objectInfoLine } from '../src/ui/targetPanel.js';
 import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } from '../scripts/lib/simReadModel.mjs';
 import { resolveSimLaneFlags } from '../src/core/simLaneMain.js';
+import { orchardPodBodySpec } from '../src/data/anvilOrchardBody.js';
 
 test('production host forecast transport preserves phase, force, clock and life guards', async () => {
   const { createSimHost } = await import('../scripts/lib/simWorkerHost.mjs');
@@ -68,7 +69,7 @@ test('production host forecast transport preserves phase, force, clock and life 
     for (const update of reply.domainUpdates) applyDomainPathUpdate(main.domains, update, touched);
     const frontendPod = main.entities.get(pod.id);
     assert.equal(frontendPod.occupantGeneration, pod.occupantGeneration);
-    assert.equal(frontendPod.physicsBody, undefined, 'no native body crosses into the frontend');
+    assert.deepEqual(frontendPod.physicsBody, orchardPodBodySpec({ dynamic: pod.physicsBody.dynamic, revision: pod.physicsBody.revision }), 'the frontend pod carries only the authored presentation body spec, never a native body');
     assert.equal(frontendPod.orchardThermalExposure, undefined, 'no saved history crosses into the frontend');
     const frontend = { entities: main.entities, player: {}, playerId: worker.id,
       world: { currentSectorId: main.domains.get('world.currentSectorId') },
