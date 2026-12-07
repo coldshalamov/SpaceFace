@@ -222,7 +222,7 @@ export const LEAN_DURABLE_PRE_KEYS = Object.freeze([
 export const LEAN_DURABLE_POST_KEYS = Object.freeze([
   'rpcAcks', 'spawnAcks', 'commandAcks', 'commandSequence',
   'clockDiagnostics', 'work', 'systemProfile', 'collectProbe', 'domainProbe', 'commandsProbe', 'commandProbe',
-  'auxJournalBreaches', 'probePad', 'foldsApplied',
+  'foldsApplied',
 ]);
 
 function leanPlainObject(value) {

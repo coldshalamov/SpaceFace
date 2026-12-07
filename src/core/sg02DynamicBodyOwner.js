@@ -1916,18 +1916,6 @@ export class Sg02DynamicBodyOwner {
     observeRelease(attachment.id, input.tick ?? this.tick, loadBreak ? 'break' : reason);
     this._removeAttachmentJoints(attachment);
     this.attachments.delete(attachment.id);
-    if (this._floorLaw && input.probeReleaseVelocity) {
-      // FLOOR-GRAVITY-1 continue #3: the staged proof release (src/runtime/floorProofScene.js)
-      // supplies the swing's own speed, so the loft below runs on the numbers a live Line release
-      // does. It is the probe seam, not a gameplay path: no game caller passes this field, and it
-      // only touches a body already in the floor law.
-      const pv = input.probeReleaseVelocity;
-      for (const rec of [attachment.target, attachment.owner]) {
-        if (!rec || rec.floorBody !== true || !rec.body) continue;
-        _vecWriteScratch.x = finite(pv.x); _vecWriteScratch.y = Math.max(0, finite(pv.y)); _vecWriteScratch.z = finite(pv.z);
-        setBodyLinvel(rec.body, _vecWriteScratch, true);
-      }
-    }
     if (this._floorLaw) {
       // FLOOR-GRAVITY-1: a body let go off a line leaves with a low loft, like any throw under
       // gravity, so it flies to its mark instead of dropping onto the floor at the ship's feet.

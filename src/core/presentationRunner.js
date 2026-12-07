@@ -464,8 +464,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   try {
     const search = typeof globalThis.location !== 'undefined'
       ? globalThis.location.search : '';
-    const stallParam = new URLSearchParams(search).get('simStall');
-    if (stallParam) frameTruth.note = `simStall=${stallParam}`;
     const gapParam = new URLSearchParams(search).get('simGap');
     if (gapParam) {
       frameTruth.note = `${frameTruth.note ? `${frameTruth.note} ` : ''}simGap=${gapParam}`;
