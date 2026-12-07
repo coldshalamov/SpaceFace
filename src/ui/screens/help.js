@@ -330,8 +330,8 @@ export function controlSections(state) {
       ['Telekinesis: clear the boxes', null, 'Backspace'],
       ['Line: tap to rope under aim (or Shift-Tab object), hold to reel, release to throw at your Tab lock', 'tether'],
       ['Line directional control', null, directional || '—'],
-      ['Line dedicated reel in', 'reelIn'],
-      ['Line dedicated pay out', 'reelOut'],
+      ['Reel the Line in', 'reelIn'],
+      ['Reel the Line out', 'reelOut'],
       // The five powers (owner 2026-10-22): one row each, in number-row order. Row 493: how a
       // power key behaves follows Settings → Gameplay → Powers.
       powersFireOnPress(state)
@@ -387,7 +387,7 @@ export function controlSections(state) {
       ['Fly (yaw + throttle)', null, 'Left side: touch and drag (the stick appears where you land)'],
       ['Aim weapons', null, 'Right side: drag to aim'],
       ['Fire', null, 'Hold your thumb on the right side'],
-      ['Rope and throw (the Line)', null, 'Line key: tap to rope or throw, hold and slide up to reel in'],
+      ['Line: rope and throw', null, 'Line key: tap to rope or throw, hold and slide up to reel in'],
       ['Boost', null, 'Boost key'],
       ['Target', null, 'Tap an enemy or an object to target it (your guns lead it); tap empty space to let go'],
       ['Dock / activate', null, 'Dock key (when a station is in range)'],
@@ -1009,7 +1009,7 @@ export const helpScreen = {
     const padHost = el('div', 'orr-hreg__pad');
     padHost.setAttribute('aria-hidden', 'true');
     head.appendChild(padHost);
-    const fine = el('p', 'orr-hreg__fine', 'Flight keys can be rebound in Settings → Controls. Interface keys are fixed.');
+    const fine = el('p', 'orr-hreg__fine', 'Flight keys can be rebound in Settings, under Controls. Interface keys are fixed.');
     reg.append(head, scroll, fine);
     const spy = () => {
       const top = scroll.scrollTop + 8;

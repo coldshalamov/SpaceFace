@@ -64,7 +64,7 @@ check('CONTROL_SHORTCUTS is a frozen non-empty roster', () => {
 });
 
 check('Mission Log and Pause are distinct shortcut rows', () => {
-  const missionLog = byLabel('Mission Log');
+  const missionLog = byLabel('Mission log');
   const pause = byLabel('Pause');
   assert.ok(missionLog, 'Mission Log row must exist');
   assert.ok(pause, 'Pause row must exist');
@@ -90,7 +90,7 @@ check('Pause row documents pause menu only (not Mission Log as the key)', () => 
 });
 
 check('Mission Log row is not the Pause key', () => {
-  const missionLog = byLabel('Mission Log');
+  const missionLog = byLabel('Mission log');
   assert.notEqual(missionLog.key, 'Esc / P', 'Mission Log must not share the Pause key column');
   assert.doesNotMatch(missionLog.key, /Esc|Start|Options/i, 'Mission Log key column is keyboard/touch, not Start/Esc');
 });
@@ -99,13 +99,14 @@ check('Mission Log row is not the Pause key', () => {
 
 const BINDING_SHORTCUTS = Object.freeze([
   ['Dock / interact', 'dock'],
-  ['Mission Log', 'missionLog'],
-  ['Local Map', 'localmap'],
-  ['Star Map', 'starmap'],
+  // Settings labels are sentence case (lead, FH1-HELP-SETTINGS-WORDS-1); the Pilot Tree keeps its name.
+  ['Mission log', 'missionLog'],
+  ['Local map', 'localmap'],
+  ['Star map', 'starmap'],
   ['Codex', 'codex'],
-  ['Tech Tree', 'techTree'],
-  ['Cargo Hold', 'cargo'],
-  ['Comms Log', 'comms'],
+  ['Pilot Tree', 'techTree'],
+  ['Cargo hold', 'cargo'],
+  ['Comms log', 'comms'],
   ['Drill / asteroid base', 'drill'],
   ['Claim / open base', 'claimBase'],
 ]);
@@ -149,7 +150,7 @@ check('settings source wires those rows through BINDINGS.*.label (not hard-coded
 const ROUTE = 'Start → Pause → Mission Log';
 
 check('Mission Log note documents the truthful gamepad route through Pause', () => {
-  const missionLog = byLabel('Mission Log');
+  const missionLog = byLabel('Mission log');
   assert.match(
     missionLog.note,
     /gamepad:\s*Start → Pause → Mission Log/,

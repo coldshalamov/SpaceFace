@@ -489,13 +489,13 @@ export function settingsWorkshopSyncedNote(count) {
 
 export const CONTROL_SHORTCUTS = Object.freeze([
   { label: 'Dock / interact', key: BINDINGS.dock.label, note: 'when prompted' },
-  { label: 'Mission Log', key: BINDINGS.missionLog.label, note: 'active + completed contracts; gamepad: Start → Pause → Mission Log' },
-  { label: 'Local Map', key: BINDINGS.localmap.label, note: 'same-system contacts/objectives' },
-  { label: 'Star Map', key: BINDINGS.starmap.label, note: 'jump routes and system objectives' },
+  { label: 'Mission log', key: BINDINGS.missionLog.label, note: 'active + completed contracts; gamepad: Start → Pause → Mission Log' },
+  { label: 'Local map', key: BINDINGS.localmap.label, note: 'same-system contacts/objectives' },
+  { label: 'Star map', key: BINDINGS.starmap.label, note: 'jump routes and system objectives' },
   { label: 'Codex', key: BINDINGS.codex.label, note: 'reference and unlocked journal' },
-  { label: 'Tech Tree', key: BINDINGS.techTree.label, note: 'unlock path and blockers' },
-  { label: 'Cargo Hold', key: BINDINGS.cargo.label, note: 'cargo value and capacity' },
-  { label: 'Comms Log', key: BINDINGS.comms.label, note: 'messages and contacts' },
+  { label: 'Pilot Tree', key: BINDINGS.techTree.label, note: 'unlock path and blockers' },
+  { label: 'Cargo hold', key: BINDINGS.cargo.label, note: 'cargo value and capacity' },
+  { label: 'Comms log', key: BINDINGS.comms.label, note: 'messages and contacts' },
   { label: 'Drill / asteroid base', key: BINDINGS.drill.label, note: 'target asteroid first' },
   { label: 'Claim / open base', key: BINDINGS.claimBase.label, note: 'near claimable body/base' },
   { label: 'Pause', key: 'Esc / P', note: 'pause menu: resume, settings, save/load, map review' },
@@ -516,15 +516,15 @@ const CONTEXTUAL_UI_CODES = new Set([BINDINGS.dock.code, BINDINGS.claimBase.code
 // Player-facing verb names for the BINDINGS entries the router claims unconditionally. Codes are
 // read live off BINDINGS so a future re-lettering cannot desync the refusal from the handler.
 const RESERVED_VERB_BY_BINDING = Object.freeze({
-  localmap: 'Local Map',
-  starmap: 'Star Map',
-  techTree: 'Tech Tree',
-  missionLog: 'Mission Log',
+  localmap: 'Local map',
+  starmap: 'Star map',
+  techTree: 'Pilot Tree',
+  missionLog: 'Mission log',
   codex: 'Codex',
-  cargo: 'Cargo Hold',
-  comms: 'Comms Log',
-  band: 'Overview pin / Band',
-  fleetCommand: 'Fleet Command',
+  cargo: 'Cargo hold',
+  comms: 'Comms log',
+  band: 'Overview pin / band',
+  fleetCommand: 'Fleet command',
   recallObjective: 'Recall objective',
   find: 'Find',
   dismissVoice: 'Dismiss voice',
@@ -605,11 +605,11 @@ const RESET_PAGES = Object.freeze({
 export const SETTINGS_RESET_PAGES = Object.freeze(Object.keys(RESET_PAGES));
 
 export const SETTINGS_RESET_COPY = Object.freeze({
-  Audio: 'Every volume and mute switch on this page returns to how the game shipped.',
+  Audio: 'Every volume and mute switch on this page returns to its original setting.',
   Video: 'Returns to 720p, Balanced effects and a 60 frames per second cap. Manage motion effects under Access.',
-  Gameplay: 'Assists, cameras, autosave and hints return to how the game shipped. Difficulty returns to Standard unless you are on Ironman. Key bindings are not touched.',
-  Capture: 'Flight clip recording returns to off, how the game shipped.',
-  Access: 'Contrast, text size, captions and the rest return to how the game shipped. Your motion choice and your language stay as you set them.',
+  Gameplay: 'Assists, cameras, autosave and hints return to their original settings. Difficulty returns to Standard unless you are on Ironman. Key bindings are not touched.',
+  Capture: 'Flight clip recording returns to off, its original setting.',
+  Access: 'Contrast, text size, captions and the rest return to their original settings. Your motion choice and your language stay as you set them.',
 });
 
 function sameSettingValue(a, b) {
@@ -843,7 +843,7 @@ export const settingsScreen = {
   // misclick can never wipe a page of settings.
   _resetFoot(ctx, build, page) {
     build.break();
-    build.word('Reset this page', () => { this._askReset(ctx, page); }, 'Returns this page to how the game shipped.');
+    build.word('Reset this page', () => { this._askReset(ctx, page); }, 'Returns this page to its original settings.');
   },
 
   // The seam the focused test replaces; the shipped route is the kit confirm.
@@ -1071,7 +1071,7 @@ export const settingsScreen = {
         // PRO-15: this used to be a SECOND editor for accessibility.motionPreference, duplicating the
         // Access row below. It is now a read-only mirror pointing at the home.
         motionEffectsRow(build, s, false);
-        rowSlider('Screen Shake', () => vd.screenShake != null ? vd.screenShake : 100, 0, 100, 1, (x) => Math.round(x) + '%', (v, persist) => this._set(ctx, 'video', 'screenShake', v, persist));
+        rowSlider('Screen shake', () => vd.screenShake != null ? vd.screenShake : 100, 0, 100, 1, (x) => Math.round(x) + '%', (v, persist) => this._set(ctx, 'video', 'screenShake', v, persist));
         rowSlider('Brightness', () => vd.brightness != null ? vd.brightness : 1, 0.6, 1.6, 0.05, pct, (v, persist) => this._set(ctx, 'video', 'brightness', v, persist));
         // SWARM-02: the Swarm arcade layer's own volume. Reduced keeps the words (kills, chains,
         // boss calls) and drops the motion and hit-stop; Off drops the layer. Reduced motion and
@@ -1387,7 +1387,7 @@ export const settingsScreen = {
       uiScaleRow(build, s, true, (section, key, value, persist) => this._set(ctx, section, key, value, persist));
       build.note('Colorblind mode also recolors radar blips and adds redundant shapes.');
     } else if (refs.active === 'Controls') {
-      rowSelect('Control Scheme', () => s.gameplay.controlScheme || 'helm-assist',
+      rowSelect('Control scheme', () => s.gameplay.controlScheme || 'helm-assist',
         STEERING_SCHEMES.map((x) => [x.id, x.name]),
         (v) => {
           this._set(ctx, 'gameplay', 'controlScheme', v);
@@ -1487,7 +1487,7 @@ export const settingsScreen = {
     // a word, then press the pad button. Conflict detection honours the designed context shares
     // (A/Cross accept+Shove, B cancel+Bomb, LB tabPrev+chord modifier, RB boost+tabNext);
     // same-context doubles are denied.
-    build.header('Gamepad Buttons');
+    build.header('Gamepad buttons');
     const padMap = resolveGamepadBindings(s);
     GAMEPAD_REBINDABLE.forEach((action) => {
       // Chord names render both halves ('LB + D-Pad Up') through the same label vocabulary the
@@ -1560,7 +1560,7 @@ export const settingsScreen = {
 
   _renderFixedShortcuts(pane, build = paneBuilder(pane)) {
     build.break();
-    const header = build.header('Ship/System Shortcuts');
+    const header = build.header('Ship and system shortcuts');
     header.parentElement.classList.add('sf-controls-fixed-shortcuts');
     CONTROL_SHORTCUTS.forEach((shortcut) => {
       build.shortcut(shortcut.label, shortcut.key, shortcut.note);
