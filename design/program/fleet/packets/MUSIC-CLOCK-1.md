@@ -25,8 +25,8 @@ Design call (lead, what a current game does: schedule ahead on the audio clock, 
 - One scheduler for all stems: if any other music path schedules notes with its own short timer, put it on the same
   rule. `_defer` (~7784) is for one-shot cues; leave it alone.
 
-Number (one new test, `test/music-clock-1.test.mjs`, with a fake AudioContext whose currentTime you advance by hand and
-a fake timer):
+Number: one new test, `test/music-clock-1.test.mjs`, with a fake AudioContext whose currentTime you advance by hand and
+a fake timer:
 - After a 400 ms stall: today a gap plus a burst of ~6 past-due notes. After the fix: 0 notes started before
   currentTime, and no gap (notes already ran to 0.6 s ahead).
 - After a 2 s stall: 0 notes started before currentTime, and `step` is in phase (equal to elapsed sixteenths mod 64).
