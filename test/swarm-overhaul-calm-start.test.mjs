@@ -204,6 +204,9 @@ test('swarm-overhaul: a fresh ordinary opening fields its horde immediately with
   assert.notEqual(plan.openingLesson, true, 'first-run history does not switch to training');
   const openingCohort = h.spawned.filter((e) => e && e.data && e.data.runCohort && e.alive !== false);
   assert.ok(openingCohort.length > 1, `ordinary horde arrives immediately (${openingCohort.length} bodies)`);
+  const openingKinds = new Set(plan.packages.map((pkg) => pkg.enemyId));
+  assert.ok(openingKinds.size <= 3,
+    `round 1's authored cohort is a calm start: at most 3 distinct kinds, not ${openingKinds.size} (${[...openingKinds].join(', ')})`);
 
   tick(h, 10 * 60); // ten idle seconds into the ordinary horde
   assert.equal(named(h.emitted, 'swarm:broodKills').length, 0, 'no brood died while the pilot idled');

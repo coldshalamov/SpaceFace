@@ -23,7 +23,7 @@
 import { isRunSealed } from '../core/runSeal.js';
 import { LAWFUL_STATION_FACTIONS } from '../data/factions.js';
 import { SHIPS } from '../data/ships.js';
-import { openingCollisionGrace } from '../onboarding/openingQuiet.js';
+import { openingContactGrace } from '../onboarding/openingQuiet.js';
 
 const HEAT_MAX = 1;
 const KILL_NONHOSTILE = 0.28;      // piracy kill of a clean ship
@@ -606,7 +606,7 @@ export const heat = {
     if (!p || p.attackerId !== this.state.playerId) return; // only the player's own attacks
     // The opening is the flying lesson: contact harm by the pilot is an accident for as long as it
     // lasts. Gunfire is never graced, and neither is anything after the dock beat.
-    if (p.origin && p.origin.kind === 'collision' && openingCollisionGrace(this.state)) return;
+    if (openingContactGrace(this.state, p.origin)) return;
     if (!isWantedHeatVictim(this.state, p, p.targetId)) return;
     // A lawful target still chips while hostile: a lawful unit that only turned hostile because
     // the player fired first must not launder the rest of the assault — without the factionLawful

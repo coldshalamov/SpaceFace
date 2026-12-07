@@ -55,6 +55,7 @@ import { findClearSpawnPoint } from './spawnClearance.js';
 import { makeEnemySpawnSpec } from './combat.js';
 import { applyStyleLoadoutToSpec } from './aceMemory.js';
 import { isRunSealed } from '../core/runSeal.js';
+import { openingHostileQuiet } from '../onboarding/openingQuiet.js';
 
 const TIER_RANK = Object.freeze({
   [WANTED_TIER.NONE]: 0,
@@ -278,6 +279,8 @@ export function createWarrantHunterWaves(host) {
   }
 
   function landWave(s, p, now) {
+    // W1 opening grace: no lawful hunter lands before the first job or the dock beat; the wave waits, it is not dropped.
+    if (openingHostileQuiet(s)) { p.dueT = now + WARRANT_WAVE_RETRY_S; return; }
     const hunter = warrantHunterById(p.hunterId);
     const player = p.targetId != null ? s.entities.get(p.targetId) : playerOf(s);
     if (!hunter || !player || player.alive === false || !player.pos) { ctl.pending = null; return; }

@@ -25,6 +25,30 @@ export function openingCollisionGrace(state) {
   return openingQuiet(state);
 }
 
+// Opening grace (W1, 2026-12-07): until the first job is accepted or the dock beat ends, no lawful
+// hunter and no hostile encounter is admitted and a contact is never a crime. The rail already ends
+// when a contract is accepted, so `openingQuiet` is the one gate; the accepted-work read below only
+// makes the same fact hold for a job taken off the board before the rail has noticed.
+export function openingFirstJobAccepted(state) {
+  const active = state && state.missions && state.missions.active;
+  return Array.isArray(active) && active.length > 0;
+}
+
+/** No hostile body may be admitted, no warrant hunter or security dispatch may start. */
+export function openingHostileQuiet(state) {
+  return openingQuiet(state) && !openingFirstJobAccepted(state);
+}
+
+/** Damage origins that are contact, not fire: ramming and the pilot's thrown mass. */
+const OPENING_CONTACT_ORIGINS = new Set(['collision', 'throw', 'thrown_mass']);
+/**
+ * A contact the pilot makes during the opening is an accident: it opens no incident, raises no heat
+ * and costs no standing. Gunfire is never graced (crime stays a crime).
+ */
+export function openingContactGrace(state, origin) {
+  return !!(origin && OPENING_CONTACT_ORIGINS.has(origin.kind)) && openingHostileQuiet(state);
+}
+
 // Demo route (2026-11-23): the game's first instruction is the loose rock. Until it has been latched
 // and thrown, the "[E] Fly to berth" chip stays off the glass so the screen asks one thing at a time
 // (the E key itself still flies to the berth; a pilot who docks early is credited the berth). Once

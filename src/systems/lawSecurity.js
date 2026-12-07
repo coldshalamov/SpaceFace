@@ -106,7 +106,7 @@ import {
 } from '../world/livingWorldViews.js';
 import { strideDt } from '../core/catchupPolicy.js';
 import { counted } from '../core/numberFormat.js';
-import { openingCollisionGrace } from '../onboarding/openingQuiet.js';
+import { openingCollisionGrace, openingContactGrace } from '../onboarding/openingQuiet.js';
 import { queryTagged, queryTypes, registerEntityTag } from '../core/entityQuery.js';
 
 
@@ -1245,6 +1245,10 @@ export const lawSecurity = {
       // bounded recent-harm history to tell an isolated contact (accident) from a continued
       // attack (murder). Recording is not accusing — chips still never convict on their own.
       this._noteHarmOnVictim(target.id, payload.origin?.kind === 'collision');
+      // W1 opening grace: the pilot's contact (a ram, a thrown rock) is an accident for the whole opening,
+      // however many bumps land: it opens no incident and sends no responder. The harm stays recorded
+      // above, so a deliberate ramming run still reads as the assault it is when it ends in a kill.
+      if (openingContactGrace(state, payload.origin)) return;
       // SF-159 holds for contact too: one collision chip is an accident (a pilot shoved into a
       // hauler by a third hull), so only a sustained run of harm on that victim opens a case.
       if (payload.origin && payload.origin.kind === 'collision'
