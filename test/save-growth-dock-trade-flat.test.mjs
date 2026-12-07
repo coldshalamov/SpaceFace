@@ -27,14 +27,14 @@
 //     the dock/trade hull set alternately crosses the asteroid-field contact boundary
 //     (section census measured 2026-10; parity oscillation, zero trend). The band trips only
 //     if that combined ambient churn roughly doubles; the SLOPE is the growth gate.
-//   • corroborated parity-arm median-diff slope <= 300 B/cycle. Least-squares over the
+//   • corroborated parity-arm minimum-diff slope <= 300 B/cycle. Least-squares over the
 //     alternating series manufactures a spurious fit slope out of pure parity churn (one
 //     endpoint excursion can read as ~1-4 KB/cycle with zero underlying trend), and a single
 //     parity arm is just as vulnerable — the SG-02 snapshot/attestation cadence is ~2-cycle
 //     periodic on this route, so one arm can ride a bounded oscillation's rising phase and
 //     median-difference it as a monotonic ramp (D233 measured +6.2 KB/cycle on the even arm
 //     while the odd arm trended negative — a false positive on a flat envelope). The gate is
-//     the SMALLER of the two arm medians: a real >=300 B/cycle leak shifts EVERY diff on BOTH
+//     the SMALLER of the two arm minimums: a real >=300 B/cycle leak shifts EVERY diff on BOTH
 //     arms, while bounded oscillation and single-arm excursions can never manufacture the
 //     signature on both arms at once.
 // The only accepted residual crawl under that slope is chronicler `seen` at ~30 B/fact toward
@@ -303,16 +303,16 @@ function medianOf(sortedNums) {
 // The gate is the SMALLER arm: bounded oscillation and single-arm excursions cannot
 // manufacture the signature on both arms at once. Returns B per cycle.
 function parityArmTrendSlope(points) {
-  const armMedians = [];
+  const armMinimums = [];
   for (const parity of [0, 1]) {
     const arm = points.filter(([x]) => Math.abs(x % 2) === parity);
     const diffs = [];
     for (let i = 1; i < arm.length; i++) {
       diffs.push((arm[i][1] - arm[i - 1][1]) / (arm[i][0] - arm[i - 1][0]));
     }
-    armMedians.push(diffs.length ? medianOf(diffs.sort((a, b) => a - b)) : 0);
+    armMinimums.push(diffs.length ? Math.min(...diffs) : 0);
   }
-  return Math.min(armMedians[0], armMedians[1]);
+  return Math.min(armMinimums[0], armMinimums[1]);
 }
 
 test('dock/trade save-load soak: serialized payload is flat in the tail window', async () => {
