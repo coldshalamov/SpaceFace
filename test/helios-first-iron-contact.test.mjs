@@ -338,7 +338,7 @@ test('published fallback cutter offers its actual shared face without stopping i
 
 test('the existing first ticket and tracked inner claim explain the optional ordinary Hail route', () => {
   const f=fixture();try{
-    assert.match(f.mission.brief,/Kessler.*hold Alt near the seam cutter to hail it.*Mark first iron/, 'the ticket names the real hail key (Alt opens the hail wheel) and the wheel option Mark first iron');
+    assert.match(f.mission.brief,/Kessler.*hail the seam cutter \(hold Alt, or tap HAIL\).*Mark first iron/, 'the ticket names both hail routes (holding Alt opens the hail wheel; tapping the HUD HAIL chip is the pointer route) and the wheel option Mark first iron');
     assert.match(f.mission.brief,/any Helios iron you cut counts.*keeps working if you pass by/);
   }finally{f.close();}
 });
