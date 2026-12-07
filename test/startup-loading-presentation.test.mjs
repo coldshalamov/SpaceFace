@@ -98,7 +98,7 @@ test('counted renderer work paints a plain n-of-m detail under the stage label',
   presenter.destroy();
 });
 
-test('loading mode has useful Continue copy before asset-stage events arrive', () => {
+test('a load with no reason reads the plain launch line, never the restore line', () => {
   const bus = createBus();
   const overlay = fakeElement();
   const label = fakeElement();
@@ -109,6 +109,9 @@ test('loading mode has useful Continue copy before asset-stage events arrive', (
   createLoadingPresenter({ document, bus });
   bus.emit('mode:changed', { mode: 'loading', previousMode: 'menu' });
 
+  // Rule (loading veil wording): only a Continue reads the restore line; no reason = 'Launching'.
+  assert.equal(label.textContent, 'Launching');
+  bus.emit('game:load', { slot: 'auto' });
   assert.equal(label.textContent, 'Opening your save');
   assert.equal(overlay.classList.contains('hidden'), false);
 });
@@ -690,8 +693,9 @@ test('a launch covers the door on the press, before the sim answers', () => {
     });
     assert.equal(f.overlay.classList.contains('hidden'), false, 'the loading picture is up on the click');
     assert.equal(f.overlay.style.display, 'flex');
-    assert.equal(f.parts['[data-loading-label]'].textContent, 'Getting the ship ready');
-    assert.equal(f.overlay.dataset.loadingStage, 'preparing-run');
+    // A fresh Swarm run enters the Foundry; a New Game reads 'Launching'; only Continue reads the save line.
+    assert.equal(f.parts['[data-loading-label]'].textContent, 'Entering the Foundry');
+    assert.equal(f.overlay.dataset.loadingStage, 'entering-foundry');
     assert.equal(f.overlay.dataset.loadingScene, 'swarm', 'the picture names the place that was pressed');
     assert.equal(getLoadSession(f.state.render).veil.shownSource, 'launch-press');
     assert.ok(Number.isFinite(getLoadSession(f.state.render).veil.shownAt), 'the press is stamped so a soak can time it');

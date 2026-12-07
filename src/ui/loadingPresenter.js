@@ -15,14 +15,16 @@ import {
   flightCardRowText,
 } from './loadingFlightCard.js';
 
-const DEFAULT_STAGE = Object.freeze({ id: 'restoring-save', progress: .05,
-  label: 'Restoring flight state', detail: 'Rebuilding the current sector and critical visuals' });
+// The words follow the load reason (launchStage below): only Continue reads the restore line; a Swarm
+// run enters the Foundry; every other load, and a load with no reason at all, reads the plain launch line.
+const RESTORE_STAGE = Object.freeze({ id: 'restoring-save', progress: .05,
+  label: 'Restoring flight state', detail: 'Putting you back where you left off' });
+const FOUNDRY_STAGE = Object.freeze({ id: 'entering-foundry', progress: .05, label: 'Entering the Foundry' });
+const LAUNCH_STAGE = Object.freeze({ id: 'launching', progress: .05, label: 'Launching' });
 // HITCH-HUNT-3: the first frame of a launch. The door has been pressed and the sim has not answered
 // yet, so the shell says what it already knows (the destination slate latched from the same event)
 // and covers the press. Everything the launch does next — the reply's run-start event replay, the
 // ship rebuild, the first loading frame — lands behind the picture instead of freezing the door.
-const LAUNCH_PRESS_STAGE = Object.freeze({ id: 'preparing-run', progress: .04,
-  label: 'Getting the ship ready' });
 const NO_ART = { updateProgress() {}, start() {}, stop() {}, destroy() {} };
 const NOOP = { show() {}, hide() {}, reviewOpeningArmory: () => Promise.resolve(false), destroy() {} };
 // Row 473 — the loading shell names where the player is going. Boot stages are not a destination:
@@ -192,6 +194,8 @@ function setFlightVeilHold(render, held) {
 // design/game/20_THE_FIRST_HOUR.md, Loading: no tech words on the screen. The stage ids keep their detailed
 // labels for tools and the journal; the player reads one short plain phrase per phase.
 const PLAIN_STAGE_LABELS = Object.freeze({
+  'entering-foundry': 'Entering the Foundry',
+  launching: 'Launching',
   'restoring-save': 'Opening your save',
   'preparing-run': 'Getting the ship ready',
   'authored-library': 'Getting the ship ready',
@@ -844,7 +848,13 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     bus.emit('game:startFailed', { code, stage, error: message });
   }
 
-  function show(stage = DEFAULT_STAGE, source = 'progress') {
+  /** The stage a load shows before any progress event names one, chosen by why we are loading. */
+  function launchStage() {
+    if (destinationRoute === 'restore') return RESTORE_STAGE;
+    if (destinationRoute === 'Crucible' && destinationText === 'Swarm') return FOUNDRY_STAGE;
+    return LAUNCH_STAGE;
+  }
+  function show(stage = launchStage(), source = 'progress') {
     // A new load must never inherit a held sim from the previous reveal's fade.
     if (pendingRelease) releaseHoldNow();
     if (disposed || startupFailure) return;
@@ -1356,7 +1366,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       if (mode === 'loading') {
         if (openingArmoryReview?.mounted) return;
         clearStartupFailure();
-        show(activeStage || DEFAULT_STAGE, 'mode-changed');
+        show(activeStage || launchStage(), 'mode-changed');
       }
       else if (mode === 'flight') {
         newGamePending = false;
@@ -1420,14 +1430,14 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       newGamePending = true;
       beginNewGame(opts && typeof opts === 'object' ? opts : {});
       // HITCH-HUNT-3: the picture is up on the press, in the same task as the click, not ~0.8 s
-      // later when the worker's mirrored mode comes back. See LAUNCH_PRESS_STAGE.
-      show(LAUNCH_PRESS_STAGE, 'launch-press');
+      // later when the worker's mirrored mode comes back. See launchStage().
+      show(launchStage(), 'launch-press');
     }),
     bus.on('game:load', (payload = {}) => {
       newGamePending = false;
       beginRestore(payload && typeof payload === 'object' ? payload : {});
       // Continue is the same door: the save words are already true at the click.
-      show(DEFAULT_STAGE, 'launch-press');
+      show(RESTORE_STAGE, 'launch-press');
     }),
     bus.on('save:envelopePrepared', (payload = {}) => { nameRestore(payload && typeof payload === 'object' ? payload : {}); }),
     // A restore that never rode game:load — an envelope import, an in-flight rollback, a lane
