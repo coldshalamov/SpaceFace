@@ -111,4 +111,6 @@ test('leash: a long drag breaks in its own direction; the short side widens the 
   assert.ok(dir && dir.y < -0.99 && Math.abs(dir.x) < 1e-9, 'breaks upward, along the drag');
   assert.ok(leash.y < -170, 'the offset is held until the sim drops the lock');
   assert.equal(movePointerLeash(leash, 0, -50, max), null, 'and the break is sent once');
+  for (let i = 0; i < 60; i++) stepPointerLeash(leash, 1 / 60);
+  assert.deepEqual([leash.x, leash.y, leash.broken], [0, 0, false], 'a break the sim refused springs back instead of staying pinned');
 });

@@ -19,6 +19,8 @@ export const POINTER_LEASH = Object.freeze({
   leanMaxRadii: 0.8,
   /** Presentation smoothing of the reported offset (seconds). */
   followTauS: 0.04,
+  /** How long a broken leash waits for the sim to drop the lock before it springs back. */
+  breakGraceS: 0.6,
 });
 
 /** The distance at which the leash lets go. */
@@ -27,18 +29,26 @@ export function leashBreakPx(viewW, viewH) {
 }
 
 export function createPointerLeash() {
-  return { x: 0, y: 0, broken: false };
+  return { x: 0, y: 0, broken: false, brokenFor: 0 };
 }
 
 export function resetPointerLeash(leash) {
   leash.x = 0;
   leash.y = 0;
   leash.broken = false;
+  leash.brokenFor = 0;
 }
 
 /** Spring the offset back toward zero over `dt` seconds (exponential, half-life from the table). */
 export function stepPointerLeash(leash, dt) {
-  if (leash.broken || !(dt > 0) || (leash.x === 0 && leash.y === 0)) return;
+  if (leash.broken) {
+    // Held at full stretch until the sim drops the lock (the caller resets then). If the sim refused
+    // the break the leash must not stay pinned: let go after a moment.
+    leash.brokenFor += dt > 0 ? dt : 0;
+    if (leash.brokenFor > POINTER_LEASH.breakGraceS) resetPointerLeash(leash);
+    return;
+  }
+  if (!(dt > 0) || (leash.x === 0 && leash.y === 0)) return;
   const k = Math.pow(0.5, dt / POINTER_LEASH.springHalfLifeS);
   leash.x *= k;
   leash.y *= k;

@@ -591,6 +591,7 @@ export function applyFlightKeyEvent(host, event = {}) {
   // in a cast is its cancel, handled above.
   if (pressed && (code === 'Tab' || code === 'Backspace')) {
     pushSelectEdge(host, code === 'Backspace' ? 'clear' : (event.shiftKey === true ? 'shiftTab' : 'tab'));
+    requestInstantTick();
     return true;
   }
   const action = actionForCode(host.state, code);

@@ -52,5 +52,9 @@ test('real Shift-Tab and Backspace reach the production worker and the main mirr
   press('Tab');await flush();
   assert.equal(state.player.targetId,foe.id,'Tab picks the hostile in a Swarm round, unfocused');
   assert.equal(main.player.targetId,foe.id,'and the main mirror sees the lock');
+  // The leash break is a main-thread bus event: it must cross the lane and drop the lock in the worker.
+  bus.emit('ui:selectBreak',{x:1,y:0});await flush();
+  assert.equal(state.player.targetId,null,'the leash break crosses to the worker and drops the lock');
+  assert.equal(main.player.targetId??null,null,'and the main mirror agrees');
  }finally{input?.dispose();lane?.close();host.shutdown();globalThis.document=oldDoc;globalThis.window=oldWin;}
 });
