@@ -85,7 +85,8 @@ function wire(h) {
   h.bus.on('alert', (p) => seen.alerts.push(p));
   h.bus.on('presentation:caption', (p) => seen.captions.push(p));
   h.bus.on('audio:cue', (p) => seen.audio.push(p));
-  h.bus.on('camera:shake', (p) => seen.camera.push(p));
+  // The camera lane's presentation record; the world never shakes the camera (only the player's own hull blow and hero beats do).
+  h.bus.on('presentation:cameraCue', (p) => seen.camera.push(p));
   h.bus.on('presentation:vfxCue', (p) => seen.vfx.push(p));
   h.bus.on('presentation:cueSuppressed', (p) => seen.suppressed.push(p));
   presenter.init({ state: h.state, bus: h.bus });

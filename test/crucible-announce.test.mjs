@@ -273,7 +273,7 @@ test("the boss's authored counterHint restates its telegraph, so the arrival con
 
 // ── 4. The boss wave announces distinctly ───────────────────────────────────────────────────────
 
-test('the wave-10 boss gets its authored telegraph, a danger alert, and a camera beat', () => {
+test('the wave-10 boss gets its authored telegraph and a danger alert, and no camera shake (only a blow to the pilot hull and hero beats move the camera)', () => {
   const h = boot();
   const plan = openWave(h, 10);
   assert.equal(plan.objective.kind, 'boss');
@@ -290,13 +290,12 @@ test('the wave-10 boss gets its authored telegraph, a danger alert, and a camera
   assert.ok(Number.isFinite(alerts[0].payload.ttl) && alerts[0].payload.ttl > 0);
 
   const shakes = h.emitted.filter((e) => e.event === 'camera:shake');
-  assert.equal(shakes.length, 1);
-  assert.ok(shakes[0].payload.amount >= 0.2 && shakes[0].payload.amount <= 0.9, 'within combat precedent');
+  assert.equal(shakes.length, 0, 'an arrival announcement is the room, never a shake');
 
   // Only once, however many batches land.
   materialize(h, 10, { role: 'elite', enemyId: 'dreadnought_boss', gateGroup: 'nw', count: 1 });
   assert.equal(h.emitted.filter((e) => e.event === 'alert').length, 1);
-  assert.equal(h.emitted.filter((e) => e.event === 'camera:shake').length, 1);
+  assert.equal(h.emitted.filter((e) => e.event === 'camera:shake').length, 0);
   survivalAnnounce.destroy();
 });
 

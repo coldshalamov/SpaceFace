@@ -841,9 +841,6 @@ export const combat = {
         noteArcWireShot(this.state, target, pos || null, chords);
       }
     }
-    if (result.ok && targetId === this.state.playerId) {
-      this.bus.emit('camera:shake', { amount: result.shieldBroke ? 0.4 : 0.2, cause: 'hullHitEvent' });
-    }
     return result;
   },
 
@@ -1253,7 +1250,6 @@ export const combat = {
         source: payload.source || 'after_action',
       };
       this.bus.emit('player:respawn', recoveryReceipt);
-      this.bus.emit('camera:shake', { amount: 0.45, cause: 'respawn' });
       return { ok: true, ...recoveryReceipt };
     } catch (err) {
       console.error('[combat] player recovery failed', err);

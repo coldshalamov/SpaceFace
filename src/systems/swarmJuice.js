@@ -310,14 +310,6 @@ export const swarmJuice = {
     if (player && hullFracOf(player) < SWARM_CLOSE_CALL_HULL) {
       this._emit('swarm:announce', { kind: 'closecall', text: 'CLOSE CALL', count: 1 });
     }
-    if (count >= 3) {
-      this._emit('camera:shake', {
-        amount: Math.min(1, 0.25 + 0.08 * count),
-        cause: count >= 5 ? 'ploughKill' : 'multiKill',
-        audience: 'hero',
-        position: payload.pos || (victim && victim.pos) || null,
-      });
-    }
   },
 
   _onDamage(payload) {
@@ -371,14 +363,6 @@ export const swarmJuice = {
         const word2 = swarmMultiKillWord(windowCount);
         if (word2) this._emit('swarm:announce', { kind: 'multikill', text: word2, count: windowCount });
       }
-    }
-    if (windowCount >= 3) {
-      this._emit('camera:shake', {
-        amount: Math.min(1, 0.25 + 0.02 * windowCount),
-        cause: windowCount >= 5 ? 'ploughKill' : 'multiKill',
-        audience: 'hero',
-        position: payload.pos || null,
-      });
     }
   },
 
@@ -797,7 +781,6 @@ export const swarmJuice = {
       const name = this._bossName || 'CHAMPION';
       this._emit('swarm:bossDown', { name, wave });
       this._emit('swarm:announce', { kind: 'bossdown', text: 'BOSS DOWN', count: 1 });
-      this._emit('camera:shake', { amount: 1, cause: 'bossBreak' });
       this._emit('audio:cue', { id: 'moment.stinger', gain: 0.9, duck: true });
     }
   },

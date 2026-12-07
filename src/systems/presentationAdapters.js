@@ -621,8 +621,9 @@ export const presentationAdapters = {
       direction: cue.direction || null,
     };
     this.bus.emit('presentation:cameraCue', payload);
-    if (amount > 0) this.bus.emit('camera:shake', payload);
-    return { event: 'camera:shake', amount, reducedMotion: motionReduced };
+    // The camera answers only the player's own hull blow and hero beats, through feel.js and the
+    // camera gate; a presentation cue is a record, never a shake.
+    return { event: 'presentation:cameraCue', amount, reducedMotion: motionReduced };
   },
 
   _applyVfx(cue) {
