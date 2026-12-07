@@ -134,12 +134,21 @@ test('flight marker drawing reads detached state records and paints the migrated
 
 test('the HUD has one canvas paint path and no mounted DOM copies of migrated markers', () => {
   const src = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
+  // The two off-screen edge cues (the objective arrow and the selected-target edge) are mounted
+  // on purpose since f137f9312ee ("Mount the objective edge chevrons with the HUD"): they are the
+  // readable, probe-able presenters whose state the canvas paints from. Every other migrated family
+  // still has no DOM path. (One marker system, 2026-12-07: the on-screen DOM bracket is gone, so the
+  // HUD keeps only this off-screen arrow.)
   for (const name of [
-    'threatRing', 'targetArcs', 'arrow', 'targetEdge', 'lockRing', 'proTick', 'lockDiamond',
+    'threatRing', 'targetArcs', 'lockRing', 'proTick', 'lockDiamond',
     'leadPip', 'lineTargetTag',
   ]) {
     assert.equal(src.includes(`root.appendChild(${name})`), false,
       `${name} must not keep a painted DOM path beside the canvas`);
+  }
+  for (const name of ['arrow', 'targetEdge']) {
+    assert.equal(src.includes(`root.appendChild(${name})`), true,
+      `${name} stays mounted as the edge cue's presenter (f137f9312ee)`);
   }
   assert.equal((src.match(/drawFlightMarkers\(markerCanvas, flightMarkerSource\)/g) || []).length, 1,
     'the HUD presents the migrated marker families through one canvas draw call');
