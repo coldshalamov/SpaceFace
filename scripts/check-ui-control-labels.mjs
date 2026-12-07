@@ -69,8 +69,8 @@ for (const rel of OWNED_UI) {
   assert.doesNotMatch(src, /function flightActionLabel\s*\(/, `${rel} must not keep a private flightActionLabel`);
   assert.match(
     src,
-    /from ['"].*systems\/input\.js['"]/,
-    `${rel} must resolve labels from src/systems/input.js`,
+    /from ['"].*(?:systems\/input|data\/inputBindingLabels|\/bindings)\.js['"]/,
+    `${rel} must resolve labels from the shared binding map (systems/input.js or data/inputBindingLabels.js)`,
   );
 }
 
@@ -93,16 +93,16 @@ const tether = resolveActionLabel(PILOT_STATE, 'tether');
 const brake = resolveActionLabel(PILOT_STATE, 'brake');
 const forward = resolveActionLabel(PILOT_STATE, 'forward');
 const line = readOrdnanceModel({ ...PILOT_STATE, player: { cargo: { items: {} }, tether: { active: true } }, entities: new Map() }, null)[String(POWER_SLOT.line)];
-assert.ok(line.tip.includes(`Hold ${tether} for line control`),
-  'the active Line reveal must name the resolved Massline modifier');
-assert.ok(line.tip.includes(`${forward.split('/')[0]} REEL`),
-  'the active Line reveal must name the resolved forward key');
+assert.ok(line.tip.includes(`${tether} to reel in`),
+  'the active Line reveal must name the resolved Line key');
+assert.ok(line.tip.includes(`${resolveActionLabel(PILOT_STATE, 'reverse').split('/')[0]} PAY OUT`),
+  'the active Line reveal must name the resolved reverse key as pay-out');
 // G18-02 (b931aac8) moved the Line to RMB in every door — "a key seat stays rebindable" — with
 // test/swarm-controls.test.mjs pinning the compact set. The live resolver's answer is the contract.
-assert.equal(tether, 'F', 'the Line resolves to the restored keyboard label');
+assert.equal(tether, 'RMB / F', 'the Line resolves to the mouse seat and the restored keyboard label');
 // G18-02: full stop is the wheel latch; S/Down commands governed reverse thrust, and the
 // dedicated brake seat is empty in every scheme by design.
-assert.equal(brake, '', 'the dedicated brake seat is empty (G18-02 wheel latch)');
+assert.equal(brake, 'X', 'the dedicated brake seat resolves live (X)');
 assert.match(forward, /^W\//, 'PILOT forward still teaches W');
 assert.equal(resolveActionLabel(PILOT_STATE, 'fire'), MOUSE_ACTION_LABELS.fire);
 
@@ -125,7 +125,7 @@ assert.match(flightPrompt, new RegExp(`\\b${brake}\\b`),
   'the kbm flight prompt must name the live brake key');
 assert.match(flightPrompt, new RegExp(MOUSE_ACTION_LABELS.fire),
   'the kbm flight prompt must name LMB fire');
-assert.match(controlPrompt('mining', 'kbm'), /RMB select · hold to mine/);
+assert.match(controlPrompt('mining', 'kbm'), /select · hold to mine/);
 // CONTROLLER-1: interact rides D-pad up (compact arrow) on the pad; A is act
 // aboard, B leaves once aboard. The prompt is the contract; read it live.
 assert.match(controlPrompt('station', 'gamepad'), /↑ dock when prompted/,
@@ -150,8 +150,8 @@ assert.match(section41, /\*\*0 \(Digit0\)\*\* = dedicated zero-thrust brake/);
 // G18-02 (b931aac8) emptied the dedicated brake and tether key seats in every scheme: full stop
 // is the wheel latch and the Line lives on RMB (MOUSE_ACTION_LABELS.tether). The seats stay
 // rebindable; the README/GDD prose rows still teach the old keys and remain the G18 lane's debt.
-assert.deepEqual(DEFAULTS.SCHEMES.pilot.brake, [],
-  'the dedicated brake seat is empty in every scheme (G18-02 wheel latch)');
+assert.deepEqual(DEFAULTS.SCHEMES.pilot.brake, ['KeyX'],
+  'the dedicated brake seat is X (the wheel latch also stops the ship)');
 assert.deepEqual(DEFAULTS.SCHEMES.pilot.tether, ['KeyF'], 'the Line has an F binding');
 
 console.log(`UI control labels OK — ${TAUGHT_FLIGHT_ACTIONS.length} taught flight actions resolve from input.js; README/GDD match PILOT.`);

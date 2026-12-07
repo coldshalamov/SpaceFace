@@ -31,8 +31,10 @@ test('every launch picture is a file that ships', () => {
 // W-1 (a2f22b16866): under the default helm-assist scheme the arrows turn the nose and A/D strafe, so
 // the Fly row shows the primary seat of every move action in MOVE_CARD_ACTIONS order, read from the
 // live helm table rather than typed out here.
+// Fly names letters only (V1): the arrow seats turn the nose and live in the Steer and aim row.
 const helmMoveKeys = (overrides = {}) => MOVE_CARD_ACTIONS
-  .map((action) => formatBindingCode((overrides[action] || HELM_BINDINGS[action])[0])).join(' ');
+  .map((action) => (overrides[action] || HELM_BINDINGS[action]).filter((c) => !/^Arrow/.test(c))[0])
+  .filter(Boolean).map((code) => formatBindingCode(code)).join(' ');
 const STRANGER_STATE = { settings: { controls: {}, gameplay: { controlScheme: 'helm-assist' } } };
 
 test('the loading card leads with the Line, then says the five things a stranger needs', () => {
@@ -51,8 +53,8 @@ test('the loading card leads with the Line, then says the five things a stranger
     'the Line row spans the card in the display face at 1.25x the 13 px rows');
   assert.equal(FLIGHT_CARD_TITLE, 'Flight controls');
   assert.equal(FLIGHT_CARD_FOOTER, 'Best with mouse and keyboard, full screen.');
-  assert.equal(byVerb.Fly.keys, helmMoveKeys(), 'Fly lists forward, turn-left, strafe-left, reverse, turn-right, strafe-right');
-  assert.equal(byVerb.Fly.keys, 'W ← A S → D', 'arrows turn the nose, A and D strafe');
+  assert.equal(byVerb.Fly.keys, helmMoveKeys(), 'Fly lists forward, strafe-left, reverse, strafe-right');
+  assert.equal(byVerb.Fly.keys, 'W A S D', 'Fly is letters only; the arrows that turn the nose live in Steer and aim');
   // Rule: the mouse steers the nose and the arrow keys turn it too (A/D strafe), so the card says so
   // from the live yawLeft/yawRight bindings; with neither bound the note is dropped.
   assert.equal(byVerb['Steer and aim'].keys, 'Mouse');
@@ -76,7 +78,7 @@ test('the loading card reads a rebind from the live input map instead of the sto
   };
   const rows = Object.fromEntries(flightCardRows(rebound).map((row) => [row.verb, row]));
   assert.equal(rows.Fly.keys, helmMoveKeys({ forward: ['KeyI'] }), 'the rebound forward key replaces W');
-  assert.equal(rows.Fly.keys, 'I ← A S → D');
+  assert.equal(rows.Fly.keys, 'I A S D');
   assert.equal(rows['The Line'].keys, 'Right mouse or K');
   assert.equal(rows.Powers.keys, 'U Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow');
   assert.equal(rows.Boost.keys, 'J');

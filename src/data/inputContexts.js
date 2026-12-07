@@ -278,7 +278,9 @@ export function contextHelpRows(state, resolveKey = null) {
       if (spec.lowHullOnly && !isLowHull(state)) continue;
       const keys = spec.actions
         .filter((action) => contextActionAllowed(state, action))
-        .map((action) => (typeof resolveKey === 'function' ? resolveKey(action) : action));
+        .map((action) => (typeof resolveKey === 'function' ? resolveKey(action) : action))
+        // Fly names letters only: an arrow seat turns the nose and is taught by the Steer and aim row.
+        .filter((k) => !/^[←→↑↓]$/.test(String(k || '')));
       const label = compactKeys(keys.map((k) => String(k || '')));
       if (label) rows.push([label, spec.verb]);
     } else {

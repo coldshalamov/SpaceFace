@@ -56,17 +56,19 @@ export function flightCardRows(state) {
   // cluster a stranger's hands already know; Help still lists the arrows beside it.
   const moves = MOVE_CARD_ACTIONS
     .map((action) => {
-      const codes = resolveActionCodes(state, action);
+      // Fly = letters only; an arrow seat (helm-assist turns on the arrows) lives in "Steer and aim".
+      const codes = resolveActionCodes(state, action).filter((c) => !/^Arrow/.test(String(c)));
       return codes.length ? formatBindingCode(codes[0]) : '';
     })
     .filter(Boolean);
+  const boostKey = resolveActionLabel(state, 'boost');
   return [
     { verb: 'The Line', keys: lineKeys(state), note: FLIGHT_CARD_LINE_LEAD, lead: true },
     { verb: 'Fly', keys: moves.length ? moves.join(' ') : 'W A S D' },
     { verb: 'Steer and aim', keys: 'Mouse', note: turnNote(state) },
     { verb: 'Fire', keys: 'Left mouse' },
     { verb: 'Powers', keys: powerKeys(state) },
-    { verb: 'Boost', keys: resolveActionLabel(state, 'boost') || 'Shift' },
+    ...(boostKey ? [{ verb: 'Boost', keys: boostKey }] : []),
     { verb: 'Pause', keys: 'Esc' },
   ];
 }
