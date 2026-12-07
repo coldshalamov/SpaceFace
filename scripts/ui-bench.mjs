@@ -10,13 +10,18 @@ import { createBenchArrival } from './lib/uiBenchArrival.mjs';
 import { findBannedPlayerWords } from './lib/playerWords.mjs';
 import { judgeAudit, formatAudit } from './lib/uiBenchAudit.mjs';
 import { PNG } from 'pngjs';
+import { readLock, stale } from './lib/gameLockOwnership.mjs';
 import {
   BENCH_OPENERS, classifyRing, focusLimit, formatFocusVerdict, judgeArrowMoves, judgeFocusStop, judgePadGraph,
   imageDiffPixels, judgeTabOrder, ringBandContrast,
 } from '../tools/ui-bench-controls.js';
 
-try { os.setPriority(os.constants.priority.PRIORITY_LOW); } catch { /* yield to the game */ }
+// Yield only while a game boot holds the machine lock (replays and tests take headless slots, not the lock).
+// Lead 2026-12-07: at idle priority on the busy shared machine, one station shot ran past 280 s and timed
+// out with no output; at normal priority the same shot and focus walk finished in 232 s.
+if (gameBootRunning()) { try { os.setPriority(os.constants.priority.PRIORITY_LOW); } catch { /* yield to the game */ } }
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
+function gameBootRunning() { const owner = readLock(); return !!owner && !stale(owner); }
 // --audit is this file's flag, not parseBenchArgs': parseOptions throws on an unknown flag.
 const argv = process.argv.slice(2);
 const audit = argv.includes('--audit');
