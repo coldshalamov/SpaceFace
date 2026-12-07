@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { installFlightFootage } from '../src/ui/screens/flightFootage.js';
+import { installFlightFootage } from '../src/ui/screens/flightFootageCapture.js';
 
 const rendererSource = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 
@@ -19,11 +19,24 @@ class FakeWorker {
 
   postMessage(data, transfer) {
     this.posted.push({ data, transfer });
-  }
-
-  reply(sequence = 0) {
-    const request = this.posted[sequence];
-    this.onmessage?.({ data: { id: request.data.id, blob: new Blob([new Uint8Array([1, 2])], { type: 'image/jpeg' }) } });
+    if (this.options.name === 'spaceface-footage-video') {
+      if (data.kind === 'configure') {
+        queueMicrotask(() => this.onmessage?.({ data: {
+          kind: 'ready',
+          config: { codec: 'vp8', width: 640, height: 340, framerate: 10 },
+        } }));
+      } else if (data.kind === 'encode') {
+        queueMicrotask(() => this.onmessage?.({ data: {
+          kind: 'chunk',
+          id: data.id,
+          type: 'key',
+          timestamp: 1000,
+          data: new Uint8Array([1, 2, 3, 4]).buffer,
+          decoderConfig: { codec: 'vp8', codedWidth: 640, codedHeight: 340 },
+          codec: 'vp8',
+        } }));
+      }
+    }
   }
 
   terminate() { this.terminated = true; }
@@ -33,13 +46,13 @@ function flush() {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
-function installBrowser({ bitmapFailure = false } = {}) {
+function installBrowser({ withVideoFrame = true } = {}) {
   const saved = new Map();
-  for (const name of ['document', 'performance', 'Worker', 'OffscreenCanvas', 'createImageBitmap', 'URL']) {
+  for (const name of ['document', 'performance', 'Worker', 'Blob', 'OffscreenCanvas', 'URL', 'VideoEncoder', 'VideoFrame', 'createImageBitmap']) {
     saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
   }
   const savedTimers = { setInterval: globalThis.setInterval, clearInterval: globalThis.clearInterval };
-  const calls = { bitmaps: [], streams: 0 };
+  const calls = { frames: [], bitmaps: 0 };
   let poll = null;
   let visibility = null;
   FakeWorker.instances.length = 0;
@@ -47,32 +60,16 @@ function installBrowser({ bitmapFailure = false } = {}) {
   const source = {
     width: 1466,
     height: 779,
-    captureStream() {
-      calls.streams += 1;
-      const track = { stop() {} };
-      return { getTracks: () => [track], getVideoTracks: () => [track] };
-    },
-  };
-  const video = {
-    readyState: 2,
-    play: () => Promise.resolve(),
-    pause() {},
-    load() {},
-    removeAttribute() {},
-    requestVideoFrameCallback() { return 1; },
-    cancelVideoFrameCallback() {},
   };
   const document = {
     hidden: false,
     addEventListener(type, listener) { if (type === 'visibilitychange') visibility = listener; },
     removeEventListener() {},
-    createElement(tag) {
-      if (tag === 'video') return video;
+    createElement() {
       return {
         width: 0,
         height: 0,
         getContext: () => ({ drawImage() {} }),
-        toBlob(done) { done(new Blob([new Uint8Array([3])], { type: 'image/jpeg' })); },
       };
     },
   };
@@ -87,21 +84,32 @@ function installBrowser({ bitmapFailure = false } = {}) {
   Object.defineProperty(globalThis, 'document', { configurable: true, value: document });
   Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => 5000 } });
   Object.defineProperty(globalThis, 'Worker', { configurable: true, writable: true, value: FakeWorker });
+  Object.defineProperty(globalThis, 'Blob', { configurable: true, writable: true, value: Blob });
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, writable: true, value: class {} });
   Object.defineProperty(globalThis, 'URL', {
     configurable: true,
     writable: true,
     value: { createObjectURL: () => 'blob:presented-test', revokeObjectURL() {} },
   });
+  Object.defineProperty(globalThis, 'VideoEncoder', { configurable: true, writable: true, value: class VideoEncoder {} });
+  if (withVideoFrame) {
+    class Frame {
+      constructor(canvas, { timestamp }) {
+        this.canvas = canvas; this.timestamp = timestamp;
+        this.displayWidth = canvas?.width; this.displayHeight = canvas?.height;
+        calls.frames.push(this);
+      }
+      close() { this.closed = true; }
+    }
+    Object.defineProperty(globalThis, 'VideoFrame', { configurable: true, writable: true, value: Frame });
+  }
   Object.defineProperty(globalThis, 'createImageBitmap', {
     configurable: true,
     writable: true,
-    value: bitmapFailure
-      ? async () => { throw new Error('presented bitmap unavailable'); }
-      : (canvas, options) => {
-        calls.bitmaps.push({ canvas, options });
-        return Promise.resolve({ close() {} });
-      },
+    value: () => {
+      calls.bitmaps += 1;
+      return Promise.resolve({ close() {} });
+    },
   });
   globalThis.setInterval = (fn) => { poll = fn; return 1; };
   globalThis.clearInterval = () => {};
@@ -112,7 +120,7 @@ function installBrowser({ bitmapFailure = false } = {}) {
     calls,
     state,
     footage,
-    worker: () => FakeWorker.instances[0],
+    worker: () => FakeWorker.instances.find((entry) => entry.options.name === 'spaceface-footage-video'),
     poll,
     visibility,
     cleanup() {
@@ -143,43 +151,36 @@ test('disabling live canvas capture keeps collecting poses without reattaching t
     assert.equal(footage.status().pixelCaptureEnabled, false);
     assert.equal(footage.status().capturing, false);
     assert.equal(state.render.flightFootagePresentHook, null);
-    assert.equal(browser.calls.streams, 0);
-    assert.equal(browser.calls.bitmaps.length, 0);
+    assert.equal(browser.calls.bitmaps, 0);
   } finally { browser.cleanup(); }
 });
 
 test('presented canvas capture snapshots the submitted renderer canvas once per six ticks', async () => {
   const browser = installBrowser();
   try {
-    assert.equal(browser.calls.streams, 0, 'the presented arm does not create a compositor stream');
-    assert.equal(browser.footage.status().requestedCaptureSource, 'presented');
     assert.equal(browser.footage.status().captureSource, 'presented');
+    assert.equal(browser.footage.status().captureBackend, 'webcodecs');
     const hook = browser.state.render.flightFootagePresentHook;
     assert.equal(typeof hook, 'function');
 
     hook(browser.state.render.renderer.domElement);
-    assert.equal(browser.calls.bitmaps.length, 1, 'bitmap initiation happens synchronously at the draw boundary');
-    assert.deepEqual(browser.calls.bitmaps[0].options, {
-      resizeWidth: 640,
-      resizeHeight: 340,
-      resizeQuality: 'medium',
-    }, 'the source aspect ratio is preserved');
+    assert.equal(browser.calls.frames.length, 1, 'a VideoFrame is minted synchronously at the draw boundary');
+    assert.equal(browser.calls.bitmaps, 0, 'no bitmap readback on this path');
     await flush();
-    assert.equal(browser.worker().posted.length, 1);
-    browser.worker().reply(0);
+    const encodes = browser.worker().posted.filter(({ data }) => data.kind === 'encode');
+    assert.equal(encodes.length, 1, 'one codec encode was submitted');
     await flush();
     assert.equal(browser.footage.ring.frames.length, 1);
     assert.deepEqual([browser.footage.ring.frames[0].width, browser.footage.ring.frames[0].height], [640, 340]);
+    assert.ok(browser.footage.ring.frames[0].encoded, 'the committed frame is the codec chunk, not a JPEG blob');
 
     // A duplicate draw for the same tick is rejected by the existing six-sim-tick cadence gate.
     hook(browser.state.render.renderer.domElement);
-    assert.equal(browser.calls.bitmaps.length, 1);
+    assert.equal(browser.calls.frames.length, 1);
     browser.state.tick = 12;
     browser.state.replay.latestPoseSample.tick = 12;
     hook(browser.state.render.renderer.domElement);
-    assert.equal(browser.calls.bitmaps.length, 2);
-    await flush();
-    browser.worker().reply(1);
+    assert.equal(browser.calls.frames.length, 2);
     await flush();
     assert.equal(browser.footage.ring.frames.length, 2);
 
@@ -191,17 +192,16 @@ test('presented canvas capture snapshots the submitted renderer canvas once per 
   }
 });
 
-test('presented bitmap failure falls back to the established detached video source', async () => {
-  const browser = installBrowser({ bitmapFailure: true });
+test('presented hook does not install on a host without VideoFrame, and the recorder records no pixels', async () => {
+  const browser = installBrowser({ withVideoFrame: false });
   try {
-    const hook = browser.state.render.flightFootagePresentHook;
-    assert.equal(typeof hook, 'function');
-    hook(browser.state.render.renderer.domElement);
-    await flush();
-    await flush();
-    assert.equal(browser.calls.streams, 1, 'fallback creates one established capture stream');
-    assert.equal(browser.footage.status().captureSource, 'video');
-    assert.equal(browser.state.render.flightFootagePresentHook, null);
+    assert.ok(!browser.state.render.flightFootagePresentHook);
+    assert.equal(browser.footage.status().capturing, false);
+    assert.equal(browser.footage.status().pixelCaptureAvailable, false);
+    assert.equal(browser.footage.ring.frames.length, 0);
+    assert.equal(browser.worker().terminated, true, 'the codec worker was torn down when the hook could not attach');
+    const recording = browser.footage.recording();
+    assert.ok(recording && recording.poseFrames.length > 0, 'recording() still returns the pose tape');
   } finally {
     browser.cleanup();
   }

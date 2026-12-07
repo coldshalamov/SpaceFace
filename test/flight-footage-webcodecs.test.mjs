@@ -6,13 +6,12 @@ import {
   decodeFootageFrameToBlob,
   footageVideoCodecRuntime,
 } from '../src/ui/screens/footageVideoCodec.js';
-import { installFlightFootage } from '../src/ui/screens/flightFootage.js';
+import { installFlightFootage } from '../src/ui/screens/flightFootageCapture.js';
 
 class CodecWorker {
   static instances = [];
   static mode = 'success';
   static videoEncodes = 0;
-  static holdJpeg = false;
 
   constructor(url, options) {
     this.url = url;
@@ -54,11 +53,6 @@ class CodecWorker {
           } }));
         }
       }
-    } else if (this.options.name === 'spaceface-footage' && !CodecWorker.holdJpeg) {
-      queueMicrotask(() => this.onmessage?.({ data: {
-        id: data.id,
-        blob: new Blob([new Uint8Array([9, 8, 7])], { type: 'image/jpeg' }),
-      } }));
     }
   }
 
@@ -83,7 +77,7 @@ function flush() {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
-function makeFallbackBrowser(mode, { holdJpeg = true } = {}) {
+function makeFallbackBrowser(mode) {
   const saved = new Map();
   for (const name of [
     'document', 'performance', 'Worker', 'Blob', 'OffscreenCanvas', 'VideoEncoder', 'VideoFrame',
@@ -101,7 +95,6 @@ function makeFallbackBrowser(mode, { holdJpeg = true } = {}) {
   CodecWorker.instances.length = 0;
   CodecWorker.mode = mode;
   CodecWorker.videoEncodes = 0;
-  CodecWorker.holdJpeg = holdJpeg;
   const source = {
     width: 1466,
     height: 779,
@@ -171,7 +164,7 @@ function makeFallbackBrowser(mode, { holdJpeg = true } = {}) {
   globalThis.setInterval = (fn) => { poll = fn; return 1; };
   globalThis.clearInterval = () => {};
   const footage = installFlightFootage({ on: () => () => {} }, {
-    stateOf: () => state, startDelayMs: 0, captureSource: 'presented',
+    stateOf: () => state, startDelayMs: 0,
   });
   poll();
   return {
@@ -200,7 +193,6 @@ function makeFallbackBrowser(mode, { holdJpeg = true } = {}) {
       globalThis.clearInterval = savedTimers.clearInterval;
       CodecWorker.mode = 'success';
       CodecWorker.videoEncodes = 0;
-      CodecWorker.holdJpeg = false;
     },
   };
 }
@@ -388,7 +380,7 @@ test('installFlightFootage prefers WebCodecs by default and transfers presented 
   globalThis.clearInterval = () => {};
   try {
     const footage = installFlightFootage({ on: () => () => {} }, {
-      stateOf: () => state, startDelayMs: 0, captureSource: 'presented',
+      stateOf: () => state, startDelayMs: 0,
     });
     poll();
     const hook = state.render.flightFootagePresentHook;
@@ -401,7 +393,6 @@ test('installFlightFootage prefers WebCodecs by default and transfers presented 
     assert.equal(footage.ring.frames.length, 1);
     assert.ok(footage.ring.frames[0].encoded);
     assert.equal(footage.ring.frames[0].blob, undefined);
-    assert.equal(footage.status().requestedCaptureBackend, 'webcodecs');
     assert.equal(footage.status().captureBackend, 'webcodecs');
     footage.dispose();
   } finally {
@@ -417,47 +408,44 @@ for (const [mode, label, waitForTimeout] of [
   ['encode-error', 'asynchronous encode error', false],
   ['timeout', 'encode timeout', true],
 ]) {
-  test(`WebCodecs ${label} reattaches presented JPEG on a canvas with captureStream`, async () => {
+  test(`WebCodecs ${label} records no pixels and stays on the presented canvas`, async () => {
     const browser = makeFallbackBrowser(mode);
     try {
       await browser.settle();
       browser.capture(6);
       await browser.settle({ timer: waitForTimeout });
       assert.equal(browser.footage.status().captureSource, 'presented');
-      assert.equal(browser.footage.status().captureBackend, 'jpeg');
-      assert.equal(browser.calls.streams, 0, 'fallback stays on the submitted canvas');
-      assert.equal(browser.calls.videoElements, 0, 'fallback does not attach a detached video');
+      assert.equal(browser.footage.status().captureBackend, 'webcodecs', 'the backend stays WebCodecs through the failure');
+      assert.equal(browser.calls.streams, 0, 'no detached stream is ever created');
+      assert.equal(browser.calls.videoElements, 0, 'no detached video is ever created');
+      assert.equal(browser.calls.bitmaps, 0, 'no bitmap readback happened');
+      assert.equal(browser.frames.length, 1, 'the presented frame was minted');
 
       browser.capture(12);
       await browser.settle();
       assert.equal(browser.footage.status().captureSource, 'presented');
-      assert.equal(browser.footage.status().activeReadbackJobs, 1, 'JPEG fallback keeps one pending readback');
-      assert.equal(browser.footage.status().maxReadbackJobs, 1);
-      assert.equal(browser.footage.ring.frames.length, 0, 'the failed codec frame is not fabricated as JPEG');
-      assert.equal(browser.worker('spaceface-footage').messages.length, 1);
+      assert.equal(browser.footage.ring.frames.length, 0, 'the failed codec frame is not fabricated as pixels');
+      assert.equal(CodecWorker.instances.length, 1, 'only the codec worker exists');
+      assert.equal(CodecWorker.instances[0].options.name, 'spaceface-footage-video');
+      const recording = browser.footage.recording();
+      assert.ok(recording && recording.poseFrames.length > 0, 'recording() still returns the pose tape');
     } finally {
       browser.cleanup();
     }
   });
 }
 
-test('codec and JPEG frames can share the ring and both remain exportable after fallback', async () => {
-  const browser = makeFallbackBrowser('encode-error-after-first', { holdJpeg: false });
+test('a frame that lands after clear() is dropped, not pushed into the new game\'s ring', async () => {
+  const browser = makeFallbackBrowser('timeout');
   try {
     await browser.settle();
     browser.capture(6);
-    await browser.settle();
-    assert.equal(browser.footage.ring.frames.length, 1);
-    assert.ok(browser.footage.ring.frames[0].encoded);
-
-    browser.capture(12);
-    await browser.settle();
-    browser.capture(18);
-    await browser.settle();
-    assert.equal(browser.footage.ring.frames.length, 2);
-    assert.ok(browser.footage.ring.frames[0].encoded);
-    assert.ok(browser.footage.ring.frames[1].blob);
-    assert.equal(await decodeFootageFrameToBlob(browser.footage.ring.frames[1]), browser.footage.ring.frames[1].blob);
+    // The encode is still held when the new game clears the session.
+    browser.state.tick = 12;
+    browser.state.replay.latestPoseSample.tick = 12;
+    browser.footage.clear();
+    await browser.settle({ timer: true });
+    assert.equal(browser.footage.ring.frames.length, 0, 'the stale encode result was dropped, not committed');
   } finally {
     browser.cleanup();
   }
@@ -472,7 +460,8 @@ test('a codec encode timeout closes the VideoFrame the request still owned', asy
     assert.equal(browser.frames.length, 1, 'one presented frame was minted');
     assert.equal(browser.frames[0].closed, true,
       'the timed-out request released its frame instead of leaving it for the GC warning');
-    assert.equal(browser.footage.status().captureBackend, 'jpeg');
+    assert.equal(browser.footage.status().captureBackend, 'webcodecs', 'the backend stays WebCodecs through the timeout');
+    assert.equal(browser.footage.ring.frames.length, 0, 'the timed-out frame is not fabricated as pixels');
   } finally {
     browser.cleanup();
   }
@@ -513,9 +502,10 @@ test('the codec worker closes transferred frames that arrive without a live enco
   }
 });
 
-test('requested WebCodecs cleanly falls back to the existing presented JPEG path when unavailable', () => {
+test('without VideoEncoder the recorder builds no codec worker, installs no hook, and keeps the pose tape', async () => {
+  CodecWorker.instances.length = 0;
   const saved = new Map();
-  for (const name of ['document', 'performance', 'Worker', 'OffscreenCanvas', 'URL', 'createImageBitmap', 'VideoEncoder']) {
+  for (const name of ['document', 'performance', 'Worker', 'OffscreenCanvas', 'URL', 'createImageBitmap', 'VideoEncoder', 'VideoFrame']) {
     saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
   }
   let poll;
@@ -540,12 +530,16 @@ test('requested WebCodecs cleanly falls back to the existing presented JPEG path
   globalThis.clearInterval = () => {};
   try {
     const footage = installFlightFootage({ on: () => () => {} }, {
-      stateOf: () => state, startDelayMs: 0, captureSource: 'presented', captureBackend: 'webcodecs',
+      stateOf: () => state, startDelayMs: 0,
     });
     poll();
-    assert.equal(footage.status().requestedCaptureBackend, 'webcodecs');
-    assert.equal(footage.status().captureBackend, 'jpeg');
-    assert.equal(typeof state.render.flightFootagePresentHook, 'function');
+    assert.equal(CodecWorker.instances.length, 0, 'no codec worker was created without a VideoEncoder');
+    assert.ok(!state.render.flightFootagePresentHook, 'no present hook installs: no VideoFrame either');
+    assert.equal(footage.status().captureBackend, 'webcodecs', 'the backend stays WebCodecs');
+    assert.equal(footage.status().pixelCaptureAvailable, false, 'the recorder reports no pixels on this host');
+    assert.equal(footage.ring.frames.length, 0);
+    const recording = footage.recording();
+    assert.ok(recording && recording.poseFrames.length > 0, 'recording() still returns the pose tape');
     footage.dispose();
   } finally {
     for (const [name, descriptor] of saved) {

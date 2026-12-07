@@ -18,7 +18,6 @@ export const ALLOWED = Object.freeze({
   'src/render/renderPackageDigest.js': 1,
   'src/render/arenaSets/foundryLightBakeClient.js': 1,
   'src/save/saveSystem.js': 1,
-  'src/ui/screens/flightFootageCapture.js': 1, // opt-in Capture encoder
   'src/ui/screens/footageVideoCodec.js': 1, // opt-in Capture encoder
 });
 

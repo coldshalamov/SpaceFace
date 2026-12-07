@@ -1,16 +1,15 @@
-// W2-CANVAS-ENCODE — the flight-clip recorder has no main-thread encode. With no worker encoder
-// and no WebCodecs backend, a frame is closed, the recorder stops, and its status reads
-// unavailable — the Clips screen says clips are unavailable instead of quietly showing an
-// empty reel. canvas.toBlob never runs, and no main-thread canvas is ever built for capture.
+// W2-CANVAS-ENCODE — the flight-clip recorder has no main-thread encode. The recorder captures
+// the presented picture through WebCodecs only; a host without a codec records no pixels, and
+// recording() still returns the pose tape. No canvas encode ever runs on the main thread, and
+// status() reads captureBackend webcodecs throughout.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { installFlightFootage } from '../src/ui/screens/flightFootage.js';
+import { installFlightFootage } from '../src/ui/screens/flightFootageCapture.js';
 
 function fakeBrowser() {
-  const calls = { streams: 0, toBlob: 0, canvases: 0 };
+  const calls = { toBlob: 0, canvases: 0 };
   let poll = null;
-  const frameCallbacks = [];
   const saved = {};
   const globals = ['document', 'performance'];
   for (const key of globals) saved[key] = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -18,13 +17,6 @@ function fakeBrowser() {
   Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => 0 } });
   globalThis.setInterval = (fn) => { poll = fn; return 1; };
   globalThis.clearInterval = () => {};
-  const video = {
-    readyState: 2,
-    play: () => Promise.resolve(),
-    pause() {}, load() {}, removeAttribute() {},
-    requestVideoFrameCallback(fn) { frameCallbacks.push(fn); return frameCallbacks.length; },
-    cancelVideoFrameCallback() {},
-  };
   Object.defineProperty(globalThis, 'document', {
     configurable: true,
     value: {
@@ -32,7 +24,6 @@ function fakeBrowser() {
       addEventListener() {},
       removeEventListener() {},
       createElement(tag) {
-        if (tag === 'video') return video;
         calls.canvases += 1;
         return {
           width: 300,
@@ -46,28 +37,18 @@ function fakeBrowser() {
   const source = {
     width: 1832,
     height: 973,
-    captureStream() { calls.streams += 1; return { getTracks: () => [{ stop() {} }] }; },
   };
   const state = {
     mode: 'flight',
     paused: false,
     tick: 6,
-    render: { canvas: source, firstPlayableFrameAt: 0 },
+    render: { renderer: { domElement: source }, canvas: source, firstPlayableFrameAt: 0 },
     replay: { latestPoseSample: { tick: 6, poses: [], events: [] } },
   };
   return {
     calls,
     state,
     poll: async () => { poll(); await Promise.resolve(); },
-    async captureFrame() {
-      const callback = frameCallbacks.shift();
-      assert.ok(callback, 'a video-frame callback is waiting');
-      state.tick += 6;
-      state.replay.latestPoseSample.tick = state.tick;
-      callback();
-      for (let i = 0; i < 6; i += 1) await Promise.resolve();
-    },
-    pendingCallbacks: () => frameCallbacks.length,
     restore() {
       for (const key of globals) {
         if (saved[key]) Object.defineProperty(globalThis, key, saved[key]);
@@ -79,32 +60,35 @@ function fakeBrowser() {
   };
 }
 
-test('with no worker encoder and no WebCodecs backend, a frame marks capture unavailable and never encodes on the main thread', async () => {
-  // This Node scope has no Worker, OffscreenCanvas, createImageBitmap or VideoEncoder: both the
-  // worker slots and the codec are unbuildable — exactly the host the old fallback encoded on.
+test('a host without a codec records no pixels, never encodes on the main thread, and still returns the pose tape', async () => {
+  // This Node scope has no Worker, VideoEncoder or VideoFrame: no codec can be built, exactly
+  // the host the recorder must degrade on instead of encoding on the main thread.
   const browser = fakeBrowser();
   let footage = null;
   try {
     footage = installFlightFootage({ on: () => () => {} }, { stateOf: () => browser.state, startDelayMs: 0 });
     await browser.poll();
-    assert.equal(browser.calls.streams, 1, 'the established stream arm is what the recorder fell back to');
 
-    await browser.captureFrame();
     assert.equal(browser.calls.toBlob, 0, 'no main-thread JPEG encode');
     assert.equal(browser.calls.canvases, 0, 'no main-thread capture canvas was even built');
-    assert.equal(footage.ring.frames.length, 0, 'the frame was closed, not recorded as pixels');
+    assert.equal(footage.ring.frames.length, 0, 'no frame was recorded as pixels');
+    assert.ok(!browser.state.render.flightFootagePresentHook, 'no present hook installs without a VideoFrame');
 
     const status = footage.status();
+    assert.equal(status.captureBackend, 'webcodecs', 'the one backend is WebCodecs');
+    assert.equal(status.captureSource, 'presented', 'the one source is the presented picture');
     assert.equal(status.pixelCaptureAvailable, false, 'the status reads unavailable');
     assert.equal(status.pixelCaptureEnabled, false, 'pixel capture stops instead of re-building a dead pipeline');
     assert.equal(status.capturing, false, 'the recorder is not capturing');
 
-    // The video callback chain ended: nothing re-arms a recorder that cannot encode, so a
-    // later frame can never resurrect the pipeline or reach canvas.toBlob.
-    assert.equal(browser.pendingCallbacks(), 0, 'no video-frame callback is waiting');
+    // The pose tape keeps recording even though no pixels do.
+    browser.state.tick = 12;
+    browser.state.replay.latestPoseSample = { tick: 12, poses: [], events: [] };
     await browser.poll();
     assert.equal(browser.calls.toBlob, 0, 'the poll rebuilt nothing that could encode');
     assert.equal(footage.ring.frames.length, 0);
+    const recording = footage.recording();
+    assert.ok(recording && recording.poseFrames.length > 0, 'recording() still returns the pose tape');
   } finally {
     footage?.dispose();
     browser.restore();

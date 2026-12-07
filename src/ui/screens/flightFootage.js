@@ -3,9 +3,7 @@ import { getReplayAudioTape, createReplayAudioPlayback } from '../../audio/repla
 import { FLIGHT_FOOTAGE_LIMITS, getFlightFootage } from './flightFootageCapture.js';
 export {
   FLIGHT_FOOTAGE_LIMITS,
-  createFootageEncoder,
   createFootageRing,
-  footageEncoderRuntime,
   getFlightFootage,
   installFlightFootage,
 } from './flightFootageCapture.js';

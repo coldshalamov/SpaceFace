@@ -20,8 +20,6 @@ const ALLOW = new Map([
   ['src/save/slotStill.js', 'slot stills: one 160×90 JPEG per Save click, drawn and encoded in the click task'],
   // Voyage log: encodes only when the player attaches a picture to an entry.
   ['src/ui/logbookMedia.js', 'logbook media: encodes when the player attaches a picture to a log entry'],
-  // The flight-clip machinery: encoders run off the main thread or on an explicit export click.
-  ['src/ui/screens/flightFootageCapture.js', "the footage encoder runtime: its OffscreenCanvas JPEG encode runs inside the recorder's worker, off the main thread"],
   ['src/ui/screens/flightFootage.js', 'clip frames: getImageData reads 2D canvases the clip viewer drew, on an explicit export'],
   ['src/ui/screens/footageVideoCodec.js', 'the footage WebCodecs codec: encode/decode in its own worker path with a blob fallback'],
   // Dev tools (the Dev launcher / lab pages), never the play path.

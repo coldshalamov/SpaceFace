@@ -1,15 +1,16 @@
 // HITCH-HUNT-2: the clip recorder is built once and kept; nothing is rebuilt after a veil lifts.
 //
-// The presented recorder (the production arm behind Pause -> Clips) used to be torn down on every
-// pause, every loading veil and every game:new, and rebuilt 5 s after each first picture: a codec
-// worker, encoder slots and the present hook, about 3-4 s after every lift, Again included. It is
-// now built while the game is not in flight (the title, the loading veil), kept through pause,
-// loading and new runs, and a new run only starts a new capture session. It still records nothing
-// outside flight and nothing inside the opening delay.
+// The presented recorder (the production arm) captures the presented picture through WebCodecs
+// only. It used to be torn down on every pause, every loading veil and every game:new, and
+// rebuilt 5 s after each first picture: a codec worker and the present hook, about 3-4 s after
+// every lift, Again included. It is now built while the game is not in flight (the title, the
+// loading veil), kept through pause, loading and new runs, and a new run only starts a new
+// capture session. It still records nothing outside flight and nothing inside the opening delay,
+// and it never does a bitmap readback: the frame goes to the codec as a VideoFrame.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { installFlightFootage } from '../src/ui/screens/flightFootage.js';
+import { installFlightFootage } from '../src/ui/screens/flightFootageCapture.js';
 
 class FakeWorker {
   static instances = [];
@@ -18,26 +19,35 @@ class FakeWorker {
   terminate() { this.terminated = true; }
 }
 
+class FakeVideoFrame {
+  constructor(canvas, init) {
+    this.canvas = canvas;
+    this.timestamp = init?.timestamp;
+    this.displayWidth = canvas?.width;
+    this.displayHeight = canvas?.height;
+  }
+  close() { this.closed = true; }
+}
+
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 function installBrowser() {
   const saved = new Map();
-  for (const name of ['document', 'performance', 'Worker', 'OffscreenCanvas', 'createImageBitmap', 'URL']) {
+  for (const name of ['document', 'performance', 'Worker', 'Blob', 'OffscreenCanvas', 'URL', 'VideoEncoder', 'VideoFrame', 'createImageBitmap']) {
     saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
   }
   const savedTimers = { setInterval: globalThis.setInterval, clearInterval: globalThis.clearInterval };
-  const calls = { bitmaps: 0, streams: 0 };
+  const calls = { bitmaps: 0, frames: 0 };
   let poll = null;
   let clock = 0;
   FakeWorker.instances.length = 0;
   const source = {
     width: 1466, height: 779,
-    captureStream() { calls.streams += 1; const track = { stop() {} }; return { getTracks: () => [track], getVideoTracks: () => [track] }; },
   };
   const document = {
     hidden: false,
     addEventListener() {}, removeEventListener() {},
-    createElement() { return { width: 0, height: 0, getContext: () => ({ drawImage() {} }), toBlob(done) { done(new Blob([new Uint8Array([3])])); } }; },
+    createElement() { return { width: 0, height: 0, getContext: () => ({ drawImage() {} }) }; },
   };
   const state = {
     mode: 'menu', paused: false, tick: 6,
@@ -47,8 +57,14 @@ function installBrowser() {
   Object.defineProperty(globalThis, 'document', { configurable: true, value: document });
   Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => clock } });
   Object.defineProperty(globalThis, 'Worker', { configurable: true, writable: true, value: FakeWorker });
+  Object.defineProperty(globalThis, 'Blob', { configurable: true, writable: true, value: Blob });
   Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, writable: true, value: class {} });
   Object.defineProperty(globalThis, 'URL', { configurable: true, writable: true, value: { createObjectURL: () => 'blob:kept', revokeObjectURL() {} } });
+  Object.defineProperty(globalThis, 'VideoEncoder', { configurable: true, writable: true, value: class VideoEncoder {} });
+  class Frame extends FakeVideoFrame {
+    constructor(canvas, init) { super(canvas, init); calls.frames += 1; }
+  }
+  Object.defineProperty(globalThis, 'VideoFrame', { configurable: true, writable: true, value: Frame });
   Object.defineProperty(globalThis, 'createImageBitmap', { configurable: true, writable: true,
     value: () => { calls.bitmaps += 1; return Promise.resolve({ close() {} }); } });
   globalThis.setInterval = (fn) => { poll = fn; return 1; };
@@ -81,10 +97,11 @@ test('the recorder is built at the title, kept through the veil, and records onl
     const hook = b.hook();
     assert.equal(typeof hook, 'function', 'built while still in the menu, ahead of any flight');
     assert.equal(b.footage.status().captureSource, 'presented');
+    assert.equal(b.footage.status().captureBackend, 'webcodecs');
     const workersAtTitle = b.workers();
     assert.ok(workersAtTitle >= 1);
     hook(b.state.render.renderer.domElement);
-    assert.equal(b.calls.bitmaps, 0, 'records nothing at the title');
+    assert.equal(b.calls.frames, 0, 'records nothing at the title');
 
     b.state.mode = 'loading'; b.at(1000); b.poll();
     assert.equal(b.hook(), hook, 'kept through the loading veil');
@@ -92,12 +109,14 @@ test('the recorder is built at the title, kept through the veil, and records onl
     b.state.mode = 'flight'; b.state.render.firstPlayableFrameAt = 2000; b.at(2500); b.poll();
     assert.equal(b.hook(), hook, 'the lift does not rebuild it');
     hook(b.state.render.renderer.domElement);
-    assert.equal(b.calls.bitmaps, 0, 'nothing recorded inside the opening delay');
+    assert.equal(b.calls.frames, 0, 'nothing recorded inside the opening delay');
     b.at(7100); b.poll();
     assert.equal(b.hook(), hook, 'nor does the end of the opening delay');
     assert.equal(b.workers(), workersAtTitle, 'no new worker after the lift');
     hook(b.state.render.renderer.domElement);
-    assert.equal(b.calls.bitmaps, 1, 'recording starts after the opening delay');
+    assert.equal(b.calls.frames, 1, 'a VideoFrame is submitted after the opening delay');
+    assert.equal(b.calls.bitmaps, 0, 'and never through a bitmap readback');
+    assert.equal(b.footage.status().activeReadbackJobs, 1, 'one codec capture is in flight');
     await flush();
   } finally {
     b.cleanup();
@@ -116,7 +135,7 @@ test('pause and Again keep the recorder; a new run only starts a new capture ses
     b.state.paused = true; b.poll();
     assert.equal(b.hook(), hook, 'pause keeps the recorder');
     hook(b.state.render.renderer.domElement);
-    assert.equal(b.calls.bitmaps, 0, 'and records nothing while paused');
+    assert.equal(b.calls.frames, 0, 'and records nothing while paused');
     b.state.paused = false; b.poll();
     assert.equal(b.hook(), hook, 'resume reuses it');
 
@@ -127,10 +146,10 @@ test('pause and Again keep the recorder; a new run only starts a new capture ses
     b.state.mode = 'flight'; b.state.render.firstPlayableFrameAt = 9000; b.at(9500); b.poll();
     b.state.tick = 600; b.state.replay.latestPoseSample.tick = 600;
     hook(b.state.render.renderer.domElement);
-    assert.equal(b.calls.bitmaps, 0, 'the new run waits out its own opening delay');
+    assert.equal(b.calls.frames, 0, 'the new run waits out its own opening delay');
     b.at(14100); b.poll();
     hook(b.state.render.renderer.domElement);
-    assert.equal(b.calls.bitmaps, 1, 'then records');
+    assert.equal(b.calls.frames, 1, 'then records');
     assert.equal(b.workers(), workers, 'no worker was rebuilt across pause and Again');
     await flush();
   } finally {

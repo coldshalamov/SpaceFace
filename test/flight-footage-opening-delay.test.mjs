@@ -1,23 +1,34 @@
 // installFlightFootage must stay out of the opening, and must never encode on the main thread.
 //
-// The recorder runs a captureStream of the 1832x973 WebGL canvas into a detached video and encodes 10 JPEGs a
-// second in a worker. In the 2026-10-13 launch profile its toBlob readback cost ~162 ms inside the first 4.6 s
-// of flight (three captures of 35-66 ms each) while the player was still paying for the opening. The stream now
-// starts 5 s after the first playable frame (metadata keeps recording during the delay). W2-CANVAS-ENCODE went
-// further: with no encoder at all there is no main-thread canvas and no capture, and the status says unavailable.
+// The recorder captures the presented picture through WebCodecs only. In the 2026-10-13 launch
+// profile encoding cost ~162 ms inside the first 4.6 s of flight (three captures of 35-66 ms
+// each) while the player was still paying for the opening. The recorder now starts 5 s after
+// the first playable frame (metadata keeps recording during the delay). With no codec at all
+// there is no encode, no main-thread canvas and no capture, and the status says unavailable.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { installFlightFootage } from '../src/ui/screens/flightFootage.js';
+import { installFlightFootage } from '../src/ui/screens/flightFootageCapture.js';
+
+class FakeWorker {
+  static instances = [];
+  constructor() { this.posted = []; this.terminated = false; FakeWorker.instances.push(this); }
+  postMessage(data) { this.posted.push(data); }
+  terminate() { this.terminated = true; }
+}
 
 function fakeBrowser() {
-  const calls = { streams: 0, dimensionWrites: 0, draws: 0 };
+  const calls = { canvases: 0, dimensionWrites: 0, draws: 0 };
   let clock = 0;
   let poll = null;
-  const frameCallbacks = [];
   const saved = {
     document: Object.getOwnPropertyDescriptor(globalThis, 'document'),
     performance: Object.getOwnPropertyDescriptor(globalThis, 'performance'),
+    Worker: Object.getOwnPropertyDescriptor(globalThis, 'Worker'),
+    Blob: Object.getOwnPropertyDescriptor(globalThis, 'Blob'),
+    URL: Object.getOwnPropertyDescriptor(globalThis, 'URL'),
+    VideoEncoder: Object.getOwnPropertyDescriptor(globalThis, 'VideoEncoder'),
+    VideoFrame: Object.getOwnPropertyDescriptor(globalThis, 'VideoFrame'),
     setInterval: globalThis.setInterval,
     clearInterval: globalThis.clearInterval,
   };
@@ -31,15 +42,7 @@ function fakeBrowser() {
       addEventListener() {},
       removeEventListener() {},
       createElement(tag) {
-        if (tag === 'video') {
-          return {
-            readyState: 2,
-            play: () => Promise.resolve(),
-            pause() {}, load() {}, removeAttribute() {},
-            requestVideoFrameCallback(fn) { frameCallbacks.push(fn); return frameCallbacks.length; },
-            cancelVideoFrameCallback() {},
-          };
-        }
+        calls.canvases += 1;
         let width = 300;
         let height = 150;
         return {
@@ -53,16 +56,26 @@ function fakeBrowser() {
       },
     },
   });
+  Object.defineProperty(globalThis, 'Worker', { configurable: true, writable: true, value: FakeWorker });
+  Object.defineProperty(globalThis, 'Blob', { configurable: true, writable: true, value: Blob });
+  Object.defineProperty(globalThis, 'URL', { configurable: true, writable: true, value: {
+    createObjectURL() { return 'blob:opening'; }, revokeObjectURL() {},
+  } });
+  Object.defineProperty(globalThis, 'VideoEncoder', { configurable: true, writable: true, value: class VideoEncoder {} });
+  class Frame {
+    constructor(canvas, { timestamp }) { this.canvas = canvas; this.timestamp = timestamp; this.displayWidth = canvas?.width; this.displayHeight = canvas?.height; }
+    close() { this.closed = true; }
+  }
+  Object.defineProperty(globalThis, 'VideoFrame', { configurable: true, writable: true, value: Frame });
   const source = {
     width: 1832,
     height: 973,
-    captureStream() { calls.streams += 1; return { getTracks: () => [{ stop() {} }] }; },
   };
   const state = {
     mode: 'flight',
     paused: false,
     tick: 6,
-    render: { canvas: source, firstPlayableFrameAt: 0 },
+    render: { renderer: { domElement: source }, canvas: source, firstPlayableFrameAt: 0 },
     replay: { latestPoseSample: { tick: 6, poses: [], events: [] } },
   };
   return {
@@ -70,16 +83,9 @@ function fakeBrowser() {
     state,
     advance(ms) { clock = ms; },
     poll: async () => { poll(); await Promise.resolve(); },
-    captureFrame() {
-      const callback = frameCallbacks.shift();
-      assert.ok(callback, 'a video-frame callback is waiting');
-      state.tick += 6;
-      state.replay.latestPoseSample.tick = state.tick;
-      callback();
-    },
-    pendingCallbacks: () => frameCallbacks.length,
+    hook: () => state.render.flightFootagePresentHook,
     restore() {
-      for (const key of ['document', 'performance']) {
+      for (const key of ['document', 'performance', 'Worker', 'Blob', 'URL', 'VideoEncoder', 'VideoFrame']) {
         if (saved[key]) Object.defineProperty(globalThis, key, saved[key]);
         else delete globalThis[key];
       }
@@ -89,20 +95,23 @@ function fakeBrowser() {
   };
 }
 
-test('no capture stream exists during the opening; one starts exactly when the delay ends', async () => {
+test('no capture exists during the opening; the present hook installs exactly when the delay ends', async () => {
   const browser = fakeBrowser();
   try {
     const footage = installFlightFootage({ on: () => () => {} }, { stateOf: () => browser.state });
     await browser.poll();
-    assert.equal(browser.calls.streams, 0, 'the first eligible poll does not start capturing');
+    assert.ok(!browser.hook(), 'the first eligible poll does not start capturing');
+    assert.equal(footage.status().capturing, false);
     browser.advance(4999);
     await browser.poll();
-    assert.equal(browser.calls.streams, 0, 'still inside the 5 s opening');
+    assert.ok(!browser.hook(), 'still inside the 5 s opening');
     browser.advance(5000);
     await browser.poll();
-    assert.equal(browser.calls.streams, 1, 'capture starts once the delay has passed');
+    assert.equal(typeof browser.hook(), 'function', 'capture starts once the delay has passed');
+    assert.equal(footage.status().capturing, true);
+    const hook = browser.hook();
     await browser.poll();
-    assert.equal(browser.calls.streams, 1, 'and is not restarted on later polls');
+    assert.equal(browser.hook(), hook, 'and is not restarted on later polls');
     footage.dispose();
   } finally {
     browser.restore();
@@ -119,17 +128,19 @@ test('a new game restarts the opening window from its own first playable frame',
     await browser.poll();
     browser.advance(6000);
     await browser.poll();
-    assert.equal(browser.calls.streams, 1, 'the first flight is past its opening and capturing');
+    assert.equal(typeof browser.hook(), 'function', 'the first flight is past its opening and capturing');
 
     handlers.get('game:new')();
-    assert.equal(footage.status().capturing, false, 'a new game stops the old stream');
+    assert.equal(footage.ring.frames.length, 0, 'a new game clears the old ring');
     browser.state.render.firstPlayableFrameAt = 7000; // the new game's own first picture
     browser.advance(8000);
     await browser.poll();
-    assert.equal(browser.calls.streams, 1, 'one second into the new flight: no new stream yet');
+    browser.hook()?.(browser.state.render.renderer.domElement);
+    assert.equal(footage.status().activeReadbackJobs, 0, 'one second into the new flight: no new capture yet');
     browser.advance(12000);
     await browser.poll();
-    assert.equal(browser.calls.streams, 2, 'five seconds after the new first picture it captures again');
+    browser.hook()?.(browser.state.render.renderer.domElement);
+    assert.equal(footage.status().activeReadbackJobs, 1, 'five seconds after the new first picture it captures again');
     footage.dispose();
   } finally {
     browser.restore();
@@ -141,29 +152,34 @@ test('startDelayMs 0 keeps the old immediate start for callers that need opening
   try {
     const footage = installFlightFootage({ on: () => () => {} }, { stateOf: () => browser.state, startDelayMs: 0 });
     await browser.poll();
-    assert.equal(browser.calls.streams, 1);
+    assert.equal(typeof browser.hook(), 'function');
     footage.dispose();
   } finally {
     browser.restore();
   }
 });
 
-test('with no encoder at all, the first frame stops capture and no main-thread canvas is ever built', async () => {
+test('with no codec at all, the recorder records no pixels, builds no main-thread canvas, and the pose tape still records', async () => {
   const browser = fakeBrowser();
   try {
-    // This scope has no Worker, OffscreenCanvas or createImageBitmap, so no worker slot can be
-    // built and no codec exists: capture is unavailable. The old fallback built a 2D canvas,
-    // drew the frame and JPEG-encoded it with toBlob on the main thread — that path is gone.
+    // No Worker/VideoEncoder here means no codec can be built and no capture is available.
+    // The old fallback built a 2D canvas, drew the frame and JPEG-encoded it with toBlob on
+    // the main thread — that path is gone.
+    delete globalThis.VideoEncoder;
+    delete globalThis.VideoFrame;
     const footage = installFlightFootage({ on: () => () => {} }, { stateOf: () => browser.state, startDelayMs: 0 });
     await browser.poll();
-    browser.captureFrame();
-    assert.equal(browser.pendingCallbacks(), 0, 'the video callback chain ended: capture stopped');
-    assert.equal(footage.ring.frames.length, 0, 'no frame was recorded as pixels');
+    assert.ok(!browser.hook(), 'no present hook installs without a VideoFrame');
     assert.equal(browser.calls.dimensionWrites, 0, 'no main-thread canvas was even built, let alone resized');
     assert.equal(browser.calls.draws, 0, 'no main-thread 2D draw');
+    assert.equal(browser.calls.canvases, 0, 'no element was created for capture');
+    assert.equal(footage.ring.frames.length, 0, 'no frame was recorded as pixels');
     const status = footage.status();
+    assert.equal(status.captureBackend, 'webcodecs', 'the one backend is WebCodecs');
     assert.equal(status.pixelCaptureAvailable, false, 'the status reads unavailable');
     assert.equal(status.capturing, false, 'the recorder is not capturing');
+    const recording = footage.recording();
+    assert.ok(recording && recording.poseFrames.length > 0, 'recording() still returns the pose tape');
     footage.dispose();
   } finally {
     browser.restore();
