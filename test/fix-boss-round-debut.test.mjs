@@ -30,6 +30,7 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { SWARM_RULESET, isSwarmBossWave, swarmBossFor, swarmNewcomerFor } from '../src/data/swarmMode.js';
 import { swarmBroodNewcomerFor } from '../src/data/swarmBrood.js';
 import { swarmJuiceHud, swarmSlamSub } from '../src/ui/swarmJuiceHud.js';
+import { swarmCourseFor } from '../src/data/swarmCourse.js';
 
 const SEED = 4242;
 
@@ -111,7 +112,10 @@ test('wave 5: the versus card names the Iron Maw and the slam names the Detonato
   assert.equal(r.hudCard.title, "Dreadnought 'Iron Maw'");
   assert.equal(r.hudBar.name, "Dreadnought 'Iron Maw'");
   assert.equal(r.hudSlam.title, '', 'the Boss Machine-Plate already names the round and the champion');
-  assert.match(r.hudSlam.sub, /^New threat · .+/, 'the debut is named on the round slam');
+  // SWARM-ONE-ROUND-AUTHORITY-1 — rounds 1-5 ALWAYS show their authored verb-ladder question
+  // on the round slam, even beside the boss card; the boss card and bar still name the Iron Maw.
+  assert.equal(r.hudSlam.sub, swarmCourseFor(5, 'helios_core').question,
+    'round 5 shows its authored verb-ladder question on the round slam');
   // The intro readout and voice: the champion speaks first, then the namecheck.
   assert.match(r.line, /Dreadnought 'Iron Maw'\. Cross its bow before it fires\./);
   assert.match(r.line, /Break the pack\.$/);

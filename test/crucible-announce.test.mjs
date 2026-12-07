@@ -482,10 +482,16 @@ test('all ten waves produce clean, distinct, deterministic openers', () => {
 
 test('an authored Swarm round speaks its own question once; the open ladder never borrows one', () => {
   const authored = new Set(SWARM_COURSE.map((row) => row.question).filter(Boolean));
-  assert.equal(authored.size, 9, 'rounds 2-10 each carry a distinct question');
-  assert.equal(swarmCourseFor(1).question, null, 'round 1: Kiln explains nothing');
+  // SWARM-ONE-ROUND-AUTHORITY-1 — rounds 1-10 each carry their own distinct question;
+  // round 1 finally speaks too.
+  assert.equal(authored.size, 10, 'rounds 1-10 each carry a distinct question');
+  assert.notEqual(swarmCourseFor(1).question, null, 'round 1 carries its authored question');
   for (const question of authored) {
-    assert.ok(question.split(/\s+/).length <= 8, `spoken lines stay at eight words: ${question}`);
+    assert.ok(question.length < 160, `one clean line: ${question}`);
+    assert.ok(!question.includes('!'), `Madame Kiln never shouts: ${question}`);
+  }
+  for (const row of SWARM_COURSE.slice(5, 10)) {
+    assert.ok(row.question.split(/\s+/).length <= 8, `rounds 6-10 stay at eight words: ${row.question}`);
   }
   for (const wave of [1, 2, 3, 7, 10, 11, 31, 35]) {
     const run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: SEED });

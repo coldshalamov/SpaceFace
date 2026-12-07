@@ -47,7 +47,11 @@ export function composeEncounter(recipe) {
   for (let g = 0; g < recipe.groups.length; g++) {
     const src = recipe.groups[g];
     const cast = (src.cast || []).filter((c) => c && typeof c.enemyId === 'string' && (c.count | 0) > 0)
-      .map((c) => Object.freeze({ enemyId: c.enemyId, count: c.count | 0 }));
+      .map((c) => Object.freeze({
+        enemyId: c.enemyId,
+        count: c.count | 0,
+        ...(Number.isFinite(c.weaponDamageMult) ? { weaponDamageMult: c.weaponDamageMult } : {}),
+      }));
     if (!cast.length) throw new TypeError(`composeEncounter(${recipe.id}): group ${g} has no cast`);
     const formation = ENCOUNTER_FORMATIONS.includes(src.formation) ? src.formation : 'river';
     const entrance = {};
@@ -57,7 +61,8 @@ export function composeEncounter(recipe) {
     groups.push(Object.freeze({ id, jobs, cast: Object.freeze(cast), entrance: Object.freeze(entrance),
       formation, cost: castCost(cast) }));
     for (let i = 0; i < cast.length; i++) {
-      const pkg = { enemyId: cast[i].enemyId, count: cast[i].count, ...entrance, formation, groupId: id, jobs };
+      const pkg = { enemyId: cast[i].enemyId, count: cast[i].count, ...entrance, formation, groupId: id, jobs,
+        ...(Number.isFinite(cast[i].weaponDamageMult) ? { weaponDamageMult: cast[i].weaponDamageMult } : {}) };
       if (i > 0) {
         // The rest of the group follows its lead on the same bearing, a beat behind.
         delete pkg.gateIndex; delete pkg.debut; delete pkg.staged;

@@ -1521,6 +1521,7 @@ export function swarmCastPackages(wave, bossOverride) {
       // PRI-11a — the opening-beat flag is a spec field like debut/staged: it rides the
       // resolved package so schedule expansion, not the planner, sees one package shape.
       ...(spec.afterOpeningBeat === true ? { afterOpeningBeat: true } : {}),
+      ...(Number.isFinite(spec.weaponDamageMult) ? { weaponDamageMult: spec.weaponDamageMult } : {}),
       ...(Number.isFinite(spec.distance)
         ? { distance: spec.distance }
         : (solo ? { distance: SWARM_DEBUT_DISTANCE } : {})),

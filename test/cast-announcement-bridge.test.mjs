@@ -47,7 +47,13 @@ test('the cast announcement crosses the worker bridge and still builds a round c
     assert.ok(card, `wave ${wave}: the card model accepts the wire shape`);
     assert.ok(Array.isArray(card.jobs) && card.jobs.length > 0, `wave ${wave}: the card names its jobs`);
     assert.ok(typeof card.line === 'string' && card.line.length > 0, `wave ${wave}: the card keeps its plain-words line`);
-    assert.equal(typeof wire.flat.answer, 'string', `wave ${wave}: the answer crosses as a string`);
+    // SWARM-ONE-ROUND-AUTHORITY-1 — round 1 carries no answer card (answer: null);
+    // rounds 2 and 6 still cross theirs as strings.
+    if (wave === 1) {
+      assert.equal(wire.flat.answer, '', 'wave 1: no Shoot-the-Wasps card — the wire carries an empty answer');
+    } else {
+      assert.equal(typeof wire.flat.answer, 'string', `wave ${wave}: the answer crosses as a string`);
+    }
     assert.ok(Array.isArray(wire.flat.jobs) && wire.flat.jobs.every((j) => typeof j === 'string'),
       `wave ${wave}: the minimap's jobs are strings`);
     const firstGroup = wire.flat.groups[0];

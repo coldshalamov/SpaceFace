@@ -35,11 +35,17 @@ test('the first ten Swarm rounds are ten different casts with ten different best
     const cast = swarmCastFor(round);
     assert.ok(cast && cast.plan, `round ${round} is a composed recipe`);
     assert.ok(cast.plan.line.length > 0, `round ${round} names its cast in plain words`);
-    assert.ok(cast.answer && cast.answer.length > 0, `round ${round} names its best answer`);
+    // SWARM-ONE-ROUND-AUTHORITY-1 — round 1 carries no answer card; its question and
+    // answer verb live on the course entry. Rounds 2-10 name their best answers.
+    if (round === 1) {
+      assert.equal(cast.answer, null, 'round 1 has no Shoot-the-Wasps card');
+    } else {
+      assert.ok(cast.answer && cast.answer.length > 0, `round ${round} names its best answer`);
+      answers.add(cast.answer);
+    }
     casts.add(JSON.stringify(cast.packages.map((p) => [p.enemyId, p.count])));
-    answers.add(cast.answer);
   }
   assert.equal(casts.size, 10, 'ten different casts');
-  assert.equal(answers.size, 10, 'ten different best answers');
+  assert.equal(answers.size, 9, 'rounds 2-10 name nine different best answers');
   assert.ok(castAnswer(swarmCastFor(8).plan).length > 0);
 });

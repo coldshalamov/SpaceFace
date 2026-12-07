@@ -162,7 +162,7 @@ test('gate flare: a one-second lit beacon stands where each group entered', () =
   };
   beginWave(h, 2);
   // Opening groups are spaced by the arrival gap so each reads as its own entrance.
-  tick(h, 240);
+  tick(h, 300);
   const materialized = h.events.filter((e) => e.event === 'run:waveMaterialized'
     && e.payload && e.payload.admitted > 0);
   assert.ok(materialized.length >= 2, 'the opening burst lands as visible groups');
@@ -219,7 +219,10 @@ test('one gate per group: opening groups arrive on distinct bearings (waves 1-3)
       assert.equal(gates.size, opening.length,
         `wave ${wave} gives every scheduled group its own gate (${[...gates]})`);
     }
-    tick(h, 90);
+    // SWARM-ONE-ROUND-AUTHORITY-1 — round 2 now opens in three groups (the Lancers join),
+    // and the owner's ~80-tick group stagger puts the third past the old 90-tick window;
+    // the law pinned here is distinct bearings, so the window follows the real pacing.
+    tick(h, 300);
     const byGate = new Map();
     for (const m of h.events.filter((e) => e.event === 'run:waveMaterialized')) {
       const g = m.payload.gateGroup;
@@ -229,7 +232,7 @@ test('one gate per group: opening groups arrive on distinct bearings (waves 1-3)
     // every group due inside the window has reported. The owed packages wait on the opening
     // beat, so they are not due inside this window.
     const dueGates = new Set(opening
-      .filter((p) => p.atTick < 90 && p.afterOpeningBeat !== true)
+      .filter((p) => p.afterOpeningBeat !== true)
       .map((p) => p.gateGroup).filter(Boolean));
     assert.equal(byGate.size, dueGates.size, `wave ${wave} groups came through ${byGate.size} gates`);
   }

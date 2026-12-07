@@ -10,6 +10,7 @@ import { runXpForLevel } from '../src/core/runState.js';
 import { isSwarmHudActive } from '../src/ui/swarmGlass.js';
 import { survivalHud, swarmChainBridge } from '../src/ui/survivalHud.js';
 import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
+import { swarmCourseFor } from '../src/data/swarmCourse.js';
 import { contactDisplayName } from '../src/ui/map/flightMinimap.js';
 import {
   SWARM_HUD_BODY_CLASS,
@@ -228,7 +229,9 @@ test('Item 2: top-centre Round Plate, between-round countdown, Boss Machine-Plat
     swarmJuiceHud.update(DT, state);
     survivalHud.update(DT, state);
     assert.equal(swarmJuiceHud._dom.slam.hidden, false);
-    assert.equal(swarmJuiceHud._dom.slamSub.textContent, 'Boss · Iron Maw');
+    // SWARM-ONE-ROUND-AUTHORITY-1 — rounds 1-5 always show their authored verb-ladder
+    // question on the round slam, even beside the boss card; the boss plate still names it.
+    assert.equal(swarmJuiceHud._dom.slamSub.textContent, swarmCourseFor(5, state.run.arenaId).question);
     assert.equal(swarmJuiceHud._dom.slamTitle.hidden, true,
       'the boss plate already names it — the event line does not repeat it');
     assert.equal(d.boss.hidden, false, 'the boss header keeps its seat under the banner');
@@ -236,7 +239,12 @@ test('Item 2: top-centre Round Plate, between-round countdown, Boss Machine-Plat
     state.simTime += 2.0;
     swarmJuiceHud.update(DT, state);
     survivalHud.update(DT, state);
-    assert.equal(swarmJuiceHud._dom.slam.hidden, true, 'round banner clears within ~2 s');
+    // A ladder card carries the answering verb, so it holds ~3 s, then clears.
+    assert.equal(swarmJuiceHud._dom.slam.hidden, false, 'a verb-ladder card holds its reading time');
+    state.simTime += 1.5;
+    swarmJuiceHud.update(DT, state);
+    survivalHud.update(DT, state);
+    assert.equal(swarmJuiceHud._dom.slam.hidden, true, 'round banner clears after its answer hold');
     assert.equal(d.boss.hidden, false, 'boss plate still stands after the banner');
   });
 });

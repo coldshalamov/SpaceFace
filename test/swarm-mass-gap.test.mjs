@@ -94,9 +94,10 @@ test('the course owns every mass-gap slot inside rounds 1-30 — wave 6 fields i
   assert.ok(!plan.error);
   assert.equal(plan.swarm.massGap, undefined, 'a course round plans no mass-gap block');
   assert.ok(!plan.packages.some((pkg) => pkg.wall === true));
-  const debut = plan.packages.find((pkg) => pkg.debut === true);
-  assert.ok(debut, 'the cast still stages its first sighting');
-  assert.equal(debut.enemyId, 'bruiser_brawler');
+  // SWARM-ONE-ROUND-AUTHORITY-1 — the Bruiser debuted on round 4, so round 6 stages it.
+  const solo = plan.packages.find((pkg) => pkg.staged === true);
+  assert.ok(solo, 'the cast still stages its lone heavy');
+  assert.equal(solo.enemyId, 'bruiser_brawler');
   // And the open ladder's first mass-gap slot plans normally again.
   const open = swarmPlan(36);
   assert.ok(open.swarm.massGap, 'wave 36 resumes the cadence past the course');

@@ -260,8 +260,12 @@ function questionClauseFor(wave, plan, arenaId) {
   // for rounds without one and for the open ladder past the course, which has no row.
   // SWARM-FIRST-RUN-1 — the question is read in the room the player is in: an arena without
   // the thing the round names must not hear the authored line.
-  const authored = plan.swarm && !plan.swarm.circuit ? swarmCourseFor(wave, arenaId)?.question : null;
-  if (typeof authored === 'string' && authored.length > 0) return authored;
+  if (plan.swarm && !plan.swarm.circuit) {
+    const course = swarmCourseFor(wave, arenaId);
+    if (course) {
+      return typeof course.question === 'string' && course.question.length > 0 ? course.question : null;
+    }
+  }
   const derived = Boolean(plan.swarm) || plan.heaviesOnly === true || plan.mode === 'endless'
     || !Number.isInteger(wave) || wave < 1 || wave > SURVIVAL_TEMPLATE_BLOCK;
   const row = derived

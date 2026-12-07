@@ -225,27 +225,30 @@ import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 
-test('round 4 teaches the Foundry press and keeps the freight lesson at Tethys', () => {
+test('round 4 is the one throw round in every room; only the Foundry cast carries the press route', () => {
+  // SWARM-ONE-ROUND-AUTHORITY-1 — rounds 1-5 are unified: same question, same twist, same
+  // answer verb in every arena. The Foundry's only difference is the cast's press approaches.
   const foundry = swarmCourseFor(4, 'helios_core');
-  assert.equal(foundry.twist, 'The press kills for you. Mind the gap.');
-  assert.equal(foundry.question, 'Mind the gap. It bites both ways.');
+  assert.equal(foundry.twist, 'Heavy plate shrugs guns. Throw the rocks.');
+  assert.equal(foundry.question, 'Gunfire barely scratches the Bruiser. Throw rocks from the pile into it.');
+  assert.equal(foundry.answerVerb, 'throw');
   const foundryCast = swarmCastFor(4, 'helios_core');
   const tethysCast = swarmCastFor(4, 'tethys_hub');
-  assert.equal(foundryCast.answer, 'Shove the pack into the press');
-  assert.equal(tethysCast.answer, 'Shove the pack under the freight');
+  assert.equal(foundryCast.answer, 'Throw rocks at the armored Bruiser, or throw it into the press');
+  assert.equal(tethysCast.answer, 'Throw rocks at the armored Bruiser');
   assert.deepEqual(foundryCast.packages, tethysCast.packages);
-  const tethys = swarmCourseFor(4, 'tethys_hub');
-  assert.equal(tethys.twist, 'The lane kills for you. Stand clear.');
-  assert.equal(tethys.question, foundry.question);
-  // Every other arena has no lane: the brief must not name one.
-  for (const arenaId of ['lagrange_crucible', 'cinder_sluice', 'cryo_drift', 'storm_lattice', 'asteroid_mill', 'the_hive']) {
+  assert.ok(foundryCast.pressApproaches, 'the Foundry cast keeps the press routing');
+  assert.equal(tethysCast.pressApproaches, undefined, 'no other room routes through the press');
+  for (const arenaId of ['tethys_hub', 'lagrange_crucible', 'cinder_sluice', 'cryo_drift', 'storm_lattice', 'asteroid_mill', 'the_hive']) {
     const row = swarmCourseFor(4, arenaId);
+    assert.equal(row.twist, foundry.twist, `${arenaId} twist is the one throw brief`);
+    assert.equal(row.question, foundry.question, `${arenaId} question is the one throw question`);
+    assert.equal(row.answerVerb, 'throw', `${arenaId} verb is throw`);
     assert.ok(!/lane/i.test(row.twist), `${arenaId} twist claims no lane: ${row.twist}`);
     assert.ok(!/lane/i.test(row.question), `${arenaId} question claims no lane: ${row.question}`);
     assert.equal(row.name, 'Mind the Gap', `${arenaId} keeps the course name`);
   }
-  // Unknown arenas get the authored row (unchanged); rounds 1-3, 5 name things every room has.
-  assert.equal(swarmCourseFor(4).twist, 'The lane kills for you. Stand clear.');
+  assert.equal(swarmCourseFor(4).twist, 'Heavy plate shrugs guns. Throw the rocks.');
   for (const wave of [1, 2, 3, 5]) {
     assert.equal(swarmCourseFor(wave, 'the_hive').twist, swarmCourseFor(wave).twist,
       `round ${wave} is true everywhere already`);
@@ -291,8 +294,10 @@ test('Foundry round 4 seats both rivers at their partition doors and routes past
   try {
     bus.emit('run:wavePlanned', { wave: 4, plan });
     bus.emit('run:waveStarted', { wave: 4 });
-    assert.equal(answer, 'Shove the pack into the press');
-    assert.equal(spawned.length, 4);
+    assert.equal(answer, 'Throw rocks at the armored Bruiser, or throw it into the press');
+    // SWARM-ONE-ROUND-AUTHORITY-1 — round 4 is the throw round everywhere: one armored Bruiser
+    // on the front door plus the two Wasp rivers on the diagonals, ten bodies in all.
+    assert.equal(spawned.length, 5, 'tick 0 fields the Bruiser and the first river');
     for (let i = 0; i < 80; i++) {
       state.tick += 1;
       state.simTime += 1 / 60;
@@ -300,20 +305,21 @@ test('Foundry round 4 seats both rivers at their partition doors and routes past
     }
     assert.equal(spawned.length, 10);
     assert.deepEqual(batches, [
+      [0, 'front', 'bruiser_brawler', 1],
       [0, 'diagonal_a', 'wasp_swarmer', 4],
-      [80, 'diagonal_a', 'choir_zealot', 1],
       [80, 'diagonal_b', 'wasp_swarmer', 5],
     ]);
 
     const routes = swarmCastFor(4, 'helios_core').pressApproaches;
     const left = routes.diagonal_a.offset;
     const right = routes.diagonal_b.offset;
-    assert.ok(Math.hypot(left.x - right.x, left.z - right.z) >= 2 * Math.max(...spawned.map(ship => ship.radius)),
+    const riverWasps = spawned.filter((ship) => ship.data.swarmGateGroup === 'diagonal_a' || ship.data.swarmGateGroup === 'diagonal_b');
+    assert.ok(Math.hypot(left.x - right.x, left.z - right.z) >= 2 * Math.max(...riverWasps.map(ship => ship.radius)),
       'the two approaches leave room for both hulls at the press mouth');
-    for (const [gate, side] of [['diagonal_a', -1], ['diagonal_b', 1]]) {
+    for (const [gate, side, packSize] of [['diagonal_a', -1, 4], ['diagonal_b', 1, 5]]) {
       const door = hall.doors.find((d) => d.id === routes[gate].doorId);
       const pack = spawned.filter((ship) => ship.data.swarmGateGroup === gate);
-      assert.equal(pack.length, 5);
+      assert.equal(pack.length, packSize, `${gate} fields its river`);
       for (const ship of pack) {
         assert.equal(door.normal.x, -side);
         assert.ok(Math.hypot(ship.pos.x - pilot.pos.x, ship.pos.z - pilot.pos.z) >= SWARM_MIN_ARRIVAL_WU);
@@ -343,8 +349,10 @@ test('Foundry round 4 seats both rivers at their partition doors and routes past
 });
 
 test('the slam subtitle is read in the room the player is in', () => {
-  assert.equal(swarmSlamSub({ wave: 4, arenaId: 'the_hive' }), 'Both sides send them. Mind the walls.');
-  assert.equal(swarmSlamSub({ wave: 4, arenaId: 'helios_core' }), 'Mind the gap. It bites both ways.');
+  // SWARM-ONE-ROUND-AUTHORITY-1 — the slam reads the one course question in every room.
+  for (const arenaId of ['the_hive', 'helios_core']) {
+    assert.equal(swarmSlamSub({ wave: 4, arenaId }), swarmCourseFor(4, arenaId).question);
+  }
 });
 
 // ------------------------------------------------- item 4b: Kiln hosts the room, only ----
@@ -435,7 +443,8 @@ test('the host plate rides the round start, the boss and the clear', async (t) =
   h.tick();
   assert.equal(h.dom.slam.hidden, false, 'the slam shows');
   // Rounds 1-5 are the one-verb ladder: the card says the wave table's question (the verb under it answers it).
-  assert.equal(h.dom.slamSub.textContent, 'The second pack arrives behind you. Shove the rear so you can turn.');
+  // Rounds 1-5 are the one-verb ladder: the card says the course round's own question.
+  assert.equal(h.dom.slamSub.textContent, swarmCourseFor(2, 'the_hive').question);
   assert.equal(h.dom.slamKiln.root.hidden, true, 'the subtitle already speaks in her voice');
   assert.equal(h.dom.slamKicker.hidden, true, 'the Round Plate owns ROUND 2');
   assert.equal(h.dom.slamTitle.hidden, true, 'and the round name');
