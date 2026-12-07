@@ -47,7 +47,6 @@ import {
 } from '../data/scenarios/47aLiveScene.js';
 import { resolveRuntimeManifest } from './resolveRuntimeManifest.js';
 import { applyBudgetedLabPackage, applyPreparedCrucibleSetup, applySandboxSetup } from '../ui/sandbox/sandboxSetup.js';
-import { floorProofScene } from './floorProofScene.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { runNewGameSimBoot } from '../core/newGameBoot.js';
 import { LEGACY47A_FEATURES } from './runtimeProfiles.js';
@@ -1288,11 +1287,6 @@ export function createCeresReceiptProjection(state, bus, nativePhysics = () => n
 // Producers journal changes and membership in the table's _auxJournal.
 // The steady-state path visits just those IDs. Fresh or replaced tables are
 // compared once against the previous family's membership, including removals.
-//
-// Under --probe aux the host additionally runs verifyAuxJournal every tick: it
-// re-signs EVERY row and asserts shipped === live post-diff — the byte-
-// identical-output check for the journal path. The probe also finds retired
-// IDs that were left in the mirror by a missing removal mark.
 // ---------------------------------------------------------------------------
 
 const AUX_FAMILIES = [
@@ -1532,9 +1526,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     auxTables: new Map(),
     auxUpsertsTotal: 0,
     auxRemovalsTotal: 0,
-    auxVerify: false,           // --probe aux → full re-sign check per tick
-    auxJournalBreaches: 0,
-    auxJournalBreachSamples: [],
     auxJournalArmed: 0,         // table-journals armed across all diff passes
     auxJournalDirtyAdds: 0,     // journal rows drained (dirty+removed) across passes
     auxJournalSkippedRows: 0,   // live rows skipped via journal coverage across passes
@@ -1696,40 +1687,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     return { upserts, removals };
   }
 
-  // Journal-mode proof (--probe aux): after the diff, every live row's
-  // signature must equal the shipped map's — any divergence is a producer
-  // that mutated a shipped field without a journal mark.
-  function verifyAuxJournal(state) {
-    const world = state && state.world;
-    let breaches = 0;
-    const seen = new Set();
-    for (const fam of AUX_FAMILIES) {
-      const table = world ? fam.table(world) : null;
-      const rows = table ? fam.rows(table) : null;
-      if (!Array.isArray(rows)) continue;
-      for (const row of rows) {
-        if (!row || !Number.isSafeInteger(row.id)) continue;
-        seen.add(row.id);
-        const sig = `${fam.kind}|${auxSignature(auxRowBlock(fam.kind, row))}`;
-        if (host.auxShipped.get(row.id) !== sig) {
-          breaches++;
-          if (host.auxJournalBreachSamples.length < 16) {
-            host.auxJournalBreachSamples.push({ kind: fam.kind, id: row.id, tick: state.tick });
-          }
-        }
-      }
-    }
-    for (const id of host.auxShipped.keys()) {
-      if (seen.has(id)) continue;
-      breaches++;
-      if (host.auxJournalBreachSamples.length < 16) {
-        host.auxJournalBreachSamples.push({ kind: 'unretired', id, tick: state.tick });
-      }
-    }
-    host.auxJournalBreaches += breaches;
-    return breaches;
-  }
-
   function refreshDraftReadView(state) {
     const owner = host.registry?.get('survivalDraft');
     const run = state.run;
@@ -1807,45 +1764,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     }
     r.marketShipBytes = marketShipBytes;
     return r;
-  }
-
-  // Domain-mirror probe (stage-4 gate exercise): scripted mid-run mutations of
-  // mirrored domains — new-key creation, nested add, delete, scalar flip —
-  // driven by --probe domains. Mutates sim state so gate-A hash parity is not
-  // expected; the signature diff is what it exists to exercise.
-  function runDomainProbeMutations(state, msgTick) {
-    if (msgTick === 60) {
-      state.cursor = { col: 3, row: 5, active: true };
-      if (state.missions && typeof state.missions === 'object') {
-        state.missions.spikeDomainProbe = { marker: 'domain-probe', tick: 60 };
-      }
-    } else if (msgTick === 120) {
-      const world = state.world || (state.world = {});
-      const pings = world.scanPings || (world.scanPings = {});
-      const list = pings.sector_probe || (pings.sector_probe = []);
-      list.push({ id: 'domain_probe_ping', x: 7, z: -3, t: 120 });
-    } else if (msgTick === 180) {
-      host.domainProbeSavedMode = state.mode;
-      state.mode = 'paused';
-    } else if (msgTick === 181 && host.domainProbeSavedMode != null) {
-      state.mode = host.domainProbeSavedMode;
-      host.domainProbeSavedMode = null;
-    } else if (msgTick === 300) {
-      if (state.missions && typeof state.missions === 'object') {
-        delete state.missions.spikeDomainProbe;
-      }
-      if (state.meta && typeof state.meta === 'object') {
-        state.meta.domainProbeNote = 'mutated-at-300';
-      }
-    } else if (msgTick === 650) {
-      // Post save/reload (tick 600): fresh-loaded state must still ship updates.
-      if (state.meta && typeof state.meta === 'object') {
-        state.meta.domainProbePostReload = state.tick;
-      }
-      if (state.run && typeof state.run === 'object') {
-        state.run.domainProbeFlag = 'post-reload';
-      }
-    }
   }
 
   function registryRef() {
@@ -2309,13 +2227,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       ['labBudgetPackage', (args) => applyBudgetedLabPackage(
         { state, helpers: sim.helpers, registry, bus: host.bus },
         (args && args.packageSpec) || {},
-      )],
-      // FLOOR-GRAVITY-1 continue #3: the staged proving scene (one quiet Foundry corner for a
-      // capture — rocks, crates, parked hulls, a real bomb, a real throw and kill). Debug-page
-      // bridge only; ordinary play never calls it.
-      ['floorProofScene', (args) => floorProofScene(
-        { state, helpers: sim.helpers, registry, bus: host.bus },
-        args || {},
       )],
       // New-game boot: the whole sim-side mutation sequence (entity clear, run reset,
       // system resets, starter pick, NG+, scene bootstrap) replays inside this directive
@@ -3014,7 +2925,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     const seed = (Number(msg.seed) >>> 0) || 47;
     host.reloadAt = Number.isSafeInteger(msg.reloadAt) ? msg.reloadAt : null;
     host.crashAt = Number.isSafeInteger(msg.crashAt) ? msg.crashAt : null;
-    host.auxVerify = msg.auxVerify === true;
     host.domainProbeEnabled = msg.domainProbe === true;
     // Stage-7 item B: the market-wire profile travels on init so the worker
     // realm's differ expands/projects identically to the main realm's facade
@@ -3463,80 +3373,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     const { scratch } = host;
     let journalStart = turn.journalStart;
     let completedTick = null;
-    // Churn probe (gate-c overflow exercise): spawn/destroy journaled entities to
-    // drive non-coalescible append churn beyond ring capacity.
-    // Aux-row probe (stage 3 gate exercise): scripted live→shelve→promote
-    // lifecycle + rock mutation + dressing drop, driven by --probe aux. Mutates
-    // sim state so gate-A hash parity is not expected under this probe — the
-    // collect-set parity gate is what it exists to exercise.
-    if (msg.aux) {
-      const t = msg.tick;
-      if (t === 60 && !host.auxProbeShip) {
-        host.auxProbeShip = sim.spawn(makeShipEntitySpec('ship_wasp', {
-          team: 1,
-          factionId: 'faction_reavers',
-          pos: { x: 1500, z: 1500 },
-          rot: 0,
-        }));
-        host.auxProbeRock = insertAsteroidFieldRock(state, {
-          pos: { x: 120, z: 120 }, vel: { x: -0.5, z: -0.2 }, radius: 8,
-        });
-        host.auxProbeDressing = insertDressingRow(state, {
-          type: 'fx', pos: { x: 40, z: -40 }, radius: 10,
-        });
-      } else if (t === 120 && host.auxProbeShip) {
-        // Shelve: snapshot into the far ledger, then remove the live entity —
-        // the journal destroy and the aux upsert race to the same tick reply.
-        insertFarActor(state, host.auxProbeShip, state.simTime, sim.helpers);
-        sim.helpers.removeEntity(host.auxProbeShip.id, { immediate: true });
-        host.auxProbeFarId = host.auxProbeShip.id;
-        host.auxProbeShip = null;
-      } else if (t === 300 && host.auxProbeRock) {
-        // In-place durable-field write (no version bump guaranteed) — the
-        // journal mark is what lets the diff ship it without a full walk.
-        host.auxProbeRock.pos.x += 400;
-        host.auxProbeRock.pos.z += 150;
-        markAuxRowDirty(state.world && state.world.asteroidField, host.auxProbeRock.id);
-      } else if (t === 400 && host.auxProbeFarId != null) {
-        // Promote back: row gains liveEntityId (or leaves the table), the live
-        // entity re-enters through the journal.
-        promoteFarActor(state, host.auxProbeFarId, sim.helpers);
-        host.auxProbeFarId = null;
-      } else if (t === 500 && host.auxProbeDressing) {
-        dropDressingRow(state, host.auxProbeDressing.id);
-        host.auxProbeDressing = null;
-      }
-    }
-    if (msg.domains) {
-      runDomainProbeMutations(state, msg.tick);
-    }
-    // Stage-5 commands probe: prepare a far-actor row the lane PROMOTE envelope
-    // can exercise end-to-end (spawn live → shelve → lane promote → aux removal).
-    if (msg.commandsProbe && msg.tick === 300 && host.cmdProbeFarId == null) {
-      const ship = sim.spawn(makeShipEntitySpec('ship_wasp', {
-        team: 1, factionId: 'faction_reavers',
-        pos: { x: -9999, z: -9999 }, rot: 0,
-        ai: { role: 'target_dummy' },
-      }));
-      insertFarActor(state, ship, state.simTime, sim.helpers);
-      sim.helpers.removeEntity(ship.id, { immediate: true });
-      host.cmdProbeFarId = ship.id;
-    }
-    if (msg.churn && Number.isSafeInteger(msg.churn.spawn) && msg.churn.spawn > 0) {
-      if (!host.churnEntities) host.churnEntities = [];
-      for (const prev of host.churnEntities) {
-        if (prev && prev.alive !== false) sim.helpers.removeEntity(prev.id, { immediate: true });
-      }
-      host.churnEntities = [];
-      for (let i = 0; i < msg.churn.spawn; i++) {
-        host.churnEntities.push(sim.spawn(makeShipEntitySpec('ship_wasp', {
-          team: 1,
-          factionId: 'faction_reavers',
-          pos: { x: -2000 - i * 40, z: -2000 },
-          rot: 0,
-        })));
-      }
-    }
     let journalEnd = journal.getWriteSequence();
     let fullRebuild = null;
     if (journal.needsRebuild()) {
@@ -3618,7 +3454,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     const aux = diffAuxTables(state);
     host.auxUpsertsTotal += aux.upserts.length;
     host.auxRemovalsTotal += aux.removals.length;
-    const auxJournalBreaches = host.auxVerify ? verifyAuxJournal(state) : 0;
     const domains = replyDetail
       ? diffDomains(state, host.domainDiffSeq++)
       : { updates: [], probe: null, shipBytes: 0, marketShipBytes: 0, diffMs: 0 };
@@ -3632,7 +3467,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       completedTick,
       auxUpserts: aux.upserts,
       auxRemovals: aux.removals,
-      auxJournalBreaches: host.auxVerify ? auxJournalBreaches : undefined,
       // collectProbe/domainProbe ship ONLY under their probe flags (item D-F3):
       // flag off = zero probe allocation on production ticks.
       collectProbe: (completedTick && msg.aux === true) ? collectProbeBlock(state) : null,
@@ -3653,7 +3487,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       weaponVfxProjectiles,
       events,
       warmStubs,
-      commandsProbe: msg.commandsProbe ? { farId: host.cmdProbeFarId != null ? host.cmdProbeFarId : null } : undefined,
       foldsApplied: drain.foldsApplied || 0,
       rpcAcks: drain.rpcAcks,
       settingsAcks: drain.settingsAcks,
@@ -3661,7 +3494,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       commandAcks: drain.commandAcks,
       // Applied-envelope list ships only when the directive asks for it — the
       // commands probe's coverage evidence; zero per-tick wire cost otherwise.
-      commandProbe: msg.commandProbe ? drain.applied : undefined,
       inputPublishes: host.inputPublishes.length ? host.inputPublishes.splice(0) : undefined,
       inputPublishCount: production ? stepsExecuted : undefined,
       storageOps: drainStorageOps(),
@@ -3718,8 +3550,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       auxRowsShipped: host.auxShipped.size,
       auxUpsertsTotal: host.auxUpsertsTotal,
       auxRemovalsTotal: host.auxRemovalsTotal,
-      auxJournalBreaches: host.auxJournalBreaches,
-      auxJournalBreachSamples: host.auxJournalBreachSamples,
       auxJournalArmed: host.auxJournalArmed,
       auxJournalDirtyAdds: host.auxJournalDirtyAdds,
       auxJournalSkippedRows: host.auxJournalSkippedRows,

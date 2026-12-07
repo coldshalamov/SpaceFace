@@ -333,7 +333,6 @@ function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites = null,
  *                      request that cannot be honored keeps the warn-and-
  *                      fallback transfer channel; the quiet default just
  *                      declines to the same fallback.
- *   ?simStall=60,60,60,400
  *                    — E1 stall-injection harness: a repeating cycle of worker-side
  *                      stalls (ms, blocking the worker event loop like a heavy step)
  *                      applied per local-clock tick. Diagnostic only; absent = none.
@@ -413,28 +412,11 @@ export function resolveSimLaneFlags(search) {
   } else if (requestedDomainProfile) {
     warnings.push(`unrecognized domainProfile='${requestedDomainProfile}' — station profile serves by default`);
   }
-  // E1 stall harness: a repeating cycle of worker-side stalls in ms, one entry per
-  // local-clock tick. `?simStall=400` stalls every tick; `60,60,60,400` stalls one in four.
-  const stallParam = params ? params.get('simStall') : null;
-  let simStall = null;
-  if (stallParam != null && stallParam !== '') {
-    const cycle = [];
-    for (const raw of stallParam.split(',')) {
-      const ms = Number(raw);
-      if (!Number.isFinite(ms) || ms < 0 || ms > 2000) {
-        warnings.push(`unrecognized simStall entry '${raw}' — ignored`);
-        continue;
-      }
-      if (cycle.length < 16) cycle.push(ms);
-    }
-    if (cycle.length) simStall = cycle;
-    else warnings.push(`simStall='${stallParam}' produced no usable entries — no stalls injected`);
-  }
   const extendedFlightTiming = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)
     && params?.get('flightCadence') === '120';
   return {
     lane, sab, domainProfile, domainProfileRequested: requestedDomainProfile || null,
-    simStall, warnings,
+    warnings,
     ...(extendedFlightTiming ? { extendedFlightTiming: true } : {}),
   };
 }
@@ -1986,24 +1968,6 @@ export function createSimLaneRuntime({
     setActivePoseFeed(poseFeed);
   }
 
-  // ---- dev forced-stall harness ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)): withhold ACKs, hold replies, densify replies --------
-  const laneForce = { withholdAcksUntilMs: 0, holdRepliesUntilMs: 0, padRows: 0 };
-  const heldReplies = [];
-  let heldReplyTimer = null;
-  function acksWithheld() { return laneForce.withholdAcksUntilMs > nowMs(); }
-  function scheduleHeldReplyRelease() {
-    if (heldReplyTimer !== null) return;
-    const wait = Math.max(0, laneForce.holdRepliesUntilMs - nowMs());
-    heldReplyTimer = setTimeout(() => {
-      heldReplyTimer = null;
-      // Released entries already own their FIFO position. Route only new arrivals into the hold.
-      for (let released = 0; released < 8 && heldReplies.length && !laneClosed
-          && laneForce.holdRepliesUntilMs <= nowMs(); released++) {
-        onChannelMessage(heldReplies.shift(), true);
-      }
-      if (heldReplies.length && !laneClosed) scheduleHeldReplyRelease();
-    }, wait + 1);
-  }
   if (typeof window !== 'undefined' && (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) {
     window.__SF_LANE_FLIGHT_TIMING__ = (startMs, endMs) => {
       if (laneClosed || !ready || !Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
@@ -2020,29 +1984,6 @@ export function createSimLaneRuntime({
           complete(null);
         }
       });
-    };
-    window.__SF_LANE_FORCE__ = (opts = {}) => {
-      if (laneClosed) return false;
-      const now = nowMs();
-      if (Number.isFinite(opts.withholdAcksMs)) laneForce.withholdAcksUntilMs = now + Math.max(0, opts.withholdAcksMs);
-      if (Number.isFinite(opts.holdRepliesMs)) {
-        laneForce.holdRepliesUntilMs = now + Math.max(0, opts.holdRepliesMs);
-        if (heldReplyTimer !== null) {
-          clearTimeout(heldReplyTimer);
-          heldReplyTimer = null;
-        }
-        if (heldReplies.length) scheduleHeldReplyRelease();
-      }
-      if (Number.isFinite(opts.padRows)) {
-        laneForce.padRows = Math.max(0, opts.padRows | 0);
-        try { channel.post({ kind: 'laneForce', padRows: laneForce.padRows }); } catch (_) { return false; }
-      }
-      // A/B only: the pre-2026-11-23 rule (every command batch builds the full reply detail).
-      if (typeof opts.detailEveryCommand === 'boolean') {
-        laneForce.detailEveryCommand = opts.detailEveryCommand;
-        try { channel.post({ kind: 'laneForce', detailEveryCommand: opts.detailEveryCommand }); } catch (_) { return false; }
-      }
-      return { ...laneForce, now, poseTable: poseShared ? 'shared' : 'transfer' };
     };
   }
 
@@ -2137,13 +2078,6 @@ export function createSimLaneRuntime({
     }
     if (msg.kind === LEAN_DURABLE_KIND) {
       receiveLeanDurable(msg);
-      return;
-    }
-    if (msg.kind === 'clockTick' && !releasingHeldReply
-        && (heldReplies.length > 0 || laneForce.holdRepliesUntilMs > nowMs())) {
-      // A reply arriving before the release task joins the held FIFO, even after the deadline.
-      heldReplies.push(msg);
-      scheduleHeldReplyRelease();
       return;
     }
     if (msg.kind === 'laneHeartbeatSample') {
@@ -2680,7 +2614,6 @@ export function createSimLaneRuntime({
     }
     if (laneClosed || !ready || workerClockMode !== 'worker-local'
       || (!workerClockAckPending && pendingAckEnd <= 0)) return false;
-    if (acksWithheld()) return false;
     const ack = workerClockAckPending;
     const ackJournalEnd = Math.max(pendingAckEnd, ack?.journalEnd || 0);
     workerClockAckPending = null;
@@ -3836,13 +3769,6 @@ export function createSimLaneRuntime({
   let coveredHoldSamples = 0;
   let openReplyLag = null;
   if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof window !== 'undefined') window.__SF_FREEZE_LOG__ = freezeEpisodes;
-  // Dev probe harness: block the worker for one turn of `ms` (an authoritative-step spike).
-  if (typeof window !== 'undefined' && (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) {
-    window.__SF_INJECT_WORKER_STALL__ = (ms) => {
-      if (laneClosed || !ready) return false;
-      try { channel.post({ kind: 'laneInjectStall', ms: Number(ms) }); return true; } catch (_) { return false; }
-    };
-  }
   let motionSampleId = 0;
   // -1 is "no reply applied yet": 0 is a valid early timestamp (page boot, or a
   // mocked clock) and must not read as "never applied".
@@ -4301,7 +4227,7 @@ export function createSimLaneRuntime({
     // changed camera up within a frame anyway.
     if (hasCameraChange) appendCameraFrame(commands, cameraFrame || sampleCameraFrame());
     // Lean sends no ACKs: both watermarks stay zero on its commands.
-    const withholding = acksWithheld() || leanActive;
+    const withholding = leanActive;
     const ack = withholding ? null : workerClockAckPending;
     // A worker reply can have advanced its retained journal beyond the last
     // presentation ACK by the time a queued command is ready. Keep the larger
@@ -4783,7 +4709,7 @@ export function createSimLaneRuntime({
       if (workerClockMode !== 'worker-local' || laneClosed || !ready) return;
       const episode = openFreeze;
       const sampleId = episode && !episode.sampleRequested ? episode.motionSampleId : null;
-      const appliedAck = episode && !acksWithheld() ? workerClockAppliedAck : null;
+      const appliedAck = episode ? workerClockAppliedAck : null;
       const beat = {
         kind: 'laneHeartbeat',
         sentAtMs: heartbeatStampClock
@@ -5118,7 +5044,6 @@ export function createSimLaneRuntime({
         workerPumpShedSteps,
         domainProfile: resolved.domainProfile || 'station',
         domainProfileRequested: resolved.domainProfileRequested,
-        simStallCycle: resolved.simStall || null,
         laneReady: ready,
         replyCount,
         workerLastReplyWork,
@@ -5178,7 +5103,6 @@ export function createSimLaneRuntime({
           writeErrors: poseFeed.snapshot ? poseFeed.snapshot.writeErrors || 0 : 0,
           reader: poseReader.getStats(),
         },
-        heldReplies: heldReplies.length,
         coalescedPointerEvents,
         gamepadIds: (() => {
           try {
@@ -5281,9 +5205,6 @@ export function createSimLaneRuntime({
     // reply never waits on message-task delivery (which a heavy fight starves for
     // seconds while animation frames keep running).
     sabArena: resolved.sab ? createLaneSabJournalArena() : null,
-    // E1 stall harness: the worker blocks its event loop for these ms values in cycle
-    // (one per local-clock tick) — the faithful emulation of a heavy authoritative step.
-    simStall: Array.isArray(resolved.simStall) ? resolved.simStall : null,
     // Shared table, or a dedicated transferable latest-state port without shared memory.
     poseTable: poseShared,
     gameplayFactChannel: gameplayFactShared,
@@ -5295,7 +5216,6 @@ export function createSimLaneRuntime({
       ? (poseShared && resolved.sab !== false ? 'shared' : 'transfer') : null,
     ...(poseChannel ? { posePort: poseChannel.port2 } : {}),
     ...(resolved.extendedFlightTiming === true ? { extendedFlightTiming: true } : {}),
-    directiveMarks: (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && (() => { try { return typeof sessionStorage !== 'undefined' && sessionStorage.getItem('sf.directiveMarks') === '1'; } catch (_) { return false; } })(),
     // E2 profiler: `?simProfile=1` asks the worker realm to measure per-system step time and
     // allocation and ride a bounded summary back on the reply (one per simulated second).
     systemProfile: (() => {
@@ -5373,10 +5293,6 @@ export function createSimLaneRuntime({
       clearTimeout(freezeSampler);
       freezeSampler = null;
     }
-    if (heldReplyTimer !== null) {
-      clearTimeout(heldReplyTimer);
-      heldReplyTimer = null;
-    }
     if (replyDrainTimer !== null) {
       clearTimeout(replyDrainTimer);
       replyDrainTimer = null;
@@ -5386,7 +5302,6 @@ export function createSimLaneRuntime({
     // storage from the later queues, in arrival order.
     parkedReply = null;
     for (const msg of replyQueue.splice(0)) applyClosingStorage(msg);
-    for (const msg of heldReplies.splice(0)) applyClosingStorage(msg);
     // Lean: save writes of durable messages the ring drain has not reached yet, in order.
     if (leanDrainTimer !== null) {
       clearTimeout(leanDrainTimer);

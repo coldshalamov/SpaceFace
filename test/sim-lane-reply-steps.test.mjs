@@ -259,35 +259,6 @@ test('the native window releases player outcomes only after its recovered contex
   assert.deepEqual(received, [payload]);
 });
 
-test('releasing several held clock replies drains the original FIFO once', async (t) => {
-  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: {} });
-  t.after(() => {
-    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
-    else delete globalThis.window;
-  });
-  const h = makeLane(t);
-  const force = globalThis.window.__SF_LANE_FORCE__;
-  const observed = new Set();
-  force({ holdRepliesMs: 10_000 });
-  for (const sequence of [1, 2, 3]) {
-    const reply = clockReply(sequence);
-    Object.defineProperty(reply, 'clockSequence', {
-      enumerable: true,
-      get() { observed.add(sequence); return sequence; },
-    });
-    h.receive(reply);
-  }
-  assert.equal(h.diag().heldReplies, 3);
-  assert.equal(h.diag().workerClockLastReceivedSequence, 0);
-  force({ holdRepliesMs: 0 });
-  const deadline = Date.now() + 500;
-  while (h.diag().heldReplies && Date.now() < deadline) await sleep(5);
-  assert.equal(h.diag().heldReplies, 0);
-  assert.equal(h.diag().workerClockLastReceivedSequence, 3);
-  assert.deepEqual([...observed], [1, 2, 3]);
-});
-
 // The nested `data` payload gives canonicalClone real work so a few thousand
 // spawnInfos reliably exceed the 4 ms mirror slice on any host.
 const spawn = (id, extra = {}) => ({

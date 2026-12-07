@@ -468,7 +468,7 @@ export const LEAN_REPLY_CARRIERS = Object.freeze({
   commandSequence: 'durable', lifecycleGeneration: 'durable', tick: 'durable', stateTick: 'durable',
   simTime: 'durable', clockAccumulator: 'durable', foldsApplied: 'durable',
   systemProfile: 'durable', collectProbe: 'durable', domainProbe: 'durable', commandsProbe: 'durable',
-  commandProbe: 'durable', auxJournalBreaches: 'durable', probePad: 'durable',
+  commandProbe: 'durable',
   clockDiagnostics: 'detail', workMs: 'detail', drainMs: 'detail', stepsMs: 'detail', tailMs: 'detail',
   packMs: 'detail', boundaryMs: 'detail', stepsRequested: 'detail', stepsExecuted: 'detail',
   domainShipBytes: 'detail', domainMarketShipBytes: 'detail', domainDiffMs: 'detail', clockShedSteps: 'detail',
@@ -479,10 +479,10 @@ export const LEAN_REPLY_CARRIERS = Object.freeze({
 
 const LEAN_DURABLE_LISTS = Object.freeze([
   'storageOps', 'domainUpdates', 'auxUpserts', 'auxRemovals', 'settingsAcks', 'rpcAcks', 'spawnAcks',
-  'commandAcks', 'inputPublishes', 'warmStubs', 'probePad',
+  'commandAcks', 'inputPublishes', 'warmStubs',
 ]);
 const LEAN_DURABLE_PROBES = Object.freeze([
-  'systemProfile', 'collectProbe', 'domainProbe', 'commandsProbe', 'commandProbe', 'auxJournalBreaches',
+  'systemProfile', 'collectProbe', 'domainProbe', 'commandsProbe', 'commandProbe',
 ]);
 const LEAN_DETAIL_WORK = Object.freeze([
   'workMs', 'drainMs', 'stepsMs', 'tailMs', 'packMs', 'boundaryMs', 'stepsRequested', 'stepsExecuted',
@@ -1471,12 +1471,6 @@ const localClock = {
   detailForcedByCommands: 0,
   detailSkippedHandOnly: 0,
   commandCount: 0,
-  // E1 stall harness state (?simStall=): cycle of ms values, one consumed per local-clock tick.
-  stallCycle: null,
-  stallIndex: 0,
-  oneShotStallMs: 0,
-  stallApplications: 0,
-  stallTotalMs: 0,
   // A slow authoritative tick must not leave one promise per timer turn queued
   // behind the shared directive chain. The next tick samples the elapsed wall
   // interval and applies the normal catch-up/shedding policy instead.
@@ -1506,46 +1500,6 @@ function localHeartbeatAgeMs(nowMsValue, wallNowMsValue) {
   }
   return localClock.lastHeartbeatAtMs > 0
     ? Math.max(0, nowMsValue - localClock.lastHeartbeatAtMs) : null;
-}
-
-// ---- E1 stall-injection harness (?simStall=) ----------------------------------------
-// The faithful emulation of a heavy authoritative step is a BLOCKED worker event loop:
-// no timers, no messages, no reply until the stall elapses — exactly what Rapier's
-// 458 ms worst step does. Atomics.wait inside a DedicatedWorker blocks without spinning;
-// the busy loop is the fallback where SAB/wait is unavailable.
-let stallWaitCell = null;
-
-function stallBlock(ms) {
-  try {
-    if (typeof SharedArrayBuffer === 'function' && typeof Atomics !== 'undefined'
-      && typeof Atomics.wait === 'function') {
-      if (!stallWaitCell) stallWaitCell = new Int32Array(new SharedArrayBuffer(4));
-      Atomics.wait(stallWaitCell, 0, 0, ms);
-      return;
-    }
-  } catch (_) { /* not blockable here — busy wait below */ }
-  const until = localNowMs() + ms;
-  while (localNowMs() < until) { /* emulate the step's CPU occupancy */ }
-}
-
-function runInjectedStall() {
-  if (localClock.stopped) return;
-  // One-shot stall requested at runtime by a probe (laneInjectStall); consumed by the next tick.
-  let ms = 0;
-  if (localClock.oneShotStallMs > 0) {
-    ms = localClock.oneShotStallMs;
-    localClock.oneShotStallMs = 0;
-  } else {
-    const cycle = localClock.stallCycle;
-    if (!cycle || !cycle.length) return;
-    ms = cycle[localClock.stallIndex % cycle.length];
-    localClock.stallIndex++;
-  }
-  if (!(ms > 0)) return;
-  const started = localNowMs();
-  stallBlock(ms);
-  localClock.stallApplications++;
-  localClock.stallTotalMs += localNowMs() - started;
 }
 
 // Keep timer wakeups on the fixed-step deadline rather than adding a full
@@ -1614,8 +1568,6 @@ const LOCAL_DURABLE_KEYS = Object.freeze([
   'events', 'storageOps', 'rpcAcks', 'settingsAcks', 'spawnAcks',
   'commandAcks', 'inputPublishes',
   'spawnInfos', 'warmStubs',
-  // Dev forced-stall harness only (laneForce padRows): inert durable rows main ignores.
-  'probePad',
 ]);
 // These reduce to latest read state, unlike one-shot events and lifecycle receipts.
 // A newer vitals patch can omit fields that an older retained row still needs to deliver.
@@ -2334,12 +2286,6 @@ function localPerfMark() {
   };
 }
 
-function markAuthorityPhase(name, detail) {
-  try {
-    performance.mark(name, { detail });
-    performance.clearMarks(name);
-  } catch (_) { /* Optional trace support. */ }
-}
 
 function localPerfSample(reply, elapsedMs, timerTurn) {
   if (timerTurn && Number.isFinite(elapsedMs)
@@ -2416,10 +2362,6 @@ function localPerfRotate(now) {
 
 async function runLocalClockTick(force = false, explicitSteps = 0, publishReply = true, continueAdmissionReady = null) {
   if (!localClock.enabled || localClock.stopped) return;
-  // The injected stall is part of this tick's wall cost: it elapses BEFORE the elapsed
-  // interval is measured, so the accumulator owes the blocked time and the existing
-  // catch-up/shed policy sees exactly what a heavy step produces.
-  runInjectedStall();
   const now = localNowMs();
   const hasExplicit = Number.isSafeInteger(explicitSteps) && explicitSteps > 0;
   const elapsedMs = localClock.anchorMs > 0 ? Math.max(0, now - localClock.anchorMs) : 0;
@@ -2479,7 +2421,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   // directive that carries commands, explicit steps, or runs paused builds them at once.
   const detailNow = localNowMs();
   const commandsNeedDetail = commands.length > 0
-    && (localClock.detailEveryCommand === true || localCommandsNeedDetail(commands));
+    && localCommandsNeedDetail(commands);
   const detailDue = detailNow - (localClock.lastDetailAtMs || 0) >= LOCAL_DETAIL_INTERVAL_MS;
   const replyDetail = force || hasExplicitSteps || commandsNeedDetail || !(localClock.scale > 0) || detailDue;
   if (replyDetail) {
@@ -2492,7 +2434,6 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   }
   const vitalsMode = force || hasExplicitSteps || commandsNeedDetail || !(localClock.scale > 0)
     ? 'full' : steps > 0 ? 'scheduled' : 'none';
-  const markStart = localClock.directiveMarks ? localNowMs() : 0;
   const directive = {
     kind: 'tick',
     seq: `local-directive-${++localClock.directiveTick}`,
@@ -2506,18 +2447,12 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     generation: localClock.lifecycleGeneration,
     admissionGeneration: requestedDrawAdmission,
   };
-  const traceTurn = localClock.directiveMarks && steps > 0;
-  const traceId = localClock.directiveTick;
-  if (traceTurn) markAuthorityPhase('sf.authority.open.begin', { turn: traceId, steps, detail: replyDetail });
   const turn = await openSimulationTurn(directive);
   if (lean.enabled && ackJournalEnd > 0) lean.ackedJournalEnd = ackJournalEnd;
-  if (traceTurn) markAuthorityPhase('sf.authority.step.begin', { turn: traceId });
   await advanceSimulationTurn(turn);
-  if (traceTurn) markAuthorityPhase('sf.authority.project.begin', { turn: traceId, tick: host.state?.tick });
   applyContinueAdmissionReady(continueAdmissionReady, 'clockCommand', true);
   postFlightActionReceipts();
   let reply = projectSimulationTurn(turn);
-  if (traceTurn) markAuthorityPhase('sf.authority.project.end', { turn: traceId, executed: reply.stepsExecuted });
   // Retained replies merge domain rows by path. Keep the input source
   // generation with each row even when the surrounding reply is older.
   let hasInputDomainUpdates = false;
@@ -2528,20 +2463,12 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
       hasInputDomainUpdates = true;
     }
   }
-  // Probe-only (init directiveMarks): one user-timing measure per directive so a DevTools trace can
-  // name the worst steps (and the compile/GC/CPU time inside them). Cleared at once: no buffer.
-  if (localClock.directiveMarks && typeof performance !== 'undefined' && typeof performance.measure === 'function') {
-    try { performance.measure('sf-directive', { start: markStart, end: localNowMs(), detail: { steps } }); performance.clearMeasures('sf-directive'); } catch (_) { /* optional */ }
-  }
   postPoseTableTransfer();
   // NO-FREEZE step 4: the per-frame camera/time-effects envelopes are latest-wins state. Their
   // receipts are read by nobody on the main lane; never let them become durable reply rows.
   if (Array.isArray(reply.commandAcks) && reply.commandAcks.length) {
     const kept = reply.commandAcks.filter((ack) => ack && ack.t !== 'camera' && ack.t !== 'timeEffects');
     reply.commandAcks = kept.length ? kept : undefined;
-  }
-  if (localClock.forcePadRows > 0) {
-    reply.probePad = new Array(localClock.forcePadRows).fill(0);
   }
   localClock.trimmedJournalEnd = Math.max(localClock.trimmedJournalEnd, ackJournalEnd);
   if (localClock.pendingAckJournalEnd <= localClock.trimmedJournalEnd) localClock.pendingAckJournalEnd = 0;
@@ -2601,8 +2528,6 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     shedCommands: localClock.shedCommandCount || 0,
     rejectedContextInputs: localClock.rejectedContextInputs || 0,
     staleAckRecoveries: localClock.staleAckRecoveries || 0,
-    stallApplications: localClock.stallApplications || 0,
-    stallTotalMs: localClock.stallTotalMs || 0,
     heartbeatSilences: localClock.heartbeatSilences || 0,
     heartbeatSilenceMs: Math.round(localClock.heartbeatSilenceMs || 0),
     owedTicks: localPerfRound(localClock.owedTicks),
@@ -3155,7 +3080,6 @@ async function dispatchDirective(msg) {
       if (bootRehearsal) result.bootRehearsal = bootRehearsal;
       localClock.enabled = msg.clockMode === 'worker-local';
       localClock.extendedFlightTiming = msg.extendedFlightTiming === true;
-      localClock.directiveMarks = msg.directiveMarks === true;
       poseWriter = localClock.enabled
         ? createPoseTableWriter(msg.poseTable || null) : null;
       poseTransferInFlight = 0;
@@ -3171,12 +3095,6 @@ async function dispatchDirective(msg) {
       }
       gameplayFactWriter = createGameplayFactWriter(msg.gameplayFactChannel);
       localClock.stopped = false;
-      // E1 stall harness (?simStall=): the main lane ships the requested cycle on init.
-      localClock.stallCycle = Array.isArray(msg.simStall) && msg.simStall.length
-        ? msg.simStall : null;
-      localClock.stallIndex = 0;
-      localClock.stallApplications = 0;
-      localClock.stallTotalMs = 0;
       localClock.scale = Number.isFinite(msg.timeScale) ? Math.max(0, msg.timeScale) : 0;
       refreshLocalClockScale(msg.timeScale);
       localClock.lifecycleGeneration = Number.isSafeInteger(msg.generation) ? msg.generation : 0;
@@ -3366,19 +3284,6 @@ self.onmessage = (event) => {
     return;
   }
   // Probe harness: one blocked worker turn of `ms` (a heavy authoritative step), on demand.
-  if (msg.kind === 'laneInjectStall') {
-    const ms = Number(msg.ms);
-    if (Number.isFinite(ms) && ms > 0 && ms <= 5000) localClock.oneShotStallMs = ms;
-    return;
-  }
-  // Dev forced-stall harness: make every reply carry N inert durable rows (a dense retained reply).
-  if (msg.kind === 'laneForce') {
-    if (typeof msg.detailEveryCommand === 'boolean') localClock.detailEveryCommand = msg.detailEveryCommand;
-    if (!('padRows' in msg)) return;
-    const rows = Number(msg.padRows);
-    localClock.forcePadRows = Number.isFinite(rows) && rows > 0 ? Math.min(20000, Math.floor(rows)) : 0;
-    return;
-  }
   if (msg.kind === 'laneHeartbeat') {
     const now = localNowMs();
     const sentAtMs = Number(msg.sentAtMs);

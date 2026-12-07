@@ -813,8 +813,6 @@ async function exercisePreparedBeam(page, output) {
   const result = evidence.preparedBeam = { aim, bursts: [] };
   let held = false;
   try {
-    const hold = result.hold = await page.evaluate(() => window.__SF_LANE_FORCE__?.({ holdRepliesMs: 9000 }));
-    assert(hold?.holdRepliesUntilMs, 'compatibility reply hold did not arm');
     for (let attempt = 0; attempt < 2; attempt++) {
       const prior = result.bursts.at(-1)?.packet.beamBurst ?? 0;
       await page.mouse.down({ button: 'left' });
@@ -827,7 +825,6 @@ async function exercisePreparedBeam(page, output) {
       const sample = await consumePageConditionValue(active);
       result.bursts.push(sample);
       if (attempt === 0) {
-        assert(sample.observedAt < hold.holdRepliesUntilMs, 'beam packet and mesh waited on the compatibility reply');
         const png = await page.evaluate(() => window.__sfBeamColor.image);
         assert(png?.startsWith('data:image/png;base64,'), 'matched submitted world canvas was not captured');
         await writeFile(path.join(output, 'beam-clipped.png'), Buffer.from(png.split(',')[1], 'base64'));
@@ -836,7 +833,6 @@ async function exercisePreparedBeam(page, output) {
         assert(Math.hypot(to.x - expectedSegment.to.x, to.y - expectedSegment.to.y) <= 1,
           'drawn beam endpoint missed the projected authoritative clip point by more than one canvas pixel');
         assert(sample.colorDraw.contribution.segmentContributes, 'beam layers did not contribute a resolved segment to the captured color image');
-        await page.evaluate(() => window.__SF_LANE_FORCE__?.({ holdRepliesMs: 0 }));
       } else {
         assert(sample.slot.startCount > result.bursts[0].slot.startCount, 'refire did not visibly ignite a new burst');
       }
@@ -865,7 +861,6 @@ async function exercisePreparedBeam(page, output) {
     if (held) await page.mouse.up({ button: 'left' }).catch(() => null);
     await page.evaluate(() => {
       window.__sfEndPreparedBeam?.();
-      window.__SF_LANE_FORCE__?.({ holdRepliesMs: 0 });
     }).catch(() => null);
   }
 }
@@ -1016,8 +1011,6 @@ async function exercisePreparedImpact(page, output, restored, start) {
   assert.equal(start.payloadGeneration, restored.line?.targetGeneration);
   evidence.preparedImpact = { start, receipts: null };
   try {
-    const hold = evidence.preparedImpact.hold = await page.evaluate(() => window.__SF_LANE_FORCE__?.({ holdRepliesMs: 4400 }));
-    assert(hold?.holdRepliesUntilMs, 'compatibility reply hold did not arm');
     await page.keyboard.press('f');
     await page.waitForFunction(() => {
       const { throw: release, damage } = window.__sfPreparedImpact;
@@ -1025,10 +1018,8 @@ async function exercisePreparedImpact(page, output, restored, start) {
         && window.SF.state.render.worldSubmittedFrames > damage.submittedFrames;
     }, null, { timeout: 5200 });
     const damage = await page.evaluate(() => window.__sfPreparedImpact.damage);
-    assert(damage.observedAt < hold.holdRepliesUntilMs, 'settled Whip damage waited on the compatibility reply');
     await page.screenshot({ path: path.join(output, 'impact.png'), timeout: 10_000 });
     evidence.screenshot = 'impact.png';
-    await page.evaluate(() => window.__SF_LANE_FORCE__?.({ holdRepliesMs: 0 }));
     await page.waitForFunction(() => {
       const { throw: release, releaseValidated, impact } = window.__sfPreparedImpact;
       return releaseValidated?.releaseId === release.releaseId && impact?.tick > release.tick && impact.dp > 0;
@@ -1050,7 +1041,6 @@ async function exercisePreparedImpact(page, output, restored, start) {
         hull: entity.hull, shield: entity.shield, armor: entity.armorHp };
     }, start, { timeout: 4000 }).then(consumePageConditionValue);
   } finally {
-    await page.evaluate(() => window.__SF_LANE_FORCE__?.({ holdRepliesMs: 0 })).catch(() => null);
     evidence.preparedImpact.receipts = await page.evaluate(() => window.__finishPreparedImpact()).catch(() => null);
   }
 }

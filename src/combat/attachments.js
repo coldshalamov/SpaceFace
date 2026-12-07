@@ -651,7 +651,6 @@ export function createAttachmentService(context) {
           // speed (the swing's would-be velocity) so the release path runs with real numbers. No
           // gameplay caller passes this. A throw aimed at a craft also carries the aim so the
           // floor law can land the arc on the hull instead of on its keel column.
-          ...(options && options.probeReleaseVelocity ? { probeReleaseVelocity: options.probeReleaseVelocity } : {}),
           ...(options && options.loftAim ? { loftAim: options.loftAim } : {}),
         });
       } catch (error) {
