@@ -428,6 +428,34 @@ const IMPACT_PRESENTATION_PROFILES = Object.freeze({
     mode: 'slug-bar', primaryShape: 'bar', life: 0.16, fragmentCount: 4,
     coreColor: '#f4f0e4', accentColor: '#8a8172', lightPeak: 2.8,
   }),
+  disc: Object.freeze({
+    mode: 'edge-ricochet', primaryShape: 'slash', life: 0.19, fragmentCount: 14,
+    coreColor: '#e4f4ff', accentColor: '#76b8d8', lightPeak: 2.3,
+  }),
+  glaive: Object.freeze({
+    mode: 'return-cleave', primaryShape: 'crescent-cut', life: 0.24, fragmentCount: 11,
+    coreColor: '#e8fbff', accentColor: '#5ad2ff', lightPeak: 2.5,
+  }),
+  mortar: Object.freeze({
+    mode: 'collapse-pop', primaryShape: 'implosion-fan', life: 0.58, fragmentCount: 16,
+    coreColor: '#f0d8ff', accentColor: '#8d56ff', lightPeak: 3.8,
+  }),
+  orbit: Object.freeze({
+    mode: 'mineral-clatter', primaryShape: 'chip-fan', life: 0.34, fragmentCount: 10,
+    coreColor: '#f5e2c4', accentColor: '#9c7d5c', lightPeak: 2.1,
+  }),
+  flame: Object.freeze({
+    mode: 'ignition-lick', primaryShape: 'flame-sheet', life: 0.46, fragmentCount: 8,
+    coreColor: '#ffe088', accentColor: '#ff521a', lightPeak: 2.4,
+  }),
+  stream: Object.freeze({
+    mode: 'gold-carom', primaryShape: 'carom-needle', life: 0.13, fragmentCount: 5,
+    coreColor: '#fff2b0', accentColor: '#e8a832', lightPeak: 1.9,
+  }),
+  tumbler: Object.freeze({
+    mode: 'torque-spin', primaryShape: 'vortex-shear', life: 0.38, fragmentCount: 13,
+    coreColor: '#e4ccff', accentColor: '#9b5cff', lightPeak: 2.9,
+  }),
 });
 
 // PQ-023 family (a). Impact identity is normally keyed by FAMILY, which left flak sharing the
@@ -479,17 +507,26 @@ const VARIANT_MUZZLE_COLORS = Object.freeze({
   'primer-arc': Object.freeze({ coreColor: '#d8f4ff', accentColor: '#1f8fd0', lightColor: '#e8fbff' }),
   'cooker-seam': Object.freeze({ coreColor: '#ff7a32', accentColor: '#ffd2a8', lightColor: '#ff9a55' }),
   'driver-slug': Object.freeze({ coreColor: '#f4f0e4', accentColor: '#8a8172', lightColor: '#fff6e4' }),
+  'ricochet-disc': Object.freeze({ coreColor: '#e4f4ff', accentColor: '#76b8d8', lightColor: '#b8e4ff' }),
+  'return-glaive': Object.freeze({ coreColor: '#e8fbff', accentColor: '#5ad2ff', lightColor: '#9ee8ff' }),
+  'singularity-mortar': Object.freeze({ coreColor: '#f0d8ff', accentColor: '#8d56ff', lightColor: '#c496ff' }),
+  'debris-orbit': Object.freeze({ coreColor: '#f5e2c4', accentColor: '#9c7d5c', lightColor: '#e8c498' }),
+  'flame-fan': Object.freeze({ coreColor: '#ffe088', accentColor: '#ff521a', lightColor: '#ff7a30' }),
+  'bank-stream': Object.freeze({ coreColor: '#fff2b0', accentColor: '#e8a832', lightColor: '#ffd966' }),
+  'tumbler-bolt': Object.freeze({ coreColor: '#e4ccff', accentColor: '#9b5cff', lightColor: '#c498ff' }),
 });
 
 function muzzleLaneForFamily(family) {
   if (family === 'beam' || family === 'cooker') return 'beam';
   if (family === 'plasma' || family === 'emp' || family === 'web' || family === 'gravitic'
-    || family === 'primer' || family === 'well') return 'energy';
-  if (family === 'missile' || family === 'sticky' || family === 'latch') return 'explosive';
+    || family === 'primer' || family === 'well' || family === 'glaive' || family === 'stream'
+    || family === 'tumbler') return 'energy';
+  if (family === 'missile' || family === 'sticky' || family === 'latch'
+    || family === 'mortar' || family === 'flame') return 'explosive';
   // A concussion slug launches with a heavy recoil (smoke + ring), not a light tracer flash; a
   // vector mine is lobbed. Keeps their muzzles off the autocannon's identity.
   if (family === 'concussion') return 'explosive';
-  if (family === 'mine') return 'ballistic';
+  if (family === 'mine' || family === 'orbit' || family === 'disc') return 'ballistic';
   return 'ballistic';
 }
 
@@ -742,10 +779,46 @@ export const PROJECTILE_TRAIL_PROFILES = Object.freeze({
     class: 'kinetic', mode: 'tracer', life: 0.11, size0: 0.8, stretch: 1.6,
     streakLen: 4.4, streakOpacity: 0.78, coreColor: '#f4f0e4', tailColor: '#4a463c', drag: 0.5,
   }),
+  'ricochet-disc': Object.freeze({
+    ...PROJECTILE_TRAIL_BASE,
+    class: 'kinetic', mode: 'streak', life: 0.14, size0: 0.64, stretch: 1.9,
+    streakLen: 3.4, streakOpacity: 0.76, coreColor: '#e4f4ff', tailColor: '#3a6c8c', drag: 0.24,
+  }),
+  'return-glaive': Object.freeze({
+    ...PROJECTILE_TRAIL_BASE,
+    class: 'pulse', mode: 'streak', life: 0.22, size0: 0.74, stretch: 2.3,
+    streakLen: 4.8, streakOpacity: 0.72, coreColor: '#e8fbff', tailColor: '#2476a8', drag: 0.16,
+  }),
+  'singularity-mortar': Object.freeze({
+    ...PROJECTILE_TRAIL_BASE,
+    class: 'missile', mode: 'propelled', life: 0.28, size0: 1.15, size1: 0.2, stretch: 1.4,
+    streakLen: 2.6, streakOpacity: 0.68, coreColor: '#f0d8ff', tailColor: '#3d1c7a', drag: 0.42,
+  }),
+  'debris-orbit': Object.freeze({
+    ...PROJECTILE_TRAIL_BASE,
+    class: 'kinetic', mode: 'spark', life: 0.16, size0: 0.58, size1: 0.08, stretch: 0.8,
+    streakLen: 1.4, streakOpacity: 0.52, coreColor: '#f5e2c4', tailColor: '#5c4632', drag: 0.72,
+  }),
+  'flame-fan': Object.freeze({
+    ...PROJECTILE_TRAIL_BASE,
+    class: 'plasma', mode: 'thermal-wake', life: 0.24, size0: 1.35, size1: 0.25, stretch: 0.9,
+    streakLen: 2.2, streakOpacity: 0.64, coreColor: '#ffe088', tailColor: '#a82208', drag: 0.48,
+  }),
+  'bank-stream': Object.freeze({
+    ...PROJECTILE_TRAIL_BASE,
+    class: 'kinetic', mode: 'streak', life: 0.09, size0: 0.36, stretch: 2.5,
+    streakLen: 5.4, streakOpacity: 0.82, coreColor: '#fff2b0', tailColor: '#8c5a12', drag: 0.14,
+  }),
+  'tumbler-bolt': Object.freeze({
+    ...PROJECTILE_TRAIL_BASE,
+    class: 'emp', mode: 'disruption', life: 0.2, size0: 0.84, size1: 0.12, stretch: 1.5,
+    streakLen: 3.1, streakOpacity: 0.7, coreColor: '#e4ccff', tailColor: '#48208a', drag: 0.26,
+  }),
 });
 
 const PROJECTILE_TRAIL_VARIANTS = Object.freeze({
   'continuous-beam': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.kinetic, variant: 'continuous-beam' }),
+  'incinerator-beam': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.plasma, variant: 'incinerator-beam' }),
   missile: Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.missile, variant: 'missile' }),
   torpedo: Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.missile, variant: 'torpedo' }),
   disruptor: Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.emp, variant: 'disruptor' }),
@@ -766,6 +839,13 @@ const PROJECTILE_TRAIL_VARIANTS = Object.freeze({
   'primer-arc': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['primer-arc'], variant: 'primer-arc' }),
   'cooker-seam': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['cooker-seam'], variant: 'cooker-seam' }),
   'driver-slug': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['driver-slug'], variant: 'driver-slug' }),
+  'ricochet-disc': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['ricochet-disc'], variant: 'ricochet-disc' }),
+  'return-glaive': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['return-glaive'], variant: 'return-glaive' }),
+  'singularity-mortar': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['singularity-mortar'], variant: 'singularity-mortar' }),
+  'debris-orbit': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['debris-orbit'], variant: 'debris-orbit' }),
+  'flame-fan': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['flame-fan'], variant: 'flame-fan' }),
+  'bank-stream': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['bank-stream'], variant: 'bank-stream' }),
+  'tumbler-bolt': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['tumbler-bolt'], variant: 'tumbler-bolt' }),
 });
 
 export function resolveProjectileTrailProfile(weaponId, projectileData = null) {

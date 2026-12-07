@@ -5,6 +5,7 @@
 // paired with domain tint/glow accents, size/unique pip marks, and crisp SVG fallbacks.
 
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
+import { weaponIdentity } from '../../data/vfxProfiles.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { arsenalIcon } from '../orrery/arsenalGlyphs.js';
 import { equipmentKind, equipmentIcon, equipmentSvg } from '../orrery/equipmentGlyphs.js';
@@ -297,6 +298,24 @@ function inferSize(id, obj) {
 function resolveEquipmentSprite(id, obj) {
   const s = String(id || obj?.defId || '').toLowerCase();
   const isUnique = s.startsWith('unique_') || obj?.unique === true;
+  // Canonical weapon identity table (src/data/vfxProfiles.js) owns every shipped weapon's icon.
+  const identity = weaponIdentity(s);
+  if (identity && identity.icon) {
+    const colon = identity.icon.indexOf(':');
+    const kind = colon > 0 ? identity.icon.slice(0, colon) : '';
+    const base = colon > 0 ? identity.icon.slice(colon + 1) : identity.icon;
+    const url = kind === 'thumb' ? thumbAsset(`${base}.webp`)
+      : kind === 'armory' ? armoryAsset(`${base}.webp`)
+      : null;
+    if (url) {
+      return {
+        url,
+        rgb: isUnique ? TONE.gold : (TONE[identity.iconTone] || TONE.bone),
+        size: inferSize(s, obj),
+        unique: isUnique,
+      };
+    }
+  }
   if (BOMB_SPRITE[s]) return { url: thumbAsset(BOMB_SPRITE[s].src), rgb: BOMB_SPRITE[s].rgb, size: '', unique: false };
   if (FORTIFY_SPRITE[s]) return { url: thumbAsset(FORTIFY_SPRITE[s].src), rgb: FORTIFY_SPRITE[s].rgb, size: '', unique: false };
   if (BASE_SPRITE[s]) {
@@ -338,7 +357,7 @@ function resolveEquipmentSprite(id, obj) {
     fromThumb = file.startsWith('fortify_'); rgb = TONE.exotic;
   } else if (/plasma/.test(s)) {
     file = 'plasma.webp'; fromThumb = false; rgb = TONE.thermal;
-  } else if (/emp|rcs_disruptor|ecm/.test(s)) {
+  } else if (/emp|ecm/.test(s)) {
     file = 'emp.webp'; fromThumb = false; rgb = TONE.ice;
   } else if (/missile|barrage|nestbreaker/.test(s)) {
     file = 'missile.webp'; fromThumb = false; rgb = TONE.thermal;

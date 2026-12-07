@@ -84,6 +84,7 @@ const HIT_LIGHT_BY_VARIANT = Object.freeze({
   'pulse-bolt': Object.freeze([1.8, 12]),
   disruptor: Object.freeze([2.0, 12]),
   'continuous-beam': Object.freeze([1.6, 12]),
+  'incinerator-beam': Object.freeze([2.6, 15]),
   'vector-mine': Object.freeze([2.6, 14]),
   filament: Object.freeze([1.7, 12]),
   'field-ring': Object.freeze([2.8, 16]),
@@ -94,6 +95,13 @@ const HIT_LIGHT_BY_VARIANT = Object.freeze({
   'primer-arc': Object.freeze([2.3, 14]),
   'cooker-seam': Object.freeze([2.8, 16]),
   'driver-slug': Object.freeze([2.5, 15]),
+  'ricochet-disc': Object.freeze([2.1, 13]),
+  'return-glaive': Object.freeze([2.2, 13]),
+  'singularity-mortar': Object.freeze([3.4, 17]),
+  'debris-orbit': Object.freeze([2.4, 14]),
+  'flame-fan': Object.freeze([2.3, 13]),
+  'bank-stream': Object.freeze([1.7, 11]),
+  'tumbler-bolt': Object.freeze([2.6, 15]),
 });
 
 // Heavy dialects outrank skirmish fire for the 2-slot weapon light pool.

@@ -9,6 +9,7 @@
 // Per-frame budget (enforced here): <= SPARK_BUDGET_PER_CAST particles per cast, <= 1 HeroLight
 // per cast, <= 1 distortion lens per cast; two draws total for the whole kit.
 import * as THREE from 'three';
+import { weaponImpactGrammarFor } from '../../../data/vfxProfiles.js';
 import { SparkField, sparkSpec, SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
 import { ShockShell, shellSpec, SHELL_MODE } from './shockShell.js';
 import { ForceSheetField, sheetSpec, SHEET_KIND } from './forceSheets.js';
@@ -652,13 +653,13 @@ export class PowerFx {
   /**
    * Signature hits for guns that must not share the autocannon's look (combat lead's list):
    * bank stream = gold thread that ricochets; disc / glaive = a spinning edge biting in;
-   * singularity mortar = a pull, then a pop; debris orbit = hard chunks; tumbler = a spin read.
+   * singularity mortar = a pull, then a pop; debris orbit = hard chunks; flamethrower =
+   * rolling thermal licks; tumbler = a spin read.
+   * Grammar is read from the canonical identity table (src/data/vfxProfiles.js) — no id substrings.
    * Returns true when the weapon has its own grammar.
    */
   _signatureImpact(weaponId, x0, z0, nx, nz, hitShield, targetId) {
-    const id = String(weaponId);
-    const kind = id.includes('bank_stream') ? 'stream' : (id.includes('disc_launcher') || id.includes('glaive')) ? 'blade'
-      : id.includes('singularity_mortar') ? 'mortar' : id.includes('debris_orbit') ? 'debris' : id.includes('tumbler') ? 'tumbler' : null;
+    const kind = weaponImpactGrammarFor(weaponId);
     if (!kind) return false;
     const { x, z } = this._toLocal(x0, z0);
     const t = this.time;
@@ -696,6 +697,16 @@ export class PowerFx {
     if (kind === 'debris') {
       this._spark(x, 2.4, z, 0, 0, 0, t, 0.08, 10, 14, 0, 0, 7, 5.5, 3.5, 2, 1, 0.3, SPARK_SHAPE.GLOW, SPARK_ADD);
       for (let i = 0; i < 6; i++) { const a = base + (unit(seed, i) - 0.5) * 2.2; const v = 120 + 180 * unit(seed, 10 + i); this._spark(x, 2.3, z, Math.cos(a) * v, 0, Math.sin(a) * v, t, 0.8, 2.6, 2, 1.6, 0.005, 3.5, 1.8, 0.7, 0.4, 0.34, 0.3, SPARK_SHAPE.CHIP, 0.6); }
+      return true;
+    }
+    if (kind === 'flame') {
+      // Close-range torch contact: broad rolling amber-crimson tongues clinging to the hit point.
+      this._spark(x, 2.2, z, 0, 0, 0, t, 0.18, 8, 14, 0, 0, 6.5, 3.2, 0.8, 2.4, 0.6, 0.12, SPARK_SHAPE.GLOW, SPARK_ADD);
+      for (let i = 0; i < 8; i++) {
+        const a = base + (unit(seed, i) - 0.5) * 2.4;
+        const v = 55 + 95 * unit(seed, 12 + i);
+        this._spark(x, 2.1, z, Math.cos(a) * v, 0, Math.sin(a) * v, t, 0.34, 3.4, 0.9, 3.8, 0.02, 7, 3.4, 0.7, 2.2, 0.5, 0.1, SPARK_SHAPE.STREAK, SPARK_ADD);
+      }
       return true;
     }
     // tumbler: zero damage, the body spins end over end - a violet swirl around the hit and a

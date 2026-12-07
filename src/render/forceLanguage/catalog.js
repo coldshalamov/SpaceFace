@@ -84,6 +84,13 @@ export const WEAPON_SIGNATURES = freeze({
   'primer-arc': { family: 'induction', source: 'primer-bridge', beat: 'opposed electrodes bridge a single junction then send a fork forward' },
   'cooker-seam': { family: 'propulsion', source: 'thermal-seam', beat: 'a broad hot slit extrudes unequal shearing folds along the cutting seam' },
   'driver-slug': { family: 'kinetic', source: 'driver-piston', beat: 'a recoiling carrier drives one solid axial punch between opposed guide rails' },
+  'ricochet-disc': { family: 'kinetic', source: 'rail-shear', beat: 'tangential guide rails spin and eject a hard ricochet disc' },
+  'return-glaive': { family: 'coherent', source: 'split-aperture', beat: 'split launch arms fling a curved returning blade' },
+  'singularity-mortar': { family: 'metric', source: 'well-inlet', beat: 'metric throat lobs a collapsing mortar shell' },
+  'debris-orbit': { family: 'metric', source: 'shaped-deploy', beat: 'catcher arms throw rock into an orbiting guard ring' },
+  'flame-fan': { family: 'propulsion', source: 'thermal-lobes', beat: 'wide nozzle extrudes burning sheets across a close fan' },
+  'bank-stream': { family: 'coherent', source: 'filament-spool', beat: 'high-cadence guide jaws thread a fast ricochet gold stream' },
+  'tumbler-bolt': { family: 'metric', source: 'metric-tag', beat: 'asymmetric torque jaws stamp a tumbling spin impulse onto the hull' },
 });
 
 export function weaponSignature(variant) {

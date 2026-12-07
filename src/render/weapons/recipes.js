@@ -731,6 +731,132 @@ const DRIVER_SLUG = Object.freeze({
   hull: Object.freeze({ scorch: true, scorchLife: 4.75, surface: true, sparks: true, sparkScale: 1.1 }),
 });
 
+const RICOCHET_DISC = Object.freeze({
+  family: 'disc',
+  variant: 'ricochet-disc',
+  muzzle: Object.freeze({
+    surface: true, life: 0.1, width: 1.45, height: 0.9, bore: true, boreLife: 0.14,
+    haze: 0.14, lightPeak: 2.2, lightDistance: 12,
+    coreColor: '#e4f4ff', accentColor: '#76b8d8', lightColor: '#b8e4ff',
+  }),
+  flight: Object.freeze({
+    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.KINETIC,
+    dashLength: 5.9, width: 2.2, intensity: 2.1, pixelFloor: 12,
+    ribbon: true, ribbonWidth: 0.24, ribbonLinger: 0.09, ribbonProfile: RIBBON_PROFILE.FILAMENT,
+    coreColor: '#e4f4ff', sheathColor: '#76b8d8',
+  }),
+  shield: Object.freeze({ contact: true, surface: true, life: 0.15, haze: 0.22 }),
+  hull: Object.freeze({ scorch: true, scorchLife: 1.85, surface: true, sparks: true, sparkScale: 1.05 }),
+});
+
+const RETURN_GLAIVE = Object.freeze({
+  family: 'glaive',
+  variant: 'return-glaive',
+  muzzle: Object.freeze({
+    surface: true, life: 0.13, width: 1.65, height: 1.15, bore: true, boreLife: 0.18,
+    haze: 0.2, lightPeak: 2.5, lightDistance: 13,
+    coreColor: '#e8fbff', accentColor: '#5ad2ff', lightColor: '#9ee8ff',
+  }),
+  flight: Object.freeze({
+    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.PULSE,
+    dashLength: 7.4, width: 2.8, intensity: 2.3, pixelFloor: 13,
+    ribbon: true, ribbonWidth: 0.41, ribbonLinger: 0.14, ribbonProfile: RIBBON_PROFILE.FILAMENT,
+    coreColor: '#e8fbff', sheathColor: '#5ad2ff',
+  }),
+  shield: Object.freeze({ contact: true, surface: true, life: 0.18, haze: 0.3 }),
+  hull: Object.freeze({ scorch: true, scorchLife: 2.15, surface: true, sparks: true, sparkScale: 1.15 }),
+});
+
+const SINGULARITY_MORTAR = Object.freeze({
+  family: 'mortar',
+  variant: 'singularity-mortar',
+  muzzle: Object.freeze({
+    surface: true, life: 0.2, width: 2.15, height: 1.75, bore: true, boreLife: 0.24,
+    haze: 0.44, lightPeak: 3.6, lightDistance: 17,
+    coreColor: '#f0d8ff', accentColor: '#8d56ff', lightColor: '#c496ff',
+  }),
+  flight: Object.freeze({
+    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.MOTOR,
+    dashLength: 6.4, width: 2.4, intensity: 2.0, pixelFloor: 13,
+    ribbon: true, ribbonWidth: 0.64, ribbonLinger: 0.22, ribbonProfile: RIBBON_PROFILE.BRAID,
+    coreColor: '#f0d8ff', sheathColor: '#8d56ff',
+  }),
+  shield: Object.freeze({ contact: true, surface: true, life: 0.3, haze: 0.65 }),
+  hull: Object.freeze({ scorch: true, scorchLife: 5.2, surface: true, sparks: true, sparkScale: 1.4 }),
+});
+
+const DEBRIS_ORBIT = Object.freeze({
+  family: 'orbit',
+  variant: 'debris-orbit',
+  muzzle: Object.freeze({
+    surface: true, life: 0.14, width: 1.55, height: 1.25, bore: false, boreLife: 0.12,
+    haze: 0.18, lightPeak: 2.0, lightDistance: 12,
+    coreColor: '#f5e2c4', accentColor: '#9c7d5c', lightColor: '#e8c498',
+  }),
+  flight: Object.freeze({
+    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.CONCUSSION,
+    dashLength: 5.5, width: 2.15, intensity: 1.55, pixelFloor: 12,
+    ribbon: true, ribbonWidth: 0.18, ribbonLinger: 0.1, ribbonProfile: RIBBON_PROFILE.CORD,
+    coreColor: '#f5e2c4', sheathColor: '#9c7d5c',
+  }),
+  shield: Object.freeze({ contact: true, surface: true, life: 0.18, haze: 0.3 }),
+  hull: Object.freeze({ scorch: true, scorchLife: 2.9, surface: true, sparks: true, sparkScale: 0.95 }),
+});
+
+const FLAME_FAN = Object.freeze({
+  family: 'flame',
+  variant: 'flame-fan',
+  muzzle: Object.freeze({
+    surface: true, life: 0.18, width: 2.65, height: 1.45, bore: true, boreLife: 0.28,
+    haze: 0.9, lightPeak: 3.1, lightDistance: 15,
+    coreColor: '#ffe088', accentColor: '#ff521a', lightColor: '#ff7a30',
+  }),
+  flight: Object.freeze({
+    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.PLASMA,
+    dashLength: 9.2, width: 3.6, intensity: 2.4, pixelFloor: 14,
+    ribbon: true, ribbonWidth: 1.12, ribbonLinger: 0.22, ribbonProfile: RIBBON_PROFILE.BRAID,
+    coreColor: '#ffe088', sheathColor: '#ff521a',
+  }),
+  shield: Object.freeze({ contact: true, surface: true, life: 0.24, haze: 0.72 }),
+  hull: Object.freeze({ scorch: true, scorchLife: 4.9, surface: true, sparks: true, sparkScale: 1.1 }),
+});
+
+const BANK_STREAM = Object.freeze({
+  family: 'stream',
+  variant: 'bank-stream',
+  muzzle: Object.freeze({
+    surface: true, life: 0.065, width: 0.92, height: 2.35, bore: true, boreLife: 0.11,
+    haze: 0.1, lightPeak: 1.9, lightDistance: 11,
+    coreColor: '#fff2b0', accentColor: '#e8a832', lightColor: '#ffd966',
+  }),
+  flight: Object.freeze({
+    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.KINETIC,
+    dashLength: 12.6, width: 0.78, intensity: 2.5, pixelFloor: 10,
+    ribbon: true, ribbonWidth: 0.14, ribbonLinger: 0.06, ribbonProfile: RIBBON_PROFILE.FILAMENT,
+    coreColor: '#fff2b0', sheathColor: '#e8a832',
+  }),
+  shield: Object.freeze({ contact: true, surface: true, life: 0.1, haze: 0.18 }),
+  hull: Object.freeze({ scorch: true, scorchLife: 2.65, surface: true, sparks: true, sparkScale: 0.85 }),
+});
+
+const TUMBLER_BOLT = Object.freeze({
+  family: 'tumbler',
+  variant: 'tumbler-bolt',
+  muzzle: Object.freeze({
+    surface: true, life: 0.15, width: 1.75, height: 1.95, bore: true, boreLife: 0.22,
+    haze: 0.34, lightPeak: 3.0, lightDistance: 15,
+    coreColor: '#e4ccff', accentColor: '#9b5cff', lightColor: '#c498ff',
+  }),
+  flight: Object.freeze({
+    mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.EMP,
+    dashLength: 7.4, width: 2.55, intensity: 1.9, pixelFloor: 14,
+    ribbon: true, ribbonWidth: 0.49, ribbonLinger: 0.14, ribbonProfile: RIBBON_PROFILE.FORK,
+    coreColor: '#e4ccff', sheathColor: '#9b5cff',
+  }),
+  shield: Object.freeze({ contact: true, surface: true, life: 0.22, haze: 0.42 }),
+  hull: Object.freeze({ scorch: true, scorchLife: 3.1, surface: true, sparks: true, sparkScale: 1.1 }),
+});
+
 const RECIPES_BY_VARIANT = Object.freeze({
   'pulse-bolt': PULSE,
   'thermal-bolt': THERMAL,
@@ -754,6 +880,13 @@ const RECIPES_BY_VARIANT = Object.freeze({
   'primer-arc': PRIMER_ARC,
   'cooker-seam': COOKER_SEAM,
   'driver-slug': DRIVER_SLUG,
+  'ricochet-disc': RICOCHET_DISC,
+  'return-glaive': RETURN_GLAIVE,
+  'singularity-mortar': SINGULARITY_MORTAR,
+  'debris-orbit': DEBRIS_ORBIT,
+  'flame-fan': FLAME_FAN,
+  'bank-stream': BANK_STREAM,
+  'tumbler-bolt': TUMBLER_BOLT,
 });
 
 // One authored scale register for the whole arsenal. The base recipes own physical shape
@@ -782,6 +915,13 @@ const WEAPON_ART_SCALE = Object.freeze({
   'cooker-seam': { pixel: 1.80, dash: 1.30, width: 1.25, intensity: 1.15, ribbon: 1.25, muzzle: 1.25 },
   'driver-slug': { pixel: 1.30, dash: 1.15, width: 1.20, intensity: 1.15, ribbon: 1.20, muzzle: 1.15 },
   'vector-mine': { muzzle: 1.20 },
+  'ricochet-disc': { pixel: 1.65, dash: 1.20, width: 1.25, intensity: 1.15, ribbon: 1.25, muzzle: 1.15 },
+  'return-glaive': { pixel: 1.75, dash: 1.25, width: 1.30, intensity: 1.15, ribbon: 1.25, muzzle: 1.20 },
+  'singularity-mortar': { pixel: 1.90, dash: 1.25, width: 1.25, intensity: 1.15, ribbon: 1.30, muzzle: 1.25 },
+  'debris-orbit': { pixel: 1.55, dash: 1.20, width: 1.20, intensity: 1.10, ribbon: 1.20, muzzle: 1.15 },
+  'flame-fan': { pixel: 2.00, dash: 1.25, width: 1.30, intensity: 1.15, ribbon: 1.35, linger: 1.25, muzzle: 1.25 },
+  'bank-stream': { pixel: 1.40, dash: 1.20, width: 1.15, intensity: 1.15, ribbon: 1.20, muzzle: 1.15 },
+  'tumbler-bolt': { pixel: 1.85, dash: 1.25, width: 1.25, intensity: 1.15, ribbon: 1.25, muzzle: 1.20 },
 });
 
 function scaleNumber(value, multiplier, fallback = 0) {
