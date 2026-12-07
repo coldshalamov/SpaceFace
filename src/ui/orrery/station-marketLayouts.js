@@ -112,9 +112,8 @@ ${M} .orr-mkt-demand-key .orr-mkt-demand svg { width:56px; height:34px; }
 /* At and below 880 px the tape foots the analysis in the fade's own band: its 12px caps cut in
    half mid-glyph. The ≤1100-wide band already stands it down; the register 300px away carries
    the same prices. */
-@media (max-height:880px) {
-  ${M} .orr-mkt-tape { display:none !important; }
-}
+/* The tape repeated the register's prices and clipped names at the ends ("I ORE"), so it is gone at every size. */
+${M} .orr-mkt-tape { display:none !important; }
 
 /* ==== RUGGEDIZED METAL-AND-GLASS MARKET EXCHANGE TELEMETRY ================================= */
 /* Active commodity row in register: gold-amber command highlight */
@@ -172,6 +171,7 @@ ${M} .sx-trade__go.orr-lampkey:disabled {
   border-color:rgb(154 198 218 / .26) !important;
   background:linear-gradient(180deg, rgb(22 35 46 / .78), rgb(12 20 29 / .86)) !important;
   color:rgb(236 230 216 / .62) !important;
+  opacity:.55; cursor:not-allowed !important;
 }
 
 /* Specimen housing, price trace oscilloscope bay, and route intelligence diagnostic cards */
