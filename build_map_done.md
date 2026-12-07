@@ -160,7 +160,7 @@ visible words, board ≥88% of the glass), then
 (operator: [`ASTEROID_WORKS_PLAYFIELD_GOAL.txt`](./design/program/ASTEROID_WORKS_PLAYFIELD_GOAL.txt))
 and the admitted packet
 [`design/program/roadmap/active/PQ-130.md`](./design/program/roadmap/active/PQ-130.md).
-Dispatch `node scripts/program-dispatch.mjs --id PQ-130` (leaves `.01`–`.10`). The
+`PQ-130` has leaves `.01`–`.10`. The
 2026-08-20 playtest remains the defect list; a polished copy of the gunmetal console
 also fails. Chrome idea:
 [`design/frontend/SCREENS_E_ASTEROID_WORKS.md`](./design/frontend/SCREENS_E_ASTEROID_WORKS.md).
@@ -183,11 +183,10 @@ work the owner authorized, start at
 That plan owns success criteria, flight order, bans, and process-artifact cleanup. It does not
 replace VISION/GDD. Do not revive `HUD_THREE_ANCHOR` or `GEMINI_HUD_BRIEF` as layout law.
 
-**Graphics / non-Hitch flyable fleet remaster:** remaining work to make every player and NPC flyable
-ship except Hitch/Kestrel honestly better than live Hitch is admitted as `PQ-050`
-(`GFX-FLEET-REMASTER-HITCHPLUS`). Start at
-[`design/program/roadmap/active/PQ-050.md`](./design/program/roadmap/active/PQ-050.md), then
-`node scripts/program-dispatch.mjs --id PQ-050` or `--next` for the first ready ship. One leaf is
+**Graphics / flyable fleet remaster:** remaining work to make every player and NPC flyable
+ship honestly better than live Hitch is admitted as `PQ-050` (`GFX-FLEET-REMASTER-HITCHPLUS`);
+the owner lifted the Hitch freeze on 2026-09-27, so the packet covers Hitch/Kestrel too. Start at
+[`design/program/roadmap/active/PQ-050.md`](./design/program/roadmap/active/PQ-050.md). One leaf is
 one ship: apply [`docs/visual-assets/ADVANCED_MODEL_TECHNIQUE_CONTRACT.md`](./docs/visual-assets/ADVANCED_MODEL_TECHNIQUE_CONTRACT.md)
 (form, unique UVs, mesh bakes, authored surfaces, LOD), fill that ship’s technique ledger, then
 wire only that ship. A factory loft with boxes or a tinted shared sheet does not close a leaf.
@@ -275,8 +274,8 @@ and
 [`.grok/skills/spaceface-blender-material-truth/SKILL.md`](./.grok/skills/spaceface-blender-material-truth/SKILL.md)
 and completes its proportional material-truth preflight before modeling, whether or not a reviewer
 has already named a plastic/clay/primitive defect. Tier C/D may group a repeated manufactured family,
-but no changed visible zone may inherit a DCC default. Claim
-the exact source/candidate paths first. The catalog is routing evidence, not permission to merge old
+but no changed visible zone may inherit a DCC default.
+The catalog is routing evidence, not permission to merge old
 branches, promote candidates, or bypass G0-G7 acceptance.
 
 **Physics as Spectacle (graphics / VFX / Massline program):** the user-authorized R8 program starts at

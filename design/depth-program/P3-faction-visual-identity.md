@@ -58,7 +58,7 @@ that a faction must fail before authored geometry is allowed.
 | `assets/ships/parts/parts_manifest.json` | register hero GLBs | B |
 | `src/data/sectorAnchors.js` + `src/data/frontierRegions/*.js` | point specific stations at hero `archetypeGlb` by faction | B |
 
-**Do NOT touch:** `release_manifest.json` (auto-written). The legacy render files.
+**Do NOT touch:** `release_manifest.json` (auto-written).
 
 ## §4. Key code — the seam to extend
 
