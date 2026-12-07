@@ -279,6 +279,6 @@
     "2026-12-07 lead re-record at 636fcd98cae over the 12-06/12-07 landed batch: PR 1344 production sim host, PR 1346 Swarm room plan, engine jobs E1-E8 (9a276345dd9 camera shake only on a pilot hull hit or hero beat, 716ee68a9a7 words, 636fcd98cae starters).",
     "The prior authoritativeHash was 63e8df38...; the new one is 09902e4b.... Counts that moved: audio:cue 3->14, combat:damage 2->5, projectile:hit 2->6, presentation:cue/cueApplied 4->10, vfxCue 2->28, audioCue 2->3, caption 2->1, uiCue 2->1.",
     "camera:shake 1->0 (the 47-A tape has no pilot hull hit or hero beat) and ship:thrust 360->218. The CLI no longer waves the legacy 63e8 envelope through: a wrong hash or count now fails check:sim.",
-    "2026-12-07 golden-keeper re-record at 323c28c66a9 (check:sim passes with 20 repeats, also at c35cbd1572c): authoritativeHash 09902e4b... -> 204c1d98.... Trace counts did not move. Moves: input 39c47c3b2c3, rope 1d267235b78, telekinesis ff88d6bb573, targeting 82e3e703418 + a0350df6c79 and later selection and camera commits up to the pin."
+    "2026-12-07 golden-keeper re-record at 323c28c66a9: authoritativeHash 09902e4b -> 204c1d98. Trace counts unmoved. Moves: input, rope, telekinesis, targeting, selection, camera commits up to the pin."
   ]
 }

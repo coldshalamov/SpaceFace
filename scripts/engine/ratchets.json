@@ -139,5 +139,20 @@
       "src/core/simLaneSharedCommands.js",
       "src/core/timeEffects.js"
     ]
-  ]
+  ],
+  "simStepWire": {
+    "note": "Stage 4 wire-health ratchets, read from bench-sim-fight --profile output (alloc KiB/tick + gc rows). Pinned at first measurement on the T4 lane VM 2026-12-07 (swarm12 1926-1928 KiB/tick across two runs, adventure 1884; gc swarm12 136-151/min 703-787 ms/min, adventure 107/min 580 ms/min): tighten, never loosen, and only with a measured run in the commit message.",
+    "bytesPerTickMeanMax": {
+      "adventure": 2100000,
+      "swarm12": 2100000
+    },
+    "gcPausesPerMinuteMax": {
+      "adventure": 140,
+      "swarm12": 180
+    },
+    "gcPauseMsPerMinuteMax": {
+      "adventure": 750,
+      "swarm12": 950
+    }
+  }
 }
