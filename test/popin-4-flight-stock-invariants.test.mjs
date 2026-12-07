@@ -15,7 +15,6 @@ import {
   SURVIVAL_WAVE_INTRO_TICKS,
   survivalRun,
 } from '../src/systems/survivalRun.js';
-import { waitForCrucibleLaunchWarm } from '../src/ui/screens/crucibleDraft.js';
 
 const DT = 1 / 60;
 const RENDERER_SOURCE = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
@@ -113,29 +112,4 @@ test('the sim never waits on render (render-frame.stock-hold-removal)', () => {
     'the sim never waits on render: the event is not forwarded');
   assert.equal(RENDERER_SOURCE.includes("bus.emit('run:waveStockHold'"), false, 'the renderer no longer emits the hold');
   assert.equal(RENDERER_SOURCE.includes('_setFoundryWaveStockHold'), false, 'the renderer emit helper is deleted');
-});
-
-test('waitForCrucibleLaunchWarm waits on the stock itself and arms no timer', async () => {
-  const originalSetTimeout = globalThis.setTimeout;
-  const delays = [];
-  globalThis.setTimeout = (fn, ms, ...args) => {
-    delays.push(ms);
-    return originalSetTimeout(fn, ms, ...args);
-  };
-  try {
-    let finish;
-    const state = {
-      run: { retireToken: 11, phase: 'draft', wave: 6 },
-      render: {
-        admissionRunGeneration: 1,
-        prepareFoundryNextWave: () => new Promise((resolve) => { finish = resolve; }),
-      },
-    };
-    const p = waitForCrucibleLaunchWarm(state, 'draft');
-    assert.equal(delays.length, 0, 'the launch warm must not arm a clock; the load stall watch owns hangs');
-    finish();
-    assert.equal(await p, true);
-  } finally {
-    globalThis.setTimeout = originalSetTimeout;
-  }
 });

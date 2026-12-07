@@ -225,16 +225,11 @@ test('scoped swarm hull selection is exact: selected primary and the policy-reac
     'only the hostile hull warms LOD1 when runtime demotion can select it');
 });
 
-test('the draft exit holds launch until the next-wave reserve settles', () => {
-  assert.match(DRAFT_SOURCE, /render\.prepareFoundryNextWave\?\.\(\)/,
-    'the launch gate awaits the flight-stock reserve promise');
-  assert.match(DRAFT_SOURCE, /Promise\.allSettled\(pending\)/,
-    'the launch click waits for the reserve promise before emitting the pick');
-  assert.match(DRAFT_SOURCE, /current\?\.phase === phase/,
-    'a stale resolve cannot answer a draft that already moved on');
+test('the draft screens hold no render promise: Launch emits straight into the ordinary load', () => {
+  for (const name of ['waitForCrucibleLaunchWarm', 'launchAfterFieldWarm', 'prepareFoundryNextWave', 'swarmDeferredWarm', 'Promise.allSettled', '_warmHold']) {
+    assert.equal(DRAFT_SOURCE.includes(name), false, `crucibleDraft.js must not contain ${name}: screens never wait on render`);
+  }
 });
-
-
 
 test('a freight-bearing round reserves two provably touched stowaway Wasp bodies before opening', () => {
   const wavePlan = planOrdinarySwarmRound({

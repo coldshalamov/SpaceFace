@@ -141,56 +141,6 @@ function addWord(list, button) {
   return button;
 }
 
-export function waitForCrucibleLaunchWarm(state, phase, { legacy = false } = {}) {
-  const run = state?.run;
-  const render = state?.render;
-  if (!run || run.phase !== phase || !render) return null;
-  const { retireToken, wave } = run;
-  const admission = render.admissionRunGeneration;
-  const pending = [];
-  try {
-    const foundry = render.prepareFoundryNextWave?.();
-    if (typeof foundry?.then === 'function') pending.push(foundry);
-  } catch {
-    // A failed visual preparation can still launch through the ordinary bind.
-  }
-  const warm = legacy ? render.swarmDeferredWarm : null;
-  if (warm?.pending && (warm.wave == null || warm.wave === wave + 1)
-      && typeof warm.promise?.then === 'function') pending.push(warm.promise);
-  if (!pending.length) return null;
-  // No timer: the round launches when the field's stock has really settled (each owner settles
-  // or rejects on its own), never on a clock that lets the Armory open on an unready stock.
-  return Promise.allSettled(pending).then(() => {
-    const current = state.run;
-    return state.render === render && render.admissionRunGeneration === admission
-      && current?.phase === phase && current.wave === wave
-      && (retireToken == null ? current === run : current.retireToken === retireToken);
-  });
-}
-
-function launchAfterFieldWarm(screen, ctx, button, phase, launch, options) {
-  if (screen._warmHold) return;
-  const pending = waitForCrucibleLaunchWarm(ctx.state, phase, options);
-  if (!pending) {
-    launch();
-    return;
-  }
-  screen._warmHold = pending;
-  const wasFocused = document.activeElement === button;
-  button.disabled = true;
-  button.setAttribute('aria-disabled', 'true');
-  setKeyLabel(button, 'Readying the field…', 'Enter', 'Enter');
-  pending.then((current) => {
-    if (screen._warmHold !== pending) return;
-    screen._warmHold = null;
-    if (current) launch();
-    if (button.isConnected) {
-      screen.refresh(ctx);
-      if (wasFocused && document.activeElement === document.body && !button.disabled) button.focus();
-    }
-  });
-}
-
 /**
  * A key's words with its keyboard hint printed inside it, so the hint is read with the verb it
  * fires instead of floating at the far edge of the foot. The hint is decoration for sighted
@@ -1486,8 +1436,7 @@ export const crucibleDraftScreen = {
       // A Circuit that owes a destination (or the finale) refuses the launch and says why; the
       // press is not swallowed by a dead button.
       if (this._circuitGate(ctx)) return;
-      launchAfterFieldWarm(this, ctx, skip, 'draft',
-        () => ctx.bus.emit('run:draftPickRequested', { offerId: null }), { legacy: true });
+      ctx.bus.emit('run:draftPickRequested', { offerId: null });
     });
     this._skip = skip;
     const refit = addWord(words, word('Rearrange loadout', 'k-word--emph'));
@@ -1655,7 +1604,6 @@ export const crucibleDraftScreen = {
   },
 
   onHide() {
-    this._warmHold = null;
     this._offCancel?.();
     this._offCancel = null;
     unbindScreenResultRefresh(this);
@@ -1665,7 +1613,6 @@ export const crucibleDraftScreen = {
   },
 
   dispose() {
-    this._warmHold = null;
     this._offCancel?.();
     this._offCancel = null;
     unbindScreenResultRefresh(this);
@@ -2127,20 +2074,17 @@ export const crucibleDraftScreen = {
     }
 
     setKeyLabel(this._skip,
-      this._warmHold ? 'Readying the field…'
-        : circuitOwed
-          ? (circuitError ? 'Circuit data invalid — start a new run'
-            : circuitRun.status === 'route' ? 'Choose a destination first' : 'Finish or enter Overtime first')
-          : launchesWithoutGun ? 'Launch round 1 without a gun'
-            : shop ? `Launch round ${wave + 1}` : (offers.length ? 'Keep current loadout' : 'Continue'),
+      circuitOwed
+        ? (circuitError ? 'Circuit data invalid — start a new run'
+          : circuitRun.status === 'route' ? 'Choose a destination first' : 'Finish or enter Overtime first')
+        : launchesWithoutGun ? 'Launch round 1 without a gun'
+          : shop ? `Launch round ${wave + 1}` : (offers.length ? 'Keep current loadout' : 'Continue'),
       // R17: Enter launches; Esc never does.
       circuitOwed ? '' : 'Enter', 'Enter');
     const canFitStarter = starterOnly && openingChoice && launchesWithoutGun;
     this._skip.classList.toggle('k-word--primary', shop && !circuitOwed && !canFitStarter);
-    // A warm hold that resolved off-draft left the control disabled+relabelled; re-arm it here
-    // (and keep it held while a hold is actually in flight, so a repaint cannot un-gate it).
-    this._skip.disabled = Boolean(this._warmHold);
-    this._skip.setAttribute('aria-disabled', this._warmHold || circuitOwed ? 'true' : 'false');
+    this._skip.disabled = false;
+    this._skip.setAttribute('aria-disabled', circuitOwed ? 'true' : 'false');
 
     const reroll = this._rerollBtn;
     setKeyLabel(reroll, lines.label || 'Re-roll', 'R', 'R');
@@ -2897,8 +2841,7 @@ export const crucibleRefitScreen = {
     done.addEventListener('click', () => {
       if (ctx.state.run?.phase === 'draft') ctx.bus.emit('ui:popScreen', {});
       else if (refitFootLines(ctx.state.run).finishes) ctx.bus.emit('run:refitCloseRequested', {});
-      else launchAfterFieldWarm(this, ctx, done, 'refit',
-        () => ctx.bus.emit('run:refitCloseRequested', {}), { legacy: true });
+      else ctx.bus.emit('run:refitCloseRequested', {});
     });
     this._done = done;
     this._doneNote = keyNote(done.parentElement);
@@ -3112,7 +3055,6 @@ export const crucibleRefitScreen = {
   },
 
   onHide() {
-    this._warmHold = null;
     this._feedEndHold(false);
     unbindScreenResultRefresh(this);
     if (canAnimate()) cue('close');
@@ -3143,7 +3085,6 @@ export const crucibleRefitScreen = {
   },
 
   dispose() {
-    this._warmHold = null;
     unbindScreenResultRefresh(this);
     this._refitResultOff?.();
     this._refitResultOff = null;
@@ -3171,11 +3112,11 @@ export const crucibleRefitScreen = {
     // D30 caps: the launch key answers to Escape, endless-continue to Space / pad Y, and the
     // run-ending word (the win or the walk-away) to a 0.6 s hold of F / pad X — the ring on the
     // word is the hold's progress, so the cap is what fires it, not a tooltip.
-    setKeyLabel(this._done, this._warmHold ? 'Readying the field…' : lines.primary,
+    setKeyLabel(this._done, lines.primary,
       lines.finishes ? 'hold F·X' : 'Enter', lines.finishes ? 'f' : 'Enter');
     if (this._done) {
-      this._done.disabled = Boolean(this._warmHold);
-      this._done.setAttribute('aria-disabled', this._warmHold ? 'true' : 'false');
+      this._done.disabled = false;
+      this._done.setAttribute('aria-disabled', 'false');
     }
     // The run-ending commit takes the Lamp; every other key rests in bone. (The first refresh
     // runs before the foot exists, like every other word here.)
