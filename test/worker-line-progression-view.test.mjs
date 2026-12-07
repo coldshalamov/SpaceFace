@@ -48,8 +48,8 @@ test('native heavy anchor carries the owner class through the worker view withou
     assert.equal(profile.ceilingT, 20);
     assert.equal(readLineVisualProfile(h.state).overClass, false, 'the authoritative main lane still reads its own bag');
 
-    h.step(1, { before() { h.state.input.actions.tetherCut = true; }, after: sync });
-    h.step(2, { before() { h.state.input.actions.tetherCut = false; }, after: sync });
+    h.step(1, { before() { h.state.input.actions.massline = { cut: true }; }, after: sync });
+    h.step(2, { before() { h.state.input.actions.massline = null; }, after: sync });
     view = sync();
     assert.equal(h.state.player.tether.active, false);
     assert.equal(view.lineProgression.presentationHold.targetId, null);

@@ -185,7 +185,7 @@ function assertLiveMixedBatteryFiresOnDistinctHeadings() {
   const fired = [];
   const bus = {
     on: () => {},
-    emit: (name, payload) => { if (name === 'combat:fire') fired.push(payload); },
+    emit: (name, payload) => { if (name === 'combat:fire') fired.push({ ...payload }); },
   };
   const system = Object.create(weapons);
   system.init({

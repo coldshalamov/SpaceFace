@@ -86,10 +86,16 @@ function keyEvent(code) {
 
 function assertMainLifecycleWiring() {
   const mainSource = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
-  assert.match(mainSource, /beforeunload[\s\S]*registry\.destroy\(\)/,
-    'main.js must wire beforeunload -> registry.destroy');
-  assert.match(mainSource, /resetCombatInputMode[\s\S]*autoFire\s*=\s*false/,
+  // The runtime closer owns teardown order (detachProducers -> registry.destroy); beforeunload calls it.
+  assert.match(mainSource, /detachProducers:\s*\(\)\s*=>\s*registry\.destroy\(\)/,
+    'main.js must hand registry.destroy to the runtime closer');
+  assert.match(mainSource, /beforeunload[\s\S]*closeRuntime\(\)/,
+    'main.js must wire beforeunload -> the runtime closer');
+  assert.match(mainSource, /resetCombatInputMode\(state, registry\)/,
     'main.js must clear auto-target on new/load entry');
+  const bootSource = readFileSync(join(ROOT, 'src/core/newGameBoot.js'), 'utf8');
+  assert.match(bootSource, /function resetCombatInputMode[\s\S]*input\.autoFire', false/,
+    'resetCombatInputMode must turn auto-fire off');
   console.log('[PASS] main lifecycle resets auto-target and destroys listeners');
 }
 
@@ -167,7 +173,7 @@ function installHeadlessBrowserStubs() {
     createElement: elementStub,
     addEventListener() {},
     removeEventListener() {},
-    body: { classList: { contains: () => false } },
+    body: { classList: { add() {}, remove() {}, toggle() {}, contains: () => false } },
   };
   globalThis.window = globalThis;
   return () => {
