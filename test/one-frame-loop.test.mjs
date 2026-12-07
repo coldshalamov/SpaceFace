@@ -22,7 +22,7 @@ const ALLOW = new Map([
   // already rides a bounded background task.
   ['src/audio/audioSystem.js', [2, 'audio mix driver: must keep running while the presentation runner is not presenting (loading veil, restore); the body posts to a bounded background task']],
   // Boot and loading.
-  ['src/main.js', [5, 'boot/load frame waits (nextFrame/nextPaint and their starvation probe) await a real browser paint with a timer fallback, plus the loading-gate detail heartbeat (500 ms, only while a load gate is pending)']],
+  ['src/main.js', [7, 'boot/load frame waits (nextFrame/nextPaint and their starvation probe) await a real browser paint with a timer fallback, plus the loading-gate detail heartbeat (500 ms, only while a load gate is pending); plus the deferred flight-clip director watch (two rAF sites, only while Settings > Capture > Record flight clips is on)']],
   ['src/core/bootScheduler.js', [1, BOOT]],
   ['src/core/bootShellPacing.js', [2, BOOT]],
   ['src/save/saveSystem.js', [2, 'restore boundary: one-shot waits for a real paint while the runner is restoring (not presenting)']],

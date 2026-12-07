@@ -179,13 +179,13 @@ export async function mountTitle({ document: doc = document, window: win = windo
   // Open the title: the main menu on the stack, the veil down, the dwell started.
   adoption.screenManager.pushScreen('mainMenu');
   bootMark('title-mounted');
+  // The bytes of the whole game stream in at full speed from here; only evaluation is paced by frames.
+  fetchGameGraphAhead({ document: doc, base: import.meta.url, loadSourceModules: () => import('./gameGraphModules.js') });
   await new Promise((resolve) => win.requestAnimationFrame(() => resolve()));
   loadingPresenter.hide();
   bootMarkOnce('title-visible');
   bootMarkOnce('title-interactive');
   runner.start();
-  // The bytes of the whole game stream in at full speed from here; only evaluation is paced by frames.
-  fetchGameGraphAhead({ document: doc, base: import.meta.url, loadSourceModules: () => import('./gameGraphModules.js') });
 
   const gameReady = (async () => {
     if (SF_DEV && DEV_ROUTE_RE.test(win.location?.search || '')) early.press('dev-route');

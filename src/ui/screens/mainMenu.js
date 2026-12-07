@@ -32,6 +32,7 @@ import {
   paintLeftoverVersion,
   resetLeftoverVersionCache,
 } from '../releaseIdentity.js';
+import { bootMark } from '../../core/bootTimeline.js';
 import { requestUiFrame, cancelUiFrame, onUiFrame } from '../uiFrameClock.js';
 
 export {
@@ -221,7 +222,7 @@ function pushWhenReady(ctx, id, label) {
     if (pendingScreenWait !== wait) return;
     pendingScreenWait = null;
     if (wait.off) { wait.off(); wait.off = null; }
-    if (openNow) nav(ctx, 'pushScreen', id);
+    if (openNow) { bootMark('door-screen-open', id); nav(ctx, 'pushScreen', id); }
     if (bus) bus.emit('ui:screenLoadingDone', {});
     if (!openNow && refs && refs.status) {
       refs.status.textContent = label + ' is still loading — try again in a moment.';

@@ -462,7 +462,7 @@ async function buildBundledHtml(metafile) {
 }
 
 /**
- * The chunks the title fetches ahead, at low priority, while the player looks at it (gameGraphWaves.js
+ * The chunks the title fetches ahead while the player looks at it (gameGraphWaves.js
  * fetchGameGraphAhead reads them from #sf-game-preloads): everything the titleEntry chunk reaches, statically
  * or dynamically, that is not already part of the title itself. Derived from the build graph, never listed by hand.
  */
@@ -472,20 +472,23 @@ function gameChunkPreloadList(metafile) {
   if (!titleKey) throw new Error('[bundle] no chunk contains src/ui/titleEntry.js');
   const title = bootDietClosureChunkNames(metafile, titleKey, false);
   const titleSet = new Set([...entry.chunks, ...title.chunks]);
+  // Discovery order of the build graph, which follows the wave order: the chunk the first wave needs is first in
+  // the page's fetch queue, so the player's own press never waits behind the rest.
   const seen = new Set();
-  const stack = [titleKey];
-  while (stack.length) {
-    const info = entry.files.get(stack.pop());
-    for (const imp of info?.imports || []) {
+  const visit = (name) => {
+    for (const imp of entry.files.get(name)?.imports || []) {
       if (!imp.path || (imp.kind !== 'import-statement' && imp.kind !== 'dynamic-import')) continue;
       const target = imp.path.startsWith(entry.prefix) ? imp.path.slice(entry.prefix.length) : imp.path;
       if (!entry.files.has(target) || seen.has(target) || titleSet.has(target)) continue;
       seen.add(target);
-      stack.push(target);
+      visit(target);
     }
-  }
-  const sourceOnly = (name) => Object.keys(entry.files.get(name).inputs || {}).every((input) => input === 'src/ui/gameGraphModules.js');
-  return [...seen].filter((name) => !sourceOnly(name)).sort().map((name) => './' + name);
+  };
+  // The waves may sit in a shared chunk the title chunk imports statically, so every title chunk is a start.
+  for (const name of [...titleSet].reverse()) visit(name);
+  // A facade chunk (a dynamic import of a module that lives in a shared chunk) has no inputs of its own and is a real hop.
+  const sourceOnly = (name) => { const inputs = Object.keys(entry.files.get(name).inputs || {}); return inputs.length > 0 && inputs.every((input) => input === 'src/ui/gameGraphModules.js'); };
+  return [...seen].filter((name) => !sourceOnly(name)).map((name) => './' + name);
 }
 
 function withGamePreloadList(html, metafile) {
