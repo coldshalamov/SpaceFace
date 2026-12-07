@@ -60,7 +60,7 @@ import { createCadenceWinch, stepCadenceWinch, readCadencePair, rateCadenceTechn
 import { firstUseLine } from '../ui/hudAttention.js';
 import { swarmReelRateScale } from './playerModifiers.js';
 import { pilotHas } from '../data/pilotTree.js';
-import { entityIsJournaled } from '../world/presentationSources.js';
+import { entityIsPresented } from '../world/presentationSources.js';
 
 const TETHER_DEF_ID = 'tether_standard';
 // PQ-137.09 — the tag a shared helm loss carries, and the loop guard. A shared tumble never
@@ -3225,7 +3225,7 @@ function intentWorldDirection(player, intent) {
   return length > 1e-6 ? { x: x / length, z: z / length } : { x: fx, z: fz };
 }
 
-function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSource = null, capturedAim = null) {
+export function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSource = null, capturedAim = null) {
   const maxLength = positive(def && def.maxLength, positive(def && def.break && def.break.maxLength, 390))
     * tetherReachScale(state, player);
   const focus = state.player && state.player.flybyFocus;
@@ -3300,6 +3300,15 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
   }
   physicallyEligible.sort(compareEntityIds);
   deniedCandidates.sort(compareEntityIds);
+  // The Shift-Tab object is the selection and the Line takes exactly it or says why not. Shift-Tab reads the
+  // whole scanner range while the Line reaches a few hundred wu, so a selection past reach (or behind a
+  // station hull) must refuse with its reason, never fall through to the nearest other body (cloud playtest
+  // 2026-12-07: rock 363 selected, F roped 215). A named admission (Twin Bridle, rover drill) keeps its request.
+  if (!admissionSource && state.player && state.player.targetKind === 'object') {
+    const selected = lockedBody(state);
+    const selectedDenial = selected ? denialById.get(selected.id) : null;
+    if (selectedDenial) return emptyAcquisitionSnapshot(selectedDenial, intent);
+  }
   // Priority is allowed to choose only inside the physically valid set. Retain invalid records
   // solely when no valid body exists so the receipt can still explain blocked/out-of-range truth.
   let rankingCandidates = physicallyEligible.length ? physicallyEligible : deniedCandidates;
@@ -3645,13 +3654,14 @@ export function acquisitionDenialReason(entity, playerId) {
   if (entity.physicsBody === false) return 'scripted-body';
   const siteRole = entity.data?.role;
   if (siteRole === 'world_site_component' || siteRole === 'world_site_collision') return 'site-machinery';
-  if (!entityIsJournaled(entity) && entity.data?.worldSiteTargetable !== true) return 'site-machinery';
   if (entity.data?.masslineTetherable === false || entity.flags?.masslineTetherable === false) return 'not-tetherable';
   // The mirror of isAttachable's gates includes its explicit-flag branch (AL-HF-07): a body the
   // publish-eligibility path admits — the L torpedo — must never be quoted as not-tetherable.
   const explicitlyTetherable = entity.data?.masslineTetherable === true
     || entity.flags?.masslineTetherable === true;
   if (!explicitlyTetherable && TRANSIENT_NON_TETHERABLE_TYPES.has(entity.type)) return 'not-tetherable';
+  // A solid the main thread never draws (a Foundry hall wall or machine) is machinery to the pilot, not cargo.
+  if (!entityIsPresented(entity)) return 'site-machinery';
   return 'target-lost';
 }
 
@@ -4132,8 +4142,8 @@ export function isAttachable(entity, playerId, state) {
   // The Line never takes a body the main thread cannot draw: a mesh-less solid (a Foundry hall wall or
   // machine, a setpiece collider) has no presented mirror, so a rope to it grabs nothing the pilot can
   // see (cloud playtest 2026-12-07: F roped hall obstacle 215). The mirror's own predicate decides.
-  // A World Site body its own adapter ships and draws (worldSiteTargetable) is mirrored by that route.
-  if (!entityIsJournaled(entity) && entity.data?.worldSiteTargetable !== true) return false;
+  // The industrial-disaster bodies their own packet ships are drawn too: entityIsPresented knows both routes.
+  if (!entityIsPresented(entity)) return false;
   if (survivalRoundWreckLatchLegal(entity, state)) return true;
   if (!entity.alive) return false;
   if (entity.data?.masslineTetherable === false || entity.flags?.masslineTetherable === false) return false;
