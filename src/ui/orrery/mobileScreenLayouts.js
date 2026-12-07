@@ -203,6 +203,8 @@ export const MOBILE_SCREEN_CSS = `
     min-height:360px !important; height:360px !important; grid-template-rows:auto minmax(220px,1fr) !important; order:4; }
   /* the 360px card has two rows: its "Live keys / Live HUD" foot fell out under the card onto BACK */
   ${S} > .orr-set-preview > .orr-set-foot { display:none !important; }
+  /* Audio has nothing to preview: the same hide settingsLayouts makes, at this sheet's own specificity, after the rule above */
+  ${S}[data-tab="audio"] > .orr-set-preview { display:none !important; }
   ${S} > .k-foot { order:5; position:relative !important; bottom:auto; z-index:5; padding:8px 0 !important; background:rgb(5 7 10 / .96); }
 
   /* Berth phone: identity, a swipeable tape, one row of vitals and the next step stay on glass; the tab body
