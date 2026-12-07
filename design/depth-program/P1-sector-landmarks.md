@@ -16,7 +16,7 @@
   3. `src/render/partsLibrary.js` — `PLACE_FILES` (line 59) for runtime resolution.
 - **Placement / dressing:** `src/systems/world.js:1209-1345`. `_spawnDressing(sector, active, rng)` dispatches on palette-class to one of four functions (`_spawnCoreDressing` / `_spawnBeltDressing` / `_spawnFringeDressing` / `_spawnAnomalyDressing`), each calling `_spawnPlaceProp(active, sector, placeId, pos, options)` (line 1347). POI-anchored landmarks use the `landmarkGlb` + `landmark: true` fields on POI entries (e.g. `src/data/frontierRegions/west.js:320`) — the POI spawn path (`world.js` ~line 1200) already stamps these.
 - **Performance metadata:** manifest limits are profiling alarms and packaging safeguards, not visual targets. Choose geometry, materials, textures, LODs, and compression from screen-space need; preserve quality by optimizing draw structure, reuse, culling, and representation before removing visible detail.
-- **Pre-queued landmark slots:** `assets/QUEUE.md` already reserves hero slots — `landmark_beacon_spire`, `landmark_wreck_cathedral`, `landmark_veil_obelisk`, `landmark_pit_anchor`, `landmark_vault_maw`, `landmark_tower_crown`. **This pipeline actualizes that queue.** Any numeric estimates in the queue are planning history, not visual ceilings.
+- **Landmark slot ids:** the retired `assets/QUEUE.md` (git history) listed hero slots — `landmark_beacon_spire`, `landmark_wreck_cathedral`, `landmark_veil_obelisk`, `landmark_pit_anchor`, `landmark_vault_maw`, `landmark_tower_crown`. This pipeline builds them. Any numeric estimates in that list are planning history, not visual ceilings.
 
 Current asset status comes from the live manifests and runtime maps, not this plan. Merge static detail into sensible material/animated roles and validate representative scenes with the current asset and performance checks.
 
@@ -49,7 +49,7 @@ A "signature landmark" is **one bespoke GLB placed at one named zone**, tied to 
 | `src/systems/world.js` (`_spawn*Dressing`, ~1209-1345) | add a placement call gated on the target zone | seam (b); for zone-center landmarks without a POI anchor |
 | `.devshots/` | screenshot pair (default game) | acceptance evidence |
 
-Keep the change coherent and scoped to the landmark. Do not hand-edit generated release manifests. Before editing shared asset or render integration, verify current ownership signals and coordinate only with genuinely active work.
+Keep the change coherent and scoped to the landmark. Do not hand-edit generated release manifests.
 
 ## §4. Key code — faction tint flows through `paletteFor`
 
@@ -99,16 +99,15 @@ Priority order = story-beat tie-in first (stages P2), then faction-distinctivene
 
 ## §7. Build plan (per iteration)
 
-1. Check current asset/Blender ownership signals. If another process actively owns an overlapping path, choose a non-overlapping target or coordinate the handoff; a stale marker is not permanent ownership.
-2. Author `place_landmark_<name>.glb`, review it in engine at its actual exposure distances, and iterate against visible defects.
-3. `git add -N assets/ships/parts/places/place_landmark_<name>.glb` immediately.
-4. Register: append `parts[]` + `runtimeSlots.place` in `parts_manifest.json`; append to `PLACE_FILES` in `src/render/partsLibrary.js:59`.
-5. Wire placement: set `landmarkGlb` + `landmark:true` on the target POI (seam a), OR add a gated spawn call in the matching `_spawn*Dressing` (seam b).
-6. Run acceptance: `npm run check:asset-reachability` green · `npm run check:assets:live` green (failureCount: 0) · `npm run check:asset-status` · `npm run check:visual-stability`.
-7. Screenshot the landmark in-play into `.devshots/` (default game path — no probe special-casing, Wired Feature Policy).
-8. Run the no-regression floor: `npm run check:sim:compare` (hashEqual:true) + `node scripts/check-tether-gameplay.mjs`.
-9. Update the QUEUE row status and this doc's `**Status:**` line.
-10. Print the 10-line summary.
+1. Author `place_landmark_<name>.glb`, review it in engine at its actual exposure distances, and iterate against visible defects.
+2. `git add -N assets/ships/parts/places/place_landmark_<name>.glb` immediately.
+3. Register: append `parts[]` + `runtimeSlots.place` in `parts_manifest.json`; append to `PLACE_FILES` in `src/render/partsLibrary.js:59`.
+4. Wire placement: set `landmarkGlb` + `landmark:true` on the target POI (seam a), OR add a gated spawn call in the matching `_spawn*Dressing` (seam b).
+5. Run acceptance: `npm run check:asset-reachability` green · `npm run check:assets:live` green (failureCount: 0) · `npm run check:asset-status` · `npm run check:visual-stability`.
+6. Screenshot the landmark in-play into `.devshots/` (default game path — no probe special-casing, Wired Feature Policy).
+7. Run the no-regression floor: `npm run check:sim:compare` (hashEqual:true) + `node scripts/check-tether-gameplay.mjs`.
+8. Update this doc's `**Status:**` line.
+9. Print the 10-line summary.
 
 ## §8. Anti-patterns
 
@@ -119,8 +118,7 @@ Priority order = story-beat tie-in first (stages P2), then faction-distinctivene
 - **DON'T** duplicate an asset solely to bake a flat faction tint when shared runtime roles produce the
   same quality. Faction-specific materials, markings, geometry, wear, and animation remain valid when
   they create a meaningfully stronger identity.
-- **DON'T** roll an existing asset back to resolve overlap. Verify the live owner/process and coordinate
-  the shared path or continue with a non-overlapping target.
+- **DON'T** roll an existing asset back to make room for a landmark; build on the current asset.
 
 ## §9. Ambition ceiling
 
@@ -138,14 +136,13 @@ Each signature landmark is also a **story stage**. Once P2 (Story-Beat Embodimen
 >
 > **Target landmark:** `<LANDMARK_ID>` (e.g. `place_landmark_wreck_cathedral` at `zone_io_derelict`, `sector_io_reach` — see §5 backlog row).
 >
-> **Concurrency:** verify whether any lock/build marker belongs to a live overlapping process. Coordinate active overlap; ignore stale residue after confirming it is stale.
+> **Release build folders:** `assets/ships/release.__lock/` is the release build's own mutex (a second build refuses to start while the pid in its `owner.json` runs); what each folder means and how to clear a stale one is in `docs/COMMON_BUGS.md`, "Release build folders".
 >
 > **Do:** author and review the GLB at its real in-game exposure, register it through the current manifest/build/runtime path, wire placement at the named zone, screenshot into `.devshots/`, and run the named acceptance checks.
 >
 > **FORBIDDEN:** destructive shared-tree git operations prohibited by root policy. Editing
 > `release_manifest.json` by hand. Editing legacy `flight.js`/`ai.js`/`flightDynamics.js`. Silent
-> procedural fallback masquerading as "done." Hand-editing `test/*.expected.json`. Overwriting a path
-> verified to be under active concurrent ownership without coordinating it.
+> procedural fallback masquerading as "done." Hand-editing `test/*.expected.json`.
 >
 > **Acceptance:** `npm run check:asset-reachability` green · `npm run check:assets:live` green (failureCount: 0) · `npm run check:asset-status` · `npm run check:visual-stability` · `npm run check:sim:compare` (hashEqual:true) · `node scripts/check-tether-gameplay.mjs` · screenshot pair in `.devshots/`.
 >

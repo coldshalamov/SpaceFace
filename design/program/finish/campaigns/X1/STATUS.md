@@ -1,9 +1,11 @@
 <!-- LIFETIME: CAMPAIGN -->
 # X1 — One art direction: status
 
-**Campaign:** X1 (Lane 6, LOOK & SOUND). **State: work landed; owner approval still OPEN.**
-**Owner gate:** OPEN. Nothing in this file approves it. X2 mass production does not start until the
-owner writes approval into this file (see "Owner approval" below).
+**Campaign:** X1 (look and sound). **State: work landed.** X2 builds to `STYLE_BIBLE.md`.
+Style calls are settled by agent judgment at the A-list bar under the owner's standing ruling of
+2026-11-27 (`build_map.md`, "Taste and canon conflicts"); the owner's feedback overrules after the
+fact. Ruling R13 in [`design/overhaul/00_RULINGS.md`](../../../../overhaul/00_RULINGS.md) voids every
+approval gate.
 
 ## Done
 
@@ -81,8 +83,7 @@ owner writes approval into this file (see "Owner approval" below).
   housing, lamp, foundation skirt). The law rooms already carried 5 hazard bands + 5 lamps from the
   first pass.
 - The earlier "≤ 2 draws per arena prop" claim is **withdrawn**: it was never measured per prop.
-  The E10 frame-time delta for these draws is **not measured**; measure it on the owner's laptop
-  before X2 mass production.
+  The E10 frame-time delta for these draws is **not measured**.
 - **Open:** the foundry plate's lens is painted to preserve the one-draw/one-specimen batch
   contract. A real emissive plate lamp (a second draw) is not landed; the law plate and the
   gate/block/shutter carry real lamps. The law plate's 9 draws / 6 materials are a recorded
@@ -122,7 +123,7 @@ gate is **7.6%** against 13.1%.
 
 **Still unmatched:** the before frame needs the pre-finish build; this shared checkout cannot be
 reverted safely. The after frames are real captures; the pair is not a controlled A/B. The E10
-delta is still unmeasured. Owner approval remains open.
+delta is still unmeasured.
 
 ## Published
 
@@ -132,15 +133,8 @@ delta is still unmeasured. Owner approval remains open.
 - Local master could not merge back the second publish commit because a concurrent uncommitted
   `src/render/vfx.js` edit would be overwritten; the working tree preserves it.
 
-## Owner approval
-
-The owner gate is **open** until the owner writes approval into this file. The controller's
-takeover note may treat P3/W1 gates as planning assumptions; it cannot approve X1 on the owner's
-behalf. What the owner is approving is listed in [`LINEUP.md`](./LINEUP.md).
-
 ## Next
 
-1. Owner approves or amends the lineup (`LINEUP.md`) — after the re-shoot above.
-2. X2 starts: Swarm enemy silhouettes, boss chunks, the 7 arena kits, planets/backdrops, prop
+1. X2: Swarm enemy silhouettes, boss chunks, the 7 arena kits, planets/backdrops, prop
    replacements, part visuals for Lane 4, the ship-sheet hangar. Each through Forge + image review.
-3. Measure the arena-finish delta on the E10 dashboard and record it here.
+2. Measure the arena-finish delta on the E10 dashboard and record it here.

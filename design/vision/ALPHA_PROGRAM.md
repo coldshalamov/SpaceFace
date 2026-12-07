@@ -37,21 +37,6 @@ observability, or model-routing work instead of relying on chat context or old t
   unbounded generation, and a duplicate World Director are out of scope.
 - Every new game begins in the Hitch/Kestrel. First dock offers non-binding Hauler, Hunter, or
   Prospector origins.
-- Top-50 research and candidate art may continue in the leased Blender lane, but broad production
-  through the current campaign evaluators waits for Milestone-0 integrity gates. Independent
-  in-game acceptance is required before any asset is promoted as player-facing truth.
-
-## Four-slot operating cell
-
-| Slot | Authority |
-|---|---|
-| Lead integrator | Owns this ledger, leases, locked lead files, integration, and acceptance. |
-| Fresh code implementer | One bounded task and one explicit file lane; implements and self-checks, never commits. |
-| Top-50 art author | May work concurrently only in its leased asset lane; cannot self-certify release use. |
-| Independent review/verification | Read-only spec review, then quality review, then live verification/taste review where applicable. |
-
-Only one code implementer writes at a time. A failed review returns to the same implementer and
-must be re-reviewed before the next task begins.
 
 ## Evidence contract
 
@@ -131,8 +116,7 @@ each affected Complete claim. Milestone 0 cannot exit with a legacy record grand
 | 5 — Story/progression/ownership | Embodied B0–B7, five endings plus sandbox, fourteen-ship role lattice, and three visible outpost specializations. | In implementation — physical 47-A progression, consequences, endings, replay, sandbox, and physical outpost identities aligned to live claim specializations landed; commit `f4678c42` and the focused claim/story contracts pass. The 14-role lattice and 20 deterministic loadouts pass `check-ship-role-lattice`. Commits `b64a91e2`, `31a45bb6`, and `dbca66a7` now publish deterministic active-hull role packets and route one visible briefing through the production presentation adapter on New Game, Continue, and real hull switch. Loading-time New Game/Continue packets are retained until the shared playable-flight boundary so their five-second toast is not spent behind the authored-visual gate; the fresh direct `node scripts/check-m5-role-continuity.mjs` run is green across all 14 roles, the three lifecycle seams, and deferred loading-boundary delivery. Public player-route capture and held-out visible ownership acceptance remain open, so the sidecar alone does not complete M5. |
 | 6 — Presentation/release | Independently accepted art/audio, browser/Electron parity, accessibility, save/packaging soak, and quality-preserving performance floors. | In implementation — release soak, corrupt-save, packaging, audio, performance instrumentation, and the evidence-bound capture pipeline landed; `8e849a01`, 4/4 capture-contract tests, and the no-browser self-test pass. Commit `4a6b3f56` routes and visually reviews the Wasp through New Game → Shipyard → Undock → save/Continue, but no Wasp asset-classification record exists, so it remains a routed candidate rather than canonically accepted. Store capture is absent. The latest crowded-flight artifact is red at 49.4 ms p95 with 75 hitches; quality-preserving performance, localization, parity, and five-wave release acceptance remain open. |
 
-Do not advance a milestone while its route has an unresolved player-visible P0/P1. Update a status
-only alongside its named evidence path and fresh check results.
+Update a status only alongside its named evidence path and fresh check results.
 
 ## Milestone 1 packet status
 
@@ -140,9 +124,9 @@ only alongside its named evidence path and fresh check results.
 |---|---|---|---|
 | 1.0 | New Game action visibility and keyboard route | Complete | Headed and headless browser geometry pass at 1024×768, 1280×720, and 1440×900; `check:new-game-first-run`, `check:new-game-layout:ci`, UI/a11y and UI-perf floors pass; `.devshots/alpha/m1-new-game-layout/evidence.json`; independent spec and quality reviews approved. |
 | 1.1 | Sole time-effects owner | Complete | `check:time-effects` passes; pause, modal, save/load, death, hit-stop, and Focus requests share one authority with guarded transition restoration. |
-| 1.2 | Exact Flyby Focus targeting and timing | In progress — active targeting owner | Deterministic threat selection, locked target, 50% scale, 1.5–2.5 simulation-second window, exact-target `F`, five cluttered live flybys. Do not overwrite the active lane. |
+| 1.2 | Exact Flyby Focus targeting and timing | In progress | Deterministic threat selection, locked target, 50% scale, 1.5–2.5 simulation-second window, exact-target `F`, five cluttered live flybys. |
 | 1.3 | Two-ship Focus/tether camera | Implementation checks green; visual acceptance pending | `check:camera` covers the 300-unit exact hostile pair, the authored 0.35-second ease, honest overflow, reduced-motion parity, and post-attach composition. A fresh player-facing before/after pair is still required. |
-| 1.4 | Tether strength, operational mass, and spools | In progress — active tether/massline owner | Standard base limits +30%; cargo-aware operational mass and non-stacking 1.0/1.5/3.0/6.0 spools; starter survives normal benchmark seeds. Do not overwrite the active lane. |
+| 1.4 | Tether strength, operational mass, and spools | In progress | Standard base limits +30%; cargo-aware operational mass and non-stacking 1.0/1.5/3.0/6.0 spools; starter survives normal benchmark seeds. |
 | 1.5 | Three readable combat doctrines | Candidate implemented; acceptance pending | `check:m1:combat-doctrines` passes 23/23, including three repeated interceptor strike cycles and an escaping-target counterexample. The Hunter route proves natural damage/death, but held-out public-route counterplay and recovery remain open. |
 
 ## P0/P1 truth register
@@ -154,15 +138,15 @@ work until a live capture distinguishes product failure from harness failure.
 | Surface | Severity/status | Current truth and proof |
 |---|---|---|
 | New Game Launch | Closed | Footer/action rail is visible and keyboard reachable at all three target viewports. Accepted evidence: `.devshots/alpha/m1-new-game-layout/evidence.json`. |
-| Flyby Focus | P0 acceptance open; implementation active | The implementation has moved beyond the old 72-unit/1.15-second snapshot. Targeting and tether work are actively owned; do not restate old constants without a fresh live audit. Public-route exact-target, timing, composition, and cluttered-flyby acceptance remains open. |
+| Flyby Focus | P0 acceptance open; implementation active | The implementation has moved beyond the old 72-unit/1.15-second snapshot. Do not restate old constants without a fresh live audit. Public-route exact-target, timing, composition, and cluttered-flyby acceptance remains open. |
 | Station black frames | Closed as baseline P0; regression retained | The clean browser and Electron public routes physically docked and rendered the same Helios station content for the final 30 consecutive `requestAnimationFrame` observations with a hidden transition overlay and visible enabled Undock action. Both `06-station-hub.png` captures are populated, not black. This closes the transition blackout only; it does **not** accept the station's world-space geometry or materials. Accepted proof: `.devshots/alpha/m0-live-baseline-browser/evidence.json` and `.devshots/alpha/m0-live-baseline-electron/evidence.json`. |
 | Autopilot obstacle avoidance | Focused regression closed; M1 route P1 open | Commit `7b0ad557` captures the intended course after avoidance and the focused autopilot regression passes. The stable full M1 browser route still fails to surface the Helios dock prompt: player final `(1602.536,-384.176)`, Helios `(1280,-420)`, best 294.777 WU and final 324.520 WU. Treat this as a product-route failure, not a green docking claim. |
 | Hunter opening combat | Natural damage/death accepted; recovery P1 open | Commit `ae1813c9` gives Rook Nine an explicit accepted-writ motive outside sanctuary and prevents an unaccepted Wasp or lawful patrol from inheriting hostility. The public route captured readable natural damage and a source-specific Game Over receipt; recovery did not settle within 30 seconds after the click. |
 | Flight information hierarchy | P1 open | Real captures repeat the beacon instruction across the objective, contract banner, tutorial block, target lock, and Kessler message; the dock capture also retains obsolete `Latch it. G.` guidance. Milestone 1 must remove duplication on the golden route; Milestone 3 owns the general one-objective/one-action/one-threat HUD rule. |
 | Map authority | Closed | `mapAuthority.openGalaxyMap` now routes keyboard, gamepad, touch, pause, mission-log, station, and generic UI map intents into one `galaxyMap` canvas with local/system/galaxy focus. Legacy local/starmap registrations remain tool fixtures only. `check:m2:map-cutover`, map confidence, inspector stability, mission-log handoff, and sector-geography checks pass. |
 | Galaxy-map pointer action | Closed route blocker; broader map P1 remains | The prior visible `Set Waypoint` control detached during inspector refresh and the public pointer click could not arm autopilot (`.devshots/alpha/m0-live-baseline-electron-failure-2026-07-10T13-02-57-794Z/failure-report.json`). `npm run check:galaxy-map-inspector` now proves persistent focus/listener/lifecycle behavior, and both accepted public routes visibly arm the pointer action. This does not close the map hierarchy/cutover defects above. |
-| Station information hierarchy | Protected regression surface | The station UI was restored to its last-known-good state by explicit user direction. Do not refactor or “repair” it in the current campaign; retain regression checks and reopen only on a new explicit user request. |
-| Engineering previews | P1 open | Several preview paths fabricate simplified fittings/geometry rather than using the runtime asset and loadout. Milestone 3 owns truthful previews after the asset lane is accepted. |
+| Station information hierarchy | Regression surface | The station UI was restored to its last-known-good state by explicit user direction. The station's shape is now `design/overhaul/08_INTERFACE.md` §7 (the owner's 2026-11-27 standing ruling in `build_map.md`, item 1). |
+| Engineering previews | P1 open | Several preview paths fabricate simplified fittings/geometry rather than using the runtime asset and loadout. Milestone 3 owns truthful previews. |
 | Sector geography | Closed | The global-coordinate corridor now covers 24 unique authored region origins with reciprocal connected gates, bounded three-region residency, continuous no-teleport membership, and durable dematerialize/rematerialize records. `check:m2b:region-data`, `check:m2b:sector-graph`, `check:m2:continuous-handoff`, and the sector-geography gate pass. |
 | Career/economy balance | P1 open; detailed claims unreproduced | The warning-only estimator reports raw DPS outliers and implausible peak income, but it does not prove dominant/dead weapons or sustained thirty-minute career earnings because it omits capital, inventory, travel, costs, market exhaustion, and scenario counterplay. Milestone 3 first owns truthful hard benchmarks, then tuning. |
 | Authored asset source contract | Technical recovery closed; visual taste P1 open | Recovery-caused quality defects are repaired and independently approved: the 14-job pipeline contract, strict GLB/finalizer rollback, SG-04, 66/66 runtime parsing, status, and reachability checks pass. `check-parts-manifest` retains 15 classified unrelated residuals. The durable review corpus at `design/production/asset-classifications/*.json` is 3 candidate / 8 rejected / 8 missing-evidence / 0 accepted. The public route proves a detailed runtime Hitch is reachable, but independent taste rejects player-facing graphics acceptance: `03-flight-after-input.png` loses the rear silhouette under white engine glare, while `05-dock-prompt.png` contains unexplained opaque black and bright unshaded geometry. Presentation owns the glare/material repair; wiring is not acceptance. |
@@ -170,15 +154,15 @@ work until a live capture distinguishes product failure from harness failure.
 | Visual-stability harness | Closed | Default probe owns the canonical in-process server on `127.0.0.1:0`, gates its lifecycle before the full browser probe, reports cleanup failures, and passes while unrelated IPv4/IPv6 port-8123 listeners remain untouched. Accepted supporting evidence: `.devshots/alpha/m0-visual-probe-isolation/evidence.json`. |
 | Performance | Descriptive browser/Electron baselines accepted; release floor open | The uninjected browser route recorded 236 samples at 100.1 ms p95 with 20 frames over 32 ms and heap growth from 22.7 MB to 640.2 MB (710.8 MB max). Electron recorded 241 samples at 116.7 ms p95 with 24 frames over 32 ms and heap growth from 36.6 MB to 636.0 MB (645.5 MB max). Capture/automation overhead is included, so no Milestone-6 threshold is claimed. The high heap trajectories and KTX2 warning remain explicit investigation inputs, not waived noise. |
 
-## File leases and repository safety
+## Repository safety
 
 - Stay on `master`. Preserve the dirty working tree; never reset, stash, clean, restore, or revert
   unrelated work.
-- `assets/**`, release outputs/manifests, and `src/render/**` require an explicit coordinated lease.
-  Asset locks, build directories, and live Blender/export processes are ownership signals.
-- `src/systems/input.js` and the lead-owned flight/HUD paths remain lead-only. Do not edit
-  `test/*.expected.json` to obtain a pass.
+- `assets/ships/release.__lock/` is the release asset build's own mutex (a second build refuses to
+  start while the pid in its `owner.json` runs) and `release.__building/` is its staging tree; what
+  each folder means and how to clear a stale one is in `docs/COMMON_BUGS.md`, "Release build
+  folders".
+- Do not edit `test/*.expected.json` to obtain a pass.
 - Every new file receives `git add -N` immediately so it remains visible without staging contents.
-- Subagents do not commit. The user has authorized the controller to curate and push logical,
-  ownership-safe chunks on `master`; exclude active lanes, locks, temporary exports, caches,
-  terminals, build directories, and iteration-frame floods.
+- Commit logical chunks on `master` by exact path; never commit locks, temporary exports, caches,
+  terminals, build directories, or iteration-frame floods.

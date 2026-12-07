@@ -50,9 +50,11 @@ goal and invent the fictional explanation afterward.
 ## 1. Establish authority and boundaries
 
 1. Read the root and nearest `AGENTS.md`, `design/program/NOW.md`, the activated asset packet, exact
-   manifests/runtime maps, and the current asset source. Inspect any applicable path-local
-   `authoring.__lock/`, `assets/ships/release.__lock/`, and `assets/ships/release.__building/`
-   signals when present; never infer ownership from an old handoff alone.
+   manifests/runtime maps, and the current asset source. A path-local `authoring.__lock/`,
+   `assets/ships/release.__lock/` or `assets/ships/release.__building/` means a build is running or
+   crashed mid-run, not that someone owns the path: the release build refuses to start while the pid
+   in `release.__lock/owner.json` runs, and `docs/COMMON_BUGS.md`, "Release build folders", says how
+   to clear a stale one.
 2. Record source, candidate, and live-release paths and hashes before editing.
 3. Freeze the gameplay identity, silhouette anchors, dimensions, sockets, collision, pivots, forward
    axis, and runtime role unless the brief explicitly authorizes a change.

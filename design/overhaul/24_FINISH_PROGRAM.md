@@ -1,9 +1,9 @@
 # 24 — Finishing the game: loose ends, quality runs, and the improvements with obvious upside
 
-2026-11-29. Plan of record for the sessions AFTER the performance and stability program
-([23](23_BACKEND_PROGRAM.md) rows R1–R14 at least). Ranked by return the same way: player value ÷ (cost +
-P(regression) × cleanup). Look-and-feel polish waits until the render world (R17) lands, because it changes how
-everything is drawn; loose ends and quality runs can start as soon as their lane is free.
+2026-11-29. The finishing plan written to follow the performance and stability program
+([23](23_BACKEND_PROGRAM.md)); the plan of record is now [`plans/first-hour/`](../../plans/first-hour/README.md).
+Ranked by return the same way: player value ÷ (cost + P(regression) × cleanup). The render world (doc 23 R17)
+changes how everything is drawn.
 
 Owner's goal (2026-11-29): "get this game playable and in an optimal state... tie up loose ends and do overall
 quality runs... add the improvements you think we need that have low or no downside and obvious upside from what
@@ -12,7 +12,7 @@ we know about players and video games." What the game is: [01_THE_GAME.md](01_TH
 
 ## Rules (same as doc 23, plus three)
 - Every row: reference capture or bench shot before/after, frames opened, doc 21's symptom table and this doc's
-  status updated. Cheap seats draft; a strong seat reviews before it counts.
+  status updated.
 - **No new systems for things a current owner does** (doc 21). Extend the owner.
 - **Players over proxies:** judge by what a stranger feels in the first hour, not counters (AGENTS.md "use taste").
 - **Never let a quality pass reintroduce runtime adaptation, per-frame DOM churn, post-veil building, or a second
@@ -60,21 +60,18 @@ we know about players and video games." What the game is: [01_THE_GAME.md](01_TH
 | F2.11 | **REOPENED BY THE OWNER 2026-12-02 (ledger row 52): he wants the heavy-fight slow motion. It is on in the tree and stays on unless a measurement in the real game shows it hurts; the rule is design/program/codex/CX-018 gap 6.** Earlier: **CANCELLED — the adrenaline slowdown stays off** (owner rule S3, [26](26_OWNER_DIRECTIONS_LEDGER.md): no runtime adaptive quality, one preset). The adaptive-pace code stays dormant behind `ADAPTIVE_PACE_DEFAULT=false` (wired through `bulletTime`, never engaging); do not enable it without a new owner ruling | — | — | — |
 | F2.12 | **Performance overlay for the owner:** one key shows doc 23's per-system lines live (reads S10); helps him report what he sees | faster diagnosis | 0.5 | ~0 |
 
-## F3 — Content completion (after F1 says what is thin)
+## F3 — Content completion (F1's findings say what is thin)
 Effects still owed (gun impacts, IMPACT-LOOK-1), the eight non-Foundry arena stages' look and their runtime lights
 (no relinks on entry), Swarm late-round cast and bosses, Adventure beats beyond the first hour, popups judged in F1.2.
 Each as a packet from a frame, with the visual bar from doc 22 ("beautiful for what it is").
 
 ## Workflows (how sessions run this)
-1. **Pick the next row** whose lane is free (F0 rows anytime; F1 after doc 23 R11; F2/F3 after R17 unless the row
-   is independent of rendering, e.g. F2.5, F2.6, F2.10).
+1. **Rows are ranked by return**; any row can start now.
 2. **One packet per row** in design/program/fleet/packets/, with files, gate command and delete list. Seats per the
    owner's rule (memory: owner-rule-seats): Claude/Neon for engine, look and design; Devin for bounded engineering;
    DeepSeek/ZCode for scoped grunt work, always reviewed.
-3. **Run → capture → look → review → land → update docs 21/24.** Use the stop rule (doc 23).
-4. **INFERENCE refill** (D7): after F1.1, a strong agent writes 30–50 exact first-hour polish cards (one frame, one
-   file set, one done-criterion) into design/program/INFERENCE_LANES.md so spare usage converges on real findings.
-5. **Ship gate:** both doors from the door in the owner's configuration for 30 minutes each, frames opened by the
+3. **Run → capture → look → land → review → update docs 21/24.** Use the stop rule (doc 23).
+4. **Ship gate:** both doors from the door in the owner's configuration for 30 minutes each, frames opened by the
    director, zero post-veil work, zero late bodies, zero motion-invariant violations, check:backend green, every
    first-hour popup shot and judged, the owner's own play session with the hitch recorder on and no reports he did
    not trigger on purpose.

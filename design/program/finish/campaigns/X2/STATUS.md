@@ -1,8 +1,12 @@
 <!-- LIFETIME: CAMPAIGN -->
 # X2 — Asset production: status
 
-**State: GATED on the owner approving X1's lineup. No mass production has started.**
-See [`../X1/LINEUP.md`](../X1/LINEUP.md) for the approval package.
+**State: no mass production had started when this page was last updated.** X2 builds to
+[`../X1/STYLE_BIBLE.md`](../X1/STYLE_BIBLE.md); the captured lineup is in [`../X1/lineup/`](../X1/lineup/).
+Style calls are settled by agent judgment at the A-list bar under the owner's standing ruling of
+2026-11-27 (`build_map.md`, "Taste and canon conflicts"); the owner's feedback overrules after the
+fact. Ruling R13 in [`design/overhaul/00_RULINGS.md`](../../../../overhaul/00_RULINGS.md) voids every
+approval gate.
 
 ## What is ready to run
 
@@ -12,7 +16,7 @@ See [`../X1/LINEUP.md`](../X1/LINEUP.md) for the approval package.
 - The acceptance loop: gameplay-camera capture + turntable + independent image review against
   `STYLE_BIBLE.md` + runtime manifest row + no frame-time regression (E10).
 
-## First production batch (on approval)
+## First production batch
 
 1. **Seven arena kits** — authored GLB furniture for the law rooms (pylon, shutter, crusher, current
    mouth, cryo tank/manifold, storm pylon/relay, Foundry plate/gate/furnace), matching the X1 finish.
@@ -25,7 +29,3 @@ See [`../X1/LINEUP.md`](../X1/LINEUP.md) for the approval package.
    `buildStation` gets an authored archetype.
 6. **Part visuals for Lane 4** — P4's socket mounter assets.
 7. **The ship sheet's hangar scene** — the P1 backdrop.
-
-## Blocker in one sentence
-
-The owner must approve the X1 style bible and lineup before X2 mass production starts.

@@ -16,7 +16,6 @@ guardrail instead: *no new per-frame cost without a matched before/after on the 
 | this README | the vision, the diagnosis, the taste bar, owner rulings this supersedes |
 | [`AUDIT.md`](./AUDIT.md) | the configuration audit: every setting I would have set differently, with file, current value, why it was set, proposed value, risk, and how to measure |
 | [`PLANS.md`](./PLANS.md) | the agent plans, in order, each with allowed paths, tests, look checks, and "how you will get this wrong" |
-| [`LANES.md`](./LANES.md) | the two lanes (F — the fight, S — the show), exact file ownership, hand-offs, and both copy-paste agent prompts |
 
 Read all of this README before taking any plan. The taste bar (§4) is the acceptance standard.
 
@@ -148,9 +147,7 @@ before it lands and is dodgeable.
 
 **Proof every plan supplies:** focused tests green; before/after screenshots at the gameplay
 camera on the ordinary route (Browser pane visible — a hidden pane throttles to ~1 fps and stalls
-loading at 87.8%) judged line by line against this section; one live round on the laptop; and
-**one independent review** of the screenshots against this section by a different agent before
-landing (Finish README §5.3 allows one claim-relevant review).
+loading at 87.8%) judged line by line against this section; and one live round on the laptop.
 
 ## 5. Global vs Swarm-only
 
@@ -167,11 +164,6 @@ missing death pop). A global change needs an Adventure before/after.
   physics weapons stay limited to 1–2 archetypes.
 - The five powers stay on 1–5 (owner ruling 2026-10-22). Plan S5 changes what the rest of the
   keyboard does in Swarm, not the powers' keys.
-
-**Recommendation (not an owner ruling — the controller or owner may overrule):** Lane 2's queued
-Swarm work that adds systems (W-HEADS, W-PROVENANCE, Circuit route map, Grudge Ledger, Trick Book,
-Strategic Chaos) should wait until this program's S-plans land; it is breadth on a mode whose core
-is not yet tight.
 
 **What counts as "new".** The program allows very few new things (combo cards, boss break-up into
 ammunition, one reserved). Enemy abilities in S7 built through existing owners — fields, mines,

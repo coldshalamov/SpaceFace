@@ -9,9 +9,8 @@ description: >
 ## Scope
 
 This skill is an authoring workflow, not repository-wide policy. Invoking it does not activate a
-historical graphics campaign, reserve unrelated files, or prevent the assigned agent from completing
-required integration after ownership is coordinated. A live asset/release lock does reserve the
-affected paths until its owner releases or hands them off.
+historical graphics campaign, reserve files, or stop the agent from completing the required
+integration.
 
 The target is professional game art that works in the actual SpaceFace camera and runtime. Quality is
 judged from form, role readability, material response, construction logic, motion where appropriate,
@@ -91,7 +90,7 @@ assets require independent G7 review against the exact candidate hash.
    topology, bakes, reuse, compression, and authored LOD/HLOD. Profile actual draw, memory, upload,
    transparency, scene, and frame impact. A generic triangle or texture ceiling is not measurement.
 7. **Validate and integrate.** Prove the exact reviewed release hash is reachable with no fallback in
-   required browser/Electron paths. Complete required wiring only when the task owns the seam.
+   required browser/Electron paths. Complete the required wiring.
 8. **Request independent review.** Assemble the G7 packet after G0-G6 pass. Continue on rejection at
    the earliest implicated gate.
 
@@ -139,8 +138,12 @@ Do not present these as final work:
 
 ## Non-negotiable safeguards
 
-- Respect `assets/ships/release.__lock/`, `release.__building/`, authoring locks, and an active
-  graphics owner. Never delete or impersonate another session's lock.
+- `assets/ships/release.__lock/` is the release asset build's own mutex: a second build refuses to
+  start while the pid in its `owner.json` runs, and the build stages into `release.__building/`. The
+  Helios hub Blender builders hold a per-folder `authoring.__lock` for the length of a run. What
+  each folder means and how to clear a stale one is in `docs/COMMON_BUGS.md`, "Release build
+  folders". Never remove a lock while its build process is running, and never write a lock in
+  another process's name.
 - Preserve provenance and licenses for external/generated inputs.
 - When a selected component-reference repair needs image generation but the assigned worker lacks
   it, use the Codex terminal handoff in `docs/visual-assets/AGENT_PROMPTS.md` § E. Never silently

@@ -9,8 +9,6 @@ Read first:
 - `tools/blender/forge/FORGE.md` for the look bar and the kit API.
 - `design/program/GRAPHICS_PROGRAM.md` for workflows, rules, budgets and the backlog (`build_map.md` §13D Wave GFX).
 
-Pick the top backlog row whose files are free.
-
 ## The loop (every body, no exceptions)
 
 1. **Design on paper.** Settle these before coding:
@@ -83,8 +81,8 @@ Pick the top backlog row whose files are free.
 - **Load:** three render-heavy agents is the ceiling on a 4-core VM. Renders take 2–10 minutes each. Never run two renders of the same body at once.
 - **Blender cannot import meshopt release GLBs.** Import the source GLB under `assets/ships/parts/`.
 
-**Ownership**
-- **Ownership:** `src/ui/**` belongs to the ORRERY frontend lane (AGENTS.md). Model-derived data (`src/data/shipSilhouettes.js`) and poster images are graphics; the poster *table* (`src/ui/hullPosters.js`) is theirs.
+**Model-derived interface data**
+- `src/data/shipSilhouettes.js` and the poster images are generated from the models (see "After a player hull changes"). The poster *table* that lists them is `src/ui/hullPosters.js`.
 
 ## After a player hull changes
 
@@ -96,4 +94,4 @@ node --test test/hull-integrity.test.mjs test/j07-hud-contract.test.mjs
 
 ## Running agents in parallel
 
-Use the templates in `tools/blender/forge/briefs/`. Agents own only their `ships/<id>.py` file. They never touch the kit, the exporter, `fleet.json`, `src/`, manifests, publish or git. The lead reviews each report's PNGs, publishes and commits in pathspec packets. It also pushes after every packet so no work is stranded on the VM.
+Use the templates in `tools/blender/forge/briefs/`. Each parallel agent writes its own `ships/<id>.py`. One session runs `publish.mjs` and commits, because publish rewrites shared generated files (the release, `pilots.json`, every render package and the census) and two publishes at once would clash. It commits in pathspec packets and pushes after every packet so no work is stranded on the VM.
