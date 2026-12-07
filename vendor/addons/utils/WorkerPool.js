@@ -151,6 +151,27 @@ export class WorkerPool {
 	}
 
 	/**
+	 * SpaceFace patch (not upstream). Caller: src/render/assetLoader.js pre-warm.
+	 * Create every pool slot's worker now, so the first decoded texture never pays worker
+	 * start-up inside a presented frame. The creator already hands the transcoder wasm to each
+	 * worker; a missing creator or an already-created slot is skipped. Returns the count created.
+	 */
+	prewarmWorkers() {
+
+		let created = 0;
+		if ( ! this.workerCreator ) return created;
+		for ( let i = 0; i < this.pool; i ++ ) {
+
+			if ( this.workers[ i ] ) continue;
+			this._initWorker( i );
+			created ++;
+
+		}
+		return created;
+
+	}
+
+	/**
 	 * SpaceFace patch (not upstream). Caller: src/render/assetLoader.js trimIdleKtx2Workers.
 	 * Retire idle workers without changing capacity, queued jobs or active jobs.
 	 * A later post creates a fresh worker in the released slot.
