@@ -27,11 +27,16 @@ const rescue = () => ({ id: 705, type: 'beacon', alive: true, radius: 60,
   pos: { x: 2399.994, z: -573.106 }, rot: Math.PI / 2,
   data: { rescueExit: true, onboarding: true, rescue: true, rescueRole: 'beacon' } });
 
+// The resident marker is the LOD2 stand-in fitted from package metadata (the whole-scene union), while the
+// committed body is decoded LOD0. The graphics review (d3da4017e93) regenerated the lane beacon so LOD2 is
+// ~0.02 model units shorter at the top and ~0.01 longer at the lamp than LOD0 (about 0.05 WU of 28 at the
+// fitted scale). Same silhouette, slightly different decimation, so these comparisons allow 0.08 WU.
+const META_BOUNDS_SLACK = 0.08;
 function near(actual, expected, label, tolerance = 1e-4) {
   assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: ${actual} != ${expected}`);
 }
-function nearVector(actual, expected, label) {
-  for (const axis of ['x', 'y', 'z']) near(actual[axis], expected[axis], `${label}.${axis}`);
+function nearVector(actual, expected, label, tolerance) {
+  for (const axis of ['x', 'y', 'z']) near(actual[axis], expected[axis], `${label}.${axis}`, tolerance);
 }
 function bounds(root) {
   // Admission freezes local matrices while detached. Force the same world-matrix
@@ -181,8 +186,8 @@ test('real rescue beacon marker and asynchronous package stay within their 28 WU
     assert.ok(marker?.userData.admissionStandInHull, 'resident marker uses the released authored silhouette');
     const pending = bounds(marker);
     const expectedPending = expectedPackageBounds(record, 14, warmRoot, true);
-    nearVector(pending.box.min, expectedPending.min, 'resident marker world minimum');
-    nearVector(pending.box.max, expectedPending.max, 'resident marker world maximum');
+    nearVector(pending.box.min, expectedPending.min, 'resident marker world minimum', META_BOUNDS_SLACK);
+    nearVector(pending.box.max, expectedPending.max, 'resident marker world maximum', META_BOUNDS_SLACK);
     assert.ok(Math.max(...pending.size.toArray()) <= 28.0001, 'resident marker stays inside the authored diameter');
 
     let prepared = 0, published = 0;
@@ -208,10 +213,10 @@ test('real rescue beacon marker and asynchronous package stay within their 28 WU
     nearVector(committed.box.max, expected.max, 'translated/rotated maximum');
     nearVector(committed.center, warmRoot.position, 'package center stays on its beacon');
     near(Math.max(...committed.size.toArray()), 28, 'final authored diameter');
-    nearVector(pending.size, committed.size, 'pending and committed silhouette extent');
+    nearVector(pending.size, committed.size, 'pending and committed silhouette extent', META_BOUNDS_SLACK);
     nearVector(pending.center.clone().sub(committed.center),
       expectedPending.getCenter(new THREE.Vector3()).sub(expected.getCenter(new THREE.Vector3())),
-      'pending-to-commit offset is only the existing compiled-bounds quantization');
+      'pending-to-commit offset is only the existing compiled-bounds quantization', META_BOUNDS_SLACK);
     assert.equal(marker.parent, null, 'stand-in retires when the actual model publishes');
     assert.equal(warmRoot.userData.resolvingMarker, undefined);
     assert.equal(warmRoot.userData.authoredAssetState, 'authored');
