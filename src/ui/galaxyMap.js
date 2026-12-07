@@ -6983,16 +6983,10 @@ _stepAnimation(now) {
       }).join('')}</div>`
       : '<div class="gm-ins-note">No contacts or stations in immediate range.</div>';
 
-    // The chart's own title already names the sector "you are here": the Here tab opens on its
-    // facts, so the column's height goes to the goal and the Nearby rows.
+    // The Here tab reads in the order a pilot asks: the goal, what is near, then the place's facts.
+    // The chart's own title already names the sector "you are here", so the facts carry no second
+    // heading of it; on a short column they are what moves below the fold, never a Nearby row.
     const out = `
-      <div class="gm-ins-section" role="group" aria-label="${escapeMapHtml(`You are here: ${sectorName}`)}">
-        <div class="gm-ins-row"><span>Held by</span><span class="gm-ins-row-val"><span${entityAttr('faction:' + law.factionId)}>${escapeMapHtml(law.authority)}</span> · ${escapeMapHtml(law.level)} ${securityPips(sec)}</span></div>
-        <div class="gm-ins-row"><span>Area</span><span class="gm-ins-row-val">${escapeMapHtml(zoneLine)}</span></div>
-        ${hereChatterHtml}
-        <div class="gm-ins-row"><span>Speed</span><span class="gm-ins-row-val">${speed > 1 ? `${speed} m/s` : 'Holding still'}</span></div>
-        ${careersInner}
-      </div>
       <div class="gm-ins-section">
         <div class="gm-ins-title" style="color:${INK.amberHot};">Your goal</div>
         ${goalHtml}
@@ -7001,6 +6995,14 @@ _stepAnimation(now) {
       <div class="gm-ins-section gm-ov-near">
         <div class="gm-ins-title">Nearby${markerEntries.length > 1 ? `<span class="gm-ov-near-count" hidden>${markerEntries.length} · scroll</span>` : ''}</div>
         ${markersHtml}
+      </div>
+      <div class="gm-ins-section" role="group" aria-label="${escapeMapHtml(`You are here: ${sectorName}`)}">
+        <div class="gm-ins-title">You are here</div>
+        <div class="gm-ins-row"><span>Held by</span><span class="gm-ins-row-val"><span${entityAttr('faction:' + law.factionId)}>${escapeMapHtml(law.authority)}</span> · ${escapeMapHtml(law.level)} ${securityPips(sec)}</span></div>
+        <div class="gm-ins-row"><span>Area</span><span class="gm-ins-row-val">${escapeMapHtml(zoneLine)}</span></div>
+        ${hereChatterHtml}
+        <div class="gm-ins-row"><span>Speed</span><span class="gm-ins-row-val">${speed > 1 ? `${speed} m/s` : 'Holding still'}</span></div>
+        ${careersInner}
       </div>`;
 
     // Guard against dynamic text colliding with foot-band reserved uppercase tokens in map-one-answer.test.mjs
@@ -8090,13 +8092,14 @@ _stepAnimation(now) {
 
     const missionsHost = openOf('missions') && this._root.querySelector('#gm-rail-missions');
     if (missionsHost) {
+      const railGoal = missions.length ? chartGoal(state) : null;
       const html = missions.length
         ? missions.map((m) => {
           const tracked = m.id === trackedId;
           const dest = m.destSectorId || (m.params && m.params.sectorId) || null;
           const destName = dest ? escapeMapHtml(sectorNameOf(state, dest)) : 'No fixed destination';
           return `<button ${mapControlAttrs('rail-mission')} class="gm-rail-item k-row${tracked ? ' is-tracked' : ''}" type="button" data-rail-mission="${escapeMapHtml(m.id)}"${tracked ? ' aria-current="true" aria-selected="true"' : ''}>
-            <span class="gm-rail-item-t k-row__name">${tracked ? '<span class="gm-rail-track-g" aria-hidden="true">◆</span>' : ''}${escapeMapHtml(objectiveText(m))}</span>
+            <span class="gm-rail-item-t k-row__name">${tracked ? '<span class="gm-rail-track-g" aria-hidden="true">◆</span>' : ''}${escapeMapHtml(missionChartBrief(m, railGoal))}</span>
             <span class="gm-rail-item-s k-row__sub">${destName}${tracked ? ' · tracked' : ''}</span>
           </button>`;
         }).join('')
