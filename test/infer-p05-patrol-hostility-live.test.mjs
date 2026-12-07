@@ -70,8 +70,8 @@ test('a patrol fires at a wanted player, then stops firing and stops closing onc
   // It stops pressing the attack: the squad drops the player as an objective and the hull flies
   // its own post (a formation hold), not an intercept. This used to be read off the distance,
   // which a stale contact picture passed by accident (the patrol kept FOCUS on the clean player
-  // for 4 s and only happened to be extending away); since aiRefreshCadence the hull sees the
-  // lapse within one think and turns back to its post, which can sit nearer the player.
+  // for 4 s and only happened to be extending away); since the refresh window widened the hull
+  // sees the lapse within one think and turns back to its post, which can sit nearer the player.
   const decision = sim.registry.get('tacticalAI').stack.lastResult.decisions
     .find((row) => row.entityId === patrol.id);
   assert.ok(decision, 'the patrol is still on the tactical roster');

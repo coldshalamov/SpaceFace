@@ -118,7 +118,7 @@ test('the stack refresh period and batch spread follow the think interval only u
 });
 
 function runSchedule({ lean, interval, ticks = 72, farX = null }) {
-  setSimCoreFlags({ aiRefreshCadence: true, simLean: lean });
+  setSimCoreFlags({ simLean: lean });
   try {
     const player = ship(100, 0, 0);
     const hulls = [30, 31, 32, 33, 34, 35, 36].map((id, index) => ship(id, 1, 200 + index * 40, combatAI()));
@@ -304,7 +304,7 @@ test('lean keeps the director, commander and mind on the 3-tick period, so tempo
     // The squad commander (formation slew per call) and the enemy mind (think cap per call) share
     // the same period.
     const directorCalls = (lean, interval) => {
-      setSimCoreFlags({ aiRefreshCadence: true, simLean: lean });
+      setSimCoreFlags({ simLean: lean });
       try {
         const stack = new TacticalAIStack({
           seed: 1, ports: fixturePorts([]),

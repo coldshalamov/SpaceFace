@@ -3,88 +3,81 @@ import test from 'node:test';
 
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../src/ai/doctrine.js';
 import { TacticalAIStack } from '../src/ai/stack.js';
-import { setSimCoreFlags } from '../src/core/simCoreFlags.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 
-// aiPhasedThink (2026-11-24): the production stack used to run once every third tick, so all ~16
-// hostile hulls paid their whole think — sensor frame, doctrine, action pick, maneuver plan — on
-// the same step (~10 ms spike). The flag runs the stack every fixed tick and lets each hull's
-// existing stagger slot gate its think instead: the same ~20 Hz cadence per hull, ~1/3 of them
-// per step, steering and firing still 60 Hz on replayed decisions. These fixtures pin that the
-// per-hull refresh slots are deterministic, that every hull still refreshes once per window, and
-// that the flag-off arm reproduces the legacy all-on-one-tick schedule exactly.
+// The production stack used to run once every third tick, so all ~16 hostile hulls paid their whole
+// think — sensor frame, doctrine, action pick, maneuver plan — on the same step (~10 ms spike).
+// The stack now runs every fixed tick and each hull's existing stagger slot gates its think
+// instead: the same ~20 Hz cadence per hull, ~1/3 of them per step, steering and firing still 60 Hz
+// on replayed decisions. These fixtures pin that the per-hull refresh slots are deterministic and
+// that every hull still refreshes once per window.
 
-function run({ flags, doctrine = true, ticks = 30, batch = false } = {}) {
-  setSimCoreFlags(flags);
-  try {
-    const player = ship(100, 0, 0);
-    const hulls = [ship(30, 1, 200, combatAI()),
-      ship(31, 1, 240, combatAI()),
-      ship(32, 1, 280, combatAI()),
-      ship(33, 1, 320, combatAI())];
-    const actors = new Map([player, ...hulls].map((entity) => [entity.id, entity]));
-    const refreshTicks = new Map(hulls.map((entity) => [entity.id, []]));
-    const requestTicks = [];
-    const frameFor = (entityId, tick) => {
-      refreshTicks.get(entityId).push(tick);
-      return frame(actors.get(entityId), player, tick, doctrine);
-    };
-    const tactical = createTacticalAISystem({
-      seed: 47,
-      config: {
-        runtime: { decisionIntervalTicks: 3, memberBatchSize: 3, memberBatchSpreadTicks: 3 },
-        trace: { enabled: false },
-      },
-      sensors: {
-        frameFor,
-        ...(batch ? {
-          liveFramesFor(ids, tick) {
-            // A missing batch result must still refresh through the single-frame port.
-            return new Map(ids.slice(1).map(id => [id, frameFor(id, tick)]));
-          },
-        } : {}),
-      },
-      roster: {
-        listSquads(tick) {
-          return [{
-            id: 'phased_fixture', doctrine: 'patrol', faction: 'fixture', tick,
-            members: hulls.map((entity) => ({
-              id: entity.id,
-              capabilities: ['drive', 'sensor', 'weapon', 'ranged'],
-              combatDoctrineId: doctrine ? 'interceptor_flyby' : null,
-              team: entity.team,
-              alive: true,
-              pos: entity.pos,
-              passive: false,
-              playerId: player.id,
-              playerTeam: player.team,
-              authorityOrigin: player.pos,
-              authorityRadius: 5000,
-            })),
-          }];
+function run({ doctrine = true, ticks = 30, batch = false } = {}) {
+  const player = ship(100, 0, 0);
+  const hulls = [ship(30, 1, 200, combatAI()),
+    ship(31, 1, 240, combatAI()),
+    ship(32, 1, 280, combatAI()),
+    ship(33, 1, 320, combatAI())];
+  const actors = new Map([player, ...hulls].map((entity) => [entity.id, entity]));
+  const refreshTicks = new Map(hulls.map((entity) => [entity.id, []]));
+  const requestTicks = [];
+  const frameFor = (entityId, tick) => {
+    refreshTicks.get(entityId).push(tick);
+    return frame(actors.get(entityId), player, tick, doctrine);
+  };
+  const tactical = createTacticalAISystem({
+    seed: 47,
+    config: {
+      runtime: { decisionIntervalTicks: 3, memberBatchSize: 3, memberBatchSpreadTicks: 3 },
+      trace: { enabled: false },
+    },
+    sensors: {
+      frameFor,
+      ...(batch ? {
+        liveFramesFor(ids, tick) {
+          // A missing batch result must still refresh through the single-frame port.
+          return new Map(ids.slice(1).map(id => [id, frameFor(id, tick)]));
         },
+      } : {}),
+    },
+    roster: {
+      listSquads(tick) {
+        return [{
+          id: 'phased_fixture', doctrine: 'patrol', faction: 'fixture', tick,
+          members: hulls.map((entity) => ({
+            id: entity.id,
+            capabilities: ['drive', 'sensor', 'weapon', 'ranged'],
+            combatDoctrineId: doctrine ? 'interceptor_flyby' : null,
+            team: entity.team,
+            alive: true,
+            pos: entity.pos,
+            passive: false,
+            playerId: player.id,
+            playerTeam: player.team,
+            authorityOrigin: player.pos,
+            authorityRadius: 5000,
+          })),
+        }];
       },
-      maneuver: { request(request) { if (request) requestTicks.push(request.tick ?? state.tick); return true; } },
-      actionPortFactory: () => idleActionPort(),
-    });
-    const state = {
-      tick: 0,
-      playerId: player.id,
-      player: { heat: 0 },
-      world: { currentSectorId: 'sector_ceres_belt' },
-      entities: actors,
-      entityList: [player, ...hulls],
-      combat: { trace: { events: [] } },
-    };
-    tactical.init({ state, bus: null, helpers: {} });
-    for (let tick = 0; tick < ticks; tick++) {
-      state.tick = tick;
-      tactical.update(1 / 60, state);
-    }
-    return { refreshTicks, requestTicks };
-  } finally {
-    setSimCoreFlags({});
+    },
+    maneuver: { request(request) { if (request) requestTicks.push(request.tick ?? state.tick); return true; } },
+    actionPortFactory: () => idleActionPort(),
+  });
+  const state = {
+    tick: 0,
+    playerId: player.id,
+    player: { heat: 0 },
+    world: { currentSectorId: 'sector_ceres_belt' },
+    entities: actors,
+    entityList: [player, ...hulls],
+    combat: { trace: { events: [] } },
+  };
+  tactical.init({ state, bus: null, helpers: {} });
+  for (let tick = 0; tick < ticks; tick++) {
+    state.tick = tick;
+    tactical.update(1 / 60, state);
   }
+  return { refreshTicks, requestTicks };
 }
 
 function longestGap(ticks, end) {
@@ -153,38 +146,33 @@ test('the opening Swarm Dart uses the live pilot bearing and half speed until it
     return { requests, bearings, velocity: dart.vel, trace: tactical.inspect({ entityId: dart.id }).trace };
   }
 
-  setSimCoreFlags({ aiRefreshCadence: true });
-  try {
-    const { requests, bearings, trace } = dartRequests();
-    const { requests: ordinary, trace: ordinaryTrace } = dartRequests({ marked: false });
-    const { requests: otherRuleset } = dartRequests({ ruleset: 'endless' });
-    for (let tick = 0; tick < 4; tick++) {
-      assert.equal(requests.get(tick).targetHeading, bearings[tick]);
-      assert.equal(requests.get(tick).brake, true, '75 WU/s is above the opening speed budget');
-      assert.equal(requests.get(tick).boost, false);
-      assert.notEqual(ordinary.get(tick).targetHeading, bearings[tick]);
-      assert.equal(ordinary.get(tick).brake, false);
-      assert.deepEqual(otherRuleset.get(tick), ordinary.get(tick));
-    }
-    assert.equal(requests.get(4).brake, false, 'the off-slot deadline restores the normal speed budget');
-    assert.notEqual(requests.get(4).targetHeading, bearings[4]);
-    const normalSpeed = ordinaryTrace[0].context.speedBudget;
-    assert.deepEqual(trace.map(({ tick }) => tick), [0, 1, 2, 3, 4]);
-    assert.ok(trace.slice(0, 4).every(({ context }) => Math.abs(context.speedBudget * 2 - normalSpeed) < 2e-6));
-    assert.equal(trace[4].context.speedBudget, normalSpeed);
-
-    const tumbled = dartRequests({ tumbling: true });
-    assert.deepEqual(tumbled.requests.get(1).forceLocal, { forward: 0, right: 0 });
-    assert.equal(tumbled.requests.get(1).brake, false);
-    assert.equal(tumbled.requests.get(1).torqueYaw, 0);
-    assert.deepEqual(tumbled.velocity, { x: -75, z: 0 });
-  } finally {
-    setSimCoreFlags({});
+  const { requests, bearings, trace } = dartRequests();
+  const { requests: ordinary, trace: ordinaryTrace } = dartRequests({ marked: false });
+  const { requests: otherRuleset } = dartRequests({ ruleset: 'endless' });
+  for (let tick = 0; tick < 4; tick++) {
+    assert.equal(requests.get(tick).targetHeading, bearings[tick]);
+    assert.equal(requests.get(tick).brake, true, '75 WU/s is above the opening speed budget');
+    assert.equal(requests.get(tick).boost, false);
+    assert.notEqual(ordinary.get(tick).targetHeading, bearings[tick]);
+    assert.equal(ordinary.get(tick).brake, false);
+    assert.deepEqual(otherRuleset.get(tick), ordinary.get(tick));
   }
+  assert.equal(requests.get(4).brake, false, 'the off-slot deadline restores the normal speed budget');
+  assert.notEqual(requests.get(4).targetHeading, bearings[4]);
+  const normalSpeed = ordinaryTrace[0].context.speedBudget;
+  assert.deepEqual(trace.map(({ tick }) => tick), [0, 1, 2, 3, 4]);
+  assert.ok(trace.slice(0, 4).every(({ context }) => Math.abs(context.speedBudget * 2 - normalSpeed) < 2e-6));
+  assert.equal(trace[4].context.speedBudget, normalSpeed);
+
+  const tumbled = dartRequests({ tumbling: true });
+  assert.deepEqual(tumbled.requests.get(1).forceLocal, { forward: 0, right: 0 });
+  assert.equal(tumbled.requests.get(1).brake, false);
+  assert.equal(tumbled.requests.get(1).torqueYaw, 0);
+  assert.deepEqual(tumbled.velocity, { x: -75, z: 0 });
 });
 
 test('phased think puts every doctrine hull on its own deterministic 3-tick slot', () => {
-  const { refreshTicks } = run({ flags: { aiRefreshCadence: true } });
+  const { refreshTicks } = run();
   const refreshedPerTick = new Map();
   for (const [id, ticks] of refreshTicks) {
     // The first update has no cached picture, so every hull refreshes once on tick 0; from then
@@ -205,8 +193,8 @@ test('phased think puts every doctrine hull on its own deterministic 3-tick slot
 });
 
 test('phased think keeps 60 Hz maneuver authority and a deterministic schedule', () => {
-  const first = run({ flags: { aiRefreshCadence: true } });
-  const second = run({ flags: { aiRefreshCadence: true } });
+  const first = run();
+  const second = run();
   // A fresh maneuver request still lands for every hull every tick: non-due members replay their
   // last plan, due members plan fresh — steering never waits for the slot.
   assert.ok(first.requestTicks.length >= 4 * 30,
@@ -304,72 +292,66 @@ function combatAI() {
 }
 
 test('batched perception refresh retains the same schedule and fallback observations', () => {
-  const options = { flags: { aiRefreshCadence: true } };
-  assert.deepEqual(run({ ...options, batch: true }), run(options));
+  assert.deepEqual(run({ batch: true }), run());
 });
 
 test('phased think gates commander.update to thinkPeriodTicks while off-slot authored steering keeps re-planning', () => {
-  setSimCoreFlags({ aiRefreshCadence: true });
   let shapedPoint = { x: 300, z: 0 };
-  try {
-    const player = ship(100, 0, 0);
-    const hull = ship(30, 1, 200, combatAI());
-    hull.data.ai.combatDoctrineId = null;
-    const actors = new Map([[player.id, player], [hull.id, hull]]);
-    const requests = [];
-    let selections = 0;
-    const stack = new TacticalAIStack({
-      seed: 47,
-      config: {
-        runtime: { decisionIntervalTicks: 3, memberBatchSize: 1, memberBatchSpreadTicks: 3 },
-        trace: { enabled: false },
-      },
-      shapeBehavior: (behavior) => ({
-        ...behavior,
-        targetId: null,
-        maneuver: { ...(behavior.maneuver || {}), kind: 'formation', flightPoint: { ...shapedPoint }, reason: 'authored-off-slot' },
-      }),
-      ports: {
-        sensors: { frameFor(entityId, tick) { return frame(actors.get(entityId), player, tick, false); } },
-        roster: {
-          listSquads(tick) {
-            return [{
-              id: 'phased_commander_fixture', doctrine: 'patrol', faction: 'fixture', tick,
-              members: [{
-                id: hull.id, capabilities: ['drive', 'sensor'], combatDoctrineId: null,
-                team: hull.team, alive: true, pos: hull.pos, passive: false,
-                playerId: player.id, playerTeam: player.team, authorityOrigin: player.pos, authorityRadius: 5000,
-              }],
-            }];
-          },
-        },
-        maneuver: { request(request) { if (request) requests.push(request); return true; } },
-        actions: {
-          list: () => { selections++; return []; },
-          canStart: () => ({ ok: false }),
-          start: () => null,
-          status: () => 'idle',
-          interrupt: () => true,
+  const player = ship(100, 0, 0);
+  const hull = ship(30, 1, 200, combatAI());
+  hull.data.ai.combatDoctrineId = null;
+  const actors = new Map([[player.id, player], [hull.id, hull]]);
+  const requests = [];
+  let selections = 0;
+  const stack = new TacticalAIStack({
+    seed: 47,
+    config: {
+      runtime: { decisionIntervalTicks: 3, memberBatchSize: 1, memberBatchSpreadTicks: 3 },
+      trace: { enabled: false },
+    },
+    shapeBehavior: (behavior) => ({
+      ...behavior,
+      targetId: null,
+      maneuver: { ...(behavior.maneuver || {}), kind: 'formation', flightPoint: { ...shapedPoint }, reason: 'authored-off-slot' },
+    }),
+    ports: {
+      sensors: { frameFor(entityId, tick) { return frame(actors.get(entityId), player, tick, false); } },
+      roster: {
+        listSquads(tick) {
+          return [{
+            id: 'phased_commander_fixture', doctrine: 'patrol', faction: 'fixture', tick,
+            members: [{
+              id: hull.id, capabilities: ['drive', 'sensor'], combatDoctrineId: null,
+              team: hull.team, alive: true, pos: hull.pos, passive: false,
+              playerId: player.id, playerTeam: player.team, authorityOrigin: player.pos, authorityRadius: 5000,
+            }],
+          }];
         },
       },
-    });
-    let commanderCalls = 0;
-    const origUpdate = stack.commander.update.bind(stack.commander);
-    stack.commander.update = (...args) => { commanderCalls++; return origUpdate(...args); };
+      maneuver: { request(request) { if (request) requests.push(request); return true; } },
+      actions: {
+        list: () => { selections++; return []; },
+        canStart: () => ({ ok: false }),
+        start: () => null,
+        status: () => 'idle',
+        interrupt: () => true,
+      },
+    },
+  });
+  let commanderCalls = 0;
+  const origUpdate = stack.commander.update.bind(stack.commander);
+  stack.commander.update = (...args) => { commanderCalls++; return origUpdate(...args); };
 
-    for (let tick = 0; tick < 6; tick++) {
-      if (tick === 2) shapedPoint = { x: -300, z: 0 };
-      stack.update(tick, {});
-    }
-    assert.equal(commanderCalls, 2, 'commander.update advances on thinkPeriodTicks (0 and 3), not every fixed tick');
-    const offSlotReq = requests[2];
-    const offSlotDecision = stack.lastDecisionByEntity.get(hull.id);
-    assert.equal(offSlotDecision.action.maneuver.reason, 'authored-off-slot',
-      'off-slot authored shaping reaches the cached decision under aiPhasedThink');
-    assert.ok(offSlotReq.forceLocal.forward < 0,
-      'off-slot authored steering re-plans against the moved flightPoint before the next due tick');
-    assert.ok(selections <= 2, `action selection stays on the slow cadence (${selections})`);
-  } finally {
-    setSimCoreFlags({});
+  for (let tick = 0; tick < 6; tick++) {
+    if (tick === 2) shapedPoint = { x: -300, z: 0 };
+    stack.update(tick, {});
   }
+  assert.equal(commanderCalls, 2, 'commander.update advances on thinkPeriodTicks (0 and 3), not every fixed tick');
+  const offSlotReq = requests[2];
+  const offSlotDecision = stack.lastDecisionByEntity.get(hull.id);
+  assert.equal(offSlotDecision.action.maneuver.reason, 'authored-off-slot',
+    'off-slot authored shaping reaches the cached decision');
+  assert.ok(offSlotReq.forceLocal.forward < 0,
+    'off-slot authored steering re-plans against the moved flightPoint before the next due tick');
+  assert.ok(selections <= 2, `action selection stays on the slow cadence (${selections})`);
 });

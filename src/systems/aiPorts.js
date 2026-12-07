@@ -28,7 +28,6 @@ import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { hasActiveSpatialHash } from '../core/spatialQuery.js';
 import { queryCombatTableEntities, COMBAT_TABLE_FLAGS } from '../core/combatTable.js';
 import { massline2Flag } from '../data/featureFlags.js';
-import { simCoreFlag } from '../core/simCoreFlags.js';
 import { steerManeuverRequest } from '../ai/steeringMotor.js';
 import { cloakHidesEntityFrom, cloakRuntimeFor, cloakTimeS } from './cloak.js';
 import { modelTruthPlanarRadius } from '../data/modelTruth.js';
@@ -827,7 +826,6 @@ export const aiPorts = {
     if (this._contactBaseCacheTick !== tick) {
       this._contactBaseCacheTick = tick;
       this._contactBaseCache.clear();
-      this._contactBasePersistThisTick = simCoreFlag('aiContactBasePersistent');
     }
     return this._contactBaseCache;
   },
@@ -853,7 +851,7 @@ export const aiPorts = {
       const physicsResponseRef = runtime ? runtime.physicsResponse : undefined;
       const tumbleRef = runtime ? readTumbleStatus(state, entity) : null;
       const tethered = !!(attachmentIndex && attachmentIndex.byEntity && attachmentIndex.byEntity.has(entity.id));
-      if (this._contactBasePersistThisTick && entity.id !== state.playerId) {
+      if (entity.id !== state.playerId) {
         const persistMap = this._contactBasePersistent || (this._contactBasePersistent = new WeakMap());
         const rec = persistMap.get(entity);
         if (rec
@@ -960,8 +958,7 @@ export const aiPorts = {
   _recentEventsFor(entity, tick, freeze = Object.freeze) {
     if (this._recentEventCacheTick !== tick) {
       this._recentEventCacheTick = tick;
-      if (this._aiSensorCaches === undefined) this._aiSensorCaches = simCoreFlag('aiSensorCaches');
-      this._recentEventsByTarget = recentEventIndexFor(this.state, tick, this._aiSensorCaches);
+      this._recentEventsByTarget = recentEventIndexFor(this.state, tick);
     }
     const list = this._recentEventsByTarget.get(entity && entity.id) || EMPTY_ATTACHMENTS;
     if (freeze === identity) return list;
@@ -1996,7 +1993,7 @@ function tetherTags(ownedBySelf, attachment, owner, target) {
   return slack >= 6 ? Object.freeze([...tags, 'slack']) : tags;
 }
 
-// aiSensorCaches: the combat trace keeps up to 4096 events, and the recent-event index only wants
+// The combat trace keeps up to 4096 events, and the recent-event index only wants
 // the last RECENT_EVENT_TICKS. Events are appended in tick order, so the newest-first walk may stop
 // at the first event older than the window, but only while that order is proven: every event is
 // checked once, as it arrives, for an integer seq and a non-decreasing integer tick. Any event that
@@ -2040,11 +2037,11 @@ function traceTickOrdered(events) {
   return true;
 }
 
-function recentEventIndexFor(state, tick, earlyExit = false) {
+function recentEventIndexFor(state, tick) {
   const events = state.combat && state.combat.trace && Array.isArray(state.combat.trace.events)
     ? state.combat.trace.events : [];
   const byTarget = new Map();
-  const ordered = earlyExit === true && traceTickOrdered(events);
+  const ordered = traceTickOrdered(events);
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index];
     if (ordered && tick - event.tick > RECENT_EVENT_TICKS) break;
@@ -2467,7 +2464,6 @@ function sensorRangeFor(entity, runtime, sensorFraction = subsystemFraction(runt
 // within grab range) while dropping the far inert field. Ships, shots and objectives are not
 // hazards and keep the full sensor range.
 function hazardObservationRange(observer, sensorRange) {
-  if (!simCoreFlag('sensorHazardHorizon')) return sensorRange;
   const speed = Math.hypot(finite(observer && observer.vel && observer.vel.x),
     finite(observer && observer.vel && observer.vel.z));
   const radius = positive(observer && observer.radius, 0);

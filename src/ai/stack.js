@@ -88,9 +88,6 @@ export class TacticalAIStack {
     this.memberBatchSpreadTicks = normalizePositiveInt(runtimeConfig.memberBatchSpreadTicks, 1);
     this.memberBatchEnabled = !!this.memberBatchSize || this.memberBatchTargetTicks > 1;
     this.memberCursor = 0;
-    // aiRefreshCadence: the per-hull refresh stagger is evaluated over every tick since the last
-    // think, so a 20 Hz stack still honours each hull's id bucket (read once per stack).
-    this.refreshCadenceWindow = simCoreFlag('aiRefreshCadence');
     this.refreshFromTick = 0;
     // The system calls update() every fixed tick and each hull's full think lands only on its
     // stagger slot — the refresh window is then a single tick, which is exactly the schedule the
@@ -165,11 +162,13 @@ export class TacticalAIStack {
   update(tick, authoredEncounter = {}) {
     if (!Number.isInteger(tick) || tick < 0) throw new RangeError('AI tick must be a non-negative integer');
     if (tick <= this.lastTick) throw new RangeError(`AI tick must advance monotonically (last=${this.lastTick}, next=${tick})`);
-    // The refresh window is every tick since the previous think (just this tick on the first one,
-    // or with the legacy schedule). A hull whose stagger slot fell inside it is due now.
-    this.refreshFromTick = this.refreshCadenceWindow && this.lastTick >= 0 ? this.lastTick + 1 : tick;
+    // The refresh window is every tick since the previous think (just this tick on the first
+    // one), so a 20 Hz stack still honours each hull's id bucket. A hull whose stagger slot fell
+    // inside it is due now.
+    this.refreshFromTick = this.lastTick >= 0 ? this.lastTick + 1 : tick;
     this.lastTick = tick;
-    // Read per call, not at construction: the schedule must follow the flag as it stands now.
+    // A decision interval above one tick spreads the full think across the roster: an off-slot
+    // member replays its last decision while the roster works through the interval.
     const phasedThink = this.thinkPeriodTicks > 1;
     const profiler = getSimStepProfiler();
     const profiling = profiler.active;

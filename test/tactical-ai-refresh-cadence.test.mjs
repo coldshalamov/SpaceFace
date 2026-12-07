@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../src/ai/doctrine.js';
-import { setSimCoreFlags } from '../src/core/simCoreFlags.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 
 // The production stack thinks every third tick (20 Hz) and staggers each hull's sensor refresh by
@@ -11,69 +10,64 @@ import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 // phase ever refreshed and the rest flew on a contact picture up to 16 s old (swarm round 6,
 // measured 2026-11-23). Every hull must now see the world at least once per think.
 
-function run({ flags, doctrine, ticks = 30 }) {
-  setSimCoreFlags(flags);
-  try {
-    const player = ship(100, 0, 0);
-    const hulls = [ship(30, 1, 200, doctrine ? combatAI() : passiveAI()),
-      ship(31, 1, 240, doctrine ? combatAI() : passiveAI()),
-      ship(32, 1, 280, doctrine ? combatAI() : passiveAI()),
-      ship(33, 1, 320, doctrine ? combatAI() : passiveAI())];
-    const actors = new Map([player, ...hulls].map((entity) => [entity.id, entity]));
-    const refreshTicks = new Map(hulls.map((entity) => [entity.id, []]));
-    const tactical = createTacticalAISystem({
-      seed: 47,
-      config: {
-        runtime: { decisionIntervalTicks: 3, memberBatchSize: 3, memberBatchSpreadTicks: 3 },
-        trace: { enabled: false },
+function run({ doctrine, ticks = 30 }) {
+  const player = ship(100, 0, 0);
+  const hulls = [ship(30, 1, 200, doctrine ? combatAI() : passiveAI()),
+    ship(31, 1, 240, doctrine ? combatAI() : passiveAI()),
+    ship(32, 1, 280, doctrine ? combatAI() : passiveAI()),
+    ship(33, 1, 320, doctrine ? combatAI() : passiveAI())];
+  const actors = new Map([player, ...hulls].map((entity) => [entity.id, entity]));
+  const refreshTicks = new Map(hulls.map((entity) => [entity.id, []]));
+  const tactical = createTacticalAISystem({
+    seed: 47,
+    config: {
+      runtime: { decisionIntervalTicks: 3, memberBatchSize: 3, memberBatchSpreadTicks: 3 },
+      trace: { enabled: false },
+    },
+    sensors: {
+      frameFor(entityId, tick) {
+        refreshTicks.get(entityId).push(tick);
+        return frame(actors.get(entityId), player, tick, doctrine);
       },
-      sensors: {
-        frameFor(entityId, tick) {
-          refreshTicks.get(entityId).push(tick);
-          return frame(actors.get(entityId), player, tick, doctrine);
-        },
+    },
+    roster: {
+      listSquads(tick) {
+        return [{
+          id: 'cadence_fixture', doctrine: 'patrol', faction: 'fixture', tick,
+          members: hulls.map((entity) => ({
+            id: entity.id,
+            capabilities: ['drive', 'sensor', 'weapon', 'ranged'],
+            combatDoctrineId: doctrine ? 'interceptor_flyby' : null,
+            team: entity.team,
+            alive: true,
+            pos: entity.pos,
+            passive: false,
+            playerId: player.id,
+            playerTeam: player.team,
+            authorityOrigin: player.pos,
+            authorityRadius: 5000,
+          })),
+        }];
       },
-      roster: {
-        listSquads(tick) {
-          return [{
-            id: 'cadence_fixture', doctrine: 'patrol', faction: 'fixture', tick,
-            members: hulls.map((entity) => ({
-              id: entity.id,
-              capabilities: ['drive', 'sensor', 'weapon', 'ranged'],
-              combatDoctrineId: doctrine ? 'interceptor_flyby' : null,
-              team: entity.team,
-              alive: true,
-              pos: entity.pos,
-              passive: false,
-              playerId: player.id,
-              playerTeam: player.team,
-              authorityOrigin: player.pos,
-              authorityRadius: 5000,
-            })),
-          }];
-        },
-      },
-      maneuver: { request() { return true; } },
-      actionPortFactory: () => idleActionPort(),
-    });
-    const state = {
-      tick: 0,
-      playerId: player.id,
-      player: { heat: 0 },
-      world: { currentSectorId: 'sector_ceres_belt' },
-      entities: actors,
-      entityList: [player, ...hulls],
-      combat: { trace: { events: [] } },
-    };
-    tactical.init({ state, bus: null, helpers: {} });
-    for (let tick = 0; tick < ticks; tick++) {
-      state.tick = tick;
-      tactical.update(1 / 60, state);
-    }
-    return refreshTicks;
-  } finally {
-    setSimCoreFlags({});
+    },
+    maneuver: { request() { return true; } },
+    actionPortFactory: () => idleActionPort(),
+  });
+  const state = {
+    tick: 0,
+    playerId: player.id,
+    player: { heat: 0 },
+    world: { currentSectorId: 'sector_ceres_belt' },
+    entities: actors,
+    entityList: [player, ...hulls],
+    combat: { trace: { events: [] } },
+  };
+  tactical.init({ state, bus: null, helpers: {} });
+  for (let tick = 0; tick < ticks; tick++) {
+    state.tick = tick;
+    tactical.update(1 / 60, state);
   }
+  return refreshTicks;
 }
 
 function longestGap(ticks, end) {
@@ -89,7 +83,7 @@ function longestGap(ticks, end) {
 test('every doctrine hull refreshes its perception on each 20 Hz think', () => {
   // Every hull's own stagger slot is exact under the one phased schedule: no hull may wait
   // longer than the think interval for a fresh picture.
-  const refreshed = run({ flags: { aiRefreshCadence: true }, doctrine: true });
+  const refreshed = run({ doctrine: true });
   for (const [id, ticks] of refreshed) {
     assert.ok(ticks.length >= 9, `hull ${id} refreshed ${ticks.length} times in 30 ticks`);
     assert.ok(longestGap(ticks, 29) <= 3, `hull ${id} went ${longestGap(ticks, 29)} ticks without a fresh picture`);
@@ -97,7 +91,7 @@ test('every doctrine hull refreshes its perception on each 20 Hz think', () => {
 });
 
 test('the member batch still reaches every non-doctrine hull within a few thinks', () => {
-  const refreshed = run({ flags: { aiRefreshCadence: true }, doctrine: false, ticks: 60 });
+  const refreshed = run({ doctrine: false, ticks: 60 });
   for (const [id, ticks] of refreshed) {
     assert.ok(ticks.length >= 10, `hull ${id} refreshed only ${ticks.length} times in 60 ticks`);
     assert.ok(longestGap(ticks, 59) <= 6, `hull ${id} went ${longestGap(ticks, 59)} ticks without a fresh picture`);

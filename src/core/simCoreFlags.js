@@ -80,33 +80,12 @@ const DEFAULTS = Object.freeze({
    */
   physicsLeanStep: true,
   /**
-   * Every tactical hull refreshes what it sees on its own beat (AI lane, 2026-11-23). The stack
-   * thinks every third tick (20 Hz), and its per-hull refresh stagger (id % 3, and the 3-per-window
-   * member batch) assumed it ran every tick, so the two cadences aliased: only hulls whose id bucket
-   * matched the decision phase ever refreshed, and the rest flew on a contact picture up to 16 s
-   * old. DEFAULT ON: a hull is due when its bucket tick fell anywhere in the ticks since the last
-   * think. Off restores the aliased schedule for matched A/B runs.
-   */
-  aiRefreshCadence: true,
-  /**
-   * Cheaper tactical sensor frames, same contents (AI lane, 2026-11-23): the recent-event index
-   * stops walking the 4096-event combat trace at the first event older than its 90-tick window
-   * once the trace's tick order is proven. DEFAULT ON. Result-identical; off restores the full walk.
-   */
-  aiSensorCaches: true,
-  /**
    * The force-field pass writes each body's impulse through one lean continuous-delivery call
    * (fields lane, 2026-11-23): same admission, player budget and queued command record as the
    * generic membrane, without its three evidence copies and result objects per body per step.
    * DEFAULT ON. Result-identical; off restores the generic delivery for matched A/B runs.
    */
   fieldLeanDelivery: true,
-  /**
-   * Tactical perception keys each remembered contact by one cached string per (kind, id) instead
-   * of building two strings per contact per think (AI lane, 2026-11-23). DEFAULT ON. Same keys,
-   * so result-identical; off restores the per-contact string build for matched A/B runs.
-   */
-  aiContactKeyCache: true,
   /**
    * Live entities stay fast V8 objects through a fight (sim performance, 2026-11-23). Two things
    * were putting the bodies the physics reads into dictionary mode, where every property read is a
@@ -143,15 +122,6 @@ const DEFAULTS = Object.freeze({
    */
   setPieceClassifyRetain: true,
   /**
-   * Contact bases persist across ticks for combatants too (AI lane, 2026-11-30): the per-entity
-   * contact base was rebuilt every tick for any entity with a combat runtime (ships, damaged
-   * rocks), because the runtime's derived fields can change. Those fields are now compared by
-   * reference — capabilities and physicsResponse are replaced wholesale on recompute, tumble
-   * status and tether membership are one read each — so a stable hull keeps its base and only
-   * pos/vel refresh. DEFAULT ON. Off restores the per-tick rebuild for a matched A/B.
-   */
-  aiContactBasePersistent: true,
-  /**
    * Projectile-sweep hull padding is maintained incrementally (physics lane, 2026-11-30): the
    * pad is a max over the collider roster, so membership churn (a spawn or death every few
    * ticks in a busy round) only admits the new object; a proxy/body-revision bump on an
@@ -159,16 +129,6 @@ const DEFAULTS = Object.freeze({
    * Off restores the full roster read on every membership move for a matched A/B.
    */
   projectilePadIncremental: true,
-  /**
-   * Hazard contacts stop at the hull's avoidance horizon (SIM-WASTE-1, 2026-11-30): most
-   * sensor contacts in a fight are inert walls, rocks, pods and wrecks that a maneuver cannot
-   * reach before it re-plans, and each one built a full contact record for every AI hull every
-   * batch. A hazard now stays a contact inside `speed * 1.5 s + hull radius + 360 WU` (the
-   * obstacle lookahead and the 1.1 s thrown-body reflex both sit inside that), plus the sensor
-   * range for ships, projectiles, objectives and tethers. DEFAULT ON. Off restores the full
-   * range for every kind for a matched A/B.
-   */
-  sensorHazardHorizon: true,
   /**
    * Combat trace events are recorded as canonical objects but not JSON-encoded and hashed on
    * append (SIM-WASTE-1, 2026-11-30). Gameplay reads the event ring; the cumulative digest is a

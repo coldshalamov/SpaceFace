@@ -1,5 +1,4 @@
 import { TraceLayer, distance2, normalizeSensorFrame, saturate, stableId } from './contracts.js';
-import { simCoreFlag } from '../core/simCoreFlags.js';
 
 export const POOLED_SENSOR_CONTACT = Symbol('pooled sensor contact');
 
@@ -84,9 +83,8 @@ export class PerceptionMemory {
     const seen = this.seenScratch;
     if (!useTick) seen.clear();
     let seenCount = 0;
-    const keyCache = simCoreFlag('aiContactKeyCache');
     for (const contact of normalized.contacts) {
-      const key = contactKey(contact, keyCache);
+      const key = contactKey(contact);
       if (!useTick) seen.add(key);
       let record = memory.contacts.get(key);
       if (!record) {
@@ -323,11 +321,11 @@ const contactKeysByKind = new Map();
 const contactKeysDenseByKind = new Map();
 let contactKeyCount = 0;
 
-function contactKey(contact, cached = false) {
+function contactKey(contact) {
   const kind = contact.kind;
   const id = contact.id;
   const idType = typeof id;
-  if (!cached || (idType !== 'number' && idType !== 'string') || typeof kind !== 'string') {
+  if ((idType !== 'number' && idType !== 'string') || typeof kind !== 'string') {
     return `${kind}|${stableId(id)}`;
   }
   if (idType === 'number' && id >= 0 && id < CONTACT_KEY_DENSE_LIMIT && (id | 0) === id) {
