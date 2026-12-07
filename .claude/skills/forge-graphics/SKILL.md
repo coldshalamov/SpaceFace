@@ -94,4 +94,4 @@ node --test test/hull-integrity.test.mjs test/j07-hud-contract.test.mjs
 
 ## Running agents in parallel
 
-Use the templates in `tools/blender/forge/briefs/`. Each parallel agent writes its own `ships/<id>.py`. One session runs `publish.mjs` and commits, because publish rewrites shared generated files (the release, `pilots.json`, every render package and the census) and two publishes at once would clash. It commits in pathspec packets and pushes after every packet so no work is stranded on the VM.
+Use the templates in `tools/blender/forge/briefs/`. Each parallel agent writes its own `ships/<id>.py`. The kit (`forge.py`), the exporter (`forge_export.py`) and `fleet.json` are shared by every body: a kit edit changes every body that builds over it on its next rebuild and needs the whole-fleet review in `GRAPHICS_PROGRAM.md` §2.4. One session runs `publish.mjs` and commits, because publish rewrites shared generated files (the `parts_manifest.json` rows, the release, `pilots.json`, every render package and the census) and two publishes at once would clash. It commits in pathspec packets and pushes after every packet so no work is stranded on the VM.

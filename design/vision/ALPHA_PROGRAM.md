@@ -164,5 +164,5 @@ work until a live capture distinguishes product failure from harness failure.
   folders".
 - Do not edit `test/*.expected.json` to obtain a pass.
 - Every new file receives `git add -N` immediately so it remains visible without staging contents.
-- Commit logical chunks on `master` by exact path; never commit locks, temporary exports, caches,
-  terminals, build directories, or iteration-frame floods.
+- Commits follow the root `AGENTS.md` "Shared checkout" rules (exact paths only). Locks, temporary
+  exports, caches, terminals, build directories and iteration-frame floods are never committed.

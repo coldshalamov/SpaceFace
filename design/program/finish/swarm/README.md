@@ -14,7 +14,7 @@ guardrail instead: *no new per-frame cost without a matched before/after on the 
 | File | What it is |
 |---|---|
 | this README | the vision, the diagnosis, the taste bar, owner rulings this supersedes |
-| [`AUDIT.md`](./AUDIT.md) | the configuration audit: every setting I would have set differently, with file, current value, why it was set, proposed value, risk, and how to measure |
+| `AUDIT.md` (retired; git history) | the configuration audit that `PLANS.md` cites by row (P, C, U, V, E): every setting I would have set differently, with file, current value, why it was set, proposed value, risk, and how to measure. The live Swarm owners and values are in [`docs/systems/swarm.md`](../../../../docs/systems/swarm.md) |
 | [`PLANS.md`](./PLANS.md) | the agent plans, in order, each with allowed paths, tests, look checks, and "how you will get this wrong" |
 
 Read all of this README before taking any plan. The taste bar (§4) is the acceptance standard.

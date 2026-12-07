@@ -53,8 +53,9 @@ goal and invent the fictional explanation afterward.
    manifests/runtime maps, and the current asset source. A path-local `authoring.__lock/`,
    `assets/ships/release.__lock/` or `assets/ships/release.__building/` means a build is running or
    crashed mid-run, not that someone owns the path: the release build refuses to start while the pid
-   in `release.__lock/owner.json` runs, and `docs/COMMON_BUGS.md`, "Release build folders", says how
-   to clear a stale one.
+   in `release.__lock/owner.json` runs. Never remove one while its build process is running.
+   `docs/COMMON_BUGS.md`, "Release build folders", says how to clear a stale release folder;
+   `tools/AGENTS.md` says the same for a Helios hub builder's `authoring.__lock`.
 2. Record source, candidate, and live-release paths and hashes before editing.
 3. Freeze the gameplay identity, silhouette anchors, dimensions, sockets, collision, pivots, forward
    axis, and runtime role unless the brief explicitly authorizes a change.

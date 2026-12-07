@@ -14,8 +14,8 @@ approval gate.
 - `STYLE_BIBLE.md` — one page: one medium per depth band, the planet rule (including the one-sun
   rule and the nebula value/saturation ceiling), the Forge prop rule, scale modules (including the
   pebble/boulder/monolith rock ladder), colour/light, never list, asset acceptance.
-- `CENSUS.md` — every class that breaks the bible (B1–B7), every class that complies (K1–K7),
-  scale census, manifest counts, and the 2026-11-06 plate-face value finding.
+- `CENSUS.md` (retired; git history) — every class that breaks the bible (B1–B7), every class
+  that complies (K1–K7), scale census, manifest counts, and the 2026-11-06 plate-face value finding.
 - **Production proof:** `src/render/arenaFinish.js` (new) — a chamfered unit box (60 tris, exact
   1×1×1 datum) and the shared three-value prop palette + hazard band / work lamp / panel helpers.
   Applied to `src/render/lawArenaDressing.js` (four law rooms + Mill/Hive boss dressing),

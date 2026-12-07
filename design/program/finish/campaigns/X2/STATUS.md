@@ -12,7 +12,8 @@ approval gate.
 
 - The Forge route: `tools/blender/forge/FORGE.md`, `publish.mjs`, `fleet-look.mjs`, `flight-look.mjs`.
 - The X1 finish module (`src/render/arenaFinish.js`) as the prop value/material bar.
-- The census in [`../X1/CENSUS.md`](../X1/CENSUS.md) with the B1–B7 break list and K1–K7 keep list.
+- The X1 census with the B1–B7 break list and K1–K7 keep list (the retired `X1/CENSUS.md`, in git
+  history).
 - The acceptance loop: gameplay-camera capture + turntable + independent image review against
   `STYLE_BIBLE.md` + runtime manifest row + no frame-time regression (E10).
 
