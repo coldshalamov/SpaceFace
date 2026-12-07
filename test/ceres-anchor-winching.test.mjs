@@ -252,6 +252,13 @@ function promptDeckDocument(width, height) {
       replaceChildren(...children) { for (const child of [...this.children]) detach(child); this.append(...children); },
       remove() { detach(this); },
       contains(target) { return target === this || this.children.some((child) => child.contains(target)); },
+      // Class selectors only (Prompt Deck's open-card mirror asks for '.sf-prompt').
+      querySelector(selector) {
+        const cls = selector.startsWith('.') ? selector.slice(1) : null;
+        if (!cls) throw new Error(`fixture querySelector supports class selectors only: ${selector}`);
+        for (const child of this.children) { if (child.classList.contains(cls)) return child; const hit = child.querySelector(selector); if (hit) return hit; }
+        return null;
+      },
       setAttribute(name, value) { this.attrs[name] = String(value); },
       getAttribute(name) { return this.attrs[name] ?? null; },
       removeAttribute(name) { delete this.attrs[name]; },
