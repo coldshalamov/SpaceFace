@@ -1,3 +1,5 @@
+import { Frustum, Matrix4 } from 'three';
+
 // Draw census: how many draws a frame submits, by pass, by category and by quality preset
 // (uf.unified-frame step R2-2). It sets the brief's k, the factor by which batching can cut
 // submission: k = draws / distinct (geometry, material) keys, per category.
@@ -15,6 +17,9 @@
 export const DRAW_CATEGORIES = Object.freeze([
   'hull', 'rock', 'projectile', 'pickup', 'wreck', 'station', 'vfx', 'backdrop', 'other',
 ]);
+
+const _frustum = new Frustum();
+const _projScreen = new Matrix4();
 
 const CATEGORY_RULES = [
   ['projectile', /(bolt|projectile|missile|torpedo|shell|slug|beam)/i],
@@ -69,28 +74,46 @@ function emptyPreset() {
 
 function visibleMaterialCount(object) {
   const material = object.material;
-  if (!Array.isArray(material)) return 1;
+  if (!Array.isArray(material)) return material.visible === false ? 0 : 1;
   const groups = object.geometry && object.geometry.groups;
   if (groups && groups.length) {
     let n = 0;
     for (let i = 0; i < groups.length; i++) {
       const g = groups[i];
-      const m = material[g.materialIndex];
-      if (g.count > 0 && !(m && m.visible === false)) n++;
+      const m = g && material[g.materialIndex];
+      if (g && g.count > 0 && m && m.visible !== false) n++;
     }
-    return n || 1;
+    return n;
   }
-  return Math.max(1, material.length);
+  let n = 0;
+  for (let i = 0; i < material.length; i++) {
+    const m = material[i];
+    if (m && m.visible !== false) n++;
+  }
+  return n;
 }
 
-function materialKey(object) {
-  const material = object.material;
-  if (Array.isArray(material)) {
-    let key = '';
-    for (let i = 0; i < material.length; i++) key += (material[i] ? material[i].uuid : '-') + ',';
-    return key;
+function resourceId(resource) {
+  if (!resource) return 'none';
+  if (typeof resource.id === 'number') return resource.id;
+  return resource.uuid != null ? resource.uuid : 'none';
+}
+
+function drawKey(geometry, material) {
+  if (!Array.isArray(material)) {
+    const gId = geometry ? (typeof geometry.id === 'number' ? geometry.id : null) : -1;
+    const mId = typeof material.id === 'number' ? material.id : null;
+    if (gId !== null && mId !== null && gId >= -1 && gId < 0x3ffffff && mId >= 0 && mId < 0x3ffffff) {
+      return (gId + 1) * 0x4000000 + (mId + 1);
+    }
+    return `${resourceId(geometry)}|${resourceId(material)}`;
   }
-  return material ? material.uuid : 'none';
+  let key = `${resourceId(geometry)}|`;
+  for (let i = 0; i < material.length; i++) {
+    const m = material[i];
+    key += (m ? resourceId(m) : '-') + ',';
+  }
+  return key;
 }
 
 /**
@@ -169,22 +192,39 @@ export function createDrawCensus(options = {}) {
     },
 
     /** Walk the visible scene once and tally draws, distinct keys, instancing and casters. */
-    sampleScene(scene) {
+    sampleScene(scene, camera) {
       if (!scene || typeof scene.traverseVisible !== 'function') return;
       const row = activeRow();
       row.sampledFrames++;
+      let frustum = null;
+      if (camera && camera.projectionMatrix && camera.matrixWorldInverse) {
+        if (typeof camera.updateMatrixWorld === 'function') camera.updateMatrixWorld();
+        _projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        _frustum.setFromProjectionMatrix(_projScreen);
+        frustum = _frustum;
+      }
+      const camLayers = camera && camera.layers && typeof camera.layers.test === 'function' ? camera.layers : null;
       const seen = new Map();
       scene.traverseVisible((object) => {
         if (!(object.isMesh || object.isPoints || object.isLine || object.isSprite) || !object.material) return;
+        if (object.isInstancedMesh === true && !(object.count > 0)) return;
+        if (camLayers && object.layers && !camLayers.test(object.layers)) return;
         const geometry = object.geometry;
         if (geometry && geometry.drawRange && geometry.drawRange.count === 0) return;
+        const draws = visibleMaterialCount(object);
+        if (draws === 0) return;
+        if (frustum && object.frustumCulled !== false && object.matrixWorld) {
+          if (object.isSprite) {
+            if (!frustum.intersectsSprite(object)) return;
+          } else if (object.boundingSphere !== undefined || (geometry && geometry.boundingSphere !== undefined)) {
+            if (!frustum.intersectsObject(object)) return;
+          }
+        }
         const category = classifyDrawable(object);
         let cat = seen.get(category);
         if (!cat) { cat = emptyCategory(); seen.set(category, cat); }
-        if (object.isInstancedMesh === true && !(object.count > 0)) return;
-        const draws = visibleMaterialCount(object);
         cat.draws += draws;
-        cat.keys.add((geometry ? geometry.uuid : 'none') + '|' + materialKey(object));
+        cat.keys.add(drawKey(geometry, object.material));
         if (object.isInstancedMesh === true) cat.instanced += draws;
         if (object.castShadow === true) cat.casters += draws;
       });

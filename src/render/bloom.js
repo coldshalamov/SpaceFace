@@ -3769,7 +3769,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     drawCensus.lapStart(renderer);
     timePassGroup('bloomScene', renderScenePass, scene, camera, tier1);
     drawCensus.lap(renderer, 'scene');
-    if (censusWalk) drawCensus.sampleScene(scene);
+    if (censusWalk) drawCensus.sampleScene(scene, camera);
 
     // from here we only draw the full-screen quad; disable autoClear so blits don't wipe each other
     renderer.autoClear = false;

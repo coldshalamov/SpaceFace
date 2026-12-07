@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { BoxGeometry, InstancedMesh, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Sprite, SpriteMaterial } from 'three';
 import { createDrawCensus, classifyDrawable, isDrawCensusQueryArmed } from '../src/render/frameStats.js';
 
 function fakeRenderer(autoReset = false) {
@@ -102,4 +103,155 @@ test('isDrawCensusQueryArmed reads the drawcensus query flag', () => {
   assert.equal(isDrawCensusQueryArmed('?drawcensus=0'), false);
   assert.equal(isDrawCensusQueryArmed('?drawcensus=false'), false);
   assert.equal(isDrawCensusQueryArmed('?foo=bar&drawcensus'), true);
+});
+function realCam() {
+  const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+  camera.position.set(0, 0, 0);
+  camera.lookAt(0, 0, -1);
+  camera.updateMatrixWorld(true);
+  return camera;
+}
+
+function walkOnce(scene, camera) {
+  const census = createDrawCensus({ sampleEvery: 1, armed: true, getPreset: () => 'high' });
+  census.beginFrame();
+  census.sampleScene(scene, camera);
+  census.endFrame();
+  return census.snapshot().high;
+}
+
+function realMesh(name, x, y, z, extra = {}) {
+  const m = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
+  m.name = name;
+  m.position.set(x, y, z);
+  return Object.assign(m, extra);
+}
+
+test('the scene walk culls meshes and sprites outside the camera frustum', () => {
+  const scene = new Scene();
+  const front = realMesh('asteroid front', 0, 0, -5);
+  const behind = realMesh('ship behind', 0, 0, 5);
+  const behindNoCull = realMesh('station nocull', 0, 0, 5);
+  behindNoCull.frustumCulled = false;
+  const spriteFront = new Sprite(new SpriteMaterial());
+  spriteFront.name = 'vfx spark';
+  spriteFront.position.set(0, 0, -5);
+  const spriteBehind = new Sprite(new SpriteMaterial());
+  spriteBehind.name = 'pickup chip';
+  spriteBehind.position.set(0, 0, 5);
+  scene.add(front, behind, behindNoCull, spriteFront, spriteBehind);
+  scene.updateMatrixWorld(true);
+  const snap = walkOnce(scene, realCam());
+  assert.equal(snap.categories.rock.draws, 1, 'mesh in front is counted');
+  assert.equal(snap.categories.station.draws, 1, 'frustumCulled = false behind the camera is counted');
+  assert.equal(snap.categories.vfx.draws, 1, 'sprite in front is counted');
+  assert.equal(snap.categories.hull, undefined, 'mesh behind the camera is skipped');
+  assert.equal(snap.categories.pickup, undefined, 'sprite behind the camera is skipped');
+  assert.equal(snap.sceneDraws, 3);
+});
+
+test('the scene walk respects camera layers', () => {
+  const scene = new Scene();
+  const onLayer2 = realMesh('asteroid layered', 0, 0, -5);
+  onLayer2.layers.set(2);
+  scene.add(onLayer2);
+  scene.updateMatrixWorld(true);
+  const camera = realCam();
+  assert.equal(walkOnce(scene, camera).sceneDraws, 0, 'layer 2 mesh is skipped for a layer-0 camera');
+  camera.layers.enable(2);
+  assert.equal(walkOnce(scene, camera).sceneDraws, 1, 'counted once the camera enables layer 2');
+});
+
+test('invisible materials and zero-count instanced meshes make no draws', () => {
+  const objects = [];
+  const hiddenSingle = mesh('asteroid hidden single', 'g1', 'm1');
+  hiddenSingle.material = { uuid: 'm1', visible: false };
+  objects.push(hiddenSingle);
+
+  const hiddenArray = mesh('asteroid hidden array', 'g2', 'mx');
+  hiddenArray.material = [{ uuid: 'm2', visible: false }, { uuid: 'm3', visible: false }];
+  hiddenArray.geometry = { uuid: 'g2', groups: [], drawRange: { count: Infinity } };
+  objects.push(hiddenArray);
+
+  const halfVisible = mesh('asteroid half visible', 'g3', 'mx');
+  halfVisible.material = [{ uuid: 'm4' }, { uuid: 'm5', visible: false }];
+  halfVisible.geometry = {
+    uuid: 'g3', drawRange: { count: Infinity },
+    groups: [
+      { start: 0, count: 6, materialIndex: 0 },
+      { start: 6, count: 6, materialIndex: 1 },
+    ],
+  };
+  objects.push(halfVisible);
+
+  const emptyInstanced = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial(), 4);
+  emptyInstanced.name = 'rock empty instanced';
+  emptyInstanced.count = 0;
+  const liveInstanced = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial(), 4);
+  liveInstanced.name = 'wreck live instanced';
+  liveInstanced.count = 2;
+
+  const scene = new Scene();
+  scene.add(emptyInstanced, liveInstanced);
+  scene.updateMatrixWorld(true);
+  const fakeScene = { traverseVisible(fn) { objects.forEach(fn); scene.traverseVisible(fn); } };
+  const snap = walkOnce(fakeScene);
+  assert.equal(snap.categories.rock.draws, 1, 'only the half-visible mesh draws; invisible materials and the empty instanced mesh add nothing');
+  assert.equal(snap.categories.wreck.draws, 1, 'live instanced mesh counts once per visible material');
+  assert.equal(snap.categories.wreck.instanced, 1);
+  assert.equal(snap.categories.other, undefined, 'the all-invisible array creates no category at all');
+});
+
+test('half-visible material arrays count only their visible groups', () => {
+  const halfVisible = mesh('asteroid half visible', 'g3', 'mx');
+  halfVisible.material = [{ uuid: 'm4' }, { uuid: 'm5', visible: false }];
+  halfVisible.geometry = {
+    uuid: 'g3', drawRange: { count: Infinity },
+    groups: [
+      { start: 0, count: 6, materialIndex: 0 },
+      { start: 6, count: 6, materialIndex: 1 },
+    ],
+  };
+  const scene = { traverseVisible(fn) { [halfVisible].forEach(fn); } };
+  const snap = walkOnce(scene);
+  assert.equal(snap.categories.rock.draws, 1, 'one visible group of two is one draw');
+});
+
+function keyFake(name, geoId, geoUuid, matId, matUuid) {
+  return {
+    isMesh: true, name,
+    geometry: { id: geoId, uuid: geoUuid, groups: [], drawRange: { count: Infinity } },
+    material: { id: matId, uuid: matUuid },
+    parent: null, userData: {}, castShadow: false,
+  };
+}
+
+test('draw keys prefer numeric geometry/material ids over uuids', () => {
+  const sameIds = [
+    keyFake('asteroid a', 7, 'geoUuidA', 3, 'matUuidA'),
+    keyFake('asteroid b', 7, 'geoUuidB', 3, 'matUuidB'),
+  ];
+  let scene = { traverseVisible(fn) { sameIds.forEach(fn); } };
+  let snap = walkOnce(scene);
+  assert.equal(snap.categories.rock.distinctKeys, 1, 'same numeric ids key together even with different uuids');
+  assert.equal(snap.categories.rock.k, 2);
+
+  const differentIds = [
+    keyFake('asteroid a', 7, 'geoUuidSame', 3, 'matUuidSame'),
+    keyFake('asteroid b', 8, 'geoUuidSame', 3, 'matUuidSame'),
+  ];
+  scene = { traverseVisible(fn) { differentIds.forEach(fn); } };
+  snap = walkOnce(scene);
+  assert.equal(snap.categories.rock.distinctKeys, 2, 'different numeric ids key apart even with the same uuid');
+  assert.equal(snap.categories.rock.k, 1);
+
+  const uuidOnly = [
+    mesh('asteroid a', 'g1', 'm1'),
+    mesh('asteroid b', 'g1', 'm1'),
+    mesh('asteroid c', 'g2', 'm1'),
+  ];
+  scene = { traverseVisible(fn) { uuidOnly.forEach(fn); } };
+  snap = walkOnce(scene);
+  assert.equal(snap.categories.rock.distinctKeys, 2, 'fakes without numeric ids fall back to uuid keying');
+  assert.equal(snap.categories.rock.k, 1.5);
 });
