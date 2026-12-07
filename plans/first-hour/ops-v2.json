@@ -11829,6 +11829,52 @@
      "intentAppend": "\n\nLEAD 23:45: part A building (Sonnet builder) from briefs/ui-screens.kit-components-a.md: kit.card and kit.pill with the Swarm Rearm as first caller. Row/Badge/Toggle/Slider/Select, the dom.js variant fold and the .k-hang rename stay open here; armory/Refit/Pilot-Tree cards go to ds-swarm-shop; station surfaces wait for the station builder."
     },
     "reason": "building claude"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.del-dead-maps",
+    "fields": {
+     "status": "landed",
+     "landedIn": "5d02ff0b937",
+     "intentAppend": "\n\nLEAD 23:05: landed on neon2 (17 commits, last 5d02ff0b937): starmap.js, localmap.js and dangerGradient.js deleted, 345 dead lines out of galaxyMap.js, the I53 ratchet test-map-legacy-ids-gone; the gate alert and Help now say Chart; destroyed site wrecks are filtered from aftermathWrecks so a reload no longer resurrects them."
+    },
+    "reason": "landed neon2"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.cut-travel-tape",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 23:05: building on neon2 (packet FH1-HUD-DEAD step 1)."
+    },
+    "reason": "building neon2"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.cut-hud-dead-paths",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 23:05: building on neon2 (packet FH1-HUD-DEAD step 2)."
+    },
+    "reason": "building neon2"
+   },
+   {
+    "op": "edit",
+    "id": "meta.del-dead-misc-01",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 23:05: building on deepseek (packet FH1-DEL-DEAD-MISC)."
+    },
+    "reason": "building deepseek"
+   },
+   {
+    "op": "edit",
+    "id": "engine.flags-sim-core-ai",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 23:05: building on deepseek (packet FH1-FLAGS-AI)."
+    },
+    "reason": "building deepseek"
    }
   ]
  }
