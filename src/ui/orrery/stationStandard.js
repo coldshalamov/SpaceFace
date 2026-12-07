@@ -1876,17 +1876,17 @@ ${PA} .sx-ct__rows .sx-ct-row .sx-ct-row__title > .sx-ct-row__type {
   font-size:12px !important; letter-spacing:.08em !important; opacity:.7 !important;
 }
 ${PA} .sx-ct__rows .sx-ct-row .sx-ct-row__title { white-space:normal !important; }
-/* The route card's caption is one line in the label voice: "1 JUMP · TO TETHYS JUNCTION". Its
-   number was a 24-26px display numeral that hung off the card's left edge like a stray "1". */
-${PA} :is(.sx-dossier .orr-route__caption, .sx-ct-tether__caption) {
+/* The route card's caption is one line in the label voice under the chart: "1 JUMP · TO TETHYS JUNCTION".
+   Its number was a 24-26px display numeral that hung off the card's left edge like a stray "1". */
+${PA} .sx-dossier .orr-route__caption {
   font-family:${UI} !important; font-stretch:100% !important; font-size:12px !important; font-weight:700 !important;
   letter-spacing:.08em !important; gap:6px !important; color:rgb(${BONE} / .72) !important;
 }
-${PA} :is(.sx-dossier .orr-route__caption, .sx-ct-tether__caption) > .orr-route__jumps {
+${PA} .sx-dossier .orr-route__caption > .orr-route__jumps {
   font-family:${UI} !important; font-stretch:100% !important; font-size:12px !important; font-weight:700 !important;
   letter-spacing:0 !important; line-height:inherit !important; color:#f4f7f5 !important;
 }
-${PA} :is(.sx-dossier .orr-route__caption, .sx-ct-tether__caption) > .orr-route__via {
+${PA} .sx-dossier .orr-route__caption > .orr-route__via {
   font-family:${UI} !important; font-stretch:100% !important; font-size:12px !important; font-weight:700 !important; letter-spacing:.08em !important;
 }
 

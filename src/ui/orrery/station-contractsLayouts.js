@@ -66,6 +66,29 @@ ${TAB} .sx-dossier__foot { position: static !important; bottom: auto !important;
   ${DTAB} .sx-ct__hang { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 6px), transparent) !important;
     mask-image: linear-gradient(180deg, #000 calc(100% - 6px), transparent) !important; }
 }
+/* the payouts are one column: every job's price ("1,963 cr") stands right-aligned at the row's end, level with
+   the title's last line, in tabular figures, so the eye runs down the prices like a ledger. The older tab sheet
+   ran each price inline after its title, so the numbers zig-zagged with the title lengths. */
+${TAB} .sx-ct__rows .sx-ct-row:has(> .sx-ct-row__rew) { display:grid !important; grid-template-columns:minmax(0, 1fr) max-content !important;
+  column-gap:14px !important; align-items:end !important; align-items:last baseline !important; }
+${TAB} .sx-ct__rows .sx-ct-row > .sx-ct-row__title { grid-column:1 !important; grid-row:1 !important; display:block !important; min-width:0; }
+${TAB} .sx-ct__rows .sx-ct-row > .sx-ct-row__rew { grid-column:2 !important; grid-row:1 !important; display:block !important;
+  justify-self:end !important; text-align:right !important; margin:0 !important; white-space:nowrap !important; font-variant-numeric:tabular-nums !important; }
+/* a tall desktop stage: the open job takes the stage's whole height. The card reaches the stage's foot and the
+   route chart fills the card's right column, so no dead band sits under the job (the card stopped where the
+   chart's fixed height ended, ~140px above the foot at 1920x1080). The reading column keeps its rows packed at
+   the top; the free height goes to one last row the chart spans. */
+@media (min-width:1101px) and (min-height:801px) {
+  ${DTAB} .sx-ct__dossier > .sx-dossier { min-height:100% !important; grid-template-rows:repeat(17, auto) minmax(0, 1fr) !important; }
+  ${DTAB} .sx-dossier > .orr-ct-route { height:auto !important; min-height:clamp(380px, 52vh, 560px); align-self:stretch !important; }
+  /* the chart's route reading ("1 jump · to Tethys Junction") stands inside its glass, off the bottom edge */
+  ${DTAB} .sx-dossier > .orr-ct-route > .orr-route__caption { bottom:14px !important; }
+}
+/* a mid desktop (1101-1499 wide): the chart's column was a 300px sliver beside a reading column with 200px of
+   air at its right, so the full-height chart was a small dial in a tall empty glass. The two halves share it. */
+@media (min-width:1101px) and (max-width:1499px) and (min-height:801px) {
+  ${DTAB} .sx-ct__dossier > .sx-dossier { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) !important; }
+}
 /* the consequence scales' unpainted parts (the svg carries classes only, no colour literals):
    the risk band is the bone track under the lit stretch; the blade is bone, threat-red at the
    high stops — red stays threat only (ORRERY.md §3.3) */

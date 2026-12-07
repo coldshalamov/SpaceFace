@@ -1113,11 +1113,11 @@ export function createContractsScreen(ctx) {
   /** The ORRERY instruments on a rendered dossier: the route beam, the words that resolve, the
    *  rolling reward, the hold ring on Accept. Everything here is presentation over the markup the
    *  pure builder made; tests read that markup, not this. */
-  // The tether: choosing a mission draws one line across the whole screen — the ladder's arm, the terms'
-  // spine, the key, then this line from the key's edge across the glass into the orrery's origin, where
-  // the beam takes over to the destination. The route reading (jumps, destination) rides the line.
-  // The hold IS the route: one combined path (tether, then beam, key to station to berth) in one mpath
-  // carries the one ambient pulse, and the hold's progress lights a fill along that same path.
+  // The route light: the hold IS the route. The orrery's beam (this station to the berth) carries the tab's
+  // one ambient pulse, and the hold's progress lights a fill along that same beam while the key's own ring
+  // fills. No line leaves the Accept key: the old tether ran a wire from the key across the glass into the
+  // chart, which read as a leader line out of the button. The route reading (jumps, destination) is the
+  // chart's own caption.
   let tetherSeq = 0;
   function layTether(dossier, routeHost, g) {
     try {
@@ -1128,15 +1128,10 @@ export function createContractsScreen(ctx) {
         return node;
       };
       let tether = dossier.querySelector(':scope > .sx-ct-tether');
-      let cap = dossier.querySelector(':scope > .sx-ct-tether__caption');
       if (!tether) {
         tether = document.createElementNS(SVG_NS, 'svg');
         tether.setAttribute('class', 'sx-ct-tether');
         tether.setAttribute('aria-hidden', 'true');
-        for (const [name, cls] of [['path', 'sx-ct-tether__bloom'], ['path', 'sx-ct-tether__core']]) tether.appendChild(mk(name, cls));
-        const bead = mk('circle', 'sx-ct-tether__bead');
-        bead.setAttribute('r', '2.5');
-        tether.appendChild(bead);
         // the hold's light on the combined path: amber bloom under an amber core, pathLength 100 so the
         // hold fraction paints it, plus a head bead the clock seats with getPointAtLength each frame
         const holdBloom = mk('path', 'sx-ct-tether__holdbloom');
@@ -1163,9 +1158,8 @@ export function createContractsScreen(ctx) {
         headBloom.style.display = 'none';
         head.style.display = 'none';
         tether.append(headBloom, head);
-        // the pulse: one bead of ice on the ONE combined path — it rests at the key, runs key to
-        // station to berth, rests, and goes again. The only moving light on the tab, so the eye learns
-        // the key and the chart are one instrument. (The orrery's own beam pulse is off on this tab.)
+        // the pulse: one bead of ice on the beam — it rests at this station, runs to the berth, rests, and
+        // goes again. The only moving light on the tab. (The orrery's own beam pulse is off on this tab.)
         const reduce = document.documentElement && document.documentElement.classList.contains('sf-reduce-motion');
         if (!reduce) {
           const id = `sx-ct-route-core-${++tetherSeq}`;
@@ -1187,83 +1181,43 @@ export function createContractsScreen(ctx) {
         }
         dossier.appendChild(tether);
       }
-      if (!cap) {
-        cap = document.createElement('p');
-        cap.className = 'sx-ct-tether__caption';
-        cap.setAttribute('aria-hidden', 'true');
-        cap.innerHTML = '<span class="orr-route__jumps"></span><span class="orr-route__via"></span>';
-        dossier.appendChild(cap);
-      }
-      const key = dossier.querySelector('.sx-dossier__foot .orr-lampkey, .sx-dossier__foot button');
       const dr = dossier.getBoundingClientRect();
       const rr = routeHost.getBoundingClientRect();
-      const kr = key ? key.getBoundingClientRect() : null;
-      const hide = () => { tether.style.display = 'none'; cap.style.display = 'none'; };
-      if (!kr || !(dr.width > 0) || !(kr.width > 0)) { hide(); return; }
-      // at 1440p the station shell is zoomed: rects come back in zoomed px while the route orrery's origin and
-      // every style length are the element's own css px. The tether's viewBox is the dossier's rect, so path
-      // coordinates stay in rect px; the orrery's origin is scaled INTO rect px and style lengths OUT of it.
+      const hide = () => { tether.style.display = 'none'; };
+      if (!(dr.width > 0) || !(rr.width > 0)) { hide(); return; }
+      // at 1440p the station shell is zoomed: rects come back in zoomed px while the route orrery's points are
+      // the element's own css px. The light's viewBox is the dossier's rect, so the points are scaled INTO it.
       let z = dossier.offsetWidth > 0 ? dr.width / dossier.offsetWidth : 1;
       if (!Number.isFinite(z) || z <= 0) z = 1;
       let zr = routeHost.offsetWidth > 0 ? rr.width / routeHost.offsetWidth : z;
       if (!Number.isFinite(zr) || zr <= 0) zr = z;
-      // the bead stands 20 css px off the key's edge, never closer than 16 at any scale: the key's hold
-      // silhouette reaches 9 px past the field, and the r11 fusion put the hold ring on the bead
-      const kx = kr.right - dr.left + Math.max(16, 20) * z;
-      // snapped to the pixel grid so the 1px core reads as one row, not two half rows
-      const ky = Math.round(kr.top - dr.top + kr.height / 2) + 0.5;
-      const ox = rr.left - dr.left + g.origin.x * zr;
-      const oy = rr.top - dr.top + g.origin.y * zr;
-      if (!(ox > kx + 80 * z)) { hide(); return; }
+      const beam = Array.isArray(g.beam) ? g.beam : [];
+      // a job at this berth has no beam: there is no route to light, the key's ring alone carries the hold
+      if (beam.length < 2) { hide(); return; }
+      // the light's own box is the frame: its viewBox is its rect, so a point lands where the chart drew it
+      // (measured off the dossier's rect, the old line sat 16px below the key it left on a 1080 stage)
+      tether.style.display = '';
+      const tr = tether.getBoundingClientRect();
+      if (!(tr.width > 0) || !(tr.height > 0)) { hide(); return; }
       lastTetherG = g;
-      const dy = ky - oy;
-      const ex = ox - Math.abs(dy);
-      const d = ex > kx + 24 * z ? `M ${kx} ${ky} H ${ex.toFixed(1)} L ${ox.toFixed(1)} ${oy.toFixed(1)}` : `M ${kx} ${ky} L ${ox.toFixed(1)} ${oy.toFixed(1)}`;
-      // the combined path: the tether, then the beam's own points (the first is the origin again, so it
-      // is dropped) carried from the orrery's css px into this rect. One path, key to station to berth.
-      const beamTail = (Array.isArray(g.beam) ? g.beam : []).slice(1)
-        .map((p) => `L ${(rr.left - dr.left + p.x * zr).toFixed(1)} ${(rr.top - dr.top + p.y * zr).toFixed(1)}`)
-        .join(' ');
-      const combinedD = beamTail ? `${d} ${beamTail}` : d;
-      tether.setAttribute('viewBox', `0 0 ${Math.max(1, dr.width)} ${Math.max(1, dr.height)}`);
-      const core = tether.querySelector('.sx-ct-tether__core');
-      core.setAttribute('d', d);
-      tether.querySelector('.sx-ct-tether__bloom').setAttribute('d', d);
+      const at = (p) => `${(rr.left - tr.left + p.x * zr).toFixed(1)} ${(rr.top - tr.top + p.y * zr).toFixed(1)}`;
+      const routeD = `M ${at(beam[0])} ${beam.slice(1).map((p) => `L ${at(p)}`).join(' ')}`;
+      tether.setAttribute('viewBox', `0 0 ${tr.width.toFixed(1)} ${tr.height.toFixed(1)}`);
       const holdCore = tether.querySelector('.sx-ct-tether__hold');
       const holdBloom = tether.querySelector('.sx-ct-tether__holdbloom');
       const head = tether.querySelector('.sx-ct-tether__head');
       const headBloom = tether.querySelector('.sx-ct-tether__headbloom');
-      if (holdCore) {
-        holdCore.setAttribute('d', combinedD);
-        holdCore.setAttribute('pathLength', '100');
-        holdCore.setAttribute('stroke-dasharray', '100');
-        holdCore.setAttribute('stroke-dashoffset', '100');
+      for (const path of [holdCore, holdBloom]) {
+        if (!path) continue;
+        path.setAttribute('d', routeD);
+        path.setAttribute('pathLength', '100');
+        path.setAttribute('stroke-dasharray', '100');
+        path.setAttribute('stroke-dashoffset', '100');
       }
-      if (holdBloom) {
-        holdBloom.setAttribute('d', combinedD);
-        holdBloom.setAttribute('pathLength', '100');
-        holdBloom.setAttribute('stroke-dasharray', '100');
-        holdBloom.setAttribute('stroke-dashoffset', '100');
-      }
-      const bead = tether.querySelector('.sx-ct-tether__bead');
-      bead.setAttribute('cx', String(kx)); bead.setAttribute('cy', String(ky));
-      // where the tether ends on the combined run: the hold's midpoint lands exactly on THIS STATION —
-      // the first half of the press charges the tether, the second half the beam
-      let junction = 0.45;
       let runLen = 0;
-      try {
-        const tl = core.getTotalLength ? core.getTotalLength() : 0;
-        const al = holdCore && holdCore.getTotalLength ? holdCore.getTotalLength() : 0;
-        if (tl > 0 && al > 0) { junction = Math.max(0.05, Math.min(0.95, tl / al)); runLen = al; }
-      } catch (_) { /* a headless host has no lengths to measure */ }
-      const fracOf = (p) => {
-        const c = Math.max(0, Math.min(1, p));
-        if (c <= 0) return 0;
-        if (c >= 1) return 1;
-        return c <= 0.5 ? (c / 0.5) * junction : junction + ((c - 0.5) / 0.5) * (1 - junction);
-      };
+      try { runLen = holdCore && holdCore.getTotalLength ? holdCore.getTotalLength() : 0; } catch (_) { /* a headless host has no lengths to measure */ }
       paintHoldPath = (p) => {
-        const frac = fracOf(p);
+        const frac = Math.max(0, Math.min(1, p));
         const off = String(100 - frac * 100);
         if (holdCore) holdCore.setAttribute('stroke-dashoffset', off);
         if (holdBloom) holdBloom.setAttribute('stroke-dashoffset', off);
@@ -1277,55 +1231,20 @@ export function createContractsScreen(ctx) {
             headBloom.setAttribute('cx', pt.x.toFixed(1)); headBloom.setAttribute('cy', pt.y.toFixed(1));
           } catch (_) { head.style.display = 'none'; headBloom.style.display = 'none'; }
         }
-        return { p: Math.max(0, Math.min(1, p)), frac, junction };
+        return { p: frac, frac };
       };
-      // the deterministic hold still: dossier.__ctHoldPath.set(0.5) seats the head on THIS STATION
+      // the deterministic hold still: dossier.__ctHoldPath.set(0.5) seats the head halfway to the berth
       try { dossier.__ctHoldPath = { set: (p) => (paintHoldPath ? paintHoldPath(p) : null) }; } catch (_) { /* inert */ }
       if (hold && hold.frac > 0) paintHoldPath(hold.frac);
-      cap.querySelector('.orr-route__jumps').textContent = g.jumpsText || '';
-      cap.querySelector('.orr-route__via').textContent = g.viaText || '';
-      cap.style.left = `${Math.round(kx / z + 22)}px`;
-      // the reading hangs from the line (never up into the terms at a short height)
-      // at 720 the reading stands above the line (the column's foot fades below it); at full size it hangs under the line
-      cap.style.top = `${Math.round(ky / z + (window.innerHeight <= 800 ? -30 : 18))}px`;
-      // a reading that runs past the tab panel's visible glass folds back ABOVE the line: the
-      // dossier's own rect can be taller than the window the shell clips it to, so the clamp
-      // measures the nearest clipping ancestor, not `dr` (bench 1440x900: Tethys Junction)
-      const clip = (() => {
-        for (let n = cap.parentElement; n && n !== document.body; n = n.parentElement) {
-          const o = getComputedStyle(n).overflowY;
-          if (o === 'hidden' || o === 'auto' || o === 'scroll' || o === 'clip') return n;
-        }
-        return null;
-      })();
-      if (clip) {
-        const over = cap.getBoundingClientRect().bottom - clip.getBoundingClientRect().bottom + 6;
-        if (over > 0) {
-          const capH = cap.offsetHeight || 0;
-          cap.style.top = `${Math.max(8, Math.round(ky / z - capH - 10))}px`;
-        }
-      }
       tether.style.display = '';
-      cap.style.display = '';
-      // the ladder's foot closes on the tether's line: the YOURS block bottom-anchors six px above it, so the
-      // left column ends where the instrument's line begins (no push when it already reaches the foot)
+      // the ladder's ticks: YOURS sits where the column puts it, right under the board (it was pushed down to
+      // the old tether's line, which left a dead gap above it), and the tick series is phased from there
       try {
         const yours = document.querySelector('.sx-ct__yours');
         const firstJob = document.querySelector('.sx-job');
         const list = firstJob ? firstJob.parentElement : null;
         if (yours && list) {
           yours.style.removeProperty('margin-top');
-          const bottom = list.getBoundingClientRect().bottom;
-          // the line as drawn (its path's lowest row is the horizontal run), not the key box's arithmetic
-          const drawn = tether.querySelector('.sx-ct-tether__core').getBoundingClientRect();
-          const lineY = drawn.height > 0 ? drawn.bottom - 0.5 : dr.top + ky;
-          // ...but never past the column's own foot: a push the column cannot hold is taken back by flex
-          // from the tracked row (sliced through its name) and the board, leaving a dead gap above YOURS
-          const hangBox = yours.parentElement ? yours.parentElement.getBoundingClientRect() : null;
-          const reach = hangBox ? Math.min(lineY - 6, hangBox.bottom - 2) : lineY - 6;
-          const push = (reach - bottom) / z;
-          // the sheet's own margin is !important: the push must be too
-          if (push > 0) yours.style.setProperty('margin-top', `${Math.round(push)}px`, 'important');
           // the seam between the board and YOURS carries the rail, so the ladder stays one scale with a block gap
           const board = document.querySelector('.sx-ct__board');
           const seam = board ? Math.max(0, (yours.getBoundingClientRect().top - board.getBoundingClientRect().bottom) / z) : 0;
@@ -1360,20 +1279,19 @@ export function createContractsScreen(ctx) {
           }
         }
       } catch (_) { /* cosmetic */ }
-      // the dossier settles after the orrery's first layout (the scales land, the key seats): measure again on
-      // the next frames and redraw if anything moved; at most two extra passes per layout
+      // the dossier settles after the orrery's first layout (the scales land, the chart takes its height):
+      // measure again on the next frames and redraw if anything moved; at most two extra passes per layout
       if (!g.__settled && typeof requestAnimationFrame === 'function') {
         const again = (n) => requestUiFrame(() => {
-          const kr2 = key.getBoundingClientRect(); const dr2 = dossier.getBoundingClientRect();
-          const moved = Math.abs(kr2.top - kr.top) > 0.5 || Math.abs(kr2.right - kr.right) > 0.5 || Math.abs(dr2.top - dr.top) > 0.5 || Math.abs(dr2.left - dr.left) > 0.5 || Math.abs(dr2.width - dr.width) > 0.5;
+          const rr2 = routeHost.getBoundingClientRect(); const dr2 = dossier.getBoundingClientRect();
+          const moved = Math.abs(rr2.top - rr.top) > 0.5 || Math.abs(rr2.left - rr.left) > 0.5 || Math.abs(rr2.height - rr.height) > 0.5 || Math.abs(dr2.top - dr.top) > 0.5 || Math.abs(dr2.left - dr.left) > 0.5 || Math.abs(dr2.width - dr.width) > 0.5;
           if (moved) layTether(dossier, routeHost, { ...g, __settled: n >= 2 });
           else if (n < 2) again(n + 1);
         });
         again(1);
       }
-      // the tail: the reward counter and the resolving words keep nudging the key's edge for most of a
-      // second after the settle passes run, which once reseated the bead on the key's edge at 1920. One
-      // re-lay per dossier, after the arrival motion lands.
+      // the tail: the reward counter and the resolving words keep nudging the reading for most of a second
+      // after the settle passes run. One re-lay per dossier, after the arrival motion lands.
       if (!tetherTailArmed && typeof setTimeout === 'function') {
         tetherTailArmed = true;
         if (tetherTailTimer) clearTimeout(tetherTailTimer);
@@ -1413,10 +1331,10 @@ export function createContractsScreen(ctx) {
     routeHost.className = 'orr-ct-route';
     routeHost.setAttribute('aria-hidden', 'true');
     dossier.appendChild(routeHost);
-    // pulse:false: the tab's one ambient pulse rides the combined key-to-berth path in layTether,
-    // not a second loop on the beam
+    // pulse:false: the tab's one ambient pulse rides the hold's path on the beam in layTether, not a
+    // second loop. The chart prints its own route reading ("1 jump · to Tethys Junction") as its caption.
     routeInstrument = createRouteOrrery(routeHost, {
-      caption: 'tether', pulse: false, instant: !animate,
+      pulse: false, instant: !animate,
       onLayout: (g) => layTether(dossier, routeHost, g),
     });
     routeInstrument.set({
@@ -1424,7 +1342,6 @@ export function createContractsScreen(ctx) {
       originName: (ctx.station && ctx.station.name) || 'This station',
       dest: destSectorIdOf(m),
       destName: destName(m),
-      tether: true,
     });
     // the consequences as instruments: the risk on a banded track, the standing as a bipolar Arc
     // Gauge — the loss half dim like a ghost, the gain half lit. The sentence stays for the ear.
