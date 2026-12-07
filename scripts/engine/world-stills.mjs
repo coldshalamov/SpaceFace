@@ -83,7 +83,7 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
       const cap = await page.evaluate(() => window.__WS__.capture());
       if (process.env.WS_VERBOSE) console.log('diag', still.id, JSON.stringify(await page.evaluate(() => window.__WS__.diag())), createHash('sha1').update(Buffer.from(cap.png.split(',')[1], 'base64')).digest('hex').slice(0, 8));
       if (process.env.WS_SHOT) await page.screenshot({ path: join(WORK, `${still.id}.page.png`) });
-      out.push({ still, digest, pop, facts, settle, submittedFrame: cap.submittedFrame, draw: cap.draw, png: Buffer.from(cap.png.split(',')[1], 'base64'),
+      out.push({ still, digest, pop, facts, settle, submittedFrame: cap.submittedFrame, draw: cap.draw, fallbacks: cap.fallbacks ?? facts.fallbacks ?? 0, png: Buffer.from(cap.png.split(',')[1], 'base64'),
         ms: { boot: t1 - t0, sim: simMs, render: Date.now() - t2 } });
     }
   } finally { await browser.close(); }
@@ -219,7 +219,7 @@ async function main() {
     for (const r of results) {
       if (r.error) { console.log(`${r.still.id}: ERROR ${r.error}`); continue; }
       writeFileSync(join(WORK, `${r.still.id}.png`), r.png);
-      console.log(`${r.still.id}: pop ${r.pop.digest} n=${r.pop.n} settled=${r.settle.settled} frames=${r.settle.frames} draw: ${drawText(r.draw)} ms=${JSON.stringify(r.ms)}\n  ${join(WORK, `${r.still.id}.png`)}`);
+      console.log(`${r.still.id}: pop ${r.pop.digest} n=${r.pop.n} settled=${r.settle.settled} frames=${r.settle.frames} draw: ${drawText(r.draw)} fallbacks=${r.fallbacks} ms=${JSON.stringify(r.ms)}\n  ${join(WORK, `${r.still.id}.png`)}`);
     }
     return;
   }
@@ -232,7 +232,7 @@ async function main() {
       writeFileSync(file, r.png);
       index.stills[id] = { replay: r.still.replay, tick: r.still.tick, covers: r.still.covers, pop: r.pop, draw: r.draw,
         scene: { meshes: r.settle.scene.meshes, triangles: r.settle.scene.tris, authored: r.settle.scene.authored } };
-      console.log(`RECORDED ${id}  ${drawText(r.draw)}  pop ${r.pop.digest} (${r.pop.n} bodies)`);
+      console.log(`RECORDED ${id}  ${drawText(r.draw)}  fallbacks ${r.fallbacks}  pop ${r.pop.digest} (${r.pop.n} bodies)`);
       continue;
     }
     const rec = index.stills[id];
@@ -244,7 +244,7 @@ async function main() {
     const d = diffPngs(readFileSync(file), r.png);
     const pass = !simMoved && d.pct <= FAIL_PCT;
     if (!pass) { failures++; mkdirSync(join(WORK, 'diff'), { recursive: true }); if (d.diff) writeFileSync(join(WORK, 'diff', `${id}.diff.png`), d.diff); writeFileSync(join(WORK, 'diff', `${id}.actual.png`), r.png); }
-    console.log(`${pass ? 'PASS' : 'FAIL'} ${id}  ${d.pct.toFixed(3)}% px changed, max delta ${d.max}${notes.length ? `  [${notes.join('; ')}]` : ''}${pass ? '' : `  diff: .devshots/world-stills/diff/${id}.diff.png`}`);
+    console.log(`${pass ? 'PASS' : 'FAIL'} ${id}  ${d.pct.toFixed(3)}% px changed, max delta ${d.max}, fallbacks ${r.fallbacks}${notes.length ? `  [${notes.join('; ')}]` : ''}${pass ? '' : `  diff: .devshots/world-stills/diff/${id}.diff.png`}`);
   }
   if (command === 'record') writeFileSync(INDEX, JSON.stringify(index, null, 1) + '\n');
   console.log(`${command.toUpperCase()} ${results.length} stills, ${failures} failures, ${((Date.now() - t0) / 1000).toFixed(0)}s wall`);

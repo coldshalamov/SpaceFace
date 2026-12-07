@@ -36,12 +36,16 @@ import {FIELD_DEFS} from '../src/data/fields.js';
 import {FIELD_LIFECYCLES} from '../src/render/forceLanguage/effectLifecycle.js';
 import {SHIPS} from '../src/data/ships.js';
 import {loadModelTruthCensus} from '../src/data/modelTruth.js';
-import {deadenPackagedHulk,updateHulkEmber} from '../src/render/visualFactory.js';
+import {deadenPackagedHulkSteps,updateHulkEmber} from '../src/render/visualFactory.js';
 import {BOMB_DEFS} from '../src/data/bombs.js';
 import {lookupAsset} from '../src/render/assetIndex.js';
 import {createGameplayExplosion} from '/scripts/lib/vfxGameplayExplosion.mjs';
 import {createGameplayTools,GAMEPLAY_TOOL_SCENARIOS} from '/scripts/lib/vfxGameplayTools.mjs';
 import {createGameplayWeapons,GAMEPLAY_WEAPON_SCENARIOS} from '/scripts/lib/vfxGameplayWeapons.mjs';
+
+// The game deadens a hulk through the stepped generator so the clone work paces inside a
+// commit leg. This demo has no frame budget, so drain it in one call.
+function deadenPackagedHulk(group,options){const steps=deadenPackagedHulkSteps(group,options);let step=steps.next();while(!step.done)step=steps.next();return step.value;}
 
 const canvas=document.createElement('canvas');document.body.prepend(canvas);
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
   createVisualFactory,
-  deadenPackagedHulk,
+  deadenPackagedHulkSteps,
   fitPackagedGroup,
   hulkEmberIntensityAt,
   hulkExemplarSpecsForShips,
@@ -20,6 +20,15 @@ import {
 } from '../src/render/visualFactory.js';
 
 const factory = createVisualFactory();
+
+// The game deadens a hulk through the stepped generator so the clone work paces inside a
+// commit leg. These tests run it to completion and read its return value.
+function deadenPackagedHulk(group, options) {
+  const steps = deadenPackagedHulkSteps(group, options);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
 
 test('a lazy packaged wreck stays unpublished until its mounted exact-target touch succeeds', async () => {
   for (const outcome of [{ incomplete: true }, { contextLost: true }, { skipped: true }, { ok: true }, { stale: true }, { covered: true }]) {

@@ -3454,6 +3454,9 @@ window.BENCH = {
     return {
       broken: broken ? broken.innerText.replace(/\s+/g, ' ').trim().slice(0, 240) : '',
       overlay: window.__BENCH_OVERLAY || '',
+      // Present only when this screen loaded the visual factory: every build() throw that sank
+      // to the generic fallback is counted here so a broken builder cannot hide as a quiet scene.
+      visualFactoryFallbacks: globalThis.__SF_VISUAL_FALLBACK_COUNT__?.count ?? null,
       ...layoutAudit(),
     };
   },

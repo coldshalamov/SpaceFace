@@ -2,18 +2,24 @@
 // its hull shares (settleColdHulk), whether the hulk was deadened on its own or acquired from the
 // ready-body cache, and its rigid opaque leaves join the cross-owner instance pool
 // (poolColdHulkLeaves): one instanced draw per leaf for every cold hulk instead of one per hulk.
-// Both steps undo exactly for the in-run on/off measurement (keepPrivate / unpool).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createReadyPackagedBodyCache } from '../src/render/readyPackagedBodies.js';
-import { deadenPackagedHulk, settleColdHulk, unsettleColdHulk, HULK_EMBER_SECONDS } from '../src/render/visualFactory.js';
+import { deadenPackagedHulkSteps, settleColdHulk, HULK_EMBER_SECONDS } from '../src/render/visualFactory.js';
 import { poolColdHulkLeaves, unpoolColdHulkLeaves } from '../src/render/partsLibrary.js';
 
 const liveHull = new THREE.MeshStandardMaterial({ name: 'Material_Hull', color: 0x8899aa, roughness: 0.4 });
 const liveArmor = new THREE.MeshStandardMaterial({ name: 'Material_Armor', color: 0x667788, roughness: 0.5 });
 const hullGeo = new THREE.BoxGeometry(2, 1, 1);
 const armorGeo = new THREE.BoxGeometry(1, 1, 3);
+
+function deadenPackagedHulk(group, options) {
+  const steps = deadenPackagedHulkSteps(group, options);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
 
 function deadHulk(killedAt = 0) {
   const root = new THREE.Group();
@@ -53,18 +59,6 @@ test('a hulk acquired from the ready-body cache joins the same cold set as a dea
   assert.deepEqual(leaves(root).map((m) => m.material.name), ['Material_Hull', 'Material_Armor']);
   assert.deepEqual(leaves(root).map((m) => m.material), leaves(deadened).map((m) => m.material),
     'ready clone -> blueprint -> captured dead clone -> live material: one cold set per live material');
-});
-
-test('keepPrivate settles reversibly: unsettle puts the hulk\'s own clones and ember back', () => {
-  const a = deadHulk(); settleColdHulk(a);
-  const b = deadHulk(); const own = leaves(b).map((m) => m.material); const ember = b.userData.hulkEmber;
-  settleColdHulk(b, { keepPrivate: true });
-  assert.deepEqual(leaves(b).map((m) => m.material), leaves(a).map((m) => m.material));
-  assert.equal(unsettleColdHulk(b), true);
-  assert.deepEqual(leaves(b).map((m) => m.material), own);
-  assert.equal(b.userData.hulkEmber, ember, 'the renderer settles it again when the switch returns');
-  assert.equal(unsettleColdHulk(a), false, 'an ordinary settle dropped its clones and cannot be undone');
-  assert.ok(HULK_EMBER_SECONDS > 0);
 });
 
 test('cold hulk leaves pool across hulks and return to direct draws when unpooled', () => {

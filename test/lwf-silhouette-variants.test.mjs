@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { createVisualFactory } from '../src/render/visualFactory.js';
-import { ENEMY_ROLE_VARIANT_BUILDERS } from '../src/render/enemyRoleVariants.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 
 // Procedural ship materials paint canvas textures (hull panel maps, grime). The factory needs a
@@ -115,7 +114,7 @@ test('every variant key resolves a registered builder through procedural fallbac
   }
 });
 
-test('fallback variants produce distinct geometry from the bruiser builder and each other', () => {
+test('the one fallback body is deterministic and distinct from the def-family hull', () => {
   globalThis.__SF_VISUAL_FACTORY_THROW__ = true;
   try {
     const vf = createVisualFactory();
@@ -130,9 +129,9 @@ test('fallback variants produce distinct geometry from the bruiser builder and e
       }));
       assert.notEqual(prints[t.silhouette].tris, baseline.tris,
         `${t.silhouette} must not collapse to the bruiser_armor geometry on ${row.shipId}`);
+      const again = fingerprint(vf.build(fakeEnemyEntity(row)));
+      assert.deepEqual(again, prints[t.silhouette], `${t.silhouette} fallback is deterministic`);
     }
-    const triSet = new Set(Object.values(prints).map((p) => p.tris));
-    assert.equal(triSet.size, TARGETS.length, 'the four fallback meshes have distinct triangle counts');
   } finally {
     delete globalThis.__SF_VISUAL_FACTORY_THROW__;
   }
@@ -154,74 +153,5 @@ test('an unknown silhouette still falls back to the ship-def family unchanged', 
     }), 'no_such_silhouette_lw06'), null);
   } finally {
     delete globalThis.__SF_VISUAL_FACTORY_THROW__;
-  }
-});
-
-// --- Direct builder contract: the registry map and each builder's part accounting ----------
-
-function fakeCtx(seed = 4242, vis = { length: 1.72, halfWidth: 0.35, height: 0.41 }) {
-  const hm = new THREE.MeshStandardMaterial({ color: 0x5a3038, roughness: 0.6, metalness: 0.4 });
-  const accent = new THREE.MeshStandardMaterial({ color: 0x201012, emissive: new THREE.Color(0xff3b30), emissiveIntensity: 1.7 });
-  return { g: new THREE.Group(), R: 10, pal: {}, hm, accent, cockpit: hm, vis, tier: {}, hints: {}, seed, blinkers: [] };
-}
-
-test('registry exposes exactly the four role-variant builders', () => {
-  assert.deepEqual(Object.keys(ENEMY_ROLE_VARIANT_BUILDERS).sort(),
-    ['anchor_dish', 'customs_prow', 'jackal_rack', 'warden_screen']);
-  for (const key of Object.keys(ENEMY_ROLE_VARIANT_BUILDERS)) {
-    assert.equal(typeof ENEMY_ROLE_VARIANT_BUILDERS[key], 'function', `${key} is a builder`);
-  }
-});
-
-test('each builder adds its hull plus a tagged signature group of the expected size', () => {
-  const expected = { warden_screen: 6, anchor_dish: 4, jackal_rack: 8, customs_prow: 4 };
-  for (const t of TARGETS) {
-    const ctx = fakeCtx();
-    ENEMY_ROLE_VARIANT_BUILDERS[t.silhouette](ctx);
-    const sig = signatureNode(ctx.g, t.silhouette);
-    assert.ok(sig, `${t.silhouette} tags its signature group`);
-    assert.equal(countMeshes(sig), expected[t.silhouette], `${t.silhouette} signature part count`);
-    // Hull + signature: the variant is always meatier than a bare armored slab.
-    assert.ok(countMeshes(ctx.g) > countMeshes(sig), `${t.silhouette} builds a hull under the signature`);
-  }
-});
-
-test('anchor_dish registers a dim pulsing core on ctx.blinkers', () => {
-  const ctx = fakeCtx();
-  ENEMY_ROLE_VARIANT_BUILDERS.anchor_dish(ctx);
-  assert.equal(ctx.blinkers.length, 1, 'anchor_dish pushes exactly one blinker');
-  const blink = ctx.blinkers[0].userData.blink;
-  assert.ok(blink, 'blinker carries the driver contract');
-  assert.ok(blink.hz > 0 && blink.hz < 1, `dim pulse is slow (hz=${blink.hz})`);
-  assert.ok(blink.base > 0 && blink.base < 2, `dim pulse stays below nav-light brightness (base=${blink.base})`);
-  assert.ok(ctx.blinkers[0].material !== ctx.accent, 'core clones the accent material before pulsing it');
-});
-
-test('builders are deterministic: same seed, same pose; no ambient randomness', () => {
-  for (const key of Object.keys(ENEMY_ROLE_VARIANT_BUILDERS)) {
-    const pose = (seed) => {
-      const ctx = fakeCtx(seed);
-      ENEMY_ROLE_VARIANT_BUILDERS[key](ctx);
-      const out = [];
-      ctx.g.traverse((o) => { if (o.isMesh) out.push([o.position.x, o.position.y, o.position.z, o.rotation.x, o.rotation.y, o.rotation.z]); });
-      return out;
-    };
-    assert.deepEqual(pose(777), pose(777), `${key} is seed-deterministic`);
-  }
-});
-
-test('seeded role variation is stable and responds to a different seed', () => {
-  for (const key of ['warden_screen', 'jackal_rack']) {
-    const pose = (seed) => {
-      const ctx = fakeCtx(seed);
-      ENEMY_ROLE_VARIANT_BUILDERS[key](ctx);
-      const poses = [];
-      signatureNode(ctx.g, key).traverse((o) => {
-        if (o.isMesh) poses.push([o.position.x, o.position.y, o.position.z, o.rotation.x]);
-      });
-      return poses;
-    };
-    assert.deepEqual(pose(777), pose(777));
-    assert.notDeepEqual(pose(777), pose(778), `${key} uses its seed`);
   }
 });

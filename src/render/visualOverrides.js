@@ -346,12 +346,7 @@ export function setBoundaryStandInResolver(resolver) {
 // record shares the merged buffers: ~6 draws a wasp instead of ~20, one upload per hull kind.
 const STAND_IN_MERGED = new WeakMap(); // record -> [{ geometry, material }] | null (not mergeable)
 const STAND_IN_MERGE_MAX_VERTICES = 400000;
-// Diagnostics: records merged and records left leaf by leaf (and why), for probes.
-const standInMergeStats = { merged: 0, refused: 0, reasons: {} };
-if (typeof globalThis !== 'undefined') globalThis.__SF_STANDIN_MERGE__ = standInMergeStats;
-function refuseStandInMerge(record, reason) {
-  standInMergeStats.refused++;
-  standInMergeStats.reasons[reason] = (standInMergeStats.reasons[reason] || 0) + 1;
+function refuseStandInMerge(record) {
   STAND_IN_MERGED.set(record, null);
   return null;
 }
@@ -403,16 +398,16 @@ function standInMergedParts(record, primitives) {
       // only releases normals; detached normals are recomputed smoothly from the kept positions
       // and indices instead of refusing the merge.
       if (!position || !position.array || position.array.length < position.count * position.itemSize
-        || position.itemSize !== 3) return refuseStandInMerge(record, 'position-detached');
+        || position.itemSize !== 3) return refuseStandInMerge(record);
       const index = source.index;
-      if (index && (!index.array || index.array.length < index.count)) return refuseStandInMerge(record, 'index-detached');
+      if (index && (!index.array || index.array.length < index.count)) return refuseStandInMerge(record);
       vertices += position.count;
       const material = standInMaterialFor(primitive.material);
       let list = byMaterial.get(material);
       if (!list) byMaterial.set(material, list = []);
       list.push(primitive);
     }
-    if (!byMaterial.size || vertices > STAND_IN_MERGE_MAX_VERTICES) return refuseStandInMerge(record, byMaterial.size ? 'too-large' : 'empty');
+    if (!byMaterial.size || vertices > STAND_IN_MERGE_MAX_VERTICES) return refuseStandInMerge(record);
     parts = [];
     for (const [material, list] of byMaterial) {
       const pieces = list.map((primitive) => {
@@ -474,16 +469,15 @@ function standInMergedParts(record, primitives) {
       const ready = indexed ? pieces : pieces.map((piece) => (piece.index ? piece.toNonIndexed() : piece));
       const geometry = mergeCompatibleGeometries(ready);
       for (const piece of new Set([...pieces, ...ready])) piece.dispose();
-      if (!geometry) return refuseStandInMerge(record, 'merge-failed');
+      if (!geometry) return refuseStandInMerge(record);
       geometry.computeBoundingSphere();
       geometry.computeBoundingBox();
       geometry.userData = { ...(geometry.userData || {}), spacefaceSharedAsset: true, standInMerged: true };
       parts.push({ geometry, material, leaves: list.map((primitive) => `StandIn_${primitive.name || 'Primitive'}`) });
     }
   } catch (_) {
-    return refuseStandInMerge(record, 'threw');
+    return refuseStandInMerge(record);
   }
-  standInMergeStats.merged++;
   STAND_IN_MERGED.set(record, parts);
   return parts;
 }
@@ -1594,12 +1588,6 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
     // the pre-mint legs and the outer catch, which a .then-scoped mint could not reach.
     const mintedAdmissionOptions = admissionOptions();
     const pad = liveEntity?.data?.swarmFloorPad;
-    const tracePad = pad && globalThis.__SF_AGAIN_PAD_TRACE__;
-    const notePad = typeof tracePad === 'function' ? (phase, detail = null) => {
-      try { tracePad({ phase, detail, entityId: liveEntity.id, rootUuid: root.uuid,
-        padId: pad.padId, padKind: pad.kind, file: spec.file }); } catch { /* probe only */ }
-    } : null;
-    notePad?.('request');
     // Same admission barrier as ship/capsule boundaries, without the serial upgrade queue: the
     // packaged body is compiled and its buffers uploaded while still detached, and publication
     // waits on the opening-graph release. Adding the group straight to the live scene left its
@@ -1618,7 +1606,6 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       admissionDeadline: true,
       ...requestOptions,
     }).then(async (record) => {
-      notePad?.('decoded', { available: !!record, contentHash: record?.renderPackage?.contentHash ?? null });
       if (!record || !root.parent) {
         if (!record && staleAuthoredRunVerdict(root, mintedAdmissionOptions)) return false;
         root.userData.authoredAssetState = record ? 'orphaned-before-swap' : 'unavailable';
@@ -1703,7 +1690,6 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         return false;
       }
       root.userData.authoredAssetState = 'compiling-pipelines';
-      notePad?.('detached-built', { children: packaged.children.length });
       const state = pad?.kind === 'tap' ? mintedAdmissionOptions.getAuthoredRuntimeState?.() : null;
       const tapOwner = state?.run?.ruleset === SWARM_RULESET && state.run.arenaId === FOUNDRY_ARENA_ID
         && spec.file === 'places/place_slurry_tank.glb' ? { renderer, scene, state, record } : null;
@@ -1722,19 +1708,15 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         preparationReason: tapReuseDiagnostic.reason ?? null,
         preparationDetail: tapReuseDiagnostic,
       } : null;
-      if (tapReuseGate) notePad?.('tap-reuse-gate', tapReuseGate);
       const reuseTap = tapOwner && state.mode === 'loading' && tapReuseGate.cookedSectorSame
         && tapReuseGate.requiredOpening && tapReuseGate.exactTouch && !tapReuseGate.deferredPublication
         && tapReusePreparation;
       const preparePackaged = async () => {
-        const preparation = await prepareAuthoredVisualPipelines(packaged, mintedAdmissionOptions);
-        notePad?.('detached-prepared', { policiesMs: preparation?.policiesMs ?? null,
-          rendererChainMs: preparation?.compileMs ?? null, followupResidencyMs: preparation?.residencyMs ?? null });
+        await prepareAuthoredVisualPipelines(packaged, mintedAdmissionOptions);
       };
       try {
         if (!reuseTap) await preparePackaged();
       } catch (error) {
-        notePad?.('detached-prepare-error', { code: error?.code ?? null });
         releaseBoundaryResidency(renderer, root, 'packaged-prop-pipeline-failed', mintedAdmissionOptions.admissionEpoch);
         disposeDetachedPackagedGroup(packaged);
         if (staleAuthoredRunVerdict(root, mintedAdmissionOptions)) return false;
@@ -1828,12 +1810,6 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       // inside this continuation instead of the first presented bloom pass.
       const touch = mintedAdmissionOptions.touchAuthoredExactTarget;
       const observeDraw = (receipt) => {
-        notePad?.('attached-draw-result', {
-          ok: !!receipt && receipt.ok !== false && receipt.skipped !== true
-            && receipt.incomplete !== true && receipt.contextLost !== true,
-          reason: receipt?.reason ?? null, nativeDrawObserved: receipt?.nativeDrawObserved ?? null,
-          drawnLeaves: receipt?.drawnLeafIds?.length ?? null,
-        });
         if (tapOwner && root.parent && packaged.parent === root
             && !staleAuthoredRunVerdict(root, mintedAdmissionOptions)
             && !admissionOwnerInactive(mintedAdmissionOptions, liveEntity)) {
@@ -1842,10 +1818,8 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       };
       if (!reuseTap && typeof touch === 'function') {
         try {
-          notePad?.('attached-draw-request');
           const drawn = touch(packaged, tapOwner ? { captureExactPrograms: true } : undefined);
-          if (notePad || tapOwner) Promise.resolve(drawn).then(observeDraw)
-            .catch(error => notePad?.('attached-draw-error', { code: error?.code ?? null }));
+          if (tapOwner) Promise.resolve(drawn).then(observeDraw).catch(() => {});
         } catch (error) { reportVisualWarning(options, '[visualOverrides] packaged publish touch failed', error); }
       }
       // Same commit seam as the exact-target touch: the added subtree's meshes carry
@@ -1862,19 +1836,15 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
           && !staleAuthoredRunVerdict(root, mintedAdmissionOptions)
           && !admissionOwnerInactive(mintedAdmissionOptions, liveEntity);
         const draw = (requiredExactPrograms) => {
-          notePad?.('attached-draw-request');
           return Promise.resolve().then(() => touch(packaged, {
             isActive: active, captureExactPrograms: true, requiredExactPrograms,
-          })).catch(error => {
-            notePad?.('attached-draw-error', { code: error?.code ?? null });
-            return null;
-          });
+          })).catch(() => null);
         };
         try {
           notePacedFrameSpend(legNow() - legStarted);
           const admitted = await proveFoundryTapReuse(packaged, {
             isActive: active, touch: draw, prepare: preparePackaged, observe: observeDraw,
-            requiredPrograms: reuseTap, onReused: () => notePad?.('reused-native-preparation'),
+            requiredPrograms: reuseTap,
           });
           legStarted = legNow();
           if (!admitted) {
@@ -1927,7 +1897,6 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         root.userData.authoredPayloadAssetId = 'pod_cargo_container';
       }
       if (!reuseTap) settleIndustrialSurfacing(surfacing, options);
-      notePad?.('published', { status: root.userData.authoredAssetState });
       notePacedFrameSpend(legNow() - legStarted);
       return true;
     }).catch((error) => {

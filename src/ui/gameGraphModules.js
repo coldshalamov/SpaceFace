@@ -1067,7 +1067,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../data/entityInteractionProfiles.js",
   "../render/foundryBankSurface.js",
   "../data/enemyEngineGlow.js",
-  "../render/enemyRoleVariants.js",
   "../render/visualFactory.js",
   "../data/sectorWayOfLife.js",
   "../render/sectorLandmarkBackground.js",

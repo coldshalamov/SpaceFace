@@ -26,7 +26,6 @@
     "src/ui/orrery/flightPreview.js": "ORRERY flight preview staged alongside flightInstruments.js by the same live refactor; wire with the cluster or retire it.",
     "src/render/glbPrepassWorker.js": "Worker loaded via new URL() from glbPrepass.js (defaultWorkerUrl); the static import graph cannot see that wire. Batch-decodes meshopt bufferViews off-thread for the GLB prepass.",
     "src/render/reactiveMatter/pass.js": "Optional gameplay-camera marker layer for reactive cargo. src/matter/reactive/ADAPTER.md names marker rendering optional — the shipped presentation is the authored release models cargo and yard equipment already select. The impulse-queue rewrite (718e6be3e9) landed the pass with tests but no renderer mount; mount it into the scene pass sequence or retire it when the marker layer gets an owner.",
-    "src/render/wreckCourt/present.js": "Picture composer for a dedicated wreck-court viewer (own camera and light) that no screen mounts. The live system presents in-world via spawned entities (src/systems/wreckCourt.js spawn/spawnAssay) with scan verbs on the default route; pinned by test/wreck-court-present.test.mjs. Wire to a court viewer screen or retire it.",
     "src/ui/deckplate/components.js": "Build-time Deckplate CSS fragment composed into styles/deckplate.generated.css; not a runtime JS path.",
     "src/ui/deckplate/css.js": "Build-time Deckplate stylesheet composition; product pages link the generated CSS sidecar.",
     "src/ui/deckplate/hardware.js": "Build-time Deckplate CSS fragment composed into the generated sidecar.",

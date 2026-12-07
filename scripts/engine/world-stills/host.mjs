@@ -13,6 +13,7 @@ import { createPilotBot, createBotWorldSnapshot } from '/src/testing/bots/pilotB
 import { createTimeEffects } from '/src/core/timeEffects.js';
 import * as THREE from 'three';
 import { render } from '/src/render/renderer.js';
+import { visualFactoryFallbackCount } from '/src/render/visualFactory.js';
 import { describeAuthoredUpgradeQueue, authoredCriticalVisualReadiness } from '/src/render/partsLibrary.js';
 import { resetWorldFrame } from '/src/render/worldFrame.js';
 import { liveSwarmIronMaw, readIronMawMouth } from '/src/combat/capitalBossGeometry.js';
@@ -207,7 +208,7 @@ export const api = {
       if (pl && boss) bossDist = Math.round(Math.hypot(boss.pos.x - pl.pos.x, boss.pos.z - pl.pos.z));
     }
     return { mawJaw, bossDist, near600, near1500, timeRequests: te, playerAlive: pl ? pl.alive !== false : null, plPose: pl ? [pl.pos.x, pl.pos.z, pl.rot ?? pl.heading ?? pl.yaw, pl.vel?.x, pl.vel?.z].map((v) => (typeof v === 'number' ? +v.toFixed(5) : v)) : null, hull: pl?.hull, timeScale: st.timeScale, ctxLost: render._contextLost === true, tick: st.tick, mode: st.mode, docked: !!st.ui?.docked, nearStation: near, sector: st.world?.currentSectorId ?? null, arena: st.run?.arenaId ?? null,
-      wave: st.run?.wave ?? null, phase: st.run?.phase ?? null, families: fam };
+      wave: st.run?.wave ?? null, phase: st.run?.phase ?? null, families: fam, fallbacks: visualFactoryFallbackCount.count };
   },
 
   /** Pump presentation frames on the stepped clock until the picture stops changing, then take N fixed frames. */
@@ -336,6 +337,7 @@ export const api = {
       draw: { calls: info.render.calls, triangles: info.render.triangles, points: info.render.points, lines: info.render.lines,
         programs: info.programs ? info.programs.length : prog, geometries: info.memory.geometries, textures: info.memory.textures,
         lights: lights.length, lightKinds: lights.sort().join(',') },
+      fallbacks: visualFactoryFallbackCount.count,
     };
   },
 };

@@ -76,7 +76,7 @@ import { buildFoldAberrantVisual, buildFoldPayloadVisual } from './foldAberrantV
 import { detachBoundaryResolvingMarker, installBoundaryResolvingMarker } from './visualOverrides.js';
 import { freezeStaticChildMatrices, freezeStaticChildMatricesSteps, freezeStaticTransformRootMarked, updateMatrixWorldSteps } from './staticChildMatrices.js';
 import {
-  makeNoiseTexture, makeGreebleTexture, makeGradientTexture, makeHullPanelTexture,
+  makeNoiseTexture, makeGreebleTexture, makeHullPanelTexture,
   makeHullNormalMap, makeGreebleDetailTexture, makeDecalSheet,
   makeGrimeTexture, makePatchTexture, makeNoseArtTexture,
 } from './canvasTextures.js';
@@ -134,7 +134,6 @@ import { foundryFurnitureShape } from '../data/foundryFurniture.js';
 import { createFoundryBankSurface } from './foundryBankSurface.js';
 import { resolveWeaponPresentationFamily } from './vfxProfiles.js';
 import { engineGlowForSilhouette } from '../data/enemyEngineGlow.js';
-import { ENEMY_ROLE_VARIANT_BUILDERS } from './enemyRoleVariants.js';
 import { SWARM_BROOD_FAMILIES, swarmBroodFamily } from '../data/swarmBrood.js';
 import { SWARM_BROOD_LATE_FAMILIES, swarmBroodLateFamily } from '../data/swarmBroodLate.js';
 
@@ -256,14 +255,12 @@ function loadoutProps(e) {
   const slots = def && def.slots;
   // engines: count + class from fitted engine modules (topSpeed proxy for nozzle size)
   let engineClass = 0, engineCount = 0;
-  // shields present?
-  let hasShield = false, shieldClass = 0;
   // mining fitted?
   let hasMining = false, miningTier = 0;
   // utility count (antennas/sensors)
   let utilityCount = 0;
   if (slots) {
-    for (const t of ['engine', 'shield', 'mining', 'utility']) {
+    for (const t of ['engine', 'mining', 'utility']) {
       const arr = slots[t] || [];
       for (let i = 0; i < arr.length; i++) {
         const fid = fittings[i + slotOffset(slots, t)];
@@ -271,7 +268,6 @@ function loadoutProps(e) {
         const d = MOD_BY_ID.get(fid) || WPN_BY_ID.get(fid);
         if (!d) continue;
         if (t === 'engine') { engineCount++; engineClass = Math.max(engineClass, (d.mods && d.mods.topSpeed) || 60); }
-        else if (t === 'shield') { hasShield = true; shieldClass = Math.max(shieldClass, d.tier || 1); }
         else if (t === 'mining') { hasMining = true; miningTier = Math.max(miningTier, d.tier || 1); }
         else if (t === 'utility') { utilityCount++; }
       }
@@ -279,7 +275,7 @@ function loadoutProps(e) {
   }
   // mining beam can also be implied by data.miningBeam (player default mk1) even without a module
   if (!hasMining && data.miningBeam) { hasMining = true; miningTier = Math.max(miningTier, 1); }
-  return { engineClass, engineCount, hasShield, shieldClass, hasMining, miningTier, utilityCount };
+  return { engineClass, engineCount, hasMining, miningTier, utilityCount };
 }
 // offset of a slot-type group within buildSlotList order (weapon,shield,engine,cargo,mining,utility)
 function slotOffset(slots, type) {
@@ -295,8 +291,13 @@ function slotOffset(slots, type) {
 const _tex = new Map();
 const _geo = new Map();
 const _mat = new Map();
-const _extTex = new Map(); // external jpg assets from our visual generation pipeline (B-*, ore_*, fx_*, ship_*, ui_*)
 const _pendingVolatileMaterials = new Set();
+
+// One counter for every build() throw that sank to the generic fallback. Play never logs it;
+// world-stills and ui-bench print it so a broken builder cannot hide as a quiet scene. The
+// global mirror exists only because those harnesses read it from a browser page.
+export const visualFactoryFallbackCount = { count: 0 };
+if (typeof globalThis !== 'undefined') globalThis.__SF_VISUAL_FALLBACK_COUNT__ = visualFactoryFallbackCount;
 
 // Procedural-texture persistence (B5): the store hydrates while the loading screens play and
 // getTexture serves from it; any key that loses the race (or the first boot ever) builds and
@@ -312,24 +313,6 @@ hydrateCanvasTextures().then((stored) => {
 }).catch(() => { /* an unreadable store behaves like an empty one */ });
 
 function noDispose(obj) { obj.dispose = () => {}; return obj; }
-
-// Simple cached external texture loader for the beautiful generated assets (Bibles, ores, FX, ships, UI, cinematics stills).
-// Falls back gracefully to procedural if load fails (keeps game playable).
-// Paths are relative to index.html (e.g. 'assets/ores/ore_luminite_hero.jpg').
-function getExternalTexture(path) {
-  if (_extTex.has(path)) return _extTex.get(path);
-  const tex = new THREE.TextureLoader().load(
-    path,
-    () => { tex.needsUpdate = true; },
-    undefined,
-    (err) => { console.warn('[visual] external asset load failed, using procedural fallback:', path); }
-  );
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  _extTex.set(path, tex);
-  return tex;
-}
 
 // Cosmetic clock (seconds) for self-animation, read inside onBeforeRender by spinning gems,
 // blinking nav lights and engine flicker. The live renderer pushes the WorldFrame's moment each
@@ -910,17 +893,6 @@ function cockpitGlassMaterial(pal) {
   }), SHARED_MATERIAL_ROLE.CANOPY));
 }
 
-// Bright unlit material (projectiles / glow gems read through bloom).
-function basicGlowMaterial(color) {
-  return getMaterial(`basic:${color}`, () => new THREE.MeshBasicMaterial({ color: new THREE.Color(color) }));
-}
-// Additive unlit glow (energy bolts / aura sheaths) — pops through bloom without depth-writing.
-function additiveGlowMaterial(color, opacity = 0.75) {
-  return getMaterial(`add:${color}:${opacity}`, () => new THREE.MeshBasicMaterial({
-    color: new THREE.Color(color), blending: THREE.AdditiveBlending, transparent: true, opacity, depthWrite: false,
-  }));
-}
-
 // Hot lamp as a fixture: metal cup + emissive lens. Bloom comes from the surface, not a sprite.
 function lampFixture(color, scale, intensity = 1.15) {
   const root = new THREE.Group();
@@ -1388,11 +1360,6 @@ function miningProp(pal, R, tier) {
   const tip = new THREE.Mesh(getGeometry('mine:tip2', () => new THREE.OctahedronGeometry(0.14, 0)), emissiveMaterial('#ffb347', 0.7));
   tip.position.x = 1.0 * s; tip.scale.setScalar(s); g.add(tip);
   return g;
-}
-
-// ---- shield emitter mount (no perimeter halo ring — owner 2026-11-23) ------------------------
-function shieldRingProp() {
-  return new THREE.Group();
 }
 
 // ---- nav blinkers (port green / starboard red aerospace cueing) ------------------------------
@@ -2186,6 +2153,73 @@ function buildDetonatorDart(ctx) {
   ctx.updateFuseLamp = fuse.update;
 }
 
+// One specialist fallback body for the recovery-role silhouettes. Normal play selects the
+// packaged authored whole ships; this shape only stands in when that admission has no body
+// (dev/test/asset-missing), so one role-readable hull covers all four silhouette keys.
+// The factory's frame is +X forward, +Y up, and the body stays in a child group so canonical
+// hardpoints, engines, weapons and the native body stay untouched.
+function buildEnemyRoleFallback(ctx) {
+  const { R, hm, accent } = ctx;
+  const key = ctx.roleVariant || 'specialist';
+  const root = new THREE.Group();
+  root.name = `enemy-role-fallback:${key}`;
+  root.userData.roleFallbackGeometry = key;
+  ctx.g.add(root);
+  const part = (geometry, material, x, y, z) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x * R, y * R, z * R);
+    mesh.scale.setScalar(R);
+    root.add(mesh);
+    return mesh;
+  };
+  const core = part(getGeometry('role:core', () => new THREE.BoxGeometry(1.42, 0.24, 0.17)), hm, -0.02, 0, 0);
+  core.name = 'role-core';
+  part(getGeometry('role:aft', () => new THREE.BoxGeometry(0.76, 0.20, 0.36)), hm, -0.34, 0, 0);
+  const plate = getGeometry('role:plate', () => new THREE.BoxGeometry(0.16, 0.06, 0.34));
+  for (let i = 0; i < 2; i++) part(plate, hm, -0.56 + i * 0.19, 0.13 + i * 0.025, 0);
+  const nozzle = getGeometry('role:nozzle', () => new THREE.CylinderGeometry(0.045, 0.055, 0.12, 8));
+  for (let i = 0; i < 2; i++) {
+    const mesh = part(nozzle, hm, -0.70, 0, (i - 0.5) * 0.08);
+    mesh.rotation.z = Math.PI / 2;
+  }
+  const nose = new THREE.Group();
+  nose.name = 'role-nose';
+  nose.position.x = 0.48 * R;
+  root.add(nose);
+  const noseMesh = new THREE.Mesh(getGeometry('role:nose', () => new THREE.ConeGeometry(0.075, 0.42, 6)), hm);
+  noseMesh.scale.setScalar(R);
+  noseMesh.rotation.z = -Math.PI / 2;
+  nose.add(noseMesh);
+  // The role-readable signature: two outboard pylons with vanes and lit orbs, tagged so the
+  // dispatch contract stays visible to tests and probes.
+  const sig = new THREE.Group();
+  sig.name = `enemy-role-variant:${key}`;
+  sig.userData.roleVariant = key;
+  root.add(sig);
+  const pylon = getGeometry('role:pylon', () => new THREE.CylinderGeometry(0.035, 0.045, 0.48, 6));
+  const vane = getGeometry('role:vane', () => new THREE.BoxGeometry(0.24, 0.32, 0.025));
+  const orb = getGeometry('role:orb', () => new THREE.SphereGeometry(0.05, 10, 8));
+  for (const side of [-1, 1]) {
+    const tilt = side * 0.02;
+    const p = new THREE.Mesh(pylon, hm);
+    p.position.set(-0.33 * R, 0.28 * R, side * 0.20 * R);
+    p.scale.setScalar(R); p.rotation.x = tilt; sig.add(p);
+    const v = new THREE.Mesh(vane, accent);
+    v.position.set(-0.33 * R, 0.46 * R, side * 0.20 * R);
+    v.scale.setScalar(R); v.rotation.x = tilt; sig.add(v);
+    const o = new THREE.Mesh(orb, accent);
+    o.position.set(-0.33 * R, 0.64 * R, side * 0.20 * R);
+    o.scale.setScalar(R); sig.add(o);
+  }
+}
+
+const ENEMY_ROLE_FALLBACK_BUILDERS = {
+  warden_screen: buildEnemyRoleFallback,
+  anchor_dish: buildEnemyRoleFallback,
+  jackal_rack: buildEnemyRoleFallback,
+  customs_prow: buildEnemyRoleFallback,
+};
+
 const ENEMY_FAMILY_BUILDERS = {
   drone_swarm: buildDroneSwarm,
   sniper_lance: buildSniperLance,
@@ -2201,7 +2235,7 @@ const ENEMY_FAMILY_BUILDERS = {
   mothlight: buildSniperLance,
   pallet_jack: buildTraderHaul,
   // Specialist recovery art only: production admits the selected authored whole ship.
-  ...ENEMY_ROLE_VARIANT_BUILDERS,
+  ...ENEMY_ROLE_FALLBACK_BUILDERS,
 };
 
 const FAMILY_BUILDERS = {
@@ -2253,6 +2287,7 @@ function buildShipMesh(e, pal, chromeMaterials) {
   outer.userData.tierName = tierRow.name || 'Mk.I';
 
   const ctx = { g, R, pal, hm, accent, cockpit, vis: { length: 1.4, halfWidth: 0.5, height: 0.35, ...(vis.proportions || {}) }, tier: tierRow, hints, seed, blinkers };
+  ctx.roleVariant = isEnemyFamily ? family : null;
 
   // 1) build the family hull — player families from FAMILY_BUILDERS, enemy silhouettes from
   //    ENEMY_FAMILY_BUILDERS (graphics spec Workstream D: enemies render as their own hostile forms).
@@ -2341,13 +2376,6 @@ function buildShipMesh(e, pal, chromeMaterials) {
     drill.position.set(vis.drill[0] * R, vis.drill[1] * R, vis.drill[2] * R);
     g.add(drill);
     outer.userData.drill = drill;
-  }
-
-  // 7) SHIELD emitter ring when a shield module is fitted.
-  if (loadout.hasShield && vis.proportions) {
-    const ringHalf = ctx.fit ? ctx.fit.beam * 0.5 : ctx.vis.halfWidth;
-    const ring = shieldRingProp(pal, R, ringHalf, ctx.vis.height, loadout.shieldClass);
-    g.add(ring);
   }
 
   // 8) SENSOR — one short mast and a dish that fit the fuselage, aft of the canopy.
@@ -2781,70 +2809,6 @@ function configureCommonRockPbr(material) {
 // absorber rock compiles the shared common-rock program (OPTIC-LOOK-1).
 registerCommonRockPbrConfigure(configureCommonRockPbr);
 
-/**
- * A common rock built before its surface library has decoded gets a BARE material (white base
- * colour, procedural roughness noise) — and that material used to be cached under the final key,
- * so the first rock a new player meets (the onboarding rescue rock spawns 118 WU off the bow the
- * moment flight starts) stayed a flat white icosphere for the whole session whenever the opening's
- * 4 s wait for the library lost the race on a slow decode (seen on the Intel laptop 2026-09-12).
- * The bare material is keyed apart and tagged, and `upgradeBareRockMaterials` re-skins every live
- * rock the moment the library publishes.
- */
-function makeIceNormalTexture() {
-  const S = 128;
-  const h = new Float32Array(S * S);
-  const rnd = mulberryLite(0x1ce73);
-  const sampleLayer = (cells, amp) => {
-    const g = cells;
-    const grid = new Float32Array(g * g);
-    for (let i = 0; i < grid.length; i++) grid[i] = rnd();
-    const at = (gx, gy) => grid[((gy % g) + g) % g * g + ((gx % g) + g) % g];
-    const scale = g / S;
-    for (let y = 0; y < S; y++) {
-      for (let x = 0; x < S; x++) {
-        const fx = x * scale, fy = y * scale;
-        const x0 = Math.floor(fx), y0 = Math.floor(fy);
-        let sx = fx - x0, sy = fy - y0;
-        sx = sx * sx * (3 - 2 * sx); sy = sy * sy * (3 - 2 * sy);
-        const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx;
-        const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * sx;
-        const n = a + (b - a) * sy;
-        // Ridged crease profile suggests fractured glacial plates rather than soft noise.
-        h[y * S + x] += (1 - Math.abs(n * 2 - 1)) * amp;
-      }
-    }
-  };
-  sampleLayer(6, 0.55);
-  sampleLayer(14, 0.30);
-  sampleLayer(28, 0.15);
-  const canvas = document.createElement('canvas');
-  canvas.width = S; canvas.height = S;
-  const ctx = canvas.getContext('2d');
-  const img = ctx.createImageData(S, S);
-  const strength = 2.8;
-  for (let y = 0; y < S; y++) {
-    const ym = (y - 1 + S) & (S - 1), yp = (y + 1) & (S - 1);
-    for (let x = 0; x < S; x++) {
-      const xm = (x - 1 + S) & (S - 1), xp = (x + 1) & (S - 1);
-      const dx = (h[y * S + xp] - h[y * S + xm]) * strength;
-      const dy = (h[yp * S + x] - h[ym * S + x]) * strength;
-      const invLen = 1 / Math.hypot(-dx, -dy, 1);
-      const k = (y * S + x) * 4;
-      img.data[k] = Math.round(((-dx * invLen) * 0.5 + 0.5) * 255);
-      img.data[k + 1] = Math.round(((-dy * invLen) * 0.5 + 0.5) * 255);
-      img.data[k + 2] = Math.round(((invLen) * 0.5 + 0.5) * 255);
-      img.data[k + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 // ROCK-03: every non-common procedural asteroid AND every tinted/substance-tagged common rock
 // rides the shared object-space triplanar family — the same shader program the authored place_rock
 // bodies wear — so no rock ever falls through to a flat untextured plastic sphere or glowing ball.
@@ -3022,7 +2986,6 @@ const _astEdgeA = new THREE.Vector3();
 const _astEdgeB = new THREE.Vector3();
 const _astEdgeC = new THREE.Vector3();
 const _astEdgeTmp = new THREE.Vector3();
-const _astBasisMat = new THREE.Matrix4();
 const _astUp = new THREE.Vector3(0, 1, 0);
 
 function sampleAsteroidSurfaceFace(geo, faceIndex) {
@@ -3050,22 +3013,6 @@ function sampleAsteroidSurfaceFace(geo, faceIndex) {
   // Re-orthogonalize tangent against normal in case of tiny numerical drift.
   _astTangent.crossVectors(_astNormal, _astBitangent).normalize();
   return maxLen;
-}
-
-function pickUniqueAsteroidFaces(geo, count, rnd) {
-  const pos = geo.getAttribute('position');
-  const idx = geo.getIndex();
-  const faceCount = Math.floor((idx ? idx.count : (pos ? pos.count : 0)) / 3);
-  if (faceCount <= 0) return [];
-  const chosen = [];
-  const used = new Set();
-  for (let i = 0; i < count; i++) {
-    let f = Math.floor(rnd() * faceCount);
-    for (let tries = 0; tries < 8 && used.has(f); tries++) f = Math.floor(rnd() * faceCount);
-    used.add(f);
-    chosen.push(f);
-  }
-  return chosen;
 }
 
 function buildCrystalShardMaterial(key, colorHex, emissiveHex, emissiveIntensity, metalness = 0.12) {
@@ -3191,30 +3138,6 @@ function buildAsteroid(e, ownedRockSurface) {
     }
   }
 
-  // GLOWING ORE VEINS — emissive streaks seated flush along displaced surface facets so a rock
-  // reads as "mineral-rich" at a glance without capsules poking past edges into empty space.
-  if (def.veinColor && !opticKind) {
-    const rnd = mulberryLite(hashId(e.id) ^ 0xbeef);
-    const veinMat = emissiveMaterial(def.veinColor, 1.6, SHARED_MATERIAL_ROLE.ROCK);
-    const veinGeo = getGeometry('ast:vein', () => new THREE.CapsuleGeometry(0.025, 0.5, 3, 5).rotateZ(Math.PI / 2));
-    const veinCount = def.variant === 'crystal' || def.variant === 'exotic' ? 5 : 3;
-    const veinFaces = pickUniqueAsteroidFaces(geo, veinCount, rnd);
-    for (let i = 0; i < veinFaces.length; i++) {
-      const vein = new THREE.Mesh(veinGeo, veinMat);
-      const maxEdgeLen = sampleAsteroidSurfaceFace(geo, veinFaces[i]);
-      // The chord through centroid parallel to the longest edge has length (2/3)*maxEdgeLen;
-      // capping capsule length (0.55*scaleX) <= 0.54*maxEdgeLen guarantees zero overhang.
-      const lenScale = Math.min(0.85, ((0.54 * maxEdgeLen) / 0.55) * (0.75 + rnd() * 0.25));
-      const thickScale = 0.45 + rnd() * 0.25;
-      _astBasisMat.makeBasis(_astTangent, _astNormal, _astBitangent);
-      vein.quaternion.setFromRotationMatrix(_astBasisMat);
-      vein.position.copy(_astCenter).addScaledVector(_astNormal, -0.008 * thickScale).multiplyScalar(R);
-      vein.scale.set(R * lenScale, R * thickScale, R * thickScale);
-      vein.userData.spacefaceTags = { greeble: true };
-      vein.userData.asteroidInstanceDetail = true;
-      g.add(vein);
-    }
-  }
   if (opticKind) dressOpticCell(g, mesh, e, opticKind, variantIdx);
   g.userData.kind = 'asteroid';
   // Mirror shipKit: only re-walk far-detail surfaces when the hysteresis band changes.
@@ -3472,8 +3395,7 @@ function gateLensMaterial(isWormhole) {
 // Seam safety: every angular frequency is an integer multiple of theta, so the atan(±π) branch
 // cut is invisible — same guarantee as the lens shader. Instruction set is exactly the lens
 // family (atan/sin/exp/pow/smoothstep/log), which this project already runs on the software
-// rasterizer; `setFactoryPortalRenderMode('canvas')` restores the legacy gradient card if a
-// rasterizer ever refuses the program.
+// rasterizer.
 const GATE_PORTAL_FRAGMENT = `
   precision highp float;
   varying vec2 vUv;
@@ -3527,17 +3449,8 @@ const GATE_PORTAL_FRAGMENT = `
   }
 `;
 
-// Bench/CI escape hatch: 'shader' (default) builds the animated construction; 'canvas' builds the
-// legacy gradient-card material. Must be set before the first gate is built (the material cache
-// is per type, so a mid-session flip only affects not-yet-built gate types).
-let _portalRenderMode = 'shader';
-export function setFactoryPortalRenderMode(mode) {
-  if (mode === 'shader' || mode === 'canvas') _portalRenderMode = mode;
-}
-
 // One material per portal TYPE (never per gate instance) — the pre-existing cache keys.
 function gatePortalMaterial(isWormhole) {
-  if (_portalRenderMode === 'canvas') return gatePortalFallbackMaterial(isWormhole);
   return getMaterial(isWormhole ? 'gate:portal:wh' : 'gate:portal', () => {
     const material = new THREE.ShaderMaterial({
       name: isWormhole ? 'GatePortalWormhole' : 'GatePortal',
@@ -3555,25 +3468,6 @@ function gatePortalMaterial(isWormhole) {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
-    });
-    configurePlanarAdditiveMaterial(material);
-    return material;
-  });
-}
-
-// Sane fallback: the legacy radial-gradient card, kept verbatim (texture cache keys included) so
-// the gate still renders a full portal face if the shader program is ever unavailable.
-function gatePortalFallbackMaterial(isWormhole) {
-  return getMaterial(isWormhole ? 'gate:portal:wh:canvas' : 'gate:portal:canvas', () => {
-    const tex = getTexture(isWormhole ? 'grad:portal:wh' : 'grad:portal', () => makeGradientTexture({
-      type: 'radial',
-      stops: isWormhole
-        ? [[0, '#f0c0ff'], [0.35, '#9030ff'], [0.7, '#3a0a4a'], [1, '#08000f']]
-        : [[0, '#bff4ff'], [0.4, '#39d0ff'], [1, '#0a1830']],
-    }));
-    const material = new THREE.MeshBasicMaterial({
-      map: tex, transparent: true, opacity: isWormhole ? 0.7 : 0.55,
-      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
     });
     configurePlanarAdditiveMaterial(material);
     return material;
@@ -4820,15 +4714,6 @@ export function asteroidPoolWarmResources() {
         receiveShadow: true,
       });
     }
-    if (def.veinColor) {
-      resources.push({
-        key: `v:${def.veinColor}`,
-        geometry: getGeometry('ast:vein', () => new THREE.CapsuleGeometry(0.025, 0.5, 3, 5).rotateZ(Math.PI / 2)),
-        material: emissiveMaterial(def.veinColor, 1.6, SHARED_MATERIAL_ROLE.ROCK),
-        castShadow: false,
-        receiveShadow: false,
-      });
-    }
     if (def.variant === 'crystal') {
       resources.push({
         key: 'd:shard',
@@ -4879,10 +4764,6 @@ export function asteroidPoolCensusKeys(entity) {
   if (typeId === 'ast_common_rock' && !resolveCommonRockTriplanar(data.tint, data.substance, data.material)) return keys;
   const def = AST_TYPE[typeId] || AST_TYPE.ast_common_rock;
   keys.push(`b:${typeId}:${variant}`);
-  if (def.veinColor) {
-    const veinCount = def.variant === 'crystal' || def.variant === 'exotic' ? 5 : 3;
-    for (let i = 0; i < veinCount; i++) keys.push(`v:${def.veinColor}`);
-  }
   if (def.variant === 'crystal') for (let i = 0; i < 12; i++) keys.push('d:shard');
   if (def.variant === 'exotic') for (let i = 0; i < 9; i++) keys.push('d:exotic_shard');
   return keys;
@@ -4986,13 +4867,9 @@ export function combatSpawnableExemplarSpecs(idPrefix = 'survival-roster-prewarm
     // Lane traffic haulers bypass the authored path entirely (`case 'freighter'` builds the
     // procedural mule directly — cockpit-glass clearcoat, tinted hull, glow trims). A hauler
     // that mounts on the residency-hold release otherwise links that whole family in-flight.
-    // One exemplar per bounded layout variant: laneTrafficVisualEntity quantizes the seeded
-    // scatter to LANE_FREIGHTER_VARIANTS, so warming all eight covers every live hauler's
-    // merged buffers (see laneTrafficVisualEntity for the sharing contract).
-    ...Array.from({ length: LANE_FREIGHTER_VARIANTS }, (_, variant) => ({
-      ...base(), id: `${prefix}freighter:${variant}`, type: 'freighter', radius: 12,
-      data: { laneVariant: variant },
-    })),
+    // Every seeded layout variant builds the same mule, so one exemplar warms the family.
+    { ...base(), id: `${prefix}freighter:0`, type: 'freighter', radius: 12,
+      data: { laneVariant: 0 } },
     // Brood kills mint physical ammunition after the wave is already moving. Warm the real
     // authored remain recipe (not a lookalike material) so its shell/glow/glass programs are
     // already linked when the first corpse becomes a throwable body.
@@ -5326,7 +5203,6 @@ export function hulkEmberIntensityAt(ageS) {
 // own clones, so the draw list sorts those leaves together. Same colours, same programs.
 const HULK_DEAD_SOURCE = new WeakMap(); // dead clone -> the live material it was cloned from
 const COLD_HULK_MATERIAL = new WeakMap(); // live material -> the cold dead material its spent hulks share
-const COLD_HULK_PRIVATE = new WeakMap(); // reversibly settled hulk root -> { ember, slots } (measurement only)
 
 export function hulkEmberSpent(ember, simTime) {
   return !!ember && (Number(simTime) || 0) - (Number(ember.killedAt) || 0) >= HULK_EMBER_SECONDS;
@@ -5334,8 +5210,8 @@ export function hulkEmberSpent(ember, simTime) {
 
 // Which live material a dead clone stands for. A hulk built through the ready-body cache (every
 // hulk after the first of its kind) clones the cached blueprint's materials instead of running
-// deadenPackagedHulk, so its clones are keyed by that blueprint material: every hulk acquired from
-// one blueprint started from the same dead state.
+// the stepped deaden pass, so its clones are keyed by that blueprint material: every hulk acquired
+// from one blueprint started from the same dead state.
 function coldHulkSourceOf(material) {
   if (!material) return null;
   const dead = HULK_DEAD_SOURCE.get(material);
@@ -5349,10 +5225,8 @@ function coldHulkSourceOf(material) {
 
 /**
  * Call once the ember is spent. Returns the number of leaves moved onto shared cold materials.
- * keepPrivate (an in-run on/off measurement only): the hulk's own clones are kept, not disposed,
- * so unsettleColdHulk can put them back when the switch flips off.
  */
-export function settleColdHulk(root, { keepPrivate = false } = {}) {
+export function settleColdHulk(root) {
   const ember = root && root.userData && root.userData.hulkEmber;
   if (!ember || !Array.isArray(ember.mats)) return 0;
   const swap = new Map();
@@ -5370,45 +5244,26 @@ export function settleColdHulk(root, { keepPrivate = false } = {}) {
     if (cold !== material) swap.set(material, cold);
   }
   let moved = 0;
-  const privateSlots = keepPrivate ? [] : null;
   if (swap.size && typeof root.traverse === 'function') {
     root.traverse((node) => {
       if (!node || !node.isMesh || !node.material) return;
       if (Array.isArray(node.material)) {
         for (let i = 0; i < node.material.length; i++) {
           const cold = swap.get(node.material[i]);
-          if (cold) { privateSlots?.push(node, i, node.material[i]); node.material[i] = cold; moved++; }
+          if (cold) { node.material[i] = cold; moved++; }
         }
       } else {
         const cold = swap.get(node.material);
-        if (cold) { privateSlots?.push(node, -1, node.material); node.material = cold; moved++; }
+        if (cold) { node.material = cold; moved++; }
       }
     });
-    if (!keepPrivate) {
-      for (const material of swap.keys()) {
-        try { material.dispose(); } catch (_) { /* per-material dispose */ }
-      }
+    for (const material of swap.keys()) {
+      try { material.dispose(); } catch (_) { /* per-material dispose */ }
     }
   }
-  if (privateSlots) COLD_HULK_PRIVATE.set(root, { ember, slots: privateSlots });
-  root.userData.coldHulk = privateSlots ? 'reversible' : 'settled';
+  root.userData.coldHulk = 'settled';
   root.userData.hulkEmber = null;
   return moved;
-}
-
-/** Undo settleColdHulk({ keepPrivate: true }): the hulk's own clones return and its ember record with them. */
-export function unsettleColdHulk(root) {
-  const cold = root ? COLD_HULK_PRIVATE.get(root) : null;
-  if (!cold) return false;
-  COLD_HULK_PRIVATE.delete(root);
-  const slots = cold.slots;
-  for (let i = 0; i < slots.length; i += 3) {
-    const node = slots[i]; const index = slots[i + 1]; const material = slots[i + 2];
-    if (index < 0) node.material = material; else if (Array.isArray(node.material)) node.material[index] = material;
-  }
-  root.userData.hulkEmber = cold.ember;
-  root.userData.coldHulk = null;
-  return true;
 }
 
 export function updateHulkEmber(ember, simTime) {
@@ -5419,79 +5274,8 @@ export function updateHulkEmber(ember, simTime) {
   }
 }
 
-export function deadenPackagedHulk(group, options = {}) {
-  // Fracture fragments keep residual life — torn-edge pins, strip lights, the dying amber
-  // strobe the forge scripts authored on the pieces. Additive meshes dim instead of hiding,
-  // and emissive material families hold a smolder floor the plain deaden pass would snuff.
-  const residualLife = options && options.residualLife === true;
-  const clones = new Map();
-  if (group && typeof group.traverse === 'function') {
-    group.traverse((node) => {
-      if (!node || !node.isMesh) return;
-      const mats = Array.isArray(node.material) ? node.material : [node.material];
-      if (mats.every((m) => m && m.blending === THREE.AdditiveBlending)) {
-        if (residualLife) {
-          node.material = Array.isArray(node.material)
-            ? mats.map((m) => { const c = m.clone(); c.opacity = (m.opacity ?? 1) * 0.35; c.needsUpdate = true; return c; })
-            : (() => { const c = node.material.clone(); c.opacity = (node.material.opacity ?? 1) * 0.35; c.needsUpdate = true; return c; })();
-        } else {
-          node.visible = false;
-        }
-        return;
-      }
-      const dead = mats.map((m) => {
-        if (!m) return m;
-        let clone = clones.get(m);
-        if (!clone) {
-          clone = m.clone();
-          // Material.clone() drops own-property shader patches — without these the dead
-          // material keys a fresh program and links it at the kill moment (the +4
-          // wreck_PackagedBody links). The dead state only moves uniforms, so the clone
-          // should share the live hull's already-linked program.
-          clone.onBeforeCompile = m.onBeforeCompile;
-          clone.customProgramCacheKey = m.customProgramCacheKey;
-          HULK_DEAD_SOURCE.set(clone, m);
-          if (clone.color && typeof clone.color.multiplyScalar === 'function') {
-            clone.color.multiplyScalar(HULK_COLOR_SCALE);
-          }
-          // Ember hue at zero intensity: dark now, hot later only through emissiveIntensity.
-          if (clone.emissive && typeof clone.emissive.setHex === 'function') {
-            clone.emissive.setHex(HULK_EMBER_COLOR);
-          }
-          clone.emissiveIntensity = 0;
-          // Heat remains in authored drive/thermal hardware. Heating every hull panel equally
-          // erases the ship's material detail into a solid orange silhouette during the blast.
-          // Uniform-only weights retain the live program identity and add no kill-time shader.
-          const heatName = String(m.name || '').toLowerCase();
-          const baseGain = /drivecore|drive_core|reactor/.test(heatName) ? 1
-            : /engine|radiator|heat|coolant/.test(heatName) ? 0.55
-            : /mechanical/.test(heatName) ? 0.18
-            : /glass|rubber|decal|marking|nav|sensor/.test(heatName) ? 0 : 0.025;
-          clone.userData.hulkEmberGain = residualLife && /emissive|glow|light|strobe|beacon|strip|nav/.test(heatName)
-            ? Math.max(baseGain, 0.2)
-            : baseGain;
-          if ('envMapIntensity' in clone) {
-            clone.envMapIntensity = (Number.isFinite(clone.envMapIntensity) ? clone.envMapIntensity : 1) * HULK_ENVMAP_SCALE;
-          }
-          if ('roughness' in clone && Number.isFinite(clone.roughness)) {
-            clone.roughness = Math.max(clone.roughness, HULK_MIN_ROUGHNESS);
-          }
-          clone.needsUpdate = true;
-          clones.set(m, clone);
-        }
-        return clone;
-      });
-      node.material = Array.isArray(node.material) ? dead : dead[0];
-      node.userData.hulkDeadBody = true;
-    });
-    group.userData.hulkDeadBody = true;
-  }
-  return [...clones.values()];
-}
-
-// Stepped twin of deadenPackagedHulk: collect the subtree's meshes in one DFS
-// then run the same per-node deaden body at slice strides — the clone work and
-// the walk pace inside a commit leg instead of one atomic span at hulk scale.
+// Collect the subtree's meshes in one DFS, then run the per-node deaden body at slice strides —
+// the clone work and the walk pace inside a commit leg instead of one atomic span at hulk scale.
 export function* deadenPackagedHulkSteps(group, options = {}) {
   const residualLife = options && options.residualLife === true;
   const clones = new Map();
@@ -7507,7 +7291,7 @@ function buildBeacon(e) {
 // The build seeds its deck-scatter/paint layout with hashId(id) — unbounded per entity, so every
 // hauler's merged static-batch geometry is byte-unique and a mid-round spawn owes a first-draw
 // upload inside the fight. Bound the layout identity to LANE_FREIGHTER_VARIANTS instead: the warm
-// exemplar set builds every variant, each variant's merged buffers are shared+cached, and a live
+// exemplar builds one representative mule, its merged buffers are shared+cached, and a live
 // hauler's first draw is all resident memory. Variety stays visible (8 distinct layouts), just
 // finite — the same contract the asteroid field already keeps (5 displacement variants/rock type).
 const LANE_FREIGHTER_VARIANTS = 8;
@@ -8155,7 +7939,6 @@ export function invalidateVisualFactoryCaches() {
   disposeMapValues(_tex);
   disposeMapValues(_geo);
   disposeMapValues(_mat);
-  disposeMapValues(_extTex);
   SHIP_ENV_MAP = null;
 }
 
@@ -8332,6 +8115,7 @@ export function createVisualFactory({
           default: return stampBuiltVisual(buildFallback(e));
         }
       } catch (err) {
+        visualFactoryFallbackCount.count += 1;
         if (globalThis && globalThis.__SF_VISUAL_FACTORY_THROW__) throw err;
         if (globalThis && globalThis.__SF_VISUAL_FACTORY_LOG_FALLBACKS__) {
           const kind = e && e.type ? e.type : 'unknown';

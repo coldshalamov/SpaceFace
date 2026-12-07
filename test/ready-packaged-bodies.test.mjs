@@ -2,11 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createReadyPackagedBodyCache, READY_BODY_LIMITS } from '../src/render/readyPackagedBodies.js';
-import { createVisualFactory, wreckPackagedFile, deadenPackagedHulk, updateHulkEmber } from '../src/render/visualFactory.js';
+import { createVisualFactory, wreckPackagedFile, deadenPackagedHulkSteps, updateHulkEmber } from '../src/render/visualFactory.js';
 import { commitAuthoredPlaceBoundary, disposeDetachedObject, disposeDetachedObjectSteps, releaseOwnerInstances } from '../src/render/partsLibrary.js';
 import { protectSharedGpuResource } from '../src/render/assetResidency.js';
 import { authoredMotionControllersFor } from '../src/render/authoredMotion.js';
 import { MOTION_BANK_SCHEMA } from '../src/contracts/motionBank.js';
+
+// The game deadens a hulk through the stepped generator so the clone work paces inside a
+// commit leg. This test runs it to completion and reads its return value.
+function deadenPackagedHulk(group, options) {
+  const steps = deadenPackagedHulkSteps(group, options);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
 
 function fixture(limits) {
   const owners = new Map(); let released = 0;
