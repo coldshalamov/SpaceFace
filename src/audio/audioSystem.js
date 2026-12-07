@@ -197,7 +197,7 @@ import { bindOutputDeviceFollow, planDeviceChange, planSinkRebind } from './outp
 import { heatLevelFor } from '../systems/heat.js';
 import { CERES_CAUSAL_CHAIN_EVENT } from '../contracts/trafficEvents.js';
 import { hash32 } from '../core/rng.js';
-import { dyingFuseS } from '../combat/lifecycle.js';
+import { resolveKillBeat } from '../data/killBeat.js';
 import { createWreckCoolingMemory, planWreckCooling } from './wreckCoolingVoice.js';
 import { GATE_THROAT_PEAK, admitGateThroatCaption, planGateThroat } from './gateThroatVoice.js';
 import {
@@ -6112,12 +6112,12 @@ export const audio = {
       });
     }
     const isCapital = p.victimClass === 'capital' || p.victimClass === 'large' || p.type === 'station';
-    // Feature 13 — the reactor-overload tell. Every hull death opens a ~0.4 s runaway whine while
-    // the blast waits behind it; capitals already held their boom for 400 ms, small hulls now
-    // land on the same beat so the whine always resolves INTO the explosion.
-    // Packet 08: a decisive kill's successor hull fails for a mass-shaped window before it ruptures;
-    // the boom lands on that rupture (lifecycle.dyingFuseS), never on the fixed fuse.
-    const overloadDelayS = dyingFuseS(this.state, p.id, 0.40);
+    // One kill, one beat: the boom lands at the kill event's time plus the SAME per-class offset the
+    // picture uses (data/killBeat.js: small 0, medium 40 ms, large 80 ms, capital 120 ms), so
+    // sound and fireball cannot drift. No overload wait, no wait for the hull's rupture.
+    const killEntities = this.state && this.state.entities;
+    const killLive = killEntities && typeof killEntities.get === 'function' ? killEntities.get(p.id) : null;
+    const overloadDelayS = resolveKillBeat(p, killLive).recipe.offsetS;
     if (ctx) {
       this.play('sfx_reactor_overload', {
         position: p.pos,

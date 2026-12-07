@@ -129,3 +129,28 @@ test('the entity:killed route runs one beat: small hull explodes on the event, n
   tick(system, state, 6);
   assert.equal(queued.length, 1, 'no second beat at the old 0.4 s mark or later');
 });
+
+test('sound and picture share one offset per class: the kill voice starts at event time + the recipe offset', async () => {
+  const { audio } = await import('../src/audio/audioSystem.js');
+  const { resolveKillBeat } = await import('../src/data/killBeat.js');
+  const cases = [[16, 'small'], [50, 'ordinary'], [120, 'heavy'], [300, 'capital']];
+  for (const [mass, classId] of cases) {
+    const played = [];
+    const host = Object.create(audio);
+    host.rt = { ctx: { currentTime: 10 } };
+    host.state = { playerId: 'player', simTime: 1, tick: 60, entities: new Map() };
+    host.play = (id, opts = {}) => { played.push({ id, ...opts }); return { id }; };
+    host._applyPriorityCue = () => {};
+    host._duckMusic = () => {};
+    host._triggerHush = () => {};
+    const payload = { id: 'k-' + classId, killerId: 'other', mass, type: 'ship', pos: { x: 0, z: 0 } };
+    assert.equal(resolveKillBeat(payload, null).death.classId, classId);
+    host._onKilled(payload);
+    const offset = KILL_BEAT_RECIPES[classId].offsetS;
+    const boom = played.find((q) => q.id !== 'sfx_reactor_overload' && Number.isFinite(q.startTime) && q.startTime >= 10 + offset - 1e-9);
+    assert.ok(boom, classId + ': a kill voice is scheduled');
+    const main = played.filter((q) => q.id === 'sfx.killCapital' || /^sfx\.?kill/i.test(q.id) || q.id.startsWith('sfx_kill'));
+    assert.ok(main.length > 0, classId + ': kill voice present');
+    for (const q of main) assert.ok(Math.abs(q.startTime - (10 + offset)) < 1e-9, classId + ': ' + q.id + ' at ' + q.startTime);
+  }
+});
