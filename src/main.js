@@ -51,7 +51,8 @@ import { canvasDrainAllowed, canvasTextureStorePending, drainStep as drainCanvas
 import { getTitleDwellRunner, setTitleHandOverSink } from './core/titleDwellRunner.js';
 import { registerHardAdmissionGate, failPendingHardAdmissionGates } from './render/pipelineReadiness.js';
 import * as pipelineReadiness from './render/pipelineReadiness.js';
-import { createCanvasDrainLane, createParkedJobLane, createTaskIntakeLane } from './render/titleDwellLanes.js';
+import { createCanvasDrainLane, createTaskIntakeLane } from './render/titleDwellLanes.js';
+import { registerTitleWarmLanes } from './render/titlePipelineWarm.js';
 import { setBackgroundIntake } from './render/compilePresentSlice.js';
 import { setStarPrepIntake } from './render/spaceBackground.js';
 import { setFloorMarksIdleIntake } from './render/floorMarks.js';
@@ -723,96 +724,22 @@ async function bootBody(handoff = null) {
     // bursts are still useful admission rather than duplication.
     if (state.render?.renderer && state.render.scene && state.render.camera) {
       const warmOwner = state.render;
-      // One material per unit: compileAsync always covers a node's whole subtree, so any wider
-      // unit is an unsliceable synchronous compile issue — the multi-second door-screen frames
-      // lane 1 profiled (getParameters/getProgram self-time storms) were exactly those units.
-      const MAX_WARM_UNIT_MATERIALS = 1;
-      // One dwell-lane job: the same global compile as before, but its only pauses are the
-      // runner's: every `await yieldToMain()` parks until the runner's next 4 ms tick, so the
-      // compile can no longer stack on top of a full frame. It starts when the runner starts
-      // (the title-interactive mark), so there is no 150 ms poll.
-      const titlePipelineWarm = async ({ yieldToMain }) => {
-        if (state.mode !== 'menu' || state.render !== warmOwner) return;
-        let precompile, compileModule;
-        try {
-          [precompile, compileModule] = await Promise.all([
-            import('./render/precompile.js'),
-            import('./render/compilePipelinesSafely.js'),
-          ]);
-        } catch (error) { console.warn('[boot] title pipeline warm failed', error); return; }
-        if (!precompile || !compileModule || state.mode !== 'menu' || state.render !== warmOwner) return;
-        const { renderer, scene, camera } = warmOwner;
-        // Menu-interactive contract: only the parallel-compile path may run here. Without
-        // KHR_parallel_shader_compile every link is a synchronous main-thread stretch, so the
-        // dwell warm stands down and the veil pays the compile instead.
-        if (!renderer.extensions?.get?.('KHR_parallel_shader_compile')) {
-          bootMark('title-pipeline-warm-done', 'no-parallel-compile');
-          return;
-        }
-        const compileSafely = compileModule.compileScenePipelinesSafely;
-        // Host contract: preparePipelines(subject) compiles every pipeline under
-        // that subject. Split it into small units — a subtree of a few programs,
-        // or one material-owning node — so software-GL bursts stay bounded and a
-        // menu task always gets a slot between them.
-        const unitsFor = (subject) => {
-          const units = [];
-          const push = (node) => {
-            let materials = 0;
-            node.traverse((o) => { if (o.material) materials++; });
-            if (!materials) return;
-            if (materials <= MAX_WARM_UNIT_MATERIALS || node.material) {
-              units.push({ node, materials });
-              return;
-            }
-            for (const child of node.children) push(child);
-          };
-          // A material-owning subject compiles its whole subtree as one unit —
-          // compileAsync always covers descendants, so queuing children beside
-          // it would link the same programs twice.
-          if (subject.material) return [{ node: subject, materials: Infinity }];
-          for (const child of subject.children) push(child);
-          // Densest families first: the authored canopy/opaque/rock cohorts are
-          // exactly what the cook's required-first-picture links, so they get
-          // the earliest dwell share; thinner families follow.
-          return units.sort((a, b) => b.materials - a.materials);
-        };
-        const preparePipelines = async (subject) => {
-          for (const unit of unitsFor(subject)) {
-            // A New Game press stops the queue cold: the warm must not burn CPU
-            // inside the cook's gate — measured +7-11 s on the swarm armory leg
-            // when it ran through. retainWarmupOnEarlyExit keeps the programs
-            // already linked, so progress is surrendered, not wasted.
-            if (state.mode !== 'menu' || state.render !== warmOwner || dwellRunner.isAborted()) {
-              const err = new Error('title dwell ended'); err.name = 'AbortError'; throw err;
-            }
-            await compileSafely(renderer, unit.node, camera, scene);
-            await yieldToMain();
-          }
-        };
-        bootMark('title-pipeline-warm-start');
-        return precompile.precompileGlobalPipelines(renderer, scene, camera, {
-          incremental: true,
-          preparePipelines,
-          yieldToMain,
-          // The plume noise bake and the effects salvo fill the runner's 4 ms tick (3 ms of work, then park).
-          dwellSliceMs: 3,
-          retainWarmupOnEarlyExit: true,
-        }).then((result) => {
-          bootMark('title-pipeline-warm-done',
-            result && (result.reason || `${result.programs ?? '?'} programs`));
-        }).catch((error) => {
-          if (error && error.name === 'AbortError') bootMark('title-pipeline-warm-done', 'aborted');
-          else console.warn('[boot] title pipeline warm failed', error);
-        });
-      };
-      dwellRunner.registerLane(createParkedJobLane({
-        id: 'global-compile',
-        priority: 10,
-        run: titlePipelineWarm,
+      // Two dwell lanes share one job shape: the global program set, and the Adventure opening sector's
+      // ship and station probes (src/render/titlePipelineWarm.js owns the lanes and their order).
+      const warmLanes = registerTitleWarmLanes({
         runner: dwellRunner,
         now: () => performance.now(),
-        shouldRun: () => state.mode === 'menu' && state.render === warmOwner,
-      }));
+        isLive: () => state.mode === 'menu' && state.render === warmOwner,
+        gpu: warmOwner,
+        loadModules: () => Promise.all([
+          import('./render/precompile.js'),
+          import('./render/compilePipelinesSafely.js'),
+        ]),
+        bootMark,
+        hasSave: () => state.menuContinueSavePresent === true,
+      });
+      bus.on('mode:changed', ({ mode } = {}) => { if (mode === 'menu') warmLanes.reoffer(); });
+      bus.on('game:startFailed', () => warmLanes.reoffer());
     }
     // A player who dives into a route and returns still earns the warm: every menu re-entry
     // re-offers it (the module dedupes a compiled set and a rejected run clears its cache entry).

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { releaseStaticBatchGeometryForObject } from './staticBatchGeometryCache.js';
 import { SHIPS } from '../data/ships.js';
+import { NEW_GAME } from '../data/newGameDefaults.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { WEAPONS } from '../data/weapons.js';
 import { ENEMY_BY_ID, ENEMY_TYPES } from '../data/enemies.js';
 import {
@@ -385,6 +387,9 @@ const pipelineKeepAliveByRenderer = new WeakMap();
 const globalPipelinesCompiledByRenderer = new WeakSet();
 const globalPrecompilePromiseByRenderer = new WeakMap();
 const precompileGenerationByRenderer = new WeakMap();
+// The Adventure opening warm's linked ship and station probes. A program stays linked only while a
+// material that uses it lives, so the probes are parked here (not in the scene) after the title warm.
+const openingKeepAliveByRenderer = new WeakMap();
 
 export async function precompilePipelines(renderer, scene, camera, options = {}) {
   if (!renderer || !scene || !camera || typeof renderer.compileAsync !== 'function') {
@@ -423,6 +428,8 @@ async function precompileNow(
   let canopyPipelineWarmup = null;
   let keepWarmupPrograms = false;
   let stagingAttached = true;
+  // Probes whose programs the title warm linked (even part way: an abort keeps what linked).
+  const retainedProbeMeshes = [];
 
   try {
     const vf = installVisualOverrides(createVisualFactory(), { releaseMode: true });
@@ -448,13 +455,14 @@ async function precompileNow(
     if (incremental) await yieldToMain();
     let index = 0;
     for (const spec of shipSpecs) {
-      const mesh = vf.build(makeShipEntity(spec, index));
+      const mesh = vf.build(makeProbeEntity(spec, index));
       if (!mesh) continue;
       mesh.position.set((index % 8) * COMPILE_GRID_SPACING, 0, Math.floor(index / 8) * COMPILE_GRID_SPACING);
       staging.add(mesh);
       index++;
       if (incremental) {
         staging.updateMatrixWorld(true);
+        if (options.retainProbeMeshes === true) retainedProbeMeshes.push(mesh);
         await options.preparePipelines(mesh);
         if (precompileGenerationFor(renderer) === generation) compiledShipKeys.add(spec.key);
         await yieldToMain();
@@ -565,6 +573,18 @@ async function precompileNow(
       programs: renderer.info && renderer.info.programs ? renderer.info.programs.length : 0,
     };
   } finally {
+    if (retainedProbeMeshes.length && precompileGenerationFor(renderer) === generation) {
+      // Re-parent the linked probes out of the staging group: disposeObject(staging) below must not
+      // dispose their materials, or the programs they hold would be released with them.
+      // A re-run (the player went back to the title) adds to the group; nothing linked is dropped.
+      let keep = openingKeepAliveByRenderer.get(renderer);
+      if (!keep) {
+        keep = new THREE.Group();
+        keep.name = 'SF_Precompile_Adventure_Opening';
+        openingKeepAliveByRenderer.set(renderer, keep);
+      }
+      for (const mesh of retainedProbeMeshes) keep.add(mesh);
+    }
     if (stagingAttached) scene.remove(staging);
     if (lightStaging) {
       lightStaging.removeFromParent();
@@ -650,6 +670,42 @@ export function precompileGlobalPipelines(renderer, scene, camera, options = {})
     renderer, scene, camera, [], true, compiledShipKeysFor(renderer), precompileGenerationFor(renderer), options,
   );
   return rememberGlobalPrecompile(renderer, run);
+}
+
+/**
+ * The Adventure door's title warm: the opening sector's ship, station and gate probes, built and
+ * linked through the host's `preparePipelines` while the player reads the title. The opening sector
+ * is NEW_GAME.startingSectorId (the id the New Game path boots into). No global group: the global
+ * warm is its own lane. The linked probes stay alive (retainProbeMeshes) so the post-click drain of
+ * the live scene finds every program already linked. Calling it again compiles only what is left.
+ */
+export function precompileAdventureOpeningPipelines(renderer, scene, camera, options = {}) {
+  if (!renderer || !scene || !camera || typeof renderer.compileAsync !== 'function') {
+    return Promise.resolve({ skipped: true, reason: 'compileAsync unavailable' });
+  }
+  const specs = adventureOpeningWarmSpecs().filter((spec) => !compiledShipKeysFor(renderer).has(spec.key));
+  if (!specs.length) return Promise.resolve({ skipped: true, reason: 'already compiled' });
+  return precompileNow(
+    renderer, scene, camera, specs, false, compiledShipKeysFor(renderer), precompileGenerationFor(renderer),
+    { ...options, retainProbeMeshes: true },
+  );
+}
+
+/** The opening sector's warm set: ship hulls (manifest), each station, one gate. */
+export function adventureOpeningWarmSpecs() {
+  const sector = SECTOR_BY_ID.get(NEW_GAME.startingSectorId) || null;
+  if (!sector) return [];
+  const specs = shipSpecsForSector(sector);
+  for (const station of sector.stations || []) {
+    specs.push({
+      kind: 'station', key: `station|${station.id}`, defId: station.id, stationId: station.id,
+      stationTypeId: station.type || null, size: station.size || 'M', services: station.services || [],
+      factionId: station.factionId || sector.factionId,
+    });
+  }
+  const gate = { kind: 'gate', key: `gate|${sector.id}`, defId: `gate|${sector.id}`, factionId: sector.factionId };
+  specs.push(gate);
+  return uniqueSpecs(specs);
 }
 
 /**
@@ -782,6 +838,14 @@ export function invalidatePrecompileState(renderer, options = {}) {
   const root = pipelineKeepAliveByRenderer.get(renderer);
   pipelineKeepAliveByRenderer.delete(renderer);
   if (root && options.dispose !== false) disposeObject(root);
+  const opening = openingKeepAliveByRenderer.get(renderer);
+  openingKeepAliveByRenderer.delete(renderer);
+  if (opening && options.dispose !== false) disposeObject(opening);
+}
+
+/** The linked Adventure opening probes the title warm keeps alive (null before any ran). */
+export function adventureOpeningWarmKeepAlive(renderer) {
+  return (renderer && openingKeepAliveByRenderer.get(renderer)) || null;
 }
 
 export function getPrecompileKeepAliveDiagnostics(renderer) {
@@ -905,6 +969,35 @@ function uniqueSpecs(specs) {
     out.push(spec);
   }
   return out;
+}
+
+/** The staged entity a warm spec builds (exported so a test can build the live-equivalent). */
+export function makeProbeEntity(spec, index) {
+  if (spec.kind !== 'station' && spec.kind !== 'gate') return makeShipEntity(spec, index);
+  return {
+    id: -100000 - index,
+    type: 'station',
+    team: 2,
+    factionId: spec.factionId || 'faction_free',
+    pos: { x: 0, y: 0, z: 0 },
+    prevPos: { x: 0, y: 0, z: 0 },
+    vel: { x: 0, y: 0, z: 0 },
+    rot: 0,
+    prevRot: 0,
+    radius: 42,
+    hull: 1e6,
+    hullMax: 1e6,
+    flags: {},
+    data: {
+      stationId: spec.stationId || null,
+      stationTypeId: spec.stationTypeId || null,
+      size: spec.size || 'M',
+      services: spec.services || [],
+      dockRadius: 72,
+      isGate: spec.kind === 'gate',
+      precompileProbe: true,
+    },
+  };
 }
 
 function makeShipEntity(spec, index) {

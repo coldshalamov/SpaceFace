@@ -290,6 +290,8 @@ export function createTitleDwellRunner({
     isHidden: () => isHidden(),
     isAborted: () => aborted,
     activeDoor,
+    /** The door the player focused or hovered (null until they do; `activeDoor` falls back to the default). */
+    focusedDoor: () => focused,
     laneIds: () => lanes.map((l) => l.id),
     /** Lane ids in the order a tick would run them (tests, report). */
     order() { if (!order) rebuildOrder(); return order.map((l) => l.id); },
