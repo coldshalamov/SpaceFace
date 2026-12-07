@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "39811e6d16de08a4ff39c5379ac30189a4ab7ebdbe4dc621dac1a9d4b9126cfd",
+  "inventoryDigest": "9848f2826439685b9d8a58248af4f445b17a26e8313a35788d1fbdc78c22a5d1",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -168,7 +168,7 @@
     "loc.src.data.achievements.field.description.a2a3b288942a": "Release one ship under load into another hull.",
     "loc.src.data.achievements.field.description.a51bf1695f65": "Escape through a moving gap between two hulls.",
     "loc.src.data.achievements.field.description.b5c6b963599d": "Let a gravity well carry a body into a kill.",
-    "loc.src.data.achievements.field.description.b6b9fd4fd648": "Return hostile ordnance to kill its owner.",
+    "loc.src.data.achievements.field.description.bbb2e60c07d7": "Throw an enemy's shot back and kill the ship that fired it.",
     "loc.src.data.achievements.field.description.bc5137146863": "Jump to another system.",
     "loc.src.data.achievements.field.description.bd2f066906fd": "Bank a shot around cover that kills.",
     "loc.src.data.achievements.field.description.bf72ef5616d8": "Complete ten contracts.",
@@ -16484,6 +16484,7 @@
     "loc.src.ui.screens.crucibledraft.attr.aria.label.f895e373f900": "Rearm",
     "loc.src.ui.screens.crucibledraft.attr.aria.label.f9ddcd2b8411": "Spare for {lines_label_toLowerCase}",
     "loc.src.ui.screens.crucibledraft.attr.aria.label.fdaf3b63614e": "Circuit choices",
+    "loc.src.ui.screens.crucibledraft.dom.textcontent.0e6fc5dbd537": "Sell · {sellPrice} Scrap",
     "loc.src.ui.screens.crucibledraft.dom.textcontent.13d6aad866a3": "{mine_theirs_u2212}{shortNum_Math_abs_mine_theirs}",
     "loc.src.ui.screens.crucibledraft.dom.textcontent.28dea0986df1": "This offer changed. Review the new terms before installing.",
     "loc.src.ui.screens.crucibledraft.dom.textcontent.57609687efb0": "No stat change",
