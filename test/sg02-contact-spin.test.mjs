@@ -33,7 +33,9 @@ async function contact({ loose = true, externalSpin = 0, includeWhip = false } =
   const rock = makeEntity({ id: 3, type: 'asteroid', radius: 10, mass: 250,
     pos: { x: -100, z: 12 }, vel: { x: 100, z: 0 }, data: {} });
   const state = { mode: 'flight', tick: 0, simTime: 0, playerId: 1, meta: { seed: 4242 },
-    player: includeWhip ? { tether: { active: true, targetId: 3 } } : {},
+    // R11/D19: a bump with no player cause cannot disable a helm. The newly-disabled case therefore ropes the rock,
+    // so the player is the cause; the already-loose case stays an uncaused bump.
+    player: includeWhip || !loose ? { tether: { active: true, targetId: 3 } } : {},
     entities: new Map([[1, player], [2, victim], [3, rock]]),
     entityList: [player, victim, rock], combat: { beams: [], threatTables: new Map() } };
   const bus = createBus();
@@ -126,7 +128,8 @@ test('an already loose native hull keeps the solver angular response instead of 
 
 test('a newly disabled helm still receives its authored entry spin', async () => {
   const result = await contact({ loose: false });
-  assert.equal(result.announcements.length, 1);
+  assert.equal(result.announcements.length, 1,
+    'a rock the player roped disables the helm once (an uncaused bump would not, by R11/D19)');
   const entry = result.announcements[0];
   assert.ok(entry.spin > 0);
   assert.ok(Math.abs(result.beforeNextSolve.spin - entry.spin * entry.hitSide) < 1e-5);
