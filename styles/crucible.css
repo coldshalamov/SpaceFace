@@ -628,6 +628,16 @@ html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench
 html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__pin:focus-visible {
   outline: 2px solid #ffd98c;
   outline-offset: 2px;
+  /* A dark key plate under the ring: the gold ring read 1:1 against the gold hull. The plate is a
+     zero-blur spread that runs past the ring's outer edge (offset 2 + width 2), drawn under the
+     outline, and the pin lifts over its neighbours so a stacked pair never hides it. */
+  box-shadow: 0 0 0 12px var(--dp-metal-1, #12151a), 0 2px 8px rgb(0 0 0 / .7);
+  z-index: 3;
+}
+/* Entity links in a row or the inspector are 19px tall; their focus box grows to the 24px floor
+   without moving a word (vertical padding on an inline link adds no line height). */
+html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__item.sf-entity-link, html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__insp-name.sf-entity-link {
+  padding-block: 3px;
 }
 
 /* Selected slot inspector card */

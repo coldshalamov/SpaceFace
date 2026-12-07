@@ -2805,6 +2805,8 @@ export const crucibleRefitScreen = {
     stage.appendChild(aside);
     this._benchAside = aside;
     this._benchInspector = inspector;
+    this._benchSell = null;
+    this._benchSellFoot = null;
     this._benchData = [];
     this._benchShip = createBenchShipView({
       host: shipCard,
@@ -3012,6 +3014,23 @@ export const crucibleRefitScreen = {
           next.click();
         }
         return;
+      }
+      // Swarm Bench: Right from a slot row crosses to that slot's inspector (its spare picker and
+      // Sell key), Left from the inspector's Sell comes back to the row. Without this the inspector
+      // is only reached by walking past every other row, and each row it crosses re-selects.
+      if (this._isSwarmBench && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+        const a = document.activeElement;
+        const live = (node) => node && !node.disabled && !node.hidden && typeof node.focus === 'function';
+        if (event.key === 'ArrowRight' && a && a.closest && a.closest('.sf-cru-row') && a.tagName !== 'SELECT') {
+          const inspector = this._benchInspector;
+          const target = inspector && [...inspector.querySelectorAll('[data-spare][aria-checked="true"], .sf-bench__sell, button')].find(live);
+          if (target) { event.preventDefault(); target.focus(); return; }
+        } else if (event.key === 'ArrowLeft' && a && a.closest && a.closest('.sf-bench__inspector')) {
+          const entry = this._benchData && this._benchData[this._lit];
+          const item = entry && entry.item;
+          const back = item && [...item.querySelectorAll('.sf-cru-act, button')].find(live);
+          if (back) { event.preventDefault(); back.focus(); return; }
+        }
       }
       // INF-060 keyboard parity with the pad's spatial nav: Up/Down walk the hardpoint rows.
       // A focused select keeps its native arrows (they change the spare), so the walk only
@@ -3696,6 +3715,9 @@ export const crucibleRefitScreen = {
   _renderBenchInspector(context) {
     const host = this._benchInspector;
     if (!host || !Array.isArray(this._benchData) || !this._benchData.length) return;
+    // The Sell key is ONE persistent button, re-seated on every paint (below). Wiping the host
+    // would detach it, drop focus to the page and strand a pad or keyboard player on it.
+    let sellHadFocus = !!this._benchSell && host.ownerDocument?.activeElement === this._benchSell;
     host.innerHTML = '';
     const entry = this._benchData[this._lit] || this._benchData[0];
     if (!entry) return;
@@ -3830,16 +3852,34 @@ export const crucibleRefitScreen = {
       const part = row.defId ? row : this._chosenSpare(row);
       const sellPrice = part?.defId && !part.startingEquipment ? swarmSellPrice(part.defId) : null;
       if (sellPrice != null && sellPrice > 0) {
-        const sellTarget = row.defId ? { slotIndex: row.slotIndex } : { instanceId: part.instanceId };
-        const foot = el('div', 'sf-bench__insp-foot');
-        const sell = el('button', 'sf-bench__sell', `Sell · ${sellPrice} Scrap`);
-        sell.type = 'button';
-        sell.disabled = pending;
-        sell.addEventListener('click', () => {
-          this._emitIntentAndRefresh(context, 'run:refitSellRequested', sellTarget);
-        });
-        foot.appendChild(sell);
-        host.appendChild(foot);
+        this._benchSellTarget = row.defId ? { slotIndex: row.slotIndex } : { instanceId: part.instanceId };
+        if (!this._benchSell) {
+          const foot = el('div', 'sf-bench__insp-foot');
+          const sell = el('button', 'sf-bench__sell', '');
+          sell.type = 'button';
+          sell.addEventListener('click', () => {
+            if (this._benchSellTarget) this._emitIntentAndRefresh(this._ctx, 'run:refitSellRequested', this._benchSellTarget);
+          });
+          foot.appendChild(sell);
+          this._benchSell = sell;
+          this._benchSellFoot = foot;
+        }
+        this._benchSell.textContent = `Sell · ${sellPrice} Scrap`;
+        this._benchSell.disabled = pending;
+        host.appendChild(this._benchSellFoot);
+        if (sellHadFocus && !pending) {
+          try { this._benchSell.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
+        }
+        sellHadFocus = false;
+      }
+    }
+    // The part just sold (or the slot just emptied): the Sell key is gone, so focus goes to the
+    // lit row's own control rather than falling to the page.
+    if (sellHadFocus) {
+      const item = entry.item;
+      const next = item && (item.querySelector('.sf-cru-act:not([hidden]):not(:disabled)') || item.querySelector('button'));
+      if (next && typeof next.focus === 'function') {
+        try { next.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
       }
     }
   },
