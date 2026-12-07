@@ -64,7 +64,9 @@ test('451: still capture persists outside GameState and restores after presentat
   const { state, bus } = run(), store = memoryStore(), urlApi = urls();
   const before = JSON.stringify(state.chronicler), blob = new Blob(['real frame'], { type: 'image/jpeg' });
   const entry = logbookEntries(state)[0];
-  const options = { store, urlApi, footage: () => ({ ring: { frames: [{ tick: 1200, blob }] } }) };
+  // WebCodecs-only recorder frames; the test injects the decode (the real decoder is pinned elsewhere).
+  const options = { store, urlApi, footage: () => ({ ring: { frames: [{ tick: 1200, encoded: { data: new Uint8Array([1]).buffer, type: 'key', codec: 'vp8', timestamp: 1200, decoderConfig: { codec: 'vp8', codedWidth: 640, codedHeight: 360 } }, width: 640, height: 360 }] } }),
+    decode: async () => blob };
   const first = createLogbookMedia({ state, bus }, options);
   await first.restore(); await first.frame();
   assert.match(logbookStill(state, entry), /^blob:/); assert.equal(store.records.size, 1);
@@ -156,8 +158,14 @@ test('451: resumed flight cancels a Pause still, and a mismatched tape falls bac
 
   state.mode = 'paused'; state.ui.screenStack.push('pause');
   const blob = new Blob(['original pixel still'], { type: 'image/jpeg' });
-  source = { recording: () => payoffRecording('sector_ceres'), ring: { frames: [{ tick: 1201, blob }] } };
-  await media.frame();
+  // The recorder captures through WebCodecs only (JPEG/blob frames are deleted): the test
+  // injects the decode and proves the mismatched-tape fallback still stores the covered pixel.
+  source = { recording: () => payoffRecording('sector_ceres'),
+    ring: { frames: [{ tick: 1201, encoded: { data: new Uint8Array([1]).buffer, type: 'key', codec: 'vp8', timestamp: 1201, decoderConfig: { codec: 'vp8', codedWidth: 640, codedHeight: 360 } }, width: 640, height: 360 }] } };
+  const decodable = createLogbookMedia({ state, bus },
+    { store, urlApi: urls(), footage: () => source, decode: async () => blob });
+  t.after(() => decodable.dispose());
+  await decodable.frame();
   assert.equal(state.ui.logbookStillRequest, undefined);
   assert.equal([...store.records.values()][0]?.blob, blob);
   assert.equal([...store.records.values()][0]?.tick, 1201);
