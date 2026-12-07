@@ -17,11 +17,16 @@ function rel(file) {
   return relative(ROOT, file).split(sep).join('/');
 }
 
+function isPresentation(file) {
+  return /^src\/(ui|render)\//.test(rel(file));
+}
+
 async function walk() {
   await init;
   const parent = new Map([[ENTRY, null]]);
   const queue = [ENTRY];
   const bare = [];
+  const crossings = new Set();
   while (queue.length) {
     const file = queue.shift();
     const [imports] = parse(readFileSync(file, 'utf8'), rel(file));
@@ -34,7 +39,9 @@ async function walk() {
         continue;
       }
       const target = resolve(dirname(file), spec);
-      if (existsSync(target) && !parent.has(target)) {
+      if (!existsSync(target)) continue;
+      if (isPresentation(target) && !isPresentation(file)) crossings.add(`${rel(file)} -> ${rel(target)}`);
+      if (!parent.has(target)) {
         parent.set(target, file);
         queue.push(target);
       }
@@ -45,15 +52,15 @@ async function walk() {
     for (let at = file; at; at = parent.get(at)) out.push(rel(at));
     return out.reverse().join(' -> ');
   };
-  const presentation = [...parent.keys()].map(rel).filter((path) => /^src\/(ui|render)\//.test(path));
-  return { files: parent.size, presentation, bare: bare.map(({ file, spec }) => `'${spec}' via ${chain(file)}`) };
+  return { files: parent.size, crossings: [...crossings], bare: bare.map(({ file, spec }) => `'${spec}' via ${chain(file)}`) };
 }
 
 // The simulation never imports UI or render code (INVARIANTS I1, AGENTS.md). On 12-07 the worker
-// still pulled in 245 src/ui and src/render modules, mostly through DOM HUDs registered as sim
-// systems in nodeSystemFactoryTable.js. uiflight.mw-registry-move and engine.schedule-partition-trim
-// move them out; this ceiling only ever goes down. Lower it in the change that shrinks the graph.
-const PRESENTATION_CEILING = 245;
+// still crossed into src/ui and src/render through 111 import edges (245 modules behind them), 33 of
+// them DOM HUDs registered as sim systems in nodeSystemFactoryTable.js. uiflight.mw-registry-move and
+// engine.schedule-partition-trim move them out. The ratchet counts boundary edges, not modules, so
+// splitting a UI file does not trip it; it only ever goes down. Lower it in the change that cuts edges.
+const CROSSING_CEILING = 111;
 
 test('the simulation worker graph has no bare import specifiers', async () => {
   const { files, bare } = await walk();
@@ -61,10 +68,10 @@ test('the simulation worker graph has no bare import specifiers', async () => {
   assert.deepEqual(bare, [], `a source-served module worker cannot resolve these:\n${bare.slice(0, 8).join('\n')}`);
 });
 
-test('the simulation worker pulls in no more UI and render modules than the ratchet allows', async () => {
-  const { presentation } = await walk();
+test('the simulation worker crosses into UI and render code no more often than the ratchet allows', async () => {
+  const { crossings } = await walk();
   assert.ok(
-    presentation.length <= PRESENTATION_CEILING,
-    `the sim worker now reaches ${presentation.length} src/ui and src/render modules (ceiling ${PRESENTATION_CEILING}); a new import pulled presentation code into the simulation`,
+    crossings.length <= CROSSING_CEILING,
+    `the sim worker now crosses into src/ui or src/render through ${crossings.length} import edges (ceiling ${CROSSING_CEILING}); a new import pulled presentation code into the simulation:\n${crossings.join('\n')}`,
   );
 });
