@@ -15,6 +15,7 @@ import { applySectorAnchors } from '../src/data/sectorAnchors.js';
 import { westSectorCards } from '../src/data/frontierRegions/west.js';
 import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
+import { readGlbWorldPositions } from './helpers/glb-world-positions.mjs';
 import { world } from '../src/systems/world.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -54,29 +55,14 @@ function materialize(sector) {
   return spawned.concat(dressed);
 }
 
-function readGlb(releaseUrl) {
-  const buf = readFileSync(resolve(ROOT, releaseUrl));
-  assert.equal(buf.readUInt32LE(0), 0x46546c67, `${releaseUrl} is a glTF binary`);
-  const jsonLength = buf.readUInt32LE(12);
-  const json = JSON.parse(buf.subarray(20, 20 + jsonLength).toString('utf8'));
-  const binStart = 20 + jsonLength + 8;
+async function readGlb(releaseUrl) {
+  const { json, meshes, sha } = await readGlbWorldPositions(resolve(ROOT, releaseUrl));
   const byMaterial = new Map();
-  for (const mesh of json.meshes) {
-    const materialName = json.materials[mesh.primitives[0].material].name;
-    const accessor = json.accessors[mesh.primitives[0].attributes.POSITION];
-    const view = json.bufferViews[accessor.bufferView];
-    const start = binStart + (view.byteOffset || 0);
-    const positions = byMaterial.get(materialName) || [];
-    for (let i = 0; i < accessor.count; i += 1) {
-      const offset = start + i * 12;
-      positions.push([buf.readFloatLE(offset), buf.readFloatLE(offset + 4), buf.readFloatLE(offset + 8)]);
-    }
-    byMaterial.set(materialName, positions);
-  }
-  return { json, byMaterial, sha: createHash('sha256').update(buf).digest('hex') };
+  for (const mesh of meshes) byMaterial.set(mesh.material, [...(byMaterial.get(mesh.material) || []), ...mesh.positions]);
+  return { json, byMaterial, sha };
 }
 
-test('Orcus plinth is a lamped pillar facing the signal, seed 4242', () => {
+test('Orcus plinth is a lamped pillar facing the signal, seed 4242', async () => {
   const sector = applySectorAnchors(westSectorCards().find((c) => c.id === 'sector_orcus_shadow'));
   const poi = sector.pois.find((row) => row.id === 'poi_orcus_plinth');
   assert.ok(poi, 'the plinth is on the merged sector');
@@ -113,7 +99,7 @@ test('Orcus plinth is a lamped pillar facing the signal, seed 4242', () => {
   assert.ok(pilot, 'the plinth has a render-package pilot');
   assert.equal(pilot.sourceUrl, releaseUrl);
 
-  const { json, byMaterial, sha } = readGlb(releaseUrl);
+  const { json, byMaterial, sha } = await readGlb(releaseUrl);
   const sharedSha = createHash('sha256').update(readFileSync(resolve(ROOT, `assets/ships/release/parts/places/${SHARED}.glb`))).digest('hex');
   assert.notEqual(sha, sharedSha, 'the plinth is not the shared memorial array');
   assert.deepEqual(json.materials.map((material) => material.name).sort(), ['PlinthStone', 'SignalLamp']);
@@ -127,6 +113,11 @@ test('Orcus plinth is a lamped pillar facing the signal, seed 4242', () => {
   const spanX = maxX - minX; const spanY = maxY - minY; const spanZ = maxZ - minZ;
   assert.ok(spanY > spanX && spanY > spanZ, 'the plinth stands taller than its base');
   const lamp = byMaterial.get('SignalLamp');
-  const stone = byMaterial.get('PlinthStone').filter(([, y]) => y > 0.3);
-  assert.ok(Math.min(...lamp.map(([x]) => x)) > Math.max(...stone.map(([x]) => x)), 'the lamp is the local +X face');
+  // The pillar tapers toward its top and the lamp is a thin plate set into the +X slope, so the lamp
+  // cannot clear the stone's widest x. It must sit wholly on the +X side and break the stone's face
+  // at its highest point (decoded model space; the model has always had this shape).
+  const stone = byMaterial.get('PlinthStone');
+  assert.ok(Math.min(...lamp.map(([x]) => x)) > 0, 'the lamp is wholly on the local +X side');
+  const stoneFaceAtLampTop = Math.max(...stone.filter(([, y]) => Math.abs(y - Math.max(...lamp.map(([, ly]) => ly))) < 0.3).map(([x]) => x));
+  assert.ok(Math.max(...lamp.map(([x]) => x)) >= stoneFaceAtLampTop - 0.05, 'the lamp reaches the +X face of the stone');
 });

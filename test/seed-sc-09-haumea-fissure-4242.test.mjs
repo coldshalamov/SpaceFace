@@ -15,6 +15,7 @@ import { NORTH_SECTORS, NORTH_ZONES } from '../src/data/frontierRegions/north.js
 import { applySectorAnchors } from '../src/data/sectorAnchors.js';
 import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
+import { readGlbWorldPositions } from './helpers/glb-world-positions.mjs';
 import { world } from '../src/systems/world.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -53,26 +54,12 @@ function materialize(sector) {
   return spawned;
 }
 
-function readGlb(releaseUrl) {
-  const buf = readFileSync(resolve(ROOT, releaseUrl));
-  assert.equal(buf.readUInt32LE(0), 0x46546c67, `${releaseUrl} is a glTF binary`);
-  const jsonLength = buf.readUInt32LE(12);
-  const json = JSON.parse(buf.subarray(20, 20 + jsonLength).toString('utf8'));
-  const binStart = 20 + jsonLength + 8;
-  const positions = [];
-  for (const mesh of json.meshes) {
-    const accessor = json.accessors[mesh.primitives[0].attributes.POSITION];
-    const view = json.bufferViews[accessor.bufferView];
-    const start = binStart + (view.byteOffset || 0) + (accessor.byteOffset || 0);
-    for (let i = 0; i < accessor.count; i += 1) {
-      const offset = start + i * (view.byteStride || 12);
-      positions.push([buf.readFloatLE(offset), buf.readFloatLE(offset + 4), buf.readFloatLE(offset + 8)]);
-    }
-  }
-  return { json, positions, sha: createHash('sha256').update(buf).digest('hex') };
+async function readGlb(releaseUrl) {
+  const { json, meshes, sha } = await readGlbWorldPositions(resolve(ROOT, releaseUrl));
+  return { json, positions: meshes.flatMap((mesh) => mesh.positions), sha };
 }
 
-test('Haumea fissure is a cracked ice sheet with an open mouth, seed 4242', () => {
+test('Haumea fissure is a cracked ice sheet with an open mouth, seed 4242', async () => {
   const card = NORTH_SECTORS.find((row) => row.id === 'sector_haumea_rift');
   const sector = applySectorAnchors(card);
   const poi = sector.pois.find((row) => row.id === 'poi_haumea_fissure');
@@ -106,7 +93,7 @@ test('Haumea fissure is a cracked ice sheet with an open mouth, seed 4242', () =
   assert.ok(pilot, 'the fissure has a render-package pilot');
   assert.equal(pilot.sourceUrl, releaseUrl);
 
-  const { json, positions, sha } = readGlb(releaseUrl);
+  const { json, positions, sha } = await readGlb(releaseUrl);
   const sharedSha = createHash('sha256')
     .update(readFileSync(resolve(ROOT, `assets/ships/release/parts/places/${SHARED}.glb`)))
     .digest('hex');
