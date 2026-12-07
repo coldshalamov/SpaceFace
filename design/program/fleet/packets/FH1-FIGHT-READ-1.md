@@ -35,12 +35,14 @@ C. A focused `node --test` file for the rule (enemy/player/ally hues; every pres
 
 ## Check
 - `node scripts/test-kit/own-tree.mjs --own=<your files> -- node --import ./scripts/test-kit/register.mjs --test <your tests> <tests for files you touched>` (≤8 test files per call).
-- `node scripts/test-kit/own-tree.mjs --own=<your files> -- npm run -s check:sim` — render-only; say "moves 47-A" or "doesn't" (it should not).
+- Render-only: no check:sim. If you touched any file outside src/render, compare the 47-A hash once at base and once with your edits:
+  `node scripts/fleet/game-lock.mjs run -- node scripts/test-kit/own-tree.mjs --own=<your files> -- node scripts/sf-sim.mjs run 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --hash --repeat 2`.
 - `node scripts/fleet/head-link-check.mjs` after you commit.
 - No game boots. If a still bench exists for a fight frame (`node scripts/ui-bench.mjs --shot=<id>` or `scripts/engine/world-stills.mjs`), shoot before/after and name the PNGs in the receipt.
 
 ## Do not touch
 `src/render/selectionSigil.js`, `src/render/targetContour.js`, `src/render/targetReticle.js`, `src/render/telekinesisVfx.js`,
-`src/render/camera*.js`, `src/render/materialClone.js`, `src/render/canvasTextures.js`, `src/render/precompile.js`,
+`src/render/camera*.js`, `src/render/materialClone.js`, `src/render/vfx.js`, `src/render/renderer.js`,
+`src/render/worldFrame.js`, `src/render/renderUpdatePhase.js`, `src/render/bloom.js`, `src/render/frameStats.js`, `src/core/simLaneMain.js`, `src/render/canvasTextures.js`, `src/render/precompile.js`,
 `src/systems/**`, `src/core/**`, `src/ui/**` (other builders are in them now). If the fix needs one, stop at the edge and
 write the exact change needed in the receipt.
