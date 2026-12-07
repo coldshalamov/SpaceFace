@@ -13248,6 +13248,104 @@
     "id": "content.onb-wanted-line",
     "dep": "W1-LAW-ONE-STORY",
     "reason": "no such job in the plan; the wording reads the existing law record"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.del-dead-listeners",
+    "fields": {
+     "status": "landed",
+     "landedIn": "146fc8382c0"
+    },
+    "reason": "deepseek seat FH1-RENDERER-HUSKS step 1"
+   },
+   {
+    "op": "edit",
+    "id": "content.pack-sector-index-last3",
+    "fields": {
+     "status": "landed",
+     "landedIn": "b9e1a0f84d3"
+    },
+    "reason": "deepseek seat FH1-RENDERER-HUSKS step 3"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.pause-phone-spacing",
+    "fields": {
+     "status": "landed",
+     "landedIn": "3bcf318297d"
+    },
+    "reason": "screens builder"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.station-phone-targets",
+    "fields": {
+     "status": "landed",
+     "landedIn": "65695cb3120",
+     "intentAppend": "\n\nLEAD 12-07: landed (every chip, row, quantity key and station link 44 px; 12 px insets on price cards and contract rows). Leftovers moved to ui-screens.station-phone-dockbar."
+    },
+    "reason": "screens builder"
+   },
+   {
+    "op": "add",
+    "id": "ui-screens.station-phone-dockbar",
+    "job": {
+     "stage": 2,
+     "firstHour": true,
+     "movesSim": false,
+     "absorbed": [],
+     "dependsOn": [],
+     "title": "Station on a phone: nothing hides under the dock bar, focus scrolls into view, pause rows are full-size",
+     "lane": "SCREENS",
+     "hours": 1.5,
+     "priority": "P2",
+     "files": [
+      "src/ui/orrery/mobileScreenLayouts.js",
+      "src/ui/orrery/stationFlatLayouts.js",
+      "styles/station-workbench.css",
+      "src/ui/orrery/tokens.js"
+     ],
+     "intent": "Leftovers from 65695cb3120 and 3bcf318297d at 844x390 (screens-0107-* shots). Design calls (made): (1) On a phone the station dock bar is a layout row, not an overlay: the station page is a column whose scroll area ends at the bar's top edge, so \"Known buyers\" and \"At this dock\" never sit under the bar, at rest or at the end of the scroll. (2) Every focus stop is reachable on screen: the station scroller brings the focused control fully into view on focus (nearest edge, no smooth scroll under reduced motion), so the walk reports no stop outside the frame on market or contracts. (3) The hold readout takes the station-wide solid focus ring (3:1 or better). (4) The Quantity number box sits inside the dial ring's inner radius, never over the ring. (5) Pause on a phone in landscape: rows reach 44 px and the menu panel scrolls inside itself below the Paused title; rows never shrink to fit. The Undock key keeps a 12 px inset. Check: ui-bench --shot=pause,station-market,station-contracts --phone --viewports=844x390 --walk, before and after, open every PNG; 1920x1080 stays clean."
+    },
+    "reason": "screens builder leftovers"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.rope-aim-latch",
+    "fields": {
+     "status": "landed",
+     "landedIn": "8b5f627fcde eba3ea77435 97ebb98354c a017e90e9b6",
+     "intentAppend": "\n\nLEAD 12-07 02:55: landed. Step 4 needed no code: the dashed pair line draws only for Transverse Snare and Twin Bridle setup, the throw arc is the one trajectory guide, and the scored candidate mark follows the rope's ranked pick. Dock reads INPUT_WINDOWS.rangeMarginFrac (12%) in a017e90e9b6. No replay moved (17/17). Unlooked in game: the aim sight on one aimed target and a rock case; the lead plays it once with the batch."
+    },
+    "reason": "line glass builder"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.fix-disruption-once",
+    "fields": {
+     "status": "landed",
+     "landedIn": "fd1e415b317 00a8c4a55a0"
+    },
+    "reason": "already landed by the HUD floor builder"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.one-frame-loop-clocks",
+    "fields": {
+     "status": "landed",
+     "landedIn": "45581be5303",
+     "intentAppend": "\n\nLEAD 12-07 02:55: test/one-frame-loop is green at HEAD (3/3)."
+    },
+    "reason": "test-red builder"
+   },
+   {
+    "op": "edit",
+    "id": "content.onb-wanted-line",
+    "fields": {
+     "status": "landed",
+     "landedIn": "98b94bd5ba7"
+    },
+    "reason": "ember seat FH1-WANTED-AND-KEYS step 1"
    }
   ]
  }
