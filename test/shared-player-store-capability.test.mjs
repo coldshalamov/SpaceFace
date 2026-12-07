@@ -40,7 +40,7 @@ for (const status of [404, 405]) {
     const storage = setup(t);
     let requests = 0;
     t.mock.method(globalThis, 'fetch', async () => { requests++; return response(status); });
-    assert.equal(await fetchSharedPlayerStore(), null);
+    assert.deepEqual(await fetchSharedPlayerStore(), { keys: null, status: 'absent' });
     const bag = emptyAchievementBag();
     bag.counters.dockCount = 7;
     assert.ok(saveAchievementBag(bag, storage));
@@ -77,7 +77,7 @@ test('transient errors remain retryable; a successful pending pull and a new ori
       if (transient === 'offline') throw new Error('offline');
       return response(transient);
     });
-    assert.equal(await fetchSharedPlayerStore(), null);
+    assert.deepEqual(await fetchSharedPlayerStore(), { keys: null, status: 'error' });
     assert.equal(await pushSharedPlayerStore({ 'sf.save.quick': 'retry' }), true);
     assert.equal(requests, 2);
     t.mock.restoreAll();
@@ -92,7 +92,7 @@ test('transient errors remain retryable; a successful pending pull and a new ori
   await absent;
   assert.equal(await pushSharedPlayerStore({ 'sf.save.quick': 'blocked' }), false);
   pulls[1](response(200));
-  assert.deepEqual(await recovery, {});
+  assert.deepEqual(await recovery, { keys: {}, status: 'ok' });
   assert.equal(await pushSharedPlayerStore({ 'sf.save.quick': 'recovered' }), true);
   assert.equal(applySharedPlayerStoreCapability({ origin: ORIGIN, status: 'absent' }), true);
   assert.equal(applySharedPlayerStoreCapability({ origin: ORIGIN, status: 'unknown' }), false,
