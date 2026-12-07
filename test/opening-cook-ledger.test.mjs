@@ -211,18 +211,30 @@ test('the live-sector cook flushes the admission lane while it waits', async () 
   // flight stock is rebuilt there too, behind the shell, before the rehearsal pass.
   const keepGpu = cook.slice(cook.indexOf('reattachResidentGpuMeshes(this);'), cook.indexOf("reason: 'session-recook-keep-gpu'"));
   assert.match(keepGpu, /const recookFlightReserve = observePipelineAdmission\(this\._buildRunFlightReserve\(recookStale,/);
-  assert.ok(keepGpu.indexOf('const recookFlightReserve') < keepGpu.indexOf('this._drainPendingMeshBuilds();')
-    && keepGpu.indexOf('await recookFlightReserve;') > keepGpu.indexOf('live.sessionRecookRehearsal'),
-    'the same-sector recook overlaps stock with mesh rebuilds and the rehearsal, then waits for it');
+  const reserveAt = keepGpu.indexOf('const recookFlightReserve');
+  const drainAt = keepGpu.indexOf('this._drainMeshBuildQueue(64);');
+  const yieldAt = keepGpu.indexOf('await yieldToBrowser();', drainAt);
+  const joinAt = keepGpu.indexOf('await recookFlightReserve;');
+  const payloadsAt = keepGpu.indexOf("'live.sessionRecookPayloads'");
+  const rehearsalAt = keepGpu.indexOf('live.sessionRecookRehearsal');
+  assert.ok(reserveAt >= 0 && drainAt > reserveAt && yieldAt > drainAt,
+    'the same-sector recook starts stock, then drains mesh rebuilds in loading-sized cohorts with a browser yield');
+  assert.equal(keepGpu.includes('this._drainPendingMeshBuilds();'), false,
+    'the recook no longer drains with the per-frame runtime budget');
+  assert.ok(joinAt > payloadsAt && joinAt < rehearsalAt,
+    'the stock reserve is joined once before the exact census so producer program keys cannot drift');
+  assert.ok(keepGpu.lastIndexOf('await recookFlightReserve;') > rehearsalAt,
+    'the reserve is awaited again after the rehearsal, before the admission mode is restored');
   // Both waits share the openingLoadPolicy ceiling (COMPOSITION_SETTLE_MS=12000 — PR #444's
   // A/B kept the 12 s settle), each wait keeps its own policy slice.
   const settleWaits = cook.match(/timeoutMs: loadPolicy\.compositionSettleMs,\s*yieldToMain: yieldAndFlushLiveSectorGpu/g);
-  assert.equal(settleWaits && settleWaits.length, 2, 'settle and upgrade-idle waits share the policy ceiling');
+  assert.equal(settleWaits && settleWaits.length, 3,
+    'opening settle, upgrade-idle and the final two-poll opening handoff all share the policy ceiling');
   // PR #218 moved the stale-material settle onto the sliced lane: its cap is a
   // deadlineMs argument and, in the loading shell, the yield is the createSlicedYield twin (it takes a frame
   // budget so stragglers share frames; the jump shell keeps the plain flush-per-item yield).
   assert.match(cook, /deadlineMs: 6000/);
-  assert.match(cook, /\(state\.mode === 'loading' \|\| state\.render\?\.flightVeilHoldsSim === true\)\s*\?\s*createSlicedYield\(yieldAndFlushLiveSectorGpu, \{[\s\S]*?\}\)\s*:\s*yieldAndFlushLiveSectorGpu/);
+  assert.match(cook, /\(state\.mode === 'loading' \|\| getLoadSession\(state\)\?\.veil\.holdsSim === true\)\s*\?\s*createSlicedYield\(yieldAndFlushLiveSectorGpu, \{[\s\S]*?\}\)\s*:\s*yieldAndFlushLiveSectorGpu/);
 });
 
 test('settled Swarm composition advances the cook while the general upgrade queue drains', async () => {
