@@ -83,7 +83,7 @@ test('the Foundry admits stored room light without additive pools or practical-l
   machines.material.onBeforeCompile(machineryShader);
   assert.match(machineryShader.fragmentShader,
     /#if !defined\(USE_COLOR\) && !defined\(USE_COLOR_ALPHA\)\s+diffuseColor\.rgb \*= foundryInstanceTint;/);
-  const shader = { ...THREE.ShaderLib.basic, uniforms: {} };
+  const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
   tiles.material.onBeforeCompile(shader);
   assert.doesNotMatch(shader.fragmentShader, /foundryInstanceTint/);
   assert.equal(shader.uniforms.foundryLayers.value, warmed[0]);
@@ -200,10 +200,10 @@ test('the stored-light ramp carries the plan colours: sodium house, white-orange
     return texture;
   });
   const material = makeFoundryStoredLightMaterial(source, lighting, { floor: true });
-  const deck = makeFoundryStoredLightMaterial(source, lighting, { floor: true, floorLightResponse: 0.1 });
+  const deck = makeFoundryStoredLightMaterial(source, lighting, { floor: true, floorLightResponse: 1 });
   t.after(() => { material.dispose(); deck.dispose(); source.dispose(); });
-  const shader = { ...THREE.ShaderLib.basic, uniforms: {} };
-  const deckShader = { ...THREE.ShaderLib.basic, uniforms: {} };
+  const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+  const deckShader = { ...THREE.ShaderLib.standard, uniforms: {} };
   material.onBeforeCompile(shader);
   deck.onBeforeCompile(deckShader);
   assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.69, 0\.38\)/);
@@ -213,7 +213,9 @@ test('the stored-light ramp carries the plan colours: sodium house, white-orange
   assert.equal(deckShader.fragmentShader, shader.fragmentShader);
   assert.equal(deckShader.uniforms.foundryDials, shader.uniforms.foundryDials);
   assert.equal(shader.uniforms.foundryFloorLightResponse.value, 1);
-  assert.equal(deckShader.uniforms.foundryFloorLightResponse.value, 0.1);
+  assert.equal(deckShader.uniforms.foundryFloorLightResponse.value, 1,
+    'the deck takes the stored pools at full strength now that the hemisphere fill carries it; hazard paint keeps its lower response');
+  assert.ok(!(material instanceof THREE.MeshBasicMaterial), 'the deck is a lit surface, not an unlit colour');
   assert.equal(shader.uniforms.foundryEvent.value, lighting.eventLight.texture);
   assert.equal(shader.uniforms.foundryEventRect.value, lighting.eventLight.rect);
   assert.match(shader.fragmentShader, /foundryEventAt\(foundryDeckXZ\)/);

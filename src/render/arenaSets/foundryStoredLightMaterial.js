@@ -22,6 +22,28 @@ export const FOUNDRY_LIGHT_RAMP = Object.freeze({
   gate: Object.freeze({ low: Object.freeze([1.0, 0.23, 0.045]), high: Object.freeze([1.0, 0.53, 0.22]) }),
 });
 
+// The hall's irradiance model. Surfaces are lit PBR/Lambert materials; the stored pools, the live
+// splat and a hemisphere fill are added as irradiance after the pooled lights (albedo x irradiance,
+// the same scale the old unlit colour used). The fill keeps the unlit deck from going black.
+export const FOUNDRY_DECK_FILL_RATIO = 0.18;
+// The dials (foundrySet.js) swell the stored light to at most 1 + 0.08 flicker + 0.60 hearth swell.
+const FOUNDRY_DIAL_CEILING = 1 + 0.08 + 0.60;
+const luminance = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+export const FOUNDRY_POOL_PEAK_IRRADIANCE = luminance(FOUNDRY_LIGHT_RAMP.fire.high) * FOUNDRY_DIAL_CEILING;
+// A little above the ratio so the floor is never a rounding error under the 18 percent line.
+export const FOUNDRY_HEMI_FILL = FOUNDRY_DECK_FILL_RATIO * FOUNDRY_POOL_PEAK_IRRADIANCE * 1.1;
+// Measured on the still: irradiance x albedo lands about four times brighter on screen than the unlit
+// colour it replaces (display exposure), so one gain brings the lit hall back to the authored scale.
+export const FOUNDRY_IRRADIANCE_GAIN = 0.25;
+const shadeTo = (hex, target) => {
+  const c = new THREE.Color(hex);
+  const l = luminance([c.r, c.g, c.b]);
+  return Object.freeze([c.r / l * target, c.g / l * target, c.b / l * target]);
+};
+// Cool blue shadow (the Foundry mood fill 0x718bd1) above, warm dark bounce below.
+export const FOUNDRY_HEMI_SKY = shadeTo(0xa3acba, FOUNDRY_HEMI_FILL);
+export const FOUNDRY_HEMI_GROUND = shadeTo(0x6b4a38, FOUNDRY_HEMI_FILL * 0.35);
+
 const glslVec3 = stops => `vec3(${stops.map(channel => channel.toFixed(3).replace(/0+$/, '').replace(/\.$/, '.0')).join(', ')})`;
 
 const storedLightUniforms = /* glsl */`
@@ -33,7 +55,7 @@ vec3 foundryRamp(vec3 light) {
   vec3 house = mix(${glslVec3(FOUNDRY_LIGHT_RAMP.house.low)}, ${glslVec3(FOUNDRY_LIGHT_RAMP.house.high)}, min(1.0, light.r));
   vec3 fire = mix(${glslVec3(FOUNDRY_LIGHT_RAMP.fire.low)}, ${glslVec3(FOUNDRY_LIGHT_RAMP.fire.high)}, min(1.0, light.g));
   vec3 gate = mix(${glslVec3(FOUNDRY_LIGHT_RAMP.gate.low)}, ${glslVec3(FOUNDRY_LIGHT_RAMP.gate.high)}, light.b);
-  return vec3(0.02) + light.r * house + light.g * fire + light.b * gate;
+  return light.r * house + light.g * fire + light.b * gate;
 }
 vec3 foundryLightAt(vec2 at) {
   vec2 uv = (at - foundryBounds.xy) * foundryBounds.zw;
@@ -54,8 +76,29 @@ vec3 foundryEventAt(vec2 at) {
   return texture2D(foundryEvent, uv).rgb;
 }`;
 
+const hemisphereGlsl = /* glsl */`
+vec3 foundryHemisphere(vec3 n) {
+  return mix(${glslVec3(FOUNDRY_HEMI_GROUND)}, ${glslVec3(FOUNDRY_HEMI_SKY)}, n.y * 0.5 + 0.5);
+}`;
+
+// The hall is a closed room with no sky: the scene's rig (ambient, hemisphere and the directional key) is
+// not part of it. Only the pooled point lights of the hot sources reach the surface through the light loop;
+// everything else is the stored pools, the splat and the hemisphere fill added below.
+// Three resolves NUM_*_LIGHTS to literals before compile, so the rig cannot be switched off with a
+// define: the chunk itself loses the directional, sun and hemisphere loops and the ambient term.
+const hallLightsChunk = [
+  ['#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0'],
+  ['#if ( NUM_SUN_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0'],
+  ['#if ( NUM_HEMI_LIGHTS > 0 )', '#if 0'],
+  ['getAmbientLightIrradiance( ambientLightColor )', 'vec3( 0.0 )'],
+].reduce((chunk, [from, to]) => chunk.replace(from, to), THREE.ShaderChunk.lights_fragment_begin);
+export const FOUNDRY_HALL_LIGHTS_STRIPPED = !/NUM_DIR_LIGHTS > 0 \) && defined|ambientLightColor/.test(hallLightsChunk);
+const hallLightsOnly = '';
+const ownLightsBegin = hallLightsChunk;
+
 const lightUniforms = `${storedLightUniforms}
-${eventAtGlsl}`;
+${eventAtGlsl}
+${hemisphereGlsl}`;
 
 
 const vertexPosition = /* glsl */`
@@ -103,44 +146,74 @@ export function createFoundryStoredLight(bake, own) {
   return lighting;
 }
 
-export function makeFoundryStoredLightMaterial(source, lighting, { floor = false, wornSteel = null, floorLightResponse = 1, instanceTint = false } = {}) {
-  const material = new THREE.MeshBasicMaterial({
+export function makeFoundryStoredLightMaterial(source, lighting, {
+  floor = false, wornSteel = null, floorLightResponse = 1, instanceTint = false, lambert = false,
+} = {}) {
+  // A lit surface: the pooled lights (hot sources, the director's points) reach it through the
+  // ordinary light loop, and the stored pools, the splat and the hemisphere fill join as irradiance.
+  const parameters = {
     color: source.color, map: source.map, vertexColors: source.vertexColors,
-    side: source.side, fog: source.fog, name: source.name, toneMapped: source.toneMapped,
-  });
+    side: source.side, fog: source.fog, name: source.name,
+  };
+  const material = lambert
+    ? new THREE.MeshLambertMaterial(parameters)
+    : new THREE.MeshStandardMaterial({ ...parameters, roughness: 0.82, metalness: 0.12, envMapIntensity: 0 });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, lighting.uniforms);
     const transformUniform = 'uniform mat4 foundryWorldToHall;';
     if (floor) {
       shader.uniforms.foundryFloorLightResponse = { value: floorLightResponse };
-      shader.vertexShader = `${transformUniform}\nvarying vec2 foundryDeckXZ;\n${shader.vertexShader}`
-        .replace('#include <project_vertex>', `${vertexPosition}\nfoundryDeckXZ = foundryHallXZ;`);
-      shader.fragmentShader = `${lightUniforms}\n${transformUniform}\nuniform float foundryFloorLightResponse;\nvarying vec2 foundryDeckXZ;\n${shader.fragmentShader}`
-        .replace('#include <color_fragment>', /* glsl */`
-          #include <color_fragment>
-          vec2 toEye = (foundryWorldToHall * vec4(cameraPosition, 1.0)).xz - foundryDeckXZ;
-          vec2 sheenOffset = 40.0 * toEye * inversesqrt(max(dot(toEye, toEye), 1.0));
-          float smoothness = smoothstep(0.05, 0.42, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
-          vec3 ambient = vec3(0.02);
-          vec3 gloss = max(vec3(0.0), foundryLightAt(foundryDeckXZ + sheenOffset) - ambient);
-          vec3 floorLight = mix(ambient, foundryLightAt(foundryDeckXZ), foundryFloorLightResponse)
-            + foundryEventAt(foundryDeckXZ);
-          diffuseColor.rgb = diffuseColor.rgb * floorLight + gloss * smoothness * 0.036 * foundryFloorLightResponse;
+      shader.vertexShader = `${transformUniform}
+varying vec2 foundryDeckXZ;
+${shader.vertexShader}`
+        .replace('#include <project_vertex>', `${vertexPosition}
+foundryDeckXZ = foundryHallXZ;`);
+      shader.fragmentShader = `${hallLightsOnly}${lightUniforms}
+${transformUniform}
+uniform float foundryFloorLightResponse;
+varying vec2 foundryDeckXZ;
+${shader.fragmentShader}`
+        .replace('#include <lights_fragment_begin>', ownLightsBegin)
+        // No environment: the scene's IBL (deep-space map) is not part of a closed hall.
+        .replace('#include <lights_fragment_maps>', '')
+        .replace('#include <lights_fragment_end>', /* glsl */`
+          #include <lights_fragment_end>
+          {
+            vec2 toEye = (foundryWorldToHall * vec4(cameraPosition, 1.0)).xz - foundryDeckXZ;
+            vec2 sheenOffset = 40.0 * toEye * inversesqrt(max(dot(toEye, toEye), 1.0));
+            vec3 foundryIrradiance = foundryHemisphere(vec3(0.0, 1.0, 0.0))
+              + foundryLightAt(foundryDeckXZ) * foundryFloorLightResponse
+              + foundryEventAt(foundryDeckXZ);
+            reflectedLight.indirectDiffuse += ${FOUNDRY_IRRADIANCE_GAIN.toFixed(3)} * foundryIrradiance * diffuseColor.rgb;
+            #ifdef STANDARD
+              float smoothness = smoothstep(0.05, 0.42, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
+              reflectedLight.indirectSpecular += foundryLightAt(foundryDeckXZ + sheenOffset)
+                * smoothness * 0.036 * foundryFloorLightResponse;
+            #endif
+          }
         `);
     } else {
       // The shape fallback can omit Three.js fragment color for instanced meshes.
       const tintVarying = instanceTint ? 'varying vec3 foundryInstanceTint;\n' : '';
-      shader.vertexShader = `${storedLightUniforms}\n${transformUniform}\nvarying vec3 foundrySurfaceLight;\n
-        varying vec2 foundrySteelUv;\nvarying vec2 foundryEventXZ;\n${tintVarying}${shader.vertexShader}`
+      shader.vertexShader = `${storedLightUniforms}
+${transformUniform}
+varying vec3 foundrySurfaceLight;
+
+        varying vec2 foundrySteelUv;
+varying vec2 foundryEventXZ;
+varying vec3 foundryFaceN;
+varying float foundryHeight;
+${tintVarying}${shader.vertexShader}`
         .replace('#include <project_vertex>', /* glsl */`${vertexPosition}
           vec3 face = normal;
           #ifdef USE_INSTANCING
             face = normalize(mat3(instanceMatrix) * face);
           #endif
+          foundryFaceN = normalize(mat3(foundryWorldToHall) * (mat3(modelMatrix) * face));
           float faceUp = max(0.0, face.y);
           float height = 1.0 - smoothstep(-24.0, 140.0, foundryHallPosition.y);
-          foundrySurfaceLight = (vec3(0.095) + 0.34 * foundryLightAt(foundryHallXZ))
-            * mix(0.72, 1.0, faceUp) * height;
+          foundryHeight = height;
+          foundrySurfaceLight = 0.34 * foundryLightAt(foundryHallXZ) * mix(0.72, 1.0, faceUp) * height;
           foundrySteelUv = (abs(face.y) > 0.5 ? foundryHallXZ
             : vec2(abs(face.x) > 0.5 ? foundryHallXZ.y : foundryHallXZ.x, foundryHallPosition.y)) / 130.0;
           foundryEventXZ = foundryHallXZ;${instanceTint ? /* glsl */`
@@ -151,20 +224,33 @@ export function makeFoundryStoredLightMaterial(source, lighting, { floor = false
             #endif` : ''}
         `);
       shader.uniforms.foundrySteel = { value: wornSteel };
-      shader.fragmentShader = `${eventAtGlsl}
+      shader.fragmentShader = `${hallLightsOnly}${eventAtGlsl}
+${hemisphereGlsl}
         varying vec3 foundrySurfaceLight; varying vec2 foundrySteelUv; varying vec2 foundryEventXZ;
-        ${tintVarying}${wornSteel ? 'uniform sampler2D foundrySteel;' : ''}\n${shader.fragmentShader}`
+        varying vec3 foundryFaceN; varying float foundryHeight;
+        ${tintVarying}${wornSteel ? 'uniform sampler2D foundrySteel;' : ''}
+${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>${instanceTint ? /* glsl */`
             #if !defined(USE_COLOR) && !defined(USE_COLOR_ALPHA)
               diffuseColor.rgb *= foundryInstanceTint;
             #endif` : ''}
-          diffuseColor.rgb *= foundrySurfaceLight + 0.6 * foundryEventAt(foundryEventXZ);
           ${wornSteel ? 'diffuseColor.rgb *= mix(vec3(0.66), vec3(1.22), texture2D(foundrySteel, fract(foundrySteelUv)).rgb);' : ''}
+        `)
+        .replace('#include <lights_fragment_begin>', ownLightsBegin)
+        // No environment: the scene's IBL (deep-space map) is not part of a closed hall.
+        .replace('#include <lights_fragment_maps>', '')
+        .replace('#include <lights_fragment_end>', /* glsl */`
+          #include <lights_fragment_end>
+          {
+            vec3 foundryIrradiance = foundryHemisphere(normalize(foundryFaceN)) * mix(0.6, 1.0, foundryHeight)
+              + foundrySurfaceLight + 0.6 * foundryEventAt(foundryEventXZ);
+            reflectedLight.indirectDiffuse += ${FOUNDRY_IRRADIANCE_GAIN.toFixed(3)} * foundryIrradiance * diffuseColor.rgb;
+          }
         `);
     }
   };
-  material.customProgramCacheKey = () => floor ? 'foundry-stored-floor'
-    : `foundry-stored-structure/${!!wornSteel}${instanceTint ? '/instance-tint' : ''}`;
+  material.customProgramCacheKey = () => floor ? 'foundry-stored-floor-lit'
+    : `foundry-stored-structure-lit/${!!wornSteel}${instanceTint ? '/instance-tint' : ''}`;
   return material;
 }
 

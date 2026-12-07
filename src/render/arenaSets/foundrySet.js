@@ -33,6 +33,22 @@ import { nocturneForScene } from '../nocturne/bridge.js';
 
 export const FOUNDRY_PAINT_LIGHT_RESPONSE = 0.35;
 
+// Deck albedo is one table. Plating reads as dark steel at about 0.12 linear luminance once the worn-steel
+// map (mean linear luminance FOUNDRY_WORN_STEEL_MEAN, measured from foundry-worn-steel-v2.png) multiplies it;
+// grating is darker. rc.foundry-deck-art replaces the map and re-measures the mean; the shader does not change.
+export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.12;
+export const FOUNDRY_GRATING_ALBEDO_LINEAR = 0.06;
+export const FOUNDRY_WORN_STEEL_MEAN = 0.555;
+const DECK_FINISH_HUES = [0x38434c, 0x3d454d, 0x3a424a, 0x3b454f, 0x39434e];
+const linearLuminance = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+/** The five plate finishes: the authored hues, scaled so plate x map lands on the albedo constant. */
+export function foundryDeckAlbedoFinishes(target = FOUNDRY_DECK_ALBEDO_LINEAR) {
+  const hues = DECK_FINISH_HUES.map(hex => new THREE.Color(hex));
+  const mean = hues.reduce((sum, c) => sum + linearLuminance(c), 0) / hues.length;
+  const scale = target / FOUNDRY_WORN_STEEL_MEAN / mean;
+  return hues.map(c => c.multiplyScalar(scale).getHex());
+}
+
 const bodyTintOwners = new WeakMap();
 
 export function releaseFoundryBodyTint(mesh) {
@@ -294,7 +310,7 @@ function buildDeck(root, planeMaterial, steel, simpleBox, plateGeometry, storedS
 
   const plate = [];
   const finishes = [0x454743, 0x494945, 0x464946, 0x484b48, 0x444644];
-  const albedoFinishes = [0x38434c, 0x3d454d, 0x3a424a, 0x3b454f, 0x39434e];
+  const albedoFinishes = foundryDeckAlbedoFinishes();
   const tone = new THREE.Color();
   forEachDeckPlate((r, c, x, z) => {
     const finish = (Math.abs(r * 19 + c * 13) + c * c) % finishes.length;
@@ -1275,12 +1291,12 @@ function* createFoundrySetSteps(scene, {
     };
     syncStoredLightSpace();
     lightDirectionField = createFoundryStoredLightDirection(bake);
-    // Keep the steel's ambient value and shaped pools. Soften the broad reflection
-    // under the pilot while the hazard paint and practicals keep their own response.
-    const deck = own(makeFoundryStoredLightMaterial(floor, storedLight, { floor: true, floorLightResponse: 0.1 }));
-    const structure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: floor.map }));
-    const painted = own(makeFoundryStoredLightMaterial(paint, storedLight, { floor: true, floorLightResponse: FOUNDRY_PAINT_LIGHT_RESPONSE }));
-    const joint = own(makeFoundryStoredLightMaterial(grout, storedLight, { floor: true }));
+    // The deck is a lit surface: the stored pools reach it at full strength and the hemisphere fill
+    // keeps it from going black; hazard paint keeps its lower response so hulls stay ahead of it.
+    const deck = own(makeFoundryStoredLightMaterial(floor, storedLight, { floor: true, floorLightResponse: 1, lambert: cheapMat }));
+    const structure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: floor.map, lambert: cheapMat }));
+    const painted = own(makeFoundryStoredLightMaterial(paint, storedLight, { floor: true, floorLightResponse: FOUNDRY_PAINT_LIGHT_RESPONSE, lambert: true }));
+    const joint = own(makeFoundryStoredLightMaterial(grout, storedLight, { floor: true, lambert: true }));
     const materials = new Map([[steel, structure], [paint, painted], [grout, joint]]);
     // The stored machinery shader previously ignored the color lane. Keep that neutral response
     // outside the authored billet ranges and consume the existing RGB lane for the billets.
@@ -1292,7 +1308,7 @@ function* createFoundrySetSteps(scene, {
     }
     instanceColor.array.fill(1, end * instanceColor.itemSize);
     instanceColor.needsUpdate = true;
-    machinery.material = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: floor.map, instanceTint: true }));
+    machinery.material = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: floor.map, instanceTint: true, lambert: cheapMat }));
     const { tiles, albedo } = storedSurface;
     tiles.material = deck;
     for (let i = 0; i < albedo.length; i++) tiles.setColorAt(i, color.setHex(albedo[i]));
@@ -1303,7 +1319,7 @@ function* createFoundrySetSteps(scene, {
       if (object !== tiles && material) object.material = material;
       else if (object.isMesh && /^Foundry (static props|panel racks|maintenance gantries|bay |conveyor truss|cargo)/.test(object.name)
         && !Array.isArray(object.material)) {
-        object.material = own(makeFoundryStoredLightMaterial(object.material, storedLight, { wornSteel: floor.map }));
+        object.material = own(makeFoundryStoredLightMaterial(object.material, storedLight, { wornSteel: floor.map, lambert: cheapMat }));
       }
     }
     renderer.initTexture?.(storedLight.uniforms.foundryLayers.value);
