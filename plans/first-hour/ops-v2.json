@@ -12141,6 +12141,16 @@
      "status": "building"
     },
     "reason": "building (DeepSeek, FH1-HARNESS-MOVE)"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.asset-index-build",
+    "reason": "lead 12-07 00:20: test swap committed",
+    "fields": {
+     "status": "landed",
+     "landedIn": "744bcf0bb49",
+     "intentAppend": "\n\nLANDED 12-07: 40 tests read the build-time asset index (744bcf0bb49) and the loader test checks the build-time pin (ef099d03adc); HEAD importers of the deleted manifest 41 -> 1 (pq019 only). Reds left are data or source pins, not the swap: anvil-orchard package hash, rescue-beacon bounds 0.02 off, m6 packaging parity (3 packages), seed sc-06/09/12/17 geometry, works-derrick atlas binding and rotation pin; they go to the tracer fixes."
+    }
    }
   ]
  }
