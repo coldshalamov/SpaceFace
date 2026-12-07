@@ -108,5 +108,5 @@ test('the Swarm rail is the six power icons and the Help card is the compact set
   assert.deepEqual(SWARM_RAIL_SLOTS, [1, 2, 3, 4, 5, 6]);
   for (const i of [0, 7, 8]) assert.equal(swarmRailSlotAllowed(SWARM_RUN, i), false, `slot ${i} off`);
   for (const i of [0, 7, 8]) assert.equal(swarmRailSlotAllowed(ADVENTURE, i), true, `slot ${i} on`);
-  assert.equal(SWARM_HELP_ROWS.length, 10);
+  assert.equal(SWARM_HELP_ROWS.length, 11, 'the compact set: RMB telekinesis and F Line are separate rows');
 });

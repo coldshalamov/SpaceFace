@@ -44,7 +44,8 @@ test('every taught PILOT action labels a bound key, and that key produces the ac
     host._keys[codes[0]] = true;
     assert.equal(host._held(state, action), true, `${label} must produce ${action}`);
   }
-  assert.equal(resolveActionLabel(state, 'tether'), 'RMB / F', 'R17: the Line is right mouse and F');
+  assert.equal(resolveActionLabel(state, 'tether'), 'F', 'the Line is F');
+  assert.equal(resolveActionLabel(state, 'telekinesis'), 'RMB', 'right mouse is telekinesis');
   // The taught table itself: WASD, Shift boost, F tether, the held wheel key, the five powers.
   for (const action of ['forward', 'reverse', 'yawLeft', 'yawRight', 'boost', 'tether', 'contextWheel',
     'pull', 'shove', 'pin', 'bomb', 'rig']) {

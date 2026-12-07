@@ -90,13 +90,6 @@ function lineKey(host, pressed, timeStamp) {
     : { ...event, type: 'keyup', pressed: false });
 }
 
-function lineMouse(host, pressed, timeStamp) {
-  const event = { button: 2, timeStamp };
-  host.ingestLaneDomEvent(pressed
-    ? flightMouseDownDescriptor(event, null, { clientX: 40, clientY: 40 }, host.state)
-    : { ...event, type: 'mouseup', pressed: false });
-}
-
 test('new profiles: F operates the Line, Shift boosts, and these defaults stay collision-free', () => {
   const fresh = createGameState(47);
   assert.equal(fresh.settings.controls.masslineBindingProfile, 'space-v1');
@@ -206,20 +199,20 @@ test('saved custom keyboard actions and explicit unbinds survive both restore pa
   }
 });
 
-test('R17: a right mouse tap latches the Line with the same grammar as F', () => {
+test('a tap on F latches the Line (right mouse is telekinesis now)', () => {
   const host = makeInput();
   const state = makeState();
   host.state = state;
-  lineMouse(host, true, 1000);
+  lineKey(host, true, 1000);
   step(host, state);
 
   assert.ok(state.input.actions.massline, 'input must publish the normalized Massline packet');
-  assert.equal(state.input.actions.massline.latch, true, 'R17: tap RMB to latch');
+  assert.equal(state.input.actions.massline.latch, true, 'tap F to latch');
   assert.equal(state.input.actions.massline.phase, 'preview');
-  assert.equal(state.input.actions.massline.source, 'mouse');
+  assert.equal(state.input.actions.massline.source, 'keyboard');
   assert.equal(state.input.actions.tetherFire, true, 'legacy latch consumer stays bridged');
   assert.equal(state.input.brake, false, 'the Line does not also brake');
-  lineMouse(host, false, 1080);
+  lineKey(host, false, 1080);
   step(host, state);
   assert.equal(state.input.actions.tetherCut, false, 'an unattached tap release is not a cut');
 });
@@ -321,12 +314,12 @@ test('worker touch tap survives when press and neutral arrive before the same si
   assert.equal(state.input.actions.tetherCut, false, 'a cancelled contact cannot cut the Line');
 });
 
-test('R17: tap throws and hold reels with one grammar on F and right mouse', (t) => {
+test('tap throws and hold reels on F', (t) => {
   const saved = { ...MASSLINE2_FLAGS };
   t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
   Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
 
-  for (const [seat, line] of [['F', lineKey], ['RMB', lineMouse]]) {
+  for (const [seat, line] of [['F', lineKey]]) {
     const host = makeInput();
     const state = makeState();
     host.state = state;
@@ -353,7 +346,7 @@ test('R17: tap throws and hold reels with one grammar on F and right mouse', (t)
   }
 });
 
-test('R17: right mouse arms the throw in Arm mode exactly like F', (t) => {
+test('F arms the throw in Arm mode', (t) => {
   const saved = { ...MASSLINE2_FLAGS };
   t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
   Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
@@ -363,10 +356,10 @@ test('R17: right mouse arms the throw in Arm mode exactly like F', (t) => {
   state.settings.gameplay.masslineReleaseAssist = 'arm';
   state.entities.get('rock').data = { isChunk: true };
   Object.assign(state.player.tether, { active: true, targetId: 'rock', attachmentId: 8 });
-  lineMouse(host, true, 1000);
+  lineKey(host, true, 1000);
   step(host, state);
-  assert.equal(state.input.actions.throwArm, true, 'R17: RMB is the same Line button in Arm mode');
-  lineMouse(host, false, 1120);
+  assert.equal(state.input.actions.throwArm, true, 'F arms the throw in Arm mode');
+  lineKey(host, false, 1120);
 });
 
 function workerPadLine(host, state) {

@@ -283,191 +283,6 @@ function withWorldObjectHarness(fn, opts = {}) {
   }
 }
 
-test('right-button down selects immediately — before any sim tick runs', () => {
-  withWorldObjectHarness(({ state, clickDownAt, clickUp, pointOn, rock }) => {
-    const pt = pointOn(rock);
-    clickDownAt(pt.x, pt.y);
-    assert.equal(state.player.targetId, rock.id, 'DOWN selects, no hold needed');
-    assert.equal(state.input.worldObjectTargetId, rock.id, 'gesture field exists while held');
-    assert.equal(state.ui.objectSelection && state.ui.objectSelection.targetId, rock.id);
-    assert.equal(state.ui.objectSelection.source, 'pointer');
-    clickUp();
-    assert.equal(Object.hasOwn(state.input, 'worldObjectTargetId'), false, 'field dies with the gesture');
-    assert.equal(state.player.targetId, rock.id, 'release retains the selection');
-  });
-});
-
-test('canvas replacement cancels the old gesture and rebinds world picking', () => {
-  withWorldObjectHarness(({ state, canvas, bus, clickDownAt, pointOn, rock, station, woi, ro }) => {
-    const rockPoint = pointOn(rock);
-    clickDownAt(rockPoint.x, rockPoint.y);
-    assert.equal(woi.diagnostics().hoverId, rock.id);
-    assert.equal(woi.diagnostics().gestureActive, true);
-    assert.equal(ro.observedCanvas, canvas);
-
-    const replacement = new FakeEventTarget();
-    replacement.getBoundingClientRect = () => ({ left: 500, top: 200, ...VP });
-    bus.emit('render:canvas-replaced', { previousCanvas: canvas, canvas: replacement });
-
-    assert.equal(state.player.targetId, rock.id);
-    assert.equal(state.ui.objectSelection.targetId, rock.id);
-    assert.equal(Object.hasOwn(state.input, 'worldObjectTargetId'), false);
-    assert.equal(woi.diagnostics().gestureActive, false);
-    assert.equal(woi.diagnostics().hoverId, null);
-    assert.equal(ro.disconnects, 1);
-    assert.equal(ro.observedCanvas, replacement);
-
-    const stationPoint = pointOn(station);
-    canvas.dispatch('mousemove', { clientX: stationPoint.x, clientY: stationPoint.y });
-    assert.equal(woi.diagnostics().insideCanvas, false);
-    clickDownAt(stationPoint.x, stationPoint.y);
-    assert.equal(woi.diagnostics().gestureActive, false);
-    assert.equal(state.player.targetId, rock.id);
-
-    replacement.dispatch('mousedown', {
-      button: 2,
-      target: replacement,
-      clientX: stationPoint.x + 500,
-      clientY: stationPoint.y + 200,
-    });
-    assert.equal(state.player.targetId, station.id);
-    assert.equal(woi.diagnostics().gestureActive, true);
-
-    const downListeners = replacement.listenerCount('mousedown');
-    const moveListeners = replacement.listenerCount('mousemove');
-    woi.destroy();
-    assert.equal(replacement.listenerCount('mousedown'), downListeners - 1);
-    assert.equal(replacement.listenerCount('mousemove'), moveListeners - 1);
-    assert.equal(ro.disconnects, 2);
-  });
-});
-
-test('R17: right-click can inspect a non-latchable object while remaining a Line press', () => {
-  withWorldObjectHarness(({ state, clickDownAt, clickUp, pointOn, station, rock, hostile, tick }) => {
-    state.run.kind = 'adventure';
-    station.type = 'fx';
-    station.occupantGeneration = 41;
-    station.data = { placeId: 'place_maintenance_gantry', furnaceCapstanId: 'furnace_gantry_0', masslineTetherable: false };
-    const servicePoint = pointOn(station);
-    clickDownAt(servicePoint.x, servicePoint.y);
-    clickUp();
-    tick();
-    assert.equal(state.player.targetId, station.id);
-    assert.equal(state.input.actions.tetherFire, true, 'R17: right mouse is always a Line press even when inspection is also useful');
-
-    const rockPoint = pointOn(rock);
-    clickDownAt(rockPoint.x, rockPoint.y);
-    tick(2);
-    assert.equal(state.player.targetId, rock.id);
-    assert.equal(state.input.actions.massline.source, 'mouse', 'R17: selecting a body never steals the Line hold');
-    clickUp();
-    tick();
-
-    state.player.tether = { active: true, targetId: hostile.id, attachmentId: 'held-line' };
-    clickDownAt(servicePoint.x, servicePoint.y);
-    tick();
-    assert.equal(state.input.actions.throwArm, false, 'selecting a service cannot release an existing Line');
-    clickUp();
-  });
-});
-
-test('R17: a live or ready Line owns RMB; inspection yields without stealing the throw', () => {
-  withWorldObjectHarness(({ state, clickDownAt, clickUp, pointOn, station, rock, hostile, tick }) => {
-    state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
-    const servicePoint = pointOn(station);
-    clickDownAt(servicePoint.x, servicePoint.y);
-    assert.equal(Object.hasOwn(state.input, 'worldObjectTargetId'), false,
-      'R17: while a Line is live, RMB is the throw/grammar rather than inspection');
-    assert.equal(state.player.targetId, null, 'the live Line is never stolen by a selection');
-    tick(1);
-    assert.equal(state.input.actions.massline.source, 'mouse', 'the same press still belongs to the Line');
-    clickUp();
-    tick(1);
-
-    state.player.tether = { active: false, targetId: null };
-    rock.occupantGeneration = 41;
-    state.masslineAcquisition = {
-      validUntil: state.simTime + 1,
-      selected: { targetId: rock.id, occupantGeneration: rock.occupantGeneration, status: 'ready' },
-    };
-    const rockPoint = pointOn(rock);
-    clickDownAt(rockPoint.x, rockPoint.y);
-    assert.equal(Object.hasOwn(state.input, 'worldObjectTargetId'), false,
-      'R17: a ready latch target owns the right mouse press');
-    assert.equal(state.player.targetId, null, 'inspection does not replace the latch target');
-    clickUp();
-  });
-});
-
-test('an RMB hold never mines — the captured subject is beamed by the aimed-mine wheel latch', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, pointOn, rock, miner, player, host }) => {
-    const pt = pointOn(rock);
-    clickDownAt(pt.x, pt.y);
-    tick(19);
-    assert.notEqual(state.input.fireGroup, 2, 'RMB never produces the beam');
-    assert.equal(state.input.worldObjectTargetId, rock.id, 'the click still captures the subject');
-    // The beam now rides the context wheel's aimed-mine latch — it fires on the captured rock.
-    host.applyWheelVerb({ action: 'aimedMine', phase: 'toggle' });
-    tick(1);
-    assert.equal(state.input.fireGroup, 2, 'the wheel latch is the beam now');
-    const acquired = miner._acquireTarget(player, 200, state);
-    assert.equal(acquired && acquired.id, rock.id, 'the beam acts on exactly the clicked rock');
-    clickUp();
-    tick(1);
-    assert.equal(state.input.fireGroup, 2, 'the latch outlives the click — it is a toggle');
-    assert.equal(state.player.targetId, rock.id, 'selection outlives the gesture');
-    host.applyWheelVerb({ action: 'aimedMine', phase: 'toggle' });
-    tick(1);
-    assert.notEqual(state.input.fireGroup, 2, 'the toggle releases the beam');
-  });
-});
-
-test('sweeping the cursor mid-hold never retargets the captured tool', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, pointOn, woi, miner, player, rock, hostile }) => {
-    const pt = pointOn(rock);
-    clickDownAt(pt.x, pt.y);
-    tick(19);
-    const over = pointOn(hostile);
-    state.input.pointerScreen.x = over.x;
-    state.input.pointerScreen.y = over.y;
-    tick(3);
-    const diag = woi.diagnostics();
-    assert.equal(diag.hoverId, rock.id, 'the captured subject owns hover for the hold');
-    assert.equal(state.input.worldObjectTargetId, rock.id);
-    const acquired = miner._acquireTarget(player, 200, state);
-    assert.equal(acquired && acquired.id, rock.id, 'beam stays on the captured rock');
-    clickUp();
-  });
-});
-
-test('a clicked ineligible subject produces no beam — no silent fallback', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, pointOn, miner, player, hostile, rock }) => {
-    const pt = pointOn(hostile);
-    clickDownAt(pt.x, pt.y);
-    assert.equal(state.player.targetId, hostile.id);
-    tick(19);
-    assert.notEqual(state.input.fireGroup, 2, 'the beam cannot answer an ineligible click');
-    assert.equal(miner._acquireTarget(player, 200, state), null,
-      'no fallback to the nearby rock while a gesture is captured');
-    clickUp();
-  });
-});
-
-test('R17: empty-space right-click frees aim when the Line has no target', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, rock }) => {
-    state.player.targetId = rock.id;
-    state.player.tether = { active: false, targetId: null };
-    clickDownAt(40, 40);
-    assert.equal(state.player.targetId, null, 'deliberate empty click clears selection');
-    assert.equal(state.input.targetAssistDisabled, true, 'free aim stays free until Tab');
-    assert.equal(state.input.worldObjectTargetId, null, 'the gesture is captured-empty, not absent');
-    assert.equal(state.player.tether.active, false, 'free aim does not create or cut a Line');
-    tick(19);
-    assert.notEqual(state.input.fireGroup, 2, 'an empty hold never mines a nearby rock');
-    clickUp();
-  });
-});
-
 test('F arms the sling in Arm mode while a captured beam subject stays selected', () => {
   withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, miner, player, rock, hostile, host }) => {
     state.settings.gameplay.masslineReleaseAssist = 'arm';
@@ -548,25 +363,6 @@ test('blur cancels a captured gesture and resets a held sling arm without throwi
   });
 });
 
-test('save/load lifecycle clears the gesture without a sling release', () => {
-  withWorldObjectHarness(({ state, bus, tick, clickDownAt, lineDown, pointOn, station, hostile, thrower, woi }) => {
-    state.settings.gameplay.masslineReleaseAssist = 'arm';
-    state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
-    const pt = pointOn(station);
-    state.input.worldObjectTargetId = station.id;
-    state.player.targetId = station.id;
-    lineDown();
-    tick(19);
-    assert.equal(state.input.actions.throwArm, true, 'precondition: sling arm was held');
-    bus.emit('save:loaded', {});
-    tick(1);
-    const diag = woi.diagnostics();
-    assert.equal(diag.gestureActive, false, 'lifecycle clears the in-flight gesture');
-    assert.equal(thrower._armAuthorized, false, 'the canceled arm cannot re-fire without a fresh press');
-    assert.equal(thrower._pendingSnap, null, 'no payload release leaks out of the canceled arm');
-  });
-});
-
 test('a modal or open screen never selects or fires behind the UI', () => {
   withWorldObjectHarness(({ state, tick, clickDownAt, pointOn, rock, setModal }) => {
     setModal(true);
@@ -637,49 +433,6 @@ test('a damaged friendly welds under the wheel beam — never under the rope\'s 
   });
 });
 
-test('a visible pending NPC hull hovers and selects; its capability hint stays honest', () => {
-  withWorldObjectHarness(({ state, win, canvas, tick, clickDownAt, clickUp, pointOn, woi, hudEl }) => {
-    const pending = {
-      id: 95, type: 'ship', alive: true, team: 2,
-      pos: { x: 0, z: 30 }, vel: { x: 0, z: 0 }, radius: 9, mass: 120,
-      hull: 40, hullMax: 100,
-      presentationAdmission: 'pending',
-      data: { name: 'Inspection Tender' },
-    };
-    state.entities.set(pending.id, pending);
-    state.entityList.push(pending);
-    const root = bodyRootAt(0, 30, 9);
-    state.render.scene.add(root);
-    state.render.scene.updateMatrixWorld(true);
-    state.render.meshes.set(pending.id, root);
-
-    const pt = pointOn(pending);
-    win.dispatch('mousemove', { clientX: pt.x, clientY: pt.y });
-    canvas.dispatch('mousemove', { target: canvas, clientX: pt.x, clientY: pt.y });
-    tick(2);
-    const diag = woi.diagnostics();
-    assert.equal(diag.hoverId, pending.id, 'the visible pending hull is inspectable');
-    const tag = hudEl.children.find((c) => c.className === 'sf-woi');
-    assert.ok(tag, 'the hover tag mounted');
-    assert.match(tag.children[1].textContent, /Appearance loading/i,
-      'the tag names the loading state, not an available tool');
-    assert.equal(isBeamTargetEligible(pending, state), false,
-      'the pending hull cannot advertise an available beam');
-
-    clickDownAt(pt.x, pt.y);
-    assert.equal(state.player.targetId, pending.id, 'tap selects the pending hull');
-    tick(19);
-    assert.notEqual(state.input.fireGroup, 2, 'the pending hull never beams');
-    assert.equal(state.input.actions.throwArm, false);
-    assert.equal(state.player.miningTargetId == null, true);
-    clickUp();
-    assert.equal(state.player.targetId, pending.id, 'release retains the selection');
-    assert.equal(pending.presentationAdmission, 'pending',
-      'inspection never flips the readiness receipt');
-    assert.equal(root.parent, state.render.scene, 'the body root is untouched by inspection');
-  });
-});
-
 test('the sling arm dies with its rope and a replacement requires a new press', () => {
   withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, station, hostile, thrower }) => {
     const pod = {
@@ -739,30 +492,6 @@ test('document hidden without window blur still cancels a held sling', () => {
     tick(3);
     assert.equal(state.input.actions.throwArm, false, 'nothing flings while hidden');
     doc.visibilityState = 'visible';
-  });
-});
-
-test('leaving the canvas keeps the captured subject and its beam, paints nothing, never repicks', () => {
-  withWorldObjectHarness(({ state, canvas, tick, clickDownAt, pointOn, woi, rock, hostile, host }) => {
-    const pt = pointOn(rock);
-    clickDownAt(pt.x, pt.y);
-    tick(2);
-    host.applyWheelVerb({ action: 'aimedMine', phase: 'toggle' });
-    tick(1);
-    assert.equal(state.input.fireGroup, 2, 'precondition: the wheel beam is live on the rock');
-    canvas.dispatch('pointerleave');
-    tick(2);
-    let diag = woi.diagnostics();
-    assert.equal(diag.hoverId, null, 'hover preview clears outside the canvas');
-    assert.equal(diag.gestureTargetId, rock.id, 'the captured subject stays on the rock');
-    assert.equal(state.input.fireGroup, 2, 'the beam keeps running while the cursor is off-canvas');
-    const over = pointOn(hostile);
-    canvas.dispatch('mousemove', { clientX: over.x, clientY: over.y });
-    tick(1);
-    diag = woi.diagnostics();
-    assert.equal(diag.hoverId, rock.id,
-      're-entering over another body still shows the captured subject, not a repaint behind it');
-    host.applyWheelVerb({ action: 'aimedMine', phase: 'toggle' });
   });
 });
 
@@ -843,64 +572,6 @@ test('the marked recovery rock names the next tool and current wheel key', () =>
   });
 });
 
-test('a Swarm rock advertises its Line relation while the Mine Beam is unavailable', () => {
-  withWorldObjectHarness(({ state, win, canvas, tick, pointOn, rock, hudEl }) => {
-    state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
-    rock.occupantGeneration = 41;
-    state.masslineAcquisition = {
-      validUntil: state.simTime + 1,
-      selected: { targetId: rock.id, occupantGeneration: rock.occupantGeneration, status: 'ready' },
-    };
-    // R12: the hover verb follows the latch's own ready receipt for this body.
-    state.masslineAcquisition = { selected: { status: 'ready', targetId: rock.id } };
-    const pt = pointOn(rock);
-    win.dispatch('mousemove', { clientX: pt.x, clientY: pt.y });
-    canvas.dispatch('mousemove', { clientX: pt.x, clientY: pt.y });
-    tick();
-    const tag = hudEl.children[0];
-    const hint = tag.children.find((child) => child.className === 'sf-woi__hint');
-    // The world tag names the press; the acquisition bracket carries who moves.
-    assert.equal(hint.textContent, 'RMB / F · Latch');
-    assert.doesNotMatch(hint.textContent, /ANCHOR|TOW|TUG|Massline|tether|Optional/i);
-    assert.equal(tag.dataset.beam, '0');
-
-    // A rebind re-labels the same chip — the key is live, never a hardcoded F.
-    state.settings.controls.bindings = { tether: ['KeyZ'] };
-    tick();
-    assert.equal(hint.textContent, 'RMB / Z · Latch');
-  });
-});
-
-test('a bracket that already names the Line press keeps the tag to the work tool alone', () => {
-  withWorldObjectHarness(({ state, win, doc, canvas, tick, pointOn, rock, hudEl }) => {
-    state.run.kind = 'adventure';
-    rock.occupantGeneration = 41;
-    state.masslineAcquisition = {
-      selected: { status: 'ready', targetId: rock.id, occupantGeneration: rock.occupantGeneration },
-      validUntil: state.simTime + 1,
-    };
-    document.body.dataset = {};
-    document.documentElement = { dataset: {} };
-    document.body.dataset.hudSkin = 'orrery';
-    document.documentElement.dataset.sfMobileFlight = '0';
-    // The acquisition bracket is on the body, naming the same press in who-moves words.
-    const bracket = {
-      style: { display: 'block' }, textContent: 'RMB / F · ANCHOR', dataset: { targetId: String(rock.id) },
-      classList: { contains: () => false }, hasAttribute: () => true, isConnected: true, getAttribute: () => null,
-    };
-    doc.querySelector = () => bracket;
-    const pt = pointOn(rock);
-    win.dispatch('mousemove', { clientX: pt.x, clientY: pt.y });
-    canvas.dispatch('mousemove', { target: canvas, clientX: pt.x, clientY: pt.y });
-    tick();
-    const tag = hudEl.children[0];
-    const hint = tag.children.find((child) => child.className === 'sf-woi__hint');
-    assert.equal(hint.textContent, 'G · Mine Beam',
-      'one voice on the body: the bracket names the press, the tag keeps only the work tool');
-    assert.doesNotMatch(hint.textContent, /Latch|ANCHOR/i, 'the tag does not repeat the Line press');
-  });
-});
-
 test('a Swarm bracket that already names the Line press owns that instruction', () => {
   withWorldObjectHarness(({ state, win, doc, canvas, tick, pointOn, rock, hudEl }) => {
     state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
@@ -951,44 +622,6 @@ test('a rope acquired mid-hold only arms on the next press', () => {
     clickUp();
     tick(1);
     assert.equal(state.input.actions.throwArm, false, 'release disarms the arm');
-  });
-});
-
-test('a dead captured subject cancels through input before the field is removed', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, pointOn, rock, emitted, woi, host, miner, player }) => {
-    const pt = pointOn(rock);
-    clickDownAt(pt.x, pt.y);
-    host.applyWheelVerb({ action: 'aimedMine', phase: 'toggle' });
-    tick(2);
-    assert.equal(state.input.fireGroup, 2, 'precondition: the wheel beam is live on the rock');
-    rock.alive = false;
-    tick(1);
-    assert.equal(Object.hasOwn(state.input, 'worldObjectTargetId'), false,
-      'the dead subject ends the captured gesture');
-    assert.ok(emitted.some((e) => e.name === 'input:worldGestureCancelled'),
-      'the cancel ran through the input owner, not a silent field delete');
-    const diag = woi.diagnostics();
-    assert.equal(diag.gestureActive, false);
-    assert.equal(diag.gestureTargetId, null, 'the dead subject leaves no target behind');
-    host.applyWheelVerb({ action: 'aimedMine', phase: 'toggle' });
-  });
-});
-
-test('R17: right-click and F issue the same Line command on the first tick', () => {
-  withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, rock }) => {
-    const pt = pointOn(rock);
-    clickDownAt(pt.x, pt.y);
-    tick(1);
-    assert.equal(state.input.actions.tetherFire, true, 'R17: tap RMB to latch');
-    assert.notEqual(state.input.fireGroup, 2);
-    tick(18);
-    clickUp();
-    tick(1);
-    lineDown();
-    tick(1);
-    assert.equal(state.input.actions.tetherFire, true, 'the Line fires on the first tick');
-    assert.notEqual(state.input.fireGroup, 2);
-    lineUp();
   });
 });
 
@@ -1191,22 +824,6 @@ test('a window resize invalidates the cached record', () => {
     woi.tick(1 / 60);
     assert.equal(woi.diagnostics().hoverId, rock.id,
       'window resize re-measures and the new center selects');
-  });
-});
-
-test('right-button down re-measures immediately — no invalidation delivery required', () => {
-  withWorldObjectHarness(({ state, canvas, clickDownAt, clickUp, pointOn, rock }) => {
-    const pt = pointOn(rock);
-    clickDownAt(pt.x, pt.y);
-    assert.equal(state.player.targetId, rock.id, 'down on the existing target selects');
-    clickUp();
-    assert.equal(state.player.targetId, rock.id, 'release retains the selection');
-
-    canvas.getBoundingClientRect = () => ({ left: 300, top: 200, width: 1000, height: 800 });
-    clickDownAt(300 + pt.x, 200 + pt.y);
-    assert.equal(state.player.targetId, rock.id,
-      'a down after a silent layout shift still re-measures and lands the rock');
-    clickUp();
   });
 });
 

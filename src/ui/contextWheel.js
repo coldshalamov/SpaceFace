@@ -40,7 +40,6 @@ const CHOOSE_DEADZONE = 0.32;         // stick/pointer this far inside the hub p
 export const WHEEL_MAX_SLICES = 8;
 export const SLICES = Object.freeze([
   { action: 'siteBeam',         label: 'Site Beam',    icon: 'asteroid', phase: 'toggle', needsSite: true },
-  { action: 'bulletTime',       label: 'Bullet Time',  icon: 'clock',    phase: 'toggle' },
   // R17: the skim scoop is a deliberate, labelled choice inside a planet's skim band (it used to
   // hide behind key 5). Shown only where it harvests.
   { action: 'scoop',            label: 'Scoop',        icon: 'cargo',    phase: 'tap', needsBand: true },

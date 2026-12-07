@@ -7,6 +7,7 @@ import {
   resolveActionCodes, resolveActionLabel, formatBindingCode, MOUSE_ACTION_LABELS, DEFAULTS,
 } from '../data/inputBindingLabels.js';
 import { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
+import { telekinesisOwned } from '../data/telekinesis.js';
 // The DOM/input capture seam lives in the core leaf so the presenting realm (simLaneMain's
 // title-thread capture, the HUD's line reads) never evaluates the input system. The reducer
 // below consumes the same leaf, so the lane wire contract and the live tick share one owner;
@@ -440,7 +441,7 @@ const GAMEPAD_LIFECYCLE_QUARANTINE_ACTIONS = Object.freeze([
   'massline', 'countermeasure', 'travelBurn', 'autoTarget', 'shove',
   'bomb', 'cycleBomb',
   'scanPulse', 'cruise', 'deployBeacon', 'pin', 'pull', 'rig',
-  'siteBeam', 'bulletTime', 'cloak', 'jettisonLot', 'deployShieldPylon',
+  'siteBeam', 'cloak', 'jettisonLot', 'deployShieldPylon',
   // gyreSnare is a held pad chord (RB+Y): a grip held across a dock or tab-hide must not
   // re-fire the beam the moment the pad publishes again.
   'gyreSnare',
@@ -462,7 +463,7 @@ function freshGamepadLifecycleQuarantine({ continuous = false } = {}) {
 // accessibility.holdToToggle[verb] flips one on. A latch survives until the next press edge or
 // a context change (dock, death, any screen/modal, lifecycle reset).
 export const HOLD_TO_TOGGLE_ACTIONS = Object.freeze([
-  'boost', 'brake', 'bulletTime', 'gyreSnare', 'massline', 'reelIn', 'reelOut',
+  'boost', 'brake', 'gyreSnare', 'massline', 'reelIn', 'reelOut',
 ]);
 
 function holdToToggleEnabled(state) {
@@ -575,6 +576,12 @@ export function applyFlightKeyEvent(host, event = {}) {
   }));
   if (!pressed && !wasDown) return false;
   if (pressed) host._kbmActivityPending = true;
+  if (pressed && code === 'Backspace' && telekinesisPhase(host) === 'aim') {
+    host._tkRightHeld = false;
+    host._tkLeftDown = false;
+    pushTelekinesisEdge(host, 'cancel', true);
+    return true;
+  }
   const action = actionForCode(host.state, code);
   if (!SAMPLED_EDGE_ACTIONS.has(action)) return true;
   if (!pressed && action !== 'tether') return true;
@@ -904,55 +911,104 @@ export function domPointerMoveEvent(host, d = {}) {
   }
 }
 
+// --- telekinesis edges (right mouse) ------------------------------------------------------------
+// Right mouse is telekinesis, not the Line (the Line is F, pad LT, the touch key). The DOM events
+// become ordered `{ kind, pressed, x, z }` edges (x, z = the world cursor at that edge). They wait
+// in a host-side buffer and the input system publishes them as `state.input.telekinesisEdges` at
+// the top of its tick, resetting the array first, so the telekinesis system reads them the same
+// tick. Kinds: 'right' (box drag), 'left' (direction drag while aiming), 'cancel' (Backspace).
+const TELEKINESIS_EDGE_CAP = 32;
+
+function telekinesisPhase(host) {
+  return host.state?.player?.telekinesis?.phase ?? null;
+}
+
+/** True only while the sim says a cast is open: a refused right press (recharge) leaves the guns alone. */
+function telekinesisAiming(host) {
+  return telekinesisPhase(host) === 'aim';
+}
+
+function telekinesisCursor(host) {
+  // The combat stick (autoFire) pins the pointer ndc to the screen centre, so a right drag would be
+  // zero-size; the lane's own cursor projection stays the real cursor in that mode.
+  const pinned = host.state?.input?.autoFire === true && host._laneCursorProjection;
+  const hit = !pinned && host.helpers?.raycastToPlane && host._ndc
+    ? host.helpers.raycastToPlane(host._ndc, host._tkRayHit || (host._tkRayHit = { x: 0, z: 0 }))
+    : null;
+  const at = hit && Number.isFinite(hit.x) && Number.isFinite(hit.z) ? hit : host._laneCursorProjection;
+  return at && Number.isFinite(at.x) && Number.isFinite(at.z) ? at : { x: 0, z: 0 };
+}
+
+function pushTelekinesisEdge(host, kind, pressed) {
+  const pending = host._tkPending || (host._tkPending = []);
+  if (pending.length >= TELEKINESIS_EDGE_CAP) return;
+  const at = kind === 'cancel' ? { x: 0, z: 0 } : telekinesisCursor(host);
+  pending.push({ kind, pressed, x: at.x, z: at.z });
+}
+
+/** Publish this tick's edges (called first thing in update): the array is reset, then refilled. */
+function publishTelekinesisEdges(host, state) {
+  const inp = state && state.input;
+  if (!inp) return;
+  const out = Array.isArray(inp.telekinesisEdges) ? inp.telekinesisEdges : (inp.telekinesisEdges = []);
+  out.length = 0;
+  const pending = host._tkPending;
+  if (pending && pending.length) {
+    for (let i = 0; i < pending.length; i++) out.push(pending[i]);
+    pending.length = 0;
+  }
+}
+
+/** A blur, pause or screen over an open cast ends it: the sim sees a cancel, nothing fires. */
+function abandonTelekinesisGesture(host) {
+  if (telekinesisAiming(host)) pushTelekinesisEdge(host, 'cancel', true);
+  host._tkRightHeld = false;
+  host._tkLeftDown = false;
+}
+
 export function domMouseDownEvent(host, d = {}) {
   if (!host) return;
   domPointerMoveEvent(host, d);
   if (d.offCanvas === true || (!host._canvas && d.uiCommand === true)) {
     host._m0 = false; host._m1 = false; host._m2 = false; host._lineMouseDown = null;
+    host._tkRightHeld = false; host._tkLeftDown = false;
     return;
   }
   if (d.button === 0) {
-    if (!host._m0 && d.neutralize !== true && d.uiCommand !== true) {
+    if (!host._m0 && !host._tkLeftDown && d.neutralize !== true && d.uiCommand !== true) {
+      if (telekinesisAiming(host)) {
+        // Guns do not fire while aiming: the left button is the throw direction.
+        host._tkLeftDown = true;
+        pushTelekinesisEdge(host, 'left', true);
+        host._kbmActivityPending = true;
+        return;
+      }
       if (!appendFlightEdge(host, { action: 'fire', pressed: true, source: 'mouse', capturedAt: d.capturedAt })) return;
     }
     host._m0 = true;
   }
   if (d.button === 1) host._m1 = true;
-  if (d.button === 2) {
-    if (!host._m2 && d.neutralize !== true && d.uiCommand !== true) {
-      const edge = {
-        code: 'Mouse2', pressed: true, action: 'tether', source: 'mouse',
-        attachment: d.tetherAttachment ?? null,
-        timeStamp: d.timeStamp, capturedAt: d.capturedAt,
-      };
-      if (d.tetherPreview) edge.tetherPreview = d.tetherPreview;
-      if (!appendFlightEdge(host, edge)) return;
-      host._lineMouseDown = { timeStamp: d.timeStamp, attachment: edge.attachment };
-    }
-    host._m2 = true;
+  if (d.button === 2 && !host._tkRightHeld && d.neutralize !== true && d.uiCommand !== true
+      && telekinesisOwned(host.state)) {
+    host._tkRightHeld = true;
+    pushTelekinesisEdge(host, 'right', true);
   }
   host._kbmActivityPending = true;
 }
 
 export function domMouseUpEvent(host, d = {}) {
   if (!host) return;
-  if (d.button === 0) host._m0 = false;
-  if (d.button === 1) host._m1 = false;
-  if (d.button === 2) {
-    const down = host._lineMouseDown || null;
-    if (host._m2 === true && down) {
-      let pressS = null;
-      if (Number.isFinite(d.timeStamp) && Number.isFinite(down.timeStamp)) {
-        pressS = Math.max(0, (d.timeStamp - down.timeStamp) / 1000);
-      }
-      appendFlightEdge(host, {
-        code: 'Mouse2', pressed: false, action: 'tether', source: 'mouse',
-        pressS, attachment: down.attachment,
-        timeStamp: d.timeStamp, capturedAt: d.capturedAt,
-      });
+  if (d.button === 0) {
+    if (host._tkLeftDown) {
+      host._tkLeftDown = false;
+      pushTelekinesisEdge(host, 'left', false);
     }
-    host._m2 = false;
-    host._lineMouseDown = null;
+    host._m0 = false;
+  }
+  if (d.button === 1) host._m1 = false;
+  if (d.button === 2 && host._tkRightHeld) {
+    host._tkRightHeld = false;
+    pushTelekinesisEdge(host, 'right', false);
   }
 }
 
@@ -997,6 +1053,7 @@ export const input = {
     resetDynamicFlightStick(this, Math.max(1, viewportW), Math.max(1, viewportH));
     this._combatStickPilotRun = null;
     this._m0 = false; this._m1 = false; this._m2 = false;
+    this._tkRightHeld = false; this._tkLeftDown = false; this._tkPending = [];
     this._cmHeld = false;
     this._gamepadLifecycleQuarantine = freshGamepadLifecycleQuarantine();
     this._holdToggleLatches = Object.create(null);
@@ -1384,6 +1441,7 @@ export const input = {
       this._cancelPowerHolds(this.state);
       this.cancelWorldObjectGesture('neutralize');
       this._clearKeyboardLineGesture();
+      abandonTelekinesisGesture(this);
       this._m0 = this._m1 = false;
       // The pause is a context boundary that can outlive any fixed step (timeScale 0 means the
       // input tick may not run again before the screen closes). Publish the neutral command now,
@@ -1454,6 +1512,7 @@ export const input = {
     }
     this.cancelWorldObjectGesture(_reason);
     this._clearKeyboardLineGesture();
+    abandonTelekinesisGesture(this);
     this._m0 = false;
     this._m1 = false;
     this._m2 = false;
@@ -1641,7 +1700,7 @@ export const input = {
       && gp.actions[action] && gp.actions[action].pressed);
   },
 
-  /** Quarantine-gated pad action hold — same seam for level verbs (bulletTime, siteBeam). */
+  /** Quarantine-gated pad action hold — same seam for level verbs (siteBeam). */
   _padHeld(gp, action) {
     return !!(gp && gp.isConnected() && contextActionAllowed(this.state, action)
       && this._gamepadLifecycleActionAllowed(action)
@@ -1710,6 +1769,7 @@ export const input = {
 
   update(dt, state) {
     if (this._flightEdgeFault) throw this._flightEdgeFault;
+    publishTelekinesisEdges(this, state);
     // T15: drain or retire buffered edge-verbs. Docked, dead, or a fresh sector clears the
     // buffer outright — a press must never leap across a scene change.
     if (!this._edgeBuffer) this._edgeBuffer = createInputEdgeBuffer();
@@ -1788,7 +1848,7 @@ export const input = {
     const acts = inp.actions || (inp.actions = {
       brake: false, cruise: false, tetherFire: false, tetherCut: false, reelDelta: 0, autoTargetToggle: false,
       chargeThrow: false, chargeDetonate: false, scanPulse: false, autopursuit: false, deployBeacon: false,
-      bulletTime: false, cloakToggle: false, throwArm: false, travelBurn: false, deployMassSeed: false,
+      cloakToggle: false, throwArm: false, travelBurn: false, deployMassSeed: false,
       deployWell: false, deployRepulsor: false, toggleClearingCone: false, toggleSkimCollector: false,
       siteBeam: false, aimedMine: false, dropBomb: false, cycleBomb: false, jettisonLot: false,
       jettisonLotAll: false, gyreSnare: false, deployShieldPylon: false,
@@ -1821,7 +1881,7 @@ export const input = {
       acts.deployBeacon = false;
       acts.deployShieldPylon = false;
       if (tp?.actions?.deployShieldPylon?.held) this._touchPylonQuarantined = true;
-      acts.bulletTime = false; acts.cloakToggle = false; acts.throwArm = false; acts.travelBurn = false;
+      acts.cloakToggle = false; acts.throwArm = false; acts.travelBurn = false;
       acts.siteBeam = false; acts.aimedMine = false;
       acts.autoTargetToggle = false;
       acts.contextWheel = false;
@@ -1851,6 +1911,7 @@ export const input = {
       discardCombatStick(this);
       this.cancelWorldObjectGesture('neutralize');
       this._clearKeyboardLineGesture();
+      abandonTelekinesisGesture(this);
       this._m0 = false; this._m1 = false; this._m2 = false;
       this._edgePrev = this._edgePrev || {};
       // A tap sampled in the same gap the screen opened must not wait in the queue and fire
@@ -1882,7 +1943,6 @@ export const input = {
         htEdges.boost = this._held(state, 'boost') || padHeld('boost') || tpHeld('boost');
         htEdges.brake = this._held(state, 'brake') || this._held(state, 'reverse')
           || padHeld('brake') || tpHeld('brake');
-        htEdges.bulletTime = this._held(state, 'bulletTime') || padHeld('bulletTime');
         htEdges.gyreSnare = gyreHeldThroughModal;
         htEdges.massline = masslineHeldThroughModal;
         htEdges.reelIn = this._held(state, 'reelIn');
@@ -1973,7 +2033,7 @@ export const input = {
       : (up ? 1 : 0) - (down ? 1 : 0);
     let kbdBoost = pilotProjection ? pilotProjection.boost : kbdBoostHeld;
     const sampledFire = takeSampledPress(this, state, 'fire');
-    const kbdFire = this._m0 || this._held(state, 'fire') || sampledFire;
+    const kbdFire = (this._m0 && !telekinesisAiming(this)) || this._held(state, 'fire') || sampledFire;
 
     // --- gamepad merge (drive: left stick = yaw/throttle; twinstick: left = world-frame
     //     drive vector; right stick = aim, RT/LT/RB fire/mine/boost) ---
@@ -2521,13 +2581,8 @@ export const input = {
       && gp.actions.cycleBomb && gp.actions.cycleBomb.pressed);
     // S5: Q fires a stocked call-in — the Swarm-only verb; inert everywhere else.
     acts.callIn = edge('callIn') || this._padEdge(gp, 'callIn');
-    // Massline Wave M2 verbs. bulletTime is a LEVEL (hold-to-dilate; the system owns the meter and
-    // may refuse when empty); cloakToggle is an edge. The pad arms from its physical hold.
-    // A queued tap cannot arm. FB-003: RB+D-pad-down is the
-    // pad cloak edge; FB-113: bulletTime joins the hold-to-toggle verbs.
-    acts.bulletTime = applyHoldToggle(holdLatches, holdEdges, 'bulletTime',
-      this._held(state, 'bulletTime') || this._padHeld(gp, 'bulletTime'), toggleLive('bulletTime'))
-      || wheelOn('bulletTime');
+    // Massline Wave M2 verbs: cloakToggle is an edge; the pad arms from its physical hold.
+    // A queued tap cannot arm. FB-003: RB+D-pad-down is the pad cloak edge.
     acts.cloakToggle = edge('cloak') || this._padEdge(gp, 'cloak');
     acts.throwArm = throwArmHeld || (throwMode === 'arm' && gpMasslineHeld && padMasslinePhysicallyHeld
       && (!masslineToggle || holdLatches.massline === true)

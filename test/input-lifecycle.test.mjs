@@ -148,7 +148,7 @@ test('a restored graphics context re-arms movement repeats and requires a fresh 
   } finally { host.destroy(); }
 });
 
-test('R17: right mouse press and release enter the Line edge queue as one mouse seat', () => {
+test('right mouse is telekinesis, not the Line: no tether edge from the right button', () => {
   const host = Object.create(input);
   const state = makeDomInputState();
   host.init({ state, bus: { emit() {} }, helpers: {} });
@@ -156,16 +156,8 @@ test('R17: right mouse press and release enter the Line edge queue as one mouse 
     host.ingestLaneDomEvent(flightMouseDownDescriptor(
       { button: 2, timeStamp: 1000 }, null, { clientX: 640, clientY: 400 }, state,
     ));
-    assert.equal(host._keyEdgeQueue.length, 1, 'R17: RMB is a Line press, not a world-only gesture');
-    assert.equal(host._keyEdgeQueue[0].action, 'tether');
-    assert.equal(host._keyEdgeQueue[0].source, 'mouse');
-    assert.equal(host._keyEdgeQueue[0].pressed, true);
     host.ingestLaneDomEvent({ type: 'mouseup', button: 2, timeStamp: 1080 });
-    assert.equal(host._keyEdgeQueue.length, 2, 'the release is preserved for tap/hold grammar');
-    assert.equal(host._keyEdgeQueue[1].action, 'tether');
-    assert.equal(host._keyEdgeQueue[1].pressed, false);
-    assert.ok(Math.abs(host._keyEdgeQueue[1].pressS - 0.08) < 1e-9,
-      'R17: tap timing comes from the device press, not a frame hitch');
+    assert.equal(host._keyEdgeQueue?.length ?? 0, 0, 'the Line is F, pad LT and the touch key only');
   } finally { host.destroy(); }
 });
 
@@ -322,7 +314,6 @@ test('input lifecycle owner releases keyboard, pointer, gamepad, and touch holds
     pull: true,
     rig: true,
     siteBeam: true,
-    bulletTime: true,
     cloak: true,
     jettisonLot: true,
     // The Gyre Snare pad chord (RB+Y) is a held verb: a grip carried across a dock or

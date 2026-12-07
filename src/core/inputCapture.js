@@ -222,29 +222,6 @@ export function flightMouseDownDescriptor(event, canvas, pointer, state = null, 
     timeStamp: event.timeStamp,
     capturedAt: eventCaptureWallMs(event),
   };
-  // R17: right mouse is the fixed mouse seat of the Line. Capture the same press picture as F.
-  if (event.button === 2 && state && !d.offCanvas) {
-    d.tetherAttachment = captureDisplayedLineIdentity(state);
-    if (d.capturedAt !== null) d.pressWallMs = d.capturedAt;
-    if (!d.tetherAttachment) {
-      if (massline2Flag('enabled') && typeof state?.render?.getSubmittedLineMark === 'function') {
-        d.tetherPreview = state.render.getSubmittedLineMark() ?? EMPTY_SUBMITTED_LINE_PREVIEW;
-      } else {
-        const preview = aimSample === undefined ? state?.masslineAcquisition : null;
-        const input = state?.input;
-        const aim = (typeof aimSample === 'function' ? aimSample() : aimSample) || (input?.aimWorld && {
-          ...input.aimWorld,
-          active: (input.aimIntentActive ?? input.pointerScreen?.active === true)
-            && !(input.autoFire && input.autoAim?.targetId != null),
-        });
-        d.tetherPreview = {
-          ...preview,
-          selected: preview?.selected ? { ...preview.selected } : null,
-          aim: Number.isFinite(aim?.x) && Number.isFinite(aim?.z) ? { ...aim } : { active: false },
-        };
-      }
-    }
-  }
   return d;
 }
 

@@ -54,7 +54,7 @@ export const FLIGHT_ACTIONS = Object.freeze([
   'forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'brake', 'boost',
   'fire', 'autoFire', 'countermeasure', 'bomb', 'reelIn', 'reelOut',
   'siteBeam', 'tether', 'pull', 'shove', 'pin', 'rig', 'scanPulse', 'cruise',
-  'deployShieldPylon', 'deployBeacon', 'bulletTime', 'cloak', 'gyreSnare',
+  'deployShieldPylon', 'deployBeacon', 'telekinesis', 'cloak', 'gyreSnare',
   'cycleBomb', 'jettisonLot', 'travelBurn', 'massline', 'contextWheel',
   // R17: the planet-band skim scoop left key 5; it is its own labelled wheel slice.
   'scoop',
@@ -68,7 +68,7 @@ export const FLIGHT_ACTIONS = Object.freeze([
 export const COMBAT_ACTIONS = Object.freeze([
   'forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'brake', 'boost',
   'fire', 'countermeasure', 'bomb', 'reelIn', 'reelOut', 'massline', 'tether',
-  'pull', 'shove', 'pin', 'rig', 'scanPulse', 'bulletTime', 'cloak', 'gyreSnare',
+  'pull', 'shove', 'pin', 'rig', 'scanPulse', 'telekinesis', 'cloak', 'gyreSnare',
   'cycleBomb', 'jettisonLot', 'deployShieldPylon', 'contextWheel', 'scoop',
 ]);
 

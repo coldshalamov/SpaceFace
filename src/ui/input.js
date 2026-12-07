@@ -896,6 +896,9 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         return;
       case 'Backspace':
         ev.preventDefault();
+        // While a telekinesis cast is open Backspace clears its boxes (the flight input system
+        // turns it into a cancel edge): the event must reach it and the target lock stays.
+        if (state.player?.telekinesis?.phase === 'aim') return;
         if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
         bus.emit('ui:clearTarget');
         return;

@@ -36,7 +36,7 @@ import { createGameState } from '../src/core/gameState.js';
 // keys instead — full stop X, scanner C, cloak V, mining beam G, strafe A/D, reel on the
 // Line's own hold.
 const WHEEL_ACTIONS = [
-  'siteBeam', 'scoop', 'bulletTime', 'cloak', 'countermeasure', 'cycleBomb',
+  'siteBeam', 'scoop', 'cloak', 'countermeasure', 'cycleBomb',
   'autoFire', 'travelBurn', 'cruise', 'jettisonLot', 'deployBeacon', 'deployShieldPylon',
 ];
 
@@ -84,7 +84,8 @@ test('G18-02: LMB fires and F also operates the Line', () => {
   assert.deepEqual(resolveActionCodes(st, 'fire'), []);
   assert.deepEqual(resolveActionCodes(st, 'tether'), ['KeyF']);
   assert.equal(resolveActionLabel(st, 'fire'), 'LMB');
-  assert.equal(resolveActionLabel(st, 'tether'), 'RMB / F');
+  assert.equal(resolveActionLabel(st, 'tether'), 'F');
+  assert.equal(resolveActionLabel(st, 'telekinesis'), 'RMB');
   // Every overflow verb ships unbound — it lives on the wheel, not a key. The cloak keeps a
   // real seat (V) beside its slice; the wheel-only verbs hold none.
   for (const action of WHEEL_ACTIONS) {
@@ -100,7 +101,7 @@ test('G18-02: LMB fires and F also operates the Line', () => {
 test('G18-02: a rebound key on the Line overrides the stock label', () => {
   const st = flightState();
   st.settings.controls.bindings = { tether: ['KeyZ'] };
-  assert.equal(resolveActionLabel(st, 'tether'), 'RMB / Z');
+  assert.equal(resolveActionLabel(st, 'tether'), 'Z');
 });
 
 // ── context gates and the wheel ───────────────────────────────────────────────
@@ -125,7 +126,7 @@ test('G18-02: every wheel slice is a context-legal action — nothing is unreach
   // in authored order — the beacon keeps its seat because open space is its only context.
   const actions = slices.map((s) => s.action);
   assert.deepEqual(actions,
-    ['bulletTime', 'cloak', 'countermeasure', 'cycleBomb', 'autoFire', 'travelBurn', 'cruise', 'deployBeacon'],
+    ['cloak', 'countermeasure', 'cycleBomb', 'autoFire', 'travelBurn', 'cruise', 'deployBeacon', 'jettisonLot'],
     'free-flight ring: first eight non-contextual slices');
   for (const s of slices) {
     assert.equal(contextActionAllowed(st, s.action), true, `${s.action} allowed in its context`);
@@ -149,7 +150,7 @@ test('G18-02: the flight help card teaches the wheel', () => {
   assert.ok(wheelRow, 'wheel row present');
   assert.equal(wheelRow[0], 'Q');
   const lineRow = rows.find(([, verb]) => verb.startsWith('Line'));
-  assert.equal(lineRow[0], 'RMB / F');
+  assert.equal(lineRow[0], 'F');
   const fireRow = rows.find(([, verb]) => verb === 'Fire');
   assert.equal(fireRow[0], 'LMB');
 });
@@ -159,7 +160,8 @@ test('G18-02: the Swarm card matches the unified table', () => {
   assert.equal(verbs['Move'], 'W A S D');
   assert.equal(verbs['Aim'], 'Mouse');
   assert.equal(verbs['Fire'], 'LMB');
-  assert.equal(verbs['Line: rope, swing, throw'], 'RMB / F', 'R17: the default Line binding is RMB / F');
+  assert.equal(verbs['Line: rope, swing, throw'], 'F', 'the Line is F; right mouse is telekinesis');
+  assert.equal(verbs['Telekinesis: slow time, drag boxes, throw'], 'RMB');
   assert.equal(verbs['Boost / dash'], 'Shift');
   assert.equal(verbs['Interact'], 'E');
   // G18-02b: Q is the wheel in the Swarm door too; the Call-in slice lives inside it.
@@ -296,7 +298,7 @@ test('G18-02/CONTROLLER-1: the pad speaks the same table — hold D-pad down is 
   // The bag gets the last free D-pad seat — tap right to open, tap again (or B) to close.
   assert.deepEqual([...m.cargo], ['dRight']);
   // Overflow verbs hold no pad seat — they live on the wheel.
-  for (const a of ['travelBurn', 'bulletTime', 'cycleBomb', 'siteBeam',
+  for (const a of ['travelBurn', 'cycleBomb', 'siteBeam',
     'cloak', 'cruise', 'deployBeacon', 'deployShieldPylon', 'jettisonLot']) {
     assert.deepEqual([...m[a]], [], `pad ${a} unbound — wheel`);
   }

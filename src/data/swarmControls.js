@@ -10,12 +10,13 @@ export function isSwarmControls(state) {
 
 // Flight verbs a live Swarm run admits. Anything else resolves to no binding — inert, not
 // unbound — so no travel drive, autofire, countermeasure, scanner, site beam, beacon, pylon,
-// ordnance cycle, bullet time, cloak, gyre, or mine tool reaches the ship.
+// ordnance cycle, cloak, gyre, or mine tool reaches the ship.
 export const SWARM_FLIGHT_ACTIONS = Object.freeze([
   'forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'brake',
   'boost', 'fire',
   'pull', 'shove', 'pin', 'bomb', 'rig',
   'tether', 'reelIn', 'reelOut',
+  'telekinesis', // right mouse: slow time, boxes, a throw (owned from round 1)
   'massline', // the pad's Line hold
   'callIn',
   // G18-02b: the wheel is in BOTH doors — hold Q opens it here too (brake, winch and strafe
@@ -45,7 +46,8 @@ export const SWARM_HELP_ROWS = Object.freeze([
   ['W A S D', 'Move'],
   ['Mouse', 'Aim'],
   ['LMB', 'Fire'],
-  ['RMB / F', 'Line: rope, swing, throw', 'tether'],
+  ['RMB', 'Telekinesis: slow time, drag boxes, throw', 'telekinesis'],
+  ['F', 'Line: rope, swing, throw', 'tether'],
   ['1–5', 'Pull · Shove · Pin · Bomb · Plow'],
   ['Shift', 'Boost / dash', 'boost'],
   ['Q', 'Wheel — hold · aim · release'],  // Call-in lives on the wheel (G18-02b)

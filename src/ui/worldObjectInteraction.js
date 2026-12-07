@@ -67,19 +67,6 @@ function workToolHint(state, label, directAction, touchText) {
 // R12: the rope verb follows the acquisition verdict the latch itself uses (state.masslineAcquisition: a READY
 // receipt for this very body and occupant, still inside its window) - never the mining / inspect branch. A
 // bolted frame, a protected body or anything the latch refuses reads no rope verb at all.
-export function lineOwnsRightMouse(state) {
-  if (!state || state.mode !== 'flight') return false;
-  const entityPlayer = state.entities?.get?.(state.playerId) || null;
-  const player = state.player || null;
-  if (entityPlayer?.tether?.active === true || entityPlayer?.remoteMassline?.active === true
-      || player?.tether?.active === true || player?.remoteMassline?.active === true) return true;
-  const selected = state.masslineAcquisition?.selected;
-  if (!selected || selected.status !== 'ready' || selected.targetId == null) return false;
-  const validUntil = Number(state.masslineAcquisition?.validUntil);
-  const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-  return !Number.isFinite(validUntil) || validUntil >= now;
-}
-
 export function ropeVerdictWord(state, entity, player) {
   const receipt = state && state.masslineAcquisition;
   const sel = receipt && receipt.selected;
@@ -187,8 +174,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   let hoverCandidateId = null;
   let hoverCandidateStreak = 0;
   let hoverEmptySinceMs = 0;
-  let gestureActive = false;
-  let gestureTargetId = null;
   let hoverRootPublished = null;
   let insideCanvas = false;
   let lastPoint = null;
@@ -293,12 +278,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     listeners.push({ target, type, fn, options });
   }
 
-  function simInput() {
-    const registry = ctx && ctx.registry;
-    const sys = registry && typeof registry.get === 'function' ? registry.get('input') : null;
-    return sys && typeof sys.cancelWorldObjectGesture === 'function' ? sys : null;
-  }
-
   function screenOpen() {
     if (!screenManager) return false;
     if (typeof screenManager.isOpen === 'function' && screenManager.isOpen()) return true;
@@ -336,26 +315,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     }
     if (ps && ps.active) return { x: ps.x, y: ps.y };
     return null;
-  }
-
-  function cancelGesture(reason) {
-    const owner = simInput();
-    if (owner) {
-      owner.cancelWorldObjectGesture(reason);
-      return;
-    }
-    const inp = state && state.input;
-    if (bus && typeof bus.emit === 'function') {
-      try { bus.emit('input:worldGestureCancelled', { reason }); } catch (_) {}
-    }
-    if (inp && hasOwn(inp, 'worldObjectTargetId')) laneInputWrite(state, 'input.worldObjectTargetId', undefined);
-  }
-
-  function endGesture() {
-    gestureActive = false;
-    gestureTargetId = null;
-    const inp = state && state.input;
-    if (inp && hasOwn(inp, 'worldObjectTargetId')) laneInputWrite(state, 'input.worldObjectTargetId', undefined);
   }
 
   function clearSelectionMeta() {
@@ -443,11 +402,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   }
 
   function cancelAll(reason, { dropSelection = false } = {}) {
-    if (gestureActive || (state.input && hasOwn(state.input, 'worldObjectTargetId'))) {
-      cancelGesture(reason);
-    }
-    gestureActive = false;
-    gestureTargetId = null;
     if (dropSelection) clearSelectionMeta();
     setHover(null);
     publishHover();
@@ -488,38 +442,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     return picker.pick(pt.x - viewport.left, pt.y - viewport.top);
   }
 
-  function onRightDown(e) {
-    if (e.button !== 2) return;
-    if (!acceptingInput()) return;
-    if (lineOwnsRightMouse(state)) return;
-    insideCanvas = true;
-    const pt = pointerPoint(e);
-    if (pt) lastPoint = pt;
-    const inp = state.input;
-    if (!inp) return;
-    // A deliberate down must see a just-changed layout even before the observer delivers.
-    viewportDirty = true;
-    const hit = pickAt(pt);
-    laneInputWrite(state, 'input.worldObjectTargetId', hit && hit.entity ? hit.entity.id : null);
-    gestureActive = true;
-    gestureTargetId = inp.worldObjectTargetId;
-    if (hit && hit.entity) {
-      applyWorldObjectSelection(state, hit.entity, 'pointer');
-      setHover(hit.entity);
-    } else {
-      clearWorldObjectSelection(state);
-      setHover(null);
-      if (bus && typeof bus.emit === 'function') {
-        bus.emit('toast', { text: 'Free aim · Tab to lock', kind: 'info', ttl: 2 });
-      }
-    }
-  }
-
-  function onButtonUp(e) {
-    if (e.button !== 2) return;
-    endGesture();
-  }
-
   function onPointerMove(e) {
     insideCanvas = true;
     const pt = pointerPoint(e);
@@ -545,8 +467,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
 
   const usePointer = typeof window !== 'undefined' && 'PointerEvent' in window;
   const canvasEvents = [
-    // Resolve the pick on the same mouse press before either flight adapter samples it.
-    ['mousedown', onRightDown, { capture: true }],
     [usePointer ? 'pointermove' : 'mousemove', onPointerMove],
     [usePointer ? 'pointerover' : 'mouseover', onPointerMove],
     ['pointerleave', onCanvasLeave],
@@ -583,7 +503,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
 
   bindCanvas(typeof document !== 'undefined' ? document.getElementById('gl-canvas') : null);
   const windowTarget = typeof window !== 'undefined' ? window : null;
-  listen(windowTarget, usePointer ? 'pointerup' : 'mouseup', onButtonUp);
   listen(windowTarget, 'blur', onBlur);
   if (typeof document !== 'undefined') listen(document, 'visibilitychange', onVisibility);
 
@@ -638,11 +557,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       }
     }
     if (hoverId != null && !presentableSubject(state, hoverId)) setHover(null);
-    if (gestureTargetId != null && !presentableSubject(state, gestureTargetId)) {
-      cancelGesture('subject-gone');
-      gestureActive = false;
-      gestureTargetId = null;
-    }
   }
 
   function ropeVerbText(entity, player) {
@@ -809,73 +723,60 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     hoverPresentation.update();
     if (!acceptingInput()) {
       queuedHoverPick = null;
-      if (gestureActive || (state.input && hasOwn(state.input, 'worldObjectTargetId'))) {
-        cancelAll('ui-intercept');
-      } else {
-        setHover(null);
-        publishHover();
-        hidePreview();
-      }
+      setHover(null);
+      publishHover();
+      hidePreview();
       return;
     }
-    if (gestureActive && !(state.input && hasOwn(state.input, 'worldObjectTargetId'))) {
-      gestureActive = false;
-      gestureTargetId = null;
-    }
     sweepDeadSubjects();
-    if (gestureActive) {
-      const subject = presentableSubject(state, gestureTargetId);
-      setHover(insideCanvas || pointerLocked() ? subject : null);
+    const pt = insideCanvas || pointerLocked() ? pointerPoint(null) : null;
+    const inp = state.input;
+    const ps = inp && inp.pointerScreen;
+    if (!pt || !ps || !ps.active) {
+      repickIdleS = Infinity;
+      lastRepickX = null;
+      lastRepickY = null;
+      queuedHoverPick = null;
+      setHover(null);
     } else {
-      const pt = insideCanvas || pointerLocked() ? pointerPoint(null) : null;
-      const inp = state.input;
-      const ps = inp && inp.pointerScreen;
-      if (!pt || !ps || !ps.active) {
-        repickIdleS = Infinity;
-        lastRepickX = null;
-        lastRepickY = null;
-        queuedHoverPick = null;
-        setHover(null);
-      } else {
-        repickIdleS += Number.isFinite(dt) && dt > 0 ? dt : 1 / 60;
-        const moved = lastRepickX == null
-          || Math.abs(pt.x - lastRepickX) > 0.5
-          || Math.abs(pt.y - lastRepickY) > 0.5;
-        // Without a ResizeObserver the cached bounds can lie at any time; only the
-        // observed path may sit out a repick.
-        // Raycasting the whole scene is the expensive part of this tick. Pointer drift
-        // repicks at the HUD readout rate; a jump (> 48 px), layout change, or first pick is
-        // immediate. A still pointer repicks only when the view moved under it or something is
-        // hovered (it can slide away), at the same rate — never on a bare clock.
-        const sweep = lastRepickX == null || viewportInvalidated
-          || Math.abs(pt.x - lastRepickX) > 48
-          || Math.abs(pt.y - lastRepickY) > 48;
-        const due = repickIdleS >= HOVER_PICK_INTERVAL_S;
-        const answerCanChange = moved || !!hoverEntity || hoverCandidateId != null
-          || viewShiftSincePickPx() >= HOVER_VIEW_SHIFT_PX;
-        if (sweep || !viewportObserved || (due && answerCanChange)) {
-          repickIdleS = 0;
-          const deliberateMove = viewportInvalidated || lastRepickX == null
-            || Math.abs(pt.x - lastRepickX) > HOVER_SWEEP_MOVE_PX
-            || Math.abs(pt.y - lastRepickY) > HOVER_SWEEP_MOVE_PX;
-          viewportInvalidated = false;
-          lastRepickX = pt.x;
-          lastRepickY = pt.y;
-          notePickedView();
-          const task = hoverPickJob();
-          const nowMs = (typeof performance !== 'undefined' && performance.now)
-            ? performance.now() : Date.now();
-          const schedulerLive = !!task
-            && nowMs - hoverPickJobRanAt < 250;
-          if (schedulerLive) {
-            queuedHoverPick = { pt, deliberate: deliberateMove };
-            // A jump, invalidation or first pick lands on this presented frame's job run;
-            // idle repicks simply wait for the 8 Hz cadence.
-            if (deliberateMove) task.request();
-          } else {
-            const hit = pickAt(pt);
-            applyHoverPick(hit && hit.entity ? hit.entity : null, deliberateMove);
-          }
+      repickIdleS += Number.isFinite(dt) && dt > 0 ? dt : 1 / 60;
+      const moved = lastRepickX == null
+        || Math.abs(pt.x - lastRepickX) > 0.5
+        || Math.abs(pt.y - lastRepickY) > 0.5;
+      // Without a ResizeObserver the cached bounds can lie at any time; only the
+      // observed path may sit out a repick.
+      // Raycasting the whole scene is the expensive part of this tick. Pointer drift
+      // repicks at the HUD readout rate; a jump (> 48 px), layout change, or first pick is
+      // immediate. A still pointer repicks only when the view moved under it or something is
+      // hovered (it can slide away), at the same rate — never on a bare clock.
+      const sweep = lastRepickX == null || viewportInvalidated
+        || Math.abs(pt.x - lastRepickX) > 48
+        || Math.abs(pt.y - lastRepickY) > 48;
+      const due = repickIdleS >= HOVER_PICK_INTERVAL_S;
+      const answerCanChange = moved || !!hoverEntity || hoverCandidateId != null
+        || viewShiftSincePickPx() >= HOVER_VIEW_SHIFT_PX;
+      if (sweep || !viewportObserved || (due && answerCanChange)) {
+        repickIdleS = 0;
+        const deliberateMove = viewportInvalidated || lastRepickX == null
+          || Math.abs(pt.x - lastRepickX) > HOVER_SWEEP_MOVE_PX
+          || Math.abs(pt.y - lastRepickY) > HOVER_SWEEP_MOVE_PX;
+        viewportInvalidated = false;
+        lastRepickX = pt.x;
+        lastRepickY = pt.y;
+        notePickedView();
+        const task = hoverPickJob();
+        const nowMs = (typeof performance !== 'undefined' && performance.now)
+          ? performance.now() : Date.now();
+        const schedulerLive = !!task
+          && nowMs - hoverPickJobRanAt < 250;
+        if (schedulerLive) {
+          queuedHoverPick = { pt, deliberate: deliberateMove };
+          // A jump, invalidation or first pick lands on this presented frame's job run;
+          // idle repicks simply wait for the 8 Hz cadence.
+          if (deliberateMove) task.request();
+        } else {
+          const hit = pickAt(pt);
+          applyHoverPick(hit && hit.entity ? hit.entity : null, deliberateMove);
         }
       }
     }
@@ -888,7 +789,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     if (destroyed) return;
     destroyed = true;
     laneSetComponentSelection(state, null, null);
-    cancelGesture('destroy');
     bindCanvas(null);
     for (const { target, type, fn, options } of listeners) {
       try { target.removeEventListener(type, fn, options); } catch (_) {}
@@ -898,7 +798,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       try { typeof off === 'function' && off(); } catch (_) {}
     }
     unsubs.length = 0;
-    endGesture();
     try { hoverPresentation.dispose(); } catch (_) {}
     if (tag && tag.el.parentNode) tag.el.parentNode.removeChild(tag.el);
   }
@@ -911,8 +810,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
         hoverId,
         picks: pickCount,
         hoverName: hoverEntity ? interactionDisplayName(hoverEntity) : null,
-        gestureActive,
-        gestureTargetId,
         insideCanvas,
         objectSelection: state.ui ? state.ui.objectSelection || null : null,
       };

@@ -31,7 +31,7 @@ import { classifyWeaponFamily } from '../data/vfxProfiles.js';
 //   3  Y / Triangle    -> BOMB (4), press again to detonate
 //   4  LB / L1         -> RIG / the Plow (5); station tab previous
 //   5  RB / R1         -> boost (held; tap + direction = dash); station tab next
-//   6  LT / L2         -> the Line — tap to latch/throw, hold to reel (same grammar as RMB)
+//   6  LT / L2         -> the Line — tap to latch/throw, hold to reel (same grammar as F)
 //   7  RT / R2         -> fire (analog)
 //   8  View / Select   -> map (Adventure), scoreboard (Swarm)
 //   9  Menu / Start    -> pause
@@ -143,7 +143,6 @@ export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
   travelBurn: Object.freeze([]),
   cycleBomb: Object.freeze([]),        // the bay's cycle verb is a wheel tap (BOMB still throws)
   siteBeam: Object.freeze([]),
-  bulletTime: Object.freeze([]),
   cloak: Object.freeze([]),
   cruise: Object.freeze([]),
   deployBeacon: Object.freeze([]),
@@ -380,7 +379,6 @@ const PAD_ACTION_CONTEXT = Object.freeze({
   pull: 'flight',
   rig: 'flight',
   siteBeam: 'flight',
-  bulletTime: 'flight',
   cloak: 'flight',
   cruise: 'flight',
   deployBeacon: 'flight',

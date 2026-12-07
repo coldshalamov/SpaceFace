@@ -325,7 +325,7 @@ function nullActions() {
   for (const verb of new Set([...Object.keys(CHORD_VERBS),
     'boost', 'brake', 'fire', 'mine', 'cargo', 'massline', 'autoTarget', 'shove', 'bomb', 'cycleBomb',
     'travelBurn', 'pull', 'rig', 'scanPulse', 'cruise', 'deployBeacon', 'jettisonLot', 'cloak',
-    'bulletTime', 'siteBeam', 'gyreSnare', 'dock', 'countermeasure'])) {
+    'siteBeam', 'gyreSnare', 'dock', 'countermeasure'])) {
     a[verb] = { held: false, pressed: false, released: false, value: 0 };
   }
   return a;
@@ -362,7 +362,6 @@ test('each new pad verb merges into state.input.actions like a stock pad verb', 
     ['shove', 'edge', 'deployRepulsor'],
     ['jettisonLot', 'edge', 'jettisonLot'],
     ['cloak', 'edge', 'cloakToggle'],
-    ['bulletTime', 'held', 'bulletTime'],
     ['siteBeam', 'held', 'siteBeam'],
     ['gyreSnare', 'held', 'gyreSnare'],
   ];

@@ -359,14 +359,14 @@ test('a sampled CR-FEED pick does not latch a different worker life', async (t) 
   t.after(() => interaction.destroy());
   const point = root.position.clone().project(camera);
   const tap = (clientX, clientY) => {
-    canvas.dispatch('mousedown', { button: 2, target: canvas, clientX, clientY });
-    dom.windowTarget.dispatch('mouseup', { button: 2, target: canvas });
+    // The Line is F now (right mouse is telekinesis); the press still resolves against the marked body.
+    dom.windowTarget.dispatch('keydown', { code: 'KeyF', key: 'f', target: canvas, timeStamp: 1 });
+    dom.windowTarget.dispatch('keyup', { code: 'KeyF', key: 'f', target: canvas, timeStamp: 80 });
   };
   const tapService = () => tap((point.x + 1) * 640, (1 - point.y) * 400);
   tapService();
   await f.tick();
-  // R12: while a READY acquisition stands the Line owns right-mouse, so the gantry click does not
-  // pick the service body. The queued latch resolves against the marked body the player was shown,
+  // R12: the F press latches whatever the acquisition marked, not the service body under the cursor. The queued latch resolves against the marked body the player was shown,
   // and never welds onto the recycled id or the second nearby body.
   assert.deepEqual(f.latched.map((event) => event.targetId), [f.marked.id],
     'the gantry click latches the marked body, never the service it points at');

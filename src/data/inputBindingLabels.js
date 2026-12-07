@@ -8,6 +8,9 @@ import { powerVerbFor, POWER_VERBS, savedCodesForPower } from './powerVerbBindin
 import { isSwarmControls, FLIGHT_CORE_KEYS } from './swarmControls.js';
 import { contextActionAllowed, contextStockBindings } from './inputContexts.js';
 
+/** The fixed mouse seat of telekinesis. Callers print it through resolveActionLabel(state, 'telekinesis'). */
+export const TELEKINESIS_MOUSE_LABEL = 'RMB';
+
 export const VERB_BINDINGS = {
   // G18-02 one set of keys: six inputs are the taught set — WASD move, mouse aim, LMB fire,
   // F for the Line, Shift to boost, 1–5 for powers (E interact, M map stay UI-owned). Other verbs
@@ -36,8 +39,10 @@ export const VERB_BINDINGS = {
   deployShieldPylon: [],
   deployBeacon:   [],   // edge: drop a claim beacon in open space (beacons system owns cost/cap)
   // Massline Physics Identity (Wave M2) level verbs — wheel latch slices; hold-to-toggle latch
-  // opt-in via accessibility.holdToToggle.{bulletTime,gyreSnare}.
-  bulletTime:     [],   // level: hold for time dilation (bulletTime system owns meter)
+  // opt-in via accessibility.holdToToggle.{gyreSnare}.
+  // Telekinesis lives on the fixed right mouse button (owner 2026-12-07): no key to bind. The
+  // action exists so every label surface asks the table, never a hard-coded string.
+  telekinesis:    [],
   cloak:          ['KeyV'], // edge: toggle the cloak (module or the Stealth branch's Cloak; cloak system owns energy/gating)
   // The Gyre Snare — held-key telekinetic katamari lash (gyreSnare system owns the state):
   // hold to beam + hold the clump, release to bowl it.
@@ -221,7 +226,7 @@ export function formatBindingCode(code, { arrows = 'glyph' } = {}) {
   if (code === 'Pause') return 'Pause';
   if (code === 'ContextMenu') return 'Menu';
   if (code === 'Mouse0' || code === 'mouse0') return MOUSE_ACTION_LABELS.fire;
-  if (code === 'Mouse2' || code === 'mouse2') return 'RMB';
+  if (code === 'Mouse2' || code === 'mouse2') return TELEKINESIS_MOUSE_LABEL;
   // Last resort is never the raw DOM code: strip the mechanical prefix and split the camel case
   // ('NumpadEnter' never reaches here, 'IntlRo' → 'Ro', 'LaunchApp1' → 'Launch App').
   return code.replace(/^(Key|Digit|Numpad)/, '').replace(/([a-z])([A-Z])/g, '$1 $2') || code;
@@ -232,17 +237,15 @@ export function formatBindingCode(code, { arrows = 'glyph' } = {}) {
  * An empty `fire` binding still has its fixed left mouse button.
  */
 export function resolveActionLabel(state, action, { sep = '/', arrows = 'glyph', empty = '' } = {}) {
+  // Telekinesis owns the right mouse button, fixed (the Line moved to F, which stays rebindable).
+  if (action === 'telekinesis') return TELEKINESIS_MOUSE_LABEL;
   const codes = binding(state, action);
   if (!codes.length) {
     if (action === 'fire') return MOUSE_ACTION_LABELS.fire;
-    // R17: right mouse is the Line's fixed seat, so an unbound keyboard seat still has a key —
-    // never a blank or "unbound".
-    if (action === 'tether') return 'RMB';
     return empty;
   }
   if (codes.length === 2 && codes.includes('ShiftLeft') && codes.includes('ShiftRight')) return 'Shift';
   // Two codes that print the same glyph (Backslash / IntlBackslash) are one label, not "\/\\".
   const keyboard = Array.from(new Set(codes.map((c) => formatBindingCode(c, { arrows })).filter(Boolean))).join(sep);
-  // R17: right mouse is the fixed Line seat; the keyboard half remains the remappable binding.
-  return action === 'tether' ? (keyboard ? `RMB / ${keyboard}` : 'RMB') : keyboard;
+  return keyboard;
 }
