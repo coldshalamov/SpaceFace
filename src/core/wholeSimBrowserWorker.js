@@ -1321,7 +1321,15 @@ const LOCAL_STALE_DOM_TYPES = new Set(['mousemove', 'pointermove', 'gamepadFrame
 // whole truth), keeps every discrete edge in order, and only if edges alone still overflow drops
 // the oldest hand edges, counted in shedCommandCount. Correctness envelopes (rpc, bus, settings,
 // spawn...) are never dropped, so the limit is soft for them.
-const LOCAL_DROPPABLE_EDGE_TYPES = new Set(['dom', 'input']);
+// Only bare dom edges are droppable ('input' envelopes carry folded writes: targets, blocks), and the
+// newest edge of every control is kept so a dropped keyup can never leave a key held.
+const LOCAL_DROPPABLE_DOM_EDGES = new Set(['keydown', 'keyup', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'click']);
+function localEdgeControl(env) {
+  const d = env?.t === 'dom' ? env.p?.d : null;
+  if (!d || !LOCAL_DROPPABLE_DOM_EDGES.has(d.type)) return null;
+  const kind = d.type.startsWith('key') ? 'key' : d.type.startsWith('mouse') || d.type.startsWith('pointer') ? 'btn' : 'click';
+  return `${kind}:${d.code ?? d.key ?? d.button ?? ''}`;
+}
 function localContinuousKey(env) {
   if (!env || typeof env.t !== 'string') return null;
   if (LOCAL_STALE_COMMAND_TYPES.has(env.t)) return env.t;
@@ -1344,11 +1352,16 @@ function foldPendingCommands(commands, limit) {
   }
   let excess = folded.length - limit;
   if (excess > 0) {
+    const lastEdge = new Map();
+    for (let i = 0; i < folded.length; i++) {
+      const control = localEdgeControl(folded[i]);
+      if (control !== null) lastEdge.set(control, i);
+    }
     const kept = [];
     for (let i = 0; i < folded.length; i++) {
-      const env = folded[i];
-      if (excess > 0 && localContinuousKey(env) === null && LOCAL_DROPPABLE_EDGE_TYPES.has(env?.t)) { excess--; continue; }
-      kept.push(env);
+      const control = excess > 0 ? localEdgeControl(folded[i]) : null;
+      if (control !== null && lastEdge.get(control) !== i) { excess--; continue; }
+      kept.push(folded[i]);
     }
     folded = kept;
   }

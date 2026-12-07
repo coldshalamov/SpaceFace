@@ -74,7 +74,7 @@ async function startWorker(tag) {
 }
 
 const BOOT = [{ t: 'rpc', seq: 1, p: { id: 'overflow-boot', op: 'newGameBoot', payload: { opts: { seed: 4242 }, newGamePlus: null } } }];
-const edge = (i) => ({ t: 'dom', p: { d: { type: i % 2 ? 'keyup' : 'keydown', code: 'KeyZ', key: 'z', tag: i } } });
+const edge = (i) => ({ t: 'dom', p: { d: { type: i % 2 ? 'keyup' : 'keydown', code: 'Key' + (i % 7), key: 'z', tag: i } } });
 const axis = (i) => ({ t: 'dom', p: { d: { type: 'gamepadFrame', frame: { pads: [], serial: i } } } });
 const camera = (i) => ({ t: 'camera', p: { serial: i } });
 const tagOf = (env) => env.p.d.tag;
