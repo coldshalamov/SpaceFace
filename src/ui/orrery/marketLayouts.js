@@ -161,6 +161,8 @@ ${M} .sx-mkt-table thead .sx-mkt-unit { font-weight:500; text-transform:none; co
 ${M} .sx-mkt-row .sx-mkt-row__vs { font-size:13px !important; font-variant-numeric:tabular-nums; font-weight:650; color:rgb(${BONE} / .6) !important; padding-right:10px !important; }
 ${M} .sx-mkt-row .sx-mkt-row__vs[data-vs="up"] { color:var(--dp-phos, #dfeeff) !important; }
 ${M} .sx-mkt-row .sx-mkt-row__vs[data-vs="down"] { color:var(--dp-danger, #ff5038) !important; }
+/* a phone's register has no room for a fifth figure: names keep the width, the row's spoken label keeps the reading */
+@media (max-width:700px) { .sx-mkt.orr-market .sx-mkt-table :is(th, td):nth-child(6), .sx-mkt.orr-market .sx-mkt-table thead .sx-mkt-unit { display:none !important; } }
 ${M} .sx-mkt-table thead th:nth-child(5) { display:none !important; }
 ${M} .sx-mkt-table thead th:nth-child(1) { color:transparent !important; }
 ${M} .sx-mkt-table thead, ${M} .sx-mkt-table thead tr { background:none !important; box-shadow:none !important; position:static !important; }
