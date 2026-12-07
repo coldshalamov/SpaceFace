@@ -44,7 +44,7 @@ test('production sim host boots, steps explicitly, reloads and repeats determini
     const reloaded = await d.reload();
     assert.equal(reloaded.ok, true);
     assert.equal(d.state.tick, before, 'reload preserves the sim tick');
-    assert.equal(d.state.render?.continueAdmission == null, true,
+    assert.equal(d.lane.continueAdmissionHeld(), false,
       'a direct envelope reload does not arm the browser continue gate');
     await d.step(60);
     assert.equal(d.state.tick, before + 60);
