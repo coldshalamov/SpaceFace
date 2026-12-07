@@ -107,8 +107,10 @@ export function createConcourseScreen(ctx, hooks = {}) {
     // One news line, and only when it is news the pilot can act on or must know: a fine on the
     // hull, what happened while away, a danger, a price worth a trip. The ambient wire chatter
     // (the old LOCAL WIRE / Berth Wire crawl) is retired from the hub.
+    // While the next-step banner is up it is the one lit line: only an urgent word (a fine, a danger)
+    // may sit above it; a price worth a trip waits until the guide is done.
     const newsWorthShowing = !!(news && news.text
-      && (news.priority === 'urgent' || news.priority === 'high' || news.actionDoor));
+      && (news.priority === 'urgent' || (!handoff && (news.priority === 'high' || news.actionDoor))));
     const newsHtml = !newsWorthShowing ? '' : `<div class="sx-cc__news" data-priority="${escapeHtml(news.priority)}">` +
       `<span class="sx-cc__news-tag">${escapeHtml(news.tag)}</span>` +
       `<p class="sx-cc__news-text">${escapeHtml(news.text)}</p>` +

@@ -197,7 +197,7 @@ test('the board recommends the book job over juicier procedural rows', () => {
   const pick = recommendMissionBoardOffer([juicy, book], state(1));
   assert.ok(pick, 'a recommendation exists');
   assert.equal(String(pick.missionId), 'mo_47a_b1', 'the campaign row wins');
-  assert.equal(pick.label, 'THE BOOK');
+  assert.equal(pick.label, 'NEXT STEP');
 });
 
 test('branch intro rows count as journey steps; final-disposition filings do not', () => {
@@ -207,7 +207,7 @@ test('branch intro rows count as journey steps; final-disposition filings do not
   });
   const pick = recommendMissionBoardOffer([intro], state(4));
   assert.equal(String(pick.missionId), 'mo_intro');
-  assert.equal(pick.label, 'THE BOOK');
+  assert.equal(pick.label, 'NEXT STEP');
 
   const filing = slot({
     id: 'mo_file', storyTag: 'campaign47a:ending:A', storyDisposition: 'A',
@@ -237,7 +237,7 @@ test('the real B4 producer stamps the live beat so the three-door choice badges'
   for (const row of rows) assert.equal(row.campaign47aBeat, 4, 'the producer names its live beat');
   const pick = recommendMissionBoardOffer(rows, state);
   assert.ok(pick, 'the real three-door choice is recommendable');
-  assert.equal(pick.label, 'THE BOOK');
+  assert.equal(pick.label, 'NEXT STEP');
   assert.ok(rows.some((row) => String(pick.missionId) === String(row.id)));
 
   // The refresh path must also re-post a missing door with the same stamp.
@@ -314,6 +314,21 @@ test('a ready journey row beats an earlier blocked one', () => {
 test('when the spine posts no board row the board goes quiet (B6)', () => {
   const pick = recommendMissionBoardOffer([slot({ id: 'mo_side', reward_cr: 2400 })], state(6));
   assert.equal(pick, null, 'procedural side work must not compete with the live tracker');
+});
+
+test('a fresh Helios board holding only the installed 47-A still recommends a safe first job', () => {
+  const installed = slot({
+    id: 'mission_47a_b0', storyTag: 'campaign47a:b0:recovery', campaign47aBeat: 0,
+    type: 'salvage_retrieval', title: 'Recover the 47-A sample', riskTier: 0,
+  });
+  const side = slot({ id: 'mo_first_safe', reward_cr: 700, riskTier: 1 });
+  const onboarding = { active: true, finished: false, beatDoneAt: {} };
+  const fresh = state(0, { onboarding });
+  fresh.missions = { active: [installed] };
+  const pick = recommendMissionBoardOffer([side], fresh);
+  assert.ok(pick, 'the installed opening contract must not hide the first job from the desk');
+  assert.equal(String(pick.missionId), 'mo_first_safe');
+  assert.equal(pick.label, 'RECOMMENDED', 'the board still points a stranger at one safe job');
 });
 
 test('the journey row is explicitly exempt from the first-loop safe-work gate', () => {
