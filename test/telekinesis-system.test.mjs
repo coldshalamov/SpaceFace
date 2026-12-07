@@ -278,3 +278,33 @@ test('Cold Grip: the hold outlasts the next tick, lasts while boxed, and ends ab
   for (let i = 0; i < 40; i++) tick();
   assert.ok(!held(), 'about two seconds after the throw the hold is over');
 });
+
+test('Cold Grip: the held bodies survive a save and reload while boxed, and the throw still gives them the two-second tail', async () => {
+  const { createCombatKernel } = await import('../src/combat/kernel.js');
+  const { tumbleStates } = await import('../src/systems/tumbleStates.js');
+  const h = boot();
+  h.state.run.pilot = { nodes: ['conjurer_cold_grip'], points: {}, level: 5 };
+  const kernel = createCombatKernel({ state: h.state, bus: h.system.bus, helpers: {} });
+  const registry = { get: (id) => (id === 'combat' ? { kernel } : null) };
+  h.system.registry = registry;
+  const tumble = Object.create(tumbleStates);
+  tumble.init({ state: h.state, bus: h.system.bus, helpers: {}, registry });
+  const held = () => !!h.state.combat?.entities?.['2']?.statuses?.status_tumbling;
+  let sys = h.system;
+  const tick = (...edges) => { h.state.input.telekinesisEdges = edges; h.state.tick++; h.state.simTime += DT; sys.update(DT, h.state); kernel.prePhysics(DT); tumble.update(DT, h.state); };
+  tick(R(true, 0, 0)); tick(R(true, 80, 80)); tick(R(false, 150, 150));
+  tick();
+  assert.ok(held() && h.tk().coldHeld.includes(2), 'boxed bodies are listed on the cast record');
+  // the reload: the cast record goes through JSON and a brand new system takes over
+  h.state.player.telekinesis = JSON.parse(JSON.stringify(h.tk()));
+  sys = Object.create(telekinesis);
+  sys.init({ state: h.state, bus: h.system.bus, helpers: {}, registry, timeEffects: h.effects });
+  assert.deepEqual(h.tk().coldHeld.slice().sort(), [2, 3], 'the held ids came through the reload');
+  tick(L(true, 0, 0)); tick(L(false, 100, 0));
+  assert.equal(h.tk().phase, 'idle');
+  assert.equal(h.tk().coldHeld, undefined, 'released and cleared');
+  for (let i = 0; i < 100; i++) tick();
+  assert.ok(held(), 'a second after the throw it is still held');
+  for (let i = 0; i < 40; i++) tick();
+  assert.ok(!held(), 'two seconds after the throw it is released, not left at the long boxed budget');
+});

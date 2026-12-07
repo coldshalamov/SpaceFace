@@ -198,16 +198,20 @@ export const telekinesis = {
   },
 
   _coldRelease(state) {
-    const held = this._held;
-    if (!held || held.size === 0) return;
+    // The held ids live on the cast record (state.player.telekinesis.coldHeld), so a save and reload
+    // while bodies are boxed still releases them. The field exists only while something is held.
+    const tk = state && state.player && state.player.telekinesis;
+    const held = tk && tk.coldHeld;
+    if (!Array.isArray(held)) return;
     const kernel = this._kernel();
-    if (kernel && state) {
-      for (const body of held.values()) {
-        if (body.alive === false) continue;
+    if (kernel) {
+      for (let i = 0; i < held.length; i++) {
+        const body = state.entities && state.entities.get(held[i]);
+        if (!body || body.alive === false) continue;
         this._holdStatus(state, body, kernel, Math.ceil(TELEKINESIS_COLD_GRIP_S * 60), TELEKINESIS_COLD_GRIP_S);
       }
     }
-    held.clear();
+    delete tk.coldHeld;
   },
 
   _kernel() {
@@ -217,7 +221,7 @@ export const telekinesis = {
 
   _coldGrip(state, box) {
     const kernel = this._kernel();
-    const held = this._held || (this._held = new Map());
+    const tk = ensureTelekinesis(state);
     telekinesisBoxQuery(box, _query);
     queryPhysicalBodies(state, _query.center, _query.radius, this.helpers, _bodies, {
       collisionRadii: true,
@@ -237,7 +241,8 @@ export const telekinesis = {
       }
       if (kernel) {
         this._holdStatus(state, body, kernel, COLD_GRIP_BOXED_TICKS, COLD_GRIP_BOXED_S);
-        held.set(body.id, body);
+        if (!Array.isArray(tk.coldHeld)) tk.coldHeld = [];
+        if (!tk.coldHeld.includes(body.id)) tk.coldHeld.push(body.id);
       }
     }
     _bodies.length = 0;
