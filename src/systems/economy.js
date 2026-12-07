@@ -40,7 +40,7 @@ import { hasTethysBlackMarketAccess, TETHYS_BLACK_MARKET_RUN } from '../data/fro
 import { KILL_REWARD_RECIPES } from '../data/killRewards.js';
 import { STORY_BEATS } from '../data/missions.js';
 import { RESEARCH_GRANTS } from '../data/researchGrants.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { planSurveyFix, commitSurveyFix, openSurveyFix, soldBearingOpen, bearingCharted, SURVEY_FIX_PRICE } from './surveyFix.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { BOLUS_SECTOR_ID, BOLUS_STATION_ID } from '../data/theBolus.js';
@@ -1238,7 +1238,7 @@ function priceStationForCargoKill(saleStationId, chain) {
   const dest = chain && chain.destStationId;
   if (dest && dest !== saleStationId && stationInfo(null, dest)) return dest;
   const sale = stationInfo(null, saleStationId);
-  const sector = sale && SECTORS.find((row) => row.id === sale.sectorId);
+  const sector = sale && SECTOR_BY_ID.get(sale.sectorId);
   const others = ((sector && sector.stations) || [])
     .map((station) => station && station.id)
     .filter((id) => id && id !== saleStationId)
@@ -1687,7 +1687,7 @@ export const economy = {
     for (const action of ['reserve', 'settle', 'cancel']) {
       this._unsubs.push(bus.on(`economy:resourceWork:${action}`, (payload) => {
         if (!payload || typeof payload !== 'object') return;
-        const sector = SECTORS.find((row) => row.id === payload.sectorId);
+        const sector = SECTOR_BY_ID.get(payload.sectorId);
         payload.result = sector
           ? resourceIntent(state, action, payload, { maxTier: sector.tier || 0 })
           : { ok: false, reason: 'unknown_sector' };
@@ -2370,7 +2370,7 @@ export const economy = {
       const sec = (state.content && state.content.sectors && (Array.isArray(state.content.sectors)
         ? state.content.sectors.find((s) => s.id === sectorId)
         : state.content.sectors[sectorId]))
-        || SECTORS.find((s) => s.id === sectorId);
+        || SECTOR_BY_ID.get(sectorId);
       stations = sec && sec.stations;
     }
     if (!stations) return;
@@ -2457,7 +2457,7 @@ export const economy = {
     const sec = (state.content && state.content.sectors && (Array.isArray(state.content.sectors)
       ? state.content.sectors.find((s) => s.id === sectorId)
       : state.content.sectors[sectorId]))
-      || SECTORS.find((s) => s.id === sectorId);
+      || SECTOR_BY_ID.get(sectorId);
     if (!sec || !Array.isArray(sec.stations)) return 0;
     let count = 0;
     for (const st of sec.stations) {
@@ -5524,7 +5524,7 @@ export const economy = {
   currentSecurity() {
     const state = this.state;
     const sid = state.world && state.world.currentSectorId;
-    const sec = sid && (SECTORS.find((s) => s.id === sid));
+    const sec = sid && (SECTOR_BY_ID.get(sid));
     return sec ? sec.security : 0.5;
   },
 
@@ -5760,7 +5760,7 @@ export const economy = {
   /** The faction that owns customs in the current sector (defaults to SCN — the lawful navy). */
   scanningFaction(state) {
     const sid = state.world && state.world.currentSectorId;
-    const sec = sid && SECTORS.find((s) => s.id === sid);
+    const sec = sid && SECTOR_BY_ID.get(sid);
     return (sec && sec.factionId) || 'faction_scn';
   },
 
@@ -5824,7 +5824,7 @@ export const economy = {
     let ev = (state.economy.econEvents || []).find((e) => e && e.id === eventId) || null;
     if (!ev && String(eventId).startsWith('sched:')) {
       const [, sectorId, epochRaw] = String(eventId).split(':');
-      const sector = SECTORS.find((s) => s && s.id === sectorId);
+      const sector = SECTOR_BY_ID.get(sectorId);
       const stationIds = sector && Array.isArray(sector.stations)
         ? sector.stations.map((st) => st && st.id).filter(Boolean) : [];
       if (stationIds.length) {
@@ -6013,7 +6013,7 @@ export const economy = {
     this._stationServiceBerth = null;
     // warm the home sector's markets so prices exist before first dock
     const home = (state.world && state.world.currentSectorId) || 'sector_helios_prime';
-    const sec = SECTORS.find((s) => s.id === home);
+    const sec = SECTOR_BY_ID.get(home);
     if (sec) for (const st of sec.stations || []) this.ensureMarket(st.id, st.type, st.size);
   },
 
