@@ -31,17 +31,21 @@ test('scene preparation and fresh flight both bind 47-A to the authored rim boul
     const mission = state.missions.active.find(row => row.id === prepared.missionId);
     const source = state.entityList.find(entity => entity.data?.asteroidSlotId === mission.params.sampleSource.slotId);
     assert.equal(source.data.authoredBoulderId, 'helios_boulder_rim');
-    assert.equal(state.nav.waypoint.targetEntityId, source.id);
-    assert.deepEqual(state.nav.waypoint.recoverySource, mission.params.sampleSource);
-    assert.equal(state.nav.waypoint.stable.stamp.occupantGeneration, source.occupantGeneration);
+    // Rule (onboarding.js teachingLatch): on a fresh flight the Cold Start job is tracked, but until the
+    // first latch the local learner rock owns the single objective slot, so the live marker is the
+    // onboarding tether lesson. The 47-A job stays pinned and bound to the authored rim boulder; its own
+    // fix returns when the lesson yields (second test).
+    assert.equal(state.nav.waypoint.markerId, 'onboarding:tether');
+    assert.equal(state.nav.waypoint.onboarding, true);
+    assert.equal(mission.params.sampleSource.slotId, 'boulder:helios_boulder_rim');
+    assert.equal(source.occupantGeneration, prepared.stable.stamp.occupantGeneration);
     assert.equal(state.entities.get(prepared.targetEntityId).alive, true);
 
     const domains = new Map([['nav', { waypoint: prepared }]]);
     for (const update of flight.domainUpdates.filter(update => update.segs[0] === 'nav')) {
       applyDomainPathUpdate(domains, structuredClone(update), new Set());
     }
-    assert.equal(domains.get('nav').waypoint.targetEntityId, source.id);
-    assert.deepEqual(domains.get('nav').waypoint.recoverySource, mission.params.sampleSource);
+    assert.equal(domains.get('nav').waypoint?.markerId, 'onboarding:tether');
 
     const owner = registry.get('missions');
     const manual = { kind: 'local', label: 'Manual course', pos: { x: 180, z: 75 } };
