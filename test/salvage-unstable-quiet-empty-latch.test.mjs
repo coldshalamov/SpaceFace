@@ -3,11 +3,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
-import {
-  salvageActions,
-  setSalvageUnstableQuietLatchForBench,
-  getSalvageUnstableQuietLatchForBench,
-} from '../src/systems/salvageActions.js';
+import { salvageActions } from '../src/systems/salvageActions.js';
 
 function boot() {
   const state = createGameState(1481);
@@ -65,9 +61,7 @@ function boot() {
 }
 
 test('salvage unstable quiet latch arms and skips census', () => {
-  assert.equal(getSalvageUnstableQuietLatchForBench(), true);
   const { state } = boot();
-  setSalvageUnstableQuietLatchForBench(true);
   for (let i = 0; i < 5; i++) {
     state.tick++;
     salvageActions.update(1 / 60, state);
@@ -85,7 +79,6 @@ test('salvage unstable quiet latch arms and skips census', () => {
 
 test('salvage unstable quiet latch wakes on reactor arm and bursts', () => {
   const { state, helpers, wrecks } = boot();
-  setSalvageUnstableQuietLatchForBench(true);
   for (let i = 0; i < 5; i++) {
     state.tick++;
     salvageActions.update(1 / 60, state);
@@ -104,17 +97,4 @@ test('salvage unstable quiet latch wakes on reactor arm and bursts', () => {
   salvageActions.update(1 / 60, state);
   assert.equal(hot.data.unstableReactor.burst, true);
   assert.equal(hot.alive, false);
-});
-
-test('salvage unstable quiet latch can disable for bench', () => {
-  const { state } = boot();
-  setSalvageUnstableQuietLatchForBench(false);
-  assert.equal(getSalvageUnstableQuietLatchForBench(), false);
-  for (let i = 0; i < 5; i++) {
-    state.tick++;
-    salvageActions.update(1 / 60, state);
-  }
-  assert.equal(state.salvageActionsRuntime?.unstableQuietLatched, undefined);
-  assert.equal(salvageActions._unstableQuiet, null);
-  setSalvageUnstableQuietLatchForBench(true);
 });

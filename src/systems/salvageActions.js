@@ -47,17 +47,6 @@ const COOKER_BOOST_R = 200;
 const COOKER_CORE_WARN_S = 6;
 const COOKER_CORE_FLEE_R = 220;
 
-/** Bench A/B: production default ON. Quiet latch skips salvage unstable-reactor
- * entities.values() census when no live unstable reactors remain. Soft-GPU fps not
- * claimed. Fresh salvage residual after #146 catch-nets / #147 sanctuary. */
-let SALVAGE_UNSTABLE_QUIET_LATCH = true;
-export function setSalvageUnstableQuietLatchForBench(enabled) {
-  SALVAGE_UNSTABLE_QUIET_LATCH = enabled !== false;
-}
-export function getSalvageUnstableQuietLatchForBench() {
-  return SALVAGE_UNSTABLE_QUIET_LATCH !== false;
-}
-
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const SALVAGE_UNSTABLE_QUIET_RESCAN_TICKS = 30;
 
@@ -304,23 +293,18 @@ export const salvageActions = {
     // walk (isWreck / unstableReactor bag) every tick. Latch when the census stays
     // empty; wake on membership, reactor arm/annotate, or 0.5 s rescan. Soft-GPU fps
     // not claimed. Fresh salvage residual after #146 catch-nets / #147 sanctuary.
-    if (SALVAGE_UNSTABLE_QUIET_LATCH !== false) {
-      const laneVersion = entityIndexLaneVersion(state, SALVAGE_UNSTABLE_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-      const tick = state.tick | 0;
-      const wakeSeq = this._unstableWakeSeq | 0;
-      const quiet = this._unstableQuiet;
-      if (quiet
-        && membership != null
-        && quiet.membership === membership
-        && quiet.wakeSeq === wakeSeq
-        && ((tick - (quiet.armedTick | 0)) < SALVAGE_UNSTABLE_QUIET_RESCAN_TICKS)) {
-        publishSalvageUnstableQuiet(state, true);
-        return;
-      }
-    } else if (this._unstableQuiet) {
-      this._unstableQuiet = null;
-      publishSalvageUnstableQuiet(state, false);
+    const laneVersion = entityIndexLaneVersion(state, SALVAGE_UNSTABLE_QUIET_LANES);
+    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const tick = state.tick | 0;
+    const wakeSeq = this._unstableWakeSeq | 0;
+    const quiet = this._unstableQuiet;
+    if (quiet
+      && membership != null
+      && quiet.membership === membership
+      && quiet.wakeSeq === wakeSeq
+      && ((tick - (quiet.armedTick | 0)) < SALVAGE_UNSTABLE_QUIET_RESCAN_TICKS)) {
+      publishSalvageUnstableQuiet(state, true);
+      return;
     }
 
     const index = state.entityIndex;
@@ -377,20 +361,18 @@ export const salvageActions = {
     if (cookers.length) this._clearCookers(state, cookers, now);
     else this._releaseCookerFlight(state);
 
-    if (SALVAGE_UNSTABLE_QUIET_LATCH !== false) {
-      const laneVersion = entityIndexLaneVersion(state, SALVAGE_UNSTABLE_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-      if (membership != null && liveUnstable === 0 && hotCores === 0) {
-        this._unstableQuiet = {
-          membership,
-          wakeSeq: this._unstableWakeSeq | 0,
-          armedTick: state.tick | 0,
-        };
-        publishSalvageUnstableQuiet(state, true);
-      } else {
-        this._unstableQuiet = null;
-        publishSalvageUnstableQuiet(state, false);
-      }
+    const laneVersionAfter = entityIndexLaneVersion(state, SALVAGE_UNSTABLE_QUIET_LANES);
+    const membershipAfter = laneVersionAfter === -1 ? entityIndexVersion(state) : laneVersionAfter;
+    if (membershipAfter != null && liveUnstable === 0 && hotCores === 0) {
+      this._unstableQuiet = {
+        membership: membershipAfter,
+        wakeSeq: this._unstableWakeSeq | 0,
+        armedTick: state.tick | 0,
+      };
+      publishSalvageUnstableQuiet(state, true);
+    } else {
+      this._unstableQuiet = null;
+      publishSalvageUnstableQuiet(state, false);
     }
   },
 
