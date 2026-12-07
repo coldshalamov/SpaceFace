@@ -18,7 +18,6 @@
 
 import { semanticColor, semanticShape, getFlashReduced } from './accessibility.js';
 import { canvasFont } from './canvasFonts.js';
-import { solveLeadSolution } from '../combat/leadAngle.js';
 import { isHostileToPlayer } from '../systems/scanner.js';
 import { heatZoneInCurrentSector } from '../systems/heat.js';
 import { resolveWaypointPresentationEntity, resolveWaypointPresentationPosition, resolveObjectiveGatePresentation } from './navigationWaypoint.js';
@@ -62,7 +61,16 @@ import { flightHudSize, hudCanvasTextPx } from './hudSize.js';
 import GLYPHS from '../../assets/ui/kit/assets/radar/radar-glyph-paths.json' with { type: 'json' };
 
 // Radar lead pip: the shared lead solution, dropped when the shot would take over 20 s.
-const LEAD_PIP_OPTS = Object.freeze({ maxTimeS: 20 });
+const _simLeadAim = { x: 0, z: 0 };
+// The one lead: the sim's `state.player.aimLead` (an offset from the locked target; combat/aimPoint.js publishes it every
+// flight tick), not a solve of the radar's own. Returns the world point the guns lead the locked target to, or null when
+// the lead is invalid or belongs to another lock.
+function simLeadAim(state, tgt) {
+  const rec = state.player && state.player.aimLead;
+  if (!rec || rec.valid !== true || !tgt || !tgt.pos || rec.targetId !== tgt.id || state.player.targetId !== tgt.id) return null;
+  _simLeadAim.x = tgt.pos.x + rec.dx; _simLeadAim.z = tgt.pos.z + rec.dz;
+  return _simLeadAim;
+}
 
 export const MOBILE_RADAR_METRICS = Object.freeze({ size: 96, center: 48, radius: 44 });
 const COMPACT_SIZE = 208;
@@ -878,17 +886,6 @@ export function rangeRingRatioForEntity(entity, radarRange) {
   if (Number.isFinite(miningRange) && miningRange > maxRange) maxRange = miningRange;
   if (!Number.isFinite(radarRange) || radarRange <= 0 || maxRange <= 0) return 0.6;
   return Math.min(maxRange / radarRange, 1);
-}
-
-function playerProjSpeed(player) {
-  const weapons = player && player.data && player.data.weapons;
-  if (Array.isArray(weapons)) {
-    for (const weapon of weapons) {
-      const speed = Number(weapon && weapon.projSpeed);
-      if (Number.isFinite(speed) && speed > 0) return speed;
-    }
-  }
-  return 360;
 }
 
 function isCapitalContact(entity) {
@@ -2521,8 +2518,7 @@ export function createRadar(ctx) {
       if (targetId != null && !blind) {
         const tgt = state.entities.get(targetId);
         if (tgt && tgt.alive && tgt.pos) {
-          const lead = solveLeadSolution(player, tgt, playerProjSpeed(player), LEAD_PIP_OPTS);
-          if (lead.valid) leadAimPos = lead.aimPoint;
+          leadAimPos = simLeadAim(state, tgt);
         }
       }
 
@@ -2924,9 +2920,9 @@ export function createRadar(ctx) {
     if (targetId && !boardBlind) {
       const target = state.entities.get(targetId);
       if (target && target.alive && target.pos) {
-        const lead = solveLeadSolution(player, target, playerProjSpeed(player), LEAD_PIP_OPTS);
-        if (lead.valid) {
-          const leadPoint = projectRadarPoint(player.pos, lead.aimPoint, range, metrics, projectScratch);
+        const leadAim = simLeadAim(state, target);
+        if (leadAim) {
+          const leadPoint = projectRadarPoint(player.pos, leadAim, range, metrics, projectScratch);
           if (leadPoint) {
             g.save();
             g.strokeStyle = TACTICAL_MAP_PALETTE.objective;

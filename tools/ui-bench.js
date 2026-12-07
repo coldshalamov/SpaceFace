@@ -1945,6 +1945,12 @@ async function mountFlightHud(opts = {}) {
     state.entityList.push(e);
   }
   state.player.targetId = 11;
+  {
+    // The sim publishes one lead each flight tick (combat/aimPoint.js); a still stands in for that tick with the
+    // target's velocity times a flight time, so the pip, radar mark and red circle can be photographed together.
+    const locked = state.entities.get(11);
+    if (locked && locked.vel) state.player.aimLead = { targetId: 11, dx: locked.vel.x * 0.7, dz: locked.vel.z * 0.7, valid: true };
+  }
   if (opts.contactMarks) {
     // Packet 02: living contacts too small on screen to read by silhouette get one mark in the
     // radar's IFF shapes; debris (the wreck) and the selected hull get none. Team 1 is the player's.
