@@ -3332,7 +3332,11 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
   // The scanner's explicit choice (and the Swarm gun lock) is a command, not a guess: it leases the
   // pick. Everything else — cursor, nose, closeness, focus, route — is weighed, never forced.
   const forceId = eligibleSelectedPayloadId;
-  if (cursorActive && physicallyEligible.length > 0 && forceId == null) {
+  // The Swarm throw-assist narrows the press to throwable hostiles near the cursor, but never past a
+  // Shift-Tab object in reach: the selection decides (owner 2026-12-07), and a narrowed list without
+  // the lock would rope the hostile under the cursor instead (lane 1, 12-07: F roped Wasp 352 with
+  // rock 331 selected).
+  if (cursorActive && physicallyEligible.length > 0 && forceId == null && lockId == null) {
     const aimed = swarmCursorCandidates(host, physicallyEligible, player, state, aimField);
     if (aimed.length) rankingCandidates = aimed;
   }
