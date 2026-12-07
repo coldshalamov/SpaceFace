@@ -13,58 +13,61 @@ import { createRevealAdmission, createLoadingPresenter, installLoadingReadiness 
 installLoadingReadiness(readiness);
 
 const {
-  registerHardAdmissionGate, pendingHardAdmissionGates, takeHardAdmissionGateFailure, clearHardAdmissionGatesForTests,
+  registerHardAdmissionGate, pendingHardAdmissionGates, takeHardAdmissionGateFailure,
 } = readiness;
+// Hard gates live on a render's LoadSession: each test starts from a fresh render.
+let R = {};
+const freshGates = () => { R = {}; };
 const tick = async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); };
 
 test('there is no gate timer: GATE_SAFETY_MS is gone and a pending gate stays up for ten minutes', async () => {
-  clearHardAdmissionGatesForTests();
+  freshGates();
   assert.equal('GATE_SAFETY_MS' in readiness, false);
   let clock = 0;
-  const admission = createRevealAdmission({ drainCapMs: 500, now: () => clock, readPending: () => 0, readHardPending: () => pendingHardAdmissionGates() });
-  registerHardAdmissionGate('foundry-hall', new Promise(() => {}), { generation: 4, fatal: true });
+  const admission = createRevealAdmission({ drainCapMs: 500, now: () => clock, readPending: () => 0, readHardPending: () => pendingHardAdmissionGates(R) });
+  registerHardAdmissionGate(R, 'foundry-hall', new Promise(() => {}), { generation: 4, fatal: true });
   for (const at of [0, 30_000, 120_000, 600_000]) {
     clock = at;
     assert.equal(admission.settled(), false, `a pending gate holds the veil at ${at} ms`);
   }
-  clearHardAdmissionGatesForTests();
+  freshGates();
 });
 
 test('a resolved gate releases; a rejected fatal gate records one failure and never counts as done work', async () => {
-  clearHardAdmissionGatesForTests();
+  freshGates();
   let finish;
-  registerHardAdmissionGate('foundry-hall', new Promise((resolve) => { finish = resolve; }), { generation: 7, fatal: true });
-  assert.equal(pendingHardAdmissionGates(7), 1);
+  registerHardAdmissionGate(R, 'foundry-hall', new Promise((resolve) => { finish = resolve; }), { generation: 7, fatal: true });
+  assert.equal(pendingHardAdmissionGates(R, 7), 1);
   finish(); await tick();
-  assert.equal(pendingHardAdmissionGates(7), 0);
-  assert.equal(takeHardAdmissionGateFailure(7), null);
+  assert.equal(pendingHardAdmissionGates(R, 7), 0);
+  assert.equal(takeHardAdmissionGateFailure(R, 7), null);
 
-  registerHardAdmissionGate('foundry-hall', Promise.reject(new Error('context lost')), { generation: 7, fatal: true });
+  registerHardAdmissionGate(R, 'foundry-hall', Promise.reject(new Error('context lost')), { generation: 7, fatal: true });
   await tick();
-  const failure = takeHardAdmissionGateFailure(7);
+  const failure = takeHardAdmissionGateFailure(R, 7);
   assert.equal(failure.name, 'foundry-hall');
   assert.equal(failure.error.message, 'context lost');
-  assert.equal(takeHardAdmissionGateFailure(7), null, 'a failure is raised once');
+  assert.equal(takeHardAdmissionGateFailure(R, 7), null, 'a failure is raised once');
 });
 
 test('a best-effort title item that rejects releases and fails nothing', async () => {
-  clearHardAdmissionGatesForTests();
-  registerHardAdmissionGate('title:roster', Promise.reject(new Error('warm failed')));
+  freshGates();
+  registerHardAdmissionGate(R, 'title:roster', Promise.reject(new Error('warm failed')));
   await tick();
-  assert.equal(pendingHardAdmissionGates(), 0);
-  assert.equal(takeHardAdmissionGateFailure(), null);
+  assert.equal(pendingHardAdmissionGates(R), 0);
+  assert.equal(takeHardAdmissionGateFailure(R), null);
 });
 
 test('an abandoned launch does not hold, or fail, a later one', async () => {
-  clearHardAdmissionGatesForTests();
-  registerHardAdmissionGate('foundry-hall', new Promise(() => {}), { generation: 1, fatal: true });
-  assert.equal(pendingHardAdmissionGates(2), 0, 'generation 2 does not wait on generation 1');
-  registerHardAdmissionGate('foundry-hall', new Promise(() => {}), { generation: 2, fatal: true });
-  assert.equal(pendingHardAdmissionGates(), 1, 'registering a newer generation retires the older one');
-  clearHardAdmissionGatesForTests();
-  registerHardAdmissionGate('foundry-hall', Promise.reject(new Error('old')), { generation: 1, fatal: true });
+  freshGates();
+  registerHardAdmissionGate(R, 'foundry-hall', new Promise(() => {}), { generation: 1, fatal: true });
+  assert.equal(pendingHardAdmissionGates(R, 2), 0, 'generation 2 does not wait on generation 1');
+  registerHardAdmissionGate(R, 'foundry-hall', new Promise(() => {}), { generation: 2, fatal: true });
+  assert.equal(pendingHardAdmissionGates(R), 1, 'registering a newer generation retires the older one');
+  freshGates();
+  registerHardAdmissionGate(R, 'foundry-hall', Promise.reject(new Error('old')), { generation: 1, fatal: true });
   await tick();
-  assert.equal(takeHardAdmissionGateFailure(2), null, 'an old launch failure is not this launch failure');
+  assert.equal(takeHardAdmissionGateFailure(R, 2), null, 'an old launch failure is not this launch failure');
 });
 
 function fakeElement() {
@@ -79,7 +82,7 @@ function fakeElement() {
 }
 
 test('the presenter turns a failed fatal gate into one GATE_FAILED startup failure at the flight reveal', async () => {
-  clearHardAdmissionGatesForTests();
+  freshGates();
   const rafQueue = new Map();
   let nextRaf = 0;
   const prevRaf = globalThis.requestAnimationFrame;
@@ -104,11 +107,12 @@ test('the presenter turns a failed fatal gate into one GATE_FAILED startup failu
     renderer: { info }, admissionRunGeneration: 9, firstPlayableFrameAt: 10, worldSubmittedFrames: 0,
     pendingPipelineAdmissions: () => 0, pendingHardAdmissions: () => 0,
   };
+  R = render;
   const state = { mode: 'loading', render };
   const presenter = createLoadingPresenter({ document, bus, state });
   try {
     bus.emit('game:loadingProgress', { id: 'gpu-resources', progress: 0.9, label: 'Preparing' });
-    registerHardAdmissionGate('foundry-hall', Promise.reject(new Error('The Foundry hall could not be compiled')), { generation: 9, fatal: true });
+    registerHardAdmissionGate(R, 'foundry-hall', Promise.reject(new Error('The Foundry hall could not be compiled')), { generation: 9, fatal: true });
     await tick();
     state.mode = 'flight';
     bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
@@ -122,7 +126,7 @@ test('the presenter turns a failed fatal gate into one GATE_FAILED startup failu
     pump(40);
     assert.equal(failures.length, 1, 'raised exactly once');
   } finally {
-    presenter.destroy(); delete globalThis.document; clearHardAdmissionGatesForTests();
+    presenter.destroy(); delete globalThis.document; freshGates();
     globalThis.requestAnimationFrame = prevRaf; globalThis.cancelAnimationFrame = prevCancel;
   }
 });

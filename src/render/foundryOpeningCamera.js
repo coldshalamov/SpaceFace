@@ -1,4 +1,5 @@
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
+import { getLoadSession } from './loadSession.js';
 
 // The first look at the hall uses the same lens as flight. At 1280 x 720 this
 // position fits the live opening rocks, gate, throat, and near hearth rim.
@@ -39,7 +40,7 @@ export function createFoundryOpeningCamera() {
         return 0;
       }
       if (!Number.isFinite(center?.x) || !Number.isFinite(center?.z)) return 0;
-      const reveal = state.render?.veilLiftCost;
+      const reveal = state.render ? getLoadSession(state.render).veil.liftCost : null;
       if (reveal?.release !== true || !Number.isFinite(reveal.at)) return 1;
       const age = now() - reveal.at;
       if (age >= HOLD_MS + SETTLE_MS) {

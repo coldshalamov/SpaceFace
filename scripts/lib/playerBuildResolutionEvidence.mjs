@@ -129,7 +129,7 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLong
   }
   const phase = render?.openingFirstPicturePhase;
   const openingFirstPicturePhase = fromThisLaunch(phase?.startedAt) === null ? null : phase;
-  const veilLiftAtMs = fromThisLaunch(render?.veilLiftAt);
+  const veilLiftAtMs = fromThisLaunch(render?.loadSession?.veil.liftAt);
   const truth = includeLongWork ? window.SF?.state?.frameTruth ?? window.__SF_FRAME_TRUTH__ : null;
   const openingLongWork = truth && firstFlightFrameAtMs !== null && veilLiftAtMs > firstFlightFrameAtMs
     ? (truth.timeline ?? []).filter(row => (row.kind === 'longtask' || row.kind === 'long-animation-frame')
@@ -151,9 +151,9 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLong
       firstFlightFrameAtMs,
       firstDrawSubmittedAtMs: fromThisLaunch(render?.loadSession?.picture.firstDrawSubmittedAt),
       firstPlayableFrameAtMs: fromThisLaunch(render?.firstPlayableFrameAt),
-      veilShownAtMs: fromThisLaunch(render?.veilShownAt),
+      veilShownAtMs: fromThisLaunch(render?.loadSession?.veil.shownAt),
       veilLiftAtMs,
-      veilHideStartedAtMs: fromThisLaunch(render?.veilLiftCost?.at),
+      veilHideStartedAtMs: fromThisLaunch(render?.loadSession?.veil.liftCost?.at),
       flightDomReadyAtMs,
     },
     openingCookLedger: rows,
@@ -174,8 +174,8 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLong
     openingPlanCaptureFailure: openingFirstPicturePhase?.outcome === 'error'
       ? render?.openingPlanCaptureFailure ?? null : null,
     ...(includeLongWork ? { openingLongWork } : {}),
-    veilLiftReason: veilLiftAtMs === null ? null : render?.veilLiftReason ?? null,
-    veilPreroll: veilLiftAtMs === null ? null : render?.veilPreroll ?? null,
+    veilLiftReason: veilLiftAtMs === null ? null : render?.loadSession?.veil.liftReason ?? null,
+    veilPreroll: veilLiftAtMs === null ? null : render?.loadSession?.veil.preroll ?? null,
     openingSubmissionPreSubmitValidation: validation ? {
       ok: validation.ok ?? null,
       reason: validation.reason ?? null,

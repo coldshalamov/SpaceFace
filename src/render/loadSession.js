@@ -78,7 +78,9 @@ function createHolds() {
 }
 
 function createPaint() {
-  return { firstPlayableFrameAt: null, task: null, scheduled: false, scheduledAtMs: null, rearms: 0 };
+  // `tracked`: a renderer owns this session, so the first-draw stamp is real evidence (a title-time
+  // session with no renderer yet is not).
+  return { firstPlayableFrameAt: null, tracked: false, task: null, scheduled: false, scheduledAtMs: null, rearms: 0 };
 }
 
 function createRoster() {
@@ -89,8 +91,35 @@ function createCensus() {
   return { cookLedger: null, requiredPackageAdmission: null };
 }
 
+// The loading veil's per-launch record, the hard admission gates the reveal waits on, and the
+// no-progress watch that fails a wedged load. Presenter-written stamps start null.
 function createVeil() {
-  return { holdsSim: false };
+  return {
+    holdsSim: false, readinessTerm: null, readiness: null, residentLift: false, drain: null,
+    shownAt: null, shownSource: null, shows: null,
+    liftAt: null, liftCost: null, hideCost: null, pollCost: null, liftReason: null, stage: null, preroll: null,
+    // Hard gates (R27): named work a launch must finish before the veil lifts. Keyed by the gate
+    // object itself; `hardGateFailure` is the one fatal failure not yet raised.
+    hardGates: new Map(), hardGateFailure: null, hardGateBestEffortFailures: [],
+    stallWatch: null,
+  };
+}
+
+// What survives the loading-mode swap. The veil is shown at Play, before the mode changes, so its
+// shown record, its running stall watch and the title's still-open hand-over gates (registered at
+// Play with no run generation) belong to the launch that the new session begins, not to the one it
+// replaces. Every other veil field starts fresh.
+function carryVeil(prev, next) {
+  const from = prev.veil;
+  const to = next.veil;
+  to.shownAt = from.shownAt;
+  to.shownSource = from.shownSource;
+  to.shows = from.shows;
+  to.stallWatch = from.stallWatch;
+  from.stallWatch = null;
+  for (const [gate, entry] of from.hardGates) {
+    if (entry.generation === undefined) to.hardGates.set(gate, entry);
+  }
 }
 
 /**
@@ -226,6 +255,12 @@ export class LoadSession {
       try { iter.return(); } catch (_) { /* best effort */ }
     }
     this.roster.arrivalIter = null;
+    const watch = this.veil.stallWatch;
+    this.veil.stallWatch = null;
+    if (watch && typeof watch.stop === 'function') {
+      try { watch.stop(); } catch (_) { /* best effort */ }
+    }
+    this.veil.hardGates.clear();
     this.paint.task = null;
     this.paint.scheduled = false;
     this.paint.scheduledAtMs = null;
@@ -282,7 +317,10 @@ function adoptSession(src, state, render) {
 }
 
 function installSession(owner, state, session) {
-  if (owner) owner._loadSession = session;
+  if (owner) {
+    owner._loadSession = session;
+    session.paint.tracked = true;
+  }
   const render = state && state.render;
   if (render) {
     // Non-enumerable: a clone or dump of render state must not walk the whole session.
@@ -327,6 +365,7 @@ export function replaceLoadSession(owner, state, { reason = 'replaced', keepGpu 
   }
   // Pointers swap first so a cleanup that reads the live session sees the new one, then the old
   // session aborts: any late write from a captured continuation lands on the detached object.
+  if (prev) carryVeil(prev, next);
   installSession(owner, state, next);
   if (prev) prev.abort(reason);
   return next;

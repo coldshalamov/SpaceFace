@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { createTrailerStaging } from './trailerStaging.js';
 import { representativePlayer } from './representativeCombatActors.js';
 import { damp } from '../core/math.js';
+import { getLoadSession } from './loadSession.js';
 import { globalToFrame } from '../core/coordinates.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { interpolateGlobalToFrame, readFrameOrigin } from './frameCoordinates.js';
@@ -1225,7 +1226,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     follow(dt, alphaParam, presentedLocal, clearanceAt, wallDt, foundryCenter) {
       trailerStaging.step(this);
       // Phone pinch writes the request directly so it can use the phone's wider zoom range.
-      if (c.zoom !== lastOpeningZoomRequest && state.mode === 'flight' && state.render?.veilLiftCost?.release === true) {
+      if (c.zoom !== lastOpeningZoomRequest && state.mode === 'flight' && state.render && getLoadSession(state.render).veil.liftCost?.release === true) {
         foundryOpening.dismiss(state.run);
       }
       lastOpeningZoomRequest = c.zoom;

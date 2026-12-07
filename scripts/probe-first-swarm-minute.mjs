@@ -427,7 +427,7 @@ async function captureLoadingFinal(tag) {
       firstPicturePhase: safe(() => render?.openingFirstPicturePhase) || null,
       requiredPackageAdmission: safe(() => render?.requiredPackageAdmission) || null,
       firstPlayableFrameAt: Number.isFinite(render?.firstPlayableFrameAt) ? render.firstPlayableFrameAt : null,
-      veilLiftReason: render?.veilLiftReason || null,
+      veilLiftReason: render?.loadSession?.veil.liftReason || null,
       programs: render?.renderer?.info?.programs?.length ?? null,
       geometries: render?.renderer?.info?.memory?.geometries ?? null,
       textures: render?.renderer?.info?.memory?.textures ?? null,

@@ -864,8 +864,8 @@ async function finishSwarmControl(witnessName) {
       const render = window.SF?.state?.render;
       const currentCost = cost => Number.isFinite(evidence.clickAtMs) && Number.isFinite(cost?.at)
         && cost.at >= evidence.clickAtMs ? cost : null;
-      return { ...evidence, veilLiftCost: currentCost(render?.veilLiftCost),
-        veilHideCost: currentCost(render?.veilHideCost),
+      return { ...evidence, veilLiftCost: currentCost(render?.loadSession?.veil.liftCost),
+        veilHideCost: currentCost(render?.loadSession?.veil.hideCost),
         sessionRecookTrace: globalThis.__SF_SESSION_RECOOK_TRACE__ ?? render?.sessionRecookTrace ?? null,
         foundryFlightReserve: render?.foundryFlightReserve ? {
           target: render.foundryFlightReserve.target,
@@ -1347,7 +1347,7 @@ try {
         loading: overlay?.innerText?.replace(/\s+/g, ' ').trim().slice(0, 300),
         screen: [...body.querySelectorAll('#screens [data-screen]')].find(el => el.getClientRects().length)?.dataset.screen,
         firstPlayableFrameAt: render?.firstPlayableFrameAt,
-        veilLiftReason: render?.veilLiftReason,
+        veilLiftReason: render?.loadSession?.veil.liftReason,
         openingAdmission: render?.loadSession?.picture.preSubmitValidation?.reason,
       };
     }, undefined, { timeout: 2500 }).catch(() => null);

@@ -1463,16 +1463,16 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
 // shell) after a short minimum veiled time, and (ii) programs created behind the veil but never
 // drawn are first-used one per frame, so their driver link is paid veiled. It is one synthetic
 // pending unit added to pendingPipelineAdmissions() while either is open, published as
-// render.veilReadinessTerm so the presenter can read the pipeline admissions without it.
+// veil.readinessTerm so the presenter can read the pipeline admissions without it.
 //
 // It owns no wall ceiling. Each part ends by its own work: the idle wait on its idle periods OR on a
 // FRAME count behind the veil (a saturated main thread that never idles still finishes), the drain
 // when the unused pool is empty OR a no-progress rule (the pool size did not move over
 // VEIL_DRAIN_STUCK_STEPS drain steps: a lost context or a disposed program) which records
-// render.veilDrain.stuck and is not a launch failure. The presenter's soft admission quiet window
+// veil.drain.stuck and is not a launch failure. The presenter's soft admission quiet window
 // stays the one bound on how long the veil waits for soft work.
 //
-// LAUNCH-4: a resident lift (the presenter sets render.veilResidentLift at first draw) skips the
+// LAUNCH-4: a resident lift (the presenter sets veil.residentLift at first draw) skips the
 // minimum veiled time; it still waits its idle periods so restart garbage collects under the veil.
 export const VEIL_MIN_MS = 1200;
 export const VEIL_IDLE_MS = 16;
@@ -1522,7 +1522,7 @@ export function createVeilReadiness(render, options = {}) {
     drained += Math.max(0, before - left);
     unmoved = left < before ? 0 : unmoved + 1;
     if (left > 0 && unmoved >= stuckSteps) drainStuck = true;
-    render.veilDrain = { drained, left, ms: Math.round(elapsed), stuck: drainStuck };
+    getLoadSession(render).veil.drain = { drained, left, ms: Math.round(elapsed), stuck: drainStuck };
     return left > 0 && !drainStuck ? 1 : 0;
   };
   const watchIdle = () => {
@@ -1542,7 +1542,7 @@ export function createVeilReadiness(render, options = {}) {
     }, { timeout: 500 });
   };
   const publish = (term) => {
-    if (render && typeof render === 'object' && render.veilReadinessTerm !== term) render.veilReadinessTerm = term;
+    if (render && typeof render === 'object' && getLoadSession(render).veil.readinessTerm !== term) getLoadSession(render).veil.readinessTerm = term;
     return term;
   };
   return function veilReadinessPending() {
@@ -1557,12 +1557,12 @@ export function createVeilReadiness(render, options = {}) {
     if (!armed) watchIdle();
     const elapsed = t - since;
     // Read on every call: the presenter decides residency on the same call that starts `since`.
-    const resident = render.veilResidentLift === true;
+    const resident = getLoadSession(render).veil.residentLift === true;
     const floorMs = resident ? 0 : minMs;
     const idled = streak >= periods || !ric;
     if (elapsed >= floorMs && (idled || frames >= idleFrames)) {
       settled = true;
-      render.veilReadiness = { ms: Math.round(elapsed), idlePeriods: streak, frames, byFrames: !idled, resident };
+      getLoadSession(render).veil.readiness = { ms: Math.round(elapsed), idlePeriods: streak, frames, byFrames: !idled, resident };
       return publish(draining);
     }
     return publish(1);
@@ -1578,36 +1578,35 @@ export function createVeilReadiness(render, options = {}) {
 // recorded. A gate that never settles is the stall watch's business, never a silent release.
 // Gates registered with a run generation only count for that generation, so an abandoned launch's
 // leftover gate cannot hold a later one.
-const hardGates = new Map();
-let nextGateId = 1;
-let hardGateFailure = null;
-const hardGateBestEffortFailures = [];
-
 const gateCounts = (gate, generation) => generation === undefined || gate.generation === undefined
   || gate.generation === generation;
 
-export function registerHardAdmissionGate(name, promise, options = {}) {
-  const id = nextGateId++;
+// The gates live on the render's LoadSession (`veil.hardGates`), so a launch's gates go with it.
+// The title's hand-over gates (registered at Play, no generation) are the one thing a loading-mode
+// swap carries (see carryVeil in loadSession.js).
+export function registerHardAdmissionGate(render, name, promise, options = {}) {
   const gate = {
     name: String(name || 'gate'), at: Date.now(),
     generation: options.generation, fatal: options.fatal === true,
   };
+  const veil = () => getLoadSession(render).veil;
   if (gate.generation !== undefined) {
     // A newer launch supersedes every older generation's gates.
-    for (const [key, other] of hardGates) {
-      if (other.generation !== undefined && other.generation !== gate.generation) hardGates.delete(key);
+    for (const [key, other] of veil().hardGates) {
+      if (other.generation !== undefined && other.generation !== gate.generation) veil().hardGates.delete(key);
     }
   }
-  hardGates.set(id, gate);
+  veil().hardGates.set(gate, gate);
   Promise.resolve(promise).then(
-    () => { hardGates.delete(id); },
+    () => { veil().hardGates.delete(gate); },
     (error) => {
-      hardGates.delete(id);
+      const live = veil();
+      live.hardGates.delete(gate);
       const failure = { name: gate.name, error, fatal: gate.fatal, generation: gate.generation };
-      if (gate.fatal) hardGateFailure = hardGateFailure || failure;
+      if (gate.fatal) live.hardGateFailure = live.hardGateFailure || failure;
       else {
-        hardGateBestEffortFailures.push(failure);
-        if (hardGateBestEffortFailures.length > 16) hardGateBestEffortFailures.shift();
+        live.hardGateBestEffortFailures.push(failure);
+        if (live.hardGateBestEffortFailures.length > 16) live.hardGateBestEffortFailures.shift();
         dedupWarn(`hard-gate:${gate.name}`, '[startup] best-effort hand-over item failed', gate.name, error);
       }
     },
@@ -1616,32 +1615,27 @@ export function registerHardAdmissionGate(name, promise, options = {}) {
 }
 
 /** How many named hard gates are still open (for one run generation when given). */
-export function pendingHardAdmissionGates(generation) {
+export function pendingHardAdmissionGates(render, generation) {
   let count = 0;
-  for (const gate of hardGates.values()) if (gateCounts(gate, generation)) count += 1;
+  for (const gate of getLoadSession(render).veil.hardGates.values()) if (gateCounts(gate, generation)) count += 1;
   return count;
 }
-export function hardAdmissionGateNames(generation) {
+export function hardAdmissionGateNames(render, generation) {
   const names = [];
-  for (const gate of hardGates.values()) if (gateCounts(gate, generation)) names.push(gate.name);
+  for (const gate of getLoadSession(render).veil.hardGates.values()) if (gateCounts(gate, generation)) names.push(gate.name);
   return names;
 }
 /** The fatal gate failure for this run generation, once, then cleared (null when none). */
-export function takeHardAdmissionGateFailure(generation) {
-  const failure = hardGateFailure;
+export function takeHardAdmissionGateFailure(render, generation) {
+  const veil = getLoadSession(render).veil;
+  const failure = veil.hardGateFailure;
   if (!failure) return null;
   if (generation !== undefined && failure.generation !== undefined && failure.generation !== generation) {
-    hardGateFailure = null; // an abandoned launch's failure is not this launch's
+    veil.hardGateFailure = null; // an abandoned launch's failure is not this launch's
     return null;
   }
-  hardGateFailure = null;
+  veil.hardGateFailure = null;
   return failure;
-}
-/** Test seam. */
-export function clearHardAdmissionGatesForTests() {
-  hardGates.clear();
-  hardGateFailure = null;
-  hardGateBestEffortFailures.length = 0;
 }
 
 export function observePipelineAdmission(promise, onRejected = null) {

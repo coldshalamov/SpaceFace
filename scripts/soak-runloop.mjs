@@ -406,25 +406,25 @@ async function pressAndLift(clickAt) {
     const R = window.SF?.state?.render || {};
     const num = (v) => (Number.isFinite(v) ? v : null);
     const F = window.__soakFrames;
-    const shownAt = num(R.veilShownAt);
-    const liftAt = num(R.veilLiftAt);
-    const shows = Array.isArray(R.veilShows) ? R.veilShows.slice(-4) : null;
+    const shownAt = num(R.loadSession?.veil.shownAt);
+    const liftAt = num(R.loadSession?.veil.liftAt);
+    const shows = Array.isArray(R.loadSession?.veil.shows) ? R.loadSession?.veil.shows.slice(-4) : null;
     // The press is the first veil raised after the click, whatever raised it (the press itself, or
     // the worker's reply before this change). A launch can raise the shell again after the opening
     // armory, so the *last* show is not the press.
     const pressShow = shows ? shows.find((row) => row && row.at >= at - 2) || null : null;
     const pressEnd = shownAt != null && shownAt > at ? shownAt : at + 1500;
     return {
-      clickAt: Math.round(at), shownAt, shownSource: R.veilShownSource || null, shows,
+      clickAt: Math.round(at), shownAt, shownSource: R.loadSession?.veil.shownSource || null, shows,
       pressShowAt: pressShow ? pressShow.at : null,
       pressShowSource: pressShow ? pressShow.source : null,
       pressToVeilMs: pressShow ? Math.round(pressShow.at - at) : null,
       veilUpMs: shownAt != null ? Math.round(shownAt - at) : null,
       pressFrames: F ? F.firstFrames(at, 6) : null,
       pressWindow: F ? F.snapshotRange(at, pressEnd) : null,
-      liftAt, liftReason: R.veilLiftReason || null, preroll: R.veilPreroll || null,
-      liftCost: R.veilLiftCost || null, hideCost: R.veilHideCost || null,
-      pollCost: R.veilPollCost || null, veilReadiness: R.veilReadiness || null, veilDrain: R.veilDrain || null,
+      liftAt, liftReason: R.loadSession?.veil.liftReason || null, preroll: R.loadSession?.veil.preroll || null,
+      liftCost: R.loadSession?.veil.liftCost || null, hideCost: R.loadSession?.veil.hideCost || null,
+      pollCost: R.loadSession?.veil.pollCost || null, veilReadiness: R.loadSession?.veil.readiness || null, veilDrain: R.loadSession?.veil.drain || null,
       liftFrames: liftAt != null && F ? F.firstFrames(liftAt, 5) : null,
       liftWindow: liftAt != null && F ? F.snapshotRange(liftAt, liftAt + 2000) : null,
       liftOwners: liftAt != null && F ? F.longFrameOwners(liftAt, liftAt + 2000) : null,

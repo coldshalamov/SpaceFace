@@ -2,6 +2,7 @@
 // Soak (first Swarm launch, before): the first five frames after the lift were 217 / 250 / 150 /
 // 117 / 167 ms — first-use costs of the first presented flight frames, paid in front of the player.
 import test from 'node:test';
+import { getLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { createVeilPreroll, PREROLL_SMOOTH_FRAMES, PREROLL_FRAME_MS, PREROLL_CAP_MS } from '../src/ui/veilPreroll.js';
 
@@ -70,8 +71,8 @@ function liftSeries({ swarm = true, baselineIds = [3, 7, 9], censusIds = () => b
     baseline: baselineIds ? programCensus(rendererWith(baselineIds)) : null,
     census: () => programCensus(rendererWith(censusIds(frame))),
     readPending: () => Number(render.pendingPipelineAdmissions()) || 0,
-    settleTerm: () => render.veilReadinessTerm,
-    onResident: (resident) => { render.veilResidentLift = resident; },
+    settleTerm: () => getLoadSession(render).veil.readinessTerm,
+    onResident: (resident) => { getLoadSession(render).veil.residentLift = resident; },
   });
   const preroll = createVeilPreroll();
   const firstDrawAt = t;
@@ -101,8 +102,8 @@ test('a resident Again lifts within 250 ms of its first draw, with no needle wai
     const run = liftSeries({ swarm });
     assert.equal(run.resident, true);
     assert.ok(run.liftMs <= 250, `${swarm ? 'Swarm' : 'Adventure'} resident lift took ${run.liftMs.toFixed(1)} ms`);
-    assert.equal(run.render.veilReadiness.resident, true, 'the readiness wait still ran its idle periods');
-    assert.ok(run.render.veilReadiness.idlePeriods >= 3);
+    assert.equal(getLoadSession(run.render).veil.readiness.resident, true, 'the readiness wait still ran its idle periods');
+    assert.ok(getLoadSession(run.render).veil.readiness.idlePeriods >= 3);
   }
 });
 
@@ -127,6 +128,6 @@ test('a lift that created a program, or had admissions pending at first draw, ke
 test('a program created during the pre-roll drops the lift back to today\'s timing', () => {
   const run = liftSeries({ censusIds: (frame) => (frame >= 2 ? [3, 7, 9, 10] : [3, 7, 9]) });
   assert.equal(run.resident, false);
-  assert.equal(run.render.veilResidentLift, false);
+  assert.equal(getLoadSession(run.render).veil.residentLift, false);
   assert.ok(run.liftMs >= SWARM_ADMISSION_DRAIN_CAP_MS + REVEAL_FINISH_MS, `lift ${run.liftMs.toFixed(1)} ms`);
 });

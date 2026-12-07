@@ -6,6 +6,7 @@ import { NEW_GAME } from '../data/newGameDefaults.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { createVeilPreroll } from './veilPreroll.js';
+import { getLoadSession } from '../render/loadSession.js';
 import { SWARM_ARENA_ART } from './swarmArenaArt.js';
 import {
   FLIGHT_CARD_FOOTER,
@@ -182,8 +183,9 @@ export function createRevealAdmission({
 // clock stops when the veil arms instead of at the next (possibly seconds-late) rAF.
 function setFlightVeilHold(render, held) {
   if (!render) return;
-  if (render.flightVeilHoldsSim === held) return;
-  render.flightVeilHoldsSim = held;
+  const veil = getLoadSession(render).veil;
+  if (veil.holdsSim === held) return;
+  veil.holdsSim = held;
   try { render.onFlightVeilHoldChanged?.(held); } catch (_) { /* the frame loop re-syncs */ }
 }
 
@@ -333,7 +335,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   // LAUNCH-4: renderer program census when this launch's veil rose (see createRevealAdmission).
   let veilProgramBaseline = null;
   const clearResidentLift = (render) => {
-    if (render && typeof render === 'object' && render.veilResidentLift === true) render.veilResidentLift = false;
+    if (render && typeof render === 'object' && getLoadSession(render).veil.residentLift === true) getLoadSession(render).veil.residentLift = false;
   };
   const lockup = overlay.querySelector?.('.boot-lockup') || null;
   const priorLockupDisplay = lockup?.style?.display || '';
@@ -370,17 +372,18 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const render = renderOwner();
     if (!render) return;
     const at = Math.round(now());
-    render.veilShownAt = at;
-    render.veilShownSource = source;
+    const veil = getLoadSession(render).veil;
+    veil.shownAt = at;
+    veil.shownSource = source;
     // A launch can raise the shell more than once (the press, then the re-cover after the opening
     // armory). The last few are kept so a soak can time the press from its own click.
-    const shows = Array.isArray(render.veilShows) ? render.veilShows : (render.veilShows = []);
+    const shows = Array.isArray(veil.shows) ? veil.shows : (veil.shows = []);
     shows.push({ at, source });
     if (shows.length > 4) shows.splice(0, shows.length - 4);
-    delete render.veilLiftAt;
-    delete render.veilLiftCost;
-    delete render.veilHideCost;
-    delete render.veilPollCost;
+    veil.liftAt = null;
+    veil.liftCost = null;
+    veil.hideCost = null;
+    veil.pollCost = null;
   }
 
   /** The launch picture and its shade, built once behind the lockup. */
@@ -794,7 +797,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     let pending = null;
     try { pending = typeof render?.pendingPipelineAdmissions === 'function' ? render.pendingPipelineAdmissions() : null; } catch (_) { pending = null; }
     let gates = '';
-    try { gates = readiness.hardAdmissionGateNames(render?.admissionRunGeneration).join(','); } catch (_) { gates = ''; }
+    try { gates = readiness.hardAdmissionGateNames(render, render?.admissionRunGeneration).join(','); } catch (_) { gates = ''; }
     return `${stallProgressSeq}|${stallStageSignature}|${render ? readiness.renderWorkProgressMark(render) : 0}|${pending}|${gates}|${state?.mode}`;
   };
   let foregroundGauge = null;
@@ -814,17 +817,21 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         'Loading made no progress and could not finish.'),
     });
   };
+  // The session owns the running watch: a retired session stops it, and the loading-mode swap
+  // carries it to the launch it begins.
+  const ownStallWatch = () => { if (realStallWatch && state?.render) getLoadSession(state.render).veil.stallWatch = realStallWatch; };
   const stallWatch = {
     start() {
       stallWanted = true;
-      if (realStallWatch) { realStallWatch.start(); return; }
-      if (takeInstalledReadiness()) { buildStallWatch(readiness); realStallWatch?.start(); }
+      if (realStallWatch) { ownStallWatch(); realStallWatch.start(); return; }
+      if (takeInstalledReadiness()) { buildStallWatch(readiness); ownStallWatch(); realStallWatch?.start(); }
     },
     stop() { stallWanted = false; realStallWatch?.stop(); },
   };
   const onReadinessInstalled = () => {
     if (disposed || !stallWanted || realStallWatch || !takeInstalledReadiness()) return;
     buildStallWatch(readiness);
+    ownStallWatch();
     realStallWatch?.start();
   };
   readinessWaiters.add(onReadinessInstalled);
@@ -1008,11 +1015,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       // all clear hideTimer — suppress a stale notification for free.
       if (flipped) bus.emit('ui:loadingHidden', { mode: state?.mode });
       const render = renderOwner();
-      if (render) render.veilHideCost = { at: Math.round(tFlip), noneMs: ms(tNone - tFlip), emitMs: ms(now() - tNone) };
+      if (render) getLoadSession(render).veil.hideCost = { at: Math.round(tFlip), noneMs: ms(tNone - tFlip), emitMs: ms(now() - tNone) };
     }, hideDelayMs);
     const render = renderOwner();
     if (render) {
-      render.veilLiftCost = {
+      getLoadSession(render).veil.liftCost = {
         at: Math.round(tStart), release: releaseAfterReveal,
         holdMs: ms(tHold - tStart), classMs: ms(tClass - tHold),
         artMs: ms(tArt - tClass), releaseMs: ms(tRelease - tArt),
@@ -1056,7 +1063,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         if (!isCurrent() || state?.mode !== 'loading') { finishOpeningArmoryReview(false); return; }
         if (openingArmoryPresented()) {
           review.mounted = true;
-          if (state.render) state.render.veilLiftReason = 'opening-armory';
+          if (state.render) getLoadSession(state.render).veil.liftReason = 'opening-armory';
           hide({ completed: false });
         } else {
           review.mountTimer = setTimeout(checkMount, 50);
@@ -1088,9 +1095,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // The pre-roll keeps its own smoothness cap; the first draw has no clock (the stall watch owns a dead one).
     const render = state?.render;
     const revealGeneration = render?.admissionRunGeneration;
-    const tracksFirstDraw = !!render && Object.prototype.hasOwnProperty.call(render, 'firstPlayableFrameAt');
+    const tracksFirstDraw = !!render && getLoadSession(render).paint.tracked === true;
     const firstDrawSubmitted = () => (!continueAdmission || continueAdmission.submittedFrame > 0)
-      && (!tracksFirstDraw || Number.isFinite(render.firstPlayableFrameAt));
+      && (!tracksFirstDraw || Number.isFinite(getLoadSession(render).paint.firstPlayableFrameAt));
     // After the first playable paint, keep the veil (sim still held) while the renderer's
     // per-object pipeline admissions drain: streamed meshes for what the camera sees compile and
     // take their exact-target admission draw here instead of in the first playable seconds.
@@ -1121,8 +1128,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         if (typeof pendingFn !== 'function') return null;
         try { return Number(pendingFn()) || 0; } catch (_) { return null; }
       },
-      settleTerm: () => render?.veilReadinessTerm,
-      onResident: (resident) => { if (render) render.veilResidentLift = resident; },
+      settleTerm: () => (render ? getLoadSession(render).veil.readinessTerm : undefined),
+      onResident: (resident) => { if (render) getLoadSession(render).veil.residentLift = resident; },
     });
     const admissionsSettled = () => admission.settled();
     // A long first-draw wait (≈15–17 s on software GPUs) with the needle parked near 96% reads as
@@ -1130,7 +1137,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     revealStageTimer = setTimeout(() => {
       revealStageTimer = null;
       if (disposed || firstDrawSubmitted()) return;
-      if (render) render.veilStage = 'rendering-sector';
+      if (render) getLoadSession(render).veil.stage = 'rendering-sector';
       ring?.report({ id: 'rendering-sector', progress: .96, ceiling: .997, label: 'Rendering the sector…' });
     }, FIRST_DRAW_STAGE_LABEL_MS);
     // Hold the sim at spawn while the veil waits (presentationRunner reads this); every hide clears it.
@@ -1151,7 +1158,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       if (disposed) return;
       // A fatal hard gate (the Foundry hall) that failed ends the launch loud: the veil never lifts
       // on work that did not finish. Checked before the lift test, every poll.
-      const gateFailure = takeInstalledReadiness() ? readiness.takeHardAdmissionGateFailure(render?.admissionRunGeneration) : null;
+      const gateFailure = takeInstalledReadiness() ? readiness.takeHardAdmissionGateFailure(render, render?.admissionRunGeneration) : null;
       if (gateFailure) {
         cancelRevealWait();
         const reason = gateFailure.error && gateFailure.error.message ? gateFailure.error.message : String(gateFailure.error || 'unknown');
@@ -1165,21 +1172,21 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       // frame counter baseline equal to the opening paint; requiring a later counter there holds the
       // veil for frames the held sim may never produce. Every other launch still wants a new frame.
       const firstDrawReady = firstDrawSubmitted()
-        && (paintAdvanced || (exactAdventureOpening && Number.isFinite(render?.firstPlayableFrameAt)));
+        && (paintAdvanced || (exactAdventureOpening && Number.isFinite(render ? getLoadSession(render).paint.firstPlayableFrameAt : undefined)));
       const sceneReady = firstDrawReady && admissionsSettled();
       const tScene = clockNow();
       const now = clockNow();
       if (source === 'raf') preroll.frame(now, sceneReady);
       if (armoryPresented || (firstDrawReady && sceneReady && preroll.settled(now))) {
-        if (render) render.veilLiftReason = armoryPresented ? 'opening-armory' : 'first-draw';
-        if (render) render.veilPreroll = { ...preroll.snapshot(now), capped: preroll.capped(now), resident: admission.resident() };
+        if (render) getLoadSession(render).veil.liftReason = armoryPresented ? 'opening-armory' : 'first-draw';
+        if (render) getLoadSession(render).veil.preroll = { ...preroll.snapshot(now), capped: preroll.capped(now), resident: admission.resident() };
         // HITCH-HUNT-3: the exact instant the picture is uncovered. The soak reads its frames from
         // here — the first-playable-paint window it used before is the veiled pre-roll.
-        if (render) render.veilLiftAt = Math.round(clockNow());
+        if (render) getLoadSession(render).veil.liftAt = Math.round(clockNow());
         cancelRevealWait(); ring?.finish();
         // A small, bounded finish interval lets the needle settle before removing the shell.
         const reveal = () => {
-          const firstPictureAt = render?.firstPlayableFrameAt;
+          const firstPictureAt = render ? getLoadSession(render).paint.firstPlayableFrameAt : undefined;
           if (!armoryPresented && !openingArmoryReview?.mounted && !disposed && !startupFailure && visible()
               && state?.mode === 'flight' && state.render === render && render.admissionRunGeneration === revealGeneration
               && render.contextLost !== true && Number.isFinite(firstPictureAt)) {
@@ -1195,14 +1202,15 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           : (exactAdventureOpening ? 0 : admission.finishMs());
         if (ring?.mounted && finishMs > 0) revealDeadlineTimer = setTimeout(reveal, finishMs);
         else reveal(); // no decorative instrument to finish on minimal shells
-        if (render) render.veilPollCost = { source, calls: 1, worstMs: ms(clockNow() - tPoll),
+        if (render) getLoadSession(render).veil.pollCost = { source, calls: 1, worstMs: ms(clockNow() - tPoll),
           lastMs: ms(clockNow() - tPoll), sceneMs: ms(tScene - tPoll) };
         return;
       }
       if (raf && revealRaf === null) revealRaf = raf(() => poll('raf'));
       if (revealPollTimer === null) revealPollTimer = setTimeout(() => poll('timer'), 200);
       if (render) {
-        const cost = render.veilPollCost || (render.veilPollCost = { calls: 0, worstMs: 0, lastMs: 0, sceneMs: 0 });
+        const veil = getLoadSession(render).veil;
+        const cost = veil.pollCost || (veil.pollCost = { calls: 0, worstMs: 0, lastMs: 0, sceneMs: 0 });
         const total = clockNow() - tPoll;
         cost.calls += 1; cost.lastMs = ms(total); cost.sceneMs = ms(tScene - tPoll);
         if (total > cost.worstMs) cost.worstMs = ms(total);

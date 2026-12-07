@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { getLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { installShaderLinkReporter, prepareExactShaderProgram, rebindShaderLinkReporter } from '../src/render/shaderLinkReporter.js';
@@ -310,7 +311,7 @@ test('veil admission remains pending until a KHR program is ready, then performs
   now += 10;
   assert.equal(pending(), 0);
   assert.equal(program.firstUses, 1);
-  assert.equal(render.veilDrain.drained, 1);
+  assert.equal(getLoadSession(render).veil.drain.drained, 1);
 });
 
 test('the vendored three still has the program internals the reporter relies on', () => {

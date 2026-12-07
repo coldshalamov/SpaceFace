@@ -545,7 +545,7 @@ function installRecorder(installOptions) {
       // transitions worth a line
       const top = window.SF.ctx?.screenManager?.top?.() ?? null;
       const cur = { mode: S.mode, wave: wave(), phase: phase(), arena: (S.run && S.run.arenaId) || null, top, veil: S.render?.flightVeilHoldsSim === true,
-        veilLiftReason: S.render?.veilLiftReason ?? null,
+        veilLiftReason: S.render?.loadSession?.veil.liftReason ?? null,
         docked: !!(S.ui && S.ui.docked), waypoint: S.nav?.waypoint?.label || null, sector: (S.world && S.world.currentSectorId) || null,
         freeze: (window.__SF_FREEZE_LOG__ || []).length, onboarding: JSON.stringify(shallow(S.onboarding)).slice(0, 600) };
       for (const key of Object.keys(cur)) if (cur[key] !== B.last[key]) { ev(key, { from: B.last[key] ?? null, to: cur[key] }); B.last[key] = cur[key]; }

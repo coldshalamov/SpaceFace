@@ -1074,7 +1074,7 @@ export async function readPreparationSnap(page, round = 1) {
       loadingOverlay: controlState(overlay),
       startupFailure: overlay?.dataset.startupFailure ?? null,
       openingArmory: state?.run?.wave === startWave - 1
-        && state?.render?.veilLiftReason === 'opening-armory'
+        && state?.render?.loadSession?.veil.liftReason === 'opening-armory'
         && state?.render?.loadSession?.picture.ready !== true,
       launch,
     };

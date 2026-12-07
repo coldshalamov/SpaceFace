@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { getLoadSession } from '../src/render/loadSession.js';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { createGameState } from '../src/core/gameState.js';
@@ -100,7 +101,7 @@ test('a visible phone pinch releases the opening through the direct zoom request
   follow(0);
   assert.equal(state.camera.displayedZoom, FOUNDRY_OPENING_VIEW.distance, 'the opening can seed while covered');
   state.mode = 'flight';
-  state.render.veilLiftCost = { at: performance.now(), release: true };
+  getLoadSession(state.render).veil.liftCost = { at: performance.now(), release: true };
   state.camera.zoom = 580;
   follow();
   assert.ok(state.camera.displayedZoom < FOUNDRY_OPENING_VIEW.distance);
@@ -124,12 +125,12 @@ test('the one-shot starts counting at reveal and stays off for the rest of the r
   const { state } = makeOpening();
   assert.equal(opening.weight(state, center, true, () => 5000), 1, 'asset admission cannot spend the visible window');
   state.mode = 'flight';
-  state.render.veilLiftCost = { at: 5000, release: true };
+  getLoadSession(state.render).veil.liftCost = { at: 5000, release: true };
   assert.equal(opening.weight(state, center, true, () => 5700), 1);
   const settling = opening.weight(state, center, true, () => 6225);
   assert.ok(settling > 0 && settling < 1);
   assert.equal(opening.weight(state, center, true, () => 6500), 0);
-  delete state.render.veilLiftCost;
+  delete getLoadSession(state.render).veil.liftCost;
   assert.equal(opening.weight(state, center, true, () => 6600), 0);
   state.run = { ...state.run, retireToken: 2 };
   assert.equal(opening.weight(state, center, true, () => 6600), 1, 'Again can have its own establishment');

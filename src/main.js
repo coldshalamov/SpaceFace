@@ -628,7 +628,7 @@ async function boot(handoff = null) {
     // handed-over item becomes a hard gate the reveal waits on, exempt from the drain caps.
     setTitleHandOverSink((items) => {
       for (const item of items) {
-        if (item && typeof item.finish === 'function') registerHardAdmissionGate(`title:${item.id || 'item'}`, Promise.resolve().then(() => item.finish()));
+        if (item && typeof item.finish === 'function') registerHardAdmissionGate(state.render, `title:${item.id || 'item'}`, Promise.resolve().then(() => item.finish()));
       }
     });
     state.render.titleDwellReport = () => dwellRunner.report();

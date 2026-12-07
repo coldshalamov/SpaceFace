@@ -177,3 +177,24 @@ test('sectorLoad: retarget, cancel by owner, promote to arrival, parent abort ca
   // A lease begun after the abort is born aborted.
   assert.equal(session.sectorLoad.begin('e', { owner: 'charge' }).signal.aborted, true);
 });
+
+test('a loading swap carries the veil shown record, the running stall watch and the title hand-over gates, and nothing else of the veil', () => {
+  const owner = {}; const state = { render: {} };
+  const first = ensureLoadSession(owner, state);
+  let stopped = 0;
+  const watch = { stop() { stopped += 1; } };
+  const titleGate = { name: 'title:x', generation: undefined };
+  const launchGate = { name: 'foundry-hall', generation: 3 };
+  Object.assign(first.veil, { shownAt: 12, shownSource: 'launch-press', shows: [{ at: 12 }], liftAt: 99, liftReason: 'first-draw', holdsSim: true, stallWatch: watch });
+  first.veil.hardGates.set(titleGate, titleGate);
+  first.veil.hardGates.set(launchGate, launchGate);
+  const next = replaceLoadSession(owner, state, { reason: 'mode-loading' });
+  assert.equal(next.veil.shownAt, 12);
+  assert.equal(next.veil.stallWatch, watch, 'the watch armed at Play keeps running through the swap');
+  assert.equal(stopped, 0);
+  assert.deepEqual([...next.veil.hardGates.keys()], [titleGate], 'only the generation-less title gates carry');
+  assert.equal(next.veil.liftAt, null);
+  assert.equal(next.veil.holdsSim, false);
+  dropLoadSession(owner, state, 'renderer-disposed');
+  assert.equal(stopped, 1, 'a dropped session stops the watch it still owns');
+});

@@ -33,7 +33,7 @@ export function adventureOpeningDeferredStockReady(state, now, settleMs = 2000, 
   // A pilot who does not touch the helm still gets the stock after a bounded control window;
   // before that, optional hull preparation must not starve the first accepted thrust. The
   // window starts at reveal, not first paint: input cannot reach a ship still behind the veil.
-  const controlWindowStart = Number.isFinite(render.veilLiftAt) ? render.veilLiftAt : firstPaint;
+  const controlWindowStart = Number.isFinite(getLoadSession(render).veil.liftAt) ? getLoadSession(render).veil.liftAt : firstPaint;
   return now >= controlWindowStart + Math.max(settleMs, 8000);
 }
 
