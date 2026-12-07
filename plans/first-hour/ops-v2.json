@@ -13105,6 +13105,79 @@
      "landedIn": "910386fc0b6"
     },
     "reason": "line glass builder"
+   },
+   {
+    "op": "add",
+    "id": "engine.input-overflow-never-closes",
+    "job": {
+     "stage": 2,
+     "firstHour": true,
+     "movesSim": false,
+     "absorbed": [],
+     "dependsOn": [
+      "engine.clock-fixedstep"
+     ],
+     "title": "Ordered input never closes the simulation: a full command queue coalesces instead of killing the run",
+     "lane": "SIM",
+     "hours": 2,
+     "priority": "P1",
+     "files": [
+      "src/core/wholeSimBrowserWorker.js",
+      "test/local-clock-input-overflow.test.mjs"
+     ],
+     "intent": "Found 12-07 by the reds sweep (asset-residency-refcounts): an idle boot with ?debug=flight died with \"SimulationRunner is closed — sim worker directive failed: Flight command capacity exceeded while accepting ordered input\" (wholeSimBrowserWorker.js handleLocalClockCommand, about 2905: past LOCAL_PENDING_COMMAND_LIMIT after shedding stale envelopes it releases controls and throws). Any stall long enough for input to outpace the clock ends the run. Design call: the queue never throws. Continuous control state (axes, aim, held buttons) keeps only the newest per kind; discrete edges keep their order up to the limit, and a press+release pair for the same control collapses into one tap; only if edges alone still exceed the limit are the oldest dropped, counted in shedCommandCount and logged once. The run never closes on input. Test: push 10x the limit of mixed axis and edge commands into a stalled clock, then tick: the run is alive, the newest axis state applies, every surviving edge applies in order. Lands after the one fixed-step clock (#1343)."
+    },
+    "reason": "reds sweep finding"
+   },
+   {
+    "op": "add",
+    "id": "audio-save.continue-entity-identity",
+    "job": {
+     "stage": 2,
+     "firstHour": true,
+     "movesSim": false,
+     "absorbed": [],
+     "dependsOn": [],
+     "title": "Continue keeps the Cinderglass operation's bodies: same world records, no extra layby body",
+     "lane": "SAVE",
+     "hours": 2,
+     "priority": "P1",
+     "files": [
+      "src/save/saveSystem.js",
+      "src/features/cinderglassJob/definition.js",
+      "test/cinderglass-job-admission.test.mjs"
+     ],
+     "intent": "After 6d79a773bf1 (a zero rest length no longer fails the whole physics save) the Cinderglass test reaches Continue and fails at line 124: the operation's eight bodies come back with new entity ids (479.. became 674..) and an extra layby body (642) joins them. Decide from the save body-record restore (entityIdRemap) which is right: if ids are remapped by design, every reference (operation entity ids, carrierJobId, focus flags) must follow the remap and the test compares world record ids only; the extra layby is a duplicate spawn on load and must not happen (the restore owns it, the feature init must not spawn it again). Fix the code for the layby; rewrite the test only for the id remap if the remap is by design."
+    },
+    "reason": "reds sweep finding"
+   },
+   {
+    "op": "add",
+    "id": "ui-screens.loading-card-parse-keys",
+    "job": {
+     "stage": 2,
+     "firstHour": true,
+     "movesSim": false,
+     "absorbed": [],
+     "dependsOn": [],
+     "title": "The first loading card shows the real Fly keys (arrows turn, A/D strafe)",
+     "lane": "SCREENS",
+     "hours": 0.5,
+     "priority": "P3",
+     "files": [
+      "index.html"
+     ],
+     "intent": "The parse-time loading card in index.html (about line 447) still says \"W A S D\" for Fly; the live card reads the helm bindings (a2f22b16866: arrows turn, A/D strafe; test c884df23c3a). Make the parse-time text match the live card. index.html is often dirty in the shared tree: edit only that line."
+    },
+    "reason": "reds sweep finding"
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.save-reg-restore-table",
+    "fields": {
+     "intentAppend": "\n\nLEAD 12-07: the SAVE builder for this chain starts after #1345 (save growth, also edits saveSystem.js) lands; it takes continue-entity-identity first."
+    },
+    "reason": "sequencing"
    }
   ]
  }
