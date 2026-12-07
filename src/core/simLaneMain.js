@@ -3351,6 +3351,12 @@ export function createSimLaneRuntime({
   function drainLeanTransport(frameBoundary) {
     if (!leanActive || !lean || laneClosed) return;
     if (frameBoundary) leanFrameDrainAtMs = nowMs();
+    // Wire-health surface for the cutover acceptance probes: the lean consumer's own
+    // distributions, published once per presented frame at most (cheap object reuse in the
+    // consumer's diagnostics; the probe reads it, the game never does).
+    if (lean && frameBoundary) {
+      try { globalThis.__sfLeanWire = lean.diagnostics().wireHealth || null; } catch (_) { /* probe surface only */ }
+    }
     try {
       const slot = lean.readTable();
       if (slot) noteLeanTableClock(slot);
