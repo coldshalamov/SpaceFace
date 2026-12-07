@@ -223,6 +223,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/hudSize.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/introSignalRemix.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/introSignalRemixBoot.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/ui/kit/card.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/kit/dom.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/kit/focusLadder.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/kit/holdVerb.js" />
@@ -317,7 +318,7 @@
         mark.textContent = 'SPACEFACE';
         var text = document.createElement('p');
         text.className = 'sf-refusal__text';
-        text.textContent = 'SpaceFace needs a browser with graphics acceleration: an up-to-date Safari, Chrome, Edge or Firefox.';
+        text.textContent = 'This browser cannot draw the game with graphics. Try an up-to-date Safari, Chrome, Edge or Firefox, or update your graphics drivers, then open the page again.';
         card.appendChild(mark);
         card.appendChild(text);
         var retry = document.createElement('a');

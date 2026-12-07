@@ -32,7 +32,7 @@ test('the desktop shell is not the web policy', () => {
 });
 
 test('the refusal page carries the exact plain words and a Try anyway link on graphics', () => {
-  assert.ok(HTML.includes('SpaceFace needs a browser with graphics acceleration: an up-to-date Safari, Chrome, Edge or Firefox.'));
+  assert.ok(HTML.includes('This browser cannot draw the game with graphics. Try an up-to-date Safari, Chrome, Edge or Firefox, or update your graphics drivers, then open the page again.'));
   assert.ok(!HTML.includes('needs a keyboard and mouse'), 'phones play (rule changed 12-05: the touch deck and phone preset ship)');
   assert.ok(HTML.includes("retry.textContent = 'Try anyway'"));
   assert.ok(HTML.includes("retry.href = '?tryAnyway=1'"));
