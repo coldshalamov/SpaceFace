@@ -4901,6 +4901,25 @@
      "intentAppend": "LEAD 21:20: step 1 landed 4186368750c; zcode's turn failed with step 2 done but uncommitted in the tree (staged deletion of renderPackageManifest.js; renderer.js hunks interleaved with the render builder's). Re-seated as FH1-ASSET-INDEX-RESUME on zcode (150 min): land step 2 by own-commit, then steps 3-4."
     },
     "reason": "resume zcode"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.settings-first-hour-fixes",
+    "fields": {
+     "status": "landed",
+     "landedIn": "47fbab65e31",
+     "intentAppend": "LEAD 21:30: landed ac0d6012a84 737a0931e9a 165bf8dd0df 6ccfe129e54 1f8404789d5 ae087e9e8f3 47fbab65e31 (Night mode wording, row-label names, clean fold, one-list Audio, steering table, amber focus ring on every control, Pause rail 32/44 px targets). Lead looked at Settings Audio 1080p and phone Pause. Text catalog regenerated d5f3776ce3b. Left: dropdowns UNREACHABLE by Tab on Video/Access/Controls/Gameplay and Video BACK stranded (pre-existing), and the phone Pause brief card clips its last line; all three are given to ui-screens.station-focus-fixes. The help.js Shove copy stays with uiflight.in-bindings. The ui-frame-references source-manifest re-baseline is skipped: it is a capture-matrix pin, not a player check."
+    },
+    "reason": "landed 21:30"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.station-focus-fixes",
+    "fields": {
+     "status": "building",
+     "intentAppend": "LEAD 21:30: Claude builder seated. Also owns the Settings dropdown Tab reach + Video Back, and the phone Pause brief-card clip."
+    },
+    "reason": "building 21:30"
    }
   ]
  }
