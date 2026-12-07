@@ -67,7 +67,7 @@ import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../data/swarmArenaLayout.js'
 import { FOUNDRY_MASS_MAX_RADIUS, swarmArenaMassFor } from '../data/swarmArenaMass.js';
 import { SWARM_ARENA_LADDER, swarmArenaTierForRun, swarmArenaDebrisLayout, planOpeningThrowables } from '../data/swarmArenaLadder.js';
 import { SWARM_MAW_OFFCUT_TAG, swarmMawOffcutKeepThroughWave } from '../data/swarmMawOffcut.js';
-import { swarmOpeningTerrainStage, planSwarmOpeningTerrain } from '../data/swarmOpeningTerrain.js';
+import { swarmOpeningTerrainStage, planSwarmOpeningTerrain, planSwarmLessonObjects } from '../data/swarmOpeningTerrain.js';
 import { swarmFloorKeepClear } from '../data/swarmFloor.js';
 import { foundryHallFieldSpot } from '../data/foundryHall.js';
 import { activeFoundryHall, ensureFoundryHall } from './foundryHallRuntime.js';
@@ -1227,6 +1227,8 @@ export const swarmArena = {
     // §33 row 485 — wave 1's authored opening pocket: at least three pebble-class throwables
     // inside a short fly of the pilot, so a stranger's first throw is nearly unavoidable.
     if (wave <= 1) this._installOpeningPocket(run);
+    // Rounds 3 and 4: the one object their verb needs (swarmCourseTwists reads `lessonObject`).
+    if (wave === 3 || wave === 4) this._installLessonObjects(run, wave);
     const massGap = payload && payload.plan && payload.plan.swarm && payload.plan.swarm.massGap;
     if (massGap) this._installMassGapWall(massGap, wave);
     // The lesson well plants last: it is the piece built to walk to a quiet bearing, and it
@@ -1347,6 +1349,35 @@ export const swarmArena = {
       // The helper may publish the map after this batch; reserve accepted geometry now.
       reserved.push({ alive: true, pos: { x: spot.x, z: spot.z }, radius, vel: { x: 0, z: 0 } });
       // Run end must own these bodies before the next terrain census, too.
+      this._ids.push(id);
+    }
+  },
+
+  /** Rounds 3 and 4 place their lesson rocks once, at wave start, inside the Foundry hall only. */
+  _installLessonObjects(run, wave) {
+    const state = this.state;
+    const hall = activeFoundryHall(state);
+    if (!hall || activeSwarmSpaceLevel(state) || !this.helpers || typeof this.helpers.spawnEntity !== 'function') return;
+    const accept = (x, z, r) => foundryHallFieldSpot(hall, x, z, r);
+    const existing = (state.entityList || [])
+      .filter((e) => e && e.alive !== false && e.pos && SOLID_TYPES.has(e.type))
+      .map((e) => ({ x: e.pos.x, z: e.pos.z, radius: e.radius || 0 }));
+    const spots = planSwarmLessonObjects({ wave, anchor: playerAnchor(state),
+      laneAt: hall.freightLane && hall.freightLane.at, existing, layout: { accept } });
+    if (!spots.length) return;
+    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+    const rng = mulberry32(debrisStreamSeed(Number.isInteger(run.seed) ? run.seed : 1, 1000 + wave));
+    const footprints = opticPlacementFootprints(state, this.registry?.get?.('physics')?._sg02);
+    const reserved = [];
+    for (const spot of spots) {
+      const radius = asteroidColliderRadius(spot.material === 'metal' ? 'ast_metallic' : TYPE_ID, spot.radius);
+      if (footprints.some(body => !Number.isFinite(body.radius)
+        || sweptDiscsOverlap(spot, radius, body, { clearance: 8 }))
+        || !swarmPlacementIsClear(state, spot, radius, { clearance: 8, reserved })) continue;
+      const id = this._spawnDebrisRock(spot.x, spot.z, spot.radius, rng, now,
+        { material: spot.material, lessonObject: spot.lessonObject });
+      if (id == null || id === false) continue;
+      reserved.push({ alive: true, pos: { x: spot.x, z: spot.z }, radius, vel: { x: 0, z: 0 } });
       this._ids.push(id);
     }
   },
