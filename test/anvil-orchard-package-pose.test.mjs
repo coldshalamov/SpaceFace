@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/libs/meshopt_decoder.module.js';
 import { registerEmbeddedKtx2Textures } from '../src/render/embeddedKtx2Textures.js';
 import { prepareRenderPackageBlueprint, assembleRenderPackageRecord } from '../src/render/assetLoader.js';
-import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
+import { createRenderPackageLoader, fetchVerifiedRenderResources } from '../src/render/renderPackageLoader.js';
 import { loadMotionBank, authoredMotionControllersFor } from '../src/render/authoredMotion.js';
 import { buildAuthoredPlaceProp, upgradeAuthoredPlaceBoundaryForProbe } from '../src/render/partsLibrary.js';
 import { createOrchardVisualDriver, recordOrchardAuthoredSource } from '../src/render/anvilOrchardVisuals.js';
@@ -26,6 +27,12 @@ async function packageFixture() {
   const metadata = read(pilot.metadataUrl);
   const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   gltfLoader.setKTX2Loader({ parse(_bytes, onLoad) { onLoad(new THREE.CompressedTexture([], 4, 4)); } });
+  // Verify the package's external KTX2 sidecars from disk the way the browser decoder does, so the
+  // KTX2 plugin takes its verified-bytes path: GLTFLoader's own image path needs the browser's
+  // `self` and cannot run under Node.
+  const verifiedResources = await fetchVerifiedRenderResources(
+    async url => new Response(fs.readFileSync(new URL(url))), pathToFileURL(`${pilot.outputDir}/render.glb`).href, metadata);
+  gltfLoader.register(parser => { parser.verifiedExternalKtx2Resources = verifiedResources; return { name: 'SpaceFaceVerifiedExternalKtx2Resources' }; });
   gltfLoader.register(registerEmbeddedKtx2Textures);
   const bytes = fs.readFileSync(`${pilot.outputDir}/render.glb`);
   const decoded = await gltfLoader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
