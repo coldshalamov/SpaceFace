@@ -236,6 +236,10 @@ test('same-sector save restore keeps one decoded generation until rebuilt bounda
 test('explicit preview leases plateau across root cycles and release to zero', async () => {
   const assetLoader = await import('../src/render/assetLoader.js');
   assert.equal(typeof assetLoader.createAuthoredAssetLease, 'function');
+  assert.equal(typeof assetLoader.retainAuthoredAsset, 'function',
+    'one retain call is the authored-asset entry point; a preview lease has no second retain path');
+  assert.equal(typeof assetLoader.ASSET_RETAIN_ROLE?.PREVIEW, 'string',
+    'retain roles are a frozen enum');
   const renderer = {};
   const registry = createAssetResidencyRegistry();
   let priorLease = null;
@@ -246,10 +250,13 @@ test('explicit preview leases plateau across root cycles and release to zero', a
     register(registry, `preview:${index}`, [resource]);
     const lease = assetLoader.createAuthoredAssetLease(renderer, {
       registry,
-      role: 'preview',
+      role: assetLoader.ASSET_RETAIN_ROLE.PREVIEW,
       ownerId: `preview-root-${index}`,
     });
-    assert.equal(lease.retain(`preview:${index}`), true);
+    assert.equal(assetLoader.retainAuthoredAsset(renderer, `preview:${index}`, lease.owner, {
+      residency: registry,
+      role: assetLoader.ASSET_RETAIN_ROLE.PREVIEW,
+    }), true);
     priorLease = lease;
     const snapshot = registry.canonicalDiagnostics();
     assert.equal(snapshot.ownerCount, 1);
