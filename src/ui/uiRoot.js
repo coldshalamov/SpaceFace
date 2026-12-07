@@ -368,6 +368,21 @@ export function isCurrentDockedStationPresentation(owner, token, stationId) {
     && hasStationId(stationId));
 }
 
+/**
+ * A station that never opens must not leave the player docked, paused and fenced from E.
+ * Roll the dock back through the ordinary committed undock (uiRoot's own handler is the one
+ * writer of ui.docked; combat clears its flags from the same event). A stale or cancelled
+ * presentation token never releases a newer dock.
+ */
+export function releaseFailedDock(owner, token, stationId) {
+  if (!isCurrentDockedStationPresentation(owner, token, stationId)) return false;
+  if (owner.screenManager?.top?.() === 'station') return false;
+  console.error('[ui] station failed to open; releasing dock', stationId);
+  owner.bus?.emit?.('dock:undocked', { committed: true, intent: 'explicit', source: 'station-open-failed', stationId });
+  owner.bus?.emit?.('toast', { text: 'The station did not open. Press E to dock again.', kind: 'warn', ttl: 5 });
+  return true;
+}
+
 function isWorkerDockPresentationWaitingForMirror(owner, token, stationId) {
   const uiState = owner && owner.state && owner.state.ui;
   return !!(owner
@@ -456,7 +471,10 @@ export function reconcileDockedStationPresentation(owner) {
     owner.screenManager.syncVisibility?.();
     return true;
   }
-  owner._pushScreenWhenRegistered?.('station', 200);
+  const { token, stationId } = intent;
+  owner._pushScreenWhenRegistered?.('station', 200, {
+    onSettled: (opened, reason) => { if (!opened && reason === 'failed') releaseFailedDock(owner, token, stationId); },
+  });
   return true;
 }
 
@@ -1570,14 +1588,17 @@ export const ui = {
       const camCtrl = this.state.render && this.state.render.cameraCtrl;
       if (camCtrl && typeof camCtrl.pushZoom === 'function' && !reducedDock) camCtrl.pushZoom(0.25, 0.9);
 
-      scheduleDockedStationPresentation(this, stationId, (finish) => {
+      const dockToken = scheduleDockedStationPresentation(this, stationId, (finish) => {
         dockWord.hidden = true;
         if (dockSkipOff) dockSkipOff();
         // Phase 2: at peak darkness, do the screen swap. The station screen is a deferred-wave
         // import — if it has not registered yet, wait for it instead of dropping the push (a
         // dropped push while docked leaves the player staring at the fade with dead controls).
-        if (this.screenManager.top() !== 'station') this._pushScreenWhenRegistered('station', 200);
-        else this.screenManager.syncVisibility();
+        if (this.screenManager.top() !== 'station') {
+          this._pushScreenWhenRegistered('station', 200, {
+            onSettled: (opened, reason) => { if (!opened && reason === 'failed') releaseFailedDock(this, dockToken, stationId); },
+          });
+        } else this.screenManager.syncVisibility();
 
         // Phase 3: fade back in
         setTimeout(() => {
@@ -1681,7 +1702,7 @@ export const ui = {
         if (!mayPreload()) return;
         this._ensureStationScreenRegistered().catch(() => {});
         import('./sectorLawPresenter.js').then((m) => { this._stationNameFor = m.stationName; }).catch(() => {});
-      });
+      }, { timeout: 4000 });
     };
     this.bus.on('game:started', () => {
       if (this._stationWarmTimer) clearTimeout(this._stationWarmTimer);
@@ -1809,6 +1830,9 @@ export const ui = {
           && this.screenManager.top() !== 'station') {
           try { this._warmScreen('station'); } catch (e) { console.error(e); }
           try { this.screenManager.pushScreen('station'); } catch (e) { console.error(e); }
+          if (this.screenManager.top() !== 'station') {
+            releaseFailedDock(this, this._dockedStationPresentationToken, this.state.ui.dockedStationId);
+          }
         }
       })
       .catch((err) => {
@@ -1914,7 +1938,7 @@ export const ui = {
     if (pending.timerId != null) clearTimeout(pending.timerId);
     pending.timerId = null;
     if (this._pendingScreenRetry === pending) this._pendingScreenRetry = null;
-    pending.onSettled?.(false);
+    pending.onSettled?.(false, 'cancelled');
     return true;
   },
 
@@ -1938,13 +1962,13 @@ export const ui = {
     const finish = (opened) => {
       request.timerId = null;
       if (this._pendingScreenRetry === request) this._pendingScreenRetry = null;
-      request.onSettled?.(opened);
+      request.onSettled?.(opened, opened ? 'opened' : 'failed');
     };
     const tryOpen = (attempts) => {
       if (!isCurrentScreenPushRequest(this, request)) {
         request.cancelled = true;
         if (this._pendingScreenRetry === request) this._pendingScreenRetry = null;
-        request.onSettled?.(false);
+        request.onSettled?.(false, 'cancelled');
         return;
       }
       if (this._registeredScreens && this._registeredScreens.has(id)) {

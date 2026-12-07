@@ -1964,7 +1964,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       const arrivalDoor = enteringDock ? stationArrivalDestination(state(), stationId()) : null;
       if (arrivalDoor && activeId !== arrivalDoor) {
         // A door that cannot mount must never strand the arrival: the hub always can.
-        try { navigate(arrivalDoor, choiceArrival ? { focusSurface: 'board' } : undefined); } catch (_) { navigate('concourse'); }
+        try { navigate(arrivalDoor, choiceArrival ? { focusSurface: 'board' } : undefined); } catch (err) { console.error('[station] arrival door failed', arrivalDoor, err); navigate('concourse'); }
       }
       if (choiceArrival) attentionAutoOpenedThisDock = true;
       renderStatus();
