@@ -4,15 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  resolveMasslineBracketRead,
-  bracketReadText,
-  bracketPaintText,
-  bracketShapeId,
-  placeBracketWords,
-  subjectHullScreenRect,
-  LIVE_HUD_PANEL_SELECTORS,
-} from '../src/ui/masslineHud.js';
+import { placeBracketWords, subjectHullScreenRect, LIVE_HUD_PANEL_SELECTORS } from '../src/ui/masslineHud.js';
+import { resolveMasslineBracketRead, bracketReadText, bracketPaintText, bracketShapeId } from '../src/ui/line/model.js';
 
 test('G1 cycles range, a valid target, and a denied target as three distinct strings', () => {
   const ready = resolveMasslineBracketRead('ready', null);

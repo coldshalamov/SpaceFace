@@ -18,7 +18,7 @@
   --k-bone: var(--so-ink); --k-bone-62: var(--so-muted); --k-bone-38: var(--so-dim);
   --k-text-live: var(--so-ink); --k-hair: var(--so-line-soft); --k-signal: var(--so-accent);
   --k-good: var(--so-good); --k-bad: var(--so-bad); --k-gold: var(--so-warn); --k-red: var(--so-bad);
-  --dp-fs-etch: max(12px, calc((12px) * var(--sf-text-scale, 1))); --dp-fs-data: max(12px, calc((13px) * var(--sf-text-scale, 1))); --dp-fs-body: max(12px, calc((14px) * var(--sf-text-scale, 1))); --dp-fs-read: max(12px, calc((16px) * var(--sf-text-scale, 1)));
+  --dp-fs-data: max(12px, calc((13px) * var(--sf-text-scale, 1))); --dp-fs-body: max(12px, calc((14px) * var(--sf-text-scale, 1))); --dp-fs-read: max(12px, calc((16px) * var(--sf-text-scale, 1)));
   --dp-fs-num: max(12px, calc((22px) * var(--sf-text-scale, 1))); --dp-fs-menu: max(12px, calc((17px) * var(--sf-text-scale, 1))); --dp-fs-hero: max(12px, calc((42px) * var(--sf-text-scale, 1))); --dp-fs-title: max(12px, calc((40px) * var(--sf-text-scale, 1))); --dp-fs-name: max(12px, calc((56px) * var(--sf-text-scale, 1)));
   --k-gap: 18px; --k-row: 40px; --k-pad: 12px; --k-measure: 70ch;
   /* Keep the kit grid (title / stage / foot). Flattening this root into a website column
@@ -567,7 +567,7 @@
    strip, which turned a full sentence of guidance into a wall of caps — unreadable at 11px and
    the loudest thing on a screen whose job is a faction dossier. */
 :is(#screens .sx-observatory, .sx-observatory) .sxb-next__w {
-  text-transform: none; letter-spacing: 0; font-size: var(--dp-fs-etch);
+  text-transform: none; letter-spacing: 0; font-size: var(--dp-fs-data);
 }
 :is(#screens .sx-observatory, .sx-observatory) .sxb-next__n {
   color: var(--dp-ink-mute); font-variant-numeric: tabular-nums; letter-spacing: .06em;
@@ -577,7 +577,7 @@
 :is(#screens .sx-observatory, .sx-observatory) .sxb-next__x {
   background: none; border: 0; padding: 2px 0; margin: 0; cursor: pointer;
   font: inherit; color: var(--dp-ink-mute); letter-spacing: .06em; text-transform: uppercase;
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
 }
 :is(#screens .sx-observatory, .sx-observatory) .sxb-next__x:is(:hover, :focus-visible) { color: var(--dp-ink); }
 :is(#screens .sx-observatory, .sx-observatory) .sxb-next__w { color: var(--dp-phos-dim); }

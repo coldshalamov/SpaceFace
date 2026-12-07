@@ -23,7 +23,7 @@ import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.j
 import { SHIPS } from '../src/data/ships.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
-import { SWARM_FLOOR_ARM_REQUEST, swarmFloorPadQuote } from '../src/data/swarmFloor.js';
+import { SWARM_FLOOR_ARM_REQUEST, SWARM_FLOOR_PLANS, swarmFloorPadQuote } from '../src/data/swarmFloor.js';
 import {
   SWARM_FORGE_PRICE,
   SWARM_FORGE_RECORD_KIND,
@@ -210,10 +210,21 @@ test('the Forge pad and two Taps install at their authored spots with live label
     assert.equal(forge.data.swarmFloorPad.label, 'THE FORGE · 3500');
     assert.equal(forge.data.swarmFloorPad.price, SWARM_FORGE_PRICE);
     // The Forge sits behind the furnace on the north wall, off the freight lane.
+    const plan = SWARM_FLOOR_PLANS[FOUNDRY_ARENA_ID];
     const south = h.padById('foundry-gun-south');
-    const anchor = { x: south.pos.x, z: south.pos.z - 310 };
-    assert.ok(Math.abs(forge.pos.x - anchor.x) < 1e-6
-      && Math.abs(forge.pos.z - (anchor.z - 300)) < 1e-6);
+    const southSpec = plan.wallGuns.find((g) => g.id === 'foundry-gun-south');
+    assert.ok(south && southSpec);
+    const anchor = { x: south.pos.x - southSpec.dx, z: south.pos.z - southSpec.dz };
+    assert.ok(Math.abs(forge.pos.x - (anchor.x + plan.forge.dx)) < 1e-6
+      && Math.abs(forge.pos.z - (anchor.z + plan.forge.dz)) < 1e-6,
+      'the Forge stands on its authored spot');
+    for (const spec of plan.taps) {
+      const pad = h.padById(spec.id);
+      assert.ok(pad);
+      assert.ok(Math.abs(pad.pos.x - (anchor.x + spec.dx)) < 1e-6
+        && Math.abs(pad.pos.z - (anchor.z + spec.dz)) < 1e-6,
+        `${spec.id} stands on its authored spot`);
+    }
     for (const tap of [tapW, tapE]) {
       assert.equal(tap.data.swarmFloorPad.kind, 'tap');
       assert.equal(tap.data.swarmFloorPad.price, SWARM_TAP_PRICES[0]);

@@ -12,6 +12,8 @@ import {
 import {
   FLIGHT_CARD_FOOTER, FLIGHT_CARD_TITLE, flightCardRows, flightCardRowText,
 } from '../src/ui/loadingFlightCard.js';
+import { MOVE_CARD_ACTIONS } from '../src/data/inputContexts.js';
+import { HELM_BINDINGS, formatBindingCode } from '../src/data/inputBindingLabels.js';
 
 const ROOT = new URL('../', import.meta.url);
 const SRC = readFileSync(new URL('src/ui/loadingPresenter.js', ROOT), 'utf8');
@@ -26,6 +28,11 @@ test('every launch picture is a file that ships', () => {
 // WEB-FIRST-RUN-1: the loading card a stranger reads is fixed player copy — the words below are
 // the packet's, and every key is resolved from the live input map so a rebind never teaches a
 // phantom. The cold boot and every launch share this one card.
+// W-1 (a2f22b16866): under the default helm-assist scheme the arrows turn the nose and A/D strafe, so
+// the Fly row shows the primary seat of every move action in MOVE_CARD_ACTIONS order, read from the
+// live helm table rather than typed out here.
+const helmMoveKeys = (overrides = {}) => MOVE_CARD_ACTIONS
+  .map((action) => formatBindingCode((overrides[action] || HELM_BINDINGS[action])[0])).join(' ');
 const STRANGER_STATE = { settings: { controls: {}, gameplay: { controlScheme: 'helm-assist' } } };
 
 test('the loading card leads with the Line, then says the five things a stranger needs', () => {
@@ -44,7 +51,8 @@ test('the loading card leads with the Line, then says the five things a stranger
     'the Line row spans the card in the display face at 1.25x the 13 px rows');
   assert.equal(FLIGHT_CARD_TITLE, 'Flight controls');
   assert.equal(FLIGHT_CARD_FOOTER, 'Best with mouse and keyboard, full screen.');
-  assert.equal(byVerb.Fly.keys, 'W A S D');
+  assert.equal(byVerb.Fly.keys, helmMoveKeys(), 'Fly lists forward, turn-left, strafe-left, reverse, turn-right, strafe-right');
+  assert.equal(byVerb.Fly.keys, 'W ← A S → D', 'arrows turn the nose, A and D strafe');
   assert.equal(byVerb.Aim.keys, 'Mouse');
   assert.equal(byVerb.Fire.keys, 'Left mouse');
   assert.equal(flightCardRowText(byVerb.Powers), 'Powers — 1 Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow');
@@ -62,7 +70,8 @@ test('the loading card reads a rebind from the live input map instead of the sto
     },
   };
   const rows = Object.fromEntries(flightCardRows(rebound).map((row) => [row.verb, row]));
-  assert.equal(rows.Fly.keys, 'I A S D', 'the rebound forward key replaces W');
+  assert.equal(rows.Fly.keys, helmMoveKeys({ forward: ['KeyI'] }), 'the rebound forward key replaces W');
+  assert.equal(rows.Fly.keys, 'I ← A S → D');
   assert.equal(rows['The Line'].keys, 'Right mouse or K');
   assert.equal(rows.Powers.keys, 'U Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow');
   assert.equal(rows.Boost.keys, 'J');

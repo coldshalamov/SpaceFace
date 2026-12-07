@@ -38,7 +38,7 @@ export const FIELD_HUD_CSS = `
   position: absolute; left: 50%; bottom: ${FIELD_LANE_BASE}px; transform: translateX(-50%);
   display: none; align-items: center; gap: var(--dp-gap, 8px); padding: 5px 14px 6px;
   font-family: var(--dp-face-etch, var(--hud-data, system-ui));
-  font-size: var(--dp-fs-etch, 12px); font-weight: 700; line-height: 1.2;
+  font-size: var(--dp-fs-data, 14px); font-weight: 700; line-height: 1.2;
   font-variation-settings: "wght" 720, "wdth" 68; letter-spacing: .14em; text-transform: uppercase;
   color: var(--hud-paper, var(--dp-ink, #e8e2d4));
   background: var(--dp-glass-flight, rgb(18 23 29 / .82));

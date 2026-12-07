@@ -19,7 +19,7 @@ import { swarmDrops } from '../src/systems/swarmDrops.js';
 import { swarmCourseTwists } from '../src/systems/swarmCourseTwists.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { SWARM_FORGE_PRICE, SWARM_TAP_PRICES } from '../src/data/swarmMods.js';
-import { SWARM_FLOOR_PLANS, SWARM_FLOOR_WALL_GUN_PRICE } from '../src/data/swarmFloor.js';
+import { SWARM_FLOOR_CRATE_PRICE, SWARM_FLOOR_PLANS, SWARM_FLOOR_WALL_GUN_PRICE } from '../src/data/swarmFloor.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { FREIGHT_STRING_COUNT, FREIGHT_LANE_HALF_LENGTH, FREIGHT_SPEED_WU_S, FREIGHT_SPACING_WU } from '../src/systems/freightLane.js';
 import { FOUNDRY_FREIGHT_HALF_LENGTH } from '../src/data/foundryHall.js';
@@ -541,9 +541,9 @@ test('Everything Must Go: ninety seconds at half price on every till, chip on th
       if (rec.kind === 'wall_gun') {
         const spec = SWARM_FLOOR_PLANS.helios_core.wallGuns.find((g) => g.id === rec.padId);
         assert.equal(rec.price, Math.max(1, Math.floor((spec.price ?? SWARM_FLOOR_WALL_GUN_PRICE) * 0.5)),
-          `wall gun ${rec.padId} at half of its authored price (${rec.price}); foundry-gun-south is authored at 12 (commit 4e1bf5ec68b)`);
+          `wall gun ${rec.padId} at half of its authored price (${rec.price})`);
       } else if (rec.kind === 'crate') {
-        assert.equal(rec.price, 475, `crate at half (${rec.price})`);
+        assert.equal(rec.price, SWARM_FLOOR_CRATE_PRICE * 0.5, `crate at half (${rec.price})`);
       } else if (rec.kind === 'forge') {
         // 4d2a6c4dca re-priced the Forge at 3500 (the old 5000 was the passive-income-era
         // price); the half-price sale follows the live till, not a copied number.
@@ -565,7 +565,7 @@ test('Everything Must Go: ninety seconds at half price on every till, chip on th
     assert.ok(restores.length >= 1, 'the sale ends on its own clock');
     assert.equal(h.state.render.swarmTwistChip, null, 'the chip left the glass');
     const cratePad = pads.find((e) => e.data.swarmFloorPad.kind === 'crate');
-    assert.equal(cratePad.data.swarmFloorPad.price, 950, 'the till restored');
+    assert.equal(cratePad.data.swarmFloorPad.price, SWARM_FLOOR_CRATE_PRICE, 'the till restored');
   } finally { h.destroy(); }
 });
 

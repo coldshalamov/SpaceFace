@@ -1321,7 +1321,7 @@ async function prepareDartOpening() {
   await click(shipPage.locator('button.sf-swarm-enter-key'));
   const armory = page.locator('[data-screen="crucibleDraft"]');
   await click(armory.getByRole('button', { name: /\. Autocannon S\./ }), 35_000);
-  await click(armory.getByRole('button', { name: 'Fit free: Autocannon S', exact: true }));
+  await click(armory.getByRole('button', { name: 'Fit free', exact: true }));
   const fitted = await page.waitForFunction(gun => window.SF?.state?.run?.modifiers?.some(
     row => row.startingEquipment === true && row.defId === gun), DART_START.gun, { timeout: 10_000 });
   await fitted.dispose();

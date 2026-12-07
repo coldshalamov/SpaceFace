@@ -128,7 +128,7 @@ export const DECKPLATE_LIGHT_CSS = `
   flex:0 0 100%;
   margin:clamp(12px, 1.4vh, 20px) 0 2px;
   color:var(--dp-ink-mute);
-  font-size:var(--dp-fs-etch);
+  font-size:var(--dp-fs-data);
   letter-spacing:.18em;
   text-transform:uppercase;
 }
@@ -221,7 +221,7 @@ export const DECKPLATE_LIGHT_CSS = `
 /* A quiet run of verbs — a footer, a bank. Same substance, one size down. */
 .dp-lit--fine .dp-lit__item {
   font-family:var(--dp-face-etch); font-variation-settings:"wght" 620, "wdth" 70;
-  font-size:var(--dp-fs-etch); letter-spacing:.14em; padding:calc(var(--dp-u)) calc(var(--dp-u) * 1.5);
+  font-size:var(--dp-fs-data); letter-spacing:.14em; padding:calc(var(--dp-u)) calc(var(--dp-u) * 1.5);
   width:auto; display:inline-flex;
 }
 .dp-lit--fine { flex-direction:row; flex-wrap:wrap; align-items:center; gap:calc(var(--dp-u) * 3); }
@@ -305,7 +305,7 @@ export const DECKPLATE_LIGHT_CSS = `
 /* The unit or the legend that rides a figure: etched, small, never competing. */
 .dp-figure__unit {
   font-family:var(--dp-face-etch); font-variation-settings:"wght" 620, "wdth" 68;
-  font-size:var(--dp-fs-etch); letter-spacing:.17em; text-transform:uppercase;
+  font-size:var(--dp-fs-data); letter-spacing:.17em; text-transform:uppercase;
   color:var(--dp-ink-mute); text-shadow:var(--dp-etch-shadow);
 }
 @media (forced-colors:active) {

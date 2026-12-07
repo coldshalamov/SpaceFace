@@ -1,0 +1,294 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "sector.schema.json",
+  "title": "Sector row (src/data/sectors.js SECTORS, frontier regions included)",
+  "type": "object",
+  "required": [
+    "id", "name", "tier", "security", "charted", "factionId", "position",
+    "worldRadius", "palette", "trafficPerMin", "enemyDensity", "enemyLevel",
+    "neighbors", "stations", "fields", "hazards", "pois", "gates"
+  ],
+  "properties": {
+    "id": { "type": "string", "pattern": "^sector_[a-z0-9_]+$" },
+    "name": { "type": "string", "minLength": 1 },
+    "tier": { "type": "integer", "minimum": 0 },
+    "security": { "type": "number", "minimum": 0, "maximum": 1 },
+    "charted": { "type": "boolean" },
+    "scenic": { "type": "boolean" },
+    "factionId": { "$ref": "#/definitions/factionId" },
+    "threat": { "type": "string", "minLength": 1 },
+    "position": {
+      "type": "object",
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" }
+      }
+    },
+    "worldRadius": { "type": "number", "exclusiveMinimum": 0 },
+    "palette": {
+      "type": "object",
+      "required": ["key", "rim", "fill", "ambient", "fog", "fogDensity", "nebulaTint", "dust"],
+      "properties": {
+        "key": { "type": "integer", "minimum": 0 },
+        "rim": { "type": "integer", "minimum": 0 },
+        "fill": { "type": "integer", "minimum": 0 },
+        "ambient": { "type": "integer", "minimum": 0 },
+        "fog": { "type": "integer", "minimum": 0 },
+        "fogDensity": { "type": "number", "minimum": 0 },
+        "nebulaTint": { "type": "integer", "minimum": 0 },
+        "dust": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "paletteKey": { "type": "string" },
+    "paletteClass": { "type": "string" },
+
+    "trafficPerMin": { "type": "number", "minimum": 0 },
+    "enemyDensity": { "type": "number", "minimum": 0, "maximum": 1 },
+    "enemyLevel": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "integer", "minimum": 1 }
+    },
+    "neighbors": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/sectorId" }
+    },
+    "gates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["to", "pos"],
+        "properties": {
+          "to": { "$ref": "#/definitions/sectorId" },
+          "pos": {
+            "type": "object",
+            "required": ["x", "z"],
+            "properties": {
+              "x": { "type": "number" },
+              "z": { "type": "number" }
+            }
+          },
+          "wormhole": { "type": "boolean" },
+          "bridge": { "type": "boolean" },
+          "external": { "type": "boolean" },
+          "integration": { "type": "boolean" }
+        }
+      }
+    },
+    "wormholeTo": {
+      "type": "object",
+      "required": ["sectorId", "gatedBy", "machineGate"],
+      "properties": {
+        "sectorId": { "$ref": "#/definitions/sectorId" },
+        "gatedBy": { "type": "string", "minLength": 1 },
+        "machineGate": { "type": "string", "minLength": 1 }
+      }
+    },
+    "industries": {
+      "type": "object",
+      "propertyNames": { "enum": ["mining", "refinery", "fab", "research"] },
+      "additionalProperties": { "type": "boolean" }
+    },
+    "openingSeat": {
+      "type": "object",
+      "required": ["x", "z", "heading"],
+      "properties": {
+        "x": { "type": "number" },
+        "z": { "type": "number" },
+        "heading": { "type": "number" }
+      }
+    },
+    "interiorHost": { "type": "boolean" },
+    "planetStates": { "type": "array", "items": { "type": "object" } },
+
+    "stations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "type", "factionId", "size", "services"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^station_[a-z0-9_]+$" },
+          "name": { "type": "string", "minLength": 1 },
+          "type": { "enum": ["trade_hub", "refinery", "mining", "fab", "military", "blackmarket", "research"] },
+          "factionId": { "$ref": "#/definitions/factionId" },
+          "size": { "enum": ["S", "M", "L"] },
+          "services": {
+            "type": "array",
+            "items": {
+              "enum": ["trade", "shipyard", "refuel", "repair", "missions", "ore_buy",
+                "refine", "module_craft", "toll", "scan", "scan_tech", "black_market"]
+            }
+          },
+          "contested": { "type": "boolean" },
+          "repGated": { "type": "boolean" },
+          "landmark": { "type": "boolean" },
+          "minRep": { "type": "number" },
+          "missionProfile": { "type": "string", "minLength": 1 },
+          "boardAnchorType": { "type": "string", "minLength": 1 },
+          "dispatchLabel": { "type": "string" },
+          "dispatchConflictKey": { "type": "string" },
+          "chartNote": { "type": "string" },
+          "archetypeGlb": { "type": "string" },
+          "nocturne": { "type": "object" },
+          "marketEquilibriumFactors": {
+            "type": "object",
+            "propertyNames": { "$ref": "#/definitions/commodityId" },
+            "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        }
+      }
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "countWeight"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "type": { "$ref": "#/definitions/asteroidTypeId" },
+          "countWeight": { "type": "number", "minimum": 0 },
+          "center": {
+            "type": "object",
+            "required": ["x", "z"],
+            "properties": {
+              "x": { "type": "number" },
+              "z": { "type": "number" }
+            }
+          },
+          "clusterRadius": { "type": "number", "exclusiveMinimum": 0 },
+          "count": { "type": "integer", "minimum": 0 },
+          "boulders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "type", "pos", "radius", "oreHP", "yieldU"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "type": { "$ref": "#/definitions/asteroidTypeId" },
+                "material": { "type": "string" },
+                "pos": {
+                  "type": "object",
+                  "required": ["x", "z"],
+                  "properties": {
+                    "x": { "type": "number" },
+                    "z": { "type": "number" }
+                  }
+                },
+                "radius": { "type": "number", "exclusiveMinimum": 0 },
+                "oreHP": { "type": "number", "exclusiveMinimum": 0 },
+                "yieldU": { "type": "number", "exclusiveMinimum": 0 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "hazards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "center", "radius", "intensity"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "type": { "enum": ["dense_asteroid", "nebula", "radiation", "debris"] },
+          "center": {
+            "type": "object",
+            "required": ["x", "z"],
+            "properties": {
+              "x": { "type": "number" },
+              "z": { "type": "number" }
+            }
+          },
+          "radius": { "type": "number", "exclusiveMinimum": 0 },
+          "intensity": { "type": "number", "minimum": 0, "maximum": 1 },
+          "moving": { "type": "boolean" },
+          "afterBossDefeat": {
+            "type": "object",
+            "required": ["poiId", "intensity"],
+            "properties": {
+              "poiId": { "type": "string", "minLength": 1 },
+              "intensity": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+          }
+        }
+      }
+    },
+    "pois": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "name"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "type": { "enum": ["beacon", "derelict", "cache", "colony", "anomaly", "wormhole", "wreck"] },
+          "name": { "type": "string", "minLength": 1 },
+          "contents": {
+            "type": "object",
+            "required": ["commodityId", "amount"],
+            "properties": {
+              "commodityId": { "$ref": "#/definitions/commodityId" },
+              "amount": { "type": "number", "exclusiveMinimum": 0 }
+            }
+          },
+          "visualRadius": { "type": "number", "exclusiveMinimum": 0 },
+          "scannerSignalKind": { "type": "string", "minLength": 1 },
+          "scannerSignalPriority": { "type": "number", "minimum": 0 },
+          "repeatableScannerSignal": { "type": "boolean" },
+          "requiresActiveScan": { "type": "boolean" },
+          "manualInvestigation": { "type": "boolean" },
+          "resonanceScanResponse": { "type": "boolean" },
+          "hidden": { "type": "boolean" },
+          "claimable": { "type": "boolean" },
+          "landmark": { "type": "boolean" },
+          "uniqueWreckId": { "type": "string", "minLength": 1 },
+          "runtimeOwner": { "type": "string", "minLength": 1 },
+          "flavorTargetRef": { "type": "string", "minLength": 1 },
+          "unlockAfterBossId": { "type": "string", "minLength": 1 },
+          "chartNote": { "type": "string" },
+          "dressingExclusionRadius": { "type": "number", "minimum": 0 },
+          "pos": {
+            "type": "object",
+            "required": ["x", "z"],
+            "properties": {
+              "x": { "type": "number" },
+              "z": { "type": "number" }
+            }
+          },
+          "anchor": {
+            "type": "object",
+            "required": ["x", "z"],
+            "properties": {
+              "x": { "type": "number" },
+              "z": { "type": "number" }
+            }
+          },
+          "discoveryPlate": {
+            "type": "object",
+            "required": ["title", "body"],
+            "properties": {
+              "title": { "type": "string", "minLength": 1 },
+              "body": { "type": "string", "minLength": 1 }
+            }
+          },
+          "defeatNews": {
+            "type": "object",
+            "required": ["kind", "text"],
+            "properties": {
+              "kind": { "type": "string", "minLength": 1 },
+              "text": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    }
+  },
+
+  "definitions": {
+    "sectorId": { "enum": [] },
+    "factionId": { "enum": [] },
+    "commodityId": { "enum": [] },
+    "asteroidTypeId": { "enum": [] }
+  }
+}

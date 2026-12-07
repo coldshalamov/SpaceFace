@@ -429,7 +429,7 @@ test('G16-03: the one-voice floor is a banner item — a danger voice preempts a
   try {
     f.host.raise({ key: 'dock', sev: 'dock', text: '[F] DOCK AT STATION', ttl: Infinity });
     // The real voice:surface payload voiceArbiter emits (id/channel/priority/text/kind/ttl).
-    f.bus.emit('voice:surface', { id: 'alert:incoming', channel: 'alert', priority: 110, kind: 'danger', text: 'TAKING FIRE', ttl: 1.5 });
+    f.bus.emit('voice:surface', { id: 'alert:incoming', channel: 'alert', priority: 110, kind: 'danger', text: 'Taking fire', ttl: 1.5 });
     assert.deepEqual(f.stage.visible('banner'), ['floor:alert:incoming'], 'the voice owns the strip');
     assert.deepEqual(f.stage.queued('banner'), ['alert:dock'], 'the dock prompt waits');
     f.bus.emit('voice:clear', { id: 'alert:incoming' });
@@ -559,9 +559,9 @@ test('G16 fix: a timed voice takes the seat of a standing gate pill, which resum
     assert.deepEqual(f.stage.queued('banner'), ['alert:gate'], 'the pill waits its turn');
     f.bus.emit('voice:clear', { id: 'objective:mine' });
     assert.deepEqual(f.stage.visible('banner'), ['alert:gate'], 'the pill resumes');
-    // A standing missile-lock pill is danger; a danger voice (TAKING FIRE) is likewise seen.
+    // A standing missile-lock pill is danger; a danger voice (Taking fire) is likewise seen.
     f.bus.emit('combat:lockChanged', { locked: true });
-    f.bus.emit('voice:surface', { id: 'alert:incoming', channel: 'alert', priority: 110, text: 'TAKING FIRE', kind: 'danger', ttl: 1.5 });
+    f.bus.emit('voice:surface', { id: 'alert:incoming', channel: 'alert', priority: 110, text: 'Taking fire', kind: 'danger', ttl: 1.5 });
     assert.deepEqual(f.stage.visible('banner'), ['floor:alert:incoming']);
     f.bus.emit('voice:clear', { id: 'alert:incoming' });
     assert.deepEqual(f.stage.visible('banner'), ['alert:lock']);

@@ -223,6 +223,7 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/hudSize.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/introSignalRemix.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/introSignalRemixBoot.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/ui/kit/card.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/kit/dom.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/kit/focusLadder.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/kit/holdVerb.js" />
@@ -317,7 +318,7 @@
         mark.textContent = 'SPACEFACE';
         var text = document.createElement('p');
         text.className = 'sf-refusal__text';
-        text.textContent = 'SpaceFace needs a browser with graphics acceleration: an up-to-date Safari, Chrome, Edge or Firefox.';
+        text.textContent = 'This browser cannot draw the game with graphics. Try an up-to-date Safari, Chrome, Edge or Firefox, or update your graphics drivers, then open the page again.';
         card.appendChild(mark);
         card.appendChild(text);
         var retry = document.createElement('a');
@@ -443,7 +444,7 @@
         <p class="boot-flt__title">Flight controls</p>
         <ul class="boot-flt__list">
           <li class="boot-flt__row boot-flt__row--lead"><span class="boot-flt__keys">Right mouse or F</span><span class="boot-flt__lead-words">: rope something. Tap again to throw it.</span></li>
-          <li class="boot-flt__row"><span class="boot-flt__verb">Fly</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">W A S D</span></li>
+          <li class="boot-flt__row"><span class="boot-flt__verb">Fly</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">W ← A S → D</span></li>
           <li class="boot-flt__row"><span class="boot-flt__verb">Aim</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Mouse</span></li>
           <li class="boot-flt__row"><span class="boot-flt__verb">Fire</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Left mouse</span></li>
           <li class="boot-flt__row"><span class="boot-flt__verb">Powers</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">1 Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow</span></li>

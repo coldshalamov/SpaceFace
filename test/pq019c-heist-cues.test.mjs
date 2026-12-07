@@ -289,7 +289,7 @@ test('a terminal heist outcome preempts repeatable combat alerts', () => {
     channel: 'alert',
     priority: 80,
     id: 'alert:incoming',
-    text: 'TAKING FIRE',
+    text: 'Taking fire',
     ttl: 1.5,
   });
   t.arbiter.update(0, t.state);

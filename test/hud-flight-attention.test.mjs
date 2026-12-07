@@ -306,7 +306,7 @@ test('campaign story objective stays off the mission tracker during a live Cruci
 
 test('receipt taxonomy rejects Target and danger, admits pay and errors', () => {
   assert.equal(admitReceipt({ text: 'Target: Raider', kind: 'info' }).admit, false);
-  assert.equal(admitReceipt({ text: 'SHIELDS DOWN', kind: 'danger' }).admit, false);
+  assert.equal(admitReceipt({ text: 'Shield down — protect the hull', kind: 'danger' }).admit, false);
   assert.equal(admitReceipt({ text: 'CARGO FULL', kind: 'warn' }).admit, false);
   assert.equal(admitReceipt({ text: 'W thrusts. A D steer.', kind: 'info' }).admit, false);
   assert.equal(admitReceipt({ text: 'Sold 12 Iron Ore · +840 cr', kind: 'good' }).admit, true);
@@ -330,7 +330,7 @@ test('createToasts uses admitReceipt and keeps at most two receipts', () => {
     const bus = createBus();
     createToasts({ bus });
     bus.emit('toast', { text: 'Target: Raider', kind: 'info', ttl: 2 });
-    bus.emit('toast', { text: 'SHIELDS DOWN', kind: 'danger', ttl: 2 });
+    bus.emit('toast', { text: 'Shield down — protect the hull', kind: 'danger', ttl: 2 });
     bus.emit('toast', { text: 'Sold 12 Iron Ore · +840 cr', kind: 'good', ttl: 3 });
     bus.emit('toast', { text: '+12 REP · DMC', kind: 'rep', ttl: 3 });
     bus.emit('toast', { text: 'Saved slot 1', kind: 'info', ttl: 3 });
@@ -1368,7 +1368,7 @@ test('the one-voice floor also keeps the objective solo during the opening', () 
   assert.equal(q.step(1000, solo), null);
   assert.equal(q.active.channel, 'objective');
   // Danger is not an instruction — it always takes the floor.
-  q.enqueue({ channel: 'alert', text: 'SHIELDS DOWN', priority: DANGER_PRIORITY, ttl: 5 }, 0);
+  q.enqueue({ channel: 'alert', text: 'Shield down — protect the hull', priority: DANGER_PRIORITY, ttl: 5 }, 0);
   assert.equal(q.step(2000, solo).channel, 'alert');
   // Outside the window the same queue behaves exactly as before: story outranks objective.
   const open = new VoiceQueue();

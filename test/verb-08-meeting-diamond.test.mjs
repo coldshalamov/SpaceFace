@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { meetingDiamondHidden } from '../src/ui/masslineHud.js';
+import { meetingDiamondHidden } from '../src/ui/line/model.js';
 
 function stateWith(playerMass, anchorMass, payloadId = 4) {
   const entities = new Map([

@@ -181,6 +181,14 @@ export async function mountTitle({ document: doc = document, window: win = windo
   bootMark('title-mounted');
   // The bytes of the whole game stream in at full speed from here; only evaluation is paced by frames.
   fetchGameGraphAhead({ document: doc, base: import.meta.url, loadSourceModules: () => import('./gameGraphModules.js') });
+  // DECODER-PREWARM: the shared Basis transcoder and every pool worker start behind the boot veil,
+  // before the first presented title frame. Left lazy, the first decoded texture paid up to 286 ms
+  // of worker start-up on the presented thread. One boot function, awaited once; a host without a
+  // usable WebGL probe keeps its lazy first-decode path.
+  try {
+    const { prewarmAuthoredAssetDecoders } = await import('../render/assetLoader.js');
+    await prewarmAuthoredAssetDecoders();
+  } catch (error) { console.warn('[title] authored decoder pre-warm unavailable', error); }
   await new Promise((resolve) => win.requestAnimationFrame(() => resolve()));
   loadingPresenter.hide();
   bootMarkOnce('title-visible');

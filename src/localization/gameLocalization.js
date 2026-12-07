@@ -1,6 +1,6 @@
 // Full keyed compatibility entry. Source-text callers use sourceText.js and need no inventory
 // for English; callers importing this entry retain every synchronous generated-key lookup.
-import { currentGameLocale, ensureLocalizationReady, setGameLocale, warmLocalizationCatalogs } from './sourceText.js';
+import { currentGameLocale, ensureLocalizationReady, setGameLocale } from './sourceText.js';
 
 export * from './sourceText.js';
 
@@ -14,4 +14,3 @@ if (typeof self !== 'undefined' && typeof document !== 'undefined') {
   && import.meta.url.startsWith('file:')) {
   await ensureLocalizationReady();
 }
-warmLocalizationCatalogs();

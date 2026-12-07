@@ -31,7 +31,7 @@ import { installAdventureXp } from '../world/adventureXp.js';
 import { playerBearingLetter } from '../core/playerCompass.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { createDockIntent } from '../core/dockIntent.js';
-import { SECTORS, SECTOR_PALETTE_CLASSES, dangerIndex, surveyDataPrice } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID, SECTOR_PALETTE_CLASSES, dangerIndex, surveyDataPrice } from '../data/sectors.js';
 import { clearSurveyFix, bearingCharted } from './surveyFix.js';
 import { planFuelCrack, FUEL_CELL_ID, FUEL_CELL_SIP, FUEL_CELL_COOK } from './fuelCrack.js';
 import { stepRadiationCargoCook } from './fragileCargo.js';
@@ -449,7 +449,6 @@ const MEMBERSHIP_MIN_PENETRATION_WU = 2500;
 export const MEMBERSHIP_DWELL_S = 8;
 
 // Jump-drive tiers + defaults come from routePlanner.js (shared with the lane facade).
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const AST_BY_ID = new Map(ASTEROIDS.map((a) => [a.id, a]));
 const STATION_SECTOR_ID = new Map();
 for (const sector of SECTORS) {

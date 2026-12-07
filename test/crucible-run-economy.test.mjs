@@ -271,7 +271,7 @@ test('a Swarm clear sends the nearest paid live chip poses across the worker bri
   assert.equal(paid.length, waiting.length + 1, 'the missing body is still paid, and the visual cap never caps pay');
 });
 
-test('a new Easy Swarm that only shoots can afford the named wall gun two chips into round 4 on earned Scrap', () => {
+test('a new Easy Swarm that only shoots can afford the named wall gun after three clean rounds', () => {
   const harness = boot(4242);
   const { state, bus } = harness;
   const setup = { ruleset: 'swarm', seed: 4242, swarmStake: 'exhibition', zeroScrapOpening: true };
@@ -279,6 +279,7 @@ test('a new Easy Swarm that only shoots can afford the named wall gun two chips 
   assert.equal(state.run.credits, 0);
   assert.equal(state.run.telemetry.zeroScrapOpening, true);
   const [wallGun] = SWARM_FLOOR_PLANS[ARENA].wallGuns;
+  const gunPrice = wallGun.price ?? SWARM_FLOOR_WALL_GUN_PRICE;
   assert.ok(typeof wallGun.defId === 'string' && wallGun.defId.startsWith('wpn_'),
     `the named wall gun is a live weapon (got ${wallGun.defId})`);
   assert.equal(wallGun.wave, 2);
@@ -288,7 +289,7 @@ test('a new Easy Swarm that only shoots can afford the named wall gun two chips 
     bus.emit('run:wavePlanned', { wave, plan });
     const count = plan.swarm.killTarget;
     for (let i = 0; i < count; i++) killIt(harness, spawnCohortEnemy(harness, { wave }));
-    assert.ok(state.run.credits < SWARM_FLOOR_WALL_GUN_PRICE);
+    assert.ok(state.run.credits < gunPrice, `Round ${wave} lives short of the wall-gun quote until its clear`);
     const clear = { wave, runWave: wave, completionKind: 'cohort', requested: count, admitted: count, killed: count, starved: false };
     bus.emit('run:waveCleared', clear);
     assert.equal(state.run.credits, cash, `Round ${wave} pays the sweep plus its completion reward`
@@ -303,12 +304,11 @@ test('a new Easy Swarm that only shoots can afford the named wall gun two chips 
     bus.emit('run:waveCleared', { ...clear, wave: wave + 1, runWave: wave + 1 });
     assert.equal(state.run.credits, cash, 'an unplanned next-round receipt cannot pay or consume its award');
   }
-  // The approved round budgets field fewer bodies, so a pilot who only shoots banks 490 of the
-  // 500 Scrap after three clean rounds. A chip pays the moment it is scooped, so the gun is two
-  // scooped chips into round 4 (before the budgets it was the first second of round 4), and a
-  // single room kill in rounds 1-3 (2.5x a gun kill) carries it past the quote after round 3 —
-  // doc 17 §3's lesson that a pilot who only shoots stays poor. Easy pays 8 Scrap a gun kill
-  // (approved round budgets in swarmCourseCast.js, director 2026-11-20).
+  // The approved round budgets field fewer bodies, so a pilot who only shoots banks 490 Scrap
+  // after three clean rounds — over the 300-Scrap Foundry wall-gun quote. The round-4 chips still
+  // pay into the same run wallet; the quote is committed after they are scooped.
+  assert.equal(state.run.credits, 490, 'three clean rounds pay the approved 118/273/490 budget');
+  assert.ok(state.run.credits >= gunPrice, `three clean rounds cover the ${gunPrice}-Scrap wall-gun quote`);
   state.run.wave = 4;
   const plan4 = planWave({ ...setup, arenaId: ARENA, wave: 4 });
   bus.emit('run:wavePlanned', { wave: 4, plan: plan4 });
@@ -327,11 +327,9 @@ test('a new Easy Swarm that only shoots can afford the named wall gun two chips 
     bus.emit('entity:spawned', { id: chip.id, type: 'pickup', entity: chip });
     bus.emit('pickup:collected', { pickupId: chip.id, collectorId: state.playerId, kind: item.kind, amount: 1 });
   }
-  assert.equal(state.run.credits, 506, 'two scooped round-4 chips carry the wallet over the wall-gun '
-    + 'quote mid-round (approved round budgets in swarmCourseCast.js, director 2026-11-20)');
-  assert.ok(state.run.credits >= SWARM_FLOOR_WALL_GUN_PRICE);
-  bus.emit('run:spendRequested', { credits: SWARM_FLOOR_WALL_GUN_PRICE, reason: 'swarm_floor_pad' });
-  assert.equal(state.run.credits, 6, 'the wallet can commit the full wall-gun quote');
+  assert.equal(state.run.credits, 506, 'two scooped round-4 chips pay into the run wallet');
+  bus.emit('run:spendRequested', { credits: gunPrice, reason: 'swarm_floor_pad' });
+  assert.equal(state.run.credits, 506 - gunPrice, 'the wallet can commit the full wall-gun quote');
   bus.emit('game:exitToMenu', { source: 'retry' });
   beginSurvival(harness, 'active', setup);
   assert.equal(state.run.credits, 0, 'a fresh attempt does not inherit earned Scrap');

@@ -27,6 +27,7 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
+import { preloadLaneTransforms } from '../src/core/crowdCore/coreTransformTable.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { laneSetMode } from '../src/core/simLaneCommands.js';
 import { mountStartupFailurePresenter } from './helpers/startup-failure-presenter.mjs';
@@ -49,6 +50,14 @@ function deferred() {
   let reject;
   const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
   return { promise, resolve, reject };
+}
+
+// prepareBackend first awaits the crowd core's real WASM preload (no mocked clock reaches it) and
+// only then arms its deadline timer. Settle that once up front so the mocked ticks below land on
+// the armed timer instead of racing the preload.
+async function settleBackendPreload() {
+  await preloadLaneTransforms();
+  await settlePromises(32);
 }
 
 async function settlePromises(rounds = 8) {
@@ -79,8 +88,10 @@ test('a never-settling SG-02 init fails the backend gate instead of hanging prep
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { state, phys } = bootPhysics();
   phys._sg02Init = new Promise(() => {}); // the hang being guarded: pending forever
+  await settleBackendPreload();
   let outcome = 'still-pending';
   const preparation = phys.prepareBackend(state, { initTimeoutMs: 40 }).then((value) => { outcome = value; });
+  await settlePromises(32); // let the cached preload awaits pass so the deadline timer is armed
   t.mock.timers.tick(39);
   await settlePromises();
   assert.equal(outcome, 'still-pending', 'the join retains its requested envelope');
@@ -103,8 +114,10 @@ test('a late SG-02 init is adopted by the next prepareBackend — retry reaches 
   // Mirror the real init contract: the pending promise installs this._sg02 when it lands.
   phys._sg02Init = gate.promise.then((resolved) => { phys._sg02 = resolved; return resolved; });
 
+  await settleBackendPreload();
   let outcome = 'still-pending';
   const preparation = phys.prepareBackend(state, { initTimeoutMs: 30 }).then((value) => { outcome = value; });
+  await settlePromises(32); // let the cached preload awaits pass so the deadline timer is armed
   t.mock.timers.tick(30);
   await settlePromises();
   assert.equal(outcome, false, 'the interrupted wait fails closed');
@@ -126,8 +139,10 @@ test('joining an aged initialization receives only its remaining deadline', asyn
   phys._sg02Init = new Promise(() => {});
   t.mock.method(globalThis.performance, 'now', () => 1000);
   phys._sg02InitArmedAt = 950;
+  await settleBackendPreload();
   let outcome = 'still-pending';
   const preparation = phys.prepareBackend(state, { initTimeoutMs: 40 }).then((value) => { outcome = value; });
+  await settlePromises(32); // let the cached preload awaits pass so the deadline timer is armed
   t.mock.timers.tick(0);
   await settlePromises();
   assert.equal(outcome, false, 'an expired existing init cannot receive a fresh sixty-second wait');
@@ -140,8 +155,10 @@ test('a newly minted initialization preserves its full authored bring-up budget'
   // Isolate owner creation: the public prepare still owns the real wait and timeout diagnostics.
   // No Rapier module or WASM bring-up is needed to verify the deadline selection.
   t.mock.method(phys, '_updateSg02DynamicAuthority', () => { phys._sg02Init = new Promise(() => {}); });
+  await settleBackendPreload();
   let outcome = 'still-pending';
   const preparation = phys.prepareBackend(state, { initTimeoutMs: 40 }).then((value) => { outcome = value; });
+  await settlePromises(32); // let the cached preload awaits pass so the deadline timer is armed
   t.mock.timers.tick(59999);
   await settlePromises();
   assert.equal(outcome, 'still-pending', 'a fresh mint retains the authored sixty-second envelope');

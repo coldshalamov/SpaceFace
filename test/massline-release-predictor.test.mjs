@@ -10,6 +10,7 @@ import { save } from '../src/save/saveSystem.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
 import * as cameraModule from '../src/render/camera.js';
 import * as masslineHudModule from '../src/ui/masslineHud.js';
+import * as lineModel from '../src/ui/line/model.js';
 
 test('PQ-006 release prediction samples at 15 Hz and recomputes contact honestly between samples', () => {
   assert.equal(typeof fireControl.sampleThrowSolution, 'function');
@@ -216,9 +217,9 @@ test('PQ-006 coordinate waypoints retain a world target for the self-sling HUD',
 });
 
 test('PQ-006 release cues clamp offscreen without visor arcs and keep a static non-color state', () => {
-  assert.equal(typeof masslineHudModule.resolveReleaseCue, 'function');
+  assert.equal(typeof lineModel.resolveReleaseCue, 'function');
 
-  const throwCue = masslineHudModule.resolveReleaseCue({ x: -180, y: 450, onScreen: false }, {
+  const throwCue = lineModel.resolveReleaseCue({ x: -180, y: 450, onScreen: false }, {
     viewportWidth: 1440,
     viewportHeight: 900,
     kind: 'throw',
@@ -241,7 +242,7 @@ test('PQ-006 release cues clamp offscreen without visor arcs and keep a static n
   assert.doesNotMatch(throwCue.ariaLabel, /ALIGN|RELEASE|LET GO|SELF-SLING/i, 'the Line speaks one grammar, director 2026-11-23');
   assert.match(throwCue.ariaLabel, /offscreen left/i);
 
-  const waypointCue = masslineHudModule.resolveReleaseCue({ x: 1720, y: -80, onScreen: false }, {
+  const waypointCue = lineModel.resolveReleaseCue({ x: 1720, y: -80, onScreen: false }, {
     viewportWidth: 1440,
     viewportHeight: 900,
     kind: 'self',
@@ -256,7 +257,7 @@ test('PQ-006 release cues clamp offscreen without visor arcs and keep a static n
 });
 
 test('R3B HUD anchors fixed release targets at their captured world point', () => {
-  assert.equal(typeof masslineHudModule.resolveThrowMarkWorldPoint, 'function');
+  assert.equal(typeof lineModel.resolveThrowMarkWorldPoint, 'function');
   const payload = { id: 2, pos: { x: 10, z: 20 }, vel: { x: 80, z: 0 } };
   const movingTarget = { id: 3, pos: { x: 300, z: -40 }, vel: { x: 12, z: 6 } };
   const state = { entities: new Map([[2, payload], [3, movingTarget]]) };
@@ -270,7 +271,7 @@ test('R3B HUD anchors fixed release targets at their captured world point', () =
     solution: { interceptAngle: Math.PI / 2 },
   };
   assert.deepEqual(
-    masslineHudModule.resolveThrowMarkWorldPoint(pointThrow, state),
+    lineModel.resolveThrowMarkWorldPoint(pointThrow, state),
     { x: -640, z: 220, targetKind: 'waypoint' },
     'fixed waypoints must not fall back to the payload intercept ray',
   );
@@ -282,7 +283,7 @@ test('R3B HUD anchors fixed release targets at their captured world point', () =
       kind: 'entity', source: 'pointer', targetId: movingTarget.id, pos: null, radius: 0,
     },
   };
-  const entityPoint = masslineHudModule.resolveThrowMarkWorldPoint(entityThrow, state);
+  const entityPoint = lineModel.resolveThrowMarkWorldPoint(entityThrow, state);
   assert.equal(entityPoint.targetKind, 'entity');
   assert.ok(Math.abs(entityPoint.x - (movingTarget.pos.x + movingTarget.vel.x * (1 / 120))) < 1e-9);
   assert.ok(Math.abs(entityPoint.z - (movingTarget.pos.z + movingTarget.vel.z * (1 / 120))) < 1e-9);

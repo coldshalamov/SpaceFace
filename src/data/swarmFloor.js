@@ -5,11 +5,11 @@
 // purchasable object is lit, priced readably from across the room, and marked on the radar.
 //
 // 15_ARENA_FLOORS §1 (Ricochet Foundry):
-//   * PULSE LASER by the south gate        — 500
-//   * CONCUSSION CANNON in the northeast corner between the bank plates — 500
-//   * THE CRATE, a movable pad that sells a random compatible gun — 950; after three pulls it
+//   * KINETIC TURRET by the start pocket — 300
+//   * CONCUSSION CANNON S in the fight ring north-east of the start — 300
+//   * THE CRATE, a movable pad that sells a random compatible gun — 650; after three pulls it
 //     lifts off and settles at one of three authored spots, never the same one twice in a row.
-//   * THE FORGE on the north wall behind the furnace — 5000: upgrades the gun you hold,
+//   * THE FORGE on the north wall behind the furnace — 3500: upgrades the gun you hold,
 //     once per gun per run.
 //   * Two TAPS mid-floor, west and east — run-long modifiers at stepping prices; the pair
 //     shares one four-purchase till for the run. Casting Hall and Scrap Yard taps are
@@ -18,9 +18,12 @@
 // Coordinates are offsets from the room anchor (`at` in the install frame — the arena follows
 // the player, so an offset is the same spot in the room no matter where the fight re-anchors).
 // Bearings follow GATE_BEARINGS in waveMaterialization.js: +z is south (rear), +x/−z is NE.
-// The fight ring is SWARM_DEBRIS_FIGHT_RADIUS ≈ 400; ~310 puts a pad on the wall line, inside
-// it but out of the through-lane. Crate spots stay mid-room, ≥80 WU clear of the freight lane's
-// centreline (hall z 800, a short flight up-screen of the start) so a passing string never sweeps a label.
+// The fight ring is SWARM_DEBRIS_FIGHT_RADIUS ≈ 400. The shops a pilot can afford by the end of
+// round 3 — both guns and the Crate — stand inside it, within 400 WU of the start pocket and at
+// least 80 WU apart, so the buy is in the fight and never on another pad. Crate spots stay ≥80 WU
+// clear of the freight lane's centreline (hall z 800, a short flight up-screen of the start) so a
+// passing string never sweeps a label. The Forge stays on the far north wall; the Taps flank the
+// fight line outside the ring.
 
 import { LAGRANGE_FLOOR_PLAN } from './lagrangeLevel.js';
 import { CRYO_FLOOR_PLAN } from './cryoLevel.js';
@@ -68,7 +71,7 @@ export function nearestSwarmFloorPad(state) {
 }
 
 export const SWARM_FLOOR_WALL_GUN_PRICE = 500;
-export const SWARM_FLOOR_CRATE_PRICE = 950;
+export const SWARM_FLOOR_CRATE_PRICE = 650;
 /** The Crate relocates after every Nth paid pull. */
 export const SWARM_FLOOR_CRATE_PULLS_PER_MOVE = 3;
 
@@ -108,21 +111,23 @@ export const SWARM_FLOOR_FORGE_RADIUS = 16;
 export const SWARM_FLOOR_PLANS = Object.freeze({
   helios_core: Object.freeze({
     // FOUNDRY-HALL-1: offsets are from the Foundry level's centre (src/data/foundryHall.js). The
-    // first gun rises on its own pedestal near launch. The northeast gun sits along the east
-    // partition, the Forge against the north wall and the Taps and Crate around the start pocket.
+    // first gun rises on its own pedestal beside the start pocket. The northeast gun and every
+    // Crate spot stand inside the 400 WU fight ring, clear of each other and the freight strip;
+    // the Forge stays on the north wall and the Taps flank the fight line outside the ring.
     wallGuns: Object.freeze([
       // PIT-01 — `wave` is the pad's debut round ('Second Helpings' lights the first gun;
       // the second follows a round later): a spec with no wave sells from round 1.
-      // One credited Round 1 Wasp covers the starter turret even at Exhibition's payout rate.
+      // Both Foundry guns are the same 300-Scrap mid-run investment; a clean pilot can afford
+      // one by the end of round 3. The first is a fixed turret on a pedestal by the start.
       Object.freeze({ id: 'foundry-gun-south', defId: SWARM_FORTIFY_DEVICES.kinetic_turret.effect.weaponId,
-        dx: -78, dz: 305, wave: 2, price: 12,
+        dx: -78, dz: 305, wave: 2, price: 300,
         pedestal: Object.freeze({ dx: -153, dz: 305 }) }),
-      Object.freeze({ id: 'foundry-gun-ne', defId: 'wpn_concussion_cannon_s', dx: 1080, dz: -400, wave: 3 }),
+      Object.freeze({ id: 'foundry-gun-ne', defId: 'wpn_concussion_cannon_s', dx: 130, dz: -100, wave: 3, price: 300 }),
     ]),
     crateSpots: Object.freeze([
-      Object.freeze({ dx: 220, dz: -220 }),
-      Object.freeze({ dx: -100, dz: -240 }),
-      Object.freeze({ dx: 120, dz: 60 }),
+      Object.freeze({ dx: 220, dz: 0 }),
+      Object.freeze({ dx: -170, dz: -90 }),
+      Object.freeze({ dx: 0, dz: -130 }),
     ]),
     // A01-05 — the Forge sits on the north wall between the front and north-east doors; the two
     // Taps stand mid-floor flanking the fight line, ≥80 WU clear of the freight lane's centreline

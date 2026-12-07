@@ -62,27 +62,30 @@ export const MOBILE_SCREEN_CSS = `
   /* Short landscape phone: use the width. The pause brief reads beside the verb banks, and the
      bank rows stay compact enough that Resume plus the whole menu is inside the first 390px. */
   @media (orientation:landscape) and (max-height:520px) {
-    ${P}.orr-pause--phone { gap:6px !important; overflow-y:auto !important; padding-top:10px !important; padding-bottom:8px !important; }
-    ${P}.orr-pause--phone .dp-title__name { font-size:34px !important; line-height:.95 !important; margin-bottom:0 !important; }
-    ${P}.orr-pause--phone > .dp-frame__body { flex:1 1 auto !important; min-height:0 !important; overflow:visible !important; }
+    /* the screen is the title, the menu and the foot; the menu is the one scroll, inside itself, below Paused.
+       Rows keep the 44px touch size and never shrink to fit: a long menu scrolls instead. */
+    ${P}.orr-pause--phone { gap:6px !important; overflow:hidden !important; padding-top:14px !important; padding-bottom:8px !important; }
+    ${P}.orr-pause--phone .dp-title__name { font-size:34px !important; line-height:1.15 !important; margin-bottom:0 !important; }
+    ${P}.orr-pause--phone > .dp-frame__body { flex:1 1 0 !important; min-height:0 !important; overflow-x:hidden !important; overflow-y:auto !important;
+      overscroll-behavior:contain; scroll-padding-block:12px; scrollbar-width:thin; padding:4px 6px 4px 6px !important; margin:0 -6px !important; }
     ${P}.orr-pause--phone > .dp-frame__body > .dp-frame__col { display:grid !important;
       grid-template-columns:minmax(220px,.82fr) minmax(0,1.18fr) !important; column-gap:22px !important;
-      height:100% !important; min-height:0 !important; overflow:visible !important; }
+      height:auto !important; min-height:0 !important; overflow:visible !important; align-content:start !important; }
     /* the brief wears the console's lit card (fill + rule), so it keeps an inset: at padding 0 its
        words sat on the card's left edge and FLIGHT BRIEF on its top rule */
-    ${P}.orr-pause--phone .sf-pause-brief { grid-column:1; margin:0 !important; padding:10px 12px !important; }
+    ${P}.orr-pause--phone .sf-pause-brief { grid-column:1; grid-row:1 / span 24; align-self:start; position:sticky !important; top:0; margin:0 !important; padding:10px 12px !important; }
     ${P}.orr-pause--phone .sf-pause-brief .sf-slot-name { font-size:16px !important; line-height:1.1 !important; }
     /* the phone floor is 14px: at 12 the Next line was the smallest sentence on the screen */
     ${P}.orr-pause--phone .sf-pause-brief .dp-copy { font-size:14px !important; line-height:1.3 !important; margin-top:4px !important; }
     ${P}.orr-pause--phone .sf-pause-brief .dp-copy--fine { display:none !important; }
     ${P}.orr-pause--phone .dp-frame__col > :not(.sf-pause-brief) { grid-column:2; min-width:0 !important; }
-    ${P}.orr-pause--phone :is(.k-words__group, .dp-lit__group) { margin:3px 0 1px !important; line-height:11px !important; }
+    ${P}.orr-pause--phone :is(.k-words__group, .dp-lit__group) { margin:10px 0 1px !important; line-height:13px !important; }
     ${P}.orr-pause--phone .sf-pause-words :is(.k-word, .dp-lit__item) {
-      min-height:32px !important; font-size:15px !important; line-height:1.1 !important;
+      min-height:44px !important; font-size:15px !important; line-height:1.1 !important;
       padding-top:1px !important; padding-bottom:1px !important; }
     ${P}.orr-pause--phone .sf-pause-words :is(.k-word.k-word--primary, .dp-lit__item.dp-lit__item--primary),
     ${P}.orr-pause--phone .sf-pause-words :is(.k-word, .dp-lit__item)[data-action="pause-0"] {
-      min-height:40px !important; font-size:22px !important; line-height:1.05 !important; }
+      min-height:48px !important; font-size:22px !important; line-height:1.05 !important; }
     ${P}.orr-pause--phone .k-words--row, ${P}.orr-pause--phone .sf-pause-words.dp-lit, ${P}.orr-pause--phone .sf-pause-words .dp-lit {
       gap:1px 14px !important; row-gap:1px !important; }
     ${P}.orr-pause--phone > .sf-pause-foot { min-height:0 !important; padding:0 !important; gap:4px !important; }
@@ -470,7 +473,7 @@ export const MOBILE_SCREEN_CSS = `
   ${B} .sxb-ops .sx-tile__gloss { display:none !important; }
   ${B} .sxb-ops .sx-comms { order:2; margin:0 !important; }
   ${B} .sxb-ops .sxb-launch-seat { order:3; margin:0 0 0 auto !important; }
-  ${B} .sxb-launch { gap:8px !important; padding:4px 2px 4px !important; min-height:44px !important; }
+  ${B} .sxb-launch { gap:8px !important; padding:4px 12px 4px !important; min-height:44px !important; }
   ${B} .sxb-launch__label { font-size:15px !important; letter-spacing:.08em !important; }
   /* A phone held upright: the crown shares its width by what each column holds, so MUNITIONS stays one word
      and CREDIT LINE OPEN takes two lines, not three; the next step's hint drops under its title at full width
@@ -506,19 +509,26 @@ export const MOBILE_SCREEN_CSS = `
     ${B} .sxb-tape :is(.sxb-event__badge, .sxb-event__title) { letter-spacing:.06em !important; }
     ${B} .sxb-tape .sxb-event > * { margin-right:4px !important; }
   }
-  /* A phone on its side has ~390px: the berth scrolls as one page there, with the destination foot pinned. */
+  /* A phone on its side has ~390px. The berth is a column of three rows: the head, the tab body and the
+     destination foot. The tab body is the one scroll and it ends at the foot's top edge, so nothing a row
+     shows is ever drawn under the foot, at rest or at the end of the scroll. */
   @media (max-height:560px) {
-    ${B} { overflow-x:hidden !important; overflow-y:auto !important; padding-bottom:0 !important; scroll-padding-bottom:0 !important; }
-    ${B} .dp-frame__body--station, ${B} .dp-frame__body--station > .sx-screen__body { flex:none !important; overflow:visible !important; }
-    /* keyboard focus or a jump to a row scrolls it only as far as the screen's bottom edge, which parked the
-       Market's price figures (Buy here, Sell here, Typical, Demand) under the pinned foot (~58px). Every row in
-       the tab body keeps that much clear below it: scroll-margin on the rows, not scroll-padding on the berth,
-       which would also catch the foot's own tiles (the station focuses one on open) and scroll the head away. */
-    ${B} #sx-panel * { scroll-margin-bottom:72px; }
+    ${B} { overflow:hidden !important; padding-bottom:0 !important; scroll-padding-bottom:0 !important; }
+    ${B} header.sxb-berth { flex:0 0 auto !important; }
+    /* the head is one line on a phone on its side: place and tab left, purse and vitals right */
+    ${B} header.sxb-berth > .sx-dh { padding-block:6px !important; align-items:center !important; }
+    ${B} .sx-dh__where { flex-direction:row !important; align-items:baseline !important; gap:0 10px !important; }
+    ${B} .sx-dh__purse { flex-direction:row !important; align-items:baseline !important; gap:0 16px !important; margin-left:auto; }
+    ${B} .dp-frame__body--station { flex:1 1 0 !important; min-height:0 !important; display:flex !important; flex-direction:column !important; overflow:hidden !important; }
+    /* the tab panel itself is the scroll region (it is the tabbable one), so a focus stop is never taller than its frame */
+    ${B} .dp-frame__body--station > .sx-screen__body { flex:1 1 0 !important; min-height:0 !important; overflow-x:hidden !important; overflow-y:auto !important;
+      overscroll-behavior:contain; scroll-padding-block:12px; scroll-behavior:auto; }
+    /* the foot is a row of its own now, so a focused row only needs its own 12px of air from the body's edge
+       (scroll-padding-block above): the nearest edge, never centred, and instant. */
     /* each dial column is ~125-160px here, so a crown label stands whole: MUNITIONS broke its last letter at the 60px dial cap */
     ${B} .sxb-vital__label { max-width:none !important; white-space:nowrap !important; overflow-wrap:normal !important; }
     /* one row, not two: the tabs take what Comms and Undock leave and slide sideways if a narrow phone runs out */
-    ${B} footer.sxb-ops { position:sticky !important; bottom:0 !important; background:rgb(5 7 10) !important; flex-wrap:nowrap !important;
+    ${B} footer.sxb-ops { position:relative !important; bottom:auto !important; flex:0 0 auto !important; background:rgb(5 7 10) !important; flex-wrap:nowrap !important;
       gap:0 12px !important; padding:3px 0 calc(3px + env(safe-area-inset-bottom, 0px)) !important; }
     ${B} .sxb-ops .of-facility-rail { flex:1 1 0 !important; width:auto !important; overflow-x:auto !important; overflow-y:hidden !important;
       overscroll-behavior-x:contain; scrollbar-width:none; }
@@ -594,12 +604,12 @@ export const MOBILE_SCREEN_CSS = `
   /* the arc's end numbers sit 7 units lower: at the low end the knob sat on the "0" */
   ${M} .orr-qdial__end { font-size:16.1px; transform:translateY(7px); }
   /* The word sits under the number, where the ring is widest; above it, QUANTITY ran into the arc on both sides. */
-  ${M} .sx-qty .sx-qty__k { left:8px !important; width:112px !important; top:56px !important; font-size:12px !important; letter-spacing:.03em !important; }
+  ${M} .sx-qty .sx-qty__k { left:8px !important; width:112px !important; top:62px !important; font-size:12px !important; letter-spacing:.03em !important; }
   /* the number's box sits inside the ring's ticks: at 80px wide it ran over them on both sides */
-  ${M} .sx-qty .sx-qty__in { left:36px !important; width:56px !important; top:24px !important; height:32px !important; min-height:32px !important;
-    font-size:28px !important; line-height:32px !important; }
+  ${M} .sx-qty .sx-qty__in { left:34px !important; width:60px !important; top:14px !important; height:44px !important; min-height:44px !important;
+    font-size:28px !important; line-height:44px !important; }
   ${M} .sx-qty .sx-qty__words { top:110px !important; left:0 !important; right:0 !important; justify-content:space-between !important; }
-  ${M} .sx-qty :is(.sx-qty__b, .sx-qty__max) { font-size:12px !important; letter-spacing:.08em !important; min-height:44px !important; padding:0 !important; min-width:40px !important;
+  ${M} .sx-qty :is(.sx-qty__b, .sx-qty__max) { font-size:12px !important; letter-spacing:.08em !important; min-height:44px !important; padding:0 !important; min-width:44px !important;
     display:inline-flex !important; align-items:center !important; justify-content:center !important; text-align:center !important; }
   /* Fewer / More read as − / + keys (their words stay the accessible name) */
   ${M} .sx-qty .sx-qty__b { font-size:0 !important; letter-spacing:0 !important; }
@@ -662,10 +672,18 @@ export const MOBILE_SCREEN_CSS = `
   }
   ${M} .sx-mkt-browser__filters li { flex:none !important; margin:0 !important; padding:0 !important; }
   /* each family is a framed key: its word keeps a 10px pad off the frame (at 0, "Raw & rare" sat on both edges) */
-  ${M} .sx-mkt-filter { min-height:40px !important; padding:0 10px !important; font-size:12px !important; letter-spacing:.12em !important; white-space:nowrap !important; }
+  ${M} .sx-mkt-filter { min-height:44px !important; padding:0 10px !important; font-size:12px !important; letter-spacing:.12em !important; white-space:nowrap !important; }
   ${M} .orr-mkt-find { position:relative !important; inset:auto !important; width:100% !important; margin:4px 0 6px !important; padding:0 !important; }
   ${M} .sx-mkt-browser__rail { position:relative !important; inset:auto !important; height:auto !important; max-height:none !important; overflow:visible !important; }
   ${M} .sx-mkt-table { width:100% !important; table-layout:fixed !important; font-size:12px; }
+  /* Station links and the hold readout grow their hit box to 44px on a phone (station-workbench.css grows it 5px, or 14px under 700px wide) */
+  ${B} :is(.sf-entity-link, .sx-dh__vital--hold) { --sx-hit-grow:14px; }
+  /* contracts: the list's own labels and the Track key keep the 12px card inset and a 44px hit box */
+  ${B} .sx-ct__hang > :is(.fh-legend, .sx-ct__yours) { padding-left:12px !important; padding-right:12px !important; }
+  ${B} .sx-ct-row { padding:12px 16px 9px !important; }
+  ${B} .sx-job__track { min-height:44px !important; padding:0 12px !important; }
+  /* a commodity row is a touch target: 44px, the same as every key */
+  ${M} .sx-mkt-table tr.sx-mkt-row { height:44px !important; }
   ${M} .sx-mkt-table :is(td, th) { padding-left:4px !important; padding-right:4px !important; }
   ${M} .sx-mkt-table :is(th, td):first-child { padding-left:0 !important; }
   ${M} .sx-mkt-table .k-row__name, ${M} .sx-mkt-row__name { white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; }

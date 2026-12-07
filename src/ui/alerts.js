@@ -6,7 +6,7 @@
 //      and the HUD-driven low-shield/low-hull pills. Deduped by `key`, severity-sorted, ttl-expired.
 //      These are NOT "voices"; they are status lights and are exempt from the one-voice queue.
 //   2. THE ONE-VOICE FLOOR — a single transient attention line, owned by voiceArbiter.js. Every
-//      transient one-shot alert we raise (SHIELDS DOWN, TAKING FIRE, CARGO FULL, OUT OF FUEL) and
+//      transient one-shot alert we raise (Shield down — protect the hull, Taking fire, Cargo hold full — dock to sell, Out of fuel) and
 //      every finite-ttl `alert` event from other systems is ROUTED through the arbiter (voice.say,
 //      channel 'alert') instead of stacking its own pill, so nothing ever talks over anything else.
 //      This module also PRESENTS that floor (voice:surface / voice:clear) as the top pill in #alerts
@@ -45,11 +45,10 @@ export const FOUNDRY_RETURN_ALERT = 'foundry-return';
 // tutorial channel; transaction ACKs and numeric/loot floaters are never in this set.
 export const VOICE_OWNED_ALERT_TEXTS = Object.freeze([
   'CARGO FULL',
-  'CARGO HOLD FULL',
-  'SHIELDS DOWN',
-  'SHIELD DOWN',
-  'TAKING FIRE',
-  'OUT OF FUEL',
+  'Cargo hold full — dock to sell',
+  'Shield down — protect the hull',
+  'Taking fire',
+  'Out of fuel',
 ]);
 
 const BLOCKED_OUTPUT_STATES = new Set(['starved', 'no-power', 'backlogged']);
@@ -93,7 +92,7 @@ function researchGrantLabel(p) {
 export function blockedOutputAlertText(payload) {
   if (!payload) return null;
   const s = String(payload.state || payload.status || '');
-  return BLOCKED_OUTPUT_STATES.has(s) ? 'OUTPUT BLOCKED' : null;
+  return BLOCKED_OUTPUT_STATES.has(s) ? 'Output blocked' : null;
 }
 
 const HAZARD_ALERT_TEXT = Object.freeze({
@@ -357,7 +356,7 @@ export function createAlerts(ctx) {
 
   function syncBlockedOutputPill() {
     if (blockedMills.size > 0) {
-      raise({ key: 'mill-blocked', sev: 'warn', text: 'OUTPUT BLOCKED', ttl: Infinity });
+      raise({ key: 'mill-blocked', sev: 'warn', text: 'Output blocked', ttl: Infinity });
     } else {
       clear('mill-blocked');
     }
@@ -424,7 +423,7 @@ export function createAlerts(ctx) {
   // Route a transient one-shot alert through the voiceArbiter so it takes the single top-center
   // one-voice floor rather than stacking a parallel pill. Danger is life-critical → explicit
   // priority 110 (above 'story'); warn = the 'alert' channel default (80); info = ambient (10).
-  // A stable id ('alert:<key>') coalesces repeats so a per-frame condition (TAKING FIRE fires on
+  // A stable id ('alert:<key>') coalesces repeats so a per-frame condition (Taking fire fires on
   // every hit) refreshes the floor in place instead of spamming the queue.
   function announce({ key, sev = 'info', text = '', ttl = 2 } = {}) {
     if (!text) return;
@@ -496,7 +495,7 @@ export function createAlerts(ctx) {
     }
     floorEl.className = `sf-alert sf-alert--floor sf-alert--${sev} dp-annunc dp-annunc--${sev}`;
     // The floor reuses ONE element across voices, so the lens must re-tint per severity — a
-    // danger voice (TAKING FIRE) wears the kit's red lamp, never the amber warning dot.
+    // danger voice (Taking fire) wears the kit's red lamp, never the amber warning dot.
     floorEl._lens.className = `dp-annunc__lens dp-lamp${sev === 'danger' ? ' dp-lamp--danger' : ''}`;
     // Danger is announced assertively (mirrors the prior danger-pill a11y behavior); every other
     // voice is polite so it never interrupts a screen reader mid-sentence.
@@ -743,21 +742,21 @@ export function createAlerts(ctx) {
   // a change of state the pilot must act on — takes the danger floor.
   bus.on('combat:damage', (p) => {
     if (!p || !p.isPlayer) return;
-    if (p.brokeShield) announce({ key: 'shield-down', sev: 'danger', text: 'SHIELDS DOWN', ttl: 3 });
+    if (p.brokeShield) announce({ key: 'shield-down', sev: 'danger', text: 'Shield down — protect the hull', ttl: 3 });
   }, { presentation: true });
   // Missile lock is a condition-bound STATUS light (raised on lock, cleared on unlock) — it must
   // stay visible while the lock holds, so it stays a pill, not a one-shot voice. The emitter
   // fires only on lock CHANGE, so the pill carries ttl:Infinity; clear('lock') on unlock is
   // the only exit (a finite ttl let it expire mid-lock and blink on jittery re-acquire).
   bus.on('combat:lockChanged', ({ locked }) => {
-    if (locked) raise({ key: 'lock', sev: 'danger', text: 'MISSILE LOCK', ttl: Infinity });
+    if (locked) raise({ key: 'lock', sev: 'danger', text: 'Missile lock', ttl: Infinity });
     else clear('lock');
   });
   // cargo-full: arbiter owns the short status line. floatingText may still emit a parallel
   // toast('CARGO FULL') — toasts.js drops it via isVoiceOwnedAlertToast. Numeric/loot floaters
   // are untouched. Tutorial longform ("Cargo hold full! Dock…") stays on the tutorial channel.
-  bus.on('cargo:full', () => announce({ key: 'cargo-full', sev: 'warn', text: 'CARGO HOLD FULL', ttl: 2.5 }));
-  bus.on('fuel:empty', () => announce({ key: 'fuel', sev: 'danger', text: 'OUT OF FUEL', ttl: 4 }));
+  bus.on('cargo:full', () => announce({ key: 'cargo-full', sev: 'warn', text: 'Cargo hold full — dock to sell', ttl: 2.5 }));
+  bus.on('fuel:empty', () => announce({ key: 'fuel', sev: 'danger', text: 'Out of fuel', ttl: 4 }));
 
   // Worldfeel — developed rock, a hull skim, and a volatile stage. Each admits on sim tick
   // so a held beam does not refresh the floor every frame. Stable cargo is not a voice.

@@ -133,7 +133,6 @@
 
   /* The scale, px at 1920. 14 px is the floor for every step (check-type-floor holds the flight HUD to it): a small
      window never shrinks a word under it. */
-  --dp-fs-etch:var(--dp-fs-data);   /* retired 12 px role: now the 14 px data size; callers outside the flight skins move to --dp-fs-data as their screens do */
   --dp-fs-data:max(14px, calc(14px * var(--dp-s) * var(--sf-text-scale, 1)));   /* dense readings */
   --dp-fs-body:max(14px, calc(16px * var(--dp-s) * var(--sf-text-scale, 1)));   /* running copy */
   --dp-fs-read:max(14px, calc(20px * var(--dp-s) * var(--sf-text-scale, 1)));   /* an emphasised reading */
@@ -389,7 +388,7 @@ html.sf-high-contrast {
 .dp-etch {
   font-family:var(--dp-face-etch);
   font-variation-settings:"wght" 600, "wdth" 62;
-  font-size:var(--dp-fs-etch);
+  font-size:var(--dp-fs-data);
   letter-spacing:.17em; text-transform:uppercase; white-space:nowrap;
   color:var(--dp-ink-mute);
 }
@@ -602,13 +601,13 @@ html.sf-high-contrast :focus-visible { outline-color:#fff !important; }
 }
 .dp-placard__sub {
   font-family:var(--dp-face-etch); font-variation-settings:"wght" 700, "wdth" 62;
-  font-size:var(--dp-fs-etch); letter-spacing:.2em; text-transform:uppercase; color:var(--dp-ink-mute);
+  font-size:var(--dp-fs-data); letter-spacing:.2em; text-transform:uppercase; color:var(--dp-ink-mute);
 }
 
 /* == dp-legend -- a printed label; dp-rule -- the hairline between sections. == */
 .dp-legend {
   font-family:var(--dp-face-etch); font-variation-settings:"wght" 700, "wdth" 62;
-  font-size:var(--dp-fs-etch); letter-spacing:.18em; text-transform:uppercase; color:var(--dp-ink-mute);
+  font-size:var(--dp-fs-data); letter-spacing:.18em; text-transform:uppercase; color:var(--dp-ink-mute);
 }
 .dp-rule { height:1px; margin:10px 0; background:var(--dp-rule); }
 .dp-section-head { display:flex; align-items:baseline; gap:12px; margin:0 0 8px; }
@@ -655,7 +654,7 @@ html.sf-high-contrast :focus-visible { outline-color:#fff !important; }
 /* Destructive: bone at rest with a red rule along the bottom; red arrives with intent. */
 .dp-key--hazard { --dpk-rule:linear-gradient(0deg, var(--dp-danger) 2px, transparent 0); }
 .dp-key--hazard:is(:hover, :focus-visible) { --dpk-fill:var(--dp-danger); --dpk-cut:none; color:var(--dp-metal-0); box-shadow:0 0 18px var(--dp-danger-bloom); }
-.dp-key--small { min-height:32px; padding:0 calc(var(--dp-cut) + 8px) 0 12px; font-size:var(--dp-fs-etch); letter-spacing:.12em; }
+.dp-key--small { min-height:32px; padding:0 calc(var(--dp-cut) + 8px) 0 12px; font-size:var(--dp-fs-data); letter-spacing:.12em; }
 .dp-key--icon { padding:0 calc(var(--dp-cut) + 4px) 0 8px; min-width:var(--dp-key-h-2); }
 .dp-key[disabled], .dp-key[aria-disabled="true"] { --dpk-fill:rgb(232 226 212 / .04); --dpk-cut:none; cursor:not-allowed; color:var(--dp-ink-mute); box-shadow:none; }
 .dp-key--primary[disabled], .dp-key--primary[aria-disabled="true"] {
@@ -679,7 +678,7 @@ html.sf-high-contrast :focus-visible { outline-color:#fff !important; }
   display:flex; align-items:center; justify-content:center; gap:7px; min-height:36px; padding:0 2px;
   border:0; border-radius:0; cursor:pointer; background:transparent;
   font-family:var(--dp-face-etch); font-variation-settings:"wght" 700, "wdth" 78;
-  font-size:var(--dp-fs-etch); letter-spacing:.14em; text-transform:uppercase; white-space:nowrap;
+  font-size:var(--dp-fs-data); letter-spacing:.14em; text-transform:uppercase; white-space:nowrap;
   color:var(--dp-ink-dim); overflow:hidden; text-overflow:ellipsis;
   transition:color var(--dp-d-cut) var(--dp-ease-lamp);
 }
@@ -730,7 +729,7 @@ button.dp-row, a.dp-row, .dp-row[tabindex] { cursor:pointer; width:100%; text-al
   -webkit-appearance:none; appearance:none; display:inline-flex; gap:18px; align-items:stretch;
   min-height:32px; padding:0; box-sizing:border-box; cursor:pointer; border:0; border-radius:0;
   background:linear-gradient(0deg, var(--dp-rule-hi) 1px, transparent 0);
-  font-family:var(--dp-face-etch); font-variation-settings:"wght" 700, "wdth" 78; font-size:var(--dp-fs-etch); letter-spacing:.14em; text-transform:uppercase;
+  font-family:var(--dp-face-etch); font-variation-settings:"wght" 700, "wdth" 78; font-size:var(--dp-fs-data); letter-spacing:.14em; text-transform:uppercase;
 }
 .dp-switch > span { display:flex; align-items:center; padding:0 2px; color:var(--dp-ink-dim); transition:color var(--dp-d-cut) var(--dp-ease-lamp); }
 .dp-switch[aria-checked="false"] > span:first-child,
@@ -968,7 +967,7 @@ html.sf-high-contrast .dp-key--primary { --dpk-fill:#ffd98c; color:#000; }
    wraps: .dp-etch is nowrap because a LEGEND is one line, and a sentence in a legend's clothes is
    how the pause brief's save line ran out past the plate edge. */
 .dp-copy--fine {
-  font-size:var(--dp-fs-etch); letter-spacing:.04em; color:var(--dp-ink-mute);
+  font-size:var(--dp-fs-data); letter-spacing:.04em; color:var(--dp-ink-mute);
   text-shadow:var(--dp-etch-shadow);
 }
 
@@ -984,7 +983,7 @@ html.sf-high-contrast .dp-key--primary { --dpk-fill:#ffd98c; color:#000; }
 .dp-title__eyebrow {
   font-family:var(--dp-face-etch);
   font-variation-settings:"wght" 620, "wdth" 68;
-  font-size:var(--dp-fs-etch);
+  font-size:var(--dp-fs-data);
   letter-spacing:.22em; text-transform:uppercase;
   color:var(--dp-ink-mute);
   text-shadow:var(--dp-etch-shadow);
@@ -1056,7 +1055,7 @@ html.sf-high-contrast .dp-key--primary { --dpk-fill:#ffd98c; color:#000; }
     font-size:var(--dp-fs-title); line-height:1; color:CanvasText;
     font-family:var(--dp-face-display); text-transform:uppercase;
   }
-  .dp-monogram { font-size:var(--dp-fs-etch); }
+  .dp-monogram { font-size:var(--dp-fs-data); }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════════════════════
@@ -1148,7 +1147,7 @@ html.sf-high-contrast .dp-key--primary { --dpk-fill:#ffd98c; color:#000; }
 .dp-menu__group {
   font-family:var(--dp-face-etch);
   font-variation-settings:"wght" 620, "wdth" 66;
-  font-size:var(--dp-fs-etch);
+  font-size:var(--dp-fs-data);
   letter-spacing:.2em; text-transform:uppercase;
   color:var(--dp-ink-mute); text-shadow:var(--dp-etch-shadow);
   margin:calc(var(--dp-u) * 3) 0 calc(var(--dp-u) * 0.5) calc(var(--dp-u) * 4);
@@ -1175,7 +1174,7 @@ html.sf-high-contrast .dp-key--primary { --dpk-fill:#ffd98c; color:#000; }
   width:auto;
   gap:calc(var(--dp-u) * 2);
   padding:calc(var(--dp-u) * 1.5) calc(var(--dp-u) * 2.5);
-  font-size:var(--dp-fs-etch);
+  font-size:var(--dp-fs-data);
   font-family:var(--dp-face-etch);
   font-variation-settings:"wght" 660, "wdth" 74;
   letter-spacing:.11em;
@@ -1198,7 +1197,7 @@ html.sf-high-contrast .dp-key--primary { --dpk-fill:#ffd98c; color:#000; }
   display:inline-flex; width:auto;
   font-family:var(--dp-face-etch);
   font-variation-settings:"wght" 620, "wdth" 70;
-  font-size:var(--dp-fs-etch); letter-spacing:.14em;
+  font-size:var(--dp-fs-data); letter-spacing:.14em;
   padding:calc(var(--dp-u) * 1) calc(var(--dp-u) * 1.5);
 }
 .dp-menu__item--fine::before { display:none; }
@@ -1265,7 +1264,7 @@ html.sf-high-contrast .dp-key--primary { --dpk-fill:#ffd98c; color:#000; }
   height:calc(var(--dp-row) * .82); flex:0 0 auto;
   font-family:var(--dp-face-etch);
   font-variation-settings:"wght" 620, "wdth" 66;
-  font-size:var(--dp-fs-etch);
+  font-size:var(--dp-fs-data);
   letter-spacing:.17em; text-transform:uppercase;
   color:var(--dp-ink-mute);
   border-bottom:1px solid var(--dp-rule-hi);
@@ -1466,7 +1465,7 @@ html.sf-motion-reduce .dp-menu__item:is(:hover, :focus-visible) { transform:none
   flex:0 0 100%;
   margin:clamp(12px, 1.4vh, 20px) 0 2px;
   color:var(--dp-ink-mute);
-  font-size:var(--dp-fs-etch);
+  font-size:var(--dp-fs-data);
   letter-spacing:.18em;
   text-transform:uppercase;
 }
@@ -1559,7 +1558,7 @@ html.sf-motion-reduce .dp-menu__item:is(:hover, :focus-visible) { transform:none
 /* A quiet run of verbs — a footer, a bank. Same substance, one size down. */
 .dp-lit--fine .dp-lit__item {
   font-family:var(--dp-face-etch); font-variation-settings:"wght" 620, "wdth" 70;
-  font-size:var(--dp-fs-etch); letter-spacing:.14em; padding:calc(var(--dp-u)) calc(var(--dp-u) * 1.5);
+  font-size:var(--dp-fs-data); letter-spacing:.14em; padding:calc(var(--dp-u)) calc(var(--dp-u) * 1.5);
   width:auto; display:inline-flex;
 }
 .dp-lit--fine { flex-direction:row; flex-wrap:wrap; align-items:center; gap:calc(var(--dp-u) * 3); }
@@ -1643,7 +1642,7 @@ html.sf-motion-reduce .dp-menu__item:is(:hover, :focus-visible) { transform:none
 /* The unit or the legend that rides a figure: etched, small, never competing. */
 .dp-figure__unit {
   font-family:var(--dp-face-etch); font-variation-settings:"wght" 620, "wdth" 68;
-  font-size:var(--dp-fs-etch); letter-spacing:.17em; text-transform:uppercase;
+  font-size:var(--dp-fs-data); letter-spacing:.17em; text-transform:uppercase;
   color:var(--dp-ink-mute); text-shadow:var(--dp-etch-shadow);
 }
 @media (forced-colors:active) {

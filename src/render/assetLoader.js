@@ -30,6 +30,62 @@ import {
 import { createAsyncAdmission } from './asyncAdmission.js';
 import { preuploadAuthoredTextures } from './textureUploadLane.js';
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
+import { SF_DEV } from '../core/devMode.js';
+
+function decoderNowMs() {
+  return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+    ? performance.now()
+    : Date.now();
+}
+
+/** The boot timeline records the first presented title frame; read-only here (a probe surface). */
+function titleFramePresented() {
+  const timeline = globalThis.__SF_BOOT_TIMELINE__;
+  return !!(timeline && Array.isArray(timeline.marks)
+    && timeline.marks.some((row) => row.name === 'title-visible' || row.name === 'title-interactive'));
+}
+
+/**
+ * Dev-only: name decoder work that landed on a presented frame. The pool is pre-warmed behind the
+ * boot veil (prewarmAuthoredAssetDecoders), so any spawn or resize seen after the title frame is a
+ * regression the frame-time reports would otherwise only show as an unexplained hitch.
+ */
+function notePresentedFrameDecoderWork(label, startedAt) {
+  if (!SF_DEV || !titleFramePresented()) return;
+  const durationMs = Math.max(0, decoderNowMs() - startedAt);
+  if (durationMs > 8) {
+    console.warn(`[assetLoader] ${label} after the title frame: ${durationMs.toFixed(1)} ms`);
+  }
+}
+
+/**
+ * A renderer-shaped capability probe for pre-warming the KTX2 pool before the game's own renderer
+ * exists. detectSupport only reads WebGL extensions on the WebGL path, so a scratch context gives
+ * the workers the same transcoder config the real renderer will stamp later. The context is lost
+ * immediately; no drawable state is created or retained.
+ */
+function probeKtx2Support() {
+  const doc = globalThis.document;
+  if (!doc || typeof doc.createElement !== 'function') return null;
+  let canvas = null;
+  let gl = null;
+  try {
+    canvas = doc.createElement('canvas');
+    gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+  } catch (_) {
+    return null;
+  }
+  if (!gl) return null;
+  const getExtension = (name) => {
+    try { return gl.getExtension(name); } catch (_) { return null; }
+  };
+  const extensions = Object.freeze({
+    has(name) { return !!getExtension(name); },
+    get: getExtension,
+  });
+  try { getExtension('WEBGL_lose_context')?.loseContext?.(); } catch (_) { /* driver keeps it */ }
+  return Object.freeze({ isWebGPURenderer: false, extensions });
+}
 
 function authoredRequestUrl(url) {
   if (typeof WorkerGlobalScope === 'function' && globalThis instanceof WorkerGlobalScope
@@ -108,6 +164,51 @@ export const ASSET_RUNTIME_DECODER_CONTRACT = Object.freeze({
     'KHR_meshopt_compression',
   ]),
 });
+
+/**
+ * The roles an authored asset can be kept resident under. These are the classes the loader itself
+ * posts; a caller may pass a more specific warm-purpose role through its request (the residency
+ * governor reads 'warm|runway|prewarm|armory|predicted' from it), but every entry point still goes
+ * through one retain call and one of these classes.
+ */
+export const ASSET_RETAIN_ROLE = Object.freeze({
+  PREVIEW: 'preview',
+  LIVE_BOUNDARY: 'live-boundary',
+  RUNTIME_CACHE: 'runtime-cache',
+  DECODE_CACHE: 'decode-cache',
+  RENDER_PACKAGE_CACHE: 'render-package-cache',
+  SECTOR_PREWARM: 'sector-prewarm',
+});
+
+const ASSET_RETAIN_ROLE_VALUES = new Set(Object.values(ASSET_RETAIN_ROLE));
+
+/**
+ * The one call that keeps an authored asset resident.
+ *
+ * `residency.retain` is the registry's single refcount path (assetResidency.js); this wrapper is
+ * its only authored-asset entry point. Preview leases, the post-decode cache lease and the
+ * render-package lease all land here, so owner/sector/demand metadata is shaped in one place and
+ * a new retain path cannot quietly grow a different flag set.
+ */
+export function retainAuthoredAsset(renderer, key, owner, options = {}) {
+  if (!renderer || !key || !owner) return false;
+  const residency = options.residency || getAssetResidency(renderer);
+  if (!residency || typeof residency.retain !== 'function') return false;
+  const role = options.role ? String(options.role) : ASSET_RETAIN_ROLE.RUNTIME_CACHE;
+  const metadata = {
+    role,
+    sectorId: options.sectorId == null ? null : String(options.sectorId),
+  };
+  if (options.softLease === true) metadata.softLease = true;
+  if (options.decodeWarm === true) metadata.decodeWarm = true;
+  if (options.decodeServed === true) metadata.decodeServed = true;
+  return residency.retain(String(key), owner, metadata);
+}
+
+/** True when `role` is one of the loader's own retain classes (callers may pass a warm role). */
+export function isAssetRetainRole(role) {
+  return ASSET_RETAIN_ROLE_VALUES.has(String(role || ''));
+}
 
 const warned = new Set();
 // Ambient tasks a deadline-or-visible caller joined — their remaining decode posts and their
@@ -302,13 +403,15 @@ export function createSharedKtx2LoaderOwner(options = {}) {
     ? options.createLoader
     : createDefaultKtx2Loader;
   let shared = null;
+  let prewarmPromise = null;
 
-  async function acquire(renderer) {
+  function ensureEntry() {
     if (!shared) {
       const entry = {
         refs: 0,
         loader: null,
         ready: null,
+        prewarmed: null,
       };
       entry.ready = Promise.resolve()
         .then(() => createLoader())
@@ -318,8 +421,11 @@ export function createSharedKtx2LoaderOwner(options = {}) {
         });
       shared = entry;
     }
+    return shared;
+  }
 
-    const entry = shared;
+  async function acquire(renderer) {
+    const entry = ensureEntry();
     entry.refs += 1;
     try {
       const loader = await entry.ready;
@@ -331,6 +437,36 @@ export function createSharedKtx2LoaderOwner(options = {}) {
       releaseEntry(entry);
       throw error;
     }
+  }
+
+  /**
+   * One pre-warm for the boot: create the shared loader, stamp the transcoder capability config
+   * from a scratch WebGL probe, wait for the wasm, and hand it to every pool worker. The worker
+   * pool is sized once by configureCspSafeKtx2Loader; this only fills the slots it declared.
+   */
+  async function prewarm() {
+    if (!prewarmPromise) {
+      prewarmPromise = (async () => {
+        const entry = ensureEntry();
+        const loader = await entry.ready;
+        if (!loader) return 0;
+        if (!loader.workerConfig && typeof loader.detectSupport === 'function') {
+          const support = probeKtx2Support();
+          if (!support) return 0;
+          loader.detectSupport(support);
+        }
+        // The CSP-safe init fetches the wasm and installs the worker creator; workers cannot be
+        // created before it has resolved.
+        if (typeof loader.init === 'function') await loader.init();
+        const pool = loader.workerPool;
+        if (!pool || typeof pool.prewarmWorkers !== 'function') return 0;
+        return pool.prewarmWorkers();
+      })().catch((error) => {
+        prewarmPromise = null;
+        throw error;
+      });
+    }
+    return prewarmPromise;
   }
 
   function release(loader) {
@@ -346,6 +482,7 @@ export function createSharedKtx2LoaderOwner(options = {}) {
     entry.refs -= 1;
     if (entry.refs > 0) return;
     if (shared === entry) shared = null;
+    if (prewarmPromise) prewarmPromise = null;
     // Prefer synchronous dispose once the loader exists so runtime retirement matches the
     // prior disposableDecoders timing. If create is still in flight, dispose after settle.
     if (entry.loader && typeof entry.loader.dispose === 'function') {
@@ -367,7 +504,7 @@ export function createSharedKtx2LoaderOwner(options = {}) {
     });
   }
 
-  return Object.freeze({ acquire, release, peek });
+  return Object.freeze({ acquire, release, peek, prewarm });
 }
 
 async function createDefaultKtx2Loader() {
@@ -393,15 +530,7 @@ export function configureCspSafeKtx2Loader(ktx2, options = {}) {
   }
   // KTX2 transcode is the widest stage of a texture-dense package decode — one task per
   // image over the pool, so a 15-texture ship package serializes into ~4 waves on the
-  // stock 4-worker pool. Scale the pool with real core headroom; small hosts keep the
-  // stock 4 (decode workers share cores with the present thread, and the meshopt lane
-  // holds its own <=4 co-cap).
-  if (typeof ktx2.workerPool.setWorkerLimit === 'function') {
-    const cores = (typeof navigator !== 'undefined' && Number.isFinite(navigator.hardwareConcurrency))
-      ? navigator.hardwareConcurrency
-      : 4;
-    ktx2.workerPool.setWorkerLimit(Math.max(4, Math.min(8, cores - 2)));
-  }
+  // stock 4-worker pool. The pool width is configured below and filled by the boot pre-warm.
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const WorkerImpl = options.WorkerImpl || globalThis.Worker;
   const MessageEventImpl = options.MessageEventImpl || globalThis.MessageEvent;
@@ -420,6 +549,29 @@ export function configureCspSafeKtx2Loader(ktx2, options = {}) {
   const decodeBudget = options.decodeBudget || sharedDecodeTaskBudget();
   const pendingPoolTasks = new Set();
   const pool = ktx2.workerPool;
+  // Capacity is a boot decision: set once here, filled by prewarmAuthoredAssetDecoders before the
+  // title presents. A later resize would re-shape the pool inside a presented frame.
+  if (typeof pool.setWorkerLimit === 'function' && pool.spacefaceWorkerLimitSet !== true) {
+    const cores = (typeof navigator !== 'undefined' && Number.isFinite(navigator.hardwareConcurrency))
+      ? navigator.hardwareConcurrency
+      : 4;
+    const limitStartedAt = decoderNowMs();
+    pool.setWorkerLimit(Math.max(4, Math.min(8, cores - 2)));
+    pool.spacefaceWorkerLimitSet = true;
+    notePresentedFrameDecoderWork('KTX2 pool resize', limitStartedAt);
+  }
+  // The worker creator is installed by init(); time every spawn through the pool so a lazy
+  // first-decode spawn (or one after trimIdleWorkers) is named on a presented frame.
+  if (typeof pool.setWorkerCreator === 'function' && pool.spacefaceSpawnInstrumented !== true) {
+    const installCreator = pool.setWorkerCreator.bind(pool);
+    pool.spacefaceSpawnInstrumented = true;
+    pool.setWorkerCreator = (create) => installCreator((...args) => {
+      const spawnStartedAt = decoderNowMs();
+      const worker = create(...args);
+      notePresentedFrameDecoderWork('Basis worker spawn', spawnStartedAt);
+      return worker;
+    });
+  }
   const idleTrimMs = Number.isFinite(options.idleTrimMs) ? options.idleTrimMs : 15_000;
   const setIdleTimer = options.setTimer || setTimeout;
   const clearIdleTimer = options.clearTimer || clearTimeout;
@@ -551,6 +703,21 @@ export function trimIdleKtx2Workers() {
 }
 
 /**
+ * Boot pre-warm: the shared Basis transcoder is fetched and every pool worker spawned behind the
+ * loading veil, before the first presented title frame. Called once by the title boot's awaited
+ * path (src/ui/titleEntry.js). Soft failure: a host without WebGL keeps the lazy first-decode
+ * path, which still works.
+ */
+export async function prewarmAuthoredAssetDecoders() {
+  try {
+    return await sharedKtx2LoaderOwner.prewarm();
+  } catch (error) {
+    warnOnce('ktx2-prewarm', '[assetLoader] KTX2 decoder pre-warm failed; the first decode will start it', error);
+    return 0;
+  }
+}
+
+/**
  * Soft-failure acquire for the world-texture loaders (deep-sky plates, painted planets,
  * rock families). They hold the reference for the session — the shared pool's transcode
  * work replaces their per-boot image decode — and must never fail a load because the
@@ -611,7 +778,7 @@ export function createAuthoredAssetLease(renderer, options = {}) {
     type: 'authored-asset-lease',
     id: options.ownerId == null ? null : String(options.ownerId),
   });
-  const role = options.role || 'preview';
+  const role = options.role || ASSET_RETAIN_ROLE.PREVIEW;
   const sectorId = options.sectorId == null ? null : String(options.sectorId);
   let active = true;
   const isActive = () => active && !!residency && !residency.isOwnerReleased(owner);
@@ -628,9 +795,6 @@ export function createAuthoredAssetLease(renderer, options = {}) {
     load(url, requestOptions = {}) {
       if (!active) return Promise.resolve(null);
       return loadAuthoredPart(url, { ...requestOptions, renderer, ...loadOptions });
-    },
-    retain(key) {
-      return active && !!residency && residency.retain(key, owner, { role, sectorId });
     },
     release(reason = 'authored-asset-lease-released') {
       if (!active) return 0;
@@ -895,14 +1059,9 @@ export async function loadAuthoredPart(url, options = {}) {
     return null;
   });
   if (!blueprint) {
-    // A join that landed inside the dead-tail window (the shared task's compile evaluated
-    // before this consumer's liveness registered) re-admits once through a fresh task —
-    // the evicted cacheKey rebuilds under this consumer's own options instead of failing
-    // the boundary into the readmission retry arm.
-    if (joinedPendingTask === task && authoredConsumerIsActive(options)) {
-      if (request) request.cancel('dead-tail-join');
-      return loadAuthoredPart(url, options);
-    }
+    // The shared task produced no blueprint: either this consumer joined a task that its creator
+    // abandoned mid-decode (owner-departed) or the decode genuinely failed. Both resolve to the
+    // caller's procedural fallback; a retry is a new request, never recursion inside this one.
     if (request) request.cancel('decode-failed');
     return null;
   }
@@ -917,16 +1076,17 @@ export async function loadAuthoredPart(url, options = {}) {
   // Only boundary-scoped loads need the soft lease — the default runtime-cache owner already pins
   // non-boundary decodes for the session, and a second lease there would defeat invalidation.
   if (residency && options.residencyOwner) {
-    residency.retain(cacheKey, runtime.decodeCacheOwner, {
-      role: 'decode-cache',
-      sectorId: options.sectorId || null,
+    const warm = WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || ''));
+    retainAuthoredAsset(renderer, cacheKey, runtime.decodeCacheOwner, {
+      role: ASSET_RETAIN_ROLE.DECODE_CACHE,
+      sectorId: options.sectorId,
       // Warm-purpose decodes (sector prewarm, decode runway, roster warm) speculate on future
       // use — a never-touched prewarm otherwise reads as the oldest idle entry and is the first
       // casualty of byte pressure, so the spawn it covered still pops cold. Non-warm boundary
       // retains are served bodies: they earn the same sweep immunity and lose the byte-pressure
       // sort last — observed demand outranks speculated demand on return visits.
-      decodeWarm: WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || '')),
-      decodeServed: !WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || '')),
+      decodeWarm: warm,
+      decodeServed: !warm,
     });
   }
   return blueprint;
@@ -1039,7 +1199,7 @@ export async function prepareSectorEntry(renderer, sectorId, requestsOrUrls, opt
           renderer,
           sectorId: exactSectorId,
           residencyOwner: owner,
-          residencyRole: 'sector-prewarm',
+          residencyRole: ASSET_RETAIN_ROLE.SECTOR_PREWARM,
           isResidencyOwnerActive: isEntryActive,
         });
       }
@@ -1369,23 +1529,15 @@ async function createRuntime(renderer) {
   const decoders = { gltf: false, ktx2: false, draco: false, meshopt: false };
   const paths = { ...ASSET_RUNTIME_DECODER_CONTRACT };
   const disposableDecoders = [];
-  let gltf;
-  let source = 'three/addons/loaders/GLTFLoader.js';
+  // One decode implementation. The retail bundle aliases three/addons/loaders/GLTFLoader.js to
+  // the vendored copy; a host where that module cannot evaluate is a broken build, not a second
+  // parser route. The boundary still resolves procedural fallbacks through loadAuthoredPart.
+  const source = 'three/addons/loaders/GLTFLoader.js';
+  const mod = await import('three/addons/loaders/GLTFLoader.js');
+  const gltf = new mod.GLTFLoader();
+  decoders.gltf = true;
 
-  try {
-    const mod = await import('three/addons/loaders/GLTFLoader.js');
-    gltf = new mod.GLTFLoader();
-    decoders.gltf = true;
-  } catch (error) {
-    warnOnce('official-gltf-loader', '[assetLoader] official GLTFLoader unavailable; compressed release assets will not load', error);
-    const mod = await import('./GLTFLoader.js');
-    gltf = new mod.GLTFLoader();
-    source = './GLTFLoader.js';
-  }
-
-  if (decoders.gltf) {
-    await attachRuntimeDecoders(gltf, renderer, decoders, disposableDecoders);
-  }
+  await attachRuntimeDecoders(gltf, renderer, decoders, disposableDecoders);
 
   const residency = getAssetResidency(renderer);
   const renderPackages = createRenderPackageLoader({
@@ -1524,7 +1676,8 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
   if (!authoredConsumerIsActive(options) && !runtime.assets.has(cacheKey)) return null;
   const packageConsumer = {
     residencyOwner: options.residencyOwner || runtime.defaultResidencyOwner,
-    residencyRole: options.residencyRole || (options.residencyOwner ? 'live-boundary' : 'runtime-cache'),
+    residencyRole: options.residencyRole
+      || (options.residencyOwner ? ASSET_RETAIN_ROLE.LIVE_BOUNDARY : ASSET_RETAIN_ROLE.RUNTIME_CACHE),
     residencySectorId: options.sectorId || null,
     residencySoftLease: !options.residencyOwner
       && WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || '')),
@@ -1543,7 +1696,8 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
       // eviction can reclaim mid-mount (decode→evict→retry livelock). Scopeless callers claim
       // the shared runtime-cache session owner, matching the late-retain fallback below.
       residencyOwner: options.residencyOwner || runtime.defaultResidencyOwner,
-      residencyRole: options.residencyRole || (options.residencyOwner ? 'live-boundary' : 'runtime-cache'),
+      residencyRole: options.residencyRole
+        || (options.residencyOwner ? ASSET_RETAIN_ROLE.LIVE_BOUNDARY : ASSET_RETAIN_ROLE.RUNTIME_CACHE),
       residencySectorId: options.sectorId || null,
       // Same ownerless-warm predicate as the GLB lane: with no boundary lifecycle to release
       // the pin, a non-soft warm role on the session fallback owner would pin the package
@@ -1639,12 +1793,19 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
     const ownerlessWarm = !options.residencyOwner
       && WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || ''));
     if (owner) {
-      claimed = record.renderPackage.retain(owner, {
-        role: options.residencyRole || (options.residencyOwner ? 'live-boundary' : 'runtime-cache'),
-        sectorId: options.sectorId || null,
+      const retainOptions = {
+        role: options.residencyRole
+          || (options.residencyOwner ? ASSET_RETAIN_ROLE.LIVE_BOUNDARY : ASSET_RETAIN_ROLE.RUNTIME_CACHE),
+        sectorId: options.sectorId,
         ...(ownerlessWarm ? { softLease: true, decodeWarm: true } : {}),
-      });
-      // Same decode-cache lease the GLB lane takes above (:858): a boundary-scoped serve used
+      };
+      // The package carries its own residency registry; the renderer lane posts through the one
+      // authored retain call. Headless runtime fixtures (no renderer) keep the package's guarded
+      // facade, which is the same registry call with its released/evicted check.
+      claimed = options.renderer
+        ? retainAuthoredAsset(options.renderer, record.residency.key, owner, retainOptions)
+        : record.renderPackage.retain(owner, retainOptions);
+      // Same decode-cache lease the GLB lane takes above: a boundary-scoped serve used
       // to leave a strictly package-cache-only residue — first casualty of the idle sweep and
       // of byte pressure — and the staleness hook then dropped the deduped task, so every
       // same-kind repeat ship paid a whole re-decode. The served lease keeps the blueprint
@@ -1653,9 +1814,9 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
       if (decodeResidency && options.residencyOwner
           && record.residency && record.residency.key) {
         const warmRole = WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || ''));
-        decodeResidency.retain(record.residency.key, runtime.decodeCacheOwner, {
-          role: 'decode-cache',
-          sectorId: options.sectorId || null,
+        retainAuthoredAsset(options.renderer, record.residency.key, runtime.decodeCacheOwner, {
+          role: ASSET_RETAIN_ROLE.DECODE_CACHE,
+          sectorId: options.sectorId,
           decodeWarm: warmRole,
           decodeServed: !warmRole,
         });

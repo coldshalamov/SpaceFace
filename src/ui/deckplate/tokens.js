@@ -161,7 +161,6 @@ export const DECKPLATE_TOKENS_CSS = `
 
   /* The scale, px at 1920. 14 px is the floor for every step (check-type-floor holds the flight HUD to it): a small
      window never shrinks a word under it. */
-  --dp-fs-etch:var(--dp-fs-data);   /* retired 12 px role: now the 14 px data size; callers outside the flight skins move to --dp-fs-data as their screens do */
   --dp-fs-data:max(14px, calc(14px * var(--dp-s) * var(--sf-text-scale, 1)));   /* dense readings */
   --dp-fs-body:max(14px, calc(16px * var(--dp-s) * var(--sf-text-scale, 1)));   /* running copy */
   --dp-fs-read:max(14px, calc(20px * var(--dp-s) * var(--sf-text-scale, 1)));   /* an emphasised reading */

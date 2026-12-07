@@ -30,7 +30,7 @@ test('one-voice seat: lamps are not voices, demo review 2026-11-23', () => {
   assert.equal(resolveVoiceSeat({ pill: true, dock: true }).seat, null);
 });
 
-test('standing HULL CRITICAL and MISSILE LOCK wear the lamp class; a timed SHIELDS DOWN does not', () => {
+test('standing HULL CRITICAL and Missile lock wear the lamp class; a timed Shield down does not', () => {
   const dom = fakeDom();
   const previous = globalThis.document;
   globalThis.document = dom;
@@ -40,8 +40,8 @@ test('standing HULL CRITICAL and MISSILE LOCK wear the lamp class; a timed SHIEL
   try {
     const alerts = createAlerts({ bus: createBus(), state: { playerId: 'p' } });
     const hull = alerts.raise({ key: 'low-hull', sev: 'danger', text: 'HULL CRITICAL', ttl: Infinity });
-    const lock = alerts.raise({ key: 'lock', sev: 'danger', text: 'MISSILE LOCK', ttl: Infinity });
-    const down = alerts.raise({ key: 'shield-down', sev: 'danger', text: 'SHIELDS DOWN', ttl: 3 });
+    const lock = alerts.raise({ key: 'lock', sev: 'danger', text: 'Missile lock', ttl: Infinity });
+    const down = alerts.raise({ key: 'shield-down', sev: 'danger', text: 'Shield down — protect the hull', ttl: 3 });
     assert.match(hull.el.className, /sf-alert--lamp/);
     assert.match(lock.el.className, /sf-alert--lamp/);
     assert.doesNotMatch(down.el.className, /sf-alert--lamp/);

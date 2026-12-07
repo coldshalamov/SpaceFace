@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatant, ensureCombatState } from '../src/combat/runtime.js';
 import { createBus } from '../src/core/eventBus.js';
-import { bracketPaintText, resolveMasslineBracketRead } from '../src/ui/masslineHud.js';
+import { bracketPaintText, resolveMasslineBracketRead } from '../src/ui/line/model.js';
 import { CURSOR_LATCH_GRACE, CURSOR_LATCH_GRACE_MAX } from '../src/systems/tetherGameplay.js';
 
 function world() {

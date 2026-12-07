@@ -15,7 +15,7 @@ const requiredRadarFeatures = [
   // 5bba14cd1 batched the per-rock drawAsteroidBlip calls into one path over nearRockSlots
   ['asteroid blips', 'nearRockSlots[i]'],
   ['ship colorblind shapes', 'semanticShape'],
-  ['lead marker', 'solveIntercept'],
+  ['lead marker', 'solveLeadSolution'],
   ['objective waypoint marker', 'state.nav'],
   ['objective waypoint label', 'waypointLabel'],
   ['objective waypoint in-range diamond', 'drawWaypointDiamond'],

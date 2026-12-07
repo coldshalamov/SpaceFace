@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
-import { masslineHud, denialNextAction } from '../src/ui/masslineHud.js';
+import { masslineHud } from '../src/ui/masslineHud.js';
+import { denialNextAction } from '../src/ui/line/model.js';
 
 function initHud(simTime = 10) {
   const bus = createBus();

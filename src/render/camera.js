@@ -209,9 +209,6 @@ export function applyChaseLookAt(cam, eyeX, eyeY, eyeZ, targetX, targetZ, cache 
 export const MASSLINE_RELEASE_ZOOM_MIN = 0.06;
 export const MASSLINE_RELEASE_ZOOM_MAX = 0.14;
 export const MASSLINE_RELEASE_ZOOM_DURATION_S = 0.65;
-// R10 (FH1-DEL-CAMERA-HUSK): the trauma/kick/kill-beat channels are deleted. IMPACT_KICK_WU_MAX
-// stays only until renderer.js drops its unused import (listed in the FH1 receipt).
-export const IMPACT_KICK_WU_MAX = 4;        // absolute displacement ceiling, world units
 // PQ-159.02 camera hold / death cam. Presentation-only: follow pose freezes, sim state is untouched.
 export const CAMERA_HOLD_S = 0.15;
 export const DEATH_CAM_HOLD_S = 1.2;
@@ -383,39 +380,6 @@ const ZOOM_OUT_RATE_MAX_WU_PER_S = 330;
 const ZOOM_OUT_STEP_MAX_FRAME_DT = 0.1; // a stall must not turn the rate into an 80 wu cut
 // Flyable-ship remaster stills must use this pose: tools/blender/spaceface_chase_camera.py
 // (60° tilt, 50° vertical FOV, offset (0, D*sin60, -D*cos60)). Studio beauty cameras do not count.
-
-/**
- * Distance falloff for a camera shake raised by a WORLD event (a ship dying somewhere) rather than
- * by something happening to the player.
- *
- * Apply distance falloff to an admitted, positioned hero beat. Proximity does not give generic
- * world destruction a claim on the player's camera.
- *
- * Shape: full strength inside FULL_RADIUS, a 1/d rolloff beyond it, and a linear taper so the
- * contribution reaches exactly zero at CUTOFF_RADIUS instead of trailing off asymptotically. Trauma
- * is squared when it becomes shake amplitude, so mid-range values damp hard already.
- */
-export const SHAKE_FULL_RADIUS_WU = 90;
-export const SHAKE_CUTOFF_RADIUS_WU = 1200;
-
-export function shakeDistanceAttenuation(distanceWu) {
-  const d = Number.isFinite(distanceWu) ? Math.max(0, distanceWu) : 0;
-  if (d <= SHAKE_FULL_RADIUS_WU) return 1;
-  if (d >= SHAKE_CUTOFF_RADIUS_WU) return 0;
-  const rolloff = SHAKE_FULL_RADIUS_WU / d;
-  const taper = 1 - (d - SHAKE_FULL_RADIUS_WU) / (SHAKE_CUTOFF_RADIUS_WU - SHAKE_FULL_RADIUS_WU);
-  return Math.max(0, Math.min(1, rolloff * taper));
-}
-
-/** Route the player's own cues and explicit hero events into the camera's shake budget. */
-export function cameraShakeAmountForPlayer(payload, playerPos) {
-  const amount = payload?.amount || 0.3;
-  const at = payload?.position;
-  if (at == null) return amount;
-  if (payload.audience !== 'hero') return 0;
-  if (!Number.isFinite(at.x) || !Number.isFinite(at.z) || !playerPos) return amount;
-  return amount * shakeDistanceAttenuation(Math.hypot(at.x - playerPos.x, at.z - playerPos.z));
-}
 
 function finiteOr(value, fallback) {
   return Number.isFinite(value) ? value : fallback;

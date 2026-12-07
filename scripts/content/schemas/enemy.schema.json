@@ -1,0 +1,240 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "enemy.schema.json",
+  "title": "Enemy row (src/data/enemies.js ENEMY_TYPES)",
+  "type": "object",
+  "required": [
+    "id", "name", "shipId", "silhouette", "factionId", "aiArchetype", "levelRange",
+    "combatDoctrineId", "hull", "armor", "armorFlat", "shield", "shieldRegen",
+    "cap", "capRegen", "maxSpeed", "accel", "turnRate", "collisionRadius", "mass",
+    "weapons", "aiDoctrine", "physicalClass", "telegraph", "counterHint",
+    "behavior", "bountyCr", "shipClass", "loot"
+  ],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "kind": { "type": "string", "minLength": 1 },
+    "shipId": { "$ref": "#/definitions/shipId" },
+    "silhouette": { "type": "string", "minLength": 1 },
+    "factionId": { "$ref": "#/definitions/factionId" },
+    "aiArchetype": { "type": "string", "minLength": 1 },
+    "levelRange": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number", "minimum": 1 }
+    },
+    "combatDoctrineId": {
+      "anyOf": [
+        { "type": "null" },
+        { "$ref": "#/definitions/doctrineId" }
+      ]
+    },
+
+    "hull": { "type": "number", "minimum": 1 },
+    "armor": { "type": "number", "minimum": 0 },
+    "armorFlat": { "type": "number", "minimum": 0 },
+    "shield": { "type": "number", "minimum": 0 },
+    "shieldRegen": { "type": "number", "minimum": 0 },
+    "shieldRegenCapable": { "type": "boolean" },
+    "shieldRegenDelay": { "type": "number", "minimum": 0 },
+    "cap": { "type": "number", "minimum": 0 },
+    "capRegen": { "type": "number", "minimum": 0 },
+
+    "combatSpeed": { "type": "number", "minimum": 0 },
+    "maxSpeed": { "type": "number", "minimum": 0 },
+    "accel": { "type": "number", "minimum": 0 },
+    "turnRate": { "type": "number", "minimum": 0 },
+    "collisionRadius": { "type": "number", "exclusiveMinimum": 0 },
+    "mass": { "type": "number", "exclusiveMinimum": 0 },
+
+    "weapons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "$ref": "#/definitions/weaponId" },
+          "dmgOverride": { "type": "number", "minimum": 0 },
+          "rofOverride": { "type": "number", "exclusiveMinimum": 0 },
+          "projSpeedOverride": { "type": "number", "minimum": 0 },
+          "rangeOverride": { "type": "number", "minimum": 0 },
+          "count": { "type": "integer", "minimum": 1 },
+          "turret": { "type": "boolean" },
+          "defensiveOnly": { "type": "boolean" },
+          "occasional": { "type": "boolean" }
+        }
+      }
+    },
+    "aiDoctrine": {
+      "type": "object",
+      "required": ["defaultActivity", "roe", "preferredRange", "leashRadius"],
+      "properties": {
+        "defaultActivity": { "type": "string", "minLength": 1 },
+        "roe": { "type": "string", "minLength": 1 },
+        "preferredRange": { "type": "number", "minimum": 0 },
+        "leashRadius": { "type": "number", "minimum": 0 }
+      }
+    },
+    "physicalClass": { "type": "string", "minLength": 1 },
+    "telegraph": {
+      "type": "object",
+      "required": ["bark", "line"],
+      "properties": {
+        "bark": { "type": "string", "minLength": 1 },
+        "line": { "type": "string", "minLength": 1 },
+        "cue": { "type": "string" }
+      }
+    },
+    "counterHint": { "type": "string", "minLength": 1 },
+    "behavior": { "type": "string", "minLength": 1 },
+    "bountyCr": { "type": "number", "minimum": 0 },
+    "shipClass": { "type": "string", "minLength": 1 },
+    "loot": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["creditsRange"],
+          "properties": {
+            "creditsRange": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "type": "number", "minimum": 0 }
+            },
+            "drops": { "$ref": "#/definitions/lootDrops" },
+            "guaranteed": { "$ref": "#/definitions/lootDrops" },
+            "blueprint": { "type": "boolean" }
+          }
+        }
+      ]
+    },
+
+    "detonator": {
+      "type": "object",
+      "required": ["blastRadius", "damage", "impulse", "triggerRange"],
+      "properties": {
+        "blastRadius": { "type": "number", "exclusiveMinimum": 0 },
+        "damage": { "type": "number", "minimum": 0 },
+        "impulse": { "type": "number", "minimum": 0 },
+        "triggerRange": { "type": "number", "minimum": 0 }
+      }
+    },
+    "directionalArmor": {
+      "type": "object",
+      "required": ["frontArcDeg", "frontMult", "rearArcDeg", "rearMult"],
+      "properties": {
+        "frontArcDeg": { "type": "number", "exclusiveMinimum": 0, "maximum": 360 },
+        "frontMult": { "type": "number", "minimum": 0 },
+        "rearArcDeg": { "type": "number", "exclusiveMinimum": 0, "maximum": 360 },
+        "rearMult": { "type": "number", "minimum": 0 }
+      }
+    },
+    "prowSurface": {
+      "type": "object",
+      "required": ["arcDeg", "material"],
+      "properties": {
+        "arcDeg": { "type": "number", "exclusiveMinimum": 0, "maximum": 360 },
+        "material": { "type": "string", "minLength": 1 }
+      }
+    },
+    "surfaceMaterial": { "type": "string", "minLength": 1 },
+    "weakPoint": {
+      "type": "object",
+      "required": ["label", "arcCenter", "arcHalfWidth", "bonusMult"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1 },
+        "arcCenter": { "type": "number" },
+        "arcHalfWidth": { "type": "number", "minimum": 0 },
+        "bonusMult": { "type": "number", "exclusiveMinimum": 0 },
+        "hint": { "type": "string" },
+        "opensAtTurretEdge": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "subsystems": {
+      "type": "object",
+      "required": ["turretHp"],
+      "properties": {
+        "turretHp": { "type": "number", "exclusiveMinimum": 0 },
+        "phaseAtTurretsLost": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "reinforcements": {
+      "type": "object",
+      "required": ["packageId", "type", "count", "hullThreshold"],
+      "properties": {
+        "packageId": { "type": "string", "minLength": 1 },
+        "type": { "$ref": "#/definitions/enemyId" },
+        "count": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "integer", "minimum": 1 }
+        },
+        "hullThreshold": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "turretsLostAtLeast": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "fieldAnchor": {
+      "type": "object",
+      "required": ["defKey", "radius", "strength"],
+      "properties": {
+        "defKey": { "type": "string", "minLength": 1 },
+        "spinupTicks": { "type": "integer", "minimum": 0 },
+        "radius": { "type": "number", "exclusiveMinimum": 0 },
+        "strength": { "type": "number", "minimum": 0 },
+        "damping": { "type": "number", "minimum": 0 },
+        "maxAffected": { "type": "integer", "minimum": 1 },
+        "presentationTag": { "type": "string" }
+      }
+    },
+    "bossDressing": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "minLength": 1 }
+      }
+    },
+    "combatProfileId": { "type": "string", "minLength": 1 },
+
+    "rareSpecialist": { "type": "boolean" },
+    "factionLawful": { "type": "boolean" },
+    "illegalToKill": { "type": "boolean" },
+    "anchored": { "type": "boolean" }
+  },
+
+  "definitions": {
+    "lootDrops": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "qtyRange"],
+        "properties": {
+          "id": {
+            "anyOf": [
+              { "$ref": "#/definitions/commodityId" },
+              { "$ref": "#/definitions/weaponId" }
+            ]
+          },
+          "chance": { "type": "number", "minimum": 0, "maximum": 1 },
+          "qtyRange": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "number", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "shipId": { "enum": [] },
+    "factionId": { "enum": [] },
+    "doctrineId": { "enum": [] },
+    "weaponId": { "enum": [] },
+    "commodityId": { "enum": [] },
+    "enemyId": { "enum": [] }
+  }
+}

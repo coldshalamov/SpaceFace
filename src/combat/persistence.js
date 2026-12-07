@@ -192,7 +192,12 @@ function buildEntityRefs(state) {
     else if (ceresAttachmentRef(entity)) continue;
     // The save owner captures these transient bodies for a pending physical stunt. Their
     // combat statuses must travel with them: a saved tumbling hull is still a projectile.
-    else if (entity.flags && entity.flags.persistent || incomingOwners.has(entity.id) || stuntBodies.has(entity.id)) ref = { kind: 'persistent', saveId: String(entity.id) };
+    // A towed wreck can be save-persistent through its durable world record without carrying
+    // flags.persistent (the job/tow stamp is the anchor). Treat that durable identity as the
+    // same save endpoint the entity serializer writes, or its active tow line is dropped from
+    // the combat section while the physics joint still round-trips and duplicates every load.
+    else if ((entity.flags && entity.flags.persistent) || (entity.data && entity.data.worldRecordId != null)
+      || incomingOwners.has(entity.id) || stuntBodies.has(entity.id)) ref = { kind: 'persistent', saveId: String(entity.id) };
     else ref = worldJobCombatRef(state, entity);
     if (ref) refs.set(entityKey(entity.id), ref);
   }

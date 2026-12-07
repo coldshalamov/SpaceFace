@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { latchCouplingRead, masslineHud } from '../src/ui/masslineHud.js';
+import { masslineHud } from '../src/ui/masslineHud.js';
+import { latchCouplingRead } from '../src/ui/line/model.js';
 
 const SEED = 4242;
 

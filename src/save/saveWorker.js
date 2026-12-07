@@ -677,7 +677,7 @@ function validatePhysicsSavePayload(payload) {
         if (!(a === null || (isObject(a) && only(a, ['x', 'y', 'z']) && num(a.x) && num(a.z)
           && (a.y === undefined || num(a.y))))) return fail('attachment_anchor');
       }
-      if (!num(row.restLength) || row.restLength <= 0 || !num(row.forceScale)
+      if (!num(row.restLength) || row.restLength < 0 || !num(row.forceScale)
         || !nat(row.reelRevision) || !nat(row.tick)
         || !isObject(row.break) || !isObject(row.spring)
         || !(row.springState === null || isObject(row.springState))) return fail('attachment_state');

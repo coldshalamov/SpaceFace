@@ -9,7 +9,7 @@ import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { ENCOUNTERS } from '../src/data/encounters.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { ensurePhysicsBodySpec, isDynamicPhysicsBodyEntity } from '../src/core/physicsAuthority.js';
-import { MASS_ANCHOR_RATIO, couplingBodyMass, resolveMassInterpretation } from '../src/ui/masslineHud.js';
+import { MASS_ANCHOR_RATIO, couplingBodyMass, resolveMassInterpretation } from '../src/ui/line/model.js';
 import { getDerivedStats } from '../src/systems/ships.js';
 import { towClassMassFor, underwayTowSpeed } from '../src/systems/shipCapabilities.js';
 import { isHostileForAI } from '../src/ai/engagementAuthority.js';

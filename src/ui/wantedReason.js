@@ -176,6 +176,21 @@ export function wantedKindText(packet, player) {
   return kind ? ' · ' + kind : '';
 }
 
+/** The docked head names the crime first, in sentence case: 'Wanted for ramming Inspection
+ *  Cutter', 'Wanted for killing Hauler Mk2', 'Wanted for cargo theft'. `reason` is the existing
+ *  law-record words from wantedKindText (' · rammed <name>', ' · killed <name>', ' · CARGO
+ *  THEFT', or '' with no convicting receipt) — never a new field. Without a receipt the head is
+ *  'Wanted' alone, never an invented crime. */
+export function wantedDockedHead(reason) {
+  const raw = String(reason || '').replace(/^ · /, '').trim();
+  if (!raw) return 'Wanted';
+  if (raw.startsWith('rammed ')) return `Wanted for ramming ${raw.slice('rammed '.length)}`;
+  if (raw.startsWith('killed ')) return `Wanted for killing ${raw.slice('killed '.length)}`;
+  if (raw === 'RECKLESS KILL') return 'Wanted for ramming';
+  if (raw === 'KILL' || raw === 'LAW KILL') return 'Wanted for killing';
+  return `Wanted for ${raw.toLowerCase()}`;
+}
+
 /** The flight HUD's WANTED line: a voice, so eight words at most (R18) — what, why, how long/hold. */
 export function wantedAlertText(value, reason, refresh, context = null) {
   const clear = wantedClearClause(value, context);

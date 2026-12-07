@@ -20,7 +20,7 @@ import {
 import { isPlayerWanted } from './heat.js';
 import { collidesFlipEpoch, indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { queryCombatTableRadius } from '../core/combatTable.js';
-import { solveLeadAngle } from './weapons.js';
+import { solveLeadAngle } from '../combat/leadAngle.js';
 import { witnessLineOfSight } from '../combat/lineOfSight.js';
 import { combatFlag } from '../data/featureFlags.js';
 
@@ -702,25 +702,13 @@ function recentlyDamagedBy(state, entityId, targetId) {
 }
 
 function leadAngleFor(shooter, tgt, weapons) {
-  // Mounted NPC guns launch the same aim-true projectiles as the player's guns. The old
-  // relative-velocity direction compensated shooter motion twice and missed by whole hulls.
-  if (!combatFlag('momentumInherit')) return solveLeadAngle(shooter, tgt, bestProjSpeed(weapons));
-  const px = tgt.pos.x - shooter.pos.x;
-  const pz = tgt.pos.z - shooter.pos.z;
-  const rvx = (tgt.vel.x || 0) - (shooter.vel.x || 0);
-  const rvz = (tgt.vel.z || 0) - (shooter.vel.z || 0);
-  const projSpeed = bestProjSpeed(weapons);
-  let t = 0;
-  for (let i = 0; i < 2; i++) {
-    const aimx = px + rvx * t;
-    const aimz = pz + rvz * t;
-    const dist = Math.hypot(aimx, aimz);
-    t = dist / Math.max(1, projSpeed);
-  }
-  const aimx = px + rvx * t;
-  const aimz = pz + rvz * t;
-  return Math.atan2(aimz, aimx);
+  // Mounted NPC guns launch the same aim-true projectiles as the player's guns; with momentum
+  // inheritance on, the shot carries the shooter's velocity and the one solver aims along the
+  // relative path (exact quadratic, no distance iteration).
+  return solveLeadAngle(shooter, tgt, bestProjSpeed(weapons),
+    combatFlag('momentumInherit') ? INHERIT_SHOOTER_VELOCITY : undefined);
 }
+const INHERIT_SHOOTER_VELOCITY = Object.freeze({ inheritShooterVelocity: true });
 
 function bestProjSpeed(weapons) {
   if (!weapons || !weapons.length) return 300;

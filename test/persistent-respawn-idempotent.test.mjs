@@ -11,6 +11,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { physics } from '../src/core/physics.js';
 import { world } from '../src/systems/world.js';
 import { save } from '../src/save/saveSystem.js';
+import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 
 const SYSTEMS = [physics, world];
 
@@ -48,10 +49,12 @@ test('persistent actors respawn exactly once per load — no duplicate generatio
 
 // D136 — durable-record carriers got a duplicate generation from a different seam: sector
 // re-entry rematerialized the world record (unflagged shell) before the persistent envelope
-// respawned, so two live hulls shared one data.worldRecordId and both ended up persistent
-// (manifest/job anchors then pinned the mark). The envelope respawn must yield to a live
-// carrier, and a stale envelope that already carries two copies must collapse to one.
-test('a saved record carrier yields to a live carrier and envelope duplicates collapse', () => {
+// respawned, so two live hulls shared one data.worldRecordId and both ended up persistent.
+// Rule (lead, 12-07): one live hull per worldRecordId, and the SAVED row is that hull. The
+// regenerated shell is removed and the envelope respawns the carrier with its saved body, so a
+// towed, moved or damaged record comes back where and as the player left it on Continue.
+// A stale envelope that already carries two copies still collapses to one.
+test('a saved record carrier replaces a regenerated shell and envelope duplicates collapse', () => {
   const { sim, state, saveOwner } = scene();
   // World records deliberately carry no flags, so the shell a record rematerializes before
   // the envelope arrives is not persistent — it survives the stale-clear that precedes the
@@ -71,12 +74,45 @@ test('a saved record carrier yields to a live carrier and envelope duplicates co
   const carriersA = state.entityList.filter(
     (e) => e && e.alive !== false && e.data && e.data.worldRecordId === 'wr-d136-a');
   assert.equal(carriersA.length, 1, 'one live hull per worldRecordId');
-  assert.equal(carriersA[0].id, shell.id, 'the live carrier is kept, not a respawned twin');
-  assert.equal(remap.get('9001'), shell.id, 'saved id remaps onto the live carrier');
+  assert.notEqual(carriersA[0].id, shell.id, 'the regenerated shell is removed: the saved row is the truth');
+  assert.deepEqual([carriersA[0].pos.x, carriersA[0].pos.z], [1, 1], 'the carrier restores at its saved position, not the regenerated one');
+  assert.equal(carriersA[0].flags.persistent, true, 'the restored carrier keeps the saved mark');
+  assert.equal(remap.get('9001'), carriersA[0].id, 'saved id remaps onto the restored carrier');
 
   const carriersB = state.entityList.filter(
     (e) => e && e.alive !== false && e.data && e.data.worldRecordId === 'wr-d136-b');
   assert.equal(carriersB.length, 1, 'a leaked envelope collapses to one carrier per record');
   assert.equal(remap.get('9003'), carriersB[0].id, 'the stale duplicate remaps onto its carrier');
   assert.equal(carriersB[0].flags.persistent, true, 'the surviving carrier keeps the saved mark');
+});
+
+
+test('a restored asteroid consumes its dormant field twin and stale stable-key copies collapse', () => {
+  const { state, saveOwner } = scene();
+  const data = {
+    typeId: 'ast_common_rock', fieldId: 'f_helios_starter', asteroidSlotId: '29',
+    homeSectorId: 'sector_helios_prime', sectorId: 'sector_helios_prime',
+    oreHP: 120, oreHPMax: 200,
+  };
+  insertAsteroidFieldRock(state, {
+    pos: { x: 40, z: 50 }, radius: 8, mass: 200, hull: 120, hullMax: 200,
+    homeSectorId: 'sector_helios_prime', data: { ...data },
+  });
+  const key = 'asteroid:sector_helios_prime:f_helios_starter:29';
+  const savedAsteroid = (id, x) => ({
+    id, type: 'asteroid', alive: true, pos: { x, z: 50 }, vel: { x: 0, z: 0 }, rot: 0,
+    radius: 8, mass: 200, hull: 120, hullMax: 200, collides: true,
+    homeSectorId: 'sector_helios_prime', stableEntityKey: key,
+    flags: { persistent: true }, physicsBody: { radius: 8 }, data: { ...data },
+  });
+  const remap = new Map();
+  save._spawnPersistentEntities.call(saveOwner, [savedAsteroid(9101, 40), savedAsteroid(9102, 44)], remap);
+
+  const remainingRows = (state.world.asteroidField.rocks || []).filter((row) => row
+    && row.data && row.data.fieldId === 'f_helios_starter' && row.data.asteroidSlotId === '29');
+  assert.equal(remainingRows.length, 0, 'restore consumes the regenerated dormant row');
+  const live = state.entityList.filter((e) => e && e.alive !== false && e.type === 'asteroid'
+    && e.data && e.data.fieldId === 'f_helios_starter' && e.data.asteroidSlotId === '29');
+  assert.equal(live.length, 1, 'one stable asteroid identity restores as one live body');
+  assert.equal(remap.get('9102'), live[0].id, 'the stale duplicate generation remaps onto the carrier');
 });

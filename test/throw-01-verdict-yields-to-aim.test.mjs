@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { releaseVerdictYieldsToAim } from '../src/ui/masslineHud.js';
+import { releaseVerdictYieldsToAim } from '../src/ui/line/model.js';
 
 const mk = (simTime, selTarget) => ({ simTime, masslineReleaseVerdict: { targetId: 5, classification: 'messy', untilSimTime: 11.8 },
   masslineAcquisition: { selected: { targetId: selTarget, status: 'ready' } } });

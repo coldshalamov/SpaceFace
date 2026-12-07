@@ -17,7 +17,7 @@ import {
   latchHeftSprayKey,
 } from '../src/render/vfx/latchHeftRead.js';
 import { createTetherCableEventMethods } from '../src/render/vfx/tetherCableEventMethods.js';
-import { massPreviewRead } from '../src/ui/masslineHud.js';
+import { massPreviewRead } from '../src/ui/line/model.js';
 
 const SHIP_MASS = 100;
 

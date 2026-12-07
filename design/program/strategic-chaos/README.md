@@ -16,7 +16,6 @@ The PR includes the actual ten-line root build-map insertion, committed at `48ba
 | Document | Purpose |
 |---|---|
 | [Program and crosswalk](PROGRAM.md) | Thirteen commissions, dependencies and existing owners |
-| [Architecture](ARCHITECTURE.md) | Information, command, physical causality, ownership and performance contracts |
 | [Operations](OPERATIONS.md) | Three concrete multi-party situations and distinct strategies |
 | [Agent workflow](AGENT_WORKFLOW.md) | Director, implementer, reviewer and integration loops; bounded grunt work |
 | [Foundations](FOUNDATIONS.md) | Executable commands, data formats and evidence limits |

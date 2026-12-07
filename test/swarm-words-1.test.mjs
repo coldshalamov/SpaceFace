@@ -17,9 +17,7 @@ import {
   swarmJuiceHud,
   swarmSlamBanner,
 } from '../src/ui/swarmJuiceHud.js';
-import {
-  latchTargetWithinReach,
-} from '../src/ui/masslineHud.js';
+import { latchTargetWithinReach } from '../src/ui/line/model.js';
 import {
   readoutLevel,
   swarmChainReadout,

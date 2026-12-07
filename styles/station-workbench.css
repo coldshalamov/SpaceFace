@@ -134,3 +134,4 @@ html:root body #screens#screens > .sx-berth .sx-ct__hang[data-ext-end="0"] {
 /* The filter words wrap to a second row: the list itself (the li parent of each word) keeps the rows
    12 px apart, the words' ring is set inside the word in stationFlatLayouts.js. */
 html:root body #screens#screens > .sx-berth ul.sx-mkt-browser__filters { display: flex !important; flex-wrap: wrap !important; row-gap: 12px !important; }
+

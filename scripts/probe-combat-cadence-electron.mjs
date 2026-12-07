@@ -578,7 +578,7 @@ async function prepareSwarmRoundOne(page, writeLog, resolvedOutputDir, weapon = 
   await firstGun.click();
   const beforeCredits = await page.evaluate(() => window.SF.state.run.credits);
   const install = freeStarter ? page.getByRole('button', { name: 'Fit free', exact: true })
-    : page.getByRole('button', { name: /^Install · / });
+    : page.getByRole('button', { name: 'Install', exact: true });
   writeLog(`route install requested: ${gunName.trim()} with ${beforeCredits} credits`);
   await install.click();
   try {

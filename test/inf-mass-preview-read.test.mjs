@@ -4,7 +4,7 @@
 // bare-number convention. Seeds keep their VERB-25 word; the read never fights the bracket.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { massPreviewRead, massPreviewWord, massSeedPreviewWord } from '../src/ui/masslineHud.js';
+import { massPreviewRead, massPreviewWord, massSeedPreviewWord } from '../src/ui/line/model.js';
 
 const PLAYER = 6000;
 

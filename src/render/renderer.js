@@ -114,7 +114,7 @@ export {
   releaseSharedTextureConsumer,
 };
 import { createLiveGeometryAdmissionQueue } from './liveGeometryAdmission.js';
-import { applyMasslineReleaseCameraCue, cameraShakeAmountForPlayer, createChaseCamera, IMPACT_KICK_WU_MAX, PHOTO_EXPOSURE_MIN, PHOTO_EXPOSURE_MAX } from './camera.js';
+import { applyMasslineReleaseCameraCue, createChaseCamera, PHOTO_EXPOSURE_MIN, PHOTO_EXPOSURE_MAX } from './camera.js';
 import { createCameraGate, createShakeAdmission } from './shakeAdmission.js';
 import {
   clearanceCellInRange,
@@ -133,16 +133,8 @@ export {
   CAMERA_CLEARANCE_GRID_MIN_SPAN_WU,
   cameraClearanceFloorAt,
   cameraRoofAt,
-  getCameraClearanceAsteroidNeverRoofExcludeForBench,
-  getCameraClearanceAsteroidSpanRejectForBench,
-  getCameraClearanceFloorRetainForBench,
-  getCameraClearanceFloorRetainPosQuantizeForBench,
   isOnLiveCameraView,
   rootOnLiveGlass,
-  setCameraClearanceAsteroidNeverRoofExcludeForBench,
-  setCameraClearanceAsteroidSpanRejectForBench,
-  setCameraClearanceFloorRetainForBench,
-  setCameraClearanceFloorRetainPosQuantizeForBench,
 } from './cameraClearanceGuard.js';
 
 import { CAMERA_NEAR_MARGIN_WU, modelTruthPlanarRadius, modelTruthSlideOutside } from '../data/modelTruth.js';
@@ -501,7 +493,7 @@ import {
   swarmCombatShieldRadius,
   updateEntityShieldBubblePresentation,
 } from './weapons/shieldBubblePresentation.js';
-import { SECTOR_PALETTE_CLASSES, SECTORS } from '../data/sectors.js';
+import { SECTOR_PALETTE_CLASSES, SECTOR_BY_ID } from '../data/sectors.js';
 import { syncMarrowCone, disposeMarrowCone } from './marrowCone.js';
 import { HeroRig } from './heroRig.js';
 import { NocturneRuntime } from './nocturne/runtime.js';
@@ -1335,7 +1327,6 @@ function describeOpeningInstancedPbrLeaves(scene, plan) {
 }
 
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
-const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 
 /** The sector record an arena-enter event paints from: the worker mirror when present,
  * otherwise the authored catalog. `world.sectors` is a throttled leaf, so an arena switch
@@ -11488,7 +11479,7 @@ export const render = {
       this._playerTruthAsteroidInstanceMembership = membershipReader;
       state.render.asteroidInstanceMembershipForEntity = membershipReader;
     }
-    state.render.cameraCtrl = cam;   // controller (addTrauma/pushZoom) — exposed for feel.js / ui
+    state.render.cameraCtrl = cam;   // chase camera controller — exposed for feel.js / ui
     // OVH-06a / R10: the one gate every camera motion passes (cause-tagged; room events refused).
     if (!state.render.cameraGate) state.render.cameraGate = createCameraGate();
     state.render.vf = vf;   // exposed for the dev-only ship turntable preview (shipPreview.js)
@@ -20761,7 +20752,6 @@ export const render = {
       // helpers.raycastToPlane caller allocate a result object per call.
       raycastToPlane: (ndc, out) => this.raycastToPlane(ndc, out),
       screenToWorldDirection: (axes, out) => this.screenToWorldDirection(axes, out),
-      addTrauma: (a) => cam.addTrauma(a),
       socketWorldPose: (id, name) => this.socketWorldPose(id, name),
       socketWorldPos: (id, name) => this.socketWorldPos(id, name),
       entityMeshMeta: (id) => this.entityMeshMeta(id),
@@ -20824,29 +20814,12 @@ export const render = {
       const cause = payload && typeof payload.cause === 'string' ? payload.cause : 'untagged';
       if (gate) gate.refuse(cause, state.simTime, 'trauma');
     });
-    onBus('camera:kill', () => cam.killCam && cam.killCam());
     // Boost release leaves velocity lookahead in place. The chase camera already eases its small
     // boost-distance cue; recentering the focus here yanks a fast ship back on depletion.
     onBus('tether:released', () => cam.easeRecenter && cam.easeRecenter(0.4));
     onBus('tether:broken', () => cam.easeRecenter && cam.easeRecenter(0.4));
     onBus('massline:selfSling', (payload) => applyMasslineReleaseCameraCue(cam, state, payload));
     onBus('massline:throw', (payload) => applyMasslineReleaseCameraCue(cam, state, payload));
-    // PL-02 fender bender: the bumped hull's alarm strobe uses the same lamp channel (sim data does not
-    // reach the drawn entity, so the event carries it). The flash window is a presentation latch on
-    // state.render — never a write into entity.data.
-    onBus('traffic:fenderBenderAlarm', (payload) => {
-      if (!payload || !payload.entityId) return;
-      const ent = state && state.entities && state.entities.get(payload.entityId);
-      if (!ent) return;
-      const flashes = lampFlashChannels(state);
-      if (!flashes) return;
-      flashes.ship.set(payload.entityId, {
-        generation: ent.occupantGeneration ?? null,
-        until: Number.isFinite(payload.until)
-          ? payload.until
-          : (worldTime() + (Number(payload.duration) || 2.0)),
-      });
-    });
     onBus('traffic:nearMissFlash', (payload) => {
       if (!payload || !payload.entityId) return;
       const ent = state && state.entities && state.entities.get(payload.entityId);
@@ -20858,20 +20831,6 @@ export const render = {
         until: Number.isFinite(payload.until)
           ? payload.until
           : (worldTime() + (Number(payload.duration) || 2.0)),
-      });
-    });
-    onBus('station:dockLampFlash', (payload) => {
-      if (!payload) return;
-      const targetId = payload.entityId || payload.stationId;
-      const ent = state && state.entities && state.entities.get && targetId ? state.entities.get(targetId) : null;
-      if (!ent) return;
-      const flashes = lampFlashChannels(state);
-      if (!flashes) return;
-      flashes.dock.set(targetId, {
-        generation: ent.occupantGeneration ?? null,
-        until: Number.isFinite(payload.until)
-          ? payload.until
-          : (worldTime() + (Number(payload.duration) || 0.45)),
       });
     });
     onBus('camera:zoom', payload => cam.applyZoomCommand(payload));

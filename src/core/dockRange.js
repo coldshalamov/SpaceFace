@@ -2,11 +2,14 @@
 // station access refusals and the flight UI command fence remain separate gates.
 // Keep the nearest-station and gate selection identical for every consumer.
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../data/collisionProxyManifests.js';
+import { INPUT_WINDOWS } from '../data/inputWindows.js';
 
 // T6: exit hysteresis. A prompt that strobes at the range boundary reads as a broken control,
 // so a station/gate the pilot is already in range of stays live out to `exitFactor` times its
 // entry band — entry is unchanged, and a closer station inside its own normal band always wins.
-export const DOCK_PROMPT_EXIT_HYSTERESIS = 1.15;
+// The margin is the one forgiveness table's range margin (the same 'a little past' the Line's
+// reach forgives), not a second constant.
+export const DOCK_PROMPT_EXIT_HYSTERESIS = 1 + INPUT_WINDOWS.rangeMarginFrac;
 
 export function resolveDockRange(state, out = {}, options = null) {
   const player = state.entities.get(state.playerId);

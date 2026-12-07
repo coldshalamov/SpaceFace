@@ -5,11 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  masslineHud,
-  masslineHudInputsUnchanged,
-  resolveOrbitAssistRing,
-} from '../src/ui/masslineHud.js';
+import { masslineHud, masslineHudInputsUnchanged } from '../src/ui/masslineHud.js';
+import { resolveOrbitAssistRing } from '../src/ui/line/model.js';
 
 function fakeEl() {
   const classes = new Set();

@@ -3,6 +3,7 @@
 // projectile that actually reaches the rock — including one that has left the frame.
 
 import { allocateEntityId, makeEntity, clearEntityRuntime } from '../core/entity.js';
+import { stableEntityKeyOf } from '../core/stableEntityIdentity.js';
 import { syncEntitySectorMembership } from '../core/coreSystem.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { OPTIC_STRUCTURES } from '../data/opticStructures.js';
@@ -778,6 +779,26 @@ function removeFieldRecord(field, rec) {
   markAuxRowRemoved(field, rec.id);
   clearEntityRuntime(rec);
   return true;
+}
+
+/**
+ * Drop dormant rows for stable identities an authoritative save envelope is about to respawn.
+ * Restore does not promote these rocks through the ordinary approach seam, so without consuming
+ * the dormant twin the field keeps one row and later promotes a second live body under the same
+ * stable identity. Returns the number of rows consumed.
+ */
+export function dropAsteroidFieldStableKeys(state, stableKeys) {
+  const field = state && state.world && state.world.asteroidField;
+  if (!field || !Array.isArray(field.rocks) || !stableKeys || !stableKeys.size) return 0;
+  let dropped = 0;
+  for (let i = field.rocks.length - 1; i >= 0; i--) {
+    const rec = field.rocks[i];
+    if (!rec || rec.type !== 'asteroid') continue;
+    const key = stableEntityKeyOf(rec);
+    if (!key || !stableKeys.has(key)) continue;
+    if (removeFieldRecord(field, rec)) dropped += 1;
+  }
+  return dropped;
 }
 
 export function dropAsteroidFieldSector(state, sectorId) {

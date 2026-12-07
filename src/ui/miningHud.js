@@ -154,7 +154,7 @@ export const MINING_HUD_CSS = `
 .sf-mining-word {
   position: absolute; left: 0; top: 34px; transform: translateX(-50%); display: none;
   font-family: var(--dp-face-etch, var(--hud-data, system-ui));
-  font-size: var(--dp-fs-etch, 12px); font-weight: 700; line-height: 1.2;
+  font-size: var(--dp-fs-data, 14px); font-weight: 700; line-height: 1.2;
   font-variation-settings: "wght" 720, "wdth" 68; letter-spacing: .14em; text-transform: uppercase;
   color: var(--dp-ink-mute, #96948e);
   text-shadow: var(--dp-etch-shadow, 0 1px 2px rgb(0 0 0 / .8)); white-space: nowrap;

@@ -25,7 +25,7 @@ export const DECKPLATE_MATERIALS_CSS = `
 .dp-etch {
   font-family:var(--dp-face-etch);
   font-variation-settings:"wght" 600, "wdth" 62;
-  font-size:var(--dp-fs-etch);
+  font-size:var(--dp-fs-data);
   letter-spacing:.17em; text-transform:uppercase; white-space:nowrap;
   color:var(--dp-ink-mute);
 }

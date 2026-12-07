@@ -282,12 +282,12 @@ test('wantedClearClause ticks down live while escaping and reports honest hold c
       'WANTED · CARGO THEFT · leave the search zone',
     );
 
-    // 2. Docked while wanted: the hunt is not paused, it waits outside (including Departure Check).
-    //    W1-LAW-ONE-STORY: "paused while docked" hid that undocking resumes the hunt.
+    // 2. Docked while wanted: the hunt is not paused, it waits outside, and the heat row names
+    //    the crime first in sentence case (including Departure Check).
     h.state.ui.docked = true;
     assert.equal(wantedClearClause(h.state.player.heat, h.state), ' · hunters wait outside — undocking resumes the hunt');
     const heatChip = departureReadinessChips(h.state).find((c) => c.label === 'Heat');
-    assert.equal(heatChip?.text, 'WANTED · hunters wait outside — undocking resumes the hunt');
+    assert.equal(heatChip?.text, 'Wanted for cargo theft · hunters wait outside — undocking resumes the hunt', 'docked heat row names the crime first in sentence case and says undocking resumes the hunt');
     h.state.ui.docked = false;
 
     // 3. Off-sector search zone: held off-sector.

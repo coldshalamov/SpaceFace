@@ -173,7 +173,7 @@ test('the public radar is a native crisp renderer, not a blurred legacy canvas c
   assert.match(radar, /drawObjectiveCorridor/);
   assert.match(radar, /planUnresolvedObjectiveCue/);
   assert.match(radar, /nearbyAsteroidCandidates/);
-  assert.match(radar, /solveIntercept/);
+  assert.match(radar, /solveLeadSolution/);
   assert.match(radar, /drawTrail/);
   assert.match(radar, /MAX_TRAIL_UPDATES/);
   assert.match(radar, /index\.radarContacts/);

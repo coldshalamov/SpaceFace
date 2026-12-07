@@ -70,7 +70,7 @@ test('INST-01: the three tells paint with the tokens already on #hud', () => {
     // One flight instrument: the same flight-glass face and etched legend voice as the deck.
     assert.match(tell.css, /var\(--dp-glass-flight/, `${tell.name} sits on the flight glass`);
     assert.match(tell.css, /var\(--dp-face-etch/, `${tell.name} speaks the etched legend voice`);
-    assert.match(tell.css, /var\(--dp-fs-etch, 12px\)/, `${tell.name} keeps the 12px floor through the token`);
+    assert.match(tell.css, /var\(--dp-fs-data, 14px\)/, `${tell.name} reads its size from the 14px data role (the etch role is retired)`);
   }
 });
 

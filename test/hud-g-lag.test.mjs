@@ -461,9 +461,9 @@ test('one shield break submits one danger banner and keeps the HUD blowout cue',
     fx.bus.emit('shieldDown', { combatantId: fx.player.id });
     fx.bus.emit('combat:damage', { targetId: fx.player.id, isPlayer: true, brokeShield: true, amount: 60 });
     assert.equal(fx.hudRoot.classList.contains('sf-hud--blowout'), true);
-    assert.equal(fx.alertsRoot.textContent.includes('SHIELDS DOWN'), false, 'no parallel banner before the voice floor');
+    assert.equal(fx.alertsRoot.textContent.includes('Shield down — protect the hull'), false, 'no parallel banner before the voice floor');
     assert.deepEqual(voice.map(entry => [entry.id, entry.kind, entry.text]), [
-      ['alert:shield-down', 'danger', 'SHIELDS DOWN'],
+      ['alert:shield-down', 'danger', 'Shield down — protect the hull'],
     ]);
   } finally {
     fx.restore();

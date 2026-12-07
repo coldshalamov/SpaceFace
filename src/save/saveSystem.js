@@ -82,6 +82,7 @@ import { stampSlotCard, boundSlotThumbnail } from './slotStill.js';
 import { clearEntityRuntime, worldLedgerHoldsId, scrubRestoredNumericFields } from '../core/entity.js';
 import { resetEntityTransforms } from '../core/transformTable.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
+import { dropAsteroidFieldStableKeys } from '../world/asteroidField.js';
 import { stableEntityKeyOf } from '../core/stableEntityIdentity.js';
 import {
   createCatalogStationRestore, restoredCatalogStation,
@@ -7025,6 +7026,7 @@ export const save = {
     }
     state.restoreEnvelopeRecordIds = envelopeRecordIds.size ? envelopeRecordIds : null;
     state.restoreEnvelopeStations = createCatalogStationRestore(savedPersistentList, data);
+    this._restoreStableEntityCarriers = new Map();
     return {
       data, slot, options, state, timeEffects, restoreSource, runEpoch,
       entityIdRemap, finalizeLoadedGame, transitionToken,
@@ -7865,6 +7867,7 @@ export const save = {
     // paths or a failed restore would suppress record rematerialize for the rest of the run.
     delete state.restoreEnvelopeRecordIds;
     delete state.restoreEnvelopeStations;
+    this._restoreStableEntityCarriers = null;
     this._lastAutosaveAt = nowMs(); // don't immediately autosave from the load's own sector:enter
     this._lastAutosavePlaytime = state.meta.playtimeS;
     // Release this failed session's physics barrier before a newer queued route can
@@ -8599,16 +8602,26 @@ export const save = {
           if (stableKey) incomingStableKeys.add(stableKey);
         }
         const staleIds = [];
+        if (!this._restoreStableEntityCarriers) this._restoreStableEntityCarriers = new Map();
         for (const e of state.entityList) {
           if (!e || e.id === state.playerId || e.isPlayer) continue;
           if (isRestoredCatalogStation(state, e)) continue;
           const persistent = (e.flags && e.flags.persistent) || (e.data && e.data.persistent);
           const recordId = e.data && e.data.worldRecordId;
           const stableKey = stableEntityKeyOf(e);
+          // The saved row is the truth for anything the player could have moved, damaged or
+          // bound: a regenerated twin (flagged or not) is removed here and the envelope row
+          // respawns the carrier with its saved body. Adopting the twin instead would skip the
+          // saved row and reset a towed wreck or a convoy to its regenerated state on Continue.
           if (persistent || (recordId != null && incomingRecordIds.has(recordId))
             || (stableKey && incomingStableKeys.has(stableKey))) staleIds.push(e.id);
         }
         for (const id of staleIds) removeEntity(id, { immediate: true, reason: 'save_restore' });
+        // Restored persistent asteroids do not arrive through promoteAsteroidFieldRock, so the
+        // regenerated dormant field row would otherwise survive beside the envelope body and
+        // promote a twin on a later approach. The envelope is authoritative: consume those rows
+        // once, keyed by the same stable identity the live stale sweep uses.
+        dropAsteroidFieldStableKeys(state, incomingStableKeys);
       }
     }
     const end = Math.min(savedList.length, startIndex + limit);
@@ -8681,12 +8694,28 @@ export const save = {
           if (mappedTarget != null) spec.data.targetId = mappedTarget;
         }
       }
+      // Stable identity names one world thing, not a generation of copies. Envelopes written
+      // before the dormant-row consume fix can already carry duplicate generations; collapse
+      // them onto the first restored carrier while preserving their id remap for references.
+      const stableKey = spec.stableEntityKey || stableEntityKeyOf(spec);
+      if (stableKey) {
+        if (!this._restoreStableEntityCarriers) this._restoreStableEntityCarriers = new Map();
+        const carrier = this._restoreStableEntityCarriers.get(stableKey);
+        if (carrier && state.entities.get(carrier.id) === carrier) {
+          if (entityIdRemap && saved.id != null) entityIdRemap.set(String(saved.id), carrier.id);
+          continue;
+        }
+      }
       const savedActivity = spec.activity;
       delete spec.activity;
       const e = this.helpers.spawnEntity(spec);
       attachSavedActivity(e, savedActivity);
       bindRestoredCatalogStation(state, saved, e);
       state.nextEntityId = Math.max(state.nextEntityId, e.id + 1);
+      if (stableKey) {
+        if (!this._restoreStableEntityCarriers) this._restoreStableEntityCarriers = new Map();
+        this._restoreStableEntityCarriers.set(stableKey, e);
+      }
       if (entityIdRemap && saved.id != null) entityIdRemap.set(String(saved.id), e.id);
     }
     return spawnIndex;

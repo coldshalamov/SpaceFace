@@ -4,7 +4,8 @@ import { COAST_HELM_YAW_MULT, createPropulsionRuntime, stepPropulsion } from '..
 import { applyMasslineFlightModifiers, MASSLINE_FLIGHT_TUNING } from '../src/systems/flightV3.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { advanceFixedTimestep, LOOP_FIXED_DT } from '../src/core/loop.js';
-import { estimateBrakingSolution, solveIntercept } from '../src/core/flight/flightTelemetry.js';
+import { estimateBrakingSolution } from '../src/core/flight/flightTelemetry.js';
+import { solveLeadSolution } from '../src/combat/leadAngle.js';
 import { estimateMasslineResponse, createMasslineRuntime, stepMassline } from '../src/core/constraints/masslineController.js';
 import { LocalSpaceIntel, rankTradeRoutes } from '../src/ui/navigation/localSpaceMapModel.js';
 
@@ -247,8 +248,8 @@ function simulate({ profile, b, input, ticks, runtime }) {
 
 // 8. Intercept solver accounts for shooter and target velocity.
 {
-  const lead = solveIntercept({ x: 0, z: 0 }, { x: 20, z: 0 }, { x: 100, z: 0 }, { x: 0, z: 10 }, 100);
-  assert.ok(lead && lead.timeS > 0 && lead.aimPoint.z > 0);
+  const lead = solveLeadSolution({ pos: { x: 0, z: 0 }, vel: { x: 20, z: 0 } }, { pos: { x: 100, z: 0 }, vel: { x: 0, z: 10 } }, 100);
+  assert.ok(lead.valid && lead.timeS > 0 && lead.aimPoint.z > 0);
 }
 
 // 9. Mass response is mass-ratio driven; no scripted "tractor" velocity cheat.
