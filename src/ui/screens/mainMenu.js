@@ -511,7 +511,7 @@ export const MENU_MODE_GLOSSES = Object.freeze({
 });
 
 /** TITLE-01: the Adventure door's line (the glosses above are the secondary verbs'). */
-const ADVENTURE_DOOR_GLOSS = 'Your ship, the Helios harbour';
+const ADVENTURE_DOOR_GLOSS = 'Your ship, the Helios harbor';
 
 export function titleVerbOrder() {
   return ['swarm', 'continue', 'newGame', 'load', 'settings', 'help', 'quit'];
