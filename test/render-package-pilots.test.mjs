@@ -49,11 +49,7 @@ import { attachAuthoredMotionDriver, authoredMotionControllersFor } from '../src
 import { createDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 import { detachStaleWebGlDisposeListeners } from '../src/render/contextResourceLifecycle.js';
 import { drawableHideSession, touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
-import {
-  RENDER_PACKAGE_PILOTS,
-  renderPackagePilotForAssetId,
-  renderPackagePilotForSourceUrl,
-} from '../src/render/renderPackageManifest.js';
+import { assetIndexEntries, lookupAsset } from '../src/render/assetIndex.js';
 
 test('render-package pilot builder keeps external KTX2 opt-in and scopes candidate outputs', () => {
   assert.deepEqual(parseRenderPackagePilotArgs(['--externalize-ktx2', '--only=kestrel,atlas-production-v1', '--output-root=.devshots/candidate']), {
@@ -934,7 +930,7 @@ test('production manifest packages every live whole-ship family and admitted aut
   // a frozen key list would defeat the point — it could only prove that someone remembered to add an
   // asset. Assert instead that the originally-admitted families are all still packaged, and let
   // `npm run check:render-package-coverage` own the "nothing is missing" half.
-  const keys = new Set(RENDER_PACKAGE_PILOTS.map((entry) => entry.key));
+  const keys = new Set(assetIndexEntries().map((entry) => entry.key));
   for (const key of [
     'kestrel',
     'ashline-dart',
@@ -963,26 +959,26 @@ test('production manifest packages every live whole-ship family and admitted aut
     'dock-interior',
     'wasp',
   ]) assert.ok(keys.has(key), `${key} is still packaged`);
-  assert.ok(RENDER_PACKAGE_PILOTS.length >= 26, 'coverage never shrinks below the admitted set');
+  assert.ok(assetIndexEntries().length >= 26, 'coverage never shrinks below the admitted set');
 
-  const wasp = renderPackagePilotForSourceUrl(
+  const wasp = lookupAsset(
     'assets/ships/release/parts/wholeships/wasp_production_v1.glb',
   );
   assert.equal(wasp?.runtimeAssetId, 'SF_WASP_PRODUCTION_V1');
-  const tradeHub = renderPackagePilotForSourceUrl(
+  const tradeHub = lookupAsset(
     'assets/ships/release/parts/places/place_station_trade_hub.glb',
   );
   assert.equal(tradeHub?.runtimeAssetId, 'SF_PLACE_STATION_TRADE_HUB');
-  const refinery = renderPackagePilotForSourceUrl(
+  const refinery = lookupAsset(
     'assets/ships/release/parts/places/place_station_refinery.glb',
   );
   assert.equal(refinery?.runtimeAssetId, 'SF_PLACE_STATION_REFINERY');
-  const jumpRing = renderPackagePilotForSourceUrl(
+  const jumpRing = lookupAsset(
     'assets/ships/release/parts/places/place_gate_jump_ring.glb',
   );
   assert.equal(jumpRing?.runtimeAssetId, 'SF_PLACE_GATE_JUMP_RING');
   for (const suffix of ['a', 'b', 'c']) {
-    const geology = renderPackagePilotForSourceUrl(
+    const geology = lookupAsset(
       `assets/ships/release/parts/places/place_asteroid_rock_${suffix}.glb`,
     );
     assert.equal(geology?.runtimeAssetId, `SF_PLACE_HELIOS_ROCK_${suffix.toUpperCase()}`);
@@ -994,7 +990,7 @@ test('production manifest packages every live whole-ship family and admitted aut
     ['place_claim_outpost_refinery', 'SF_PLACE_CLAIM_OUTPOST_REFINERY'],
     ['place_claim_outpost_relay', 'SF_PLACE_CLAIM_OUTPOST_RELAY'],
   ]) {
-    const worksite = renderPackagePilotForSourceUrl(
+    const worksite = lookupAsset(
       `assets/ships/release/parts/places/${sourceId}.glb`,
     );
     assert.equal(worksite?.runtimeAssetId, runtimeAssetId);
@@ -1005,16 +1001,16 @@ test('production manifest packages every live whole-ship family and admitted aut
     ['place_station_billboard', 'SF_PLACE_HELIOS_SUPPORT_DOCK_ARM'],
     ['place_memorial_array', 'SF_PLACE_MEMORIAL_ARRAY'],
   ]) {
-    const marker = renderPackagePilotForSourceUrl(
+    const marker = lookupAsset(
       `assets/ships/release/parts/places/${sourceId}.glb`,
     );
     assert.equal(marker?.runtimeAssetId, runtimeAssetId);
   }
 
-  for (const binding of RENDER_PACKAGE_PILOTS) {
-    assert.strictEqual(renderPackagePilotForSourceUrl(binding.sourceUrl), binding);
-    assert.strictEqual(renderPackagePilotForSourceUrl(`${binding.sourceUrl}?cache=1`), binding);
-    assert.strictEqual(renderPackagePilotForAssetId(binding.assetId), binding);
+  for (const binding of assetIndexEntries()) {
+    assert.strictEqual(lookupAsset(binding.sourceUrl), binding);
+    assert.strictEqual(lookupAsset(`${binding.sourceUrl}?cache=1`), binding);
+    assert.strictEqual(lookupAsset(binding.assetId), binding);
     const [sourceBytes, metadataBytes] = await Promise.all([
       readFile(binding.sourceUrl),
       readFile(binding.metadataUrl),
@@ -1041,8 +1037,8 @@ test('production manifest packages every live whole-ship family and admitted aut
     }
   }
 
-  assert.equal(renderPackagePilotForSourceUrl('assets/ships/release/parts/wholeships/pelican.glb'), null);
-  assert.equal(renderPackagePilotForAssetId('sf.render.unclaimed'), null);
+  assert.equal(lookupAsset('assets/ships/release/parts/wholeships/pelican.glb'), null);
+  assert.equal(lookupAsset('sf.render.unclaimed'), null);
 });
 
 test('flight-static bindings follow the configured eligible packages and retain their semantic owners', async () => {
@@ -1050,7 +1046,7 @@ test('flight-static bindings follow the configured eligible packages and retain 
   const pilots = JSON.parse(await readFile('assets/ships/render-packages/pilots.json', 'utf8'));
   assert.equal(config.schema, 'spaceface.flightRenderPackagePilots.v1');
   assert.equal(new Set(config.packages).size, config.packages.length, 'configured keys are unique');
-  const flightStaticBindings = RENDER_PACKAGE_PILOTS.filter((binding) => binding.flightStaticV3 === true);
+  const flightStaticBindings = assetIndexEntries().filter((binding) => binding.flightStaticV3 === true);
   assert.deepEqual(
     flightStaticBindings.map((binding) => binding.key).sort(),
     [...config.packages].sort(),
