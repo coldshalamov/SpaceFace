@@ -38,11 +38,9 @@
 import * as THREE from 'three';
 
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
-// Pure, DOM-free, Three-free policy. The render layer borrowing it is deliberate: the three-way
-// classification already has one owner, and a second copy in src/render is how the HUD bracket and
-// the world marker slowly start telling the player different stories.
-import { resolveTargetContourEntity } from './targetContour.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
+import { createTargetTruth, projectTargetTruth } from '../combat/targetTruth.js';
+import { presentedXZ } from './frameView.js';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 
 
@@ -121,11 +119,32 @@ export const SIGIL_POST_HEIGHT_MAX = 30;
 /** Object circles are the same marker at low intensity. */
 export const SIGIL_OBJECT_ALPHA = 0.3;
 
+const _truth = createTargetTruth();
+const _drawn = { x: 0, z: 0 };
+
 /**
- * The subject rule is INF-045's, unchanged: the live SELECTION wins, and the engaged gun target
- * only subjects when there is no live selection, so the guns never fire at a ship with no mark
- * anywhere. `targetContour.js` owns that rule; this adds the class the emblem and palette need.
- * An active swarm fight returns null — see swarmWithholdsSelectionSigil.
+ * The live subject entity, or null. The live SELECTION wins, and the engaged gun target only
+ * subjects when there is no live selection, so the guns never fire at a ship with no mark anywhere.
+ * Both answers come from the ONE target-truth projection (generation-safe, sensor-true: a
+ * cloak-hidden hull gets no mark).
+ */
+function resolveSubjectEntity(state) {
+  const player = (state && state.player) || null;
+  const entities = state && state.entities;
+  if (!player || !entities || typeof entities.get !== 'function') return null;
+  const truth = projectTargetTruth(state, _truth);
+  const selId = truth.selectedId;
+  const selection = selId != null ? resolveWorldPresentationEntity(state, selId) : null;
+  if (selection && selection.alive && selection.pos) return selection;
+  const gunId = truth.effectiveGunTargetId != null && truth.effectiveGunTargetId !== selId
+    ? truth.effectiveGunTargetId : null;
+  const engaged = gunId != null ? entities.get(gunId) : null;
+  return engaged && engaged.alive && engaged.pos ? engaged : null;
+}
+
+/**
+ * Who is marked, and where the hull is DRAWN this frame (the frame record's presented pose, never
+ * the sim position). A body that is not drawn gets no mark. An active swarm fight returns null.
  *
  * @returns {{id, x, z, radius, klass}|null} world-space subject, or null when unmarked.
  */
@@ -139,20 +158,21 @@ export function resolveSelectionSigil(state) {
     const body = lease && lease.active && lease.targetId != null
       ? resolveWorldPresentationEntity(state, lease.targetId) : null;
     if (body && body.alive !== false && body.pos
-      && body.data && body.data.onboardingTraining === true && body.data.trainingFocusEligible === true) {
+      && body.data && body.data.onboardingTraining === true && body.data.trainingFocusEligible === true
+      && presentedXZ(state, body, _drawn)) {
       return {
-        id: body.id, x: body.pos.x, z: body.pos.z,
+        id: body.id, x: _drawn.x, z: _drawn.z,
         radius: Math.max(2, Number(body.radius) || 6),
         klass: SIGIL_CLASS.FRIENDLY,
       };
     }
   }
-  const subject = resolveTargetContourEntity(state);
-  if (!subject || !subject.pos) return null;
+  const subject = resolveSubjectEntity(state);
+  if (!subject || !subject.pos || !presentedXZ(state, subject, _drawn)) return null;
   return {
     id: subject.id,
-    x: subject.pos.x,
-    z: subject.pos.z,
+    x: _drawn.x,
+    z: _drawn.z,
     radius: Math.max(2, Number(subject.radius) || 6),
     // A Tab lock carries the sim's own verdict (player.targetKind: the same chooser that picked it),
     // so the colour never depends on a second hostility guess made here from partial mirror data.

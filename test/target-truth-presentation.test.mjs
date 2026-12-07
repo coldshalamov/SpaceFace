@@ -1,5 +1,5 @@
 // Packet 02: every presenter of "what is targeted" reads the ONE projection. The world sigil
-// (render/targetContour), the target panel's divergence row (ui/targetPanel) and the HUD's lead
+// (render/selectionSigil), the target panel's divergence row (ui/targetPanel) and the HUD's lead
 // pip target (targetTruth.leadTargetId + tetherLeadSolution) must agree with it, including on the
 // cases the weapons-written gunTargetId mirror could not express (recycled ids, unseen hulls).
 import test from 'node:test';

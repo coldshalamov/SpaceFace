@@ -19,6 +19,7 @@
 
 import * as THREE from 'three';
 import { POINTER_LEASH, leashBreakPx } from '../ui/pointerLeash.js';
+import { presentedXZ } from './frameView.js';
 import { PALETTE, SelectionSigil, SIGIL_CLASS, resolveSelectionSigil, sigilRadius } from './selectionSigil.js';
 
 // The leash numbers live in one table beside the spring that uses them (src/ui/pointerLeash.js). The
@@ -221,6 +222,17 @@ export function createTargetReticle({
     return subject;
   }
 
+  // A lock that ends because the body is gone (dead, removed, cloaked, no longer drawn) drops this
+  // frame; only a lock the player let go of folds away. `prevId` is the lock the frame began with.
+  function dropSigil(state, prevId, step) {
+    const settings = state.settings;
+    const stillPicked = prevId != null && state.player && state.player.targetId === prevId;
+    const body = prevId != null && state.entities && state.entities.get ? state.entities.get(prevId) : null;
+    const drawn = body && body.alive !== false && presentedXZ(state, body, tl);
+    sigil.clear(stillPicked || !drawn ? 0 : step, settings);
+    if (!sigil.mesh || !sigil.mesh.visible) sigilOn = false;
+  }
+
   function hide() {
     if (points.visible) points.visible = false;
     if (sigilOn) { sigil.clear(0, null); sigilOn = false; }
@@ -261,8 +273,9 @@ export function createTargetReticle({
         sigil.setSubject({ id: only.id, radius: only.radius, klass: only.klass }, only.x, only.z, step, state.settings);
         sigilOn = true;
       } else {
+        const prevId = lockId;
         if (lockId != null) { lockId = null; mode = 'free'; hasPos = false; colorMix = 1; offX = offZ = leanX = leanZ = 0; }
-        if (sigilOn) { sigil.clear(step, state.settings); if (!sigil.mesh || !sigil.mesh.visible) sigilOn = false; }
+        if (sigilOn) dropSigil(state, prevId, step);
       }
       return false;
     }
@@ -276,6 +289,7 @@ export function createTargetReticle({
     }
 
     const sub = resolveSubject(state, localize);
+    let droppedId = null;
 
     if (sub && sub.id !== lockId) {
       // A new lock: the core sweeps from wherever it is to the new target.
@@ -289,6 +303,7 @@ export function createTargetReticle({
       offX = offZ = 0;
       if (sigilOn) { sigil.clear(0.016, state.settings); }
     } else if (!sub && lockId != null) {
+      droppedId = lockId;
       // The lock dropped: fly back to the pointer from where the core was, carrying its lean.
       lockId = null; mode = 'free';
       offX = cx - (cursor.ok ? pl.x : cx);
@@ -339,8 +354,7 @@ export function createTargetReticle({
       sigil.setSubject({ id: sub.id, radius: sub.radius, klass: sub.klass }, sub.x, sub.z, step, state.settings);
       sigilOn = true;
     } else if (sigilOn) {
-      sigil.clear(step, state.settings);
-      if (!sigil.mesh || !sigil.mesh.visible) sigilOn = false;
+      dropSigil(state, droppedId != null ? droppedId : lockId, step);
     }
 
     // ---- particles ----
