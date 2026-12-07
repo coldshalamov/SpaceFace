@@ -152,7 +152,7 @@ export function afterActionCause(receipt, deathCause) {
 }
 
 export function deathCauseLabel(entry = null) {
-  if (!entry) return 'Unknown loss';
+  if (!entry) return 'Hull lost';
   const cause = String(entry.cause || 'unknown');
   if (cause === 'environmental') return 'Environmental hazard';
   if (cause === 'self') return 'Self-inflicted damage';
@@ -163,7 +163,7 @@ export function deathCauseLabel(entry = null) {
     const faction = entry.killerFaction ? ' (' + catalogLabel('faction', entry.killerFaction) + ')' : '';
     return 'Destroyed by ' + killer + faction;
   }
-  return cause === 'unknown' ? 'Unknown loss' : prettyLabel(cause);
+  return cause === 'unknown' ? 'Hull lost' : prettyLabel(cause);
 }
 
 export function lastDeathSummary(ctx = {}) {
@@ -1002,7 +1002,7 @@ export const gameOverScreen = {
     const cargoLost = Math.max(0, Number(recovery.cargoLostQty) || 0);
     const protectedQty = Math.max(0, Number(recovery.persistentCargoProtected) || 0);
     const cargoText = cargoLost > 0
-      ? cargoLost + 'u lost' + (protectedQty > 0 ? ' · ' + protectedQty + 'u protected' : '')
+      ? cargoLost + (cargoLost === 1 ? ' unit lost' : ' units lost') + (protectedQty > 0 ? ' · ' + protectedQty + (protectedQty === 1 ? ' unit protected' : ' units protected') : '')
       : 'No cargo lost';
     const charged = Math.max(0, Number(recovery.costCr) || 0);
     const quoted = Math.max(charged, Number(recovery.quotedCostCr) || 0);
@@ -1048,10 +1048,10 @@ export const gameOverScreen = {
       const cause = String(values.cause || '');
       // With no recorded cause the title says so (the kicker above already carries the verdict).
       // Pinned verbatim by test/zc-rc-50 — a real cause names itself; only a missing one falls back.
-      const text = cause && !/^unknown loss$/i.test(cause) ? cause : 'Cause unrecorded';
+      const text = cause && !/^(unknown loss|hull lost)$/i.test(cause) ? cause : 'Hull lost';
       // A named faction rides in a trailing parenthetical; its inner spaces become no-break so
       // the headline's measure never strands "(Crimson" alone on its own line.
-      const display = text === 'Cause unrecorded'
+      const display = text === 'Hull lost'
         ? text
         : text.replace(/\(([^()]*)\)$/, (m, inner) => '(' + inner.replace(/ /g, '\u00A0') + ')');
       // A running decrypt would land its old word after this one: retire it first.
@@ -1062,7 +1062,7 @@ export const gameOverScreen = {
       // Over the honest fallback headline ("Cause unrecorded") the kicker's field tail would
       // echo the headline word for word, so the verdict rides alone; a named cause keeps its
       // field named ("SHIP LOST · LOSS CAUSE", which the public-route check reads).
-      const kicker = this._titleEl && this._titleEl.textContent === 'Cause unrecorded'
+      const kicker = this._titleEl && this._titleEl.textContent === 'Hull lost'
         ? verdict
         : verdict + ' · ' + lower(LABEL.cause);
       if (this._kickerEl.textContent !== kicker) this._kickerEl.textContent = kicker;

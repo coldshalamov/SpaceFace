@@ -47,7 +47,8 @@ test('the empty plate empties the state instead of blanking the populated one', 
   assert.match(catalog, /the honest empty plate/, 'the catalog comment keeps the two-state contract named');
 });
 
-test("the screen's 'Cause unrecorded' line stays the honest fallback", () => {
-  assert.match(GAMEOVER_SRC, /const text = cause && !\/\^unknown loss\$\/i\.test\(cause\) \? cause : 'Cause unrecorded';/,
-    'a real cause names itself; only a missing one falls back');
+test("the screen's plain 'Hull lost' line is the fallback, never 'Unknown loss' or 'Cause unrecorded'", () => {
+  assert.ok(GAMEOVER_SRC.includes("cause && !/^(unknown loss|hull lost)$/i.test(cause) ? cause : 'Hull lost'"),
+    'a real cause names itself; only a missing one falls back to plain words');
+  assert.ok(!GAMEOVER_SRC.includes("'Cause unrecorded'") && !GAMEOVER_SRC.includes("return 'Unknown loss'"));
 });

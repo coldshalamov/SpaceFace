@@ -99,7 +99,7 @@ test('the player hull hears the status; an NPC hull stays quiet', () => {
     bus.emit('combat:statusApplied', { targetId: 1, statusId: 'status_burning', stacks: 2 });
     callout.update(0);
     assert.match(calloutTextFor(callout.root), /BURNING/);
-    assert.match(calloutTextFor(callout.root), /HULL TAKING HEAT/);
+    assert.match(calloutTextFor(callout.root), /HEAT ON YOU/);
     assert.match(calloutTextFor(callout.root), /×2/);
     bus.emit('combat:statusExpired', { targetId: 2, statusId: 'status_burning' });
     callout.update(0);

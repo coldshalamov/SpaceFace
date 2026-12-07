@@ -5,7 +5,7 @@ const LINES = Object.freeze({
   status_pinned: Object.freeze({ key: 'status:pinned', name: 'PINNED', detail: 'HEAVIER', clears: Object.freeze(['status:unmoored']) }),
   status_unmoored: Object.freeze({ key: 'status:unmoored', name: 'UNMOORED', detail: 'LIGHTER', clears: Object.freeze(['status:pinned']) }),
   // The player hull never keeps status_tumbling — tumbleStates strips it as player_immune.
-  status_burning: Object.freeze({ key: 'status:burning', name: 'BURNING', detail: 'HULL TAKING HEAT' }),
+  status_burning: Object.freeze({ key: 'status:burning', name: 'BURNING', detail: 'HEAT ON YOU' }),
   status_goo: Object.freeze({ key: 'status:goo', name: 'GOOED', detail: 'HEAVY THRUST · HULL CORRODING' }),
   status_scrambled: Object.freeze({ key: 'status:scrambled', name: 'SCRAMBLED', detail: 'SENSORS + LOCK OFFLINE' }),
 });
