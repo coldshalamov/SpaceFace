@@ -60,7 +60,8 @@ ${PF} { position:absolute; inset:0; z-index:3; display:block; overflow:hidden; m
   background:#0c0c0d; color:#f4f5f7;
   font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif); text-transform:none; letter-spacing:0;
   font-synthesis:none; font-variant-numeric:tabular-nums; }
-${PF} .sf-play__art { position:absolute; inset:0; overflow:hidden; }
+/* picture and room tag are looks, never targets: a click on Launch cannot land on them */
+${PF} .sf-play__art { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
 ${PF} .sf-play__img { position:absolute; inset:-2%; width:104%; height:104%; object-fit:cover; object-position:64% 50%;
   opacity:0; transition:opacity 280ms ease-out; }
 ${PF} .sf-play__img.is-on { opacity:1; animation:sf-play-drift 30s ease-in-out infinite alternate; }
@@ -75,7 +76,7 @@ ${PF} .sf-play__panel { position:absolute; left:0; top:0; bottom:0; transform:no
   display:flex; flex-direction:column; justify-content:center; overflow:auto; overscroll-behavior:contain;
   background:var(--dp-fin-sheen), #0c0c0d; border-right:1px solid rgb(255 255 255 / .1);
   box-shadow:1px 0 0 var(--dp-fin-edge), 12px 0 36px rgb(0 0 0 / .45); scrollbar-width:thin; }
-${PF} .sf-play__room { position:absolute; right:32px; bottom:28px; margin:0; max-width:40%; text-align:right;
+${PF} .sf-play__room { pointer-events:none; position:absolute; right:32px; bottom:28px; margin:0; max-width:40%; text-align:right;
   font:600 13px/1.2 var(--dp-face-read, "Instrument Sans"); letter-spacing:0; text-transform:none;
   color:rgb(255 255 255 / .84); background:var(--dp-fin-sheen), rgb(12 12 13 / .92); border:1px solid rgb(255 255 255 / .1);
   padding:8px 12px; border-radius:8px;
