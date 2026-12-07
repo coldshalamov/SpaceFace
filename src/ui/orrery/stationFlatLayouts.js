@@ -141,6 +141,8 @@ ${S} .sx-dh__station, ${S} .sx-dh__credits-k { color:${GOLD_TEXT} !important; }
 ${S} .sx-dh__vital { color:${MUTE} !important; }
 ${S} .sx-dh__vital b { color:${INK} !important; }
 ${S} .sx-dh__vital--hold { text-decoration:none !important; }
+/* the hold readout and the Track key wear the station's one solid ring (the tab sheets set outline:none on them and swap the colour) */
+${S} :is(.sx-dh__vital--hold, .sx-job__track):focus-visible { outline:2px solid ${GOLD} !important; outline-offset:-2px !important; }
 
 /* the foot's keys */
 ${S} .sx-tile::before, ${S} .sx-tile::after, ${S} .sx-dock__back::after { content:none !important; display:none !important; }

@@ -579,7 +579,8 @@ const compactBerth = (M, MQ) => `
   ${M} .sx-trade > .sx-qty { width:138px; height:106px; }
   ${M} .sx-qty .orr-qdial { left:21px; top:0; width:96px; height:96px; }
   ${M} .orr-qdial__end { font-size:18.75px; }
-  ${M} .sx-qty .sx-qty__in { left:34px; width:70px !important; top:28px; height:28px !important; font-size:24px !important; line-height:28px !important; }
+  /* the number box sits inside the dial ring: its corners are 34px from the centre, the ring's inner edge is ~40px */
+  ${M} .sx-qty .sx-qty__in { left:41px; width:56px !important; top:31px; height:26px !important; font-size:24px !important; line-height:26px !important; }
   ${M} .sx-qty .sx-qty__k { left:21px; width:96px; top:58px; font-size:12px !important; letter-spacing:.16em !important; }
   ${M} .sx-qty .sx-qty__words { top:91px; left:0; right:0; }
   ${M} .sx-qty :is(.sx-qty__b, .sx-qty__max) { font-size:12px !important; letter-spacing:.1em !important; padding:1px 0 !important; }
