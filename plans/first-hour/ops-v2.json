@@ -13470,6 +13470,43 @@
      "status": "building"
     },
     "reason": "zcode seat FH1-BOSS-SCHEMA"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.station-phone-dockbar",
+    "fields": {
+     "status": "landed",
+     "landedIn": "5e36946e34d"
+    },
+    "reason": "screens builder"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.etch-alias-retire",
+    "fields": {
+     "status": "landed",
+     "landedIn": "f390b7bbcfa",
+     "intentAppend": "\n\nLEAD 12-07: landed. scripts/check-type-floor.mjs holds 14 px for every file already at 14; 112 files sit on its UNDER_14 list at 12 px and leave it as their last small size is raised."
+    },
+    "reason": "screens builder"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.journal-strip",
+    "fields": {
+     "status": "landed",
+     "landedIn": "7aee67379bd",
+     "intentAppend": "\n\nLEAD 12-07: landed on concourse, Pause and chart, reading Pause's status lines until MissionView exists; the import cycle and the phone chart header overlap are screens follow-ups F1/F2 (same builder)."
+    },
+    "reason": "screens builder"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.station-css-flat",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "screens builder next job"
    }
   ]
  }
