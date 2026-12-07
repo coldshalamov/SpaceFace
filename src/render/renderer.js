@@ -18429,6 +18429,23 @@ export const render = {
           this._rosterPrewarmRoots.push(crucibleWarmRoot);
         }
       }
+      // ProgramCache: the rock family is fixed and arena-independent (five common variants plus
+      // the keyed type/shard/optic table). Warming it here — at the cook's start instead of at
+      // first-picture — means each pool mesh mints now, its onMeshCreated admission posts the
+      // compile immediately, and the driver links in parallel behind the whole remaining load
+      // rather than starting inside the launch window. The first-picture warm later finds every
+      // bucket already published and becomes a no-op. Warm is unconditional: the census only
+      // decides capacity floors, and the family is small and bounded.
+      if (survivalCook && warmFirstFlightFx && this._asteroidInstancePool) {
+        try {
+          warmAsteroidInstanceVariants(this._asteroidInstancePool,
+            [0, 1, 2, 3, 4].map((variant) => asteroidLeafResources('ast_common_rock', variant)));
+          warmAsteroidInstanceKeys(this._asteroidInstancePool, asteroidPoolWarmResources(), null);
+          this._programCensusNote('rock-family-warm');
+        } catch (error) {
+          stormWarn('rock-family-early-warm-failed', '[render] rock family early warm failed', error);
+        }
+      }
       // Buffer residency discovers hidden and dormant layers and submits their exact buffers via
       // scratch proxies. Live visibility and draw counts belong to the color and shadow routes.
       const buffersAreCurrent = () => !cookStale();
@@ -24071,6 +24088,12 @@ export const render = {
       this._programCensusRenderer = this.renderer;
     }
     state.render.programCensus = this._programCensus;
+    // A plain-data mirror for probes and diagnostics: the census object itself is methods only
+    // and serializes to {}. lateLinked names what still compiles after the load (design: must be 0).
+    try {
+      const snap = this._programCensus.snapshot();
+      state.render.programCensusSnapshot = { ...snap, lateLinked: this._programCensus.lateLinked().slice(0, 24) };
+    } catch (_) { /* diagnostics only */ }
     return label ? this._programCensus.note(label) : this._programCensus;
   },
 

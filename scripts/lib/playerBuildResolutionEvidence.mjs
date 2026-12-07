@@ -115,7 +115,15 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLong
     mark?.name?.startsWith('opening-paint-') && Number.isFinite(mark.t)
     && mark.t >= flightEnteredAtMs && mark.t <= observedAtMs).slice(0, 24);
   const ledger = render?.loadSession?.census?.cookLedger;
-  const programCensus = render?.programCensus ?? null;
+  const programCensus = (() => {
+    try {
+      const live = render?.programCensus;
+      if (live && typeof live.snapshot === 'function') {
+        return { ...live.snapshot(), lateLinked: typeof live.lateLinked === 'function' ? live.lateLinked().slice(0, 24) : [] };
+      }
+    } catch (_) { /* diagnostics only */ }
+    return render?.programCensusSnapshot ?? null;
+  })();
   const begin = Array.isArray(ledger) ? ledger.find(row => row?.step === 'begin') : null;
   const openingCookStartedAtMs = fromThisLaunch(begin?.startedAt);
   let rows = openingCookStartedAtMs === null ? null : ledger.filter(row => row?.step && row.step !== 'lane');
