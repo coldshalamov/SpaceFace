@@ -1614,6 +1614,23 @@ export function registerHardAdmissionGate(name, promise, options = {}) {
   return promise;
 }
 
+/**
+ * Settle-or-reject contract (design call 21:55): no admission gate may wait on a dead thing.
+ * When the sim lane fails, every still-pending hard gate settles at once as a fatal rejection,
+ * so the veil takes the existing gate-failure path and shows the load-error screen with the
+ * reason instead of hanging behind a promise that can never settle.
+ */
+export function failPendingHardAdmissionGates(reason) {
+  const error = reason instanceof Error ? reason : new Error(String(reason || 'the simulation lane died'));
+  let failed = 0;
+  for (const [id, gate] of Array.from(hardGates)) {
+    hardGates.delete(id);
+    hardGateFailure = hardGateFailure || { name: gate.name, error, fatal: true, generation: gate.generation };
+    failed += 1;
+  }
+  return failed;
+}
+
 /** How many named hard gates are still open (for one run generation when given). */
 export function pendingHardAdmissionGates(generation) {
   let count = 0;
