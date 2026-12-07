@@ -2,14 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { updateSessionSectorCookForGameNew } from '../src/render/renderer.js';
-import { getLoadSession } from '../src/render/loadSession.js';
+import { ensureLoadSession, getLoadSession } from '../src/render/loadSession.js';
 
 function owner() {
-  return {
+  const o = {
     _sessionLiveSectorCookedId: 'sector_swarm_foundry',
-    _sessionRecookKeepGpu: true,
     state: { render: { sessionLiveSectorCookedId: 'sector_swarm_foundry' } },
   };
+  // The keep-GPU decision lives on the LoadSession, not on a renderer field.
+  ensureLoadSession(o, o.state).keepGpu = true;
+  return o;
 }
 
 test('a Swarm Again launch keeps the same-sector GPU recook receipt', () => {
