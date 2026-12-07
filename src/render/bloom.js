@@ -54,6 +54,7 @@ import { postTaskAtBackgroundPriorityBounded, revealSubjectWithAncestors } from 
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import { CAS_FRAG, CAS_SHARPNESS, applyCasSetup, casSupportsScaling, createCasUniforms, resolveCasSharpenActive } from './cas.js';
 import { LOOK_POST_UNIFORMS } from './look.js';
+import { canonicalizeAuthoredProgramState } from './programCanon.js';
 import {
   createAtmosphereCompositeUniforms,
   NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL,
@@ -657,6 +658,12 @@ export async function compileScenePipelinesForRenderTarget(
   let targetRestored = false;
   try {
     renderer.setRenderTarget(renderTarget || null);
+    // The compile choke is the one place every compiled root passes through, so the canonical
+    // program state is enforced here regardless of how the materials were built or cloned:
+    // texture slots uniform and dithering on — one program per family instead of one per clone.
+    try {
+      canonicalizeAuthoredProgramState(subject);
+    } catch (_) { /* canon is best-effort; a compile never fails over it */ }
     const pending = compilePipelinesContextSafe(
       renderer, subject, camera, lightingScene || subject, options,
     );
