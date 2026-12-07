@@ -101,7 +101,7 @@ function liveSpineBeat(state) {
  * explicitly "never a book step" and keeps its own row.
  *
  * The row must belong to the live beat (`campaign47aBeat`) and carry a real id; a stale or
- * unposted tag must not badge as THE BOOK. The first ready row wins over a blocked one; when
+ * unposted tag must not badge as the next step. The first ready row wins over a blocked one; when
  * every posted journey row is blocked, the first blocked row becomes the prep target.
  */
 function journeyStepCandidate(slots, state) {
@@ -148,14 +148,14 @@ export function recommendMissionBoardOffer(slots = [], state = {}) {
       missionId: String(missionOfferId(mission)),
       kind: blocked ? 'warn' : readiness.kind,
       state: readiness.state,
-      label: blocked ? 'PREP FIRST' : 'THE BOOK',
+      label: blocked ? 'PREP FIRST' : 'NEXT STEP',
       // The badge stays compact; the specific blocker is a separate field the board can paint.
       blocker: blocked ? (preflight.blocker || readiness.title || null) : null,
       title: mission.title || prettyType(mission.type),
       reason: blocked
-        ? 'The book posts this job. Prep first: ' + (preflight.blocker || readiness.title || 'clear the blocker') + '.'
-        : 'The book posts this job — the journey\'s next step. ' + reward + ' cr, Risk ' + risk + ', ' + route + '.',
-      actionLabel: blocked ? 'Resolve Prep' : 'Accept the Book Job',
+        ? 'This is your next step. Prep first: ' + (preflight.blocker || readiness.title || 'clear the blocker') + '.'
+        : 'This is your next step. ' + reward + ' cr, Risk ' + risk + ', ' + route + '.',
+      actionLabel: blocked ? 'Resolve Prep' : 'Accept this job',
       disabled: blocked,
     };
   }
