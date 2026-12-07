@@ -24,7 +24,7 @@
 // master flag is off or the DOM is absent (headless-safe by construction).
 import { createSelectorRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
-import { representativeActorForId, representativePlayer, structuralActorIsSuperseded } from '../render/representativeCombatActors.js';
+import { representativeActorForId, representativePlayer } from '../render/representativeCombatActors.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
 import {
@@ -38,6 +38,43 @@ import {
 // update, and destroy it on disposal. It reads the SAME new solution mirror this file already
 // consumes (state.massline2.throw.solution) — one authority, two surfaces: the world diamond
 // below names WHERE the intercept sits, the panel names WHEN/status. No second model exists.
+import {
+  strainBarRead,
+  lineVerdictRetired,
+  resolveMasslineBracketRead,
+  bracketReadText,
+  bracketPaintText,
+  massSeedPreviewRead,
+  massPreviewRead,
+  massPreviewWord,
+  bracketShapeId,
+  latchCouplingRead,
+  isLineBreakReason,
+  isLineSeverReason,
+  lineBreakInvolvesPlayer,
+  resolveTetherShareHud,
+  masslineSeedPreviewText,
+  resolveLineLoadWarning,
+  resolveReleaseCue,
+  meetingDiamondHidden,
+  resolveThrowMarkWorldPoint,
+  throwPayloadPoint,
+  throwPayloadRadius,
+  EMPTY_HUD_OBJECT,
+  lineAcquisition,
+  acquisitionDisplayTarget,
+  dartLessonIsCurrent,
+  latchTargetWithinReach,
+  resolveOrbitAssistRing,
+  resolveDrawFlightInk,
+  previewStatusCopy,
+  clampRange,
+  finite,
+  clamp01,
+  DRAW_INK_FADE_S,
+  MASSLINE_VERDICT_PILL_S,
+  throwArcRead,
+} from './line/model.js';
 import { createMasslineCadenceReadout } from './masslineCadenceReadout.js';
 import { createLineStrainReadout } from './lineStrainReadout.js';
 // INF-078: the throw preview names protected bodies inside the predicted corridor using
@@ -47,13 +84,11 @@ import { isLawProtectedBody } from '../law/protectedBodies.js';
 import { isWreckLike } from '../systems/scanner.js';
 import { isThrowArmPayload } from '../systems/masslineThrow.js';
 import { targetDisplayName } from './targetPanel.js';
-import { isMassSeedTetherEligible, massSeedLatchPreview } from '../systems/massSeed.js';
+import { massSeedLatchPreview } from '../systems/massSeed.js';
 import { resolveThrowCollateral, resolveThrowOwnRouteRisk } from '../combat/masslineReleaseGeometry.js';
 import { announceStrokeGrade } from './stuntCallout.js';
 import { formatSpeed } from './units.js';
-import { isCrackerRunWorkLoad } from './crackerRunGuidance.js';
 import { isSwarmGlass } from './swarmGlass.js';
-import { lineReachForEntity } from './radar.js';
 import { verbChip } from './controlPrompts.js';
 import { releaseWindowOpen, throwActionCue } from './throwCue.js';
 import { lineRelationWord, lineBodyMassT } from './lineRelation.js';
@@ -64,7 +99,6 @@ import { masslineMarkRecord, tweenedMarkPoint } from './markerCanvas.js';
 
 // Lead moving intercept targets by half a fixed sim step. The 60 ms CSS tween then bridges the
 // slower real-time cadence when bullet time reduces sim updates to ~21 Hz.
-const MARK_PREDICTION_S = 1 / 120;
 
 // M3: denied latches get a 1.2 s floor pill — long enough to read the reason, short enough not
 // to outlive the next attempt.
@@ -72,12 +106,10 @@ const MASSLINE_DENIAL_PILL_S = 1.2;
 const LINE_PRESS_ACK_MS = 150;
 
 // FB-007 — the drawn stroke fades over 2 s after it completes (the packet's fade law).
-const DRAW_INK_FADE_S = 2;
 
 // CV-THROW-1: a deliberate release gets a 1.8 s verdict pill anchored where the payload left —
 // the grade (razor/clean/good/messy) plus the one cause the cadence law measured, so the next
 // cut is a choice the player understands. Breaks and target loss are not graded aloud.
-const MASSLINE_VERDICT_PILL_S = 1.8;
 const VERDICT_GRADE_COPY = Object.freeze({
   razor: 'RAZOR',
   clean: 'CLEAN',
@@ -91,21 +123,6 @@ const VERDICT_CAUSE_COPY = Object.freeze({
   swing: 'NEEDED MORE SPEED',
   unobserved: 'UNGRADED',
 });
-/** True when a live release grade has been read for 0.6 s and a different ready candidate is aimed. */
-export function releaseVerdictYieldsToAim(state, acquisition = state?.masslineAcquisition) {
-  const verdict = state && state.masslineReleaseVerdict;
-  const sel = acquisition?.selected;
-  if (!verdict || !sel || sel.status !== 'ready' || sel.targetId == null || sel.targetId === verdict.targetId) return false;
-  const age = finite(state.simTime) - (finite(verdict.untilSimTime) - MASSLINE_VERDICT_PILL_S);
-  return age > 0.6;
-}
-/** True when the stored release grade is stale: a re-latch under an unbroken grade, or a different aim. */
-function lineVerdictRetired(state, tethered, receipt) {
-  const verdict = state && state.masslineReleaseVerdict;
-  if (!verdict) return false;
-  if (tethered && verdict.broke !== true && verdict.severed !== true) return true;
-  return releaseVerdictYieldsToAim(state, receipt);
-}
 export function releaseVerdictCopy(rating, { plain = false } = {}) {
   if (!rating || typeof rating !== 'object') return '';
   // X3 Adventure glass: one plain word at the body. The measured cause and the kept-share
@@ -156,135 +173,6 @@ function resetPreviewStyles(dom, readyDetonator = false, visorLatch = false) {
     setClass(dom.previewEl, `ml2-verdict-${g}`, false);
     setClass(dom.previewMark, `ml2-verdict-${g}`, false);
   }
-}
-
-// INF-015 — each denial names the condition plus one useful next action. Keys are the
-// normalized copy previewStatusCopy emits, so the pill and the acquisition caption agree.
-const DENIAL_NEXT_ACTION = Object.freeze({
-  'LINE BLOCKED': 'REPOSITION FOR A CLEAR LINE',
-  'OUT OF RANGE': 'CLOSE IN',
-  'PROTECTED': 'PICK ANOTHER TARGET',
-  'COOLDOWN': 'RELEASE AND RETRY',
-  'ENDPOINT LOST': 'REACQUIRE',
-  'REACQUIRE': 'REACQUIRE',
-  'PAIR OUT OF RANGE': 'CLOSE IN',
-  'ONE HEAVY ENDPOINT MAX': 'PICK A LIGHTER PAIR',
-  'WOULD FORM LOOP': 'CUT THE ACTIVE LINE FIRST',
-  'CUT ACTIVE LINE': 'CUT THE ACTIVE LINE FIRST',
-  'Aim at something to grab it': 'AIM AT A BODY',
-  'LINE FAILED': 'CHECK THE FIT AND RETRY',
-  'MACHINE, NOT CARGO': 'HAUL THE LOOSE FREIGHT INSTEAD',
-  'SCRIPTED MOTION': 'PICK A PHYSICAL BODY',
-  'CANNOT LATCH': 'PICK ANOTHER TARGET',
-  'UNAVAILABLE': 'REPOSITION AND RETRY',
-  'SPOOL OUT': 'REPAIR THE SPOOL',
-});
-export function denialNextAction(status, reason) {
-  return DENIAL_NEXT_ACTION[previewStatusCopy(status, reason)] ?? 'REPOSITION AND RETRY';
-}
-
-// Wave G1 — the bracket says one state. A three-word reason rides with DENIED.
-// Sentences and next-action tutorials stay off this mark.
-const BRACKET_DENIAL_REASON = Object.freeze({
-  'LINE BLOCKED': 'LINE IS BLOCKED',
-  'PROTECTED': 'BODY IS PROTECTED',
-  'COOLDOWN': 'LINE ON COOLDOWN',
-  'ENDPOINT LOST': 'ENDPOINT WAS LOST',
-  'REACQUIRE': 'AIM AND REACQUIRE',
-  // The pair validator (tetherGameplay isLargeBridleEndpoint) rejects two station / rock / planet / bolted /
-  // 1800 t+ endpoints by type, not by the player-relative ANCHOR word.
-  'ONE HEAVY ENDPOINT MAX': 'ONE FIXTURE MAX',
-  'WOULD FORM LOOP': 'WOULD FORM LOOP',
-  'CUT ACTIVE LINE': 'CUT ACTIVE LINE',
-  'Aim at something to grab it': 'Aim at something to grab it',
-  'LINE FAILED': 'NO LINE FORMED',
-  'MACHINE, NOT CARGO': 'MACHINE, NOT CARGO',
-  'SCRIPTED MOTION': 'SCRIPTED MOTION',
-  'CANNOT LATCH': 'CANNOT LATCH',
-  'UNAVAILABLE': 'LATCH NOT READY',
-  'SPOOL OUT': 'SPOOL IS OUT',
-});
-
-export function resolveMasslineBracketRead(status, reason) {
-  const copy = previewStatusCopy(status, reason);
-  if (status === 'ready' || copy === 'READY') {
-    return { state: 'CAN', text: 'CAN', reason: '' };
-  }
-  if (copy === 'OUT OF RANGE' || copy === 'PAIR OUT OF RANGE') {
-    return { state: 'OUT OF RANGE', text: 'OUT OF RANGE', reason: '' };
-  }
-  const words = BRACKET_DENIAL_REASON[copy] || 'LATCH NOT READY';
-  return { state: 'DENIED', text: 'DENIED', reason: words };
-}
-
-export function bracketReadText(read) {
-  if (!read) return '';
-  return read.reason ? `${read.text} · ${read.reason}` : read.text;
-}
-
-/** What the glass paints. CAN and OUT OF RANGE are shapes on the mark; a denial keeps its three-word reason. */
-export function bracketPaintText(read) {
-  if (!read || read.state === 'CAN' || read.state === 'OUT OF RANGE') return '';
-  return read.reason || '';
-}
-
-// VERB-25 — a mass-seed anchor says its own state on the latch preview, so the pilot aiming at it
-// can read whether the line will hold before committing. The word pairs with the bracket read: a
-// locking seed still shows its denial shape, an armed seed shows HOLDS.
-export function massSeedPreviewRead(entity) {
-  const data = entity && entity.data;
-  if (!data || data.massSeed !== true) return null;
-  const st = data.massSeedState;
-  const phase = st && typeof st.phase === 'string' ? st.phase : '';
-  const eligible = isMassSeedTetherEligible(entity);
-  let word;
-  if (phase === 'travel') word = 'SEED EN ROUTE';
-  else if (phase === 'locking') word = 'SEED LOCKING';
-  else if (phase === 'warning') word = 'SEED UNSTABLE';
-  else if (phase === 'collapsing') word = 'SEED COLLAPSING';
-  else word = eligible ? 'SEED HOLDS' : 'SEED NOT READY';
-  return { eligible, phase, word };
-}
-
-export function massSeedPreviewWord(entity) {
-  const read = massSeedPreviewRead(entity);
-  return read ? read.word : '';
-}
-
-// F4 — a body you can latch says what the swing will feel like BEFORE the line lands: the
-// target's share of the coupled pair (the bridle's own fraction, m_t / (m_p + m_t)) bands the
-// verdict, and the mass prints in the target panel's own bare-number convention. Seeds keep
-// their VERB-25 word; stations are not latch candidates and read nothing.
-const MASS_BANDS = Object.freeze([
-  { share: 0.8, word: "WON'T BUDGE" },
-  { share: 0.55, word: 'HEAVY HAUL' },
-  { share: 0.35, word: 'EVEN PULL' },
-]);
-
-export function massPreviewRead(entity, playerMass) {
-  const body = entity && entity.physicsBody;
-  const targetMass = finite((body && Number.isFinite(body.mass)) ? body.mass : (entity && entity.mass));
-  const selfMass = finite(playerMass);
-  if (!(targetMass > 0) || !(selfMass > 0)) return null;
-  const share = targetMass / (selfMass + targetMass);
-  const band = (MASS_BANDS.find((b) => share >= b.share) || { word: 'SWINGS LOOSE' }).word;
-  const shown = Number.isInteger(targetMass) ? targetMass : Math.round(targetMass * 100) / 100;
-  return { mass: targetMass, share, word: `MASS ${shown} · ${band}` };
-}
-
-export function massPreviewWord(entity, playerMass, state = null) {
-  const read = massPreviewRead(entity, playerMass);
-  if (!read) return '';
-  return isCrackerRunWorkLoad(state, entity)
-    ? `${targetDisplayName(entity, { state }).toUpperCase()} · ${read.word}` : read.word;
-}
-
-/** Shape id on the acquisition mark: open diamond, broken ring, or crossed diamond. */
-export function bracketShapeId(read) {
-  if (!read) return '';
-  if (read.state === 'CAN') return 'can';
-  if (read.state === 'OUT OF RANGE') return 'range';
-  return 'denied';
 }
 
 const BRACKET_SHAPE_CLASSES = Object.freeze(['ml2-shape-can', 'ml2-shape-range', 'ml2-shape-denied']);
@@ -590,115 +478,10 @@ function placeHudBracketWords(owner, element, text, mark, player, w2s, viewport,
 // INF-013 — compact relative-mass interpretation for the acquisition readout: which body is
 // going to move, read from the same effective masses the live physics path couples
 // (entity.physicsBody.mass ?? entity.mass, the masses stepMassline receives as owner/target).
-// A 3x ratio names the likely outcome; anything closer is comparable. Labels say LIKELY —
-// a heavy object is never promised immovable.
-export const MASS_ANCHOR_RATIO = 3;
-export function resolveMassInterpretation(playerMass, targetMass) {
-  const p = Number(playerMass);
-  const t = Number(targetMass);
-  if (!(p > 0) || !(t > 0) || !Number.isFinite(p) || !Number.isFinite(t)) return null;
-  if (p >= t * MASS_ANCHOR_RATIO) {
-    return { key: 'likely-payload', short: 'PAYLOAD', title: 'Likely payload — it should move more than you' };
-  }
-  if (t >= p * MASS_ANCHOR_RATIO) {
-    return { key: 'likely-anchor', short: 'ANCHOR', title: 'Likely anchor — you should move more than it; nothing is immovable' };
-  }
-  return { key: 'comparable', short: 'EVEN', title: 'Comparable mass — both bodies move' };
-}
-
-/** Mass the live solver couples: physics-body mass, else the authored entity mass. */
-export function couplingBodyMass(entity) {
-  const body = Number(entity && entity.physicsBody && entity.physicsBody.mass);
-  if (Number.isFinite(body) && body > 0) return body;
-  const mass = Number(entity && entity.mass);
-  return Number.isFinite(mass) && mass > 0 ? mass : NaN;
-}
-
-/**
- * SFQ-B022 — throw, mutual swing, or self-sling, named from the two masses the
- * constraint actually couples. Null when either mass is missing. Not a hull-class label.
- */
-export function latchCouplingRead(player, target) {
-  return resolveMassInterpretation(couplingBodyMass(player), couplingBodyMass(target));
-}
-
-// SFQ-B023 — a cable failure is not a release grade. These reasons are the
-// authored overload/threshold snaps. A deliberate cut, an accepted handoff, and
-// a lost target stay off this set so they cannot wear LINE BROKE.
-const LINE_BREAK_REASONS = Object.freeze([
-  'threshold', 'overload', 'snap', 'physics_break', 'integrity',
-  'integrity-failure', 'catastrophic-overload', 'sustained-overload',
-]);
-const LINE_BREAK_REASON_SET = new Set(LINE_BREAK_REASONS);
-
-export function isLineBreakReason(reason) {
-  return LINE_BREAK_REASON_SET.has(reason);
-}
-
-// A hostile blade or specialist cut is not an overload and not a grade.
-// Same three reasons presentationOrchestrator treats as tether.break.severed.
-const LINE_SEVER_REASONS = Object.freeze([
-  'ace_cut', 'specialist_cut', 'monofilament_sweep',
-]);
-const LINE_SEVER_REASON_SET = new Set(LINE_SEVER_REASONS);
-
-export function isLineSeverReason(reason) {
-  return LINE_SEVER_REASON_SET.has(reason);
-}
-
-/** The player's own line: they own it, they are the load, or they control it.
- *  A sever's actorId is the cutter, not the line, so it does not count. */
-export function lineBreakInvolvesPlayer(state, payload) {
-  if (!state || !payload || state.playerId == null) return false;
-  const pid = state.playerId;
-  if (payload.ownerId === pid || payload.controllerId === pid || payload.targetId === pid) return true;
-  if (isLineSeverReason(payload.reason)) return false;
-  return payload.actorId === pid;
-}
-
 // The Line speaks one grammar (director 2026-11-23): the grade pill is the word. Tonnes, load
 // percent and strain percent do not toast.
 function lineReleaseReceipt() {
   return '';
-}
-
-// INF-014 — line-load warning with hysteresis. Strain is the solver-owned break ratio the
-// telemetry already mirrors (tether.strain); trend is strain per second. The warning turns on
-// at high load (or moderate load climbing fast) and stays until the line relaxes well below
-// the trip band, so a tightening turn reads distinctly from steady towing without chattering
-// around the threshold. Presentation only — the solver is untouched.
-const LINE_LOAD_WARN_ON = 0.75;
-export const LINE_LOAD_WARN_RISING_ON = 0.6;
-const LINE_LOAD_RISE_RATE_ON = 0.5;
-const LINE_LOAD_WARN_OFF = 0.5;
-// VERB-20 — both ends of a shared bridle load, already published on the remote mirror.
-// The LINE pill is the existing load readout; this does not add another one.
-export function resolveTetherShareHud(remote) {
-  if (!remote) return null;
-  const source = Number(remote.sourceShare);
-  const target = Number(remote.targetShare);
-  if (!Number.isFinite(source) || !Number.isFinite(target)) return null;
-  if (source < 0 || target < 0) return null;
-  return {
-    source,
-    target,
-    text: `A ${source.toFixed(2)} · B ${target.toFixed(2)}`,
-  };
-}
-
-// VERB-25 — one word on the existing latch caption: the seed is the anchor, and whether it holds.
-export function masslineSeedPreviewText(preview) {
-  if (!preview || typeof preview.word !== 'string' || !preview.word) return '';
-  return `ANCHOR · ${preview.word}`;
-}
-
-export function resolveLineLoadWarning(strain, trendPerS, warned) {
-  const s = Number(strain);
-  if (!(s >= 0) || !Number.isFinite(s)) return false;
-  if (warned) return s > LINE_LOAD_WARN_OFF;
-  if (s >= LINE_LOAD_WARN_ON) return true;
-  const trend = Number(trendPerS);
-  return s >= LINE_LOAD_WARN_RISING_ON && Number.isFinite(trend) && trend >= LINE_LOAD_RISE_RATE_ON;
 }
 
 export const MASSLINE_HUD_CSS = `
@@ -890,38 +673,6 @@ export const MASSLINE_HUD_CSS = `
 }
 `;
 
-export function resolveReleaseCue(projection, options = {}) {
-  const rawX = projection && Number(projection.x);
-  const rawY = projection && Number(projection.y);
-  if (!Number.isFinite(rawX) || !Number.isFinite(rawY)) return { visible: false };
-  const viewportWidth = Math.max(60, Number(options.viewportWidth) || 1440);
-  const viewportHeight = Math.max(60, Number(options.viewportHeight) || 900);
-  const offscreen = projection.onScreen === false
-    || rawX < 0 || rawX > viewportWidth || rawY < 0 || rawY > viewportHeight;
-  const x = offscreen ? clampRange(rawX, 30, viewportWidth - 30) : rawX;
-  const y = offscreen ? clampRange(rawY, 30, viewportHeight - 30) : rawY;
-  const direction = offscreen
-    ? offscreenDirection(rawX - viewportWidth / 2, rawY - viewportHeight / 2)
-    : 'onscreen';
-  const onSolution = !!options.onSolution;
-  const waypoint = options.targetKind === 'waypoint' ? ' waypoint' : '';
-  const state = onSolution ? 'open' : 'lining-up';
-  // One verb. Timing is the tag's colour and its second frame (ml2-hot), never a second word.
-  // A cue pinned to the screen corner has no room for that verb.
-  const label = offscreen ? '' : 'THROW';
-  const offscreenCopy = offscreen ? `, target offscreen ${direction}` : ', target onscreen';
-  return {
-    visible: true,
-    x,
-    y,
-    offscreen,
-    direction,
-    state,
-    label,
-    ariaLabel: `Line throw${waypoint} window ${state}${offscreenCopy}`,
-  };
-}
-
 const SCREEN_QUERY = { x: 0, y: 0, z: 0 };
 
 function projectWorld(w2s, x, z) {
@@ -931,94 +682,10 @@ function projectWorld(w2s, x, z) {
   return w2s(SCREEN_QUERY);
 }
 
-/**
- * VERB-08 — the meeting diamond is the throw intercept. Hide it when the player is the body
- * that will move: the latched body is the player, or it outweighs the player (a heavy anchor
- * or a self-sling). A lighter payload still gets the diamond.
- */
-export function meetingDiamondHidden(throwState, state) {
-  if (!throwState || !state || state.playerId == null) return false;
-  if (throwState.payloadId === state.playerId) return true;
-  const get = state.entities && state.entities.get;
-  if (typeof get !== 'function' || throwState.payloadId == null) return false;
-  const player = get.call(state.entities, state.playerId);
-  const anchor = get.call(state.entities, throwState.payloadId);
-  if (!player || !anchor) return false;
-  const anchorBody = Number(anchor.physicsBody && anchor.physicsBody.mass);
-  const playerBody = Number(player.physicsBody && player.physicsBody.mass);
-  const anchorMass = Number.isFinite(anchorBody) && anchorBody > 0 ? anchorBody : Number(anchor.mass);
-  const playerMass = Number.isFinite(playerBody) && playerBody > 0 ? playerBody : Number(player.mass);
-  return Number.isFinite(anchorMass) && Number.isFinite(playerMass) && anchorMass > playerMass;
-}
-
-// Resolve the world anchor independently from DOM projection. R3B release targets are captured
-// when the line latches (or when a current precision-input intent repaints them), so a fixed point
-// must stay fixed even when gun/UI selection or a stale aimWorld changes underneath the throw.
-// The final payload-ray branch keeps old fixtures and partial runtime states readable.
-export function resolveThrowMarkWorldPoint(throwState, state) {
-  if (!throwState || !state || !state.entities || typeof state.entities.get !== 'function') return null;
-  const releaseTarget = throwState.releaseTarget;
-  // aimTargetId is the per-tick resolved holder; releaseTarget.targetId is the seed-time id and
-  // only trustworthy while the bind carries no stable stamp — a stamped-but-unresolved bind means
-  // the slot recycled, and its new occupant must not inherit the meeting diamond (the file's own
-  // throwCollateralSpots already prefers the resolved id).
-  const targetId = throwState.aimTargetId != null
-    ? throwState.aimTargetId
-    : (releaseTarget && !releaseTarget.stable ? releaseTarget.targetId : null);
-  if (targetId != null) {
-    const entity = state.entities.get(targetId);
-    if (entity && entity.alive !== false && entity.pos
-      && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z)) {
-      return {
-        x: entity.pos.x + finite(entity.vel && entity.vel.x) * MARK_PREDICTION_S,
-        z: entity.pos.z + finite(entity.vel && entity.vel.z) * MARK_PREDICTION_S,
-        targetKind: releaseTarget && releaseTarget.kind === 'waypoint' ? 'waypoint' : 'entity',
-      };
-    }
-  }
-  if (releaseTarget && releaseTarget.pos
-    && Number.isFinite(releaseTarget.pos.x) && Number.isFinite(releaseTarget.pos.z)) {
-    return {
-      x: releaseTarget.pos.x,
-      z: releaseTarget.pos.z,
-      targetKind: releaseTarget.kind === 'waypoint' ? 'waypoint' : 'point',
-    };
-  }
-  const payload = state.entities.get(throwState.payloadId);
-  const solution = throwState.solution;
-  if (!payload || !payload.pos || !solution || !Number.isFinite(solution.interceptAngle)) return null;
-  return {
-    x: payload.pos.x + Math.cos(solution.interceptAngle) * 220,
-    z: payload.pos.z + Math.sin(solution.interceptAngle) * 220,
-    targetKind: 'point',
-  };
-}
-
-// INF-078: collateral-cue inputs. Only KNOWN bodies qualify — alive with a finite
-// position and a measurable radius. The dead, the unpositioned, and the unmeasurable
-// are uncertainty, not evidence, so they never trigger the cue. The actors (payload,
-// player, aim target) are not bystanders.
-function throwPayloadEntity(throwState, state) {
-  const id = throwState && throwState.payloadId;
-  if (id == null || !state || !state.entities || typeof state.entities.get !== 'function') return null;
-  return state.entities.get(id) || null;
-}
-
-function throwPayloadPoint(throwState, state) {
-  const payload = throwPayloadEntity(throwState, state);
-  return payload && payload.pos ? { x: payload.pos.x, z: payload.pos.z } : null;
-}
-
-function throwPayloadRadius(throwState, state) {
-  const payload = throwPayloadEntity(throwState, state);
-  return payload && Number.isFinite(payload.radius) ? payload.radius : 0;
-}
-
 const COLLATERAL_SPOTS = [];
 // §22 F1 — the release ghost decimates a long projected path to a bounded polyline and always
 // keeps the final point so the arc reaches the predicted contact, not a decimated shortfall.
 const GHOST_MAX_POINTS = 48;
-const GHOST_FALLBACK_POINTS = [null, null];
 
 function ghostScreenPoint(w2s, p) {
   if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return null;
@@ -1060,45 +727,6 @@ function throwCollateralSpots(state, throwState) {
   });
   spots.length = count;
   return spots;
-}
-
-const EMPTY_HUD_OBJECT = Object.freeze({});
-
-function lineAcquisition(state) {
-  const line = state.render?.combatLine;
-  return line?.managed ? line.acquisition : state.masslineAcquisition;
-}
-
-function acquisitionDisplayTarget(state, selected) {
-  if (selected?.targetId == null) return null;
-  const actor = representativeActorForId(state, selected.targetId);
-  const structural = actor ? null : state.entities?.get?.(selected.targetId);
-  const target = actor || (structuralActorIsSuperseded(state, structural) ? null : structural);
-  return target?.pos && target.alive !== false
-    && (selected.occupantGeneration ?? null) === (target.occupantGeneration ?? null) ? target : null;
-}
-
-function dartLessonIsCurrent(state, target) {
-  // The accepted actor supplies the visible position. The matching spawn row owns the lesson.
-  const spawn = state.entities?.get?.(target.id);
-  const until = spawn?.data?.dartLessonUntilTick;
-  return spawn?.alive === true && spawn.occupantGeneration === target.occupantGeneration
-    && Number.isSafeInteger(until) && Number.isSafeInteger(state.tick) && state.tick < until;
-}
-
-/**
- * A ready latch callout is a promise: this press will grab that body. In a Swarm fight the
- * acquisition receipt can outlive the gap it was published in, and a Wasp at the edge of the
- * frame can be past the Line's actual reach while the receipt still says ready. The radar's
- * Line ring already owns the live reach read, so the caption reads the same number: a target
- * outside it never wears the latch word. Mirrors the latch's own surface distance (hull radius
- * included).
- */
-export function latchTargetWithinReach(state, player, target) {
-  if (!player?.pos || !target?.pos) return false;
-  const reach = lineReachForEntity(state, player);
-  const radius = Math.max(0, Number(target.radius) || 0);
-  return Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z) <= reach + radius;
 }
 
 function appendEntityFields(fields, cursor, state, id, entity = state.entities?.get?.(id)) {
@@ -1393,62 +1021,8 @@ function writeMasslineHudFields(fields, state, player) {
   return index;
 }
 
-// VERB-29: the orbit assist publishes a live ship→anchor radius on every player flight frame
-// (flightV3.js _flightFrame.orbitAssist) but nothing presented it. The ring the assist is holding
-// the pilot to is centered on the tether anchor — the same lookup flightV3 makes — at the live
-// radius the yaw-rate feed-forward is computed against. Idle/engaged resolves off `active`.
-export function resolveOrbitAssistRing(state, player) {
-  const oa = player && player._flightFrame && player._flightFrame.orbitAssist;
-  if (!oa || oa.active !== true || !(Number(oa.radius) > 0)) return null;
-  const tether = state && state.player && state.player.tether;
-  const anchor = tether && tether.targetId != null && state.entities
-    && typeof state.entities.get === 'function'
-    ? state.entities.get(tether.targetId) : null;
-  if (!anchor || anchor.alive === false || !anchor.pos
-    || !Number.isFinite(anchor.pos.x) || !Number.isFinite(anchor.pos.z)) return null;
-  return {
-    radius: Number(oa.radius),
-    x: anchor.pos.x,
-    z: anchor.pos.z,
-    direction: oa.direction,
-    reason: oa.reason,
-  };
-}
-
 export function masslineHudInputsUnchanged(state, player) {
   return hudFieldsUnchanged(state, 'masslineHud', writeMasslineHudFields, player);
-}
-
-// FB-007 — the drawn stroke as a paint model, pure over state: the ink ahead of the ship, the
-// flown prefix behind it, and the completed stroke's grade. The follower owns the measurement
-// (src/combat/drawFlightPath.js publishes `route.stroke`); this only decides what the glass says.
-// Returns null with no live stroke — an inactive route paints nothing.
-export function resolveDrawFlightInk(state) {
-  const input = state && state.input;
-  const route = input && input.autoTargetPath;
-  if (!route || route.active !== true || !Array.isArray(route.points) || route.points.length < 2) {
-    return null;
-  }
-  const points = route.points;
-  const flownIndex = Math.max(1, Math.min(points.length, finite(route.pointIndex, 1)));
-  const stroke = route.stroke && route.stroke.band ? route.stroke : null;
-  const fade = stroke && state.masslineInk
-    ? Math.max(0, Math.min(1, 1 - (finite(state.simTime) - finite(state.masslineInk.fadeStart)) / DRAW_INK_FADE_S))
-    : 1;
-  return {
-    ahead: points.slice(Math.min(flownIndex - 1, points.length - 1)),
-    flown: points.slice(0, flownIndex),
-    stroke,
-    fade,
-    points: points.length,
-    grade: drawInkGrade(stroke && stroke.band),
-  };
-}
-
-/** The verdict colour a completed stroke may wear. Live ink, and any band the law does not name, stays unmarked. */
-export function drawInkGrade(band) {
-  if (band === 'razor' || band === 'clean' || band === 'good' || band === 'messy') return band;
-  return '';
 }
 
 function paintInkGrade(svg, grade) {
@@ -2441,25 +2015,9 @@ export const masslineHud = {
   _updateThrowGhost(dom, solution, from, w2s, hot) {
     const svg = dom.ghostSvg;
     if (!svg) return;
-    const stale = solution.degraded === true || solution.decisionStale === true;
-    let points = null;
-    const projected = solution.projectedPath;
-    if (Array.isArray(projected) && projected.length >= 2) {
-      points = projected;
-    } else {
-      const predicted = solution.predicted;
-      if (from && Number.isFinite(from.x) && Number.isFinite(from.z)
-          && predicted && Number.isFinite(predicted.x) && Number.isFinite(predicted.z)) {
-        points = GHOST_FALLBACK_POINTS;
-        points[0] = from;
-        points[1] = predicted;
-      }
-    }
-    if (stale || !points) { this._hideGhost(dom); return; }
-    const impactIndex = solution.impactPathIndex;
-    const stopsAtContact = points === projected && solution.onSolution
-      && Number.isInteger(impactIndex) && impactIndex >= 0 && impactIndex < points.length;
-    const last = stopsAtContact ? impactIndex : points.length - 1;
+    const arc = throwArcRead(solution, from);
+    if (!arc) { this._hideGhost(dom); return; }
+    const { points, last, stopsAtContact } = arc;
     const stride = Math.max(1, Math.ceil((last + 1) / GHOST_MAX_POINTS));
     if (this._lean) {
       // The same decimated world samples, re-projected by the canvas on every frame.
@@ -2793,11 +2351,9 @@ export const masslineHud = {
     const showStrain = (active && (shown > 0.02 || !!coupling)) || !!share;
     setStyle(dom.strainPill, 'display', showStrain ? 'flex' : 'none');
     if (showStrain) {
-      const bar = share && !(shown > 0.02)
-        ? Math.max(share.source, share.target)
-        : shown;
-      setStyle(dom.strainFill, 'transform', `scaleX(${clamp01(bar)})`);
-      setClass(dom.strainPill, 'ml2-warn', warned && !share);
+      const read = strainBarRead(shown, share, warned);
+      setStyle(dom.strainFill, 'transform', `scaleX(${read.fill})`);
+      setClass(dom.strainPill, 'ml2-warn', read.warn);
       const label = share ? share.text : (coupling ? coupling.short : 'LINE');
       if (dom.strainText && dom.strainText.textContent !== label) dom.strainText.textContent = label;
       setAttr(dom.strainPill, 'aria-label', share
@@ -3122,48 +2678,6 @@ function rampColor(errorRad, tolRad, hot) {
   return `hsl(${Math.round(hue)}, 95%, 62%)`;
 }
 
-function previewStatusCopy(status, reason) {
-  if (status === 'ready') return 'READY';
-  // M3: snare_/bridle_ denial reasons carry their inner cause after the prefix — strip it so a
-  // denied remote latch reads with the same words as a denied ordinary latch.
-  const r = typeof reason === 'string'
-    ? reason.replace(/^(snare|bridle)_/, '')
-    : reason;
-  if (status === 'protected' || r === 'protected') return 'PROTECTED';
-  if (status === 'blocked' || r === 'blocked') return 'LINE BLOCKED';
-  if (status === 'out-of-range' || r === 'out-of-range' || r === 'out_of_range') return 'OUT OF RANGE';
-  if (status === 'cooldown' || r === 'cooldown') return 'COOLDOWN';
-  if (r === 'target-lost' || r === 'endpoint_lost' || r === 'target_lost') return 'ENDPOINT LOST';
-  if (r === 'preview-stale' || r === 'preview_stale') return 'REACQUIRE';
-  if (r === 'pair_out_of_range') return 'PAIR OUT OF RANGE';
-  if (r === 'two_heavy_endpoints') return 'ONE HEAVY ENDPOINT MAX';
-  if (r === 'attachment_cycle') return 'WOULD FORM LOOP';
-  if (r === 'controller_attachment_limit' || r === 'owner_attachment_limit') return 'CUT ACTIVE LINE';
-  // M3: the previously-silent denials. "no words" was the bug — never fall through to nothing.
-  if (r === 'no-target' || r === 'no_target') return 'Aim at something to grab it';
-  if (r === 'create_failed' || r === 'unknown_attachment_def'
-    || r === 'attachment_authority_unavailable' || r === 'authority_unavailable') {
-    return 'LINE FAILED';
-  }
-  // Attachments create-fail reasons that used to read as a generic UNAVAILABLE.
-  if (r === 'target_missing' || r === 'endpoint_stale') return 'ENDPOINT LOST';
-  if (r === 'owner_missing' || r === 'controller_missing') return 'CANNOT LATCH';
-  // An unavailable socket can be absent or occupied by any line.
-  if (r === 'target_socket_unavailable') return 'CANNOT LATCH';
-  if (r === 'physics_port_unavailable' || r === 'source_socket_unavailable'
-    || r === 'physics_create_rejected'
-    || r === 'physics_create_failed' || r === 'spawn_authority_unavailable'
-    || r === 'endpoint_spawn_failed') {
-    return 'LINE FAILED';
-  }
-  // SFQ-B021 — the ineligible classes name themselves instead of a generic UNAVAILABLE.
-  if (r === 'site-machinery') return 'MACHINE, NOT CARGO';
-  if (r === 'scripted-body') return 'SCRIPTED MOTION';
-  if (r === 'not-tetherable') return 'CANNOT LATCH';
-  if (r === 'spool_out' || r === 'spool-out') return 'SPOOL OUT';
-  return 'UNAVAILABLE';
-}
-
 function worldEntityLabel(entity) {
   const data = entity && entity.data;
   // A wreck-like endpoint reads 'Derelict' (or its public callsign) until a scan resolves it.
@@ -3210,18 +2724,6 @@ function pinToCueRing(rawX, rawY, viewportWidth, viewportHeight) {
   if (!(reach > 0)) return { x: cx, y: cy + ry };
   const scale = reach > 1 ? 1 / reach : 1;
   return { x: cx + dx * scale, y: cy + dy * scale };
-}
-
-function clampRange(value, min, max) {
-  return Math.max(min, Math.min(max, finite(value)));
-}
-
-function offscreenDirection(dx, dy) {
-  const ax = Math.abs(dx);
-  const ay = Math.abs(dy);
-  if (ay < ax * 0.4) return dx < 0 ? 'left' : 'right';
-  if (ax < ay * 0.4) return dy < 0 ? 'up' : 'down';
-  return `${dy < 0 ? 'upper' : 'lower'} ${dx < 0 ? 'left' : 'right'}`;
 }
 
 function applyCueState(element, label, cue) {
@@ -3277,5 +2779,3 @@ function setClass(element, name, enabled) {
   element.classList.toggle(name, value);
 }
 
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-function finite(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }

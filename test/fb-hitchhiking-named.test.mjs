@@ -22,7 +22,8 @@ import {
   RIDE_SPEED_MARGIN_WU_S,
   rateRelease,
 } from '../src/systems/tetherGameplay.js';
-import { releaseVerdictCopy, masslineHudInputsUnchanged, resolveDrawFlightInk } from '../src/ui/masslineHud.js';
+import { releaseVerdictCopy, masslineHudInputsUnchanged } from '../src/ui/masslineHud.js';
+import { resolveDrawFlightInk } from '../src/ui/line/model.js';
 import { FIRST_USE_LINE } from '../src/ui/hudAttention.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';

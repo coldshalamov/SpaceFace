@@ -14,7 +14,8 @@ globalThis.document = fakeDom();
 const { buildLocalModel, buildSystemModel, galaxyMapScreen,
   resolveGalaxyMapPrimaryAction, emitGalaxyMapPrimaryAction } = await import('../src/ui/galaxyMap.js');
 const { targetDisplayName, targetInteractionClass, objectInfoLine } = await import('../src/ui/targetPanel.js');
-const { masslineHud, massPreviewWord } = await import('../src/ui/masslineHud.js');
+const { masslineHud } = await import('../src/ui/masslineHud.js');
+const { massPreviewWord } = await import('../src/ui/line/model.js');
 const { crackerRunEntryGuidance, isCrackerRunWorkLoad } = await import('../src/ui/crackerRunGuidance.js');
 const { flightDestinationSurface, resolveFlightObjectiveCommand,
   objectiveBearingGlyph, objectiveTravelReadout } = await import('../src/ui/hud.js');

@@ -23,11 +23,8 @@ import {
   publishMassSeedLatchPreview,
   isMassSeedTetherEligible,
 } from '../src/systems/massSeed.js';
-import {
-  masslineHud,
-  masslineSeedPreviewText,
-  resolveTetherShareHud,
-} from '../src/ui/masslineHud.js';
+import { masslineHud } from '../src/ui/masslineHud.js';
+import { masslineSeedPreviewText, resolveTetherShareHud } from '../src/ui/line/model.js';
 
 const SEED = 4242;
 

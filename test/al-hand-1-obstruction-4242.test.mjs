@@ -26,7 +26,7 @@ import {
   validateTwinBridlePair,
 } from '../src/systems/tetherGameplay.js';
 import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { denialNextAction, resolveMasslineBracketRead } from '../src/ui/masslineHud.js';
+import { denialNextAction, resolveMasslineBracketRead } from '../src/ui/line/model.js';
 
 const DT = 1 / 60;
 const SEED = 4242;

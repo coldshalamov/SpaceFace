@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { emptyStrokeGrader, gradeStroke, gradeStrokeSample } from '../src/core/flight/drawFlightControl.js';
-import { drawInkGrade, masslineHud, resolveDrawFlightInk } from '../src/ui/masslineHud.js';
+import { masslineHud } from '../src/ui/masslineHud.js';
+import { drawInkGrade, resolveDrawFlightInk } from '../src/ui/line/model.js';
 import {
   announceStrokeGrade, calloutTextFor, ensureStuntCallout, releaseStuntCallout, strokeGradeLine,
 } from '../src/ui/stuntCallout.js';

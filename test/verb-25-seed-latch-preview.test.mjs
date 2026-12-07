@@ -7,10 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  massSeedPreviewRead,
-  massSeedPreviewWord,
-} from '../src/ui/masslineHud.js';
+import { massSeedPreviewRead, massSeedPreviewWord } from '../src/ui/line/model.js';
 import { isMassSeedTetherEligible } from '../src/systems/massSeed.js';
 
 const seed = (phase, tetherEligible) => ({

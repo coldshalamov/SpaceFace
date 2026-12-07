@@ -28,11 +28,8 @@ import {
 } from '../src/systems/tetherGameplay.js';
 import { masslineTelemetry } from '../src/systems/masslineTelemetry.js';
 import { PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
-import {
-  LINE_LOAD_WARN_RISING_ON,
-  masslineHud,
-  resolveLineLoadWarning,
-} from '../src/ui/masslineHud.js';
+import { masslineHud } from '../src/ui/masslineHud.js';
+import { LINE_LOAD_WARN_RISING_ON, resolveLineLoadWarning } from '../src/ui/line/model.js';
 
 const SEED = 4242;
 const DT = SIM_DT;

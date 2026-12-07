@@ -4,14 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
-import {
-  isLineBreakReason,
-  isLineSeverReason,
-  lineBreakInvolvesPlayer,
-  masslineHud,
-  masslineHudInputsUnchanged,
-  releaseVerdictCopy,
-} from '../src/ui/masslineHud.js';
+import { masslineHud, masslineHudInputsUnchanged, releaseVerdictCopy } from '../src/ui/masslineHud.js';
+import { isLineBreakReason, isLineSeverReason, lineBreakInvolvesPlayer } from '../src/ui/line/model.js';
 
 const SEED = 4242;
 

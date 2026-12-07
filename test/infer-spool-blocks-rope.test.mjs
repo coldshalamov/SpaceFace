@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { playerTetherSpoolOut, tetherGameplay } from '../src/systems/tetherGameplay.js';
-import { denialNextAction, resolveMasslineBracketRead } from '../src/ui/masslineHud.js';
+import { denialNextAction, resolveMasslineBracketRead } from '../src/ui/line/model.js';
 
 function playerState(disabled) {
   return {

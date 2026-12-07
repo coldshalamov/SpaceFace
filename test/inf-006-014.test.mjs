@@ -348,10 +348,8 @@ test('INF-011: dead, out-of-range, or disallowed bodies drop at once', () => {
 });
 
 // --- INF-012: self-sling vs payload throw readout -----------------------------------------
-import {
-  masslineHud,
-  resolveReleaseCue,
-} from '../src/ui/masslineHud.js';
+import { masslineHud } from '../src/ui/masslineHud.js';
+import { resolveReleaseCue } from '../src/ui/line/model.js';
 
 function fakeEl() {
   return {
@@ -404,7 +402,7 @@ test('INF-012: arming the throw swaps the cue without overlap or stale targets',
 });
 
 // --- INF-013: relative-mass interpretation --------------------------------------------------
-import { resolveMassInterpretation } from '../src/ui/masslineHud.js';
+import { resolveMassInterpretation } from '../src/ui/line/model.js';
 
 test('INF-013: the readout names which body moves from live masses', () => {
   assert.equal(resolveMassInterpretation(3000, 500).key, 'likely-payload');
@@ -421,7 +419,7 @@ test('INF-013: the readout names which body moves from live masses', () => {
 });
 
 // --- INF-014: line-load warning ---------------------------------------------------------------
-import { resolveLineLoadWarning } from '../src/ui/masslineHud.js';
+import { resolveLineLoadWarning } from '../src/ui/line/model.js';
 
 test('INF-014: tightening reads differently from steady towing, without chatter', () => {
   assert.equal(resolveLineLoadWarning(0.8, 0, false), true, 'high steady load warns');

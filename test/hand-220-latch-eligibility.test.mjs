@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mulberry32 } from '../src/core/rng.js';
 import { createBus } from '../src/core/eventBus.js';
 import { isAttachable, acquisitionDenialReason } from '../src/systems/tetherGameplay.js';
-import { resolveMasslineBracketRead, denialNextAction } from '../src/ui/masslineHud.js';
+import { resolveMasslineBracketRead, denialNextAction } from '../src/ui/line/model.js';
 
 const SEED = 4242;
 
