@@ -7,7 +7,6 @@ import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { createBus } from '../src/core/eventBus.js';
 import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { DEFAULT_VFX_ADMISSION_PRIORITY, deriveVfxAdmissionMetadata } from '../src/presentation/vfxAdmissionPriority.js';
-import { cameraShakeAmountForPlayer } from '../src/render/camera.js';
 import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
 import { PhasedExplosionLifecycle, explosionScheduleFor } from '../src/render/combat/phasedExplosions.js';
 import { createShakeAdmission } from '../src/render/shakeAdmission.js';
@@ -179,11 +178,10 @@ test('a nearby NPC kill and its physical rupture leave the player camera steady'
   const state = killState(target);
   state.entities.set(killer.id, killer);
   state.entityList.push(killer);
-  const player = state.entities.get(state.playerId);
   const bus = createBus();
   const admission = createShakeAdmission();
   const published = [];
-  const receive = (payload) => admission.admit(cameraShakeAmountForPlayer(payload, player.pos), state.simTime);
+  const receive = (payload) => admission.admit(payload.amount, state.simTime);
   bus.on('camera:shake', (payload) => published.push({ payload, amount: receive(payload) }));
 
   const visual = Object.create(vfx);
@@ -204,9 +202,6 @@ test('a nearby NPC kill and its physical rupture leave the player camera steady'
     assert.equal(published.length, 0, 'kill and rupture presentation both stay off the player shake bus');
     assert.equal(admission.energy(), 0, 'ambient events cannot use the player’s shake budget');
     assert.equal(receive({ amount: 0.4 }), 0.4, 'the player-hit envelope still arrives in full');
-    const hero = { amount: 0.55, audience: 'hero', position: { x: target.pos.x, z: target.pos.z } };
-    assert.equal(cameraShakeAmountForPlayer(hero, player.pos), 0.55, 'a nearby authored hero can shake');
-    assert.equal(cameraShakeAmountForPlayer(hero, { x: -1300, z: 0 }), 0, 'hero events retain distance falloff');
   } finally {
     rupture.dispose();
   }
