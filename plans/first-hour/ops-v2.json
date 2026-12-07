@@ -13641,6 +13641,34 @@
      "status": "building"
     },
     "reason": "engine builder E6"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.camera-shake-emitters",
+    "fields": {
+     "status": "landed",
+     "landedIn": "9a276345dd9"
+    },
+    "reason": "engine builder E6: camera shake only on a pilot hull hit or a hero beat; 47-A golden camera:shake 1 -> 0"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.program-cache",
+    "fields": {
+     "status": "open",
+     "intentAppend": "\n\nLEAD 12-07: lane 2 PR 1347 closed unmerged; its own T4 table showed no load gain (Swarm 54.7 s -> 66-70 s). The wall is total compile work (166 programs); the late-link census from that branch moves into the render builder job that closes the 3 post-veil links and the shadow-depth variants."
+    },
+    "reason": "PR 1347 closed"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.again-fresh-seed",
+    "fields": {
+     "status": "landed",
+     "landedIn": "b80a77d6138",
+     "intentAppend": "\n\nLEAD 12-07: Play again starts a fresh seed with the same ship and kit; daily/weekly/ghost/practice keep their fixed seed. No second same-seed button (lead call: one clear primary for the show)."
+    },
+    "reason": "screens builder wave 7"
    }
   ]
  }
