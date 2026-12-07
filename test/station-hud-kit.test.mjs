@@ -250,8 +250,8 @@ test('a raw button is not the primary station control', () => {
 });
 
 test('decant station control maps its visible label', () => {
-  assert.equal(stationControlLabel('decant'), 'Decant');
-  assert.match(stationControlAttrs('decant'), /data-control-label="Decant"/);
+  assert.equal(stationControlLabel('decant'), 'Use fuel cells');
+  assert.match(stationControlAttrs('decant'), /data-control-label="Use fuel cells"/);
 });
 
 test('every station control label comes from the binding map', () => {

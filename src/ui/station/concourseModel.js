@@ -176,7 +176,7 @@ export function buildServiceBundle(state, entity, serviceQuoteFn) {
         done,
         disabled: !!repQ.disabled,
         actionable: !repQ.disabled && (Number(repQ.amount) > 0 || cost > 0 || debtCr > 0),
-        priceText: done ? 'Intact' : (repQ.disabled ? (blockChip?.text || repQ.buttonLabel || 'Unavailable') : (debtCr > 0 ? 'On the note' : `${fmtCr(cost)} cr`)),
+        priceText: done ? 'Hull full' : (repQ.disabled ? (blockChip?.text || repQ.buttonLabel || 'Unavailable') : (debtCr > 0 ? 'Pay later' : `${fmtCr(cost)} cr`)),
         why,
         detail: repQ.detail || '',
       };
@@ -193,7 +193,7 @@ export function buildServiceBundle(state, entity, serviceQuoteFn) {
       done: missing <= 0.5,
       disabled: missing <= 0.5 || credits < cost,
       actionable: missing > 0.5 && credits >= cost,
-      priceText: missing <= 0.5 ? 'Intact' : `${fmtCr(cost)} cr`,
+      priceText: missing <= 0.5 ? 'Hull full' : `${fmtCr(cost)} cr`,
       why: missing > 0.5 && credits < cost ? `Need ${fmtCr(cost)} cr` : '',
       detail: '',
     };
@@ -219,7 +219,7 @@ export function buildServiceBundle(state, entity, serviceQuoteFn) {
         done,
         disabled: !!fuelQ.disabled,
         actionable: !fuelQ.disabled && (Number(fuelQ.amount) > 0 || cost > 0 || debtCr > 0),
-        priceText: done ? 'Full' : (fuelQ.disabled ? (blockChip?.text || fuelQ.buttonLabel || 'Unavailable') : (debtCr > 0 ? 'On the note' : `${fmtCr(cost)} cr`)),
+        priceText: done ? 'Full' : (fuelQ.disabled ? (blockChip?.text || fuelQ.buttonLabel || 'Unavailable') : (debtCr > 0 ? 'Pay later' : `${fmtCr(cost)} cr`)),
         why,
         detail: fuelQ.detail || '',
       };

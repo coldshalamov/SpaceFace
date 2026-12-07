@@ -29,10 +29,10 @@ const doorGlyphSvg = stationDoorGlyphSvg;
 
 // The filled key on the next-step plate names the verb the step asks for, not the room it lives in.
 const HANDOFF_VERBS = {
-  market: 'Open the Market',
+  market: 'Open Market',
   contracts: 'Open Jobs',
-  shipworks: 'Open the Shipyard',
-  bar: 'Go to People',
+  shipworks: 'Open Shipyard',
+  bar: 'Open People',
   industry: 'Open Works',
   undock: 'Undock',
 };
@@ -177,8 +177,8 @@ export function createConcourseScreen(ctx, hooks = {}) {
 
     const decantBtnHtml = service.decant
       ? `<button type="button" ${stationControlAttrs('decant')} class="sx-cc-svc__item is-needed" data-cc-service="decant"` +
-          ` aria-label="Decant carried fuel cells into tank (+${service.decant.units} fuel)">` +
-          `<span class="sx-cc-svc__item-label">Decant</span>` +
+          ` aria-label="Use fuel cells (+${service.decant.units} fuel)">` +
+          `<span class="sx-cc-svc__item-label">Use fuel cells</span>` +
           `<span class="sx-cc-svc__item-price">+${service.decant.units} fuel</span>` +
         `</button>`
       : '';

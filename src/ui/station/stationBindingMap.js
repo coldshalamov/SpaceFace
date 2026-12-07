@@ -18,7 +18,7 @@ export const STATION_CONTROLS = Object.freeze({
   wash: { label: 'Wash' },
   insurance: { label: 'Insurance' },
   refuel: { label: 'Refuel' },
-  decant: { label: 'Decant' },
+  decant: { label: 'Use fuel cells' },
   loan: { label: 'Draw' },
   settle: { label: 'Settle' },
   cargoInsure: { label: 'Cover' },
