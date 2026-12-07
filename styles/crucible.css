@@ -1109,13 +1109,23 @@ html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench
   html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__aside {
     overflow: visible;
   }
+  /* The phone stacks the ship's name, traits and six stat bars above the picture; a fixed 196px card
+     left the picture no height at all, so the hull and its slot pins vanished. The card takes its
+     content's height and the picture keeps a square-ish 280px of its own. */
   html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__ship-card {
     flex: none;
-    height: 196px;
+    height: auto;
   }
-  html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__pin {
+  html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__ship-canvas {
+    flex: none;
+    height: 280px;
+  }
+  /* Square pins: the phone's 44px button floor stretched them into tall bars that buried each other.
+     Each pin mirrors the full-width slot row above it, which stays the 44px touch target. */
+  html body #screens#screens#screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench .sf-bench__pin {
     width: 22px;
     height: 22px;
+    min-height: 0 !important;
   }
   html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .k-foot {
     flex: none !important;
