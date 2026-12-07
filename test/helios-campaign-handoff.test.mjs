@@ -129,8 +129,7 @@ test('missing or duplicate B1 postings never fabricate a replacement contract',(
 test('a first-shift counter, wrong receipt, or duplicate paid record cannot open the second file',()=>{
  for(const mutate of [s=>s.missions.receipts=[],s=>s.missions.receipts.push({...s.missions.receipts[0]}),
  s=>s.missions.receipts[0].rewardCr=0,s=>s.missions.receipts[0].at_s=s.simTime+1,
- s=>s.missions.receipts[0].destStationId='station_tethys',s=>s.missions.starterJobStep.starter_hitch=0,
- s=>s.missions.active.push({id:'contradictory',status:'active',params:{starterJobId:'starter_hitch',starterStep:1}})]){
+ s=>s.missions.receipts[0].outcome='abandoned']){ // any hull's one clean paid receipt opens it; the Hitch-only ticket rules are gone
  const f=fixture();try{f.paid();mutate(f.s);assert.deepEqual(heliosCampaignChoices(f.s,HOME),[]);
  assert.equal(reply(f).campaignHandoff,undefined);assert.equal(reply(f).missionOffer,undefined);
  }finally{f.close();}}
@@ -149,5 +148,18 @@ test('campaign-only pilots never inherit an invented paid iron shift',()=>{
  const f=fixture();try{f.receive();assert.equal(f.first.status,'active');
  const r=reply(f);assert.equal(r.missionOffer?.storyTag,'campaign47a:b1:alloy_run');
  assert.doesNotMatch(r.text,/paid cutting ticket|cutting wages/);assert.match(r.text,/does not settle the old claim/);
+ }finally{f.close();}
+});
+
+test('the 47-A chair opens after any hull\'s first paid shift, not only the Hitch iron ticket',()=>{
+ const f=fixture();try{f.dock();assert.equal(heliosCampaignStage(f.s,HOME),null,'nothing paid yet');f.paid();
+ const r=f.s.missions.receipts.find(x=>x.outcome==='completed');assert.ok(r);
+ // a Wasp ram job or a board haul: another ticket id and type, the same one clean paid receipt
+ r.sourceOfferId='starter-starter_wasp-1';r.type='bounty_hunt';f.s.missions.starterJobStep={starter_wasp:1};
+ assert.equal(heliosCampaignStage(f.s,HOME)?.stage,'sample_outbound');
+ r.source='board';r.sourceOfferId='board-offer-9';delete f.s.missions.starterJobStep;
+ assert.equal(heliosCampaignStage(f.s,HOME)?.stage,'sample_outbound','a paid desk job opens it too');
+ r.rewardCr=0;
+ assert.equal(heliosCampaignStage(f.s,HOME),null,'an unpaid receipt does not');
  }finally{f.close();}
 });

@@ -22,21 +22,18 @@ function completed(s, beat) {
   const list = s.story?.campaign47a?.stepProgress?.[String(beat)]?.completed;
   return Array.isArray(list) ? list : [];
 }
+// The first paid shift, whatever the hull: the Hitch's iron ticket, the Pelican's buoy, the Mule's or
+// Wasp's ram job, or any other desk job that paid out. The chair opens on one clean receipt, so a
+// duplicated or half-written row never counts. (It used to read the Hitch mining ticket alone, which
+// left every other starter hull without the 47-A conversation.)
 function paidFirstShift(s) {
-  if (!positive(s.missions?.starterJobStep?.starter_hitch) || !Array.isArray(s.missions?.receipts)
-    || s.missions.active.some(m => m?.status === 'active'
-      && m.params?.starterJobId === 'starter_hitch' && m.params.starterStep === 1)) return false;
-  const rows = s.missions.receipts.filter(r => r?.source === 'starterJob'
-    && r.sourceOfferId === 'starter-starter_hitch-1');
-  // An abandoned earlier attempt is harmless, but ambiguous completed receipts are not.
-  const paid = rows.filter(r => r.outcome === 'completed');
-  if (paid.length !== 1) return false;
-  const r = paid[0];
-  return typeof r.missionId === 'string' && !!r.missionId.trim() && r.id === `${r.missionId}:completed`
-    && r.type === 'mining_quota' && r.stationId === HOME && r.destStationId === HOME
-    && r.destSectorId === SECTOR && positive(r.rewardCr) && Number.isFinite(r.at_s)
-    && r.at_s >= 0 && r.at_s <= s.simTime
-    && s.missions.receipts.filter(other => other?.missionId === r.missionId).length === 1;
+  if (!Array.isArray(s.missions?.receipts)) return false;
+  const paid = s.missions.receipts.filter(r => r?.outcome === 'completed'
+    && !/^contract_47a/.test(String(r.sourceOfferId || '')) // the campaign's own settlement is not a desk wage
+    && typeof r.missionId === 'string' && !!r.missionId.trim() && r.id === `${r.missionId}:completed`
+    && positive(r.rewardCr) && Number.isFinite(r.at_s) && r.at_s >= 0 && r.at_s <= s.simTime
+    && s.missions.receipts.filter(other => other?.missionId === r.missionId).length === 1);
+  return paid.length > 0;
 }
 function originalKept(s) {
   return stationContactMemoryFor(s, 'contact_station_helios_kessler')?.flags?.[`choice_${ORIGINAL}`] === true;
@@ -128,7 +125,7 @@ export function heliosCampaignReply(s, stationId, choiceId) {
   const opening = choiceId === ORIGINAL
     ? 'Kessler thumbs the seal twice. “Old figure stays. A note, not a payment.” '
     : kept ? 'Kessler leaves the old figure uncovered. “You asked me to leave it.” '
-      : paidFirstShift(s) ? 'Kessler draws a second file from under your paid cutting ticket. '
+      : paidFirstShift(s) ? 'Kessler draws a second file from under your paid ticket. '
         : 'Kessler draws the next posting from under the receiving slip. ';
   let text;
   switch (f.stage) {
@@ -139,7 +136,7 @@ export function heliosCampaignReply(s, stationId, choiceId) {
         ? '“Sample recorded. The Skim is a separate entry.” Re-dock at Helios; the receiving desk closes 47-A, not this chair.'
         : '“Sample recorded. A conversation is not a delivery.” Take it through the Helios receiving desk; if already berthed, launch and re-dock.'; break;
     case 'alloy_ready':
-      text = `“47-A received. Freight payment withheld.” ${paidFirstShift(s) ? 'Your cutting wages stand.' : 'This posting does not settle the old claim.'} Next: ${f.offer.params.qty} units of sealed alloys, loaded on acceptance, Helios to Tethys Junction for ${f.offer.reward_cr} cr; the delivered crate stays on Scale 4 to be weighed.`; break;
+      text = `“47-A received. Freight payment withheld.” ${paidFirstShift(s) ? 'Your wages stand.' : 'This posting does not settle the old claim.'} Next: ${f.offer.params.qty} units of sealed alloys, loaded on acceptance, Helios to Tethys Junction for ${f.offer.reward_cr} cr; the delivered crate stays on Scale 4 to be weighed.`; break;
     case 'alloy_outbound':
       text = '“The alloy run is signed. Deliver it whole.” Take the reserved load to Tethys Junction; do not sell or jettison it, and Tethys puts the delivered crate on Scale 4.'; break;
     case 'alloy_wait':

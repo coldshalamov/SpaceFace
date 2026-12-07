@@ -17,6 +17,7 @@ const WORK = Object.freeze({
   starter_hitch: Object.freeze({ name: 'Hitch', tool: 'Drill Amp' }),
   starter_pelican: Object.freeze({ name: 'Pelican', tool: 'Heavy-Duty Winch' }),
   starter_wasp: Object.freeze({ name: 'Wasp', tool: 'Ram Plate' }),
+  starter_mule: Object.freeze({ name: 'Mule', tool: 'Ram Plate' }),
 });
 
 function atDesk(state, stationId) {
@@ -175,7 +176,13 @@ export function kesslerStarterWorkReply(state, stationId, choiceId) {
   const original = localWorkReply(state, stationId, choiceId);
   if (choiceId !== CHOICE || !original) return original;
   const receipt = firstShiftReceipt(state, stationId);
-  if (!receipt) return original;
+  if (!receipt) {
+    // Every hull's first paid shift opens the 47-A book (heliosCampaignStage), not only the Hitch's
+    // iron ticket, so the Mule's and Wasp's local-work answer points at it too.
+    return original.text && heliosCampaignStage(state, stationId)
+      ? { ...original, text: `${original.text} Kessler leaves a second file on the desk. “Ask me about 47-A when you want the other book.”` }
+      : original;
+  }
   const slip = marketSlip(state, receipt), sale = latestIronSale(state, receipt);
   const held = state.player?.cargo?.items?.[IRON] || 0;
   const pay = receipt.outcome === 'completed'
