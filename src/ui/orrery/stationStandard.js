@@ -520,7 +520,7 @@ ${P} .sxb-ops .sx-dock__group--nav, ${P} .sxb-strip { counter-reset:sxdock; gap:
   ${P} .sxb-ops .sx-dock__group--nav { padding-top:0 !important; padding-bottom:0 !important; margin-bottom:0 !important; }
 }
 ${P} .sx-dock { gap:0 !important; }
-${P} .sx-dock :is(button, a), ${P} .sx-tile { text-transform:uppercase !important; letter-spacing:.05em !important;
+${P} .sx-dock :is(button, a), ${P} .sx-tile { text-transform:none !important; letter-spacing:0 !important;
   padding:7px 11px !important; min-height:34px !important; height:auto !important;
   border:1px solid rgb(154 198 218 / .26) !important; border-radius:2px !important;
   background:linear-gradient(180deg, rgb(22 35 46 / .94), rgb(12 20 29 / .97)) !important;
@@ -1733,10 +1733,21 @@ ${PA} .sx-tile__key {
   font-size:12px; font-weight:600; line-height:16px; color:${ICE};
 }
 ${PA} .sx-tile.is-active .sx-tile__key { color:#f3d178; border-color:${GOLD}; }
-/* In People the number keys answer the person in front of you (1-3), so the rail prints no door
-   keys there: a "1" on Jobs would promise a key that picks a reply instead. The cap keeps its box (hidden,
-   not removed) so the tabs hold the same seats they have on every other station screen. */
-${PA}[data-operation="bar"] .sx-dock .sx-tile__key { visibility:hidden !important; }
+/* One casing on every station screen: the four places read Title Case ("1 Jobs"), untracked. The old
+   station sheet's tracked capitals were only ever taken off by the type governor's late inline patch, so
+   Jobs (painted before the governor reached the rail) read "1 JOBS" while Market read "2 Market". */
+${PA} .sxb-ops .sx-dock .sx-tile .sx-tile__label { text-transform:none !important; letter-spacing:0 !important; }
+/* In People the number keys answer the person in front of you (1-3), not the doors. The caps stay on the
+   rail (the bar never changes shape between screens) but dim, so they read as "not live here". */
+${PA}[data-operation="bar"] .sx-dock .sx-tile__key { opacity:.38 !important; }
+/* Only the screen you are on is lit. The station parks its arrival focus quietly on a rail tile; on a
+   screen the rail has no tab for (Factions, Works, Ledger) that tile is not yours, so its quiet focus
+   draws no ring. The first key press clears the quiet mark and the normal focus ring returns. The ring is
+   painted in the sf-finish layer (tokens.js), which outranks every unlayered !important, so this answer
+   sits in that same layer. */
+@layer sf-finish {
+  #screens > .sx-berth.orr-station .sxb-ops .sx-tile[data-sx-quiet-focus]:not(.is-active):focus-visible { outline:none !important; }
+}
 ${PA} .sx-tile { display:inline-flex !important; align-items:center !important; }
 ${PA} .sx-dock__back {
   display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:0 12px 0 8px; box-sizing:border-box;
