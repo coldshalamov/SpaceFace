@@ -284,7 +284,7 @@ export const autoTargetAssist = {
       && live.input.actions.autoTargetToggle === true;
     if (controllerToggle) {
       const enabled = toggleAutoTarget(live, this.bus, this._runtime);
-      // Controller draw-to-fly is a direct right-stick clutch and never needs pointer lock.
+      // The controller combat stick is a direct right-stick clutch and never needs pointer lock.
       if (!enabled) setPointerLock(false);
       this._pointerLockAcquired = false;
     }

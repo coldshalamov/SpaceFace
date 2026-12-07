@@ -1,10 +1,8 @@
-// PQ-161.03 — trajectory and force ribbons. Teaching ink only: the Range and the
-// draw-to-fly stroke preview. Ordinary flight stays clean.
+// PQ-161.03 — trajectory and force ribbons. Teaching ink only: the Range. Ordinary flight stays clean.
 import { getForcePaletteHex } from '../data/palettes.js';
 
 export const TEACHING_OVERLAY_SURFACES = Object.freeze({
   RANGE: 'range',
-  DRAW_TO_FLY_PREVIEW: 'draw_to_fly_preview',
 });
 
 export const DEFAULT_FLIGHT_ROUTE = Object.freeze({
@@ -22,9 +20,6 @@ const FORCE_SPOKE_COUNT = 6;
 export function teachingOverlayAllowed(context = {}) {
   const surface = context.surface;
   if (surface === TEACHING_OVERLAY_SURFACES.RANGE) return true;
-  if (surface === TEACHING_OVERLAY_SURFACES.DRAW_TO_FLY_PREVIEW) {
-    return strokePreviewReady(context.stroke || context.autoTargetPath);
-  }
   return false;
 }
 
@@ -40,9 +35,6 @@ export function isDefaultFlightRoute(context = {}) {
 export function planTeachingOverlay(context = {}) {
   if (!teachingOverlayAllowed(context)) {
     return emptyPlan(context.surface || DEFAULT_FLIGHT_ROUTE.surface);
-  }
-  if (context.surface === TEACHING_OVERLAY_SURFACES.DRAW_TO_FLY_PREVIEW) {
-    return planDrawToFlyPreview(context);
   }
   return planRangeOverlay(context.sim || {});
 }
@@ -68,28 +60,10 @@ function emptyPlan(surface) {
   });
 }
 
-function strokePreviewReady(path) {
-  if (!path || path.drawing !== true) return false;
-  return worldPoints(path.points).length >= 2;
-}
-
-function planDrawToFlyPreview(context) {
-  const path = context.stroke || context.autoTargetPath;
-  const points = worldPoints(path && path.points);
-  if (points.length < 2) return emptyPlan(TEACHING_OVERLAY_SURFACES.DRAW_TO_FLY_PREVIEW);
-  return freezePlan(TEACHING_OVERLAY_SURFACES.DRAW_TO_FLY_PREVIEW, [
-    trajectoryRibbon(points),
-  ]);
-}
-
 function planRangeOverlay(sim) {
   const ribbons = [];
-  const strokePoints = worldPoints(sim.stroke && sim.stroke.points);
-  if (strokePoints.length >= 2) ribbons.push(trajectoryRibbon(strokePoints));
-  else {
-    const ghost = headingGhost(sim.player);
-    if (ghost.length >= 2) ribbons.push(trajectoryRibbon(ghost));
-  }
+  const ghost = headingGhost(sim.player);
+  if (ghost.length >= 2) ribbons.push(trajectoryRibbon(ghost));
   const rope = ropeRibbon(sim);
   if (rope) ribbons.push(rope);
   if (sim.well) ribbons.push(...wellRibbons(sim.well, sim.scrap));
@@ -200,20 +174,6 @@ function impulseRibbon(sim) {
     { x: finite(player.x, 0), z: finite(player.z, 0) },
     { x: player.x + (dx / len) * reach, z: player.z + (dz / len) * reach },
   ]);
-}
-
-function worldPoints(points) {
-  if (!Array.isArray(points)) return [];
-  const out = [];
-  for (let i = 0; i < points.length; i += 1) {
-    const point = points[i];
-    if (!point) continue;
-    const x = finite(point.x, NaN);
-    const z = Number.isFinite(point.z) ? point.z : point.y;
-    if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
-    out.push({ x, z });
-  }
-  return out;
 }
 
 function strokeRibbon(ctx2d, ribbon, options) {

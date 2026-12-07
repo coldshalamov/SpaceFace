@@ -10,7 +10,7 @@ import { FEEL_BARS, SCREEN_DEPTH_WU, evaluateBars } from "../scripts/lib/bench/f
 const CONTRACT_PATH = fileURLToPath(new URL("../design/FEEL_CONTRACT.md", import.meta.url));
 
 const EXPECTED_IDS = [
-  "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "B10", "B11", "B12", "B13",
+  "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B9", "B10", "B11", "B12", "B13",
 ];
 
 const EXPECTED_KEYS = {
@@ -21,7 +21,6 @@ const EXPECTED_KEYS = {
   B5: "feel.shove_displacement",
   B6: "feel.terrain_slam",
   B7: "feel.rope_swing_release",
-  B8: "feel.stroke_speed",
   B9: "feel.impact_feedback",
   B10: "world.reaction_trio",
   B11: "feel.hitstun_curve",
@@ -73,8 +72,8 @@ function assertValueShape(bar) {
   }
 }
 
-test("registry integrity: 13 bars, ids and keys match FEEL_CONTRACT §B exactly", () => {
-  assert.equal(FEEL_BARS.length, 13);
+test("registry integrity: 12 bars, ids and keys match FEEL_CONTRACT §B exactly", () => {
+  assert.equal(FEEL_BARS.length, 12);
   assert.deepEqual(FEEL_BARS.map((bar) => bar.id), EXPECTED_IDS);
   const parsed = contractBarIds();
   assert.deepEqual([...parsed].sort(), [...EXPECTED_IDS].sort(), "registry ids drifted from the contract §B table");
@@ -99,8 +98,10 @@ test("evaluateBars on bench-shaped fixture: every reachable bar yields a numeric
       deltaV: 30, deltaVFractionOfCruise: 0.31, displacement2s: 120, screenDepths: 1.04,
       helmLossDurationS: 1.5, barB4Met: true, barB5Met: true,
     }),
-    verbRun("feel.stroke_speed", {
-      cruiseSpeed: 195, meanSpeed: 156, meanSpeedFraction: 0.8, minSpeed: 78, minSpeedFraction: 0.4, barMet: true,
+    // B3 is fed by the real-path screen_crossing run; the draw-to-fly stroke stand-in that used to
+    // derive it was removed by the owner 12-07.
+    verbRun("feel.screen_crossing", {
+      bars: [{ bar: "B3", label: "seconds to cross the visible depth at cruise", value: 1.3, unit: "s", met: true }],
     }),
     verbRun("feel.terrain_slam", {
       closingSpeed: 148.2, closingRatio: 0.76, impactDamage: 90, hullLostFraction: 0.9,
@@ -131,9 +132,9 @@ test("evaluateBars on bench-shaped fixture: every reachable bar yields a numeric
   ];
 
   const evaluation = evaluateBars(runs);
-  assert.equal(evaluation.bars.length, 13);
+  assert.equal(evaluation.bars.length, 12);
   assert.deepEqual(evaluation.bars.map((bar) => bar.id), EXPECTED_IDS);
-  assert.equal(evaluation.summary.reachable, 11);
+  assert.equal(evaluation.summary.reachable, 10);
   assert.equal(evaluation.summary.unreachable, 2);
   assert.equal(evaluation.summary.met, evaluation.bars.filter((bar) => bar.met === true).length);
   assert.equal(evaluation.summary.partial, evaluation.bars.filter((bar) => bar.coverage === "partial").length);
@@ -193,7 +194,7 @@ test("coverage honesty: bars with no feeding run report coverage none and explai
   const evaluation = evaluateBars([
     verbRun("feel.rope_swing_release", { speedRetainedFraction: 0.96, maxStretchRatio: 0.09 }),
   ]);
-  for (const id of ["B2", "B3", "B4", "B5", "B6", "B8", "B10", "B11", "B13"]) {
+  for (const id of ["B2", "B3", "B4", "B5", "B6", "B10", "B11", "B13"]) {
     const bar = barById(evaluation, id);
     assert.equal(bar.coverage, "none", `${id} has no feeding run in this evaluation input`);
     assert.equal(bar.met, null, `${id} must not claim a verdict without data`);
@@ -215,24 +216,12 @@ test("coverage honesty: bars with no feeding run report coverage none and explai
 
 test("empty measurement: sane summary, unreachable bars still appear, B13 explains itself", () => {
   const evaluation = evaluateBars([]);
-  assert.deepEqual(evaluation.summary, { reachable: 11, met: 0, partial: 0, unreachable: 2 });
-  assert.equal(evaluation.bars.length, 13);
+  assert.deepEqual(evaluation.summary, { reachable: 10, met: 0, partial: 0, unreachable: 2 });
+  assert.equal(evaluation.bars.length, 12);
   assert.ok(barById(evaluation, "B9").notes.includes("presentation-layer"));
   assert.ok(
     barById(evaluation, "B13").notes.includes("fed only by crucible knock metrics"),
   );
-});
-
-test("B3 is derived from the measured cruise, not fabricated", () => {
-  const slow = evaluateBars([verbRun("feel.stroke_speed", { cruiseSpeed: 95 })]);
-  const bar = barById(slow, "B3");
-  assert.ok(Math.abs(bar.values[0].value - SCREEN_DEPTH_WU / 95) < 1e-9);
-  assert.equal(bar.values[0].met, true, "115/95 s ≈ 1.21 s crossing meets the ≥ 1.2 s bar");
-  assert.ok(bar.notes.includes("derived"));
-  const fast = evaluateBars([verbRun("feel.stroke_speed", { cruiseSpeed: 115 })]);
-  const fastBar = barById(fast, "B3");
-  assert.equal(fastBar.values[0].value, SCREEN_DEPTH_WU / 115);
-  assert.equal(fastBar.values[0].met, false, "a 1.0 s crossing is under the 1.2 s bar");
 });
 
 test("B1 never claims met from the 5 s release clause alone", () => {

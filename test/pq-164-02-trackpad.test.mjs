@@ -81,9 +81,9 @@ test('PQ-164.02 seed 16402: latch/reel/throw/stroke/boost write existing key sea
     assert.equal(input._keys[code], true, `pinch-boost must hold ${code}`);
   }
 
-  driveTrackpadGesture(touch, 'stroke', { dx: 48, dy: -24 }, input.state);
+  // Draw-to-fly was removed by the owner 12-07: a pointer drag is no longer a verb.
   const applied = applyTrackpadToInputHost(touch, input, input.state);
-  assert.ok(touch.trackpad.verbs.includes('stroke'), `stroke must be observed, got ${touch.trackpad.verbs}`);
+  assert.ok(!touch.trackpad.verbs.includes('stroke'), 'no stroke verb exists');
   assert.ok(Array.isArray(applied.injected));
 
   console.log(`PQ-164.02 seed=${SEED} verbs=${touch.trackpad.verbs.join(',')} keys-ok=true`);

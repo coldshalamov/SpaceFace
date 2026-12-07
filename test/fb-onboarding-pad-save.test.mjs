@@ -165,7 +165,7 @@ function loadWith(h, record) {
 
 test('a save at rail step N resumes at step N — line re-fired, props restaged, done beats kept', () => {
   const a = boot();
-  a.state.onboarding = midRailState('well', ['boost', 'stroke']);
+  a.state.onboarding = midRailState('well', ['boost']);
   const record = a.sys.serialize();
   assert.ok(record && record.missingThree, 'a mid-rail save serializes the rail');
   assert.equal(record.missingThree.current, 'well');
@@ -179,7 +179,6 @@ test('a save at rail step N resumes at step N — line re-fired, props restaged,
   assert.equal(three.current, 'well', 'the rail resumes on the saved step');
   assert.equal(three.beats.well.state, 'current');
   assert.equal(three.beats.boost.state, 'done', 'completed beats stay done — no replay');
-  assert.equal(three.beats.stroke.state, 'done');
   assert.equal(ob.active, true);
   // The well lesson's scrap prop is restaged next to the restored player.
   const scrap = b.spawned.find((e) => e.data && e.data.missingThreeRole === 'scrap');
@@ -196,21 +195,21 @@ test('a save at rail step N resumes at step N — line re-fired, props restaged,
 
 test('a rail between beats resumes without a line replay', () => {
   const a = boot();
-  a.state.onboarding = midRailState('stroke', ['boost']);
+  a.state.onboarding = midRailState('well', ['boost']);
   a.state.onboarding.missingThree.current = null;
-  a.state.onboarding.missingThree.beats.stroke.state = 'pending';
+  a.state.onboarding.missingThree.beats.well.state = 'pending';
   const record = a.sys.serialize();
   const b = boot();
   const ob = loadWith(b, record);
   assert.equal(ob.missingThree.current, null);
-  assert.equal(ob.missingThree.beats.stroke.state, 'pending');
+  assert.equal(ob.missingThree.beats.well.state, 'pending');
   assert.equal(ob.active, true, 'the rail stays armed — the advance check picks it up next tick');
   assert.notEqual(b.sys._storyMode, true);
 });
 
 test('a finished rail serializes nothing — the returning-pilot path owns the load', () => {
   const a = boot();
-  a.state.onboarding = midRailState('cone', ['boost', 'stroke', 'well', 'repulsor', 'cone']);
+  a.state.onboarding = midRailState('cone', ['boost', 'well', 'repulsor', 'cone']);
   a.state.onboarding.missingThree.current = null;
   a.state.onboarding.missingThree.completed = true;
   a.state.onboarding.finished = true;
@@ -273,4 +272,21 @@ test('pad overrides and deadzone survive a settings restore — bindings map res
   assert.equal(gp.scheme, 'twinstick', 'scheme survives load');
   assert.deepEqual(gp.bindings, { boost: ['pad5'] },
     'the pad override map restores atomically — a stale chord never unions in');
+});
+
+test('a save parked on the deleted draw-to-fly beat drops it and keeps flying the rail', () => {
+  const a = boot();
+  a.state.onboarding = midRailState('well', ['boost']);
+  const record = a.sys.serialize();
+  record.missingThree.current = 'stroke';
+  record.missingThree.beats.stroke = { state: 'current', fails: 0, doneAt: null };
+  record.missingThree.used.stroke = { count: 0, firstAt: null, prompted: false, unprompted: false };
+  record.missingThree.lastStroke = true;
+  const b = boot();
+  const ob = loadWith(b, record);
+  assert.notEqual(ob.missingThree.current, 'stroke', 'the old beat is not resumed');
+  assert.equal(ob.missingThree.beats.stroke, undefined);
+  assert.equal(ob.missingThree.used.stroke, undefined);
+  assert.equal(ob.missingThree.lastStroke, undefined);
+  assert.equal(ob.active, true, 'the rail stays armed and moves on to the next verb');
 });

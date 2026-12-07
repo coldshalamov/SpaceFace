@@ -43,7 +43,7 @@ export const FEEL_BARS = [
       "At cruise the hull needs ≥ 1.2 s to cross the visible depth. Above the cap the camera opens so that a 2× cruise exit still shows ≥ 2 s of travel.",
     target: "≥ 1.2 s to cross the visible depth at cruise",
     benchReachable: true,
-    scenarioIds: ["feel.stroke_speed"],
+    scenarioIds: ["feel.screen_crossing"],
   },
   {
     id: "B4",
@@ -84,16 +84,6 @@ export const FEEL_BARS = [
     target: "stretch < 10 %; release keeps ≥ 95 % of tangential speed at 5 s",
     benchReachable: true,
     scenarioIds: ["feel.rope_swing_release"],
-  },
-  {
-    id: "B8",
-    key: "feel.stroke_speed",
-    title: "Draw-to-fly rips",
-    statement:
-      "Mean speed along any hand-drawn stroke ≥ 70 % of cruise; the slowest point ≥ 35 % of cruise. Speed is the pass criterion; track is the constraint.",
-    target: "mean stroke speed ≥ 70 % of cruise; slowest point ≥ 35 %",
-    benchReachable: true,
-    scenarioIds: ["feel.stroke_speed"],
   },
   {
     id: "B9",
@@ -395,39 +385,9 @@ function evaluateB2(bar, list) {
 }
 
 function evaluateB3(bar, list) {
-  const runs = scenarioRuns(list, "feel.stroke_speed");
-  // A real-path feel.screen_crossing run measures this bar directly through the generic seam
-  // (mergeRunProvidedBars); the stroke-derived estimate below is a stand-in (SCREEN_DEPTH_WU is a
-  // constant and the inline stroke scenario's cruise is synthetic) and must never veto it.
-  const measured = list.some((run) => run && run.scenarioId === "feel.screen_crossing");
-  if (!runs.length || measured) {
-    return finish(bar, {
-      notes: [
-        measured
-          ? "superseded by the real-path feel.screen_crossing run; the stroke-derived estimate is not applied."
-          : unfedNote(bar),
-      ],
-    });
-  }
-  const fedBy = runs.map(fedByOf);
-  // Worst case for the ≥ 1.2 s clause is the fastest measured cruise, hence mode "max".
-  const cruise = worstMetric(runs, (run) => run.metrics && run.metrics.cruiseSpeed, "max");
-  if (cruise.value == null) {
-    return finish(bar, { coverage: "none", fedBy, notes: ["the feeding stroke runs carried no finite cruiseSpeed metric, so the crossing time cannot be derived."] });
-  }
-  const seconds = SCREEN_DEPTH_WU / cruise.value;
-  const values = [
-    entry(`derived: ${SCREEN_DEPTH_WU} WU screen depth ÷ ${cruise.value} WU/s measured cruise (worst case)`, seconds, "s", seconds >= 1.2),
-  ].filter(Boolean);
-  return finish(bar, {
-    values,
-    coverage: "partial",
-    fedBy,
-    notes: [
-      `this number is derived (screen depth ÷ measured cruise), not directly timed; the cruise speed is fed by ${fedBy.join(", ")}.`,
-      "The above-cap camera-open clause (2× cruise exit still shows ≥ 2 s) is not benched.",
-    ],
-  });
+  // Measured directly by a real-path feel.screen_crossing run through the generic seam
+  // (mergeRunProvidedBars); with no such run the bar is unfed.
+  return finish(bar, { notes: [unfedNote(bar)] });
 }
 
 function evaluateB4(bar, list) {
@@ -542,20 +502,6 @@ function evaluateB7(bar, list) {
       "Line break is not instrumented (the bench detaches the tether by design at release).",
     ],
   });
-}
-
-function evaluateB8(bar, list) {
-  const runs = scenarioRuns(list, "feel.stroke_speed");
-  if (!runs.length) {
-    return finish(bar, { notes: [unfedNote(bar)] });
-  }
-  const mean = worstMetric(runs, (run) => run.metrics && run.metrics.meanSpeedFraction, "min");
-  const min = worstMetric(runs, (run) => run.metrics && run.metrics.minSpeedFraction, "min");
-  const values = [
-    entry(`mean speed along the stroke, fraction of cruise (worst of ${mean.n} run(s))`, mean.value, "fraction", mean.value >= 0.7),
-    entry(`slowest point of the stroke, fraction of cruise (worst of ${min.n} run(s))`, min.value, "fraction", min.value >= 0.35),
-  ].filter(Boolean);
-  return finish(bar, { values, coverage: "full", fedBy: runs.map(fedByOf) });
 }
 
 function evaluateB10(bar, list) {
@@ -834,7 +780,6 @@ const BAR_EVALUATORS = {
   B5: evaluateB5,
   B6: evaluateB6,
   B7: evaluateB7,
-  B8: evaluateB8,
   B9: evaluateUnreachable,
   B10: evaluateB10,
   B11: evaluateB11,

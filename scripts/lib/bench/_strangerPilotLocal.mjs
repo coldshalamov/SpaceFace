@@ -903,7 +903,6 @@ export function createStrangerPilot({ state, bus, ledger, services }) {
   let orbitDir = 1;
   let latchedId = null;
   let lineAttached = false;
-  let strokeTicks = 0;
   let escapeFrom = null;         // {x,z} the wanted-escape runs away from
   let nearBreakUntil = -1;       // ease the winch when the line warns it is near break
   let latchedTargetId = null;    // the body this policy intends to hold
@@ -1340,19 +1339,6 @@ export function createStrangerPilot({ state, bus, ledger, services }) {
           const wp = waypoint();
           flyTo(input, wp ? wp.pos : { x: p.pos.x + Math.cos(p.rot || 0) * 400, z: p.pos.z + Math.sin(p.rot || 0) * 400 },
             { boost: true, arrive: 500 });
-          return;
-        }
-        if (t3.current === 'stroke') {
-          // Draw-to-fly: sketch a two-point path; the ship flies the stroke.
-          strokeTicks += 1;
-          input.autoTargetPath = {
-            active: true,
-            drawing: strokeTicks < 30,
-            points: [
-              { x: p.pos.x, z: p.pos.z },
-              { x: p.pos.x + Math.cos(p.rot || 0) * 420, z: p.pos.z + Math.sin(p.rot || 0) * 420 },
-            ],
-          };
           return;
         }
         if (t3.current === 'well') {

@@ -74,7 +74,6 @@ test('runVerbBench dispatches every retired inline stand-in id to its real-path 
   const retiredInlineIds = [
     'feel.rope_swing_release',
     'feel.shove_magnitude',
-    'feel.stroke_speed',
     'feel.terrain_slam',
     'feel.knock_budget',
   ];

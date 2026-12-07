@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.scenarioContract.v1",
   "id": "scenario.missing-three",
-  "scenario": "First-hour missing three: boost, draw-to-fly, well, repulsor, clearing cone",
+  "scenario": "First-hour missing three: boost, well, repulsor, clearing cone",
   "version": 1,
   "sourceSpec": "design/program/roadmap/active/PQ-163.md",
   "tickRate": 60,
@@ -18,7 +18,6 @@
       "capabilities": [
         "flight.force_torque",
         "flight.boost",
-        "flight.draw_to_fly",
         "field.well",
         "field.repulsor",
         "field.cone"
@@ -60,12 +59,6 @@
       "initial": "unresolved"
     },
     {
-      "id": "fact.missing_three.stroke_status",
-      "description": "Whether draw-to-fly was taught by doing, then silence.",
-      "owner": "scenario.missing-three",
-      "initial": "unresolved"
-    },
-    {
       "id": "fact.missing_three.well_status",
       "description": "Whether the well was taught by doing, then silence.",
       "owner": "scenario.missing-three",
@@ -95,12 +88,11 @@
   "proofMetrics": [
     {
       "id": "missing_three_beats_complete",
-      "target": "boost, stroke, well, repulsor, and cone complete headless after the rescue grab",
+      "target": "boost, well, repulsor, and cone complete headless after the rescue grab",
       "evidence": "test/missing-three.test.mjs + firsthour:beat complete per verb + firsthour:complete",
       "required": true,
       "beatIds": [
         "teach_boost",
-        "teach_stroke",
         "teach_well",
         "teach_repulsor",
         "teach_cone"
@@ -113,7 +105,6 @@
       "required": true,
       "beatIds": [
         "teach_boost",
-        "teach_stroke",
         "teach_well",
         "teach_repulsor",
         "teach_cone"
@@ -126,7 +117,6 @@
       "required": true,
       "beatIds": [
         "teach_boost",
-        "teach_stroke",
         "teach_well",
         "teach_repulsor",
         "teach_cone"
@@ -157,40 +147,13 @@
         "fact.missing_three.boost_status"
       ],
       "next": [
-        "teach_stroke"
-      ],
-      "branchIds": []
-    },
-    {
-      "id": "teach_stroke",
-      "order": 2,
-      "title": "Draw a line. Fly it.",
-      "intent": "Draw-to-fly is taught by a drawn path, then silence. Range fallback is DRAW THE STROKE.",
-      "requiredActors": [
-        "player_tow_rig"
-      ],
-      "requiredMechanics": [
-        "flight.draw_to_fly"
-      ],
-      "funnelEventIds": [
-        "firsthour:verb",
-        "firsthour:beat"
-      ],
-      "proofMetricIds": [
-        "missing_three_beats_complete",
-        "missing_three_range_fallback"
-      ],
-      "worldFactRefs": [
-        "fact.missing_three.stroke_status"
-      ],
-      "next": [
         "teach_well"
       ],
       "branchIds": []
     },
     {
       "id": "teach_well",
-      "order": 3,
+      "order": 2,
       "title": "Drop a well. Pull the scrap.",
       "intent": "The well is taught by deploying it near light scrap, then silence. Range fallback is THE WELL PULLS LIGHT.",
       "requiredActors": [
@@ -219,7 +182,7 @@
     },
     {
       "id": "teach_repulsor",
-      "order": 4,
+      "order": 3,
       "title": "Drop the plow. Shove the scrap.",
       "intent": "The repulsor is taught by deploying it inside a staged light-rock clump, then silence. No authored Range rung exists; the beat teaches without pointing.",
       "requiredActors": [
@@ -247,7 +210,7 @@
     },
     {
       "id": "teach_cone",
-      "order": 5,
+      "order": 4,
       "title": "Cone on. Clear a lane.",
       "intent": "The clearing cone is taught by toggling it on with a staged lane of light rocks ahead, then silence. No authored Range rung exists; the beat teaches without pointing.",
       "requiredActors": [
@@ -274,7 +237,7 @@
     }
   ],
   "notes": [
-    "PQ-163.02 leaf .02 + INFERENCE-9: boost, draw-to-fly, the well, the repulsor, and the clearing cone enter the first-hour rail after the rescue grab, before the seam lesson.",
+    "PQ-163.02 leaf .02 + INFERENCE-9: boost, the well, the repulsor, and the clearing cone enter the first-hour rail after the rescue grab, before the seam lesson.",
     "No mentor, no text walls: each beat is one verb line through the single tutorial voice, then silence. The Range is the fallback.",
     "Funnel honesty: firsthour:verb records prompted vs unprompted use. No unaided-tester percentages are claimed here.",
     "Repulsor and cone rungs exist as drill assets (drill.power.repulsor/cone) but no live Range rows; those beats teach without pointing rather than landing on the wrong drill."

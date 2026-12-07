@@ -154,7 +154,7 @@ import { verbChipKey } from './controlPrompts.js';
 import { taughtLatchKey } from '../onboarding/verbSpeech.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { requestUiFrame } from './uiFrameClock.js';
-import { createMarkerCanvas, drawFlightMarkers, masslineMarkRecord } from './markerCanvas.js';
+import { createMarkerCanvas, paintFlightMarkers, masslineMarkRecord } from './markerCanvas.js';
 import {
   isHudPresentationLean, createHudLeanInputs, createHudLeanView, captureHudLeanInputs,
   HUD_FAMILY, HUD_SLOT, HUD_QUANTA, HUD_MISSING, quantiseHudInput,
@@ -5788,7 +5788,7 @@ export function createHud(ctx, alerts) {
     // --- Target Arcs: update every frame for smooth 3D tracking ---
     updateTargetArcs();
     flightMarkerSource.reducedMotion = isMotionReduced || getFlashReduced() || !!(state.settings && state.settings.video && state.settings.video.flashReduce);
-    drawFlightMarkers(markerCanvas, flightMarkerSource);
+    paintFlightMarkers(markerCanvas, flightMarkerSource);
 
     hudTasks.run();
     if (!deferReceiptPlacement) flushReceiptLane();

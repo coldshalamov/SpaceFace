@@ -433,23 +433,6 @@
       ]
     },
     {
-      "id": "feel.stroke_speed",
-      "seconds": 20,
-      "purpose": "Real path: mean and slowest speed along a hand-drawn stroke as fractions of cruise, ordered coverage.",
-      "bar": "B8",
-      "bench": "fun-loop (scripts/lib/bench/scenarios/feel.stroke_speed.mjs)",
-      "run": "node scripts/measure-fun-loop.mjs --verbs --scenarios=feel.stroke_speed --seeds=4242",
-      "checkpoints": [
-        "real-path-ready",
-        "measured"
-      ],
-      "metrics": [
-        "meanSpeedFraction",
-        "slowestSpeedFraction",
-        "orderedCoverage"
-      ]
-    },
-    {
       "id": "feel.impact_feedback",
       "seconds": 8,
       "purpose": "Receipt level: hitstop and trauma scale with exchanged momentum; collision audio differs by mass.",

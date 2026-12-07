@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRegistry } from '../src/core/registry.js';
+import { tab } from '../test/helpers/tabSelect.mjs';
 import { autoTargetAssist } from '../src/systems/autoTargetAssist.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -19,12 +20,15 @@ try {
   const player = makeShip({ id: 1, team: 0, x: 0, z: 0 });
   const target = makeShip({ id: 2, team: 1, x: 220, z: 0, vel: { x: 0, z: 30 } });
   state.playerId = player.id;
-  state.player.targetId = target.id;
   state.mode = 'flight';
   state.entities.set(player.id, player);
   state.entities.set(target.id, target);
   state.entityList.push(player, target);
 
+  // The auto-target seat ships unbound (pad: LB + D-pad up); the check binds G the way a player's rebind would.
+  state.settings.controls = { ...(state.settings.controls || {}), bindings: { ...((state.settings.controls || {}).bindings || {}), autoFire: ['KeyG'] } };
+  tab(state); // the one selection: Tab locks the hostile
+  assert.equal(state.player.targetId, target.id, 'Tab must lock the hostile');
   const assist = registry.get('autoTargetAssist');
   assert(assist, 'registry must expose the shipped G auto-target system');
 
@@ -33,21 +37,12 @@ try {
   assert.equal(state.input.autoFire, true, 'G must enable auto-target');
 
   assist.update(DT, state);
-  assert(state.input.aimWorld.z > target.pos.z,
+  // The pointer (aimWorld) is raw; the lead is published on state.player.aimLead.
+  assert(state.player.aimLead.valid && state.player.aimLead.dz > 0,
     'the registry-owned update must lead a moving target');
 
-  state.input.autoTargetPath = {
-    active: true,
-    drawing: false,
-    cursorX: 0,
-    cursorY: 0,
-    pointIndex: 1,
-    points: [{ x: 0, z: 0 }, { x: 0, z: 180 }],
-  };
-  assist.update(DT, state);
-  assert(Math.abs(state.input.moveX) + Math.abs(state.input.moveZ) + Math.abs(state.input.turnIntent) > 0,
-    'the registry-owned update must translate a drawn path into flight input');
-  console.log('[PASS] registry G toggle -> lead aim -> draw-to-fly command');
+  // Draw-to-fly was removed by the owner 12-07: the stick only leads aim, it flies no drawn path.
+  console.log('[PASS] registry G toggle -> lead aim');
 
   assist._onKeyDown(keyEvent('KeyG'));
   assist._onKeyUp(keyEvent('KeyG'));
@@ -117,7 +112,7 @@ function makeShip({ id, team, x, z, vel = { x: 0, z: 0 } }) {
     prevPitch: 0,
     vel: { x: vel.x, z: vel.z },
     cap: 100,
-    data: { weapons: [{ projSpeed: 360 }], combat: {}, derived: { cap: 100, mass: 120 } },
+    data: { weapons: [{ projSpeed: 360 }], combat: {}, ai: { huntPlayer: team === 1 }, derived: { cap: 100, mass: 120 } },
   };
 }
 

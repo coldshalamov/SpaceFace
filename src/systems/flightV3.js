@@ -1,12 +1,11 @@
 import {
   AUTOPILOT_ARRIVAL_RADIUS,
   applyAutoTargetHelmProfile,
-  applyAutoTargetPathProfile,
   resolveAutopilotTarget,
 } from '../core/flight/flightPresentationReads.js';
 export {
   DOCK_ORBIT_RADIUS_MULT, DOCK_ORBIT_STEP_DEG, dockOrbitWaypoint,
-  applyAutoTargetHelmProfile, applyAutoTargetPathProfile, resolveAutopilotTarget,
+  applyAutoTargetHelmProfile, resolveAutopilotTarget,
 } from '../core/flight/flightPresentationReads.js';
 import { consumeCeresBreakerControl, publishCeresWorkfleetActuation } from './ceresWorkfleet.js';
 import { isSwarmCoverLive } from './swarmCoverSeek.js';
@@ -39,7 +38,7 @@ import {
 } from '../combat/cryoLock.js';
 import { COLLISION_CONSEQUENCE_LIMITS, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
-import { applyFeelEnvelope, hullIdFromEntity, pathFollowBlocksFeel } from '../data/flightFeelEnvelopes.js';
+import { applyFeelEnvelope, hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
 import { createPropulsionRuntime, stepPropulsion } from '../core/flight/propulsionKernel.js';
 import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS } from '../core/flight/flightTelemetry.js';
 import { ORBIT_ASSIST_TUNING_V1, orbitHeadingThrustGate, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
@@ -379,8 +378,7 @@ export const flightV3 = {
     const saucer = isPlayer && isPlayerSaucer(entity);
     if (saucer && rawInput?.blocked) rawInput = neutralInput();
     const resolvedProfile = resolvePropulsionProfile(entity, state);
-    const pathActive = isPlayer && pathFollowBlocksFeel(state && state.input);
-    const baseProfile = (isPlayer && !pathActive)
+    const baseProfile = isPlayer
       ? applyFeelEnvelope(resolvedProfile, hullIdFromEntity(entity), entity.flightClass)
       : resolvedProfile;
     const runtime = propulsionRuntime(entity, baseProfile);
@@ -391,9 +389,6 @@ export const flightV3 = {
     let profile = isPlayer && state.input?.autoFire
       ? applyAutoTargetHelmProfile(baseProfile)
       : baseProfile;
-    if (isPlayer && state.input?.autoFire && pathActive) {
-      profile = applyAutoTargetPathProfile(profile);
-    }
     let autopilot = null;
     if (isPlayer) {
       if (gridHeld) stopAutopilot(this, state, 'race-grid');
@@ -425,7 +420,6 @@ export const flightV3 = {
       input.boost = maneuverIntent.boost === true;
       input.boostPressed = input.boost && !this._prevBoost;
       input.brake = false;
-      input.drawFlight = undefined;
       input.travelDrive = undefined;
       input.velocityVectoring = false;
       input.unvectoredCruiseSteering = false;
@@ -641,7 +635,7 @@ export const flightV3 = {
       // The module returns ONE bounded additive impulse from thrust the hull already has —
       // it never writes velocity and never clamps earned speed.
       const pursuitSlotStep = this._stepPursuitSlot(entity, body, input, profile, dt, state, {
-        controlsBlocked: gridHeld || heroManeuverActive || !playerFlightControlsActive(state, entity) || !!input.drawFlight,
+        controlsBlocked: gridHeld || heroManeuverActive || !playerFlightControlsActive(state, entity),
         tetherLive: !!(tether && tether.active === true),
         autopilotActive: !!(autopilot && autopilot.active),
       });
@@ -654,11 +648,11 @@ export const flightV3 = {
       input.throttle = input.strafe = input.turn = 0;
       input.boost = input.boostPressed = false;
       input.brake = true;
-      input.drawFlight = input.travelDrive = undefined;
+      input.travelDrive = undefined;
     }
     // Only the live manual helm opts into bounded back-thrust. Automatic/path/hero
     // controllers retain their own counterthrust and brake leases; NPC packets never inherit it.
-    input.manualReverse = isPlayer && !saucer && !gridHeld && !pathActive && !heroManeuverActive
+    input.manualReverse = isPlayer && !saucer && !gridHeld && !heroManeuverActive
       && !(autopilot && autopilot.active) && playerFlightControlsActive(state, entity);
     // A non-orbiting tethered player still flies the assisted cruise governor. The tether
     // disables vectoring, and without this bound a held W+A can cross 90 degrees of slip and aim
@@ -690,7 +684,7 @@ export const flightV3 = {
     _stepArgs.authority = driveAuthority;
     const result = stepPropulsion(_stepArgs);
     if (saucer) {
-      const automatic = !!(autopilot?.active || pathActive);
+      const automatic = !!(autopilot?.active);
       const controls = playerFlightControlsActive(state, entity) && !gridHeld;
       // Automatic pilots still navigate by their local intent; manual axes are world axes.
       const cf = Math.cos(body.rot), sf = Math.sin(body.rot);
@@ -1466,7 +1460,7 @@ function craftOrbitAssistStep(state, entity, body, anchor, rawInput, input, teth
     profile,
     strength: state.settings && state.settings.gameplay
       && state.settings.gameplay.orbitAssistStrength,
-    controlsBlocked: maneuverActive || !playerFlightControlsActive(state, entity) || !!input.drawFlight,
+    controlsBlocked: maneuverActive || !playerFlightControlsActive(state, entity),
   });
 }
 
@@ -1532,7 +1526,6 @@ function normalizeCraftInput(entity, raw = {}, runtime, state, isPlayer, dt = SG
   o.boostReleased = !o.boost && previousBoost;
   o.brake = !gridHeld && !!(raw.brake || raw.fullStop || raw.flipBurn);
   o.assistMode = resolveAssistMode(entity, state, raw);
-  o.drawFlight = isPlayer && !gridHeld && raw.drawFlight?.active && state.input?.autoFire ? raw.drawFlight : undefined;
   // Reset every key downstream code may have written last tick: autopilot/orbit-assist
   // substitution and the massline/travelDrive/vectoring blocks above write optional keys onto
   // the packet, so a reused scratch must drop them before they can leak into the next craft.

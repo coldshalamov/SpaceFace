@@ -1,5 +1,5 @@
 // PQ-161.03 — teaching overlay. Trajectory and force ribbons belong on the Range
-// and the draw-to-fly stroke preview. Ordinary flight stays clean.
+// only. Ordinary flight stays clean.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -66,9 +66,9 @@ function recordingContext() {
   return ctx;
 }
 
-function strokeSim() {
+function headingSim() {
   return {
-    id: 'draw_the_stroke',
+    id: 'boost_keep_speed',
     bounds: { minX: -620, maxX: 680, minZ: -340, maxZ: 340 },
     ghostTrail: [],
     trail: [{ x: -480, z: 0 }, { x: -400, z: 10 }],
@@ -76,18 +76,6 @@ function strokeSim() {
     drone: { x: 160, z: -120, rot: 0, radius: 12, shortName: 'DRONE' },
     weakPoint: null,
     gates: [{ x: 360, centerZ: 80, tol: 100, state: 'pending' }],
-    stroke: {
-      allowed: true,
-      drawing: true,
-      flying: false,
-      followIndex: 0,
-      points: [
-        { x: -480, z: 0 },
-        { x: -200, z: 40 },
-        { x: 100, z: 70 },
-        { x: 360, z: 80 },
-      ],
-    },
   };
 }
 
@@ -127,14 +115,14 @@ function channels(plan) {
   return (plan.ribbons || []).map((row) => row.channel);
 }
 
-test('PQ-161.03: Range stroke rung paints a trajectory ribbon', () => {
-  const sim = strokeSim();
+test('PQ-161.03: Range rung paints a heading trajectory ribbon', () => {
+  const sim = headingSim();
   const plan = paintRangeTeachingOverlay(recordingContext(), sim, 640, 360);
   assert.equal(plan.allowed, true);
   assert.equal(plan.surface, TEACHING_OVERLAY_SURFACES.RANGE);
   assert.equal(plan.ribbons.some((row) => row.kind === 'trajectory'), true);
   assert.equal(plan.ribbons[0].hex, TRAJECTORY_RIBBON_HEX);
-  assert.ok(plan.ribbons[0].points.length >= 4);
+  assert.ok(plan.ribbons[0].points.length >= 2);
 
   const ctx = recordingContext();
   rangeScreen._els = {
@@ -172,29 +160,7 @@ test('PQ-161.03: Range force rungs paint rope and well ribbons', () => {
   assert.equal(boost.ribbons.find((row) => row.channel === 'impulses').hex, PUNCH_HEX);
 });
 
-test('PQ-161.03: draw-to-fly stroke preview paints; default flight does not', () => {
-  const previewCtx = {
-    surface: TEACHING_OVERLAY_SURFACES.DRAW_TO_FLY_PREVIEW,
-    autoTargetPath: {
-      active: true,
-      drawing: true,
-      points: [
-        { x: 0, z: 0 },
-        { x: 80, z: 24 },
-        { x: 160, z: 10 },
-      ],
-    },
-  };
-  assert.equal(teachingOverlayAllowed(previewCtx), true);
-  const preview = planTeachingOverlay(previewCtx);
-  assert.equal(preview.allowed, true);
-  assert.equal(preview.surface, TEACHING_OVERLAY_SURFACES.DRAW_TO_FLY_PREVIEW);
-  assert.equal(preview.ribbons[0].kind, 'trajectory');
-  const previewCanvas = recordingContext();
-  const drawn = drawTeachingOverlay(previewCanvas, preview);
-  assert.ok(drawn >= 1);
-  assert.equal(previewCanvas.strokes.includes(TRAJECTORY_RIBBON_HEX), true);
-
+test('PQ-161.03: default flight paints no teaching overlay', () => {
   const flight = defaultFlightContext();
   assert.equal(DEFAULT_RUNTIME_PROFILE_ID, 'production');
   assert.equal(isDefaultFlightRoute(flight), true);
@@ -230,7 +196,6 @@ test('PQ-161.03: draw-to-fly stroke preview paints; default flight does not', ()
   console.log([
     `PQ-161.03 seed ${SEED}`,
     `Range yes: trajectory=${TRAJECTORY_RIBBON_HEX} rope=${ROPE_HEX} wells=${WELL_HEX}`,
-    `draw-to-fly preview yes: ${drawn} ribbon(s)`,
     `default flight (${DEFAULT_RUNTIME_PROFILE_ID}/${flight.assistMode}) no: ribbons=${flightPlan.ribbons.length}`,
   ].join('\n'));
 });

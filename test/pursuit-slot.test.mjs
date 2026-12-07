@@ -224,9 +224,9 @@ test('the shipped route uses the dynamic combat stick while removing pursuit imp
   assert.doesNotMatch(hudSource, /sf-pursuit-slot|PURSUIT ASSIST|Pursuit assist/);
 });
 
-test('auto-target restores responsive helm and path authority without pursuit impulses', () => {
+test('auto-target restores responsive helm authority without pursuit impulses (draw-to-fly path profile removed by the owner 12-07)', () => {
   assert.equal(typeof flightV3.applyAutoTargetHelmProfile, 'function');
-  assert.equal(typeof flightV3.applyAutoTargetPathProfile, 'function');
+  assert.equal(flightV3.applyAutoTargetPathProfile, undefined, 'draw-to-fly was removed by the owner 12-07');
 
   const base = {
     maxYawRate: 2,
@@ -244,13 +244,6 @@ test('auto-target restores responsive helm and path authority without pursuit im
   assert.equal(helm.yawAccel, 6);
   assert.equal(helm.yawBrake, 9);
 
-  const path = flightV3.applyAutoTargetPathProfile(helm);
-  assert.equal(path.mainAccel, 16);
-  assert.equal(path.strafeAccel, 12.8);
-  assert.equal(path.reverseAccel, 8);
-  assert.equal(path.maxSpeed, 160);
-  assert.equal(path.combatSpeed, 128);
-  assert.equal(path.precisionSpeed, 64);
 });
 
 test('auto-target acceptance tools exercise the shipped control instead of retired pursuit slots', () => {

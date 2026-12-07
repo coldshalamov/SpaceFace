@@ -839,7 +839,7 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
         g.appendChild(c);
       }
     }
-    // draw-to-fly: a drawn course curls off the helm ahead of the ship
+    // helm: a plotted course curls off ahead of the ship
     {
       const [hx, hy] = at(P.helm);
       const g = fxGroup('helm');

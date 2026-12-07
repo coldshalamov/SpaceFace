@@ -2332,17 +2332,6 @@ function mapPoint(bounds, width, height, x, z) {
   };
 }
 
-function unmapPoint(bounds, width, height, sx, sy) {
-  const mapW = Math.max(1, width - (BOX_INSET * 2));
-  const mapH = Math.max(1, height - (BOX_INSET * 2));
-  const nx = clamp((sx - BOX_INSET) / mapW, 0, 1);
-  const nz = clamp((sy - BOX_INSET) / mapH, 0, 1);
-  return {
-    x: bounds.minX + nx * (bounds.maxX - bounds.minX),
-    z: bounds.minZ + nz * (bounds.maxZ - bounds.minZ),
-  };
-}
-
 function drawAsteroid(ctx2d, anchor, bounds, width, height, forced, roles) {
   const ink = roles || canvasRoles();
   const point = mapPoint(bounds, width, height, anchor.x, anchor.z);
@@ -3104,21 +3093,11 @@ export const rangeScreen = {
 
     this._onCanvasPointerDown = (event) => {
       if (event.button !== 0) return;
-      if (this._sim && this._sim.id === 'draw_the_stroke') {
-        this._beginStrokeDraw(event);
-        return;
-      }
       this._held.firePointer = true;
       this._wakeLoop();
     };
-    this._onCanvasPointerMove = (event) => {
-      if (!this._sim || this._sim.id !== 'draw_the_stroke') return;
-      if (!this._sim.stroke || !this._sim.stroke.drawing) return;
-      this._sampleStrokeDraw(event);
-    };
     this._onWindowPointerUp = () => {
       this._held.firePointer = false;
-      this._finishStrokeDraw();
     };
     this._onCanvasClick = (event) => {
       if (!this._lastDroneScreen) return;
@@ -3139,7 +3118,6 @@ export const rangeScreen = {
       this._openDrawer('rules');
     };
     this._els.canvas.addEventListener('pointerdown', this._onCanvasPointerDown);
-    this._els.canvas.addEventListener('pointermove', this._onCanvasPointerMove);
     this._els.canvas.addEventListener('click', this._onCanvasClick);
     this._els.canvas.addEventListener('keydown', this._onCanvasKeyDown);
     // Wave 2 R1: the corner ticks are the focus indicator — repaint them on focus change.
@@ -3474,7 +3452,6 @@ export const rangeScreen = {
     if (sim.id === 'swing_do_not_pull') return sim.variant === 'tether' ? 'no_tether' : 'tether';
     if (sim.id === 'you_can_run_dry') return sim.variant === 'subject_fit' ? 'other_fit' : 'subject_fit';
     if (sim.id === 'boost_keep_speed') return sim.variant === 'boost' ? 'no_boost' : 'boost';
-    if (sim.id === 'draw_the_stroke') return sim.variant === 'stroke' ? 'keys' : 'stroke';
     if (sim.id === 'well_pulls_light') return sim.variant === 'light' ? 'heavy' : 'light';
     if (sim.id === TRACTOR_THROW_DRILL_ID) return sim.variant === 'light' ? 'heavy' : 'light';
     if (sim.id === ELASTIC_WHIP_DRILL_ID) return sim.variant === 'light' ? 'heavy' : 'light';
@@ -3706,36 +3683,6 @@ export const rangeScreen = {
       };
     }
 
-    if (row.id === 'draw_the_stroke') {
-      const selected = variantOverride === 'keys' ? 'keys' : 'stroke';
-      const activeDerived = getDerivedStats(shipId, fittings, state.player);
-      const model = activeDerived.flightModel;
-      return {
-        ...base,
-        variant: selected,
-        derived: activeDerived,
-        model,
-        player: makePlayerFromModel(model, {
-          x: -480,
-          z: 0,
-          vx: 0,
-          vz: 0,
-          rot: 0,
-          radius: activeDerived.radius,
-          mass: activeDerived.mass,
-        }),
-        gates: [{ x: 360, centerZ: 80, tol: 100, state: 'pending' }],
-        stroke: {
-          allowed: selected === 'stroke',
-          drawing: false,
-          flying: false,
-          points: [],
-          followIndex: 0,
-        },
-        because: 'The hull follows the line you draw. Keys do not make this corner.',
-      };
-    }
-
     if (row.id === TRACTOR_THROW_DRILL_ID) {
       return createTractorThrowRung({
         variant: variantOverride,
@@ -3910,7 +3857,6 @@ export const rangeScreen = {
     if (sim.id === 'swing_do_not_pull') return sim.variant === 'tether' ? 'Try it without the tether' : 'Try it with the tether';
     if (sim.id === 'you_can_run_dry') return sim.variant === 'subject_fit' ? 'Try the other fit' : 'Try the staged fit';
     if (sim.id === 'boost_keep_speed') return sim.variant === 'boost' ? 'Try it without boost' : 'Try it with boost';
-    if (sim.id === 'draw_the_stroke') return sim.variant === 'stroke' ? 'Try it with keys' : 'Try it with a stroke';
     if (sim.id === 'well_pulls_light') return sim.variant === 'light' ? 'Try a heavy mass' : 'Try light scrap';
     if (sim.id === TRACTOR_THROW_DRILL_ID) return sim.variant === 'light' ? 'Try a heavy hull' : 'Try the light pod';
     if (sim.id === ELASTIC_WHIP_DRILL_ID) return sim.variant === 'light' ? 'Try a heavy hull' : 'Try the light wasp';
@@ -3927,7 +3873,6 @@ export const rangeScreen = {
     if (sim.id === 'swing_do_not_pull') return `Exit ${sim.exitGate && sim.exitGate.crossed ? 1 : 0} / 1`;
     if (sim.id === 'you_can_run_dry') return `Hold ${Math.max(0, Math.ceil(sim.energy.holdRemaining))}s`;
     if (sim.id === 'boost_keep_speed') return `Gate ${sim.gates && sim.gates[0] && sim.gates[0].state === 'passed' ? 1 : 0} / 1`;
-    if (sim.id === 'draw_the_stroke') return `Gate ${sim.gates && sim.gates[0] && sim.gates[0].state === 'passed' ? 1 : 0} / 1`;
     if (sim.id === 'well_pulls_light') return sim.well ? 'Well live' : 'No well';
     if (sim.id === SLIP_GAP_DRILL_ID) return `Gap ${sim.gates && sim.gates[0] && sim.gates[0].state === 'passed' ? 1 : 0} / 1`;
     if (sim.id === BRAKE_BESIDE_LOAD_DRILL_ID) {
@@ -3972,7 +3917,7 @@ export const rangeScreen = {
       const passed = sim.gates.filter((gate) => gate.state === 'passed').length;
       return { passed, total: sim.gates.length, fraction: passed / sim.gates.length };
     }
-    if (sim.id === 'boost_keep_speed' || sim.id === 'draw_the_stroke') {
+    if (sim.id === 'boost_keep_speed') {
       const passed = sim.gates && sim.gates[0] && sim.gates[0].state === 'passed' ? 1 : 0;
       return { passed, total: 1, fraction: passed };
     }
@@ -4257,12 +4202,11 @@ export const rangeScreen = {
     const droneStill = this._sim.drone && speedOf(this._sim.drone) > 0.45;
     const inputHeld = this._held.yawLeft || this._held.yawRight || this._held.forward || this._held.reverse
       || this._held.strafeLeft || this._held.strafeRight || this._held.boost || this._held.fireKey || this._held.firePointer;
-    const strokeLive = this._sim.stroke && (this._sim.stroke.drawing || this._sim.stroke.flying);
     const wellLive = !!(this._sim.well && this._sim.scrap);
     const payloadStill = (this._sim.payload && speedOf(this._sim.payload) > 0.45)
       || (this._sim.id === TRACTOR_THROW_DRILL_ID && this._sim.scrap && speedOf(this._sim.scrap) > 0.45)
       || (this._sim.id === ELASTIC_WHIP_DRILL_ID && this._sim.hostile && speedOf(this._sim.hostile) > 0.45);
-    return !(playerStill || droneStill || inputHeld || strokeLive || wellLive || payloadStill);
+    return !(playerStill || droneStill || inputHeld || wellLive || payloadStill);
   },
 
   _advanceFrameSimulation(dt) {
@@ -4386,8 +4330,7 @@ export const rangeScreen = {
           this._setVerdict(sim, result.verdict.kind, result.verdict.text, result.verdict.because);
         }
       } else {
-      const followStroke = sim.id === 'draw_the_stroke' && sim.stroke && sim.stroke.flying;
-      if (!followStroke) drivePlayerStep(sim.player, sim.model, input, stepS);
+      drivePlayerStep(sim.player, sim.model, input, stepS);
       updateDroneMotion(sim, stepS);
 
       if (sim.id === 'swing_do_not_pull' && sim.tether) {
@@ -4439,7 +4382,6 @@ export const rangeScreen = {
       else if (sim.id === 'swing_do_not_pull') this._stepSwingRung(sim);
       else if (sim.id === 'you_can_run_dry') this._stepEnergyRung(sim, stepS, input);
       else if (sim.id === 'boost_keep_speed') this._stepBoostRung(sim, input);
-      else if (sim.id === 'draw_the_stroke') this._stepStrokeRung(sim, stepS);
       else if (sim.id === 'well_pulls_light') this._stepWellRung(sim, stepS);
       }
     }
@@ -4566,49 +4508,6 @@ export const rangeScreen = {
     }
   },
 
-  _stepStrokeRung(sim, stepS) {
-    const stroke = sim.stroke;
-    if (stroke && stroke.flying && stroke.points.length >= 2) {
-      const i = Math.min(stroke.followIndex, stroke.points.length - 1);
-      const target = stroke.points[i];
-      const dx = target.x - sim.player.x;
-      const dz = target.z - sim.player.z;
-      const dist = Math.hypot(dx, dz);
-      const cruise = Math.max(40, finite(sim.model && sim.model.maxSpeed, 80) * 0.7);
-      if (dist <= 8) {
-        stroke.followIndex = Math.min(i + 1, stroke.points.length - 1);
-        sim.player.vx = 0;
-        sim.player.vz = 0;
-      } else {
-        const step = Math.min(dist, cruise * stepS);
-        sim.player.x += (dx / dist) * step;
-        sim.player.z += (dz / dist) * step;
-        sim.player.vx = (dx / dist) * cruise;
-        sim.player.vz = (dz / dist) * cruise;
-        sim.player.rot = Math.atan2(dz, dx);
-      }
-    }
-    const previousX = sim.prevX != null ? sim.prevX : sim.player.x;
-    const currentX = sim.player.x;
-    sim.prevX = currentX;
-    const gate = sim.gates && sim.gates[0];
-    if (!gate || gate.state !== 'pending') return;
-    if (previousX < gate.x && currentX >= gate.x) {
-      const through = Math.abs(sim.player.z - gate.centerZ) <= gate.tol;
-      const drawn = stroke && stroke.points.length >= 2 && stroke.flying;
-      if (through && drawn) {
-        gate.state = 'passed';
-        this._markCleared(sim.id);
-        this._setVerdict(sim, 'clear', 'RULE CLEARED', sim.because);
-        return;
-      }
-      gate.state = 'failed';
-      this._setVerdict(sim, 'fail', 'DRAW, THEN FLY', sim.because);
-      return;
-    }
-    if (sim.timeS > 18) this._setVerdict(sim, 'fail', 'NO STROKE', sim.because);
-  },
-
   _stepWellRung(sim, stepS) {
     const scrap = sim.scrap;
     const well = sim.well;
@@ -4636,52 +4535,6 @@ export const rangeScreen = {
         sim.because,
       );
     }
-  },
-
-  _canvasWorldPoint(event) {
-    if (!this._els || !this._els.canvas || !this._sim) return null;
-    const rect = this._els.canvas.getBoundingClientRect();
-    const sx = event.clientX - rect.left;
-    const sy = event.clientY - rect.top;
-    return unmapPoint(this._sim.bounds, rect.width, rect.height, sx, sy);
-  },
-
-  _beginStrokeDraw(event) {
-    const sim = this._sim;
-    if (!sim || !sim.stroke || sim.verdict) return;
-    if (!sim.stroke.allowed) {
-      cue('deny');
-      return;
-    }
-    const point = this._canvasWorldPoint(event);
-    if (!point) return;
-    sim.stroke.drawing = true;
-    sim.stroke.flying = false;
-    sim.stroke.followIndex = 0;
-    sim.stroke.points = [{ x: sim.player.x, z: sim.player.z }, point];
-    this._wakeLoop();
-  },
-
-  _sampleStrokeDraw(event) {
-    const sim = this._sim;
-    if (!sim || !sim.stroke || !sim.stroke.drawing) return;
-    const point = this._canvasWorldPoint(event);
-    if (!point) return;
-    const last = sim.stroke.points[sim.stroke.points.length - 1];
-    if (!last || Math.hypot(point.x - last.x, point.z - last.z) < 12) return;
-    sim.stroke.points.push(point);
-    this._wakeLoop();
-  },
-
-  _finishStrokeDraw() {
-    const sim = this._sim;
-    if (!sim || !sim.stroke || !sim.stroke.drawing) return;
-    sim.stroke.drawing = false;
-    if (sim.stroke.points.length >= 2) {
-      sim.stroke.flying = true;
-      sim.stroke.followIndex = 1;
-    }
-    this._wakeLoop();
   },
 
   _markCleared(id) {
@@ -4770,7 +4623,7 @@ export const rangeScreen = {
     if (sim.id === SKIM_COLLECTS_BAND_DRILL_ID) this._drawSkimBand(ctx2d, sim, width, height, forced, roles);
     if (sim.id === 'stopping_takes_room') this._drawStopLine(ctx2d, sim, width, height, forced, roles);
     if (sim.id === 'swing_do_not_pull' || sim.id === ORBIT_RELEASE_DRILL_ID) this._drawSwingGate(ctx2d, sim, width, height, forced, roles);
-    if (sim.id === 'boost_keep_speed' || sim.id === 'draw_the_stroke' || sim.id === TRACTOR_THROW_DRILL_ID || sim.id === ELASTIC_WHIP_DRILL_ID) {
+    if (sim.id === 'boost_keep_speed' || sim.id === TRACTOR_THROW_DRILL_ID || sim.id === ELASTIC_WHIP_DRILL_ID) {
       this._drawHeavyGates(ctx2d, sim, width, height, forced, roles);
     }
     // Wave 2 R3: the flown path as a Beam with its travelling pulse — the run made visible.
@@ -4802,10 +4655,6 @@ export const rangeScreen = {
     if (sim.repulsor) this._drawFieldRing(ctx2d, sim, sim.repulsor, sim.repulsor.radius, width, height, forced, roles);
     if (sim.cone && sim.cone.on) this._drawConeWedge(ctx2d, sim, width, height, forced, roles);
     if (sim.scoop && sim.scoop.on) this._drawScoopSheet(ctx2d, sim, width, height, forced, roles);
-
-    if (sim.stroke && sim.stroke.points && sim.stroke.points.length > 1) {
-      drawTrail(ctx2d, sim.stroke.points, sim.bounds, width, height, forced ? 'CanvasText' : roles.you, reduced);
-    }
 
     if (sim.well) {
       const center = mapPoint(sim.bounds, width, height, sim.well.x, sim.well.z);

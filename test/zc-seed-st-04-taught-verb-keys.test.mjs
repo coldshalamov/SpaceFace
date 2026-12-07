@@ -21,9 +21,9 @@ test('opening flight prompts name the current default bindings', () => {
   const st = stateWithBindings({});
   assert.equal(taughtVerbLine(st, 'thrust', 'Thrust until the speed shows 40 m/s.'),
     'Thrust until the speed shows 40 m/s. (W/↑)');
-  assert.equal(taughtVerbLine(st, 'tether', 'Rope the loose rock.'), 'Rope the loose rock. (RMB / F)');
+  assert.equal(taughtVerbLine(st, 'tether', 'Rope the loose rock.'), 'Rope the loose rock. (F)');
   assert.equal(taughtVerbLine(st, 'tether:target:acquired', 'Latch it. Massline.'),
-    'Latch it. Massline. (RMB / F)');
+    'Latch it. Massline. (F)');
   assert.equal(taughtVerbLine(st, 'burst', 'Fire a short burst into the raider.'),
     'Fire a short burst into the raider. (LMB)');
 });
@@ -46,7 +46,7 @@ test('scanner and mining prompts name the available tool and follow a remap', ()
 test('the label is live: a rebound tether key is the one that prints', () => {
   const st = stateWithBindings({ tether: ['KeyQ'] });
   assert.equal(taughtVerbLine(st, 'tether:target:acquired', 'Latch it. Massline.'),
-    'Latch it. Massline. (RMB / Q)');
+    'Latch it. Massline. (Q)');
 });
 
 test('no label resolves to no suffix — the authored line stands', () => {
@@ -61,10 +61,10 @@ test('no label resolves to no suffix — the authored line stands', () => {
 test('SEED-ST-05: the winch line names the whole reel chord with live labels', () => {
   const st = stateWithBindings({});
   assert.equal(taughtVerbLine(st, 'tether:tether:latched', 'Hold tether to reel.'),
-    'Hold RMB / F to reel in or hold S/↓ with it to pay out.');
+    'Hold F to reel in or hold S/↓ with it to pay out.');
   const rebound = stateWithBindings({ tether: ['KeyQ'], forward: ['KeyT'], reverse: ['KeyZ'] });
   assert.equal(taughtVerbLine(rebound, 'tether:tether:latched', 'Hold tether to reel.'),
-    'Hold RMB / Q to reel in or hold Z with it to pay out.');
+    'Hold Q to reel in or hold Z with it to pay out.');
   assert.equal(taughtVerbLine(stateWithBindings({}, 'touch'), 'tether:tether:latched', 'Hold tether to reel.'),
     'Hold tether to reel.', 'touch resolves no labels — the authored line stands');
 });

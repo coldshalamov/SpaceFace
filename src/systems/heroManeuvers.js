@@ -336,7 +336,7 @@ function manualOverride(state) {
   return Math.abs(finite(input.moveZ ?? input.throttle)) > 0.2
     || Math.abs(finite(input.moveX ?? input.strafe)) > 0.2
     || Math.abs(finite(input.turnIntent ?? input.turn)) > 0.2
-    || input.brake === true || input.boost === true || input.drawFlight?.active === true;
+    || input.brake === true || input.boost === true;
 }
 
 function publishIntent(state, run, dt, target) {

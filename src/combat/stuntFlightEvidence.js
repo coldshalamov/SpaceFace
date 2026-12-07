@@ -144,7 +144,7 @@ export class StuntFlightObserver {
     }
     j.pressure={incomingInterception:incoming,tick};
     const controlled=Math.abs(state.input?.turn??0)+Math.abs(state.input?.throttle??0)+Math.abs(state.input?.strafe??0)>0.01
-      ||state.input?.brake===true||state.input?.boost===true||state.input?.drawFlight===true;
+      ||state.input?.brake===true||state.input?.boost===true;
     for(const [key,track] of this.tracks) {
       if(tick-track.tick>300){this.tracks.delete(key);continue;}
       if(track.completed)continue;

@@ -71,7 +71,6 @@ const CHECKED_BARS = {
   B5: { files: ['test/feel-shove-bars.test.mjs'], mode: 'statement' },
   B6: { files: ['test/terrain-slam.test.mjs'], mode: 'statement' },
   B7: { files: ['test/rope-swing-release.test.mjs'], mode: 'statement' },
-  B8: { files: ['test/draw-to-fly-stroke-speed.test.mjs'], mode: 'statement' },
   B9: { files: ['test/feel-collision-impact.test.mjs'], mode: 'first-sentence' },
   B10: { files: ['test/world-reaction-bars.test.mjs'], mode: 'statement' },
   B11: { files: ['test/hitstun-curve.test.mjs'], mode: 'statement' },

@@ -1,7 +1,6 @@
 // Missing-three rail contract (PQ-163.02 — "Teach the missing three").
 //
-// After the rescue grab, before the seam lesson, the first-hour rail teaches boost, draw-to-fly
-// (the stroke), the well, the repulsor, and the clearing cone. Each is one verb line, then
+// After the rescue grab, before the seam lesson, the first-hour rail teaches boost, the well, the repulsor, and the clearing cone. Each is one verb line, then
 // silence. The Range is the fallback, never a lecture — verbs with no authored Range rung
 // simply teach without pointing. Pure data + deterministic helpers: no DOM, no Three.js,
 // no wall clock. The module name and the persisted `state.onboarding.missingThree` key are
@@ -18,8 +17,7 @@ export const FIRST_HOUR_S = 3600;
 // After the rescue grab; each subsequent verb waits on the previous one, then silence.
 export const MISSING_THREE_BEATS = Object.freeze([
   Object.freeze({ key: 'boost', after: 'grab', gate: 'seam' }),
-  Object.freeze({ key: 'stroke', after: 'boost', gate: 'seam' }),
-  Object.freeze({ key: 'well', after: 'stroke', gate: 'seam' }),
+  Object.freeze({ key: 'well', after: 'boost', gate: 'seam' }),
   Object.freeze({ key: 'repulsor', after: 'well', gate: 'seam' }),
   Object.freeze({ key: 'cone', after: 'repulsor', gate: 'seam' }),
 ]);
@@ -39,7 +37,6 @@ export const MISSING_THREE_GATE = Object.freeze(
 // they teach without pointing rather than landing the player on the wrong drill.
 export const MISSING_THREE_RANGE_FALLBACK = Object.freeze({
   boost: 'boost_keep_speed',
-  stroke: 'draw_the_stroke',
   well: 'well_pulls_light',
 });
 
@@ -78,7 +75,6 @@ export function freshMissingThreeState() {
     beats,
     ids: { scrap: null, clump: [], lane: [] },
     lastBoost: false,
-    lastStroke: false,
     used,
   };
 }
@@ -90,6 +86,11 @@ export function normalizeMissingThreeState(three) {
   if (!three || typeof three !== 'object') return three;
   if (!three.beats || typeof three.beats !== 'object') three.beats = {};
   if (!three.used || typeof three.used !== 'object') three.used = {};
+  // The old stroke beat was deleted: a save parked on it moves on to the next verb.
+  if (three.current === 'stroke') three.current = null;
+  delete three.beats.stroke;
+  delete three.used.stroke;
+  delete three.lastStroke;
   for (const key of MISSING_THREE_ORDER) {
     if (!three.beats[key]) {
       three.beats[key] = three.completed === true
@@ -111,20 +112,6 @@ export function missingThreeBoosting(state, player) {
   if (state && state.input && state.input.boost) return true;
   if (player && player.flags && player.flags.boosting) return true;
   return false;
-}
-
-export function missingThreeStrokeActive(input) {
-  const path = input && input.autoTargetPath;
-  if (path) {
-    const points = Array.isArray(path.points) ? path.points : [];
-    // A drawn path is the stroke the rail was written for.
-    if (path.drawing || (path.active && points.length >= 2)) return true;
-  }
-  // The live combat stick is the same verb without a path: G mode publishes
-  // autoTargetVector, and a real deflection (active, magnitude above zero)
-  // means the pilot is already flying that stroke.
-  const vector = input && input.autoTargetVector;
-  return !!(input && input.autoFire && vector && vector.active && vector.magnitude > 0);
 }
 
 export function missingThreeWithinHour(atS, startedAt, windowS = FIRST_HOUR_S) {

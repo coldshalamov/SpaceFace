@@ -668,13 +668,12 @@ export function rangePointerLine() {
   return RANGE_POINTER_LINE;
 }
 
-// Missing-three verb lines (PQ-163.02). Boost, the stroke, the well, the repulsor, and the
+// Missing-three verb lines (PQ-163.02). Boost, the well, the repulsor, and the
 // clearing cone are taught by doing, one line each, then silence. Copy lives here;
 // order/gating live in src/onboarding/missingThree.js. Lines name the tool, never the key —
 // bindings are rebindable.
 export const MISSING_THREE_BEAT_LINES = Object.freeze({
   boost: 'Boost. Keep the speed.',
-  stroke: 'Draw a line. Fly it.',
   well: 'Drop a well. Pull the scrap.',
   repulsor: 'Drop the plow. Shove the scrap.',
   cone: 'Plow on. Clear a lane.',

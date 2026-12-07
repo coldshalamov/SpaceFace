@@ -363,7 +363,7 @@ test('the missing three advance when a scenario slice has no rescue rail', () =>
   ob.missingThree = {
     active: true, completed: false, current: null,
     beats: Object.fromEntries(
-      ['boost', 'stroke', 'well', 'repulsor', 'cone']
+      ['boost', 'well', 'repulsor', 'cone']
         .map(k => [k, { state: 'pending', fails: 0, doneAt: null }])),
     used: {}, ids: { scrap: null, clump: [], lane: [] },
   };

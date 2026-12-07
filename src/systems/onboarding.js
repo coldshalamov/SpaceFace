@@ -157,7 +157,6 @@ import {
   missingThreeBeatLine,
   missingThreeBoosting,
   missingThreeRangeRungId,
-  missingThreeStrokeActive,
   missingThreeWithinHour,
   normalizeMissingThreeState,
 } from '../onboarding/missingThree.js';
@@ -326,7 +325,7 @@ const RAID_WHIP_KILL_WINDOW_S = 12;  // kill credited to the throw inside this w
 // timeout also keeps the route moving for a pilot who stays nearby.
 // A pilot who never takes the cargo is declined after CLAIMED_DECLINE_S; a taken cargo keeps the long
 // window so the law has time to answer (the take stays an optional law consequence).
-const CLAIMED_WINDOW_S = 120;
+export const CLAIMED_WINDOW_S = 25;
 const CLAIMED_DECLINE_S = 12;
 const CLAIMED_OFFER_READ_S = 4;
 const CLAIMED_LEAVE_RADIUS_WU = 480;
@@ -532,7 +531,6 @@ const RESCUE_GATE_ROUTE = Object.freeze({
 // (authored against the old order's 'seam') stays untouched for its audit consumers.
 const MISSING_THREE_GATE_ROUTE = Object.freeze({
   boost: 'choice',
-  stroke: 'choice',
   well: 'choice',
   repulsor: 'choice',
   cone: 'choice',
@@ -2157,7 +2155,7 @@ export const onboarding = {
       : (rescueKey ? RESCUE_GATE[rescueKey] : null);
     if (rescueGate != null && (Array.isArray(rescueGate)
       ? rescueGate.includes(BEATS[nextIndex].key) : rescueGate === BEATS[nextIndex].key)) return;
-    // Missing-three gate (PQ-163.02): boost, stroke, and the well ride the grab run's exit behind
+    // Missing-three gate (PQ-163.02): boost and the well ride the grab run's exit behind
     // the first dock — the choice beat waits while one is current (MISSING_THREE_GATE_ROUTE).
     // OPENING-1: under the old order the 'seam' default held the rail's last beat while the verb
     // rail idled between lessons. The seam now runs pre-dock, and the verbs gate the job choice —
@@ -2284,22 +2282,19 @@ export const onboarding = {
       return;
     }
     const beat = ob && BEATS[ob.currentBeat];
-    if (!ob || !beat) return;
-    if (payload.source === FIRST_TRADE_CONTRACT_SOURCE) ob.recommendedMissionId = payload.missionId || null;
-    this._onBeatEvent('mission:accepted', payload);
-    // The rail yields to real work: any accepted contract — a B5 choice, the authored Tethys run,
-    // or an ordinary board row — ends the tutorial through the same _finish(), so the objective
-    // slot follows the job the player actually took instead of pinning a stale beat. The Tethys
-    // delivery is tracked and owns navigation like any other accepted job; nothing local waits
-    // for its completion.
-    const railWasLive = ob.active && !ob.finished;
-    // A job taken while the rail still has beats the pilot has not met (the raid, the claimed cargo,
-    // the seam, the drills) does not end the rail: the rail keeps its remaining steps and the HUD
-    // shows the rail step first. The accepted job is tracked and the pilot meets it when the rail
-    // finishes (_finish releases navigation to it). Only the choice beat ends the rail on an accept.
-    if (railWasLive && beat.key !== 'choice' && payload.missionId != null) {
+    const railWasLive = !!(ob.active && !ob.finished);
+    if (payload.source === FIRST_TRADE_CONTRACT_SOURCE && beat && (beat.key === 'dock' || beat.key === 'choice')) {
+      ob.recommendedMissionId = payload.missionId || null;
+    }
+    // A choice-beat accept supersedes any first-dock job waiting for the rail. Clear it before
+    // either the beat's own DONE resolution or the explicit finish below can hand nav backwards.
+    if (railWasLive && beat && beat.key === 'choice' && payload.missionId != null) ob.deferredMissionId = null;
+    if (beat) this._onBeatEvent('mission:accepted', payload);
+    // The rail yields to real work only at the choice beat. A job taken while earlier beats still
+    // have teaching to do waits in deferredMissionId; the rail keeps the objective marker until
+    // _finish releases navigation to that job.
+    if (railWasLive && (!beat || beat.key !== 'choice') && payload.missionId != null) {
       ob.deferredMissionId = payload.missionId;
-      // The accept just claimed the objective marker for the job: hand it back to the rail step.
       const wp = this.state.nav && this.state.nav.waypoint;
       if (wp && wp.kind === 'mission' && !wp.onboarding) {
         this.state.nav.waypoint = null;
@@ -2308,7 +2303,9 @@ export const onboarding = {
       this._setObjectiveWaypoint(true);
       return;
     }
+    if (!beat) return;
     if (railWasLive) this._finish();
+    if (railWasLive && payload.missionId != null && this.state.ui) this.state.ui.trackedMissionId = payload.missionId;
     const missions = this.registry && this.registry.get && this.registry.get('missions');
     if (railWasLive && payload.missionId != null && missions && typeof missions.releaseOnboardingNavigation === 'function') {
       missions.releaseOnboardingNavigation(payload.missionId);
@@ -2691,6 +2688,9 @@ export const onboarding = {
     ob.deferredMissionId = null;
     if (deferred != null) {
       const missions = this.registry && this.registry.get && this.registry.get('missions');
+      const activeDeferred = (this.state.missions && Array.isArray(this.state.missions.active)
+        ? this.state.missions.active : []).find((m) => m && m.id === deferred && m.status === 'active');
+      if (activeDeferred && this.state.ui) this.state.ui.trackedMissionId = deferred;
       if (missions && typeof missions.releaseOnboardingNavigation === 'function') missions.releaseOnboardingNavigation(deferred);
     }
   },
@@ -5111,7 +5111,7 @@ export const onboarding = {
     this._emitMilestone('wantedBeat', { how, beat: 'claimed' });
   },
 
-  // ── Missing three (PQ-163.02) — boost, stroke, well in the grab → seam gap ───────────────
+  // ── Missing three (PQ-163.02) — boost, well in the grab → seam gap ───────────────
   _missingThreeRecord() {
     const ob = this.state && this.state.onboarding;
     const three = ob && ob.missingThree ? ob.missingThree : null;
@@ -5183,7 +5183,6 @@ export const onboarding = {
     three.current = key;
     three.beats[key].state = 'current';
     three.lastBoost = false;
-    three.lastStroke = false;
     if (three.startedAt == null) three.startedAt = this.state.simTime || 0;
     const line = missingThreeBeatLine(key);
     ob.beatAction = line;
@@ -5458,9 +5457,6 @@ export const onboarding = {
     const boosting = missingThreeBoosting(this.state, player);
     if (boosting && !three.lastBoost) this._noteVerbUse('boost');
     three.lastBoost = boosting;
-    const stroking = missingThreeStrokeActive(this.state.input);
-    if (stroking && !three.lastStroke) this._noteVerbUse('stroke');
-    three.lastStroke = stroking;
   },
 
   _noteVerbUse(verb) {
