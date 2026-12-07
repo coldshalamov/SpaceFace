@@ -177,3 +177,22 @@ test('posting a tagless authored freight returns its live mission and loads its 
   assert.deepEqual(h.missions.postAndAcceptAuthoredOffer(offer), { ...result, reused: true });
   assert.equal(h.state.player.cargo.items.cmdty_fuel_cells, offer.params.qty);
 });
+
+test("a job taken mid-rail survives a save and reload, and the rail still hands over to it", () => {
+  const h = makeHarness(TETHER_BEAT);
+  const offer = h.missions.ensureBoard(HELIOS).slots.find((row) => row
+    && row.source !== FIRST_TRADE_CONTRACT_SOURCE && row.source !== ONBOARDING_CHOICE_SOURCE);
+  assert.ok(offer);
+  assert.equal(h.missions.acceptMission(offer.id), true);
+  const accepted = h.state.missions.active.find((m) => m && m.status === "active");
+  const record = JSON.parse(JSON.stringify(h.onboarding.serialize()));
+  assert.equal(record.deferredMissionId, accepted.id, "the save carries the waiting job");
+  h.state.onboarding = freshOnboarding(TETHER_BEAT);
+  h.onboarding.deserialize(record);
+  assert.equal(h.state.onboarding.deferredMissionId, accepted.id, "the reload brings the waiting job back");
+  h.onboarding.deserialize({ ...record, deferredMissionId: undefined });
+  assert.equal(h.state.onboarding.deferredMissionId, null, "an older save with no waiting job loads clean");
+  h.onboarding.deserialize(record);
+  h.onboarding._finish();
+  assert.equal(h.state.ui.trackedMissionId, accepted.id, "finishing the rail after a reload tracks the job");
+});

@@ -1797,6 +1797,8 @@ export const onboarding = {
       choiceStationId: typeof ob.choiceStationId === 'string' ? ob.choiceStationId : null,
       choiceOfferIds: Array.isArray(ob.choiceOfferIds) ? ob.choiceOfferIds.slice() : null,
       recommendedMissionId: ob.recommendedMissionId != null ? ob.recommendedMissionId : null,
+      // A job taken mid-rail waits here and is handed over by _finish(); older saves simply lack it.
+      deferredMissionId: ob.deferredMissionId != null ? ob.deferredMissionId : null,
       trackerCaptions: sanitizeTrackerCaptions(ob.trackerCaptions),
     };
   },
@@ -1839,6 +1841,7 @@ export const onboarding = {
     if (typeof d.choiceStationId === 'string') ob.choiceStationId = d.choiceStationId; else delete ob.choiceStationId;
     if (Array.isArray(d.choiceOfferIds)) ob.choiceOfferIds = d.choiceOfferIds.slice(); else delete ob.choiceOfferIds;
     if (d.recommendedMissionId != null) ob.recommendedMissionId = d.recommendedMissionId; else delete ob.recommendedMissionId;
+    ob.deferredMissionId = d.deferredMissionId != null ? d.deferredMissionId : null;
     // Absolute simulation timestamps survive: a restored caption resumes its window, never restarts it.
     ob.trackerCaptions = sanitizeTrackerCaptions(d.trackerCaptions);
     ob.rescue = restoreRescueRecord(d.rescue);
