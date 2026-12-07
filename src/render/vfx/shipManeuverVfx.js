@@ -73,7 +73,6 @@ export function presentShipDash(owner, payload, helpers) {
     helpers.spawnParticle(owner, bx, bz, svx + Math.cos(angle) * speed, svz + Math.sin(angle) * speed,
       life, size, 0.0, owner._c0, owner._c1, 1.35, 0, 0);
   }
-  if (entity.id === owner.state.playerId) owner.helpers.camera && owner.helpers.camera.addTrauma(0.28);
 }
 
 // Aerospace locomotion receipts (shipMicroMotion, render-side only). Deliberately cue-free:

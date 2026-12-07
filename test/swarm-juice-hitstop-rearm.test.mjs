@@ -73,8 +73,8 @@ test('a sustained kill storm cannot hold the ordinary Swarm chase or simulation'
       assert.equal(camera.holdRemaining(), 0);
     }
     assert.deepEqual(h.effects.describeRequests(), {});
-    assert.equal(camera.killBeatLog().length, 0,
-      'del-feel-zombie: feel asks the camera for nothing on a kill — the log stays empty');
+    assert.equal(typeof camera.killBeatLog, 'undefined',
+      'del-feel-zombie + R10: camera shake is gone — feel asks the camera for nothing on a kill');
   } finally {
     feel.destroy();
     swarmJuice.destroy();

@@ -64,11 +64,13 @@ test('a seeded busy fight of fifty collisions and kills that do not involve the 
     } else {
       bus.emit('entity:killed', { id: 30 + i, killerId: 9, pos: { x, z }, victimClass: 'fighter' });
     }
-    // the room's other emitters, through the same renderer routing
-    ctrl.addTrauma(0.3, 'explosion');
-    ctrl.addTrauma(0.2, 'kill');
-    ctrl.addTrauma(0.2); // untagged
-    ctrl.impactKick(1, 0, 1, 'collision');
+    // The room's other emitters reach the camera only as refusals now (R10: camera shake is
+    // gone — the controller has no trauma/kick API left). The renderer's camera:shake handler
+    // calls exactly this gate.refuse route; the hero hitstop still goes through the controller.
+    gate.refuse('explosion', state.simTime, 'trauma');
+    gate.refuse('kill', state.simTime, 'trauma');
+    gate.refuse(undefined, state.simTime, 'trauma'); // untagged
+    gate.refuse('collision', state.simTime, 'kick');
     ctrl.hold(0.05, 'collision');
   }
   const admitted = gate.events().filter((e) => e.ok);
@@ -86,8 +88,7 @@ test('a 10 % blow to the player admits one directional edge pulse and zero camer
   assert.equal(count('edge'), 1, 'one edge pulse');
   assert.equal(edge.style.display, 'block');
   assert.ok(edge.style.background.includes('105.0%'), 'the pulse sits on the right edge, the side the blow came from');
-  assert.ok(state.camera.trauma === 0, 'a hit never adds camera trauma');
-  assert.equal(state.camera.kickOffset.length(), 0, 'zero camera kick offset');
+  assert.ok(state.camera.trauma === 0, 'a hit never adds camera trauma (R10: camera shake is gone)');
   host.frame(0.5, state);
   assert.ok(Number(edge.style.opacity) < 0.55, 'the pulse decays');
 

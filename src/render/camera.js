@@ -1,8 +1,8 @@
 // Tilted top-down chase camera (ARCHITECTURE §0.14): follows player POSITION only (never yaw,
-// anti-nausea). CX-019: the camera never loses the fight, never shakes, and frames what matters.
-// Framing is critically damped (velocity lead-ahead, threat-centroid bias, fight-extent zoom, and
-// "the Line frames the swing") with all parameters in src/data/cameraFraming.js. Hard laws: zero
-// camera shake, zero impact offsets, zero punch zoom on hits, zero camera rotation.
+// anti-nausea). CX-019: the camera never loses the fight and frames what matters. Framing is
+// critically damped (velocity lead-ahead, threat-centroid bias, fight-extent zoom, and
+// "the Line frames the swing") with all parameters in src/data/cameraFraming.js. Hard law: zero
+// camera rotation. R10: camera shake is gone — no trauma, kick or kill-beat channel exists.
 import * as THREE from 'three';
 import { createTrailerStaging } from './trailerStaging.js';
 import { representativePlayer } from './representativeCombatActors.js';
@@ -21,13 +21,11 @@ import {
   VL_EXCEPTIONAL_SPEED_RATIO_MAX,
 } from './velocityLanguage.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
-import { COLLISION_CUE } from '../data/collisionCue.js';
 import {
   CAMERA_FRAMING_CONFIG,
   normalizeCameraFramingOptions,
   resolveCameraFramingOptions,
 } from '../data/cameraFraming.js';
-import { screenShakeScale, traumaFromContact } from './feel.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import {
@@ -141,7 +139,7 @@ function resolvePlayerAnchorLocal(p, alpha, frameOrigin, presentedLocal, out) {
   return globalToFrame(p.pos, frameOrigin, out);
 }
 
-// Chase lookAt retain: follow() writes eye then lookAt every frame. Once focus/zoom/kick
+// Chase lookAt retain: follow() writes eye then lookAt every frame. Once focus/zoom
 // settle, eye+target are bit-identical and Three Object3D.lookAt still pays
 // updateWorldMatrix + Matrix4.lookAt + setFromRotationMatrix. Cache the base look quat and
 // restore it on unchanged eye/target; roll/shake still post-multiply after. Soft-GPU fps not claimed.
@@ -208,28 +206,11 @@ export function applyChaseLookAt(cam, eyeX, eyeY, eyeZ, targetX, targetZ, cache 
   }
   return true;
 }
-const SHAKE_POS_MAX = 1.55;
-// Shake noise resample interval. Fixed so the shake's frequency content is the same on a 30 Hz and a
-// 144 Hz display; only the amplitude envelope follows trauma decay. 32 Hz reads as a hard rattle
-// without aliasing into a visible strobe at the low end.
-const SHAKE_NOISE_STEP_S = 1 / 32;
-const MOTION_REDUCE_SHAKE_SCALE = 0.25;
 export const MASSLINE_RELEASE_ZOOM_MIN = 0.06;
 export const MASSLINE_RELEASE_ZOOM_MAX = 0.14;
 export const MASSLINE_RELEASE_ZOOM_DURATION_S = 0.65;
-// G18-03 — the release beat is a directed pull along the throw: ~3 world units on the shared
-// impact-kick envelope (the ~0.12 s pull the packet asks for), in every mode the Line works.
-export const MASSLINE_RELEASE_PULL_WU = 3;
-const TRAUMA_DECAY_PER_S = 1.8;
-const MAX_MOMENTUM_TRAUMA = 0.5;
-// PQ-159.00 impact kick: a DIRECTED, translational jolt — the whole frame slides a few world units
-// in the direction the hull was knocked, then eases back. Scalar trauma shake cannot express a
-// shove direction; this channel is fed only by the momentum-scaled collision beat in feel.js.
-// Envelope/applied split mirrors the FOV punch doctrine: the authored impulse is the envelope, the
-// camera-carried offset rises toward it at a bounded rate, and the envelope only decays once the
-// applied offset has caught the peak — spectacle lands in full, the projection never thrashes.
-export const IMPACT_KICK_RISE_WU_S = 110;   // applied offset rate limit; a max kick peaks in ~2 frames
-export const IMPACT_KICK_DECAY_PER_S = 7.5; // envelope decay once the applied offset has caught it
+// R10 (FH1-DEL-CAMERA-HUSK): the trauma/kick/kill-beat channels are deleted. IMPACT_KICK_WU_MAX
+// stays only until renderer.js drops its unused import (listed in the FH1 receipt).
 export const IMPACT_KICK_WU_MAX = 4;        // absolute displacement ceiling, world units
 // PQ-159.02 camera hold / death cam. Presentation-only: follow pose freezes, sim state is untouched.
 export const CAMERA_HOLD_S = 0.15;
@@ -258,37 +239,6 @@ export const PHOTO_PAN_SPEED_WU_S = 90;
 export const PHOTO_MODE_SEED = 15903;
 /** Open the chase frame a little so a store still has air around the hull. */
 export const PHOTO_STORE_ZOOM_FACTOR = 1.18;
-const _KICK_AXES = Object.freeze([
-  Object.freeze({ env: 'envX', app: 'x' }),
-  Object.freeze({ env: 'envZ', app: 'z' }),
-]);
-
-/**
- * Peak-preserving kick integrator (allocation-free; the kick record is mutated in place).
- * `kick = { envX, envZ, x, z }`: envelope is the summed authored impulse per axis, x/z are what the
- * camera carries. Envelope decay waits until applied has caught the peak; applied is rate-limited
- * toward the envelope in both directions so re-kicks and recovery share one slew ceiling.
- */
-export function stepCameraKick(kick, dt) {
-  if (!kick) return kick;
-  const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
-  const maxStep = IMPACT_KICK_RISE_WU_S * step;
-  for (const axis of _KICK_AXES) {
-    let env = Number.isFinite(kick[axis.env]) ? kick[axis.env] : 0;
-    let app = Number.isFinite(kick[axis.app]) ? kick[axis.app] : 0;
-    const caught = Math.abs(app - env) <= Math.max(1e-4, maxStep * 0.5);
-    if (caught || Math.abs(app) >= Math.abs(env) - 1e-4) {
-      env = damp(env, 0, IMPACT_KICK_DECAY_PER_S, step);
-      if (Math.abs(env) < 0.001) env = 0;
-    }
-    if (env > app) app = Math.min(env, app + maxStep);
-    else if (env < app) app = Math.max(env, app - maxStep);
-    if (Math.abs(app) < 0.001) app = 0;
-    kick[axis.env] = env;
-    kick[axis.app] = app;
-  }
-  return kick;
-}
 
 export function isPhotoModeActive(state) {
   return !!(state && state.render && state.render.photoMode && state.render.photoMode.active);
@@ -366,7 +316,7 @@ export function applyPhotoPresentation(state, photo) {
   return next;
 }
 
-/** Store-page composition: HUD-off, filters off, trauma cleared, frame opened so the still sells. */
+/** Store-page composition: HUD-off, filters off, frame opened so the still sells. */
 export function composePhotoStoreFrame(state, photo) {
   const record = photo || (state && state.render && state.render.photoMode) || null;
   if (!record) return null;
@@ -382,7 +332,6 @@ export function composePhotoStoreFrame(state, photo) {
   record.hideHud = true;
   record.freeCamera = record.freeCamera !== false;
   if (!Number.isFinite(record.exposure)) record.exposure = PHOTO_EXPOSURE_DEFAULT;
-  if (state && state.camera) state.camera.trauma = 0;
   return record;
 }
 
@@ -435,78 +384,8 @@ const ZOOM_OUT_STEP_MAX_FRAME_DT = 0.1; // a stall must not turn the rate into a
 // Flyable-ship remaster stills must use this pose: tools/blender/spaceface_chase_camera.py
 // (60° tilt, 50° vertical FOV, offset (0, D*sin60, -D*cos60)). Studio beauty cameras do not count.
 
-export const CAMERA_TRAUMA_TUNING = Object.freeze({
-  decayPerSecond: TRAUMA_DECAY_PER_S,
-  maxMomentumTrauma: MAX_MOMENTUM_TRAUMA,
-  motionReduceShakeScale: MOTION_REDUCE_SHAKE_SCALE,
-  sources: Object.freeze({
-    shieldBreak: 0.3,
-    kill: 0.25,
-    cruiseDrop: 0.2,
-    slingshotRelease: 0.15,
-    playerDeath: 1.0,
-  }),
-});
-
-// G18-03 — the light kill nudge: about 2 world units along the kill direction, riding the
-// shared impact-kick envelope (fast rise, ~0.4 s settle tail). Throw-weight ships <= 32 t die
-// constantly, so their beat stays translational and small rather than borrowing the zoom kiss.
-export const LIGHT_KILL_KICK_WU = 2;
-
-// FB-084 — the kill camera beat scales with victim weight and agrees with the ear. The tier
-// boundaries share COLLISION_CUE's acoustic-mass law with collision and kill audio.
-// Light kills — the wasp and the throw-weight darts under the law's
-// unknown-mass nominal — get the directed nudge (G18-03), not the zoom kiss; medium keeps the
-// authored 0.96x/250 ms kiss verbatim; heavy and capital push deeper and hold longer, the
-// capital hush already being the ear's side of the same tier.
-export const KILL_BEAT_TUNING = Object.freeze({
-  tiers: Object.freeze({
-    light: Object.freeze({ factor: 0, durationS: 0, holdS: 0, kickWu: LIGHT_KILL_KICK_WU }),
-    // The old one-size kill-cam kiss, kept verbatim as the medium tier.
-    medium: Object.freeze({ factor: -0.04, durationS: 0.25, holdS: 0, kickWu: 0 }),
-    heavy: Object.freeze({ factor: -0.07, durationS: 0.4, holdS: 0.2, kickWu: 0 }),
-    capital: Object.freeze({ factor: -0.1, durationS: 0.7, holdS: 0.35, kickWu: 0 }),
-  }),
-});
-
-/** Cap on the bounded kill-beat trail the camera exposes for probes and tests. */
-export const KILL_BEAT_LOG_CAP = 8;
-
-/** Tier from the victim's acoustic mass — the same boundaries COLLISION_CUE pitches by. */
-export function resolveKillBeatTier(victimMass, capital = false) {
-  if (capital === true) return 'capital';
-  const mass = Number.isFinite(victimMass) && victimMass > 0
-    ? victimMass
-    : COLLISION_CUE.ACOUSTIC_MASS_UNKNOWN;
-  if (mass >= COLLISION_CUE.MASS_HEAVY) return 'capital';
-  if (mass >= COLLISION_CUE.TIER_HEAVY_MASS) return 'heavy';
-  // The light swarm class (wasp 16 through the <=32 throw-weight darts) sits below the law's
-  // unknown-mass nominal; those deaths get the small directed nudge, not the zoom kiss.
-  if (mass >= COLLISION_CUE.ACOUSTIC_MASS_UNKNOWN) return 'medium';
-  return 'light';
-}
-
-/**
- * Resolve one kill beat. `victimMass` is the acoustic mass the kill audio ladder keys on;
- * `opts.capital` forces the capital tier (the feel layer's class/radius capital test). Reduced
- * motion keeps the hold (a freeze is not vestibular motion) and drops the zoom.
- */
-export function resolveKillBeat(victimMass, opts = {}) {
-  const tier = resolveKillBeatTier(victimMass, opts.capital === true);
-  const authored = KILL_BEAT_TUNING.tiers[tier];
-  const reducedMotion = opts.reducedMotion === true;
-  return {
-    tier,
-    factor: authored.factor,
-    durationS: authored.durationS,
-    holdS: authored.holdS,
-    kickWu: authored.kickWu || 0,
-    reducedMotion,
-    zoom: !reducedMotion && authored.factor < 0,
-    // The light-tier kick is pure vestibular motion like every impactKick — gone under reduce.
-    kick: !reducedMotion && (authored.kickWu || 0) > 0,
-  };
-}
+/** Cap on the bounded stunt-hush trail the camera exposes for probes and tests. */
+const STUNT_HUSH_LOG_CAP = 8;
 
 /**
  * Distance falloff for a camera shake raised by a WORLD event (a ship dying somewhere) rather than
@@ -539,16 +418,6 @@ export function cameraShakeAmountForPlayer(payload, playerPos) {
   if (payload.audience !== 'hero') return 0;
   if (!Number.isFinite(at.x) || !Number.isFinite(at.z) || !playerPos) return amount;
   return amount * shakeDistanceAttenuation(Math.hypot(at.x - playerPos.x, at.z - playerPos.z));
-}
-
-export function traumaFromMomentumExchange(dp, context = {}) {
-  return traumaFromContact(dp, context);
-}
-
-export function decayCameraTrauma(trauma, dt) {
-  const value = Number.isFinite(trauma) ? Math.max(0, trauma) : 0;
-  const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
-  return Math.max(0, value - TRAUMA_DECAY_PER_S * step);
 }
 
 function finiteOr(value, fallback) {
@@ -606,26 +475,6 @@ export function resolveMasslineReleaseCameraCue(payload, motionReduced = false) 
   }
   const earned = !!(payload && payload.source === 'massline' && payload.physicsEarned && exitSpeed > 60);
   const strength = clamp01(exitSpeed / 165);
-  // G18-03 — the throw direction: the self-sling receipt carries `exitAngle` (the release
-  // velocity's azimuth); fall back to a normalized velocity vector when a different receipt
-  // supplies one. No usable direction, no pull — the zoom beat still stands on its own.
-  let pullDirX = 0;
-  let pullDirZ = 0;
-  const exitAngle = payload && payload.exitAngle;
-  if (Number.isFinite(exitAngle)) {
-    pullDirX = Math.cos(exitAngle);
-    pullDirZ = Math.sin(exitAngle);
-  } else {
-    const v = payload && payload.velocity;
-    const vx = finiteOr(v && v.x, 0);
-    const vz = finiteOr(v && v.z, 0);
-    const len = Math.hypot(vx, vz);
-    if (len > 1e-6) {
-      pullDirX = vx / len;
-      pullDirZ = vz / len;
-    }
-  }
-  const hasDir = pullDirX * pullDirX + pullDirZ * pullDirZ > 1e-12;
   return {
     source: 'massline',
     physicsEarned: earned,
@@ -634,9 +483,6 @@ export function resolveMasslineReleaseCameraCue(payload, motionReduced = false) 
       : MASSLINE_RELEASE_ZOOM_MIN
         + (MASSLINE_RELEASE_ZOOM_MAX - MASSLINE_RELEASE_ZOOM_MIN) * strength,
     durationS: motionReduced ? 0 : MASSLINE_RELEASE_ZOOM_DURATION_S,
-    pullWu: motionReduced || !earned || !hasDir ? 0 : MASSLINE_RELEASE_PULL_WU,
-    pullDirX,
-    pullDirZ,
   };
 }
 
@@ -718,8 +564,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   }
   const c = state.camera;
   c.zoom = resolveInitialChaseZoom(c.zoom);
-  c.shakeOffset = new THREE.Vector3();
-  c.kickOffset = new THREE.Vector3();
   c.focus = new THREE.Vector3();
   // CX-019 Settings-ready options bag (leadAhead on/off, zoomBand ±%). Kept on camera state so
   // Settings UI (CX-058) can bind straight to it without modifying UI files yet.
@@ -774,13 +618,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   let _pushZoomPeak = 0;      // rise target while easing in; 0 once the peak has been reached
   let _pushZoomRise = 0;      // per-second rise rate (derived from duration at push)
   let _pushZoomHoldS = 0;     // seconds an establishing push holds wide before it eases back
-  // CX-019 hard law: zero camera shake. Trauma is still accepted at the API chokepoint so the
-  // OVH-06a gate ledger keeps counting causes, but it never moves the camera again.
-  let _shakeNoiseT = 0;
-  const _shakeNoise = [0, 0, 0, 0];   // posX, posZ, roll, pitch — permanently zero (CX-019)
-  // CX-019 hard law: zero impact offsets. The kick envelope still records the authored impulse (for
-  // diagnostics), but the applied offset is never written to the camera pose.
-  const _kick = { envX: 0, envZ: 0, x: 0, z: 0 };
   // CX-019: critically damped framing state (lead-ahead, threat bias, fight-extent zoom, Line framing).
   const _framing = createCameraFramingState(0, 0, _dynamicZoom);
   // FR-5: transient recenter after boost-release / tether-slingshot. While active, the lookahead +
@@ -830,9 +667,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   adoptFlybyHandoffDirector(cameraDirector);
   let _holdT = 0;
   let _deathCam = false;
-  // FB-084 bounded kill-beat trail (probe/test surface; never read by gameplay).
-  const _killBeatLog = [];
-  // FB-082 stunt-hush beats: last consumed stamp + bounded trail (same surface as the kill log).
+  // FB-082 stunt-hush beats: last consumed stamp + bounded trail (probe/test surface).
   let _stuntHushTick = -1;
   const _stuntHushLog = [];
   let _directorFrame = cameraDirector.output;
@@ -903,11 +738,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     _legacyBiasX = 0;
     _legacyBiasZ = 0;
     resetCameraFramingState(_framing, px, pz, _dynamicZoom);
-    // A snap is a teleport; any in-flight kick would read as the world sliding after a cut.
-    _kick.envX = 0; _kick.envZ = 0; _kick.x = 0; _kick.z = 0;
-    if (c.kickOffset) c.kickOffset.set(0, 0, 0);
-    if (c.shakeOffset) c.shakeOffset.set(0, 0, 0);
-    c.trauma = 0;
     resetCameraGlide(_glide);
     _exceptionalHold = 0;
     _anchorHoldValid = false;
@@ -958,28 +788,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
 
   return {
     obj: cam,
-    addTrauma(amount, cause) {
-      let a = Number.isFinite(amount) ? Math.max(0, amount) : 0;
-      if (a <= 0) return;
-      // OVH-06a / R10: with the camera gate attached, every trauma names its cause and the
-      // room's causes (and any untagged caller) are refused here, at the one chokepoint.
-      const gate = cameraGateOf(state);
-      if (gate) { a = gate.motion('trauma', cause, a, state.simTime); if (a <= 0) return; }
-      // CX-019 hard law: zero camera shake. The gate still records the admission, but trauma never
-      // reaches the camera pose again.
-      c.trauma = 0;
-    },
-    // CX-019 hard law: zero impact offsets. The directed impact kick keeps its API and its gate
-    // ledger entry (so refusal counters stay truthful), but never displaces the camera pose.
-    impactKick(dirX, dirZ, magnitudeWu, cause) {
-      const gate = cameraGateOf(state);
-      if (gate) gate.refuse(cause || 'kick', state.simTime, 'kick');
-      _kick.envX = 0;
-      _kick.envZ = 0;
-      _kick.x = 0;
-      _kick.z = 0;
-      if (c.kickOffset) c.kickOffset.set(0, 0, 0);
-    },
     setFramingOptions(opts) {
       c.options = normalizeCameraFramingOptions(opts, c.options || CAMERA_FRAMING_CONFIG.defaultOptions);
       return { ...c.options };
@@ -1095,8 +903,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         boostLag: _boostLag,
         latchSpringX: _latchSpring.x,
         latchSpringZ: _latchSpring.z,
-        kickX: c.kickOffset ? c.kickOffset.x : 0,
-        kickZ: c.kickOffset ? c.kickOffset.z : 0,
         focusX: c.focus ? c.focus.x : 0,
         focusZ: c.focus ? c.focus.z : 0,
         framing: { ..._framing.output },
@@ -1140,43 +946,20 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       _pushZoomRise = 12.0 / d;
       _pushZoomDecay = 4.0 / d;
     },
-    killCam(victimMass, opts = {}) {
-      // CX-019 hard laws: zero impact offsets and zero punch zoom on hits/kills.
-      // Keep the bounded kill-beat trail for diagnostics, but never kick or zoom-punch the view.
-      const beat = resolveKillBeat(victimMass, {
-        capital: opts.capital === true,
-        reducedMotion: isMotionReduced(state),
-      });
-      const killGate = cameraGateOf(state);
-      const killCause = opts.cause === 'throwKillHeavy' ? 'throwKillHeavy' : 'kill';
-      if (killGate) {
-        killGate.refuse(killCause, state.simTime, 'killcam');
-      }
-      _killBeatLog.push({
-        tier: beat.tier,
-        zoom: false,
-        holdS: 0,
-        kick: false,
-        tick: Number.isFinite(state && state.tick) ? state.tick | 0 : 0,
-      });
-      if (_killBeatLog.length > KILL_BEAT_LOG_CAP) _killBeatLog.shift();
-      return { ...beat, zoom: false, kick: false, holdS: 0 };
-    },
-    // The bounded kill-beat trail the probe and tests read ("the camera log shows three distinct
-    // kill beats"). Oldest first, at most KILL_BEAT_LOG_CAP entries.
-    killBeatLog() { return _killBeatLog.slice(); },
+    // R10: camera shake is gone — there is no killCam: a kill reads through wreckage, fire,
+    // light and audio, never through a camera beat.
     // CX-019: consume stunt-hush stamps without zoom punch or camera offset.
     stuntHushBeat(beat) {
       const cue = resolveStuntHushCameraCue(beat, isMotionReduced(state));
       if (cue.tick == null || cue.tick === _stuntHushTick) return null;
       _stuntHushTick = cue.tick;
       _stuntHushLog.push({ tick: cue.tick, zoom: false, holdS: 0 });
-      if (_stuntHushLog.length > KILL_BEAT_LOG_CAP) _stuntHushLog.shift();
+      if (_stuntHushLog.length > STUNT_HUSH_LOG_CAP) _stuntHushLog.shift();
       return { ...cue, zoom: false, zoomFactor: 0, durationS: 0, holdS: 0 };
     },
     stuntHushLog() { return _stuntHushLog.slice(); },
     // PQ-159.02: freeze chase composition for `durationS` so a rated moment reads. Reduce-motion
-    // skips the hold (same vestibular gate as the kick).
+    // skips the hold (a freeze is not vestibular motion).
     hold(durationS, cause) {
       if (isMotionReduced(state)) return;
       let d = Math.max(0, finiteOr(durationS, CAMERA_HOLD_S));
@@ -1216,8 +999,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     // CAMERA_CLEARANCE_RELEASE_WU_S, so the camera never eases through geometry or jitters at a
     // roof boundary.
     // Two clocks (worldFrame.js). `dt` is the presented world-frame delta: world-attached motion —
-    // impact shake and kick, the impact hold beat, the tether latch spring, the anchor travel
-    // budget — integrates on it, so it slows in bullet time and holds when the world holds.
+    // the tether latch spring, the anchor travel budget — integrates on it, so it slows in bullet
+    // time and holds when the world holds.
     // `wallDt` is the unscaled present step: the framing the player steers — follow spring, aim and
     // velocity lead, zoom, boost framing, composition — runs on it while the world advances, so the
     // view answers the stick at full speed in bullet time and during the level-up pick, and still
@@ -1869,14 +1652,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       if (!directorOwnsComposition) {
         _directorFrame = cameraDirector.syncFollow(c.focus.x, c.focus.z, _dynamicZoom);
       }
-      // CX-019 hard laws: zero camera shake, zero impact offsets, zero camera rotation.
-      c.trauma = 0;
-      c.shakeOffset.set(0, 0, 0);
-      _kick.envX = 0;
-      _kick.envZ = 0;
-      _kick.x = 0;
-      _kick.z = 0;
-      c.kickOffset.set(0, 0, 0);
       const reduced = isMotionReduced(state);
       const stern = !!p && !_deathCam && resolveSteeringView(state, { death: _deathCam }) === 'racing';
       const openingWeight = p && p.alive !== false ? foundryOpening.weight(state, foundryCenter,

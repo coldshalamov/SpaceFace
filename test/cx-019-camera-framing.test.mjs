@@ -438,8 +438,7 @@ function runThousandFrameScenario({ withImpacts }) {
   let imminentChecks = 0;
   let imminentOnScreen = 0;
   let maxCameraRollRad = 0;
-  let maxShakeMag = 0;
-  let maxKickMag = 0;
+  let maxTrauma = 0;
   let minZoomSeen = Infinity;
   let maxZoomSeen = 0;
   let minFightZoomSeen = Infinity;
@@ -619,11 +618,8 @@ function runThousandFrameScenario({ withImpacts }) {
           cause: 'massline_whip',
           presentation: { direction: { x: 1, z: 0 } },
         });
-        cam.killCam(220, { capital: true, cause: 'throwKillHeavy', direction: { x: 1, z: 0 } });
-      }
-      if (frame % 5 === 0) {
-        cam.addTrauma(0.65, 'hullHit');
-        cam.impactKick(1, -0.5, 3.5, 'hullHit');
+        // R10: camera shake is gone — no killCam/trauma/kick calls exist to make here; the
+        // bus events above are every camera-relevant source the storm carries.
       }
     }
 
@@ -659,8 +655,7 @@ function runThousandFrameScenario({ withImpacts }) {
     }
 
     maxCameraRollRad = Math.max(maxCameraRollRad, Math.abs(cameraRollRadians(cam.obj)));
-    maxShakeMag = Math.max(maxShakeMag, state.camera.shakeOffset.length());
-    maxKickMag = Math.max(maxKickMag, state.camera.kickOffset.length());
+    maxTrauma = Math.max(maxTrauma, Number(state.camera.trauma) || 0);
     minZoomSeen = Math.min(minZoomSeen, state.camera.displayedZoom);
     maxZoomSeen = Math.max(maxZoomSeen, state.camera.displayedZoom);
     // Fight-extent zoom is the ±15% band. Speed and boost are a separate owner-approved opening
@@ -693,8 +688,11 @@ function runThousandFrameScenario({ withImpacts }) {
     imminentOnScreen,
     imminentOnScreenRatio: imminentChecks > 0 ? imminentOnScreen / imminentChecks : 1,
     maxCameraRollRad,
-    maxShakeMag,
-    maxKickMag,
+    maxTrauma,
+    // R10: camera shake is gone — the controller exposes no trauma/kick/kill-beat API.
+    shakeApiGone: typeof cam.addTrauma === 'undefined'
+      && typeof cam.impactKick === 'undefined'
+      && typeof cam.killCam === 'undefined',
     minZoomSeen,
     maxZoomSeen,
     minFightZoomSeen,
@@ -722,8 +720,10 @@ test('CX-019 1,000-frame bot/combat harness: central 70% player (100%), >=90% im
   );
 
   // Target 3: 0 camera offset from impacts (bit-identical camera pose between quiet & impact-stormed runs).
-  assert.equal(underFire.maxShakeMag, 0, 'shakeOffset must remain identically 0');
-  assert.equal(underFire.maxKickMag, 0, 'kickOffset must remain identically 0');
+  // R10: camera shake is gone — there is no shakeOffset/kickOffset surface left; the offset
+  // proof is the bit-identical pose comparison below, and trauma stays identically 0.
+  assert.equal(clean.shakeApiGone, true, 'R10: camera shake is gone — no addTrauma/impactKick/killCam API');
+  assert.equal(underFire.maxTrauma, 0, 'camera trauma must remain identically 0');
   assert.ok(underFire.maxCameraRollRad < 1e-6, `zero camera rotation (max roll=${underFire.maxCameraRollRad})`);
   for (let i = 0; i < 1000; i++) {
     const a = clean.poseSamples[i];

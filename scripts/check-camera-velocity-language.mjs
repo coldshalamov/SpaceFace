@@ -91,16 +91,15 @@ check('camera.js reads drive.cameraLeadWU off the published record', () => {
     'camera.js must screen vl.drive.cameraLeadWU for finiteness before applying it');
 });
 
-check('camera.js applies the CX-019 zero-shake law (shakeScale is not consumed)', () => {
-  // CX-019 hard law: no impact or speed band may move the camera. The published shakeScale is a
-  // reduction of a shake that no longer exists; consuming it here would imply the camera still
-  // shakes. Pin the zero-shake chokepoint instead.
+check('camera.js carries no shake surface at all (R10: camera shake is gone)', () => {
+  // R10 (FH1-DEL-CAMERA-HUSK): the trauma/kick/kill-beat channels are deleted, not zeroed —
+  // there is no chokepoint to pin anymore, so pin the absence: no offset field, no motion API,
+  // no trauma write may reappear in camera.js. The published shakeScale is likewise a reduction
+  // of a shake that does not exist; camera.js must not consume it.
   assert.doesNotMatch(cameraSrc, /vl\.drive\.shakeScale/,
     'CX-019 forbids camera shake; camera.js must not consume the shake-reduction field');
-  assert.match(cameraSrc, /c\.shakeOffset\.set\(0,\s*0,\s*0\)/,
-    'camera.js must zero the shake offset at the follow chokepoint (zero-shake law)');
-  assert.match(cameraSrc, /c\.trauma\s*=\s*0/,
-    'camera.js must zero trauma; no hit, impact or speed band may move the camera');
+  assert.doesNotMatch(cameraSrc, /shakeOffset|kickOffset|addTrauma|impactKick|killCam|killBeat|stepCameraKick|decayCameraTrauma/,
+    'R10: camera shake is gone — camera.js must not carry any shake offset field or motion API');
 });
 
 // ================================================================================================
@@ -148,7 +147,7 @@ check('shakeScale is NOT further reduced by motionReduce (reserved for a future 
   const reduced = velocityBandDrive(VL_TAPER_END * MAX_SPEED, MAX_SPEED, false, true);
   assert.equal(full.shakeScale, reduced.shakeScale,
     `shakeScale must be identical with/without motionReduce (got ${full.shakeScale} vs ${reduced.shakeScale}); ` +
-    'the camera lane composes its own MOTION_REDUCE_SHAKE_SCALE on top');
+    'R10: camera shake is gone — no camera consumer of shakeScale exists');
 });
 
 check('exceptional speed is published on the same owner-bound v1 record', () => {
@@ -382,7 +381,8 @@ check('camera lead is ZERO under motionReduce (the prompt requirement, end-to-en
 check('absent record (nothing published) leaves the focus dead-centre and the shake at zero', () => {
   // Fail-safe: if feel.js has not yet published (first frame, docked, or a future code path that
   // skips the publisher), the camera must fall back to lead 0 — ordinary chase behaviour, not a
-  // crash and not a stuck lead. CX-019 also makes the zero-shake law unconditional.
+  // crash and not a stuck lead. R10: camera shake is gone — no trauma surface remains to
+  // exercise, and camera trauma stays identically 0 through ordinary steering.
   const { state, player } = makeState(false, null);
   assert.equal(state.render, undefined, 'precondition: nothing published');
   const cam = createChaseCamera(state);
@@ -392,13 +392,7 @@ check('absent record (nothing published) leaves the focus dead-centre and the sh
   const offset = Math.abs(state.camera.focus.x - player.pos.x);
   assert.ok(offset < 1.0,
     `with no published record the focus offset ${offset.toFixed(3)} must be ~0 (no stuck lead)`);
-  // CX-019 hard law: trauma is recorded but never moves the camera.
-  state.camera.trauma = 1;
-  cam.follow(DT);
-  assert.equal(state.camera.shakeOffset.x, 0,
-    'CX-019: trauma must not shift the camera horizontally');
-  assert.equal(state.camera.shakeOffset.z, 0,
-    'CX-019: trauma must not shift the camera in depth');
+  assert.equal(state.camera.trauma, 0, 'R10: camera shake is gone — steering never raises camera trauma');
 });
 
 // ================================================================================================

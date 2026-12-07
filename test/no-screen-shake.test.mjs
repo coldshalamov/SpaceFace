@@ -84,6 +84,11 @@ test('CX-018 / CX-019: zero camera offset, zero shake, zero punch zoom, and zero
   const quiet = buildRig();
   const stormy = buildRig();
 
+  // R10: camera shake is gone — the controller carries no trauma/kick/kill-beat API at all.
+  assert.equal(typeof stormy.cam.addTrauma, 'undefined', 'R10: camera shake is gone — no addTrauma');
+  assert.equal(typeof stormy.cam.impactKick, 'undefined', 'R10: camera shake is gone — no impactKick');
+  assert.equal(typeof stormy.cam.killCam, 'undefined', 'R10: camera shake is gone — no killCam');
+
   // Settle both rigs identically first.
   for (let i = 0; i < 60; i++) {
     quiet.cam.follow(DT, 1);
@@ -111,9 +116,8 @@ test('CX-018 / CX-019: zero camera offset, zero shake, zero punch zoom, and zero
   stormy.bus.emit('moment:holyShit', { score: 20, presentationOwner: 'stuntGrammar', framingSafe: true });
   stormy.bus.emit('tether:broken', { reason: 'overload' });
   stormy.bus.emit('charge:detonated', { pos: { x: 10, z: -20 } });
-  stormy.cam.addTrauma(1.0, 'hullHit');
-  stormy.cam.impactKick(1, 0, 4.0, 'hullHit');
-  stormy.cam.killCam(500, { capital: true, cause: 'throwKillHeavy', direction: { x: 1, z: 0 } });
+  // R10: camera shake is gone — the direct trauma/kick/killCam calls this harness used to make
+  // have no API to call anymore; the bus events above are every shake source that exists.
   // CX-019: Swarm releases keep the frame still; the Adventure earned-release zoom is a separate
   // contract and is covered where it belongs. This test is the zero-offset proof, so run it in Swarm.
   quiet.state.run = { kind: 'survival', ruleset: 'swarm' };
@@ -132,8 +136,6 @@ test('CX-018 / CX-019: zero camera offset, zero shake, zero punch zoom, and zero
     stormy.cam.follow(DT, 1);
 
     assert.equal(stormy.state.camera.trauma, 0, `frame ${i}: trauma must stay 0`);
-    assert.equal(stormy.state.camera.shakeOffset.length(), 0, `frame ${i}: shakeOffset must stay 0`);
-    assert.equal(stormy.state.camera.kickOffset.length(), 0, `frame ${i}: kickOffset must stay 0`);
     assert.deepEqual(
       [stormy.cam.obj.position.x, stormy.cam.obj.position.y, stormy.cam.obj.position.z],
       [quiet.cam.obj.position.x, quiet.cam.obj.position.y, quiet.cam.obj.position.z],

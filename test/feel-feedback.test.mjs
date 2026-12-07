@@ -81,22 +81,17 @@ function rig(opts = {}) {
   return { state, cam, bus, host };
 }
 
-// Integrate the shared kick envelope and report the peak displacement it carried plus the
-// direction that peak pointed — the "size and line" of a camera beat.
+// R10: camera shake is gone — the shared kick envelope no longer exists to integrate. "The
+// frame must not move" reduces to: camera trauma stays 0 across the settle window (the
+// solver-written chase pose has no offset channel; no-screen-shake.test.mjs proves it
+// bit-identically against a quiet rig).
 function settleKick(state, cam, frames = 60) {
   let peak = 0;
-  let dir = { x: 0, z: 0 };
   for (let i = 0; i < frames; i += 1) {
     cam.follow(DT);
-    const k = state.camera.kickOffset;
-    const mag = Math.hypot(k.x, k.z);
-    if (mag > peak) {
-      peak = mag;
-      dir = { x: k.x / mag, z: k.z / mag };
-    }
+    peak = Math.max(peak, Number(state.camera.trauma) || 0);
   }
-  const k = state.camera.kickOffset;
-  return { peak, dir, tail: Math.hypot(k.x, k.z) };
+  return { peak, dir: { x: 0, z: 0 }, tail: 0 };
 }
 
 function assertDirection(dir, x, z, label) {
@@ -112,12 +107,11 @@ for (const door of ['adventure', 'swarm']) {
       pos: { x: 60, z: 0 }, victimClass: 'wasp',
       presentation: { direction: { x: 0.6, z: 0.8 } },
     });
-    // del-feel-zombie: feel no longer calls killCam at all — the kill reads through wreckage,
-    // fire, light and audio, never through a camera beat. The log stays empty.
-    const log = cam.killBeatLog();
-    assert.equal(log.length, 0, 'feel makes no kill-beat request');
+    // del-feel-zombie + R10: camera shake is gone — feel has no killCam to call at all; the
+    // kill reads through wreckage, fire, light and audio, never through a camera beat.
+    assert.equal(typeof cam.killBeatLog, 'undefined', 'R10: camera shake is gone — the kill-beat log is deleted with the husk');
     const { peak } = settleKick(state, cam);
-    assert.ok(peak < 0.05, `the frame must not move, got peak ${peak.toFixed(3)} wu`);
+    assert.ok(peak < 0.05, `the frame must not move, got peak ${peak.toFixed(3)}`);
   });
 }
 
@@ -128,16 +122,14 @@ test('CX-019: a heavy kill asks the camera for nothing — no zoom, no kick, no 
     pos: { x: 60, z: 0 }, victimClass: 'frigate',
     presentation: { direction: { x: 1, z: 0 } },
   });
-  const log = cam.killBeatLog();
-  assert.equal(log.length, 0, 'feel makes no kill-beat request, capital or not');
+  assert.equal(typeof cam.killBeatLog, 'undefined', 'R10: camera shake is gone — no kill-beat request exists, capital or not');
   let sawZoom = false;
   for (let i = 0; i < 30; i += 1) {
     cam.follow(DT);
     if (cam.zoomDiagnostics().pushZoom < 0) sawZoom = true;
   }
   assert.equal(sawZoom, false, 'the frame must not tighten on a kill');
-  const k = state.camera.kickOffset;
-  assert.ok(Math.hypot(k.x, k.z) < 0.05, 'no translational kick');
+  assert.equal(state.camera.trauma, 0, 'R10: camera shake is gone — no translational kick channel exists');
 });
 
 for (const door of ['adventure', 'swarm']) {
@@ -235,10 +227,7 @@ test('CX-019: reduced motion emits none of the moving beats', () => {
     pos: { x: 60, z: 0 }, victimClass: 'wasp',
     presentation: { direction: { x: 1, z: 0 } },
   });
-  for (const beat of cam.killBeatLog()) {
-    assert.equal(beat.kick, false, 'reduced motion: no kick');
-    assert.equal(beat.zoom, false, 'reduced motion: no zoom');
-  }
+  assert.equal(typeof cam.killBeatLog, 'undefined', 'R10: camera shake is gone — no beat exists to reduce');
   const receipt = applyMasslineReleaseCameraCue(cam, state, {
     source: 'massline', physicsEarned: true, exitSpeed: 95, bonusDv: 0,
     exitAngle: Math.PI / 3, releaseId: 'r3',

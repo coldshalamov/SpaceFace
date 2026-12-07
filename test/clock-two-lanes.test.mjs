@@ -82,7 +82,7 @@ test('Photo presentation pans through the real renderer prepareFrame while the w
   }
 });
 
-test('steered framing follows at wall speed in slow motion; impact trauma stays off', () => {
+test('steered framing follows at wall speed in slow motion; camera trauma stays zero (R10: camera shake is gone)', () => {
   const run = (worldScale) => {
     const state = chaseState();
     const camera = createChaseCamera(state, { innerWidth: 1600, innerHeight: 900 });
@@ -90,7 +90,6 @@ test('steered framing follows at wall speed in slow motion; impact trauma stays 
     camera.follow(WALL, 1, null, null, WALL); // bind the camera to the ship where it is
     const player = state.entities.get(1);
     player.pos.x = 60; player.prevPos.x = 60;
-    state.camera.trauma = 0.6;
     for (let i = 0; i < 20; i++) camera.follow(WALL * worldScale, 1, null, null, WALL);
     return { focus: state.camera.focus.x, trauma: state.camera.trauma };
   };
@@ -99,8 +98,8 @@ test('steered framing follows at wall speed in slow motion; impact trauma stays 
   assert.ok(full.focus > 5 && full.focus < 60, `the camera eases after the moved ship (${full.focus.toFixed(2)})`);
   assert.ok(Math.abs(pick.focus - full.focus) < 1e-6,
     `framing converges at the same wall speed at 0.15x (${pick.focus.toFixed(3)} vs ${full.focus.toFixed(3)})`);
-  assert.equal(full.trauma, 0, 'CX-019 hard law: full-speed impact trauma never becomes camera shake');
-  assert.equal(pick.trauma, 0, 'CX-019 hard law: slow-motion impact trauma never becomes camera shake');
+  assert.equal(full.trauma, 0, 'R10: camera shake is gone — full-speed steering never raises camera trauma');
+  assert.equal(pick.trauma, 0, 'R10: camera shake is gone — slow-motion steering never raises camera trauma');
 });
 
 test('a held world holds the steered camera too: one still picture', () => {
