@@ -9,7 +9,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { killReplay } from '../src/systems/killReplay.js';
 import { createTrailerStaging } from '../src/render/trailerStaging.js';
 import { insertDressingRow } from '../src/world/dressingTable.js';
-import { installFlightFootage } from '../src/ui/screens/flightFootage.js';
+import { installFlightFootage } from '../src/ui/screens/flightFootageCapture.js';
 import { TRAILER_MOMENTS, trailerMomentMatches } from '../src/data/trailerMoments.js';
 import { buildKillcamStage } from '../src/render/killcamStage.js';
 import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';

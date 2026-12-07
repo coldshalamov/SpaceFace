@@ -4,8 +4,8 @@
 // detector's `bolas` receipt marks a clip window, the clip list holds it, and replaying that window
 // from the recorded tape reproduces the live deterministic hashes tick-for-tick.
 //
-// Export writes a real GIF/MP4 when RGBA frames exist (or a software title card from the clip
-// window). A bare id with no frames and no window fails closed as `gpu-export-unavailable`.
+// The GIF/MP4 export path is deleted with the Clips screen; the director still marks and
+// replays clip windows.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -226,31 +226,13 @@ test('PQ-160.01 replayed clip window matches live to the hash (seed 16001)', asy
   assert.equal(again.replayFinalHash, window.replayFinalHash);
 });
 
-test('PQ-160.01 Clips is reachable from pause and export fails closed without GPU', async () => {
-  const pauseSrc = readFileSync(new URL('../src/ui/screens/pause.js', import.meta.url), 'utf8');
-  assert.match(pauseSrc, /export const pauseScreen/);
-  assert.match(pauseSrc, /openClips/, 'pause must open the clips surface');
-  assert.match(pauseSrc, /CLIPS_LABEL/, 'pause must expose a Clips action');
-
+test('PQ-160.01 boot binds the clip director install', () => {
+  // The Clips/Replay screens are deleted; the director below still marks and replays clip
+  // windows. Recording pixels is the presented-canvas recorder behind Settings > Capture >
+  // Record flight clips (main installs it only while that is on; the capture-off hook test
+  // pins the install path).
   const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(mainSrc, /installLiveClipDirector/, 'boot must bind the clip director to the live bus');
-
-  const clips = await import('../src/ui/screens/clips.js');
-  assert.equal(clips.clipsScreen.id, 'clips');
-  assert.equal(typeof clips.clipsScreen.mount, 'function');
-  assert.equal(typeof clips.openClips, 'function');
-  assert.equal(typeof clips.installLiveClipDirector, 'function');
-  assert.equal(clips.CLIPS_LABEL, 'Clips');
-
-  const summary = clips.clipListSummary(createClipDirector());
-  assert.equal(summary.available, false);
-  assert.equal(summary.count, 0);
-
-  const outcome = clips.exportClip({ id: 'clip_0001' });
-  assert.equal(outcome.ok, false);
-  assert.equal(outcome.status, 'not-done');
-  assert.equal(outcome.reason, 'gpu-export-unavailable');
-  assert.deepEqual(outcome.formats, ['gif', 'mp4']);
 });
 
 test('PQ-160.01 live kill receipts without a tick still mark a clip', () => {
@@ -264,72 +246,4 @@ test('PQ-160.01 live kill receipts without a tick still mark a clip', () => {
   assert.equal(director.latest().kind, 'kill');
 });
 
-function solidFrame(w, h, r, g, b) {
-  const px = new Uint8Array(w * h * 4);
-  for (let i = 0; i < w * h; i += 1) {
-    px[i * 4] = r;
-    px[i * 4 + 1] = g;
-    px[i * 4 + 2] = b;
-    px[i * 4 + 3] = 255;
-  }
-  return px;
-}
 
-test('PQ-160.01 export writes GIF and MP4 when frames exist (Electron save + browser download)', async () => {
-  const clips = await import('../src/ui/screens/clips.js');
-  const { encodeClipGif, encodeClipMp4 } = await import('../src/ui/screens/clipExport.js');
-  const w = 8;
-  const h = 8;
-  const frames = [solidFrame(w, h, 255, 32, 32), solidFrame(w, h, 32, 255, 64)];
-
-  const gifBytes = encodeClipGif(frames, { width: w, height: h, delayCs: 10 });
-  assert.ok(gifBytes && gifBytes.length > 32);
-  assert.equal(String.fromCharCode(gifBytes[0], gifBytes[1], gifBytes[2], gifBytes[3], gifBytes[4], gifBytes[5]), 'GIF89a');
-  assert.equal(gifBytes[gifBytes.length - 1], 0x3b);
-
-  const mp4Bytes = encodeClipMp4(frames, { width: w, height: h, fps: 10 });
-  assert.ok(mp4Bytes && mp4Bytes.length > 32);
-  assert.equal(String.fromCharCode(mp4Bytes[4], mp4Bytes[5], mp4Bytes[6], mp4Bytes[7]), 'ftyp');
-
-  const saved = [];
-  const electron = clips.exportClip({ id: 'clip_0001', label: 'Bolas' }, {
-    frames, width: w, height: h, format: 'gif', allowRaster: false,
-    host: {
-      kind: 'electron',
-      saveFile: (job) => {
-        saved.push(job);
-        return { ok: true, path: job.filename };
-      },
-    },
-  });
-  assert.equal(electron.ok, true, 'frames must encode a real GIF');
-  assert.equal(electron.format, 'gif');
-  assert.equal(electron.source, 'recorded');
-  assert.equal(electron.via, 'electron-save');
-  assert.equal(saved.length, 1);
-  assert.equal(saved[0].filename, 'spaceface-clip-clip_0001.gif');
-  assert.equal(String.fromCharCode(electron.bytes[0], electron.bytes[1], electron.bytes[2]), 'GIF');
-  assert.equal(electron.hostResult.ok, true);
-
-  const downloads = [];
-  const browser = clips.exportClip({ id: 'clip_0001', label: 'Bolas' }, {
-    frames, width: w, height: h, format: 'mp4', allowRaster: false,
-    host: {
-      kind: 'browser',
-      download: (job) => { downloads.push(job); },
-    },
-  });
-  assert.equal(browser.ok, true);
-  assert.equal(browser.format, 'mp4');
-  assert.equal(browser.via, 'browser-download');
-  assert.equal(downloads.length, 1);
-  assert.equal(downloads[0].filename, 'spaceface-clip-clip_0001.mp4');
-  assert.equal(String.fromCharCode(browser.bytes[4], browser.bytes[5], browser.bytes[6], browser.bytes[7]), 'ftyp');
-
-  const director = createClipDirector();
-  const bolas = bolasKillTricks();
-  const clip = director.observeTrick({ ...bolas[0], seed: SEED });
-  const card = clips.exportClip(clip, { host: { kind: 'headless' } });
-  assert.equal(card.ok, false, 'a logged window without pixels must never become title-card footage');
-  assert.equal(card.reason, 'gpu-export-unavailable');
-});

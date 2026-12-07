@@ -92,7 +92,7 @@ test('one predicate, src/input/textEntry.js: no private copies in src', () => {
     'src/data/inputCapturePredicates.js', 'src/core/inputCapture.js', 'src/ui/agentFeedback.js', 'src/systems/input.js',
     'src/systems/autoTargetAssist.js', 'src/ui/input.js', 'src/ui/bindings.js', 'src/ui/galaxyMap.js',
     'src/ui/orrery/helpRig.js', 'src/ui/orrery/yardCarousel.js', 'src/ui/screens/help.js', 'src/ui/screens/pause.js',
-    'src/ui/screens/crucible.js', 'src/ui/screens/replay.js', 'src/ui/station/screens/bar.js', 'src/ui/station/screens/ledger.js',
+    'src/ui/screens/crucible.js', 'src/ui/station/screens/bar.js', 'src/ui/station/screens/ledger.js',
     'src/ui/station/stationApp.js', 'src/ui/fieldBuild/fieldBuildMode.js',
   ];
   for (const f of files) {

@@ -40,7 +40,6 @@ const INLINE_CHROME_ALLOWLIST = new Map([
 // Files whose document.body append is not a visible panel (e.g. a download anchor),
 // or which render exclusively into host-provided frames. Reasons are mandatory.
 const NON_PANEL_BODY_APPEND_ALLOWLIST = new Map([
-  ['clipExport.js', 'appends only an inert download anchor, never a visible panel'],
   ['crucibleLabControls.js', 'mounts into the host-provided crucible root, which carries the frame'],
   ['crucibleLabTelemetry.js', 'mounts into the host-provided hostEl frame'],
   ['crucibleDraft.js', 'list content renders inside the crucible host frame'],

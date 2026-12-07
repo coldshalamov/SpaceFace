@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFootageRing, FLIGHT_FOOTAGE_LIMITS } from '../src/ui/screens/flightFootage.js';
-import { resolveClipFrames } from '../src/ui/screens/clipExport.js';
+import { createFootageRing, FLIGHT_FOOTAGE_LIMITS } from '../src/ui/screens/flightFootageCapture.js';
 import { killReplay, ADVENTURE_POSE_ACTORS } from '../src/systems/killReplay.js';
 import { fromAdventureTape } from '../src/presentation/momentMachine/ingest.js';
-import { replayFrameAt, replayTapeEvents } from '../src/ui/screens/replay.js';
 
 test('actual-pixel ring enforces duration, cadence count and byte limits', () => {
   const ring = createFootageRing({ seconds: 2, fps: 2, maxBytes: 100 });
@@ -16,17 +14,7 @@ test('actual-pixel ring enforces duration, cadence count and byte limits', () =>
   assert.equal(FLIGHT_FOOTAGE_LIMITS.seconds * FLIGHT_FOOTAGE_LIMITS.fps, 300);
 });
 
-test('a marked window cannot stand in for recorded flight pixels', () => {
-  assert.equal(resolveClipFrames({ startTick: 30, endTick: 90, label: 'Kill' }), null);
-});
-
-test('rated moments seek inside an absolute captured replay window', () => {
-  const marks = replayTapeEvents({ ticks: 120, absoluteBaseTick: 9000, events: [] },
-    { list: () => [{ kind: 'kill', momentTick: 9060, label: 'Kill' }] });
-  assert.deepEqual(marks, [{ tick: 60, type: 'kill', label: 'Kill' }]);
-});
-
-test('authoritative poses are bounded, copied, absolute and available to Moment/Replay', () => {
+test('authoritative poses are bounded, copied and absolute for Moment Machine intake', () => {
   const handlers = new Map();
   const bus = { on(event, fn) { handlers.set(event, fn); return () => handlers.delete(event); } };
   const entities = new Map(Array.from({ length: 50 }, (_, id) => [id, { id, alive: true, type: 'ship',
@@ -46,7 +34,9 @@ test('authoritative poses are bounded, copied, absolute and available to Moment/
   const stream = fromAdventureTape(recording);
   assert.equal(stream.positionSource, 'tape-samples'); assert.ok(stream.samples.length <= 3600);
   assert.equal(stream.events[0].tick, state.tick);
-  assert.ok(replayFrameAt(recording, 20).poses.length);
+  const atTwentySeconds = (recording.absoluteBaseTick ?? recording.base ?? 0) + 20 * 60;
+  const frameAt20 = recording.poseFrames.find((frame) => frame.tick >= atTwentySeconds);
+  assert.ok(frameAt20 && frameAt20.poses.length, 'the tape covers the twentieth second');
   handlers.get('game:new')();
   assert.equal(recording.poseFrames.length, 0); assert.equal(state.replay.latestPoseSample, undefined);
   killReplay.destroy(); assert.equal(handlers.size, 0);

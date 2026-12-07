@@ -20,8 +20,7 @@ const ALLOW = new Map([
   ['src/save/slotStill.js', 'slot stills: one 160×90 JPEG per Save click, drawn and encoded in the click task'],
   // Voyage log: encodes only when the player attaches a picture to an entry.
   ['src/ui/logbookMedia.js', 'logbook media: encodes when the player attaches a picture to a log entry'],
-  ['src/ui/screens/flightFootage.js', 'clip frames: getImageData reads 2D canvases the clip viewer drew, on an explicit export'],
-  ['src/ui/screens/footageVideoCodec.js', 'the footage WebCodecs codec: encode/decode in its own worker path with a blob fallback'],
+  ['src/ui/screens/footageVideoCodec.js', 'the footage WebCodecs codec: decode in its own worker path (presented picture, WebCodecs only, no JPEG worker)'],
   // Dev tools (the Dev launcher / lab pages), never the play path.
   ['src/ui/agentFeedback.js', 'dev feedback pill (the Mark tool): captures only on a click in the Dev launcher'],
   ['src/render/shipShot.js', 'dev ship-shot route (/?dev=shipshot): explicit capture query, never the play path'],

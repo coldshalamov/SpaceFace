@@ -216,8 +216,6 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'automation', screen: 'automation', backdrop: 'shell', outposts: 'stocked' },
   { id: 'automation-outposts', screen: 'automation', backdrop: 'shell', outposts: 'stocked', focus: 'outposts' },
 
-  { id: 'replay', screen: 'replay', backdrop: 'title' },
-  { id: 'clips', screen: 'clips', backdrop: 'title' },
   { id: 'sandbox', screen: 'sandbox', backdrop: 'title' },
 ]);
 

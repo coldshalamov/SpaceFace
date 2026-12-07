@@ -2,14 +2,12 @@ import { stageLoadSession } from '../src/render/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {
-  createFootageViewer,
-  installFlightFootage,
-} from '../src/ui/screens/flightFootage.js';
+import { installFlightFootage } from '../src/ui/screens/flightFootageCapture.js';
 import { decodeFootageFrameToBlob } from '../src/ui/screens/footageVideoCodec.js';
 
-// The recorder captures through WebCodecs only: ring entries carry encoded chunks and the viewer
-// decodes them on demand. This controllable fake stands in for VideoDecoder.
+// The recorder captures through WebCodecs only: ring entries carry encoded chunks and the
+// decoder materializes them on demand. The Clips viewer that consumed them is deleted with the
+// Clips screen; this test keeps the decode half. This controllable fake stands in for VideoDecoder.
 //   fake.failNext   - number of upcoming decodes that report an error through the decoder callback
 //   fake.delay      - when true, flush() waits until fake.release() is called (one release per decode)
 function installFakeDecoder() {
@@ -100,131 +98,6 @@ function setupRecorder() {
     },
   };
 }
-
-test('viewer shares one in-flight materialization for requests landing on the same frame', async () => {
-  const recorder = setupRecorder();
-  const fake = installFakeDecoder();
-  fake.delay = true;
-  let bitmapCalls = 0;
-  let draws = 0;
-  let closes = 0;
-  const bitmap = { close() { closes += 1; } };
-  Object.defineProperty(globalThis, 'createImageBitmap', {
-    configurable: true,
-    writable: true,
-    value: async () => { bitmapCalls += 1; return bitmap; },
-  });
-  const canvas = { width: 0, height: 0, getContext: () => ({ drawImage() { draws += 1; } }) };
-  recorder.footage.ring.push(encodedFrame(12));
-  const viewer = createFootageViewer(canvas);
-  try {
-    const results = Promise.all([viewer.show(12), viewer.show(13), viewer.show(15)]);
-    await flush();
-    assert.equal(fake.constructed, 1, 'one decoder serves all three requests');
-    assert.equal(fake.gates.length, 1);
-    assert.equal(draws, 0);
-    fake.release(0);
-    assert.deepEqual(await results, [true, true, true]);
-    assert.equal(fake.constructed, 1);
-    assert.equal(bitmapCalls, 1);
-    assert.equal(draws, 1);
-    assert.equal(closes, 1);
-  } finally {
-    viewer.dispose();
-    recorder.restore();
-  }
-});
-
-test('viewer retries the same tick after a shared materialization fails', async () => {
-  const recorder = setupRecorder();
-  const fake = installFakeDecoder();
-  fake.failNext = 1;
-  let draws = 0;
-  Object.defineProperty(globalThis, 'createImageBitmap', {
-    configurable: true,
-    writable: true,
-    value: async () => ({ close() {} }),
-  });
-  const canvas = { width: 0, height: 0, getContext: () => ({ drawImage() { draws += 1; } }) };
-  recorder.footage.ring.push(encodedFrame(12));
-  const viewer = createFootageViewer(canvas);
-  try {
-    await Promise.all([assert.rejects(viewer.show(12), /decode failed/), assert.rejects(viewer.show(12), /decode failed/)]);
-    assert.equal(fake.constructed, 1, 'the failed decode was shared by both requests');
-    assert.equal(await viewer.show(12), true);
-    assert.equal(fake.constructed, 2);
-    assert.equal(draws, 1);
-  } finally {
-    viewer.dispose();
-    recorder.restore();
-  }
-});
-
-test('viewer drops a delayed decode when a cleared ring receives a new frame at the same tick', async () => {
-  const recorder = setupRecorder();
-  const fake = installFakeDecoder();
-  fake.delay = true;
-  let draws = 0;
-  let closes = 0;
-  Object.defineProperty(globalThis, 'createImageBitmap', {
-    configurable: true,
-    writable: true,
-    value: async () => ({ close() { closes += 1; } }),
-  });
-  const canvas = { width: 0, height: 0, getContext: () => ({ drawImage() { draws += 1; } }) };
-  recorder.footage.ring.push(encodedFrame(12, 1));
-  const viewer = createFootageViewer(canvas);
-  try {
-    const pending = viewer.show(12);
-    await flush();
-    assert.equal(fake.gates.length, 1, 'the viewer reached decoding');
-    recorder.footage.clear();
-    recorder.footage.ring.push(encodedFrame(12, 2));
-    const replacement = viewer.show(12);
-    await flush();
-    assert.equal(fake.gates.length, 2, 'the replacement is a distinct frame');
-    fake.release(0);
-    assert.equal(await pending, false);
-    assert.equal(draws, 0);
-    assert.equal(closes, 1);
-    fake.release(1);
-    assert.equal(await replacement, true);
-    assert.equal(draws, 1);
-    assert.equal(closes, 2);
-  } finally {
-    viewer.dispose();
-    recorder.restore();
-  }
-});
-
-test('a later request for the visible frame cancels an older delayed frame', async () => {
-  const recorder = setupRecorder();
-  const fake = installFakeDecoder();
-  let draws = 0;
-  Object.defineProperty(globalThis, 'createImageBitmap', {
-    configurable: true,
-    writable: true,
-    value: async () => ({ close() {} }),
-  });
-  const canvas = { width: 0, height: 0, getContext: () => ({ drawImage() { draws += 1; } }) };
-  recorder.footage.ring.push(encodedFrame(12, 1));
-  recorder.footage.ring.push(encodedFrame(18, 2));
-  const viewer = createFootageViewer(canvas);
-  try {
-    assert.equal(await viewer.show(12), true);
-    fake.delay = true;
-    const pendingB = viewer.show(18);
-    await flush();
-    assert.equal(fake.gates.length, 1, 'the second frame is awaiting decode');
-    assert.equal(await viewer.show(12), true, 'the visible frame remains a fast no-op');
-    fake.release(0);
-    assert.equal(await pendingB, false);
-    assert.equal(draws, 1, 'the stale delayed frame did not repaint the viewer');
-  } finally {
-    viewer.dispose();
-    recorder.restore();
-  }
-});
 
 test('frame materialization honors an already-aborted decode signal', async () => {
   const controller = new AbortController();

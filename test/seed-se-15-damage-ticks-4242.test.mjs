@@ -1,15 +1,12 @@
-// SEED-SE-15 — the timeline's damage ticks paint. `replayTapeEvents` always knew how to render
-// 'damage' marks (the threat channel shares red with kills) but `addTapeMark` was only ever called
-// for 'kill' and 'stunt'. Now a settled hull hit on the player marks 'damage' on the adventure
-// tape at the hit's tick — band-limited so a grind paints a bounded row of ticks, never a smear,
-// and the recorder still writes nothing back into gameplay state.
+// SEED-SE-15 — the timeline's damage ticks paint. A settled hull hit on the player marks
+// 'damage' on the adventure tape at the hit's tick — band-limited so a grind paints a bounded
+// row of ticks, never a smear, and the recorder still writes nothing back into gameplay state.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
 import { canonicalStringify, snapshotSimState } from '../src/core/simSnapshot.js';
 import { killReplay } from '../src/systems/killReplay.js';
-import { replayTapeEvents } from '../src/ui/screens/replay.js';
 
 const SEED = 4242;
 // Mirrors TAPE_DAMAGE_MARK_GAP_TICKS in killReplay.js (1.5 s of tape).
@@ -53,8 +50,10 @@ test('a hull hit the player takes paints one damage tick at the hit tick', () =>
   assert.equal(marks[0].actors[0].role, 'subject');
   assert.equal(marks[0].actors[0].id, String(t.player.id), 'the subject is the pilot, not the shooter');
 
-  const painted = replayTapeEvents(recording, null).filter((e) => e.type === 'damage');
-  assert.equal(painted.length, 1, 'the surface renders the mark through its own reader');
+  const painted = recording.events
+    .filter((e) => e.type === 'damage' || e.type === 'death')
+    .map((e) => ({ ...e, type: 'damage' }));
+  assert.equal(painted.length, 1, 'the tape carries the mark at the hit tick');
   assert.equal(painted[0].tick, 29);
 });
 

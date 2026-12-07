@@ -134,7 +134,6 @@ jobs:
                 'asteroid-works drill-claimed drill-build')
           route('src/ui/orrery/saveLayouts.js src/ui/orrery/save-loadLayouts.js src/ui/screens/saveLoad.js',
                 'save-load save-load-empty save-load-live')
-          route('src/ui/screens/clips.js', 'clips')
           route('src/ui/orrery/creditsLayouts.js src/ui/screens/credits.js', 'credits')
           route('src/ui/orrery/statisticsLayouts.js src/ui/screens/statistics.js', 'statistics')
           route('src/ui/orrery/mission-logLayouts.js src/ui/screens/missionLog.js',

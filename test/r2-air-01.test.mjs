@@ -19,7 +19,6 @@ import {
 import { crucibleSetupFor } from '../src/ui/crucibleLaunch.js';
 import { applyRunShareCode, requestSharedCrucibleRun, runShareCodeForRun } from '../src/ui/screens/shareCode.js';
 import { noteKillReplaySample, resetKillReplay } from '../src/systems/killReplay.js';
-import { replaySummary, replayTapeEvents, resolveReplayRecording } from '../src/ui/screens/replay.js';
 
 const SEED = 4242;
 
@@ -280,16 +279,8 @@ test('AIR-01: the black box tape rides the code into the ghost and back onto the
     assert.equal(entity.data.scanned, true);
     const deck = g.state.replay && g.state.replay.blackBoxTape;
     assert.ok(deck, 'the pulse hands the tape to the replay deck');
-    assert.equal(resolveReplayRecording({ state: g.state }), deck,
-      'the Replay surface resolves the deck tape');
-    const summary = replaySummary(deck);
-    assert.equal(summary.available, true);
-    assert.equal(summary.label, 'Black box tape');
-    assert.equal(Math.round(summary.seconds), Math.round(tape.durationS));
-    const events = replayTapeEvents(deck);
-    assert.equal(events.length, 1);
-    assert.equal(events[0].type, 'kill');
-    assert.equal(events[0].tick, deck.ticks - 1, 'the death mark sits at the end of the tape');
+    assert.equal(deck.ticks, tape.samples.length, 'the deck carries the thinned tape');
+    assert.equal(deck.events.length, 1, 'the death mark rides the deck tape');
 
     g.bus.emit('scan:pulse', { pos: { x: entity.pos.x, z: entity.pos.z } });
     assert.equal(g.state.replay.blackBoxTape, deck, 'a second pulse does not reload the deck');
