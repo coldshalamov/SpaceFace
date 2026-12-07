@@ -60,8 +60,8 @@ function advance(state, writer, ticks = 1, move = 1) {
 
 const rowField = (slot, row, field) => slot.rows[row * RENDER_ROW_STRIDE + field];
 
-test('lean transport is off by default and the active table is a plain slot', () => {
-  assert.equal(TRANSPORT_LEAN_DEFAULT, false);
+test('lean transport is the default wire and the active table is a plain slot', () => {
+  assert.equal(TRANSPORT_LEAN_DEFAULT, true);
   assert.equal(getActiveRenderTable(), null);
   const t = createRenderTable({ capacity: 8, shared: false });
   setActiveRenderTable(t);
