@@ -1,0 +1,126 @@
+// Headless runs start no game and no browser: behaviour-lock replays, the sim check, and node --test
+// (bare or through the own-tree runner). They do not take the one-game lock. They share a small number
+// of slots instead.
+// Lead 2026-12-07: a dozen builders' replay checks queued single file behind game boots and behind each
+// other. One builder waited 3.6 h to check one change. A replay needs CPU, not an empty machine.
+//
+// A slot is a file claimed with an exclusive create. The holder rewrites it every 30 s. A slot whose
+// holder is dead, or whose heartbeat is older than 3 min, is free. Heartbeat staleness covers Windows
+// pid reuse, where a dead holder's pid can belong to a new, unrelated process.
+import { mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+export const HEADLESS_SLOTS = 2;
+const HEARTBEAT_MS = 30_000;
+const STALE_MS = 3 * 60_000;
+
+const script = (value) => String(value || '').replaceAll('\\', '/').replace(/^\.\//, '');
+const isNode = (value) => /(^|[\\/])node(\.exe)?$/i.test(String(value || ''));
+const isNpm = (value) => /^npm(\.cmd)?$/i.test(String(value || ''));
+
+export function isHeadlessCommand(cmd) {
+  const a = Array.isArray(cmd) ? cmd.map(String) : [];
+  if (!a.length) return false;
+  if (isNode(a[0])) {
+    const entry = script(a[1]);
+    if (entry === 'scripts/test-kit/own-tree.mjs') {
+      const split = a.indexOf('--', 2);
+      return split > 0 && isHeadlessCommand(a.slice(split + 1));
+    }
+    if (entry === 'scripts/engine/behaviour-lock.mjs' || entry === 'scripts/sf-sim.mjs') return true;
+    // node [flags] --test [files]: the test runner. A flag after a script path belongs to that script.
+    for (let i = 1; i < a.length; i++) {
+      if (a[i] === '--test') return true;
+      if (!a[i].startsWith('-')) return false;
+      if (/^(--import|--require|-r|--loader|--experimental-loader|--conditions|-C|--input-type)$/.test(a[i])) i++;
+    }
+    return false;
+  }
+  if (isNpm(a[0])) {
+    const run = a.indexOf('run');
+    const name = run >= 0 ? a.slice(run + 1).find((x) => !x.startsWith('-')) : null;
+    return name === 'check:sim';
+  }
+  return false;
+}
+
+function readSlot(path) {
+  try { return { holder: JSON.parse(readFileSync(path, 'utf8')), mtime: statSync(path).mtimeMs }; } catch (error) {
+    if (error?.code === 'ENOENT') return undefined;
+    try { return { holder: null, mtime: statSync(path).mtimeMs }; } catch { return undefined; }
+  }
+}
+
+function alive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (error) { return error?.code === 'EPERM'; }
+}
+
+function isStale(slot, now) {
+  if (!slot) return false;
+  if (now - slot.mtime > STALE_MS) return true;
+  // A half-written claim has no holder yet; only age can free it.
+  return !!slot.holder && !alive(slot.holder.pid);
+}
+
+function claim(path, label) {
+  try {
+    writeFileSync(path, JSON.stringify({ pid: process.pid, at: Date.now(), label }), { flag: 'wx' });
+    return true;
+  } catch { return false; }
+}
+
+export function headlessSlotHolders(dir, slots = HEADLESS_SLOTS) {
+  const out = [];
+  for (let k = 0; k < slots; k++) {
+    const slot = readSlot(join(dir, `slot-${k}.json`));
+    if (slot?.holder && !isStale(slot, Date.now())) out.push(`pid ${slot.holder.pid}: ${slot.holder.label}`);
+  }
+  return out;
+}
+
+// Resolves to { path, release } once a slot is held, or null after waitMaxMs.
+export async function takeHeadlessSlot(dir, label, {
+  slots = HEADLESS_SLOTS, waitMaxMs = 240 * 60_000, note = (m) => console.error(m), pollMs = 2_000,
+} = {}) {
+  mkdirSync(dir, { recursive: true });
+  const t0 = Date.now();
+  let lastNote = 0;
+  for (;;) {
+    for (let k = 0; k < slots; k++) {
+      const path = join(dir, `slot-${k}.json`);
+      const before = readSlot(path);
+      if (isStale(before, Date.now())) {
+        // Re-read so a claim made since the first read is never removed.
+        const again = readSlot(path);
+        if (again && again.mtime === before.mtime) { try { unlinkSync(path); } catch { /* raced */ } }
+      }
+      if (claim(path, label)) return hold(path, label);
+    }
+    if (Date.now() - t0 > waitMaxMs) return null;
+    if (Date.now() - lastNote > 60_000) {
+      lastNote = Date.now();
+      note(`[game-lock] the ${slots} headless slots are busy (${headlessSlotHolders(dir, slots).join('; ')}); waiting...`);
+    }
+    await new Promise((r) => setTimeout(r, pollMs + Math.floor(Math.random() * 500)));
+  }
+}
+
+function hold(path, label) {
+  const at = Date.now();
+  const beat = setInterval(() => {
+    try { writeFileSync(path, JSON.stringify({ pid: process.pid, at, beat: Date.now(), label })); } catch { /* next beat */ }
+  }, HEARTBEAT_MS);
+  beat.unref?.();
+  let released = false;
+  return {
+    path,
+    release() {
+      if (released) return;
+      released = true;
+      clearInterval(beat);
+      const slot = readSlot(path);
+      if (slot?.holder?.pid === process.pid) { try { unlinkSync(path); } catch { /* already gone */ } }
+    },
+  };
+}

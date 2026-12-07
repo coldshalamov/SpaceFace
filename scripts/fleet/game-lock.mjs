@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { GAME_LOCK_DIR as DIR, GAME_LOCK_PATH as LOCK, GAME_LOCK_OWNER_ENV as OWNER_ENV,
   inheritedOwnerHoldsLock, readClaim, readLock, samePath, stale } from '../lib/gameLockOwnership.mjs';
+import { isHeadlessCommand, takeHeadlessSlot } from '../lib/headlessSlots.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const QUEUE = join(DIR, 'game-queue');
@@ -269,6 +270,9 @@ const label = cmd.join(' ').slice(0, 120);
 // 2026-12-01 lead: every ui-bench run passes straight through. The bench is DOM over a still image, never a game
 // boot, and lanes that wrapped `ui-bench --list` or one shot waited 27 min in the queue behind real captures.
 const serverOnlyBench = cmd[0] === 'node' && cmd[1] === 'scripts/ui-bench.mjs';
+// 2026-12-07 lead: replays, the sim check and node --test start no game and no browser. They take one of two
+// headless slots instead of queueing single file behind boots (scripts/lib/headlessSlots.mjs).
+const headless = !serverOnlyBench && isHeadlessCommand(cmd);
 // Windows always bounds the command tree. A caller can request a tighter limit.
 const requestedCommitLimit = process.env.SF_LOCK_MAX_COMMIT_MIB;
 const commitLimitMiB = requestedCommitLimit === undefined ? 0 : Number(requestedCommitLimit);
@@ -277,12 +281,21 @@ if (requestedCommitLimit !== undefined &&
   console.error('[game-lock] SF_LOCK_MAX_COMMIT_MIB must be a positive integer in MiB.');
   process.exit(2);
 }
-if (commitLimitMiB > 0 && (!windows || serverOnlyBench)) {
+if (commitLimitMiB > 0 && (!windows || serverOnlyBench || headless)) {
   console.error('[game-lock] SF_LOCK_MAX_COMMIT_MIB requires a Windows job.');
   process.exit(2);
 }
 const t0 = Date.now();
-if (!serverOnlyBench) {
+let headlessSlot = null;
+if (headless) {
+  headlessSlot = await takeHeadlessSlot(join(DIR, 'headless-slots'), label, { waitMaxMs: WAIT_MAX_MIN * 60_000 });
+  if (!headlessSlot) {
+    console.error(`[game-lock] waited ${WAIT_MAX_MIN} min for a headless slot. Giving up.`);
+    process.exit(3);
+  }
+  process.on('exit', () => headlessSlot.release());
+  await yieldToPlayer();
+} else if (!serverOnlyBench) {
   if (inheritedOwnerHoldsLock()) {
     console.error('[game-lock] nested game-lock request would wait for its own parent; run the inner command directly under the existing lock.');
     process.exit(4);
@@ -314,7 +327,7 @@ let executionCmd = cmd;
 let stopPath;
 let jobPath;
 let held;
-if (!serverOnlyBench) {
+if (!serverOnlyBench && !headless) {
   held = readLock();
   if (!held || held.pid !== process.pid) {
     console.error('[game-lock] ownership changed before the command could start.');
@@ -380,6 +393,8 @@ child.once('close', async (code) => {
   let scratchCleaned = true;
   if (jobNeedsRecovery) {
     console.error('[game-lock] the Windows job ended without confirming cleanup; checking the job before another launch');
+  } else if (headlessSlot) {
+    headlessSlot.release();
   } else if (!serverOnlyBench) {
     try {
       retainScratchClaim(held);

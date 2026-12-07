@@ -1,0 +1,65 @@
+// Headless runs (replays, the sim check, node --test) share two slots instead of the one-game lock
+// (lead 2026-12-07: one builder waited 3.6 h in the game queue to check one change).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { isHeadlessCommand, takeHeadlessSlot } from '../scripts/lib/headlessSlots.mjs';
+
+test('replays, the sim check and the test runner are headless; boots, browsers and plain scripts are not', () => {
+  const yes = [
+    ['node', 'scripts/engine/behaviour-lock.mjs', 'check', '--jobs=2'],
+    ['node', 'scripts/engine/behaviour-lock.mjs', 'record', '--jobs=2', '--dir=.devshots/lock/x'],
+    ['node', '--test', 'test/a.test.mjs'],
+    ['node', '--import', './scripts/test-kit/register.mjs', '--test', 'test/a.test.mjs'],
+    ['npm', 'run', '-s', 'check:sim'],
+    ['npm', 'run', 'check:sim'],
+    ['node', 'scripts/test-kit/own-tree.mjs', '--own=src/a.js', '--', 'node', 'scripts/engine/behaviour-lock.mjs', 'check'],
+    ['node', 'scripts/test-kit/own-tree.mjs', '--own=', '--', 'node', '--import', './scripts/test-kit/register.mjs', '--test', 't.mjs'],
+    ['node', 'scripts\\engine\\behaviour-lock.mjs', 'check'],
+  ];
+  const no = [
+    ['node', 'scripts/check-game-playable.mjs'],
+    ['npm', 'run', 'check:playable'],
+    ['npm', 'run', 'gate:show'],
+    ['node', 'scripts/ui-contrast.mjs', '--shot=pause'],
+    ['node', 'scripts/capture-opening.mjs', '--test'],
+    ['node', '--import', './x.mjs', 'scripts/probe.mjs', '--test'],
+    ['node', 'scripts/test-kit/own-tree.mjs', '--own=src/a.js', '--', 'node', 'scripts/check-game-playable.mjs'],
+    [],
+  ];
+  for (const cmd of yes) assert.equal(isHeadlessCommand(cmd), true, `headless: ${cmd.join(' ')}`);
+  for (const cmd of no) assert.equal(isHeadlessCommand(cmd), false, `needs the game lock: ${cmd.join(' ')}`);
+});
+
+test('two runs hold the two slots; a third waits until one is released', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'headless-slots-'));
+  try {
+    const a = await takeHeadlessSlot(dir, 'a', { pollMs: 20 });
+    const b = await takeHeadlessSlot(dir, 'b', { pollMs: 20 });
+    assert.ok(a && b && a.path !== b.path, 'the first two runs get different slots');
+    const timedOut = await takeHeadlessSlot(dir, 'c', { pollMs: 20, waitMaxMs: 150, note: () => {} });
+    assert.equal(timedOut, null, 'a third run cannot take a held slot');
+    const waiting = takeHeadlessSlot(dir, 'd', { pollMs: 20, note: () => {} });
+    a.release();
+    const d = await waiting;
+    assert.equal(d.path, a.path, 'the released slot goes to the waiter');
+    b.release(); d.release();
+    assert.deepEqual(readdirSync(dir), [], 'released slots leave no files behind');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a slot whose holder died or stopped beating is free', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'headless-slots-'));
+  try {
+    writeFileSync(join(dir, 'slot-0.json'), JSON.stringify({ pid: 2 ** 31 - 2, at: Date.now(), label: 'dead' }));
+    writeFileSync(join(dir, 'slot-1.json'), JSON.stringify({ pid: process.pid, at: Date.now(), label: 'hung' }));
+    const old = (Date.now() - 10 * 60_000) / 1000;
+    utimesSync(join(dir, 'slot-1.json'), old, old);
+    const x = await takeHeadlessSlot(dir, 'x', { pollMs: 20, waitMaxMs: 500, note: () => {} });
+    const y = await takeHeadlessSlot(dir, 'y', { pollMs: 20, waitMaxMs: 500, note: () => {} });
+    assert.ok(x && y, 'both the dead holder and the silent holder lose their slots');
+    x.release(); y.release();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

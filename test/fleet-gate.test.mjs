@@ -34,6 +34,7 @@ function copyGameLock(root) {
   }
   copyFileSync(new URL('../scripts/lib/playerPresence.cjs', import.meta.url), join(lib, 'playerPresence.cjs'));
   copyFileSync(new URL('../scripts/lib/gameLockOwnership.mjs', import.meta.url), join(lib, 'gameLockOwnership.mjs'));
+  copyFileSync(new URL('../scripts/lib/headlessSlots.mjs', import.meta.url), join(lib, 'headlessSlots.mjs'));
   return { scripts, entry };
 }
 
