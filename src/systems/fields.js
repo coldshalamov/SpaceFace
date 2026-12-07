@@ -1522,7 +1522,7 @@ export const fields = {
     // OVH-01c2 conjurer_quick_cast: …and the pilot record's own (×0.75 with the node).
     const deployCooldownS = (swarmPhases ? oneFeelCooldownS(kind) : def.cooldownS)
       * swarmFieldCooldownScale(state)
-      * pilotPowerCooldownScale(state);
+      * pilotPowerCooldownScale(state, kind === 'well' ? 'pull' : 'shove');
     const cd = rt.cooldowns[kind] || 0;
     if (!free && now < cd) {
       rt.lastDenial = { kind, reason: 'cooldown', at: now, readyAt: cd };

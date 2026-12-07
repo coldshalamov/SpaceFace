@@ -1472,7 +1472,7 @@ export const impulseCharges = {
       return;
     }
 
-    rt.throwCdT = def.armTimeS * swarmFieldCooldownScale(state) * pilotPowerCooldownScale(state);
+    rt.throwCdT = def.armTimeS * swarmFieldCooldownScale(state) * pilotPowerCooldownScale(state, 'charge');
     this.bus.emit('charge:thrown', { chargeId: charge.id, ownerId: player.id, pos: { x: charge.pos.x, z: charge.pos.z } });
     // AE-124: the lure is registered at the throw point — where the charge leaves the hull.
     if (heatLureFitted(state)) {

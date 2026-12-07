@@ -438,7 +438,7 @@ export const massSeed = {
       pos: { x: target.pos.x, z: target.pos.z },
     };
     stakes.list.push(rec);
-    ps.cooldownUntil = now + MASS_SEED_DEF.stake.cooldownS * pilotPowerCooldownScale(state);
+    ps.cooldownUntil = now + MASS_SEED_DEF.stake.cooldownS * pilotPowerCooldownScale(state, 'pin');
     this.bus.emit('massSeed:stakeCast', {
       targetId: target.id, ownerId: player.id,
       from: { x: player.pos.x, z: player.pos.z }, to: { x: target.pos.x, z: target.pos.z },
@@ -798,7 +798,7 @@ export const massSeed = {
     if (reason !== MASS_SEED_CUT_REASONS.replaced) {
       // OVH-01c2 conjurer_quick_cast — the pin's recovery reads the pilot record (×0.75).
       ensurePlayerSeed(state).cooldownUntil = nowOf(state)
-        + MASS_SEED_DEF.cooldownS * pilotPowerCooldownScale(state);
+        + MASS_SEED_DEF.cooldownS * pilotPowerCooldownScale(state, 'pin');
     }
     this.bus.emit('massSeed:collapsed', { seedId: ms.seedId, reason });
     this._flushDying(state, ms);
@@ -830,7 +830,7 @@ export const massSeed = {
     this.bus.emit('massSeed:destroyed', { seedId: ms.seedId, reason });
     this.bus.emit('massSeed:collapsing', { seedId: ms.seedId, reason });
     ensurePlayerSeed(state).cooldownUntil = nowOf(state)
-      + MASS_SEED_DEF.cooldownS * pilotPowerCooldownScale(state);
+      + MASS_SEED_DEF.cooldownS * pilotPowerCooldownScale(state, 'pin');
     this.bus.emit('massSeed:collapsed', { seedId: ms.seedId, reason });
     this.bus.emit('audio:cue', { id: 'sfx_explosion_small', gain: 0.45 });
     this._flushDying(state, ms);

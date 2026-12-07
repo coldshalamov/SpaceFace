@@ -1203,7 +1203,7 @@ export const bombs = {
     // same stamps, player drops only.
     const radiusScale = isPlayer ? swarmFieldRadiusScale(state) * pilotPowerReachScale(state) : 1;
     const cooldownScale = isPlayer
-      ? swarmFieldCooldownScale(state) * pilotPowerCooldownScale(state) : 1;
+      ? swarmFieldCooldownScale(state) * pilotPowerCooldownScale(state, 'bomb') : 1;
     const { pos, vx, vz, heading } = bombDropPlan(owner);
     const bomb = this.helpers.spawnEntity({
       type: BOMB_TYPE, pos, vel: { x: vx, z: vz }, rot: heading,
