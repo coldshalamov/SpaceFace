@@ -219,7 +219,11 @@ whole-body routing; inspect the exact `defId` in both maps before assuming which
 
 ### Release build folders
 
-`assets/ships/release.__lock/`, `release.__building/` and `release.__previous/` are scratch folders the release asset build (`scripts/build-sg04-release-assets.mjs`) creates while it runs and removes after. They are not ownership signals and nobody waits on them; never edit them by hand, and if a stale one is left behind after the build exited, delete it.
+The release asset build (`scripts/build-sg04-release-assets.mjs`) uses three folders beside `assets/ships/release/`; never edit them by hand.
+
+- `release.__lock/` is the build's mutex. `owner.json` inside it records the running build's pid. A second build refuses to start while that pid is alive, and clears the lock itself once the pid has exited. A `release.__lock/` with no readable `owner.json` blocks every build until it is removed; remove it only when no release build process is running.
+- `release.__building/` is the staged release tree. A normal build clears it and rebuilds; `--resume-valid` and `scripts/patch-single-release-place.mjs` read what is already staged there.
+- `release.__previous/` holds the old live tree for the moment of the swap (`release/` → `release.__previous/`, `release.__building/` → `release/`) and is deleted after. If `release/` is missing and `release.__previous/` exists, a swap failed: rename `release.__previous/` back to `release/` instead of deleting it.
 
 ---
 
@@ -301,7 +305,7 @@ first-fire rules, route them through `engagementAuthority.js`; squad voting rema
 **Do this instead:**
 1. **Measure before/after** (`npm run check:perf`, `npm run check:flight:clean`). Keep screenshots for render changes.
 2. **Prefer structural fixes:** batching, instancing, cache reuse, allocation reduction, frame pacing, avoiding duplicate system work.
-3. **Don't roll assets back** to "fix" a graphics conflict during active graphics work — report and leave the graphics lane untouched.
+3. **Don't roll assets back** as a perf fix — an older or cheaper asset is a visible quality loss; fix the cost structurally instead.
 
 **Specific traps:**
 - Removing or banning a visual technique without first attributing its current compositor/GPU cost.
