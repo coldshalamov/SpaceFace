@@ -7,6 +7,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createTitleDwellRunner } from '../src/core/titleDwellRunner.js';
+import { compileScenePipelinesForRenderTarget } from '../src/render/bloom.js';
 import { registerTitleWarmLanes } from '../src/render/titlePipelineWarm.js';
 import * as precompile from '../src/render/precompile.js';
 import * as compileModule from '../src/render/compilePipelinesSafely.js';
@@ -41,32 +42,45 @@ const materialsOf = (root) => {
   return out;
 };
 
+// A fake renderer that keys programs the way three does on the fields that matter here: the material
+// key plus outputColorSpace, toneMapping and the shadow-map state, with the render target deciding
+// the first two (the screen is sRGB + neutral tone mapping; the bloom scene target is linear, none).
 function fakeGpu() {
   const linked = new Set();
-  const log = []; // { key, fresh }
+  const log = []; // { key, fresh, variant }
+  let target = null;
   const renderer = {
     extensions: { get: (name) => (name === 'KHR_parallel_shader_compile' ? {} : null) },
     info: { programs: [] },
     properties: { get: () => ({}) },
+    outputColorSpace: 'srgb',
+    toneMapping: 7,
+    shadowMap: { enabled: false },
+    setRenderTarget(t) { target = t || null; },
+    getRenderTarget: () => target,
     compileAsync: async (subject) => {
+      const variant = [target ? 'linear' : renderer.outputColorSpace, target ? 0 : renderer.toneMapping,
+        renderer.shadowMap.enabled ? 'shadow' : 'noshadow'].join('/');
       for (const m of materialsOf(subject)) {
-        const key = materialKey(m);
-        log.push({ key, fresh: !linked.has(key) });
+        const key = `${materialKey(m)}#${variant}`;
+        log.push({ key, fresh: !linked.has(key), variant });
         linked.add(key);
       }
     },
   };
-  return { renderer, linked, log, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(50, 1, 0.1, 10000) };
+  const scene = new THREE.Scene();
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1);
+  scene.add(keyLight);
+  const sceneTarget = { isWebGLRenderTarget: true, name: 'rtScene' };
+  // The host object: the one post-route compile both the title warm and the opening drain call.
+  const owner = {
+    renderer, scene, camera: new THREE.PerspectiveCamera(50, 1, 0.1, 10000),
+    _selectPostRoute: () => 'bloom',
+    _compilePostRoute: (route, subject, camera, lighting) => compileScenePipelinesForRenderTarget(
+      renderer, route === 'bloom' ? sceneTarget : null, subject, camera, lighting),
+  };
+  return { renderer, linked, log, scene, owner, camera: owner.camera };
 }
-
-// The global warm is its own (slow, already tested) job: the ordering tests stand a short one in for it.
-const quickGlobal = {
-  ...precompile,
-  precompileGlobalPipelines: async (_r, _s, _c, options) => {
-    for (let i = 0; i < 5; i++) await options.yieldToMain();
-    return { programs: 0 };
-  },
-};
 
 function rig({ hasSave = false, fakeGlobal = false } = {}) {
   let clock = 0;
@@ -74,13 +88,13 @@ function rig({ hasSave = false, fakeGlobal = false } = {}) {
   const runner = createTitleDwellRunner({ now: () => clock, requestFrame: (fn) => frames.push(fn), isHidden: () => false });
   const gpu = fakeGpu();
   const marks = [];
-  registerTitleWarmLanes({
-    runner, now: () => clock, isLive: () => true, gpu,
-    loadModules: async () => [fakeGlobal ? quickGlobal : precompile, compileModule],
+  const lanes = registerTitleWarmLanes({
+    runner, now: () => clock, isLive: () => true, gpu: gpu.owner,
+    loadModules: async () => [fakeGlobal ? quickGlobal(gpu) : precompile, compileModule],
     bootMark: (name, detail) => marks.push(detail ? `${name}:${detail}` : name),
-    hasSave: () => hasSave,
+    compileUnit: (node) => gpu.owner._compilePostRoute(gpu.owner._selectPostRoute(), node, gpu.camera, gpu.scene),
+    proofPasses: () => ['offscreen'],
   });
-  // Drive ticks until `until()` holds or the runner idles.
   let ticks = 0;
   const drive = async (until, maxFrames = 6000) => {
     for (let i = 0; i < maxFrames && !until(); i++) {
@@ -92,10 +106,48 @@ function rig({ hasSave = false, fakeGlobal = false } = {}) {
     }
     return until();
   };
-  return { runner, gpu, marks, drive, ticks: () => ticks };
+  return { runner, gpu, marks, drive, lanes, hasSave, ticks: () => ticks };
 }
 
+// The global warm is its own (slow, already tested) job: the ordering tests stand a short one in for
+// it. It still links one unit through the host's preparePipelines, like the real one's units.
+const GLOBAL_PROBE_NAME = 'SF_Test_Global_Probe';
+const globalProbe = () => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  m.material.name = GLOBAL_PROBE_NAME;
+  return m;
+};
+const quickGlobal = (gpu) => ({
+  ...precompile,
+  precompileGlobalPipelines: async (_r, _s, _c, options) => {
+    const group = new THREE.Group();
+    group.add(globalProbe());
+    gpu.scene.add(group);
+    try {
+      for (let i = 0; i < 5; i++) await options.yieldToMain();
+      await options.preparePipelines(group);
+      await precompile.prepareDirectionalShadowPipelineVariant(_r, _s, group, options.preparePipelines);
+    } finally { group.removeFromParent(); }
+    return { programs: 0 };
+  },
+});
+
 const done = (marks, name) => marks.some((m) => m.startsWith(`${name}-done`));
+
+// The opening drain: the live scene's own materials (fresh objects, same programs) through the same
+// post-route compile, current light state first, then the directional-shadow variant (as the drain does).
+async function drain(r, builders) {
+  const before = r.gpu.log.length;
+  for (const build of builders) {
+    const live = build();
+    r.gpu.scene.add(live);
+    await r.gpu.owner._compilePostRoute(r.gpu.owner._selectPostRoute(), live, r.gpu.camera, r.gpu.scene);
+    await precompile.prepareDirectionalShadowPipelineVariant(r.gpu.renderer, r.gpu.scene, live,
+      (subject) => r.gpu.owner._compilePostRoute(r.gpu.owner._selectPostRoute(), subject, r.gpu.camera, r.gpu.scene));
+    live.removeFromParent();
+  }
+  return r.gpu.log.slice(before);
+}
 
 test('the opening sector warm set is the new-game sector: ships, stations and a gate', () => {
   const specs = adventureOpeningWarmSpecs();
@@ -104,65 +156,97 @@ test('the opening sector warm set is the new-game sector: ships, stations and a 
   assert.ok(specs.some((s) => s.kind === 'gate'), 'a gate probe');
 });
 
-test('Adventure door intent: every opening-sector probe is linked before the click, the drain compiles nothing new', async (t) => {
+const adventureBuilders = () => {
+  const vf = installVisualOverrides(createVisualFactory(), { releaseMode: true });
+  return adventureOpeningWarmSpecs().map((spec, i) => () => vf.build(makeProbeEntity(spec, 2000 + i)));
+};
+
+test('Adventure door intent: the drain after the title dwell links zero new programs, every probe kept until then', async (t) => {
   const r = rig();
   r.runner.start();
   r.runner.focusDoor('adventure', { source: 'focus' });
   assert.ok(await r.drive(() => done(r.marks, 'title-adventure-warm')), `adventure warm finished (${r.marks.join(', ')})`);
-  assert.ok(!done(r.marks, 'title-pipeline-warm'), 'the global job parks while the Adventure door is pointed at');
+  t.diagnostic(`adventure warm: ${r.gpu.log.length} material compiles, ${r.gpu.linked.size} distinct programs, ${r.ticks()} dwell ticks`);
+  assert.ok(!done(r.marks, 'title-pipeline-warm'), 'the global job had not started: Adventure door starts first');
+  const variants = new Set(r.gpu.log.map((e) => e.variant));
+  assert.ok([...variants].every((v) => v.startsWith('linear/0/')), `warm links the bloom-target variant only: ${[...variants]}`);
 
-  t.diagnostic(`adventure warm: ${r.gpu.log.length} material units, ${r.gpu.linked.size} distinct programs, ${r.ticks()} dwell ticks`);
   const keep = adventureOpeningWarmKeepAlive(r.gpu.renderer);
   assert.ok(keep, 'the linked probes are kept alive');
-  const specs = adventureOpeningWarmSpecs();
-  assert.equal(keep.children.length, specs.length, 'every ship, station and gate probe was staged and kept');
-  const warmKeys = new Set();
-  for (const mesh of keep.children) for (const m of materialsOf(mesh)) warmKeys.add(materialKey(m));
-  assert.ok(warmKeys.size > 0);
-  for (const key of warmKeys) assert.ok(r.gpu.linked.has(key), `linked before the click: ${key}`);
+  assert.equal(keep.children.length, adventureOpeningWarmSpecs().length, 'every ship, station and gate probe is kept');
 
-  // The click: the dwell stops. Then the opening drain compiles the live scene's own materials
-  // (fresh objects, same programs): none of them may be a first link.
-  r.runner.abortAndHandOver();
-  const vf = installVisualOverrides(createVisualFactory(), { releaseMode: true });
-  const before = r.gpu.log.length;
-  specs.forEach((spec, i) => {
-    const live = vf.build(makeProbeEntity(spec, 1000 + i));
-    assert.ok(live, `live build for ${spec.key}`);
-    return r.gpu.renderer.compileAsync(live);
-  });
-  await new Promise((resolve) => setImmediate(resolve));
-  const drain = r.gpu.log.slice(before);
-  assert.ok(drain.length > 0);
-  assert.deepEqual(drain.filter((e) => e.fresh).map((e) => e.key), [], 'the drain links nothing the title warm had not');
+  r.runner.abortAndHandOver(); // the click
+  const drained = await drain(r, adventureBuilders());
+  assert.ok(drained.length > 0);
+  assert.deepEqual(drained.filter((e) => e.fresh).map((e) => e.key), [], 'the drain links nothing the title warm had not');
+
+  // Flight began: the opening plan is linked, the kept probes go.
+  assert.equal(precompile.releaseAdventureOpeningWarm(r.gpu.renderer), true);
+  assert.equal(adventureOpeningWarmKeepAlive(r.gpu.renderer), null, 'keep-alive released after the drain');
 });
 
-test('Swarm door intent: the Adventure lane never runs ahead of the global one', async () => {
+test('a Swarm opening plan: the global lane links through the same variant, so its drain links nothing new', async () => {
+  const r = rig({ fakeGlobal: true });
+  r.runner.start();
+  assert.ok(await r.drive(() => done(r.marks, 'title-pipeline-warm')));
+  r.runner.abortAndHandOver();
+  const drained = await drain(r, [globalProbe]);
+  assert.ok(drained.length > 0);
+  assert.deepEqual(drained.filter((e) => e.fresh).map((e) => e.key), []);
+});
+
+test('the two lanes never interleave: the started job ends before the other starts', async () => {
+  const r = rig({ fakeGlobal: true });
+  r.runner.start();
+  // Point at the Adventure door while the global job is parked mid-run.
+  await r.drive(() => r.marks.includes('title-pipeline-warm-start'), 50);
+  r.runner.focusDoor('adventure', { source: 'focus' });
+  assert.ok(await r.drive(() => done(r.marks, 'title-adventure-warm')), r.marks.join(', '));
+  const gDone = r.marks.findIndex((m) => m.startsWith('title-pipeline-warm-done'));
+  const aStart = r.marks.indexOf('title-adventure-warm-start');
+  assert.ok(gDone >= 0 && gDone < aStart, `global ended before Adventure started: ${r.marks.join(', ')}`);
+});
+
+test('Swarm door intent: the Adventure job does not start', async () => {
   const r = rig({ fakeGlobal: true });
   r.runner.start();
   r.runner.focusDoor('swarm', { source: 'focus' });
-  assert.ok(await r.drive(() => done(r.marks, 'title-pipeline-warm')), 'global warm finished');
-  await r.drive(() => false, 200);
-  assert.ok(!r.marks.includes('title-adventure-warm-start'), 'Swarm focus never starts the Adventure lane');
-  assert.equal(adventureOpeningWarmKeepAlive(r.gpu.renderer), null);
-});
-
-test('a new profile with no door focused warms the global set first, then the Adventure opening', async () => {
-  const r = rig({ hasSave: false, fakeGlobal: true });
-  r.runner.start();
-  assert.ok(await r.drive(() => done(r.marks, 'title-adventure-warm')), r.marks.join(', '));
-  assert.ok(r.marks.indexOf('title-pipeline-warm-start') >= 0);
-  const globalDoneAt = r.marks.findIndex((m) => m.startsWith('title-pipeline-warm-done'));
-  const adventureStartAt = r.marks.indexOf('title-adventure-warm-start');
-  assert.ok(globalDoneAt >= 0 && globalDoneAt < adventureStartAt, 'global first');
-});
-
-test('a returning profile with a save does not warm the Adventure opening unless its door is pointed at', async () => {
-  const r = rig({ hasSave: true, fakeGlobal: true });
-  r.runner.start();
   assert.ok(await r.drive(() => done(r.marks, 'title-pipeline-warm')));
   await r.drive(() => false, 100);
   assert.ok(!r.marks.includes('title-adventure-warm-start'));
+  assert.equal(adventureOpeningWarmKeepAlive(r.gpu.renderer), null);
+});
+
+test('a profile with saves still gets the Adventure warm, after the global one', async () => {
+  const r = rig({ hasSave: true, fakeGlobal: true });
+  r.runner.start();
+  assert.ok(await r.drive(() => done(r.marks, 'title-adventure-warm')), r.marks.join(', '));
+  const gDone = r.marks.findIndex((m) => m.startsWith('title-pipeline-warm-done'));
+  assert.ok(gDone >= 0 && gDone < r.marks.indexOf('title-adventure-warm-start'));
+});
+
+test('a hover on the Adventure door promotes it even when the runner is idle', async () => {
+  const r = rig({ fakeGlobal: true });
+  r.runner.start();
+  assert.ok(await r.drive(() => done(r.marks, 'title-adventure-warm')));
+  assert.equal(r.runner.focusedDoor(), null);
+  r.runner.focusDoor('swarm', { source: 'hover' });
+  await r.drive(() => r.runner.focusedDoor() === 'swarm', 40);
+  assert.equal(r.runner.focusedDoor(), 'swarm', 'hover applied after the debounce with no other work queued');
+});
+
+test('an abort leaves no partial probe in the keep-alive group', async () => {
+  const r = rig();
+  r.runner.start();
   r.runner.focusDoor('adventure', { source: 'focus' });
-  assert.ok(await r.drive(() => done(r.marks, 'title-adventure-warm')), 'pointing at the door warms it');
+  await r.drive(() => r.gpu.log.length > 60, 2000);
+  r.runner.abortAndHandOver();
+  await r.drive(() => false, 40);
+  const keep = adventureOpeningWarmKeepAlive(r.gpu.renderer);
+  const kept = keep ? keep.children.length : 0;
+  assert.ok(kept < adventureOpeningWarmSpecs().length, 'aborted before the end');
+  // A kept probe is a finished one: every material it holds was linked under the warm variant.
+  for (const mesh of keep ? keep.children : []) {
+    for (const m of materialsOf(mesh)) assert.ok(r.gpu.linked.has(`${materialKey(m)}#linear/0/noshadow`));
+  }
 });

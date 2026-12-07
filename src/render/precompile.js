@@ -390,6 +390,9 @@ const precompileGenerationByRenderer = new WeakMap();
 // The Adventure opening warm's linked ship and station probes. A program stays linked only while a
 // material that uses it lives, so the probes are parked here (not in the scene) after the title warm.
 const openingKeepAliveByRenderer = new WeakMap();
+// Spec keys whose probe is linked AND still held in the keep-alive group (the shared compiled-key set
+// also marks probes the global warm disposed, so it cannot say "still retained").
+const openingRetainedKeysByRenderer = new WeakMap();
 
 export async function precompilePipelines(renderer, scene, camera, options = {}) {
   if (!renderer || !scene || !camera || typeof renderer.compileAsync !== 'function') {
@@ -462,9 +465,19 @@ async function precompileNow(
       index++;
       if (incremental) {
         staging.updateMatrixWorld(true);
-        if (options.retainProbeMeshes === true) retainedProbeMeshes.push(mesh);
         await options.preparePipelines(mesh);
-        if (precompileGenerationFor(renderer) === generation) compiledShipKeys.add(spec.key);
+        // The flight world draws these under the directional shadow variant when shadows are on.
+        if (options.shadowVariant === true) {
+          await prepareDirectionalShadowPipelineVariant(renderer, scene, mesh, options.preparePipelines);
+        }
+        if (precompileGenerationFor(renderer) === generation) {
+          compiledShipKeys.add(spec.key);
+          // Only a finished probe is kept: an abort mid-probe disposes the partial one with staging.
+          if (options.retainProbeMeshes === true) {
+            retainedProbeMeshes.push(mesh);
+            retainedKeysFor(renderer).add(spec.key);
+          }
+        }
         await yieldToMain();
       }
     }
@@ -683,12 +696,30 @@ export function precompileAdventureOpeningPipelines(renderer, scene, camera, opt
   if (!renderer || !scene || !camera || typeof renderer.compileAsync !== 'function') {
     return Promise.resolve({ skipped: true, reason: 'compileAsync unavailable' });
   }
-  const specs = adventureOpeningWarmSpecs().filter((spec) => !compiledShipKeysFor(renderer).has(spec.key));
+  const held = retainedKeysFor(renderer);
+  const specs = adventureOpeningWarmSpecs().filter((spec) => !held.has(spec.key));
   if (!specs.length) return Promise.resolve({ skipped: true, reason: 'already compiled' });
   return precompileNow(
     renderer, scene, camera, specs, false, compiledShipKeysFor(renderer), precompileGenerationFor(renderer),
-    { ...options, retainProbeMeshes: true },
+    { ...options, retainProbeMeshes: true, shadowVariant: true },
   );
+}
+
+function retainedKeysFor(renderer) {
+  let keys = openingRetainedKeysByRenderer.get(renderer);
+  if (!keys) { keys = new Set(); openingRetainedKeysByRenderer.set(renderer, keys); }
+  return keys;
+}
+
+/** The post-click drain has linked the opening plan (or the run went elsewhere): let the probes go. */
+export function releaseAdventureOpeningWarm(renderer) {
+  if (!renderer) return false;
+  openingRetainedKeysByRenderer.delete(renderer);
+  const keep = openingKeepAliveByRenderer.get(renderer);
+  openingKeepAliveByRenderer.delete(renderer);
+  if (!keep) return false;
+  disposeObject(keep);
+  return true;
 }
 
 /** The opening sector's warm set: ship hulls (manifest), each station, one gate. */
@@ -840,6 +871,7 @@ export function invalidatePrecompileState(renderer, options = {}) {
   if (root && options.dispose !== false) disposeObject(root);
   const opening = openingKeepAliveByRenderer.get(renderer);
   openingKeepAliveByRenderer.delete(renderer);
+  openingRetainedKeysByRenderer.delete(renderer);
   if (opening && options.dispose !== false) disposeObject(opening);
 }
 

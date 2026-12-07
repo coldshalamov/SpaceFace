@@ -39,9 +39,10 @@ export function titleWarmUnits(subject) {
  */
 export function createTitleWarmJob({
   isLive, isAborted, gpu, loadModules, launch, bootMark = () => {}, markName = 'title-pipeline-warm',
-  onEnd = () => {},
+  onStart = () => {}, onEnd = () => {}, compileUnit = null,
 }) {
   return async ({ yieldToMain }) => {
+    onStart();
     try {
       if (!isLive()) return;
       let precompile; let compileModule;
@@ -63,7 +64,10 @@ export function createTitleWarmJob({
           if (!isLive() || isAborted()) {
             const err = new Error('title dwell ended'); err.name = 'AbortError'; throw err;
           }
-          await compileSafely(renderer, unit.node, camera, scene);
+          // `compileUnit` is the host's own post-route compile (the one the opening drain calls), so the
+          // program variant linked here is the variant the flight world draws.
+          if (compileUnit) await compileUnit(unit.node);
+          else await compileSafely(renderer, unit.node, camera, scene);
           await yieldToMain();
         }
       };
@@ -80,58 +84,74 @@ export function createTitleWarmJob({
 }
 
 /**
- * Register the title's two warm lanes on the dwell runner and return `{ reoffer }` (call it when the
- * title is entered again: both jobs run afresh, the precompile module dedupes what linked).
+ * Register the title's two warm lanes on the dwell runner and return `{ reoffer, release }`.
  *
- * - `global-compile` (no door, priority 10): the global program set, as before.
- * - `adventure-compile` (door 'adventure', priority 20): the opening sector's ship and station probes.
- *   Wanted when the Adventure door is focused or hovered, or (no door focused yet) when the profile
- *   has no save. The two jobs never run at once (they share the scene's light staging): the Adventure
- *   lane waits for the global one, unless the player points at the Adventure door, which puts it
- *   first and parks the global job until it ends. Swarm or Continue focus demotes it to nothing.
+ * - `global-compile` (no door, priority 10): the global program set.
+ * - `adventure-compile` (door 'adventure', priority 20): the opening sector's ship, station and gate
+ *   probes, for every profile (a profile with saves included).
+ *
+ * One job runs at a time: a job that has started runs to the end before the other starts (they share
+ * the scene's point-light stand-ins, which a second precompile would release under the first). The
+ * door only picks who starts next: global by default, Adventure first when its door is focused or
+ * hovered. Swarm or Continue focus keeps the Adventure job from starting.
+ *
+ * `compileUnit(node)` links one unit through the host's post-route compile; `proofPasses()` names the
+ * variant that route links, for the manifest proof.
  */
 export function registerTitleWarmLanes({
-  runner, now, isLive, gpu, loadModules, bootMark = () => {}, hasSave = () => false,
+  runner, now, isLive, gpu, loadModules, bootMark = () => {}, compileUnit = null,
+  proofPasses = () => undefined,
 }) {
   let globalDone = false;
   let adventureDone = false;
-  const wanted = () => {
-    const door = runner.focusedDoor();
-    return door === 'adventure' || (door == null && !hasSave());
-  };
-  const adventureFirst = () => runner.focusedDoor() === 'adventure' && !adventureDone;
-  const job = (markName, launch, onEnd) => createTitleWarmJob({
-    isLive, isAborted: () => runner.isAborted(), gpu, loadModules, bootMark, markName, launch, onEnd,
+  let active = null; // 'global' | 'adventure' while that job is started and not ended
+  const door = () => runner.focusedDoor();
+  const adventureWanted = () => door() !== 'swarm' && door() !== 'continue';
+  const adventureStartsFirst = () => door() === 'adventure' && !adventureDone;
+  const job = (id, markName, launch, onDone) => createTitleWarmJob({
+    isLive, isAborted: () => runner.isAborted(), gpu, loadModules, bootMark, markName, launch, compileUnit,
+    onStart: () => { active = id; },
+    onEnd: () => { if (active === id) active = null; onDone(); runner.wake(); },
   });
   runner.registerLane(createParkedJobLane({
     id: 'global-compile',
     priority: 10,
-    run: job('title-pipeline-warm', (precompile, { preparePipelines, yieldToMain }) =>
+    run: job('global', 'title-pipeline-warm', (precompile, { preparePipelines, yieldToMain }) =>
       precompile.precompileGlobalPipelines(gpu.renderer, gpu.scene, gpu.camera, {
         incremental: true,
         preparePipelines,
         yieldToMain,
+        proofPasses: proofPasses(),
         // The plume noise bake and the effects salvo fill the runner's 4 ms tick (3 ms of work, then park).
         dwellSliceMs: 3,
         retainWarmupOnEarlyExit: true,
-      }), () => { globalDone = true; runner.wake(); }),
+      }), () => { globalDone = true; }),
     runner,
     now,
-    shouldRun: () => isLive() && !adventureFirst(),
+    shouldRun: () => isLive() && (active === 'global' || (active === null && !adventureStartsFirst())),
   }));
   runner.registerLane(createParkedJobLane({
     id: 'adventure-compile',
     door: 'adventure',
     priority: 20,
-    run: job('title-adventure-warm', (precompile, { preparePipelines, yieldToMain }) =>
+    run: job('adventure', 'title-adventure-warm', (precompile, { preparePipelines, yieldToMain }) =>
       precompile.precompileAdventureOpeningPipelines(gpu.renderer, gpu.scene, gpu.camera, {
         incremental: true,
         preparePipelines,
         yieldToMain,
-      }), () => { adventureDone = true; runner.wake(); }),
+        proofPasses: proofPasses(),
+      }), () => { adventureDone = true; }),
     runner,
     now,
-    shouldRun: () => isLive() && !adventureDone && wanted() && (adventureFirst() || globalDone),
+    shouldRun: () => isLive() && !adventureDone && (active === 'adventure'
+      || (active === null && adventureWanted() && (door() === 'adventure' || globalDone))),
   }));
-  return { reoffer() { globalDone = false; adventureDone = false; } };
+  return {
+    reoffer() { globalDone = false; adventureDone = false; },
+    /** Flight began: the opening drain has linked the plan, so the kept probes can go. */
+    async release() {
+      try { const [precompile] = await loadModules(); precompile.releaseAdventureOpeningWarm?.(gpu.renderer); }
+      catch { /* best effort */ }
+    },
+  };
 }

@@ -736,9 +736,16 @@ async function bootBody(handoff = null) {
           import('./render/compilePipelinesSafely.js'),
         ]),
         bootMark,
-        hasSave: () => state.menuContinueSavePresent === true,
+        // The warm links through the renderer's own post-route compile (bloom target, graph target or
+        // the screen), the very call the opening drain makes, so it links the variant flight draws.
+        compileUnit: (node) => warmOwner._compilePostRoute(
+          warmOwner._selectPostRoute(), node, warmOwner.camera, warmOwner.scene),
+        proofPasses: () => [warmOwner._selectPostRoute() === 'straight' ? 'screen' : 'offscreen'],
       });
-      bus.on('mode:changed', ({ mode } = {}) => { if (mode === 'menu') warmLanes.reoffer(); });
+      bus.on('mode:changed', ({ mode } = {}) => {
+        if (mode === 'menu') warmLanes.reoffer();
+        else if (mode === 'flight') warmLanes.release();
+      });
       bus.on('game:startFailed', () => warmLanes.reoffer());
     }
     // A player who dives into a route and returns still earns the warm: every menu re-entry
