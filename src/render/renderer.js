@@ -13874,7 +13874,7 @@ export const render = {
       }
     };
     installHiddenLinkWindow();
-    state.render.pendingHardAdmissions = () => pendingHardAdmissionGates(state.render.admissionRunGeneration);
+    state.render.pendingHardAdmissions = () => pendingHardAdmissionGates(state.render, state.render.admissionRunGeneration);
     state.render.pendingPipelineAdmissions = () => {
       installHiddenLinkWindow();
       return pipelineAdmissions.pendingCount + veilReadinessPending();
@@ -32569,7 +32569,7 @@ export const render = {
       // R27: the hall's programs for the flight rig must be linked before the veil lifts. The title
       // no longer warms them, so the launch's own compile is a named hard gate the reveal waits on.
       // Fatal: a hall that cannot be admitted fails this launch (GATE_FAILED) instead of lifting the veil on it.
-      registerHardAdmissionGate('foundry-hall', this._admitFoundryHallForFlight(set), {
+      registerHardAdmissionGate(this.state.render, 'foundry-hall', this._admitFoundryHallForFlight(set), {
         generation: this.state?.render?.admissionRunGeneration, fatal: true,
       });
       const pos = this.state.entities.get(this.state.playerId)?.pos;

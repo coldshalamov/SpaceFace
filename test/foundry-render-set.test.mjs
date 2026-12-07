@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { FOUNDRY_DECK_Y, FOUNDRY_PAINT_LIGHT_RESPONSE, createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
+import { ensureLoadSession } from '../src/render/loadSession.js';
 import { buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
 import { disposeObjectNode, render, withFoundryStowawayReserve } from '../src/render/renderer.js';
@@ -15,6 +16,9 @@ import { FOUNDRY_LIGHT_RAMP, makeFoundryBodyLightMaterial } from '../src/render/
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
 import { updatePresentedSceneMatrices } from '../src/render/presentedSceneMatrices.js';
+
+// The real state.render carries the LoadSession the admission gates register on.
+const sessionRender = () => { const holder = { render: {} }; ensureLoadSession(null, holder); return holder.render; };
 
 test('Foundry body tint keeps its per-object Plow rim on the direct draw', t => {
   const source = new THREE.MeshStandardMaterial();
@@ -304,7 +308,7 @@ test('Foundry scenery mounts exclusively on Swarm Foundry entry and retires with
   const run = Object.freeze({ kind: 'survival', arenaId: FOUNDRY_ARENA_ID });
   const player = Object.freeze({ pos: Object.freeze({ x: 600, z: 400 }) });
   const entities = new Map([[1, player]]);
-  const state = Object.freeze({ mode: 'flight', run, entities, playerId: 1,
+  const state = Object.freeze({ mode: 'flight', run, entities, playerId: 1, render: sessionRender(),
     settings: Object.freeze({ video: Object.freeze({ shadows: false }) }) });
   const owner = {
     state,
@@ -352,7 +356,7 @@ test('ordinary space arenas choose the open stage before the run mirror and repl
   for (const arenaId of ['cryo_drift', 'lagrange_crucible']) {
     const legacyRun = { kind: 'survival', ruleset: 'scored', arenaId, retireToken: 1 };
     const owner = {
-      state: { mode: 'flight', run: legacyRun, entities: new Map([[1, { pos: { x: 40, z: 60 } }]]), playerId: 1 },
+      state: { mode: 'flight', run: legacyRun, entities: new Map([[1, { pos: { x: 40, z: 60 } }]]), playerId: 1, render: sessionRender() },
       scene: new THREE.Scene(),
       _markShadowReceiversDirty() {},
       // The hall admission compile gate (registerHardAdmissionGate) is exercised by the
@@ -399,7 +403,7 @@ test('ordinary space arenas choose the open stage before the run mirror and repl
 
 test('the Foundry keeps shadows when the player turns them on', () => {
   const run = Object.freeze({ arenaId: FOUNDRY_ARENA_ID });
-  const state = Object.freeze({ run, entities: new Map(), playerId: 1,
+  const state = Object.freeze({ run, entities: new Map(), playerId: 1, render: sessionRender(),
     settings: Object.freeze({ video: Object.freeze({ shadows: true }) }) });
   const owner = {
     state,
