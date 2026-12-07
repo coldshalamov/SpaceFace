@@ -160,7 +160,7 @@ test('tow delivery: a latched assembly settles in the fork and Concord pays exac
   t.latch();
   assert.equal(m.heist.possessed, true);
   assert.equal(t.state.nav.waypoint?.label?.endsWith('fork'), true, 'the marker points at the fork mouth');
-  assert.match(t.state.nav.waypoint.reason, /under 100 WU\/s/);
+  assert.match(t.state.nav.waypoint.reason, /under 100 m\/s/);
 
   t.place(load, { depth: -60, vIn: 80 });
   t.stepUntil(() => !t.mission(), 900);
