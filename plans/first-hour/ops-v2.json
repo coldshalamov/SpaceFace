@@ -12865,6 +12865,111 @@
      "intent": "The ui-bench audit flags SAME HUE as hard whenever text hue is within a few degrees of its fill hue (hue 40 on 39), even when the text is bright amber on a dark amber-tinted button with strong contrast: 12-07 station market and chart got 5-7 false hard flags each. Fire SAME HUE only when the luminance contrast of text against fill is also under 3:1 (measure the composited pixels, as the contrast check already does). Keep a real clash (amber on amber at similar lightness) hard. Re-run station-market and chart --audit: the amber chip labels no longer flag."
     },
     "reason": "audit false alarm"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.throw-physical",
+    "fields": {
+     "status": "landed",
+     "landedIn": "3c8cceb4e5d"
+    },
+    "reason": "tether builder job 2"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.rope-aim-latch",
+    "fields": {
+     "status": "building",
+     "filesAdd": [
+      "src/core/dockRange.js"
+     ],
+     "intentAppend": "\n\nLEAD 12-07 01:55: steps 1-3 landed (8b5f627fcde one obstruction rule, eba3ea77435 the rope rule and the rover toast deleted, 97ebb98354c src/data/inputWindows.js reach margin 0.12, pursuit hold, dense lead). Step 4 (sight, one guide) and dock reading the same table (Q5 overruled: one table for latch and dock) go to the Line glass builder after lh-model-split and intercept-one.\n\nLEAD 12-07 01:55: building with the Line glass builder, one writer in masslineHud.js doing lh-preview-pure, lh-model-split, intercept-one, rope-aim-latch step 4 and the dock margin in that order, each committed by itself."
+    },
+    "reason": "steps 1-3 landed"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.lh-preview-pure",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07 01:55: building with the Line glass builder, one writer in masslineHud.js doing lh-preview-pure, lh-model-split, intercept-one, rope-aim-latch step 4 and the dock margin in that order, each committed by itself."
+    },
+    "reason": "line glass chain"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.lh-model-split",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07 01:55: building with the Line glass builder, one writer in masslineHud.js doing lh-preview-pure, lh-model-split, intercept-one, rope-aim-latch step 4 and the dock margin in that order, each committed by itself."
+    },
+    "reason": "line glass chain"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.intercept-one",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07 01:55: building with the Line glass builder, one writer in masslineHud.js doing lh-preview-pure, lh-model-split, intercept-one, rope-aim-latch step 4 and the dock margin in that order, each committed by itself."
+    },
+    "reason": "line glass chain"
+   },
+   {
+    "op": "edit",
+    "id": "assets.orchard-package-pose-self",
+    "fields": {
+     "status": "landed",
+     "landedIn": "a6ff361aa33"
+    },
+    "reason": "zcode seat"
+   },
+   {
+    "op": "edit",
+    "id": "content.ui-audit-same-hue-luminance",
+    "fields": {
+     "status": "building",
+     "filesAdd": [
+      "scripts/lib/uiBenchAudit.mjs"
+     ],
+     "intentAppend": "\n\nLEAD 12-07: the SAME HUE rule lives in scripts/lib/uiBenchAudit.mjs; ember seat FH1-AUDIT-SAME-HUE building."
+    },
+    "reason": "ember seat"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.stunt-hush-husk",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07: deepseek seat FH1-STUNT-HUSH building."
+    },
+    "reason": "deepseek seat"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.crucible-draft-focus",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07: Sonnet screens builder building."
+    },
+    "reason": "screens builder"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.station-phone-targets",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07: Sonnet screens builder building."
+    },
+    "reason": "screens builder"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.pause-phone-spacing",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07: Sonnet screens builder building."
+    },
+    "reason": "screens builder"
    }
   ]
  }
