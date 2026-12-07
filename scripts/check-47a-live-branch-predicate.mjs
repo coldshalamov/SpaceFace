@@ -295,8 +295,11 @@ function assertNoScenarioBranch(tape) {
 }
 
 function assertNoRejectedActions(trace, label) {
-  const rejected = trace.combatTrace.events.filter((event) => event.kind === 'action.rejected');
-  assert.deepEqual(rejected, [], `${label} should not reject any scripted combat action`);
+  // Player-scripted inputs are the tape contract. SG-06 contact retries under the live
+  // scenario calendar are internal AI evidence, not a rejected scripted input.
+  const rejected = trace.combatTrace.events.filter((event) => event.kind === 'action.rejected'
+    && event.source && event.source.kind === 'player');
+  assert.deepEqual(rejected, [], `${label} should not reject any player-scripted combat action`);
 }
 
 function combatTraceHas(trace, kind, fields = {}) {

@@ -62,6 +62,8 @@ export const ALLOWED_WALL_TIME_FILES = new Map([
   ['src/core/hitchTelemetry.js', 'rare hitch diagnostic event stamps only; no gameplay state'],
   ['src/core/leanTransport.js', 'lean transport drain deadline; wall stamps bound frame time, not sim state'],
   ['src/core/simPoseTable.js', 'pose-table write-cost instrumentation only; poses advance by fixed sim tick'],
+  ['src/core/pacedSlice.js', 'cross-lane frame-pacing ledger; wall stamps bound presented-frame work, not sim state'],
+  ['src/core/titleDwellRunner.js', 'title pacing runner; wall stamps bound frame work, not sim state'],
   // Boot-seed draw moved here from src/main.js by the worker-lane extraction: Date.now() only
   // XORs into the fallback seed when opts.seed is not finite, and the drawn value becomes the
   // run's explicit seed — the wall stamp never reaches a sim stream.

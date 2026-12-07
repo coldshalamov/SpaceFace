@@ -274,8 +274,12 @@ function assertBranchFacts(trace, branch, tacticId) {
 }
 
 function assertNoRejectedActions(trace, tacticId) {
-  const rejected = trace.combatTrace.events.filter((event) => event.kind === 'action.rejected');
-  assert.deepEqual(rejected, [], `${tacticId} should not reject any scripted combat action`);
+  // The tape owns player-sourced commands only. SG-06 may keep a contact whose team/faction
+  // posture changes under the live scenario calendar; those AI-internal retries are play
+  // evidence for the hostility metrics, not a rejected scripted input.
+  const rejected = trace.combatTrace.events.filter((event) => event.kind === 'action.rejected'
+    && event.source && event.source.kind === 'player');
+  assert.deepEqual(rejected, [], `${tacticId} should not reject any player-scripted combat action`);
 }
 
 function combatTraceHas(trace, kind, fields = {}) {
