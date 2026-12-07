@@ -209,6 +209,17 @@ export function objectiveLines(state) {
   }
   const active = activeJobs(state);
   const tracked = trackedJob(state);
+  // The tutorial rail owns the objective line while it is teaching: the HUD prints the lesson's
+  // marker (resolveFlightObjectiveCommand gives a non-mission waypoint to navigation), so Pause
+  // names the same current step first and the tracked job sits under it. The two never disagree.
+  const lessonWp = state && state.nav && state.nav.waypoint;
+  const onboarding = state && state.onboarding;
+  if (lessonWp && lessonWp.onboarding === true && onboarding && onboarding.active && !onboarding.finished) {
+    return {
+      objective: 'NOW · ' + waypointText(lessonWp),
+      next: tracked ? 'Job: ' + missionTitle(tracked) : 'Next: ' + routeNextText(pauseMapAction(state)),
+    };
+  }
   if (tracked) {
     return {
       objective: 'TRACKED · ' + missionTitle(tracked) + ' · ' + missionProgress(tracked) + deadlineText(state, tracked),

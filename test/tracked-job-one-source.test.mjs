@@ -45,3 +45,18 @@ test('the Getting Started jobs step is done once 47-A is installed', () => {
   assert.equal(step.done, true);
   assert.doesNotMatch(step.text, /Accept a/);
 });
+
+test('during the tutorial rail Pause names the lesson step first and the tracked job under it', () => {
+  const state = fresh({ trackedMissionId: 'm47a' });
+  state.onboarding = { active: true, finished: false, beatDoneAt: {} };
+  state.nav = { waypoint: { kind: 'nav', onboarding: true, label: 'Rope the loose rock.', pos: { x: 10, z: 10 } } };
+  const lines = objectiveLines(state);
+  assert.match(lines.objective, /Rope the loose rock/, 'the HUD shows this step, so Pause leads with it');
+  assert.equal(lines.next, 'Job: Bring back the 47-A sample');
+  // a finished tutorial, or a waypoint the lesson does not own, leaves the tracked-job line alone
+  state.onboarding.finished = true;
+  assert.match(objectiveLines(state).objective, /^TRACKED · /);
+  state.onboarding.finished = false;
+  state.nav.waypoint.onboarding = false;
+  assert.match(objectiveLines(state).objective, /^TRACKED · /);
+});
