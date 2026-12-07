@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { FixedStepClock, nextFixedStepDeadline, SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS } from '../src/core/clock.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { laneDomEvent } from '../src/core/simLaneCommands.js';
@@ -49,11 +50,32 @@ import {
 // Execute the production browser adapter and main transport with a deterministic scheduler.
 // Only the authoritative host is replaced: these checks isolate transport pressure from physics
 // cost, browser scheduling and hardware. No alternate clock/coalescer implementation is used.
-const adapterSource = readFileSync(new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url), 'utf8')
+const workerSource = readFileSync(new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url), 'utf8');
+const adapterSource = workerSource
   .replace(/import\s+[\s\S]*?from\s+['"][^'"]+['"];\s*/g, '')
   .replace(/export\s*\{[^}]+\};/g, '')
-  .replace(/export\s+(?=function)/g, '')
-  + '\nglobalThis.fixture = { clock: localClock, settled: () => chain };';
+  .replace(/export\s+(?=function|const)/g, '')
+  // The whole-step debt lives in the worker's one FixedStepClock now; the harness reads it through
+  // the same `clock` view it always had.
+  + '\nglobalThis.fixture = { clock: Object.create(localClock, { accumulator: { get: () => fixedClock.accumulator },'
+  + ' owedTicks: { get: () => fixedClock.owedTicks } }), settled: () => chain };';
+
+// The adapter is evaluated as a classic script, so its imports are stripped above and bound here
+// from the real modules, read off its own import lines: a new import in the worker is picked up
+// without editing this file. The harness overrides below replace only the host seam and the clock.
+const workerImports = {};
+for (const match of workerSource.matchAll(/import\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"];/g)) {
+  const namespace = await import(new URL(match[2], new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url)).href);
+  const named = match[1].match(/\{([\s\S]*)\}/);
+  if (named) {
+    for (const part of named[1].split(',')) {
+      const [from, to] = part.trim().split(/\s+as\s+/);
+      if (from) workerImports[to || from] = namespace[from];
+    }
+  }
+  const lead = match[1].replace(/\{[\s\S]*\}/, '').replace(',', '').trim();
+  if (lead && !lead.startsWith('*')) workerImports[lead] = namespace.default;
+}
 
 function packAt(start, tick, records) {
   const scalars = new Float64Array(records.length * 18);
@@ -105,6 +127,7 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
   bus.on('fixture:one-shot', event => seenEvents.push(event.id));
   bus.on('physics:impact', event => seenImpacts.push(event.id));
   const context = vm.createContext({
+    ...workerImports,
     performance: { now: () => now, timeOrigin: 0 },
     setTimeout(fn, delay) {
       const key = ++nextTimer;
@@ -119,6 +142,9 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
     bindSabJournalArena: () => null,
     sabFreePackSlot() {},
     // The eval'd adapter strips its imports; inject the real module bindings it expects.
+    // The one fixed-step clock (src/core/clock.js); its wall reading is this harness's own clock.
+    FixedStepClock, nextFixedStepDeadline, SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS,
+    clockNowMs: () => now,
     createPoseTableWriter,
     createGameplayFactWriter,
     COMBAT_DRAW_PACKET_SCHEMA,
