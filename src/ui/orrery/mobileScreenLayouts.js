@@ -62,8 +62,8 @@ export const MOBILE_SCREEN_CSS = `
   /* Short landscape phone: use the width. The pause brief reads beside the verb banks, and the
      bank rows stay compact enough that Resume plus the whole menu is inside the first 390px. */
   @media (orientation:landscape) and (max-height:520px) {
-    ${P}.orr-pause--phone { gap:6px !important; overflow-y:auto !important; padding-top:10px !important; padding-bottom:8px !important; }
-    ${P}.orr-pause--phone .dp-title__name { font-size:34px !important; line-height:.95 !important; margin-bottom:0 !important; }
+    ${P}.orr-pause--phone { gap:6px !important; overflow-y:auto !important; padding-top:14px !important; padding-bottom:8px !important; }
+    ${P}.orr-pause--phone .dp-title__name { font-size:34px !important; line-height:1.15 !important; margin-bottom:0 !important; }
     ${P}.orr-pause--phone > .dp-frame__body { flex:1 1 auto !important; min-height:0 !important; overflow:visible !important; }
     ${P}.orr-pause--phone > .dp-frame__body > .dp-frame__col { display:grid !important;
       grid-template-columns:minmax(220px,.82fr) minmax(0,1.18fr) !important; column-gap:22px !important;
@@ -76,7 +76,7 @@ export const MOBILE_SCREEN_CSS = `
     ${P}.orr-pause--phone .sf-pause-brief .dp-copy { font-size:14px !important; line-height:1.3 !important; margin-top:4px !important; }
     ${P}.orr-pause--phone .sf-pause-brief .dp-copy--fine { display:none !important; }
     ${P}.orr-pause--phone .dp-frame__col > :not(.sf-pause-brief) { grid-column:2; min-width:0 !important; }
-    ${P}.orr-pause--phone :is(.k-words__group, .dp-lit__group) { margin:3px 0 1px !important; line-height:11px !important; }
+    ${P}.orr-pause--phone :is(.k-words__group, .dp-lit__group) { margin:10px 0 1px !important; line-height:13px !important; }
     ${P}.orr-pause--phone .sf-pause-words :is(.k-word, .dp-lit__item) {
       min-height:32px !important; font-size:15px !important; line-height:1.1 !important;
       padding-top:1px !important; padding-bottom:1px !important; }
