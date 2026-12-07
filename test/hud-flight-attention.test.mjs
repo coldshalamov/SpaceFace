@@ -289,6 +289,25 @@ test('the phone recovery copy fits even when the mission waypoint owns navigatio
   assert.match(dest.line, /Bring the 47-A sample to Helios Station/);
 });
 
+test('the recovered 47-A sample keeps the one job title on the command strip', () => {
+  const mission = {
+    id: 'm_1', status: 'active', storyTag: 'campaign47a:b0:recovery',
+    type: 'salvage_retrieval', params: { contractId: '47-A', sampleRecovered: true },
+  };
+  const state = {
+    mode: 'flight',
+    ui: { trackedMissionId: 'm_1' },
+    missions: { active: [mission] },
+    nav: { waypoint: { kind: 'mission', missionId: 'm_1', label: '47-A sample',
+      reason: 'Bring the 47-A sample to Helios Station', pos: { x: 20, z: 0 } } },
+  };
+  const command = resolveFlightObjectiveCommand(state);
+  assert.equal(command.owner, 'tracked-mission');
+  const dest = flightDestinationSurface(state, command);
+  assert.equal(dest.compactAction, 'Bring back the 47-A sample',
+    'the sample aboard still reads the job title, never "Deliver 47-A to Helios Station"');
+});
+
 test('campaign story objective stays off the mission tracker during a live Crucible run', () => {
   const state = { run: { kind: 'survival', ruleset: 'swarm', phase: 'active' } };
   const storyCommand = { owner: 'story' };

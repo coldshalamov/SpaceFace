@@ -1314,8 +1314,12 @@ async function deliverAtTethys(missionId, timeout) {
 const advState = () => page.evaluate(async () => {
   const s = window.SF.state; const me = s.entities.get(s.playerId); const wp = s.nav && s.nav.waypoint;
   const sm = window.SF.ctx && window.SF.ctx.screenManager;
+  const wpMission = wp?.missionId != null
+    ? (s.missions?.active || []).find((m) => m && m.id === wp.missionId) || null : null;
+  const openingSample = wp?.markerId === 'onboarding:seam'
+    || (wpMission?.storyTag === 'campaign47a:b0:recovery' && wpMission?.params?.sampleRecovered !== true);
   let waypointPos = wp?.pos;
-  if (wp?.markerId === 'onboarding:seam' || wp?.label === '47-A Recovery Site') {
+  if (openingSample) {
     const { resolveWaypointPresentationPosition } = await import('/src/ui/navigationWaypoint.js');
     waypointPos = resolveWaypointPresentationPosition(s, wp);
   }
@@ -1353,7 +1357,8 @@ const advState = () => page.evaluate(async () => {
   for (const e of s.entityList || []) if (e && e.alive !== false && e.type === 'station') stations.push({ id: e.id, name: e.name || e.data?.name || e.data?.stationName || e.defId, d: Math.round(me ? Math.hypot(e.pos.x - me.pos.x, e.pos.z - me.pos.z) : 0) });
   stations.sort((a, b) => a.d - b.d);
   return { mode: s.mode, top: sm && sm.top ? sm.top() : null, sim: +(+s.simTime).toFixed(1), pos: me ? [me.pos.x, me.pos.z] : null, speed: me && me.vel ? Math.round(Math.hypot(me.vel.x, me.vel.z)) : null, vel: me && me.vel ? [me.vel.x, me.vel.z] : null,
-    wp: wp ? { kind: wp.kind, label: wp.label, markerId: wp.markerId, pos: waypointPos && [waypointPos.x, waypointPos.z], tid: wp.targetEntityId, sectorId: wp.sectorId, onboarding: !!wp.onboarding } : null, tgt, raid,
+    wp: wp ? { kind: wp.kind, label: wp.label, markerId: wp.markerId, pos: waypointPos && [waypointPos.x, waypointPos.z], tid: wp.targetEntityId, sectorId: wp.sectorId, onboarding: !!wp.onboarding,
+      missionTag: wpMission?.storyTag || null, missionRecovered: wpMission ? wpMission.params?.sampleRecovered === true : null } : null, tgt, raid,
     tetherTargetId, openingRock, sampleRecovered, mineOn: s.input?.actions?.aimedMine === true,
     raidWithdrew: s.onboarding?.raid?.pilotWithdrew === true,
     autopilot: s.nav?.autopilot?.active === true,
@@ -1715,7 +1720,8 @@ async function adventureRoute() {
     let tx = null, tz = null, kind = 'none';
     const isRaid = a.wp?.markerId === 'onboarding:raid';
     const isClaimed = a.wp?.markerId === 'onboarding:claimed';
-    const isSeam = a.wp?.markerId === 'onboarding:seam' || /^(47-A Recovery Site|Bright Seam)$/.test(a.wp?.label || '');
+    const isSeam = a.wp?.markerId === 'onboarding:seam'
+      || (a.wp?.missionTag === 'campaign47a:b0:recovery' && a.wp?.missionRecovered === false);
     const towingRaider = !!(isRaid && a.raid && a.tetherTargetId === a.raid.targetId);
     const leavingRaid = argv['raid-withdrawal'] === true && isRaid && a.raid && a.pos;
     const towingOpeningRock = a.wp?.markerId === 'rescue:swing' && a.openingRock && a.tetherTargetId === a.openingRock.id;
@@ -1752,8 +1758,8 @@ async function adventureRoute() {
         }
         await page.keyboard.press('KeyM');
         const chart = page.locator('[data-screen="galaxyMap"]');
-        await chart.getByRole('button', { name: /^Inspect 47-A Recovery Site\b/i }).click({ timeout: 10000 });
-        await armChartCourse('Track Waypoint', '47-A Recovery Site');
+        await chart.locator('.gm-ov-marker-row[data-marker-tone="goal"]').first().click({ timeout: 10000 });
+        await armChartCourse('Track Waypoint', a.wp?.label || '47-A sample');
       }
       continue;
     }

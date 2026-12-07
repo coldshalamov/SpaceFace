@@ -25,7 +25,6 @@ import { isModeAvailable } from '../systems/survivalUnlocks.js';
 import { BLOCK_RULESET } from '../systems/survivalRun.js';
 import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
 import { clearQueuedChallenge } from '../systems/survivalMutators.js';
-import { swarmQuickStartExtras } from '../data/swarmQuickStart.js';
 import { swarmArcadeSeedFor } from '../data/swarmLadder.js';
 import {
   rememberedSwarmStakeId, storedSwarmStakeId, SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY,
@@ -576,29 +575,6 @@ export function buildCrucibleRetryRequest(setup = lastCrucibleSetup(), ruleset =
 /** Test/lifecycle seam: forget the remembered setup. */
 export function clearCrucibleSetup() {
   lastSetup = null;
-}
-
-/**
- * The setup the Swarm front's Launch would build from the remembered room, hull, starting gun and
- * difficulty (within a session the room and hull of the last Swarm launch lead). The front is the
- * one launch path: the title's Swarm door opens it and nothing else starts a Swarm run. Returns the
- * setup, or null.
- */
-export function swarmQuickStartSetup({
-  seed = null,
-  previous = lastCrucibleSetup(),
-  previousRuleset = lastCrucibleRuleset(),
-  stake = lastSwarmStakeUsed(),
-} = {}) {
-  const extras = swarmQuickStartExtras();
-  if (!extras) return null;
-  const fromSwarm = !!previous && previousRuleset === SWARM_RULESET
-    && !previous.dailyDateKey && !previous.weeklyMutatorId && !previous.practice;
-  const pick = lastSwarmDoorPick();
-  const arenaId = (fromSwarm && typeof previous.arenaId === 'string' && previous.arenaId)
-    || pick.arenaId || extras.arenaId;
-  const hullId = (fromSwarm && typeof previous.hullId === 'string' && previous.hullId) || pick.hullId || null;
-  return swarmPlaySetup({ seed, arenaId, hullId, stake: stake || extras.swarmStake });
 }
 
 /**

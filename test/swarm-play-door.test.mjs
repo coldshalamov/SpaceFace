@@ -8,7 +8,7 @@ import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import {
   buildSwarmAgainRequest, clearCrucibleSetup, crucibleHullChoices, lastCrucibleSetup, lastSwarmDoorPick, rememberSwarmDoorPick,
-  requestCrucibleRun, swarmDoorGunFor, swarmOpeningGuns, swarmPlaySetup, swarmQuickStartSetup,
+  requestCrucibleRun, swarmDoorGunFor, swarmOpeningGuns, swarmPlaySetup,
   SWARM_OPENING_GUN_LINES,
 } from '../src/ui/crucibleLaunch.js';
 import { swarmArcadeSeedFor } from '../src/data/swarmLadder.js';
@@ -50,15 +50,15 @@ test('the front remembers room, hull and the gun per hull; unknown ids fall back
     assert.equal(swarmDoorGunFor('ship_hornet', pick).defId, 'wpn_autocannon_s', 'a hull never flown gets the default');
     globalThis.localStorage.setItem('sf.swarm.doorPick.v1', JSON.stringify({ arenaId: 'nowhere', hullId: 'ship_saucer' }));
     assert.deepEqual(lastSwarmDoorPick(), { arenaId: null, hullId: null, guns: {} }, 'an unearned hull is not remembered');
-    // The title press and PLAY fly the same run.
+    // PLAY builds from the same remembered picks (the front's own swarmPlaySetup call).
     rememberSwarmDoorPick({ arenaId: 'helios_core', hullId: 'ship_mule', gunDefId: 'wpn_pulse_laser_s' });
-    const quick = swarmQuickStartSetup({ previous: null, stake: 'veteran' });
-    assert.equal(quick.hullId, 'ship_mule');
-    assert.deepEqual(quick.loadout, []);
-    assert.equal(quick.zeroScrapOpening, true);
-    assert.equal(quick.retryOpeningEquipment.gun.defId, 'wpn_pulse_laser_s');
-    assert.equal(quick.swarmStake, 'veteran');
-    assert.equal(quick.seed, swarmArcadeSeedFor('helios_core'), 'a ladder room plays its Course');
+    const play = swarmPlaySetup({ stake: 'veteran' });
+    assert.equal(play.hullId, 'ship_mule');
+    assert.deepEqual(play.loadout, []);
+    assert.equal(play.zeroScrapOpening, true);
+    assert.equal(play.retryOpeningEquipment.gun.defId, 'wpn_pulse_laser_s');
+    assert.equal(play.swarmStake, 'veteran');
+    assert.equal(play.seed, swarmArcadeSeedFor('helios_core'), 'a ladder room plays its Course');
   } finally { globalThis.localStorage = prior; }
 });
 

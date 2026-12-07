@@ -452,8 +452,11 @@ async function readActiveObjectiveTarget(page) {
     const label = String(waypoint?.label || waypoint?.sectorName || waypoint?.reason || waypoint?.mapLabel || '').trim();
     if (!waypoint?.pos || !Number.isFinite(waypoint.pos.x) || !Number.isFinite(waypoint.pos.z) || !label) return null;
     const openingContract = state.missions?.active?.find(mission => mission.id === waypoint.missionId
-      && mission.status === 'active' && mission.params?.contractId === '47-A');
-    if (!openingContract || label !== '47-A Recovery Site') return null;
+      && mission.status === 'active'
+      && mission.storyTag === 'campaign47a:b0:recovery'
+      && mission.params?.contractId === '47-A'
+      && mission.params?.sampleRecovered !== true);
+    if (!openingContract) return null;
     return {
       sourceId: 'active-map-goal',
       targetEntityId: waypoint.targetEntityId == null ? null : String(waypoint.targetEntityId),

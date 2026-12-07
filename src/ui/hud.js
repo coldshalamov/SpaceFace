@@ -697,13 +697,17 @@ function mtObjectiveAction(action, wp) {
   return `${verb} · ${destination}`;
 }
 
+/** The opening contract's one action line: every surface says the same words, whether the
+ *  sample is still on the rock or already aboard. */
+export const RECOVERY_47A_ACTION_LABEL = 'Bring back the 47-A sample';
+
 function compactRecoveryAction(mission, waypoint) {
   if (mission?.storyTag === CONTRACT_47A_B0_TAG && mission.params?.sampleRecovered) {
-    return localizeText('Deliver 47-A to Helios Station');
+    return localizeText(RECOVERY_47A_ACTION_LABEL);
   }
   if (mission?.storyTag === CONTRACT_47A_B0_TAG
     || (waypoint?.kind === 'mission' && waypoint.label === '47-A sample')) {
-    return localizeText('Bring back the 47-A sample');
+    return localizeText(RECOVERY_47A_ACTION_LABEL);
   }
   return '';
 }
