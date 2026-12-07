@@ -15,6 +15,13 @@ export function activeMissionCount(state) {
   return activeJobs(state).length;
 }
 
+/** Live jobs the pilot TOOK from a desk. The opening's own story contract (47-A) is installed at cold
+ *  start, so it is the player's job on every surface (activeMissionCount) but never makes the Getting
+ *  Started strip read "Jobs done" before the pilot has been to the board. */
+export function deskJobCount(state) {
+  return activeJobs(state).filter((m) => !(typeof m.storyTag === 'string' && m.storyTag.startsWith('campaign47a:'))).length;
+}
+
 function missionOfferId(m) {
   return m && (m.id != null ? m.id : m.missionId);
 }

@@ -8,7 +8,7 @@ import { isPlayerWanted } from '../../systems/heat.js';
 import { WANTED_DOCKED_CLAUSE, wantedClearClause, wantedDockedHead, wantedKindText } from '../wantedReason.js';
 import { prettyType } from './stationHubFormatters.js';
 import { stationTabLabel } from './stationHubModel.js';
-import { activeMissionCount } from './stationMissionModel.js';
+import { activeMissionCount, deskJobCount } from './stationMissionModel.js';
 import { activeJobs, trackedJob } from '../trackedJob.js';
 import { playerYardSummary } from './serviceQuotes.js';
 import { sellableCargoQuantity } from '../../systems/cargoReservations.js';
@@ -360,7 +360,8 @@ export function firstDockHandoffSteps(state = {}) {
   const ob = state.onboarding || {};
   const beatDoneAt = ob.beatDoneAt || {};
   const activeJobs = activeMissionCount(state);
-  const missionDone = activeJobs > 0 || beatDoneAt.choice != null || ob.finished === true;
+  // The Jobs step asks for a job from the desk; the installed 47-A does not answer it.
+  const missionDone = deskJobCount(state) > 0 || beatDoneAt.choice != null || ob.finished === true;
   const departureChips = departureReadinessChips(state);
   const departure = departureReadinessSummary(departureChips);
   // FIRST HOUR (2026-11-21): the first dock is now the game's first objective, so "the dock beat

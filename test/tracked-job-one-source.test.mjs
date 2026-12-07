@@ -40,10 +40,13 @@ test('the departure readout counts 47-A as a job, not as an empty board', () => 
   assert.match(tracked.text, /47-A/);
 });
 
-test('the Getting Started jobs step is done once 47-A is installed', () => {
+test('the Getting Started jobs step still asks for a desk job while only the installed 47-A is held', () => {
   const step = firstDockHandoffSteps(fresh()).find((s) => s.key === 'missions');
-  assert.equal(step.done, true);
-  assert.doesNotMatch(step.text, /Accept a/);
+  assert.equal(step.done, false, 'the installed 47-A is not a job taken from the board');
+  assert.match(step.text, /Accept a/);
+  const taken = fresh();
+  taken.missions.active.push({ id: 'desk1', status: 'active', type: 'cargo_delivery', title: 'Haul', objectiveProgress: 0, objectiveTarget: 1 });
+  assert.equal(firstDockHandoffSteps(taken).find((s) => s.key === 'missions').done, true);
 });
 
 test('during the tutorial rail Pause names the lesson step first and the tracked job under it', () => {
