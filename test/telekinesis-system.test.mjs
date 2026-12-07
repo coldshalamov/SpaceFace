@@ -199,3 +199,34 @@ test('the sim publishes one unsaved lead: target id plus the offset from the tar
   publishAimLead(h.state);
   assert.deepEqual([h.state.player.aimLead.valid, h.state.player.aimLead.targetId], [false, null], 'no lock, no lead');
 });
+
+// The pilot nodes change the cast itself: Strong Mind throws harder, Wide Mind lays more boxes.
+function castImpulse(nodes) {
+  const h = boot();
+  h.state.run.pilot = { nodes, points: {}, level: 5 };
+  h.step(R(true, 0, 0));
+  h.step(R(true, 80, 80)); h.step(R(false, 150, 150));
+  h.step(L(true, 0, 0)); h.step(L(false, 100, 0));
+  const c = consumePhysicsCommand(h.ids.find((e) => e.id === 2));
+  return { h, x: c?.impulses?.[0]?.x ?? 0 };
+}
+
+test('Strong Mind: the same cast throws the same body harder', () => {
+  const base = castImpulse([]);
+  const strong = castImpulse(['conjurer_strong_mind']);
+  assert.ok(base.x > 0 && strong.x > base.x, 'level 2 impulse ' + strong.x + ' beats level 1 ' + base.x);
+  assert.ok(strong.h.tk().lastCast, 'it cast');
+});
+
+test('Wide Mind: two more boxes in one cast', () => {
+  const lay = (nodes) => {
+    const h = boot();
+    h.state.run.pilot = { nodes, points: {}, level: 5 };
+    h.step(R(true, 0, 0));
+    for (let i = 0; i < 6; i++) { h.step(R(true, 90, 90)); h.step(R(false, 150, 150)); } // 12 ticks, inside the aim window
+    return h.tk();
+  };
+  assert.equal(lay([]).boxes.length, TELEKINESIS_BASE_BOXES);
+  assert.equal(lay(['conjurer_wide_mind']).boxes.length, TELEKINESIS_BASE_BOXES + 2);
+  assert.equal(lay(['conjurer_wide_mind']).maxBoxes, TELEKINESIS_BASE_BOXES + 2, 'the render limit follows');
+});

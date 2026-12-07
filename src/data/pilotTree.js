@@ -101,6 +101,11 @@ const RIGGER = branchNodes('rigger', [
 ]);
 
 const CONJURER = branchNodes('conjurer', [
+  // Telekinesis (right mouse). Swarm owns it from round one, so the root is Adventure only; the nodes
+  // that build on it count as unlocked in Swarm (see needMet).
+  [1, 'Telekinesis', 'Right mouse: time almost stops. Box what you want, drag an arrow, and throw it all.', { adventureOnly: true, minLevel: 3 }],
+  [1, 'Strong Mind', 'Your throws launch harder and recharge sooner: one telekinesis level up.', { needs: 'conjurer_telekinesis' }],
+  [1, 'Wide Mind', 'Two more boxes to catch with in one cast.', { needs: 'conjurer_telekinesis' }],
   [1, 'Quick Cast', 'Every power comes back a quarter sooner.'],
   [1, 'Wide Bore', 'Every power reaches further and covers more ground.'],
   [2, 'Implode', 'Pull becomes a small, fierce well — triple strength, packed tight.'],
@@ -338,6 +343,12 @@ export function lockedPilotNodeIds(pilot) {
   return locked;
 }
 
+// Swarm owns telekinesis from round one, so a node that builds on that root is never held back by it.
+function needMet(card, taken, door) {
+  if (taken.has(card.needs)) return true;
+  return door !== 'adventure' && card.needs === 'conjurer_telekinesis';
+}
+
 function tierGate(tier) {
   const gate = PILOT_TIER_GATES[tier];
   return Number.isInteger(gate) ? gate : 1;
@@ -357,7 +368,9 @@ export function isPilotCardEligible(card, pilot, door) {
   }
   if (!nodeAvailableInDoor(card, door)) return false;
   // A node that builds on another (Stealth's nodes all need the Cloak) waits for it.
-  if (card.needs && !taken.has(card.needs)) return false;
+  if (card.needs && !needMet(card, taken, door)) return false;
+  // A node may wait for a pilot level (Telekinesis opens at 3). Pilots with no level read as 1.
+  if (card.minLevel && !(Number(pilot?.level) >= card.minLevel)) return false;
   const held = Number.isInteger(pilot?.points?.[card.branch]) ? pilot.points[card.branch] : 0;
   return held + 1 >= tierGate(card.tier);
 }
@@ -382,7 +395,10 @@ export function pilotNodeStanding(card, pilot, door) {
   }
   if (!nodeAvailableInDoor(card, door)) return { state: 'locked', needs: 'Adventure only' };
   const branchName = (BRANCH_BY_ID.get(card.branch) || { name: card.branch }).name;
-  if (card.needs && !(Array.isArray(pilot?.nodes) && pilot.nodes.includes(card.needs))) {
+  if (card.minLevel && !(Number(pilot?.level) >= card.minLevel)) {
+    return { state: 'locked', needs: `Needs pilot level ${card.minLevel}` };
+  }
+  if (card.needs && !needMet(card, new Set(Array.isArray(pilot?.nodes) ? pilot.nodes : []), door)) {
     const first = NODE_BY_ID.get(card.needs);
     return { state: 'locked', needs: `Needs ${first ? first.name : card.needs} first` };
   }

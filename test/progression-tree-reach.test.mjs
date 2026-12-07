@@ -16,7 +16,8 @@ import {
 } from '../src/data/pilotTree.js';
 
 function climb(door, order) {
-  const pilot = { points: {}, nodes: [], banked: 0, offer: null };
+  // A climb to the top: a high pilot level, so Telekinesis (open from level 3) is takeable.
+  const pilot = { points: {}, nodes: [], banked: 0, offer: null, level: 99 };
   for (let guard = 0; guard < 500; guard++) {
     const remaining = pilotPicksRemaining(pilot, door);
     const open = eligiblePilotCards(pilot, door);
@@ -32,7 +33,7 @@ function climb(door, order) {
 for (const door of ['swarm', 'adventure']) {
   test(`${door}: greedy climbs (first card, last card) reach every live node and evolution`, () => {
     const inDoor = (node) => door === 'adventure'
-      || !PILOT_BRANCHES.find((b) => b.id === node.branch).adventureOnly;
+      || (!node.adventureOnly && !PILOT_BRANCHES.find((b) => b.id === node.branch).adventureOnly);
     const want = [
       ...PILOT_NODES.filter((n) => PILOT_LIVE_NODE_IDS.has(n.id) && inDoor(n)).map((n) => n.id),
       ...PILOT_EVOLUTIONS.filter((e) => PILOT_LIVE_NODE_IDS.has(e.id)).map((e) => e.id),
