@@ -383,12 +383,6 @@ export function buildVfxWakeTable(deps = {}) {
       idle: (host) => host._statusAttachedQuietEmpty === true,
     },
     {
-      id: 'selectionSigil',
-      // Not drawn (owner, 2026-11-23); the diagnostics row stays 0 as on the legacy path.
-      run: (host) => { sub(host).selectionSigil = 0; return 0; },
-      idle: () => true,
-    },
-    {
       id: 'doctrineTells',
       wakeOn: ['ai:telegraph', 'ai:doctrinePhase'],
       active: (host) => host._doctrineTellActive > 0,

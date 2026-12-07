@@ -56,7 +56,7 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
   const owner = Object.create(vfx);
   // Keep real tool/cable and common transient pools. Unrelated live game systems are not mounted.
   for (const name of ['_ensureOverflowJets', '_initRibbonTrails', '_initArcPreview',
-    '_initDockingCradle', '_initTargetContour', '_initSeamMarkers',
+    '_initDockingCradle', '_initSeamMarkers',
     '_initCombatBeams', '_initFieldGeometry']) owner[name] = NOOP;
   const quarks = new QuarksVfxSystem(); quarks.attach(root);
   owner._initWeaponPresenter = function initToolDebris() {

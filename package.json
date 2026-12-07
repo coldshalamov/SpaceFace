@@ -475,8 +475,6 @@
     "check:vfx-sleep": "node scripts/check-vfx-frame-sleep.mjs",
     "check:vfx-force-language": "node --test test/vfx-field-lifecycle.test.mjs test/vfx-force-language.test.mjs test/vfx-field-geometry-sleep.test.mjs test/pq-193-02-reverse-jets.test.mjs test/weapon-vfx-techniques.test.mjs test/muzzle-structural-vfx.test.mjs test/plasma-stream-thruster.test.mjs test/contrail-corkscrew.test.mjs test/vfx-kit-shove.test.mjs test/vfx-kit-ship-markers.test.mjs",
     "check:vfx-techniques": "node scripts/check-vfx-techniques.mjs",
-    "check:selection-sigil": "node --test test/selection-sigil.test.mjs",
-    "sigil:look": "node scripts/capture-selection-sigil.mjs",
     "check:runtime-witness": "node --test test/runtime-witness.test.mjs",
     "check:hitch-attribution": "node --test test/render-hitch-attribution.test.mjs",
     "check:sector-visual-transition": "node --test test/sector-visual-transition.test.mjs test/space-background-sector-transition.test.mjs",

@@ -8,7 +8,6 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
 import { projectTargetTruth, createTargetTruth, tetherLeadSolution } from '../src/combat/targetTruth.js';
-import { resolveTargetContourEntity } from '../src/render/targetContour.js';
 import { engagedContactReadout } from '../src/ui/targetPanel.js';
 import { computeLeadPipOverlay, leadSolution } from '../src/ai/gunnery.js';
 import { computeLockedLeadPoint } from '../src/combat/autoTargetMode.js';
@@ -17,6 +16,19 @@ import { engageEntityCloak } from '../src/systems/cloak.js';
 import { isHostileToPlayer } from '../src/systems/scanner.js';
 
 applyFeatureConfigToMaps(PRODUCTION_FEATURES);
+
+// The rule the world target mark used (the mark itself is gone): the live selection, else the
+// engaged contact, else nothing. The projection below is what every presenter still reads.
+const _truth = createTargetTruth();
+function resolveTargetContourEntity(state) {
+  const truth = projectTargetTruth(state, _truth);
+  const sel = truth.selectedId != null ? state.entities.get(truth.selectedId) : null;
+  if (sel && sel.alive && sel.pos) return sel;
+  const gunId = truth.effectiveGunTargetId != null && truth.effectiveGunTargetId !== truth.selectedId
+    ? truth.effectiveGunTargetId : null;
+  const gun = gunId != null ? state.entities.get(gunId) : null;
+  return gun && gun.alive && gun.pos ? gun : null;
+}
 
 function stamp(entity, gen) {
   Object.defineProperty(entity, 'occupantGeneration', { value: gen, writable: true, configurable: true, enumerable: false });

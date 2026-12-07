@@ -12324,10 +12324,6 @@ export const vfx = {
       this._updateTumbleBodyLanguageVfx(dt);
       this._updateEnvironmentMaterialVfx(dt);
       this._updateStatusAttachedVfx(dt);
-      // The world selection sigil (the cyan astrolabe ring, ticks and hexagon round the selected
-      // body) is not drawn: owner, 2026-11-23, no rings round things. The target card and the DOM
-      // lock bracket say what is selected; the Line's aim tag and release path say where a throw goes.
-      sub.selectionSigil = 0;
       // M1 doctrine telegraphs — sustain FLYBY/TETHER/CHARGE cues across the pre-fire window.
       if (this._doctrineTellActive > 0) this._updateDoctrineTells(dt);
       if (this._arcPreviewActive()) {

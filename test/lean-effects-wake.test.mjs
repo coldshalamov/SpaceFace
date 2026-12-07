@@ -223,7 +223,9 @@ test('every sub-updater the legacy branch calls is registered in the wake table'
   const missing = [...called].filter((name) => !registered.includes(`host.${name}(`));
   assert.deepEqual(missing, [], `legacy calls without a registered updater: ${missing.join(', ')}`);
   assert.ok(called.size >= 34, `found ${called.size} legacy calls`);
-  assert.ok(/sub\.selectionSigil = 0/.test(legacy));
+  // The world selection sigil is deleted (owner: no rings round things): neither path writes a row for it.
+  assert.ok(!/selectionSigil/.test(legacy), 'no selection sigil row on the legacy path');
+  assert.ok(!buildVfxWakeTable().updaters.some((u) => u.id === 'selectionSigil'), 'no selection sigil updater');
   const ids = table.updaters.map((u) => u.id);
   assert.equal(new Set(ids).size, ids.length, 'ids are unique');
   // The table builds into a registry without throwing (every source name resolves).

@@ -13,7 +13,7 @@ const NOOP = () => {};
 const UNRELATED_CONSTRUCTORS = [
   '_ensureOverflowJets', '_initRibbonTrails', '_initMiningBeam', '_initTetherCable',
   '_initArcPreview', '_initMasslineReleaseArc', '_initMasslineSwingTrace',
-  '_initMonofilamentBlade', '_initDockingCradle', '_initApexFlare', '_initTargetContour',
+  '_initMonofilamentBlade', '_initDockingCradle', '_initApexFlare',
   '_initSeamMarkers', '_initCombatBeams', '_initFieldGeometry',
 ];
 
