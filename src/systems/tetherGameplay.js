@@ -26,6 +26,7 @@ import { tickLineHeadBehaviors, tryCouplerTie, tryBarbHook, trySealMark } from '
 import { stepLatchRepair } from '../combat/latchRepair.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { INPUT_WINDOWS } from '../data/inputWindows.js';
 import { contextualAttachmentWorlds, towAnchorAtCenterOfMass } from './attachmentWorlds.js';
 export { contextualAttachmentWorlds } from './attachmentWorlds.js';
 import { publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js';
@@ -154,9 +155,6 @@ const SWARM_AIM_FLOOR = 0.25;
 const SWARM_PAINT_MARGIN = 0.30;
 // Margin-scaled preview stability: near-ties wait briefly to avoid HUD flicker; a decisive aim
 // shift (or flying clearly past a body) switches on the spot.
-const ACQUISITION_SWITCH_MARGIN = 0.06;
-const ACQUISITION_HOLD_S = 0.14;
-const ACQUISITION_INSTANT_MARGIN = 0.16;
 // Moving the cursor at least this far wakes the preview on the next tick instead of waiting out
 // the idle ACQUISITION_REFRESH_S throttle.
 const ACQUISITION_CURSOR_WAKE_WU = 10;
@@ -245,8 +243,8 @@ export function playerTetherSpoolOut(state, player) {
 // removed: with no margin at all two near-equal close targets traded the preview every tick and the
 // reticle flickered (LATCH-2).
 const QUICK_LATCH_RANGE_WU = 120;
-const QUICK_LATCH_SWITCH_MARGIN = ACQUISITION_SWITCH_MARGIN * 0.5;
-const QUICK_LATCH_INSTANT_MARGIN = ACQUISITION_INSTANT_MARGIN * 0.5;
+const QUICK_LATCH_SWITCH_MARGIN = INPUT_WINDOWS.switchMargin * 0.5;
+const QUICK_LATCH_INSTANT_MARGIN = INPUT_WINDOWS.instantMargin * 0.5;
 function quickLatchChallengerNear(state, player, snapshot) {
   if (!pilotHas(state, 'rigger_quick_latch')) return false;
   const best = snapshot.ranked.find((record) => record.score > 0) || snapshot.ranked[0];
@@ -1264,9 +1262,9 @@ export const tetherGameplay = {
         // first ranked tick: no acquisition hold to wait out before the press can take it. The
         // switch margin shrinks (half the normal one) rather than vanishing, so two near-equal
         // close targets cannot trade the preview every tick (LATCH-2).
-        switchMargin: quickNear ? QUICK_LATCH_SWITCH_MARGIN : ACQUISITION_SWITCH_MARGIN,
-        holdS: quickNear ? 0 : ACQUISITION_HOLD_S,
-        instantMargin: quickNear ? QUICK_LATCH_INSTANT_MARGIN : ACQUISITION_INSTANT_MARGIN,
+        switchMargin: quickNear ? QUICK_LATCH_SWITCH_MARGIN : INPUT_WINDOWS.switchMargin,
+        holdS: quickNear ? 0 : INPUT_WINDOWS.holdS,
+        instantMargin: quickNear ? QUICK_LATCH_INSTANT_MARGIN : denseAimInstantMargin(snapshot.ranked),
       },
     );
     this._acquisitionMemory = stable.memory;
@@ -3347,7 +3345,8 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
     isHostile: hostileOf,
     isObstructed: (entity) => denialById.get(entity.id) === 'blocked',
     ownershipOf: (entity) => masslineScoringOwnership(entity, player, state),
-    reachAllowanceOf: (entity) => Math.max(0, Number(entity && entity.radius) || 0),
+    // The ranker's reach gate and the admission's acquisitionOutOfRange take the same table margin.
+    reachAllowanceOf: (entity) => Math.max(0, Number(entity && entity.radius) || 0) + maxLength * INPUT_WINDOWS.rangeMarginFrac,
   });
   const lead = ranked.find((record) => record.score > 0) || ranked[0];
   const leadContext = lead && lead.reasons && lead.reasons.context;
@@ -3566,7 +3565,17 @@ export function acquisitionDenialReason(entity, playerId) {
 
 function acquisitionOutOfRange(player, target, maxLength) {
   const distance = Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z);
-  return distance > maxLength + Math.max(0, finite(target.radius));
+  // The latch starts inside the table's range margin; the Line's own length does not change.
+  return distance > maxLength * (1 + INPUT_WINDOWS.rangeMarginFrac) + Math.max(0, finite(target.radius));
+}
+
+/** A crowded aim needs a wider decisive lead before the sight jumps between neighbours. */
+function denseAimInstantMargin(ranked) {
+  let inAim = 0;
+  if (Array.isArray(ranked)) {
+    for (let i = 0; i < ranked.length; i++) if (ranked[i] && ranked[i].score > 0) inAim++;
+  }
+  return inAim >= INPUT_WINDOWS.denseCount ? INPUT_WINDOWS.instantMarginDense : INPUT_WINDOWS.instantMargin;
 }
 
 function validateAcquisitionTarget(host, player, target, def, state, obstacles = null, admissionSource = null, mode = 'ranked') {

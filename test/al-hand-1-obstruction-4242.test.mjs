@@ -311,6 +311,24 @@ test('rope-aim-latch: pointing at the Wasp latches the Wasp past a rock that is 
   assert.equal(h.events.latched.at(-1)?.targetId, wasp.id, 'the Line takes the Wasp, not the rock');
 });
 
+test('rope-aim-latch: a Wasp just past the Line reach latches inside the margin, one clearly beyond does not, and the margin line stays alive', () => {
+  const near = hostileShip(2, { pos: { x: 420, z: 0 } });
+  const h = buildHarness({ contacts: [near] });
+  step(h, { cursor: true, aim: near.pos });
+  assert.equal(h.state.masslineAcquisition?.selected?.status, 'ready', 'the sight and the press read the same reach');
+  step(h, { cursor: true, aim: near.pos, latch: true });
+  assert.equal(h.events.latched.at(-1)?.targetId, near.id, 'a target inside the reach margin latches');
+  for (let i = 0; i < 60; i++) step(h);
+  assert.equal(h.system._active?.targetId, near.id, 'the margin line is still alive one second later');
+  assert.equal(h.events.broke.length + h.events.released.length + h.events.cut.length, 0);
+
+  const far = hostileShip(3, { pos: { x: 600, z: 0 } });
+  const g = buildHarness({ contacts: [far] });
+  step(g, { cursor: true, aim: far.pos });
+  step(g, { cursor: true, aim: far.pos, latch: true });
+  assert.equal(g.events.latched.length, 0, 'a target clearly beyond the margin does not latch');
+});
+
 test('AL-HF-08 §2: a rock that cannot be latched never stands between the ship and the Wasp', () => {
   const wasp = hostileShip(2);
   const h = buildHarness({ contacts: [wasp] });
