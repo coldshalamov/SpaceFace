@@ -169,7 +169,7 @@ const memoByState = new WeakMap();
 
 function memoFor(state) {
   let m = memoByState.get(state);
-  if (!m) { m = { id: null, gen: 0, kind: null, nextStickAt: 0 }; memoByState.set(state, m); }
+  if (!m) { m = { id: null, gen: 0, kind: null, nextStickAt: 0, lockedByEdge: false }; memoByState.set(state, m); }
   return m;
 }
 
@@ -193,6 +193,13 @@ function writeSelection(state, memo, id, kind, cycle) {
   memo.id = id;
   memo.gen = e ? finite(occupantGenerationOf(e)) : 0;
   memo.kind = id == null ? null : kind;
+  memo.lockedByEdge = false;
+}
+
+/** True while the current selection was made by a player press (Tab, pad lock, touch lock), not by an auto handoff, auto-fire or an adopted write. */
+export function selectionMadeByPlayerEdge(state) {
+  const memo = memoByState.get(state);
+  return !!memo && memo.lockedByEdge === true && memo.id != null && memo.id === state?.player?.targetId;
 }
 
 function applyEdge(state, memo, player, edge) {
@@ -208,6 +215,7 @@ function applyEdge(state, memo, player, edge) {
       return;
     }
     writeSelection(state, memo, pick.id, pick.kind, pick.cycle);
+    memo.lockedByEdge = true;
     if (inp) inp.targetAssistDisabled = false;
   } else if (kind === 'break' || kind === 'clear') {
     writeSelection(state, memo, null, null, null);
@@ -264,6 +272,7 @@ export function tickSelection(state) {
       memo.id = id;
       memo.gen = finite(occupantGenerationOf(e));
       memo.kind = kind;
+      memo.lockedByEdge = false;
     }
     if (memo.kind === 'hostile' && memo.id === id && !(e.pos && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) <= SCANNER_CONTACT_RANGE)) {
       // A hostile that left sensor range is a lost track: the lock moves on to the next hostile.

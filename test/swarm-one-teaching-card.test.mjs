@@ -39,6 +39,7 @@ import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { setPromptDevice, setGamepadGlyphSet } from '../src/ui/bindings.js';
 import { POWER_STRIP } from '../src/ui/powerRail.js';
+import { tickSelection } from '../src/combat/targetSelect.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
 import { createRunState } from '../src/core/runState.js';
 
@@ -855,9 +856,10 @@ test('round five shows the lock card even after round two used Tab, then retires
   }, { state });
 });
 
-test('survivalAnnounce emits swarm:targetLocked once for a live Swarm hostile lock and ignores object or non-Swarm locks', () => {
+test('survivalAnnounce emits swarm:targetLocked once for a Swarm hostile lock the pilot pressed, and ignores object, non-Swarm and auto-written locks', () => {
   const state = createSwarmState(2);
   state.tick = 0;
+  state.input = { selectEdges: [], aimWorld: { x: 0, z: 0 } };
   const bus = createBus();
   const locks = [];
   bus.on('swarm:targetLocked', (p) => locks.push(p));
@@ -868,11 +870,30 @@ test('survivalAnnounce emits swarm:targetLocked once for a live Swarm hostile lo
   announcer._lastLockedHostileId = null;
   announcer._arenaIntroArmed = false;
   announcer._waveIntroArmed = 0;
-  state.player.targetId = 9;
-  state.player.targetKind = 'hostile';
+  const tickSel = (edges = []) => { state.input.selectEdges = edges; state.tick += 1; state.simTime += 1 / 60; tickSelection(state); state.input.selectEdges = []; };
+  // Auto-fire on, no press: the selection writer hands the lock to the nearest hostile. Not a lock press.
+  state.input.autoFire = true;
+  tickSel();
+  assert.equal(state.player.targetId, 9, 'auto-fire wrote the lock');
+  announcer.update();
+  assert.deepEqual(locks, [], 'an auto-written lock emits nothing');
+  state.input.autoFire = false;
+  // The pilot presses Tab (pad LB+R3 and the touch lock button ride the same edge): one event.
+  state.player.targetId = null; state.player.targetKind = null;
+  tickSel();
+  announcer._lastLockedHostileId = null;
+  tickSel([{ kind: 'tab', x: 120, z: 0 }]);
   announcer.update();
   announcer.update();
-  assert.deepEqual(locks, [{ targetId: 9, wave: 2 }], 'the same lock emits once');
+  assert.deepEqual(locks, [{ targetId: 9, wave: 2 }], 'the same pressed lock emits once');
+  // The locked hostile dies and the lock hands off to the next hostile: not a press.
+  state.entities.get(9).alive = false;
+  const second = { id: 11, type: 'ship', team: 3, alive: true, pos: { x: 150, z: 0 }, radius: 10, data: { lootTableId: "wasp_swarmer", combat: { targetId: 1 }, ai: { forcePlayerTarget: true, huntPlayer: true } } };
+  state.entities.set(11, second); state.entityList.push(second);
+  tickSel();
+  assert.equal(state.player.targetId, 11, 'the kill handed the lock on');
+  announcer.update();
+  assert.equal(locks.length, 1, 'a handoff lock emits nothing');
   state.player.targetKind = 'object';
   announcer.update();
   assert.equal(locks.length, 1, 'an object lock is ignored');

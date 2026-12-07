@@ -50,6 +50,7 @@ import { ensureFoundryHall } from './foundryHallRuntime.js';
 import { isSwarmSpecialistRun, swarmSpecialistBriefForEnemy } from '../data/swarmSpecialists.js';
 import { SWARM_TEACH_MECHANIC_BY_ENEMY } from '../data/swarmTeaching.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
+import { selectionMadeByPlayerEdge } from '../combat/targetSelect.js';
 import { pluralWord } from '../core/numberFormat.js';
 
 
@@ -655,6 +656,9 @@ export const survivalAnnounce = {
       return;
     }
     if (tid === this._lastLockedHostileId) return;
+    // The lock card retires on a lock the pilot made (Tab, pad lock, touch lock). A kill handoff,
+    // auto-fire or idle-stick aim writes the same field and must not count as pressing lock.
+    if (!selectionMadeByPlayerEdge(state)) return;
     const player = state?.entities?.get?.(state.playerId);
     const target = state?.entities?.get?.(tid);
     if (!player || player.alive === false || !target || target.alive === false
