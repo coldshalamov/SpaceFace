@@ -671,7 +671,7 @@ test('an EMP combat:damage packet triggers electronic disruption glitch', () => 
   }
 });
 
-test('one shield break yields one disruption and one ui_deny cue, even with the EMP and polled paths gone', () => {
+test('one shield break yields one disruption and zero ui_deny cues from HUD (audio owns the blip)', () => {
   const fx = mountTestFixture();
   const audio = [];
   const toasts = [];
@@ -688,15 +688,16 @@ test('one shield break yields one disruption and one ui_deny cue, even with the 
     fx.bus.emit('combat:emp', { targetId: fx.player.id });
     fx.step(1 / 60);
     fx.flushRaf();
-    assert.equal(audio.filter((p) => p && p.id === 'ui_deny').length, 1, 'exactly one ui_deny cue');
+    assert.equal(audio.filter((p) => p && p.id === 'ui_deny').length, 0, 'HUD no longer owns the blip — zero cues from HUD');
     assert.equal(fx.hud.getDisrupted(), true, 'the one disruption is showing');
     assert.equal(toasts.length, 0, 'full mode adds no words');
+    // Per fh1-shield-blip-audio: shieldDown blip ownership is on the audio system, counted there.
   } finally {
     fx.restore();
   }
 });
 
-test('full mode EMP keeps glitch plus audio blip and adds no words', () => {
+test('full mode EMP keeps glitch and emits no blip from HUD and adds no words', () => {
   const fx = mountTestFixture();
   const audio = [];
   const toasts = [];
@@ -706,14 +707,14 @@ test('full mode EMP keeps glitch plus audio blip and adds no words', () => {
     fx.bus.emit('combat:damage', { targetId: fx.player.id, damageType: 'emp', emp: true });
     fx.flushRaf();
     assert.equal(fx.hud.getDisrupted(), true, 'full mode keeps the flash');
-    assert.ok(audio.some((p) => p && p.id === 'ui_deny'), 'full mode keeps the restrained blip');
+    assert.equal(audio.filter((p) => p && p.id === 'ui_deny').length, 0, 'HUD owns no blip anymore');
     assert.equal(toasts.length, 0, 'full mode adds no replacement words');
   } finally {
     fx.restore();
   }
 });
 
-test('motion-reduced EMP keeps blip and gains a short label instead of the flash', () => {
+test('motion-reduced EMP gains a short label instead of the flash and emits no blip from HUD', () => {
   const fx = mountTestFixture({ motionReduce: true });
   const audio = [];
   const toasts = [];
@@ -722,7 +723,7 @@ test('motion-reduced EMP keeps blip and gains a short label instead of the flash
   try {
     fx.bus.emit('combat:damage', { targetId: fx.player.id, damageType: 'emp', emp: true });
     assert.equal(fx.hud.getDisrupted(), false, 'reduced motion must suppress the flash');
-    assert.ok(audio.some((p) => p && p.id === 'ui_deny'), 'reduced motion keeps the restrained blip');
+    assert.equal(audio.filter((p) => p && p.id === 'ui_deny').length, 0, 'HUD emits no blip');
     assert.ok(toasts.some((p) => p && p.text === 'EMP HIT — systems disrupted' && p.kind === 'warn'),
       'reduced motion replaces the flash with a short label');
   } finally {
@@ -730,7 +731,7 @@ test('motion-reduced EMP keeps blip and gains a short label instead of the flash
   }
 });
 
-test('flash-reduced shield break keeps blip and names the hazard without the flash', () => {
+test('flash-reduced shield break names the hazard without the flash and emits no blip from HUD', () => {
   const fx = mountTestFixture({ flashReduce: true });
   const audio = [];
   const toasts = [];
@@ -739,7 +740,7 @@ test('flash-reduced shield break keeps blip and names the hazard without the fla
   try {
     fx.bus.emit('combat:damage', { targetId: fx.player.id, brokeShield: true });
     assert.equal(fx.hud.getDisrupted(), false, 'reduced flash must suppress the flash');
-    assert.ok(audio.some((p) => p && p.id === 'ui_deny'), 'reduced flash keeps the restrained blip');
+    assert.equal(audio.filter((p) => p && p.id === 'ui_deny').length, 0, 'HUD emits no blip');
     assert.ok(toasts.some((p) => p && p.text === 'SHIELDS COLLAPSED' && p.kind === 'warn'),
       'reduced flash replaces the flash with a short label');
   } finally {

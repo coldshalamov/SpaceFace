@@ -2981,6 +2981,8 @@ export const audio = {
     rt._lastTrafficBlipAt = 0;
     rt._lastMachineryAt = 0;
     rt._signatureLastAt = Object.create(null);
+    rt._shieldBlipLastAtS = -Infinity;
+    rt._shieldBlipLastTick = -Infinity;
     rt._lastSquelchEndTime = 0;
     rt._themeSectorId = null;
     rt._themeFactionId = null;
@@ -3117,6 +3119,24 @@ export const audio = {
         // one collapse, one crack.
         this.play('sfx_shield_blowout_discharge', { position, gain: 0.9, critical: true });
         this.play('sfx_shield_blowout_alarm', { gain: 0.8, critical: true, duck: true });
+        // FH1-SHIELD-BLIP-AUDIO: the shield-break warning blip (formerly HUD audio:cue
+        // ui_deny) is owned here so sound has one owner. One blip per break: the 0.18 s
+        // simTime guard drops same-break echoes but lets a genuinely later break blip again.
+        // Keyed on simTime, not wall time, so the HUD's old timer is gone with the emit.
+        const rtBlip = this.rt;
+        const nowS = Number(this.state && this.state.simTime);
+        const nowTick = Number(this.state && this.state.tick);
+        let allowBlip = true;
+        if (rtBlip && Number.isFinite(nowS)) {
+          const lastAt = rtBlip._shieldBlipLastAtS;
+          allowBlip = !Number.isFinite(lastAt) || nowS < lastAt || (nowS - lastAt >= 0.18);
+          if (allowBlip) rtBlip._shieldBlipLastAtS = nowS;
+        } else if (rtBlip && Number.isFinite(nowTick)) {
+          const lastTick = rtBlip._shieldBlipLastTick;
+          allowBlip = !Number.isFinite(lastTick) || nowTick < lastTick || (nowTick - lastTick >= 11);
+          if (allowBlip) rtBlip._shieldBlipLastTick = nowTick;
+        }
+        if (allowBlip) this.play('sfx_ui_error', { gain: 0.8 });
       }
     });
     bus.on('shieldRestored', (p) => {

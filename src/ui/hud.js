@@ -2532,12 +2532,6 @@ export function createHud(ctx, alerts) {
     const isMotionReduced = getMotionReduced() || !!(state.settings && state.settings.video && state.settings.video.motionReduce);
     const isFlashReduced = getFlashReduced() || !!(state.settings && state.settings.video && state.settings.video.flashReduce);
     const reduced = isMotionReduced || isFlashReduced;
-    // The restrained audio blip is the cue under Reduce, not a second effect: the audio system
-    // owns mute gating centrally, so emitting here is silent for muted players and identifying
-    // for everyone else. Never gate words behind the flash gate with it.
-    if (ctx.bus && typeof ctx.bus.emit === 'function') {
-      ctx.bus.emit('audio:cue', { id: 'ui_deny' });
-    }
     if (reduced) {
       // INF-100: the scanline flash stays off, but the hazard must still read as words — EMP has
       // no banner or caption anywhere else, so a muted Reduce player would otherwise lose the hit
