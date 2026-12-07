@@ -21,7 +21,6 @@ import { swarmHeldWeaponDefId } from '../src/systems/playerModifiers.js';
 import {
   SWARM_FLOOR_PLANS,
   SWARM_FLOOR_PAD_KIND,
-  SWARM_FLOOR_WALL_GUN_PRICE,
   SWARM_FLOOR_CRATE_PRICE,
   SWARM_FLOOR_CRATE_PULLS_PER_MOVE,
   SWARM_FLOOR_PAD_RETRY_S,
@@ -35,6 +34,9 @@ import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 
 const DT = 1 / 60;
 const HORNET_SLOTS = buildSlotList(SHIPS.find((s) => s.id === 'ship_hornet'));
+const FOUNDRY_PLAN = SWARM_FLOOR_PLANS.helios_core;
+const FOUNDRY_SOUTH_GUN = FOUNDRY_PLAN.wallGuns.find((g) => g.id === 'foundry-gun-south');
+const FOUNDRY_NE_GUN = FOUNDRY_PLAN.wallGuns.find((g) => g.id === 'foundry-gun-ne');
 
 function makeFields() {
   const live = new Map();
@@ -221,14 +223,14 @@ test('a helios_core install arms six lit pads at the authored Foundry spots', ()
     assert.ok(Math.abs(crate.pos.x - (anchor.x + plan.crateSpots[0].dx)) < 1e-6
       && Math.abs(crate.pos.z - (anchor.z + plan.crateSpots[0].dz)) < 1e-6,
       'the Crate opens on authored spot 0');
-    assert.equal(south.data.swarmFloorPad.price, 12);
-    assert.equal(ne.data.swarmFloorPad.price, SWARM_FLOOR_WALL_GUN_PRICE);
+    assert.equal(south.data.swarmFloorPad.price, FOUNDRY_SOUTH_GUN.price);
+    assert.equal(ne.data.swarmFloorPad.price, FOUNDRY_NE_GUN.price);
     assert.equal(crate.data.swarmFloorPad.price, SWARM_FLOOR_CRATE_PRICE);
-    assert.equal(south.data.swarmFloorPad.label, 'KINETIC TURRET · 12');
-    assert.equal(ne.data.swarmFloorPad.label, 'CONCUSSION CANNON S · 500');
+    assert.equal(south.data.swarmFloorPad.label, 'KINETIC TURRET · 300');
+    assert.equal(ne.data.swarmFloorPad.label, 'CONCUSSION CANNON S · 300');
     assert.equal(south.data.swarmFloorPad.fitPreview, 'Raises a fixed gun · 32 rounds');
     assert.equal(ne.data.swarmFloorPad.fitPreview, 'Replaces Pulse Laser S');
-    assert.equal(crate.data.swarmFloorPad.label, 'THE CRATE · 950');
+    assert.equal(crate.data.swarmFloorPad.label, 'THE CRATE · 650');
   } finally { h.destroy(); }
 });
 
@@ -240,7 +242,7 @@ test('a wall-gun pad sells its gun through the run purse and the ships owner fit
     assert.equal(payload.acceptedAmount, 0, 'the pad yields nothing — it survives the crossing');
     assert.ok(Math.abs(payload.acceptanceRetryAt - (h.state.simTime + SWARM_FLOOR_PAD_RETRY_S)) < 1e-9,
       'a bought crossing arms the longer till embargo');
-    assert.equal(h.state.run.credits, 5000 - SWARM_FLOOR_WALL_GUN_PRICE,
+    assert.equal(h.state.run.credits, 5000 - FOUNDRY_NE_GUN.price,
       'the wallet owner debited exactly the pad price');
     const buy = h.events.bought.find((b) => b.padId === 'foundry-gun-ne');
     assert.ok(buy, 'swarm:floorPadBought receipt');
@@ -265,7 +267,7 @@ test('a wall-gun pad sells its gun through the run purse and the ships owner fit
   } finally { h.destroy(); }
 });
 
-test('the Round 2 Foundry till buys a fixed turret with the ordinary Round 1 purse', async () => {
+test('the Round 2 Foundry till opens during the intro and buys the 300-Scrap turret', async () => {
   const seed = 73311;
   const owned = starterShip();
   const h = await bootRealPath({
@@ -303,12 +305,16 @@ test('the Round 2 Foundry till buys a fixed turret with the ordinary Round 1 pur
     bus.emit('run:waveCleared', { wave: 1, runWave: 1, completionKind: 'cohort',
       admitted: 10, killed: 10, starved: false });
     assert.equal(state.run.credits, 12, 'one Exhibition Wasp pays 8 Scrap and its share of the Round 1 clear pays 4');
+    // The Foundry guns are 300 Scrap now: the Round 1 purse alone is short, so fund the rest of
+    // the quote here and pin the wave-2 intro till's own purchase path below.
+    bus.emit('run:awardRequested', { credits: FOUNDRY_SOUTH_GUN.price - state.run.credits, reason: 'test_stake' });
+    assert.equal(state.run.credits, FOUNDRY_SOUTH_GUN.price, 'the pilot carries the full gun quote into the breath');
 
     Object.assign(state.run, { wave: 2, phase: 'wave_intro' });
     bus.emit('run:wavePlanned', receipt(2));
     const pad = state.entityList.find(e => e.alive !== false && e.data?.swarmFloorPad?.padId === 'foundry-gun-south');
     assert.ok(pad);
-    assert.equal(pad.data.swarmFloorPad.price, 12);
+    assert.equal(pad.data.swarmFloorPad.price, FOUNDRY_SOUTH_GUN.price);
     assert.equal(nearestSwarmFloorPad(state), pad, 'the till is selectable from launch during the breath');
     const fittings = owned.fittings.slice();
     bus.on('swarm:floorPadBought', (row) => sales.push(row));
@@ -326,13 +332,13 @@ test('the Round 2 Foundry till buys a fixed turret with the ordinary Round 1 pur
     bus.emit(SWARM_FLOOR_ARM_REQUEST, quote);
     bus.emit('pickup:collected', { pickupId: pad.id, collectorId: player.id });
     assert.equal(debits.length, 0, 'a blocked pedestal refuses without touching the wallet');
-    assert.equal(state.run.credits, 12);
+    assert.equal(state.run.credits, FOUNDRY_SOUTH_GUN.price);
     helpers.removeEntity(blocker.id);
 
     helpers.spawnEntity = spec => spec.data?.swarmFortify ? null : realSpawn(spec);
     bus.emit(SWARM_FLOOR_ARM_REQUEST, quote);
     bus.emit('pickup:collected', { pickupId: pad.id, collectorId: player.id });
-    assert.equal(state.run.credits, 12, 'a refused world spawn refunds its exact same-tick debit');
+    assert.equal(state.run.credits, FOUNDRY_SOUTH_GUN.price, 'a refused world spawn refunds its exact same-tick debit');
     assert.equal(debits.length, 1);
     assert.equal(sales.length, 0);
     helpers.spawnEntity = realSpawn;
@@ -504,7 +510,7 @@ test('the floor previews the real replacement before a physics crossing and refr
     assert.equal(h.runtime.getSystem('physics')._sg02.records.has(pad.id), false);
     assert.deepEqual({ x: pad.pos.x, z: pad.pos.z }, anchor);
     assert.equal(pad.alive, true);
-    assert.equal(state.run.credits, 5000 - SWARM_FLOOR_WALL_GUN_PRICE);
+    assert.equal(state.run.credits, 5000 - FOUNDRY_NE_GUN.price);
     assert.equal(owned.fittings[0], 'wpn_concussion_cannon_s');
     assert.ok(state.player.moduleInventory.some(row => row.defId === 'wpn_pulse_laser_s'));
     assert.equal(pad.data.swarmFloorPad.fitPreview, 'Already fitted');
@@ -516,21 +522,21 @@ test('the floor previews the real replacement before a physics crossing and refr
 });
 
 test('short purse refuses visibly: Need N more, deny cue, no debit, no fit', () => {
-  const h = boot({ credits: 300 });
+  const h = boot({ credits: 200 });
   try {
     const ne = h.padById('foundry-gun-ne');
     const before = h.owned.fittings.slice();
     const payload = h.collect(ne);
     assert.equal(payload.acceptedAmount, 0);
-    assert.equal(h.state.run.credits, 300, 'the wallet never moved');
+    assert.equal(h.state.run.credits, 200, 'the wallet never moved');
     assert.deepEqual(h.owned.fittings, before, 'no gun was fitted');
     const refuse = h.events.refused.find((r) => r.padId === 'foundry-gun-ne');
     assert.ok(refuse, 'swarm:floorPadRefused fired');
     assert.equal(refuse.reason, 'insufficient_funds');
-    assert.equal(refuse.missing, SWARM_FLOOR_WALL_GUN_PRICE - 300);
+    assert.equal(refuse.missing, FOUNDRY_NE_GUN.price - 200);
     const toast = h.events.toasts.find((t) => /Need \d+ more/.test(t.text || ''));
     assert.ok(toast, 'the refusal carries the one-line deficit toast');
-    assert.equal(toast.text, `Need ${SWARM_FLOOR_WALL_GUN_PRICE - 300} more · CONCUSSION CANNON S`);
+    assert.equal(toast.text, `Need ${FOUNDRY_NE_GUN.price - 200} more · CONCUSSION CANNON S`);
     assert.ok(h.events.cues.some((c) => c.id === 'sfx_ui_error'), 'the deny cue played');
     assert.ok(Number.isFinite(ne.data.swarmFloorPad.refusedUntil)
       && ne.data.swarmFloorPad.refusedUntil > h.state.simTime,
@@ -539,13 +545,13 @@ test('short purse refuses visibly: Need N more, deny cue, no debit, no fit', () 
     // The pad still works: fund the purse and the same pad sells.
     h.bus.emit('run:awardRequested', { credits: 1000, reason: 'test_stake' });
     h.collect(ne);
-    assert.equal(h.state.run.credits, 1300 - SWARM_FLOOR_WALL_GUN_PRICE);
+    assert.equal(h.state.run.credits, 1200 - FOUNDRY_NE_GUN.price);
     assert.ok(h.owned.fittings.includes('wpn_concussion_cannon_s'));
   } finally { h.destroy(); }
 });
 
 test('an old quote cannot arm a paid crossing, and a refused purchase needs fresh intent', () => {
-  const h = boot({ credits: 300 });
+  const h = boot({ credits: 200 });
   try {
     const pad = h.padById('foundry-gun-ne');
     const wrongLife = { ...swarmFloorPadQuote(pad), generation: 999 };
@@ -559,9 +565,9 @@ test('an old quote cannot arm a paid crossing, and a refused purchase needs fres
     assert.equal(h.events.refused.length, 1);
     h.bus.emit('run:awardRequested', { credits: 500, reason: 'test_stake' });
     h.collect(pad, h.state.playerId, false);
-    assert.equal(h.state.run.credits, 800);
+    assert.equal(h.state.run.credits, 700);
     h.collect(pad);
-    assert.equal(h.state.run.credits, 300);
+    assert.equal(h.state.run.credits, 700 - FOUNDRY_NE_GUN.price);
     assert.equal(h.events.bought.length, 1);
   } finally { h.destroy(); }
 });
@@ -578,8 +584,8 @@ test('a floor sale changes the quote and retires consent without reserving Scrap
     assert.equal(h.state.run.credits, 1400);
     assert.equal(h.events.bought.length, 0);
     h.collect(crate);
-    assert.equal(h.state.run.credits, 925);
-    assert.equal(h.events.bought[0].price, 475);
+    assert.equal(h.state.run.credits, 1400 - SWARM_FLOOR_CRATE_PRICE * 0.5);
+    assert.equal(h.events.bought[0].price, SWARM_FLOOR_CRATE_PRICE * 0.5);
   } finally { h.destroy(); }
 });
 

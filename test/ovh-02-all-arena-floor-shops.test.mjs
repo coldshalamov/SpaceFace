@@ -14,11 +14,11 @@ import { ships as shipsProto } from '../src/systems/ships.js';
 import { SURVIVAL_ARENAS } from '../src/data/survivalArenas.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
-import { SWARM_FLOOR_INTERACT_REACH, SWARM_FLOOR_PLANS, swarmFloorPlanFor } from '../src/data/swarmFloor.js';
+import { SWARM_FLOOR_INTERACT_REACH, SWARM_FLOOR_CRATE_RADIUS, SWARM_FLOOR_PAD_RADIUS, SWARM_FLOOR_PLANS, swarmFloorPlanFor } from '../src/data/swarmFloor.js';
 import { SWARM_FORTIFY_DEVICES } from '../src/data/swarmFortify.js';
 import { spaceLevelFor } from '../src/data/swarmSpaceLevels.js';
 import {
-  FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_PARTITION_X, FOUNDRY_WALL_HALF_DEPTH, foundryHallFieldSpot, planFoundryHall,
+  FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_START, foundryHallFieldSpot, planFoundryHall,
 } from '../src/data/foundryHall.js';
 import { SWARM_BROOD_KILL_XP } from '../src/systems/swarmBrood.js';
 
@@ -35,30 +35,49 @@ test('every playable survival arena has a complete, valid floor plan', () => {
     assert.equal(padIds.size, 2, `${arena.id} wall gun pad ids are unique`);
     const waves = plan.wallGuns.map((g) => g.wave).sort();
     assert.deepEqual(waves, [2, 3], `${arena.id} wall guns debut on waves 2 and 3`);
-    // FOUNDRY-HALL-1: the Foundry is a closed hall, so its wall guns are mounted on its walls and
-    // its shops are laid out inside the hall rather than on an open arena's rings.
+    // FOUNDRY-HALL-1: the Foundry is a closed hall, so its shops stand on its floor; the ones a
+    // pilot can afford by round 3 stand inside the fight ring around the start pocket.
     const hall = arena.id === 'helios_core' ? planFoundryHall({ at: { x: 0, z: 0 } }) : null;
     // A zero-g space level is one fixed authored room, not a pilot-relative ring. Its shops sit
     // in the fight pocket beside the start, inside the room's own bounds.
     const space = arena.id === 'lagrange_crucible' || arena.id === 'cryo_drift'
       ? spaceLevelFor(arena.id, { x: 0, z: 0 }) : null;
     const inRoom = (p) => Math.abs(p.dx) <= space.halfX && Math.abs(p.dz) <= space.halfZ;
-    const wallGap = (p) => Math.min(FOUNDRY_HALL_HALF_X - Math.abs(p.dx), FOUNDRY_HALL_HALF_Z - Math.abs(p.dz),
-      Math.abs(Math.abs(Math.abs(p.dx) - FOUNDRY_PARTITION_X) - FOUNDRY_WALL_HALF_DEPTH));
+    const fightRing = (p) => Math.hypot(p.dx - FOUNDRY_HALL_START.x, p.dz - FOUNDRY_HALL_START.z) <= 400;
     for (const gun of plan.wallGuns) {
       assert.ok(WEAPON_IDS.has(gun.defId), `${arena.id} wall gun ${gun.defId} is not a real WEAPONS def`);
       const dist = Math.hypot(gun.dx, gun.dz);
-      if (hall && gun.pedestal) {
-        const radius = SWARM_FORTIFY_DEVICES.kinetic_turret.colliderRadius;
-        assert.ok(Math.hypot(gun.dx - hall.start.x, gun.dz - hall.start.z) <= SWARM_FLOOR_INTERACT_REACH,
-          `${gun.id} is selectable from the start pocket`);
-        assert.ok(foundryHallFieldSpot(hall, gun.dx, gun.dz, 12));
-        assert.ok(foundryHallFieldSpot(hall, gun.pedestal.dx, gun.pedestal.dz, radius));
-        assert.ok(Math.hypot(gun.pedestal.dx - gun.dx, gun.pedestal.dz - gun.dz) >= radius + 12 + 24);
-      } else if (hall) assert.ok(wallGap(gun) >= 30 && wallGap(gun) <= 60, `${arena.id} wall gun ${gun.id} is mounted on a hall wall`);
-      else if (space) assert.ok(inRoom(gun) && dist >= 240 && dist <= 900,
+      if (hall) {
+        // FOUNDRY-HALL-1: the shops a pilot can afford by the end of round 3 stand where the
+        // fight is, inside the 400 WU ring around the start pocket — no longer on the wall line.
+        const ringDist = Math.hypot(gun.dx - FOUNDRY_HALL_START.x, gun.dz - FOUNDRY_HALL_START.z);
+        assert.ok(foundryHallFieldSpot(hall, gun.dx, gun.dz, 12), `${arena.id} wall gun ${gun.id} stands on the hall floor`);
+        assert.ok(fightRing(gun), `${arena.id} wall gun ${gun.id} stands inside the fight ring (${ringDist.toFixed(0)} WU)`);
+        if (gun.pedestal) {
+          const radius = SWARM_FORTIFY_DEVICES.kinetic_turret.colliderRadius;
+          assert.ok(Math.hypot(gun.dx - hall.start.x, gun.dz - hall.start.z) <= SWARM_FLOOR_INTERACT_REACH,
+            `${gun.id} is selectable from the start pocket`);
+          assert.ok(foundryHallFieldSpot(hall, gun.pedestal.dx, gun.pedestal.dz, radius));
+          assert.ok(Math.hypot(gun.pedestal.dx - gun.dx, gun.pedestal.dz - gun.dz) >= radius + 12 + 24);
+        }
+      } else if (space) assert.ok(inRoom(gun) && dist >= 240 && dist <= 900,
         `${arena.id} wall gun ${gun.id} sits in the room's fight pocket (${dist.toFixed(0)} WU)`);
       else assert.ok(dist >= 240 && dist <= 350, `${arena.id} wall gun ${gun.id} sits on the outer fight ring (${dist.toFixed(0)} WU)`);
+    }
+    if (hall) {
+      // The round-3 gun is a mid-fight buy: at least 80 WU clear of every other shop pad.
+      const northeast = plan.wallGuns.find((gun) => gun.id === 'foundry-gun-ne');
+      const others = [
+        ...plan.wallGuns.filter((gun) => gun !== northeast),
+        ...plan.wallGuns.filter((gun) => gun.pedestal).map((gun) => gun.pedestal),
+        ...plan.crateSpots,
+        ...plan.taps,
+      ];
+      assert.ok(northeast, 'the Foundry keeps its round-3 northeast gun');
+      for (const other of others) {
+        const gap = Math.hypot(northeast.dx - other.dx, northeast.dz - other.dz);
+        assert.ok(gap >= 80, `${northeast.id} stands ${gap.toFixed(0)} WU from another shop pad`);
+      }
     }
     // crate spots: 3 distinct mid-room spots clear of centre hazards
     assert.equal(plan.crateSpots.length, 3, `${arena.id} crate spot count`);
@@ -66,9 +85,27 @@ test('every playable survival arena has a complete, valid floor plan', () => {
     assert.equal(spotKeys.size, 3, `${arena.id} crate spots are distinct`);
     for (const spot of plan.crateSpots) {
       const dist = Math.hypot(spot.dx, spot.dz);
-      if (hall) assert.ok(foundryHallFieldSpot(hall, spot.dx, spot.dz, 14), `${arena.id} crate spot stands on the hall floor`);
-      else if (space) assert.ok(inRoom(spot) && dist <= 650, `${arena.id} crate spot stays in the room's centre (${dist.toFixed(0)} WU)`);
+      if (hall) {
+        assert.ok(foundryHallFieldSpot(hall, spot.dx, spot.dz, 14), `${arena.id} crate spot stands on the hall floor`);
+        assert.ok(fightRing(spot), `${arena.id} crate spot stands inside the fight ring (${Math.hypot(spot.dx - FOUNDRY_HALL_START.x, spot.dz - FOUNDRY_HALL_START.z).toFixed(0)} WU)`);
+      } else if (space) assert.ok(inRoom(spot) && dist <= 650, `${arena.id} crate spot stays in the room's centre (${dist.toFixed(0)} WU)`);
       else assert.ok(dist >= 100 && dist <= 270, `${arena.id} crate spot stays mid-room (${dist.toFixed(0)} WU)`);
+    }
+    if (hall) {
+      // A shop is a landmark: its pad disc stands clear of the authored machinery footprint.
+      const ringShops = [
+        ...plan.wallGuns.map((gun) => ({ ...gun, radius: SWARM_FLOOR_PAD_RADIUS })),
+        ...plan.crateSpots.map((spot) => ({ ...spot, radius: SWARM_FLOOR_CRATE_RADIUS })),
+      ];
+      for (const shop of ringShops) {
+        for (const solid of hall.solids) {
+          if (!solid.solid || !Number.isFinite(solid.halfX) || !Number.isFinite(solid.halfZ)) continue;
+          const nx = Math.max(Math.abs(shop.dx - solid.local.x) - solid.halfX, 0);
+          const nz = Math.max(Math.abs(shop.dz - solid.local.z) - solid.halfZ, 0);
+          assert.ok(Math.hypot(nx, nz) >= shop.radius,
+            `${shop.id} does not stand on the ${solid.id} machinery`);
+        }
+      }
     }
     // forge: one, north/outer edge
     assert.ok(plan.forge && Number.isFinite(plan.forge.dx), `${arena.id} forge exists`);
