@@ -29,6 +29,7 @@ import { el, words, settle, cue, bindFocusLadder } from '../kit/index.js';
 import { createArcRail } from '../orrery/arcRail.js';
 import { postTaskAtBackgroundPriorityBounded } from '../../core/backgroundPost.js';
 import { isPhoneLayout } from '../phoneLayout.js';
+import { requestUiFrame } from '../uiFrameClock.js';
 import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { injectPauseLayouts, PAUSE_COLUMN_QUERY } from '../orrery/pauseLayouts.js';
 import { contract47aReadout, playerFacingContractTitle } from '../sim/missionRecap.js';
@@ -992,7 +993,7 @@ export const pauseScreen = {
       const resume = els.bResume;
       if (resume && typeof requestAnimationFrame === 'function') {
         const token = ++pauseFocusToken;
-        requestAnimationFrame(() => {
+        requestUiFrame(() => {
           if (token !== pauseFocusToken) return;
           try { resume.focus({ preventScroll: true }); } catch (e) {}
         });

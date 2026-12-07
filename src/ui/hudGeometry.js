@@ -18,6 +18,8 @@
 // (a width write is followed by a measurement of the new wrap on the next callback: one pass behind, then
 // stable). Nothing here is read inside a placement flush or a frame.
 
+import { requestUiFrame } from './uiFrameClock.js';
+
 const EPS = 0.5;
 
 const sameRect = (a, b) => !!a && !!b
@@ -94,7 +96,7 @@ export function createHudGeometry({ onChange = null, windowRef = null, makeObser
   }
 
   const later = defer || ((fn) => {
-    if (win && typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(() => setTimeout(fn, 0));
+    if (win && typeof win.requestAnimationFrame === 'function') requestUiFrame(() => setTimeout(fn, 0));
     else setTimeout(fn, 0);
   });
 

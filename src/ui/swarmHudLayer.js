@@ -28,6 +28,7 @@ import { swarmCourseFor } from '../data/swarmCourse.js';
 import { isSwarmDeepRun } from '../systems/survivalSwarm.js';
 import { CIRCUIT_ROUNDS_PER_STAGE, CIRCUIT_STAGE_COUNT } from '../systems/survivalCircuit.js';
 import { hudFieldsUnchanged } from './hudSkipUnchanged.js';
+import { requestUiFrame } from './uiFrameClock.js';
 import { createSpring, reducedMotion } from './orrery/motion.js';
 
 // Lightweight integer grouping (no Intl machinery per rolling frame): 1860 -> "1,860".
@@ -811,7 +812,7 @@ export function createSwarmHudLayer() {
     if (centreFootDeferred) return;
     if (typeof requestAnimationFrame !== 'function') { publishCentreFoot(); return; }
     centreFootDeferred = true;
-    requestAnimationFrame(() => setTimeout(() => { centreFootDeferred = false; publishCentreFoot(); }, 0));
+    requestUiFrame(() => setTimeout(() => { centreFootDeferred = false; publishCentreFoot(); }, 0));
   }
 
   return {
