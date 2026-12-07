@@ -11772,6 +11772,15 @@
      "intentAppend": "\n\nLEAD 23:15: the Rearm wallet pill (\"64 Scrap\", crucibleDraft) has 9.9 px between its text and its edge against the 12 px floor (ui-bench crucible-rearm). The kit pill takes its inset from the --dp-sp scale, so this is fixed by the factory, not a local override."
     },
     "reason": "bench finding from weapon identity"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.powers-bends-live",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 23:20: building (Sonnet builder); call sites confirmed at fields.js:1525, bombs.js:1206, impulseCharges.js:1475, massSeed.js:441/801/833, none pass a power."
+    },
+    "reason": "building claude"
    }
   ]
  }

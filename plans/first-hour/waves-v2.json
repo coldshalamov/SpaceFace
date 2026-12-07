@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-07T03:43:51.983Z",
+ "generated": "2026-12-07T03:44:59.346Z",
  "counts": {
   "jobs": 940,
   "firstHour": 611,
@@ -93,8 +93,8 @@
    "wave": 4,
    "ext": false,
    "jobs": [
+    "gameplay.powers-bends-live",
     "render-frame.residency-plan-core",
-    "content.dir-ledger-classes",
     "ui-screens.ds-bench-audit",
     "ui-screens.title-recompose-art",
     "audio-save.save-env-v27-sections"
@@ -105,7 +105,7 @@
    "ext": false,
    "jobs": [
     "render-frame.adventure-opening-load",
-    "content.swarm-mode-split",
+    "content.dir-ledger-classes",
     "uiflight.style-floor-ratchet",
     "rc.foundry-deck-art",
     "F1-SAVE-L1"
@@ -116,7 +116,7 @@
    "ext": false,
    "jobs": [
     "render-frame.draw-guards-delete",
-    "gameplay.intercept-one",
+    "content.swarm-mode-split",
     "ui-screens.kit-components-a",
     "rc.foundry-kit-art",
     "F1-SAVE-L2"
@@ -138,7 +138,7 @@
    "ext": false,
    "jobs": [
     "render-frame.swarm-load",
-    "gameplay.rope-aim-latch",
+    "gameplay.intercept-one",
     "ui-screens.station-first-hour-concourse",
     "F11-CONTENT-PACK",
     "audio-save.save-profile-scope"
@@ -150,7 +150,7 @@
    "jobs": [
     "render-frame.program-cache",
     "render-frame.crucible-draft-no-waits",
-    "gameplay.swarm-ruleset",
+    "gameplay.rope-aim-latch",
     "content.boss-record-schema",
     "audio-save.save-restore-worker-async"
    ]
@@ -160,7 +160,7 @@
    "ext": false,
    "jobs": [
     "render-frame.render-interface-writers",
-    "gameplay.swarm-wave-ledger",
+    "gameplay.swarm-ruleset",
     "uiflight.cl-orrery-layout",
     "F11-TEXT-BOOT",
     "audio-save.save-settings-owner"
@@ -171,7 +171,7 @@
    "ext": false,
    "jobs": [
     "render-frame.precompile-stubs-delete",
-    "content.onb-dom-out",
+    "gameplay.swarm-wave-ledger",
     "uiflight.ac-captions",
     "render-frame.cook-lods",
     "uiflight.te-hints-save"
@@ -182,7 +182,7 @@
    "ext": false,
    "jobs": [
     "render-frame.residency-ledgers-collapse",
-    "content.dir-request-api",
+    "content.onb-dom-out",
     "ui-screens.del-dead-maps",
     "content.pack-cook",
     "audio-save.save-import-validation"
@@ -193,7 +193,7 @@
    "ext": false,
    "jobs": [
     "render-frame.partslibrary-throttles",
-    "F-ONBOARDING",
+    "content.dir-request-api",
     "ui-screens.del-media-dead",
     "content.sector-schema",
     "content.pack-hash-save"
@@ -203,7 +203,7 @@
    "wave": 14,
    "ext": false,
    "jobs": [
-    "content.dir-swarm-provider",
+    "F-ONBOARDING",
     "F3-READINESS",
     "ui-screens.station-focus-fixes",
     "F11-TEXT",
@@ -214,7 +214,7 @@
    "wave": 15,
    "ext": false,
    "jobs": [
-    "content.onb-beats-data",
+    "content.dir-swarm-provider",
     "render-frame.visibility-pass",
     "uiflight.in-action-map",
     "render-frame.env-bake-tool",
@@ -225,7 +225,7 @@
    "wave": 16,
    "ext": false,
    "jobs": [
-    "content.swarm-rounds-1-5",
+    "content.onb-beats-data",
     "render-frame.exposure-one-writer",
     "uiflight.in-rebind",
     "content.text-id-core",
@@ -236,7 +236,7 @@
    "wave": 17,
    "ext": false,
    "jobs": [
-    "content.swarm-rounds-6-30",
+    "content.swarm-rounds-1-5",
     "render-frame.material-ratchet",
     "uiflight.sc-scope-host",
     "render-frame.arena-bake-ship",
@@ -247,7 +247,7 @@
    "wave": 18,
    "ext": false,
    "jobs": [
-    "content.onb-five-beat-harbour",
+    "content.swarm-rounds-6-30",
     "F3-SHADERS",
     "uiflight.sc-scope-feed",
     "content.sector-records-fh",
@@ -258,7 +258,7 @@
    "wave": 19,
    "ext": false,
    "jobs": [
-    "content.adv-dead-unlock-rewards",
+    "content.onb-five-beat-harbour",
     "rc.look-table-a",
     "F-PRIMITIVES",
     "audio-save.critic-cold-launch"
@@ -268,7 +268,7 @@
    "wave": 20,
    "ext": false,
    "jobs": [
-    "gameplay.powers-bends-live",
+    "content.adv-dead-unlock-rewards",
     "rc.cook-gate",
     "engine.grid-main-readers",
     "ui-screens.run-over-view"
@@ -4471,7 +4471,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 4,
+   "wave": 5,
    "ext": false
   },
   "content.onb-dom-out": {
@@ -4479,7 +4479,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 11,
+   "wave": 12,
    "ext": false
   },
   "content.jobs-payout-audit": {
@@ -4495,7 +4495,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 5,
+   "wave": 6,
    "ext": false
   },
   "engine.schedule-file": {
@@ -4599,7 +4599,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 13,
+   "wave": 14,
    "ext": false
   },
   "F-INDUSTRY": {
@@ -4695,7 +4695,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 9,
+   "wave": 10,
    "ext": false
   },
   "meta.settle-01": {
@@ -4831,7 +4831,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 15,
+   "wave": 16,
    "ext": false
   },
   "content.boss-iron-maw-record": {
@@ -4847,7 +4847,7 @@
    "hours": 3,
    "priority": "P1",
    "rank": 0,
-   "wave": 10,
+   "wave": 11,
    "ext": false
   },
   "ui-screens.title-compose-and-doors": {
@@ -5479,7 +5479,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 12,
+   "wave": 13,
    "ext": false
   },
   "content.dir-view-publish": {
@@ -5671,7 +5671,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 14,
+   "wave": 15,
    "ext": false
   },
   "content.dir-harbour-provider": {
@@ -5743,7 +5743,7 @@
    "hours": 3,
    "priority": "P1",
    "rank": 0,
-   "wave": 16,
+   "wave": 17,
    "ext": false
   },
   "gameplay.helm-sweep-scripts": {
@@ -5791,7 +5791,7 @@
    "hours": 4,
    "priority": "P2",
    "rank": 0,
-   "wave": 18,
+   "wave": 19,
    "ext": false
   },
   "content.swarm-rounds-6-30": {
@@ -5799,7 +5799,7 @@
    "hours": 6,
    "priority": "P1",
    "rank": 0,
-   "wave": 17,
+   "wave": 18,
    "ext": false
   },
   "content.swarm-floor-economy": {
@@ -6447,7 +6447,7 @@
    "hours": 2,
    "priority": null,
    "rank": 0,
-   "wave": 6,
+   "wave": 8,
    "ext": false
   },
   "gameplay.rope-aim-latch": {
@@ -6455,7 +6455,7 @@
    "hours": 3,
    "priority": "P1",
    "rank": 0,
-   "wave": 8,
+   "wave": 9,
    "ext": false
   },
   "render-frame.camera-shake-emitters": {
@@ -10999,7 +10999,7 @@
    "hours": 1,
    "priority": "P2",
    "rank": 0,
-   "wave": 19,
+   "wave": 20,
    "ext": false
   },
   "SIM.del-fun-verdicts": {
@@ -11039,7 +11039,7 @@
    "hours": 1,
    "priority": "P2",
    "rank": 0,
-   "wave": 20,
+   "wave": 4,
    "ext": false
   },
   "gameplay.room-kill-pay-both-doors": {
