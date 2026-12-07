@@ -105,9 +105,12 @@ test('every live sweep in one tick shares a single cover pass over the stones', 
     if (beams === 2) {
       // The attack-slot gate fires one turret at a time; seat the second roster turret's
       // sweep on its own lane (mirror stone at z -60) so both edges are live in one tick.
-      const second = b.alive.findIndex((_, i) => i !== h.turret && b.liveFamilyId[b.family[i]] === 'beam_turret');
+      // Deep rounds stay inside the forty-body cap and no longer carry a second beam_turret, so
+      // take a free body slot and make it a turret by cloning the first turret's per-body columns.
+      const second = b.alive.findIndex((on, i) => !on && i !== h.turret);
       const slot = pool.alive.findIndex((on) => !on);
-      assert.ok(second >= 0 && slot >= 0, 'the ordinary roster supplies a second turret and a free slot');
+      assert.ok(second >= 0 && slot >= 0, 'a free body slot and a free beam lane exist for the second turret');
+      for (const k of Object.keys(b)) if (ArrayBuffer.isView(b[k]) && b[k].length === b.alive.length) b[k][second] = b[k][h.turret];
       b.alive[second] = 1; b.px[second] = b.teleX[second] = 0; b.pz[second] = b.teleZ[second] = -60;
       b.vx[second] = b.vz[second] = 0; b.timer[second] = 99;
       for (const key of ['x', 'z', 'a0', 'a1', 't', 'total', 'range', 'reach', 'width']) pool[key][slot] = pool[key][first];
