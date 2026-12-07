@@ -16,7 +16,7 @@ import { laneCommandSink, uninstallSimCommandSink, installSimCommandSink } from 
 class Target { constructor(){this.listeners=new Map();} addEventListener(type,fn){const a=this.listeners.get(type)||[];a.push(fn);this.listeners.set(type,a);} removeEventListener(type,fn){this.listeners.set(type,(this.listeners.get(type)||[]).filter(x=>x!==fn));} dispatch(type,event){for(const fn of this.listeners.get(type)||[])fn(event);} }
 const contract=JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json',import.meta.url),'utf8'));
 
-for(const scene of [{name:'asleep',vel:{x:0,z:0},settle:240},{name:'drifting',vel:{x:3,z:0},settle:0}])test('PAD: Shift-Tab object 104 wu away ('+scene.name+'): hold LT ropes it, release throws it at the Tab lock',async()=>{
+for(const scene of [{name:'asleep',vel:{x:0,z:0},settle:240},{name:'drifting',vel:{x:3,z:0},settle:0},{name:'cargo panel opens mid-hold: no throw',vel:{x:0,z:0},settle:240,lose:'cargo'},{name:'pad drops mid-hold: no throw',vel:{x:0,z:0},settle:240,lose:'drop'}])test('PAD: Shift-Tab object 104 wu away ('+scene.name+'): hold LT ropes it, release throws it at the Tab lock',async()=>{
  const host=createSimHost(),main=createGameState(47),bus=createBus(),posts=[];let receive,lane,input;
  let oldNav;const oldDoc=globalThis.document,oldWin=globalThis.window;
  const doc=new Target(),win=new Target();doc.documentElement={classList:{add(){},remove(){}}};doc.body={tagName:'BODY',style:{}};doc.activeElement=doc.body;doc.getElementById=()=>null;class El{constructor(){this.children=[];this.dataset={};this.attributes={};this.style={};this.classList={add(){},remove(){},toggle(){},contains(){return false}};}appendChild(e){this.children.push(e);e.parentNode=this;return e}removeChild(e){this.children=this.children.filter(x=>x!==e)}replaceChildren(...es){this.children=[];for(const e of es)this.appendChild(e)}querySelector(){return new El()}setAttribute(k,v){this.attributes[k]=String(v)}removeAttribute(){}getBoundingClientRect(){return{left:0,top:0,width:0,height:0}}addEventListener(){}removeEventListener(){}remove(){}contains(){return false}getContext(){return null}}
@@ -62,6 +62,8 @@ for(const scene of [{name:'asleep',vel:{x:0,z:0},settle:240},{name:'drifting',ve
   const held=state.entities.get(rock.id);
   const tether=state.player?.tether;
   assert.ok(tether?.active,'LT latched the rock; tether='+JSON.stringify(tether)+' events='+evs.join(' | '));assert.equal(tether.targetId,picked.id,'the selected rock is what F roped');
+  if(scene.lose){if(scene.lose==='cargo')host.host.state.ui.cargoPanelOpen=true;else{pad.connected=false;pad.timestamp+=1;}await padFrame();for(let i=0;i<12;i++){await asWorker(()=>host.tick({tick:++seq,steps:1,commands:[],generation:0}));}await flush();
+   assert.ok(!evs.some(e=>e.startsWith('massline:throw')),'a lost or captured pad is not a release: no throw. '+evs.join(' | '));const rr=state.entities.get(picked.id);assert.ok(Math.hypot(rr.vel.x,rr.vel.z)<100,'the roped body was not hurled');return;}
   setLT(false);await padFrame();
 
   for(let i=0;i<6;i++){await asWorker(()=>host.tick({tick:++seq,steps:1,commands:[],generation:0}));}

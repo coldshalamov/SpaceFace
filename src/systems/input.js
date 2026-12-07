@@ -2596,8 +2596,10 @@ export const input = {
     }
     // Same verb on the pad: hold the Line button (LT) to tow and reel, let go to throw the body at
     // the lock, exactly the keyboard hold-F rule above. A toggled reel (no physical hold) never throws.
+    // A captured, quarantined, lost or disconnected pad is not a release (the grammar's silentRelease rule): never throw then.
+    const padSilent = !!gp?.deviceLostThisFrame || cargoCapturesPad || !gamepadLineAllowed || !(gp?.isConnected?.());
     if (releasedPadLine !== undefined && !gpMasslineHeld) {
-      if (this._padHoldThrowReady && !acts.throwTap && !wasToggledPadReel && throwMode !== 'arm'
+      if (this._padHoldThrowReady && !padSilent && !acts.throwTap && !wasToggledPadReel && throwMode !== 'arm'
         && activeLine === tether && canAimAttachedThrow(state)) { acts.throwTap = true; acts.throwLaunch = true; }
       this._padHoldThrowReady = false;
     } else if (gpMasslineHeld && masslineCommand.lineControl && activeLine === tether && canAimAttachedThrow(state)) {
