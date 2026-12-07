@@ -134,6 +134,9 @@ export class TacticalAIStack {
     // The member set that ran the full think pipeline on the most recent update — the system
     // layer reads it to keep think-tick side effects on the same per-hull cadence.
     this.lastDueMembers = new Set();
+    // Hull-level urgent thinks: a hit (or an inbound projectile warning) asks the member's full
+    // think to run on the next tick instead of waiting for its cohort slot. Consumed on use.
+    this.requestedThinkIds = new Set();
     this.perceptionCache = new Map();
     this.lastDecisionByEntity = new Map();
     this.perceptionsByEntityScratch = new Map();
@@ -180,6 +183,14 @@ export class TacticalAIStack {
     const roster = normalizeRoster(rosterSource, this.freezeResults);
     this._syncRoster(roster);
 
+    // Urgent think requests (hits, inbound warnings) are consumed once per tick into a snapshot
+    // so the perception refresh and the think-due evaluation below agree on who is urgent.
+    if (this._urgentTick !== tick) {
+      this._urgentTick = tick;
+      this._urgentSet = this.requestedThinkIds.size ? new Set(this.requestedThinkIds) : null;
+      this.requestedThinkIds.clear();
+    }
+    const urgentThisTick = this._urgentSet;
     const perceptionsByEntity = this.perceptionsByEntityScratch;
     perceptionsByEntity.clear();
     const orderedMembers = uniqueMembers(roster, roster[NORMALIZED_ROSTER_FLAG] === true, this.orderedMemberScratch, this.seenMemberScratch);
@@ -201,6 +212,7 @@ export class TacticalAIStack {
       for (let index = 0; index < orderedMembers.length; index++) {
         const member = orderedMembers[index];
         const refresh = !this.memberBatchEnabled || !this.perceptionCache.get(member.id)
+          || (urgentThisTick && urgentThisTick.has(member.id))
           || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick, this.refreshPeriodTicks);
         batchRefresh[index] = refresh;
         if (refresh) refreshIds.push(member.id);
@@ -294,7 +306,8 @@ export class TacticalAIStack {
       for (const member of squadDef.members) {
         let priorDecision = this.lastDecisionByEntity.get(member.id);
         let due = this.memberBatchEnabled
-          ? memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick, this.refreshPeriodTicks)
+          ? ((urgentThisTick && urgentThisTick.has(member.id))
+            || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick, this.refreshPeriodTicks))
           : true;
         // Phased schedule: an off-slot member keeps its last decision — selection, doctrine and
         // squad orders wait for the member's own slot, the cadence the old shared think tick
@@ -498,8 +511,17 @@ export class TacticalAIStack {
     });
   }
 
+  /** Ask for the member's full think on the next stack update regardless of its cohort slot —
+   * the receipt a hit or an inbound projectile owes the victim (deterministic: the events that
+   * request it are sim-ordered). No-op for members the roster does not carry. */
+  requestThink(entityId) {
+    if (entityId == null) return;
+    this.requestedThinkIds.add(entityId);
+  }
+
   forgetEntity(entityId) {
     this.memory.forgetEntity(entityId);
+    this.requestedThinkIds.delete(entityId);
     this.executor.forget(entityId);
     this.maneuver.forget(entityId);
     this.combatDoctrine.forget(entityId);
@@ -567,6 +589,14 @@ export class TacticalAIStack {
       selected.add(orderedMembers[(this.memberCursor + offset) % count].id);
     }
     this.memberCursor = (this.memberCursor + batchSize) % count;
+    // Urgent thinks — a hit landing on the hull, an inbound projectile warning — join the
+    // selection on top of the rotation exactly once, so the victim's full think runs on this
+    // tick instead of whenever its cohort slot would have come up.
+    if (this._urgentSet && this._urgentSet.size) {
+      for (const member of orderedMembers) {
+        if (this._urgentSet.has(member.id)) selected.add(member.id);
+      }
+    }
     this._sleepInactiveMembers(selected, orderedMembers, tick);
     return selected;
   }

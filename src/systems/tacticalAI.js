@@ -776,6 +776,13 @@ export function createTacticalAISystem({
         listenLifecycle(ctx.bus, 'entity:spawned', invalidateLifecycleEntity);
         listenLifecycle(ctx.bus, 'entity:destroyed', invalidateDestroyedLifecycleEntity);
         listenLifecycle(ctx.bus, 'combat:tumbled', handleShoveTumble);
+        // A hit is the one receipt that can make a hull's cached plan wrong before its cohort
+        // slot comes up — being shot is exactly when a pilot expects the victim to react — so
+        // the victim's full think runs on the next tick instead of up to two ticks later.
+        listenLifecycle(ctx.bus, 'projectile:hit', (payload) => {
+          const targetId = payload && typeof payload === 'object' ? payload.targetId : null;
+          if (targetId != null && stack && typeof stack.requestThink === 'function') stack.requestThink(targetId);
+        });
         listenLifecycle(ctx.bus, 'weapons:vent', handleVentPress);
         // A cloaked player's shot or a collision on its hull reveals it (src/ai/playerAwareness.js).
         for (const off of bindPlayerAwareness(ctx.bus, () => ctxRef && ctxRef.state)) lifecycleUnsubscribes.push(off);
