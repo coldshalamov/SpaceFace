@@ -65,7 +65,6 @@ export const BANNED_FILES = [
   'src/ui/screens/automationPanel.js',
   'src/ui/screens/techTree.js',
   'src/ui/screens/missionLog.js',
-  'src/ui/screens/localmap.js',
 ];
 
 // Retained export for the audit API; converted live surfaces have no exceptions.

@@ -14,8 +14,6 @@ export const SCREEN_ID_TO_SURFACE = Object.freeze({
   ship: 'ship',
   range: 'range',
   galaxyMap: 'galaxy-map',
-  starmap: 'galaxy-map',
-  localmap: 'local-map',
   missionLog: 'missions',
   techTree: 'research',
   automation: 'automation',

@@ -9,10 +9,12 @@ import {
 } from '../src/ui/mapAuthority.js';
 import {
   galaxyMapScreen,
+  chartPingCourseTargets,
   clampMapLabelX,
   layoutMapLabels,
   mapFocusButtonSelector,
   mapLabelPriority,
+  mapTargetPriority,
   pickMapTargetAt,
   resolveGalaxyMapLayout,
 } from '../src/ui/galaxyMap.js';
@@ -246,4 +248,27 @@ test('gamepad map entry has a deterministic focused scale control', () => {
     'search is programmatic-only (Press /); never the autoFocus first-operable fallback');
   assert.match(galaxyMap, /_root\.focus/,
     'keyboard/pointer open parks focus on the dialog root so M/N still close the map');
+});
+
+test('chart ping course targets scope to the requested sector and fail closed on degenerate state (ported from localmap-ping-course)', () => {
+  assert.deepEqual(chartPingCourseTargets(null, 'sector_helios_prime'), []);
+  assert.deepEqual(chartPingCourseTargets({ world: { currentSectorId: 'sector_helios_prime' } }, 'sector_helios_prime'), []);
+  assert.deepEqual(chartPingCourseTargets({ world: { scanPings: { sector_helios_prime: [{ id: 'headless' }, null] } } }, 'sector_helios_prime'), []);
+  const state = {
+    world: {
+      currentSectorId: 'sector_helios_prime',
+      scanPings: {
+        sector_helios_prime: [{ id: 'signal:4242-a', pos: { x: 1800, z: -700 }, kind: 'unknown' }],
+        sector_ceres_belt: [{ id: 'signal:4242-off', pos: { x: 0, z: 0 }, kind: 'unknown' }],
+      },
+    },
+  };
+  const targets = chartPingCourseTargets(state, 'sector_helios_prime');
+  assert.equal(targets.length, 1);
+  assert.equal(targets[0].kind, 'ping');
+  assert.equal(targets[0].name, 'Unresolved contact');
+  assert.equal(targets[0].targetEntityId, 'signal:4242-a');
+  assert.equal(targets[0].courseArrivalRadius, 44);
+  assert.equal(mapTargetPriority({ kind: 'waypoint' }) > mapTargetPriority({ kind: 'bearing' }), true);
+  assert.equal(mapTargetPriority({ kind: 'bearing' }) > mapTargetPriority({ kind: 'asteroid' }), true);
 });

@@ -425,7 +425,6 @@ function read(rel) {
 const uiInputSrc = read('src/ui/input.js');
 const missionLogSrc = read('src/ui/screens/missionLog.js');
 const contractsSrc = read('src/ui/station/screens/contracts.js');
-const starmapSrc = read('src/ui/screens/starmap.js');
 const uiRootSrc = read('src/ui/uiRoot.js');
 const galaxyMapSrc = read('src/ui/galaxyMap.js');
 const mapAuthSrc = read('src/ui/mapAuthority.js');
@@ -488,19 +487,13 @@ assert.match(contractsSrc, /openGalaxyMap\(ctx,\s*\{\s*focus:\s*MAP_FOCUS\.SYSTE
 assert.doesNotMatch(contractsSrc, /pushScreen\(\s*['"](?:localmap|starmap)['"]/,
   'station board must not emit legacy localmap/starmap screen ids');
 
-// Legacy starmap objective CTA
-assert.match(starmapSrc, /objective-localmap[\s\S]*openGalaxyMap[\s\S]*MAP_FOCUS\.LOCAL/,
-  'Legacy starmap Local Map CTA must open galaxyMap at LOCAL focus');
-assert.doesNotMatch(starmapSrc, /objective-localmap[\s\S]{0,200}pushScreen\(this\._ctx, 'localmap'\)/,
-  'Legacy starmap Local Map CTA must not push the legacy localmap screen');
-
 // Bus-level catch-all
 assert.match(uiRootSrc, /isMapScreenId\(id\)[\s\S]*openGalaxyMap/,
   'ui:pushScreen must route map ids through openGalaxyMap');
 
-// Legacy screens still registered (not deleted this packet)
-assert.match(uiRootSrc, /screens\/starmap\.js/, 'legacy starmap screen module must remain registered');
-assert.match(uiRootSrc, /screens\/localmap\.js/, 'legacy localmap screen module must remain registered');
+// The chart is the one map — legacy map screen modules are deleted and absent from uiRoot.
+assert.doesNotMatch(uiRootSrc, /screens\/starmap\.js/, 'legacy starmap screen module must not be registered');
+assert.doesNotMatch(uiRootSrc, /screens\/localmap\.js/, 'legacy localmap screen module must not be registered');
 assert.match(uiRootSrc, /galaxyMap\.js/, 'galaxyMap must remain the live map module');
 
 // Do not edit systems/input.js for this packet (authority is UI-owned).

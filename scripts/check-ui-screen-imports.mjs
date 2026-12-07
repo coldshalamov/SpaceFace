@@ -8,8 +8,6 @@ const checks = [
   // Live docked station ("Orbital Command") — the registered station screen def (wraps
   // src/ui/station/stationApp.js); legacy screens/stationHub.js no longer registers a screen.
   ['../src/ui/station/stationScreen.js', 'stationScreen'],
-  ['../src/ui/screens/starmap.js', 'starmapScreen'],
-  ['../src/ui/screens/localmap.js', 'localmapScreen'],
   ['../src/ui/screens/techTree.js', 'techTreeScreen'],
   ['../src/ui/screens/automationPanel.js', 'automationScreen'],
   ['../src/ui/screens/drill.js', 'drillScreen'],
@@ -88,40 +86,9 @@ for (const [path, exportName] of factoryChecks) {
   }
 }
 
-const starmap = loaded.get('starmapScreen');
-if (starmap) {
-  let popped = 0;
-  // Live binding: starmap = N (M is local near-field).
-  const handled = typeof starmap.onKey === 'function' &&
-    starmap.onKey({ key: 'N' }, { screenManager: { popScreen() { popped++; } } });
-  if (!handled || popped !== 1) {
-    console.log('FAIL starmapScreen - N shortcut must close the starmap');
-    fail++;
-  } else {
-    console.log('ok   starmapScreen - N shortcut closes');
-    ok++;
-  }
-}
-
-const localmap = loaded.get('localmapScreen');
-if (localmap) {
-  let popped = 0;
-  // Live binding: localmap = M (primary map key opens near-field).
-  const handled = typeof localmap.onKey === 'function' &&
-    localmap.onKey({ key: 'M' }, { screenManager: { popScreen() { popped++; } } });
-  if (!handled || popped !== 1) {
-    console.log('FAIL localmapScreen - M shortcut must close the local map');
-    fail++;
-  } else {
-    console.log('ok   localmapScreen - M shortcut closes');
-    ok++;
-  }
-}
-
 const helpSrc = readFileSync(new URL('../src/ui/screens/help.js', import.meta.url), 'utf8');
 const bindingsSrc = readFileSync(new URL('../src/ui/bindings.js', import.meta.url), 'utf8');
 const inputSrc = readFileSync(new URL('../src/ui/input.js', import.meta.url), 'utf8');
-const localmapSrc = readFileSync(new URL('../src/ui/screens/localmap.js', import.meta.url), 'utf8');
 const codexSrc = readFileSync(new URL('../src/ui/screens/codex.js', import.meta.url), 'utf8');
 const missionLogSrc = readFileSync(new URL('../src/ui/screens/missionLog.js', import.meta.url), 'utf8');
 // The docked station surfaces the Mission Log key on its Bar screen (src/ui/station/screens/bar.js).
@@ -365,19 +332,6 @@ if (!helpSrc.includes("['Touch (phone / tablet)'")
   fail++;
 } else {
   console.log('ok   helpScreen - touch controls document on-screen menu buttons');
-  ok++;
-}
-if (!localmapSrc.includes("import { BINDINGS } from '../bindings.js'")
-  || !localmapSrc.includes('BINDINGS.localmap.label')
-  || !localmapSrc.includes('BINDINGS.starmap.label')
-  || !localmapSrc.includes('BINDINGS.missionLog.label')) {
-  console.log('FAIL localmapScreen - visible map key labels must read src/ui/bindings.js');
-  fail++;
-} else if (/press N or Esc|Close \(N\)|N map = this system|M map = galaxy|N Local Map|M Star Map/.test(localmapSrc)) {
-  console.log('FAIL localmapScreen - visible map key labels must not hard-code localmap/starmap keys');
-  fail++;
-} else {
-  console.log('ok   localmapScreen - visible map key labels read the binding registry');
   ok++;
 }
 // Frontend Task D: the codex is a kit screen; its title is the kit's h1, not the legacy shell().

@@ -1002,7 +1002,7 @@ export function createFloatingText(ctx) {
   }
 
   // Reduced motion on a JS-owned motion path cannot be cut by a CSS guard, so the surface reads
-  // the switches itself — the same pattern starmap.js and uiRoot.js use. All three are honoured:
+  // the switches itself — the same pattern galaxyMap.js and uiRoot.js use. All three are honoured:
   // settings.video.motionReduce (the runtime contract accessibility.js resolves and keeps in sync
   // with the html.sf-reduce-motion class), the class itself for paths that set it directly (the
   // kit lab's ?motion=reduce), and the OS prefers-reduced-motion query so a reduce audience gets a

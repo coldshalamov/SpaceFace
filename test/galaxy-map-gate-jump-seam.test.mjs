@@ -19,7 +19,6 @@ import {
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const GALAXY_SRC = readFileSync(join(ROOT, 'src/ui/galaxyMap.js'), 'utf8');
-const STARMAP_SRC = readFileSync(join(ROOT, 'src/ui/screens/starmap.js'), 'utf8');
 
 test('seam source: galaxyMap reads live gateTo and emits world:requestJump', () => {
   assert.match(GALAXY_SRC, /data\.gateTo/);
@@ -29,12 +28,6 @@ test('seam source: galaxyMap reads live gateTo and emits world:requestJump', () 
   // Must not invent a second jump state machine.
   assert.doesNotMatch(GALAXY_SRC, /jump\.state\s*=/);
   assert.doesNotMatch(GALAXY_SRC, /enterSector\s*\(/);
-});
-
-test('seam source: legacy starmap jump payload shape is preserved', () => {
-  assert.match(STARMAP_SRC, /world:requestJump/);
-  assert.match(STARMAP_SRC, /via:\s*['"]gate['"]/);
-  assert.match(STARMAP_SRC, /Set Course &amp; Jump|Set Course & Jump/);
 });
 
 test('Chart quotes a customs fine for the earned Ceres hold before it can jump', () => {

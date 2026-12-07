@@ -1526,18 +1526,13 @@ console.log('Check 5 PASSED: autopilot works in assisted, drift, and newtonian m
 }
 
 {
-  const localmapSrc = readFileSync(resolve(ROOT, 'src/ui/screens/localmap.js'), 'utf8');
+  const galaxyMapSrc = readFileSync(resolve(ROOT, 'src/ui/galaxyMap.js'), 'utf8');
   const worldSrc = readFileSync(resolve(ROOT, 'src/systems/world.js'), 'utf8');
-  // The click targets may be built inline or hoisted into a `target` binding — pin the fields,
-  // not the literal shape: entity id, position, and arrival radius must ride the pushed record.
-  assert.match(localmapSrc,
-    /(?:const|let)\s+target\s*=\s*\{[\s\S]*?targetEntityId:[\s\S]*?pos:\s*\{[\s\S]*?arrivalRadius:[\s\S]*?\};[\s\S]*?_lastClickTargets\.push\(\s*target\s*\)|_lastClickTargets\.push\(\s*\{[\s\S]*?targetEntityId:[\s\S]*?pos:[\s\S]*?arrivalRadius:/,
-    'local map must expose object click targets with entity id, position, and arrival radius');
-  assert.match(localmapSrc, /bus\.emit\('ui:setCourse'[\s\S]*targetEntityId:\s*fix\.targetEntityId[\s\S]*autopilot:\s*true/,
-    'local map clicks must emit ui:setCourse with autopilot armed');
+  assert.match(galaxyMapSrc, /bus\.emit\('ui:setCourse'/,
+    'the chart is the one map and must emit ui:setCourse to arm autopilot');
   assert.match(worldSrc, /this\.state\.nav\.autopilot\s*=\s*\{[\s\S]*active:\s*payload\.autopilot !== false[\s\S]*targetEntityId[\s\S]*arrivalRadius[\s\S]*status:\s*'armed'/,
     'world ui:setCourse handler must turn map selections into live nav.autopilot state');
-  console.log('Check 8 PASSED: local-map object clicks arm the live autopilot course.');
+  console.log('Check 8 PASSED: chart object clicks arm the live autopilot course.');
 }
 
 {

@@ -10,11 +10,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { livingPoiBehaviors } from '../src/systems/livingPoiBehaviors.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import {
-  localmapScreen,
-  localMapIntel,
-  poiReadoutForEntity,
-} from '../src/ui/screens/localmap.js';
-import {
   censusRadarContactsStillLayer,
   createRadarContactsStillCache,
   setRadarContactsStillLayerForBench,
@@ -115,13 +110,6 @@ test('seed-4242 mining-field plan publishes a readout on state.world in the firs
   assert.ok(readout.anchorEntityId === 7 || readout.anchorEntityId === 8,
     'the readout names its visible anchor entity');
   assert.equal(published[dormantZoneId], undefined, 'the dormant seam publishes nothing');
-
-  // The stamped anchor link resolves the live readout; the dormant station resolves nothing.
-  const anchor = state.entities.get(readout.anchorEntityId);
-  assert.equal(poiReadoutForEntity(state, anchor), readout);
-  const dormantAnchor = state.entities.get(readout.anchorEntityId === 7 ? 8 : 7);
-  assert.equal(poiReadoutForEntity(state, dormantAnchor), null);
-  assert.equal(poiReadoutForEntity(state, state.entities.get(state.playerId)), null);
 });
 
 test('progress and resolution resync the published readout (fresh rows, not a stale stamp)', () => {
@@ -142,44 +130,6 @@ test('progress and resolution resync the published readout (fresh rows, not a st
   const resolved = state.world.poiReadouts[liveZoneId];
   assert.equal(resolved.progress, 3);
   assert.equal(resolved.status, 'resolved');
-});
-
-test('the local map model carries mapLabel and progress on the live anchor landmark and nothing on the dormant one', () => {
-  const { system, state } = makeSystem();
-  system.planSector(SECTOR.id, { zones: ZONES, sector: SECTOR, dayIndex: DAY_INDEX });
-  const { row, liveZoneId, dormantZoneId } = liveAndDormant(state);
-  const readout = state.world.poiReadouts[liveZoneId];
-  const liveAnchorId = readout.anchorEntityId;
-  const dormantAnchorId = liveAnchorId === 7 ? 8 : 7;
-
-  localMapIntel().restore({});
-  localmapScreen._ctx = { state };
-  localmapScreen._refreshIntel();
-
-  const player = state.entities.get(state.playerId);
-  const map = localMapIntel().buildLocalMap({ player, mode: 'system' });
-  const liveLandmark = map.landmarks.find((lm) => lm.id === String(liveAnchorId));
-  assert.ok(liveLandmark, 'the anchored station is a map landmark');
-  const carried = liveLandmark.metadata && liveLandmark.metadata.poiReadout;
-  assert.ok(carried, 'the landmark carries the live readout');
-  assert.equal(carried.mapLabel, 'WORKING SEAM');
-  assert.equal(carried.progress, 0);
-  assert.equal(carried.required, 3);
-  assert.equal(carried.zoneId, liveZoneId);
-  assert.equal(carried.radarKind, 'mining-field');
-
-  const dormantLandmark = map.landmarks.find((lm) => lm.id === String(dormantAnchorId));
-  assert.ok(dormantLandmark, 'the dormant station is still a landmark');
-  assert.equal(dormantLandmark.metadata && dormantLandmark.metadata.poiReadout, undefined,
-    'a dormant family carries no plan on the map model');
-
-  // Progress is read fresh on each feed: mine once and the model's carried readout advances.
-  system._interact(liveZoneId, 'mine', { pos: { x: row.zoneCenter.x, z: row.zoneCenter.z } });
-  localmapScreen._refreshIntel();
-  const advanced = localMapIntel().buildLocalMap({ player, mode: 'system' });
-  const advancedLandmark = advanced.landmarks.find((lm) => lm.id === String(liveAnchorId));
-  assert.equal(advancedLandmark.metadata.poiReadout.progress, 1,
-    'the map model sees the resynced progress, not the stale stamp');
 });
 
 test('the radar census carries radarKind as the blip class with the progress ratio; dormant anchors carry none', () => {

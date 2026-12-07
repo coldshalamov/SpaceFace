@@ -2,15 +2,13 @@
 // BP-03.1 known_vs_live_prices verification.
 //
 // Guards the shipped price-memory seam without adding a second economy or map
-// path: economy records visited-station quotes under state.player.marketMemory,
-// and starmap reads that memory as stale/known map intel.
+// path: economy records visited-station quotes under state.player.marketMemory.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { createSimulation } from '../src/core/sim.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { economy } from '../src/systems/economy.js';
-import { marketMemoryStationOverlays } from '../src/ui/screens/starmap.js';
 
 const COMMODITY_ID = 'cmdty_ore_iron';
 
@@ -80,12 +78,10 @@ function testVisitedStationsOnly() {
   assert.equal(state.player.marketMemory.station_forge, undefined,
     'live market feed alone must not masquerade as visited memory');
 
-  const overlays = marketMemoryStationOverlays(state, COMMODITY_ID);
-  assert.deepEqual(overlays.map((entry) => entry.stationId), ['station_helios'],
-    'starmap price-memory overlay should include only visited stations');
-  assert.equal(overlays[0].sell, heliosSeenSell, 'overlay sell price comes from player memory');
-  assert.equal(overlays[0].buy, heliosSeenBuy, 'overlay buy price comes from player memory');
-  assert.equal(overlays[0].ageLabel, 'fresh', 'newly recorded memory is labeled fresh');
+  assert.equal(state.player.marketMemory.station_helios[COMMODITY_ID].buy, heliosSeenBuy,
+    'docking at Helios should record the visible buy quote');
+  assert.equal(state.player.marketMemory.station_helios[COMMODITY_ID].seenAt, 30,
+    'docking at Helios should stamp the simTime of the quote');
   ok('visited station quotes record once and warmed live markets stay out of map memory');
 }
 
@@ -110,17 +106,14 @@ function testSaveReloadAndAgeLabels() {
   loaded.state.player = { ...loaded.state.player, ...savedPlayer };
   loaded.state.simTime = 65 * 60;
 
-  const overlays = marketMemoryStationOverlays(loaded.state, COMMODITY_ID);
-  const overlayIds = overlays.map((entry) => entry.stationId).sort();
-  assert.deepEqual(overlayIds, ['station_ceres', 'station_helios'],
+  const rememberedIds = Object.keys(loaded.state.player.marketMemory).sort();
+  assert.deepEqual(rememberedIds, ['station_ceres', 'station_helios'],
     'visited station memories survive a save/reload-style JSON round trip');
-
-  const ceresOverlay = overlays.find((entry) => entry.stationId === 'station_ceres');
-  assert.equal(ceresOverlay.sell, ceresSeenSell, 'Ceres overlay uses the saved sell quote, not a live recompute');
-  assert.equal(ceresOverlay.ageLabel, '65 min', 'starmap overlay marks old visited quotes as stale memory');
-  assert.equal(ceresOverlay.tint, 'old', '65-minute-old memory uses the old/stale tint bucket');
-  assert.equal(ceresOverlay.commodityId, COMMODITY_ID, 'overlay remains scoped to the selected commodity');
-  ok('price memory is persistent, commodity-scoped, and visibly stale');
+  assert.equal(loaded.state.player.marketMemory.station_ceres[COMMODITY_ID].sell, ceresSeenSell,
+    'Ceres memory keeps the saved sell quote, not a live recompute');
+  assert.equal(loaded.state.simTime - loaded.state.player.marketMemory.station_ceres[COMMODITY_ID].seenAt, 65 * 60,
+    'saved memory preserves its age across reload');
+  ok('price memory is persistent, commodity-scoped, and retains timestamped staleness');
 }
 
 function testRuntimeScope() {
@@ -129,7 +122,6 @@ function testRuntimeScope() {
     'package exposes check:known-vs-live-prices');
 
   const economySrc = readFileSync(new URL('../src/systems/economy.js', import.meta.url), 'utf8');
-  const starmapSrc = readFileSync(new URL('../src/ui/screens/starmap.js', import.meta.url), 'utf8');
   const galaxySrc = readFileSync(new URL('../src/ui/galaxyMap.js', import.meta.url), 'utf8');
   const sectorSimSrc = readFileSync(new URL('../src/systems/sectorSim.js', import.meta.url), 'utf8');
 
@@ -137,13 +129,9 @@ function testRuntimeScope() {
     'economy must own the visited-station memory writer');
   assert.match(economySrc, /state\.player\.marketMemory/,
     'price memory must live under player state so it saves with the pilot');
-  assert.match(starmapSrc, /export function marketMemoryStationOverlays/,
-    'starmap must expose the read-only overlay builder');
-  assert.match(starmapSrc, /No visited station price for this commodity/,
-    'starmap copy must distinguish missing memory from live price certainty');
   assert.doesNotMatch(galaxySrc, /priceMemory|marketMemoryStationOverlays/,
     'this backend check must not wire galaxyMap UI directly');
   assert.doesNotMatch(sectorSimSrc, /marketMemory|priceMemory/,
     'price memory must not feed back into sectorSim/danger math');
-  ok('runtime scope stays on the shipped economy writer and starmap reader');
+  ok('runtime scope stays on the shipped economy writer (the chart is the one map)');
 }

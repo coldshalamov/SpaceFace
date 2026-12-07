@@ -2,17 +2,14 @@
 // T8g backend gate: War Overlay.
 //
 // Proves the territory-war readout is backed by shipped systems: sectorSim injects offscreen
-// contested pressure through factions, factions remains the conflict/sector-owner writer, and the
-// starmap reads the shared sectorSignalFor contract for owner, influence, and contest display.
+// contested pressure through factions, and factions remains the conflict/sector-owner writer.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import { FACTION_META } from '../src/data/factions.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { factions as factionsBase } from '../src/systems/factions.js';
 import { sectorSim as sectorSimBase, sectorSignalFor } from '../src/systems/sectorSim.js';
 
-const STARMAP_SOURCE = readFileSync(new URL('../src/ui/screens/starmap.js', import.meta.url), 'utf8');
 const PAIR_KEY = 'faction_reach:faction_scn';
 const CONTESTED_SECTOR = 'sector_helios_prime';
 
@@ -21,7 +18,6 @@ assert.equal(typeof window, 'undefined', 'this check must run headless');
 withDeterminismGuard(() => {
   testFactionsOwnWarStateAndTerritoryFlip();
   testSectorSimInjectsOnlyThroughFactionApi();
-  testStarmapWarOverlayReadsSectorSignal();
 });
 
 console.log('PASS  check:war-overlay');
@@ -125,30 +121,6 @@ function testSectorSimInjectsOnlyThroughFactionApi() {
     'sectorSignalFor keeps modeled dominant influence separate from runtime owner');
   assert.equal(signal.driver.influence, 'contested_influence',
     'war overlay receives the contested influence driver from the field');
-}
-
-function testStarmapWarOverlayReadsSectorSignal() {
-  const checks = [
-    [/import \{[\s\S]*sectorSignalFor,[\s\S]*forecastTransitFor,[\s\S]*\} from '..\/..\/systems\/sectorSim\.js';/,
-      'starmap imports the shared sector signal contract'],
-    [/const DRIVER_LABEL = Object\.freeze\(\{[\s\S]*contested_influence: 'contested influence'[\s\S]*territorial_shift: 'territorial shift'[\s\S]*territory_flip: 'resolved territory flip'/,
-      'war and influence drivers have player-facing labels'],
-    [/signal && signal\.contestMargin < 0\.16[\s\S]*(?:rgba\(192,139,255,\.78\)|paint\(roles\.foe,\s*0?\.78\))/,
-      'canvas marks contested low-margin sectors'],
-    [/const dominant = signal && signal\.dominantFactionId \|\| s\.factionId;[\s\S]*const core = factionColor\(dominant\);/,
-      'node color follows modeled dominant influence'],
-    [/factionName\(signal\.dominantFactionId\)\} influence \$\{pct\(signal\.dominantInfluence\)\}/,
-      'tooltip reports dominant influence percentage'],
-    [/Object\.entries\(signal\.influence \|\| \{\}\)[\s\S]*sm-influence-row[\s\S]*sm-bar/,
-      'sidebar renders sorted influence bars from sectorSignalFor'],
-    [/factionColor\(signal\.ownerId\)[\s\S]*owner \$\{entitySpanHtml\('faction:' \+ signal\.ownerId, escapeHtml\(factionName\(signal\.ownerId\)\)\)\}/,
-      'sidebar displays runtime owner separately from dominant influence'],
-    [/Driven by \$\{escapeHtml\(driverLabel\(signal\.driver\.influence\)\)\}\. Low margin raises conflict tension\. It does not change who owns the sector\./,
-      'sidebar explains the conflict tension boundary and single writer'],
-  ];
-  for (const [pattern, label] of checks) {
-    if (!pattern.test(STARMAP_SOURCE)) throw new Error(`starmap war-overlay source contract failed: ${label}`);
-  }
 }
 
 function makeFactionHarness() {

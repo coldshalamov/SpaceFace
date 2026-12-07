@@ -190,25 +190,17 @@ if (pauseDual || inputDual || stationDual || missionLogDual) {
   record(DEFECTS.PAUSE_DUAL_PRIMARY, 'PASS', 'pause/input/missionLog/stationHub no longer dual-primary legacy map screens');
 }
 
-// Legacy starmap/localmap registration is compatibility/tool-only.
-// PASS only when every normal-player opener is proven canonical galaxyMap; otherwise RED.
+// The chart is the one map — legacy starmap/localmap screen modules must be absent from uiRoot.
 const legacyRegistered =
-  /name:\s*['"]starmapScreen['"]/.test(uiRoot)
-  || /name:\s*['"]localmapScreen['"]/.test(uiRoot)
-  || /starmapScreen|localmapScreen/.test(uiRoot);
+  /screens\/(?:starmap|localmap)\.js/.test(uiRoot)
+  || /name:\s*['"](?:starmap|localmap)Screen['"]/.test(uiRoot);
 if (!legacyRegistered) {
-  record(DEFECTS.LEGACY_REGISTERED, 'PASS', 'legacy map screens no longer registered');
-} else if (openersCanonical) {
-  record(
-    DEFECTS.LEGACY_REGISTERED,
-    'PASS',
-    'legacy starmap/localmap still registered as tools/checks only; all normal-player openers proven canonical galaxyMap',
-  );
+  record(DEFECTS.LEGACY_REGISTERED, 'PASS', 'legacy map screens are deleted and absent from uiRoot');
 } else {
   record(
     DEFECTS.LEGACY_REGISTERED,
     'RED',
-    'legacy starmap/localmap still registered while a normal-player opener is not yet canonical galaxyMap',
+    'legacy starmap/localmap screen modules must not be registered in uiRoot',
   );
 }
 

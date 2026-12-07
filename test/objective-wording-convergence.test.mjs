@@ -62,17 +62,12 @@ test('the projection depends only on persisted plain-data mission fields', () =>
   );
 });
 
-test('the HUD, local map and station board delegate to the one projection — no second inference left', () => {
+test('the HUD and station board delegate to the one projection — no second inference left (the chart is the one map)', () => {
   const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
   // The projection's canonical home is sim/missionRecap.js; missionLog re-exports it.
   assert.match(hud, /import \{ objectiveText \} from '\.\/sim\/missionRecap\.js';/);
   assert.match(hud, /function mtObjectiveText\(m\) \{\s*\n\s*return objectiveText\(m\);/);
   assert.ok(!/Mine \$\{prog\}\/\$\{tgt\}/.test(hud), 'the HUD copy must be gone, not just shadowed');
-
-  const localmap = readFileSync(new URL('../src/ui/screens/localmap.js', import.meta.url), 'utf8');
-  assert.match(localmap, /import \{ objectiveText \} from '\.\/missionLog\.js';/);
-  assert.match(localmap, /function missionProgressText\(m\) \{\s*\n\s*return objectiveText\(m\);/);
-  assert.ok(!/Mine \$\{progress\}\/\$\{target\} units/.test(localmap), 'the map copy must be gone, not just shadowed');
 
   const contracts = readFileSync(new URL('../src/ui/station/screens/contracts.js', import.meta.url), 'utf8');
   assert.match(contracts, /import \{ objectiveText \} from '\.\.\/\.\.\/screens\/missionLog\.js';/);

@@ -161,30 +161,6 @@ const checks = [
     ],
   },
 
-  // ---- §5: Local map polish -----------------------------------------------
-  {
-    path: 'src/ui/screens/localmap.js',
-    label: 'Local map — legend, wheel zoom and hostile motion cues remain available',
-    needs: [
-      "'wheel'",
-      'targetZoom',
-      'velocity.x',
-      'velocity.z',
-    ],
-  },
-
-  // ---- §5: Star map polish ------------------------------------------------
-  {
-    path: 'src/ui/screens/starmap.js',
-    label: 'Star map — security semantics, route state and remembered prices remain available',
-    needs: [
-      'securityPips',
-      'lineDashOffset',
-      'commQuote',
-      'priceText',
-    ],
-  },
-
   // ---- §3 HP-fraction accuracy (source contract) --------------------------
   {
     path: 'src/ui/hud.js',

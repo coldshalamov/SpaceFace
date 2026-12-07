@@ -14,12 +14,12 @@
 //   • STALE IS HONEST — age bands fade; best-known always carries STALE_CAVEAT.
 //   • CORRUPT FAILS CLOSED — garbage memory/ledger yields empty/null, never throws.
 //
-// noTouch: market.js / starmap.js / galaxyMap.js / localmap.js / hud.js / economy.js / world.js /
+// noTouch: market.js / galaxyMap.js / hud.js / economy.js / world.js /
 // save / registry / package / goldens. Budget: spawn:none · voice:none · draw:none.
 
 import { summarizeDemandDrivers } from './demandDriverSummary.js';
 
-/** Fresh band upper bound (seconds) — matches starmap memoryTint + SPEC2/05. */
+/** Fresh band upper bound (seconds) — matches chart memory tint + SPEC2/05. */
 export const AGE_BAND_FRESH_S = 600;
 /** Mid band upper bound (seconds) — older than this is "old" gray italic. */
 export const AGE_BAND_MID_S = 3600;

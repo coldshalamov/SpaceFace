@@ -197,13 +197,11 @@ import { createScreenPrewarmLane } from '../render/titleDwellLanes.js';
 // chunks. A runtime string import works in the raw dev server but becomes /screens/*.js 404s in
 // build/web, which strands packaged players in an empty HUD before the menu registers.
 const SCREEN_MODULES = [
-  // REVAMP 2.1 — one zoomable galaxy map (supersedes starmap+localmap once BP-03 parity passes). Lives in src/ui/, not screens/.
+  // REVAMP 2.1 — one zoomable galaxy chart. Lives in src/ui/, not screens/.
   { path: './galaxyMap.js', load: () => import('./galaxyMap.js'), name: 'galaxyMapScreen' },
   { path: './screens/range.js', load: () => import('./screens/range.js'), name: 'rangeScreen' },
   // THE FOOTPRINT (frontend program §11.12 J10 / SCREENS_C §2): the board you trace (F3).
   { path: './screens/footprint.js', load: () => import('./screens/footprint.js'), name: 'footprintScreen' },
-  { path: './screens/starmap.js', load: () => import('./screens/starmap.js'), name: 'starmapScreen' },
-  { path: './screens/localmap.js', load: () => import('./screens/localmap.js'), name: 'localmapScreen' },
   { path: './screens/techTree.js', load: () => import('./screens/techTree.js'), name: 'techTreeScreen' },
   // The Pilot Tree (T): the skill tree both doors share — Research stays reachable from the station.
   { path: './screens/pilotTree.js', load: () => import('./screens/pilotTree.js'), name: 'pilotTreeScreen' },

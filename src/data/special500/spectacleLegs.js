@@ -418,7 +418,7 @@ const ROWS = {
 
   // SP3-182 — The Market Bells. Market day at the Meridian Exchange: open bright,
   // close low, and the third stroke — the one the auction floor put up for — rolls the
-  // lamp cascade down the station spine. HONEST SCOPING: the starmap's price-fold
+  // lamp cascade down the station spine. HONEST SCOPING: the chart's price-fold
   // pulse is UI work off this seam; the bells and the spine cascade are the market's
   // gong. The Exchange's own chime recipe is the counter bell the books describe; the
   // close is the same bell one octave down. The receipt trigger fires wherever the

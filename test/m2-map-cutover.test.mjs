@@ -138,8 +138,6 @@ function sourceOpeners() {
     missionLog: read('src/ui/screens/missionLog.js'),
     stationHub: read('src/ui/station/stationApp.js') + read('src/ui/station/screens/contracts.js'),
     pause: read('src/ui/screens/pause.js'),
-    starmap: read('src/ui/screens/starmap.js'),
-    localmap: read('src/ui/screens/localmap.js'),
     galaxyMap: read('src/ui/galaxyMap.js'),
     world: read('src/systems/world.js'),
     scanner: read('src/systems/scanner.js'),
@@ -505,16 +503,10 @@ test('C4-LOCAL-02 galaxyMap local layer injects scanner hostility; does not re-o
   assert.doesNotMatch(scanner, /state\.nav\.route\s*=/);
 });
 
-test('C4-LOCAL-03 world remains sole route/membership authority across map surfaces', () => {
+test('C4-LOCAL-03 world remains sole route/membership authority (the chart is the one map)', () => {
   const src = sourceOpeners();
-  for (const [name, body] of [
-    ['galaxyMap', src.galaxyMap],
-    ['starmap', src.starmap],
-    ['localmap', src.localmap],
-  ]) {
-    assert.doesNotMatch(body, /state\.nav\.route\s*=/, `${name} must not write nav.route`);
-    assert.doesNotMatch(body, /state\.world\.currentSectorId\s*=(?!=)/, `${name} must not write membership`);
-  }
+  assert.doesNotMatch(src.galaxyMap, /state\.nav\.route\s*=/, 'galaxyMap must not write nav.route');
+  assert.doesNotMatch(src.galaxyMap, /state\.world\.currentSectorId\s*=(?!=)/, 'galaxyMap must not write membership');
   assert.match(src.world, /computeRoute\(targetSectorId/);
   assert.match(src.world, /this\.state\.nav\.route = route/);
 });

@@ -167,7 +167,6 @@ test('screens that name cargo use the one helper, not a private id-to-words fall
     'src/ui/screens/drill.js',
     'src/ui/station/screens/industry.js',
     'src/ui/targetPanel.js',
-    'src/ui/screens/starmap.js',
     'src/ui/station/barContacts.js',
   ];
   for (const rel of migrated) {

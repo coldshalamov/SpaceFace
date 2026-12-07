@@ -18,7 +18,6 @@ import {
   bestKnownSellFor,
   formatBestKnownSellLine,
 } from '../src/ui/market/tradeLogic.js';
-import { marketMemoryStationOverlays } from '../src/ui/screens/starmap.js';
 import { buildSlotList, fits, getDerivedStats } from '../src/systems/ships.js';
 
 const ROLE_MODULES = [
@@ -74,12 +73,8 @@ function checkPriceMemory() {
     'dock memory should survive a save/reload-style JSON round trip');
   assert.equal(loaded.state.player.marketMemory.station_ceres[`${cid}`].sell, ceresSeenSell,
     'second docked station memory should survive reload');
-
-  const overlays = marketMemoryStationOverlays(loaded.state, cid);
-  const overlayIds = overlays.map((entry) => entry.stationId).sort();
-  assert.deepEqual(overlayIds, ['station_ceres', 'station_helios'],
-    'starmap memory overlays must include only visited stations');
-  assert(!overlayIds.includes('station_forge'), 'warmed but unvisited station must not render as price memory');
+  assert.equal(loaded.state.player.marketMemory.station_forge, undefined,
+    'warmed but unvisited station must not record price memory');
 
   const best = bestKnownSellFor(loaded.state, cid, 'station_helios');
   const line = formatBestKnownSellLine(loaded.state, best);

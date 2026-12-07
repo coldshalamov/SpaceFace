@@ -90,15 +90,11 @@ test('bolts and mine sensors use the census size, and the other 1.6s stay', () =
   assert.equal(mark.pipPx, modelTruthPipRadius(contactShip) * pxPerWu);
   assert.equal(mark.nameplatePx, modelTruthNameplateHeight(contactShip) * pxPerWu);
   const galaxy = readFileSync(resolve(import.meta.dirname, '../src/ui/galaxyMap.js'), 'utf8');
-  const local = readFileSync(resolve(import.meta.dirname, '../src/ui/screens/localmap.js'), 'utf8');
   assert.match(galaxy, /chartMarkSizes\(p, pxPerWU\)/);
   assert.match(galaxy, /chartMarkSizes\(c, baseScale \* cam\.zoom\)/);
   assert.match(galaxy, /pointMark\.nameplatePx/);
   assert.match(galaxy, /contactMark\.nameplatePx/);
-  assert.match(local, /chartMarkSizes\(c, scale\)/);
-  assert.match(local, /contactMark\.nameplatePx/);
   assert.equal(galaxy.includes('radiusPx: 18, kind: p.kind'), false);
-  assert.equal(local.includes('radiusPx: isAsteroid ? 12 : 16'), false);
   const cathedral = modelTruthRows().find((row) => row.id === 'place_landmark_wreck_cathedral');
   assert.equal(cathedral.gameplay.entityRadius > 0, true);
 });

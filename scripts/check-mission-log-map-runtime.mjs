@@ -107,40 +107,6 @@ try {
     const starDef = sm.getActiveScreenDef && sm.getActiveScreenDef();
     const starLevel = starDef && typeof starDef._activeLevel === 'function' ? starDef._activeLevel() : null;
 
-    const starLocalMission = {
-      id: 'mission_runtime_star_local',
-      status: 'active',
-      type: 'recon_scan',
-      title: 'Runtime Star Local Fix',
-      destSectorId: 'sector_helios_prime',
-      objectiveProgress: 0,
-      objectiveTarget: 1,
-      deadline_s: 999,
-      reward_cr: 400,
-    };
-    sf.state.world.currentSectorId = 'sector_helios_prime';
-    sf.state.missions.active = [starLocalMission];
-    sf.state.ui.trackedMissionId = starLocalMission.id;
-    sf.state.nav.waypoint = {
-      kind: 'mission',
-      missionId: starLocalMission.id,
-      sectorId: 'sector_helios_prime',
-      sectorName: 'Helios Prime',
-      reason: 'Scan the local runtime fix from Star Map',
-      pos: { x: 260, z: -60 },
-    };
-    if (sm.closeAll) sm.closeAll();
-    sm.pushScreen('starmap');
-    if (sm.syncVisibility) sm.syncVisibility();
-    await new Promise((resolve) => setTimeout(resolve, 160));
-    const starLocalButton = document.querySelector('#sf-starmap [data-act="objective-localmap"]');
-    const starLocalText = visibleText('#sf-starmap [data-objective]');
-    if (starLocalButton) starLocalButton.click();
-    await new Promise((resolve) => setTimeout(resolve, 160));
-    const starLocalTop = sm.top && sm.top();
-    const starLocalDef = sm.getActiveScreenDef && sm.getActiveScreenDef();
-    const starLocalLevel = starLocalDef && typeof starLocalDef._activeLevel === 'function' ? starLocalDef._activeLevel() : null;
-
     const localMission = {
       id: 'mission_runtime_local',
       status: 'active',
@@ -203,10 +169,6 @@ try {
       starText,
       starTop,
       starLevel,
-      starLocalButton: !!starLocalButton,
-      starLocalText,
-      starLocalTop,
-      starLocalLevel,
       localButton: !!localButton,
       localText,
       localTop,
@@ -225,11 +187,6 @@ try {
   assert.match(report.starText, /STAR MAP/i, 'off-sector Mission Log text should include the Star Map handoff');
   assert.equal(report.starTop, 'galaxyMap', 'clicking the off-sector handoff should open the unified galaxyMap');
   assert.equal(report.starLevel, 'galaxy', 'off-sector handoff should open galaxyMap at GALAXY focus');
-  assert.equal(report.starLocalButton, true, 'Star Map local objective should render a Local Map handoff button');
-  assert.match(report.starLocalText, /LOCAL MAP|Open Local Map/i,
-    'Star Map local objective should explain the Local Map handoff');
-  assert.equal(report.starLocalTop, 'galaxyMap', 'clicking the Star Map local objective handoff should open galaxyMap');
-  assert.equal(report.starLocalLevel, 'local', 'legacy starmap Local Map CTA should open galaxyMap at LOCAL focus');
   assert.equal(report.localButton, true, 'same-sector tracked mission should render a Local Map button');
   assert.equal(report.recNowLocal, true,
     'the same-sector tracked contract should also collapse its recommendation to the Now row');

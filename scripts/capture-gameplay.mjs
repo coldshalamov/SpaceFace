@@ -566,7 +566,7 @@ function scenarioExpression(name) {
         n++;
       }, 80);
     } else if (${JSON.stringify(name)} === 'ui-overlay') {
-      sf.bus.emit('ui:pushScreen', { id: 'starmap' });
+      sf.bus.emit('ui:pushScreen', { id: 'galaxyMap', focus: 'galaxy' });
       for (let i = 0; i < 80; i++) spawnPickup(p.pos.x + i * 4, p.pos.z + 180 + (i % 8) * 12);
     } else {
       state.input.moveZ = 0;

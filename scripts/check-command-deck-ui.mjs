@@ -27,7 +27,6 @@ const SCREENS_DIR = 'src/ui/screens';
 // are mounted by stationApp and expose factories instead of a top-level screen definition.
 const SCREENS = [
   { key: 'main-menu',   file: 'mainMenu.js',        exportName: 'mainMenuScreen' },
-  { key: 'galaxy-map',  file: 'starmap.js',         exportName: 'starmapScreen' },
   { key: 'missions',    file: 'missionLog.js',      exportName: 'missionLogScreen' },
   { key: 'automation',  file: 'automationPanel.js', exportName: 'automationScreen' },
   { key: 'anomaly',     file: 'codex.js',           exportName: 'codexScreen' },

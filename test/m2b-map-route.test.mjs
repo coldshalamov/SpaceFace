@@ -10,9 +10,7 @@ import { CORRIDOR_SECTOR_IDS } from '../src/data/sectorCoordinates.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const read = (path) => readFileSync(join(__dirname, '..', path), 'utf8');
 const WORLD = read('src/systems/world.js');
-const STARMAP = read('src/ui/screens/starmap.js');
 const GALAXY_MAP = read('src/ui/galaxyMap.js');
-const LOCALMAP = read('src/ui/screens/localmap.js');
 
 function reachableFrom(start) {
   const byId = new Map(SECTORS.map((sector) => [sector.id, sector]));
@@ -49,19 +47,14 @@ test('every route edge is reciprocal and has a physical gate at both ends', () =
   }
 });
 
-test('world remains the authoritative route owner; map surfaces emit/read its route', () => {
+test('world remains the authoritative route owner; the chart is the one map and emits/reads its route', () => {
   assert.match(WORLD, /computeRoute\(targetSectorId, mode = 'fuel'\)/);
   assert.match(WORLD, /this\.state\.nav\.route = route/);
   assert.match(WORLD, /state\.world\.sectors\[id\] \|\| SECTOR_BY_ID\.get\(id\)/);
 
-  for (const [name, source] of [['starmap', STARMAP], ['galaxyMap', GALAXY_MAP]]) {
-    assert.match(source, /world:requestRoute/, `${name} must request the world-owned route`);
-    assert.match(source, /ui:setCourse/, `${name} must use the existing course event`);
-    assert.doesNotMatch(source, /state\.nav\.route\s*=/, `${name} must not own route state`);
-  }
-  assert.match(LOCALMAP, /state\.nav && state\.nav\.route/);
-  assert.match(LOCALMAP, /ui:setCourse/);
-  assert.doesNotMatch(LOCALMAP, /state\.nav\.route\s*=/);
+  assert.match(GALAXY_MAP, /world:requestRoute/, 'galaxyMap must request the world-owned route');
+  assert.match(GALAXY_MAP, /ui:setCourse/, 'galaxyMap must use the existing course event');
+  assert.doesNotMatch(GALAXY_MAP, /state\.nav\.route\s*=/, 'galaxyMap must not own route state');
 });
 
 test('continuous residency transitions do not reset origin or globally wipe entities', () => {

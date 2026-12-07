@@ -12,7 +12,7 @@
 //     GLBs here; this table ships independently and degrades gracefully while GLBs are procedural.
 //   * Scoped to the 7 station types ONLY — derelicts/gates/POIs do not claim glyphs from this
 //     table (map-glyph budget).
-//   * Consumers: the map/HUD glyph layer (maps lane wires it; localmap/starmap are maps-lane-owned
+//   * Consumers: the map/HUD glyph layer (maps lane wires it; galaxyMap is maps-lane-owned
 //     per AGENTS.md §10 — this packet ships the data + check, not map-file edits).
 //
 // Acceptance (scripts/check-station-glyphs.mjs): total over STATION_TYPES, distinct glyphs,

@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { scanner } from '../src/systems/scanner.js';
-import { pingOverlayMarks } from '../src/ui/screens/localmap.js';
+import { chartPingCourseTargets } from '../src/ui/galaxyMap.js';
 
 const SEED = 4242;
 const SECTOR = 'sector_test_ping_prune';
@@ -79,8 +79,8 @@ test(`seed ${SEED}: discovering the POI answers the ping — the next pulse reti
   pulse(t);
 
   assert.equal(bucket(t).length, 0, 'the answered source leaves no stale ping row');
-  // The instrument consequence: the local map stops offering the course.
-  const marks = pingOverlayMarks(t.state, (x) => x, (z) => z);
+  // The instrument consequence: the chart (the one map) stops offering the course.
+  const marks = chartPingCourseTargets(t.state, SECTOR);
   assert.equal(marks.length, 0, "no surface keeps offering 'Unresolved contact' to an answered question");
 });
 
