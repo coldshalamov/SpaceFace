@@ -32,3 +32,5 @@ Never `git merge`, `git pull`, `git stash`, `git add -A`, `commit -a`, tree-wide
 
 ## Report
 Lead with done or not done; commit shas; the two numbers before and after; every deleted module with proof nothing reached it (dynamic import strings, screen ids, bus events); tests with pass/fail; anything left red with proof it was red before you.
+
+LEAD 00:05 (12-07) RESUME: the 19:54 run ran out of Ember quota on its first turn (12 attempts, 429), so no work was done and the tree is clean: all six export and footage modules are still present at HEAD. Start from step 1. The kit card builder moved the Rearm cards onto kit.card in crucibleDraft.js (c0b63681551), so re-find every crucibleDraft.js anchor with git grep before you edit. Commit after each step: do not hold the work for one final commit.
