@@ -1503,6 +1503,8 @@ export const missionBoardOps = {
     if (workSite) {
       offer.params.starterWorkdayVersion = STARTER_WORKDAY_VERSION;
       offer.brief = workSite.brief;
+      // The board dossier reads summary: it carries the authored brief where the pilot accepts the job.
+      offer.summary = workSite.brief;
       if (workSite.mass) offer.params.massU = workSite.mass;
     }
     offer.destStationId = info.id;

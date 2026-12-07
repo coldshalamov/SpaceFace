@@ -7,20 +7,20 @@ import { forEachFieldRock } from '../world/livingWorldViews.js';
 export const STARTER_WORKDAY_VERSION = 1;
 export const STARTER_WORK_SITES = Object.freeze({
   starter_hitch: Object.freeze([
-    { label: 'Inner claim — first iron', pos: { x: 600, z: -300 }, radius: 260,
+    { label: 'Inner claim — first iron', line: 'Mine 2 iron at the Inner claim', pos: { x: 600, z: -300 }, radius: 260,
       brief: 'Cut 2u iron for Kessler’s berth repairs. Inner claim marked; any Helios iron you cut counts. For a working position, select the seam cutter and choose Hail, then MARK FIRST IRON. The cutter keeps working if you pass by. This ticket pays for your cut; scoop the loose ore yourself. A small face may not fill the quota. Afterward, dock at Helios: Market buys free iron, and Kessler at the Bar can read your two receipts.' },
-    { label: 'Claim rim — replacement stock', pos: { x: 830, z: -180 }, radius: 300,
+    { label: 'Claim rim — replacement stock', line: 'Mine 2 iron at the Claim rim', pos: { x: 830, z: -180 }, radius: 300,
       brief: 'Two more iron for replacement rails. Work the claim rim, or find your own Helios face.' },
-    { label: 'Outer seam — yard order', pos: { x: -900, z: 640 }, radius: 380,
+    { label: 'Outer seam — yard order', line: 'Mine 2 iron at the Outer seam', pos: { x: -900, z: 640 }, radius: 380,
       brief: 'The yard needs 2u iron. Outer seam marked; your own Helios cut is equally good.' },
   ]),
   starter_pelican: Object.freeze([
     // All three introductory contracts are available to a fresh Class I Line (20 t ceiling).
-    { label: '44-C loose lane buoy', pos: { x: 310, z: -35 }, mass: 18, drift: { x: 0, z: 0 },
-      brief: '44-C broke its mooring beside the first lane pin. Winch the lit buoy to Helios.' },
-    { label: 'Claim-rim loose lane buoy', pos: { x: 1000, z: 30 }, mass: 19, drift: { x: 0, z: 2 },
-      brief: 'A heavier buoy is drifting off the claim rim. Catch it and winch it back to Helios.' },
-    { label: 'Outer-yard loose lane buoy', pos: { x: -1560, z: -1100 }, mass: 20, drift: { x: 1, z: -1 },
+    { label: '44-C loose lane buoy', line: 'Rope the lit buoy and bring it to Helios', pos: { x: 310, z: -35 }, mass: 18, drift: { x: 0, z: 0 },
+      brief: '44-C broke its mooring beside the first lane pin. Rope the lit buoy and reel it in to Helios.' },
+    { label: 'Claim-rim loose lane buoy', line: 'Rope the claim-rim buoy and bring it to Helios', pos: { x: 1000, z: 30 }, mass: 19, drift: { x: 0, z: 2 },
+      brief: 'A heavier buoy is drifting off the claim rim. Rope it and reel it in to Helios.' },
+    { label: 'Outer-yard loose lane buoy', line: 'Rope the heavy buoy and bring it to Helios', pos: { x: -1560, z: -1100 }, mass: 20, drift: { x: 1, z: -1 },
       brief: 'The outer yard lost its approach light. Bring the heavy buoy back; keep the hulk clear.' },
   ]),
 });
@@ -56,7 +56,7 @@ export function starterMiningFocus(m, entities, toGlobal, asteroidDefs = []) {
   }
   // A worked-out face is not a lock: the ordinary nearest-rock fallback remains available.
   return best ? { label: site.label, pos: { x: best.pos.x, z: best.pos.z }, targetEntityId: best.id,
-    reason: site.brief } : null;
+    reason: site.line || site.brief } : null;
 }
 
 // A depleted first face must not send the iron ticket to the nearest ice rock.
@@ -77,7 +77,7 @@ export function starterMiningRouteFocus(m, state, toGlobal, asteroidDefs = []) {
     // position; ordinary approach/mining owns promotion and generation-safe selection.
     ...(!face.fieldResident ? { targetEntityId: face.id } : {}),
     pos: { x: face.pos.x, z: face.pos.z },
-    reason: distance <= site.radius ? site.brief
+    reason: distance <= site.radius ? (site.line || site.brief)
       : 'The marked face is unavailable. Cut iron at this Helios face; your own Helios iron counts.' };
   return { ...base, pos: center,
     reason: 'Search the Helios iron fields. No eligible iron face located; ice and crystal will not fill this ticket.' };
