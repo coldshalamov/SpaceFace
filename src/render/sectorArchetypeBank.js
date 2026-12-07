@@ -840,4 +840,18 @@ export function wireSectorLoaderTriggers(onBus, getBank, state) {
     const bank = getBank();
     if (bank) bank.releaseSector(null, { owner: 'charge' });
   });
+  // The mission system publishes the destination of its targets at accept and on jump intent. A null
+  // destination means the current sector's rows already apply. `mission` is a single-lease owner like
+  // `charge`: a second destination replaces the first, the arrival folds it, and a finished mission releases it.
+  onBus('mission:targetsProjected', ({ destSectorId } = {}) => {
+    if (destSectorId == null) return;
+    if (String(destSectorId) === String(state && state.world && state.world.currentSectorId || '')) return;
+    prefetchDestination(destSectorId, 'mission');
+  });
+  const releaseMission = () => {
+    const bank = getBank();
+    if (bank) bank.releaseSector(null, { owner: 'mission' });
+  };
+  onBus('mission:completed', releaseMission);
+  onBus('mission:failed', releaseMission);
 }

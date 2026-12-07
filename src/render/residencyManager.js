@@ -1904,6 +1904,7 @@ export function createResidencyManager(options = {}) {
       presentedHoldRefusals: counters.presentedHoldRefusals,
       presentedHoldReport,
       resourcePlans: planTable ? planTable.snapshot() : null,
+      planMisses: planTable ? planTable.planMisses : 0,
       /**
        * VANISH-1: every presented-refusal episode with entity, drawable, material, geometry,
        * reason and frame duration. `presentedRefusalByCulprit` aggregates them as

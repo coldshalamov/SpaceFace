@@ -2450,6 +2450,16 @@ export function createAssetResidencyRegistry(options = {}) {
     return !!entry && entry.state === 'resident';
   }
 
+  // Read-only probe for the residency plan table: one refcount and one byte count per file key, read
+  // here and never copied into the table.
+  function assetFootprint(key) {
+    const entry = assets.get(String(key || ''));
+    if (!entry || entry.state !== 'resident') return null;
+    let bytes = 0;
+    for (const row of entry.resources) bytes += Number(row.bytes) || 0;
+    return { ownerCount: entry.owners.size, bytes };
+  }
+
   // Positive knowledge of a non-resident lifecycle (evicted/disposed/abandoned/in-flight).
   // Distinguishes "tracked and gone" from "never registered" — callers that also trust a
   // record's own residency stamp must not treat an absent key as proof of eviction.
@@ -2914,6 +2924,7 @@ export function createAssetResidencyRegistry(options = {}) {
     contextLossResources() { return [...resources.keys()]; },
     disposeAll,
     has,
+    assetFootprint,
     knownNonResident,
     enforceBudget,
     enforceBudgetSteps,
