@@ -255,3 +255,70 @@ test('draw keys prefer numeric geometry/material ids over uuids', () => {
   assert.equal(snap.categories.rock.distinctKeys, 2, 'fakes without numeric ids fall back to uuid keying');
   assert.equal(snap.categories.rock.k, 1.5);
 });
+function chainNode(name, userData = {}) {
+  return { name: name || '', userData, parent: null };
+}
+function chain(...nodes) {
+  for (let i = nodes.length - 1; i > 0; i--) nodes[i].parent = nodes[i - 1];
+  return nodes[nodes.length - 1];
+}
+
+test('an ancestor entity tag overrides a misleading leaf mesh name', () => {
+  const leaf = chain(
+    chainNode('', { kind: 'ship' }),
+    chainNode(''),
+    chainNode(''),
+    chainNode('SparkTrailDebrisMesh'),
+  );
+  assert.equal(classifyDrawable(leaf), 'hull');
+});
+
+test('the nearest tagged ancestor wins', () => {
+  const pickupLeaf = chain(
+    chainNode('', { kind: 'station' }),
+    chainNode('', { kind: 'pickup' }),
+    chainNode(''),
+  );
+  assert.equal(classifyDrawable(pickupLeaf), 'pickup');
+
+  const vfxLeaf = chain(
+    chainNode('', { kind: 'ship' }),
+    chainNode('', { sfCategory: 'vfx' }),
+  );
+  assert.equal(classifyDrawable(vfxLeaf), 'vfx');
+});
+
+test('userData.entityType on an ancestor classifies like kind', () => {
+  const rockLeaf = chain(chainNode('', { entityType: 'asteroid' }), chainNode(''));
+  assert.equal(classifyDrawable(rockLeaf), 'rock');
+  const wreckLeaf = chain(chainNode('', { entityType: 'wreck' }), chainNode(''));
+  assert.equal(classifyDrawable(wreckLeaf), 'wreck');
+});
+
+test('renderer entity tags map to their categories', () => {
+  const tagged = (data) => classifyDrawable(chain(chainNode('', data), chainNode('')));
+  for (const kind of ['ship', 'drone', 'fauna', 'machine']) {
+    assert.equal(tagged({ kind }), 'hull', kind);
+  }
+  assert.equal(tagged({ kind: 'asteroid' }), 'rock');
+  assert.equal(tagged({ asteroidInstancePool: true }), 'rock');
+  for (const kind of ['projectile', 'mine', 'vectormine', 'bomb', 'charge', 'massSeed', 'masslineSnareAnchor']) {
+    assert.equal(tagged({ kind }), 'projectile', kind);
+  }
+  assert.equal(tagged({ spacefaceWeaponBoltPool: true }), 'projectile');
+  assert.equal(tagged({ kind: 'pickup' }), 'pickup');
+  assert.equal(tagged({ kind: 'payload' }), 'pickup');
+  assert.equal(tagged({ kind: 'wreck' }), 'wreck');
+  for (const kind of ['station', 'place', 'beacon', 'prop', 'scenario-prop', 'machineProp', 'alienGrowth']) {
+    assert.equal(tagged({ kind }), 'station', kind);
+  }
+  assert.equal(tagged({ floorMarksSystem: true }), 'vfx');
+  assert.equal(tagged({ deepFieldRecipeId: 'nebula_01' }), 'backdrop');
+});
+
+test('the name regex fallback still classifies untagged chains', () => {
+  const bgLeaf = chain(chainNode('SpaceBackground'), chainNode(''));
+  assert.equal(classifyDrawable(bgLeaf), 'backdrop');
+  assert.equal(classifyDrawable(chain(chainNode('plasma bolt'))), 'projectile');
+  assert.equal(classifyDrawable(chain(chainNode('zz'))), 'other');
+});

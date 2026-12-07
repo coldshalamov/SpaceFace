@@ -18,6 +18,87 @@ export const DRAW_CATEGORIES = Object.freeze([
   'hull', 'rock', 'projectile', 'pickup', 'wreck', 'station', 'vfx', 'backdrop', 'other',
 ]);
 
+const DRAW_CATEGORY_SET = new Set(DRAW_CATEGORIES);
+
+const KIND_TO_CATEGORY = new Map([
+  ['ship', 'hull'],
+  ['drone', 'hull'],
+  ['freighter', 'hull'],
+  ['fauna', 'hull'],
+  ['machine', 'hull'],
+  ['hull', 'hull'],
+  ['player', 'hull'],
+  ['enemy', 'hull'],
+  ['npc', 'hull'],
+  ['fighter', 'hull'],
+  ['cruiser', 'hull'],
+  ['frigate', 'hull'],
+  ['craft', 'hull'],
+  ['rover', 'hull'],
+  ['swarm', 'hull'],
+  ['asteroid', 'rock'],
+  ['rock', 'rock'],
+  ['boulder', 'rock'],
+  ['pebble', 'rock'],
+  ['ore', 'rock'],
+  ['slag', 'rock'],
+  ['projectile', 'projectile'],
+  ['mine', 'projectile'],
+  ['vectormine', 'projectile'],
+  ['bomb', 'projectile'],
+  ['charge', 'projectile'],
+  ['massSeed', 'projectile'],
+  ['massseed', 'projectile'],
+  ['masslineSnareAnchor', 'projectile'],
+  ['masslinesnareanchor', 'projectile'],
+  ['missile', 'projectile'],
+  ['torpedo', 'projectile'],
+  ['bolt', 'projectile'],
+  ['beam', 'projectile'],
+  ['pickup', 'pickup'],
+  ['payload', 'pickup'],
+  ['pod', 'pickup'],
+  ['cargo', 'pickup'],
+  ['crate', 'pickup'],
+  ['loot', 'pickup'],
+  ['salvage', 'pickup'],
+  ['wreck', 'wreck'],
+  ['debris', 'wreck'],
+  ['hulk', 'wreck'],
+  ['shard', 'wreck'],
+  ['fragment', 'wreck'],
+  ['station', 'station'],
+  ['place', 'station'],
+  ['gate', 'station'],
+  ['beacon', 'station'],
+  ['prop', 'station'],
+  ['scenario-prop', 'station'],
+  ['machineProp', 'station'],
+  ['machineprop', 'station'],
+  ['alienGrowth', 'station'],
+  ['aliengrowth', 'station'],
+  ['landmark', 'station'],
+  ['arena', 'station'],
+  ['structure', 'station'],
+  ['hall', 'station'],
+  ['foundry', 'station'],
+  ['dock', 'station'],
+  ['vfx', 'vfx'],
+  ['fx', 'vfx'],
+  ['particle', 'vfx'],
+  ['decal', 'vfx'],
+  ['trail', 'vfx'],
+  ['spark', 'vfx'],
+  ['shield', 'vfx'],
+  ['backdrop', 'backdrop'],
+  ['skybox', 'backdrop'],
+  ['starfield', 'backdrop'],
+  ['planet', 'backdrop'],
+  ['nebula', 'backdrop'],
+  ['sun', 'backdrop'],
+  ['atmosphere', 'backdrop'],
+]);
+
 const _frustum = new Frustum();
 const _projScreen = new Matrix4();
 
@@ -28,28 +109,49 @@ const CATEGORY_RULES = [
   ['wreck', /(wreck|debris|shard|chunk|fragment)/i],
   ['rock', /(asteroid|rock|boulder|pebble|slag|ore)/i],
   ['station', /(station|dock|gate|hall|foundry|arena|floor|wall|structure|prop)/i],
-  ['backdrop', /(backdrop|skybox|starfield|nebula|planet|sun|atmosphere|far)/i],
+  ['backdrop', /(backdrop|spacebackground|skybox|starfield|nebula|planet|sun|atmosphere|deep.?field|far)/i],
   ['hull', /(ship|hull|fighter|drone|frigate|cruiser|player|enemy|npc|swarm|rover|craft)/i],
 ];
 
-function nameOf(object) {
-  let text = object.name || '';
-  const data = object.userData;
-  if (data) {
-    if (typeof data.sfCategory === 'string') return data.sfCategory;
-    if (typeof data.kind === 'string') text += ' ' + data.kind;
-    if (typeof data.entityType === 'string') text += ' ' + data.entityType;
+function categoryFromTag(tag) {
+  const direct = KIND_TO_CATEGORY.get(tag);
+  if (direct) return direct;
+  const byLower = KIND_TO_CATEGORY.get(tag.toLowerCase());
+  if (byLower) return byLower;
+  for (let i = 0; i < CATEGORY_RULES.length; i++) {
+    if (CATEGORY_RULES[i][1].test(tag)) return CATEGORY_RULES[i][0];
   }
-  const parent = object.parent;
-  if (parent && parent.name) text += ' ' + parent.name;
-  return text;
+  return null;
 }
 
-/** One category label for a drawable, from its own and its parent's name and tags. */
+/** One category label for a drawable: nearest tagged ancestor first, name regex fallback last. */
 export function classifyDrawable(object) {
-  const text = nameOf(object);
-  for (let i = 0; i < CATEGORY_RULES.length; i++) {
-    if (CATEGORY_RULES[i][1].test(text)) return CATEGORY_RULES[i][0];
+  for (let cur = object; cur; cur = cur.parent) {
+    const data = cur.userData;
+    if (!data) continue;
+    if (typeof data.sfCategory === 'string' && data.sfCategory) {
+      if (DRAW_CATEGORY_SET.has(data.sfCategory)) return data.sfCategory;
+      const fromExplicit = categoryFromTag(data.sfCategory);
+      if (fromExplicit) return fromExplicit;
+    }
+    const tag = typeof data.kind === 'string' && data.kind
+      ? data.kind
+      : (typeof data.entityType === 'string' && data.entityType ? data.entityType : null);
+    if (tag) {
+      const fromTag = categoryFromTag(tag);
+      if (fromTag) return fromTag;
+    }
+    if (data.asteroidInstancePool === true) return 'rock';
+    if (data.spacefaceWeaponBoltPool === true) return 'projectile';
+    if (data.deepFieldRecipeId != null || data.assetId === 'SPACE_BACKGROUND') return 'backdrop';
+    if (data.floorMarksSystem === true) return 'vfx';
+  }
+  for (let cur = object; cur; cur = cur.parent) {
+    const name = cur.name;
+    if (!name) continue;
+    for (let i = 0; i < CATEGORY_RULES.length; i++) {
+      if (CATEGORY_RULES[i][1].test(name)) return CATEGORY_RULES[i][0];
+    }
   }
   return 'other';
 }
