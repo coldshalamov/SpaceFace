@@ -5,7 +5,6 @@ import { MeshBVH } from 'three-mesh-bvh';
 import {
   CAMERA_CLEARANCE_MARGIN_WU,
   cameraClearanceFloorAt,
-  setCameraClearanceFloorRetainForBench,
 } from '../src/render/cameraClearanceGuard.js';
 import { clearanceNeighborhoodRaw } from '../src/render/clearanceQuery.js';
 
@@ -30,6 +29,8 @@ function stationRoot() {
 }
 
 function floorAt(owner, root) {
+  // Force a full structural walk so the box/grid translation cache is what is measured.
+  owner._clearanceFloorCache = null;
   return cameraClearanceFloorAt(owner, root.position.x, root.position.z, -1000);
 }
 
@@ -65,79 +66,64 @@ function countShapecasts(fn) {
 test('pure root translation retains relative BVH cells and applies lazy Y offset', () => {
   const { root } = stationRoot();
   const owner = ownerWith(root);
-  const previous = setCameraClearanceFloorRetainForBench(false);
-  try {
-    countShapecasts((casts) => {
-      const first = floorAt(owner, root);
-      assert.equal(casts(), 1);
-      root.position.x += 1.25;
-      root.position.y += 7;
-      root.updateMatrixWorld(true);
-      const moved = floorAt(owner, root);
-      assert.equal(casts(), 1, 'a pure root translation reuses the relative cell answer');
-      assert.equal(moved, first + 7, 'the retained answer carries the root Y translation');
-      assert.equal(moved, freshFloor(root), 'the retained roof matches a fresh BVH query');
+  countShapecasts((casts) => {
+    const first = floorAt(owner, root);
+    assert.equal(casts(), 1);
+    root.position.x += 1.25;
+    root.position.y += 7;
+    root.updateMatrixWorld(true);
+    const moved = floorAt(owner, root);
+    assert.equal(casts(), 1, 'a pure root translation reuses the relative cell answer');
+    assert.equal(moved, first + 7, 'the retained answer carries the root Y translation');
+    assert.equal(moved, freshFloor(root), 'the retained roof matches a fresh BVH query');
 
-      root.rotation.y = 0.15;
-      root.updateMatrixWorld(true);
-      floorAt(owner, root);
-      assert.equal(casts(), 3, 'a root linear-pose change forces a fresh measurement');
-    });
-  } finally {
-    setCameraClearanceFloorRetainForBench(previous);
-  }
+    root.rotation.y = 0.15;
+    root.updateMatrixWorld(true);
+    floorAt(owner, root);
+    assert.equal(casts(), 3, 'a root linear-pose change forces a fresh measurement');
+  });
 });
 
 test('root rotation and scale setters invalidate before an explicit world-matrix update', () => {
   const { root } = stationRoot();
   const owner = ownerWith(root);
-  const previous = setCameraClearanceFloorRetainForBench(false);
-  try {
-    countShapecasts((casts) => {
-      floorAt(owner, root);
-      assert.equal(casts(), 1);
+  countShapecasts((casts) => {
+    floorAt(owner, root);
+    assert.equal(casts(), 1);
 
-      root.rotation.y = 0.2;
-      floorAt(owner, root);
-      assert.equal(casts(), 2, 'root quaternion mutation forces a fresh measurement');
+    root.rotation.y = 0.2;
+    floorAt(owner, root);
+    assert.equal(casts(), 2, 'root quaternion mutation forces a fresh measurement');
 
-      root.scale.set(1.15, 0.9, 1.1);
-      floorAt(owner, root);
-      assert.equal(casts(), 3, 'root scale mutation forces a fresh measurement');
-    });
-  } finally {
-    setCameraClearanceFloorRetainForBench(previous);
-  }
+    root.scale.set(1.15, 0.9, 1.1);
+    floorAt(owner, root);
+    assert.equal(casts(), 3, 'root scale mutation forces a fresh measurement');
+  });
 });
 
 test('child pose and geometry revisions invalidate translated clearance cells', () => {
   const { root, mesh, geometry } = stationRoot();
   const owner = ownerWith(root);
-  const previous = setCameraClearanceFloorRetainForBench(false);
-  try {
-    countShapecasts((casts) => {
-      floorAt(owner, root);
-      assert.equal(casts(), 1);
+  countShapecasts((casts) => {
+    floorAt(owner, root);
+    assert.equal(casts(), 1);
 
-      mesh.rotation.y = 0.25;
-      root.updateMatrixWorld(true);
-      floorAt(owner, root);
-      assert.equal(casts(), 2, 'child rotation forces a fresh measurement');
+    mesh.rotation.y = 0.25;
+    root.updateMatrixWorld(true);
+    floorAt(owner, root);
+    assert.equal(casts(), 2, 'child rotation forces a fresh measurement');
 
-      mesh.scale.set(1.2, 0.9, 1.1);
-      root.updateMatrixWorld(true);
-      floorAt(owner, root);
-      assert.equal(casts(), 3, 'child scale forces a fresh measurement');
+    mesh.scale.set(1.2, 0.9, 1.1);
+    root.updateMatrixWorld(true);
+    floorAt(owner, root);
+    assert.equal(casts(), 3, 'child scale forces a fresh measurement');
 
-      const position = geometry.attributes.position;
-      position.setY(0, position.getY(0) + 35);
-      position.needsUpdate = true;
-      root.updateMatrixWorld(true);
-      const afterGeometry = floorAt(owner, root);
-      assert.equal(casts(), 4, 'a position attribute revision forces a fresh measurement');
-      assert.equal(afterGeometry, freshFloor(root), 'the rebuilt roof matches a fresh BVH query');
-    });
-  } finally {
-    setCameraClearanceFloorRetainForBench(previous);
-  }
+    const position = geometry.attributes.position;
+    position.setY(0, position.getY(0) + 35);
+    position.needsUpdate = true;
+    root.updateMatrixWorld(true);
+    const afterGeometry = floorAt(owner, root);
+    assert.equal(casts(), 4, 'a position attribute revision forces a fresh measurement');
+    assert.equal(afterGeometry, freshFloor(root), 'the rebuilt roof matches a fresh BVH query');
+  });
 });

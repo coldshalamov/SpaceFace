@@ -133,16 +133,8 @@ export {
   CAMERA_CLEARANCE_GRID_MIN_SPAN_WU,
   cameraClearanceFloorAt,
   cameraRoofAt,
-  getCameraClearanceAsteroidNeverRoofExcludeForBench,
-  getCameraClearanceAsteroidSpanRejectForBench,
-  getCameraClearanceFloorRetainForBench,
-  getCameraClearanceFloorRetainPosQuantizeForBench,
   isOnLiveCameraView,
   rootOnLiveGlass,
-  setCameraClearanceAsteroidNeverRoofExcludeForBench,
-  setCameraClearanceAsteroidSpanRejectForBench,
-  setCameraClearanceFloorRetainForBench,
-  setCameraClearanceFloorRetainPosQuantizeForBench,
 } from './cameraClearanceGuard.js';
 
 import { CAMERA_NEAR_MARGIN_WU, modelTruthPlanarRadius, modelTruthSlideOutside } from '../data/modelTruth.js';

@@ -21,7 +21,6 @@ import {
   CAMERA_CLEARANCE_GRID_MIN_SPAN_WU,
   CAMERA_CLEARANCE_MARGIN_WU,
   cameraClearanceFloorAt,
-  setCameraClearanceFloorRetainForBench,
 } from '../src/render/renderer.js';
 
 function mulberry32(seed) {
@@ -104,13 +103,10 @@ function deckCamera(root) {
   return { x: root.position.x, z: root.position.z, y: -1000 };
 }
 
-function withRetainOff(fn) {
-  const previous = setCameraClearanceFloorRetainForBench(false);
-  try {
-    return fn();
-  } finally {
-    setCameraClearanceFloorRetainForBench(previous);
-  }
+function freshFloor(owner, camX, camZ, camY) {
+  // Force a full structural walk: these cases measure the roof itself, not floor retain.
+  owner._clearanceFloorCache = null;
+  return cameraClearanceFloorAt(owner, camX, camZ, camY);
 }
 
 test('tilted authored panels retain the raster roof without querying the whole mesh', () => {
@@ -202,7 +198,7 @@ test('the window roof is the deck max vertex Y, and the far soup is not visited'
   assert.equal(mesh.geometry, geo);
 
   const owner = ownerWith([root]);
-  const floor = withRetainOff(() => cameraClearanceFloorAt(owner, cam.x, cam.z, cam.y));
+  const floor = freshFloor(owner, cam.x, cam.z, cam.y);
   assert.equal(floor, hit.raw + CAMERA_CLEARANCE_MARGIN_WU);
   assert.ok(floor < box.maxY + CAMERA_CLEARANCE_MARGIN_WU);
 });
@@ -213,7 +209,7 @@ test('the same seeded deck is the same roof, and a different seed is a different
   const other = stationRoot(deckSoupGeometry(9, true));
   const floorOf = (built) => {
     const cam = deckCamera(built.root);
-    return withRetainOff(() => cameraClearanceFloorAt(ownerWith([built.root]), cam.x, cam.z, cam.y));
+    return freshFloor(ownerWith([built.root]), cam.x, cam.z, cam.y);
   };
   const a = floorOf(first);
   const b = floorOf(again);
@@ -236,15 +232,15 @@ test('two overlapping shells take the taller roof, in either order', () => {
   const shortShell = make(40);
   const tallShell = make(90);
   const at = deckCamera(shortShell);
-  const alone = (shell) => withRetainOff(() => cameraClearanceFloorAt(ownerWith([shell]), at.x, at.z, at.y));
+  const alone = (shell) => freshFloor(ownerWith([shell]), at.x, at.z, at.y);
   const shortFloor = alone(shortShell);
   const tallFloor = alone(tallShell);
   assert.ok(tallFloor > shortFloor);
-  const highThenLow = withRetainOff(() => cameraClearanceFloorAt(ownerWith([tallShell, shortShell]), at.x, at.z, at.y));
-  const lowThenHigh = withRetainOff(() => cameraClearanceFloorAt(ownerWith([shortShell, tallShell]), at.x, at.z, at.y));
+  const highThenLow = freshFloor(ownerWith([tallShell, shortShell]), at.x, at.z, at.y);
+  const lowThenHigh = freshFloor(ownerWith([shortShell, tallShell]), at.x, at.z, at.y);
   assert.equal(highThenLow, Math.max(shortFloor, tallFloor));
   assert.equal(lowThenHigh, highThenLow);
-  assert.equal(withRetainOff(() => cameraClearanceFloorAt(ownerWith([shortShell, tallShell]), at.x, at.z, at.y)), lowThenHigh);
+  assert.equal(freshFloor(ownerWith([shortShell, tallShell]), at.x, at.z, at.y), lowThenHigh);
 });
 
 test('a non-indexed mesh keeps a null index and matches the raster', () => {
@@ -281,15 +277,13 @@ test('a builder failure still returns the legacy roof and is not retried', () =>
     throw new Error('bvh down');
   });
   try {
-    withRetainOff(() => {
-      const floor = cameraClearanceFloorAt(ownerWith([root]), cam.x, cam.z, cam.y);
-      const raw = clearanceGridRawAt(rasterClearanceGrid(root, worldBox(root)), cam.x, cam.z);
-      assert.equal(floor, raw + CAMERA_CLEARANCE_MARGIN_WU);
-      assert.equal(calls, 1);
-      const again = cameraClearanceFloorAt(ownerWith([root]), cam.x, cam.z, cam.y);
-      assert.equal(again, floor);
-      assert.equal(calls, 1, 'the failed mesh stays on the raster instead of rebuilding every query');
-    });
+    const floor = freshFloor(ownerWith([root]), cam.x, cam.z, cam.y);
+    const raw = clearanceGridRawAt(rasterClearanceGrid(root, worldBox(root)), cam.x, cam.z);
+    assert.equal(floor, raw + CAMERA_CLEARANCE_MARGIN_WU);
+    assert.equal(calls, 1);
+    const again = freshFloor(ownerWith([root]), cam.x, cam.z, cam.y);
+    assert.equal(again, floor);
+    assert.equal(calls, 1, 'the failed mesh stays on the raster instead of rebuilding every query');
   } finally {
     setClearanceEnsureOverrideForTest(null);
   }
@@ -305,12 +299,10 @@ test('a camera off the footprint builds no tree; over the deck it does', () => {
   clearanceSampleCell(layout, farX, root.position.z, far);
   assert.equal(clearanceCellInRange(layout, far.gx, far.gz), false);
   const owner = ownerWith([root]);
-  withRetainOff(() => {
-    assert.equal(cameraClearanceFloorAt(owner, farX, root.position.z, -1000), -Infinity);
-  });
+  assert.equal(freshFloor(owner, farX, root.position.z, -1000), -Infinity);
   assert.equal(geo.userData.clearanceBoundsTree, undefined);
   const cam = deckCamera(root);
-  const floor = withRetainOff(() => cameraClearanceFloorAt(owner, cam.x, cam.z, cam.y));
+  const floor = freshFloor(owner, cam.x, cam.z, cam.y);
   const raw = clearanceNeighborhoodRaw(root, worldBox(root), cam.x, cam.z).raw;
   assert.equal(floor, raw + CAMERA_CLEARANCE_MARGIN_WU);
   assert.ok(geo.userData.clearanceBoundsTree);
@@ -341,25 +333,23 @@ test('the same grid cell does not shapecast again, and the tree survives a posit
     return original.apply(this, args);
   };
   try {
-    withRetainOff(() => {
-      const owner = ownerWith([root]);
-      const first = cameraClearanceFloorAt(owner, cam.x, cam.z, cam.y);
-      assert.equal(casts, 1);
-      const nudged = cameraClearanceFloorAt(owner, cam.x + step * 0.2, cam.z, cam.y);
-      assert.equal(nudged, first);
-      assert.equal(casts, 1, 'a move inside the cell reuses the window');
-      cameraClearanceFloorAt(owner, nextX, cam.z, cam.y);
-      assert.equal(casts, 2);
-      const tree = geo.userData.clearanceBoundsTree;
-      assert.ok(tree);
-      root.position.x += 5;
-      root.updateMatrixWorld(true);
-      const movedCam = deckCamera(root);
-      const moved = cameraClearanceFloorAt(owner, movedCam.x, movedCam.z, movedCam.y);
-      assert.equal(geo.userData.clearanceBoundsTree, tree, 'a rounded position change does not rebuild the tree');
-      const raw = clearanceNeighborhoodRaw(root, worldBox(root), movedCam.x, movedCam.z).raw;
-      assert.equal(moved, raw + CAMERA_CLEARANCE_MARGIN_WU);
-    });
+    const owner = ownerWith([root]);
+    const first = cameraClearanceFloorAt(owner, cam.x, cam.z, cam.y);
+    assert.equal(casts, 1);
+    const nudged = cameraClearanceFloorAt(owner, cam.x + step * 0.2, cam.z, cam.y);
+    assert.equal(nudged, first);
+    assert.equal(casts, 1, 'a move inside the cell reuses the window');
+    cameraClearanceFloorAt(owner, nextX, cam.z, cam.y);
+    assert.equal(casts, 2);
+    const tree = geo.userData.clearanceBoundsTree;
+    assert.ok(tree);
+    root.position.x += 5;
+    root.updateMatrixWorld(true);
+    const movedCam = deckCamera(root);
+    const moved = cameraClearanceFloorAt(owner, movedCam.x, movedCam.z, movedCam.y);
+    assert.equal(geo.userData.clearanceBoundsTree, tree, 'a rounded position change does not rebuild the tree');
+    const raw = clearanceNeighborhoodRaw(root, worldBox(root), movedCam.x, movedCam.z).raw;
+    assert.equal(moved, raw + CAMERA_CLEARANCE_MARGIN_WU);
   } finally {
     MeshBVH.prototype.shapecast = original;
   }
@@ -439,7 +429,7 @@ test('a span under the wide-structure bar never builds a tree', () => {
   const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial());
   root.add(mesh);
   const owner = ownerWith([root]);
-  const floor = withRetainOff(() => cameraClearanceFloorAt(owner, 300, 0, -1000));
+  const floor = freshFloor(owner, 300, 0, -1000);
   const box = worldBox(root);
   assert.equal(floor, box.maxY + CAMERA_CLEARANCE_MARGIN_WU);
   assert.equal(geo.userData.clearanceBoundsTree, undefined);
@@ -464,6 +454,6 @@ test('a grouped box keeps every face and does not reorder its index', () => {
   assert.equal(hit.raw, box.maxY, 'the top face is inside the grouped query');
   assert.deepEqual(Array.from(geo.index.array), indexBefore);
   assert.equal(geo.boundsTree, undefined);
-  const floor = withRetainOff(() => cameraClearanceFloorAt(ownerWith([root]), 0, 0, -1000));
+  const floor = freshFloor(ownerWith([root]), 0, 0, -1000);
   assert.equal(floor, hit.raw + CAMERA_CLEARANCE_MARGIN_WU);
 });

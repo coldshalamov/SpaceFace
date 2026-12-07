@@ -49,42 +49,16 @@ const _clearanceBoxScratch = typeof THREE !== 'undefined' ? new THREE.Box3() : n
 // geo spans ~2R; veins/gas hulls add <~25%. When that upper bound cannot clear the 120 WU
 // span bar, skip setFromObject — drifting rocks re-invalidate the numeric cache every WU
 // and otherwise re-enter updateWorldMatrix under camera.follow (quiet profile).
-// (vm-drop camera-clearance-asteroid-span-reject)
-let CAMERA_CLEARANCE_ASTEROID_SPAN_REJECT = true;
 // After span-reject: undersized field rocks still re-entered the floor walk every WU
 // (pos-keyed cache miss → re-reject). Sticky never-roof + structural exclude keeps them
 // off the per-frame walk until scale/asset changes. Soft-GPU fps not claimed.
-// (vm-drop camera-clearance-never-roof-exclude)
-let CAMERA_CLEARANCE_ASTEROID_NEVER_ROOF_EXCLUDE = true;
-export function setCameraClearanceAsteroidSpanRejectForBench(enabled) {
-  CAMERA_CLEARANCE_ASTEROID_SPAN_REJECT = enabled !== false;
-  return CAMERA_CLEARANCE_ASTEROID_SPAN_REJECT;
-}
-export function getCameraClearanceAsteroidSpanRejectForBench() {
-  return CAMERA_CLEARANCE_ASTEROID_SPAN_REJECT !== false;
-}
-export function setCameraClearanceAsteroidNeverRoofExcludeForBench(enabled) {
-  CAMERA_CLEARANCE_ASTEROID_NEVER_ROOF_EXCLUDE = enabled !== false;
-  return CAMERA_CLEARANCE_ASTEROID_NEVER_ROOF_EXCLUDE;
-}
-export function getCameraClearanceAsteroidNeverRoofExcludeForBench() {
-  return CAMERA_CLEARANCE_ASTEROID_NEVER_ROOF_EXCLUDE !== false;
-}
 
 // Settled / quiet-chase clearance: retain the last floor so follow() skips the structural
 // walk + box-cache hits. Retain KEY quantizes cam X/Y/Z to 0.25 WU (same cell as #53/#77);
 // exact floats still drive the AABB walk on cell change. Box rewrites bump a module epoch
 // so a drifting capital rock / authored stamp change cannot return a stale roof.
-// Soft-GPU fps not claimed. (vm-drop camera-clearance-floor-retain + -pos-quantize)
-let CAMERA_CLEARANCE_FLOOR_RETAIN = true;
+// Soft-GPU fps not claimed.
 let _clearanceBoxEpoch = 0;
-export function setCameraClearanceFloorRetainForBench(enabled) {
-  CAMERA_CLEARANCE_FLOOR_RETAIN = enabled !== false;
-  return CAMERA_CLEARANCE_FLOOR_RETAIN;
-}
-export function getCameraClearanceFloorRetainForBench() {
-  return CAMERA_CLEARANCE_FLOOR_RETAIN !== false;
-}
 
 // Quiet chase drift used to miss floor retain every frame: cam floats creep by ≪ glass,
 // so bit-identical keys never matched in flight (settled-only retain). Quantize the retain
@@ -92,16 +66,7 @@ export function getCameraClearanceFloorRetainForBench() {
 // query retain. Exact floats still drive the structural walk on cell change. Margin is
 // 16 WU, so a one-cell delay at an AABB edge is negligible. Soft-GPU fps not claimed.
 const CAMERA_CLEARANCE_FLOOR_RETAIN_POS_QUANT_WU = 0.25;
-let CAMERA_CLEARANCE_FLOOR_RETAIN_POS_QUANTIZE = true;
-export function setCameraClearanceFloorRetainPosQuantizeForBench(enabled) {
-  CAMERA_CLEARANCE_FLOOR_RETAIN_POS_QUANTIZE = enabled !== false;
-  return CAMERA_CLEARANCE_FLOOR_RETAIN_POS_QUANTIZE;
-}
-export function getCameraClearanceFloorRetainPosQuantizeForBench() {
-  return CAMERA_CLEARANCE_FLOOR_RETAIN_POS_QUANTIZE !== false;
-}
 function quantizeClearanceRetainPos(value) {
-  if (CAMERA_CLEARANCE_FLOOR_RETAIN_POS_QUANTIZE === false) return value;
   const q = CAMERA_CLEARANCE_FLOOR_RETAIN_POS_QUANT_WU;
   return Math.round(value / q) * q;
 }
@@ -389,8 +354,7 @@ function cameraClearanceBoxForMesh(mesh) {
   if (!data || !CAMERA_CLEARANCE_KINDS.has(data.kind)) return null;
   // Sticky never-roof: undersized asteroids cannot clear the span bar at any position.
   // Do not invalidate on drift — only on scale change (capital promotion / authoring).
-  if (CAMERA_CLEARANCE_ASTEROID_SPAN_REJECT && data.kind === 'asteroid'
-      && data.cameraClearanceNeverRoof === true) {
+  if (data.kind === 'asteroid' && data.cameraClearanceNeverRoof === true) {
     const body = data.asteroidBody;
     const scaleX = body && body.scale ? Math.abs(Number(body.scale.x) || 0) : 0;
     if (data.cameraClearanceNeverRoofScale === scaleX) return null;
@@ -486,7 +450,7 @@ function cameraClearanceBoxForMesh(mesh) {
       // The ordinary path below re-measures and replaces the record in one pass.
     }
   }
-  if (CAMERA_CLEARANCE_ASTEROID_SPAN_REJECT && data.kind === 'asteroid') {
+  if (data.kind === 'asteroid') {
     const hint = asteroidClearanceSpanHint(data);
     if (hint > 0 && hint < CAMERA_CLEARANCE_MIN_SPAN_WU) {
       const body = data.asteroidBody;
@@ -709,9 +673,7 @@ function clearanceStructuralMeshes(owner) {
       }
       // Quiet Ceres: dozens of field rocks can never roof. Keep them off the per-frame
       // structural walk (rebuild only on _meshesVersion). Scale growth clears the sticky bit.
-      if (CAMERA_CLEARANCE_ASTEROID_NEVER_ROOF_EXCLUDE
-          && CAMERA_CLEARANCE_ASTEROID_SPAN_REJECT
-          && kind === 'asteroid') {
+      if (kind === 'asteroid') {
         const hint = asteroidClearanceSpanHint(data);
         if (hint > 0 && hint < CAMERA_CLEARANCE_MIN_SPAN_WU) {
           const body = data.asteroidBody;
@@ -733,64 +695,60 @@ function clearanceStructuralMeshes(owner) {
 export function cameraClearanceFloorAt(owner, camX, camZ, camY) {
   const structural = clearanceStructuralMeshes(owner);
   if (!structural) return -Infinity;
-  if (CAMERA_CLEARANCE_FLOOR_RETAIN) {
-    // Moving structural kinds (asteroid / wreck) can drift or grow without a
-    // _meshesVersion bump; never retain across them — full walk stays authoritative.
-    // Stations/places are authored-static: cam identity + boxEpoch + a light
-    // authored-stamp check is enough (pending→authored must not return a stale
-    // -Infinity from the empty-substrate frame).
-    let staticStructural = true;
-    for (let i = 0; i < structural.length; i++) {
-      const kind = structural[i] && structural[i].userData && structural[i].userData.kind;
-      if (kind === 'asteroid' || kind === 'wreck' || kind === 'ship') { staticStructural = false; break; }
-    }
-    const cache = owner._clearanceFloorCache || (owner._clearanceFloorCache = {
-      camX: NaN,
-      camZ: NaN,
-      camY: NaN,
-      meshesVersion: -1,
-      boxEpoch: -1,
-      floor: -Infinity,
-    });
-    const qCamX = quantizeClearanceRetainPos(camX);
-    const qCamZ = quantizeClearanceRetainPos(camZ);
-    const qCamY = quantizeClearanceRetainPos(camY);
-    if (staticStructural
-        && cache.camX === qCamX && cache.camZ === qCamZ && cache.camY === qCamY
-        && cache.meshesVersion === owner._clearanceMeshesVersion
-        && cache.boxEpoch === _clearanceBoxEpoch) {
-      // Quiet flight is almost always off-roof (floor === -Infinity). Trust the
-      // quantized cam cell there — spawn/despawn bumps _meshesVersion. Under a
-      // roof, also confirm authored stamps so pending→authored on a station
-      // cannot keep a stale empty floor (PIC-07 style in-place stamp without
-      // map churn). Exact floats still drive the AABB walk below on cell miss.
-      if (cache.floor === -Infinity) return cache.floor;
-      let stampsFresh = true;
-      for (let i = 0; stampsFresh && i < structural.length; i++) {
-        const data = structural[i].userData;
-        const cached = data && data.cameraClearanceBox;
-        if (!cached
-            || cached.assetState !== (data.authoredAssetState || '')
-            || cached.compositionId !== (data.authoredCompositionId || '')) {
-          stampsFresh = false;
-        }
-      }
-      if (stampsFresh) return cache.floor;
-    }
-    const floor = cameraClearanceFloorWalk(structural, camX, camZ, camY);
-    cache.camX = qCamX;
-    cache.camZ = qCamZ;
-    cache.camY = qCamY;
-    cache.meshesVersion = owner._clearanceMeshesVersion;
-    cache.boxEpoch = _clearanceBoxEpoch;
-    cache.floor = floor;
-    return floor;
+  // Moving structural kinds (asteroid / wreck) can drift or grow without a
+  // _meshesVersion bump; never retain across them — full walk stays authoritative.
+  // Stations/places are authored-static: cam identity + boxEpoch + a light
+  // authored-stamp check is enough (pending→authored must not return a stale
+  // -Infinity from the empty-substrate frame).
+  let staticStructural = true;
+  for (let i = 0; i < structural.length; i++) {
+    const kind = structural[i] && structural[i].userData && structural[i].userData.kind;
+    if (kind === 'asteroid' || kind === 'wreck' || kind === 'ship') { staticStructural = false; break; }
   }
-  return cameraClearanceFloorWalk(structural, camX, camZ, camY);
+  const cache = owner._clearanceFloorCache || (owner._clearanceFloorCache = {
+    camX: NaN,
+    camZ: NaN,
+    camY: NaN,
+    meshesVersion: -1,
+    boxEpoch: -1,
+    floor: -Infinity,
+  });
+  const qCamX = quantizeClearanceRetainPos(camX);
+  const qCamZ = quantizeClearanceRetainPos(camZ);
+  const qCamY = quantizeClearanceRetainPos(camY);
+  if (staticStructural
+      && cache.camX === qCamX && cache.camZ === qCamZ && cache.camY === qCamY
+      && cache.meshesVersion === owner._clearanceMeshesVersion
+      && cache.boxEpoch === _clearanceBoxEpoch) {
+    // Quiet flight is almost always off-roof (floor === -Infinity). Trust the
+    // quantized cam cell there — spawn/despawn bumps _meshesVersion. Under a
+    // roof, also confirm authored stamps so pending→authored on a station
+    // cannot keep a stale empty floor (PIC-07 style in-place stamp without
+    // map churn). Exact floats still drive the AABB walk below on cell miss.
+    if (cache.floor === -Infinity) return cache.floor;
+    let stampsFresh = true;
+    for (let i = 0; stampsFresh && i < structural.length; i++) {
+      const data = structural[i].userData;
+      const cached = data && data.cameraClearanceBox;
+      if (!cached
+          || cached.assetState !== (data.authoredAssetState || '')
+          || cached.compositionId !== (data.authoredCompositionId || '')) {
+        stampsFresh = false;
+      }
+    }
+    if (stampsFresh) return cache.floor;
+  }
+  const floor = cameraClearanceFloorWalk(structural, camX, camZ, camY);
+  cache.camX = qCamX;
+  cache.camZ = qCamZ;
+  cache.camY = qCamY;
+  cache.meshesVersion = owner._clearanceMeshesVersion;
+  cache.boxEpoch = _clearanceBoxEpoch;
+  cache.floor = floor;
+  return floor;
 }
 
 // The structural walk itself — neighborhood query for wide roots, coarse box otherwise.
-// Shared by the retain and always-walk paths so a bench-off frame matches a retained miss.
 function cameraClearanceFloorWalk(structural, camX, camZ, camY, pad = 0, frozenRecs = null) {
   let floor = -Infinity;
   for (let i = 0; i < structural.length; i++) {
