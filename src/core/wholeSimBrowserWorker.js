@@ -1256,11 +1256,10 @@ let directiveDecodeFailed = false;
 // false and the caller keeps its record for its existing retry. Without shared memory the
 // record is posted on `port` as before.
 function postLaneRecord(msg, port = self) {
-  if (!sabEnv) {
-    port.postMessage(msg);
-    return true;
-  }
-  return typeof sabEnvelopeTryPostReply(sabEnv, msg, SAB_ENV_KIND.OTHER) === 'number';
+  // The control stream is plain messages: the envelope ring is retired, and an
+  // unbounded postMessage queue is the same ordered channel the commands use.
+  port.postMessage(msg);
+  return true;
 }
 
 function postErrorToMain(msg) {
