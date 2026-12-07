@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "ca2d8f1279d88a1d7ef40561c82e0a42e6cbf340f4b3d45885ece0f072d01ae3",
+  "inventoryDigest": "4eaf24cf3e1ffbfd3c7a23938d793687158c4b5ee51e161aff0f8f28f04dfa31",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.02a8c25cf822": "Right mouse or F",
@@ -14722,7 +14722,6 @@
     "loc.src.ui.customsprompt.field.text.4652e070e344": "CUSTOMS BUST — {factionShort_p_factionId} {cost}{seized}; standing damaged.",
     "loc.src.ui.customsprompt.field.text.51ac0e365778": "CUSTOMS SCAN ABORTED — {detail}; suspicion noted.",
     "loc.src.ui.customsprompt.field.text.6d39084e3558": "CUSTOMS GATE — cargo seized from a third-party line.",
-    "loc.src.ui.dangergradient.field.name.ee9bee4a01e9": "dangerGradient",
     "loc.src.ui.deckplate.icons.template.text.e435e0119b38": "{body}",
     "loc.src.ui.deckplate.markpaths.field.body.092518fd3cd6": "<path fill=\"currentColor\" fill-rule=\"evenodd\" d=\"M16.00,120.00a104.00,104.00 0 1 0 208.00,0a104.00,104.00 0 1 0 -208.00,0ZM29.00,120.00a91.00,91.00 0 1 1 182.00,0a91.00,91.00 0 1 1 -182.00,0ZM34.00,120.00a86.00,86.00 0 1 0 172.00,0a86.00,86.00 0 1 0 -172.00,0ZM39.00,120.00a81.00,81.00 0 1 1 162.00,0a81.00,81.00 0 1 1 -162.00,0ZM71.50,52.00 L71.50,188.00 L80.50,188.00 L80.50,52.00ZM52.00,80.50 L188.00,80.50 L188.00,71.50 L52.00,71.50ZM115.50,52.00 L115.50,188.00 L124.50,188.00 L124.50,52.00ZM52.00,124.50 L188.00,124.50 L188.00,115.50 L52.00,115.50ZM159.50,52.00 L159.50,188.00 L168.50,188.00 L168.50,52.00ZM52.00,168.50 L188.00,168.50 L188.00,159.50 L52.00,159.50Z\"/><path fill=\"currentColor\" class=\"accent\" d=\"M128.00,60.00 L100.00,124.00 L122.00,124.00 L106.00,184.00 L146.00,112.00 L122.00,112.00Z\"/>",
     "loc.src.ui.deckplate.markpaths.field.body.0a5cc6b0312a": "<path fill=\"currentColor\" fill-rule=\"evenodd\" d=\"M30.00,120.00 L92.00,92.00 L196.00,104.00 L196.00,136.00 L92.00,148.00ZM96.00,60.00 L128.00,96.00 L96.00,96.00ZM96.00,180.00 L128.00,144.00 L96.00,144.00Z\"/><path fill=\"currentColor\" class=\"accent\" d=\"M31.00,120.00a15.00,15.00 0 1 0 30.00,0a15.00,15.00 0 1 0 -30.00,0Z\"/>",
