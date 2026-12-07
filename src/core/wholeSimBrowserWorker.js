@@ -2304,11 +2304,6 @@ async function handleLocalClockControl(msg) {
 
 
 
-async function handleLocalClockAck(msg) {
-  if (!localClock.enabled || localClock.stopped || lean.enabled) return;
-  if (Number.isSafeInteger(msg.lifecycleGeneration)
-    && msg.lifecycleGeneration !== localClock.lifecycleGeneration) return;
-}
 
 function commandIsInstantTelekinesisEdge(env) {
   return !!env && env.t === 'dom' && isInstantTelekinesisEdge(env.p && env.p.d);
@@ -2568,8 +2563,6 @@ async function dispatchDirective(msg) {
       await handleLocalClockCommand(msg);
     } else if (msg.kind === 'primeCombatPictureOpening') {
       await primeCombatPictureOpening(msg.token);
-    } else if (msg.kind === 'clockAck') {
-      await handleLocalClockAck(msg);
     } else if (msg.kind === 'tick') {
       const reply = await tick(msg);
       reply.kind = 'tickDone';
