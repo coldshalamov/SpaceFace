@@ -5,7 +5,7 @@
 
 import { releasableContractUnits, sellableCargoQuantity } from '../systems/cargo.js';
 import { unsatisfiedRequiredConditions } from '../data/contractClauses.js';
-import { partialDeliverySettlement, isMutationRecovery, mutationPartialSettlement } from '../systems/missionShared.js';
+import { partialDeliverySettlement, isMutationRecovery, mutationPartialSettlement, CONTRACT_47A_B0_TAG } from '../systems/missionShared.js';
 
 const TURN_IN_TYPES = new Set([
   'cargo_delivery',
@@ -113,7 +113,10 @@ export function missionDockAttention(state, stationId, options = {}) {
   const offers = boardOffers(state, stationId, options.offerEligible);
 
   // 1) Destination berth for delivery-style work (ready to settle, or stuck missing cargo).
-  const atDest = active.filter((m) => m.destStationId === stationId && TURN_IN_TYPES.has(m.type));
+  // The installed cold-start 47-A is not a turn-in until the sample is aboard: the pilot has not been sent
+  // for it yet, so the Jobs door must not call it a missing-cargo problem.
+  const atDest = active.filter((m) => m.destStationId === stationId && TURN_IN_TYPES.has(m.type)
+    && !(m.storyTag === CONTRACT_47A_B0_TAG && !(m.params && m.params.sampleRecovered)));
   const readiness = new Map(atDest.map((m) => [m, berthReadiness(state, m)]));
   const readyTurnIns = atDest.filter((m) => readiness.get(m).ready);
   const ready = (tracked && readyTurnIns.find((m) => String(mid(m)) === tracked)) || readyTurnIns[0];
