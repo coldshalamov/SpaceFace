@@ -862,7 +862,7 @@ export function clearImpulseProvenance(entity) {
   }
 }
 
-/** 03 §5: an uncaused bump takes at most this share of the struck hull (and never the last point). */
+/** 03 §5: outside Swarm an uncaused bump takes at most this share of the struck hull (and never the last point); in Swarm (`uncausedIsFree`) it takes none. */
 export const UNCAUSED_HULL_SHARE = 0.15;
 function finiteOr(v, fb) { const n = Number(v); return Number.isFinite(n) ? n : fb; }
 
@@ -900,7 +900,7 @@ export function resolveCollisionConsequence(input = {}) {
   // R11 / 03 §5 / ledger D19 — the calm world's one safety net. A contact where NEITHER body was
   // moved by the player or a hazard in the last 3 s (no causal provenance: no gun kick, throw,
   // shove, pull, plow, ram, freight...) and neither body is the player is a bump: it cannot
-  // tumble, cannot kill, and takes at most UNCAUSED_HULL_SHARE of hull. The caller decides
+  // tumble, cannot kill, and takes nothing in Swarm (uncausedIsFree) or at most UNCAUSED_HULL_SHARE of hull elsewhere. The caller decides
   // `uncaused`; physics (the bounce itself) is untouched.
   const uncaused = input.uncaused === true;
   if (uncaused) control = 'none';
@@ -990,7 +990,10 @@ export function resolveCollisionConsequence(input = {}) {
       }
     }
   }
-  if (uncaused && impactDamage > 0) {
+  if (uncaused && impactDamage > 0 && input.uncausedIsFree === true) {
+    // Swarm: a bump the player did not cause is free.
+    impactDamage = 0;
+  } else if (uncaused && impactDamage > 0) {
     const hullMax = positive(target.hullMax, 0);
     const hull = Math.max(0, finiteOr(target.hull, hullMax));
     impactDamage = Math.min(impactDamage, hullMax * UNCAUSED_HULL_SHARE, Math.max(0, hull - 1));

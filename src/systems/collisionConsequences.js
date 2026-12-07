@@ -546,6 +546,8 @@ export const collisionConsequences = {
     _consequenceArgs.preSolveClosingSpeed = payload.preSolveClosingSpeed;
     // R11 / D19: no cause on either body and no active player strike → a bump, not a kill.
     _consequenceArgs.uncaused = isUncausedContact(state, target, other, provenance, ramPlate, pilotDealtMult);
+    // Swarm: an uncaused bump is free (0 hull). Adventure keeps the kernel's 15 percent clamp.
+    _consequenceArgs.uncausedIsFree = isSwarmRun(state);
     // SWARM-TRUTH-1: stamp boost_ram hop 0 on deliberate player rams and propagate player-rooted
     // assist chains across caused collisions and energise-by-contact while hops <= 3.
     let propagatedChain = null;
@@ -1133,7 +1135,7 @@ const _provenanceScratch = { actorId: null, weaponId: null, tag: null, tick: 0, 
 const _consequenceArgs = {
   target: null, other: null, exchangedMomentum: 0, tick: 0, provenance: null,
   craftDamageMultiplier: undefined, suppressCraftDamage: false, struckByLineHull: false, pos: null, normal: null,
-  preSolveClosingSpeed: undefined, projectileStrike: null, uncaused: false,
+  preSolveClosingSpeed: undefined, projectileStrike: null, uncaused: false, uncausedIsFree: false,
 };
 const _strikeArgs = { strikerMass: 0, closingSpeed: undefined };
 const _impulseArg = {
@@ -1466,11 +1468,15 @@ function isUncausedContact(state, target, other, provenance, ramPlate, pilotDeal
     || isPassiveLooseBody(state, other, now);
   if (!provenance) return passiveCounterpart;
   if (provenance.actorId === state.playerId) return false;
-  if (provenance.tag === 'starter_pulse_plink') return passiveCounterpart;
+  if (provenance.tag === 'starter_pulse_plink') {
+    return passiveCounterpart && !contactIsPlayerRooted(state, target, other, provenance);
+  }
   if (provenance.tag !== 'direct_contact' && provenance.tag !== 'environment') return false;
-  if (provenance.actorId == null || provenance.actorId === target.id) return passiveCounterpart;
+  if (provenance.actorId == null || provenance.actorId === target.id) {
+    return passiveCounterpart && !contactIsPlayerRooted(state, target, other, provenance);
+  }
   const actor = entityById(state, provenance.actorId);
-  if (!actor) return passiveCounterpart;
+  if (!actor) return passiveCounterpart && !contactIsPlayerRooted(state, target, other, provenance);
   if (actor.id === state.playerId) return isPassivePlayerBump(state, target, actor, provenance, ramPlate);
   if (actor.type === 'ship' || isStaticWallBody(actor)) return true;
   return isPassiveLooseBody(state, actor, now);

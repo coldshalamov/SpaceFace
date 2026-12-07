@@ -31,7 +31,7 @@ import {
 } from '../core/physicsAuthority.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
-import { readPlayerAssistChain, readRecentImpulseProvenance, UNCAUSED_HULL_SHARE } from '../combat/impulseKernel.js';
+import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { SWARM_FEEL_PROFILE } from '../data/swarmFeelProfile.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_FIGHT_RADIUS } from './swarmArena.js';
@@ -330,7 +330,7 @@ export function createFreightLaneDirector(ctx) {
         : (armed && armed.arenaId) || FOUNDRY_ARENA_ID);
     // SWARM-TRUTH-1: in Swarm, the freight lane is lethal to enemies ONLY when the player
     // put the body there (thrown, rammed, roped, fielded, shot within the assist-chain window).
-    // Unplaced enemies are still shoved aside with capped non-lethal bump damage.
+    // Unplaced enemies are still shoved aside and take no hull damage.
     const unplacedSwarmEnemy = swarmRun && !isPlayer && !playerChain;
 
     const k = kernel();
@@ -343,9 +343,7 @@ export function createFreightLaneDirector(ctx) {
         : (mass <= FREIGHT_LIGHT_KILL_MASS_T
           ? Math.max(1, hullNow + 1)
           : hullMax * FREIGHT_HEAVY_HULL_FRACTION);
-      if (unplacedSwarmEnemy) {
-        damage = Math.min(damage, hullMax * UNCAUSED_HULL_SHARE, Math.max(0, hullNow - 1));
-      }
+      if (unplacedSwarmEnemy) damage = 0;
       if (damage > 0) {
         const packet = scalarHitToDamagePacket({
           damage,
