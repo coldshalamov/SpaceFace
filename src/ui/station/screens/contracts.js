@@ -682,7 +682,7 @@ export function acceptedMissionDossierHtml(m, state, options = {}) {
       `<p class="k-caps">Job taken</p>` +
       `<h2 class="k-display k-t-title sx-dossier__title">${entitySpanHtml('contract:' + String(mid(m)), escapeHtml(title))}</h2>` +
       `<p class="k-sentence k-sentence--emph">${clientEntityHtml(m)}</p>` +
-      `<div class="k-hero k-hero--hero sx-dossier__reward"><span class="k-hero__n">${reward(m).toLocaleString('en-US')}</span><span class="k-hero__w">credits on completion</span></div>` +
+      `<div class="k-hero k-hero--hero sx-dossier__reward"><span class="k-hero__n">${reward(m).toLocaleString('en-US')}</span><span class="k-hero__w">cr on completion</span></div>` +
       `<p class="k-sentence sx-dossier__summary">${escapeHtml(objective)}</p>` +
       `<p class="k-sentence">${escapeHtml(origin)} → ${destEntityHtml(m)} · route marked on your chart</p>` +
       `<ul class="k-rows sx-dossier__terms">` +
@@ -1076,7 +1076,7 @@ export function createContractsScreen(ctx) {
               `${typeLine}` +
               `${escapeHtml(m.title || typeLabel(m.type, m))}` +
             `</span>` +
-            `<span class="k-row__num sx-ct-row__rew">${filing ? 'Review' : reward(m).toLocaleString('en-US')}</span>` +
+            `<span class="k-row__num sx-ct-row__rew">${filing ? 'Review' : cr(reward(m))}</span>` +
           `</button>` +
           // A dispatch option that only names its own job is that job's Accept again: a second
           // row ("DISPATCH THIS JOB · risk 2 · Forge Foundry · 9 min") read as a stray line on
@@ -1821,7 +1821,7 @@ export function createContractsScreen(ctx) {
               : (atDest ? 'Destination berth' : destName(m)));
           // INF-058: the station row carries the same objective wording as the HUD, log and map —
           // the next concrete action with its live progress, not a title and a berth alone.
-          const sub = [objectiveText(m), status].filter(Boolean).join(' · ');
+          const sub = [String(objectiveText(m) || '').replace(/\.\s*$/, ''), status].filter(Boolean).join(' · ');
           return (
             `<li class="k-row k-row--static sx-job${tracked ? ' is-tracked' : ''}${needs ? ' is-attention' : ''}" data-active-mid="${escapeHtml(id)}">` +
               `<span class="k-row__name sx-job__title">${missionTypeGlyphSvg(m.type)}${escapeHtml(playerFacingContractTitle(m) || typeLabel(m.type, m))}</span>` +
