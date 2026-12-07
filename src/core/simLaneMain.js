@@ -4565,10 +4565,18 @@ export function createSimLaneRuntime({
       bus,
       canvas,
       windowTarget: window,
-      onMouseDown: (e, currentCanvas) => laneDomEvent(flightMouseDownDescriptor(e, currentCanvas, pointerDescriptor(e), st)),
+      onMouseDown: (e, currentCanvas) => {
+        // The press carries the floor point under the pointer AT the press: seat the pointer first, since
+        // coalesced moves are only applied once a frame.
+        rememberPointerPosition(e);
+        laneDomEvent(flightMouseDownDescriptor(e, currentCanvas, pointerDescriptor(e), st, captureCursorAim));
+      },
       suppressContextMenu: true,
     });
-    listen(window, 'mouseup', (e) => laneDomEvent(flightMouseUpDescriptor(e)), { capture: true });
+    listen(window, 'mouseup', (e) => {
+      rememberPointerPosition(e);
+      laneDomEvent(flightMouseUpDescriptor(e, captureCursorAim));
+    }, { capture: true });
     listen(window, 'pointercancel', () => laneDomEvent({ type: 'blur' }));
     const pointerLockTarget = typeof document !== 'undefined' ? document : null;
     listen(pointerLockTarget, 'pointerlockchange', () => {
