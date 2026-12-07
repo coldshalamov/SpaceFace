@@ -10,13 +10,12 @@ import { validateRacingCircuit } from '../data/raceCourses.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { armRacingGrid } from '../world/racingGridArrival.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { globalToSectorLocalForSector } from '../data/sectorCoordinates.js';
 import { killMachinesForSector } from '../data/environmentalMachinery.js';
 
 let pending = null;
 
-const LAUNCH_SECTOR_BY_ID = new Map((SECTORS || []).map((sector) => [sector && sector.id, sector]));
 
 /** A temporaryOnly level refuses everything but Time trial — before any side effect. */
 function sectorModeRejection(level, options = {}) {
@@ -33,7 +32,7 @@ function sectorModeRejection(level, options = {}) {
  * data. Field rocks the corridor arranger owns are not authoring constraints.
  */
 function authoredStaticSolids(level) {
-  const sector = LAUNCH_SECTOR_BY_ID.get(level && level.sectorId);
+  const sector = SECTOR_BY_ID.get(level && level.sectorId);
   if (!sector) return [];
   const solids = [];
   for (const st of sector.stations || []) {
