@@ -14720,7 +14720,7 @@ export const render = {
                   // The Swarm round's pebble ammunition spawns with the round, so no census can see it:
                   // warm each hot-slag pebble body here, first in line, built by the same function with
                   // the live recipe's own data so the program that links is the one round one draws.
-                  if (state.run && state.run.kind === 'survival') {
+                  if (state.run && state.run.kind === 'survival' && state.run.ruleset === 'swarm' && state.run.phase !== 'inactive') {
                     const pebbleEntries = [];
                     for (const spec of swarmPebbleExemplarSpecs('warm:swarm:')) {
                       pebbleEntries.push([`places/${spec.data.placeId}.glb`, { entity: spec, ceres: true }]);
