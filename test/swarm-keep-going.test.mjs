@@ -216,7 +216,7 @@ test('the round-30 win offers exactly Take the win and Keep going', () => {
   runToVictory(h);
   const result = named(h, 'run:resultsReady').at(-1).payload;
   assert.equal(result.outcome, 'victory');
-  assert.equal(resultTitle(result), 'THE PIT IS YOURS');
+  assert.equal(resultTitle(result), 'The pit is yours');
   const offers = resultWinOffers(result);
   assert.deepEqual(offers.map((o) => o.label), ['Take the win', 'Keep going'],
     'the win plate offers exactly the two authored choices');

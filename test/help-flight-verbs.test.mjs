@@ -13,7 +13,7 @@ test('flight help lists travel burn and the five powers from the live binding ma
     .find((section) => section[0] === 'Flight');
   assert.ok(flight, 'flight section exists');
   const rows = new Map(flight[1].map((row) => [row[1], row[0]]));
-  assert.equal(rows.get('travelBurn'), 'Travel burn (latch a long burn)');
+  assert.equal(rows.get('travelBurn'), 'Travel burn (hold a long burn)');
   // The five powers (owner 2026-10-22) replaced the eight overlapping ordnance/field verbs; the
   // detonate and the charge throw now live inside SHOVE and BOMB, and the sheet says so.
   assert.match(rows.get('shove'), /set off every armed charge and bomb/);

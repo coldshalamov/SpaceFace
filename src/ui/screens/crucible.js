@@ -3314,14 +3314,14 @@ export function resultTitle(result) {
   // C01-01 — clearing the Pit's own course is the design's win: the Pit is yours. A Circuit
   // journey clears a different contract and keeps its own title.
   if (result && result.outcome === 'victory' && result.ruleset === SWARM_RULESET && !result.circuit) {
-    return 'THE PIT IS YOURS';
+    return 'The pit is yours';
   }
-  if (result && result.outcome === 'victory') return 'Arena Cleared';
-  if (result && result.stopReason === 'player_retired') return 'Run Retired';
-  if (result && result.stopReason === 'wave_plan_failed') return 'Arena Failed';
+  if (result && result.outcome === 'victory') return 'Arena cleared';
+  if (result && result.stopReason === 'player_retired') return 'Run retired';
+  if (result && result.stopReason === 'wave_plan_failed') return 'Arena failed';
   if (result && result.outcome === 'extracted') return 'Extracted';
-  if (result && result.outcome === 'aborted') return 'Run Ended';
-  return 'Run Over';
+  if (result && result.outcome === 'aborted') return 'Run ended';
+  return 'Run over';
 }
 
 export function resultStamp(result) {

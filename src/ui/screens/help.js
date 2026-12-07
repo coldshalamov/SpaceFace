@@ -353,7 +353,7 @@ export function controlSections(state) {
       ['Deploy nav beacon (open space)', 'deployBeacon'],
       ['Shield pylons — place one endpoint, then link a second: hostile ships and shots stop at the wall between them, you and your allies pass; aim at a pylon to recall its pair (needs a Pylon Projector)', 'deployShieldPylon'],
       ['Jettison cargo lot', 'jettisonLot'],
-      ['Travel burn (latch a long burn)', 'travelBurn'],
+      ['Travel burn (hold a long burn)', 'travelBurn'],
       // The wheel itself is a held key, not a slice — every verb above that names it lives here.
       ['Context wheel — hold, aim a slice, release to choose', 'contextWheel'],
     ])],
@@ -462,7 +462,7 @@ const GAMEPLAY_LOOPS = [
   ['Trade for upgrades', 'Market → buy cheap cargo → Best Trades Set Nav → sell high', 'Cargo space turns into credits; credits buy hulls, modules, repairs, and fuel.'],
   ['Mine into economy', 'Asteroid field → mine ore → sell at mining/refinery markets or manufacture', 'Mining rewards cargo space and mining slots; refined goods feed modules and hull production.'],
   ['Refit for a job', 'Shipyard for hull role → Outfitting for modules → Services before launch', 'Hull choice sets capacity and slots; modules decide whether the ship fights, hauls, mines, scans, or survives.'],
-  ['Recover from losses', 'Services → Hull Insurance → launch; normal death returns to a station with cargo loss and 3s shields', 'Ironman is final: Run Over shows loss cause and sortie stats. Saves avoid death/respawn limbo, but Save/F5 before quitting.'],
+  ['Recover from losses', 'Services → Hull Insurance → launch; normal death returns to a station with cargo loss and 3s shields', 'Ironman is final: Run over shows the cause and your sortie stats. Saves avoid death limbo. Save before quitting.'],
   ['Track objectives', `Mission Log (${BINDINGS.missionLog.label}) → Track Nav → HUD marker / local chart (${BINDINGS.localmap.label}) / galaxy chart (${BINDINGS.starmap.label})`, 'The log is the active objective home when you forget what the current flight is for.'],
 ];
 
@@ -1432,7 +1432,7 @@ export const helpScreen = {
       } else if (a) {
         reading.append(el('p', 'orr-help-reading__kicker', 'Asteroid type'), el('h2', 'orr-help-reading__name', rockName(a)));
         reading.appendChild(termLedger([
-          ['Tier cap', 'T' + a.tierCap], ['Spawn weight', String(a.spawnWeight)],
+          ['Tier cap', 'T' + a.tierCap], ['Placement weight', String(a.spawnWeight)],
           ['Ore drops', Object.entries(a.oreTable).map(([id, w]) => { const ore = ORES.find((x) => x.id === id); return (ore ? ore.name : id) + ' ' + Math.round(w * 100) + '%'; }).join(', ')],
         ]));
       }

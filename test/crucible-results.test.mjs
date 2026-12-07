@@ -671,9 +671,9 @@ test('a clear and a death are not the same plate with a different word', () => {
   const defeat = { outcome: 'defeat', defeat: { attacker: 'Reaver Corsair' } };
   const aborted = { outcome: 'aborted' };
 
-  assert.equal(resultTitle(victory), 'Arena Cleared');
-  assert.equal(resultTitle(defeat), 'Run Over');
-  assert.equal(resultTitle(null), 'Run Over');
+  assert.equal(resultTitle(victory), 'Arena cleared');
+  assert.equal(resultTitle(defeat), 'Run over');
+  assert.equal(resultTitle(null), 'Run over');
   // Plain words, design/overhaul/08_INTERFACE.md §5: the mode is Swarm, never its old name.
   assert.equal(resultStamp(victory), 'SWARM / ARENA CLEARED');
   assert.equal(resultStamp(defeat), 'SWARM / FLIGHT RECORD');
@@ -682,7 +682,7 @@ test('a clear and a death are not the same plate with a different word', () => {
   // and nothing published tells them apart. So the title stays neutral: "Run Abandoned" over the
   // headline "The arena could not build wave 4" would be the biggest text on the screen calling
   // the player a quitter for someone else's data regression.
-  assert.equal(resultTitle(aborted), 'Run Ended');
+  assert.equal(resultTitle(aborted), 'Run ended');
   assert.equal(resultStamp(aborted), 'SWARM / FLIGHT RECORD');
   assert.equal(resultTitle(aborted).includes('Abandon'), false);
 
@@ -696,7 +696,7 @@ test('a clear and a death are not the same plate with a different word', () => {
   // `run:ended` defaults its outcome to 'defeat' whether or not a receipt exists, so the branch is
   // on the outcome — a defeat with no receipt must not fall through to the victory plate.
   assert.deepEqual(resultSectionOrder({ outcome: 'defeat', defeat: null }), ['last_seconds', 'ledger', 'build']);
-  assert.equal(resultTitle({ outcome: 'defeat', defeat: null }), 'Run Over');
+  assert.equal(resultTitle({ outcome: 'defeat', defeat: null }), 'Run over');
   assert.deepEqual(resultSectionOrder(aborted), ['ledger', 'build', 'last_seconds']);
   assert.deepEqual(resultSectionOrder(null), []);
 
@@ -865,7 +865,7 @@ test('a wave-6 death plate explains every link of the kill', () => {
   const text = lines.join('\n');
 
   assert.equal(stamp, 'SWARM / FLIGHT RECORD');
-  assert.equal(lines[0], 'Run Over');
+  assert.equal(lines[0], 'Run over');
   assert.equal(lines[1], WAVE_6_DEATH.headline, 'the owner\'s sentence is reproduced verbatim');
 
   // The chain leads, and every link of it is on the plate as its own labelled fact.
@@ -910,7 +910,7 @@ test('a victory plate leads with the build and carries no kill chain', () => {
   const text = lines.join('\n');
 
   assert.equal(stamp, 'SWARM / ARENA CLEARED');
-  assert.equal(lines[0], 'Arena Cleared');
+  assert.equal(lines[0], 'Arena cleared');
   assert.equal(lines[1], 'All 10 waves cleared. The arena is empty.');
   assert.equal(lines[2], 'What you built', 'the clear leads with the build that got you there');
 
@@ -928,7 +928,7 @@ test('a victory plate leads with the build and carries no kill chain', () => {
 test('the plate renders rather than throwing on every empty shape the owner can publish', () => {
   // 1. No result at all — nothing ever finished, or the owner was re-inited.
   const none = mountResults(null);
-  assert.equal(none.lines[0], 'Run Over');
+  assert.equal(none.lines[0], 'Run over');
   assert.ok(none.lines.includes('The run ended.'));
   assert.ok(none.lines.includes('No flight record was kept for that run.'));
   assert.deepEqual(none.buttons.filter((button) => !button.textContent.startsWith('Copy '))
@@ -941,7 +941,7 @@ test('the plate renders rather than throwing on every empty shape the owner can 
     defeat: null, picks: [], damageTrail: [],
   });
   const noReceiptText = noReceipt.lines.join('\n');
-  assert.equal(noReceipt.lines[0], 'Run Over', 'it is still a loss, not a clear');
+  assert.equal(noReceipt.lines[0], 'Run over', 'it is still a loss, not a clear');
   assert.equal(noReceiptText.includes('How it ended'), false);
   assert.ok(noReceiptText.includes('The last seconds'));
 
@@ -957,10 +957,10 @@ test('the plate renders rather than throwing on every empty shape the owner can 
     outcome: 'aborted',
     headline: 'The arena could not build wave 4. The run was stopped.',
   });
-  assert.equal(aborted.lines[0], 'Run Ended');
+  assert.equal(aborted.lines[0], 'Run ended');
   assert.ok(aborted.lines.includes('The arena could not build wave 4. The run was stopped.'));
   const bare = mountResults({ outcome: 'defeat' });
-  assert.equal(bare.lines[0], 'Run Over');
+  assert.equal(bare.lines[0], 'Run over');
   assert.ok(bare.lines.includes('The run ended.'), 'a missing headline still says something');
   for (const plate of [none, noReceipt, aborted, bare]) {
     assert.equal(/undefined|NaN|\[object/.test(plate.lines.join('\n')), false, plate.lines.join('\n'));

@@ -600,7 +600,7 @@ export const FIRST_USE_LINE = Object.freeze({
   firstShieldDrop: 'Break contact.',
   // The shield visibly regrows; the hull does not. The first bite that reaches the hull
   // names the survival rule once — plate stays hurt until a repair berth welds it.
-  firstHullBite: 'The shield grows back. Hull does not — a berth repairs it.',
+  firstHullBite: 'The shield grows back. Hull does not — a dock repairs it.',
   firstOwnedGoods: 'Someone owns that lot. Lift it in sight, you\'re wanted.',
   // X-01: the salvage bay loop already pays; the first fill and the first cash-in say so once.
   firstSalvageBay: 'Salvage is in the bay. Dock to cash it.',
@@ -618,7 +618,7 @@ export const FIRST_USE_LINE = Object.freeze({
   firstAutomation: 'Drones work the field.',
   firstClaim: 'Build on the claim.',
   firstCraft: 'Queue the job.',
-  masslineThrow: 'Latch, then cut.',
+  masslineThrow: 'Rope, then throw.',
   masslineHitchhiking: 'Ride, then cut.',
   masslineSelfSling: 'Cut to sling.',
   masslineJettisonImpulse: 'Dump aft to push.',

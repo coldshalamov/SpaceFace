@@ -221,7 +221,7 @@ test('clearing round thirty — champion and every body it fields — wins the r
   const result = results.at(-1).payload;
   assert.equal(result.outcome, 'victory', 'the run ends as a win');
   assert.equal(result.wave, FINAL);
-  assert.equal(resultTitle(result), 'THE PIT IS YOURS');
+  assert.equal(resultTitle(result), 'The pit is yours');
   // No endless play: after the win the machine never plans a thirty-first round.
   step(h, 120);
   assert.equal(h.state.run.phase, 'victory');
@@ -235,7 +235,7 @@ test('dying inside round thirty is still a loss', () => {
   const result = named(h, 'run:resultsReady').at(-1).payload;
   assert.equal(result.outcome, 'defeat');
   assert.equal(h.state.run.phase, 'ended');
-  assert.equal(resultTitle(result), 'Run Over', 'the loss keeps today’s screen');
+  assert.equal(resultTitle(result), 'Run over', 'the loss keeps today’s screen');
 });
 
 test('the record counts the win once and keeps the line’s fastest sim time', () => {

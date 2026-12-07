@@ -101,6 +101,7 @@ let veilRecheck = null;
 // The sim opens it at the wave plan and lets go after the rope window (sim time); a real throw lets
 // go at once. The lane never reads a clock of its own for this.
 const ropeGate = { hold: false, held: [] };
+const ROPE_LESSON_CARD_ID = 'swarm:lesson:rope';
 const ROPE_GATED = (id) => id === 'swarm:brief:1' || id.startsWith('swarm:teach:');
 
 /** Test seam: forget the whole session. Never called by the game — that is the point. */
@@ -540,7 +541,10 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     unsubs.push(bus.on('swarm:teachGate', (p) => {
       if (!p || typeof p !== 'object') return;
       if (p.hold === true) {
-        if (!teachingMechanicUsed(SWARM_TEACH_MECHANIC.ropeThrow)) ropeGate.hold = true;
+        // Hold the shoot line and the first-sighting cards only for a rope card that can still be
+        // offered: on a later run in the same page session the card is already seen and would
+        // never come, so holding would leave the lane empty until the window closes.
+        if (!teachingMechanicUsed(SWARM_TEACH_MECHANIC.ropeThrow) && !seen.has(ROPE_LESSON_CARD_ID)) ropeGate.hold = true;
       } else releaseRopeGate();
     }));
     // A real throw (a roped body let go with throw velocity) is the proof: it retires the rope card
@@ -569,7 +573,8 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (wave !== 1) { ropeGate.hold = false; ropeGate.held.length = 0; }
       // The rope lesson already learned (a second run this session): no gate will release, so the
       // telekinesis card comes with the round itself.
-      if (wave === 1 && !ropeGate.hold && teachingMechanicUsed(SWARM_TEACH_MECHANIC.ropeThrow)) offerTelekinesisLesson();
+      if (wave === 1 && !ropeGate.hold
+        && (teachingMechanicUsed(SWARM_TEACH_MECHANIC.ropeThrow) || seen.has(ROPE_LESSON_CARD_ID))) offerTelekinesisLesson();
       const keep = `swarm:brief:${wave}`;
       for (const id of [...cards.keys()]) {
         if (id.startsWith('swarm:brief:') && id !== keep && !id.startsWith(`${keep}:`)) retireCard(id);

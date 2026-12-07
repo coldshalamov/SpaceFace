@@ -65,8 +65,8 @@ import {
 import { requestUiFrame } from '../uiFrameClock.js';
 
 const TOUCH_LAYOUT_LABELS = Object.freeze({
-  standard: 'Right hand — gun and tether on the right; the stick appears where you touch',
-  lefty: 'Left hand — gun, tether, and powers mirrored',
+  standard: 'Right hand — gun and Line on the right; the stick appears where you touch',
+  lefty: 'Left hand — gun, Line, and powers mirrored',
   compact: 'Compact — smaller pads, pulled in from the edges',
 });
 
@@ -288,7 +288,7 @@ export const REBIND_LABELS = {
   autoFire: 'Toggle auto-target / draw-to-fly',
   brake: 'Brake / full stop (wheel latch by default)',
   siteBeam: 'World Site beam (selected target)',
-  tether: 'Line · tap to latch or release, hold to reel',
+  tether: 'Line · tap to rope or release, hold to reel',
   contextWheel: 'Context wheel: hold, aim a slice, release to choose',
   pull: 'Pull: gravity well at your aim',
   shove: 'Shove: tap for an outward blast',
@@ -297,8 +297,8 @@ export const REBIND_LABELS = {
   rig: 'Plow: tap to turn the clearing wedge on or off',
   scanPulse: 'Scanner pulse',
   cruise: 'Cruise drive (charge/drop)',
-  reelIn: 'Tether winch in',
-  reelOut: 'Tether winch out',
+  reelIn: 'Reel the Line in',
+  reelOut: 'Reel the Line out',
   cloak: 'Cloak toggle',
   // W1-5. A latch that is rebindable in data but has no row here is not rebindable to a player.
   travelBurn: 'Travel drive (burn latch)',
@@ -489,8 +489,8 @@ export function settingsWorkshopSyncedNote(count) {
 export const CONTROL_SHORTCUTS = Object.freeze([
   { label: 'Dock / interact', key: BINDINGS.dock.label, note: 'when prompted' },
   { label: 'Mission Log', key: BINDINGS.missionLog.label, note: 'active + completed contracts; gamepad: Start → Pause → Mission Log' },
-  { label: 'Local Map', key: BINDINGS.localmap.label, note: 'same-sector contacts/objectives' },
-  { label: 'Star Map', key: BINDINGS.starmap.label, note: 'jump routes and sector objectives' },
+  { label: 'Local Map', key: BINDINGS.localmap.label, note: 'same-system contacts/objectives' },
+  { label: 'Star Map', key: BINDINGS.starmap.label, note: 'jump routes and system objectives' },
   { label: 'Codex', key: BINDINGS.codex.label, note: 'reference and unlocked journal' },
   { label: 'Tech Tree', key: BINDINGS.techTree.label, note: 'unlock path and blockers' },
   { label: 'Cargo Hold', key: BINDINGS.cargo.label, note: 'cargo value and capacity' },
@@ -1361,8 +1361,8 @@ export const settingsScreen = {
         ['brake', 'Brake / reverse'],
         ['gyreSnare', 'Gather (hold to gather)'],
         ['massline', 'Line hold'],
-        ['reelIn', 'Tether reel in'],
-        ['reelOut', 'Tether reel out'],
+        ['reelIn', 'Reel the Line in'],
+        ['reelOut', 'Reel the Line out'],
       ];
       if (!ac.holdToToggle || typeof ac.holdToToggle !== 'object') ac.holdToToggle = {};
       for (const [verb, label] of HOLD_TOGGLE_ROWS) {
@@ -1480,7 +1480,7 @@ export const settingsScreen = {
     // Matches src/systems/gamepad.js GAMEPAD_DEFAULT_BINDINGS + UI route: Start/menu → pause
     // only; Mission Log is chosen from the Pause menu (no direct gamepad missionLog action).
     // LB is the shift bumper — every row below shows the live seat, 'LB + X' chords included.
-    build.note('Default layout: left stick drives, right stick aims, RT fire, LT the Line, RB boost (tap + a direction dashes), L3 brake, R3 the chase camera. Powers in rank order — A Pull, B Shove, X Pin, Y Bomb (press again to detonate), LB the Plow — with LB+A countermeasure, LB+B scanner, LB+D-pad up auto-target and LB+R3 cycle target on the shift layer, and RB+Y the Gyre Snare. D-pad up interacts (dock, pads, the depot), D-pad left runs the mining beam, D-pad right opens the cargo bag, hold D-pad down for More, View opens the map, Start → Pause → Mission Log.');
+    build.note('Default layout: left stick drives, right stick aims, RT fire, LT the Line, RB boost (tap + a direction dashes), L3 brake, R3 the chase camera. Powers in rank order — A Pull, B Shove, X Pin, Y Bomb (press again to detonate), LB the Plow — with LB+A countermeasure, LB+B scanner, LB+D-pad up auto-target and LB+R3 cycle target on the shift layer, and RB+Y the snare shot. D-pad up interacts (dock, pads, the depot), D-pad left runs the mining beam, D-pad right opens the cargo bag, hold D-pad down for More, View opens the map, Start → Pause → Mission Log.');
 
     // PQ-164.01 pad remap: capture-on-press rows, same grammar as the flight keys above — press
     // a word, then press the pad button. Conflict detection honours the designed context shares
@@ -1544,7 +1544,7 @@ export const settingsScreen = {
       () => readTouchOverlayConfig(s).layout,
       (mode) => commitTouchOverlay({ layout: normalizeTouchLayout(mode) }));
     // The phone deck is a floating stick plus gun, tether, and the powers wheel.
-    build.note('Touch empty space and drag to fly. Gun and tether sit under one thumb; swipe the powers handle for the rest. Auto-enabled on touch devices.');
+    build.note('Touch empty space and drag to fly. Gun and Line sit under one thumb; swipe the powers handle for the rest. Auto-enabled on touch devices.');
     // PQ-164.02: one Deck/trackpad row. Gestures write the existing Massline key seams
     // (Space latch, W/S reel, Y throw, G-stroke) — they do not add a second grammar.
     const deckHeader = build.header(STEAM_DECK_HEADER);

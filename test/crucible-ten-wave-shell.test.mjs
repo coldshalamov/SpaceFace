@@ -218,13 +218,13 @@ test('starting a new run clears the previous run plate', () => {
 });
 
 test('an arena failure gets its own title; a plain walk-out stays neutral', () => {
-  assert.equal(resultTitle({ outcome: 'aborted', stopReason: 'wave_plan_failed' }), 'Arena Failed');
-  assert.equal(resultTitle({ outcome: 'aborted', stopReason: 'player_exit' }), 'Run Ended');
-  assert.equal(resultTitle({ outcome: 'aborted', stopReason: null }), 'Run Ended');
-  assert.equal(resultTitle({ outcome: 'victory', stopReason: 'victory' }), 'Arena Cleared');
+  assert.equal(resultTitle({ outcome: 'aborted', stopReason: 'wave_plan_failed' }), 'Arena failed');
+  assert.equal(resultTitle({ outcome: 'aborted', stopReason: 'player_exit' }), 'Run ended');
+  assert.equal(resultTitle({ outcome: 'aborted', stopReason: null }), 'Run ended');
+  assert.equal(resultTitle({ outcome: 'victory', stopReason: 'victory' }), 'Arena cleared');
   assert.equal(resultTitle({ outcome: 'extracted', stopReason: 'extracted' }), 'Extracted');
-  assert.equal(resultTitle({ outcome: 'defeat', stopReason: 'player_death' }), 'Run Over');
-  assert.equal(resultTitle(null), 'Run Over');
+  assert.equal(resultTitle({ outcome: 'defeat', stopReason: 'player_death' }), 'Run over');
+  assert.equal(resultTitle(null), 'Run over');
 });
 
 test('the results grid names an extraction instead of scoring it a loss', () => {

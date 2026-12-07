@@ -76,7 +76,7 @@ export const LOADING_SCENE_LINE = Object.freeze({
   // The launch's own words (setScene) win over these kind defaults; the swarm entry is the
   // fallback for a launch that names no room (the picture falls back to the Foundry with it).
   swarm: 'Round 1 · Madame Kiln’s Foundry',
-  adventure: 'The Helios harbour',
+  adventure: 'The Helios harbor',
   restore: 'Back where you left off',
   space: '',
 });
@@ -235,7 +235,7 @@ const WORK_KIND_WORDS = Object.freeze({
   geometry: 'Placing the scenery',
   textures: 'Getting the pictures ready',
   programs: 'Getting the lighting ready',
-  'first-draws': 'Warming up the first view',
+  'first-draws': 'Preparing the first view',
   meshes: 'Building the arena',
 });
 // POLISH-2: a finished pass is a verdict, never "11 of 11" under a bar still short of 100%. The

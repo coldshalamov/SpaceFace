@@ -46,7 +46,7 @@ test('mounted Pause confirmation and result Retry retain real controls',async()=
    await window.BENCH.goto('crucible-results');
    window.__newGames=[];
   });
-  assert.match(await page.locator('#screens').innerText(),/Run Retired/i);
+  assert.match(await page.locator('#screens').innerText(),/Run retired/i);
   assert.match(await page.locator('#screens').innerText(),/unranked.*unbanked/i);
   assert.match(await page.locator('#screens').innerText(),/18/);
   assert.match(await page.locator('#screens').innerText(),/31 clean kills/i);

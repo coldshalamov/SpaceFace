@@ -26,7 +26,7 @@ test('retirement is token-bound, unranked, truthful and never invents death or p
   assert.equal(state.run.result.reason,'player_retired');assert.equal(result.outcome,'aborted');assert.equal(result.stopReason,'player_retired');
   assert.equal(result.unranked,true);assert.equal(result.credits,80);assert.equal(result.wave,4);assert.equal(result.remainingEnemies,18);
   assert.equal(result.wavesCleared,0);assert.equal(result.defeat,null);assert.equal(result.death,null);
-  assert.equal(result.bankedBounty,undefined);assert.match(result.bankLine,/unbanked/i);assert.equal(resultTitle(result),'Run Retired');
+  assert.equal(result.bankedBounty,undefined);assert.match(result.bankLine,/unbanked/i);assert.equal(resultTitle(result),'Run retired');
   assert.ok(resultRows(result).some(([k,v])=>k==='Outcome' && /unranked/i.test(v)));
   assert.equal(p.alive,true);assert.equal(deaths,0);assert.equal(cleared,0);assert.equal(ready,1);
   assert.equal(owner.retire({token}),false);assert.equal(ready,1,'no second settlement');

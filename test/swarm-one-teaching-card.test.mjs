@@ -687,3 +687,18 @@ test('the latch resolution reads the same hull id the announcer reads (data.loot
     env.restore();
   }
 });
+
+test('a later run whose rope card was already shown does not hold the shoot line behind a gate that cannot open', () => {
+  const state = createState();
+  state.playerId = 1;
+  withLane(({ lane, bus }) => {
+    // Run one: the gate holds, the rope card shows, the pilot never throws.
+    bus.emit('swarm:teachGate', { hold: true });
+    bus.emit('swarm:teach', ROPE);
+    assert.equal(lane.visibleId(), ROPE.id);
+    bus.emit('run:ended', {});
+    // Run two in the same page session: the rope card is spent, so nothing may wait for it.
+    bus.emit('swarm:teachGate', { hold: true });
+    assert.notEqual(lane.offer(BRIEF), 'held', 'the round brief is offered at once, not after the 8 s rope window');
+  }, { state });
+});

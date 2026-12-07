@@ -41,13 +41,15 @@ test('Launch takes focus on arrival, so the first Enter launches round 1 and re-
   assert.deepEqual(calls.picked, [], 'no selector changed');
 });
 
-test('focus returns to Launch after More, and selectors still own their native Enter', (t) => {
+test('focus returns to Launch after More, and selectors still own their native Enter', async (t) => {
   const { doc, front } = mount(t);
   front.focus();
   const sel = front.el.querySelector('.sf-play-pick__opts button');
   if (sel) sel.focus();
   assert.notEqual(doc.activeElement, front.play, 'a selector can hold focus');
-  assert.equal(front.ownsEnter(doc.activeElement), !!sel, 'its Enter stays native, not a launch');
+  // One Enter rule: the shipped screen's own test (crucible.js isOtherEnterControl) says a selector keeps its native Enter.
+  const { isOtherEnterControl } = await import('../src/ui/screens/crucible.js');
+  assert.equal(isOtherEnterControl(doc.activeElement), !!sel, 'its Enter stays native, not a launch');
   front.focus();
   assert.equal(doc.activeElement, front.play, 'coming back from More lands on Launch again');
 });

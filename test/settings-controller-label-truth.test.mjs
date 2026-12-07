@@ -221,7 +221,7 @@ check('Settings touch copy teaches the live phone deck and powers handle', () =>
   assert.ok(touchBlurbMatch, 'touch phone-deck paragraph must exist');
   const touchBlurb = touchBlurbMatch[0];
   assert.match(touchBlurb, /drag to fly/i, 'teach the floating flight stick');
-  assert.match(touchBlurb, /gun and tether/i, 'name the dedicated thumb controls');
+  assert.match(touchBlurb, /gun and Line/i, 'name the dedicated thumb controls');
   assert.match(touchBlurb, /swipe the powers handle/i, 'teach access to the other actions');
   assert.doesNotMatch(
     touchBlurb,

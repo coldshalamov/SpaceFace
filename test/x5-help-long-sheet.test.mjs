@@ -67,13 +67,13 @@ test('combat marks the Gamepad and Touch rows that open the refused screens', ()
 
 test('combat marks refused flight verbs too, and follows the low-hull flee', () => {
   const healthy = section(controlSections(state({ targetId: 2 })), 'Flight');
-  assert.equal(noteOf(healthy.get('Travel burn (latch a long burn)')), IN_COMBAT,
+  assert.equal(noteOf(healthy.get('Travel burn (hold a long burn)')), IN_COMBAT,
     'a healthy fight refuses the travel burn');
   assert.equal(noteOf(healthy.get('Cruise drive (charge/drop)')), IN_COMBAT,
     'a fight refuses the cruise drive');
   assert.equal(noteOf(healthy.get('Fire weapons')), undefined, 'fire is admitted');
   const wounded = section(controlSections(state({ targetId: 2, playerOver: { hull: 10, hullMax: 100 } })), 'Flight');
-  assert.equal(noteOf(wounded.get('Travel burn (latch a long burn)')), undefined,
+  assert.equal(noteOf(wounded.get('Travel burn (hold a long burn)')), undefined,
     'the low-hull flee stays unmarked, because the gate admits it');
 });
 

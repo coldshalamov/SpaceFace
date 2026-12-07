@@ -789,8 +789,6 @@ export function createSwarmPlayFront({
     // Up reaches the ship and the picks, and each selector keeps its native Enter.
     focus() { try { go.focus({ preventScroll: true }); } catch { /* best-effort */ } },
     setActive(value) { shipStage?.setActive?.(value); },
-    /** All non-launch controls own their native Enter action. */
-    ownsEnter(active) { return !!active && active !== go && front.contains(active); },
     dispose() { shipStage?.dispose?.(); shipStage = null; front.remove(); },
   };
 }
