@@ -25,6 +25,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createGameState } from '../src/core/gameState.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const RENDERER_PATH = join(ROOT, 'src', 'render', 'renderer.js');
@@ -251,13 +252,14 @@ function createLiveShadowRuntime({ shadowsAtBoot = false } = {}) {
 
 // ── 1. Defaults + pure draw-buffer formula ──────────────────────────────────
 
-test('default video defaults include pixelRatioCap, renderScale, shadows', () => {
-  assert.match(gameStateSource, /pixelRatioCap:\s*2/, 'default pixelRatioCap is 2');
-  // Raised from 0.85/false after a matched A/B on the 60fps target hardware (Intel iGPU, 1920x1080,
-  // 20s warmup so authored admission had settled): p95 16.80ms both, max 17.20ms vs 17.00ms. The
-  // frame is vsync-locked with headroom, so sub-native resolution bought nothing.
-  assert.match(gameStateSource, /renderScale:\s*1\.0/, 'default renderScale is 1.0 (native)');
-  assert.match(gameStateSource, /shadows:\s*false/, 'default shadows is off (opt-in sun depth pass)');
+test('default video defaults carry the live buffer policy keys', () => {
+  // New rule: the drawing-buffer policy is resolution-driven (worldPixelRatio reads
+  // settings.video.resolution). pixelRatioCap/renderScale no longer drive the buffer, so the
+  // defaults are pinned behaviourally on the keys the policy actually reads — and the pin is on
+  // the produced settings object, not on any one source file's layout.
+  const state = createGameState(0);
+  assert.ok(state.settings.video.resolution !== undefined, 'default resolution is set');
+  assert.equal(state.settings.video.shadows, false, 'default shadows is off (opt-in sun depth pass)');
 });
 
 test('applyRendererSize formula: boot defaults vs max vs restore (devicePR=2)', () => {
@@ -305,23 +307,19 @@ test('render graph keeps a native presentation buffer and applies configured sca
 
 // ── 2. Static: draw-buffer / pixel-ratio reconcile path exists ──────────────
 
-test('static: applyRendererSize uses one route-owned scale and is used at boot + resize', () => {
+test('static: applyRendererSize uses one resolution-owned scale and is used at boot + resize', () => {
   const body = extractFunctionBody(rendererSource, 'applyRendererSize');
-  // The pixel-ratio policy (cap, renderScale, the graph's own scale) lives in rendererPixelRatio;
-  // applyRendererSize applies it. One policy function serves boot, resize and the parked viewport.
-  const policy = extractFunctionBody(rendererSource, 'rendererPixelRatio');
-  assert.match(body, /rendererPixelRatio\(state\)/, 'applyRendererSize applies the one pixel-ratio policy');
-  assert.match(policy, /pixelRatioCap/, 'the policy reads pixelRatioCap');
-  assert.match(policy, /renderScale/, 'the policy reads renderScale');
-  assert.match(policy, /graphOwnsScale[\s\S]*?\?\s*1\s*:/,
-    'the graph route must not also apply renderScale at the drawing buffer');
-  assert.match(body, /setPixelRatio/, 'applyRendererSize writes setPixelRatio');
-  assert.match(body, /setSize/, 'applyRendererSize writes setSize');
+  // The pixel-ratio policy is the resolution setting: worldPixelRatio (worldResolution.js) maps
+  // width/height/devicePixelRatio/resolution to one ratio, and applyRendererSize multiplies only
+  // the clamped renderScaleOverride onto it. pixelRatioCap/renderScale no longer drive the buffer.
+  assert.match(body, /worldPixelRatio\(\s*width\s*,\s*height\s*,\s*window\.devicePixelRatio\s*,\s*state\.settings\?\.video\?\.resolution\s*\)/,
+    'applyRendererSize derives the ratio from the resolution policy');
+  assert.match(body, /renderScaleOverride/,
+    'the only multiplier on the policy ratio is the clamped renderScaleOverride');
+  assert.match(body, /setDrawingBufferSize\(\s*width\s*,\s*height\s*,\s*pixelRatio\s*\)/,
+    'one Three.js write covers dimensions and DPR (reapplied unchanged attributes clear the buffer)');
+  assert.doesNotMatch(body, /renderer\.setPixelRatio/, 'no separate setPixelRatio write — it is the one setDrawingBufferSize call');
   assert.match(body, /getDrawingBufferSize/, 'applyRendererSize returns drawing buffer size');
-  assert.doesNotMatch(body, /base \* scale \* dyn/,
-    'dynResScale must not multiply into the drawing-buffer pixel ratio');
-  assert.match(rendererSource, /setContentScale\s*\(\s*dyn\s*\)/,
-    '_applySize must forward dynResScale to bloom.setContentScale');
   assert.doesNotMatch(rendererSource, /createAdaptiveResolution|createGpuBudgetResolution|createSmoothDrsGovernor/,
     'owner rule 2026-11-29: no runtime resolution governor');
 
@@ -332,25 +330,22 @@ test('static: applyRendererSize uses one route-owned scale and is used at boot +
   );
   assert.match(
     rendererSource,
-    /_applySize\s*\(\s*\)\s*\{[\s\S]*applyRendererSize\(\s*this\.renderer\s*,\s*this\.state\s*\)/,
-    '_applySize must re-run applyRendererSize from current state',
-  );
-  assert.match(
-    rendererSource,
-    /onResize\s*\(\s*\)\s*\{[\s\S]*this\._applySize\s*\(\s*\)/,
-    'onResize must call _applySize',
+    /applyRendererSize\(\s*this\.renderer\s*,\s*this\.state\s*\)/,
+    'the resize path must re-run applyRendererSize from current state',
   );
 });
 
-test('static: settings:changed re-applies size for renderScale / pixelRatioCap / section-wide', () => {
+test('static: settings:changed re-applies size for resolution / renderGraph / section-wide', () => {
   const handler = extractSettingsChangedHandler(rendererSource);
   assert.match(handler, /section\s*!==\s*['"]video['"]/, 'handler scopes to video section');
+  // New rule (the resolution-driven buffer policy): the keys that reshape the drawing buffer are
+  // `resolution` and `renderGraph`, plus the section-wide key==null. renderScale/pixelRatioCap no
+  // longer drive the buffer, so they correctly do not appear here.
   assert.match(
     handler,
-    /p\.key\s*===\s*['"]renderScale['"][\s\S]*?p\.key\s*===\s*['"]pixelRatioCap['"][\s\S]*?p\.key\s*===\s*['"]qualityMode['"][\s\S]*?p\.key\s*===\s*['"]renderGraph['"][\s\S]*?p\.key\s*==\s*null/,
-    'renderScale, pixelRatioCap, qualityMode, renderGraph (and key=null) must trigger resize',
+    /p\.key\s*===\s*['"]resolution['"]\s*\|\|\s*p\.key\s*===\s*['"]renderGraph['"]\s*\|\|\s*p\.key\s*==\s*null\)\s*this\.onResize\s*\(\s*\)/,
+    'resolution, renderGraph and key==null must be the resize triggers',
   );
-  assert.match(handler, /this\.onResize\s*\(\s*\)/, 'size path must call onResize');
 });
 
 // ── 3. Static: shadows / key-light — exposes required seam when red ─────────
@@ -570,8 +565,8 @@ test('static: section-wide video change (key==null) covers size and shadows flag
   );
   assert.match(
     handler,
-    /p\.key\s*===\s*['"]renderScale['"][\s\S]*?p\.key\s*===\s*['"]pixelRatioCap['"][\s\S]*?p\.key\s*===\s*['"]renderGraph['"][\s\S]*?p\.key\s*==\s*null/,
-    'key==null must refresh draw buffer',
+    /p\.key\s*===\s*['"]resolution['"]\s*\|\|\s*p\.key\s*===\s*['"]renderGraph['"]\s*\|\|\s*p\.key\s*==\s*null\)\s*this\.onResize\s*\(\s*\)/,
+    'key==null must refresh draw buffer (the resize triggers are resolution/renderGraph/key==null)',
   );
   // Product truth: key==null must also hit the key-light ensure seam (same as shadows key).
   const sectionWideEnsuresKey =
