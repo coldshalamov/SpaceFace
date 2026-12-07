@@ -232,7 +232,7 @@ export function createConcourseScreen(ctx, hooks = {}) {
     const serviceHtml = `<section class="sx-cc__service" aria-label="Ship service">` +
       `<div class="sx-cc-svc__top">` +
         servicePrimaryHtml +
-        `<span class="sx-cc-svc__status">${escapeHtml(service.summaryLine)}</span>` +
+        (service.summaryLine ? `<span class="sx-cc-svc__status">${escapeHtml(service.summaryLine)}</span>` : '') +
       `</div>` +
       `<div class="sx-cc-svc__items" role="group" aria-label="Individual ship services">${serviceQuietHtml}${serviceItemsHtml}${decantBtnHtml}</div>` +
       yardNoticeHtml +
@@ -273,8 +273,9 @@ export function createConcourseScreen(ctx, hooks = {}) {
           `</div>` +
         `</div>` +
       `</header>` +
-      // what you are doing and the next step: the same strip Pause and the chart show
-      journalStripHtml(state, 'concourse') +
+      // what you are doing and the next step: the same strip Pause and the chart show. While the
+      // next-step guide below is up it is the hub's one ask, so the strip keeps its title only.
+      journalStripHtml(state, 'concourse', { guideShowing: !!(handoff && handoff.next) }) +
       newsHtml +
       // The guide sits between the berth's own line and the open window over the 3D bay: where you
       // are, then the one thing to do, then the ship you can see. Dismissed or finished, it is gone

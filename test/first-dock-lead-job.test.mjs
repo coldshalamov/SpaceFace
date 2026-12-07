@@ -132,3 +132,20 @@ test('without a starter row a race never opens selected on a first-hour board', 
   assert.equal(boardOpeningOfferId(slots, state), warm.id);
   assert.equal(missionDockAttention(state, HELIOS).focusMissionId, warm.id);
 });
+
+test('the hub strip never tells a docked pilot to dock, and yields its Next line to the next-step guide', async () => {
+  const { journalStripLines } = await import('../src/ui/kit/journalStrip.js');
+  const lines = {
+    objective: 'Background contract · Bring back the 47-A sample',
+    next: 'Next: dock at a station, accept and track a job, then undock.',
+  };
+  const docked = { ui: { docked: true, dockedStationId: HELIOS } };
+  assert.deepEqual(journalStripLines(docked, lines), {
+    now: 'Background contract · Bring back the 47-A sample',
+    next: 'Next: accept and track a job, then undock.',
+  });
+  assert.equal(journalStripLines(docked, lines, { guideShowing: true }).next, '', 'one ask: the guide carries it');
+  assert.equal(journalStripLines(docked, lines, { guideShowing: true }).now, 'Background contract · Bring back the 47-A sample');
+  const flying = { ui: { docked: false, dockedStationId: null } };
+  assert.equal(journalStripLines(flying, lines).next, 'Next: dock at a station, accept and track a job, then undock.');
+});

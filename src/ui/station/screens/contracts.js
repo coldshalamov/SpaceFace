@@ -714,6 +714,12 @@ ${ROWS} .sx-ct-row${PICK}:is(.is-active, .is-selected, [aria-selected="true"]) {
   background-image:linear-gradient(90deg, #ffcf5c 0 3px, rgb(242 185 80 / 0) 3px) !important;
   outline:1px solid #f2b950 !important;
 }
+/* the plate's own outline must not swallow the keyboard ring: the lead row is the one a first
+   dock opens on and focuses, so focus draws a brighter, wider ring outside the plate */
+${ROWS} .sx-ct-row${PICK}:focus-visible {
+  outline:2px solid #fff1cf !important;
+  outline-offset:2px !important;
+}
 ${ROWS} .sx-ct-row${PICK} .sx-ct-row__title {
   color:#fffaf0 !important;
   font-size:14.5px !important;

@@ -163,6 +163,10 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // POLISH-2: a routine-tier job (the board snapshot posts none), where the risk scale's reading
   // used to land directly above its own "ROUTINE" end stop.
   { id: 'station-contracts-routine', screen: 'station', tab: 'contracts', backdrop: 'shell', risk: 'routine' },
+  // FIRST-DOCK-BOARD-1: a New Game Hitch's first Helios dock (race, Ice Volatiles and the starter job
+  // posted by the game's own owner): the board leads with the pilot's own starter job.
+  { id: 'station-contracts-first-dock', screen: 'station', tab: 'contracts', backdrop: 'shell', risk: 'firstDock' },
+  { id: 'station-hub-first-dock', screen: 'station', tab: 'concourse', backdrop: 'shell', risk: 'firstDock' },
   { id: 'station-factions', screen: 'station', tab: 'factions', backdrop: 'shell' },
   { id: 'station-bar', screen: 'station', tab: 'bar', backdrop: 'shell' },
   { id: 'manifest', screen: 'manifest', backdrop: 'shell' },

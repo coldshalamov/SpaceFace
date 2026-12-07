@@ -10,7 +10,8 @@ import { MODULES } from '../../data/modules.js';
 import { stationInfoFor } from '../../systems/missions.js';
 import { activeJobs, trackedJob } from '../trackedJob.js';
 import { playerFacingContractTitle } from '../sim/missionRecap.js';
-import { SERVICE_PRICES, stationOffersService } from '../../systems/economy.js';
+import { SERVICE_PRICES, AMMO_BATCH, stationOffersService } from '../../systems/economy.js';
+import { activeOwnedShip } from '../../data/starterJobs.js';
 import { wantedTierFor, WANTED_TIER } from '../../systems/heat.js';
 import { tierFor } from '../factionStanding.js';
 import { buildDockArrival, berthArrivalNews } from '../dockArrival.js';
@@ -19,12 +20,12 @@ import { generateContacts, missionBoardSlots } from './barContacts.js';
 import { disabledServiceWhy, playerYardSummary } from './serviceQuotes.js';
 import { holdUnitSellPrice } from './stationHubModel.js';
 import { missionDockAttention } from './missionDockAttention.js';
-import { MISSION_ATTENTION_KIND } from '../../missions/missionAttention.js';
+import { MISSION_ATTENTION_KIND, readyTurnInsAt } from '../../missions/missionAttention.js';
 import { isChoiceECourierReady } from '../../story/endings/eligibility.js';
 import { decantQuote } from '../../systems/stationServices.js';
 import { counted } from '../numberFormat.js';
 
-export const SERVICE_MUNITIONS_TARGET = 10;
+const WEAPON_DEF_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 
 const STATION_BY_ID = new Map();
 for (const sector of SECTORS) {
@@ -138,6 +139,129 @@ export function activeLawFineOffer(state, stationId) {
   return offer;
 }
 
+/** True when a weapon on the pilot's hull draws munitions from the hold (a def with `ammo`). */
+export function fittedWeaponsDrawMunitions(state, entity = null) {
+  const ids = new Set();
+  const runtime = entity && entity.data && Array.isArray(entity.data.weapons) ? entity.data.weapons : [];
+  for (const w of runtime) if (w && w.defId) ids.add(w.defId);
+  const owned = activeOwnedShip(state);
+  for (const id of (owned && Array.isArray(owned.fittings) ? owned.fittings : [])) if (id) ids.add(id);
+  for (const id of ids) {
+    const def = WEAPON_DEF_BY_ID.get(id);
+    if (def && def.ammo === 'cmdty_munitions') return true;
+  }
+  return false;
+}
+
+/**
+ * The munitions Rearm loads, read by BOTH the hub's service strip and the station's Munitions
+ * vital so they never disagree: a full load is the economy's own batch (AMMO_BATCH, what Rearm
+ * sells when asked for a load), Rearm tops up to it at the quoted unit price, hold and wallet
+ * permitting. `shown` is false when no fitted weapon draws munitions; both screens then hide the
+ * reading and the verb.
+ */
+export function munitionsService(state, entity, serviceQuoteFn) {
+  const s = state || {};
+  const ship = entity || playerEntity(s);
+  const credits = Math.max(0, Math.floor(Number(s.player?.credits) || 0));
+  const muniAboard = Math.max(0, Math.floor(Number(s.player?.cargo?.items?.cmdty_munitions) || 0));
+  const target = AMMO_BATCH;
+  const need = Math.max(0, target - muniAboard);
+  let ammoQ = null;
+  if (typeof serviceQuoteFn === 'function') {
+    try { ammoQ = serviceQuoteFn('ammo', s, ship); } catch (_) { ammoQ = null; }
+  }
+  const item = (() => {
+    if (need <= 0) {
+      return {
+        id: 'resupply',
+        type: 'ammo',
+        label: 'Rearm',
+        cost: 0,
+        debtCr: 0,
+        amount: 0,
+        done: true,
+        disabled: true,
+        actionable: false,
+        priceText: `Stocked (${muniAboard})`,
+        why: '',
+        detail: `${muniAboard} munitions aboard`,
+      };
+    }
+    if (ammoQ) {
+      if (ammoQ.disabled) {
+        const why = disabledServiceWhy(ammoQ) || ammoQ.detail || 'Unavailable';
+        const chips = Array.isArray(ammoQ.chips) ? ammoQ.chips : [];
+        const blockChip = chips.find((c) => c && (c.kind === 'bad' || c.kind === 'warn')) || chips[0];
+        return {
+          id: 'resupply',
+          type: 'ammo',
+          label: 'Rearm',
+          cost: 0,
+          debtCr: 0,
+          amount: 0,
+          done: false,
+          disabled: true,
+          actionable: false,
+          priceText: blockChip?.text || 'Unavailable',
+          why,
+          detail: ammoQ.detail || '',
+        };
+      }
+      const unitCr = SERVICE_PRICES.ammoCrPerUnit || 12;
+      const units = Math.max(0, Math.min(need, Math.floor(Number(ammoQ.amount) || 0)));
+      const cost = Math.round(units * unitCr);
+      if (units <= 0) {
+        return {
+          id: 'resupply',
+          type: 'ammo',
+          label: 'Rearm',
+          cost: 0,
+          debtCr: 0,
+          amount: 0,
+          done: false,
+          disabled: true,
+          actionable: false,
+          priceText: 'Unavailable',
+          why: 'Not enough hold space or credits for munitions',
+          detail: '',
+        };
+      }
+      return {
+        id: 'resupply',
+        type: 'ammo',
+        label: 'Rearm',
+        cost,
+        debtCr: 0,
+        amount: units,
+        done: false,
+        disabled: false,
+        actionable: true,
+        priceText: `${fmtCr(cost)} cr`,
+        why: '',
+        detail: `${units} munitions (${muniAboard} aboard)`,
+      };
+    }
+    const unitCr = SERVICE_PRICES.ammoCrPerUnit || 12;
+    const cost = Math.round(need * unitCr);
+    return {
+      id: 'resupply',
+      type: 'ammo',
+      label: 'Rearm',
+      cost,
+      debtCr: 0,
+      amount: need,
+      done: false,
+      disabled: credits < cost,
+      actionable: credits >= cost,
+      priceText: `${fmtCr(cost)} cr`,
+      why: credits < cost ? `You need ${fmtCr(cost)} cr` : '',
+      detail: `${need} munitions`,
+    };
+  })();
+  return { shown: fittedWeaponsDrawMunitions(s, ship), aboard: muniAboard, target, need, item };
+}
+
 /**
  * Combined service-ship model (Repair + Refuel + Rearm).
  * Each item remains individually pressable, while the primary button bundles every
@@ -148,8 +272,6 @@ export function buildServiceBundle(state, entity, serviceQuoteFn) {
   const ship = entity || playerEntity(s);
   const credits = Math.max(0, Math.floor(Number(s.player?.credits) || 0));
   const fuel = s.fuel || {};
-  const cargo = s.player?.cargo || {};
-  const muniAboard = Math.max(0, Math.floor(Number(cargo.items?.cmdty_munitions) || 0));
   const yard = playerYardSummary(s);
 
   const safeQuote = (type) => {
@@ -243,99 +365,10 @@ export function buildServiceBundle(state, entity, serviceQuoteFn) {
     };
   })();
 
-  // 3. Rearm (top up munitions to SERVICE_MUNITIONS_TARGET without flooding cargo hold)
-  const ammoQ = safeQuote('ammo');
-  const rearmItem = (() => {
-    const need = Math.max(0, SERVICE_MUNITIONS_TARGET - muniAboard);
-    if (need <= 0) {
-      return {
-        id: 'resupply',
-        type: 'ammo',
-        label: 'Rearm',
-        cost: 0,
-        debtCr: 0,
-        amount: 0,
-        done: true,
-        disabled: true,
-        actionable: false,
-        priceText: `Stocked (${muniAboard})`,
-        why: '',
-        detail: `${muniAboard} munitions aboard`,
-      };
-    }
-    if (ammoQ) {
-      if (ammoQ.disabled) {
-        const why = disabledServiceWhy(ammoQ) || ammoQ.detail || 'Unavailable';
-        const chips = Array.isArray(ammoQ.chips) ? ammoQ.chips : [];
-        const blockChip = chips.find((c) => c && (c.kind === 'bad' || c.kind === 'warn')) || chips[0];
-        return {
-          id: 'resupply',
-          type: 'ammo',
-          label: 'Rearm',
-          cost: 0,
-          debtCr: 0,
-          amount: 0,
-          done: false,
-          disabled: true,
-          actionable: false,
-          priceText: blockChip?.text || 'Unavailable',
-          why,
-          detail: ammoQ.detail || '',
-        };
-      }
-      const unitCr = SERVICE_PRICES.ammoCrPerUnit || 12;
-      const units = Math.max(0, Math.min(need, Math.floor(Number(ammoQ.amount) || 0)));
-      const cost = Math.round(units * unitCr);
-      if (units <= 0) {
-        return {
-          id: 'resupply',
-          type: 'ammo',
-          label: 'Rearm',
-          cost: 0,
-          debtCr: 0,
-          amount: 0,
-          done: false,
-          disabled: true,
-          actionable: false,
-          priceText: 'Unavailable',
-          why: 'Not enough hold space or credits for munitions',
-          detail: '',
-        };
-      }
-      return {
-        id: 'resupply',
-        type: 'ammo',
-        label: 'Rearm',
-        cost,
-        debtCr: 0,
-        amount: units,
-        done: false,
-        disabled: false,
-        actionable: true,
-        priceText: `${fmtCr(cost)} cr`,
-        why: '',
-        detail: `${units} munitions (${muniAboard} aboard)`,
-      };
-    }
-    const unitCr = SERVICE_PRICES.ammoCrPerUnit || 12;
-    const cost = Math.round(need * unitCr);
-    return {
-      id: 'resupply',
-      type: 'ammo',
-      label: 'Rearm',
-      cost,
-      debtCr: 0,
-      amount: need,
-      done: false,
-      disabled: credits < cost,
-      actionable: credits >= cost,
-      priceText: `${fmtCr(cost)} cr`,
-      why: credits < cost ? `You need ${fmtCr(cost)} cr` : '',
-      detail: `${need} munitions`,
-    };
-  })();
+  // 3. Rearm: one source with the station's Munitions vital, and only for a hull that fires them.
+  const munitions = munitionsService(s, ship, serviceQuoteFn);
 
-  const items = [repairItem, refuelItem, rearmItem];
+  const items = munitions.shown ? [repairItem, refuelItem, munitions.item] : [repairItem, refuelItem];
 
   // Plan what a single press of "Service ship" executes within available credits (repair -> refuel -> rearm).
   let remainingCr = credits;
@@ -375,10 +408,10 @@ export function buildServiceBundle(state, entity, serviceQuoteFn) {
     primaryLabel = 'Service unavailable';
   }
 
-  // Hull and fuel read once, in the station's own top-right vitals; this line carries only what they do not.
-  const summaryLine = ready
-    ? 'Munitions stocked'
-    : `Munitions ${muniAboard}/${SERVICE_MUNITIONS_TARGET}`;
+  // Hull and fuel read once, in the station's own top-right vitals; this line carries only what they
+  // do not. A hull with no munitions-fed weapon has nothing to say here.
+  const summaryLine = !munitions.shown ? ''
+    : (munitions.need <= 0 ? 'Munitions stocked' : `Munitions ${munitions.aboard}/${munitions.target}`);
 
   const decant = (() => {
     try { return decantQuote(s); } catch (_) { return null; }
@@ -546,8 +579,13 @@ export function jobsDoorSummary(state, stationId, attention) {
     const pay = Math.max(0, Math.round(Number(offer?.reward ?? offer?.reward_cr ?? offer?.rewardCr ?? offer?.payout) || 0));
     if (pay > bestPay) bestPay = pay;
   }
-  if (attention && attention.kind === MISSION_ATTENTION_KIND.TURN_IN) {
-    return `1 job ready to turn in${openCount > 0 ? ` · ${openCount} open` : ''}`;
+  // Work that settles here leads: counted from live state (the shared berth-readiness rule), so a
+  // stale or missing attention can never hide a turn-in behind the held job's title.
+  let readyHere = 0;
+  try { readyHere = readyTurnInsAt(state, stationId).length; } catch (_) { readyHere = 0; }
+  if (!readyHere && attention && attention.kind === MISSION_ATTENTION_KIND.TURN_IN) readyHere = 1;
+  if (readyHere > 0) {
+    return `${counted(readyHere, 'job', 'jobs')} ready to turn in${openCount > 0 ? ` · ${openCount} open` : ''}`;
   }
   // The job you already hold (the installed 47-A included) leads; the board is the second clause.
   const held = trackedJob(state) || activeJobs(state)[0];

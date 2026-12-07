@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
 import { serviceQuote } from '../src/ui/station/serviceQuotes.js';
+import { AMMO_BATCH } from '../src/systems/economy.js';
 import {
-  SERVICE_MUNITIONS_TARGET,
+  munitionsService,
   resolveStationIdentity,
   buildServiceBundle,
   buildConcourseNews,
@@ -39,24 +40,40 @@ test('resolveStationIdentity returns station name, authority, and character char
   assert.match(id.chartNote, /Everything in stock/i);
 });
 
-test('buildServiceBundle combines repair, refuel, and capped rearm into one button and flips to Ship is ready when topped off', () => {
+test('buildServiceBundle combines repair and refuel into one button and flips to Ship is ready when topped off', () => {
   const { state, ship } = makeDockedState('station_helios');
   const first = buildServiceBundle(state, ship, serviceQuote);
   assert.equal(first.ready, false);
   assert.match(first.primaryLabel, /^Service ship · [\d,]+ cr$/);
-  assert.equal(first.items.length, 3);
-  assert.equal(first.actionableItems.length, 3);
-  const rearm = first.items.find((i) => i.id === 'resupply');
-  assert.equal(rearm.amount, SERVICE_MUNITIONS_TARGET, 'bundled rearm tops up to sane target without filling hold');
+  // No shipped weapon draws munitions from the hold, so the hub offers no Rearm and says nothing
+  // about munitions (the station vitals hide the Munitions tile on the same rule).
+  assert.deepEqual(first.items.map((i) => i.id), ['repair', 'refuel']);
+  assert.equal(first.actionableItems.length, 2);
+  assert.equal(first.summaryLine, '');
 
   // After services complete, the button reads "Ship is ready".
   ship.hull = ship.hullMax;
   state.fuel.current = state.fuel.max;
-  state.player.cargo.items.cmdty_munitions = SERVICE_MUNITIONS_TARGET;
   const ready = buildServiceBundle(state, ship, serviceQuote);
   assert.equal(ready.ready, true);
   assert.equal(ready.primaryLabel, 'Ship is ready');
   assert.equal(ready.actionableItems.length, 0);
+});
+
+test('munitions have one source: a full load is the economy batch, Rearm tops up to it at the quoted price', () => {
+  const { state, ship } = makeDockedState('station_helios');
+  state.player.cargo.capVolume = 400;
+  state.player.cargo.items.cmdty_munitions = 40;
+  const muni = munitionsService(state, ship, serviceQuote);
+  assert.equal(muni.shown, false, 'no fitted weapon draws munitions');
+  assert.equal(muni.target, AMMO_BATCH, 'the hub and the vitals read the same full load');
+  assert.equal(muni.aboard, 40);
+  assert.equal(muni.need, AMMO_BATCH - 40);
+  assert.equal(muni.item.amount, AMMO_BATCH - 40, 'Rearm sells the top-up, not a second batch');
+  assert.equal(muni.item.priceText, `${(muni.item.amount * 12).toLocaleString('en-US')} cr`);
+
+  state.player.cargo.items.cmdty_munitions = AMMO_BATCH;
+  assert.equal(munitionsService(state, ship, serviceQuote).item.done, true);
 });
 
 test('concourse shows 4 doors at Helios without player industry and 5 doors when Works applies', () => {
@@ -123,4 +140,20 @@ test('Jobs door reads the shared turn-in attention kind and falls back when carg
   const summary = jobsDoorSummary(state, 'station_helios', missing);
   assert.ok(summary.startsWith('Haul repair plate'));
   assert.ok(!summary.includes('ready to turn in'));
+});
+
+test('Jobs door counts every job ready to turn in here, ahead of the held job, even with a stale attention', () => {
+  const { state } = makeDockedState('station_helios');
+  const delivery = (id, title, cmdtyId) => ({
+    id, status: 'active', type: 'cargo_delivery', stationId: 'station_tethys', destStationId: 'station_helios',
+    destSectorId: 'sector_helios_prime', title, reward_cr: 300, params: { cmdtyId, qty: 2 },
+  });
+  state.missions.active = [delivery('job-a', 'Haul repair plate', 'cmdty_ore_iron'), delivery('job-b', 'Haul copper', 'cmdty_ore_copper')];
+  state.missions.boards = { station_helios: { slots: [] } };
+  state.player.cargo.items.cmdty_ore_iron = 2;
+  state.player.cargo.items.cmdty_ore_copper = 2;
+  const stale = { kind: MISSION_ATTENTION_KIND.ACTIVE, focusMissionId: 'job-a', title: 'Haul repair plate' };
+  assert.equal(jobsDoorSummary(state, 'station_helios', stale), '2 jobs ready to turn in');
+  state.player.cargo.items.cmdty_ore_copper = 0;
+  assert.equal(jobsDoorSummary(state, 'station_helios', null), '1 job ready to turn in');
 });

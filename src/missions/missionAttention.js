@@ -112,6 +112,22 @@ function titleOf(m) {
   return String(m.type || 'mission').replace(/_/g, ' ');
 }
 
+// Delivery-style jobs whose berth is this station. The installed cold-start 47-A is not a turn-in
+// until the sample is aboard: the pilot has not been sent for it yet, so the Jobs door must not
+// call it a missing-cargo problem.
+function destinationBerthJobs(active, stationId) {
+  return active.filter((m) => m.destStationId === stationId && TURN_IN_TYPES.has(m.type)
+    && !(m.storyTag === CONTRACT_47A_B0_TAG && m.type === 'salvage_retrieval'
+      && !(m.params && m.params.sampleRecovered)));
+}
+
+/** Every active job that can settle at this berth now (the same readiness rule 1 below uses). */
+export function readyTurnInsAt(state, stationId) {
+  if (!state || !stationId) return [];
+  const active = activeMissions(state).filter((m) => !isUnassignedContract47a(state, m));
+  return destinationBerthJobs(active, stationId).filter((m) => berthReadiness(state, m).ready);
+}
+
 /**
  * @returns {null|{
  *   focusMissionId: string,
@@ -131,11 +147,7 @@ export function missionDockAttention(state, stationId, options = {}) {
   const offers = boardOffers(state, stationId, options.offerEligible);
 
   // 1) Destination berth for delivery-style work (ready to settle, or stuck missing cargo).
-  // The installed cold-start 47-A is not a turn-in until the sample is aboard: the pilot has not been sent
-  // for it yet, so the Jobs door must not call it a missing-cargo problem.
-  const atDest = active.filter((m) => m.destStationId === stationId && TURN_IN_TYPES.has(m.type)
-    && !(m.storyTag === CONTRACT_47A_B0_TAG && m.type === 'salvage_retrieval'
-      && !(m.params && m.params.sampleRecovered)));
+  const atDest = destinationBerthJobs(active, stationId);
   const readiness = new Map(atDest.map((m) => [m, berthReadiness(state, m)]));
   const readyTurnIns = atDest.filter((m) => readiness.get(m).ready);
   const ready = (tracked && readyTurnIns.find((m) => String(mid(m)) === tracked)) || readyTurnIns[0];

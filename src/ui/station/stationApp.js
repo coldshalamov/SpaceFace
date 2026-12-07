@@ -37,7 +37,7 @@ import { createIndustryScreen } from './screens/industry.js';
 import { createBarScreen } from './screens/bar.js';
 import { createLedgerScreen } from './screens/ledger.js';
 import { createConcourseScreen } from './screens/concourse.js';
-import { buildServiceBundle } from './concourseModel.js';
+import { buildServiceBundle, munitionsService } from './concourseModel.js';
 import { SECTORS } from '../../data/sectors.js';
 import { stationInfoFor } from '../../systems/missions.js';
 import { FACTION_BY_ID as FACTION_REC } from '../../data/factions.js';
@@ -66,7 +66,6 @@ import { injectOrreryStationTabs } from '../orrery/stationTabsLayouts.js';
 import { injectOrreryStationFlat } from '../orrery/stationFlatLayouts.js';
 import { injectStationStandard } from '../orrery/stationStandard.js';
 import { createStationRow } from '../orrery/stopDial.js';
-import { AMMO_BATCH as MUNITIONS_LOAD } from './serviceQuotes.js';
 import { clearTradeExpectation, consumeStationTradeReceipt, TRADE_EXPECTATION_KEY } from './tradeReceipt.js';
 import { consumeFitCapabilityMilestone } from '../ship/capabilityMilestone.js';
 import { counted, pluralWord } from '../numberFormat.js';
@@ -757,21 +756,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     resolveHandoffTarget: (tab) => resolveTarget(tab),
     onOpenDoor: (dest, options = {}) => navigate(dest, options),
     onServiceAll: () => runAction('service-all'),
-    onServiceOne: (id) => {
-      if (id === 'resupply') {
-        const bundle = buildServiceBundle(state(), playerEntity(state()), opts.serviceQuote);
-        const item = bundle.items.find((i) => i.id === 'resupply');
-        if (item && item.done) {
-          if (ctx?.bus) ctx.bus.emit('toast', { text: 'Munitions already stocked', kind: 'info', ttl: 2 });
-          return;
-        }
-        if (item && item.actionable && item.amount > 0) {
-          runAction('resupply', { amount: item.amount });
-          return;
-        }
-      }
-      runAction(id);
-    },
+    onServiceOne: (id) => runAction(id),
     onDismissHandoff: () => {
       if (ctx && ctx.screenMemory) ctx.screenMemory.set('station', { firstDockHandoffDismissed: true });
       renderHandoff();
@@ -1267,7 +1252,6 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       return {
         repair: toCost(q('repair'), 'repair'),
         refuel: toCost(q('refuel'), 'refuel'),
-        resupply: toCost(q('ammo'), 'ammo'),
         insurance: toCost(q('insurance'), 'insurance'),
         // FB-049/FB-124 — the note and the manifest cover are berth services like the rest:
         // quote them through the same table so every verb shows its live number. A draw
@@ -1301,7 +1285,6 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     return {
       repair: hullMissing > 0 ? { text: fmtCr(Math.ceil(hullMissing * 6)) + ' cr', tone: 'warn' } : { text: 'Hull OK', disabled: true, tone: 'gain' },
       refuel: fuelMissing > 0 ? { text: fmtCr(Math.ceil(fuelMissing * 3)) + ' cr', tone: 'warn' } : { text: 'Fuel OK', disabled: true, tone: 'gain' },
-      resupply: { text: 'Rearm', tone: '' },
       wash: { text: 'Offline', disabled: true, title: 'Hull wash quote unavailable' },
       rights: { text: 'Offline', disabled: true, title: 'Salvage rights quote unavailable' },
       undock,
@@ -1323,7 +1306,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     if (id === 'service-all') {
       const bundle = buildServiceBundle(state(), playerEntity(state()), opts.serviceQuote);
       if (bundle.ready) {
-        if (bus) bus.emit('toast', { text: 'Ship is ready — hull, fuel, and munitions are topped off', kind: 'info', ttl: 2 });
+        const armed = bundle.items.some((item) => item.id === 'resupply');
+        if (bus) bus.emit('toast', { text: armed ? 'Ship is ready — hull, fuel, and munitions are topped off' : 'Ship is ready — hull and fuel are topped off', kind: 'info', ttl: 2 });
         return false;
       }
       if (!bundle.actionableItems.length) {
@@ -1342,6 +1326,17 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       refresh();
       setTimeout(refresh, 60);
       return true;
+    }
+    if (id === 'resupply' && !(Number(actionOpts.amount) > 0)) {
+      // Rearm loads what the one munitions source says (the hub strip and the vital read it too):
+      // a top-up to a full load, never a second batch on top of a full magazine.
+      const munitions = munitionsService(state(), playerEntity(state()), opts.serviceQuote);
+      if (!munitions.shown) return false;
+      if (munitions.item.done) {
+        if (bus) bus.emit('toast', { text: 'Munitions already stocked', kind: 'info', ttl: 2 });
+        return false;
+      }
+      if (munitions.item.actionable && munitions.item.amount > 0) return runAction('resupply', { amount: munitions.item.amount });
     }
     if (id === 'decant') {
       // U5 self-serve decant: the yard is not involved, so no quote and no pricing —
@@ -1664,19 +1659,25 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         ],
       });
     }
-    // Munitions has no meter in state, so it appears only when there is something to load — an
-    // action-only unit rather than a permanently-present tile reading "Rearm".
-    const muniAboard = Math.max(0, Math.floor(Number(cargo.items && cargo.items.cmdty_munitions) || 0));
-    if (costs.resupply && !costs.resupply.disabled) {
+    // Munitions has no meter in state, so it appears only when there is something to load, and only
+    // on a hull whose weapons draw munitions. Count, load and price come from the same source the
+    // hub's service strip reads (munitionsService), so the two screens never disagree.
+    const munitions = munitionsService(s, ship, opts.serviceQuote);
+    if (munitions.shown && munitions.need > 0) {
+      const rearm = munitions.item;
+      const muniAboard = munitions.aboard;
+      const load = munitions.target;
       vitals.push({
         k: 'muni', label: 'Munitions',
-        frac: Math.min(1, muniAboard / MUNITIONS_LOAD),
+        frac: Math.min(1, muniAboard / load),
         // the tile speaks its own urgency: an empty magazine is a bad reading (red dial), a thin
         // one warns, a topped-up one is merely a fact (stationLayouts data-tone hues)
-        tone: muniAboard <= 0 ? 'bad' : muniAboard < MUNITIONS_LOAD * 0.3 ? 'warn' : 'ok',
+        tone: muniAboard <= 0 ? 'bad' : muniAboard < load * 0.3 ? 'warn' : 'ok',
         track: false,
-        value: `${fmtCr(muniAboard)} / ${MUNITIONS_LOAD}`, aria: `Munitions low: ${fmtCr(muniAboard)} aboard of a ${MUNITIONS_LOAD}-round load`,
-        acts: [vitalActHtml('resupply', costs.resupply, 'Rearm')],
+        value: `${fmtCr(muniAboard)} / ${fmtCr(load)}`, aria: `Munitions low: ${fmtCr(muniAboard)} aboard of a ${fmtCr(load)}-round load`,
+        acts: [vitalActHtml('resupply', rearm.actionable
+          ? { text: `${fmtCr(rearm.amount)} mun · ${rearm.priceText}`, tone: 'warn', title: `Rearm · ${rearm.detail} · ${rearm.priceText}` }
+          : { text: rearm.priceText, disabled: true, tone: 'gain', why: rearm.why }, 'Rearm')],
       });
     }
     // Claimed rights surface only while there is something to redeem — like Munitions, this is
