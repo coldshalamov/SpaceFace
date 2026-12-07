@@ -19,7 +19,8 @@ import { createAuthoritativeStepper } from './authoritativeSimStep.js';
 import { getSystemEventModeScope } from '../runtime/authoritativeSystemManifest.js';
 
 // One home for the fixed step: src/core/clock.js owns the constant (I3).
-export { SIM_DT } from './clock.js';
+import { SIM_DT } from './clock.js';
+export { SIM_DT };
 
 function positiveInt(value, fallback) {
   const n = Number(value);
