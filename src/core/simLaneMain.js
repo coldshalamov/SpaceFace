@@ -806,9 +806,7 @@ export function createSimLaneRuntime({
 
   // ---- transport journal ---------------------------------------------------------
   const journal = createSimLaneJournal();
-  let pendingAckEnd = 0;
   // Lean sends no acknowledgements: the worker trims its own journal.
-  journal.onAck((end) => { if (!leanActive) pendingAckEnd = Math.max(pendingAckEnd, end); });
   // A presentation-side rebuild request maps onto the worker's own rebuild —
   // locally minted records would produce sequences the worker never shipped.
   journal.onRebuildRequest(() => {
@@ -2140,23 +2138,6 @@ export function createSimLaneRuntime({
       failLane(`sim worker directive failed: ${msg.message || 'unknown'}`, msg.stack || null);
       return;
     }
-    // Worker-local clock replies are unsolicited: the worker keeps stepping
-    // while rAF (and therefore this callback) is blocked. They are coalesced
-    // at the worker and carry the command sequence that has been applied.
-    if (msg.kind === 'clockTick') {
-      // NO-FREEZE step 3: the reliable stream applies in order under a per-frame time budget.
-      replyQueue.push(msg);
-      msg.__laneArrivedAtMs = nowMs();
-      // While frames are arriving the frame applies replies (frameOwnsReplyApply): this task
-      // only enqueues, so a reply never lands as a second block right behind a heavy frame.
-      if (frameOwnsReplyApply()) {
-        replyDeferredToFrame++;
-        armReplyDrainTimer(REPLY_FRAME_FALLBACK_MS);
-        return;
-      }
-      drainClockReplies();
-      return;
-    }
     const tracked = pending.get(msg.seq);
     if (!tracked) return;
     pending.delete(msg.seq);
@@ -2244,62 +2225,13 @@ export function createSimLaneRuntime({
     if (workerPumpRequested && pendingSteps > 0) armWorkerPumpAckWake();
   }
 
-  function applyClockReply(msg, resume = null, sliceBudgetMs = 0, mirrorBudgetMs = 0) {
-    poseFacadePending = true;
-      try {
-        // A parked reply is not applied yet: its ACK, command watermark and directive flush wait
-        // for the slice that finishes it.
-        const parked = applyTickReplyTimed(msg, resume, sliceBudgetMs, mirrorBudgetMs);
-        if (parked) return parked;
-        if (Number.isSafeInteger(msg.clockSequence)) {
-          workerClockLastReceivedSequence = Math.max(workerClockLastReceivedSequence, msg.clockSequence);
-          workerClockAckPending = {
-            clockSequence: msg.clockSequence,
-            journalEnd: Number.isSafeInteger(msg.journalEnd) ? msg.journalEnd : 0,
-          };
-          const replyGeneration = msg.lifecycleGeneration ?? lifecycleGeneration;
-          if (replyGeneration === lifecycleGeneration) {
-            workerClockAppliedAck = workerClockAckPending;
-          }
-        }
-        // A local-clock reply carries the worker's cumulative completion
-        // watermark. Prefer the diagnostic copy because it is explicitly
-        // named as the applied watermark; retain the top-level field as the
-        // wire-compatible fallback for older replies and focused fixtures.
-        const appliedCommandSequence = Number.isSafeInteger(
-          msg.clockDiagnostics?.appliedCommandSequence,
-        )
-          ? msg.clockDiagnostics.appliedCommandSequence
-          : (Number.isSafeInteger(msg.commandSequence) ? msg.commandSequence : 0);
-        if (appliedCommandSequence > workerClockLastAppliedCommandSequence) {
-          workerClockLastAppliedCommandSequence = appliedCommandSequence;
-        }
-        releaseWorkerClockCommand(appliedCommandSequence);
-        flushDirectives();
-      } catch (error) {
-        failLane(`sim worker clock reply apply failed: ${(error && error.message) || error}`,
-          error && error.stack ? String(error.stack) : null);
-      }
-      return null;
-  }
+  
 
   // NO-FREEZE step 3: reliable replies apply in arrival order under a per-frame budget. One reply
   // always applies per frame (progress is guaranteed); beyond REPLY_APPLY_BUDGET_MS the rest wait
   // for the next frame instead of blocking it. ACKs follow what was actually applied. When behind,
   // ambient impact sparks older than REPLY_COSMETIC_STALE_MS are dropped (never gameplay events).
-  const REPLY_APPLY_BUDGET_MS = 6;
   const REPLY_COSMETIC_STALE_MS = 250;
-  const REPLY_QUEUE_BOUND = 8;
-  const replyQueue = [];
-  let replyBudgetSpentMs = 0;
-  let replyBudgetFrame = -1;
-  let replyDrainTimer = null;
-  let replyQueueMax = 0;
-  let replyCosmeticShed = 0;
-  let replyFrameCounter = 0;
-  let replyBudgetWindowAtMs = -Infinity;
-  let deferredCompatibility = null;
-  let compatibilityRepliesDeferred = 0;
   let appliedSimulationTimeEffects = null;
   // Event-granular budget (frame engineer, 2026-11-22). One reply's events used to replay as one
   // block however long its listeners took (100-228 ms seen at run start). In live flight the
@@ -2307,42 +2239,12 @@ export function createSimLaneRuntime({
   // on the following frames, in order, before any later reply is applied.
   // A parked reply can hold a spawn or despawn off the mirror; with replies now pulled by the frame
   // this is the remaining delay before a body appears or leaves, so it finishes whole sooner.
-  const REPLY_PARKED_MAX_MS = 200;
-  let parkedReply = null;
-  let replySlicesParked = 0;
-  let replySlicesResumed = 0;
-  let replySliceMaxParkedMs = 0;
-  let replyFramePumpAtMs = -Infinity;
-  function replySliceBudgetMs(parked) {
-    if (!state || state.mode !== 'flight' || laneClosed) return 0;
-    // Only while presented frames are really arriving: a headless run, a hidden tab or a test
-    // that delivers a reply by hand has no next frame to finish it on, so it applies whole.
-    if (nowMs() - replyFramePumpAtMs > 500) return 0;
-    // This reply has been open too long: finish whole and catch up. A long backlog does not
-    // disable slicing — it drains at the same per-task wall ceiling, exactly the load the
-    // slices exist for.
-    if (parked && nowMs() - parked.parkedAtMs > REPLY_PARKED_MAX_MS) return 0;
-    return REPLY_APPLY_BUDGET_MS;
-  }
+  
   // The mirror phase gets its own (smaller) budget so it can suspend mid-phase even for
   // replies whose event list must replay atomically — lifecycle events keep their ordering
   // contract because the mirror still completes before the first event replays.
-  function replyMirrorBudgetMs(parked) {
-    if (!state || state.mode !== 'flight' || laneClosed) return 0;
-    if (nowMs() - replyFramePumpAtMs > 500) return 0;
-    if (parked && nowMs() - parked.parkedAtMs > REPLY_PARKED_MAX_MS) return 0;
-    return MIRROR_STEP_BUDGET_MS;
-  }
-  function resumeParkedReply() {
-    const parked = parkedReply;
-    parkedReply = null;
-    replySlicesResumed++;
-    const started = nowMs();
-    parkedReply = applyClockReply(parked.msg, parked, replySliceBudgetMs(parked), replyMirrorBudgetMs(parked));
-    const done = nowMs();
-    replyBudgetSpentMs += Math.max(0.01, done - started);
-    if (!parkedReply && done - parked.parkedAtMs > replySliceMaxParkedMs) replySliceMaxParkedMs = done - parked.parkedAtMs;
-  }
+  
+  
   // Purely cosmetic fire-and-forget cues — VFX sparks, one-shot sounds and screen
   // shakes with no sim-visible state and no lifecycle meaning. Once a reply is stale
   // these are worse replayed late than dropped; presentation:caption stays kept —
@@ -2366,23 +2268,7 @@ export function createSimLaneRuntime({
     'ship:cargoCapChanged',
     'ship:slotsChanged',
   ]);
-  function shedStaleCosmetics(msg, now) {
-    if (!Array.isArray(msg.events) || !msg.events.length) return;
-    const replyStale = now - (msg.__laneArrivedAtMs || now) >= REPLY_COSMETIC_STALE_MS;
-    // A merged reply is published when the ACK pipeline frees it, not when its events were
-    // emitted. Arrival age alone therefore calls seconds-old impact sparks "fresh" and pays
-    // their replay cost ahead of the gameplay facts queued behind them. The worker stamps each
-    // envelope with authoritative sim time; compare it with the freshest pose-table sim time
-    // (falling back to this reply's end, and to arrival age for older fixtures).
-    const authoritativeSim = poseFeed.active && poseFeed.snapshot && Number.isFinite(poseFeed.snapshot.simTime)
-      ? poseFeed.snapshot.simTime
-      : (Number.isFinite(msg.simTime) ? msg.simTime : null);
-    const drops = staleCosmeticDrops(msg.events, authoritativeSim, replyStale);
-    if (!drops) return;
-    const kept = msg.events.filter((_, i) => !drops.has(i));
-    replyCosmeticShed += msg.events.length - kept.length;
-    msg.events = kept;
-  }
+  
   // The indices of `events` that are stale cosmetics: one rule for the legacy reply (above) and
   // the lean ring drain (leanTransport.js, measured against the newest render-table sim time).
   // Null when nothing is stale.
@@ -2428,44 +2314,7 @@ export function createSimLaneRuntime({
     }
     return drops;
   }
-  function drainClockReplies(frameBoundary = false, limit = Infinity) {
-    if (frameBoundary) { replyFrameCounter++; }
-    if (replyBudgetFrame !== replyFrameCounter) { replyBudgetFrame = replyFrameCounter; replyBudgetSpentMs = 0; }
-    if (replyQueue.length > replyQueueMax) replyQueueMax = replyQueue.length;
-    // A wall window stands in for a frame boundary between presented frames.
-    const windowNow = nowMs();
-    if (windowNow - replyBudgetWindowAtMs >= 16) { replyBudgetWindowAtMs = windowNow; replyBudgetSpentMs = 0; }
-    let appliedThisCall = 0;
-    // Drain cap (frame engineer, 2026-11-28): the wall-clock budget is hard at any queue
-    // depth. A deep backlog drains at ~REPLY_APPLY_BUDGET_MS per task and converges over a
-    // few frames instead of draining in one long task — the 40 ms frames this machinery
-    // exists to prevent.
-    if (parkedReply && !laneClosed) {
-      // The open reply's remaining events come first; nothing later applies until it is done.
-      // One slice per frame boundary (or per fresh budget window between frames).
-      if (!frameBoundary && replyBudgetSpentMs >= REPLY_APPLY_BUDGET_MS) {
-        armReplyDrainTimer();
-        return;
-      }
-      resumeParkedReply();
-      appliedThisCall++;
-    }
-    while (appliedThisCall < limit && replyQueue.length && !laneClosed && !parkedReply) {
-      // With no backlog the arriving reply applies now (one reply per message task, as before);
-      // a backlog drains only inside the budget, at least one reply per frame.
-      const noBacklog = replyQueue.length === 1 && appliedThisCall === 0;
-      if (replyBudgetSpentMs >= REPLY_APPLY_BUDGET_MS && !noBacklog
-        && !(frameBoundary && appliedThisCall === 0)) break;
-      appliedThisCall++;
-      const msg = replyQueue.shift();
-      const started = nowMs();
-      shedStaleCosmetics(msg, started);
-      parkedReply = applyClockReply(msg, null, replySliceBudgetMs(null), replyMirrorBudgetMs(null));
-      replyBudgetSpentMs += Math.max(0.01, nowMs() - started);
-    }
-    if (frameBoundary && state && state.render) state.render.replyApplySpentMs = replyBudgetSpentMs;
-    if (replyQueue.length || parkedReply) armReplyDrainTimer(frameOwnsReplyApply() ? REPLY_FRAME_FALLBACK_MS : 16);
-  }
+  
   // Replies apply from the frame (frame engineer, 2026-11-22). The referee's most common long
   // frame was the frame callback followed, in the same frame, by a worker message task applying a
   // reply; and under load timers go unserved for seconds while frames and messages take every
@@ -2474,36 +2323,18 @@ export function createSimLaneRuntime({
   // and the timer is only the fallback for when frames stop.
   const REPLY_FRAME_OWNS_WITHIN_MS = 350;
   const REPLY_FRAME_FALLBACK_MS = 120;
-  const REPLY_FRAME_QUEUE_ESCAPE = 24;
   let animationFrameAtMs = -Infinity;
+  let replyFramePumpAtMs = -Infinity;
   let replyDeferredToFrame = 0;
-  let replyFallbackDrains = 0;
   function frameOwnsReplyApply() {
     if (laneClosed || !ready || !state || state.mode !== 'flight') return false;
     // Only a real animation-frame loop owns the queue (presentationRunner stamps each callback): a
     // headless run or a test that calls advance() by hand still applies a reply as it arrives.
     if (nowMs() - animationFrameAtMs > REPLY_FRAME_OWNS_WITHIN_MS) return false;
     // A queue this deep means the frames are not keeping up at all: let any task help.
-    if (replyQueue.length > REPLY_FRAME_QUEUE_ESCAPE) return false;
     return true;
   }
-  function armReplyDrainTimer(delayMs = 16) {
-    if (replyDrainTimer !== null || laneClosed) return;
-    // Not presenting (no rAF)? A timer turn is a frame boundary too.
-    replyDrainTimer = setTimeout(() => {
-      replyDrainTimer = null;
-      if (laneClosed) return;
-      if (frameOwnsReplyApply()) {
-        // Frames are still arriving: they do the applying. Stay armed only while work waits.
-        if (replyQueue.length || parkedReply) armReplyDrainTimer(REPLY_FRAME_FALLBACK_MS);
-        return;
-      }
-      if (replyQueue.length || parkedReply) replyFallbackDrains++;
-      // Frames stopped (hidden window, menus): this turn stands in for the frame drain.
-      drainSabRepliesNow(true);
-      drainClockReplies(true);
-    }, delayMs);
-  }
+  
   // Called at every frame boundary: stamps the frame pump and serves the lane's wall-clock
   // sampler from the frame, because its timer can starve for seconds in a busy fight.
   let freezeSampledAtMs = -Infinity;
@@ -2642,30 +2473,7 @@ export function createSimLaneRuntime({
     });
   }
 
-  function postWorkerClockAck() {
-    if (leanActive) {
-      // Lean: nothing on this path is acknowledged.
-      workerClockAckPending = null;
-      pendingAckEnd = 0;
-      return false;
-    }
-    if (laneClosed || !ready || workerClockMode !== 'worker-local'
-      || (!workerClockAckPending && pendingAckEnd <= 0)) return false;
-    const ack = workerClockAckPending;
-    const ackJournalEnd = Math.max(pendingAckEnd, ack?.journalEnd || 0);
-    workerClockAckPending = null;
-    pendingAckEnd = 0;
-    postLaneDirective({
-      kind: 'clockAck',
-      seq: nextToken(),
-      clockSequence: ack?.clockSequence ?? 0,
-      ackJournalEnd,
-      generation: workerClockGeneration,
-      lifecycleGeneration,
-    });
-    workerClockLastAckedSequence = Math.max(workerClockLastAckedSequence, ack?.clockSequence ?? 0);
-    return true;
-  }
+  
 
   // ---- envelope queue (descriptor → wire via the shared ring) --------------------
   const envelopeRing = createSimCommandRing();
@@ -2894,58 +2702,8 @@ export function createSimLaneRuntime({
     }
   }
 
-  function canDeferCompatibility() {
-    const restore = currentContinue();
-    return workerClockMode === 'worker-local' && workerClockRequested
-      && frameOwnsReplyApply() && state.timeScale > 0 && !state.ui?.screenStack?.length
-      && state.ui?.docked !== true && state.render?.loadSession?.veil?.holdsSim !== true
-      && state.render?.contextRecovery?.pending !== true && state.render?.contextRecovery?.simPaused !== true
-      && (!restore || restore.started === true) && pendingRpcs.size === 0
-      && workerClockLastAppliedCommandSequence >= compatibilityBarrierCommandSequence;
-  }
-
-  function isCoveredCompatibilityReply(msg, picture, now) {
-    if (msg.lifecycleGeneration !== lifecycleGeneration
-      || !Number.isSafeInteger(msg.stateTick) || msg.stateTick > picture.coverageTick
-      || now - msg.__laneArrivedAtMs > REPLY_FRAME_FALLBACK_MS
-      || msg.journalFullRebuild === true || msg.journalValid === false
-      || msg.initRebuild || msg.completedFullRebuildCount > 0
-      || msg.clockDiagnostics?.active === false || msg.clockDiagnostics?.backpressured === true
-      || msg.clockDiagnostics?.flightStep?.publicationError
-      || msg.clockDiagnostics?.continueAdmission?.status === 'held'
-      || msg.storageOps?.length || msg.rpcAcks?.length || msg.spawnAcks?.length
-      || msg.settingsAcks?.length || msg.commandAcks?.length || msg.foldsApplied > 0
-      || msg.spawnInfos?.length || msg.auxUpserts?.length || msg.auxRemovals?.length
-      || msg.warmStubs?.length || msg.entityVitals?.some(([, vital]) =>
-        vital && (Object.hasOwn(vital, 'ceresCradlePublic') || Object.hasOwn(vital, 'ceresWorkfleetPublic')))) return false;
-    const commandSequence = msg.clockDiagnostics?.appliedCommandSequence ?? msg.commandSequence ?? 0;
-    const currentWatermark = Math.max(workerClockLastAppliedCommandSequence,
-      poseFeed.active ? poseFeed.snapshot.appliedCommandSequence || 0 : 0);
-    if (commandSequence > currentWatermark) return false;
-
-    const effects = msg.timeEffectsSnapshot;
-    if (effects && (effects.generation !== appliedSimulationTimeEffects?.generation
-      || effects.revision !== appliedSimulationTimeEffects.revision)) return false;
-    if (msg.domainUpdates?.some((update) => {
-      const path = update?.segs?.join('.');
-      return !path || path === 'run' || REPLY_COMPATIBILITY_DOMAIN_BARRIER.test(path)
-        || (/^input(\.|$)/.test(path) && (update.inputGeneration ?? msg.lifecycleGeneration) !== lifecycleGeneration);
-    })) return false;
-    // Transform is the only journal row independently covered by a newer pose.
-    // Visual changes, unknown kinds, and occupant lifecycle rows are inline.
-    const pack = msg.pack;
-    if (pack?.count > 0) {
-      if (!poseFeed.active || poseFeed.snapshot.tick < msg.stateTick
-        || !pack.kinds || pack.kinds.length < pack.count) return false;
-      for (let i = 0; i < pack.count; i++) {
-        if (pack.kinds[i] !== 3) return false;
-      }
-    }
-    return !msg.events?.some((event) => !event || typeof event.t !== 'string'
-      || event.m !== 'flight' || REPLY_COMPATIBILITY_BARRIER.test(event.t)
-      || (Number.isSafeInteger(event.es) && event.es !== state.world?.enterSerial));
-  }
-
+  
+  
   function applyLaneInputPublishes(inputPublishes, inputPublishCount) {
     boundaryCaptureCount += inputPublishCount ?? inputPublishes?.length ?? 0;
     if (inputSnapshots && Array.isArray(inputPublishes)) {
@@ -3309,8 +3067,6 @@ export function createSimLaneRuntime({
     }
     leanActive = true;
     // No ACK ever leaves this lane now.
-    pendingAckEnd = 0;
-    workerClockAckPending = null;
     armLeanDrainTimer(16);
   }
 
@@ -3840,10 +3596,8 @@ export function createSimLaneRuntime({
   let workerClockCommandSequence = 0;
   let workerClockCommandInFlight = false;
   let workerClockCommandInFlightSequence = 0;
-  let workerClockAckPending = null;
-  let workerClockAppliedAck = null;
-  let workerClockLastReceivedSequence = 0;
-  let workerClockLastAckedSequence = 0;
+  let pendingAckEnd = 0;
+  journal.onAck((end) => { if (!leanActive) pendingAckEnd = Math.max(pendingAckEnd, end); });
   let workerClockLastAppliedCommandSequence = 0;
   let compatibilityBarrierCommandSequence = 0;
   let workerClockLastCommandScale = null;
@@ -4226,7 +3980,6 @@ export function createSimLaneRuntime({
     const advancingFlight = workerClockRequested && state.mode === 'flight' && state.timeScale > 0;
     const releasingFlight = blurReleasePending && state.mode === 'flight';
     if (workerClockCommandInFlight && !advancingFlight && !releasingFlight) {
-      if (workerClockAckPending) postWorkerClockAck();
       return;
     }
     const commands = envelopeRing.drain();
@@ -4250,18 +4003,9 @@ export function createSimLaneRuntime({
     const cameraFrame = frameSamplePending ? sampleCameraFrame() : null;
     if (samplePresentation) frameSamplePending = false;
     const hasCameraChange = cameraFrameChanged(cameraFrame);
-    const hasJournalAck = !leanActive && pendingAckEnd > 0;
-    const hasClockAck = !leanActive && !!workerClockAckPending;
     const restore = currentContinue();
     const continueAdmissionReady = nowMs() >= (restore?.nextAcknowledgementAt ?? 0) ? readyContinuePicture() : undefined;
-    if (commands.length === 0 && pendingSteps <= 0 && !hasJournalAck && !hasClockAck && !hasCameraChange && !continueAdmissionReady) return;
-
-    // A pure presentation acknowledgement carries both watermarks without
-    // creating a command whose completion needs another reply.
-    if (commands.length === 0 && pendingSteps <= 0 && !hasCameraChange && !continueAdmissionReady) {
-      postWorkerClockAck();
-      return;
-    }
+    if (commands.length === 0 && pendingSteps <= 0 && !hasCameraChange && !continueAdmissionReady) return;
 
     // Same displayed-camera transport as the main-clock flush: only real
     // command batches carry it — a bare clock ack never forces one into being.
@@ -4269,17 +4013,6 @@ export function createSimLaneRuntime({
     // commandAck row per post): the per-frame presentation flush picks the
     // changed camera up within a frame anyway.
     if (hasCameraChange) appendCameraFrame(commands, cameraFrame || sampleCameraFrame());
-    // Lean sends no ACKs: both watermarks stay zero on its commands.
-    const withholding = leanActive;
-    const ack = withholding ? null : workerClockAckPending;
-    // A worker reply can have advanced its retained journal beyond the last
-    // presentation ACK by the time a queued command is ready. Keep the larger
-    // cumulative watermark so the worker does not mistake the combined
-    // command for a gap and request a full rebuild on every coalesced reply.
-    const ackJournalEnd = withholding ? 0 : Math.max(
-      pendingAckEnd,
-      Number.isSafeInteger(ack?.journalEnd) ? ack.journalEnd : 0,
-    );
     const commandSequence = ++workerClockCommandSequence;
     if (commands.some(command => ['mode', 'settings', 'nav', 'rpc', 'spawn', 'remove', 'promote', 'ui'].includes(command.t)
       || (command.t === 'bus' && REPLY_COMPATIBILITY_BARRIER.test(command.p?.emit)))) {
@@ -4291,8 +4024,6 @@ export function createSimLaneRuntime({
       commandSequence,
       commands,
       steps: Math.max(0, pendingSteps),
-      ackJournalEnd,
-      ackClockSequence: ack ? ack.clockSequence : 0,
       generation: lifecycleGeneration,
       lifecycleGeneration,
       admissionGeneration: drawAdmissionGeneration(),
@@ -4303,10 +4034,6 @@ export function createSimLaneRuntime({
     if (continueAdmissionReady) {
       restore.nextAcknowledgementAt = nowMs() + 250;
       restore.acknowledgements = (restore.acknowledgements ?? 0) + 1;
-    }
-    if (!withholding) {
-      pendingAckEnd = 0;
-      workerClockAckPending = null;
     }
     postedSteps += Math.max(0, pendingSteps);
     pendingSteps = 0;
@@ -4334,7 +4061,6 @@ export function createSimLaneRuntime({
       watchFlight(commandFlight);
     }
     postLaneDirective(msg);
-    workerClockLastAckedSequence = Math.max(workerClockLastAckedSequence, msg.ackClockSequence);
   }
 
   // Latest-wins pointer state (step 4). One row per pointer event type survives to the batch.
@@ -4708,7 +4434,6 @@ export function createSimLaneRuntime({
     advance(frameDt, timeScale = state.timeScale, perCallStepCap = MAX_CATCHUP_STEPS) {
       assertLaneOpen();
       advanceResult.compatibilityReplyDeferred = false;
-      deferredCompatibility = null;
       const requestedStepCap = Number.isFinite(perCallStepCap)
         ? Math.floor(perCallStepCap)
         : MAX_CATCHUP_STEPS;
@@ -4740,7 +4465,6 @@ export function createSimLaneRuntime({
       state.accumulator = advanceResult.accumulator;
       serviceFrameBoundary();
       drainLeanTransport(true);
-      drainClockReplies(true);
       sampleLaneUiFold();
       flushDirectives({ projectCursor: workerClockMode === 'worker-local', frame: true });
       readPoseFeed();
@@ -4752,7 +4476,6 @@ export function createSimLaneRuntime({
       if (workerClockMode !== 'worker-local' || laneClosed || !ready) return;
       const episode = openFreeze;
       const sampleId = episode && !episode.sampleRequested ? episode.motionSampleId : null;
-      const appliedAck = episode ? workerClockAppliedAck : null;
       const beat = {
         kind: 'laneHeartbeat',
         sentAtMs: heartbeatStampClock
@@ -4761,14 +4484,6 @@ export function createSimLaneRuntime({
         clockKind: heartbeatStampClock ? 'performance' : heartbeatClockKind(),
       };
       if (sampleId != null) beat.motionSampleId = sampleId;
-      if (appliedAck) {
-        // Retry the applied watermark on foreground beats during a stall. A
-        // beat can arrive before reply capacity is free, so one attempt can
-        // leave the worker waiting for the full rebuild watchdog.
-        beat.clockSequence = appliedAck.clockSequence;
-        beat.ackJournalEnd = appliedAck.journalEnd;
-        beat.lifecycleGeneration = lifecycleGeneration;
-      }
       try {
         channel.post(beat);
         if (sampleId != null) episode.sampleRequested = true;
@@ -4783,7 +4498,6 @@ export function createSimLaneRuntime({
     prepareWithoutAdvance({ deferPoseProjection = false, deferCoveredReplyPlayback = false } = {}) {
       assertLaneOpen();
       advanceResult.compatibilityReplyDeferred = false;
-      deferredCompatibility = null;
       advanceResult.steps = 0;
       advanceResult.shedBacklog = false;
       advanceResult.shedSteps = 0;
@@ -4800,51 +4514,16 @@ export function createSimLaneRuntime({
       serviceFrameBoundary();
       const applyInline = () => {
         drainLeanTransport(true);
-        drainClockReplies(true);
-        // Send any modal fold or ACK produced by reply playback.
         sampleLaneUiFold();
         if (controlsFirst) flushDirectives();
         else flushDirectives({ projectCursor: workerClockMode === 'worker-local', frame: true });
       };
-      if (deferCoveredReplyPlayback && canDeferCompatibility() && !parkedReply
-        && replyQueue.length > 0 && replyQueue.length <= REPLY_QUEUE_BOUND) {
-        // Sample the independent pose/receipt lane once. Make the playback
-        // decision before projecting the façade onto that picture.
-        readPoseFeed(deferPoseProjection, (fresh) => {
-          const picture = combatDrawObservation;
-          const now = nowMs();
-          if (!fresh || worldHoldPlateVisible() || !currentDrawAdmission()
-            || !replyQueue.every(msg => isCoveredCompatibilityReply(msg, picture, now))) {
-            applyInline();
-            return;
-          }
-          deferredCompatibility = {
-            generation: lifecycleGeneration, admission: drawAdmissionGeneration(), epoch: picture.epoch,
-            first: replyQueue[0], count: replyQueue.length,
-          };
-          compatibilityRepliesDeferred += replyQueue.length;
-          advanceResult.compatibilityReplyDeferred = true;
-        });
-      } else {
-        applyInline();
-        readPoseFeed(deferPoseProjection);
-      }
+      applyInline();
+      readPoseFeed(deferPoseProjection);
       return advanceResult;
     },
     finishDeferredCompatibilityFrame() {
-      const deferred = deferredCompatibility;
-      deferredCompatibility = null;
-      if (!deferred || !canDeferCompatibility() || worldHoldPlateVisible()
-        || deferred.generation !== lifecycleGeneration || deferred.admission !== drawAdmissionGeneration()
-        || deferred.epoch !== combatDrawObservation?.epoch || deferred.first !== replyQueue[0] || parkedReply) return;
-      try {
-        drainClockReplies(true, deferred.count);
-        sampleLaneUiFold();
-        flushDirectives();
-      } catch (error) {
-        failLane(`sim worker deferred reply apply failed: ${(error && error.message) || error}`,
-          error && error.stack ? String(error.stack) : null);
-      }
+      // The compatibility defer machinery went with the reply queue: nothing ever defers.
     },
     readPictureForPresentation() {
       if (laneClosed || !ready || !currentDrawAdmission()) return null;
@@ -4981,7 +4660,6 @@ export function createSimLaneRuntime({
             if (input.pointerScreen) input.pointerScreen.active = false;
           }
         }
-        workerClockAppliedAck = null;
         revokeCeresCradleReceipts(readModel, state);
         clearLanePendingTarget(state);
         ceresActuationTick = -1;
@@ -5067,8 +4745,6 @@ export function createSimLaneRuntime({
         workerClockGeneration,
         workerClockCommandInFlight,
         workerClockCommandSequence,
-        workerClockLastReceivedSequence,
-        workerClockLastAckedSequence,
         workerClockLastAppliedCommandSequence,
         workerClockLastCommandScale,
         workerClockLastDiagnostics,
@@ -5143,7 +4819,6 @@ export function createSimLaneRuntime({
           workerReplySequence: poseFeed.snapshot ? poseFeed.snapshot.replySequence : null,
           workerUnacked: poseFeed.snapshot ? poseFeed.snapshot.unacked : null,
           workerRetained: poseFeed.snapshot ? poseFeed.snapshot.retained : null,
-          mainReceivedSequence: workerClockLastReceivedSequence,
           writeErrors: poseFeed.snapshot ? poseFeed.snapshot.writeErrors || 0 : 0,
           reader: poseReader.getStats(),
         },
@@ -5154,10 +4829,6 @@ export function createSimLaneRuntime({
             return [...pads].filter(Boolean).map((g) => g.id);
           } catch (_) { return null; }
         })(),
-        replyQueue: { pending: replyQueue.length, max: replyQueueMax, cosmeticShed: replyCosmeticShed },
-        replyOnFrame: { deferredToFrame: replyDeferredToFrame, deferredForPicture: compatibilityRepliesDeferred,
-          fallbackDrains: replyFallbackDrains },
-        replySlices: { parked: replySlicesParked, resumed: replySlicesResumed, open: parkedReply != null, maxOpenMs: replySliceMaxParkedMs },
         lean: {
           requested: leanRequested,
           active: leanActive,
@@ -5338,15 +5009,6 @@ export function createSimLaneRuntime({
       clearTimeout(freezeSampler);
       freezeSampler = null;
     }
-    if (replyDrainTimer !== null) {
-      clearTimeout(replyDrainTimer);
-      replyDrainTimer = null;
-    }
-    // Both live reply paths land storage before their first possible park.
-    // Discard that reply's remaining world work and take only the untouched
-    // storage from the later queues, in arrival order.
-    parkedReply = null;
-    for (const msg of replyQueue.splice(0)) applyClosingStorage(msg);
     // Lean: save writes of durable messages the ring drain has not reached yet, in order.
     if (leanDrainTimer !== null) {
       clearTimeout(leanDrainTimer);
