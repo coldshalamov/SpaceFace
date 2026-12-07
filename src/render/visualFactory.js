@@ -4847,6 +4847,41 @@ export function buildAsteroidLeafWarmGroup() {
 }
 
 /**
+ * Plain-mesh twins of every pooled asteroid (geometry, material) pair: the five common-rock
+ * variant leaves plus asteroidPoolWarmResources (non-common bodies, optic skins, detail
+ * children). The pool draws these materials instanced, but a rock promoted next to the player
+ * draws its own leaf directly until its instance is submitted, and the entity admission compiles
+ * that leaf. The rock-family warm links the plain variant at the title, before the flight
+ * environment exists, so the env-lit plain variant was first compiled ~2.5 s after lift.
+ * Admitting this detached group during loading links it behind the shell instead. Every
+ * resource is a shared factory cache entry: the group borrows them and owns nothing.
+ */
+export function buildAsteroidPlainTwinWarmGroup() {
+  const root = new THREE.Group();
+  root.name = 'SF_AsteroidPlainTwinEnvWarm';
+  root.visible = false;
+  const seen = new Set();
+  const add = (geometry, material, castShadow, receiveShadow) => {
+    if (!geometry || !material || Array.isArray(material) || material.transparent) return;
+    const key = `${geometry.uuid}|${material.uuid}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = castShadow !== false;
+    mesh.receiveShadow = receiveShadow !== false;
+    mesh.frustumCulled = false;
+    mesh.userData.precompileBorrowedResources = true;
+    root.add(mesh);
+  };
+  for (let variant = 0; variant < 5; variant++) {
+    const res = asteroidLeafResources('ast_common_rock', variant);
+    add(res.geometry, res.material, true, true);
+  }
+  for (const res of asteroidPoolWarmResources()) add(res.geometry, res.material, res.castShadow, res.receiveShadow);
+  return root;
+}
+
+/**
  * PQ-210.00 — the fight mints entities that are not roster hulls: the jackal doctrine drops mines,
  * deploy weapons can field vector mines, and kills drop loot pickups. One exemplar per material
  * set covers the class — the commodity gem is a single feature-identical program family across

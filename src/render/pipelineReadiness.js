@@ -8,6 +8,7 @@ import { cookLiveSceneGpu } from './liveSceneCook.js';
 import { settleOpeningCompositionTail } from './precompile.js';
 import { yieldToBrowser } from './startupGpuResidency.js';
 import { isMobileRenderContext } from './renderCapabilityProfile.js';
+import { buildAsteroidPlainTwinWarmGroup } from './visualFactory.js';
 
 function gpuContextIsLost(state) {
   const render = state && state.render;
@@ -228,6 +229,28 @@ export function holdOpeningPresentationUntilPaint(state, timeEffects) {
   openingPresentationHolds.set(state, { release, cancel });
   timeEffects.set('runtime:first-picture', { scale: 0 });
   return cancel;
+}
+
+const asteroidPlainTwinGenerations = new WeakMap();
+
+/** Queue the asteroid plain-twin group once per admission run, on the opening-required lane. */
+export function admitAsteroidPlainTwins(state, render, generation, isActive = () => true, build = null) {
+  if (!render || typeof render.compileObjectPipelines !== 'function' || state?.mode !== 'loading') return null;
+  if (asteroidPlainTwinGenerations.get(render) === generation) return null;
+  asteroidPlainTwinGenerations.set(render, generation);
+  let root = null;
+  try {
+    root = typeof build === 'function' ? build() : buildAsteroidPlainTwinWarmGroup();
+    if (!root || root.children.length === 0) return null;
+    return observePipelineAdmission(Promise.resolve(render.compileObjectPipelines(root, {
+      explicit: true,
+      openingRequired: true,
+      debugBy: 'asteroid-plain-twin-env',
+      isActive,
+    })));
+  } catch (_) {
+    return null;
+  }
 }
 
 /** Both launch routes join one exact-picture preparation owned by this renderer/run/context. */
@@ -482,6 +505,10 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       // latching the picture ready: looped so work issued mid-drain is captured too,
       // and bounded so a stuck remainder degrades to its old first-draw cost instead
       // of wedging the opening.
+      // Rocks promoted beside the player draw their own leaf before the pool takes them over.
+      // Their plain env-lit programs are otherwise first linked a few seconds into flight;
+      // admit the twins now so the drain below links them behind the shell.
+      admitAsteroidPlainTwins(state, render, generation, isActive);
       if (typeof render.drainPendingPipelineAdmissions === 'function') {
         const warmDrainStarted = ledgerNow();
         const warmDrainDeadline = warmDrainStarted + 4000;
