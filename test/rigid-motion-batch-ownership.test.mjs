@@ -26,6 +26,7 @@ import {
 } from '../src/render/rigidOpaqueBatchPolicy.js';
 import { readGlbJson, sceneFromGlbJson } from '../scripts/lib/renderPackageRuntimeTable.mjs';
 
+const assetIndex = JSON.parse(readFileSync('src/render/assetIndex.json', 'utf8'));
 const PACKAGE_FILE = 'assets/ships/release/render-packages/ashline-dart/render-package.json';
 const SHIP_FILE = 'assets/ships/release/parts/wholeships/ashline_dart.glb';
 const BANK_FILE = 'assets/ships/motions/ashline-dart.motion.json';
@@ -52,9 +53,12 @@ test('Ashline cohort qualification uses the current package identity, unchanged 
   assert.equal(ref.rigId, 'hull');
   assert.equal(JSON.parse(bankText).sourceGlbSha256, '480837e7a054dbee7ecf49b9ffc7fab7270ead958e17531b8c1b5022f98fb489');
   const sourceBytes = readFileSync(SHIP_FILE);
-  assert.equal(sourceBytes.byteLength, 891524);
-  assert.equal(createHash('sha256').update(sourceBytes).digest('hex'), '7cd7680caac82056c10644e433e40057e5f94ff2b2ac9290c7c6f03805a557c8');
-  assert.equal(packageManifest.provenance.sourceGlb.sha256, '7cd7680caac82056c10644e433e40057e5f94ff2b2ac9290c7c6f03805a557c8');
+  const sourceSha = createHash('sha256').update(sourceBytes).digest('hex');
+  const indexRow = assetIndex.assets['ashline-dart'];
+  assert.equal(indexRow.sourceUrl, SHIP_FILE, 'the build-time asset index row points at the source GLB');
+  assert.equal(sourceBytes.byteLength, packageManifest.provenance.sourceGlb.bytes, 'source GLB bytes match the package manifest provenance');
+  assert.equal(sourceSha, packageManifest.provenance.sourceGlb.sha256, 'source GLB hash matches the package manifest provenance');
+  assert.equal(sourceSha, indexRow.sourceSha256, 'source GLB hash matches the build-time asset index row');
 });
 
 async function verifiedBank(bytes = bankBytes) {
