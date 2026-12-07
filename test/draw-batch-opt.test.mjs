@@ -6,7 +6,6 @@ import { createOpaqueStateSort, createTransparentStateSort } from '../src/render
 import {
   createOpeningStandInWarmSubject,
   installVisualOverrides,
-  syncStandInMergeSwitch,
 } from '../src/render/visualOverrides.js';
 import {
   poolStandInLeaves,
@@ -100,7 +99,6 @@ test('stand-in merge recomputes normals when CPU normals were detached (merged s
   }
 
   // The standInMerge/drawBatchOpt switches were removed: there is no leaf-by-leaf alternate set.
-  assert.equal(syncStandInMergeSwitch(standIn), true);
   assert.equal(standIn.userData.standInSets, undefined, 'no direct-leaf alternate is ever built');
 });
 

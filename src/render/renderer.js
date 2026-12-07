@@ -186,7 +186,7 @@ import {
   resolveIblSource,
 } from './foundryEnvironment.js';
 import { asteroidLeafResources, asteroidPoolCensusKeys, asteroidPoolWarmResources, asteroidVisualExemplarSpecs, buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory, fractureFragmentFilesForDef, hulkEmberSpent, hulkExemplarSpecsForShips, instantiatePackagedPrimitives, optimizeStaticBatchesForRoot, setEnvMapForShips, setFactoryEventBus, setFactoryPresentationNow, settleColdHulk, staticMergeGeometryCacheStats, updateHulkEmber, upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile, wreckVisualExemplarSpecs } from './visualFactory.js';
-import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, packagedPropSpec, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, setStandInUploadRenderer, syncStandInMergeSwitch, upgradeAdmissionStandIn } from './visualOverrides.js';
+import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, packagedPropSpec, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, setStandInUploadRenderer, upgradeAdmissionStandIn } from './visualOverrides.js';
 import {
   beginScenePipelineReadinessBatch,
   createBloom,
@@ -5503,12 +5503,11 @@ export function syncResolvingMarker(mesh, state) {
     else releaseAdmissionStandInFallback(mesh);
   }
   const marker = mesh.userData.resolvingMarker;
-  const standInMergedOn = syncStandInMergeSwitch(marker);
   const standInScene = state && state.render && state.render.scene;
   const syncStandInPool = () => {
     if (!standInScene || !standInScene.isScene) return;
     if (marker.visible === true) {
-      if (standInMergedOn && marker.userData && marker.userData.standInPooled !== true) {
+      if (marker.userData && marker.userData.standInPooled !== true) {
         try { poolStandInLeaves(standInScene, mesh, marker); } catch (_) { /* fall back to direct stand-in */ }
       }
     } else if (marker.userData && marker.userData.standInPooled === true) {

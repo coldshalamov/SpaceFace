@@ -482,14 +482,6 @@ function standInMergedParts(record, primitives) {
   return parts;
 }
 
-/**
- * Ship stand-ins always draw their merged set; there is no leaf-by-leaf alternate any more.
- * Kept only because renderer.js still reads its answer; it always returns true.
- */
-export function syncStandInMergeSwitch() {
-  return true;
-}
-
 function lodStandInFor(entity, record, target = null) {
   const primitives = standInPrimitivesFor(record);
   const boundsSize = record && record.bounds && record.bounds.size;
