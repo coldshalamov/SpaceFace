@@ -9,8 +9,10 @@ import { HELIOS_CLAIM_OPENING, stepHeliosClaimOpening } from '../src/systems/hel
 import { expireRichSeamOpportunities, richSeamOpportunityReadout, fieldDepletion } from '../src/systems/fieldDepletion.js';
 import { economy } from '../src/systems/economy.js';
 import { world } from '../src/systems/world.js';
+import { onboarding, BEATS } from '../src/systems/onboarding.js';
 import { contactHailAvailability, createContactHailOffer, createContactHailResponse } from '../src/data/contactHail.js';
 import { firstIronContactIdentity, firstIronWorkingPosition } from '../src/data/heliosFirstIronContact.js';
+import { hailFallbackAvailability } from '../src/ui/hailTarget.js';
 import { insertDressingRow } from '../src/world/dressingTable.js';
 import { stampSolidDressing } from '../src/world/solidDressing.js';
 import { modelTruthPlanarRadius } from '../src/data/modelTruth.js';
@@ -66,14 +68,45 @@ test('advice rejects wrong ticket, fit, worker, player lifetime and stale contex
     f => f.worker.occupantGeneration++, f => f.player.occupantGeneration++,
     f => f.state.npcJobs.byId[f.worker.data.jobId].control = {}, f => f.state.world.enterSerial = 1,
     f => f.state.world.currentSectorId = 'sector_ceres_belt', f => f.state.ui.docked = true,
-    f => f.state.save = { restoring: true }, f => f.state.onboarding.active = true,
+    f => f.state.save = { restoring: true },
     f => f.state.player.targetId = null, f => f.state.simTime += 8,
     f => f.state.npcJobs.byId[f.worker.data.jobId].job.phase = 'flee'];
   for (const change of changes) {
-    const f = fixture(); try { const o = offer(f); if (change === changes[11]) f.state.onboarding.finished = false;
+    const f = fixture(); try { const o = offer(f);
       change(f); assert.equal(reply(f, o), null, String(change));
     } finally { f.close(); }
   }
+});
+
+// The first job's ticket tells a new pilot to hail the cutter and pick Mark first iron while the
+// tutorial rail is still live (the job is taken at the first dock; the rail ends at its last beat).
+// The hail must answer the ticket then, not only after the rail finishes.
+test('the ticket hail marks first iron while the tutorial rail is still live', () => {
+  const f = fixture();
+  try {
+    f.state.onboarding = { active: true, finished: false, currentBeat: 2 };
+    const o = offer(f);
+    assert.deepEqual(o.actions.map(a => a.id), ['status', 'identify', 'route'], 'the cutter offers Mark first iron during the rail');
+    assert.equal(o.actions[2].label, 'MARK FIRST IRON');
+    assert.ok(reply(f, o)?.firstIronCourse, 'and picking it marks the face');
+  } finally { f.close(); }
+});
+
+// With nobody selected, HAIL (Alt or the HUD chip) talks to the contact carrying the ticket: on the
+// claim the fence salvor and freight pocket sit nearer the pilot than the seam cutter.
+test('with nothing selected the hail goes to the ticket cutter, not a nearer ship that only says hello', () => {
+  const f = fixture();
+  try {
+    const near = f.sim.spawn({ type: 'ship', team: 2, pos: { x: 40, z: 0 }, radius: 10, mass: 30,
+      hull: 100, hullMax: 100, data: { ai: { passive: true }, trafficRole: 'hauler', callsign: 'FENCE SALVOR' } });
+    f.state.player.targetId = near.id;
+    const nearOffer = createContactHailOffer(f.state, contactHailAvailability(f.state), 'near', f.state.simTime + 8);
+    assert.ok(nearOffer?.actions?.length, 'the nearer ship answers a hail too');
+    assert.ok(!nearOffer.firstIronHail, 'but it carries no ticket');
+    f.state.player.targetId = null;
+    const fallback = hailFallbackAvailability(f.state);
+    assert.equal(fallback?.targetId, f.worker.id, 'the hail picks the cutter the ticket names');
+  } finally { f.close(); }
 });
 
 test('current mineable iron, not ice, spent faces, foreign rocks or the cutter’s own cut', () => {
@@ -188,6 +221,40 @@ test('mounted pointer and keyboard hail plot exactly once through the ordinary w
       f.bus.emit('contactHail:response', responses[0]); assert.equal(courses.length, 1);
     } finally { mounted?.close(); f.close(); }
   }
+});
+
+// The ticket is in hand while the tutorial rail still teaches (the job is taken at the first dock).
+// Marking first iron then is a pilot-chosen course: the rail yields the arrow to it, a later beat
+// does not stamp over it, and the rail's own marker returns once the course is cleared.
+test('a first-iron course marked mid-rail keeps the arrow until it clears, then the rail marker returns', async () => {
+  const f = fixture(); let mounted; try {
+    const beat = BEATS.findIndex(b => b.key === 'thrust');
+    f.state.onboarding = { active: true, finished: false, currentBeat: beat, beatDoneAt: {}, firedFollowups: {} };
+    mounted = await mountHails(f); const { ui } = mounted;
+    const courses = [];
+    f.bus.on('ui:setCourse', c => { courses.push(c); world._onSetCourse.call({ state: f.state, bus: f.bus }, c); });
+    f.bus.emit('contactHail:availability', contactHailAvailability(f.state)); ui.request();
+    const panel = ui.el.querySelector('[data-k="panel"]'), actions = panel.querySelector('[data-k="actions"]');
+    assert.deepEqual(actions.children.map(e => e.dataset.choice), ['status', 'identify', 'route']);
+    for (const fn of panel.listeners.click) fn({ target: actions.children[2] });
+    assert.equal(courses.length, 1, 'Mark first iron plots one course during the rail');
+    const marked = structuredClone(f.state.nav.waypoint);
+    assert.notEqual(marked?.onboarding, true);
+    const tutorial = Object.assign(Object.create(onboarding), { state: f.state, bus: f.bus });
+    for (const key of ['thrust', 'brake', 'marker']) {
+      f.state.onboarding.currentBeat = BEATS.findIndex(b => b.key === key);
+      tutorial._setObjectiveWaypoint(true);
+      assert.deepEqual(f.state.nav.waypoint, marked, `the ${key} beat does not stamp over the marked face`);
+    }
+    // This fixture has no station body; give the dock beat its berth so the marker has a place.
+    tutorial._findHelios = () => ({ pos: { x: 0, z: 600 }, label: 'Helios Station' });
+    f.state.onboarding.currentBeat = BEATS.findIndex(b => b.key === 'dock');
+    tutorial._setObjectiveWaypoint(true);
+    assert.deepEqual(f.state.nav.waypoint, marked, 'the dock beat yields too');
+    f.state.nav.waypoint = null;
+    tutorial._setObjectiveWaypoint(true);
+    assert.equal(f.state.nav.waypoint?.onboarding, true, 'with the course cleared the rail marker returns');
+  } finally { mounted?.close(); f.close(); }
 });
 
 test('new course, Close, target replacement, expired offer and load prevent late guidance from stealing navigation', async () => {

@@ -26,6 +26,10 @@ function nearestAnsweringHailAvailability(state) {
   let bestId = null;
   let bestAvailability = null;
   let bestDistance = Infinity;
+  // A contact whose answer carries the player's ticket (the first job's seam cutter offering Mark
+  // first iron) wins over a nearer hull that only says hello: on the claim the fence salvor and
+  // the freight pocket sit closer to the pilot than the cutter the ticket names.
+  let bestTicket = false;
   const candidates = indexedShipLikeScan(state);
   const now = Number(state.simTime) || 0;
   for (const candidate of candidates) {
@@ -39,10 +43,12 @@ function nearestAnsweringHailAvailability(state) {
     if (!availability.enabled) continue;
     const offer = createContactHailOffer(probeState, availability, '__probe__', now + CONTACT_HAIL_REQUEST_TTL_S);
     if (!offer || !Array.isArray(offer.actions) || offer.actions.length === 0) continue;
-    if (distance < bestDistance) {
+    const ticket = !!offer.firstIronHail;
+    if ((ticket && !bestTicket) || (ticket === bestTicket && distance < bestDistance)) {
       bestDistance = distance;
       bestId = candidate.id;
       bestAvailability = availability;
+      bestTicket = ticket;
     }
   }
   if (bestId == null || !bestAvailability) return null;

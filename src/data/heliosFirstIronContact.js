@@ -55,7 +55,6 @@ function ironBuyer(state) {
 export function firstIronContactIdentity(state, worker) {
   const identity = workingCutterIdentity(state, worker), ship = activeOwnedShip(state);
   if (!identity || !Number.isSafeInteger(identity.playerGeneration) || identity.playerGeneration < 1
-    || state.onboarding?.active && !state.onboarding.finished
     || ship?.defId !== 'ship_kestrel' || !shipCarriesModule(ship, 'mod_drill_amp')
     || !shipCarriesModule(ship, 'mod_mining_laser_s')) return null;
   const missions = (state.missions?.active || []).filter(m => m.status === 'active'
