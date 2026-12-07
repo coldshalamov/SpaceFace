@@ -53,7 +53,7 @@ const SECTOR_FAMILY_PROFILES = Object.freeze({
       // estuary is distant atmosphere around them, held below the lit machinery — dimmed and
       // desaturated (owner 2026-10-27: the amber clouds carried more weight than gameplay, so
       // the accent drops further; the planet itself is receded in spaceBackground's planet style).
-      paintedSky: { plate: 'helios-amber-estuary', strength: 0.16, parallax: 0.003, saturation: 1.0 },
+      paintedSky: { plate: 'helios-amber-estuary', strength: 0.30, parallax: 0.003, saturation: 1.0 },
       // §22.5 C6 — the sector's baked sky backdrop (vm-drop/sector-skies). It substitutes the
       // procedural composite base under everything: the paintedSky accent plate, the star
       // associations and the bodies still draw over it. `sky` is the deep-field mood named by
@@ -94,7 +94,7 @@ const SECTOR_FAMILY_PROFILES = Object.freeze({
           // Independent review asked in every round for the planet to read larger and anchor the
           // composition. It also asked for the planet to cross BEHIND the flight path — that part is
           // deliberately NOT done: test/sector-visual-profiles.test.mjs pins screenNdc[0] >= 0.5.
-          kind: 'planet', type: 'gas', ring: true, frac: 0.08,
+          kind: 'planet', type: 'gas', ring: true, frac: 0.28,
           offset: [0.18, 0.16],
           screenNdc: [0.68, 0.42],
           // One sun: renderer._aimKeyLightAtSignatureHero places the key on this hero's authored
