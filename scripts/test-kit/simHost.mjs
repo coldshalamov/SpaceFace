@@ -1,0 +1,115 @@
+// Shared production simulation host for regression tools. The host owns boot, explicit-step
+// directives, save reload, hashing and teardown; callers drive input through the live input system.
+import { createSimHost } from '../lib/simWorkerHost.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../lib/simCommandChannel.mjs';
+import { snapshotSimState } from '../../src/core/simSnapshot.js';
+import { installRealmFs } from '../lib/simRealm.mjs';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+installRealmFs({ readFileSync, resolve, root: resolve(dirname(fileURLToPath(import.meta.url)), '..', '..') });
+
+export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, scenarioContract = null, systemProfile = null, initExtra = {} } = {}) {
+  const lane = createSimHost();
+  const ready = await lane.init({ profile: 'production', seed, scenarioContract, systemProfile, ...initExtra });
+  const ring = createSimCommandRing();
+  let ackEnd = ready && ready.initRebuild ? ready.initRebuild.end : 0;
+  let directiveTick = 0;
+  let currentBoot = boot;
+
+  const h = {
+    lane,
+    host: lane.host,
+    state: lane.host.state,
+    bus: lane.host.bus,
+    registry: lane.host.registry,
+    runtime: lane.host.runtime,
+    input: lane.host.registry && lane.host.registry.get ? lane.host.registry.get('input') : null,
+    onDirective: null,
+  };
+
+  h.send = async (n, ...commands) => {
+    for (const command of commands) pushLaneCommand(ring, command);
+    const directive = { tick: ++directiveTick, steps: n, ackEnd, commands: ring.drain() };
+    if (h.onDirective) h.onDirective(directive, commands, h.state.timeScale);
+    const reply = await lane.tick(directive);
+    ackEnd = (reply && reply.journal && reply.journal.end) ?? (reply && reply.rebuild && reply.rebuild.end) ?? ackEnd;
+    return reply;
+  };
+  h.step = (n) => h.send(n);
+
+  const bootOnce = async (spec) => {
+    const opts = spec.kind === 'swarm' ? spec.opts : { seed };
+    const commands = [...(spec.beforeCommands || []),
+      { kind: 'mode', mode: 'loading' },
+      { kind: 'rpc', id: `simhost-boot-${++directiveTick}`, op: 'newGameBoot', args: { opts } }];
+    const rpcId = commands.at(-1).id;
+    const reply = await h.send(0, ...commands);
+    const ack = reply && reply.rpcAcks && reply.rpcAcks.find((row) => row.id === rpcId);
+    if (!ack || !ack.result || ack.result.ok !== true) throw new Error('sim host boot refused: ' + JSON.stringify(ack).slice(0, 300));
+    if (spec.kind === 'scenario47a') await h.fixture47a();
+    return ack.result;
+  };
+
+  h.enterFlight = async ({ steps = 0 } = {}) => {
+    const reply = await h.send(steps, { kind: 'mode', mode: 'flight' });
+    if (h.state.physicsRuntime?.diagnostics?.sg02Ready !== true) throw new Error('sim host entered flight before SG-02 was ready');
+    return reply;
+  };
+
+  h.reboot = async (nextBoot = currentBoot) => {
+    currentBoot = nextBoot;
+    return bootOnce(currentBoot);
+  };
+
+  h.reload = async () => {
+    const [{ preparePhysicsBackend }] = await Promise.all([import('../lib/simScenarioDriver.mjs')]);
+    const saveSys = h.registry.get('save');
+    const envelope = saveSys.serialize('simhost-reload');
+    const ok = saveSys.loadEnvelope(envelope, 'simhost-reload');
+    await preparePhysicsBackend(h.registry, h.state, 'rapier-dynamic', {
+      reset: true,
+      sg02Snapshot: envelope.data && envelope.data.physics,
+    });
+    return { ok, tick: h.state.tick, envelope };
+  };
+
+  h.hash = async () => {
+    const { hashSnapshot } = await import('../lib/simScenarioDriver.mjs');
+    return hashSnapshot(snapshotSimState(h.state));
+  };
+
+  h.fixture47a = async () => {
+    const { placeEntity } = await import('../lib/simScenarioDriver.mjs');
+    const world = h.registry.get('world');
+    if (world && typeof world.relocatePlayerInSector === 'function') {
+      const moved = world.relocatePlayerInSector({ x: 0, z: 0, heading: 0 }, { reason: 'fixture47a' });
+      if (moved === false) throw new Error('fixture47a player relocation refused');
+    } else {
+      const player = h.state.entities.get(h.state.playerId);
+      placeEntity(player, 0, 0, 0);
+      player.flags = { ...(player.flags || {}), noInterp: true };
+      player.physicsSleeping = false;
+    }
+    const spindle = h.state.entityList.find((e) => e && e.data && (e.data.scenarioActorId === 'evidence_spindle_47a' || e.data.oneOffId === 'evidence_spindle_47a' || e.data.scenarioRole === 'evidence_spindle'));
+    if (!spindle) throw new Error('fixture47a could not find the booted evidence spindle');
+    placeEntity(spindle, 92, 0, spindle.rot || 0);
+    spindle.flags = { ...(spindle.flags || {}), noInterp: true };
+    spindle.physicsSleeping = false;
+    if (!h.state.entityList.some((e) => e && e.data && e.data.scenarioActorId === 'target_dummy_47a')) {
+      const helpers = h.runtime.getHelpers();
+      if (!helpers || typeof helpers.spawn !== 'function') throw new Error('fixture47a requires host runtime spawn');
+      helpers.spawn({ type: 'ship', defId: 'ship_wasp', x: 620, z: -18, rot: 0, team: 2, scenarioActorId: 'target_dummy_47a' });
+    }
+    return true;
+  };
+
+  h.dispose = () => {
+    try { h.registry && h.registry.get('save') && (h.registry.get('save')._suppressUnloadExitSave = true); } catch (_) { /* teardown */ }
+    try { lane.shutdown(); } catch (_) { /* teardown */ }
+  };
+
+  await bootOnce(currentBoot);
+  return h;
+}
