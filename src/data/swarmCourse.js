@@ -42,7 +42,7 @@ export const SWARM_COURSE = Object.freeze([
   courseRound(1, 'Doors Open', 'Ten Wasps, one gate. Throw a rock.', null, null,
     roomSpec('idle')),
   // Two doors are the whole problem; the wall gun is hall furniture, not a round machine.
-  courseRound(2, 'Second Helpings', 'Two gates. Let the wall gun work.', null,
+  courseRound(2, 'Second Helpings', 'Two gates. Mind both doors.', null,
     'Second helpings, darling. Mind both doors.', roomSpec('idle')),
   // Catching and returning the dart needs a quiet floor, with the heavy rocks offered as stock.
   courseRound(3, 'Hot Potato', 'Catch the dart. Throw it home.', null,

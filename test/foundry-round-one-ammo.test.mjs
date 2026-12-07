@@ -14,6 +14,8 @@ import { asteroidColliderRadius } from '../src/data/asteroidColliders.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { SHIPS } from '../src/data/ships.js';
 import { swarmArenaDebrisLayout, swarmArenaTierForRun } from '../src/data/swarmArenaLadder.js';
+import { swarmFloorKeepClear } from '../src/data/swarmFloor.js';
+import { planFoundryRockStockpiles } from '../src/data/foundryArenaPlan.js';
 import { planSwarmOpeningTerrain, swarmOpeningTerrainStage } from '../src/data/swarmOpeningTerrain.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
@@ -93,6 +95,20 @@ test('round one: the live admission path seats all six beside the fuse and banks
   assert.equal(rocks.length, 6, 'every round-one rock is admitted; none is silently dropped');
   assert.ok(rocks.every(rock => isThrowableRock(rock)));
   assert.deepEqual(rocks.map(rock => rock.pos), hall.openingRocks.map(({ x, z }) => ({ x, z })));
+});
+
+test('hall stockpiles never land on shop pads, even when hall and pilot anchors differ', () => {
+  const hall = planFoundryHall({ at: { x: 720, z: -980 } });
+  const pads = swarmFloorKeepClear(FOUNDRY_ARENA_ID).map(pad => ({ x: hall.at.x + pad.x, z: hall.at.z + pad.z, radius: pad.radius }));
+  assert.ok(pads.length > 0, 'the hall has shop keep-clear zones');
+  for (const pile of planFoundryRockStockpiles(hall)) {
+    for (const rock of pile.spots) {
+      for (const pad of pads) {
+        assert.ok(Math.hypot(rock.x - pad.x, rock.z - pad.z) > rock.radius + pad.radius,
+          `${pile.id} rock at ${rock.x},${rock.z} lands on a shop pad`);
+      }
+    }
+  }
 });
 
 test('hall stockpiles: four authored piles, restocked only when drained and the pilot is clear', () => {

@@ -42,7 +42,7 @@ const LINE_EVENTS = new Set(['voice:say', 'alert']);
  *  matches what the round does to your throws). */
 const AUTHORED = [
   [1, 'Doors Open', 'Ten Wasps, one gate. Throw a rock.'],
-  [2, 'Second Helpings', 'Two gates. Let the wall gun work.'],
+  [2, 'Second Helpings', 'Two gates. Mind both doors.'],
   [3, 'Hot Potato', 'Catch the dart. Throw it home.'],
   [4, 'Mind the Gap', 'The lane kills for you. Stand clear.'],
   [5, 'Iron Maw', 'Throw right after its broadside.'],
