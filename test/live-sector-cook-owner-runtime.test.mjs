@@ -1320,6 +1320,7 @@ test('actual restore plus keep-GPU preserves replacement hold from old pipeline'
   f.owner._sessionLiveSectorCookedId = 'ceres';
   f.values.POST_PROCESS_ROUTE = { BLOOM: 'bloom', GRAPH: 'graph' };
   f.values.reattachResidentGpuMeshes = () => {};
+  f.values.prepareMobileOpeningFirstPicture = async () => ({ exactOpeningReceipt: null }); // the exact-picture census is the loading admission's own seam
   getLoadSession(f.state).holds.firstFlightResidencyUntil = null;
   f.state.render.sectorShellAdmissionSerial = 8;
   assert.equal((await evaluate(preflightCode, f.owner, f.values)()).reason, 'session-recook-keep-gpu');
@@ -1833,6 +1834,7 @@ test('keep-GPU drain cancellation skips replacement ledger and route work', asyn
   f.owner._sessionLiveSectorCookedId = 'ceres';
   f.owner._meshBuildQueue = [1];
   f.owner._drainPendingMeshBuilds = () => { f.owner._meshBuildQueueHead = 1; };
+  f.owner._drainMeshBuildQueue = () => { f.owner._meshBuildQueueHead = 1; return 1; };
   f.owner._selectPostRoute = () => { steps.push('route'); return null; };
   f.values.reattachResidentGpuMeshes = () => {};
   f.values.yieldToBrowser = () => boundary.promise;
@@ -1887,6 +1889,7 @@ test('keep-GPU rehearsal skips a resident census and rescans geometry only after
       calls.push('geometry-refill');
     };
     f.values.assertPackageGeometryRefillReady = () => {};
+    f.values.prepareMobileOpeningFirstPicture = async () => ({ exactOpeningReceipt: null }); // the exact-picture census is the loading admission's own seam
     f.values.renderer.render = () => calls.push('rehearsal');
     f.values.renderer.getContext = () => ({ finish: () => calls.push('finish') });
     try {

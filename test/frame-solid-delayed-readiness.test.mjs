@@ -118,7 +118,7 @@ test('frame-solid probe wires the delayed readiness causal fields', () => {
   for (const field of [
     'firstPlayableFrameAt',
     'liveSectorGpuAdmission',
-    'openingAdmissionCohort',
+    'admissionCohort',
     'debugRoot',
     'pipelinesPendingBy',
     'urgent',

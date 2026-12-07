@@ -475,7 +475,7 @@ test('live mesh builds send on-glass pipelines to the urgent lane and discard st
         state, scene: new THREE.Scene(), _initialMeshReconcileComplete: true,
         _meshBuildLateSkips: 0, _meshBuildQueue: [id], _meshBuildQueueHead: 0,
         _meshBuildQueuedIds: new Set([id]), _meshes: new Map(), _meshesVersion: 0,
-        vf: { build: () => new THREE.Group() }, _bindPresentationMesh() {},
+        vf: { build: () => new THREE.Group() }, _bindPresentationMesh() {}, _bodyFamilyEpoch: () => 0,
         _frameMembrane: { toLocal: (pos, out) => Object.assign(out, pos) },
       };
     };
