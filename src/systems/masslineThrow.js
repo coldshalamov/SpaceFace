@@ -32,6 +32,8 @@ import { WHIP_IMPACT_SOLID, whipContactRadius } from './masslineImpacts.js';
 import { resolveThrowWhoosh } from '../audio/masslineInstrument.js';
 import { clearSwingTraceReleasePaint, paintSwingTraceRelease } from '../render/masslineSwingTrace.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
+import { lockedBody } from '../combat/aimPoint.js';
+import { solveLeadAngle } from '../combat/leadAngle.js';
 import { trainingWheelsOn } from '../onboarding/trainingWheels.js';
 
 // --- Dials (design doc §12) -----------------------------------------------------------------
@@ -85,6 +87,9 @@ const MAW_BEND_RANGE_WU = 700;
 const MAW_MOUTH_SOURCE = 'maw-mouth';
 const SLING_RELEASE_SPEED_FRACTION = 0; // compatibility export: no free release energy
 const SLING_MIN_EXIT_SPEED = 25;    // "genuinely moving" bar (mirrors SNAP_CATCH_MIN_SPEED)
+// Letting go of a held Line throws the body: it leaves with its swing velocity PLUS this launch,
+// along the bearing to the aim point (owner 2026-12-07: hold the Line to tow, release to throw).
+const LINE_LAUNCH_DV = 140;
 const THROW_MIN_PAYLOAD_SPEED = 25; // don't auto-cut a parked payload — no throw below this
 const AIM_QUERY_RADIUS = 220;       // cursor-aim entity search radius around aimWorld
 const FLICK_AIM_RANGE = 240;
@@ -417,6 +422,10 @@ export const masslineThrow = {
         clearance: solution.clearance, relativeSpeed: solution.relativeSpeed });
     }
     this._windowWasOpen = onNow;
+    if (pressed && actions?.throwLaunch === true && !flickPressed) {
+      this._executeThrow(state, player, payload, aim, solution, 'launch');
+      return;
+    }
     if (mode === 'arm') {
       if (armed && this._armAuthorized && onNow) {
         this._executeThrow(state, player, payload, aim, solution, 'arm');
@@ -580,6 +589,19 @@ export const masslineThrow = {
   },
 
   _resolveThrowAimCore(state, player, payload, runtime, allowPointer = true) {
+    // The one aim point: a Tab / Shift-Tab lock is where the throw goes; the pointer only decides
+    // when nothing is locked.
+    const lock = lockedBody(state);
+    if (lock && validReleaseEntity(lock, player.id, payload.id)) {
+      let target = this._lockReleaseTarget;
+      if (!target) target = this._lockReleaseTarget = entityReleaseTarget(null, 'selection');
+      target.targetId = lock.id;
+      target.stable = captureEntitySelection(lock) || undefined;
+      runtime.releaseTarget = target;
+      allowPointer = false;
+    } else if (this._lockReleaseTarget && runtime.releaseTarget === this._lockReleaseTarget) {
+      runtime.releaseTarget = null; // the lock was cleared: the pointer decides again
+    }
     const aimWorld = state.input && state.input.aimWorld;
     const preciseAim = !!(state.input && state.input.aimIntentActive === true
       && aimWorld && Number.isFinite(aimWorld.x) && Number.isFinite(aimWorld.z));
@@ -825,6 +847,14 @@ export const masslineThrow = {
     // OVH-01c2 rigger_sweet_spot — a release inside the lit window adds 25 % of the payload's
     // current speed along the swing the physics already earned. The impulse rides the same
     // authority every deliberate push uses; the swing's own exit is untouched without the node.
+    if (mode === 'launch' && aim && aim.target && aim.target.pos && payload.pos) {
+      const speedNow = Math.hypot(finite(payload.vel && payload.vel.x), finite(payload.vel && payload.vel.z));
+      const bearing = solveLeadAngle({ pos: payload.pos, vel: payload.vel || ZERO_VELOCITY },
+        { pos: aim.target.pos, vel: aim.target.vel || ZERO_VELOCITY }, LINE_LAUNCH_DV + speedNow);
+      const mass = Math.max(0.1, finite(payload.physicsBody && payload.physicsBody.mass, finite(payload.mass, 1)));
+      queuePhysicsImpulse(payload, { x: Math.cos(bearing) * mass * LINE_LAUNCH_DV, y: 0, z: Math.sin(bearing) * mass * LINE_LAUNCH_DV });
+      impulses.push({ source: 'line_launch', impulse: null, dvWu: LINE_LAUNCH_DV, angle: bearing });
+    }
     const sweetSpotDv = mode === 'snap' && pilotHas(state, 'rigger_sweet_spot')
       ? queueSpeedFractionImpulse(payload, 0.25)
       : 0;

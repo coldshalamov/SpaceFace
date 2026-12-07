@@ -1944,6 +1944,7 @@ export const input = {
     this._touchThrow = null;
     if (acts.touchThrow) delete acts.touchThrow;
     if (acts.throwTap) delete acts.throwTap;
+    if (acts.throwLaunch) delete acts.throwLaunch;
     const flightInputNeutralized = shouldNeutralizeFlightInput(state, modalInputActive());
     if (flightInputNeutralized) {
       // Keep ordinary pad holds fenced for the whole non-flight interval. This covers direct
@@ -2310,14 +2311,19 @@ export const input = {
       this._linePressSimTime = state.simTime || 0;
     }
     if (this._keyLatchIssued) {
-      this._keyReelLine = captureLineIdentity(state);
-      this._keyLatchIssued = false;
+      // The press that latches the body is the press that reels it. The worker attaches a tick or
+      // more after the press, so keep looking for the new attachment until it exists (or the key is
+      // let go); capturing once, empty, left a held Line stuck at "latched" and never towing.
+      const line = captureLineIdentity(state);
+      this._keyReelLine = line;
+      if (line) this._keyLatchIssued = false;
     }
     let releasedKeyLine;
     const keyPressSource = this._linePressSource;
     if (!keyLineHeld && this._keyThrowLineAtPress !== undefined) {
       releasedKeyLine = this._keyThrowLineAtPress;
       this._keyThrowLineAtPress = undefined;
+      this._keyLatchIssued = false;
       this._keyReelLine = undefined;
       this._linePressSource = null;
       this._linePressSimTime = null;
@@ -2569,7 +2575,7 @@ export const input = {
     // is the one existing path: the same throwTap a short tap raises, aimed by the lock or pointer.
     if (releasedKeyLine !== undefined && !tetherHeld) {
       if (this._holdThrowReady && !acts.throwTap && throwMode !== 'arm' && keyPressSource !== 'touch'
-        && activeLine === tether && canAimAttachedThrow(state)) acts.throwTap = true;
+        && activeLine === tether && canAimAttachedThrow(state)) { acts.throwTap = true; acts.throwLaunch = true; }
       this._holdThrowReady = false;
     } else if (keyLineHeld && masslineCommand.lineControl && keyPressSource !== 'touch'
       && activeLine === tether && canAimAttachedThrow(state)) {

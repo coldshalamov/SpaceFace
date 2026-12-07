@@ -3260,7 +3260,7 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
   appendExactCandidate(candidates, selectedPayloadId != null && state.entities?.get
     ? state.entities.get(selectedPayloadId) : null);
   appendExactCandidate(candidates, focusTarget);
-  appendExactCandidate(candidates, lockedBody(state));
+  appendExactCandidate(candidates, lockedKind(state, lockedBody(state)) === 'object' ? lockedBody(state) : null);
   appendExactCandidate(candidates, routeId != null && state.entities?.get ? state.entities.get(routeId) : null);
 
   // One obstacle batch for every candidate's prospective segment: the dormant field is walked
@@ -3302,12 +3302,12 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
     && isAuthorizedFocusTarget(state, player, focusTarget)
     ? focusTarget.id
     : null;
-  // The pilot's lock (Tab / Shift-Tab, combat/targetSelect.js) is a command, not a guess: a locked body
-  // in reach is the pick, ahead of the nearest-throwable fallback and the cursor. A locked hostile
-  // yields while the pilot is steering hard (a turn asks for an anchor swing, not the locked ship).
+  // The pilot's Shift-Tab object (combat/targetSelect.js) is a command, not a guess: a selected object
+  // in reach is what the Line ropes, ahead of the nearest-throwable fallback and the cursor. A Tab-locked
+  // hostile is the AIM, not the rope's catch: it is where the throw goes, so it never claims the press
+  // (owner 2026-12-07: hold F ropes the selected object, then the nearest; release throws at the lock).
   const lock = lockedBody(state);
-  const lockId = lock && physicallyEligibleIds.has(lock.id)
-    && (lockedKind(state, lock) === 'object' || Math.abs(finite(intent && intent.turn, 0)) < 0.2)
+  const lockId = lock && physicallyEligibleIds.has(lock.id) && lockedKind(state, lock) === 'object'
     ? lock.id : null;
   const eligibleSelectedPayloadId = physicallyEligibleIds.has(selectedPayloadId) ? selectedPayloadId : null;
   const eligibleRouteId = physicallyEligibleIds.has(routeId) ? routeId : null;

@@ -334,7 +334,8 @@ test('tap throws and hold reels on F', (t) => {
     assert.equal(state.input.actions.massline.reelIn, 1, `R17: hold ${seat} to reel`);
     line(host, false, 1350);
     step(host, state);
-    assert.equal(state.input.actions.throwTap, undefined, `${seat}: a reel hold is not a throw`);
+    assert.equal(state.input.actions.throwTap, true, `${seat}: letting go of a reel hold throws (owner 2026-12-07)`);
+    assert.equal(state.input.actions.throwLaunch, true, `${seat}: and the hold-release throw carries the launch`);
     assert.equal(state.input.actions.tetherCut, false, `${seat}: a reel hold is not a cut`);
 
     line(host, true, 1500);
