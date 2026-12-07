@@ -1,7 +1,7 @@
 import { createOfflineCameraLease, planShot, selectMoments } from '../presentation/momentMachine/index.js';
 import { logbookEntries, logbookRunKey } from '../chronicler/logbook.js';
 import { sealTheaterTape } from '../sim/theaterTape.js';
-import { getFlightFootage } from './screens/flightFootage.js';
+import { getFlightFootage } from './screens/flightFootageCapture.js';
 import { decodeFootageFrameToBlob } from './screens/footageVideoCodec.js';
 
 export const LOGBOOK_MEDIA_LIMITS = Object.freeze({ records: 32, bytes: 8 * 1024 * 1024, imageBytes: 256 * 1024 });

@@ -21,7 +21,6 @@ import { attemptHeadedPlayback } from '../../tools/moment-machine/headedCapture.
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const CLI = path.join(ROOT, 'tools/moment-machine/cli.mjs');
-const CLIPS = path.join(ROOT, 'src/ui/screens/clips.js');
 
 function killStream(tick, samples, window) {
   return {
@@ -244,13 +243,6 @@ test('a failed encode stays unverified and keeps the encoder error', async () =>
   assert.equal(encoded.videoVerified, false);
   assert.equal(encoded.reason, 'encode-failed');
   assert.match(encoded.error, /Conversion failed/);
-});
-
-test('Moment Machine is integrated into the existing recorded Clips exporter', async () => {
-  const clips = await readFile(CLIPS, 'utf8');
-  assert.equal(clips.includes('analyzeMomentStream'), true);
-  assert.equal(clips.includes('exportLoggedMoment'), true);
-  assert.equal(clips.includes("from '../../presentation/momentMachine/index.js'"), true);
 });
 
 test('cli ingest selects a logged kill and does not invent positions', () => {

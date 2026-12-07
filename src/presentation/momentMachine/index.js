@@ -51,14 +51,11 @@ export {
 
 export { captionSidecar, captionVtt } from './captions.js';
 
-export { exportSelectedMomentRequest } from './hook.js';
-
 import { selectMoments } from './select.js';
 import { planShot } from './shotPlan.js';
 import { captionSidecar } from './captions.js';
-import { exportSelectedMomentRequest } from './hook.js';
 
-/** Selection, one plan per ranked moment, captions, and the UI request for the top moment. */
+/** Selection, one plan per ranked moment, and captions. */
 export function analyzeMomentStream(input) {
   const selection = selectMoments(input);
   if (!selection.ok) return selection;
@@ -69,12 +66,10 @@ export function analyzeMomentStream(input) {
     plans.push(plan);
     captions.push(captionSidecar(selection.ranked[i], plan, { locale: input?.locale || 'en-US' }));
   }
-  const top = selection.ranked[0] || null;
   return {
     ok: true,
     selection,
     plans,
     captions,
-    exportRequest: top ? exportSelectedMomentRequest(top, 'webm') : null,
   };
 }

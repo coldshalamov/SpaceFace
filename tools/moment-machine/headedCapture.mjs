@@ -25,7 +25,7 @@ export async function capturePresentedFrames(page, { startTick, endTick, maxFram
   let captured;
   try {
     captured = await page.evaluate(async ({ startTick, endTick, maxFrames }) => {
-      const { getFlightFootage } = await import('/src/ui/screens/flightFootage.js');
+      const { getFlightFootage } = await import('/src/ui/screens/flightFootageCapture.js');
       const capture = getFlightFootage();
       if (!capture?.ring.frames.length) return null;
       const all = capture.ring.frames;

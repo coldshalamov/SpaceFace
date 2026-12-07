@@ -31,9 +31,7 @@
 //                         the stage hull may still be building its shaders. A diagnosis switch (it told
 //                         the preview's own shader links apart from the loading cook), never the
 //                         baseline for a before/after comparison.
-//   --footage-source=default|presented|video|video-frame
-//                         choose the real flight-footage capture source for a steady-flight diagnostic;
-//                         both arms use the same five-second post-first-frame opening delay.
+
 //   --domain-profile=station|commodity
 //                         choose the diagnostic domain mirror shape before the worker initializes;
 //                         the default empty profile remains unchanged.
@@ -175,9 +173,8 @@ const OUT_DIR = path.join(ROOT, '.devshots', 'main-thread-profile', ...(LABEL ? 
 // Analyze large timeline captures only after the owned native runtime has closed.
 const deferredTraceAnalyses = [];
 const FIXED_SEED = 47;
-const requestedFootageSource = argValue('--footage-source') || 'default';
-if (!['default', 'presented', 'video', 'video-frame'].includes(requestedFootageSource)) {
-  throw new Error(`--footage-source must be default, presented, video or video-frame (received ${requestedFootageSource})`);
+if (argValue('--footage-source') != null) {
+  throw new Error('--footage-source was removed: the recorder captures the presented picture only');
 }
 const requestedDomainProfile = argValue('--domain-profile');
 if (requestedDomainProfile != null && !['station', 'commodity'].includes(requestedDomainProfile)) {
@@ -1530,25 +1527,24 @@ async function launchCrucible(page) {
   }
 }
 
-/** Rebind only the diagnostic recorder after flight is real; both source arms share this delay. */
+/** Rebind only the diagnostic recorder after flight is real; the one arm is the presented picture. */
 async function installProfileFootageSource(page) {
-  const status = await page.evaluate(async ({ captureSource, startDelayMs }) => {
-    const module = await import('/src/ui/screens/flightFootage.js');
+  const status = await page.evaluate(async ({ startDelayMs }) => {
+    const module = await import('/src/ui/screens/flightFootageCapture.js');
     const active = module.installFlightFootage(window.SF.bus, {
       stateOf: () => window.SF.state,
       startDelayMs,
-      ...(captureSource === 'default' ? {} : { captureSource }),
     });
-    return active?.status?.() || { installed: false, requestedCaptureSource: captureSource, captureSource: null };
-  }, { captureSource: requestedFootageSource, startDelayMs: FOOTAGE_OPENING_DELAY_MS });
-  log(`flight footage source requested=${requestedFootageSource} actual=${status.captureSource || 'pending'} openingDelayMs=${FOOTAGE_OPENING_DELAY_MS}`);
+    return active?.status?.() || { installed: false, captureSource: null };
+  }, { startDelayMs: FOOTAGE_OPENING_DELAY_MS });
+  log(`flight footage source=presented actual=${status.captureSource || 'pending'} openingDelayMs=${FOOTAGE_OPENING_DELAY_MS}`);
   return status;
 }
 
 // This is serialized into page.evaluate, so keep it self-contained instead of importing a Node
 // helper through a served source overlay. It only reads the already-retained recorder ring.
 async function readPresentedFootageRingInPage() {
-  const module = await import('/src/ui/screens/flightFootage.js');
+  const module = await import('/src/ui/screens/flightFootageCapture.js');
   const active = module.getFlightFootage();
   if (!active) return { installed: false };
   const frames = active.ring.frames;
@@ -1558,7 +1554,7 @@ async function readPresentedFootageRingInPage() {
     ...active.status(),
     frames: frames.map(frame => ({ tick: frame.tick, width: frame.width, height: frame.height })),
     lastTick: last?.tick ?? null,
-    lastBytes: last?.byteSize ?? last?.blob?.size ?? last?.encoded?.byteLength
+    lastBytes: last?.byteSize ?? last?.encoded?.byteLength
       ?? last?.encoded?.data?.byteLength ?? 0,
   };
 }
@@ -1567,7 +1563,7 @@ async function readPresentedFootageRingInPage() {
 // existing successful-present hook and its bounded worker/codec pipeline; this reads small
 // thumbnails from those retained frames and never asks WebGL for a fresh readback.
 async function decodePresentedFootageSamplesInPage({ ticks = [], lastTick = null } = {}) {
-  const module = await import('/src/ui/screens/flightFootage.js');
+  const module = await import('/src/ui/screens/flightFootageCapture.js');
   const codec = await import('/src/ui/screens/footageVideoCodec.js');
   const active = module.getFlightFootage();
   if (!active) return { installed: false, samples: [], decodeFailures: 0, lastDecoded: null };
@@ -2127,7 +2123,7 @@ async function runSteadyFlightProfile(page, cdp) {
     seed: launchedSeed, requestedSeed: expectedSeed,
     domainProfileRequested: requestedDomainProfile,
     domainProfileActual: identity.domainProfileActual,
-    requestedFootageSource, footageOpeningDelayMs: FOOTAGE_OPENING_DELAY_MS,
+    footageSource: 'presented', footageOpeningDelayMs: FOOTAGE_OPENING_DELAY_MS,
     sampleMs: evalWorkload ? cadence.ended - cadence.started : WINDOW_MS,
     settleMs: SETTLE_MS, travelMs: TRAVEL_MS, holdThrust: evalWorkload ? EVAL_THRUST : !HOLD_STILL,
     ...(evalWorkload ? { evalFile: EVAL_FILE } : {}),
@@ -2248,7 +2244,7 @@ async function runSteadyFlightProfile(page, cdp) {
   };
   log(`flight footage: ${JSON.stringify(footage)}`);
   metadata.footage = {
-    requestedSource: requestedFootageSource,
+    requestedSource: 'presented',
     actualSource: footage?.captureSource ?? null,
     openingDelayMs: FOOTAGE_OPENING_DELAY_MS,
     decoded: footage?.decoded ?? null,

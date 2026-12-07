@@ -143,9 +143,6 @@ const MIGRATED_SCREENS = Object.freeze([
   ['ship', '../src/ui/ship/shipScreen.js'],
   ['station', '../src/ui/station/stationScreen.js'],
   ['asteroid', '../src/ui/asteroid/asteroidScreen.js'],
-  ['replay', '../src/ui/screens/replay.js'],
-  ['clips', '../src/ui/screens/clips.js'],
-  ['clipExport', '../src/ui/screens/clipExport.js'],
   ['shareCode', '../src/ui/screens/shareCode.js'],
 ]);
 
