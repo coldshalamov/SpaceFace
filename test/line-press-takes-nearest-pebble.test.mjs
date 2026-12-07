@@ -144,10 +144,10 @@ test('with no lock a roped-nothing press still takes the nearest pebble (the loc
   assert.equal(h.events.latched[0]?.targetId, 12);
 });
 
-test('a pebble the mouse is painting still beats the lock (deliberate aim is the pilot word)', () => {
+test('the Shift-Tab object beats a pebble the mouse happens to rest on (the sim selection decides, owner 2026-12-07)', () => {
   const h = harness([pebble(12, 80, 5), pebble(10, 95, 60)], { aimWorld: { x: 80, z: 5 } });
   h.state.player.targetId = 10; h.state.player.targetKind = 'object';
   settle(h);
   press(h);
-  assert.equal(h.events.latched[0]?.targetId, 12);
+  assert.equal(h.events.latched[0]?.targetId, 10);
 });

@@ -613,7 +613,13 @@ export const tetherGameplay = {
     const def = attachmentDef(kernel, TETHER_DEF_ID);
     // The nearest-only programmatic mode and the rover's exact request bypass the scored preview.
     const nearestOnly = state.input?.tetherMode === 'nearest' || !!drillIntent;
-    const captured = wantsLatch && !nearestOnly ? actions.tetherPreview : null;
+    let captured = wantsLatch && !nearestOnly ? actions.tetherPreview : null;
+    // A painted mark on a body other than the Shift-Tab object never overrides that selection: the sim's own
+    // acquisition ropes the selected object. The mark only confirms a latch on the body it names.
+    if (captured?.selected && state.player?.targetKind === 'object') {
+      const selectedObject = lockedBody(state);
+      if (selectedObject && captured.selected.targetId !== selectedObject.id) captured = { ...captured, selected: null, submittedPicture: false };
+    }
     const marked = captured?.selected;
     // A painted mark may only confirm a latch; an empty picture never vetoes the sim's own selection.
     const submittedPicture = captured?.submittedPicture === true && !!captured.selected;
@@ -3358,7 +3364,11 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
   let leaseId = forceId;
   if (lockId != null && forceId == null && !admissionSource) {
     const first = ranked.find((record) => record.score > 0);
-    const painted = first && first.id !== lockId && first.reasons.context.source === 'cursor-paint';
+    // The Shift-Tab object (the sim wrote targetKind 'object') is the selection and the Line ropes exactly it, even
+    // with the cursor resting on some other body (owner 2026-12-07: the selection decides, the latch reads it).
+    // A lock the sim did not mark as a Shift-Tab object still yields to a deliberately painted body.
+    const painted = first && first.id !== lockId && first.reasons.context.source === 'cursor-paint'
+      && state.player.targetKind !== 'object';
     if (!painted && !(first && first.id === lockId)) {
       const locked = rankMasslineIntent(player, rankingCandidates, {
         maxRange: maxLength,
