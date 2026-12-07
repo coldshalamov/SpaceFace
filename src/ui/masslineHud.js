@@ -72,7 +72,7 @@ const MASSLINE_DENIAL_PILL_S = 1.2;
 const LINE_PRESS_ACK_MS = 150;
 
 // FB-007 — the drawn stroke fades over 2 s after it completes (the packet's fade law).
-export const DRAW_INK_FADE_S = 2;
+const DRAW_INK_FADE_S = 2;
 
 // CV-THROW-1: a deliberate release gets a 1.8 s verdict pill anchored where the payload left —
 // the grade (razor/clean/good/messy) plus the one cause the cadence law measured, so the next
@@ -98,6 +98,13 @@ export function releaseVerdictYieldsToAim(state, acquisition = state?.masslineAc
   if (!verdict || !sel || sel.status !== 'ready' || sel.targetId == null || sel.targetId === verdict.targetId) return false;
   const age = finite(state.simTime) - (finite(verdict.untilSimTime) - MASSLINE_VERDICT_PILL_S);
   return age > 0.6;
+}
+/** True when the stored release grade is stale: a re-latch under an unbroken grade, or a different aim. */
+function lineVerdictRetired(state, tethered, receipt) {
+  const verdict = state && state.masslineReleaseVerdict;
+  if (!verdict) return false;
+  if (tethered && verdict.broke !== true && verdict.severed !== true) return true;
+  return releaseVerdictYieldsToAim(state, receipt);
 }
 export function releaseVerdictCopy(rating, { plain = false } = {}) {
   if (!rating || typeof rating !== 'object') return '';
@@ -618,7 +625,7 @@ export function latchCouplingRead(player, target) {
 // SFQ-B023 — a cable failure is not a release grade. These reasons are the
 // authored overload/threshold snaps. A deliberate cut, an accepted handoff, and
 // a lost target stay off this set so they cannot wear LINE BROKE.
-export const LINE_BREAK_REASONS = Object.freeze([
+const LINE_BREAK_REASONS = Object.freeze([
   'threshold', 'overload', 'snap', 'physics_break', 'integrity',
   'integrity-failure', 'catastrophic-overload', 'sustained-overload',
 ]);
@@ -630,7 +637,7 @@ export function isLineBreakReason(reason) {
 
 // A hostile blade or specialist cut is not an overload and not a grade.
 // Same three reasons presentationOrchestrator treats as tether.break.severed.
-export const LINE_SEVER_REASONS = Object.freeze([
+const LINE_SEVER_REASONS = Object.freeze([
   'ace_cut', 'specialist_cut', 'monofilament_sweep',
 ]);
 const LINE_SEVER_REASON_SET = new Set(LINE_SEVER_REASONS);
@@ -660,10 +667,10 @@ function lineReleaseReceipt() {
 // at high load (or moderate load climbing fast) and stays until the line relaxes well below
 // the trip band, so a tightening turn reads distinctly from steady towing without chattering
 // around the threshold. Presentation only — the solver is untouched.
-export const LINE_LOAD_WARN_ON = 0.75;
+const LINE_LOAD_WARN_ON = 0.75;
 export const LINE_LOAD_WARN_RISING_ON = 0.6;
-export const LINE_LOAD_RISE_RATE_ON = 0.5;
-export const LINE_LOAD_WARN_OFF = 0.5;
+const LINE_LOAD_RISE_RATE_ON = 0.5;
+const LINE_LOAD_WARN_OFF = 0.5;
 // VERB-20 — both ends of a shared bridle load, already published on the remote mirror.
 // The LINE pill is the existing load readout; this does not add another one.
 export function resolveTetherShareHud(remote) {
@@ -1767,11 +1774,28 @@ export const masslineHud = {
     this._submittedPreviewDirty = false;
     this._submittedPreviewAt = now;
     const hud = this.registry?.get?.('ui')?.hud;
+    this.retireLineReadouts(state, acquisition);
     const mark = this._updateAcquisitionPreview(dom, state, source, w2s, hud, acquisition) ?? null;
     if (this._linePressAck && (mark?.selected?.status !== 'ready'
       || mark.selected.targetId !== press.mark.selected.targetId
       || mark.selected.occupantGeneration !== press.mark.selected.occupantGeneration)) this._clearLinePress();
     return mark;
+  },
+
+  // The one place the Line glass clears its own denial and release-grade fields (HUD-owned
+  // presentation state; the simulation never reads them). The preview below only reads.
+  retireLineReadouts(state, receipt = lineAcquisition(state)) {
+    const displayedLine = displayedPlayerLine(state);
+    const managedLine = state.render?.combatLine?.managed === true;
+    const remoteActive = managedLine ? displayedLine?.remote === true
+      : state.player?.remoteMassline?.active === true;
+    const tethered = !!displayedLine && !remoteActive;
+    if (state.masslineDenial && tethered) state.masslineDenial = null;
+    if (lineVerdictRetired(state, tethered, receipt)) state.masslineReleaseVerdict = null;
+    const verdict = state.masslineReleaseVerdict;
+    if (verdict && (isSwarmGlass(state) || finite(state.simTime) >= finite(verdict.untilSimTime))) {
+      state.masslineReleaseVerdict = null;   // expired — free the quiescent path
+    }
   },
 
   _hideSwarmJargon(dom) {
@@ -1806,10 +1830,9 @@ export const masslineHud = {
     // nothing must still say so, in words, at the spot it was aimed.
     // INF-015: a successful latch clears the pill at once — the tether mirror is the truth,
     // not the pill timer.
-    if (state.masslineDenial && tethered) {
-      state.masslineDenial = null;
-    }
-    const denial = state.masslineDenial;
+    // (Clearing is the store step `retireLineReadouts`, run before this read; this function
+    // only reads, so the same state always paints the same marks.)
+    const denial = tethered ? null : state.masslineDenial;
     if (denial && finite(state.simTime) < finite(denial.untilSimTime)) {
       return this._renderDenialPill(dom, state, player, w2s, denial);
     }
@@ -1818,17 +1841,11 @@ export const masslineHud = {
     // A grade while the line is up is stale (re-latch). A failure can land in the
     // same tick the mirror still says active — that pill is the snap, keep it.
     // tether:latched clears a failure once a new line is actually up.
-    if (state.masslineReleaseVerdict && tethered
-        && state.masslineReleaseVerdict.broke !== true && state.masslineReleaseVerdict.severed !== true) {
-      state.masslineReleaseVerdict = null;
-    }
     // THROW-01: a grade must not hide the aim tag of the NEXT target the pilot is already lining up.
-    if (releaseVerdictYieldsToAim(state, receipt)) state.masslineReleaseVerdict = null;
-    const verdict = state.masslineReleaseVerdict;
+    const verdict = lineVerdictRetired(state, tethered, receipt) ? null : state.masslineReleaseVerdict;
     if (verdict && !isSwarmGlass(state) && finite(state.simTime) < finite(verdict.untilSimTime)) {
       return this._renderVerdictPill(dom, state, player, w2s, verdict);
     }
-    if (verdict) state.masslineReleaseVerdict = null;   // expired — free the quiescent path
     const snarePreview = state.player && state.player.masslineSnarePreview;
     const bridleSetup = state.masslineBridle;
     if (bridleSetup && bridleSetup.phase === 'select_endpoint_b' && !remoteActive) {
@@ -3105,7 +3122,7 @@ function rampColor(errorRad, tolRad, hot) {
   return `hsl(${Math.round(hue)}, 95%, 62%)`;
 }
 
-export function previewStatusCopy(status, reason) {
+function previewStatusCopy(status, reason) {
   if (status === 'ready') return 'READY';
   // M3: snare_/bridle_ denial reasons carry their inner cause after the prefix — strip it so a
   // denied remote latch reads with the same words as a denied ordinary latch.
