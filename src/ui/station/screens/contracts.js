@@ -1998,14 +1998,16 @@ export function createContractsScreen(ctx) {
   }
   el.addEventListener('keydown', (ev) => {
     if (!onAccept(ev) || (ev.key !== 'Enter' && ev.key !== ' ')) return;
-    ev.preventDefault();
+    // A risk-free Accept leaves the key to the button too, so Enter and Space also click it (a held,
+    // collateral Accept is the only press that must not click).
+    if (acceptNeedsHold) ev.preventDefault();
     keyAt = holdClock();
     // nothing at risk: the press is the accept (the ring plays through on its own)
     if (!ev.repeat) startHold(acceptNeedsHold ? 'key' : 'auto');
   });
   el.addEventListener('keyup', (ev) => {
     if (!onAccept(ev) || (ev.key !== 'Enter' && ev.key !== ' ')) return;
-    ev.preventDefault();
+    if (acceptNeedsHold) ev.preventDefault();
     keyAt = holdClock();
     releaseHold('key');
   });

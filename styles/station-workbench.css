@@ -90,3 +90,32 @@ html:root body #screens#screens > .sx-berth.orr-station.orr-station .sx-ct__your
   html:root body #screens#screens > .sx-berth.orr-station.orr-station footer.sxb-ops { flex-wrap: nowrap !important; align-items: center; }
   html:root body #screens#screens > .sx-berth.orr-station.orr-station footer.sxb-ops > .of-facility-rail { flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; }
 }
+
+/* ---- Small links and chips keep their size and place but get a real hit area ------------------------
+   Padding grows the box and an equal negative margin takes the growth back, so the words do not move.
+   24 px on desktop, 44 px on a phone. */
+html:root body #screens#screens > .sx-berth :is(.sf-entity-link, .sx-dh__vital--hold) {
+  --sx-hit-grow: 5px;
+}
+html:root body #screens#screens > .sx-berth .sf-entity-link {
+  display: inline-block; padding-block: var(--sx-hit-grow); margin-block: calc(-1 * var(--sx-hit-grow));
+}
+html:root body #screens#screens > .sx-berth .sx-dh__vital--hold {
+  padding-block: calc(var(--sx-hit-grow) / 2 + 1px); margin-block: calc(-1 * (var(--sx-hit-grow) / 2 + 1px));
+}
+@media (max-width: 700px) {
+  html:root body #screens#screens > .sx-berth :is(.sf-entity-link, .sx-dh__vital--hold) { --sx-hit-grow: 14px; }
+  html:root body #screens#screens > .sx-berth .sx-dh__vital--hold { padding-block: 12px; margin-block: -12px; }
+}
+
+/* ---- One focus ring across the station: the same 2 px amber Hand outline Settings wears --------------
+   Market rows, the filter words, Find a commodity, Quantity, Sell, Undock and the keys all show it when
+   the keyboard or pad is on them (a tint or a 2:1 ring is not enough to find the cursor by). */
+html:root body #screens#screens > .sx-berth :is(.k-word, .fh-key, .sxb-launch, input, select, textarea, button):focus-visible {
+  outline: 2px solid var(--dp-hand, #f2b950) !important; outline-offset: 2px !important;
+}
+html:root body #screens#screens > .sx-berth :is(tr.sx-mkt-row, .sx-mkt-row, [role="row"][tabindex], tr[tabindex]):focus-visible {
+  outline: 2px solid var(--dp-hand, #f2b950) !important; outline-offset: -2px !important;
+}
+/* a filter word sits at the edge of a clipping strip: its ring goes inside the word so nothing can cut it */
+html:root body #screens#screens > .sx-berth button.k-word:focus-visible { outline-offset: -2px !important; }
