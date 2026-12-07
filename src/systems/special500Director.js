@@ -164,6 +164,10 @@ export const special500Director = {
 
   init(ctx) {
     for (const off of this.off || []) { if (typeof off === 'function') off(); }
+    // Receipts are owned by the runtime whose bus heard them. A host shutdown can park one
+    // here between update checks; handing it to the next runtime makes two sequential boots
+    // in one process diverge even when their seeded worlds are identical.
+    PENDING_RECEIPTS.clear();
     this.bus = ctx.bus;
     this.events = [...new Set(SPECIAL500
       .filter((e) => e.trigger && e.trigger.type === 'receipt' && e.trigger.event)

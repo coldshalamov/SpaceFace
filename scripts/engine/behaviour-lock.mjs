@@ -209,14 +209,29 @@ const OPS = {
 
 async function bootRun(spec, H) {
   const b = spec.boot;
+  const { bootSimHost } = await import('../test-kit/simHost.mjs');
+  let launch = null;
+  let opts = { seed: b.seed };
   if (b.kind === 'swarm') {
-    const config = H.harness.swarmLaunchConfig({ seed: b.seed, hullId: b.hullId || 'ship_hornet', loadout: b.loadout || null, wave: b.wave || 1 });
-    if (b.arenaId) config.survivalSetup.arenaId = b.arenaId;
-    const rt = await H.harness.bootHeadlessGame({ seed: b.seed, swarm: true, config });
-    return { rt, launch: config };
+    launch = H.harness.swarmLaunchConfig({ seed: b.seed, hullId: b.hullId || 'ship_hornet', loadout: b.loadout || null, wave: b.wave || 1 });
+    if (b.arenaId) launch.survivalSetup.arenaId = b.arenaId;
+    opts = { seed: b.seed, crucibleLaunch: true, crucibleSetup: launch };
   }
-  const rt = await H.harness.bootHeadlessGame({ seed: b.seed, swarm: false });
-  return { rt, launch: null };
+  const simHost = await bootSimHost({
+    seed: b.seed,
+    boot: { kind: b.kind === 'swarm' ? 'swarm' : 'adventure', opts },
+  });
+  await simHost.enterFlight({ steps: 0 });
+  const rt = {
+    state: simHost.state,
+    bus: simHost.bus,
+    simHost,
+    getSystem: (name) => simHost.registry.get(name),
+    getHelpers: () => simHost.runtime.getHelpers(),
+    step: () => simHost.step(1),
+    dispose: () => simHost.dispose(),
+  };
+  return { rt, launch };
 }
 
 async function runChild(spec, variant, outPath) {
@@ -298,9 +313,8 @@ async function runChild(spec, variant, outPath) {
     if (reloadTick != null && i === reloadTick && !reloaded) {
       const saveSys = rt.getSystem('save');
       const envelope = saveSys.serialize('behaviour-lock');
-      const ok = saveSys.loadEnvelope(envelope, 'behaviour-lock');
-      await H.drv.preparePhysicsBackend(registry, state, 'rapier-dynamic', { reset: true, sg02Snapshot: envelope.data && envelope.data.physics });
-      reloaded = { ok, tick: state.tick };
+      const reloadResult = await rt.simHost.reload(envelope, 'behaviour-lock');
+      reloaded = { ok: reloadResult.ok, tick: state.tick };
       // Held keys survive in the bridge exactly as they would for a player who keeps holding them.
     }
     let intent = null;
@@ -319,7 +333,7 @@ async function runChild(spec, variant, outPath) {
     }
     if (spec.driver.kind !== 'tape') ctx.bridge.apply(intent || { keys: new Set(), fire: false });
     else ctx.bridge.frame++;
-    rt.step(DT);
+    await rt.step(DT);
     ctx.bridge.drainActionReceipts();
     pulseChain = fnvMix(pulseChain, poseDigest(state));
     pulseChain = fnvMix(pulseChain, evCount);

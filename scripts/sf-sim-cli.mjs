@@ -12,54 +12,20 @@ import { resolve } from 'node:path';
 import { installRealmFs } from './lib/simRealm.mjs';
 installRealmFs({ readFileSync, resolve });
 
-import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { canonicalStringify, snapshotSimState } from '../src/core/simSnapshot.js';
 import { DEFAULT_TRACE_EVENTS, createDeterministicEventTrace } from '../src/core/eventTrace.js';
 import { readCombatTrace } from '../src/combat/trace.js';
-import { scenarioRuntime } from '../src/systems/scenarioRuntime.js';
-import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
-import { presentationAdapters } from '../src/systems/presentationAdapters.js';
-import { aiPorts } from '../src/systems/aiPorts.js';
-import { aiEncounter } from '../src/systems/aiEncounter.js';
-import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
-import { actions } from '../src/systems/actions.js';
-import { flight } from '../src/systems/flight.js';
-import { flightV3 } from '../src/systems/flightV3.js';
-import { weapons } from '../src/systems/weapons.js';
-import { physics } from '../src/core/physics.js';
-import { combat } from '../src/systems/combat.js';
-import { cargo } from '../src/systems/cargo.js';
-import { economy } from '../src/systems/economy.js';
-import { missions } from '../src/systems/missions.js';
-import { story } from '../src/systems/story.js';
-import { save } from '../src/save/saveSystem.js';
 import {
   TELEMETRY_ENVELOPE_SCHEMA,
   validateEvidenceDocument,
   formatEvidenceIssue,
 } from '../src/contracts/evidenceSchemas.js';
-import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
-import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { COMBAT_FLAGS, applyFeatureConfigToMaps } from '../src/data/featureFlags.js';
-import {
-  configure47aTacticalAI,
-  makeEvidenceSpindleSpec,
-  mark47aPlayerActor,
-  spawn47aScenarioCast,
-} from '../src/data/scenarios/47aLiveScene.js';
-import { resolveRuntimeManifest } from '../src/runtime/resolveRuntimeManifest.js';
-import { LEGACY47A_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import {
   applyInput,
-  applyTapeCommands,
   hashSnapshot,
   loadScenarioContract,
   normalizePath,
-  placeEntity,
-  preparePhysicsBackend,
   readJson,
-  reloadThroughSave,
-  resolveScenarioEntity,
   update47aScenarioActorIntents,
 } from './lib/simScenarioDriver.mjs';
 const args = process.argv.slice(2);
@@ -69,17 +35,6 @@ const scenario = args[1] || '';
 if (command === 'help' || command === '--help' || command === '-h') usage(0);
 if (!['run', 'inspect', 'compare', 'trace', 'profile'].includes(command)) usage(1, `Unknown command: ${command}`);
 if (scenario !== '47a') usage(1, `Unknown scenario: ${scenario}`);
-
-// Phase 2: seed the legacy47a runtime profile feature config (explicit, not typeof window).
-// Process MAPS stay compatible with combatFlag/massline2Flag/travelFlag call sites.
-applyFeatureConfigToMaps(LEGACY47A_FEATURES);
-
-// Scenario pins remain explicit even when the profile already sets weaponImpulseConsequences OFF.
-// This makes 47-A's frozen phase-0 movement contract independent of harness embedding.
-const SCENARIO_COMBAT_FLAG_PINS = Object.freeze({
-  '47a': Object.freeze({ weaponImpulseConsequences: false }),
-});
-Object.assign(COMBAT_FLAGS, SCENARIO_COMBAT_FLAG_PINS[scenario]);
 
 const inputPath = argValue('--inputs', 'test/47a.inputs.json');
 const tape = readJson(inputPath);
@@ -103,12 +58,14 @@ if (expectedEnvelope) assertEvidenceDocument(expectedEnvelope, expectPath);
 const traceEvents = command === 'trace' ? parseTraceEvents(argValue('--events', null)) : null;
 const traceLimit = command === 'trace' ? readPositiveInt('--limit', 500) : null;
 const physicsBackend = readPhysicsBackend('--physics-backend', 'rapier-dynamic');
-const tacticalAI = hasFlag('--tactical-ai');
+const tacticalAI = true;
 // Flight controller A/B: which production flight system drives the 47-A sim. The legacy controller
 // pins the golden hash ca3eac66…; V3 writes force/torque through the physics authority via the
 // generated propulsion kernel and produces a distinct hash (it stamps propulsionRuntime into data).
 // Default 'legacy' keeps every existing check:sim* gate byte-identical.
-const flightSystem = readFlightSystem('--flight-system', 'legacy');
+const flightSystem = readFlightSystem('--flight-system', 'v3');
+if (physicsBackend !== 'rapier-dynamic') usage(1, `production host requires --physics-backend rapier-dynamic (got ${physicsBackend})`);
+if (flightSystem !== 'v3') usage(1, `production host requires --flight-system v3 or no --flight-system flag (got ${flightSystem})`);
 const counterTetherProbe = readCounterTetherProbe('--counter-tether-probe', null);
 const scenarioContractPath = argValue('--scenario-contract', 'src/data/scenarios/47a.scenario.json');
 const scenarioContract = loadScenarioContract(scenarioContractPath);
@@ -315,69 +272,16 @@ async function run47a({
   writeEnvelopePath = null,
   loadEnvelopePath = null,
 }) {
-  // Select the flight controller. V3 only functions under rapier-dynamic (it emits no motion
-  // commands otherwise), so a 'v3' request under another backend falls back to legacy with a warn.
-  const flightSlot = flightSystem === 'v3' && physicsBackend === 'rapier-dynamic'
-    ? flightV3 : flight;
-  if (flightSystem === 'v3' && physicsBackend !== 'rapier-dynamic') {
-    console.warn(`[sf-sim] flight-system v3 requires rapier-dynamic; got ${physicsBackend}, falling back to legacy flight`);
-  }
-  const systems = tacticalAI
-    ? [
-        scenarioRuntime,
-        presentationOrchestrator,
-        presentationAdapters,
-        createTacticalAISystem(),
-        aiEncounter,
-        actions,
-        flightSlot,
-        aiPorts,
-        weapons,
-        physics,
-        combat,
-        cargo,
-        economy,
-        missions,
-        story,
-        save,
-      ]
-    : [scenarioRuntime, presentationOrchestrator, presentationAdapters, actions, flightSlot, weapons, physics, combat, cargo, economy, missions, story, save];
-
-  // Honest evidence: curated explicit systems under the legacy47a profile — not production-manifest.
-  const runtimeManifest = resolveRuntimeManifest({
-    profileId: 'legacy47a',
-    explicitSystems: systems,
-    tacticalAI,
-    exclusions: [
-      'production-manifest-claim',
-      'full-production-system-set',
-      'massline-family',
-      'travel-family',
-    ],
-  });
-
-  const sim = createSimulation({
+  const { bootSimHost } = await import('./test-kit/simHost.mjs');
+  const h = await bootSimHost({
     seed,
-    helpers: {
-      scenarioContract: scenarioContract.document,
-      scenarioContractPath: scenarioContract.path,
-      scenarioContractHash: scenarioContract.sha256,
-    },
-    systems,
-    runtimeManifest,
-    runtimeConfig: {
-      profileId: 'legacy47a',
-      features: runtimeManifest.features,
-      evidenceClass: runtimeManifest.evidenceClass,
-      exclusions: runtimeManifest.exclusions,
-    },
+    boot: { kind: 'scenario47a' },
+    scenarioContract: scenarioContract.document,
   });
-  const { state, bus, registry } = sim;
-  state.settings.gameplay.physicsBackend = physicsBackend;
-  state.settings.gameplay.aiBackend = tacticalAI ? 'sg06-tactical' : 'legacy';
-  // Record the selected flight controller so diagnostics/registry selection stay consistent.
-  state.settings.gameplay.flightBackend = flightSlot === flightV3 ? 'v3' : 'legacy';
-  state.settings.gameplay.runtimeProfile = 'legacy47a';
+  const { state, bus, registry } = h;
+  await h.fixture47a();
+  await h.enterFlight({ steps: 0 });
+  state.player.credits = 5000;
   const eventTrace = createDeterministicEventTrace(bus, state, {
     events: traceEvents || undefined,
     cap: traceLimit || undefined,
@@ -471,100 +375,40 @@ async function run47a({
     }
   });
 
-  state.mode = 'flight';
-  state.world.currentSectorId = 'sector_helios_prime';
-  state.player.credits = 5000;
-
-  const player = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, {
-    team: 0,
-    factionId: 'faction_free',
-    isPlayer: true,
-    player: state.player,
-    fittings: fittingsFromDefaultModules(NEW_GAME.shipId, NEW_GAME.fittedModules || []),
-    pos: { x: 0, z: 0 },
-    rot: 0,
-  }));
-  state.playerId = player.id;
-  mark47aPlayerActor(player);
-
-  const spindle = sim.spawn(makeEvidenceSpindleSpec({
-    pos: { x: 92, z: 0 },
-    rot: 0,
-  }));
-  spindle.data = Object.assign({}, spindle.data, {
-    scenarioActorId: 'evidence_spindle_47a',
-    scenarioRole: 'tether_payload',
-    assetRef: 'asset.slice.47a_spindle',
-  });
-
-  const target = sim.spawn(makeShipEntitySpec('ship_wasp', {
-    team: 1,
-    factionId: 'faction_reavers',
-    pos: { x: 620, z: -18 },
-    rot: Math.PI,
-    ai: { role: 'target_dummy' },
-  }));
-  target.radius = Math.max(target.radius || 0, 44);
-  target.flags = Object.assign({}, target.flags, { persistent: true });
-
-  spawn47aScenarioCast(sim);
-  if (counterTetherProbe) setup47aCounterTetherProbe(state, counterTetherProbe);
-
-  const econ = registry.get('economy');
-  if (econ && typeof econ.newGame === 'function') econ.newGame();
-  bus.emit('game:started', { source: 'sf-sim', scenario: '47a' });
-  if (!loadEnvelopePath) await preparePhysicsBackend(registry, state, physicsBackend);
-  if (loadEnvelopePath) {
-    await resumeLoadedEnvelope({
-      registry,
-      state,
-      metrics,
-      eventTrace,
-      loadEnvelopePath,
-      physicsBackend,
-      flightBackend: flightSlot === flightV3 ? 'v3' : 'legacy',
-      tacticalAI,
-    });
-    assert(state.tick > 0 && state.tick < ticks,
-      `resumed tick ${state.tick} must sit inside the run (ticks ${ticks})`);
-  }
 
   const frames = normalizeTape(tape);
   let frameIndex = 0;
-  let currentInput = frames[0] ? frames[0].input : {};
   if (loadEnvelopePath) {
-    while (frameIndex < frames.length && frames[frameIndex].tick < state.tick) {
-      currentInput = frames[frameIndex].input || currentInput;
-      frameIndex++;
+    const saveSys = registry.get('save');
+    assert(saveSys && typeof saveSys.loadEnvelope === 'function', 'load-envelope requires the save system');
+    const envelope = JSON.parse(readFileSync(loadEnvelopePath, 'utf8'));
+    assert.equal((await h.reload(envelope, 'sf-sim-resume')).ok, true, 'load-envelope should restore the prefix save');
+    assert(state.tick > 0 && state.tick < ticks,
+      `resumed tick ${state.tick} must sit inside the run (ticks ${ticks})`);
+    while (frameIndex < frames.length && frames[frameIndex].tick < state.tick) frameIndex++;
+    for (const key of Object.keys(metrics)) {
+      metrics[key] = typeof metrics[key] === 'number' ? 0 : null;
     }
+    eventTrace.clear();
   }
+  const tapePlayer = h.tape47a(frames.slice(frameIndex));
   const tickStart = loadEnvelopePath ? state.tick : 0;
 
   for (let tick = tickStart; tick < ticks; tick++) {
-    while (frameIndex < frames.length && frames[frameIndex].tick <= tick) {
-      const frame = frames[frameIndex];
-      currentInput = frame.input || {};
-      applyTapeCommands(state, sim.helpers, frame.commands || []);
-      frameIndex++;
-    }
-    applyInput(state, currentInput, { retargetProofDummy: flightSlot === flightV3 });
-    if (metrics.firstMeaningfulSteeringTick == null && isMeaningfulSteering(currentInput)) {
-      metrics.firstMeaningfulSteeringTick = tick;
+    await tapePlayer.apply(tick);
+    if (metrics.firstMeaningfulSteeringTick == null) {
+      const frame = frames.find((row) => row.tick <= tick);
+      if (frame && isMeaningfulSteering(frame.input || {})) metrics.firstMeaningfulSteeringTick = tick;
     }
     update47aScenarioActorIntents(state, { counterTetherProbe });
-    sim.step(SIM_DT);
+    await h.step(1);
     if (reloadAt != null && state.tick === reloadAt) {
-      await reloadThroughSave(registry, state, metrics, reloadAt, {
-        physicsBackend,
-        tacticalAI,
-        flightBackend: flightSlot === flightV3 ? 'v3' : 'legacy',
-      });
+      const saveSys = registry.get('save');
+      assert(saveSys && typeof saveSys.serialize === 'function', 'reload-at requires the save system');
+      const envelope = saveSys.serialize('sf-sim-reload');
+      assert.equal((await h.reload(envelope, 'sf-sim-reload')).ok, true, 'save/load reload should restore the run');
+      metrics.saveReloads++;
     }
-    // Baseline parity: serialize at the same tick so the physics owner canonicalizes its
-    // world exactly once, matching what the reload run's save already does. The reloaded
-    // world layout is canonical w.r.t. snapshot bytes; the never-saved organic layout is
-    // not reproducible, so comparing against an uncanonicalized baseline is an unwinnable
-    // race (dimforge/rapier#910).
     if (canonicalizeAt != null && state.tick === canonicalizeAt) {
       const saveSys = registry.get('save');
       if (saveSys && typeof saveSys.serialize === 'function') saveSys.serialize('sf-sim-canonicalize');
@@ -573,7 +417,7 @@ async function run47a({
 
   metrics.finalPlayerCredits = state.player.credits;
   metrics.finalEntityCount = state.entityList.length;
-  metrics.systems = registry.systems.map((s) => s.name);
+  metrics.systems = typeof h.runtime.debugSystemNames === 'function' ? h.runtime.debugSystemNames() : [];
   const aiPortsSys = registry.get('aiPorts');
   if (aiPortsSys && typeof aiPortsSys.inspect === 'function') {
     metrics.aiPorts = aiPortsSys.inspect();
@@ -604,39 +448,10 @@ async function run47a({
     writeFileSync(writeEnvelopePath, JSON.stringify(saveSys.serialize('sf-sim-prefix')));
   }
   eventTrace.dispose();
-  sim.dispose();
+  h.dispose();
   return includeTrace
     ? { snapshot, sha256, metrics, traceSummary, trace, combatTrace, physicsBackend, scenarioContract: scenarioContractSummary }
     : { snapshot, sha256, metrics, traceSummary, physicsBackend, scenarioContract: scenarioContractSummary };
-}
-
-async function resumeLoadedEnvelope({
-  registry,
-  state,
-  metrics,
-  eventTrace,
-  loadEnvelopePath,
-  physicsBackend,
-  flightBackend,
-  tacticalAI,
-}) {
-  const saveSys = registry.get('save');
-  assert(saveSys && typeof saveSys.loadEnvelope === 'function', 'load-envelope requires the save system');
-  const envelope = JSON.parse(readFileSync(loadEnvelopePath, 'utf8'));
-  assert.equal(saveSys.loadEnvelope(envelope, 'sf-sim-resume'), true, 'load-envelope should restore the prefix save');
-  // Load forces the live defaults. Put back the controller this process already booted.
-  state.settings.gameplay.physicsBackend = physicsBackend;
-  state.settings.gameplay.aiBackend = tacticalAI ? 'sg06-tactical' : 'legacy';
-  state.settings.gameplay.flightBackend = flightBackend;
-  state.settings.gameplay.runtimeProfile = 'legacy47a';
-  await preparePhysicsBackend(registry, state, physicsBackend, {
-    reset: true,
-    sg02Snapshot: envelope.data && envelope.data.physics,
-  });
-  for (const key of Object.keys(metrics)) {
-    metrics[key] = typeof metrics[key] === 'number' ? 0 : null;
-  }
-  eventTrace.clear();
 }
 
 function normalizeTape(tape) {

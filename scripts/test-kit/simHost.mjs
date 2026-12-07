@@ -63,21 +63,69 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
     return bootOnce(currentBoot);
   };
 
-  h.reload = async () => {
-    const [{ preparePhysicsBackend }] = await Promise.all([import('../lib/simScenarioDriver.mjs')]);
+  h.reload = async (envelope = null, source = 'simhost-reload') => {
     const saveSys = h.registry.get('save');
-    const envelope = saveSys.serialize('simhost-reload');
-    const ok = saveSys.loadEnvelope(envelope, 'simhost-reload');
-    await preparePhysicsBackend(h.registry, h.state, 'rapier-dynamic', {
-      reset: true,
-      sg02Snapshot: envelope.data && envelope.data.physics,
-    });
+    envelope = envelope || saveSys.serialize(source);
+    const ok = saveSys.loadEnvelope(envelope, source);
     return { ok, tick: h.state.tick, envelope };
   };
 
   h.hash = async () => {
     const { hashSnapshot } = await import('../lib/simScenarioDriver.mjs');
     return hashSnapshot(snapshotSimState(h.state));
+  };
+
+
+  h.tape47a = (frames = []) => {
+    const ordered = frames.map((frame) => ({
+      tick: frame.tick,
+      input: frame.input || {},
+      commands: Array.isArray(frame.commands) ? frame.commands : [],
+    })).sort((a, b) => a.tick - b.tick);
+    let index = 0;
+    let current = ordered[0] ? ordered[0].input : {};
+    let sent = null;
+    let groupKey = null;
+    const padFrame = (input) => {
+      const buttons = Array.from({ length: 17 }, (_, i) => ({
+        pressed: (i === 5 && !!input.boost) || (i === 7 && !!input.fire),
+        touched: (i === 5 && !!input.boost) || (i === 7 && !!input.fire),
+        value: (i === 5 && !!input.boost) || (i === 7 && !!input.fire) ? 1 : 0,
+      }));
+      return { type: 'gamepadFrame', promptDevice: 'gamepad', frame: { captureMode: false, pads: [{
+        id: 'simhost-47a-tape', index: 0, mapping: 'standard', connected: true,
+        axes: [Number(input.moveX) || 0, -(Number(input.moveZ) || 0), 0, 0],
+        buttons,
+        timestamp: 0,
+      }] } };
+    };
+    const sameInput = (a, b) => ['moveX', 'moveZ', 'boost', 'fire', 'aimAngle'].every((k) => (a[k] || 0) === (b[k] || 0));
+    const sendInput = (input) => {
+      h.input.ingestLaneDomEvent(padFrame(input));
+      const player = h.state.entities.get(h.state.playerId);
+      const angle = Number(input.aimAngle) || 0;
+      const origin = player && player.pos ? player.pos : { x: 0, z: 0 };
+      h.input.ingestLaneDomEvent({ type: 'cursorProjection',
+        x: origin.x + Math.cos(angle) * 1000,
+        z: origin.z + Math.sin(angle) * 1000 });
+      const nextGroup = input.fireGroup == null ? null : `Digit${input.fireGroup}`;
+      if (groupKey && groupKey !== nextGroup) h.input.ingestLaneDomEvent({ type: 'keyup', code: groupKey, key: groupKey.replace(/^Digit/, ''), repeat: false });
+      if (nextGroup && groupKey !== nextGroup) h.input.ingestLaneDomEvent({ type: 'keydown', code: nextGroup, key: nextGroup.replace(/^Digit/, ''), repeat: false });
+      groupKey = nextGroup;
+      sent = { ...input };
+    };
+    return {
+      async apply(tick) {
+        const { applyTapeCommands } = await import('../lib/simScenarioDriver.mjs');
+        while (index < ordered.length && ordered[index].tick <= tick) {
+          current = ordered[index].input || {};
+          applyTapeCommands(h.state, h.runtime.getHelpers(), ordered[index].commands);
+          index++;
+        }
+        if (!sent || !sameInput(sent, current) || (sent.fireGroup || null) !== (current.fireGroup || null)) sendInput(current);
+        return current;
+      },
+    };
   };
 
   h.fixture47a = async () => {
@@ -97,10 +145,18 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
     placeEntity(spindle, 92, 0, spindle.rot || 0);
     spindle.flags = { ...(spindle.flags || {}), noInterp: true };
     spindle.physicsSleeping = false;
-    if (!h.state.entityList.some((e) => e && e.data && e.data.scenarioActorId === 'target_dummy_47a')) {
-      const helpers = h.runtime.getHelpers();
-      if (!helpers || typeof helpers.spawn !== 'function') throw new Error('fixture47a requires host runtime spawn');
-      helpers.spawn({ type: 'ship', defId: 'ship_wasp', x: 620, z: -18, rot: 0, team: 2, scenarioActorId: 'target_dummy_47a' });
+    if (!h.state.entityList.some((e) => e && e.data && e.data.ai && e.data.ai.role === 'target_dummy')) {
+      const { makeShipEntitySpec } = await import('../../src/systems/ships.js');
+      if (!h.host.sim || typeof h.host.sim.spawn !== 'function') throw new Error('fixture47a requires host sim spawn');
+      const target = h.host.sim.spawn(makeShipEntitySpec('ship_wasp', {
+        team: 1,
+        factionId: 'faction_reavers',
+        pos: { x: 620, z: -18 },
+        rot: Math.PI,
+        ai: { role: 'target_dummy' },
+      }));
+      target.radius = Math.max(target.radius || 0, 44);
+      target.flags = Object.assign({}, target.flags || {}, { persistent: true });
     }
     return true;
   };
