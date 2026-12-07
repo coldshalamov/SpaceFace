@@ -265,6 +265,12 @@ const POCKET_BEAT_RATE_HI = 1.08;
 const WRECK_COOL_THREAT_HOLD = 0.35;
 const PAN_SPAN = TABLE_HEARING_PAN_WU;  // wu — half-pan distance
 
+// Fixed chase camera sits at (0, +h, -d) looking toward +Z (src/render/camera.js), so
+// camera-right is world -X. Negate world +X once here so screen-right pans positive everywhere.
+function cameraFramePan(sourceX, listenerX) {
+  return clamp((listenerX - sourceX) / PAN_SPAN, -1, 1);
+}
+
 // --- autoplay unlock ---
 // Every input a browser may count as a user activation. A touch activates on pointerup/touchend,
 // not on pointerdown (HTML: pointerdown counts only for a mouse), and an iPhone has no keyboard, so
@@ -562,6 +568,17 @@ function invalidateBusGainCache(rt, key) {
   if (cache) delete cache[key];
 }
 
+function activeMusicDuckFromReqs(rt, nowS) {
+  const reqs = rt && rt._musicDuckReqs;
+  if (!reqs || reqs.length === 0) return 1;
+  let gain = 1;
+  for (let i = 0; i < reqs.length; i++) {
+    const r = reqs[i];
+    if (r && nowS < r.endS && r.gain < gain) gain = r.gain;
+  }
+  return Math.max(0.25, gain);
+}
+
 /** Event-driven slow-time mix over pooled graph nodes. UI/comms never enter `filters`. */
 export function applyBulletTimeAudioTreatment(rt, requestedActive, muted = false) {
   if (!rt) return;
@@ -603,7 +620,11 @@ export function applyBulletTimeAudioTreatment(rt, requestedActive, muted = false
     }
   }
   if (rt.musicBus && rt.musicBus.gain) {
-    const target = Math.max(0.0001, (rt._musicBase || 0.0001) * rt._bulletTimeMusicMult);
+    const activeDuck = activeMusicDuckFromReqs(rt, now);
+    const liveDuck = Number.isFinite(rt._musicDuckLive) ? rt._musicDuckLive : 1;
+    const musicDuck = Math.min(activeDuck, liveDuck);
+    const commsDuck = Number.isFinite(rt._commsDuckLive) ? rt._commsDuckLive : 1;
+    const target = Math.max(0.0001, (rt._musicBase || 0.0001) * rt._bulletTimeMusicMult * musicDuck * commsDuck);
     try {
       rt.musicBus.gain.cancelScheduledValues(now);
       rt.musicBus.gain.setValueAtTime(Math.max(0.0001, rt.musicBus.gain.value), now);
@@ -659,15 +680,28 @@ export function resolvePlayerDamageAudioSignature(payload, state) {
   const attacker = state && state.entities && payload && payload.attackerId != null
     ? state.entities.get(payload.attackerId)
     : null;
-  const origin = attacker && attacker.pos || payload && (payload.hitPoint || payload.pos) || null;
+  const origin = (attacker && attacker.pos) || (payload && (payload.hitPoint || payload.pos)) || null;
   let pan = 0, forward = 0;
-  if (player && player.pos && origin) {
-    const dx = origin.x - player.pos.x;
-    const dz = origin.z - player.pos.z;
-    const len = Math.hypot(dx, dz) || 1;
-    const rot = Number(player.rot) || 0;
-    forward = (dx * Math.cos(rot) + dz * Math.sin(rot)) / len;
-    pan = clamp((dx * -Math.sin(rot) + dz * Math.cos(rot)) / len, -0.85, 0.85);
+  if (player && player.pos) {
+    let dx = origin ? origin.x - player.pos.x : 0;
+    let dz = origin ? origin.z - player.pos.z : 0;
+    if (Math.hypot(dx, dz) < 1e-6 && payload) {
+      if (payload.normal && Number.isFinite(payload.normal.x) && Number.isFinite(payload.normal.z)
+        && Math.hypot(payload.normal.x, payload.normal.z) > 1e-6) {
+        dx = payload.normal.x;
+        dz = payload.normal.z;
+      } else if (payload.approach && Number.isFinite(payload.approach.x) && Number.isFinite(payload.approach.z)
+        && Math.hypot(payload.approach.x, payload.approach.z) > 1e-6) {
+        dx = -payload.approach.x;
+        dz = -payload.approach.z;
+      }
+    }
+    const len = Math.hypot(dx, dz);
+    if (len > 1e-6) {
+      const rot = Number(player.rot) || 0;
+      forward = (dx * Math.cos(rot) + dz * Math.sin(rot)) / len;
+      pan = clamp((dx * -Math.sin(rot) + dz * Math.cos(rot)) / len, -0.85, 0.85);
+    }
   }
   const after = payload && payload.after || {};
   const hullMax = Math.max(1, Number(player && player.hullMax) || Number(after.hullMax) || 1);
@@ -683,7 +717,9 @@ export function resolvePlayerDamageAudioSignature(payload, state) {
     rate: forward < -0.45 ? 0.88 : forward > 0.45 ? 1.08 : 0.98,
     detune: Math.round(pan * 9),
     gain: 0.56 + urgency * 0.24,
-    position: origin,
+    position: player && player.pos && Number.isFinite(player.pos.x) && Number.isFinite(player.pos.z)
+      ? { x: player.pos.x, z: player.pos.z }
+      : null,
     urgency,
   };
 }
@@ -829,6 +865,7 @@ export function mixCueStaysReadable(recipeId, opts) {
   return false;
 }
 
+export const PLAYER_CRITICAL_SQUELCH_MS = 60;
 export const KILL_ADMIT_MS = 40;
 // The projectile chip (`_onHit`, inline) and the material layer voice (`_onDamage`, presentation-
 // deferred) can be separated by a catch-up frame or two. Keep the cross-owner claim long enough to
@@ -2938,6 +2975,7 @@ export const audio = {
     rt._priorityDuckEngine = 1;
     rt._priorityDuckWeapon = 1;
     rt._criticalSquelchUntilMs = 0;
+    rt._playerCriticalSquelchUntilMs = 0;
     rt._engineTier = 'idle';
     rt._engineTierSince = 0;
     rt._engineIdentityEntity = null;
@@ -3096,12 +3134,16 @@ export const audio = {
       // audible alarm cue. The alarm reserves the ear (INF-048): the world mix bows for
       // its phrase so the terse failure reads through combat, then returns on the duck
       // envelope.
-      this.play(signature.recipeId, { position, gain: 0.64, critical: true });
+      this.play(signature.recipeId, isPlayer
+        ? { position: this._playerPos(), gain: 0.64, critical: true, noDistanceCull: true }
+        : { position, gain: 0.64, critical: true });
       if (isPlayer) {
         // The personal layer is the bare discharge: the pop recipe already carries
         // sfx_shield_break_crack, which the universal signature above just played —
         // one collapse, one crack.
-        this.play('sfx_shield_blowout_discharge', { position, gain: 0.9, critical: true });
+        this.play('sfx_shield_blowout_discharge', {
+          position: this._playerPos(), gain: 0.9, critical: true, noDistanceCull: true,
+        });
         this.play('sfx_shield_blowout_alarm', { gain: 0.8, critical: true, duck: true });
         this._playDisruptionBlip();
       }
@@ -3116,7 +3158,7 @@ export const audio = {
         (target && target.isPlayer)
       );
       const position = pos || (target ? { x: target.pos.x, z: target.pos.z } : null);
-      this.play('sfx_shield_restore', { position, gain: isPlayer ? 0.8 : 0.4 });
+      this.play('sfx_shield_restore', { position, gain: isPlayer ? 0.8 : 0.4, isPlayer });
     });
     bus.on('entity:killed', committedImpact((p) => this._onKilled(p)), { committedPresentation: true });
     // WS5: the room answers — one massive resonant punctuation when the player kills with a
@@ -3463,7 +3505,9 @@ export const audio = {
       // Dash: layered whoosh+thump (juice recipe), player-only. A swing-drive dash is the
       // same recipe slowed, so the pendulum press is audible without a second verb owner.
       if (p && p.shipId === this.state.playerId) {
-        this.play('sfx.shipDash', p.swung ? { gain: 0.85, rate: 0.78 } : { gain: 0.7 });
+        this.play('sfx.shipDash', p.swung
+          ? { gain: 0.85, rate: 0.78, playerOwned: true }
+          : { gain: 0.7, playerOwned: true });
       }
     });
     // Sustained cruise is still the engine-hum 'cruise' tier (65 Hz fifth). Presentation owns
@@ -4529,6 +4573,8 @@ export const audio = {
     const envelope = rt._priorityBus.applyCue(cue, nowMs);
     if (!envelope) return null;
     rt._criticalSquelchUntilMs = Math.max(rt._criticalSquelchUntilMs || 0, envelope.endMs);
+    const playerEndMs = Math.min(envelope.endMs, nowMs + PLAYER_CRITICAL_SQUELCH_MS);
+    rt._playerCriticalSquelchUntilMs = Math.max(rt._playerCriticalSquelchUntilMs || 0, playerEndMs);
     return envelope;
   },
 
@@ -4536,6 +4582,25 @@ export const audio = {
     const rt = this.rt;
     if (!rt) return false;
     return this._wallClockMs() < (rt._criticalSquelchUntilMs || 0);
+  },
+
+  _isPlayerOwnedCue(opts) {
+    if (!opts) return false;
+    if (opts.playerOwned === true || opts.isPlayer === true) return true;
+    const playerId = this.state && this.state.playerId;
+    if (playerId != null) {
+      if (opts.ownerId === playerId || opts.entityId === playerId) return true;
+      if (opts.entity && (opts.entity.isPlayer === true || opts.entity.id === playerId)) return true;
+    } else if (opts.entity && opts.entity.isPlayer === true) {
+      return true;
+    }
+    return false;
+  },
+
+  _isPlayerCriticalSquelchActive() {
+    const rt = this.rt;
+    if (!rt || !this._isCriticalSquelchActive()) return false;
+    return this._wallClockMs() < (rt._playerCriticalSquelchUntilMs || 0);
   },
 
   /** True when a recipe/id should cut through the squelch window (speech/objective/critical). */
@@ -4843,7 +4908,10 @@ export const audio = {
     // Strict hierarchy: while speech / objective / critical warning owns the ear,
     // do not stack weapon fire or routine UI noise on top of it. The player's own
     // verb, a refusal, and an immediate warning stay readable through that window.
-    if (this._isCriticalSquelchActive() && !this._isPriorityVoice(recipeId, opts)
+    const squelched = this._isPlayerOwnedCue(opts)
+      ? this._isPlayerCriticalSquelchActive()
+      : this._isCriticalSquelchActive();
+    if (squelched && !this._isPriorityVoice(recipeId, opts)
       && !mixCueStaysReadable(recipeId, opts)) {
       if (busName === 'ui' || busName === 'combat') return null;
     }
@@ -4863,14 +4931,16 @@ export const audio = {
     let lockRate = opts.lockRate === true;
     let occluded = false;
     let heardDist = 0;
+    const noDistanceCull = opts.noDistanceCull === true || recipeId === 'sfx.playerDamage';
     if (opts.position) {
       if (!Number.isFinite(opts.position.x) || !Number.isFinite(opts.position.z)) return null;
       const p = this._playerPos();
       const d = Math.hypot(opts.position.x - p.x, opts.position.z - p.z);
-      heardDist = d;
-      if (d > D_FAR) return null; // cull distant sounds
-      att = clamp(1 - (d - D_NEAR) / (D_FAR - D_NEAR), 0, 1); att *= att;
-      pan = clamp((opts.position.x - p.x) / PAN_SPAN, -1, 1);
+      heardDist = noDistanceCull ? 0 : d;
+      if (!noDistanceCull && d > D_FAR) return null; // cull distant sounds
+      att = noDistanceCull ? 1 : clamp(1 - (d - D_NEAR) / (D_FAR - D_NEAR), 0, 1);
+      if (!noDistanceCull) att *= att;
+      pan = cameraFramePan(opts.position.x, p.x);
       // Interior occlusion: a positional voice heard through the hull is muffled and quieter.
       const occl = environmentOcclusion(rt._environmentClass);
       if (occl.gain < 1 && rt._occlusionFilters && rt._occlusionFilters[busName]) {
@@ -4879,7 +4949,7 @@ export const audio = {
       }
     }
     // Player damage supplies ship-local panning. Explicit pan intentionally overrides the
-    // world-X positional fallback; all other positional sounds keep the established behavior.
+    // camera-frame positional fallback; all other positional sounds keep the established behavior.
     if (Number.isFinite(opts.pan)) pan = clamp(opts.pan, -1, 1);
     if (recipe.dopplerEnabled && opts.position && opts.entityId !== (this.state && this.state.playerId)) {
       const player = this.state && this.state.entities && this.state.playerId != null
@@ -5648,6 +5718,7 @@ export const audio = {
       rate: 1.4 * voicePerformance.rateScale,
       entity: target,
       velocity: target && target.vel,
+      playerOwned: !!(p.ownerId != null && this.state && p.ownerId === this.state.playerId),
     });
   },
 
@@ -5674,7 +5745,8 @@ export const audio = {
   _onDamage(p) {
     if (!p) return;
     const rt = this.rt;
-    if (p.isPlayer) { rt._lastDamageT = this.state.simTime; this._markMusicDirty(); }
+    const isPlayerHit = !!(p.isPlayer || (this.state && p.targetId != null && p.targetId === this.state.playerId));
+    if (isPlayerHit) { rt._lastDamageT = this.state.simTime; this._markMusicDirty(); }
 
     const layer = damageLayer(p);
     if (!layer) return;
@@ -5699,8 +5771,10 @@ export const audio = {
       || this._impactVoiceWasRock(p.targetId, nowMs, p.pos);
     if (onAsteroid && !this._claimImpactVoice(p.targetId, nowMs, p.pos, 'damage')) return;
 
-    const playerSignature = p.isPlayer ? resolvePlayerDamageAudioSignature(p, this.state) : null;
-    const hitPosition = playerSignature && playerSignature.position || p.pos || p.hitPoint;
+    const playerSignature = isPlayerHit ? resolvePlayerDamageAudioSignature(p, this.state) : null;
+    const hitPosition = isPlayerHit
+      ? ((playerSignature && playerSignature.position) || this._playerPos())
+      : (p.pos || p.hitPoint);
     const voicePerformance = impactVoicePerformance(p, impact, _impactVoicePerformanceScratch);
     const baseGain = onAsteroid ? 0.5 : (layer === 'armor' ? 0.8 : layer === 'shield' ? 0.7 : 0.9);
     const gain = playerSignature
@@ -5717,8 +5791,10 @@ export const audio = {
       detune: playerSignature ? playerSignature.detune : 0,
       pan: playerSignature ? playerSignature.pan : undefined,
       lockRate: !!playerSignature,
-      entity: attacker,
-      velocity: attacker && attacker.vel,
+      noDistanceCull: isPlayerHit,
+      primary: isPlayerHit,
+      entity: isPlayerHit ? target : attacker,
+      velocity: isPlayerHit ? undefined : (attacker && attacker.vel),
     });
     // W1: a pierce-through is the one hit that should sound like it went THROUGH — a quiet
     // brightened echo of the same impact voice, pitched up and pulled back, never a second recipe.
@@ -6642,9 +6718,7 @@ export const audio = {
 
   // CX-181 §6 — the gatehouse door reveal's three receipts, one authored voice per phase:
   // `lamp` the two-note klaxon, `grind` the heavy 0.9 s slide, `open` the leaves' seat-thud.
-  // The door stands to the pilot's SCREEN RIGHT at the start; under the fixed chase camera
-  // world +X is screen left, so the cue's pan mirrors the world-X fallback (an explicit pan
-  // overrides it). `position` still carries distance attenuation, hearing cull and occlusion.
+  // `position` carries distance attenuation, hearing cull, occlusion and the shared camera-frame pan.
   _onFoundryGate(p) {
     if (!p) return;
     const recipeId = p.phase === 'lamp' ? 'sfx_foundry_gate_klaxon'
@@ -6653,13 +6727,8 @@ export const audio = {
           : null;
     if (!recipeId) return;
     const position = Number.isFinite(p.x) && Number.isFinite(p.z) ? { x: p.x, z: p.z } : null;
-    let pan = null;
-    if (position) {
-      const player = this._playerPos();
-      if (position.x !== player.x) pan = clamp((player.x - position.x) / PAN_SPAN, -1, 1);
-    }
     this.play(recipeId, {
-      position, pan, warning: true, gain: p.phase === 'grind' ? 0.85 : 0.95,
+      position, warning: true, gain: p.phase === 'grind' ? 0.85 : 0.95,
     });
   },
 
@@ -6685,12 +6754,10 @@ export const audio = {
       const idx = Array.isArray(rt.voices) ? rt.voices.indexOf(previous) : -1;
       if (idx >= 0) this._dropVoiceAt(idx);
     }
-    // Same handedness as the gatehouse door: under the chase camera world +X is screen left.
-    const pan = position.x !== player.x ? clamp((player.x - position.x) / PAN_SPAN, -1, 1) : null;
     // The borrowed recipes would caption themselves as a salvage plate and a kill; the press
     // owns its words instead (only the warning, the beat a player can act on).
     const voice = this.play(cue.recipeId, {
-      position, pan, warning: true, gain: cue.gain, captionOwned: true,
+      position, warning: true, gain: cue.gain, captionOwned: true,
       ...(cue.rate != null ? { rate: cue.rate } : {}),
       ...(cue.ladderId ? { ladderId: cue.ladderId } : {}),
     });
@@ -7532,15 +7599,17 @@ export const audio = {
       return null;
     }
     let att = 1, pan = 0;
+    let startDist = 0;
     if (position) {
       if (!Number.isFinite(position.x) || !Number.isFinite(position.z)) return null;
       const pp = this._playerPos();
       const d = Math.hypot(position.x - pp.x, position.z - pp.z);
+      startDist = d;
       // A positioned loop past hearing attenuates to the silent floor on every mix term — the
       // node graph would render silence. Same cull law play() already applies to one-shots.
       if (d > D_FAR) return null;
       att = clamp(1 - (d - D_NEAR) / (D_FAR - D_NEAR), 0, 1); att *= att;
-      pan = clamp((position.x - pp.x) / PAN_SPAN, -1, 1);
+      pan = cameraFramePan(position.x, pp.x);
     }
     // Loops have their own pool: a one-shot crowd can never refuse a loop, and a loop never
     // takes a one-shot slot. Only the loop pool's own cap applies, ranked by live audibility.
@@ -7568,7 +7637,7 @@ export const audio = {
     const loopCap = Math.max(1, Number(this._voicePools().loop) || DEFAULT_VOICE_POOLS.loop);
     const audibility = Math.min(1, baseGain * att);
     while (liveLoops.length >= loopCap) {
-      const victim = this._leastAudibleLoop(liveLoops, audibility);
+      const victim = this._leastAudibleLoop(liveLoops, audibility, startDist);
       if (!victim) return null;
       this._dropLoopVoice(victim, ctx.currentTime);
       const idx = liveLoops.indexOf(victim);
@@ -7598,6 +7667,7 @@ export const audio = {
     }, rt._caches);
     v._panner = panner;
     v._baseGain = miningBeam ? 1 : baseGain;
+    v._audibilityBase = baseGain;
     v._audibility = audibility;
     if (miningBeam) v.gain.gain.value = att;
     v.busName = busName;
@@ -7608,10 +7678,8 @@ export const audio = {
     if (entity) v._trackEntity = entity;
     if (position) {
       v._loopPos = { x: position.x, z: position.z };
-      v.dist = Math.hypot(position.x - this._playerPos().x, position.z - this._playerPos().z);
-    } else {
-      v.dist = 0;
     }
+    v.dist = startDist;
     if (options.trackId != null) v.trackId = options.trackId;
     v.role = busName === 'engine'
       ? 'engineLoop'
@@ -7627,21 +7695,67 @@ export const audio = {
     return v;
   },
 
+  _currentLoopPosition(v) {
+    if (!v) return null;
+    const entities = this.state && this.state.entities;
+    if (v.trackId != null && entities && typeof entities.get === 'function') {
+      const e = v._trackOwnerGeneration != null
+        ? weaponOwnerForLife(this.state, v.trackId, v._trackOwnerGeneration)
+        : entities.get(v.trackId);
+      if (e && e.pos && Number.isFinite(e.pos.x) && Number.isFinite(e.pos.z)) return e.pos;
+    }
+    if (v._trackEntity && v._trackEntity.pos
+      && Number.isFinite(v._trackEntity.pos.x) && Number.isFinite(v._trackEntity.pos.z)) {
+      return v._trackEntity.pos;
+    }
+    if (v._loopPos && Number.isFinite(v._loopPos.x) && Number.isFinite(v._loopPos.z)) {
+      return v._loopPos;
+    }
+    return null;
+  },
+
   /** The quietest unprotected loop, or null when every live loop is at least as audible. */
-  _leastAudibleLoop(liveLoops, newcomerAudibility) {
+  _leastAudibleLoop(liveLoops, newcomerAudibility, newcomerDist = 0) {
+    if (!liveLoops || liveLoops.length === 0) return null;
+    const pp = this._playerPos();
     let victim = null;
     let lowest = Infinity;
+    let worstDist = -1;
     for (const v of liveLoops) {
       if (!v || v._stopped) continue;
       if (v.primary || v.critical || v.warning || v.refusalSource) continue;
-      const scale = v._audioResidencyActive === false ? 0 : 1;
-      const score = Number.isFinite(v._audibility)
-        ? v._audibility
-        : (Number(v._baseGain) || Number(v.callGain) || 0) * scale;
-      if (score < lowest) { lowest = score; victim = v; }
+      const pos = this._currentLoopPosition(v);
+      const base = Number.isFinite(v._audibilityBase)
+        ? v._audibilityBase
+        : (Number(v._baseGain) || Number(v.callGain) || 0);
+      const envelope = Number.isFinite(v._fieldEnvelope) ? v._fieldEnvelope : 1;
+      const statusScale = Number.isFinite(v._statusScale) ? v._statusScale : 1;
+      const residency = v._audioResidencyActive === false ? 0 : 1;
+      let score, dist;
+      if (pos) {
+        dist = Math.hypot(pos.x - pp.x, pos.z - pp.z);
+        v.dist = dist;
+        let att = dist > D_FAR ? 0 : clamp(1 - (dist - D_NEAR) / (D_FAR - D_NEAR), 0, 1);
+        att *= att;
+        score = Math.max(0, base * att * envelope * statusScale * residency);
+        v._audibility = score;
+      } else {
+        dist = 0;
+        score = Number.isFinite(v._audibility)
+          ? v._audibility
+          : Math.max(0, base * envelope * statusScale * residency);
+      }
+      if (score < lowest - 1e-6 || (Math.abs(score - lowest) <= 1e-6 && dist > worstDist)) {
+        lowest = score;
+        worstDist = dist;
+        victim = v;
+      }
     }
     if (!victim) return null;
-    return newcomerAudibility > lowest + 1e-6 ? victim : null;
+    return (newcomerAudibility > lowest + 1e-6
+      || (Math.abs(newcomerAudibility - lowest) <= 1e-6 && worstDist > newcomerDist + 1e-6))
+      ? victim
+      : null;
   },
 
   _endLoopVoice(v) {
@@ -7758,6 +7872,11 @@ export const audio = {
     rt._commsDuckUntilS = 0;
     rt._commsDuckGain = COMMS_DUCK.gain;
     rt._commsDuckLive = 1;
+    if (rt._musicDuckReqs) rt._musicDuckReqs.length = 0;
+    rt._musicDuckLive = 1;
+    rt._musicDuckLastS = undefined;
+    rt._musicDuckLastWall = undefined;
+    invalidateBusGainCache(rt, 'music');
     this._reconcileDockedState(forceUndock);
     // X4 P0: the boss latch is entity-ID state from the outgoing session. A mid-boss quit must not
     // leave the next run in the boss stem (nothing would ever release those IDs).
@@ -8180,7 +8299,7 @@ export const audio = {
     voice._baseGain = plan.gain;
     this._setParam(voice.gain && voice.gain.gain, plan.gain * duck, t, 0.35);
     if (voice._panner && voice._panner.pan) {
-      this._setParam(voice._panner.pan, clamp((plan.x - player.pos.x) / PAN_SPAN, -1, 1), t, 0.25);
+      this._setParam(voice._panner.pan, cameraFramePan(plan.x, player.pos.x), t, 0.25);
     }
     this._detuneGateThroat(voice, plan.spinCents, t);
   },
@@ -8619,7 +8738,7 @@ export const audio = {
       ? Math.hypot(speakerPos.x - player.pos.x, speakerPos.z - player.pos.z) : null;
     const voiced = withRadioBand(resolved, speakerDistanceWu);
     const pan = speakerPos && player && player.pos
-      ? Math.max(-1, Math.min(1, (speakerPos.x - player.pos.x) / PAN_SPAN)) : 0;
+      ? cameraFramePan(speakerPos.x, player.pos.x) : 0;
     // Industrial punctuation: the mic solenoid keys open, the voice rides the carrier, then the
     // squelch tail collapses it. Scheduled starts keep the gap tight and sample-accurate.
     this.play('sfx_comms_key_click', { gain: BARK_PUNCT.keyGain, startTime: t0, captionOwned: true });
@@ -8944,6 +9063,7 @@ export const audio = {
       lockRate: onGrid,
       critical: isCritical,
       captionOwned: opts.captionOwned === true,
+      noDistanceCull: rid === 'sfx.playerDamage',
     });
     if (clearCadence) this.play('sfx_stunt_link', {
       gain: 0.3, rate: this._noteFreq('E', 5) / 880, lockRate: true,
@@ -10433,6 +10553,11 @@ export const audio = {
       seen.add(v);
       this._applyLoopPosition(v, rt, entities, pp, now);
     }
+    for (const v of rt.loopVoices || []) {
+      if (!v || seen.has(v)) continue;
+      seen.add(v);
+      this._applyLoopPosition(v, rt, entities, pp, now);
+    }
   },
 
   _applyLoopPosition(v, rt, entities, pp, now) {
@@ -10473,7 +10598,9 @@ export const audio = {
     const pos = tracked ? e.pos : v._loopPos;
     const envelope = Number.isFinite(v._fieldEnvelope) ? v._fieldEnvelope : 1;
     const statusScale = Number.isFinite(v._statusScale) ? v._statusScale : 1;
-    const base = Number(v._baseGain) || Number(v.callGain) || 0;
+    const base = Number.isFinite(v._audibilityBase)
+      ? v._audibilityBase
+      : (Number(v._baseGain) || Number(v.callGain) || 0);
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) {
       // A non-positional bed (station room tone, fuel alarm) is ranked by its authored level.
       v.dist = 0;
@@ -10521,7 +10648,7 @@ export const audio = {
     }
     v._audioCulledSince = null;
     v._audioResidencyActive = true;
-    const pan = clamp((pos.x - pp.x) / PAN_SPAN, -1, 1);
+    const pan = cameraFramePan(pos.x, pp.x);
     const t = now == null ? rt.ctx.currentTime : now;
     const isWeaponLoop = v.role === 'weaponLoop'
       || (v.busName === 'combat' && v.loop);

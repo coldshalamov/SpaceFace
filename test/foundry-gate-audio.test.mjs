@@ -1,7 +1,7 @@
 // CX-181 §6 — the gatehouse door reveal is audible. The sim's own hold clock emits one
 // `foundry:gate` receipt per phase at the shipped timing (FOUNDRY_GATE_LAMP_S then
 // FOUNDRY_GATE_GRIND_S), and the audio owner turns each phase into its authored voice,
-// positioned at the door. Pure routing characterization: no AudioContext is created here.
+// positioned at the door. Routing uses a stubbed play; bearing uses a minimal fake AudioContext.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -18,6 +18,69 @@ import {
 
 const DT = 1 / 60;
 const OPEN_PHASE_AT = FOUNDRY_GATE_LAMP_S + FOUNDRY_GATE_GRIND_S;
+
+class FakeAudioParam {
+  constructor(value = 0) { this.value = value; }
+  setValueAtTime(value) { this.value = value; return this; }
+  linearRampToValueAtTime(value) { this.value = value; return this; }
+  exponentialRampToValueAtTime(value) { this.value = value; return this; }
+  setTargetAtTime(value) { this.value = value; return this; }
+  cancelScheduledValues() { return this; }
+}
+
+function fakeAudioContext() {
+  const ctx = {
+    currentTime: 0,
+    state: 'running',
+    sampleRate: 44100,
+    createGain: () => ({ gain: new FakeAudioParam(1), connect() {}, disconnect() {} }),
+    createOscillator: () => ({
+      frequency: new FakeAudioParam(440), detune: new FakeAudioParam(0), type: 'sine',
+      connect() {}, disconnect() {}, start() {}, stop() {},
+    }),
+    createBiquadFilter: () => ({
+      frequency: new FakeAudioParam(1000), Q: new FakeAudioParam(1), type: 'lowpass',
+      connect() {}, disconnect() {},
+    }),
+    createBufferSource: () => ({
+      buffer: null, loop: false, playbackRate: new FakeAudioParam(1),
+      connect() {}, disconnect() {}, start() {}, stop() {},
+    }),
+    createStereoPanner: () => ({ pan: new FakeAudioParam(0), connect() {}, disconnect() {} }),
+    createWaveShaper: () => ({ curve: null, oversample: 'none', connect() {}, disconnect() {} }),
+    createBuffer: (channels, length, sampleRate) => ({
+      length, sampleRate, numberOfChannels: channels,
+      getChannelData: () => new Float32Array(length),
+    }),
+  };
+  return ctx;
+}
+
+function playableHost(s) {
+  const ctx = fakeAudioContext();
+  const host = Object.create(audio);
+  const bus = { gain: new FakeAudioParam(1), connect() {}, disconnect() {} };
+  host.state = s;
+  host.state.settings = {
+    audio: { muted: false },
+    video: { motionReduce: true },
+    accessibility: { captions: false },
+  };
+  host.rt = {
+    ctx,
+    voices: [],
+    sfxBus: bus,
+    engineBus: bus,
+    ambientBus: bus,
+    combatBus: bus,
+    uiBus: bus,
+    commsBus: bus,
+    _nextVoiceId: 1,
+    _bakeDisabled: true,
+    _caches: {},
+  };
+  return host;
+}
 
 function state() {
   const player = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 260 }, radius: 20, data: {} };
@@ -98,11 +161,17 @@ test('the three receipts request the authored door voices at the door, panned sc
   for (const entry of played) {
     assert.deepEqual(entry.opts.position, { x: door.pos.x, z: door.pos.z },
       'the cue is positioned at the door, not on the pilot');
-    // The door stands at hall-local x = -280 from the start; world +X is screen left, so the
-    // screen-right door must pan positive.
-    assert.ok(entry.opts.pan > 0.99, `${entry.recipeId} pans right (${entry.opts.pan})`);
+    assert.equal(entry.opts.pan == null, true,
+      `${entry.recipeId} delegates camera-frame pan to play(), no hand flip`);
     assert.equal(entry.opts.warning, true, `${entry.recipeId} stays readable under a comms squelch`);
   }
+
+  const audibleHost = playableHost(s);
+  const voice = audibleHost.play('sfx_foundry_gate_klaxon', {
+    position: { x: door.pos.x, z: door.pos.z }, warning: true, gain: 0.95,
+  });
+  assert.ok(voice && voice._panner && voice._panner.pan.value > 0.99,
+    `camera frame: the screen-right door pans positive (${voice && voice._panner && voice._panner.pan.value})`);
 
   const byId = new Map(RECIPES.map((recipe) => [recipe.id, recipe]));
   for (const id of ['sfx_foundry_gate_klaxon', 'sfx_foundry_gate_grind', 'sfx_foundry_gate_seat']) {

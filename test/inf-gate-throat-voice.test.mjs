@@ -143,7 +143,7 @@ test('repair: the station approach bed no longer hums a docking bed at a gate', 
 });
 
 test('live owner: the nearest gate sings its own throat, panned, captioned once', () => {
-  const { h, started, captions } = host({ gates: [gate(7, 150, { z: 0 })] });
+  const { h, started, captions } = host({ gates: [gate(7, -150, { z: 0 })] });
   h._updateGateThroat();
   assert.equal(started.length, 1);
   const v = started[0];
@@ -153,7 +153,7 @@ test('live owner: the nearest gate sings its own throat, panned, captioned once'
   assert.equal(v.position, null, 'distance is the planner\'s, not the generic tracked falloff');
   const g = v.gain.gain.calls.at(-1);
   assert.ok(g > 0 && g <= GATE_THROAT_PEAK, `gain lands in the authored band: ${g}`);
-  assert.ok(v._panner.pan.calls.at(-1) > 0, 'a gate to the right pans right');
+  assert.ok(v._panner.pan.calls.at(-1) > 0, 'camera frame: world -X is screen-right and pans positive');
   assert.ok(v.sources[0].detune.calls.at(-1) > 0, 'inside the spin-up radius the ring climbs');
   assert.equal(captions.length, 1, 'the first approach names the place');
   assert.match(String(captions[0].text), /A jump gate hums/);
@@ -163,11 +163,11 @@ test('live owner: the nearest gate sings its own throat, panned, captioned once'
 });
 
 test('live owner: a wormhole moans and sags; a new gate re-voices; docked/paused/off flight is silent', () => {
-  const w = host({ gates: [gate(9, -120, { wormhole: true })] });
+  const w = host({ gates: [gate(9, 120, { wormhole: true })] });
   w.h._updateGateThroat();
   assert.equal(w.started[0].recipeId, 'sfx_wormhole_throat');
   assert.ok(w.started[0].sources[0].detune.calls.at(-1) < 0, 'the wormhole throat sags as you close');
-  assert.ok(w.started[0]._panner.pan.calls.at(-1) < 0, 'a throat to the left pans left');
+  assert.ok(w.started[0]._panner.pan.calls.at(-1) < 0, 'camera frame: world +X is screen-left and pans negative');
   assert.match(String(w.captions[0].text), /wormhole throat moans/);
 
   w.h.state.entityIndex.gates = [gate(10, 100)];
