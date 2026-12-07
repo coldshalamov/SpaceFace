@@ -11,8 +11,11 @@ import { SWARM_ARENA_ART } from './swarmArenaArt.js';
 import {
   FLIGHT_CARD_FOOTER,
   FLIGHT_CARD_TITLE,
+  FLIGHT_CARD_TOUCH_FOOTER,
+  FLIGHT_CARD_TOUCH_TITLE,
   flightCardRows,
   flightCardRowText,
+  flightCardTouchRows,
 } from './loadingFlightCard.js';
 
 // The words follow the load reason (launchStage below): only Continue reads the restore line; a Swarm
@@ -459,11 +462,22 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const card = ensureFlightCard();
     if (!card || !flightCardList) return;
     let rows;
-    try { rows = flightCardRows(state || { settings: {} }); }
-    catch (_) { rows = flightCardRows({ settings: {} }); }
-    const painted = rows.map(flightCardRowText).join('|');
+    // A touch phone is taught with its thumbs: the same card space, touch words (data-sf-mobile="1").
+    let touch = false;
+    try { touch = document.documentElement.getAttribute('data-sf-mobile') === '1'; } catch (_) { touch = false; }
+    if (touch) rows = flightCardTouchRows();
+    else {
+      try { rows = flightCardRows(state || { settings: {} }); }
+      catch (_) { rows = flightCardRows({ settings: {} }); }
+    }
+    const painted = `${touch ? 'touch:' : ''}${rows.map(flightCardRowText).join('|')}`;
     if (flightCardPainted === painted) return;
     flightCardPainted = painted;
+    try {
+      const title = card.querySelector?.('.boot-flt__title'), foot = card.querySelector?.('.boot-flt__foot');
+      if (title) title.textContent = touch ? FLIGHT_CARD_TOUCH_TITLE : FLIGHT_CARD_TITLE;
+      if (foot) foot.textContent = touch ? FLIGHT_CARD_TOUCH_FOOTER : FLIGHT_CARD_FOOTER;
+    } catch (_) { /* the rows still paint */ }
     while (flightCardList.firstChild) flightCardList.removeChild(flightCardList.firstChild);
     for (const row of rows) {
       if (row.lead) {
