@@ -431,8 +431,6 @@ async function precompileNow(
   let canopyPipelineWarmup = null;
   let keepWarmupPrograms = false;
   let stagingAttached = true;
-  // Probes whose programs the title warm linked (even part way: an abort keeps what linked).
-  const retainedProbeMeshes = [];
 
   try {
     const vf = installVisualOverrides(createVisualFactory(), { releaseMode: true });
@@ -464,17 +462,19 @@ async function precompileNow(
       staging.add(mesh);
       index++;
       if (incremental) {
-        staging.updateMatrixWorld(true);
+        if (options.retainProbeMeshes === true) {
+          // Staging only ever holds the probe in flight: the walk per compile stays one probe long.
+          staging.updateMatrix();
+          staging.matrixWorld.copy(staging.matrix);
+          mesh.updateMatrixWorld(true);
+        } else staging.updateMatrixWorld(true);
         await options.preparePipelines(mesh);
-        // The flight world draws these under the directional shadow variant when shadows are on.
-        if (options.shadowVariant === true) {
-          await prepareDirectionalShadowPipelineVariant(renderer, scene, mesh, options.preparePipelines);
-        }
         if (precompileGenerationFor(renderer) === generation) {
           compiledShipKeys.add(spec.key);
-          // Only a finished probe is kept: an abort mid-probe disposes the partial one with staging.
+          // Only a finished probe is kept, and it leaves the scene at once. An abort mid-probe
+          // disposes the partial one with staging.
           if (options.retainProbeMeshes === true) {
-            retainedProbeMeshes.push(mesh);
+            openingKeepGroupFor(renderer).add(mesh);
             retainedKeysFor(renderer).add(spec.key);
           }
         }
@@ -586,18 +586,6 @@ async function precompileNow(
       programs: renderer.info && renderer.info.programs ? renderer.info.programs.length : 0,
     };
   } finally {
-    if (retainedProbeMeshes.length && precompileGenerationFor(renderer) === generation) {
-      // Re-parent the linked probes out of the staging group: disposeObject(staging) below must not
-      // dispose their materials, or the programs they hold would be released with them.
-      // A re-run (the player went back to the title) adds to the group; nothing linked is dropped.
-      let keep = openingKeepAliveByRenderer.get(renderer);
-      if (!keep) {
-        keep = new THREE.Group();
-        keep.name = 'SF_Precompile_Adventure_Opening';
-        openingKeepAliveByRenderer.set(renderer, keep);
-      }
-      for (const mesh of retainedProbeMeshes) keep.add(mesh);
-    }
     if (stagingAttached) scene.remove(staging);
     if (lightStaging) {
       lightStaging.removeFromParent();
@@ -701,8 +689,31 @@ export function precompileAdventureOpeningPipelines(renderer, scene, camera, opt
   if (!specs.length) return Promise.resolve({ skipped: true, reason: 'already compiled' });
   return precompileNow(
     renderer, scene, camera, specs, false, compiledShipKeysFor(renderer), precompileGenerationFor(renderer),
-    { ...options, retainProbeMeshes: true, shadowVariant: true },
+    { ...options, retainProbeMeshes: true },
   );
+}
+
+function openingKeepGroupFor(renderer) {
+  let keep = openingKeepAliveByRenderer.get(renderer);
+  if (!keep) {
+    keep = new THREE.Group();
+    keep.name = 'SF_Precompile_Adventure_Opening';
+    openingKeepAliveByRenderer.set(renderer, keep);
+  }
+  return keep;
+}
+
+// The kept probes borrow cache-shared textures and materials (visualFactory's caches), so release
+// frees only what a probe owns: its geometry. Programs stay with the live materials that use them.
+function releaseProbeGeometry(root) {
+  root.traverse((object) => {
+    releaseStaticBatchGeometryForObject(object);
+    if (object.geometry && typeof object.geometry.dispose === 'function'
+      && !(object.geometry.userData && object.geometry.userData.spacefaceSharedAsset)) {
+      object.geometry.dispose();
+    }
+  });
+  root.clear();
 }
 
 function retainedKeysFor(renderer) {
@@ -718,7 +729,7 @@ export function releaseAdventureOpeningWarm(renderer) {
   const keep = openingKeepAliveByRenderer.get(renderer);
   openingKeepAliveByRenderer.delete(renderer);
   if (!keep) return false;
-  disposeObject(keep);
+  releaseProbeGeometry(keep);
   return true;
 }
 
@@ -872,7 +883,7 @@ export function invalidatePrecompileState(renderer, options = {}) {
   const opening = openingKeepAliveByRenderer.get(renderer);
   openingKeepAliveByRenderer.delete(renderer);
   openingRetainedKeysByRenderer.delete(renderer);
-  if (opening && options.dispose !== false) disposeObject(opening);
+  if (opening && options.dispose !== false) releaseProbeGeometry(opening);
 }
 
 /** The linked Adventure opening probes the title warm keeps alive (null before any ran). */

@@ -43,6 +43,9 @@ export function createTitleWarmJob({
 }) {
   return async ({ yieldToMain }) => {
     onStart();
+    // Done means the job ran to its end (or can never succeed): an early return, a failure or the
+    // Play abort leaves the lane to be offered again.
+    let completed = false;
     try {
       if (!isLive()) return;
       let precompile; let compileModule;
@@ -53,6 +56,7 @@ export function createTitleWarmJob({
       const { renderer, scene, camera } = gpu;
       if (!renderer.extensions?.get?.('KHR_parallel_shader_compile')) {
         bootMark(`${markName}-done`, 'no-parallel-compile');
+        completed = true; // it can never succeed on this GPU
         return;
       }
       const compileSafely = compileModule.compileScenePipelinesSafely;
@@ -75,11 +79,12 @@ export function createTitleWarmJob({
       try {
         const result = await launch(precompile, { preparePipelines, yieldToMain });
         bootMark(`${markName}-done`, result && (result.reason || `${result.programs ?? '?'} programs`));
+        completed = true;
       } catch (error) {
         if (error && error.name === 'AbortError') bootMark(`${markName}-done`, 'aborted');
         else console.warn(`[boot] ${markName} failed`, error);
       }
-    } finally { onEnd(); }
+    } finally { onEnd(completed); }
   };
 }
 
@@ -111,7 +116,7 @@ export function registerTitleWarmLanes({
   const job = (id, markName, launch, onDone) => createTitleWarmJob({
     isLive, isAborted: () => runner.isAborted(), gpu, loadModules, bootMark, markName, launch, compileUnit,
     onStart: () => { active = id; },
-    onEnd: () => { if (active === id) active = null; onDone(); runner.wake(); },
+    onEnd: (completed) => { if (active === id) active = null; if (completed) onDone(); runner.wake(); },
   });
   runner.registerLane(createParkedJobLane({
     id: 'global-compile',

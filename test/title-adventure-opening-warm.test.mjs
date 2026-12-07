@@ -47,7 +47,9 @@ const materialsOf = (root) => {
 // the first two (the screen is sRGB + neutral tone mapping; the bloom scene target is linear, none).
 function fakeGpu() {
   const linked = new Set();
+  const scene = new THREE.Scene();
   const log = []; // { key, fresh, variant }
+  const stagingSizes = [];
   let target = null;
   const renderer = {
     extensions: { get: (name) => (name === 'KHR_parallel_shader_compile' ? {} : null) },
@@ -59,6 +61,8 @@ function fakeGpu() {
     setRenderTarget(t) { target = t || null; },
     getRenderTarget: () => target,
     compileAsync: async (subject) => {
+      const staging = scene.getObjectByName('SF_Precompile_Staging');
+      if (staging) stagingSizes.push(staging.children.length);
       const variant = [target ? 'linear' : renderer.outputColorSpace, target ? 0 : renderer.toneMapping,
         renderer.shadowMap.enabled ? 'shadow' : 'noshadow'].join('/');
       for (const m of materialsOf(subject)) {
@@ -68,7 +72,6 @@ function fakeGpu() {
       }
     },
   };
-  const scene = new THREE.Scene();
   const keyLight = new THREE.DirectionalLight(0xffffff, 1);
   scene.add(keyLight);
   const sceneTarget = { isWebGLRenderTarget: true, name: 'rtScene' };
@@ -79,18 +82,20 @@ function fakeGpu() {
     _compilePostRoute: (route, subject, camera, lighting) => compileScenePipelinesForRenderTarget(
       renderer, route === 'bloom' ? sceneTarget : null, subject, camera, lighting),
   };
-  return { renderer, linked, log, scene, owner, camera: owner.camera };
+  return { renderer, linked, log, scene, owner, camera: owner.camera, stagingSizes };
 }
 
-function rig({ hasSave = false, fakeGlobal = false } = {}) {
+function rig({ hasSave = false, fakeGlobal = false, gate = null } = {}) {
+  const live = { on: true };
+  const loads = { started: 0, gate };
   let clock = 0;
   const frames = [];
   const runner = createTitleDwellRunner({ now: () => clock, requestFrame: (fn) => frames.push(fn), isHidden: () => false });
   const gpu = fakeGpu();
   const marks = [];
   const lanes = registerTitleWarmLanes({
-    runner, now: () => clock, isLive: () => true, gpu: gpu.owner,
-    loadModules: async () => [fakeGlobal ? quickGlobal(gpu) : precompile, compileModule],
+    runner, now: () => clock, isLive: () => live.on, gpu: gpu.owner,
+    loadModules: async () => { loads.started++; if (loads.gate) await loads.gate; return [fakeGlobal ? quickGlobal(gpu) : precompile, compileModule]; },
     bootMark: (name, detail) => marks.push(detail ? `${name}:${detail}` : name),
     compileUnit: (node) => gpu.owner._compilePostRoute(gpu.owner._selectPostRoute(), node, gpu.camera, gpu.scene),
     proofPasses: () => ['offscreen'],
@@ -106,7 +111,7 @@ function rig({ hasSave = false, fakeGlobal = false } = {}) {
     }
     return until();
   };
-  return { runner, gpu, marks, drive, lanes, hasSave, ticks: () => ticks };
+  return { runner, gpu, marks, drive, lanes, hasSave, live, loads, ticks: () => ticks };
 }
 
 // The global warm is its own (slow, already tested) job: the ordering tests stand a short one in for
@@ -169,7 +174,7 @@ test('Adventure door intent: the drain after the title dwell links zero new prog
   t.diagnostic(`adventure warm: ${r.gpu.log.length} material compiles, ${r.gpu.linked.size} distinct programs, ${r.ticks()} dwell ticks`);
   assert.ok(!done(r.marks, 'title-pipeline-warm'), 'the global job had not started: Adventure door starts first');
   const variants = new Set(r.gpu.log.map((e) => e.variant));
-  assert.ok([...variants].every((v) => v.startsWith('linear/0/')), `warm links the bloom-target variant only: ${[...variants]}`);
+  assert.ok([...variants].every((v) => v === 'linear/0/noshadow'), `warm links the bloom-target variant only, and never turns shadows on: ${[...variants]}`);
 
   const keep = adventureOpeningWarmKeepAlive(r.gpu.renderer);
   assert.ok(keep, 'the linked probes are kept alive');
@@ -178,7 +183,10 @@ test('Adventure door intent: the drain after the title dwell links zero new prog
   r.runner.abortAndHandOver(); // the click
   const drained = await drain(r, adventureBuilders());
   assert.ok(drained.length > 0);
-  assert.deepEqual(drained.filter((e) => e.fresh).map((e) => e.key), [], 'the drain links nothing the title warm had not');
+  // The shadow variant is the drain's own, under the veil; every default-settings (no shadow) program is linked.
+  assert.deepEqual(drained.filter((e) => e.fresh && e.variant.endsWith('/noshadow')).map((e) => e.key), [],
+    'the drain links no non-shadow program the title warm had not');
+  assert.ok(Math.max(...r.gpu.stagingSizes) <= 1, `staging holds only the probe in flight: ${Math.max(...r.gpu.stagingSizes)}`);
 
   // Flight began: the opening plan is linked, the kept probes go.
   assert.equal(precompile.releaseAdventureOpeningWarm(r.gpu.renderer), true);
@@ -249,4 +257,21 @@ test('an abort leaves no partial probe in the keep-alive group', async () => {
   for (const mesh of keep ? keep.children : []) {
     for (const m of materialsOf(mesh)) assert.ok(r.gpu.linked.has(`${materialKey(m)}#linear/0/noshadow`));
   }
+});
+
+test('a job that returned early is offered again, not marked done', async () => {
+  let release;
+  const r = rig({ gate: new Promise((resolve) => { release = resolve; }) });
+  r.runner.start();
+  r.runner.focusDoor('adventure', { source: 'focus' });
+  assert.ok(await r.drive(() => r.loads.started > 0, 200), 'the Adventure job started');
+  r.live.on = false; // the title stopped being live while the job loaded its modules
+  release();
+  await r.drive(() => false, 20);
+  assert.ok(!r.marks.includes('title-adventure-warm-start'), 'it returned early');
+  r.live.on = true;
+  r.loads.gate = null;
+  r.runner.reset(); r.runner.start();
+  r.runner.focusDoor('adventure', { source: 'focus' });
+  assert.ok(await r.drive(() => done(r.marks, 'title-adventure-warm')), `offered again: ${r.marks.join(', ')}`);
 });
