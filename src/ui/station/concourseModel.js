@@ -20,7 +20,7 @@ import { generateContacts, missionBoardSlots } from './barContacts.js';
 import { disabledServiceWhy, playerYardSummary } from './serviceQuotes.js';
 import { holdUnitSellPrice } from './stationHubModel.js';
 import { missionDockAttention } from './missionDockAttention.js';
-import { MISSION_ATTENTION_KIND, readyTurnInsAt } from '../../missions/missionAttention.js';
+import { MISSION_ATTENTION_KIND, isUnassignedContract47a, readyTurnInsAt } from '../../missions/missionAttention.js';
 import { isChoiceECourierReady } from '../../story/endings/eligibility.js';
 import { decantQuote } from '../../systems/stationServices.js';
 import { counted } from '../numberFormat.js';
@@ -587,11 +587,23 @@ export function jobsDoorSummary(state, stationId, attention) {
   if (readyHere > 0) {
     return `${counted(readyHere, 'job', 'jobs')} ready to turn in${openCount > 0 ? ` · ${openCount} open` : ''}`;
   }
-  // The job you already hold (the installed 47-A included) leads; the board is the second clause.
-  const held = trackedJob(state) || activeJobs(state)[0];
+  // The job you already hold leads; the board is the second clause. The opening's 47-A, installed
+  // but not yet sent for, is not held work here (the shared attention skips it the same way).
+  const jobs = activeJobs(state);
+  const tracked = trackedJob(state);
+  const unassigned = (m) => isUnassignedContract47a(state, m);
+  const own = tracked && !unassigned(tracked) ? tracked : jobs.find((m) => !unassigned(m));
+  if (own) {
+    return `${playerFacingContractTitle(own)}${openCount > 0 ? ` · ${openCount} open on the board` : ''}`;
+  }
+  // Only that 47-A is held: the door names the board's lead job, the row the badge marks and the
+  // board opens on, so the first hub names one next job.
+  if (attention && attention.surface === 'board' && attention.title) {
+    return `Recommended: ${attention.title}${openCount > 0 ? ` · ${openCount} open` : ''}`;
+  }
+  const held = tracked || jobs[0];
   if (held) {
-    const title = playerFacingContractTitle(held);
-    return `${title}${openCount > 0 ? ` · ${openCount} open on the board` : ''}`;
+    return `${playerFacingContractTitle(held)}${openCount > 0 ? ` · ${openCount} open on the board` : ''}`;
   }
   if (openCount > 0 && bestPay > 0) {
     return `${openCount} open · best pays ${fmtCr(bestPay)} cr`;

@@ -149,3 +149,29 @@ test('the hub strip never tells a docked pilot to dock, and yields its Next line
   const flying = { ui: { docked: false, dockedStationId: null } };
   assert.equal(journalStripLines(flying, lines).next, 'Next: dock at a station, accept and track a job, then undock.');
 });
+
+test('the first hub Jobs door names the starter job the board leads with, not the 47-A', async () => {
+  const { buildConcourseDoors } = await import('../src/ui/station/concourseModel.js');
+  const race = raceRow();
+  const warm = warmRow();
+  const starter = starterRow('starter_hitch', 1, 'Cut iron for the dock repairs');
+  const slots = [race, warm, starter];
+  const state = firstHourState({ slots });
+  // The real opening: hints on (the 47-A is installed but not yet sent for) and the 47-A tracked.
+  state.settings.gameplay.tutorialHints = true;
+  state.ui.trackedMissionId = 'contract-47a';
+  const doorSummary = () => buildConcourseDoors(state, HELIOS, { id: HELIOS })
+    .find((door) => door.id === 'contracts').summary;
+  assert.ok(doorSummary().startsWith('Recommended: Cut iron for the dock repairs'),
+    `one next job on the first hub, got '${doorSummary()}'`);
+
+  // Starter job taken but not tracked: the door names the job the pilot holds, not the 47-A
+  // and not the next board recommendation.
+  state.missions.active.push({
+    id: 'starter-starter_hitch-1', status: 'active', type: 'mining_quota', source: 'starterJob',
+    title: 'Cut iron for the dock repairs', stationId: HELIOS,
+    params: { starterJobId: 'starter_hitch', starterStep: 1 },
+  });
+  state.missions.boards[HELIOS].slots = [race, warm];
+  assert.ok(doorSummary().startsWith('Cut iron for the dock repairs'), `held job leads, got '${doorSummary()}'`);
+});
