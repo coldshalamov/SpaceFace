@@ -4547,7 +4547,8 @@ export function createHud(ctx, alerts) {
     const rvx = ((e.vel && e.vel.x) || 0) - ((player.vel && player.vel.x) || 0);
     const rvz = ((e.vel && e.vel.z) || 0) - ((player.vel && player.vel.z) || 0);
     const closingSpeed = -((rvx * c.dx + rvz * c.dz) / (c.dist || 1));
-    const speedIcon = closingSpeed >= 0.5 ? '▸' : (closingSpeed <= -0.5 ? '▹' : '');
+    // the bare numeral: a lone arrow glyph before it read as noise, not as a direction
+    const speedIcon = '';
     const rawSpeedText = Math.abs(closingSpeed) >= 0.5 ? `${speedIcon}${Math.round(Math.abs(closingSpeed))}` : '';
     // INF-019: the per-sample marker holds a beat once accepted — no threshold flicker,
     // no digit churn, and still exactly one textContent write per accepted change.
