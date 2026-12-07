@@ -121,7 +121,7 @@ export const FLIGHT_POWER_COPY = Object.freeze({
  */
 export const POWER_STRIP = Object.freeze([
   Object.freeze({ id: 'telekinesis', name: 'Telekinesis', action: 'telekinesis', fallback: 'RMB', icon: 'target',
-    line: 'Time almost stops. Drag a box over what you want to throw, drag a direction, let go.' }),
+    line: 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go.' }),
   Object.freeze({ id: 'line', name: FLIGHT_POWER_COPY[6].name, action: 'tether', fallback: 'F', icon: 'line',
     line: 'Rope a ship or rock. Swing on heavy things, throw light ones.' }),
   Object.freeze({ id: 'pull', name: FLIGHT_POWER_COPY[1].name, action: 'pull', fallback: '1', icon: 'well', line: FLIGHT_POWER_COPY[1].caption }),

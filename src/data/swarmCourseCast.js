@@ -95,7 +95,7 @@ function castRound(round, stream, packages) {
  * its plan (jobs, plain-words line, groups) and its one best answer beside the packages the wave
  * owner already understands.
  */
-function recipeRound(round, stream, recipe, answer) {
+function recipeRound(round, stream, recipe, answer = null) {
   const plan = composeEncounter({ id: `swarm:r${round}`, ...recipe });
   return Object.freeze({
     round,
@@ -120,7 +120,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gateIndex: 0, atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 7 }], entrance: { gateIndex: 0, atTick: 0, afterOpeningBeat: true }, formation: 'river' },
     ],
-  }, 'Shoot the Wasps'),
+  }),
   recipeRound(2, [W('wasp_swarmer', 10)], {
     // A pincer: front and rear doors at once.
     groups: [

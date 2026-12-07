@@ -25,14 +25,22 @@ import {
   offerTeachingCard,
   markTeachingMechanicUsed,
   resetSwarmTeachingSession,
+  buildSwarmRoundCard,
+  isSwarmRockStrike,
+  installSwarmTeaching,
+  releaseSwarmTeaching,
 } from '../src/ui/swarmTeaching.js';
 import { SWARM_TEACHING_TTL_S, SWARM_TEACH_MECHANIC_BY_ENEMY } from '../src/data/swarmTeaching.js';
 import { STAGE_SLOTS } from '../src/ui/stage.js';
-import { hintTextFor } from '../src/systems/survivalAnnounce.js';
+import { hintTextFor, survivalAnnounce } from '../src/systems/survivalAnnounce.js';
 import { swarmCourseTwists } from '../src/systems/swarmCourseTwists.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
+import { setPromptDevice, setGamepadGlyphSet } from '../src/ui/bindings.js';
+import { POWER_STRIP } from '../src/ui/powerRail.js';
+import { survivalHud } from '../src/ui/survivalHud.js';
+import { createRunState } from '../src/core/runState.js';
 
 // A doc shaped for the lane's host: documentElement > body > #ui-root, the same parent
 // index.html uses, so the lane host resolves to a real container.
@@ -209,6 +217,21 @@ function withLane(run, { state = null } = {}) {
   }
 }
 
+async function withLaneAsync(run, { state = null } = {}) {
+  resetSwarmTeachingSession();
+  const env = installDom();
+  const bus = createBus();
+  const lane = mountSwarmTeaching({ bus, state: state || createState(), ttlMs: 50 });
+  bus.emit('ui:loadingHidden', { mode: 'flight' });
+  try {
+    await run({ lane, bus, doc: env.doc });
+  } finally {
+    lane.destroy();
+    resetSwarmTeachingSession();
+    env.restore();
+  }
+}
+
 test('Foundry Round 4 teaches the rebound Shove once when four hostiles close and no power has cast', () => {
   const pilot = { id: 1, type: 'ship', team: 1, alive: true, pos: { x: 0, z: 0 } };
   const hostiles = [90, 140, 190, 221].map((x, i) => ({ id: i + 2, type: 'ship', team: 3,
@@ -282,7 +305,7 @@ test('Foundry Round 4 teaches the rebound Shove once when four hostiles close an
       tick();
       assert.equal(lane.visibleId(), 'swarm:brief:4:shove', 'a new eligible run can teach it again');
       bus.emit('run:waveStarted', { wave: 5 });
-      assert.equal(lane.visibleId(), null, 'the teaching card belongs to Round 4');
+      assert.equal(lane.visibleId(), 'swarm:round:5', 'Round 5 retires the Round 4 shove card and seats its own ONE verb card');
     } finally { course.destroy(); }
   }, { state });
 });
@@ -556,71 +579,152 @@ test('the three emitters all go through the one lane; nothing draws its own card
     'the lane draws on its own seat — one teaching card at a time, owner demo 2026-11-23');
 });
 
-const ROPE = Object.freeze({ id: 'swarm:lesson:rope', mechanic: SWARM_TEACH_MECHANIC.ropeThrow, kicker: 'Line',
-  verb: 'tether', sticky: true, line: 'Rope a rock, then tap again to throw' });
-
 function laneText(lane) {
   const host = lane.laneEl();
   return host ? host.children.map((c) => c.textContent + ' ' + c.children.map((k) => k.textContent).join(' ')).join(' | ') : '';
 }
 
-test('round one: the rope card is first and names the live Line key; the shoot line and the first sighting wait behind it', () => {
-  const state = createState();
-  state.playerId = 1;
+function createSwarmState(wave = 1) {
+  const player = { id: 1, type: 'ship', team: 1, alive: true, pos: { x: 0, z: 0 }, radius: 12, data: {} };
+  const hostile = { id: 9, type: 'ship', team: 3, alive: true, pos: { x: 120, z: 0 }, radius: 10,
+    data: { lootTableId: 'wasp_swarmer', combat: { targetId: 1 }, ai: { forcePlayerTarget: true, huntPlayer: true } } };
+  const debris = { id: 10, type: 'asteroid', alive: true, pos: { x: 40, z: 0 }, radius: 8,
+    data: { swarmArenaDebris: true } };
+  const plainRock = { id: 12, type: 'asteroid', alive: true, pos: { x: 45, z: 0 }, radius: 8, data: {} };
+  const entities = new Map([[player.id, player], [hostile.id, hostile], [debris.id, debris], [plainRock.id, plainRock]]);
+  return {
+    mode: 'flight', playerId: player.id, tick: 0, simTime: 0,
+    run: Object.assign(createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: 7 }), {
+      arenaId: FOUNDRY_ARENA_ID, wave, phase: 'active',
+    }),
+    player: { targetId: null, targetKind: null, selectCycle: null },
+    entities,
+    entityList: [...entities.values()],
+    settings: { controls: { bindings: null }, gameplay: { controlScheme: 'pilot' } },
+    ui: { screenStack: [] },
+  };
+}
+
+test('round one shows exactly ONE card: the telekinesis verb card, with no brief and no first-sighting card', () => {
+  const state = createSwarmState(1);
   withLane(({ lane, bus }) => {
-    bus.emit('swarm:teachGate', { hold: true });
-    assert.equal(lane.offer(BRIEF), 'held', 'the round brief (the shoot line) waits while the rope lesson is unlearned');
-    assert.equal(lane.offer(CODEX), 'held', 'the first-sighting card waits too: two cards never stack');
-    bus.emit('swarm:teach', ROPE);
-    assert.equal(lane.visibleId(), ROPE.id, 'the rope card is the first card the player meets');
-    assert.deepEqual(lane.liveIds(), [ROPE.id], 'nothing else is on the glass or in the queue');
-    assert.match(laneText(lane), /F . Line/, 'the kicker carries the live Line key from the binding map');
-    assert.match(laneText(lane), /tap again to throw/i);
-    // The live key comes from the binding map: rebinding changes the card.
-    assert.ok(/RMB|F|Right/.test(laneText(lane)), 'a key is named on the card');
+    bus.emit('run:waveStarted', { wave: 1, tick: 0 });
+    assert.equal(lane.visibleId(), 'swarm:round:1');
+    assert.deepEqual(lane.queuedIds(), [], 'zero queued cards behind Round 1');
+    assert.deepEqual(lane.liveIds(), ['swarm:round:1']);
+  }, { state });
+
+  resetSwarmTeachingSession();
+  const env = installDom();
+  const bus = createBus();
+  const lane = installSwarmTeaching({ bus, state, ttlMs: 60_000 });
+  try {
+    bus.emit('ui:loadingHidden', { mode: 'flight' });
+    const hud = Object.create(survivalHud);
+    hud.state = state;
+    hud._readProfile = () => null;
+    hud._onCastAnnounced({ wave: 1, line: 'A rushing pack', answer: 'Shoot the Wasps', jobs: ['pressure'], showAnswer: true });
+    assert.deepEqual(lane.liveIds(), [], 'survivalHud wave 1 offers nothing');
+  } finally {
+    releaseSwarmTeaching();
+    resetSwarmTeachingSession();
+    env.restore();
+  }
+
+  const annBus = createBus();
+  const taught = [];
+  annBus.on('swarm:teach', (p) => taught.push(p));
+  const announcer = Object.create(survivalAnnounce);
+  announcer.state = state;
+  announcer.bus = annBus;
+  announcer._wave = 1;
+  announcer._hintedEnemyIds = new Set();
+  announcer._hintsThisWave = 0;
+  announcer._bossAnnouncedWave = 0;
+  announcer._tryCounterHint('wasp_swarmer');
+  assert.deepEqual(taught, [], 'no round-1 first-sighting card is emitted in Swarm');
+  assert.ok(announcer._hintedEnemyIds.has('wasp_swarmer'), 'the contact is still marked told for wave 2');
+});
+
+test('round one card names RIGHT-drag and LEFT-drag exactly on keyboard, and live glyphs on pad and touch', () => {
+  const state = createSwarmState(1);
+  setPromptDevice('kbm');
+  try {
+    const kbm = buildSwarmRoundCard(state, 1);
+    assert.equal(kbm.line, 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go.');
+    assert.match(kbm.kicker, /Telekinesis/);
+    setPromptDevice('gamepad');
+    setGamepadGlyphSet('xb');
+    const xbox = buildSwarmRoundCard(state, 1);
+    assert.match(xbox.line, /^Time almost stops\./);
+    assert.ok(xbox.line.includes('LB + X'), 'the Xbox card uses the live Xbox glyph helper');
+    assert.ok(xbox.kicker.includes('Telekinesis'), 'the pad kicker uses the live gamepad glyph helper');
+    setGamepadGlyphSet('ds');
+    const ps = buildSwarmRoundCard(state, 1);
+    assert.ok(ps.line.includes('LB + □'), 'the PlayStation card uses the live PlayStation glyph helper');
+    setGamepadGlyphSet('xb');
+    setPromptDevice('touch');
+    const touch = buildSwarmRoundCard(state, 1);
+    assert.match(touch.line, /Tap Telekinesis/);
+    assert.equal(POWER_STRIP[0].line, 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go.');
+  } finally { setGamepadGlyphSet('xb'); setPromptDevice('kbm'); }
+});
+
+test('round one card is sticky and retires only on a real telekinesis throw or telekinesis hit', async () => {
+  const state = createSwarmState(1);
+  await withLaneAsync(async ({ lane, bus }) => {
+    bus.emit('run:waveStarted', { wave: 1 });
+    assert.equal(lane.visibleId(), 'swarm:round:1');
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    assert.equal(lane.visibleId(), 'swarm:round:1', '120 ms past the 50 ms read clock still does not retire the sticky card');
+    bus.emit('telekinesis:cast', { thrown: 0 });
+    assert.equal(lane.visibleId(), 'swarm:round:1', 'an empty cast is not proof');
+    bus.emit('telekinesis:cast', { thrown: 1 });
+    assert.equal(lane.visibleId(), null, 'a real telekinesis throw retires it');
+  }, { state });
+
+  resetSwarmTeachingSession();
+  withLane(({ lane, bus }) => {
+    bus.emit('run:waveStarted', { wave: 1 });
+    bus.emit('combat:collisionConsequence', {
+      otherId: 10, targetId: 9, targetHostile: true,
+      provenance: { actorId: 1, tag: 'telekinesis' },
+    });
+    assert.equal(lane.visibleId(), null, 'a telekinesis debris hit also retires it');
   }, { state });
 });
 
-test('round one: a latch or a reel does not retire the rope card; a real throw does, and the shoot line follows', () => {
-  const state = createState();
-  state.playerId = 1;
-  withLane(({ lane, bus }) => {
-    bus.emit('swarm:teachGate', { hold: true });
-    lane.offer(BRIEF);
-    lane.offer(CODEX);
-    bus.emit('swarm:teach', ROPE);
-    bus.emit('tether:latched', { sourceId: 1, targetId: 10 });
-    assert.equal(lane.visibleId(), ROPE.id, 'roping a rock leaves the rope card up');
-    bus.emit('tether:reel', { sourceId: 1, targetId: 10 });
-    assert.equal(lane.visibleId(), ROPE.id, 'a reel with no throw leaves it up');
-    bus.emit('massline:throw', { cut: { accepted: true } });
-    assert.equal(lane.visibleId(), BRIEF.id, 'the throw retires the rope card and the shoot line takes the seat');
-    assert.deepEqual(lane.queuedIds(), [CODEX.id, 'swarm:target:lesson'], 'the first-sighting card follows the brief, and the Tab card queues behind it (never beside it)');
-    bus.emit('swarm:teach', ROPE);
-    assert.equal(lane.liveIds().includes(ROPE.id), false, 'once learned, the rope card never shows again this session');
-  }, { state });
-});
+test('round two lock card retires when a hostile lock lands, not on Shift-Tab or Tab with nothing selectable', () => {
+  const state = createSwarmState(2);
+  const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+  const prevWindow = globalThis.window;
+  const keydown = [];
+  globalThis.window = { addEventListener: (type, fn) => { if (type === 'keydown') keydown.push(fn); }, removeEventListener() {} };
+  try {
+    withLane(({ lane, bus }) => {
+      bus.emit('run:waveStarted', { wave: 2 });
+      assert.equal(lane.visibleId(), 'swarm:round:2');
+      assert.match(laneText(lane), /Tab|Target/);
+      for (const fn of keydown) fn({ code: 'Tab', shiftKey: true });
+      assert.equal(lane.visibleId(), 'swarm:round:2', 'Shift-Tab targets objects, not hostiles');
+      for (const fn of keydown) fn({ code: 'Tab', shiftKey: false, repeat: false });
+      assert.equal(lane.visibleId(), null, 'Tab with a live selectable hostile retires through selectNext prediction');
+    }, { state });
 
-test('round one: with no throw the rope window releases the shoot line but never retires the rope card', () => {
-  const state = createState();
-  withLane(({ lane, bus }) => {
-    bus.emit('swarm:teachGate', { hold: true });
-    lane.offer(BRIEF);
-    bus.emit('swarm:teach', ROPE);
-    assert.equal(lane.visibleId(), ROPE.id);
-    bus.emit('swarm:teachGate', { hold: false, reason: 'window' });
-    assert.equal(lane.visibleId(), ROPE.id, 'the window closing only lets the held cards queue; the rope card stays until a throw');
-    assert.ok(lane.queuedIds().includes(BRIEF.id), 'the shoot line is queued behind the rope card');
-  }, { state });
-});
-
-test('round one: the rope gate is open only until the player has thrown once in the session', () => {
-  const state = createState();
-  withLane(({ lane, bus }) => {
-    bus.emit('massline:throw', {});
-    bus.emit('swarm:teachGate', { hold: true });
-    assert.equal(lane.offer(BRIEF), 'shown', 'a pilot who has thrown does not wait behind a rope lesson');
-  }, { state });
+    keydown.length = 0;
+    resetSwarmTeachingSession();
+    state.entities.delete(9);
+    withLane(({ lane, bus }) => {
+      bus.emit('run:waveStarted', { wave: 2 });
+      assert.equal(lane.visibleId(), 'swarm:round:2');
+      for (const fn of keydown) fn({ code: 'Tab', shiftKey: false, repeat: false });
+      assert.equal(lane.visibleId(), 'swarm:round:2', 'Tab with no selectable hostile proves nothing');
+      bus.emit('swarm:targetLocked', { targetId: 9, wave: 2 });
+      assert.equal(lane.visibleId(), null, 'a real hostile lock retires the card');
+    }, { state });
+  } finally {
+    if (hadWindow) globalThis.window = prevWindow; else delete globalThis.window;
+  }
 });
 
 test('a new round retires the previous round brief on the wave boundary', () => {
@@ -671,11 +775,8 @@ test('the latch resolution reads the same hull id the announcer reads (data.loot
     assert.equal(lane.visibleId(), CODEX.id);
     bus.emit('tether:latched', { sourceId: 1, targetId: null });
     assert.equal(lane.visibleId(), CODEX.id);
-    // The detonator dart is a taught Line hull too: catching one counts the same as a Wasp.
-    lane.retire(CODEX.id);
-    resetSwarmTeachingSession();
   });
-  resetSwarmTeachingSession();
+
   const env = installDom();
   const bus = createBus();
   const state = createState();
@@ -693,52 +794,91 @@ test('the latch resolution reads the same hull id the announcer reads (data.loot
   }
 });
 
-test('a later run whose rope card was already shown does not hold the shoot line behind a gate that cannot open', () => {
-  const state = createState();
-  state.playerId = 1;
+test('round three rope card retires on any real player latch, including a rock, and ignores a non-player latch', () => {
+  const state = createSwarmState(3);
   withLane(({ lane, bus }) => {
-    // Run one: the gate holds, the rope card shows, the pilot never throws.
-    bus.emit('swarm:teachGate', { hold: true });
-    bus.emit('swarm:teach', ROPE);
-    assert.equal(lane.visibleId(), ROPE.id);
-    bus.emit('run:ended', {});
-    // Run two in the same page session: the rope card is spent, so nothing may wait for it.
-    bus.emit('swarm:teachGate', { hold: true });
-    assert.notEqual(lane.offer(BRIEF), 'held', 'the round brief is offered at once, not after the 8 s rope window');
+    bus.emit('run:waveStarted', { wave: 3 });
+    assert.equal(lane.visibleId(), 'swarm:round:3');
+    assert.match(laneText(lane), /Line/);
+    bus.emit('tether:latched', { sourceId: 999, targetId: 10 });
+    assert.equal(lane.visibleId(), 'swarm:round:3', 'a non-player latch proves nothing');
+    bus.emit('tether:latched', { sourceId: 1, targetId: 10 });
+    assert.equal(lane.visibleId(), null, 'the player latching even a rock proves the rope verb');
   }, { state });
 });
 
-test('the rope card outlives the rope window and retires only on a real throw; the held cards queue behind it', () => {
-  const state = createState();
-  state.playerId = 1;
+test('round four throw card needs a hit: a missed throw, whip impact and any debris-rock collision are distinct', () => {
+  const state = createSwarmState(4);
   withLane(({ lane, bus }) => {
-    bus.emit('swarm:teachGate', { hold: true });
-    assert.equal(lane.offer(BRIEF), 'held');
-    bus.emit('swarm:teach', ROPE);
-    assert.equal(lane.visibleId(), ROPE.id);
-    // The sim's window closes with no throw: the held cards are released, the rope card stays.
-    bus.emit('swarm:teachGate', { hold: false, reason: 'window' });
-    assert.equal(lane.visibleId(), ROPE.id, 'no throw yet: the rope card is still showing');
-    assert.ok(lane.queuedIds().includes(BRIEF.id), 'the round brief waits behind the rope card');
-    // A real throw retires the rope card and the next card seats.
-    bus.emit('massline:throw', {});
-    assert.equal(lane.visibleId(), BRIEF.id, 'the throw retires the rope card and the brief seats');
-  }, { state });
-});
-
-test('the Tab card queues behind the round-one cards and the first Tab retires it for the session', () => {
-  const state = createState();
-  state.playerId = 1;
-  const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window');
-  const prevWindow = globalThis.window;
-  const keydown = [];
-  globalThis.window = { addEventListener: (type, fn) => { if (type === 'keydown') keydown.push(fn); }, removeEventListener() {} };
-  try { withLane(({ lane, bus }) => {
-    bus.emit('swarm:teachGate', { hold: true });
+    bus.emit('run:waveStarted', { wave: 4 });
+    assert.equal(lane.visibleId(), 'swarm:round:4');
     bus.emit('massline:throw', { cut: { accepted: true } });
-    assert.ok(lane.liveIds().includes('swarm:target:lesson'), 'round one offers the Tab card once the rope lesson is done');
-    assert.match(laneText(lane), /Tab/, 'the card names the Tab key');
-    for (const fn of keydown) fn({ code: 'Tab' });
-    assert.equal(lane.liveIds().includes('swarm:target:lesson'), false, 'the first Tab retires it');
-  }, { state }); } finally { if (hadWindow) globalThis.window = prevWindow; else delete globalThis.window; }
+    assert.equal(lane.visibleId(), 'swarm:round:4', 'a missed throw does not retire the hit lesson');
+    bus.emit('tether:whipImpact', { targetId: 10, victimId: 9 });
+    assert.equal(lane.visibleId(), null, 'a whip impact into a hostile retires it');
+  }, { state });
+
+  resetSwarmTeachingSession();
+  withLane(({ lane, bus }) => {
+    bus.emit('run:waveStarted', { wave: 4 });
+    bus.emit('combat:collisionConsequence', {
+      otherId: 10, targetId: 9, targetHostile: true,
+      provenance: { actorId: 1, tag: 'telekinesis' },
+    });
+    assert.equal(lane.visibleId(), null, 'a thrown debris-rock collision retires it');
+  }, { state });
+
+  assert.equal(isSwarmRockStrike(state, { targetId: 10, victimId: 9 }, 'whip'), true, 'any debris rock counts');
+  assert.equal(isSwarmRockStrike(state, { targetId: 12, victimId: 9 }, 'whip'), false, 'a non-debris rock does not count');
+  assert.equal(isSwarmRockStrike(state, {
+    otherId: 10, targetId: 9, targetHostile: true,
+    provenance: { actorId: 1, tag: 'telekinesis' },
+  }, 'collision'), true, 'stockpile/refill/remnant debris all share the same predicate');
+  assert.equal(isSwarmRockStrike(state, {
+    otherId: 12, targetId: 9, targetHostile: true,
+    provenance: { actorId: 1, tag: 'telekinesis' },
+  }, 'collision'), false);
+});
+
+test('round five shows the lock card even after round two used Tab, then retires on the round-five lock', () => {
+  const state = createSwarmState(2);
+  withLane(({ lane, bus }) => {
+    bus.emit('run:waveStarted', { wave: 2 });
+    assert.equal(lane.visibleId(), 'swarm:round:2');
+    bus.emit('swarm:targetLocked', { targetId: 9, wave: 2 });
+    assert.equal(lane.visibleId(), null);
+    state.run.wave = 5;
+    bus.emit('run:waveStarted', { wave: 5 });
+    assert.equal(lane.visibleId(), 'swarm:round:5', 'repeat:true lets the deliberate Round 5 reteach through');
+    bus.emit('swarm:targetLocked', { targetId: 9, wave: 5 });
+    assert.equal(lane.visibleId(), null);
+  }, { state });
+});
+
+test('survivalAnnounce emits swarm:targetLocked once for a live Swarm hostile lock and ignores object or non-Swarm locks', () => {
+  const state = createSwarmState(2);
+  state.tick = 0;
+  const bus = createBus();
+  const locks = [];
+  bus.on('swarm:targetLocked', (p) => locks.push(p));
+  const announcer = Object.create(survivalAnnounce);
+  announcer.state = state;
+  announcer.bus = bus;
+  announcer._muted = false;
+  announcer._lastLockedHostileId = null;
+  announcer._arenaIntroArmed = false;
+  announcer._waveIntroArmed = 0;
+  state.player.targetId = 9;
+  state.player.targetKind = 'hostile';
+  announcer.update();
+  announcer.update();
+  assert.deepEqual(locks, [{ targetId: 9, wave: 2 }], 'the same lock emits once');
+  state.player.targetKind = 'object';
+  announcer.update();
+  assert.equal(locks.length, 1, 'an object lock is ignored');
+  state.run.ruleset = 'gauntlet';
+  state.player.targetKind = 'hostile';
+  announcer._lastLockedHostileId = null;
+  announcer.update();
+  assert.equal(locks.length, 1, 'non-Swarm locks stay silent');
 });

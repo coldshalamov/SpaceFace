@@ -54,6 +54,7 @@ import {
   isRoomKillCausePhrase,
 } from './swarmHudLayer.js';
 import { getSwarmTeaching, SWARM_TEACH_MECHANIC } from './swarmTeaching.js';
+import { SWARM_TEACHING_LADDER_ROUNDS } from '../data/swarmTeaching.js';
 
 const STYLE_ID = 'sf-crun-css';
 /** How long an earn receipt stays on screen, in sim seconds. */
@@ -1268,16 +1269,15 @@ export const survivalHud = {
       this._cast = null;
       this._castUntil = -1;
       this._castSig = '';
+      // Rounds 1-5 each show ONE verb card owned by swarmTeaching.js; the tactical brief stays off
+      // the glass there so the ladder never lands as a second card.
+      if (wave >= 1 && wave <= SWARM_TEACHING_LADDER_ROUNDS) return;
       // A veteran profile omits the tactical answer (`shouldShowCastAnswer`), so the card falls back
       // to the plain-words line alone rather than offering an empty card.
       const answer = model.answer || '';
-      // Round one's order is a player's order: shoot first (its answer starts with "Shoot"). The
-      // Line on a rock is taught later, by state (swarmCourseTwists: SWARM_ROUND_LESSONS), when a
-      // rock is actually within rope reach.
-      const shootFirst = wave === 1 && /^shoot/i.test(String(answer || ''));
       teaching.offer({
         id: `swarm:brief:${wave}`,
-        mechanic: shootFirst ? SWARM_TEACH_MECHANIC.shoot : SWARM_TEACH_MECHANIC.line,
+        mechanic: SWARM_TEACH_MECHANIC.line,
         kicker: formatSwarmRoundKicker(run || { wave }),
         title: answer ? model.line : '',
         line: answer || model.line,
