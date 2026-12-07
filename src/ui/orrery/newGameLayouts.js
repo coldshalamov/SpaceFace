@@ -22,6 +22,16 @@ ${NG} > .sf-ng-header .k-sentence,
 ${NG} > .sf-ng-header > p {
   color:rgb(${BONE} / .88) !important; }
 
+/* the folded form: a closed Options word; open, the four fields stand as they always did */
+${NG} .sf-ng-options { margin:0; }
+${NG} .sf-ng-options > summary { list-style:none; cursor:pointer; display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 14px;
+  border:1px solid rgb(${BONE} / .28); border-radius:6px; font-size:16px; color:rgb(${BONE} / .92); }
+${NG} .sf-ng-options > summary::-webkit-details-marker { display:none; }
+${NG} .sf-ng-options > summary::after { content:'+'; font-weight:700; }
+${NG} .sf-ng-options[open] > summary::after { content:'�2'; }
+${NG} .sf-ng-options > summary:focus-visible { outline:2px solid rgb(${BONE} / .9); outline-offset:2px; }
+${NG} .sf-ng-options[open] > summary { margin-bottom:12px; }
+
 /* field labels + body secondary copy */
 ${NG} .orr-ng-label {
   color:rgb(${BONE} / .88) !important; letter-spacing:.22em !important; }
@@ -339,7 +349,7 @@ html.sf-reduce-motion ${NG} :is(.orr-stopscale .k-word, .orr-stoparc .k-word, .o
   /* the difficulty scale stood on end ran 196px down a 237px form column, so IRONMAN sat under the fold at 844×390:
      its stations close to 28px rows (the scale re-measures them and redraws its ruler), the stack rides up into its
      own top pad, and the live stop's sentence stands beside the words as a ruled aside instead of under them */
-  ${NGD} .sf-ng-body > div:has(> #sf-ng-difficulty-desc) { position:relative !important; }
+  ${NGD} .sf-ng-body div:has(> #sf-ng-difficulty-desc) { position:relative !important; }
   ${NGD} .sf-ng-body .orr-ng-gap { height:4px !important; }
   /* the column's scroll fade (the seed waits below) shortens to 18px so it no longer greys the last stop */
   ${NGD} > .sf-ng-body {
@@ -352,9 +362,9 @@ html.sf-reduce-motion ${NG} :is(.orr-stopscale .k-word, .orr-stoparc .k-word, .o
     margin:0 !important; padding:2px 0 2px 12px !important; border-left:1px solid rgb(${BONE} / .3) !important;
     font-size:12.5px !important; line-height:1.4 !important; text-wrap:pretty; }
   /* the aside rides beside the live stop (the last one hangs from its row's foot so a third line stays above the fold) */
-  ${NGD} .sf-ng-body > div:has(.orr-stopscale__row > li:nth-child(2) > [aria-pressed="true"]) > #sf-ng-difficulty-desc { top:56px !important; }
-  ${NGD} .sf-ng-body > div:has(.orr-stopscale__row > li:nth-child(3) > [aria-pressed="true"]) > #sf-ng-difficulty-desc { top:96px !important; }
-  ${NGD} .sf-ng-body > div:has(.orr-stopscale__row > li:nth-child(4) > [aria-pressed="true"]) > #sf-ng-difficulty-desc { top:154px !important; translate:0 -100%; }
+  ${NGD} .sf-ng-body div:has(.orr-stopscale__row > li:nth-child(2) > [aria-pressed="true"]) > #sf-ng-difficulty-desc { top:56px !important; }
+  ${NGD} .sf-ng-body div:has(.orr-stopscale__row > li:nth-child(3) > [aria-pressed="true"]) > #sf-ng-difficulty-desc { top:96px !important; }
+  ${NGD} .sf-ng-body div:has(.orr-stopscale__row > li:nth-child(4) > [aria-pressed="true"]) > #sf-ng-difficulty-desc { top:154px !important; translate:0 -100%; }
 }
 
 /* 701–1100 wide desktop: the four beats share a ~380–560px stage, so each title had ~90–120px and
@@ -577,7 +587,7 @@ ${NGD} .sf-ng-sheet { margin-top:10px !important; padding-top:8px !important; bo
   ${NGD} > .sf-ng-body > .orr-ng-gap + .orr-ng-gap,
   ${NGD} > .sf-ng-body > .orr-ng-gap:last-child { display:none !important; }
   ${NGD} .orr-ng-seed-field > #sf-ng-seed-desc { margin-top:6px !important; margin-bottom:4px !important; }
-  ${NGD} > .sf-ng-body > div > .k-words + .k-sentence { margin-top:6px !important; }
+  ${NGD} > .sf-ng-body div > .k-words + .k-sentence { margin-top:6px !important; }
 }
 /* Up to 1099px tall (1440x900, 1536x864, 1800x1000): the window is shorter than 1080p with the same form
    in it, so the footnote under Back / Launch also stands 56px above the foot of the frame, not 5vw. */

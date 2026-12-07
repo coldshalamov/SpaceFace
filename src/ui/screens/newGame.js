@@ -654,6 +654,15 @@ export const newGameScreen = {
     body.appendChild(firstFlightField.wrap);
     body.appendChild(hairline());
     body.appendChild(seedField.wrap);
+    // The launch is one press with sensible defaults (Wren, Standard, Teach me, a random universe):
+    // pilot name, difficulty, first flight and the seed fold under a closed Options word. The hull
+    // choice is the stage's own picture and stays out. Closed details are not rendered, so Tab and
+    // the pad skip them; open, every field is an ordinary Tab stop.
+    const options = el('details', 'sf-ng-options');
+    const optionsSum = el('summary', 'k-word k-word--emph sf-ng-options__sum', 'Options');
+    options.appendChild(optionsSum);
+    for (const node of [...body.children]) { if (node !== starterField.wrap) options.appendChild(node); }
+    body.insertBefore(options, body.firstChild);
     firstFlightWords.addEventListener('focusout', (e) => {
       if (e.relatedTarget && firstFlightWords.contains(e.relatedTarget)) return;
       for (const b of firstFlightWords.querySelectorAll('.k-word')) b.tabIndex = -1;
@@ -931,6 +940,15 @@ export const newGameScreen = {
       cue('confirm'); nav(ctx, 'popScreen');
     });
     rootEl.appendChild(foot);
+    // Enter on the screen starts the run with the defaults (or whatever is set). Words, the Options
+    // summary and selects answer their own Enter; a text field's Enter is the same press.
+    rootEl.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat) return;
+      const tag = String((e.target && e.target.tagName) || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'SUMMARY' || tag === 'SELECT' || tag === 'A' || tag === 'TEXTAREA') return;
+      if (launch.getAttribute('aria-disabled') === 'true') return;
+      e.preventDefault(); cue('confirm'); this._launch(ctx);
+    });
 
     const launchError = el('p', 'k-sentence sf-ng-launch-error');
     launchError.setAttribute('role', 'alert');
@@ -1023,7 +1041,7 @@ export const newGameScreen = {
     refs = {
       root: rootEl, title, body, stage, foot, name, seed, diff, diffWords, diffDesc, launch, back, launchError,
       starterWords, starterDesc, hullName, hullBlurb, renderLoadout, renderWorkPreview,
-      firstFlightWords, firstFlightDesc, flownBefore: false,
+      options, firstFlightWords, firstFlightDesc, flownBefore: false,
       starter: DEFAULT_STARTER,
       setLaunching, unsubStartFailed, unsubLoading, cancelHullRelease, syncBodyOverflow, bodyRo, ctx,
       isLaunching: () => launching,
@@ -1197,7 +1215,8 @@ export const newGameScreen = {
       // focus() and select() make the browser lay the whole screen out: do it after the first frame has
       // painted (the yard and the ring measure in that frame), not inside the show, and not at all if the
       // screen is hidden or disposed first
-      const field = refs.name;
+      // Closed Options: the one press is Launch, so it takes focus; an open Options keeps name entry.
+      const field = refs.options && !refs.options.open ? refs.launch : refs.name;
       const token = {};
       this._nameFocus = token;
       let attempts = 0;
@@ -1212,7 +1231,7 @@ export const newGameScreen = {
           return;
         }
         this._nameFocus = null;
-        try { field.focus(); field.select(); } catch (e) {}
+        try { field.focus(); if (field === refs.name) field.select(); } catch (e) {}
       };
       if (typeof requestAnimationFrame === 'function') requestUiFrame(() => requestUiFrame(focusName));
       else focusName();
