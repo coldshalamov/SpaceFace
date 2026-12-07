@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { swarmArenaTierForRun, swarmArenaDebrisLayout } from '../src/data/swarmArenaLadder.js';
-import { swarmOpeningTerrainStage as stageFor, planSwarmOpeningTerrain as plan } from '../src/data/swarmOpeningTerrain.js';
+import {
+  swarmOpeningTerrainStage as stageFor, planSwarmOpeningTerrain as plan, planSwarmLessonObjects, LESSON_OBJECTS_PER_ROUND,
+} from '../src/data/swarmOpeningTerrain.js';
 import { planSwarmTerrainStock, SWARM_DEBRIS_MAX } from '../src/systems/swarmArena.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 
@@ -196,4 +198,22 @@ test('negative control: removing production planner wiring removes the authored 
   const broken = src.replace('const openingStage = swarmOpeningTerrainStage({', 'const openingStage = (() => null)({');
   assert.notEqual(broken, src, 'negative control must mutate the real call site');
   assert.equal(arenaHarness({ source: broken }).planWave(1).length, 0);
+});
+
+test('lesson objects: rounds 3 and 4 place their one object; a spot that does not fit is dropped, never forced', () => {
+  const anchor = { x: 0, z: 0 };
+  const laneAt = { x: 0, z: 800 };
+  assert.deepEqual(planSwarmLessonObjects({ wave: 1, anchor, laneAt }), [], 'round 1 uses the opening pocket, nothing new');
+  assert.deepEqual(planSwarmLessonObjects({ wave: 5, anchor, laneAt }), [], 'round 5 needs no placement: its second pack exists');
+  const heavy = planSwarmLessonObjects({ wave: 3, anchor, laneAt });
+  assert.ok(heavy.length > 0 && heavy.length <= LESSON_OBJECTS_PER_ROUND);
+  assert.ok(heavy.every(s => s.lessonObject === 'heavy' && s.radius < 14), 'heavy = top-of-band pebble the starting line can hold');
+  const wall = planSwarmLessonObjects({ wave: 4, anchor, laneAt });
+  assert.ok(wall.length > 0 && wall.every(s => s.lessonObject === 'wall' && Math.abs(s.z - laneAt.z) < 200),
+    'the wall rocks stand beside the freight lane');
+  assert.deepEqual(planSwarmLessonObjects({ wave: 4, anchor }), [], 'no lane, no wall rock');
+  // Blocked by a solid or refused by the floor: dropped.
+  const blocked = heavy.map(s => ({ x: s.x, z: s.z, radius: 30 }));
+  assert.deepEqual(planSwarmLessonObjects({ wave: 3, anchor, laneAt, existing: blocked }), []);
+  assert.deepEqual(planSwarmLessonObjects({ wave: 3, anchor, laneAt, layout: { accept: () => false } }), []);
 });

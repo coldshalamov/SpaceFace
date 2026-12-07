@@ -59,3 +59,44 @@ export function planSwarmOpeningTerrain({ stage, anchor, existing = [], occupied
   }
   return spots;
 }
+
+// Lesson objects (content.swarm-rounds-1-5): rounds 3 and 4 each place the thing their verb needs,
+// at authored spots, tagged `lessonObject` so the one lesson evaluator (swarmCourseTwists) can find
+// them. Round 3 'heavy' is the heaviest rock the pilot's starting line can still hold: a metal
+// pebble at the top of the pebble band (class I carries 20 t; a boulder is 60 t and says TOO
+// HEAVY). Round 4 'wall' rocks stand just off the freight lane's edge: a throw from there ends in
+// the lane wall. `frame` 'anchor' = offset from the pilot's anchor, 'lane' = offset from the
+// freight lane's centre. Candidates, not promises: a spot that does not fit is dropped.
+export const LESSON_STATIONS = Object.freeze([
+  { round: 3, object: 'heavy', frame: 'anchor', x: 130, z: -60, radius: 13.5, material: 'metal' },
+  { round: 3, object: 'heavy', frame: 'anchor', x: -140, z: 120, radius: 13.5, material: 'metal' },
+  { round: 4, object: 'wall', frame: 'lane', x: -300, z: -125, radius: 13, material: 'rock' },
+  { round: 4, object: 'wall', frame: 'lane', x: 0, z: -125, radius: 13, material: 'rock' },
+  { round: 4, object: 'wall', frame: 'lane', x: 300, z: -125, radius: 13, material: 'rock' },
+].map((row, index) => Object.freeze({ ...row, index })));
+
+/** At most this many bodies per lesson object, however many candidates fit. */
+export const LESSON_OBJECTS_PER_ROUND = 2;
+
+/**
+ * Lesson-object spots for a round, through the same clearance and floor checks as the opening
+ * court: a spot that overlaps a solid or fails `layout.accept` is dropped, never forced.
+ * `laneAt` is the freight lane's centre (the Foundry hall owns it); a lane row without one is
+ * dropped. Pure: no randomness, no clock.
+ */
+export function planSwarmLessonObjects({ wave, anchor, laneAt = null, existing = [], layout } = {}) {
+  if (!anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.z) || !Array.isArray(existing)) return [];
+  const spots = [];
+  for (const row of LESSON_STATIONS) {
+    if (row.round !== wave || spots.length >= LESSON_OBJECTS_PER_ROUND) continue;
+    const origin = row.frame === 'lane' ? laneAt : anchor;
+    if (!origin || !Number.isFinite(origin.x) || !Number.isFinite(origin.z)) continue;
+    const spot = { x: origin.x + row.x, z: origin.z + row.z, radius: row.radius,
+      material: row.material, lessonObject: row.object, lessonStation: row.index };
+    if (layout && typeof layout.accept === 'function' && !layout.accept(spot.x, spot.z, spot.radius)) continue;
+    if (existing.concat(spots).some(b => Math.hypot(spot.x - b.x, spot.z - b.z)
+      < spot.radius + (b.radius || 0) + 24)) continue;
+    spots.push(spot);
+  }
+  return spots;
+}
