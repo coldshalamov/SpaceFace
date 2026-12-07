@@ -21,6 +21,10 @@ Rules that override a row's `new` text (lead, 12-07):
   "Wasp took you out. Best chain 24." form for deaths and "Cashed out at round 8." as is). The headline-case rows
   6-10 apply to whatever titles the plate prints now (7a93d1319cd just rewrote it; read HEAD, not the row's line number).
 - `src/systems/onboarding.js` rows 14-15 are NOT in this packet (another seat holds that file).
+- `src/ui/controlPrompts.js` lines ~96, 97, 106, 107 still say "Draw with pointer to fly; pause to clutch".
+  Draw-to-fly was deleted on the owner's order. Delete that segment from all four. If the line then lists no mouse
+  verb, add the live ones ("Right mouse: telekinesis · F: Line"). `scripts/check-overnight-playable.mjs` ~178-181
+  asserts the draw wording: change it to assert the new wording.
 
 Number: rows applied 0 → every listed row (list applied, already-done, and refused rows with a reason), plus the Run
 Over line no longer repeating its title.
