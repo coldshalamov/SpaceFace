@@ -119,8 +119,6 @@ const installedSources = SOURCE_ARM
 const loadArmModule = (specifier) => COMPARE ? {} : import(specifier);
 const { bootSimHost } = await loadArmModule('./test-kit/simHost.mjs');
 const { createBus } = await loadArmModule('../src/core/eventBus.js');
-const { COMBAT_PACE_TIME_SOURCE, readTimeEffectScale } = await loadArmModule('../src/core/timeEffects.js');
-const { isHostileToPlayer } = await loadArmModule('../src/systems/scannerReadModel.js');
 const { SWARM_RULESET } = await loadArmModule('../src/data/swarmMode.js');
 const { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID } = await loadArmModule('../src/ui/crucibleLaunch.js');
 const { swarmStartAtRound, swarmArcadeSeedFor } = await loadArmModule('../src/data/swarmLadder.js');
@@ -593,17 +591,14 @@ function createOrdinaryReplyPolicy() {
 }
 
 async function runArm(label, flags) {
-  const { adaptiveCombatPace, ...simFlags } = flags;
-  setSimCoreFlags(simFlags);
+  setSimCoreFlags(flags);
   const swarmRound = SCENE.startsWith('swarm') ? Number(SCENE.slice(5) || 6) : 0;
   const out = { label, flags, scene: SCENE };
   let ordinaryReplyPolicy = null;
   let h = null;
   try {
     const opts = swarmRound ? swarmOptions(swarmRound) : { seed: 4242 };
-    const beforeCommands = typeof adaptiveCombatPace === 'boolean'
-      ? [{ kind: 'settings', key: 'settings.gameplay.adaptiveCombatPace', value: adaptiveCombatPace }]
-      : [];
+    const beforeCommands = [];
     h = await bootSimHost({
       seed: TAPE?.seed ?? (swarmRound ? 73311 : 4242),
       boot: swarmRound ? { kind: 'swarm', opts, beforeCommands } : { kind: 'adventure', beforeCommands },
@@ -660,8 +655,6 @@ async function runArm(label, flags) {
     // share the same worker turn. Reported beside the wall time so a change can be
     // attributed to the step or to the reply.
     const replyClocks = { stepsMs: [], packMs: [], tailMs: [], drainMs: [], workMs: [], domainShipBytes: [] };
-    const paceSamples = typeof adaptiveCombatPace === 'boolean' ? new Map() : null;
-    const crowdSamples = [];
     const ents = []; const ships = [];
     let deaths = 0; let spawned = 0;
     lane.host.bus.on('entity:destroyed', () => { deaths++; });
@@ -731,10 +724,6 @@ async function runArm(label, flags) {
             if (Number.isFinite(v)) replyClocks[k].push(v);
           }
         }
-        if (paceSamples) {
-          const scale = readTimeEffectScale(state, COMBAT_PACE_TIME_SOURCE);
-          paceSamples.set(scale, (paceSamples.get(scale) || 0) + 1);
-        }
         if (floorCreep) floorCreep.tick(i);
         if (floor && i % 30 === 0) {
           const law = resolveArenaFloorLaw(state);
@@ -779,41 +768,12 @@ async function runArm(label, flags) {
           ents.push(state.entityList.length);
           let s = 0; for (const e of state.entityList) if (e && e.alive !== false && e.type === 'ship') s++;
           ships.push(s);
-          const p = paceSamples ? player() : null;
-          if (p?.pos && state.entityIndex?.ready) {
-            const ranges = [192, 320, 480, 640];
-            const nearby = ranges.map(() => 0);
-            let hostiles = 0;
-            for (const e of state.entityIndex.shipLike) {
-              if (!e?.pos || e.alive === false || !isHostileToPlayer(e, p.team, state)) continue;
-              hostiles++;
-              const square = (e.pos.x - p.pos.x) ** 2 + (e.pos.z - p.pos.z) ** 2;
-              for (let k = 0; k < ranges.length; k++) if (square <= ranges[k] ** 2) nearby[k]++;
-            }
-            crowdSamples.push({ step: i - WARM, ranges, nearby, hostiles, projectiles: state.entityIndex.projectiles.length });
-          }
         }
       }
       // Yield a macrotask now and then so timers and async owners run as they do in the worker.
       if (i % 60 === 59) await new Promise((ok) => setImmediate(ok));
     }
     if (TAPE) out.referenceTape = lane.host.referenceInputTape.readProgress();
-    if (paceSamples) {
-      let wallTicks = 0;
-      let slowedWallTicks = 0;
-      for (const [scale, steps] of paceSamples) {
-        wallTicks += steps / scale;
-        if (scale < 1) slowedWallTicks += steps / scale;
-      }
-      out.combatPace = {
-        enabled: state.settings.gameplay.adaptiveCombatPace === true,
-        minScale: Math.min(...paceSamples.keys()),
-        stepsByScale: Object.fromEntries(paceSamples),
-        modeledRequestedScale: Number((times.length / wallTicks).toFixed(4)),
-        modeledSlowedWallShare: Number((slowedWallTicks / wallTicks).toFixed(4)),
-        crowdSamples,
-      };
-    }
     const sorted = times.slice().sort((a, b) => a - b);
     out.ticks = times.length;
     out.meanMs = r2(times.reduce((a, b) => a + b, 0) / Math.max(1, times.length));

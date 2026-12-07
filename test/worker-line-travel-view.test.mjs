@@ -5,7 +5,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { MASSLINE2_FLAGS, TRAVEL_FLAGS } from '../src/data/featureFlags.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { cloak } from '../src/systems/cloak.js';
-import { bulletTime } from '../src/systems/bulletTime.js';
 import { travelLanes } from '../src/systems/travelLanes.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
 import { createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
@@ -122,28 +121,22 @@ test('worker self-sling and ability producers reach their existing main HUD surf
   try {
     h.payload.mass = 5000;
     h.state.player.ownedShips = [{ fittings: ['mod_cloak_mk1'] }]; h.state.player.activeShipIndex = 0;
-    const shroud = h.start(cloak), slow = h.start(bulletTime);
+    const shroud = h.start(cloak);
     h.state.input.actions.cloakToggle = true;
     shroud.update(DT, h.state);
     h.state.input.actions.cloakToggle = false;
-    h.state.input.actions.bulletTime = true;
-    slow.update(DT, h.state); slow.update(DT, h.state);
     h.tick(); view.sync();
     assert.equal(h.state.massline2.cloak.active, true);
-    assert.equal(h.state.massline2.bulletTime.active, true);
     assert.ok(h.state.massline2.throw.selfSolution, 'the real producer publishes the player-as-payload read');
     hud.init({ state: view.main, bus: createBus(), helpers: { worldToScreen } }); hud.update(DT, view.main);
     assert.equal(dom.document.querySelector('.ml2-self').style.display, 'block');
     assert.equal(dom.document.querySelector('.ml2-throw').style.display, 'none', 'a heavy anchor uses self-sling ownership');
     assert.equal(dom.document.querySelector('.ml2-ring').style.display, 'block');
     assert.equal(hud._dom.ckPill.classList.contains('ml2-on'), true);
-    assert.equal(hud._dom.btPill.classList.contains('ml2-on'), true);
     assert.equal(hud._dom.ckFill.style.transform, `scaleX(${h.state.massline2.cloak.energy})`);
     h.bus.emit('save:restoring', {}); h.state.tick++; view.sync(); hud.update(DT, view.main);
     assert.equal(view.main.massline2.cloak.active, false);
-    assert.equal(view.main.massline2.bulletTime.active, false);
     assert.equal(hud._dom.ckPill.classList.contains('ml2-on'), false);
-    assert.equal(hud._dom.btPill.classList.contains('ml2-on'), false);
   } finally { hud.destroy(); dom.restore(); h.destroy(); }
 }));
 

@@ -87,7 +87,6 @@ import {
 } from './massAwareSound.js';
 import { tetherBreakCueForReason } from '../systems/presentationOrchestrator.js';
 import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
-import { combatPaceEffectiveIntensity } from '../core/timeEffects.js';
 import { entityIndexLaneVersion, indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { ceresActivityActorWorldRecordId } from '../data/trafficPresentationReads.js';
 import { isRunSealed } from '../core/runSeal.js';
@@ -299,16 +298,6 @@ export const ADAPTIVE_PACE_AUDIO = Object.freeze({
   releaseS: 0.75,
 });
 
-/** Low-depth heavy-fight pace treatment: music/ambience only, never weapon or UI buses. */
-export function adaptivePaceAudioMix(depth) {
-  const d = Math.min(1, Math.max(0, Number(depth) || 0));
-  return {
-    depth: d,
-    cutoffHz: ADAPTIVE_PACE_AUDIO.openHz
-      * Math.pow(ADAPTIVE_PACE_AUDIO.cutoffHz / ADAPTIVE_PACE_AUDIO.openHz, d),
-    rate: Math.pow(2, -ADAPTIVE_PACE_AUDIO.semitoneDrop * d / 12),
-  };
-}
 // Combat choreography: the mix builds with threat instead of sitting flat. `rt.threat`
 // (recomputed at MUSIC_RECOMPUTE_S) leans the combat fader in and the music fader out, and a
 // continuous pressure bed rides the combat bus so escalation is audible between shots.
@@ -3704,9 +3693,7 @@ export const audio = {
       }
     });
     bus.on(VISUAL_EVENT_BUS, (p) => this._onVisualEventAudio(p));
-    bus.on('bulletTime:start', () => {
-      if (massline2Flag('bulletTime')) this._setBulletTimeAudio(true);
-    });
+    bus.on('bulletTime:start', () => this._setBulletTimeAudio(true));
     bus.on('bulletTime:end', () => this._setBulletTimeAudio(false));
     bus.on('band:bed', (intent = {}) => {
       rt._bandBedIntent = { ...intent };
@@ -10142,30 +10129,6 @@ export const audio = {
     }
   },
 
-  _updateAdaptivePaceAudio(dt) {
-    const rt = this.rt;
-    if (!rt || !rt.ctx) return;
-    const target = this._isMuted() ? 0 : combatPaceEffectiveIntensity(this.state);
-    const current = rt._adaptivePaceDepth || 0;
-    const tau = target > current ? ADAPTIVE_PACE_AUDIO.attackS : ADAPTIVE_PACE_AUDIO.releaseS;
-    const depth = target === current ? current
-      : current + (target - current) * (1 - Math.exp(-Math.max(0, dt) / tau));
-    rt._adaptivePaceDepth = Math.abs(depth - target) < 0.001 ? target : depth;
-    const mix = adaptivePaceAudioMix(rt._adaptivePaceDepth);
-    rt._adaptivePacePitch = mix.rate;
-    const now = rt.ctx.currentTime;
-    for (const filter of rt._adaptivePaceFilters || []) {
-      this._setParam(filter && filter.frequency, mix.cutoffHz, now, 0.08);
-    }
-    for (const voice of rt.loopVoices || []) {
-      if (!voice || voice.loop !== true || voice.busName !== 'ambient') continue;
-      const rate = (voice._baseLoopRate || 1) * (rt._bulletTimePitch || 1) * mix.rate;
-      for (const source of voice.sources || []) {
-        this._setParam(source && source.playbackRate, rate, now, 0.08);
-      }
-    }
-  },
-
   _frame() {
     const rt = this.rt, ctx = rt && rt.ctx;
     if (!ctx || rt._lifecycleSuspended || ctx.state !== 'running') return;
@@ -10220,7 +10183,6 @@ export const audio = {
 
     // Apply setting gains with current sidechain factor
     this._applySettings();
-    this._updateAdaptivePaceAudio(dt);
 
     // Priority duck continuous loops before engine/weapon gain writes
     this._updatePriorityDuckGains();

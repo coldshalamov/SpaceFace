@@ -1,31 +1,10 @@
-// Bullet time (Wave M2 §3.6, design/revamp/MASSLINE_PHYSICS_IDENTITY.md).
-//
-// A fast Newtonian game needs a timing-widener: hold the bulletTime verb (CapsLock by default)
-// and the sim dilates while render/input stay live. This system NEVER writes state.timeScale —
-// it owns one source on the core/timeEffects service ('player:bullet-time'); min-wins
-// composition with that and with pause is automatic and contract-tested
-// (test/time-effects.test.mjs). Flyby Focus is a gameplay/camera lease and adds no
-// time source.
-//
-// Determinism: the sim never reads state.timeScale and the replay harness steps fixed dt, so an
-// engaged dilation cannot alter the 47-A telemetry; the flag is belt-and-suspenders. The meter
-// drains in SIM seconds by design — reading state.timeScale to normalize into real seconds would
-// make a sim system timeScale-sensitive, which is the one forbidden coupling (see the
-// time-effects writer-contract notes). Runtime lives at state.massline2.bulletTime (unsaved,
-// outside the snapshot whitelist).
-import { massline2Flag } from '../data/featureFlags.js';
-import { createTimeEffects, normalizeGameSpeed, GAME_SPEED_TIME_SOURCE } from '../core/timeEffects.js';
+// Moment detector: rates `stunt:trickDetected` receipts (rarity x momentum x collateral) and
+// publishes one stable bus event, `moment:holyShit`, for camera and audio stingers. Physics
+// receipts only, never button presses. Nothing slows time for a moment (R23, 2026-11-20); the
+// telekinesis system (src/systems/telekinesis.js) hosts this as a helper and owns every time
+// request. Split out of the retired bulletTime system, behaviour unchanged.
+import { createTimeEffects } from '../core/timeEffects.js';
 import { stuntAssistProfile } from '../combat/stuntRunRules.js';
-import { createCombatPaceController } from './combatPace.js';
-import { ADAPTIVE_PACE_ACCESSIBILITY_KEY } from '../core/gameState.js';
-
-const TIME_SOURCE = 'player:bullet-time';
-// --- Dials (design doc §12) -----------------------------------------------------------------
-const BT_SCALE = 0.35;          // sim time scale while held
-const BT_DRAIN_PER_S = 0.55;    // meter drain per SIM second while active
-const BT_RECHARGE_PER_S = 0.18; // meter recharge per SIM second while inactive
-const BT_MIN_ENGAGE = 0.15;     // meter floor required to (re-)engage — prevents stutter at empty
-const BT_REQUEST = Object.freeze({ scale: BT_SCALE });
 
 // --- Moment detector (PQ-146.03) -----------------------------------------------------------
 // Rates `stunt:trickDetected` receipts (rarity x momentum x collateral) and exposes one stable
@@ -104,32 +83,20 @@ export function rateMoment(trick) {
   };
 }
 
-export const bulletTime = {
-  id: 'bulletTime',
-  name: 'bulletTime',
+export const momentDetector = {
+  id: 'momentDetector',
 
   init(ctx) {
     this.destroy();
     this.state = ctx.state;
     this.bus = ctx.bus;
-    this.helpers=ctx.helpers;
+    this.helpers = ctx.helpers;
     this.timeEffects = ctx.timeEffects || createTimeEffects(ctx.state);
-    this._combatPace = createCombatPaceController(this.timeEffects);
-    this._gameSpeedApplied = null;
-    // Depletion latch: once the meter runs dry the verb must be RELEASED before it can engage
-    // again — otherwise a held key stutters on/off around the engage floor.
-    this._requireRelease = false;
     this._unsubs = [];
+    if (!this.bus || typeof this.bus.on !== 'function') return;
     const clearOn = (event, resetHistory) => {
-      if (!this.bus || typeof this.bus.on !== 'function') return;
-      this._unsubs.push(this.bus.on(event, () => {
-        this._disengage(true);
-        this._clearMoment(resetHistory);
-        this._combatPace.reset();
-      }));
+      this._unsubs.push(this.bus.on(event, () => this._clearMoment(resetHistory)));
     };
-    // Same lease-safety set flybyFocus uses: a restore/new-game/death/dock must never leave a
-    // stale slow-time request behind.
     clearOn('save:restoring', false);
     clearOn('save:loaded', false);
     clearOn('game:started', true);
@@ -137,133 +104,20 @@ export const bulletTime = {
     clearOn('run:started', true);
     clearOn('dock:docked', false);
     clearOn('player:death', false);
-    if (this.bus && typeof this.bus.on === 'function') {
-      const resetCombatPace = () => this._combatPace?.reset();
-      for (const event of ['sector:exit', 'jump:chargeStart', 'run:transitioned', 'run:ended', 'game:exitToMenu']) {
-        this._unsubs.push(this.bus.on(event, resetCombatPace));
-      }
-      this._unsubs.push(this.bus.on('mode:changed', ({ mode } = {}) => {
-        if (mode !== 'flight') resetCombatPace();
-      }));
-      this._unsubs.push(this.bus.on('settings:changed', ({ section, key, value } = {}) => {
-        if (section === 'accessibility' && key === ADAPTIVE_PACE_ACCESSIBILITY_KEY && value === false) resetCombatPace();
-      }));
-      const playerEngaged = (payload = {}) => {
-        const playerId = this.state?.playerId;
-        if (payload.ownerId === playerId || payload.actorId === playerId || payload.controllerId === playerId
-          || payload.targetId === playerId || payload.isPlayer === true) {
-          this._combatPace?.noteEngagement();
-        }
-      };
-      this._unsubs.push(this.bus.on('combat:fire', playerEngaged));
-      this._unsubs.push(this.bus.on('combat:damage', playerEngaged));
-      this._unsubs.push(this.bus.on('tether:attached', playerEngaged));
-      // The moment detector consumes physics receipts, never button presses.
-      this._onTrickBound = (trick) => this._onTrickDetected(trick);
-      this._unsubs.push(this.bus.on('stunt:trickDetected', this._onTrickBound));
-      this._unsubs.push(this.bus.on('stunt:trickAmended', this._onTrickBound));
-    }
+    this._onTrickBound = (trick) => this._onTrickDetected(trick);
+    this._unsubs.push(this.bus.on('stunt:trickDetected', this._onTrickBound));
+    this._unsubs.push(this.bus.on('stunt:trickAmended', this._onTrickBound));
   },
 
   destroy() {
-    this._disengage(true);
     this._clearMoment();
-    this._combatPace?.reset();
-    this._combatPace = null;
     for (const off of this._unsubs || []) { if (typeof off === 'function') off(); }
     this._unsubs = [];
     this._onTrickBound = null;
   },
 
   update(dt, state) {
-    // AL-PR-16: the settings game-speed assist rides its own time-effects source. Min-wins
-    // composition keeps a held bullet-time 0.35 or a pause at their scale, and clearing the
-    // setting releases only this request.
-    const gs = normalizeGameSpeed(state.settings && state.settings.gameplay && state.settings.gameplay.gameSpeed);
-    // A save restore calls timeEffects.reset(), which drops every request: while assisted the
-    // idempotent set is repeated each tick so the speed is back on the next update.
-    if (this.timeEffects) {
-      if (gs < 1) {
-        this.timeEffects.set(GAME_SPEED_TIME_SOURCE, { scale: gs });
-        this._gameSpeedApplied = gs;
-      } else if (this._gameSpeedApplied !== 1) {
-        this.timeEffects.clear(GAME_SPEED_TIME_SOURCE);
-        this._gameSpeedApplied = 1;
-      }
-    }
-    const runtime = ensureBulletTime(state);
     this._updateMomentPulse(state);
-    this._combatPace?.update(dt, state);
-    if (!massline2Flag('bulletTime', state.runtime && state.runtime.features) || state.mode !== 'flight') {
-      if (runtime.active) this._disengage(false);
-      // Meter recovers even while the flag path idles so a menu detour is never punished.
-      runtime.energy = Math.min(1, runtime.energy + BT_RECHARGE_PER_S * Math.max(0, dt));
-      return;
-    }
-
-    const held = !!(state.input && state.input.actions && state.input.actions.bulletTime);
-    const step = Math.max(0, Number(dt) || 0);
-
-    if (!held) {
-      this._requireRelease = false;
-      this._emptyTold = false;
-    }
-
-    if (runtime.active) {
-      if (!held) {
-        this._disengage(false);
-      } else {
-        runtime.energy = Math.max(0, runtime.energy - BT_DRAIN_PER_S * step);
-        this.timeEffects.set(TIME_SOURCE, BT_REQUEST);
-        if (runtime.energy <= 0) {
-          this._requireRelease = true;
-          this._emptyTold = true;
-          this._disengage(false);
-          if (this.bus) this.bus.emit('toast', { text: 'Bullet time spent', kind: 'warn', ttl: 1.6 });
-        }
-      }
-    } else {
-      runtime.energy = Math.min(1, runtime.energy + BT_RECHARGE_PER_S * step);
-      if (held && !this._requireRelease && runtime.energy >= BT_MIN_ENGAGE) {
-        this._emptyTold = false;
-        this._engage(state);
-      } else if (held && !this._requireRelease && !this._emptyTold) {
-        // This press is a refusal. Recharge must not turn the same hold into an engage
-        // while the refill line is still up.
-        this._emptyTold = true;
-        this._requireRelease = true;
-        if (this.bus) this.bus.emit('toast', { text: 'Bullet time spent — let it refill', kind: 'warn', ttl: 1.6 });
-      }
-    }
-  },
-
-  _engage(state) {
-    const runtime = ensureBulletTime(state);
-    if (runtime.active) return;
-    runtime.active = true;
-    this.timeEffects.set(TIME_SOURCE, BT_REQUEST);
-    if (this.bus) {
-      this.bus.emit('bulletTime:start', { energy: runtime.energy, scale: BT_SCALE });
-      this.bus.emit('audio:cue', { id: 'massline.bulletTimeIn' });
-      // Small zoom kiss when the chase camera owns composition (pushZoom is ignored while a
-      // director pair/gate mode owns the frame — exactly the behavior we want).
-      const ctrl = state.render && state.render.cameraCtrl;
-      const reducedMotion = state.settings?.video?.motionReduce
-        || state.settings?.accessibility?.motionPreference === 'reduce';
-      if (!reducedMotion && ctrl && typeof ctrl.pushZoom === 'function') ctrl.pushZoom(-0.05, 0.3);
-    }
-  },
-
-  _disengage(hardReset) {
-    const state = this.state;
-    const runtime = state ? ensureBulletTime(state) : null;
-    const wasActive = !!(runtime && runtime.active);
-    if (runtime) runtime.active = false;
-    if (this.timeEffects) this.timeEffects.clear(TIME_SOURCE);
-    if (wasActive && !hardReset && this.bus) {
-      this.bus.emit('bulletTime:end', { energy: runtime ? runtime.energy : 0 });
-      this.bus.emit('audio:cue', { id: 'massline.bulletTimeOut' });
-    }
   },
 
   // --- Moment detector wiring ------------------------------------------------------------
@@ -419,12 +273,6 @@ export const bulletTime = {
 function motionReduced(state) {
   const settings = state && state.settings;
   return !!(settings && (settings.video?.motionReduce || settings.accessibility?.flashReduce));
-}
-
-function ensureBulletTime(state) {
-  const root = state.massline2 || (state.massline2 = {});
-  if (!root.bulletTime) root.bulletTime = { active: false, energy: 1 };
-  return root.bulletTime;
 }
 
 function ensureMoment(state) {

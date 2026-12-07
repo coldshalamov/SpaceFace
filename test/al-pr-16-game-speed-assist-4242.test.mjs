@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { createBus } from '../src/core/eventBus.js';
-import { ADAPTIVE_PACE_ACCESSIBILITY_KEY, createGameState } from '../src/core/gameState.js';
+import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import {
   createTimeEffects,
@@ -17,7 +17,7 @@ import {
   readTimeEffectsRequests,
 } from '../src/core/timeEffects.js';
 import { advanceFixedTimestep, LOOP_FIXED_DT } from '../src/core/simulationRunner.js';
-import { bulletTime } from '../src/systems/bulletTime.js';
+import { telekinesis } from '../src/systems/telekinesis.js';
 import { save } from '../src/save/saveSystem.js';
 import { settingsScreen } from '../src/ui/screens/settings.js';
 import { currentStuntRunRules } from '../src/combat/stuntRunRules.js';
@@ -43,7 +43,7 @@ function bootSpeed(speed) {
   state.settings.gameplay.gameSpeed = speed;
   const bus = createBus();
   const effects = createTimeEffects(state);
-  const bt = Object.create(bulletTime);
+  const bt = Object.create(telekinesis);
   bt.init({ state, bus, helpers: {}, registry: null, timeEffects: effects });
   return { state, bus, effects, bt };
 }
@@ -146,30 +146,6 @@ test('Gameplay page reset restores 100%', () => {
   state.settings.gameplay.gameSpeed = 0.7;
   settingsScreen._resetPage(ctx, 'Gameplay');
   assert.equal(state.settings.gameplay.gameSpeed, 1);
-});
-
-test('Swarm records keep the same Flow identity with standard heavy-fight pace on or off', () => {
-  const state = liveSurvivalState(1);
-  state.run.ruleset = 'swarm';
-  const steady = currentStuntRunRules(state, 'swarm');
-  state.settings.accessibility[ADAPTIVE_PACE_ACCESSIBILITY_KEY] = false;
-  const withoutPreference = currentStuntRunRules(state, 'swarm');
-  assert.equal(steady.simulationAssistProfile, 'flow');
-  assert.deepEqual(withoutPreference, steady);
-
-  const bus = createBus();
-  const results = Object.create(survivalResults);
-  results.init({ state, bus, helpers: {}, registry: null });
-  try {
-    results._onWaveStarted({ wave: 1 });
-    assert.equal(results._stuntRules.simulationAssistProfile, 'flow');
-    settingsScreen._set({ state, bus }, 'accessibility', ADAPTIVE_PACE_ACCESSIBILITY_KEY, true);
-    assert.equal(results._stuntRules.simulationAssistProfile, 'flow');
-    settingsScreen._set({ state, bus }, 'accessibility', ADAPTIVE_PACE_ACCESSIBILITY_KEY, false);
-    assert.equal(results._stuntRules.simulationAssistProfile, 'flow');
-  } finally {
-    results.destroy();
-  }
 });
 
 test('the settings row writes a numeric speed and emits settings:changed', () => {

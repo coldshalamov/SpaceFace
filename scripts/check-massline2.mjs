@@ -25,7 +25,6 @@ import {
 } from '../src/combat/tetherFireControl.js';
 import { solveLeadAngle, weapons } from '../src/systems/weapons.js';
 import { masslineThrow, releaseAssistMode, throwAssistFor, THROW_ASSIST_BY_DIFFICULTY } from '../src/systems/masslineThrow.js';
-import { bulletTime } from '../src/systems/bulletTime.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { masslineImpactDamage } from '../src/systems/masslineImpactDamage.js';
 import { cloak } from '../src/systems/cloak.js';
@@ -141,14 +140,13 @@ section('flags-off updates leave a live-looking fixture untouched', () => {
   const rock = addEntity(state, { id: 2, type: 'asteroid', pos: { x: 60, z: 0 }, mass: 640 });
   state.player.tether = { active: true, targetId: 2, attachmentId: 'att_1', phase: 'loaded', reeling: true };
   state.input.actions.throwArm = true;
-  state.input.actions.bulletTime = true;
   state.input.actions.cloakToggle = true;
   const helpers = {
     combatPhysics: { applyImpulse() { throw new Error('impulse with flags off'); } },
     mulberry32, hash32,
     spawnEntity() { throw new Error('spawn with flags off'); },
   };
-  for (const system of [masslineThrow, bulletTime, cloak, tumbleStates, masslineImpactDamage, lootShards, terrainAnchors, jettisonImpulse]) {
+  for (const system of [masslineThrow, cloak, tumbleStates, masslineImpactDamage, lootShards, terrainAnchors, jettisonImpulse]) {
     initSystem(system, state, bus, helpers, { get: () => null });
     system.update(1 / 60, state);
   }
@@ -157,7 +155,6 @@ section('flags-off updates leave a live-looking fixture untouched', () => {
   bus.emit('encounter:telegraph', { pos: { x: 0, z: 0 } });
   bus.emit('tether:whipImpact', { targetId: 2, victimId: 1, rating: 'crushing', momentum: 99999 });
   assert.equal(state.massline2.throw.armed, false, 'throw must stay idle');
-  assert.equal(state.massline2.bulletTime.active, false, 'bullet time must stay off');
   assert.equal(state.massline2.cloak.active, false, 'cloak must stay off');
   assert.equal(player.data.tumble, undefined, 'no tumble with flags off');
   assert.ok(!bus.events.some((e) => e.name === 'massline:throw' || e.name === 'loot:drop'),
@@ -178,7 +175,7 @@ section('registry order: cloak<aiSlot, aiPorts<tumbleStates<weapons, masslineImp
     [...PRODUCTION_UPDATE_ORDER],
     'createRegistry updateOrder must match PRODUCTION_UPDATE_ORDER (slot names normalized)',
   );
-  for (const required of ['masslineThrow', 'bulletTime', 'tumbleStates', 'masslineImpactDamage', 'cloak', 'lootShards', 'terrainAnchors', 'jettisonImpulse', 'masslineHud']) {
+  for (const required of ['masslineThrow', 'telekinesis', 'tumbleStates', 'masslineImpactDamage', 'cloak', 'lootShards', 'terrainAnchors', 'jettisonImpulse', 'masslineHud']) {
     assert.ok(names.includes(required), `${required} missing from UPDATE_ORDER`);
   }
   const at = (n) => names.indexOf(n);
@@ -210,8 +207,6 @@ section('release-assist setting and slow-time indicator presentation are reachab
     { snapWindowMs: 90, aimTargetGraceWu: 48 }, 'absent difficulty fails closed to Standard');
   const settingsSrc = readFileSync(new URL('../src/ui/screens/settings.js', import.meta.url), 'utf8');
   assert.match(settingsSrc, /Line release assist/);
-  assert.match(settingsSrc, /'bulletTime', 'cloak'/,
-    'bullet-time and cloak verbs must remain visible in the rebind list');
   assert.doesNotMatch(settingsSrc.match(/const REBINDABLE = \[[\s\S]*?\];/)?.[0] || '', /throwArm/,
     'contextual RMB throw arm must not become a fake key-binding row');
   const hudSrc = readFileSync(new URL('../src/ui/masslineHud.js', import.meta.url), 'utf8');
@@ -839,35 +834,6 @@ withFlags(true, () => {
     assert.equal(impulses.length, 1, 'jettison must kick');
     const dv = Math.hypot(impulses[0].impulse.x, impulses[0].impulse.z) / 20;
     assert.ok(dv <= 45 + 1e-9, `jettison dv must be capped (got ${dv})`);
-  });
-
-  section('bullet time meter engages, drains, refuses when empty, recharges', () => {
-    const bus = makeBus();
-    // NOTE: never assign state.timeScale here — the repo-wide writer audit (check:time-effects)
-    // scans scripts/check-*.mjs; the stubbed timeEffects below is the only scalar owner in play.
-    const state = makeState();
-    addEntity(state, { id: 1, type: 'ship', team: 0 });
-    initSystem(bulletTime, state, bus, {});
-    bulletTime.timeEffects = { set: () => {}, clear: () => {} };
-    state.input.actions.bulletTime = true;
-    bulletTime.update(1 / 60, state);
-    const runtime = state.massline2.bulletTime;
-    assert.ok(runtime.active, 'held verb with a full meter must engage');
-    for (let i = 0; i < 60 * 5; i++) bulletTime.update(1 / 60, state);
-    assert.equal(runtime.active, false, 'a drained meter must disengage');
-    // The depletion latch: the meter recharges while the key stays held, but the verb must NOT
-    // stutter back on until a fresh press — even far above the engage floor.
-    assert.ok(runtime.energy >= 0.15, 'fixture: meter has recharged past the engage floor');
-    bulletTime.update(1 / 60, state);
-    assert.equal(runtime.active, false, 'holding through empty must not stutter back on');
-    state.input.actions.bulletTime = false;
-    bulletTime.update(1 / 60, state);
-    state.input.actions.bulletTime = true;
-    bulletTime.update(1 / 60, state);
-    assert.equal(runtime.active, true, 'a fresh press after release must engage again');
-    state.input.actions.bulletTime = false;
-    for (let i = 0; i < 60 * 6; i++) bulletTime.update(1 / 60, state);
-    assert.ok(runtime.energy > 0.9, 'meter must recharge while released');
   });
 
   section('bullet-time audio sweeps physical buses, slows loops, ducks music, and restores', () => {

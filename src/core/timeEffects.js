@@ -16,6 +16,8 @@
 // on every applyMinimum recompute, not only at request time.
 
 import { laneTimeEffectsSnapshot } from './simLaneSharedCommands.js';
+import { PacingRamp } from './clock.js';
+import { perfNow } from './perfRuntime.js';
 
 const SERVICE_BY_STATE = new WeakMap();
 const BRIDGE_BY_STATE = new WeakMap();
@@ -32,14 +34,40 @@ export function normalizeGameSpeed(value) {
   return GAME_SPEED_STEPS.includes(value) ? value : 1;
 }
 export const GAME_SPEED_TIME_SOURCE = 'settings:game-speed';
-export const COMBAT_PACE_TIME_SOURCE = 'combat:adaptive-pace';
-export const COMBAT_PACE_MIN_SCALE = 0.88;
 
-export function combatPaceEffectiveIntensity(state) {
-  const scale = readTimeEffectScale(state, COMBAT_PACE_TIME_SOURCE);
-  if (scale >= 1 || !Number.isFinite(state?.timeScale) || Math.abs(state.timeScale - scale) > 1e-9) return 0;
-  const baseline = normalizeGameSpeed(state?.settings?.gameplay?.gameSpeed);
-  return Math.min(1, Math.max(0, (baseline - scale) / (1 - COMBAT_PACE_MIN_SCALE)));
+// Wall-clock milliseconds the clock hosts take to ease pacing into the CURRENT effective scale
+// (src/core/clock.js PacingRamp). The simulation never reads this: ticks stay fixed 60 Hz and only
+// how fast wall time feeds them eases. 0 = snap (every existing caller). Requests may carry
+// `easeMs` (used when they pull the scale down) and `releaseEaseMs` (used when they are the
+// request holding the scale down and it lifts); `clear(source, { easeMs })` overrides the latter.
+export function readTimeEaseMs(state) {
+  return BRIDGE_BY_STATE.get(state)?.readEaseMs() ?? 0;
+}
+
+// The presentation realm's eased pacing scale. state.timeScale is the TARGET the time effects ask
+// for; this is the live wall-time rate easing toward it (telekinesis: 200 ms in, 120 ms out).
+// Render reads easedPacingScale() for the grey-out; the main-lane fallback clock feeds
+// pacingScaleForFrame() (the exact mean over the frame) to the fixed-step runner. Presentation
+// only: nothing in the simulation reads either.
+const PACING_BY_STATE = new WeakMap();
+function pacingEntry(state, nowMs) {
+  let entry = PACING_BY_STATE.get(state);
+  if (!entry) {
+    entry = { ramp: new PacingRamp(Number.isFinite(state.timeScale) ? state.timeScale : 1), lastMs: nowMs };
+    PACING_BY_STATE.set(state, entry);
+  }
+  const target = Number.isFinite(state.timeScale) ? state.timeScale : 0;
+  if (target !== entry.ramp.target) entry.ramp.retarget(target, readTimeEaseMs(state), nowMs);
+  return entry;
+}
+export function easedPacingScale(state, nowMs = perfNow()) {
+  return pacingEntry(state, nowMs).ramp.value(nowMs);
+}
+export function pacingScaleForFrame(state, nowMs = perfNow()) {
+  const entry = pacingEntry(state, nowMs);
+  const mean = entry.ramp.average(entry.lastMs, nowMs);
+  entry.lastMs = nowMs;
+  return mean;
 }
 
 export function readTimeEffectScale(state, source) {
@@ -89,6 +117,13 @@ function assertLabSpeed(labSpeed) {
   }
 }
 
+function assertEase(easeMs) {
+  if (easeMs === undefined) return;
+  if (typeof easeMs !== 'number' || !Number.isFinite(easeMs) || easeMs < 0 || easeMs > 5000) {
+    throw new RangeError('time-effects easeMs must be a finite number in [0, 5000]');
+  }
+}
+
 function hasOwn(object, key) {
   return !!object && Object.prototype.hasOwnProperty.call(object, key);
 }
@@ -109,15 +144,31 @@ export function createTimeEffects(state) {
   let revision = 0;
   let snapshot = Object.freeze({ generation, revision, requests: Object.freeze({}) });
   let effectiveScale = 1;
+  // Ease for the most recent change of the effective scale, and the release ease of whichever
+  // request currently holds the scale down (what a later lift will ease over).
+  let easeMs = 0;
+  let holderReleaseMs = 0;
+  let pendingReleaseEaseMs = null;
   if (state.timeScale !== effectiveScale) state.timeScale = effectiveScale;
 
   function applyMinimum() {
     let minScale = 1;
     let minLabSpeed = 1;
     let sawLabSpeed = false;
+    let holderIn = 0;
+    let holderOut = 0;
     const labLive = isLiveLabRun(state);
     const visit = (request) => {
-      if (typeof request.scale === 'number' && request.scale < minScale) minScale = request.scale;
+      if (typeof request.scale === 'number') {
+        if (request.scale < minScale) {
+          minScale = request.scale;
+          holderIn = request.easeMs || 0;
+          holderOut = request.releaseEaseMs || 0;
+        } else if (request.scale === minScale && minScale < 1) {
+          holderIn = Math.max(holderIn, request.easeMs || 0);
+          holderOut = Math.max(holderOut, request.releaseEaseMs || 0);
+        }
+      }
       // labSpeed lives in [1, 4], so the empty-set default of 1 cannot be a running min —
       // the first live request must seed it, then later requests may only lower it.
       if (labLive && typeof request.labSpeed === 'number') {
@@ -128,6 +179,11 @@ export function createTimeEffects(state) {
     requests.forEach(visit);
     remoteRequests.forEach((remote) => remote.requests.forEach(visit));
     const next = minScale * minLabSpeed;
+    if (next !== effectiveScale) {
+      easeMs = next < effectiveScale ? holderIn : (pendingReleaseEaseMs ?? holderReleaseMs);
+    }
+    pendingReleaseEaseMs = null;
+    holderReleaseMs = holderOut;
     effectiveScale = next;
     if (state.timeScale !== next) state.timeScale = next;
     return next;
@@ -142,6 +198,7 @@ export function createTimeEffects(state) {
 
   BRIDGE_BY_STATE.set(state, {
     snapshot: () => snapshot,
+    readEaseMs: () => easeMs,
     readScale(source) {
       let scale = requests.get(source)?.scale ?? 1;
       for (const remote of remoteRequests.values()) {
@@ -178,6 +235,7 @@ export function createTimeEffects(state) {
         if (!request || (!hasOwn(request, 'scale') && !hasOwn(request, 'labSpeed'))) return false;
         if (hasOwn(request, 'scale')) assertScale(request.scale);
         if (hasOwn(request, 'labSpeed')) assertLabSpeed(request.labSpeed);
+        assertEase(request.easeMs); assertEase(request.releaseEaseMs);
         received.set(source, { ...request });
       }
       remoteRequests.set(origin, { generation: incoming.generation, revision: incoming.revision, requests: received });
@@ -196,18 +254,30 @@ export function createTimeEffects(state) {
       }
       if (hasScale) assertScale(request.scale);
       if (hasLabSpeed) assertLabSpeed(request.labSpeed);
+      assertEase(request.easeMs); assertEase(request.releaseEaseMs);
       const stored = {};
       if (hasScale) stored.scale = request.scale;
       if (hasLabSpeed) stored.labSpeed = request.labSpeed;
+      if (request.easeMs > 0) stored.easeMs = request.easeMs;
+      if (request.releaseEaseMs > 0) stored.releaseEaseMs = request.releaseEaseMs;
       const previous = requests.get(source);
       requests.set(source, stored);
-      if (!previous || previous.scale !== stored.scale || previous.labSpeed !== stored.labSpeed) publishLocal();
+      if (!previous || previous.scale !== stored.scale || previous.labSpeed !== stored.labSpeed
+        || previous.easeMs !== stored.easeMs || previous.releaseEaseMs !== stored.releaseEaseMs) publishLocal();
       return applyMinimum();
     },
 
-    clear(source) {
+    // `options.easeMs` overrides the released request's own `releaseEaseMs` for this release.
+    clear(source, options) {
       assertSource(source);
-      if (requests.delete(source)) publishLocal();
+      const removed = requests.get(source);
+      if (requests.delete(source)) {
+        if (options && options.easeMs !== undefined) {
+          assertEase(options.easeMs);
+          pendingReleaseEaseMs = options.easeMs;
+        } else if (removed && removed.releaseEaseMs > 0) pendingReleaseEaseMs = removed.releaseEaseMs;
+        publishLocal();
+      }
       return applyMinimum();
     },
 

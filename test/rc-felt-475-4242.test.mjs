@@ -48,7 +48,7 @@ const {
 const { createBus } = await import('../src/core/eventBus.js');
 const { createGameState } = await import('../src/core/gameState.js');
 const { createTimeEffects } = await import('../src/core/timeEffects.js');
-const { bulletTime, MOMENT_EVENT } = await import('../src/systems/bulletTime.js');
+const { momentDetector: bulletTime, MOMENT_EVENT } = await import('../src/systems/momentDetector.js');
 const { createSimHost } = await import('../scripts/lib/simWorkerHost.mjs');
 const { tableChaseFraming, tableWorldToScreen } = await import('../src/render/tabletopPolicy.js');
 const { makeShipEntitySpec } = await import('../src/systems/ships.js');

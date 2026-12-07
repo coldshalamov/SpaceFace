@@ -36,7 +36,6 @@ import {
 import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE } from '../../data/fields.js';
 import { boltPixelFloor, boltWorldWidth, worldSizeForPixels } from './pixelFloor.js';
 import { readOwnedExceptionalSpeed } from '../velocityLanguage.js';
-import { combatPaceBoltStreakScale } from '../combatPacePresentation.js';
 import { noteWorldLayer, worldNowFor } from '../worldFrame.js';
 
 const _color = new THREE.Color();
@@ -779,8 +778,7 @@ export class WeaponVfxPresenter {
       const bolt = this._boltSpec;
       const ax = vx / speed;
       const az = vz / speed;
-      const paceStreakScale = combatPaceBoltStreakScale(this.state);
-      const streakSeconds = Math.max(0, recipe.flight.dashLength * lodScale * paceStreakScale)
+      const streakSeconds = Math.max(0, recipe.flight.dashLength * lodScale)
         / PROJECTILE_STREAK_REFERENCE_SPEED;
       let travelAtHead = Infinity;
       if (Number.isFinite(entity.travelDistance)) {

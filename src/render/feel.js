@@ -22,7 +22,6 @@
 // All event subscriptions are registered in init; frame() integrates the timers.
 import { damp } from '../core/math.js';
 import { getLoadSession } from './loadSession.js';
-import { COMBAT_PACE_PRESENTATION, combatPaceSourceIntensity } from './combatPacePresentation.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { arcadeEffectsLevel } from '../data/swarmJuice.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
@@ -476,8 +475,6 @@ export const feel = {
     this._deathBellFrameHoldS = 0;
     if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
     if (this.state?.render) {
-      this.state.render.combatPaceVignette = 0;
-      this.state.render.combatPaceEffect = 0;
       if (this.state.render.bodyImpactCompression === this._bodyImpactCompression) {
         this.state.render.bodyImpactCompression = null;
       }
@@ -1388,27 +1385,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     return !ui.docked && (!stack || stack.length === 0);
   },
 
-  _updateCombatPaceCue(frameDt, photoFeel) {
-    const state = this.state;
-    const render = state.render;
-    const settings = state.settings;
-    if (!render) return;
-    const inactive = state.mode !== 'flight' || !this._modalClear() || photoFeel.active
-      || getLoadSession(render).holds.sectorShellAdmission || !(state.timeScale > 0);
-    const targetIntensity = inactive ? 0 : combatPaceSourceIntensity(state);
-    if (targetIntensity === 0 && !render.combatPaceVignette && !render.combatPaceEffect) return;
-
-    const reducedMotion = settings?.video?.motionReduce || settings?.accessibility?.motionPreference === 'reduce';
-    const softCue = reducedMotion || resolveVfxAccessibilityProfile(settings).id !== 'full';
-    // The time source already ramps smoothly; this light smoothing only keeps presentation
-    // continuous across lifecycle clears. There is deliberately no trauma, flash, colour wash,
-    // or written label - the cue is a faint edge shadow plus longer motion streaks.
-    const effect = damp(render.combatPaceEffect || 0, targetIntensity, 8, Math.max(0, frameDt));
-    render.combatPaceEffect = effect < 0.001 ? 0 : effect;
-    render.combatPaceVignette = render.combatPaceEffect
-      * (softCue ? COMBAT_PACE_PRESENTATION.vignetteSoft : COMBAT_PACE_PRESENTATION.vignette);
-  },
-
   _resetBeats() {
     this._pendingSwarmBossBeat = null;
   },
@@ -1455,7 +1431,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     }
 
     const photoFeel = photoModeFeelPresentation(this.state);
-    this._updateCombatPaceCue(frameDt, photoFeel);
     if (this._bodyImpactCompression) {
       if (this.state && this.state.render) {
         this.state.render.bodyImpactCompression = this._bodyImpactCompression;

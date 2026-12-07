@@ -123,7 +123,7 @@ import { miningHud } from '../ui/miningHud.js';                  // INF: mining 
 // massline2Flag-gated (OFF headless) and are deliberately NOT in the sf-sim curated harness list,
 // so the 47-A golden never executes them. New runtime state lives under state.massline2.
 import { masslineThrow } from '../systems/masslineThrow.js';          // §3.3 throw/release assist + §4.1 self-sling
-import { bulletTime } from '../systems/bulletTime.js';                // §3.6 held time dilation via core/timeEffects
+import { telekinesis } from '../systems/telekinesis.js';                // RMB telekinesis; owns player slow time on core/timeEffects
 import { tumbleStates } from '../systems/tumbleStates.js';            // §3.4 uncontrolled-spin states on whipped NPCs
 import { collisionConsequences } from '../systems/collisionConsequences.js'; // PQ-009: bounded contact momentum -> control/combat receipts
 import { masslineImpactDamage } from '../systems/masslineImpactDamage.js'; // §3.5 whip-recoil + tumble contact damage
@@ -382,7 +382,7 @@ function buildRegistrySystemLookup(aiSlot, flightSlot) {
     ['input', input],
     ['autoTargetAssist', autoTargetAssist],
     ['flybyFocus', flybyFocus],
-    ['bulletTime', bulletTime],
+    ['telekinesis', telekinesis],
     ['cloak', cloak],
     ['scanner', scanner],
     ['scanReveal', scanReveal],
@@ -840,7 +840,7 @@ export function createRegistry(ctx) {
   // writes only its own state.player.masslineImpacts subtree, and emits exactly one documented
   // event (tether:whipImpact).
   // Massline Wave M2 ordering rationale:
-  // • bulletTime + cloak run right after flybyFocus: bulletTime shares the time-effects authority
+  // • telekinesis + cloak run right after flybyFocus: telekinesis shares the time-effects authority
   //   with Focus (min-wins), and cloak must settle its detection radius BEFORE the AI slot builds
   //   sensor frames (aiPorts.entityContacts reads it).
   // • tumbleStates runs after aiPorts and before weapons: its zero-control overwrite belongs in

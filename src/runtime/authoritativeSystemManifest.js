@@ -29,7 +29,7 @@ const PRESENTATION_SET = new Set(PRESENTATION_PLATFORM_IDS);
  */
 export const PRODUCTION_INIT_ORDER = Object.freeze([
   'core', 'runSession', 'survivalWave', 'survivalRewards', 'survivalDraft', 'survivalResults', 'killReplay', 'chainKills', 'killcamRecorder',
-  'survivalAnnounce', 'survivalArena', 'swarmArena', 'swarmFortify', 'swarmSupply', 'swarmDrops', 'swarmChain', 'swarmJuice', 'swarmElites', 'swarmCourseTwists', 'survivalRun', 'voiceArbiter', 'input', 'autoTargetAssist', 'flybyFocus', 'bulletTime', 'cloak',
+  'survivalAnnounce', 'survivalArena', 'swarmArena', 'swarmFortify', 'swarmSupply', 'swarmDrops', 'swarmChain', 'swarmJuice', 'swarmElites', 'swarmCourseTwists', 'survivalRun', 'voiceArbiter', 'input', 'autoTargetAssist', 'flybyFocus', 'telekinesis', 'cloak',
   'scanner', 'spectrum', 'scanReveal', 'buildIdentity', 'lawSecurity', 'pirateDisguise', 'pirateParley',
   'pirateDisengage', 'aceMemory', 'barkDirector', 'aiSlot', 'dockingCorridor', 'physics', 'latchNine',
   'aiPorts', 'reactiveMatter', 'orbitalGallery', 'kineticLeague', 'tumbleStates', 'collisionConsequences', 'stuntGrammar', 'aiEncounter', 'actions', 'heroManeuvers', 'flightSlot',
@@ -146,7 +146,7 @@ export const PRODUCTION_INIT_ORDER = Object.freeze([
  * `save` ticks last so interval autosave actually runs (event saves still fire from their owners).
  */
 export const PRODUCTION_UPDATE_ORDER = Object.freeze([
-  'input', 'autoTargetAssist', 'flybyFocus', 'bulletTime', 'cloak', 'lawSecurity', 'scanner',
+  'input', 'autoTargetAssist', 'flybyFocus', 'telekinesis', 'cloak', 'lawSecurity', 'scanner',
   'spectrum', 'scanReveal', 'buildIdentity', 'pirateDisguise', 'pirateParley', 'pirateDisengage',
   'aceMemory', 'factionPresence',
   // Nemesis ordering contract (integration notes §2): engine → encounter host → tacticalAI,
@@ -646,7 +646,7 @@ export const NEAR_CLOCK_IDS = Object.freeze([
  */
 export const TABLE_CLOCK_IDS = Object.freeze([
   // Input and control owners — per-tick player intent and assists.
-  'input', 'autoTargetAssist', 'bulletTime', 'cloak', 'actions', 'reactiveMatter', 'orbitalGallery', 'kineticLeague', 'mercyService', 'wreckCourt',
+  'input', 'autoTargetAssist', 'telekinesis', 'cloak', 'actions', 'reactiveMatter', 'orbitalGallery', 'kineticLeague', 'mercyService', 'wreckCourt',
   // Physical-integration owners that feed the physics step. A control or impulse is consumed once
   // per fixed step, so on a catch-up frame they must run on every step, not once per frame:
   // aiPorts flushes (and replays) the AI's maneuvers, planetRuntime queues planet drag/heat/harvest.
@@ -878,7 +878,7 @@ export const SYSTEM_MODE_DECLARATIONS = Object.freeze({
 
   // Flight & Swarm Combat systems (active when piloting or fighting, inactive when docked)
   autoTargetAssist: MODE_SCOPE_COMBAT_FLIGHT,
-  bulletTime: MODE_SCOPE_COMBAT_FLIGHT,
+  telekinesis: MODE_SCOPE_COMBAT_FLIGHT,
   cloak: MODE_SCOPE_COMBAT_FLIGHT,
   flightSlot: MODE_SCOPE_COMBAT_FLIGHT,
   heroManeuvers: MODE_SCOPE_COMBAT_FLIGHT,

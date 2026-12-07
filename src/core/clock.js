@@ -90,6 +90,19 @@ export class FixedStepClock {
     return { steps, shedSteps };
   }
 
+  // Raise the owed time to exactly one tick if it is below it (never more), so the next
+  // takeSteps() yields a step now instead of after the wall time the slow pacing would take.
+  // Telekinesis uses this at almost-freeze pacing (0.03x: a tick every ~555 ms) so a fire or
+  // cancel edge is read by the sim this frame and the ease-out starts at once. Returns the owed
+  // seconds added (0 when a whole tick was already owed).
+  pullNextTick() {
+    if (this.accumulator + 1e-12 >= SIM_DT) return 0;
+    const added = SIM_DT - this.accumulator;
+    this.accumulator = SIM_DT;
+    this.owedTicks += added / SIM_DT;
+    return added;
+  }
+
   // A pause or epoch boundary preserves only the sub-tick phase. Whole-step debt from
   // the previous flight interval must not execute after a hidden or paused interval.
   resetPhase() {
@@ -98,4 +111,98 @@ export class FixedStepClock {
       this.accumulator = 0;
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Pacing ramp: how fast wall time feeds the fixed 60 Hz sim eases between scales.
+//
+// The simulation still takes whole fixed steps; this only shapes the rate at which the owed
+// seconds accrue (time effects request a scale plus an `easeMs`, src/core/timeEffects.js). A smooth
+// step in wall milliseconds, never a snap: telekinesis slow time rides it in 200 ms and out in 120 ms.
+// A change to or from 0 (pause, loading, a modal) and any lab speed above 1 are snaps: pacing must
+// stop and start exactly when the owner says so.
+//
+// One instance per clock host. The worker's local clock drives `localClock.scale` through one and
+// the presentation realm keeps another advanced by presentation time, which is both the main-lane
+// fallback pacing value and what render reads (easedPacingScale) for the grey-out.
+// ---------------------------------------------------------------------------
+
+export const PACING_RAMP_MIN_MS = 1;
+
+export class PacingRamp {
+  constructor(scale = 1) {
+    this.from = scale;
+    this.to = scale;
+    this.startMs = 0;
+    this.durMs = 0;
+  }
+
+  // The scale the ramp is easing toward.
+  get target() { return this.to; }
+
+  // True while a ramp has not reached its target at `nowMs`.
+  active(nowMs) {
+    return this.durMs > 0 && nowMs < this.startMs + this.durMs;
+  }
+
+  // Instantaneous eased scale at `nowMs`.
+  value(nowMs) {
+    if (!(this.durMs > 0)) return this.to;
+    const u = (nowMs - this.startMs) / this.durMs;
+    if (u <= 0) return this.from;
+    if (u >= 1) return this.to;
+    return this.from + (this.to - this.from) * (u * u * (3 - 2 * u));
+  }
+
+  // Start easing toward `target` over `easeMs` of wall time from `nowMs`. Snaps when either end is
+  // zero, the target exceeds 1 (lab speed), the ease is not positive, or nothing changes.
+  retarget(target, easeMs, nowMs) {
+    const next = Number.isFinite(target) ? Math.max(0, target) : 0;
+    if (next === this.to && !this.active(nowMs)) return;
+    const current = this.value(nowMs);
+    const snap = !(easeMs >= PACING_RAMP_MIN_MS) || next <= 0 || current <= 0 || next > 1 || current > 1;
+    this.from = snap ? next : current;
+    this.to = next;
+    this.startMs = nowMs;
+    this.durMs = snap ? 0 : easeMs;
+  }
+
+  // Snap straight to `scale` (a lifecycle boundary).
+  reset(scale) {
+    this.from = scale;
+    this.to = scale;
+    this.startMs = 0;
+    this.durMs = 0;
+  }
+
+  // Mean eased scale over [t0Ms, t1Ms]: the exact integral of the smooth step, so an interval
+  // that straddles a ramp accrues exactly the sim time the ramp owes and nothing depends on how
+  // often the host happens to wake.
+  average(t0Ms, t1Ms) {
+    const span = t1Ms - t0Ms;
+    if (!(span > 0)) return this.value(t1Ms);
+    if (!(this.durMs > 0)) return this.to;
+    return (this._integral(t1Ms) - this._integral(t0Ms)) / span;
+  }
+
+  _integral(t) {
+    const { from, to, startMs, durMs } = this;
+    if (t <= startMs) return from * (t - startMs);
+    const u = (t - startMs) / durMs;
+    // Antiderivative of the smooth step 3u^2 - 2u^3 is u^3 - u^4 / 2 (0.5 at u = 1).
+    if (u < 1) return from * (t - startMs) + (to - from) * durMs * (u * u * u - u * u * u * u / 2);
+    return from * durMs + (to - from) * durMs * 0.5 + to * (t - startMs - durMs);
+  }
+}
+
+// Below this eased pacing scale a telekinesis fire or cancel edge pulls the next tick forward.
+export const INSTANT_EDGE_PACING_BELOW = 0.2;
+
+// Is this raw input descriptor one that must be read by the sim at once while time is almost
+// frozen? A left-mouse release (fire) or a Backspace press (cancel). Right-mouse box drags are
+// not: the world keeps its slow crawl while the player draws.
+export function isInstantTelekinesisEdge(d) {
+  if (!d || d.repeat === true) return false;
+  if (d.type === 'mouseup') return d.button === 0;
+  return d.type === 'keydown' && d.code === 'Backspace';
 }

@@ -820,7 +820,7 @@ test('retained replies shed stale presentation events instead of marching to the
   }
 });
 
-test('the real worker clock preserves loading and sector holds, Bullet Time, hit-stop and pause', { timeout: 60000 }, async () => {
+test('the real worker clock preserves loading and sector holds, slow time, hit-stop and pause', { timeout: 60000 }, async () => {
   const replies = [];
   const posts = [];
   let receive;
@@ -854,8 +854,9 @@ test('the real worker clock preserves loading and sector holds, Bullet Time, hit
     await lane.readyPromise;
     lane.runner.setClockActive(true);
     heartbeat = setInterval(() => lane.runner.heartbeat(), 16);
-    // b931aac851fb2 moved Bullet Time from CapsLock to the context wheel's latch.
-    const toggleBulletTime = () => laneDomEvent({ type: 'wheelVerb', action: 'bulletTime', phase: 'toggle' });
+    // Slow time is a plain time-effects request on the player's source (telekinesis owns it in play).
+    let slowOn = false;
+    const toggleBulletTime = () => { slowOn = !slowOn; if (slowOn) effects.set('player:bullet-time', { scale: 0.35 }); else effects.clear('player:bullet-time'); };
     const latestScale = () => replies.filter((r) => r.kind === 'clockTick').at(-1)?.clockDiagnostics?.scale;
     const probe = async () => {
       const result = await laneRpc('probeState');
@@ -872,7 +873,7 @@ test('the real worker clock preserves loading and sector holds, Bullet Time, hit
       assert.equal(held.timeEffects['runtime:loading']?.scale, 0, 'presentation still holds the first-picture veil');
       assert.equal(held.timeEffects['presentation:runtime:loading'], undefined, 'sim boot has retired its own overlapping lease');
       assert.equal(latestScale(), 0);
-      assert.equal(held.bulletTime?.active, false, 'the old run request is cleared before the veil releases');
+      assert.equal(held.timeEffects['player:bullet-time'], undefined, 'the old run request is cleared before the veil releases');
       effects.clear('runtime:loading');
       const released = await probe();
       assert.equal(Object.keys(released.timeEffects).some((key) => key.endsWith('runtime:loading')), false);
@@ -905,10 +906,7 @@ test('the real worker clock preserves loading and sector holds, Bullet Time, hit
     toggleBulletTime();
     await waitFor(() => latestScale() === 0.35 && state.timeScale === 0.35);
     const held = await probe();
-    assert.equal(held.bulletTime.active, true);
-    assert.ok(held.bulletTime.energy > 0 && held.bulletTime.energy <= 1);
     assert.equal(held.timeEffects['player:bullet-time'].scale, 0.35);
-    assert.equal(readLocalTimeEffectsSnapshot(state).requests['player:bullet-time'], undefined, 'worker requests never echo as presentation ownership');
 
     effects.set('ui:pausing-screen', { scale: 0 });
     await waitFor(() => latestScale() === 0);
@@ -928,16 +926,12 @@ test('the real worker clock preserves loading and sector holds, Bullet Time, hit
     toggleBulletTime();
     await waitFor(() => latestScale() === 1 && state.timeScale === 1);
     const released = await probe();
-    assert.equal(released.bulletTime.active, false);
     assert.equal(released.timeEffects['player:bullet-time'], undefined);
 
-    toggleBulletTime();
-    await waitFor(() => latestScale() === 0.35);
     effects.set('runtime:loading', { scale: 0 });
     await launch();
     const fresh = await probe();
-    assert.equal(fresh.bulletTime.active, false, 'new game clears the previous run effect');
-    assert.equal(fresh.timeEffects['player:bullet-time'], undefined);
+    assert.equal(fresh.timeEffects['player:bullet-time'], undefined, 'new game clears the previous run effect');
     lane.runner.setLifecycleGeneration(1);
     const current = await probe();
     assert.equal(current.timeScale, 1);

@@ -9,10 +9,6 @@ import { AI_CONTRACT_VERSION } from '../ai/contracts.js';
 import { createRunState } from './runState.js';
 import { defaultSettings } from './defaultSettings.js';
 
-// Heavy-fight pace ships on and has an explicit player opt-out in Accessibility.
-export const ADAPTIVE_PACE_DEFAULT = true;
-export const ADAPTIVE_PACE_ACCESSIBILITY_KEY = 'slowMotionInHeavyFights';
-
 // The player record a New Game starts from. Exported so a save restore can lay a snapshot over the
 // SAME defaults instead of over whatever the run being left had accumulated.
 export function defaultPlayer() {

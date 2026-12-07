@@ -27,7 +27,6 @@
     "src/systems/achievements.js",
     "src/systems/autoTargetAssist.js",
     "src/systems/barkDirector.js",
-    "src/systems/bulletTime.js",
     "src/systems/devSectorJump.js",
     "src/systems/encounterDirector.js",
     "src/systems/flight.js",

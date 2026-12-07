@@ -90,7 +90,6 @@ export const MASSLINE2_FLAGS = {
   fireControl: _initial.massline2.fireControl,
   throw: _initial.massline2.throw,
   contextAttach: _initial.massline2.contextAttach,
-  bulletTime: _initial.massline2.bulletTime,
   tumble: _initial.massline2.tumble,
   impactDamage: _initial.massline2.impactDamage,
   cloak: _initial.massline2.cloak,

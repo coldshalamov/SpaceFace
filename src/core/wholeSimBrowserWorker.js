@@ -29,9 +29,10 @@ import {
 } from '../runtime/laneSimulationService.js';
 import { nowNs } from '../../scripts/lib/simRealm.mjs';
 import {
-  FixedStepClock, nextFixedStepDeadline, nowMs as clockNowMs,
+  FixedStepClock, PacingRamp, INSTANT_EDGE_PACING_BELOW, isInstantTelekinesisEdge, nextFixedStepDeadline, nowMs as clockNowMs,
   SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS,
 } from './clock.js';
+import { readTimeEaseMs } from './timeEffects.js';
 import { loadModelTruthCensus, installModelTruthCensusBytes } from '../data/modelTruth.js';
 import { rehearseSimWorkload } from '../../scripts/lib/simRehearsal.mjs';
 import { resetCrucibleMetaForTests as resetCrucibleRuntime } from '../systems/survivalRecords.js';
@@ -1528,6 +1529,9 @@ const localClock = {
 
 // The one fixed-step clock: accumulator and owed-tick arithmetic live here (I3).
 const fixedClock = new FixedStepClock();
+// Wall-time pacing shaped by the time-effects request's easeMs (telekinesis slow time eases in
+// and out instead of snapping). localClock.scale is always the TARGET; the ramp is the live rate.
+const pacingRamp = new PacingRamp(1);
 
 function localNowMs() {
   return clockNowMs();
@@ -1579,8 +1583,10 @@ function localElapsedSeconds(elapsedMs) {
   return seconds;
 }
 
-function accrueLocalClockElapsed(elapsedMs) {
-  fixedClock.accrue(elapsedMs, localClock.scale);
+// Close [endMs - elapsedMs, endMs] at the eased rate (exact mean over the ramp), so owed steps
+// are the same however often the host wakes during an ease.
+function accrueLocalClockElapsed(elapsedMs, endMs = localNowMs()) {
+  fixedClock.accrue(elapsedMs, pacingRamp.average(endMs - elapsedMs, endMs));
 }
 
 function resetLocalClockTiming() {
@@ -2410,7 +2416,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   if (hasExplicitSteps) {
     steps = Math.min(LOCAL_MAX_STEPS, explicitSteps);
   } else if (continueAdmissionReady == null && localClock.active && localClock.scale > 0 && !continueAdmissionHeld()) {
-    accrueLocalClockElapsed(elapsedMs);
+    accrueLocalClockElapsed(elapsedMs, now);
     // Hard cap only: a spike longer than the cap is one honest pause, never a replayed backlog.
     // Lean runs free: up to LOCAL_MAX_STEPS catch-up steps per wake (still inside the work budget).
     // Legacy keeps its two-step batches.
@@ -2697,16 +2703,21 @@ function scheduleLocalClock() {
   const now = localNowMs();
   // Include authoritative work since the last batch began. If that work itself left a whole
   // tick owed, yield to one new task promptly instead of waiting another fixed interval.
+  const easing = pacingRamp.active(now);
+  const pace = easing || localClock.scale < 1 ? pacingRamp.value(now) : localClock.scale;
   const pendingDebt = fixedClock.accumulator
-    + localElapsedSeconds(now - localClock.anchorMs) * localClock.scale;
+    + localElapsedSeconds(now - localClock.anchorMs) * pacingRamp.average(localClock.anchorMs, now);
   const hasWholeDebt = pendingDebt + 1e-12 >= LOCAL_FIXED_DT;
-  const slowPace = localClock.scale < 1;
+  const slowPace = localClock.scale < 1 || pace < 1;
   let delayMs = 0;
   if (!hasWholeDebt) {
     if (slowPace) {
       // Wake when the next fixed step is owed. A fixed 60 Hz wall grid would alternate
       // between single and double intervals at 0.7x and pack empty turns in between.
-      delayMs = Math.ceil((LOCAL_FIXED_DT - pendingDebt) * 1000 / localClock.scale);
+      delayMs = Math.ceil((LOCAL_FIXED_DT - pendingDebt) * 1000 / Math.max(pace, 0.02));
+      // While easing, the rate changes under the wake: look again within one tick so the ease
+      // lands as many small steps, never one late step after a 167 ms sleep at 0.1x.
+      if (easing) delayMs = Math.min(delayMs, Math.ceil(LOCAL_FIXED_DT * 1000));
     } else {
       localClock.deadlineMs = nextLocalClockDeadline(localClock.deadlineMs, now);
       delayMs = Math.max(0, localClock.deadlineMs - now);
@@ -2770,14 +2781,16 @@ function refreshLocalClockScale(fallback) {
     // A live ramp keeps its owed steps, deadline, and heartbeat history.
     const now = localNowMs();
     if (localClock.active && localClock.anchorMs > 0 && !continueAdmissionHeld()) {
-      accrueLocalClockElapsed(now - localClock.anchorMs);
+      accrueLocalClockElapsed(now - localClock.anchorMs, now);
     }
     if ((next < 1 || localClock.scale < 1) && localClock.wake?.dueAtMs > now) {
       cancelLocalClockWake();
     }
     localClock.anchorMs = now;
+    pacingRamp.retarget(next, readTimeEaseMs(host.state), now);
   } else {
     resetLocalClockTiming();
+    pacingRamp.reset(next);
   }
   localClock.scale = next;
 }
@@ -2900,6 +2913,10 @@ async function handleLocalClockAck(msg) {
   scheduleLocalClock();
 }
 
+function commandIsInstantTelekinesisEdge(env) {
+  return !!env && env.t === 'dom' && isInstantTelekinesisEdge(env.p && env.p.d);
+}
+
 async function handleLocalClockCommand(msg) {
   if (!localClock.enabled || localClock.stopped) return;
   if (Number.isSafeInteger(msg.lifecycleGeneration) && msg.lifecycleGeneration < localClock.lifecycleGeneration) return;
@@ -2927,6 +2944,19 @@ async function handleLocalClockCommand(msg) {
       }
     } else if (localClock.inputOverflowing && localClock.pendingCommands.length <= LOCAL_PENDING_COMMAND_LIMIT >> 1) {
       localClock.inputOverflowing = false;
+    }
+  }
+  // Almost-frozen time (telekinesis): a fire or cancel edge must be read by the sim this frame,
+  // not after a ~555 ms tick interval. Close the elapsed interval at the eased rate, raise the
+  // owed time to exactly one tick, and drop the sleeping wake so the tick runs now.
+  if (localClock.active && localClock.scale > 0 && !continueAdmissionHeld() && Array.isArray(msg.commands)
+      && msg.commands.some(commandIsInstantTelekinesisEdge)) {
+    const now = localNowMs();
+    if (pacingRamp.value(now) < INSTANT_EDGE_PACING_BELOW) {
+      if (localClock.anchorMs > 0) accrueLocalClockElapsed(now - localClock.anchorMs, now);
+      localClock.anchorMs = now;
+      fixedClock.pullNextTick();
+      cancelLocalClockWake();
     }
   }
   const explicitSteps = Number.isSafeInteger(msg.steps) ? msg.steps : 0;
@@ -3119,6 +3149,7 @@ async function dispatchDirective(msg) {
       gameplayFactWriter = createGameplayFactWriter(msg.gameplayFactChannel);
       localClock.stopped = false;
       localClock.scale = Number.isFinite(msg.timeScale) ? Math.max(0, msg.timeScale) : 0;
+      pacingRamp.reset(localClock.scale);
       refreshLocalClockScale(msg.timeScale);
       localClock.lifecycleGeneration = Number.isSafeInteger(msg.generation) ? msg.generation : 0;
       localClock.anchorMs = localNowMs();

@@ -1,0 +1,142 @@
+// The telekinesis sim system: edges in (state.input.telekinesisEdges), slow-time requests and a
+// throw out. Edges are fed directly, the way the input system writes them.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGameState } from '../src/core/gameState.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createTimeEffects, readTimeEaseMs, readTimeEffectsRequests } from '../src/core/timeEffects.js';
+import { SpatialHash } from '../src/core/spatialHash.js';
+import { packCombatTable } from '../src/core/combatTable.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
+import { telekinesis } from '../src/systems/telekinesis.js';
+import {
+  TELEKINESIS_SCALE, TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS, TELEKINESIS_AIM_WINDOW_S,
+  TELEKINESIS_MAX_BOXES, TELEKINESIS_TIME_SOURCE, telekinesisRechargeS,
+} from '../src/data/telekinesis.js';
+
+const DT = 1 / 60;
+function ship(id, x, z, mass = 16, radius = 12) {
+  return { id, occupantGeneration: id, type: 'ship', alive: true, collides: true, pos: { x, z }, vel: { x: 0, z: 0 },
+    rot: 0, angVel: 0, radius, mass, hull: 100, team: 1, data: {},
+    physicsBody: { schemaVersion: 1, dynamic: true, mass, radius, inertiaY: 40, shape: 'ball', useMeasuredSkin: false, material: 'ship', ccd: true } };
+}
+function boot(extra = []) {
+  const state = createGameState(17);
+  const player = ship(1, 0, 0, 100, 10); player.team = 0;
+  const all = [player, ship(2, 100, 100), ship(3, 130, 100), ship(4, 600, 600), ...extra];
+  state.playerId = 1; state.mode = 'flight'; state.tick = 1; state.simTime = 1;
+  state.run = { ...(state.run || {}), ruleset: SWARM_RULESET };
+  state.entities = new Map(all.map((e) => [e.id, e])); state.entityList = all;
+  state.entityIndex = { shipLike: all, ships: all, projectiles: [], wrecks: [] };
+  state.spatialHash = new SpatialHash(32); state.spatialHash.rebuild(all); packCombatTable(state);
+  state.input = { telekinesisEdges: [] };
+  const bus = createBus(); const events = [];
+  for (const name of ['bulletTime:start', 'bulletTime:end', 'telekinesis:cast', 'telekinesis:end']) bus.on(name, (p) => events.push([name, p]));
+  const effects = createTimeEffects(state);
+  const system = Object.create(telekinesis);
+  system.init({ state, bus, helpers: {}, registry: null, timeEffects: effects });
+  const step = (...edges) => { state.input.telekinesisEdges = edges; state.tick++; state.simTime += DT; system.update(DT, state); };
+  const tk = () => state.player.telekinesis;
+  return { state, system, effects, events, step, tk, ids: all };
+}
+const R = (pressed, x, z) => ({ kind: 'right', pressed, x, z });
+const L = (pressed, x, z) => ({ kind: 'left', pressed, x, z });
+const CANCEL = { kind: 'cancel', pressed: true, x: 0, z: 0 };
+
+test('right press enters aim: slow time with its ease, bulletTime:start, charge untouched', () => {
+  const h = boot();
+  h.step(R(true, 0, 0));
+  assert.equal(h.tk().phase, 'aim');
+  assert.equal(h.state.timeScale, TELEKINESIS_SCALE);
+  assert.equal(readTimeEaseMs(h.state), TELEKINESIS_EASE_IN_MS);
+  assert.ok(readTimeEffectsRequests(h.state)[TELEKINESIS_TIME_SOURCE]);
+  assert.ok(h.events.some(([n]) => n === 'bulletTime:start'));
+  assert.equal(h.tk().aimUntil, h.state.simTime + TELEKINESIS_AIM_WINDOW_S);
+});
+
+test('not owned in Adventure without the node: nothing happens', () => {
+  const h = boot();
+  h.state.run.ruleset = 'adventure';
+  h.step(R(true, 0, 0));
+  assert.equal(h.tk().phase, 'idle');
+  assert.equal(h.state.timeScale, 1);
+});
+
+test('drags make boxes (capped), a tap with boxes does not leave, cancel clears then leaves', () => {
+  const h = boot();
+  h.step(R(true, 0, 0)); h.step(R(false, 0, 0)); // the entering tap stays in aim
+  assert.equal(h.tk().phase, 'aim');
+  for (let i = 0; i < TELEKINESIS_MAX_BOXES + 2; i++) { h.step(R(true, 90, 90)); h.step(R(false, 150, 150)); }
+  assert.equal(h.tk().boxes.length, TELEKINESIS_MAX_BOXES);
+  h.step(CANCEL);
+  assert.equal(h.tk().boxes.length, 0); assert.equal(h.tk().phase, 'aim');
+  h.step(R(true, 5, 5)); h.step(R(false, 5, 5)); // a tap with nothing lit leaves
+  assert.equal(h.tk().phase, 'idle');
+  assert.equal(h.state.timeScale, 1);
+  assert.equal(readTimeEaseMs(h.state), TELEKINESIS_EASE_OUT_MS);
+  assert.ok(h.events.some(([n]) => n === 'bulletTime:end'));
+});
+
+test('fire throws caught bodies along the arrow with player provenance, spends the charge, deduplicates', () => {
+  const h = boot();
+  h.step(R(true, 0, 0)); h.step(R(false, 0, 0));
+  h.step(R(true, 80, 80)); h.step(R(false, 150, 150));   // catches 2 and 3? (100,100) yes, (130,100) yes
+  h.step(R(true, 90, 90)); h.step(R(false, 140, 140));   // overlapping box: no double throw
+  h.step(L(true, 0, 0)); h.step(L(false, 100, 0));
+  assert.equal(h.tk().phase, 'idle');
+  assert.equal(h.state.timeScale, 1);
+  const cast = h.tk().lastCast;
+  assert.deepEqual(cast.dir, { x: 1, z: 0 });
+  assert.deepEqual([...cast.ids].sort(), [2, 3]);
+  const commands = h.ids.map((e) => [e.id, consumePhysicsCommand(e)]);
+  const hit = new Map(commands.filter(([, c]) => c?.impulses?.length).map(([id, c]) => [id, c]));
+  assert.deepEqual([...hit.keys()].sort(), [2, 3]);
+  for (const [, c] of hit) assert.equal(c.impulses.length, 1, 'one impulse per body');
+  assert.equal(h.tk().readyAt, h.state.simTime + telekinesisRechargeS(1));
+  assert.ok(h.events.some(([n, p]) => n === 'telekinesis:cast' && p.thrown === 2));
+  // recharging: a new press is refused
+  h.step(R(true, 0, 0));
+  assert.equal(h.tk().phase, 'idle');
+  h.state.simTime = h.tk().readyAt;
+  h.step(R(true, 0, 0));
+  assert.equal(h.tk().phase, 'aim');
+});
+
+test('a cast that catches nothing ends aim and spends no charge', () => {
+  const h = boot();
+  h.step(R(true, 0, 0)); h.step(R(false, 0, 0));
+  h.step(R(true, 300, 300)); h.step(R(false, 360, 360));
+  h.step(L(true, 0, 0)); h.step(L(false, 0, 100));
+  assert.equal(h.tk().phase, 'idle');
+  assert.equal(h.tk().readyAt, 0);
+  assert.deepEqual(h.tk().lastCast.ids, []);
+});
+
+test('the aim window expiry cancels with no charge spent', () => {
+  const h = boot();
+  h.step(R(true, 0, 0)); h.step(R(false, 0, 0));
+  for (let i = 0; i < Math.ceil(TELEKINESIS_AIM_WINDOW_S / DT) + 2; i++) h.step();
+  assert.equal(h.tk().phase, 'idle');
+  assert.equal(h.tk().readyAt, 0);
+  assert.equal(h.state.timeScale, 1);
+});
+
+test('leaving flight or dying drops aim and the slow-time request at once', () => {
+  for (const event of ['mode:changed', 'dock:docked', 'player:death', 'save:restoring']) {
+    const h = boot();
+    h.step(R(true, 0, 0));
+    assert.equal(h.state.timeScale, TELEKINESIS_SCALE);
+    h.system.bus.emit(event, { mode: 'menu' });
+    assert.equal(h.tk().phase, 'idle', event);
+    assert.equal(h.state.timeScale, 1, event);
+  }
+});
+
+test('the telekinesis record stays small enough to ship every pass', () => {
+  const h = boot();
+  h.step();
+  assert.ok(JSON.stringify(h.tk()).length < 1024);
+  h.tk().lastCast = { tick: 1, boxes: Array(4).fill({ x0: 1.123456, z0: 2.123456, x1: 3.123456, z1: 4.123456 }), dir: { x: 0.123456789, z: 0.987654321 }, ids: Array.from({ length: 32 }, (_, i) => 100000 + i) };
+  assert.ok(JSON.stringify(h.tk()).length < 1024);
+});

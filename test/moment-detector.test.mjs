@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {createBus} from '../src/core/eventBus.js';
 import {createGameState} from '../src/core/gameState.js';
 import {createTimeEffects} from '../src/core/timeEffects.js';
-import {bulletTime,rateMoment,MOMENT_EVENT} from '../src/systems/bulletTime.js';
+import {momentDetector as bulletTime,rateMoment,MOMENT_EVENT} from '../src/systems/momentDetector.js';
 function receipt(id='one_two',time=13,changes={}) {
   return {trickId:id,name:id,rarity:'rare',actorId:0,targetId:1,secondaryIds:[2],
     episodeId:`root:${id}:${time}`,rootId:`root:${id}:${time}`,rootTick:time*60-120,tick:time*60,

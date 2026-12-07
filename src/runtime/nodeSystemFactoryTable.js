@@ -115,7 +115,7 @@ import { miningHud } from '../ui/miningHud.js';
 import { survivalHud } from '../ui/survivalHud.js';
 import { crucibleFocus } from '../ui/crucibleFocus.js';
 import { masslineThrow } from '../systems/masslineThrow.js';
-import { bulletTime } from '../systems/bulletTime.js';
+import { telekinesis } from '../systems/telekinesis.js';
 import { tumbleStates } from '../systems/tumbleStates.js';
 import { collisionConsequences } from '../systems/collisionConsequences.js';
 import { stuntGrammar } from '../systems/stuntGrammar.js';
@@ -336,7 +336,7 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['input', input],
     ['autoTargetAssist', autoTargetAssist],
     ['flybyFocus', flybyFocus],
-    ['bulletTime', bulletTime],
+    ['telekinesis', telekinesis],
     ['cloak', cloak],
     ['scanner', scanner],
     ['spectrum', spectrum],
