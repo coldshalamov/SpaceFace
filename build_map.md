@@ -181,7 +181,7 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 5 | [CX-048](design/program/codex/CX-048-your-gear-shows-on-your-hull.md) | F/H | # CX-048: Your gear shows on your hull, with your kill tally and your scars |
 | 5 | [CX-059](design/program/codex/CX-059-accessibility-deep.md) | I | # CX-059: Accessibility beyond settings: threat cues that don't rely on colour, captions with speakers, one-handed play |
 | 5 | [CX-060](design/program/codex/CX-060-campaign-arc-through-play.md) | J | # CX-060: The campaign arc, told through fights. From hired labour to owner, against the people who used to beat you |
-| 5 | [CX-063](design/program/codex/CX-063-faction-identities.md) | J/H | # CX-063: Factions you can tell apart at a glance: hulls, colours, lights, voices and how they fight |
+| 5 | [CX-063](docs/systems/factions.md) | J/H | # CX-063: Factions you can tell apart at a glance: hulls, colours, lights, voices and how they fight |
 | 5 | [CX-065](docs/systems/audio.md) | K | # CX-065: Adaptive music. The score breathes with the fight, per place, with no gaps or jumps |
 | 5 | [CX-066](docs/systems/audio.md) | K | # CX-066: Mass-aware sound. Heavy things thud, light things ping, the Line creaks, and every power has a signature |
 | 5 | [CX-067](docs/systems/audio.md) | K/I | # CX-067: UI sound. Every press, hover, open and roll has a quiet, consistent sound family |
@@ -195,7 +195,7 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 5 | [CX-124](design/program/codex/CX-124-towns-and-residents-decided.md) | E/D | # CX-124: Towns and residents, decided. What each of the 18 towns is, its hazard, its landmark, and one resident with a want (implements CX-031/101) |
 | 5 | [CX-125](docs/systems/story.md) | J | # CX-125: The campaign's missions, decided. Every mission in Acts I-V: the objective, the verbs, the failure mutation and the radio lines (implements CX-060 with CX-108's canon) |
 | 5 | [CX-127](docs/systems/asteroid-works.md) | F/I | # CX-127: The asteroid works view, decided. How the build puzzle looks and is controlled (implements CX-033's UI) |
-| 5 | [CX-134](design/program/codex/CX-134-faction-palettes-decided.md) | H/J | # CX-134: Faction palettes and markings, decided. Exact colours and one marking each (implements CX-063) |
+| 5 | [CX-134](docs/systems/factions.md) | H/J | # CX-134: Faction palettes and markings, decided. Exact colours and one marking each (implements CX-063) |
 | 5 | [CX-142](docs/systems/story.md) | J/I | # CX-142: Adventure's crafted moments, decided. The ticket paid, the raid warning, the wingman's voice, and the endings (implements CX-034/035/108) |
 | 5 | [CX-148](design/program/codex/CX-148-codex-and-records-screens-decided.md) | I | # CX-148: The codex, catalogue, achievements and statistics screens, decided (a content contract; the layout stays as today) |
 | 5 | [CX-150](design/program/codex/CX-150-world-progression-decided.md) | E/G | # CX-150: World progression, decided. Region unlocks, ore by region, the front's sectors and standing levels (implements CX-032/038/062/101/125) |
@@ -206,7 +206,7 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 5 | [CX-160](design/program/codex/CX-160-the-line-in-daily-life.md) | B/D | # CX-160: The Line in daily life. Hitch a ride, rescue the pods, anchor to the world: the hero verb beyond combat |
 | 5 | [CX-166](design/program/codex/CX-166-kilns-wagers.md) | C | # CX-166: Kiln's wagers. Before some rounds, Kiln offers a bet: a self-imposed rule for a bigger payout, accepted with one key |
 | 5 | [CX-175](design/program/codex/CX-175-the-practice-yard.md) | D/B | # CX-175: The practice yard. A sandbox beside Helios where every verb is free to play with, and the shipyard's Try lives |
-| 5 | [CX-176](design/program/codex/CX-176-cargo-has-mass.md) | B/F | # CX-176: Cargo has mass. What you carry hangs off your hull, slows your turns, and makes you the wrecking ball |
+| 5 | [CX-176](docs/systems/cargo.md) | B/F | # CX-176: Cargo has mass. What you carry hangs off your hull, slows your turns, and makes you the wrecking ball |
 | 5 | [CX-179](design/program/codex/CX-179-the-rock-jam.md) | D/B | # CX-179: The rock jam. The owner's favourite image, ploughing a rock field into the enemy, arrives in Adventure's second hour, not its fortieth |
 | 5 | [CX-180](design/program/codex/CX-180-pit-nights-from-adventure.md) | C/F | # CX-180: Pit nights from Adventure. Entering Kiln's Pit from the Reach: what you bring, what you win, what carries back |
 | 6 | [CX-062](design/program/codex/CX-062-the-war-front.md) | G | # CX-062: The war is a front line on the map that moves because of what players do |
