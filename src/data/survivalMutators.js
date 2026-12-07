@@ -39,45 +39,6 @@ export const CRUCIBLE_SLALOM_WELL_COUNT = 3;
 export const POWERED_CONVEYOR_RULESET = 'trial_powered_conveyor';
 export const POWERED_CONVEYOR_DEMO_TICKS = 4 * 60;
 
-/**
- * Named best builds for the four weekly games. Scored at compile time from the
- * compiled challenge — not from live hours. Hitch cannot carry M concussion.
- */
-export const CRUCIBLE_WEEKLY_STRATEGIES = freezeDeep([
-  {
-    id: 'well_tag',
-    label: 'Tag the wells',
-    hullId: 'ship_kestrel',
-    fittings: ['wpn_gravity_marker_s'],
-    verb: 'Tag',
-    blurb: 'Mark a hull so the three wells eat it. Hitch threads; sitting still is a trap.',
-  },
-  {
-    id: 'heavy_throw',
-    label: 'Throw the heavies',
-    hullId: 'ship_hornet',
-    fittings: ['wpn_concussion_cannon_m'],
-    verb: 'Throw',
-    blurb: 'A concussion slug puts a heavy into the wall. Hitch cannot carry this gun.',
-  },
-  {
-    id: 'cold_whip',
-    label: 'Whip the room',
-    hullId: 'ship_drifter',
-    fittings: ['mod_elastic_whip_m'],
-    verb: 'Whip',
-    blurb: 'Guns stay in the rack. The rope is the kit.',
-  },
-  {
-    id: 'reef_bank',
-    label: 'Bank the reef',
-    hullId: 'ship_kestrel',
-    fittings: ['wpn_autocannon_s', 'mod_bank_shot'],
-    verb: 'Bank',
-    blurb: 'Shots bounce off rock. The reef is a firing angle.',
-  },
-]);
-
 export const SURVIVAL_PHYSICS_VERBS = Object.freeze(['Throw', 'Tag', 'Bind', 'Mine', 'Unsteer']);
 
 export const SURVIVAL_MUTATOR_CATALOG = freezeDeep([

@@ -7,22 +7,17 @@
 //
 // Not a registered tick. survivalRun stamps the compiled list onto run.arenaMutators.
 
-import { MODULES } from '../data/modules.js';
-import { SHIPS } from '../data/ships.js';
 import {
   CRUCIBLE_REEF_LAYOUT_ID,
   CRUCIBLE_SLALOM_WELL_COUNT,
   CRUCIBLE_WEEKLY_ROTATION,
-  CRUCIBLE_WEEKLY_STRATEGIES,
   SURVIVAL_MUTATOR_BY_ID,
   SURVIVAL_PHYSICS_VERBS,
   SURVIVAL_PLANNER_MUTATORS,
   SURVIVAL_TRIAL_BY_ID,
   SURVIVAL_TRIAL_BY_RULESET,
 } from '../data/survivalMutators.js';
-import { WEAPONS } from '../data/weapons.js';
 import { offerDraft } from '../data/survivalDraft.js';
-import { buildSlotList, fits, outfitBudgetForFittings } from './ships.js';
 import { planWave } from './survivalWavePlanner.js';
 
 const PLANNER_SET = new Set(SURVIVAL_PLANNER_MUTATORS);
@@ -39,11 +34,6 @@ const HEAVY_ROLES = new Set(['anchor', 'elite']);
 const FODDER_ROLES = new Set(['mass']);
 const FODDER_ENEMIES = new Set(['wasp_swarmer', 'choir_zealot']);
 const DEFAULT_CRUCIBLE_ARENA_ID = 'helios_core';
-const SHIP_BY_ID = new Map(SHIPS.map((def) => [def.id, def]));
-const FITTING_BY_ID = new Map([
-  ...WEAPONS.map((def) => [def.id, def]),
-  ...MODULES.map((def) => [def.id, def]),
-]);
 
 function isNonEmptyString(value) {
   return typeof value === 'string' && value.length > 0;
@@ -152,14 +142,7 @@ export function compileChallenge(seed, mutators, ruleset = 'scored') {
     hullId: trial && trial.hullId ? trial.hullId : null,
     fingerprint: `${(Number.isInteger(seed) ? seed : 0) >>> 0}:${all.join(',')}:${resolvedRuleset}:${folded.toString(16)}`,
   };
-  const top = rankTopStrategy(compiled);
-  return Object.freeze({
-    ...compiled,
-    strategyId: top.strategyId,
-    strategyVerb: top.verb,
-    strategyHullId: top.hullId,
-    strategySignature: top.signature,
-  });
+  return Object.freeze(compiled);
 }
 
 export function challengeFromRun(run) {
@@ -316,137 +299,6 @@ export function applyWeaponsColdLoadout(loadout) {
   return out;
 }
 
-/** Live fitting rule: every named fitting must land on the hull and stay inside budget. */
-export function strategyFitsHull(strategy) {
-  if (!strategy || typeof strategy.hullId !== 'string') return false;
-  const ship = SHIP_BY_ID.get(strategy.hullId);
-  if (!ship) return false;
-  const slots = buildSlotList(ship);
-  const fittings = new Array(slots.length).fill(null);
-  const ids = Array.isArray(strategy.fittings) ? strategy.fittings : [];
-  for (const defId of ids) {
-    const def = FITTING_BY_ID.get(defId);
-    if (!def) return false;
-    let placed = false;
-    for (let i = 0; i < slots.length; i += 1) {
-      if (fittings[i]) continue;
-      if (!fits(slots[i], def)) continue;
-      const next = fittings.slice();
-      next[i] = defId;
-      const budget = outfitBudgetForFittings(strategy.hullId, next);
-      if (budget && !budget.fits) continue;
-      fittings[i] = defId;
-      placed = true;
-      break;
-    }
-    if (!placed) return false;
-  }
-  return true;
-}
-
-/** Hitch cannot carry M concussion; weapons-cold rejects any gun kit. */
-export function strategyIsLegal(strategy, challenge = null) {
-  if (!strategyFitsHull(strategy)) return false;
-  const ids = Array.isArray(strategy.fittings) ? strategy.fittings : [];
-  const hasGun = ids.some((id) => typeof id === 'string' && id.startsWith('wpn_'));
-  if (challenge && (challenge.physicsOnly === true || challenge.weaponLock === 'starting') && hasGun) {
-    return false;
-  }
-  return true;
-}
-
-function strategyHas(strategy, defId) {
-  return Array.isArray(strategy.fittings) && strategy.fittings.includes(defId);
-}
-
-/** Compile-time score. The compiled challenge picks the build; the seed does not shuffle it. */
-export function scoreWeeklyStrategy(strategy, challenge) {
-  if (!strategyIsLegal(strategy, challenge)) return 0;
-  let score = 1;
-  if (challenge && challenge.wellCount > 0 && strategyHas(strategy, 'wpn_gravity_marker_s')) {
-    score += challenge.wellCount * 10;
-  }
-  if (
-    challenge
-    && Array.isArray(challenge.plannerMutators)
-    && challenge.plannerMutators.includes('heavies_only')
-    && strategyHas(strategy, 'wpn_concussion_cannon_m')
-  ) {
-    score += 40;
-  }
-  if (challenge && challenge.physicsOnly && strategyHas(strategy, 'mod_elastic_whip_m')) {
-    score += 40;
-  }
-  if (challenge && challenge.reefLayoutId && strategyHas(strategy, 'mod_bank_shot')) {
-    score += 40;
-  }
-  if (challenge && challenge.wellCount > 0 && strategyHas(strategy, 'wpn_concussion_cannon_m')
-    && !strategyHas(strategy, 'wpn_gravity_marker_s')) {
-    score += 2;
-  }
-  return score;
-}
-
-function emptyStrategyRank() {
-  return Object.freeze({
-    strategyId: null,
-    verb: null,
-    hullId: null,
-    fittings: Object.freeze([]),
-    score: 0,
-    signature: 'none',
-    ranked: Object.freeze([]),
-  });
-}
-
-function rankTopStrategy(challenge) {
-  const ranked = CRUCIBLE_WEEKLY_STRATEGIES.map((strategy) => {
-    const legal = strategyIsLegal(strategy, challenge);
-    return {
-      strategy,
-      score: legal ? scoreWeeklyStrategy(strategy, challenge) : 0,
-      legal,
-    };
-  }).sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    return a.strategy.id.localeCompare(b.strategy.id);
-  });
-  const top = ranked[0] && ranked[0].score > 0 ? ranked[0] : null;
-  const strategy = top ? top.strategy : null;
-  if (!strategy) return emptyStrategyRank();
-  return Object.freeze({
-    strategyId: strategy.id,
-    verb: strategy.verb,
-    hullId: strategy.hullId,
-    fittings: Object.freeze(strategy.fittings.slice()),
-    score: top.score,
-    signature: `${strategy.id}|${strategy.verb}|${strategy.hullId}|${strategy.fittings.join(',')}`,
-    ranked: Object.freeze(ranked.map((row) => Object.freeze({
-      id: row.strategy.id,
-      score: row.score,
-      legal: row.legal,
-    }))),
-  });
-}
-
-/** Best build for one weekly mutator on a named seed. Compile-time only. */
-export function topWeeklyStrategy(mutatorId, seed = 0) {
-  const id = typeof mutatorId === 'string' ? mutatorId : '';
-  const challenge = compileChallenge(seed, id ? [id] : [], 'swarm');
-  const ranked = rankTopStrategy(challenge);
-  return Object.freeze({
-    mutatorId: id,
-    seed: (Number.isInteger(seed) ? seed : 0) >>> 0,
-    strategyId: ranked.strategyId,
-    verb: ranked.verb,
-    hullId: ranked.hullId,
-    fittings: ranked.fittings,
-    score: ranked.score,
-    signature: ranked.signature,
-    ranked: ranked.ranked,
-  });
-}
-
 /** Compact game identity for one weekly mutator on a named seed. Distinct games differ here. */
 export function weeklyGameSignature(mutatorId, seed, wave = 1) {
   const tel = weeklyTelemetry(mutatorId, seed, wave);
@@ -458,14 +310,12 @@ export function weeklyGameSignature(mutatorId, seed, wave = 1) {
     reefLayoutId: tel.reefLayoutId || null,
     heavyCount: tel.heavyCount,
     fodder: tel.fodder,
-    strategyId: tel.strategyId,
-    strategyVerb: tel.strategyVerb,
     game: `${tel.wellCount}|${tel.physicsOnly ? 1 : 0}|${tel.reefLayoutId || '-'}|H${tel.heavyCount}|F${tel.fodder}`,
   });
 }
 
 /**
- * Strategy signature for one weekly mutator on a fixed seed/wave.
+ * Wave telemetry for one weekly mutator on a fixed seed/wave.
  * Named fields must move; identical telemetry means the mutator is not live.
  */
 export function weeklyTelemetry(mutatorId, seed, wave) {
@@ -502,9 +352,5 @@ export function weeklyTelemetry(mutatorId, seed, wave) {
     heavyCount,
     fodder,
     roles: Object.freeze(roles.slice()),
-    strategyId: challenge.strategyId,
-    strategyVerb: challenge.strategyVerb,
-    strategyHullId: challenge.strategyHullId,
-    strategySignature: challenge.strategySignature,
   });
 }
