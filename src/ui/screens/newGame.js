@@ -404,7 +404,7 @@ function starterLoadoutRows(starter) {
 const FIRST_MINUTES = [
   ['Latch the loose rock', 'Aim at the marked rock beside you and use the Line (LINE_KEY).'],
   ['Throw it at the wreck', 'Swing round, aim, and tap the Line again to let go.'],
-  ['Dock at Helios', 'DOCK_KEY · the autopilot flies you to the berth.'],
+  ['Dock at Helios', 'DOCK_KEY · the autopilot flies you to the dock.'],
   ['Take a job', 'Pick work from the Helios Jobs board, then undock and do it.'],
 ];
 
@@ -428,6 +428,10 @@ export const newGameScreen = {
   id: 'newGame',
 
   mount(rootEl, ctx) {
+    // The RU-7 model starts decoding the moment this screen opens, unawaited, so the Adventure load
+    // does not wait for it serially; main.js joins the same promise right before flight (the warm is
+    // idempotent). A failed warm is retried there and reported there.
+    import('../../render/characters/ruckusModel.js').then((m) => m.warmRuckusModel()).catch(() => {});
     this._embarkSpecActive = false;
     this._embarkSpecQueued = null;
     injectDeckplate();
@@ -974,7 +978,7 @@ export const newGameScreen = {
     launchError.hidden = true;
     rootEl.insertBefore(launchError, foot);
 
-    rootEl.appendChild(el('div', 'k-fine', 'Casual, Standard and Veteran deaths use insurance respawn. Ironman ends the run.'));
+    rootEl.appendChild(el('div', 'k-fine', 'Casual, Standard and Veteran deaths use insurance. Ironman ends the run.'));
 
     if (isPhoneLayout()) {
       // Keep Launch outside the content scroll instead of drawing a sticky footer over the
