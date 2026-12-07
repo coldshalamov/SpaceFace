@@ -276,7 +276,10 @@ ${S} #sf-settings-pane select.k-select { display:inline-block !important; align-
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='rgb(236 230 216 / .7)' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 11px center / 10px 6px,
     var(--dp-fin-well-bg, #0f1012) !important; }
 ${S} #sf-settings-pane select.k-select:hover { border-color:rgb(255 255 255 / .26) !important; }
-${S} #sf-settings-pane select.k-select:focus-visible { outline:2px solid var(--dp-hand, #f2b950) !important; outline-offset:2px !important; }
+/* one focus ring for every control in the list: the same 2px Hand outline the dropdown wears (the Off/On words, the
+   key buttons and the sliders used to show only a tint, which the focus walker and a low-vision player cannot see) */
+${S} #sf-settings-pane :is(.k-word, .sf-bind-btn, input.k-range, select.k-select):focus-visible,
+${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word:focus-visible { outline:2px solid var(--dp-hand, #f2b950) !important; outline-offset:2px !important; }
 ${S} #sf-settings-pane .orr-set-stops { display:none !important; }
 ${S} #sf-settings-pane .k-row[data-orr-kind="select"] { grid-template-rows:auto !important; }
 ${S} #sf-settings-pane .k-row[data-orr-kind="select"] > :is(label, span.k-t-body) { grid-row:auto !important; }
