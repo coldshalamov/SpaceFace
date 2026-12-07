@@ -308,6 +308,89 @@ export const RECIPES = [
     transientClick: { gain: 0.7 },
     pitchRange: [0.95, 1.05],
   },
+  // --- Swarm & signature weapon voices (FH1-WEAPON-IDENTITY) — each gun owns its voice
+  // instead of borrowing the autocannon thump or bubbling plasma bolt.
+  {
+    // Disc launcher: spinning sawblade whip — bright rising metallic chirp, no cannon sub-thump.
+    id: 'sfx_wpn_disc',
+    category: 'weapon',
+    type: 'oscillator',
+    wave: 'triangle',
+    baseFreq: 980, freqSweep: [980, 1540], sweepTimeS: 0.09,
+    gainEnvelope: { attack: 0.002, sustain: 0.01, release: 0.14 },
+    filterType: 'bandpass', filterFreq: 2200, filterQ: 3.2,
+    distortionAmount: 0.24, distortionCurve: 'tanh',
+    transientClick: { gain: 0.45 },
+    pitchRange: [0.94, 1.08],
+  },
+  {
+    // Glaive: returning curved blade — singing airy Doppler sweep, smooth release.
+    id: 'sfx_wpn_glaive',
+    category: 'weapon',
+    type: 'oscillator',
+    wave: 'sawtooth',
+    baseFreq: 740, freqSweep: [740, 440], sweepTimeS: 0.19,
+    freqMod: 0.14,
+    gainEnvelope: { attack: 0.008, sustain: 0.02, release: 0.24 },
+    filterType: 'bandpass', filterFreq: 1320, filterQ: 2.6,
+    distortionAmount: 0.2, distortionCurve: 'tanh',
+    transientClick: { gain: 0.25 },
+    pitchRange: [0.93, 1.07],
+  },
+  {
+    // Singularity mortar: hollow pneumatic lob with a low metric sag before the shell opens.
+    id: 'sfx_wpn_mortar',
+    category: 'weapon',
+    type: 'oscillator',
+    wave: 'sine',
+    baseFreq: 145, freqSweep: [145, 58], sweepTimeS: 0.22,
+    freqMod: 0.1,
+    gainEnvelope: { attack: 0.005, decay: 0.09, sustain: 0.02, release: 0.34 },
+    filterType: 'lowpass', filterFreq: 380, filterQ: 1.6,
+    distortionAmount: 0.36, distortionCurve: 'tanh',
+    subBass: { startFreq: 115, endFreq: 38, dur: 0.34, gain: 0.85 },
+    transientClick: { gain: 0.4 },
+    pitchRange: [0.94, 1.05],
+  },
+  {
+    // Debris orbit: hard mineral catch-and-sling clack — dry mid-band gravel burst.
+    id: 'sfx_wpn_debris_orbit',
+    category: 'weapon',
+    type: 'noise_burst',
+    noiseColor: 'pink',
+    gainEnvelope: { attack: 0.002, decay: 0.06, sustain: 0.0, release: 0.15 },
+    filterType: 'bandpass', filterFreq: 920, filterQ: 2.0,
+    distortionAmount: 0.3, distortionCurve: 'tanh',
+    subBass: { startFreq: 165, endFreq: 72, dur: 0.12, gain: 0.45 },
+    transientClick: { gain: 0.65 },
+    pitchRange: [0.88, 1.12],
+  },
+  {
+    // Flamethrower: close-range torch whoosh — broad warm roaring breath, never a plasma bolt.
+    id: 'sfx_wpn_flamethrower',
+    category: 'weapon',
+    type: 'noise_filtered',
+    noiseColor: 'pink',
+    gainEnvelope: { attack: 0.018, sustain: 0.08, release: 0.22 },
+    filterType: 'bandpass', filterFreq: 780, filterQ: 0.7,
+    distortionAmount: 0.28, distortionCurve: 'tanh',
+    pitchRange: [0.9, 1.1],
+  },
+  {
+    // Tumbler: high-torque spin bolt — warbling mid-low twist impulse that reads rotation.
+    id: 'sfx_wpn_tumbler',
+    category: 'weapon',
+    type: 'oscillator',
+    wave: 'square',
+    baseFreq: 310, freqSweep: [310, 175], sweepTimeS: 0.16,
+    freqMod: 0.24,
+    gainEnvelope: { attack: 0.003, decay: 0.07, sustain: 0.02, release: 0.24 },
+    filterType: 'bandpass', filterFreq: 760, filterQ: 2.8,
+    distortionAmount: 0.38, distortionCurve: 'tanh',
+    subBass: { startFreq: 125, endFreq: 48, dur: 0.24, gain: 0.65 },
+    transientClick: { gain: 0.35 },
+    pitchRange: [0.92, 1.08],
+  },
 
   // --- Combat doctrine signatures ---------------------------------------------------------
   // These are short telegraphs, never loops. One squad cue is enough to teach the ear whether the

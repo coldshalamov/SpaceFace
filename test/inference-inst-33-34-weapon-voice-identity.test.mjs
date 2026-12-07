@@ -186,7 +186,8 @@ test('neither new voice disturbs the families around it', () => {
     wpn_autocannon_s: 'sfx_wpn_autocannon',
     wpn_autocannon_m: 'sfx_wpn_autocannon',
     unique_ironsong_ac: 'sfx_wpn_autocannon',
-    wpn_bank_stream_m: 'sfx_wpn_autocannon',
+    // FH1-WEAPON-IDENTITY: Bank Stream now owns its authored ricochet-stream voice.
+    wpn_bank_stream_m: 'sfx_wpn_bank_stream',
     wpn_concussion_cannon_s: 'sfx_wpn_concussion',
     wpn_concussion_cannon_m: 'sfx_wpn_concussion',
     wpn_plasma_cannon_m: 'sfx_wpn_plasma',

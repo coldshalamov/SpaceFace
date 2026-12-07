@@ -51,8 +51,8 @@ test('recognized families still resolve to their authored voices', () => {
   assert.equal(recipeFor('wpn_autocannon_m'), 'sfx_wpn_autocannon');
   // INST-33: the flak/PD turret owns its muzzle voice and no longer resolves to the autocannon.
   assert.equal(recipeFor('wpn_flak_turret_s'), 'sfx_wpn_flak');
-  // Named families that used to fall through to the starter pulse now classify honestly.
-  assert.equal(recipeFor('wpn_bank_stream_m'), 'sfx_wpn_autocannon');
+  // FH1-WEAPON-IDENTITY: Bank Stream owns its authored ricochet-stream voice (sfx_wpn_bank_stream).
+  assert.equal(recipeFor('wpn_bank_stream_m'), 'sfx_wpn_bank_stream');
   assert.equal(recipeFor('wpn_siege_lance_l'), 'sfx_wpn_railgun');
   // CV-EAR: the vector mine is a placed charge, not a missile — its own thunk family.
   assert.equal(recipeFor('wpn_vector_mine_m'), 'sfx_wpn_charge');

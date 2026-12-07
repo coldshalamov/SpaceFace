@@ -20,6 +20,14 @@ const NEW_FAMILY = {
   // INST-33/34: the flak muzzle voice and the capital heavy-beam voice.
   flak: 'sfx_wpn_flak',
   heavyBeam: 'sfx_wpn_heavy_beam',
+  // FH1-WEAPON-IDENTITY: Swarm & signature weapon voices no longer fall through to autocannon/plasma.
+  disc: 'sfx_wpn_disc',
+  glaive: 'sfx_wpn_glaive',
+  mortar: 'sfx_wpn_mortar',
+  debrisOrbit: 'sfx_wpn_debris_orbit',
+  flamethrower: 'sfx_wpn_flamethrower',
+  bankStream: 'sfx_wpn_bank_stream',
+  tumbler: 'sfx_wpn_tumbler',
 };
 const LEGACY_FAMILY = [
   'sfx_wpn_beam_laser', 'sfx_wpn_railgun', 'sfx_wpn_missile',
@@ -35,10 +43,12 @@ const EXPECTED = {
   wpn_flak_turret_s: 'sfx_wpn_flak',
   wpn_concussion_cannon_s: 'sfx_wpn_concussion',
   wpn_pulse_laser_m: 'sfx_wpn_pulse_laser',
-  wpn_bank_stream_m: 'sfx_wpn_autocannon',
+  // FH1-WEAPON-IDENTITY: Bank Stream owns its ricochet-ping voice (no longer autocannon).
+  wpn_bank_stream_m: 'sfx_wpn_bank_stream',
   wpn_autocannon_m: 'sfx_wpn_autocannon',
   unique_ironsong_ac: 'sfx_wpn_autocannon',
   wpn_beam_laser_m: 'sfx_wpn_beam_laser',
+  wpn_incinerator_m: 'sfx_wpn_heavy_beam',
   unique_veil_cutter: 'sfx_wpn_beam_laser',
   // INST-34: the capital L-slot beams get the lower-register heavy voice, not the beam laser's.
   wpn_heavy_beam_l: 'sfx_wpn_heavy_beam',
@@ -73,15 +83,16 @@ const EXPECTED = {
   // the annihilator an M plasma battery.
   wpn_saucer_death_ray: 'sfx_wpn_heavy_beam',
   wpn_saucer_annihilator: 'sfx_wpn_plasma',
-  // SEED-SW-17..23 armory guns (dda2c2cc960 / b2be8191cee): the ballistic verbs keep the
-  // autocannon's hard-crack voice; the seeker barrage is a missile, the cone is plasma,
-  // and the caster's chain arc stays disruptor.
-  wpn_disc_launcher_m: 'sfx_wpn_autocannon',
+  // FH1-WEAPON-IDENTITY: Swarm & signature weapons own their authored voices instead of
+  // falling through to sfx_wpn_autocannon or sfx_wpn_plasma.
+  wpn_disc_launcher_m: 'sfx_wpn_disc',
   wpn_micro_barrage_m: 'sfx_wpn_missile',
   wpn_plasma_cone_s: 'sfx_wpn_plasma',
-  wpn_singularity_mortar_m: 'sfx_wpn_autocannon',
-  wpn_debris_orbit_s: 'sfx_wpn_autocannon',
-  wpn_glaive_s: 'sfx_wpn_autocannon',
+  wpn_singularity_mortar_m: 'sfx_wpn_mortar',
+  wpn_debris_orbit_s: 'sfx_wpn_debris_orbit',
+  wpn_glaive_s: 'sfx_wpn_glaive',
+  wpn_flamethrower_s: 'sfx_wpn_flamethrower',
+  wpn_tumbler_m: 'sfx_wpn_tumbler',
   wpn_arc_caster: 'sfx_wpn_disruptor',
 };
 

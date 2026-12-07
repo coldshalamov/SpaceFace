@@ -1,7 +1,8 @@
 // OVH-08 — Kick-gun rock cue line (design/overhaul/03_COMBAT.md §3.2).
 // Pure simulation math: no Three.js, no DOM. With a Kick gun equipped, the rock under the
 // cursor shows where one hit will send it — a 1.5 s horizon, the one rock only.
-import { WEAPONS } from '../data/weapons.js';
+import { weaponRockKickFor } from '../data/vfxProfiles.js';
+import { rockKickSpeed } from '../data/gunFamilies.js';
 
 export const ROCK_CUE_HORIZON_S = 1.5;
 const ROCK_TYPES = new Set(['asteroid', 'rock', 'boulder', 'chunk']);
@@ -9,20 +10,20 @@ const ROCK_TYPES = new Set(['asteroid', 'rock', 'boulder', 'chunk']);
 const MIN_CUE_DISPLACEMENT_WU = 12;
 const MAX_CUE_LENGTH_WU = 900;
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
-
-function weaponDef(id) {
-  return typeof id === 'string' ? WEAPON_BY_ID.get(id) || null : null;
+function kickWeaponFor(id) {
+  return weaponRockKickFor(id);
 }
 
-function isKickWeapon(def) {
-  return !!(def && Number(def.environmentImpulsePerHit) > 0);
+function kickRank(kick) {
+  return kick.environmentImpulsePerHit > 0
+    ? kick.environmentImpulsePerHit + kick.rockKickDv * 1e-3
+    : kick.rockKickDv;
 }
 
 /**
- * The strongest equipped Kick weapon on `player` (highest environmentImpulsePerHit), or null.
- * Fittings ride on the live entity (`player.data.fittings`); the owned-ship record is the
- * fallback for harnesses that only fit the roster entry.
+ * The strongest equipped Kick weapon on `player` (from the canonical weapon identity table),
+ * or null. Fittings ride on the live entity (`player.data.fittings`); the owned-ship record is
+ * the fallback for harnesses that only fit the roster entry.
  */
 export function playerKickWeapon(state, player) {
   if (!player) return null;
@@ -34,9 +35,9 @@ export function playerKickWeapon(state, player) {
   }
   let best = null;
   for (const id of fittings) {
-    const def = weaponDef(id);
-    if (!isKickWeapon(def)) continue;
-    if (!best || def.environmentImpulsePerHit > best.environmentImpulsePerHit) best = def;
+    const kick = kickWeaponFor(id);
+    if (!kick) continue;
+    if (!best || kickRank(kick) > kickRank(best)) best = kick;
   }
   return best;
 }
@@ -93,7 +94,9 @@ export function computeRockCueLine(state, player, cursorWorldPos) {
   if (dirLen > 1e-6) { dirX /= dirLen; dirZ /= dirLen; } else { dirX = 1; dirZ = 0; }
 
   const mass = rockMass(rock);
-  const dvSpeed = Number(weapon.environmentImpulsePerHit) / mass;
+  const dvSpeed = weapon.environmentImpulsePerHit > 0
+    ? Number(weapon.environmentImpulsePerHit) / mass
+    : (rockKickSpeed(weapon, rock.radius) || 0);
   const velX = (rock.vel?.x || 0) + dirX * dvSpeed;
   const velZ = (rock.vel?.z || 0) + dirZ * dvSpeed;
   let endX = rock.pos.x + velX * ROCK_CUE_HORIZON_S;

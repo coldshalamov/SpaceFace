@@ -136,6 +136,13 @@ const VARIANT_VOICE_FORCE = Object.freeze({
   'concussion-slug': 1.42,
   'vector-mine': 1.35,
   disruptor: 0.68,
+  'ricochet-disc': 0.86,
+  'return-glaive': 0.94,
+  'singularity-mortar': 1.38,
+  'debris-orbit': 1.08,
+  'flame-fan': 0.56,
+  'bank-stream': 0.62,
+  'tumbler-bolt': 1.22,
 });
 const FAMILY_VOICE_FORCE = Object.freeze({
   beam: 0.48,
@@ -146,6 +153,13 @@ const FAMILY_VOICE_FORCE = Object.freeze({
   emp: 0.66,
   concussion: 1.42,
   mine: 1.28,
+  disc: 0.86,
+  glaive: 0.94,
+  mortar: 1.38,
+  orbit: 1.08,
+  flame: 0.56,
+  stream: 0.62,
+  tumbler: 1.22,
 });
 
 function clampNumber(value, lo, hi) {

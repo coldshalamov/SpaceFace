@@ -6,6 +6,7 @@
 // against (scripts/bench-gun-curve.mjs). This file is pure data — it tunes nothing.
 
 import { INERTIAL_SHUNT_TUNING } from './combatDefs.js';
+import { WEAPON_IDENTITIES } from './vfxProfiles.js';
 
 /** The screen-depth unit FEEL_CONTRACT B5 prices shove displacement in: the visible chase-camera
  * depth. Canonical value is combatDefs' INERTIAL_SHUNT_TUNING.screenDepthWu ("FEEL_CONTRACT B3:
@@ -90,78 +91,15 @@ export const GUN_FAMILY_BANDS = Object.freeze({
   }),
 });
 
-// The mapping is authored judgment ("by its stats and description", OVH-08a §1), not derived:
-// the same dmg/impulse pair can sit in different families when the sentence says so.
+// The mapping is authored in the canonical weapon identity table (src/data/vfxProfiles.js
+// WEAPON_IDENTITIES) and projected here so consumers of GUN_FAMILY_BY_WEAPON_ID / gunFamilyOf
+// read the one table without keeping a duplicate weapon copy.
 // test/ovh-08a-gun-families.test.mjs keeps this table in lockstep with WEAPONS.
-export const GUN_FAMILY_BY_WEAPON_ID = Object.freeze({
-  // ── Hose: constant damage, ~no knockback ("soak them with constant damage but not knock them
-  //    back visibly at all") — rapid streams whose ribbon, not the single round, is the gun.
-  wpn_bank_stream_m: 'hose',       // 14 rps stream; impulse 12 per light shot is presentation.
-  wpn_flak_turret_s: 'hose',       // 8 rps PD battery, impulse 5 — a constant soak, no shove.
-  wpn_saucer_death_ray: 'hose',    // continuous 360 dps alien beam; pressure is incidental.
-
-  // ── Pew: the pistol curve — medium damage, small kick, walks a light hull back.
-  wpn_pulse_laser_s: 'pew',        // named the Pew family by its own R5 comment in weapons.js.
-  unique_mirrorjaw_pulse: 'pew',   // the starter bolt reborn; same curve, cooler heat.
-  wpn_pulse_laser_m: 'pew',        // the starter bolt one size heavier — same verb, more of it.
-  wpn_autocannon_s: 'pew',         // "armor-chewing slugs that knock light hulls around" — small kick.
-  wpn_autocannon_m: 'pew',         // the heavier slug, same rock-and-shove-on-lights sentence.
-  unique_ironsong_ac: 'pew',       // the heavy slug tuned faster and tighter — same family, meaner.
-
-  // ── Burn: medium damage over time, no kick — it melts.
-  wpn_beam_laser_m: 'burn',        // "a continuous cut that leans on whatever it holds".
-  unique_veil_cutter: 'burn',      // the same patient cut, longer and cleaner.
-  wpn_thermal_cooker: 'burn',      // continuous thermal cook — the melt verb literally.
-  wpn_plasma_cannon_m: 'burn',     // thermal slugs that "melt" while they lean.
-  wpn_plasma_cone_s: 'burn',       // the close-range thermal fan.
-  wpn_incinerator_m: 'burn',       // fixed twin thermal conduit.
-  wpn_heavy_beam_l: 'burn',        // siege-class continuous cut.
-  unique_lighthouse_heavy_beam: 'burn', // the siege cut tuned hotter.
-
-  // ── Flame: close-range paint that leaves burning behind.
-  wpn_flamethrower_s: 'flame',
-
-  // ── Needle: high damage per shot, through-and-pin.
-  wpn_railgun_m: 'needle',         // the spinal penetrator: punches plates, staggers the rest.
-  wpn_siege_lance_l: 'needle',     // the flagship spinal — one authored spear.
-
-  // ── Thump: low damage, very high kick — "the cannon gun that wallops them".
-  wpn_concussion_cannon_s: 'thump',// the light kicker slug; the collision is the payoff.
-  wpn_concussion_cannon_m: 'thump',// the canonical momentum weapon (impulse 920).
-  wpn_mass_driver: 'thump',        // a pure momentum slug (dmg 0) — wallops, never grinds.
-  tool_seismic_gong: 'thump',      // impulse 220 "rings on a slam" — kick is the whole payload.
-
-  // ── Boom: medium area damage, high radial kick — scatters a pack.
-  wpn_missile_rack_m: 'boom',      // hunters with "a real shoulder" per hit.
-  unique_nestbreaker_rack: 'boom', // the rack tuned for volume.
-  wpn_torpedo_l: 'boom',           // the capital-area detonation.
-  wpn_singularity_mortar_m: 'boom',// knots the pack, then pops.
-  wpn_sticky_detonator: 'boom',    // the sticky charge and its shrapnel split.
-  wpn_vector_mine_m: 'boom',       // radial impulse, zero damage — "scatters a pack" exactly.
-  wpn_micro_barrage_m: 'boom',     // a fan of small seekers.
-  wpn_saucer_annihilator: 'boom',  // heavy splash rounds.
-
-  // ── Trick: none or little damage, special — the outcome is not on the damage/kick axes.
-  wpn_snarl_s: 'trick',            // the ion webcaster: catch, not kill.
-  wpn_gravity_marker_s: 'trick',   // marks a hull so wells grip it harder.
-  wpn_tumbler_m: 'trick',          // 03 §10 the Tumbler: zero damage, sends them tumbling into the room.
-  wpn_momentum_sink_s: 'trick',    // latch/slingshot setup ping.
-  wpn_inertial_shunt_s: 'trick',   // the ram plate; the contact is the hit.
-  wpn_gravity_well_m: 'trick',     // a sustained pull, never a detonation.
-  wpn_rcs_disruptor_m: 'trick',    // steals steering — disable, not kill.
-  wpn_emp_disruptor_m: 'trick',    // all damage to subsystems; a disable verb by authorship.
-  wpn_glaive_s: 'trick',           // return-arc geometry; a hit on each pass.
-  wpn_disc_launcher_m: 'trick',    // ricochet sawblades — the carom is the gun.
-  wpn_debris_orbit_s: 'trick',     // claims rocks into a shield ring.
-  wpn_conductive_primer: 'trick',  // emp chain primer.
-  wpn_arc_caster: 'trick',         // the arc that jumps the pack.
-  tool_grav_anchor: 'trick',       // the grav anchor tool.
-  tool_polarity_inverter: 'trick', // inverted field — retired into the Shove power.
-  tool_viscosity_field: 'trick',   // the clinging field.
-  tool_hardlight_prism: 'trick',   // the prism’s cover/cousin behaviour.
-  tool_thruster_hijacker: 'trick', // fires a held ship’s own thrusters.
-  tool_quantum_sympathy: 'trick',  // linked bodies share momentum.
-});
+export const GUN_FAMILY_BY_WEAPON_ID = Object.freeze(
+  Object.fromEntries(
+    Object.values(WEAPON_IDENTITIES).map((row) => [row.id, row.gunFamily]),
+  ),
+);
 
 /** Family for a weapon id, or null — the single read helper consumers should use. */
 export function gunFamilyOf(weaponId) {

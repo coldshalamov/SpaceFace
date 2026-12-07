@@ -18,12 +18,16 @@
 
 import { RECIPES, MUSIC_STEMS } from '../data/audioRecipes.js';
 import { COLLISION_CUE } from '../data/collisionCue.js';
-import { WEAPONS } from '../data/weapons.js';
 import { swarmForgeTraits } from '../data/swarmMods.js';
 import { swarmForgeRecord } from '../systems/playerModifiers.js';
 import { weaponOwnerForLife, weaponReceiptOwner } from '../runtime/requiredWeaponOutcomes.js';
 import { canRepresentCombatBeam } from '../runtime/combatBeamFrames.js';
-import { classifyWeaponFamily } from '../data/vfxProfiles.js';
+import {
+  HEAVY_BEAM_IMPULSE_MIN,
+  WEAPON_FAMILY_VOICE,
+  WEAPON_VARIANT_VOICE,
+  weaponIdentity,
+} from '../data/vfxProfiles.js';
 import { CUE_GAIN, engineIdleCue, stepCueGain } from '../presentation/throttleAnswer.js';
 import {
   maxPlayerWeaponHeatRatio,
@@ -1837,72 +1841,49 @@ function forgedVoiceRateScale(state, weaponId, ownerId) {
 }
 
 // Weapon-id / kind -> SFX recipe id. Player & NPC weapon defIds are 'wpn_*'; the combat:fire
-// payload carries weaponId. FB-071: the classification is SHARED with the render layer —
-// `classifyWeaponFamily` (src/data/vfxProfiles.js) resolves the same presentation family the
-// picture uses, branching on impulseProvenance BEFORE damage type, so a mount can never look
-// like one family while sounding like another. This table is the one place a family becomes a
-// voice; id substrings survive only for ids outside the catalog. A mount whose id carries no
-// known family must NEVER borrow the starter pulse's voice: two different guns would become
-// indistinguishable, and an unknown weapon would masquerade as the player's first one. Those
-// fall to the authored generic combat discharge (`sfx_wpn_unclassified`) instead.
-const WEAPON_DEF_BY_ID = new Map(WEAPONS.map((d) => [d.id, d]));
-// INST-34: a sustained beam whose per-hit momentum reaches this reads as a CAPITAL beam:
-// the heavy beam (30) and the lighthouse heavy beam (38) sit above it; the M beam laser (10), the
-// veil cutter (12) and the thermal cooker (8) sit below. Threshold, not a name match, so a future
-// L-slot emitter classifies by what it does to a hull rather than by what it is called.
-export const HEAVY_BEAM_IMPULSE_MIN = 24;
+// payload carries weaponId. FH1-WEAPON-IDENTITY / FB-071: the canonical identity table
+// (`WEAPON_IDENTITIES` in src/data/vfxProfiles.js) owns both the picture and the voice for every
+// shipped weapon, so eye and ear literally read the same record. Id substrings survive ONLY for
+// ids outside the catalog. A mount whose id carries no known family must NEVER borrow the starter
+// pulse's voice: those fall to the authored generic combat discharge (`sfx_wpn_unclassified`).
+// INST-34: capital-beam impulse threshold re-exported from src/data/vfxProfiles.js.
+export { HEAVY_BEAM_IMPULSE_MIN };
 
-// Variant voices — pins ABOVE the family map for variants that own a distinct recipe:
-// the starter pulse keeps its energy-bolt voice (never lent to a non-pulse mount), and the
-// flak/PD turret keeps its own muzzle (INST-33).
-export const WEAPON_VARIANT_RECIPE = Object.freeze({
-  'pulse-bolt': 'sfx_wpn_pulse_laser',
-  flak: 'sfx_wpn_flak',
-});
+// Variant voices — pins ABOVE the family map for variants that own a distinct recipe
+// (re-exported from the canonical table in src/data/vfxProfiles.js).
+export const WEAPON_VARIANT_RECIPE = WEAPON_VARIANT_VOICE;
 
-// THE family -> recipe table — the single seam where a presentation family becomes a voice
-// (exported so a test can prove render and ear agree family-for-family).
+// THE family -> recipe table — projected from WEAPON_FAMILY_VOICE in src/data/vfxProfiles.js
+// (the six core families stay explicit here for source-audit contracts, identical to the table).
 export const WEAPON_FAMILY_RECIPE = Object.freeze({
+  ...WEAPON_FAMILY_VOICE,
   beam: 'sfx_wpn_beam_laser',
   missile: 'sfx_wpn_missile',
   emp: 'sfx_wpn_disruptor',
   rail: 'sfx_wpn_railgun',
   plasma: 'sfx_wpn_plasma',
   kinetic: 'sfx_wpn_autocannon',
-  concussion: 'sfx_wpn_concussion',
-  mine: 'sfx_wpn_charge',
-  web: 'sfx_wpn_disruptor',
-  gravitic: 'sfx_wpn_gravitic',
-  latch: 'sfx_wpn_gravitic',
-  well: 'sfx_wpn_gravitic',
-  ram: 'sfx_wpn_gravitic',
-  sticky: 'sfx_wpn_charge',
-  primer: 'sfx_wpn_disruptor',
-  cooker: 'sfx_wpn_beam_laser',
-  driver: 'sfx_wpn_railgun',
 });
 
 export function recipeForWeapon(weaponId) {
+  const identity = weaponIdentity(weaponId);
+  if (identity) return identity.voice;
   const id = (weaponId || '').toLowerCase();
-  const def = WEAPON_DEF_BY_ID.get(weaponId);
-  if (def) {
-    // One classification for render and ear: the shared classifier resolves the family (and its
-    // variant), then the tables above turn it into a voice.
-    const presentation = classifyWeaponFamily(weaponId, def);
-    // INST-34: a sustained beam whose per-hit momentum is capital-scale reads the heavy register.
-    if (presentation.family === 'beam' && (presentation.variant === 'incinerator-beam'
-      || (def.impulsePerHit || 0) >= HEAVY_BEAM_IMPULSE_MIN)) {
-      return 'sfx_wpn_heavy_beam';
-    }
-    return WEAPON_VARIANT_RECIPE[presentation.variant]
-      || WEAPON_FAMILY_RECIPE[presentation.family]
-      || 'sfx_wpn_unclassified';
-  }
   // Unknown id — substring families, then the authored generic combat discharge.
   // INST-33/34: flak and the capital heavy beam keep their own substrings, so an uncatalogued
   // mount named for what it is still lands on its family voice instead of a near neighbour.
   if (id.includes('flak') || id.includes('pointdefen') || id.includes('point_defen')) return 'sfx_wpn_flak';
-  if (id.includes('beam')) return id.includes('heavy') ? 'sfx_wpn_heavy_beam' : 'sfx_wpn_beam_laser';
+  if (id.includes('beam')) {
+    if (id.includes('heavy')) return 'sfx_wpn_heavy_beam';
+    return 'sfx_wpn_beam_laser';
+  }
+  if (id.includes('disc')) return 'sfx_wpn_disc';
+  if (id.includes('glaive')) return 'sfx_wpn_glaive';
+  if (id.includes('mortar')) return 'sfx_wpn_mortar';
+  if (id.includes('debris_orbit')) return 'sfx_wpn_debris_orbit';
+  if (id.includes('flamethrower')) return 'sfx_wpn_flamethrower';
+  if (id.includes('bank_stream')) return 'sfx_wpn_bank_stream';
+  if (id.includes('tumbler')) return 'sfx_wpn_tumbler';
   if (id.includes('rail') || id.includes('lance') || id.includes('driver')) return 'sfx_wpn_railgun';
   if (id.includes('concussion') || id.includes('seismic')) return 'sfx_wpn_concussion';
   if (id.includes('plasma')) return 'sfx_wpn_plasma';

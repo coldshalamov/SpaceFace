@@ -1,9 +1,10 @@
-// Picture-half weapon families. ONE classifier: the render layer
-// (src/render/vfxProfiles.js resolveWeaponPresentationFamily) and the audio layer
-// (src/audio/audioSystem.js recipeForWeapon) both read it — a weapon's picture and its voice
-// agree because they are literally the same classification (FB-071).
-// A null provenance picture means the damage-type chain below still owns that gun.
-// These nine are the verbs that were collapsing onto the wrong picture.
+// Canonical weapon & power identity table (FH1-WEAPON-IDENTITY / FB-071).
+// ONE owner of what every weapon and power IS: delivery, picture ({ family, variant }),
+// impact grammar, audio voice, icon id, gun-curve family, rock-kick metadata, and state beats.
+// Render (src/render/vfxProfiles.js, src/render/weapons/recipes.js, src/render/vfx/kit/powerFx.js),
+// audio (src/audio/audioSystem.js, src/audio/hitVoice.js), combat (src/combat/rockCueLine.js,
+// src/data/gunFamilies.js), and UI icons (src/ui/icons/itemThumbnails.js) all read this table so
+// eye, ear, icon, and rock cue never disagree.
 
 import { WEAPONS } from './weapons.js';
 
@@ -17,6 +18,14 @@ export const PROVENANCE_PICTURE = Object.freeze({
   conductive_primer: Object.freeze({ family: 'primer', variant: 'primer-arc' }),
   thermal_cooker: Object.freeze({ family: 'cooker', variant: 'cooker-seam' }),
   mass_driver_slug: Object.freeze({ family: 'driver', variant: 'driver-slug' }),
+  // Swarm & signature weapons that must never fall through onto generic kinetic/plasma.
+  disc_ricochet: Object.freeze({ family: 'disc', variant: 'ricochet-disc' }),
+  glaive_return: Object.freeze({ family: 'glaive', variant: 'return-glaive' }),
+  singularity_mortar: Object.freeze({ family: 'mortar', variant: 'singularity-mortar' }),
+  debris_orbit_ring: Object.freeze({ family: 'orbit', variant: 'debris-orbit' }),
+  flamethrower_heat: Object.freeze({ family: 'flame', variant: 'flame-fan' }),
+  bank_stream: Object.freeze({ family: 'stream', variant: 'bank-stream' }),
+  tumbler_gravity_bolt: Object.freeze({ family: 'tumbler', variant: 'tumbler-bolt' }),
 });
 
 const PROVENANCE_BY_WEAPON_ID = Object.freeze({
@@ -29,11 +38,18 @@ const PROVENANCE_BY_WEAPON_ID = Object.freeze({
   wpn_conductive_primer: 'conductive_primer',
   wpn_thermal_cooker: 'thermal_cooker',
   wpn_mass_driver: 'mass_driver_slug',
+  wpn_disc_launcher_m: 'disc_ricochet',
+  wpn_glaive_s: 'glaive_return',
+  wpn_singularity_mortar_m: 'singularity_mortar',
+  wpn_debris_orbit_s: 'debris_orbit_ring',
+  wpn_flamethrower_s: 'flamethrower_heat',
+  wpn_bank_stream_m: 'bank_stream',
+  wpn_tumbler_m: 'tumbler_gravity_bolt',
 });
 
 /**
- * Distinct picture for a collapsing verb. Returns null for every other weapon,
- * including the shared DPS families the presentation contract already pins.
+ * Distinct picture for a provenance verb. Returns null for shared DPS families
+ * whose presentation is owned by the damage-type chain below.
  */
 export function pictureForWeapon(weaponId, weaponData = null) {
   const id = String(weaponId || (weaponData && weaponData.id) || '').toLowerCase();
@@ -47,10 +63,7 @@ export function pictureForWeapon(weaponId, weaponData = null) {
 
 /**
  * The canonical family -> presentation table. One row per family the render layer knows how to
- * draw; audio maps the same family to one recipe. The gravitic/latch/ram rows (and the five
- * picture-verb rows beside them) reuse the field-ring / filament / wedge primitives already
- * authored — a family is a presentation identity shared by a class of mounts, never a row per
- * weapon id.
+ * draw; audio maps the same family to one recipe.
  */
 export const WEAPON_FAMILY_PRESENTATION = Object.freeze({
   beam: Object.freeze({ family: 'beam', variant: 'continuous-beam' }),
@@ -67,7 +80,7 @@ export const WEAPON_FAMILY_PRESENTATION = Object.freeze({
   // other — the concussion slam, the deployed mine, and the RCS disruptor's emp do not share.
   concussion: Object.freeze({ family: 'concussion', variant: 'concussion-slug' }),
   mine: Object.freeze({ family: 'mine', variant: 'vector-mine' }),
-  // The provenance verbs ride their authored pictures — same objects PROVENANCE_PICTURE holds.
+  // Provenance verbs ride their authored pictures — same objects PROVENANCE_PICTURE holds.
   web: PROVENANCE_PICTURE.snarl_catch,
   gravitic: PROVENANCE_PICTURE.gravity_marker_ping,
   latch: PROVENANCE_PICTURE.momentum_sink_latch,
@@ -77,6 +90,13 @@ export const WEAPON_FAMILY_PRESENTATION = Object.freeze({
   primer: PROVENANCE_PICTURE.conductive_primer,
   cooker: PROVENANCE_PICTURE.thermal_cooker,
   driver: PROVENANCE_PICTURE.mass_driver_slug,
+  disc: PROVENANCE_PICTURE.disc_ricochet,
+  glaive: PROVENANCE_PICTURE.glaive_return,
+  mortar: PROVENANCE_PICTURE.singularity_mortar,
+  orbit: PROVENANCE_PICTURE.debris_orbit_ring,
+  flame: PROVENANCE_PICTURE.flamethrower_heat,
+  stream: PROVENANCE_PICTURE.bank_stream,
+  tumbler: PROVENANCE_PICTURE.tumbler_gravity_bolt,
 });
 
 // Emergent field-tool primitives (src/data/emergentPrimitives.js): classify on what the mount
@@ -100,6 +120,43 @@ const PRIMITIVE_PRESENTATION = Object.freeze({
 const CONCUSSION_IMPULSE_MIN = 200;
 
 const INCINERATOR_PICTURE = Object.freeze({ family: 'beam', variant: 'incinerator-beam' });
+
+// INST-34: sustained beam capital-register momentum threshold (shared with audioSystem.js).
+export const HEAVY_BEAM_IMPULSE_MIN = 24;
+
+// Canonical voice tables — variant overrides first, then family voice.
+export const WEAPON_VARIANT_VOICE = Object.freeze({
+  'pulse-bolt': 'sfx_wpn_pulse_laser',
+  flak: 'sfx_wpn_flak',
+  'incinerator-beam': 'sfx_wpn_heavy_beam',
+});
+
+export const WEAPON_FAMILY_VOICE = Object.freeze({
+  beam: 'sfx_wpn_beam_laser',
+  missile: 'sfx_wpn_missile',
+  emp: 'sfx_wpn_disruptor',
+  rail: 'sfx_wpn_railgun',
+  plasma: 'sfx_wpn_plasma',
+  kinetic: 'sfx_wpn_autocannon',
+  concussion: 'sfx_wpn_concussion',
+  mine: 'sfx_wpn_charge',
+  web: 'sfx_wpn_disruptor',
+  gravitic: 'sfx_wpn_gravitic',
+  latch: 'sfx_wpn_gravitic',
+  well: 'sfx_wpn_gravitic',
+  ram: 'sfx_wpn_gravitic',
+  sticky: 'sfx_wpn_charge',
+  primer: 'sfx_wpn_disruptor',
+  cooker: 'sfx_wpn_beam_laser',
+  driver: 'sfx_wpn_railgun',
+  disc: 'sfx_wpn_disc',
+  glaive: 'sfx_wpn_glaive',
+  mortar: 'sfx_wpn_mortar',
+  orbit: 'sfx_wpn_debris_orbit',
+  flame: 'sfx_wpn_flamethrower',
+  stream: 'sfx_wpn_bank_stream',
+  tumbler: 'sfx_wpn_tumbler',
+});
 
 const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 
@@ -176,4 +233,472 @@ export function classifyWeaponFamily(weaponId, weaponData = null, fallbackData =
     return WEAPON_FAMILY_PRESENTATION.pulse;
   }
   return WEAPON_FAMILY_PRESENTATION.kinetic;
+}
+
+// ── Canonical per-weapon identity authoring ────────────────────────────────────────────────────
+// Authored gun-curve family (design/overhaul/03_COMBAT.md §3.1 + D6 flame), icon plate id
+// ('thumb:<file>' -> assets/ui/thumbs/<file>.webp, 'armory:<file>' -> assets/ui/generated/armory/<file>.webp),
+// tone key, delivery verb, signature impact grammar, and state beats.
+// Every Rearm & Swarm draft weapon gets a distinct icon plate — no two Rearm cards share art.
+const WEAPON_AUTHORED = Object.freeze({
+  // ── Hose
+  wpn_bank_stream_m: {
+    gunFamily: 'hose', delivery: 'ricochet', impactGrammar: 'stream',
+    icon: 'thumb:bomb_scrambler', iconTone: 'gold',
+    stateBeats: ['fire', 'ricochet', 'cut'],
+  },
+  wpn_flak_turret_s: {
+    gunFamily: 'hose', delivery: 'projectile',
+    icon: 'thumb:fortify_turret', iconTone: 'copper',
+    stateBeats: ['track', 'burst', 'screen'],
+  },
+  wpn_saucer_death_ray: {
+    gunFamily: 'hose', delivery: 'beam',
+    icon: 'thumb:wpn_beam_laser', iconTone: 'exotic',
+    stateBeats: ['spool', 'cut', 'release'],
+  },
+
+  // ── Pew
+  wpn_pulse_laser_s: {
+    gunFamily: 'pew', delivery: 'projectile',
+    icon: 'thumb:wpn_pulse_laser', iconTone: 'ice',
+    stateBeats: ['fire', 'flight', 'sting'],
+  },
+  unique_mirrorjaw_pulse: {
+    gunFamily: 'pew', delivery: 'projectile',
+    icon: 'thumb:wpn_pulse_laser', iconTone: 'gold',
+    stateBeats: ['fire', 'flight', 'sting'],
+  },
+  wpn_pulse_laser_m: {
+    gunFamily: 'pew', delivery: 'projectile',
+    icon: 'thumb:wpn_pulse_laser', iconTone: 'ice',
+    stateBeats: ['fire', 'flight', 'sting'],
+  },
+  wpn_autocannon_s: {
+    gunFamily: 'pew', delivery: 'projectile',
+    icon: 'thumb:munitions', iconTone: 'copper',
+    stateBeats: ['cycle', 'slug', 'impact'],
+  },
+  wpn_autocannon_m: {
+    gunFamily: 'pew', delivery: 'projectile',
+    icon: 'armory:cannon', iconTone: 'copper',
+    stateBeats: ['cycle', 'slug', 'impact'],
+  },
+  unique_ironsong_ac: {
+    gunFamily: 'pew', delivery: 'projectile',
+    icon: 'armory:cannon', iconTone: 'gold',
+    stateBeats: ['cycle', 'slug', 'impact'],
+  },
+
+  // ── Burn
+  wpn_beam_laser_m: {
+    gunFamily: 'burn', delivery: 'beam',
+    icon: 'thumb:wpn_beam_laser', iconTone: 'ice',
+    stateBeats: ['align', 'beam', 'cool'],
+  },
+  unique_veil_cutter: {
+    gunFamily: 'burn', delivery: 'beam',
+    icon: 'thumb:wpn_beam_laser', iconTone: 'gold',
+    stateBeats: ['align', 'beam', 'cool'],
+  },
+  wpn_thermal_cooker: {
+    gunFamily: 'burn', delivery: 'beam',
+    icon: 'thumb:fuel_cells', iconTone: 'thermal',
+    stateBeats: ['latch', 'cook', 'ignite'],
+  },
+  wpn_plasma_cannon_m: {
+    gunFamily: 'burn', delivery: 'projectile',
+    icon: 'armory:plasma', iconTone: 'thermal',
+    stateBeats: ['fire', 'braid', 'splash'],
+  },
+  wpn_plasma_cone_s: {
+    gunFamily: 'burn', delivery: 'cone',
+    icon: 'thumb:wpn_thermal', iconTone: 'thermal',
+    stateBeats: ['vent', 'fan', 'scorch'],
+  },
+  wpn_incinerator_m: {
+    gunFamily: 'burn', delivery: 'beam',
+    icon: 'armory:cooler', iconTone: 'thermal',
+    stateBeats: ['align', 'twin_cut', 'vent'],
+  },
+  wpn_heavy_beam_l: {
+    gunFamily: 'burn', delivery: 'beam',
+    icon: 'thumb:wpn_beam_laser', iconTone: 'ice',
+    stateBeats: ['spool', 'beam', 'cool'],
+  },
+  unique_lighthouse_heavy_beam: {
+    gunFamily: 'burn', delivery: 'beam',
+    icon: 'thumb:wpn_beam_laser', iconTone: 'gold',
+    stateBeats: ['spool', 'beam', 'cool'],
+  },
+
+  // ── Flame
+  wpn_flamethrower_s: {
+    gunFamily: 'flame', delivery: 'cone', impactGrammar: 'flame',
+    icon: 'thumb:bomb_thermite', iconTone: 'thermal',
+    stateBeats: ['ignite', 'sweep', 'burn'],
+  },
+
+  // ── Needle
+  wpn_railgun_m: {
+    gunFamily: 'needle', delivery: 'projectile',
+    icon: 'thumb:wpn_railgun', iconTone: 'copper',
+    stateBeats: ['charge', 'punch', 'vent'],
+  },
+  wpn_siege_lance_l: {
+    gunFamily: 'needle', delivery: 'projectile',
+    icon: 'armory:linear', iconTone: 'copper',
+    stateBeats: ['charge', 'pierce', 'vent'],
+  },
+
+  // ── Thump
+  wpn_concussion_cannon_s: {
+    gunFamily: 'thump', delivery: 'projectile',
+    icon: 'thumb:bomb_concussion', iconTone: 'copper',
+    stateBeats: ['thump', 'slug', 'slam'],
+  },
+  wpn_concussion_cannon_m: {
+    gunFamily: 'thump', delivery: 'projectile',
+    icon: 'thumb:bomb_concussion', iconTone: 'copper',
+    stateBeats: ['thump', 'slug', 'slam'],
+  },
+  wpn_mass_driver: {
+    gunFamily: 'thump', delivery: 'projectile',
+    icon: 'armory:linear', iconTone: 'copper',
+    stateBeats: ['drive', 'slug', 'shove'],
+  },
+  tool_seismic_gong: {
+    gunFamily: 'thump', delivery: 'projectile',
+    icon: 'thumb:base_teleporter', iconTone: 'copper',
+    stateBeats: ['strike', 'ring', 'slam'],
+  },
+
+  // ── Boom
+  wpn_missile_rack_m: {
+    gunFamily: 'boom', delivery: 'homing',
+    icon: 'armory:missile', iconTone: 'thermal',
+    stateBeats: ['eject', 'track', 'detonate'],
+  },
+  unique_nestbreaker_rack: {
+    gunFamily: 'boom', delivery: 'homing',
+    icon: 'armory:missile', iconTone: 'gold',
+    stateBeats: ['eject', 'track', 'detonate'],
+  },
+  wpn_torpedo_l: {
+    gunFamily: 'boom', delivery: 'homing',
+    icon: 'thumb:wpn_torpedo', iconTone: 'thermal',
+    stateBeats: ['eject', 'ignite', 'detonate'],
+  },
+  wpn_singularity_mortar_m: {
+    gunFamily: 'boom', delivery: 'mortar', impactGrammar: 'mortar',
+    icon: 'thumb:bomb_singularity', iconTone: 'exotic',
+    stateBeats: ['lob', 'knot', 'pop'],
+  },
+  wpn_sticky_detonator: {
+    gunFamily: 'boom', delivery: 'projectile',
+    icon: 'thumb:bomb_frag', iconTone: 'hand',
+    stateBeats: ['throw', 'adhere', 'detonate'],
+  },
+  wpn_vector_mine_m: {
+    gunFamily: 'boom', delivery: 'deploy',
+    icon: 'armory:mine', iconTone: 'copper',
+    stateBeats: ['deploy', 'arm', 'shove'],
+  },
+  wpn_micro_barrage_m: {
+    gunFamily: 'boom', delivery: 'homing',
+    icon: 'armory:supply', iconTone: 'thermal',
+    stateBeats: ['salvo', 'swarm', 'burst'],
+  },
+  wpn_saucer_annihilator: {
+    gunFamily: 'boom', delivery: 'projectile',
+    icon: 'armory:plasma', iconTone: 'exotic',
+    stateBeats: ['fire', 'flight', 'blast'],
+  },
+
+  // ── Trick
+  wpn_snarl_s: {
+    gunFamily: 'trick', delivery: 'projectile',
+    icon: 'thumb:mod_line_head', iconTone: 'cool',
+    stateBeats: ['cast', 'snag', 'reel'],
+  },
+  wpn_gravity_marker_s: {
+    gunFamily: 'trick', delivery: 'projectile',
+    icon: 'armory:gravity', iconTone: 'exotic',
+    stateBeats: ['ping', 'mark', 'amplify'],
+  },
+  wpn_tumbler_m: {
+    gunFamily: 'trick', delivery: 'projectile', impactGrammar: 'tumbler',
+    icon: 'thumb:fortify_pylon', iconTone: 'exotic',
+    stateBeats: ['fire', 'torque', 'tumble'],
+  },
+  wpn_momentum_sink_s: {
+    gunFamily: 'trick', delivery: 'projectile',
+    icon: 'armory:winch', iconTone: 'hand',
+    stateBeats: ['ping', 'latch', 'sling'],
+  },
+  wpn_inertial_shunt_s: {
+    gunFamily: 'trick', delivery: 'projectile',
+    icon: 'armory:armor', iconTone: 'mineral',
+    stateBeats: ['brace', 'ram', 'transfer'],
+  },
+  wpn_gravity_well_m: {
+    gunFamily: 'trick', delivery: 'deploy',
+    icon: 'thumb:fortify_gravity_beacon', iconTone: 'exotic',
+    stateBeats: ['deploy', 'pull', 'collapse'],
+  },
+  wpn_rcs_disruptor_m: {
+    gunFamily: 'trick', delivery: 'projectile',
+    icon: 'armory:engine', iconTone: 'hand',
+    stateBeats: ['fire', 'jam', 'spin'],
+  },
+  wpn_emp_disruptor_m: {
+    gunFamily: 'trick', delivery: 'projectile',
+    icon: 'armory:emp', iconTone: 'ice',
+    stateBeats: ['fire', 'fork', 'disable'],
+  },
+  wpn_glaive_s: {
+    gunFamily: 'trick', delivery: 'return', impactGrammar: 'blade',
+    icon: 'thumb:fortify_reflector', iconTone: 'ice',
+    stateBeats: ['fling', 'apex', 'return'],
+  },
+  wpn_disc_launcher_m: {
+    gunFamily: 'trick', delivery: 'ricochet', impactGrammar: 'blade',
+    icon: 'thumb:wpn_disc', iconTone: 'mineral',
+    stateBeats: ['launch', 'ricochet', 'bite'],
+  },
+  wpn_debris_orbit_s: {
+    gunFamily: 'trick', delivery: 'orbit', impactGrammar: 'debris',
+    icon: 'thumb:fortify_gravity_beacon', iconTone: 'mineral',
+    stateBeats: ['claim', 'orbit', 'fling'],
+  },
+  wpn_conductive_primer: {
+    gunFamily: 'trick', delivery: 'projectile',
+    icon: 'thumb:fortify_tesla', iconTone: 'ice',
+    stateBeats: ['prime', 'bridge', 'chain'],
+  },
+  wpn_arc_caster: {
+    gunFamily: 'trick', delivery: 'projectile',
+    icon: 'thumb:wpn_arc', iconTone: 'ice',
+    stateBeats: ['arc', 'jump', 'ground'],
+  },
+  tool_grav_anchor: {
+    gunFamily: 'trick', delivery: 'projectile',
+    icon: 'thumb:bomb_anchor', iconTone: 'exotic',
+    stateBeats: ['drop', 'anchor', 'hold'],
+  },
+  tool_polarity_inverter: {
+    gunFamily: 'trick', delivery: 'projectile',
+    icon: 'thumb:bomb_emp', iconTone: 'ice',
+    stateBeats: ['tag', 'invert', 'repel'],
+  },
+  tool_viscosity_field: {
+    gunFamily: 'trick', delivery: 'beam',
+    icon: 'thumb:bomb_goo', iconTone: 'bio',
+    stateBeats: ['coat', 'drag', 'stall'],
+  },
+  tool_hardlight_prism: {
+    gunFamily: 'trick', delivery: 'beam',
+    icon: 'thumb:gem_prism', iconTone: 'ice',
+    stateBeats: ['project', 'refract', 'shield'],
+  },
+  tool_thruster_hijacker: {
+    gunFamily: 'trick', delivery: 'projectile',
+    icon: 'armory:avionics', iconTone: 'hand',
+    stateBeats: ['spike', 'override', 'burn'],
+  },
+  tool_quantum_sympathy: {
+    gunFamily: 'trick', delivery: 'projectile',
+    icon: 'thumb:quantum_core', iconTone: 'cool',
+    stateBeats: ['link', 'share', 'sever'],
+  },
+});
+
+function resolveCatalogVoice(def, picture) {
+  if (picture.family === 'beam' && (def.impulsePerHit || 0) >= HEAVY_BEAM_IMPULSE_MIN) {
+    return 'sfx_wpn_heavy_beam';
+  }
+  return WEAPON_VARIANT_VOICE[picture.variant]
+    || WEAPON_FAMILY_VOICE[picture.family]
+    || 'sfx_wpn_unclassified';
+}
+
+function buildWeaponIdentities() {
+  const table = {};
+  for (const def of WEAPONS) {
+    const picture = classifyWeaponFamily(def.id, def);
+    const authored = WEAPON_AUTHORED[def.id] || null;
+    const envImp = Number(def.environmentImpulsePerHit) > 0 ? Number(def.environmentImpulsePerHit) : 0;
+    const kickDv = Number(def.rockKickDv) > 0 ? Number(def.rockKickDv) : 0;
+    const rockKick = (envImp > 0 || kickDv > 0)
+      ? Object.freeze({
+        id: def.id,
+        environmentImpulsePerHit: envImp,
+        rockKickDv: kickDv,
+        range: Number(def.range) > 0 ? Number(def.range) : Infinity,
+      })
+      : null;
+    const delivery = authored?.delivery
+      || (def.continuous ? 'beam' : def.tracking === 'deploy' ? 'deploy' : def.tracking === 'homing' ? 'homing' : 'projectile');
+    table[def.id] = Object.freeze({
+      id: def.id,
+      delivery,
+      gunFamily: authored?.gunFamily || 'trick',
+      picture,
+      impactGrammar: authored?.impactGrammar || null,
+      voice: resolveCatalogVoice(def, picture),
+      icon: authored?.icon || null,
+      iconTone: authored?.iconTone || 'bone',
+      rockKick,
+      stateBeats: Object.freeze(authored?.stateBeats ? [...authored.stateBeats] : ['fire', 'flight', 'impact']),
+    });
+  }
+  return Object.freeze(table);
+}
+
+/**
+ * Canonical per-weapon identity table: every shipped weapon in src/data/weapons.js maps to one
+ * frozen record holding delivery, gunFamily, picture, impactGrammar, voice, icon, rockKick, and
+ * stateBeats.
+ */
+export const WEAPON_IDENTITIES = buildWeaponIdentities();
+
+/**
+ * Canonical per-power identity table: every player power (Pull, Shove, Pin, Bomb, Plow, Line,
+ * Gyre, Cloak) maps to one frozen record holding delivery, picture, voice recipes, icon id,
+ * rock interaction metadata, aliases, and state beats.
+ */
+export const POWER_IDENTITIES = Object.freeze({
+  pull: Object.freeze({
+    id: 'pull',
+    aliases: Object.freeze(['well']),
+    delivery: 'field',
+    picture: Object.freeze({ family: 'well', variant: 'pull-well' }),
+    voice: Object.freeze({ cast: 'sfx_field_deploy_well', loop: 'sfx_field_loop_well', finish: null }),
+    icon: 'thumb:fortify_gravity_beacon',
+    iconTone: 'exotic',
+    rockKick: Object.freeze({ mode: 'inward_well' }),
+    stateBeats: Object.freeze(['cast', 'intake', 'drain']),
+  }),
+  shove: Object.freeze({
+    id: 'shove',
+    aliases: Object.freeze(['repulsor']),
+    delivery: 'field',
+    picture: Object.freeze({ family: 'repulsor', variant: 'shove-wave' }),
+    voice: Object.freeze({ cast: 'sfx_field_deploy_repulsor', loop: 'sfx_field_loop_repulsor', finish: null }),
+    icon: 'thumb:fortify_pylon',
+    iconTone: 'hand',
+    rockKick: Object.freeze({ mode: 'outward_shove' }),
+    stateBeats: Object.freeze(['charge', 'crest', 'coast']),
+  }),
+  pin: Object.freeze({
+    id: 'pin',
+    aliases: Object.freeze(['seed', 'massseed']),
+    delivery: 'projectile',
+    picture: Object.freeze({ family: 'seed', variant: 'pin-bolt' }),
+    voice: Object.freeze({ cast: 'sfx_power_pin_bolt', loop: null, finish: 'sfx_power_pin_clank' }),
+    icon: 'thumb:bomb_anchor',
+    iconTone: 'ice',
+    rockKick: Object.freeze({ mode: 'anchor_lock' }),
+    stateBeats: Object.freeze(['fire', 'anchor', 'unlock']),
+  }),
+  bomb: Object.freeze({
+    id: 'bomb',
+    aliases: Object.freeze(['ordnance']),
+    delivery: 'deploy',
+    picture: Object.freeze({ family: 'bomb', variant: 'bomb-payload' }),
+    voice: Object.freeze({ cast: 'sfx_power_bomb_signature', loop: 'sfx_bomb_blink_tick', finish: 'sfx_bomb_frag_burst' }),
+    icon: 'thumb:bomb_frag',
+    iconTone: 'thermal',
+    rockKick: Object.freeze({ mode: 'radial_blast' }),
+    stateBeats: Object.freeze(['drop', 'arm', 'detonate']),
+  }),
+  plow: Object.freeze({
+    id: 'plow',
+    aliases: Object.freeze(['rig', 'cone']),
+    delivery: 'cone',
+    picture: Object.freeze({ family: 'cone', variant: 'plow-trough' }),
+    voice: Object.freeze({ cast: 'sfx_field_deploy_cone', loop: 'sfx_field_loop_cone', finish: null }),
+    icon: 'armory:armor',
+    iconTone: 'ice',
+    rockKick: Object.freeze({ mode: 'forward_launch' }),
+    stateBeats: Object.freeze(['open', 'capture', 'launch']),
+  }),
+  line: Object.freeze({
+    id: 'line',
+    aliases: Object.freeze(['tether', 'massline']),
+    delivery: 'tether',
+    picture: Object.freeze({ family: 'tether', variant: 'mass-line' }),
+    voice: Object.freeze({ cast: 'sfx_massline_throw', loop: 'sfx_tether_strain_creak', finish: 'sfx_massline_release' }),
+    icon: 'thumb:mod_line_head',
+    iconTone: 'hand',
+    rockKick: Object.freeze({ mode: 'tether_whip' }),
+    stateBeats: Object.freeze(['throw', 'latch', 'whip', 'release']),
+  }),
+  gyre: Object.freeze({
+    id: 'gyre',
+    aliases: Object.freeze(['orbit_ring']),
+    delivery: 'orbit',
+    picture: Object.freeze({ family: 'gyre', variant: 'orbit-gyre' }),
+    voice: Object.freeze({ cast: 'sfx_field_loop_gyre', loop: 'sfx_field_loop_gyre_ball', finish: null }),
+    icon: 'armory:gravity',
+    iconTone: 'exotic',
+    rockKick: Object.freeze({ mode: 'orbit_sling' }),
+    stateBeats: Object.freeze(['gather', 'orbit', 'fling']),
+  }),
+  cloak: Object.freeze({
+    id: 'cloak',
+    aliases: Object.freeze(['veil']),
+    delivery: 'self',
+    picture: Object.freeze({ family: 'cloak', variant: 'quiet-veil' }),
+    voice: Object.freeze({ cast: 'sfx_massline_cloak_on', loop: null, finish: 'sfx_massline_cloak_off' }),
+    icon: 'thumb:mod_cloak',
+    iconTone: 'cool',
+    rockKick: null,
+    stateBeats: Object.freeze(['veil', 'hold', 'break']),
+  }),
+});
+
+const POWER_BY_KEY = (() => {
+  const m = new Map();
+  for (const row of Object.values(POWER_IDENTITIES)) {
+    m.set(row.id, row);
+    for (const alias of row.aliases) m.set(alias, row);
+  }
+  return m;
+})();
+
+/** Allocation-free lookup of a shipped weapon's canonical identity row, or null. */
+export function weaponIdentity(weaponId) {
+  if (typeof weaponId !== 'string' || !weaponId) return null;
+  return WEAPON_IDENTITIES[weaponId] || WEAPON_IDENTITIES[weaponId.toLowerCase()] || null;
+}
+
+/** Allocation-free lookup of a power's canonical identity row (accepts canonical id or alias). */
+export function powerIdentity(powerId) {
+  if (typeof powerId !== 'string' || !powerId) return null;
+  return POWER_BY_KEY.get(powerId.toLowerCase()) || null;
+}
+
+/** Canonical audio voice id for a catalog weapon, or null when uncatalogued. */
+export function weaponVoiceFor(weaponId) {
+  const row = weaponIdentity(weaponId);
+  return row ? row.voice : null;
+}
+
+/** Canonical icon id ('thumb:...' | 'armory:...') for a catalog weapon, or null. */
+export function weaponIconFor(weaponId) {
+  const row = weaponIdentity(weaponId);
+  return row ? row.icon : null;
+}
+
+/** Canonical signature impact grammar key for a weapon, or null. */
+export function weaponImpactGrammarFor(weaponId) {
+  const row = weaponIdentity(weaponId);
+  return row ? row.impactGrammar : null;
+}
+
+/** Canonical rock-kick metadata for a weapon, or null when the weapon does not kick rocks. */
+export function weaponRockKickFor(weaponId) {
+  const row = weaponIdentity(weaponId);
+  return row ? row.rockKick : null;
 }

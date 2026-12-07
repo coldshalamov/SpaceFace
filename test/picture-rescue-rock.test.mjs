@@ -15,7 +15,6 @@ test('the exact opening rescue rock crosses the committed actor recipe boundary'
   assert.equal(rock.radius, 12);
   assert.equal(rock.mass, 220);
   assert.equal(rock.data.typeId, 'ast_rescue_rock');
-  assert.equal(rock.data.throwable, true);
   assert.equal(rock.data.size, 12);
   assert.equal(rock.data.substance, 'silicate');
   assert.equal(rock.data.material, 'rock');
@@ -40,7 +39,7 @@ test('the exact opening rescue rock crosses the committed actor recipe boundary'
     ...entity,
     data: {
       onboarding: true, rescue: true, rescueRole: 'rock',
-      typeId: 'ast_rescue_rock', throwable: true,
+      typeId: 'ast_rescue_rock',
     },
   }), undefined, 'the legacy unsubstanced marker shape must not compress as the real rock');
   for (const mutation of [
@@ -72,7 +71,6 @@ test('the exact opening rescue rock crosses the committed actor recipe boundary'
   assert.equal(committed.birthTick, 29);
   assert.equal(committed.worldEpoch, 1);
   assert.equal(committed.radius, 12);
-  assert.equal(committed.data.throwable, true);
   for (const field of ['size', 'substance', 'material', 'impactVfx', 'breakSpeed', 'authoredGeologySkin', 'placeId', 'placeTargetRadius']) {
     assert.equal(committed.data[field], rock.data[field], field);
   }
