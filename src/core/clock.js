@@ -5,13 +5,15 @@
 // one bounded jump rather than spinning zero-delay catch-up turns. Pacing only: which
 // steps run, and their order, is unchanged, so determinism and the replay golden hold.
 
+import { perfNow } from './perfRuntime.js';
+
 export const TICKS_PER_SECOND = 60;
 export const SIM_DT = 1 / TICKS_PER_SECOND;
 
-// The one now(): monotonic where the platform offers it, wall time otherwise.
+// The one now(): the host-pacing read goes through perfNow(), the sanctioned wall-clock seam
+// (src/core/perfRuntime.js). Pacing only; it never enters a step.
 export function nowMs() {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now();
+  return perfNow();
 }
 
 // Reply work budget for one tick directive: once the host has spent this much wall time
