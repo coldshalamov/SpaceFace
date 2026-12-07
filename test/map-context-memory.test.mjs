@@ -29,7 +29,7 @@ test('chart: tab, layers, bookmarks and notes survive close/reopen via the real 
   const screen = makeChart(mem, state);
   screen._restoreScreenState();
   screen._activeTab = 'jobs';
-  screen._layers.trade = true;
+  screen._layers.market = false;
   screen._bookmarks = [{ label: 'Helios Dock', focusGlobal: { x: 120, z: -40 }, spanWU: 600 }];
   screen._notes.set('station:station_helios', 'Iron buyer');
   screen._rememberScreenState();
@@ -37,7 +37,7 @@ test('chart: tab, layers, bookmarks and notes survive close/reopen via the real 
   const reopened = makeChart(mem, state);
   reopened._restoreScreenState();
   assert.equal(reopened._activeTab, 'jobs', 'active tab remembered');
-  assert.equal(reopened._layers.trade, true, 'layer toggle remembered');
+  assert.equal(reopened._layers.market, false, 'layer toggle remembered');
   assert.equal(reopened._bookmarks.length, 1, 'bookmark remembered');
   assert.equal(reopened._bookmarks[0].label, 'Helios Dock');
   assert.equal(reopened._notes.get('station:station_helios'), 'Iron buyer', 'chart note remembered');

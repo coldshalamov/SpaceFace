@@ -1982,33 +1982,6 @@ function aftermathCauseLine(marker) {
   return '';
 }
 
-/** WORLD-41 — chart projection only. Retirement stays with the wreck system. */
-export function noteAftermathWreckRetired(state, payload) {
-  if (!state || !payload || payload.markerId == null || payload.markerId === '') return false;
-  if (!state.ui || typeof state.ui !== 'object') state.ui = {};
-  if (!state.ui.retiredAftermathChart || typeof state.ui.retiredAftermathChart !== 'object') {
-    state.ui.retiredAftermathChart = {};
-  }
-  const markerId = String(payload.markerId);
-  state.ui.retiredAftermathChart[markerId] = {
-    markerId,
-    sectorId: payload.sectorId || null,
-    causeCleared: true,
-  };
-  return true;
-}
-
-export function installAftermathChartListener(bus, state) {
-  if (!bus || typeof bus.on !== 'function' || !state) return () => {};
-  if (!state.ui || typeof state.ui !== 'object') state.ui = {};
-  if (state.ui._aftermathChartBound) return () => {};
-  state.ui._aftermathChartBound = true;
-  const off = bus.on('aftermathWreck:retired', (payload) => noteAftermathWreckRetired(state, payload));
-  return () => {
-    if (typeof off === 'function') off();
-  };
-}
-
 // The durable marker is rewritten only when the wreck unbinds. While the body is
 // still in the sector, the chart has to read that live position or a drift keeps
 // the pin on the kill point.
@@ -2031,18 +2004,17 @@ function liveBoundWreckPositions(state) {
   return found;
 }
 
-/** Aftermath wrecks the chart still lists. A retired id drops the marker and its cause line. */
+/** Aftermath wrecks the chart still lists. Destroyed site wrecks and removed rows drop from the chart. */
 export function aftermathChartMarkers(state, sectorId) {
   const own = state && state.aftermathWrecks;
   const list = own && own.bySector && sectorId ? own.bySector[sectorId] : null;
   if (!Array.isArray(list)) return [];
-  const retired = state && state.ui && state.ui.retiredAftermathChart;
   const livePos = liveBoundWreckPositions(state);
   const rows = [];
   for (const marker of list) {
     if (!marker || marker.markerId == null || marker.markerId === '') continue;
+    if (marker.siteOutcome === 'destroyed') continue;
     const markerId = String(marker.markerId);
-    if (retired && retired[markerId]) continue;
     const causeLine = aftermathCauseLine(marker);
     const pos = livePos.get(markerId) || marker.pos || { x: 0, z: 0 };
     rows.push({
@@ -4697,7 +4669,6 @@ export const galaxyMapScreen = {
     this._atlas = undefined;
     injectStyle();
     this._ctx = ctx;
-    installAftermathChartListener(ctx && ctx.bus, ctx && ctx.state);
     if (HAS_DOC && rootEl && this._setCourseButton && this._setCourseHandler) {
       this._setCourseButton.removeEventListener('click', this._setCourseHandler);
     }

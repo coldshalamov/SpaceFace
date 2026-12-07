@@ -9,7 +9,6 @@ import {
   aftermathChartMarkers,
   buildMapModel,
   buildSystemModel,
-  installAftermathChartListener,
 } from '../src/ui/galaxyMap.js';
 import {
   bindReturningPilotSummary,
@@ -100,15 +99,18 @@ test('WORLD-41 a retired aftermath wreck leaves the chart model and its cause li
   assert.equal(buildMapModel(state, 2).level, 'system');
   assert.equal(aftermathChartMarkers(state, 'sector_ceres_belt').length, 1);
 
-  const bus = createBus();
-  installAftermathChartListener(bus, state);
-  bus.emit('aftermathWreck:retired', {
-    markerId: 'aw-4242',
-    entityId: 9,
-    sectorId: 'sector_ceres_belt',
-    reason: 'arena_cap',
-  });
-  assert.equal(state.aftermathWrecks.bySector.sector_ceres_belt.length, 1, 'the sim wreck is not retired early');
+  // Site-wreck destruction leaves the row in bySector with siteOutcome: 'destroyed' — the chart hides it without a state.ui latch.
+  marker.siteOutcome = 'destroyed';
+  assert.equal(aftermathChartMarkers(state, 'sector_ceres_belt').length, 0);
+  const destroyedView = buildSystemModel(state, 'sector_ceres_belt');
+  assert.equal(destroyedView.wrecks.length, 0);
+  assert.ok(!destroyedView.points.some((point) => point.markerId === 'aw-4242' || point.id === 'wreck:aw-4242'));
+  assert.equal(buildMapModel(state, 2).wrecks.length, 0);
+
+  // Arena-cap retirement removes the row from bySector directly while keeping cause records with aftermathWrecks.
+  delete marker.siteOutcome;
+  assert.equal(aftermathChartMarkers(state, 'sector_ceres_belt').length, 1);
+  state.aftermathWrecks.bySector.sector_ceres_belt = [];
   assert.ok(state.aftermathWrecks.causes.keep, 'cause records stay with the wreck system');
 
   const after = buildSystemModel(state, 'sector_ceres_belt');
