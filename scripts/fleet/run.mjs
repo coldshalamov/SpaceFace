@@ -12,13 +12,12 @@
 //   hungerg | hungerg2         OpenCode 2.x, opencode-go/hungerg-free (free; strongest of the OpenCode seats at 3D
 //                              work; no reasoning variants). hungerg = the shared background service (account 1),
 //                              hungerg2 = the go2 profile below (account 2) — alternate them to spread rate limits.
-//                              deepseek runs on the go2 profile: a private --standalone server whose only OpenCode Go
-//                              credential is ~/opencode-profiles/go2/go.key (owner's account-2 key, kept outside the
-//                              repo). The shared service sends Go requests as the account-1 console login, whose Go
-//                              allowance is spent (2026-11-30), so account 2 must bypass it.
+//                              deepseek and savant run on the shared background service = the OWNER'S OWN OpenCode Go account
+//                              (much higher tokens/s and concurrency). Only hungerg2 uses the private --standalone go2 profile
+//                              (~/opencode-profiles/go2/go.key, a second account, kept outside the repo).
 //                              Every OpenCode run gets its own session id (ses_…), so a resume never picks up another
 //                              lane's session.
-//   savant                     OpenCode 2.x, opencode-go/subq-savant-1.4-free on the go2 profile: 4M-token context,
+//   savant                     OpenCode 2.x, opencode-go/subq-savant-1.4-free on the owner's own account: 4M-token context,
 //                              ~2K tokens/s. The whole-area reader: structural surveys, cross-file reviews, large refactors.
 //   flash                      Antigravity (agy), gemini-4-carbon-high (Gemini 3.8 Flash retired 2026-12-06)
 //   codex                      Codex 0.167, gpt-6.2-sol high — the senior agent (reviews, architecture, 3D, images)
@@ -150,7 +149,9 @@ const OPENCODE_MODELS = {
   savant: 'opencode-go/subq-savant-1.4-free',
 };
 // Seats that run on a private profile (own data + config dirs, own Go key) instead of the shared service.
-const OPENCODE_PROFILE = { deepseek: 'go2', hungerg2: 'go2', savant: 'go2' };
+// deepseek and savant are NOT here: they use the shared background service, which holds the owner's own OpenCode Go
+// account (verified 2026-12-07 with the 2.x CLI: `opencode run -m opencode-go/<model>` with no --standalone).
+const OPENCODE_PROFILE = { hungerg2: 'go2' };
 function opencodeProfileArgs() { return OPENCODE_PROFILE[backend] ? ['--standalone'] : []; }
 // OpenCode requires session ids that start with "ses".
 const OPENCODE_SESSION = `ses_fleet_${packetId}_${stamp}`.replace(/[^A-Za-z0-9_]/g, '_');
@@ -162,6 +163,7 @@ const prompt = [
   `Step 3: write your receipt to ${receiptRel} using the protocol's headings.`,
   `MACHINE SAFETY: anything that starts the game, a browser or Electron (check:playable, player-truth, probes, ui-bench, the gate) must run through the lock: node scripts/fleet/game-lock.mjs run -- <command>. Never run two at once. Never run the whole test suite. Never search git history with -S/-G/--all or git grep over old revisions (the history holds ~5 GB of binary assets; it exhausts the machine's memory) — read the working tree and recent 'git log -n 20' instead.`,
   `Work until the packet is finished or genuinely blocked. Do not ask questions; nobody will answer.`,
+  ...(backend === 'deepseek' ? [`PARALLEL SUBAGENTS: you have a \`subagent\` tool and the account handles heavy concurrency. After reading the packet, split it into independent pieces and run them as parallel subagents in one step. Give each subagent its exact files and exact instructions, and never let two touch the same file. Do not spawn more than 6 at once, and do not run game boots in subagents. Then integrate their work yourself, run the packet's checks, commit by exact path if the packet says to, and write the receipt. Tiny packets need no split.`] : []),
 ].join('\n');
 writeFileSync(join(runDir, 'PROMPT.txt'), prompt);
 
