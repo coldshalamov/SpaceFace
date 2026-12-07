@@ -154,9 +154,10 @@ function makeState() {
   };
 }
 
-function boot() {
+function boot(preset = 'medium') {
   try { audio.destroy(); } catch (_) {}
   const state = makeState();
+  state.settings.video.qualityPreset = preset;
   const bus = createBus();
   audio.init({ state, bus, helpers: {} });
   const ctx = audio._ensureContext();
@@ -164,6 +165,26 @@ function boot() {
   audio.rt._bakeDisabled = true;
   return { state, bus, ctx, rt: audio.rt };
 }
+
+test('a High preset host boots the 32 one-shot + 16 loop table, not the default', () => {
+  const h = boot('high');
+  assert.deepEqual({ ...h.rt._voicePool }, { oneShot: 32, loop: 16 });
+  for (let i = 0; i < 32; i++) {
+    h.ctx.currentTime += 1 / 120;
+    assert.ok(audio.play('sfx_ui_click', { gain: 0.8 }), `one-shot ${i} admitted`);
+  }
+  assert.equal(h.rt.voices.length, 32, 'High holds 32 one-shots');
+  h.ctx.currentTime += 1 / 120;
+  assert.ok(audio.play('sfx_ui_click', { gain: 0.8 }), 'the 33rd steals rather than growing the pool');
+  assert.equal(h.rt.voices.length, 32);
+
+  for (let i = 0; i < 16; i++) {
+    assert.ok(audio._startLoopVoice('sfx_mining_beam', null, 0.6), `loop ${i} admitted`);
+  }
+  assert.equal(h.rt.loopVoices.length, 16, 'High holds 16 loops');
+  assert.equal(audio._startLoopVoice('sfx_mining_beam', null, 0.6), null,
+    'a seventeenth equal loop is refused');
+});
 
 // ---------------------------------------------------------------------------------------------
 // One-shot pool: class share + voice/UI reserve
