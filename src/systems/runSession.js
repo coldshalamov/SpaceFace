@@ -50,7 +50,7 @@ import { bankableRunCredits, nonBankableRunCredits } from './survivalExtraction.
 import { swarmPilotHasActed } from './swarmSafety.js';
 
 // Telekinesis upgrade cards that lead the Swarm's early level-up hands (data/pilotTree.js Powers).
-const TELEKINESIS_CARD_IDS = new Set(['conjurer_strong_mind', 'conjurer_wide_mind']);
+const TELEKINESIS_CARD_IDS = new Set(['conjurer_strong_mind', 'conjurer_wide_mind', 'conjurer_cold_grip']);
 const EARLY_TELEKINESIS_LEVELS = 4;
 const OUTCOME_SET = new Set(RUN_OUTCOMES);
 const PURCHASE_RECEIPT_LIMIT = 64;

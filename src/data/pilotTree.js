@@ -106,6 +106,7 @@ const CONJURER = branchNodes('conjurer', [
   [1, 'Telekinesis', 'Right mouse: time almost stops. Box what you want, drag an arrow, and throw it all.', { adventureOnly: true, minLevel: 3 }],
   [1, 'Strong Mind', 'Your throws launch harder and recharge sooner: one telekinesis level up.', { needs: 'conjurer_telekinesis' }],
   [1, 'Wide Mind', 'Two more boxes to catch with in one cast.', { needs: 'conjurer_telekinesis' }],
+  [1, 'Cold Grip', 'Boxed bodies stop dead and lose control for two seconds, ready for the throw.', { needs: 'conjurer_telekinesis' }],
   [1, 'Quick Cast', 'Every power comes back a quarter sooner.'],
   [1, 'Wide Bore', 'Every power reaches further and covers more ground.'],
   [2, 'Implode', 'Pull becomes a small, fierce well — triple strength, packed tight.'],

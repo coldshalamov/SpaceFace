@@ -230,3 +230,27 @@ test('Wide Mind: two more boxes in one cast', () => {
   assert.equal(lay(['conjurer_wide_mind']).boxes.length, TELEKINESIS_BASE_BOXES + 2);
   assert.equal(lay(['conjurer_wide_mind']).maxBoxes, TELEKINESIS_BASE_BOXES + 2, 'the render limit follows');
 });
+
+test('Cold Grip: a freshly boxed body is stopped dead and loses control, ready for the throw; without the node nothing holds', async () => {
+  const { createCombatKernel } = await import('../src/combat/kernel.js');
+  const run = (nodes) => {
+    const h = boot();
+    h.state.run.pilot = { nodes, points: {}, level: 5 };
+    const kernel = createCombatKernel({ state: h.state, bus: h.system.bus, helpers: {} });
+    const scheduled = [];
+    const real = kernel.statuses.schedule.bind(kernel.statuses);
+    kernel.statuses.schedule = (victim, rt, spec, ctx) => { scheduled.push([victim.id, spec.id, spec.durationTicks]); return real(victim, rt, spec, ctx); };
+    h.system.registry = { get: (id) => (id === 'combat' ? { kernel } : null) };
+    const body = h.ids.find((e) => e.id === 2); body.vel = { x: 30, z: 0 };
+    h.step(R(true, 0, 0));
+    h.step(R(true, 80, 80)); h.step(R(false, 150, 150));
+    const status = scheduled.find(([id]) => id === 2);
+    const cmd = consumePhysicsCommand(body);
+    return { status, impulse: cmd?.impulses?.[0] };
+  };
+  const plain = run([]);
+  assert.ok(!plain.status && !plain.impulse, 'no node, no hold');
+  const cold = run(['conjurer_cold_grip']);
+  assert.deepEqual(cold.status, [2, 'status_tumbling', 120], 'the boxed body lost control for two seconds');
+  assert.ok(cold.impulse && cold.impulse.x < 0 && Math.abs(cold.impulse.z) < 1e-6, 'a counter-impulse cancels its drift');
+});

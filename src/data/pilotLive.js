@@ -40,6 +40,7 @@ export const PILOT_LIVE_NODE_IDS = Object.freeze(new Set([
   'conjurer_telekinesis',
   'conjurer_strong_mind',
   'conjurer_wide_mind',
+  'conjurer_cold_grip',
   'conjurer_echo',
   'conjurer_combo',
   'conjurer_plow_scoop',

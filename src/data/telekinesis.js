@@ -41,6 +41,9 @@ export const TELEKINESIS_BASE_BOXES = 4;
 export const TELEKINESIS_MAX_BOXES = 6;
 export const STRONG_MIND_NODE_ID = 'conjurer_strong_mind';
 export const WIDE_MIND_NODE_ID = 'conjurer_wide_mind';
+export const COLD_GRIP_NODE_ID = 'conjurer_cold_grip';
+/** Cold Grip: seconds a boxed body is held (stopped, no control) before the throw. */
+export const TELEKINESIS_COLD_GRIP_S = 2;
 export const GRAVITY_STORM_NODE_ID = 'conjurer_gravity_storm';
 /** A drag shorter than this on either axis is a tap, not a box. */
 export const TELEKINESIS_MIN_EDGE_WU = 12;
@@ -87,6 +90,11 @@ export function telekinesisLevelFor(state) {
   if (pilotHas(state, STRONG_MIND_NODE_ID)) level += 1;
   if (pilotHas(state, GRAVITY_STORM_NODE_ID)) level += 2;
   return Math.min(TELEKINESIS_LEVELS.length, level);
+}
+
+/** Does this pilot hold boxed bodies still (Cold Grip)? */
+export function telekinesisHasColdGrip(state) {
+  return pilotHas(state, COLD_GRIP_NODE_ID);
 }
 
 /** Boxes this pilot may draw in one cast. */

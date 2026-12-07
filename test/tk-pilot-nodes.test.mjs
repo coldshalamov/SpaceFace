@@ -21,7 +21,7 @@ test('Telekinesis is an Adventure grant that waits for pilot level 3, and Swarm 
 });
 
 test('the level nodes wait for Telekinesis in Adventure and are open from round one in Swarm', () => {
-  for (const id of ['conjurer_strong_mind', 'conjurer_wide_mind']) {
+  for (const id of ['conjurer_strong_mind', 'conjurer_wide_mind', 'conjurer_cold_grip']) {
     const node = card(id);
     assert.ok(node, id);
     assert.equal(isPilotCardEligible(node, pilot({ level: 5 }), 'adventure'), false, id + ' needs the root in Adventure');

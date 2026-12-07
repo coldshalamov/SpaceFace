@@ -113,7 +113,7 @@ test('data shape: the rebuilt tree (2026-11-20) — only nodes whose effect is i
   const counts = {};
   for (const node of PILOT_NODES) counts[node.branch] = (counts[node.branch] || 0) + 1;
   assert.deepEqual(counts, {
-    gunner: 7, bruiser: 7, rigger: 7, conjurer: 14, juggernaut: 9, ghost: 6,
+    gunner: 7, bruiser: 7, rigger: 7, conjurer: 15, juggernaut: 9, ghost: 6,
     trader: 8, prospector: 8, builder: 8,
   });
   assert.equal(new Set(PILOT_NODES.map((node) => node.id)).size, PILOT_NODES.length, 'ids are unique');

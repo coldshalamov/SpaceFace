@@ -20,10 +20,11 @@
 // (src/core/clock.js PacingRamp). Sim ticks stay fixed. Deterministic: state.simTime only.
 import { createTimeEffects, normalizeGameSpeed, GAME_SPEED_TIME_SOURCE } from '../core/timeEffects.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed } from '../combat/physicalEffects.js';
+import { ensureCombatant } from '../combat/runtime.js';
 import { momentDetector } from './momentDetector.js';
 import {
   TELEKINESIS_TIME_SOURCE, TELEKINESIS_SCALE, TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS,
-  TELEKINESIS_AIM_WINDOW_S, telekinesisMaxBoxes, telekinesisLevelFor, telekinesisRechargeFor,
+  TELEKINESIS_AIM_WINDOW_S, TELEKINESIS_COLD_GRIP_S, telekinesisHasColdGrip, telekinesisMaxBoxes, telekinesisLevelFor, telekinesisRechargeFor,
   telekinesisOwned, telekinesisBox, telekinesisBoxQuery, telekinesisBoxCatches, telekinesisCatches,
   telekinesisEligible, telekinesisDirection, telekinesisImpulse, telekinesisRechargeS,
 } from '../data/telekinesis.js';
@@ -66,6 +67,7 @@ export const telekinesis = {
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.helpers = ctx.helpers;
+    this.registry = ctx.registry || null;
     this.timeEffects = ctx.timeEffects || createTimeEffects(ctx.state);
     this._gameSpeedApplied = null;
     this._rightFrom = null;
@@ -153,7 +155,10 @@ export const telekinesis = {
         const box = telekinesisBox(this._rightFrom, edge);
         this._rightFrom = null;
         if (box) {
-          if (tk.boxes.length < telekinesisMaxBoxes(state)) tk.boxes.push(box);
+          if (tk.boxes.length < telekinesisMaxBoxes(state)) {
+            tk.boxes.push(box);
+            if (telekinesisHasColdGrip(state)) this._coldGrip(state, box);
+          }
         } else if (tk.boxes.length === 0) {
           // A tap with no box and no drag leaves at once, the tap that opened aim included: hold and
           // drag to cast, so aim is never left open at the crawl with nothing to do.
@@ -172,6 +177,39 @@ export const telekinesis = {
       if (edge.pressed) tk.vectorFrom = { x: edge.x, z: edge.z };
       else if (tk.vectorFrom) this._fire(state, tk, edge);
     }
+  },
+
+  // Cold Grip: a body inside a freshly closed box stops dead (a counter-impulse cancels its velocity) and
+  // loses control (status_tumbling, the same fact the AI reads as decontrolled) until the throw.
+  _coldGrip(state, box) {
+    const combat = this.registry && this.registry.get && this.registry.get('combat');
+    const kernel = combat && combat.kernel ? combat.kernel : null;
+    telekinesisBoxQuery(box, _query);
+    queryPhysicalBodies(state, _query.center, _query.radius, this.helpers, _bodies, {
+      collisionRadii: true,
+      contains: (body) => telekinesisBoxCatches(box, body),
+    });
+    for (let i = 0; i < _bodies.length; i++) {
+      const body = _bodies[i];
+      if (!telekinesisEligible(body, state.playerId)) continue;
+      const mass = Math.max(0, Number(body.mass) || 0);
+      const vx = Number(body.vel && body.vel.x) || 0; const vz = Number(body.vel && body.vel.z) || 0;
+      if (mass > 0 && Math.hypot(vx, vz) > 0.5) {
+        _impulse.x = -vx * mass; _impulse.z = -vz * mass;
+        deliverPhysicalImpulseDetailed(state, body, _impulse, {
+          kind: 'telekinesis', tag: 'telekinesis', actorId: state.playerId, tick: state.tick,
+          provenance: { actorId: state.playerId, weaponId: null, tag: 'telekinesis', tick: state.tick },
+        }, _impulseOptions);
+      }
+      if (kernel && kernel.statuses && kernel.catalog) {
+        const runtime = ensureCombatant(state, body, kernel.catalog);
+        kernel.statuses.schedule(body, runtime, {
+          id: 'status_tumbling', stacks: 1,
+          durationTicks: Math.ceil(TELEKINESIS_COLD_GRIP_S * 60), applyTick: state.tick,
+        }, { attackerId: state.playerId, actionId: null });
+      }
+    }
+    _bodies.length = 0;
   },
 
   _enter(state, tk) {
