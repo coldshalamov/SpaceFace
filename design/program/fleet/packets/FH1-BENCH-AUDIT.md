@@ -1,6 +1,6 @@
 # FH1-BENCH-AUDIT — a seconds-long screen audit that catches clipped text, dev strings and text the colour of its own card
 
-Seat: hydrogen.
+Seat: zcode (moved from hydrogen: that seat's Gemini account is out of credits).
 
 Changes: add `node scripts/ui-bench.mjs --audit` (npm `check:ui-audit`), a report with no game boot over the bench shots at 1920x1080, 1280x720 and 844x390. It hard-fails only unambiguous defects: text clipped or covered by the action or dock bar, dev strings, and text whose hue equals its own fill. Insets under 12 px, composited contrast under 4.5:1 and off-palette colours are reported, not failed.
 Number: defect lines the audit prints on today's screens (unknown -> a measured list in your report; the tool is judged by whether the list matches what a person sees in the PNGs).
