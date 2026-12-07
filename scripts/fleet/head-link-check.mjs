@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// head-link-check: does the COMMITTED tree link? Reads every src/**/*.js|mjs at a git revision (default
-// HEAD) straight from git objects, so other agents' uncommitted edits in the shared folder cannot hide or
-// cause a red. For each static relative import and re-export it checks that the target exists at that
-// revision and that every imported name is exported by it (direct exports, `export { a as b } from`, and
-// `export *` chains are followed). It is the push gate's "HEAD loads" check: seconds, no boot.
+// head-link-check: does the COMMITTED tree link? Reads the static/re-export closure of src/**/*.js|mjs
+// at a git revision (default HEAD) straight from git objects, so other agents' uncommitted edits in the
+// shared folder cannot hide or cause a red. The closure may leave src/: JS modules reached through static
+// imports or re-exports are lexed and checked wherever they live in the repo. Non-JS static targets (for
+// example JSON) and dynamic imports are existence-only; dynamic expressions without one plain string are
+// skipped, and unrelated modules outside the closure are never lexed. It is the push gate's "HEAD loads"
+// check: seconds, no boot.
 //   node scripts/fleet/head-link-check.mjs [rev]        exit 0 = links, 1 = broken links listed
 // Parsing is es-module-lexer (a real lexer): the earlier regex version mis-read comments inside strings and,
 // reading git's byte-sized blob stream as a string, passed a HEAD whose telekinesis system imported three
@@ -13,23 +15,28 @@ import { posix as path } from 'node:path';
 import { init, parse } from 'es-module-lexer';
 
 const rev = process.argv[2] || 'HEAD';
-await init;
+await init();
 
-const lsTree = (spec) => execFileSync('git', ['ls-tree', '-r', '--name-only', rev, '--', spec], { encoding: 'utf8', maxBuffer: 1 << 30 })
-  .split('\n').filter(Boolean);
-const files = lsTree('src').filter((f) => /\.(m?js)$/.test(f));
-const repoFiles = new Set(lsTree('.'));
+const allRepoFiles = execFileSync('git', ['-c', 'core.quotepath=false', 'ls-tree', '-r', '--name-only', '--full-tree', rev], { encoding: 'utf8', maxBuffer: 1 << 30 })
+  .split(/\r?\n/).filter(Boolean);
+const isJs = (f) => /\.(m?js)$/.test(f);
+const repoFiles = new Set(allRepoFiles);
+const files = allRepoFiles.filter((f) => f.startsWith('src/') && isJs(f));
 const fileSet = new Set(files);
+const src = new Map();
 
 // Raw bytes: <size> in the --batch header is in BYTES.
-const blobs = execFileSync('git', ['cat-file', '--batch'], { maxBuffer: 1 << 30, input: files.map((f) => `${rev}:${f}`).join('\n') + '\n' });
-const src = new Map();
-{
+function fetchBlobs(paths) {
+  if (!paths.length) return;
+  const blobs = execFileSync('git', ['cat-file', '--batch'], { maxBuffer: 1 << 30, input: paths.map((f) => `${rev}:${f}`).join('\n') + '\n' });
   let k = 0; let pos = 0;
-  while (pos < blobs.length && k < files.length) {
-    const nl = blobs.indexOf(10, pos);
-    const size = Number(blobs.subarray(pos, nl).toString('utf8').split(' ')[2]);
-    src.set(files[k], blobs.subarray(nl + 1, nl + 1 + size).toString('utf8'));
+  while (pos < blobs.length && k < paths.length) {
+    const nl = blobs.indexOf(0x0a, pos);
+    if (nl < 0) break;
+    const header = blobs.subarray(pos, nl).toString('utf8');
+    if (header.endsWith(' missing')) { pos = nl + 1; k += 1; continue; }
+    const size = Number(header.split(' ')[2]);
+    src.set(paths[k], blobs.subarray(nl + 1, nl + 1 + size).toString('utf8'));
     pos = nl + 1 + size + 1; k += 1;
   }
 }
@@ -44,6 +51,29 @@ function lex(file) {
   return out;
 }
 const resolve = (from, spec) => (spec && spec.startsWith('.') ? path.normalize(path.join(path.dirname(from), spec)) : null);
+
+// Static imports and re-exports pull JS modules anywhere in the committed tree into the checked closure.
+let cursor = 0;
+while (cursor < files.length) {
+  const batch = files.slice(cursor); cursor = files.length;
+  fetchBlobs(batch);
+  for (const file of batch) {
+    const p = lex(file); if (!p) continue;
+    const enqueue = (specifier) => {
+      const target = resolve(file, specifier);
+      if (target && !fileSet.has(target) && isJs(target) && repoFiles.has(target)) {
+        fileSet.add(target);
+        files.push(target);
+      }
+    };
+    for (const im of p.imports) {
+      if (im.type === 'static' || im.type === 'reexport-star') enqueue(im.specifier);
+    }
+    for (const e of p.exports) {
+      if ((e.type === 'reexport' || e.type === 'reexport-all') && e.from) enqueue(e.from);
+    }
+  }
+}
 
 const exportsCache = new Map();
 function exportsOf(file, seen = new Set()) {
@@ -89,12 +119,18 @@ for (const file of files) {
   if (!p) continue;
   const text = src.get(file);
   for (const im of p.imports) {
+    if (im.type === 'dynamic') {
+      if (!im.specifier || im.glob) continue;
+      const target = resolve(file, im.specifier);
+      if (target && !repoFiles.has(target)) broken.push(`${file}: missing module ${im.specifier}`);
+      continue;
+    }
     if (im.type !== 'static' && im.type !== 'reexport-star') continue;
     const target = resolve(file, im.specifier);
     if (!target) continue;
     if (!fileSet.has(target)) {
       if (!repoFiles.has(target)) broken.push(`${file}: missing module ${im.specifier}`);
-      continue;   // outside src: existence only
+      continue;   // outside the JS closure (for example JSON): existence only
     }
     const stmt = text.slice(im.importStart, im.start - 1);
     if (!/^import\b/.test(stmt)) continue;   // export ... from: checked through the re-export records below
