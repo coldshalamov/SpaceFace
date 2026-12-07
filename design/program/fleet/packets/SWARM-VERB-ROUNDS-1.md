@@ -1,6 +1,10 @@
 # SWARM-VERB-ROUNDS-1 — Swarm rounds 1-5 each ask a question that one of the three core verbs answers
 
-Seat: neon1 (agy). Build it, test it, commit by exact paths. Do not push.
+Seat: fusion1 (Devin local, Gemini Neon + SWE-2.1). Build it, test it, commit by exact paths. Do not push.
+
+Deadline: committed before 22:00 on 12-07 (the mechanics freeze and the one golden record). Telekinesis controls, the
+owner's own grammar (HEAD 9627535fc2): RIGHT-drag lays a box (several allowed), LEFT-drag draws the arrow, LEFT release
+throws what is boxed, Backspace cancels. Any question text that names the controls uses those words.
 
 Changes: the game's core is now three verbs (owner 12-07): **F ropes a body (the Line), right mouse stops time
 and throws everything in the boxes you draw (telekinesis), Tab locks an enemy and the guns lead it.** Swarm's

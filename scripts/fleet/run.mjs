@@ -7,7 +7,8 @@
 // Backends:
 //   devin1 | devin2 | devin3   Devin CLI, SWE-2.1 Max (owner 2026-11-28), one Windows profile each (acct1..acct3)
 //   sonnet1 | sonnet2          Devin CLI on acct1/acct2 with Claude Sonnet 5.5 High — frontend packets ([FE]).
-//                              Never on acct3: that account is the lead's and only its free SWE-2 is used.
+//   fusion1..fusion6           Devin CLI LOCAL on acct3, Fusion: Gemini 4 Neon XHigh + SWE-2.1 sidekick (owner 12-07:
+//                              acct3 has full usage until it ends 12-08; spend it). Never Devin cloud.
 //   deepseek                   OpenCode 2.x, opencode-go/deepseek-v4.1-flash#max (the coder/reviewer; vision)
 //   hungerg | hungerg2         OpenCode 2.x, opencode-go/hungerg-free (free; strongest of the OpenCode seats at 3D
 //                              work; no reasoning variants). hungerg = the shared background service (account 1),
@@ -62,7 +63,7 @@ if (args[0] === '--list') {
 const [packetId, backend] = args;
 const timeoutMin = Number((args.find((a) => a.startsWith('--timeout-min=')) || '=90').split('=')[1]);
 if (!packetId || !backend) {
-  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|deepseek|savant|hungerg|hungerg2|ember|wonder|glm|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
+  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|savant|hungerg|hungerg2|ember|wonder|glm|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
   process.exit(2);
 }
 const packetPath = join(PACKETS, `${packetId}.md`);
@@ -193,12 +194,20 @@ if (OPENCODE_PROFILE[backend]) {
   try { env.OCGO_KEY = readFileSync(join(prof, 'go.key'), 'utf8').trim(); }
   catch { console.error(`[fleet] ${backend}: missing ${join(prof, 'go.key')}`); process.exit(2); }
 }
-const devin = /^(?:devin([1-4])|sonnet([12]))$/.exec(backend);
+// fusion1..fusion6 (owner 12-07): Devin LOCAL "Fusion" — Gemini 4 Neon XHigh leads, SWE-2.1 is its sidekick
+// (the highest sidekick tier Devin offers). Only acct3 (robingattis93, the Pro plan) may run Fusion; acct1/acct2
+// answer "Upgrade to Pro". Never --cloud. Several seats share acct3, so a resume cannot use -c (it would pick up
+// whichever seat's session was last in this folder): a fusion retry starts fresh and is told to read its own
+// partial edits first. Fusion runs in-process (no shared daemon), so killing one run's tree never touches a sibling
+// seat and leaves no session working inside a daemon after its client is gone.
+const fusion = /^fusion([1-6])$/.exec(backend);
+const devin = /^(?:devin([1-4])|sonnet([12]))$/.exec(backend) || (fusion ? [backend, '3', undefined] : null);
 const devinAcct = devin ? (devin[1] || devin[2]) : null;
-const devinModel = devin && devin[2] ? 'claude-sonnet-5-5-high' : 'swe-2-1-max';
+const devinModel = fusion ? 'fusion-gemini-4-neon-xhigh-sidekick-swe-2-1-medium'
+  : devin && devin[2] ? 'claude-sonnet-5-5-high' : 'swe-2-1-max';
 if (devin) {
   cmd = BASH;
-  cmdArgs = ['-lc', `devin-acct acct${devinAcct} -p "$FLEET_PROMPT" --model ${devinModel} --permission-mode dangerous --respect-workspace-trust false --export "$FLEET_EXPORT"`];
+  cmdArgs = ['-lc', `devin-acct acct${devinAcct} -p "$FLEET_PROMPT" --model ${devinModel}${fusion ? ' --process-model in-process' : ''} --permission-mode dangerous --respect-workspace-trust false --export "$FLEET_EXPORT"`];
   env.FLEET_EXPORT = join(runDir, 'transcript.md');
 } else if (backend in OPENCODE_MODELS) {
   cmd = OPENCODE;
@@ -312,7 +321,9 @@ async function resumeWorker() {
 function launch(resume) {
   attempt += 1;
   let a = cmdArgs;
-  if (resume && devin) {
+  if (resume && fusion) {
+    env.FLEET_PROMPT = `${prompt}\n\nA previous attempt at this packet was interrupted. Before anything else, run \`git status --short\` and \`git diff\` on the files this packet names to see what it already changed, keep what is right, and finish the packet. Then write the receipt.`;
+  } else if (resume && devin) {
     a = ['-lc', `devin-acct acct${devinAcct} -c -p "Continue the packet exactly where you left off. Finish it, then write the receipt." --model ${devinModel} --permission-mode dangerous --respect-workspace-trust false --export "$FLEET_EXPORT"`];
   } else if (resume && backend in OPENCODE_MODELS) {
     a = ['run', ...opencodeProfileArgs(), '-m', OPENCODE_MODELS[backend], '--auto', '-s', OPENCODE_SESSION, 'Continue the packet exactly where you left off. Finish it, then write the receipt.'];
