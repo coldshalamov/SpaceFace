@@ -200,6 +200,17 @@ test('a selected rock in a live Swarm run keeps its throw: the chip stays off', 
   } finally { f.restore(); }
 });
 
+test('in a live Swarm round with nothing selected the chip does not watch for the nearest contact', () => {
+  const f = mount({ run: { kind: 'survival', phase: 'active' } });
+  try {
+    f.bus.emit('contactHail:availability', contactHailAvailability(f.state));
+    assert.equal(f.prompt.isActive, false, 'no quarter-second offer scan over a Swarm crowd');
+    f.prompt.tick();
+    assert.equal(f.chip.disabled, true);
+    assert.equal(f.prompt.el.hidden, true, 'the chip never lights beside the nearest raider mid-round');
+  } finally { f.restore(); }
+});
+
 test('outside Swarm a selected rock does not turn the chip dead beside an answering ship', () => {
   const f = mount({ selection: 'rock' });
   try {

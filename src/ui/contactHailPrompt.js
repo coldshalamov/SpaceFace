@@ -324,6 +324,9 @@ export function createContactHailPrompt(ctx) {
   function watchNearestHail() {
     if (availability.enabled) return false;
     if (state.mode !== 'flight' || state.ui && state.ui.docked) return false;
+    // A live Swarm round is a fight: the chip never lights beside whichever raider is nearest, and
+    // no offer is built four times a second over the crowd. Holding Alt still hails there on demand.
+    if (state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive') return false;
     return !isUiInteractionFenced(state);
   }
 
