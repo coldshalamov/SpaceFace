@@ -87,7 +87,7 @@ test('update writes only what changed, and the pick fires until dispose detaches
       n.removeEventListener = (type, fn) => { live.delete(fn); n.listeners[type] = (n.listeners[type] || []).filter((f) => f !== fn); };
       return n;
     };
-    const fake = { createElement: wrap, createTextNode: (t) => doc.createTextNode(t) };
+    const fake = { createElement: wrap };
     let picks = 0;
     const c = card({ onPick: () => { picks += 1; }, doc: fake });
     c.update({ body: 'one', label: 'L' });

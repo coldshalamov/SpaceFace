@@ -12,7 +12,7 @@ const same = (a, b) => {
   for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
   return true;
 };
-const isNode = (v) => v != null && typeof v === 'object' && typeof v.nodeType === 'number';
+const isNode = (v) => v != null && typeof v === 'object' && typeof v.appendChild === 'function';
 
 /** Replace a region's children with a string or nodes, only when the value changed. */
 function writeRegion(region, cache, key, value) {
@@ -23,7 +23,11 @@ function writeRegion(region, cache, key, value) {
   const doc = region.ownerDocument || globalThis.document;
   for (const part of next) {
     if (isNode(part)) region.appendChild(part);
-    else if (String(part) !== '') region.appendChild(doc.createTextNode(String(part)));
+    else if (String(part) !== '') {
+      const span = doc.createElement('span');
+      span.textContent = String(part);
+      region.appendChild(span);
+    }
   }
   region.hidden = next.length === 0;
 }
@@ -93,7 +97,7 @@ export function card({ variant = 'plain', selected = false, onPick = null, doc =
       root.classList.toggle('k-card--icon', !icon.hidden);
     },
     dispose() {
-      root.removeEventListener('click', click);
+      root.removeEventListener?.('click', click);
     },
   };
 }
