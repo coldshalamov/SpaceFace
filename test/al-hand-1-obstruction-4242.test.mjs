@@ -795,6 +795,24 @@ test('AL-HF-08 §8: the Twin Bridle second press admits the remote A→B pair, n
     assert.equal(activeRopes(h).filter((entry) => entry.targetId === target.id).length, 1,
       'the rope is welded to B past the rock');
   }
+
+  // A LATCHABLE rock dead centre on A→B is still no reason to refuse or swap the named B: the
+  // second press judges A→candidate the way validateTwinBridlePair does (a named target is never
+  // refused or swapped by a rock).
+  {
+    const midRock = liveRock(79, { x: 75, z: 30 }, { radius: 6, physicsBody: { radius: 6 } });
+    const { h, source, target, bridleEvents } = setup(midRock);
+    selectEndpointA(h, source);
+    step(h, { aim: target.pos, dt: 0.1 });
+    assert.equal(h.state.masslineAcquisition?.selected?.targetId, target.id,
+      'the preview names B, not the rock between A and B');
+    assert.equal(h.state.masslineAcquisition?.selected?.status, 'ready');
+    step(h, { aim: target.pos, latch: true });
+    assert.equal(bridleEvents.length, 0, `the second press must not cancel the setup: ${JSON.stringify(bridleEvents)}`);
+    const ropes = activeRopes(h);
+    assert.equal(ropes.length, 1, 'the two presses make one rope');
+    assert.deepEqual([ropes[0].ownerId, ropes[0].targetId], [source.id, target.id], 'the rope spans A to B');
+  }
 });
 
 // ── §9 deterministic replay ────────────────────────────────────────────────────────────────

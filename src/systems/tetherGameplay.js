@@ -1311,7 +1311,7 @@ export const tetherGameplay = {
     // preview and press — the latch must name the dead pick as lost, not weld onto its heir.
     const denial = (selected.occupantGeneration != null && occupantGenerationOf(target) !== selected.occupantGeneration)
       ? 'target-lost'
-      : validateAcquisitionTarget(this, player, target, def, state, null, admissionSource);
+      : validateAcquisitionTarget(this, player, target, def, state, null, admissionSource, admissionSource ? 'named' : 'ranked');
     if (denial) {
       this._lastLatchDenial = { reason: denial, targetId: selected.targetId };
       if (state.masslineAcquisition?.id === receipt.id) invalidateAcquisitionReceipt(state, denial);
@@ -3281,7 +3281,7 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
     const entity = candidates[i];
     if (!isAttachable(entity, player.id) || byId.has(entity.id)) continue;
     byId.set(entity.id, entity);
-    const denial = validateAcquisitionTarget(host, player, entity, def, state, obstacles, admissionSource);
+    const denial = validateAcquisitionTarget(host, player, entity, def, state, obstacles, admissionSource, admissionSource ? 'named' : 'ranked');
     denialById.set(entity.id, denial);
     if (denial) deniedCandidates.push(entity);
     else {
