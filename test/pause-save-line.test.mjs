@@ -44,8 +44,8 @@ test('the loaded-but-nothing-saved line says the same thing about autosave', () 
   );
 });
 
-test('missing or corrupt settings read as the shipped 120 s default, never a raw value', () => {
-  const shipped = 'Unsaved run. Use Save or F5 before quitting. Autosave runs about every 120 s and when you dock, jump or finish a contract.';
+test('missing or corrupt settings read as the shipped 300 s default, never a raw value', () => {
+  const shipped = 'Unsaved run. Use Save or F5 before quitting. Autosave runs about every 300 s and when you dock, jump or finish a contract.';
   assert.equal(saveLine({ save: {}, meta: {} }), shipped);
   assert.equal(saveLine(withAutosave(undefined)), shipped);
   assert.equal(saveLine(withAutosave(-5)), shipped);

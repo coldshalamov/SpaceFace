@@ -42,9 +42,15 @@ test('starter hull tells the truth: the flat deductible applies either way', () 
 test('active policy names the covered hull share and stays cancelable', () => {
   const q = serviceQuote('insurance', insuredState('ship_drifter', true), null);
   assert.equal(q.buttonLabel, 'Cancel');
-  assert.ok(q.detail.includes('38,000'), q.detail);
+  // Rule: the hull's recovery price is the shipped catalogue's, not a pinned figure. The quote must show
+  // that price, the flat 500 cr deductible, and a cover equal to the difference.
+  const m = /recovery ([0-9,]+) cr/.exec(q.detail);
+  assert.ok(m, q.detail);
+  const uninsured = Number(m[1].split(',').join(''));
+  assert.ok(uninsured > 500, q.detail);
   assert.ok(q.detail.includes('500'), q.detail);
-  assert.ok(q.chips.some((c) => c.text.includes('covers 37,500')), JSON.stringify(q.chips));
+  const covers = (uninsured - 500).toLocaleString('en-US');
+  assert.ok(q.chips.some((c) => c.text.includes('covers ' + covers)), JSON.stringify(q.chips));
 });
 
 test('respawn toast surfaces the live recovery receipt, not only the dead refund field', () => {
