@@ -60,6 +60,7 @@ function runOnce(h, { seed = SEED, arena = ARENA, ruleset = SWARM_RULESET, wave 
   }
   for (let i = 0; i < breaths; i++) h.bus.emit('swarm:pressureSpend', {});
   h.bus.emit('player:death', { attacker: 'Wasp Swarmer', cause: 'rammed', vitalsPct: {} });
+  h.state.simTime += 1.3; survivalResults.update(1 / 60, h.state); // the death plate waits on the world clock
   const ready = h.emitted.filter((e) => e.event === 'run:resultsReady');
   const result = ready[ready.length - 1].payload;
   h.emitted.length = 0;
@@ -168,6 +169,7 @@ test('collision ticks dedupe — one bump cannot count twice, and hits on others
   h.bus.emit('physics:impact', { aId: 8, bId: 1, playerInvolved: true, preSolveClosingSpeed: 3, tick: 51 }); // below the scar floor — a graze
   h.bus.emit('physics:impact', { aId: 8, bId: 1, playerInvolved: true, preSolveClosingSpeed: 40, tick: 51 });
   h.bus.emit('player:death', { attacker: 'X', cause: 'rammed', vitalsPct: {} });
+  h.state.simTime += 1.3; survivalResults.update(1 / 60, h.state);
   const result = h.emitted.filter((e) => e.event === 'run:resultsReady').pop().payload;
   // Prior run had 0 collisions; this run took exactly 2.
   assert.match(result.rematch.line, /hull 2 times — 0 last run/);

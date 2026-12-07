@@ -117,6 +117,9 @@ function cohortKill(harness) {
 }
 
 function resultsOf(harness) {
+  // A Swarm death holds its plate 1.2 s of world time: let the explosion play, then tick the owner.
+  harness.state.simTime += 1.3;
+  survivalResults.update(1 / 60, harness.state);
   const ready = harness.emitted.filter((entry) => entry.event === 'run:resultsReady');
   assert.equal(ready.length, 1, 'exactly one results receipt per death');
   return ready[0].payload;
@@ -385,15 +388,14 @@ test('PQ-174.06: the mounted plate carries the story band from live telemetry', 
       { verb: 'Pierce', defId: 'wpn_railgun_m', wave: 3 },
     ],
   });
-  // Rewritten to Run Over (design/overhaul/04_SWARM.md §8): a Swarm death reads in six lines —
-  // Kiln, what killed you, the best moment (from the same live telemetry), the figures, the
-  // build — then Again. The story band, the armory build code and the tell timing are gone from
-  // this plate; storySentences above still pins the record's own words.
+  // Run Over (lead, 2026-12-07): a short line from the killer and the best chain, who killed you,
+  // the build, then round, kills and time, then Again. The story band, the armory build code and
+  // the tell timing are gone from this plate; storySentences above still pins the record's own words.
   const { lines } = mountResults(resultA);
-  const text = lines.join('\n');
+  const text = lines.join(String.fromCharCode(10));
   assert.equal(lines[0], 'Run over');
-  assert.ok(lines.includes('Best moment'));
-  assert.ok(text.includes('11 kills in one chain in round 2.'), 'the best moment carries its number and round');
+  assert.ok(/took you out\. Best chain 11\./.test(text), 'the short line carries the killer and the live best chain');
+  assert.ok(!lines.includes('Best moment'));
   assert.ok(lines.includes('Killed by'));
   assert.doesNotMatch(text, /You converged on|Build code|ms before the fatal hit|Recorded tell|\?/);
 });

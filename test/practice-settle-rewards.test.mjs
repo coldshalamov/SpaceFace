@@ -261,6 +261,7 @@ test('the practice receipt names the drill instead of printing a bank line', () 
   drill.state.run.practice = true;
   drill.bus.emit('run:awardRequested', { credits: 40, xp: 260, score: 900 });
   drill.bus.emit('player:death', { ...DEFEAT_RECEIPT });
+  drill.state.simTime += 1.3; survivalResults.update(1 / 60, drill.state); // the plate waits on the world clock
   const drillResult = drill.emitted.filter((e) => e.event === 'run:resultsReady')[0].payload;
   assert.equal(drillResult.bankedBounty, 0);
   assert.deepEqual(drillResult.unlocksEarned, []);
@@ -271,6 +272,7 @@ test('the practice receipt names the drill instead of printing a bank line', () 
   beginActive(real);
   real.bus.emit('run:awardRequested', { credits: 40, xp: 260, score: 900 });
   real.bus.emit('player:death', { ...DEFEAT_RECEIPT });
+  real.state.simTime += 1.3; survivalResults.update(1 / 60, real.state);
   const realResult = real.emitted.filter((e) => e.event === 'run:resultsReady')[0].payload;
   assert.equal(realResult.bankedBounty, 20);
   assert.match(realResult.bankLine, /hangar banked 20/);

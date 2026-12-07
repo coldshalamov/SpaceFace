@@ -350,7 +350,6 @@ test('the slam subtitle is read in the room the player is in', () => {
 // ------------------------------------------------- item 4b: Kiln hosts the room, only ----
 
 import { kilnHostsArena } from '../src/data/swarmJuice.js';
-import { kilnRunOverLine } from '../src/ui/screens/crucible.js';
 import { swarmStyleReadout } from '../src/ui/survivalHud.js';
 
 test('Kiln hosts the Foundry alone; "my room" plays nowhere else', () => {
@@ -362,8 +361,6 @@ test('Kiln hosts the Foundry alone; "my room" plays nowhere else', () => {
     arenaId, deepestWave: 6, wave: 6, kills: 9, bestChain: 4,
     bestMoment: { kind: 'stunt', trickId: 'bolas' },
   });
-  assert.equal(kilnRunOverLine(stunt('helios_core')), 'You made my room do the killing.');
-  assert.equal(kilnRunOverLine(stunt('the_hive')), 'You made the room do the killing.');
   assert.equal(swarmStyleReadout(100, { arenaId: 'helios_core' }).kilnTop, "The room's yours.");
   assert.equal(swarmStyleReadout(100, { arenaId: 'the_hive' }).kilnTop, 'Yours. All of it.');
   assert.equal(swarmStyleReadout(150, {}).kilnTop, 'Yours. All of it.', 'no arena, no claim');

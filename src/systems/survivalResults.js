@@ -568,6 +568,10 @@ export function stuntRoundRows(combo, options = {}) {
   return rows;
 }
 
+/** How long after a Swarm death the Run Over plate opens, on the world clock (the explosion plays first). */
+export const RESULTS_DEATH_DELAY_S = 1.2;
+const RESULTS_DEATH_DELAY_TICKS = 240; // 4 s of ticks: the plate can never be held by a stalled clock
+
 export const survivalResults = {
   name: 'survivalResults',
 
@@ -646,6 +650,7 @@ export const survivalResults = {
   },
 
   destroy() {
+    this._pendingResults = null;
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
     this._unsubs = [];
   },
@@ -696,6 +701,7 @@ export const survivalResults = {
     this._heaviestHit = null;
     this._stylePeak = 1;
     this._deathMark = null;
+    this._pendingResults = null;
     this._defeatReceipt = null;
     this._stuntKills = [];
     this._lastVictim = null;
@@ -1437,12 +1443,44 @@ export const survivalResults = {
     this._result = result;
     this._resultEnded = run.phase === 'ended' || run.phase === 'victory';
     this._resultSeq = (this._resultSeq || 0) + 1;
+    // A Swarm death lets the explosion play first: the record is settled and readable now, but
+    // the plate (run:resultsReady) opens RESULTS_DEATH_DELAY_S of world time after the death,
+    // from update(), never inside the death's own fan-out.
+    if (outcome === 'defeat' && this._stopReason === 'player_death' && challenge.ruleset === SWARM_RULESET
+      && this._deathMark) {
+      this._pendingResults = {
+        result,
+        seed: run.seed,
+        dueSimTime: this._deathMark.simTime + RESULTS_DEATH_DELAY_S,
+        dueTick: this._deathMark.tick + RESULTS_DEATH_DELAY_TICKS,
+      };
+      return;
+    }
+    this._announceResults(result);
+  },
+
+  _announceResults(result) {
     this._emit('run:resultsReady', result);
     // C01-03 — the shell's one-shot results latch spent itself on the banked win's plate, so
     // a post-continue ending asks for its own surface (the same seam the milestone plate uses).
     if (this._deepContinued) {
       this._emit('ui:pushScreen', { id: 'crucibleResults', source: 'swarm:deep_continue' });
     }
+  },
+
+  /** Opens a held Run Over plate once the world clock reaches its due time. */
+  update() {
+    const pending = this._pendingResults;
+    if (!pending) return;
+    const run = this.state && this.state.run;
+    // The run was left (menu, a new run) before the plate was due: there is nothing to open.
+    if (!run || run.kind !== 'survival' || run.seed !== pending.seed || (run.phase !== 'ended' && run.phase !== 'victory')) {
+      this._pendingResults = null;
+      return;
+    }
+    if (this._simNow() < pending.dueSimTime && this._tickNow() < pending.dueTick) return;
+    this._pendingResults = null;
+    this._announceResults(pending.result);
   },
 
   _emit(event, payload) {

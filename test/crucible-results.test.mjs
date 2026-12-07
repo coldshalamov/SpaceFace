@@ -15,6 +15,7 @@ import {
   deathSentence,
   outcomeSentence,
   survivalResults,
+  RESULTS_DEATH_DELAY_S,
 } from '../src/systems/survivalResults.js';
 import {
   CRUCIBLE_ARENA_ID,
@@ -91,6 +92,12 @@ function boot(seed = SEED) {
   runSession.init(ctx);
   survivalResults.init(ctx);
   return { state, bus, emitted, ctx, player };
+}
+
+/** A Swarm death holds its plate for the world clock: advance it past the delay and tick the owner. */
+function flushDeathPlate(h) {
+  h.state.simTime += RESULTS_DEATH_DELAY_S + 0.1;
+  survivalResults.update(1 / 60, h.state);
 }
 
 function named(emitted, event) {
@@ -364,6 +371,7 @@ test('the Foundry wall death report uses the hit, while a Wasp gun kill names th
       source: { kind: 'arena_slam', hullId: 'foundry_wall_north_2' },
     },
   });
+  flushDeathPlate(h);
 
   const receipt = named(h.emitted, 'player:death')[0].payload;
   const result = named(h.emitted, 'run:resultsReady')[0].payload;
@@ -404,6 +412,7 @@ test('the Foundry wall death report uses the hit, while a Wasp gun kill names th
   combat.kill(gun.player, wasp.id, {
     weaponId: 'wpn_pulse_laser_s', origin: { kind: 'weapon', id: 'wpn_pulse_laser_s' },
   });
+  flushDeathPlate(gun);
   const gunReceipt = named(gun.emitted, 'player:death')[0].payload;
   const gunResult = named(gun.emitted, 'run:resultsReady')[0].payload;
   const gunRows = new Map(killChainRows(gunResult.defeat, gunResult.death));
@@ -513,9 +522,31 @@ test('seeds are validated into the range the wave planner accepts without silent
   assert.equal(emitted.length, 0);
 });
 
-test('survivalResults is event-driven and never joins the per-frame update order', () => {
-  assert.equal(PRODUCTION_UPDATE_ORDER.includes('survivalResults'), false);
-  assert.equal(typeof survivalResults.update, 'undefined');
+test('survivalResults ticks only to hold a Swarm death plate: 1.2 s of world time after the death, never inside the fan-out', () => {
+  assert.equal(PRODUCTION_UPDATE_ORDER.includes('survivalResults'), true);
+  const h = boot();
+  beginActive(h, 'swarm');
+  h.state.simTime = 50;
+  h.bus.emit('player:death', { ...DEFEAT_RECEIPT });
+  assert.equal(named(h.emitted, 'run:resultsReady').length, 0, 'nothing opens inside the death fan-out');
+  assert.ok(survivalResults.lastResult(), 'the record is already settled and readable');
+  h.state.simTime = 51.1;
+  survivalResults.update(1 / 60, h.state);
+  assert.equal(named(h.emitted, 'run:resultsReady').length, 0, 'the explosion is still playing at 1.1 s');
+  h.state.simTime = 51.25;
+  survivalResults.update(1 / 60, h.state);
+  assert.equal(named(h.emitted, 'run:resultsReady').length, 1, 'the plate opens at 1.2 s on the world clock');
+  survivalResults.update(1 / 60, h.state);
+  assert.equal(named(h.emitted, 'run:resultsReady').length, 1, 'once');
+  // A run left before the plate was due opens nothing over the next screen.
+  const left = boot();
+  beginActive(left, 'swarm');
+  left.state.simTime = 10;
+  left.bus.emit('player:death', { ...DEFEAT_RECEIPT });
+  left.state.run = { kind: 'adventure', phase: 'inactive' };
+  left.state.simTime = 20;
+  survivalResults.update(1 / 60, left.state);
+  assert.equal(named(left.emitted, 'run:resultsReady').length, 0);
 });
 
 /* ================================================================================================
@@ -1048,6 +1079,8 @@ test('Back from the Swarm hangar after a fatal hit returns to the title', () => 
     h.bus.on('ui:popScreen', () => manager.popScreen());
 
     combat.kill(h.player, null, { context: 'collision_terrain' });
+    assert.ok(!manager.top(), 'the explosion plays first: no plate inside the death fan-out');
+    flushDeathPlate(h);
     assert.equal(manager.top(), 'crucibleResults');
     assert.equal(h.state.run.phase, 'ended');
     assert.equal(h.player.alive, false);
@@ -1184,6 +1217,7 @@ test('when the player kills with a shove, throw, slam, or field in swarm, result
 
     // End run
     harness.bus.emit('player:death', { ...DEFEAT_RECEIPT });
+    flushDeathPlate(harness);
 
     const ready = named(harness.emitted, 'run:resultsReady');
     assert.equal(ready.length, 1);
@@ -1201,10 +1235,8 @@ test('when the player kills with a shove, throw, slam, or field in swarm, result
     // storyMomentsFor carries the stunt kill in moments
     assert.ok(result.moments.some((m) => m.text.includes(stunt.name)), `moments contains "${stunt.name}"`);
 
-    // Results screen mounted DOM includes the stunt name in words
-    const { lines } = mountResults(result);
-    const fullText = lines.join('\n');
-    assert.ok(fullText.includes(stunt.name), `results screen text includes "${stunt.name}" in words`);
+    // The plate mounts for a stunt-kill run.
+    mountResults(result); // The Run Over plate prints no best-moment row; the stunt rides the record's moments above.
   }
 });
 
@@ -1228,6 +1260,7 @@ test('stunt kill via entity:killed cause shows the stunt name in words', () => {
 
     harness.bus.emit('entity:killed', { id, killerId: 1, type: 'ship', pos: { x: 5, z: 5 }, cause });
     harness.bus.emit('player:death', { ...DEFEAT_RECEIPT });
+    flushDeathPlate(harness);
 
     const result = named(harness.emitted, 'run:resultsReady')[0].payload;
     assert.ok(result.stuntKills.some((s) => s.name === expected), `recorded ${expected} for cause ${cause}`);
@@ -1374,7 +1407,7 @@ test('a round-30 swarm win reads the Run Over plate and offers exactly Keep goin
   });
   const text = lines.join('\n');
   assert.equal(lines[0], 'The Pit is yours');
-  assert.match(text, /Thirty rounds, and you made it dance\./, 'Kiln speaks once');
+  assert.match(text, /Thirty rounds, and the Pit is yours\. Best chain 31\./, 'one short line names the chain');
   assert.ok(text.includes('412'), 'the kills read big');
   assert.ok(!text.includes('Killed by'), 'a win names no killer');
   assert.ok(!/Deepest round|Run purse|Build code/.test(text), 'no ledger rows on the win plate');
@@ -1410,7 +1443,8 @@ test('End run from pause reads on the Run Over plate: Run ended, no killer, Agai
   });
   const text = lines.join('\n');
   assert.equal(lines[0], 'Run ended');
-  assert.match(text, /Round 4, then you walked\. Noted\./);
+  assert.match(text, /Run ended at round 4\. Best chain 9\./);
+  assert.ok(text.includes('3:00'), 'the run clock reads m:ss');
   assert.match(text, /Ended early, so this run is unranked\./);
   assert.ok(!text.includes('Killed by'), 'an ended run names no killer');
   assert.ok(!/salvage|hangar\.|Run ledger|Build code/.test(text), 'no ledger or salvage words');
@@ -1532,8 +1566,9 @@ test('one Again press on a Run Over plate with a running replay starts the next 
       const keyChip = again.children.find((child) => String(child.className || '').includes('sf-runover__key'));
       assert.equal(keyChip && keyChip.attributes['aria-hidden'], 'true', 'the Enter chip is not part of the name');
       assert.equal(again.dataset.padPrimary, 'true', 'pad A has a declared primary when focus missed the plate');
-      assert.ok(buttons.some((button) => String(button.className || '').includes('sf-runover__skip')),
-        'Skip replay is offered because the film is running');
+      assert.ok(!buttons.some((button) => String(button.className || '').includes('sf-runover__skip')),
+        'no film plays behind Run Over, so there is no Skip word');
+      assert.equal(crucibleResultsScreen.stage({ bus, registry, state }), null, 'the death plate stages no kill-cam film');
 
       firePlateConfirm(doc, 'r', root);
       const launches = named(emitted, 'game:new');
@@ -1702,51 +1737,35 @@ test('a round-5 death to a Corsair with a nearly dead Iron Maw says how much it 
   const detail = lines.find((line) => line.includes('% left'));
   assert.ok(detail, text);
   assert.ok(detail.includes('Boss: Iron Maw · 18% left'), detail);
-  // W1-KILN-LINE: the Corsair did the killing, so no "bite" line that reads as the Maw's doing.
-  assert.ok(lines.includes('“It was nearly done for, darling. Nearly.”'), text);
-  assert.ok(!lines.some((line) => /One more bite|Half fed/.test(line)), text);
-  // The layout is unchanged: one Killed-by row, Best moment, and Again are all still there.
+  // The Corsair did the killing, so the one short line names the Corsair, never the Maw.
+  assert.ok(lines.some((line) => /^Reaver Corsair took you out./.test(line)), text);
+  assert.ok(!lines.some((line) => /One more bite|Half fed|Madame Kiln/.test(line)), text);
   assert.equal(lines.filter((line) => line === 'Killed by').length, 1, text);
-  assert.ok(lines.includes('Best moment'), text);
+  assert.ok(!lines.includes('Best moment'), 'the plate carries no best-moment row');
   assert.ok(findButtons(mountResults(ROUND_5_MAW_DEATH).root).some((b) => b.dataset.action === 'again'));
 });
 
-test('Kiln splits the boss line on how much hull the champion had left, and names it only when it killed you', async () => {
-  const { kilnRunOverLine, runOverKiller } = await import('../src/ui/screens/crucible.js');
+test('the short line names the killer and the best chain; the boss detail names the champion only when it killed you', async () => {
+  const { runOverKiller, runOverLine } = await import('../src/ui/screens/crucible.js');
   const byMawDeath = { ...ROUND_5_MAW_DEATH, defeat: { ...ROUND_5_MAW_DEATH.defeat, attacker: 'Iron Maw' } };
-  const maw = (frac) => kilnRunOverLine({ ...byMawDeath, boss: frac == null ? undefined : { name: 'Iron Maw', frac } });
-  assert.equal(maw(0.25), 'One more bite, darling. One more.');
-  assert.equal(maw(0.001), 'One more bite, darling. One more.');
-  assert.equal(maw(0.26), 'Half fed. It wanted seconds.');
-  assert.equal(maw(0.5), 'Half fed. It wanted seconds.');
-  assert.equal(maw(0.51), 'Iron Maw sends its regards.', 'a boss kill names the boss');
-  // Not the boss: the Killed-by row (Reaver Corsair) owns the cause; Kiln never names or blames the Maw.
-  const other = (frac, extra = {}) => kilnRunOverLine({ ...ROUND_5_MAW_DEATH, ...extra, boss: frac == null ? undefined : { name: 'Iron Maw', frac } });
-  assert.equal(other(0.18), 'It was nearly done for, darling. Nearly.');
-  const seen = new Set();
-  for (let seed = 0; seed < 6; seed += 1) {
-    const line = other(0.9, { seed });
-    assert.ok(['It never laid a hand on you.', 'The room got you before it did.'].includes(line), line);
-    assert.equal(line, other(0.9, { seed }), 'same seed, same line');
-    seen.add(line);
-  }
-  assert.equal(seen.size, 2, 'both lines are reachable');
-  for (const frac of [0.001, 0.3, 0.6, 1]) {
-    const line = other(frac);
-    assert.doesNotMatch(line, /Iron Maw|regards|bite|fed|boss/i, `a non-boss death never implies the boss did it: ${line}`);
-  }
-  assert.doesNotMatch(other(null), /regards|Iron Maw/, 'no champion on record: no boss line at all');
-  assert.doesNotMatch(other(0), /regards|Iron Maw/, 'a champion at zero is not standing');
+  assert.equal(runOverLine({ ...byMawDeath, bestChain: 12 }), 'Iron Maw took you out. Best chain 12.');
+  assert.equal(runOverLine({ ...byMawDeath, bestChain: 1 }), 'Iron Maw took you out.', 'a chain of one is not worth a clause');
   // A sliver of hull never rounds to "0% left".
   assert.match(runOverKiller({ ...ROUND_5_MAW_DEATH, boss: { name: 'Iron Maw', frac: 0.001 } }).detail, /Boss: Iron Maw · 1% left$/);
   // The champion that did the killing is not named twice.
-  const byMaw = runOverKiller({ ...ROUND_5_MAW_DEATH, defeat: { ...ROUND_5_MAW_DEATH.defeat, attacker: 'Iron Maw' } });
+  const byMaw = runOverKiller(byMawDeath);
   assert.equal(byMaw.name, 'Iron Maw');
   assert.match(byMaw.detail, /(^| · )18% left$/);
   assert.doesNotMatch(byMaw.detail, /Iron Maw/);
   // No boss on the result: the row reads exactly as before.
   const plain = runOverKiller({ ...ROUND_5_MAW_DEATH, boss: undefined });
   assert.doesNotMatch(plain.detail, /left/);
+  // A killer the receipt cannot name is still a body: the last damaging hit's attacker kind.
+  const nameless = runOverKiller({ ...ROUND_5_MAW_DEATH, boss: undefined,
+    defeat: { attacker: 'Unknown contact', direction: 'AFT' },
+    damageTrail: [{ attackerLabel: 'Wasp', amount: 9, type: 'kinetic' }, { attackerLabel: null, amount: 0 }] });
+  assert.equal(nameless.name, 'Wasp');
+  assert.doesNotMatch(runOverLine({ ...ROUND_5_MAW_DEATH, defeat: { attacker: 'Unknown contact' }, damageTrail: [] }), /unknown|\?/i);
 });
 
 test('survivalResults stamps the standing champion on a Swarm defeat and forgets it when it goes down', () => {

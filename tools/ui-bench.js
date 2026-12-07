@@ -1188,7 +1188,7 @@ const BENCH_PICKS = Object.freeze([
 /** A filled flight record so --shot=crucibleResults is the plate a player sees, not the empty. */
 const BENCH_CRUCIBLE_RESULT = Object.freeze({
   outcome: 'defeat', seed: 4242, arenaId: 'helios_core', ruleset: 'swarm',
-  wave: 6, deepestWave: 6, wavesCleared: 5, kills: 31, score: 1240, credits: 88, xp: 640, level: 4,
+  wave: 6, deepestWave: 6, wavesCleared: 5, kills: 31, durationS: 252, score: 1240, credits: 88, xp: 640, level: 4,
   bestChain: 24, bestChainPoints: 960, lastRoundCleared: 5, remainingEnemies: 6,
   roundThreatResolved: 18, roundThreatBudget: 24,
   picks: BENCH_PICKS,
