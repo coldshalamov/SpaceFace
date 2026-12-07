@@ -15,7 +15,7 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { createProductionCapitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { IRON_MAW } from '../src/data/encounters/capital-boss/iron-maw.js';
-import { validateCapitalBossEncounter } from '../src/data/encounters/capital-boss/validate.js';
+import { validateRows } from '../scripts/content/check.mjs';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
 
 const DT = 1 / 60;
@@ -138,13 +138,15 @@ test('score: with no stall reading (Adventure) a full-hull Maw never advances', 
   assert.equal(s.events.some((e) => e.type === 'wingRequested'), false);
 });
 
-test('validator: a non-integer stall threshold is refused', () => {
-  assert.equal(validateCapitalBossEncounter(IRON_MAW).ok, true);
+test('validator: a non-integer stall threshold is refused', async () => {
+  const shipped = await validateRows('boss', [IRON_MAW]);
+  assert.deepEqual(shipped.filter((e) => e.severity !== 'warning'), []);
   const acts = IRON_MAW.score.acts.map((a, i) => (i === 1 ? { ...a, enter: { ...a.enter, stalledTicksAtLeast: 0.5 } } : a));
   const bad = { ...IRON_MAW, score: { ...IRON_MAW.score, acts } };
-  const result = validateCapitalBossEncounter(bad);
-  assert.equal(result.ok, false);
-  assert.ok(result.errors.some((e) => /stall threshold/.test(e)));
+  const result = await validateRows('boss', [bad]);
+  assert.ok(result.some((e) => e.severity !== 'warning'), 'a fractional stall threshold fails the score');
+  assert.ok(result.some((e) => /stall threshold/.test(e.message)),
+    `refused with the stall-threshold rule, got: ${result.map((e) => e.message).join('; ')}`);
 });
 
 function stepSys(h, n) {

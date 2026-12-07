@@ -1,7 +1,6 @@
 // REV-5 follow-up (SWARM-07 B3/B4 review) — the authored capital-score contract was written
-// (src/data/encounters/capital-boss/validate.js) but never wired: no module-init assert and no
-// test iterated the catalog, so a row violating the telegraph floor shipped silently. This suite
-// is the guard that was missing: every shipped score runs through the SAME vocabulary the live
+// (now the boss rules of scripts/content/check.mjs, FH1-BOSS-SCHEMA) and this suite is the
+// guard that keeps it wired: every shipped score runs through the SAME vocabulary the live
 // catalogs own (statuses, wing grammars, twist clauses, enemy roster) AND through the production
 // encounter system — `capitalBoss:start` on the factory the registry builds, stepped until the
 // score's first telegraph — so a row that cannot validate or cannot execute fails here loudly.
@@ -28,7 +27,7 @@ import {
   CAPITAL_BOSS_ENCOUNTERS,
   requireCapitalBossEncounter,
 } from '../src/data/encounters/capital-boss.js';
-import { assertCapitalBossEncounter } from '../src/data/encounters/capital-boss/validate.js';
+import { validateRows } from '../scripts/content/check.mjs';
 import { STATUS_DEFS, WING_COMPOSITION_GRAMMAR, TWIST_CLAUSES } from '../src/data/combatDefs.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { LAST_ARGUMENT as LAST_ARGUMENT } from '../src/data/lastArgument.js';
@@ -53,17 +52,17 @@ const VOCABULARY = Object.freeze({
   enemyIds: new Set(ENEMY_TYPES.map((e) => e.id)),
 });
 
-test('every shipped capital score satisfies the authored telegraph contract', () => {
+test('every shipped capital score satisfies the authored telegraph contract', async () => {
   const rows = Object.values(CAPITAL_BOSS_ENCOUNTERS);
   assert.equal(rows.length, 18,
     'the established capitals, Last Argument, both Iron Kraken variants, and the Pit crane/Anvil remain catalogued');
   const failures = [];
   for (const encounter of rows) {
-    try {
-      assertCapitalBossEncounter(encounter, VOCABULARY);
-    } catch (error) {
-      failures.push(`${encounter.id}: ${error.message}`);
-    }
+    const errors = await validateRows('boss', [encounter], VOCABULARY);
+    // The fight finish rule rides as a warning until the rows carry last-act stall
+    // thresholds; every other rule fails the contract here.
+    const hard = errors.filter((e) => e.severity !== 'warning');
+    if (hard.length) failures.push(`${encounter.id}: ${hard.map((e) => e.message).join('; ')}`);
   }
   assert.deepEqual(failures, [], 'a score that breaks the floor fails loudly');
 });
@@ -193,13 +192,18 @@ test('Last Argument admits through the real director and native runtime before s
   } finally { host.dispose(); }
 });
 
-test('Last Argument vocabulary accepts its real banks while rejecting invented banks and oversized wings', () => {
+test('Last Argument vocabulary accepts its real banks while rejecting invented banks and oversized wings', async () => {
   const original = requireCapitalBossEncounter(LAST_ARGUMENT.scoreId);
-  assert.doesNotThrow(() => assertCapitalBossEncounter(original, VOCABULARY));
+  const originalErrors = await validateRows('boss', [original], VOCABULARY);
+  assert.deepEqual(originalErrors.filter((e) => e.severity !== 'warning'), []);
   const badBank = structuredClone(original);
   badBank.score.beats[0].requires.push('last_argument_invented_bank');
-  assert.throws(() => assertCapitalBossEncounter(badBank, VOCABULARY), /requirements/);
+  const badBankErrors = await validateRows('boss', [badBank], VOCABULARY);
+  assert.ok(badBankErrors.some((e) => /requirements/.test(e.message)),
+    `an invented requirement bank is refused, got: ${badBankErrors.map((e) => e.message).join('; ')}`);
   const oversized = structuredClone(original);
   oversized.score.maxWingMembers = 3;
-  assert.throws(() => assertCapitalBossEncounter(oversized, VOCABULARY), /two-wing-member ceiling/);
+  const oversizedErrors = await validateRows('boss', [oversized], VOCABULARY);
+  assert.ok(oversizedErrors.some((e) => /two-wing-member ceiling/.test(e.message)),
+    `a three-member wing ceiling is refused, got: ${oversizedErrors.map((e) => e.message).join('; ')}`);
 });

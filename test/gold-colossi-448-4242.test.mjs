@@ -10,7 +10,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { createProductionCapitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
 import { requireCapitalBossEncounter } from '../src/data/encounters/capital-boss.js';
-import { validateCapitalBossEncounter } from '../src/data/encounters/capital-boss/validate.js';
+import { validateRows } from '../scripts/content/check.mjs';
 import { createDamageRouter } from '../src/combat/damage.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { createCombatCatalog, ensureCombatant } from '../src/combat/runtime.js';
@@ -115,11 +115,12 @@ const bossSubsystemHp = (h, id) => {
   return row ? row.health : NaN;
 };
 
-test('validator law: all authored capital bosses carry two to four lawful plates', () => {
+test('validator law: all authored capital bosses carry two to four lawful plates', async () => {
   for (const id of [...BOSS_IDS, 'capital_boss_last_argument']) {
     const spec = requireCapitalBossEncounter(id);
-    const result = validateCapitalBossEncounter(spec, {});
-    assert.equal(result.ok, true, `${id}: ${result.errors.join('; ')}`);
+    const result = await validateRows('boss', [spec], {});
+    assert.equal(result.filter((e) => e.severity !== 'warning').length, 0,
+      `${id}: ${result.map((e) => e.message).join('; ')}`);
     assert.equal(spec.plates.length, 2, `${id} authors two plates`);
     assert.ok(spec.plates.some((p) => p.shedOnAct != null), `${id} has an act-shed plate`);
     assert.ok(spec.plates.every((p) => /^[a-z][a-z ]+$/.test(p.label)), `${id} labels are plain words`);
@@ -128,8 +129,9 @@ test('validator law: all authored capital bosses carry two to four lawful plates
   // same cover/shed/tear contract.
   for (const id of COLOSSI_IDS) {
     const spec = requireCapitalBossEncounter(id);
-    const result = validateCapitalBossEncounter(spec, {});
-    assert.equal(result.ok, true, `${id}: ${result.errors.join('; ')}`);
+    const result = await validateRows('boss', [spec], {});
+    assert.equal(result.filter((e) => e.severity !== 'warning').length, 0,
+      `${id}: ${result.map((e) => e.message).join('; ')}`);
     assert.ok(spec.plates.length >= 2 && spec.plates.length <= 4,
       `${id} authors two to four plates, got ${spec.plates.length}`);
     assert.ok(spec.plates.some((p) => p.shedOnAct != null), `${id} has an act-shed plate`);

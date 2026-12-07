@@ -24,7 +24,7 @@ import { STATUS_DEFS, MOMENTUM_SINK_STATUS_ID } from '../src/data/combatDefs.js'
 import { IRON_KRAKEN_PROFILES } from '../src/data/ironKraken.js';
 import { IRON_KRAKEN_HEAVY, IRON_KRAKEN_COLOSSUS } from '../src/data/encounters/capital-boss/iron-kraken.js';
 import { THROW_WINDOW } from '../src/data/encounters/capital-boss/shared.js';
-import { validateCapitalBossEncounter } from '../src/data/encounters/capital-boss/validate.js';
+import { validateRows } from '../scripts/content/check.mjs';
 import { createCapitalBossFight, stepCapitalBossFight } from '../src/combat/capitalBossScore.js';
 import { wrapAngle, bodyIntersectsBossShapes } from '../src/combat/capitalBossGeometry.js';
 
@@ -79,9 +79,11 @@ test('the swarm wave opener names the scheduled Kraken before its staged seat la
   } finally { survivalAnnounce.destroy(); }
 });
 
-test('the edited score still satisfies the authored contract against the real status vocabulary', () => {
+test('the edited score still satisfies the authored contract against the real status vocabulary', async () => {
   for (const encounter of [IRON_KRAKEN_HEAVY, IRON_KRAKEN_COLOSSUS]) {
-    assert.deepEqual(validateCapitalBossEncounter(encounter, VOCABULARY).errors, []);
+    const errors = await validateRows('boss', [encounter], VOCABULARY);
+    assert.deepEqual(errors.filter((e) => e.severity !== 'warning'), [],
+      `${encounter.id}: ${errors.map((e) => e.message).join('; ')}`);
   }
   assert.ok(VOCABULARY.statusIds.has('status_momentum_sink'), 'the sink is shipped content, not a dead id');
 });

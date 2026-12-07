@@ -16,7 +16,7 @@ import { capitalOrderKey, guardCapitalBossActionPort } from '../src/ai/capitalBo
 import { SWARM_ROSTER, SWARM_RULESET, SWARM_DEBUT_TICKS, resetSwarmPressureState } from '../src/data/swarmMode.js';
 import { IRON_KRAKEN_PROFILES, ironKrakenProfileFor } from '../src/data/ironKraken.js';
 import { IRON_KRAKEN_HEAVY, IRON_KRAKEN_COLOSSUS } from '../src/data/encounters/capital-boss/iron-kraken.js';
-import { validateCapitalBossEncounter } from '../src/data/encounters/capital-boss/validate.js';
+import { validateRows } from '../scripts/content/check.mjs';
 import { createCapitalBossFight, restoreCapitalBossFight, stepCapitalBossFight } from '../src/combat/capitalBossScore.js';
 import { bodyIntersectsBossShapes, resolveBossShapes } from '../src/combat/capitalBossGeometry.js';
 import { createDamageRouter } from '../src/combat/damage.js';
@@ -27,7 +27,7 @@ const clone = value => JSON.parse(JSON.stringify(value));
 const planFor = (wave, extra = {}) => planWave({ seed: 4242, arenaId: 'helios_core', wave,
   ruleset: SWARM_RULESET, ...extra });
 
-test('both variants have one honest head body, no inherited guns, and bounded authored scores', () => {
+test('both variants have one honest head body, no inherited guns, and bounded authored scores', async () => {
   for (const p of Object.values(IRON_KRAKEN_PROFILES)) {
     const spec = makeEnemySpawnSpec(p.enemyId, 1, { x: 0, z: 0 });
     assert.equal(ironKrakenProfileFor(spec), p);
@@ -54,7 +54,7 @@ test('both variants have one honest head body, no inherited guns, and bounded au
     assert.notEqual(runtime.capabilities.weapon, false, 'the arm hardware remains a real disableable weapon subsystem');
   }
   for (const encounter of [IRON_KRAKEN_HEAVY, IRON_KRAKEN_COLOSSUS]) {
-    assert.deepEqual(validateCapitalBossEncounter(encounter).errors, []);
+    assert.deepEqual((await validateRows('boss', [encounter])).filter((e) => e.severity !== 'warning'), []);
     assert.equal(encounter.score.wings.length, 0);
     assert.equal(encounter.actors.length, 1, 'no hidden ballast population is spawned');
     assert.equal(encounter.plates.length, 2);

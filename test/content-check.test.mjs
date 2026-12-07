@@ -2,6 +2,9 @@
 // weapons/enemies/sectors tables, fails every seeded bad fixture with the rule's own message,
 // and exits the way the gate step reads it. Fixtures: one per rule kind per table under
 // test/fixtures/content-bad/ (missing required, wrong type, out of range, unknown id reference).
+// FH1-BOSS-SCHEMA added the fourth kind, boss: the capital-boss encounter table, its schema,
+// and the cross-field rules; its bad fixtures are cloned shipped rows, broken one field at a
+// time, one per new rule.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
@@ -10,6 +13,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { validateRows } from '../scripts/content/check.mjs';
+import { CAPITAL_BOSS_ENCOUNTERS } from '../src/data/encounters/capital-boss.js';
+import { STATUS_DEFS, WING_COMPOSITION_GRAMMAR, TWIST_CLAUSES } from '../src/data/combatDefs.js';
+import { ENEMY_TYPES } from '../src/data/enemies.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..');
@@ -85,6 +91,79 @@ test('a weapon attackTrait that is not a module id fails', async () => {
     errors.some((e) => e.keyword === 'enum' && e.path === '/attackTraits/0'),
     `an unknown attackTrait must fail, got: ${errors.map(formatError).join('; ')}`,
   );
+});
+
+// --- FH1-BOSS-SCHEMA: the boss kind and its new rules -------------------------
+
+// The vocabulary the shipped rows are checked against — the same catalogs the production
+// consumers resolve against.
+const BOSS_VOCABULARY = Object.freeze({
+  statusIds: new Set(STATUS_DEFS.map((d) => d.id)),
+  grammarIds: new Set(WING_COMPOSITION_GRAMMAR.map((g) => g.id)),
+  twistIds: new Set(Object.keys(TWIST_CLAUSES)),
+  enemyIds: new Set(ENEMY_TYPES.map((e) => e.id)),
+});
+const hardErrors = (errors) => errors.filter((e) => e.severity !== 'warning');
+// A shipped row, cloned and broken one field at a time — the boss table's bad fixtures.
+const bossFixture = (mutate) => {
+  const row = structuredClone(CAPITAL_BOSS_ENCOUNTERS.capital_boss_tollman);
+  mutate(row);
+  return row;
+};
+
+test('the real boss table passes the schema and rules; the only warnings are the missing finish rules', async () => {
+  const rows = Object.values(CAPITAL_BOSS_ENCOUNTERS);
+  const errors = await validateRows('boss', rows, BOSS_VOCABULARY);
+  assert.deepEqual(hardErrors(errors), [],
+    `the shipped bosses must pass, got: ${errors.map((e) => `${e.rowId} ${e.path}: ${e.message}`).join('; ')}`);
+  // The fight finish rule (last-act stall threshold) rides as a warning naming the bosses
+  // that lack it — every boss except the Iron Maw, which carries the threshold.
+  const warned = errors.filter((e) => e.severity === 'warning').map((e) => e.rowId);
+  assert.deepEqual(warned, rows.map((r) => r.id).filter((id) => id !== 'capital_boss_hulk'),
+    'every boss except the Iron Maw warns the fight finish rule, by name');
+});
+
+test('a boss beat with no cue id fails with the cue rule', async () => {
+  const bad = bossFixture((row) => { delete row.score.beats[0].cue; });
+  const errors = hardErrors(await validateRows('boss', [bad], BOSS_VOCABULARY));
+  assert.ok(
+    errors.some((e) => /beat names a cue id/.test(e.message) && e.path === `/score/beats/${bad.score.beats[0].id}`),
+    `expected the cue rule on the beat, got: ${errors.map((e) => `${e.path}: ${e.message}`).join('; ')}`,
+  );
+});
+
+test('a boss telegraph below the 0.6 s floor fails with the telegraph-floor rule', async () => {
+  const bad = bossFixture((row) => { row.score.beats[0].tellTicks = row.score.beats[0].trackTicks + 20; });
+  const errors = hardErrors(await validateRows('boss', [bad], BOSS_VOCABULARY));
+  assert.ok(
+    errors.some((e) => /telegraph of at least 36 ticks/.test(e.message)),
+    `expected the 36-tick telegraph floor, got: ${errors.map((e) => e.message).join('; ')}`,
+  );
+});
+
+test('a boss act with no exit fails with the act-exit rule', async () => {
+  const bad = bossFixture((row) => {
+    const act = row.score.acts[1];
+    act.enter.hullAtMost = row.score.acts[0].enter.hullAtMost; // not below the prior act
+    delete act.enter.stalledTicksAtLeast; // and no stall way out either
+  });
+  const errors = hardErrors(await validateRows('boss', [bad], BOSS_VOCABULARY));
+  assert.ok(
+    errors.some((e) => /act exit/.test(e.message) && e.path === `/score/acts/${bad.score.acts[1].id}`),
+    `expected the act-exit rule on the act, got: ${errors.map((e) => `${e.path}: ${e.message}`).join('; ')}`,
+  );
+});
+
+test('a boss whose last act has no stall threshold warns the fight finish rule, and a fixed row stops warning', async () => {
+  const shipped = await validateRows('boss', [CAPITAL_BOSS_ENCOUNTERS.capital_boss_tollman], BOSS_VOCABULARY);
+  const finish = shipped.filter((e) => /fight finish rule/.test(e.message));
+  assert.equal(finish.length, 1, 'the shipped row carries exactly the finish-rule warning');
+  assert.equal(finish[0].severity, 'warning', 'the finish rule is a warning, never a hard error');
+  assert.equal(finish[0].rowId, 'capital_boss_tollman');
+  const fixed = bossFixture((row) => { row.score.acts[2].enter.stalledTicksAtLeast = 30 * 60; });
+  const errors = await validateRows('boss', [fixed], BOSS_VOCABULARY);
+  assert.equal(errors.filter((e) => /fight finish rule/.test(e.message)).length, 0,
+    'a last-act stall threshold finishes the fight');
 });
 
 test('CLI over the real tables exits 0', () => {

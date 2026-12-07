@@ -17,7 +17,7 @@ import { createProductionCapitalBossEncounters } from '../src/systems/capitalBos
 import { capitalBossInRange } from '../src/systems/capitalBossEncounters.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { IRON_MAW } from '../src/data/encounters/capital-boss/iron-maw.js';
-import { validateCapitalBossEncounter } from '../src/data/encounters/capital-boss/validate.js';
+import { validateRows } from '../scripts/content/check.mjs';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
 
 const DT = 1 / 60;
@@ -179,11 +179,13 @@ test('the real systems keep a Swarm Maw fight running with the pilot 1,500 WU aw
   assert.ok(h.fight.clock > before, 'the score clock kept running at 1,500 WU');
 });
 
-test('the validator rejects a mouth whose near edge is inside the hull', () => {
-  assert.equal(validateCapitalBossEncounter(IRON_MAW).ok, true, 'the shipped 58/30 mouth (near edge 28 on a 28 hull) is lawful');
+test('the validator rejects a mouth whose near edge is inside the hull', async () => {
+  const shipped = await validateRows('boss', [IRON_MAW]);
+  assert.deepEqual(shipped.filter((e) => e.severity !== 'warning'), [],
+    'the shipped 58/30 mouth (near edge 28 on a 28 hull) is lawful');
   const bad = { ...IRON_MAW, swarmMouth: { ...IRON_MAW.swarmMouth, centerAhead: 70 - 30, radius: 40 } };
-  const result = validateCapitalBossEncounter(bad);
-  assert.equal(result.ok, false);
-  assert.ok(result.errors.some((e) => /near edge is inside the hull/.test(e)),
+  const result = await validateRows('boss', [bad]);
+  assert.ok(result.some((e) => e.severity !== 'warning'), 'an overlapping mouth fails the score');
+  assert.ok(result.some((e) => /near edge is inside the hull/.test(e.message)),
     'W-2 2026-12-06: a mouth that overlaps the hull is refused');
 });

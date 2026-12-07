@@ -25,7 +25,7 @@ import {
   CAPITAL_BOSS_NEST_CARRIER_ENCOUNTER_ID,
   CAPITAL_BOSS_YARDMASTER_ENCOUNTER_ID,
 } from '../src/data/encounters/capital-boss.js';
-import { validateCapitalBossEncounter } from '../src/data/encounters/capital-boss/validate.js';
+import { validateRows } from '../scripts/content/check.mjs';
 import { createDamageRouter } from '../src/combat/damage.js';
 import { createCombatCatalog, ensureCombatant } from '../src/combat/runtime.js';
 import { CAPITAL_PLATE_FULL_PULL } from '../src/combat/capitalPlates.js';
@@ -131,14 +131,15 @@ const bossSubsystemHp = (h, id) => {
   return row ? row.health : NaN;
 };
 
-test('the §5 roster is catalogued — six new colossi plus the four established names', () => {
+test('the §5 roster is catalogued — six new colossi plus the four established names', async () => {
   for (const id of [...NEW_COLOSSI, ...ESTABLISHED_COLOSSI]) {
     const spec = CAPITAL_BOSS_ENCOUNTERS[id];
     assert.ok(spec, `${id} is registered`);
     assert.ok(Array.isArray(spec.plates) && spec.plates.length >= 2 && spec.plates.length <= 4,
       `${id} carries two to four parts`);
-    const result = validateCapitalBossEncounter(spec, {});
-    assert.equal(result.ok, true, `${id}: ${result.errors.join('; ')}`);
+    const result = await validateRows('boss', [spec], {});
+    assert.deepEqual(result.filter((e) => e.severity !== 'warning'), [],
+      `${id}: ${result.map((e) => e.message).join('; ')}`);
   }
   // The spec's Spindle Mother is the shipped brood_queen row (07 §5 maps the name explicitly).
   assert.equal(requireCapitalBossEncounter('capital_boss_brood_queen').score.name, 'BROOD QUEEN');
