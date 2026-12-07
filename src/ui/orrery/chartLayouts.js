@@ -665,7 +665,6 @@ ${F} .gmh-tool:is([aria-pressed="true"], .is-active, .active) { background:${GOL
 /* ==== the rail ================================================================================ */
 ${F} .gm-locate-goal { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:8px !important; color:${MUTE} !important; }
 ${F} .gm-locate-goal::before, ${F} .gm-locate-goal::after { content:none !important; display:none !important; }
-${F} .gm-locate-name { color:${INK} !important; }
 ${F} .gm-locate-action { color:${GOLD_TEXT} !important; }
 /* the four lenses: on is the gold edge, off a dark key */
 ${F} .gm-lens-chip { border-radius:6px !important; font-weight:600 !important; }

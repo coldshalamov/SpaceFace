@@ -137,11 +137,9 @@ ${CHART} .gm-locate-goal:not([hidden]) { display:grid; align-content:start; gap:
   background:var(--dp-metal-1); text-align:left; font:500 12px/1.3 var(--dp-face-read); color:var(--dp-ink-dim); cursor:pointer; }
 ${CHART} .gm-locate-goal[hidden] { display:none !important; }
 ${CHART} .gm-locate-goal:hover { border-color:var(--dp-hand); }
-${CHART} .gm-locate-name { color:var(--dp-ink); font-size:14px; line-height:1.2; overflow-wrap:anywhere; }
 ${CHART} .gm-locate-action { color:var(--dp-hand-hot); font-weight:680; }
 ${CHART}:not([data-layout="wide"]) .gm-locate-goal:not([hidden]) { display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 8px;
   margin:0; padding:7px 8px; }
-${CHART}:not([data-layout="wide"]) .gm-locate-sector { display:none; }
 @media (pointer:coarse) {
   ${CHART} .gm-place-filter { min-height:40px; }
   ${CHART} .gm-search-input.k-input { min-height:46px !important; }
