@@ -24,7 +24,7 @@ const DT = 1 / 60;
 
 function makeState(settings = createGameState(47).settings) {
   const player = { id: 'p', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 };
-  const rock = { id: 'rock', alive: true, type: 'asteroid', pos: { x: 0, z: 100 }, vel: { x: 0, z: 0 } };
+  const rock = { id: 'rock', alive: true, type: 'asteroid', mass: 12, pos: { x: 0, z: 100 }, vel: { x: 0, z: 0 } };
   return {
     mode: 'flight',
     playerId: 'p',
@@ -450,14 +450,14 @@ for (const mode of ['snap', 'off', 'arm']) {
     assert.equal(actions.throwArm, false);
     assert.equal(actions.tetherCut, false);
 
-    rock.data.isChunk = false;
+    rock.mass = 5000;
     sample(false, 2200); step(host, state);
     sample(true, 2300); step(host, state);
     sample(false, 2380); step(host, state);
     assert.equal(actions.throwTap, undefined);
     assert.equal(actions.tetherCut, true, 'LT still cuts an unthrowable attachment');
 
-    rock.data.isChunk = true;
+    rock.mass = 12;
     state.settings.accessibility.holdToToggle = { massline: true };
     sample(true, 2500); step(host, state);
     sample(false, 2580); step(host, state, 12);

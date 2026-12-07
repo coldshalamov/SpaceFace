@@ -3332,7 +3332,7 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
     const aimed = swarmCursorCandidates(host, physicallyEligible, player, state, aimField);
     if (aimed.length) rankingCandidates = aimed;
   }
-  const ranked = rankMasslineIntent(player, rankingCandidates, {
+  let ranked = rankMasslineIntent(player, rankingCandidates, {
     maxRange: maxLength,
     aimField,
     scratch: host._rankScratch,
@@ -3347,6 +3347,14 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
     // The ranker's reach gate and the admission's acquisitionOutOfRange take the same table margin.
     reachAllowanceOf: (entity) => Math.max(0, Number(entity && entity.radius) || 0) + maxLength * INPUT_WINDOWS.rangeMarginFrac,
   });
+  // The first lesson of the game is one press of the Line key near a rock, with the mouse wherever
+  // it happens to be (issue #1352: zero latches in a minute of trying). When the aim cone holds
+  // nothing worth taking, the press falls back to the best throwable body in reach, nearest first.
+  // Named admissions (Twin Bridle's second press, the rover's drill) keep their exact request.
+  if (!admissionSource && forceId == null && !hasLiveRankedRecord(ranked)) {
+    const reachRanked = rankNearestInReach(host, player, physicallyEligible, denialById, intent, maxLength, state, hostileOf);
+    if (reachRanked) ranked = reachRanked;
+  }
   const lead = ranked.find((record) => record.score > 0) || ranked[0];
   const leadContext = lead && lead.reasons && lead.reasons.context;
   const context = {
@@ -3356,6 +3364,53 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
     forceId,
   };
   return { ranked, byId, context, intent, aim: aimPoint, maxLength, denial: null };
+}
+
+function hasLiveRankedRecord(ranked) {
+  for (let i = 0; i < ranked.length; i++) if (ranked[i].score > 0) return true;
+  return false;
+}
+
+/**
+ * Reach fallback for a press whose aim cone is empty: every physically eligible body scored with no
+ * aim ray at all (so the cone cannot refuse it), then ordered the way a newcomer expects. A body
+ * the Line can actually throw (not a station-class mass) comes first, then the nearest surface, then
+ * the lowest id. Pure geometry, no clock and no rng, so the pick replays exactly. Returns null when
+ * nothing in reach scores, leaving the cone's own refusal reasons in place.
+ */
+function rankNearestInReach(host, player, eligible, denialById, intent, maxLength, state, hostileOf) {
+  if (!eligible.length) return null;
+  const field = createAimField(player, { active: false, scale: 1, heading: intent.dir },
+    host._reachFieldScratch || (host._reachFieldScratch = {}));
+  field.rayDir = null;
+  field.heading = null;
+  field.shipForward = null;
+  const scratch = host._reachRankScratch || (host._reachRankScratch = createMasslineRankScratch());
+  const records = rankMasslineIntent(player, eligible, {
+    maxRange: maxLength,
+    aimField: field,
+    scratch,
+    isHostile: hostileOf,
+    isObstructed: (entity) => denialById.get(entity.id) === 'blocked',
+    ownershipOf: (entity) => masslineScoringOwnership(entity, player, state),
+    reachAllowanceOf: (entity) => Math.max(0, Number(entity && entity.radius) || 0) + maxLength * INPUT_WINDOWS.rangeMarginFrac,
+  });
+  if (!hasLiveRankedRecord(records)) return null;
+  const byId = host._byId;
+  const throwable = (record) => {
+    const entity = byId && byId.get(record.id);
+    const mass = Number(entity && entity.mass);
+    return entity && entity.type !== 'station' && !(mass > MASSIVE_ANCHOR_MIN_MASS) ? 0 : 1;
+  };
+  const surface = (record) => {
+    const entity = byId && byId.get(record.id);
+    return Math.max(0, finite(record.reasons.distance) - Math.max(0, finite(entity && entity.radius)));
+  };
+  records.sort((a, b) => ((b.score > 0) - (a.score > 0))
+    || (throwable(a) - throwable(b))
+    || (surface(a) - surface(b))
+    || compareEntityIds(a, b));
+  return records;
 }
 
 function acquisitionCursorMoved(host, state, capturedAim) {
