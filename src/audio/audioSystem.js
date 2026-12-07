@@ -286,6 +286,9 @@ const XFADE_COMBAT_S = 1.0;
 const STATE_HOLD_S = 1.5;       // hysteresis
 const IN_COMBAT_WINDOW = 6;     // s since last damage counts as "in combat"
 const MUSIC_RECOMPUTE_S = 0.1;  // analysis cadence; state changes still have 1.5s hysteresis
+export const SCHEDULE_AHEAD_S = 0.6;
+export const SCHEDULE_TICK_MS = 100;
+const STEM_STOP_FADE_S = 0.08;
 const LOOP_POSITION_UPDATE_S = 0.05; // AudioParam smoothing already runs over this window
 const LOOP_HEARING_RELEASE_S = 0.5;  // grace before a culled loop releases its node graph
 export const BULLET_TIME_AUDIO = Object.freeze({
@@ -9463,22 +9466,44 @@ export const audio = {
     nodes.push(filterLfo, filterLfoGain);
 
     // Sequencer state
+    const gridOrigin = ctx.currentTime + 0.2;
+    let totalSteps = 0;
     const seq = {
       active: true,
       destroyed: false,
       timerId: 0,
       step: 0,
       macroBar: 0,
-      nextNoteTime: ctx.currentTime + 0.1,
+      nextNoteTime: gridOrigin,
     };
 
     const self = this;
 
+    function advanceGridTo(minTime) {
+      if (seq.nextNoteTime >= minTime - 1e-9) return;
+      const skipped = Math.ceil((minTime - seq.nextNoteTime) / sixteenthS - 1e-9);
+      if (skipped > 0) {
+        totalSteps += skipped;
+        const nextStep = seq.step + skipped;
+        seq.macroBar += Math.floor(nextStep / 64);
+        seq.step = nextStep % 64;
+        seq.nextNoteTime = gridOrigin + totalSteps * sixteenthS;
+      }
+      while (seq.nextNoteTime < minTime - 1e-9) {
+        totalSteps += 1;
+        seq.step = (seq.step + 1) % 64;
+        if (seq.step === 0) seq.macroBar++;
+        seq.nextNoteTime = gridOrigin + totalSteps * sixteenthS;
+      }
+    }
+
     function scheduleNotes() {
       seq.timerId = 0;
       if (!seq.active || seq.destroyed) return;
-      while (seq.nextNoteTime < ctx.currentTime + 0.12) {
-        const t = seq.nextNoteTime;
+      const now = ctx.currentTime;
+      advanceGridTo(now);
+      while (seq.nextNoteTime < now + SCHEDULE_AHEAD_S) {
+        const t = Math.max(now, seq.nextNoteTime);
         const step = seq.step;
 
         const sequencer = stemSequencerName(key);
@@ -9486,14 +9511,14 @@ export const audio = {
           self[sequencer](ctx, t, step, seq, sixteenthS, beatS, sidechainPump, delay, parentGain);
         }
 
+        totalSteps += 1;
         seq.step = (seq.step + 1) % 64;
         if (seq.step === 0) seq.macroBar++;
-        seq.nextNoteTime += sixteenthS;
+        seq.nextNoteTime = gridOrigin + totalSteps * sixteenthS;
       }
-      seq.timerId = setTimeout(scheduleNotes, 40);
+      seq.timerId = setTimeout(scheduleNotes, SCHEDULE_TICK_MS);
     }
 
-    seq.nextNoteTime = ctx.currentTime + 0.2;
     scheduleNotes();
 
     const stemObj = {
@@ -9507,13 +9532,19 @@ export const audio = {
       // THE EAR: the next bar (or fraction/multiple of bars) on this stem's own grid.
       nextBoundary(bars = 1) {
         const span = Math.max(1, Math.round(16 * bars));
-        return seq.nextNoteTime + ((span - (seq.step % span)) % span) * sixteenthS;
+        const spanS = span * sixteenthS;
+        const anchor = seq.nextNoteTime - (seq.step % span) * sixteenthS;
+        const now = ctx.currentTime;
+        return Math.max(now, anchor + Math.ceil((now - anchor) / spanS - 1e-9) * spanS);
       },
       get schedulerActive() { return seq.active && !seq.destroyed; },
+      get step() { return seq.step; },
+      get macroBar() { return seq.macroBar; },
+      get nextNoteTime() { return seq.nextNoteTime; },
       resumeScheduler() {
         if (seq.destroyed || seq.active) return;
         seq.active = true;
-        seq.nextNoteTime = Math.max(seq.nextNoteTime, ctx.currentTime + 0.1);
+        advanceGridTo(ctx.currentTime + 0.1);
         scheduleNotes();
       },
       stop() {
@@ -9522,10 +9553,45 @@ export const audio = {
         seq.active = false;
         if (seq.timerId) clearTimeout(seq.timerId);
         seq.timerId = 0;
-        for (const n of nodes) { try { n.stop(); } catch (_) {} try { n.disconnect(); } catch (_) {} }
-        if (delay) { try { delay.disconnect(); } catch (_) {} }
-        if (delayFb) { try { delayFb.disconnect(); } catch (_) {} }
-        if (sidechainPump) { try { sidechainPump.disconnect(); } catch (_) {} }
+        const now = Number.isFinite(ctx.currentTime) ? ctx.currentTime : 0;
+        const stopAt = now + STEM_STOP_FADE_S;
+        let ramped = false;
+        if (parentGain && parentGain.gain) {
+          const pg = parentGain.gain;
+          try {
+            if (typeof pg.cancelScheduledValues === 'function') pg.cancelScheduledValues(now);
+            if (typeof pg.setValueAtTime === 'function' && typeof pg.linearRampToValueAtTime === 'function') {
+              pg.setValueAtTime(Number.isFinite(pg.value) ? pg.value : 1, now);
+              pg.linearRampToValueAtTime(0, stopAt);
+              ramped = true;
+            } else {
+              pg.value = 0;
+            }
+          } catch (_) {
+            try { pg.value = 0; } catch (__) {}
+          }
+        }
+        const disconnectAll = () => {
+          for (const n of nodes) { try { n.disconnect(); } catch (_) {} }
+          if (delay) { try { delay.disconnect(); } catch (_) {} }
+          if (delayFb) { try { delayFb.disconnect(); } catch (_) {} }
+          try { delayLp.disconnect(); } catch (_) {}
+          if (sidechainPump) { try { sidechainPump.disconnect(); } catch (_) {} }
+          try { lp.disconnect(); } catch (_) {}
+        };
+        if (ramped && filterLfo && typeof filterLfo.stop === 'function') {
+          filterLfo.onended = disconnectAll;
+          try {
+            for (const n of nodes) { if (n !== filterLfo) { try { n.stop(stopAt); } catch (_) {} } }
+            filterLfo.stop(stopAt);
+          } catch (_) {
+            for (const n of nodes) { try { n.stop(); } catch (_) {} }
+            disconnectAll();
+          }
+        } else {
+          for (const n of nodes) { try { n.stop(); } catch (_) {} }
+          disconnectAll();
+        }
       },
     };
     return stemObj;
