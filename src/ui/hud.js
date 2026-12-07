@@ -1386,8 +1386,8 @@ const DOCTRINE_TELL_BY_ID = Object.freeze({
   shield_breaker: 'CHARGE',
 });
 const DOCTRINE_TELL_HINT = Object.freeze({
-  FLYBY: 'Break the beam',
-  TETHER: 'Deny the latch',
+  FLYBY: 'Strafing run: slide off its line',
+  TETHER: 'It hooks you: break away',
   CHARGE: 'Close in or get behind cover',
   LAUNCH: 'Heavy mass incoming — move',
   INCOMING: 'Sidestep or send it back',
