@@ -372,11 +372,10 @@ export function buildServiceBundle(state, entity, serviceQuoteFn) {
     primaryLabel = 'Service unavailable';
   }
 
-  const hullPct = ship && ship.hullMax > 0 ? Math.round(Math.max(0, Math.min(1, (ship.hull || 0) / ship.hullMax)) * 100) : 100;
-  const fuelPct = fuel.max > 0 ? Math.round(Math.max(0, Math.min(1, (fuel.current || 0) / fuel.max)) * 100) : 100;
+  // Hull and fuel read once, in the station's own top-right vitals; this line carries only what they do not.
   const summaryLine = ready
-    ? 'Hull intact · Fuel full · Munitions stocked'
-    : `Hull ${hullPct}% · Fuel ${fuelPct}% · Munitions ${muniAboard}/${SERVICE_MUNITIONS_TARGET}`;
+    ? 'Munitions stocked'
+    : `Munitions ${muniAboard}/${SERVICE_MUNITIONS_TARGET}`;
 
   const decant = (() => {
     try { return decantQuote(s); } catch (_) { return null; }
@@ -557,22 +556,17 @@ function jobsDoorSummary(state, stationId, attention) {
 }
 
 function shipyardDoorSummary(state, stationIdentity) {
-  const ship = playerEntity(state);
-  const hullPct = ship && ship.hullMax > 0
-    ? Math.round(Math.max(0, Math.min(1, (ship.hull || 0) / ship.hullMax)) * 100)
-    : 100;
-  const hullPart = hullPct >= 100 ? 'Hull intact' : `Hull ${hullPct}%`;
   const services = Array.isArray(stationIdentity?.services) ? stationIdentity.services : [];
   const hasYard = services.includes('shipyard') || services.includes('repair') || !services.length;
-  if (!hasYard) return `${hullPart} · Fitting inspection only`;
+  if (!hasYard) return 'Fitting inspection only';
   const ownedIds = new Set((state?.player?.ownedShips || []).map((s) => s?.defId).filter(Boolean));
   const stockedHulls = SHIPS.filter((s) => s && !s.starterOnly && !s.enemyOnly && !ownedIds.has(s.id)).length;
   const gunCount = WEAPONS.filter((w) => w && !w.enemyOnly && !w.hidden).length;
   if (stockedHulls > 0 && gunCount > 0) {
-    return `${hullPart} · ${Math.min(stockedHulls, 9)} hulls & ${Math.min(gunCount, 12)} guns in stock`;
+    return `${Math.min(stockedHulls, 9)} hulls & ${Math.min(gunCount, 12)} guns in stock`;
   }
   const modCount = MODULES.length;
-  return `${hullPart} · ${modCount} parts in catalog`;
+  return `${modCount} parts in catalog`;
 }
 
 function peopleDoorSummary(state, stationId, stationIdentity, fineOffer) {

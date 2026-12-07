@@ -202,7 +202,6 @@ ${S} .orr-mkt-tape { background-image:none !important;
   -webkit-mask-image:linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
   mask-image:linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); }
 ${S} .orr-mkt-tape__it { letter-spacing:.03em !important; }
-${S} .sx-mkt-browser__rail + .orr-extent--foot { display:none !important; }
 
 /* ==== industry ================================================================================ */
 /* the "needs a refinery" notice sat 22px above the chain, across the head's last line: it stands inside the chain */
