@@ -371,7 +371,7 @@ export function stuntAccountFor(record) {
     well_golf:`sent ${source} through a gravity field into ${target}`,
     dead_mans_mass:`put the wreck ${source} back in motion against ${target}`,
     bank_job:`banked a shot around cover into ${target}`,
-    return_to_sender:`returned hostile ordnance to its attacker ${target}`,
+    return_to_sender:`threw an enemy's shot back at ${target}`,
     kickstart:record?.escaped?'rode an explosion clear of an incoming threat':`spent blast momentum against ${target}`,
     needle_thread:'escaped an incoming threat through a moving gap',
     one_two:`corrected ${source}'s path with a second intervention into ${target}`,
