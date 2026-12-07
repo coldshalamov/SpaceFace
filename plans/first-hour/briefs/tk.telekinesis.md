@@ -51,11 +51,26 @@ source and ease constants, aim window, recharge by level, max boxes. Test:
    Transient: not saved, reset on load and run start. Rubber-band drawing while a drag is in
    progress is main-thread only (render lane), from its own cursor; the sim learns the corners
    from the edges.
-3. **Time.** The sim requests `TELEKINESIS_TIME_SOURCE` at `TELEKINESIS_SCALE` with `easeMs` on
-   enter (200) and releases it with `easeMs` (120) on fire or cancel. Sim ticks stay fixed; only
-   pacing eases, in wall time, in the clock hosts. Emits `bulletTime:start` / `bulletTime:end` so
-   the existing audio low-pass and camera push fire. Render reads the eased pacing scale for the
-   grey-out.
+3. **Time: almost a freeze (owner, 12-07).** The sim requests `TELEKINESIS_TIME_SOURCE` at
+   `TELEKINESIS_SCALE` (0.03) with `easeMs` `TELEKINESIS_EASE_IN_MS` (250) on enter and releases it
+   with `TELEKINESIS_EASE_OUT_MS` (90) on fire or cancel. Always use the constants. Sim ticks stay
+   fixed (SIM_DT); only pacing eases, in wall time, in the clock hosts. Emits `bulletTime:start` /
+   `bulletTime:end` so the existing audio low-pass and camera push fire. Render reads the eased
+   pacing scale for the grey-out.
+   - **At 0.03x the sim steps under twice a wall second.** So, three rules:
+     a. *Fire and cancel are instant.* When a telekinesis `left` release or `cancel` edge (or a
+        right tap that leaves aim) reaches a clock host while the pacing scale is under 0.2, the
+        host pulls the next owed tick forward (accumulator raised to one SIM_DT, never more), so
+        the sim reads the edge this frame and the ease-out starts at once. Box edges do not pull
+        ticks forward; the world keeps its slow crawl while the player draws.
+     b. *Boxes show at once.* The render lane draws every box the player has released from its
+        own main-thread record until the mirrored `state.player.telekinesis.boxes` holds it, and
+        computes highlights with the rulebook on those boxes. The sim stays the authority at fire.
+     c. *The world looks frozen, not stuttering.* Ship, rock and projectile poses interpolate
+        across the whole tick interval (alpha from the scaled accumulator), and particles,
+        thruster flames, muzzle and hit effects advance on world time (presentation dt x eased
+        scale). The telekinesis UI, cursor and camera run on wall time. A pose that jumps at
+        1.8 Hz is a bug.
 
 ## SIM lane (one writer): `src/systems/telekinesis.js` (new), `src/core/timeEffects.js`,
 ## `src/core/clock.js`, `src/core/wholeSimBrowserWorker.js` (clock part), `src/core/registry.js`,
@@ -68,7 +83,7 @@ Wave 1 (core, playable by about 14:00):
   keeps owed steps (refreshLocalClockScale already closes the interval at the old rate). Expose
   the eased pacing scale for presentation.
 - The telekinesis system: enter on a `right` press (owned, charge ready, flight mode, not docked
-  or dead): phase aim, `aimUntil = simTime + TELEKINESIS_AIM_WINDOW_S`, request slow time. A
+  or dead): phase aim, `aimUntil = simTime + TELEKINESIS_AIM_WINDOW_S` (0.24 sim s, about 8 wall s), request slow time. A
   `right` press then release that makes a box (`telekinesisBox`) adds it (cap
   `TELEKINESIS_MAX_BOXES`). A right tap with no boxes leaves. `cancel` clears boxes; with none, it
   leaves. `left` press stores `vectorFrom`; `left` release fires along `telekinesisDirection`
