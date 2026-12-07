@@ -15,7 +15,7 @@ Clearing round 30 wins the run. The win screen offers Keep going, which sails on
 ### Owners
 
 - **Run state.** `src/systems/runSession.js` is the only writer of `state.run` (phase, credits, XP, `run.pilot`, `run.telemetry`). Everyone else sends an intent event. Swarm extras ride `run.telemetry`, not new top-level keys.
-- **Phase machine.** `survivalRun` requests each change with `run:transitionRequested`. It listens to `run:waveCleared`, `run:draftResolved`, `run:refitClosed`, `run:breathEndRequested`, `run:waveStockHold`, `run:swarmDeepRequested`, `run:circuitChoiceRequested` and `player:death`, and emits `run:waveStarted` and `run:wavePlanned`.
+- **Phase machine.** `survivalRun` requests each change with `run:transitionRequested`. It listens to `run:waveCleared`, `run:draftResolved`, `run:refitClosed`, `run:breathEndRequested`, `run:swarmDeepRequested`, `run:circuitChoiceRequested` and `player:death`, and emits `run:waveStarted` and `run:wavePlanned`.
 - **Plan and spawn.** `planSurvivalRound` calls the pure `planWave`. `survivalWave` turns the plan into bodies, runs the reinforcement stream and emits `run:waveCleared` from its own admitted ids, never from an entity scan.
 - **The room.** `survivalArena` installs the room per wave and hosts the directors on its fixed step: `swarmFloor`, `freightLane`, `swarmEvents`, `swarmCourseTwists`, `swarmCallins`, `swarmLegendaries`. Seven arenas (`ARENA_LAWS`): `helios_core` (the Foundry), `lagrange_crucible`, `cinder_sluice`, `cryo_drift`, `storm_lattice`, `asteroid_mill`, `the_hive`.
 - **Pay.** `survivalRewards` pays XP, score and the Scrap chip on `entity:killed` and never writes the wallet; it emits `run:awardRequested`. `swarmChain` owns the kill chain.
@@ -26,7 +26,7 @@ Clearing round 30 wins the run. The win screen offers Keep going, which sails on
 
 ### Run flow
 
-`loadout`, `arena_intro` (120 ticks), `wave_intro` (90 ticks, extended until the round's ship models are resident, through `run:waveStockHold`), `active`. A clear goes to `cleanup` (`SWARM_CLEANUP_TICKS = 45`). Then:
+`loadout`, `arena_intro` (120 ticks), `wave_intro` (90 ticks), `active`. A clear goes to `cleanup` (`SWARM_CLEANUP_TICKS = 45`). Then:
 
 - Round 30 goes straight to `victory`. There is no bench after the last boss.
 - A tenth round goes `draft`, `refit`, `wave_intro`, with cash-out offered (`isExtractionWindow`).
@@ -105,7 +105,6 @@ Void by the rulings: difficulty levers other than pressure (decision 3), a purse
 - **The pressure singleton.** `livePressure` in `swarmMode.js` is shared. A test that skips `createSwarmPressureState()` shares the live reservoir silently.
 - **New kill sources.** A kill that is not player-owned pays no Scrap, XP or chain, so a new source must carry impulse provenance.
 - **Wallet writes.** Only `runSession` writes credits; emit `run:spendRequested` or `run:awardRequested`.
-- **The wave-stock hold.** `run:waveStockHold` carries a `holdOwner` token and a late arm for an older round is ignored. Without a token a hold can strand the run in `wave_intro` until `SWARM_WAVE_STOCK_HOLD_MAX_TICKS` (120 s).
 - **The Circuit fails closed.** Malformed `run.telemetry.circuit` (`normalizeCircuitState`) stops the draft (`circuitStateError`).
 - **Replays.** Waves are deterministic from seed. A change to the curve, roster, cast or reinforcement moves the `check:sim` hash; re-record the golden in the same change.
 

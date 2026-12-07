@@ -67,7 +67,6 @@ function makeRenderOwner(state, bus) {
     renderer: {},
     scene: new THREE.Scene(),
     _meshes: new Map(),
-    _setFoundryWaveStockHold: render._setFoundryWaveStockHold,
     _beginFoundryWaveStockHold: render._beginFoundryWaveStockHold,
     _endFoundryWaveStockHold: render._endFoundryWaveStockHold,
     _startFoundryWaveStockHoldDeadline: render._startFoundryWaveStockHoldDeadline,
@@ -96,40 +95,7 @@ async function settle() {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-test('F4: a late hold for an older round never downgrades the round the run is waiting on', () => {
-  const { bus, state } = makeSwarmMachine();
-  const holds = [];
-  bus.on('run:waveStockHold', (payload) => holds.push(payload));
-  try {
-    advanceToWaveIntro(state, bus, 2);
-    assert.equal(state.run.phase, 'wave_intro');
-    const token = state.run.retireToken;
-
-    bus.emit('run:waveStockHold', { wave: 2, retireToken: token, held: true, holdOwner: 1 });
-    tickMachine(state, SURVIVAL_WAVE_INTRO_TICKS + 5);
-    assert.equal(state.run.phase, 'wave_intro');
-    // A queued plan from the round already cleared arrives late: it must not take the wait.
-    bus.emit('run:waveStockHold', { wave: 1, retireToken: token, held: true, holdOwner: 2 });
-    assert.equal(survivalRun._waveStockHold.wave, 2);
-    assert.deepEqual([...survivalRun._waveStockHold.owners], [1]);
-    tickMachine(state, 5);
-    assert.equal(state.run.phase, 'wave_intro', 'the live round keeps waiting on its own stock');
-
-    bus.emit('run:waveStockHold', { wave: 2, retireToken: token, held: false, holdOwner: 1 });
-    tickMachine(state, 1);
-    assert.equal(state.run.phase, 'active', 'releasing the live round starts it');
-
-    // After the round starts, an old arm is inert rather than seeding a ghost hold.
-    bus.emit('run:waveStockHold', { wave: 1, retireToken: token, held: true, holdOwner: 3 });
-    assert.equal(survivalRun._waveStockHold, null);
-    assert.equal(holds.filter((entry) => entry.held === true && entry.wave === 2).length, 1);
-  } finally {
-    survivalRun.destroy();
-    runSession.destroy();
-  }
-});
-
-test('F2: replacing a pending same-wave prep hands the hold to the new prep, and only owners release shares', async () => {
+test('F2: replacing a pending same-wave prep hands the renderer-local hold to the new prep, and only owners release shares', async () => {
   const { bus, state } = makeSwarmMachine();
   const owner = makeRenderOwner(state, bus);
   const releases = [];
@@ -150,25 +116,23 @@ test('F2: replacing a pending same-wave prep hands the hold to the new prep, and
     owner._warmFoundryNextWave(wavePlan(2, 2));
     assert.equal(prepEvents.length, 2, 'the changed ship signature starts a replacement prep');
     assert.notEqual(prepEvents[0].owner, prepEvents[1].owner, 'each prep owns its own hold share');
-    assert.equal(survivalRun._waveStockHold.wave, 2);
-    assert.deepEqual([...survivalRun._waveStockHold.owners], [prepEvents[1].owner],
-      'the replacement takes over the old prep\'s share instead of leaving a zombie wait');
+    const owners = () => [...(owner._foundryStockHolds || [])].map((hold) => hold.owner);
+    assert.deepEqual(owners(), [prepEvents[1].owner],
+      'the replacement takes over the share of the superseded prep; the renderer hold is renderer-local and the sim never sees it');
+    assert.equal(owner._foundryShipStockBuilding(), true);
     tickMachine(state, SURVIVAL_WAVE_INTRO_TICKS + 5);
-    assert.equal(state.run.phase, 'wave_intro');
+    assert.equal(state.run.phase, 'active', 'the round starts on its own intro however long the renderer prep takes');
 
     // The superseded prep finishing first must not release the replacement prep's hold.
     releases[0]();
     await settle();
-    assert.deepEqual([...survivalRun._waveStockHold.owners], [prepEvents[1].owner]);
-    tickMachine(state, 5);
-    assert.equal(state.run.phase, 'wave_intro', 'the round still waits for the replacement prep');
+    assert.deepEqual(owners(), [prepEvents[1].owner], 'the superseded prep releases only its own share');
+    assert.equal(owner._foundryShipStockBuilding(), true);
 
     releases[1]();
     await settle();
-    assert.equal(survivalRun._waveStockHold, null);
+    assert.deepEqual(owners(), []);
     assert.equal(owner._foundryShipStockBuilding(), false);
-    tickMachine(state, 1);
-    assert.equal(state.run.phase, 'active');
   } finally {
     for (const release of releases) release();
     owner._releaseAllFoundryWaveStockHolds();
@@ -180,8 +144,6 @@ test('F2: replacing a pending same-wave prep hands the hold to the new prep, and
 test('F2: the between-round prep arms and releases the exact owner token the wave work minted', async () => {
   const { bus, state } = makeSwarmMachine();
   const owner = makeRenderOwner(state, bus);
-  const holds = [];
-  bus.on('run:waveStockHold', (payload) => holds.push(payload));
   owner.vf = { build() { return null; } };
   try {
     tickMachine(state, 1 + SURVIVAL_ARENA_INTRO_TICKS);
@@ -192,8 +154,8 @@ test('F2: the between-round prep arms and releases the exact owner token the wav
     }];
     const result = await owner._prepareFlightStockReserve(rows, () => true, 1, null, null, { owner: 77 });
     assert.equal(result.shipMissing, 1);
-    assert.deepEqual(holds.map((entry) => [entry.held, entry.holdOwner]), [[true, 77], [false, 77]]);
-    assert.equal(owner._foundryShipStockBuilding(), false);
+    assert.equal(owner._foundryShipStockBuilding(), false, 'the prep released the exact owner token it armed');
+    assert.equal((owner._foundryStockHolds || new Set()).size, 0);
   } finally {
     owner._releaseAllFoundryWaveStockHolds();
     survivalRun.destroy();
@@ -204,8 +166,6 @@ test('F2: the between-round prep arms and releases the exact owner token the wav
 test('F3: a wedged between-round admission releases the hold on its wall deadline and resumes the residency poll', async () => {
   const { bus, state } = makeSwarmMachine();
   const owner = makeRenderOwner(state, bus);
-  const holds = [];
-  bus.on('run:waveStockHold', (payload) => holds.push(payload));
   let rejectRequest = null;
   owner._foundryBetweenRoundStockBudgetMs = () => 25;
   owner.vf = {
@@ -226,13 +186,12 @@ test('F3: a wedged between-round admission releases the hold on its wall deadlin
     }];
     const prep = owner._prepareFlightStockReserve(rows, () => true, 1, null, null, { owner: 91 });
     assert.equal(owner._foundryShipStockBuilding(), true);
-    assert.equal(holds.at(-1).held, true);
-
-    for (let i = 0; i < 200 && holds.at(-1).held === true; i++) {
+    assert.equal([...owner._foundryStockHolds].some((hold) => hold.owner === 91), true);
+    for (let i = 0; i < 200 && owner._foundryShipStockBuilding(); i++) {
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
-    assert.equal(holds.at(-1).held, false, 'the wall deadline releases the wedged hold');
-    assert.equal(holds.at(-1).holdOwner, 91);
+    assert.equal([...owner._foundryStockHolds].length, 0,
+      'the wall deadline releases the wedged hold; the renderer hold is renderer-local and the sim never sees it');
     assert.equal(owner._foundryShipStockBuilding(), false,
       'the residency poll and ambient work stop being suppressed once the hold expires');
     assert.equal(state.render.foundryWaveStockHoldTimeouts, 1);

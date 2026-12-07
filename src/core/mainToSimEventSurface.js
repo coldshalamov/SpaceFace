@@ -147,7 +147,6 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'run:refitStripRequested',
   'run:retireRequested',
   'run:swarmDeepRequested',
-  'run:waveStockHold',
   'sable:demonstrated',
   'salvage:reactorVented',
   'salvageOutfits:choose',

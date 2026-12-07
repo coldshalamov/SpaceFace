@@ -4,7 +4,6 @@ import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { MAIN_TO_SIM_BUS_EVENTS } from '../src/core/mainToSimEventSurface.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import {
   authoredUpgradePriority,
@@ -14,7 +13,6 @@ import { runSession } from '../src/systems/runSession.js';
 import {
   SURVIVAL_ARENA_INTRO_TICKS,
   SURVIVAL_WAVE_INTRO_TICKS,
-  SWARM_WAVE_STOCK_HOLD_MAX_TICKS,
   survivalRun,
 } from '../src/systems/survivalRun.js';
 import { waitForCrucibleLaunchWarm } from '../src/ui/screens/crucibleDraft.js';
@@ -84,76 +82,37 @@ test('authoredUpgradePriority ranks flight-stock ships ahead of ambient and dres
   assert.equal(releaseClaimedFoundryFlightBoundary({}), false);
 });
 
-test('run:waveStockHold is forwarded on mainToSimEventSurface and holds wave_intro until ship stock completes', () => {
-  assert.ok(MAIN_TO_SIM_BUS_EVENTS.has('run:waveStockHold'),
-    'run:waveStockHold must cross the main-to-sim worker event surface');
-
+test('a Swarm round starts when its intro ends and never waits for the renderer', () => {
   const { bus, state } = makeSwarmMachine();
   try {
-    // Advance loadout -> arena_intro -> wave_intro (wave 1).
     tickMachine(state, 1);
     assert.equal(state.run.phase, 'arena_intro');
     tickMachine(state, SURVIVAL_ARENA_INTRO_TICKS);
     assert.equal(state.run.phase, 'wave_intro');
     assert.equal(state.run.wave, 1);
-
-    // Arm the stock hold for wave 1 with the live retireToken.
-    bus.emit('run:waveStockHold', {
-      wave: 1,
-      retireToken: state.run.retireToken,
-      held: true,
-    });
-    // Even past the full intro window and an explicit announce receipt, wave 1 stays in wave_intro.
-    tickMachine(state, SURVIVAL_WAVE_INTRO_TICKS + 30);
+    // A stray stock-hold event (an old build's renderer) is not a listener target any more.
+    bus.emit('run:waveStockHold', { wave: 1, retireToken: state.run.retireToken, held: true });
+    tickMachine(state, SURVIVAL_WAVE_INTRO_TICKS);
     bus.emit('run:waveIntroComplete', { wave: 1 });
-    tickMachine(state, 10);
-    assert.equal(state.run.phase, 'wave_intro',
-      'wave must not spawn while its ship stock is still building');
-
-    // A stale retireToken release cannot lift the hold.
-    bus.emit('run:waveStockHold', {
-      wave: 1,
-      retireToken: state.run.retireToken + 99,
-      held: false,
-    });
-    tickMachine(state, 5);
-    assert.equal(state.run.phase, 'wave_intro', 'stale retireToken must not lift the stock hold');
-
-    // Releasing the hold lets wave 1 start immediately on the next tick.
-    bus.emit('run:waveStockHold', {
-      wave: 1,
-      retireToken: state.run.retireToken,
-      held: false,
-    });
-    tickMachine(state, 1);
+    tickMachine(state, 2);
     assert.equal(state.run.phase, 'active',
-      'releasing the stock hold starts the wave on the next tick');
+      'a stray stock-hold event can no longer hold a Swarm round; the sim never waits on render');
   } finally {
     survivalRun.destroy();
     runSession.destroy();
   }
 });
 
-test('run:waveStockHold enforces a bounded ceiling so a wedged client cannot softlock forever', () => {
-  const { bus, state } = makeSwarmMachine();
-  try {
-    tickMachine(state, 1 + SURVIVAL_ARENA_INTRO_TICKS);
-    assert.equal(state.run.phase, 'wave_intro');
-    bus.emit('run:waveStockHold', {
-      wave: 1,
-      retireToken: state.run.retireToken,
-      held: true,
-    });
-    // Just before ceiling: still held.
-    tickMachine(state, SWARM_WAVE_STOCK_HOLD_MAX_TICKS - 1);
-    assert.equal(state.run.phase, 'wave_intro');
-    // At ceiling: fails open to active.
-    tickMachine(state, 1);
-    assert.equal(state.run.phase, 'active');
-  } finally {
-    survivalRun.destroy();
-    runSession.destroy();
+test('the sim never waits on render (render-frame.stock-hold-removal)', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const run = read('../src/systems/survivalRun.js');
+  for (const name of ['run:waveStockHold', '_waveStockHeld', '_waveStockHold', 'SWARM_WAVE_STOCK_HOLD_MAX_TICKS']) {
+    assert.equal(run.includes(name), false, `survivalRun.js must not contain ${name}: the sim never waits on render`);
   }
+  assert.equal(read('../src/core/mainToSimEventSurface.js').includes('run:waveStockHold'), false,
+    'the sim never waits on render: the event is not forwarded');
+  assert.equal(RENDERER_SOURCE.includes("bus.emit('run:waveStockHold'"), false, 'the renderer no longer emits the hold');
+  assert.equal(RENDERER_SOURCE.includes('_setFoundryWaveStockHold'), false, 'the renderer emit helper is deleted');
 });
 
 test('LOAD-1: a first launch holds stock behind the opening picture; Again starts it at once', () => {
