@@ -653,8 +653,8 @@ export function readBombBayModel(state, nowS) {
   const worldFull = worldCount >= BOMB_DRIFT.maxWorldActive;
   const full = bayFull || worldFull;
   const fullWhy = bayFull
-    ? 'Bay is full — trigger armed ordnance'
-    : 'Field is full of armed ordnance — wait for one to finish';
+    ? 'Bay is full — set off a bomb you placed'
+    : 'Too many bombs out — wait for one to go off';
   const owner = state.entities?.get?.(state.playerId);
   const locked = !owner?.alive || owner.flags?.docked || state.mode !== 'flight';
   if (cells && !def) {

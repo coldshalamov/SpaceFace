@@ -73,12 +73,12 @@ test('SFQ-I013: with deployed === 0 and worldCount >= BOMB_DRIFT.maxWorldActive,
   const ord = readOrdnanceModel(state);
   const bay = readBombBayModel(state, state.simTime);
 
-  const expectedWhy = 'Field is full of armed ordnance — wait for one to finish';
+  const expectedWhy = 'Too many bombs out — wait for one to go off';
 
   assert.equal(bay.deployed, 0);
   assert.equal(bay.why, expectedWhy, 'readBombBayModel must distinguish full field from full player bay');
   assert.equal(rail[BOMB_SLOT_INDEX].why, expectedWhy, 'readRailModel[BOMB_SLOT_INDEX].why must say field is full');
-  assert.match(ord[BOMB_SLOT_INDEX].tip, /Field is full of armed ordnance — wait for one to finish/, 'readOrdnanceModel[BOMB_SLOT_INDEX].tip must include field is full phrase');
+  assert.match(ord[BOMB_SLOT_INDEX].tip, /Too many bombs out — wait for one to go off/, 'readOrdnanceModel[BOMB_SLOT_INDEX].tip must include field is full phrase');
   assert.equal(rail[BOMB_SLOT_INDEX].state, 'locked');
   assert.equal(ord[BOMB_SLOT_INDEX].state, 'locked');
 });
@@ -94,12 +94,12 @@ test('SFQ-I013: with deployed >= BOMB_DRIFT.maxActive, rail why and ordnance tip
   const ord = readOrdnanceModel(state);
   const bay = readBombBayModel(state, state.simTime);
 
-  const expectedWhy = 'Bay is full — trigger armed ordnance';
+  const expectedWhy = 'Bay is full — set off a bomb you placed';
 
   assert.equal(bay.deployed, BOMB_DRIFT.maxActive);
   assert.equal(bay.why, expectedWhy);
   assert.equal(rail[BOMB_SLOT_INDEX].why, expectedWhy);
-  assert.match(ord[BOMB_SLOT_INDEX].tip, /Bay is full — trigger armed ordnance/);
+  assert.match(ord[BOMB_SLOT_INDEX].tip, /Bay is full — set off a bomb you placed/);
   assert.equal(rail[BOMB_SLOT_INDEX].state, 'locked');
   assert.equal(ord[BOMB_SLOT_INDEX].state, 'locked');
 });
@@ -114,8 +114,8 @@ test('SFQ-I013: when both player bay and world active caps are reached, bay full
   const rail = readRailModel(state, state.simTime);
   const ord = readOrdnanceModel(state);
 
-  assert.equal(rail[BOMB_SLOT_INDEX].why, 'Bay is full — trigger armed ordnance');
-  assert.match(ord[BOMB_SLOT_INDEX].tip, /Bay is full — trigger armed ordnance/);
+  assert.equal(rail[BOMB_SLOT_INDEX].why, 'Bay is full — set off a bomb you placed');
+  assert.match(ord[BOMB_SLOT_INDEX].tip, /Bay is full — set off a bomb you placed/);
 });
 
 test('SFQ-I013: quiet/negative branch when neither cap is reached', () => {
