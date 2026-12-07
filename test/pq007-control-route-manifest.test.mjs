@@ -71,7 +71,6 @@ test('the shared actor route uses only visible fixed-seed controls and native Pl
     'document.pointerLockElement',
     'page.mouse.move(',
     'AUTO-TGT',
-    'auto-target-flight-path',
     'Rook Nine',
   ]) {
     assert.ok(browserProbe.includes(token), `missing public actor-route token: ${token}`);

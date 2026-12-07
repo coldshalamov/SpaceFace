@@ -1840,6 +1840,15 @@ export const onboarding = {
     ob.raid = railRecord(d.raid);
     ob.claimed = plainClone(d.claimed);
     ob.missingThree = restoreMissingThreeRecord(d.missingThree);
+    // Draw-to-fly was removed by the owner 12-07: a save parked on its beat must not keep the
+    // beat's line or its Range pointer while the rail waits for the next verb.
+    if (d.missingThree && d.missingThree.current === 'stroke') {
+      ob.beatAction = '';
+      ob.rangePromptActive = false;
+      ob.pointedAtRange = false;
+      ob.rangePrompt = null;
+      ob.rangePromptRungId = null;
+    }
     st.onboarding = ob;
   },
 

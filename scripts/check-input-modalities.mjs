@@ -679,8 +679,6 @@ for (let slot = 0; slot < DEFAULTS.SCHEMES['helm-assist'].tether.length; slot++)
 
   s.state.input.autoFire = true;
   s.tick();
-  checkEqual(s.state.input.autoTargetPath.points.length, 0,
-    'entering combat-stick mode clears stale draw-path geometry');
   // Feed deliberate relative motion as well as absolute coordinates. Palm-noise packets
   // intentionally recenter inside the deadzone and cannot accumulate into a flight command.
   for (let i = 0; i < 18; i += 1) {
@@ -690,8 +688,6 @@ for (let slot = 0; slot < DEFAULTS.SCHEMES['helm-assist'].tether.length; slot++)
   check(s.state.input.autoTargetVector.active
     && Math.hypot(s.state.input.autoTargetVector.screenX, s.state.input.autoTargetVector.screenY) <= 1.0001,
     'relative mouse motion publishes a bounded dynamic combat-stick vector');
-  checkEqual(s.state.input.autoTargetPath.active, false,
-    'dynamic combat-stick motion must not revive persistent path following');
   check(Math.abs(s.state.input.pointerScreen.x - 640) < 1
     && Math.abs(s.state.input.pointerScreen.y - 400) < 1,
     'combat-stick mode re-centres the software pointer instead of letting the cursor escape');

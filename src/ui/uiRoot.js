@@ -1137,26 +1137,12 @@ export const ui = {
     let lastStickTransform = null;
     let lastStickActive = null;
 
-    const autoTargetFlightPath = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    autoTargetFlightPath.id = 'auto-target-flight-path';
-    autoTargetFlightPath.setAttribute('aria-hidden', 'true');
-    autoTargetFlightPath.innerHTML = '<polyline class="sf-flight-path__route" points=""></polyline><circle class="sf-flight-path__endpoint-ring" r="11"></circle><circle class="sf-flight-path__endpoint" r="3.5"></circle>';
-    hudRoot.appendChild(autoTargetFlightPath);
-    const autoTargetRouteLine = autoTargetFlightPath.querySelector('.sf-flight-path__route');
-    const autoTargetEndpointRing = autoTargetFlightPath.querySelector('.sf-flight-path__endpoint-ring');
-    const autoTargetEndpoint = autoTargetFlightPath.querySelector('.sf-flight-path__endpoint');
     let lastReticleX = NaN;
     let lastReticleY = NaN;
-    let lastFlightPathPoints = '';
     let lastReticleDisplay = null;
     let lastWorldPointer = false;
     let lastReticleMode = null;
     let lastCursorMode = null;
-    let lastFlightPathDisplay = null;
-    let lastFlightPathOpacity = null;
-    let lastEndpointCx = null;
-    let lastEndpointCy = null;
-    let lastFlightPathDrawing = null;
 
     // Bind-sheet copy lives in Help / Settings. The flight windshield no longer mounts a key laundry.
     setPromptScheme(this.state && this.state.settings && this.state.settings.gameplay
@@ -1185,10 +1171,7 @@ export const ui = {
       const padPosition = autoTarget ? null : padAimReticlePosition(this, st, viewW, viewH);
       const position = padPosition
         || flightReticlePosition(st, viewW, viewH, flightPointer.pointer);
-      const flightPath = st && st.input && st.input.autoTargetPath;
       const flightStick = st && st.input && st.input.autoTargetVector;
-      const pathActive = !!(autoTarget && flightPath && flightPath.active
-        && Array.isArray(flightPath.points) && flightPath.points.length >= 2);
       // Tick-independent pointer-lock watchdog: the sim-side reconcile stops while a menu
       // freezes ticks, so a lock held — or granted late — outside pure-flight+G-mode would
       // otherwise strand the player with no OS cursor (hidden by the lock) and no reticle
@@ -1262,16 +1245,6 @@ export const ui = {
           autoTargetFlightStick.classList.toggle('is-active', stickActive);
         }
       }
-      const nextFlightPathDisplay = autoTarget ? 'block' : 'none';
-      if (lastFlightPathDisplay !== nextFlightPathDisplay) {
-        lastFlightPathDisplay = nextFlightPathDisplay;
-        autoTargetFlightPath.style.display = nextFlightPathDisplay;
-      }
-      const nextFlightPathOpacity = pathActive ? '1' : '0';
-      if (lastFlightPathOpacity !== nextFlightPathOpacity) {
-        lastFlightPathOpacity = nextFlightPathOpacity;
-        autoTargetFlightPath.style.opacity = nextFlightPathOpacity;
-      }
       const x = position && position.x;
       const y = position && position.y;
       if (position && (!Number.isFinite(lastReticleX) || Math.abs(x - lastReticleX) > 0.1
@@ -1285,54 +1258,6 @@ export const ui = {
         lastReticleY = y;
       }
       if (!visible) return;
-      if (autoTarget) {
-        if (!pathActive || !this.helpers || typeof this.helpers.worldToScreen !== 'function') return;
-        const projectedPoints = [];
-        const player = st.entities && st.entities.get ? st.entities.get(st.playerId) : null;
-        if (player && player.pos) projectedPoints.push(player.pos);
-        const startIndex = Math.max(1, Number.isFinite(flightPath.pointIndex)
-          ? Math.floor(flightPath.pointIndex)
-          : 1);
-        for (let i = startIndex; i < flightPath.points.length; i++) {
-          projectedPoints.push(flightPath.points[i]);
-        }
-        // MACH-05 — one reused in/out pair for the whole polyline: per-point literal + result
-        // objects allocated two records for every path point on this overlay refresh.
-        const fpIn = this._flightPathProjIn || (this._flightPathProjIn = { x: 0, y: 0, z: 0 });
-        const fpOut = this._flightPathProjOut || (this._flightPathProjOut = { x: 0, y: 0, onScreen: false });
-        const screenPoints = [];
-        for (const point of projectedPoints) {
-          fpIn.x = point.x; fpIn.y = 0; fpIn.z = point.z;
-          const projected = this.helpers.worldToScreen(fpIn, fpOut);
-          if (projected && Number.isFinite(projected.x) && Number.isFinite(projected.y)) {
-            screenPoints.push(`${projected.x.toFixed(1)},${projected.y.toFixed(1)}`);
-          }
-        }
-        const pointsValue = screenPoints.join(' ');
-        if (pointsValue !== lastFlightPathPoints) {
-          autoTargetRouteLine.setAttribute('points', pointsValue);
-          lastFlightPathPoints = pointsValue;
-        }
-        const endpoint = screenPoints.length ? screenPoints[screenPoints.length - 1].split(',') : null;
-        if (endpoint) {
-          const x = endpoint[0];
-          const y = endpoint[1];
-          if (lastEndpointCx !== x || lastEndpointCy !== y) {
-            lastEndpointCx = x;
-            lastEndpointCy = y;
-            autoTargetEndpointRing.setAttribute('cx', x);
-            autoTargetEndpointRing.setAttribute('cy', y);
-            autoTargetEndpoint.setAttribute('cx', x);
-            autoTargetEndpoint.setAttribute('cy', y);
-          }
-        }
-        const drawing = !!flightPath.drawing;
-        if (lastFlightPathDrawing !== drawing) {
-          lastFlightPathDrawing = drawing;
-          autoTargetFlightPath.classList.toggle('is-drawing', drawing);
-        }
-        return;
-      }
     };
     this._syncFlightCursor = syncFlightCursor;
     const setFlightUI = (visible) => {

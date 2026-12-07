@@ -282,9 +282,20 @@ test('a save parked on the deleted draw-to-fly beat drops it and keeps flying th
   record.missingThree.beats.stroke = { state: 'current', fails: 0, doneAt: null };
   record.missingThree.used.stroke = { count: 0, firstAt: null, prompted: false, unprompted: false };
   record.missingThree.lastStroke = true;
+  record.beatAction = 'Draw a line. Fly it.';
   const b = boot();
-  const ob = loadWith(b, record);
+  // The live session still carries the old beat's Range pointer.
+  b.state.onboarding = { ...(b.state.onboarding || {}), rangePromptActive: true, pointedAtRange: true,
+    rangePrompt: 'old pointer', rangePromptRungId: 'draw_the_stroke' };
+  // Deserialize alone (no save:loaded re-fire) so the restore itself is what is judged.
+  b.sys.deserialize(JSON.parse(JSON.stringify(record)));
+  const ob = b.state.onboarding;
   assert.notEqual(ob.missingThree.current, 'stroke', 'the old beat is not resumed');
+  assert.equal(ob.beatAction, '', 'the stroke line is not shown');
+  assert.equal(ob.rangePromptActive, false);
+  assert.equal(ob.pointedAtRange, false);
+  assert.equal(ob.rangePrompt, null);
+  assert.equal(ob.rangePromptRungId, null, 'no Range pointer to the deleted rung');
   assert.equal(ob.missingThree.beats.stroke, undefined);
   assert.equal(ob.missingThree.used.stroke, undefined);
   assert.equal(ob.missingThree.lastStroke, undefined);

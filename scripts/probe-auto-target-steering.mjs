@@ -188,8 +188,6 @@ export async function runPq007PublicActorRoute({
     .waitFor({ state: 'visible', timeout: 5_000 });
   await page.locator('.sf-target__name').filter({ hasText: 'Rook Nine' })
     .waitFor({ state: 'visible', timeout: 5_000 });
-  await page.locator('.sf-toast__text').filter({ hasText: 'draw to fly' })
-    .waitFor({ state: 'visible', timeout: 5_000 });
   const gEnabled = await readControlSnapshot(page);
   assert.equal(gEnabled.input.actions?.autopursuit, false,
     'G cannot revive the retired pursuit action');
@@ -197,83 +195,12 @@ export async function runPq007PublicActorRoute({
     'flight diagnostics must retain no pursuit controller');
   await assertNoPursuitPresentation(page);
 
-  // Native relative input draws the first route. Playwright owns both moves; no DOM event is made.
-  await page.mouse.move(center.x + 260, center.y - 170);
-  await page.waitForFunction(() => {
-    const route = window.SF?.state?.input?.autoTargetPath;
-    return route?.active === true && route?.drawing === true && route.points?.length >= 2;
-  }, null, { timeout: 10_000 });
-  await page.waitForFunction(() => {
-    const svg = document.querySelector('#auto-target-flight-path');
-    const line = svg?.querySelector('.sf-flight-path__route');
-    const style = svg ? getComputedStyle(svg) : null;
-    return style?.display !== 'none'
-      && Number(style?.opacity || 0) > 0.05
-      && String(line?.getAttribute('points') || '').length > 0;
-  }, null, { timeout: 5_000 });
-  const firstDraw = await readControlSnapshot(page);
-  const firstPathDom = await readPathPresentation(page);
-  assert.equal(firstPathDom.visible, true, 'the drawn route must be visibly rendered');
-  assert(firstPathDom.polylinePoints.length > 0, 'the visible route polyline cannot be empty');
-  assert.equal(String(firstDraw.input.autoAim?.targetId), String(mission.targetId),
-    'draw-to-fly must not steal the locked target lead');
-  assert.match(firstDraw.targetName, /Rook Nine/i,
-    'the useful hostile identity must remain visible while pointer flight owns the hull');
-
-  // Let the 110 ms sim-clock clutch expire naturally. The route must remain authoritative and move
-  // the hull after drawing stops.
-  await page.waitForFunction((simTime) => {
-    const state = window.SF?.state;
-    const route = state?.input?.autoTargetPath;
-    return state?.simTime > simTime + 0.13
-      && route?.active === true
-      && route?.drawing === false;
-  }, firstDraw.simTime, { timeout: 10_000 });
-  const firstRouteStart = firstDraw.route.points[0];
-  const firstRouteEnd = firstDraw.route.points.at(-1);
-  await page.waitForFunction(({ start, end }) => {
-    const state = window.SF?.state;
-    const player = state?.entities?.get?.(state.playerId);
-    if (!player) return false;
-    const routeX = end.x - start.x;
-    const routeZ = end.z - start.z;
-    const routeLength = Math.hypot(routeX, routeZ);
-    if (routeLength < 1) return false;
-    const travelX = player.pos.x - start.x;
-    const travelZ = player.pos.z - start.z;
-    return (travelX * routeX + travelZ * routeZ) / routeLength > 0.25;
-  }, { start: firstRouteStart, end: firstRouteEnd }, { timeout: 10_000 });
-  const clutched = await readControlSnapshot(page);
-  assert.equal(clutched.route.active, true, 'pause-to-clutch must retain the route');
-  assert.equal(clutched.route.drawing, false, 'pause-to-clutch must end only the drawing gesture');
-
-  // A second, opposite native movement resumes granular route authoring without changing modes.
-  await page.mouse.move(center.x - 260, center.y + 170);
-  await page.waitForFunction((pointCount) => {
-    const route = window.SF?.state?.input?.autoTargetPath;
-    return route?.active === true && route?.drawing === true && route.points?.length > pointCount;
-  }, firstDraw.route.points.length, { timeout: 10_000 });
-  const secondDraw = await readControlSnapshot(page);
-  assert(secondDraw.route.points.length > firstDraw.route.points.length,
-    'the resumed opposite gesture must extend the live route');
-  assert(
-    planarDistance(firstDraw.route.points.at(-1), secondDraw.route.points.at(-1)) > 1,
-    'the second native gesture must produce a granular endpoint change',
-  );
-  const firstVector = subtractPoints(firstDraw.route.points.at(-1), firstDraw.route.points[0]);
-  const resumedVector = subtractPoints(secondDraw.route.points.at(-1), firstDraw.route.points.at(-1));
-  assert(firstVector.x * resumedVector.x + firstVector.z * resumedVector.z < 0,
-    'the opposite native gesture must reverse the authored route direction');
-  await page.screenshot({ path: path.join(outputDir, '01-draw-to-fly-route.png') });
-
   // A second G releases pointer authority and the ordinary input tick clears the route/commands.
   await page.keyboard.press('KeyG');
   await page.waitForFunction(() => {
     const state = window.SF?.state;
-    const route = state?.input?.autoTargetPath;
     return state?.input?.autoFire === false
       && document.pointerLockElement == null
-      && route?.active === false
       && Math.abs(Number(state?.input?.moveX || 0)) < 0.001
       && Math.abs(Number(state?.input?.moveZ || 0)) < 0.001
       && Math.abs(Number(state?.input?.turnIntent || 0)) < 0.001;
@@ -302,13 +229,10 @@ export async function runPq007PublicActorRoute({
     syntheticDomDispatch: false,
     usefulTarget: mission,
     keyboard: { before: keyboardBefore, held: keyboardHeld, after: keyboardAfter },
-    autoTarget: { enabled: gEnabled, firstDraw, clutched, secondDraw, final },
-    pathPresentation: firstPathDom,
+    autoTarget: { enabled: gEnabled, final },
     checks: [
       'G selects the visible authored hostile without Tab or state injection',
-      'locked lead and target identity remain visible while pointer path owns flight',
-      'relative pointer motion draws, pause clutches, and opposite motion extends the route',
-      'second G clears pointer/path authority and keyboard remains reachable',
+      'second G releases pointer authority and keyboard remains reachable',
       'retired pursuit action, diagnostics, and presentation remain absent',
     ],
   };
@@ -421,21 +345,6 @@ function runFixtureProbe() {
   assert(state.input.aimWorld.z > target.pos.z,
     'auto-target must lead a laterally moving target');
 
-  state.input.autoTargetPath = {
-    active: true,
-    drawing: false,
-    cursorX: 0,
-    cursorY: 0,
-    pointIndex: 1,
-    points: [
-      { x: player.pos.x, z: player.pos.z },
-      { x: player.pos.x, z: player.pos.z + 180 },
-    ],
-  };
-  tickAutoTarget(state, 1 / 60, bus, runtime);
-  assert(Math.abs(state.input.moveX) + Math.abs(state.input.moveZ) + Math.abs(state.input.turnIntent) > 0,
-    'draw-to-fly path must create a flight command');
-
   assert.equal(toggleAutoTarget(state, bus, runtime), false);
   assert.equal(state.input.autoFire, false);
 
@@ -462,7 +371,6 @@ async function readControlSnapshot(page) {
   return page.evaluate(() => {
     const state = window.SF.state;
     const player = state.entities.get(state.playerId);
-    const route = state.input.autoTargetPath || {};
     return {
       tick: state.tick,
       simTime: state.simTime,
@@ -486,32 +394,9 @@ async function readControlSnapshot(page) {
           : null,
         actions: { autopursuit: state.input.actions?.autopursuit === true },
       },
-      route: {
-        active: route.active === true,
-        drawing: route.drawing === true,
-        pointIndex: Number(route.pointIndex || 0),
-        cursorX: Number(route.cursorX || 0),
-        cursorY: Number(route.cursorY || 0),
-        points: Array.isArray(route.points)
-          ? route.points.map((point) => ({ x: Number(point.x), z: Number(point.z) }))
-          : [],
-      },
       targetName: String(document.querySelector('.sf-target__name')?.textContent || '').trim(),
       weaponsText: String(document.querySelector('[data-k=weapons]')?.textContent || '').trim(),
       pointerLock: document.pointerLockElement?.id || null,
-    };
-  });
-}
-
-async function readPathPresentation(page) {
-  return page.evaluate(() => {
-    const svg = document.querySelector('#auto-target-flight-path');
-    const line = svg?.querySelector('.sf-flight-path__route');
-    const style = svg ? getComputedStyle(svg) : null;
-    return {
-      visible: !!(svg && style?.display !== 'none' && Number(style?.opacity || 0) > 0.05),
-      polylinePoints: String(line?.getAttribute('points') || ''),
-      drawingClass: svg?.classList.contains('is-drawing') === true,
     };
   });
 }
@@ -550,13 +435,6 @@ async function assertNoPursuitPresentation(page) {
 
 function planarDistance(a, b) {
   return Math.hypot(Number(a?.x || 0) - Number(b?.x || 0), Number(a?.z || 0) - Number(b?.z || 0));
-}
-
-function subtractPoints(a, b) {
-  return {
-    x: Number(a?.x || 0) - Number(b?.x || 0),
-    z: Number(a?.z || 0) - Number(b?.z || 0),
-  };
 }
 
 function findSystemBrowser() {
