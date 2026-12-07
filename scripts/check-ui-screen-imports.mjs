@@ -391,7 +391,7 @@ if (!onboardingHudAttentionImport
   });
   if (!hudSrc.includes('respawnToastText(payload || {})')
     || !hudSrc.includes("kind: payload && payload.cargoLost ? 'warn' : 'good'")
-    || text !== 'Recovered at Helios Station - insurance +18,400 cr - cargo lost 3 units - 8s shields online') {
+    || text !== 'Back at Helios Station. Insurance paid 18,400 cr. Lost 3 cargo. Shields back in 8 seconds.') {
     console.log('FAIL flight HUD - respawn toast must name station, insurance refund, cargo loss, and shield grace');
     fail++;
   } else {

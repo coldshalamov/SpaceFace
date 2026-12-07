@@ -297,23 +297,25 @@ function respawnStationName(id) {
 }
 
 export function respawnToastText(payload = {}) {
-  const parts = ['Recovered at ' + respawnStationName(payload.stationId)];
+  // Rule (words pass): plain verbs, whole sentences, spelled-out seconds.
+  const parts = ['Back at ' + respawnStationName(payload.stationId) + '.'];
   const cost = Math.max(0, Math.round(Number(payload.costCr) || 0));
   // PRO-03: locale-aware, not a pinned 'en-US'. The payload may carry the state so a settings
   // choice is honoured before the runtime locale has been applied.
   const locale = payload && payload.locale;
-  if (cost > 0) parts.push('recovery ' + formatCount(cost, payload, { locale }) + ' cr');
+  if (cost > 0) parts.push('Paid ' + formatCount(cost, payload, { locale }) + ' cr.');
   if (typeof payload.insuranceStatus === 'string' && payload.insuranceStatus) {
-    parts.push(payload.insuranceStatus.toLowerCase());
+    const status = payload.insuranceStatus.toLowerCase();
+    parts.push(status.charAt(0).toUpperCase() + status.slice(1) + '.');
   }
   const refund = Math.max(0, Math.round(Number(payload.refundCr) || 0));
-  if (refund > 0) parts.push('insurance +' + formatCount(refund, payload, { locale }) + ' cr');
+  if (refund > 0) parts.push('Insurance paid ' + formatCount(refund, payload, { locale }) + ' cr.');
   const cargoLostQty = Math.max(0, Math.round(Number(payload.cargoLostQty) || 0));
-  if (cargoLostQty > 0) parts.push('cargo lost ' + cargoLostQty + ' units');
-  else if (payload.cargoLost) parts.push('cargo lost');
+  if (cargoLostQty > 0) parts.push('Lost ' + cargoLostQty + ' cargo.');
+  else if (payload.cargoLost) parts.push('Lost cargo.');
   const invulnS = Math.max(0, Math.round(Number(payload.invulnS) || 0));
-  if (invulnS > 0) parts.push(invulnS + 's shields online');
-  return parts.join(' - ');
+  if (invulnS > 0) parts.push('Shields back in ' + invulnS + (invulnS === 1 ? ' second.' : ' seconds.'));
+  return parts.join(' ');
 }
 
 function mtRouteGuidance(state, waypoint) {

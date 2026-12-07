@@ -56,5 +56,5 @@ test('respawn toast surfaces the live recovery receipt, not only the dead refund
   });
   assert.ok(text.includes('500 cr'), text);
   assert.ok(text.includes('covered 5,500 cr'), text);
-  assert.ok(text.includes('cargo lost 3u'), text);
+  assert.ok(text.includes('Lost 3 cargo'), text);
 });
