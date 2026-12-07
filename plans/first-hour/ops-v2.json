@@ -13005,6 +13005,18 @@
      "intentAppend": "\n\nLEAD 12-07 02:10: cloud lane 1 builds it from the brief (one PR; the lead re-records the moved swarm replays after landing)."
     },
     "reason": "lane 1"
+   },
+   {
+    "op": "edit",
+    "id": "content.copy-first-hour-lines",
+    "fields": {
+     "status": "building",
+     "filesAdd": [
+      "src/ui/toasts.js"
+     ],
+     "intentAppend": "\n\nLEAD 12-07 02:15: ember seat FH1-COPY-LINES (queued behind FH1-AUDIT-SAME-HUE). Alert words decided: Shield down — protect the hull; Taking fire; Cargo hold full — dock to sell; Out of fuel; Running hot; Line straining; Well pull; Turn back. VOICE_OWNED_ALERT_TEXTS and the toasts de-duplication follow the new words."
+    },
+    "reason": "ember seat"
    }
   ]
  }

@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-07T06:57:04.668Z",
+ "generated": "2026-12-07T06:58:48.340Z",
  "counts": {
   "jobs": 926,
   "firstHour": 590,
@@ -95,7 +95,7 @@
    "ext": false,
    "jobs": [
     "gameplay.intercept-one",
-    "ui-screens.crucible-draft-focus",
+    "content.copy-first-hour-lines",
     "render-frame.adventure-opening-load",
     "engine.boot-chunk-split",
     "audio-save.save-env-v27-sections"
@@ -106,7 +106,7 @@
    "ext": false,
    "jobs": [
     "gameplay.rope-aim-latch",
-    "ui-screens.station-phone-targets",
+    "ui-screens.crucible-draft-focus",
     "render-frame.draw-guards-delete",
     "ui-screens.title-recompose-art",
     "F1-SAVE-L1"
@@ -116,7 +116,7 @@
    "wave": 5,
    "ext": false,
    "jobs": [
-    "ui-screens.pause-phone-spacing",
+    "ui-screens.station-phone-targets",
     "render-frame.render-interface-writers",
     "content.dir-ledger-classes",
     "rc.foundry-deck-art",
@@ -127,9 +127,9 @@
    "wave": 6,
    "ext": false,
    "jobs": [
+    "ui-screens.pause-phone-spacing",
     "render-frame.partslibrary-throttles",
     "content.swarm-mode-split",
-    "content.copy-first-hour-lines",
     "rc.foundry-kit-art",
     "audio-save.save-chain-fixtures"
    ]
@@ -10807,7 +10807,7 @@
    "hours": 2,
    "priority": "P2",
    "rank": 0,
-   "wave": 6,
+   "wave": 3,
    "ext": false
   },
   "gameplay.hull-signature-rules": {
@@ -10871,7 +10871,7 @@
    "hours": 1,
    "priority": "P2",
    "rank": 0,
-   "wave": 4,
+   "wave": 5,
    "ext": false
   },
   "render-frame.clearance-bench-toggles": {
@@ -10911,7 +10911,7 @@
    "hours": 1,
    "priority": "P2",
    "rank": 0,
-   "wave": 3,
+   "wave": 4,
    "ext": false
   },
   "ui-screens.pause-phone-spacing": {
@@ -10919,7 +10919,7 @@
    "hours": 0.5,
    "priority": "P3",
    "rank": 0,
-   "wave": 5,
+   "wave": 6,
    "ext": false
   },
   "content.ui-audit-same-hue-luminance": {
