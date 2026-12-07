@@ -1179,3 +1179,65 @@ test('a restore that never rode game:load arms the slate honestly and names it o
     presenter.destroy(); globalThis.document = f.priorDocument;
   }
 });
+
+test('the opening armory never fails the run: one that does not show is skipped, and any close launches round 1', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const bus = createBus();
+  const overlay = fakeElement();
+  const state = {
+    mode: 'loading',
+    run: { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 },
+    render: trackedRender({ worldSubmittedFrames: 0 }),
+  };
+  const document = {
+    getElementById(id) { return id === 'boot-overlay' ? overlay : null; },
+    querySelector() { return null; }, // the armory never mounts
+  };
+  const presenter = createLoadingPresenter({ document, bus, state });
+  const requests = [];
+  bus.on('run:draftPickRequested', (p) => requests.push(p));
+  try {
+    bus.emit('game:new', { crucibleLaunch: true });
+    bus.emit('game:loadingProgress', { id: 'preparing-run', progress: .08 });
+    const review = presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => true });
+    t.mock.timers.tick(5000);
+    assert.deepEqual(requests, [], 'still waiting inside the limit');
+    t.mock.timers.tick(1500);
+    assert.deepEqual(requests, [{ offerId: null }], 'the limit answers with the same request as Keep current loadout');
+    t.mock.timers.tick(2000);
+    assert.equal(requests.length, 1, 'the skip is asked once');
+    // The sim closes the armory (here: no legal offer), and that is a launch, not a failure.
+    bus.emit('run:draftResolved', { wave: 0, reason: 'no_legal_offer' });
+    assert.equal(await review, true);
+  } finally {
+    presenter.destroy();
+  }
+});
+
+test('an armory closed by a pick launches round 1 the same as a skip', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const bus = createBus();
+  const overlay = fakeElement();
+  const state = {
+    mode: 'loading',
+    run: { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 },
+    render: trackedRender({ worldSubmittedFrames: 0 }),
+  };
+  let armory = { getClientRects: () => [{}] };
+  const document = {
+    getElementById(id) { return id === 'boot-overlay' ? overlay : null; },
+    querySelector(selector) { return selector.includes('[data-screen="crucibleDraft"]') ? armory : null; },
+  };
+  const presenter = createLoadingPresenter({ document, bus, state });
+  try {
+    bus.emit('game:new', { crucibleLaunch: true });
+    bus.emit('game:loadingProgress', { id: 'preparing-run', progress: .08 });
+    const review = presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => true });
+    t.mock.timers.tick(50);
+    armory = null;
+    bus.emit('run:draftResolved', { wave: 0, reason: 'picked' });
+    assert.equal(await review, true);
+  } finally {
+    presenter.destroy();
+  }
+});

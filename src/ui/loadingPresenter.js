@@ -26,6 +26,8 @@ const LAUNCH_STAGE = Object.freeze({ id: 'launching', progress: .05, label: 'Lau
 // and covers the press. Everything the launch does next — the reply's run-start event replay, the
 // ship rebuild, the first loading frame — lands behind the picture instead of freezing the door.
 const NO_ART = { updateProgress() {}, start() {}, stop() {}, destroy() {} };
+// The opening armory that has not shown by this long is skipped for the player, never failed (W3).
+const OPENING_ARMORY_MOUNT_LIMIT_MS = 6000;
 const NOOP = { show() {}, hide() {}, reviewOpeningArmory: () => Promise.resolve(false), destroy() {} };
 // Row 473 — the loading shell names where the player is going. Boot stages are not a destination:
 // the cold boot is headed for the title, which the wordmark already names, so it prints nothing
@@ -1068,6 +1070,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     return new Promise((resolve) => {
       const review = { wave, isCurrent, resolve, mounted: false, mountTimer: null };
       openingArmoryReview = review;
+      // The armory never fails the run: if it has not shown by the limit, the review answers with
+      // the same request as its Keep current loadout key and round 1 launches without a pick.
+      const mountDeadline = Date.now() + OPENING_ARMORY_MOUNT_LIMIT_MS;
+      let skipRequested = false;
       const checkMount = () => {
         if (openingArmoryReview !== review) return;
         if (!isCurrent() || state?.mode !== 'loading') { finishOpeningArmoryReview(false); return; }
@@ -1076,6 +1082,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           if (state.render) getLoadSession(state.render).veil.liftReason = 'opening-armory';
           hide({ completed: false });
         } else {
+          if (!skipRequested && Date.now() >= mountDeadline) {
+            skipRequested = true;
+            bus.emit('run:draftPickRequested', { offerId: null });
+          }
           review.mountTimer = setTimeout(checkMount, 50);
         }
       };
@@ -1353,8 +1363,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     }),
     bus.on('run:draftResolved', ({ wave, reason } = {}) => {
       const review = openingArmoryReview;
-      if (!review?.mounted || !review.isCurrent() || state?.mode !== 'loading'
-          || wave !== review.wave || (reason !== 'skipped' && reason !== 'circuit_overtime')) return;
+      // Whatever closed the armory (skip, a pick, no legal offer, circuit overtime) the round goes on:
+      // an armory that ended any way at all is the same launch as Keep current loadout.
+      if (!review || !review.isCurrent() || state?.mode !== 'loading' || wave !== review.wave) return;
       // Re-cover the room in the same reply that closed the Armory. Main can now
       // run the full opening picture gate for the equipment actually installed.
       show({ id: 'authored-library', progress: .25 }, 'progress');
