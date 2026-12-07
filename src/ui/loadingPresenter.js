@@ -18,7 +18,7 @@ import {
 // The words follow the load reason (launchStage below): only Continue reads the restore line; a Swarm
 // run enters the Foundry; every other load, and a load with no reason at all, reads the plain launch line.
 const RESTORE_STAGE = Object.freeze({ id: 'restoring-save', progress: .05,
-  label: 'Restoring flight state', detail: 'Putting you back where you left off' });
+  label: 'Opening your save', detail: 'Putting you back where you left off' });
 const FOUNDRY_STAGE = Object.freeze({ id: 'entering-foundry', progress: .05, label: 'Entering the Foundry' });
 const LAUNCH_STAGE = Object.freeze({ id: 'launching', progress: .05, label: 'Launching' });
 // HITCH-HUNT-3: the first frame of a launch. The door has been pressed and the sim has not answered
@@ -229,8 +229,8 @@ export function systemsOnlineDetail(completed, total) {
 const WORK_KIND_WORDS = Object.freeze({
   geometry: 'Placing the scenery',
   textures: 'Getting the pictures ready',
-  programs: 'Compiling the shaders',
-  'first-draws': 'Warming the first look',
+  programs: 'Getting the lighting ready',
+  'first-draws': 'Warming up the first view',
   meshes: 'Building the arena',
 });
 // POLISH-2: a finished pass is a verdict, never "11 of 11" under a bar still short of 100%. The

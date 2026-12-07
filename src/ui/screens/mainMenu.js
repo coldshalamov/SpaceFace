@@ -443,7 +443,7 @@ export function titlePrimaryAction(hasSave) {
  * probe and screen reader that looks for those words still finds them.
  */
 export const TITLE_DOORS = Object.freeze({
-  swarm: Object.freeze({ kicker: 'Arcade runs', name: 'Swarm', line: 'Thirty rounds in Madame Kiln\u2019s Foundry', go: 'Set up run' }),
+  swarm: Object.freeze({ kicker: 'Arcade runs', name: 'Swarm', line: 'Quick fights in Madame Kiln\u2019s Foundry', go: 'Start' }),
   adventure: Object.freeze({ kicker: 'Open world', name: 'Adventure', line: 'Start as hired labor in the Helios harbor', go: 'New game', goSaved: 'Continue' }),
 });
 
@@ -503,10 +503,10 @@ function titleSpatialTarget(items, active, key) {
  */
 export const MENU_MODE_GLOSSES = Object.freeze({
   swarm: 'Choose a ship and gun. Level up, pick a build, survive.',
-  crucible: 'A scored ten-wave survival run',
-  archive: 'Authored intro reels, in the Codex',
-  circuits: 'Race rivals or run time trials',
-  sandbox: 'Free flight sandbox',
+  crucible: 'Short scored fights',
+  archive: 'Watch the intro stories',
+  circuits: 'Timed obstacle runs',
+  sandbox: 'Fly free, no fight',
   physics: 'Orbital physics challenges',
 });
 

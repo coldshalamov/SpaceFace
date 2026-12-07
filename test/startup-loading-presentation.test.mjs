@@ -89,7 +89,7 @@ test('counted renderer work paints a plain n-of-m detail under the stage label',
   const programs = beginBootWork(rendererOwner, 'programs', 40);
   programs.update(12);
   await new Promise((resolve) => setTimeout(resolve, 150));
-  assert.equal(detail.textContent, 'Compiling the shaders — 12 of 40');
+  assert.equal(detail.textContent, 'Getting the lighting ready — 12 of 40');
   programs.update(40);
   reportBootWork(rendererOwner, { kind: 'cook-step', step: 'wait.prepareLiveSectorBeforeFlight', outcome: 'resolved' });
   await new Promise((resolve) => setTimeout(resolve, 150));
