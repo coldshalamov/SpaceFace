@@ -108,6 +108,7 @@ globalThis.window = {
 import { RECIPES } from '../src/data/audioRecipes.js';
 import { audio, AUDIO_RECIPE_BY_ID, resolveAudioCueRecipeId } from '../src/audio/audioSystem.js';
 import { playRecipe } from '../src/audio/synth.js';
+import { VOICE_POOLS } from '../src/audio/voiceBudget.js';
 import { createCuePriorityBus } from '../src/audio/cuePriorityBus.js';
 import { SECTOR_PALETTE_CLASSES } from '../src/data/sectors.js';
 import { PRESENTATION_AUDIO_CUE_BY_ID } from '../src/systems/presentationAdapters.js';
@@ -188,8 +189,8 @@ for (let t = 0; t < 60; t += dt) {
   }
 
   maxActive = Math.max(maxActive, audio.rt.voices.length);
-  assert(audio.rt.voices.length <= 12,
-    `Live scheduler voice count exceeded 12: currently ${audio.rt.voices.length}`);
+  assert(audio.rt.voices.length <= VOICE_POOLS.medium.oneShot,
+    `Live scheduler voice count exceeded the Balanced one-shot pool (${VOICE_POOLS.medium.oneShot}): currently ${audio.rt.voices.length}`);
 
   let sumG = 0;
   for (const voice of audio.rt.voices) sumG += voice.callGain * 0.25119;
@@ -197,7 +198,7 @@ for (let t = 0; t < 60; t += dt) {
   maxPeak = Math.max(maxPeak, currentPeak);
 }
 
-console.log(`Peak live-scheduler voice count: ${maxActive} (max budget: 12)`);
+console.log(`Peak live-scheduler voice count: ${maxActive} (max one-shot pool: ${VOICE_POOLS.medium.oneShot})`);
 console.log(`Peak live-scheduler master peak: ${maxPeak.toFixed(4)} (max headroom: 0.5012)`);
 assert(maxPeak <= 0.501187, 'Master peak headroom limit of -6dBFS exceeded!');
 console.log('Check 2 PASSED: live scheduler enforces headroom and voice budget.');

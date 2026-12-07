@@ -23,6 +23,7 @@ import {
   PITCH_SPREAD_CENTS,
   PITCH_SPREAD_PERCENT,
   VOICE_CAPS,
+  VOICE_POOLS,
   admitOneShot,
   countConcurrentVoices,
   pitchSpreadCents,
@@ -218,11 +219,11 @@ function lcg(seed) {
 
 /**
  * One busy Swarm second: thirty Wasps firing 2.2 rounds/s, a third of the rounds finding hull,
- * four kills, their reactor tells and blasts, and a little UI on top. Before = global ceiling
- * only (oldest disposable evicted at MAX_AUDIO_VOICES). After = the per-recipe caps as well.
+ * four kills, their reactor tells and blasts, and a little UI on top. Before = the old 12-voice
+ * ceiling only. After = the Balanced one-shot pool plus the class shares.
  */
 function busySwarmSecond({ perRecipeCaps }) {
-  const GLOBAL_CAP = 12;
+  const GLOBAL_CAP = perRecipeCaps ? VOICE_POOLS.medium.oneShot : 12;
   const LIFE = { fire: 0.16, hit: 0.25, kill: 1.2, explosion: 1.5, overload: 0.45, ui: 0.1 };
   const RECIPE = { fire: 'sfx_wpn_autocannon', hit: 'sfx.hullHit', kill: 'sfx.killSmall', explosion: 'sfx_explosion_small', overload: 'sfx_reactor_overload', ui: 'sfx_ui_confirm' };
   const RECIPE_DEF = { fire: { category: 'weapon' }, hit: { category: 'impact' }, kill: { category: 'explosion' }, explosion: { category: 'explosion' }, overload: { category: 'explosion' }, ui: { category: 'ui' } };
@@ -272,7 +273,8 @@ test('a 30-Wasp second cannot stack one sound into a wall', () => {
   assert.ok(after.peak.hit <= VOICE_CAPS.hit, `hits must cap at ${VOICE_CAPS.hit}, got ${after.peak.hit}`);
   assert.ok(after.peak.kill <= VOICE_CAPS.kill, `kills must cap at ${VOICE_CAPS.kill}, got ${after.peak.kill}`);
   assert.ok(after.peak.explosion <= VOICE_CAPS.explosion, `blasts must cap at ${VOICE_CAPS.explosion}, got ${after.peak.explosion}`);
-  assert.ok(after.peakTotal <= 12, `the global ceiling still holds, got ${after.peakTotal}`);
+  assert.ok(after.peakTotal <= VOICE_POOLS.medium.oneShot,
+    `the Balanced one-shot pool still holds, got ${after.peakTotal}`);
   // The point is distribution, not silence: after the caps every class still speaks.
   for (const kind of ['fire', 'hit', 'kill']) assert.ok(after.peak[kind] > 0, `${kind} must still be heard`);
 });
