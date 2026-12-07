@@ -1,3 +1,4 @@
+import * as timeEffectsModule from '../core/timeEffects.js';
 import { beginWorldFrame, getWorldFrame, noteWorldLayer, setWorldClockPublishTarget, worldPhase, worldTime } from './worldFrame.js';
 import { exposedWithVideoBrightness } from './brightness.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
@@ -33512,7 +33513,11 @@ export const render = {
     // pack. presentationRunner stamps the accumulated present elapsed.
     // one-clock: the only reader of state.timeScale in the world path. It scales the wall step fed
     // to the fence; every world layer then takes the fence's own delta through the WorldFrame.
-    const presentationTs = Number.isFinite(this.state && this.state.timeScale) ? this.state.timeScale : 1;
+    // The EASED pacing scale (telekinesis eases into near-freeze over ~250 ms and snaps back in ~90 ms),
+    // so every particle, trail and plume slows with the world instead of stepping to the target.
+    const presentationTs = typeof timeEffectsModule.easedPacingScale === 'function' && this.state
+      ? timeEffectsModule.easedPacingScale(this.state)
+      : (Number.isFinite(this.state && this.state.timeScale) ? this.state.timeScale : 1);
     const presentElapsedS = presentationFrame && Number.isFinite(presentationFrame.presentElapsedS)
       ? Math.max(0, presentationFrame.presentElapsedS) : this._lastFrameDt;
     this._presentationFrameDt = Math.max(0, presentElapsedS * presentationTs);

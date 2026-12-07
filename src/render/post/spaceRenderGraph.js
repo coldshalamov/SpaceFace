@@ -25,6 +25,7 @@ import { recordPostRenderTargetAllocation } from '../postTelemetry.js';
 import { prepareExactShaderProgram } from '../shaderLinkReporter.js';
 import { createCompiledWorldDrawCommands } from '../compiledWorldDrawCommands.js';
 import { LOOK_POST_UNIFORMS } from '../look.js';
+import { SLOW_TIME_POST_UNIFORMS } from '../telekinesisVfx.js';
 import {
   createAtmosphereCompositeUniforms,
   NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL,
@@ -320,7 +321,7 @@ export class SpaceRenderGraph {
       uVignette:this.options.vignette, uGrain:this.options.grain, uGrainFrame:0,
     });
     // The shared presentation block reads the Look; attach the same objects the native route uses.
-    Object.assign(this.compositeMaterial.uniforms, LOOK_POST_UNIFORMS);
+    Object.assign(this.compositeMaterial.uniforms, LOOK_POST_UNIFORMS, SLOW_TIME_POST_UNIFORMS);
     Object.assign(this.compositeMaterial.uniforms, createAtmosphereCompositeUniforms());
     this.gradeMaterial = shaderMaterial(PHOTO_GRADE_FRAG, {
       tSource: null,

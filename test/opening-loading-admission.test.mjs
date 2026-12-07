@@ -13,7 +13,6 @@ import { collectFirstFlightLayerDrawables } from '../src/render/latePipelineAdmi
 import { revealSubjectForCompile, revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
 import { createGasSystem } from '../src/render/combat/gas/gasVolumeField.js';
 import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
-import { SelectionSigil } from '../src/render/selectionSigil.js';
 import {
   createOpeningLoadingAdmission, prepareMobileOpeningFirstPicture, waitForOpeningFirstPicture,
   waitForOpeningFirstPictureWithSingleOwnerRetry,
@@ -235,7 +234,6 @@ test('filtering optional pooled extras cannot forgive a required leaf that loses
 const immediateFirstUseOwners = {
   gas: scene => createGasSystem(scene),
   rupture: scene => new ExplosionRupture(scene),
-  sigil: scene => new SelectionSigil(scene),
 };
 
 test('mobile opening admits live immediate-first-use owners without the dormant effect catalog', t => {
@@ -341,7 +339,6 @@ function immediateFirstUseOpeningFixture(t, kind) {
     if (mesh.geometry.isInstancedBufferGeometry) assert.equal(mesh.geometry.instanceCount, 0);
     if (kind === 'gas') assert.equal(owner.liveCount, 0, 'warming never emits gas');
     if (kind === 'rupture') assert.equal(owner.activeCount, 0, 'warming never schedules a rupture');
-    if (kind === 'sigil') assert.equal(owner._id, null, 'warming never selects a target');
     for (const [key, value] of uniforms) assert.equal(material.uniforms[key].value, value);
     assert.equal(renderer.getRenderTarget(), priorTarget);
   };

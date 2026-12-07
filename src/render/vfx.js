@@ -252,7 +252,6 @@ import {
   FLEET_SOCKETS_PER_SHIP,
 } from './thruster/systems/familyFleet.js';
 import { PlasmaStreamSystem } from './thruster/systems/plasmaStream.js';
-import { combatPaceThrusterStretch } from './combatPacePresentation.js';
 import { VolumetricPlumeSystem } from './thruster/systems/volumetricPlume.js';
 import {
   PLAYER_PLASMA_STREAM_RECIPE,
@@ -430,6 +429,7 @@ import {
   updateMasslineLatchRim,
 } from './masslineLatchRim.js';
 import { createPowerPreview } from './powerPreview.js';
+import { createTelekinesisVfx } from './telekinesisVfx.js';
 import { PowerFx, createPowerFxPrecompileGroup } from './vfx/kit/powerFx.js';
 import { applyPowerLight, hasPowerDeck } from './vfx/kit/powerVisualShared.js';
 import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
@@ -2131,8 +2131,8 @@ export const vfx = {
     invokeVfxDisposer(this._masslineReleaseArc?.matter, 'Massline receiver load');
     invokeVfxDisposer(this._apexFlare, 'Massline apex release');
     disposeVfxRoot(this._monofilamentBlade && this._monofilamentBlade.mesh, disposeState);
-    invokeVfxDisposer(this._selectionSigil, 'selection sigil');
-    this._selectionSigil = null;
+    invokeVfxDisposer(this._telekinesisVfx, 'telekinesis vfx');
+    this._telekinesisVfx = null;
     invokeVfxDisposer(this._powerFx, 'power vfx kit');
     this._powerFx = null;
     invokeVfxDisposer(this._shipMarkers, 'ship markers');
@@ -2280,7 +2280,7 @@ export const vfx = {
     this._stormPresence = {};
     this._stormStaticLastStep = null;
     this._stormZones = null;
-    this._selectionSigil = null;
+    this._telekinesisVfx = null;
     this._lights = [];
     this._ambientFixtureReads = null;
     this._ambientFixtureClock = 0;
@@ -2351,7 +2351,7 @@ export const vfx = {
     add(this._masslineLatchRim && this._masslineLatchRim.mesh);
     add(this._apexFlare && this._apexFlare.mesh);
     add(this._monofilamentBlade && this._monofilamentBlade.mesh);
-    add(this._selectionSigil && this._selectionSigil.mesh);
+    add(this._telekinesisVfx && this._telekinesisVfx.group);
     add(this._seamMarkers && this._seamMarkers.mesh);
     add(this._combatBeams && this._combatBeams.group);
     add(this._fieldGeom && this._fieldGeom.mesh);
@@ -2659,6 +2659,7 @@ export const vfx = {
     // the release path and the 'RMB · THROW' tag show the throw, the verdict pill grades it.
     this._initMasslineSwingTrace();
     this._initPowerPreview();
+    this._initTelekinesisVfx();
     this._initMasslineChainReadout();
     this._initMonofilamentBlade();
     this._initDockingCradle();
@@ -3386,7 +3387,6 @@ export const vfx = {
       this._bombDetonationVfx?.reproject(ox, oz);
       this._statusMatterVfx?.reproject(ox, oz);
       this._combatContactVfx?.reproject(ox, oz);
-      this._selectionSigil?.reproject(ox, oz);
     }
     // Prevent double-reproject when both renderer prepareFrame and vfx.update observe the same seq.
     if (this._frameMembrane) this._frameMembrane.reset(this.state);
@@ -8052,7 +8052,7 @@ export const vfx = {
     return !!(tether && tether.active && tether.targetId != null && preview);
   },
 
-  _selectionSigil: null,
+  _telekinesisVfx: null,
   _resetBroodPresentation() {
     if (this._broodPresentation) this._broodPresentation.dispose();
     this._broodPresentation = null;
@@ -8326,6 +8326,27 @@ export const vfx = {
     if (!this._scene) return;
     this._powerPreview = createPowerPreview({ THREE, scene: this._scene });
     this._powerPreviewLocalize = (x, z, out) => this._toLocalXZ(x, z, out);
+  },
+
+  // Telekinesis (right mouse): lit box panels, corner brackets on caught bodies, the throw vector and
+  // each body's predicted path, the slow-time grey-out and the release flash. Read-only; it draws
+  // state.player.telekinesis from the main-thread mirror and costs one property read while idle.
+  _initTelekinesisVfx() {
+    if (!this._scene) return;
+    this._telekinesisVfx?.dispose();
+    const raycast = this.helpers && typeof this.helpers.raycastToPlane === 'function'
+      ? (ndc, out) => this.helpers.raycastToPlane(ndc, out) : null;
+    this._telekinesisVfx = createTelekinesisVfx({ THREE, scene: this._scene, raycast });
+    this._telekinesisLocalize = (x, z, out) => this._toLocalXZ(x, z, out);
+    this._telekinesisOpts = { reduced: false };
+  },
+  _telekinesisLocalize: null,
+  _telekinesisOpts: null,
+  _updateTelekinesisVfx() {
+    const tk = this._telekinesisVfx;
+    if (!tk) return false;
+    this._telekinesisOpts.reduced = this._isReduced();
+    return tk.update(this.state, this._telekinesisLocalize, this._telekinesisOpts);
   },
 
   // Row 493: hold a power's key and every body letting go will move shows an outline and its
@@ -12366,6 +12387,9 @@ export const vfx = {
       sub.fieldFlow = fields ? fields.surfaces : 0;
     } else sub.fieldFlow = 0;
     this._syncFieldPowerLights();
+    // Telekinesis presentation: one property read while idle; outside the wake registry because it
+    // owns its own idle latch and must also zero the slow-time grey when the mode changes.
+    this._updateTelekinesisVfx();
     this._updatePowerFx(dt);
     this._updateShipMarkers();
     if (this._gyreRelevant() || this._gyreSnareFx) this._updateGyreSnare(dt);
@@ -15225,7 +15249,7 @@ export const vfx = {
     }
     out.dashFired = !!this._plumeDashPending;
     this._plumeDashPending = false;
-    out.paceStretch = e.id === this.state.playerId ? combatPaceThrusterStretch(this.state) : 1;
+    out.paceStretch = 1;
     return out;
   },
 

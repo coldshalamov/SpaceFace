@@ -54,6 +54,7 @@ import { postTaskAtBackgroundPriorityBounded, revealSubjectWithAncestors } from 
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import { CAS_FRAG, CAS_SHARPNESS, applyCasSetup, casSupportsScaling, createCasUniforms, resolveCasSharpenActive } from './cas.js';
 import { LOOK_POST_UNIFORMS } from './look.js';
+import { SLOW_TIME_POST_UNIFORMS } from './telekinesisVfx.js';
 import {
   createAtmosphereCompositeUniforms,
   NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL,
@@ -276,6 +277,7 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
   uniform float uLookVibrance;      // extra saturation for muted colours only
   uniform float uLookInk;           // painted-edge deposit and value steps (0 = clean)
   uniform float uLookToneNeutral;   // 0 = ACES fit, 1 = Khronos PBR Neutral (LOOK-04)
+  uniform float uSlowTime;          // telekinesis slow time: share of colour drained to grey (0 = none)
 
   // Edge resolve + wet-ink finish, fused into the existing composite. The scene target is
   // single-sampled by design, so this is where post-AA lives: a Lottes-style tap resolve that
@@ -450,13 +452,18 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
       float shadowMask = 1.0 - smoothstep(0.0, 0.22, toeLuma);
       c += vec3(${POST_TOE_TINT.join(', ')}) * toeAmount * shadowMask;
     }
-    if (vignetteAmount > 0.001) {
+    // Slow time drains colour toward grey and leans on the vignette (render/telekinesisVfx.js).
+    float vigAmount = min(1.0, vignetteAmount + uSlowTime * 0.45);
+    if (uSlowTime > 0.001) {
+      c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), min(uSlowTime, 1.0));
+    }
+    if (vigAmount > 0.001) {
       vec2 d = uv - vec2(0.5);
       float dist = dot(d, d) * 2.2;
       // Falloff stays out of the mid-frame (playable space reads clean) and spends the mood
       // only in the outer corners: darkening begins ~85% of the way to the edge.
       float vig = 1.0 - smoothstep(0.40, 0.95, dist);
-      c *= mix(vec3(1.0), mix(uLookVignetteTint, vec3(1.0), vig), vignetteAmount);
+      c *= mix(vec3(1.0), mix(uLookVignetteTint, vec3(1.0), vig), vigAmount);
     }
     return c;
   }
@@ -3045,6 +3052,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     ...createAtmosphereCompositeUniforms(),
     // Shared objects: look.js writes the mood once and every composite reads it.
     ...LOOK_POST_UNIFORMS,
+    ...SLOW_TIME_POST_UNIFORMS,
   });
   // CAS needs GLSL3 (texelFetch, uvec4 bit-cast uniforms) — the only GLSL3 material in the chain.
   const casMat = new THREE.ShaderMaterial({

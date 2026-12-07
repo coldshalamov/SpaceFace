@@ -5,10 +5,30 @@ import * as THREE from 'three';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { SelectionSigil } from '../src/render/selectionSigil.js';
 import { installPlayerTruthReader, isPlayerTruthInstrumentation } from '../src/testing/playerTruth/reader.js';
 import { analyzeReadability } from '../scripts/player-truth/readability.mjs';
 import { checkReadability, CLS, VIS } from '../scripts/player-truth/checks.mjs';
+
+// Stand-in for a target instrument: the world selection sigil is gone (no rings round things), but
+// the reader's rule for `presentationRole: 'target-instrument'` meshes is still pinned here.
+class SelectionSigil {
+  constructor(scene = null) {
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    this.mesh.name = 'sf-selection-sigil';
+    this.mesh.userData.presentationRole = 'target-instrument';
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    if (scene) scene.add(this.mesh);
+  }
+
+  dispose() {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+  }
+}
 
 test('the live target instrument has semantic custody while additive combat effects remain combat', () => {
   const sigil = new SelectionSigil(new THREE.Scene());
