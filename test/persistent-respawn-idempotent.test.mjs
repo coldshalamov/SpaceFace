@@ -49,10 +49,12 @@ test('persistent actors respawn exactly once per load — no duplicate generatio
 
 // D136 — durable-record carriers got a duplicate generation from a different seam: sector
 // re-entry rematerialized the world record (unflagged shell) before the persistent envelope
-// respawned, so two live hulls shared one data.worldRecordId and both ended up persistent
-// (manifest/job anchors then pinned the mark). The envelope respawn must yield to a live
-// carrier, and a stale envelope that already carries two copies must collapse to one.
-test('a saved record carrier yields to a live carrier and envelope duplicates collapse', () => {
+// respawned, so two live hulls shared one data.worldRecordId and both ended up persistent.
+// Rule (lead, 12-07): one live hull per worldRecordId, and the SAVED row is that hull. The
+// regenerated shell is removed and the envelope respawns the carrier with its saved body, so a
+// towed, moved or damaged record comes back where and as the player left it on Continue.
+// A stale envelope that already carries two copies still collapses to one.
+test('a saved record carrier replaces a regenerated shell and envelope duplicates collapse', () => {
   const { sim, state, saveOwner } = scene();
   // World records deliberately carry no flags, so the shell a record rematerializes before
   // the envelope arrives is not persistent — it survives the stale-clear that precedes the
@@ -72,8 +74,10 @@ test('a saved record carrier yields to a live carrier and envelope duplicates co
   const carriersA = state.entityList.filter(
     (e) => e && e.alive !== false && e.data && e.data.worldRecordId === 'wr-d136-a');
   assert.equal(carriersA.length, 1, 'one live hull per worldRecordId');
-  assert.equal(carriersA[0].id, shell.id, 'the live carrier is kept, not a respawned twin');
-  assert.equal(remap.get('9001'), shell.id, 'saved id remaps onto the live carrier');
+  assert.notEqual(carriersA[0].id, shell.id, 'the regenerated shell is removed: the saved row is the truth');
+  assert.deepEqual([carriersA[0].pos.x, carriersA[0].pos.z], [1, 1], 'the carrier restores at its saved position, not the regenerated one');
+  assert.equal(carriersA[0].flags.persistent, true, 'the restored carrier keeps the saved mark');
+  assert.equal(remap.get('9001'), carriersA[0].id, 'saved id remaps onto the restored carrier');
 
   const carriersB = state.entityList.filter(
     (e) => e && e.alive !== false && e.data && e.data.worldRecordId === 'wr-d136-b');

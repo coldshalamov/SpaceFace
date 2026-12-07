@@ -8609,12 +8609,12 @@ export const save = {
           const persistent = (e.flags && e.flags.persistent) || (e.data && e.data.persistent);
           const recordId = e.data && e.data.worldRecordId;
           const stableKey = stableEntityKeyOf(e);
-          // An unflagged regenerated carrier is adoption stock, not a stale generation: the
-          // envelope row below remaps onto it through the stable-key/record carrier checks.
-          if (stableKey && incomingStableKeys.has(stableKey) && !this._restoreStableEntityCarriers.has(stableKey)) {
-            this._restoreStableEntityCarriers.set(stableKey, e);
-          }
-          if (persistent) staleIds.push(e.id);
+          // The saved row is the truth for anything the player could have moved, damaged or
+          // bound: a regenerated twin (flagged or not) is removed here and the envelope row
+          // respawns the carrier with its saved body. Adopting the twin instead would skip the
+          // saved row and reset a towed wreck or a convoy to its regenerated state on Continue.
+          if (persistent || (recordId != null && incomingRecordIds.has(recordId))
+            || (stableKey && incomingStableKeys.has(stableKey))) staleIds.push(e.id);
         }
         for (const id of staleIds) removeEntity(id, { immediate: true, reason: 'save_restore' });
         // Restored persistent asteroids do not arrive through promoteAsteroidFieldRock, so the
