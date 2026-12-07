@@ -21,8 +21,7 @@ assertHiddenWhenNotViable();
 assertHiddenWhenNoPreviewOrNoTether();
 assertCosmeticOnly();
 assertRealOrdinaryCutOrderAndResidentPoolTruth();
-assertReleasePairingAndDestinationLifecycle();
-assertCapturedReleaseAnnulusAndStaticReducedMotion();
+assertNoReleaseAnnulus();
 
 console.log('Massline arc-preview render checks OK');
 
@@ -348,7 +347,9 @@ function assertRealOrdinaryCutOrderAndResidentPoolTruth() {
   assert.equal(countBy(failedPresentation.cues, 'id', 'tether.break'), 1,
     'a real physical failure retains exactly one semantic break recipe');
   assert.equal(countBy(failedPresentation.vfx, 'id', 'tether.break'), 1);
-  assert.equal(countBy(failedPresentation.camera, 'id', 'tether.break'), 1);
+  // Camera shake answers only the pilot's own hull blow and hero beats (9a276345dd9): a presentation
+  // cue is a record, never a shake, so a physical line failure draws no camera:shake of its own.
+  assert.equal(failedPresentation.camera.length, 0, 'a line break no longer shakes the camera');
   assert.equal(countBy(failedPresentation.audio, 'cueId', 'tether.break'), 1);
   assert.equal(countBy(failedPresentation.ui, 'cueId', 'tether.break'), 1);
   assert.equal(countBy(failedPresentation.captions, 'id', 'tether.break'), 1);
@@ -357,125 +358,16 @@ function assertRealOrdinaryCutOrderAndResidentPoolTruth() {
 
 // 7. Ratings are single-use children of one exact successful release. Orphans, mismatches, breaks,
 //    missing captured destinations, and lifecycle boundaries cannot resurrect a stale annulus.
-function assertReleasePairingAndDestinationLifecycle() {
-  const paired = createHarness({ throwState: capturedThrowState() });
-  frames(paired, 2);
-  paired.bus.emit('tether:released', null);
-  paired.bus.emit('tether:released', {});
-  assert.equal(paired.system._lastMasslineReleaseVfx.stage, 'idle');
-  assert.equal(paired.system._masslineReleaseToken.active, false,
-    'missing or identity-free release payloads cannot arm a cached-cable transaction');
-  paired.bus.emit('tether:releaseRated', releaseRating(paired));
-  assert.equal(paired.system._lastMasslineReleaseVfx.stage, 'idle',
-    'an orphan rating cannot manufacture a release');
-
-  paired.bus.emit('tether:released', { targetId: paired.target.id });
-  assert.equal(paired.system._lastMasslineReleaseVfx.stage, 'release');
-  paired.bus.emit('tether:releaseRated', { ...releaseRating(paired), sourceId: 'wrong-source' });
-  assert.equal(paired.system._lastMasslineReleaseVfx.stage, 'release');
-  assert.equal(paired.system._masslineReleaseToken.active, false,
-    'an identity mismatch consumes the token rather than leaving a replay window');
-  paired.bus.emit('tether:releaseRated', releaseRating(paired));
-  assert.equal(paired.system._lastMasslineReleaseVfx.stage, 'release',
-    'the consumed transaction cannot later accept a corrected orphan');
-
-  paired.bus.emit('tether:released', { targetId: paired.target.id });
-  paired.state.tick += 1;
-  paired.state.simTime = paired.state.tick * DT;
-  paired.bus.emit('tether:releaseRated', releaseRating(paired));
-  assert.equal(paired.system._lastMasslineReleaseVfx.stage, 'release');
-  assert.equal(paired.system._masslineReleaseToken.active, false,
-    'a delayed same-identity rating cannot consume a later tick as the original release');
-
-  paired.bus.emit('tether:released', { targetId: paired.target.id });
-  paired.bus.emit('tether:releaseRated', releaseRating(paired));
-  assert.equal(paired.system._lastMasslineReleaseVfx.stage, 'rated');
-  assert.ok(paired.system._masslineReleaseArc.ratingLife > 0,
-    'one exact pair may retain the captured destination echo');
-
-  paired.bus.emit('tether:broken', {
-    actorId: paired.player.id,
-    targetId: paired.target.id,
-    reason: 'physics_break',
-  });
-  assert.equal(paired.system._masslineReleaseToken.active, false);
-  assert.equal(paired.system._masslineReleaseArc.ratingLife, 0);
-  assert.equal(Number.isFinite(paired.system._masslineReleaseArc.postTarget.pos.x), false);
-  paired.bus.emit('tether:releaseRated', releaseRating(paired));
-  assert.equal(paired.system._masslineReleaseArc.ratingLife, 0,
-    'a later break rating cannot reuse the previous captured destination');
-
-  const noDestination = createHarness();
-  frames(noDestination, 2);
-  noDestination.bus.emit('tether:released', { targetId: noDestination.target.id });
-  const streakSerial = noDestination.system._admissionSerial;
-  noDestination.bus.emit('tether:releaseRated', releaseRating(noDestination));
-  assert.equal(noDestination.system._lastMasslineReleaseVfx.stage, 'rated',
-    'actual retained velocity still owns the handoff without a destination');
-  assert.ok(noDestination.system._ts.some((slot) => slot.alive
-    && slot.admissionSerial >= streakSerial), 'the real-velocity marker still enters its pool');
-  assert.equal(noDestination.system._masslineReleaseArc.ratingLife, 0,
-    'no captured destination means no invented body-centered annulus');
-  assert.equal(Number.isFinite(noDestination.system._masslineReleaseArc.postTarget.pos.x), false);
-
-  const boundary = createHarness({ throwState: capturedThrowState() });
-  frames(boundary, 2);
-  boundary.bus.emit('tether:released', { targetId: boundary.target.id });
-  boundary.bus.emit('tether:releaseRated', releaseRating(boundary));
-  boundary.state.player.tether.active = false;
-  frames(boundary, 1);
-  assert.equal(boundary.system._masslineReleaseArc.mesh.visible, true,
-    'precondition: a valid paired release owns a visible echo');
-  boundary.bus.emit('save:loaded', {});
-  assert.equal(boundary.system._masslineReleaseArc.mesh.visible, false);
-  assert.equal(boundary.system._masslineReleaseArc.mesh.count, 0,
-    'the instanced surface drains to zero live folds');
-  assert.equal(boundary.system._masslineReleaseToken.active, false,
-    'save boundaries drain both geometry and transaction identity');
-}
 
 // 8. The new world annulus consumes the captured releaseTarget rather than the mutable gun target,
 //    reuses one geometry allocation, and freezes (rather than vanishing) under reduced motion.
-function assertCapturedReleaseAnnulusAndStaticReducedMotion() {
+
+// Owner, 2026-11-23: no ring rides the Line's bodies. The release annulus is not built, so its
+// pairing/lifecycle checks are gone; the one throw guide is the dashed arc checked above.
+function assertNoReleaseAnnulus() {
   const h = createHarness({ throwState: capturedThrowState() });
-  // The instanced slot pool is the one allocation: the receiver must never reallocate per frame.
-  const positions = h.system._masslineReleaseArc.matter.batch.attributes[0].array;
-  frames(h, 4);
-  const arc = h.system._masslineReleaseArc;
-  assert.equal(arc.mesh.visible, true);
-  assert.equal(arc.scratch.plan.stage, 'approaching');
-  assert.equal(arc.scratch.plan.targetId, h.destination.id);
-  assert.equal(arc.scratch.plan.centerX, h.destination.pos.x);
-  assert.equal(arc.scratch.plan.centerZ, h.destination.pos.z);
-  assert.ok(arc.mesh.count > 0, 'the annulus is drawing live folds');
-
-  h.state.settings.video.motionReduce = true;
   frames(h, 2);
-  assert.equal(arc.matter.batch.attributes[0].array, positions, 'the annulus must reuse its slot pool');
-  assert.equal(arc.scratch.plan.reducedMotion, true);
-  assert.equal(arc.scratch.plan.cadenceHz, 0, 'reduced motion keeps a static spatial marker');
-
-  h.state.settings.video.motionReduce = false;
-  h.state.settings.video.flashReduce = true;
-  frames(h, 2);
-  assert.equal(arc.scratch.plan.reducedMotion, false);
-  assert.equal(arc.scratch.plan.reducedFlash, true);
-  assert.equal(arc.scratch.plan.cadenceHz, 0,
-    'reduced flash freezes the annulus instead of leaving a low-opacity strobe');
-
-  h.bus.emit('tether:released', { targetId: h.target.id });
-  h.bus.emit('tether:releaseRated', {
-    targetId: h.target.id,
-    sourceId: h.player.id,
-    classification: 'razor',
-    releaseScore: 0.9,
-  });
-  h.state.player.tether.active = false;
-  frames(h, 2);
-  assert.equal(arc.scratch.plan.stage, 'released');
-  assert.equal(arc.scratch.plan.quality, 'razor');
-  assert.equal(arc.scratch.plan.targetId, h.destination.id,
-    'the rated echo stays at the captured consequence target while velocity handoff follows the body');
+  assert.equal(h.system._masslineReleaseArc, null, 'the release annulus is not built');
 }
 
 function capturedThrowState() {
