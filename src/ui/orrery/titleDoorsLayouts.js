@@ -223,6 +223,10 @@ ${T} > .dp-frame__foot > .of-title-build { display:none !important; }
 ${T} > .dp-frame__foot > .of-title-build { margin-left:auto; display:inline-flex; align-items:center; gap:8px;
   font:500 12px/1.4 ${READ}; letter-spacing:.06em; font-variant-numeric:tabular-nums; }
 ${T} > .dp-frame__foot > .of-title-build, ${T} > .dp-frame__foot > .of-title-build * { color:rgb(255 255 255 / .55) !important; }
+/* a soft scrim under the fine line so it reads over bright rock; it bleeds past the line on every side and
+   fades out, so it has no edge of its own */
+${T} > .dp-frame__foot::before { content:''; position:absolute; z-index:-1; pointer-events:none; left:calc(-1 * ${GUTTER}); right:calc(-1 * ${GUTTER}); bottom:calc(-1 * clamp(20px, 4vh, 32px)); height:calc(100% + 96px);
+  background:linear-gradient(to top, rgb(8 10 14 / .82), rgb(8 10 14 / 0)); }
 ${T} > .dp-frame__foot, ${T} > .dp-frame__foot * { color:rgb(255 255 255 / .82) !important; text-shadow:var(--dp-fin-ink-drop) !important; }
 ${T} > .dp-frame__foot .dp-menu__item--fine { font:600 13px/1 ${READ} !important; letter-spacing:0 !important; text-transform:none !important; min-height:28px; padding:4px 6px !important;
   border-radius:2px; transition:color .16s ${EASE}; background:none !important; border:0 !important; cursor:pointer; }

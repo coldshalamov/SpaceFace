@@ -920,12 +920,12 @@ export const mainMenuScreen = {
           this._confirmFirstLight({
             title: 'Start a new game?',
             body: 'Your latest save stays on disk until you save over it. Continue picks it up instead.',
-            confirmLabel: 'New Game',
+            confirmLabel: 'New game',
             cancelLabel: 'Back',
-          }).then((ok) => { if (ok) pushWhenReady(ctx, 'newGame', 'New Game'); });
+          }).then((ok) => { if (ok) pushWhenReady(ctx, 'newGame', 'New game'); });
           return;
         }
-        pushWhenReady(ctx, 'newGame', 'New Game');
+        pushWhenReady(ctx, 'newGame', 'New game');
         return;
       }
       case 'load': pushWhenReady(ctx, 'saveLoad', 'Load Game'); return;
@@ -1004,7 +1004,7 @@ export const mainMenuScreen = {
     clearTitleContinueLoadFailure(refs.saveSummary);
     clearTitleContinueLoadFailure(refs.status);
     this._menuSig = this._menuInputs(ctx);
-    setScreenButtonReady(refs.bNew, ctx, 'newGame', 'New Game');
+    setScreenButtonReady(refs.bNew, ctx, 'newGame', 'New game');
     setScreenButtonReady(refs.bSwarm, ctx, 'crucible', 'Swarm');
     setScreenButtonReady(refs.bSwarmSetup, ctx, 'crucible', 'Swarm');
     setScreenButtonReady(refs.bLoad, ctx, 'saveLoad', 'Load Game');
@@ -1054,10 +1054,12 @@ export const mainMenuScreen = {
       // objective, credits) is the button's hover title and the Load screen's card.
       refs.saveSummary.textContent = continueDoorLine(latest.meta);
       setDisabled(refs.bContinue, false, 'Load ' + summary);
+      setDisabled(refs.bLoad, false, '');
       bContinueRow(refs, true);
     } else {
       refs.saveSummary.textContent = coreText('noSave');
       setDisabled(refs.bContinue, true, 'No save found yet');
+      setDisabled(refs.bLoad, true, 'No save found yet');
       // A dial does not show a dead verb: with no save there is nothing to continue, so the word
       // leaves the dial (the Continue probes all run with a save present).
       bContinueRow(refs, false);
