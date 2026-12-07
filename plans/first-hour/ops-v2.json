@@ -12751,6 +12751,31 @@
      "intent": "test/one-frame-loop.test.mjs is red: hudGeometry, pause.js and swarmHudLayer read raw clocks (performance.now / Date.now / their own rAF), and renderer.js has 5 allow-listed clock reads where the test allows 3. Move each raw read onto the frame clock the loop hands out (read how the rest of src/ui gets frame time), so the whole game moves on one clock. Re-find the files with git grep; the renderer allow-list part waits for program-cache if it needs renderer.js. Fix the code, not the test."
     },
     "reason": "red one-frame-loop"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.mw-registry-move",
+    "fields": {
+     "intentAppend": "\n\nLEAD 12-07: the sim worker graph still reaches 245 src/ui and src/render modules through 111 import edges (33 from nodeSystemFactoryTable.js; then onboarding.js 6, systems/mobile/view.js 5, laneSimulationService.js 3, saveSystem.js 3). test/sim-worker-graph-no-bare-imports.test.mjs holds that count as a ratchet (PRESENTATION_CEILING): lower it in this change to the new count. On 12-07 one such path (masslineHud -> representativeCombatActors -> residencyAdmissionQueries -> three) stopped the source-served worker from loading and broke the Swarm launch (fixed 8511c2d0703)."
+    },
+    "reason": "sim graph ratchet"
+   },
+   {
+    "op": "edit",
+    "id": "engine.schedule-partition-trim",
+    "fields": {
+     "intentAppend": "\n\nLEAD 12-07: the sim worker graph still reaches 245 src/ui and src/render modules through 111 import edges (33 from nodeSystemFactoryTable.js; then onboarding.js 6, systems/mobile/view.js 5, laneSimulationService.js 3, saveSystem.js 3). test/sim-worker-graph-no-bare-imports.test.mjs holds that count as a ratchet (PRESENTATION_CEILING): lower it in this change to the new count. On 12-07 one such path (masslineHud -> representativeCombatActors -> residencyAdmissionQueries -> three) stopped the source-served worker from loading and broke the Swarm launch (fixed 8511c2d0703)."
+    },
+    "reason": "sim graph ratchet"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.one-frame-loop-clocks",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07: the test-red builder (a1c68524) is already moving these onto requestUiFrame; this job closes when its commit lands."
+    },
+    "reason": "duplicate of in-flight work"
    }
   ]
  }
