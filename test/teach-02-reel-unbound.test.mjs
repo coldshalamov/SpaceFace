@@ -15,3 +15,9 @@ test('an unbound reel row names the hold path', () => {
   assert.equal(reelRebindText('reelIn', ['KeyW']), '');
   assert.equal(reelRebindText('fire', []), '');
 });
+
+test('the unbound reel sentence names the live reverse key, or the verb when reverse has none', () => {
+  assert.match(reelUnboundHoldSentence('K'), /hold it with K to pay out/, 'a rebound reverse is the key named');
+  assert.equal(reelRebindText('reelIn', [], 'K'), reelUnboundHoldSentence('K'));
+  assert.match(reelUnboundHoldSentence(''), /hold it with reverse thrust to pay out/, 'never "with  to pay out"');
+});

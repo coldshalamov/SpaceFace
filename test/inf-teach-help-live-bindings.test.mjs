@@ -23,6 +23,7 @@ import { DEFAULTS, formatBindingCode, resolveActionCodes, resolveActionLabel } f
 import { controlSections } from '../src/ui/screens/help.js';
 import { REBIND_LABELS, REBINDABLE } from '../src/ui/screens/settings.js';
 import { BEATS } from '../src/systems/onboarding.js';
+import { SLICES } from '../src/ui/contextWheel.js';
 
 const SEED = 4242;
 
@@ -45,7 +46,12 @@ test('Help lists every live keyboard verb exactly once (seed 4242)', () => {
   const state = createGameState(SEED);
   state.settings.gameplay.controlScheme = 'pilot';
   const where = keyboardActions(state);
-  const live = Object.keys(DEFAULTS.BINDINGS).filter((a) => !RETIRED.has(a));
+  // FH1-HELP-SETTINGS-WORDS-1 review: a verb with no key and no wheel seat (the reel keys and Gather
+  // by default) gets no row, because a keyboard player cannot use it; it comes back once it has a key.
+  // Telekinesis is the right-mouse row, keyed by its sentence rather than an action.
+  const wheel = new Set(SLICES.map((s) => s.action));
+  const live = Object.keys(DEFAULTS.BINDINGS).filter((a) => !RETIRED.has(a) && a !== 'telekinesis'
+    && (resolveActionCodes(state, a).length > 0 || wheel.has(a)));
   for (const action of live) {
     assert.ok(where.has(action), `${action} must be listed in Help's keyboard sections`);
   }

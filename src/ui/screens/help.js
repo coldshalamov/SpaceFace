@@ -105,7 +105,7 @@ function liveBoostLabel(state) {
 }
 
 function liveLineLabel(state) {
-  return resolveActionLabel(state, 'tether', { sep: ' / ' });
+  return resolveActionLabel(state, 'tether', { sep: ' / ' }) || UNBOUND_BY_PLAYER;
 }
 
 function mouseSteersScheme(state) {
@@ -294,6 +294,11 @@ export function controlSections(state) {
   // instead of an em-dash; verbs that are NOT wheel slices never falsely claim the wheel.
   const wheelKey = resolveActionLabel(state, 'contextWheel', { sep: ' ' }) || 'Q';
   const mouseSteers = mouseSteersScheme(state);
+  // A verb a keyboard player has no key for (and no wheel seat) gets no row: the reel rows only once
+  // reel keys are bound (the Line's own hold reels by default, taught on the row above them), Gather
+  // and the combination that teaches it only once Gather has a key.
+  const bound = (action) => !!resolveActionLabel(state, action);
+  const gatherBound = bound('gyreSnare');
   const tkKey = resolveActionLabel(state, 'telekinesis', { sep: ' / ', empty: 'RMB' });
   const tkNote = telekinesisOwned(state) ? '' : ' (opens in the Pilot Tree: Powers, pilot level 3)';
   const withWheelDef = (rows) => rows.map((r) => (r[1] && r.length === 2
@@ -328,8 +333,8 @@ export function controlSections(state) {
       ...arsenal.weapons.slice(0, 4).map((w) => [`${w.name} — ${[w.sentence, ...w.changes].join(' ')}`, 'fire']),
       ['Line: tap to rope under aim (or Shift-Tab object), hold to reel, release to throw at your Tab lock', 'tether'],
       ['Line directional control', null, directional || '—'],
-      ['Reel the Line in', 'reelIn'],
-      ['Reel the Line out', 'reelOut'],
+      ...(bound('reelIn') ? [['Reel the Line in', 'reelIn']] : []),
+      ...(bound('reelOut') ? [['Reel the Line out', 'reelOut']] : []),
       // Right mouse is telekinesis (owner 2026-12-07): the world slows, drag boxes round what you want
       // to move, drag an arrow, let go. The Line is its own key.
       [TK_ROW + tkNote, null, tkKey],
@@ -345,13 +350,18 @@ export function controlSections(state) {
       power('shove', 'shove'),
       power('pin', 'pin'),
       power('bomb', 'bomb'),
-      ['Cycle bombs (the sticky charge, then your loaded bombs)', 'cycleBomb'],
       power('rig', 'rig'),
-      power('gyre', 'gyreSnare'),
+      // The bomb cycle follows the five so 1–5 read as one block.
+      ['Cycle bombs (the sticky charge, then your loaded bombs)', 'cycleBomb'],
       // The worked example: a physical proposition, not a rotation — built from the same entries and the
-      // pilot's live keys, so it never teaches a key that was rebound or removed.
-      [`Combination — ${arsenal.combo.text} ${arsenal.combo.note}`, null,
-        arsenal.combo.steps.map((step, i) => (i === 2 ? 'release' : step.key)).join(' → ')],
+      // pilot's live keys, so it never teaches a key that was rebound or removed. The cell reads the
+      // bare keys ('1 → G → release').
+      ...(gatherBound ? [
+        power('gyre', 'gyreSnare'),
+        [`Combination — ${arsenal.combo.text} ${arsenal.combo.note}`, null,
+          arsenal.combo.steps.map((step, i) => (i === 2 ? 'release' : step.key.replace(/^\(|\)$/g, '')))
+            .filter(Boolean).join(' → ')],
+      ] : []),
       // The wheel itself is a held key, not a slice — every verb below that names it lives here.
       ['Context wheel — hold, aim a slice, release to choose', 'contextWheel'],
       ['Mine beam (hold)', 'mine'],
@@ -372,7 +382,6 @@ export function controlSections(state) {
       ['Aim weapons freely', null, 'Backspace, then Mouse'],
       ['Mine far inside big rocks', null, `${BINDINGS.drill.label} (target an asteroid)`],
       ['Claim body / open base', null, `${BINDINGS.claimBase.label} (near a colony/moon)`],
-      ['Cycle combat lock', null, 'Tab / Shift+Tab'],
       ['Release combat lock', null, 'Backspace'],
       ['Dock', null, `${BINDINGS.dock.label} (when prompted)`],
       ['Pause', null, 'ESC / P'],
@@ -422,8 +431,8 @@ export function controlSections(state) {
 
 function keyLabel(state, action, def) {
   if (action === 'tether') return liveLineLabel(state);
-  if (action) return resolveActionLabel(state, action, { sep: ' / ' }) || def || '—';
-  return def || '—';
+  if (action) return resolveActionLabel(state, action, { sep: ' / ' }) || def || UNBOUND_BY_PLAYER;
+  return def || UNBOUND_BY_PLAYER;
 }
 
 const TABS = ['Controls', 'Loops', 'Ships', 'Commodities', 'Ores', 'Factions'];
@@ -466,7 +475,6 @@ function fixedRowCodes(state) {
     ['Aim weapons freely', ['Backspace']],
     ['Mine far inside big rocks', code(BINDINGS.drill)],
     ['Claim body / open base', code(BINDINGS.claimBase)],
-    ['Cycle combat lock', ['Tab']],
     ['Release combat lock', ['Backspace']],
     ['Dock', code(BINDINGS.dock)],
     ['Pause', ['Escape', 'KeyP']],

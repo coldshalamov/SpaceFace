@@ -304,7 +304,7 @@ export const REBIND_LABELS = {
   // The Gather is a held verb: grip to beam/hold, release to throw the clump.
   gyreSnare: 'Gather: hold to gather, release to throw',
   deployShieldPylon: 'Shield pylons: place, link, or recall (needs a Pylon Projector)',
-  cycleBomb: 'Ordnance: cycle (sticky charge, then bombs)',
+  cycleBomb: 'Cycle bombs (the sticky charge, then your loaded bombs)',
   // Labels mirror the pad grid's names for the same verbs (one verb, one name across devices).
   countermeasure: 'Countermeasure',
   deployBeacon: 'Nav beacon: deploy',
@@ -346,7 +346,7 @@ export const GAMEPAD_REBIND_LABELS = {
   tabPrev: 'Station tab: previous',
   tabNext: 'Station tab: next',
   bomb: 'Bomb: sticky charge, or the chosen drift bomb',
-  cycleBomb: 'Ordnance: cycle (sticky charge, then bombs)',
+  cycleBomb: 'Cycle bombs (the sticky charge, then your loaded bombs)',
   // CONTROLLER-1 shift layer — hold LB and the face/view buttons take their second seat.
   scanPulse: 'Scanner pulse',
   cruise: 'Cruise drive (charge/drop)',
@@ -1578,14 +1578,24 @@ export const settingsScreen = {
     const { base, live } = mergedBindingsFor(s);
 
     build.break();
+    // The reverse key pays the Line out on a hold; the unbound reel rows name the live one.
+    const reverseKey = formatBindingCode((live.reverse || [])[0]) || '';
     REBINDABLE.forEach((action) => {
       const codes = live[action] || [];
-      const keyText = reelRebindText(action, codes)
-        || codes.map((code) => formatBindingCode(code) || '—').join(' / ') || '—';
+      // An unbound reel key reads 'Not set' (the Pad sheet's word) in its key word; the hold that
+      // reels without one is said once, under the 'Reel the Line in' row, across the row's width.
+      const hold = reelRebindText(action, codes, reverseKey);
+      const keyText = hold ? 'Not set'
+        : (codes.map((code) => formatBindingCode(code) || '—').join(' / ') || '—');
       // `.sf-bind-btn--digit` marks a bare digit key (a hook kept from the legacy chip styling).
-      build.key(REBIND_LABELS[action] || action, keyText,
-        (btn) => this._capture(ctx, btn, action, live, base),
+      const btn = build.key(REBIND_LABELS[action] || action, keyText,
+        (b) => this._capture(ctx, b, action, live, base),
         { digit: /^\d$/.test(keyText) });
+      if (hold && action === 'reelIn' && btn && btn.parentElement) {
+        const sub = el('div', 'k-row__sub', hold);
+        sub.style.gridColumn = '1 / -1';
+        btn.parentElement.appendChild(sub);
+      }
     });
 
     // reset word

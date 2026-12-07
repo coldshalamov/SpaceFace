@@ -32,7 +32,8 @@ test('the rail bank, the Help sheet and the phone deck say the same thing about 
     assert.equal(byAction[action].description, staticVerbSentence(verb), `${verb}: the support bank is the arsenal's sentence`);
     assert.equal(slotDescription(byAction[action].index), staticVerbSentence(verb));
   }
-  const rows = new Map(flightRows({ settings: { controls: {}, gameplay: {} } }).map((row) => [row[1], row[0]]));
+  // Gather ships with no key; the sheet lists it once it has one (FH1-HELP-SETTINGS-WORDS-1 review).
+  const rows = new Map(flightRows({ settings: { controls: { bindings: { gyreSnare: ['KeyV'] } }, gameplay: {} } }).map((row) => [row[1], row[0]]));
   for (const [verb, action] of [['pull', 'pull'], ['shove', 'shove'], ['pin', 'pin'], ['bomb', 'bomb'], ['rig', 'rig'], ['gyre', 'gyreSnare']]) {
     assert.ok(rows.get(action).endsWith(staticVerbSentence(verb)), `${verb}: Help repeats the arsenal's sentence, not its own`);
   }
@@ -57,21 +58,26 @@ test('Help carries the fitted weapon with its compiled changes, and a combinatio
   assert.equal(weapon[1], 'fire', 'and rides the Fire key');
   assert.match(weapon[0], /Bounces off up to 1 surface\./, 'the compiled bounce');
   assert.match(weapon[0], /jumps to up to \d+ more hulls? within \d+ m/, 'the compiled hop rule');
-  const combo = rows.find((row) => row[0].startsWith('Combination — '));
-  assert.ok(combo, 'the sheet carries the worked example');
+  // FH1-HELP-SETTINGS-WORDS-1 review: Gather ships with no keyboard key and no wheel seat, so by default
+  // the sheet teaches neither the Gather row nor the combination built on it — no dead 'not bound' row,
+  // no empty step in the key cell.
+  assert.equal(rows.find((row) => row[0].startsWith('Combination — ')), undefined, 'no combination without a Gather key');
+  assert.equal(rows.find((row) => row[1] === 'gyreSnare'), undefined, 'no Gather row without a Gather key');
+  state.settings.controls.bindings = { gyreSnare: ['KeyV'] };
+  const combo = flightRows(state).find((row) => row[0].startsWith('Combination — '));
+  assert.ok(combo, 'a bound Gather brings the worked example');
   assert.match(combo[0], /Pull \(1\) drops a well on a pile of loose rocks/);
-  assert.match(combo[0], /Hold Gather over the pile/, 'the Gather is unbound by default: no key hint at all');
+  assert.match(combo[0], /Hold Gather \(V\) over the pile/);
   assert.match(combo[0], /Release Gather to throw the ball/);
   assert.match(combo[0], /Solve it any way the room allows/);
-  assert.equal(combo[2], '(1) →  → release');
-  // a remap moves the example; an unbound Gather shows no key hint — never "unbound", never ()
+  assert.equal(combo[2], '1 → V → release', 'the key cell reads bare keys: no parentheses, no empty step');
+  // a remap moves the example; an unbound Pull drops its step instead of leaving a gap
   state.settings.controls.bindings = { gyreSnare: ['KeyV'], pull: ['KeyZ'] };
-  assert.equal(flightRows(state).find((row) => row[0].startsWith('Combination — '))[2], '(Z) → (V) → release');
-  state.settings.controls.bindings = { gyreSnare: [] };
-  const unbound = flightRows(state).find((row) => row[0].startsWith('Combination — '));
-  assert.match(unbound[0], /Hold Gather over the pile/);
-  assert.doesNotMatch(unbound[0], /unbound|\(\)/);
-  assert.equal(unbound[2], '(1) →  → release');
+  assert.equal(flightRows(state).find((row) => row[0].startsWith('Combination — '))[2], 'Z → V → release');
+  state.settings.controls.bindings = { gyreSnare: ['KeyV'], pull: [] };
+  const noPull = flightRows(state).find((row) => row[0].startsWith('Combination — '));
+  assert.doesNotMatch(noPull[0], /unbound|\(\)/);
+  assert.equal(noPull[2], 'V → release');
 });
 
 test('a refusal the matter tools publish becomes one specific toast, once, in the owner\'s own words', () => {

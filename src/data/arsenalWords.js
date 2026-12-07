@@ -200,7 +200,7 @@ export function cloakWords(read) {
 
 // Baselines for the verbs whose meaning depends on state (the live projection says which variant is
 // effective; a surface with no state says both).
-const BOMB_BASELINE = 'Throws a sticky charge, or drops the chosen drift bomb when none are aboard. Press Bomb again to detonate armed ordnance.';
+const BOMB_BASELINE = 'Throws a sticky charge, or drops the chosen drift bomb when none are aboard. Press Bomb again to set off your armed charges.';
 const RIG_BASELINE = 'Opens the forward clearing wedge: it pushes loose debris out of your path. The socket names the state before you press.';
 
 /**
