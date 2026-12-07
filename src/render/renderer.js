@@ -32326,26 +32326,42 @@ export const render = {
       specimenRoots = shipRoots;
     }
     if (specimenRoots.length === 0) return;
-    let plan = null;
-    try {
-      plan = planRigidOpaqueBatchSpecimenGroups(specimenRoots, {
-        // Exemplar leaves have no live cohort membership; treating every candidate as
-        // transform-only widens the specimen set to a superset of the live cohort's —
-        // the structural hook/motion/geometry battery still rejects unsafe surfaces.
-        isTransformOnlySource: () => true,
-      });
-    } catch (_) { return; }
-    if (!plan || !Array.isArray(plan.groups) || plan.groups.length === 0) return;
-    const specimens = [];
-    for (const group of plan.groups) {
-      // Shared with per-admission twins: a key warmed by either path needs no second mint.
-      if (!group || isRigidOpaqueBatchProgramWarmed(group.key)) continue;
+    // A Foundry round tints every hull (arenaSets/foundrySet.js tintBody) BEFORE its batch forms, so
+    // the round's batch program carries the Foundry body-tint token. Warm from exemplars wearing the
+    // same tint (the set's own factory), or the specimen links an untinted program the round never
+    // uses and the tinted one links inside the round.
+    let releaseExemplarTint = null;
+    const foundrySet = this._foundrySet;
+    if (foundrySet && typeof foundrySet.tintExemplars === 'function' && survivalRunHoldsArena(state)) {
+      try { await foundrySet.ready; } catch (_) { /* an unready hall warms the untinted family */ }
       if (!stillLive()) return;
-      const mesh = mintRigidOpaqueBatchSpecimen(group);
-      if (mesh) {
-        specimens.push(mesh);
-        noteRigidOpaqueBatchProgramWarmed(group.key);
+      releaseExemplarTint = foundrySet.tintExemplars(specimenRoots);
+    }
+    let plan = null;
+    const specimens = [];
+    try {
+      try {
+        plan = planRigidOpaqueBatchSpecimenGroups(specimenRoots, {
+          // Exemplar leaves have no live cohort membership; treating every candidate as
+          // transform-only widens the specimen set to a superset of the live cohort's —
+          // the structural hook/motion/geometry battery still rejects unsafe surfaces.
+          isTransformOnlySource: () => true,
+        });
+      } catch (_) { return; }
+      if (!plan || !Array.isArray(plan.groups) || plan.groups.length === 0) return;
+      for (const group of plan.groups) {
+        // Shared with per-admission twins: a key warmed by either path needs no second mint.
+        if (!group || isRigidOpaqueBatchProgramWarmed(group.key)) continue;
+        if (!stillLive()) return;
+        const mesh = mintRigidOpaqueBatchSpecimen(group);
+        if (mesh) {
+          specimens.push(mesh);
+          noteRigidOpaqueBatchProgramWarmed(group.key);
+        }
       }
+    } finally {
+      // The specimens hold their own cloned materials; the exemplars get theirs back.
+      try { releaseExemplarTint?.(); } catch (_) { /* best effort */ }
     }
     if (specimens.length === 0 || !stillLive()) return;
     const warmRoot = new THREE.Group();

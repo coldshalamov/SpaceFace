@@ -1434,6 +1434,22 @@ function* createFoundrySetSteps(scene, {
       setBackdropSuppressed(owner, true);
       setCameraOccluderFloor(owner, FOUNDRY_DECK_Y);
     },
+    // Tint the hidden roster exemplars the way the round tints its live hulls (the same tintBody),
+    // so a batch specimen minted from them carries the SAME Foundry program key the round's batch
+    // will. Returns a release that puts every exemplar's own material back, or null before the
+    // stored light has landed (callers then warm the untinted family, as before).
+    tintExemplars(roots) {
+      if (!storedLight) return null;
+      const touched = [];
+      for (const root of roots ?? []) {
+        root?.traverse?.((mesh) => {
+          if (!mesh.isMesh || tintedMeshes.has(mesh)) return;
+          tintBody(mesh);
+          if (tintedMeshes.has(mesh)) touched.push(mesh);
+        });
+      }
+      return () => { for (const mesh of touched) releaseBodyTint(mesh); };
+    },
     tintBodies(records, asteroidPool) {
       if (!storedLight) return;
       for (const record of records ?? []) {
