@@ -99,7 +99,6 @@ import { ensureFirstBeatCentre, releaseFirstBeatCentre } from './firstBeatCentre
 import { settle as kitSettle, cue as kitCue, reducedMotion as kitReducedMotion } from './kit/index.js';
 import { createThreatHalo } from './threatHalo.js';
 import { isSwarmGlass, isSwarmHudActive } from './swarmGlass.js';
-import { targetBracketShape } from './targetBracket.js';
 import { clampSelectedTargetMarkerY, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker } from './flightViewProjection.js';
 import { resolveSteeringView } from '../systems/racingSteer.js';
 import {
@@ -4056,23 +4055,10 @@ export function createHud(ctx, alerts) {
       const proj = projectTargetCenter(cueAnchor);
       const marker = resolveSelectedTargetMarker(p, tgt, proj, window.innerWidth, window.innerHeight, targetMarkerRecord);
       if (proj.onScreen && tgtAnchor) {
+        // On screen the world pointer (render/targetReticle.js) is the one marker: the selection
+        // circle under the hull. The HUD only draws the off-screen arrow below.
         setDisplay(targetEdge, false);
-        stampMarkLive(lockDiamond);
-        setClass(lockDiamond, 'visible', true);
-        setHudScreenTransform(lockDiamond, proj.x, proj.y);
-        // Tint: red when missile-locked, cyan when just selected/tracking.
-        const tgtLocked = isLocked && combat && combat.lockTarget === tid;
-        setClass(lockDiamond, 'locked-tgt', tgtLocked);
-        const shape = targetBracketShape(tgt, isHostileToPlayer(tgt, p ? p.team : 0, state));
-        setAttr(lockDiamond, 'data-shape', shape);
-        const innerDiamond = lockDiamond._sfInner || (lockDiamond._sfInner = lockDiamond.firstElementChild);
-        if (innerDiamond) {
-          const spin = shape === 'bracket-friendly' ? ' rotate(45deg)' : '';
-          setLagTranslate(innerDiamond, opticalGLag.x * 0.9, opticalGLag.y * 0.9, {
-            suffix: spin,
-            plain: spin ? 'rotate(45deg)' : 'none',
-          });
-        }
+        setClass(lockDiamond, 'visible', false);
       } else {
         setClass(lockDiamond, 'visible', false);
         if (marker && !proj.onScreen) {

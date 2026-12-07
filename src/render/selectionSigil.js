@@ -26,7 +26,7 @@
 // CLASS IS SHAPE FIRST, TINT SECOND. hostile/friendly/cargo are three different emblems, so the
 // marker is legible in greyscale, under any colour-vision, and to a player who never looks at the
 // HUD bracket. Tint reinforces; it never carries the information alone. The class reuses
-// `targetBracketShape`, so the world sigil and the DOM lock bracket cannot disagree.
+// the selection rule, so the world circle and the target panel cannot disagree.
 //
 // ACCESSIBILITY. `motionReduce` pins every phase to zero and completes the assembly instantly: the
 // fully-arranged instrument is strictly MORE information than the animated one, so reduced motion

@@ -317,8 +317,8 @@ test('selected-target projections retain exact per-HUD center and radius records
       const lockDiamond = hudMarkerSource(fixture).lockDiamond;
       const targetArcs = hudMarkerSource(fixture).targetArcs;
       const svg = targetArcs.querySelector('svg');
-      assert.equal(lockDiamond.style.transform,
-        'translate3d(420.0px,240.0px,0) translate(-50%,-50%)');
+      assert.equal(lockDiamond.classList.contains('visible'), false,
+        'the DOM bracket is gone on screen: the world selection circle is the one marker');
       assert.equal(targetArcs.style.transform,
         'translate3d(420.0px,272.0px,0) translate(-50%,-50%)');
       assert.equal(targetArcs.style.width, '96px');
@@ -358,7 +358,6 @@ test('selected-target projections retain exact per-HUD center and radius records
     fixture.player.vel.z = 0;
     fixture.hud.frame(1 / 60);
     assert.equal(calls, 5, 'legacy helpers that ignore the output record remain supported');
-    assert.match(hudMarkerSource(fixture).lockDiamond.style.transform, /^translate3d\(/);
     assert.match(hudMarkerSource(fixture).targetArcs.style.transform, /^translate3d\(/);
   } finally {
     fixture.restore();
@@ -478,7 +477,9 @@ test('selected offscreen cue survives mesh culling without borrowing an unseen h
 
     fixture.state.render.meshes.set(target.id, { visible: true, position: { x: 3100, y: 0, z: 0 } });
     fixture.hud.frame(0.2);
-    assert.equal(bracket.classList.contains('visible'), true, 'a presented hull retains its normal bracket');
+    assert.equal(bracket.classList.contains('visible'), false,
+      'an on-screen hull has no DOM bracket: the world selection circle (render/targetReticle.js) is the one marker, and the HUD only draws the off-screen arrow');
+    assert.equal(edge.style.display, 'none');
     onscreen = false;
     target.occupantGeneration = 102;
     fixture.hud.frame(0.2);

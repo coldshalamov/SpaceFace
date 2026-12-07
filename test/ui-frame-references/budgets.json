@@ -418,7 +418,6 @@
     "src/ui/swarmCabinet.js": "c59cee3754e951961f0fe45bc53d7f0630551c1686cc0d1fba6068b24a9e1263",
     "src/ui/swarmCabinetAttractTape.js": "60a659959bcc0daf1943aed1157e8c4e5c09398353333ae4c5f0938020924920",
     "src/ui/swarmGlass.js": "ebc1447a7d67c68ca35b37ab3c25e0f734d4c7b3fe5b956202adf44808e9cecc",
-    "src/ui/targetBracket.js": "7bfdfa6cec4a3f3e014bde02113ad8f3f993c2ef82326ba32359a1e8e455b781",
     "src/ui/targetCondition.js": "f451125aee5fc047f3354e1ca0c95b4438c8147638db60449deb5985abefc05d",
     "src/ui/targetPanel.js": "6362c61ac8820e3d7ef2b4f9123cc5e90e83e21e4f7b2e74393514cceb904a3e",
     "src/ui/teachingOverlay.js": "af9bf5c8a9ee1ea73e5e5f29a1349bfca533ee6f456e0c2bdd679a7c74c770b6",

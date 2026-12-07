@@ -7,7 +7,6 @@ import { playerIsDamageTarget } from '../src/combat/damage.js';
 import { findActorEntity } from '../src/systems/scenarioRuntime.js';
 import { audio as audioSystem, CAPITAL_PREDET_RECIPE, capitalPredetonationOffset } from '../src/audio/audioSystem.js';
 import { moralTrapSystem } from '../src/systems/moralTrap.js';
-import { targetBracketShape } from '../src/ui/targetBracket.js';
 import { traffic } from '../src/systems/traffic.js';
 
 function playerZero() {
@@ -67,16 +66,6 @@ test('a moral-trap reveal still speaks when no voice helper is mounted, once', (
   sys._maybeReveal();
   assert.equal(toasts.length, 2);
   assert.equal(toasts[1].text, 'The passenger is wanted.');
-});
-
-test('a freight pod annotated as an object still gets the cargo bracket', () => {
-  const pod = targetBracketShape({
-    type: 'prop',
-    data: { kind: 'cargo', freightCustodyPod: { qty: 2 } },
-  }, false);
-  assert.equal(pod, 'bracket-cargo');
-  const ship = targetBracketShape({ type: 'ship', data: { freightCustodyPod: { qty: 1 } } }, true);
-  assert.equal(ship, 'bracket-hostile');
 });
 
 test('the Helios liner lock title is the liner name', () => {
