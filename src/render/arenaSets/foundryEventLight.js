@@ -6,7 +6,7 @@ export const FOUNDRY_EVENT_TEXEL_WU = 8;
 export const FOUNDRY_EVENT_SPAN_X = FOUNDRY_EVENT_WIDTH * FOUNDRY_EVENT_TEXEL_WU;
 export const FOUNDRY_EVENT_SPAN_Z = FOUNDRY_EVENT_HEIGHT * FOUNDRY_EVENT_TEXEL_WU;
 export const FOUNDRY_EVENT_CAP = 48;
-export const FOUNDRY_EVENT_SHADER_SCALE = 2;
+const HALF_MAX = 65504;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const channel = (hex, shift) => ((hex >> shift) & 255) / 255;
@@ -41,14 +41,14 @@ export function foundryGroundEventSpec(kind, severity, { distance = 100, intensi
   };
 }
 
-/** Camera-local splat field for violent Foundry events. RGB is intensity-weighted colour at half scale. */
+/** Camera-local splat field for violent Foundry events. RGB is intensity-weighted linear HDR colour, stored half float so nothing clips. */
 export function createFoundryEventLight() {
   const width = FOUNDRY_EVENT_WIDTH;
   const height = FOUNDRY_EVENT_HEIGHT;
   const texel = FOUNDRY_EVENT_TEXEL_WU;
-  const data = new Uint8Array(width * height * 4);
+  const data = new Uint16Array(width * height * 4);
   const accum = new Float32Array(width * height * 3);
-  const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
+  const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
   texture.name = 'Foundry event light splats';
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearFilter;
@@ -151,11 +151,12 @@ export function createFoundryEventLight() {
         }
       }
     }
+    const one = THREE.DataUtils.toHalfFloat(1);
     for (let i = 0, j = 0; i < accum.length; i += 3, j += 4) {
-      data[j] = clamp(Math.round(accum[i] * 255 / FOUNDRY_EVENT_SHADER_SCALE), 0, 255);
-      data[j + 1] = clamp(Math.round(accum[i + 1] * 255 / FOUNDRY_EVENT_SHADER_SCALE), 0, 255);
-      data[j + 2] = clamp(Math.round(accum[i + 2] * 255 / FOUNDRY_EVENT_SHADER_SCALE), 0, 255);
-      data[j + 3] = 255;
+      data[j] = THREE.DataUtils.toHalfFloat(clamp(accum[i], 0, HALF_MAX));
+      data[j + 1] = THREE.DataUtils.toHalfFloat(clamp(accum[i + 1], 0, HALF_MAX));
+      data[j + 2] = THREE.DataUtils.toHalfFloat(clamp(accum[i + 2], 0, HALF_MAX));
+      data[j + 3] = one;
     }
     texture.needsUpdate = true;
     lit = true;

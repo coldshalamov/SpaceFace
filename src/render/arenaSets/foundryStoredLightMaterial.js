@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
-import { FOUNDRY_EVENT_SHADER_SCALE, createFoundryEventLight } from './foundryEventLight.js';
+import { createFoundryEventLight } from './foundryEventLight.js';
 
 export const FOUNDRY_BODY_LIGHT_PROGRAM = 'spaceface-foundry-body-tint-v2';
 const lightingOwnerKeys = new WeakMap();
@@ -44,14 +44,18 @@ vec3 foundryLightAt(vec2 at) {
 }
 `;
 
-const lightUniforms = `${storedLightUniforms}
+// The splat map is half float and linear HDR: no scale, no clip.
+const eventAtGlsl = /* glsl */`
 uniform sampler2D foundryEvent;
 uniform vec4 foundryEventRect;
 vec3 foundryEventAt(vec2 at) {
   vec2 uv = (at - foundryEventRect.xy) * foundryEventRect.zw;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec3(0.0);
-  return texture2D(foundryEvent, uv).rgb * ${FOUNDRY_EVENT_SHADER_SCALE.toFixed(1)};
+  return texture2D(foundryEvent, uv).rgb;
 }`;
+
+const lightUniforms = `${storedLightUniforms}
+${eventAtGlsl}`;
 
 
 const vertexPosition = /* glsl */`
@@ -147,13 +151,8 @@ export function makeFoundryStoredLightMaterial(source, lighting, { floor = false
             #endif` : ''}
         `);
       shader.uniforms.foundrySteel = { value: wornSteel };
-      shader.fragmentShader = `uniform sampler2D foundryEvent; uniform vec4 foundryEventRect;
+      shader.fragmentShader = `${eventAtGlsl}
         varying vec3 foundrySurfaceLight; varying vec2 foundrySteelUv; varying vec2 foundryEventXZ;
-        vec3 foundryEventAt(vec2 at) {
-          vec2 uv = (at - foundryEventRect.xy) * foundryEventRect.zw;
-          if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec3(0.0);
-          return texture2D(foundryEvent, uv).rgb * ${FOUNDRY_EVENT_SHADER_SCALE.toFixed(1)};
-        }\n
         ${tintVarying}${wornSteel ? 'uniform sampler2D foundrySteel;' : ''}\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>${instanceTint ? /* glsl */`
             #if !defined(USE_COLOR) && !defined(USE_COLOR_ALPHA)
