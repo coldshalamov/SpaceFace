@@ -151,7 +151,8 @@ test('the act stays inside the wave contracts — budget, quota, cohort rule, dr
     assert.equal(plan.completionRules.requiredPackagesMaterialized, true,
       'the wave owes every scheduled body — a key kill early is a kill, not a skip');
     assert.equal(plan.swarm.concurrent, 30, 'act rewrote the recipe, not the room size');
-    assert.equal(plan.draftExpectation.kind, 'draft');
+    assert.equal(plan.draftExpectation.kind, 'none',
+      'only every SWARM_DRAFT_EVERY (10th) round opens the Bench; rounds 32-34 are not Bench rounds');
     // NXI-065 — a useful opening lane survives: distinct bearings, never every gate.
     const used = new Set(plan.packages.map((pkg) => pkg.gateGroup));
     assert.ok(used.size >= 2, `wave ${wave} does not stack its opening on one bearing`);
