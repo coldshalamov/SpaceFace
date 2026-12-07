@@ -213,7 +213,25 @@ export function flightKeyUpDescriptor(event) {
     timeStamp: event.timeStamp, capturedAt: eventCaptureWallMs(event) };
 }
 
+// A right-button press that comes up without travelling is a tap. The worker clock pulls the next
+// tick forward on a tap so leaving telekinesis aim is as quick as firing, not a 0.5 s wait.
+export const MOUSE_TAP_MAX_TRAVEL_PX = 6;
+const mouseDownAt = [null, null, null, null, null];
+
+export function flightMouseUpDescriptor(event) {
+  const down = mouseDownAt[event.button];
+  mouseDownAt[event.button] = null;
+  const d = { type: 'mouseup', button: event.button, timeStamp: event.timeStamp };
+  if (down && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)
+      && Math.hypot(event.clientX - down.x, event.clientY - down.y) <= MOUSE_TAP_MAX_TRAVEL_PX) d.tap = true;
+  return d;
+}
+
 export function flightMouseDownDescriptor(event, canvas, pointer, state = null, aimSample) {
+  if (event.button >= 0 && event.button < mouseDownAt.length
+      && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+    mouseDownAt[event.button] = { x: event.clientX, y: event.clientY };
+  }
   const d = {
     ...pointer,
     type: 'mousedown',

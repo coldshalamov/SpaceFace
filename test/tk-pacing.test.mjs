@@ -56,6 +56,19 @@ test('only a left release or a Backspace press pulls a tick; box drags do not', 
   assert.equal(isInstantTelekinesisEdge({ type: 'keydown', code: 'KeyW' }), false);
 });
 
+test('a right-button tap leaves aim at once; a right drag is a box and keeps the crawl', async () => {
+  const { flightMouseDownDescriptor, flightMouseUpDescriptor } = await import('../src/core/inputCapture.js');
+  const down = (x, y) => flightMouseDownDescriptor({ button: 2, clientX: x, clientY: y, target: null, timeStamp: 1 }, null, {}, null);
+  down(100, 100);
+  const tap = flightMouseUpDescriptor({ button: 2, clientX: 102, clientY: 101, timeStamp: 2 });
+  assert.equal(tap.tap, true);
+  assert.equal(isInstantTelekinesisEdge(tap), true);
+  down(100, 100);
+  const drag = flightMouseUpDescriptor({ button: 2, clientX: 220, clientY: 180, timeStamp: 3 });
+  assert.equal(drag.tap, undefined);
+  assert.equal(isInstantTelekinesisEdge(drag), false);
+});
+
 test('time effects carry the ease in on the lowering request and the release ease on its lift', () => {
   const state = {};
   const fx = createTimeEffects(state);

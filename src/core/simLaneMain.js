@@ -104,7 +104,7 @@ import {
   laneCameraFramePayload,
   clearLanePendingTarget,
 } from './simLaneCommands.js';
-import { bindFlightPointerSurface, modalInputActive, captureDisplayedLineIdentity, flightKeyDownDescriptor, flightKeyUpDescriptor, flightMouseDownDescriptor } from './inputCapture.js';
+import { bindFlightPointerSurface, modalInputActive, captureDisplayedLineIdentity, flightKeyDownDescriptor, flightKeyUpDescriptor, flightMouseDownDescriptor, flightMouseUpDescriptor } from './inputCapture.js';
 import { shouldNeutralizeFlightInput, isUiCommandTarget } from '../data/inputCapturePredicates.js';
 import {
   advanceFixedTimestep,
@@ -4545,7 +4545,7 @@ export function createSimLaneRuntime({
       onMouseDown: (e, currentCanvas) => laneDomEvent(flightMouseDownDescriptor(e, currentCanvas, pointerDescriptor(e), st)),
       suppressContextMenu: true,
     });
-    listen(window, 'mouseup', (e) => laneDomEvent({ type: 'mouseup', button: e.button, timeStamp: e.timeStamp }), { capture: true });
+    listen(window, 'mouseup', (e) => laneDomEvent(flightMouseUpDescriptor(e)), { capture: true });
     listen(window, 'pointercancel', () => laneDomEvent({ type: 'blur' }));
     const pointerLockTarget = typeof document !== 'undefined' ? document : null;
     listen(pointerLockTarget, 'pointerlockchange', () => {

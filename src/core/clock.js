@@ -199,10 +199,11 @@ export class PacingRamp {
 export const INSTANT_EDGE_PACING_BELOW = 0.2;
 
 // Is this raw input descriptor one that must be read by the sim at once while time is almost
-// frozen? A left-mouse release (fire) or a Backspace press (cancel). Right-mouse box drags are
+// frozen? A left-mouse release (fire), a right-mouse tap (leaves aim) or a Backspace press (cancel). Right-mouse box drags are
 // not: the world keeps its slow crawl while the player draws.
 export function isInstantTelekinesisEdge(d) {
   if (!d || d.repeat === true) return false;
-  if (d.type === 'mouseup') return d.button === 0;
+  // A right-button tap leaves aim: as quick as a fire. A right drag is a box and keeps the crawl.
+  if (d.type === 'mouseup') return d.button === 0 || (d.button === 2 && d.tap === true);
   return d.type === 'keydown' && d.code === 'Backspace';
 }
