@@ -62,6 +62,7 @@ import { createRuntimeFailurePresenter, describeBootFailure } from './ui/runtime
 import { installGlobalErrorBoundary, attachErrorBoundary, recordRuntimeError } from './core/errorBoundary.js';
 import { authoredCriticalVisualReadiness, describeAuthoredUpgradeQueue, isAuthoredPartLibraryUsable } from './render/partsLibrary.js';
 import { bootMark, bootMarkOnce } from './core/bootTimeline.js';
+import { createSingleFlightEntry } from './core/singleFlightEntry.js';
 import { requiresRuckusWarmForNewGame, warmRuckusModel } from './render/characters/ruckusModel.js';
 import {
   settleRequiredPackageAdmission,
@@ -111,7 +112,7 @@ function adoptTitleState(title, fresh) {
 // diagnostics report read it; null until then (a failure before the state exists still reports).
 let diagnosticsState = null;
 
-async function boot(handoff = null) {
+async function bootBody(handoff = null) {
   bootMark('main-boot-begin');
   // The title chunk imports no render code, so the loading presenter reads its readiness module
   // (gates, stall watch) from here, where the render graph is already loaded.
@@ -1953,5 +1954,13 @@ async function sha256Hex(text) {
 // The title chunk (src/ui/titleEntry.js) owns the first seconds and calls bootGameRuntime(handoff)
 // once the game graph has streamed in. Anything else that loads this file (tests, tools, the
 // in-process dev route) boots it directly.
+// boot() is single-flight at its entry (design call 2026-12-06 23:45): a click at any
+// moment of loading is legal, and a fast click can re-drive the menu and module pipeline
+// into the boot path while the first pass is still awaiting. The first call stores its
+// promise; every later caller — the module-eval start or the title handoff — awaits that
+// same promise. No second pass through the body, ever: no duplicate listeners, no second
+// hand-over sink, no re-run of the title wiring. The sim lane keeps its own single-flight
+// guard underneath as the second line of defence.
+const boot = createSingleFlightEntry(bootBody);
 export function bootGameRuntime(handoff) { return boot(handoff); }
 if (!globalThis.__SF_TITLE_HANDOFF__) boot();
