@@ -8,8 +8,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 import { addCargo } from '../src/systems/cargo.js';
+import { ECONOMY_CURVE_SINK_RECIPE } from '../scripts/check-economy-curve.mjs';
 import {
-  ECONOMY_CURVE_SINK_RECIPE,
   INSURANCE_DEFAULTS,
   SERVICE_PRICES,
   SESSION_SINK_CAUSES,

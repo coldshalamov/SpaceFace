@@ -12,7 +12,7 @@ import {
 } from '../scripts/check-progression-verb-audit.mjs';
 import {
   simulateTenHourEconomyCurve,
-} from '../src/systems/economy.js';
+} from '../scripts/check-economy-curve.mjs';
 
 // Ten distinct purchases corresponding to ten hourly steps in the tech curve,
 // starting with Swing Drive inside the first haul (tech_drive_tuning / mod_swing_drive_m).

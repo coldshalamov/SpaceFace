@@ -21,7 +21,7 @@ import {
   formatEconomyCurveReport,
   runEconomyCurveCheck,
   simulateTenHourEconomyCurve,
-} from '../src/systems/economy.js';
+} from '../scripts/check-economy-curve.mjs';
 
 test('PQ-155.01: committed ladder stays hour → verb → cost → gate', () => {
   const gate = assertCommittedLadder(TECH_VERB_LADDER);

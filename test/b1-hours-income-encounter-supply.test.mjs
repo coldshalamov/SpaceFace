@@ -24,7 +24,7 @@ import {
   ECONOMY_CURVE_ARCHETYPE_IDS,
   ECONOMY_CURVE_HOURS,
   simulateTenHourEconomyCurve,
-} from '../src/systems/economy.js';
+} from '../scripts/check-economy-curve.mjs';
 import { planEncounters } from '../src/systems/encounterDirector.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
 import {
