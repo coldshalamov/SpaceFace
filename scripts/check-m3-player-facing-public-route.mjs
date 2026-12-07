@@ -1282,7 +1282,7 @@ async function proveAuthoredHunterDamageAndRecovery(page, { requireRecovery = tr
     damageReadout,
     afterAction,
     recovered,
-    publicActions: ['Undock command', 'J Mission Log', 'Take hunter path', 'Track Nav', 'M local map', 'search Rook Nine', 'Track Target', 'O contacts', 'Tab target', 'MMB pursue', 'M local map', 'search Helios Station', 'Set Waypoint', 'autopilot return', 'Digit0 brake', 'LMB witnessed assault on station', 'CONTROL patrol response', 'Continue from recovery berth'],
+    publicActions: ['Undock command', 'J Mission Log', 'Take hunter path', 'Track Nav', 'M local map', 'search Rook Nine', 'Track Target', 'O contacts', 'Tab target', 'MMB pursue', 'M local map', 'search Helios Station', 'Set Waypoint', 'autopilot return', 'Digit0 brake', 'LMB witnessed assault on station', 'CONTROL patrol response', 'Continue from the recovery dock'],
   };
 }
 

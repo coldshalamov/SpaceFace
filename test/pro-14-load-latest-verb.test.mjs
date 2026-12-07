@@ -119,7 +119,7 @@ test('PRO-14: the death screen routes the load through that confirmation', () =>
 
 test('PRO-14: the verb sits in the after-action row beside the recovery key', () => {
   const src = readFileSync(new URL('../src/ui/screens/gameOver.js', import.meta.url), 'utf8');
-  const retry = src.indexOf("wordItem(list, 'Continue from recovery berth'");
+  const retry = src.indexOf("wordItem(list, 'Continue from the recovery dock'");
   const latest = src.indexOf("wordItem(list, 'Load latest'");
   const loadSave = src.indexOf("wordItem(list, 'Load save'");
   assert.ok(retry > 0 && latest > 0 && loadSave > 0, 'all three verbs are built');

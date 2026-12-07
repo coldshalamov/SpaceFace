@@ -99,7 +99,7 @@ export function createSortieTape({ host, onScrub = null } = {}) {
   // the tape is a group of stops (the launch, each moment, the loss): a keyboard walks them with the
   // arrows, a controller's d-pad with the shared spatial move, a pointer drags anywhere along it
   host.setAttribute('role', 'group');
-  host.setAttribute('aria-label', 'Last sortie: step or drag back through it');
+  host.setAttribute('aria-label', 'Last flight: step or drag back through it');
   const stopsLayer = doc.createElement('div');
   stopsLayer.className = 'orr-tape__stops';
   let stopEls = [];
@@ -165,9 +165,9 @@ export function createSortieTape({ host, onScrub = null } = {}) {
     const bandBot = bandTop + bandH;
     const mid = bandTop + bandH / 2;
     geo = { W, H, x0, x1, bandTop, bandBot, mid, k };
-    const legendX = narrow ? textW('Last sortie', 'orr-tape__legend', 11 * 9.6 * k) + 22 * k : 0;
+    const legendX = narrow ? textW('Last flight', 'orr-tape__legend', 11 * 9.6 * k) + 22 * k : 0;
     staticG.append(
-      Object.assign(svg('text', { x: 0, y: narrow ? 13 : bandTop + 4, class: 'orr-tape__legend' }), { textContent: 'Last sortie' }),
+      Object.assign(svg('text', { x: 0, y: narrow ? 13 : bandTop + 4, class: 'orr-tape__legend' }), { textContent: 'Last flight' }),
       Object.assign(svg('text', { x: f(legendX), y: narrow ? 13 : bandTop + 20, class: 'orr-tape__legend orr-tape__legend--sub' }), { textContent: 'Black box' }),
     );
     // the ruler: a baseline the length of the sortie; the played length is drawn over it as light

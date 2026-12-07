@@ -67,12 +67,12 @@ function parseDurationS(text) {
  *  coverage sentence are all spelled from this table (the screen-import check reads the pairs). */
 const FIELD_LABELS = [
   ['cause', 'Loss cause'],
-  ['lifespan', 'Final sortie'],
+  ['lifespan', 'Last flight'],
   ['damage', 'Final damage'],
   ['dock', 'Recovery dock'],
   ['cost', 'Recovery cost'],
   ['cargo', 'Cargo consequence'],
-  ['insurance', 'Coverage'],
+  ['insurance', 'Insurance'],
 ];
 const LABEL = Object.fromEntries(FIELD_LABELS);
 const lower = (s) => String(s).toLowerCase();
@@ -517,9 +517,9 @@ export const gameOverScreen = {
     list.setAttribute('aria-label', 'After action');
     foot.appendChild(list);
 
-    const bRetry = wordItem(list, 'Continue from recovery berth', 'k-word--primary sf-go-retry');
+    const bRetry = wordItem(list, 'Continue from the recovery dock', 'k-word--primary sf-go-retry');
     bRetry.title = 'Apply the shown recovery receipt and continue beside the named lawful dock';
-    bRetry.setAttribute('aria-label', 'Continue from the recovery berth with the shown consequences');
+    bRetry.setAttribute('aria-label', 'Continue from the recovery dock with the shown consequences');
     if (bRetry.childNodes) dressLampKey(bRetry);
     else bRetry.classList.add('orr-lampkey');
     bRetry.addEventListener('click', () => {
@@ -658,7 +658,7 @@ export const gameOverScreen = {
     this._syncLoadLatest(ctx);
     // The black box of the last sortie, along the foot: the screen's instrument to play.
     const tapeHost = el('section', 'sf-go-tape');
-    tapeHost.setAttribute('aria-label', 'Last sortie');
+    tapeHost.setAttribute('aria-label', 'Last flight');
     rootEl.appendChild(tapeHost);
     this._tapeHost = tapeHost;
     this._tape = createSortieTape({ host: tapeHost, onScrub: (t, ev, atEnd) => this._onSortieScrub(t, ev, atEnd) });
@@ -822,7 +822,7 @@ export const gameOverScreen = {
     }
     if (this._hubScrubT) this._hubScrubT.textContent = fmtSortieTime(t);
     // the hub reads the time; the moment's word rides the tape's Hand (one place each)
-    if (this._hubScrubW) this._hubScrubW.textContent = 'Into the sortie';
+    if (this._hubScrubW) this._hubScrubW.textContent = 'Into the flight';
   },
 
   /** The ring the career record stands round: the career's time as one closed track with a bezel of
@@ -886,7 +886,7 @@ export const gameOverScreen = {
     // the hub's reading while the tape is scrubbed (the career's time stands aside)
     const hubScrub = el('div', 'sf-go-hubscrub');
     const hubT = el('span', 'sf-go-hubscrub__t', '');
-    const hubW = el('span', 'sf-go-hubscrub__w', 'Into the sortie');
+    const hubW = el('span', 'sf-go-hubscrub__w', 'Into the flight');
     hubScrub.appendChild(hubT);
     hubScrub.appendChild(hubW);
     this._hubScrubT = hubT;
@@ -1084,7 +1084,7 @@ export const gameOverScreen = {
       this._subEl.textContent = ironman
         ? 'Your ship was lost. In Ironman, death is final.'
         : recoverable
-        ? 'Flight controls locked. Review the loss, then continue from the lawful recovery berth.'
+        ? 'Flight controls locked. Review the loss, then continue from the recovery dock.'
         // one sentence carries both the fact and the way out; the stage line under the receipt
         // heroes stays silent rather than repeating it (no duplicate copy on the sheet)
         : 'No recovery consequences were applied. Load a save or start a new run.';

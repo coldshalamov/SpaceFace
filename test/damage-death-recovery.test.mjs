@@ -684,7 +684,7 @@ test('persistent command strip wires armor and a named, anchored impact receipt'
 
 test('after-action screen offers recovery-berth continue and load routes with pointer and focus semantics', () => {
   const source = readFileSync(new URL('../src/ui/screens/gameOver.js', import.meta.url), 'utf8');
-  assert.match(source, /Continue from recovery berth/);
+  assert.match(source, /Continue from the recovery dock/);
   assert.match(source, /player:recoveryRequested/);
   assert.match(source, /player:recoveryFailed/);
   assert.match(source, /Load save/);

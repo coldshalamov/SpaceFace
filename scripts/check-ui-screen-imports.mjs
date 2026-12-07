@@ -522,7 +522,7 @@ if (!(gameOverSrc.includes("if (ctx.state) ctx.state.mode = 'menu';")
     },
   });
   if (!gameOverSrc.includes("['cause', 'Loss cause']")
-    || !gameOverSrc.includes("['lifespan', 'Final sortie']")
+    || !gameOverSrc.includes("['lifespan', 'Last flight']")
     || !gameOverSrc.includes('ctx.telemetry')
     || !mainSrc.includes('ctx.telemetry = telemetry')
     || deathCauseLabel({ cause: 'environmental' }) !== 'Environmental hazard'
