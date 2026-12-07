@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** Repo-relative paths of files that have moved onto the token system. Each screen job appends here. */
-export const MOVED = [];
+export const MOVED = ['src/ui/kit/card.js'];
 
 /** Rules that hard-fail inside MOVED files. The rest are report-only everywhere. */
 export const HARD_RULES = ['raw-colour', 'off-scale-space', 'px-font', 'lamp-text-on-tint'];

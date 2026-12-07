@@ -9,6 +9,7 @@ The CSS half is `styles/kit.css` (linked last in `index.html`). Screens import f
 | `temperature.js` | §5 | `setTemperature`, `deriveTemperature`, `bindTemperature`. Reads `document.body.dataset.kScreen` (written by `screenManager.syncVisibility`), `state.player.heat` (wanted at 0.15), `state.ui.docked`, `state.run.kind/phase` (the Crucible run owner — not the spec's illustrative `state.crucible.run`), `state.mode`. Writes only `html[data-k-temp]`. |
 | `sound.js` | §8 | `bindSound(bus)`, `cue(name)` → `bus.emit('audio:cue', { id, gain })` with the ids the audio system already maps. No context, no files, no new ids; the eight UI recipes live in `src/data/audioRecipes.js`. |
 | `dom.js` | §6.5 | `el`, `words`, `rows`, `table`, `hero`, `title` builders with component-scoped roving focus and the kit cues. |
+| `card.js` | tokens | `card({ variant, selected, onPick })` -> `{ root, head, body, foot, update, dispose }` and `pill({ label, tone })`. The factory owns the padding (16 on every side, 12 compact); selected is the edge and an 8 percent tint with text tones unchanged; a button card is at least 44 px tall. Tests: `test/kit-card.test.mjs`. |
 | `lab.js` | §10 | Renders the kit page (`_kitlab.html`, also `_uilab.html`); no game code. |
 
 `ui.init` (`src/ui/uiRoot.js`) calls `bindSound(ctx.bus)` and `bindTemperature(ctx.bus, ctx.state)`
