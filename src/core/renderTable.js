@@ -37,7 +37,7 @@ export const RENDER_TABLE_SLOTS = 8;
 export const RENDER_TABLE_DEFAULT_CAPACITY = 4096;
 export const RENDER_ROW_STRIDE = 24;
 /** Lean transport is off until the track's cutover step flips SF_RENDER_PATH. */
-export const TRANSPORT_LEAN_DEFAULT = false;
+export const TRANSPORT_LEAN_DEFAULT = true;
 
 /** Row field offsets (f64 index within a row). */
 export const RENDER_ROW = Object.freeze({
