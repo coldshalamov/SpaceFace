@@ -51,7 +51,7 @@ export const LEVEL_COLORS = Object.freeze({
   rail: 0x6d7378,
   sleeper: 0x2a2623,
   grate: 0x1a1d20,
-  paint: 0x5c4620,
+  paint: 0x8a6a2c,
   paintPale: 0x3f3c35,
 });
 

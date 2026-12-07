@@ -33,10 +33,10 @@ import { nocturneForScene } from '../nocturne/bridge.js';
 
 export const FOUNDRY_PAINT_LIGHT_RESPONSE = 0.35;
 
-// Deck albedo is one table. Plating reads as dark steel at about 0.12 linear luminance once the worn-steel
+// Deck albedo is one table. Plating reads as dark steel at about 0.085 linear luminance once the worn-steel
 // map (mean linear luminance FOUNDRY_WORN_STEEL_MEAN, measured from foundry-worn-steel-v2.png) multiplies it;
 // grating is darker. rc.foundry-deck-art replaces the map and re-measures the mean; the shader does not change.
-export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.12;
+export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.085;
 export const FOUNDRY_GRATING_ALBEDO_LINEAR = 0.06;
 export const FOUNDRY_WORN_STEEL_MEAN = 0.555;
 const DECK_FINISH_HUES = [0x38434c, 0x3d454d, 0x3a424a, 0x3b454f, 0x39434e];
