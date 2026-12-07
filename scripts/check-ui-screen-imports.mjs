@@ -320,12 +320,12 @@ if (!localizedCoreCopySrc.includes("missionLog: { label: 'Mission Log ({key})' }
   ok++;
 }
 if (!helpSrc.includes("['Touch (phone / tablet)'")
-  || !helpSrc.includes("['Dock / activate', null, 'Dock button (when prompted)'")
-  || !helpSrc.includes("['Open local map', null, 'Map button'")
-  || !helpSrc.includes("['Open mission log', null, 'Log button'")
-  || !helpSrc.includes("['Open chart', null, 'Star button'")
+  || !helpSrc.includes("['Dock / activate', null, 'Dock key (when a station is in range)'")
+  || !helpSrc.includes("['Open local map', null, 'More panel → Local map'")
+  || !helpSrc.includes("['Open mission log', null, 'More panel → Missions'")
+  || !helpSrc.includes("['Open chart', null, 'More panel → Star map'")
   || !helpSrc.includes("['Pause / Help route', null, 'Pause button → Help / Controls'")) {
-  console.log('FAIL helpScreen - touch controls must document Dock/Map/Log/Star/Pause on-screen buttons');
+  console.log('FAIL helpScreen - touch controls must document Dock key, the More panel (maps, missions) and the Pause button');
   fail++;
 } else {
   console.log('ok   helpScreen - touch controls document on-screen menu buttons');
