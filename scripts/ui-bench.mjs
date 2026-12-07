@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Photograph the game's REAL screen modules over stills. Never boot the game to photograph a menu.
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import { listShotIds, resolveShot } from './lib/uiBenchCatalog.mjs';
 import { parseBenchArgs, runUiBenchBatch } from './lib/uiBenchBatch.mjs';
 import { createBenchArrival } from './lib/uiBenchArrival.mjs';
 import { findBannedPlayerWords } from './lib/playerWords.mjs';
+import { judgeAudit, formatAudit } from './lib/uiBenchAudit.mjs';
 import { PNG } from 'pngjs';
 import {
   BENCH_OPENERS, classifyRing, focusLimit, formatFocusVerdict, judgeArrowMoves, judgeFocusStop, judgePadGraph,
@@ -16,7 +17,20 @@ import {
 
 try { os.setPriority(os.constants.priority.PRIORITY_LOW); } catch { /* yield to the game */ }
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const args = parseBenchArgs(process.argv.slice(2));
+// --audit is this file's flag, not parseBenchArgs': parseOptions throws on an unknown flag.
+const argv = process.argv.slice(2);
+const audit = argv.includes('--audit');
+const args = parseBenchArgs(audit ? argv.filter(a => a !== '--audit') : argv);
+args.audit = audit;
+// The audit's default route: the six screens the bench prints as its examples, at desk, small and
+// phone sizes, in seconds with no game boot. An explicit --viewports or --shot keeps its choice.
+if (audit) {
+  if (!argv.some(a => a.startsWith('--viewport'))) {
+    args.viewports = [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }, { width: 844, height: 390 }];
+    args.viewport = args.viewports[0];
+  }
+  if (!args.shots.length) args.shots = ['pause', 'settings', 'flight', 'station-market', 'title', 'chart'];
+}
 process.env.SPACEFACE_PLAYER_STORE_DIR = '';
 
 if (args.list) {
@@ -62,8 +76,12 @@ if (args.list) {
 
 async function shoot(page, id, outDir, base) {
   const started = Date.now();
+  const viewport = page.viewportSize() || { width: 1920, height: 1080 };
+  // The audit's phone cell is 844x390 landscape at pixel ratio 1 (lead 22:15): mount the phone
+  // layout, keep image pixels equal to CSS pixels.
+  const auditPhone = args.audit && viewport.width === 844 && viewport.height === 390;
   const bg = args.bg ? `&bg=${encodeURIComponent(bgUrl(args.bg))}` : '';
-  const phone = args.phone ? '&phone=1' : '';
+  const phone = args.phone || auditPhone ? '&phone=1' : '';
   const extra = args.query ? `&${args.query}` : '';
   const worstCase = args['worst-case'] ? '&worstCase=1' : '';
   const url = `${base}?screen=${encodeURIComponent(id)}&chrome=0${phone}${extra}${worstCase}${bg}`;
@@ -90,15 +108,24 @@ async function shoot(page, id, outDir, base) {
   if (report.visualFactoryFallbacks != null) console.log(`  visual fallbacks: ${report.visualFactoryFallbacks}`);
   let findingCount = printFindings(report);
   console.log('  Open this PNG and look at it.');
+  // The audit block prints for every shot (--shot, --walk and --audit alike); only --audit folds
+  // its hard lines into the cell's ok, so no existing caller's exit code changes.
+  const auditResult = await screenAudit(page, { id, viewport, file });
+  for (const line of formatAudit(auditResult)) console.log(line);
+  findingCount += auditResult.hard.length;
   if (args.probe) await probe(page, args.probe);
   const walked = args.walk ? await walk(page, id, outDir, restoreArrival) : null;
   findingCount += walked?.actions.reduce((n, row) => n + (row.controlReachability?.length || 0), 0) || 0;
+  findingCount += walked?.auditHard || 0;
   const focused = (args.walk || args.focus) ? await focusWalk(page, id, restoreArrival) : null;
   findingCount += focused?.traps.length || 0;
   // A flight shot whose HUD is not on screen, or whose HUD breaks the CX-138 inventory/seat,
   // is a failed photograph even though the page rendered cleanly.
   const hudBroken = (report.hudHidden?.length || 0) + (report.hudInventory?.length || 0);
-  return { ok: (!walked || walked.complete) && (!focused || focused.ok) && hudBroken === 0, report, effectiveMode, findingCount, file: path.relative(ROOT, file), walk: walked, focus: focused,
+  const auditHard = auditResult.hard.length + (walked?.auditHard || 0);
+  return { ok: (!walked || walked.complete) && (!focused || focused.ok) && hudBroken === 0
+      && (!args.audit || auditHard === 0),
+    report, effectiveMode, findingCount, auditHard, file: path.relative(ROOT, file), walk: walked, focus: focused,
     visualReview: 'required; empty geometry findings do not prove a good picture' };
 }
 
@@ -148,6 +175,23 @@ async function settleAnimations(page) {
   });
 }
 
+// The screen audit block: collect the visible runs from the live page (tools/ui-bench-controls.js
+// collectAuditText), then judge them against the composited screenshot just written
+// (scripts/lib/uiBenchAudit.mjs). Runs on the settled picture, after the screenshot, before anything
+// else touches the page. NOT MOUNTABLE screens are skipped: shoot() returns before this is called.
+async function screenAudit(page, { id, viewport, file, label }) {
+  const collected = await page.evaluate(async ({ bars }) => {
+    const controls = await import('/tools/ui-bench-controls.js');
+    return { audit: controls.collectAuditText(document, { barSelectors: bars }), screenText: controls.screenTextForAudit(document) };
+  }, { bars: ['#action-bar', '.sx-dock'] });
+  const png = PNG.sync.read(readFileSync(file));
+  return judgeAudit({
+    id, viewport, png, file: label || path.relative(ROOT, file),
+    records: collected.audit.records, usedColors: collected.audit.usedColors,
+    tokenColors: collected.audit.tokenColors, screenText: collected.screenText,
+  });
+}
+
 async function probe(page, selector) {
   const rows = await page.evaluate(async sel => {
     const out = []; let nodes;
@@ -185,6 +229,8 @@ async function probe(page, selector) {
 }
 
 async function walk(page, id, outDir, restoreArrival) {
+  const viewport = page.viewportSize() || { width: 1920, height: 1080 };
+  let auditHard = 0;
   const controls = await page.evaluate(() => window.BENCH.controls());
   const limit = Math.min(controls.length, args.max), actions = [], errors = [];
   console.log(`  controls: ${controls.length}${controls.length > limit ? ` (trying ${limit}; --max= raises it)` : ''}`);
@@ -246,6 +292,10 @@ async function walk(page, id, outDir, restoreArrival) {
       const clickFile = path.join(outDir, `${safeName(id)}--${String(index + 1).padStart(2, '0')}-${slug(label || 'control')}.png`);
       await page.screenshot({ path: clickFile, timeout: args.timeoutMs }); row.clickFile = path.relative(ROOT, clickFile);
       console.log(`  ${name} synthetic activation  ${clickEffect}  ${row.clickFile}`);
+      // The same audit on each click-state PNG, labelled with that PNG's path (brief §3 step 3).
+      const stateAudit = await screenAudit(page, { id, viewport, file: clickFile, label: path.relative(ROOT, clickFile) });
+      for (const line of formatAudit(stateAudit)) console.log(line);
+      auditHard += stateAudit.hard.length;
     } catch (error) {
       const message = error.message.split('\n')[0];
       errors.push({ index, identity, kind: 'probe-error', message });
@@ -254,7 +304,7 @@ async function walk(page, id, outDir, restoreArrival) {
   }
   console.log('  Open every PNG this walk printed. Each line is one control synthetically activated from the arrival screen; this is behavior evidence, not pointer proof.');
   const attempted = actions.filter(row => row.attempted).length;
-  return { complete: limit === controls.length && errors.length === 0, total: controls.length, attempted,
+  return { complete: limit === controls.length && errors.length === 0, total: controls.length, attempted, auditHard,
     untried: controls.length - attempted,
     activation: 'HTMLElement.click() behavior only; it does not prove a trusted pointer can reach the control',
     actions, errors };
