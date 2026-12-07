@@ -18,6 +18,8 @@ import {
   swarmSlamBanner,
 } from '../src/ui/swarmJuiceHud.js';
 import { latchTargetWithinReach } from '../src/ui/line/model.js';
+import { lineReachForEntity } from '../src/ui/radar.js';
+import { INPUT_WINDOWS } from '../src/data/inputWindows.js';
 import {
   readoutLevel,
   swarmChainReadout,
@@ -176,6 +178,17 @@ test('the latch caption reads the radar’s live Line reach', () => {
   const player = { id: 1, pos: { x: 0, z: 0 }, data: { derived: { tetherSpoolMult: 1 } } };
   assert.equal(latchTargetWithinReach(state, player, { pos: { x: 380, z: 0 }, radius: 6 }), true);
   assert.equal(latchTargetWithinReach(state, player, { pos: { x: 520, z: 0 }, radius: 6 }), false);
+});
+
+test('the latch caption reads in reach across the sim’s 12% reach margin band, and not past it', () => {
+  const state = { playerId: 1 };
+  const player = { id: 1, pos: { x: 0, z: 0 }, data: { derived: { tetherSpoolMult: 1 } } };
+  const reach = lineReachForEntity(state, player);
+  const inBand = reach * (1 + INPUT_WINDOWS.rangeMarginFrac) - 1;
+  assert.ok(inBand > reach, 'the band lies beyond the bare reach');
+  assert.equal(latchTargetWithinReach(state, player, { pos: { x: inBand, z: 0 }, radius: 0 }), true,
+    'a target inside the margin band is one the sim latches, so the glass says in reach');
+  assert.equal(latchTargetWithinReach(state, player, { pos: { x: reach * (1 + INPUT_WINDOWS.rangeMarginFrac) + 2, z: 0 }, radius: 0 }), false);
 });
 
 // ── 5a. One level for both readouts ──────────────────────────────────────────────────────────

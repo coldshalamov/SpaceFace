@@ -6,6 +6,7 @@ import { isMassSeedTetherEligible } from '../../systems/massSeed.js';
 import { isCrackerRunWorkLoad } from '../crackerRunGuidance.js';
 import { targetDisplayName } from '../targetPanel.js';
 import { lineReachForEntity } from '../radar.js';
+import { INPUT_WINDOWS } from '../../data/inputWindows.js';
 import { representativeActorForId, structuralActorIsSuperseded } from '../../render/representativeCombatActors.js';
 
 export const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
@@ -420,7 +421,8 @@ export function latchTargetWithinReach(state, player, target) {
   if (!player?.pos || !target?.pos) return false;
   const reach = lineReachForEntity(state, player);
   const radius = Math.max(0, Number(target.radius) || 0);
-  return Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z) <= reach + radius;
+  // The same test the sim's acquisition admission uses: the reach widened by the table margin.
+  return Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z) <= reach * (1 + INPUT_WINDOWS.rangeMarginFrac) + radius;
 }
 
 // VERB-29: the orbit assist publishes a live ship→anchor radius on every player flight frame
