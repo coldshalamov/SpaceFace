@@ -19172,6 +19172,13 @@ export const render = {
       && !(payload && (payload.continuous === true || payload.noTeleport === true))
       && getLoadSession(this).keepGpu !== true
       && !(gpu && gpu.software === true);
+    // The sim's enter step asks the render owner to arm the arrival hold (an intent, not a write
+    // into render state): the hold and its epoch stamp live on this launch's LoadSession.
+    state.render.armSectorShellAdmission = (enterSerial) => {
+      const holds = getLoadSession(this).holds;
+      holds.sectorShellAdmission = true;
+      holds.sectorShellAdmissionSerial = enterSerial;
+    };
     // Mirror of the listener's continuous branch (the arm site below): a live-GPU
     // continuous enter always takes the handoff hold, so the same deferred-FIFO
     // materializers hard enters hand to the cook can defer here too — the hold's

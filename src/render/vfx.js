@@ -1,4 +1,5 @@
 import { npcPropulsionVisible } from './npcPropulsionOwnership.js';
+import { getLoadSession } from './loadSession.js';
 import { foundryGroundEventSpec } from './arenaSets/foundryEventLight.js';
 import { getWorldFrame, noteWorldLayer, worldNowFor } from './worldFrame.js';
 import { isLatchActor,latchNinePropulsionAwake,createLatchNinePlumeBatch } from './latchNineVisuals.js';
@@ -3582,7 +3583,7 @@ export const vfx = {
     x, z, vx, vz, life, size0, size1, c0, c1, drag, y, vy, trailAxis, trailStretch,
     admissionPriority,
   ) {
-    if (this.state?.render?.openingVfxFrozen === true) return null;
+    if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return null;
     if (!this._scene) return;
     if (this._leanEffects) {
       return this._spawnLeanParticle(
@@ -3784,7 +3785,7 @@ export const vfx = {
     kind, x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect = 1, roll = null,
     admissionPriority,
   ) {
-    if (this.state?.render?.openingVfxFrozen === true) return null;
+    if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return null;
     if (!this._scene) return null;
     // Status-attached marks arrive pre-scaled by their own accessibility plan and life-clipped to
     // the owning status; a second pass here would double-dim them and clamp short-lived marks'
@@ -3904,7 +3905,7 @@ export const vfx = {
   },
 
   _spawnTrailStreak(x, y, z, life, size0, size1, op0, color, vx, vz, admissionPriority) {
-    if (this.state?.render?.openingVfxFrozen === true) return null;
+    if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return null;
     if (!richEngineTrailsEnabled(this.state && this.state.settings && this.state.settings.video)) return null;
     if (!this._scene || !this._trailStreakPool) return null;
     if (this._leanEffects) {
@@ -3953,7 +3954,7 @@ export const vfx = {
     x, y, z, life, width, length, op0, color, vx, vz, axisX = null, axisZ = null,
     admissionPriority,
   ) {
-    if (this.state?.render?.openingVfxFrozen === true) return null;
+    if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return null;
     if (!this._scene || !this._trailStreakPool) return null;
     if (this._leanEffects) {
       return this._spawnLeanStreak(x, y, z, life, width, length, op0, color, vx, vz,
@@ -6016,7 +6017,7 @@ export const vfx = {
     this._initArcadeStructural();
     const fx = this._arcadeStructural;
     if (!fx || typeof fx.emitImpact !== 'function') return false;
-    if (this.state && this.state.render && this.state.render.openingVfxFrozen === true) return false;
+    if (this.state && this.state.render && getLoadSession(this.state.render).holds.vfxFrozen === true) return false;
     const options = opts || _emptyImpactOpts;
     const acc = resolveVfxAccessibilityProfile(this.state && this.state.settings);
     // _composeImpact can be reached before _initPools on partial/staged instances, so the pool
@@ -6913,7 +6914,7 @@ export const vfx = {
   _spawnArcadeStructuralBurst(req) {
     this._initArcadeStructural();
     if (!this._arcadeStructural || !req) return false;
-    if (this.state?.render?.openingVfxFrozen === true) return false;
+    if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return false;
     // Consume-and-clear the death receipt's breach heat: whatever burst runs next on this
     // shared scratch starts clean.
     const breachHeat = req.breachHeat || null;
@@ -10633,7 +10634,7 @@ export const vfx = {
   // already moved the body; this is the wave's arrival mark, kept deliberately cheap
   // (two sprites, table draw distance, reduced-motion drops the particles).
   _onShockwavePass(p) {
-    if (!this._scene || !p || p.level == null || this.state?.render?.openingVfxFrozen === true) return;
+    if (!this._scene || !p || p.level == null || getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return;
     const body = this._ent(p.targetId);
     const pos = body && body.pos;
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
@@ -10662,7 +10663,7 @@ export const vfx = {
   // Shared retained surface pool for received compression, reflected material and subsystem
   // state. Each construction uses the native contact/body; no camera-trauma value becomes WU.
   _emitCombatContact(kind, p) {
-    if (!this._scene?.add || !p || this.state?.render?.openingVfxFrozen === true) return false;
+    if (!this._scene?.add || !p || getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return false;
     const pos = p.receipt?.point || p.position || p.pos || this._ent(p.targetId ?? p.aId)?.pos;
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return false;
     const player = this._ent(this.state?.playerId);
@@ -12456,7 +12457,7 @@ export const vfx = {
       this._reassertPerfVfxRoots();
       return;
     }
-    if (this.state && this.state.render && this.state.render.openingVfxFrozen === true) {
+    if (this.state && this.state.render && getLoadSession(this.state.render).holds.vfxFrozen === true) {
       // The loading boundary already captured every VFX leaf active in the exact first picture.
       // Do not activate a motion/weapon/drive pool between that census and its first submit; the
       // VFX hold releases at first paint and normal VFX cadence resumes on the next frame.

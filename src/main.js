@@ -2,6 +2,7 @@
 // flight scene, and runs the loop. The skeleton bootstraps a playable scene directly; once the
 // save system is implemented it owns newGame() and this delegates to it.
 import * as THREE from 'three';
+import { getLoadSession } from './render/loadSession.js';
 import { createGameState } from './core/gameState.js';
 import { clearEntityRuntime } from './core/entity.js';
 import { resetEntityTransforms } from './core/transformTable.js';
@@ -685,7 +686,7 @@ async function boot(handoff = null) {
     // The title route must become usable promptly. Heavy shader/asset warmup is sector-scoped in
     // renderer.js once a run exists; running the all-archetype precompile here competes with the
     // New Game authored-visual queue and can strand Launch in loading on software WebGL.
-    state.render.pipelinePrecompileReady = Promise.resolve({ skipped: true, reason: 'deferred until first sector' });
+    getLoadSession(state.render).promises.pipelinePrecompile = Promise.resolve({ skipped: true, reason: 'deferred until first sector' });
     // Title-dwell warm (LOAD-TIME-1): the opening sector cook pays a first-use
     // program compile for every pipeline the first scene draws (~460 ms each on
     // hardware GL; a full CPU shader build under SwiftShader, which is what the
@@ -1182,7 +1183,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       bus, runTransitionGuard, transitionToken, 'new-game',
       'gpu-resources', 0.9, 'Preparing the opening route',
       () => {
-        const ledger = state.render && state.render.openingCookLedger;
+        const ledger = state.render && getLoadSession(state.render).census.cookLedger;
         const rows = Array.isArray(ledger) ? ledger.filter((row) => row && row.step && row.step !== 'lane') : [];
         const done = rows.filter((row) => row.outcome === 'resolved' || row.outcome === 'skipped').length;
         return done > 0
@@ -1212,7 +1213,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
         }
       },
     ),
-    readPackageAdmission: () => (state.render && state.render.requiredPackageAdmission) || null,
+    readPackageAdmission: () => (state.render && getLoadSession(state.render).census.requiredPackageAdmission) || null,
     awaitSettledPackageAdmission: () => settleRequiredPackageAdmission(state),
     reportProgress: (stage) => {
       bootMark(`stage:${stage && stage.id || 'unknown'}`, stage && stage.label);
@@ -1495,7 +1496,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
     if (!runTransitionGuard.isCurrent(transitionToken)) return { stale: true };
     {
       const stopCookPulse = startGatePulse('gpu-resources', 0.9, 'Preparing the opening route', () => {
-        const ledger = state.render && state.render.openingCookLedger;
+        const ledger = state.render && getLoadSession(state.render).census.cookLedger;
         const rows = Array.isArray(ledger) ? ledger.filter((row) => row && row.step && row.step !== 'lane') : [];
         const done = rows.filter((row) => row.outcome === 'resolved' || row.outcome === 'skipped').length;
         return done > 0

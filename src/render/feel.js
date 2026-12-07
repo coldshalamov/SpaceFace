@@ -21,6 +21,7 @@
 // This is a render-phase system (no sim update). Driven from registry.renderUpdate -> feel.frame().
 // All event subscriptions are registered in init; frame() integrates the timers.
 import { damp } from '../core/math.js';
+import { getLoadSession } from './loadSession.js';
 import { COMBAT_PACE_PRESENTATION, combatPaceSourceIntensity } from './combatPacePresentation.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { arcadeEffectsLevel } from '../data/swarmJuice.js';
@@ -1393,7 +1394,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     const settings = state.settings;
     if (!render) return;
     const inactive = state.mode !== 'flight' || !this._modalClear() || photoFeel.active
-      || render.sectorShellAdmission || !(state.timeScale > 0);
+      || getLoadSession(render).holds.sectorShellAdmission || !(state.timeScale > 0);
     const targetIntensity = inactive ? 0 : combatPaceSourceIntensity(state);
     if (targetIntensity === 0 && !render.combatPaceVignette && !render.combatPaceEffect) return;
 
@@ -1420,7 +1421,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     const video = state && state.settings && state.settings.video;
     if (state !== this.state || !state || (state.mode !== 'flight' && !(state.mode === 'paused' && deathSheet))
         || state.ui?.docked || (Array.isArray(stack) && stack.length > 0 && !deathSheet)
-        || state.render?.photoMode?.active || state.render?.sectorShellAdmission
+        || state.render?.photoMode?.active || getLoadSession(state.render)?.holds.sectorShellAdmission
         || video?.motionReduce || video?.flashReduce
         || state.settings?.accessibility?.flashReduce) this._deathBellFrameHoldS = 0;
     return this._deathBellFrameHoldS > 0;
@@ -1442,7 +1443,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       this._pendingSwarmBossBeat = null;
       const st = this.state;
       if (st.run?.wave === wave && st.mode === 'flight' && this._modalClear()
-        && !st.render?.sectorShellAdmission && !photoModeFeelPresentation(st).silencePunch
+        && !getLoadSession(st.render)?.holds.sectorShellAdmission && !photoModeFeelPresentation(st).silencePunch
         && arcadeEffectsLevel(st.settings) === 'full' && this._holdCameraBeat(HS_CAMERA_HOLD_MAX, 'bossBreak')) {
         this._swarmHeroHoldCooldownS = SWARM_HERO_HOLD_REARM_S;
       }
