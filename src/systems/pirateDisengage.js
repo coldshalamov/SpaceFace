@@ -8,35 +8,10 @@ import { pirateDoctrineForEntity } from '../data/pirateDoctrines.js';
 import { hash32 } from '../core/rng.js';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
 import { massline2Flag } from '../data/featureFlags.js';
-import { entityIndexVersion, entityIndexLaneVersion, indexedShipLikeScan } from '../world/livingWorldViews.js';
+import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
 import { JETTISONED_CARGO_PAYLOAD_TYPE } from './lootShards.js';
 import { rememberMoralDebt } from './moralMemory.js';
-
-/** Bench A/B: production default ON. Quiet latch skips pirateDisengage's dual
- * shipLike census (lawfulPatrols + combatantSquads) when no active combatants
- * remain. Soft-GPU fps not claimed. Fresh combat residual after #149 bountyHunt
- * (not bounty/salvage/sanctuary/cones/catch-nets/weapons deepen). */
-let PIRATE_DISENGAGE_EMPTY_QUIET_LATCH = true;
-export function setPirateDisengageEmptyQuietLatchForBench(enabled) {
-  PIRATE_DISENGAGE_EMPTY_QUIET_LATCH = enabled !== false;
-}
-export function getPirateDisengageEmptyQuietLatchForBench() {
-  return PIRATE_DISENGAGE_EMPTY_QUIET_LATCH !== false;
-}
-
-/** Membership rescan while latched (0.5 s @ 60 Hz). */
-const PIRATE_DISENGAGE_EMPTY_QUIET_RESCAN_TICKS = 30;
-
-/** Membership lanes for the quiet latch — patrols + combatant squads read shipLike only. */
-const PIRATE_DISENGAGE_QUIET_LANES = ['shipLike'];
-
-function publishPirateDisengageQuiet(state, latched) {
-  if (!state) return;
-  const rt = state.pirateDisengageRuntime || (state.pirateDisengageRuntime = {});
-  rt.emptyQuietLatched = !!latched;
-}
-
 
 const PATROL_RADIUS = 900;
 const NERVE_DELAY_S = 1.0;
@@ -64,41 +39,11 @@ export const pirateDisengage = {
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || {};
     this._subs = [];
-    this._combatantsQuiet = null;
-    this._combatantWakeSeq = 0;
-    // Combatant arrivals only trip the quiet-latch wake — aggregate bookkeeping
-    // that scans the coalesced batch once instead of paying a dispatch per spawn.
-    this._listen('entity:spawnedBatch', (p) => this._onEntitySpawnedBatch(p));
-    // Boundary wakes: newGame() is not dispatched on the live route (this system is
-    // not in FRESH_RUN_SYSTEMS), so save/run/sector transitions arrive only here.
-    // A parley resolution can stamp forcePlayerTarget without a spawn — wake there too.
-    this._listen('save:loaded', () => this.noteCombatantWake());
-    this._listen('game:new', () => this.noteCombatantWake());
-    this._listen('game:newGame', () => this.noteCombatantWake());
-    this._listen('sector:enter', () => this.noteCombatantWake());
-    this._listen('pirateParley:resolved', () => this.noteCombatantWake());
     // The surrendered crew's offered yield: the deck answers here.
     this._listen('pirateDisengage:verdict', (p) => this._onYieldVerdict(p || {}));
     // Killing a yielding crew is itself the answer — close the open offer at the
     // kill, not at the deck's stale-card grace.
     this._listen('entity:killed', (p) => this._onYieldCrewKilled(p));
-  },
-
-  /** External wake when a combatant role is stamped without a fresh spawn index bump. */
-  noteCombatantWake() {
-    this._combatantWakeSeq = (this._combatantWakeSeq | 0) + 1;
-    this._combatantsQuiet = null;
-  },
-
-  _onEntitySpawnedBatch(payload) {
-    if (!this.state) return;
-    const receipts = payload && payload.receipts;
-    if (!Array.isArray(receipts)) return;
-    const entities = this.state.entities;
-    for (const receipt of receipts) {
-      const entity = receipt && (receipt.entity || (entities && entities.get && entities.get(receipt.id)));
-      if (entity && isActiveCombatant(entity, this.state)) { this.noteCombatantWake(); return; }
-    }
   },
 
   _listen(evt, fn) {
@@ -109,38 +54,12 @@ export const pirateDisengage = {
 
   newGame() {
     if (this.state) this.state.pirateDisengage = freshState();
-    this._combatantsQuiet = null;
-    this._combatantWakeSeq = 0;
-    publishPirateDisengageQuiet(this.state, false);
   },
 
   update(_dt, state) {
     if (state.mode && state.mode !== 'flight') return;
     this.state = state;
     const own = ensureState(state);
-    // Quiet open flight: no active pirate/hostile combatants still paid TWO full
-    // shipLike censuses (lawfulPatrols + combatantSquads / isActiveCombatant) every
-    // tick. Latch when combatantSquads stays empty; wake on membership, combatant
-    // spawn/tag, or 0.5 s rescan. Soft-GPU fps not claimed. Fresh combat residual
-    // after #149 bountyHunt (not bounty/salvage/sanctuary/cones/catch-nets).
-    if (PIRATE_DISENGAGE_EMPTY_QUIET_LATCH !== false) {
-      const laneVersion = entityIndexLaneVersion(state, PIRATE_DISENGAGE_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-      const tick = state.tick | 0;
-      const wakeSeq = this._combatantWakeSeq | 0;
-      const quiet = this._combatantsQuiet;
-      if (quiet
-        && membership != null
-        && quiet.membership === membership
-        && quiet.wakeSeq === wakeSeq
-        && ((tick - (quiet.armedTick | 0)) < PIRATE_DISENGAGE_EMPTY_QUIET_RESCAN_TICKS)) {
-        publishPirateDisengageQuiet(state, true);
-        return;
-      }
-    } else if (this._combatantsQuiet) {
-      this._combatantsQuiet = null;
-      publishPirateDisengageQuiet(state, false);
-    }
     const now = state.simTime || 0;
     const patrols = lawfulPatrols(state);
     const squads = combatantSquads(state);
@@ -152,26 +71,6 @@ export const pirateDisengage = {
     for (const squadId of Object.keys(own.squads)) {
       const yieldRec = own.squads[squadId];
       if (yieldRec && yieldRec.yieldState === 'offered') this._tickOpenYield(yieldRec, now, state);
-    }
-    if (PIRATE_DISENGAGE_EMPTY_QUIET_LATCH !== false) {
-      if (squads.size === 0) {
-        const laneVersion = entityIndexLaneVersion(state, PIRATE_DISENGAGE_QUIET_LANES);
-        const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-        if (membership != null) {
-          this._combatantsQuiet = {
-            membership,
-            wakeSeq: this._combatantWakeSeq | 0,
-            armedTick: state.tick | 0,
-          };
-          publishPirateDisengageQuiet(state, true);
-        } else {
-          this._combatantsQuiet = null;
-          publishPirateDisengageQuiet(state, false);
-        }
-        return;
-      }
-      this._combatantsQuiet = null;
-      publishPirateDisengageQuiet(state, false);
     }
     for (const [squadId, members] of squads) {
       let rec = own.squads[squadId];

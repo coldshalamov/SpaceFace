@@ -9,10 +9,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
-import {
-  pirateDisengage,
-  setPirateDisengageEmptyQuietLatchForBench,
-} from '../src/systems/pirateDisengage.js';
+import { pirateDisengage } from '../src/systems/pirateDisengage.js';
 
 const SURRENDER_OFFER_WINDOW_S = 12.0;
 
@@ -90,7 +87,6 @@ function yieldResolved(ctx) {
 }
 
 test('an unanswered yield offer resolves on the window — neglect reads as let them go', () => {
-  setPirateDisengageEmptyQuietLatchForBench(false);
   const ctx = boot();
   const { rec } = forceSurrender(ctx);
   // Expire the 12 s window without a verdict, then tick once more.
@@ -110,7 +106,6 @@ test('an unanswered yield offer resolves on the window — neglect reads as let 
 });
 
 test('a refused verdict resolves the offer without touching the crew state', () => {
-  setPirateDisengageEmptyQuietLatchForBench(false);
   const ctx = boot();
   const { rec } = forceSurrender(ctx);
   ctx.bus.emit('pirateDisengage:verdict', { squadId: 'sq:yield', accept: false, source: 'deck' });
@@ -122,7 +117,6 @@ test('a refused verdict resolves the offer without touching the crew state', () 
 });
 
 test('killing the yielding crew closes the offer at the kill', () => {
-  setPirateDisengageEmptyQuietLatchForBench(false);
   const ctx = boot();
   const { rec } = forceSurrender(ctx);
   // One death leaves the offer standing on the survivor.
@@ -142,7 +136,6 @@ test('killing the yielding crew closes the offer at the kill', () => {
 });
 
 test('a verdict landing on a dead crew resolves killed, never accepted', () => {
-  setPirateDisengageEmptyQuietLatchForBench(false);
   const ctx = boot();
   const { rec } = forceSurrender(ctx);
   for (const ship of ctx.squad) ship.alive = false;
@@ -155,7 +148,6 @@ test('a verdict landing on a dead crew resolves killed, never accepted', () => {
 });
 
 test('an accepted verdict still dumps pods and runs the crew clean', () => {
-  setPirateDisengageEmptyQuietLatchForBench(false);
   const ctx = boot();
   const { rec } = forceSurrender(ctx);
   const before = ctx.state.entityList.length;
