@@ -222,7 +222,8 @@ whole-body routing; inspect the exact `defId` in both maps before assuming which
 The release asset build (`scripts/build-sg04-release-assets.mjs`) uses three folders beside `assets/ships/release/`; never edit them by hand.
 
 - `release.__lock/` is the build's mutex. `owner.json` inside it records the running build's pid. A second build refuses to start while that pid is alive, and clears the lock itself once the pid has exited. A `release.__lock/` with no readable `owner.json` blocks every build until it is removed; remove it only when no release build process is running.
-- `release.__building/` is the staged release tree. A normal build clears it and rebuilds; `--resume-valid` and `scripts/patch-single-release-place.mjs` read what is already staged there.
+- `release.__building/` is the staged release tree. A normal build clears it and rebuilds; `--resume-valid` and `scripts/patch-single-release-place.mjs` read what is already staged there. A failed build leaves it behind. Once no release build process is running a leftover can be deleted; that only discards what those two would have reused.
+- Other tools read the presence of `release.__lock/` or `release.__building/` as a release build in flight: the Helios hub Blender builders (`tools/blender/build_m4_helios_hub_v2.py`, `v3`, `v7`, `v8`, `v9`) refuse to start, and `scripts/check-career-ladder-ui-browser.mjs` skips its browser route as pending retry. A leftover folder therefore stalls them too, and a test that mints `release.__building/` must remove it.
 - `release.__previous/` holds the old live tree for the moment of the swap (`release/` → `release.__previous/`, `release.__building/` → `release/`) and is deleted after. If `release/` is missing and `release.__previous/` exists, a swap failed: rename `release.__previous/` back to `release/` instead of deleting it.
 
 ---
