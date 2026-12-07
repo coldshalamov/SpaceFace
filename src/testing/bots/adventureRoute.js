@@ -14,6 +14,7 @@ import { commitDockedUiState } from '../../ui/dockStateCommit.js';
 import { buildSystemModel, emitGalaxyMapPrimaryAction, resolveGalaxyMapPrimaryAction } from '../../ui/galaxyMap.js';
 import { boardLeadOfferId, missionDossierReadiness } from '../../ui/station/screens/contracts.js';
 import { commitStationUndock } from '../../ui/station/stationHubModel.js';
+import { WARM_CARGO_SOURCE } from '../../ui/station/stationMissionModel.js';
 
 const HELIOS = 'station_helios';
 const NO_FLIGHT_INPUT = { keys: new Set(), fire: false };
@@ -200,7 +201,11 @@ export function createAdventureFirstHour({ state, bus }) {
     }
     const posted = state.missions?.boards?.[HELIOS]?.slots;
     const offers = Array.isArray(posted) ? posted.filter(Boolean) : [];
-    const id = boardLeadOfferId(offers, state);
+    // This route flies the Helios -> Ceres Ice Volatiles haul and its lane ambush. A New Game's
+    // board leads with the pilot's own starter job (a mining cut), so the haul is taken by its
+    // source; the board's lead is the fallback for a board that does not post it.
+    const haul = offers.find(row => row.source === WARM_CARGO_SOURCE);
+    const id = haul ? String(haul.id) : boardLeadOfferId(offers, state);
     const offer = id && offers.find(row => String(row.id) === id);
     if (!offer || requestedOffer?.id === offer.id || !missionDossierReadiness(offer, state).canAccept) return;
     requestedOffer = offer;

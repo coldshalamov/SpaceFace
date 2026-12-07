@@ -198,10 +198,9 @@ function seedRiskScaleShot(state, kind) {
  *  the speed race, the Ice Volatiles run and the pilot's own starter job (the real sync methods). */
 let benchFirstDockSaved = null;
 function seedFirstDockBoard(state, board) {
-  if (!benchFirstDockSaved) {
-    benchFirstDockSaved = { onboarding: structuredClone(state.onboarding ?? null), ownedShips: state.player.ownedShips };
-  }
+  if (!benchFirstDockSaved) benchFirstDockSaved = { onboarding: structuredClone(state.onboarding ?? null) };
   state.onboarding = { ...(state.onboarding || {}), active: true, finished: false, choiceOfferIds: [] };
+  // restoreBaseline() owns ownedShips: every shot after this one starts from the bench's own hull
   state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: [...NEW_GAME.fittedModules] }];
   const owner = benchMissionOwner;
   const info = owner && stationInfoFor(state, 'station_helios');
@@ -213,7 +212,6 @@ function seedFirstDockBoard(state, board) {
 function unseedFirstDockBoard(state) {
   if (!benchFirstDockSaved) return;
   state.onboarding = benchFirstDockSaved.onboarding;
-  state.player.ownedShips = benchFirstDockSaved.ownedShips;
   benchFirstDockSaved = null;
 }
 
