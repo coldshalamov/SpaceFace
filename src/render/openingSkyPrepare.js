@@ -6,7 +6,7 @@
 // "Launch round 1" press. The Swarm door lands in the Foundry arena, whose sector is lit through
 // the Foundry look; Adventure's opening sees the same home sector with its own look. Both are
 // offered. Anything else (another arena, a Continue elsewhere) builds at entry exactly as before.
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { resolveSectorVisualProfile } from '../data/sectorVisualProfiles.js';
 import { FOUNDRY_ARENA_ID, survivalArenaById } from '../data/survivalArenas.js';
 import { foundryLookProfile } from './look.js';
@@ -15,7 +15,7 @@ export function prepareOpeningSkyFields(spaceBg) {
   if (!spaceBg || typeof spaceBg.prepareSectorStars !== 'function') return 0;
   const arena = survivalArenaById(FOUNDRY_ARENA_ID);
   const sectorId = arena && arena.sectorId;
-  const sector = sectorId ? SECTORS.find((s) => s.id === sectorId) : null;
+  const sector = sectorId ? SECTOR_BY_ID.get(sectorId) : null;
   if (!sector) return 0;
   const home = resolveSectorVisualProfile(sector);
   let offered = 0;

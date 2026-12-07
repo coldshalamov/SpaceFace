@@ -22,7 +22,7 @@ import { BOMB_PROXY_RADIUS, BOMB_VISUAL_RADIUS } from '../systems/bombs.js';
 import { faunaSpeciesById } from '../data/alienFauna.js';
 import { ALIEN_SITES } from '../data/alienEcology.js';
 import { planBolusLayout } from '../data/theBolus.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { resolveSectorVisualProfile } from '../data/sectorVisualProfiles.js';
 import { defaultShipAppearance } from '../core/shipAppearance.js';
 import { connectivityMask } from '../systems/siteLogistics.js';
@@ -492,7 +492,7 @@ export function installFleetLook(SF) {
   }
 
   function preparePreview(scene) {
-    const sector = activeSector || SECTORS.find((s) => s.id === 'sector_helios_prime') || null;
+    const sector = activeSector || SECTOR_BY_ID.get('sector_helios_prime') || null;
     if (!initialized) {
       renderSystem = SF.registry && typeof SF.registry.get === 'function' ? SF.registry.get('render') : null;
       try { renderSystem?._adaptive?.setEnabled(false); } catch (_) {}
@@ -1172,7 +1172,7 @@ export function installFleetLook(SF) {
     // --sector=<id>: apply that sector's authored visual-profile rig (intensity + key/fill tint +
     // signature-hero aim) to the live lights before the next shot.
     setSector: (sectorId) => {
-      const sector = SECTORS.find((s) => s.id === sectorId) || null;
+      const sector = SECTOR_BY_ID.get(sectorId) || null;
       if (!sector) return false;
       activeSector = sector;
       return true;

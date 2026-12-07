@@ -15,7 +15,7 @@
 // prepareSectorCast below is the launch warm's pinned closed-cast preload (the opening owns it).
 
 import { levelStackFor, needSetFor } from './contentManifest.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { pacedFrameSpend, PACED_FRAME_BUDGET_MS } from './decodeTaskBudget.js';
 import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
 import {
@@ -419,7 +419,7 @@ export function createSectorArchetypeBank(options = {}) {
   const stackFor = typeof options.stackFor === 'function' ? options.stackFor : levelStackFor;
   const neighborsOf = typeof options.neighborsOf === 'function'
     ? options.neighborsOf
-    : (sid) => (SECTORS.find((row) => row.id === sid)?.neighbors || []);
+    : (sid) => (SECTOR_BY_ID.get(sid)?.neighbors || []);
   const sectorLoads = new Map(); // sector-tier manifestId -> entry
   const entryIdBySector = new Map(); // sectorId -> manifestId
   const leaseSector = new Map(); // single-lease owner ('charge','crossing','recovery','arrival') -> sectorId

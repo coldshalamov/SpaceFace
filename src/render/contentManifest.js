@@ -9,8 +9,8 @@
 //
 // Pure data. No Three.js, no DOM, no randomness: the same inputs give the same manifest.
 
-import { ENEMY_TYPES } from '../data/enemies.js';
-import { SECTORS } from '../data/sectors.js';
+import { ENEMY_BY_ID, ENEMY_TYPES } from '../data/enemies.js';
+import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { SWARM_DROP_DEFS } from '../data/swarmDrops.js';
 import { SWARM_ARENA_LADDER } from '../data/swarmArenaLadder.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
@@ -93,8 +93,6 @@ const ADVENTURE_TRAFFIC_SHIPS = Object.freeze([
   'ship_mule', 'ship_kestrel', 'ship_pelican', 'ship_wasp', 'ship_drifter', 'ship_hornet', 'ship_hawser',
   'ship_ironback', 'ship_ranger',
 ]);
-
-const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((row) => [row.id, row]));
 
 /** Sector rules that pick the hostile pool; one copy, shared with precompile's sector tier. */
 export function adventureEnemyPoolForSector(sector) {
@@ -563,7 +561,7 @@ export function adventureSectorManifest(sector) {
 
 /** The opening Adventure sector's manifest (the sector a new game starts in). */
 export function adventureOpeningManifest(startingSectorId = 'sector_helios_prime') {
-  const sector = SECTORS.find((row) => row && row.id === startingSectorId) || null;
+  const sector = SECTOR_BY_ID.get(startingSectorId) || null;
   return adventureSectorManifest(sector);
 }
 
