@@ -130,7 +130,7 @@ assert.match(controlPrompt('mining', 'kbm'), /RMB select · hold to mine/);
 // aboard, B leaves once aboard. The prompt is the contract; read it live.
 assert.match(controlPrompt('station', 'gamepad'), /↑ dock when prompted/,
   'the gamepad station prompt must name the live dock button');
-assert.match(controlPrompt('mining', 'touch'), /Mine button/);
+assert.match(controlPrompt('mining', 'touch'), /right side to aim at a rock/);
 
 const readme = read('README.md');
 assert.match(readme, /\|\s*Massline[^|]*\|\s*\*\*Space\*\*/,

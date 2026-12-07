@@ -155,7 +155,7 @@ assert.match(controlPrompt('flight', 'gamepad'), /\S+ mine\b/,
   'controlPrompts must advertise gamepad mining with its live glyph');
 assert.match(controlPrompt('station', 'gamepad'), /\b\S+ dock\b/,
   'controlPrompts must advertise gamepad docking with its live glyph');
-assert.match(controlPrompt('mining', 'touch'), /Mine button/,
+assert.match(controlPrompt('mining', 'touch'), /right side to aim at a rock/,
   'controlPrompts must include touch mining copy');
 assert.match(readme, /\|\s*Dock\s*\|\s*\*\*E\*\*/, 'README controls must document E as the primary dock key');
 assert.match(readme, /\|\s*Codex\s*\|\s*\*\*K\*\*/, 'README controls must document K as the Codex key');

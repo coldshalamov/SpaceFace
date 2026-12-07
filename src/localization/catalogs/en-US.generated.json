@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "f32efa2f0f48ac5079e62abf096f6c8d865935a824cc960bf863e5fa87af99e0",
+  "inventoryDigest": "8bc4986c2a69593c94e3776a65d6beaf7fffbd7630c7bb4ea0a5ba5762288f12",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.02a8c25cf822": "Right mouse or F",
@@ -14926,6 +14926,7 @@
     "loc.src.ui.galaxymap.field.label.52cee4744368": "Ignore",
     "loc.src.ui.galaxymap.field.label.55028be9efa3": "Gate closed",
     "loc.src.ui.galaxymap.field.label.5ded2ac4351d": "{def_name} lens",
+    "loc.src.ui.galaxymap.field.label.6135a42a7b34": "47-A sample",
     "loc.src.ui.galaxymap.field.label.67e65c705514": "Set Waypoint",
     "loc.src.ui.galaxymap.field.label.67e91444ec32": "Plot Course",
     "loc.src.ui.galaxymap.field.label.6ce6e797234a": "Inspect",
@@ -14939,7 +14940,6 @@
     "loc.src.ui.galaxymap.field.label.a3f9f10e26e7": "Ignore raid",
     "loc.src.ui.galaxymap.field.label.ae3bd85c063a": "Frame",
     "loc.src.ui.galaxymap.field.label.b756362defc1": "Places",
-    "loc.src.ui.galaxymap.field.label.b8334cc89c39": "47-A Recovery Site",
     "loc.src.ui.galaxymap.field.label.bcf4279c5dc5": "Select and frame",
     "loc.src.ui.galaxymap.field.label.bf869543e9ea": "Conditions",
     "loc.src.ui.galaxymap.field.label.c6527914b8e5": "Danger",
@@ -15805,7 +15805,7 @@
     "loc.src.ui.orrery.flightpreview.field.label.10ffaa9fabd4": "Raider · 2.1k",
     "loc.src.ui.orrery.flightpreview.field.name.7f751820efd2": "Hauler 12",
     "loc.src.ui.orrery.flightpreview.field.name.cb60029d02ba": "Hitch",
-    "loc.src.ui.orrery.flightpreview.field.text.d4e4e3a6b3a3": "Recover the 47-A sample from the marked rock",
+    "loc.src.ui.orrery.flightpreview.field.text.a3e8521f9be0": "Bring the 47-A sample to Helios Station",
     "loc.src.ui.orrery.footprintdial.attr.aria.label.1bf4f595df01": "Sources on the heat dial",
     "loc.src.ui.orrery.footprintdial.attr.aria.label.cffb9099123b": "Source {index_1} of {sources_length}: {src_name_src_label_src_id}{src_open_open_settled}",
     "loc.src.ui.orrery.footprintdial.attr.aria.label.d0b27b23638c": "Escape clock: {Math_ceil_escapeTotal_rd} s to clean outside the search zone. Left or down waits longer; right or up comes back.",

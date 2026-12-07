@@ -133,18 +133,18 @@ const GAMEPAD_PROMPTS = Object.freeze(Object.fromEntries(Object.entries({
 }).map(([key, line]) => [key, dropUnboundHints(line)])));
 
 const TOUCH_PROMPTS = Object.freeze({
-  flight: 'Left stick fly  •  Right stick aim  •  Fire button  •  Mine button  •  Boost button  •  Dock/Map/Log/Star/Pause buttons',
-  mining: 'Mine button hold to mine  •  Release to cool  •  Fly through cargo drift  •  Touch target controls for signals',
-  combat: 'Fire button  •  Right stick aim at target  •  Boost button to dodge',
-  station: 'Dock button docks near stations  •  Hub: tap tabs/actions  •  Tap Undock when ready',
-  gate: 'Star button opens Star Map  •  Select destination  •  Jump to travel between systems',
-  tutorialFlight: 'Follow the yellow nav arrow to the bad reading. Left stick flies and right stick aims.',
-  tutorialMine: 'The Hitch is armed: Fire shoots the Pulse Laser S. Hold Mine on the marked rock to mine the mass reading, then collect the drift.',
-  tutorialDock: 'Follow the cyan station arrow. Tap Dock when the station prompt appears. Bring the discrepancy back before someone edits it out.',
-  firstFlight: 'Left stick flies. Right stick aims.',
-  firstCombat: 'Tap Fire. Aim with the right stick.',
+  flight: 'Left side: drag to fly  •  Right side: drag to aim and fire  •  Line key: tap to rope or throw, hold and slide up to reel in  •  Boost key  •  Dock key when a station is in range  •  Pause  •  More: maps and missions',
+  mining: 'Drag the right side to aim at a rock and hold to fire  •  Fly through the cargo drift  •  Line key ropes a rock to tow it',
+  combat: 'Right side: drag to aim and fire  •  Line key: tap to rope or throw  •  Boost key to dodge',
+  station: 'Dock key docks near stations  •  Hub: tap tabs/actions  •  Tap Undock when ready',
+  gate: 'More → Star map opens the chart  •  Select destination  •  Jump to travel between systems',
+  tutorialFlight: 'Follow the yellow nav arrow to the bad reading. Drag the left side to fly and the right side to aim.',
+  tutorialMine: 'The Hitch is armed: Hold your thumb on the right side to shoot the Pulse Laser S at the marked rock and break out the mass reading, then collect the drift.',
+  tutorialDock: 'Follow the cyan station arrow. Tap the Dock key when the station prompt appears. Bring the discrepancy back before someone edits it out.',
+  firstFlight: 'Drag the left side to fly. Drag the right side to aim.',
+  firstCombat: 'Hold the right side to fire. Drag to aim.',
   firstStation: 'Review Departure Check, then tap Undock.',
-  firstGate: 'Tap Star. Plot a gate route.',
+  firstGate: 'Tap More, then Star map. Plot a gate route.',
 });
 
 // Active kbm scheme — uiRoot keeps this current from settings (boot + settings:changed).
