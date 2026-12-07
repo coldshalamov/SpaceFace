@@ -18,7 +18,7 @@
 //                              allowance is spent (2026-11-30), so account 2 must bypass it.
 //                              Every OpenCode run gets its own session id (ses_…), so a resume never picks up another
 //                              lane's session.
-//   flash                      Antigravity (agy), gemini-3.8-flash-high
+//   flash                      Antigravity (agy), gemini-4-carbon-high (Gemini 3.8 Flash retired 2026-12-06)
 //   codex                      Codex 0.167, gpt-6.2-sol high — the senior agent (reviews, architecture, 3D, images)
 //   codexro                    the same model for adversarial review/investigation; source edits are rejected
 //   hydrogen                   agy, gemini-4-hydrogen-xhigh — critic/investigator; reads frames (verify its claims)
@@ -233,7 +233,8 @@ if (devin) {
   cmdArgs = [CODEX_JS, 'exec', '--ignore-user-config', '-m', 'gpt-6.2-sol', '-c', 'model_reasoning_effort="high"', '-s', sandbox, '-C', REPO, '-'];
 } else if (backend === 'flash') {
   cmd = AGY;
-  cmdArgs = ['--print', prompt, '--model', 'gemini-3.8-flash-high', '--dangerously-skip-permissions', '--output-format', 'text'];
+  // 2026-12-06: agy retired Gemini 3.8 Flash; Gemini 4 Carbon High is its fast tier now.
+  cmdArgs = ['--print', prompt, '--model', 'gemini-4-carbon-high', '--dangerously-skip-permissions', '--output-format', 'text'];
 } else if (backend === 'ember' || backend === 'wonder') {
   // muse CLI (owner 2026-11-30): Ember = fast, heavily RL'd coder, large allowance — grunt work, exploration,
   // reviews; Wonder = the stronger muse model. Not for 3D look work. Max reasoning (owner rule).
