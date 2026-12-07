@@ -1047,7 +1047,8 @@ export const SWARM_HUD_LAYER_CSS = `
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  max-width: min(520px, 62vw);
+  /* the Round Plate is as wide as its full text (name AND the hostiles-left count), never clipped to a share of the screen */
+  max-width: min(760px, 94vw);
 }
 
 /* Ordinary Round Plate — raised glass Foundry header with shared --dp-fin-plate bevel + lift */
@@ -1056,9 +1057,11 @@ export const SWARM_HUD_LAYER_CSS = `
   align-items: center;
   gap: 16px;
   padding: 6px 20px 7px;
-  background: var(--visor-flight-glass, var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
-  border: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
-  border-radius: 6px;
+  flex: none;
+  width: max-content;
+  background: var(--sf-label-plate-bg, rgb(6 8 12 / .86));
+  border: 1px solid var(--sf-label-plate-edge, rgb(255 255 255 / .14));
+  border-radius: var(--sf-label-plate-radius, 10px);
   box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
   text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
@@ -1345,9 +1348,9 @@ export const SWARM_HUD_LAYER_CSS = `
   align-items: flex-end;
   gap: 2px;
   padding: 5px 10px 6px 14px;
-  border: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
-  border-radius: 6px;
-  background: var(--visor-flight-glass, var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
+  border: 1px solid var(--sf-label-plate-edge, rgb(255 255 255 / .14));
+  border-radius: var(--sf-label-plate-radius, 10px);
+  background: var(--sf-label-plate-bg, rgb(6 8 12 / .86));
   box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
   text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }

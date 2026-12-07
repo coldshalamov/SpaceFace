@@ -372,7 +372,7 @@ function drawContactMark(ctx, layer, el) {
 /** One contact mark in the radar's IFF shapes, centred on (x, y) in CSS px. Shared by both paths. */
 export function paintContactMark(ctx, layer, x, y, relation = 'neutral', shape = 'square', variant = '') {
   const color = relation === 'hostile' ? layer.colors.hostile : relation === 'friendly' ? layer.colors.friendly : layer.colors.neutral;
-  const s = 17 / 14;
+  const s = 22 / 14; // one size step over the old 17 px: the far marks held no read on a bright floor
   const shapes = CONTACT_MARK_SHAPES;
   ctx.save();
   ctx.translate(x, y);
@@ -386,11 +386,11 @@ export function paintContactMark(ctx, layer, x, y, relation = 'neutral', shape =
   tracePoly(ctx, shapes[shape] || shapes.square, 1);
   ctx.fillStyle = layer.colors.void;
   ctx.strokeStyle = layer.colors.void;
-  ctx.lineWidth = 3.6;
-  ctx.globalAlpha *= .78;
+  ctx.lineWidth = 4.2;
+  ctx.globalAlpha *= .9;
   ctx.fill();
   ctx.stroke();
-  ctx.globalAlpha /= .78;
+  ctx.globalAlpha /= .9;
   ctx.shadowBlur = 0;
   if (variant === 'down') ctx.setLineDash([2, 2]);
   tracePoly(ctx, shapes[shape] || shapes.square, 1);
@@ -821,13 +821,17 @@ function drawHaloTag(ctx, layer, rec) {
   const kw = kind ? ctx.measureText(kind).width : 0;
   ctx.font = layer.font(size, 600, face);
   const dw = dist ? ctx.measureText(dist).width : 0;
-  const w = Math.ceil(6 + kw + 6 + dw + 6);
+  const w = Math.ceil(8 + kw + 6 + dw + 8);
   const [left, top] = haloTagBox(rec, w);
-  ctx.fillStyle = 'rgb(6 8 12 / .62)';
+  // the one label plate (hudStyles.js --sf-label-plate-*): dark, rounded, a hairline edge
+  ctx.fillStyle = 'rgb(6 8 12 / .86)';
   ctx.beginPath();
-  if (typeof ctx.roundRect === 'function') ctx.roundRect(left, top, w, HALO_TAG_H, 2);
+  if (typeof ctx.roundRect === 'function') ctx.roundRect(left, top, w, HALO_TAG_H, 10);
   else ctx.rect(left, top, w, HALO_TAG_H);
   ctx.fill();
+  ctx.strokeStyle = 'rgb(255 255 255 / .14)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.shadowColor = 'rgb(0 0 0 / .8)';
@@ -837,12 +841,12 @@ function drawHaloTag(ctx, layer, rec) {
   if (kind) {
     ctx.font = layer.font(size, 700, face);
     ctx.fillStyle = c.red;
-    ctx.fillText(kind, left + 6, mid);
+    ctx.fillText(kind, left + 8, mid);
   }
   if (dist) {
     ctx.font = layer.font(size, 600, face);
     ctx.fillStyle = c.ink;
-    ctx.fillText(dist, left + 6 + kw + 6, mid);
+    ctx.fillText(dist, left + 8 + kw + 6, mid);
   }
   ctx.restore();
 }
