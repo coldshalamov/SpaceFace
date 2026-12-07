@@ -499,8 +499,11 @@ async function focusWalk(page, id, restoreArrival) {
     else {
       await fresh(); await spy();
       const clicked = await page.evaluate(() => {
-        const el = [...document.querySelectorAll('#screens button, #screens [role="button"], #screens a')].find(e => e.getClientRects().length
-          && (/^(back|close)$/.test(e.dataset?.action || '') || /\b(back|close)\b/i.test((e.getAttribute('aria-label') || e.textContent || '').trim())));
+        // A control whose own action is back/close wins over one that only has the word in its text
+        // (a "Close" choice in a camera row is not the way out of the screen).
+        const all = [...document.querySelectorAll('#screens button, #screens [role="button"], #screens a')].filter(e => e.getClientRects().length);
+        const el = all.find(e => /^(back|close)$/.test(e.dataset?.action || ''))
+          || all.find(e => /\b(back|close)\b/i.test((e.getAttribute('aria-label') || e.textContent || '').trim()));
         if (el) el.click();
         return !!el;
       });

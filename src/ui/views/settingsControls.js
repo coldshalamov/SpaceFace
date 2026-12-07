@@ -153,6 +153,8 @@ export function paneBuilder(pane) {
       // large text). Engines without customizable select ignore the face and draw the plain box.
       if (typeof globalThis.HTMLSelectedContentElement === 'function' && typeof document !== 'undefined') {
         const face = el('button', 'k-select__face');
+        // The select is the one Tab stop; its face is only how the chosen option is drawn.
+        face.type = 'button'; face.tabIndex = -1; face.setAttribute('aria-hidden', 'true');
         face.appendChild(document.createElement('selectedcontent'));
         sel.insertBefore(face, sel.firstChild);
       }
