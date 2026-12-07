@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { loadPlaywright } from './lib/load-playwright.mjs';
-import { CAPTURE_SURFACES, IMPLEMENTED_ENTRY_KINDS, mapAliasProvenance, matchesMapAliasProvenance, orderForOneBoot } from './ui-grammar-surfaces.mjs';
+import { CAPTURE_SURFACES, IMPLEMENTED_ENTRY_KINDS, orderForOneBoot } from './ui-grammar-surfaces.mjs';
 import { RESPONSIVE_WIDTHS } from './ui-grammar-thresholds.mjs';
 import {
   UI_AUXILIARY_RAF_SCOPE,
@@ -290,11 +290,10 @@ export function readReferenceProvenance(file = UI_FRAME_PROVENANCE_FILE) {
  * A frame that fails either is reported MISSING, never diffed, and re-shot even under
  * `--fill-missing`.
  */
-export function isFrameCurrent(record, { seed = UI_MATRIX_SEED, ground = UI_MATRIX_GROUND, alias = null } = {}) {
+export function isFrameCurrent(record, { seed = UI_MATRIX_SEED, ground = UI_MATRIX_GROUND } = {}) {
   if (!record) return false;
   if (seed != null && record.seed !== seed) return false;
   if (ground != null && record.ground !== ground) return false;
-  if (!matchesMapAliasProvenance(record.alias, alias)) return false;
   return true;
 }
 
@@ -303,12 +302,11 @@ export function isFrameCurrent(record, { seed = UI_MATRIX_SEED, ground = UI_MATR
  * written only after the last frame would turn any interruption into a baseline whose provenance is
  * unknown — which is the same lie in a different place.
  */
-function recordReferenceProvenance(name, provenance, alias = null) {
+function recordReferenceProvenance(name, provenance) {
   provenance.frames[name] = {
     seed: UI_MATRIX_SEED,
     ground: UI_MATRIX_GROUND,
     capturedAt: new Date().toISOString(),
-    ...(alias ? { alias } : {}),
   };
   provenance.seed = UI_MATRIX_SEED;
   provenance.ground = UI_MATRIX_GROUND;
@@ -404,8 +402,7 @@ export function frameFileName({ surface, mode, width, height }) {
 // Keep per-cell failures independently of whether any mode produced a surface budget row.
 export function buildCaptureSummary({ plan, captures, failures, hullAbsent = [] }) {
   return { planned: plan.length, produced: captures.length, failures: failures.map((failure) => ({ ...failure })),
-    hullAbsent: [...hullAbsent], aliases: captures.filter((capture) => capture.alias)
-      .map(({ name, alias }) => ({ name, ...alias })) };
+    hullAbsent: [...hullAbsent] };
 }
 
 export async function captureUiMatrix(options = {}) {
@@ -1052,10 +1049,6 @@ export async function openSurface(page, surface, context = {}) {
         }
         break;
       }
-      case 'map-alias': {
-        await ensureFlightIdle(page);
-        return await openMapAlias(page, entry);
-      }
       case 'nested': {
         const parent = SURFACE_BY_ID.get(entry.parent) || null;
         if (!parent) return { ok: false, reason: `parent surface "${entry.parent}" is not in the capture set` };
@@ -1108,30 +1101,6 @@ export async function openSurface(page, surface, context = {}) {
   } catch (error) {
     return { ok: false, stage: 'open', route: entry.kind, reason: error && error.message ? error.message : String(error) };
   }
-}
-
-// The legacy ID is sent through the real UI event bridge, not pushed directly onto ScreenManager.
-// This is a fixture-level redirect check; it does not claim a public input route was exercised.
-export async function openMapAlias(page, entry) {
-  const alias = mapAliasProvenance(entry);
-  await page.evaluate((id) => {
-    const bus = window.SF && window.SF.bus;
-    if (!bus || typeof bus.emit !== 'function') throw new Error('map alias: ui:pushScreen bus unavailable');
-    bus.emit('ui:pushScreen', { id });
-  }, alias.legacyId);
-  await page.waitForFunction(({ destination, focus }) => {
-    const sf = window.SF;
-    const ui = sf && sf.registry && sf.registry.get('ui');
-    const manager = ui && ui.screenManager;
-    const root = document.querySelector('#sf-galaxymap');
-    const selected = root && root.querySelector(`.gm-scale-btn[data-focus="${focus}"][aria-pressed="true"]`);
-    if (!manager || typeof manager.top !== 'function' || manager.top() !== destination || !root || !selected) return false;
-    const style = getComputedStyle(root);
-    const rect = root.getBoundingClientRect();
-    return !root.hidden && style.display !== 'none' && style.visibility !== 'hidden'
-      && parseFloat(style.opacity || '1') > 0.01 && rect.width > 4 && rect.height > 4;
-  }, { destination: alias.destination, focus: alias.focus }, { timeout: 20_000 });
-  return { ok: true, route: 'map-alias', alias };
 }
 
 /**
@@ -1846,7 +1815,6 @@ async function captureSurfaceScreenshot({
   provenance = null,
   worldSubmissionBaseline = null,
 }) {
-  const alias = mapAliasProvenance(surface.entry);
   const entry = {
     surface: surface.id,
     mode: modeId,
@@ -1932,12 +1900,12 @@ async function captureSurfaceScreenshot({
     // — or shot over the live 3D picture rather than the neutral ground — has to be re-shot even
     // under --fill-missing, or the gap it represents stays invisible.
     const current = existsSync(target)
-      && !!provenance && isFrameCurrent(provenance.frames[name], { alias });
+      && !!provenance && isFrameCurrent(provenance.frames[name]);
     if (promoteReference === 'fill-missing' && current) {
       reference = 'kept';
     } else {
       copyFileSync(dest, target);
-      if (provenance) recordReferenceProvenance(name, provenance, alias);
+      if (provenance) recordReferenceProvenance(name, provenance);
       reference = 'written';
     }
   }
@@ -1948,7 +1916,7 @@ async function captureSurfaceScreenshot({
     await page.waitForTimeout(REST_TWIN_BEAT_MS);
     await shoot(path.join(restTwinDir, name));
   }
-  captures.push({ name, path: dest, reference, surface: surface.id, budget, ...(alias ? { alias } : {}) });
+  captures.push({ name, path: dest, reference, surface: surface.id, budget });
 }
 
 async function firstVisibleHandle(page, selectors) {
@@ -2483,8 +2451,7 @@ async function stabilizeSurfaceForCapture(page, surfaceId) {
   }
   // Both chart focuses are the same animated screen; both need the scan/iris animation parked or
   // the 0.5% repeatability floor flakes on paint timing.
-  if (surfaceId === 'chart' || surfaceId === 'chart-galaxy'
-    || surfaceId === 'localmap-legacy' || surfaceId === 'starmap-legacy') {
+  if (surfaceId === 'chart' || surfaceId === 'chart-galaxy') {
     await stabilizeChartScreen(page);
   }
 }

@@ -27,7 +27,6 @@ import { CORRIDOR_SECTOR_IDS } from '../src/data/sectorCoordinates.js';
 import {
   MAP_FOCUS,
   MAP_SCREEN_ID,
-  focusFromLegacyScreenId,
   mapHandoffAction,
   normalizeMapFocus,
   normalizeMapOpenIntent,
@@ -154,10 +153,10 @@ test('C4-AUTH-01 mapAuthority exports sole public map screen id galaxyMap', () =
   assert.equal(MAP_SCREEN_ID, 'galaxyMap');
   assert.equal(MAP_FOCUS.LOCAL, 'local');
   assert.equal(MAP_FOCUS.GALAXY, 'galaxy');
-  assert.equal(normalizeMapFocus('localmap'), MAP_FOCUS.LOCAL);
-  assert.equal(normalizeMapFocus('starmap'), MAP_FOCUS.GALAXY);
-  assert.equal(focusFromLegacyScreenId('localmap'), MAP_FOCUS.LOCAL);
-  assert.equal(focusFromLegacyScreenId('starmap'), MAP_FOCUS.GALAXY);
+  assert.equal(normalizeMapFocus('local'), MAP_FOCUS.LOCAL);
+  assert.equal(normalizeMapFocus('near'), MAP_FOCUS.LOCAL);
+  assert.equal(normalizeMapFocus('star'), MAP_FOCUS.GALAXY);
+  assert.equal(normalizeMapFocus('chart'), MAP_FOCUS.GALAXY);
   assert.equal(typeof openGalaxyMap, 'function');
   assert.equal(typeof mapHandoffAction, 'function');
 });
@@ -707,7 +706,7 @@ test('C4-META-02 check-m2-map-cutover.mjs exists as the contract gate (package w
 });
 
 test('C4-META-03 normalizeMapOpenIntent is pure and fail-closed on garbage', () => {
-  const a = normalizeMapOpenIntent({ screenId: 'localmap', missionId: 12, pos: { x: 1, z: 2 } });
+  const a = normalizeMapOpenIntent({ screenId: MAP_SCREEN_ID, focus: 'local', missionId: 12, pos: { x: 1, z: 2 } });
   assert.equal(a.focus, MAP_FOCUS.LOCAL);
   assert.equal(a.missionId, '12');
   assert.deepEqual(a.pos, { x: 1, z: 2 });

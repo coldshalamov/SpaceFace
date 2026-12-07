@@ -1183,68 +1183,6 @@
         "entity-links": "unproven",
         "ui-frame-ms": "unmeasured"
       }
-    },
-    "localmap-legacy": {
-      "owner": "PQ-168",
-      "ownerFile": "src/ui/screens/localmap.js",
-      "status": "red",
-      "measured": false,
-      "openedOnPublicRoute": false,
-      "cells": {
-        "reachable": "red",
-        "type-floor": "unproven",
-        "tabular-numerals": "unproven",
-        "dom-budget": "unproven",
-        "safe-frame": "unproven",
-        "pseudo-loc": "unproven",
-        "reference-frames": "red",
-        "type-roles": "unproven",
-        "colour-on-state": "unproven",
-        "motion-contract": "unproven",
-        "reduce-motion": "unproven",
-        "forced-colors": "unproven",
-        "layout-skeleton": "unproven",
-        "disclosure-tiers": "unproven",
-        "load-bearing-names": "unproven",
-        "data-states": "unproven",
-        "screen-memory": "unproven",
-        "keyboard": "unproven",
-        "gamepad": "unproven",
-        "contrast": "unproven",
-        "entity-links": "unproven",
-        "ui-frame-ms": "unmeasured"
-      }
-    },
-    "starmap-legacy": {
-      "owner": "PQ-168",
-      "ownerFile": "src/ui/screens/starmap.js",
-      "status": "red",
-      "measured": false,
-      "openedOnPublicRoute": false,
-      "cells": {
-        "reachable": "red",
-        "type-floor": "unproven",
-        "tabular-numerals": "unproven",
-        "dom-budget": "unproven",
-        "safe-frame": "unproven",
-        "pseudo-loc": "unproven",
-        "reference-frames": "red",
-        "type-roles": "unproven",
-        "colour-on-state": "unproven",
-        "motion-contract": "unproven",
-        "reduce-motion": "unproven",
-        "forced-colors": "unproven",
-        "layout-skeleton": "unproven",
-        "disclosure-tiers": "unproven",
-        "load-bearing-names": "unproven",
-        "data-states": "unproven",
-        "screen-memory": "unproven",
-        "keyboard": "unproven",
-        "gamepad": "unproven",
-        "contrast": "unproven",
-        "entity-links": "unproven",
-        "ui-frame-ms": "unmeasured"
-      }
     }
   }
 }

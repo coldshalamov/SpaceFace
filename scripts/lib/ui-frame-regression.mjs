@@ -14,7 +14,7 @@
 //
 // And the line those three draw between them: the check FAILS on a REACHABLE frame that is missing,
 // and REPORTS an unreachable one. A surface with no route into it — credits, statistics, photo mode,
-// the Crucible lab, the two legacy maps — cannot be photographed by anyone, and a gate that stays
+// the Crucible lab — cannot be photographed by anyone, and a gate that stays
 // red for a screen that does not exist yet is a gate agents learn to ignore. Those rows stay in the
 // table, in full, with the packet and the leaf that will build them. They are a bill, not a pass.
 
@@ -23,7 +23,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-import { AUTOMATABLE_SURFACES, SHIPPING_SURFACES, mapAliasProvenance, matchesMapAliasProvenance } from '../ui-grammar-surfaces.mjs';
+import { AUTOMATABLE_SURFACES, SHIPPING_SURFACES } from '../ui-grammar-surfaces.mjs';
 
 /**
  * A surface is REACHABLE for capture when the manifest gives it a module AND an entry kind the
@@ -192,8 +192,7 @@ export function buildCoverageReport({
     const seedOk = expectedSeed == null || shotSeed === expectedSeed;
     const groundOk = expectedGround == null || shotGround === expectedGround;
     const surface = surfaceById.get(entry.surface) || null;
-    const aliasOk = matchesMapAliasProvenance(record?.alias, mapAliasProvenance(surface?.entry));
-    const current = onDisk && seedOk && groundOk && aliasOk;
+    const current = onDisk && seedOk && groundOk;
     if (current) {
       bucket.present += 1;
     } else {
@@ -209,7 +208,7 @@ export function buildCoverageReport({
         stale,
         shotSeed,
         shotGround,
-        staleReason: stale ? (!seedOk ? 'seed' : !groundOk ? 'ground' : 'alias') : null,
+        staleReason: stale ? (!seedOk ? 'seed' : 'ground') : null,
         owner: (surface && surface.owner) || 'PQ-180',
         ownerLeaf: (surface && surface.ownerLeaf) || '.03',
         remedy: stale
@@ -218,12 +217,11 @@ export function buildCoverageReport({
               + `(seed ${shotSeed == null ? 'unrecorded' : shotSeed}; the harness now shoots seed ${expectedSeed}), `
               + 'so it is not comparable with anything and is never diffed — re-shoot it: '
               + `npm run capture:ui-matrix -- --update --only=${entry.surface}`
-            : !groundOk ? 'on disk, but photographed over a different ground '
+            : 'on disk, but photographed over a different ground '
               + `(${shotGround == null ? 'unrecorded — the live 3D picture' : shotGround}; the harness now `
               + `shoots over ${expectedGround}), so its diff would measure the world behind the interface `
               + 'rather than the interface — re-shoot it: '
-              + `npm run capture:ui-matrix -- --update --only=${entry.surface}`
-              : `on disk, but missing the current canonical alias provenance — re-shoot it: npm run capture:ui-matrix -- --update --only=${entry.surface}`)
+              + `npm run capture:ui-matrix -- --update --only=${entry.surface}`)
           : remedyForSurface(surface || { id: entry.surface, entry: { kind: 'none' } }, failure),
       };
       missing.push(row);

@@ -1,10 +1,8 @@
 // src/ui/mapAuthority.js — single normal-player map open path.
 //
 // All player-facing map openers (keyboard N/M, gamepad View, touch Local/Star, Mission Log,
-// station route CTAs, legacy starmap objective CTAs) route through openGalaxyMap(). Semantic
-// LOCAL vs STAR/GALAXY intent is preserved as explicit focus/zoom data consumed by galaxyMap
-// onShow — legacy localmap/starmap screens stay registered for tools/checks but are not the
-// normal-player surface.
+// station route CTAs) route through openGalaxyMap(). Semantic LOCAL vs SYSTEM vs GALAXY
+// intent is preserved as explicit focus/zoom data consumed by galaxyMap onShow.
 
 export const MAP_SCREEN_ID = 'galaxyMap';
 
@@ -17,11 +15,11 @@ export const MAP_FOCUS = Object.freeze({
 
 /**
  * Normalize a free-form focus token to MAP_FOCUS.
- * Accepts product vocabulary: local / localmap, system, galaxy / star / starmap / nav.
+ * Accepts product vocabulary: local / near / sector-local, system / sector, galaxy / star / nav / chart / sector-graph.
  */
 export function normalizeMapFocus(focus) {
   const f = String(focus || '').toLowerCase().trim();
-  if (f === MAP_FOCUS.LOCAL || f === 'localmap' || f === 'near' || f === 'sector-local') {
+  if (f === MAP_FOCUS.LOCAL || f === 'near' || f === 'sector-local') {
     return MAP_FOCUS.LOCAL;
   }
   if (f === MAP_FOCUS.SYSTEM || f === 'sector') {
@@ -30,22 +28,12 @@ export function normalizeMapFocus(focus) {
   if (
     f === MAP_FOCUS.GALAXY
     || f === 'star'
-    || f === 'starmap'
     || f === 'nav'
     || f === 'chart'
     || f === 'sector-graph'
   ) {
     return MAP_FOCUS.GALAXY;
   }
-  return MAP_FOCUS.SYSTEM;
-}
-
-/** Map legacy screen ids (localmap/starmap) onto the unified focus vocabulary. */
-export function focusFromLegacyScreenId(screenId) {
-  const id = String(screenId || '');
-  if (id === 'localmap') return MAP_FOCUS.LOCAL;
-  if (id === 'starmap') return MAP_FOCUS.GALAXY;
-  if (id === MAP_SCREEN_ID || id === 'galaxyMap') return MAP_FOCUS.SYSTEM;
   return MAP_FOCUS.SYSTEM;
 }
 
@@ -57,16 +45,11 @@ function copyPos(pos) {
   return { x, z };
 }
 
-/**
- * Normalize an open-intent payload. If `screenId` is a legacy map id and focus is omitted,
- * focus is derived from that id so older call sites keep semantic meaning.
- */
+/** Normalize an open-intent payload for galaxyMap.onShow. */
 export function normalizeMapOpenIntent(raw = {}) {
   const src = raw && typeof raw === 'object' ? raw : {};
-  let focus = src.focus;
-  if (focus == null && src.screenId) focus = focusFromLegacyScreenId(src.screenId);
   return {
-    focus: normalizeMapFocus(focus),
+    focus: normalizeMapFocus(src.focus),
     sectorId: src.sectorId != null ? String(src.sectorId) : null,
     missionId: src.missionId != null ? String(src.missionId) : null,
     stationId: src.stationId != null ? String(src.stationId) : null,
@@ -186,7 +169,7 @@ export function mapHandoffAction({
   };
 }
 
-/** True when a screen id is any map surface (unified or legacy). */
+/** True when a screen id is the chart screen. */
 export function isMapScreenId(id) {
-  return id === MAP_SCREEN_ID || id === 'localmap' || id === 'starmap';
+  return id === MAP_SCREEN_ID;
 }

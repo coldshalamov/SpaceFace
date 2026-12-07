@@ -44,8 +44,8 @@ test('all public map callers cut over to the single galaxyMap authority', () => 
       `${name} must not expose a legacy map as a public primary route`);
   }
   assert.equal(MAP_SCREEN_ID, 'galaxyMap');
-  assert.equal(normalizeMapOpenIntent({ screenId: 'localmap' }).focus, MAP_FOCUS.LOCAL);
-  assert.equal(normalizeMapOpenIntent({ screenId: 'starmap' }).focus, MAP_FOCUS.GALAXY);
+  assert.equal(normalizeMapOpenIntent({ screenId: MAP_SCREEN_ID, focus: 'local' }).focus, MAP_FOCUS.LOCAL);
+  assert.equal(normalizeMapOpenIntent({ screenId: MAP_SCREEN_ID, focus: 'galaxy' }).focus, MAP_FOCUS.GALAXY);
 });
 
 test('objective waypoint wins hit selection over collocated ambient contacts', () => {

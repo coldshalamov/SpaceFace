@@ -52,7 +52,6 @@ import {
   labelCandidates,
   normalizeFrameFilter,
   openBoot,
-  openMapAlias,
   parseArgs,
   startFreshServer,
   worldSubmissionAdvanced,
@@ -82,63 +81,6 @@ test('capture summary retains a failed Pause cell even when default was captured
   assert.equal(summary.produced, 1);
   assert.deepEqual(summary.failures, [failure]);
   assert.deepEqual(JSON.parse(JSON.stringify(summary)).failures, [failure]);
-});
-
-test('legacy map capture aliases use the actual redirect and require its rendered focus', async () => {
-  const { normalizeMapOpenIntent } = await import('../src/ui/mapAuthority.js');
-  const saved = { window: globalThis.window, document: globalThis.document, getComputedStyle: globalThis.getComputedStyle };
-  try { for (const [id, focus] of [['localmap', 'local'], ['starmap', 'galaxy']]) {
-    const surface = CAPTURE_SURFACES.find((row) => row.id === `${id}-legacy`);
-    assert.equal(surface.entry.kind, 'map-alias');
-    assert.equal(surface.entry.evidence, 'fixture');
-    assert.equal(surface.entry.legacyId, id);
-    assert.equal(normalizeMapOpenIntent({ screenId: id }).focus, focus);
-    const calls = [];
-    let top = 'galaxyMap';
-    let selected = focus;
-    let visible = true;
-    globalThis.window = { SF: { bus: { emit: (event, payload) => calls.push([event, payload]) },
-      registry: { get: () => ({ screenManager: { top: () => top } }) } } };
-    globalThis.document = { querySelector: (selector) => selector === '#sf-galaxymap' ? {
-      hidden: !visible,
-      querySelector: (query) => query === `.gm-scale-btn[data-focus="${selected}"][aria-pressed="true"]` ? {} : null,
-      getBoundingClientRect: () => ({ width: 800, height: 600 }),
-    } : null };
-    globalThis.getComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1' });
-    const page = {
-      evaluate: async (fn, arg) => fn(arg),
-      waitForFunction: async (fn, arg) => { if (!fn(arg)) throw new Error('destination absent'); },
-    };
-    const opened = await openMapAlias(page, surface.entry);
-    assert.deepEqual(opened.alias, { legacyId: id, destination: 'galaxyMap', focus, route: 'ui:pushScreen' });
-    assert.deepEqual(calls, [['ui:pushScreen', { id }]]);
-    top = 'other';
-    await assert.rejects(openMapAlias(page, surface.entry), /destination absent/);
-    top = 'galaxyMap'; selected = 'system';
-    await assert.rejects(openMapAlias(page, surface.entry), /destination absent/);
-    selected = focus; visible = false;
-    await assert.rejects(openMapAlias(page, surface.entry), /destination absent/);
-  } } finally {
-    for (const [key, value] of Object.entries(saved)) {
-      if (value === undefined) delete globalThis[key]; else globalThis[key] = value;
-    }
-  }
-});
-
-test('legacy alias references require their own matching redirect provenance', () => {
-  const surface = CAPTURE_SURFACES.find((row) => row.id === 'localmap-legacy');
-  const entry = buildFramePlan({ surfaces: [surface.id], modes: ['default'], viewports: ['1920'] })[0];
-  const name = frameFileName(entry);
-  const alias = { legacyId: 'localmap', destination: 'galaxyMap', focus: 'local', route: 'ui:pushScreen' };
-  const record = { seed: UI_MATRIX_SEED, ground: UI_MATRIX_GROUND };
-  const coverageFor = (frame) => buildCoverageReport({ plan: [entry], referenceDir: '/fixture', frameFileName,
-    exists: () => true, provenance: { frames: { [name]: frame } }, expectedSeed: UI_MATRIX_SEED, expectedGround: UI_MATRIX_GROUND });
-  assert.equal(isFrameCurrent(record, { alias }), false);
-  assert.equal(coverageFor(record).missingReachable[0].staleReason, 'alias');
-  assert.equal(coverageFor({ ...record, alias: { ...alias, focus: 'galaxy' } }).present, 0);
-  assert.equal(coverageFor({ ...record, alias }).present, 1);
-  assert.deepEqual(buildCaptureSummary({ plan: [entry], captures: [{ name, alias }], failures: [] }).aliases,
-    [{ name, ...alias }]);
 });
 
 test('UI capture baseline-source parsing is opt-in and served identity mismatches fail closed', () => {
@@ -1334,9 +1276,9 @@ test('the check reads provenance, and the capture writes it as it goes', () => {
   const capture = readFileSync(path.join(ROOT, 'scripts', 'capture-ui-matrix.mjs'), 'utf8');
   // Written per frame, not at the end: a full matrix takes hours, and a record written only after
   // the last frame turns any interruption into a baseline whose provenance is unknown.
-  const promoteAt = capture.indexOf('recordReferenceProvenance(name, provenance, alias)');
+  const promoteAt = capture.indexOf('recordReferenceProvenance(name, provenance)');
   assert.ok(promoteAt > 0, 'the promote path must record provenance');
-  assert.match(capture, /const current = existsSync\(target\)\s+&& !!provenance && isFrameCurrent\(provenance\.frames\[name\], \{ alias \}\);/,
+  assert.match(capture, /const current = existsSync\(target\)\s+&& !!provenance && isFrameCurrent\(provenance\.frames\[name\]\);/,
     '--fill-missing must re-shoot a frame that is present but not comparable — wrong universe OR wrong ground');
 });
 

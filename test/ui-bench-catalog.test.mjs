@@ -23,11 +23,9 @@ test('every bench shot id is unique and resolves to a screen', () => {
   assert.equal(resolveShot('station-market').tab, 'market');
   assert.equal(resolveShot('comms-radial').overlay, 'comms');
   assert.equal(resolveShot('chart-galaxy').focus, 'galaxy');
-  for (const [id, mapAlias] of [['localmap', 'localmap'], ['localmap-legacy', 'localmap'],
-    ['starmap', 'starmap'], ['starmap-legacy', 'starmap']]) {
-    const shot = resolveShot(id);
-    assert.deepEqual({ screen: shot.screen, chart: shot.chart, backdrop: shot.backdrop, mapAlias: shot.mapAlias },
-      { screen: 'galaxyMap', chart: 'seeded', backdrop: 'space', mapAlias }, id);
+  // The retired legacy map screen ids have no bench aliases; the chart is the one map.
+  for (const id of ['localmap', 'localmap-legacy', 'starmap', 'starmap-legacy']) {
+    assert.equal(resolveShot(id), null, id);
   }
   assert.equal(resolveShot('missing'), null);
 });

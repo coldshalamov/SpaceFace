@@ -351,24 +351,6 @@
       "pinned": false,
       "note": "not calibrated yet \u2014 holds the strictest floor so its real variance surfaces as a number",
       "ground": null
-    },
-    "localmap-legacy": {
-      "floor": 0.005,
-      "measuredMaxRestVariance": null,
-      "samples": 0,
-      "calibrated": null,
-      "pinned": false,
-      "note": "not calibrated yet \u2014 holds the strictest floor so its real variance surfaces as a number",
-      "ground": null
-    },
-    "starmap-legacy": {
-      "floor": 0.005,
-      "measuredMaxRestVariance": null,
-      "samples": 0,
-      "calibrated": null,
-      "pinned": false,
-      "note": "not calibrated yet \u2014 holds the strictest floor so its real variance surfaces as a number",
-      "ground": null
     }
   },
   "_ground": "A reference frame photographs the INTERFACE over a flat neutral ground \u2014 the game's one WebGL surface (#gl-canvas) is hidden, every interface canvas is kept. The 3D picture has its own instruments; a screenshot diff is the wrong tool for a world that legitimately moves. See scripts/capture-ui-matrix.mjs, UI_MATRIX_GROUND."

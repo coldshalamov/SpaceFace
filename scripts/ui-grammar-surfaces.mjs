@@ -91,18 +91,6 @@ const nestedChain = (parent, steps, detail) => ({
   kind: 'nested', parent, steps, evidence: 'public-route', detail,
 });
 const fixture = (name, detail) => ({ kind: 'fixture', fixture: name, evidence: 'fixture', detail });
-const mapAlias = (legacyId, focus) => ({
-  kind: 'map-alias', legacyId, destination: 'galaxyMap', focus, evidence: 'fixture',
-  detail: `ui:pushScreen ${legacyId} redirects to the chart at ${focus} focus`,
-});
-export function mapAliasProvenance(entry) {
-  return entry?.kind === 'map-alias'
-    ? { legacyId: entry.legacyId, destination: entry.destination, focus: entry.focus, route: 'ui:pushScreen' }
-    : null;
-}
-export function matchesMapAliasProvenance(record, expected) {
-  return !expected || !!record && Object.keys(expected).every((key) => record[key] === expected[key]);
-}
 const none = (detail) => ({ kind: 'none', evidence: 'none', detail });
 
 /**
@@ -226,7 +214,7 @@ const RAW_SURFACES = Object.freeze([
     archetype: 'INSTRUMENT',
     ownerFile: 'src/ui/galaxyMap.js',
     screenId: 'galaxyMap',
-    root: ['[data-screen="galaxyMap"]', '[data-screen="localmap"]', '[data-screen="starmap"]'],
+    root: ['[data-screen="galaxyMap"]'],
     entry: key('m', 'BINDINGS.localmap — opens the chart at LOCAL focus'),
   }),
   surface({
@@ -572,32 +560,6 @@ const RAW_SURFACES = Object.freeze([
     ownerLeaf: 'works-screens',
   }),
 
-  // ---------------------------------------------------------------- legacy, still registered
-  surface({
-    id: 'localmap-legacy',
-    title: 'Local map (legacy)',
-    archetype: 'INSTRUMENT',
-    ownerFile: 'src/ui/screens/localmap.js',
-    screenId: 'localmap',
-    status: 'legacy',
-    root: ['#sf-galaxymap'],
-    entry: mapAlias('localmap', 'local'),
-    owner: 'PQ-168',
-    ownerLeaf: 'chart',
-  }),
-  surface({
-    id: 'starmap-legacy',
-    title: 'Star map (legacy)',
-    archetype: 'INSTRUMENT',
-    ownerFile: 'src/ui/screens/starmap.js',
-    screenId: 'starmap',
-    status: 'legacy',
-    root: ['#sf-galaxymap'],
-    entry: mapAlias('starmap', 'galaxy'),
-    owner: 'PQ-168',
-    ownerLeaf: 'chart',
-  }),
-
   // ---------------------------------------------------------------- dev only, not shipping
   surface({
     id: 'sandbox',
@@ -621,7 +583,7 @@ export const SHIPPING_SURFACES = Object.freeze(SURFACES.filter((s) => s.scope ==
  * be called "automatable" because an opener exists for it — not because the manifest describes a
  * route in prose. `openSurface` asserts this list against itself, so the two cannot drift.
  */
-export const IMPLEMENTED_ENTRY_KINDS = Object.freeze(['default', 'key', 'nested', 'fixture', 'map-alias', 'boot', 'boot-nested']);
+export const IMPLEMENTED_ENTRY_KINDS = Object.freeze(['default', 'key', 'nested', 'fixture', 'boot', 'boot-nested']);
 
 /** Surfaces the runtime harness has an implemented opener for. */
 export const AUTOMATABLE_SURFACES = Object.freeze(
@@ -668,8 +630,7 @@ export function passOrder(surface, byId = new Map(SURFACES.map((s) => [s.id, s])
     case 'default': return 0;
     case 'boot':
     case 'boot-nested': return -10; // the menu phase, before Launch
-    case 'key':
-    case 'map-alias': return 10;
+    case 'key': return 10;
     case 'nested': {
       const parent = byId.get(entry.parent);
       return (parent ? passOrder(parent, byId) : 20) + 1;

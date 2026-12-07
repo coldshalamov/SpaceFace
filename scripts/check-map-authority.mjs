@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // UIUX-MAP-AUTHORITY-IMPL-001 — galaxyMap is the single normal-player map surface.
 // Covers keyboard N/M, gamepad View, touch Local/Star, Mission Log, station Plot Route,
-// legacy starmap objective CTAs, and focus-data consumption by galaxyMap.
+// and focus-data consumption by galaxyMap.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,6 @@ import { dirname, join } from 'node:path';
 import {
   MAP_FOCUS,
   MAP_SCREEN_ID,
-  focusFromLegacyScreenId,
   isMapScreenId,
   mapHandoffAction,
   normalizeMapFocus,
@@ -44,15 +43,13 @@ function read(rel) {
 // ---------------------------------------------------------------------------
 {
   assert.equal(normalizeMapFocus('local'), MAP_FOCUS.LOCAL);
-  assert.equal(normalizeMapFocus('localmap'), MAP_FOCUS.LOCAL);
-  assert.equal(normalizeMapFocus('starmap'), MAP_FOCUS.GALAXY);
+  assert.equal(normalizeMapFocus('near'), MAP_FOCUS.LOCAL);
   assert.equal(normalizeMapFocus('star'), MAP_FOCUS.GALAXY);
+  assert.equal(normalizeMapFocus('chart'), MAP_FOCUS.GALAXY);
   assert.equal(normalizeMapFocus('system'), MAP_FOCUS.SYSTEM);
-  assert.equal(focusFromLegacyScreenId('localmap'), MAP_FOCUS.LOCAL);
-  assert.equal(focusFromLegacyScreenId('starmap'), MAP_FOCUS.GALAXY);
   assert.equal(isMapScreenId('galaxyMap'), true);
-  assert.equal(isMapScreenId('localmap'), true);
-  assert.equal(isMapScreenId('starmap'), true);
+  assert.equal(isMapScreenId('localmap'), false);
+  assert.equal(isMapScreenId('starmap'), false);
   assert.equal(isMapScreenId('missionLog'), false);
 
   const handoffLocal = mapHandoffAction({ focus: MAP_FOCUS.LOCAL, missionId: 'm1', sectorId: 's1' });
@@ -96,10 +93,10 @@ function read(rel) {
   assert.equal(taken.focus, MAP_FOCUS.LOCAL);
   assert.equal(state.ui.mapOpenIntent, null);
 
-  // Legacy screenId without focus derives LOCAL / GALAXY.
-  const legacy = normalizeMapOpenIntent({ screenId: 'starmap', sectorId: 'sector_tethys_junction' });
-  assert.equal(legacy.focus, MAP_FOCUS.GALAXY);
-  assert.equal(legacy.sectorId, 'sector_tethys_junction');
+  // Explicit focus with sectorId is preserved.
+  const galaxy = normalizeMapOpenIntent({ screenId: MAP_SCREEN_ID, focus: 'galaxy', sectorId: 'sector_tethys_junction' });
+  assert.equal(galaxy.focus, MAP_FOCUS.GALAXY);
+  assert.equal(galaxy.sectorId, 'sector_tethys_junction');
 }
 
 // Focus → zoom consumption (galaxyMap pure apply)

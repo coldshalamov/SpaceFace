@@ -1418,7 +1418,7 @@ export const ui = {
     this.bus.on('ui:pushScreen', (payload = {}) => {
       const id = payload && payload.id;
       if (!id) return;
-      // Map authority: any localmap/starmap/galaxyMap push becomes galaxyMap + focus intent.
+      // Map authority: route galaxyMap pushes through openGalaxyMap with focus intent.
       if (isMapScreenId(id)) {
         openGalaxyMap({
           state: this.state,
