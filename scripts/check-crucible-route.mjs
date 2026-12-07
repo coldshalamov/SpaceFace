@@ -985,7 +985,7 @@ async function main() {
     + `${plate.chars} chars, smallest ${plate.minFontPx}px · ${(plate.buttons || []).join(' | ')}`);
 
   // ── RESTART ─────────────────────────────────────────────────────────────────────────────────
-  if (!(await clickButton(page, 'Run it again'))) throw new Error('restart button did not click');
+  if (!(await clickButton(page, 'Play again'))) throw new Error('restart button did not click');
   await page.waitForFunction(() => window.SF.state.mode === 'flight', null, { timeout: 90000 });
   // A restart re-enters Swarm through the same opening armory — dismiss it like the first launch.
   if (!GAUNTLET) await launchArmoryRound(page, 1);

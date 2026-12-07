@@ -932,7 +932,7 @@ test('the plate renders rather than throwing on every empty shape the owner can 
   assert.ok(none.lines.includes('No flight record was kept for that run.'));
   assert.deepEqual(none.buttons.filter((button) => !button.textContent.startsWith('Copy '))
     .map((button) => button.textContent),
-  ['Run it again — same seed', 'New run', 'Main menu'], 'every way out is still offered');
+  ['Play again', 'New run', 'Main menu'], 'every way out is still offered');
 
   // 2. A defeat with no receipt: run:ended defaults its outcome to 'defeat' regardless.
   const noReceipt = mountResults({
@@ -971,7 +971,7 @@ test('mounting results is inert and departure returns through the title', () => 
   assert.equal(emitted.length, 0, 'mounting the plate emits nothing at all');
   assert.deepEqual(
     buttons.filter((button) => !button.textContent.startsWith('Copy ')).map((b) => b.textContent),
-    ['Run it again — same seed', 'New run', 'Main menu'],
+    ['Play again', 'New run', 'Main menu'],
   );
 
   clearCrucibleSetup();
@@ -982,7 +982,7 @@ test('mounting results is inert and departure returns through the title', () => 
   };
 
   const again = mountResults(WAVE_6_DEATH);
-  fire(again, 'Run it again — same seed');
+  fire(again, 'Play again');
   assert.deepEqual(again.emitted.slice(-2), [
     { event: 'ui:pushScreen', payload: { id: 'mainMenu' } },
     { event: 'ui:pushScreen', payload: { id: 'crucible' } },
@@ -1096,7 +1096,7 @@ test('Retry after a fatal hit requests the same seed on the chosen Swarm hull', 
     assert.ok(retry);
     assert.equal(plate.buttons.some(button => button.dataset.action === 'same'), false,
       'there is no second same-seed/fresh-seed fork');
-    assert.equal(retry.attributes['aria-label'], 'Run it again — same seed');
+    assert.equal(retry.attributes['aria-label'], 'Play again');
     for (const fn of retry.listeners.click) {
       fn();
       fn();
@@ -1437,7 +1437,9 @@ function recordKillcamFight() {
   }
 }
 
-function firePlateConfirm(doc, key = 'Enter', target = null) {
+// Rule (run-over lockout): keys are ignored for 0.7 s after the plate opens, so most tests step past it.
+function firePlateConfirm(doc, key = 'Enter', target = null, { locked = false } = {}) {
+  if (!locked) crucibleResultsScreen._runOverOpenedAt = -1e9;
   const event = {
     key,
     code: key === ' ' ? 'Space' : (key === 'r' || key === 'R' ? 'KeyR' : 'Enter'),
@@ -1451,6 +1453,40 @@ function firePlateConfirm(doc, key = 'Enter', target = null) {
   for (const fn of fns) fn(event);
   return event;
 }
+
+test('Run Over ignores a mash for 0.7 s and Space never restarts', () => {
+  const previousMatch = globalThis.matchMedia;
+  globalThis.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {} });
+  const setup = crucibleSetupFor({ seed: 4242 });
+  assert.ok(setup.ok);
+  const previousDocument = globalThis.document;
+  try {
+    requestCrucibleRun({ emit() {}, on() {}, off() {}, once() {} }, setup.value, 'swarm');
+    const doc = fakeDom();
+    globalThis.document = doc;
+    const emitted = [];
+    const bus = { emit(event, payload) { emitted.push({ event, payload }); }, on() {}, off() {}, once() {} };
+    const state = { ui: { screenStack: ['crucibleResults'] }, run: { kind: 'survival', phase: 'ended' } };
+    const registry = { get: (name) => (name === 'survivalResults' ? { lastResult: () => null } : null) };
+    const root = doc._make('div');
+    crucibleResultsScreen.mount(root, { bus, registry, state });
+    const again = findButtons(root).find((button) => button.dataset.action === 'again');
+    const mash = firePlateConfirm(doc, 'Enter', again, { locked: true });
+    firePlateConfirm(doc, 'r', root, { locked: true });
+    assert.equal(named(emitted, 'game:new').length, 0, 'a press inside the first 0.7 s does nothing');
+    assert.equal(mash.defaultPrevented, true, 'the held key cannot click the focused Again word natively');
+    firePlateConfirm(doc, ' ', root);
+    assert.equal(named(emitted, 'game:new').length, 0, 'Space never restarts, even after the lockout');
+    firePlateConfirm(doc, 'Enter', root);
+    assert.equal(named(emitted, 'game:new').length, 1, 'Enter after the lockout plays again');
+  } finally {
+    try { crucibleResultsScreen.dispose(); } catch { /* best-effort in the stub */ }
+    globalThis.document = previousDocument;
+    clearCrucibleSetup();
+    if (previousMatch === undefined) delete globalThis.matchMedia;
+    else globalThis.matchMedia = previousMatch;
+  }
+});
 
 test('one Again press on a Run Over plate with a running replay starts the next run', () => {
   // DEMO-RUNOVER-1: the demo's first Enter was swallowed while the death film was still the
@@ -1485,7 +1521,7 @@ test('one Again press on a Run Over plate with a running replay starts the next 
       const buttons = findButtons(root);
       const again = buttons.find((button) => button.dataset.action === 'again');
       assert.ok(again, 'Again is on the plate');
-      assert.equal(again.attributes['aria-label'], 'Run it again — same seed', 'Again\'s accessible name is the word, not the key chip');
+      assert.equal(again.attributes['aria-label'], 'Play again', 'Again\'s accessible name is the word, not the key chip');
       const keyChip = again.children.find((child) => String(child.className || '').includes('sf-runover__key'));
       assert.equal(keyChip && keyChip.attributes['aria-hidden'], 'true', 'the Enter chip is not part of the name');
       assert.equal(again.dataset.padPrimary, 'true', 'pad A has a declared primary when focus missed the plate');
@@ -1534,8 +1570,8 @@ test('one Again press on a Run Over plate with a running replay starts the next 
       globalThis.document = previousDocument;
     }
 
-    // Space and a click are the same press on a fresh plate (the first one already disabled Again).
-    for (const surface of ['Space', 'click']) {
+    // Enter and a click are the same press on a fresh plate (the first one already disabled Again).
+    for (const surface of ['Enter', 'click']) {
       recordKillcamFight();
       takeKillcamTape({ seed: 4242 });
       state.ui.stageRequest = { scene: 'crucible-killcam' };
@@ -1552,7 +1588,7 @@ test('one Again press on a Run Over plate with a running replay starts the next 
         });
         const again = findButtons(nextRoot).find((button) => button.dataset.action === 'again');
         if (surface === 'click') again.click();
-        else firePlateConfirm(nextDoc, ' ', nextRoot);
+        else firePlateConfirm(nextDoc, 'Enter', nextRoot);
         assert.equal(named(nextEmitted, 'game:new').length, 1, `${surface} starts the next run`);
         assert.equal(killcamStageRequestFor(state), null, `${surface} ended the running replay`);
       } finally {
@@ -1589,7 +1625,7 @@ test('a press while Run Over is still reading the run back starts the next run',
     crucibleResultsScreen.mount(root, { bus, registry, state });
     const again = findButtons(root).find((button) => button.dataset.action === 'again');
     assert.ok(again, 'Again is live while the record is still settling');
-    assert.equal(again.attributes['aria-label'], 'Run it again — same seed');
+    assert.equal(again.attributes['aria-label'], 'Play again');
     const keyChip = again.children.find((child) => String(child.className || '').includes('sf-runover__key'));
     assert.equal(keyChip && keyChip.attributes['aria-hidden'], 'true');
     assert.ok(root.classList.contains('sf-runover'));

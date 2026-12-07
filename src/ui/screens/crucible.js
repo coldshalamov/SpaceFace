@@ -4128,15 +4128,33 @@ function runOverPlateIsTop(ctx, screenDef) {
   return true;
 }
 
+// Rule (owner, 2026-12): the killer screen is read, not skipped. Keys held through the death (a throw-key
+// mash) are ignored for the first 0.7 s the plate is up, and Again answers Enter and R only: Space is
+// the throw key and never restarts.
+const RUN_OVER_LOCKOUT_MS = 700;
+const runOverClock = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+function runOverLocked(screenDef) {
+  return screenDef && screenDef._runOverOpenedAt != null && runOverClock() - screenDef._runOverOpenedAt < RUN_OVER_LOCKOUT_MS;
+}
+
 function mountRunOverKeys(screenDef, doc, isTop, confirm) {
   removeRunOverKeys(screenDef, doc);
   screenDef._runOverKeySpec = { isTop, confirm };
+  screenDef._runOverOpenedAt = runOverClock();
   screenDef._runOverKey = (event) => {
-    const confirmKey = event.key === 'Enter' || event.key === ' ' || event.code === 'Space'
-      || event.key === 'r' || event.key === 'R' || event.code === 'KeyR';
-    if (!confirmKey) return;
-    if (event.repeat) return;
+    const spaceKey = event.key === ' ' || event.code === 'Space';
+    const confirmKey = event.key === 'Enter' || event.key === 'r' || event.key === 'R' || event.code === 'KeyR';
+    if (!confirmKey && !spaceKey) return;
     if (!isTop()) return; // a screen above the plate owns the keys
+    if (spaceKey || runOverLocked(screenDef)) {
+      // Swallow it so a focused Again word cannot be clicked natively by the mash; Space does nothing here.
+      if (confirm.owns(event.target) || runOverLocked(screenDef)) {
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        if (typeof event.stopPropagation === 'function') event.stopPropagation();
+      }
+      return;
+    }
+    if (event.repeat) return;
     const target = event.target;
     if (target && target.tagName) {
       const tag = String(target.tagName).toUpperCase();
@@ -4169,9 +4187,18 @@ function removeRunOverKeys(screenDef, doc) {
   screenDef._runOverKey = null;
 }
 
-/** Enter / Space / R / pad A all click the plate's declared primary. */
+/** Enter / R / pad A click the plate's declared primary (Space never does; see RUN_OVER_LOCKOUT_MS). */
 function bindRunOverConfirm(screenDef, rootEl, ctx, button) {
   if (button && button.dataset) button.dataset.padPrimary = 'true';
+  // A keyboard- or pad-made click (detail 0) inside the lockout is the mash, not a choice.
+  if (button && typeof button.addEventListener === 'function') {
+    button.addEventListener('click', (event) => {
+      if (event && event.detail === 0 && runOverLocked(screenDef)) {
+        if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+      }
+    }, true);
+  }
   const doc = (rootEl && rootEl.ownerDocument) || (typeof document !== 'undefined' ? document : null);
   mountRunOverKeys(screenDef, doc, () => runOverPlateIsTop(ctx, screenDef), {
     owns: (target) => target === button,
@@ -4184,12 +4211,12 @@ function appendAgainFace(button) {
   // One public control name everywhere: the settling plate and the settled results grid agree,
   // so keyboard, pad, touch and test lookup all land on the same same-seed action. The key cap
   // is painted by CSS from data-keycap rather than textContent, keeping the control name exact.
-  button.appendChild(el('span', 'sf-runover__again-word', 'Run it again — same seed'));
+  button.appendChild(el('span', 'sf-runover__again-word', 'Play again'));
   const key = el('span', 'sf-runover__key', '');
   key.dataset.keycap = 'Enter';
   if (typeof key.setAttribute === 'function') key.setAttribute('aria-hidden', 'true');
   button.appendChild(key);
-  if (typeof button.setAttribute === 'function') button.setAttribute('aria-label', 'Run it again — same seed');
+  if (typeof button.setAttribute === 'function') button.setAttribute('aria-label', 'Play again');
 }
 
 /**
@@ -4538,7 +4565,7 @@ export const crucibleResultsScreen = {
     // DOM with no child text nodes keeps the button's own textContent either way.
     const againLabel = result && (result.circuit || result.recordRules?.circuit)
       ? 'Retry seed — choose Circuit in the armory'
-      : 'Run it again — same seed';
+      : 'Play again';
     const againButton = word(againLabel, 'k-word--emph k-word--primary');
     const againVerb = el('span', 'sf-crres-verb', '');
     const againFirst = againButton.firstChild;
