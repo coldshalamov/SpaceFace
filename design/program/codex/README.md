@@ -16,8 +16,7 @@ and it is explicitly not a completion claim.
 
 **Where this sits:** this library is the detailed extension of [`build_map.md`](../../../build_map.md);
 the map's front page points here first. The separate one-agent brief
-[`design/program/WISH-THE-REPLAY.md`](../WISH-THE-REPLAY.md) is not part of this library — Codex does
-not build it.
+[`design/program/WISH-THE-REPLAY.md`](../WISH-THE-REPLAY.md) is not part of this library.
 
 **Who this is for:** Codex (GPT 6.2 Sol), with parallel subagents, working while the lead (Claude) is away until its
 weekly reset on 2026-12-05 23:00 ET. The owner's brief for you, in his words: "insanely dogged… godlike coding
@@ -30,8 +29,8 @@ match it. Where a plan is silent on a creative choice, choose the plainest optio
 question into the plan's `## Open questions` section for the lead. Never fill the gap with your own flourish.
 
 ## Read first (in this order, fully)
-0. **`design/program/codex/CX-000-START-HERE.md`**: the handoff (state on 2026-12-01 evening, the frozen show build you
-   must not touch, the orphaned-edit triage that is your first job, and what each started plan has already done).
+0. **`design/program/codex/CX-000-START-HERE.md`**: the 2026-12-01 evening handoff (the state then, and what each
+   started plan had already done).
 0h. **`FLEET-FOR-CODEX.md`**: the other agent seats (DeepSeek, Devin, ZCode, Neon, Ember), how to direct them with packets, and how to review their work.
 0g. **`GLOSSARY.md`**: the game's words, for UI text and code identifiers.
 0f. **`OWNER-IMAGES.md`**: the owner's twelve pictures; each must be reachable early. A miss is a top-priority defect.
@@ -60,8 +59,9 @@ question into the plan's `## Open questions` section for the lead. Never fill th
 - **Receipts** go to `.devshots/codex/<CX-ID>.RECEIPT.md`: what a player now gets, what was measured (before and
   after), the frame paths, what is still wrong.
 - **Commit per slice**, by exact paths, with the message `CX-NNN: <player-visible change>`. Never `git add -A`, stash,
-  reset, rebase or force-push. Merge, never rebase. Push master after each green gate (`npm run check:sim`,
-  `npm run check:src-syntax`, `npm run check:src-imports`, plus the CX-006 gate once it exists).
+  reset, rebase or force-push. Never run `git merge` or `git pull` in the shared checkout (root `AGENTS.md`). Push
+  master after each green gate (`npm run check:sim`, `npm run check:src-syntax`, `npm run check:src-imports`, plus
+  the CX-006 gate once it exists).
 - **The sim is sacred.** `npm run check:sim` replays a recorded flight against a golden file. A plan that is meant to
   change simulation behaviour re-records the golden in the same commit and says why. A moved hash anywhere else is a
   bug in your change.

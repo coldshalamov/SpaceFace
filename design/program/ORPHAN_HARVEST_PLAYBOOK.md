@@ -126,8 +126,8 @@ For each folder or branch:
 2. Does master or `origin/master` already contain the player outcome
    (`git cherry`, then read the actual files)?
 3. If unique and `done` or `near-done`: port **onto current master
-   owners**. Do not merge the branch wholesale. Do not take their
-   `node_modules`, goldens, or unrelated files.
+   owners**, leaf change by leaf change. The copies are stale forks;
+   their `node_modules`, goldens and unrelated files stay behind.
 4. If unique and `partial`: copy nothing into runtime. Write the
    checkpoint (what exists, what is missing, exact next action, hashes).
    If the bytes are not already in git, preserve them under a named
@@ -196,7 +196,6 @@ After every unit, update:
 1. `ORPHAN_HARVEST_LEDGER.md` (class, disposition, hashes, commit or
    next action)
 2. The owning packet or queue row if one exists
-3. `NOW.md` only while you are editing, then remove your row
 
 When every known copy and model has a row, and every `MERGE` is pushed:
 

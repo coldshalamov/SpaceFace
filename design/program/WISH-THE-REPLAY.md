@@ -2,10 +2,8 @@
 
 **One brief for one powerful agent, start to finish.** Written 2026-12-02 by the director for the owner, who asked
 for the single highest-return task to hand a strong generalist. This file is the whole assignment. You start cold:
-read all of it, then read the files it names, before you change anything. It is the reserved one-agent chunk in
+read all of it, then read the files it names, before you change anything. It is the one-agent chunk in
 [`build_map.md`](../../build_map.md) and is not part of the Codex library.
-
-**Codex: this is not your plan. Do not start any part of it.** It lives outside `design/program/codex/` on purpose.
 
 ---
 
@@ -55,11 +53,12 @@ text within minutes of it being written.
   force-push. Never make a second copy or worktree of the repo.
 - **Commit and push to `master` as each stage is finished.** Committing and pushing are part of the task, not a
   step to ask about. ("Never publish", below, means deploys and releases. It does not mean `git push`.)
-- Commit by exact paths (never `git add -A`, never `commit -a`). Merge, never rebase. If `.git/index.lock` exists,
-  wait and retry; never delete it.
-- **Before staging any file, read its `git diff`.** If it holds changes that are not yours, do not stage that file:
-  leave your hunk in the working tree and list it in your report for the director to land. Staging a file sweeps
-  in everything in it.
+- Commit by exact paths (never `git add -A`, never `commit -a`). Never rebase, and never run `git merge` or `git pull`
+  in this checkout. If `.git/index.lock` exists, wait and retry; never delete it.
+- **Before staging any file, read its `git diff`.** Staging a file sweeps in everything in it, including other
+  agents' uncommitted hunks. To commit only your own hunks in a shared file, run
+  `bash scripts/fleet/own-commit.sh begin <path>` before you edit it and
+  `bash scripts/fleet/own-commit.sh commit "<message>" <path>` after.
 - Kill a process by its PID only, never by matching a path or a name.
 
 **The machine.** The owner's laptop is an Intel Core Ultra 7 155U with integrated graphics; the world is drawn at
@@ -83,8 +82,8 @@ text within minutes of it being written.
 - Player input stays reachable by keyboard, mouse, controller and touch. Text stays legible.
 
 **Never.**
-- Never modify or delete the historical `build/show-873a4e4` snapshot. `build/web` is the live player build and
-  `Play SpaceFace.bat` rebuilds it when the source changed; that is the one thing allowed to replace it.
+- Never replace `build/web` by hand. It is the live player build, and `Play SpaceFace.bat` rebuilds it when the
+  source changed.
 - Never log in to anything, never handle tokens, never publish anywhere.
 - The three reference pictures in `.devshots/director/references/` stay local and are never committed.
 - `design/program/codex/README.md` bans one word from every file in this repo. Read that rule and keep to it in
@@ -159,7 +158,7 @@ Line numbers are from the working tree on 2026-12-02 and will have drifted. Find
 
 ---
 
-## 5. What you own, and what you must not touch
+## 5. The files this work edits, and the files it only reads
 
 **Yours (clean on 2026-12-02; check again before you start):**
 `src/sim/killcamTape.js`, `src/sim/forceTape.js` (**add to it only**: the Adventure tape shares it),
@@ -174,12 +173,12 @@ under `src/sim/replay/`, `src/render/replay/` and `scripts/replay/`.
 | `src/core/wholeSimBrowserWorker.js`, its node twin `scripts/lib/wholeSimWorker.mjs`, `src/core/simLaneMain.js` | One rare message kind that carries a sealed tape (section 6). No change to tick, pose, acknowledgement or backpressure code. The game's worst freeze lived in that protocol |
 | `src/runtime/authoritativeSystemManifest.js`, `src/core/registry.js`, `src/runtime/nodeSystemFactoryTable.js` | Only if the recorder's registration must change |
 | `src/systems/survivalResults.js` | Only to stamp the best moment with its tick |
-| `src/ui/screens/crucible.js` | Only `crucibleResultsScreen.stage(ctx)`. **This file is being edited by Codex (CX-024).** Do not stage it; leave your hunk and list it |
-| `src/ui/screens/mainMenu.js` | Nothing, unless the owner switches the title on (section 9). Codex is in it |
+| `src/ui/screens/crucible.js` | Only `crucibleResultsScreen.stage(ctx)` |
+| `src/ui/screens/mainMenu.js` | Nothing, unless the owner switches the title on (section 9) |
 
-**Not yours. Read, never edit:**
+**Outside this brief. Read, never edit:**
 `src/render/renderer.js`, `src/render/camera.js`, `src/render/feel.js`, everything under `src/render/arenaSets/`
-(the hall, its doors, its stored light: CX-181 is building them), `src/render/vfx/kit/shipMarkers.js` (CX-182),
+(the hall, its doors, its stored light), `src/render/vfx/kit/shipMarkers.js`,
 the flight HUD (`src/ui/orrery/`, `src/ui/views/hullIntegrity*.js`, `src/ui/hud.js`), `styles/ui.css`, and
 `src/systems/killReplay.js` except to read it.
 - **The one exception: two seams in `renderer.js`, and nothing else in that file.** Sharing the game's picture and
@@ -190,17 +189,17 @@ the flight HUD (`src/ui/orrery/`, `src/ui/views/hullIntegrity*.js`, `src/ui/hud.
      behaviour.
   2. **Lend and return the hall**: the run hands its arena set to the stage when `Run over` mounts and takes it
      back on `Again`, modelled on `claimTitleAttractFoundrySet`, which already moves the hall the other way.
-  Keep both small. Leave them **unstaged** and list them in your report: `renderer.js` is 35,000 lines, other
-  agents are in it, and the director lands those two hunks.
+  Keep both small. `renderer.js` is 35,000 lines and other agents edit it too: commit only your two hunks, through
+  `scripts/fleet/own-commit.sh`.
 
 **Plans this collides with, and how it is settled:**
-- `CX-131` step 3 (bring the title scene back): **yours.** Steps 1 and 2 are Codex's and may land under you. Step 2
+- `CX-131` step 3 (bring the title scene back): **yours.** Steps 1 and 2 are separate work and may land under you. Step 2
   makes `uiStage.js` skip the title scene's draw while the still covers it. Read that file's diff before you start
   and keep that behaviour: while the still is up, your scene costs nothing.
-- `CX-024` (`Run over`): Codex builds the plate and its best-moment **still**. The still stays: it is the picture
+- `CX-024` (`Run over`) builds the plate and its best-moment **still**. The still stays: it is the picture
   under reduced motion and the fallback when there is no tape. You add the moving picture behind the plate.
-- `CX-079` (clips, photo mode), `CX-105` (signature moments), `CX-025` (the share card): not started, and they wait
-  for your recorder. Build none of their features. Leave them a recorder they can use.
+- `CX-079` (clips, photo mode), `CX-105` (signature moments), `CX-025` (the share card): not started; they build
+  on your recorder. Build none of their features. Leave them a recorder they can use.
 
 ---
 
@@ -404,5 +403,5 @@ stage 4 without stage 5 is a good result. A half-built stage 5 on top of an unpr
 2. What you checked and what it showed: the numbers, and the paths of the sheets.
 3. What is still wrong or unverified.
 4. The decisions of section 6 and their reasons.
-5. Every hunk you left unstaged in a file that was not clean, by file, for the director to land.
+5. Every hunk you left uncommitted, by file.
 6. Any instruction you found in an old document that told you to wait, hold or ask: name it so it can be deleted.

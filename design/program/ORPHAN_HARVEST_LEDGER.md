@@ -74,13 +74,13 @@ Dispositions and anti-loop rules live in the playbook, not here.
 |---|---|---|---|---|---|
 | A-ac01 | `C:\sf-agents\ac01-kill-economy` | done | MERGE 2026-08-17 | Victim-scaled kill bursts + physical credit chips now on current owners. Surgical port; did not take their whole visualFactory. 24 focused tests green. | Keep worktree until pushed; then DROP the copy |
 | A-ac02 | `C:\sf-agents\ac02-universal-vacuum` | superseded | DROP 2026-08-17 | Review: live mining already pulls every pickup with the same numbers. Tip is a rename/extract, not a missing feature. | Safe to delete clone |
-| A-ac03 | `C:\sf-agents\ac03-kill-rp` | near-done | CHECKPOINT | Routes kills through RP writer; depends on `killRewards`. Leftover clone. | After AC-01 if that merges |
+| A-ac03 | `C:\sf-agents\ac03-kill-rp` | near-done | CHECKPOINT | Routes kills through RP writer; depends on `killRewards`. Leftover clone. | Port onto `killRewards` (AC-01 merged 2026-08-17) |
 | A-ac04 | `C:\sf-agents\ac04-readable-tumble` | partial | CHECKPOINT | Tip edits live `tumbleStatus` / `tumbleStates`. Master already has tumble. | Diff tip vs current tumble; keep only unread consequences |
-| A-ac05 | `C:\sf-agents\ac05-juice-discipline` | partial | CHECKPOINT | Leftover clone; 60 src files vs shared fork. | Extract tip-only juice rules; do not merge fork |
+| A-ac05 | `C:\sf-agents\ac05-juice-discipline` | partial | CHECKPOINT | Leftover clone; 60 src files vs shared fork. | Extract tip-only juice rules onto current owners; the fork is stale |
 | A-ac06 | `C:\sf-agents\ac06-physics-arsenal` | done | MERGE 2026-08-17 | Gravity Mark now grabs light hulls; Well/Repulsor use combat mass scale. Review said merge. 31 field tests green. | Keep worktree until pushed |
 | A-ac07 | `C:\sf-agents\ac07-massline-honesty` | superseded | DROP 2026-08-17 | Tip removes the 15% taut-sling flourish. Later master tests/probe/camera require that flourish. Opposing policy, not lost honesty. | Safe to delete worktree after receipt; do not port |
-| A-ac08 | `C:\sf-agents\ac08-kill-causes` | near-done | CHECKPOINT | New `killCause.js` absent on master. Depends on AC-01 rewards. | After AC-01 |
-| A-ac09 | `C:\sf-agents\ac09-death-signatures` | partial | CHECKPOINT | Edits live `vfx.js` / phased explosions. | Review vs current VFX owners; do not overwrite dirty VFX |
+| A-ac08 | `C:\sf-agents\ac08-kill-causes` | near-done | CHECKPOINT | New `killCause.js` absent on master. Depends on AC-01 rewards. | Port onto AC-01's rewards (merged 2026-08-17) |
+| A-ac09 | `C:\sf-agents\ac09-death-signatures` | partial | CHECKPOINT | Edits live `vfx.js` / phased explosions. | Review vs current VFX owners |
 | A-ac10 | `C:\sf-agents\ac10-combat-pacing` | partial | CHECKPOINT 2026-08-17 | Unique, but a planner-bypass ambush that burns the day’s combat budget on islands that already have people. Review said do not port as-is. | Either add presence to empty belts, or shrink to no-presence belts and stay off the minor ledger |
 | A-ac11 | `C:\sf-agents\ac11-starter-envkill` | partial | CHECKPOINT | Edits `newGameDefaults` / starter builds. | Review before touching starter |
 | A-ac12 | `C:\sf-agents\ac12-vacuum-inhale` | near-done | CHECKPOINT | New `pickupCaptureWave.js` absent on master. | Review + port after mining-owner check |
@@ -96,12 +96,12 @@ Dispositions and anti-loop rules live in the playbook, not here.
 | A-ac-close | `C:\sf-agents\arcade-core-20` | junk | DROP 2026-08-17 | Tip is docs-only “campaign closed”. Packets live in A-ac01–19. | Delete after those rows are terminal |
 | A-ac-husk | `C:\sf-agents\arcade-core-20-incomplete-20260815` | junk | DROP 2026-08-17 | Gitless partial factory-asset copy. No Hornet body. Not a source of unique ships. | Safe to delete folder |
 | A-kestrel-audit | `C:\sf-agents\kestrel-a-list-audit` | junk | DROP 2026-08-17 | Empty leftover `.git` only. | Safe to delete folder |
-| A-land | `C:\sf-agents\land-stale` | partial | CHECKPOINT | Menu polish on already-dirty UI files in the main tree. | Do not overwrite current UI dirty hunks |
-| A-plan60 | `C:\sf-agents\plan60-kimi-review` | partial | CHECKPOINT | Whole new time-trial system + registry/save. Not a one-seam port. | Own packet; do not silent-merge |
+| A-land | `C:\sf-agents\land-stale` | partial | CHECKPOINT | Menu polish on already-dirty UI files in the main tree. | Diff tip vs current menu UI |
+| A-plan60 | `C:\sf-agents\plan60-kimi-review` | partial | CHECKPOINT | Whole new time-trial system + registry/save. Not a one-seam port. | Port as its own unit, with a save migration if it changes saved shape |
 | A-pr94 | `C:\sf-agents\pr94-policy-sparse` | partial | CHECKPOINT | Inference verification policy tip not in this master object db. | Compare to origin; not player models |
 | A-pr95-ace | `C:\sf-agents\pr95-ace` | near-done | CHECKPOINT | Named ace escapes; new test absent. 2-file tip. | Review + port |
-| A-pr95-all | `C:\sf-agents\pr95-all` | partial | CHECKPOINT | Wave-2 bundle, 13-file tip plus huge fork. | Split into leaf ports; do not merge branch |
-| A-pr95-hud | `C:\sf-agents\pr95-hud` | partial | CHECKPOINT | Quiet combat HUD; collides with live HUD dirty hunks. | After HUD owners release those files |
+| A-pr95-all | `C:\sf-agents\pr95-all` | partial | CHECKPOINT | Wave-2 bundle, 13-file tip plus huge fork. | Split into leaf ports onto current owners; the fork is stale |
+| A-pr95-hud | `C:\sf-agents\pr95-hud` | partial | CHECKPOINT | Quiet combat HUD; collides with live HUD dirty hunks. | Diff tip vs current HUD |
 | A-pr95-log | `C:\sf-agents\pr95-logistics` | near-done | CHECKPOINT | Dock-session market recovery. 5-file tip. | Review + port |
 | A-pr95-mkt | `C:\sf-agents\pr95-market-qol` | junk | CHECKPOINT | Gitless leftover tree. Use A-pr95-log branch instead. | Delete after A-pr95-log harvested |
 | A-pr95-skitter | `C:\sf-agents\pr95-skitter` | junk | CHECKPOINT | Gitless leftover; src hashes differ from main. Registered work is A-pr95-swarm. | Do not delete until swarm is harvested |
@@ -120,7 +120,7 @@ loses a folder. Do not delete a row; mark `DROP` and date it.
 | B-factory | `assets/ships/fleet_player_bodies_v1` | partial | CHECKPOINT 2026-08-17 | Hornet C52 review: open cage / tube+boxes, loses to Hitch, do not wire. Same factory method on the other ships. | PQ-050 form restart. Do not promote C52. Do not dump the factory folder. |
 | B-traffic | `*_production_v1` traffic bodies | unused-below-bar | CHECKPOINT 2026-08-18 | Tried one role: `helios_lark_production_v1`. Three remaster stills exist. Compared to the live Lark target (`helios_lark_wholeship_selected.jpg`) it is a factory Cube/Cylinder loft, 1.4MB, no `spacefaceAsset`, no manifest/package. Live courier stays `helios_lark.glb`. Do not stamp a release row — that is how traffic went invisible last time. Same factory method on cradle/span/work-boat remasters. | Form remaster that beats the live target at three-quarter, then identity + package + load proof, then maybe remap one role |
 | B-markings | `assets/ships/foundry/spacepunk_markings_v1` | done-unwired | CHECKPOINT 2026-08-18 | Atlas is finished authoring-only (32 cells, no KTX2, no GLB, no hull UVs). Live Hitch already has its own decal cards. Wiring this session would be a slap-on plane or a Hitch rebake. | Own packet: pick one family, map a small cell subset, KTX2, mip/alpha/bloom proof |
-| B-ceres-props | Ceres render packages | near-done | CHECKPOINT 2026-08-17 | Packages exist in the generated manifest; not placed in world data. Main tree already dirty on those packages. | Place via place registration after that writer finishes; do not steal |
+| B-ceres-props | Ceres render packages | near-done | CHECKPOINT 2026-08-17 | Packages exist in the generated manifest; not placed in world data. Main tree already dirty on those packages. | Place via place registration |
 | B-liner | `assets/ships/massline_express_liner_v1` | partial | CHECKPOINT 2026-08-17 | Brief + donor only. No body. | PQ-049. Do not invent a liner to close this row |
 | B-blocked-acc | `wholeships/pelican.glb`, `wasp.glb` | junk | DROP 2026-08-17 | Accessory-only, no hull. Already unwired on purpose. | Never wire |
 | B-yard-16 | everyday production places ×16 | unused-below-bar | CHECKPOINT 2026-08-18 | Still panel: 2 of 3 said toy/open-cage/LEGO. Live remaps and Tethys buoys reverted. PLACE_FILES admission removed. Authored Ceres offsets stay on disk, unwired. | Remaster fittings until a 2–3 still panel leaves no blocking toy defect, then admit + spawn |

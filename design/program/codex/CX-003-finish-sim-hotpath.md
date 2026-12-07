@@ -40,7 +40,7 @@ adds about 136k lines, mostly JSON profiles and gz fixtures.
 - Never re-record the golden in this plan. A moved hash means the equivalence is broken: fix it.
 - Never change AI cadence, populations or physics accuracy to save time.
 
-## Lead ruling after Pro's final report (2026-12-01 evening): do not merge #1139 as is; find where the 12-17 ms goes
+## Lead finding after Pro's final report (2026-12-01 evening): #1139 is equivalent but not faster; find where the 12-17 ms goes
 PR #1139 is now "ready" at `e0658c0b`, with 15 commits.
 - **It is exactly equivalent:** check:sim sha256 unchanged, 19 of 19 Swarm result groups and the state fingerprints
   identical.
@@ -61,8 +61,8 @@ fixed step the budget is 16.67 ms, so busy Adventure cannot keep up on the owner
 and an uneven pace, a likely root of the owner's "jarring feel" complaint.
 
 **So:**
-1. **Do not merge #1139 wholesale.** Leave it open. Cherry-pick only commits that, in your own interleaved A/B,
-   lower Swarm r20 or busy-Adventure CPU by more than the run IQR.
+1. **#1139 was closed unmerged on 2026-12-03.** Its commits are worth porting only where your own interleaved A/B
+   shows them lowering Swarm r20 or busy-Adventure CPU by more than the run IQR.
 2. **Profile the real time per tick, per owner** with a sampling CPU profile (`--cpu-prof` on the sim worker in the
    headless bench: `scripts/bench-sim-fight.mjs` and `scripts/profile-sim-hotpath.mjs` exist on the branch). Rank by
    self time, not by operation counts. Pro optimised counted operations, which were not where the time is.

@@ -70,6 +70,5 @@ A stranger plays the web build for an hour. The owner plays Adventure for an eve
 
 **Risks and order**
 - `scripts/soak.mjs` and `scripts/soak-runloop.mjs` are the two owners; keep one metric schema rather than adding a third soak. The p99/worker-heap/GPU-byte fields belong in the shared sample, not in a new tool.
-- `src/testing/bots/pilotBot.js` is modified in the working tree by another lane right now (git status); do not edit it. `scripts/bot-run.mjs` and `src/testing/bots/runner.js` are untouched.
 - The 120-minute run boots the game and therefore holds the game lock for two hours; it must be the only measurement running. `test/soak-short.test.mjs` (new) can be pure Node and should not boot, matching the plan's "sim and UI only".
 - Do not change the release-soak budgets to make a new run pass; they are a separate contract (`test/release-soak-*`).

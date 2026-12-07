@@ -36,10 +36,10 @@ The fix is the standard structure:
   - RENDER: src/render and index.html.
   - ASSETS: assets/, scripts/cook and the asset scripts.
   - CONTENT: src/data, src/world, src/features, src/missions, src/levels, src/systems/rounds and src/world/population. It also owns the round/composition systems (survivalWave, survivalWavePlanner, survivalRun, survivalRewards, survivalCircuit, survivalEndless, swarmBrood, swarmArena, swarmElites, swarmEvents, swarmCourseTwists, swarmJuice, swarmBank), the set-piece systems moved by LVL-15/16/17, and repo tooling (the lane is free in W0–W2).
-- **RULE-LOCKS** The workflow locks every path in a job's files. A job that wants a file another lane holds waits.
-  - [sweep] jobs run solo: any other lane writing under the same top-level src dir drains first.
+- **RULE-LOCKS** The workflow locks every path in a job's files.
+  - [sweep] jobs write across a whole top-level src dir, so no other job writes in that dir at the same time (agents never share files).
   - package.json, src/save/migrations.js and src/data/saveVersion.js are append-only: each job takes the next version when it lands, and these files are merged, never rebased.
-- **RULE-WAIT** A dependency on a job in another lane of the same wave waits for that job to land. This applies to W0 HEALTH-1→2→3, W9 DRAW-13d on DRAW-SWARM-CUT, and W11 ASSET-9A on DRAW-17.
+- **RULE-DEPS** Cross-lane dependencies inside one wave: W0 HEALTH-1→2→3, W9 DRAW-13d builds on DRAW-SWARM-CUT, and W11 ASSET-9A builds on DRAW-17.
 - **RULE-UI** Mechanical src/ui import or data-source repoints ride in the moving job's commit. Changes to how a screen looks or behaves are U items. No job depends on a U item.
 - **RULE-GPU** needsGpuBoot jobs run on VM1/VM2. All others finish on headless checks (node --test, check:sim, behaviour-lock, world-stills, ui-bench).
 - **RULE-LEGACY** The default route must draw correctly after every wave.
@@ -84,8 +84,8 @@ The fix is the standard structure:
   - survivalWave: CONTENT only. AI-6 skips it, and SWARM-10 moves its order writes onto aiOrders.
 - **DEC-22** HEALTH-7 moves to SIM, because SIM holds saveSystem.js in W3–W6.
 - **DEC-23** AI-19 needs ship transforms inside the crowd core (TARGET §5 step 3). No plan builds that, so it is listed as an external prerequisite rather than invented here.
-- **DEC-24** Void instructions to delete: the COMMON_BUGS §3 and §7.3 "never touch" orders (deleted in HEALTH-12b), and the ENGINE_PLAN Track A promises beyond A2.
-- **DEC-25 Same-wave file collisions, resolved by lock order:**
+- **DEC-24** Void instructions, deleted: the COMMON_BUGS §3 and §7.3 "never touch" orders (HEALTH-12b) and the ENGINE_PLAN Track A promises beyond A2 are gone from the tree.
+- **DEC-25 Same-wave file collisions, resolved by build order:**
   - W1: src/runtime/renderPath.js, HAND-1 then DRAW-1.
   - W5: assets/ships/cook/sources.js, DRAW-3c then ASSET-13.
   - W8: src/main.js, DRAW-14 then LVL-6.

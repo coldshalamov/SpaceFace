@@ -4,10 +4,9 @@
 **Owner direction, 2026-10-31.** Two asks in one: (1) a broody Fallout-type aesthetic — communities
 with their own story and personality, quirky and eddy in a dark-comedy register
 ([TONE_BIBLE.md](./TONE_BIBLE.md), binding); (2) attack the 2026-10-31 blind-spot report's
-highest-ROI gaps autonomously, in ROI order, until done. This folder is that program. It exists by
-owner direction and supersedes lane routing **only for the exact paths it claims below**; every
-other Finish Program rule stays in force (shared checkout, exact-path commits, no `git add -A`,
-fetch/merge before push, never force-push, never touch `design/program/vm-drop/`).
+highest-ROI gaps autonomously, in ROI order, until done. This folder is that program. The root
+`AGENTS.md` shared-checkout rules apply (exact-path commits, no `git add -A`, never force-push,
+never `git merge` or `git pull` in the shared checkout).
 
 ## Scope — which deficiencies this program owns (7 of 10 + 1 decision)
 
@@ -20,7 +19,7 @@ shape — open design question for the owner). Out of scope: everything on the F
 (perf M-waves, save writelane, living-world district runtime build-out) — DUST composes with those,
 never duplicates them.
 
-## Claimed paths (exact; foreign dirty paths are excluded)
+## Paths the program built in
 
 - `design/program/dust/**` (this folder)
 - `src/data/communityPersonality.js` (new), named `src/data/encounters/**` files rewritten under
@@ -32,20 +31,12 @@ never duplicates them.
 - `src/ai/combatDoctrine.js` variant rows + `src/data/enemies.js` archetype fields under P6
 - `scripts/dust-*.mjs`, `test/dust-*.test.mjs`, and the focused tests of files listed above
 
-**Sequencing rule (concurrency):** as of 2026-10-31 `src/render/renderer.js`, `src/ui/comms.js`,
-`src/ai/egressExit.js`, `scripts/run-actual-game-playthrough.mjs`,
-`scripts/lib/bench/playthroughPilots.mjs`, `test/performance-worker-save-ui-audio.test.mjs` and
-three other test files are under foreign edits. Do not touch them until clean; route around
-(e.g. P3's renderer.js-dependent increments wait; skybox/env-file increments proceed if they live
-outside `renderer.js`).
-
 ## Hard contracts (in addition to AGENTS.md / ARCHITECTURE.md)
 
 1. **Determinism:** `state.rng`/`state.simTime` only; no ambient randomness. Never re-record
    `test/*.expected.json` goldens to pass. If a P1b widening change would alter an existing
    deterministic digest, structure the change so default-route sequences are preserved (additive
-   lanes, separate streams); if that is impossible, STOP that increment and record it here for an
-   owner decision.
+   lanes, separate streams).
 2. **Player-facing on the ordinary route:** every outcome ships reachable by default play. No
    hidden flags, no test-only readers.
 3. **Perf:** visual additions (P3) must hold the Finish README frame budget on the owner's laptop
@@ -130,8 +121,8 @@ pass/fail/timeout report without touching the check chain.
   (owner's tone direction implies it); awaiting explicit owner yes/no before spend.
 - 2026-11-01 — BS-10 session shape: open question; DUST adds no session-gating mechanics.
 - 2026-11-01 — P6 scope: kilnback/pallet_jack doctrine split needs one-line edits in
-  `src/data/kilnback.js` / `src/data/palletJack.js` (outside DUST paths; `test/kilnback.test.mjs:200`
-  pins roster identity). Owner decision before touching.
+  `src/data/kilnback.js` / `src/data/palletJack.js`; `test/kilnback.test.mjs:200` pins roster
+  identity.
 - 2026-11-01 — P3 look gate: first increment PARTIAL — see Board state punch list; mechanisms
   compile and run clean on the real route but the frame is still ~half dead.
 
@@ -145,7 +136,7 @@ pass/fail/timeout report without touching the check chain.
 | P2 Wallet + ending meter | **DONE** | early-rung fittings in `modules.js`; `src/ui/station/dust/endingMeter.js` + ledger hook (read-only); tests green |
 | P4 Starmap wayfinding | **DONE** | route preview via shipped planner, reachability ring (incl. wormhole), GOAL reticle, Engage Route CTA, CLOSE demoted, honest legend; 7/7 tests + ui-bench shot/walk |
 | P5 Icon language | **DONE** (look sign-off) | `src/ui/icons/` (~47 glyphs) + market/contracts/tab hooks; test 7/7; captures: rows/tabs/board SHIPS. Follow-ups: ledger↔missions glyph twins, escort chevron ≈ dispatch affordance |
-| P6 AI brain spread | **DONE in scope** | `ENEMY_MIND_ARCHETYPES` (brood/grinder/specter/bulwark) + 4-of-6 samey enemies split + nest_carrier/furnace_maw broadside act variants; `test/dust-ai-spread.test.mjs` 10/10 (pairwise verb divergence TV≥0.15; determinism); ~350 focused gate tests green; kilnback/pallet_jack blocked (decision log) |
+| P6 AI brain spread | **DONE in scope** | `ENEMY_MIND_ARCHETYPES` (brood/grinder/specter/bulwark) + 4-of-6 samey enemies split + nest_carrier/furnace_maw broadside act variants; `test/dust-ai-spread.test.mjs` 10/10 (pairwise verb divergence TV≥0.15; determinism); ~350 focused gate tests green; kilnback/pallet_jack not split yet (decision log) |
 | P7 Suite discovery | **DONE** | `scripts/dust-suite-discover.mjs` + `SUITE_DISCOVERY_REPORT.md`: 4,248/4,957 unrouted (85.7%); 15-file sample 15/15 pass, ~3 h full serial estimate |
 | P3 Broody frame | **PARTIAL — punch list below** | landed: deep-tone composite uniforms, deep-star population (appended, low-parallax), planet terminator GLSL + per-material uniforms + `SF_PlanetLight`, `heroRig.js` key/rim, idle plume floor 0.06→0.085. Real-route: `pageErrors: []`, `errorCount: 0` (`.devshots/dust/verify/`, incl. webms). Tests: `dust-sky-hero-frame` + `background-bake-program-lifetime` 5/5 green |
 
@@ -166,7 +157,7 @@ pass/fail/timeout report without touching the check chain.
 - 2026-11-01 ~04:40Z: `src/systems/combat.js` is temporarily unimportable — a concurrent lane's
   mid-flight extraction (`enemySpawnSpec.js`, untracked, missing `WPN` export). Tree-wide; any test
   importing the combat graph fails while it lasts (DUST: `dust-encounter-widening`,
-  `dust-ai-spread` when co-loaded; both 8/8 and 10/10 green solo before the break). Lane 2 inbox item.
-- Pre-existing defects found (fail at HEAD, not DUST-caused; per Finish §5.6a → owning lane):
+  `dust-ai-spread` when co-loaded; both 8/8 and 10/10 green solo before the break).
+- Pre-existing defects found (fail at HEAD, not DUST-caused):
   `test/foreman-open-route` TTK band 32.0 s vs 15–30 (reads only unchanged hull/weapon data);
   `test/kilnback-visuals` "cask handoff native revision".

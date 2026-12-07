@@ -4,8 +4,7 @@
 > "accepted only with frames/measured targets" and "FAIL until measured" requirement in this library is withdrawn.
 > Those gates were the lead's mistake: they turned two days of Codex and both T4 VMs into capture loops while the
 > game barely changed. AGENTS.md "Spend effort on changes, not proof" governs: a job changes the game, names the
-> number it moves and its budget, and measures once before and once after. Only the speed plan is active until the
-> perf-crowd number moves; the rest of this library is parked as reference.
+> number it moves and its budget, and measures once before and once after.
 
 
 **Director's note · 2026-12-02:** read `DIRECTOR-BRIEF.md`, then `PRIORITIES.md` and `LEAD-ANSWERS.md`, before the order below. They win where they differ from this handoff. `PRIORITIES.md` step 0 lists what is already started in the working tree and what each piece owes before it lands.
@@ -13,13 +12,13 @@
 Read this before anything else in the library, then `TASTE-RULES.md` and `COPY.md`, then `README.md`, then the plans in the order below. Where any plan is ambiguous, TASTE-RULES decides; never invent. Also read CX-139 (what must never be built) and CX-138 (what the HUD may show). The "decided" sheets (CX-113 to CX-140) carry the exact numbers, names and layouts. Where a plan and a decided sheet differ, the sheet wins.
 
 ## 1. The state you inherit
-- **The owner's live show build is frozen.** `build/show-873a4e4` is served by `node scripts/launch.mjs --build=player --web-root=build/show-873a4e4` (repo
-  root). It is a clean export of master `873a4e4f71`. It passed `deploy-web.mjs` verify: every runtime asset reachable,
+- **The owner's 12-01 show build was frozen** as `build/show-873a4e4`, served by `node scripts/launch.mjs --build=player --web-root=build/show-873a4e4` (repo
+  root). It was a clean export of master `873a4e4f71`. It passed `deploy-web.mjs` verify: every runtime asset reachable,
   production headers with `crossOriginIsolated`, and the player smoke Swarm → Again → Adventure New Game.
-  - **Never modify, delete or rebuild `build/show-873a4e4`, `build/web`, or that `.bat`.**
-  - Build your own snapshots under new names.
+  That folder and its launcher are gone. `build/web` is the live player build; `Play SpaceFace.bat`
+  (`scripts/launch.mjs --build=player`) rebuilds it when the source is newer.
 - **The agent fleet is stopped.** Stop files are in `.devshots/fleet/queues/*.stop` and `ds-pool.max` is 0. You run
-  your own subagents, so you do not need the fleet. Leave its stop files alone.
+  your own subagents, so you do not need the fleet.
 - **The web release is NOT published.** Vercel refused the upload ("Not authorized": the CLI login expired).
   - Never log in, never handle tokens, never type the linked Vercel project's name into any file.
   - When the owner says the CLI is logged in AND tells you to publish:
@@ -37,8 +36,8 @@ Read this before anything else in the library, then `TASTE-RULES.md` and `COPY.m
 - **Captures die on a loaded machine.** With 10+ agents running, a cold boot took 4-13 minutes and the lock's memory
   guard killed captures. Run at most 2-3 boot-heavy subagents at a time, and keep the rest of your work lock-free.
 
-## 2. Your first job: triage the orphaned edits (about 30 min, before any plan)
-When the fleet was stopped, these files held uncommitted edits from interrupted lanes:
+## 2. The orphaned edits of 2026-12-01 (history)
+When the fleet was stopped on 2026-12-01, these files held uncommitted edits from interrupted lanes:
 - **Scripts:** `scripts/cook-collapse-materials.mjs`, `scripts/probe-first-haul.mjs`, and the untracked
   `scripts/economy-hour-table.mjs`.
 - **Game code:** `src/balance/prospectorPublicRoute.js`, `src/render/compilePresentSlice.js`, `src/render/renderer.js`,
@@ -47,15 +46,9 @@ When the fleet was stopped, these files held uncommitted edits from interrupted 
   `test/gate-bot-maw.test.mjs`.
 - **Styles:** `styles/deckplate.generated.css`.
 
-For each file:
-1. **Find its owner.** Read `git diff -- <file>`; lanes tag their hunks with comments such as `ICE-ROCKS-1:` or
-   `CX-006`. Then read that lane's receipt in `.devshots/director/marathon/` or `.devshots/codex/`.
-2. **If the hunks are coherent and their focused tests pass** (and `npm run check:sim` is unchanged), commit them by
-   exact paths, with the message `CX-000 triage: <lane> — <what>`.
-3. **Otherwise,** save them to `.devshots/codex/orphans/<file>.patch` and restore that one file
-   (`git checkout -- <file>`, one path at a time, never tree-wide).
-
-Write the outcome per file in `.devshots/codex/CX-000.RECEIPT.md`.
+Those lanes tagged their hunks with comments such as `ICE-ROCKS-1:` or `CX-006`; their receipts are in
+`.devshots/director/marathon/` and `.devshots/codex/`. Uncommitted edits in these files today belong to agents working
+now, not to the 12-01 lanes: never save-and-restore or `git checkout --` them (root `AGENTS.md`, "Shared checkout").
 
 ## 3. What was started on 2026-12-01 (continue it; do not restart it)
 | Plan | Progress | Where |
@@ -79,7 +72,7 @@ Write the outcome per file in `.devshots/codex/CX-000.RECEIPT.md`.
 ## 3b. Priorities
 If you can finish only part of the library, follow `PRIORITIES.md` top-down.
 
-## 4. Day one, in parallel (subagents), after the triage. Also start CX-109 (review and integrate every PR) on day one
+## 4. Day one, in parallel (subagents). Also start CX-109 (review and integrate every PR) on day one
 **Wave 1 (tools):**
 - finish CX-007 (the Adventure route);
 - finish CX-006 (all six steps);
@@ -100,7 +93,6 @@ If you can finish only part of the library, follow `PRIORITIES.md` top-down.
 **Polish first** (`POLISH-PROGRAM.md`): after the tools, run its twelve workflows before any new-feature plan. The owner wants the same game made professional (frame pacing, no hitches or pops, image quality, game feel, audio, UI, stability) more than he wants additions.
 
 ## 5. The rules that protect the owner
-- Never touch the frozen show build or its launcher.
 - Never publish to Vercel production without the owner's instruction that day.
 - Never write the word "demo".
 - Plain-words copy only, from the plans' tables. Anything else is `COPY-PENDING`.

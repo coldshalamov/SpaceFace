@@ -1,7 +1,7 @@
 # CX-001: Sixty on the owner's laptop. The Swarm frame rebuilt as a short draw list, with nothing dumber, uglier or emptier
 
 Chunk: A · Wave 2 · Director's cut · 2026-12-02 · Track A, first · Conflicts: CX-181 and CX-182 share
-`src/render/arenaSets/foundrySet.js` (one seat owns that file at a time; CX-181 goes first)
+`src/render/arenaSets/foundrySet.js`
 
 Owners: `src/render/bloom.js` (the present path named `bloom`), `src/render/renderer.js`, `src/render/presentPath.js`,
 `src/render/nocturne/**`, `src/render/arenaSets/**`, `src/ui/hud.js`, and the worker (CX-003).
@@ -156,7 +156,6 @@ Move Lagrange and Cryo onto the same list path, then Adventure's opening. Same l
 - Do not build a second renderer. This is the first concrete slice of the retained-draw decision in
   `design/overhaul/10_ENGINE.md` (2026-11-25). Where that work already built a piece (the draw packet, the picture
   worker), use it.
-- Never touch `build/show-873a4e4`, `build/web` or `Play SpaceFace.bat`.
 
 ## Done when
 The target-of-record table is green on three runs, the before and after frames of rounds 1 and 5 sit side by side in
