@@ -28,6 +28,10 @@ import {
   sabFreePackSlot,
 } from '../runtime/laneSimulationService.js';
 import { nowNs } from '../../scripts/lib/simRealm.mjs';
+import {
+  FixedStepClock, nextFixedStepDeadline, nowMs as clockNowMs,
+  SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS,
+} from './clock.js';
 import { loadModelTruthCensus, installModelTruthCensusBytes } from '../data/modelTruth.js';
 import { rehearseSimWorkload } from '../../scripts/lib/simRehearsal.mjs';
 import { resetCrucibleMetaForTests as resetCrucibleRuntime } from '../systems/survivalRecords.js';
@@ -1184,7 +1188,7 @@ function applyContinueAdmissionReady(receipt, source, allowOpen) {
   if (decision.status === 'accepted') {
     heldContinueSource = null;
     localClock.active = true;
-    localClock.accumulator = 0;
+    fixedClock.accumulator = 0;
     resetLocalClockTiming();
   }
   continueAdmissionDisposition = {
@@ -1264,7 +1268,7 @@ function postErrorToMain(msg) {
 // retained as a bounded contiguous range, while every durable side-channel
 // item is retained. A rebuild is reserved for a gap, a cap overflow, or an
 // authoritative journal rebuild.
-const LOCAL_FIXED_DT = 1 / 60;
+const LOCAL_FIXED_DT = SIM_DT;
 const LOCAL_MAX_STEPS = 4;
 // Reply work budget for the local accumulator's catch-up batch: once the host
 // has spent this much wall time inside one tick directive it stops early and
@@ -1284,14 +1288,14 @@ const LOCAL_MAX_STEPS = 4;
 // turn. Step sequence is unchanged — only how steps group into directives — so
 // determinism and the replay golden are untouched. Explicit-step directives
 // (tape/replay/verification) carry no budget and always run exactly.
-const LOCAL_WORK_BUDGET_MS = 14;
+const LOCAL_WORK_BUDGET_MS = CLOCK_WORK_BUDGET_MS;
 const LOCAL_DETAIL_INTERVAL_MS = 100;
 // ONE WORLD CLOCK: the ordinary clock carries at most a few ticks of debt. When the simulation
 // cannot keep up, the world LOSES the time (it runs slow, all layers together) instead of banking
 // up to a second of it and replaying that at two steps a wake — the fast-forward after a slow patch.
 // Pacing only: which steps run, and their order, is unchanged, so the replay golden is untouched.
-const LOCAL_MAX_DEBT_TICKS = 3;
-const LOCAL_MAX_DEBT_SECONDS = LOCAL_MAX_DEBT_TICKS / 60;
+const LOCAL_MAX_DEBT_TICKS = MAX_DEBT_TICKS;
+const LOCAL_MAX_DEBT_SECONDS = MAX_DEBT_SECONDS;
 const LOCAL_DURABLE_LIMIT = 4096;
 // Presentation-trigger rows replay onto the main bus only when a reply is
 // actually published. Rows retained across a long ACK wait are stale by the
@@ -1406,7 +1410,6 @@ const localClock = {
   generation: 0,
   lifecycleGeneration: 0,
   scale: 0,
-  accumulator: 0,
   anchorMs: 0,
   deadlineMs: 0,
   wake: null,
@@ -1437,9 +1440,6 @@ const localClock = {
   // A gap between producer timestamps measures silence independently of message delivery.
   heartbeatSilences: 0,
   heartbeatSilenceMs: 0,
-  // Ticks the wall clock has owed while active — stepped vs owed is the
-  // sim/wall numerator and denominator the lane attributes.
-  owedTicks: 0,
   unackedSequences: [],
   ackWatchdog: null,
   staleAckRecoveries: 0,
@@ -1479,9 +1479,11 @@ const localClock = {
   stopped: false,
 };
 
+// The one fixed-step clock: accumulator and owed-tick arithmetic live here (I3).
+const fixedClock = new FixedStepClock();
+
 function localNowMs() {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now();
+  return clockNowMs();
 }
 
 function localHeartbeatClockKind() {
@@ -1507,17 +1509,7 @@ function localHeartbeatAgeMs(nowMsValue, wallNowMsValue) {
 // long tick) skips missed deadlines in one bounded jump; it never spins a
 // zero-delay catch-up loop after the existing step cap has shed the debt.
 export function nextLocalClockDeadline(deadlineMs, nowMs, intervalMs = LOCAL_TIMER_MS) {
-  const interval = Number.isFinite(intervalMs) && intervalMs > 0 ? intervalMs : LOCAL_TIMER_MS;
-  const now = Number.isFinite(nowMs) ? nowMs : 0;
-  let next = Number.isFinite(deadlineMs) && deadlineMs > 0 ? deadlineMs : now;
-  if (next <= now) {
-    next += (Math.floor((now - next) / interval) + 1) * interval;
-    // Floating-point phase ratios can land exactly on `now` after the skip.
-    // Keep the returned deadline strictly future so a delayed worker cannot
-    // manufacture a zero-delay timer turn.
-    if (next <= now) next += interval;
-  }
-  return next;
+  return nextFixedStepDeadline(deadlineMs, nowMs, intervalMs);
 }
 
 const LOCAL_LONG_GAP_MS = 120;
@@ -1541,9 +1533,7 @@ function localElapsedSeconds(elapsedMs) {
 }
 
 function accrueLocalClockElapsed(elapsedMs) {
-  const owedSeconds = localElapsedSeconds(elapsedMs) * localClock.scale;
-  localClock.accumulator += owedSeconds;
-  localClock.owedTicks += owedSeconds / LOCAL_FIXED_DT;
+  fixedClock.accrue(elapsedMs, localClock.scale);
 }
 
 function resetLocalClockTiming() {
@@ -1558,10 +1548,7 @@ function resetLocalClockTiming() {
   localClock.deadlineMs = 0;
   // A pause or epoch boundary preserves only the sub-tick phase. Whole-step debt from
   // the previous flight interval must not execute after a hidden or paused interval.
-  localClock.accumulator %= LOCAL_FIXED_DT;
-  if (localClock.accumulator < 1e-12 || LOCAL_FIXED_DT - localClock.accumulator < 1e-12) {
-    localClock.accumulator = 0;
-  }
+  fixedClock.resetPhase();
 }
 
 const LOCAL_DURABLE_KEYS = Object.freeze([
@@ -2276,7 +2263,7 @@ const localPerfRound = (value) => (Number.isFinite(value) ? Math.round(value * 1
 function localPerfMark() {
   return {
     steps: localClock.stepCount,
-    owedTicks: localClock.owedTicks,
+    owedTicks: fixedClock.owedTicks,
     shed: localClock.shedStepCount,
     deferred: localClock.budgetDeferredStepCount,
     fires: localClock.timerFires,
@@ -2378,22 +2365,12 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   } else if (continueAdmissionReady == null && localClock.active && localClock.scale > 0 && !continueAdmissionHeld()) {
     accrueLocalClockElapsed(elapsedMs);
     // Hard cap only: a spike longer than the cap is one honest pause, never a replayed backlog.
-    if (localClock.accumulator > LOCAL_MAX_DEBT_SECONDS) {
-      shedSteps = Math.max(0, Math.ceil(
-        (localClock.accumulator - LOCAL_MAX_DEBT_SECONDS) / LOCAL_FIXED_DT - 1e-9,
-      ));
-      localClock.accumulator -= shedSteps * LOCAL_FIXED_DT;
-    }
     // Lean runs free: up to LOCAL_MAX_STEPS catch-up steps per wake (still inside the work budget).
     // Legacy keeps its two-step batches.
     const catchUpCap = lean.enabled ? LOCAL_MAX_STEPS : 2;
-    while (localClock.accumulator + 1e-12 >= LOCAL_FIXED_DT && steps < catchUpCap) {
-      localClock.accumulator -= LOCAL_FIXED_DT;
-      steps++;
-    }
-    if (localClock.accumulator < 1e-12) {
-      localClock.accumulator = 0;
-    }
+    const taken = fixedClock.takeSteps({ capTicks: catchUpCap });
+    steps = taken.steps;
+    shedSteps = taken.shedSteps;
   }
 
   localClock.stepCount += steps;
@@ -2479,7 +2456,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     const deferred = steps - executed;
     localClock.stepCount -= deferred;
     if (!hasExplicitSteps && !continueAdmissionHeld()) {
-      localClock.accumulator += deferred * LOCAL_FIXED_DT;
+      fixedClock.accumulator += deferred * LOCAL_FIXED_DT;
       localClock.budgetDeferredStepCount += deferred;
     }
   }
@@ -2496,7 +2473,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     localClock.appliedCommandSequence = commandSequence;
   }
   reply.kind = 'clockTick';
-  reply.clockAccumulator = localClock.accumulator;
+  reply.clockAccumulator = fixedClock.accumulator;
   reply.commandSequence = localClock.appliedCommandSequence;
   reply.clockShedSteps = shedSteps;
   // Keep this bounded diagnostic block on every published local-clock reply.
@@ -2507,7 +2484,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   reply.clockDiagnostics = {
     active: localClock.active,
     scale: localClock.scale,
-    accumulator: localClock.accumulator,
+    accumulator: fixedClock.accumulator,
     timerPending: localClock.wake !== null,
     timerFires: localClock.timerFires,
     directiveTicks: localClock.directiveTick,
@@ -2530,7 +2507,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     staleAckRecoveries: localClock.staleAckRecoveries || 0,
     heartbeatSilences: localClock.heartbeatSilences || 0,
     heartbeatSilenceMs: Math.round(localClock.heartbeatSilenceMs || 0),
-    owedTicks: localPerfRound(localClock.owedTicks),
+    owedTicks: localPerfRound(fixedClock.owedTicks),
     perfWindow: localPerf.lastWindow,
     flightStep: replyDetail ? flightStepDiagnostics() : null,
     continueAdmission: continueAdmissionDisposition,
@@ -2673,7 +2650,7 @@ function scheduleLocalClock() {
   const now = localNowMs();
   // Include authoritative work since the last batch began. If that work itself left a whole
   // tick owed, yield to one new task promptly instead of waiting another fixed interval.
-  const pendingDebt = localClock.accumulator
+  const pendingDebt = fixedClock.accumulator
     + localElapsedSeconds(now - localClock.anchorMs) * localClock.scale;
   const hasWholeDebt = pendingDebt + 1e-12 >= LOCAL_FIXED_DT;
   const slowPace = localClock.scale < 1;
