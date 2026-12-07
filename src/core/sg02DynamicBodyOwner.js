@@ -1835,7 +1835,7 @@ export class Sg02DynamicBodyOwner {
     const targetWorld = this._globalPointToFrameLocal(input.targetWorld, bodyTranslation(target.body));
     const sourceAnchorLocal = normalizeLocalAnchor(input.sourceAnchorLocal);
     const targetAnchorLocal = normalizeLocalAnchor(input.targetAnchorLocal);
-    const restLength = positive(input.restLength, distance2d(sourceWorld, targetWorld));
+    const restLength = Number.isFinite(input.restLength) && input.restLength >= 0 ? input.restLength : distance2d(sourceWorld, targetWorld);
     const attachment = {
       id: attachmentId,
       defId: String(input.defId || 'unknown'),

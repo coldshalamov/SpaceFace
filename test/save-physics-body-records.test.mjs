@@ -236,3 +236,22 @@ test('a save taken while a tether is attached reloads with the tether attached (
   const text = fs.readFileSync(new URL('../scripts/check-sg03-save-reload.mjs', import.meta.url), 'utf8');
   assert.match(text, /attachments, 1/, 'the script asserts the physical rope exists after the reload');
 });
+
+test('a rigid latch mount (rest length 0) keeps rest length 0 through a body-record reload', async () => {
+  const ents = [actor(1, 0, 0, { type: 'ship', isPlayer: true, r: 4 }), actor(2, 12, 0, { r: 3 })];
+  const source = await world(ents);
+  try {
+    assert.ok(source.createAttachment({ attachmentId: 'latch-1', defId: 'rigid_latch', ownerId: 1, targetId: 2, restLength: 0 }), 'the mount is created');
+    assert.equal(source.attachments.get('latch-1').restLength, 0, 'a finite zero rest length is kept at creation');
+    run(source, ents, 5);
+    const records = clone(source.exportBodyRecords()), saved = clone(ents);
+    assert.equal(records.attachments['latch-1'].restLength, 0);
+    const owner = await world([]);
+    try {
+      owner.rebuildWorldFromEntities(saved, { bodyRecords: records, bodyRecordsTick: 12, entityIdRemap: identity(saved.map(e => e.id)) });
+      const restored = owner.attachments.get('latch-1');
+      assert.ok(restored, 'the mount is restored');
+      assert.equal(restored.restLength, 0, 'a rigid mount comes back rigid, not slack at the centre distance');
+    } finally { owner.dispose(); }
+  } finally { source.dispose(); }
+});
