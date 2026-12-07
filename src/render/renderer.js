@@ -3,7 +3,7 @@ import { exposedWithVideoBrightness } from './brightness.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
 import { assertCompleteAppearanceAdmission, isOwnerInactiveCancellation } from './appearanceAdmissionReceipt.js';
 import { rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
-import { renderPackagePilotForSourceUrl } from './renderPackageManifest.js';
+import { lookupAsset } from './assetIndex.js';
 import { createSectorArchetypeBank, wireSectorLoaderTriggers } from './sectorArchetypeBank.js';
 import { releaseStaticBatchGeometryForObject, retainStaticBatchGeometryForObject, staticBatchGeometryCacheStats } from './staticBatchGeometryCache.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
@@ -9092,10 +9092,10 @@ const RIGID_ASHLINE_RIG_MOTION_IDENTITY = Object.freeze({
 // Use the shipped package identity for the base hull and each LOD. Rebuilding their textures
 // changes the package hash. The source, exact bound node and motion bank still have to match.
 function rigidAshlinePackageIdentity(url, packageAssetId, motionIdentity) {
-  const pilot = renderPackagePilotForSourceUrl(url);
+  const pilot = lookupAsset(url);
   if (pilot?.assetId !== packageAssetId || pilot.runtimeAssetId !== motionIdentity.sourceAssetId
-      || !/^[0-9a-f]{64}$/.test(pilot.expectedContentHash || '')) return null;
-  return Object.freeze({ ...motionIdentity, packageAssetId, packageContentHash: pilot.expectedContentHash });
+      || !/^[0-9a-f]{64}$/.test(pilot.hash || '')) return null;
+  return Object.freeze({ ...motionIdentity, packageAssetId, packageContentHash: pilot.hash });
 }
 const RIGID_ASHLINE_PACKAGE_IDENTITIES = new Map([
   [RIGID_ASHLINE_HULL_URL, 'sf.render.ashline-dart', RIGID_ASHLINE_MOTION_IDENTITY],
