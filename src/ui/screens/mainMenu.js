@@ -60,11 +60,13 @@ const LS_PREFIX = 'sf.save.';
 // ---------------------------------------------------------------------------------------------------
 export const FIRST_LIGHT_OFFER = Object.freeze({
   title: 'Start with a calmer picture?',
-  // The confirm button turns the calmer cut ON (resolves true); 'Play as-is', Esc, the backdrop and an
-  // away-dismiss all resolve false and keep the player's settings. The offer is never a gate on playing.
+  // Play is the primary verb (the lit button Enter presses): a player who just wants to play keeps the
+  // shipped picture. 'Start calmer' is the offer beside it and is the only answer that applies the cut.
   body: 'Calmer motion, reduced flashing, high contrast, larger text and backed captions. Settings > Access has them any time.',
-  confirmLabel: 'Start calmer',
-  cancelLabel: 'Play as-is',
+  confirmLabel: 'Play as-is',
+  cancelLabel: 'Start calmer',
+  cancelValue: 'calm',
+  dismissValue: 'play',
   danger: false,
 });
 
@@ -1282,9 +1284,9 @@ export const mainMenuScreen = {
       // Navigated away or disposed while the words were up: no late write to a settings tree the
       // next screen (or the next run) already owns.
       if (this._showToken !== shownToken) return;
-      // Only the confirm button ('Start calmer') applies the calmer cut: Play as-is, Esc, backdrop,
-      // and an away-dismiss all mean "keep my settings" — the offer stays an offer, not a gate.
-      const settled = accepted === true;
+      // 'calm' (the 'Start calmer' button) is the only answer that applies the cut: Play as-is (the lit
+      // key), Esc, backdrop and an away-dismiss all mean "keep my settings" — an offer, never a gate.
+      const settled = accepted === 'calm';
       if (settled) applyFirstLightPreset(settings, rootElement());
       // `access` predates the first mirror: the direct-write path replaces settings.accessibility
       // with a copy, so the declined answer must land on the LIVE subtree or it is lost before

@@ -18,7 +18,7 @@ export function isFirstLightPrompt(title, cancelLabel, confirmLabel = '') {
   // confirm.js appends an aria-hidden ESC keycap inside the button.
   const cancel = norm(cancelLabel).toUpperCase().replace(/\s*ESC$/, '');
   return norm(title) === 'Start with a calmer picture?' && (cancel === 'KEEP MY SETTINGS'
-    || cancel === 'PLAY AS-IS' && norm(confirmLabel).toUpperCase() === 'START CALMER');
+    || cancel === 'START CALMER' && norm(confirmLabel).toUpperCase() === 'PLAY AS-IS');
 }
 
 // First light is scheduled after the title is painted. On a busy renderer it can appear

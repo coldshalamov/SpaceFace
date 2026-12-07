@@ -44,8 +44,8 @@ test('the public settings actor only accepts the known First light choices', () 
   assert.equal(isFirstLightPrompt(' Start with a calmer picture? ','KEEP MY SETTINGS\n'),true);
   assert.equal(isFirstLightPrompt('Start with a calmer picture?','Keep my settingsESC'),true);
   assert.equal(isFirstLightPrompt('Start with a calmer picture?','Keep my settings ESC'),true);
-  assert.equal(isFirstLightPrompt('Start with a calmer picture?','Play as-is ESC','Start calmer'),true);
-  assert.equal(isFirstLightPrompt('Start with a calmer picture?','Play as-is ESC','Buy'),false);
+  assert.equal(isFirstLightPrompt('Start with a calmer picture?','Start calmer ESC','Play as-is'),true);
+  assert.equal(isFirstLightPrompt('Start with a calmer picture?','Start calmer ESC','Buy'),false);
   assert.equal(isFirstLightPrompt('Abandon the ship?','Keep my settings'),false);
   assert.equal(isFirstLightPrompt('Start with a calmer picture?','Confirm purchase'),false);
 });
