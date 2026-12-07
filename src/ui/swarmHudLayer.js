@@ -494,6 +494,9 @@ export function createSwarmHudLayer() {
     const chipIcon = mk('span', 'sf-swhud__chip-icon', scrapRow);
     chipIcon.setAttribute('aria-hidden', 'true');
     chipIcon.innerHTML = SCRAP_CHIP_SVG;
+    const scrapWord = mk('span', 'sf-swhud__score-label sf-swhud__scrap-word', scrapRow);
+    scrapWord.setAttribute('aria-hidden', 'true');
+    scrapWord.textContent = 'Scrap';
     const scrapNum = mk('span', 'sf-swhud__scrap-num', scrapRow);
     scrapNum.textContent = '0';
 
@@ -851,6 +854,13 @@ export const SWARM_HUD_LAYER_CSS = `
   border-bottom: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
   box-shadow: var(--dp-fin-well, inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07));
   overflow: hidden;
+}
+/* desktop: a framed bar with its own ends, not a hairline that runs off both edges of the screen */
+:root:not([data-sf-mobile="1"]) .sf-swhud__xp-rail {
+  left: 24px;
+  right: 24px;
+  border: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
+  border-radius: 3px;
 }
 .sf-swhud__xp-fill {
   position: absolute;
@@ -1372,6 +1382,8 @@ export const SWARM_HUD_LAYER_CSS = `
   letter-spacing: -.01em;
   color: var(--dp-lamp-hot, #ffd98c);
 }
+/* the word sits before the numeral so the purse reads Scrap 0 / Score 0 */
+.sf-swhud__scrap-word { align-self: center; }
 .sf-swhud__score-row {
   display: inline-flex;
   align-items: baseline;
