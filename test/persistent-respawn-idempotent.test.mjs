@@ -11,6 +11,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { physics } from '../src/core/physics.js';
 import { world } from '../src/systems/world.js';
 import { save } from '../src/save/saveSystem.js';
+import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 
 const SYSTEMS = [physics, world];
 
@@ -79,4 +80,35 @@ test('a saved record carrier yields to a live carrier and envelope duplicates co
   assert.equal(carriersB.length, 1, 'a leaked envelope collapses to one carrier per record');
   assert.equal(remap.get('9003'), carriersB[0].id, 'the stale duplicate remaps onto its carrier');
   assert.equal(carriersB[0].flags.persistent, true, 'the surviving carrier keeps the saved mark');
+});
+
+
+test('a restored asteroid consumes its dormant field twin and stale stable-key copies collapse', () => {
+  const { state, saveOwner } = scene();
+  const data = {
+    typeId: 'ast_common_rock', fieldId: 'f_helios_starter', asteroidSlotId: '29',
+    homeSectorId: 'sector_helios_prime', sectorId: 'sector_helios_prime',
+    oreHP: 120, oreHPMax: 200,
+  };
+  insertAsteroidFieldRock(state, {
+    pos: { x: 40, z: 50 }, radius: 8, mass: 200, hull: 120, hullMax: 200,
+    homeSectorId: 'sector_helios_prime', data: { ...data },
+  });
+  const key = 'asteroid:sector_helios_prime:f_helios_starter:29';
+  const savedAsteroid = (id, x) => ({
+    id, type: 'asteroid', alive: true, pos: { x, z: 50 }, vel: { x: 0, z: 0 }, rot: 0,
+    radius: 8, mass: 200, hull: 120, hullMax: 200, collides: true,
+    homeSectorId: 'sector_helios_prime', stableEntityKey: key,
+    flags: { persistent: true }, physicsBody: { radius: 8 }, data: { ...data },
+  });
+  const remap = new Map();
+  save._spawnPersistentEntities.call(saveOwner, [savedAsteroid(9101, 40), savedAsteroid(9102, 44)], remap);
+
+  const remainingRows = (state.world.asteroidField.rocks || []).filter((row) => row
+    && row.data && row.data.fieldId === 'f_helios_starter' && row.data.asteroidSlotId === '29');
+  assert.equal(remainingRows.length, 0, 'restore consumes the regenerated dormant row');
+  const live = state.entityList.filter((e) => e && e.alive !== false && e.type === 'asteroid'
+    && e.data && e.data.fieldId === 'f_helios_starter' && e.data.asteroidSlotId === '29');
+  assert.equal(live.length, 1, 'one stable asteroid identity restores as one live body');
+  assert.equal(remap.get('9102'), live[0].id, 'the stale duplicate generation remaps onto the carrier');
 });
