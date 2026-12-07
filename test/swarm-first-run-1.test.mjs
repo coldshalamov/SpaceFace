@@ -437,12 +437,13 @@ test('the host plate rides the round start, the boss and the clear', async (t) =
   h.emit('swarm:roundSlam', { wave: 2, boss: null, newcomer: null });
   h.tick();
   assert.equal(h.dom.slam.hidden, false, 'the slam shows');
-  assert.equal(h.dom.slamSub.textContent, 'Second helpings, darling. Mind both doors.');
+  // Rounds 1-5 are the one-verb ladder: the card says the wave table's question (the verb under it answers it).
+  assert.equal(h.dom.slamSub.textContent, 'The second pack arrives behind you. Shove the rear so you can turn.');
   assert.equal(h.dom.slamKiln.root.hidden, true, 'the subtitle already speaks in her voice');
   assert.equal(h.dom.slamKicker.hidden, true, 'the Round Plate owns ROUND 2');
   assert.equal(h.dom.slamTitle.hidden, true, 'and the round name');
   h.emit('run:waveStarted', { wave: 2 });
-  h.tick(2.5);
+  h.tick(3.2);
 
   // The boss: her line rides the boss card.
   h.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It swallows your throws.', wave: 5 });

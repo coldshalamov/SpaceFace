@@ -16,6 +16,7 @@ import {
 import {
   swarmJuiceHud,
   swarmSlamBanner,
+  swarmRoundAnswer,
 } from '../src/ui/swarmJuiceHud.js';
 import { latchTargetWithinReach } from '../src/ui/line/model.js';
 import { lineReachForEntity } from '../src/ui/radar.js';
@@ -62,12 +63,13 @@ test('the slam card carries the round words once — no ROUND/N under the Round 
   const round1 = swarmSlamBanner({ wave: 1, arenaId: 'helios_core' });
   assert.equal(round1.kicker, '', 'the persistent plate already says ROUND 1');
   assert.equal(round1.title, '', 'the persistent plate already says Doors Open');
-  assert.equal(round1.sub, 'Ten Wasps, one gate.');
+  // Rounds 1-5 are the one-verb ladder: the card says the wave table's own question (its verb sits under it).
+  assert.equal(round1.sub, swarmRoundAnswer(1, 'helios_core').question);
   assert.equal(round1.kiln, null, 'round one stays quiet until the pilot acts');
 
   const round2 = swarmSlamBanner({ wave: 2, arenaId: 'helios_core' });
-  assert.equal(round2.sub, 'Second helpings, darling. Mind both doors.');
-  assert.equal(round2.kiln, null, 'the subtitle is already Kiln’s question — one line, not two');
+  assert.equal(round2.sub, swarmRoundAnswer(2, 'helios_core').question);
+  assert.equal(round2.kiln, null, 'the ladder card is the question and its key — no second line');
 });
 
 test('run:waveStarted does not wipe the round-one plate', () => {

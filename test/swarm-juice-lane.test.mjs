@@ -127,8 +127,8 @@ test('a round plate holds its authored beat, then the waiting boss card takes th
   h.tick(0.1);
   assert.deepEqual(h.shown(), ['slam'], 'the round plate keeps its time — no bare FIGHT wipe');
   h.tick(1.2);
-  assert.deepEqual(h.shown(), ['slam'], 'still inside the plate’s own ~1.9 s');
-  h.tick(0.8);
+  assert.deepEqual(h.shown(), ['slam'], 'still inside the plate’s own time (a round that asks a question holds ~3 s so the key can be read; one with no question ~1.9 s)');
+  h.tick(1.8);
   assert.deepEqual(h.shown(), ['card'], 'the card shows once the slam clears');
   h.tick(1.2);
   assert.deepEqual(h.shown(), ['card'], 'still inside its own ~1.5 s (HUD-2 item 9: one short headline)');
@@ -185,4 +185,19 @@ test('the announcer speaks one line: higher priority replaces, lower is dropped,
   h.tick();
   assert.deepEqual(h.dom.calls.children.map((c) => c.textContent), ['BOSS DOWN']);
   swarmJuiceHud.destroy();
+});
+
+test('a ladder round names its question and the key that answers it, from the wave table', async () => {
+  const { swarmRoundAnswer, swarmAnswerKeys, swarmSlamBanner } = await import('../src/ui/swarmJuiceHud.js');
+  const row = swarmRoundAnswer(1);
+  assert.ok(row && row.verb && row.question, 'round 1 asks a question with an answering verb');
+  const banner = swarmSlamBanner({ wave: 1 });
+  assert.equal(banner.sub, row.question, 'the card says the wave table question');
+  assert.equal(banner.answer.verb, row.verb);
+  const state = { settings: { controls: {}, gameplay: {} }, mode: 'flight', ui: {} };
+  assert.deepEqual(swarmAnswerKeys(state, 'telekinesis'), ['RMB']);
+  assert.deepEqual(swarmAnswerKeys(state, 'lock'), ['Tab']);
+  assert.deepEqual(swarmAnswerKeys(state, 'rope'), ['F']);
+  assert.deepEqual(swarmAnswerKeys(state, 'throw'), ['F', 'RMB']);
+  assert.equal(swarmSlamBanner({ wave: 7 }).answer, null, 'a round past the ladder shows no verb');
 });

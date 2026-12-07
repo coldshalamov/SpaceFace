@@ -19,6 +19,9 @@ import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { SWARM_CHAIN_WARN_S, SWARM_CHAIN_WINDOW_S } from '../systems/swarmChain.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
+import { shippedQuestionFor, templateQuestionOf } from '../data/survivalWaves.js';
+import { verbChipKey } from './controlPrompts.js';
+import { TARGET_KEY_HOSTILE } from './targetKeys.js';
 import {
   chainCauseBadge,
   chainWindowRemaining,
@@ -40,6 +43,8 @@ const CALL_TTL_S = 1.25;
 const TIER_TTL_S = 1.4;
 const SLAM_LINGER_S = 0.75;
 const SLAM_MAX_S = 1.9;
+/** A round that asks a question holds its card long enough to read the question and find the key. */
+const SLAM_ANSWER_S = 3.0;
 export const TALLY_ROW_STAGGER_S = 0.16;
 const TALLY_HOLD_S = 1.7;
 const CARD_TTL_S = 1.55;
@@ -78,16 +83,61 @@ export function swarmPopupText({ word = '', score = 0, credits = 0 } = {}) {
   return parts.join(' ');
 }
 
+/** The word a player reads for each answering verb of the wave table (survivalWaves SURVIVAL_ANSWER_VERBS). */
+const ANSWER_VERB_WORD = Object.freeze({
+  telekinesis: 'Telekinesis', lock: 'Lock', rope: 'Rope', throw: 'Throw', shove: 'Shove', well: 'Pull',
+});
+
+/**
+ * The round's question and the verb that answers it, read from the wave table (the one source): a
+ * round the table does not ask answers null. The verb is a token (rope, telekinesis, lock, throw,
+ * shove, well); swarmAnswerKeys turns it into the keys on the player's own bindings.
+ */
+export function swarmRoundAnswer(wave, arenaId = null) {
+  if (!Number.isInteger(wave) || wave < 1) return null;
+  const row = shippedQuestionFor(arenaId, wave) || templateQuestionOf(wave);
+  if (!row || typeof row.answerVerb !== 'string' || !ANSWER_VERB_WORD[row.answerVerb]) return null;
+  return Object.freeze({ verb: row.answerVerb, word: ANSWER_VERB_WORD[row.answerVerb], question: String(row.question || '') });
+}
+
+/** The key glyphs that answer a verb, from the live binding table (words only where no key reads). */
+export function swarmAnswerKeys(state, verb) {
+  const key = (action, fallback = '') => verbChipKey(state, action) || fallback;
+  switch (verb) {
+    case 'telekinesis': return [key('telekinesis', 'RMB')];
+    case 'lock': return [key('cycleTarget', TARGET_KEY_HOSTILE)];
+    case 'rope': return [key('tether', 'F')];
+    case 'throw': return [key('tether', 'F'), key('telekinesis', 'RMB')];
+    case 'shove': return [key('shove')];
+    case 'well': return [key('pull')];
+    default: return [];
+  }
+}
+
 /**
  * The round banner's single subtitle line: a newcomer debut takes the slot first (so a boss
  * round that also debuts a new threat still introduces the newcomer), then a boss name, then
  * the authored round's one-line question or opening twist clause.
  */
+const LADDER_ROUNDS = 5;
+function slamAskedFor(wave, arenaId) {
+  if (!Number.isInteger(wave) || wave < 1 || wave > LADDER_ROUNDS) return null;
+  const asked = swarmRoundAnswer(wave, arenaId);
+  if (!asked || !asked.question.trim()) return null;
+  if (swarmCourseFor(wave, arenaId) !== swarmCourseFor(wave, null)) return null;
+  return asked;
+}
+
 export function swarmSlamSub({ wave = null, boss = null, newcomer = null, arenaId = null } = {}) {
   const bossName = boss && typeof boss.name === 'string' && boss.name ? boss.name : '';
   const newName = newcomer && typeof newcomer.name === 'string' && newcomer.name ? newcomer.name : '';
   if (newName) return `New threat · ${newName}`;
   if (bossName) return `Boss · ${bossName}`;
+  // The first five rounds are the one-verb teaching ladder: they say the wave table's question, the one
+  // the answer verb below belongs to. A room whose authored round carries a room-true fix (an arena
+  // without the lane the round names) keeps that fix and shows no verb.
+  const asked = slamAskedFor(wave, arenaId);
+  if (asked) return asked.question.trim();
   const course = Number.isInteger(wave) ? swarmCourseFor(wave, arenaId) : null;
   if (course && typeof course.question === 'string' && course.question.trim()) {
     return course.question.trim();
@@ -108,12 +158,15 @@ export function swarmSlamSub({ wave = null, boss = null, newcomer = null, arenaI
 export function swarmSlamBanner({ wave = null, boss = null, newcomer = null, arenaId = null } = {}) {
   const sub = swarmSlamSub({ wave, boss, newcomer, arenaId });
   const course = Number.isInteger(wave) ? swarmCourseFor(wave, arenaId) : null;
-  const subIsKiln = !!(course && typeof course.question === 'string'
+  const answer = (!(boss && boss.name) && !(newcomer && newcomer.name)) ? slamAskedFor(wave, arenaId) : null;
+  // A ladder card is the question and its key; her start quote would be a third line over the fight.
+  const subIsKiln = !!answer || !!(course && typeof course.question === 'string'
     && sub === course.question.trim());
   return Object.freeze({
     kicker: '',
     title: '',
     sub,
+    answer,
     kiln: subIsKiln ? null : kilnMomentLine('start', { wave: Number.isInteger(wave) ? wave : 0 }),
   });
 }
@@ -385,7 +438,7 @@ export const swarmJuiceHud = {
         if (slam.shownAt == null) {
           slam.shownAt = simNow;
           // Cap total visible display within ~2 s even if a higher beat delayed arrival.
-          slam.until = Math.min(slam.until, simNow + SLAM_MAX_S);
+          slam.until = Math.min(slam.until, simNow + (slam.answer ? SLAM_ANSWER_S : SLAM_MAX_S));
         }
         this._text(dom.slamKicker, slam.kicker || '');
         setHidden(dom.slamKicker, !slam.kicker);
@@ -393,6 +446,7 @@ export const swarmJuiceHud = {
         setHidden(dom.slamTitle, !slam.title);
         this._text(dom.slamSub, slam.sub);
         setHidden(dom.slamSub, !slam.sub);
+        this._paintAnswer(dom, slam.answer);
         const kiln = slam.kiln || '';
         this._text(dom.slamKiln.line, kiln ? `"${kiln}"` : '');
         setHidden(dom.slamKiln.root, !kiln);
@@ -402,6 +456,7 @@ export const swarmJuiceHud = {
         this._text(dom.slamTitle, this._fightWord || '');
         setHidden(dom.slamTitle, !this._fightWord);
         setHidden(dom.slamSub, true);
+        this._paintAnswer(dom, null);
         setHidden(dom.slamKiln.root, true);
       }
     }
@@ -733,13 +788,18 @@ export const swarmJuiceHud = {
       ...swarmSlamBanner({ ...p, wave, arenaId }),
       threat: !!(p.boss?.name || p.newcomer?.name),
       shownAt: null,
-      until: now + SLAM_MAX_S,
+      until: now + (this._slamAnswer(wave, arenaId, p) ? SLAM_ANSWER_S : SLAM_MAX_S),
     };
     this._fightWord = 'FIGHT';
     this._fightUntil = 0;
     // A new round retires the last one's clear card.
     this._clear = null;
     if (this._dom) this._dom.tally.hidden = true;
+  },
+
+  /** Whether this round's card carries an answering verb (its card then holds ~3 s). */
+  _slamAnswer(wave, arenaId, p) {
+    return !(p && (p.boss?.name || p.newcomer?.name)) && !!slamAskedFor(wave, arenaId);
   },
 
   _onFight(p) {
@@ -838,6 +898,24 @@ export const swarmJuiceHud = {
     if (node && node.textContent !== text) node.textContent = text;
   },
 
+  /** The answering verb under the question: key glyph(s) from the live bindings, then the verb's word. */
+  _paintAnswer(dom, answer) {
+    const node = dom.slamAnswer;
+    if (!node) return;
+    const keys = answer ? swarmAnswerKeys(this.state, answer.verb).filter(Boolean) : [];
+    const sig = answer ? `${answer.verb}|${keys.join('|')}` : '';
+    if (node._sig === sig) return;
+    node._sig = sig;
+    while (node.firstChild) node.removeChild(node.firstChild);
+    node.hidden = !answer;
+    if (!answer) return;
+    keys.forEach((k, i) => {
+      if (i > 0) makeNode(document, 'span', '', node, 'or');
+      makeNode(document, 'span', 'sf-sj__slamkey', node, k);
+    });
+    makeNode(document, 'span', '', node, answer.word);
+  },
+
   _injectCss() {
     const doc = document;
     try { injectOrrery(doc); } catch (_) { /* shim documents stay safe */ }
@@ -886,6 +964,9 @@ export const swarmJuiceHud = {
     slamKicker.hidden = true;
     const slamTitle = makeNode(doc, 'div', 'sf-sj__slamtitle', slam);
     const slamSub = makeNode(doc, 'div', 'sf-sj__slamsub', slam);
+    // The answering verb: key glyph(s) and the verb's word, one line under the question.
+    const slamAnswer = makeNode(doc, 'div', 'sf-sj__slamanswer', slam);
+    slamAnswer.hidden = true;
     // SWARM-FIRST-RUN-1 — Madame Kiln's host plate: her name, her one line, one beat. It
     // rides whichever card carries the moment (round start, round clear, the boss) — a
     // typographic plate, never a portrait, and it never blocks play or covers the fight.
@@ -943,7 +1024,7 @@ export const swarmJuiceHud = {
     host.appendChild(root);
     this._dom = {
       root, hero, heroTier, heroFig, heroMix, heroBest, heroDeplete,
-      calls, shatter, slam, slamKicker, slamTitle, slamSub, slamKiln,
+      calls, shatter, slam, slamKicker, slamTitle, slamSub, slamAnswer, slamKiln,
       tally, tallyTitle, tallyRows, tallyKiln,
       col, card, cardTitle, cardLine, cardKiln, boss, bossName, bossBurn, bossFill, bossCount, bossInstruction, bossDown,
     };
@@ -1062,6 +1143,11 @@ body.sf-swarm-hud .sf-sj__boss,
 .sf-sj__slamsub { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight:550; font-size:13px; letter-spacing:.01em;
   color:var(--visor-copy, var(--dp-ink, var(--sf-paper))); text-align:center; }
+.sf-sj__slamanswer { display:inline-flex; align-items:center; gap:6px; margin-top:3px;
+  font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif); font-weight:600; font-size:13px; color:var(--dp-ink-dim, #c9c6b8); }
+.sf-sj__slamanswer[hidden] { display:none; }
+.sf-sj__slamkey { display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:22px; padding:0 7px; box-sizing:border-box;
+  border-radius:5px; font-weight:700; font-size:12px; color:#f4f5f7; background:var(--dp-fin-key-face, rgb(255 255 255 / .08)); box-shadow:var(--dp-fin-key, inset 0 0 0 1px rgb(255 255 255 / .18)); }
 .sf-sj__slam[data-tone="threat"] { border-top:2px solid var(--dp-lamp, #f2b950); }
 .sf-sj__slam[data-tone="threat"] .sf-sj__slamsub { color:var(--dp-lamp-hot, #ffd98c); }
 .sf-sj__slamsub[hidden] { display:none; }
