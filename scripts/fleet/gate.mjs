@@ -2,7 +2,7 @@
 // Fleet stability gate — one command that says "the game still works".
 //
 //   npm run gate               all five steps, stopping at the first failure
-//   npm run gate -- --quick    steps 1–3 only (syntax, import lint, Adventure boot)
+//   npm run gate -- --quick    steps 1–3 only (syntax, import lint, content schemas)
 //   npm run gate -- --swarm-candidate-source=<manifest>   use the identified candidate for step 4
 //   npm run gate -- --budget-scale=N   multiply every readiness wait (and the gate wall budget)
 //                                      by N — reads "slow" instead of "broken" on a loaded box
@@ -10,10 +10,12 @@
 //   1. src-syntax      npm run check:src-syntax   every src/ module parses
 //   2. import-lint     npm run check:src-imports  every relative src/ specifier is canonical
 //                                               and resolves verbatim — the `.//` boot brick
-//   3. boot-adventure  npm run check:playable     real-route boot: menu, launch, hull, ship
+//   3. content         npm run content:check      weapons/enemies/sectors rows against their
+//                                               JSON schemas (scripts/content/schemas/)
+//   4. boot-adventure  npm run check:playable     real-route boot: menu, launch, hull, ship
 //                                               mesh, world, controls, no exception/shader error
-//   4. boot-swarm      npm run player-truth -- --mode=swarm --rounds=1 --duration=10   headless Swarm boot: 10 sim-s of live play (a whole round is too slow under software GL)
-//   5. sim-47a         npm run check:sim          deterministic 47-A replay
+//   5. boot-swarm      npm run player-truth -- --mode=swarm --rounds=1 --duration=10   headless Swarm boot: 10 sim-s of live play (a whole round is too slow under software GL)
+//   6. sim-47a         npm run check:sim          deterministic 47-A replay
 //
 // Prints one line per step (PASS boot-adventure 74s / FAIL boot-swarm: <first error line>),
 // then GATE PASS or GATE FAIL, writes the same to .devshots/fleet/gate-last.txt, and exits
@@ -157,6 +159,7 @@ async function main(quick) {
   const steps = [
     { name: 'src-syntax', args: ['run', 'check:src-syntax'] },
     { name: 'import-lint', args: ['run', 'check:src-imports'] },
+    { name: 'content', args: ['run', 'content:check'] },
     { name: 'boot-adventure', args: ['run', 'check:playable'] },
   ];
   if (!quick) steps.push(createSwarmBootStep(OUT_DIR, candidateSource), { name: 'sim-47a', args: ['run', 'check:sim'] });

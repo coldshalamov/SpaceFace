@@ -1,0 +1,179 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "weapon.schema.json",
+  "title": "Weapon row (src/data/weapons.js WEAPONS)",
+  "type": "object",
+  "required": [
+    "id", "name", "slotType", "size", "tier", "mass", "price",
+    "dmg", "dps", "rof", "damageType", "energyCost", "projSpeed", "range",
+    "tracking", "tumbleTorque", "impulseProvenance"
+  ],
+  "properties": {
+    "id": { "type": "string", "pattern": "^(wpn|unique|tool)_[a-z0-9_]+$" },
+    "name": { "type": "string", "minLength": 1 },
+    "slotType": { "const": "weapon" },
+    "size": { "enum": ["S", "M", "L"] },
+    "tier": { "type": "integer", "minimum": 1, "maximum": 5 },
+    "mass": { "type": "number", "minimum": 0 },
+    "price": { "type": "number", "minimum": 0 },
+    "baseId": { "$ref": "#/definitions/weaponId" },
+    "requiresTech": { "$ref": "#/definitions/techId" },
+    "ammo": { "$ref": "#/definitions/commodityId" },
+    "sentence": { "type": "string" },
+    "swarmReason": { "type": "string" },
+    "description": { "type": "string" },
+
+    "dmg": { "type": "number", "minimum": 0 },
+    "dps": { "type": "number", "minimum": 0 },
+    "rof": { "type": "number", "minimum": 0 },
+    "damageType": { "enum": ["energy", "kinetic", "explosive", "thermal", "ion", "emp"] },
+    "energyCost": { "type": "number", "minimum": 0 },
+    "projSpeed": { "type": "number", "minimum": 0 },
+    "projSpeedMin": { "type": "number", "minimum": 0 },
+    "range": { "type": "number", "minimum": 0 },
+    "tracking": { "enum": ["fixed", "auto_turret", "homing", "hitscan", "deploy"] },
+    "mount": { "enum": ["gun", "turret", "launcher", "spinal"] },
+    "spreadDeg": { "type": "number", "minimum": 0 },
+    "coneHalfAngleDeg": { "type": "number", "minimum": 0, "maximum": 180 },
+    "turretArcDeg": { "type": "number", "minimum": 0, "maximum": 360 },
+    "turnRate": { "type": "number", "minimum": 0 },
+    "lockTimeS": { "type": "number", "minimum": 0 },
+
+    "heatPerShot": { "type": "number", "minimum": 0 },
+    "heatPerSec": { "type": "number", "minimum": 0 },
+    "heatMax": { "type": "number", "minimum": 0 },
+    "heatDissip": { "type": "number", "minimum": 0 },
+    "continuous": { "type": "boolean" },
+
+    "impulsePerHit": { "type": "number", "minimum": 0 },
+    "environmentImpulsePerHit": { "type": "number", "minimum": 0 },
+    "tumbleTorque": { "type": "number", "minimum": 0 },
+    "impulseProvenance": { "type": "string", "minLength": 1 },
+    "recoilImpulse": { "type": "number", "minimum": 0 },
+    "recoilImpulsePerSec": { "type": "number", "minimum": 0 },
+    "rockKickDv": { "type": "number", "minimum": 0 },
+    "pureImpulse": { "type": "boolean" },
+
+    "armorPierce": { "type": "number", "minimum": 0, "maximum": 1 },
+    "shieldBypass": { "type": "number", "minimum": 0, "maximum": 1 },
+    "subsystemShare": { "type": "number", "minimum": 0, "maximum": 1 },
+    "rcsDisruptS": { "type": "number", "minimum": 0 },
+
+    "splashDmg": { "type": "number", "minimum": 0 },
+    "splashRadius": { "type": "number", "exclusiveMinimum": 0 },
+    "splitCount": { "type": "integer", "minimum": 1 },
+    "submunitions": {
+      "type": "object",
+      "required": ["count", "damageMult"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 1 },
+        "damageMult": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+
+    "intercepts": { "type": "boolean" },
+    "interceptChance": { "type": "number", "minimum": 0, "maximum": 1 },
+    "interceptCooldownS": { "type": "number", "minimum": 0 },
+
+    "statuses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "stacks"],
+        "properties": {
+          "id": { "$ref": "#/definitions/statusId" },
+          "stacks": { "type": "integer", "minimum": 1 },
+          "durationTicks": { "type": "number", "minimum": 0 }
+        }
+      }
+    },
+    "attackTraits": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          { "$ref": "#/definitions/moduleId" },
+          {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": [
+              { "$ref": "#/definitions/moduleId" },
+              { "type": "integer", "minimum": 1 }
+            ]
+          }
+        ]
+      }
+    },
+
+    "deployKind": { "type": "string", "minLength": 1 },
+    "mineArmS": { "type": "number", "minimum": 0 },
+    "mineTriggerRadius": { "type": "number", "minimum": 0 },
+    "mineBlastRadius": { "type": "number", "exclusiveMinimum": 0 },
+    "mineLifeS": { "type": "number", "exclusiveMinimum": 0 },
+    "mineMaxActive": { "type": "integer", "minimum": 1 },
+    "mineWellPull": { "type": "number", "minimum": 0 },
+
+    "volley": {
+      "type": "object",
+      "required": ["count", "spreadDeg"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 1 },
+        "spreadDeg": { "type": "number", "minimum": 0, "maximum": 360 }
+      }
+    },
+    "mortarShell": {
+      "type": "object",
+      "required": ["blastRadius", "blastDmg", "impulse"],
+      "properties": {
+        "pullS": { "type": "number", "minimum": 0 },
+        "pullRadius": { "type": "number", "exclusiveMinimum": 0 },
+        "pull": { "type": "number", "minimum": 0 },
+        "blastRadius": { "type": "number", "exclusiveMinimum": 0 },
+        "blastDmg": { "type": "number", "minimum": 0 },
+        "impulse": { "type": "number", "minimum": 0 }
+      }
+    },
+    "debrisOrbit": {
+      "type": "object",
+      "required": ["maxRocks", "captureRadius", "ringRadius", "rockSpeed"],
+      "properties": {
+        "maxRocks": { "type": "integer", "minimum": 1 },
+        "captureRadius": { "type": "number", "exclusiveMinimum": 0 },
+        "ringRadius": { "type": "number", "exclusiveMinimum": 0 },
+        "rockSpeed": { "type": "number", "minimum": 0 }
+      }
+    },
+    "returnArc": {
+      "type": "object",
+      "required": ["legRange"],
+      "properties": {
+        "legRange": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "hullRicochet": { "type": "boolean" },
+    "swarmSeekers": { "type": "boolean" },
+    "lineageGenerationMax": { "type": "integer", "minimum": 0 },
+
+    "purchasable": { "type": "boolean" },
+    "unique": { "type": "boolean" },
+    "salvageOnly": { "type": "boolean" },
+    "retiredInto": { "type": "string", "minLength": 1 },
+    "starterSafe": { "type": "boolean" },
+    "emergentPrimitive": { "type": "string", "minLength": 1 },
+    "intrinsicHull": { "$ref": "#/definitions/shipId" },
+    "variantBonuses": { "type": "object" },
+    "npcProfile": { "type": "object" },
+    "emergentChain": { "type": "object" },
+    "emergentBounces": { "type": "number", "minimum": 0 },
+    "emergentSplit": { "type": "object", "required": ["count", "payloadScale"], "properties": { "count": { "type": "integer", "minimum": 1 }, "payloadScale": { "type": "number", "minimum": 0, "maximum": 1 } } }
+  },
+
+  "definitions": {
+    "shipId": { "enum": [] },
+    "weaponId": { "enum": [] },
+    "techId": { "enum": [] },
+    "commodityId": { "enum": [] },
+    "statusId": { "enum": [] },
+    "moduleId": { "enum": [] }
+  }
+}
