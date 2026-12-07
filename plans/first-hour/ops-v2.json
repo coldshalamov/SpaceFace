@@ -12409,6 +12409,153 @@
      "intentAppend": "\n\nLEAD 12-07: Neon design (.devshots/codex/deep-review/design/neon-save-physics.md, Candidate 1 body records, schema 5, deterministic rebuild on load) is the design call; a Sonnet builder builds it now."
     },
     "reason": "dispatched"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.style-floor-ratchet",
+    "fields": {
+     "status": "landed",
+     "landedIn": "47cc23d1bac fd1e415b317",
+     "intentAppend": "\n\nLEAD 12-07 01:10: landed. Flight skins held to 14 px by check-type-floor; the ramp floor is 14 px; --dp-fs-etch is an alias of the 14 px data size (100 uses remain, see ui-screens.etch-alias-retire); one shield break = one glitch + one blip (HUD still emits the blip, see audio.shield-break-blip-owner)."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.station-chip-contrast",
+    "fields": {
+     "status": "landed",
+     "landedIn": "a6f69bd8b1c",
+     "intentAppend": "\n\nLEAD 12-07: landed at 1920 (0 traps): ring inside the chip via one line beside the station-wide focus rule in stationFlatLayouts.js, row-gap on ul.sx-mkt-browser__filters. Phone traps are ui-screens.station-phone-targets."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.save-physics-slice",
+    "fields": {
+     "status": "landed",
+     "landedIn": "331c263d270 18716b4835b 266726c17dd 12ec7b9b908 c39776c2c90 025304d879e 8f843ce2272",
+     "intentAppend": "\n\nLEAD 12-07: landed (body records, schema 5); 8f843ce2272 repaired the contact-episode tests to the saved-row-wins restore. Capture 121 bodies: 2.7 ms cold, 0.8 ms warm (was 107 ms / 35-60 ms)."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.calm-contact-one-rule",
+    "fields": {
+     "status": "landed",
+     "landedIn": "3ebc5cbf897 4820e6e2fcc",
+     "intentAppend": "\n\nLEAD 12-07: landed; check:sim exact; no replay moved. The Swarm idle soak passes vacuously (zero contacts in 18000 ticks), so the rule is held by the unit tests only."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "content.swarm-rounds-1-5",
+    "fields": {
+     "status": "landed",
+     "landedIn": "252e7419c49 6d0a1a9d6fc 8153897484f dc9698c6013",
+     "intentAppend": "\n\nLEAD 12-07: landed as code. Unjudged: the card look and the round 2-5 copy (first lead play judges them). Round 3 heavy rock is the heaviest pebble (metal, r 13.5): a boulder reads TOO HEAVY for a class I line. Moves swarm-r3/r4 (lesson rocks) and adds swarm:teach events to r1 r2 chain restart tether-throw iron_maw; the lead re-records. Localization catalog still carries the removed rope line: content.text-dead-localization."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "content.text-dead-localization",
+    "fields": {
+     "intentAppend": "\n\nLEAD 12-07: extract-localization --write currently fails as nondeterministic, and the catalog still holds the removed line \"Aim at a rock or canister...\" and lacks the round 1-5 lesson lines. Make the extract deterministic (stable key order, no wall time) and regenerate."
+    },
+    "reason": "follow-up"
+   },
+   {
+    "op": "add",
+    "id": "ui-screens.etch-alias-retire",
+    "job": {
+     "stage": 2,
+     "firstHour": true,
+     "movesSim": false,
+     "absorbed": [],
+     "dependsOn": [],
+     "title": "The 12 px etch type role is gone: its 100 uses read the 14 px data size directly",
+     "lane": "SCREENS",
+     "hours": 1,
+     "priority": "P2",
+     "files": [
+      "src/ui/deckplate/tokens.js",
+      "styles/ui.css",
+      "src/ui/orrery/stationFlatLayouts.js",
+      "src/ui/orrery/stationStandard.js",
+      "scripts/check-type-floor.mjs"
+     ],
+     "intent": "After 47cc23d1bac, --dp-fs-etch is only an alias of --dp-fs-data. Move every use (git grep dp-fs-etch -- src styles: 100) onto --dp-fs-data or the right larger role, delete the alias and its token, regenerate the two generated CSS files. Then raise check-type-floor from 12 to 14 for every file that is green at 14, and list the files still under 14 in the brief result. Shoot the station, map and pause screens with ui-bench before and after and look: nothing may overflow its box."
+    },
+    "reason": "follow-up of the HUD floor"
+   },
+   {
+    "op": "add",
+    "id": "audio.shield-break-blip-owner",
+    "job": {
+     "stage": 2,
+     "firstHour": true,
+     "movesSim": false,
+     "absorbed": [],
+     "dependsOn": [],
+     "title": "The shield-break warning blip is played by the audio owner, not the HUD",
+     "lane": "AUDIO",
+     "hours": 0.5,
+     "priority": "P3",
+     "files": [
+      "src/systems/audioSystem.js",
+      "src/ui/hud.js",
+      "test/hud-g-lag.test.mjs"
+     ],
+     "intent": "fd1e415b317 made one shield break give one ui_deny, but the HUD still emits it. Move the emit into the shieldDown handler in audioSystem.js (one owner for sound), delete the HUD emit, keep the re-entry guard, and keep the one-glitch-one-blip test green."
+    },
+    "reason": "follow-up of the HUD floor"
+   },
+   {
+    "op": "add",
+    "id": "ui-screens.station-phone-targets",
+    "job": {
+     "stage": 2,
+     "firstHour": true,
+     "movesSim": false,
+     "absorbed": [],
+     "dependsOn": [],
+     "title": "Station market on a phone: every chip, row and quantity button is a 44 px touch target",
+     "lane": "SCREENS",
+     "hours": 1,
+     "priority": "P2",
+     "files": [
+      "src/ui/orrery/mobileScreenLayouts.js",
+      "src/ui/orrery/stationFlatLayouts.js",
+      "styles/station-workbench.css"
+     ],
+     "intent": "ui-bench --audit at 844x390 shows 30 traps on the station market: filter chips 40 px tall, commodity rows 34 px, Quantity/Fewer/More/Max at 40 px or less, one focus off-frame, no visible ring on the hold button and Quantity. Raise all to 44 px, keep the ring inside each control, keep the chip rows apart, scroll the focused control into view. Shoot station-market at 844x390 with --phone and --walk it; 0 hard traps."
+    },
+    "reason": "phone audit"
+   },
+   {
+    "op": "add",
+    "id": "assets.orchard-package-pose-self",
+    "job": {
+     "stage": 2,
+     "firstHour": true,
+     "movesSim": false,
+     "absorbed": [],
+     "dependsOn": [],
+     "title": "Anvil Orchard package-pose test loads its KTX2 images under Node",
+     "lane": "ASSETS",
+     "hours": 0.5,
+     "priority": "P3",
+     "files": [
+      "test/anvil-orchard-package-pose.test.mjs",
+      "test/helpers/glb-world-positions.mjs"
+     ],
+     "intent": "Three tests fail with \"self is not defined\" inside the GLTF loader image path since the orchard package gained external KTX2 images (3cb987de46f). The test only needs node poses: load the GLB without images (strip the image/texture fetch, or read nodes with the glb-world-positions helper). Do not change render.glb."
+    },
+    "reason": "asset-pin leftover"
    }
   ]
  }
