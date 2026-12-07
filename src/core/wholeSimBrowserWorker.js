@@ -1315,11 +1315,44 @@ const LOCAL_INPUT_PUBLISH_RETAIN_LIMIT = 64;
 // spawn...) are never dropped — a lost keyup is a stuck key.
 const LOCAL_PENDING_COMMAND_LIMIT = 1024;
 const LOCAL_STALE_COMMAND_TYPES = new Set(['camera', 'viewport', 'timeEffects']);
-const LOCAL_STALE_DOM_TYPES = new Set(['mousemove', 'pointermove', 'gamepadFrame', 'cursorProjection']);
-function localCommandEnvelopeStale(env) {
-  if (!env || typeof env.t !== 'string') return false;
-  if (LOCAL_STALE_COMMAND_TYPES.has(env.t)) return true;
-  return env.t === 'dom' && env.p?.d?.edge !== true && LOCAL_STALE_DOM_TYPES.has(env.p?.d?.type);
+const LOCAL_STALE_DOM_TYPES = new Set(['mousemove', 'pointermove', 'gamepadFrame', 'touchFrame', 'cursorProjection']);
+// Input never ends the run. Past the limit the queue folds continuous state to its newest row per
+// kind (axes, aim, held pad/touch samples, camera, viewport, time effects: the newest row is the
+// whole truth), keeps every discrete edge in order, and only if edges alone still overflow drops
+// the oldest hand edges, counted in shedCommandCount. Correctness envelopes (rpc, bus, settings,
+// spawn...) are never dropped, so the limit is soft for them.
+const LOCAL_DROPPABLE_EDGE_TYPES = new Set(['dom', 'input']);
+function localContinuousKey(env) {
+  if (!env || typeof env.t !== 'string') return null;
+  if (LOCAL_STALE_COMMAND_TYPES.has(env.t)) return env.t;
+  if (env.t !== 'dom') return null;
+  const d = env.p?.d;
+  return d && d.edge !== true && LOCAL_STALE_DOM_TYPES.has(d.type) ? `dom:${d.type}` : null;
+}
+function foldPendingCommands(commands, limit) {
+  const newest = new Map();
+  for (let i = 0; i < commands.length; i++) {
+    const key = localContinuousKey(commands[i]);
+    if (key !== null) newest.set(key, i);
+  }
+  let folded = commands;
+  if (newest.size) {
+    folded = commands.filter((env, i) => {
+      const key = localContinuousKey(env);
+      return key === null || newest.get(key) === i;
+    });
+  }
+  let excess = folded.length - limit;
+  if (excess > 0) {
+    const kept = [];
+    for (let i = 0; i < folded.length; i++) {
+      const env = folded[i];
+      if (excess > 0 && localContinuousKey(env) === null && LOCAL_DROPPABLE_EDGE_TYPES.has(env?.t)) { excess--; continue; }
+      kept.push(env);
+    }
+    folded = kept;
+  }
+  return folded;
 }
 
 function advanceInputContext(generation) {
@@ -1446,6 +1479,7 @@ const localClock = {
   shedEventCount: 0,
   shedInputPublishCount: 0,
   shedCommandCount: 0,
+  inputOverflowing: false,
   latestReply: null,
   sabArena: null,
   needsRebuildOnSend: false,
@@ -2869,18 +2903,17 @@ async function handleLocalClockCommand(msg) {
     localClock.pendingCommandSequence = Math.max(localClock.pendingCommandSequence, msg.commandSequence);
   }
   if (Array.isArray(msg.commands) && msg.commands.length) {
-    localClock.pendingCommands.push(...msg.commands);
+    for (const env of msg.commands) localClock.pendingCommands.push(env);
     if (localClock.pendingCommands.length > LOCAL_PENDING_COMMAND_LIMIT) {
-      const kept = localClock.pendingCommands.filter((env) => !localCommandEnvelopeStale(env));
-      localClock.shedCommandCount = (localClock.shedCommandCount || 0)
-        + (localClock.pendingCommands.length - kept.length);
-      localClock.pendingCommands = kept;
-      if (kept.length > LOCAL_PENDING_COMMAND_LIMIT) {
-        localClock.active = false;
-        cancelLocalClockWake();
-        releaseFlightControls('input-overflow');
-        throw new RangeError('Flight command capacity exceeded while accepting ordered input');
+      const before = localClock.pendingCommands.length;
+      localClock.pendingCommands = foldPendingCommands(localClock.pendingCommands, LOCAL_PENDING_COMMAND_LIMIT);
+      localClock.shedCommandCount = (localClock.shedCommandCount || 0) + (before - localClock.pendingCommands.length);
+      if (!localClock.inputOverflowing) {
+        localClock.inputOverflowing = true;
+        console.warn(`[sim worker] input outran the clock: folded ${before} queued commands to ${localClock.pendingCommands.length}`);
       }
+    } else if (localClock.inputOverflowing && localClock.pendingCommands.length <= LOCAL_PENDING_COMMAND_LIMIT >> 1) {
+      localClock.inputOverflowing = false;
     }
   }
   const explicitSteps = Number.isSafeInteger(msg.steps) ? msg.steps : 0;
