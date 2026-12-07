@@ -11,7 +11,7 @@ import { test } from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { matchingQualityPreset } from '../src/core/videoSettingsDefaults.js';
+import { ADAPTIVE_QUALITY_TIERS, matchingQualityPreset } from '../src/core/videoSettingsDefaults.js';
 import { admitReceipt } from '../src/ui/hudAttention.js';
 import {
   SLOW_OFFER_ACTION_ID,
@@ -340,10 +340,15 @@ test('Switch applies High performance through settings:changed, one event per ke
   assert.equal(applied.preset, SLOW_OFFER_PRESET);
   assert.equal(h.state.settings.video.qualityPreset, 'low');
   assert.equal(matchingQualityPreset(h.state.settings.video), 'low');
-  assert.equal(h.state.settings.video.renderScale, 0.75);
-  assert.equal(h.state.settings.video.pixelRatioCap, 1);
+  assert.equal(h.state.settings.video.renderScale, ADAPTIVE_QUALITY_TIERS.low.renderScale);
+  assert.equal(h.state.settings.video.pixelRatioCap, ADAPTIVE_QUALITY_TIERS.low.pixelRatioCap);
   assert.deepEqual(h.settings.map((e) => e.key).sort(), [...applied.changed].sort());
-  assert.ok(h.settings.length >= 4, 'the picture keys moved');
+  // Balanced and High performance now share the native raster, so only the keys the tier row really
+  // changes (the 30 fps cap) plus the preset id move: exactly those, nothing else.
+  const tier = ADAPTIVE_QUALITY_TIERS.low;
+  const expectedKeys = ['qualityPreset', ...Object.keys(tier).filter((k) => k !== 'id' && k !== 'label' && k !== 'adaptiveFloor' && before[k] !== tier[k])];
+  assert.ok(h.settings.some((e) => e.key === 'frameCap' && e.value === tier.frameCap), 'the frame cap moved');
+  assert.deepEqual(h.settings.map((e) => e.key).sort(), expectedKeys.sort());
   for (const event of h.settings) {
     assert.equal(event.section, 'video');
     assert.equal(event.value, h.state.settings.video[event.key], event.key);
@@ -363,8 +368,8 @@ test('accepting from a state already off Balanced still lands exactly on the pre
   const h = harness({ state });
   h.offer.accept();
   assert.equal(matchingQualityPreset(state.settings.video), 'low');
-  assert.equal(state.settings.video.frameCap, 0);
-  assert.ok(h.settings.some((e) => e.key === 'frameCap' && e.value === 0), 'the frame cap change is published too');
+  assert.equal(state.settings.video.frameCap, ADAPTIVE_QUALITY_TIERS.low.frameCap);
+  assert.ok(h.settings.some((e) => e.key === 'frameCap' && e.value === ADAPTIVE_QUALITY_TIERS.low.frameCap), 'the frame cap change is published too');
 });
 
 test('the offer and its confirmation are both admitted by the receipt lane', () => {
