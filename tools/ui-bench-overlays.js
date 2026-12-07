@@ -85,12 +85,12 @@ KINDS.set('swarm-chain', async (B) => {
   return col ? 'chain hero up' : 'announcer column missing';
 });
 
-KINDS.set('swarm-slam', async (B) => {
+const slamKind = (wave) => async (B) => {
   const hud = await juice(B);
-  B.bus.emit('swarm:roundSlam', { wave: 5 });
+  B.bus.emit('swarm:roundSlam', { wave });
   advance(B, 0.4);
   hud.update(0.4, B.state);
-  B.bus.emit('run:waveStarted', { wave: 5 });
+  B.bus.emit('run:waveStarted', { wave });
   // The plate now holds its authored beat (SWARM-WORDS-1): 0.6 s after the wave starts is inside
   // it, so the shot photographs the card instead of the chain row that follows it.
   advance(B, 0.6);
@@ -98,7 +98,9 @@ KINDS.set('swarm-slam', async (B) => {
   const col = document.querySelector('#hud .sf-sj');
   if (col) B.el(col);
   return col ? 'round slam up' : 'announcer column missing';
-});
+};
+for (const wave of [1, 2, 5]) KINDS.set(`swarm-slam-${wave}`, slamKind(wave));
+KINDS.set('swarm-slam', slamKind(5));
 
 KINDS.set('swarm-clear', async (B) => {
   const hud = await juice(B);

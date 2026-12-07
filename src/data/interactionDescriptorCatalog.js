@@ -19,7 +19,7 @@ import { interactionProfileForEntity, interactionDisplayName, isUnstableReactorW
 // Interaction verbs. Each maps to exactly one live eligibility owner today (see VERB_OWNERS).
 // ---------------------------------------------------------------------------------------------
 export const INTERACTION_VERBS = Object.freeze({
-  TARGET: 'target',     // weapon hard-lock cycle (src/ui/uiRoot.js cycleTarget)
+  TARGET: 'target',     // weapon hard-lock cycle (src/systems/targetSelect.js, Tab edge)
   TETHER: 'tether',     // massline latch (src/systems/tetherGameplay.js isAttachable)
   MINE: 'mine',         // mining/salvage beam acquire (src/systems/mining.js _isValidMineableTarget)
   SALVAGE: 'salvage',   // wreck salvage action (src/data/salvageActions.js actionForWreck)
@@ -29,7 +29,7 @@ export const INTERACTION_VERBS = Object.freeze({
 });
 
 export const VERB_OWNERS = Object.freeze({
-  target: 'src/ui/uiRoot.js cycleTarget',
+  target: 'src/combat/targetSelect.js',
   tether: 'src/systems/tetherGameplay.js isAttachable',
   mine: 'src/systems/mining.js _isValidMineableTarget',
   salvage: 'src/data/salvageActions.js actionForWreck + src/systems/salvageActions.js',

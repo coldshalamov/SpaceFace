@@ -2169,7 +2169,7 @@ async function mountFlightHud(opts = {}) {
           data: {
             enemyTypeId: en.enemyTypeId,
             callsign: en.name,
-            isBoss: !!en.isBoss,
+            ...(en.isBoss ? { boss: { kind: 'sector', name: en.name, wave: 0, fightId: null, scoreId: null, mode: 'adventure' } } : {}),
             ai: { huntPlayer: true, targetId: state.playerId, state: 'attack' },
           },
         });
@@ -2584,8 +2584,7 @@ async function mountCrucibleHud() {
       || [...state.entities.values()].find((e) => e && e.type === 'ship' && e.id !== state.playerId);
     if (boss) {
       boss.data = boss.data || {};
-      boss.data.swarmChampion = true;
-      boss.data.arenaBossName = 'Iron Maw';
+      boss.data.boss = { kind: 'swarm', name: 'Iron Maw', wave: 10, fightId: null, scoreId: null, mode: 'swarm' };
       boss.hullMax = 680;
       boss.hull = 420;
       const plates = (spec.plates || []).filter(Boolean).map((p, i) => ({ id: p.id, attached: i !== 1 }));
@@ -2663,6 +2662,16 @@ async function mountCrucibleHud() {
     bus.emit('ai:telegraph', { kind: 'engine_flare', entityId: 13, targetId: state.playerId, durationTicks: 600 });
     swarmJuiceHud.update(1 / 60, state);
     survivalHud._overdrive = true;
+  }
+  if (hudStateParam === 'slam') {
+    // The round card as a player meets it: `?hudState=slam&hudWave=N` raises the real swarm:roundSlam
+    // for round N, so the card (round name, the Kiln question, the answering verb) can be shot.
+    const { swarmJuiceHud } = await import('../src/ui/swarmJuiceHud.js');
+    swarmJuiceHud.init({ state, bus, helpers: { worldToScreen: (w, o = {}) => { o.x = window.innerWidth / 2 + (w?.x || 0) * 0.4; o.y = window.innerHeight * 0.62 + (w?.z || 0) * 0.4; o.onScreen = true; return o; } } });
+    swarmJuiceHud.update(1 / 60, state);
+    const slamWave = Math.max(1, Math.min(30, Number.parseInt(params.get('hudWave') || '2', 10) || 2));
+    bus.emit('swarm:roundSlam', { wave: slamWave });
+    swarmJuiceHud.update(1 / 60, state);
   }
   if (hudStateParam === 'floor-shop' || hudStateParam === 'floor-shop-fight') {
     const playerNow = state.entities.get(state.playerId);
