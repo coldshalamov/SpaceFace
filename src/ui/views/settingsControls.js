@@ -91,6 +91,7 @@ export function paneBuilder(pane) {
       const id = nextControlId();
       const { li, label: labelEl } = labelled(labelText, id);
       labelEl.htmlFor = id;
+      labelEl.id = nextControlId();
       const ctl = el('div', 'k-words k-words--row');
       const r = el('input', 'k-range'); r.id = id; r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = get();
       r.setAttribute('role', 'slider');
@@ -98,7 +99,7 @@ export function paneBuilder(pane) {
       r.setAttribute('aria-valuemax', String(max));
       r.setAttribute('aria-valuenow', String(get()));
       r.setAttribute('aria-valuetext', fmt(get()));
-      r.setAttribute('aria-label', labelText);
+      r.setAttribute('aria-labelledby', labelEl.id);
       const v = el('span', 'k-t-emph', fmt(get()));
       bindCommittedRange(r, v, fmt, onInput);
       ctl.appendChild(r); ctl.appendChild(v); li.appendChild(ctl);
@@ -142,7 +143,9 @@ export function paneBuilder(pane) {
       const id = nextControlId();
       const { li, label: labelEl } = labelled(labelText, id);
       labelEl.htmlFor = id;
+      labelEl.id = nextControlId();
       const sel = el('select', 'k-select'); sel.id = id;
+      sel.setAttribute('aria-labelledby', labelEl.id);
       options.forEach(([val, txt]) => { const o = el('option', '', txt); o.value = val; if (val === get()) o.selected = true; sel.appendChild(o); });
       // The closed box shows the chosen option through its own face, so a long choice ends in "…"
       // inside the frame with the arrow still showing. The built-in face of a customizable select
@@ -159,9 +162,13 @@ export function paneBuilder(pane) {
     },
     /** An action label and its key as a word; pressing the word enters capture. */
     key(labelText, keyText, onPress, { digit = false } = {}) {
-      const { li } = labelled(labelText, null);
+      const { li, label } = labelled(labelText, null);
+      label.id = nextControlId();
       const btn = el('button', 'k-word k-word--body sf-bind-btn' + (digit ? ' sf-bind-btn--digit' : ''), keyText);
       btn.type = 'button';
+      // "<action>, <key>": the row label first, then the button's own key text.
+      btn.id = nextControlId();
+      btn.setAttribute('aria-labelledby', label.id + ' ' + btn.id);
       btn.addEventListener('click', () => onPress(btn));
       li.appendChild(btn);
       return btn;
