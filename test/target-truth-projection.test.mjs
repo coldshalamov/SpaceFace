@@ -86,16 +86,16 @@ test('nothing selected: free aim, the cursor is authoritative, and the aim point
   assert.equal(h.state.input.aimAngle, RAW, 'with no target the assist leaves the cursor aim alone');
 });
 
-test('W-1 2026-12-06: with G off a selected hostile is information only — mouse aim follows the cursor', () => {
+test('sel.targeting S3 (owner 2026-12-07): a locked hostile steers the guns with G off too', () => {
   const h = boot().add(ship(2, 1, 200, 80)).select(2);
   const t = h.project();
-  assert.equal(t.reason, TARGET_REASON.SELECTION);
-  assert.equal(t.effectiveGunTargetId, null);
-  assert.equal(t.manualAimAuthoritative, true);
-  assert.equal(t.leadTargetId, 2, 'the lead pip still shows where to aim');
+  assert.equal(t.reason, TARGET_REASON.ASSIST);
+  assert.equal(t.effectiveGunTargetId, 2);
+  assert.equal(t.manualAimAuthoritative, false);
+  assert.equal(t.leadTargetId, 2);
   h.tick();
-  assert.equal(h.state.input.aimAngle, RAW, 'G off: the guns go where the cursor points');
-  assert.ok(!h.state.input.autoAim, 'and no aim provenance is published');
+  assert.notEqual(h.state.input.aimAngle, RAW, 'the guns go to the lead point');
+  assert.equal(h.state.input.autoAim.targetId, 2, 'and the aim provenance names the target');
 });
 
 test('a hostile selected in G mode with assist on: assist reason, effective == selection, cursor yields', () => {

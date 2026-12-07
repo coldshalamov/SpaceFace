@@ -23,16 +23,16 @@ function scene() {
   return { state, player, near, far, bus, messages };
 }
 
-test('W-1 2026-12-06: a combat target is selected, but the guns follow the cursor until G is on', () => {
+test('sel.targeting S3 (owner 2026-12-07): a Tab-locked hostile leads the guns for the mouse too, and the pointer stays physical', () => {
   const { state, near, bus } = scene();
   targetNearestHostileToPlayer(state, bus, { quiet: true });
   assert.equal(state.player.targetId, near.id);
   const raw = state.input.aimAngle;
   tickAutoTarget(state, 1 / 60, bus, createAutoTargetRuntime());
-  assert.ok(!state.input.autoAim, 'G off: no gun lead');
-  assert.equal(state.input.aimAngle, raw, 'G off: mouse aim untouched');
+  assert.equal(state.input.autoAim?.targetId, near.id, 'the guns lead the locked hostile');
+  assert.notEqual(state.input.aimAngle, raw, 'mouse aim is corrected onto the lead point');
   assert.equal(state.input.drawFlight, undefined);
-  assert.deepEqual(state.input.aimWorld, { x: 35, z: -20 }, 'manual Massline cursor stays physical');
+  assert.deepEqual(state.input.aimWorld, { x: 35, z: -20 }, 'the pointer itself is never overwritten');
 });
 
 test('W-1 2026-12-06: a pad or touch pilot with the aim stick idle keeps the gun lead with G off', () => {

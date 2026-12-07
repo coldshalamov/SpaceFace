@@ -63,12 +63,12 @@ test('full is the default and applies the authored correction', () => {
   assert.equal(explicit.state.input.aimAngle, fullAngle, 'explicit full matches the default');
 });
 
-test('W-1 2026-12-06: with G off even full strength leaves mouse aim exactly where the cursor put it', () => {
+test('sel.targeting S3 (owner 2026-12-07): with G off a locked hostile still steers the guns at full strength', () => {
   const harness = boot('full');
   harness.state.input.autoFire = false;
   tick(harness);
-  assert.equal(harness.state.input.aimAngle, harness.RAW, 'raw aim untouched, exactly');
-  assert.ok(!harness.state.input.autoAim, 'no provenance marker');
+  assert.notEqual(harness.state.input.aimAngle, harness.RAW, 'the guns go to the lead point');
+  assert.ok(harness.state.input.autoAim, 'provenance marker published');
 });
 
 test('off yields zero aim correction and stays quiet', () => {

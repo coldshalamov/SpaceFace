@@ -15,7 +15,6 @@
 // loud object, and cutting is one key — so this needs no hidden override, and the old failure
 // (orbiting your catch while the guns tracked a nearer third ship) cannot recur.
 import { followDrawFlightPath } from './drawFlightPath.js';
-import { solveLeadAngle } from './leadAngle.js';
 import { applyAimAssist, playerAimLeadSpeed } from './aimAssist.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { wrapAngle } from '../core/rng.js';
@@ -23,7 +22,8 @@ import { massline2Flag } from '../data/featureFlags.js';
 import { solveTetherLeadSolution, orbitalConstraintState, masslineOwnsGuns } from './tetherFireControl.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { applyAutoTargetHelmProfile, applyAutoTargetPathProfile } from '../core/flight/flightPresentationReads.js';
-import { concealedFromPlayer, observeSelection, selectionIsRecycled } from './targetIdentity.js';
+import { observeSelection } from './targetIdentity.js';
+import { lockedHostileBody, resolveAimPoint } from './aimPoint.js';
 
 export const AUTO_TARGET_REFRESH_S = 0.12;
 const RETICLE_EDGE_MARGIN = 28;
@@ -77,23 +77,6 @@ export function toggleAutoTarget(state, bus, runtime = createAutoTargetRuntime()
   return inp.autoFire;
 }
 
-export function lockedHostileEntity(state) {
-  const id = state && state.player && state.player.targetId;
-  if (id == null || !state.entities || !state.entities.get) return null;
-  const e = state.entities.get(id);
-  if (!e || e.alive === false || !e.pos) return null;
-  if (e.type !== 'ship' && e.type !== 'drone') return null;
-  const player = state.entities.get(state.playerId);
-  if (!player || !isHostileToPlayer(e, player.team, state)) return null;
-  // Packet 02 target truth. The selection is a NUMBER; the player picked a BODY. A recycled id must
-  // not hand the old bracket (and the aim assist riding on it) to an unrelated hull, and a hull the
-  // player's sensors cannot see must not keep drawing the assist's aim — that is a wallhack. Both
-  // gates live in targetIdentity.js; sensor truth is cloak.js's single perception gate.
-  if (selectionIsRecycled(state, e)) return null;
-  if (concealedFromPlayer(state, e)) return null;
-  return e;
-}
-
 /**
  * The hostile ship/drone currently on the player's Massline, or null. Asteroids and friendlies
  * deliberately do NOT claim the guns: while you are swinging a rock you must still be able to shoot
@@ -115,7 +98,7 @@ export function tetheredGunTarget(state) {
  * top of this file. Pure read — never writes state.player.targetId.
  */
 export function resolvePlayerGunTarget(state) {
-  return tetheredGunTarget(state) || lockedHostileEntity(state);
+  return tetheredGunTarget(state) || lockedHostileBody(state);
 }
 
 // Representative projectile speed for the SHIP-LEVEL aim angle and the reticle lead pip — the
@@ -129,22 +112,21 @@ export function playerLeadSpeed(state) {
 
 export function computeLockedLeadPoint(state) {
   const tethered = tetheredGunTarget(state);
-  const target = tethered || lockedHostileEntity(state);
-  if (!target) return null;
+  if (!tethered) {
+    // The one aim point: a locked hostile's lead, from combat/aimPoint.js.
+    const aim = resolveAimPoint(state);
+    return aim.kind === 'hostile' ? { x: aim.x, z: aim.z } : null;
+  }
   const player = state && state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
-  if (!player || !player.pos || !target.pos) return target.pos || null;
+  if (!player || !player.pos || !tethered.pos) return tethered.pos || null;
   const shooter = { pos: player.pos, vel: player.vel || { x: 0, z: 0 }, mass: player.mass };
-  const victim = { pos: target.pos, vel: target.vel || { x: 0, z: 0 }, mass: target.mass };
-  const speed = playerLeadSpeed(state);
-  // If the guns are on a tethered hostile that is arcing about us, the pip must show the SAME
-  // constrained solution the fire path uses. Drawing a linear lead over a circular solve is the
-  // reticle telling the player a lie the guns will not honour.
-  const angle = tethered
-    ? solveTetherLeadSolution(shooter, victim, speed, {
-      taut: orbitalConstraintState(shooter, victim).constrained,
-    }).angle
-    : solveLeadAngle(shooter, victim, speed);
-  const distance = Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z) || 180;
+  const victim = { pos: tethered.pos, vel: tethered.vel || { x: 0, z: 0 }, mass: tethered.mass };
+  // A hostile on the Line that is arcing about us: the pip must show the SAME constrained solution
+  // the fire path uses (a linear lead over a circular solve is the reticle lying).
+  const angle = solveTetherLeadSolution(shooter, victim, playerLeadSpeed(state), {
+    taut: orbitalConstraintState(shooter, victim).constrained,
+  }).angle;
+  const distance = Math.hypot(tethered.pos.x - player.pos.x, tethered.pos.z - player.pos.z) || 180;
   return {
     x: player.pos.x + Math.cos(angle) * distance,
     z: player.pos.z + Math.sin(angle) * distance,
@@ -186,8 +168,7 @@ export function tickAutoTarget(state, dt, bus, runtime = createAutoTargetRuntime
   // shot goes where the cursor points, so a pilot can shoot the rock beside a Wasp. A hostile on the
   // Line is the other: the rope is the firing solution. A pad or touch pilot with the aim stick idle
   // has no cursor, so their guns keep leading the target; a deflected stick has its own cone assist.
-  if (target && !inp.aimFromStick
-    && (inp.autoFire || inp.aimFromIdleStick === true || target === tetheredGunTarget(state))) {
+  if (target && !inp.aimFromStick) {
     const lead = computeLockedLeadPoint(state) || target.pos;
     const scale = targetAssistScale(state);
     assisted = applyAimAssist({
@@ -203,12 +184,8 @@ export function tickAutoTarget(state, dt, bus, runtime = createAutoTargetRuntime
     });
     if (assisted) {
       inp.aimAngle = assisted.angle;
-      // Keep the physical cursor point for Massline acquisition. G's draw mode retains its
-      // historical lead-point presentation; ordinary assisted combat does not move the cursor.
-      if (inp.autoFire) {
-        inp.aimWorld.x = lead.x;
-        inp.aimWorld.z = lead.z;
-      }
+      // The pointer (inp.aimWorld) is never overwritten: it is the raw pointer, and every reader asks
+      // combat/aimPoint.resolveAimPoint for the aim point.
     }
   }
   // Publish WHOSE lead this aim angle is. inp.aimAngle can only carry one solution, and it is the

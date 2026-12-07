@@ -156,7 +156,9 @@ export function projectTargetTruth(state, out = createTargetTruth()) {
     out.leadTargetId = tether.id;
   } else if (gun) {
     out.leadTargetId = gun.id;
-    if (assistOn && inp && (inp.autoFire === true || inp.aimFromIdleStick === true) && inp.aimFromStick !== true) {
+    // A Tab-locked hostile steers the guns for mouse and idle-stick pilots alike (sel.targeting S3);
+    // only a deflected stick keeps its own cone assist.
+    if (assistOn && inp && inp.aimFromStick !== true) {
       out.effectiveGunTargetId = gun.id;
       out.reason = TARGET_REASON.ASSIST;
       out.manualAimAuthoritative = false;
