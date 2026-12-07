@@ -5366,6 +5366,7 @@ export function createSimLaneRuntime({
   }
 
   function close() {
+    if (liveLaneRuntime && liveLaneRuntime.state === state) liveLaneRuntime.closed = true;
     if (laneClosed) return false;
     const closingForLaneFailure = laneError !== null;
     if (workerClockMode === 'worker-local') {
@@ -5477,10 +5478,7 @@ export function createSimLaneRuntime({
     journal,
     lane: SIM_LANE.WORKER,
     readyPromise,
-    close: (reason) => {
-      if (liveLaneRuntime && liveLaneRuntime.runtime === ownedRuntime) liveLaneRuntime.closed = true;
-      return close(reason);
-    },
+    close,
     getDiagnostics: runner.getDiagnostics,
   };
   liveLaneRuntime = { state, runtime: ownedRuntime, closed: false };
