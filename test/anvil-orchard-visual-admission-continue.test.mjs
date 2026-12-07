@@ -81,10 +81,15 @@ for (const replacement of ['ledger', 'source-data']) {
       };
       saves.loadEnvelope(envelope);
       assert.equal(changed, true);
-      assert.equal(await completion, false, 'the visual finalizer cannot admit rejected native inputs');
-      assert.equal(state.mode, 'loading');
-      assert.equal(h.facade._nativeRestorePending, true);
-      assert.equal(await h.facade.prepareBackend(state), false);
+      // The refused Continue rolls back to the untouched flight it left: the finalizer admits that
+      // accepted rollback world, never the rejected native inputs.
+      assert.equal(await completion, true, 'the visual finalizer admits only the rolled-back world');
+      assert.equal(state.mode, 'loading', 'the stubbed finalizer leaves the mode flip to the caller');
+      assert.equal(h.facade._nativeRestorePending, false);
+      assert.equal(await h.facade.prepareBackend(state), true);
+      const pod = state.entityList.find(e => e.data?.orchardKind === 'pod');
+      assert.notEqual(pod, h.pod, 'the rollback restored fresh entities');
+      assert.equal(h.facade.readOrchardPodReady(h.pod), null, 'the refused load pod never reads as ready');
     } finally { prototype._syncRecord = adopt; h.close(); }
   });
 }

@@ -158,15 +158,21 @@ for (const replacement of ['ledger', 'source-data']) {
       saves.loadEnvelope(envelope);
       prototype._syncRecord = adopt;
       assert.equal(changed, true);
-      assert.equal(h.facade._nativeRestorePending, true);
-      assert.equal(h.facade._finishNativeRestore(), false);
-      assert.equal(await h.facade.prepareBackend(state), false);
+      // The refused Continue rolls the session back to the flight it came from: no restore stays pending.
+      assert.equal(h.facade._nativeRestorePending, false);
+      assert.equal(state.mode, 'flight');
       state.world.currentSectorId = ANVIL_ORCHARD.sectorId;
       const frame = state.entityList.find(e => e.data?.orchardKind === 'frame');
       const pod = state.entityList.find(e => e.data?.orchardKind === 'pod');
       assert.equal(h.machine.requestOrchardRelease(frame, 1), false);
-      assert.equal(h.facade.readOrchardPodReady(pod), null,
-        'returning to Anvil cannot authorize replaced cold inputs');
+      // The refused Continue rolls back to the untouched flight it left, which is itself an accepted
+      // restore: the pod it brings back is ready, while nothing the refused load built reads as ready.
+      assert.notEqual(frame, h.frame, 'the rollback restored fresh entities');
+      assert.notEqual(pod, h.pod, 'the rollback restored fresh entities');
+      assert.equal(h.facade.readOrchardPodReady(h.pod), null,
+        'the refused load pod cannot authorize replaced cold inputs');
+      assert.equal(h.facade.readOrchardPodReady(pod)?.provenance, 'cold-adopted',
+        'the rolled-back pod is ready through the accepted rollback restore');
     } finally { prototype._syncRecord = adopt; h.close(); }
   });
 }
