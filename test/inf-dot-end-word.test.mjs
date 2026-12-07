@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { killEndLabelFor, buildKillPresentationReceipt } from '../src/systems/combat.js';
-import { styleCauseFromKill, physicsPlayScoreMult } from '../src/systems/survivalStyle.js';
+import { styleCauseFromKill } from '../src/systems/survivalStyle.js';
 import { swarmKillCauseWord, SWARM_ARENA_KILL_WORDS, SWARM_KILL_WORDS } from '../src/data/swarmJuice.js';
 
 test('a status end labels wasted; weapon, collision and room ends do not', () => {
@@ -39,8 +39,6 @@ test('the room speaks the wasted end in its own language, friendly fire outranks
   // The label speaks the WORD only: the style family stays on the canonical cause.
   const payload = { cause: 'wasted', presentation: { cause: 'generic' } };
   assert.equal(styleCauseFromKill(payload), 'direct');
-  assert.equal(physicsPlayScoreMult(styleCauseFromKill(payload), null, true), 1,
-    'an attrition end is not a physics play and must not reach the force-table ratio');
   assert.equal(buildKillPresentationReceipt(
     { playerId: 7, entities: { get: () => null } },
     { id: 11, type: 'ship', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {} },

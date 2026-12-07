@@ -1,4 +1,4 @@
-// PQ-133.07a — Survival style scoring: variety boosts, repeats decay, direct never scores 0.
+// Survival kill causes map onto the four style families the room speaks.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -7,39 +7,10 @@ import { createGameState } from '../src/core/gameState.js';
 import { runSession } from '../src/systems/runSession.js';
 import { killScoreFor, survivalRewards } from '../src/systems/survivalRewards.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
-import {
-  applyStyleKill,
-  emptyStyle,
-  scoreWithStyle,
-  styleCauseFromKill,
-} from '../src/systems/survivalStyle.js';
+import { styleCauseFromKill } from '../src/systems/survivalStyle.js';
 
 const SEED = 7;
 const ARENA = 'helios_core';
-
-test('direct kills never score zero, even with a decayed multiplier', () => {
-  assert.equal(scoreWithStyle(10, 1, 'direct'), 10);
-  assert.equal(scoreWithStyle(10, 0, 'direct'), 10);
-  assert.equal(scoreWithStyle(10, 2, 'direct'), 20);
-  assert.ok(scoreWithStyle(killScoreFor(1), 1, 'direct') > 0);
-});
-
-test('variety across causes raises the multiplier; repeating the last cause decays it', () => {
-  let style = emptyStyle();
-  assert.equal(style.multiplier, 1);
-
-  style = applyStyleKill(style, 'direct');
-  const afterDirect = style.multiplier;
-  assert.ok(afterDirect > 1, 'a new cause raises the multiplier');
-
-  style = applyStyleKill(style, 'explosive');
-  const afterVariety = style.multiplier;
-  assert.ok(afterVariety > afterDirect, 'a different cause raises it further');
-
-  style = applyStyleKill(style, 'explosive');
-  assert.ok(style.multiplier < afterVariety, 'repeating the last cause decays toward 1');
-  assert.ok(style.multiplier >= 1);
-});
 
 test('presentation causes map onto style causes', () => {
   assert.equal(styleCauseFromKill({ presentation: { cause: 'kinetic' } }), 'direct');

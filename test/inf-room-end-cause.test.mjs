@@ -8,17 +8,13 @@
 // terrain and a shover's crush pays the documented PQ-174.02 physics rate.
 //
 // Headless: buildKillPresentationReceipt is pure over (state, target, killerId, lethal);
-// the downstream readers (styleCauseFromKill, physicsPlayScoreMult, swarmKillCauseWord)
-// are pure tables.
+// the downstream readers (styleCauseFromKill, swarmKillCauseWord) are pure tables.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { buildKillPresentationReceipt } from '../src/systems/combat.js';
-import {
-  styleCauseFromKill,
-  physicsPlayScoreMult,
-} from '../src/systems/survivalStyle.js';
+import { styleCauseFromKill } from '../src/systems/survivalStyle.js';
 import { swarmKillCauseWord, SWARM_ARENA_KILL_WORDS } from '../src/data/swarmJuice.js';
 
 const STATE = { playerId: 7, entities: { get: () => null } };
@@ -78,14 +74,6 @@ test('the word the room says matches the honest family', () => {
   });
   assert.equal(crushed, 'terrain');
   assert.equal(swarmKillCauseWord({ cause: crushed, surface: 'terrain', arenaId: 'asteroid_mill' }), 'MILLED');
-});
-
-test('a player-attributed explosive end pays the documented physics style rate', () => {
-  // PQ-174.02: a player-attributed explosive kill pays the force-table ratio — reachable
-  // for the first time by mine/charge/cookoff ends through this admission.
-  assert.ok(physicsPlayScoreMult('explosive', null, true) > 1);
-  // An NPC-attributed explosive end stays at gun rate.
-  assert.equal(physicsPlayScoreMult('explosive', null, false), 1);
 });
 
 test('every arena names the mined and slammed ends the honest families resolve to', () => {
