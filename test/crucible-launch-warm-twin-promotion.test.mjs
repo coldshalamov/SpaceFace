@@ -21,33 +21,31 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { render } from '../src/render/renderer.js';
-import { createBus } from '../src/core/eventBus.js';
-import { createRunState } from '../src/core/runState.js';
-import { survivalArena } from '../src/systems/survivalArena.js';
+import { makeEnemySpawnSpec } from '../src/systems/combat.js';
+import { SWARM_BOSS_ROTATION, SWARM_ROSTER, bossPackagesFor } from '../src/data/swarmMode.js';
 
 const RENDERER_SOURCE = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 
-// The real publisher: one REAL spawn-spec exemplar per hull the ruleset can field (the full
-// swarm roster plus boss packages), exactly what `survivalArena:rosterPrewarm` carries on the
-// live route. Driven directly because the publisher's bus subscription is deliberately out
-// (see test/survival-arena-roster-prewarm.test.mjs for the measured reason).
-function rosterPayload(t, { ruleset = 'swarm', wave = 1 } = {}) {
-  const run = createRunState({ kind: 'survival', ruleset, seed: 4242 });
-  Object.assign(run, { arenaId: 'helios', phase: 'active', wave });
-  const state = { run, tick: 120, simTime: 2, playerId: 1, entities: new Map() };
-  const raw = createBus();
-  const bus = {
-    on: raw.on,
-    emit(event, payload) { raw.emit(event, payload); },
-  };
-  const system = Object.create(survivalArena);
-  system.init({ state, bus });
-  t.after(() => system.destroy());
-  const emitted = [];
-  raw.on('survivalArena:rosterPrewarm', (payload) => emitted.push(payload));
-  // What a `run:wavePlanned` receipt does on the live route.
-  system._emitRosterPrewarm(run, { arenaPhase: 'idle', schedule: [] }, { wave });
-  return emitted;
+// One REAL spawn-spec exemplar per hull the ruleset can field (the full swarm roster plus boss
+// packages) — the payload shape the renderer's admission path consumes. The sim-side publisher
+// is deleted (it was never subscribed: the measured launch regression is why); F3-READINESS
+// deletes the render half, so this keeps the live admission policy covered meanwhile.
+function rosterPayload(t, { wave = 1 } = {}) {
+  const ids = new Set();
+  for (const entry of SWARM_ROSTER) if (entry && entry.enemyId) ids.add(entry.enemyId);
+  for (const boss of SWARM_BOSS_ROTATION) {
+    for (const pkg of bossPackagesFor(boss)) if (pkg && pkg.enemyId) ids.add(pkg.enemyId);
+  }
+  const enemyIds = [...ids].sort();
+  const specs = enemyIds.map((enemyId) => {
+    const spec = makeEnemySpawnSpec(enemyId, 1, { x: 0, z: 0 });
+    spec.id = `survival-roster-prewarm:${enemyId}`;
+    spec.data = spec.data && typeof spec.data === 'object' ? spec.data : {};
+    spec.data.rosterPrewarm = true;
+    spec.data.enemyId = enemyId;
+    return spec;
+  });
+  return [{ wave, enemyIds, specs }];
 }
 
 // Recording stand-in for the visual factory: the real factory composes authored GLBs; the warm
