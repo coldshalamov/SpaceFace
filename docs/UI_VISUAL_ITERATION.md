@@ -10,6 +10,7 @@ node scripts/ui-bench.mjs --list
 node scripts/ui-bench.mjs --shot=pause
 node scripts/ui-bench.mjs --shot=pause,settings,flight
 node scripts/ui-bench.mjs --shot=station-market --walk
+node scripts/ui-bench.mjs --shot=pause --focus
 ```
 
 PNGs land in `.devshots/ui-bench/`. Open each path the command prints — read the image file — before you edit, and again after. The command also prints overlapping controls, clipped text, and offscreen controls. Those are defects. The picture can still be ugly when that list is empty, so the list does not replace looking.
@@ -17,6 +18,8 @@ PNGs land in `.devshots/ui-bench/`. Open each path the command prints — read t
 Backdrops are three committed stills, chosen for you: the title plate, the station shell, and a world plate (`assets/ui/backdrops/`). The interface sits on top. Pass `--bg=path/to/still.png` only when you already have a better plate. Do not boot the game to photograph a menu.
 
 `--walk` puts every visible control back at the arrival screen, hovers it, clicks it, and writes another PNG only when the picture changes. It prints what each control did. Run it on the screens you changed before you call them done. Open every PNG it adds. Raise the cap with `--max=` if it says controls were left untried.
+
+`--walk` also plays the keyboard and the pad after the clicks, and `--focus` runs only that part (no clicks, tens of seconds per screen). It presses Tab and Shift+Tab round the screen, the arrow keys from each stop, the game's own d-pad targeting, Enter and Space on every button, and Back where the screen has an opener, and it checks every stop for size (24 px, 44 px on a phone or under 700 px wide) and for a focus ring that reaches 3:1 against the picture around it. It prints one block per screen ending in `FOCUS ok` or `FOCUS FAIL`; each `TRAP` line names the control and the defect, and the exit code is 1 on a fail. Run `--walk` on every screen you changed: a `TRAP` line is a defect, a `note` line is a reading.
 
 `node scripts/ui-bench.mjs` with no `--shot` serves the page. `?screen=pause&chrome=0` is the same frame the command captures.
 
