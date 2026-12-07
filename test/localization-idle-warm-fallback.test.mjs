@@ -4,6 +4,10 @@
 // taking a slice (the warm index only moved inside the idle callback), so Safari, older browsers and every
 // Node test process spun a permanent zero-delay timer. The accessibility settings-parity test hung for
 // that reason. The fallback now takes one slice per spaced tick, and none while the loading shell animates.
+//
+// FH1-TEXT-BOOT: the warm chain is a non-English-startup path now — an English boot (?locale= absent)
+// does zero catalog work (see localization-english-boot-no-catalog.test.mjs), so the fallback spacing is
+// exercised from a French startup locale, whose chain warms fr-FR ahead and es/de/pt in idle time.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -23,14 +27,14 @@ test('the fallback spacing is longer while the loading shell is on screen', () =
   assert.ok(FALLBACK_IDLE_WARM_DELAY_MS >= 16, 'a slice per frame or slower');
 });
 
-test('without requestIdleCallback the warm schedules spaced slices, not a zero-delay spin', async () => {
+test('without requestIdleCallback a non-English startup warms idle locales in spaced slices, not a zero-delay spin', async () => {
   const delays = [];
   const realSetTimeout = globalThis.setTimeout;
   const realFetch = globalThis.fetch;
   globalThis.setTimeout = (fn, ms, ...rest) => { delays.push(ms ?? 0); return realSetTimeout(fn, ms, ...rest); };
   // A browser-like realm with no requestIdleCallback or document. It stays defined while
   // the background warm takes spaced slices after the assertions.
-  globalThis.window = {};
+  globalThis.window = { location: { search: '?locale=fr-FR' } };
   globalThis.self = globalThis.window;
   const payload = JSON.parse(readFileSync(new URL('../src/localization/catalogs/en-US.generated.json', import.meta.url), 'utf8'));
   globalThis.fetch = async () => ({ ok: true, json: async () => payload });
@@ -42,9 +46,11 @@ test('without requestIdleCallback the warm schedules spaced slices, not a zero-d
     globalThis.fetch = realFetch;
   }
   const zero = delays.filter((ms) => ms === 0).length;
-  // The five phased steps (0..4) are the only zero-delay timers; the old fallback produced hundreds in 900 ms.
-  assert.ok(zero <= 24, `${zero} zero-delay timers in 900 ms: the warm is spinning`);
-  assert.ok(delays.length < 80, `${delays.length} timers scheduled in 900 ms`);
+  // Legitimate zero-delay timers are bounded: the fr-FR startup warm takes one tick per 400-row slice
+  // (~18,700 inventory rows ≈ 47 ticks, mostly inside module eval) plus the ~10 phased warm steps. The
+  // old fallback bug re-queued zero-delay timers without ever taking a slice — hundreds in 900 ms.
+  assert.ok(zero <= 72, `${zero} zero-delay timers in 900 ms: the warm is spinning`);
+  assert.ok(delays.length < 96, `${delays.length} timers scheduled in 900 ms`);
   assert.ok(delays.filter((ms) => ms === FALLBACK_IDLE_WARM_DELAY_MS).length >= 3,
-    'translated catalogs are being warmed one spaced slice at a time');
+    'idle locales are warmed one spaced slice at a time');
 });

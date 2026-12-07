@@ -34,9 +34,11 @@ const englishMessages = deferredCatalog(DEFAULT_LOCALE);
 
 const LOCALE_TOKEN_RE = /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/;
 let keyByEnglishMessageMap = null;
+let reverseIndexBuilds = 0;
 
 function keyByEnglishMessage() {
   if (keyByEnglishMessageMap === null) {
+    reverseIndexBuilds += 1;
     const map = new Map();
     for (const [key, entry] of Object.entries(englishMessages).sort(([a], [b]) => a.localeCompare(b))) {
       const message = typeof entry === 'string' ? entry : entry && entry.message;
@@ -46,6 +48,9 @@ function keyByEnglishMessage() {
   }
   return keyByEnglishMessageMap;
 }
+
+/** Diagnostics: how many times the reverse English→key index has been built (0 or 1). */
+export function reverseIndexBuildCount() { return reverseIndexBuilds; }
 
 /** The five languages a player can pick. English is first: it is the default unless chosen.
  * FB-107: a machine-filled locale is labelled honestly — the "(machine preview)" suffix is
@@ -223,12 +228,17 @@ export function ensureLocalizationReady() {
 // The source-text entry never starts inventory work for English. The full keyed entry
 // retains its import barrier, and boot/settings/Continue explicitly prepare non-English.
 
-// Post-eval warm for the deferred data: run once the blocking eval task returns to the event
-// loop, inside the media-gate window, so the parse/translate passes finish before the Settings
-// menu mounts. Sliced via warmTranslatedCatalog so no single task stalls a frame; a real
-// consumer arriving mid-warm still resolves synchronously on first access.
+// Post-eval warm for the deferred data, for a non-English startup only: an English boot reads
+// authored copy straight from the code, so it pays none of this — no en-US fetch, no reverse
+// index, no readiness scans, no translated-catalog warm. A later Settings pick or a saved
+// non-English profile prepares on demand through ensureLocaleReady. The chain runs once the
+// blocking eval task returns to the event loop, inside the media-gate window, so the
+// parse/translate passes finish before the Settings menu mounts. Sliced via
+// warmTranslatedCatalog so no single task stalls a frame; a real consumer arriving mid-warm
+// still resolves synchronously on first access.
 export function warmLocalizationCatalogs() {
   if (typeof window === 'undefined') return;
+  if (startupLocale === DEFAULT_LOCALE) return;
   // The boot locale leads: a `?locale=` pick warms ahead of the rest. en-US is always second —
   // every fallback chain ends there, so it is the catalog `t()` touches first.
   // W141-N8: only catalogs a consumer can actually read are warmed — a `?locale=` token
