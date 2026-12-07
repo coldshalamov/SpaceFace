@@ -61,10 +61,13 @@ async function juice(B) {
 
 KINDS.set('teach', async (B) => {
   // The round brief, then the first-sighting lesson waiting behind it (the lane seats one card).
-  const { mountSwarmTeaching } = await import('../src/ui/swarmTeaching.js');
+  const { mountSwarmTeaching, buildSwarmRoundCard } = await import('../src/ui/swarmTeaching.js');
   const lane = mountSwarmTeaching({ bus: B.bus, state: B.state, ttlMs: 120000 });
-  lane.offer({ id: 'bench:teach:brief', mechanic: 'line', kicker: 'Round 1', title: 'A rushing pack',
-    line: 'Catch one Wasp on the Line and whip it through the pack', repeat: true });
+  // Round 1's card comes from the game's own builder (the course entry's verb), so this shot can never
+  // show a retired lesson. The literal fallback mirrors its keyboard text for a bench pilot without the power.
+  lane.offer({ ...(buildSwarmRoundCard(B.state, 1) || { id: 'swarm:round:1', mechanic: 'telekinesis', kicker: 'RMB · Telekinesis',
+    line: 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go.', sticky: true }),
+    repeat: true });
   lane.offer({ id: 'bench:teach:wasp', mechanic: 'line', kicker: 'New contact', title: 'Wasp Swarmer',
     line: 'Breaks off when hit. Hook it before it runs.' });
   await raf();
