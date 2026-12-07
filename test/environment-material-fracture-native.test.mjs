@@ -263,6 +263,7 @@ test('the stock Line actually acquires, moves and releases an admitted 160 t cry
     for (let i = 0; i < 180; i++) {
       state.input.moveX = -1;
       state.input.actions.tetherCut = i === 170;
+      state.input.actions.massline = i === 170 ? { cut: true } : null;
       sim.step(DT);
     }
     assert.equal(attached, true);

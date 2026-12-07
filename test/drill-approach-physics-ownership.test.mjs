@@ -63,8 +63,6 @@ test('drill approach uses attachment authority plus one additive bounded impulse
     'completion requires the exact rotated endpoint length rather than radial-anchor shorthand');
   tick(h);
   assert.equal(h.events.completed.length, 1, 'the terminal event cannot repeat on later ticks');
-  assert.equal(h.system._ignoreReleaseCutUntilReelIdle, false,
-    'a terminal approach restores normal tether cut handling');
 });
 
 for (const { name, breakApproach, reason } of [
@@ -119,7 +117,6 @@ for (const { name, breakApproach, reason } of [
     breakApproach(h);
     assert.deepEqual(h.events.cancelled, [{ ...request(h), reason }]);
     assert.equal(h.events.completed.length, 0);
-    assert.equal(h.system._ignoreReleaseCutUntilReelIdle, false);
 
     tick(h);
     assert.equal(h.events.cancelled.length, 1, 'terminal cancellation is not repeated');

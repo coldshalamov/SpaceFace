@@ -350,8 +350,10 @@ test('THROW-01: a tap on a latched station cuts the line (a click is never a no-
   assert.equal(h.state.player.tether.active, true, 'the station latches');
   for (let i = 0; i < 60; i++) { h.state.tick += 1; h.state.simTime += DT; h.system.update(DT, h.state); }   // past the 0.55 s latch grace
   h.state.input.actions.tetherCut = true;
+  h.state.input.actions.massline = { cut: true };
   h.system.update(DT, h.state);
   h.state.input.actions.tetherCut = false;
+  h.state.input.actions.massline = null;
   for (let i = 0; i < 6; i++) { h.state.tick += 1; h.state.simTime += DT; h.system.update(DT, h.state); }
   assert.equal(h.state.player.tether.active, false, 'the tap released the station line');
 });

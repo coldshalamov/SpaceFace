@@ -220,7 +220,7 @@ test('FIX2 M24 seed 4242: ordinary Massline input tows the substrate gently or s
       assert.ok(Math.abs((f.ribs()[i].pos.x - before[i].x)
         - (rib.pos.x - before[0].x)) < 0.1, 'all seven ribs follow the same real tow');
     }
-    f.state.input.actions = { tetherCut: true };
+    f.state.input.actions = { tetherCut: true, massline: { cut: true } };
     tow.update(1 / 60, f.state);
     f.tick(1 / 60);
     f.state.input.actions = {};

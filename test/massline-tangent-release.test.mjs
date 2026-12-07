@@ -124,7 +124,6 @@ function drive(seed, layout, options = {}) {
     });
     tether.bus = built.bus;
     tether._active = { attachmentId: 'line', targetId: built.tetherTargetId };
-    tether._pendingCut = null;
     const cut = tether._cutActive(
       { cut: (_id, _owner, reason) => { built.cutReason = reason; return { ok: true }; } },
       built.state,

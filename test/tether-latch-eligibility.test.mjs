@@ -256,7 +256,7 @@ function fireLatch(h, actions = {}) {
 function tapCut(h) {
   // F-toggle while attached: input sets tetherCut on the same edge; cut needs a non-held reel
   // and a later tick so the tap window can release.
-  h.state.input.actions = { tetherFire: false, tetherCut: true, reelDelta: 0 };
+  h.state.input.actions = { tetherFire: false, tetherCut: true, massline: { cut: true }, reelDelta: 0 };
   h.system.update(DT, h.state);
   h.state.tick += 1;
   h.state.simTime += DT;
@@ -604,8 +604,6 @@ test('T04 §2: F while attached cuts (toggle); second create hits owner_attachme
   harness.state.simTime += 1;
   harness.state.tick += 60;
   // Clear latch-release grace so tap-cut is accepted.
-  harness.system._ignoreReleaseCutUntilReelIdle = false;
-  harness.system._latchGraceUntil = 0;
   tapCut(harness);
   assert.equal(harness.events.released.length, 1, 'F while attached cuts the line');
   assert.equal(harness.system._active, null);
@@ -821,9 +819,7 @@ test('T04 §4: active attachment survives serializeCombatState/restoreCombatStat
   assert.equal(h.state.player.tether.active, true);
   assert.equal(h.state.player.tether.targetId, rock.id);
 
-  system2._ignoreReleaseCutUntilReelIdle = false;
-  system2._latchGraceUntil = 0;
-  h.state.input.actions = { tetherFire: false, tetherCut: true, reelDelta: 0 };
+  h.state.input.actions = { tetherFire: false, tetherCut: true, massline: { cut: true }, reelDelta: 0 };
   system2.update(DT, h.state);
   h.state.tick += 1;
   h.state.simTime += DT;

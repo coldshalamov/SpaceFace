@@ -39,7 +39,6 @@ import { SPECIALIST_PLANS, specialistPlanById, specialistPlanByEnemyId } from '.
 import { planEncounters } from '../src/systems/encounterDirector.js';
 import {
   HOSTILE_SWEEP_BEHAVIOUR,
-  HOSTILE_SWEEP_LEFTOVER_METHOD,
   NPC_LINE_CUT_TAUT_RATIO,
 } from '../src/systems/tetherGameplay.js';
 import {
@@ -276,7 +275,6 @@ test('a blind reviewer names the tether-cutter from silhouette and behaviour onl
 });
 
 test('NPC sweep path is the leftover cutter; corsair_blade is unique among cut_line plans', () => {
-  assert.equal(HOSTILE_SWEEP_LEFTOVER_METHOD, '_cutPlayerLinesWithHostileSweep');
   assert.equal(HOSTILE_SWEEP_BEHAVIOUR, 'taut_one_pass');
   assert.equal(NPC_LINE_CUT_TAUT_RATIO, 0.92);
 
@@ -318,6 +316,6 @@ test('NPC sweep path is the leftover cutter; corsair_blade is unique among cut_l
     const plan = specialistPlanByEnemyId(row.id);
     assert.equal(plan && plan.verb, 'cut_line', `${row.id} wears the cutter read with no cut_line plan`);
   }
-  console.log(`SEED=${SEED} LEFTOVER=${HOSTILE_SWEEP_LEFTOVER_METHOD} taut=${NPC_LINE_CUT_TAUT_RATIO}`
+  console.log(`SEED=${SEED} taut=${NPC_LINE_CUT_TAUT_RATIO}`
     + ` silhouette=${cutLine[0].silhouette} unique_cut_line=${cutLine.length}`);
 });

@@ -99,11 +99,9 @@ export const MASS_ANCHOR_RATIO = 3;
 // One taut cut spends the winch's own integrity. Slack never reaches this spend.
 export const MONOFILAMENT_CUT_INTEGRITY_COST = 0.2;
 // Full reduced-mass coupling: the blade dumps its transverse momentum into what it cuts.
-export const MONOFILAMENT_SWEEP_COUPLING = 1;
+const MONOFILAMENT_SWEEP_COUPLING = 1;
 const MONOFILAMENT_STAGGER_TRAVEL_PAD = 32;
 export const NPC_LINE_CUT_TAUT_RATIO = 0.92;
-// PQ-030.02 leftover identity — the NPC player-line cut is this method, not a second cutter.
-export const HOSTILE_SWEEP_LEFTOVER_METHOD = '_cutPlayerLinesWithHostileSweep';
 export const HOSTILE_SWEEP_BEHAVIOUR = 'taut_one_pass';
 const NPC_BRIDLE_CUT_COOLDOWN_TICKS = 90;
 // SF-023 (PB-MASS-A): the cutter's commit window. A taut hostile blade whose gap to a player
@@ -138,7 +136,6 @@ const LINE_OVERCLASS_REEL_MIN = 0.28;
 const LINE_OVERCLASS_SNAP_GRACE_S = 2.5;
 const LINE_EXACT_MASS_T = 12.4;
 const RELATCH_COOLDOWN_S = 0.25;   // after cut/break — prevents same-press ghost re-latches
-const TAP_CUT_DELAY_S = 0.22;       // legacy direct-action path: hold becomes reel, tap becomes cut
 const CAPTURE_SLACK_S = 0.1;
 const STRETCH_EPSILON = 0.05;
 // Overnight B1: soft latch was pixel-tight at combat speed. Base grace is generous; Flyby Focus
@@ -247,9 +244,9 @@ export function playerTetherSpoolOut(state, player) {
 // already consumes a fresh snapshot on its own tick). The switch margin is only halved, never
 // removed: with no margin at all two near-equal close targets traded the preview every tick and the
 // reticle flickered (LATCH-2).
-export const QUICK_LATCH_RANGE_WU = 120;
-export const QUICK_LATCH_SWITCH_MARGIN = ACQUISITION_SWITCH_MARGIN * 0.5;
-export const QUICK_LATCH_INSTANT_MARGIN = ACQUISITION_INSTANT_MARGIN * 0.5;
+const QUICK_LATCH_RANGE_WU = 120;
+const QUICK_LATCH_SWITCH_MARGIN = ACQUISITION_SWITCH_MARGIN * 0.5;
+const QUICK_LATCH_INSTANT_MARGIN = ACQUISITION_INSTANT_MARGIN * 0.5;
 function quickLatchChallengerNear(state, player, snapshot) {
   if (!pilotHas(state, 'rigger_quick_latch')) return false;
   const best = snapshot.ranked.find((record) => record.score > 0) || snapshot.ranked[0];
@@ -286,99 +283,7 @@ export const tetherGameplay = {
     this._aimAffScratch = {};
     this._rankScratch = createMasslineRankScratch();
     this._swarmThrowableScratch = [];
-    this._active = null;
-    this._tensionEstimate = 0;
-    this._lastStrainT = -Infinity;
-    this._noRelatchUntil = -Infinity;
-    this._noRelatchTargetId = null;
-    this._pendingCut = null;
-    this._deferredLineEcho = null;
-    this._pendingLatchThrow = false;
-    this._ignoreReleaseCutUntilReelIdle = false;
-    this._latchGraceUntil = 0;
-    this._reelStrength = 0;
-    this._resetCadenceRuntime(this.state);
-    this._lastLineControlDenial = null;
-    this._lastLatchDenial = null;
-    this._lastCutDenial = null;
-    this._bridleSetup = null;
-    this._bridleActive = null;
-    this._bridleShareKey = null;
-    this._npcBridleCutTicks = new Map();
-    this._monofilamentCutIds = new Set();
-    this._monofilamentKickIds = new Set();
-    this._monofilamentVictimScratch = [];
-    this._monofilamentQueryCenter = { x: 0, z: 0 };
-    this._hostileSweepCutIds = new Set();
-    this._monofilamentLatchId = null;
-    this._sweepCommitScratch = null;
-    this._snag = null;
-    this._snagMirror = null;
-    this._lineHold = null;
-    this._snagScratch = [];
-    this._snagQueryCenter = { x: 0, z: 0 };
-    this._bridleAdoptionPending = true;
-    this._pendingDrillApproach = null;
-    this._drillApproach = null;
-    this._resetAcquisitionRuntime(this.state);
-    this._resetTwinBridleRuntime(this.state, null, true);
-    const resetAfterLoad = () => {
-      this._noRelatchUntil = -Infinity;
-      this._noRelatchTargetId = null;
-      this._resetCadenceRuntime(this.state);
-      // Combat persistence restores attachment ids but remaps their live endpoints. Drop the
-      // outgoing run's private endpoint cache so _adoptExisting reads the canonical restored line;
-      // otherwise an id-stable attachment can keep steering/mirroring the stale target id.
-      this._active = null;
-      this._pendingCut = null;
-      // A held break receipt belongs to the pre-load run; the restored line speaks for itself.
-      this._deferredLineEcho = null;
-      this._pendingLatchThrow = false;
-      this._ignoreReleaseCutUntilReelIdle = false;
-      this._lastStrainT = -Infinity;
-      // SFQ-B026: the display smoother is per-run state, never persisted. A re-adopted live line
-      // must warm-start its estimate from 0 exactly like a cold-restarted load, or the uninterrupted
-      // run and the reload disagree on tether.tensionEstimate for ~1 s (the release tau).
-      this._tensionEstimate = 0;
-      this._npcBridleCutTicks.clear();
-      this._monofilamentCutIds.clear();
-      this._monofilamentKickIds.clear();
-      this._hostileSweepCutIds.clear();
-      this._monofilamentLatchId = null;
-      this._cancelDrillApproach('save_loaded');
-      this._resetAcquisitionRuntime(this.state);
-      this._resetTwinBridleRuntime(this.state, 'save_loaded', true);
-      this._releaseSnagLatch(this.state, this._snag, 'ended');
-      this._snag = null;
-    };
-    const resetForNewGame = () => {
-      this._noRelatchUntil = -Infinity;
-      this._noRelatchTargetId = null;
-      this._deferredLineEcho = null;
-      this._resetCadenceRuntime(this.state);
-      this._cancelDrillApproach('new_game');
-      this._npcBridleCutTicks.clear();
-      this._monofilamentCutIds.clear();
-      this._monofilamentKickIds.clear();
-      this._hostileSweepCutIds.clear();
-      this._monofilamentLatchId = null;
-      this._tensionEstimate = 0;
-      this._pendingLatchThrow = false;
-      this._resetAcquisitionRuntime(this.state);
-      this._resetTwinBridleRuntime(this.state, 'new_game', false);
-      this._releaseSnagLatch(this.state, this._snag, 'ended');
-      this._snag = null;
-    };
-    const endForSectorBoundary = (reason) => {
-      this._pendingLatchThrow = false;
-      this._resetCadenceRuntime(this.state);
-      this._cancelDrillApproach(reason);
-      this._resetAcquisitionRuntime(this.state);
-      this._endTwinBridleForBoundary(this.state, reason);
-      this._releaseSnagLatch(this.state, this._snag, 'ended');
-      this._snag = null;
-      this._deferredLineEcho = null;
-    };
+    this._resetRuntime('init');
     this._insideTetherUpdate = false;
     const onAuthorityBroken = (payload) => {
       // Cuts that happen inside update() already own their emit protocol. Authority breaks that
@@ -401,14 +306,14 @@ export const tetherGameplay = {
     };
     this._acquisitionUnsubs = typeof this.bus?.on === 'function'
       ? [
-          this.bus.on('save:loaded', resetAfterLoad),
-          this.bus.on('game:new', resetForNewGame),
-          this.bus.on('game:started', resetForNewGame),
+          this.bus.on('save:loaded', () => this._resetRuntime('load', 'save_loaded')),
+          this.bus.on('game:new', () => this._resetRuntime('newGame', 'new_game')),
+          this.bus.on('game:started', () => this._resetRuntime('newGame', 'new_game')),
           this.bus.on('player:death', () => this._retirePlayerLines(this.state, 'endpoint_lost')),
           this.bus.on('player:respawn', () => this._retirePlayerLines(this.state, 'endpoint_lost')),
           this.bus.on('ship:controlChanging', () => this._retirePlayerLines(this.state, 'helm_transfer')),
-          this.bus.on('sector:exit', () => endForSectorBoundary('sector_exit')),
-          this.bus.on('sector:enter', () => endForSectorBoundary('sector_enter')),
+          this.bus.on('sector:exit', () => this._resetRuntime('sector', 'sector_exit')),
+          this.bus.on('sector:enter', () => this._resetRuntime('sector', 'sector_enter')),
           this.bus.on('tether:broken', onAuthorityBroken),
           this.bus.on('tether:latched', (payload) => {
             try {
@@ -459,7 +364,6 @@ export const tetherGameplay = {
         ]
       : [];
     this._resetPhaseMirror();
-    if (this.state) this._publishTetherCount(this.state);
   },
 
   update(dt, state) {
@@ -481,31 +385,6 @@ export const tetherGameplay = {
     finally { this._insideTetherUpdate = false; }
     // The line's own phase was just mirrored. Hull climbs only while that line is taut.
     if (state && state.mode === 'flight') stepLatchRepair(state, dt, this.bus);
-    this._publishTetherCount(state);
-  },
-
-  _publishTetherCount(state) {
-    if (!state) return;
-    let count = 0;
-    const byId = state.combat?.attachments?.byId;
-    if (byId && typeof byId === 'object') {
-      for (const id in byId) {
-        if (Object.prototype.hasOwnProperty.call(byId, id) && byId[id]?.state === 'active') {
-          count++;
-        }
-      }
-    } else if (this._active) {
-      count = 1 + (this._bridleActive ? 1 : 0);
-    } else if (state.player?.tether?.active) {
-      count = 1;
-    }
-    const t = state.tether || (state.tether = {});
-    t.count = count;
-    t.activeCount = count;
-    if (state.player) {
-      state.player.tetherCount = count;
-      if (state.player.tether) state.player.tether.count = count;
-    }
   },
 
   _updateTetherGameplay(dt, state) {
@@ -513,7 +392,7 @@ export const tetherGameplay = {
     if (state.mode !== 'flight') {
       this._cancelDrillApproach('flight_exit');
       this._endTwinBridleForBoundary(state, 'flight_exit');
-      this._resetGestureState();
+      this._resetRuntime('gesture');
       this._resetPhaseMirror();
       this._mirror(state, null, 0);
       this._clearAcquisitionPreview(state);
@@ -523,7 +402,7 @@ export const tetherGameplay = {
     if (!player || !player.alive || (player.flags && player.flags.docked)) {
       this._cancelDrillApproach('controller_unavailable');
       this._endTwinBridleForBoundary(state, 'controller_unavailable');
-      this._resetGestureState();
+      this._resetRuntime('gesture');
       this._resetPhaseMirror();
       this._mirror(state, null, 0);
       this._clearAcquisitionPreview(state);
@@ -578,43 +457,13 @@ export const tetherGameplay = {
     }
 
     // The normalized input grammar has already resolved tap vs hold. Execute its cut in this same
-    // tether tick; the legacy pending-cut path below remains for old tapes/direct harnesses.
+    // tether tick.
     if (!this._active) this._roundBoundaryCut = false;
     if (this._active && !this._drillApproach && ((masslineCommand && masslineCommand.cut) || this._roundBoundaryCut)) {
       this._roundBoundaryCut = false;
       const lineActionFields = masslineCommand?.cut ? this._lineActionFields(state, 'cut') : null;
       this._cutActive(attachments, state, player, now, lineActionFields);
       return;
-    }
-
-    // After latch, ignore tap-to-cut until the player has held to reel or a short grace expires —
-    // otherwise latch → release → press-again to winch reads as a cut on release.
-    if (this._ignoreReleaseCutUntilReelIdle) {
-      if (reelHeld) this._ignoreReleaseCutUntilReelIdle = false;
-      else if (this._latchGraceUntil > 0 && now >= this._latchGraceUntil) this._ignoreReleaseCutUntilReelIdle = false;
-    }
-
-    if (this._active && !this._drillApproach && !this._pendingCut && !this._ignoreReleaseCutUntilReelIdle && actions?.tetherCut) {
-      this._pendingCut = {
-        attachmentId: this._active.attachmentId,
-        targetId: this._active.targetId,
-        requestedAt: now,
-        firstTick: state.tick,
-      };
-    }
-
-    if (this._active && this._pendingCut) {
-      const releasedAfterPress = !reelHeld && state.tick !== this._pendingCut.firstTick;
-      const heldLongEnough = now - this._pendingCut.requestedAt >= TAP_CUT_DELAY_S;
-      if (releasedAfterPress) {
-        this._cutActive(attachments, state, player, now);
-        return;
-      }
-      // Legacy held-action reel intent cancels pending cut once the tap window expires so release
-      // does not cut. Reeling itself is never blocked by pendingCut (see _reelActive below).
-      if (reelHeld && heldLongEnough) {
-        this._pendingCut = null;
-      }
     }
 
     if (this._active) {
@@ -651,8 +500,6 @@ export const tetherGameplay = {
         this.bus.emit('tether:releaseRated', rateRelease(state, this._active.targetId,
           { targetGeneration: boundAttachment?.targetGeneration ?? null }));
         this._active = null;
-        this._pendingCut = null;
-        this._ignoreReleaseCutUntilReelIdle = false;
         this._noRelatchUntil = now + RELATCH_COOLDOWN_S;
         this._noRelatchTargetId = null;
         this._resetPhaseMirror();
@@ -879,8 +726,6 @@ export const tetherGameplay = {
     };
     this._resetPhaseMirror();
     this._lastStrainT = -Infinity;
-    this._ignoreReleaseCutUntilReelIdle = true;
-    this._latchGraceUntil = now + 0.55;
     if (drillIntent) {
       // The promoted rock may carry a new id; the approach names the body the line is really on.
       this._pendingDrillApproach = { asteroidId: target.id, attachmentId: result.attachment.id };
@@ -1614,7 +1459,6 @@ export const tetherGameplay = {
       deliberate: reason === 'tether_cut' };
     this._cancelDrillApproach(reason || 'attachment_missing');
     this._active = null;
-    this._pendingCut = null;
     const now = Number.isFinite(state.simTime) ? state.simTime : state.tick / 60;
     this._noRelatchUntil = now + RELATCH_COOLDOWN_S;
     this._noRelatchTargetId = reason === 'tether_cut' ? targetId : null;
@@ -1760,8 +1604,6 @@ export const tetherGameplay = {
     }
     const now = Number.isFinite(state.simTime) ? state.simTime : finite(state.tick) / 60;
     this._pendingDrillApproach = null;
-    this._pendingCut = null;
-    this._ignoreReleaseCutUntilReelIdle = true;
     this._drillApproach = {
       asteroidId: asteroid.id,
       attachmentId: attachment.id,
@@ -1880,7 +1722,6 @@ export const tetherGameplay = {
     if (!approach) return false;
     this._drillApproach = null;
     this._pendingDrillApproach = null;
-    this._ignoreReleaseCutUntilReelIdle = false;
     this.bus.emit('drill:approachCompleted', {
       asteroidId: approach.asteroidId,
       attachmentId: approach.attachmentId,
@@ -1894,7 +1735,6 @@ export const tetherGameplay = {
     const approach = this._drillApproach || this._pendingDrillApproach;
     this._drillApproach = null;
     this._pendingDrillApproach = null;
-    this._ignoreReleaseCutUntilReelIdle = false;
     if (!approach || !this.bus || typeof this.bus.emit !== 'function') return false;
     this.bus.emit('drill:approachCancelled', {
       asteroidId: approach.asteroidId,
@@ -2113,38 +1953,114 @@ export const tetherGameplay = {
     this._phaseMirror = createPhaseMirror();
   },
 
-  _resetGestureState() {
-    this._pendingCut = null;
-    this._ignoreReleaseCutUntilReelIdle = false;
-    this._latchGraceUntil = 0;
-    this._lastLineControlDenial = null;
-    this._lastCutDenial = null;
+  // The ONE reset of this system's private runtime. Every caller names its scope:
+  //   init    - first build: every field exists, collections are fresh.
+  //   load    - a save was restored: drop the run's private memory, re-adopt the canonical line.
+  //   newGame - a new run: same, but a live line stays for the attachment authority to settle.
+  //   sector  - a sector boundary: the gesture, drill, acquisition, bridle and snag state end; the
+  //             line and its tension smoother ride across.
+  //   gesture - flight left (docked, dead, not in flight): only the denial echoes clear.
+  _resetRuntime(scope, reason) {
+    const state = this.state;
+    const initial = scope === 'init';
+    const wholeRun = initial || scope === 'load' || scope === 'newGame';
+    if (initial) {
+      this._reelStrength = 0;
+      this._lastLatchDenial = null;
+      this._bridleSetup = null;
+      this._bridleActive = null;
+      this._bridleShareKey = null;
+      this._npcBridleCutTicks = new Map();
+      this._monofilamentCutIds = new Set();
+      this._monofilamentKickIds = new Set();
+      this._monofilamentVictimScratch = [];
+      this._monofilamentQueryCenter = { x: 0, z: 0 };
+      this._monofilamentMass = null;
+      this._hostileSweepCutIds = new Set();
+      this._sweepCommitScratch = null;
+      this._snagMirror = null;
+      this._lineHold = null;
+      this._snagScratch = [];
+      this._snagQueryCenter = { x: 0, z: 0 };
+      this._bridleAdoptionPending = true;
+      this._pendingDrillApproach = null;
+      this._drillApproach = null;
+    }
+    if (initial || scope === 'gesture') {
+      this._lastLineControlDenial = null;
+      this._lastCutDenial = null;
+    }
+    if (scope === 'gesture') return;
+    if (wholeRun) {
+      this._noRelatchUntil = -Infinity;
+      this._noRelatchTargetId = null;
+      // SFQ-B026: the display smoother is per-run state, never persisted. A re-adopted live line
+      // must warm-start its estimate from 0 exactly like a cold-restarted load, or the uninterrupted
+      // run and the reload disagree on tether.tensionEstimate for ~1 s (the release tau).
+      this._tensionEstimate = 0;
+    }
+    if (initial || scope === 'load') {
+      // Combat persistence restores attachment ids but remaps their live endpoints. Drop the
+      // outgoing run's private endpoint cache so _adoptExisting reads the canonical restored line;
+      // otherwise an id-stable attachment can keep steering/mirroring the stale target id.
+      this._active = null;
+      this._lastStrainT = -Infinity;
+    }
+    // A held break receipt belongs to the pre-reset run; the restored line speaks for itself.
+    this._deferredLineEcho = null;
+    this._pendingLatchThrow = false;
+    this._resetCadenceRuntime(state);
+    if (!initial) this._cancelDrillApproach(reason);
+    if (!initial && scope !== 'sector') {
+      this._npcBridleCutTicks.clear();
+      this._monofilamentCutIds.clear();
+      this._monofilamentKickIds.clear();
+      this._hostileSweepCutIds.clear();
+      this._monofilamentLatchId = null;
+    }
+    if (initial) this._monofilamentLatchId = null;
+    this._resetAcquisitionRuntime(state);
+    if (scope === 'sector') this._endTwinBridleForBoundary(state, reason);
+    else this._resetTwinBridleRuntime(state, initial ? null : reason, scope !== 'newGame');
+    if (!initial) this._releaseSnagLatch(state, this._snag, 'ended');
+    this._snag = null;
+  },
+
+  // The shared opening of both Monofilament passes: the player's own Line is the monofilament
+  // blade, and it is taut. Returns the blade attachment (its anchor body is left in
+  // this._monofilamentMass for the caller) and re-arms the per-latch cut and kick sets on a new line.
+  _tautMonofilamentBlade(attachments, state, player) {
+    this._monofilamentMass = null;
+    if (!this._active || !player || !player.pos || !attachments) return null;
+    if (!massline2Flag('masslineHeadMonofilamentSweep', state.runtime && state.runtime.features)) return null;
+    const blade = attachments.get(this._active.attachmentId);
+    if (!blade || blade.state !== 'active') return null;
+    const headId = blade.tetherPolicy && blade.tetherPolicy.headId
+      || player.data && player.data.derived && player.data.derived.masslineHeadId;
+    if (headId !== MONOFILAMENT_HEAD_ID) return null;
+    const mass = state.entities && state.entities.get && state.entities.get(blade.targetId);
+    if (!mass || !mass.pos) return null;
+    const span = Math.hypot(mass.pos.x - player.pos.x, mass.pos.z - player.pos.z);
+    const rest = Number.isFinite(blade.restLength) && blade.restLength > 0 ? blade.restLength : span;
+    const phase = state.player && state.player.tether && state.player.tether.phase;
+    const taut = phase === 'loaded' || phase === 'overload' || span >= rest * NPC_LINE_CUT_TAUT_RATIO;
+    if (!taut) return null;
+    if (this._monofilamentLatchId !== blade.id) {
+      this._monofilamentLatchId = blade.id;
+      this._monofilamentCutIds.clear();
+      this._monofilamentKickIds.clear();
+    }
+    this._monofilamentMass = mass;
+    return blade;
   },
 
   // PQ-030.00 — a taut Monofilament line is a blade. Crossing an NPC tether severs that line in
   // one pass and dumps the blade's transverse momentum into both freed bodies. They keep whatever
   // velocity they already had; this owner never writes position or clamps given momentum.
   _cutNpcLinesWithMonofilament(attachments, state, player, dt) {
-    if (!this._active || !player || !player.pos || !attachments) return;
-    if (!massline2Flag('masslineHeadMonofilamentSweep', state.runtime && state.runtime.features)) return;
-    const blade = attachments.get(this._active.attachmentId);
-    if (!blade || blade.state !== 'active') return;
-    const headId = blade.tetherPolicy && blade.tetherPolicy.headId
-      || player.data && player.data.derived && player.data.derived.masslineHeadId;
-    if (headId !== MONOFILAMENT_HEAD_ID) return;
-    const mass = state.entities && state.entities.get && state.entities.get(blade.targetId);
-    if (!mass || !mass.pos) return;
-    const span = Math.hypot(mass.pos.x - player.pos.x, mass.pos.z - player.pos.z);
-    const rest = Number.isFinite(blade.restLength) && blade.restLength > 0 ? blade.restLength : span;
-    const phase = state.player && state.player.tether && state.player.tether.phase;
-    const taut = phase === 'loaded' || phase === 'overload' || span >= rest * NPC_LINE_CUT_TAUT_RATIO;
-    if (!taut) return;
-
-    if (this._monofilamentLatchId !== blade.id) {
-      this._monofilamentLatchId = blade.id;
-      this._monofilamentCutIds.clear();
-      this._monofilamentKickIds.clear();
-    }
+    const blade = this._tautMonofilamentBlade(attachments, state, player);
+    if (!blade) return;
+    const mass = this._monofilamentMass;
 
     const byId = state.combat && state.combat.attachments && state.combat.attachments.byId;
     if (!byId || typeof byId !== 'object') return;
@@ -2188,26 +2104,10 @@ export const tetherGameplay = {
   // Lights the filament itself clips keep travelling: additive kick along the blade, then B11
   // decides helm-loss. Hit points are not a lever.
   _staggerLightsWithMonofilament(attachments, state, player, dt) {
-    if (!this._active || !player || !player.pos || !player.vel || !attachments) return;
-    if (!massline2Flag('masslineHeadMonofilamentSweep', state.runtime && state.runtime.features)) return;
-    const blade = attachments.get(this._active.attachmentId);
-    if (!blade || blade.state !== 'active') return;
-    const headId = blade.tetherPolicy && blade.tetherPolicy.headId
-      || player.data && player.data.derived && player.data.derived.masslineHeadId;
-    if (headId !== MONOFILAMENT_HEAD_ID) return;
-    const mass = state.entities && state.entities.get && state.entities.get(blade.targetId);
-    if (!mass || !mass.pos) return;
-    const span = Math.hypot(mass.pos.x - player.pos.x, mass.pos.z - player.pos.z);
-    const rest = Number.isFinite(blade.restLength) && blade.restLength > 0 ? blade.restLength : span;
-    const phase = state.player && state.player.tether && state.player.tether.phase;
-    const taut = phase === 'loaded' || phase === 'overload' || span >= rest * NPC_LINE_CUT_TAUT_RATIO;
-    if (!taut) return;
-
-    if (this._monofilamentLatchId !== blade.id) {
-      this._monofilamentLatchId = blade.id;
-      this._monofilamentCutIds.clear();
-      this._monofilamentKickIds.clear();
-    }
+    if (!player || !player.vel) return;
+    const blade = this._tautMonofilamentBlade(attachments, state, player);
+    if (!blade) return;
+    const mass = this._monofilamentMass;
 
     const dx = finite(mass.pos.x) - finite(player.pos.x);
     const dz = finite(mass.pos.z) - finite(player.pos.z);
@@ -2342,7 +2242,6 @@ export const tetherGameplay = {
       targetGeneration: attachments.get?.(this._active.attachmentId)?.targetGeneration ?? null });
     const result = attachments.cut(this._active.attachmentId, player.id, 'tether_cut');
     if (!result || !result.ok) {
-      this._pendingCut = null;
       const reason = result && result.reason || 'cut_rejected';
       this.bus.emit('tether:cutDenied', { targetId, attachmentId: this._active.attachmentId,
         reason, ...lineActionFields });
@@ -2365,7 +2264,6 @@ export const tetherGameplay = {
       this.bus.emit('tether:releaseRated', releaseRating);
     }
     this._active = null;
-    this._pendingCut = null;
     this._cancelDrillApproach('tether_cut');
     this._lastLineControlDenial = null;
     this._lastCutDenial = null;
@@ -2573,7 +2471,6 @@ export const tetherGameplay = {
   _retirePlayerLines(state, reason) {
     if (!state) return 0;
     this._active = null;
-    this._pendingCut = null;
     this._deferredLineEcho = null;
     this._cancelDrillApproach(reason || 'endpoint_lost');
     const playerId = state.playerId;
@@ -2624,8 +2521,6 @@ export const tetherGameplay = {
     // Drop the gameplay latch before the authority cut. The cut notifies tether:broken, and
     // reconcile would otherwise announce a second, reasonless break for the same load.
     this._active = null;
-    this._pendingCut = null;
-    this._ignoreReleaseCutUntilReelIdle = false;
     this._heldLoadId = null;
     if (attachments && player && typeof attachments.cut === 'function') {
       attachments.cut(attachmentId, player.id, 'accepted');
@@ -4058,9 +3953,9 @@ export function constraintLoadRatio(attachment, policy, def) {
 // The gate is deliberately strict — a clean-class release AND current omega still within reach of
 // the best the swing ever produced, on a swing that was real to begin with. A break, a target
 // loss, or a casual release never qualifies: emitters mark deliberate releases only.
-export const APEX_RELEASE_MIN_SCORE = 0.65;        // 'clean' or better technique
-export const APEX_RELEASE_MIN_OMEGA = 0.45;        // rad/s — the swing itself has to be a swing
-export const APEX_RELEASE_OMEGA_RATIO = 0.88;      // release inside 12% of the observed crest
+const APEX_RELEASE_MIN_SCORE = 0.65;        // 'clean' or better technique
+const APEX_RELEASE_MIN_OMEGA = 0.45;        // rad/s — the swing itself has to be a swing
+const APEX_RELEASE_OMEGA_RATIO = 0.88;      // release inside 12% of the observed crest
 
 export function rateRelease(state, targetId, opts) {
   const telemetry = state && state.player && state.player.masslineTelemetry;
