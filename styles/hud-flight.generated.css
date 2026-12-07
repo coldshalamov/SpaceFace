@@ -1378,7 +1378,7 @@
      HUD's own translucent plate, same as the law card above it. */
   .sf-overview {
     width:100%; gap:0; padding:3px 0;
-    border:1px solid var(--hud-line);
+    border:1px solid var(--hud-line); background-color:rgb(9 13 18 / .82);
     font-family:var(--hud-data); font-size:var(--dp-fs-data); overflow:hidden;
   }
   /* Roster identity is the rows / collapsed count, not a leftover instrument title. */
