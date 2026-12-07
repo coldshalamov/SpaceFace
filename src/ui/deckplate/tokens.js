@@ -161,20 +161,63 @@ export const DECKPLATE_TOKENS_CSS = `
 
   /* The scale, px at 1920. The 12 px floor is an accessibility floor (check-type-floor), not a
      style choice, so every step below body clamps to it. */
-  --dp-fs-etch:max(12px, calc(12px * var(--dp-s)));   /* etched legend */
-  --dp-fs-data:max(12px, calc(14px * var(--dp-s)));   /* dense readings */
-  --dp-fs-body:max(12px, calc(16px * var(--dp-s)));   /* running copy */
-  --dp-fs-read:calc(20px * var(--dp-s));              /* an emphasised reading */
-  --dp-fs-num:calc(28px * var(--dp-s));               /* an instrument's number */
-  --dp-fs-menu:calc(40px * var(--dp-s));              /* a menu item — a target, not a label */
-  --dp-fs-hero:calc(56px * var(--dp-s));              /* the one hero number on a screen */
-  --dp-fs-title:calc(80px * var(--dp-s));             /* the one screen title */
-  --dp-fs-name:calc(132px * var(--dp-s));             /* the game's name, title screen only */
+  --dp-fs-etch:max(12px, calc(12px * var(--dp-s) * var(--sf-text-scale, 1)));   /* etched legend */
+  --dp-fs-data:max(12px, calc(14px * var(--dp-s) * var(--sf-text-scale, 1)));   /* dense readings */
+  --dp-fs-body:max(12px, calc(16px * var(--dp-s) * var(--sf-text-scale, 1)));   /* running copy */
+  --dp-fs-read:max(12px, calc(20px * var(--dp-s) * var(--sf-text-scale, 1)));   /* an emphasised reading */
+  --dp-fs-num:max(12px, calc(28px * var(--dp-s) * var(--sf-text-scale, 1)));   /* an instrument's number */
+  --dp-fs-menu:max(12px, calc(40px * var(--dp-s) * var(--sf-text-scale, 1)));   /* a menu item — a target, not a label */
+  --dp-fs-hero:max(12px, calc(56px * var(--dp-s) * var(--sf-text-scale, 1)));   /* the one hero number on a screen */
+  --dp-fs-title:max(12px, calc(80px * var(--dp-s) * var(--sf-text-scale, 1)));   /* the one screen title */
+  --dp-fs-name:max(12px, calc(132px * var(--dp-s) * var(--sf-text-scale, 1)));   /* the game's name, title screen only */
 
   /* ── Spacing: one unit, machined fits. ── */
   --dp-u:calc(4px * var(--dp-s));
   --dp-pad:calc(12px * var(--dp-s));
   --dp-gap:calc(8px * var(--dp-s));
+
+  /* ── THE SPACING SCALE (lead, 2026-12-06). Padding, gap and margin come from these seven steps and
+        from nothing else: 4, 8, 12, 16, 24, 32, 48 px at a 1920 frame, scaled by the viewport like
+        the type. A card pads --dp-pad-card (16) or --dp-pad-card-compact (12) on every side, so text
+        never touches a card edge; groups of cards stand 24 px or more apart. scripts/check-style-lint.mjs
+        fails a moved file that pads off this scale. ── */
+  --dp-sp-1:calc(4px * var(--dp-s));
+  --dp-sp-2:calc(8px * var(--dp-s));
+  --dp-sp-3:calc(12px * var(--dp-s));
+  --dp-sp-4:calc(16px * var(--dp-s));
+  --dp-sp-5:calc(24px * var(--dp-s));
+  --dp-sp-6:calc(32px * var(--dp-s));
+  --dp-sp-7:calc(48px * var(--dp-s));
+  --dp-pad-card:var(--dp-sp-4);
+  --dp-pad-card-compact:var(--dp-sp-3);
+
+  /* ── THE THREE TEXT TONES. Every line of screen text is one of these and nothing else. Each reads
+        4.5:1 or better on every card fill and on the selected-card tint (test/style-tokens.test.mjs
+        holds the table). primary: the thing being read; secondary: its label or detail; quiet: the
+        legend, the unit, the hint. Hierarchy is weight, size and these tones, never a colour of its own. ── */
+  --dp-text-1:var(--dp-ink);
+  --dp-text-2:var(--dp-ink-dim);
+  --dp-text-3:#96948e;
+
+  /* ── LAMP ROLES. Amber is the screens' accent and it is spent on three jobs only:
+        --dp-lamp-text   the number that is money or the one live value on a screen, never body copy
+        --dp-lamp-edge   the edge of the selected card
+        --dp-lamp-tint   the fill of the selected card: 8 percent lamp over the card, text colours unchanged
+        Lamp text on a lamp-tinted fill is the clash the lint reports. Teal phosphor stays the flight
+        HUD's read-only data colour. ── */
+  --dp-lamp-text:var(--dp-lamp);
+  --dp-lamp-edge:var(--dp-lamp);
+  --dp-lamp-tint:color-mix(in srgb, var(--dp-lamp) 8%, transparent);
+
+  /* ── The stacking ladder, from the values the stylesheets actually use (most used first: 1, 2, -1,
+        0, 3, 4, 6). New layers pick a rung; they do not invent a number. ── */
+  --dp-z-under:-1;
+  --dp-z-base:0;
+  --dp-z-raised:1;
+  --dp-z-lifted:2;
+  --dp-z-float:3;
+  --dp-z-overlay:4;
+  --dp-z-modal:6;
 
   /* ── The frame. Every screen hangs off the same margin and the same column, or the game reads
         as a pile of unrelated windows — which is exactly how it reads today. ── */
@@ -264,12 +307,17 @@ export const DECKPLATE_TOKENS_CSS = `
 html.sf-high-contrast {
   --dp-metal-0:#000; --dp-metal-1:#000; --dp-metal-2:#0a0a0a; --dp-metal-3:#111;
   --dp-metal-4:#1a1a1a; --dp-metal-hi:#8a8a8a;
-  --dp-ink:#fff; --dp-ink-dim:#e8e8e8; --dp-ink-mute:#c9c9c9;
+  --dp-ink:#fff; --dp-ink-dim:#e8e8e8; --dp-ink-mute:#c9c9c9; --dp-text-3:#c9c9c9;
   --dp-lamp-dim:#c9a86a; --dp-lamp:#ffd98c; --dp-lamp-hot:#fff;
   --dp-danger:#ff6a54; --dp-danger-hot:#ffb0a0;
   --dp-rule:rgb(255 255 255 / .45); --dp-rule-hi:rgb(255 255 255 / .75);
   --dp-field:#000; --dp-field-ink:rgb(255 255 255 / .12); --dp-sheet:#000;
 }
+/* THE LAYER ORDER, declared once at the top of styles/ui.css and nowhere else:
+     reset, tokens, base, components, screens, sf-finish, overrides
+   sf-finish holds the gold-key finish (src/ui/orrery/tokens.js); overrides is for the forced-priority
+   rules each screen job burns down. No other stylesheet is moved into a layer yet: moving unlayered
+   rules into a layer flips normal-declaration precedence. */
 `;
 
 // The token layer is a stylesheet fragment, injected once by deckplate/index.js. No code here
