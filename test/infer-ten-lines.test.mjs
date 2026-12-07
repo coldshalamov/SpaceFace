@@ -32,7 +32,7 @@ import {
   CameraDirectorMode,
   createCameraDirector,
 } from '../src/render/cameraDirector.js';
-import { localMapPauseCopy, pauseMapAction } from '../src/ui/screens/pause.js';
+import { localMapPauseCopy, pauseMapAction } from '../src/ui/kit/objectiveLines.js';
 import { BINDINGS } from '../src/ui/bindings.js';
 import {
   settingsInUseLabel,

@@ -41,7 +41,7 @@ import {
   buildGalaxyModel,
 } from '../src/ui/galaxyMap.js';
 import { missionMapAction } from '../src/ui/screens/missionLog.js';
-import { pauseMapAction } from '../src/ui/screens/pause.js';
+import { pauseMapAction } from '../src/ui/kit/objectiveLines.js';
 import { save } from '../src/save/saveSystem.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));

@@ -1,10 +1,9 @@
 // The journal strip: one line of what you are doing now and the next step, in the same words on the
 // concourse, Pause and the chart, so nobody has to remember. Recognition over recall.
 //
-// The words come from one function (pauseStatusLines, the Pause brief's reader of the mission record);
-// the screens only place the strip. When the MissionView read model lands it replaces that one call
+// The words come from one function (objectiveLines, beside this file); the screens only place the strip. When the MissionView read model lands it replaces that one call
 // and all three screens move together.
-import { pauseStatusLines } from '../screens/pause.js';
+import { objectiveLines } from './objectiveLines.js';
 
 const STYLE_ID = 'sf-journal-strip-style';
 const CSS = `
@@ -43,7 +42,7 @@ function sentenceKind(objective) {
 /** The strip's two phrases for a game state: { now, next } (plain strings, either may be empty). */
 export function journalStripLines(state, known = null) {
   let lines = known;
-  if (!lines) { try { lines = pauseStatusLines(state); } catch (_) { lines = null; } }
+  if (!lines) { try { lines = objectiveLines(state); } catch (_) { lines = null; } }
   if (!lines) return { now: '', next: '' };
   return {
     now: sentenceKind(lines.objective),

@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BINDINGS } from '../src/ui/bindings.js';
 import { MAP_FOCUS, MAP_SCREEN_ID } from '../src/ui/mapAuthority.js';
-import { pauseExitConfirmBody, pauseExitConfirmNote, pauseMapAction, pauseStatusLines } from '../src/ui/screens/pause.js';
+import { pauseExitConfirmBody, pauseExitConfirmNote, pauseStatusLines } from '../src/ui/screens/pause.js';
+import { pauseMapAction } from '../src/ui/kit/objectiveLines.js';
 
 const pauseSrc = readFileSync(new URL('../src/ui/screens/pause.js', import.meta.url), 'utf8');
+const objectiveSrc = readFileSync(new URL('../src/ui/kit/objectiveLines.js', import.meta.url), 'utf8');
 const menuFramesSrc = readFileSync(new URL('../src/ui/views/menuFrames.js', import.meta.url), 'utf8');
 const uiInputSrc = readFileSync(new URL('../src/ui/input.js', import.meta.url), 'utf8');
 const localizedCoreCopySrc = readFileSync(new URL('../src/ui/localizedCoreCopy.js', import.meta.url), 'utf8');
@@ -20,10 +22,10 @@ assert.match(menuFramesSrc, /'sf-pause-brief[\s'][\s\S]{0,200}setAttribute\('ari
 assert.match(pauseSrc, /coreText\('missionLog', \{ key: BINDINGS\.missionLog\.label \}\)/,
   'pause menu should label the Mission Log action with the live binding through the core copy');
 assert.match(pauseSrc, /export function pauseStatusLines/, 'pause brief policy should stay directly testable');
-assert.match(pauseSrc, /export function pauseMapAction/, 'pause map action policy should stay directly testable');
-assert.match(pauseSrc, /INTER-SYSTEM ROUTE/,
+assert.match(objectiveSrc, /export function pauseMapAction/, 'pause map action policy should stay directly testable');
+assert.match(objectiveSrc, /INTER-SYSTEM ROUTE/,
   'pause brief should name inter-system route commitment before the player resumes');
-assert.match(pauseSrc, /no jump route is required/,
+assert.match(objectiveSrc, /no jump route is required/,
   'pause brief should explicitly separate local routes from jump-route commitments');
 // ORRERY pause: the action wears the live map binding label and routes through openPauseMapReview.
 assert.match(pauseSrc, /if \(mapAction && !inRun\) mk\(mapAction\.label, \(\) => openPauseMapReview\(ctx, mapAction\)/,

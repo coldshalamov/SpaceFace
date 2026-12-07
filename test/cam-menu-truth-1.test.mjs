@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { CREDITS } from '../src/data/credits.js';
 import { creditsPlayerLine } from '../src/ui/screens/credits.js';
-import { pauseMapAction } from '../src/ui/screens/pause.js';
+import { pauseMapAction } from '../src/ui/kit/objectiveLines.js';
 import { recordsMilestoneRows } from '../src/ui/screens/statistics.js';
 
 const pauseSrc = readFileSync(new URL('../src/ui/screens/pause.js', import.meta.url), 'utf8');
