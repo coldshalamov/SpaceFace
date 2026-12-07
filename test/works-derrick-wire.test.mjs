@@ -223,8 +223,9 @@ test('Derrick selected LOD1 restores grounded headframe roles without changing f
   assert.equal(selected.materials.length, authoring.materials.length,
     'site readability cannot add material slots');
   assert.equal(lod1Material.emissiveTexture, undefined, 'static headframe material cannot become emissive');
-  assert.equal(lod0Material.pbrMetallicRoughness.baseColorTexture.index, 1,
-    'selected LOD0 keeps the reviewed original atlas binding');
+  // The graphics review (d3da4017e93) renumbered the texture table; pin the image LOD0 binds, not its slot.
+  assert.equal(selected.images[selected.textures[lod0Material.pbrMetallicRoughness.baseColorTexture.index].source].name,
+    'derrick_atlas_lod0_basecolor', 'selected LOD0 keeps the reviewed original atlas binding');
   assert.ok(structure[2] > structure[1] + 4 && structure[1] > structure[0] + 4,
     'A-frame/collar structure becomes a cool readable mass');
   assert.ok(winch[0] > winch[1] * 1.25 && winch[1] > winch[2] * 1.25,
@@ -378,7 +379,8 @@ test('Derrick late arrival releases without mounting and authored-only permanent
   const loader = readFileSync(pathOf('src/ui/asteroid/worksPartLoader.js'), 'utf8');
   const preview = readFileSync(pathOf('src/render/asteroidInteriorPreview.js'), 'utf8');
   const bindStart = renderer.indexOf('export function bindAuthoredDerrick');
-  const bindEnd = renderer.indexOf('/**', bindStart + 1);
+  // The function ends at its closing brace at column 0 (the next export is no longer introduced by a /** block).
+  const bindEnd = bindStart + renderer.slice(bindStart).search(/^\}\r?$/mu);
   const bind = renderer.slice(bindStart, bindEnd);
   assert.match(renderer, /loadWorksPart\('place_works_derrick'\)/u);
   assert.match(renderer, /clearAuthoredDerrick\(\);[\s\S]*const loader = worksLoader/u,
