@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createTimeEffects } from '../src/core/timeEffects.js';
+import { getLoadSession } from '../src/render/loadSession.js';
 import { holdOpeningPresentationUntilPaint } from '../src/render/pipelineReadiness.js';
 
 // Exercise the actual readiness helper without launching its top-level browser runner.

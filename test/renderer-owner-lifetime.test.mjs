@@ -1210,8 +1210,9 @@ test('a restored context can arm a first playable paint without waiting on the o
     state, _contextRecovery: recovery,
     renderer: { getContext: () => ({ isContextLost: () => false }) },
     _rendererLifecycle: { setTimeout(callback) { queue.push(callback); } },
-    _deferNoncriticalMeshStreaming: true,
   });
+  // The mesh-streaming hold lives on the LoadSession's holds group.
+  getLoadSession(owner).holds.deferMeshStreaming = true;
   assert.equal(scheduleFirstPlayablePaintRelease(owner), true);
   const oldPaint = queue.shift();
   assert.equal(scheduleFirstPlayablePaintRelease(owner), false, 'the original task is still within its grace');
@@ -1222,7 +1223,7 @@ test('a restored context can arm a first playable paint without waiting on the o
   assert.equal(scheduleFirstPlayablePaintRelease(owner), true, 'the replacement may arm on its first submitted frame');
   const restoredPaint = queue.shift();
   oldPaint();
-  assert.equal(state.render.firstPlayableFrameAt, undefined, 'the old context cannot prove a restored paint');
+  assert.ok(!Number.isFinite(state.render.firstPlayableFrameAt), 'the old context cannot prove a restored paint (paint.firstPlayableFrameAt stays unset)');
   assert.equal(scheduleFirstPlayablePaintRelease(owner), false, 'the successor task still owns the arm');
   restoredPaint();
   const firstPlayable = state.render.firstPlayableFrameAt;

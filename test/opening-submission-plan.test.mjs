@@ -826,20 +826,21 @@ test('production startup no longer invokes a hidden opening discovery render or 
   assert.match(prepare, /openingSubmissionPlan/);
   assert.match(readiness, /captureOpeningSubmissionPlan/);
   assert.match(renderer, /opening-submission-plan-owns-first-picture/);
-  assert.match(renderer, /firstPlayableContentHashes = producerCensus\.requiredContentHashes/);
-  assert.match(renderer, /firstPlayableResourceIdentitySets = producerCensus\.resourceIdentitySets/);
+  assert.match(renderer, /picture\.hashes = producerCensus\.requiredContentHashes/);
+  assert.match(renderer, /picture\.resourceIdentitySets = producerCensus\.resourceIdentitySets/);
   assert.doesNotMatch(renderer, /stampOpeningSubmissionPackage/);
   assert.match(partsLibrary, /stampOpeningSubmissionPackage\(root/);
   assert.match(spaceBackground, /_publishOpeningSubmissionPackage/);
   assert.match(parallaxLayers, /_publishOpeningSubmissionPackages/);
   assert.match(vfx, /_publishOpeningVfxPackage/);
   const drawStart = renderer.indexOf('drawPreparedFrame()');
-  const gate = renderer.indexOf('openingSubmissionPreSubmitValidation', drawStart);
+  const gate = renderer.indexOf('picture.preSubmitValidation', drawStart);
   const submit = renderer.indexOf('this._renderPostRoute(', gate);
   assert.ok(drawStart >= 0 && gate > drawStart && submit > gate);
   assert.match(renderer, /missing-opening-submission-receipt/);
   const firstDrawGuard = renderer.slice(drawStart, submit);
-  assert.match(firstDrawGuard, /this\.state\.render\.openingSubmissionReceipt/);
+  assert.match(firstDrawGuard, /getLoadSession\(this\.state\)\.picture\.receipt/,
+    'the first-draw guard reads the receipt from the LoadSession picture group of its own instance state');
   assert.doesNotMatch(firstDrawGuard, /(?<!\.)\bstate\.render\.openingSubmission/,
     'drawPreparedFrame must use its renderer instance state after Continue');
 });
