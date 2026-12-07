@@ -571,6 +571,7 @@ function flushLeanDurable() {
     queue.shift();
     lean.durablePosts++;
   }
+  if (!queue.length) localRefreshDurablePressure();
   return true;
 }
 
@@ -616,6 +617,7 @@ function publishLeanTurn(reply, detail) {
   if (spill) message.spill = spill;
   lean.durableQueue.push(message);
   flushLeanDurable();
+  localRefreshDurablePressure();
 }
 
 function durableLifecycle(reply) {
@@ -1741,16 +1743,14 @@ function localSetBackpressure(value) {
 }
 
 function localRefreshDurablePressure() {
-  localClock.durableCount = localDurableCount(localClock.latestReply);
-  localSetBackpressure(localClock.durableCount >= LOCAL_DURABLE_LIMIT);
-  const diagnostics = localClock.latestReply?.clockDiagnostics;
-  if (diagnostics) {
-    diagnostics.backpressured = localClock.backpressured;
-    diagnostics.retainedRows = localClock.durableCount;
-    diagnostics.retainedVitals = localLatestRowCount(localClock.latestReply, 'entityVitals');
-    diagnostics.retainedDomainUpdates = localLatestRowCount(localClock.latestReply, 'domainUpdates');
-    diagnostics.backpressureEpisodes = localClock.backpressureEpisodes;
-  }
+  // The lean wire has no retained reply: the durable backlog is the queue itself.
+  // Count rows across queued durable messages against the same limit the legacy
+  // retained reply used, so a congested lane still slows the sim instead of
+  // growing memory without bound.
+  let count = 0;
+  for (const message of lean.durableQueue) count += localDurableCount(message);
+  localClock.durableCount = count;
+  localSetBackpressure(count >= LOCAL_DURABLE_LIMIT);
 }
 
 // An active ACK is already a presentation boundary. If the worker accumulated
