@@ -81,11 +81,18 @@ function openWave(h, wave, plan = planFor(wave)) {
   return plan;
 }
 
+// The boss arrival is gated on the boss record the batch's hull carries (68e8916c34a), not on
+// shipClass === 'capital'. The live wave sends that record only when a body was admitted, and a
+// dreadnought hull is stamped a boss from spawn whatever the round, so the fake does the same.
+const BOSS_RECORDS = { dreadnought_boss: { kind: 'swarm', name: 'Iron Maw', scoreId: null } };
+
 function materialize(h, wave, pkg, admitted = pkg.count) {
+  const boss = admitted > 0 ? BOSS_RECORDS[pkg.enemyId] : null;
   h.bus.emit('run:waveMaterialized', {
     wave,
     role: pkg.role,
     enemyId: pkg.enemyId,
+    ...(boss ? { boss: { ...boss } } : {}),
     gateGroup: pkg.gateGroup,
     requested: pkg.count,
     admitted,
