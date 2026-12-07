@@ -95,7 +95,6 @@ function wallNow() {
 // ── session state (survives every ui.init; only a page reload clears it) ────────────────────────
 const seen = new Set();            // card ids already offered this session
 const usedMechanics = new Set();   // mechanics the player has actually performed
-const followUps = new Map();         // mechanic -> the card that lesson hands over next
 // card id -> { card, status, el, timer, exitTimer, shownAt, until } in offer order (Map order):
 //   'queued'  waiting behind the card on the glass (or behind the loading veil)
 //   'visible' on the glass now, read clock running
@@ -115,7 +114,6 @@ export function resetSwarmTeachingSession() {
     if (rec.exitTimer) clearTimeout(rec.exitTimer);
   }
   cards.clear();
-  followUps.clear();
   if (veilRecheck) { clearInterval(veilRecheck); veilRecheck = null; }
   clearTeachLaneRect();
 }
@@ -424,7 +422,6 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       status: 'queued',
       el: null, timer: null, exitTimer: null, shownAt: null, until: null,
     };
-    if (raw.followUp && typeof raw.followUp === 'object') followUps.set(rec.card.mechanic, raw.followUp);
     cards.set(rec.card.id, rec);
     seatNext();
     return 'shown';
@@ -496,17 +493,15 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       spend(mechanic);
       used(mechanic);
     }));
-    // Round one teaches the gun first: the first player shot itself is the proof, and its
-    // follow-up immediately teaches the Line on a rock or canister.
+    // Round one teaches the gun first: the first player shot itself is the proof.
     unsubs.push(bus.on('combat:fire', (p) => {
       const shooter = p && (p.ownerId ?? p.sourceId);
       if (shooter == null || shooter !== state.playerId) return;
-      const firstUse = spend(SWARM_TEACH_MECHANIC.shoot);
+      spend(SWARM_TEACH_MECHANIC.shoot);
       used(SWARM_TEACH_MECHANIC.shoot);
-      if (firstUse && followUps.has(SWARM_TEACH_MECHANIC.shoot)) offer(followUps.get(SWARM_TEACH_MECHANIC.shoot));
     }));
     // A round brief describes ITS round. On the next round's start the previous brief (and any
-    // follow-up it handed over) retires at once, so round one's "Rope it and throw it"
+    // lesson card it ran with) retires at once, so round one's "Rope it and throw it"
     // never sits over round two while the new contact card waits behind it. The new brief is
     // offered from the same `run:waveStarted` beat; either subscription order still leaves only
     // the current round's brief on the glass.

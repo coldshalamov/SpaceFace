@@ -14,6 +14,10 @@ export const SWARM_TEACH_MECHANIC = Object.freeze({
   shoot: 'shoot',
   line: 'line',
   lineObject: 'line_object',
+  tether: 'tether',
+  swing: 'swing',
+  throw: 'throw',
+  chain: 'chain',
   power: (name) => (typeof name === 'string' && name ? `power:${name}` : ''),
 });
 
@@ -28,3 +32,26 @@ export const SWARM_TEACH_MECHANIC_BY_ENEMY = Object.freeze({
   corsair_raider: SWARM_TEACH_MECHANIC.line,
   tether_control_raider: SWARM_TEACH_MECHANIC.line,
 });
+
+/**
+ * Rounds 1-5 each teach ONE verb by a situation that needs it (shoot, tether, swing, throw, chain).
+ * A row is armed by state, never by a clock: the card is offered once per run, the moment the
+ * pilot stands within rope reach of the row's object and a hostile is near it. `object` names
+ * what arms it: 'rope' an authored pocket rock, 'hostile' a hull within reach, 'heavy' / 'wall' a
+ * round-placed rock tagged `lessonObject`, 'rope-second' a second hull within reach while one is
+ * held. Round 1's first verb (shoot) is its brief; its row here is the second (the Line on a rock).
+ * `src/systems/swarmCourseTwists.js` is the one evaluator.
+ */
+export const SWARM_LESSON_HOSTILE_RADIUS_WU = 600;
+export const SWARM_ROUND_LESSONS = Object.freeze([
+  Object.freeze({ id: 'rope', round: 1, mechanic: SWARM_TEACH_MECHANIC.lineObject, kicker: 'Line',
+    line: 'Aim at a rock, then use the Line', object: 'rope' }),
+  Object.freeze({ id: 'tether', round: 2, mechanic: SWARM_TEACH_MECHANIC.tether, kicker: 'Line',
+    line: 'Rope a Wasp and pull it in', object: 'hostile' }),
+  Object.freeze({ id: 'swing', round: 3, mechanic: SWARM_TEACH_MECHANIC.swing, kicker: 'Line',
+    line: 'Rope the big rock and swing it', object: 'heavy' }),
+  Object.freeze({ id: 'throw', round: 4, mechanic: SWARM_TEACH_MECHANIC.throw, kicker: 'Line',
+    line: 'Rope a rock and throw it into the wall', object: 'wall' }),
+  Object.freeze({ id: 'chain', round: 5, mechanic: SWARM_TEACH_MECHANIC.chain, kicker: 'Line',
+    line: 'Rope a second one while you hold the first', object: 'rope-second' }),
+]);

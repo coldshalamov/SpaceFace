@@ -535,8 +535,8 @@ test('the three emitters all go through the one lane; nothing draws its own card
   assert.match(survivalHud, /isSwarmGlass\(this\.state\) \? getSwarmTeaching\(\) : null/,
     'the round brief takes the lane for Swarm glass ONLY — the Gauntlet keeps its cast strip');
   assert.match(survivalHud, /repeat: true/, 'the round brief is the one card allowed back on Again');
-  assert.match(survivalHud, /mechanic: SWARM_TEACH_MECHANIC\.line/,
-    'the brief and the first-sighting card share the Line mechanic one catch retires');
+  assert.match(survivalHud, /: SWARM_TEACH_MECHANIC\.line,/,
+    'the brief (every round but a shoot-first round one) and the first-sighting card share the Line mechanic one catch retires');
 
   const announce = readFileSync(new URL('../src/systems/survivalAnnounce.js', import.meta.url), 'utf8');
   assert.match(announce, /_swarmTeach\(/, 'a first sighting inside Swarm goes through the card seam');
@@ -556,24 +556,27 @@ test('the three emitters all go through the one lane; nothing draws its own card
     'the lane draws on its own seat — one teaching card at a time, owner demo 2026-11-23');
 });
 
-test('round one shoots first, then the Line lesson lands on a rock or canister', () => {
+test('round one shoots first; the Line lesson is a state card (no first-shot follow-up), shows once, and a rock catch retires it', () => {
   const state = createState();
   state.playerId = 1;
   withLane(({ lane, bus }) => {
     lane.offer({
       id: 'swarm:brief:1', mechanic: SWARM_TEACH_MECHANIC.shoot, repeat: true,
-      kicker: 'ROUND 1', title: 'A rushing pack', line: 'Shoot the nearest Wasp first',
-      followUp: {
-        id: 'swarm:brief:1:line-object', mechanic: SWARM_TEACH_MECHANIC.lineObject,
-        kicker: 'Line', title: 'Use the Line', line: 'Aim at a rock or canister, then use the Line',
-      },
+      kicker: 'ROUND 1', title: 'A rushing pack', line: 'Shoot the Wasps',
     });
     assert.equal(lane.visibleId(), 'swarm:brief:1');
     bus.emit('combat:fire', { ownerId: 1 });
-    assert.equal(lane.visibleId(), 'swarm:brief:1:line-object',
-      'the first shot retires the gun lesson and hands over the object-Line lesson');
+    assert.equal(lane.visibleId(), null,
+      'the first shot retires the gun lesson and hands over nothing: the lane has no follow-up any more');
+    // The sim offers the rope card when a rock is within rope reach and a hostile is near it.
+    const lesson = { id: 'swarm:lesson:rope', mechanic: SWARM_TEACH_MECHANIC.lineObject, kicker: 'Line',
+      line: 'Aim at a rock, then use the Line' };
+    bus.emit('swarm:teach', lesson);
+    assert.equal(lane.visibleId(), 'swarm:lesson:rope');
     bus.emit('tether:latched', { sourceId: 1, targetId: 10 });
-    assert.equal(lane.visibleId(), null, 'catching a rock proves the object lesson');
+    assert.equal(lane.visibleId(), null, 'catching a rock still retires the rope card');
+    bus.emit('swarm:teach', lesson);
+    assert.equal(lane.visibleId(), null, 'once shown (or spent) it never shows again this page session');
   }, { state });
 });
 

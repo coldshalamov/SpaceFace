@@ -38,11 +38,22 @@ import { getCombatKernel } from '../combat/kernel.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { SWARM_DROP_DEFS } from '../data/swarmDrops.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
-import { SWARM_TEACH_MECHANIC } from '../data/swarmTeaching.js';
+import { SWARM_TEACH_MECHANIC, SWARM_ROUND_LESSONS, SWARM_LESSON_HOSTILE_RADIUS_WU } from '../data/swarmTeaching.js';
+import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
+import { tetherReachScale } from '../combat/attachments.js';
+import { isAttachable } from './tetherGameplay.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 
 function finite(v, fallback = 0) {
   return Number.isFinite(v) ? v : fallback;
+}
+
+/** The pilot's rope reach in WU: the standard tether's own length times the pilot's reel scale
+ *  (the same ONE scale the latch checks multiply). The spool multiplier only lengthens it. */
+function pilotRopeReachWu(state, player) {
+  const def = ATTACHMENT_DEFS.find((d) => d.id === 'tether_standard');
+  const base = def && Number.isFinite(def.maxLength) ? def.maxLength : 390;
+  return base * tetherReachScale(state, player);
 }
 
 function simTimeOf(state) {
@@ -811,6 +822,8 @@ export const swarmCourseTwists = {
     this._hasCastPower = false;
     this._shoveLessonOffered = false;
     this._nextShoveLessonCheck = -Infinity;
+    this._roundLessonsOffered = new Set();
+    this._nextRoundLessonCheck = -Infinity;
   },
   _notePowerCast() {
     const run = liveSwarmRun(this.state);
@@ -850,6 +863,55 @@ export const swarmCourseTwists = {
     this._shoveLessonOffered = true;
     this.bus.emit('swarm:teach', { id: 'swarm:brief:4:shove', power: 'shove',
       mechanic: SWARM_TEACH_MECHANIC.power('shove'), repeat: true });
+  },
+  /**
+   * Rounds 1-5: one verb each, taught by a situation that needs it (SWARM_ROUND_LESSONS). The card
+   * is offered ONCE per run, the moment the pilot is within rope reach of the row's object and a
+   * hostile is near it. State, never a clock: the 0.1 s throttle only spaces the scan.
+   */
+  _offerRoundLessons() {
+    const { state } = this;
+    if (state.mode !== 'flight') return;
+    const run = liveSwarmRun(state);
+    if (!run || run.phase !== 'active') return;
+    const row = SWARM_ROUND_LESSONS.find((r) => r.round === run.wave);
+    if (!row || this._roundLessonsOffered.has(row.id)) return;
+    const now = simTimeOf(state);
+    if (now < this._nextRoundLessonCheck) return;
+    this._nextRoundLessonCheck = now + 0.1;
+    const player = entityAt(state, state.playerId);
+    if (!player?.pos) return;
+    const bodies = Array.isArray(state.entityList) ? state.entityList : [...state.entities.values()];
+    const reach = pilotRopeReachWu(state, player);
+    const hostileNear = (center, radius, exceptId = null) => {
+      for (const body of bodies) {
+        if (body?.pos && body.id !== exceptId && body.alive !== false && (body.type === 'ship' || body.type === 'drone')
+          && isHostileToPlayer(body, player.team, state)
+          && Math.hypot(body.pos.x - center.x, body.pos.z - center.z) <= radius) return true;
+      }
+      return false;
+    };
+    const inReach = (body) => Math.hypot(body.pos.x - player.pos.x, body.pos.z - player.pos.z)
+      - (Number(body.radius) || 0) <= reach;
+    let armed = false;
+    if (row.object === 'hostile') {
+      armed = bodies.some((b) => b?.pos && b.alive !== false && b.type === 'ship'
+        && isHostileToPlayer(b, player.team, state) && inReach(b) && isAttachable(b, state.playerId, state));
+    } else if (row.object === 'rope-second') {
+      const held = state.player?.tether;
+      armed = !!(held && held.active && held.targetId != null && bodies.some((b) => b?.pos
+        && b.id !== held.targetId && b.alive !== false && b.type === 'ship'
+        && isHostileToPlayer(b, player.team, state) && inReach(b) && isAttachable(b, state.playerId, state)));
+    } else {
+      const tagged = (b) => (row.object === 'rope' ? b.data?.openingPocket === true : b.data?.lessonObject === row.object);
+      armed = bodies.some((b) => b?.pos && b.alive !== false && tagged(b) && inReach(b)
+        && isAttachable(b, state.playerId, state)
+        && hostileNear(b.pos, SWARM_LESSON_HOSTILE_RADIUS_WU));
+    }
+    if (!armed) return;
+    this._roundLessonsOffered.add(row.id);
+    this.bus.emit('swarm:teach', { id: `swarm:lesson:${row.id}`, mechanic: row.mechanic,
+      kicker: row.kicker, line: row.line });
   },
   _onWavePlanned(payload) {
     const run = liveSwarmRun(this.state);
@@ -895,6 +957,7 @@ export const swarmCourseTwists = {
   update(dt) {
     if (this._mod && typeof this._mod.update === 'function') this._mod.update(dt);
     this._offerRoundFourShoveLesson();
+    this._offerRoundLessons();
   },
   destroy() {
     this._teardown();

@@ -1271,9 +1271,10 @@ export const survivalHud = {
       // A veteran profile omits the tactical answer (`shouldShowCastAnswer`), so the card falls back
       // to the plain-words line alone rather than offering an empty card.
       const answer = model.answer || '';
-      // Round one's order is a player's order: shoot first; once the gun has spoken, teach the
-      // Line on a rock or canister before asking them to catch a moving hull.
-      const shootFirst = wave === 1 && /^shoot/i.test(String(answer || ''));
+      // Round one's order is a player's order: shoot first (its answer starts with "Shoot"). The
+      // Line on a rock is taught later, by state (swarmCourseTwists: SWARM_ROUND_LESSONS), when a
+      // rock is actually within rope reach.
+      const shootFirst = wave === 1 && /^shoot/i.test(String(answer || ''));
       teaching.offer({
         id: `swarm:brief:${wave}`,
         mechanic: shootFirst ? SWARM_TEACH_MECHANIC.shoot : SWARM_TEACH_MECHANIC.line,
@@ -1281,15 +1282,6 @@ export const survivalHud = {
         title: answer ? model.line : '',
         line: answer || model.line,
         repeat: true,
-        ...(shootFirst ? {
-          followUp: {
-            id: 'swarm:brief:1:line-object',
-            mechanic: SWARM_TEACH_MECHANIC.lineObject,
-            kicker: 'Line',
-            title: 'Use the Line',
-            line: 'Aim at a rock or canister, then use the Line',
-          },
-        } : {}),
       });
       return;
     }
