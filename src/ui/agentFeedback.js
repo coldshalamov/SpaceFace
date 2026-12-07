@@ -209,7 +209,7 @@ export function suggestCodePointers(snapshot) {
     ptrs.add('src/ui/station/stationScreen.js');
     ptrs.add('src/ui/station/stationApp.js');
   }
-  if (screen === 'galaxyMap' || screen === 'starmap' || screen === 'localmap') {
+  if (screen === 'galaxyMap') {
     ptrs.add('src/ui/galaxyMap.js');
   } else if (screen === 'pause') {
     ptrs.add('src/ui/screens/pause.js');

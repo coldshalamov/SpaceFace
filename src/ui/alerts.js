@@ -631,7 +631,7 @@ export function createAlerts(ctx) {
   bus.on('dock:committed', () => clear('dock'));
 
   bus.on('gate:range', ({ inRange, name }) => {
-    if (inRange) raise({ key: 'gate', sev: 'info', text: `${name || 'JUMP GATE'} · OPEN STARMAP (${BINDINGS.starmap.label}) TO JUMP`, ttl: Infinity });
+    if (inRange) raise({ key: 'gate', sev: 'info', text: `${name || 'JUMP GATE'} · OPEN CHART (${BINDINGS.starmap.label}) TO JUMP`, ttl: Infinity });
     else clear('gate');
   });
 

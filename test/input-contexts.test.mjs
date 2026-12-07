@@ -63,8 +63,8 @@ test('X5 #8: the map wins over the station it is opened on top of', () => {
   assert.equal(inputContextFor(state({ mode: 'station', ui: { mapOpen: true } })), 'map');
 });
 
-test('X5 #7: the live screen stack resolves the map context', () => {
-  assert.deepEqual([...MAP_CONTEXT_SCREEN_IDS], ['galaxyMap', 'localmap', 'starmap']);
+test('X5 #7: the live screen stack resolves the map context (the chart is the one map)', () => {
+  assert.deepEqual([...MAP_CONTEXT_SCREEN_IDS], ['galaxyMap']);
   const stackState = state({ ui: { screenStack: ['station', 'galaxyMap'] } });
   assert.equal(topScreenId(stackState), 'galaxyMap');
   assert.equal(inputContextFor(stackState), 'map');
@@ -72,7 +72,7 @@ test('X5 #7: the live screen stack resolves the map context', () => {
   assert.equal(inputContextFor(state({ ui: { screenStack: ['station'] } })), 'flight');
   assert.equal(inputContextFor(state({ ui: { screenStack: [] } })), 'flight');
   // objects with an id are accepted too
-  assert.equal(topScreenId(state({ ui: { screenStack: [{ id: 'starmap' }] } })), 'starmap');
+  assert.equal(topScreenId(state({ ui: { screenStack: [{ id: 'galaxyMap' }] } })), 'galaxyMap');
 });
 
 test('X5 #7 live route: the real map opener writes the latch and the map owner clears it', () => {

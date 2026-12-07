@@ -344,11 +344,11 @@ html[data-k-temp='crucible'] { --k-signal: var(--of-accent); }
 #screens [data-screen='codex'] .k-stage, #screens [data-screen='help'] .k-stage { padding: 24px; background: #1c2821; }
 
 /* Navigation: keep the real projection and all pointer ownership; anchor the tools around it. */
-#screens :is(.sf-galaxy-map,.sf-starmap,[data-screen='galaxyMap'],[data-screen='starmap'],[data-screen='localmap']) {
+#screens :is(.sf-galaxy-map,[data-screen='galaxyMap']) {
   --map-bg: #101a16; --map-ink: var(--of-ink); --map-accent: var(--of-accent);
   color: var(--of-ink); font-family: var(--of-text);
 }
-#screens :is(.gm-panel,.gm-inspector,.gm-toolbar,.lm-inspector,.map-inspector,.chart-inspector) { background: #19271fee; border: 1px solid #52614a; color: var(--of-ink); border-radius: 0; }
+#screens :is(.gm-panel,.gm-inspector,.gm-toolbar,.map-inspector,.chart-inspector) { background: #19271fee; border: 1px solid #52614a; color: var(--of-ink); border-radius: 0; }
 #screens :is(.gm-toolbar,.map-toolbar) button { border-radius: 0; font-family: var(--of-text); }
 
 /* Flight / three anchor groups. The centre stays clear. No observer and no extra render loop. */

@@ -64,7 +64,7 @@ test('a player who never opens Settings still reads the dual Xbox/PlayStation re
   assert.equal(rows.get('Bomb (selected ordnance)'), 'Y / △');
   assert.equal(rows.get('Cycle ordnance'), 'hold D-Pad Down — context wheel');
   assert.equal(rows.get('Cycle target'), 'LB / L1 + R3');
-  assert.equal(rows.get('Open star-map'), 'View / Select');
+  assert.equal(rows.get('Open chart'), 'View / Select');
   assert.equal(rows.get('Open codex'), 'Guide (or Pause → Codex)');
   assert.equal(rows.get('Pause'), 'Start / Options');
   assert.equal(rows.get('Dock / activate'), 'D-Pad Up (when prompted)');

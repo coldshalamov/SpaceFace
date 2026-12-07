@@ -206,10 +206,10 @@ test('every pushed menu, map, log, and future screen freezes through ScreenManag
   const inventory = /const PAUSING_SCREENS = new Set\(\[([\s\S]*?)\]\);/.exec(manager);
   assert.ok(inventory);
   for (const id of [
-    'galaxyMap', 'starmap', 'localmap', 'missionLog', 'techTree', 'automation',
+    'galaxyMap', 'missionLog', 'techTree', 'automation',
     'pause', 'settings', 'station', 'ship', 'range', 'footprint', 'drill',
   ]) {
-    assert.match(inventory[1], new RegExp(`['"]${id}['"]`), `${id} must remain auditable`);
+    assert.match(inventory[1], new RegExp(`['"]${id}['"]`), `${id} must remain auditable (the chart is the one map)`);
   }
 });
 

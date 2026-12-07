@@ -45,8 +45,8 @@ export function promptAnswerKey(slot) {
   return PROMPT_ANSWER_KEYS[slot] || '';
 }
 
-/** The unified map surface plus the legacy ids the normal route no longer opens. */
-export const MAP_CONTEXT_SCREEN_IDS = Object.freeze(['galaxyMap', 'localmap', 'starmap']);
+/** The one chart screen. */
+export const MAP_CONTEXT_SCREEN_IDS = Object.freeze(['galaxyMap']);
 
 // Every flight-owned action in the Adventure sim. Kept explicit so a new verb has to be admitted
 // here deliberately; a typo or a retired action simply resolves to no binding.

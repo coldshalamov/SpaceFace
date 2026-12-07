@@ -35,7 +35,7 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
   assert.deepEqual(stock[9], ['Line', null, 'LT / L2']);
   assert.deepEqual(stock[11], ['Bomb (selected ordnance)', null, 'Y / △']);
   assert.deepEqual(stock[13], ['Cycle target', null, 'LB / L1 + R3']);
-  assert.deepEqual(stock[14], ['Open star-map', null, 'View / Select']);
+  assert.deepEqual(stock[14], ['Open chart', null, 'View / Select']);
   assert.deepEqual(stock[18], ['Dock / activate', null, 'D-Pad Up (when prompted)']);
   assert.deepEqual(stock[19], ['Cancel / back', null, 'B / ○']);
   assert.deepEqual(stock[20], ['Station tab: previous', null, 'LB / L1']);
@@ -51,7 +51,7 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
     ['brake', 'Brake / full stop'],
     ['shove', 'Shove (repulsor; sets off armed ordnance)'], ['accept', 'Accept / confirm'], ['massline', 'Line'],
     ['countermeasure', 'Countermeasure'], ['bomb', 'Bomb (selected ordnance)'], ['cycleBomb', 'Cycle ordnance'],
-    ['cycleTarget', 'Cycle target'], ['map', 'Open star-map'], ['codex', 'Open codex'],
+    ['cycleTarget', 'Cycle target'], ['map', 'Open chart'], ['codex', 'Open codex'],
     ['pause', 'Pause'], ['dock', 'Dock / activate'], ['cancel', 'Cancel / back'],
     ['tabPrev', 'Station tab: previous'], ['tabNext', 'Station tab: next'], ['travelBurn', 'Travel burn'],
     ['autoTarget', 'Auto-target'],

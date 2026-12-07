@@ -131,7 +131,7 @@ export const GAMEPAD_ROW_ACTIONS = Object.freeze([
   ['Bomb (selected ordnance)', 'bomb', (g) => g],
   ['Cycle ordnance', 'cycleBomb', (g) => g],
   ['Cycle target', 'cycleTarget', (g) => g],
-  ['Open star-map', 'map', (g) => g],
+  ['Open chart', 'map', (g) => g],
   ['Open codex', 'codex', (g) => `${g} (or Pause → Codex)`],
   ['Pause', 'pause', (g) => g],
   ['Dock / activate', 'dock', (g) => `${g} (when prompted)`],
@@ -170,7 +170,7 @@ const GAMEPAD_ROW_ORDER = Object.freeze([
   'Fly (yaw + throttle)', 'Aim weapons',
   'Fire', 'Mine beam', 'Boost', 'Context wheel (hold: aim a slice, release to choose)', 'Brake / full stop', 'Shove (repulsor; sets off armed ordnance)', 'Accept / confirm',
   'Line', 'Countermeasure', 'Bomb (selected ordnance)', 'Cycle ordnance',
-  'Cycle target', 'Open star-map', 'Open codex', 'Open mission log', 'Pause', 'Dock / activate',
+  'Cycle target', 'Open chart', 'Open codex', 'Open mission log', 'Pause', 'Dock / activate',
   'Cancel / back', 'Station tab: previous', 'Station tab: next', 'Travel burn', 'Auto-target',
   'Cloak', 'Bullet time', 'Cruise drive',
   'Scanner pulse', 'Pin (anchor)', 'Pull (gravity well)', 'Plow (clearing wedge)',
@@ -241,7 +241,7 @@ export function gamepadControlRows(map) {
 // off it) and carries the reason as an optional fourth cell.
 const UNAVAILABLE_IN_COMBAT = 'Unavailable in combat';
 const UI_ACTION_BY_ROW = Object.freeze(new Map([
-  ['Star-map', 'starmap'],
+  ['Chart', 'starmap'],
   ['Local system map', 'localmap'],
   ['Pilot Tree', 'techTree'],
   ['Codex', 'codex'],
@@ -250,7 +250,7 @@ const UI_ACTION_BY_ROW = Object.freeze(new Map([
   ['Comms log', 'comms'],
   ['Pause', 'pause'],
   ['Help', 'help'],
-  ['Open star-map', 'starmap'],
+  ['Open chart', 'starmap'],
   ['Open local map', 'localmap'],
   ['Open codex', 'codex'],
   ['Open mission log', 'missionLog'],
@@ -360,7 +360,7 @@ export function controlSections(state) {
       ['Release combat lock', null, 'Backspace'],
       ['Dock', null, `${BINDINGS.dock.label} (when prompted)`],
       ['Pause', null, 'ESC / P'],
-      ['Star-map', null, BINDINGS.starmap.label],
+      ['Chart', null, BINDINGS.starmap.label],
       ['Local system map', null, BINDINGS.localmap.label],
       ['Pilot Tree', null, BINDINGS.techTree.label],
       ['Chase / overhead camera', null, BINDINGS.steeringView.label],
@@ -382,7 +382,7 @@ export function controlSections(state) {
       ['Dock / activate', null, 'Dock button (when prompted)'],
       ['Open local map', null, 'Map button'],
       ['Open mission log', null, 'Log button'],
-      ['Open star-map', null, 'Star button'],
+      ['Open chart', null, 'Star button'],
       ['Pause / Help route', null, 'Pause button → Help / Controls'],
     ]],
   ];
@@ -454,7 +454,7 @@ const GAMEPLAY_LOOPS = [
   ['Mine into economy', 'Asteroid field → mine ore → sell at mining/refinery markets or manufacture', 'Mining rewards cargo space and mining slots; refined goods feed modules and hull production.'],
   ['Refit for a job', 'Shipyard for hull role → Outfitting for modules → Services before launch', 'Hull choice sets capacity and slots; modules decide whether the ship fights, hauls, mines, scans, or survives.'],
   ['Recover from losses', 'Services → Hull Insurance → launch; normal death returns to a station with cargo loss and 3s shields', 'Ironman is final: Run Over shows loss cause and sortie stats. Saves avoid death/respawn limbo, but Save/F5 before quitting.'],
-  ['Track objectives', `Mission Log (${BINDINGS.missionLog.label}) → Track Nav → HUD marker / local map (${BINDINGS.localmap.label}) / star-map (${BINDINGS.starmap.label})`, 'The log is the active objective home when you forget what the current flight is for.'],
+  ['Track objectives', `Mission Log (${BINDINGS.missionLog.label}) → Track Nav → HUD marker / local chart (${BINDINGS.localmap.label}) / galaxy chart (${BINDINGS.starmap.label})`, 'The log is the active objective home when you forget what the current flight is for.'],
 ];
 
 // ------------------------------------------------------------------------------------------------
@@ -501,7 +501,7 @@ function fixedRowCodes(state) {
     ['Release combat lock', ['Backspace']],
     ['Dock', code(BINDINGS.dock)],
     ['Pause', ['Escape', 'KeyP']],
-    ['Star-map', code(BINDINGS.starmap)],
+    ['Chart', code(BINDINGS.starmap)],
     ['Local system map', code(BINDINGS.localmap)],
     ['Pilot Tree', code(BINDINGS.techTree)],
     ['Chase / overhead camera', code(BINDINGS.steeringView)],

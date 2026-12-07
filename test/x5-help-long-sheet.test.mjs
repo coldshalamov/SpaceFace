@@ -34,16 +34,16 @@ const IN_COMBAT = 'Unavailable in combat';
 /** The note is the last cell; short rows omit the empty key cell, so do not index blindly. */
 const noteOf = (row) => (row.includes(IN_COMBAT) ? IN_COMBAT : undefined);
 
-test('combat marks the long Interface rows the UI gate refuses', () => {
+test('combat marks the long Interface rows the UI gate refuses (the chart is the one map and stays reachable in combat)', () => {
   const sections = controlSections(state({ targetId: 2 }));
   const interfaceRows = section(sections, 'Interface (fixed keys)');
-  for (const label of ['Star-map', 'Local system map', 'Pilot Tree', 'Codex']) {
+  for (const label of ['Pilot Tree', 'Codex']) {
     const row = interfaceRows.get(label);
     assert.ok(row, `${label} stays on the reference sheet`);
     assert.equal(noteOf(row), IN_COMBAT, `${label} is marked refused in combat`);
   }
-  // The allowed instruments keep their rows clean: a fight can still pause, read, and save.
-  for (const label of ['Mission log', 'Cargo hold', 'Comms log', 'Help', 'Pause']) {
+  // The allowed instruments keep their rows clean: a fight can still chart, pause, read, and save.
+  for (const label of ['Chart', 'Local system map', 'Mission log', 'Cargo hold', 'Comms log', 'Help', 'Pause']) {
     const row = interfaceRows.get(label);
     assert.ok(row, `${label} stays on the reference sheet`);
     assert.equal(noteOf(row), undefined, `${label} is not marked refused`);
@@ -53,13 +53,15 @@ test('combat marks the long Interface rows the UI gate refuses', () => {
 test('combat marks the Gamepad and Touch rows that open the refused screens', () => {
   const sections = controlSections(state({ targetId: 2 }));
   const pad = section(sections, 'Gamepad (Xbox / PlayStation)');
-  for (const label of ['Open star-map', 'Open codex']) {
-    assert.equal(noteOf(pad.get(label)), IN_COMBAT, `${label} is marked refused`);
+  assert.equal(noteOf(pad.get('Open codex')), IN_COMBAT, 'Open codex is marked refused');
+  for (const label of ['Open chart', 'Open mission log']) {
+    assert.ok(pad.has(label), `${label} stays on the Gamepad sheet`);
+    assert.equal(noteOf(pad.get(label)), undefined, `${label} stays reachable in combat`);
   }
-  assert.equal(noteOf(pad.get('Open mission log')), undefined, 'the mission log stays reachable');
   const touch = section(sections, 'Touch (phone / tablet)');
-  for (const label of ['Open local map', 'Open star-map']) {
-    assert.equal(noteOf(touch.get(label)), IN_COMBAT, `${label} is marked refused`);
+  for (const label of ['Open local map', 'Open chart']) {
+    assert.ok(touch.has(label), `${label} stays on the Touch sheet`);
+    assert.equal(noteOf(touch.get(label)), undefined, `${label} stays reachable in combat`);
   }
 });
 
@@ -83,6 +85,6 @@ test('out of combat the full reference is unchanged', () => {
     }
   }
   const interfaceRows = section(sections, 'Interface (fixed keys)');
-  assert.ok(interfaceRows.has('Star-map'), 'flight still lists the chart key');
+  assert.ok(interfaceRows.has('Chart'), 'flight still lists the chart key (the chart is the one map)');
   assert.ok(interfaceRows.has('Pilot Tree'), 'flight still lists the Pilot Tree key (T, 2026-11-20)');
 });
