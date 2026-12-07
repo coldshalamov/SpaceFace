@@ -7577,14 +7577,6 @@ export const audio = {
     else if (busName === 'ui') targetBus = rt.uiBus || rt.sfxBus;
     else if (busName === 'comms') targetBus = rt.commsBus || rt.sfxBus;
 
-    let dest = targetBus;
-    let panner = null;
-    if ((pan !== 0 || follow) && ctx.createStereoPanner) {
-      panner = ctx.createStereoPanner();
-      panner.pan.value = pan;
-      panner.connect(targetBus);
-      dest = panner;
-    }
     // Mining tracks its target throughout the hold. Its recipe already receives the authored
     // level here; the outer voice gain must carry distance only, or position updates multiply
     // that level a second time and make the cutter almost inaudible.
@@ -7603,6 +7595,15 @@ export const audio = {
       const victim = this._leastAudibleLoop(liveLoops, audibility);
       if (!victim) return null;
       this._dropLoopVoice(victim, ctx.currentTime);
+    }
+    // Only an admitted loop mints the panner, so a refusal leaves no dangling node.
+    let dest = targetBus;
+    let panner = null;
+    if ((pan !== 0 || follow) && ctx.createStereoPanner) {
+      panner = ctx.createStereoPanner();
+      panner.pan.value = pan;
+      panner.connect(targetBus);
+      dest = panner;
     }
     // PQ-158.00 hybrid loop: resident sample body + live synth layer, released together.
     const sampleBinding = rt._samples ? resolveSampleBinding(recipeId) : null;
@@ -10686,7 +10687,7 @@ export const audio = {
         const v = pending[i];
         if (!v) { pending.splice(i, 1); continue; }
         if (v.stopAt !== Infinity && now >= v.stopAt) {
-          this._retireVoice(v);
+          this._stopVoiceNow(v);
           pending.splice(i, 1);
         }
       }
