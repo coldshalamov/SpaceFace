@@ -429,6 +429,13 @@ export function finalDispositionPresentation(mission) {
   };
 }
 
+/** A hyphenated code ("47-A") never breaks at its hyphen: the Yours card's narrow title column split the
+ *  sample's name as "Bring back the 47-" / "A sample". The words stay byte-identical; a nowrap span holds
+ *  the code on one line (station-contractsLayouts.js). Takes and returns escaped markup. */
+function keepCodesWhole(html) {
+  return String(html).replace(/\w+(?:-\w+)+/g, (code) => `<span class="sx-nobr">${code}</span>`);
+}
+
 /** One static row of the dossier's terms: label · value (· a fine note). */
 function finalDispositionDossierHtml(mission, filing, options = {}) {
   const origin = options.origin || 'Ash Cache';
@@ -1742,8 +1749,8 @@ export function createContractsScreen(ctx) {
           const sub = [String(objectiveText(m) || '').replace(/\.\s*$/, ''), status].filter(Boolean).join(' · ');
           return (
             `<li class="k-row k-row--static sx-job${tracked ? ' is-tracked' : ''}${needs ? ' is-attention' : ''}" data-active-mid="${escapeHtml(id)}">` +
-              `<span class="k-row__name sx-job__title">${missionTypeGlyphSvg(m.type)}${escapeHtml(playerFacingContractTitle(m) || typeLabel(m.type, m))}</span>` +
-              `<span class="k-row__sub sx-job__meta${needs ? ' k-signal' : ''}">${escapeHtml(sub)}</span>` +
+              `<span class="k-row__name sx-job__title">${missionTypeGlyphSvg(m.type)}${keepCodesWhole(escapeHtml(playerFacingContractTitle(m) || typeLabel(m.type, m)))}</span>` +
+              `<span class="k-row__sub sx-job__meta${needs ? ' k-signal' : ''}">${keepCodesWhole(escapeHtml(sub))}</span>` +
               `<button type="button" ${stationControlAttrs('track')} class="k-word k-word--fine sx-job__track" data-track="${escapeHtml(id)}" aria-pressed="${tracked}">${tracked ? 'Tracked' : 'Track'}</button>` +
             `</li>`
           );
