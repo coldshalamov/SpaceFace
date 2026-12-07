@@ -154,7 +154,7 @@ test('save captures memory on both routes and restores an idle, not half-charged
  const f=fixture();active(f);ticks(f,70);const m=f.system.serialize();const saver=Object.create(save);saver.state=f.state;
  saver._callSerialize=id=>id==='ravel'?m:null;const task=saver._saveCapturePlan().find(([k])=>k==='ravel');assert.deepEqual(task[1](),m);
  const source=await fs.readFile(new URL('../src/save/saveSystem.js',import.meta.url),'utf8');
- assert.match(source,/data\.ravel = this\._callSerialize\('ravel'\)/);assert.match(source,/this\._callDeserialize\('ravel', data\.ravel\)/);
+ assert.match(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8'), /def\('ravel', .*?save\._callSerialize\('ravel'\)/);assert.match(source,/this\._callDeserialize\('ravel', data\.ravel\)/);
  f.bus.emit('save:restoring',{});f.system.deserialize(m);f.bus.emit('save:loaded',{});
  assert.equal(f.system._phase,'idle');assert.equal(f.system._elapsed,0);assert.equal(f.system._core().hull,m.hull);f.destroy();
 });

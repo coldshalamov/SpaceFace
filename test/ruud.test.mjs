@@ -304,7 +304,7 @@ test('lines, audio, manifest, and the non-streamed residency row', async () => {
   assert.match(residency, /name: 'ruud'/);
   assert.equal(/name: 'ruud'[\s\S]{0,160}streamed: true/.test(residency), false);
   const saveSrc = await readFile(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
-  assert.match(saveSrc, /data\.ruud = this\._callSerialize\('ruud'\)/);
+  assert.match(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8'), /def\('ruud', .*?save\._callSerialize\('ruud'\)/);
   assert.match(saveSrc, /_callDeserialize\('ruud', data\.ruud\)/);
   for (const file of ['../src/core/registry.js', '../src/runtime/nodeSystemFactoryTable.js']) {
     const source = await readFile(new URL(file, import.meta.url), 'utf8');

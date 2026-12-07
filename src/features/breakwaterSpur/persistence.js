@@ -3,7 +3,7 @@
 // envelope key. The adapter installs hooks on the existing save owner — it
 // does not replace the save system, and a missing owner degrades gracefully.
 //
-// The shipped production shape is a plan row inside saveSystem._saveCapturePlan
+// The shipped production shape is a section-table row (registerSaveSection) nested in the world bag
 // (like shipbreakingYardSavePlanEntry); this adapter is the concrete candidate
 // seam so the feature works before the controller lands that one line.
 
@@ -13,6 +13,7 @@ import {
   breakwaterRecordId,
 } from './definition.js';
 import { createBreakwaterRow } from './project.js';
+import { registerSaveSection } from '../../save/registry.js';
 
 const PH = BREAKWATER_PHASE;
 const installed = new WeakMap();
@@ -195,50 +196,25 @@ function cloneSaveTree(v) {
 // slot already carries the byte layout) and adopts the detached row before the
 // original restore's save:loaded event rebinds persistent bodies.
 export function installBreakwaterSpurSaveAdapter(save, runtime) {
-  if (!save || !runtime || typeof save._saveCapturePlan !== 'function'
-    || typeof save._serializeDataSteps !== 'function'
-    || typeof save._restoreChunks !== 'function') return () => {};
+  if (!save || !runtime || typeof save._restoreChunks !== 'function') return () => {};
   const active = installed.get(save);
   if (active) return active.release;
-  const before = {
-    plan: save._saveCapturePlan, steps: save._serializeDataSteps, restore: save._restoreChunks,
-  };
-  function injectWorld(data) {
-    if (!data || typeof data !== 'object') return;
-    if (!data.world || typeof data.world !== 'object') data.world = {};
-    data.world.breakwaterSpur = runtime.serialize() || {};
-  }
-  function plan() {
-    // The plan drives the worker/chunked capture lane; world captures via
-    // _callSerialize('world'), so the fold happens in the row for 'world'.
-    const rows = before.plan.call(this).map(([key, fn]) => {
-      if (key !== 'world' || key.__bwFolded) return [key, fn];
-      return [key, () => {
-        const world = typeof fn === 'function' ? fn.call(this) : fn;
-        if (world && typeof world === 'object') world.breakwaterSpur = runtime.serialize() || {};
-        return world;
-      }];
-    });
-    return rows;
-  }
-  function* steps() {
-    const data = yield* before.steps.call(this);
-    injectWorld(data);
-    yield 'serialize:breakwaterSpur';
-    return data;
-  }
+  const before = { restore: save._restoreChunks };
+  // Capture is one section-table row nested inside the world bag (no new envelope key, so the
+  // checksum order is untouched); the table drives the sync, sliced and chunked lanes alike.
+  const unregister = registerSaveSection({
+    key: 'breakwaterSpur', version: 1, scope: 'slot', phase: 'serialize:breakwaterSpur',
+    after: 'world', into: 'world', capture: () => runtime.serialize() || {},
+  }, { owner: save });
   function* restore(session) {
     // save:restoring already suspended producers; adopt the detached row before
     // the original restore rebinds persistent bodies by worldRecordId.
     runtime.deserialize(session?.data?.world?.breakwaterSpur);
     return yield* before.restore.call(this, session);
   }
-  save._saveCapturePlan = plan;
-  save._serializeDataSteps = steps;
   save._restoreChunks = restore;
   const release = () => {
-    if (save._saveCapturePlan === plan) save._saveCapturePlan = before.plan;
-    if (save._serializeDataSteps === steps) save._serializeDataSteps = before.steps;
+    unregister();
     if (save._restoreChunks === restore) save._restoreChunks = before.restore;
     installed.delete(save);
   };

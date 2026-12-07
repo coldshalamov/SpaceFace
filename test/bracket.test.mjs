@@ -163,8 +163,10 @@ test('memory is finite, bounded, versioned and rejects runtime fields',()=>{
 test('bounded and direct save capture include BRACKET, restored before world hydration',async()=>{
  const ctx={_callSerialize:name=>name==='bracket'?{version:1,met:true}:null};
  const plan=save._saveCapturePlan.call(ctx);assert.deepEqual(plan.find(p=>p[0]==='bracket')[1](),{version:1,met:true});
+ const table=await readFile(new URL('../src/save/sectionTable.js',import.meta.url),'utf8');
+ assert.match(table,/def\('bracket', null, \(save, state\) => save\._callSerialize\('bracket'\)/);
  const s=await readFile(new URL('../src/save/saveSystem.js',import.meta.url),'utf8');
- assert.match(s,/data\.bracket = this\._callSerialize\('bracket'\)/);assert.match(s,/this\._callDeserialize\('bracket', data\.bracket\)/);
+ assert.match(s,/this\._callDeserialize\('bracket', data\.bracket\)/);
 });
 test('authored sounds are distinct, spatial and registered in live recipe bank',async()=>{
  assert.equal(new Set(BRACKET_AUDIO_RECIPES.map(r=>r.id)).size,4);

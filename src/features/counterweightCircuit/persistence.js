@@ -7,15 +7,16 @@
 // the section survives the canonical normalization untouched.
 //
 // The instance-scoped save adapter (installCounterweightCircuitSaveAdapter)
-// extends the shipped save owner exactly like salvageTender's adapter: it wraps
-// the world-row fn inside _saveCapturePlan (chunked lane), mutates data.world
-// inside _serializeDataSteps (streaming lane), and consumes
+// extends the shipped save owner exactly like salvageTender's adapter: it registers
+// one section-table row nested in the world bag (every capture lane reads the table)
+// and consumes
 // session.data.world.counterweightCircuit inside _restoreChunks after the
 // world's own deserialize rebuilt state.world. A disposer restores the owners.
 
 import { COUNTERWEIGHT_EVENTS, COUNTERWEIGHT_EVENT_BY_ID } from './definition.js';
 import { normalizeGhost } from './ghost.js';
 import { freshEventRecord } from './scoring.js';
+import { registerSaveSection } from '../../save/registry.js';
 
 export const COUNTERWEIGHT_SAVE_KEY = 'counterweightCircuit';
 const SCHEMA = 1;
@@ -172,33 +173,13 @@ export function restoreCounterweightCircuitState(state, raw) {
  */
 export function installCounterweightCircuitSaveAdapter(save, systemRef) {
   if (!save || typeof save !== 'object') return () => {};
-  const planBefore = save._saveCapturePlan?.bind?.(save);
-  const stepsBefore = save._serializeDataSteps?.bind?.(save);
   const restoreBefore = save._restoreChunks?.bind?.(save);
-  if (planBefore) {
-    save._saveCapturePlan = function () {
-      const rows = planBefore();
-      return rows.map(([key, fn]) => (key === 'world'
-        ? [key, () => {
-            const bag = fn.call(this);
-            const section = systemRef?.serialize?.() ?? captureCounterweightCircuitSave(this.state);
-            if (bag && typeof bag === 'object' && section) bag[COUNTERWEIGHT_SAVE_KEY] = section;
-            return bag;
-          }]
-        : [key, fn]));
-    };
-  }
-  if (stepsBefore) {
-    save._serializeDataSteps = function* () {
-      const data = yield* stepsBefore();
-      const section = systemRef?.serialize?.() ?? captureCounterweightCircuitSave(this.state);
-      if (data?.world && typeof data.world === 'object' && section) {
-        data.world[COUNTERWEIGHT_SAVE_KEY] = section;
-      }
-      yield 'serialize:counterweightCircuit';
-      return data;
-    };
-  }
+  // Capture is one section-table row nested inside the world bag, on every capture lane.
+  const unregister = registerSaveSection({
+    key: COUNTERWEIGHT_SAVE_KEY, version: 1, scope: 'slot', phase: 'serialize:counterweightCircuit',
+    after: 'world', into: 'world',
+    capture: (owner, state) => (systemRef?.serialize?.() ?? captureCounterweightCircuitSave(state)) || undefined,
+  }, { owner: save });
   if (restoreBefore) {
     save._restoreChunks = function* (session) {
       const section = session?.data?.world?.[COUNTERWEIGHT_SAVE_KEY];
@@ -220,8 +201,7 @@ export function installCounterweightCircuitSaveAdapter(save, systemRef) {
     };
   }
   return function disposeCounterweightCircuitSaveAdapter() {
-    if (planBefore) save._saveCapturePlan = planBefore;
-    if (stepsBefore) save._serializeDataSteps = stepsBefore;
+    unregister();
     if (restoreBefore) save._restoreChunks = restoreBefore;
   };
 }

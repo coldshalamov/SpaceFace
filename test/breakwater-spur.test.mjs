@@ -36,6 +36,7 @@ import { normalizeBreakwaterSpurRow } from '../src/features/breakwaterSpur/persi
 import { getBreakwaterSpurStatus, getBreakwaterSpurMapMarkers, buildBreakwaterSpurOffer } from '../src/features/breakwaterSpur/readModel.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { buildSystemModel, resolveCourseTarget } from '../src/ui/galaxyMap.js';
+import { nestedSaveSections } from '../src/save/registry.js';
 
 const DT = 1 / 60;
 const copy = v => JSON.parse(JSON.stringify(v));
@@ -704,9 +705,11 @@ test('new game retires originals and ignores stale asynchronous outcome', async 
 });
 
 test('destroy retires feature bodies and releases its save adapter', async () => {
-  const t=await saveFixture(), wrapped=t.save._saveCapturePlan;
+  const t=await saveFixture(), wrapped=t.save._restoreChunks;
+  const hasRow=()=>nestedSaveSections('world',t.save).some(s=>s.key==='breakwaterSpur');
+  assert.equal(hasRow(),true);
   const owned=t.s.entityList.filter(e=>e.data?.persistenceOwner==='breakwaterSpur').map(e=>e.id);
-  t.owner.destroy();assert.notEqual(t.save._saveCapturePlan,wrapped);
+  t.owner.destroy();assert.notEqual(t.save._restoreChunks,wrapped);assert.equal(hasRow(),false);
   assert.ok(owned.every(id=>!t.s.entities.get(id)?.alive));
   t.owner.destroy();
 });

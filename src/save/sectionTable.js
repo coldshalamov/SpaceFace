@@ -1,0 +1,218 @@
+// The one ordered table of save slot sections. The order here IS the envelope key order, and the
+// checksum is insertion-order sensitive, so this order is the byte layout of every saved file: do not
+// reorder, and add new sections with registerSaveSection({ after: "<key>" }) beside their owner.
+//
+// Every capture lane reads this table: the synchronous serializeData, the time-sliced
+// _serializeDataSteps (which yields each section's `phase` label) and the chunked autosave plan.
+// A section whose phase is null is captured in the same turn as the section before it.
+import { serializeCombatState } from '../combat/persistence.js';
+import { captureIndustrialDisasters } from '../features/industrialDisasters/saveAdapter.js';
+import { rigWorkshopSavePlanEntry } from '../features/rigWorkshop/integration.js';
+import { shipbreakingYardSavePlanEntry } from '../features/shipbreakingYard/save.js';
+import { serializeShipLedgerBoard } from '../systems/shipLedger.js';
+import { sharedSaveSectionRegistry } from './registry.js';
+
+let registered = false;
+
+/** Registers the base slot sections once. `clonePlain` is the save owner's plain-JSON cloner. */
+export function registerBaseSaveSections({ clonePlain }) {
+  if (registered) return;
+  registered = true;
+  const def = (key, phase, capture) => sharedSaveSectionRegistry.register({
+    key, version: 1, scope: 'slot', phase, capture,
+  });
+  // state.run is deliberately excluded from save data (PQ-133 ruling 2).
+  def('meta', 'serialize:meta', (save, state) => save._serializeMeta());
+  def('player', 'serialize:player', (save, state) => save._serializePlayer());
+  def('cargo', 'serialize:cargo', (save, state) => save._serializeCargo());
+  // Salvage must restore before world enterSector rematerializes an authored wreck. Its own
+  // serializer owns the bounded source ledger; save only preserves the dependency order.
+  def('morrow', null, (save, state) => save._callSerialize('morrow') || {});
+  def('vesper', null, (save, state) => save._callSerialize('vesper') || {});
+  def('bracket', null, (save, state) => save._callSerialize('bracket') || {});
+  def('ravel', null, (save, state) => save._callSerialize('ravel') || {});
+  def('solstice', null, (save, state) => save._callSerialize('solstice') || {});
+  def('rubric', null, (save, state) => save._callSerialize('rubric') || {});
+  def('ruckus', null, (save, state) => save._callSerialize('ruckus') || {});
+  def('ruud', null, (save, state) => save._callSerialize('ruud') || {});
+  def('docket', null, (save, state) => save._callSerialize('docket') || {});
+  def('salvage', 'serialize:salvage', (save, state) => save._callSerialize('salvage') || {});
+  // Pro-experience outfit table: sits beside salvage so coherent pools and settlement
+  // receipts persist before economy/world/entities capture (feature INTEGRATION.md §3).
+  def('salvageOutfits', 'serialize:salvageOutfits', (save, state) => save._callSerialize('salvageOutfits'));
+  // survivorPod rides the same boundary: its promoted/stripped records must be present before
+  // enterSector's salvage replan (and the survivorPod promotion listener) runs — otherwise a
+  // stripped pod re-promotes as a live one.
+  def('survivorPod', 'serialize:survivorPod', (save, state) => save._callSerialize('survivorPod') || {});
+  def('economy', 'serialize:economy', (save, state) => save._callSerialize('economy') || {});
+  def('economyContracts', 'serialize:economyContracts', (save, state) => save._callSerialize('economyContracts') || {});
+  def('factions', 'serialize:factions', (save, state) => save._callSerialize('factions') || {});
+  // The Verge border record (paid permits, incident ledger, receipt dedupe keys,
+  // court, live marks) rides the same boundary — additive slot, absent owner → {}.
+  def('vergeCourt', 'serialize:vergeCourt', (save, state) => save._callSerialize('vergeCourt') || {});
+  // The Frontier board (homestead recs, leads, debts, disputes, calls,
+  // vendettas, paid stamps, planted sites) rides the same boundary. The plan
+  // key IS the envelope key — 'frontier', matching the section table and
+  // the data.frontier the restore lane reads.
+  def('frontier', 'serialize:frontierHomesteads', (save, state) => save._callSerialize('frontierHomesteads') || {});
+  // The Helix docket (deeds, standing, desk ledger, notices, fines, warrants,
+  // precedents, paid stamps, manifest) rides the same boundary — without it a
+  // Continue launders every open instrument and re-pays every precedent.
+  // Same slot as the section table; absent key restores a fresh bag.
+  def('helix', 'serialize:helix', (save, state) => save._callSerialize('faction_helix') || {});
+  // The Vael ledger (lien book, invoices, writs, clauses, debtors, stains,
+  // paid stamps) rides the same boundary — without it a Continue launders
+  // every unsettled lien and re-pays every once-only dividend.
+  // Same slot as the section table; absent key restores a fresh ledger.
+  def('vael', 'serialize:vaelLiens', (save, state) => save._callSerialize('vaelLiens') || {});
+  // Meridian's open obligations, the Archive's marks and errands, and Tallyho's
+  // hunts and bets ride the same boundary — a Continue must not wipe a warrant,
+  // launder a black-file mark, or keep a bet's charge while dropping the bet.
+  // Same slots as the section table; an absent key restores a fresh bag.
+  def('meridian', 'serialize:meridian', (save, state) => save._callSerialize('faction_meridian') || {});
+  def('archive', 'serialize:archive', (save, state) => save._callSerialize('archiveRedaction') || {});
+  def('tallyho', 'serialize:tallyho', (save, state) => save._callSerialize('tallyho') || {});
+  // The Choir's resonance ledger (visits, paid legs, pilgrims), Concord's formation
+  // locks and clamps, and Fulfillment's order book and route clocks ride the same
+  // boundary — a Continue must not re-pay a paid leg or reopen a closed order.
+  // Same slots as the section table; an absent key restores a fresh bag.
+  def('choir', 'serialize:choir', (save, state) => save._callSerialize('choirResonance') || {});
+  def('concord', 'serialize:concord', (save, state) => save._callSerialize('faction_concord') || {});
+  def('fulfillment', 'serialize:fulfillment', (save, state) => save._callSerialize('fulfillmentRoutes') || {});
+  // Material heat must persist resource records before the world snapshot is copied.
+  def('environmentMaterials', 'serialize:environmentMaterials', (save, state) => save._callSerialize('environmentMaterials') || { reactions: [], blasts: [] });
+  def('reactiveMatter', null, (save, state) => save._callSerialize('reactiveMatter'));
+  def('spectrum', null, (save, state) => save._callSerialize('spectrum'));
+  def('orbitalGalleryLedger', null, (save, state) => save._callSerialize('orbitalGallery'));
+  def('kineticLeague', null, (save, state) => save._callSerialize('kineticLeague'));
+  def('mercyService', null, (save, state) => save._callSerialize('mercyService'));
+  def('wreckCourt', 'serialize:physical-play', (save, state) => save._callSerialize('wreckCourt'));
+  // Industrial-disaster crisis state must land before world/entities/native physics —
+  // a save between impulse submission and solve has to preserve that impulse.
+  def('industrialDisasters', null, (save, state) => captureIndustrialDisasters({ state, registry: save.registry }));
+  def('world', null, (save, state) => save._callSerialize('world') || {});
+  def('entities', null, (save, state) => save._serializeEntities());
+  def('combat', null, (save, state) => serializeCombatState(state));
+  // Rig Workshop: this same slot immediately after the combat slot in both capture
+  // lanes (feature integration.js) — persistent machine identity rides the envelope.
+  def('rigWorkshop', null, (save) => rigWorkshopSavePlanEntry(save.registry)[1]());
+  // SG-02 world snapshot (solver warm-start, islands, contacts) — entity scalars alone
+  // cannot rebuild a bit-identical world, and reload determinism hinges on it.
+  def('physics', null, (save, state) => save._serializeNativePhysics());
+  // PQ-205.03: the bomb rack (fitted cells, socket count, hangar stock, cooldowns,
+  // selection) is owned and serialized by the bombs system. Absent owner → {} →
+  // deserialize applies the starter kit (additive default for pre-rack saves).
+  def('bombs', null, (save, state) => save._callSerialize('bombs') || {});
+  // FB-015: bounded system-owned deployable rows (snare anchors, charge plates, tether webs)
+  // — the entities themselves stay transient.
+  def('snares', null, (save, state) => save._callSerialize('masslineSnares'));
+  def('charges', null, (save, state) => save._callSerialize('impulseCharges'));
+  def('stunts', null, (save, state) => save._callSerialize('stuntGrammar'));
+  def('fields', 'serialize:world-commit', (save, state) => save._callSerialize('fields'));
+  def('kineticCatalysts', 'serialize:kineticCatalysts', (save, state) => save._callSerialize('kineticCatalysts'));
+  def('missions', 'serialize:missions', (save, state) => save._callSerialize('missions') || save._serializeMissions());
+  // Packet 09: executable capital boss scores. The system owns serialize() (score clocks,
+  // casts, victim receipts, orders); absent owner (headless fixtures) serializes nothing.
+  def('capitalBoss', 'serialize:capitalBoss', (save, state) => save._callSerialize('capitalBossEncounters'));
+  def('convoyRaid', 'serialize:convoyRaid', (save, state) => save._callSerialize('convoyRaid'));
+  def('towjaw', 'serialize:towjaw', (save, state) => save._callSerialize('towjaw'));
+  def('derelictExpedition', 'serialize:derelictExpedition', (save, state) => save._callSerialize('derelictExpedition'));
+  def('stormChase', 'serialize:stormChase', (save, state) => save._callSerialize('stormChase'));
+  def('careerOrigins', 'serialize:careerOrigins', (save, state) => save._callSerialize('careerOrigins') || clonePlain(state.careers && state.careers.origins || {}));
+  def('careerLadders', 'serialize:careerLadders', (save, state) => save._callSerialize('careerLadders') || clonePlain(state.careers && state.careers.ladders || {}));
+  def('scenario', 'serialize:scenario', (save, state) => save._callSerialize('scenarioRuntime') || clonePlain(state.scenario || {}));
+  def('automation', 'serialize:automation', (save, state) => save._callSerialize('automation') || save._serializeAutomation());
+  def('crafting', 'serialize:crafting', (save, state) => save._callSerialize('crafting') || save._serializeCrafting());
+  def('sectorSim', 'serialize:sectorSim', (save, state) => save._callSerialize('sectorSim') || {});
+  // §34 rows 520–523/549: the world-pressure bag (tide, gate audits, Slow Gray,
+  // colossus remains) — owner-serialized, bounded on normalize (v19).
+  def('worldPressure', 'serialize:worldPressure', (save, state) => save._callSerialize('worldPressure') || {});
+  // LINE-03 rows 498–501: tonnage/class/stamp bag — owner-serialized, old saves
+  // normalize to a fresh bag (additive, no envelope bump).
+  def('lineProgression', 'serialize:lineProgression', (save, state) => save._callSerialize('lineProgression') || {});
+  def('npcJobs', 'serialize:npcJobs', (save) => save._callSerialize('npcJobsRuntime') || {}); // PQ-014 live NPC job bag (v12)
+  def('traffic', 'serialize:traffic', (save, state) => save._callSerialize('traffic') || {});
+  def('claims', 'serialize:claims', (save, state) => save._callSerialize('claims') || clonePlain(state.claims || { bodies: [] }));
+  // GOLD-CREW/GOLD-LONG-BERTH (v20): keep the incremental capture plan aligned
+  // with the section table or worker-encoded saves silently drop these bags.
+  def('crew', 'serialize:crew', (save, state) => save._callSerialize('crew') || clonePlain(state.crew || {}));
+  def('longBerth', 'serialize:longBerth', (save, state) => save._callSerialize('longBerth') || clonePlain(state.longBerth || {}));
+  def('sites', 'serialize:sites', (save, state) => save._callSerialize('asteroidSites') || clonePlain(state.sites || {}));
+  def('formations', 'serialize:formations', (save, state) => save._callSerialize('asteroidFormations') || clonePlain(state.formations || {}));
+  def('aceMemory', 'serialize:aceMemory', (save, state) => save._callSerialize('aceMemory') || clonePlain(state.aceMemory || {}));
+  // Nemesis packet: rival arc memory (owner-serialized) + spawn reservation ledger, and the
+  // SG-06 Enemy Mind cognition namespace (plain state subtree, version 1).
+  def('nemesis', 'serialize:nemesis', (save, state) => save._callSerialize('nemesis') || clonePlain(state.nemesis || null));
+  def('nemesisDeployment', 'serialize:nemesisDeployment', (save, state) => save._callSerialize('nemesisEncounter') || clonePlain(state.nemesisDeployment || null));
+  def('enemyMind', null, (save, state) => clonePlain(state.enemyMind || null));
+  def('tacticalAI', null, (save, state) => save._callSerialize('tacticalAI'));
+  // The plan must walk keys in exactly the section table order — the chunked/worker
+  // lane assembles `data` in this order and the envelope checksum is insertion-order
+  // sensitive, so a plan that drifts from serializeData yields a different byte layout
+  // than the synchronous lane. The latchNine..borrowedVoice machinery block sits between
+  // enemyMind and lossLedger there, and worldNews after encounterDirector — keep both.
+  def('latchNine', 'serialize:latchNine', (save, state) => save._callSerialize('latchNine'));
+  def('scissorwake', 'serialize:scissorwake', (save, state) => save._callSerialize('scissorwake'));
+  def('lastShift', 'serialize:lastShift', (save, state) => save._callSerialize('lastShift'));
+  def('redKite', 'serialize:redKite', (save, state) => save._callSerialize('redKite'));
+  def('sableVenn', 'serialize:sableVenn', (save, state) => save._callSerialize('sableVenn'));
+  def('ilexArk', 'serialize:ilexArk', (save, state) => save._callSerialize('ilexArk'));
+  def('kilnback', 'serialize:kilnback', (save, state) => save._callSerialize('kilnback'));
+  def('mothlight', 'serialize:mothlight', (save, state) => save._callSerialize('mothlight'));
+  def('palletJack', 'serialize:palletJack', (save, state) => save._callSerialize('palletJack'));
+  def('secondRinse', 'serialize:secondRinse', (save, state) => save._callSerialize('secondRinse'));
+  def('towlineTable', 'serialize:towlineTable', (save, state) => save._callSerialize('towlineTable'));
+  def('shipbreakingYard', 'serialize:shipbreakingYard', (save) => shipbreakingYardSavePlanEntry(save)[1]());
+  def('borrowedSun', 'serialize:borrowedSun', (save, state) => save._callSerialize('borrowedSun'));
+  def('borrowedVoice', ['serialize:borrowedVoice', 'serialize:enemyMind'], (save, state) => save._callSerialize('borrowedVoice'));
+  def('lossLedger', 'serialize:lossLedger', (save, state) => save._callSerialize('lossLedger') || clonePlain(state.lossLedger || {}));
+  def('provenance', 'serialize:provenance', (save, state) => save._serializeBoundedMemory('provenance'));
+  def('factionPresence', 'serialize:factionPresence', (save, state) => save._callSerialize('factionPresence') || clonePlain(state.factionPresence || {}));
+  def('bandRadio', 'serialize:bandRadio', (save, state) => save._callSerialize('bandRadio') || clonePlain(state.bandRadio || {}));
+  def('v2Flavor', 'serialize:v2Flavor', (save, state) => save._callSerialize('v2Flavor') || clonePlain(state.v2Flavor || {}));
+  def('aftermathWrecks', 'serialize:aftermathWrecks', (save, state) => save._callSerialize('aftermathWrecks') || clonePlain(state.aftermathWrecks || {}));
+  // Garden live state rides persistent entities; this optional owner section retains finite loss.
+  def('understoryGardens', 'serialize:understoryGardens', (save, state) => save._callSerialize('understoryGardens'));
+  // Discovered-crime bookkeeping: the unreported-kill docket + priced-incident ledger.
+  // Without it a save boundary launders unwitnessed kills — the wreck can never convict.
+  def('lawSecurity', 'serialize:lawSecurity', (save, state) => save._callSerialize('lawSecurity') || {});
+  def('fieldDepletion', 'serialize:fieldDepletion', (save, state) => save._callSerialize('fieldDepletion') || clonePlain(state.fieldDepletion || {}));
+  def('livingPoiBehaviors', 'serialize:livingPoiBehaviors', (save, state) => save._callSerialize('livingPoiBehaviors') || clonePlain(state.livingPoiBehaviors || {}));
+  def('signalInvestigation', 'serialize:signalInvestigation', (save, state) => save._serializeSignalInvestigation());
+  // GOLD-LEDGER (row 444): the player-authored evidence board — absent key keeps an
+  // untouched run lazy; evidence re-validation happens on restore, not here.
+  def('shipLedger', 'serialize:shipLedger', (save, state) => serializeShipLedgerBoard(state) || {});
+  def('recoveryEncounters', 'serialize:recoveryEncounters', (save, state) => save._callSerialize('recoveryEncounter') || clonePlain(state.recoveryEncounters || {}));
+  // Genie 01: world memory + inbox (inbox is part of the save; serialize() does not drain it).
+  def('chronicler', 'serialize:chronicler', (save, state) => save._serializeBoundedMemory('chronicler'));
+  // Genie 02: session-drama arc state (engine state subtree; schema-validated on restore).
+  def('tensionDirector', 'serialize:tensionDirector', (save, state) => clonePlain(state.tensionDirector || null));
+  def('regionalEcology', 'serialize:regionalEcology', (save, state) => save._callSerialize('regionalEcology') || clonePlain(state.regionalEcology || {}));
+  def('stationServices', 'serialize:stationServices', (save, state) => save._callSerialize('stationServices') || {});
+  // PULSE-MAIL / PULSE-TIME history: letters already delivered (plus the witnessed trigger
+  // events) and the calendar announcements already spoken. Without them every Continue
+  // re-sent each due letter and re-announced the day's watch, market and festival lines.
+  // Absent key (older saves) restores a fresh log. Same slot as the section table.
+  def('mail', 'serialize:mail', (save, state) => save._callSerialize('mail') || {});
+  def('calendar', 'serialize:calendar', (save, state) => save._callSerialize('worldClock') || {});
+  // FB-114: the first-hour rail (rescue/raid/claimed/missing-three) — a save at
+  // rail step N resumes at step N instead of dropping to the returning-pilot path.
+  def('onboarding', 'serialize:onboarding', (save, state) => save._callSerialize('onboarding'));
+  def('encounterDirector', 'serialize:encounterDirector', (save, state) => save._serializeEncounterDirector());
+  // The chart's own memory: wreck fields you witnessed, couriers still missing, and the
+  // world-beat dedupe keys (starved shelves, claim legs, day snapshot, chronicler-legend
+  // day). Without this section every save/load wipes the marks the galaxy map draws and
+  // replays the headlines it just read. Bounded on write; absent key (old saves) restores
+  // nothing — the bag starts fresh exactly as it does today.
+  def('worldNews', 'serialize:worldNews', (save, state) => save._serializeWorldNews());
+  def('flight', 'serialize:flight', (save, state) => save._serializeFlight());
+  def('nav', 'serialize:nav', (save, state) => save._serializeNav());
+  def('settings', 'serialize:settings', (save, state) => save._serializeSettings());
+  // J4 screen state memory (build map §11.12). UI-only: state.ui is NOT in
+  // core/simSnapshot.js's allow-list, so this cannot drift the 47a replay hashes.
+  def('uiScreenMemory', 'serialize:uiScreenMemory', (save, state) => save._serializeScreenMemory());
+  // PQ-183.01 watch list: pinned refs are UI-owned player state, same persistence lane.
+  def('uiWatchlist', 'serialize:uiWatchlist', (save, state) => save._serializeWatchlist());
+  // Worker autosave must include continuation; omitting it reseeds on Continue.
+  def('entropy', 'serialize:entropy', (save, state) => save._serializeEntropy());
+}

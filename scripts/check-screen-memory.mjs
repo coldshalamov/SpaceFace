@@ -161,8 +161,8 @@ const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
 
   // Report the pre-existing divergence without failing on it — it is not J4's to fix, but it is
   // exactly the class of defect this rule exists to prevent, and it should stay visible.
-  const planRegion = save.slice(save.indexOf('_saveCapturePlan'), save.indexOf('serializeData()'));
-  if (!/\['entropy'/.test(planRegion) && /data\.entropy\s*=/.test(save)) {
+  const planRegion = read('src/save/sectionTable.js');
+  if (!/def\('entropy'/.test(planRegion) && /data\.entropy\s*=/.test(save)) {
     notes.push('WARNING (pre-existing, not J4): `entropy` is in serializeData() but not the plan array, so autosaves omit it; check:sim reloads via the manual path and cannot see this');
   }
 }

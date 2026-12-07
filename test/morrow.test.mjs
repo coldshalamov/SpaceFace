@@ -143,7 +143,7 @@ test('save whitelist is bounded and both save capture paths include memory',()=>
  const task=saver._saveCapturePlan().find(([key])=>key==='morrow');assert.deepEqual(task[1](),expected);
  // Source contract guards the separate synchronous/export route and dependency-ordered restore.
  return import('node:fs/promises').then(async fs=>{const s=await fs.readFile(new URL('../src/save/saveSystem.js',import.meta.url),'utf8');
-  assert.match(s,/data\.morrow = this\._callSerialize\('morrow'\)/);
+  assert.match(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8'), /def\('morrow', .*?save\._callSerialize\('morrow'\)/);
   assert.match(s,/this\._callDeserialize\('morrow', data\.morrow\)/);});
 });
 test('audio recipes are unique and cues use the live spatial mixer contract',()=>{

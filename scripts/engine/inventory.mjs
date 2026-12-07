@@ -267,20 +267,18 @@ const saveText = text.get('src/save/saveSystem.js');
 const saveImports = parseNamedImports('src/save/saveSystem.js', saveText);
 const savedFields = [];
 {
-  const lines = saveText.split('\n');
-  const start = lines.findIndex(l => /^\s*_saveCapturePlan\(\)\s*\{/.test(l));
-  let end = start;
-  for (let i = start + 1; i < lines.length; i++) { if (/^\s{4}\];/.test(lines[i])) { end = i; break; } }
-  for (let i = start; i <= end; i++) {
-    const m = lines[i].match(/^\s{6}\['([\w$]+)',\s*(.*)$/); if (!m) continue;
-    let expr = m[2];
-    for (let j = i + 1; j <= end && !/\]\s*,?\s*$/.test(expr) && !/^\s{6}\['/.test(lines[j]); j++) expr += ' ' + lines[j].trim();
+  // The one ordered section table (src/save/sectionTable.js) is the saved-field list.
+  const tableText = text.get('src/save/sectionTable.js') || '';
+  const lines = tableText.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^  def\('([\w$]+)',\s*(.*)$/); if (!m) continue;
+    const expr = m[2];
     let owner = null; let how = 'saveSystem';
     const cs = expr.match(/_callSerialize\('(\w+)'\)/);
     for (const c of expr.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) { if (saveImports.has(c[1])) { owner = saveImports.get(c[1]); how = `import:${c[1]}`; break; } }
     if (!owner && cs) { const mod = moduleForId(cs[1]); if (mod.file) { owner = mod.file; how = `system:${cs[1]}`; } }
     if (!owner) owner = 'src/save/saveSystem.js';
-    savedFields.push({ key: m[1], owner, ownerHow: how, line: `src/save/saveSystem.js:${i + 1}`, expr: expr.replace(/\s+/g, ' ').slice(0, 140) });
+    savedFields.push({ key: m[1], owner, ownerHow: how, line: `src/save/sectionTable.js:${i + 1}`, expr: expr.replace(/\s+/g, ' ').slice(0, 140) });
   }
 }
 

@@ -30,7 +30,7 @@ test('one production clock; browser, node, map, audio and every save path are co
   for(const list of [PRODUCTION_INIT_ORDER,PRODUCTION_UPDATE_ORDER,TABLE_CLOCK_IDS])assert.equal(list.filter(n=>n==='ruckus').length,1);
   assert.ok(PRODUCTION_UPDATE_ORDER.indexOf('ruckus')<PRODUCTION_UPDATE_ORDER.indexOf('physics'));
   for(const file of ['src/core/registry.js','src/runtime/nodeSystemFactoryTable.js'])assert.match(await text(file),/\['ruckus', ruckus\]/);
-  const code=await text('src/save/saveSystem.js');assert.match(code,/data\.ruckus = this\._callSerialize\('ruckus'\)/);assert.match(code,/_callDeserialize\('ruckus', data\.ruckus\)/);
+  const code=await text('src/save/saveSystem.js');assert.match(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8'), /def\('ruckus', .*?save\._callSerialize\('ruckus'\)/);assert.match(code,/_callDeserialize\('ruckus', data\.ruckus\)/);
   const plan=save._saveCapturePlan.call({_callSerialize:n=>n==='ruckus'?{version:1,returns:3}:null});assert.equal(plan.find(p=>p[0]==='ruckus')[1]().returns,3);
   const poi=SECTORS.find(s=>s.id===C.sectorId).pois.find(p=>p.runtimeOwner==='ruckus');
   assert.deepEqual(poi.pos,{...C.anchor});

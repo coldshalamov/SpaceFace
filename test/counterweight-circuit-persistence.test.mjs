@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { save as saveSystem } from '../src/save/saveSystem.js';
+import { nestedSaveSections } from '../src/save/registry.js';
 import assert from 'node:assert/strict';
 import {
   freshCounterweightCircuitState, normalizeCounterweightCircuitState,
@@ -79,13 +81,12 @@ test('a live attempt survives normalization; a terminal one does not', () => {
   assert.equal(normalizeCounterweightCircuitState(copy(row)).attempt, null);
 });
 
-test('save adapter nests the section inside the world bag on both lanes', () => {
+test('save adapter nests the section inside the world bag on every capture lane', () => {
   const state = { world: { counterweightCircuit: freshCounterweightCircuitState() } };
   state.world.counterweightCircuit.discovered = true;
   const save = {
     state,
-    _saveCapturePlan() { return [['world', () => ({ currentSectorId: 'sector_pallas_drift' })]]; },
-    *_serializeDataSteps() { return { world: { currentSectorId: 'sector_pallas_drift' } }; },
+    _callSerialize: (name) => (name === 'world' ? { currentSectorId: 'sector_pallas_drift' } : null),
     *_restoreChunks(session) {
       this.restored = session?.data?.world?.counterweightCircuit ?? 'absent';
       yield 'rebuildWorld';
@@ -95,28 +96,24 @@ test('save adapter nests the section inside the world bag on both lanes', () => 
     serialize: () => captureCounterweightCircuitSave(state),
     deserialize(raw) { this.raw = raw; },
   };
+  const hasRow = () => nestedSaveSections('world', save).some((s) => s.key === 'counterweightCircuit');
+  assert.equal(hasRow(), false);
   const dispose = installCounterweightCircuitSaveAdapter(save, systemRef);
-  // Chunked lane: the world plan row carries the nested section.
-  const plan = save._saveCapturePlan();
-  assert.equal(Array.isArray(plan), true);
-  const worldBag = plan.find(([key]) => key === 'world')[1]();
-  assert.equal(worldBag.counterweightCircuit.discovered, true);
-  // Streaming lane: data.world gets the section appended.
-  const steps = save._serializeDataSteps();
-  const yielded = [];
-  let r;
-  while (!(r = steps.next()).done) yielded.push(r.value);
-  assert.equal(r.value.world.counterweightCircuit.discovered, true);
+  assert.equal(hasRow(), true);
+  const row = nestedSaveSections('world', save).find((s) => s.key === 'counterweightCircuit');
+  assert.equal(row.phase, 'serialize:counterweightCircuit');
+  assert.equal(row.capture(save, state).discovered, true);
+  // The production capture lanes (chunked plan and time-sliced steps) fold it into the world bag.
+  const plan = saveSystem._saveCapturePlan.call(save);
+  assert.equal(plan.find(([key]) => key === 'counterweightCircuit'), undefined, 'nested, not a new envelope key');
+  assert.equal(plan.find(([key]) => key === 'world')[1]().counterweightCircuit.discovered, true);
   // Restore lane: the section feeds restoreCounterweightCircuitState + the system.
   const session = { data: { world: { counterweightCircuit: { schema: 1, discovered: true, records: {}, ghost: {}, settings: {} } } } };
   for (const _ of save._restoreChunks(session)) { /* drain */ }
   assert.equal(save.state.world.counterweightCircuit.discovered, true);
   assert.equal(systemRef.raw.schema, 1);
   dispose();
-  // After disposal the world bag is the untouched owner's again.
-  const plainPlan = save._saveCapturePlan();
-  const plainBag = plainPlan.find(([key]) => key === 'world')[1]();
-  assert.equal(plainBag.counterweightCircuit, undefined);
+  assert.equal(hasRow(), false, 'disposal removes the capture row');
 });
 
 test('ghost recording is bounded, decimated and keeps key events', () => {

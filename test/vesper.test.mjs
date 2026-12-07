@@ -138,7 +138,7 @@ test('malformed saves normalize to finite bounded whitelist; both capture and re
  assert.deepEqual(normalizeVesperMemory({version:99}),freshVesperMemory());
  const f=fixture();f.scan();const expected=f.system.serialize(),saver=Object.create(save);saver.state=f.state;saver._callSerialize=id=>id==='vesper'?expected:null;
  assert.deepEqual(saver._saveCapturePlan().find(([key])=>key==='vesper')[1](),expected);
- const source=await readFile(new URL('../src/save/saveSystem.js',import.meta.url),'utf8');assert.match(source,/data\.vesper = this\._callSerialize\('vesper'\)/);
+ const source=await readFile(new URL('../src/save/saveSystem.js',import.meta.url),'utf8');assert.match(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8'), /def\('vesper', .*?save\._callSerialize\('vesper'\)/);
  assert.match(source,/this\._callDeserialize\('vesper', data\.vesper\)/);
 });
 test('audio is spatial, finite, unique and follows existing mixer recipes',()=>{

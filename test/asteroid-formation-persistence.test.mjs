@@ -281,10 +281,9 @@ test('A02 §10: compactFormationRecord keeps exactly the strategic field list an
 
 test('A02 §11: the save owner carries the formations key end-to-end', () => {
   const src = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
-  assert.ok(src.includes("['formations', () => this._callSerialize('asteroidFormations')"),
-    'capture plan entry present');
-  assert.ok(src.includes("data.formations = this._callSerialize('asteroidFormations')"),
-    'serializeData entry present');
+  const table = process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8');
+  assert.ok(table.includes("def('formations', 'serialize:formations', (save, state) => save._callSerialize('asteroidFormations')"),
+    'section table entry present (every capture lane reads it)');
   // The restore runs on the chunked lane (one yield per system) since the save restore was sliced; the
   // synchronous entry point is gone, so a revert to it must fail this pin.
   assert.ok(src.includes("yield* this._callDeserializeChunked('asteroidFormations', data.formations)"),

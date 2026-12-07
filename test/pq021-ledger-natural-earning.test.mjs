@@ -281,9 +281,9 @@ test('the save system routes the sites slice through the asteroidSites serialize
   // Proves the cold-reload test below drives the real save path rather than a lookalike.
   // Substring matches only: a CRLF worktree makes any `\n`-anchored pattern lie.
   const source = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
-  assert.ok(source.includes("data.sites = this._callSerialize('asteroidSites')"),
+  assert.ok(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8').includes("save._callSerialize('asteroidSites')"),
     'save writes the sites slice via asteroidSites.serialize()');
-  assert.ok(source.includes("this._callDeserialize('asteroidSites', data.sites)"),
+  assert.ok(source.includes("this._callDeserializeChunked('asteroidSites', data.sites)"),
     'load restores the sites slice via asteroidSites.deserialize()');
   assert.equal(typeof asteroidSites.serialize, 'function');
   assert.equal(typeof asteroidSites.deserialize, 'function');

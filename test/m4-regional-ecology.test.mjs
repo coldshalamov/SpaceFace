@@ -305,7 +305,7 @@ test('registry and save pipeline wire ecology before sector materialization', ()
   const factionsResetIndex = FRESH_RUN_SYSTEMS.indexOf('factions');
   assert.ok(worldResetIndex >= 0 && worldResetIndex < ecologyResetIndex
     && ecologyResetIndex < factionsResetIndex);
-  assert.match(saveSource, /data\.regionalEcology = this\._callSerialize\('regionalEcology'\)/);
+  assert.match(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8'), /def\('regionalEcology', .*?save\._callSerialize\('regionalEcology'\)/);
   const restoreEcology = saveSource.indexOf("this._callDeserialize('regionalEcology'");
   const enterSectorCall = /worldSys\.enterSector\(sectorId\s*,\s*(?:options|\{[\s\S]*?\})\s*\)/.exec(saveSource);
   const enterSector = enterSectorCall ? enterSectorCall.index : -1;

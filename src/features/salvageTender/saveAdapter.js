@@ -1,4 +1,5 @@
 import { freshSalvageTender } from './model.js';
+import { registerSaveSection } from '../../save/registry.js';
 
 export const SALVAGE_TENDER_SAVE_KEY = 'salvageTender';
 const installed = new WeakMap();
@@ -25,36 +26,24 @@ export function finishSalvageTenderRestore(registry) {
  * hooks; do not use both approaches. No prototype/global monkey patch or alternate save exists.
  */
 export function installSalvageTenderSaveAdapter(save) {
-  if (!save || typeof save._saveCapturePlan !== 'function' || typeof save._serializeDataSteps !== 'function'
-    || typeof save._restoreChunks !== 'function') return () => {};
+  if (!save || typeof save._restoreChunks !== 'function') return () => {};
   const active = installed.get(save);
   if (active) return active.release;
-  const before = {
-    plan: save._saveCapturePlan, steps: save._serializeDataSteps, restore: save._restoreChunks,
-  };
-  function plan() {
-    const rows = before.plan.call(this);
-    if (rows.some(([key]) => key === SALVAGE_TENDER_SAVE_KEY)) return rows;
-    return [...rows, [SALVAGE_TENDER_SAVE_KEY, () => captureSalvageTenderSave(this.registry)]];
-  }
-  function* steps() {
-    const data = yield* before.steps.call(this);
-    data[SALVAGE_TENDER_SAVE_KEY] = captureSalvageTenderSave(this.registry);
-    yield 'serialize:salvageTender';
-    return data;
-  }
+  const before = { restore: save._restoreChunks };
+  // Capture is one section-table row at the end of the envelope, read by every capture lane.
+  const unregister = registerSaveSection({
+    key: SALVAGE_TENDER_SAVE_KEY, version: 1, scope: 'slot', phase: 'serialize:salvageTender',
+    after: 'entropy', capture: (owner) => captureSalvageTenderSave(owner.registry),
+  }, { owner: save });
   function* restore(session) {
     // save:restoring already froze producers. Adopt the detached sidecar before the original
     // restore's save:loaded event rebinds remapped bodies and resumes the workshop.
     restoreSalvageTenderSave(this.registry, session?.data?.[SALVAGE_TENDER_SAVE_KEY]);
     return yield* before.restore.call(this, session);
   }
-  save._saveCapturePlan = plan;
-  save._serializeDataSteps = steps;
   save._restoreChunks = restore;
   const release = () => {
-    if (save._saveCapturePlan === plan) save._saveCapturePlan = before.plan;
-    if (save._serializeDataSteps === steps) save._serializeDataSteps = before.steps;
+    unregister();
     if (save._restoreChunks === restore) save._restoreChunks = before.restore;
     installed.delete(save);
   };
