@@ -425,10 +425,11 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     lineLastRelZ: 0,
     lineLastRadius: 0,
     lineLastTargetId: null,
+    tkReturnRemainS: 0,
     // Reusable scratch records (zero per-frame heap allocations).
     _options: { leadAhead: true, zoomBand: CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand },
     _span: { halfW: 0, halfH: 0, screenW: 0, screenH: 0 },
-    _line: { active: false, latched: false, selection: false, maxMult: 1, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
+    _line: { active: false, latched: false, selection: false, tk: false, maxMult: 1, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
     _lineZoom: { zoom: 0, fitsAtBase: false, marginWu: 0 },
     _clamp: { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false },
     _proj: { ndcX: 0, ndcY: 0, depth: 0, onScreen: false },
@@ -535,6 +536,7 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
   out.blend = 0;
   out.targetId = null;
   out.selection = false;
+  out.tk = false;
   out.maxMult = lineCfg ? lineCfg.maxZoomMultiplier : 1;
   if (!lineCfg || lineCfg.enabled === false || !state || !player) return out;
 
@@ -593,6 +595,26 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
       out.targetId = targetEntity.id;
       return out;
     }
+  }
+
+  // 1a. Telekinesis aim: the pointer is the Line's far end, so the boxes you can draw and the bodies
+  //     near it stay in frame. The pointer's world point is published by the reticle (wall time).
+  const tkCfg = config.telekinesisFraming;
+  const tkState = state.player && state.player.telekinesis;
+  const ptr = state.render && state.render.pointerWorld;
+  if (!targetEntity && tkCfg && tkCfg.enabled !== false && tkState && tkState.phase === 'aim'
+    && ptr && ptr.ok === true) {
+    out.active = true;
+    out.latched = false;
+    out.selection = true;
+    out.tk = true;
+    out.maxMult = tkCfg.maxZoomMultiplier;
+    out.x = ptr.x - frameOriginX;
+    out.z = ptr.z - frameOriginZ;
+    out.radius = tkCfg.pointerRadiusWu;
+    out.blend = 1;
+    out.targetId = null;
+    return out;
   }
 
   // 1b. A held selection (Tab lock) is framed like the Line's far end, within a tighter clamp.
@@ -697,7 +719,8 @@ export function stepCameraFraming(
     if (line.selection) {
       // Cap the pull on the focus (zoom still sees the real target): a far lock is partly framed,
       // never allowed to drag the camera off the ship.
-      const reach = Math.max(screenW, screenH) * cfg.selectionFraming.reachScreens;
+      const reach = Math.max(screenW, screenH)
+        * (line.tk ? cfg.telekinesisFraming.reachScreens : cfg.selectionFraming.reachScreens);
       const rd = Math.hypot(ldx, ldz);
       if (rd > reach && rd > 1e-6) { ldx *= reach / rd; ldz *= reach / rd; }
     }
@@ -707,11 +730,16 @@ export function stepCameraFraming(
     targetLineBiasX = ldx * wx;
     targetLineBiasZ = ldz * wz;
   }
+  // Telekinesis aim eases out and back on the wall clock; the return is the fast one.
+  const tkCfgS = cfg.telekinesisFraming;
+  if (line.tk) framingState.tkReturnRemainS = tkCfgS.returnHoldS;
+  else if (framingState.tkReturnRemainS > 0) framingState.tkReturnRemainS = Math.max(0, framingState.tkReturnRemainS - step);
+  const tkReturning = !line.tk && framingState.tkReturnRemainS > 0;
   stepCriticalSpring2D(
     framingState.lineSpring,
     targetLineBiasX,
     targetLineBiasZ,
-    cfg.springs.lineSettleS,
+    tkReturning ? tkCfgS.returnSettleS : cfg.springs.lineSettleS,
     step,
     cfg.springs.maxFocusSpeedWu,
   );
@@ -960,7 +988,11 @@ export function stepCameraFraming(
     : Math.max(CAMERA_ZOOM_CEILING, baseZoom * (1 + zoomBand));
   const targetZoom = clamp(baseZoom * zoomMultiplier, CAMERA_ZOOM_FLOOR, zoomMaxBound);
 
-  const zoomSettleS = line.selection && targetZoom > framingState.zoomSpring.value
+  const zoomSettleS = line.tk && targetZoom > framingState.zoomSpring.value
+    ? tkCfgS.zoomOutSettleS
+    : tkReturning && targetZoom < framingState.zoomSpring.value
+    ? tkCfgS.returnSettleS
+    : line.selection && targetZoom > framingState.zoomSpring.value
     ? cfg.selectionFraming.zoomOutSettleS
     : targetZoom > framingState.zoomSpring.value
     ? cfg.springs.zoomOutSettleS
@@ -970,7 +1002,7 @@ export function stepCameraFraming(
     targetZoom,
     zoomSettleS,
     step,
-    cfg.springs.maxZoomRateWuPerS,
+    line.tk || tkReturning ? tkCfgS.maxZoomRateWuPerS : cfg.springs.maxZoomRateWuPerS,
   );
 
   // 6. Single-stage critically damped assembly (leadSpring + threatSpring + lineSpring are each

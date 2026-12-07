@@ -794,3 +794,30 @@ test('telekinesis aim entry kisses the zoom from the main thread (the sim cannot
   bus.emit('telekinesis:enter', { aimUntil: 3 });
   assert.equal(pushed, null, 'reduced motion skips it');
 });
+
+// ledger row 6: telekinesis aim widens the frame to the pointer on the wall clock, never the world clock.
+test('telekinesis aim widens the frame toward the pointer in about 250 ms and returns in about 90 ms', () => {
+  const { state, player, cam } = makeRig({ zoom: 144 });
+  for (let i = 0; i < 400; i++) { state.tick++; cam.follow(DT, 1); }
+  const before = cam.obj.position.y;
+  state.player.telekinesis = { phase: 'aim', boxes: [] };
+  state.render.pointerWorld = { x: player.pos.x + 60, z: player.pos.z + 210, ok: true };
+  const heights = [];
+  for (let i = 0; i < 90; i++) { state.tick++; cam.follow(DT, 0.03); heights.push(cam.obj.position.y); }
+  const full = heights[heights.length - 1];
+  assert.ok(full > before * 1.05, `the frame widened (${before.toFixed(1)} -> ${full.toFixed(1)})`);
+  assert.ok(full <= before * CAMERA_FRAMING_CONFIG.telekinesisFraming.maxZoomMultiplier * 1.02, 'within the clamp');
+  const at250 = heights[Math.round(0.25 / DT) - 1];
+  assert.ok(at250 - before >= (full - before) * 0.8, `most of the widening lands inside about 250 ms (${at250.toFixed(1)} of ${full.toFixed(1)})`);
+  const tNdc = projectNdc(cam.obj, state.render.pointerWorld.x, state.render.pointerWorld.z);
+  assert.ok(Math.abs(tNdc.x) <= 1 && Math.abs(tNdc.y) <= 1, 'the pointer is in view');
+  const pNdc = projectNdc(cam.obj, player.pos.x, player.pos.z);
+  assert.ok(Math.abs(pNdc.x) <= 0.70 && Math.abs(pNdc.y) <= 0.70, 'the ship stays central');
+  // exit: back in about 90 ms (critical settle: 90% by then)
+  state.player.telekinesis.phase = 'idle';
+  const back = [];
+  for (let i = 0; i < 60; i++) { state.tick++; cam.follow(DT, 1); back.push(cam.obj.position.y); }
+  const at90 = back[Math.round(0.09 / DT) - 1];
+  assert.ok(full - at90 >= (full - before) * 0.6, `most of the return lands inside about 90 ms (${at90.toFixed(1)})`);
+  assert.ok(Math.abs(back[back.length - 1] - before) < before * 0.03, 'fully back');
+});

@@ -241,11 +241,17 @@ export function createTargetReticle({
       if (live || points.visible || sigilOn) hide();
       live = false;
       if (render && render.worldPointerLive) render.worldPointerLive = false;
+      if (render && render.pointerWorld) render.pointerWorld.ok = false;
       return false;
     }
     if (opts && Number.isFinite(opts.wallT)) clock = opts.wallT;
     updateCursor();
     if (cursor.ok) localize(cursor.x, cursor.z, pl);
+    // The world point under the pointer, for the camera's telekinesis framing (global, wall time).
+    if (render) {
+      const pw = render.pointerWorld || (render.pointerWorld = { x: 0, z: 0, ok: false });
+      pw.ok = cursor.ok; if (cursor.ok) { pw.x = cursor.x; pw.z = cursor.z; }
+    }
 
     const sub = resolveSubject(state, localize);
 

@@ -85,6 +85,19 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
   // A held selection (Tab lock) widens the frame to keep the ship and the target in view. Same
   // machinery as the Line, with a much tighter zoom clamp and a bounded reach so a far target never
   // drags the camera off the ship. Eased by the Line spring (about 300 ms), no shake.
+  // Telekinesis aim: the frame widens so the boxes you can draw and the bodies near the pointer are
+  // in view. Wall time only (the world is held at 0.03x): out in about 250 ms, back in about 90 ms.
+  telekinesisFraming: Object.freeze({
+    enabled: true,
+    maxZoomMultiplier: 1.6,
+    reachScreens: 0.42,        // the pointer's pull is capped at this fraction of the screen span
+    pointerRadiusWu: 70,       // the reach kept in frame around the pointer (the bodies near it)
+    zoomOutSettleS: 0.25,
+    returnSettleS: 0.09,       // the widening and the focus bias both release this fast on exit
+    maxZoomRateWuPerS: 1500,   // the ordinary slew cap would stretch a 250 ms ease to a second
+    returnHoldS: 0.6,          // how long the fast return rule outlasts the aim
+  }),
+
   selectionFraming: Object.freeze({
     enabled: true,
     maxZoomMultiplier: 1.7,   // clamped zoom range for a selection
