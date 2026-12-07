@@ -70,6 +70,7 @@ import { SWARM_MAW_OFFCUT_TAG, swarmMawOffcutKeepThroughWave } from '../data/swa
 import { swarmOpeningTerrainStage, planSwarmOpeningTerrain, planSwarmLessonObjects } from '../data/swarmOpeningTerrain.js';
 import { swarmFloorKeepClear } from '../data/swarmFloor.js';
 import { foundryHallFieldSpot } from '../data/foundryHall.js';
+import { planFoundryRockStockpiles } from '../data/foundryArenaPlan.js';
 import { activeFoundryHall, ensureFoundryHall } from './foundryHallRuntime.js';
 import { mulberry32 } from '../core/rng.js';
 import { finiteWholePickupAmount } from '../core/pickupAcceptance.js';
@@ -1344,7 +1345,7 @@ export const swarmArena = {
       if (footprints.some(body => !Number.isFinite(body.radius)
         || sweptDiscsOverlap(spot, radius, body, { clearance: 8 }))
         || !swarmPlacementIsClear(state, spot, radius, { clearance: 8, reserved })) continue;
-      const id = this._spawnDebrisRock(spot.x, spot.z, spot.radiusWu, rng, now, { openingPocket: true });
+      const id = this._spawnDebrisRock(spot.x, spot.z, spot.radiusWu, rng, now, { openingPocket: true, stockpileId: 'gate_court' });
       if (id == null || id === false) continue;
       // The helper may publish the map after this batch; reserve accepted geometry now.
       reserved.push({ alive: true, pos: { x: spot.x, z: spot.z }, radius, vel: { x: 0, z: 0 } });
@@ -1717,6 +1718,55 @@ export const swarmArena = {
     budget.setMax(prior);
   },
 
+  _topUpHallStockpiles(run, wave, hall) {
+    const state = this.state;
+    if (!state || !this.helpers || typeof this.helpers.spawnEntity !== 'function') return;
+    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+    const pilot = playerAnchor(state);
+    const counts = new Map();
+    let loose = 0;
+    for (const entity of state.entities ? state.entities.values() : []) {
+      if (!liveSwarmDebris(entity)) continue;
+      loose++;
+      const id = entity.data && entity.data.stockpileId;
+      if (id) counts.set(id, (counts.get(id) || 0) + 1);
+    }
+    const surviving = [];
+    for (const entity of state.entities ? state.entities.values() : []) {
+      if (liveSwarmDebris(entity)) surviving.push(entity.id);
+    }
+    this._ids = surviving;
+    const rng = mulberry32(debrisStreamSeed(
+      Number.isInteger(run.seed) ? run.seed : 1,
+      Number.isInteger(wave) ? wave : 1,
+    ));
+    let added = 0;
+    for (const pile of planFoundryRockStockpiles(hall)) {
+      if ((counts.get(pile.id) || 0) > 0) continue;
+      if (Math.hypot(pilot.x - pile.x, pilot.z - pile.z) <= 600) continue;
+      for (const spot of pile.spots) {
+        if (loose + added >= SWARM_DEBRIS_MAX) break;
+        const typeId = spot.material === 'metal' ? 'ast_metallic' : TYPE_ID;
+        const colliderRadius = asteroidColliderRadius(typeId, spot.radius);
+        if (!foundryHallFieldSpot(hall, spot.x, spot.z, colliderRadius)) continue;
+        if (!swarmPlacementIsClear(state, spot, colliderRadius, { clearance: 24, skipHallPieces: true })) continue;
+        const id = this._spawnDebrisRock(spot.x, spot.z, spot.radius, rng, now,
+          { stockpileId: pile.id, stockpileIndex: spot.index, material: spot.material });
+        if (id == null) continue;
+        this._ids.push(id);
+        added++;
+      }
+    }
+    if (added > 0) {
+      this._emit('swarmArena:debris', {
+        wave,
+        added,
+        total: this._ids.length,
+        layoutId: 'foundry_stockpiles',
+      });
+    }
+  },
+
   _topUp(run, wave) {
     const state = this.state;
     const helpers = this.helpers;
@@ -1728,6 +1778,10 @@ export const swarmArena = {
     const hall = activeFoundryHall(state);
     const spaceLevel = activeSwarmSpaceLevel(state);
     const anchor = spaceLevel ? { x: spaceLevel.at.x, z: spaceLevel.at.z } : playerAnchor(state);
+    if (hall) {
+      this._topUpHallStockpiles(run, wave, hall);
+      return;
+    }
     const accept = hall ? (x, z, r) => foundryHallFieldSpot(hall, x, z, r)
       : spaceLevel ? (x, z, r) => spaceLevel.fieldSpot(x, z, r) : null;
     this._lastTerrainAnchor = anchor;
