@@ -484,6 +484,19 @@ ${PF} .orr-arcrail-host .dp-lit__item:focus-visible { outline:2px solid #f2b950 
 ${PF} .orr-arcrail-host .dp-lit__item--primary:focus-visible { outline-offset:8px !important; border-radius:6px !important; }
 ${PF} .orr-arcrail-host .dp-lit__item[data-awake] { color:#f2f0ea !important; }
 ${PF} .orr-arcrail-host .dp-lit__item--primary[data-awake] { color:#ffd98c !important; }
+/* Hit areas. The rail's verbs were 18-21px tall words. Each is now at least 32px tall (44px on a phone) by
+   growing its box, not its type: the arc rail centres every verb on its row line from its measured box, so the
+   words stay where they were. The objective link in the brief is an inline span, so its padding grows its
+   hit box without moving a line. */
+${PF} .orr-arcrail-host .dp-lit__item { min-height:32px !important; box-sizing:border-box !important;
+  display:inline-flex !important; align-items:center !important; }
+/* the taller box reaches up toward its row's head (GAME, SHIP...), so the ring hugs the box: at the old 4px offset
+   it ran through the head's letters and read 1.2:1 against them */
+${PF} .orr-arcrail-host .dp-lit__item:not(.dp-lit__item--primary):focus-visible { outline-offset:0 !important;
+  box-shadow:0 0 0 6px rgb(4 6 9 / .9) !important; }
+${PF} .orr-brief__name .sf-entity-link { padding-block:6px !important; }
+${PFN} .sf-pause-words :is(.k-word, .dp-lit__item) { min-height:44px !important; min-width:44px !important; box-sizing:border-box !important; }
+${PFN} .orr-brief__name .sf-entity-link { padding-block:14px !important; }
 /* foot keycaps: shared outdented HUD keycap finish */
 ${PF} > .sf-pause-foot .dp-kbd.sf-pause-key,
 ${PF} > .sf-pause-foot .sf-pause-key.dp-kbd {
