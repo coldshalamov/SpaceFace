@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "247cd353b06907cd0c4d9edbfe62fae5ce0003d8af0218dcd78e5fbc5bbbfc5d",
+  "inventoryDigest": "6483ae050b0f83d8193cb0319beba367738401d2ebc27f0ca436af99bfc0a5fe",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.02a8c25cf822": "Right mouse or F",
