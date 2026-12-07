@@ -41,8 +41,8 @@ import * as THREE from 'three';
 import { noteShadowCensusLightMutation } from './shadowDepthAdmission.js';
 
 const HERO_RIM = Object.freeze({
-  colorHex: 0x8fd8ff,   // electric-cyan edge hue — the opponent of the warm sun key
-  intensity: 2400,      // calibrated like LOOK_HEADLIGHT: ~0.66 irradiance at the hull center
+  colorHex: 0xffb26b,   // warm amber edge: the dark starter hull reads against the cold void (Helios first look)
+  intensity: 3400,      // 2400 was under threshold on the dark hull; ~0.9 irradiance at the hull center, still well under any sector key
   distance: 260,        // WU hard cutoff; the rake is a hull treatment, not a searchlight
   angle: 1.02,          // wide half-angle cone
   penumbra: 1.0,        // fully soft: a rake, never a disc
