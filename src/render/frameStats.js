@@ -1,0 +1,235 @@
+// Draw census: how many draws a frame submits, by pass, by category and by quality preset
+// (uf.unified-frame step R2-2). It sets the brief's k, the factor by which batching can cut
+// submission: k = draws / distinct (geometry, material) keys, per category.
+//
+// Two readings, both free of any change to what is drawn:
+//   passes      each pass the compositor makes is lapped by reading
+//               renderer.info.render.calls/triangles after it, so a pass's number is what GL really
+//               submitted (shadow-map casters ride inside the pass that triggered them).
+//   categories  a SAMPLED walk of the scene graph (every `sampleEvery` frames, never per frame)
+//               that counts the draws each kind of body would make, how many are distinct, how
+//               many are already instanced, and how many cast shadows.
+//
+// Read it with `globalThis.__sfDrawCensus()` (or `.reset()`); totals are per frame, per preset.
+
+export const DRAW_CATEGORIES = Object.freeze([
+  'hull', 'rock', 'projectile', 'pickup', 'wreck', 'station', 'vfx', 'backdrop', 'other',
+]);
+
+const CATEGORY_RULES = [
+  ['projectile', /(bolt|projectile|missile|torpedo|shell|slug|beam)/i],
+  ['vfx', /(vfx|particle|spark|flash|smoke|trail|glow|ring|ribbon|decal|wake|shield|sprite|plume|exhaust|burst|ember)/i],
+  ['pickup', /(pickup|chip|credit|cargo|crate|loot|salvage)/i],
+  ['wreck', /(wreck|debris|shard|chunk|fragment)/i],
+  ['rock', /(asteroid|rock|boulder|pebble|slag|ore)/i],
+  ['station', /(station|dock|gate|hall|foundry|arena|floor|wall|structure|prop)/i],
+  ['backdrop', /(backdrop|skybox|starfield|nebula|planet|sun|atmosphere|far)/i],
+  ['hull', /(ship|hull|fighter|drone|frigate|cruiser|player|enemy|npc|swarm|rover|craft)/i],
+];
+
+function nameOf(object) {
+  let text = object.name || '';
+  const data = object.userData;
+  if (data) {
+    if (typeof data.sfCategory === 'string') return data.sfCategory;
+    if (typeof data.kind === 'string') text += ' ' + data.kind;
+    if (typeof data.entityType === 'string') text += ' ' + data.entityType;
+  }
+  const parent = object.parent;
+  if (parent && parent.name) text += ' ' + parent.name;
+  return text;
+}
+
+/** One category label for a drawable, from its own and its parent's name and tags. */
+export function classifyDrawable(object) {
+  const text = nameOf(object);
+  for (let i = 0; i < CATEGORY_RULES.length; i++) {
+    if (CATEGORY_RULES[i][1].test(text)) return CATEGORY_RULES[i][0];
+  }
+  return 'other';
+}
+
+function emptyCategory() {
+  return { draws: 0, keys: new Set(), instanced: 0, casters: 0, samples: 0 };
+}
+
+function emptyPreset() {
+  return { frames: 0, passes: new Map(), categories: new Map(), sampledFrames: 0 };
+}
+
+function visibleMaterialCount(object) {
+  const material = object.material;
+  if (!Array.isArray(material)) return 1;
+  const groups = object.geometry && object.geometry.groups;
+  if (groups && groups.length) {
+    let n = 0;
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i];
+      const m = material[g.materialIndex];
+      if (g.count > 0 && !(m && m.visible === false)) n++;
+    }
+    return n || 1;
+  }
+  return Math.max(1, material.length);
+}
+
+function materialKey(object) {
+  const material = object.material;
+  if (Array.isArray(material)) {
+    let key = '';
+    for (let i = 0; i < material.length; i++) key += (material[i] ? material[i].uuid : '-') + ',';
+    return key;
+  }
+  return material ? material.uuid : 'none';
+}
+
+/**
+ * @param {{ sampleEvery?: number, getPreset?: () => string }} [options]
+ */
+export function createDrawCensus(options = {}) {
+  const sampleEvery = Math.max(1, (options.sampleEvery | 0) || 30);
+  const getPreset = typeof options.getPreset === 'function' ? options.getPreset : () => 'unknown';
+  const byPreset = new Map();
+  let frameCounter = 0;
+  let current = null;
+  let framePasses = new Map();
+  let lapCalls = 0;
+  let lapTris = 0;
+
+  function presetRow(label) {
+    let row = byPreset.get(label);
+    if (!row) { row = emptyPreset(); byPreset.set(label, row); }
+    return row;
+  }
+
+  function activeRow() {
+    let label = 'unknown';
+    try { label = String(getPreset() || 'unknown'); } catch (_) { /* label only */ }
+    if (!current || current.label !== label) current = { label, row: presetRow(label) };
+    return current.row;
+  }
+
+  const api = {
+    /** Open a frame. Returns true when this frame should also take the scene walk. */
+    beginFrame() {
+      frameCounter++;
+      framePasses.clear();
+      activeRow();
+      return frameCounter % sampleEvery === 0;
+    },
+
+    /** Start reading laps: the next lap() is everything submitted since this call. */
+    lapStart(renderer) {
+      const info = renderer && renderer.info && renderer.info.render;
+      lapCalls = info ? info.calls : 0;
+      lapTris = info ? info.triangles : 0;
+    },
+
+    /**
+     * Attribute everything submitted since the previous lap/lapStart to pass `name`. No closures,
+     * two number reads per pass. With info.autoReset on, the counters zero at every render(), so
+     * the value read now is that render's own total (one render per lapped pass).
+     */
+    lap(renderer, name) {
+      const info = renderer && renderer.info && renderer.info.render;
+      if (!info) return;
+      const reset = renderer.info.autoReset === true;
+      const calls = reset ? info.calls : info.calls - lapCalls;
+      const tris = reset ? info.triangles : info.triangles - lapTris;
+      lapCalls = info.calls;
+      lapTris = info.triangles;
+      let slot = framePasses.get(name);
+      if (!slot) { slot = { calls: 0, triangles: 0 }; framePasses.set(name, slot); }
+      if (calls > 0) slot.calls += calls;
+      if (tris > 0) slot.triangles += tris;
+    },
+
+    /** Fold the frame's pass counters into the running per-preset totals. */
+    endFrame() {
+      const row = activeRow();
+      row.frames++;
+      for (const [name, slot] of framePasses) {
+        let total = row.passes.get(name);
+        if (!total) { total = { calls: 0, triangles: 0, frames: 0 }; row.passes.set(name, total); }
+        total.calls += slot.calls;
+        total.triangles += slot.triangles;
+        total.frames++;
+      }
+    },
+
+    /** Walk the visible scene once and tally draws, distinct keys, instancing and casters. */
+    sampleScene(scene) {
+      if (!scene || typeof scene.traverseVisible !== 'function') return;
+      const row = activeRow();
+      row.sampledFrames++;
+      const seen = new Map();
+      scene.traverseVisible((object) => {
+        if (!(object.isMesh || object.isPoints || object.isLine || object.isSprite) || !object.material) return;
+        const geometry = object.geometry;
+        if (geometry && geometry.drawRange && geometry.drawRange.count === 0) return;
+        const category = classifyDrawable(object);
+        let cat = seen.get(category);
+        if (!cat) { cat = emptyCategory(); seen.set(category, cat); }
+        if (object.isInstancedMesh === true && !(object.count > 0)) return;
+        const draws = visibleMaterialCount(object);
+        cat.draws += draws;
+        cat.keys.add((geometry ? geometry.uuid : 'none') + '|' + materialKey(object));
+        if (object.isInstancedMesh === true) cat.instanced += draws;
+        if (object.castShadow === true) cat.casters += draws;
+      });
+      for (const [category, cat] of seen) {
+        let total = row.categories.get(category);
+        if (!total) {
+          total = { draws: 0, distinctKeys: 0, instanced: 0, casters: 0, samples: 0 };
+          row.categories.set(category, total);
+        }
+        total.draws += cat.draws;
+        total.distinctKeys += cat.keys.size;
+        total.instanced += cat.instanced;
+        total.casters += cat.casters;
+        total.samples++;
+      }
+    },
+
+    /** Per-frame averages per preset, with k (draws per distinct key) for each category. */
+    snapshot() {
+      const out = {};
+      for (const [label, row] of byPreset) {
+        const passes = {};
+        for (const [name, t] of row.passes) {
+          passes[name] = {
+            callsPerFrame: +(t.calls / Math.max(1, t.frames)).toFixed(1),
+            trianglesPerFrame: Math.round(t.triangles / Math.max(1, t.frames)),
+          };
+        }
+        const categories = {};
+        let drawsTotal = 0; let keysTotal = 0;
+        for (const [name, t] of row.categories) {
+          const n = Math.max(1, row.sampledFrames);
+          const draws = t.draws / n; const keys = t.distinctKeys / n;
+          drawsTotal += draws; keysTotal += keys;
+          categories[name] = {
+            draws: +draws.toFixed(1),
+            distinctKeys: +keys.toFixed(1),
+            k: keys > 0 ? +(draws / keys).toFixed(2) : 0,
+            instanced: +(t.instanced / n).toFixed(1),
+            shadowCasters: +(t.casters / n).toFixed(1),
+          };
+        }
+        out[label] = {
+          frames: row.frames,
+          sampledFrames: row.sampledFrames,
+          passes,
+          categories,
+          sceneDraws: +drawsTotal.toFixed(1),
+          sceneDistinctKeys: +keysTotal.toFixed(1),
+          k: keysTotal > 0 ? +(drawsTotal / keysTotal).toFixed(2) : 0,
+        };
+      }
+      return out;
+    },
+
+    reset() { byPreset.clear(); current = null; frameCounter = 0; framePasses.clear(); },
+  };
+  return api;
+}

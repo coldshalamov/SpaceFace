@@ -10945,6 +10945,7 @@ export const render = {
         getPerf: () => state.perfRuntime,
         getGpuTimers: () => this._gpuTimers,
         getGpuOrigin: () => this._gpuFrameOrigin || null,
+        getPreset: () => state.settings?.video?.qualityPreset,
         // Geometry AA request for the scene target — eligibility resolved here (hardware
         // context + quality preset), capability clamped/proved inside bloom. `_syncPostOptions`
         // re-publishes it on quality-preset switches.

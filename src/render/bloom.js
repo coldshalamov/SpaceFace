@@ -55,6 +55,7 @@ import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import { CAS_FRAG, CAS_SHARPNESS, applyCasSetup, casSupportsScaling, createCasUniforms, resolveCasSharpenActive } from './cas.js';
 import { LOOK_POST_UNIFORMS } from './look.js';
 import { SLOW_TIME_POST_UNIFORMS } from './telekinesisVfx.js';
+import { createDrawCensus } from './frameStats.js';
 import {
   createAtmosphereCompositeUniforms,
   NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL,
@@ -2651,6 +2652,15 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   let instrument = instrumentation && typeof instrumentation === 'object' ? instrumentation : null;
   let atmosphere = null;
   let atmosphereCamera = null;
+  // Draw census (uf.unified-frame R2-2): per pass, per category, per quality preset. Counters only;
+  // read with globalThis.__sfDrawCensus(). A scene walk runs on one frame in thirty.
+  const drawCensus = createDrawCensus({
+    getPreset: () => (instrument && typeof instrument.getPreset === 'function' ? instrument.getPreset() : 'unknown'),
+  });
+  if (typeof globalThis !== 'undefined') {
+    globalThis.__sfDrawCensus = () => drawCensus.snapshot();
+    globalThis.__sfDrawCensus.reset = () => drawCensus.reset();
+  }
   const atmosphereUvScale = new THREE.Vector2(1, 1);
 
   // tunables (overridable via setOptions; defaults match settings.video.*)
@@ -3752,7 +3762,11 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     const tier1 = tier1Perf && tier1Perf.tier1 && tier1Perf.tier1.isEnabled() ? tier1Perf.tier1 : null;
 
     // pass 0 — scene into HDR buffer (renderer applies its own tone-mapping here)
+    const censusWalk = drawCensus.beginFrame();
+    drawCensus.lapStart(renderer);
     timePassGroup('bloomScene', renderScenePass, scene, camera, tier1);
+    drawCensus.lap(renderer, 'scene');
+    if (censusWalk) drawCensus.sampleScene(scene);
 
     // from here we only draw the full-screen quad; disable autoClear so blits don't wipe each other
     renderer.autoClear = false;
@@ -3765,20 +3779,25 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       } else {
         renderAtmospherePass(camera, tier1);
       }
+      drawCensus.lap(renderer, 'atmosphere');
     }
 
     // ---- downsample chain: full -> ½ (bright-pass) -> ¼ ----
     // level 0 reads the full-res scene with the bright-pass; deeper levels pass through.
     if (bloomActive) timePassGroup('bloomDownsample', renderDownsamplePass, tier1);
+    drawCensus.lap(renderer, 'bloom');
 
     if (countLiveDistortion() > 0 && camera) {
       timePassGroup('weaponDistortion', renderDistortionPass, camera, tier1);
     } else {
       distortionLiveCount = 0;
     }
+    drawCensus.lap(renderer, 'distortion');
 
     // Present the accumulated halo, tone mapping and grade in one composite.
     timePassGroup('bloomComposite', renderCompositePass, tier1, bloomActive);
+    drawCensus.lap(renderer, 'composite');
+    drawCensus.endFrame();
 
     renderer.autoClear = prevAutoClear;
     renderer.setRenderTarget(null);
