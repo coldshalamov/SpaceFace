@@ -2470,18 +2470,6 @@ export function buildLocalModel(state, isHostile, options = {}) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Unified builder — pick the model for the active zoom level.
-// ---------------------------------------------------------------------------------------------
-
-export function buildMapModel(state, zoom, opts) {
-  const level = levelForZoom(zoom);
-  const options = opts || {};
-  if (level === 'local') return buildLocalModel(state, options.isHostile, options);
-  if (level === 'system') return buildSystemModel(state, options.sectorId, options);
-  return buildGalaxyModel(state);
-}
-
-// ---------------------------------------------------------------------------------------------
 // CLICK -> ui:setCourse payload resolution (pure; the screen just emits what this returns).
 // ---------------------------------------------------------------------------------------------
 

@@ -49,10 +49,10 @@ import {
   buildGalaxyModel,
   buildSystemModel,
   buildLocalModel,
-  buildMapModel,
   mapLabelPriority,
   pickMapTargetAt,
 } from '../src/ui/galaxyMap.js';
+import { buildMapModel } from '../test/support/chartModel.mjs';
 import { projectOntoLane, resolveLaneSegment, travelLanes } from '../src/systems/travelLanes.js';
 import { LANE_HELIOS_TETHYS, buildLaneGeometry } from '../src/data/travelLaneRoutes.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';

@@ -340,7 +340,7 @@ function seatsFor(c, w, h, { maxLeader }) {
 /**
  * Place the chart's labels. `candidates` carry { id, x, y, anchorRadius, width, height, ...}; the
  * result is one placement per candidate, in priority order, with { x, y, width, height, visible,
- * leader? } added — the shape layoutMapLabels returns, plus the leader when the label hangs off one.
+ * leader? } added — the chart placement shape, plus the leader when the label hangs off one.
  *
  * env: bounds (the clear field), reserved (rects: chrome, crests, anything painted outside the
  * solver), discs (marks and wells a label may not cover — every candidate's own anchor is added),

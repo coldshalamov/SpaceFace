@@ -7,9 +7,9 @@ import { createBus } from '../src/core/eventBus.js';
 import { buildReply } from '../src/ui/station/barContacts.js';
 import {
   aftermathChartMarkers,
-  buildMapModel,
   buildSystemModel,
 } from '../src/ui/galaxyMap.js';
+import { buildMapModel } from './support/chartModel.mjs';
 import {
   bindReturningPilotSummary,
   buildDockArrival,
