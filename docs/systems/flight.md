@@ -1,0 +1,202 @@
+# Flight
+
+How a ship moves, how the player's hands reach it, and which assists sit between them. Swarm and
+Adventure share all of it: same flight model, same key set (Swarm admits a smaller list of verbs).
+
+## 1. What the player meets
+
+The player flies a top-down ship with momentum. By default the nose follows the mouse cursor (the
+"helm-assist" scheme): W thrusts, S reverses or brakes, A and D strafe, the arrow keys turn the nose
+by hand, X is a full stop. The left mouse button fires. Shift boosts: a tap is a dash, a hold is a
+sustained boost that drains a boost pool. F throws or releases the Line (right mouse does the same, in both doors). 1 to 5 are the powers. Q opens the context wheel for everything else. E interacts.
+
+The ship carries speed it has earned. A sling, a shove, a well fling or a bounce is not braked away
+by the assists; the player spends it with the brake. Heavy hulls turn and stop slower than light
+ones, and each hull has its own feel row. Banking is a visual lean into a turn.
+
+Settings offer two other schemes (pilot: A/D turn the nose; classic: the old 1.x layout), a flight
+mode (assisted, drift, newtonian), and strengths for the orbit assist and the target assist. A pad
+and a touch stick fly the same ship through the same input owner.
+
+## 2. How it works
+
+**Input owner.** `src/systems/input.js` (`input`, `projectPilotFlightControls`, `resolveMovementOwner`)
+samples keyboard, mouse, pad (`src/systems/gamepad.js`, `GAMEPAD_DEFAULT_BINDINGS`) and touch
+(`src/systems/touch.js`, `src/systems/dynamicFlightStick.js`) and writes `state.input` every tick:
+`moveX`, `moveZ`, `turnIntent`, `boost`, `brake`, and edge-triggered `actions.*` flags. Consumer
+systems read the flags; input never calls them. While any movement key is held the keyboard keeps
+the helm; a pad or touch takes it only on a deliberate press (`resolveMovementOwner`). Discrete
+presses go through `createFlightActionLedger` (`src/runtime/flightActionLedger.js`) so a press is
+consumed only when the authored step commits.
+
+**Bindings.** `src/data/inputBindingLabels.js` holds `VERB_BINDINGS`, `DEFAULT_BINDINGS` (classic),
+`HELM_BINDINGS`, `PILOT_BINDINGS`, `SCHEME_BINDINGS` and the resolver `binding(state, action)`.
+Order: the player's saved rebinds in `settings.controls.bindings`, then the context's stock set
+(`src/data/inputContexts.js`), then the active scheme, then classic. `activeScheme` falls back to
+`helm-assist`. The shared core keys are `FLIGHT_CORE_KEYS` in `src/data/swarmControls.js`
+(`tether` F, `boost` Shift).
+
+**Swarm key set.** `isSwarmControls(state)` is true during a live Swarm run.
+`swarmFlightActionAllowed` admits only `SWARM_FLIGHT_ACTIONS`; any other verb resolves to no
+binding. `SWARM_RAIL_SLOTS` is the six-icon power bar. `SWARM_HELP_ROWS` is the Swarm help card.
+
+**Flight system.** `flightV3` in `src/systems/flightV3.js` (system name `flight`) turns the player's
+`state.input` or an NPC's `e.data.intent` into force and torque commands. It never writes position,
+velocity or rotation. It sends `writePhysicsControl` and `queuePhysicsImpulse`
+(`src/core/physicsAuthority.js`) and the physics step integrates. The registry picks it in
+`selectFlightSystem` (`src/core/registry.js`) when `settings.gameplay.flightBackend === 'v3'` and
+`physicsBackend === 'rapier-dynamic'` (both are the defaults in `src/core/defaultSettings.js`);
+otherwise it picks the legacy `flight` in `src/systems/flight.js`. `src/runtime/nodeSystemFactoryTable.js`
+makes the same choice for lane workers.
+
+**Pure cores** in `src/core/flight/`:
+- `propulsionKernel.js`: `stepPropulsion`, `createPropulsionRuntime`, `previewBrakeStop`,
+  `previewCounterThrust`, `resolveTravelCeiling`. The governor, counter-thrust, lateral kill and
+  velocity vectoring live here. Assist modes are `FLIGHT_ASSIST_MODES`.
+- `propulsionCatalog.js`: `PROPULSION_PROFILES` (per drive family: `combatSpeed`, `travelCeiling`,
+  `assist.*`), `resolvePropulsionProfile`, `applyPlayerYawAuthority`, `applyTranslationResponsiveness`.
+- `driveAuthority.js`: `composePlayerDriveAuthority`, a damaged drive is weak, never a stun.
+- `orbitAssist.js`: `stepAnchorRelativeOrbitAssist`, `orbitHeadingThrustGate`,
+  `orbitSwingThrottleScale`. Owns yaw only while the player asks for an orbit on a taut Line.
+- `pursuitSlotAssist.js`: `createPursuitSlot`, `stepPursuitSlotAssist`. Opt-in chase assist.
+- `flightTelemetry.js`: `computeFlightTelemetry`, `computeSweptHullAdvisory`.
+- `drawFlightControl.js`, `saucerControl.js`: draw-flight steering and the saucer's velocity command.
+
+`src/core/flightDynamics.js` (`resolveFlightProfile`, `stepPlayerFlight`, `stepNpcFlight`,
+`settleBankPose`) is the older authored model. `flightV3` still uses its profile and bank helpers,
+and the legacy backend runs on it.
+
+**Feel per hull.** `src/data/flightFeelEnvelopes.js`: `PLAYER_FEEL_ENVELOPES` (one row per hull id
+such as `ship_kestrel`, `ship_wasp`, `ship_drifter`, `ship_atlas`, `ship_hawser`, `ship_saucer`),
+`applyFeelEnvelope`, `resolveFeelEnvelope`. `deriveEnemyMotionScale` derives enemy maneuver scales
+from the same rows (one table, no second one). Envelopes are player-only and never change top speed.
+
+**Aim and target help.** `src/combat/aimAssist.js` (`AIM_ASSIST_PROFILES` per device,
+`coneAimAssistTarget`), `src/systems/autoTargetAssist.js`, `src/combat/autoTargetMode.js`.
+
+**State and who writes it.**
+- `state.input`: written by `input` only.
+- Ship velocity, position, rotation: written by the physics step only; flight sends commands.
+- `state.flight` (`mode` is `manual`, `cruise` or `lane`, plus `previousMode`, `modeReason`):
+  written by `flightV3._setFlightMode`.
+- The player's boost block (`energy`, `max`, `drainRate`, `regenRate`, `dashImpulse`, `dashCost`,
+  `dashCd`, `dashCdT`, and the afterburner fields `burnDurS`, `burnCdS`, `topSpeedPct`): written by
+  `flightV3`, built from the ship and its fittings in `src/data/ships.js`.
+- Earned-momentum windows (`_masslineSlingUntil`, `_dashEarnedUntil`, `_launchEarnedUntil`) are
+  instance state on `flightV3`, not saved.
+- The travel-burn latch (`TRAVEL_SPOOL_S`, `TRAVEL_COOLDOWN_S`) lives with the input owner; the
+  kernel only shapes the cap.
+
+**Events.** Emits `ship:boostStart`, `ship:boostStop`, `ship:boostPreKick`, `ship:dash`,
+`ship:swingDash`, `ship:thrust`, `flight:modeChanged`, `flight:sweptHull`, `nav:autopilot` and
+warning `toast` events ("Boost spent"). Listens to `flight:racePrecision`, `save:loaded`,
+`game:started`, `dock:docked`, `well:fling`, `charge:detonated`, `physics:impact`, `player:death`,
+`player:respawn`, `ship:controlChanging`, `tether:latched`, `massline:selfSling`.
+
+**Save.** `settings.gameplay.controlScheme`, `controlSchemeV2`, `orbitAssistStrength`,
+`targetAssistStrength` and `settings.controls.flightMode` and `bindings` are saved with the profile
+(`src/save/profileSettings.js`) and validated on load in `src/save/saveSystem.js`. `state.flight` and
+the boost block are saved. A boost burn saved mid-window continues on load; a key still held across
+a load is not a new press.
+
+## 3. Rules and numbers in force
+
+Speed and stop (`src/core/flight/`):
+- `PLAYER_TRANSLATION_RESPONSIVENESS` 1.15; `PLAYER_YAW_AUTHORITY` 2 (yaw accel and brake double,
+  the yaw-rate ceiling stays authored).
+- `COAST_HELM_YAW_MULT` 1.2: yaw rate, accel and brake rise while main thrust and boost are idle.
+- `OVERCAP_ASSIST_BLEND_WU_S` 15: above the governed cap, hands-off counter-thrust, lateral kill and
+  damping blend to zero over 15 wu/s, so earned speed is kept.
+- `drive_reaction_m` (the baseline drive, used by the starter hull and several others): `combatSpeed` 195, `travelCeiling` 438.75,
+  `stopHorizonS` 4.0, `settleFloorAccel` 1.5. `drive_reaction_s`: 210, `stopHorizonS` 2.20, `settleFloorAccel` 2.0.
+- `VELOCITY_VECTORING_DEFAULTS`: `restYawFrac` 0.60, `cruiseYawFrac` 0.57, `boostYawFrac` 0.375,
+  fade between `PI/2` and `PI`. It rotates velocity toward the command and never changes speed.
+  `VECTORING_SLIP_LEAD_RAD` 0.12 bounds how far the nose leads the path.
+- Travel ceiling: `TRAVEL_CEILING_FAMILY_MULT` (torch 3.5, pulse plate 2.75, reaction 2.25, sail
+  2.0, gravimetric 1.5) times the drive's combat speed, hard cap `TRAVEL_CEILING_ABSOLUTE_WU_S` 1200.
+  `TRAVEL_DRIVE_STATES`: off, spooling, engaged, cooldown. `TRAVEL_SPOOL_S` 1.6, `TRAVEL_COOLDOWN_S` 3.
+- `DAMAGED_DRIVE_AUTHORITY_FLOOR` 0.22.
+- Legacy `FLIGHT_TUNING` (`src/data/flightTuning.js`, feeds only the older model): `boostThrustMult`
+  2.2, `boostMaxSpeedMult` 2.0; v3 speed caps come from `PROPULSION_PROFILES`.
+
+Boost and dash (`flightV3`):
+- `BOOST_PREKICK_S` 0.08, `BOOST_ACCEL_OVERSHOOT` 1.35 for `BOOST_ACCEL_OVERSHOOT_S` 0.2. The dash
+  fires on the press tick.
+- `SWING_DRIVE_GAIN` 1.35 and `SWING_DRIVE_COMMIT_S` 1.35 for a dash redirected along the Line.
+- Earned momentum: `MASSLINE_SLING_TAG_S` 1.0, `TRAVEL_DASH_TAG_S` 1.0,
+  `MASSLINE_SLING_DECAY_TAU_S` 6.0, `MASSLINE_EARNED_ASSIST_SCALE` 0.24. A tag cannot make speed;
+  it only changes how an existing overspeed is spent. Holding boost never brakes the ship.
+
+Banking (`FLIGHT_BANK_TUNING`): `BANK_RESPONSE` 5.2, `BANK_RETURN` 10.5, `DEFAULT_BANK_MAX` 0.42,
+`BANK_SPEED_REF` 100, `BANK_STANDSTILL` 0.06. Bank follows the real turn state; it is visual only.
+
+NPC flight: `NPC_INPUT_SLEW` 2.6 per second on throttle and strafe (about 0.4 s for a full flip).
+Yaw is not slewed. NPC flight is inertial: no velocity vectoring.
+
+Input:
+- `S_BRAKE_MIN_FORWARD_SPEED` 25 wu/s: S above it brakes, below it reverses. `BRAKE_SOFT_SPEED` 24.
+- `HELM_SOFT_ANGLE` 0.55 rad (turn intent saturates), `HELM_DEADBAND` 0.012 rad.
+- `AIM_ASSIST_CONE` 0.16, `AIM_ASSIST_RANGE` 700; the mouse gets no gun-aim help unless a target
+  is locked.
+- `MASSLINE_HOLD_S` 0.16 turns a Line press into a hold; `MASSLINE_INTENT_WINDOW_S` 0.22.
+- Orbit assist: `ORBIT_ASSIST_STRENGTH` full 1, standard 1, light 0.5, off 0.
+  `ORBIT_ASSIST_TUNING_V1.tangentAlignTimeS` 0.55; engage dwell `chordDwellS` 0.4.
+- Pursuit slot assist is off unless `settings.gameplay.pursuitSlotAssist === true`.
+
+Default keys (helm-assist): W/Up forward, S/Down reverse, A/D strafe, Left/Right arrows yaw,
+X brake, Shift boost, F Line, Q context wheel, 1 Pull, 2 Shove, 3 Pin, 4 Bomb, 5 Plow (the `rig` verb), C scanner,
+G mining beam, V cloak. Pad: LT is the Line, RB boosts (tap plus direction dashes).
+
+## 4. Decided, not yet built
+
+- One speed model with an honest stop: boost about 2.1 times combat cruise, finite stop horizons
+  with a real brake bite (today `stopHorizonS` 4.0 on `drive_reaction_m` makes the stop long), zero
+  angular damping on controlled hulls, no cruise multiplier writing speed, no throttle crush while
+  tethered. Job `gameplay.flight-tune` (plans/first-hour/jobs-v2.json).
+- Per-class feel targets in sim seconds: light, medium and heavy reach 90 percent speed in 0.9, 1.3
+  and 2.0 s; turn 180 degrees in 0.45, 0.65 and 1.0 s; stop from top speed in 0.8, 1.2 and 1.9 s;
+  velocity re-aligns after a hard turn in 0.35, 0.5 and 0.8 s; boost top speed times 1.6, 1.5 and
+  1.4 with a 0.25, 0.3 and 0.4 s ramp (CX-153-flight-feel-decided). These values are not read from
+  the code; the per-hull envelopes above are the live shaping. Covered in part by
+  `gameplay.flight-tune`.
+- Assist rules stay as built: the assist steers the player's own thrust and never clamps a given
+  impulse; assist off is pure Newtonian with the same thrust numbers (CX-153-flight-feel-decided).
+  The code already does this through `OVERCAP_ASSIST_BLEND_WU_S` and `flightMode`.
+
+Dropped from the candidates: boost on Space (the shipped set is Shift and F); a camera beat on every
+light kill (R10 limits camera moves to your own ship and hero beats); a boost ring (replaced by an
+aft ignition flare in `src/render/vfx/shipManeuverVfx.js`); an assist-free Line orbit axis (the
+orbit assist is a visible, switchable setting, `orbitAssistStrength`, as the assist ruling asks).
+
+## 5. Traps
+
+- Two backends share the system name `flight`. A change in `flightV3.js` does nothing when
+  `selectFlightSystem` falls back to `src/systems/flight.js` (non-Rapier physics or
+  `flightBackend` not `v3`). `registry.js` records the selected one as `flightBackend`.
+- Flight must not write velocity, position or rotation. Use `writePhysicsControl` or
+  `queuePhysicsImpulse`. A direct write fights the physics owner.
+- `applyMasslineFlightModifiers` is for the player only. Giving NPCs the Line's travel drive makes
+  enemies fly apart. `_stepCraft` takes an `isPlayer` flag; keep player-only feel, vectoring and
+  draw-flight behind it.
+- A held boost must not reduce speed. The governor has a separate overspeed branch for boost; do
+  not route a boosted ship through the unboosted brake.
+- A speed-spending assist that does not blend out above the cap eats slings and shoves. Assists
+  that only rotate velocity (vectoring) are the exception; releasing them above the cap caused the
+  boost hard-switch.
+- A new Swarm verb needs an entry in `SWARM_FLIGHT_ACTIONS`; without it the key resolves to nothing
+  in Swarm. Adventure verbs are gated per context in `src/data/inputContexts.js`, but help labels
+  use the full binding so they stay honest.
+- Saved rebinds win over stock. `binding()` drops a restored default boost or Line key if the
+  player already bound that key to another action.
+- Coast-yaw (`COAST_HELM_YAW_MULT`) is read by `src/render/rcsJets.js` and the telemetry. Changing it moves
+  the jets and the turn cap together.
+
+## 6. Where to change X
+
+- A key or the default scheme: `src/data/inputBindingLabels.js`, `FLIGHT_CORE_KEYS`,
+  `DEFAULT_CONTROL_SCHEME` in `saveSystem.js`.
+- What Swarm admits: `SWARM_FLIGHT_ACTIONS`, `SWARM_RAIL_SLOTS`, `SWARM_HELP_ROWS`.
+- How one hull handles: its row in `PLAYER_FEEL_ENVELOPES`, its drive row in `PROPULSION_PROFILES`.
+- Speed caps, stop distance, braking: `PROPULSION_PROFILES.*.assist`, `stepPropulsion`.
+- Boost and dash behavior and cost: `flightV3` boost methods, boost block from `src/data/ships.js`.
+- Orbit and swing around a Line anchor: `src/core/flight/orbitAssist.js`.
