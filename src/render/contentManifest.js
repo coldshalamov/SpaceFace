@@ -44,11 +44,14 @@ import {
   WHOLE_SHIP_FILE_BY_HOSTILE_ID,
   WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE,
 } from '../data/wholeShipVisualIdentity.js';
-import { EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID, POSTCARD_LANDMARK_PLACE_FILE_BY_ID } from '../data/everydaySpaceKitDressing.js';
+import {
+  EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID, POSTCARD_LANDMARK_PLACE_FILE_BY_ID, everydaySpaceKitPoolForSector,
+} from '../data/everydaySpaceKitDressing.js';
+import { HEIST_LAUNCH_VARIANTS, PQ019_HEIST_SECTOR_ID } from '../data/heistFacilities.js';
 import { SHIPS } from '../data/ships.js';
 import { TRAFFIC_ROLES, CERES_ACTIVITY_CAST } from '../data/trafficPresentationReads.js';
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
-import { WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../data/wreckAftermathDressing.js';
+import { WRECK_AFTERMATH_PLACE_FILE_BY_ID, wreckAftermathPoolForSector } from '../data/wreckAftermathDressing.js';
 import { LAST_SHIFT } from '../data/lastShift.js';
 import { STATION_KIT_OVERLAY_FILE_BY_FACTION, TRADE_HUB_OVERLAY_FILE_BY_FACTION } from '../data/stationKitOverlays.js';
 
@@ -464,6 +467,49 @@ registerManifestSource('adventure.stationKits', () => SECTORS.flatMap((sector) =
     return files.size ? [makeRow({ family: 'sector-place', id: `kit:${station.id}`, tier: 'sector', level, files: [...files] })] : [];
   });
 }));
+
+// The kit and wreck props a sector's world dressing can place are a closed pool (the picker chooses
+// from it by seed), so the whole pool is a row of its sector and decodes behind the jump veil with the
+// rest, never at the glass when the seed happens to pick a body nobody warmed.
+registerManifestSource('adventure.dressing', () => SECTORS.flatMap((sector) => {
+  const level = sectorLevelId(sector.id);
+  const rows = [];
+  for (const model of everydaySpaceKitPoolForSector(sector.id)) {
+    // An authored-only body (Veil's locker) has no kit map entry; its own model names its file.
+    const files = EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID[model.id] ? placeFiles(model.id) : (model.file ? [model.file] : placeFiles(model.id));
+    rows.push(makeRow({ family: 'sector-place', id: `dressing:${model.id}`, tier: 'sector', level, files }));
+  }
+  for (const model of wreckAftermathPoolForSector(sector.id)) {
+    rows.push(makeRow({ family: 'sector-place', id: `dressing:${model.id}`, tier: 'sector', level, files: placeFiles(model.id) }));
+  }
+  return rows;
+}));
+
+/**
+ * The file and loader slot of each authored heist payload body. partsLibrary's authoredPayloadFileForEntity /
+ * authoredPayloadSlotForEntity choose the same pair at draw time (partsLibrary imports this module, so it cannot be
+ * read from here); test/residency-plan.test.mjs pins the two together for every launch variant.
+ */
+export const HEIST_PAYLOAD_FILE_BY_ASSET = Object.freeze({
+  pod_cargo_container: Object.freeze({ file: 'pods/pod_cargo_container.glb', slot: 'pod' }),
+  place_breakaway_sp07: Object.freeze({ file: 'places/place_breakaway_sp07.glb', slot: 'place' }),
+});
+
+// The Tethys launcher throws one of two payload bodies; both are rows of the Tethys sector, so the
+// countdown's set-piece never decodes its star prop at the glass.
+registerManifestSource('adventure.heistPayload', () => {
+  const level = sectorLevelId(PQ019_HEIST_SECTOR_ID);
+  const seen = new Set();
+  const rows = [];
+  for (const variant of Object.values(HEIST_LAUNCH_VARIANTS)) {
+    const assetId = variant.payload && variant.payload.authoredPayloadAssetId;
+    const body = assetId && HEIST_PAYLOAD_FILE_BY_ASSET[assetId];
+    if (!body || seen.has(assetId)) continue;
+    seen.add(assetId);
+    rows.push(makeRow({ family: 'sector-place', id: `heist-payload:${assetId}`, tier: 'sector', level, files: [body.file], slot: body.slot }));
+  }
+  return rows;
+});
 
 // The Last Shift recorder is the one authored story prop the old save-envelope warm named by hand;
 // it is a closed row of its sector now, so a jump or Continue into Ceres decodes it with the rest.

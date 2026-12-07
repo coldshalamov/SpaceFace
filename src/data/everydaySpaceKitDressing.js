@@ -8,7 +8,9 @@
 
 import { OCCUPATIONAL_PLACE_RADIUS } from './occupationalYardDressing.js';
 import { tethysWatchOverlookForSector } from './tethysWatchOverlook.js';
-import { veilResearchEdgeForSector } from './veilResearchEdge.js';
+import { SECTOR_BY_ID } from './sectors.js';
+import { SECTOR_PALETTE_CLASSES } from './sectorPaletteClasses.js';
+import { VEIL_RESEARCH_EDGE_MODELS, VEIL_RESEARCH_EDGE_SECTOR_ID, veilResearchEdgeForSector } from './veilResearchEdge.js';
 import { tritonFieldLabDressingForSector } from './tritonFieldLabDressing.js';
 
 export const EVERYDAY_SPACE_KIT_SALT = 'everydaySpaceKit';
@@ -215,6 +217,33 @@ const SECTOR_SKIP_IDS = Object.freeze({
   sector_ceres_belt: Object.freeze(['place_slurry_tank', 'place_sensor_mast']),
   sector_tethys_junction: Object.freeze(['place_transponder_gate', 'place_interdiction_buoy']),
 });
+
+const PALETTE_CLASS_BY_REF = new Map(Object.entries(SECTOR_PALETTE_CLASSES).map(([key, value]) => [value, key]));
+
+/**
+ * The colour class a sector dresses under. world.js keeps a private copy of this lookup until the
+ * boss-record work lands; both read the same table, so they agree.
+ */
+export function kitPaletteClassOfSector(sectorId) {
+  const sector = SECTOR_BY_ID.get(sectorId);
+  if (!sector) return 'core';
+  if (PALETTE_CLASS_BY_REF.has(sector.palette)) return PALETTE_CLASS_BY_REF.get(sector.palette);
+  const p = sector.palette || {};
+  for (const [key, value] of Object.entries(SECTOR_PALETTE_CLASSES)) {
+    if (p.nebulaTint === value.nebulaTint && p.fog === value.fog) return key;
+  }
+  return 'core';
+}
+
+/** Every kit model the sector's picker can choose from, in manifest order: the closed set the loader plans. */
+export function everydaySpaceKitPoolForSector(sectorId) {
+  const pool = allowedModels(sectorId, kitPaletteClassOfSector(sectorId));
+  // Veil composes its authored research edge, including a locker that is not in the random pool.
+  if (sectorId === VEIL_RESEARCH_EDGE_SECTOR_ID) {
+    for (const model of VEIL_RESEARCH_EDGE_MODELS) if (!pool.some((entry) => entry.id === model.id)) pool.push(model);
+  }
+  return Object.freeze(pool);
+}
 
 function allowedModels(sectorId, paletteClass) {
   const skip = new Set(SECTOR_SKIP_IDS[sectorId] || []);

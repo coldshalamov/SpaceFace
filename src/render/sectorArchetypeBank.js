@@ -45,12 +45,12 @@ export function resolveSectorCastItemLoadSpec(item) {
   if (entry?.sourceUrl) {
     return Object.freeze({
       url: entry.sourceUrl,
-      slot: entry.slot || ((item?.kind === 'ship' || item?.kind === 'enemy' || item?.kind === 'player') ? 'hull' : 'place'),
+      slot: entry.slot || item?.slot || ((item?.kind === 'ship' || item?.kind === 'enemy' || item?.kind === 'player') ? 'hull' : 'place'),
     });
   }
   if (/\.glb$/i.test(clean)) {
     const url = clean.startsWith('assets/') ? clean : `${RELEASE_PARTS_PREFIX}${clean}`;
-    const slot = (item?.kind === 'ship' || item?.kind === 'enemy' || item?.kind === 'player') ? 'hull' : 'place';
+    const slot = item?.slot || (item?.kind === 'ship' || item?.kind === 'enemy' || item?.kind === 'player') ? 'hull' : 'place';
     return Object.freeze({ url, slot });
   }
   return null;
@@ -78,7 +78,7 @@ function normalizePlaceRef(raw) {
     || trimmed;
 }
 
-function addCastItem(byKey, ref, kind, sourceTag) {
+function addCastItem(byKey, ref, kind, sourceTag, slot = null) {
   const resolved = normalizePlaceRef(ref);
   if (!resolved) return;
   // Procedural fauna/machine identifiers have no GLB asset file.
@@ -94,7 +94,7 @@ function addCastItem(byKey, ref, kind, sourceTag) {
     if (sourceTag) existing.sources.add(sourceTag);
     return;
   }
-  byKey.set(key, { key, ref: resolved, kind, priority, sources: new Set(sourceTag ? [sourceTag] : []) });
+  byKey.set(key, { key, ref: resolved, kind, priority, sources: new Set(sourceTag ? [sourceTag] : []), ...(slot ? { slot } : null) });
 }
 
 function inspectObjectIntoCast(byKey, obj, defaultKind, sourceTag) {
@@ -150,7 +150,7 @@ export function stackCastItems(stack) {
   for (const level of stack || []) {
     if (level.tier === 'mode') continue;
     for (const row of level.rows) {
-      for (const file of row.files) addCastItem(byKey, file, castKindOfRow(row), row.family);
+      for (const file of row.files) addCastItem(byKey, file, castKindOfRow(row), row.family, row.slot);
     }
   }
   return [...byKey.values()]
@@ -175,7 +175,7 @@ export function collectSectorCastSpecs(state, sectorId = null, options = {}) {
       : levelStackFor({ mode: 'adventure', sectorId: sid || null });
     for (const level of stack) {
       for (const row of level.rows) {
-        for (const file of row.files) addCastItem(byKey, file, castKindOfRow(row), row.family);
+        for (const file of row.files) addCastItem(byKey, file, castKindOfRow(row), row.family, row.slot);
       }
     }
   }

@@ -223,3 +223,26 @@ test('prepareSectorCast marks keys DECODED in the same table the loader reads', 
   assert.equal(bank.isSectorCastResident('sector_ceres_belt'), true);
   assert.equal(bank.stats().residentArchetypes, planTable.residentCount());
 });
+
+// ---------------------------------------------------------------------------------------------
+// The heist payload bodies are rows of the Tethys sector, and the loader resolves them to exactly the
+// file and slot the draw path picks.
+// ---------------------------------------------------------------------------------------------
+import { levelStackFor } from '../src/render/contentManifest.js';
+import { resolveSectorCastItemLoadSpec, stackCastItems } from '../src/render/sectorArchetypeBank.js';
+import { authoredPayloadFileForEntity, authoredPayloadSlotForEntity } from '../src/render/partsLibrary.js';
+import { HEIST_LAUNCH_VARIANTS, PQ019_HEIST_SECTOR_ID } from '../src/data/heistFacilities.js';
+
+test('every heist launch variant payload is a Tethys manifest row that loads to the draw path file and slot', () => {
+  const items = stackCastItems(levelStackFor({ mode: 'adventure', sectorId: PQ019_HEIST_SECTOR_ID }));
+  for (const variant of Object.values(HEIST_LAUNCH_VARIANTS)) {
+    const assetId = variant.payload.authoredPayloadAssetId;
+    const entity = { type: 'payload', data: { authoredPayloadAssetId: assetId } };
+    const file = authoredPayloadFileForEntity(entity);
+    const item = items.find((entry) => entry.key === file.toLowerCase());
+    assert.ok(item, `${assetId}: the Tethys stack names ${file}`);
+    const spec = resolveSectorCastItemLoadSpec(item);
+    assert.equal(spec.url, `assets/ships/release/parts/${file}`);
+    assert.equal(spec.slot, authoredPayloadSlotForEntity(entity), `${assetId}: the slot the draw path loads it in`);
+  }
+});

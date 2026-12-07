@@ -113,3 +113,74 @@ test('the gate wing and station patrol hull (ship_wasp) and every traffic hull l
     for (const file of shipDefFiles('ship_wasp')) assert.ok(have.has(file), `${sector.id} lacks the wasp hull`);
   }
 });
+
+// ---------------------------------------------------------------------------------------------
+// The world's kit and wreck dressing is a closed pool per sector. The census runs the real pickers
+// over 64 seeds in every sector (never the manifest's own pool lists) and fails if a body the seed
+// can choose is missing from that sector's level stack: it would decode at the glass.
+// ---------------------------------------------------------------------------------------------
+import { everydaySpaceKitDressingForSector, kitPaletteClassOfSector, EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID } from '../src/data/everydaySpaceKitDressing.js';
+import { wreckAftermathDressingForSector, WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../src/data/wreckAftermathDressing.js';
+
+function seededRng(seed) {
+  let a = (seed * 2654435761) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function sectorAnchors(sector) {
+  const origin = sector.position || { x: 0, z: 0 };
+  const at = (row, i) => (row && row.pos) || { x: origin.x + 120 * (i + 1), z: origin.z + 60 * i };
+  const wrecks = (sector.pois || []).filter((p) => p.type === 'wreck' || p.type === 'derelict')
+    .map((p, i) => ({ ...p, poiId: p.id, pos: at(p, i + 3) }));
+  return {
+    stations: (sector.stations || []).map((st, i) => ({ stationId: st.id, ...st, pos: at(st, i) })),
+    gates: (sector.gates || []).map((g, i) => ({ ...g, pos: at(g, i + 6) })),
+    fields: (sector.fields || []).map((f, i) => ({ ...f, center: f.center || at(f, i + 9) })),
+    pois: sector.pois || [],
+    wrecks,
+    origin,
+    worldRadius: sector.worldRadius || 4000,
+    enemyDensity: sector.enemyDensity,
+  };
+}
+
+test('every kit and wreck body any seed can place in a sector is in that sector\'s load stack', () => {
+  const missing = [];
+  let placed = 0;
+  for (const sector of SECTORS) {
+    const files = new Set();
+    for (const level of levelStackFor({ mode: 'adventure', sectorId: sector.id })) {
+      for (const file of level.files) files.add(String(file).toLowerCase());
+    }
+    const klass = kitPaletteClassOfSector(sector.id);
+    const anchors = sectorAnchors(sector);
+    for (let seed = 1; seed <= 64; seed += 1) {
+      const rows = [
+        ...everydaySpaceKitDressingForSector(sector.id, klass, seededRng(seed), anchors),
+        ...wreckAftermathDressingForSector(sector.id, klass, seededRng(seed + 1000), anchors),
+      ];
+      for (const row of rows) {
+        placed += 1;
+        const ref = EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID[row.placeId] || WRECK_AFTERMATH_PLACE_FILE_BY_ID[row.placeId]
+          || `places/${row.placeId}.glb`; // an authored-only body names its own file
+        if (!ref || !files.has(String(ref).toLowerCase())) missing.push(`${sector.id}:${row.placeId}`);
+      }
+    }
+  }
+  assert.ok(placed > 1000, `the census placed ${placed} bodies, so it is really running the pickers`);
+  assert.deepEqual([...new Set(missing)], [], 'a placeable dressing body is missing from its sector\'s manifest rows');
+});
+
+test('Helios (no wreck field by rule) loads no wreck bodies; kill-hulk rosters stay a documented runtime warm', () => {
+  const heliosFiles = levelStackFor({ mode: 'adventure', sectorId: 'sector_helios_prime' })
+    .flatMap((level) => [...level.files]).map((f) => String(f).toLowerCase());
+  assert.equal(heliosFiles.some((f) => f.includes('place_aftermath_')), false, 'Helios skips the wreck field');
+  // The kill-hulk roster (the hulls a kill can wreck) is warmed by name at runtime (warmKillHulkRoster in the
+  // renderer): it depends on what the player kills, not on the sector, so it is not a manifest row.
+});

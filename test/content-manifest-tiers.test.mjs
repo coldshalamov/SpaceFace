@@ -17,7 +17,7 @@ const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 // not reproduce through the cast path: the old Swarm cast returned 0 items (its roster rows carry `enemyId`, the
 // cast read `shipDefId`/`defId`/`id`), and the old static Pallas cast measures 54.77 here. The manifest totals are
 // larger than any census because they add the boss packs, the dock previews and every traffic role. Pinned, not tuned.
-const PINNED = { swarm: 36.17, helios: 78.45, peak: 78.45, peakId: 'sector_helios_prime', censusHelios: 46.07, censusPallas: 54.77 };
+const PINNED = { swarm: 36.17, helios: 84.63, peak: 97.35, peakId: 'sector_tethys_junction', censusHelios: 46.07, censusPallas: 54.77 };
 
 
 test('registry: a second registration replaces the first until the first read, then throws', () => {

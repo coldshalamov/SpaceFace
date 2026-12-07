@@ -6,6 +6,9 @@
 // does not shift. Wrecks are landmarks: one family per field, hero hulls rare,
 // fragments shed from that family's fracture grammar, never station-apron confetti.
 
+import { SECTOR_BY_ID } from './sectors.js';
+import { kitPaletteClassOfSector } from './everydaySpaceKitDressing.js';
+
 export const WRECK_AFTERMATH_SALT = 'wreckAftermath';
 export const WRECK_AFTERMATH_MAX_PER_SECTOR = 4;
 export const WRECK_AFTERMATH_MAX_BATTLE_PER_SECTOR = 6;
@@ -452,4 +455,38 @@ export function wreckAftermathDressingForSector(sectorId, paletteClass, rng, anc
 
   const admitted = rows.filter((row) => clearOfStations(row.pos, stations, WRECK_AFTERMATH_STATION_APRON)).slice(0, cap);
   return Object.freeze(spaceWreckRows(admitted, stations, anchors.wrecks || [], fieldAngle));
+}
+
+const FAMILY_HINTS = Object.freeze([
+  ['ore_freighter', /ore|hopper|freighter|driller|barge|seam/],
+  ['corvette', /pirate|corvette|cruiser|patrol|military|concord/],
+  ['liner', /liner|passenger|drum|boat|habitat/],
+]);
+
+/**
+ * Every wreck model a sector's field can draw: the families its class and danger can pick, plus the
+ * family a wreck on its own chart names, with each family's heroes and shed parts.
+ */
+export function wreckAftermathPoolForSector(sectorId) {
+  if (WRECK_AFTERMATH_SKIP_SECTORS.includes(String(sectorId || ''))) return Object.freeze([]);
+  const sector = SECTOR_BY_ID.get(sectorId);
+  const klass = kitPaletteClassOfSector(sectorId);
+  const battleSite = klass === 'fringe' || klass === 'anomaly' || Number(sector && sector.enemyDensity) >= 0.4;
+  const families = new Set();
+  if (battleSite) { families.add('corvette'); families.add('liner'); }
+  if (klass === 'belt') { families.add('ore_freighter'); families.add('liner'); }
+  if (klass === 'core' || (!battleSite && klass !== 'belt')) FAMILIES.forEach((family) => families.add(family));
+  for (const poi of (sector && sector.pois) || []) {
+    if (poi.type !== 'wreck' && poi.type !== 'derelict') continue;
+    const name = String(poi.name || poi.id || '').toLowerCase();
+    const hint = FAMILY_HINTS.find(([, pattern]) => pattern.test(name));
+    if (hint) families.add(hint[0]);
+  }
+  const stems = new Set();
+  for (const family of families) {
+    const shed = WRECK_AFTERMATH_FAMILY_SHED[family];
+    for (const list of [shed.debris, shed.components, shed.fragments]) list.forEach((stem) => stems.add(stem));
+  }
+  return Object.freeze(WRECK_AFTERMATH_SPAWN_MODELS.filter((model) =>
+    stems.has(model.stem) || (model.kind === 'hero' && families.has(model.family))));
 }
