@@ -19,12 +19,11 @@
 // Time: the sim only REQUESTS a scale with an easeMs; the clock hosts ease pacing in wall time
 // (src/core/clock.js PacingRamp). Sim ticks stay fixed. Deterministic: state.simTime only.
 import { createTimeEffects, normalizeGameSpeed, GAME_SPEED_TIME_SOURCE } from '../core/timeEffects.js';
-import { publishAimLead } from '../combat/aimPoint.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed } from '../combat/physicalEffects.js';
 import { momentDetector } from './momentDetector.js';
 import {
   TELEKINESIS_TIME_SOURCE, TELEKINESIS_SCALE, TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS,
-  TELEKINESIS_AIM_WINDOW_S, TELEKINESIS_MAX_BOXES,
+  TELEKINESIS_AIM_WINDOW_S, telekinesisMaxBoxes, telekinesisLevelFor, telekinesisRechargeFor,
   telekinesisOwned, telekinesisBox, telekinesisBoxQuery, telekinesisBoxCatches, telekinesisCatches,
   telekinesisEligible, telekinesisDirection, telekinesisImpulse, telekinesisRechargeS,
 } from '../data/telekinesis.js';
@@ -53,9 +52,9 @@ function ensureTelekinesis(state) {
   return player.telekinesis;
 }
 
-/** Telekinesis level: 1 plus owned level nodes (the Powers-branch nodes land with wave 2). */
-export function telekinesisLevel() {
-  return 1;
+/** Telekinesis level: 1 plus the owned level nodes (Strong Mind +1, Gravity Storm +2). */
+export function telekinesisLevel(state) {
+  return telekinesisLevelFor(state);
 }
 
 export const telekinesis = {
@@ -113,8 +112,6 @@ export const telekinesis = {
       }
     }
     this._moments.update(dt, state);
-    // The one lead, mirrored for the HUD, radar and reticle (combat/aimPoint.js). Runs every flight tick.
-    if (state.mode === 'flight') publishAimLead(state);
 
     const tk = ensureTelekinesis(state);
     if (!tk) return;
@@ -157,7 +154,7 @@ export const telekinesis = {
         const box = telekinesisBox(this._rightFrom, edge);
         this._rightFrom = null;
         if (box) {
-          if (tk.boxes.length < TELEKINESIS_MAX_BOXES) tk.boxes.push(box);
+          if (tk.boxes.length < telekinesisMaxBoxes(state)) tk.boxes.push(box);
         } else if (tk.boxes.length === 0 && !this._enteringPress) {
           // A tap with nothing lit leaves. The tap that ENTERED aim does not: click once to
           // start, then drag.
@@ -251,7 +248,7 @@ export const telekinesis = {
       dir: { x: dir.x, z: dir.z },
       ids,
     };
-    if (thrown > 0) tk.readyAt = state.simTime + telekinesisRechargeS(level);
+    if (thrown > 0) tk.readyAt = state.simTime + telekinesisRechargeFor(state, level);
     if (this.bus) this.bus.emit('telekinesis:cast', { thrown, tick: state.tick, dir: tk.lastCast.dir });
     this._leave(state, tk, 'cast');
   },

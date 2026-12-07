@@ -8,6 +8,7 @@ import {
   tickAutoTarget,
 } from '../combat/autoTargetMode.js';
 import { tickSelection } from '../combat/targetSelect.js';
+import { publishAimLead } from '../combat/aimPoint.js';
 
 const { BINDINGS: DEFAULT_BINDINGS, SCHEMES: SCHEME_BINDINGS } = DEFAULTS;
 
@@ -265,7 +266,10 @@ export const autoTargetAssist = {
     // One selection: Tab / Shift-Tab / break / clear edges, hostile auto-advance on death. Selection
     // is sim truth: it must not wait on pointer-lock legitimacy or window focus (an unfocused or
     // automated page never locks), so it runs in flight before the lock gate below.
-    if (live && (!live.mode || live.mode === 'flight')) tickSelection(live);
+    if (live && (!live.mode || live.mode === 'flight')) {
+      tickSelection(live);
+      publishAimLead(live);
+    }
     if (!inPureFlightForLock(live)) {
       if (live?.input?.autoAim) live.input.autoAim = null;
       this._runtime = createAutoTargetRuntime();
