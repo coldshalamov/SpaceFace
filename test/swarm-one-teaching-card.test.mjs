@@ -601,7 +601,7 @@ test('round one: a latch or a reel does not retire the rope card; a real throw d
   }, { state });
 });
 
-test('round one: with no throw the sim lets the shoot line through after the rope window', () => {
+test('round one: with no throw the rope window releases the shoot line but never retires the rope card', () => {
   const state = createState();
   withLane(({ lane, bus }) => {
     bus.emit('swarm:teachGate', { hold: true });
@@ -609,7 +609,8 @@ test('round one: with no throw the sim lets the shoot line through after the rop
     bus.emit('swarm:teach', ROPE);
     assert.equal(lane.visibleId(), ROPE.id);
     bus.emit('swarm:teachGate', { hold: false, reason: 'window' });
-    assert.equal(lane.visibleId(), BRIEF.id, 'the window closing retires the rope card and shows the shoot line');
+    assert.equal(lane.visibleId(), ROPE.id, 'the window closing only lets the held cards queue; the rope card stays until a throw');
+    assert.ok(lane.queuedIds().includes(BRIEF.id), 'the shoot line is queued behind the rope card');
   }, { state });
 });
 
@@ -700,5 +701,23 @@ test('a later run whose rope card was already shown does not hold the shoot line
     // Run two in the same page session: the rope card is spent, so nothing may wait for it.
     bus.emit('swarm:teachGate', { hold: true });
     assert.notEqual(lane.offer(BRIEF), 'held', 'the round brief is offered at once, not after the 8 s rope window');
+  }, { state });
+});
+
+test('the rope card outlives the rope window and retires only on a real throw; the held cards queue behind it', () => {
+  const state = createState();
+  state.playerId = 1;
+  withLane(({ lane, bus }) => {
+    bus.emit('swarm:teachGate', { hold: true });
+    assert.equal(lane.offer(BRIEF), 'held');
+    bus.emit('swarm:teach', ROPE);
+    assert.equal(lane.visibleId(), ROPE.id);
+    // The sim's window closes with no throw: the held cards are released, the rope card stays.
+    bus.emit('swarm:teachGate', { hold: false, reason: 'window' });
+    assert.equal(lane.visibleId(), ROPE.id, 'no throw yet: the rope card is still showing');
+    assert.ok(lane.queuedIds().includes(BRIEF.id), 'the round brief waits behind the rope card');
+    // A real throw retires the rope card and the next card seats.
+    bus.emit('massline:throw', {});
+    assert.equal(lane.visibleId(), BRIEF.id, 'the throw retires the rope card and the brief seats');
   }, { state });
 });

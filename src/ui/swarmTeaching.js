@@ -471,12 +471,21 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       line: 'Time almost stops. Drag a box over what you want to throw, drag a direction, let go.' });
   };
 
-  /** Let go of round one's rope gate: the sticky rope card steps aside and the held cards seat in order. */
-  const releaseRopeGate = () => {
+  /** The sticky rope card ends only on a real throw (or a run boundary), never on a clock. */
+  const retireStickyCards = () => {
+    for (const rec of [...cards.values()]) if (rec.card.sticky) retireCard(rec.card.id);
+  };
+
+  /**
+   * Let go of round one's rope gate so the cards held behind it can seat. A real throw also retires
+   * the sticky rope card; when the sim's rope window merely closed (`reason: 'window'`) the rope card
+   * stays up and the held cards queue behind it, seating the moment the throw retires it.
+   */
+  const releaseRopeGate = (reason = 'throw') => {
     const wasHolding = ropeGate.hold || ropeGate.held.length > 0;
     ropeGate.hold = false;
     if (wasHolding) {
-      for (const rec of [...cards.values()]) if (rec.card.sticky) retireCard(rec.card.id);
+      if (reason !== 'window') retireStickyCards();
       const held = ropeGate.held.splice(0);
       for (const raw of held) offer(raw);
     }
@@ -545,12 +554,13 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
         // offered: on a later run in the same page session the card is already seen and would
         // never come, so holding would leave the lane empty until the window closes.
         if (!teachingMechanicUsed(SWARM_TEACH_MECHANIC.ropeThrow) && !seen.has(ROPE_LESSON_CARD_ID)) ropeGate.hold = true;
-      } else releaseRopeGate();
+      } else releaseRopeGate(clean(p.reason));
     }));
     // A real throw (a roped body let go with throw velocity) is the proof: it retires the rope card
     // and the throw card, and lets the shoot line through. Roping or reeling alone never does.
     unsubs.push(bus.on('massline:throw', () => {
       for (const m of [SWARM_TEACH_MECHANIC.ropeThrow, SWARM_TEACH_MECHANIC.throw]) { spend(m); used(m); }
+      retireStickyCards();
       releaseRopeGate();
     }));
     // The first telekinesis cast (a release that fires, the sim's `telekinesis:cast`) is the proof.
