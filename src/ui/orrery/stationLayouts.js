@@ -286,8 +286,9 @@ ${S} .sxb-ops .sx-tile__seat .so-icon { stroke:currentColor; }
 ${S} .sxb-ops .sx-tile:is(:hover, :focus-visible) { color:rgb(${BONE} / .9) !important; outline:none !important; }
 ${S} .sxb-ops .sx-tile.is-active { color:rgb(248 244 234) !important; }
 ${S} .sxb-ops .sx-tile.is-active .sx-tile__label { text-shadow:0 0 14px rgb(0 0 0 / .7); }
-${S} .sxb-ops .sx-tile__badge { background:none !important; border:0 !important; color:rgb(248 244 234) !important; font-weight:700 !important;
-  font-size: 12px !important; letter-spacing:.06em !important; margin-right:6px; }
+${S} .sxb-ops .sx-tile__badge { order:3 !important; display:inline-flex; align-items:center; justify-content:center; min-width:16px; height:16px;
+  padding:0 5px !important; margin:0 0 0 7px !important; border:0 !important; border-radius:999px !important; background:rgb(240 163 58) !important;
+  color:rgb(16 17 20) !important; font-weight:800 !important; font-size: 11px !important; line-height:16px !important; letter-spacing:0 !important; }
 ${S} .sxb-ops .sx-tile.is-attention .sx-tile__seat::before { display:none !important; }
 ${S} .sxb-ops .so-berth-status { color:rgb(${BONE} / .7) !important; font-size: 12px !important; letter-spacing:.24em !important; font-weight:650;
   background:none !important; border:0 !important; }
