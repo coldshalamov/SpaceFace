@@ -52,6 +52,7 @@ export const SWARM_HELP_ROWS = Object.freeze([
   ['Shift', 'Boost / dash', 'boost'],
   ['Q', 'Wheel — hold · aim · release'],  // Call-in lives on the wheel (G18-02b)
   ['E', 'Interact'],
-  ['Tab', 'Scoreboard'],
+  ['Tab', 'Pick an enemy · Shift+Tab a rock or wreck'],
+  ['C', 'Scoreboard'],
   ['Esc', 'Pause'],
 ]);

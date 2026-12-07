@@ -21,31 +21,15 @@
 // One Points draw. Every buffer is built once; nothing allocates per frame.
 
 import * as THREE from 'three';
+import { POINTER_LEASH, leashBreakPx } from '../ui/pointerLeash.js';
 import * as timeEffects from '../core/timeEffects.js';
 import { SelectionSigil, SIGIL_CLASS, resolveSelectionSigil, sigilRadius } from './selectionSigil.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 
-/**
- * The leash (owner: "it has to drag a bit in the direction of the movement but not break loose ...
- * unless it's moved off its base a lot"). The INPUT layer owns the spring and the break edge; this one
- * table is the shared set of numbers so a played tuning call is one edit. The input layer writes
- * `state.render.pointerLeash = { x, y, max }` each frame while a lock is shown: the offset of the
- * pointer from the lock point in screen pixels (y down) and the break distance in pixels.
- */
-export const POINTER_LEASH = Object.freeze({
-  breakPx: 170,
-  breakShortSideFrac: 0.16,
-  springHalfLifeS: 0.35,
-  /** How far the core may lean, in sigil radii, at the end of the leash. */
-  leanMaxRadii: 0.8,
-  /** Presentation smoothing of the reported offset (seconds). */
-  followTauS: 0.04,
-});
-
-/** The distance at which the input layer breaks the lock. */
-export function leashBreakPx(viewW, viewH) {
-  return Math.max(POINTER_LEASH.breakPx, Math.min(viewW, viewH) * POINTER_LEASH.breakShortSideFrac);
-}
+// The leash numbers live in one table beside the spring that uses them (src/ui/pointerLeash.js). The
+// input layer writes `state.render.pointerLeash = { x, y, max }` each frame: the offset of the pointer
+// from the lock point in screen pixels (y down) and the break distance in pixels.
+export { POINTER_LEASH, leashBreakPx };
 
 export const RETICLE = Object.freeze({
   sweepS: 0.15,

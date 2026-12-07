@@ -109,5 +109,6 @@ test('leash: a long drag breaks in its own direction; the short side widens the 
   let dir = null;
   for (let i = 0; i < 30 && !dir; i++) dir = movePointerLeash(leash, 0, -12, max);
   assert.ok(dir && dir.y < -0.99 && Math.abs(dir.x) < 1e-9, 'breaks upward, along the drag');
-  assert.deepEqual([leash.x, leash.y], [0, 0], 'the offset resets once it lets go');
+  assert.ok(leash.y < -170, 'the offset is held until the sim drops the lock');
+  assert.equal(movePointerLeash(leash, 0, -50, max), null, 'and the break is sent once');
 });

@@ -10,20 +10,35 @@
 // Pure maths, no DOM and no state: the UI input router feeds it pointer motion and a frame clock, and
 // publishes the offset on `state.render.pointerLeash` for the pointer to lean along (S4).
 
-import { POINTER_LEASH, leashBreakPx } from '../render/targetReticle.js';
+/** The one table of leash numbers (the pointer in render/targetReticle.js reads it too). */
+export const POINTER_LEASH = Object.freeze({
+  breakPx: 170,
+  breakShortSideFrac: 0.16,
+  springHalfLifeS: 0.35,
+  /** How far the core may lean, in sigil radii, at the end of the leash. */
+  leanMaxRadii: 0.8,
+  /** Presentation smoothing of the reported offset (seconds). */
+  followTauS: 0.04,
+});
+
+/** The distance at which the leash lets go. */
+export function leashBreakPx(viewW, viewH) {
+  return Math.max(POINTER_LEASH.breakPx, Math.min(viewW, viewH) * POINTER_LEASH.breakShortSideFrac);
+}
 
 export function createPointerLeash() {
-  return { x: 0, y: 0 };
+  return { x: 0, y: 0, broken: false };
 }
 
 export function resetPointerLeash(leash) {
   leash.x = 0;
   leash.y = 0;
+  leash.broken = false;
 }
 
 /** Spring the offset back toward zero over `dt` seconds (exponential, half-life from the table). */
 export function stepPointerLeash(leash, dt) {
-  if (!(dt > 0) || (leash.x === 0 && leash.y === 0)) return;
+  if (leash.broken || !(dt > 0) || (leash.x === 0 && leash.y === 0)) return;
   const k = Math.pow(0.5, dt / POINTER_LEASH.springHalfLifeS);
   leash.x *= k;
   leash.y *= k;
@@ -36,14 +51,14 @@ export function stepPointerLeash(leash, dt) {
  * the offset passes `maxPx`, and resets the offset; otherwise null.
  */
 export function movePointerLeash(leash, dx, dy, maxPx) {
-  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return null;
+  if (leash.broken || !Number.isFinite(dx) || !Number.isFinite(dy)) return null;
   leash.x += dx;
   leash.y += dy;
   const len = Math.hypot(leash.x, leash.y);
   if (len <= maxPx) return null;
-  const dir = { x: leash.x / len, y: leash.y / len };
-  resetPointerLeash(leash);
-  return dir;
+  // The offset is held (not zeroed) until the sim drops the lock, so the pointer leaves from where it
+  // was dragged; `broken` makes sure the break is sent once.
+  leash.broken = true;
+  return { x: leash.x / len, y: leash.y / len };
 }
 
-export { leashBreakPx };

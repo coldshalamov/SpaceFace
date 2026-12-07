@@ -736,7 +736,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (state.mode !== 'flight') return;
 
     // S5 — a live Swarm run admits only its compact set on this route: Esc pause, F1/H help,
-    // Tab scoreboard, the shared interact key (E). Every Adventure instrument key (maps, comms,
+    // C scoreboard (Tab is the target pick), the shared interact key (E). Every Adventure instrument key (maps, comms,
     // codex, find, fleet, photo, debug overlays) is inert while the run is live.
     if (isSwarmControls(state)) {
       if (key === 'Escape' || key === 'p' || key === 'P') {
@@ -752,8 +752,13 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         return;
       }
       if (key === 'Tab') {
+        // Tab picks an enemy in Swarm too (the flight input turns this same key event into a select
+        // edge); the scoreboard moved to C.
         ev.preventDefault();
-        if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
+        return;
+      }
+      if ((key === 'c' || key === 'C') && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        ev.preventDefault();
         bus.emit('swarm:scoreboardToggle', {});
         return;
       }
@@ -1354,7 +1359,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     const render = state.render;
     if (!leashLive()) {
       resetPointerLeash(leash);
-      if (render && render.pointerLeash) render.pointerLeash = null;
+      const idle = render && render.pointerLeash;
+      if (idle) { idle.x = 0; idle.y = 0; }
       return;
     }
     stepPointerLeash(leash, dt);
