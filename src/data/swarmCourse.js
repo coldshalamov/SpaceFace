@@ -29,64 +29,105 @@
 import { ARENA_BOSS_IDS, arenaBossIdentityFor } from './arenaBossIdentities.js';
 import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 
-function courseRound(round, name, twist, twistId, question = null) {
-  return Object.freeze({ round, name, twist, twistId, question });
+function roomSpec(phase, machines = []) {
+  return Object.freeze({ phase, machines: Object.freeze(machines.slice(0, 2)) });
+}
+
+function courseRound(round, name, twist, twistId, question = null, room = null) {
+  return Object.freeze({ round, name, twist, twistId, question, room: room || roomSpec('idle') });
 }
 
 export const SWARM_COURSE = Object.freeze([
-  courseRound(1, 'Doors Open', 'Ten Wasps, one gate. Throw a rock.', null),
+  // The first lesson is only ship, pack and loose rock; no machine crowds the rope lesson.
+  courseRound(1, 'Doors Open', 'Ten Wasps, one gate. Throw a rock.', null, null,
+    roomSpec('idle')),
+  // Two doors are the whole problem; the wall gun is hall furniture, not a round machine.
   courseRound(2, 'Second Helpings', 'Two gates. Let the wall gun work.', null,
-    'Second helpings, darling. Mind both doors.'),
+    'Second helpings, darling. Mind both doors.', roomSpec('idle')),
+  // Catching and returning the dart needs a quiet floor, with the heavy rocks offered as stock.
   courseRound(3, 'Hot Potato', 'Catch the dart. Throw it home.', null,
-    'Hot potato. Hands quick, heart quicker.'),
-  // PIT-01 — the lane itself is the reveal: no dealt card or wager rides its debut round.
+    'Hot potato. Hands quick, heart quicker.', roomSpec('idle')),
+  // The start press is always hall machinery; the round teaches it without spending a machine slot.
   courseRound(4, 'Mind the Gap', 'The lane kills for you. Stand clear.', null,
-    'Mind the gap. It bites both ways.'),
+    'Mind the gap. It bites both ways.', roomSpec('idle')),
+  // The Maw owns the middle; the furnace makes feeding it a readable, dangerous option.
   courseRound(5, 'Iron Maw', 'Throw right after its broadside.', null,
-    'Patience, darling. Let it shout first.'),
+    'Patience, darling. Let it shout first.', roomSpec('boss', ['furnace'])),
+  // A slow cross-lean makes straight charges miss the pilot who sidesteps.
   courseRound(6, 'The Charge', 'They charge straight. Be somewhere else.', null,
-    'Straight lines, darling. Stand sideways.'),
-  // plate_drift is the Foundry's own cover card: cover rocks appear and the sag walks them.
+    'Straight lines, darling. Stand sideways.', roomSpec('shutter_slow', ['shutters'])),
+  // Required by the lesson: cover rocks and the soft sag are the round.
   courseRound(7, 'Long Shots', 'Hide behind rocks. Pick off the edges.', 'plate_drift',
-    'Rocks are cover. Use every one.'),
-  // mine_drift rides hazards in on a bearing with the player's own team — mines that are
-  // also yours to use. Band round, so it serves at the minor voice and scaled wager.
+    'Rocks are cover. Use every one.', roomSpec('loose_plate')),
+  // Required by the lesson: the lane-close room salts the flight path with mines to return.
   courseRound(8, 'Breadcrumbs', 'Their mines are yours. Throw them back.', 'mine_drift',
-    'Dinner is served. Mind your feet.'),
+    'Dinner is served. Mind your feet.', roomSpec('shutter_lane_close')),
+  // The drag cushion keeps hooked bodies close enough for the pull-and-throw lesson.
   courseRound(9, 'Tug of War', 'They hook you. Pull harder. Throw them.', null,
-    'Attached already? Pull, darling. Pull.'),
+    'Attached already? Pull, darling. Pull.', roomSpec('absorbent_screen')),
+  // The wing breaks into the crusher corridor named by the twist.
   courseRound(10, 'Corsair Wing', 'Break the wing. Then mind the crusher.', null,
-    'Five as one. Ruin the formation.'),
-  courseRound(11, 'The Umbrella', 'Kill the Warden. The rest go bare.', null),
-  courseRound(12, 'Delivery', 'Cut the container loose before it stops.', 'delivery'),
-  courseRound(13, 'Lights Out', 'Follow the lane lights. Fear the dark.', 'lights_out'),
-  courseRound(14, 'Pinned Down', 'They pin your toys. Don\'t stop throwing.', null),
-  courseRound(15, 'Mirrorjaw Foreman', 'Hit it with a rock, never guns.', null),
-  // Rush Hour is the lane again, doubled: the freight owner runs strings both ways at twice
-  // the cadence for the round (SWARM-LATE-ROUNDS-1). The card it used to deal pulled the room
-  // sideways, which was never traffic.
-  courseRound(16, 'Rush Hour', 'Both lanes run. Let traffic do it.', 'rush_hour'),
-  courseRound(17, 'No Small Change', 'Small things die. Throw something big.', null),
-  // sprocket_crate is salvage riding in that you lose if you do not go get it — the
-  // Highway Robbery's chase-or-lose-it pressure as one authored crate.
-  // Review 2026-11-11: sprocket_crate is a supply reward, not theft — the theft mechanic is C01-05's.
-  courseRound(18, 'Highway Robbery', 'They steal Scrap. Chase them down.', 'highway_robbery'),
-  courseRound(19, 'The Law', 'They stop for lane lights. Bait them.', 'the_law'),
-  courseRound(20, 'The Yardmaster', 'Watch the lanes. They\'ll turn mid-fight.', 'the_yardmaster'),
-  // reef_surge's own telegraph is the round's lesson: the room moves. Let it throw for you.
-  courseRound(21, 'The Wall', 'Guns won\'t help. Let the room kill.', 'reef_surge'),
-  courseRound(22, 'Chain Gang', 'Swing one. You\'ll swing them all.', 'chain_gang'),
-  // shepherd_pulse's tell — "they fly as one. Break the one." — is the Choir's find-the-singer,
-  // and the room now fields one: a zealot singers the pack through the warden guard link until
-  // it dies (SWARM-LATE-ROUNDS-1). The card is no longer dealt over the room's own singer.
-  courseRound(23, 'The Choir', 'Find the singer. Break the song.', 'choir'),
-  courseRound(24, 'Everything Must Go', 'Half price. Double trouble. Ninety seconds.', 'everything_must_go'),
-  courseRound(25, 'The Anvil', 'It won\'t move. Feed it everything else.', null),
-  courseRound(26, 'The Umbrella, Again', 'Two Wardens. Split them. Strip them.', null),
-  courseRound(27, 'Tailgate', 'It rides the freight. Hit it from the lane.', 'tailgate'),
-  courseRound(28, 'Black Friday', 'Everything falls at once. Grab and throw.', 'black_friday'),
-  courseRound(29, 'Quiet', 'Forty quiet seconds. Then every gate opens.', 'quiet'),
-  courseRound(30, 'The Forge Regent', 'Feed furnace. Dodge furnace. Kill Regent.', null),
+    'Five as one. Ruin the formation.', roomSpec('boss', ['crusher'])),
+  // Stripping the umbrella is a sightline fight, so the room offers plates without another machine.
+  courseRound(11, 'The Umbrella', 'Kill the Warden. The rest go bare.', null, null,
+    roomSpec('loose_plate')),
+  // The delivery lane stays readable because the shutters sweep its edges on a slow clock.
+  courseRound(12, 'Delivery', 'Cut the container loose before it stops.', 'delivery', null,
+    roomSpec('shutter_slow', ['shutters'])),
+  // Lights Out is authored darkness; no field or machine may compete with the lane lights.
+  courseRound(13, 'Lights Out', 'Follow the lane lights. Fear the dark.', 'lights_out', null,
+    roomSpec('idle')),
+  // Pinning toys is nastier when the slow shutters keep crossing the throwing lanes.
+  courseRound(14, 'Pinned Down', "They pin your toys. Don't stop throwing.", null, null,
+    roomSpec('shutter_slow', ['shutters'])),
+  // The Foreman is fought with loose mass; the boss room stays free of extra machines.
+  courseRound(15, 'Mirrorjaw Foreman', 'Hit it with a rock, never guns.', null, null,
+    roomSpec('boss')),
+  // Traffic is already the machine; the cross-current only makes its timing legible.
+  courseRound(16, 'Rush Hour', 'Both lanes run. Let traffic do it.', 'rush_hour', null,
+    roomSpec('shutter_lane_close')),
+  // Big throws matter, so cover-scale rocks and the sag stay while machines stay out.
+  courseRound(17, 'No Small Change', 'Small things die. Throw something big.', null, null,
+    roomSpec('loose_plate')),
+  // The chase crosses alternating pull and shove lanes instead of camping one exit.
+  courseRound(18, 'Highway Robbery', 'They steal Scrap. Chase them down.', 'highway_robbery', null,
+    roomSpec('shutter_alternating')),
+  // Baiting lane law works because the shutters visibly own the lanes.
+  courseRound(19, 'The Law', 'They stop for lane lights. Bait them.', 'the_law', null,
+    roomSpec('shutter_slow', ['shutters'])),
+  // The Yardmaster turns the fight through the shuttered lanes its name promises.
+  courseRound(20, 'The Yardmaster', "Watch the lanes. They'll turn mid-fight.", 'the_yardmaster', null,
+    roomSpec('boss', ['shutters'])),
+  // The room must kill: the furnace is both hazard and feed chute.
+  courseRound(21, 'The Wall', "Guns won't help. Let the room kill.", 'reef_surge', null,
+    roomSpec('furnace_active', ['furnace'])),
+  // Swinging linked bodies needs cover geometry, not another active machine.
+  courseRound(22, 'Chain Gang', "Swing one. You'll swing them all.", 'chain_gang', null,
+    roomSpec('loose_plate')),
+  // The choir's song stays readable while the absorbent floor keeps the pack from scattering.
+  courseRound(23, 'The Choir', 'Find the singer. Break the song.', 'choir', null,
+    roomSpec('absorbent_screen')),
+  // Ninety seconds of trade pressure uses the furnace as the obvious disposal valve.
+  courseRound(24, 'Everything Must Go', 'Half price. Double trouble. Ninety seconds.', 'everything_must_go', null,
+    roomSpec('furnace_active', ['furnace'])),
+  // The Anvil is fed into the crusher corridor rather than moved by guns.
+  courseRound(25, 'The Anvil', "It won't move. Feed it everything else.", null, null,
+    roomSpec('boss', ['crusher'])),
+  // Splitting two Wardens is a cover-and-sightline problem before it is a machine problem.
+  courseRound(26, 'The Umbrella, Again', 'Two Wardens. Split them. Strip them.', null, null,
+    roomSpec('loose_plate')),
+  // Tailgating the freight line is sharpened by the mined cross-current at its mouth.
+  courseRound(27, 'Tailgate', 'It rides the freight. Hit it from the lane.', 'tailgate', null,
+    roomSpec('shutter_lane_close')),
+  // Everything falling at once needs both disposal machines visible and feared.
+  courseRound(28, 'Black Friday', 'Everything falls at once. Grab and throw.', 'black_friday', null,
+    roomSpec('furnace_active', ['furnace', 'crusher'])),
+  // Quiet is the silence before every gate; no machine or field may speak first.
+  courseRound(29, 'Quiet', 'Forty quiet seconds. Then every gate opens.', 'quiet', null,
+    roomSpec('idle')),
+  // The Regent's own twist names the furnace twice, and the crusher completes the forge.
+  courseRound(30, 'The Forge Regent', 'Feed furnace. Dodge furnace. Kill Regent.', null, null,
+    roomSpec('boss', ['furnace', 'crusher'])),
 ]);
 
 // SWARM-FIRST-RUN-1 — freight lanes exist only in the Foundry (round 4 on) and Tethys

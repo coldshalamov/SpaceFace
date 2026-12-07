@@ -40,6 +40,7 @@ import { CAPITAL_BOSS_ENCOUNTERS } from './encounters/capital-boss.js';
 import { hunterTrickById } from './hunterTricks.js';
 import { arenaBossIdentityFor } from './arenaBossIdentities.js';
 import { swarmCastFor, swarmCastIdsFor, swarmRoundBudget } from './swarmCourseCast.js';
+import { swarmCourseFor } from './swarmCourse.js';
 
 import { SWARM_RULESET } from './swarmRuleset.js';
 export { SWARM_RULESET };
@@ -816,32 +817,11 @@ export function swarmNextBossFor(wave, arenaId = null) {
 }
 
 /**
- * The room rotation. Never `idle` — see rule 3. Ordered so the first four waves teach the four
- * things a room can do (drag you, shove you, give you geometry, rake you) before repeating.
- * Boss waves override this with the arc's own `boss` room.
- *
- * OWNERSHIP: these entries are room-state TOKENS in the shared SURVIVAL_ARENA_PHASES vocabulary
- * (src/data/survivalWaves.js), not Helios machinery forced onto every arena. The wave plan is
- * deliberately arena-blind — survivalArena.planArenaInstallBody dispatches on `run.arenaId`,
- * and a law arena's own module (lagrangeCrucible, cinderSluiceArena, cryoDriftArena,
- * stormLatticeArena, asteroidMillArena, theHiveArena) translates each token into its own
- * machinery, so the same wave plays a DIFFERENT room in every arena: 'furnace_active' is the
- * Foundry's centre shove, the Crucible's pylon repulse, the Sluice at full push, the Drift's
- * three hot quadrants, the Lattice gone live, the Mill's lit crusher plate, the Hive's seething
- * heart. Arenas without a law module (helios_core's generic table plus the catalog's law-less
- * rooms) read the generic phase table in survivalArena — that fallback is the intent, not an
- * override. Mid-wave flips (sluice surges, hive growth, shutter slides, crusher bites) are each
- * module's own clocks and are never scheduled here.
+ * The room column's shared phase vocabulary. These are room-state TOKENS, not Helios machinery
+ * forced onto every arena: each law arena translates the same token into its own machinery at
+ * install. The course row owns which token a round plays; the open ladder reuses the thirty-row
+ * column until its owner authors ladder-specific rooms.
  */
-export const SWARM_ARENA_PHASE_CYCLE = Object.freeze([
-  'loose_plate',          // geometry first: cover to throw things into, plus a soft sag
-  'furnace_active',       // the centre shoves — nobody camps the middle
-  'shutter_slow',         // the whole room leans one way
-  'shutter_lane_close',   // a cross-current across the arrival lane, and mines at its mouth
-  'shutter_alternating',  // pull one flank, shove the other
-  'absorbent_screen',     // the room drinks momentum
-]);
-
 function clampInt(value, lo, hi) {
   const n = Math.trunc(Number(value));
   if (!Number.isFinite(n)) return lo;
@@ -1552,16 +1532,22 @@ export function swarmCastPackages(wave, bossOverride) {
 /**
  * The room-state token for this wave. Boss waves get the arc's loudest room; everything else
  * walks the cycle. This names WHICH state the wave plays, never WHAT gets built — the arena's
- * own law module owns the translation at install (see SWARM_ARENA_PHASE_CYCLE's ownership note).
+ * own law module owns the translation at install (see the room column's ownership note).
  * The signature stays wave-only on purpose: authored act rounds override the token outright,
  * and pact mutators wrap it through applyMutators; the arena arrives later, at the install
  * dispatch in survivalArena.
  */
+export function swarmArenaRoom(wave) {
+  const w = swarmWaveOf(wave);
+  // The ladder owner has no rows yet; until it does, it reuses the authored thirty-round room
+  // column rather than resurrecting the deleted six-round modulo.
+  return swarmCourseFor(((w - 1) % 30) + 1)?.room || { phase: 'idle', machines: [] };
+}
+
 export function swarmArenaPhase(wave) {
   const w = swarmWaveOf(wave);
   if (isSwarmBossWave(w)) return 'boss';
-  // -1 so wave 1 lands on `loose_plate`: cover exists from the very first fight.
-  return SWARM_ARENA_PHASE_CYCLE[(w - 1) % SWARM_ARENA_PHASE_CYCLE.length];
+  return swarmArenaRoom(w).phase || 'idle';
 }
 
 /**
