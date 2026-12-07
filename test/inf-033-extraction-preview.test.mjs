@@ -2,7 +2,7 @@
 //
 // A compact settlement preview beside the Extract offer: the figures leaving secures, what
 // flying on risks, and which amounts are run-only. The confirmed settlement must match the
-// preview exactly — run credits never become campaign credits.
+// preview exactly — run credits never become Adventure credits.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -77,7 +77,7 @@ test('INF-033: the preview names the secured figures, the risk, and run-only amo
   assert.match(lines.risk, /shop spends salvage/i);
   assert.match(lines.risk, /death ends the run/i);
   assert.match(lines.amounts, /earned credits count toward hangar bounty/i);
-  assert.match(lines.amounts, /never become campaign credits/i);
+  assert.match(lines.amounts, /never become Adventure credits/i);
 });
 
 test('INF-033: a Swarm cash-out names the Scrap payout and never the points', () => {

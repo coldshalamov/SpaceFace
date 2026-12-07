@@ -226,7 +226,7 @@ export function systemsOnlineDetail(completed, total) {
 // receipts carry no total — they arrive as warm-up milestones instead.
 const WORK_KIND_WORDS = Object.freeze({
   geometry: 'Placing the scenery',
-  textures: 'Uploading the textures',
+  textures: 'Getting the pictures ready',
   programs: 'Compiling the shaders',
   'first-draws': 'Warming the first look',
   meshes: 'Building the arena',
@@ -237,7 +237,7 @@ const WORK_KIND_WORDS = Object.freeze({
 // count above: when the last unit lands, the line says so.
 const WORK_KIND_DONE_WORDS = Object.freeze({
   geometry: 'The scenery is placed',
-  textures: 'The textures are in',
+  textures: 'The pictures are ready',
   programs: 'The shaders are compiled',
   'first-draws': 'The first look is ready',
   meshes: 'The arena is built',
@@ -252,8 +252,8 @@ export const COOK_STEP_WORDS = Object.freeze([
   ['library', 'Preparing ships'],
   ['pipeline', 'Lighting the arena'],
   ['drain', 'Lighting the arena'],
-  ['residency', 'Bringing the textures in'],
-  ['gpu', 'Bringing the textures in'],
+  ['residency', 'Getting the pictures ready'],
+  ['gpu', 'Getting the pictures ready'],
   ['sector', 'Building the scene'],
   ['seal', 'Preparing the first look'],
   ['capture', 'Preparing the first look'],

@@ -1470,7 +1470,7 @@ function stationRouteAction(stationId, title = 'Open Star Map') {
     title,
     body: station
       ? `Plot a route to ${station.name} in ${station.sectorName}.`
-      : 'Open the chart and review the next campaign destination.',
+      : 'Open the chart and review the next story destination.',
     stationId,
     sectorId: station && station.sectorId,
     source: 'missionLog-story',
@@ -3219,7 +3219,7 @@ export const missionLogScreen = {
     if (!m) {
       const empty = el('article', 'sf-mlog-card is-empty');
       if (kesslerScalePending(state)) {
-        empty.appendChild(el('p', 'sf-mlog-kicker', 'Campaign'));
+        empty.appendChild(el('p', 'sf-mlog-kicker', 'Story'));
         empty.appendChild(el('h2', 'k-display k-t-title', storyBeatDisplayName(STORY_BEATS[1].id)));
         stage.appendChild(empty);
         return;

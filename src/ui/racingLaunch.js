@@ -97,7 +97,7 @@ export function completeRacingLaunch(ctx) {
     // invalidates pending capture work, but only New Game/Continue may release quarantine.
     ctx?.bus?.emit?.('game:exitToMenu', { source: 'racing-launch-failed' });
     ctx?.bus?.emit?.('race:launchFailed', { contractId: row.contractId, reason: resolved?.reason || 'accept_failed' });
-    ctx?.bus?.emit?.('toast', { text: 'Circuit launch failed. Returned to the menu; campaign saves are unchanged.', kind: 'warn', ttl: 5 });
+    ctx?.bus?.emit?.('toast', { text: 'Circuit launch failed. Returned to the menu; your saves are unchanged.', kind: 'warn', ttl: 5 });
     return resolved || { ok: false, reason: 'accept_failed' };
   };
   // Worker lane: the arm resolves on the rpc ack — the same failure tail runs there.

@@ -511,7 +511,7 @@ export const MENU_MODE_GLOSSES = Object.freeze({
 });
 
 /** TITLE-01: the Adventure door's line (the glosses above are the secondary verbs'). */
-const ADVENTURE_DOOR_GLOSS = 'The campaign — your ship, the Helios Reach';
+const ADVENTURE_DOOR_GLOSS = 'Your ship, the Helios harbour';
 
 export function titleVerbOrder() {
   return ['swarm', 'continue', 'newGame', 'load', 'settings', 'help', 'quit'];
@@ -598,7 +598,7 @@ export const mainMenuScreen = {
       action,
       label: labels[action],
       containedNote: ['continue', 'newGame', 'swarm'].includes(action),
-      ...(action === 'continue' ? { sub: 'Checking saves...', current: true } : {}),
+      ...(action === 'continue' ? { sub: 'Checking saves…', current: true } : {}),
       ...(MENU_MODE_GLOSSES[action] ? { sub: MENU_MODE_GLOSSES[action] } : {}),
       ...(action === 'newGame' ? { sub: ADVENTURE_DOOR_GLOSS } : {}),
       ...(action === 'quit' ? { danger: true } : {}),
@@ -1039,7 +1039,7 @@ export const mainMenuScreen = {
       // shared store's 10s timeout behind 'Checking saves'.
       setDisabled(refs.bContinue, true, 'Checking saves');
       refs.saveSummary.classList.remove('has-save');
-      refs.saveSummary.textContent = 'Checking saves...';
+      refs.saveSummary.textContent = 'Checking saves…';
       this._syncCurrent();
       this._layoutTitleRow(true);
       reapplyTitleContinueLoadFailure(refs);

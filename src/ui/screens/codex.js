@@ -638,7 +638,7 @@ const WORLD_ROW_COPY = Object.freeze({
   }),
   refund: Object.freeze({
     sub: 'Scale 4 filing', open: 'The release went out in full, with interest, under a signature that has been dormant '
-      + 'longer than the contract has been open. Then the desk re-filed it. Nothing else about the campaign changed. That is the point.',
+      + 'longer than the contract has been open. Then the desk re-filed it. Nothing else about the story changed. That is the point.',
     sealed: 'The desk sealed nothing here. It simply re-filed it, which is worse.',
     note: 'Kessler, Scale 4, Helios Prime — Contract 47-A.',
   }),
