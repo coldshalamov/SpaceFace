@@ -11583,6 +11583,142 @@
      "intentAppend": "\n\nLEAD 22:35: moved to DeepSeek (packet FH1-DEL-LOOKS-DEAD; flash is out of Gemini credits and never started it)."
     },
     "reason": "moved"
+   },
+   {
+    "op": "addDep",
+    "id": "gameplay.flight-profile-readers",
+    "dep": "F0-CHECKS",
+    "reason": "lead 22:50 dep re-check: its text: exact once F0-CHECKS has check:sim on the production host"
+   },
+   {
+    "op": "addDep",
+    "id": "rc.del-fx-thruster",
+    "dep": "rc.del-fx-vfx",
+    "reason": "lead 22:50 dep re-check: its text: edit the precompile lines after rc.del-fx-vfx has landed"
+   },
+   {
+    "op": "addDep",
+    "id": "ui-screens.format-and-names",
+    "dep": "uiflight.tx-hud-formatters",
+    "reason": "lead 22:50 dep re-check: the flight HUD files are repointed by tx-hud-formatters first"
+   },
+   {
+    "op": "addDep",
+    "id": "rc.flip-hulls",
+    "dep": "F3-READINESS",
+    "reason": "lead 22:50 dep re-check: no stand-in draws only because F3-READINESS makes the closed set resident"
+   },
+   {
+    "op": "addDep",
+    "id": "F9-ONE-BRAIN",
+    "dep": "gameplay.ai-brood-rows",
+    "reason": "lead 22:50 dep re-check: its text names ai-brood-rows among its ancestors on the sim budget path"
+   },
+   {
+    "op": "addDep",
+    "id": "render-frame.title-lit-still",
+    "dep": "F-BUILD",
+    "reason": "lead 22:50 dep re-check: its mainMenu hunks land with F-BUILD title split"
+   },
+   {
+    "op": "addDep",
+    "id": "F-PROGRESS-SIM",
+    "dep": "F-COMBAT",
+    "reason": "lead 22:50 dep re-check: its text: after F-COMBAT because of the pilotHas sites in damage and collisionConsequences"
+   },
+   {
+    "op": "addDep",
+    "id": "uiflight.hud-rates",
+    "dep": "engine.frame-budget",
+    "reason": "lead 22:50 dep re-check: frame-budget text: hud-rates depends on this existing (the dropped link ran the wrong way)"
+   },
+   {
+    "op": "addDep",
+    "id": "engine.tests-tier-t0",
+    "dep": "engine.tests-delete-pins",
+    "reason": "lead 22:55 dep re-check wf_8a56909a-00d: T0 curates survivors and rewires the check composite in package.json; the 16 check lines and tier files must be deleted first to pick keepers."
+   },
+   {
+    "op": "addDep",
+    "id": "content.onb-lesson-silence",
+    "dep": "content.onb-verb-gate",
+    "reason": "lead 22:55 dep re-check wf_8a56909a-00d: Verb-gate converts and deletes onboarding.js branches; lesson-silence edits specific lines :351 and :3650 that may move or vanish."
+   },
+   {
+    "op": "addDep",
+    "id": "meta.settle-01",
+    "dep": "meta.payday-01",
+    "reason": "lead 22:55 dep re-check wf_8a56909a-00d: Payday-01 deletes extra emits in missions.js 5267-5446 and creates one mission:settled event; settle() wraps _completeMissionBody against that cleaned body."
+   },
+   {
+    "op": "addDep",
+    "id": "ui-screens.title-compose-and-doors",
+    "dep": "meta.del-research-01",
+    "reason": "lead 22:55 dep re-check wf_8a56909a-00d: Later drops researchPoints baggage from newGameDefaults.js lines 43-46; earlier deletes researchPoints there and the call sites must be read first."
+   },
+   {
+    "op": "addDep",
+    "id": "uiflight.tc-telegraph-consume",
+    "dep": "uiflight.tc-halo-records",
+    "reason": "lead 22:55 dep re-check wf_8a56909a-00d: Halo-records rewrites threatHalo.js into model records and shrinks it to ~900 lines; harvestLeftoverTelegraphs removal and ring-driven wedge target that new structure."
+   },
+   {
+    "op": "addDep",
+    "id": "ui-screens.mission-view",
+    "dep": "F1-MAILBOXES-UI",
+    "reason": "lead 22:55 dep re-check wf_8a56909a-00d: MissionView is the single source for missionLog and pause, which F1-MAILBOXES-UI rewires to revision-stamped mailbox readers; MissionView builds on those."
+   },
+   {
+    "op": "addDep",
+    "id": "content.swarm-draft-merge",
+    "dep": "ui-screens.draft-split",
+    "reason": "lead 22:55 dep re-check wf_8a56909a-00d: Later edits imports in crucibleDraft.js, which the split breaks into draftModel/draftShelf/draftCards; the import moves, so later would target the old location."
+   },
+   {
+    "op": "addDep",
+    "id": "audio-save.save-idb-commit-wire",
+    "dep": "audio-save.save-sync-twins-delete",
+    "reason": "lead 22:55 dep re-check wf_8a56909a-00d: Earlier deletes ~1,500 lines of sync save twins and the pagehide hook in saveSystem.js; later rewires save/tab-close writes there and would target vanishing code."
+   },
+   {
+    "op": "addDep",
+    "id": "engine.run-reset-hooks",
+    "dep": "content.purge-kinetic-exhibit",
+    "reason": "lead 22:55 dep re-check wf_8a56909a-00d: Earlier removes the kineticLeague lines from runReset.js; later converts that same hard-coded reset list into a registry and should be built after the list is trimmed."
+   },
+   {
+    "op": "addDep",
+    "id": "render-frame.sky-one-star-system",
+    "dep": "render-frame.sky-nebula-delete",
+    "reason": "lead 22:55 dep re-check wf_8a56909a-00d: Earlier deletes nebula tiles, L0 bake and pump in spaceBackground.js; later collapses that same file into SkyRenderer, so it must build on the trimmed file."
+   },
+   {
+    "op": "addDep",
+    "id": "render-frame.sky-one-star-system",
+    "dep": "render-frame.critic-sky-first-hour",
+    "reason": "lead 22:55 dep re-check wf_8a56909a-00d: Critic job text says sky-one-star-system must depend on it: it deletes the galaxy blob, star encode and farPlaneLife cut-outs in the same files."
+   },
+   {
+    "op": "addDep",
+    "id": "F-USE-UI",
+    "dep": "F5-INPUT-FOCUS",
+    "reason": "lead 22:55 dep re-check wf_8a56909a-00d: Earlier deletes the 470-line key cascade in ui/input.js; later edits the E-key and dock DOM gate at input.js:411-419 inside that code."
+   },
+   {
+    "op": "edit",
+    "id": "content.swarm-rounds-6-30",
+    "fields": {
+     "intentAppend": "\n\nLEAD 22:55 (which rule wins): at most one explosive source per round, except a row whose stated answer names both sources (round 8: shove the Darts into the Jackal mines); the course shape check enforces exactly that. \"Fodder at most 3 live between beats\" and the 40 percent / 60 s beat trigger are starting values the lead judges by playing the round once, not gates."
+    },
+    "reason": "lead clarification after advisor review"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.swarm-room-plan",
+    "fields": {
+     "intentAppend": "\n\nLEAD 22:55: the lead does the arenaPhase consumer trace before this brief is written and puts the list in the brief, so the job is construction only."
+    },
+    "reason": "lead clarification after advisor review"
    }
   ]
  }
