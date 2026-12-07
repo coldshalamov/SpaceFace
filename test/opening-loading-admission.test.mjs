@@ -19,8 +19,7 @@ import {
   holdOpeningPresentationUntilPaint, openingLoadingModeResetAction,
   openingFirstPictureIsReady, beginOpeningCookLedger, recordOpeningCookStep,
 } from '../src/render/pipelineReadiness.js';
-import { getLoadSession } from '../src/render/loadSession.js';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { ensureLoadSession, getLoadSession } from '../src/render/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 import { replaceLoadSession } from '../src/render/loadSession.js';
@@ -381,7 +380,7 @@ test('stale or rejected first-use admission restores dormant state without autho
   }
 });
 
-function fixture(overrides = {}) {
+function fixture(overrides = {}, seed = null) {
   const calls = [];
   const state = { mode: 'loading', world: { currentSectorId: 'helios', enterSerial: 1 },
     render: { admissionRunGeneration: 1,
@@ -399,7 +398,8 @@ function fixture(overrides = {}) {
         calls.push('resources'); return { skipped: false };
       }, ...overrides,
     } };
-  seedLoadSession(state);
+  // Per-load fields are staged on the render's LoadSession, never on a literal.
+  if (seed) seed(getLoadSession(state));
   return { state, calls };
 }
 
@@ -413,7 +413,7 @@ test('a strict sector receipt admits the current picture once and still drains t
     ...await prepareMobileOpeningFirstPicture(render, { state, strict: true, isActive }),
   });
   render.drainPendingPipelineAdmissions = async () => {
-    assert.equal(getLoadSession(render).picture.ready ?? undefined, undefined);
+    assert.notEqual(getLoadSession(render).picture.ready, true, 'the picture is not ready while the warm work drains');
     calls.push('warm');
     return { remainingCount: 0 };
   };
@@ -489,7 +489,7 @@ test('New Game and Continue callers join one exact sequence and acceptance follo
   const second = waitForOpeningFirstPicture(state);
   assert.equal(first, second);
   await flush();
-  assert.equal(getLoadSession(state).picture.ready ?? undefined, undefined);
+  assert.notEqual(getLoadSession(state).picture.ready, true, 'acceptance waits for the resources');
   assert.deepEqual(calls, ['begin', 'seal', 'capture', 'submission']);
   resources.resolve({ skipped: false });
   assert.equal(await first, true);
@@ -750,7 +750,7 @@ test('a late rejected owner cannot clear a newer first-picture run or sector coo
 
 test('launch joins the current-sector cook before sealing the exact picture', async () => {
   const cook = deferred();
-  const { state, calls } = fixture(seedLoadSession({ openingLiveSectorReady: cook.promise }));
+  const { state, calls } = fixture({}, (session) => { session.promises.openingLiveSector = cook.promise; });
   const first = waitForOpeningFirstPicture(state);
   assert.equal(waitForOpeningFirstPicture(state), first);
   await flush();
@@ -785,7 +785,7 @@ test('a resident restart records the sector and exact picture in its own cook le
 test('a failed or cancelled current-sector cook never authorizes the exact picture', async () => {
   for (const result of [false, { partial: true }, { reason: 'sector-superseded' },
     { cook: { reason: 'sector-superseded' } }, { opening: { settled: false } }]) {
-    const { state, calls } = fixture(seedLoadSession({ openingLiveSectorReady: Promise.resolve(result) }));
+    const { state, calls } = fixture({}, (session) => { session.promises.openingLiveSector = Promise.resolve(result); });
     await assert.rejects(waitForOpeningFirstPicture(state), /current-sector preparation did not complete/);
     assert.deepEqual(calls, ['begin']);
     assert.notEqual(getLoadSession(state).picture.ready, true);
@@ -793,7 +793,7 @@ test('a failed or cancelled current-sector cook never authorizes the exact pictu
 });
 
 test('a failed current-sector composition preserves its bounded admission receipt', async () => {
-  const { state, calls } = fixture(seedLoadSession({ openingLiveSectorReady: Promise.resolve({
+  const { state, calls } = fixture({}, (session) => { session.promises.openingLiveSector = Promise.resolve({
     skipped: false,
     opening: {
       settled: false,
@@ -802,7 +802,7 @@ test('a failed current-sector composition preserves its bounded admission receip
       ids: ['player', 'wing', 'actor-3', 'actor-4', 'actor-5', 'actor-6', 'actor-7'],
       statuses: ['player:loading', 'wing:no-hook', 'actor-3:loading'],
     },
-  }) }));
+  }); });
 
   await assert.rejects(waitForOpeningFirstPicture(state), (error) => {
     assert.match(error.message, /reason=unstartable pending=7/);
@@ -1037,7 +1037,10 @@ test('a completed exact first picture preserves the existing optional handoff ho
   state.mode = 'flight';
   const resumeCalls = [];
   state.render.resumeDeferredPipelineAdmissions = (...options) => { resumeCalls.push(options); };
-  const owner = seedLoadSession({ state, _openingLoadingAdmission: {}, _openingPreparedLeaves: new WeakMap() });
+  const owner = { state };
+  const held = ensureLoadSession(owner, state);
+  held.opening.loadingAdmission = {};
+  held.picture.preparedLeaves = new WeakMap();
   applyFirstPlayablePaintRelease(owner);
   assert.deepEqual(resumeCalls, [[]], 'the existing hold is consulted without a force override');
   assert.notEqual(owner._postOpeningPipelineAdmissionReleased, true);
