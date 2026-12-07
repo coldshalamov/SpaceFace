@@ -12,7 +12,7 @@ import {
 const CLASSIC_KBM = Object.freeze({
   flight: 'W/Up thrust  •  X or S/Down brake  •  A D steer  •  Mouse aim  •  LMB fire  •  F Line: rope, hold to reel, let go to throw  •  2 shove  •  3 pin  •  G select · hold to use  •  Shift boost  •  Tab target  •  M local map  •  N star map  •  J log  •  K codex  •  I cargo  •  L comms',
   mining: 'G select · hold to mine  •  Release to cool  •  Fly through cargo drift  •  F rope, then B enter asteroid  •  Tab next signal',
-  combat: 'LMB fire  •  F Line: rope, hold to reel, let go to throw  •  2 shove  •  Mouse aim at target  •  Tab cycle hostiles  •  4 bomb  •  Shift boost to dodge',
+  combat: 'LMB fire  •  F Line: rope, hold to reel, let go to throw  •  2 shove  •  Mouse aim at target  •  Tab cycle targets  •  4 bomb  •  Shift boost to dodge',
   station: 'E dock  •  Hub: move between tabs  •  press to act  •  E undocks',
   gate: 'N open Star Map  •  Select destination  •  Jump to travel between systems',
   tutorialFlight: 'Follow the yellow nav arrow to the bad reading. W / Up thrusts, A D steer, and the mouse aims.',
