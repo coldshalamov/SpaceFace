@@ -283,9 +283,10 @@ ${C} .gm-ov-mission-pill.is-active { color:rgb(252 249 240) !important; backgrou
 ${C} .gm-ov-mission-pill:is(:hover, :focus-visible) { color:rgb(252 249 240) !important; outline:none !important; ${SEG()} }
 ${C} .gm-ov-mission-pill-g { color:var(--dp-hand-hot, #ffd98c); font-size:12px; flex:0 0 12px; }
 ${C} .gm-ov-mission-pill-t { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-/* Nearby is its own box of whole rows: a fixed 28px pitch, four rows tall, snapping row by row,
-   so no row ever rests sliced at an edge; past four the thin rail shows and the title carries the count. */
-${C} .gm-ov-markers { display:flex; flex-direction:column; gap:0; margin:4px 0 8px; max-height:calc(28px * 4); overflow-y:auto; overscroll-behavior:contain;
+/* Nearby is its own box of whole rows: a fixed row pitch, snapping row by row. Its height is the
+   column's spare room floored to whole rows (galaxyMap.js _fitNearby), so no row ever rests sliced
+   at its edge; while rows sit past it the thin rail shows and the title carries the count. */
+${C} .gm-ov-markers { display:flex; flex-direction:column; gap:0; margin:4px 0 8px; overflow-y:auto; overscroll-behavior:contain;
   scroll-snap-type:y mandatory; scrollbar-width:thin; scrollbar-color:rgb(${BONE} / .55) rgb(${BONE} / .08); }
 ${C} .gm-ov-markers > .gm-ov-marker-row { flex:0 0 28px; height:28px; min-height:28px !important; scroll-snap-align:start; box-sizing:border-box; }
 ${C} .gm-ov-near-count { margin-left:6px; font-weight:500; color:rgb(${BONE} / .6); }
@@ -298,11 +299,6 @@ ${C} .gm-ov-marker-g { font-size:13px; text-align:center; color:rgb(248 244 234)
 ${C} .gm-ov-marker-n { font-weight:600; color:rgb(252 249 240); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 ${C} .gm-ov-marker-k { font-size:12px; color:rgb(${BONE} / .64); white-space:nowrap; }
 ${C} .gm-ov-marker-d { font-family:var(--dp-face-mono, "JetBrains Mono", monospace); font-size:12px; color:var(--dp-phos, #dfeeff); font-variant-numeric:tabular-nums; white-space:nowrap; }
-${C} .gm-ov-key-grid { display:flex; flex-wrap:wrap; gap:4px 10px; padding-top:4px; border-top:1px solid rgb(${BONE} / .14); }
-${C} .gm-ov-key-item { display:inline-flex; align-items:center; gap:4px; font-size:12px; color:rgb(${BONE} / .72); white-space:nowrap; }
-${C} .gm-ov-key-g { color:rgb(252 249 240); font-weight:700; }
-${C} .gm-ov-key-item[data-key-tone="goal"] .gm-ov-key-g { color:var(--dp-hand-hot, #ffd98c); }
-${C} .gm-ov-key-item[data-key-tone="hostile"] .gm-ov-key-g { color:var(--dp-danger, #ff5038); }
 
 /* ============================ THE FOOT: ONE TAPE ==================================== */
 ${C} .gm-navfoot { position:relative; padding-top:24px !important; border:0 !important;
@@ -748,7 +744,7 @@ ${F} .gm-ins-row { color:${MUTE} !important; }
 ${F} .gm-ins-row-val, ${F} .gm-ov-wp-dist, ${F} .gm-ov-contract-prog, ${F} .gm-ov-contract-loc { color:${INK} !important; }
 ${F} .gm-ins-section { background-image:linear-gradient(${LINE_SOFT}, ${LINE_SOFT}) !important; background-size:100% 1px !important; }
 ${F} .gm-ov-wp-box { background:${GOLD_TINT} !important; border:1px solid ${GOLD} !important; border-radius:6px !important; }
-${F} .gm-ov-contract, ${F} .gm-ov-mission-switch, ${F} .gm-ov-key-grid { border-top:1px solid ${LINE_SOFT} !important; }
+${F} .gm-ov-contract, ${F} .gm-ov-mission-switch { border-top:1px solid ${LINE_SOFT} !important; }
 ${F} .gm-ov-contract-bar { background:${LINE_SOFT} !important; border-radius:2px !important; }
 ${F} .gm-ov-contract-bar > span { background:${GOLD} !important; border-radius:2px !important; }
 ${F} .gm-ov-mission-pill { border-radius:6px !important; color:${INK} !important; }

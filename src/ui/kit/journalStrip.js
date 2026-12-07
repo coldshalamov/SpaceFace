@@ -90,8 +90,8 @@ export function createJournalStrip({ tag = 'p', surface = '' } = {}) {
   let lastNext;
   return {
     el: root,
-    update(state, known = null) {
-      const { now, next } = journalStripLines(state, known);
+    update(state, known = null, options = {}) {
+      const { now, next } = journalStripLines(state, known, options);
       if (now !== lastNow) { lastNow = now; nowEl.textContent = now; }
       if (next !== lastNext) { lastNext = next; nextEl.textContent = next; }
     },

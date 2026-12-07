@@ -813,9 +813,11 @@ function journeyActTrackerFullLine(state) {
 
 /**
  * One painted destination for the live flight tracker: where, then a line break, then the readings
- * (the tracker sets white-space:pre-line). Titles and GOAL restatements stay off.
+ * (the tracker sets white-space:pre-line). Titles and GOAL restatements stay off. `surface: 'chart'`
+ * leaves out the "open the Chart" key hints: the Chart reads this line while it is the open screen.
  */
-export function flightDestinationSurface(state, command, temporaryCircuit = false) {
+export function flightDestinationSurface(state, command, temporaryCircuit = false, { surface = 'flight' } = {}) {
+  const keyHints = surface !== 'chart';
   const actLine = temporaryCircuit ? '' : journeyActTrackerLine(state);
   if (temporaryCircuit && command?.owner === 'story') {
     return { show: false, line: '', urgent: false, actLine };
@@ -873,14 +875,14 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
     const routeGuide = mtRouteGuidance(state, waypoint);
     if (routeGuide) {
       readings = [routeGuide.next, routeGuide.destination,
-        `${BINDINGS.localmap.label} · Chart`, deadline].filter(Boolean).join(' · ');
+        keyHints ? `${BINDINGS.localmap.label} · Chart` : '', deadline].filter(Boolean).join(' · ');
     } else if (travel.distanceText === 'ROUTE PENDING') {
       const gateFix = resolveObjectiveGatePresentation(state);
       if (gateFix && gateFix.pos) {
         const gateTravel = objectiveTravelReadout(state, { pos: gateFix.pos });
-        readings = mtReadingsLine('', `Next: ${gateFix.label}`, gateTravel.distanceText, `${BINDINGS.localmap.label} to plot`);
+        readings = mtReadingsLine('', `Next: ${gateFix.label}`, gateTravel.distanceText, keyHints ? `${BINDINGS.localmap.label} to plot` : '');
       } else if (gateFix) {
-        readings = mtReadingsLine('', `Next: ${gateFix.label}`, `open the ${BINDINGS.localmap.label} map to plot`, '');
+        readings = mtReadingsLine('', `Next: ${gateFix.label}`, keyHints ? `open the ${BINDINGS.localmap.label} map to plot` : '', '');
       }
     }
     // FB-065: one state word on the same line, never a second line — the objective slot stays
@@ -915,7 +917,7 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
       : formatNavigationObjectiveAction(rawAction, wp);
     const readings = routeGuide
       ? [routeGuide.next, routeGuide.destination,
-        `${BINDINGS.localmap.label} · Chart`].filter(Boolean).join(' · ')
+        keyHints ? `${BINDINGS.localmap.label} · Chart` : ''].filter(Boolean).join(' · ')
       : mtReadingsLine(objectiveBearingGlyph(state, displayFix), travel.distanceText,
         travel.etaS == null ? '' : travel.etaText);
     const dest = {
@@ -951,6 +953,26 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
     };
   }
   return { show: false, line: '', urgent: false, actLine };
+}
+
+/**
+ * The goal's words, the one source every surface that names the current goal reads (the flight
+ * tracker, the Chart's goal box, the tracked job's brief): `action` is the line the tracker paints
+ * (the opening contract's short "Bring back the 47-A sample" while the live line is the resolver's
+ * own), `line` the full first line, `readings` the lines under it. The HUD passes its resolved
+ * command and surface plus its pinned recall text; the Chart passes `surface: 'chart'`, which also
+ * drops the leading bearing arrow (at reading size it passes for a tick).
+ */
+export function flightObjectiveWords(state, {
+  command, dest = null, recallText = '', surface = 'flight', temporaryCircuit = false,
+} = {}) {
+  const resolved = command === undefined ? resolveFlightObjectiveCommand(state) : command;
+  const surfaceDest = dest || flightDestinationSurface(state, resolved, temporaryCircuit, { surface });
+  const objective = recallText || surfaceDest.line || '';
+  const [line = '', ...readings] = objective.split('\n');
+  const action = objective === surfaceDest.line ? (surfaceDest.compactAction || line) : line;
+  if (surface === 'chart' && readings.length) readings[0] = readings[0].replace(/^[↑↗→↘↓↙←↖•]\s*/, '');
+  return { action, line, readings, objective, dest: surfaceDest, command: resolved };
 }
 
 // Last resolved flight layout, keyed on the two numbers it is pure in.
@@ -5262,9 +5284,14 @@ export function createHud(ctx, alerts) {
     } else {
       // A caption may be the only reason the tracker is up; never leave a stale objective
       // line sitting above it.
-      const objective = showObjective ? (objectiveRecall.text || dest.line) : '';
+      // flightObjectiveWords is the goal's one wording: the Chart and the tracked job's brief read it too.
+      const words = showObjective
+        ? flightObjectiveWords(state, { command, dest, recallText: objectiveRecall.text })
+        : { action: '', line: '', readings: [], objective: '' };
+      const objective = words.objective;
       setText(mtObj, objective);
-      const [action, ...readings] = objective.split('\n');
+      const action = words.line;
+      const readings = words.readings;
       const station = command?.waypoint?.stationId && resolveHudNavStation(state, command.waypoint.stationId);
       const destination = station?.data?.name || command?.waypoint?.label || '';
       const marker = destination && ` to ${destination}. `;
@@ -5279,7 +5306,7 @@ export function createHud(ctx, alerts) {
         setText(mtDeliveryPlace, destination);
         setTextSwap(mtDeliveryStep, action.slice(split + marker.length).replace(/\.$/, ''));
       }
-      const actionLine = objective === dest.line ? dest.compactAction || action : action;
+      const actionLine = words.action;
       const keyed = resolveTrackerActionKey(state, actionLine);
       setTextSwap(mtActionText, keyed ? keyed.text : actionLine);
       setText(mtActionKey, keyed ? keyed.key : '');

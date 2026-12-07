@@ -158,11 +158,21 @@ ${M} .sx-mkt-table thead th:nth-child(4), ${M} .sx-mkt-row td:nth-child(4) { wid
 /* vs avg: the price against the good's average, the register's last column; up and down take the trend's two inks */
 ${M} .sx-mkt-table thead th:nth-child(6), ${M} .sx-mkt-row td:nth-child(6) { width:68px; }
 ${M} .sx-mkt-table thead .sx-mkt-unit { font-weight:500; text-transform:none; color:rgb(${BONE} / .38) !important; }
-${M} .sx-mkt-row .sx-mkt-row__vs { font-size:13px !important; font-variant-numeric:tabular-nums; font-weight:650; color:rgb(${BONE} / .6) !important; padding-right:10px !important; }
-${M} .sx-mkt-row .sx-mkt-row__vs[data-vs="up"] { color:var(--dp-phos, #dfeeff) !important; }
-${M} .sx-mkt-row .sx-mkt-row__vs[data-vs="down"] { color:var(--dp-danger, #ff5038) !important; }
-/* a phone's register has no room for a fifth figure: names keep the width, the row's spoken label keeps the reading */
+${M} .sx-mkt-row .sx-mkt-row__vs { font-size:13px !important; font-variant-numeric:tabular-nums; font-weight:650; padding-right:10px !important; }
+/* the ink sits on the figure's own span: the station standard paints every register cell bone with
+   !important, and a child's own colour is the one rule that cell colour cannot reach (the trend's pattern) */
+${M} .sx-mkt-row .sx-mkt-row__vsv[data-vs="flat"] { color:rgb(${BONE} / .6) !important; }
+${M} .sx-mkt-row .sx-mkt-row__vsv[data-vs="up"] { color:var(--dp-phos, #dfeeff) !important; }
+${M} .sx-mkt-row .sx-mkt-row__vsv[data-vs="down"] { color:var(--dp-danger, #ff5038) !important; }
+/* A phone's register, and the compact desktop band where the family filters stand in a column
+   beside it (e.g. 1024x768), have no room for a fifth figure: names keep the width, the row's
+   spoken label keeps the reading. The desktop hide outranks the station standard's
+   display:table-cell on every register cell. */
 @media (max-width:700px) { .sx-mkt.orr-market .sx-mkt-table :is(th, td):nth-child(6), .sx-mkt.orr-market .sx-mkt-table thead .sx-mkt-unit { display:none !important; } }
+@media (max-width:1100px) and (min-height:641px) and (max-height:800px) {
+  html:root:root:root body #screens > .sx-berth.orr-station.orr-station .sx-mkt.orr-market .sx-mkt-table :is(th, td):nth-child(6),
+  html:root:root:root body #screens > .sx-berth.orr-station.orr-station .sx-mkt.orr-market .sx-mkt-table thead .sx-mkt-unit { display:none !important; }
+}
 ${M} .sx-mkt-table thead th:nth-child(5) { display:none !important; }
 ${M} .sx-mkt-table thead th:nth-child(1) { color:transparent !important; }
 ${M} .sx-mkt-table thead, ${M} .sx-mkt-table thead tr { background:none !important; box-shadow:none !important; position:static !important; }
