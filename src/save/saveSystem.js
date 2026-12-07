@@ -7592,6 +7592,10 @@ export const save = {
       this._restoreFlight(data.flight);
       yield 'flight-restored';
       this._restoreNav(data.nav);
+      // The mission restore already refreshed navigation while nothing was tracked, which picks the
+      // first active job. The saved mission course names the job the player actually tracked: put
+      // that selection back before save:loaded so Continue keeps it.
+      this._restoreTrackedMissionFromNav();
       yield 'nav-restored';
       this._restoreSettings(data.settings);
       this._restoreScreenMemory(data.uiScreenMemory);
@@ -8443,6 +8447,16 @@ export const save = {
     // live objects never cross the lane).
     if (this.bus && typeof this.bus.emit === 'function') {
       try { this.bus.emit('settings:restored', { settings: clonePlain(restored) }); } catch (e) {}
+    }
+  },
+
+  _restoreTrackedMissionFromNav() {
+    const wp = this.state.nav && this.state.nav.waypoint;
+    const ui = this.state.ui;
+    if (!ui || !wp || wp.kind !== 'mission' || wp.missionId == null) return;
+    const active = this.state.missions && this.state.missions.active;
+    if (Array.isArray(active) && active.some((m) => m && m.id === wp.missionId && m.status === 'active')) {
+      ui.trackedMissionId = wp.missionId;
     }
   },
 
