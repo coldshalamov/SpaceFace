@@ -428,6 +428,7 @@ async function run47a({
     }
   }
 
+  tapePlayer.finish();
   metrics.finalPlayerCredits = state.player.credits;
   metrics.finalEntityCount = state.entityList.length;
   metrics.systems = typeof h.runtime.debugSystemNames === 'function' ? h.runtime.debugSystemNames() : [];

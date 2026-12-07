@@ -121,16 +121,49 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
       groupKey = nextGroup;
       sent = { ...input };
     };
+    const pendingBranches = [];
+    const applyBranchCommands = (commands) => {
+      if (!commands.length) return;
+      const helpers = h.runtime.getHelpers();
+      if (!helpers || typeof helpers.applyScenarioBranch !== 'function') {
+        throw new Error('golden tape scenarioBranch commands require the SG-05 applyScenarioBranch helper');
+      }
+      for (const command of commands) {
+        const result = helpers.applyScenarioBranch(command.branchId, {
+          source: command.source || 'golden-tape',
+        });
+        if (result && result.ok) continue;
+        if (result && result.reason === 'branch_locked') {
+          // Production scenarioRuntime is a 2 Hz calendar owner. A tape frame can land inside
+          // the short window before its next scheduled beat handoff; keep the policy command
+          // pending instead of weakening the authored scenario lock.
+          pendingBranches.push(command);
+          continue;
+        }
+        throw new Error(`golden tape scenarioBranch rejected: ${command.branchId} (${result && result.reason || 'unknown'})`);
+      }
+    };
     return {
       async apply(tick) {
         const { applyTapeCommands } = await import('../lib/simScenarioDriver.mjs');
         while (index < ordered.length && ordered[index].tick <= tick) {
           current = ordered[index].input || {};
-          applyTapeCommands(h.state, h.runtime.getHelpers(), ordered[index].commands);
+          const commands = ordered[index].commands || [];
+          applyTapeCommands(h.state, h.runtime.getHelpers(), commands.filter((command) => command && command.kind !== 'scenarioBranch'));
+          applyBranchCommands(commands.filter((command) => command && command.kind === 'scenarioBranch'));
           index++;
+        }
+        if (pendingBranches.length) {
+          const retry = pendingBranches.splice(0, pendingBranches.length);
+          applyBranchCommands(retry);
         }
         if (!sent || !sameInput(sent, current) || (sent.fireGroup || null) !== (current.fireGroup || null)) sendInput(current);
         return current;
+      },
+      finish() {
+        if (pendingBranches.length) {
+          throw new Error(`golden tape scenarioBranch never unlocked: ${pendingBranches.map((command) => command.branchId).join(', ')}`);
+        }
       },
     };
   };
