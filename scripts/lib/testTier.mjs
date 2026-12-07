@@ -14,6 +14,10 @@ const OUTPUT_TAIL_BYTES = 16 * 1024;
 const FAILURE_TAIL_LINES = 40;
 const WINDOWS_CLEANUP_TIMEOUT_MS = 15_000;
 const windows = process.platform === 'win32';
+// Every tier child loads the same vendored patched three the game ships (INVARIANTS I15):
+// scripts/test-kit registers the bare-`three` resolve hook. NODE_OPTIONS carries it so tests
+// that spawn their own node get the hook too, not just the direct child.
+const THREE_RESOLVE_REGISTER_URL = new URL('../test-kit/register.mjs', import.meta.url).href;
 // Detached cmd.exe loses its pipe handles when it starts an external command. Keep
 // the detached process-group root in Node and let its hidden shell inherit the pipes.
 const WINDOWS_SHELL_RELAY = `
@@ -196,7 +200,12 @@ function createOutputTail() {
 
 async function runChild(command, { cwd, timeoutMs, cancellation }) {
   const started = Date.now();
-  const options = { cwd, windowsHide: true, env: process.env };
+  // Extend, never overwrite, an inherited NODE_OPTIONS (hooks chain).
+  const env = {
+    ...process.env,
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --import=${THREE_RESOLVE_REGISTER_URL}`.trim(),
+  };
+  const options = { cwd, windowsHide: true, env };
   // Keep Windows console signals on the runner so its detached entry can be terminated as a tree.
   const child = windows
     ? spawn(process.execPath, ['--input-type=commonjs', '-e', WINDOWS_SHELL_RELAY, '--', command], { ...options, detached: true })

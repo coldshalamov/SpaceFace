@@ -24,6 +24,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const REPO = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const OUTDIR = join(REPO, '.devshots', 'test-sweep');
 const HOOK = join(REPO, 'scripts', 'lib', 'headModeHook.mjs');
+// Every swept test loads the same vendored patched three the game ships (INVARIANTS I15):
+// scripts/test-kit registers the bare-`three` resolve hook for the whole sweep.
+const THREE_RESOLVE_REGISTER = join(REPO, 'scripts', 'test-kit', 'register.mjs');
 const BROWSER = /playwright|puppeteer|load-playwright|quietLaunch|chromium|game-lock|launch\.mjs|webdriver|selenium/;
 
 const options = { conc: 8, timeout: 120, head: false, 'red-from': '', resume: '', only: '' };
@@ -82,6 +85,7 @@ const done = new Set(results.map((r) => r.file));
 const pending = wanted.filter((f) => !done.has(f));
 
 const childEnv = { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' };
+childEnv.NODE_OPTIONS = `${childEnv.NODE_OPTIONS || ''} --import=${pathToFileURL(THREE_RESOLVE_REGISTER).href}`.trim();
 if (options.head) {
   const { mirror, count } = buildHeadMirror();
   childEnv.NODE_OPTIONS = `${childEnv.NODE_OPTIONS || ''} --import=${pathToFileURL(HOOK).href}`.trim();
