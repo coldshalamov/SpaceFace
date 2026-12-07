@@ -306,6 +306,8 @@ async function run47a({
     masslineAttached: 0,
     tetherReel: 0,
     tetherBroken: 0,
+    masslineBroken: 0,
+    masslineNearBreak: 0,
     firstTetherAttachTick: null,
     economyTicks: 0,
     saveReloads: 0,
@@ -347,7 +349,13 @@ async function run47a({
     }
   });
   bus.on('tether:reel', () => { metrics.tetherReel++; });
-  bus.on('tether:broken', () => { metrics.tetherBroken++; });
+  bus.on('tether:broken', (event) => {
+    metrics.tetherBroken++;
+    if (event && event.attachmentDefId === 'attachment_massline') metrics.masslineBroken++;
+  });
+  bus.on('tether:nearBreak', (event) => {
+    if (event && event.attachmentDefId === 'attachment_massline') metrics.masslineNearBreak++;
+  });
   bus.on('economy:tick', () => { metrics.economyTicks++; });
   bus.on('scenario:loaded', () => { metrics.scenarioLoaded++; });
   bus.on('scenario:beatEntered', () => { metrics.scenarioBeatEntered++; });

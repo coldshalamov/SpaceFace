@@ -234,7 +234,7 @@ function syncLiveColdStartCombatants(runtime, scenario) {
   }
 }
 
-function authorizeLiveColdStartActor(state, entity, safe) {
+export function authorizeLiveColdStartActor(state, entity, safe) {
   const ai = entity.data && entity.data.ai;
   if (!ai) return;
   const isTug = ai.preferredRole === 'tug' || ai.role === '47a_thief';

@@ -27,7 +27,7 @@ const tactics = [
     commands: [],
     assert(trace) {
       assert.equal(trace.metrics.masslineAttached, 1, 'precision pilot should keep one Massline attached');
-      assert.equal(trace.metrics.tetherBroken, 0, 'precision pilot should preserve the spindle tether');
+      assert.equal(trace.metrics.masslineBroken, 0, 'precision pilot should preserve the spindle tether');
       assert(trace.metrics.hostileCombatFire > 0, 'precision pilot should survive live hostile pressure');
       assert(trace.metrics.projectileHits > 0, 'precision pilot should land weapon hits');
       assert(trace.combatTrace.events.some((event) =>
@@ -45,7 +45,7 @@ const tactics = [
     ],
     assert(trace) {
       assert(trace.metrics.tetherReel >= 2, 'momentum predator should tighten the Massline before release');
-      assert.equal(trace.metrics.tetherBroken, 1, 'momentum predator should sever the Massline deliberately');
+      assert.equal(trace.metrics.masslineBroken, 1, 'momentum predator should sever the Massline deliberately');
       assert(combatTraceHas(trace, 'physics.impulse', { actionId: 'action_sling' }),
         'momentum predator should route sling impulse through SG-02 physics');
       assert(combatTraceHas(trace, 'attachment.broken', { reason: 'action_cut' }),
@@ -82,7 +82,7 @@ const tactics = [
     ],
     assert(trace) {
       assert(trace.metrics.tetherReel >= 4, 'control specialist should prove controlled Massline tow');
-      assert.equal(trace.metrics.tetherBroken, 0, 'control specialist should complete without cutting the Massline');
+      assert.equal(trace.metrics.masslineBroken, 0, 'control specialist should complete without cutting the Massline');
       assert(!combatTraceHas(trace, 'physics.impulse', { actionId: 'action_sling' }),
         'control specialist should not rely on sling impulse');
       assert(!combatTraceHas(trace, 'attachment.broken', { reason: 'action_cut' }),
@@ -115,7 +115,7 @@ const tactics = [
     ],
     assert(trace) {
       assert(trace.metrics.tetherReel >= 4, 'covert courier should keep positive Massline control before diversion');
-      assert.equal(trace.metrics.tetherBroken, 0, 'covert courier should preserve the evidence tether for delivery');
+      assert.equal(trace.metrics.masslineBroken, 0, 'covert courier should preserve the evidence tether for delivery');
       assert(combatTraceHas(trace, 'physics.impulse', { actionId: 'action_sling' }),
         'covert courier should use SG-02 impulse routing without destroying the payload');
       assert(!combatTraceHas(trace, 'attachment.broken', { reason: 'action_cut' }),

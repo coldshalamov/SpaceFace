@@ -68,8 +68,8 @@ const smokeScenarioTetherCues = smokePresentationCues.filter((record) => {
 // The ordinary action_attach Massline is fail-closed against load-induced breakage. A warning
 // here would claim a failure that this input tape cannot cause. Real overload warning routing is
 // exercised with an explicitly breakable endpoint in check-sg02-tether-resilience.mjs.
-assert.equal(counts['tether:nearBreak'] || 0, 0, 'ordinary scenario towing must not invent impending breakage');
-assert.equal(counts['tether:broken'] || 0, 0, 'ordinary scenario towing must retain its line');
+assert.equal(result.metrics.masslineNearBreak, 0, 'ordinary scenario Massline towing must not invent impending breakage');
+assert.equal(result.metrics.masslineBroken, 0, 'ordinary scenario Massline towing must retain its line');
 assert.equal(smokeScenarioTetherCues.length, 2,
   'scenario trace should route the first beat and actual Massline attach through SG-08');
 assert.deepEqual([...new Set(smokeScenarioTetherCues.map((record) => record.payload.id))].sort(), [
@@ -124,10 +124,10 @@ const progressedScenarioTetherCues = progressedPresentationCues.filter((record) 
   const id = String(record.payload && record.payload.id || '');
   return id.startsWith('scenario.') || id.startsWith('tether.');
 });
-assert.equal(progressed.traceSummary.types['tether:nearBreak'] || 0, 0,
-  'the ordinary scenario line must not acquire a false overload warning in later beats');
-assert.equal(progressed.traceSummary.types['tether:broken'] || 0, 0,
-  'the ordinary scenario line must remain attached through scavenger arrival');
+assert.equal(progressed.metrics.masslineNearBreak, 0,
+  'the ordinary scenario Massline must not acquire a false overload warning in later beats');
+assert.equal(progressed.metrics.masslineBroken, 0,
+  'the ordinary scenario Massline must remain attached through scavenger arrival');
 assert.equal(progressedScenarioTetherCues.length, 4,
   'progressed run should route the three entered beats and actual Massline attach through SG-08');
 assert.deepEqual([...new Set(progressedScenarioTetherCues.map((record) => record.payload.id))].sort(), [

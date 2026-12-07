@@ -41,11 +41,12 @@ test('while the boost pays, the wedge burns in the LIVE register', () => {
   assert.equal(h._resolve(cone, 1.2, null, burst).cls, 'field-burst');
 });
 
-test('a fresh denial still outranks the live burst', () => {
+test('field-tool denial stays off the live burst pill', () => {
   const h = hud();
   const burst = h._resolveBurst(stateWith({ phase: 'active' }), 1);
   const denied = { active: [], cooldowns: {}, lastDenial: { at: 0.9, kind: 'well', reason: 'cooldown', readyAt: 4 } };
-  assert.equal(h._resolve(denied, 1, null, burst).cls, 'field-denied');
+  assert.equal(h._resolve(denied, 1, null, burst).cls, 'field-burst',
+    'power-tool denial now lives on the power bar tiles, not the shared field pill');
 });
 
 test('no cooldown tail: with the boost gone the voice is simply silent', () => {
@@ -64,10 +65,11 @@ test('a hazard WARNING or SURGE outranks the live burst; a calm hazard does not'
   assert.equal(h._resolve({ active: [], cooldowns: {} }, 1, env('calm'), burst).cls, 'field-burst', 'a calm hazard yields to the live burst');
 });
 
-test('with no live burst, an older field tool keeps its voice — nothing of the burst lingers', () => {
+test('with no live burst, field-tool cooldowns stay off the pill', () => {
   const h = hud();
   const burst = h._resolveBurst(stateWith({ phase: 'ready' }), 10);
   assert.equal(burst, null, 'not boosting: no burst voice at all');
   const withWellCooling = { active: [], cooldowns: { well: 14 } };
-  assert.match(h._resolve(withWellCooling, 10, null, null).text, /^WELL READY/, 'the well keeps its voice');
+  assert.equal(h._resolve(withWellCooling, 10, null, null).text, '',
+    'power-tool readiness now lives on the power bar tiles, not the shared field pill');
 });

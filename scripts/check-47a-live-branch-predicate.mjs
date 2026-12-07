@@ -189,7 +189,7 @@ function assertLivePredicateResolution(trace, label, liveCase, options = {}) {
     `${label} should emit one branch resolution`);
   assert.equal(trace.metrics.scenarioFactChanged, branch.worldFactEffects.length,
     `${label} should apply every authored branch fact effect`);
-  assert.equal(trace.metrics.tetherBroken, 0, `${label} should keep the evidence tether intact`);
+  assert.equal(trace.metrics.masslineBroken, 0, `${label} should keep the evidence tether intact`);
   assert.equal(trace.traceSummary.types['scenario:branchResolved'], 1,
     `${label} trace should include branch resolution evidence`);
   assert(trace.trace.records.some((record) => record.type === 'combat:actionStarted'
