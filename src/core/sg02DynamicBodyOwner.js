@@ -56,6 +56,7 @@ import { oneFeelContact } from '../data/swarmFeelProfile.js';
 import { isAnchoredPhysicalBody } from './physicalResponse.js';
 import { resolveCraftProportions } from './craftProportions.js';
 import { frameToGlobal, globalToFrame } from './coordinates.js';
+import { stableEntityKeyOf } from './stableEntityIdentity.js';
 import { occupantGenerationOf } from './entity.js';
 import { loadRapierCompatRuntime, orchardRapierBaseline } from './rapierCompatRuntime.js';
 import { createOrchardNativeLane } from './anvilOrchardCollarQuery.js';
@@ -762,6 +763,29 @@ export class Sg02DynamicBodyOwner {
     for (const pending of this._pendingNativeRebuilds.values()) if (pending.entity?.data?.orchardCollars !== undefined) return null;
     const bodies = {};
     const bodyOrder = [];
+    const attachments = {};
+    const attachmentOrder = [];
+    for (const [id, attachment] of this.attachments) {
+      const key = String(id);
+      attachments[key] = {
+        attachmentId: key,
+        defId: String(attachment.defId || 'unknown'),
+        ownerId: String(attachment.ownerId),
+        targetId: String(attachment.targetId),
+        sourceSocketId: attachment.sourceSocketId ?? null,
+        targetSocketId: attachment.targetSocketId ?? null,
+        sourceAnchorLocal: saveRecordPlain(normalizeLocalAnchor(attachment.anchorA)),
+        targetAnchorLocal: saveRecordPlain(normalizeLocalAnchor(attachment.anchorB)),
+        restLength: finite(attachment.restLength),
+        break: saveRecordPlain(attachment.break),
+        spring: saveRecordPlain(attachment.spring),
+        forceScale: finite(attachment.forceScale, 1),
+        reelRevision: Math.max(0, Math.trunc(finite(attachment.reelRevision))),
+        springState: saveRecordPlain(cloneSpringState(attachment.springState)),
+        tick: Math.max(0, Math.trunc(finite(attachment.createdTick))),
+      };
+      attachmentOrder.push(key);
+    }
     for (const [id, rec] of this.records) {
       if (!rec || !rec.body || !rec.entity) return null;
       const entity = rec.entity, key = String(id);
@@ -773,7 +797,7 @@ export class Sg02DynamicBodyOwner {
         sourceLife: occupantGenerationOf(entity) ?? null,
       };
       row.entityType = entity.type;
-      const stableKey = stableBodyKeyOf(entity);
+      const stableKey = stableEntityKeyOf(entity);
       if (stableKey) row.stableKey = stableKey;
       if (entity.isPlayer === true) row.isPlayer = true;
       if (rec.bodyResponseMassScale !== 1) row.massScale = rec.bodyResponseMassScale;
@@ -804,6 +828,8 @@ export class Sg02DynamicBodyOwner {
       frameOriginSeq: this._frameOriginSeq,
       bodyOrder,
       bodies,
+      attachmentOrder,
+      attachments,
     };
   }
 
@@ -857,6 +883,7 @@ export class Sg02DynamicBodyOwner {
         if (ceresWorkfleetSlideRole(entity)) {rec.ceresWorkfleetEntity=entity;rec.ceresWorkfleetLife=entity.occupantGeneration;}
       }
       candidate._restoreBodyRecords(bodyRestore, originalContracts, entities, mirrors);
+      candidate._restoreAttachmentRecords(bodyRestore);
       this._commitNativeOwner(candidate, mirrors, { destinationBoundary, originalContracts, orchardColdRestore:options.orchardColdRestore===true,orchardFiniteState:options.orchardFiniteState,orchardRestoreInputs:options.orchardRestoreInputs });
     } catch (error) { candidate.dispose(); throw error; }
   }
@@ -960,6 +987,7 @@ export class Sg02DynamicBodyOwner {
       }
       yield 'native-rebuild-mirrored';
       candidate._restoreBodyRecords(bodyRestore, originalContracts, entities, mirrors);
+      candidate._restoreAttachmentRecords(bodyRestore);
       this._commitNativeOwner(candidate, mirrors, { destinationBoundary, originalContracts, orchardColdRestore:options.orchardColdRestore===true,orchardFiniteState:options.orchardFiniteState,orchardRestoreInputs:options.orchardRestoreInputs });
       committed = true;
     } finally {
@@ -983,7 +1011,7 @@ export class Sg02DynamicBodyOwner {
     const byId = new Map([...this.records.values()].map(rec => [String(rec.entity.id), rec]));
     const stableEntities = new Map();
     for (const entity of entities) {
-      const key = stableBodyKeyOf(entity);
+      const key = stableEntityKeyOf(entity);
       if (!key) continue;
       if (stableEntities.has(key)) stableEntities.set(key, null);
       else stableEntities.set(key, entity);
@@ -999,7 +1027,7 @@ export class Sg02DynamicBodyOwner {
         || !original || !entities.includes(entity) || original.life !== entity.occupantGeneration
         || original.spec !== entity.physicsBody || original.data !== entity.data) continue;
       if ((saved.entityType && entity.type !== saved.entityType)
-        || (saved.stableKey && stableBodyKeyOf(entity) !== saved.stableKey)) continue;
+        || (saved.stableKey && stableEntityKeyOf(entity) !== saved.stableKey)) continue;
       if (!remap && (!Number.isSafeInteger(saved.sourceLife) || saved.sourceLife <= 0
         || occupantGenerationOf(entity) !== saved.sourceLife)) continue;
       const episode = saved.contactEpisode;
@@ -1076,6 +1104,35 @@ export class Sg02DynamicBodyOwner {
         || !Number.isFinite(episode.cumulativeDeltaV) || episode.cumulativeDeltaV < 0) continue;
       rec._playerContactLastTick = episode.lastTick;
       rec._playerContactCumulativeDeltaV = episode.cumulativeDeltaV;
+    }
+  }
+
+  _restoreAttachmentRecords(restore) {
+    if (!restore || !restore.current() || !restore.attachments) return;
+    const stableEntities = stableEntityMapForRestore(this.records);
+    for (const savedId of restore.attachmentOrder) {
+      const saved = restore.attachments.get(savedId);
+      if (!saved) continue;
+      const ownerId = resolveRestoredBodyId(saved.ownerId, restore, stableEntities);
+      const targetId = resolveRestoredBodyId(saved.targetId, restore, stableEntities);
+      if (ownerId == null || targetId == null) continue;
+      this.createAttachment({
+        attachmentId: savedId,
+        defId: saved.defId,
+        ownerId,
+        targetId,
+        sourceSocketId: saved.sourceSocketId,
+        targetSocketId: saved.targetSocketId,
+        sourceAnchorLocal: saved.sourceAnchorLocal,
+        targetAnchorLocal: saved.targetAnchorLocal,
+        restLength: saved.restLength,
+        break: saved.break,
+        spring: saved.spring,
+        forceScale: saved.forceScale,
+        reelRevision: saved.reelRevision,
+        springState: saved.springState,
+        tick: saved.tick,
+      });
     }
   }
 
@@ -7103,19 +7160,6 @@ function orchardAllocationClaimed(owner, world, queue, body, colliders = []) {
   return !current() || semanticClaim();
 }
 
-function stableBodyKeyOf(entity) {
-  const d = entity && entity.data;
-  if (!d || typeof d !== 'object') return null;
-  if (d.worldRecordId != null) return 'world:' + d.worldRecordId;
-  if (d.asteroidSlotId != null) return 'asteroid:' + d.asteroidSlotId;
-  if (d.authoredBoulderId != null) return 'boulder:' + d.authoredBoulderId;
-  if (d.opticStructureId != null) return 'optic:' + d.opticStructureId;
-  if (d.ecology && d.ecology.siteId != null) return 'ecology:' + d.ecology.siteId;
-  if (d.machine && d.machine.siteId != null) return 'machine:' + d.machine.siteId;
-  if (d.oneOffId != null) return 'oneoff:' + d.oneOffId;
-  return null;
-}
-
 // The saved scalars still describe this entity exactly (the save round-trips them verbatim).
 function sameBodyPose(entity, saved) {
   return [entity.pos?.x, entity.pos?.z, entity.vel?.x, entity.vel?.z, entity.rot, entity.angVel].every(Number.isFinite)
@@ -7148,6 +7192,8 @@ export function normalizePhysicsSavePayload(payload) {
       row = { x: r.x, z: r.z, vx: r.vx, vz: r.vz, yaw: r.yaw, wy: r.wy, sleeping: r.sleeping === true,
         sleepAllowed: typeof r.sleepAllowed === 'boolean' ? r.sleepAllowed : null,
         sourceLife: nat(r.sourceLife) ? r.sourceLife : null, isPlayer: r.isPlayer === true,
+        entityType: typeof r.entityType === 'string' ? r.entityType : null,
+        stableKey: typeof r.stableKey === 'string' ? r.stableKey : null,
         massScale: positiveOr1(r.massScale), inertiaScale: positiveOr1(r.inertiaScale), tumble: r.tumble === true,
         contactEpisode: null, floor: null };
     } else {
@@ -7171,9 +7217,31 @@ export function normalizePhysicsSavePayload(payload) {
     rows.set(id, row);
     order.push(id);
   }
+  const attachments = new Map(), attachmentOrder = [];
+  if (schema === 5 && payload.attachments && typeof payload.attachments === 'object' && Array.isArray(payload.attachmentOrder)) {
+    for (const id of payload.attachmentOrder) {
+      const r = payload.attachments[id];
+      if (typeof id !== 'string' || !r || typeof r !== 'object' || attachments.has(id)) continue;
+      attachments.set(id, {
+        defId: String(r.defId || 'unknown'),
+        ownerId: String(r.ownerId), targetId: String(r.targetId),
+        sourceSocketId: r.sourceSocketId ?? null, targetSocketId: r.targetSocketId ?? null,
+        sourceAnchorLocal: normalizeLocalAnchor(r.sourceAnchorLocal),
+        targetAnchorLocal: normalizeLocalAnchor(r.targetAnchorLocal),
+        restLength: Number.isFinite(r.restLength) ? r.restLength : 1,
+        break: r.break && typeof r.break === 'object' ? { ...r.break } : {},
+        spring: r.spring && typeof r.spring === 'object' ? { ...r.spring } : {},
+        forceScale: Number.isFinite(r.forceScale) ? r.forceScale : 1,
+        reelRevision: nat(r.reelRevision) ? r.reelRevision : 0,
+        springState: r.springState && typeof r.springState === 'object' ? { ...r.springState } : null,
+        tick: nat(r.tick) ? r.tick : 0,
+      });
+      attachmentOrder.push(id);
+    }
+  }
   return { tick: nat(payload.tick) ? payload.tick : 0,
     accumulator: Number.isFinite(payload.accumulator) && payload.accumulator >= 0 ? payload.accumulator : 0,
-    order, rows };
+    order, rows, attachments, attachmentOrder };
 }
 
 // Capture the save owner's mapping before paced construction can yield. Semantic aliases do
@@ -7192,11 +7260,46 @@ function retainBodyRecords(options) {
     if (targets.has(String(target))) return null;
     targets.add(String(target));
   }
-  return { rows: normalized.rows, order: normalized.order, accumulator: normalized.accumulator, remap, tick,
+  return { rows: normalized.rows, order: normalized.order, attachments: normalized.attachments, attachmentOrder: normalized.attachmentOrder,
+    accumulator: normalized.accumulator, remap, tick,
     current: () => options.bodyRecords === source
     && options.bodyRecordsTick === tick && options.entityIdRemap === sourceMap
     && (!remap || (sourceMap.size === remap.size && [...remap].every(([id, target]) => sourceMap.get(id) === target)))
     && (typeof options.bodyRecordsCurrent !== 'function' || options.bodyRecordsCurrent()) };
+}
+
+function saveRecordPlain(value) {
+  if (Array.isArray(value)) return value.map(saveRecordPlain);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const key of Object.keys(value)) {
+      if (typeof value[key] === 'function' || value[key] === undefined) continue;
+      out[key] = saveRecordPlain(value[key]);
+    }
+    return out;
+  }
+  return typeof value === 'number' && !Number.isFinite(value) ? null : value;
+}
+
+function stableEntityMapForRestore(records) {
+  const out = new Map();
+  for (const rec of records.values()) {
+    const entity = rec && rec.entity;
+    const key = stableEntityKeyOf(entity);
+    if (!key) continue;
+    if (out.has(key)) out.set(key, null);
+    else out.set(key, entity);
+  }
+  return out;
+}
+
+function resolveRestoredBodyId(savedId, restore, stableEntities) {
+  const key = String(savedId);
+  let id = restore.remap ? restore.remap.get(key) : null;
+  const row = restore.rows && restore.rows.get(key);
+  if (id == null && row && row.stableKey) id = stableEntities.get(row.stableKey)?.id ?? null;
+  if (id == null) id = key;
+  return typeof id === 'string' && /^-?\d+$/.test(id) ? Number(id) : id;
 }
 
 // Bodies the save described are minted first, in the saved order (so solver iteration order
@@ -7215,7 +7318,7 @@ function orderEntitiesForRestore(entities, restore) {
   const saved = [], rest = [];
   for (const entity of entities) {
     let r = entity ? rank.get(String(entity.id)) : undefined;
-    const stableKey = stableBodyKeyOf(entity);
+    const stableKey = stableEntityKeyOf(entity);
     if (r === undefined && stableKey) r = stableRank.get(stableKey);
     if (r === undefined) rest.push(entity); else saved.push([r, entity]);
   }
