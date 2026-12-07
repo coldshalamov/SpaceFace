@@ -99,3 +99,18 @@ test('authored derelict disables a genuine subsystem without changing hull or ph
   assert.equal(target.alive, true); assert.equal(target.collides, true);
   kernel.dispose();
 });
+
+
+test('combat save keeps an active tow whose target persists through a world record without the flag', () => {
+  const { state, kernel, target } = runtime();
+  delete target.flags.persistent;
+  target.data.worldRecordId = 'wr_towed_lot';
+  state.combat.attachments.byId.att_000099 = {
+    id: 'att_000099', defId: 'tether_standard', ownerId: 1, targetId: 2,
+    controlMode: 'npc_tow', state: 'active', createdTick: 0, restLength: 20,
+  };
+  const saved = serializeCombatState(state).attachments.byId.att_000099;
+  assert.ok(saved, 'the active attachment remains in the combat save section');
+  assert.deepEqual(saved.targetRef, { kind: 'persistent', saveId: '2' });
+  kernel.dispose();
+});
