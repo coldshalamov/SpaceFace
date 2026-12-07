@@ -204,8 +204,6 @@ function assertSourceContracts() {
   const hazardIdx = PRODUCTION_INIT_ORDER.indexOf('hazardHints');
   assert.ok(hazardIdx >= 0 && hazardIdx < bulkIdx,
     'bulkHaulTag must be a SYSTEMS-only additive registration after the prompt surfaces');
-  assert.equal(PRODUCTION_INIT_ORDER[bulkIdx + 1], 'dangerGradient',
-    'bulkHaulTag must sit after hazardHints and before dangerGradient in init order');
   assert.ok(!PRODUCTION_UPDATE_ORDER.includes('bulkHaulTag'),
     'bulkHaulTag must not enter the fixed-timestep update order');
   assert.doesNotMatch(promptSource, /Math\.random|Date\.now|setTimeout|setInterval/,

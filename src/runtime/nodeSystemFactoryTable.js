@@ -235,7 +235,6 @@ import { stationBroadcast } from '../systems/stationBroadcast.js';
 import { hazardHints } from '../data/hazardLanguage.js';
 import { noFireAdvisory } from '../data/stationBubbles.js';
 import { bulkHaulTag } from '../ui/prompts/bulkHaulTag.js';
-import { dangerGradient } from '../ui/dangerGradient.js';
 import { causeLedger } from '../ui/causeLedger.js';
 import { customsPrompt } from '../ui/customsPrompt.js';
 import { impoundPayPrompt } from '../ui/impoundPayPrompt.js';
@@ -561,7 +560,6 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['hazardHints', hazardHints],
     ['noFireAdvisory', noFireAdvisory],
     ['bulkHaulTag', bulkHaulTag],
-    ['dangerGradient', dangerGradient],
     ['causeLedger', causeLedger],
     ['customsPrompt', customsPrompt],
     ['impoundPayPrompt', impoundPayPrompt],

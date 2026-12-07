@@ -259,7 +259,6 @@ import { stationBroadcast } from '../systems/stationBroadcast.js';    // A5: amb
 import { hazardHints } from '../data/hazardLanguage.js';               // A7: once-per-type counterplay hint (tutorial channel) + state.ui.hazardRead
 import { noFireAdvisory } from '../data/stationBubbles.js';            // BP-11 A2: station no-fire ring 'warn' advisory on player fire
 import { bulkHaulTag } from '../ui/prompts/bulkHaulTag.js';             // T3-17: TOW-THE-CHUNK oversized mining chunk prompt
-import { dangerGradient } from '../ui/dangerGradient.js';              // A9: dangerTier tint+badge overlay on existing starmap nodes (guarded applier)
 // BP-12 Causal Economy (Wave 3, design/revamp/detail/E_salvage_economy_contracts.md) — SYSTEMS-only
 // read layers over the shipped dangerModel/sectorSim field ("no economy change without cause").
 import { causeLedger } from '../ui/causeLedger.js';                    // E: "why prices changed" tooltip over the live driver tags (voice:none)
@@ -621,7 +620,6 @@ function buildRegistrySystemLookup(aiSlot, flightSlot) {
     ['hazardHints', hazardHints],
     ['noFireAdvisory', noFireAdvisory],
     ['bulkHaulTag', bulkHaulTag],
-    ['dangerGradient', dangerGradient],
     ['causeLedger', causeLedger],
     ['customsPrompt', customsPrompt],
     ['impoundPayPrompt', impoundPayPrompt],
