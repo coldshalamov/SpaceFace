@@ -30,13 +30,11 @@ import {
   migrateProspectorOriginState,
   offerProspectorOrigin,
   pickBestDepositAppraisal,
-  prospectorOrigin,
   serializeProspectorOrigin,
 } from '../src/careers/origins/prospectorOrigin.js';
 import { gradeFromExpectedValue } from '../src/careers/origins/prospectorOriginAppraisal.js';
 import {
   advanceSim,
-  clearHold,
   grantOreInHold,
   makeAsteroid,
   makeRuntime,
@@ -87,7 +85,7 @@ test('does not mutate package.json or registry wiring (source isolation)', () =>
   assert.equal(/\bMath\.random\s*\(/.test(originSrc), false, 'no Math.random in origin module');
   assert.equal(/\bDate\.now\s*\(/.test(originSrc), false, 'no wall clock in origin module');
   // package.json must not be required for the candidate to load.
-  assert.equal(typeof prospectorOrigin.init, 'function');
+  assert.equal(typeof acceptProspectorOrigin, 'function');
 });
 
 // ── Taste / copy ─────────────────────────────────────────────────────────────
@@ -370,26 +368,6 @@ test('step 3 sell completes chain and grants reward via economy intent', () => {
   assert.equal(grants[0].payload.reason, PROSPECTOR_REWARD.reason);
   const rewardEvt = events.filter((e) => e.event === PROSPECTOR_EVENTS.REWARD);
   assert.equal(rewardEvt.length, 1);
-});
-
-test('sell with empty hold recovers back to extract', () => {
-  const { state, bus, system, events } = makeRuntime();
-  bus.emit('dock:docked', { stationId: 'st_a' });
-  system.accept();
-  const own = state.careers.origins.prospector;
-  own.steps.appraise.status = 'done';
-  own.steps.extract.status = 'done';
-  own.steps.extract.oreCollected = 3;
-  own.activeStepId = 'sell';
-  own.stepIndex = 2;
-  own.steps.sell.status = 'active';
-  clearHold(state);
-
-  bus.emit('dock:docked', { stationId: 'st_a' });
-  assert.equal(own.activeStepId, 'extract');
-  assert.equal(own.steps.extract.status, 'active');
-  const recovered = events.filter((e) => e.event === PROSPECTOR_EVENTS.STEP_RECOVERED);
-  assert.ok(recovered.some((e) => e.payload.recoveryId === 'return_to_extract'));
 });
 
 // ── Full happy path + determinism ────────────────────────────────────────────

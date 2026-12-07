@@ -1,13 +1,13 @@
-// Prospector origin chain — self-contained M3 candidate system.
+// Prospector origin chain — handler library for the registered careerOrigins system.
 //
-// Listens to live authorities (scanner / mining / tether / cargo / economy) via the bus.
+// careerOrigins owns the event wiring; these functions are its prospector handlers.
 // Never writes cargo or credits directly: rewards emit economy:grantCredits only.
-// Not registered in registry.js (lead integrates). Deterministic: state.rng + state.simTime.
+// Deterministic: state.rng + state.simTime.
 //
-// Integration seams (see submission.json):
-//   - register as a system OR call init/update from onboarding/station hub
-//   - saveSystem serialize/deserialize hooks
-//   - first-dock UI offer panel (reads getOffer / accept / decline)
+// Integration seams:
+//   - careerOrigins calls the offer/accept/decline/abandon and step handlers
+//   - saveSystem writes/reads the origin blob through serialize/deserialize
+//   - first-dock UI offer panel reads getOfferView
 //   - origin-contract harness imports this module
 
 import {
@@ -31,7 +31,6 @@ import {
   appraiseDeposit,
   cargoMassPressure,
   gradeAtLeast,
-  holdHasOre,
   pickBestDepositAppraisal,
 } from './prospectorOriginAppraisal.js';
 import {
@@ -73,7 +72,6 @@ export {
   deserializeProspectorOrigin,
   ensureProspectorOriginState,
   gradeAtLeast,
-  holdHasOre,
   migrateProspectorOriginState,
   pickBestDepositAppraisal,
   serializeProspectorOrigin,
@@ -554,143 +552,8 @@ export function handleTradeCompleted(state, payload = {}, bus = null) {
   return { ok: true, partial: true };
 }
 
-/**
- * Docked during sell step with empty hold → fail + recovery back to extract.
- * If still have ore, stay on sell (player must use market).
- */
-export function handleDockedWhileActive(state, payload = {}, bus = null) {
-  const own = ownOf(state);
-  if (!own) return null;
-  const simTime = simNow(state);
+// ── Contract-harness metadata (OpenCode origin-contracts may import this) ─────
 
-  // First-dock / re-offer path (non-binding).
-  if (own.status !== PROSPECTOR_STATUS.ACTIVE) {
-    return offerProspectorOrigin(state, payload, bus);
-  }
-
-  const step = activeStep(own);
-  if (!step || step.id !== 'sell') return null;
-
-  if (!holdHasOre(state)) {
-    failStep(own, 'sell', simTime, bus, 'empty_hold');
-    // Recovery: roll step back to extract.
-    const extract = own.steps.extract;
-    if (extract) {
-      extract.status = PROSPECTOR_STEP_STATUS.ACTIVE;
-      extract.oreCollected = 0;
-      extract.completedAt = null;
-    }
-    own.steps.sell.status = PROSPECTOR_STEP_STATUS.PENDING;
-    own.steps.sell.soldQty = 0;
-    own.steps.sell.soldCredits = 0;
-    own.activeStepId = 'extract';
-    own.stepIndex = 1;
-    appendRecoveryLog(own, {
-      stepId: 'sell',
-      failureId: 'empty_hold',
-      recoveryId: 'return_to_extract',
-    }, simTime);
-    emit(bus, PROSPECTOR_EVENTS.STEP_RECOVERED, {
-      originId: PROSPECTOR_ORIGIN_ID,
-      stepId: 'sell',
-      recoveryId: 'return_to_extract',
-      simTime,
-    });
-    emit(bus, PROSPECTOR_EVENTS.STEP_ACTIVE, {
-      originId: PROSPECTOR_ORIGIN_ID,
-      stepId: 'extract',
-      index: 1,
-      objective: PROSPECTOR_STEPS.extract.objective,
-      simTime,
-    });
-    return { ok: false, recovery: 'return_to_extract' };
-  }
-  return { ok: true, waitingForSell: true };
-}
-
-// ── System object (registry-shaped; not registered until lead integrates) ────
-
-export const prospectorOrigin = {
-  name: 'prospectorOrigin',
-  originId: PROSPECTOR_ORIGIN_ID,
-  family: PROSPECTOR_ORIGIN_FAMILY,
-  binding: false,
-  schemaId: PROSPECTOR_ORIGIN_SCHEMA_ID,
-  schemaVersion: PROSPECTOR_ORIGIN_SCHEMA_VERSION,
-
-  init(ctx) {
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || null;
-    ensureProspectorOriginState(this.state, simNow(this.state));
-
-    const bus = this.bus;
-    if (!bus || typeof bus.on !== 'function') return;
-
-    bus.on('dock:docked', (p) => {
-      handleDockedWhileActive(this.state, p || {}, this.bus);
-    });
-    bus.on('scan:completed', (p) => {
-      handleScanCompleted(this.state, p || {}, this.bus);
-    });
-    bus.on('mining:yield', (p) => {
-      handleMiningYield(this.state, p || {}, this.bus);
-    });
-    bus.on('cargo:full', (p) => {
-      handleCargoFull(this.state, p || {}, this.bus);
-    });
-    bus.on('tether:latched', (p) => {
-      handleTetherLatched(this.state, p || {}, this.bus);
-    });
-    bus.on('tether:broke', (p) => {
-      handleTetherBroke(this.state, p || {}, this.bus);
-    });
-    bus.on('economy:tradeCompleted', (p) => {
-      handleTradeCompleted(this.state, p || {}, this.bus);
-    });
-  },
-
-  update(_dt, state) {
-    // Origin is event-driven; update only ensures state shape after load.
-    if (!state) return;
-    ensureProspectorOriginState(state, simNow(state));
-  },
-
-  newGame() {
-    if (!this.state) return;
-    if (!this.state.careers) this.state.careers = {};
-    if (!this.state.careers.origins) this.state.careers.origins = {};
-    this.state.careers.origins.prospector = createProspectorOriginState(simNow(this.state));
-  },
-
-  serialize() {
-    return serializeProspectorOrigin(this.state);
-  },
-
-  deserialize(data) {
-    return deserializeProspectorOrigin(this.state, data);
-  },
-
-  // UI / lead adapters
-  getOffer() {
-    return getOfferView(this.state);
-  },
-  accept() {
-    return acceptProspectorOrigin(this.state, this.bus);
-  },
-  decline() {
-    return declineProspectorOrigin(this.state, this.bus);
-  },
-  abandon() {
-    return abandonProspectorOrigin(this.state, this.bus);
-  },
-  getProgress() {
-    const own = ensureProspectorOriginState(this.state, simNow(this.state));
-    return progressSnapshot(own, simNow(this.state));
-  },
-};
-
-/** Contract-harness metadata (OpenCode origin-contracts may import this). */
 export const PROSPECTOR_ORIGIN_CONTRACT = Object.freeze({
   originId: PROSPECTOR_ORIGIN_ID,
   family: PROSPECTOR_ORIGIN_FAMILY,
@@ -703,7 +566,6 @@ export const PROSPECTOR_ORIGIN_CONTRACT = Object.freeze({
   reofferCooldownS: PROSPECTOR_REOFFER_COOLDOWN_S,
   maxOffers: PROSPECTOR_MAX_OFFERS,
   modulePath: 'src/careers/origins/prospectorOrigin.js',
-  system: prospectorOrigin,
   api: Object.freeze({
     offer: offerProspectorOrigin,
     accept: acceptProspectorOrigin,
@@ -717,5 +579,3 @@ export const PROSPECTOR_ORIGIN_CONTRACT = Object.freeze({
     appraise: appraiseDeposit,
   }),
 });
-
-export default prospectorOrigin;

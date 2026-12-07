@@ -4,8 +4,20 @@
 import { createBus } from '../src/core/eventBus.js';
 import { mulberry32 } from '../src/core/rng.js';
 import {
+  abandonProspectorOrigin,
+  acceptProspectorOrigin,
+  createProspectorOriginState,
+  declineProspectorOrigin,
   ensureProspectorOriginState,
-  prospectorOrigin,
+  getOfferView,
+  handleCargoFull,
+  handleMiningYield,
+  handleScanCompleted,
+  handleTetherBroke,
+  handleTetherLatched,
+  handleTradeCompleted,
+  offerProspectorOrigin,
+  progressSnapshot,
 } from '../src/careers/origins/prospectorOrigin.js';
 
 export function makePlayerCargo(overrides = {}) {
@@ -94,8 +106,32 @@ export function makeRuntime(options = {}) {
     return origEmit(event, payload);
   };
 
-  const system = Object.assign({}, prospectorOrigin);
-  system.init({ state, bus });
+  // Same event seams careerOrigins (the registered owner) wires for the prospector chain.
+  // The unregistered copy of this system was deleted; these tests drive the live handlers.
+  const on = (event, fn) => bus.on(event, fn);
+  on('dock:docked', (p) => offerProspectorOrigin(state, p || {}, bus));
+  on('scan:completed', (p) => handleScanCompleted(state, p || {}, bus));
+  on('mining:yield', (p) => handleMiningYield(state, p || {}, bus));
+  on('cargo:full', (p) => handleCargoFull(state, p || {}, bus));
+  on('tether:latched', (p) => handleTetherLatched(state, p || {}, bus));
+  on('tether:broke', (p) => handleTetherBroke(state, p || {}, bus));
+  on('economy:tradeCompleted', (p) => handleTradeCompleted(state, p || {}, bus));
+
+  const system = {
+    state,
+    bus,
+    getOffer: () => getOfferView(state),
+    accept: () => acceptProspectorOrigin(state, bus),
+    decline: () => declineProspectorOrigin(state, bus),
+    abandon: () => abandonProspectorOrigin(state, bus),
+    getProgress: () => {
+      const own = ensureProspectorOriginState(state, state.simTime || 0);
+      return progressSnapshot(own, state.simTime || 0);
+    },
+    newGame: () => {
+      state.careers.origins.prospector = createProspectorOriginState(state.simTime || 0);
+    },
+  };
   return { state, bus, system, events };
 }
 
