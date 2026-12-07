@@ -26,7 +26,7 @@ import {
   RELEASE_RECEIPT_FILE,
   validateReleaseBuildReceipt,
 } from './lib/releasePackaging.mjs';
-import { RENDER_PACKAGE_PILOTS } from '../src/render/renderPackageManifest.js';
+import { assetIndexEntries } from '../src/render/assetIndex.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const BUILD_WEB = join(ROOT, 'build', 'web');
@@ -118,12 +118,12 @@ assert.ok(releaseReceipt.copies.every((copy) => copy.exact === true),
 const shippedAssets = releaseReceipt.copies.find((copy) => copy.source === 'assets/ships/release');
 assert.equal(shippedAssets?.projection, RENDER_PACKAGE_SOURCE_PROJECTION,
   'ship assets must use the fail-closed render-package source projection');
-const expectedOmissions = RENDER_PACKAGE_PILOTS
+const expectedOmissions = assetIndexEntries()
   .map((pilot) => pilot.sourceUrl.replace(/^assets\/ships\/release\//, ''))
   .sort();
 assert.deepEqual(shippedAssets.omissions.map((entry) => entry.path).sort(), expectedOmissions,
-  'retail may omit exactly the source GLBs intercepted by the shipping render-package manifest');
-assert.equal(shippedAssets.omittedFileCount, RENDER_PACKAGE_PILOTS.length);
+  'retail may omit exactly the source GLBs intercepted by the shipping render-package index');
+assert.equal(shippedAssets.omittedFileCount, assetIndexEntries().length);
 assert.equal(shippedAssets.sourceFileCount - shippedAssets.fileCount, shippedAssets.omittedFileCount,
   'the projected asset tree must differ from canonical release only by proven source GLBs');
 assert.equal(shippedAssets.sourceBytes - shippedAssets.bytes, shippedAssets.omittedBytes,

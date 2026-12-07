@@ -26,7 +26,7 @@ if (options.catalog === 'release') {
       modelTruthCensus: 'src/data/modelTruthCensus.json',
       packagePilots: 'assets/ships/render-packages/pilots.json',
       flightStatic: 'assets/ships/render-packages/flight-static-v3.json',
-      runtimePackageCode: 'src/render/renderPackageManifest.js',
+      runtimePackageCode: 'src/render/assetIndex.js',
       codeInputs: {
         ships: 'src/data/ships.js',
         shipSystem: 'src/systems/ships.js',

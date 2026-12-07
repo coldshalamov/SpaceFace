@@ -1,7 +1,7 @@
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename, dirname, extname, join } from 'node:path';
-import { RENDER_PACKAGE_PILOTS } from '../../src/render/renderPackageManifest.js';
+import { assetIndexEntries } from '../../src/render/assetIndex.js';
 import { RUCKUS_MESH_ASSETS } from '../../src/render/characters/ruckusMeshData.js';
 
 // A small, append-only review log. The generated index can be refreshed without erasing iterations.
@@ -238,14 +238,14 @@ function buildIndex({ useCatalog = true } = {}) {
     models.set(id, current);
     return current;
   };
-  for (const pilot of RENDER_PACKAGE_PILOTS) {
+  for (const pilot of assetIndexEntries()) {
     const src = releaseByFile.get(pilot.sourceUrl);
     const packagePath = pilot.metadataUrl.replace(/render-package\.json$/, 'render.glb');
     const part = catalogByFile.get(pilot.sourceUrl), pkg = catalogByFile.get(packagePath);
     const id = `runtime:${pilot.runtimeAssetId}:${stem(pilot.sourceUrl)}`;
     const model = add(id, { category: pilot.slot, runtimeAssetId: pilot.runtimeAssetId,
       deployment: { status: 'mapping-needs-review',
-        common: ['src/render/assetLoader.js', 'src/render/renderPackageLoader.js', 'src/render/renderPackageManifest.js'],
+        common: ['src/render/assetLoader.js', 'src/render/renderPackageLoader.js', 'src/render/assetIndex.js'],
         literalReferenceCandidates: [] } });
     const refs = part?.sourceReferenceFiles || [];
     model.deployment.literalReferenceCandidates = [...new Set([...model.deployment.literalReferenceCandidates, ...refs])];
@@ -304,7 +304,7 @@ function buildIndex({ useCatalog = true } = {}) {
   const unmatchedPackages = catalog.generatedAt
     ? catalog.rows.filter((row) => row.kind.startsWith('package:') && !mappedPackages.has(row.file)).map((row) => row.file)
     : null;
-  const missingRelease = RENDER_PACKAGE_PILOTS.filter((pilot) => !releaseByFile.has(pilot.sourceUrl)).map((pilot) => pilot.sourceUrl);
+  const missingRelease = assetIndexEntries().filter((pilot) => !releaseByFile.has(pilot.sourceUrl)).map((pilot) => pilot.sourceUrl);
   const sourceInventory = buildSourceInventory([...models.values()], catalogByFile);
   // Unmapped source and authoring-library files remain reviewable without calling them shipped.
   // Group only same-stem files in the same directory; name matches to runtime entries stay tentative.
@@ -362,10 +362,10 @@ function buildIndex({ useCatalog = true } = {}) {
   const output = { schema: 'spaceface.perAssetReview.v1', generatedAt: new Date().toISOString(),
     sourceCatalogGeneratedAt: catalog.generatedAt,
     note: 'An index and metadata inventory are not visual reviews. Runtime use is unresolved until traced; shared appearance/systems have separate owners.',
-    basis: { releaseManifest: releasePath, runtimeManifest: 'src/render/renderPackageManifest.js',
+    basis: { releaseManifest: releasePath, runtimeManifest: 'src/render/assetIndex.js',
       catalog: catalog.generatedAt ? catalogPath : null, proceduralSeed: proceduralSeedPath, sourceInventory: sourceInventoryPath },
     summary: { reviewRecords: models.size, releaseManifestEntries: release.assets.length,
-      runtimePackageEntries: RENDER_PACKAGE_PILOTS.length, mappedReleaseEntries: mappedRelease.size,
+      runtimePackageEntries: assetIndexEntries().length, mappedReleaseEntries: mappedRelease.size,
       mappedPackageEntries: mappedPackages.size, additionalCharacterGlbs: Object.keys(RUCKUS_MESH_ASSETS).length,
       manifestModelGroups: [...models.keys()].filter((id) => id.startsWith('runtime:')).length,
       unresolvedPresentationGroups: [...models.values()].filter((m) => m.identityStatus === 'group-needs-individual-identities').length,

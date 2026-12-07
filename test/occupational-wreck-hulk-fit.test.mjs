@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { modelTruthRow } from '../src/data/modelTruth.js';
-import { RENDER_PACKAGE_PILOTS } from '../src/render/renderPackageManifest.js';
+import { assetIndexEntries } from '../src/render/assetIndex.js';
 import { wholeHulkVisualForEntity } from '../src/data/wholeShipVisualIdentity.js';
 import { OCCUPATIONAL_HULK_FILE, OCCUPATIONAL_HULK_ROW, OCCUPATIONAL_HULK_SHA256,
   occupationalHulkQualification } from '../src/data/occupationalWreckHulkFit.js';
 
 const row = modelTruthRow(OCCUPATIONAL_HULK_ROW);
-const pilot = RENDER_PACKAGE_PILOTS.find(p => p.sourceUrl.endsWith(`/${OCCUPATIONAL_HULK_FILE}`));
+const pilot = assetIndexEntries().find(p => p.sourceUrl.endsWith(`/${OCCUPATIONAL_HULK_FILE}`));
 const select = (hulkVisual, hulkFactionId = null) => wholeHulkVisualForEntity({ type: 'wreck', data: { hulkVisual, hulkFactionId } })?.file;
 
 test('unskinned Span qualification is bound to the exact adopted measurement and release', () => {

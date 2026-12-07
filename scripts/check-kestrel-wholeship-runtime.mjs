@@ -180,10 +180,11 @@ assert.match(assetLoader, /fetchImpl\(url,\s*\{\s*cache:\s*['"]no-cache['"]\s*\}
   'whole-ship validation must revalidate current on-disk GLBs through the injected fetch seam');
 // Dated 2026-08-23: the loader now passes cache mode as resolveMetadata's 4th argument
 // (`'no-cache'` / `'reload'`) rather than a `cache:` object literal. Still forbid force-cache.
-// Package URLs are content-hash immutable, so the loader may read through force-cache; what must hold
-// is that a cached body is SHA-256 verified and a mismatch re-reads with 'reload'.
-assert.match(renderPackageLoader, /digest\s*!==\s*metadata\.render\.sha256\)\s*\{\s*bytes\s*=\s*await\s+read\('reload'\)/,
-  'Hitch production packages must verify a cached body and re-read a stale one');
+// Dated 2026-12-06: first-party packages verify at build time (the asset index pins every
+// contentHash), so the loader checks the declared byte length only; a short or stale cached
+// body still re-reads with 'reload'.
+assert.match(renderPackageLoader, /byteLength\s*!==\s*metadata\.render\.bytes\)\s*\{\s*bytes\s*=\s*await\s+read\('reload'\)/,
+  'Hitch production packages must verify a cached body length and re-read a stale one');
 assert.match(renderPackageLoader, /['"]no-cache['"]/,
   'Hitch production packages must revalidate the current on-disk render package');
 assert.match(renderPackageLoader, /['"]reload['"]/,

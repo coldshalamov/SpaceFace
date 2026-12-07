@@ -28,40 +28,9 @@ import { WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../data/wreckAftermathDressing
 import { resolveDecodeTaskBudgetLimit } from './decodeTaskBudget.js';
 import { pinTextureBankForSector, unpinTextureBankSector } from './textureBank.js';
 import { loadAuthoredPart } from './assetLoader.js';
-import { RENDER_PACKAGE_PILOTS } from './renderPackageManifest.js';
+import { lookupAsset } from './assetIndex.js';
 
 const RELEASE_PARTS_PREFIX = 'assets/ships/release/parts/';
-
-let pilotLookupCache = null;
-
-function getPilotLookup() {
-  if (pilotLookupCache) return pilotLookupCache;
-  const bySource = new Map();
-  const byRelPath = new Map();
-  const byBaseName = new Map();
-  const byRuntimeId = new Map();
-  const byKey = new Map();
-  for (const pilot of RENDER_PACKAGE_PILOTS || []) {
-    if (!pilot || !pilot.sourceUrl) continue;
-    const src = String(pilot.sourceUrl).replace(/\\/g, '/').replace(/^\.\//, '');
-    bySource.set(src.toLowerCase(), pilot);
-    if (src.startsWith(RELEASE_PARTS_PREFIX)) {
-      byRelPath.set(src.slice(RELEASE_PARTS_PREFIX.length).toLowerCase(), pilot);
-    }
-    const base = src.split('/').pop().replace(/\.glb$/i, '').toLowerCase();
-    if (base && !byBaseName.has(base)) byBaseName.set(base, pilot);
-    if (pilot.runtimeAssetId) {
-      const rid = String(pilot.runtimeAssetId).toLowerCase();
-      if (!byRuntimeId.has(rid)) byRuntimeId.set(rid, pilot);
-    }
-    if (pilot.key) {
-      const k = String(pilot.key).toLowerCase();
-      if (!byKey.has(k)) byKey.set(k, pilot);
-    }
-  }
-  pilotLookupCache = { bySource, byRelPath, byBaseName, byRuntimeId, byKey };
-  return pilotLookupCache;
-}
 
 /**
  * Resolve a closed-cast manifest entry (`ref`, `kind`) to its canonical `{ url, slot }`
@@ -72,18 +41,11 @@ export function resolveSectorCastItemLoadSpec(item) {
   if (!raw || typeof raw !== 'string') return null;
   const clean = raw.trim().replace(/\\/g, '/').replace(/^\.\//, '');
   if (!clean) return null;
-  const lower = clean.toLowerCase();
-  const lookup = getPilotLookup();
-  const pilot = lookup.bySource.get(lower)
-    || lookup.byRelPath.get(lower)
-    || lookup.byRuntimeId.get(lower)
-    || lookup.byRuntimeId.get(`sf_${lower}`)
-    || lookup.byBaseName.get(lower.replace(/\.glb$/i, ''))
-    || lookup.byKey.get(lower.replace(/_/g, '-'));
-  if (pilot && pilot.sourceUrl) {
+  const entry = lookupAsset(raw);
+  if (entry?.sourceUrl) {
     return Object.freeze({
-      url: pilot.sourceUrl,
-      slot: pilot.slot || ((item?.kind === 'ship' || item?.kind === 'enemy' || item?.kind === 'player') ? 'hull' : 'place'),
+      url: entry.sourceUrl,
+      slot: entry.slot || ((item?.kind === 'ship' || item?.kind === 'enemy' || item?.kind === 'player') ? 'hull' : 'place'),
     });
   }
   if (/\.glb$/i.test(clean)) {

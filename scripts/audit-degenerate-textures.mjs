@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { RENDER_PACKAGE_PILOTS } from '../src/render/renderPackageManifest.js';
+import { assetIndexEntries } from '../src/render/assetIndex.js';
 import { parseReleaseGlbPayload } from '../tools/art/lib/ktx2MaterialRoleValidation.mjs';
 
 const jsonArg = process.argv.find((a) => a.startsWith('--json='));
@@ -35,8 +35,8 @@ function packageImages(pilot) {
   const glb = path.join(dir, metadata.render.uri);
   const bytes = fs.readFileSync(glb);
   const packageSha256 = sha256(bytes);
-  if (packageSha256 !== metadata.render.sha256 || metadata.contentHash !== pilot.expectedContentHash) {
-    throw new Error('render payload or metadata differs from the shipping manifest');
+  if (packageSha256 !== metadata.render.sha256 || metadata.contentHash !== pilot.hash) {
+    throw new Error('render payload or metadata differs from the shipping index');
   }
   const { gltf: json, binary } = parseReleaseGlbPayload(bytes, glb);
   return (json.images || []).map((im, imageIndex) => {
@@ -89,7 +89,7 @@ const rows = [];
 const placeholder = [];
 const errors = [];
 const bindings = [];
-for (const pilot of RENDER_PACKAGE_PILOTS) {
+for (const pilot of assetIndexEntries()) {
   const key = path.basename(path.dirname(pilot.metadataUrl));
   let images;
   try { images = packageImages(pilot); } catch (error) { errors.push({ key, error: error.message }); continue; }
@@ -109,7 +109,7 @@ for (const pilot of RENDER_PACKAGE_PILOTS) {
 rows.sort((a, b) => a.bpt - b.bpt);
 const suspicious = rows.filter((r) => r.bpt !== null && r.bpt < 2.0);
 
-const scanned = RENDER_PACKAGE_PILOTS.length - errors.length;
+const scanned = assetIndexEntries().length - errors.length;
 console.log(`packages scanned: ${scanned} | ktx2 images: ${rows.length}`);
 console.log(`neutral-placeholder binds: ${placeholder.length}`);
 for (const p of placeholder) console.log(`  ${p.key.padEnd(28)} ${p.name.padEnd(34)} ${p.roles.join(' ')}`);

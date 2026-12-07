@@ -7,7 +7,7 @@ import { resolveHitstunLaw, signedHitSide } from '../../src/combat/impulseKernel
 import { SHIPS } from '../../src/data/ships.js';
 import { loadAuthoredPart } from '../../src/render/assetLoader.js';
 import { createBloom } from '../../src/render/bloom.js';
-import { renderPackagePilotForSourceUrl } from '../../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../../src/render/assetIndex.js';
 import { createShipMicroMotionTracker } from '../../src/render/shipMicroMotion.js';
 import { updateShipPitchPresentation } from '../../src/render/shipPitchPresentation.js';
 import { createShieldBubble } from '../../src/render/ships/shipKit.js';
@@ -909,14 +909,14 @@ export async function bootCombatFeelBench({ canvas, statusElement, errorElement 
     const targetAssetInfo = {
       url: targetUrl,
       route: assetRoute,
-      pilot: renderPackagePilotForSourceUrl(targetUrl),
+      pilot: lookupAsset(targetUrl),
       ...targetAsset,
       radius: targetEntity.radius,
     };
     const ownerAssetInfo = {
       url: ownerUrl,
       route: assetRoute,
-      pilot: renderPackagePilotForSourceUrl(ownerUrl),
+      pilot: lookupAsset(ownerUrl),
       ...ownerAsset,
       radius: ownerEntity.radius,
     };

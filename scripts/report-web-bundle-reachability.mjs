@@ -179,18 +179,15 @@ for (const family of [
   'vendor/',
 ]) markFamily(family);
 
-// Render-package pilots: the shipping manifest names each compiled package; the package payload
+// Render-package pilots: the asset index names each compiled package; the package payload
 // and its metadata are the reachable pair.
 try {
-  const manifest = readFileSync(join(ROOT, 'src/render/renderPackageManifest.js'), 'utf8');
-  for (const match of manifest.matchAll(/"(assets\/ships\/release\/render-packages\/[^"]+)"/g)) {
-    mark(match[1]);
-    if (match[1].endsWith('render-package.json')) {
-      const dir = dirname(match[1]).split('\\').join('/');
-      mark(`${dir}/render.glb`);
-    }
+  const index = JSON.parse(readFileSync(join(ROOT, 'src/render/assetIndex.json'), 'utf8'));
+  for (const row of Object.values(index.assets || {})) {
+    if (row.metadataUrl) mark(row.metadataUrl);
+    if (row.releaseGlb) mark(row.releaseGlb);
   }
-} catch { /* the source manifest is not required to read a built bundle */ }
+} catch { /* the asset index is not required to read a built bundle */ }
 
 // `fhUrl('tiles/tile.etch.hairline.png')` is assembled by two screens; the nested minified quotes
 // defeat the generic literal scan, so name the one tile pair it reaches.

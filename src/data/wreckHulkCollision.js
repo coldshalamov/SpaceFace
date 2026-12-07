@@ -4,7 +4,7 @@ import { modelTruthRow, modelTruthProxyManifest, modelTruthSkinHull,
   modelTruthSkinPolygon, isModelTruthCensusLoaded } from './modelTruth.js';
 import { mergeConvexPlanarFan } from '../core/convexPlanarFan.js';
 import { occupationalHulkQualification } from './occupationalWreckHulkFit.js';
-import { RENDER_PACKAGE_PILOTS } from '../render/renderPackageManifest.js';
+import { assetIndexEntries } from '../render/assetIndex.js';
 import { canonicalWholeHulkDefId, wholeHulkVisualForEntity, hasWholeHulkGeometry,
   WRECK_HULK_COLLISION_PROFILE, MULE_SITE_COLLISION_PROFILE } from './wholeShipVisualIdentity.js';
 
@@ -27,7 +27,7 @@ const QUALIFIED_RELEASES = Object.freeze({
   "ship_warden": "7bd70363e78e85c53ded5b45f19e89f26cc97aab9b482d7d43c030fcd148d601",
   "ship_wasp": "a993b30cea91975086ef663a8569a4e66147478d4c27e32f9ff57fa5127dd263"
 });
-const RELEASE_BY_FILE = new Map(RENDER_PACKAGE_PILOTS.map(p => [
+const RELEASE_BY_FILE = new Map(assetIndexEntries().map(p => [
   p.sourceUrl.replace('assets/ships/release/parts/', ''), p.sourceSha256,
 ]));
 const MODELS = new Map(); // bounded by the fifteen qualified files

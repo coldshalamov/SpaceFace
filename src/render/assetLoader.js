@@ -21,10 +21,7 @@ import { pinTextureBankForSector } from './textureBank.js';
 import { enforceCanonicalMaterialContract } from './canonicalMaterials.js';
 import { createRenderPackageLoader, disposeDecodedResources, startMeshoptWorkerPool } from './renderPackageLoader.js';
 import { loadMotionBank } from './authoredMotion.js';
-import {
-  renderPackagePilotForAssetId,
-  renderPackagePilotForSourceUrl,
-} from './renderPackageManifest.js';
+import { lookupAsset } from './assetIndex.js';
 import { dedupeGltfTextureSources, imageSourceDedupeStats, imageSourceKeyAsync } from './imageSourceDedupe.js';
 import {
   createSourceDetachManifest,
@@ -724,7 +721,7 @@ export async function loadAuthoredPart(url, options = {}) {
     : null;
   const deadlineJoin = deadlineClass && !!joinedPendingTask;
 
-  const renderPackagePilot = renderPackagePilotForSourceUrl(url);
+  const renderPackagePilot = lookupAsset(url);
   if (renderPackagePilot) {
     if (deadlineJoin) {
       // Package-path join: the pilot's admitAuthoredAssetTask dedupes the shared task, but
@@ -1399,7 +1396,7 @@ async function createRuntime(renderer) {
       await attachRuntimeDecoders(loader, renderer, decoders, disposableDecoders);
     },
     prepareDecoded(decoded, packageMetadata, renderUrl, plan) {
-      const pilot = renderPackagePilotForAssetId(packageMetadata.assetId);
+      const pilot = lookupAsset(packageMetadata.assetId);
       if (!pilot) throw new Error(`Unknown production render package ${packageMetadata.assetId}.`);
       const prepared = prepareRenderPackageBlueprint(pilot, decoded, packageMetadata, { renderer, plan });
       // A package carrying runtime.motionBank attests which bank bytes it was compiled against;
@@ -1539,8 +1536,8 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
       // Byte progress re-arms this task's 120 s admission wall: a slow-but-flowing handset
       // download must not be aborted mid-stream while it is actively arriving (D188).
       onFetchProgress: () => admission.touch(),
-      expectedContentHash: pilot.expectedContentHash,
-      ...(pilot.flightStaticV3 === true ? { expectedRuntimeHash: pilot.expectedRuntimeHash } : {}),
+      expectedContentHash: pilot.hash,
+      ...(pilot.flightStaticV3 === true ? { expectedRuntimeHash: pilot.runtimeHash } : {}),
       // Let the package entry carry this consumer's owner from the commit itself; retaining only
       // in the outer continuation leaves a strictly cache-owned window that byte-pressure
       // eviction can reclaim mid-mount (decode→evict→retry livelock). Scopeless callers claim

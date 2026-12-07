@@ -96,7 +96,7 @@ const AUTHORED_PROBE_SOURCE_FILES = Object.freeze([
   'src/render/partsLibrary.js',
   'src/render/renderer.js',
   'src/render/assetLoader.js',
-  'src/render/renderPackageManifest.js',
+  'src/render/assetIndex.js',
   'src/render/rigidOpaqueBatchPolicy.js',
   'src/render/materialBatchKey.js',
   'assets/ships/render-packages/pilots.json',

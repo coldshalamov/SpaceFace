@@ -11,8 +11,7 @@ import {
   shipArchetypesForPrecompile,
   wholeShipVisualForEntity,
 } from '../../src/render/partsLibrary.js';
-import { renderPackagePilotForSourceUrl } from '../../src/render/renderPackageManifest.js';
-import { RENDER_PACKAGE_PILOTS } from '../../src/render/renderPackageManifest.js';
+import { assetIndexEntries, lookupAsset } from '../../src/render/assetIndex.js';
 import { collectLodTriangleCounts } from './partsManifestMetrics.mjs';
 
 const PARTS_MANIFEST_PATH = 'assets/ships/parts/parts_manifest.json';
@@ -22,7 +21,7 @@ const SOURCE_PARTS_PREFIX = 'assets/ships/parts/';
 const RELEASE_CATALOG_INPUTS = Object.freeze({
   modelTruthCensus: 'src/data/modelTruthCensus.json',
   packagePilots: 'assets/ships/render-packages/pilots.json',
-  packageRuntimeCode: 'src/render/renderPackageManifest.js',
+  packageRuntimeCode: 'src/render/assetIndex.js',
   flightStatic: 'assets/ships/render-packages/flight-static-v3.json',
   gfxAudit: '.devshots/asset-audit/gltf-audit.json',
   codeInputs: Object.freeze({
@@ -85,7 +84,7 @@ export async function loadReleaseAssetSources(root, { metadataConcurrency = 8 } 
     ]);
     return [pathKey, { ...metadata, metadataPath, sourceStatBytes: sourceStat?.size ?? null, releaseStatBytes: releaseStat?.size ?? null }];
   });
-  const runtimePilots = RENDER_PACKAGE_PILOTS.map((row) => row);
+  const runtimePilots = assetIndexEntries().map((row) => row);
   const runtimePilotBySource = new Map(runtimePilots.map((row) => [normalizePath(row.sourceUrl), row]));
   const buildPilotBySource = new Map((packagePilotManifest.pilots || []).map((row) => [normalizePath(row.sourceUrl), row]));
   const packageMetadataBySource = new Map(await mapLimit(releases, metadataConcurrency, async (release) => {
@@ -291,8 +290,8 @@ export function buildReleaseAssetInventory({
         slot: runtimePilot.slot || null,
         sourceUrl: runtimePilot.sourceUrl || null,
         sourceSha256: runtimePilot.sourceSha256 || null,
-        expectedContentHash: runtimePilot.expectedContentHash || null,
-        expectedRuntimeHash: runtimePilot.expectedRuntimeHash || null,
+        expectedContentHash: runtimePilot.hash || null,
+        expectedRuntimeHash: runtimePilot.runtimeHash || null,
         metadataUrl: runtimePilot.metadataUrl || null,
         metadata: packageMetadata,
         identityMatches: packageIdentityMatches(runtimePilot, packageMetadata),
@@ -516,8 +515,8 @@ function variantForAsset({ release, part, assetExtras, sourceMeta }) {
 function packageIdentityMatches(pilot, metadata) {
   if (!pilot || !metadata?.metadataPresent) return null;
   const checks = [];
-  if (pilot.expectedContentHash && metadata.metadataContentHash) checks.push(pilot.expectedContentHash === metadata.metadataContentHash);
-  if (pilot.expectedRuntimeHash && metadata.metadataRuntimeHash) checks.push(pilot.expectedRuntimeHash === metadata.metadataRuntimeHash);
+  if (pilot.hash && metadata.metadataContentHash) checks.push(pilot.hash === metadata.metadataContentHash);
+  if (pilot.runtimeHash && metadata.metadataRuntimeHash) checks.push(pilot.runtimeHash === metadata.metadataRuntimeHash);
   return checks.length ? checks.every(Boolean) : null;
 }
 
@@ -725,7 +724,7 @@ export function buildAssetPhysicsInventory({ partsManifest, releaseManifest, shi
     const wholeShipFile = normalizePath(selectedWholeShip?.file || archetype?.wholeShipFile || '');
     const wholeShipAsset = wholeShipFile ? assetIdentityForFile(wholeShipFile, partByFile, releaseBySource) : null;
     const wholeShipReleaseUrl = wholeShipFile ? `${RENDER_PARTS_PREFIX}${wholeShipFile}` : null;
-    const pilot = wholeShipReleaseUrl ? renderPackagePilotForSourceUrl(wholeShipReleaseUrl) : null;
+    const pilot = wholeShipReleaseUrl ? lookupAsset(wholeShipReleaseUrl) : null;
     const modularHullFile = normalizePath(archetype?.hullFile || '');
     const modularHullAsset = modularHullFile ? assetIdentityForFile(modularHullFile, partByFile, releaseBySource) : null;
 
@@ -773,7 +772,7 @@ export function buildAssetPhysicsInventory({ partsManifest, releaseManifest, shi
             packageKey: pilot.key,
             sourceUrl: pilot.sourceUrl,
             sourceSha256: pilot.sourceSha256,
-            expectedContentHash: pilot.expectedContentHash,
+            expectedContentHash: pilot.hash,
           } : null,
           lodFamily: lodFamilyIdentity(selectedWholeShip.lodFamily || wholeShipAsset?.part?.lodFamily, partByFile, releaseBySource),
           assetIdentity: wholeShipAsset,

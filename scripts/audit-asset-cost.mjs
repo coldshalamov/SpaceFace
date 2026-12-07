@@ -595,21 +595,21 @@ if (releaseManifest) {
     if (asset.source) addRef(asset.source, 'authoring', 'release_manifest.json');
   }
 }
-// 3) render packages (what the game actually loads): import the generated manifest.
+// 3) render packages (what the game actually loads): read the build-time asset index.
 const loadPilots = async () => {
-  const mod = await import('../src/render/renderPackageManifest.js');
-  return mod.RENDER_PACKAGE_PILOTS || mod.PILOTS || mod.default || [];
+  const mod = await import('../src/render/assetIndex.js');
+  return mod.assetIndexEntries ? mod.assetIndexEntries() : (mod.ASSET_INDEX?.assets ? Object.values(mod.ASSET_INDEX.assets) : []);
 };
 try {
   const pilots = await loadPilots();
   for (const pilot of pilots) {
-    if (pilot.sourceUrl) addRef(pilot.sourceUrl, 'runtime', 'renderPackageManifest.js');
+    if (pilot.sourceUrl) addRef(pilot.sourceUrl, 'runtime', 'assetIndex.js');
     if (pilot.metadataUrl) {
-      addRef(pilot.metadataUrl.replace(/render-package\.json$/, 'render.glb'), 'runtime', 'renderPackageManifest.js');
+      addRef(pilot.metadataUrl.replace(/render-package\.json$/, 'render.glb'), 'runtime', 'assetIndex.js');
     }
   }
 } catch (err) {
-  console.error(`warn: render package manifest import failed: ${err.message}`);
+  console.error(`warn: asset index read failed: ${err.message}`);
 }
 // 4) model-truth census rows (runtime world sizes; the census urls are release paths).
 const census = await readJsonIfExists('src/data/modelTruthCensus.json');

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { EVERYDAY_SPACE_KIT_LEGAL_MODELS } from '../src/data/everydaySpaceKitDressing.js';
 import { WRECK_AFTERMATH_MODELS } from '../src/data/wreckAftermathDressing.js';
+import { assetIndexEntries } from '../src/render/assetIndex.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT_DIR = resolve(ROOT, 'design/program/asset-experience');
@@ -27,7 +28,7 @@ const IGNORED_MANIFESTS = new Set([
 const KNOWN_AUTHORITIES = Object.freeze([
   { path: 'assets/ships/parts/parts_manifest.json', role: 'source lifecycle and runtime slots' },
   { path: 'assets/ships/release/release_manifest.json', role: 'source-to-release rows and declared byte counts' },
-  { path: 'src/render/renderPackageManifest.js', role: 'runtime render-package source routes' },
+  { path: 'src/render/assetIndex.js', role: 'runtime render-package source routes' },
   { path: 'src/data/modelTruthCensus.json', role: 'live solid GLB census' },
   { path: 'scripts/lib/releasePackaging.mjs', role: 'release copy roots and projection rules' },
 ]);
@@ -228,10 +229,7 @@ function readGlbJson(assetPath) {
 }
 
 function parseRuntimePilots() {
-  const source = readFileSync(resolve(ROOT, 'src/render/renderPackageManifest.js'), 'utf8');
-  const match = source.match(/const PILOTS = (\[[\s\S]*?\]);/);
-  if (!match) throw new Error('Could not parse generated render-package pilot table');
-  return JSON.parse(match[1]);
+  return assetIndexEntries();
 }
 
 function parseModelTruthRows() {
@@ -489,7 +487,7 @@ function main() {
     pilotBySource.set(sourcePath, pilot);
     const metadataPath = fromRepoPath(pilot.metadataUrl);
     addOwner(sourcePath, {
-      path: 'src/render/renderPackageManifest.js',
+      path: 'src/render/assetIndex.js',
       authority: 'runtime-render-package-map',
       relation: 'sourceUrl',
       ownerId: pilot.runtimeAssetId,
@@ -498,9 +496,9 @@ function main() {
       slot: pilot.slot,
       metadataPath,
     });
-    addRuntimeRef(sourcePath, { path: 'src/render/renderPackageManifest.js', kind: 'render-package-route', ownerId: pilot.runtimeAssetId, pilotKey: pilot.key });
+    addRuntimeRef(sourcePath, { path: 'src/render/assetIndex.js', kind: 'render-package-route', ownerId: pilot.runtimeAssetId, pilotKey: pilot.key });
     addOwner(metadataPath, {
-      path: 'src/render/renderPackageManifest.js',
+      path: 'src/render/assetIndex.js',
       authority: 'runtime-render-package-map',
       relation: 'metadataUrl',
       ownerId: pilot.runtimeAssetId,
@@ -574,14 +572,14 @@ function main() {
           });
         }
         if (!payloadPresent) missingAssets.push({
-          path: payloadPath, authority: 'src/render/renderPackageManifest.js',
+          path: payloadPath, authority: 'src/render/assetIndex.js',
           ownerId: pilot.runtimeAssetId, relation: 'render-payload', issue: 'missing_file',
         });
       } catch (error) {
         metadataError = error.message;
         missingAssets.push({
           path: metadataPath,
-          authority: 'src/render/renderPackageManifest.js',
+          authority: 'src/render/assetIndex.js',
           ownerId: pilot.runtimeAssetId,
           relation: 'metadataUrl',
           issue: 'invalid_metadata_json',
@@ -590,13 +588,13 @@ function main() {
       }
     } else {
       missingAssets.push({
-        path: metadataPath, authority: 'src/render/renderPackageManifest.js',
+        path: metadataPath, authority: 'src/render/assetIndex.js',
         ownerId: pilot.runtimeAssetId, relation: 'metadataUrl', issue: 'missing_file',
       });
     }
     if (sourcePath && !existsSync(resolve(ROOT, sourcePath))) {
       missingAssets.push({
-        path: sourcePath, authority: 'src/render/renderPackageManifest.js',
+        path: sourcePath, authority: 'src/render/assetIndex.js',
         ownerId: pilot.runtimeAssetId, relation: 'sourceUrl', issue: 'missing_file',
       });
     }
@@ -987,7 +985,7 @@ function main() {
         releaseByteMismatches,
       },
       renderPackages: {
-        path: 'src/render/renderPackageManifest.js',
+        path: 'src/render/assetIndex.js',
         rowCount: pilots.length,
         readyCount: packageReadyCount,
         incomplete: pilotReadiness.filter((row) => !row.metadataPresent || !row.payloadPresent || row.metadataError),
@@ -1039,7 +1037,7 @@ function main() {
       missingLocalFileCount: motionBankLinks.filter((link) => !link.filePresent && !link.remote).length,
       uniqueBankClipCount: uniqueMotionBanks.reduce((sum, bank) => sum + (bank.bank?.clipCount || 0), 0),
       uniqueBankBindingCount: uniqueMotionBanks.reduce((sum, bank) => sum + (bank.bank?.bindingCount || 0), 0),
-      packageMetadataOwner: 'src/render/renderPackageManifest.js and each listed render-package.json',
+      packageMetadataOwner: 'src/render/assetIndex.js and each listed render-package.json',
       loaderOwner: 'src/render/authoredMotion.js',
       bindingOwner: 'src/contracts/motionBank.js',
       links: motionBankLinks,

@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, openSync, readSync, closeSync, readFileSync, rea
 import { createHash } from 'node:crypto';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RENDER_PACKAGE_PILOTS } from '../../src/render/renderPackageManifest.js';
+import { assetIndexEntries } from '../../src/render/assetIndex.js';
 import { RUCKUS_MESH_ASSETS } from '../../src/render/characters/ruckusMeshData.js';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -87,7 +87,7 @@ for (const row of release.assets) {
 
 const pilotBySourceUrl = new Map(); // release GLB -> pilot
 const pilotKeys = new Set();
-for (const pilot of RENDER_PACKAGE_PILOTS) {
+for (const pilot of assetIndexEntries()) {
   pilotBySourceUrl.set(pilot.sourceUrl, pilot);
   pilotKeys.add(pilot.key);
   if (pilot.sourceSha256) knownHash.set(pilot.sourceSha256, { path: pilot.sourceUrl, authority: `render-package-pilot:${pilot.key}` });
@@ -474,7 +474,7 @@ for (const row of release.assets) {
   knownStems.set(stemKey(stem(row.source)), `release:${row.id}`);
 }
 for (const part of parts.parts || []) knownStems.set(stemKey(part.id), `part:${part.id}`);
-for (const pilot of RENDER_PACKAGE_PILOTS) {
+for (const pilot of assetIndexEntries()) {
   knownStems.set(stemKey(pilot.runtimeAssetId), `pilot:${pilot.key}`);
   knownStems.set(stemKey(pilot.key), `pilot:${pilot.key}`);
 }
@@ -500,10 +500,10 @@ function fileBasis(path) {
       ? { kind: 'release-artifact-packaged', detail: `pilot:${pilotBySourceUrl.get(path).key}` }
       : { kind: 'release-artifact-unmapped', detail: `${RELEASE_MANIFEST}#${row.id} (not consumed by a runtime package)` });
   }
-  for (const pilot of RENDER_PACKAGE_PILOTS) {
+  for (const pilot of assetIndexEntries()) {
     if (path === `assets/ships/release/render-packages/${pilot.key}/render.glb`
       || path === pilot.metadataUrl) {
-      ev.push({ kind: 'runtime-package', detail: `renderPackageManifest.js pilot:${pilot.key}` });
+      ev.push({ kind: 'runtime-package', detail: `assetIndex.js pilot:${pilot.key}` });
     }
   }
   if (ruckusPaths.has(path)) ev.push({ kind: 'ruckus-registry', detail: ruckusPaths.get(path) });
@@ -673,7 +673,7 @@ const output = {
   schema: 'spaceface.identityResolution.v1',
   generatedAt: new Date().toISOString(),
   note: 'Analysis only: classifies `unused/unresolved` coverage records by traced evidence. runtime-reachable = cited by a manifest/build input/import graph reaching shipped forms; authoring-only = referenced but never shipped; duplicate-of = byte-identical or alternate-format sibling of a linked file; ambiguous = unproven. Does not modify coverage-status.json and authorizes no deletion.',
-  basis: { coverage: COVERAGE, releaseManifest: RELEASE_MANIFEST, runtimeManifest: 'src/render/renderPackageManifest.js',
+  basis: { coverage: COVERAGE, releaseManifest: RELEASE_MANIFEST, runtimeManifest: 'src/render/assetIndex.js',
     ruckusRegistry: 'src/render/characters/ruckusMeshData.js', partsManifest: PARTS_MANIFEST,
     packageInputs: PACKAGE_INPUTS_DIR, forgeFleet: FORGE_FLEET,
     importRoots: RUNTIME_ROOTS.filter((p) => existsSync(abs(p))),

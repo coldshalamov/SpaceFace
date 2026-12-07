@@ -7,7 +7,7 @@ import {
   assertValidRenderPackage,
   computeRenderPackageContentHash,
 } from '../../src/contracts/renderPackage.js';
-import { RENDER_PACKAGE_PILOTS } from '../../src/render/renderPackageManifest.js';
+import { assetIndexEntries } from '../../src/render/assetIndex.js';
 import { buildRuntimeTableForRenderGlb, sealMotionBankRef } from './renderPackageRuntimeTable.mjs';
 
 export const RELEASE_BUILD_RECEIPT = 'spaceface.releaseBuild.v2';
@@ -365,7 +365,7 @@ export async function assertReleasePathSafe({ root, path, label = 'release path'
 export async function createReleaseCopyPlans({
   root,
   mappings = RELEASE_COPY_MAPPINGS,
-  pilots = RENDER_PACKAGE_PILOTS,
+  pilots = assetIndexEntries(),
 } = {}) {
   const projectRoot = resolve(root);
   const plans = [];
@@ -413,7 +413,7 @@ export async function copyReleaseRuntimeTrees({
   root,
   webRoot,
   mappings = RELEASE_COPY_MAPPINGS,
-  pilots = RENDER_PACKAGE_PILOTS,
+  pilots = assetIndexEntries(),
 } = {}) {
   const projectRoot = resolve(root);
   const bundleRoot = resolve(webRoot);
@@ -438,7 +438,7 @@ export async function writeReleaseBuildReceipt({
   root,
   webRoot,
   mappings = RELEASE_COPY_MAPPINGS,
-  pilots = RENDER_PACKAGE_PILOTS,
+  pilots = assetIndexEntries(),
 } = {}) {
   const receipt = await createReleaseBuildReceipt({ root, webRoot, mappings, pilots });
   await writeFile(join(webRoot, RELEASE_RECEIPT_FILE), `${JSON.stringify(receipt, null, 2)}\n`, 'utf8');
@@ -449,7 +449,7 @@ export async function createReleaseBuildReceipt({
   root,
   webRoot,
   mappings = RELEASE_COPY_MAPPINGS,
-  pilots = RENDER_PACKAGE_PILOTS,
+  pilots = assetIndexEntries(),
 } = {}) {
   const projectRoot = resolve(root);
   const bundleRoot = resolve(webRoot);
@@ -515,7 +515,7 @@ export async function validateReleaseBuildReceipt({
   webRoot,
   receipt,
   mappings = RELEASE_COPY_MAPPINGS,
-  pilots = RENDER_PACKAGE_PILOTS,
+  pilots = assetIndexEntries(),
 } = {}) {
   const failures = [];
   if (!receipt || receipt.schema !== RELEASE_BUILD_RECEIPT) failures.push(`schema must be ${RELEASE_BUILD_RECEIPT}`);
@@ -667,8 +667,8 @@ async function renderPackageSourceOmissions(projectRoot, mapping, pilots) {
     if (metadata.assetId !== pilot.assetId) {
       throw new Error(`${metadataUrl} assetId ${metadata.assetId} does not match ${pilot.assetId}`);
     }
-    if (metadata.contentHash !== pilot.expectedContentHash) {
-      throw new Error(`${metadataUrl} content hash does not match the shipping manifest`);
+    if (metadata.contentHash !== pilot.hash) {
+      throw new Error(`${metadataUrl} content hash does not match the shipping index`);
     }
     if (metadata.runtime?.schema !== 'spaceface.renderPackageRuntime.v1') {
       throw new Error(`${metadataUrl} has no shipping runtime table`);
@@ -683,7 +683,7 @@ async function renderPackageSourceOmissions(projectRoot, mapping, pilots) {
       || provenance?.bytes !== sourceRecord.bytes
       || provenance?.sha256 !== sourceRecord.sha256
       || pilot.sourceSha256 !== sourceRecord.sha256) {
-      throw new Error(`${sourceUrl} does not match its package provenance and shipping manifest`);
+      throw new Error(`${sourceUrl} does not match its package provenance and shipping index`);
     }
 
     const renderUri = normalizeRel(metadata.render?.uri);
@@ -757,7 +757,7 @@ async function renderPackageSourceOmissions(projectRoot, mapping, pilots) {
       sha256: sourceRecord.sha256,
       replacement: {
         assetId: pilot.assetId,
-        contentHash: pilot.expectedContentHash,
+        contentHash: pilot.hash,
         metadataPath: metadataRecord.path,
         metadataBytes: metadataRecord.bytes,
         metadataSha256: metadataRecord.sha256,

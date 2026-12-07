@@ -1,5 +1,6 @@
 export { isPackagedLiveWholeShipFile } from '../data/wholeShipVisualIdentity.js';
 import { assertCompleteAppearanceAdmission } from './appearanceAdmissionReceipt.js';
+import { getLoadSession } from './loadSession.js';
 import {
   WHOLE_SHIP_FILE_BY_DEF_ID,
   WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID,
@@ -132,7 +133,7 @@ import {
 import { authoredRunwayHorizonSeconds, closingVelocity, declaredPlaceTargetRadius, willEntityEnterAuthoredUpgradeRunway } from './authoredAdmissionPolicy.js';
 import { isReleaseAssetMode } from './releaseMode.js';
 import { entityVisualCullRadius, primeDrawnCullStamps } from './visualCullRadius.js';
-import { RENDER_PACKAGE_PILOTS } from './renderPackageManifest.js';
+import { assetIndexEntries } from './assetIndex.js';
 import * as kit from './ships/shipKit.js';
 import { attachRetroMounts, isPairedRetroNozzle, sharedRetroHardwareMaterial, sharedRetroIdleHotMaterial } from './thruster/retroMounts.js';
 import { attachPlaceHlod, attachStationHlod } from './hlod.js';
@@ -2592,10 +2593,10 @@ export function liveSolidGlbCatalog() {
     });
   }
 
-  add(latchNineCatalogRow(file => RENDER_PACKAGE_PILOTS.some(pilot => pilot.sourceUrl === `assets/ships/release/parts/${file}`)));
-  for (const row of orchardCatalogRows(file => RENDER_PACKAGE_PILOTS.some(
+  add(latchNineCatalogRow(file => assetIndexEntries().some(pilot => pilot.sourceUrl === `assets/ships/release/parts/${file}`)));
+  for (const row of orchardCatalogRows(file => assetIndexEntries().some(
     pilot => pilot.sourceUrl === `assets/ships/release/parts/${file}`))) add(row);
-  for (const row of ceresWorkfleetCatalogRows(file => RENDER_PACKAGE_PILOTS.some(
+  for (const row of ceresWorkfleetCatalogRows(file => assetIndexEntries().some(
     pilot => pilot.sourceUrl === `assets/ships/release/parts/${file}`))) add(row);
 
   return Object.freeze(rows);
@@ -4806,8 +4807,8 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
       const live = options.urgentFirstFlightAdmission === true ? options.getAuthoredRuntimeState?.() : null;
       const render = live?.render;
       const ownerMesh = commitEntity?.mesh;
-      const visibleOpeningContact = live?.mode === 'flight' && render?.openingGraphPublicationFrozen === true
-        && Number.isFinite(render.firstPlayableFrameAt) && render.sectorShellAdmission !== true
+      const visibleOpeningContact = live?.mode === 'flight' && getLoadSession(render)?.holds.graphPublicationFrozen === true
+        && Number.isFinite(getLoadSession(render).paint.firstPlayableFrameAt) && getLoadSession(render).holds.sectorShellAdmission !== true
         && render.camera?.isCamera === true && ownerMesh?.isObject3D === true
         && boundary.visible !== false && !rootHiddenByAncestor(boundary)
         && boundaryBelongsToEntityMesh(boundary, ownerMesh)
@@ -6897,8 +6898,8 @@ export function authoredUpgradePriority(job) {
     // The decode class stays promoted, but ordinary dressing can leave the camera while queued.
     // Rank this cohort by the current camera during steady flight, after the opening fence releases.
     const steadyEverydayDressing = entity?.type === 'fx' && entity.data?.everydaySpaceKit === true
-      && live?.mode === 'flight' && Number.isFinite(live.render?.firstPlayableFrameAt)
-      && live.render.openingGraphPublicationFrozen !== true && live.render.sectorShellAdmission !== true;
+      && live?.mode === 'flight' && Number.isFinite(getLoadSession(live.render)?.paint.firstPlayableFrameAt)
+      && getLoadSession(live.render).holds.graphPublicationFrozen !== true && getLoadSession(live.render).holds.sectorShellAdmission !== true;
     const visible = steadyEverydayDressing ? entityOnDeadlineGlass(entity, live)
       : job?.options?.admissionVisible === true;
     if (visible) return 0.65;
@@ -7069,8 +7070,8 @@ function firstFlightReadableShipJob(job) {
     : null;
   const runwayDistance = planarRangeWU(entity, player);
   return !!(live && live.mode === 'flight' && render
-    && Number.isFinite(render.firstPlayableFrameAt)
-    && render.sectorShellAdmission !== true
+    && Number.isFinite(getLoadSession(render).paint.firstPlayableFrameAt)
+    && getLoadSession(render).holds.sectorShellAdmission !== true
     && entity && firstFlightReadableContactKind(entity) && entity.alive !== false
     // Submission includes a ship whose outline intersects the glass even when its pivot does
     // not. The frustum center-point helper can say false while its marker is already drawn.
@@ -7122,8 +7123,8 @@ function firstFlightReadableGlassJob(job) {
   const render = live && live.render;
   const entity = boundPacketGate(job, live) || job?.entity;
   return !!(live && live.mode === 'flight' && render
-    && Number.isFinite(render.firstPlayableFrameAt)
-    && render.sectorShellAdmission !== true
+    && Number.isFinite(getLoadSession(render).paint.firstPlayableFrameAt)
+    && getLoadSession(render).holds.sectorShellAdmission !== true
     && entity && entity.alive !== false
     && (firstFlightReadableContactKind(entity) || firstFlightAuthoredPoiJob(job, live))
     && (entityIsOnReadableGlass(entity) || entity.mesh?.visible === true));
@@ -7439,7 +7440,7 @@ function boundPacketGate(job, live) {
 export function promoteReadableAdmission(job) {
   const live = authoredRuntimeState(job?.boundary);
   const options = job && job.options;
-  if (!live || live.mode !== 'flight' || live.render?.sectorShellAdmission === true || live.render?.liveSectorGpuAdmission === true
+  if (!live || live.mode !== 'flight' || getLoadSession(live.render)?.holds.sectorShellAdmission === true || live.render?.liveSectorGpuAdmission === true
       || !options || options.admissionVisible === true || !Object.isExtensible(options)
       || job.admission?.signal.aborted || !job.isAdmissionOwnerActive?.()) return false;
   const gate = boundPacketGate(job, live);
@@ -7662,9 +7663,9 @@ function driveOpeningPublicationResume(render, queue) {
         // owns the window it must re-park behind that gate instead of committing
         // inside this hold (sector jumps don't bump the generation, so nothing
         // else distinguishes the released gate from the live one).
-        const liveGatePromise = render.openingGraphPublicationFrozen === true
-          && typeof render.waitForOpeningGraphPublicationRelease === 'function'
-          ? render.waitForOpeningGraphPublicationRelease() : null;
+        const liveGatePromise = getLoadSession(render).holds.graphPublicationFrozen === true
+          && typeof getLoadSession(render).holds.waitForGraphPublicationRelease === 'function'
+          ? getLoadSession(render).holds.waitForGraphPublicationRelease() : null;
         if (liveGatePromise && liveGatePromise !== next.gate) {
           next.gate = liveGatePromise;
           liveGatePromise.then(() => {
@@ -7733,13 +7734,13 @@ export function waitForOpeningGraphPublicationRelease(options = {}) {
   if (options.asyncAdmission?.signal.aborted) {
     return Promise.reject(options.asyncAdmission.signal.reason);
   }
-  if (!render || render.openingGraphPublicationFrozen !== true) return null;
+  if (!render || getLoadSession(render).holds.graphPublicationFrozen !== true) return null;
   const entity = options && options.entity;
-  const postFirstPicture = Number.isFinite(render.firstPlayableFrameAt);
+  const postFirstPicture = Number.isFinite(getLoadSession(render).paint.firstPlayableFrameAt);
   if (entity && postFirstPicture && entityOnDeadlineGlass(entity, getState())) {
     return null;
   }
-  const wait = render.waitForOpeningGraphPublicationRelease;
+  const wait = getLoadSession(render).holds.waitForGraphPublicationRelease;
   if (typeof wait !== 'function') {
     return Promise.reject(new Error('Opening graph publication is frozen without a release boundary'));
   }
@@ -7783,9 +7784,9 @@ export function waitForOpeningGraphPublicationRelease(options = {}) {
       // gate scoped to the old freeze and return an already-settled promise
       // while a newer freeze holds the window. Re-fetch the live method (with
       // the same guard the first call used) so the check reads the current gate.
-      const liveGate = render.openingGraphPublicationFrozen === true
-        && typeof render.waitForOpeningGraphPublicationRelease === 'function'
-        ? render.waitForOpeningGraphPublicationRelease.call(render) : null;
+      const liveGate = getLoadSession(render).holds.graphPublicationFrozen === true
+        && typeof getLoadSession(render).holds.waitForGraphPublicationRelease === 'function'
+        ? getLoadSession(render).holds.waitForGraphPublicationRelease.call(render) : null;
       if (!liveGate) return value;
       await awaitGate(liveGate);
     }
@@ -7822,10 +7823,10 @@ export function waitForOpeningGraphPublicationRelease(options = {}) {
         finish(reject, error);
         return;
       }
-      if (render.openingGraphPublicationFrozen !== true
+      if (getLoadSession(render).holds.graphPublicationFrozen !== true
           // firstPlayableFrameAt may mint while this wait is parked â€” the glass
           // bypass reads it lazily so a pre-picture park still gains the exit.
-          || (Number.isFinite(render.firstPlayableFrameAt)
+          || (Number.isFinite(getLoadSession(render).paint.firstPlayableFrameAt)
             && entityOnDeadlineGlass(entity, getState()))) {
         finish(resolve, undefined);
         return;
@@ -9103,9 +9104,9 @@ function authoredUpgradeConcurrencyLimit(scene) {
     : Date.now();
   return resolveAuthoredUpgradeConcurrency({
     mode: live.mode,
-    opening: render.deferNoncriticalMeshStreaming === true,
-    deferNoncriticalMeshStreaming: render.deferNoncriticalMeshStreaming === true,
-    firstPlayableFrameAt: render.firstPlayableFrameAt,
+    opening: getLoadSession(render).holds.deferMeshStreaming === true,
+    deferNoncriticalMeshStreaming: getLoadSession(render).holds.deferMeshStreaming === true,
+    firstPlayableFrameAt: getLoadSession(render).paint.firstPlayableFrameAt,
     lastPresentDtMs: render.lastPresentDtMs,
     nowMs,
   });
@@ -9916,7 +9917,7 @@ export function authoredCriticalVisualReadiness(state, {
     // session â€” otherwise a ship arriving a minute into flight re-blocks a startup verdict the
     // route and the first-picture submission both read as point-in-time.
     const allowRuntimeActivityGate = state && state.mode !== 'loading'
-      && (windowRecovery || !Number.isFinite(state.render && state.render.firstPlayableFrameAt));
+      && (windowRecovery || !Number.isFinite(state.render && getLoadSession(state.render).paint.firstPlayableFrameAt));
     const frameGlassIds = state && state.render && state.render.activityFrame
       && state.render.activityFrame.renderGlassIds;
     const isCurrentGlass = allowRuntimeActivityGate && (
@@ -11512,8 +11513,8 @@ async function commitAuthoredBoundary(
   const live = authoredRuntimeState(scene);
   const urgentFlightShip = options.urgentFirstFlightAdmission === true
     && live && live.mode === 'flight'
-    && Number.isFinite(live.render && live.render.firstPlayableFrameAt)
-    && live.render.sectorShellAdmission !== true;
+    && Number.isFinite(live.render && getLoadSession(live.render).paint.firstPlayableFrameAt)
+    && getLoadSession(live.render).holds.sectorShellAdmission !== true;
   // The already prepared Seed Ark can enter this wait during a saved game's loading phase.
   // Give the shared gate its live owner so the same wait can release after first paint on glass.
   const publicationOptions = preparedAuthored && isIlexArkEntity(entity)

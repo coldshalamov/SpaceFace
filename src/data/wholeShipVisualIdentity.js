@@ -1,6 +1,6 @@
 // Ordinary whole-ship visual identity: shared by presentation and aftermath binding.
 // Pure data/selection only; special actors remain ahead of this in partsLibrary.
-import { RENDER_PACKAGE_PILOTS } from '../render/renderPackageManifest.js';
+import { assetIndexEntries } from '../render/assetIndex.js';
 import { ironKrakenProfileFor } from './ironKraken.js';
 
 const WHOLE_SHIP_FILE_BY_DEF_ID = Object.freeze({
@@ -135,7 +135,7 @@ const WHOLE_SHIP_LOD_FAMILY_BY_FILE = Object.freeze(Object.fromEntries([
 // Only files that already have a render-package pilot may be requested on the live
 // empty-admission path. A remaster sibling that exists on disk but is not packaged
 // fails closed and leaves a targeting lock on blank space.
-const PACKAGED_LIVE_WHOLE_SHIP_FILES = new Set(RENDER_PACKAGE_PILOTS
+const PACKAGED_LIVE_WHOLE_SHIP_FILES = new Set(assetIndexEntries()
   .filter((pilot) => pilot.sourceUrl.startsWith('assets/ships/release/parts/wholeships/'))
   .map((pilot) => pilot.sourceUrl.slice('assets/ships/release/parts/'.length)));
 

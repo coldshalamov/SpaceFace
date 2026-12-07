@@ -1,16 +1,17 @@
-// Fast pre-push gate: every render-package pilot pin must match the files on disk.
+// Fast pre-push gate: every asset-index pin must match the files on disk.
 //
 // This is the cheap half of the bundle's release-manifest gate
 // (scripts/lib/releasePackaging.mjs renderPackageSourceOmissions): it verifies
+//   - src/render/assetIndex.json is byte-fresh against pilots.json + every render-package.json
 //   - render-package.json contentHash == its own computed hash (package not stale)
-//   - pilot.expectedContentHash == package contentHash (manifest re-pinned after recompile)
-//   - pilot.sourceSha256 + provenance bind the actual release GLB bytes
+//   - index row hash == package contentHash (the index was re-pinned after recompile)
+//   - row sourceSha256 + provenance bind the actual release GLB bytes
 //   - render.glb bytes match the package's render claims
 // It skips the GLTF runtime-table deep parse (the heavy half) — run
 // `npm run check:render-package-pilots` or `npm run build:bundle` for the full proof.
 //
 // Why this exists: a commit that re-authors a release GLB + pilots.json but skips
-// the package recompile / manifest regeneration leaves every push failing the
+// the package recompile / index regeneration leaves every push failing the
 // Vercel production build ~3 minutes in (see docs/VERCEL_DEPLOYMENT.md).
 // Run this BEFORE pushing any change under assets/ships/release/ or pilots.json.
 //
@@ -24,7 +25,8 @@ import {
   assertValidRenderPackage,
   computeRenderPackageContentHash,
 } from '../src/contracts/renderPackage.js';
-import { RENDER_PACKAGE_PILOTS } from '../src/render/renderPackageManifest.js';
+import { assetIndexEntries } from '../src/render/assetIndex.js';
+import { buildAssetIndex } from './build-asset-index.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -32,9 +34,13 @@ const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const onlyArg = process.argv.find((a) => a.startsWith('--only='));
 const only = onlyArg ? new Set(onlyArg.slice(7).split(',')) : null;
 
+// One freshness authority: the index must be byte-fresh against pilots.json and every
+// render-package.json before any pin is checked against disk.
+await buildAssetIndex({ check: true });
+
 const failures = [];
 let checked = 0;
-for (const pilot of RENDER_PACKAGE_PILOTS) {
+for (const pilot of assetIndexEntries()) {
   if (only && !only.has(pilot.key)) continue;
   checked++;
   const prefix = pilot.key;
@@ -50,10 +56,10 @@ for (const pilot of RENDER_PACKAGE_PILOTS) {
     if (metadata.assetId !== pilot.assetId) {
       throw new Error(`assetId ${metadata.assetId} != pilot ${pilot.assetId}`);
     }
-    if (metadata.contentHash !== pilot.expectedContentHash) {
+    if (metadata.contentHash !== pilot.hash) {
       throw new Error(
-        'package contentHash does not match the shipping manifest; '
-        + 'regenerate src/render/renderPackageManifest.js '
+        'package contentHash does not match the shipping index; '
+        + 'regenerate src/render/assetIndex.json '
         + '(node scripts/build-render-package-pilots.mjs --only=' + prefix + ')',
       );
     }
@@ -66,8 +72,8 @@ for (const pilot of RENDER_PACKAGE_PILOTS) {
     const provenance = metadata.provenance?.sourceGlb;
     if (pilot.sourceSha256 !== sourceSha) {
       throw new Error(
-        'pilot.sourceSha256 does not match the release GLB; '
-        + 'rebuild the package and regenerate the manifest',
+        'index sourceSha256 does not match the release GLB; '
+        + 'rebuild the package and regenerate the index',
       );
     }
     if (provenance?.uri !== basename(pilot.sourceUrl)

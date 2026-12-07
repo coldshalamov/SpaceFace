@@ -24,7 +24,7 @@ import {
   LOCAL_PORTRAIT_POOL, LOCAL_PORTRAIT_ROOT,
 } from '../src/data/localPortraits.js';
 import { WRECK_CATHEDRAL_EVIDENCE_CATALOG } from '../src/data/wreckCathedralEvidenceCatalog.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { FLIPBOOK_SHEETS, flipbookSheetPath } from '../src/render/combat/flipbookSprites.js';
 import { RELEASE_COPY_MAPPINGS, releaseCopyExcludePrefixes, safeRelativePath } from './lib/releasePackaging.mjs';
 
@@ -174,7 +174,7 @@ const issues = [];
 const underBundledRoot = (asset) =>
   BUNDLED_ROOTS.some((r) => asset === r || asset.startsWith(`${r}/`))
   && !EXCLUDED_PREFIXES.some((p) => asset.startsWith(p));
-const packageRouteFor = (asset) => renderPackagePilotForSourceUrl(asset);
+const packageRouteFor = (asset) => lookupAsset(asset);
 const physicallyBundled = (asset) => underBundledRoot(asset) && !packageRouteFor(asset);
 
 // 1. Every referenced asset must exist on disk.

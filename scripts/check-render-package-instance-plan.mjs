@@ -25,7 +25,7 @@ import { dirname, resolve } from 'node:path';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { createAssetResidencyRegistry } from '../src/render/assetResidency.js';
 import { prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
-import { renderPackagePilotForAssetId } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { readGlbJson as readGlbJsonChunk, sceneFromGlbJson as buildDecodedScene } from './lib/renderPackageRuntimeTable.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -75,8 +75,8 @@ async function checkPackage(id) {
   const glbJson = readGlbJson(resolve(dir, 'render.glb'));
   const { scene, nodeCount } = sceneFromGlbJson(glbJson);
   const decoded = { scene, asset: glbJson.asset || {} };
-  const pilot = renderPackagePilotForAssetId(metadata.assetId);
-  if (!pilot) throw new Error(`shipping manifest has no pilot binding for ${metadata.assetId}`);
+  const pilot = lookupAsset(metadata.assetId);
+  if (!pilot) throw new Error(`shipping asset index has no row binding for ${metadata.assetId}`);
 
   const loader = createRenderPackageLoader({
     loadGlb: async () => decoded,
