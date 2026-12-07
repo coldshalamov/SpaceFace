@@ -31,7 +31,7 @@ import {
   waveHealthOverrideIssues,
 } from '../data/survivalWaves.js';
 import { WEAPONS } from '../data/weapons.js';
-import { PULSE_WEAPON_ID, SHOVE_WEAPON_ID } from './survivalStyle.js';
+import { SHOVE_WEAPON_ID } from './survivalStyle.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 
 export {
@@ -72,13 +72,6 @@ export function isSwarmRuleset(ruleset) {
 export function swarmWaveEndsInMenu(wave) {
   return isSwarmDraftWave(wave) || isSwarmRefitWave(wave);
 }
-
-export const PQ_174_03_SEED = 17403;
-export const ROLE_RESOLVE_SEEDS = Object.freeze([4242, 8008, 13502]);
-export const ROLE_SLAM_INTERVAL_S = 0.6;
-export const WELL_CLUSTER_SETUP_S = 0.4;
-export const WELL_SOLO_DRAG_S = 1.2;
-export const ROPE_DISPLACE_S = 1.2;
 
 const WEAPON_BY_ID = new Map(WEAPONS.map((row) => [row.id, row]));
 const ANCHOR_FIELD = ENEMY_BY_ID.get('field_anchor_controller');
@@ -380,153 +373,4 @@ function gunInterval(weaponId) {
 function gunDamage(weaponId) {
   const def = WEAPON_BY_ID.get(weaponId);
   return def && Number.isFinite(def.dmg) ? def.dmg : 0;
-}
-
-function median(values) {
-  const sorted = values.slice().sort((a, b) => a - b);
-  const n = sorted.length;
-  if (!n) return Infinity;
-  const mid = Math.floor(n / 2);
-  return n % 2 ? sorted[mid] : 0.5 * (sorted[mid - 1] + sorted[mid]);
-}
-
-function bodyCountFor(problem) {
-  if (problem.cluster === true) {
-    const n = Number.isInteger(problem.lightCount) ? problem.lightCount : 3;
-    return Math.max(2, n);
-  }
-  return 1;
-}
-
-/**
- * Time-to-resolve one role under a named verb, on a fixed seed.
- *
- * Physics verbs use the live collision-consequence slam (same law as PQ-174.05). Guns are the
- * starter Pulse, one body at a time. A well on a huddle hits every body at once; a shove peels
- * one hull. Rope on an anchor displaces the snare without grinding the hull. Seed is recorded
- * so the scenario is named; the catalog hulls are deterministic.
- */
-export function simulateRoleResolve({
-  role,
-  verb,
-  seed = PQ_174_03_SEED,
-  weaponId = PULSE_WEAPON_ID,
-} = {}) {
-  const problem = swarmRoleProblem(role);
-  if (!problem) {
-    return {
-      role, verb, seed, ok: false, reason: 'unknown_role',
-      medianS: Infinity, seconds: Infinity, dead: false, resolved: false,
-    };
-  }
-  const combatant = catalogCombatant(problem.enemyId);
-  if (!combatant) {
-    return {
-      role, verb, seed, ok: false, reason: 'unknown_enemy',
-      medianS: Infinity, seconds: Infinity, dead: false, resolved: false,
-    };
-  }
-  const count = bodyCountFor(problem);
-  const bodies = [];
-  for (let i = 0; i < count; i++) bodies.push(cloneCombatant(combatant));
-  const times = bodies.map(() => Infinity);
-  const slam = thrownMassDamage(combatant);
-  const intended = problem.counterVerb;
-  const isGuns = verb === 'guns';
-  const isRope = verb === 'rope';
-  const isWell = verb === 'well';
-  const isShove = verb === 'shove';
-  const isThrow = verb === 'throw';
-
-  if (isRope && problem.resolve === 'snare_gone') {
-    return {
-      role, verb, seed, ok: true, enemyId: problem.enemyId, count,
-      intended, slamDamage: slam, catalogHull: combatant.hullMax, catalogMass: combatant.mass,
-      medianS: ROPE_DISPLACE_S, seconds: ROPE_DISPLACE_S, dead: false, resolved: true,
-      times: bodies.map(() => ROPE_DISPLACE_S),
-      method: 'rope_displace',
-    };
-  }
-
-  const setup = isWell
-    ? (problem.cluster ? WELL_CLUSTER_SETUP_S : WELL_SOLO_DRAG_S)
-    : 0;
-  const simultaneous = isWell || (isThrow && count > 1) || (isShove && problem.cluster !== true && count === 1)
-    || (isThrow && count === 1);
-  const sequentialShove = isShove && problem.cluster === true;
-  const interval = isGuns ? gunInterval(weaponId) : ROLE_SLAM_INTERVAL_S;
-  const damage = isGuns
-    ? gunDamage(weaponId)
-    : (isRope ? 3 : slam);
-  const maxS = 600;
-  let elapsed = setup;
-  let hits = 0;
-  while (elapsed < maxS - 1e-9 && bodies.some((body) => body.hull > 0)) {
-    elapsed += interval;
-    hits += 1;
-    if (isGuns || sequentialShove) {
-      const live = bodies.find((body) => body.hull > 0);
-      if (live) applyHit(live, damage);
-    } else {
-      for (const body of bodies) {
-        if (body.hull > 0) applyHit(body, damage);
-      }
-    }
-    for (let i = 0; i < bodies.length; i++) {
-      if (bodies[i].hull <= 0 && !Number.isFinite(times[i])) times[i] = elapsed;
-    }
-  }
-  const dead = bodies.every((body) => body.hull <= 0);
-  const medianS = median(times);
-  return {
-    role, verb, seed, ok: true, enemyId: problem.enemyId, count,
-    intended, slamDamage: slam, catalogHull: combatant.hullMax, catalogMass: combatant.mass,
-    medianS: dead ? medianS : Infinity, seconds: dead ? elapsed : maxS + interval,
-    dead, resolved: dead, times, hits, method: isGuns ? 'pulse' : verb,
-    simultaneous: simultaneous && !isGuns,
-    setup,
-  };
-}
-
-export function roleResolveBoard(seed = PQ_174_03_SEED) {
-  const rows = [];
-  for (const role of SURVIVAL_PROBLEM_ROLES) {
-    const problem = swarmRoleProblem(role);
-    const physics = simulateRoleResolve({ role, verb: problem.counterVerb, seed });
-    const guns = simulateRoleResolve({ role, verb: 'guns', seed });
-    const alts = {};
-    for (const alt of problem.alternatives) {
-      alts[alt] = simulateRoleResolve({ role, verb: alt, seed });
-    }
-    rows.push({ role, seed, physics, guns, alts, counterVerb: problem.counterVerb });
-  }
-  return rows;
-}
-
-export function formatRoleResolveTable(rows) {
-  const lines = [
-    'role       | verb   | physics s | guns s | phys<=guns | intended<=alts',
-    '-----------|--------|-----------|--------|------------|----------------',
-  ];
-  for (const row of rows) {
-    const p = Number.isFinite(row.physics.medianS) ? row.physics.medianS.toFixed(3) : 'inf';
-    const g = Number.isFinite(row.guns.medianS) ? row.guns.medianS.toFixed(3) : 'inf';
-    const physOk = Number.isFinite(row.physics.medianS)
-      && Number.isFinite(row.guns.medianS)
-      && row.physics.medianS <= row.guns.medianS
-      ? 'yes'
-      : 'NO';
-    let altOk = 'yes';
-    for (const alt of Object.values(row.alts)) {
-      if (!(Number.isFinite(row.physics.medianS) && row.physics.medianS <= alt.medianS)) {
-        altOk = 'NO';
-        break;
-      }
-    }
-    lines.push(
-      `${String(row.role).padEnd(10)} | ${String(row.counterVerb).padEnd(6)} | ${p.padStart(9)} | `
-      + `${g.padStart(6)} | ${physOk.padEnd(10)} | ${altOk}`,
-    );
-  }
-  return lines.join('\n');
 }

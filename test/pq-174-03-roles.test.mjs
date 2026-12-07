@@ -15,20 +15,14 @@ import {
   waveHealthOverrideIssues,
 } from '../src/data/survivalWaves.js';
 import {
-  PQ_174_03_SEED,
-  ROLE_RESOLVE_SEEDS,
   bindSwarmRoleProblems,
-  formatRoleResolveTable,
   preferRoleCounterOffers,
-  roleResolveBoard,
   roleStampDidNotClamp,
-  simulateRoleResolve,
   stampSwarmRoleProblem,
   swarmRoleCounterIssues,
   swarmRoleProblem,
   unbindSwarmRoleProblems,
 } from '../src/systems/survivalSwarm.js';
-import { makeEnemySpawnSpec } from '../src/systems/combat.js';
 
 const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((row) => [row.id, row]));
 
@@ -162,42 +156,4 @@ test('PQ-174.03 draft prefers the live role counter without dropping the other c
   assert.equal(ordered[0].id, 'bind');
   assert.equal(ordered.length, 3);
   assert.deepEqual(ordered.map((o) => o.id).sort(), ['bind', 'cadence', 'throw']);
-});
-
-test(`PQ-174.03 seed ${PQ_174_03_SEED} / ${ROLE_RESOLVE_SEEDS.join(',')}: median TTR under physics ≤ under guns; intended verb is fastest`, () => {
-  const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x: 0, z: 0 });
-  assert.ok(spec, 'spawn spec still builds; overlay does not fork combat');
-
-  for (const seed of ROLE_RESOLVE_SEEDS) {
-    const rows = roleResolveBoard(seed);
-    console.log(`\nPQ-174.03 seed ${seed}\n${formatRoleResolveTable(rows)}\n`);
-    for (const row of rows) {
-      assert.equal(row.physics.ok, true, row.role);
-      assert.equal(row.guns.ok, true, row.role);
-      assert.ok(row.physics.resolved, `${row.role} physics must resolve`);
-      assert.ok(row.guns.dead, `${row.role} Pulse must still be able to finish — slowly`);
-      assert.ok(
-        Number.isFinite(row.physics.medianS) && Number.isFinite(row.guns.medianS),
-        `${row.role} seed ${seed} medians must be finite`,
-      );
-      assert.ok(
-        row.physics.medianS <= row.guns.medianS,
-        `${row.role} seed ${seed}: physics ${row.physics.medianS.toFixed(3)}s must be ≤ guns ${row.guns.medianS.toFixed(3)}s`,
-      );
-      for (const [alt, result] of Object.entries(row.alts)) {
-        assert.ok(
-          row.physics.medianS <= result.medianS,
-          `${row.role} seed ${seed}: intended ${row.counterVerb} ${row.physics.medianS.toFixed(3)}s must be ≤ ${alt} ${result.medianS.toFixed(3)}s`,
-        );
-      }
-      assert.equal(row.physics.catalogHull, ENEMY_BY_ID.get(row.physics.enemyId).hull);
-    }
-  }
-
-  const named = simulateRoleResolve({ role: 'support', verb: 'well', seed: PQ_174_03_SEED });
-  assert.equal(named.count, 3, 'support is a cluster, not a solo tank');
-  const anchor = simulateRoleResolve({ role: 'anchor', verb: 'rope', seed: PQ_174_03_SEED });
-  assert.equal(anchor.method, 'rope_displace');
-  assert.equal(anchor.dead, false, 'rope resolves the snare without grinding the hull');
-  assert.equal(anchor.resolved, true);
 });
