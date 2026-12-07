@@ -477,7 +477,9 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       elementResize: true,
       animationFrame: false,
     });
-    requestUiFrame(() => { if (popEl.hidden || !shown) return; popEl.classList.add('is-open'); (popEl.querySelector('button') || popEl).focus({ preventScroll: true }); });
+    // The departure check opens on its primary word, so Enter / pad A launches and a fix row is one
+    // step away; other popovers focus their first control.
+    requestUiFrame(() => { if (popEl.hidden || !shown) return; popEl.classList.add('is-open'); (popEl.querySelector('[data-pop-launch]') || popEl.querySelector('button') || popEl).focus({ preventScroll: true }); });
   }
   function closePop() {
     if (popEl.hidden) return;
@@ -1294,10 +1296,13 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   function commitUndock() {
     if (ctx && ctx.bus) ctx.bus.emit('dock:undocked', { committed: true, intent: 'explicit', source: 'sx-dock' });
   }
+  function departurePopOpen() { return !popEl.hidden && popKind === 'sx-pop--dep'; }
 
   function runAction(id, actionOpts = {}) {
     const bus = ctx && ctx.bus;
     if (id === 'undock') {
+      // A second Launch press over the open check is the confirmation.
+      if (departurePopOpen()) { closePop(); commitUndock(); return true; }
       const dep = departureNow();
       if (dep.state !== 'ready') { openDeparturePop(); return false; } // surface the risk, don't strand them
       commitUndock();
@@ -1892,6 +1897,15 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   // backdrop dead). Two paths reach us: the exit gate calls the registered owner (Esc/keys), and the
   // screen-manager backdrop emits station:exitRequest straight on the bus. Handle both.
   function requestStationExit(req = {}) {
+    // A second leave request over the open departure check confirms it: E pressed twice launches,
+    // the same as the check's own Launch word (lane 1, 12-07: keyboard and pad players were stuck
+    // docked because E re-opened the check forever). A click on the backdrop is a click away and
+    // only closes the check. Esc and pad B close it before they reach here (back()).
+    if (departurePopOpen()) {
+      closePop();
+      if (req.source !== 'backdrop') commitUndock();
+      return;
+    }
     const dep = departureNow();
     const intent = req.intent === 'explicit' ? 'explicit' : 'implicit';
     if (stationExitNeedsConfirm(intent, dep.state, !!req.held)) { openDeparturePop(); return; }

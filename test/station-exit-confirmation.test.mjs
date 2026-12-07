@@ -24,6 +24,7 @@ import {
 import { createStationApp } from '../src/ui/station/stationApp.js';
 import { serviceQuote } from '../src/ui/station/serviceQuotes.js';
 import { createScreenMemory } from '../src/ui/screenMemory.js';
+import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -574,6 +575,53 @@ console.log('ok   stationExitNeedsConfirm gates implicit and explicit risk-unhel
   assert.equal(ctx.state.ui.docked, true, 'repeated exit requests keep the player docked');
 
   console.log('ok   explicit Undock risk+unheld opens Departure Check before undocking');
+}
+
+// ── 8b) The undock key pressed again over the open check launches ────────────
+// Lane 1, 12-07: E opened the Departure Check and a second E re-opened it forever, so keyboard
+// and pad players could not leave the station. The second leave request is the confirmation, the
+// check opens with its Launch word focused (Enter / pad A launches), and a backdrop click only
+// closes it.
+
+{
+  installDom();
+  const ctx = makeCtx(71);
+  const { pop } = mountStationApp(ctx);
+  ctx.emitted.length = 0;
+  ctx.state.fuel = { current: 0, max: 100 };
+  ctx.state.entities.get(ctx.state.playerId).hull = 10;
+
+  ctx.bus.emit('dock:undocked', {}); // E: input.js undock() emits a bare undock
+  assert.equal(pop.hidden, false, 'the first E opens the Departure Check');
+  pumpUiFrame(); // the game presents a frame; the check's open-and-focus job runs on it
+  const focused = document.activeElement;
+  assert.ok(focused === launchAnywayButton(pop),
+    `the Departure Check opens with Launch Anyway focused, so Enter / pad A launches (focused: ${focused && focused.tagName} ${focused && focused.getAttribute && focused.getAttribute('class')})`);
+  assert.equal(undocks(ctx.emitted).length, 0, 'the first E does not undock');
+
+  ctx.bus.emit('dock:undocked', {}); // E again
+  const list = undocks(ctx.emitted);
+  assert.equal(list.length, 1, 'the second E over the open check launches exactly once');
+  assert.equal(list[0].payload.committed, true, 'the second E commits the canonical undock');
+
+  console.log('ok   undock key pressed twice launches through the Departure Check');
+}
+
+{
+  installDom();
+  const ctx = makeCtx(72);
+  const { pop } = mountStationApp(ctx);
+  ctx.emitted.length = 0;
+
+  ctx.bus.emit('dock:undocked', {});
+  assert.equal(pop.hidden, false, 'E opens the Departure Check');
+  ctx.bus.emit('station:exitRequest', { intent: 'implicit', source: 'backdrop' });
+  assert.equal(undocks(ctx.emitted).length, 0, 'a backdrop click over the open check does not launch');
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(pop.hidden, true, 'a backdrop click over the open check closes it');
+  assert.equal(ctx.state.ui.docked, true, 'the backdrop click keeps the player docked');
+
+  console.log('ok   backdrop click over the open Departure Check only closes it');
 }
 
 // ── 9) Nested modal Back pops before station-root logic ──────────────────────
