@@ -437,7 +437,7 @@ if (missingRuntimeTiers.length || staleTierLabels.length) {
 // still comes from the commodity baseline price, then shows as the capped ceiling or the depot receipt.
 const droneEarningsSrc = (/export function describeDroneEarnings[\s\S]*?\r?\n}\r?\n/.exec(automationSrc) || [''])[0];
 if (automationSrc.includes('ore-u placeholder')
-  || !/DRONE_DISPLAY_ORE_VALUE\s*=[^;\n]*COMMODITIES\.find[^;\n]*\.basePrice/.test(automationSrc)
+  || !/DRONE_DISPLAY_ORE_VALUE\s*=[^;\n]*(?:COMMODITIES\.find|COMMODITY_BY_ID\.get)[^;\n]*\.basePrice/.test(automationSrc)
   || !/grossPerMin\s*=[^;\n]*DRONE_DISPLAY_ORE_VALUE/.test(droneEarningsSrc)
   || !automationSrc.includes('describeDroneEarnings(this._ctx.state, d)')
   || !automationSrc.includes('describeDroneEarnings(this._ctx.state, def)')
