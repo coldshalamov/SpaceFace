@@ -82,8 +82,8 @@ test('browser client and Electron lib share one save through the loopback store'
     // Electron writes direct; the browser reads it back over HTTP.
     writePlayerStoreKeysSync(dir, { 'sf.save.e5slot': fromElectron });
     const browserRead = await fetchSharedPlayerStore();
-    assert.ok(browserRead, 'browser fetch returned no keys');
-    assert.equal(browserRead['sf.save.e5slot'], fromElectron);
+    assert.equal(browserRead.status, 'ok');
+    assert.equal(browserRead.keys['sf.save.e5slot'], fromElectron);
   } finally {
     globalThis.fetch = realFetch;
     globalThis.location = realLocation;

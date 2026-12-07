@@ -13,9 +13,11 @@ export const SHARED_PLAYER_STORE_INDEX_KEY = STORAGE_KEYS.indexKey;
 const KEEPALIVE_BODY_BUDGET_BYTES = 60000;
 
 // Every store call gets its own deadline: a store that accepts the connection but never answers
-// must not pin isSharedStoreSyncPending() (Continue's "Checking saves…") forever. This module's
-// header already promises an absent store never breaks anything — a stalled one must not either.
+// must not pin isSharedStoreSyncPending() (Continue's "Checking saves…") forever. The boot fetch
+// uses the short budget below so the title becomes usable even when the mirror never answers;
+// the longer deadline is for the background retry and mirror PUTs.
 export const SHARED_STORE_TIMEOUT_MS = 10000;
+export const SHARED_STORE_BOOT_FETCH_MS = 1500;
 
 // Mirror PUTs carry a wider deadline than the boot probe: the request can sit queued in
 // Chromium's per-origin socket pool behind a scene-build asset storm (six-socket limit), and the
@@ -415,29 +417,28 @@ export async function applySharedStoreKeysChunked(keys, storage = globalThis.loc
   return written;
 }
 
-export async function fetchSharedPlayerStore() {
-  if (!sharedPlayerStoreAvailable() || typeof fetch !== 'function') return null;
+export async function fetchSharedPlayerStore({ timeoutMs = SHARED_STORE_TIMEOUT_MS } = {}) {
+  if (!sharedPlayerStoreAvailable() || typeof fetch !== 'function') return { keys: null, status: 'absent' };
   const capability = sharedPlayerStoreCapability();
-  if (capability.status === 'absent') return null;
+  if (capability.status === 'absent') return { keys: null, status: 'absent' };
   try {
-    // No timeout here means isSharedStoreSyncPending() can stay true forever, which pins the main
-    // menu's Continue button at "Checking saves..." with no way out. This module's own header says
-    // an absent store must never break anything — a stalled one must not either.
-    const response = await fetch(SHARED_PLAYER_STORE_PATH, { cache: 'no-store', signal: AbortSignal.timeout(SHARED_STORE_TIMEOUT_MS) });
+    const response = await fetch(SHARED_PLAYER_STORE_PATH, { cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) });
     if (response.status === 404 || response.status === 405) {
       applySharedPlayerStoreCapability({ origin: capability.origin, status: 'absent' });
+      return { keys: null, status: 'absent' };
     }
-    if (!response.ok) return null;
+    if (!response.ok) return { keys: null, status: 'error' };
     const body = await response.json();
-    if (!body || typeof body.keys !== 'object' || body.keys == null) return null;
+    if (!body || typeof body.keys !== 'object' || body.keys == null) return { keys: null, status: 'error' };
     const keys = {};
     for (const [key, value] of Object.entries(body.keys)) {
       if (isSharedPlayerStoreKey(key) && typeof value === 'string') keys[key] = value;
     }
     applySharedPlayerStoreCapability({ origin: capability.origin, status: 'available' });
-    return keys;
-  } catch {
-    return null;
+    return { keys, status: 'ok' };
+  } catch (err) {
+    const status = err && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'timeout' : 'error';
+    return { keys: null, status };
   }
 }
 
