@@ -4884,6 +4884,23 @@
      "intentAppend": "LEAD 20:58: packet FH1-DEL-DEAD-MAPS on neon2 (240 min); settings.js and ui-bench hunks last behind a clean git status."
     },
     "reason": "building neon2"
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.aud-voice-pools",
+    "fields": {
+     "status": "building",
+     "intentAppend": "LEAD 21:20: packet FH1-AUD-VOICE-POOLS on deepseek (180 min)."
+    },
+    "reason": "building deepseek"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.asset-index-build",
+    "fields": {
+     "intentAppend": "LEAD 21:20: step 1 landed 4186368750c; zcode's turn failed with step 2 done but uncommitted in the tree (staged deletion of renderPackageManifest.js; renderer.js hunks interleaved with the render builder's). Re-seated as FH1-ASSET-INDEX-RESUME on zcode (150 min): land step 2 by own-commit, then steps 3-4."
+    },
+    "reason": "resume zcode"
    }
   ]
  }
