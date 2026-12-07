@@ -1529,23 +1529,15 @@ async function createRuntime(renderer) {
   const decoders = { gltf: false, ktx2: false, draco: false, meshopt: false };
   const paths = { ...ASSET_RUNTIME_DECODER_CONTRACT };
   const disposableDecoders = [];
-  let gltf;
-  let source = 'three/addons/loaders/GLTFLoader.js';
+  // One decode implementation. The retail bundle aliases three/addons/loaders/GLTFLoader.js to
+  // the vendored copy; a host where that module cannot evaluate is a broken build, not a second
+  // parser route. The boundary still resolves procedural fallbacks through loadAuthoredPart.
+  const source = 'three/addons/loaders/GLTFLoader.js';
+  const mod = await import('three/addons/loaders/GLTFLoader.js');
+  const gltf = new mod.GLTFLoader();
+  decoders.gltf = true;
 
-  try {
-    const mod = await import('three/addons/loaders/GLTFLoader.js');
-    gltf = new mod.GLTFLoader();
-    decoders.gltf = true;
-  } catch (error) {
-    warnOnce('official-gltf-loader', '[assetLoader] official GLTFLoader unavailable; compressed release assets will not load', error);
-    const mod = await import('./GLTFLoader.js');
-    gltf = new mod.GLTFLoader();
-    source = './GLTFLoader.js';
-  }
-
-  if (decoders.gltf) {
-    await attachRuntimeDecoders(gltf, renderer, decoders, disposableDecoders);
-  }
+  await attachRuntimeDecoders(gltf, renderer, decoders, disposableDecoders);
 
   const residency = getAssetResidency(renderer);
   const renderPackages = createRenderPackageLoader({
