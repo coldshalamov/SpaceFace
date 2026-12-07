@@ -129,10 +129,14 @@ function workingSite(state, player) {
 // Candidate spots sit 15 degrees apart on rings 15 wu apart, finer than a hull's clearance, so a
 // gap between two loose rocks is not stepped over.
 const SLOTS_PER_RING = 24, RING_STEP = 15;
+// A face that wins the beam by this much (24 wu of distance on the 240 wu beam, or a few degrees of
+// stick aim toward a rock beside it) holds the lock as surely as any; past it, tighter is better.
+const DECISIVE_LOCK = 0.1;
 
 // The spot, from the tight stand-off out to the beam's reach, where the pilot fits and the ordinary
-// aimed beam locks this face most decisively. A crowded seam still has one when a wider ring clears
-// the loose rock; a tie keeps the first spot tried (tighter ring, then round from the pilot's side).
+// aimed beam locks this face: the first spot tried (tighter ring first, then round from the pilot's
+// side) that wins it decisively, else the one that wins it by the most. A crowded seam still has one
+// when a wider ring clears the loose rock.
 function workingPosition(site, face, worker = null) {
   const { player, range, hullRadius } = site;
   const standOff = radius(face) + hullRadius + 35, reach = range + (Number(face.radius) || 0) - 20;
@@ -151,6 +155,7 @@ function workingPosition(site, face, worker = null) {
       const pos = { x: face.pos.x + Math.cos(angle) * ringRadius, z: face.pos.z + Math.sin(angle) * ringRadius };
       if ((worker && onCutterBeamLine(pos, worker, face, hullRadius + 35)) || occupied(pos)) continue;
       const margin = faceLockMargin(pos, face, rivals, range);
+      if (margin >= DECISIVE_LOCK) return pos;
       if (margin > bestMargin) { best = pos; bestMargin = margin; }
     }
   }
