@@ -4,9 +4,10 @@
 // client (a timeout, or safe-queue shedding a job for memory) does NOT stop the session inside the service:
 // on 12-07 a SIM-SWITCHES-1 run shed at 08:51 kept editing the tree and running 47-A sims (with two
 // subagents) until 09:10. This interrupts such sessions and their child (subagent) sessions.
-//   node scripts/fleet/oc-reap.mjs                    interrupt every running ses_fleet_* session whose
+//   node scripts/fleet/oc-reap.mjs --orphans          interrupt every running ses_fleet_* session whose
 //                                                     `opencode run -s <id>` client process is gone
 //   node scripts/fleet/oc-reap.mjs --session=<id>     interrupt that session and its children now
+//   node scripts/fleet/oc-reap.mjs --packet=<PACKET>  interrupt that packet's ses_fleet_* runs whose client is gone (a shed)
 // Only ses_fleet_* roots are ever touched; the owner's own OpenCode sessions are left alone.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -23,6 +24,14 @@ const api = (method, path) => {
 };
 
 const only = (process.argv.find((a) => a.startsWith('--session=')) || '').slice('--session='.length);
+const packet = (process.argv.find((a) => a.startsWith('--packet=')) || '').slice('--packet='.length).replace(/[^A-Za-z0-9_]/g, '_');
+// A client that crashed (12-07 09:55: four DeepSeek clients dropped at once while their sessions kept working)
+// is NOT a shed job: its session must finish. So the blanket orphan sweep needs an explicit --orphans, and the
+// memory guard names the one packet it shed (--packet=<PACKET>).
+if (!only && !packet && !process.argv.includes('--orphans')) {
+  console.log('oc-reap: nothing named (--session=<id>, --packet=<PACKET> or --orphans); not reaping');
+  process.exit(0);
+}
 const active = Object.keys(api('GET', '/api/session/active')?.data || {});
 if (!active.length) { console.log('oc-reap: no running sessions'); process.exit(0); }
 
@@ -52,7 +61,9 @@ if (driven === null) { console.log('oc-reap: could not list processes; not reapi
 let n = 0;
 for (const id of active) {
   const root = rootOf(id);
-  const target = only ? root === only : (root.startsWith('ses_fleet_') && !driven.has(root));
+  const target = only ? root === only
+    : packet ? (root.startsWith(`ses_fleet_${packet}_`) && !driven.has(root))
+    : (root.startsWith('ses_fleet_') && !driven.has(root));
   if (!target) continue;
   const r = api('POST', `/api/session/${id}/interrupt`);
   console.log(`oc-reap: interrupt ${id}${id === root ? '' : ` (child of ${root})`}: ${r?.interrupted ? 'ok' : 'no answer'}`);
