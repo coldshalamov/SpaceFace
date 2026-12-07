@@ -214,13 +214,9 @@ export function createTargetReticle({
   function hideRange(from, n) { for (let i = from; i < from + n; i++) alphas[i] = 0; }
 
   function resolveSubject(st, localize) {
-    const player = st && st.player;
     const s = resolve(st);
     if (!s) return null;
-    // The game's own pointing (a lesson or objective) names a focus target; everything else is the
-    // selection the player made.
-    subject.id = s.id; subject.radius = s.radius;
-    subject.klass = player && player.targetKind === 'focus' ? SIGIL_CLASS.FRIENDLY : s.klass;
+    subject.id = s.id; subject.radius = s.radius; subject.klass = s.klass;
     localize(s.x, s.z, tl);
     subject.x = tl.x; subject.z = tl.z;
     return subject;

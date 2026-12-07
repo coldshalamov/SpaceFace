@@ -176,3 +176,18 @@ test('a steady frame allocates nothing: the update is built on preallocated buff
   assert.equal(reticle._debug.positions, before);
   reticle.dispose();
 });
+
+test('blue focus: the flyby-focus trainer body is drawn blue while no Tab lock is held, and a Tab lock wins', async () => {
+  const { resolveSelectionSigil } = await import('../src/render/selectionSigil.js');
+  const trainer = { id: 31, alive: true, type: 'drone', pos: { x: 40, z: 20 }, radius: 9, data: { onboardingTraining: true, trainingFocusEligible: true } };
+  const rock = { id: 32, alive: true, type: 'asteroid', pos: { x: -10, z: 5 }, radius: 12, data: {} };
+  const state = { tick: 1, player: { id: 1, team: 0, targetId: null, flybyFocus: { active: true, targetId: 31 } }, entities: new Map([[31, trainer], [32, rock]]) };
+  const free = resolveSelectionSigil(state);
+  assert.ok(free, 'the trainer is the subject');
+  assert.equal(free.id, 31);
+  assert.equal(free.klass, SIGIL_CLASS.FRIENDLY);
+  state.player.targetId = 32;
+  const locked = resolveSelectionSigil(state);
+  assert.equal(locked && locked.id, 32, 'a Tab lock always wins');
+  assert.notEqual(locked && locked.klass, SIGIL_CLASS.FRIENDLY);
+});

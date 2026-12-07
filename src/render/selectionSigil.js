@@ -42,6 +42,7 @@ import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 // classification already has one owner, and a second copy in src/render is how the HUD bracket and
 // the world marker slowly start telling the player different stories.
 import { resolveTargetContourEntity } from './targetContour.js';
+import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 
 
@@ -125,9 +126,25 @@ export const SIGIL_OBJECT_ALPHA = 0.3;
  * @returns {{id, x, z, radius, klass}|null} world-space subject, or null when unmarked.
  */
 export function resolveSelectionSigil(state) {
+  const player = (state && state.player) || null;
+  // Blue: the game's own pointing. The one owner today is the authored onboarding trainer that the
+  // flyby focus lease holds (player.flybyFocus {active, targetId}; the body carries
+  // data.onboardingTraining and data.trainingFocusEligible). A Tab lock always wins over it.
+  if (player && player.targetId == null) {
+    const lease = player.flybyFocus;
+    const body = lease && lease.active && lease.targetId != null
+      ? resolveWorldPresentationEntity(state, lease.targetId) : null;
+    if (body && body.alive !== false && body.pos
+      && body.data && body.data.onboardingTraining === true && body.data.trainingFocusEligible === true) {
+      return {
+        id: body.id, x: body.pos.x, z: body.pos.z,
+        radius: Math.max(2, Number(body.radius) || 6),
+        klass: SIGIL_CLASS.FRIENDLY,
+      };
+    }
+  }
   const subject = resolveTargetContourEntity(state);
   if (!subject || !subject.pos) return null;
-  const player = (state && state.player) || null;
   return {
     id: subject.id,
     x: subject.pos.x,
