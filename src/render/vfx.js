@@ -431,7 +431,6 @@ import {
 import { createPowerPreview } from './powerPreview.js';
 import { createTelekinesisVfx } from './telekinesisVfx.js';
 import { createTargetReticle } from './targetReticle.js';
-import { selectNext } from '../combat/targetSelect.js';
 import { PowerFx, createPowerFxPrecompileGroup } from './vfx/kit/powerFx.js';
 import { applyPowerLight, hasPowerDeck } from './vfx/kit/powerVisualShared.js';
 import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
@@ -8356,7 +8355,7 @@ export const vfx = {
     this._targetReticle?.dispose();
     const raycast = this.helpers && typeof this.helpers.raycastToPlane === 'function'
       ? (ndc, out) => this.helpers.raycastToPlane(ndc, out) : null;
-    this._targetReticle = createTargetReticle({ scene: this._scene, raycast, selectNext });
+    this._targetReticle = createTargetReticle({ scene: this._scene, raycast });
   },
   _targetReticle: null,
   _telekinesisLocalize: null,

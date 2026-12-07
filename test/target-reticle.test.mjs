@@ -23,8 +23,7 @@ function rig(opts = {}) {
   const target = new EventTarget();
   let sel = null;
   const reticle = createTargetReticle({
-    scene, eventTarget: target, raycast, resolve: () => sel, pacing: () => (opts.pace ?? 1),
-    selectNext: opts.selectNext || null,
+    scene, eventTarget: target, raycast, resolve: () => sel,
   });
   const state = { player: { targetId: null }, settings: { video: {}, accessibility: {} }, render: {}, entities: new Map() };
   const move = (x, y) => { const e = new Event('mousemove'); e.clientX = x; e.clientY = y; target.dispatchEvent(e); };
@@ -157,40 +156,6 @@ test('reduced motion: the lock is instant', () => {
   lock(hostile(7, -30, 20));
   run(STEP, { reduced: true });
   assert.equal(reticle._debug.mode, 'locked');
-  reticle.dispose();
-});
-
-test('near-freeze: Tab is predicted with the sim chooser and drawn at once; the sim then confirms', () => {
-  flight = true;
-  const calls = [];
-  const { reticle, state, move, run, lock } = rig({
-    pace: 0.03,
-    selectNext: (st, kind, pointer, cycle) => { calls.push({ kind, pointer: { x: pointer.x, z: pointer.z }, cycle }); return { id: 9, kind, cycle: { kind, ids: [9], index: 0, until: 1 } }; },
-  });
-  state.entities.set(9, { id: 9, alive: true, pos: { x: 10, z: 10 }, radius: 8 });
-  move(800, 400); run(0.1);
-  reticle._debug.pressTab(false);
-  run(RETICLE.sweepS + 3 * STEP);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].kind, 'hostile');
-  assert.ok(Math.abs(calls[0].pointer.x - 60) < 0.5, 'chosen from the pointer');
-  assert.equal(reticle._debug.predicted, 9);
-  assert.equal(reticle._debug.mode, 'locked', 'drawn before the sim has ticked');
-  lock(hostile(9, 10, 10));
-  run(STEP);
-  assert.equal(reticle._debug.predicted, null, 'the sim confirmed');
-  assert.equal(reticle._debug.mode, 'locked');
-  reticle.dispose();
-});
-
-test('at normal pace nothing is predicted: the sim answers within a tick', () => {
-  flight = true;
-  let n = 0;
-  const { reticle, move, run } = rig({ pace: 1, selectNext: () => { n++; return { id: 9, kind: 'hostile', cycle: null }; } });
-  move(800, 400); run(0.1);
-  reticle._debug.pressTab(false);
-  run(0.1);
-  assert.equal(n, 0);
   reticle.dispose();
 });
 

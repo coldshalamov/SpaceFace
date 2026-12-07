@@ -15,16 +15,11 @@
 //   leave    when the lock drops (break, clear, death) the sigil folds, the core turns neutral and
 //            returns to the live pointer, carrying the direction it was dragged.
 //
-// During telekinesis near-freeze the sim ticks about twice a wall second, so a Tab is predicted here
-// with the sim's own chooser (`selectNext`) and drawn at once; the sim confirms on its next tick.
-//
 // One Points draw. Every buffer is built once; nothing allocates per frame.
 
 import * as THREE from 'three';
 import { POINTER_LEASH, leashBreakPx } from '../ui/pointerLeash.js';
-import * as timeEffects from '../core/timeEffects.js';
 import { SelectionSigil, SIGIL_CLASS, resolveSelectionSigil, sigilRadius } from './selectionSigil.js';
-import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 
 // The leash numbers live in one table beside the spring that uses them (src/ui/pointerLeash.js). The
 // input layer writes `state.render.pointerLeash = { x, y, max }` each frame: the offset of the pointer
@@ -36,8 +31,6 @@ export const RETICLE = Object.freeze({
   burstS: 0.3,
   leaveTauS: 0.07,
   leaveColorS: 0.2,
-  /** How long a predicted Tab holds before the sim's answer is trusted again. */
-  predictHoldS: 1.5,
   y: 3,
   renderOrder: 46,
 });
@@ -104,8 +97,6 @@ export function createTargetReticle({
   scene = null,
   eventTarget = (typeof window !== 'undefined' ? window : null),
   raycast = null,        // helpers.raycastToPlane(ndc, out) -> { x, z } global world, or falsy
-  selectNext = null,     // src/combat/targetSelect.js selectNext, to predict Tab during slow time
-  pacing = (st) => timeEffects.easedPacingScale(st), // the eased pace: below 0.5 the sim answers a Tab too slowly to wait for
   resolve = resolveSelectionSigil, // who is selected: (state) => {id, x, z, radius, klass} | null
 } = {}) {
   const sigil = new SelectionSigil(scene);
@@ -151,18 +142,12 @@ export function createTargetReticle({
   const pl = { x: 0, z: 0 };       // pointer, local frame
   const tl = { x: 0, z: 0 };       // target, local frame
   const subject = { id: null, x: 0, z: 0, radius: 6, klass: SIGIL_CLASS.CARGO };
-  let tabPending = 0;
   let stateRef = null;
   function onMove(e) {
     if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) { screen.x = e.clientX; screen.y = e.clientY; screen.has = true; }
   }
-  function onKey(e) {
-    if (e.code !== 'Tab' && e.key !== 'Tab') return;
-    if (e.repeat) return;
-    tabPending = e.shiftKey ? -1 : 1;
-  }
   function onLeave() { screen.has = false; }
-  const events = [['mousemove', onMove], ['mousedown', onMove], ['keydown', onKey], ['blur', onLeave]];
+  const events = [['mousemove', onMove], ['mousedown', onMove], ['blur', onLeave]];
   if (eventTarget && eventTarget.addEventListener) {
     for (const [type, fn] of events) eventTarget.addEventListener(type, fn, { passive: true, capture: true });
   }
@@ -205,10 +190,6 @@ export function createTargetReticle({
   let clock = 0;               // the frame clock's wall time (opts.wallT), copied in each update
   let sigilOn = false;
   let hasPos = false;
-  let predId = null;
-  let predKind = 'hostile';
-  let predCycle = null;
-  let predUntil = 0;
   const lockPrimary = new THREE.Color();
   const lockSecondary = new THREE.Color();
   const tint = new THREE.Color();
@@ -233,25 +214,7 @@ export function createTargetReticle({
   function hideRange(from, n) { for (let i = from; i < from + n; i++) alphas[i] = 0; }
 
   function resolveSubject(st, localize) {
-    // A predicted Tab is drawn at once while the sim catches up.
-    let ent = null;
-    let klass = null;
     const player = st && st.player;
-    if (predId != null) {
-      if (player && player.targetId === predId) predId = null;
-      else if (clock >= predUntil) { predId = null; predCycle = null; }
-      else {
-        ent = resolveWorldPresentationEntity(st, predId);
-        if (!ent || ent.alive === false || !ent.pos) { predId = null; ent = null; }
-        else klass = predKind === 'object' ? SIGIL_CLASS.CARGO : SIGIL_CLASS.HOSTILE;
-      }
-    }
-    if (ent) {
-      subject.id = ent.id; subject.radius = Math.max(2, Number(ent.radius) || 6); subject.klass = klass;
-      localize(ent.pos.x, ent.pos.z, tl);
-      subject.x = tl.x; subject.z = tl.z;
-      return subject;
-    }
     const s = resolve(st);
     if (!s) return null;
     // The game's own pointing (a lesson or objective) names a focus target; everything else is the
@@ -261,21 +224,6 @@ export function createTargetReticle({
     localize(s.x, s.z, tl);
     subject.x = tl.x; subject.z = tl.z;
     return subject;
-  }
-
-  function predictTab(st) {
-    const dir = tabPending; tabPending = 0;
-    if (!selectNext || !dir || !st || !st.player) return;
-    // Only during near-freeze: at normal pace the sim answers within a tick.
-    const pace = pacing(st);
-    if (!(pace < 0.5)) return;
-    if (!cursor.ok) return;
-    const kind = dir < 0 ? 'object' : 'hostile';
-    try {
-      const cycle = predId != null && predCycle ? predCycle : (st.player.selectCycle || null);
-      const r = selectNext(st, kind, cursor, cycle);
-      if (r && r.id != null) { predId = r.id; predKind = r.kind || kind; predCycle = r.cycle || null; predUntil = clock + RETICLE.predictHoldS; }
-    } catch (_) { /* a prediction is a courtesy: the sim's answer still lands */ }
   }
 
   function hide() {
@@ -303,7 +251,6 @@ export function createTargetReticle({
     updateCursor();
     if (cursor.ok) localize(cursor.x, cursor.z, pl);
 
-    if (tabPending) predictTab(state);
     const sub = resolveSubject(state, localize);
 
     if (sub && sub.id !== lockId) {
@@ -465,7 +412,6 @@ export function createTargetReticle({
     _debug: {
       get mode() { return mode; },
       get lockId() { return lockId; },
-      get predicted() { return predId; },
       get core() { return { x: cx, z: cz }; },
       get lean() { return { x: leanX, z: leanZ }; },
       get colorMix() { return colorMix; },
@@ -474,7 +420,6 @@ export function createTargetReticle({
       sizes,
       positions,
       screen,
-      pressTab(shift = false) { tabPending = shift ? -1 : 1; },
     },
   };
 }
