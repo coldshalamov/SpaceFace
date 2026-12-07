@@ -22,13 +22,17 @@ export const TELEKINESIS_NODE_ID = 'conjurer_telekinesis';
  * camera push already hooked to `bulletTime:start` / `bulletTime:end` come for free.
  */
 export const TELEKINESIS_TIME_SOURCE = 'player:bullet-time';
-export const TELEKINESIS_SCALE = 0.1;
-/** Wall-clock milliseconds; the clock host eases pacing, the sim never reads wall time. */
-export const TELEKINESIS_EASE_IN_MS = 200;
-export const TELEKINESIS_EASE_OUT_MS = 120;
+/**
+ * Owner 12-07: telekinesis is almost a freeze — a moment to look at the fight and plan. The world
+ * eases down fast (not a snap) to nearly stopped, and snaps back quickly when the cast fires or ends.
+ */
+export const TELEKINESIS_SCALE = 0.03;
+/** Wall-clock milliseconds; the clock host eases pacing (ease-out curve), the sim never reads wall time. */
+export const TELEKINESIS_EASE_IN_MS = 250;
+export const TELEKINESIS_EASE_OUT_MS = 90;
 
-/** Sim seconds the aim may stay open (0.5 s at 0.1x is about 5 wall seconds), then it cancels. */
-export const TELEKINESIS_AIM_WINDOW_S = 0.5;
+/** Sim seconds the aim may stay open (0.24 s at 0.03x is about 8 wall seconds), then it cancels. */
+export const TELEKINESIS_AIM_WINDOW_S = 0.24;
 /** Sim seconds to recharge the one cast charge, by level (Swarm cards and Adventure nodes raise level). */
 export const TELEKINESIS_RECHARGE_S = Object.freeze([8, 7, 6, 5, 4]);
 
