@@ -657,7 +657,7 @@ async function waitForSwarmLoss(page) {
 async function verifyLossAndRetry(page, log, outputDir, initial, weapon) {
   await waitForSwarmLoss(page);
   log('route loss: combat death debrief displayed');
-  await page.getByRole('button', { name: /^Run it again\b/ }).click({ timeout: 20_000 });
+  await page.getByRole('button', { name: /^Play again\b/ }).click({ timeout: 20_000 });
   const retried = await prepareSwarmRoundOne(page, log, outputDir, weapon);
   for (const property of ['before', 'fitted']) {
     if (!retried[property].alive || JSON.stringify(retried[property]) !== JSON.stringify(initial[property])) {
