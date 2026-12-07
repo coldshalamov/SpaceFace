@@ -960,6 +960,14 @@ export const MOBILE_SCREEN_CSS = `
   ${C}[data-layout="compact"] .gm-stamp { display:none !important; }
   ${C}[data-layout="compact"] .gm-hint-btn { grid-column:3 !important; grid-row:1 !important; }
   ${C}[data-layout="compact"] .gm-close { grid-column:4 !important; grid-row:1 !important; }
+  /* the two head keys size to their words (never a fixed square), and the Esc chip is a keyboard hint a phone has no use for */
+  ${C}[data-layout="compact"] :is(.gm-hint-btn, .gm-close) { width:max-content !important; max-width:none !important; overflow:visible !important; min-width:44px !important; min-height:44px !important;
+    padding:0 14px !important; white-space:nowrap !important; box-sizing:border-box !important; }
+  ${C}[data-layout="compact"] .gm-close.k-word::after { content:none !important; display:none !important; }
+  /* the find-on-chart key is one 44px row, not a card with empty lines in it */
+  ${C}[data-layout="compact"] .gm-locate-goal:not([hidden]) { min-height:44px !important; height:auto !important; padding:0 12px !important;
+    display:flex !important; align-items:center !important; margin:0 !important; }
+  ${C}[data-layout="compact"] .gm-locate-goal .gm-locate-action { font-size:14px !important; line-height:44px !important; margin:0 !important; padding:0 !important; }
   ${C}[data-layout="compact"] .gm-search-container { grid-column:1 / 3 !important; grid-row:2 !important; }
   ${C}[data-layout="compact"] .gm-weather { grid-column:3 / -1 !important; grid-row:2 !important; justify-self:end; text-align:right; }
   ${C}[data-layout="compact"] .gm-body-container { grid-template-columns:minmax(0,1fr) !important; grid-template-rows:repeat(3, max-content) !important;
