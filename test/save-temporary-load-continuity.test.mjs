@@ -78,6 +78,22 @@ test('a rollback-capture refusal does not retire a run before destructive restor
   assert.equal(h.events('save:error').at(-1).payload.reason, 'restore_prepare_failed');
 });
 
+test('a survival load ends the run and the run never writes a save', t => {
+  const h = harness(t);
+  const session = h.owner._openRestoreSession({}, 'target', { deferRestoringEmit: true });
+  h.owner._firePendingRestoringEmit(session);
+  assert.equal(h.events('run:endRequested').length, 1);
+  assert.equal(h.state.run.phase, 'inactive');
+  h.owner._closeRestoreSession(session, null);
+
+  h.state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 });
+  h.state.run.phase = 'active';
+  assert.equal(h.owner._campaignSaveSuppressed(), true);
+  assert.equal(h.owner.save('quick'), false);
+  assert.equal(h.events('save:started').length, 0);
+  assert.equal(h.map.size, 0);
+});
+
 test('the committed restore boundary retires a temporary run once at its real tick', t => {
   const h = harness(t);
   const session = h.owner._openRestoreSession({}, 'target', { deferRestoringEmit: true });

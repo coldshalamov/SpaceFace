@@ -80,8 +80,8 @@ export function createPl180ChalkThief() {
         if (typeof off === 'function') this._unsubs.push(off);
       };
       on('sector:exit', () => this._resetSession());
-      on('save:loaded', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      on('save:loaded', () => this._resetSession({ removeEntities: false }));
+      on('game:newGame', () => this._resetSession({ removeEntities: false }));
     },
 
     destroy() {
@@ -92,8 +92,8 @@ export function createPl180ChalkThief() {
       this._resetSession();
     },
 
-    _resetSession() {
-      if (this._boardId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
+    _resetSession(opts) {
+      if (opts?.removeEntities !== false && this._boardId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
         this.helpers.removeEntity(this._boardId);
       }
       this._boardId = null;

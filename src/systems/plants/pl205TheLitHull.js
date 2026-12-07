@@ -70,9 +70,9 @@ export function createPl205TheLitHull() {
       };
       on('physics:impact', (p = {}) => this._onImpact(p));
       on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      on('save:loaded', () => this._drop({ removeEntities: false }));
+      on('game:new', () => this._resetSession({ removeEntities: false }));
+      on('game:newGame', () => this._resetSession({ removeEntities: false }));
     },
 
     destroy() {
@@ -83,13 +83,13 @@ export function createPl205TheLitHull() {
       this._resetSession();
     },
 
-    _resetSession() {
-      this._drop();
+    _resetSession(opts) {
+      this._drop(opts);
     },
 
-    _drop() {
+    _drop(opts) {
       const rm = this.helpers?.removeEntity;
-      if (typeof rm === 'function') {
+      if (opts?.removeEntities !== false && typeof rm === 'function') {
         if (this._hullId != null) rm(this._hullId);
       }
       this._hullId = null;
