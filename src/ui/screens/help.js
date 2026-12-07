@@ -418,7 +418,7 @@ export function controlSections(state) {
       contextCard.push(['Steer & aim', null, keys]);
       continue;
     }
-    if (verb === 'Line: rope, swing, throw') {
+    if (verb === 'Line: rope, hold to reel, let go to throw') {
       contextCard.push([verb, null, liveLineLabel(state)]);
       if ((context === 'flight' || context === 'combat') && telekinesisOwned(state)
         && !rawContextRows.some(([, v]) => /telekinesis/i.test(String(v)))) {
@@ -499,7 +499,7 @@ function fixedRowCodes(state) {
   return new Map([
     ['Move', moveCodes],
     ['Fire', ['Mouse0', ...resolveActionCodes(state, 'fire')]],
-    ['Line: rope, swing, throw', resolveActionCodes(state, 'tether')],
+    ['Line: rope, hold to reel, let go to throw', resolveActionCodes(state, 'tether')],
     ['Pull · Shove · Pin · Bomb · Plow', ['pull', 'shove', 'pin', 'bomb', 'rig'].flatMap((a) => resolveActionCodes(state, a))],
     ['Boost', resolveActionCodes(state, 'boost')],
     ['Mine beam', resolveActionCodes(state, 'mine')],
@@ -1063,7 +1063,7 @@ export const helpScreen = {
       const out = [];
       const cardMatchByStation = {
         fire: 'Fire',
-        tether: 'Line: rope, swing, throw',
+        tether: 'Line: rope, hold to reel, let go to throw',
         boost: 'Boost',
         mine: 'Mine beam',
         scanPulse: 'Scan',

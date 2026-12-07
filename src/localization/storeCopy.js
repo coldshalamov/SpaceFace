@@ -28,7 +28,7 @@ const EN = Object.freeze({
   'store.page.features.world':
     'A living local world: miners working, patrols on a beat, pirates counting heat, stations that keep a ledger.',
   'store.page.features.massline':
-    'The Massline: latch, swing, throw. Use someone else’s speed as your engine.',
+    'The Massline: rope, reel, throw. Use someone else’s speed as your engine.',
   'store.page.features.careers':
     'Hauler, hunter, prospector. Pay the lane, file the warrant, or keep the claim.',
   'store.page.sentence': 'Light ships are ammunition. Swing a rock. Keep the speed.',

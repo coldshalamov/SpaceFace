@@ -6,7 +6,7 @@ export const MASSLINE_HOLD_S = 0.16;
 
 /** Shown on an unbound reel rebind row. Names the hold path; does not invent a key. */
 export function reelUnboundHoldSentence() {
-  return `Hold the Line to reel in; hold it with S to pay out. A tap (under ${MASSLINE_HOLD_S}s) throws or lets go.`;
+  return `Hold the Line to reel in; hold it with S to pay out. Let go to throw. A tap (under ${MASSLINE_HOLD_S} s) lets go.`;
 }
 
 /** Unbound reel rows name the hold path. A bound row returns '' so the key label wins. */

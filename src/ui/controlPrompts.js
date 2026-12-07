@@ -76,16 +76,16 @@ function buildKbmPromptsRaw(state) {
   const mapChart = `${BINDINGS.localmap.label} map  •  ${BINDINGS.starmap.label} chart`;
 
   const classic = {
-    flight: `${forward} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} steer  •  Mouse aim  •  ${fire} fire  •  ${tether} Line: rope, swing, throw  •  ${shove} shove  •  ${seed} pin  •  ${mine} select · hold to use  •  ${beam} site beam  •  ${boost} boost  •  ${counter} countermeasure  •  Tab target  •  ${maps}`,
+    flight: `${forward} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} steer  •  Mouse aim  •  ${fire} fire  •  ${tether} Line: rope, hold to reel, let go to throw  •  ${shove} shove  •  ${seed} pin  •  ${mine} select · hold to use  •  ${beam} site beam  •  ${boost} boost  •  ${counter} countermeasure  •  Tab target  •  ${maps}`,
     mining: `${mine} select · hold to mine  •  ${beam} site beam  •  Release to cool  •  Fly through cargo drift  •  ${tether} rope, then ${BINDINGS.drill.label} enter asteroid  •  Tab next signal`,
-    combat: `${fire} fire  •  ${tether} Line: rope, swing, throw  •  ${shove} shove  •  Mouse aim at target  •  Tab cycle hostiles  •  ${counter} countermeasure  •  ${bomb} bomb  •  ${bombCycle} cycle ordnance  •  ${autoFire} auto-target  •  ${boost} boost to dodge`,
+    combat: `${fire} fire  •  ${tether} Line: rope, hold to reel, let go to throw  •  ${shove} shove  •  Mouse aim at target  •  Tab cycle hostiles  •  ${counter} countermeasure  •  ${bomb} bomb  •  ${bombCycle} cycle ordnance  •  ${autoFire} auto-target  •  ${boost} boost to dodge`,
     station: `${BINDINGS.dock.label} dock  •  Hub: move between tabs  •  press to act  •  ${BINDINGS.dock.label} undocks`,
     gate: `${BINDINGS.starmap.label} open Star Map  •  Select destination  •  Jump to travel between systems`,
     tutorialFlight: `Follow the yellow nav arrow to the bad reading. ${forwardSecond ? `${forwardFirst} / ${forwardSecond}` : forwardFirst} thrusts, ${yaw} steer, and the mouse aims.`,
     tutorialMine: `The Hitch is armed: ${fire} fires the Pulse Laser S. Hold ${mine} on the marked rock to mine the mass reading, then collect the drift.`,
     tutorialDock: `Follow the cyan station arrow. Press ${BINDINGS.dock.label} at the dock prompt. Bring the 47-A sample back before someone edits it out.`,
     firstFlight: `${forwardFirst} thrusts. ${yaw} steer. Mouse aims.`,
-    firstCombat: `Fire with ${fire}. ${tether} Line: rope, swing, throw. ${shove} shove. ${autoFire} toggles auto-target.`,
+    firstCombat: `Fire with ${fire}. ${tether} Line: rope, hold to reel, let go to throw. ${shove} shove. ${autoFire} toggles auto-target.`,
     firstStation: `Review Departure Check before ${BINDINGS.dock.label} or Escape undocks.`,
     firstGate: `Open the Star Map (${BINDINGS.starmap.label}). Plot a gate route.`,
   };
@@ -93,21 +93,21 @@ function buildKbmPromptsRaw(state) {
   if (scheme === 'helm-assist') {
     return {
       ...classic,
-      flight: `Mouse steer+aim  •  ${forwardFirst} thrust  •  ${brake} or ${reverse} brake  •  ${strafe} strafe  •  ${fire} fire  •  ${mine} select · hold to use  •  ${boost} boost  •  ${tether} Line: rope, swing, throw  •  ${shove} shove  •  ${seed} pin  •  ${autoFire} auto-target  •  Right mouse: telekinesis  •  Tab target  •  ${mapChart}`,
-      combat: `${autoFire} auto-target (guns track lock)  •  Right mouse: telekinesis  •  ${tether} Line: rope, swing, throw  •  ${shove} shove  •  ${fire} fire  •  ${brake} or ${reverse} brake  •  ${bomb} bomb  •  ${bombCycle} cycle ordnance`,
-      tutorialFlight: `Follow the yellow nav arrow. Nose follows the mouse — ${forwardFirst} thrusts, ${brake} or ${reverse} brakes, ${tether} Line: rope, swing, throw.`,
+      flight: `Mouse steer+aim  •  ${forwardFirst} thrust  •  ${brake} or ${reverse} brake  •  ${strafe} strafe  •  ${fire} fire  •  ${mine} select · hold to use  •  ${boost} boost  •  ${tether} Line: rope, hold to reel, let go to throw  •  ${shove} shove  •  ${seed} pin  •  ${autoFire} auto-target  •  Right mouse: telekinesis  •  Tab target  •  ${mapChart}`,
+      combat: `${autoFire} auto-target (guns track lock)  •  Right mouse: telekinesis  •  ${tether} Line: rope, hold to reel, let go to throw  •  ${shove} shove  •  ${fire} fire  •  ${brake} or ${reverse} brake  •  ${bomb} bomb  •  ${bombCycle} cycle ordnance`,
+      tutorialFlight: `Follow the yellow nav arrow. Nose follows the mouse — ${forwardFirst} thrusts, ${brake} or ${reverse} brakes, ${tether} Line: rope, hold to reel, let go to throw.`,
       firstFlight: `Nose follows the mouse. ${forwardFirst} thrusts. ${brake} or ${reverse} brakes to a stop.`,
-      firstCombat: `${autoFire} toggles auto-target. ${tether} Line: rope, swing, throw. ${shove} shove. Guns track lock.`,
+      firstCombat: `${autoFire} toggles auto-target. ${tether} Line: rope, hold to reel, let go to throw. ${shove} shove. Guns track lock.`,
     };
   }
   if (scheme === 'pilot') {
     return {
       ...classic,
-      flight: `${forwardFirst} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} turn  •  Mouse aim  •  ${fire} fire  •  ${mine} select · hold to use  •  ${autoFire} auto-target  •  Right mouse: telekinesis  •  ${tether} Line: rope, swing, throw  •  ${shove} shove  •  ${seed} pin  •  ${boost} boost  •  Tab target  •  ${mapChart}`,
-      combat: `${autoFire} auto-target (guns track lock)  •  Right mouse: telekinesis  •  ${tether} Line: rope, swing, throw  •  ${shove} shove  •  ${fire} fire  •  ${bomb} bomb  •  ${bombCycle} cycle ordnance`,
-      tutorialFlight: `Follow the yellow nav arrow. ${forwardFirst} thrusts; ${brake} or ${reverse} brakes; ${yaw.replace(' ', '/')} turns; mouse aims; ${tether} Line: rope, swing, throw.`,
+      flight: `${forwardFirst} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} turn  •  Mouse aim  •  ${fire} fire  •  ${mine} select · hold to use  •  ${autoFire} auto-target  •  Right mouse: telekinesis  •  ${tether} Line: rope, hold to reel, let go to throw  •  ${shove} shove  •  ${seed} pin  •  ${boost} boost  •  Tab target  •  ${mapChart}`,
+      combat: `${autoFire} auto-target (guns track lock)  •  Right mouse: telekinesis  •  ${tether} Line: rope, hold to reel, let go to throw  •  ${shove} shove  •  ${fire} fire  •  ${bomb} bomb  •  ${bombCycle} cycle ordnance`,
+      tutorialFlight: `Follow the yellow nav arrow. ${forwardFirst} thrusts; ${brake} or ${reverse} brakes; ${yaw.replace(' ', '/')} turns; mouse aims; ${tether} Line: rope, hold to reel, let go to throw.`,
       firstFlight: `${forwardFirst} thrusts. ${brake} or ${reverse} brakes to a stop. ${yaw} turn. Mouse aims.`,
-      firstCombat: `${autoFire} toggles auto-target. ${tether} Line: rope, swing, throw. ${shove} shove. Guns track lock.`,
+      firstCombat: `${autoFire} toggles auto-target. ${tether} Line: rope, hold to reel, let go to throw. ${shove} shove. Guns track lock.`,
     };
   }
   return classic;
@@ -118,7 +118,7 @@ function padGlyph(action) {
 }
 
 const GAMEPAD_PROMPTS = Object.freeze(Object.fromEntries(Object.entries({
-  flight: `Left stick fly  •  Right stick aim  •  ${padGlyph('fire')} fire  •  ${padGlyph('mine')} mine / selected Site beam  •  ${padGlyph('boost')} boost  •  ${padGlyph('brake')} brake  •  ${padGlyph('shove')} shove  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('massline')} Line: rope, swing, throw  •  ${padGlyph('dock')} dock when prompted  •  ${padGlyph('cycleTarget')} target  •  ${padGlyph('map')} star map  •  ${padGlyph('pause')} → Pause → Mission Log`,
+  flight: `Left stick fly  •  Right stick aim  •  ${padGlyph('fire')} fire  •  ${padGlyph('mine')} mine / selected Site beam  •  ${padGlyph('boost')} boost  •  ${padGlyph('brake')} brake  •  ${padGlyph('shove')} shove  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('massline')} Line: rope, hold to reel, let go to throw  •  ${padGlyph('dock')} dock when prompted  •  ${padGlyph('cycleTarget')} target  •  ${padGlyph('map')} star map  •  ${padGlyph('pause')} → Pause → Mission Log`,
   mining: `${padGlyph('mine')} hold to mine  •  Release to cool  •  Fly through cargo drift  •  ${padGlyph('cycleTarget')} next signal`,
   combat: `${padGlyph('fire')} fire  •  Right stick aim at target  •  ${padGlyph('cycleTarget')} cycle targets  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('bomb')} bomb  •  ${padGlyph('cycleBomb')} cycle ordnance  •  ${padGlyph('boost')} boost to dodge  •  ${padGlyph('pause')} pause`,
   station: `${padGlyph('dock')} dock when prompted  •  Hub: ${padGlyph('tabPrev')}/${padGlyph('tabNext')} tabs  •  D-pad/left stick focus  •  ${padGlyph('accept')} act  •  ${padGlyph('cancel')} leave once aboard`,

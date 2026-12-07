@@ -11,7 +11,7 @@ import { formatBindingCode, resolveActionCodes, resolveActionLabel } from '../da
 export const FLIGHT_CARD_TITLE = 'Flight controls';
 export const FLIGHT_CARD_FOOTER = 'Best with mouse and keyboard, full screen.';
 // UI-VEIL-1: the Line is the game's verb, so it leads the card as one sentence in the display face.
-export const FLIGHT_CARD_LINE_LEAD = 'rope something. Tap again to throw it.';
+export const FLIGHT_CARD_LINE_LEAD = 'rope it. Hold to reel, let go to throw.';
 
 const POWER_ROWS = Object.freeze([
   Object.freeze({ action: 'pull', name: 'Pull' }),
