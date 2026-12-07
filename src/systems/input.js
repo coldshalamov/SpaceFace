@@ -2478,8 +2478,11 @@ export const input = {
       this._padLinePressSimTime = state.simTime || 0;
     }
     if (this._padLatchIssued) {
-      this._padReelLine = captureLineIdentity(state);
-      this._padLatchIssued = false;
+      // Same as the key: the worker attaches a tick or more after the press, so keep looking until the
+      // new attachment exists (or the button is let go); one empty capture left a held LT stuck at latched.
+      const line = captureLineIdentity(state);
+      this._padReelLine = line;
+      if (line) this._padLatchIssued = false;
     }
     let releasedPadLine;
     let padPressS;
@@ -2490,6 +2493,7 @@ export const input = {
         padPressS = Math.max(0, sampledPadLine.sampledAtMs - this._padLinePressWallMs) / 1000;
       }
       this._padLineAtPress = undefined;
+      this._padLatchIssued = false;
       this._padReelLine = undefined;
       this._padLinePressWallMs = null;
       this._padLinePressSimTime = null;
@@ -2589,6 +2593,17 @@ export const input = {
       // The quick press that switches off a latched reel ends that existing hold.
       if (throwable && !wasToggledPadReel && throwMode !== 'arm') acts.throwTap = true;
       if (!currentLine || throwable) masslineCommand.cut = false;
+    }
+    // Same verb on the pad: hold the Line button (LT) to tow and reel, let go to throw the body at
+    // the lock, exactly the keyboard hold-F rule above. A toggled reel (no physical hold) never throws.
+    if (releasedPadLine !== undefined && !gpMasslineHeld) {
+      if (this._padHoldThrowReady && !acts.throwTap && !wasToggledPadReel && throwMode !== 'arm'
+        && activeLine === tether && canAimAttachedThrow(state)) { acts.throwTap = true; acts.throwLaunch = true; }
+      this._padHoldThrowReady = false;
+    } else if (gpMasslineHeld && masslineCommand.lineControl && activeLine === tether && canAimAttachedThrow(state)) {
+      this._padHoldThrowReady = true;
+    } else if (!gpMasslineHeld) {
+      this._padHoldThrowReady = false;
     }
     if (masslineCommand.latch && (this._keyThrowLineAtPress || this._padLineAtPress)) masslineCommand.latch = false;
     if (masslineCommand.latch && this._keyThrowLineAtPress === null) this._keyLatchIssued = true;
