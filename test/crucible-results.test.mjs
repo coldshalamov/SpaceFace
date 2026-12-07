@@ -1443,7 +1443,8 @@ test('End run from pause reads on the Run Over plate: Run ended, no killer, Agai
   });
   const text = lines.join('\n');
   assert.equal(lines[0], 'Run ended');
-  assert.match(text, /Run ended at round 4\. Best chain 9\./);
+  assert.match(text, /Round 4\. Best chain 9\./);
+  assert.doesNotMatch(text, /Run ended at round/);
   assert.ok(text.includes('3:00'), 'the run clock reads m:ss');
   assert.match(text, /Ended early, so this run is unranked\./);
   assert.ok(!text.includes('Killed by'), 'an ended run names no killer');

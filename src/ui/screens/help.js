@@ -328,7 +328,7 @@ export function controlSections(state) {
       // to move, drag an arrow, let go. The Line is its own key.
       ['Telekinesis: right mouse, time almost stops: RIGHT-drag a box over what you want to throw, LEFT-drag the arrow, let go' + tkNote, null, tkKey],
       ['Telekinesis: clear the boxes', null, 'Backspace'],
-      ['Line: rope, swing, throw', 'tether'],
+      ['Line: tap to rope under aim (or Shift-Tab object), hold to reel, release to throw at your Tab lock', 'tether'],
       ['Line directional control', null, directional || '—'],
       ['Line dedicated reel in', 'reelIn'],
       ['Line dedicated pay out', 'reelOut'],

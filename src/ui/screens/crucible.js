@@ -2403,7 +2403,7 @@ export const crucibleScreen = {
       if (practicePreset) {
         const practiceRow = el('div', 'k-row sf-crd-practice');
         const practiceWord = word('Practice room', 'k-word--emph');
-        practiceWord.setAttribute('aria-label', 'Practice room: sling range. No records, no rewards. Spawn, latch, throw, and slow time stay on screen. Relaunch to reset.');
+        practiceWord.setAttribute('aria-label', 'Practice room: sling range. No records, no rewards. Rope, reel, and throw on screen. Relaunch to reset.');
         // Hover/focus dwell on the door is real warm lead — the preset's sector + hull are
         // fixed, so arm the same embark speculation the click re-arms at request time (the
         // renderer latches by signature, repeat arms are near-free).
@@ -5384,14 +5384,14 @@ export function runOverFigures(result) {
 
 /**
  * The plate's one short line, built from who ended the run and the best chain.
- * "Wasp took you out. Best chain 24." / "Run ended at round 5." / "Cashed out at round 8."
+ * "Wasp took you out. Best chain 24." / "Round 5." / "Cashed out at round 8."
  */
 export function runOverLine(result, kind = 'defeat') {
   const chain = Number(result && result.bestChain) || 0;
   const tail = chain >= 2 ? ` Best chain ${chain}.` : '';
   const round = runOverRound(result);
   if (kind === 'win') return `Thirty rounds, and the Pit is yours.${tail}`;
-  if (kind === 'retired') return `Run ended at round ${round}.${tail}`;
+  if (kind === 'retired') return `Round ${round}.${tail}`;
   if (kind === 'extracted') return `Cashed out at round ${round}.${tail}`;
   const killer = runOverKiller(result);
   return `${killer.name} took you out.${tail}`;

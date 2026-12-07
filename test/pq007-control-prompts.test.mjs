@@ -27,15 +27,15 @@ const CLASSIC_KBM = Object.freeze({
 const SCHEME_OVERRIDES = Object.freeze({
   classic: Object.freeze({}),
   'helm-assist': Object.freeze({
-    flight: 'Mouse steer+aim  •  W thrust  •  X or S/Down brake  •  A D strafe  •  LMB fire  •  G select · hold to use  •  Shift boost  •  F Line: rope, swing, throw  •  2 shove  •  3 pin  •  Draw with pointer to fly; pause to clutch  •  Tab target  •  M map  •  N chart',
-    combat: 'Draw with pointer to fly; pause to clutch  •  F Line: rope, swing, throw  •  2 shove  •  LMB fire  •  X or S/Down brake  •  4 bomb',
+    flight: 'Mouse steer+aim  •  W thrust  •  X or S/Down brake  •  A D strafe  •  LMB fire  •  G select · hold to use  •  Shift boost  •  F Line: rope, swing, throw  •  2 shove  •  3 pin  •  Right mouse: telekinesis  •  Tab target  •  M map  •  N chart',
+    combat: 'Right mouse: telekinesis  •  F Line: rope, swing, throw  •  2 shove  •  LMB fire  •  X or S/Down brake  •  4 bomb',
     tutorialFlight: 'Follow the yellow nav arrow. Nose follows the mouse — W thrusts, X or S/Down brakes, F Line: rope, swing, throw.',
     firstFlight: 'Nose follows the mouse. W thrusts. X or S/Down brakes to a stop.',
     firstCombat: 'F Line: rope, swing, throw. 2 shove. Guns track lock.',
   }),
   pilot: Object.freeze({
-    flight: 'W thrust  •  X or S/Down brake  •  A D turn  •  Mouse aim  •  LMB fire  •  G select · hold to use  •  Draw with pointer to fly; pause to clutch  •  F Line: rope, swing, throw  •  2 shove  •  3 pin  •  Shift boost  •  Tab target  •  M map  •  N chart',
-    combat: 'Draw with pointer to fly; pause to clutch  •  F Line: rope, swing, throw  •  2 shove  •  LMB fire  •  4 bomb',
+    flight: 'W thrust  •  X or S/Down brake  •  A D turn  •  Mouse aim  •  LMB fire  •  G select · hold to use  •  Right mouse: telekinesis  •  F Line: rope, swing, throw  •  2 shove  •  3 pin  •  Shift boost  •  Tab target  •  M map  •  N chart',
+    combat: 'Right mouse: telekinesis  •  F Line: rope, swing, throw  •  2 shove  •  LMB fire  •  4 bomb',
     tutorialFlight: 'Follow the yellow nav arrow. W thrusts; X or S/Down brakes; A/D turns; mouse aims; F Line: rope, swing, throw.',
     firstFlight: 'W thrusts. X or S/Down brakes to a stop. A D turn. Mouse aims.',
     firstCombat: 'F Line: rope, swing, throw. 2 shove. Guns track lock.',

@@ -25,7 +25,9 @@ test('the short line names the killer and the best chain, for every ending', () 
   assert.equal(runOverLine({ ...DEATH, bestChain: 1 }), 'Reaver Corsair took you out.');
   assert.equal(runOverLine({ ...DEATH, defeat: { attacker: 'Unknown contact' }, damageTrail: [] }), 'The room took you out. Best chain 24.',
     'a killer nothing can name is still a place, never "unknown"');
-  assert.equal(runOverLine(DEATH, 'retired'), 'Run ended at round 6. Best chain 24.');
+  assert.equal(runOverLine(DEATH, 'retired'), 'Round 6. Best chain 24.');
+  assert.equal(runOverLine({ ...DEATH, bestChain: 1 }, 'retired'), 'Round 6.');
+  assert.doesNotMatch(runOverLine(DEATH, 'retired'), /Run ended/i);
   assert.equal(runOverLine(DEATH, 'extracted'), 'Cashed out at round 6. Best chain 24.');
   assert.match(runOverLine(DEATH, 'win'), /^Thirty rounds/);
   for (const kind of ['defeat', 'retired', 'extracted', 'win']) assert.doesNotMatch(runOverLine(DEATH, kind), /unknown|[?]|Kiln/i);

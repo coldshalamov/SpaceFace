@@ -618,7 +618,7 @@ export const FIRST_USE_LINE = Object.freeze({
   firstAutomation: 'Drones work the field.',
   firstClaim: 'Build on the claim.',
   firstCraft: 'Queue the job.',
-  masslineThrow: 'Rope, then throw.',
+  masslineThrow: 'Hold F to reel. Release to throw.',
   masslineHitchhiking: 'Ride, then cut.',
   masslineSelfSling: 'Cut to sling.',
   masslineJettisonImpulse: 'Dump aft to push.',
