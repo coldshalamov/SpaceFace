@@ -1760,15 +1760,26 @@ export function createProgramCensus(renderer, { now = () => 0 } = {}) {
   };
   const stages = [];
   let loadCount = null;
+  const names = () => {
+    const programs = renderer && renderer.info && renderer.info.programs;
+    if (!Array.isArray(programs)) return [];
+    return programs.map((program) => program && (program.name || program.cacheKey || program.type) || 'unnamed');
+  };
+  let loadNames = null;
   return {
     note(label) {
       const row = { label: String(label), programs: count(), at: now() };
       stages.push(row);
       return row;
     },
+    /** Keys/materials linked after the load completed — the late-link offenders a boot names. */
+    lateLinked() {
+      if (loadNames == null) return [];
+      return names().slice(loadNames.length);
+    },
     /** The load is complete: programs linked from now on are late links. */
     loadComplete() {
-      if (loadCount == null) { loadCount = count(); stages.push({ label: 'load-complete', programs: loadCount, at: now() }); }
+      if (loadCount == null) { loadCount = count(); loadNames = names(); stages.push({ label: 'load-complete', programs: loadCount, at: now() }); }
       return loadCount;
     },
     isLoadComplete: () => loadCount != null,

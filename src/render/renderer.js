@@ -24071,6 +24071,12 @@ export const render = {
       this._programCensusRenderer = this.renderer;
     }
     state.render.programCensus = this._programCensus;
+    // A plain-data mirror for probes: the census object is methods only and serializes to {}.
+    // lateLinked names what still compiles after the load completed (design: must be 0).
+    try {
+      const snap = this._programCensus.snapshot();
+      state.render.programCensusSnapshot = { ...snap, lateLinked: this._programCensus.lateLinked().slice(0, 24) };
+    } catch (_) { /* diagnostics only */ }
     return label ? this._programCensus.note(label) : this._programCensus;
   },
 
