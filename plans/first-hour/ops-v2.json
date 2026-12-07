@@ -12556,6 +12556,201 @@
      "intent": "Three tests fail with \"self is not defined\" inside the GLTF loader image path since the orchard package gained external KTX2 images (3cb987de46f). The test only needs node poses: load the GLB without images (strip the image/texture fetch, or read nodes with the glb-world-positions helper). Do not change render.glb."
     },
     "reason": "asset-pin leftover"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.del-dead-swarm",
+    "fields": {
+     "status": "landed",
+     "landedIn": "6cbd742f873 e0cafd1e007 48d3a26ed55 5482ac86017 b78b8301024 1e539a92c3e"
+    },
+    "reason": "deepseek seat"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.del-camera-husk",
+    "fields": {
+     "status": "landed",
+     "landedIn": "69b72e5f7ea 30d44f7755b",
+     "intentAppend": "\n\nLEAD 12-07: landed by zcode. Left: the eight cameraClearanceGuard ForBench toggles (renderer.js re-exports them; render-frame.clearance-bench-toggles) and the stunt-hush camera beat husk (gameplay.stunt-hush-husk)."
+    },
+    "reason": "zcode seat"
+   },
+   {
+    "op": "edit",
+    "id": "content.swarm-harness-move",
+    "fields": {
+     "status": "landed",
+     "landedIn": "e492847ce8c"
+    },
+    "reason": "deepseek seat"
+   },
+   {
+    "op": "edit",
+    "id": "meta.del-latches-01",
+    "fields": {
+     "status": "landed",
+     "landedIn": "16eb14e6889 7417fb0222f 044f2923701 8fc2b922ff3",
+     "intentAppend": "\n\nLEAD 12-07: landed. One edge differs: the band reads the single latest throw, so an earlier thrown ship hitting a station after a later throw within 5 s no longer reports."
+    },
+    "reason": "deepseek seat"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.del-media-dead",
+    "fields": {
+     "status": "landed",
+     "landedIn": "3d4185d8c0d 36e3bb50ad3 f6ab9c682a2",
+     "intentAppend": "\n\nLEAD 12-07: landed by ember. Dead-after consumers are ui-screens.del-media-dead-after."
+    },
+    "reason": "ember seat"
+   },
+   {
+    "op": "edit",
+    "id": "engine.flags-sim-core-ai",
+    "fields": {
+     "status": "landed",
+     "landedIn": "d40eedd09b2"
+    },
+    "reason": "deepseek seat"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.in-pad-sample",
+    "fields": {
+     "intentAppend": "\n\nLEAD 12-07: src/ui/screens/replay.js is deleted (3d4185d8c0d); drop it from this job, its getGamepads poller died with it."
+    },
+    "reason": "file gone"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.crucible-draft-no-waits",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "lead 12-07 01:25 dispatch"
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.save-reg-api",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "lead 12-07 01:25 dispatch"
+   },
+   {
+    "op": "edit",
+    "id": "audio.shield-break-blip-owner",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "lead 12-07 01:25 dispatch"
+   },
+   {
+    "op": "edit",
+    "id": "assets.orchard-package-pose-self",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "lead 12-07 01:25 dispatch"
+   },
+   {
+    "op": "edit",
+    "id": "content.swarm-floor-economy",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "lead 12-07 01:25 dispatch"
+   },
+   {
+    "op": "add",
+    "id": "render-frame.clearance-bench-toggles",
+    "job": {
+     "stage": 2,
+     "firstHour": false,
+     "movesSim": false,
+     "absorbed": [],
+     "dependsOn": [
+      "render-frame.program-cache"
+     ],
+     "title": "The eight camera-clearance bench toggles are deleted",
+     "lane": "RENDER",
+     "hours": 0.5,
+     "priority": "P3",
+     "files": [
+      "src/render/renderer.js",
+      "src/render/cameraClearanceGuard.js"
+     ],
+     "intent": "renderer.js (about lines 125-141) re-exports eight ForBench toggles from cameraClearanceGuard.js (about 53-105); nothing in src or scripts calls them (zcode, 12-07). Delete the re-export hunk and the toggles, and the toggle seams in the three clearance tests (git grep ForBench -- test). check:sim exact."
+    },
+    "reason": "del-camera-husk leftover"
+   },
+   {
+    "op": "add",
+    "id": "gameplay.stunt-hush-husk",
+    "job": {
+     "stage": 2,
+     "firstHour": false,
+     "movesSim": false,
+     "absorbed": [],
+     "dependsOn": [],
+     "title": "The stunt-hush camera beat that never fires is deleted",
+     "lane": "RENDER",
+     "hours": 0.5,
+     "priority": "P3",
+     "files": [
+      "test/fb-stunt-hush.test.mjs"
+     ],
+     "intent": "stuntHushBeat hard-zeros to zoom:false, holdS:0 and never schedules pushZoom or a hold, while test/fb-stunt-hush.test.mjs (2 tests) still pins the old push-zoom and hold. Camera shake is gone (69b72e5f7ea); delete the beat and its plumbing (git grep -n stuntHushBeat) and the two tests that pin it."
+    },
+    "reason": "del-camera-husk leftover"
+   },
+   {
+    "op": "add",
+    "id": "ui-screens.del-media-dead-after",
+    "job": {
+     "stage": 2,
+     "firstHour": false,
+     "movesSim": false,
+     "absorbed": [],
+     "dependsOn": [],
+     "title": "The replay and clip consumers left behind by the overlay delete are gone",
+     "lane": "SCREENS",
+     "hours": 1,
+     "priority": "P3",
+     "files": [
+      "src/audio/replayAudioTape.js",
+      "src/render/uiStage.js",
+      "src/sim/blackBoxTape.js",
+      "src/core/contract.js",
+      "tools/ui-bench.js"
+     ],
+     "intent": "After 3d4185d8c0d: delete createReplayAudioPlayback in replayAudioTape.js, the replay-theater scene in uiStage.js, the stale \"Replay surface resolves\" comment in blackBoxTape.js:38, MOMENT_EXPORT_REQUEST_SCHEMA in contract.js if nothing reads it, and the replay/clips dynamic imports in tools/ui-bench.js (about 97-98). The clip director in simSnapshot.js is ui-screens.footage-hook-null. git grep every name first; check:sim exact."
+    },
+    "reason": "del-media-dead leftover"
+   },
+   {
+    "op": "add",
+    "id": "render-frame.one-frame-loop-clocks",
+    "job": {
+     "stage": 2,
+     "firstHour": false,
+     "movesSim": false,
+     "absorbed": [],
+     "dependsOn": [],
+     "title": "HUD geometry, pause and the Swarm HUD layer read the one frame clock",
+     "lane": "SCREENS",
+     "hours": 1,
+     "priority": "P2",
+     "files": [
+      "src/ui/hudGeometry.js",
+      "src/ui/screens/pause.js",
+      "src/ui/swarmHudLayer.js",
+      "test/one-frame-loop.test.mjs"
+     ],
+     "intent": "test/one-frame-loop.test.mjs is red: hudGeometry, pause.js and swarmHudLayer read raw clocks (performance.now / Date.now / their own rAF), and renderer.js has 5 allow-listed clock reads where the test allows 3. Move each raw read onto the frame clock the loop hands out (read how the rest of src/ui gets frame time), so the whole game moves on one clock. Re-find the files with git grep; the renderer allow-list part waits for program-cache if it needs renderer.js. Fix the code, not the test."
+    },
+    "reason": "red one-frame-loop"
    }
   ]
  }
