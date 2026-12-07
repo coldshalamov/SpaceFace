@@ -35,10 +35,8 @@ const LABEL = 'font-family:var(--dp-face-label, "Archivo") !important; font-stre
 const PLAIN = 'background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important; outline:none !important; border-radius:0 !important;';
 const HAND = 'clip-path:polygon(0 0, 100% 50%, 0 100%, 30% 50%) !important;';
 
-/** The rail of light down a list: a 1.5px line, minor ticks every 8px, a faint band. */
-const RAIL_BG = `linear-gradient(90deg, transparent 7px, rgb(${BONE} / .3) 7px, rgb(${BONE} / .3) 8.5px, transparent 8.5px) 0 0 / 100% 100% no-repeat,
-    linear-gradient(90deg, transparent 5px, rgb(${BONE} / .06) 5px, rgb(${BONE} / .06) 10px, transparent 10px) 0 0 / 100% 100% no-repeat,
-    repeating-linear-gradient(180deg, rgb(${BONE} / .26) 0 1px, transparent 1px 8px) 4px 0 / 4px 100% no-repeat`;
+/** The rail of light down a list: one 1.5px line. (The tick ruler beside it doubled the tab ladder's ruler.) */
+const RAIL_BG = `linear-gradient(90deg, transparent 7px, rgb(${BONE} / .3) 7px, rgb(${BONE} / .3) 8.5px, transparent 8.5px) 0 0 / 100% 100% no-repeat`;
 
 /**
  * A Ladder with the notched Hand: `list` is the ruled list, `item` the button on each rung, `chosen`
@@ -231,12 +229,12 @@ ${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word::before { content:
 ${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word + .k-word { border-left:0 !important; }
 ${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word:hover { color:rgb(${BONE} / .95) !important; background:rgb(255 255 255 / .06) !important; }
 ${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word:active { transform:translateY(1px); }
-${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word[aria-pressed="true"] { color:#ffffff !important;
-  background:var(--dp-fin-key-face), #272b34 !important;
+${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word[aria-pressed="true"] { color:#121213 !important;
+  background:var(--dp-fin-key-face), var(--dp-hand, #f2b950) !important;
   border:1px solid rgb(255 255 255 / .16) !important;
   box-shadow:var(--dp-fin-key) !important;
   text-shadow:none; }
-${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word[aria-pressed="true"]:hover { background:var(--dp-fin-key-face), #2f343f !important; }
+${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word[aria-pressed="true"]:hover { background:var(--dp-fin-key-face), #f7c566 !important; }
 ${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word[aria-pressed="true"]:active { box-shadow:var(--dp-fin-key-down) !important; }
 /* a key's word never breaks inside the key: HIGH PERFORMANCE / HIGH QUALITY printed on two lines each at
    1440 and 1024 (the three need ~400px; the control column is 304). A choice row is a wrapping line, so a
@@ -307,7 +305,7 @@ ${S} #sf-settings-pane select.k-select option:checked::before { left:24px; width
 
 /* a binding is an outdented mono keycap; focus stands the Hand beside it; listening runs ice */
 ${S} #sf-settings-pane .sf-bind-btn { all:unset !important; box-sizing:border-box !important; position:relative !important; justify-self:start !important; cursor:pointer !important;
-  padding:6px 12px 6px 20px !important; min-width:40px !important;
+  padding:6px 12px !important; min-width:40px !important;
   font-family:var(--dp-face-code, "Spline Sans Mono", monospace) !important; font-size:12.5px !important; font-weight:600 !important; letter-spacing:.08em !important; line-height:1.1 !important;
   color:rgb(${HOT}) !important;
   background:var(--dp-fin-key-face), #1a1a1d !important;
@@ -316,7 +314,7 @@ ${S} #sf-settings-pane .sf-bind-btn { all:unset !important; box-sizing:border-bo
   transition:color var(--dp-d-press, 80ms) ease-out, border-color var(--dp-d-press, 80ms) ease-out,
     background-color var(--dp-d-press, 80ms) ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${S} #sf-settings-pane .sf-bind-btn::after { content:none !important; display:none !important; }
-${S} #sf-settings-pane .sf-bind-btn::before { content:"" !important; display:block !important; position:absolute !important; left:8px !important; top:50% !important; width:4px !important;
+${S} #sf-settings-pane .sf-bind-btn::before { content:none !important; display:block !important; position:absolute !important; left:8px !important; top:50% !important; width:4px !important;
   height:4px !important; margin-top:-2px !important; border-radius:50% !important; background:rgb(${BONE} / .45) !important; transform:none !important; box-shadow:none !important; border:0 !important; }
 ${S} #sf-settings-pane .sf-bind-btn:hover { color:#ffffff !important; background:var(--dp-fin-key-face), #24252a !important;
   border-color:rgb(255 255 255 / .28) !important; transform:translateY(-1px); }
@@ -327,7 +325,8 @@ ${S} #sf-settings-pane .sf-bind-btn:focus-visible::before { left:8px !important;
 ${S} #sf-settings-pane .sf-bind-btn:is(.sf-bind-btn--capture, [aria-pressed="true"]) { color:var(--dp-ice, #8fcbff) !important;
   background:var(--dp-fin-well-bg) !important; border-color:rgb(143 203 255 / .55) !important; box-shadow:var(--dp-fin-well) !important;
   text-shadow:0 0 12px rgb(143 203 255 / .4); }
-${S} #sf-settings-pane .sf-bind-btn:is(.sf-bind-btn--capture, [aria-pressed="true"])::before { left:8px !important; width:3px !important; height:14px !important; margin-top:-7px !important;
+${S} #sf-settings-pane .sf-bind-btn:is(.sf-bind-btn--capture, [aria-pressed="true"]) { padding-left:20px !important; }
+${S} #sf-settings-pane .sf-bind-btn:is(.sf-bind-btn--capture, [aria-pressed="true"])::before { content:"" !important; left:8px !important; width:3px !important; height:14px !important; margin-top:-7px !important;
   border-radius:1px !important; background:var(--dp-ice, #8fcbff) !important; box-shadow:0 0 8px rgb(143 203 255 / .7) !important; animation:orr-set-listen-seg 1s ease-in-out infinite; }
 @keyframes orr-set-listen-seg { 50% { opacity:.35; } }
 /* a fixed shortcut shares the row grammar: its name in label caps over its note, the key in the bind column */

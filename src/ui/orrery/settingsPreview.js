@@ -697,7 +697,7 @@ const FOOT_BY_TAB = Object.freeze({
  * The lines say what src/data/inputBindingLabels.js binds for each scheme.
  */
 export const STEERING_SCHEMES = Object.freeze([
-  Object.freeze({ id: 'helm-assist', name: 'Standard', line: 'The ship faces your cursor; A and D strafe.' }),
+  Object.freeze({ id: 'helm-assist', name: 'Helm Assist', line: 'The ship faces your cursor; A and D strafe.' }),
   Object.freeze({ id: 'pilot', name: 'Pilot', line: 'A and D turn the ship; the mouse aims the guns.' }),
   Object.freeze({ id: 'classic', name: 'Classic Throttle', line: 'W and S thrust forward and back; A and D turn the ship.' }),
 ]);
