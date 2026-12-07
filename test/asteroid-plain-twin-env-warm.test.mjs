@@ -56,7 +56,7 @@ test('plain twins are admitted once per loading run on the opening-required lane
   assert.equal(calls.length, 1);
   assert.equal(calls[0].options.openingRequired, true);
   assert.equal(calls[0].options.explicit, true);
-  assert.equal(calls[0].options.isActive, isActive);
+  assert.equal(calls[0].options.isActive, undefined, "the picture owner guard is not forwarded");
   assert.equal(calls[0].options.debugBy, 'asteroid-plain-twin-env');
   assert.ok(admitAsteroidPlainTwins(state, render, 8, isActive, build), 'a new run admits again');
   assert.equal(calls.length, 2);
@@ -65,4 +65,49 @@ test('plain twins are admitted once per loading run on the opening-required lane
   assert.equal(admitAsteroidPlainTwins(state, render, 11, isActive, () => new THREE.Group()), null, 'empty group is skipped');
   assert.equal(admitAsteroidPlainTwins(state, render, 12, isActive, () => { throw new Error('boom'); }), null, 'build failure is best effort');
   assert.equal(calls.length, 2);
+});
+
+import { getLoadSession } from '../src/render/loadSession.js';
+import { linkAsteroidPlainTwinsWhenCompiled, linkTwinProgramsBeforeLift } from '../src/render/pipelineReadiness.js';
+
+test('twins are admitted without the picture owner guard that dies when mode leaves loading', () => {
+  const calls = [];
+  const render = { compileObjectPipelines: (subject, options) => { calls.push(options); return Promise.resolve({ ok: true }); } };
+  const admission = admitAsteroidPlainTwins({ mode: 'loading' }, render, 21, () => false, () => {
+    const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())); return g;
+  });
+  assert.ok(admission);
+  assert.equal('isActive' in calls[0], false);
+  assert.ok(admission.twinRoot);
+});
+
+test('twin programs are linked through the unused pool only before the veil lifts', () => {
+  const program = { id: 1 };
+  const material = new THREE.MeshStandardMaterial();
+  const root = new THREE.Group();
+  root.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+  const linked = [];
+  const render = {
+    renderer: {
+      properties: { get: (m) => (m === material ? { currentProgram: program, programs: new Map([['k', program]]) } : null) },
+      userData: { spacefaceUnusedPrograms: { linkNow: (set) => { linked.push([...set]); return set.size; } } },
+    },
+  };
+  assert.equal(linkTwinProgramsBeforeLift(render, root), 1);
+  assert.deepEqual(linked, [[program]]);
+  getLoadSession(render).veil.liftAt = 1234;
+  assert.equal(linkTwinProgramsBeforeLift(render, root), 0, 'never links after lift');
+  assert.equal(linked.length, 1);
+});
+
+test('twin link runs when the admission resolves or is rejected as owner-inactive', async () => {
+  const root = new THREE.Group();
+  const seen = [];
+  const link = (render, r) => { seen.push(r); return 1; };
+  const ok = Promise.resolve({}); ok.twinRoot = root;
+  await linkAsteroidPlainTwinsWhenCompiled(ok, {}, link);
+  const bad = Promise.reject(new Error('Incomplete appearance admission: owner-inactive')); bad.twinRoot = root;
+  await linkAsteroidPlainTwinsWhenCompiled(bad, {}, link);
+  assert.deepEqual(seen, [root, root]);
+  assert.equal(linkAsteroidPlainTwinsWhenCompiled(null, {}, link), null);
 });

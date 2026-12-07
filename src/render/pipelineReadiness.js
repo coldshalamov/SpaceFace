@@ -231,6 +231,46 @@ export function holdOpeningPresentationUntilPaint(state, timeEffects) {
   return cancel;
 }
 
+/**
+ * Serial-link route: compile() only creates the twins' programs; the driver link is paid at first
+ * use. Once the admission settles (also when its exact-target touch reports owner-inactive after
+ * the programs were created), link every compiled program of the twins' materials through the
+ * unused-program pool, as long as the veil has not lifted (veil.liftAt unset). The link is then
+ * paid behind the loading shell, never on a presented frame.
+ */
+export function linkTwinProgramsBeforeLift(render, root) {
+  const renderer = render && render.renderer;
+  const data = renderer && renderer.userData;
+  const pool = data && data.spacefaceUnusedPrograms;
+  if (!root || !pool || typeof pool.linkNow !== 'function' || typeof root.traverse !== 'function') return 0;
+  const liftAt = getLoadSession(render).veil.liftAt;
+  if (liftAt !== null && liftAt !== undefined) return 0;
+  const props = renderer.properties;
+  if (!props || typeof props.get !== 'function') return 0;
+  const programs = new Set();
+  root.traverse((node) => {
+    const mats = Array.isArray(node.material) ? node.material : (node.material ? [node.material] : []);
+    for (const material of mats) {
+      let rec = null;
+      try { rec = props.get(material); } catch (_) { rec = null; }
+      if (!rec) continue;
+      if (rec.currentProgram) programs.add(rec.currentProgram);
+      if (rec.programs && typeof rec.programs.values === 'function') {
+        for (const program of rec.programs.values()) programs.add(program);
+      }
+    }
+  });
+  try { return pool.linkNow(programs); } catch (_) { return 0; }
+}
+
+export function linkAsteroidPlainTwinsWhenCompiled(admission, render, link = linkTwinProgramsBeforeLift) {
+  if (!admission || typeof admission.then !== 'function') return null;
+  const run = () => {
+    try { return link(render, admission.twinRoot); } catch (_) { return 0; }
+  };
+  return Promise.resolve(admission).then(run, run);
+}
+
 const asteroidPlainTwinGenerations = new WeakMap();
 
 /** Queue the asteroid plain-twin group once per admission run, on the opening-required lane. */
@@ -242,12 +282,13 @@ export function admitAsteroidPlainTwins(state, render, generation, isActive = ()
   try {
     root = typeof build === 'function' ? build() : buildAsteroidPlainTwinWarmGroup();
     if (!root || root.children.length === 0) return null;
-    return observePipelineAdmission(Promise.resolve(render.compileObjectPipelines(root, {
+    const admission = observePipelineAdmission(Promise.resolve(render.compileObjectPipelines(root, {
       explicit: true,
       openingRequired: true,
       debugBy: 'asteroid-plain-twin-env',
-      isActive,
     })));
+    admission.twinRoot = root;
+    return admission;
   } catch (_) {
     return null;
   }
@@ -508,7 +549,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       // Rocks promoted beside the player draw their own leaf before the pool takes them over.
       // Their plain env-lit programs are otherwise first linked a few seconds into flight;
       // admit the twins now so the drain below links them behind the shell.
-      admitAsteroidPlainTwins(state, render, generation, isActive);
+      linkAsteroidPlainTwinsWhenCompiled(admitAsteroidPlainTwins(state, render, generation), render);
       if (typeof render.drainPendingPipelineAdmissions === 'function') {
         const warmDrainStarted = ledgerNow();
         const warmDrainDeadline = warmDrainStarted + 4000;
