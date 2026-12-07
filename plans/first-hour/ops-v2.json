@@ -12305,6 +12305,110 @@
      "landedIn": "58fca82208f",
      "intentAppend": "\n\nLANDED 12-07 (58fca82208f): one Swarm 1-30 load list (cast plus arena set, ~30 files, 13 MB) loads during the Armory and from the title screen, with a real progress bar; flight-stock preparation, the between-round hold and the Swarm-only loading branches are deleted. Compile still runs behind the veil until render-frame.program-cache; FIRST_FLIGHT_PIPELINE_HOLD_S stays until then. NOT MEASURED: the 60 s split needs the lead's one boot; the opening now logs per-step timings (cast decode, arena cook, seal, capture, submission, residency, 4 s drain). Pre-existing reds seen: cinderglass-job-admission, pipeline-deadline-cleanup, pipeline-scheduled-cancellation x2."
     }
+   },
+   {
+    "op": "edit",
+    "id": "content.swarm-course-shape-check",
+    "fields": {
+     "status": "landed",
+     "landedIn": "a70eef488a8",
+     "intentAppend": "\n\nLANDED 12-06 (DeepSeek FH1-SHAPE-CHECK): a70eef488a8 the shape check; 781fe5dd015 retired the rounds 1-9 byte golden."
+    },
+    "reason": "lead 12-07: receipt DONE"
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.aud-voice-pools",
+    "fields": {
+     "status": "landed",
+     "landedIn": "ef3f63d72e4",
+     "intentAppend": "\n\nLANDED 12-06 (DeepSeek FH1-AUD-VOICE-POOLS): ef3f63d72e4, 6ab5f357e17, 8aa3394bf6e, 0aaf3e01042, 5b2ae8d3adf — loops and one-shots on separate preset-sized pools; a refused loop leaves no panner behind."
+    },
+    "reason": "lead 12-07: receipt DONE"
+   },
+   {
+    "op": "edit",
+    "id": "content.pack-sector-index",
+    "fields": {
+     "status": "landed",
+     "landedIn": "1882fa4f646",
+     "intentAppend": "\n\nLANDED 12-06 (zcode, 1882fa4f646, 86088935fe9, cb95771f702): SECTOR_BY_ID shared; ~45 private copies gone. THREE LEFT at 12-07 01:20: src/render/renderer.js:1337, src/systems/capitalBossRuntime.js:40, src/systems/world.js:452 — moved to content.pack-sector-index-last3."
+    },
+    "reason": "lead 12-07: verified by git grep"
+   },
+   {
+    "op": "add",
+    "id": "content.pack-sector-index-last3",
+    "job": {
+     "title": "The last three private sector-table copies import the shared index",
+     "lane": "SIM",
+     "stage": 2,
+     "firstHour": false,
+     "hours": 0.5,
+     "movesSim": false,
+     "priority": "P3",
+     "dependsOn": [
+      "render-frame.program-cache"
+     ],
+     "files": [
+      "src/render/renderer.js",
+      "src/systems/capitalBossRuntime.js",
+      "src/systems/world.js",
+      "test/derived-tables.test.mjs"
+     ],
+     "absorbed": [],
+     "intent": "renderer.js:1337, capitalBossRuntime.js:40 and world.js:452 each build const SECTOR_BY_ID = new Map(SECTORS.map(...)); import SECTOR_BY_ID from src/data/sectors.js instead (frozen index, same lookups: .get(id) on a Map becomes SECTOR_BY_ID[id] or the index's accessor — read frozenIndex first). The derived-tables guard then allows none. Waits for program-cache only because renderer.js is that builder's file. check:sim exact."
+    },
+    "reason": "leftover of pack-sector-index"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.ds-bench-audit",
+    "fields": {
+     "status": "landed",
+     "landedIn": "9c9dfcf041e",
+     "intentAppend": "\n\nLANDED 12-07: judges, collector, test and check:ui-audit in 9c9dfcf041e; the ui-bench.mjs wiring (left uncommitted) in 40aa7619d81. Not yet done: the first --audit run read for counts per rule and the worst three screens."
+    },
+    "reason": "lead 12-07"
+   },
+   {
+    "op": "edit",
+    "id": "engine.boot-chunk-split",
+    "fields": {
+     "status": null,
+     "intentAppend": "\n\nLEAD 12-07: the neon2 run (NEON-BRIEF-BOOT-CHUNK) died on Gemini credits with no edits; back to unstarted. Builds after render-frame.program-cache, which also registers a title-dwell-runner lane."
+    },
+    "reason": "lead 12-07: seat out of credits"
+   },
+   {
+    "op": "addDep",
+    "id": "engine.boot-chunk-split",
+    "dep": "render-frame.program-cache",
+    "reason": "both register title-dwell-runner lanes; one writer at a time"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.style-floor-ratchet",
+    "fields": {
+     "intentAppend": "\n\nLEAD 12-07: neon2 ran out of credits before editing; a Sonnet builder runs FH1-HUD-FLOOR now."
+    },
+    "reason": "reassigned"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.program-cache",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "lead 12-07: render builder a38b7c9"
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.save-physics-slice",
+    "fields": {
+     "intentAppend": "\n\nLEAD 12-07: Neon design (.devshots/codex/deep-review/design/neon-save-physics.md, Candidate 1 body records, schema 5, deterministic rebuild on load) is the design call; a Sonnet builder builds it now."
+    },
+    "reason": "dispatched"
    }
   ]
  }
