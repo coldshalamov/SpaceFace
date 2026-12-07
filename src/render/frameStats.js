@@ -230,6 +230,7 @@ export function createDrawCensus(options = {}) {
   let framePasses = new Map();
   let lapCalls = 0;
   let lapTris = 0;
+  let lapFrame = -1;
   let walkArmed = options.armed === true;
 
   function presetRow(label) {
@@ -259,6 +260,7 @@ export function createDrawCensus(options = {}) {
       const info = renderer && renderer.info && renderer.info.render;
       lapCalls = info ? info.calls : 0;
       lapTris = info ? info.triangles : 0;
+      lapFrame = info && typeof info.frame === 'number' ? info.frame : -1;
     },
 
     /**
@@ -270,10 +272,13 @@ export function createDrawCensus(options = {}) {
       const info = renderer && renderer.info && renderer.info.render;
       if (!info) return;
       const reset = renderer.info.autoReset === true;
+      const frameNum = typeof info.frame === 'number' ? info.frame : -1;
+      if (reset && frameNum >= 0 && frameNum === lapFrame) return;
       const calls = reset ? info.calls : info.calls - lapCalls;
       const tris = reset ? info.triangles : info.triangles - lapTris;
       lapCalls = info.calls;
       lapTris = info.triangles;
+      lapFrame = frameNum;
       let slot = framePasses.get(name);
       if (!slot) { slot = { calls: 0, triangles: 0 }; framePasses.set(name, slot); }
       if (calls > 0) slot.calls += calls;
@@ -388,7 +393,7 @@ export function createDrawCensus(options = {}) {
       return walkArmed;
     },
 
-    reset() { byPreset.clear(); current = null; frameCounter = 0; framePasses.clear(); },
+    reset() { byPreset.clear(); current = null; frameCounter = 0; framePasses.clear(); lapFrame = -1; },
   };
   return api;
 }

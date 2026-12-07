@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BoxGeometry, InstancedMesh, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Sprite, SpriteMaterial } from 'three';
 import { createDrawCensus, classifyDrawable, isDrawCensusQueryArmed } from '../src/render/frameStats.js';
+import { createBloom } from '../src/render/bloom.js';
+import { SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
 
 function fakeRenderer(autoReset = false) {
   return { info: { autoReset, render: { calls: 0, triangles: 0 } } };
@@ -322,3 +324,112 @@ test('the name regex fallback still classifies untagged chains', () => {
   assert.equal(classifyDrawable(chain(chainNode('plasma bolt'))), 'projectile');
   assert.equal(classifyDrawable(chain(chainNode('zz'))), 'other');
 });
+test('autoReset laps never re-attribute a skipped pass while info.frame is unchanged', () => {
+  const census = createDrawCensus({ sampleEvery: 1, armed: true, getPreset: () => 'high' });
+  const r = fakeRenderer(true);
+  r.info.render.frame = 0;
+  census.beginFrame();
+  census.lapStart(r);
+  r.info.render.frame += 1; r.info.render.calls = 30;
+  census.lap(r, 'scene');
+  // The distortion pass never draws: no render() means info.frame does not advance.
+  census.lap(r, 'distortion');
+  r.info.render.frame += 1; r.info.render.calls = 4;
+  census.lap(r, 'composite');
+  census.endFrame();
+  const passes = census.snapshot().high.passes;
+  assert.equal(passes.scene.callsPerFrame, 30);
+  assert.equal(passes.distortion, undefined, 'the skipped pass is never charged the prior totals');
+  assert.equal(passes.composite.callsPerFrame, 4);
+});
+
+function censusRendererHarness(autoReset) {
+  const renderer = {
+    isWebGLRenderer: true,
+    capabilities: { isWebGL2: false, maxSamples: 0 },
+    autoClear: true,
+    info: { autoReset, render: { calls: 0, triangles: 0, frame: 0 } },
+    shadowMap: { enabled: false, autoUpdate: false, needsUpdate: false, render() {} },
+    _target: null,
+    setRenderTarget(target) { renderer._target = target; },
+    getRenderTarget() { return renderer._target; },
+    setViewport() {},
+    getViewport(out) { if (out) { out.x = 0; out.y = 0; out.z = 0; out.w = 0; return out; } return { x: 0, y: 0, z: 0, w: 0 }; },
+    setScissor() {},
+    getScissor(out) { if (out) { out.x = 0; out.y = 0; out.z = 0; out.w = 0; return out; } return { x: 0, y: 0, z: 0, w: 0 }; },
+    setScissorTest() {},
+    getScissorTest() { return false; },
+    clear() {},
+    render() {
+      const info = renderer.info.render;
+      if (autoReset) { info.calls = 0; info.triangles = 0; }
+      info.frame += 1;
+      info.calls += 3;
+      info.triangles += 120;
+    },
+    getClearAlpha() { return 1; },
+    getClearColor(scratch) { return scratch; },
+    setClearColor() {},
+  };
+  return renderer;
+}
+
+for (const autoReset of [true, false]) {
+  test(`one shared census covers both the bloom and render-graph routes (autoReset: ${autoReset})`, () => {
+    let preset = 'medium';
+    const drawCensus = createDrawCensus({ sampleEvery: 1, getPreset: () => preset });
+    const renderer = censusRendererHarness(autoReset);
+    const bloom = createBloom(renderer, 640, 360, {
+      getPreset: () => preset,
+      drawCensus,
+    });
+    const graph = new SpaceRenderGraph(renderer, { drawCensus, ao: true, bloom: true, bloomStrength: 1 });
+    graph.setSize(640, 360);
+    try {
+      const scene = new Scene();
+      const camera = realCam();
+
+      bloom.render(scene, camera);
+      const medium = drawCensus.snapshot().medium;
+      assert.equal(medium.sampledFrames, 0, 'unarmed bloom frame never walks the scene');
+      for (const name of ['scene', 'bloom', 'composite']) {
+        assert.ok(medium.passes[name] && medium.passes[name].callsPerFrame > 0, `medium laps ${name}`);
+      }
+      if (autoReset) {
+        assert.equal(medium.passes.distortion, undefined, 'the skipped distortion pass is never falsely charged');
+      } else {
+        assert.ok(!(medium.passes.distortion && medium.passes.distortion.callsPerFrame > 0),
+          'a skipped distortion pass attributes zero calls');
+      }
+
+      preset = 'high';
+      assert.equal(typeof graph.render(scene, camera, {}), 'boolean');
+      const high = drawCensus.snapshot().high;
+      assert.equal(high.sampledFrames, 0, 'unarmed graph frame never walks the scene');
+      assert.ok(high.passes.scene && high.passes.scene.callsPerFrame > 0, 'high laps scene');
+      assert.ok(high.passes.normal && high.passes.normal.callsPerFrame > 0, 'high laps normal');
+      assert.equal(high.passes.ao.callsPerFrame, 9, 'three ao quad draws of 3 calls each land in one lap group');
+      assert.equal(high.passes.bloom.callsPerFrame, 21, 'seven bloom pyramid draws land in one lap group');
+      assert.equal(high.passes.composite.callsPerFrame, 3);
+      assert.equal(high.frames, 1);
+
+      drawCensus.arm();
+      const walkScene = new Scene();
+      const frontMesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
+      frontMesh.userData.kind = 'ship';
+      frontMesh.position.set(0, 0, -5);
+      const behindMesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
+      behindMesh.userData.kind = 'ship';
+      behindMesh.position.set(0, 0, 5);
+      walkScene.add(frontMesh, behindMesh);
+      walkScene.updateMatrixWorld(true);
+      graph.render(walkScene, camera, {});
+      const walked = drawCensus.snapshot().high;
+      assert.equal(walked.sampledFrames, 1, 'the armed graph frame walks the scene once');
+      assert.equal(walked.categories.hull.draws, 1, 'only the in-front hull is counted');
+    } finally {
+      bloom.dispose();
+      graph.dispose();
+    }
+  });
+}

@@ -2655,11 +2655,13 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   // Draw census (uf.unified-frame R2-2): per pass, per category, per quality preset. Counters only;
   // read with globalThis.__sfDrawCensus(). The scene walk runs only when armed (?drawcensus in
   // the URL or globalThis.__sfDrawCensus.arm()); unarmed play still laps the passes.
-  const drawCensus = createDrawCensus({
-    getPreset: () => (instrument && typeof instrument.getPreset === 'function' ? instrument.getPreset() : 'unknown'),
-    armed: isDrawCensusQueryArmed(),
-  });
-  if (typeof globalThis !== 'undefined') {
+  const drawCensus = instrument && instrument.drawCensus && typeof instrument.drawCensus.beginFrame === 'function'
+    ? instrument.drawCensus
+    : createDrawCensus({
+      getPreset: () => (instrument && typeof instrument.getPreset === 'function' ? instrument.getPreset() : 'unknown'),
+      armed: isDrawCensusQueryArmed(),
+    });
+  if (typeof globalThis !== 'undefined' && !(instrument && instrument.drawCensus === drawCensus)) {
     globalThis.__sfDrawCensus = () => drawCensus.snapshot();
     globalThis.__sfDrawCensus.reset = () => drawCensus.reset();
     globalThis.__sfDrawCensus.arm = (on) => drawCensus.arm(on);

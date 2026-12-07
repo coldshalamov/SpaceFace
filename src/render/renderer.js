@@ -181,6 +181,7 @@ import {
   resolveEffectiveSectorPost,
 } from './bloom.js';
 import { SpaceRenderGraph } from './post/spaceRenderGraph.js';
+import { createDrawCensus, isDrawCensusQueryArmed } from './frameStats.js';
 import { FLIGHT_READY_ROLE } from './flightReadySet.js';
 import {
   authoredCompositionFingerprintForEntity,
@@ -8716,6 +8717,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner.vf = null;
   owner.bloom = null;
   owner._renderGraph = null;
+  owner._drawCensus = null;
   owner._gpuTimers = null;
   owner.diag = null;
   owner._glInstrumentation = null;
@@ -10937,6 +10939,16 @@ export const render = {
     }
     this._postNativeFallbackReason = null;
     this._postFrameOptions = { time: 0 };
+    const drawCensus = createDrawCensus({
+      getPreset: () => state.settings?.video?.qualityPreset,
+      armed: isDrawCensusQueryArmed(),
+    });
+    this._drawCensus = drawCensus;
+    if (typeof globalThis !== 'undefined') {
+      globalThis.__sfDrawCensus = () => drawCensus.snapshot();
+      globalThis.__sfDrawCensus.reset = () => drawCensus.reset();
+      globalThis.__sfDrawCensus.arm = (on) => drawCensus.arm(on);
+    }
     try {
       const bootGpuTier = state.render?.gpu?.tier;
       const bootIntegrated = bootGpuTier === 'integrated' || bootGpuTier === 'software';
@@ -10946,6 +10958,7 @@ export const render = {
         getGpuTimers: () => this._gpuTimers,
         getGpuOrigin: () => this._gpuFrameOrigin || null,
         getPreset: () => state.settings?.video?.qualityPreset,
+        drawCensus,
         // Geometry AA request for the scene target — eligibility resolved here (hardware
         // context + quality preset), capability clamped/proved inside bloom. `_syncPostOptions`
         // re-publishes it on quality-preset switches.
@@ -36994,7 +37007,7 @@ export const render = {
     if (this._renderGraphUnavailable) return false;
     try {
       const drawSize = this.viewport ? { x: this.viewport.width * (this.renderer.getPixelRatio() || 1), y: this.viewport.height * (this.renderer.getPixelRatio() || 1) } : { x: 1280, y: 720 };
-      this._renderGraph = new SpaceRenderGraph(this.renderer, this._worldGraphOptions());
+      this._renderGraph = new SpaceRenderGraph(this.renderer, { ...this._worldGraphOptions(), drawCensus: this._drawCensus });
       this._renderGraph.setSize(drawSize.x, drawSize.y);
       // Expose for diagnostics + the energy-materials depth binding path.
       this.state.render.renderGraph = this._renderGraph;
