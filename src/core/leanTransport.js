@@ -143,6 +143,13 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
   let copiedPublish = -1;
   let copiedEpoch = -1;
   const vitalsScratch = [null];
+  // Small fixed rings so the wire-health report carries distributions, not just peaks:
+  // one main-callback drain cost per presented frame and one mirror-age sample per drain
+  // (ticks the presented stream sits behind the newest table tick at that moment).
+  const DRAIN_RING = 256;
+  const drainMsRing = new Float64Array(DRAIN_RING);
+  const lagRing = new Float64Array(DRAIN_RING);
+  let drainRingPos = 0;
   const stats = {
     drains: 0, records: 0, turns: 0, durablesReceived: 0, durablesApplied: 0, spills: 0,
     heldForDurable: 0, budgetStops: 0, catchUpFrames: 0, maxDrainMs: 0, lastDrainMs: 0,
@@ -616,6 +623,9 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       const spent = clock() - started;
       stats.lastDrainMs = spent;
       if (spent > stats.maxDrainMs) stats.maxDrainMs = spent;
+      drainMsRing[drainRingPos % DRAIN_RING] = spent;
+      lagRing[drainRingPos % DRAIN_RING] = this.lagTicks();
+      drainRingPos++;
       return spent;
     },
 
@@ -747,6 +757,20 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         lagTicks: this.lagTicks(),
         ring: consumer.diagnostics(),
         table: tableReader ? tableReader.getStats() : null,
+        // Wire health for the cutover acceptance: the main-callback drain cost distribution
+        // and the mirror age distribution over the last DRAIN_RING presented frames.
+        wireHealth: (() => {
+          const n = Math.min(drainRingPos, DRAIN_RING);
+          if (!n) return null;
+          const drain = Array.from(drainMsRing.slice(0, n)).sort((a, b) => a - b);
+          const lag = Array.from(lagRing.slice(0, n)).sort((a, b) => a - b);
+          const pct = (arr, q) => arr[Math.min(arr.length - 1, Math.floor(q * arr.length))];
+          return {
+            samples: n,
+            drainMs: { p50: pct(drain, 0.5), p95: pct(drain, 0.95), max: drain[drain.length - 1] },
+            mirrorAgeTicks: { p50: pct(lag, 0.5), p95: pct(lag, 0.95), max: lag[lag.length - 1] },
+          };
+        })(),
       };
     },
   };
