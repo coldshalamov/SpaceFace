@@ -4,8 +4,8 @@
 > `design/program/README.md`; current Alpha scope lives in `design/vision/ALPHA_PROGRAM.md`.
 > Do not dispatch from the dated status tables in this file.
 
-**Companion to `design/GDD_2_0.md` (authoritative design).** This file was the execution contract:
-if the current session dies, a fresh agent reads GDD → this file → picks the next unclaimed item.
+**Companion to `design/GDD_2_0.md` (authoritative design).** This file was the execution contract
+for the 2026-07 waves.
 **Prefer vision pack over this for “what to build next.”**
 
 **Dated snapshot:** the status sections below describe a 2026-07-04 tree. Use
@@ -35,14 +35,14 @@ MAY edit and files it MUST NOT touch; every brief ends with the verification com
 transcripts are not proof — lead greps the files after every agent completes. Briefs live in
 `.tmp/multi-loop/<date>/brief-*.md`, outputs beside them.
 
-### Input contract (LOCKED — no agent edits `src/systems/input.js` except Claude)
-Claude is implementing GDD §4.1/§7.1. Agents may **consume** these guaranteed fields on
+### Input contract
+`src/systems/input.js` implements GDD §4.1/§7.1. Agents may **consume** these guaranteed fields on
 `state.input`: `actions.brake`, `actions.cruise`, `actions.tetherFire`, `actions.tetherCut`,
 `actions.reelDelta` (float, scroll), `actions.chargeThrow`, `actions.chargeDetonate`,
 plus existing `aimWorld`, `moveX/moveZ`, `boost`, `fire`, `fireGroup`. Test via scripted inputs in
 the sim harness (`scripts/sf-sim.mjs --inputs`), not via keyboard.
 
-### File ownership map (wave 1 — do not cross)
+### Files by workstream (wave 1, 2026-07; historical)
 > **⚠ UPDATED 2026-07-06 (V3 migration).** The line below originally named `src/systems/flight.js` +
 > `src/core/flightDynamics.js` as Claude-owned flight files. Those are now **legacy** (V3 is the live
 > controller; see `AGENTS.md §5`). The live V3 flight lane is `src/systems/flightV3.js` +
@@ -164,4 +164,5 @@ structural. Never accept transcript claims without file evidence.
 - Dependencies and visual techniques are allowed when they improve the result and carry documented
   license, bundle/performance, determinism/save, accessibility, and maintenance evidence. Respect
   `motionReduce`/`flashReduce`; measure CSS/render cost instead of banning properties by name.
-- Do not edit `test/*.expected.json` goldens to make checks pass — fix the code or flag the lead.
+- Do not edit `test/*.expected.json` goldens to make checks pass — fix the code. A change meant to alter
+  simulation behaviour re-records its golden in the same change and says so.

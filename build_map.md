@@ -288,7 +288,7 @@ simulation reader the player can fly into.
     - respectful settings
     - the unnamed adrenaline slowdown once budgets allow
     - an owner performance overlay
-  - F3 content completion. Look-and-feel polish waits for the render world (R17).
+  - F3 content completion.
 
 # The open chunks
 
@@ -298,15 +298,15 @@ Order matters where it is stated. The current stage is
 core game is confidently built. Performance (chunk A) is excluded from that ordering only because
 the frame is the medium everything else plays in.
 
-## Reserved: the wish (one agent, one brief)
+## The wish (one brief)
 
 [`design/program/WISH-THE-REPLAY.md`](design/program/WISH-THE-REPLAY.md): **the game can show itself.** One
 recorder and one playback stage, drawn in the real room's own picture. A death replays behind `Run over`; a win
 shows the best moment; the title can play real Foundry fights, the player's own among them (built switched off:
-the owner decides whether the title's still gives way). Written 2026-12-02 for a single powerful agent that the
-owner dispatches. **Not started. Codex does not build it.** It owns the replay files (`src/sim/killcamTape.js`,
+the owner decides whether the title's still gives way). Written 2026-12-02; not started as of then. Its files are
+the replay files (`src/sim/killcamTape.js`,
 `src/render/killcamStage.js`, `src/render/titleAttractStage.js`, `src/render/uiStage.js`) and step 3 of CX-131.
-CX-079, CX-105 and the picture on CX-025's card wait for its recorder.
+CX-079, CX-105 and the picture on CX-025's card use its recorder.
 
 ## Chunk A — The engine holds 60 and nothing pops  *(perf owner's territory)*
 
@@ -801,8 +801,8 @@ Agent-facing, player-invisible, but load-bearing for every other chunk:
    harness crashes, fix real bugs the tests catch, split too-slow tests. Never loosen an assertion
    to pass.
 2. **Split the monoliths** (AL-MACH-1/2): `src/render/renderer.js`, `src/systems/missions.js`,
-   `src/systems/traffic.js` — behaviour-preserving extraction, one file at a time, only while no
-   other lane holds the file; simulation digests byte-identical.
+   `src/systems/traffic.js` — behaviour-preserving extraction, one file at a time; simulation
+   digests byte-identical.
 3. **Newest versions** (AL-MACH-3): three, Electron, Rapier, electron-builder on releases ≥7 days
    old; simulation digests identical.
 4. **A toolchain a newcomer can read** (AL-MACH-4): inventory the npm scripts into public / check /
@@ -846,13 +846,13 @@ nebula-to-void seam, the planet terminator's second paint path, the hero rig abs
 sectors, idle-thruster glow verification, and the real-frame re-capture. `TONE_BIBLE.md` is the binding dark-comedy register. |
 | **Experience commissions** | [`design/program/experience-commissions/commissions/`](design/program/experience-commissions/commissions/) | 52 briefs landed 2026-11-14; **no code yet for S01, S03, S05–S12, S16–S25, G02–G04, G06–G11, G16–G21, A01–A05, A07, Z02–Z04** — each brief is the plan; the order is [`design/game/10_THE_GAME.md`](design/game/10_THE_GAME.md) §6. Includes EC-G14 (race from the Tethys bypass, practice at the Dione range), EC-C01 (the last five minutes), EC-G12 (your wreck stays where you died, a rival already heading there). |
 | **Fleet quality routes** | [`design/program/fleet/QUALITY.md`](design/program/fleet/QUALITY.md) + [`FINISH-LINE.md`](design/program/fleet/FINISH-LINE.md) | QUAL-01…09 acceptance ends (packaged updater, active-step/save stalls, sustained-cadence freezes, physical-device touch) and the first-hour bar (boot→title ≤10 s, PLAY→first hostile ≤5 s warm, Adventure→flying ≤10–15 s, zero clipped strings, one clear what-next on every frame). |
-| **Graphics asset review** | [`design/program/fleet/graphics-asset-review/`](design/program/fleet/graphics-asset-review/) *(the asset agent's live workspace — coordinate, do not reorganize)* | 123 models diagnosed `needs follow-up` (precise defects named); ~1,784 identity groups still ambiguous; ordinary-play verification over the ~485 passed models; motion-state captures. Authority: `node scripts/fleet/asset-review.mjs summary`. |
-| **Retained future backlog + admitted packets** | [`design/program/06_RETAINED_FUTURE_BACKLOG.md`](design/program/06_RETAINED_FUTURE_BACKLOG.md) + [`design/program/roadmap/active/`](design/program/roadmap/active/) | The retention index with stable IDs (PERF-SYSTEM-ORDER-CONSTRAINTS declarative boot-time order table; the retained unwired render modules as an idea quarry; the S2/S3/RV/WI/WB family rows). The admitted packets beside it: **PQ-050 fleet remaster — all 22 one-ship units implemented; what remains is acceptance flips (PQ-050.01–.22), GFX-1 Forge trade hub, and merge-red adjudication**; **PQ-049 express liner** (5 leaves, ready/unproven); **PHYSICS_AS_SPECTACLE_PROGRAM** (claimed; the R5 Ceres five-minute gate is open — the same gate KNOWN-REDS lists red); **ASTEROID_INDUSTRY_EXPANSION** (stages 1–2 next, 3–7 open). Admit items onto this map before building. |
-| **Engine campaign tails** | [`design/program/finish/campaigns/*/STATUS.md`](design/program/finish/campaigns/) | X1 is the owner's art-approval checkpoint on the X2 asset mass-production set (Swarm silhouettes, boss chunks, arena kits, planets, prop replacements); per the 2026-11-27 standing ruling, agents settle style calls by judgment at the A-list bar and the owner's feedback overrules after the fact, so nothing waits on that approval; E4 SoA/data-oriented sim core diagnosed (2.05 ms/tick @211 bodies, first migration target); E7 frame-solid V8 profile (no code yet); E9 load-in-seconds (31.6 MB eager closure, road = mode-scoped module graphs); P2 preview clips + duplicate merging for the top ~20 parts. |
-| **SFQ-M mission residuals** | [`design/program/admit-sfq-m/DISPOSITIONS.md`](design/program/admit-sfq-m/DISPOSITIONS.md) | 9 of 36 mission briefs resolved to residuals and 5 parked (the table in the file is the truth), each with named owners: a wreck that is a ship the player actually lost (needs persistent per-hull history from worldRecords/save); a restitution offer from `custodyConsequences.js`; a shortage→delivery+repair offer via economyContracts; a room with a different law (Crucible ruleset variation); move-the-nursery ecology state; a fossil/evidence site-runtime ops; persistent machine protocol state; plus two parked with reasons (M18/M23). |
+| **Graphics asset review** | [`design/program/fleet/graphics-asset-review/`](design/program/fleet/graphics-asset-review/) | 123 models diagnosed `needs follow-up` (precise defects named); ~1,784 identity groups still ambiguous; ordinary-play verification over the ~485 passed models; motion-state captures. Authority: `node scripts/fleet/asset-review.mjs summary`. |
+| **Retained future backlog + admitted packets** | [`design/program/06_RETAINED_FUTURE_BACKLOG.md`](design/program/06_RETAINED_FUTURE_BACKLOG.md) + [`design/program/roadmap/active/`](design/program/roadmap/active/) | The retention index with stable IDs (PERF-SYSTEM-ORDER-CONSTRAINTS declarative boot-time order table; the retained unwired render modules as an idea quarry; the S2/S3/RV/WI/WB family rows). The admitted packets beside it: **PQ-050 fleet remaster — all 22 one-ship units implemented; what remains is acceptance flips (PQ-050.01–.22), GFX-1 Forge trade hub, and merge-red adjudication**; **PQ-049 express liner** (5 leaves, ready/unproven); **PHYSICS_AS_SPECTACLE_PROGRAM** (the R5 Ceres five-minute gate is open — the same gate KNOWN-REDS lists red); **ASTEROID_INDUSTRY_EXPANSION** (stages 1–2 next, 3–7 open). |
+| **Engine campaign tails** | [`design/program/finish/campaigns/*/STATUS.md`](design/program/finish/campaigns/) | X2 is the asset mass-production set (Swarm silhouettes, boss chunks, arena kits, planets, prop replacements); per the 2026-11-27 standing ruling, agents settle its style calls by judgment at the A-list bar and the owner's feedback overrules after the fact; E4 SoA/data-oriented sim core diagnosed (2.05 ms/tick @211 bodies, first migration target); E7 frame-solid V8 profile (no code yet); E9 load-in-seconds (31.6 MB eager closure, road = mode-scoped module graphs); P2 preview clips + duplicate merging for the top ~20 parts. |
+| **SFQ-M mission residuals** | [`design/program/admit-sfq-m/DISPOSITIONS.md`](design/program/admit-sfq-m/DISPOSITIONS.md) | 9 of 36 mission briefs resolved to residuals and 5 not admitted (the table in the file is the truth); the residuals, each with named owners: a wreck that is a ship the player actually lost (needs persistent per-hull history from worldRecords/save); a restitution offer from `custodyConsequences.js`; a shortage→delivery+repair offer via economyContracts; a room with a different law (Crucible ruleset variation); move-the-nursery ecology state; a fossil/evidence site-runtime ops; persistent machine protocol state; M18 and M23 are among the five not admitted, with their reasons in the table. |
 | **Asset-experience player moments** | [`design/program/asset-experience/EXPERIENCE_OPPORTUNITIES.md`](design/program/asset-experience/EXPERIENCE_OPPORTUNITIES.md) | Seven legibility-wiring jobs using existing stock only — e.g. the distress capsule through the Wasp screen (route B2 `elroy`, a real tethered capsule body, no survivorPod rig misuse) — each naming exact owners (`embodiedMissions.js`, `set-piece-authored.js`, `visualOverrides.js`, `partsLibrary.js`). |
 | **Universe Atlas & Physical Travel** | [`design/program/atlas/`](design/program/atlas/00_COMMON_CONTEXT.md) | A live open program the map had not surfaced: Phase 1 is the only gate met; the Atlas, Continuous Map, Route Execution, Travel Burn and Physical Lanes gates are unmet (three never exercised against a live route); ledger rulings R-1/R-2/R-3/R-4/R-6/R-7 still required. Checks live: `check:atlas`, `check:journey:textile`. Nearest neighbours: chunk D's berth autopilot and MAPS-1/2 — reconcile before building here. |
-| **Review WIP patch packets** | [`review/`](review/README.md) | Six unlanded patch sets preserved for handoff: `brood-feature-wip` (19 ordered patches; promotion gated on the owner's Brood-art redesign), `brood-resident-handoff-wip`, `brood-splitter-followon`, `ceres-disturbance-wip`, `latch-nine-wip` (`LATCH_NINE_RELEASE_PROMOTED` false), `native-save-ghost-compat-v1`. Each is decision-gated: the decision is a director call recorded in its own README, not a wait on another agent. |
+| **Review WIP patch packets** | [`review/`](review/README.md) | Six unlanded patch sets preserved for handoff: `brood-feature-wip` (19 ordered patches; the owner rejected the current Brood art, so promotion needs redesigned art — see its README), `brood-resident-handoff-wip`, `brood-splitter-followon`, `ceres-disturbance-wip`, `latch-nine-wip` (`LATCH_NINE_RELEASE_PROMOTED` false), `native-save-ghost-compat-v1`. Each README records what landing it requires. |
 | **Asset-bank open goals** | [`design/asset-bank/OPEN_GOALS.md`](design/asset-bank/OPEN_GOALS.md) | **SF-ORCHARD** — reconcile the preserved unlanded Orchard work (`src/core/anvilOrchardNative.js` exists) with current upstream and complete ordinary-route/render acceptance; **SF-ASSETBANK** — 156 models / 12 recipes with consumer acceptance open; **SF-ASSET-QUALITY** — weak-silhouette repairs. Plus `BP-08` §P6: five engines and six weapons are authored but unregistered in `parts_manifest.json`. |
 | **Assets open work** (2026-11-27 assets sweep) | the files named | Per-asset whole-asset G1/G2/G4 debts belong to the graphics-asset-review campaign. **New, unrepresented:** unbuilt packs — `assets/incubator/wreck_aftermath_pack` (2 hulls, LODs, 1,891 unmerged primitives, zero textures), `assets/ships/foundry/spacepunk_markings_v1` (decal atlas authoring-source only; the integration packet is entirely unbuilt), `assets/ships/breakaway_v1` (production surfacing owed on SP-07 spindle + capture fork); **unwired 47-A candidates** — four authored GLBs in `assets/ships/scenario_47a/evidence/graphics_3d/unit3/` (evidence spindle, civilian pod, Kessler beacon, Bourse wreck) while the live encounter renders code-built primitives; **rejected at gate, re-author owed** — `assets/ships/m5_claim_outposts` PQ-019 receiver facilities (`livePromotionAuthorized: false`); **blocked on composition/perf gates** — `assets/ships/parts/places/REMASTER_HANDOFF_dock_hulk_debris.md` (G5/G6/G7; the `_military`/`_grit` dock variants wait on the same gate); **hero places, informative** — 8 candidates in `assets/ships/parts/places/HERO_PLACES.md`; **publishing block** — `assets/models/asset-bank/large/evidence/RECONCILIATION.md` holds until all 12 large models publish; **UI kit** — 2 arena tile masters never produced (`assets/ui/kit/prompts-p16.md`: asteroid-mill, the-hive); **process debts for code owners** (`assets/ships/m5_navigation_infrastructure/reports/material_truth_v2/VISUAL_REVIEW.md`) — render-package freshness flow-wide, and the POI dressing lifecycle hole (a stale sector bag suppresses re-materialization). |
 | **Mobile flight deck continuation** | [`design/mobile/AGENT_TASKS.md`](design/mobile/AGENT_TASKS.md) | The release-gate continuation plan for the mobile flight deck on `feature/mobile-flight-deck-20261004`; `src/systems/touch.js` exists but `src/mobile/*` never landed on this checkout. Chunk I owns the ground; reconcile before resuming. |
@@ -951,7 +951,7 @@ as written — agents build plants, they do not invent them).
 | Do not: <the thin version to refuse> | OPEN |
 ```
 
-Rules: bounded to one sitting; paths disjoint from any live claim; no new system, bark list, audio
+Rules: bounded to one sitting; no new system, bark list, audio
 recipe or content file without a parent ruling; at most one new test file; a vague line is
 rejected. Group chores by cause and owner family so small agents batch them with shared checks.
 
@@ -979,7 +979,7 @@ false bloom, M12 quiet passage, M14 a rival remembers, M16 build your own escape
 battlefield, M19 arena of useful wrecks, M21 Cinder Nursery, M22 the sample that must arrive
 alive, M26 the station that kept breathing, M27 dead-letter delivery, M28 a place for the missing
 piece, M31 the Mason moves the cover, M33 at the edge of order, M34 the harvest somebody else owns.
-**5 parked with reasons** — M18 the honest shortcut, M23 glue meet mass, M32 two ships one
+**5 not admitted, with reasons** — M18 the honest shortcut, M23 glue meet mass, M32 two ships one
 mistake, M35 the route that closes ahead, M36 the universe keeps working. **9 residuals with
 named owners** (the never-built ones) — M01, M11, M13, M15, M20, M24, M25, M29, M30; their
 one-line asks live in the admit-sfq-m ledger (e.g. a wreck that is a ship the player actually
@@ -1117,8 +1117,8 @@ salvage crew with a working reef edge; Razor-Ring first).
   `hud.js`; **STORY-PIPELINE's 12-item open wire debt** is the most concrete player-facing-canon
   backlog in the folder (B0 dock destination, Kessler wall text, Choice C loop text, Vale line on
   drive charge, KURTZ→ASHFALL WITNESS labels, Free Frontier sheet expansion, six new character
-  sheets) — re-home it unfenced; the **endgame gate numbers** (100 k credits vs net-worth, rep ≥50)
-  need one owner ruling.
+  sheets) — re-home it unfenced; the **endgame gate numbers** are settled
+  (Refusals, item 5: net worth ≥100 k, rep ≥50).
 - **One unlanded session plan** (`.zcode/plans/plan-sess_d80df08d`): a **kill feed +
   damage-direction indicator** — the design is complete, nothing exists in `src/ui/`. (The second
   plan, the mission-cargo sell guard, has since LANDED: `isUnsellableCargo()` in
@@ -1142,7 +1142,7 @@ salvage crew with a working reef edge; Razor-Ring first).
 - **Sector identity sheets** ([`design/reference-sector/SECTOR_IDENTITY_SHEETS.md`](design/reference-sector/SECTOR_IDENTITY_SHEETS.md)):
   design-only, gated; richer than the live `world-identity/sector` sheets for some sectors —
   harvest into `design/world-identity/` rather than reviving the gate.
-- **Two canon decisions waiting for the owner or a director call**: (1) a genuinely hospitable
+- **Two open canon decisions** (settle them by judgment under the 2026-11-27 standing ruling in Refusals): (1) a genuinely hospitable
   Vael destination (the binding crosswalk in
   [`design/program/living-world/CHARACTER_BINDING_CROSSWALK.md`](design/program/living-world/CHARACTER_BINDING_CROSSWALK.md)
   records the canonical cast/place bindings — Rook=Cinder bounty broker, Voss=Hollow, Mira=Bourse,

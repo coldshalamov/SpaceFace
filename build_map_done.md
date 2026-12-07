@@ -73,9 +73,7 @@ Receipt and existing baseline-failure attribution: [PQ-206](./design/program/roa
 
 ### 1B.1 Retained campaign laws (verbatim from the previous front door)
 
-**PQ-050 campaign law:** Hitch/Kestrel stays frozen. Stay off INFERENCE, the
-dock/hulk remaster, and the expansion-research brief. A live copy is not a
-quality-close.
+**PQ-050 campaign law:** A live copy is not a quality-close.
 
 **The player camera is the only close camera.** SpaceFace is a 60° tilted
 top-down chase (`src/render/camera.js`, default 144 WU, tightest legal zoom
@@ -100,9 +98,9 @@ change the chase camera could see.
   MTX ledger bound to the close hash with chase-camera proof; five valid
   reviewed chase cycles; then wire only that ship. A factory loft with boxes
   still does not close a leaf. A walkable interior does not close a leaf.
-- Do not run the all-fleet promote script. Do not overwrite Hitch.
+- Do not run the all-fleet promote script.
 
-Remaining PQ-050 leaves (one ship at a time; Hitch/Kestrel frozen):
+Remaining PQ-050 leaves (one ship at a time):
 
 | Leaf | Ship | This campaign |
 |---|---|---|
@@ -130,8 +128,7 @@ Remaining PQ-050 leaves (one ship at a time; Hitch/Kestrel frozen):
 queue packet), start at
 [`assets/ships/parts/places/REMASTER_HANDOFF_dock_hulk_debris.md`](./assets/ships/parts/places/REMASTER_HANDOFF_dock_hulk_debris.md)
 before touching those GLBs. That handoff owns live residuals, bans, KEEP/RESTORE rules, and player-route
-meaning (dock = shipyard UI backdrop; hulk/debris = freeflight landmarks). For ordinary admitted
-roadmap work, still use `program-dispatch` above—do not substitute this handoff for a PQ packet.
+meaning (dock = shipyard UI backdrop; hulk/debris = freeflight landmarks).
 
 **Orphan harvest / unused models / leftover `C:\sf-agents` copies:** if the task is to mine
 orphaned agent checkouts, finish near-done work, wire unused models that already beat live,
@@ -145,13 +142,12 @@ not dump factory remasters that lose to Hitch. It is not INFERENCE and not a def
 overnight.
 
 **3D world-object / same-bar remaster:** if the owner wants models in the world brought up to
-the Hitch/Helios chase-camera bar (beacons, pods, 47-A tube+ring, then Hornet skin) without
-colliding with hitch work, start at
+the Hitch/Helios chase-camera bar (beacons, pods, 47-A tube+ring, then Hornet skin), start at
 [`design/program/GRAPHICS_3D_CAMPAIGN.md`](./design/program/GRAPHICS_3D_CAMPAIGN.md)
 (operator: [`GRAPHICS_3D_GOAL.txt`](./design/program/GRAPHICS_3D_GOAL.txt)). Packaged GLBs
 live in `assets/ships/release/release_manifest.json`; live loaders in `partsLibrary.js`;
 47-A spindle/beacon/pod are procedural in `src/render/scenarioProps47a.js` and are **not**
-in the manifest. Do not edit hitch-owned renderer files. Do not touch Hitch.
+in the manifest.
 
 **Asteroid Works playfield:** if the owner cannot see the mining board, tell cells
 apart, find the rover, move it one cell on purpose — or the screen still looks like
@@ -177,8 +173,8 @@ and the admitted packet
 [`design/program/roadmap/active/PQ-129.md`](./design/program/roadmap/active/PQ-129.md).
 This is not INFERENCE and not `PQ-050`. Reserved identities `PQ-061`–`PQ-128` stay the catalog;
 `PQ-129` is the executor that finally admits them as leaves. Wave A names every >32 ms frame.
-Wave B removes compose/compile/upload/admission bricks. Wave C crowded 60 fps waits until hitch
-count is halved. Default quality stays on.
+Wave B removes compose/compile/upload/admission bricks. Wave C is crowded 60 fps.
+Default quality stays on.
 
 **Flight HUD attention pass:** if the task is the windshield-keys / toast-over-HUD / ship-instrument
 work the owner authorized, start at
@@ -197,7 +193,6 @@ one ship: apply [`docs/visual-assets/ADVANCED_MODEL_TECHNIQUE_CONTRACT.md`](./do
 wire only that ship. A factory loft with boxes or a tinted shared sheet does not close a leaf.
 Do not resume this campaign on studio cameras or cabin interiors. Hornet is a wired candidate
 that stalled on seats the chase view cannot see; Drifter is unfinished. One ship at a time.
-Do not touch Hitch.
 
 **Graphics / expansion research (A-list parity):** when planning work that spans graphics,
 animation, VFX, variety, or world density — as opposed to one admitted asset packet — the durable
@@ -215,9 +210,7 @@ which preserves a historical plan/literal-source-reference screen and withdrawn-
 Refresh its named manifest, bundle, catalog, route, and ownership checks before treating any captured
 disposition as current. The current research ranking is
 `design/graphics-sprints/TOP10_ROI_ASSET_PLAN.md` (removed 2026-09-08; expired VOLATILE, superseded by the DURABLE ledgers in the same dir; see git history).
-It grants no lease, priority, or dispatch authority: implementation still requires an admitted
-packet from the queue, and any overlapping Physics-as-Spectacle row remains downstream of that
-packet's R5/five-minute-Ceres/R8 gates. Craft and acceptance still belong to
+Craft and acceptance still belong to
 `docs/visual-assets/` below.
 
 **Material flatness (G0-2 is DONE; ROI items 3-5 are part-finished).** The corrected roughness
@@ -315,7 +308,7 @@ That archives folder hid **no new ship or place**. Unfinished look-dev from it i
   Do not restore the rejected July 21 v1 depth polish.
 - Helios lark / cradle / span → `PQ-050.16`–`PQ-050.18`. The civilian family on master already
   matches the scratch byte-for-byte.
-- Other flyable remasters → remaining `PQ-050` leaves. Hitch stays frozen.
+- Other flyable remasters → remaining `PQ-050` leaves.
 - Stopped-Lark express liner → `PQ-049` (already tracked; not in that folder).
 - Dock / hulk / debris → the place remaster handoff above.
 
@@ -347,7 +340,7 @@ executable route. `GFX-MASSLINE-EXPRESS-LINER` is now admitted as `PQ-049`; its 
 3. **`PQ-049.03` — Generate the render package.** Build the conditional
    `assets/ships/release/render-packages/massline-express-liner-v1/` transaction and regenerate its
    runtime table through the sanctioned package pipeline.
-4. **`PQ-049.04` — Wire sequentially after current writers release.** Add only the `express` entries in
+4. **`PQ-049.04` — Wire.** Add only the `express` entries in
    `WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE` and `WHOLE_SHIP_ASSET_ID_BY_TRAFFIC_ROLE` in
    `src/render/partsLibrary.js`, consuming the already-generated render-package runtime table. Existing
    `src/systems/traffic.js` express behavior remains authoritative; this is presentation identity, not

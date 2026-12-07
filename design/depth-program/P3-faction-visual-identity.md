@@ -58,9 +58,7 @@ that a faction must fail before authored geometry is allowed.
 | `assets/ships/parts/parts_manifest.json` | register hero GLBs | B |
 | `src/data/sectorAnchors.js` + `src/data/frontierRegions/*.js` | point specific stations at hero `archetypeGlb` by faction | B |
 
-**Do NOT touch:** `release_manifest.json` (auto-written). The legacy render files. `src/systems/input.js`.
-
-**Serialization:** `src/render/partsLibrary.js` is the C-thread single-writer point (`00_ORCHESTRATION.md` §6). If a graphics lane is active, do not edit it — coordinate.
+**Do NOT touch:** `release_manifest.json` (auto-written). The legacy render files.
 
 ## §4. Key code — the seam to extend
 
@@ -154,7 +152,7 @@ paths can compose; it does not impose a global livery-first sequence.
 4. Update `**Status:**`. Print 10-line summary.
 
 ### Per faction (Layer B, when authored form materially improves identity)
-1. Verify current asset ownership, then author `place_station_<faction>_<archetype>.glb` with the material roles required by the runtime classifier. Set geometry and LOD from screen-space need and measured scene cost.
+1. Author `place_station_<faction>_<archetype>.glb` with the material roles required by the runtime classifier. Set geometry and LOD from screen-space need and measured scene cost.
 2. Register in all 3 registries (parts_manifest.json, auto-written release_manifest, `STATION_ARCHETYPE_FILES`).
 3. Point the faction's stations at the hero `archetypeGlb` in `sectorAnchors.js` / `frontierRegions/*.js`.
 4. Run full asset acceptance (`check:asset-reachability`, `check:assets:live`, `check:asset-status`, `check:visual-stability`).
@@ -163,7 +161,6 @@ paths can compose; it does not impose a global livery-first sequence.
 
 - **DON'T** force every faction through a tint-only gate before authoring form. Spend authored effort
   where current captures show silhouette, material, or animation is the identity-bearing layer.
-- **DON'T** edit `partsLibrary.js` while a graphics lane is active — it's the C-thread single-writer point. Coordinate or wait.
 - **DON'T** key livery by palette-class (the existing mis-named `factionAccentVariants` mistake) — key by `factionId`. The whole point is per-faction identity.
 - **DON'T** make livery colors that clash with the faction's canonical `FACTION_PALETTES` — livery *extends* the palette, it doesn't override it. The accent emissive should harmonize with `faction.accent`/`emissive`.
 - **DON'T** diverge browser and desktop (AGENTS.md §6) — livery is runtime data, must be identical in both.
@@ -189,14 +186,9 @@ A fully-liveried galaxy is the foundation for **faction territory read** — fly
 >
 > **Iteration 0 (wiring, once):** add `stationLiveryFor(entity)` to `partsLibrary.js`, consult in `buildPlacePropRoot`; build `scripts/check-faction-livery.mjs`; screenshot a Vael vs Concord station.
 >
-> **Ownership protocol for authored assets:** inspect markers together with live Blender/export
-> processes, recent writes, and active agent ownership. Coordinate genuine overlap or select a
-> non-overlapping asset; a marker alone is not a stop condition.
->
 > **Do (Layer A):** define `STATION_LIVERY[factionId]`, add personality to `PAINT_PROFILES` if missing, run checks, screenshot the faction's stations across representative owned sectors (default game path).
 >
-> **FORBIDDEN:** overwriting `partsLibrary.js` during verified active overlapping work without
-> coordination. Keying livery by palette-class. Treating existing palette values as exclusive art
+> **FORBIDDEN:** Keying livery by palette-class. Treating existing palette values as exclusive art
 > direction. Browser/desktop divergence. Silent perf cuts. Editing `release_manifest.json` by hand.
 > Destructive shared-tree git operations prohibited by root policy.
 >
