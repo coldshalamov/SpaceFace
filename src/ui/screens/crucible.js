@@ -3106,8 +3106,8 @@ export function bearingWord(direction) {
 /** The layer the killing damage went through. Enumerated: `dominantLayer` has three live values. */
 export const BREACH_PHRASES = Object.freeze({
   hull: 'Through the hull',
-  armor: 'Through the armour',
-  shield: 'Through the shields',
+  armor: 'Through the armor',
+  shield: 'Through the shield',
 });
 
 export function breachPhrase(layer) {
@@ -3297,7 +3297,7 @@ function deathLeadInRow(receipt, death = null) {
 export function vitalsFigures(defeat) {
   const vitals = defeat && defeat.vitalsPct;
   if (!vitals || typeof vitals !== 'object') return [];
-  return [['Shields', vitals.shield], ['Armour', vitals.armor], ['Hull', vitals.hull]]
+  return [['Shield', vitals.shield], ['Armor', vitals.armor], ['Hull', vitals.hull]]
     .filter(([, value]) => typeof value === 'number' && Number.isFinite(value))
     .map(([word, value]) => ({ word, text: `${Math.round(value)}%` }));
 }
