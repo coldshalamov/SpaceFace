@@ -12,6 +12,7 @@
 // latch will consume). A physics/terrain owner may still override isMasslineObstructed. A line
 // already carried is never severed because a rock crosses it.
 import { openingBeforeClaim } from "../onboarding/openingQuiet.js";
+import { lockedBody, lockedKind } from '../combat/aimPoint.js';
 import {
   aimAffinity,
   copyMasslineReasons,
@@ -3259,6 +3260,7 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
   appendExactCandidate(candidates, selectedPayloadId != null && state.entities?.get
     ? state.entities.get(selectedPayloadId) : null);
   appendExactCandidate(candidates, focusTarget);
+  appendExactCandidate(candidates, lockedBody(state));
   appendExactCandidate(candidates, routeId != null && state.entities?.get ? state.entities.get(routeId) : null);
 
   // One obstacle batch for every candidate's prospective segment: the dormant field is walked
@@ -3300,19 +3302,14 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
     && isAuthorizedFocusTarget(state, player, focusTarget)
     ? focusTarget.id
     : null;
-  // THROW-01: with autofire on (Swarm) the mouse is a combat stick, not a cursor, so the aim tag and
-  // the latch otherwise fall to steering intent and can pick a station ahead of the ship the guns are
-  // locked on. When the pilot is not asking for an anchor swing (no turn intent), the locked hostile is
-  // the body the tag names and the press latches.
-  const autoAimMarker = state && state.input && state.input.autoFire ? state.input.autoAim : null;
-  const autoAimId = autoAimMarker && typeof autoAimMarker === 'object' && autoAimMarker.targetId != null
-    && Math.abs(finite(intent && intent.turn, 0)) < 0.2
-    && physicallyEligibleIds.has(autoAimMarker.targetId)
-    && isHostileToPlayer(byId.get(autoAimMarker.targetId), player.team, state)
-    ? autoAimMarker.targetId : null;
-  const eligibleSelectedPayloadId = physicallyEligibleIds.has(selectedPayloadId)
-    ? selectedPayloadId
-    : autoAimId;
+  // The pilot's lock (Tab / Shift-Tab, combat/targetSelect.js) is a command, not a guess: a locked body
+  // in reach is the pick, ahead of the nearest-throwable fallback and the cursor. A locked hostile
+  // yields while the pilot is steering hard (a turn asks for an anchor swing, not the locked ship).
+  const lock = lockedBody(state);
+  const lockId = lock && physicallyEligibleIds.has(lock.id)
+    && (lockedKind(state, lock) === 'object' || Math.abs(finite(intent && intent.turn, 0)) < 0.2)
+    ? lock.id : null;
+  const eligibleSelectedPayloadId = physicallyEligibleIds.has(selectedPayloadId) ? selectedPayloadId : null;
   const eligibleRouteId = physicallyEligibleIds.has(routeId) ? routeId : null;
 
   const aimPoint = capturedAim || aimWorldFor(player, state, maxLength);
@@ -3355,13 +3352,37 @@ function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSou
     const reachRanked = rankNearestInReach(host, player, physicallyEligible, denialById, intent, maxLength, state, hostileOf);
     if (reachRanked) ranked = reachRanked;
   }
+  // The lock outranks everything the pointer did not deliberately paint: if the pick is not a body
+  // the cursor sits on, the locked body in reach is the pick (it beats the nearest-throwable fallback).
+  let leaseId = forceId;
+  if (lockId != null && forceId == null && !admissionSource) {
+    const first = ranked.find((record) => record.score > 0);
+    const painted = first && first.id !== lockId && first.reasons.context.source === 'cursor-paint';
+    if (!painted && !(first && first.id === lockId)) {
+      const locked = rankMasslineIntent(player, rankingCandidates, {
+        maxRange: maxLength,
+        aimField,
+        scratch: host._rankScratch,
+        turnIntent: intent.turn,
+        focusId,
+        routeId: eligibleRouteId,
+        selectedId: lockId,
+        omitOutOfCone: true,
+        isHostile: hostileOf,
+        isObstructed: (entity) => denialById.get(entity.id) === 'blocked',
+        ownershipOf: (entity) => masslineScoringOwnership(entity, player, state),
+        reachAllowanceOf: (entity) => Math.max(0, Number(entity && entity.radius) || 0) + maxLength * INPUT_WINDOWS.rangeMarginFrac,
+      });
+      if (locked.some((record) => record.id === lockId && record.score > 0)) { ranked = locked; leaseId = lockId; }
+    }
+  }
   const lead = ranked.find((record) => record.score > 0) || ranked[0];
   const leadContext = lead && lead.reasons && lead.reasons.context;
   const context = {
     id: leadContext ? leadContext.id : 'precision-pick',
     label: leadContext ? leadContext.label : 'PICK',
     source: leadContext ? leadContext.source : 'general-pick',
-    forceId,
+    forceId: leaseId,
   };
   return { ranked, byId, context, intent, aim: aimPoint, maxLength, denial: null };
 }
@@ -3773,18 +3794,9 @@ function collectAcquisitionObstacles(host, state, player, candidates, maxLength,
 // cursor proximity is opt-in player intent, never reticle state — and the aim axis carries enough
 // weight to decide the pick on its own.
 //
-// G draw mode writes a weapon lead point into aimWorld and marks it with autoAim. It must not
-// turn that gun solution into a Massline cursor paint. Ordinary Tab assist leaves aimWorld at
-// the physical cursor, so its autoAim marker does not suppress manual Massline aim.
-function weaponSynthesisedAim(state) {
-  const marker = state && state.input && state.input.autoAim;
-  return !!(marker && typeof marker === 'object' && marker.targetId != null);
-}
-
+// The pointer (state.input.aimWorld) is always the physical cursor now: the guns' lead point is
+// combat/aimPoint.js's, never written into it, so there is no synthesised aim to exclude here.
 function acquisitionCursorActive(state) {
-  // Ordinary Tab combat assist leaves aimWorld at the physical cursor. Only G's draw mode
-  // synthesizes that coordinate from the gun lead and must be excluded from latch intent.
-  if (state?.input?.autoFire && weaponSynthesisedAim(state)) return false;
   const input = state && state.input;
   if (!input) return false;
   // Live input stamps this every tick for pointer, gamepad, and touch aim. An explicit false (or a

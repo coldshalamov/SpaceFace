@@ -364,8 +364,7 @@ test('THROW-01: with autofire locked on a hostile and no anchor-swing intent, th
   const ship = { id: 9, type: 'ship', team: 1, alive: true, pos: { x: 120, z: 60 }, vel: { x: 0, z: 0 }, rot: 0, radius: 8, mass: 16, flags: {},
     data: { ai: { archetype: 'pirate', spawnContext: 'raid' }, combat: { targetId: 1 }, encounter: true } };
   h.state.entities.set(ship.id, ship); h.state.entityList.push(ship);
-  h.state.input.autoFire = true;
-  h.state.input.autoAim = { targetId: ship.id, leadSpeed: 0 };
+  h.state.player.targetId = ship.id; h.state.player.targetKind = 'hostile'; // a Tab lock
   h.state.input.aimIntentActive = false;
   fireLatch(h);
   if (h.state.player.tether.active) assert.equal(h.state.player.tether.targetId, ship.id, 'the hostile the guns are on');

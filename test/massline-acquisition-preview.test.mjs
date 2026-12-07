@@ -997,24 +997,9 @@ test('only genuine input-owned aim intent can steer Massline acquisition', () =>
   const baseline = steering.state.masslineAcquisition?.selected;
   assert.equal(baseline?.targetId, steering.right.id, 'steering intent selects the turn-side anchor');
 
-  // Auto-target held on the OTHER anchor: aimWorld is the gun solution and input.autoAim is the
-  // provenance marker tickAutoTarget stamps for exactly that write.
-  const gunned = createSteppedHarness();
-  stepRuntime(gunned, (state) => {
-    state.input.turnIntent = 1;
-    state.input.autoFire = true;
-    state.input.aimIntentActive = true;
-    state.input.autoAim = { targetId: gunned.left.id, leadSpeed: 420 };
-    state.input.aimWorld = { x: gunned.left.pos.x, z: gunned.left.pos.z };
-  });
-  const gunnedSelection = gunned.state.masslineAcquisition?.selected;
-  assert.equal(gunnedSelection?.targetId, steering.right.id,
-    'a weapon lead point must not move the Massline candidate onto the gun target');
-  assert.equal(gunnedSelection?.reasons?.context?.axes?.aim, baseline?.reasons?.context?.axes?.aim,
-    'a synthesised gun solution must contribute nothing to the aim axis (it stays the heading read)');
-  assert.equal(gunnedSelection?.context, baseline?.context,
-    'and it must not even change which contextual profile is selected');
-
+  // The gun lead point is never written into aimWorld any more (combat/aimPoint.js owns it), so a
+  // G-mode autoAim marker cannot masquerade as the physical cursor; the lock is covered in
+  // line-press-takes-nearest-pebble.test.mjs.
   // A stale/default aimWorld is derived state, not evidence that the player is painting a target.
   const stale = createSteppedHarness();
   stepRuntime(stale, (state) => {
