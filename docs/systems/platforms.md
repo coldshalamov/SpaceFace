@@ -51,7 +51,7 @@ and validates them against current displays. `autoUpdate.cjs` (`configureAutoUpd
 electron-updater only for a packaged build, downloads in the background, and installs on quit.
 `steamworks.cjs` and `workshopMods.cjs` are optional Steam adapters that return
 `{ available: false }` when the binding is absent. `releaseIdentity.cjs` supplies the build id that
-crash reports carry. `shipPreview.cjs`, `npuLab.cjs` and `npuRecord.cjs` are dev tool shells, not the game.
+crash reports carry. `shipPreview.cjs` is a dev tool shell, not the game.
 
 **Crash and hang recovery** (in `main.cjs`). A renderer that dies is reloaded once automatically;
 a second death inside `RENDERER_AUTO_RELOAD_WINDOW_MS` opens a Reload/Quit box. A renderer that stops

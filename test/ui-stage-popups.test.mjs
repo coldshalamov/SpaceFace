@@ -20,8 +20,6 @@ const EXEMPT = new Map([
   ['src/core/frameTruth.js', 'dev-only frame-truth diagnostics overlay, off by default, never player-facing'],
   ['src/render/diagnostics.js', 'dev-only diagnostics overlay, off by default, never player-facing'],
   ['src/render/feel.js', 'render-layer effect surfaces (vignette/hull-crit/edge flash) mounted under #hud — visual feedback layers, not UI panels'],
-  ['src/render/graphicsLab.js', 'dev-only graphics lab playground'],
-  ['src/render/statusLab.js', 'dev-only status lab: its own control panel and never mounted on the player route'],
   ['src/testing/perf/spectorIntegration.js', 'dev-only SpectorJS perf capture integration'],
   ['src/features/cinderglassJob/integration.js', 'RESIDUAL DEBT: station contacts panel — feature-mounted DOM pending relocation into src/ui'],
   ['src/features/stormChase/presentation.js', 'RESIDUAL DEBT: glasswake HUD instrument — feature-mounted DOM pending relocation into src/ui'],
@@ -32,10 +30,6 @@ const EXEMPT = new Map([
 function jsFiles(dir) {
   const out = [];
   for (const entry of readdirSync(dir)) {
-    if (entry.startsWith('npu')) { // dev-only NPU lab playgrounds (files or folders)
-      const full0 = path.join(dir, entry);
-      if (!statSync(full0).isDirectory()) continue;
-    }
     const full = path.join(dir, entry);
     if (statSync(full).isDirectory()) out.push(...jsFiles(full));
     else if (entry.endsWith('.js')) out.push(full);
@@ -48,7 +42,6 @@ test('no visible page element is created outside src/ui', () => {
   for (const file of jsFiles(SRC)) {
     const rel = file.slice(ROOT.length + 1).split(path.sep).join('/');
     if (rel.startsWith('src/ui/')) continue;
-    if (/src\/render\/npu/.test(rel)) continue; // dev-only NPU playgrounds
     if (EXEMPT.has(rel)) continue;
     const lines = readFileSync(file, 'utf8').split('\n');
     lines.forEach((line, i) => {

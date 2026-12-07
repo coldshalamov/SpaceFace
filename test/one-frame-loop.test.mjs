@@ -49,13 +49,9 @@ const ALLOW = new Map([
   ['src/render/asteroidInteriorPreview.js', [1, RENDER]],
   ['src/render/decodeTaskBudget.js', [1, RENDER]],
   ['src/core/pacedSlice.js', [2, RENDER]], // the paced-spend ledger moved here from decodeTaskBudget (title leaf)
-  ['src/render/graphicsLab.js', [1, RENDER]],
-  ['src/render/npuLab.js', [2, RENDER]],
-  ['src/render/npuPlayground.js', [2, RENDER]],
   ['src/render/partsLibrary.js', [1, RENDER]],
   ['src/render/pipelineReadiness.js', [1, RENDER]],
   ['src/render/poseAgeRecorder.js', [1, RENDER]],
-  ['src/render/statusLab.js', [2, RENDER]],
   ['src/render/renderer.js', [3, RENDER]],
 ]);
 

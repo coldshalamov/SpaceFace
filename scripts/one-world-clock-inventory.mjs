@@ -12,7 +12,7 @@
 // EXCLUDED: loading, GPU admission, residency, shader and worker-picture plumbing; dev labs.
 //        None of it animates the flight picture.
 
-export const EXCLUDED = /(pipelineReadiness|openingGpuAdmission|graphicsLab|statusLab|^npu|shader|^package|residency|texture|^asset|pictureWorker|^worker\/|^worldFrame\.js$)/i;
+export const EXCLUDED = /(pipelineReadiness|openingGpuAdmission|shader|^package|residency|texture|^asset|pictureWorker|^worker\/|^worldFrame\.js$)/i;
 
 const TELEMETRY = 'cost telemetry or a work budget, not animation';
 const THROTTLE = 'retry or admission throttle, not animation';

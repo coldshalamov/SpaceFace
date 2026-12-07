@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { createGameState } from '../src/core/gameState.js';
 import {
   MARKER_MIN_LEGIBLE_RADIUS,
   REACTIVE_BUDGETS,
@@ -10,8 +9,6 @@ import {
   REACTIVE_MARKERS,
 } from '../src/data/reactiveMatter/index.js';
 import { probeSolid, runConfiguration } from '../src/matter/reactive/liveSession.js';
-import { createReactiveMarkerPass, markerPixels } from '../src/render/reactiveMatter/pass.js';
-import { installReactiveEntity } from '../src/systems/reactiveMatter.js';
 
 function body(run, id) {
   const row = run.snapshot.bodies.find((entry) => entry.id === id);
@@ -246,21 +243,3 @@ test('marker manifest matches the sim markers', async () => {
   assert.ok(REACTIVE_MARKERS.debris.minWorldRadius >= MARKER_MIN_LEGIBLE_RADIUS);
 });
 
-test('markers instance on the chase camera and debris meets the legibility floor', () => {
-  const state = createGameState(1);
-  installReactiveEntity(state, { id: 'bit', modelId: 'reactive_debris', x: 0, z: 0, radius: 1.05, mass: 1.3, runtime: true });
-  installReactiveEntity(state, { id: 'crate', modelId: 'ferro_crate', x: 6, z: 0 });
-  const pass = createReactiveMarkerPass();
-  pass.update(state);
-  assert.equal(pass.group.children.length, 2);
-  const debris = pass.group.children.find((mesh) => mesh.userData.signature === 'wedge');
-  const ferro = pass.group.children.find((mesh) => mesh.userData.signature === 'ring+bar');
-  assert.ok(debris && ferro);
-  assert.ok(debris.userData.worldRadius >= MARKER_MIN_LEGIBLE_RADIUS);
-  assert.equal(debris.position.y, 0);
-  const radiusPx = markerPixels(debris.userData.worldRadius, { width: 1600, height: 900, zoom: 144 });
-  const familyPx = markerPixels(2.6, { width: 1600, height: 900, zoom: 144 });
-  assert.ok(radiusPx * 2 >= 30, radiusPx);
-  assert.ok(familyPx * 2 >= 30, familyPx);
-  pass.dispose();
-});

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { ALLOWED, PENDING_DELETION, checkWorkerSites, readTrackedSources } from '../scripts/check-worker-allowlist.mjs';
+import { ALLOWED, checkWorkerSites, readTrackedSources } from '../scripts/check-worker-allowlist.mjs';
 
 test('the real tree holds only the allowlisted worker sites', () => {
   assert.deepEqual(checkWorkerSites(readTrackedSources()), []);
@@ -25,8 +25,8 @@ test('a second site in an allowlisted file fails', () => {
 });
 
 test('a stale pending-deletion entry fails', () => {
-  const pending = Object.keys(PENDING_DELETION)[0];
-  const problems = checkWorkerSites({ [pending]: 'export const gone = 1;' });
+  const pending = 'src/ui/gone.js';
+  const problems = checkWorkerSites({ [pending]: 'export const gone = 1;' }, {}, { [pending]: 1 });
   assert.ok(problems.some((p) => p.includes('stale PENDING_DELETION')));
 });
 

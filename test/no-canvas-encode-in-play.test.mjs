@@ -27,8 +27,6 @@ const ALLOW = new Map([
   ['src/render/shipPreview.js', 'dev ship preview tool: off the play path'],
   ['src/render/fleetLook.js', 'dev fleet-look tool: off the play path'],
   ['src/render/asteroidInteriorPreview.js', 'dev asteroid-interior preview: off the play path'],
-  ['src/render/npuPlayground.js', 'dev NPU lab page: off the play path'],
-  ['src/render/npu/npuFilterWorker.js', 'dev NPU lab: getImageData inside its own worker thread'],
   // Screen-only canvas readers: 2D canvases the screen itself drew (no WebGL readback, no play-path encode).
   ['src/ui/ship/hullPoster.js', 'screen-only reader: getImageData of an authored hull-poster canvas for the poster image'],
   ['src/ui/orrery/hullSchematic.js', 'screen-only reader: getImageData of a schematic canvas for an alpha map'],

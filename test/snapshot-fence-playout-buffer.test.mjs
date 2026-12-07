@@ -9,7 +9,6 @@ import {
   applySnapshotPoseToMesh,
   createSnapshotFence,
 } from '../src/render/snapshotFence.js';
-import { createPoseContinuity } from '../src/render/poseContinuity.js';
 import { presentedAnchorRot, presentedAnchorXZ } from '../src/render/presentedAnchor.js';
 
 const PLAYER_ID = 1;
@@ -41,13 +40,10 @@ for (const duplicate of [true, false]) {
   test(`a ${duplicate ? 'same-tick pack' : 'long frame without a new pack'} preserves forward ship playout`, () => {
     const fence = createSnapshotFence({ capacity: 4 });
     const mesh = meshStub();
-    const continuity = createPoseContinuity();
-    const drawn = {};
     const present = (rawFrameElapsed = DT) => {
       const alpha = fence.samplePresentationAlpha(DT, 0, DT, 1, rawFrameElapsed);
       applyPose(fence, mesh, alpha);
-      continuity.sample(PLAYER_ID, mesh.position.x, mesh.position.z, mesh.rotation.y, DT, drawn);
-      return { raw: mesh.position.x, drawn: drawn.x, time: fence.getPlayoutDiagnostics().presentedTimeS };
+      return { raw: mesh.position.x, drawn: mesh.position.x, time: fence.getPlayoutDiagnostics().presentedTimeS };
     };
 
     // A steady ship advances one WU per completed tick, then briefly exhausts its reserve.

@@ -111,8 +111,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 // Preview and menu stages own their own private scenes; scene setup owners mount the fixed set once.
 const ALLOWED = new Set([
   'src/render/shipPreviewMount.js', 'src/ui/shipPreviewMount.js', 'src/render/uiStage.js',
-  'src/render/asteroidInteriorPreview.js', 'src/render/graphicsLab.js', 'src/render/statusLab.js',
-  'src/render/npuLiveScene.js', 'src/render/npuPlayground.js', 'src/render/partsLibrary.js',
+  'src/render/asteroidInteriorPreview.js', 'src/render/partsLibrary.js',
   'src/ui/asteroid/asteroidRenderer3d.js', 'src/ui/orrery/pipSpannerPreview.js',
   // Scene setup: the sector key/rim + hemisphere, the pool's fixed two points, and the two player cones.
   'src/render/renderer.js', 'src/render/dynamicLightPool.js', 'src/render/heroRig.js', 'src/render/nocturne/runtime.js',

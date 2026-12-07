@@ -39,7 +39,6 @@ import { getActivityFrame } from '../src/core/worldActivityManager.js';
 import { resolve as resolveMaterial } from '../src/render/materialLibrary.js';
 import { createSaveDirtyJournal, shouldSerializeDuringPresent } from '../src/save/saveDirtyJournal.js';
 import { entityNeedsExactAudio } from '../src/audio/audioActiveSet.js';
-import { selectPresentBackend, PRESENT_BACKEND } from '../src/render/webgpuPresent.js';
 import { evictionPriority } from '../src/render/resourceGovernor.js';
 import { PRESENTATION_TIER } from '../src/world/activityClassification.js';
 
@@ -250,8 +249,7 @@ test('save journal never serializes inside present; audio follows glass/runway',
   }), true);
 });
 
-test('WebGPU present is not selected; GPU governor prefers glass over evictable', () => {
-  assert.equal(selectPresentBackend(), PRESENT_BACKEND.WEBGL);
+test('GPU governor prefers glass over evictable', () => {
   assert.ok(evictionPriority({ role: 'glass' }) < evictionPriority({ role: 'evictable' }));
   assert.ok(evictionPriority({ role: 'player' }) < evictionPriority({ role: 'warm-previous-sector' }));
 });

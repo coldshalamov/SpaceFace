@@ -21,9 +21,7 @@ export const ALLOWED = Object.freeze({
 });
 
 /** Sites that still exist and are scheduled for deletion by another job. Stale entries fail. */
-export const PENDING_DELETION = Object.freeze({
-  'src/render/npu/npuFilterClient.js': 1, // del-dead-labs
-});
+export const PENDING_DELETION = Object.freeze({});
 
 const SITE = /new\s+(?:[\w$]+\??\.)*(?:Worker|WorkerImpl)\s*\(/g;
 

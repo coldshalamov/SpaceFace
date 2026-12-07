@@ -52,8 +52,8 @@ const ROOT_TOKENS = {
   '--sf-edge': '#1d3350',
 };
 
-// Stylesheets the GAME loads. `graphics-lab.css` serves a dev harness page and is deliberately out
-// of scope -- gating a lab tool on the product's grammar buys nothing.
+// Stylesheets the GAME loads. Dev harness sheets are deliberately out of scope -- gating a lab
+// tool on the product's grammar buys nothing.
 const LIVE = [
   'ui.css', 'menu.css', 'intro.css', 'asteroid-ops.css',
   'station.css', 'commsradial.css',

@@ -47,13 +47,12 @@ export const RELEASE_COPY_MAPPINGS = Object.freeze([
   // does not copy that URL asset, so retail must ship it explicitly.
   Object.freeze({ source: 'src/core/crowdCore/crowd_core.wasm', destination: 'crowd_core.wasm' }),
   // The web show build ships only what a player can reach. Style sheets carry two authoring
-  // scripts and the retired graphics-lab sheet; neither is fetched by any shipped route.
+  // scripts; neither is fetched by any shipped route.
   Object.freeze({
     source: 'styles',
     destination: 'styles',
     exclude: Object.freeze([
       'AGENTS.md',
-      'graphics-lab.css',
       'fonts/vendor-kit-font.py',
     ]),
   }),

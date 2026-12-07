@@ -9434,7 +9434,7 @@ export const render = {
     // preserveDrawingBuffer is needed only by the explicit /__shot ship capture route. Keeping it off
     // during normal dev and perf probes avoids a readback-friendly WebGL path that players never use.
     const query = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-    const devShot = !!(query && (query.get('dev') === 'shipshot' || query.has('npuLab')));
+    const devShot = !!(query && query.get('dev') === 'shipshot');
     const glFlags = resolveWebGlRendererFlags({
       video: state.settings && state.settings.video,
       preserveDrawingBuffer: devShot,
