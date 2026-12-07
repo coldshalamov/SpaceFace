@@ -847,18 +847,28 @@ export const masslineThrow = {
     // OVH-01c2 rigger_sweet_spot — a release inside the lit window adds 25 % of the payload's
     // current speed along the swing the physics already earned. The impulse rides the same
     // authority every deliberate push uses; the swing's own exit is untouched without the node.
+    let launched = false;
     if (mode === 'launch' && aim && aim.target && aim.target.pos && payload.pos) {
       // A launch goes where the player aimed whatever the rope was doing: the body's own velocity is
-      // cancelled and replaced by LINE_LAUNCH_DV along the lead bearing (solved from rest at that
-      // speed; no intercept falls back to the plain bearing inside the solver).
+      // cancelled and replaced by the launch speed along the lead bearing (no intercept falls back to
+      // the plain bearing inside the solver). The pilot throw nodes are a faster launch, never old
+      // momentum handed back: whip snap +50 % (a body already whipping), Hurricane +100 %, and the
+      // lead is solved at the final speed so the aim stays true.
+      launched = true;
       const vx = finite(payload.vel && payload.vel.x);
       const vz = finite(payload.vel && payload.vel.z);
+      const whipF = pilotHas(state, 'rigger_whip_snap')
+        && Math.hypot(vx, vz) >= THROW_MIN_PAYLOAD_SPEED * 2 ? 0.5 : 0;
+      const hurricaneF = pilotHas(state, 'rigger_hurricane') ? 1 : 0;
+      const launchSpeed = LINE_LAUNCH_DV * (1 + whipF + hurricaneF);
       const bearing = solveLeadAngle({ pos: payload.pos, vel: ZERO_VELOCITY },
-        { pos: aim.target.pos, vel: aim.target.vel || ZERO_VELOCITY }, LINE_LAUNCH_DV);
+        { pos: aim.target.pos, vel: aim.target.vel || ZERO_VELOCITY }, launchSpeed);
       const mass = Math.max(0.1, finite(payload.physicsBody && payload.physicsBody.mass, finite(payload.mass, 1)));
-      queuePhysicsImpulse(payload, { x: mass * (Math.cos(bearing) * LINE_LAUNCH_DV - vx), y: 0,
-        z: mass * (Math.sin(bearing) * LINE_LAUNCH_DV - vz) });
+      queuePhysicsImpulse(payload, { x: mass * (Math.cos(bearing) * launchSpeed - vx), y: 0,
+        z: mass * (Math.sin(bearing) * launchSpeed - vz) });
       impulses.push({ source: 'line_launch', impulse: null, dvWu: LINE_LAUNCH_DV, angle: bearing });
+      if (whipF > 0) impulses.push({ source: 'pilot_whip_snap', impulse: null, dvWu: LINE_LAUNCH_DV * whipF });
+      if (hurricaneF > 0) impulses.push({ source: 'pilot_hurricane', impulse: null, dvWu: LINE_LAUNCH_DV * hurricaneF });
     }
     const sweetSpotDv = mode === 'snap' && pilotHas(state, 'rigger_sweet_spot')
       ? queueSpeedFractionImpulse(payload, 0.25)
@@ -868,10 +878,10 @@ export const masslineThrow = {
     // throw floor) leaves half again as fast. rigger_hurricane (capstone) — every Line throw
     // leaves twice as fast. Both ride the same impulse authority as the sweet spot.
     const payloadSpeedNow = Math.hypot(finite(payload.vel && payload.vel.x), finite(payload.vel && payload.vel.z));
-    const whipDv = pilotHas(state, 'rigger_whip_snap') && payloadSpeedNow >= THROW_MIN_PAYLOAD_SPEED * 2
+    const whipDv = !launched && pilotHas(state, 'rigger_whip_snap') && payloadSpeedNow >= THROW_MIN_PAYLOAD_SPEED * 2
       ? queueSpeedFractionImpulse(payload, 0.5) : 0;
     if (whipDv > 0) impulses.push({ source: 'pilot_whip_snap', impulse: null, dvWu: whipDv });
-    const hurricaneDv = pilotHas(state, 'rigger_hurricane') ? queueSpeedFractionImpulse(payload, 1) : 0;
+    const hurricaneDv = !launched && pilotHas(state, 'rigger_hurricane') ? queueSpeedFractionImpulse(payload, 1) : 0;
     if (hurricaneDv > 0) impulses.push({ source: 'pilot_hurricane', impulse: null, dvWu: hurricaneDv });
     // evolution_wrecking_ball — a Line throw is the player's kick: what it hits next is theirs.
     if (pilotHas(state, 'evolution_wrecking_ball') && payload.vel) {

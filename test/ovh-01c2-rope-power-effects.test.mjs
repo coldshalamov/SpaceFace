@@ -994,8 +994,8 @@ test('the player\'s ship only: an NPC never reads the pilot record', () => {
 });
 
 test('line launch (owner 2026-12-07): the released body leaves at 140 wu/s toward the lock whatever the rope was doing', () => {
-  const launch = (vel) => withThrowFlags(() => {
-    const h = ropeHarness({});
+  const launch = (vel, pilotNodes = null) => withThrowFlags(() => {
+    const h = ropeHarness({ pilotNodes });
     const payload = h.spawn(2, 'asteroid', 100, 0, {
       mass: 40, vel, physicsBody: { dynamic: true, mass: 40 },
     });
@@ -1023,9 +1023,16 @@ test('line launch (owner 2026-12-07): the released body leaves at 140 wu/s towar
     return { speed: Math.hypot(out.x, out.z), off: Math.abs(Math.atan2(Math.sin(Math.atan2(out.z, out.x) - want),
       Math.cos(Math.atan2(out.z, out.x) - want))) };
   });
-  for (const vel of [{ x: 0, z: 0 }, { x: -150, z: 0 }, { x: 0, z: 140 }, { x: 90, z: -90 }]) {
-    const r = launch(vel);
-    assert.ok(Math.abs(r.speed - 140) < 0.01, `leaves at the launch speed, not v + 140 (v=${JSON.stringify(vel)}): ${r.speed}`);
-    assert.ok(r.off < 0.02, `points at the lock within a degree (v=${JSON.stringify(vel)}): ${r.off} rad`);
+  const cases = [[null, 140], [['rigger_whip_snap'], 210], [['rigger_hurricane'], 280], [['rigger_whip_snap', 'rigger_hurricane'], 350]];
+  for (const [nodes, want] of cases) {
+    for (const vel of [{ x: 0, z: 0 }, { x: -150, z: 0 }, { x: 0, z: 140 }, { x: 90, z: -90 }]) {
+      const r = launch(vel, nodes);
+      // Whip snap needs a body already whipping (twice the throw floor); a slow one gets no bonus.
+      const slow = nodes && nodes.includes('rigger_whip_snap') && !nodes.includes('rigger_hurricane') && Math.hypot(vel.x, vel.z) < 50;
+      const expect = slow ? 140 : (nodes && nodes.length === 2 && Math.hypot(vel.x, vel.z) < 50 ? 280 : want);
+      const tag = `(nodes=${nodes}, v=${JSON.stringify(vel)})`;
+      assert.ok(Math.abs(r.speed - expect) < 0.01, `leaves at the launch speed, not v + launch ${tag}: ${r.speed}`);
+      assert.ok(r.off < 0.02, `points at the lock within a degree ${tag}: ${r.off} rad`);
+    }
   }
 });
