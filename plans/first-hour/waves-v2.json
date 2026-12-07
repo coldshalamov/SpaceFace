@@ -1,8 +1,8 @@
 {
- "generated": "2026-12-06T23:44:04.186Z",
+ "generated": "2026-12-07T00:17:42.230Z",
  "counts": {
-  "jobs": 940,
-  "firstHour": 612,
+  "jobs": 939,
+  "firstHour": 611,
   "pulledIn": 1,
   "ext": 328,
   "externalDepsIgnored": [
@@ -24,6 +24,7 @@
    "W1-OPENING-GRACE",
    "F3-MANIFEST",
    "content.pack-enemy-accessor",
+   "content.purge-frontier-dead",
    "W2-MAW-FEED",
    "W1-BOSS-ACTOR",
    "render-frame.program-trace-freeze",
@@ -38,7 +39,7 @@
   ]
  },
  "rankCounts": [
-  469,
+  468,
   129,
   0,
   14
@@ -51,21 +52,21 @@
    "wave": 1,
    "ext": false,
    "jobs": [
+    "ui-screens.focus-walker",
     "gameplay.boss-record",
     "audio-save.save-continue-nowait",
     "render-frame.load-session",
-    "uiflight.cut-fortify-legacy-swarm",
-    "content.purge-frontier-dead"
+    "engine.boot-chunk-split"
    ]
   },
   {
    "wave": 2,
    "ext": false,
    "jobs": [
+    "uiflight.cut-fortify-legacy-swarm",
     "audio-save.save-physics-slice",
-    "engine.boot-chunk-split",
+    "render-frame.asset-index-build",
     "render-frame.render-interface-writers",
-    "ui-screens.del-media-dead",
     "engine.del-probe-scaffolding"
    ]
   },
@@ -73,20 +74,20 @@
    "wave": 3,
    "ext": false,
    "jobs": [
-    "render-frame.asset-index-build",
-    "render-frame.residency-plan-core",
-    "ui-screens.focus-walker",
-    "engine.clock-fixedstep"
+    "render-frame.asset-loader-one-retain",
+    "ui-screens.del-media-dead",
+    "engine.clock-fixedstep",
+    "render-frame.cook-lods"
    ]
   },
   {
    "wave": 4,
    "ext": false,
    "jobs": [
-    "render-frame.asset-loader-one-retain",
+    "render-frame.residency-plan-core",
     "ui-screens.style-tokens-lint",
     "engine.check-sim-production-host",
-    "render-frame.cook-lods"
+    "ui-screens.title-recompose-art"
    ]
   },
   {
@@ -96,7 +97,7 @@
     "render-frame.program-cache",
     "ui-screens.kit-helpers-one",
     "engine.three-resolve-hook",
-    "ui-screens.title-recompose-art"
+    "content.pack-sector-index"
    ]
   },
   {
@@ -105,8 +106,7 @@
    "jobs": [
     "render-frame.swarm-load",
     "ui-screens.settings-first-hour-fixes",
-    "engine.frame-clock-grow",
-    "content.pack-sector-index"
+    "engine.frame-clock-grow"
    ]
   },
   {
@@ -3648,7 +3648,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 3,
+   "wave": 1,
    "ext": false
   },
   "content.onb-wanted-line": {
@@ -3664,7 +3664,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 5,
+   "wave": 4,
    "ext": false
   },
   "ui-screens.settings-first-hour-fixes": {
@@ -3736,7 +3736,7 @@
    "hours": 6,
    "priority": null,
    "rank": 0,
-   "wave": 2,
+   "wave": 3,
    "ext": false
   },
   "ui-screens.move-range-rung-index": {
@@ -4305,7 +4305,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 1,
+   "wave": 2,
    "ext": false
   },
   "uiflight.fix-disruption-once": {
@@ -4780,14 +4780,6 @@
    "wave": 112,
    "ext": false
   },
-  "content.purge-frontier-dead": {
-   "lane": "ASSETS",
-   "hours": 2,
-   "priority": null,
-   "rank": 0,
-   "wave": 1,
-   "ext": false
-  },
   "engine.schedule-cadence-one": {
    "lane": "SIM",
    "hours": 3,
@@ -4801,7 +4793,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 3,
+   "wave": 2,
    "ext": false
   },
   "audio-save.aud-build-bake-script": {
@@ -4817,7 +4809,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 4,
+   "wave": 3,
    "ext": false
   },
   "ui-screens.again-fresh-seed": {
@@ -5017,7 +5009,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 4,
+   "wave": 3,
    "ext": false
   },
   "content.sector-records-fh": {
@@ -5121,7 +5113,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 3,
+   "wave": 4,
    "ext": false
   },
   "audio-save.save-chain-fixtures": {
@@ -10985,7 +10977,7 @@
    "hours": 4,
    "priority": "P1",
    "rank": 0,
-   "wave": 2,
+   "wave": 1,
    "ext": false
   },
   "render-frame.critic-sky-first-hour": {
@@ -11057,7 +11049,7 @@
    "hours": 2,
    "priority": null,
    "rank": 1,
-   "wave": 6,
+   "wave": 5,
    "ext": false
   }
  },
@@ -11112,11 +11104,11 @@
   },
   {
    "lane": "ASSETS",
-   "jobs": 35,
-   "hours": 105.5,
+   "jobs": 34,
+   "hours": 103.5,
    "chain": 222.5,
    "rk": [
-    21,
+    20,
     14,
     0,
     0

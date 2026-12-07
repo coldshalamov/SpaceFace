@@ -4638,6 +4638,49 @@
      "intent": "sectors.js exports one frozen SECTOR_BY_ID beside SECTOR_NAME_BY_ID (frozenIndex, row order); every private new Map(SECTORS.map(...)) row copy and SECTORS.find-by-id site imports it instead (git grep is the list; about 48). contentManifest.js drops its private ENEMY_TYPES row copy for ENEMY_BY_ID now that the jump-sector loader has landed. The derived-tables guard test stops allowing SECTORS loop copies and drops the contentManifest allowlist entry. Nothing on screen changes; check:sim exact."
     },
     "reason": "zcode receipt 18:45: the sector row index was left for an accessor job that does not exist"
+   },
+   {
+    "op": "edit",
+    "id": "content.purge-frontier-dead",
+    "fields": {
+     "status": "landed",
+     "landedIn": "32985ae75a3 306de225ce6 67f6f991a49 dea6bfb2e4d",
+     "intentAppend": "LEAD 19:30: landed by zcode (receipt lost to an engine stop; work verified by the lead): 462 lines out of the four region files (3,526 -> 3,064), palette grep 0, SECTOR_PALETTE_CLASSES in src/data/sectorPaletteClasses.js, frontier sectors carry their class music bed (lead hears it on the next play). check:sim exact; frontier + palette-identity tests green; seed-sc-02/03 GLB-pin reds pre-existing."
+    },
+    "reason": "landed 19:30"
+   },
+   {
+    "op": "edit",
+    "id": "engine.boot-chunk-split",
+    "fields": {
+     "status": "building",
+     "intentAppend": "LEAD 19:25 (lead boot, headless D3D11, player bundle): title 1.2 s (was ~8 s), but an early Swarm press reaches setup at 14.9 s (worse than the old ~9.5 s) and the idle stream takes ~15 s; check:play-route fails (window.SF absent at title; Launch round 1 not clickable in dev source). Fix forward by the same builder: fetch every game chunk in parallel from the first title frame (only evaluation is frame-sliced), an early press evaluates the rest back to back under the veil, the probe waits for the handoff, the Launch click works, and the title polls the pad before handoff (moved from ui-screens.focus-walker). Landed so far: b8a1cfe95a9 a01ee0ecc6d 2ac71148ffc f7609b90c1e 569c9ff5f48."
+    },
+    "reason": "regression found in the lead boot 19:20"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.focus-walker",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "Claude builder seated 19:05"
+   },
+   {
+    "op": "edit",
+    "id": "content.pack-sector-index",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "zcode seated 18:59"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.del-bench-setters",
+    "fields": {
+     "landedIn": "fbb59d9266b 0729a25875d"
+    },
+    "reason": "lane 1 part 3a (Brood census reads) merged 19:00"
    }
   ]
  }
