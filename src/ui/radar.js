@@ -18,7 +18,7 @@
 
 import { semanticColor, semanticShape, getFlashReduced } from './accessibility.js';
 import { canvasFont } from './canvasFonts.js';
-import { solveIntercept } from '../core/flight/flightTelemetry.js';
+import { solveLeadSolution } from '../combat/leadAngle.js';
 import { isHostileToPlayer } from '../systems/scanner.js';
 import { heatZoneInCurrentSector } from '../systems/heat.js';
 import { resolveWaypointPresentationEntity, resolveWaypointPresentationPosition, resolveObjectiveGatePresentation } from './navigationWaypoint.js';
@@ -60,6 +60,9 @@ import { orbitRing, ring as orrRing, hand as orrHand } from './orrery/instrument
 import { injectOrrery } from './orrery/tokens.js';
 import { flightHudSize, hudCanvasTextPx } from './hudSize.js';
 import GLYPHS from '../../assets/ui/kit/assets/radar/radar-glyph-paths.json' with { type: 'json' };
+
+// Radar lead pip: the shared lead solution, dropped when the shot would take over 20 s.
+const LEAD_PIP_OPTS = Object.freeze({ maxTimeS: 20 });
 
 export const MOBILE_RADAR_METRICS = Object.freeze({ size: 96, center: 48, radius: 44 });
 const COMPACT_SIZE = 208;
@@ -2518,8 +2521,8 @@ export function createRadar(ctx) {
       if (targetId != null && !blind) {
         const tgt = state.entities.get(targetId);
         if (tgt && tgt.alive && tgt.pos) {
-          const lead = solveIntercept(player.pos, player.vel || zeroVel, tgt.pos, tgt.vel || zeroVel, playerProjSpeed(player));
-          if (lead && lead.aimPoint) leadAimPos = lead.aimPoint;
+          const lead = solveLeadSolution(player, tgt, playerProjSpeed(player), LEAD_PIP_OPTS);
+          if (lead.valid) leadAimPos = lead.aimPoint;
         }
       }
 
@@ -2921,14 +2924,8 @@ export function createRadar(ctx) {
     if (targetId && !boardBlind) {
       const target = state.entities.get(targetId);
       if (target && target.alive && target.pos) {
-        const lead = solveIntercept(
-          player.pos,
-          player.vel || zeroVel,
-          target.pos,
-          target.vel || zeroVel,
-          playerProjSpeed(player),
-        );
-        if (lead) {
+        const lead = solveLeadSolution(player, target, playerProjSpeed(player), LEAD_PIP_OPTS);
+        if (lead.valid) {
           const leadPoint = projectRadarPoint(player.pos, lead.aimPoint, range, metrics, projectScratch);
           if (leadPoint) {
             g.save();

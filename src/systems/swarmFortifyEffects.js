@@ -1,4 +1,5 @@
 import { swarmPilotHasActed } from './swarmSafety.js';
+import { solveLeadAngle } from '../combat/leadAngle.js';
 import { SWARM_FORTIFY_SCHEMA_VERSION, swarmFortifyDevice } from '../data/swarmFortify.js';
 import { WEAPONS } from '../data/weapons.js';
 import { buildWeaponDamagePacket } from './weapons.js';
@@ -378,7 +379,7 @@ function fireKineticTurret({ state, bus, registry, turret, target, effect }) {
     dmg: positive(effect.damage, 8), damageType: 'kinetic',
     projSpeed: positive(definition.projSpeed, 320), range: positive(effect.range, 420),
   };
-  const angle = interceptAngle(turret, target, mount.projSpeed);
+  const angle = solveLeadAngle(turret, target, mount.projSpeed);
   let projectile = null;
   const projectiles = state.entityIndex?.projectiles;
   const projectileCountBefore = projectiles?.length || 0;
@@ -413,30 +414,6 @@ function fireKineticTurret({ state, bus, registry, turret, target, effect }) {
     });
   }
   return projectile;
-}
-
-function interceptAngle(shooter, target, speed) {
-  const rx = target.pos.x - shooter.pos.x;
-  const rz = target.pos.z - shooter.pos.z;
-  const vx = Number.isFinite(target.vel?.x) ? target.vel.x : 0;
-  const vz = Number.isFinite(target.vel?.z) ? target.vel.z : 0;
-  const a = vx * vx + vz * vz - speed * speed;
-  const b = 2 * (rx * vx + rz * vz);
-  const c = rx * rx + rz * rz;
-  let time = null;
-  if (Math.abs(a) < 1e-9) {
-    if (Math.abs(b) > 1e-9) { const root = -c / b; if (root > 0) time = root; }
-  } else {
-    const discriminant = b * b - 4 * a * c;
-    if (discriminant >= 0) {
-      const root = Math.sqrt(discriminant);
-      const candidates = [(-b - root) / (2 * a), (-b + root) / (2 * a)].filter((value) => value > 0);
-      if (candidates.length) time = Math.min(...candidates);
-    }
-  }
-  const aimX = rx + vx * (time || Math.sqrt(c) / speed);
-  const aimZ = rz + vz * (time || Math.sqrt(c) / speed);
-  return Math.atan2(aimZ, aimX);
 }
 
 function isDue(timers, key, tick) {

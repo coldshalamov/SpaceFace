@@ -428,43 +428,6 @@ export function computeRelativeTargetTelemetry(body, target, horizonS = 12, prof
   };
 }
 
-/** Solve a constant-velocity projectile lead. Null means no physical intercept. */
-export function solveIntercept(shooterPos, shooterVel, targetPos, targetVel, projectileSpeed, maxTimeS = 20) {
-  const p = {
-    x: finite(targetPos && targetPos.x) - finite(shooterPos && shooterPos.x),
-    z: finite(targetPos && targetPos.z) - finite(shooterPos && shooterPos.z),
-  };
-  const v = {
-    x: finite(targetVel && targetVel.x) - finite(shooterVel && shooterVel.x),
-    z: finite(targetVel && targetVel.z) - finite(shooterVel && shooterVel.z),
-  };
-  const s = positive(projectileSpeed, 0);
-  if (!(s > 0)) return null;
-
-  const a = v.x * v.x + v.z * v.z - s * s;
-  const b = 2 * (p.x * v.x + p.z * v.z);
-  const c = p.x * p.x + p.z * p.z;
-  let t = INF;
-  if (Math.abs(a) < EPS) {
-    if (Math.abs(b) > EPS) t = -c / b;
-  } else {
-    const d = b * b - 4 * a * c;
-    if (d >= 0) {
-      const root = Math.sqrt(d);
-      const t0 = (-b - root) / (2 * a);
-      const t1 = (-b + root) / (2 * a);
-      if (t0 > EPS) t = t0;
-      if (t1 > EPS) t = Math.min(t, t1);
-    }
-  }
-  if (!Number.isFinite(t) || t <= 0 || t > maxTimeS) return null;
-  const aimPoint = {
-    x: finite(targetPos && targetPos.x) + finite(targetVel && targetVel.x) * t,
-    z: finite(targetPos && targetPos.z) + finite(targetVel && targetVel.z) * t,
-  };
-  return { timeS: t, aimPoint, angle: Math.atan2(aimPoint.z - finite(shooterPos && shooterPos.z), aimPoint.x - finite(shooterPos && shooterPos.x)) };
-}
-
 export class FlightTelemetryBuffer {
   constructor(capacity = 240) {
     this.capacity = Math.max(2, Math.trunc(capacity));
