@@ -57,4 +57,4 @@ State one falsifiable player-outcome hypothesis. Reproduce the gap at the cheape
 
 Commit only the owned paths. Return one scoped draft PR, exact commit, reproduction, checks and unmeasured boundaries. A partial child slice does not close its broader parent. No deployment, automatic merge, paid-agent launch, new dependencies or save-schema migration without the relevant existing workflow.
 
-Generate this packet as an assignment with `node scripts/strategic-chaos.mjs brief SC-03`. See [foundations](../FOUNDATIONS.md), [architecture](../ARCHITECTURE.md) and [agent workflow](../AGENT_WORKFLOW.md).
+Generate this packet as an assignment with `node scripts/strategic-chaos.mjs brief SC-03`. See [foundations](../FOUNDATIONS.md) and [agent workflow](../AGENT_WORKFLOW.md).
