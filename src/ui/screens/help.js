@@ -155,6 +155,7 @@ export const GAMEPAD_ROW_ACTIONS = Object.freeze([
   ['Gather (hold: gather; release: throw)', 'gyreSnare', (g) => g],
   ['Shield pylons (place / link / recall)', 'deployShieldPylon', (g) => g],
   ['Chase / overhead camera', 'steeringView', (g) => g],
+  ['Telekinesis (opens one box; RT throws along your aim)', 'telekinesis', (g) => g],
 ]);
 
 // Rows with no pad action: the analogue sticks and the one verb a pad does not own. Keyed by
@@ -178,6 +179,7 @@ const GAMEPAD_ROW_ORDER = Object.freeze([
   'Gather (hold: gather; release: throw)',
   'Shield pylons (place / link / recall)',
   'Chase / overhead camera',
+  'Telekinesis (opens one box; RT throws along your aim)',
 ]);
 
 // The static rows carry no action, so their text is authored here. Everything else is derived.

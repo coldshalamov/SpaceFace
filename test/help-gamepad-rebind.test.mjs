@@ -64,6 +64,7 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
     ['gyreSnare', 'Gather (hold: gather; release: throw)'],
     ['deployShieldPylon', 'Shield pylons (place / link / recall)'],
     ['steeringView', 'Chase / overhead camera'],
+    ['telekinesis', 'Telekinesis (opens one box; RT throws along your aim)'],
   ];
   assert.deepEqual(taught.map(([action]) => action).sort(), Object.keys(GAMEPAD_DEFAULT_BINDINGS).sort());
   for (const [, label] of taught) assert.equal(stock.some((row) => row[0] === label), true, label);

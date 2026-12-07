@@ -322,7 +322,7 @@ export const GAMEPAD_REBINDABLE = [
   'cycleTarget', 'autoTarget',
   'map', 'codex', 'pause', 'countermeasure', 'travelBurn', 'bomb', 'cycleBomb', 'tabPrev', 'tabNext',
   'scanPulse', 'cruise', 'cloak', 'siteBeam', 'pin', 'pull',
-  'rig', 'deployBeacon', 'jettisonLot', 'gyreSnare', 'steeringView', 'deployShieldPylon', 'cargo',
+  'rig', 'deployBeacon', 'jettisonLot', 'gyreSnare', 'steeringView', 'deployShieldPylon', 'cargo', 'telekinesis',
 ];
 export const GAMEPAD_REBIND_LABELS = {
   accept: 'Accept',
@@ -355,6 +355,7 @@ export const GAMEPAD_REBIND_LABELS = {
   pin: 'Pin: drops an anchor for the Line',
   pull: 'Pull: gravity well at your aim',
   rig: 'Plow: tap to turn the clearing wedge on or off',
+  telekinesis: 'Telekinesis: open a box, press again to cancel',
   deployBeacon: 'Nav beacon: deploy',
   jettisonLot: 'Cargo: jettison lot',
   gyreSnare: 'Gather: hold to gather, release to throw',
