@@ -172,7 +172,12 @@ reviewers failed work for missing evidence, which bought more captures; finished
 - **Test against HEAD plus only your own edits.** Other agents' half-done edits sit in the same
   folder; run checks through `node scripts/test-kit/own-tree.mjs --own=<your files> -- <command>`
   (or `safe-test.ps1 -Own <your files> <tests>`). Every other dirty file is served at HEAD, so a red
-  is yours. A red that only shows without `--own` is someone else's in-flight work: leave it.
+  is yours. A red that only shows without `--own` is someone else's in-flight work: leave it. Only
+  module loads are redirected: a test that reads source text with `fs` sees the working tree, so judge
+  that kind of red against `git show HEAD:<file>`.
+- Behaviour-lock goldens: record and check in a private folder (`--dir=.devshots/lock/<job>`) and copy
+  the changed `.expected.json` files into `design/program/engine/replays` only when you commit, after
+  checking that `git log -1 -- design/program/engine/replays` has not moved since you recorded.
 - Run `npm run gate:show` for the integrated show route, or `npm run check:play-route` for the two title doors.
 - Only one game instance can be measured at a time on this machine. Wrap anything that boots the
   game in `node scripts/fleet/game-lock.mjs run -- <command>`.
