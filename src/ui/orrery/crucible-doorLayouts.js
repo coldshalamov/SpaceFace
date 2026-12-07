@@ -174,9 +174,9 @@ ${PF} .sf-play-ship__yard { grid-area:yard; position:relative; align-self:stretc
 ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__yard { top:-22vh; }
 ${PF} .sf-play-ship__stage { position:absolute; inset:0; }
 ${PF} .sf-play-ship__hero { position:absolute; left:15%; width:70%; top:29%; height:27%; }
-/* the names are bare words on the picture (the same grammar as New Game's ring) */
-${PF} .sf-play-ship .k-word { display:block; padding:2px; margin:0; background:none !important; border:0 !important;
-  border-radius:0; box-shadow:none !important; color:rgb(255 255 255 / .92); text-align:center;
+/* each name sits on a dark pill (the title door scrim family) so it never reads bare over bright art */
+${PF} .sf-play-ship .k-word { display:block; padding:5px 14px 6px; margin:0; background:rgb(12 12 13 / .72) !important; border:0 !important;
+  border-radius:999px; box-shadow:none !important; color:rgb(255 255 255 / .92); text-align:center;
   font:600 17px/1.1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
   text-shadow:0 1px 2px rgb(0 0 0 / .9), 0 2px 12px rgb(0 0 0 / .7); cursor:pointer; }
 ${PF} .sf-play-ship .k-word:is(:hover, :focus-visible) { color:#ffffff; outline:none; }
@@ -209,7 +209,6 @@ ${PF} .sf-play-ship__sheet .sfs__stat { border-bottom-color:rgb(255 255 255 / .1
 ${PF} .sf-play-ship__sheet .sfs__name { color:rgb(255 255 255 / .62); font-size:12px; }
 ${PF} .sf-play-ship__sheet .sfs__num { color:#ffffff; font-family:var(--dp-face-read, "Instrument Sans", sans-serif);
   font-weight:600; font-variant-numeric:tabular-nums; }
-${PF} .sf-play-ship__sheet .sfs__num.is-even { color:var(--dp-ink-mute, #B0AEA6); }
 ${PF} .sf-play-ship__sheet .sfs__pip { height:5px; border-radius:1.5px; background:var(--dp-fin-well-bg); box-shadow:var(--dp-fin-well); }
 ${PF} .sf-play-ship__sheet .sfs__pip.is-lit { background:var(--dp-fin-lit), rgb(255 253 248); box-shadow:0 0 0 1px rgb(255 255 255 / .18); }
 ${PF} .sf-play-ship__sheet .sfs__meaning { display:none; }
