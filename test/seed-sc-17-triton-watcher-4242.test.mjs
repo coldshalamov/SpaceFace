@@ -138,5 +138,8 @@ test('Triton watcher is an aperture monolith facing the wake, seed 4242', async 
   assert.equal(hole.length, 0, 'the aperture is an open window');
   const lamp = byMaterial.get('ApertureLamp');
   const stone = byMaterial.get('MonolithStone');
-  assert.ok(Math.min(...lamp.map(([x]) => x)) > Math.max(...stone.map(([x]) => x)), 'the lamp sits on local +X');
+  // The lamp is a thin lens set into the +X face (rebuilt by the December asset bank, 3cb987de46f: it
+  // used to stand wholly proud, now it straddles the face). It must sit on the +X side and break the surface.
+  assert.ok(Math.min(...lamp.map(([x]) => x)) > 0, 'the lamp sits wholly on local +X');
+  assert.ok(Math.max(...lamp.map(([x]) => x)) > Math.max(...stone.map(([x]) => x)), 'the lamp lens stands proud of the +X face');
 });
