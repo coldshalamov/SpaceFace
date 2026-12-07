@@ -32,7 +32,7 @@ function rosterEntity(state, id, { x, z, boss = false } = {}) {
   const entity = {
     id, type: 'ship', alive: true, team: 2, radius: 12, mass: 16, hull: 55, hullMax: 55,
     pos: { x, z }, vel: { x: 0, z: 0 }, data: {
-      runCohort: 'survival', isBoss: boss, ai: {}, combat: {},
+      runCohort: 'survival', ...(boss ? { boss: { kind: 'swarm', wave: 0 } } : {}), ai: {}, combat: {},
     },
   };
   state.entities.set(id, entity);
@@ -53,7 +53,7 @@ function huntOwner(state, bus, cohort) {
   owner._huntQuietTicks = 0;
   for (const entity of cohort) {
     owner._cohort.set(entity.id, { role: 'member', entity });
-    if (entity.data.isBoss === true) owner._bossIds.add(entity.id);
+    if (entity.data.boss != null) owner._bossIds.add(entity.id);
   }
   return owner;
 }

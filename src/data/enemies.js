@@ -1096,7 +1096,7 @@ export function enemyMindArchetypeFor(combatDoctrineId) {
 export function isEliteCombatant(entity) {
   const data = entity && entity.data;
   if (!data || typeof data !== 'object') return false;
-  if (data.isBoss === true || data.encounterBoss != null || data.missionBoss != null) return true;
+  if (data.boss?.kind === 'sector' || data.encounterBoss != null) return true;
   if (data.aceMemory || data.nemesis) return true;
   const def = ENEMY_BY_ID.get(data.lootTableId || data.enemyTypeId);
   return !!(def && def.rareSpecialist === true);

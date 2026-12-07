@@ -175,7 +175,7 @@ test('a boss kill that closes the census files the chart at the defeat edge', ()
   };
   t.state.entities.set(99, {
     id: 99, type: 'ship', alive: false, pos: { x: 240, z: 1180 },
-    data: { isBoss: true, bossSectorId: 'sector_ashfall_reach', bossPoiId: 'poi_boss' },
+    data: { boss: { kind: 'sector' }, bossSectorId: 'sector_ashfall_reach', bossPoiId: 'poi_boss' },
   });
 
   world._onBossKilled({ id: 99, killerId: 1 });

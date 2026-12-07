@@ -826,7 +826,7 @@ test('OVH-01c1 bosses — a Billiards / Wall Splat contact is a fixed chunk, nev
     makeCollisionCtx(state, bus, kills);
     const boss = makeBody({
       id: 'boss', team: 1, hull: 6000, hullMax: 6000, mass: 500, vel: { x: 40, z: 0 },
-      extra: { data: { isBoss: true, encounter: { id: 'boss' } } },
+      extra: { data: { boss: { kind: 'sector' }, encounter: { id: 'boss' } } },
     });
     const wall = makeBody({ id: 'wall', type: 'asteroid', team: 0, dynamic: false, mass: 1000 });
     const foe = makeBody({ id: 'foe', team: 1, hull: 500, hullMax: 500,

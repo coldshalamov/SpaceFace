@@ -14,6 +14,7 @@ import { capitalOrderKey } from '../ai/capitalBossOrders.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isPlayerOwnedActor, readPlayerAssistChain } from '../combat/impulseKernel.js';
 import { SUBSYSTEM_DEFS } from '../data/combatDefs.js';
+import { bossOf, fightModeOf, fightWaveOf, stampBoss } from './capitalBossRecord.js';
 import { swarmGateFor, swarmLevel, SWARM_BREATH_TICKS, SWARM_RULESET } from '../data/swarmMode.js';
 import { SWARM_SPAWN_RETRY_TICKS } from './swarmSafety.js';
 import { materializeWaveBatch, SURVIVAL_SPAWN_DISTANCE } from './waveMaterialization.js';
@@ -217,9 +218,8 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
     const entities=ctx.state&&ctx.state.entities;
     if(!fights||!entities||typeof entities.get!=='function') return;
     for(const id of Object.keys(fights)){
-      if(typeof id!=='string'||!id.startsWith('swarm:')) continue;
       const record=fights[id];
-      if(!record||record.terminal) continue;
+      if(!record||record.terminal||record.mode!=='swarm') continue;
       // Iron Maw's part strikes belong to physical contact. Aiming only identifies a destination.
       if(record.encounterId===CAPITAL_BOSS_ENCOUNTER_ID) continue;
       if(!swarmChampionMassHit(kind,payload,record.bossId)) continue;
@@ -514,8 +514,8 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
     // ended — the rope is the faster route; the act shed guarantees the ladder.
     if(c.type==='actChanged') system._shedPlatesForAct(r,c.index);
     // Presentation/telemetry are facts; they are not a second executor for damage or spawns.
-    const arenaBossName = c.type === 'started' ? ctx.state.entities.get(r.bossId)?.data?.arenaBossName : null;
-    ctx.bus.emit(`capitalBoss:${c.type}`, arenaBossName ? { ...c, name: arenaBossName } : c);
+    const bossName = c.type === 'started' ? bossOf(ctx.state.entities.get(r.bossId))?.name : null;
+    ctx.bus.emit(`capitalBoss:${c.type}`, bossName ? { ...c, name: bossName } : c);
   };
   const system={
     name:'capitalBossEncounters',
@@ -582,7 +582,8 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       listen('capitalBoss:start',p=>system.start(p));
       listen('capitalBoss:detach',p=>system.detach(p.fightId));
       listen('run:wavePlanned',(payload)=>{
-        if (liveSwarmIronMaw(ctx.state)?.fightId !== `swarm:w${payload?.wave}`) system._clearMawFood(ctx.state);
+        const liveMaw = liveSwarmIronMaw(ctx.state);
+        if (!liveMaw || liveMaw.wave !== payload?.wave) system._clearMawFood(ctx.state);
       });
       listen('run:ended',()=>system._clearMawFood(ctx.state));
       listen('run:waveMaterialized',onMawSupplyAdmitted);
@@ -631,6 +632,8 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       // when the boss's own authored hit lands the kill inside the score's step, the after-action
       // screen pauses the sim before the next tick, so the record is still live at the berth.
       listen('player:respawn',()=>system._rewindDefeatedFights('recovery',{interrupted:true}));
+      // A hull saved before it carried its boss record gets one from its fight, once.
+      listen('save:loaded',()=>system._restampBosses());
       listen('save:loaded',()=>{
         const player=ctx.state.entities&&typeof ctx.state.entities.get==='function'
           ?ctx.state.entities.get(ctx.state.playerId):null;
@@ -640,13 +643,17 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
         system._rewindDefeatedFights('save_loaded');
       });
     },
-    start({encounterId,fightId,bossId,targetId,mirror=1}) {
+    start({encounterId,fightId,bossId,targetId,mirror=1,mode,wave}) {
       if(!validFightId(fightId)) throw new TypeError('Invalid fight id');
+      // The record says what kind of fight it is; the id is only its key. A start that names no
+      // mode (an older caller, a hand-built fixture) is read once from its id.
+      const fightMode=typeof mode==='string'?mode:fightModeOf(fightId);
+      const fightWave=Number.isInteger(wave)?wave:fightWaveOf(fightId);
       const store=root(),id=fightId,old=store.fights[id];
       // A swarm champion's hull is already on the field. The throw-mass is not. The ledger
       // keeps a second start from doubling rocks, including ones the player already spent.
       const placeSwarmBallast=(liveBossId)=>{
-        if(typeof id!=='string'||!id.startsWith('swarm:')) return;
+        if(fightMode!=='swarm') return;
         const spawn=ctx.helpers&&ctx.helpers.spawnEntity;
         if(typeof spawn!=='function') return;
         const boss=ctx.state.entities&&ctx.state.entities.get(liveBossId);
@@ -668,6 +675,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       if(Object.keys(store.fights).length>=16) throw new Error('Detach settled capital fights before creating another');
       if(Object.values(store.fights).filter(r=>!r.terminal).length>=3) throw new Error('At most three live capital fights');
       const r=createCapitalBossFight({encounterId,fightId,bossId,targetId,mirror,tick:ctx.state.tick});
+      r.mode=fightMode;r.wave=fightWave;
       store.fights[id]=r;
       bindCharacter(r);
       // Close the stock-fire gate BEFORE the first AI tick, not on the first authored cast.
@@ -944,7 +952,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
         type: 'wreck',
         // Campaign salvage belongs to this sector, not the mission-pinned boss. Swarm
         // slabs remain arena-owned and never enter the campaign world-record bag.
-        ...(!r.fightId.startsWith('swarm:') ? { homeSectorId: boss.homeSectorId
+        ...(r.mode!=='swarm' ? { homeSectorId: boss.homeSectorId
           || boss.data?.homeSectorId || ctx.state.world?.currentSectorId } : {}),
         pos: { x: world.x, z: world.z },
         vel: { x: Number(boss.vel && boss.vel.x) || 0, z: Number(boss.vel && boss.vel.z) || 0 },
@@ -954,7 +962,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
         data: {
           kind: 'wreck', label: spec.label, scanLabel: spec.label, name: spec.label,
           masslineTetherable: true,
-          capitalPlate: { fightId: r.fightId, bossId: r.bossId, plateId: spec.id, covers: spec.covers },
+          capitalPlate: { fightId: r.fightId, mode: r.mode, bossId: r.bossId, plateId: spec.id, covers: spec.covers },
           identityKey: `capital_plate:${r.fightId}/${spec.id}`,
           // The aftermath package keeps a torn plate reading as a boss part, not generic
           // debris — the same render path fracture pieces use. Row 547 lets a plate name its
@@ -1045,7 +1053,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       // whose death the score never observed — the paused after-action screen froze it first.
       const live=interrupted&&r.terminal==null&&r.started===true&&r.targetId===ctx.state.playerId;
       if(r.terminal!=='defeat'&&!live) return false;
-      if(typeof r.fightId==='string'&&r.fightId.startsWith('swarm:')) return false;
+      if(r.mode==='swarm') return false;
       if(r.encounterId===LAST_ARGUMENT.scoreId) return false;
       if(r.cast) ctx.bus.emit('capitalBoss:telegraphEnd',{fightId:r.fightId,castId:r.cast.id,reason:'rewind'});
       r.cast=null;r.recovery=null;r.terminal=null;r.targetKilled=false;
@@ -1070,6 +1078,23 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
         system.rewindAct(id,reason,{interrupted});
       }
     },
+    _restampBosses() {
+      const entities=ctx&&ctx.state&&ctx.state.entities;
+      const fights=ctx&&ctx.state&&ctx.state.capitalBossEncounters&&ctx.state.capitalBossEncounters.fights;
+      if(!fights||!entities||typeof entities.get!=='function') return 0;
+      let stamped=0;
+      for(const r of Object.values(fights)) {
+        if(!r||r.terminal||r.bossId==null) continue;
+        const boss=entities.get(r.bossId);
+        if(!boss||boss.alive===false||bossOf(boss)) continue;
+        let spec=null;
+        try { spec=requireCapitalBossEncounter(r.encounterId); } catch { spec=null; }
+        stampBoss(boss,{kind:r.mode==='swarm'?'swarm':'capital',name:(spec&&spec.score&&spec.score.name)||'',
+          wave:r.wave,fightId:r.fightId,scoreId:r.encounterId,mode:r.mode});
+        stamped+=1;
+      }
+      return stamped;
+    },
     detach(fightId) {
       const store=root(),r=store.fights[String(fightId)];if(!r) return false;
       bindCharacter(r,false);
@@ -1089,8 +1114,12 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       for(const [id,r] of Object.entries(data.fights)) {
         if(!validFightId(id)||id!==r.fightId) throw new TypeError('Capital save identity mismatch');
         fights[id]=restoreCapitalBossFight(r);
+        // Older records carry no mode/wave: read them once from the id.
+        if(typeof fights[id].mode!=='string') fights[id].mode=fightModeOf(id);
+        if(!Number.isInteger(fights[id].wave)) fights[id].wave=fightWaveOf(id);
       }
       ctx.state.capitalBossEncounters={version:1,fights,orders:clone(data.orders)};
+      system._restampBosses();
     },
     rebind(fightId,roles) {
       const r=root().fights[String(fightId)];if(!r) throw new Error('Unknown fight to rebind');
@@ -1114,7 +1143,7 @@ export function capitalBossInRange(record,boss,target) {
   if(!boss||!target) return false;
   // W-2 2026-12-06: a Swarm capital fight never goes quiet at range; the pilot who drifts away
   // finds the fight still running, not a frozen boss.
-  if(typeof record.fightId==='string'&&record.fightId.startsWith('swarm:')) return true;
+  if(record.mode==='swarm') return true;
   const s=requireCapitalBossEncounter(record.encounterId).score;
   return Math.hypot(target.pos.x-boss.pos.x,target.pos.z-boss.pos.z)<=
     (record.started&&!record.suspended?s.suspendRadius:s.engageRadius);

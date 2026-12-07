@@ -410,7 +410,7 @@ export function shouldVirtualizeFarActor(entity, state) {
   if (data.persistenceOwner === BORROWED_SUN.owner) return false;
   if (isWorldSiteStaticAnatomy(entity)) return false;
   if (flags.persistent || flags.missionPinned || data.missionPinned || data.missionId) return false;
-  if (data.isBoss || data.namedAceId || data.uniqueWreckId || data.uniqueWreck) return false;
+  if (data.boss || data.namedAceId || data.uniqueWreckId || data.uniqueWreck) return false;
   // A hand-built story character (Solstice, Ravel, Vesper, Bracket) is owned by its system's own
   // census, which adopts bodies by a part stamp and mints any missing one every second. The lean far
   // row drops that stamp, so shelving a body made the owner mint a replacement beside the shell, and

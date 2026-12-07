@@ -20,7 +20,7 @@ export function isCapitalPlateRecord(record) {
 }
 
 export function captureCapitalPlateSource(entity, recordId) {
-  if (!isDetachedCapitalPlate(entity) || entity.data.capitalPlate.fightId.startsWith('swarm:')) return null;
+  if (!isDetachedCapitalPlate(entity) || entity.data.capitalPlate.mode === 'swarm') return null;
   const source = { version: 1, recordId, body: {}, data: {} };
   for (const key of BODY_KEYS) {
     if (entity[key] !== undefined && !(key === 'ttl' && !Number.isFinite(entity[key]))) source.body[key] = clone(entity[key]);
@@ -37,7 +37,7 @@ export function capitalPlateSpecFromRecord(record) {
     || record.kind !== 'wreck' || record.type !== 'wreck' || record.markerId || record.missionId
     || record.enemyTypeId != null || record.isBoss === true
     || !isDetachedCapitalPlate({ type: 'wreck', data: source.data })
-    || source.data.capitalPlate.fightId.startsWith('swarm:')
+    || source.data.capitalPlate.mode === 'swarm'
     || record.identityKey !== identityKey || source.data.identityKey !== identityKey
     || !Number.isFinite(source.data.salvageTimeLeft) || source.data.salvageTimeLeft < 0
     || (source.data._carry != null && (!Number.isFinite(source.data._carry) || source.data._carry < 0))

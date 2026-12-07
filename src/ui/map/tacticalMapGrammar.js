@@ -71,7 +71,7 @@ const LEGACY_SIGNAL_JOB = Object.freeze({
 export function isBossContact(entity) {
   const data = entity && entity.data;
   if (!data) return false;
-  if (data.isBoss === true || data.encounterBoss != null || data.missionBoss != null) return true;
+  if (data.boss != null || data.encounterBoss != null) return true;
   const enemyId = data.enemyTypeId || data.lootTableId || data.archetypeId || null;
   const enemyDef = enemyId ? ENEMY_DEF_BY_ID.get(enemyId) : null;
   const job = enemyId ? enemyJobFor(enemyId) : null;

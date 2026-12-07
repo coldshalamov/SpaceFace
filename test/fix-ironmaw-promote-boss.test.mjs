@@ -34,7 +34,7 @@ function bootWorld(seed = 42) {
 }
 
 const bosses = (state) => [...state.entities.values()]
-  .filter((e) => e && e.alive !== false && e.data && e.data.isBoss);
+  .filter((e) => e && e.alive !== false && e.data && e.data.boss);
 
 test('REDUCED -> FULL promote with a combat hull already in the bag still spawns the Iron Maw', () => {
   const { state, world, helpers } = bootWorld(42);

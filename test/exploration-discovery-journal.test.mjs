@@ -173,7 +173,7 @@ test('defeating Iron Maw records a durable exploration trophy', () => {
     alive: false,
     pos: { x: 240, z: 1180 },
     data: {
-      isBoss: true,
+      boss: { kind: 'sector' },
       bossSectorId: 'sector_ashfall_reach',
       bossPoiId: 'poi_boss',
     },

@@ -71,13 +71,13 @@ test('a boss hull keys to its reserve stock without a swarm character row', () =
   const prepared = { ...spec, id: `foundry-flight-reserve:1:${bossRow.key}:0` };
   assert.equal(flightStockKey(prepared, STATE, 'foundry'), bossRow.key);
   // The claim also proves the prepared body is this exact composition (the stock appearance
-  // match). Materialization stamps (ai, runWave, missionTag, swarmChampion...) are not authored
+  // match). Materialization stamps (ai, runWave, missionTag, boss...) are not authored
   // selectors, so the live packet actor fingerprints the same as the prepared exemplar.
   const liveBoss = {
     ...spec, id: 368,
     data: {
       ...spec.data, runWave: 5, runRole: 'elite', missionTag: 'capital_boss',
-      swarmChampion: true, swarmGateGroup: 'rear', ai: { huntPlayer: true, forcePlayerTarget: true },
+      boss: { kind: 'swarm', wave: 5 }, swarmGateGroup: 'rear', ai: { huntPlayer: true, forcePlayerTarget: true },
     },
   };
   assert.equal(

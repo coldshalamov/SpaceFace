@@ -66,7 +66,7 @@ function pressEligible(victim, playerId, now) {
   if (victim.type !== 'ship' && victim.type !== 'drone') return false;
   const data = victim.data || {};
   const ai = data.ai || {};
-  if (data.isBoss === true || data.encounterBoss === true || data.missionBoss === true
+  if (data.boss?.kind === 'sector' || data.encounterBoss === true
     || data.aceMemory || data.missionTag || data.missionId
     || ai.isBoss === true || ai.fanatic === true || ai.ace === true
     || ai.moraleImmune === true) return false;

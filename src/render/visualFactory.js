@@ -8288,7 +8288,7 @@ export function createVisualFactory({
             if (e.data?.circuitNode === true) return stampBuiltVisual(buildCircuitNode(e));
             // The commander ring has to land even when a headless build cannot paint the hull.
             // In the game the hull builds, and the ring is added to that hull.
-            const marked = e.data?.circuitCommander === true;
+            const marked = e.data?.boss?.kind === 'commander';
             let hull = null;
             try {
               hull = stampBuiltVisual(optimizeStaticBatches(buildShipMesh(e, resolvePalette(e), chromeMaterials)));

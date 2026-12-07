@@ -452,7 +452,7 @@ test('a released disabled hull remains ballistic, and repair closes the option w
 
 test('authored bosses and aces cannot enter generic surrender recovery', { skip: !surrenderRecovery }, () => {
   for (const hostileData of [
-    { isBoss: true },
+    { boss: { kind: 'sector' } },
     { encounterBoss: true },
     { aceMemory: { aceId: 'ace_vanta' } },
     { aiArchetype: 'miniboss_capital' },

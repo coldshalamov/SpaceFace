@@ -279,8 +279,8 @@ test('all eight non-Foundry arena bosses wear ring-free hardware including Quarr
       alive: true,
       radius: 60,
       data: stampedKind
-        ? { swarmChampion: true, bossDressing: { kind: stampedKind, law: arenaId } }
-        : { swarmChampion: true },
+        ? { boss: { kind: 'swarm', wave: 0 }, bossDressing: { kind: stampedKind, law: arenaId } }
+        : { boss: { kind: 'swarm', wave: 0 } },
     };
     dressing.updateBossDressing(entity, mesh, 0, 1 / 60, { arenaId });
     dressing.updateBossDressing(entity, mesh, 1.0, 1 / 60, { arenaId });
@@ -305,7 +305,7 @@ test('boss dressing re-seats across authored hull swap with scale normalization 
 
   const millBoss = {
     id: 34, type: 'ship', alive: true, radius: 60,
-    data: { swarmChampion: true, bossDressing: { kind: 'seam_crusher', law: 'asteroid_mill' } },
+    data: { boss: { kind: 'swarm', wave: 0 }, bossDressing: { kind: 'seam_crusher', law: 'asteroid_mill' } },
   };
   dressing.updateBossDressing(millBoss, boundary, 0, 1 / 60, { arenaId: 'asteroid_mill' });
   assert.ok(fallbackHull.getObjectByName('seam_crusher_dressing'), 'initial bind lands on fallback hull');
@@ -332,7 +332,7 @@ test('boss dressing re-seats across authored hull swap with scale normalization 
   // Reusing entity.id = 34 in a subsequent arena run switches dressing role cleanly.
   const hiveBoss = {
     id: 34, type: 'ship', alive: true, radius: 60,
-    data: { swarmChampion: true, bossDressing: { kind: 'queen_warden', law: 'the_hive' } },
+    data: { boss: { kind: 'swarm', wave: 0 }, bossDressing: { kind: 'queen_warden', law: 'the_hive' } },
   };
   dressing.updateBossDressing(hiveBoss, boundary, 2.0, 1 / 60, { arenaId: 'the_hive' });
   assert.equal(authoredHull.getObjectByName('seam_crusher_dressing'), undefined, 'previous boss dressing disposed');

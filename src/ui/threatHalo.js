@@ -148,7 +148,7 @@ const TETHER_CUT_WINDOW_TICKS = tetherPlan && Number.isFinite(tetherPlan.commitT
 // closing hull rewrites the tag a few times a second, not every frame.
 export function haloKindWord(entity, role = '') {
   const data = (entity && entity.data) || {};
-  if (data.arenaBossName) return data.arenaBossName;
+  if (data.boss?.name) return data.boss.name;
   const kind = ENEMY_KIND_WORD_BY_ID.get(data.enemyTypeId) || ENEMY_KIND_WORD_BY_ID.get(data.lootTableId);
   if (kind) return kind;
   const raw = String(role || '').trim().toLowerCase().replace(/[_-]+/g, ' ');

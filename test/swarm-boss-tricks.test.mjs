@@ -571,7 +571,7 @@ test('a champion row that returns in the deep rotation keeps its trick', () => {
   const h = createBoot(40);
   startWave(h, 40);
   const wing = cohort(h).filter((entity) => entity.data.lootTableId === 'corsair_raider'
-    && entity.data.swarmChampion === true);
+    && entity.data.boss?.kind === 'swarm');
   assert.equal(wing.length, 5, 'the deep decade fields the wing');
   for (const entity of wing) {
     assert.equal(entity.data.swarmBossWing, 'corsair_wing');

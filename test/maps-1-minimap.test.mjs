@@ -63,7 +63,7 @@ test('every fighting kind draws by its job, with a distinct hue per job off the 
   assert.equal(classifyContactRole({ type: 'ship', data: { enemyTypeId: 'mirrorjaw_foreman' } }), 'wall');
   assert.equal(isBossContact({ type: 'ship', data: { enemyTypeId: 'mirrorjaw_foreman' } }), true);
   assert.equal(isBossContact({ type: 'ship', data: { enemyTypeId: 'wasp_swarmer' } }), false);
-  assert.equal(isBossContact({ type: 'ship', data: { enemyTypeId: 'future_x', isBoss: true } }), true);
+  assert.equal(isBossContact({ type: 'ship', data: { enemyTypeId: 'future_x', boss: { kind: 'sector' } } }), true);
 
   assert.equal(classifyContactRole({ type: 'station', data: {} }), 'station');
   assert.equal(classifyContactRole({ type: 'station', data: { isGate: true } }), 'gate');

@@ -756,7 +756,7 @@ export const survivalAnnounce = {
     const enemyId = rec.enemyId;
     if (typeof enemyId !== 'string' || !ENEMY_BY_ID.has(enemyId)) return;
 
-    if (this._tryBossArrival(wave, enemyId)) return;
+    if (this._tryBossArrival(wave, enemyId, rec)) return;
     if (this._tryReinforcementTell(wave, rec)) return;
     this._tryCounterHint(enemyId);
   },
@@ -1107,16 +1107,15 @@ export const survivalAnnounce = {
    * The wave-10 boss gets a real arrival: its own authored telegraph, a camera beat, and a danger
    * alert — fired when the hull actually exists, not when the wave nominally opens.
    *
-   * Gated on the PLAN objective being 'boss' as well as the hull being capital-class, so an ordinary
+   * Gated on the PLAN objective being 'boss' as well as the hull carrying the boss record, so an ordinary
    * wave that happens to field something heavy never borrows the boss beat.
    */
-  _tryBossArrival(wave, enemyId) {
+  _tryBossArrival(wave, enemyId, rec) {
     if (this._bossAnnouncedWave === wave) return false;
     if (this._planWave !== wave) return false;
     const plan = this._plan;
     if (!plan || !plan.objective || plan.objective.kind !== 'boss') return false;
-    const def = ENEMY_BY_ID.get(enemyId);
-    if (!def || def.shipClass !== 'capital') return false;
+    if (!rec || !rec.boss) return false;
 
     this._bossAnnouncedWave = wave;
     // The boss's counterHint is a near-restatement of its telegraph ("cross the bow"), so the

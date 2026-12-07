@@ -108,7 +108,7 @@ test('a champion and a freight stowaway keep stock visual recipes', () => {
   champion.id = 610;
   champion.occupantGeneration = 1;
   champion.data.runCohort = 'survival';
-  champion.data.swarmChampion = true;
+  champion.data.boss = { kind: 'swarm', wave: 0 };
   assert.equal(representativeCombatRecipeForEntity(champion)?.data?.lootTableId, enemyId,
     'a Swarm champion keeps its roster hulls stock visual identity');
 

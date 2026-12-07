@@ -128,8 +128,8 @@ function isOrdinaryWallCrash(payload, state) {
   const type = victim?.type || payload.type || payload.victimType;
   const data = victim?.data;
   return type === 'ship' && payload.victimClass !== 'boss'
-    && !data?.swarmChampion && !data?.isBoss && data?.bossId == null
-    && !data?.missionTag && !data?.bossDressing;
+    && !data?.boss
+    && !data?.missionTag;
 }
 
 /**

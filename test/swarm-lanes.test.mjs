@@ -236,7 +236,7 @@ test('swarmElites: affix stamps keep the aura lane exact and the aura gate agree
     const bodies = [];
     for (let i = 0; i < 40; i++) {
       const e = sim.spawn({ type: 'ship', team: 2, pos: { x: i * 30, z: 0 }, vel: { x: 0, z: 0 }, radius: 7, mass: 30,
-        hull: 60, hullMax: 60, data: { runCohort: 'survival', swarmChampion: true, runWave: 12 } });
+        hull: 60, hullMax: 60, data: { runCohort: 'survival', boss: { kind: 'swarm', wave: 12 }, runWave: 12 } });
       bodies.push(e);
       elites._stampAffix(state, run, e, 0);
       // Every stamp is synced: the lane equals the walk after each one (the verify mode throws on a miss).

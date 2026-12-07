@@ -217,7 +217,7 @@ test('the real swarmElites stamp path drives the voice end to end', () => {
       id: 2000 + i, alive: true, pos: { x: 0, z: 0 }, type: 'ship',
       hull: 100, hullMax: 100, armor: 0, armorMax: 0, shield: 0, shieldMax: 0,
       maxSpeed: 60, combatSpeed: 50, thrust: 40,
-      data: { runCohort: 'survival', runWave: 50, runRole: 'fodder', swarmChampion: true },
+      data: { runCohort: 'survival', runWave: 50, runRole: 'fodder', boss: { kind: 'swarm', wave: 50 } },
     };
     state.entities.set(b.id, b);
     bodies.push(b);

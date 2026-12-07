@@ -49,10 +49,10 @@ function bootBossRound() {
       data: { runCohort: 'survival', runWave: WAVE, ai: {}, ...data },
     };
     state.entities.set(id, entity);
-    survivalWave._cohort.set(id, { role: data.isBoss ? 'boss' : 'chaff', entity });
+    survivalWave._cohort.set(id, { role: data.boss ? 'boss' : 'chaff', entity });
     return entity;
   };
-  const boss = body({ isBoss: true });
+  const boss = body({ boss: { kind: 'swarm', wave: WAVE } });
   survivalWave._bossIds.add(boss.id);
   const pack = [];
   for (let i = 0; i < PACK; i++) pack.push(body());

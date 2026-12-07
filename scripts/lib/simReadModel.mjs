@@ -1669,14 +1669,14 @@ function projectDomainLeaf(rule, v, state) {
     for (const [id, fight] of Object.entries(v?.fights || {})) {
       if (!fight || fight.started !== true || fight.terminal != null) continue;
       const cast = fight.cast;
-      fights[id] = { fightId: fight.fightId, encounterId: fight.encounterId,
+      fights[id] = { fightId: fight.fightId, mode: fight.mode, wave: fight.wave, encounterId: fight.encounterId,
         bossId: fight.bossId, targetId: fight.targetId, started: true,
         suspended: fight.suspended, terminal: null, actIndex: fight.actIndex,
         phase: fight.phase, clock: fight.clock,
         plates: Array.isArray(fight.plates) ? fight.plates.map(p => ({ id: p.id, attached: p.attached, strainTicks: p.strainTicks })) : null,
         cast: cast ? { id: cast.id, beatId: cast.beatId, startedAt: cast.startedAt,
           locked: cast.locked, shapes: cast.shapes } : null };
-      if (fight.fightId === 'swarm:w5' && fight.encounterId === IRON_MAW.id && fight.recovery) {
+      if (fight.mode === 'swarm' && fight.encounterId === IRON_MAW.id && fight.recovery) {
         fights[id].recovery = selectPresentationFields(fight.recovery, ['beatId', 'startedAt', 'durationTicks', 'cancelled', 'mawFed', 'mawCounter']);
       }
     }

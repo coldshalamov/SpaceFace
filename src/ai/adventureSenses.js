@@ -57,7 +57,7 @@ export function isAdventureSensesActive(state, entity) {
   if (entity.type !== 'ship' && entity.type !== 'drone') return false;
   if (entity.id === state.playerId) return false;
   const d = entity.data || {};
-  if (d.missionTag || d.storyTag || d.scenarioRole || d.encounterId || d.isBoss || d.bountyTarget || d.ambientRaidId || d.swarmChampion) return false;
+  if (d.missionTag || d.storyTag || d.scenarioRole || d.encounterId || d.boss || d.bountyTarget || d.ambientRaidId) return false;
   return true;
 }
 

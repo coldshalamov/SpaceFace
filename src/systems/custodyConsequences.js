@@ -594,7 +594,7 @@ function eligible(entity, state) {
   if (!entity || entity.id === state.playerId || !['ship', 'drone'].includes(entity.type)) return false;
   const data = entity.data || {};
   const ai = data.ai || {};
-  if (data.isBoss || data.encounterBoss || data.missionBoss || data.aceMemory
+  if (data.boss?.kind === 'sector' || data.encounterBoss || data.aceMemory
     || ai.isBoss || ai.fanatic || ai.ace || ai.moraleImmune || ai.surrenderImmune) return false;
   const authored = [ai.archetype, ai.aiArchetype, ai.role, ai.spawnContext, ai.encounterKind, data.aiArchetype, data.role]
     .filter(Boolean).join(' ').toLowerCase();

@@ -405,6 +405,7 @@ test('Item 10 & 11: no per-frame layout reads / querySelector in swarmHudLayer; 
   assert.match(SWARM_HUD_LAYER_CSS, /prefers-reduced-motion:\s*reduce/);
   assert.match(SWARM_HUD_LAYER_CSS, /html\.sf-reduce-motion \.sf-swhud__xp-flash/);
   assert.equal(formatSwarmRoundKicker({ wave: 6 }), 'ROUND 6');
+  assert.equal(formatSwarmRoundKicker({ wave: 31, telemetry: { deepContinued: true } }), 'ROUND 31 · DEEP');
   assert.equal(formatSwarmRoundName({ wave: 6 }), 'The Charge');
   assert.equal(formatSwarmPickLabel(1, true, 1), '+1 pick');
   assert.equal(formatSwarmPickLabel(2, false, 1), '2 picks');
@@ -452,7 +453,7 @@ test('the boss plate reads live hull and parts before an older bridge receipt', 
     assert.equal(d.bossPct.textContent, '100%', 'the intro can paint before its body arrives');
 
     state.entities.set(2, { id: 2, type: 'ship', alive: true, hull: 4800, hullMax: 6000,
-      data: { swarmChampion: true, runWave: 5 } });
+      data: { boss: { kind: 'swarm', wave: 5 }, runWave: 5 } });
     survivalHud.update(DT, state);
     assert.equal(d.bossPct.textContent, '80%');
     assert.equal(d.bossFill.style.transform, 'scaleX(0.8)');

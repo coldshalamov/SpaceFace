@@ -325,7 +325,7 @@ try {
         tris += Math.floor((n || 0) / 3);
       });
       const u = root.userData || {}; const d = e.data || {}; const ai = d.ai || {};
-      const why = ['isBoss', 'encounterBoss', 'missionBoss', 'bossId', 'bossDressing', 'champion', 'namedAceId', 'aceId', 'aceMemory', 'promotedPilot', 'storyTargetId', 'missionTag', 'missionId', 'trafficRole', 'name', 'callsign', 'interactive', 'missionCritical'].filter((k) => d[k])
+      const why = ['boss', 'encounterBoss', 'bossDressing', 'champion', 'namedAceId', 'aceId', 'aceMemory', 'promotedPilot', 'storyTargetId', 'missionTag', 'missionId', 'trafficRole', 'name', 'callsign', 'interactive', 'missionCritical'].filter((k) => d[k])
         .concat(['isBoss', 'namedAceId', 'aceId', 'ace', 'fanatic', 'name'].filter((k) => ai[k]).map((k) => 'ai.' + k));
       rows.push({ id, def: d.defId || d.typeId || null, player: id === S.playerId, team: e.team, nodes, auto, draws, tris,
         family: u.wholeShipLodFamilyInstalled === true, level: u.wholeShipLodActiveLevel || (u.lod && u.lod.level) || null,

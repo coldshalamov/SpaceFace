@@ -200,7 +200,7 @@ test('createKillFeed caps at four rows, expires on TTL, destroy cleans up', () =
 test('Swarm keeps accidental wall crashes out of the combat toast lane', () => {
   const state = killState({ run: { kind: 'survival', phase: 'active', ruleset: 'swarm' } });
   state.entities.set(10, { id: 10, type: 'ship', data: { name: 'Wasp' } });
-  state.entities.set(11, { id: 11, type: 'ship', data: { name: 'Iron Maw', swarmChampion: true } });
+  state.entities.set(11, { id: 11, type: 'ship', data: { name: 'Iron Maw', boss: { kind: 'swarm', wave: 0 } } });
   const crash = {
     id: 10, type: 'ship', killerId: null, pos: { x: 1400, z: 0 },
     presentation: { cause: 'terrain_collision', surface: 'structure', playerCaused: false },

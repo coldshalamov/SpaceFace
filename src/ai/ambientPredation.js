@@ -1083,7 +1083,7 @@ function isAmbientPredatorCandidate(state, entity, now) {
   if (ai.activity && ai.activity.targetId != null) return false;
   if (data.combat && data.combat.targetId != null) return false;
   if (data.missionId != null || data.missionTag != null || data.missionPinned === true) return false;
-  if (data.isBoss === true || data.encounterBoss != null || data.scenarioActorId != null) return false;
+  if (data.boss?.kind === 'sector' || data.encounterBoss != null || data.scenarioActorId != null) return false;
   if (data.activityActorSlotId != null || ai.ceresActivityAmbushPhase != null) return false;
   if (ai.parleySquadId != null || data.runCohort != null || data.playerOwned === true) return false;
   if (Number.isFinite(ai.ambientRaidCooldownUntil) && ai.ambientRaidCooldownUntil > now) return false;

@@ -539,16 +539,17 @@ test('sixteen real rounds: survive boundaries, stage routes, champions, and one 
     } else if (round.kind === 'commander') {
       const landed = tickUntil(h, () => {
         for (const entity of h.state.entities.values()) {
-          if (entity && entity.alive !== false && entity.data && entity.data.circuitCommander) return true;
+          if (entity && entity.alive !== false && entity.data && entity.data.boss?.kind === 'commander') return true;
         }
         return false;
       }, 800);
       assert.ok(landed, 'the commander takes the field');
       const commander = [...h.state.entities.values()].find((entity) => entity && entity.alive !== false
-        && entity.data && entity.data.circuitCommander);
+        && entity.data && entity.data.boss?.kind === 'commander');
       assert.equal(commander.data.scanLabel, round.commanderName);
       assert.equal(commander.data.callsign, round.commanderName);
-      assert.notEqual(commander.data.swarmChampion, true, 'the commander is not a second stage boss');
+      assert.equal(commander.data.boss.kind, 'commander', 'the commander is its own boss kind, not a second stage champion');
+      assert.equal(commander.data.boss.name, round.commanderName);
       survivalAnnounce.init(h.ctx);
       survivalAnnounce._wave = h.state.run.wave;
       survivalAnnounce._linesThisWave = MAX_LINES_PER_WAVE;

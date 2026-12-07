@@ -85,6 +85,8 @@ test('S14 — an act change announces the score callout once, and only for swarm
     assert.deepEqual(calls.map((e) => e.p.text), ['RIP ITS RUDDER']);
     // A non-swarm record at the same index announces nothing.
     h.record().fightId = 'mission:x:boss';
+    h.record().mode = 'adventure';
+    h.record().mode = 'adventure';
     h.record().actIndex = 2;
     h.sim.bus.emit('capitalBoss:actChanged', { type: 'actChanged', index: 2 });
     assert.equal(h.emitted.filter((e) => e.id === 'swarm:announce').length, 1);

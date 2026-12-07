@@ -19,7 +19,7 @@ export const WHOLE_SHIP_LOD_RUNTIME_DEMOTION = true;
 export function isOrdinaryLodShip(entity) {
   if (!entity || entity.type !== 'ship' || entity.isPlayer || entity.alive === false || entity.team !== 1) return false;
   const d = entity.data || {}, ai = d.ai || {}, flags = entity.flags || {};
-  return !(d.isBoss || d.encounterBoss || d.missionBoss || d.bossId || d.bossDressing
+  return !(d.boss || d.encounterBoss || d.bossDressing
     || d.champion || d.namedAceId || d.aceId || d.aceMemory || d.promotedPilot
     || d.storyTargetId || d.missionTag || d.missionId || d.trafficRole || d.name || d.callsign
     || d.interactive || d.missionCritical || ai.isBoss || ai.namedAceId || ai.aceId

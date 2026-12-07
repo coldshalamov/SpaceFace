@@ -604,7 +604,7 @@ function installRecorder(installOptions) {
     const d = e.data || {};
     return { type: e.type, team: e.team ?? null, faction: e.factionId ?? null, radius: e.radius ?? null, gen: e.occupantGeneration ?? null,
       keys: Object.keys(e).slice(0, 40), dataKeys: Object.keys(d).slice(0, 40), defId: d.defId ?? null, typeId: d.typeId ?? null, loot: d.lootTableId ?? null,
-      enemyId: d.enemyId ?? null, cohort: d.runCohort ?? null, role: d.runRole ?? null, runWave: d.runWave ?? null, champion: d.champion ?? d.swarmChampion ?? null,
+      enemyId: d.enemyId ?? null, cohort: d.runCohort ?? null, role: d.runRole ?? null, runWave: d.runWave ?? null, champion: d.champion ?? (d.boss ? true : null),
       elite: d.swarmElite ?? d.eliteId ?? null, callin: d.swarmCallin ?? null, split: d.swarmSplit ?? null, kind: d.kind ?? null,
       recipe: e.visualRecipe ? e.visualRecipe.key : null, admission: e.presentationAdmission ?? null, mesh: meshWho(meshOf(id)) };
   };

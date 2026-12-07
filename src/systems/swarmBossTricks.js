@@ -606,7 +606,7 @@ export const swarmBossTricks = {
     for (const entity of st.entityList || []) {
       if (!entity || entity.alive === false || entity.id === boss.id || entity.id === st.playerId) continue;
       if (!LOOSE_DRAG_TYPES.has(entity.type)) continue;
-      if (entity.data && entity.data.runCohort === 'survival' && entity.data.swarmChampion) continue;
+      if (entity.data && entity.data.runCohort === 'survival' && entity.data.boss) continue;
       if (entity.data && entity.data.missionTag === 'capital_boss') continue;
       const impulse = regentDragImpulse(entity, boss.pos, REGENT_DRAG_INTERVAL_TICKS / 60);
       if (!impulse) continue;

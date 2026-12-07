@@ -136,11 +136,12 @@ test('X4 P0: a boss frame drives an audible source (the E fader is not a dead ga
 });
 
 test('X4 P0: the boss latch reads the canonical boss marks', () => {
-  assert.equal(isBossBody({ data: { isBoss: true } }), true);
+  assert.equal(isBossBody({ data: { boss: { kind: 'swarm' } } }), true);
+  assert.equal(isBossBody({ data: { boss: { kind: 'sector' } } }), true);
   assert.equal(isBossBody({ data: { encounterBoss: 'x' } }), true);
-  assert.equal(isBossBody({ data: { missionBoss: { id: 1 } } }), true);
-  assert.equal(isBossBody({ data: { bossDressing: 'arena' } }), true);
-  assert.equal(isBossBody({ data: { missionTag: 'capital_boss' } }), true);
+  // The old private marks no longer make a boss: the hull carries the one record or it is not one.
+  assert.equal(isBossBody({ data: { bossDressing: 'arena' } }), false);
+  assert.equal(isBossBody({ data: { missionTag: 'capital_boss' } }), false);
   assert.equal(isBossBody({ data: { lootTableId: 'enemy_lancer' } }), false);
   assert.equal(isBossBody({ data: null }), false);
   assert.equal(isBossBody(null), false);
@@ -148,7 +149,7 @@ test('X4 P0: the boss latch reads the canonical boss marks', () => {
   const prev = audio.rt;
   const prevState = audio.state;
   audio.rt = { _bossIds: new Set([7]), _bossActive: true };
-  audio.state = { entities: { values: () => [{ id: 3, data: { isBoss: true } }, { id: 4, data: {} }][Symbol.iterator]() } };
+  audio.state = { entities: { values: () => [{ id: 3, data: { boss: { kind: 'swarm' } } }, { id: 4, data: {} }][Symbol.iterator]() } };
   try {
     assert.equal(audio._seedBossLatchFromState(), 1);
     assert.equal(audio.rt._bossActive, true);

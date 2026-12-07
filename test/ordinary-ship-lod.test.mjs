@@ -54,7 +54,7 @@ test('a dead-band hover never moves the presented tier in either direction', () 
 test('only ordinary anonymous hostile ships are eligible and live loads require explicit controller ownership', () => {
   const npc = { type: 'ship', team: 1, data: { defId: 'ship_wasp' } };
   assert.equal(isOrdinaryLodShip(npc), true);
-  for (const data of [{ isBoss: true }, { namedAceId: 'a' }, { missionTag: 'x' }, { interactive: true }]) {
+  for (const data of [{ boss: { kind: 'sector' } }, { namedAceId: 'a' }, { missionTag: 'x' }, { interactive: true }]) {
     assert.equal(isOrdinaryLodShip({ ...npc, data }), false);
   }
   assert.equal(isOrdinaryLodShip({ ...npc, isPlayer: true }), false);
@@ -112,7 +112,7 @@ test('first admission and prewarm use a fresh exact-family projection, and rejec
   assert.equal(initialWholeShipLodPublicationSafe(entity, boundary, 'lod2', 'wholeships/other.glb', 1100), false);
   camera.fov = 70; camera.updateProjectionMatrix();
   assert.equal(initialWholeShipLodPublicationSafe(entity, boundary, 'lod2', file, 1100), false);
-  entity.data.isBoss = true;
+  entity.data.boss = { kind: 'sector' };
   assert.equal(initialWholeShipLodForBoundary(entity, boundary, 1100), 'lod0');
 });
 
@@ -151,7 +151,7 @@ test('first authored tier survives priming and can promote when lod0 was not ini
   // An ineligible boss still uninstalls the controller instead of retaining old tiers.
   boundary.remove(replacement);
   const bossRoot = new THREE.Group(); boundary.add(bossRoot);
-  entity.data.isBoss = true;
+  entity.data.boss = { kind: 'sector' };
   installWholeShipLodFamilyController(boundary, entity, () => {}, { committedAuthored: { root: bossRoot } });
   assert.equal(boundary.userData.wholeShipLodFamilyInstalled, false);
   assert.equal(boundary.userData.wholeShipLodActiveLevel, null);

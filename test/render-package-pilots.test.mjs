@@ -3061,7 +3061,7 @@ for (const scenario of ['approach', 'protection', 'failure', 'stale', 'parked'])
     const pending = current.boundary.userData.wholeShipLodTransitionPromise;
     assert.ok(pending); await started;
     assert.equal(slots(), scenario === 'parked' ? 3 : 5, 'the pending sibling owns a parked candidate or tier-specific pool slot');
-    if (scenario === 'protection') { current.entity.data.isBoss = true; current.boundary.userData.updateLod('lod1'); }
+    if (scenario === 'protection') { current.entity.data.boss = { kind: 'sector' }; current.boundary.userData.updateLod('lod1'); }
     else if (scenario !== 'failure') { sample(current, 160); current.boundary.userData.updateLod('lod0'); }
     if (scenario === 'stale') {
       sample(current, 80); current.boundary.userData.updateLod('lod1');
@@ -3079,7 +3079,7 @@ for (const scenario of ['approach', 'protection', 'failure', 'stale', 'parked'])
       assert.equal(active.parent, current.boundary);
       assert.equal(current.boundary.userData.wholeShipLodActiveLevel, 'lod0');
       assert.equal(witnessLeaf.isMesh, false, 'other live boundary keeps its pooled surface');
-      delete current.entity.data.isBoss;
+      delete current.entity.data.boss;
       if (scenario === 'parked') {
         sample(siblingWitness, 80); siblingWitness.boundary.userData.updateLod('lod1');
         const transition = siblingWitness.boundary.userData.wholeShipLodTransitionPromise; assert.ok(transition); await transition;

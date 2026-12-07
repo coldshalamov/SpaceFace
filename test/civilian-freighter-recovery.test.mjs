@@ -405,7 +405,7 @@ test('civilian recovery excludes hostile, nonmanifest, non-hauler, active, boss,
     ['nonmanifest', { cargoManifest: null }],
     ['non-hauler', { role: 'escort' }],
     ['active neutral', { ai: { passive: false } }],
-    ['boss', { data: { isBoss: true } }],
+    ['boss', { data: { boss: { kind: 'sector' } } }],
     ['ace', { data: { aceMemory: { aceId: 'ace-cinder' } } }],
     ['mission', { data: { missionId: 'mission-escort-1' } }],
   ];

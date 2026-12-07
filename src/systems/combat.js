@@ -1090,7 +1090,7 @@ export const combat = {
     if (bossFights) {
       for (const fight of Object.values(bossFights)) {
         if (!fight || fight.terminal || fight.suspended || fight.started !== true) continue;
-        if (typeof fight.fightId === 'string' && fight.fightId.startsWith('swarm:')) continue;
+        if (fight.mode === 'swarm') continue;
         if (fight.targetId !== t.id) continue;
         receipt.capitalBossFightId = fight.fightId;
         try {

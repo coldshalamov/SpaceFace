@@ -13,7 +13,7 @@ export function admitStuntThreat(entity, encounterId = 'encounter') {
   const eligible = data.runCohort === 'survival' && data.rewardEligible !== false && data.unbudgetedAdd !== true;
   const named = data.threatClass;
   const threatClass = !eligible ? 'none' : THREAT_REWARDS[named] ? named
-    : data.isBoss === true || data.bossId != null ? 'boss'
+    : data.boss?.kind === 'sector' ? 'boss'
       : data.isElite === true || data.elite === true || data.runRole === 'elite' ? 'elite'
         : data.hullClass === 'heavy' || data.role === 'heavy' || data.runRole === 'heavy' ? 'heavy'
           : ['skirmisher', 'specialist', 'support', 'disruptor', 'reach', 'anchor'].includes(data.runRole ?? data.role) ? 'skirmisher' : 'fodder';

@@ -5840,7 +5840,7 @@ function checkDreadnoughtBossSpawnsAndStaysDefeated() {
   // 1. Entering Ashfall Reach (the sector authored with poi_boss) spawns exactly one dreadnought.
   const ctx = makeWorldHarness();
   world.enterSector('sector_ashfall_reach');
-  const activeBosses1 = ctx.spawned.filter((e) => e.data && e.data.isBoss);
+  const activeBosses1 = ctx.spawned.filter((e) => e.data && e.data.boss?.kind === 'sector');
   assert.equal(activeBosses1.length, 1, 'Ashfall Reach entry should spawn exactly one dreadnought boss');
   const boss = activeBosses1[0];
   assert.equal(boss.data.bossPoiId, 'poi_boss', 'boss entity should carry its poi_boss linkage');
@@ -5860,19 +5860,19 @@ function checkDreadnoughtBossSpawnsAndStaysDefeated() {
   // 3. Re-entering the sector does NOT respawn the boss (stays defeated — survives reload).
   const beforeCount = ctx.spawned.length;
   world.enterSector('sector_ashfall_reach');
-  const newBosses = ctx.spawned.slice(beforeCount).filter((e) => e.data && e.data.isBoss);
+  const newBosses = ctx.spawned.slice(beforeCount).filter((e) => e.data && e.data.boss?.kind === 'sector');
   assert.equal(newBosses.length, 0, 'defeated boss must not respawn on sector re-entry');
 
   // 4. A fresh harness (new save) on the same sector DOES spawn the boss (defeat is per-save).
   const ctx2 = makeWorldHarness();
   world.enterSector('sector_ashfall_reach');
-  const freshBosses = ctx2.spawned.filter((e) => e.data && e.data.isBoss);
+  const freshBosses = ctx2.spawned.filter((e) => e.data && e.data.boss?.kind === 'sector');
   assert.equal(freshBosses.length, 1, 'a new save should spawn the boss fresh (defeat is per-save, not global)');
 
   // 5. A non-boss sector never spawns one.
   const ctx3 = makeWorldHarness();
   world.enterSector('sector_helios_prime');
-  const heliosBosses = ctx3.spawned.filter((e) => e.data && e.data.isBoss);
+  const heliosBosses = ctx3.spawned.filter((e) => e.data && e.data.boss?.kind === 'sector');
   assert.equal(heliosBosses.length, 0, 'a sector without a poi_boss POI must not spawn a dreadnought');
 }
 checkDreadnoughtBossSpawnsAndStaysDefeated();

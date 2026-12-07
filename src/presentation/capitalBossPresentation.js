@@ -87,7 +87,7 @@ export function capitalBossReadouts(state,out,mouth=readIronMawMouth(state)) {
    }
    n+=1;
    readout.fightId=r.fightId;readout.encounterId=r.encounterId;readout.bossId=r.bossId;
-   readout.name=boss.data?.arenaBossName||score?.name||'';readout.actId=act?act.id:null;readout.actTitle=act?act.title:'';
+   readout.name=boss.data?.boss?.name||score?.name||'';readout.actId=act?act.id:null;readout.actTitle=act?act.title:'';
    readout.hull=hull;
    readout.hullMax=Number.isFinite(hullMax)?hullMax:0;
    readout.hullFraction=Number.isFinite(hullMax)&&hullMax>0?clamp01(hull/hullMax):0;

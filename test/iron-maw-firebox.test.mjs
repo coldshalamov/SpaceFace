@@ -18,7 +18,7 @@ function mawState() {
     capitalBossEncounters: {
       fights: {
         'swarm:w3': {
-          fightId: 'swarm:w3', encounterId: 'capital_boss_hulk', bossId: 1, phase: 'recovery', suspended: false,
+          fightId: 'swarm:w3', mode: 'swarm', wave: 3, encounterId: 'capital_boss_hulk', bossId: 1, phase: 'recovery', suspended: false,
           clock: 10, recovery: { beatId: 'port_battery', startedAt: 0, durationTicks: 300 },
         },
       },

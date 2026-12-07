@@ -323,7 +323,7 @@ test('the swarm boss meter reads hull and carries plates as pips while a colossu
   tick(h, 5);
   // The survival HUD reads the marked champion off the entity bag — stamp the mark the wave
   // materializer stamps in production.
-  h.boss.data.swarmChampion = true;
+  h.boss.data.boss = { kind: 'swarm', wave: 0 };
   const vitals = survivalHud._bossVitals(h.state);
   assert.ok(vitals && vitals.winMeter === 'hull', 'the champion bar is a hull bar');
   assert.equal(vitals.plates.length, spec.plates.length);
@@ -338,7 +338,7 @@ test('the swarm boss meter reads hull and carries plates as pips while a colossu
   // A compositional champion — no score fight — keeps the same hull meter, with no pips.
   const h2 = bootScoreFight('capital_boss_nest_carrier', { swarm: true });
   tick(h2, 1);
-  h2.boss.data.swarmChampion = true;
+  h2.boss.data.boss = { kind: 'swarm', wave: 0 };
   delete h2.state.capitalBossEncounters.fights[h2.fightId];
   const plain = survivalHud._bossVitals(h2.state);
   assert.ok(plain && plain.plates.length === 0 && plain.pct != null,

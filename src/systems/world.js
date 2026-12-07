@@ -310,6 +310,7 @@ import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { raceLeaseActive } from './racingSteer.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isFirstFreightActive } from '../onboarding/opportunityAdmission.js';
+import { stampBoss } from './capitalBossRecord.js';
 import {
   consumeEmbodimentPayload,
   createEmptyEmbodimentCache,
@@ -862,7 +863,7 @@ export const world = {
     this._unsubs.push(bus.on('entity:destroyed', (p) => handleMachineTokenDestroyed(this, p || {})));
     this._unsubs.push(bus.on('entity:destroyed', (p) => {
       const entity = p?.entity;
-      if (!isDetachedCapitalPlate(entity) || entity.data.capitalPlate.fightId.startsWith('swarm:')) return;
+      if (!isDetachedCapitalPlate(entity) || entity.data.capitalPlate.mode === 'swarm') return;
       // Residency and Continue dispose bodies without consuming the finite source. An
       // actual lifetime removal (including a fully salvaged plate) closes its world row.
       if (['sector_residency', 'save_restore', 'run_reset', 'virtualize'].includes(p.reason)) return;
@@ -915,7 +916,7 @@ export const world = {
     this._unsubs.push(bus.on('encounter:telegraph', (p) => this._onFrontierRumorEncounter(p || {})));
     this._unsubs.push(bus.on('uniqueWreck:scanBlocked', (p) => this._onUniqueWreckScanBlocked(p || {})));
     // Mark the boss POI defeated when the dreadnought dies, so it does not respawn on sector
-    // re-entry or save reload. (The entity carries data.isBoss + data.bossSectorId/bossPoiId.)
+    // re-entry or save reload. (The entity carries data.boss (kind sector) + data.bossSectorId/bossPoiId.)
     this._unsubs.push(bus.on('entity:killed', (p) => {
       this._onBossKilled(p || {});
       this._onDurableEntityKilled(p || {});
@@ -1098,7 +1099,7 @@ export const world = {
     const d = e.data || (e.data = {});
     if (d.tethysEntranceRunId === TETHYS_BLACK_MARKET_RUN.runId) return;
     // Boss path already recorded outcome:defeated — do not clobber with destroyed.
-    if (d.isBoss) return;
+    if (d.boss?.kind === 'sector') return;
     const state = this.state;
     // Derive durable identity even when bag empty and no prior demote stamp.
     if (!d.worldRecordId) {
@@ -1159,7 +1160,7 @@ export const world = {
     if (!p || !p.id) return;
     const e = this.state.entities.get(p.id);
     const d = e && e.data;
-    if (!d || !d.isBoss) return;
+    if (!d || d.boss?.kind !== 'sector') return;
     const sectorId = d.bossSectorId || this.state.world.currentSectorId;
     const poiId = d.bossPoiId;
     if (!sectorId || !poiId) return;
@@ -2620,7 +2621,7 @@ export const world = {
       const ent = this._spawnFromDurableRecord(rec, sectorId);
       if (!ent) continue;
       spawned++;
-      if (ent.data && ent.data.isBoss) {
+      if (ent.data && ent.data.boss?.kind === 'sector') {
         spawnedBoss = true;
         if (active) active.boss = { entityId: ent.id, poiId: ent.data.bossPoiId || rec.bossPoiId };
       }
@@ -2722,7 +2723,8 @@ export const world = {
         spec.data.ai = Object.assign({}, spec.data.ai || {}, rec.ai);
       }
       if (rec.isBoss && spec.data) {
-        spec.data.isBoss = true;
+        // The saved record keeps its own isBoss field (save shape); the live hull gets its record.
+        stampBoss(spec, { kind: 'sector', name: spec.data.name || spec.name || '', mode: 'adventure' });
         spec.data.bossPoiId = rec.bossPoiId;
         spec.data.bossSectorId = rec.bossSectorId || sectorId;
       }
@@ -5647,7 +5649,7 @@ export const world = {
     const level = clamp(lvHi, lvLo, 15);
     const spec = makeEnemySpawnSpec('dreadnought_boss', level, pos, { startedTick: this.state.tick });
     spec.data = spec.data || {};
-    spec.data.isBoss = true;          // flag so the kill handler can find this entity cheaply
+    stampBoss(spec, { kind: 'sector', name: bossPoi.name || spec.data.name || spec.name || '', mode: 'adventure' });
     spec.data.bossPoiId = bossPoi.id; // links back to the discovery record to mark defeated
     spec.data.bossSectorId = sector.id;
     let ent = null;
@@ -7068,7 +7070,7 @@ export const world = {
       }
       const ent = this._spawnFromDurableRecord(rec, sectorId);
       if (!ent) continue;
-      if (ent.data && ent.data.isBoss) {
+      if (ent.data && ent.data.boss?.kind === 'sector') {
         active.boss = { entityId: ent.id, poiId: ent.data.bossPoiId || rec.bossPoiId };
       }
       if (ent.type === 'ship') {

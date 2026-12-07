@@ -146,15 +146,15 @@ test('seed 4242: a score toast fading does not take the arrow off the ring', () 
     survivalHud._chain = 4;
     survivalHud._pushEarn('+10 SCORE');
     survivalHud.update(1 / 60, state);
-    assert.match(survivalHud._dom.threatWord.textContent, /HOLD/);
+    assert.match(survivalHud._swarmView.roundUnit, /Hold/);
     state.simTime = 10;
+    survivalHud._earnUntil = -1;
     survivalHud.update(1 / 60, state);
-    assert.equal(survivalHud._earn, null);
     assert.equal(survivalHud._objectiveKind, 'hold');
     assert.equal(survivalHud._plan, plan);
     assert.equal(survivalHud._chain, 4);
-    assert.match(survivalHud._dom.threatWord.textContent, /HOLD/);
-    assert.match(survivalHud._dom.threatWord.textContent, /↑/);
+    assert.match(survivalHud._swarmView.roundUnit, /Hold/);
+    assert.match(survivalHud._swarmView.roundUnit, /↑/);
   } finally {
     survivalHud.destroy();
     globalThis.document = previous;
@@ -189,7 +189,7 @@ test('seed 4242: a hive node is a sac, and the commander wears a ring', () => {
   assert.equal(fighter.getObjectByName('circuit-node'), undefined, 'an ordinary ship stays a ship');
   const commander = factory.build({
     type: 'ship', id: 'circuit-commander', radius: 9,
-    data: { circuitCommander: true, callsign: 'ADA VENN' },
+    data: { boss: { kind: 'commander', name: 'ADA VENN', wave: 0 }, callsign: 'ADA VENN' },
   });
   assert.ok(commander.getObjectByName('circuit-commander'), 'the commander is marked');
   assert.equal(commander.getObjectByName('circuit-node'), undefined);
@@ -226,7 +226,7 @@ test('seed 4242: the commander\'s name is on the glass', () => {
   const player = { id: 1, alive: true, pos: { x: 400, z: 0 }, type: 'ship' };
   const commander = {
     id: 2, alive: true, type: 'ship', hull: 40, hullMax: 80,
-    data: { circuitCommander: true, scanLabel: CIRCUIT_COMMANDER_NAME, callsign: CIRCUIT_COMMANDER_NAME },
+    data: { boss: { kind: 'commander', name: CIRCUIT_COMMANDER_NAME, wave: 0 }, scanLabel: CIRCUIT_COMMANDER_NAME, callsign: CIRCUIT_COMMANDER_NAME },
   };
   const entities = new Map([[player.id, player], [commander.id, commander]]);
   const state = {
@@ -240,8 +240,8 @@ test('seed 4242: the commander\'s name is on the glass', () => {
   try {
     survivalHud.init({ state, bus, helpers: {} });
     survivalHud.update(1 / 60, state);
-    assert.equal(survivalHud._dom.boss.hidden, false);
-    assert.equal(survivalHud._dom.bossWord.textContent, CIRCUIT_COMMANDER_NAME);
+    assert.equal(survivalHud._swarmView.bossVisible, true);
+    assert.equal(survivalHud._swarmView.bossName, CIRCUIT_COMMANDER_NAME);
   } finally {
     survivalHud.destroy();
     globalThis.document = previous;

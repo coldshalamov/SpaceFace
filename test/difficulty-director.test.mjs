@@ -156,7 +156,7 @@ test('a player who is actually resolving the fight keeps it — no mercy steal',
 test('pin release exemptions: bosses, lawful pressure on wanted, encounter squads', () => {
   // Authored duel — the boss owns its resolution.
   let h = makeHarness({ attackerAi: {} });
-  h.attacker.data.isBoss = true;
+  h.attacker.data.boss = { kind: 'sector' };
   takeHits(h, 320, 2);
   assert.notEqual(h.attacker.data.ai.forceFlee, true, 'boss fights are never interrupted');
   h.dir.destroy();

@@ -982,7 +982,7 @@ function bossDressingKindFor(entity, arenaId = null) {
   const data = entity && entity.data;
   const kind = data && data.bossDressing && data.bossDressing.kind;
   if (BOSS_DRESSING_KINDS.has(kind)) return kind;
-  if (data && (data.swarmChampion === true || data.isBoss === true) && arenaId) {
+  if (data && data.boss != null && data.boss.kind !== 'commander' && arenaId) {
     const fallback = ARENA_CHAMPION_DRESSING[arenaId];
     if (fallback && BOSS_DRESSING_KINDS.has(fallback)) return fallback;
   }

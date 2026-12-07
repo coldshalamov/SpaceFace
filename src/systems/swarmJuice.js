@@ -275,8 +275,8 @@ export const swarmJuice = {
     // have landed since the last sweep. One fresh sweep at champion-death time makes the
     // down decision (and the census) against the whole wing, not the bodies the collector
     // happened to have seen (REVIEW-FIX05-BATCH finding 2).
-    if (victim && victim.data && victim.data.swarmChampion === true
-      && victim.data.runWave === run.wave && !this._bossDownSent) {
+    if (victim && victim.data && victim.data.boss?.kind === 'swarm'
+      && victim.data.boss.wave === run.wave && !this._bossDownSent) {
       this._collectChampions(st, run.wave);
     }
     if (this._boss.has(victim)) this._markBossDead(st, run.wave);
@@ -747,7 +747,7 @@ export const swarmJuice = {
       // A champion felled inside the first scan window still counts toward the wing's
       // census — `total` is what the wave fielded, not what happens to be standing.
       const data = e.data;
-      if (data && data.swarmChampion === true && data.runWave === wave) this._addBossBody(e);
+      if (data && data.boss?.kind === 'swarm' && data.boss.wave === wave) this._addBossBody(e);
     }
   },
 

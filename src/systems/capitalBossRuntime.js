@@ -40,19 +40,12 @@ import { isSwarmIronMawFight } from '../combat/capitalBossGeometry.js';
 const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 
 /**
- * FB-024 — swarm champion fights carry the `swarm:` prefix on their fight id. They bind the
- * SAME injected ports, but there is no mission row: the run owns the ledger and the spawn, and
+ * FB-024 — swarm champion fights carry the `swarm:` prefix on their fight id; the record
+ * says so with mode 'swarm'. They bind the SAME injected ports, but there is no mission row: the run owns the ledger and the spawn, and
  * "active" means a live survival run with both roles still on the field.
  */
-const SWARM_FIGHT_PREFIX = 'swarm:';
-export function isSwarmFightId(fightId) {
-  return typeof fightId === 'string' && fightId.startsWith(SWARM_FIGHT_PREFIX);
-}
-
-function survivalWaveOfFightId(fightId) {
-  const m = typeof fightId === 'string' ? fightId.match(/:w(\d+)/) : null;
-  return m ? Number(m[1]) : 1;
-}
+// A Swarm fight is record.mode === 'swarm'; the round is record.wave (never read off the id).
+const waveOfFight = (record) => (record && record.wave > 0 ? record.wave : 1);
 
 function survivalRunLive(state) {
   const run = state && state.run;
@@ -109,7 +102,7 @@ function spawnSwarmBossChunks(context, record, boss) {
   const rng = typeof state.rng === 'function' ? state.rng : null;
   const roll = (lo, hi) => lo + (rng ? rng() : 0.5) * (hi - lo);
   const count = Math.round(roll(SWARM_BOSS_CHUNKS.min, SWARM_BOSS_CHUNKS.max + 0.999));
-  const bossName = (boss.data && (boss.data.scanLabel || boss.data.name)) || 'capital hulk';
+  const bossName = (boss.data && ((boss.data.boss && boss.data.boss.name) || boss.data.scanLabel || boss.data.name)) || 'capital hulk';
   const name = String(bossName).replace(/\s+/g, ' ').toUpperCase();
   const label = `${name} CHUNK`;
   const vel = boss.vel && Number.isFinite(boss.vel.x) ? boss.vel : { x: 0, z: 0 };
@@ -149,7 +142,7 @@ function spawnSwarmBossChunks(context, record, boss) {
       spec.physicsBody = { mass: SWARM_MAW_OFFCUT.mass, radius: SWARM_MAW_OFFCUT.radius, dynamic: true };
       spec.data.scanLabel = `${name} OFFCUT`;
       spec.data[SWARM_MAW_OFFCUT_TAG] = true;
-      const fightWave = survivalWaveOfFightId(record.fightId);
+      const fightWave = waveOfFight(record);
       if (Number.isInteger(fightWave)) {
         spec.data[SWARM_MAW_OFFCUT_KEEP_KEY] = fightWave + SWARM_MAW_OFFCUT.keepRoundsAfter;
       }
@@ -270,7 +263,7 @@ function withSwarmBossRites(system) {
       if (!fights) return;
       // The change carries no fightId — correlate the live swarm record at that act.
       const record = Object.values(fights).find((r) => r && !r.terminal
-        && isSwarmFightId(r.fightId) && r.actIndex === change.index);
+        && r.mode === 'swarm' && r.actIndex === change.index);
       if (!record) return;
       const act = (requireCapitalBossEncounter(record.encounterId).score.acts || [])[change.index];
       if (!act || typeof act.callout !== 'string' || !act.callout) return;
@@ -283,7 +276,7 @@ function withSwarmBossRites(system) {
       const fights = state.capitalBossEncounters && state.capitalBossEncounters.fights;
       if (!fights) return;
       for (const [fightId, record] of Object.entries(fights)) {
-        if (!isSwarmFightId(fightId) || record.bossId !== p.id || record.swarmAmmoChunks) continue;
+        if (record.mode !== 'swarm' || record.bossId !== p.id || record.swarmAmmoChunks) continue;
         const boss = state.entities && typeof state.entities.get === 'function'
           ? state.entities.get(record.bossId) : null;
         // CX-113: the Iron Maw's own death — two halves that stay through round six, sixty scrap
@@ -439,7 +432,7 @@ export function createProductionCapitalBossEncounters() {
   return withBossArmorPlates(withSwarmBossRites(withLastArgument(createCapitalBossEncounters({
     observe(record, state, helpers) {
       if (isLastArgumentFight(record)) return observeLastArgument(record, state, helpers);
-      const swarmFight = isSwarmFightId(record.fightId);
+      const swarmFight = record.mode === 'swarm';
       const gauntletFight = record.fightId === GAUNTLET_REGENT_FIGHT_ID;
       const runFight = swarmFight || gauntletFight;
       const mission = runFight ? null : missionById(state, record.fightId);
@@ -485,12 +478,12 @@ export function createProductionCapitalBossEncounters() {
       const state = ctx.state;
       const boss = state.entities.get(record.bossId);
       if (!boss) throw new Error('Wing request reached an unresolved boss');
-      const swarmFight = isSwarmFightId(record.fightId);
+      const swarmFight = record.mode === 'swarm';
       if (swarmFight || record.fightId === GAUNTLET_REGENT_FIGHT_ID) {
         // The survival run is the owner: its wave's budget slot pays for the wing, its ledger
         // survives the tick, and each member is restamped as a run cohort exactly like a wave
         // materialization — arena contract, player hunt, morale/surrender immune.
-        const wave = survivalWaveOfFightId(record.fightId);
+        const wave = waveOfFight(record);
         const ownerId = `${SURVIVAL_WAVE_OWNER_PREFIX}${wave}`;
         // The ledger's owner for a swarm fight is the capital system's own state root — the
         // run record itself rejects unknown keys (`validateRunState` whitelists), while this

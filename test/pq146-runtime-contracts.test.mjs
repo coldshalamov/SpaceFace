@@ -102,7 +102,7 @@ test('threat admission is immutable per life and every survival body is admitted
   h.bus.emit('entity:spawned', { id: 3, entity: heavy });
   assert.equal(heavy.data.stuntThreat.threatClass, 'heavy');
   assert.equal(heavy.data.stuntThreat.styleBudget, 400);
-  heavy.data.isBoss = true;
+  heavy.data.boss = { kind: 'sector' };
   h.bus.emit('entity:killed', { id: 3, killerId: 0, tick: 40 });
   assert.equal(h.state.stunts.combo.baseScore, 400, 'a later boss flag cannot promote an admitted life');
   const stray = ship(4, { runCohort: 'survival', unbudgetedAdd: true });

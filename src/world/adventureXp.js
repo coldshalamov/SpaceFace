@@ -87,7 +87,7 @@ export function installAdventureXp(owner) {
     if (!e || e.id === state.playerId || e.type !== 'ship') return;
     if (e.team === 0 && !(e.data && e.data.ai && e.data.ai.hostile)) return; // no XP for killing your own side
     const d = e.data || {};
-    if (d.isBoss) return earn(XP.bossKill, 'kill', `Destroyed ${d.name || e.name || 'the boss'}`);
+    if (d.boss) return earn(XP.bossKill, 'kill', `Destroyed ${d.name || e.name || 'the boss'}`);
     const hull = Number(e.hullMax) || 150;
     const xp = Math.min(XP.killMax, Math.max(XP.killMin, hull * XP.killPerHull));
     earn(xp, 'kill', `Destroyed ${d.name || e.name || 'a hostile'}`);

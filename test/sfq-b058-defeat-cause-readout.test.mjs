@@ -188,7 +188,7 @@ test('a dead champion names the volley that outlived its body; an unbanked id st
     const boss = {
       id: 42, alive: true, type: 'ship', team: 1,
       pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
-      data: { lootTableId: 'dreadnought_boss', runWave: 5, swarmChampion: true },
+      data: { lootTableId: 'dreadnought_boss', runWave: 5, boss: { kind: 'swarm', wave: 5 } },
     };
     harness.state.entities.set(boss.id, boss);
     // The boss falls to the player; its body is reaped before the last volley lands.

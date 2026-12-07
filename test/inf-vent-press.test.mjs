@@ -33,7 +33,7 @@ function world() {
     hull('c', 900),
     hull('d', 1200),
     hull('far', 2000),
-    hull('boss', 300, { data: { isBoss: true } }),
+    hull('boss', 300, { data: { boss: { kind: 'sector' } } }),
     hull('runner', 350, { ai: { fsm: 'flee' } }),
     hull('busy', 380, { target: 99 }),
     hull('law', 390, { ai: { activity: { kind: 'attack_run', targetId: PLAYER, reason: 'security_response:x' } } }),

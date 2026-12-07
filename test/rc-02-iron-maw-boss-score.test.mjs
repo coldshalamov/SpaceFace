@@ -693,7 +693,7 @@ function bootOpenMawCredit() {
   h.state.entities.set(boss.id, boss);
   h.state.entityList.push(boss);
   fightStore(h).fights[MAW_FIGHT_ID] = {
-    fightId: MAW_FIGHT_ID, encounterId: 'capital_boss_hulk', bossId: boss.id,
+    fightId: MAW_FIGHT_ID, mode: 'swarm', wave: 5, encounterId: 'capital_boss_hulk', bossId: boss.id,
     terminal: null, bossKilled: false, suspended: false, phase: 'recovery', clock: 10,
     recovery: { beatId: 'port_battery', startedAt: 10, durationTicks: 300 },
     nextAt: 310, wings: {},

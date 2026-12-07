@@ -193,7 +193,7 @@ test('the Asteroid Mill first champion materializes wearing seam_crusher through
   const plan = startWave(h, FIRST_CHAMPION_WAVE, MILL_ARENA_ID);
   assert.equal(plan.swarm.bossId, 'iron_maw', 'the first champion wave is the first rotation row');
   const boss = firstChampionBoss(h);
-  assert.equal(boss.data.swarmChampion, true, 'the boss is an owed champion');
+  assert.equal(boss.data.boss?.kind, 'swarm', 'the boss is an owed champion');
   assert.equal(boss.data.missionTag, 'capital_boss', 'the score binds the dressed hull');
   assert.equal(boss.data.runRole, MILL_BOSS_ROLE.role, 'the elite package slot rode in');
   assert.deepEqual(boss.data.bossDressing, { kind: 'seam_crusher', law: MILL_ARENA_ID },
@@ -204,7 +204,7 @@ test('the Hive first champion materializes wearing queen_warden through the real
   const h = boot(FIRST_CHAMPION_WAVE, HIVE_ARENA_ID);
   startWave(h, FIRST_CHAMPION_WAVE, HIVE_ARENA_ID);
   const boss = firstChampionBoss(h);
-  assert.equal(boss.data.swarmChampion, true);
+  assert.equal(boss.data.boss?.kind, 'swarm');
   assert.equal(boss.data.runRole, HIVE_BOSS_ROLE.role);
   assert.deepEqual(boss.data.bossDressing, { kind: 'queen_warden', law: HIVE_ARENA_ID });
 });
@@ -219,7 +219,7 @@ test('the Rift and Cryo champions carry their planned names on the dressed hull'
     const boss = firstChampionBoss(h);
     assert.deepEqual(boss.data.bossDressing, { kind, law: arenaId });
     assert.equal(plan.swarm.bossLabel, name);
-    assert.equal(boss.data.arenaBossName, name);
+    assert.equal(boss.data.boss.name, name);
     assert.equal(boss.data.scanLabel, name);
   }
 });

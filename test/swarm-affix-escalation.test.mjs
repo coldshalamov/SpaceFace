@@ -58,7 +58,7 @@ function body(id, wave, { champion = true, role = 'fodder', x = 0, z = 0 } = {})
     hull: 100, hullMax: 100, armor: 0, armorMax: 0,
     shield: 0, shieldMax: 0,
     maxSpeed: 60, combatSpeed: 50, thrust: 40,
-    data: { runCohort: 'survival', runWave: wave, runRole: role, swarmChampion: champion },
+    data: { runCohort: 'survival', runWave: wave, runRole: role, ...(champion ? { boss: { kind: 'swarm', wave } } : {}) },
   };
 }
 

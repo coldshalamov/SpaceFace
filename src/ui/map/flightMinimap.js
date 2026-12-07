@@ -533,7 +533,7 @@ export function contactDisplayName(entity, role, { isSwarm = false } = {}) {
   const data = entity && entity.data;
   const kind = data && (ENEMY_KIND_WORD_BY_ID.get(data.enemyTypeId) || ENEMY_KIND_WORD_BY_ID.get(data.lootTableId));
   const word = kind || (role === 'civilian' ? (isSwarm ? '' : civilianWord(entity)) : contactRoleWord(role));
-  const raw = (data && (data.arenaBossName || data.name || data.callsign || data.enemyName || data.label)) || entity?.name || '';
+  const raw = (data && (data.boss?.name || data.name || data.callsign || data.enemyName || data.label)) || entity?.name || '';
   const cleaned = String(raw).replace(/\s+\d+(?:\.\d+)?\s*(?:wu|u)\b/gi, '').replace(/[…]+/g, '').replace(/\s+/g, ' ').trim();
   if (isSwarm && (role === 'civilian' || /^traffic$/i.test(cleaned))) return '';
   if (!cleaned) return word;

@@ -2907,7 +2907,7 @@ export const barkDirector = {
     const data = hull.data || {};
     const ai = data.ai || {};
     // Authored narrative combatants keep their authored contract (shovePanic's exemption shape).
-    if (data.isBoss === true || data.encounterBoss === true || data.missionBoss === true
+    if (data.boss?.kind === 'sector' || data.encounterBoss === true
       || data.aceMemory || data.missionTag || data.missionId
       || ai.isBoss === true || ai.fanatic === true || ai.ace === true
       || ai.moraleImmune === true) return false;

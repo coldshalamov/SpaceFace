@@ -1,5 +1,6 @@
 import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { findSwarmLocalSeat } from '../systems/swarmSafety.js';
+import { stampBoss } from '../systems/capitalBossRecord.js';
 
 /**
  * The ONE place a score's own `capital_hull` actor becomes a body. Missions and Swarm both
@@ -43,6 +44,8 @@ export function decorateCapitalBossSpawnSpec(spec,actor,encounter,{missionId,ind
     spec.data.ai={...(spec.data.ai||{}),combatDoctrineId:actor.combatDoctrineId,identityStock:true};
     spec.data.capitalScoreOwned=true;
     spec.flags={...(spec.flags||{}),invuln:false};
+    // A mission's capital hull is a boss: one record, the same one a Swarm champion carries.
+    stampBoss(spec,{kind:'capital',name:encounter.score.name||'',fightId:missionId,scoreId:encounter.id,mode:'adventure'});
     // The missionTag remains m.id for mission ownership. Never replace it with a definition id.
   }
   return spec;

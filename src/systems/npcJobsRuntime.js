@@ -855,7 +855,7 @@ function jobPersistenceAnchorReason(entity) {
   if (d.worldSiteTrafficHookId || d.worldRecordSlotId) return 'site';
   if (d.namedLaneContactId || d.scenarioActorId || d.scenarioRole
     || d.namedAceId || d.uniqueWreckId || d.uniqueWreck) return 'scripted';
-  if (d.isBoss || d.encounterBoss || d.missionBoss) return 'boss';
+  if (d.boss?.kind === 'sector' || d.encounterBoss) return 'boss';
   if (d.npcTowedByJobId != null) return 'tow';
   if (f.tethered || d.tethered) return 'tethered';
   if (d.wingman || d.role === 'wingman') return 'wingman';

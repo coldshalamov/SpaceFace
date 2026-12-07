@@ -1171,8 +1171,7 @@ function kickStampQualifies(stamp) {
 // from round-clear bookkeeping.
 function isPilotBossBody(entity) {
   const data = entity && entity.data;
-  return !!(data && (data.isBoss === true || data.bossId != null
-    || data.missionTag === 'capital_boss' || data.bossDressing != null));
+  return !!(data && data.boss != null);
 }
 
 // Higher appliedTick, else higher magnitude, else the stable provenance key.

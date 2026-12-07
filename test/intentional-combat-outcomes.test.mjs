@@ -197,7 +197,7 @@ test('a damaged ordinary combatant retreats, but healthy and authored boss comba
   const boss = bootCombatant({
     seed: 4705,
     archetype: 'miniboss_capital',
-    data: { isBoss: true, encounterBoss: true, ai: { role: 'boss' } },
+    data: { boss: { kind: 'sector' }, encounterBoss: true, ai: { role: 'boss' } },
   });
   boss.hostile.hull = 5;
   stepSeconds(boss.sim, 2);

@@ -851,7 +851,7 @@ function smokeProtectedHull(state, id) {
   if (!body || body.alive === false || !body.pos) return null;
   if (id === state.playerId) return body;
   const data = body.data;
-  if (data && (data.swarmChampion === true || data.isBoss === true || data.bossId != null)) return body;
+  if (data && data.boss != null) return body;
   return null;
 }
 // Dedicated procedural streak-mesh pool (ShaderMaterial planes) — not the additive sprite pool.
@@ -3536,7 +3536,7 @@ export const vfx = {
         const e = entities[i];
         if (!e || e.alive === false || e.id === state.playerId) continue;
         const data = e.data;
-        if (!data || (data.swarmChampion !== true && data.isBoss !== true && data.bossId == null)) continue;
+        if (!data || data.boss == null) continue;
         list.push(e);
       }
     }

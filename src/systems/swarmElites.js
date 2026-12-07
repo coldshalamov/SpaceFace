@@ -584,7 +584,7 @@ export const swarmElites = {
             };
           }
         }
-        const plated = data.swarmChampion === true || data.runRole === 'elite';
+        const plated = data.boss != null || data.runRole === 'elite';
         if (eliteHullMult !== 1 && plated && Number.isFinite(e.hullMax)) {
           e.hullMax = Math.round(e.hullMax * eliteHullMult);
           if (Number.isFinite(e.hull)) e.hull = Math.min(e.hullMax, Math.round(e.hull * eliteHullMult));
@@ -620,7 +620,7 @@ export const swarmElites = {
     const wave = Number.isInteger(data.runWave) ? data.runWave : (Number.isInteger(run.wave) ? run.wave : 0);
     data.swarmAffixChecked = true;
     if (wave < affixFloor) return;
-    if (data.swarmChampion !== true && data.runRole !== 'elite') return;
+    if (data.boss == null && data.runRole !== 'elite') return;
     const ordinal = this._affixOrdinal++;
     const seed = Number.isInteger(run.seed) ? run.seed : 1;
     // The rider's and diver's roads are the room's own field law, and those two rows sit last
@@ -1026,7 +1026,7 @@ export const swarmElites = {
         entities.forEach((ally) => {
           if (!ally || ally === e || ally.alive === false || !ally.pos) return;
           const ad = entityData(ally);
-          if (!ad || ad.runCohort !== 'survival' || ad.swarmChampion === true) return;
+          if (!ad || ad.runCohort !== 'survival' || ad.boss != null) return;
           const dx = ally.pos.x - e.pos.x, dz = ally.pos.z - e.pos.z;
           if (Math.hypot(dx, dz) > SWARM_COMMANDER_RADIUS) return;
           const baseMax = Number.isFinite(ally.shieldMax) ? ally.shieldMax : 0;

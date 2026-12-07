@@ -95,7 +95,7 @@ export function jobStyleFor(e) {
 export function isBossShip(e) {
   const d = e && e.data;
   if (!d) return false;
-  if (d.isBoss === true || d.encounterBoss != null || d.missionBoss != null) return true;
+  if (d.boss != null || d.encounterBoss != null) return true;
   const row = enemyJobFor(d.enemyTypeId || d.lootTableId || d.archetypeId);
   return !!(row && row.brain === 'tactical' && row.cost >= 16);
 }

@@ -339,7 +339,7 @@ export const difficultyDirector = {
         }
         continue;
       }
-      if (ai.namedAceId || data.encounterBoss || data.isBoss) continue;   // authored duel
+      if (ai.namedAceId || data.encounterBoss || data.boss?.kind === 'sector') continue;   // authored duel
       if (ai.lawful && wanted) continue;                           // lawful pressure on a wanted pilot
       if (this._encounterOwned(state, attackerId)) continue;       // scripted squad resolves itself
       // Resolution check: is the player actually winning this fight? Zero outgoing means the

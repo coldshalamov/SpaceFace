@@ -217,7 +217,7 @@ test('the Iron Maw boss bar follows each worker-projected jaw opening and live D
     hull: 6000, hullMax: 6000, data: { lootTableId: 'dreadnought_boss' } };
   const beat = IRON_MAW.score.beats.find(b => b.id === 'port_battery');
   const openingTicks = IRON_MAW.swarmMouth.openTicks;
-  const fight = { fightId, encounterId: IRON_MAW.id, bossId: boss.id, targetId: state.playerId,
+  const fight = { fightId, mode: 'swarm', wave: state.run.wave, encounterId: IRON_MAW.id, bossId: boss.id, targetId: state.playerId,
     started: true, phase: 'recovery', actIndex: 0, clock: 400,
     recovery: { beatId: beat.id, startedAt: 400, durationTicks: openingTicks, cancelled: false } };
   state.entities.set(boss.id, boss);

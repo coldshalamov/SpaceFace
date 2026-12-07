@@ -21,10 +21,9 @@ import {
 } from '../systems/survivalRun.js';
 import { waveOpeningLine } from '../systems/survivalAnnounce.js';
 import { buildCapitalBossRecord, capitalBossMeterFraction } from '../systems/capitalBossRecord.js';
-import { isSwarmDeepRun, isSwarmRuleset } from '../systems/survivalSwarm.js';
-import { swarmCourseFor } from '../data/swarmCourse.js';
+import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { arcadeEffectsLevel, kilnHostsArena } from '../data/swarmJuice.js';
-import { circuitFor, circuitRoundFor, CIRCUIT_STAGE_COUNT, CIRCUIT_ROUNDS_PER_STAGE } from '../systems/survivalCircuit.js';
+import { circuitFor, circuitRoundFor } from '../systems/survivalCircuit.js';
 import {
   deathCauseText,
   telegraphWord,
@@ -192,26 +191,6 @@ export function objectiveWord(objectiveKind) {
  * The swarm round counter's own word: `ROUND 31` before the win's continue, `ROUND 31 · DEEP`
  * past it. Same figure, one suffix — the deep water is announced, not renumbered.
  */
-export function swarmRoundWord(run) {
-  const wave = Math.max(1, (run && run.wave) || 1);
-  const word = `ROUND ${String(wave).padStart(2, '0')}`;
-  return isSwarmDeepRun(run) ? `${word} · DEEP` : word;
-}
-
-/**
- * The Swarm round's display heading: the round number plus its authored course name
- * (e.g. "Round 4 · Mind the Gap") so the player always knows which room rule they are in.
- */
-export function swarmRoundTitle(run) {
-  const wave = Math.max(1, (run && run.wave) || 1);
-  if (isSwarmDeepRun(run)) return `Round ${wave} · Deep`;
-  const course = swarmCourseFor(wave, run?.arenaId);
-  if (course && typeof course.name === 'string' && course.name) {
-    return `Round ${wave} · ${course.name}`;
-  }
-  return `Round ${wave}`;
-}
-
 const MARK_GLYPHS = Object.freeze(['↑', '↗', '→', '↘', '↓', '↙', '←', '↖']);
 
 /** Overhead bearing toward a circuit ring. Empty once the ship is inside it. */
@@ -334,16 +313,6 @@ function plateTally(plates) {
   return { attached, total: plates ? plates.length : 0 };
 }
 
-/**
- * The boss row's figure is a percent of its own meter — hull fraction, or the
- * attached-plate fraction for a boss whose score ends the fight on parts. Never a bare N/M: "2/2"
- * read as a second boss census beside the announcer's alive/total (FIX-04).
- */
-export function survivalBossFigureText(vitals) {
-  const pct = vitals && Number.isFinite(vitals.pct) ? Math.max(0, Math.min(1, vitals.pct)) : null;
-  return pct == null ? '—' : `${Math.round(pct * 100)}%`;
-}
-
 /** Live census for the wave: how many bodies are still out there, and how many are owed. */
 export function threatCensus(run) {
   const planned = Number.isInteger(run && run.threatBudget) ? run.threatBudget : 0;
@@ -437,14 +406,6 @@ export function twistChipText(chip, simNow) {
   const remaining = Math.max(0, ends - simNow);
   if (remaining <= 0) return null;
   return `${chip.label} · ${waveCountdownClock(remaining * 60)}`;
-}
-
-/** Elapsed fraction 0..1 from the same payload. The fill is time, never kill count. */
-export function waveElapsedFill(remainingTicks, durationTicks) {
-  const duration = Number.isInteger(durationTicks) && durationTicks > 0 ? durationTicks : 0;
-  if (duration <= 0) return 0;
-  const remaining = Number.isInteger(remainingTicks) ? Math.max(0, remainingTicks) : 0;
-  return Math.max(0, Math.min(1, (duration - remaining) / duration));
 }
 
 /**
@@ -545,7 +506,6 @@ export const survivalHud = {
     this._plan = null;
     this._planWave = null;
     this._chain = 0;
-    this._chainBest = 0;
     this._chainCause = null;
     this._chainStep = 0;
     this._chainAt = null;
@@ -611,7 +571,6 @@ export const survivalHud = {
       this._death = null;
       this._lastTells = [];
       this._chain = 0;
-      this._chainBest = 0;
       this._chainCause = null;
       this._chainStep = 0;
       this._chainAt = null;
@@ -774,21 +733,8 @@ export const survivalHud = {
     const phase = (fighting && objective) ? objective : phaseWord(run.phase);
     const mode = run.practice ? 'Practice' : (runRulesetLabel(run.ruleset) || 'Combat');
     this._setText(dom.label, `${mode.toUpperCase()} · ${arenaLabel(run.arenaId)}`);
-    // A swarm run has no denominator: there is no last wave to count toward, and printing one
-    // would be a lie about when it ends. SWARM-08 B5 — a Circuit run DOES have a finite shape,
-    // so it prints the stage and the round inside it, then OVERTIME once the journey is done.
-    const circuit = swarm ? circuitFor(run) : null;
-    const circuitRound = circuit ? circuitRoundFor(run, run.wave) : null;
-    const overtime = !!(circuit && circuit.status === 'overtime');
-    // C01-03 — a banked win's continue is DEEP water, and the counter says so: same ROUND
-    // figure, one suffix, the Circuit branches untouched.
-    this._setText(dom.waveN, swarm
-      ? circuitRound
-        ? `STAGE ${circuitRound.stage}/${CIRCUIT_STAGE_COUNT} · ROUND ${circuitRound.localRound}/${CIRCUIT_ROUNDS_PER_STAGE}`
-        : overtime
-          ? `OVERTIME · ROUND ${String(Math.max(1, run.wave || 1)).padStart(2, '0')}`
-          : swarmRoundWord(run)
-      : `WAVE ${Math.max(1, run.wave || 1)} / ${SURVIVAL_RUN_WAVE_COUNT}`);
+    // The card only ever serves a finite run (Swarm returned above): wave of total.
+    this._setText(dom.waveN, `WAVE ${Math.max(1, run.wave || 1)} / ${SURVIVAL_RUN_WAVE_COUNT}`);
     this._setText(dom.phase, phase);
     // Second channel for the boss/elite call — the WORD changes, the colour only reinforces it.
     this._setClass(dom.phase, 'sf-crun__phase' + (fighting && objective ? ' sf-crun__phase--hot' : ''));
@@ -801,77 +747,20 @@ export const survivalHud = {
       this._setAttr(dom.hero, 'aria-label', `Hero maneuver, ${heroCue.text}`);
     }
 
-    // During the opening, the instruction follows the announced wave. During active Foundry
-    // flight, an imminent plate takes the same seat and yields back to the return bearing.
-    const foundryFight = swarmFlight && run.phase === 'active' && run.arenaId === 'helios_core';
-    const approach = foundryFight && this._foundryGuidance.get(FOUNDRY_APPROACH_ALERT);
-    const guidance = approach || (foundryFight && run.wave === 1 && this._foundryGuidance.get(FOUNDRY_RETURN_ALERT));
-    const instruction = guidance || (run.phase === 'wave_intro' && planForWave
+    // During the opening, the instruction follows the announced wave. Live Foundry
+    // navigation belongs to the Swarm layer (v.guidanceText), never this card.
+    const instruction = (run.phase === 'wave_intro' && planForWave
       ? waveOpeningLine(run.wave, planForWave) : null);
-    this._setClass(dom.intro, approach ? 'sf-crun__guidance sf-crun__guidance--warn'
-      : guidance ? 'sf-crun__guidance' : 'sf-crun__intro');
+    this._setClass(dom.intro, 'sf-crun__intro');
     this._setHidden(dom.intro, !instruction);
     if (instruction) this._setText(dom.intro, instruction);
-
-    // C01-05 — the room twist's own countdown: the owning module posts a deadline on
-    // state.render, the chip words the remaining seconds and hides itself when it ends.
-    const twistText = twistChipText(st.render && st.render.swarmTwistChip, st.simTime);
-    this._setHidden(dom.twist, !twistText);
-    if (twistText) this._setText(dom.twist, twistText);
 
     // Threat reads as a word, a bar and a figure — three channels, so forced-colors and a
     // colour-blind reader lose nothing.
     const showThreat = run.phase === 'active' || run.phase === 'cleanup';
     const waveProgress = this._waveProgress?.wave === run.wave ? this._waveProgress : null;
     const cohortRemaining = waveProgress?.completionKind === 'cohort' ? waveProgress.remaining : census.remaining;
-    const cohortBased = !!planForWave?.swarm?.killTarget || waveProgress?.completionKind === 'cohort'
-      || (!planForWave && !waveProgress && Number.isFinite(run.threatBudget) && run.threatBudget > 0);
-    if (showThreat && swarm && !cohortBased) {
-      // A swarm wave ends on the sixty-second clock published by survivalWave. The HUD renders
-      // that payload and never counts down on its own. Kills are the score, not the finish line,
-      // so they sit as a figure with no slash and no fill.
-      const progress = waveProgress;
-      const cores = progress && progress.completionKind === 'collect' && Number.isInteger(progress.total);
-      const ready = !!(progress && Number.isInteger(progress.durationTicks) && progress.durationTicks > 0);
-      this._setHidden(dom.threat, !(ready || cores));
-      if (cores) {
-        this._setText(dom.threatWord, 'CORES');
-        this._setText(dom.threatFig, `${progress.found || 0}/${progress.total}`);
-        this._setAttr(dom.threat, 'aria-label', `Cores ${progress.found || 0} of ${progress.total}`);
-      } else if (ready) {
-        const remainingTicks = Number.isInteger(progress.remainingTicks) ? Math.max(0, progress.remainingTicks) : 0;
-        const durationTicks = progress.durationTicks;
-        const clock = waveCountdownClock(remainingTicks);
-        const remainingSeconds = Math.max(0, Math.ceil(remainingTicks / 60));
-        const durationSeconds = Math.max(1, Math.ceil(durationTicks / 60));
-        // A survive round's clock is the objective itself: the wait IS the win.
-        const surviving = objectiveKind === 'survive';
-        const zoned = objectiveKind === 'hold' || objectiveKind === 'reach';
-        const planned = planForWave && planForWave.swarm && planForWave.swarm.circuit;
-        const mark = zoned
-          ? (objectiveKind === 'hold'
-            ? (planned && planned.zone) || (circuitRound && circuitRound.zone)
-            : (planned && planned.gate) || (circuitRound && circuitRound.gate))
-          : null;
-        const player = st.entities && st.entities.get && st.entities.get(st.playerId);
-        const glyph = circuitMarkGlyph(player, mark);
-        // Swarm counts rounds everywhere a player reads (the door, the Bench, Run Over).
-        const word = zoned ? objectiveWord(objectiveKind) : (surviving ? 'SURVIVE' : 'NEXT ROUND');
-        this._setText(dom.threatWord, glyph ? `${word} ${glyph}` : word);
-        this._setText(dom.threatFig, clock);
-        this._setStyle(dom.threatFill, 'width', `${Math.round(waveElapsedFill(remainingTicks, durationTicks) * 100)}%`);
-        this._setAttr(dom.threat, 'aria-label', surviving ? `Survive ${clock}` : zoned ? `${word} ${clock}` : `Next round in ${clock}`);
-        this._setAttr(dom.threat, 'aria-valuemin', '0');
-        this._setAttr(dom.threat, 'aria-valuenow', String(remainingSeconds));
-        this._setAttr(dom.threat, 'aria-valuemax', String(durationSeconds));
-      }
-      if (dom.killWord && dom.killFig) {
-        this._setHidden(dom.killWord, false);
-        this._setHidden(dom.killFig, false);
-        this._setText(dom.killWord, progress && progress.killWord ? progress.killWord : 'KILLS');
-        this._setText(dom.killFig, num(census.resolved));
-      }
-    } else if (showThreat) {
+    if (showThreat) {
       this._setHidden(dom.threat, false);
       if (dom.killWord) this._setHidden(dom.killWord, true);
       if (dom.killFig) this._setHidden(dom.killFig, true);
@@ -889,93 +778,8 @@ export const survivalHud = {
       if (dom.killFig) this._setHidden(dom.killFig, true);
     }
 
-    // SWARM-05 §7.5 — the boss bar, beside the hostiles census. The champion's own hull
-    // fraction: a boss that took the whole room's opening still reads as a boss, and the
-    // bar empties as it dies. No champion on the field, no row — an ordinary wave never
-    // carries it.
-    const bossVitals = swarm && run.phase === 'active' && dom.boss ? this._bossVitals(st) : null;
-    if (dom.boss) {
-      this._setHidden(dom.boss, !bossVitals);
-      if (bossVitals) {
-        const pct = bossVitals.pct == null ? null : Math.max(0, Math.min(1, bossVitals.pct));
-        const bossLabel = bossVitals.name
-          ? bossVitals.name
-          : (bossVitals.count > 1 ? `BOSS ×${bossVitals.count}` : 'BOSS');
-        this._setText(dom.bossWord, bossLabel);
-        // The bar is the boss's own meter (hull unless its score ends the fight on parts);
-        // plates are pips. The figure is a percent of that same fraction: a bare "2/2" read
-        // as a second boss census beside the announcer's alive/total (FIX-04).
-        const parts = bossVitals.winMeter === 'parts' ? plateTally(bossVitals.plates) : null;
-        this._setText(dom.bossFig, survivalBossFigureText(bossVitals));
-        this._setStyle(dom.bossFill, 'width', `${pct == null ? 0 : Math.round(pct * 100)}%`);
-        const hullWord = bossVitals.name || 'Boss';
-        this._setAttr(dom.boss, 'aria-label', parts
-          ? `${hullWord} parts remaining ${parts.attached} of ${parts.total}`
-          : (pct == null
-            ? `${hullWord} hull`
-            : `${hullWord} hull ${Math.round(pct * 100)} percent`));
-        this._setAttr(dom.boss, 'aria-valuenow', String(pct == null ? 0 : Math.round(pct * 100)));
-      }
-    }
-
-    // The chain, if the ruleset has one. Lives as the second hero figure beside the wave clock /
-    // count in the round card, carrying Overdrive as well now that the top-centre hero is retired.
-    const chain = swarm ? this._chain : 0;
-    const showChain = swarm && chain > 0;
-    this._setHidden(dom.chainRow, !showChain);
-    if (showChain) {
-      this._setText(dom.chainFig, `${chain}`);
-      this._setText(dom.chainBest, this._chainBest > chain ? `best ${this._chainBest}` : '');
-      const overdrive = this._overdriveRate > 0;
-      const badge = overdrive
-        ? `OVERDRIVE ×${this._overdriveRate}`
-        : chainCauseBadge(this._chainCause, this._chainStep);
-      this._setText(dom.chainCause, badge || '');
-      if (dom.chainCause) {
-        dom.chainCause.hidden = !badge;
-        dom.chainCause.dataset.overdrive = overdrive ? '1' : '0';
-      }
-      const tier = chain >= 50 ? 'peak' : (chain >= 15 ? 'hot' : 'warm');
-      if (dom.chainRow.dataset.tier !== tier) dom.chainRow.dataset.tier = tier;
-      const simNow = Number.isFinite(st.simTime) ? st.simTime : 0;
-      const remaining = chainWindowRemaining(this._chainAt, simNow);
-      const deplete = Math.max(0, Math.min(1, remaining / SWARM_CHAIN_WINDOW_S));
-      this._setStyle(dom.chainDeplete, 'width', `${Math.round(deplete * 100)}%`);
-      const final = remaining <= SWARM_CHAIN_WARN_S;
-      if (final) {
-        if (dom.chainRow.dataset.urgency !== 'final') dom.chainRow.dataset.urgency = 'final';
-      } else if (dom.chainRow.dataset.urgency) {
-        delete dom.chainRow.dataset.urgency;
-      }
-      this._setAttr(dom.chainRow, 'aria-label', badge
-        ? `Kill chain ${chain}, ${overdrive ? badge : `last kill ${badge}`}${final ? ', ending' : ''}`
-        : `Kill chain ${chain}${final ? ', ending' : ''}`);
-    }
-
-    // HUD-2 Item 11: composed cast announcement on the round card (~3s hold).
-    const simNowCast = Number.isFinite(st.simTime) ? st.simTime : 0;
-    const castLive = !!(swarm && this._cast && simNowCast <= this._castUntil
-      && (this._cast.wave == null || this._cast.wave === run.wave));
-    if (dom.cast) {
-      this._setHidden(dom.cast, !castLive);
-      if (castLive) {
-        const sig = `${this._cast.jobs.join(',')}|${this._cast.line}|${this._cast.answer}`;
-        if (this._castSig !== sig) {
-          this._castSig = sig;
-          if (dom.castGlyphs) {
-            dom.castGlyphs.innerHTML = this._cast.jobs.map((j) => castJobGlyphSvg(j)).join('');
-            dom.castGlyphs.hidden = !this._cast.jobs.length;
-          }
-          this._setText(dom.castLine, this._cast.line);
-          this._setHidden(dom.castAnswer, !this._cast.answer);
-          if (this._cast.answer) this._setText(dom.castAnswer, this._cast.answer);
-        }
-      } else if (this._cast && simNowCast > this._castUntil) {
-        this._cast = null;
-        this._castUntil = -1;
-        this._castSig = '';
-      }
-    }
+    // A boss, a chain and a cast announcement are Swarm-only readouts: the layer owns them
+    // (v.boss*, v.chain*, v.cast*). This card never draws them.
 
     // Style is a live figure, not a phase readout: it decays as you repeat yourself and climbs as
     // you vary the cause, so it belongs beside the score it is multiplying.
@@ -1028,18 +832,15 @@ export const survivalHud = {
     this._setHidden(dom.line, !showStyle);
     if(showStyle)this._setText(dom.line,combo.acts.map(a=>a.name).join(' → '));
 
+    const simNowCast = Number.isFinite(st.simTime) ? st.simTime : 0;
     this._setText(dom.score, num(run.score));
     this._setText(dom.credits, num(run.credits));
     this._setText(dom.level, `LV ${readoutLevel(run.level, this._levelRideLevel, this._levelRideUntil, simNowCast)}`);
     // MOB-07: the phone's one-line round readout. Same figures the full panel prints.
-    const roundWord = circuitRound
-      ? `S${circuitRound.stage}·R${circuitRound.localRound}`
-      : `R${String(Math.max(1, run.wave || 1)).padStart(2, '0')}`;
+    const roundWord = `R${String(Math.max(1, run.wave || 1)).padStart(2, '0')}`;
     const threatShown = showThreat && dom.threat && !dom.threat.hidden;
-    const briefParts = [overtime ? `OT ${roundWord}` : roundWord];
+    const briefParts = [roundWord];
     if (threatShown) briefParts.push(String(dom.threatFig.textContent || '').replace(/\s*\/\s*/g, '/'));
-    // Phone: the chain is just its number, beside the round counter (the hero panel is hidden).
-    if (this._chain > 1) briefParts.splice(1, 0, `CHAIN ${this._chain}`);
     briefParts.push(num(run.score));
     this._setText(dom.brief, briefParts.join(' · '));
     this._setStyle(dom.xpFill, 'width', `${Math.round(levelProgress(run) * 100)}%`);
@@ -1418,9 +1219,6 @@ export const survivalHud = {
 
   _onChain(payload) {
     this._chain = payload && Number.isFinite(payload.chain) ? payload.chain : 0;
-    if (payload && Number.isFinite(payload.best) && payload.best > this._chainBest) {
-      this._chainBest = payload.best;
-    }
     // The variety result, exactly as swarmChain scored it — never re-derived here. INF-031.
     this._chainCause = payload && typeof payload.cause === 'string' ? payload.cause : null;
     this._chainStep = payload && Number.isFinite(payload.step) ? payload.step : 0;
@@ -1584,15 +1382,14 @@ export const survivalHud = {
     this._objectiveKind = null;
     this._plan = null;
     this._chain = 0;
-    this._chainBest = 0;
     this._chainCause = null;
     this._chainStep = 0;
     this._chainAt = null;
   },
 
   /**
-   * SWARM-05 §7.5 — the live boss census. Every champion materialized this wave wears
-   * data.swarmChampion (the mark SWARM-02 stamped for this surface), so the bar is a pure
+   * SWARM-05 §7.5 — the live boss census. Every boss body materialized this wave wears
+   * data.boss (the one boss record, stamped at spawn), so the bar is a pure
    * read of the entity bag: no owner publish, no run write. Pooled hull fraction across the
    * marked bodies still standing; null when none are — the row then leaves the glass.
    */
@@ -1611,13 +1408,10 @@ export const survivalHud = {
     for (const entity of indexedShipLikeOrEntitiesScan(state)) {
       if (!entity || entity.alive === false) continue;
       const data = entity.data;
-      const commander = data && data.circuitCommander === true;
-      if (!data || (data.swarmChampion !== true && !commander)) continue;
+      const boss = data && data.boss;
+      if (!boss) continue;
       count += 1;
-      if (commander && !name) {
-        const label = data.scanLabel || data.callsign;
-        if (typeof label === 'string' && label) name = label;
-      }
+      if (!name && typeof boss.name === 'string' && boss.name) name = boss.name;
       const hullMax = Number.isFinite(entity.hullMax) ? entity.hullMax
         : Number.isFinite(entity.data.hullMax) ? entity.data.hullMax : 0;
       const hullNow = Number.isFinite(entity.hull) ? Math.max(0, entity.hull)
@@ -1642,7 +1436,7 @@ export const survivalHud = {
         if (!r || r.terminal != null) continue;
         const bossEntity = entities.get && entities.get(r.bossId);
         const bossData = bossEntity && bossEntity.data;
-        if (!bossData || (bossData.swarmChampion !== true && bossData.circuitCommander !== true)) continue;
+        if (!bossData || !bossData.boss) continue;
         const record = buildCapitalBossRecord(state, r);
         if (!record) continue;
         const hullPct = max > 0 ? hull / max : null;
@@ -1763,54 +1557,14 @@ export const survivalHud = {
     const threatTrack = make('span', 'sf-crun__track', threat);
     const threatFill = make('span', 'sf-crun__fill sf-crun__fill--foe', threatTrack);
 
-    const chainRow = make('div', 'sf-crun__chain', heroes);
-    const chainTop = make('div', 'sf-crun__chaintop', chainRow);
-    const chainWord = make('span', 'sf-crun__word', chainTop);
-    chainWord.textContent = 'CHAIN';
-    const chainBest = make('span', 'sf-crun__chainbest', chainTop);
-    const chainMid = make('div', 'sf-crun__chainmid', chainRow);
-    const chainFig = make('span', 'sf-crun__chainfig', chainMid);
-    const chainCause = make('span', 'sf-crun__chaincause', chainMid);
-    const chainDepleteTrack = make('span', 'sf-crun__track sf-crun__track--chain', chainRow);
-    const chainDeplete = make('span', 'sf-crun__fill sf-crun__fill--you', chainDepleteTrack);
-    chainRow.hidden = true;
-
-    // HUD-2 Item 11: ~3-second cast announcement on the round card (job glyphs + plain line +
-    // tactical answer on the player's first few runs).
-    const cast = make('div', 'sf-crun__cast', root);
-    cast.hidden = true;
-    const castRow = make('div', 'sf-crun__castrow', cast);
-    const castGlyphs = make('span', 'sf-crun__castglyphs', castRow);
-    const castLine = make('span', 'sf-crun__castline', castRow);
-    const castAnswer = make('div', 'sf-crun__castanswer', cast);
-    castAnswer.hidden = true;
-
     const hero = make('div', 'sf-crun__hero', root);
     hero.hidden = true;
     hero.setAttribute('aria-live', 'off');
     hero.setAttribute('role', 'group');
 
-    // One instruction row: the wave intro, then live Foundry navigation when needed.
+    // One instruction row: the wave intro line.
     const intro = make('div', 'sf-crun__intro', root);
     intro.hidden = true;
-
-    // C01-05: a room twist's timed chip — sale countdown, Quiet hold — same sentence
-    // grammar as the intro line; the owner writes the deadline, the HUD words it.
-    const twist = make('div', 'sf-crun__intro sf-crun__twist', root);
-    twist.hidden = true;
-    twist.setAttribute('aria-live', 'off');
-
-    // SWARM-05 §7.5 — the boss bar.
-    const boss = make('div', 'sf-crun__boss', root);
-    boss.setAttribute('role', 'meter');
-    boss.setAttribute('aria-valuemin', '0');
-    boss.setAttribute('aria-valuemax', '100');
-    boss.hidden = true;
-    const bossWord = make('span', 'sf-crun__word', boss);
-    bossWord.textContent = 'BOSS';
-    const bossTrack = make('span', 'sf-crun__track', boss);
-    const bossFill = make('span', 'sf-crun__fill sf-crun__fill--foe sf-crun__fill--boss', bossTrack);
-    const bossFig = make('span', 'sf-crun__fig', boss);
 
     // Quiet single-line muted footer for secondary totals (score, kills, credits, level).
     const figures = make('div', 'sf-crun__row sf-crun__row--figs', root);
@@ -1858,10 +1612,7 @@ export const survivalHud = {
 
     host.appendChild(root);
     this._dom = {
-      root, brief, label, waveN, phase, hero, intro, twist, threat, threatWord, threatFill, threatFig,
-      boss, bossWord, bossFill, bossFig,
-      chainRow, chainFig, chainCause, chainBest, chainDeplete,
-      cast, castGlyphs, castLine, castAnswer,
+      root, brief, label, waveN, phase, hero, intro, threat, threatWord, threatFill, threatFig,
       score, killWord, killFig, credits, level, styleWord, styleFig, xpTrack, xpFill, pick, earn, death, line,
       mods, modsList,
     };
@@ -1893,7 +1644,6 @@ export const survivalHud = {
     font-weight:650; font-size:12px; letter-spacing:.09em; text-transform:uppercase;
     color:rgb(184 208 218 / .76); }
   .sf-crun__phase--hot { color:var(--dp-danger-hot, #ff806b); }
-  /* Two-hero row: Wave clock/remaining on the left, Chain + Overdrive on the right. */
   .sf-crun__heroes { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:14px; align-items:end;
     padding-top:2px; }
   .sf-crun__threat { display:flex; flex-direction:column; gap:3px; min-width:0; }
@@ -1901,45 +1651,11 @@ export const survivalHud = {
   .sf-crun__hero-num { font-family:var(--dp-face-numeral, var(--dp-face-read, sans-serif));
     font-weight:750; font-size:28px; line-height:1; font-variant-numeric:tabular-nums;
     letter-spacing:-.01em; color:#f4f8fa; text-shadow:0 1px 4px rgb(3 8 12 / .82); }
-  .sf-crun__chain { display:flex; flex-direction:column; gap:3px; min-width:94px;
-    padding-left:12px; border-left:1px solid rgb(166 210 224 / .28); }
-  .sf-crun__chain[hidden] { display:none; }
-  .sf-crun__chaintop { display:flex; align-items:baseline; justify-content:space-between; gap:6px; }
-  .sf-crun__chainmid { display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; }
-  .sf-crun__chainfig { font-family:var(--dp-face-numeral, var(--dp-face-read, sans-serif));
-    font-weight:780; font-size:28px; line-height:1; font-variant-numeric:tabular-nums;
-    color:var(--dp-lamp-hot, #ffd98c); text-shadow:0 1px 4px rgb(3 8 12 / .82); }
-  .sf-crun__chain[data-tier="hot"] .sf-crun__chainfig { color:#ffbe55; }
-  .sf-crun__chain[data-tier="peak"] .sf-crun__chainfig,
-  .sf-crun__chain[data-urgency="final"] .sf-crun__chainfig { color:var(--dp-danger-hot, #ff7159); }
-  .sf-crun__chainbest { font-family:var(--dp-face-read, var(--sf-data-face)); font-weight:500; font-size:12px;
-    font-variant-numeric:tabular-nums; color:rgb(184 208 218 / .68); }
-  .sf-crun__chaincause { font-family:var(--dp-face-read, var(--sf-subhead-face)); font-weight:700; font-size:12px;
-    letter-spacing:.06em; text-transform:uppercase; font-variant-numeric:tabular-nums;
-    color:#d8ecf2; }
-  .sf-crun__chaincause[data-overdrive="1"] { padding:1px 5px; border-radius:2px;
-    background:rgb(255 110 74 / .22); border:1px solid rgb(255 138 112 / .7);
-    color:#ffd3c7; }
-  .sf-crun__track--chain { width:100%; min-width:0; height:3px; flex:none; }
-  /* Cast announcement strip (Item 11): miniature job glyphs + plain line + early-run counter hint. */
-  .sf-crun__cast { display:flex; flex-direction:column; gap:3px; padding:6px 0 4px;
-    border-top:1px solid rgb(166 210 224 / .24); }
-  .sf-crun__cast[hidden] { display:none; }
-  .sf-crun__castrow { display:flex; align-items:flex-start; gap:7px; }
-  .sf-crun__castglyphs { display:inline-flex; align-items:center; gap:3px; flex:none; padding-top:2px; }
-  .sf-crun__castglyph { display:block; width:14px; height:14px; flex:none; }
-  .sf-crun__castline { font-family:var(--dp-face-read, var(--sf-data-face)); font-weight:600; font-size:13px;
-    line-height:1.28; color:#eef5f7; text-wrap:balance; }
-  .sf-crun__castanswer { font-family:var(--dp-face-read, var(--sf-data-face)); font-weight:500; font-size:12px;
-    line-height:1.25; color:#a9edf4; }
   .sf-crun__hero { font-family:var(--dp-face-read, var(--sf-data-face)); font-weight:600; font-size:12px;
     color:var(--dp-phos, var(--sf-paper)); line-height:1.35; }
   .sf-crun__hero[data-state="blocked"], .sf-crun__hero[data-state="hidden"] { color:var(--dp-ink-mute, var(--sf-calm)); }
-  .sf-crun__intro, .sf-crun__guidance { font-family:var(--dp-face-read, var(--sf-data-face)); font-weight:600; font-size:12px;
+  .sf-crun__intro { font-family:var(--dp-face-read, var(--sf-data-face)); font-weight:600; font-size:12px;
     letter-spacing:.02em; color:var(--dp-ink, var(--sf-paper)); }
-  .sf-crun__guidance--warn { color:var(--dp-lamp-hot, var(--sf-goal)); }
-  .sf-crun__boss { display:flex; align-items:center; gap:7px; }
-  .sf-crun__boss[hidden] { display:none; }
   .sf-crun__word { font-family:var(--dp-face-read, var(--sf-subhead-face));
     font-weight:650; font-size:12px; letter-spacing:.08em; text-transform:uppercase;
     color:rgb(184 208 218 / .72); }
@@ -1958,7 +1674,7 @@ export const survivalHud = {
   .sf-crun__fig { font-family:var(--dp-face-read, var(--sf-data-face)); font-weight:600; font-size:12px;
     font-variant-numeric:tabular-nums; color:var(--dp-ink, var(--sf-paper)); }
   .sf-crun__fig--goal { color:var(--dp-phos, var(--sf-paper)); }
-  /* Quiet single-line muted footer: Score, Kills, CR, Level stay subordinate to the two hero numbers. */
+  /* Quiet single-line muted footer: Score, Kills, CR, Level stay subordinate to the hero number. */
   .sf-crun__row--figs { flex-wrap:nowrap; align-items:baseline; gap:4px 6px; padding-top:4px;
     border-top:1px solid rgb(166 210 224 / .20); white-space:nowrap; overflow:hidden; }
   .sf-crun__footword { font-size:12px; font-weight:550; letter-spacing:.04em; color:rgb(176 202 214 / .62); }
@@ -1974,13 +1690,12 @@ export const survivalHud = {
   @media (forced-colors: active) {
     .sf-crun { border:0; background:Canvas; color:CanvasText; }
     .sf-crun__fill { background:Highlight; forced-color-adjust:none; }
-    .sf-crun__wave, .sf-crun__hero-num, .sf-crun__chainfig, .sf-crun__chaincause, .sf-crun__fig--goal, .sf-crun__earn { color:CanvasText; text-shadow:none; }
-    .sf-crun__phase--hot, .sf-crun__guidance--warn, .sf-crun__death, .sf-crun__chain[data-tier="peak"] .sf-crun__chainfig,
-    .sf-crun__chain[data-urgency="final"] .sf-crun__chainfig { color:Highlight; text-shadow:none; }
+    .sf-crun__wave, .sf-crun__hero-num, .sf-crun__fig--goal, .sf-crun__earn { color:CanvasText; text-shadow:none; }
+    .sf-crun__phase--hot, .sf-crun__death { color:Highlight; text-shadow:none; }
   }
   @media (max-width: 900px) {
     .sf-crun { min-width:0; }
-    .sf-crun__hero-num, .sf-crun__chainfig { font-size:22px; }
+    .sf-crun__hero-num { font-size:22px; }
     /* A narrow card keeps kills, Scrap and the level on one line by dropping the score total
        instead of clipping them — the Run Over plate's figures are Round, Kills, Best chain
        and Time, so the total only lives on the wide card. */

@@ -96,7 +96,7 @@ test('Swarm progress names the ship quota, and the live wave owner waits for the
   owner._resolved = plan.swarm.killTarget - 1;
   owner._cohort = new Map();
   owner._bossIds = new Set();
-  const boss = { id: 10, alive: true, pos: { x: 10, z: 0 }, data: { isBoss: true, bossId: plan.swarm.bossScoreId } };
+  const boss = { id: 10, alive: true, pos: { x: 10, z: 0 }, data: { boss: { kind: 'swarm', wave: 0, scoreId: plan.swarm.bossScoreId } } };
   state.entities.set(boss.id, boss);
   owner._cohort.set(boss.id, { role: 'elite', entity: boss });
   owner._bossIds.add(boss.id);

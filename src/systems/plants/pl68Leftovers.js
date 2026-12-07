@@ -22,7 +22,7 @@ export const PL68_TUNING = Object.freeze({
 function isIronMaw(entity) {
   if (!entity || !entity.data) return false;
   const d = entity.data;
-  const ids = [d.defId, d.enemyTypeId, d.bossId, d.capitalBossId, d.lootTableId]
+  const ids = [d.defId, d.enemyTypeId, d.capitalBossId, d.lootTableId]
     .filter((v) => v != null).map((v) => String(v).toLowerCase());
   return ids.some((id) => id.includes('iron_maw') || id.includes('iron-maw') || id.includes('ironmaw'));
 }

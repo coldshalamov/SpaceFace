@@ -309,13 +309,13 @@ test('boss fittings travel with the correct actor life and keep their authored s
   const lawBoss = (arena, id, generation) => {
     const spec = makeSwarmStockVisualSpec(hull);
     spec.data.bossDressing = lawArenaBossDressing(arena, hull, 'elite');
-    spec.data.swarmChampion = true;
+    spec.data.boss = { kind: 'swarm', wave: 0 };
     return actor(spec, id, generation);
   };
   const tidal = lawBoss('lagrange_crucible', 2, 1);
   const warden = lawBoss('cryo_drift', 3, 1);
   const regent = actor(makeSwarmStockVisualSpec('forge_regent'), 4);
-  regent.data.swarmChampion = true;
+  regent.data.boss = { kind: 'swarm', wave: 0 };
   const actors = [tidal, warden, regent];
   const { state, view, publish } = harness(actors);
   assert.equal(view.apply(publish()), true);
@@ -323,7 +323,7 @@ test('boss fittings travel with the correct actor life and keep their authored s
     const display = view.byId.get(source.id);
     const stock = makeSwarmStockVisualSpec(source.data.lootTableId);
     assert.deepEqual(display.data.bossDressing, source.data.bossDressing);
-    assert.equal(display.data.swarmChampion, true);
+    assert.notEqual(display.data.boss, null, 'a boss body keeps its boss presence across the packet');
     assert.equal(display.visualRecipe, representativeCombatRecipeForEntity(stock));
     assert.equal(wholeShipVisualForEntity(display).file, wholeShipVisualForEntity(stock).file);
   }
@@ -340,7 +340,7 @@ test('boss fittings travel with the correct actor life and keep their authored s
   state.tick++;
   assert.equal(view.apply(publish()), true);
   assert.equal(view.byId.get(plain.id).data.bossDressing, undefined);
-  assert.equal(view.byId.get(plain.id).data.swarmChampion, false);
+  assert.equal(view.byId.get(plain.id).data.boss, null);
 });
 
 test('the public Swarm Play Hornet and its free opening gun have an exact packet recipe', () => {

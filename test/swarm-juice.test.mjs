@@ -240,7 +240,7 @@ test('REVENGE names the kill that answers the last hit on you', () => {
   h.state.entities.set(hitter.id, hitter);
   h.bus.emit('combat:damage', { isPlayer: true, attackerId: hitter.id, hullDamage: 12 });
   // A cohort body is the victim — REVENGE needs the hitter to be the one you killed.
-  hitter.data.swarmChampion = false;
+  hitter.data.boss = null;
   h.bus.emit('entity:killed', {
     id: hitter.id, killerId: h.state.playerId, type: 'ship', pos: { x: 0, z: 0 },
     presentation: { cause: 'kinetic' },
@@ -322,7 +322,7 @@ test('the boss bar: a champion wave reports hp, and the last champion down says 
   const boss = {
     id: h.state.nextEntityId++, alive: true, type: 'ship', pos: { x: 40, z: 0 },
     hull: 500, hullMax: 1000,
-    data: { runCohort: SURVIVAL_COHORT_TAG, runWave: 5, swarmChampion: true, stuntThreat: { baseScore: 900, credits: 60 } },
+    data: { runCohort: SURVIVAL_COHORT_TAG, runWave: 5, boss: { kind: 'swarm', wave: 5 }, stuntThreat: { baseScore: 900, credits: 60 } },
   };
   h.state.entities.set(boss.id, boss);
   advance(h, DT * 20); // the collector sweeps on its 15-tick cadence

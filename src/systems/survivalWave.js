@@ -28,6 +28,7 @@ import {
 import { catalogQuestionIssues } from '../data/survivalWaves.js';
 import { WAVE_30_FINALE_ENEMY_ID, WAVE_30_SYSTEM_EVENT } from '../data/survivalActs.js';
 import { arenaBossIdentityFor } from '../data/arenaBossIdentities.js';
+import { bossFightId, stampBoss } from './capitalBossRecord.js';
 import { CAPITAL_BOSS_ENCOUNTER_ID, CAPITAL_BOSS_REGENT_ENCOUNTER_ID } from '../data/encounters/capital-boss.js';
 import {
   SWARM_BOSS_ENEMY_ID,
@@ -75,7 +76,7 @@ import { setEntityDoctrine } from '../ai/doctrine.js';
 import { requestActivityReclassify } from '../world/activityRuntime.js';
 
 export const SURVIVAL_WAVE_OWNER_PREFIX = 'survival-wave:';
-export const GAUNTLET_REGENT_FIGHT_ID = `gauntlet:w${WAVE_30_SYSTEM_EVENT.wave}`;
+export const GAUNTLET_REGENT_FIGHT_ID = bossFightId('gauntlet', WAVE_30_SYSTEM_EVENT.wave);
 
 // Three rooted sacs, ahead of the ship, with the far edge inside the swarm picture.
 const CIRCUIT_NODE_SPOTS = Object.freeze([
@@ -660,8 +661,7 @@ export const survivalWave = {
         continue;
       }
       const data = entity.data || {};
-      if (data.isBoss === true || data.bossId != null
-        || data.missionTag === 'capital_boss' || data.bossDressing != null) continue;
+      if (data.boss != null) continue;
       // A hull the morale rules routed — surrendered or broken off — resolves the round
       // without a kill: its crew's fate belongs to the surrender-recovery/aftermath flow,
       // and executing it here would record a death the pilot never ordered.
@@ -781,11 +781,10 @@ export const survivalWave = {
       if (entity.vel) { entity.vel.x = 0; entity.vel.z = 0; }
       spec.nodesMarked = index + 1;
     } else if (spec.kind === 'commander' && !spec.commanderMarked) {
-      member.circuitCommander = true;
+      member.isCommander = true;
       entity.data = entity.data || {};
-      entity.data.circuitCommander = true;
+      stampBoss(entity, { kind: 'commander', name: spec.commanderName, wave: this._wave, mode: 'swarm' });
       entity.data.callsign = spec.commanderName;
-      entity.data.scanLabel = spec.commanderName;
       spec.commanderMarked = true;
     }
   },
@@ -794,7 +793,7 @@ export const survivalWave = {
     const spec = this._swarm && this._swarm.circuit;
     if (!spec || !entry) return;
     if (spec.kind === 'nodes' && entry.circuitNode) spec.nodesDown = (spec.nodesDown || 0) + 1;
-    if (spec.kind === 'commander' && entry.circuitCommander) {
+    if (spec.kind === 'commander' && entry.isCommander) {
       spec.commanderDown = true;
       this._emit('run:objectiveKill', {
         name: spec.commanderName,
@@ -1212,7 +1211,7 @@ export const survivalWave = {
       }
       const mawReserve = run?.ruleset === SWARM_RULESET && this._swarm?.bossScoreId === CAPITAL_BOSS_ENCOUNTER_ID
         && entry.staged === true && entry.enemyId === 'detonator_dart';
-      const maw = mawReserve ? this.state.capitalBossEncounters?.fights?.[`swarm:w${this._wave}`] : null;
+      const maw = mawReserve ? this.state.capitalBossEncounters?.fights?.[bossFightId('swarm', this._wave)] : null;
       // A materialized champion can have no score listener in a compatibility host.
       // In that case the reserve remains ordinary wave debt and cannot strand the round.
       if (mawReserve && (maw || !this._capitalFightId) && maw?.mawSupplyRequestedAt == null && !maw?.mawSupplyTell
@@ -1271,9 +1270,11 @@ export const survivalWave = {
         && typeof this._swarm.bossScoreId === 'string'
         && this._swarm.bossScoreId
         && entry.enemyId === this._swarm.bossEnemyId ? this._swarm.bossScoreId : null;
-      const arenaBossName = swarmCapitalScore && entry.enemyId === SWARM_BOSS_ENEMY_ID
-        && !this._swarm.circuit && arenaBossIdentityFor(run?.arenaId, this._wave)
-        ? this._swarm.bossLabel : null;
+      // The one name: the arena table's label when the arena has an identity, else the rotation
+      // row's label. A circuit commander names itself at its own stamp.
+      const bossName = this._swarm && entry.champion === true && !this._swarm.circuit
+        ? (arenaBossIdentityFor(run?.arenaId, this._wave)?.label || this._swarm.bossLabel || '')
+        : '';
       const gauntletRegent = gauntletFinale && entry.role === 'elite' && entry.enemyId === WAVE_30_FINALE_ENEMY_ID;
       const capitalScore = gauntletRegent ? CAPITAL_BOSS_REGENT_ENCOUNTER_ID : swarmCapitalScore;
       const characterScore = this._swarm && typeof entry.characterScoreId === 'string'
@@ -1312,7 +1313,10 @@ export const survivalWave = {
         roomAnchor: entry.wall === true ? this._massGapAnchor : null,
         // PQ-133.08: law arenas stamp their wave-10 boss's dressing kind off this id.
         arenaId: run && run.arenaId,
-        arenaBossName,
+        bossName,
+        bossMode: gauntletRegent ? 'gauntlet' : (this._swarm ? 'swarm' : 'adventure'),
+        bossFightId: gauntletRegent ? GAUNTLET_REGENT_FIGHT_ID
+          : (characterScore && !swarmCapitalScore ? bossFightId('swarm', this._wave, 'kraken') : bossFightId('swarm', this._wave)),
         // FB-024: the capital champion's single hull runs the authored score. FB-027: a
         // compositional champion's bodies carry the row's hunter trick.
         capitalBoss: !!(capitalScore || characterScore),
@@ -1363,19 +1367,21 @@ export const survivalWave = {
       // score system. Emitted once per wave — a refused/re-materialized boss rebinds the same
       // fight id instead of minting a second fight.
       if (capitalScore && receipt.spawnedIds.length > 0 && !this._capitalFightId) {
-        this._capitalFightId = gauntletRegent ? GAUNTLET_REGENT_FIGHT_ID : `swarm:w${this._wave}`;
+        this._capitalFightId = gauntletRegent ? GAUNTLET_REGENT_FIGHT_ID : bossFightId('swarm', this._wave);
         this._emit('capitalBoss:start', {
           encounterId: capitalScore,
           fightId: this._capitalFightId,
+          mode: gauntletRegent ? 'gauntlet' : 'swarm',
+          wave: this._wave,
           bossId: receipt.spawnedIds[0],
           targetId: this.state && this.state.playerId != null ? this.state.playerId : null,
         });
       }
       if (characterScore && receipt.spawnedIds.length > 0 && !this._characterFightId) {
-        this._characterFightId = `swarm:w${this._wave}:kraken`;
+        this._characterFightId = bossFightId('swarm', this._wave, 'kraken');
         const bossId = receipt.spawnedIds[0];
         this._emit('capitalBoss:start', { encounterId: characterScore, fightId: this._characterFightId,
-          bossId, targetId: this.state?.playerId ?? null });
+          mode: 'swarm', wave: this._wave, bossId, targetId: this.state?.playerId ?? null });
       }
       // A champion refused by the budget is still owed; ordinary reinforcements cannot replace it.
       // The same is true of a staged debut, a wall's heavies, or an act round's staged body: a
@@ -1398,10 +1404,14 @@ export const survivalWave = {
       this._publishThreat();
       if (receipt.arrival && receipt.admitted > 0) this._lightArrivalGate(receipt);
       const reservedDart = maw && receipt.spawnedIds.length > 0 ? this.state.entities.get(receipt.spawnedIds[0]) : null;
+      // The batch says whether its bodies are a boss: the arrival beat asks the record the hull carries.
+      const bossBody = receipt.spawnedIds.length > 0 ? this.state.entities.get(receipt.spawnedIds[0]) : null;
+      const bossRec = bossBody && bossBody.data && bossBody.data.boss;
       this._emit('run:waveMaterialized', {
         wave: this._wave,
         role: entry.role,
         enemyId: entry.enemyId,
+        ...(bossRec ? { boss: { kind: bossRec.kind, name: bossRec.name, scoreId: bossRec.scoreId } } : {}),
         gateGroup: receipt.gateGroup || entry.gateGroup,
         ...(receipt.sourceGateGroup ? { sourceGateGroup: receipt.sourceGateGroup } : {}),
         ...(receipt.ingressPose ? { ingressPose: receipt.ingressPose } : {}),
@@ -2003,8 +2013,7 @@ export const survivalWave = {
     if (!entity || !entity.data) return false;
     if (this._bossIds && this._bossIds.has(id)) return false;
     const data = entity.data;
-    if (data.isBoss === true || data.bossId != null
-      || data.missionTag === 'capital_boss' || data.bossDressing != null) return false;
+    if (data.boss != null) return false;
     const ai = data.ai;
     if (ai && (ai.forceFlee === true || ai.pirateDisengaged === true)) return true;
     const disengage = data.pirateDisengage;
@@ -2048,7 +2057,7 @@ export const survivalWave = {
       const entity = this._resolveCohortEntity(id, member);
       if (!entity || !entity.pos) continue;
       const data = entity && entity.data;
-      if (data && (data.isBoss === true || data.bossId != null)) return;
+      if (data && data.boss != null) return;
       rows.push([id, member, entity]);
       if (rows.length > SWARM_LAST_THREE_MAX) return;
       if (data && data.ai && data.ai.swarmLastStand === true) committed++;
@@ -2180,8 +2189,7 @@ export const survivalWave = {
     if (this._bossIds && this._bossIds.has(id)) return true;
     const entity = this._resolveCohortEntity(id, member);
     const data = entity && entity.data;
-    return !!(data && (data.isBoss === true || data.bossId != null
-      || data.missionTag === 'capital_boss' || data.bossDressing != null));
+    return !!(data && data.boss != null);
   },
 
   _commitStragglers() {
@@ -2203,7 +2211,7 @@ export const survivalWave = {
       const entity = this._resolveCohortEntity(id, member);
       if (!entity || !entity.pos) continue;
       const data = entity.data || {};
-      if (data.isBoss === true || data.bossId != null) continue;
+      if (data.boss != null) continue;
       const dx = entity.pos.x - player.pos.x;
       const dz = entity.pos.z - player.pos.z;
       const leash = swarmStragglerLeashFor(entity, structuralLeash);
@@ -2294,10 +2302,8 @@ export const survivalWave = {
       const entity = this._resolveCohortEntity(id, member);
       const data = entity && entity.data;
       if (!data || !data.ai || data.ai.swarmLastStand === true) continue;
-      if (data.isBoss === true || data.bossId != null) continue;
-      // An ordinary wave also honors the staged-boss marks — a capital boss or a
-      // boss-dressed hull is never the tail this commitment exists to close.
-      if (!swarmKillRound && (data.missionTag === 'capital_boss' || data.bossDressing != null)) continue;
+      // A boss hull is never the tail this commitment exists to close.
+      if (data.boss != null) continue;
       data.ai.combatDoctrineId = SWARM_LAST_STAND_DOCTRINE;
       data.ai.swarmLastStand = true;
     }

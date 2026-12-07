@@ -131,7 +131,7 @@ test('the rattle removes its temporary break when the hull had no prior activity
 
 test('authored contracts are exempt: bosses, aces and crews already fleeing never rattle', () => {
   const { state, bus } = boot();
-  const boss = makeHostile(state, 11, { data: { isBoss: true, ai: { roe: 'weapons_free' }, intent: {} } });
+  const boss = makeHostile(state, 11, { data: { boss: { kind: 'sector' }, ai: { roe: 'weapons_free' }, intent: {} } });
   const fleeing = makeHostile(state, 12);
   fleeing.data.ai.fsm = 'flee';
   const system = createTacticalAISystem({ seed: 4242 });

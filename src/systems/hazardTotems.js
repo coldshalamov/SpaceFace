@@ -74,8 +74,7 @@ function compareIds(a, b) {
 /** A Swarm champion or capital boss — the marker set collisionConsequences/survivalWave use. */
 export function isHazardBossBody(entity) {
   const data = entity && entity.data;
-  return !!(data && (data.isBoss === true || data.bossId != null
-    || data.missionTag === 'capital_boss' || data.bossDressing != null));
+  return !!(data && data.boss != null);
 }
 
 // ---- placement --------------------------------------------------------------------------------

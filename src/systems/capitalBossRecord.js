@@ -2,6 +2,60 @@ import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js'
 import { LAST_ARGUMENT } from '../data/lastArgument.js';
 
 /**
+ * THE ONE BOSS RECORD. A boss hull is given `data.boss` once, at spawn, and every system that
+ * has to know "is this hull a boss" asks it (`bossOf`). Plain JSON, no rng, no clocks; the key
+ * order is fixed here so state hashes are stable.
+ *
+ *  - `kind`: 'swarm' (a champion body), 'commander' (circuit commander), 'capital' (a mission
+ *    capital hull or the gauntlet regent), 'sector' (the sector-boss POI Dreadnought).
+ *  - `name`: the one display name (the arena table's for an arena boss).
+ *  - `wave`: the Swarm round (0 outside Swarm). `fightId` / `scoreId`: set when the hull is
+ *    handed to a score. `mode`: 'swarm' | 'gauntlet' | 'adventure'.
+ */
+export function stampBoss(target, { kind, name = '', wave = 0, fightId = null, scoreId = null, mode = 'adventure' } = {}) {
+  if (!target) return null;
+  const data = target.data || (target.data = {});
+  const boss = {
+    kind,
+    name: typeof name === 'string' ? name : '',
+    wave: Number.isInteger(wave) ? wave : 0,
+    fightId: typeof fightId === 'string' ? fightId : null,
+    scoreId: typeof scoreId === 'string' ? scoreId : null,
+    mode,
+  };
+  data.boss = boss;
+  if (boss.name) data.scanLabel = boss.name;
+  return boss;
+}
+
+/** The hull's own boss record, or null for an ordinary ship. */
+export function bossOf(entity) {
+  const boss = entity && entity.data && entity.data.boss;
+  return boss || null;
+}
+
+/**
+ * The only place a fight id string is built: `swarm:w10`, `swarm:w10:kraken`, `gauntlet:w30`.
+ * Fight ids are keys; read `record.mode` and `record.wave`, never the string.
+ */
+export function bossFightId(mode, wave, variant = null) {
+  const round = Number.isInteger(wave) ? wave : 0;
+  return `${mode}:w${round}${variant ? `:${variant}` : ''}`;
+}
+
+/** Old records and hand-built starts carry only an id: the migration read of mode and wave. */
+export function fightModeOf(fightId) {
+  if (typeof fightId !== 'string') return 'adventure';
+  if (fightId.startsWith('swarm:')) return 'swarm';
+  if (fightId.startsWith('gauntlet:')) return 'gauntlet';
+  return 'adventure';
+}
+export function fightWaveOf(fightId) {
+  const m = typeof fightId === 'string' ? fightId.match(/:w(\d+)/) : null;
+  return m ? Number(m[1]) : 0;
+}
+
+/**
  * The one boss read. Every surface that shows a score-backed boss's health (the live Swarm
  * plate, the run-over's last read, the Adventure overlay) asks here, so the fight has one
  * truth: `{ id, name, hull, hullMax, plates, winMeter }`.
@@ -42,7 +96,7 @@ export function buildCapitalBossRecord(state, fight) {
   const score = spec && spec.score;
   return {
     id: boss.id,
-    name: (boss.data && boss.data.arenaBossName) || (score && score.name) || '',
+    name: (boss.data && boss.data.boss && boss.data.boss.name) || (score && score.name) || '',
     hull,
     hullMax,
     plates,

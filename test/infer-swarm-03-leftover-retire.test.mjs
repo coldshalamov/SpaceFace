@@ -114,7 +114,7 @@ test('boss-flagged bodies are left to their own machinery', () => {
   const h = boot();
   try {
     h.plan({ killTarget: 1, concurrent: 8 });
-    const boss = h.body({ isBoss: true });
+    const boss = h.body({ boss: { kind: 'swarm', wave: 0 } });
     h.bind(boss);
     bus_join(h, [boss.id]);
     survivalWave._admittedTotal = survivalWave._plannedBodies;

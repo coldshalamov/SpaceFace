@@ -30,7 +30,7 @@ function isCapitalBossEntity(entity) {
   if (!entity || typeof entity !== 'object') return false;
   const data = entity.data && typeof entity.data === 'object' ? entity.data : null;
   return !!(entity.isCapitalBoss === true
-    || (data && (data.isCapitalBoss === true || data.capitalBossId != null || data.bossId != null)));
+    || (data && (data.isCapitalBoss === true || data.capitalBossId != null || data.boss?.scoreId != null)));
 }
 
 /**

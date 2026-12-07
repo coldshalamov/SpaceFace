@@ -33,7 +33,7 @@ function eliteEntity(id, data = {}) {
     id, type: 'ship', alive: true, radius: 24,
     hull: 120, hullMax: 120, shield: 0, shieldMax: 0,
     maxSpeed: 40, combatSpeed: 40, thrust: 30,
-    data: { runCohort: 'survival', swarmChampion: true, runRole: 'elite', runWave: 30, ...data },
+    data: { runCohort: 'survival', boss: { kind: 'swarm', wave: 30 }, runRole: 'elite', runWave: 30, ...data },
   };
 }
 

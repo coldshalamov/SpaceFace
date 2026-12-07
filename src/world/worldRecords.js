@@ -820,7 +820,7 @@ export function entityHasDurableMarkers(entity, playerId) {
   if (flags.missionPinned || d.missionPinned || d.missionId || d.missionTag) return true;
   if (d.trafficRole || d.convoyId || d.itinerary) return true;
   if (entity.type === 'wreck' || d.wreckClass || d.markerId) return true;
-  if (d.isBoss || d.worldRecordId) return true;
+  if (d.boss?.kind === 'sector' || d.worldRecordId) return true;
   // Ambient / zone combatants stamped with homeSectorId.
   if (entity.type === 'ship' && (entity.homeSectorId || d.homeSectorId)) return true;
   if (flags.durable || d.durable) return true;
@@ -895,7 +895,7 @@ function captureSalvorSource(entity, recordId) {
 export function captureEntityRecord(entity, opts = {}) {
   if (!entity) return null;
   // Swarm salvage belongs to the run/arena, never to a campaign sector record.
-  if (isDetachedCapitalPlate(entity) && entity.data.capitalPlate.fightId.startsWith('swarm:')) return null;
+  if (isDetachedCapitalPlate(entity) && entity.data.capitalPlate.mode === 'swarm') return null;
   if (entity.data && entity.data.persistenceOwner != null
     && entity.data.persistenceOwner !== 'worldRecords') return null;
   const sectorId = opts.sectorId
@@ -1057,7 +1057,7 @@ export function captureEntityRecord(entity, opts = {}) {
     markerId: d.markerId || null,
     victimClass: d.victimClass || null,
     ai: aiRecord,
-    isBoss: !!d.isBoss,
+    isBoss: d.boss?.kind === 'sector',
     bossPoiId: d.bossPoiId || null,
     bossSectorId: d.bossSectorId || null,
     epoch: opts.epoch || 0,

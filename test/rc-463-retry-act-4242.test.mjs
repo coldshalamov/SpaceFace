@@ -261,7 +261,7 @@ test('swarm champion and Last Argument records never rewind', () => {
   const defeated = fightOf(h);
   assert.equal(defeated.terminal, 'defeat');
   const store = h.state.capitalBossEncounters.fights;
-  store['swarm:w1'] = { ...defeated, fightId: 'swarm:w1' };
+  store['swarm:w1'] = { ...defeated, fightId: 'swarm:w1', mode: 'swarm', wave: 1 };
   store['contract:capital_boss_last_argument'] = { ...defeated, fightId: 'contract:capital_boss_last_argument', encounterId: 'capital_boss_last_argument' };
   assert.equal(h.capSys.rewindAct('swarm:w1', 'recovery'), false, 'swarm champions own their lifecycle');
   assert.equal(h.capSys.rewindAct('contract:capital_boss_last_argument', 'recovery'), false,
@@ -274,7 +274,7 @@ test('elite with no doctrine telegraphs weapon_charge and holds its first firing
   const bus = { emit(event, payload) { emitted.push({ event, payload }); } };
   const elite = {
     id: 42, type: 'ship', alive: true, pos: { x: 0, z: 0 },
-    data: { isBoss: true, intent: { fire: true }, ai: { combatDoctrineId: null } },
+    data: { boss: { kind: 'sector' }, intent: { fire: true }, ai: { combatDoctrineId: null } },
   };
   const state = { tick: 100, entities: new Map([[42, elite]]) };
   const decision = { entityId: 42, directive: { objective: { targetId: 1 } }, combatDoctrine: null };
@@ -329,11 +329,11 @@ test('non-elites, doctrine combatants and score-owned capitals are untouched by 
   };
   const doctrineElite = {
     id: 8, type: 'ship', alive: true, pos: { x: 0, z: 0 },
-    data: { isBoss: true, intent: { fire: true }, ai: { combatDoctrineId: 'iron_maw' } },
+    data: { boss: { kind: 'sector' }, intent: { fire: true }, ai: { combatDoctrineId: 'iron_maw' } },
   };
   const scoreBoss = {
     id: 9, type: 'ship', alive: true, pos: { x: 0, z: 0 },
-    data: { isBoss: true, intent: { fire: true }, ai: {} },
+    data: { boss: { kind: 'sector' }, intent: { fire: true }, ai: {} },
   };
   const state = {
     tick: 200,

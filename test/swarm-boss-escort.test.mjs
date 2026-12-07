@@ -118,7 +118,7 @@ function cohort(h) {
   return h.spawned.filter((e) => e.data && e.data.runCohort === SURVIVAL_COHORT_TAG);
 }
 function championBodies(h) {
-  return cohort(h).filter((e) => e.data.swarmChampion === true);
+  return cohort(h).filter((e) => e.data.boss?.kind === 'swarm');
 }
 function bossRow(id) {
   return SWARM_BOSS_ROTATION.find((b) => b.id === id);
@@ -171,13 +171,13 @@ test('escorted waves materialize the capital hull plus owed attendant champions 
     const hull = bodies.find((e) => e.data.missionTag === 'capital_boss');
     assert.ok(hull, `wave ${wave} capital hull landed`);
     assert.equal(hull.data.lootTableId, hullId, `wave ${wave} score rides the ${hullId} hull`);
-    assert.equal(hull.data.swarmChampion, true);
+    assert.equal(hull.data.boss?.kind, 'swarm');
     // The attendants are real cohort bodies, champion-flagged and owed like the hull —
     // but never the score's own body and never a hunter trick (capital rows carry none).
     const attendants = bodies.filter((e) => e.data.lootTableId === escortId);
     assert.equal(attendants.length, 2, `wave ${wave} fields two ${escortId} attendants`);
     for (const e of attendants) {
-      assert.equal(e.data.swarmChampion, true, `wave ${wave} attendant is an owed champion`);
+      assert.equal(e.data.boss?.kind, 'swarm', `wave ${wave} attendant is an owed champion`);
       assert.equal(e.data.missionTag, undefined, 'the attendant is not the score hull');
       assert.equal(e.data.bountyHunt, undefined, 'a capital row carries no hunter trick');
       assert.equal(e.data.runWave, wave);

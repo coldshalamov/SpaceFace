@@ -137,7 +137,7 @@ test('a kill at the ×3 tier pays 3× base Scrap and XP; ×1 and a lapsed chain 
     else if (chain > 0) holdChain(chain, harness.state.simTime);
     const mark = harness.emitted.length;
     const xpBefore = harness.state.run.xp;
-    killIt(harness, spawnFodder(harness, champion ? { swarmChampion: true } : {}), {
+    killIt(harness, spawnFodder(harness, champion ? { boss: { kind: 'swarm', wave: 0 } } : {}), {
       provenance: room ? { tag: 'massline_throw' } : null,
     });
     const chip = chipOf(harness, mark);

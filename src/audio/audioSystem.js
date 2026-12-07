@@ -359,11 +359,8 @@ export function stemSequencerName(key) {
 export function isBossBody(entity) {
   const d = entity && entity.data;
   if (!d || typeof d !== 'object') return false;
-  return d.isBoss === true
-    || d.encounterBoss != null
-    || d.missionBoss != null
-    || d.bossDressing != null
-    || d.missionTag === 'capital_boss';
+  // The one boss record; an encounter hull (ace, nemesis rival, named boss ship) keeps its own mark.
+  return d.boss != null || d.encounterBoss != null;
 }
 
 export const MAX_AUDIO_VOICES = 12;

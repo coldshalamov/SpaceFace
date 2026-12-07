@@ -26,7 +26,7 @@ import {
   resetCrucibleMetaForTests,
   saveCrucibleMeta,
 } from '../src/systems/survivalRecords.js';
-import { survivalBossFigureText, survivalHud } from '../src/ui/survivalHud.js';
+import { survivalHud } from '../src/ui/survivalHud.js';
 import { resultCelebration, seatDialAboveFoot, swarmStarAsks, DIAL_FOOT_GAP_PX, DIAL_FOOT_MIN_INSET_PX } from '../src/ui/screens/crucible.js';
 
 const SWARM = 'swarm';
@@ -495,9 +495,9 @@ test('the take names what the missing zone stars want', () => {
 test('SWARM-05: the boss census reads champion bodies and nothing else', () => {
   const state = {
     entities: new Map([
-      [1, { id: 1, alive: true, hull: 40, hullMax: 80, data: { swarmChampion: true } }],
+      [1, { id: 1, alive: true, hull: 40, hullMax: 80, data: { boss: { kind: 'swarm', wave: 0 } } }],
       [2, { id: 2, alive: true, hull: 10, hullMax: 10, data: {} }],
-      [3, { id: 3, alive: false, hull: 0, hullMax: 20, data: { swarmChampion: true } }],
+      [3, { id: 3, alive: false, hull: 0, hullMax: 20, data: { boss: { kind: 'swarm', wave: 0 } } }],
     ]),
   };
   const vitals = survivalHud._bossVitals(state);
@@ -510,17 +510,17 @@ test('SWARM-05: the boss census reads champion bodies and nothing else', () => {
 test('SWARM-05: a living boss never reads as a dead zero-percent bar', () => {
   const state = {
     entities: new Map([
-      [1, { id: 1, alive: true, hull: 0, hullMax: 680, data: { swarmChampion: true } }],
+      [1, { id: 1, alive: true, hull: 0, hullMax: 680, data: { boss: { kind: 'swarm', wave: 0 } } }],
     ]),
   };
   const vitals = survivalHud._bossVitals(state);
   assert.equal(vitals.pct, 0.005, 'zero hull while still alive keeps a visible ember');
-  assert.equal(survivalBossFigureText(vitals), '1%');
+  assert.ok(vitals.pct > 0, 'the meter keeps a visible ember for the boss');
 
   // A fully stripped but living colossus: the bar is still its hull, the pips are dark.
   const stripped = {
     entities: new Map([
-      [7, { id: 7, alive: true, hull: 340, hullMax: 680, data: { swarmChampion: true } }],
+      [7, { id: 7, alive: true, hull: 340, hullMax: 680, data: { boss: { kind: 'swarm', wave: 0 } } }],
     ]),
     capitalBossEncounters: {
       fights: {
@@ -536,7 +536,7 @@ test('SWARM-05: a living boss never reads as a dead zero-percent bar', () => {
   const parts = survivalHud._bossVitals(stripped);
   assert.deepEqual(parts.plates.map((p) => p.attached), [false, false], 'every pip reads torn');
   assert.equal(parts.pct, 0.5, 'plates are pips: the bar is the hull, not a stripped 0.5%');
-  assert.equal(survivalBossFigureText(parts), '50%');
+  assert.ok(parts.pct > 0, 'the bar is still the hull; plates are pips');
 });
 
 test('the death dial seats above the results foot so its legend never prints under a way out', () => {

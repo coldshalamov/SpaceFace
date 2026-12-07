@@ -132,7 +132,7 @@ function spawnAce(h, wave, { hull = 200, hullMax = 200, alive = true } = {}) {
     id: h.state.nextEntityId++, alive, type: 'ship', pos: { x: 40, z: 0 },
     hull, hullMax,
     data: {
-      runCohort: SURVIVAL_COHORT_TAG, runWave: wave, swarmChampion: true,
+      runCohort: SURVIVAL_COHORT_TAG, runWave: wave, boss: { kind: 'swarm', wave: wave },
       stuntThreat: { baseScore: 120, credits: 4 },
     },
   };

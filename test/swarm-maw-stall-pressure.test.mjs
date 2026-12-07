@@ -84,6 +84,8 @@ function openMawOnWave(wave) {
     // The rotation fields the Maw again later: the same fight under another round's key.
     delete store[fight.fightId];
     fight.fightId = `swarm:w${wave}`;
+    fight.wave = wave;
+    fight.wave = wave;
     store[fight.fightId] = fight;
     h.state.run.wave = wave;
   }
@@ -95,6 +97,8 @@ function openMawOnWave(wave) {
 
 function scoreRun(stallAt) {
   const fight = createCapitalBossFight({ encounterId: IRON_MAW.id, fightId: 'swarm:w5', bossId: 1, targetId: 2 });
+  fight.mode = 'swarm'; fight.wave = 5;
+  fight.mode = 'swarm'; fight.wave = 5;
   const boss = { id: 1, alive: true, hull: 1000, hullMax: 1000, pos: { x: 0, z: 0 }, rot: 0 };
   const target = { id: 2, alive: true, hull: 100, hullMax: 100, pos: { x: 300, z: 0 } };
   const events = [];
@@ -196,6 +200,8 @@ test('system: an Adventure-keyed Maw fight never counts', () => {
   const store = h.state.capitalBossEncounters.fights;
   delete store[h.fight.fightId];
   h.fight.fightId = 'contract:maw';
+  h.fight.mode = 'adventure';
+  h.fight.mode = 'adventure';
   store[h.fight.fightId] = h.fight;
   h.fight.mawStallTicks = undefined;
   stepSys(h, 120);

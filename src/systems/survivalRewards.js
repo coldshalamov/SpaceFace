@@ -231,7 +231,7 @@ export const survivalRewards = {
     // Only player-caused room kills earn the 2.5x room-pay bonus and chain multiplier;
     // unowned accidents or self-destructs never grant unearned level-up XP in Swarm.
     const roomKill = swarm && playerOwned && ROOM_KILL_PHRASES.has(causePhrase);
-    const bossKill = swarm && (victim.data?.swarmChampion === true || threat.threatClass === 'boss');
+    const bossKill = swarm && (victim.data?.boss != null || threat.threatClass === 'boss');
     // The chain meter multiplies this kill's base Scrap and XP (04_SWARM §4). The tier is the
     // one already showing — swarmChain steps this kill afterwards. Room pay (2.5×) stacks with
     // that tier only up to ×6. A boss's 5× scrap and flat XP sit outside that cap. Adventure
@@ -251,7 +251,7 @@ export const survivalRewards = {
     }
     // SWARM-06: Bounty Hunter pays triple on champions — the perk's whole contract. The scale
     // rides the same entitlement, so the chip the body drops IS the triple, not a side award.
-    const bountyMult = runHasPerk(run, 'bounty_hunter') && victim.data?.swarmChampion === true ? 3 : 1;
+    const bountyMult = runHasPerk(run, 'bounty_hunter') && victim.data?.boss != null ? 3 : 1;
     const bossPart = bossKill ? SWARM_BOSS_SCRAP_MULT : 1;
     const credits = Math.max(0, Math.round((threat.credits || 0) * this._creditScale(run) * bountyMult * payMult * bossPart));
     if (credits <= 0) { this._payStipend(); return; }

@@ -533,7 +533,7 @@ function cohortBody(id, wave, { champion = false, role = 'fodder' } = {}) {
   return {
     id, alive: true, pos: { x: 0, z: 0 },
     hull: 100, hullMax: 100, maxSpeed: 60, combatSpeed: 50, thrust: 40,
-    data: { runCohort: 'survival', runWave: wave, runRole: role, swarmChampion: champion },
+    data: { runCohort: 'survival', runWave: wave, runRole: role, ...(champion ? { boss: { kind: 'swarm', wave } } : {}) },
   };
 }
 

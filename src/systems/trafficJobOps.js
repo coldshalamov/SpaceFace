@@ -392,7 +392,7 @@ export const trafficJobOps = {
       || data.activityActorSlotId || data.ceresActivityCast || data.ceresActivityJobOwned
       || data.generalSalvor || (!isExactLegacyKess && data.namedLaneContactId) || data.missionId || data.missionTag
       || data.missionPinned || data.missionTargetSlot || data.contractId || data.persistent
-      || data.worldRecordSlotId || data.hitchable || data.isBoss || data.encounterBoss || data.missionBoss
+      || data.worldRecordSlotId || data.hitchable || data.boss || data.encounterBoss
       || data.scenarioActorId || data.scenarioRole || data.itinerary || flags.missionPinned || flags.persistent) return false;
     if (rec.worldSiteRoute || rec.claimTravelRoute || rec.activityActorSlotId
       || rec.ceresActivityCast || rec.ceresActivityJobOwned || rec.generalSalvor || rec.jobId
@@ -809,7 +809,7 @@ export const trafficJobOps = {
       || data.activityActorSlotId || data.ceresActivityCast || data.ceresActivityJobOwned
       || data.generalSalvor || data.namedLaneContactId || data.missionId || data.missionTag
       || data.missionPinned || data.missionTargetSlot || data.contractId || data.persistent
-      || data.worldRecordSlotId || data.isBoss || data.encounterBoss || data.missionBoss
+      || data.worldRecordSlotId || data.boss || data.encounterBoss
       || data.scenarioActorId || data.scenarioRole || flags.missionPinned || flags.persistent) return false;
     if (rec.worldSiteRoute || rec.claimTravelRoute || rec.activityActorSlotId
       || rec.ceresActivityCast || rec.ceresActivityJobOwned || rec.generalSalvor || rec.jobId

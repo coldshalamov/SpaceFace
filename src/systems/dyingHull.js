@@ -293,10 +293,10 @@ export const dyingHull = {
     const note = marker.victimId != null ? this._kills.get(marker.victimId) : null;
     const kill = note ? note.payload : null;
     // Boss / base / capital-boss deaths keep their authored sequences.
-    if (kill && (kill.baseKind || kill.isBoss === true)) return;
+    if (kill && kill.baseKind) return;
     const victim = marker.victimId != null && state.entities.get ? state.entities.get(marker.victimId) : null;
     const vd = victim && victim.data;
-    if (vd && (vd.isBoss === true || vd.bossId != null || vd.missionTag === 'capital_boss' || vd.bossDressing != null)) return;
+    if (vd && vd.boss != null) return;
 
     const mass = dyingMassOf(marker.victimMass, marker.victimRadius);
     const tier = dyingHullTier(marker.victimMass, marker.victimRadius);

@@ -13,7 +13,7 @@ const TYPE_POOL = 0;
 const cast = () => {
   const me = { id: 1, type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 }, radius: 12, rot: 0, isPlayer: true };
   const foe = { id: 2, type: 'ship', team: 1, alive: true, pos: { x: 100, z: 0 }, radius: 10, rot: 1, data: { enemyTypeId: 'wasp_swarmer' } };
-  const boss = { id: 5, type: 'ship', team: 1, alive: true, pos: { x: 300, z: 0 }, radius: 40, data: { isBoss: true } };
+  const boss = { id: 5, type: 'ship', team: 1, alive: true, pos: { x: 300, z: 0 }, radius: 40, data: { boss: { kind: 'sector' } } };
   const trader = { id: 3, type: 'ship', team: 2, alive: true, pos: { x: -100, z: 0 }, radius: 10, rot: 0 };
   const rock = { id: 4, type: 'asteroid', alive: true, pos: { x: 0, z: 50 }, radius: 20 };
   return { playerId: 1, entities: new Map([[1, me]]), entityList: [me, foe, boss, trader, rock] };

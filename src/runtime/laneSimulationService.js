@@ -1053,7 +1053,7 @@ function hasPriorityVitals(entity) {
   return type === 'mine' || type === 'machine' || type === 'fauna' || type === 'projectile'
     || data?.swarmSpecialist || swarmSpecialistKind(data?.lootTableId || data?.enemyTypeId)
     || data?.swarmAffix === 'rider' || data?.swarmAffix2 === 'rider'
-    || data?.swarmChampion || data?.runRole === 'elite'
+    || data?.boss || data?.runRole === 'elite'
     || data?.ironKraken || data?.nemesis || data?.machine || data?.ecology || data?.cm
     || data?.activityActorSlotId || data?.ninthMouthRole || data?.lanternWardId != null
     || data?.mawWorksite != null || data?.mawSlot != null || data?.orchardKind === 'pod'

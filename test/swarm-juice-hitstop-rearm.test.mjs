@@ -86,7 +86,7 @@ function defeatChampion(h, wave) {
   h.state.run.phase = 'wave_intro';
   h.bus.emit('run:wavePlanned', { wave, plan: {} });
   h.state.run.phase = 'active';
-  kill(h, { runWave: wave, swarmChampion: true }, true);
+  kill(h, { runWave: wave, boss: { kind: 'swarm', wave: wave } }, true);
 }
 
 test('champion defeat owns one 50 ms chase hold with an 800 ms presentation re-arm', () => {

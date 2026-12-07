@@ -2165,7 +2165,7 @@ function promotablePilot(entity, state) {
   if (entity.id === state.playerId || entity.team !== 1) return false;
   const data = entity.data || {};
   const ai = data.ai || {};
-  if (data.isBoss === true || data.encounterBoss === true || data.missionBoss === true
+  if (data.boss?.kind === 'sector' || data.encounterBoss === true
     || data.aceMemory || data.promotedPilot || data.storyTargetId
     || data.missionTag || data.missionId || data.trafficRole
     || ai.isBoss === true || ai.fanatic === true || ai.ace === true

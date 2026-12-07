@@ -139,7 +139,7 @@ test('a billow over the player or a champion hull cannot keep its authored opaci
   const owner = Object.create(vfx);
   const player = { id: 1, alive: true, type: 'ship', radius: 10, pos: { x: 0, z: 0 }, data: {} };
   const champion = {
-    id: 9, alive: true, type: 'ship', radius: 40, pos: { x: 400, z: 0 }, data: { swarmChampion: true },
+    id: 9, alive: true, type: 'ship', radius: 40, pos: { x: 400, z: 0 }, data: { boss: { kind: 'swarm', wave: 0 } },
   };
   const chaff = { id: 12, alive: true, type: 'ship', radius: 10, pos: { x: 0, z: 900 }, data: {} };
   const entities = new Map([[1, player], [9, champion], [12, chaff]]);

@@ -166,7 +166,7 @@ test('a living boss retreat intent does not resolve its wave slot', () => {
   tick(h, 600);
   assert.equal(h.state.run.phase, 'active');
   const boss = h.state.entities.get(cohortIds(h)[0]);
-  boss.data.isBoss = true;
+  boss.data.boss = { kind: 'swarm', wave: 0 };
   boss.data.ai.forceFlee = true;
   for (const entity of [...h.spawned]) {
     if (entity.id === boss.id) continue;

@@ -67,7 +67,7 @@ function body(id, overrides = {}) {
     rot: 0,
     radius: 20,
     hull: 720,
-    data: { swarmChampion: true },
+    data: { boss: { kind: 'swarm', wave: 0 } },
     ...overrides,
   };
   return entity;
@@ -140,7 +140,7 @@ test('SEED-HF-06 a stamped role table is the rotation, not a second hardcoded li
   const h = boot();
   const champion = add(h.state, body(11, {
     data: {
-      swarmChampion: true,
+      boss: { kind: 'swarm', wave: 0 },
       capitalSubsystemRoles: {
         thrusters: 'subsystem_sensor',
         turrets: 'subsystem_power',

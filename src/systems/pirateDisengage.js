@@ -550,7 +550,7 @@ export function isActiveCombatant(entity, state) {
 function moraleExempt(entity) {
   const data = entity && entity.data || {};
   const ai = data.ai || {};
-  if (data.isBoss === true || data.encounterBoss === true || data.missionBoss === true
+  if (data.boss?.kind === 'sector' || data.encounterBoss === true
     || data.aceMemory || data.storyTargetId || data.missionTag || data.missionId
     || ai.isBoss === true || ai.fanatic === true || ai.ace === true
     || ai.moraleImmune === true || ai.surrenderImmune === true) return true;

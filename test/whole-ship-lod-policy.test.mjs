@@ -173,7 +173,7 @@ test('a resident whole-ship lod swap keeps the resolver level inside the hystere
   assert.equal(boundary.userData.wholeShipLodActiveLevel, 'lod1');
 
   // The return trip carries the same continuity — lod0 keeps answering lod0 at 110 px.
-  npc.data.isBoss = true;
+  npc.data.boss = { kind: 'sector' };
   boundary.userData.updateLod('lod1');
   assert.equal(boundary.userData.wholeShipLodActiveLevel, 'lod0');
   assert.equal(boundary.userData.lod, lod0Root.userData.lod);

@@ -136,7 +136,7 @@ test('a corsair wing lands five ordinary cohort raiders, one squad, no hunter st
   const hunters = champions(h);
   assert.equal(hunters.length, 0, 'the wing is not a hunter contract any more');
   const wing = h.spawned.filter((e) => e.data && e.data.runCohort === SURVIVAL_COHORT_TAG
-    && e.data.lootTableId === 'corsair_raider' && e.data.swarmChampion === true);
+    && e.data.lootTableId === 'corsair_raider' && e.data.boss?.kind === 'swarm');
   assert.equal(wing.length, 5, 'five raider aces, five champion bodies');
   for (const e of wing) {
     assert.equal(e.data.bountyHunt, undefined, 'no missile-only trick on the formation hull');

@@ -267,7 +267,7 @@ test('recycled entity ids do not erase a later legitimate custody transfer', { s
 
 test('boss and ace payloads fail closed even if a custody event is forged', { skip: !custodyConsequences }, () => {
   for (const data of [
-    { isBoss: true },
+    { boss: { kind: 'sector' } },
     { encounterBoss: true },
     { aceMemory: { aceId: 'ace_vanta' } },
     { aiArchetype: 'miniboss_capital' },

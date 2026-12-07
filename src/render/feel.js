@@ -1136,7 +1136,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       const important = !!(victim && (
         victim.data && (victim.data.named || victim.data.ace || victim.data.displayName)
         || victim.flags && (victim.flags.named || victim.flags.ace || victim.flags.boss)
-        || /ace|named|captain|boss/i.test(String(victim.name || victim.id || ''))
+        || victim.data && victim.data.boss != null
       ));
       this._applyMasslineFeelPunch({
         type: 'massline.tumbled',

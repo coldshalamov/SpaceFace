@@ -26,7 +26,7 @@ function mawWorld({ stake = 'contender', mouthX = 600, mouthZ = 0, bossRot = Mat
     pos: { x: mouthX - Math.cos(bossRot) * MOUTH.centerAhead, z: mouthZ - Math.sin(bossRot) * MOUTH.centerAhead },
     vel: { x: 4, z: -3 }, data: { lootTableId: 'dreadnought_boss' },
   };
-  const fight = { fightId: 'swarm:w3', encounterId: IRON_MAW.id, bossId: boss.id, phase: 'approach', clock: 100,
+  const fight = { fightId: 'swarm:w3', mode: 'swarm', wave: 3, encounterId: IRON_MAW.id, bossId: boss.id, phase: 'approach', clock: 100,
     mawStunUntil: open ? 400 : 0, suspended: false, terminal: false, bossKilled: false };
   const entityList = [player, payload, boss];
   const state = {
@@ -175,7 +175,7 @@ test('a held press on the moving mouth survives the Maw\'s own motion', async ()
   const placeBoss = () => { boss.pos.x = f.victim.pos.x - MOUTH.centerAhead; boss.pos.z = f.victim.pos.z; };
   f.state.entities.set(boss.id, boss); f.state.entityList.push(boss);
   f.state.run = { kind: 'survival', phase: 'active', wave: 3, telemetry: { swarmStake: 'exhibition' } };
-  f.state.capitalBossEncounters = { fights: { 'swarm:w3': { fightId: 'swarm:w3', encounterId: IRON_MAW.id, bossId: boss.id,
+  f.state.capitalBossEncounters = { fights: { 'swarm:w3': { fightId: 'swarm:w3', mode: 'swarm', wave: 3, encounterId: IRON_MAW.id, bossId: boss.id,
     phase: 'approach', clock: 100, mawStunUntil: 100000 } } };
   // Find a real release window 30-66 ticks ahead against the mouth-sized target.
   let ahead = null;

@@ -235,6 +235,7 @@ test('a boss-marked tail never commits', () => {
   assert.equal(h.state.run.phase, 'active');
   const boss = cohort(h).find((entity) => entity.data && entity.data.ai);
   boss.data.missionTag = 'capital_boss';
+  boss.data.boss = { kind: 'capital', wave: 0 };
   killAllBut(h, [boss.id]);
   tick(h, BUDGET_TICKS);
   assert.notEqual(boss.data.ai.swarmLastStand, true,

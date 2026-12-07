@@ -86,6 +86,9 @@ function openMawOnWave(wave) {
     // The rotation fields the Maw again later: the same fight under another round's key.
     delete store[fight.fightId];
     fight.fightId = `swarm:w${wave}`;
+    fight.wave = wave;
+    fight.wave = wave;
+    fight.wave = wave;
     store[fight.fightId] = fight;
     h.state.run.wave = wave;
   }
@@ -159,7 +162,7 @@ test('a Swarm Maw fight with the pilot 1,500 WU away is not suspended', () => {
   assert.equal(capitalBossInRange(h.fight, h.boss, far), true, 'W-2 2026-12-06: a Swarm capital fight never goes quiet at range');
   h.fight.started = true; h.fight.suspended = false;
   assert.equal(capitalBossInRange(h.fight, h.boss, far), true);
-  const contract = { ...h.fight, fightId: 'contract:capital', started: true, suspended: false };
+  const contract = { ...h.fight, fightId: 'contract:capital', mode: 'adventure', started: true, suspended: false };
   assert.equal(capitalBossInRange(contract, h.boss, far), false, 'Adventure and missions keep the 900 WU hysteresis');
 });
 

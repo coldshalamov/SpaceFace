@@ -3270,7 +3270,7 @@ export const encounterDirector = {
       const ai = attacker.data && attacker.data.ai;
       if (!ai) { delete watch[key]; continue; }                 // mercy semantics only exist for driven ships
       if (ai.mercyDisengageUntil != null && ai.mercyDisengageUntil > now) continue;
-      if (ai.namedAceId || attacker.data.encounterBoss || attacker.data.isBoss) {
+      if (ai.namedAceId || attacker.data.encounterBoss || attacker.data.boss?.kind === 'sector') {
         delete watch[key]; continue;                            // authored duels own their resolution
       }
       // Lawful pressure on a wanted player is the law lane's jurisdiction, not mercy's.

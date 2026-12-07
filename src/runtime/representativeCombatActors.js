@@ -386,6 +386,7 @@ const representativeType = (type) => type === 'ship' || type === 'asteroid' || t
   || type === 'payload' || type === 'station' || type === 'fx';
 const finite = (value) => Number.isFinite(value) ? value : 0;
 const bit = (condition, flag) => condition === true ? flag : 0;
+const PROXY_BOSS = Object.freeze({ kind: 'proxy' });
 
 function encodeFlags(entity) {
   const { flags, data } = entity;
@@ -393,7 +394,7 @@ function encodeFlags(entity) {
     | bit(flags?.forceRender, FORCE_RENDER) | bit(flags?.neverCull, NEVER_CULL)
     | bit(data.openingLesson, OPENING_LESSON) | bit(data.throwable, THROWABLE)
     | bit(data.terrainAnchor, TERRAIN_ANCHOR) | bit(data.tetherPayload, TETHER_PAYLOAD)
-    | bit(data.swarmChampion, CHAMPION)
+    | bit(data.boss != null, CHAMPION)
     | bit(data.masslineTetherable, TETHERABLE) | bit(data.masslineTetherable === false, NOT_TETHERABLE)
     | bit(data.isChunk, ROCK_CHUNK) | bit(data.materialFragment, ROCK_FRAGMENT) | bit(data.fractured, ROCK_FRACTURED);
   const detail = entity.type === 'asteroid' ? promotedFieldRockSourceLife(entity)
@@ -667,7 +668,8 @@ function updateAppearance(e, recipe, rows, at) {
     e.data.materialFragment = Boolean(flags & ROCK_FRAGMENT);
     e.data.fractured = Boolean(flags & ROCK_FRACTURED);
   } else if (recipe.type === 'ship') {
-    e.data.swarmChampion = Boolean(flags & CHAMPION);
+    // The worker packs "this hull is a boss" in one bit; the render side needs presence only.
+    e.data.boss = flags & CHAMPION ? PROXY_BOSS : null;
     // A fitting belongs to this actor's life. Bind it when the facade first receives its recipe.
     if (changedRecipe && flags >= FLAG_DETAIL_RADIX) {
       e.data.bossDressing = bossDressings[Math.floor(flags / FLAG_DETAIL_RADIX)];

@@ -86,7 +86,7 @@ export function bodyIntersectsBossShapes(body, shapes, useSweep=true) {
 /** W-2 2026-12-06: the one Maw predicate. The Iron Maw is a Swarm fight by its record, never by its wave. */
 export function isSwarmIronMawFight(record) {
   return !!record && record.encounterId === IRON_MAW.id
-    && typeof record.fightId === 'string' && record.fightId.startsWith('swarm:');
+    && record.mode === 'swarm';
 }
 
 export function liveSwarmIronMaw(state) {
