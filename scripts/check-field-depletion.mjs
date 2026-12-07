@@ -173,7 +173,8 @@ function testPackageRegistrySaveAndScope() {
     'fieldDepletion registers immediately after mining and before later economy/cargo readers');
 
   const save = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
-  assert.match(save, /data\.fieldDepletion = this\._callSerialize\('fieldDepletion'\)/,
+  const table = readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8');
+  assert.match(table, /def\('fieldDepletion',[^\n]*save\._callSerialize\('fieldDepletion'\)/,
     'save payload serializes fieldDepletion');
   assert.match(save, /_callDeserializeChunked\('fieldDepletion', data\.fieldDepletion\)/,
     'load path deserializes fieldDepletion through the chunked restore');

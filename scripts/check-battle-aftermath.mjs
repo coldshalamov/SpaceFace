@@ -258,7 +258,8 @@ function testPackageRegistryAndSchemaWiring() {
     'aftermathWrecks registers before the salvage readers (mining, missions)');
 
   const saveSrc = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
-  assert.match(saveSrc, /data\.aftermathWrecks\s*=\s*this\._callSerialize\('aftermathWrecks'\)/,
+  const tableSrc = readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8');
+  assert.match(tableSrc, /def\('aftermathWrecks',[^\n]*save\._callSerialize\('aftermathWrecks'\)/,
     'save data includes aftermathWrecks');
   // The restore may ride the plain or the chunked deserialize seam — SFQ-B228 moves regions
   // between them; the contract is that aftermathWrecks restores through a deserialize call.

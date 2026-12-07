@@ -98,11 +98,10 @@ assert.match(save, /TRANSIENT_ENTITY_FLAGS = new Set\(\[[^\]]*'docked'/,
   'docked must be a transient entity flag so dock autosaves do not freeze Continue');
 assert.match(save, /_reconcileFlightReadyAfterLoad\(\)/,
   'load restore must clear stale dock state before save:loaded');
+// 196d6ec399b made autosave predictable: no sector:enter or mission:accepted triggers any more.
 for (const eventName of [
   'dock:docked',
-  'sector:enter',
   'jump:arrive',
-  'mission:accepted',
   'economy:tradeCompleted',
   'story:beatAdvanced',
   'player:respawn',
@@ -158,7 +157,7 @@ try {
 }
 
 // Save system: player-authored navigation intent must survive Continue/Load.
-assert.match(save, /data\.nav\s*=\s*this\._serializeNav\(\)/,
+assert.match(read('src/save/sectionTable.js'), /def\('nav',[^\n]*save\._serializeNav\(\)/,
   'save data must include the active navigation intent');
 assert.match(save, /_restoreNav\(data\.nav\)/,
   'load restore must rebuild navigation intent before save:loaded listeners run');
@@ -232,7 +231,7 @@ assert.equal(latestOccupiedSlot({
 // UI save feedback: F5/F9/autosave and Save/Load screen actions all converge through save events.
 // 'save:started' is intentionally not toasted — the write lands in milliseconds and 'Saved …'
 // follows, so two receipts for one press only crowded the lane (wireSaveFeedback's own comment).
-assert.match(uiRoot, /function wireSaveFeedback\(bus(?:,\s*isTitleMenuActive\s*=\s*null)?\)/,
+assert.match(uiRoot, /function wireSaveFeedback\(bus(?:,\s*isTitleMenuActive\s*=\s*null|,\s*\{[^}]*\}\s*=\s*\{\})?\)/,
   'uiRoot must centralize save/load feedback');
 for (const eventName of ['save:completed', 'save:loaded', 'save:error']) {
   assert.match(uiRoot, new RegExp(`bus\\.on\\('${eventName}'`), `uiRoot must listen for ${eventName}`);

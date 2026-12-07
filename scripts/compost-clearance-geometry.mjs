@@ -21,7 +21,7 @@ export async function loadClearanceGeometry({root,auxRoots=[]}) {
  const modelFns=['byIdMap','modelTruthRow','stationRow','modelTruthRowForEntity','modelTruthProxyRowForEntity','skinReference','modelTruthPlanarRadius','openingPrimitivesForRow','hoopOpeningPrimitives','modelTruthProxyManifest'];
  const hoopAt=model.indexOf('const HOOP_OPENING_ROW_IDS = ');assert(hoopAt>=0);const hoop=model.slice(hoopAt,model.indexOf(';',hoopAt)+1);
  vm.runInContext(`const ROWS=${JSON.stringify(censusRows)};let byIdCache=null;\n`+hoop+'\n'+modelFns.map(n=>fn(model,n)).join('\n'),context);
- const physicsFns=['authoredPhysicsBody','shouldSyncPhysicsBodyEntity','substanceFor','defaultDynamic','defaultMaterial','isFixedPhysicsEntity','isDynamicPhysicsBodyEntity'];
+ const physicsFns=['authoredPhysicsBody','shouldSyncPhysicsBodyEntity','substanceFor','defaultDynamic','defaultMaterial','bodyMaterial','bodyIsDynamic','physicsBodyMaterial','isFixedPhysicsEntity','isDynamicPhysicsBodyEntity'];
  const fixedThreshold=physics.match(/export const FIXED_BODY_RADIUS_THRESHOLD = [^;]+;/);assert(fixedThreshold);
  vm.runInContext(fixedThreshold[0].replace('export ','')+'\n'+physicsFns.map(n=>fn(physics,n)).join('\n'),context);
  vm.runInContext('const roles=["breaker","cradle"];\n'+fn(ceres,'ceresWorkfleetSlideRole')+'\n'+strip(materials)+'\n'+strip(proxy)+'\nthis.api={measuredSkinAllowedFor,hullEnvelopeWu,proxyOuterRadiusWu,COLLISION_PROXY_MANIFESTS,modelTruthProxyManifest,shouldSyncPhysicsBodyEntity,substanceFor,PHYSICS_MATERIALS};',context);

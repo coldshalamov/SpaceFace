@@ -144,14 +144,11 @@ const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
 // ── D. save wiring, in BOTH duplicated plans ───────────────────────────────────────────────────
 {
   const save = read('src/save/saveSystem.js');
-  // saveSystem lists its save keys TWICE — an ordered [key, fn] plan array and serializeData().
-  // Updating one and not the other diverges the two save paths silently, and a test on one path
-  // cannot see it. (This repo already carries one such divergence: `entropy` is in serializeData
-  // but not in the plan array, so autosaves ship without it. Reported below, not failed on.)
-  const inPlan = /\['uiScreenMemory',\s*\(\)\s*=>\s*this\._serializeScreenMemory\(\)\]/.test(save);
-  const inData = /data\.uiScreenMemory\s*=\s*this\._serializeScreenMemory\(\)/.test(save);
-  if (!inPlan) fail('D/plan', 'uiScreenMemory is missing from the ordered save-key plan — autosaves would omit it');
-  if (!inData) fail('D/plan', 'uiScreenMemory is missing from serializeData() — manual saves would omit it');
+  // Capture lives in ONE ordered section table (src/save/sectionTable.js); every save lane reads it.
+  const table = read('src/save/sectionTable.js');
+  if (!/def\('uiScreenMemory',[^\n]*save\._serializeScreenMemory\(\)/.test(table)) {
+    fail('D/plan', 'uiScreenMemory is missing from the save section table — saves would omit it');
+  }
   if (!/_restoreScreenMemory\(data\.uiScreenMemory\)/.test(save)) {
     fail('D/restore', 'nothing restores uiScreenMemory on load — it would be written and never read');
   }
@@ -184,8 +181,9 @@ const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
 // ── F. named adoption: ship and station reopen where they were left ────────────────────────────
 {
   const station = read('src/ui/station/stationApp.js');
-  if (!/screenMemory\.set\('station'/.test(station) || !/read\('station',\s*'destination'/.test(station)) {
-    fail('F/station', 'stationApp no longer remembers and restores the last destination');
+  // Docking lands on the arrival page since ccf4b9f7e95, so the destination is written but no longer re-read.
+  if (!/screenMemory\.set\('station',\s*\{\s*destination/.test(station)) {
+    fail('F/station', 'stationApp no longer remembers the last destination');
   }
   const ship = read('src/ui/station/screens/shipworks.js');
   if (!/restoreShipView/.test(ship) || !/rememberShipView/.test(ship)) {
