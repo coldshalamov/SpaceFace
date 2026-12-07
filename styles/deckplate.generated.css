@@ -229,6 +229,95 @@
 
   /* An engraving shadow (dark incision, warm bounce) imitated a material; a legend is printed. */
   --dp-etch-shadow:var(--dp-text-legible);
+
+  /* ══ THE ORRERY TOKENS, moved here from src/ui/orrery/tokens.js (2026-12-06): one source for every --dp- name.
+     The rules that read them stay in ORRERY_CSS. ══ */
+  --dp-void:#05070a;
+  --dp-glass:rgb(8 11 16 / .62);
+  --dp-glass-deep:rgb(6 8 12 / .82);
+  --dp-ice:#8fcbff;
+  --dp-hand:var(--dp-lamp, #f2b950);
+  --dp-hand-hot:var(--dp-lamp-hot, #ffd98c);
+  /* the rest-state light of every ring, scale and rule: warm bone, never blue (ORRERY §3.3) */
+  --dp-line:rgb(232 226 212 / .30);
+  --dp-line-faint:rgb(232 226 212 / .14);
+  --dp-line-hi:rgb(232 226 212 / .62);
+  --dp-bloom-a:.22;
+  --dp-stroke:1px;
+  --dp-stroke-live:1.5px;
+  --dp-stroke-gauge:3px;
+  /* type roles (Archivo is variable: width 62-125, weight 100-900) */
+  --dp-face-numeral:"Archivo", "Instrument Sans", system-ui, sans-serif;
+  --dp-face-label:"Archivo", "Instrument Sans", system-ui, sans-serif;
+  --dp-face-code:"Spline Sans Mono", ui-monospace, monospace;
+  /* STATION_STANDARD §2: the ledger face. Every money amount, price, quantity, percentage and
+     coordinate reads in this, tabular, so figures align in a column and never change width as
+     they tick. Declared on the global root so every screen inherits it, not only the station. */
+  --dp-face-num:"Spline Sans Mono", ui-monospace, Consolas, monospace;
+  --dp-ease-out:cubic-bezier(.16, 1, .3, 1);
+  --dp-ease-over:cubic-bezier(.34, 1.36, .64, 1);
+  --dp-d-in:520ms;
+  --dp-d-out:180ms;
+  /* THE FINISH (owner 2026-12-01: "bevel, borders, outdent... intentional shades and effects").
+     One vocabulary for every plate, well, keycap and figure in the HUD and on the screens. All of
+     it is static paint: never animate a shadow, never use backdrop-filter. Motion is transform and
+     opacity only, with the durations below.
+       raised plate   box-shadow:var(--dp-fin-plate);  background-image:var(--dp-fin-sheen), <fill>;
+       recessed well  background:var(--dp-fin-well-bg); box-shadow:var(--dp-fin-well);
+       lit fill       background-image:var(--dp-fin-lit), <colour>;  leading edge var(--dp-fin-lead)
+       keycap         background:var(--dp-fin-key-face); box-shadow:var(--dp-fin-key);
+                      hot: --dp-fin-key-face-hot / --dp-fin-key-hot; pressed: scale(.985), --dp-fin-key-down
+       lit key        background:var(--dp-fin-lamp-face); box-shadow:var(--dp-fin-lamp);
+                      hot: --dp-fin-lamp-face-hot / --dp-fin-lamp-hot; pressed: scale(.985), --dp-fin-lamp-down
+       ink over art   text-shadow:var(--dp-fin-ink-drop); */
+  --dp-fin-edge:rgb(0 0 0 / .45);
+  --dp-fin-hair:rgb(255 255 255 / .07);
+  --dp-fin-hair-hi:rgb(255 255 255 / .16);
+  --dp-fin-border:rgb(214 232 240 / .15);
+  --dp-fin-plate-bg:linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92));
+  --dp-fin-bevel:0 0 0 1px var(--dp-fin-edge), inset 0 1px 0 var(--dp-fin-hair);
+  --dp-fin-lift:0 8px 24px rgb(0 0 0 / .35);
+  --dp-fin-plate:var(--dp-fin-bevel), var(--dp-fin-lift);
+  --dp-fin-sheen:linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12));
+  --dp-fin-well-bg:rgb(255 255 255 / .08);
+  --dp-fin-well:inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07);
+  --dp-fin-lit:linear-gradient(180deg, rgb(255 255 255 / .30), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / .16));
+  --dp-fin-lead:rgb(255 255 255 / .85);
+  /* Keys (owner 2026-12-04). The old keycap's 1px highlights vanished at 1x and every key read as a flat
+     outlined box; a chunky bevel-and-skirt rebuild read as a 2002 web game. The bar is a current game or a
+     top product site: depth from precision, not bulk — a near-flat face with a barely-there fall of light,
+     a crisp 1px inner edge, a faint top highlight, and a soft two-step shadow (a tight contact shadow and a
+     wide ambient one). Hot lifts the edge and the light; pressed sinks the light inward and scales to .985. */
+  --dp-fin-key-face:linear-gradient(180deg, rgb(255 255 255 / .075), rgb(255 255 255 / .025));
+  --dp-fin-key-face-hot:linear-gradient(180deg, rgb(255 255 255 / .11), rgb(255 255 255 / .045));
+  --dp-fin-key:inset 0 1px 0 rgb(255 255 255 / .09), inset 0 0 0 1px rgb(255 255 255 / .09),
+    0 1px 2px rgb(0 0 0 / .5), 0 6px 16px -6px rgb(0 0 0 / .55);
+  --dp-fin-key-hot:inset 0 1px 0 rgb(255 255 255 / .14), inset 0 0 0 1px rgb(255 255 255 / .17),
+    0 1px 2px rgb(0 0 0 / .5), 0 8px 20px -6px rgb(0 0 0 / .6);
+  --dp-fin-key-down:inset 0 1px 3px rgb(0 0 0 / .5), inset 0 0 0 1px rgb(255 255 255 / .07);
+  /* The lit key: the one primary verb on a screen (the Lamp Key and every gold commit key). A solid amber
+     face with a 6% fall of light, a pale inner edge, a soft top highlight and a low amber glow under it —
+     the screen's light source, not a slab of paint. Its ink is plain dark type; its key hint is a quiet
+     tinted chip with a hairline edge, the way a product UI prints a shortcut. */
+  --dp-fin-lamp-face:linear-gradient(180deg, #f8c565 0%, #eeae46 100%);
+  --dp-fin-lamp-face-hot:linear-gradient(180deg, #ffd47c 0%, #f6b950 100%);
+  --dp-fin-lamp:inset 0 1px 0 rgb(255 250 235 / .5), inset 0 0 0 1px rgb(255 240 205 / .22), inset 0 -1px 0 rgb(120 70 8 / .22),
+    0 1px 2px rgb(0 0 0 / .45), 0 8px 24px -8px rgb(242 185 80 / .55);
+  --dp-fin-lamp-hot:inset 0 1px 0 rgb(255 252 240 / .65), inset 0 0 0 1px rgb(255 244 214 / .32), inset 0 -1px 0 rgb(120 70 8 / .2),
+    0 1px 2px rgb(0 0 0 / .45), 0 10px 30px -8px rgb(255 196 90 / .75);
+  --dp-fin-lamp-down:inset 0 1px 3px rgb(110 62 6 / .38), inset 0 0 0 1px rgb(255 240 205 / .16),
+    0 1px 1px rgb(0 0 0 / .4), 0 4px 14px -6px rgb(242 185 80 / .4);
+  --dp-fin-lamp-ink:#1a1104;
+  --dp-fin-lamp-chip:rgb(60 34 2 / .1);
+  --dp-fin-lamp-chip-edge:inset 0 0 0 1px rgb(60 34 2 / .24);
+  --dp-fin-focus:rgb(255 222 160 / .6);
+  --dp-fin-ink-drop:0 1px 0 rgb(0 0 0 / .6);
+  --dp-d-press:80ms;
+  --dp-d-pop:180ms;
+  --dp-d-tick:200ms;
+  --dp-d-sweep:300ms;
+  --dp-d-ghost:400ms;
+  --dp-ease-spring:cubic-bezier(.34, 1.56, .64, 1);
 }
 
 /* == THE CAP TOKENS, PRINTED ====================================================================

@@ -80,7 +80,7 @@
   --k-ease: cubic-bezier(0.2, 0, 0, 1);
   --k-d-focus: var(--dp-d-cut);
   --k-d-settle: 140ms;
-  --k-d-temp: 400ms;
+  --k-d-temp: var(--dp-d-ghost);
   --k-shift: calc(12px * var(--k-s));
 }
 
