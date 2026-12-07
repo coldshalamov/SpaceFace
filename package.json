@@ -137,6 +137,7 @@
     "check:vignette-formation-progress": "node --test test/vignette-formation-progress.test.mjs",
     "check:colour-tokens": "node scripts/check-colour-tokens.mjs",
     "check:type-floor": "node scripts/check-type-floor.mjs",
+    "check:style-lint": "node scripts/check-style-lint.mjs",
     "check:arcade-structural-fx": "node --test test/arcade-structural-fx-mount.test.mjs",
     "check:asteroid-theater": "node scripts/check-asteroid-theater.mjs",
     "check:asteroid-drive-cadence": "node test/asteroid-drive-cadence.test.mjs",
