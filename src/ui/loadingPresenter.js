@@ -82,10 +82,12 @@ export const LOADING_SCENE_LINE = Object.freeze({
  *  authored fiction name (the title's Swarm door already says it); every other room says the arena
  *  row's own display name. An unknown room falls back to the Foundry pair with the picture. */
 const SWARM_ARENA_LINE_NAMES = Object.freeze({ helios_core: 'Madame Kiln’s Foundry' });
-export function swarmSceneLine(ruleset, arenaId) {
+/** `startWave` is the setup's entry round: a resumed or checkpoint run names its own round, not Round 1. */
+export function swarmSceneLine(ruleset, arenaId, startWave = 1) {
   if (ruleset === 'scored') return CRUCIBLE_RULESET_DISPLAY_NAMES.scored;
   const named = SWARM_ARENA_LINE_NAMES[arenaId] || (COMBAT_LAB_ARENAS.find((entry) => entry.id === arenaId) || {}).label;
-  return `Round 1 · ${named || SWARM_ARENA_LINE_NAMES.helios_core}`;
+  const round = Number.isInteger(startWave) && startWave > 1 ? startWave : 1;
+  return `Round ${round} · ${named || SWARM_ARENA_LINE_NAMES.helios_core}`;
 }
 /** The one controls card the loading screen teaches with. Its words live in
  *  `loadingFlightCard.js`; the presenter paints the rows from the live binding map. */
@@ -623,7 +625,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         // is entering, a Gauntlet names itself — the slate must never promise a Foundry round to a
         // run that happens somewhere (or as something) else.
         setScene('swarm', SWARM_ARENA_ART[arenaId] || LOADING_SCENE_ART.swarm,
-          swarmSceneLine(setup && setup.survivalRuleset, arenaId));
+          swarmSceneLine(setup && setup.survivalRuleset, arenaId, setup && setup.survivalSetup && setup.survivalSetup.wave));
       } else setScene('space');
       return;
     }

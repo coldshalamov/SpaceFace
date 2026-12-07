@@ -88,6 +88,8 @@ test('a Swarm launch names the room it is entering; a Gauntlet names itself', ()
   // Fields exactly as the real launch writes them (gameNewOptionsForSandboxConfig →
   // crucibleSetup.survivalRuleset / crucibleSetup.survivalSetup.arenaId, the same payload the
   // bench's loading-swarm shot emits).
+  assert.equal(swarmSceneLine('swarm', 'helios_core', 7), 'Round 7 · Madame Kiln’s Foundry', 'a resumed run names its own round');
+  assert.equal(swarmSceneLine('scored', 'helios_core', 7), 'Gauntlet', 'the Gauntlet branch ignores the round');
   assert.equal(swarmSceneLine('swarm', 'helios_core'), 'Round 1 · Madame Kiln’s Foundry',
     'the default room keeps its authored fiction name');
   assert.equal(swarmSceneLine('swarm', 'lagrange_crucible'), 'Round 1 · Lagrange Rift',
