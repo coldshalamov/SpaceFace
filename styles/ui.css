@@ -191,7 +191,7 @@ html.sf-reduce-motion #modal-backdrop { transition: none; }
   pointer-events:none; transition:opacity 1s ease; display:flex; align-items:flex-end;
   justify-content:flex-start; padding:0 0 calc(var(--k-margin, 5vw) * 0.42) var(--k-margin, 5vw); }
 .sf-continue-fade.open { opacity:1; pointer-events:auto; }
-.sf-continue-fade__loc { font-family: var(--k-text, system-ui, sans-serif); font-size: var(--dp-fs-etch, 12px);
+.sf-continue-fade__loc { font-family: var(--k-text, system-ui, sans-serif); font-size: var(--dp-fs-data, 14px);
   color: var(--k-bone-62, rgb(234 230 223 / 0.62)); }
 /* --- First-run splash (spec2/03 §3; src/ui/screens/newGame.js showFirstRunSplash) ---
    After Launch, a single full-screen line on black for 2.5 s, once per profile. A cinematic, not a
@@ -2921,7 +2921,7 @@ html.sf-reduce-motion #sf-contact-hail .sf-contact-hail__actions button { transi
   gap: 0;
   padding: 10px 18px 9px;
   background: var(--dp-veil-head);
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
   pointer-events: none;
   /* visibility is gated by .sf-cb--active below */
   opacity: 0;
@@ -2949,7 +2949,7 @@ body.ui-live-screen #sf-command-bar { opacity: 0; }
   font-family: var(--dp-face-etch, "Archivo", sans-serif);
   font-stretch: 112%;
   font-weight: 600;
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
   letter-spacing: .12em;
   text-transform: uppercase;
   line-height: 1;
@@ -2972,7 +2972,7 @@ body.ui-live-screen #sf-command-bar { opacity: 0; }
   font-family: var(--dp-face-etch, "Archivo", sans-serif);
   font-stretch: 112%;
   font-weight: 650;
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
   letter-spacing: .18em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -2982,7 +2982,7 @@ body.ui-live-screen #sf-command-bar { opacity: 0; }
   font-family: var(--dp-face-etch, "Archivo", sans-serif);
   font-stretch: 112%;
   font-weight: 600;
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
   letter-spacing: .12em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -3008,7 +3008,7 @@ body.ui-live-screen #sf-command-bar { opacity: 0; }
   font-family: var(--dp-face-etch, "Archivo", sans-serif);
   font-stretch: 112%;
   font-weight: 600;
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
   letter-spacing: .12em;
   text-transform: uppercase;
   color: var(--dp-ink-mute, #b0aea6);
@@ -3031,7 +3031,7 @@ body.ui-live-screen #sf-command-bar { opacity: 0; }
   font-family: var(--dp-face-numeral, var(--dp-face-read, "Archivo", sans-serif));
   font-stretch: 100%;
   font-weight: 520;
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
   color: var(--dp-ink-dim, #b7b4a6);
@@ -3059,7 +3059,7 @@ body.ui-live-screen #sf-command-bar { opacity: 0; }
    Gain is money you earned (the lamp); loss is a debit (danger); flat stays quiet. */
 #sf-command-bar .sf-cb-delta {
   font-family: var(--dp-face-etch, "Archivo", sans-serif);
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
   margin-left: 4px;
 }
 #sf-command-bar .sf-cb-delta--up { color: var(--dp-lamp, #f2b950); }
@@ -3087,7 +3087,7 @@ html.sf-reduce-motion #sf-command-bar.sf-cb--impact .sf-cb-cell--impact { animat
   font-family: var(--dp-face-etch, "Archivo", sans-serif);
   font-stretch: 112%;
   font-weight: 600;
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
   letter-spacing: .06em;
   text-transform: uppercase;
   color: var(--dp-ink-dim, #b7b4a6);

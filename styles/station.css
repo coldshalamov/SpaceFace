@@ -375,7 +375,7 @@ button.sx-ind-row { width: 100%; background: none; border-left: 0; border-right:
 .sx-sw__stage:has(> .sx-sw__canvas[data-preview-blocked]) .sx-sw__dragcue { display: none; }
 .sx-sw__main:has(.sx-sw__canvas[data-preview-blocked]) > .sx-sw__stats { max-height: none; flex: 1 1 auto; }
 .sx-sw-scar__dot { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; background: var(--k-bone-38); }
-.sx-sw-scar__copy { position: absolute; left: 12px; top: -10px; font-size: var(--dp-fs-etch); color: var(--k-bone-62); white-space: nowrap; line-height: 1.2; }
+.sx-sw-scar__copy { position: absolute; left: 12px; top: -10px; font-size: var(--dp-fs-data); color: var(--k-bone-62); white-space: nowrap; line-height: 1.2; }
 .sx-sw-scar__copy b { font-weight: 500; display: block; }
 .sx-sw-scar__copy em { font-style: normal; display: block; color: var(--k-bone-38); }
 
@@ -508,7 +508,7 @@ button.sx-sw-row { width: 100%; background: none; border-left: 0; border-right: 
 .sx-modrow__metric i { font-style: normal; color: var(--k-bone-38); margin-right: 0.3em; }
 .sx-modrow__metric b { font-weight: 400; color: var(--k-bone-62); }
 .sx-modrow__act { display: flex; flex-direction: column; align-items: flex-end; }
-.sx-modrow__buy small { font-size: var(--dp-fs-etch); }
+.sx-modrow__buy small { font-size: var(--dp-fs-data); }
 
 /* The stage-right column, under the corner rows: the selected hull's identity (buy) or the build's circuit (fleet). */
 /* Anchored to the panel floor and pinned under the gauges rack, so it can never cover the gauges
@@ -680,7 +680,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   box-shadow: none;
   font-family: var(--fh-face-display, var(--k-display));
   font-variation-settings: "wght" 600, "wdth" 62;
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
   letter-spacing: var(--fh-track-legend, 0.06em);
   line-height: 1.2;
   text-transform: uppercase;
@@ -725,7 +725,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   display: inline;
   margin: 0;
   font-family: var(--k-text);
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
   font-variation-settings: normal;
   letter-spacing: 0;
   text-transform: none;
@@ -795,7 +795,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
 }
 #screens .sx-berth .sxb-crown .sxb-purse__label {
   font-family: var(--dp-face-etch); font-variation-settings: "wght" 700, "wdth" 62;
-  font-size: var(--dp-fs-etch, 12px); letter-spacing: .2em; text-transform: uppercase;
+  font-size: var(--dp-fs-data, 14px); letter-spacing: .2em; text-transform: uppercase;
   color: #c2cfdb;
 }
 #screens .sx-berth .sxb-crown .sxb-purse__value,
@@ -827,7 +827,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
 #screens .sx-berth .sxb-crown .sxb-vital__head .so-icon { width: 15px; height: 15px; color: var(--dp-ink-dim, #b7b4a6); }
 #screens .sx-berth .sxb-crown .sxb-vital__label {
   font-family: var(--dp-face-etch); font-variation-settings: "wght" 700, "wdth" 70;
-  font-size: var(--dp-fs-etch, 12px); letter-spacing: .14em; text-transform: uppercase;
+  font-size: var(--dp-fs-data, 14px); letter-spacing: .14em; text-transform: uppercase;
   color: #c2cfdb;
 }
 #screens .sx-berth .sxb-crown .sxb-vital__track {
@@ -854,7 +854,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
 #screens .sx-berth .sxb-crown .sxb-vitals > .sxb-vital:last-child .sxb-vital__acts {
   position: absolute; right: 0; top: 100%; width: max-content; justify-content: flex-end;
 }
-#screens .sx-berth .sxb-crown .sxb-vital__ok { font-size: var(--dp-fs-etch, 12px); color: var(--dp-ink-mute, #9a968c); }
+#screens .sx-berth .sxb-crown .sxb-vital__ok { font-size: var(--dp-fs-data, 14px); color: var(--dp-ink-mute, #9a968c); }
 /* The hold's head is its manifest button: it reads as the same gauge, and says it opens. */
 #screens .sx-berth .sxb-crown .sxb-vital__head[data-hold] { cursor: pointer; }
 #screens .sx-berth .sxb-crown .sxb-vital__head[data-hold]:is(:hover, :focus-visible) .sxb-vital__label { color: var(--dp-ink, #e8e2d4); }
@@ -890,7 +890,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   border-radius: 0;
   background: linear-gradient(225deg, transparent calc(var(--dp-cut, 10px) * .7071), var(--dp-field-ink, rgb(232 226 212 / .08)) 0);
   box-shadow: none;
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
   color: var(--k-text-live);
   text-shadow: none;
 }
@@ -903,7 +903,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   background: linear-gradient(225deg, transparent calc(var(--dp-cut, 10px) * .7071), rgb(232 226 212 / .05) 0);
   box-shadow: none;
 }
-#screens .sx-berth .sxb-vital__ok { font-size: var(--dp-fs-etch); color: var(--k-bone-38); }
+#screens .sx-berth .sxb-vital__ok { font-size: var(--dp-fs-data); color: var(--k-bone-38); }
 
 /* Workspace sits on the berth — smoked window, not an opaque website stage. */
 #screens .sx-berth #sx-panel {
@@ -1022,7 +1022,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   box-shadow: none;
   font-family: var(--fh-face-display, var(--k-display));
   font-variation-settings: "wght" 560, "wdth" 78;
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
   letter-spacing: var(--fh-track-legend, 0.08em);
   text-transform: uppercase;
   text-align: center;
@@ -1123,7 +1123,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   display: inline-flex; align-items: center; color: inherit;
   transition: color 160ms var(--dp-ease-lamp, ease);
 }
-#screens .sx-berth .sx-tile__badge { margin: 0; font-size: var(--dp-fs-etch); color: var(--k-signal); }
+#screens .sx-berth .sx-tile__badge { margin: 0; font-size: var(--dp-fs-data); color: var(--k-signal); }
 #screens .sx-berth .sx-tile__label { flex: 0 1 auto; }
 /* The help line sits under its own name, in sentence case, and does not widen the station past the rail. */
 #screens .sx-berth .sx-dock__group--nav > li:has(.sx-tile__gloss) {
@@ -1174,7 +1174,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
     width: auto;
     max-width: none;
     padding: 2px 8px 3px;
-    font-size: var(--dp-fs-etch);
+    font-size: var(--dp-fs-data);
     line-height: 1.25;
     color: var(--dp-ink, #e8e2d4);
     text-align: left;
@@ -1321,7 +1321,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   #screens .sx-berth .sxb-launch.fh-key:focus-visible { outline: 2px solid Highlight !important; }
 }
 #screens .sx-berth .sxb-launch__copy { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.1; }
-#screens .sx-berth .sxb-launch .sxb-launch__state { color: var(--k-bone-38); margin: 2px 0 0; font-size: var(--dp-fs-etch); letter-spacing: 0.08em; }
+#screens .sx-berth .sxb-launch .sxb-launch__state { color: var(--k-bone-38); margin: 2px 0 0; font-size: var(--dp-fs-data); letter-spacing: 0.08em; }
 #screens .sx-berth .sxb-launch[data-state="ready"] .sxb-launch__state { color: var(--k-good); }
 #screens .sx-berth .sxb-launch[data-state="check"] .sxb-launch__state { color: var(--k-signal); }
 #screens .sx-berth .sxb-launch[data-state="risk"] .sxb-launch__state { color: var(--k-red); }
@@ -1392,7 +1392,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
   #screens .sx-berth .sxb-berth__lamp { left: 0; width: 12px; }
   #screens .sx-berth .sxb-crown { width: calc(260px * var(--k-s)); gap: 0; right: calc(16px * var(--k-s)); }
   #screens .sx-berth .sxb-purse { flex-basis: auto; }
-  #screens .sx-berth .sx-tile.k-word { padding: 0 calc(8px * var(--k-s)); gap: 4px; font-size: var(--dp-fs-etch); }
+  #screens .sx-berth .sx-tile.k-word { padding: 0 calc(8px * var(--k-s)); gap: 4px; font-size: var(--dp-fs-data); }
   #screens .sx-berth #sx-panel { padding: calc(8px * var(--k-s)) 0; }
 }
 @media (max-width: 899px) {
@@ -1410,9 +1410,9 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
   #screens .sx-berth .sxb-berth__name,
   #screens .sx-berth .sxb-berth__name.k-t-hero,
   #screens .sx-berth .sxb-berth__name.fh-hero { font-size: var(--fh-size-screenTitle, var(--dp-fs-title)); }
-  #screens .sx-berth .sxb-berth__news { font-size: var(--dp-fs-etch); }
+  #screens .sx-berth .sxb-berth__news { font-size: var(--dp-fs-data); }
   #screens .sx-berth .sxb-berth__patch,
-  #screens .sx-berth .sxb-berth__route { font-size: var(--dp-fs-etch); }
+  #screens .sx-berth .sxb-berth__route { font-size: var(--dp-fs-data); }
   #screens .sx-berth .sxb-berth__lamp { left: 0; top: 4px; }
   #screens .sx-berth .sxb-crown { width: calc(200px * var(--k-s)); gap: 0; top: 12px; right: 12px; position: absolute; background: none; }
   #screens .sx-berth .sxb-purse { flex-basis: auto; }
@@ -1449,15 +1449,15 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
   #screens .sx-berth .sxb-vital__acts .k-word { min-height: 36px; }
   #screens [data-screen="station"] .sxb-purse__value { font-size: var(--dp-fs-menu); }
   #screens .sx-berth .sxb-purse { flex-basis: auto; }
-  #screens .sx-berth .sxb-purse__label { font-size: var(--dp-fs-etch); }
+  #screens .sx-berth .sxb-purse__label { font-size: var(--dp-fs-data); }
   #screens .sx-berth .sx-dock__group--nav { width: auto; }
-  #screens .sx-berth .sx-tile.k-word { font-size: var(--dp-fs-etch); }
+  #screens .sx-berth .sx-tile.k-word { font-size: var(--dp-fs-data); }
   #screens .sx-berth .sx-tile__seat { display: inline-flex; align-items: center; color: inherit; }
   #screens .sx-berth #sx-panel { padding: 8px 0; overflow: auto; }
   #screens .sx-berth .sxb-launch.k-word { min-height: 48px; font-size: var(--dp-fs-data); padding: 0 12px; }
   #screens .sx-berth .sxb-ops { gap: 8px; flex-wrap: wrap; background: none; }
   #screens .sx-berth .sx-comms { min-width: 120px; }
-  #screens .sx-berth .sx-receipt { font-size: var(--dp-fs-etch); }
+  #screens .sx-berth .sx-receipt { font-size: var(--dp-fs-data); }
 
   /* A receipt can outlive its originating tab. Keep it in the same footer row across
      destinations so a tab change cannot put it back over the navigation rail. */
@@ -2541,7 +2541,7 @@ html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-ber
 }
 html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-mkt-brief__cell {
   min-width: 0 !important;
-  padding: 6px 7px !important;
+  padding: 10px 14px !important;
   border: 1px solid rgb(154 198 218 / .16) !important;
   border-radius: 2px !important;
   background: rgb(7 16 24 / .62) !important;

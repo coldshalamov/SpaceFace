@@ -134,8 +134,4 @@ html:root body #screens#screens > .sx-berth .sx-ct__hang[data-ext-end="0"] {
 /* The filter words wrap to a second row: the list itself (the li parent of each word) keeps the rows
    12 px apart, the words' ring is set inside the word in stationFlatLayouts.js. */
 html:root body #screens#screens > .sx-berth ul.sx-mkt-browser__filters { display: flex !important; flex-wrap: wrap !important; row-gap: 12px !important; }
-
-/* The price card's four cells keep the 12 px inset every station card has (station.css gives them 6px 7px plus a 1px edge = 8px). */
-html:root:root:root:root:root body #screens#screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station.orr-station .sx-mkt-brief__cell {
-  padding: 10px 14px !important;
-}
+

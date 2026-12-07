@@ -46,7 +46,7 @@ function injectStyle() {
   .sf-lc__search::placeholder { color:var(--dp-ink-mute, var(--ink-mute)); opacity:1; }
   .sf-lc__chips { display:flex; gap:calc(var(--dp-u, 4px) * 1); flex-wrap:wrap; }
   .sf-lc__chip { font-family:inherit; cursor:pointer; pointer-events:auto; border:0; border-radius:0;
-    padding:calc(var(--dp-u, 4px) * .75) calc(var(--dp-u, 4px) * 1.75); font-size:var(--dp-fs-etch, var(--t-xs)); letter-spacing:.04em;
+    padding:calc(var(--dp-u, 4px) * .75) calc(var(--dp-u, 4px) * 1.75); font-size:var(--dp-fs-data, var(--t-xs)); letter-spacing:.04em;
     background:transparent; color:var(--dp-ink-dim, var(--ink-dim));
     transition:color var(--dp-d-cut, var(--dur)) var(--dp-ease-lamp, var(--ease)), box-shadow var(--dp-d-cut, var(--dur)) var(--dp-ease-lamp, var(--ease)); }
   .sf-lc__chip:hover { color:var(--dp-ink, var(--ink)); }

@@ -94,7 +94,7 @@ export const CSS = `
   position: absolute;
   right: 0;
   top: calc(4px * var(--k-s));
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
   color: var(--k-bone-38);
   pointer-events: none;
 }
@@ -227,7 +227,7 @@ export const CSS = `
 #sf-galaxymap .gm-rail-sum::marker { content: ""; }
 #sf-galaxymap .gm-rail-sec[open] > .gm-rail-sum,
 #sf-galaxymap .gm-rail-sum:hover { color: var(--k-text-live); }
-#sf-galaxymap .gm-rail-sum-n { font-size: var(--dp-fs-etch); letter-spacing: 0; text-transform: none; color: var(--k-bone-38); }
+#sf-galaxymap .gm-rail-sum-n { font-size: var(--dp-fs-data); letter-spacing: 0; text-transform: none; color: var(--k-bone-38); }
 #sf-galaxymap .gm-rail-body { padding-top: calc(6px * var(--k-s)); display: flex; flex-direction: column; gap: calc(10px * var(--k-s)); }
 #sf-galaxymap .gm-layer-buttons { display: flex; flex-direction: column; gap: var(--k-pad); }
 #sf-galaxymap .gm-layer-bank { display: flex; flex-direction: column; gap: calc(8px * var(--k-s)); }
@@ -268,9 +268,9 @@ export const CSS = `
 #sf-galaxymap .gm-rail-item.is-tracked,
 #sf-galaxymap .gm-rail-item.is-current { color: var(--k-text-live); box-shadow: inset 2px 0 0 var(--k-signal); }
 #sf-galaxymap .gm-rail-track-g { color: var(--k-signal); margin-right: 0.5ch; }
-#sf-galaxymap .gm-rail-item-tag { font-size: var(--dp-fs-etch); color: var(--k-signal); margin-left: 1ch; }
+#sf-galaxymap .gm-rail-item-tag { font-size: var(--dp-fs-data); color: var(--k-signal); margin-left: 1ch; }
 #sf-galaxymap .gm-rail-add { margin-top: var(--k-pad); align-self: flex-start; }
-#sf-galaxymap .gm-rail-footer { font-size: var(--dp-fs-etch); color: var(--k-bone-38); }
+#sf-galaxymap .gm-rail-footer { font-size: var(--dp-fs-data); color: var(--k-bone-38); }
 #sf-galaxymap .gm-rail-legend { display: flex; flex-direction: column; }
 #sf-galaxymap .gm-rail-title { margin: calc(6px * var(--k-s)) 0; }
 #sf-galaxymap .gm-legend-row {
@@ -336,7 +336,7 @@ export const CSS = `
 }
 #sf-galaxymap .gm-ins-section:first-child { border-top: 0; padding-top: 0; }
 #sf-galaxymap .gm-ins-kind, #sf-galaxymap .gm-ins-title {
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--k-bone-38);
@@ -415,7 +415,7 @@ export const CSS = `
   display: inline-flex;
   align-items: center;
   gap: 0.5ch;
-  font-size: var(--dp-fs-etch);
+  font-size: var(--dp-fs-data);
   font-weight: 400;
   color: var(--k-bone-62);
   cursor: default;
@@ -441,13 +441,13 @@ export const CSS = `
 #sf-galaxymap .gm-transit-row b { font-weight: 400; }
 #sf-galaxymap .gm-route-leg { display: flex; align-items: baseline; gap: 0.5ch; flex-wrap: wrap; color: var(--k-bone-62); }
 #sf-galaxymap .gm-route-leg.is-current { color: var(--k-text-live); }
-#sf-galaxymap .gm-route-leg-n { font-size: var(--dp-fs-etch); color: var(--k-bone-38); min-width: 2ch; }
+#sf-galaxymap .gm-route-leg-n { font-size: var(--dp-fs-data); color: var(--k-bone-38); min-width: 2ch; }
 #sf-galaxymap .gm-route-leg.is-current .gm-route-leg-n { color: var(--k-signal); }
 #sf-galaxymap .gm-route-total { color: var(--k-text-live); padding-top: calc(4px * var(--k-s)); }
 #sf-galaxymap .gm-career { border-top: 1px solid var(--k-hair); padding: calc(6px * var(--k-s)) 0; display: flex; flex-direction: column; gap: calc(2px * var(--k-s)); }
 #sf-galaxymap .gm-career__head { display: flex; justify-content: space-between; gap: var(--k-pad); }
 #sf-galaxymap .gm-career__role { color: var(--k-text-live); }
-#sf-galaxymap .gm-career__fig, #sf-galaxymap .gm-career__phase { font-size: var(--dp-fs-etch); color: var(--k-bone-38); }
+#sf-galaxymap .gm-career__fig, #sf-galaxymap .gm-career__phase { font-size: var(--dp-fs-data); color: var(--k-bone-38); }
 #sf-galaxymap .gm-career__place, #sf-galaxymap .gm-career__who { font-size: var(--dp-fs-data); color: var(--k-bone-38); }
 
 /* ---- The foot (.gm-apron): the route and the cargo deck when they exist, over the four

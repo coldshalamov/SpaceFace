@@ -140,7 +140,7 @@ export const DECKPLATE_LAYOUT_CSS = `
    wraps: .dp-etch is nowrap because a LEGEND is one line, and a sentence in a legend's clothes is
    how the pause brief's save line ran out past the plate edge. */
 .dp-copy--fine {
-  font-size:var(--dp-fs-etch); letter-spacing:.04em; color:var(--dp-ink-mute);
+  font-size:var(--dp-fs-data); letter-spacing:.04em; color:var(--dp-ink-mute);
   text-shadow:var(--dp-etch-shadow);
 }
 
@@ -156,7 +156,7 @@ export const DECKPLATE_LAYOUT_CSS = `
 .dp-title__eyebrow {
   font-family:var(--dp-face-etch);
   font-variation-settings:"wght" 620, "wdth" 68;
-  font-size:var(--dp-fs-etch);
+  font-size:var(--dp-fs-data);
   letter-spacing:.22em; text-transform:uppercase;
   color:var(--dp-ink-mute);
   text-shadow:var(--dp-etch-shadow);
@@ -228,7 +228,7 @@ export const DECKPLATE_LAYOUT_CSS = `
     font-size:var(--dp-fs-title); line-height:1; color:CanvasText;
     font-family:var(--dp-face-display); text-transform:uppercase;
   }
-  .dp-monogram { font-size:var(--dp-fs-etch); }
+  .dp-monogram { font-size:var(--dp-fs-data); }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════════════════════
@@ -320,7 +320,7 @@ export const DECKPLATE_LAYOUT_CSS = `
 .dp-menu__group {
   font-family:var(--dp-face-etch);
   font-variation-settings:"wght" 620, "wdth" 66;
-  font-size:var(--dp-fs-etch);
+  font-size:var(--dp-fs-data);
   letter-spacing:.2em; text-transform:uppercase;
   color:var(--dp-ink-mute); text-shadow:var(--dp-etch-shadow);
   margin:calc(var(--dp-u) * 3) 0 calc(var(--dp-u) * 0.5) calc(var(--dp-u) * 4);
@@ -347,7 +347,7 @@ export const DECKPLATE_LAYOUT_CSS = `
   width:auto;
   gap:calc(var(--dp-u) * 2);
   padding:calc(var(--dp-u) * 1.5) calc(var(--dp-u) * 2.5);
-  font-size:var(--dp-fs-etch);
+  font-size:var(--dp-fs-data);
   font-family:var(--dp-face-etch);
   font-variation-settings:"wght" 660, "wdth" 74;
   letter-spacing:.11em;
@@ -370,7 +370,7 @@ export const DECKPLATE_LAYOUT_CSS = `
   display:inline-flex; width:auto;
   font-family:var(--dp-face-etch);
   font-variation-settings:"wght" 620, "wdth" 70;
-  font-size:var(--dp-fs-etch); letter-spacing:.14em;
+  font-size:var(--dp-fs-data); letter-spacing:.14em;
   padding:calc(var(--dp-u) * 1) calc(var(--dp-u) * 1.5);
 }
 .dp-menu__item--fine::before { display:none; }
@@ -437,7 +437,7 @@ export const DECKPLATE_LAYOUT_CSS = `
   height:calc(var(--dp-row) * .82); flex:0 0 auto;
   font-family:var(--dp-face-etch);
   font-variation-settings:"wght" 620, "wdth" 66;
-  font-size:var(--dp-fs-etch);
+  font-size:var(--dp-fs-data);
   letter-spacing:.17em; text-transform:uppercase;
   color:var(--dp-ink-mute);
   border-bottom:1px solid var(--dp-rule-hi);
