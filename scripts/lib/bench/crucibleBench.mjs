@@ -2232,7 +2232,6 @@ function summarizeMetrics({
     verbsUsedCount: verbs.size,
     verbsPerMinute: verbs.size / simMinutes,
     momentsPerMinute: collateralMoments / simMinutes,
-    nothingHappenedSeconds: measureQuietSeconds(eventTrace),
     playerKnockEventsPerMin: knockRate,
     maxPlayerKnockFraction: cruiseKnown && ambientFractionKnown ? maxPlayerKnockFraction : null,
     headingChangeEvents: headingKnown ? headingChangeEvents : null,
@@ -2346,24 +2345,6 @@ function collectDeliberateAudit(events) {
   return rows;
 }
 
-function measureQuietSeconds(trace) {
-  const dense = [];
-  for (const ev of trace) {
-    if (!ev || ev.type === 'run:wavePlanned' || ev.type === 'run:waveCleared') continue;
-    if (Number.isFinite(ev.tick)) dense.push(ev.tick | 0);
-  }
-  dense.sort((a, b) => a - b);
-  // Same rule funMetrics.mjs uses: a trace with almost no events cannot distinguish
-  // "nothing happened" from "nothing was recorded". 0 would read as constant action.
-  if (dense.length < 3) return null;
-  let quietTicks = 0;
-  for (let i = 1; i < dense.length; i++) {
-    const gap = dense[i] - dense[i - 1];
-    if (gap > 240) quietTicks += gap;
-  }
-  return quietTicks / 60;
-}
-
 function finalizeCombatCounts(metrics, log, playerId) {
   let hits = 0;
   let dealt = 0;
@@ -2397,7 +2378,6 @@ function hashableMetrics(metrics, extra) {
     verbsUsedCount: metrics.verbsUsedCount,
     verbsPerMinute: metrics.verbsPerMinute,
     momentsPerMinute: metrics.momentsPerMinute,
-    nothingHappenedSeconds: metrics.nothingHappenedSeconds,
     playerKnockEventsPerMin: metrics.playerKnockEventsPerMin,
     maxPlayerKnockFraction: metrics.maxPlayerKnockFraction,
     headingChangeEvents: metrics.headingChangeEvents,

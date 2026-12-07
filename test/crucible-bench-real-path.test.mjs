@@ -327,32 +327,6 @@ test('B13 fails closed and names its gap when the knock fraction is unmeasurable
   );
 });
 
-test('nothingHappenedSeconds is null or a finite number, never a bare 0 from a sparse trace', { timeout: TIMEOUT }, async () => {
-  const run = await simulateCrucibleSwarm({
-    arenaId: ARENA,
-    loadoutId: 'energy_baseline',
-    seed: SEED,
-    tickCap: 12,
-  });
-  const nonMilestoneEvents = run.eventTrace.filter(
-    (e) => e.type !== 'run:wavePlanned' && e.type !== 'run:waveCleared',
-  );
-  if (nonMilestoneEvents.length < 3) {
-    assert.equal(
-      run.metrics.nothingHappenedSeconds,
-      null,
-      'a sparse trace claiming 0 seconds of quiet deceives the player into believing continuous combat was maintained when telemetry was simply unrecorded',
-    );
-  } else {
-    assert.ok(
-      typeof run.metrics.nothingHappenedSeconds === 'number'
-        && Number.isFinite(run.metrics.nothingHappenedSeconds)
-        && run.metrics.nothingHappenedSeconds >= 0,
-      'the player cannot evaluate pacing and engagement tempo if quiet time is not a non-negative finite number',
-    );
-  }
-});
-
 test('bodyAdmission is recorded and self-consistent', { timeout: TIMEOUT }, async () => {
   const run = await simulateCrucibleSwarm({
     arenaId: ARENA,

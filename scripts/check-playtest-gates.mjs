@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // scripts/check-playtest-gates.mjs
-// Evaluates ALPHA/BETA numeric gates from telemetry playtest reports (PQ-167 Leaf .02).
-// Computes completion %, verbs/hour, session-2 return, and prints the §15.1 release gate rows.
+// Prints observed playtest facts (hints, not gates) from telemetry playtest reports (PQ-167 Leaf .02).
+// Computes completion %, verbs/hour, session-2 return, and prints the §15.1 observed-facts rows.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +20,7 @@ function usage() {
 
 Options:
   --dir <path>    Directory of session JSON files (default: design/program/roadmap/receipts/playtests/)
-  --json          Output gate metrics as structured JSON
+  --json          Output observed-fact metrics as structured JSON (hints, not gates)
   --verbose       Print detailed breakdown for each individual playtest session
   -h, --help      Show this message
 `);
@@ -74,9 +74,10 @@ export function loadPlaytestReports(dir = RECEIPTS_PLAYTESTS_DIR) {
 }
 
 /**
- * Computes release gates metrics from a collection of session reports.
+ * Computes observed playtest facts from a collection of session reports (hints, not gates:
+ * completion and session-2 return are printed as observed, never as a pass/fail gate).
  * @param {Array<object>} reports List of structured session reports
- * @returns {object} Computed gate metrics and status
+ * @returns {object} Computed observed-fact metrics
  */
 export function computePlaytestGates(reports) {
   const sessionCount = reports.length;
@@ -88,13 +89,8 @@ export function computePlaytestGates(reports) {
       verbsPerHour: 0,
       session2ReturnRate: 0,
       totalPlaytimeMs: 0, totalPlaytimeMinutes: 0, totalVerbs: 0, verbsPerMinute: 0,
-      targets: { alphaCompletion: 80, alphaVerbsPerHour: 240, betaSession2Return: 60 },
       funnelStepRates: {},
       deathCauses: {},
-      gates: {
-        alpha: { passed: false, reasons: ['No playtest sessions found'] },
-        beta: { passed: false, reasons: ['No playtest sessions found'] },
-      },
     };
   }
 
@@ -192,13 +188,9 @@ export function computePlaytestGates(reports) {
     }
   }
 
-  // Gate evaluation thresholds per §15.1
-  const ALPHA_COMPLETION_TARGET = 80.0; // ≥ 80% unaided completion
-  const ALPHA_VERBS_TARGET = 240.0;     // ≥ 240 verbs/hr (4.0 verbs/min)
-  const BETA_RETURN_TARGET = 60.0;      // ≥ 60% session-2 return rate
-
-  const alphaPass = completionRate >= ALPHA_COMPLETION_TARGET && verbsPerHour >= ALPHA_VERBS_TARGET;
-  const betaPass = session2ReturnRate >= BETA_RETURN_TARGET;
+  // Observed facts only (hints, not gates): completion and session-2 return are
+  // printed as observed and never fail the run. The verbs-per-hour rate stays a
+  // measured number, not a release gate.
 
   return {
     sessionCount,
@@ -212,44 +204,28 @@ export function computePlaytestGates(reports) {
     session2ReturnRate,
     funnelStepRates,
     deathCauses,
-    targets: {
-      alphaCompletion: ALPHA_COMPLETION_TARGET,
-      alphaVerbsPerHour: ALPHA_VERBS_TARGET,
-      betaSession2Return: BETA_RETURN_TARGET,
-    },
-    gates: {
-      alpha: {
-        passed: alphaPass,
-        completionPass: completionRate >= ALPHA_COMPLETION_TARGET,
-        verbsPass: verbsPerHour >= ALPHA_VERBS_TARGET,
-      },
-      beta: {
-        passed: betaPass,
-        returnPass: session2ReturnRate >= BETA_RETURN_TARGET,
-      },
-    },
   };
 }
 
 /**
- * Formats the §15.1 release gates table for display.
- * @param {object} metrics Computed playtest gate metrics
+ * Formats the §15.1 observed facts for display (hints, not gates).
+ * @param {object} metrics Computed playtest observed-fact metrics
  * @param {Array<object>} reports Loaded reports
  * @returns {string} Formatted output
  */
 export function formatSection15Rows(metrics, reports = [], audit = null) {
   return [
-    'SPACEFACE RELEASE GATES (§15.1) — TELEMETRY SUBSET',
+    'SPACEFACE OBSERVED FACTS (§15.1) — hints, not gates',
     'Milestone: ALPHA — "The Toy Works" [overall milestone unmeasured]',
     '  First ten minutes power fantasy (PQ-163): unaided completion is not established by funnel presence alone.',
-    '  Core funnel completion: ' + metrics.completionRate + '% (target ≥ 80%)',
-    '  Physical verbs rate: ' + metrics.verbsPerHour + '/hour (target ≥ 240)',
+    '  Core funnel completion (observed): ' + metrics.completionRate + '%',
+    '  Physical verbs rate (observed): ' + metrics.verbsPerHour + '/hour',
     'Milestone: BETA — "The World Works" [overall milestone unmeasured]',
-    '  Session-2 return rate: ' + (metrics.session2ReturnRate === null ? 'unmeasured' : metrics.session2ReturnRate + '%') + ' (target ≥ 60%)',
+    '  Session-2 return rate (observed): ' + (metrics.session2ReturnRate === null ? 'unmeasured' : metrics.session2ReturnRate + '%'),
     'Milestone: RELEASE — "It Ships" [overall milestone unmeasured]',
     '  Telemetry funnels and weekly playtest loop (PQ-167): ' + (audit?.ok ? 'four observed consecutive weeks' : 'pending observed weekly sessions'),
     '  Admitted sessions: ' + metrics.sessionCount + '; playtime: ' + metrics.totalPlaytimeMinutes + ' minutes',
-    'Other §15.1 gates require their own player-route evidence; this report does not mark them met.',
+    'Other §15.1 rows require their own player-route evidence; this report does not mark them met.',
   ].join('\n');
 }
 
@@ -266,7 +242,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.met
     console.log(formatSection15Rows(metrics, reports, audit));
   }
 
-  // Evidence gaps remain visible and cannot produce a passing gate.
+  // Observed facts never fail the run (hints, not gates); only the receipt
+  // audit (missing evidence) affects the exit code.
   if (!audit.ok) {
     console.warn('\n[check:playtest:gates] Warning: playtest receipt audit noted issues:');
     for (const issue of audit.issues) {
@@ -274,5 +251,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.met
     }
   }
 
-  process.exit(audit.ok && metrics.gates.alpha.passed && metrics.gates.beta.passed ? 0 : 1);
+  process.exit(audit.ok ? 0 : 1);
 }

@@ -55,7 +55,6 @@ function crucibleRunWithTrace() {
       verbsUsedCount: 3,
       verbsPerMinute: 5,
       momentsPerMinute: 2,
-      nothingHappenedSeconds: 0,
       playerKnockEventsPerMin: 1.2,
       maxPlayerKnockFraction: 0.06,
       headingChangeEvents: 0,
@@ -97,8 +96,8 @@ test('deriveFunMetrics derives consequences, first consequence, moments, deaths 
   // 2 collateral events over 3600 ticks = exactly 1 sim minute → 2 moments/min
   assert.equal(fm.momentsPerMinute, 2);
   assert.deepEqual(fm.deathsByCause, { gun: 2, terrain: 2, shove: 1 });
-  // every quiet gap between traced events is < 4 s → measured zero, not null
-  assert.equal(fm.nothingHappenedSeconds, 0);
+  // calm stretches are allowed — the quiet-gap metric is deleted (hints, not gates)
+  assert.ok(!Object.keys(fm).some((k) => /quiet|nothing/i.test(k)), 'hints, not gates: calm stretches are allowed, no quiet metric');
   // verbs come from run metrics
   assert.equal(fm.verbsPerMinute, 5);
   assert.equal(fm.verbsUsed, 3);
@@ -136,7 +135,6 @@ test('honesty: a flight run (sample-only trace) degrades to nulls, each with a g
     'consequencesPerAction',
     'timeToFirstConsequenceS',
     'momentsPerMinute',
-    'nothingHappenedSeconds',
     'deathsByCause',
     'knockBudget',
   ]) {
@@ -191,7 +189,6 @@ test('knock budget mapping: feel.knock_budget verb run (source scenario) and cru
       verbsUsedCount: 2,
       verbsPerMinute: 6,
       momentsPerMinute: 0,
-      nothingHappenedSeconds: 0,
       playerKnockEventsPerMin: 3,
       maxPlayerKnockFraction: 0.2,
       b13Met: false,
@@ -203,7 +200,7 @@ test('knock budget mapping: feel.knock_budget verb run (source scenario) and cru
   assert.equal(crucibleRun.knockBudget.met, false, '3 knocks/min at 20% of cruise must fail the B13 budget');
 });
 
-// ── diff mode fixtures (law §3.6) ────────────────────────────────────────────────
+// ── diff mode fixtures (hints, not gates: raw facts, never a verdict) ───────────
 
 function barFixture(id, target, value, met, overrides = {}) {
   return {
@@ -253,14 +250,13 @@ function funMetricsFixture(consequencesPerAction) {
     consequencesPerAction,
     timeToFirstConsequenceS: 2,
     momentsPerMinute: 2,
-    nothingHappenedSeconds: 0,
     deathsByCause: { gun: 2 },
     knockBudget: { eventsPerMinute: 1.2, maxDeltaVFractionOfCruise: 0.06, headingChangeEvents: 0, met: true, source: 'run' },
     gaps: [],
   };
 }
 
-test('diff mode: direction toward/away/unchanged, verdict KEEP only when every change is toward, ties revert', () => {
+test('diff mode: direction toward/away/unchanged as raw facts (hints, not gates: no verdict)', () => {
   const beforeBars = [
     barFixture('B4', '≥ 0.30 of cruise per hit', 0.15, false),
     barFixture('B2', '≤ 3.0 s reversal', 2.0, true),
@@ -297,31 +293,39 @@ test('diff mode: direction toward/away/unchanged, verdict KEEP only when every c
   assert.equal(b2Better.direction, 'unchanged');
   assert.equal(b2Better.delta, 0);
   const consequencesBetter = better.runs[0].funMetrics.find((m) => m.metric === 'consequencesPerAction');
+  assert.equal(consequencesBetter.before, 1, 'hints, not gates: raw before number');
+  assert.equal(consequencesBetter.after, 3, 'hints, not gates: raw after number');
+  assert.equal(consequencesBetter.delta, 2, 'hints, not gates: raw delta');
   assert.equal(consequencesBetter.direction, 'toward');
-  assert.equal(better.verdict, 'KEEP', 'all changed bars moved toward target → KEEP');
+  assert.equal(better.verdict, undefined, 'hints, not gates: diff carries raw facts, never a keep-or-revert verdict');
   const betterMd = renderDiffMarkdown(better);
-  assert.ok(betterMd.includes('Verdict: KEEP'), 'diff Markdown must carry the verdict');
+  assert.ok(betterMd.includes('hints, not gates'), 'hints, not gates: diff Markdown is headed hints, not gates');
+  assert.ok(!betterMd.includes('Verdict:'), 'hints, not gates: diff Markdown carries no verdict');
+  assert.ok(betterMd.includes('0.15') && betterMd.includes('0.31'), 'hints, not gates: raw before/after numbers are printed');
 
   // Regressed: 0.31 → 0.15 (if it had been the before side) — here B4 falls back and B2 slows.
   const worse = buildMeasureDiff(afterBetter, before, { timestamp: '2026-09-03T19:00:00.000Z' });
   const b4Worse = worse.runs[0].bars.find((b) => b.id === 'B4');
+  assert.equal(b4Worse.before, 0.31, 'hints, not gates: raw before number');
+  assert.equal(b4Worse.after, 0.15, 'hints, not gates: raw after number');
   assert.equal(b4Worse.direction, 'away');
-  assert.equal(worse.verdict, 'REVERT');
-  assert.ok(renderDiffMarkdown(worse).includes('Verdict: REVERT'));
+  assert.equal(worse.verdict, undefined, 'hints, not gates: a move away is printed, never a revert verdict');
+  assert.ok(!renderDiffMarkdown(worse).includes('Verdict:'), 'hints, not gates: no verdict line');
 
-  // Tie: nothing moved anywhere → REVERT per §3.6.
+  // Tie: nothing moved anywhere → raw unchanged facts, no verdict.
   const tie = buildMeasureDiff(before, afterTie, { timestamp: '2026-09-03T20:00:00.000Z' });
   assert.deepEqual(
     tie.runs[0].bars.map((b) => b.direction),
     ['unchanged', 'unchanged'],
   );
-  assert.equal(tie.verdict, 'REVERT', 'ties revert (FUN_CONVERGENCE_LOOP §3.6)');
+  assert.equal(tie.runs[0].bars[0].delta, 0, 'hints, not gates: raw delta 0');
+  assert.equal(tie.verdict, undefined, 'hints, not gates: a tie is printed, never a tie-reverts verdict');
 });
 
-test('diff mode: B7 stretch regression (0.09 met → 0.12 unmet) is away + REVERT, never a silent KEEP', () => {
+test('diff mode: B7 stretch move (0.09 met → 0.12 unmet) is away as a raw fact (hints, not gates: no verdict)', () => {
   // Reviewer-found defect: B7's target is "stretch < 10 %; release keeps ≥ 95 % …";
   // parsing the whole string saw the later "≥" and called higher-is-better, so a
-  // worsening stretch read as "toward" and the verdict flipped to KEEP.
+  // worsening stretch read as "toward" (hints, not gates: direction is an observed move).
   const b7Target = 'stretch < 10 %; release keeps ≥ 95 % of tangential speed at 5 s';
   const before = measureSummaryFixture(
     [barFixture('B7', b7Target, 0.09, true)],
@@ -335,14 +339,16 @@ test('diff mode: B7 stretch regression (0.09 met → 0.12 unmet) is away + REVER
   );
   const diff = buildMeasureDiff(before, after, { timestamp: '2026-09-03T14:00:00.000Z' });
   const b7 = diff.runs[0].bars.find((b) => b.id === 'B7');
-  assert.equal(b7.direction, 'away', 'peak stretch growing past its < 10 % ceiling is a regression');
-  assert.equal(diff.verdict, 'REVERT', 'a regression must revert (FUN_CONVERGENCE_LOOP §3.6)');
-  assert.ok(renderDiffMarkdown(diff).includes('Verdict: REVERT'));
+  assert.equal(b7.before, 0.09, 'hints, not gates: raw before number');
+  assert.equal(b7.after, 0.12, 'hints, not gates: raw after number');
+  assert.equal(b7.direction, 'away', 'hints, not gates: peak stretch growing past its < 10 % ceiling is an observed away move');
+  assert.equal(diff.verdict, undefined, 'hints, not gates: no revert verdict, raw facts only');
+  assert.ok(!renderDiffMarkdown(diff).includes('Verdict:'), 'hints, not gates: no verdict line');
 });
 
-test('diff mode: a regression in ANY value row of a multi-clause bar reverts, never just the headline row', () => {
+test('diff mode: a move in ANY value row of a multi-clause bar is reported, never just the headline row (hints, not gates)', () => {
   // Optimizer-sweep defect: the diff used to read only each bar's first value row, so B6's
-  // hull-loss clause could collapse 0.9 → 0.2 while the diff said "unchanged" and kept the change.
+  // hull-loss clause could collapse 0.9 → 0.2 while the diff said "unchanged" (hints, not gates: every row is a raw fact).
   const b6Rows = (dies, hull, helm, hullMet) => ([
     { label: `light hostile dies at ≥ 75 % of cruise closing (ran at 76 % of cruise, 1 run(s))`, value: dies, unit: 'bool', met: dies === 1 },
     { label: 'hull lost at ≥ 50 % of cruise closing (worst of 1 run(s))', value: hull, unit: 'fraction', met: hullMet },
@@ -369,11 +375,14 @@ test('diff mode: a regression in ANY value row of a multi-clause bar reverts, ne
   const b6 = diff.runs[0].bars.find((b) => b.id === 'B6');
   assert.ok(Array.isArray(b6.rows) && b6.rows.length === 3, 'every paired value row is carried in the diff');
   const hullRow = b6.rows.find((r) => /hull lost/.test(r.label));
-  assert.equal(hullRow.direction, 'away', 'the hull-loss clause regressed 0.9 → 0.2');
-  assert.equal(b6.direction, 'away', 'the bar inherits its worst row (§3.6: no bar may regress)');
-  assert.equal(diff.verdict, 'REVERT', 'a non-headline regression must revert, not KEEP');
+  assert.equal(hullRow.before, 0.9, 'hints, not gates: raw before number');
+  assert.equal(hullRow.after, 0.2, 'hints, not gates: raw after number');
+  assert.equal(hullRow.direction, 'away', 'hints, not gates: the hull-loss clause moved 0.9 → 0.2');
+  assert.equal(b6.direction, 'away', 'hints, not gates: the bar inherits its worst row as an observed move');
+  assert.equal(diff.verdict, undefined, 'hints, not gates: no revert verdict, raw facts only');
   const md = renderDiffMarkdown(diff);
-  assert.ok(md.includes('Verdict: REVERT'));
+  assert.ok(md.includes('hints, not gates'), 'hints, not gates: diff Markdown is headed hints, not gates');
+  assert.ok(!md.includes('Verdict:'), 'hints, not gates: no verdict line');
   assert.ok(md.includes('Row detail'), 'multi-row bars explain themselves in the diff');
 });
 
@@ -637,7 +646,7 @@ test('markdown hygiene: pooled table carries all 13 bar rows, full untruncated n
   const fedIds = [...runSection.matchAll(/^\| (B\d+) /gm)].map((m) => m[1]);
   assert.equal(fedIds.length, 12, 'the run feeds the 12 reachable bars');
 
-  // Target-direction parsing drives the diff verdict; sanity-check both signs.
+  // Target-direction parsing drives the diff direction (hints, not gates); sanity-check both signs.
   assert.equal(parseTargetDirection('≥ 0.30'), 'higher');
   assert.equal(parseTargetDirection('<= 3.0 s'), 'lower');
   assert.equal(parseTargetDirection(0.3), null);
@@ -906,10 +915,12 @@ test('diff mode: a met row that stays met within the noise floor is unchanged, a
   });
   const diff = buildMeasureDiff(run(0.163355, 1.000039, false), run(0.050105, 1.000059, true));
   const b7 = diff.runs[0].bars.find((b) => b.id === 'B7');
-  assert.equal(b7.direction, 'toward', 'the stretch clause crossed its line: the fix is kept — "The rope is a rope."');
+  assert.equal(b7.before, 0.163355, 'hints, not gates: raw before number');
+  assert.equal(b7.after, 0.050105, 'hints, not gates: raw after number');
+  assert.equal(b7.direction, 'toward', 'hints, not gates: the stretch clause crossed its line — "The rope is a rope."');
   const kept = b7.rows.find((r) => /kept/.test(r.label));
-  assert.equal(kept.direction, 'unchanged', 'a met row that rose by 2e-5 did not regress under a target whose first clause says "<"');
-  assert.equal(diff.verdict, 'KEEP', `verdict must be KEEP, got ${diff.verdict}: ${JSON.stringify(diff.summary || diff.notes)}`);
+  assert.equal(kept.direction, 'unchanged', 'hints, not gates: a met row that rose by 2e-5 is unchanged under a target whose first clause says "<"');
+  assert.equal(diff.verdict, undefined, 'hints, not gates: no keep verdict, raw facts only');
 });
 
 test('the flight bench may not answer "does a viewer see a wobble" without the Crucible pictures', async () => {

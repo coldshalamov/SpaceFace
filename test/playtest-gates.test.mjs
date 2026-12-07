@@ -30,13 +30,13 @@ test('formatSection15Rows prints all three milestone rows', () => {
   const metrics = computePlaytestGates(reports);
   const text = formatSection15Rows(metrics, reports);
 
-  assert.ok(text.includes('SPACEFACE RELEASE GATES (§15.1)'));
+  assert.ok(text.includes('SPACEFACE OBSERVED FACTS (§15.1) — hints, not gates'));
   assert.ok(text.includes('Milestone: ALPHA — "The Toy Works"'));
   assert.ok(text.includes('Milestone: BETA — "The World Works"'));
   assert.ok(text.includes('Milestone: RELEASE — "It Ships"'));
   assert.ok(text.includes('First ten minutes power fantasy (PQ-163)'));
-  assert.ok(text.includes('Physical verbs rate:'));
-  assert.ok(text.includes('Session-2 return rate:'));
+  assert.ok(text.includes('Physical verbs rate (observed):'), 'hints, not gates: verbs rate is an observed fact');
+  assert.ok(text.includes('Session-2 return rate (observed):'), 'hints, not gates: return rate is an observed fact');
   assert.ok(text.includes('Telemetry funnels and weekly playtest loop (PQ-167)'));
 });
 
@@ -52,7 +52,7 @@ test('computePlaytestGates dynamically derives session-2 return rate from data',
   ];
   const m1 = computePlaytestGates(reportsZeroReturn);
   assert.equal(m1.session2ReturnRate, 0.0, 'Reports 0% return when cohort has 0 returns');
-  assert.equal(m1.gates.beta.returnPass, false);
+  assert.equal(m1.gates, undefined, 'hints, not gates: session-2 return is an observed fact, never a pass/fail gate');
 
   // Test 2: Cohort with 65% returns (meets >= 60% beta target)
   const reports65Return = [
@@ -64,8 +64,8 @@ test('computePlaytestGates dynamically derives session-2 return rate from data',
     },
   ];
   const m2 = computePlaytestGates(reports65Return);
-  assert.equal(m2.session2ReturnRate, 65.0);
-  assert.equal(m2.gates.beta.returnPass, true);
+  assert.equal(m2.session2ReturnRate, 65.0, 'hints, not gates: raw return number');
+  assert.equal(m2.gates, undefined, 'hints, not gates: session-2 return is an observed fact, never a pass/fail gate');
 
   // Test 3: Tester IDs with 1 out of 2 returning
   const reportsTesters = [
@@ -127,10 +127,12 @@ test('Observed inputs round-trip; missing capture and nonconsecutive weeks fail'
 test('Empty and anonymous datasets do not crash or invent a return rate', () => {
   const empty = computePlaytestGates([]);
   assert.doesNotThrow(() => formatSection15Rows(empty));
-  assert.equal(empty.gates.alpha.passed, false);
+  assert.equal(empty.completionRate, 0, 'hints, not gates: raw completion number');
+  assert.equal(empty.gates, undefined, 'hints, not gates: facts are observed, never a pass/fail gate');
   const report = { durationMs: 2700000, verbs: { totalCount: 20 }, funnel: { steps: [], firstHourComplete: false }, combat: {} };
   const anonymous = computePlaytestGates([report, report, report, report]);
   assert.equal(anonymous.session2ReturnRate, null);
-  assert.equal(anonymous.gates.beta.passed, false);
-  assert.ok(!formatSection15Rows(anonymous).includes('[MET]'));
+  assert.equal(anonymous.completionRate, 0, 'hints, not gates: raw completion number');
+  assert.equal(anonymous.gates, undefined, 'hints, not gates: facts are observed, never a pass/fail gate');
+  assert.ok(!formatSection15Rows(anonymous).includes('[MET]'), 'hints, not gates: observed facts carry no MET marker');
 });

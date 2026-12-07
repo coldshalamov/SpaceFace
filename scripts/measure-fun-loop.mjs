@@ -6,13 +6,14 @@
 //      table evaluated once over the whole measurement set (with a fed-by column), then per-run
 //      sections listing only the bars that run feeds, plus that run's fun metrics and gaps.
 //   2. A rollup summary (<date>-measure-summary.json/.md) across all benches.
-//   3. --diff mode: before/after comparison of two measure summaries on the same seeds, with a
-//      KEEP/REVERT verdict per the law §3.6. Diff reads files only — it never re-runs the bench.
+//   3. --diff mode: before/after comparison of two measure summaries on the same seeds.
+//      Diff reads files only — it never re-runs the bench.
 //
-// Exit 0 on successful measurement (bar regressions are data, not infra failures); exit 1 only
-// on infra errors (missing libs, unreadable diff inputs, bad flags).
+// Fun numbers are hints, not gates: receipts print raw facts only, never a keep-or-revert
+// verdict or a pass/fail word. Exit 0 on successful measurement (numbers are data, not infra
+// failures); exit 1 only on infra errors (missing libs, unreadable diff inputs, bad flags).
 //
-// Law: design/program/FUN_CONVERGENCE_LOOP.md §3.2 MEASURE, §3.6 COMPARE, §3.7 REPORT.
+// Law: design/program/FUN_CONVERGENCE_LOOP.md §3.2 MEASURE, §3.7 REPORT.
 // Bars: design/FEEL_CONTRACT.md §B.
 
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, lstatSync } from 'node:fs';
@@ -21,7 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
-import { deriveFunMetrics, FUN_THRESHOLDS, KNOCK_BUDGET_LIMITS } from './lib/bench/funMetrics.mjs';
+import { deriveFunMetrics } from './lib/bench/funMetrics.mjs';
 import { runFlightBench } from './lib/bench/flightBench.mjs';
 import { runVerbBench } from './lib/bench/verbBench.mjs';
 import { measureVisibleJitter } from './lib/bench/frameStripCapture.mjs';
@@ -259,7 +260,8 @@ Options:
   --out <dir>           Write receipts to <dir> instead of the default receipts folder
   --diff <before.json> <after.json>
                         Compare two measure summaries run-for-run (same seeds); emits
-                        <date>-measure-diff.md/.json with a KEEP/REVERT verdict (law §3.6).
+                        <date>-measure-diff.md/.json with raw before/after facts
+                        (hints, not gates — never a keep-or-revert verdict).
                         Reads files only — never re-runs the bench.
   --help, -h            Show this help text
 `);
@@ -717,9 +719,9 @@ export function renderRunMarkdown(runBlock, pooledBars) {
     lines.push(...renderBarTable(fed, { withFedBy: false }));
   }
   lines.push('');
-  lines.push('Fun metrics (law §3.2):');
-  lines.push('| metric | value | fun threshold | verdict |');
-  lines.push('|---|---|---|---|');
+  lines.push('Fun metrics (law §3.2) — hints, not gates:');
+  lines.push('| metric | value |');
+  lines.push('|---|---|');
   for (const row of renderFunMetricRows(runBlock.funMetrics)) lines.push(row);
   lines.push('');
   const gaps = (runBlock.funMetrics && runBlock.funMetrics.gaps) || [];
@@ -850,32 +852,22 @@ function metState(bar) {
   return '—';
 }
 
+// Raw facts only (hints, not gates): a feel number is printed as observed, never turned into
+// a pass/fail word or compared against a threshold.
 function renderFunMetricRows(fm) {
   const rows = [];
-  const push = (metric, value, threshold, verdict) => rows.push(
-    `| ${metric} | ${sanitizeCell(String(value))} | ${threshold} | ${verdict} |`
+  const push = (metric, value) => rows.push(
+    `| ${metric} | ${sanitizeCell(String(value))} |`
   );
 
   push('verbs per minute (distinct)',
-    fm.verbsPerMinute === null ? '—' : fmt(fm.verbsPerMinute),
-    '>= 4 per minute',
-    fm.verbsPerMinute === null ? 'not measured' : fm.verbsPerMinute >= FUN_THRESHOLDS.verbsPerMinute.fun ? 'fun' : 'thin');
+    fm.verbsPerMinute === null ? '—' : fmt(fm.verbsPerMinute));
   push('consequences per player action',
-    fm.consequencesPerAction === null ? '—' : fmt(fm.consequencesPerAction),
-    '>= 2 within 3 s',
-    fm.consequencesPerAction === null ? 'not measured' : fm.consequencesPerAction >= FUN_THRESHOLDS.consequencesPerAction.fun ? 'fun' : 'thin');
+    fm.consequencesPerAction === null ? '—' : fmt(fm.consequencesPerAction));
   push('time to first consequence',
-    fm.timeToFirstConsequenceS === null ? '—' : `${fmt(fm.timeToFirstConsequenceS)} s`,
-    '<= 0.3 s',
-    fm.timeToFirstConsequenceS === null ? 'not measured' : fm.timeToFirstConsequenceS <= FUN_THRESHOLDS.timeToFirstConsequenceS.fun ? 'instant' : 'slow');
+    fm.timeToFirstConsequenceS === null ? '—' : `${fmt(fm.timeToFirstConsequenceS)} s`);
   push('moments per minute',
-    fm.momentsPerMinute === null ? '—' : fmt(fm.momentsPerMinute),
-    '>= 1 per minute',
-    fm.momentsPerMinute === null ? 'not measured' : fm.momentsPerMinute >= FUN_THRESHOLDS.momentsPerMinute.fun ? 'alive' : 'dead');
-  push('nothing-happened seconds',
-    fm.nothingHappenedSeconds === null ? '—' : `${fmt(fm.nothingHappenedSeconds)} s`,
-    'none',
-    fm.nothingHappenedSeconds === null ? 'not measured' : fm.nothingHappenedSeconds <= FUN_THRESHOLDS.nothingHappenedSeconds.fun ? 'clean' : 'dead air');
+    fm.momentsPerMinute === null ? '—' : fmt(fm.momentsPerMinute));
 
   const kb = fm.knockBudget;
   if (kb) {
@@ -883,18 +875,16 @@ function renderFunMetricRows(fm) {
       ? ''
       : `, ${kb.headingChangeEvents} heading change${kb.headingChangeEvents === 1 ? '' : 's'}`;
     const value = `${fmt(kb.eventsPerMinute)}/min, max ${fmt(round((kb.maxDeltaVFractionOfCruise ?? 0) * 100))}% of cruise${heading}`;
-    push('knock budget on the player', value,
-      `<= ${KNOCK_BUDGET_LIMITS.eventsPerMinute}/min and <= ${KNOCK_BUDGET_LIMITS.maxDeltaVFractionOfCruise * 100}% of cruise, never a heading change`,
-      kb.met === true ? 'within budget' : kb.met === false ? 'over budget' : 'not measured');
+    push('knock budget on the player', value);
   } else {
-    push('knock budget on the player', '—', '<= 2/min and <= 10% of cruise, never a heading change', 'not measured');
+    push('knock budget on the player', '—');
   }
 
   const deaths = fm.deathsByCause;
   const deathText = deaths
     ? Object.entries(deaths).map(([cause, count]) => `${cause} ${count}`).join(', ')
     : '—';
-  push('deaths by cause', deathText, 'informational', deaths ? 'recorded' : 'not measured');
+  push('deaths by cause', deathText);
   return rows;
 }
 
@@ -986,15 +976,16 @@ function runKey(runBlock) {
   return [runBlock.bench || runBlock.benchName, identity, String(runBlock.seed)].join('|');
 }
 
+// Raw facts only (hints, not gates): no threshold strings. Direction is the observed
+// before→after move, never a pass/fail word.
 const FUN_METRIC_DIFF_FIELDS = [
-  { key: 'verbsPerMinute', label: 'verbs per minute', direction: 'higher', threshold: '>= 4/min' },
-  { key: 'consequencesPerAction', label: 'consequences per action', direction: 'higher', threshold: '>= 2' },
-  { key: 'timeToFirstConsequenceS', label: 'time to first consequence (s)', direction: 'lower', threshold: '<= 0.3 s' },
-  { key: 'momentsPerMinute', label: 'moments per minute', direction: 'higher', threshold: '>= 1/min' },
-  { key: 'nothingHappenedSeconds', label: 'nothing-happened seconds', direction: 'lower', threshold: 'none' },
-  { key: 'knockBudget.eventsPerMinute', label: 'knock events per minute', direction: 'lower', threshold: '<= 2/min' },
-  { key: 'knockBudget.maxDeltaVFractionOfCruise', label: 'max knock delta-v, fraction of cruise', direction: 'lower', threshold: '<= 10%' },
-  { key: 'knockBudget.headingChangeEvents', label: 'knock heading changes', direction: 'lower', threshold: 'never' },
+  { key: 'verbsPerMinute', label: 'verbs per minute', direction: 'higher' },
+  { key: 'consequencesPerAction', label: 'consequences per action', direction: 'higher' },
+  { key: 'timeToFirstConsequenceS', label: 'time to first consequence (s)', direction: 'lower' },
+  { key: 'momentsPerMinute', label: 'moments per minute', direction: 'higher' },
+  { key: 'knockBudget.eventsPerMinute', label: 'knock events per minute', direction: 'lower' },
+  { key: 'knockBudget.maxDeltaVFractionOfCruise', label: 'max knock delta-v, fraction of cruise', direction: 'lower' },
+  { key: 'knockBudget.headingChangeEvents', label: 'knock heading changes', direction: 'lower' },
 ];
 
 // Direction of a bar target string for the FIRST (headline) value row only: ">= 4" means
@@ -1101,8 +1092,8 @@ export function attachStripJitter(runs, manifestPaths, log = () => {}) {
 }
 
 /**
- * Builds the before/after diff (law §3.6). Runs align by (bench, scenarioId | arenaId+loadoutId,
- * seed). Pure: reads the two summaries, touches nothing else.
+ * Builds the before/after diff as raw facts (hints, not gates — no verdict). Runs align by
+ * (bench, scenarioId | arenaId+loadoutId, seed). Pure: reads the two summaries, touches nothing else.
  */
 export function buildMeasureDiff(beforeSummary, afterSummary, { timestamp } = {}) {
   const beforeRuns = flattenRuns(beforeSummary);
@@ -1129,8 +1120,8 @@ export function buildMeasureDiff(beforeSummary, afterSummary, { timestamp } = {}
       }
       const target = afterBar.target != null ? afterBar.target : beforeBar.target;
       // Pair EVERY value row by label: a multi-clause bar (B6, B13, B7/B8/B11, and any row the
-      // bar-feed seam adds) regresses in any row, not just its headline. A diff that read only
-      // row 1 could call a real regression KEEP.
+      // bar-feed seam adds) is reported row by row, not just its headline, so a non-headline
+      // move is never hidden.
       const afterRows = finiteRows(afterBar);
       const beforeRows = finiteRows(beforeBar);
       const rows = [];
@@ -1159,7 +1150,8 @@ export function buildMeasureDiff(beforeSummary, afterSummary, { timestamp } = {}
       const metBefore = metState(beforeBar);
       const metAfter = metState(afterBar);
       const headline = rows[0];
-      // §3.6, worst row wins: any away row is a regression; an undecidable row reverts; ties revert.
+      // Worst row wins: any away row is the bar's observed direction; an undecidable row
+      // is reported as observed, never as a pass/fail word.
       let direction = 'unchanged';
       for (const rank of ['away', 'unknown', 'toward']) {
         if (rows.some((r) => r.direction === rank)) { direction = rank; break; }
@@ -1187,7 +1179,7 @@ export function buildMeasureDiff(beforeSummary, afterSummary, { timestamp } = {}
       const av = getByPath(afterRun.funMetrics, field.key);
       if (typeof bv !== 'number' || typeof av !== 'number') continue;
       const { delta, direction } = diffDirection(bv, av, field.direction === 'lower' ? '<= x' : '>= x', null, null);
-      funMetrics.push({ metric: field.key, label: field.label, threshold: field.threshold, before: bv, after: av, delta, direction });
+      funMetrics.push({ metric: field.key, label: field.label, before: bv, after: av, delta, direction });
     }
 
     runs.push({
@@ -1204,7 +1196,6 @@ export function buildMeasureDiff(beforeSummary, afterSummary, { timestamp } = {}
   }
 
   runs.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  const { verdict, reason } = computeVerdict(runs);
   const allBars = runs.flatMap((r) => r.bars);
   const allMetrics = runs.flatMap((r) => r.funMetrics);
   const countBy = (items, prop) => items.reduce((acc, item) => { acc[item[prop]] = (acc[item[prop]] || 0) + 1; return acc; }, {});
@@ -1214,8 +1205,6 @@ export function buildMeasureDiff(beforeSummary, afterSummary, { timestamp } = {}
     timestamp: timestamp || null,
     beforeRef: beforeSummary.timestamp || null,
     afterRef: afterSummary.timestamp || null,
-    verdict,
-    reason,
     runs,
     notes,
     summary: {
@@ -1225,26 +1214,11 @@ export function buildMeasureDiff(beforeSummary, afterSummary, { timestamp } = {}
   };
 }
 
-// §3.6: keep only if every bar that moved moved toward its target and none regressed. Ties revert.
-function computeVerdict(runs) {
-  const directions = runs.flatMap((r) => r.bars.map((b) => b.direction));
-  const changed = directions.filter((d) => d !== 'unchanged');
-  if (changed.length === 0) {
-    return { verdict: 'REVERT', reason: 'tie: no bar moved — the law says ties revert (FUN_CONVERGENCE_LOOP §3.6)' };
-  }
-  const toward = changed.filter((d) => d === 'toward').length;
-  if (toward === changed.length) {
-    return { verdict: 'KEEP', reason: `all ${changed.length} changed bar(s) moved toward their target (FUN_CONVERGENCE_LOOP §3.6)` };
-  }
-  const regressed = changed.length - toward;
-  return { verdict: 'REVERT', reason: `${regressed} of ${changed.length} changed bar(s) moved away from or unclear vs target — a regression reverts (FUN_CONVERGENCE_LOOP §3.6)` };
-}
-
 export function renderDiffMarkdown(diff) {
   const lines = [];
   lines.push(`# Fun Convergence Loop — before/after diff — ${(diff.timestamp || '').slice(0, 10)}`);
   lines.push('');
-  lines.push(`**Verdict: ${diff.verdict}** — ${diff.reason}`);
+  lines.push('Fun numbers are hints, not gates — raw before/after facts, never a keep-or-revert verdict.');
   lines.push('');
   lines.push(`Before: ${diff.beforeRef || 'unknown'} | After: ${diff.afterRef || 'unknown'}`);
   lines.push('');
@@ -1276,10 +1250,10 @@ export function renderDiffMarkdown(diff) {
       lines.push('Fun metrics: none numerically measurable on both sides for this run.');
       lines.push('');
     } else {
-      lines.push('| fun metric | before | after | delta | fun threshold | direction |');
-      lines.push('|---|---|---|---|---|---|');
+      lines.push('| fun metric | before | after | delta | direction |');
+      lines.push('|---|---|---|---|---|');
       for (const metric of run.funMetrics) {
-        lines.push(`| ${metric.label} | ${fmt(metric.before)} | ${fmt(metric.after)} | ${signed(metric.delta)} | ${metric.threshold} | ${metric.direction} |`);
+        lines.push(`| ${metric.label} | ${fmt(metric.before)} | ${fmt(metric.after)} | ${signed(metric.delta)} | ${metric.direction} |`);
       }
       lines.push('');
     }
@@ -1288,7 +1262,7 @@ export function renderDiffMarkdown(diff) {
     lines.push(`Notes: ${diff.notes.map((n) => sanitizeCell(n)).join('; ')}`);
     lines.push('');
   }
-  lines.push(`Run sets compared: ${diff.runs.length}. Verdict rule: keep only if every bar that moved moved toward its target and none regressed; ties revert (FUN_CONVERGENCE_LOOP §3.6).`);
+  lines.push(`Run sets compared: ${diff.runs.length}. Fun numbers are hints, not gates.`);
   return lines.join('\n');
 }
 

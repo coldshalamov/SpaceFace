@@ -105,23 +105,24 @@ holding verified production work hostage. Human play supplies optional feedback,
 ### 3.2 MEASURE — print the affected bars and useful readouts
 
 Select the affected `FEEL_CONTRACT.md` §B bars and the readouts that can falsify the declared
-hypothesis or expose its significant tradeoff. These existing metrics remain available in player
-units; do not collect all of them for every cue, tuning parameter or lifecycle edit:
+hypothesis or expose its significant tradeoff. Feel numbers are hints, not gates: print them as
+observed facts in player units, never turn a number into a pass/fail word. Do not collect all of
+them for every cue, tuning parameter or lifecycle edit:
 
 - **verbs used per minute** (distinct: thrust, brake, boost, latch, reel, release, throw, shove,
-  well, stroke) — combat opportunity target ≥ 4; this is not a measure of human fun;
-- **consequences per player action** (motions, reactions, receipts caused within 3 s) — thin is < 2;
-- **time to first consequence** after an action — instant is ≤ 0.3 s;
+  well, stroke) — observed distinct verbs per minute; not a measure of human fun;
+- **consequences per player action** (motions, reactions, receipts caused within 3 s) — observed
+  consequences per action;
+- **time to first consequence** after an action — observed time to first consequence;
 - **moments per minute** (the `PQ-146` moment detector; until it exists, collateral events ≥ 2
-  bodies) — dead is < 1;
-- **nothing-happened seconds** (no player input change and no world event for > 4 s) — a fight
-  should have none; this ceiling belongs to combat benches only — travel, docking and industry have
-  their own pacing envelopes (`PQ-149` writes them; contrast is the point of a quiet stretch);
-- **deaths by cause**, and whether each was telegraphed ≥ 0.5 s ahead;
+  bodies) — observed moments per minute;
+- **deaths by cause**, and whether each was telegraphed ≥ 0.5 s ahead — observed;
 - **knock budget on the player** (contact-sourced velocity changes on the player hull per minute and
-  the largest as a fraction of cruise) — bar B13.
+  the largest as a fraction of cruise) — bar B13 (observed).
 
-Consequence-count targets apply to physical gameplay features. Controls, confirmations, selection,
+Calm stretches are allowed: there is no nothing-happened gate.
+
+Consequence-count observations apply to physical gameplay features. Controls, confirmations, selection,
 braking and instruments should do their one job well; they do not need extra reactions for a score.
 
 Record candidate revision, relevant seed/configuration, command and result compactly for the

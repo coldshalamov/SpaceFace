@@ -4,22 +4,13 @@
 // number the run data cannot support comes back null with a machine-readable gap string — never
 // fabricated, and never derived from a sparse (milestone-level) trace as if it were per-tick.
 //
-// Law: design/program/FUN_CONVERGENCE_LOOP.md §3.2 (definitions and thresholds), §3.6 (keep or
-// revert), §3.7 (plain-words reporting). Bars: design/FEEL_CONTRACT.md §B.
+// Law: design/program/FUN_CONVERGENCE_LOOP.md §3.2 (definitions; hints, not gates — a feel
+// number is a hint, never a gate), §3.7 (plain-words reporting). Bars: design/FEEL_CONTRACT.md §B.
 
 // The distinct player verbs counted for "verbs used per minute" (law §3.2).
 export const FUN_VERBS = [
   'thrust', 'brake', 'boost', 'latch', 'reel', 'release', 'throw', 'shove', 'well', 'stroke',
 ];
-
-// Law thresholds in player units. `min`/`max` name the fun side of each bar.
-export const FUN_THRESHOLDS = {
-  verbsPerMinute: { fun: 4, direction: 'higher', word: 'a fun run uses >= 4 distinct verbs per minute' },
-  consequencesPerAction: { fun: 2, direction: 'higher', word: 'thin is < 2 consequences per player action' },
-  timeToFirstConsequenceS: { fun: 0.3, direction: 'lower', word: 'instant is <= 0.3 s' },
-  momentsPerMinute: { fun: 1, direction: 'higher', word: 'dead is < 1 moment per minute' },
-  nothingHappenedSeconds: { fun: 0, direction: 'lower', word: 'a fight should have none' },
-};
 
 // Knock budget (bar B13): contact-sourced player velocity changes.
 export const KNOCK_BUDGET_LIMITS = {
@@ -33,16 +24,10 @@ const COLLATERAL_EVENT = 'combat:collateral';
 const PLAYER_KNOCK_EVENT = 'collision:playerKnock';
 const SHOT_EVENT = 'player:shot';
 const VERB_EVENT = 'verb:used';
-const MILESTONE_EVENT_TYPES = new Set(['run:wavePlanned', 'run:waveCleared']);
 
 const SIM_TICKS_PER_MINUTE = 3600; // 60 Hz fixed step
-const NOTHING_HAPPENED_GAP_TICKS = 4 * 60; // a quiet stretch only counts past 4 s
-// Below this many non-milestone events a trace cannot be told apart from milestone-level
-// recording, so quiet-gap measurement would be dishonest.
-const MIN_DENSE_TRACE_EVENTS = 3;
 
 const FLIGHT_TRACE_GAP = 'flight trace has no action/consequence events';
-const MILESTONE_TRACE_GAP = 'trace is milestone-level, not per-tick';
 
 /**
  * Derives the per-run fun metrics (law §3.2) from a bench run record. Never throws: any missing
@@ -51,7 +36,7 @@ const MILESTONE_TRACE_GAP = 'trace is milestone-level, not per-tick';
  * @param {object} run { bench, scenarioId?, loadoutId?, arenaId?, seed, metrics, eventTrace?, durationMs? }
  * @returns {object} {
  *   verbsPerMinute, verbsUsed,
- *   consequencesPerAction, timeToFirstConsequenceS, momentsPerMinute, nothingHappenedSeconds,
+ *   consequencesPerAction, timeToFirstConsequenceS, momentsPerMinute,
  *   deathsByCause, knockBudget, gaps
  * }
  */
@@ -63,7 +48,6 @@ export function deriveFunMetrics(run) {
     consequencesPerAction: null,
     timeToFirstConsequenceS: null,
     momentsPerMinute: null,
-    nothingHappenedSeconds: null,
     deathsByCause: null,
     knockBudget: null,
     gaps,
@@ -94,7 +78,6 @@ export function deriveFunMetrics(run) {
       'consequencesPerAction',
       'timeToFirstConsequenceS',
       'momentsPerMinute',
-      'nothingHappenedSeconds',
       'deathsByCause',
     ]) {
       gaps.push(`${key}: ${FLIGHT_TRACE_GAP}`);
@@ -114,7 +97,6 @@ export function deriveFunMetrics(run) {
   gaps.push('consequencesPerAction: verb trace is scenario-specific, no player action count');
   gaps.push('timeToFirstConsequenceS: verb trace is scenario-specific, no player action count');
   gaps.push('momentsPerMinute: verb trace is scenario-specific, no per-tick collateral record');
-  gaps.push('nothingHappenedSeconds: verb trace is scenario-specific, sampled not per-tick');
   gaps.push('deathsByCause: verb scenario records no deaths');
   out.knockBudget = deriveKnockBudget(run, { bench, metrics, trace, simMinutes, gaps });
   return out;
@@ -138,9 +120,6 @@ function deriveCrucibleMetrics(out, { metrics, trace, simMinutes, gaps }) {
     const moments = finiteNumber(metrics.momentsPerMinute);
     if (moments !== null) out.momentsPerMinute = moments;
     else gaps.push('momentsPerMinute: no event trace and no moment total');
-    const quiet = finiteNumber(metrics.nothingHappenedSeconds);
-    if (quiet !== null) out.nothingHappenedSeconds = quiet;
-    else gaps.push('nothingHappenedSeconds: no event trace, quiet stretches unmeasured');
     gaps.push('deathsByCause: no event trace, kill causes not recorded');
     return;
   }
@@ -191,8 +170,6 @@ function deriveCrucibleMetrics(out, { metrics, trace, simMinutes, gaps }) {
     gaps.push('momentsPerMinute: no sim minutes derivable from trace');
   }
 
-  out.nothingHappenedSeconds = measureNothingHappenedSeconds(trace, gaps);
-
   if (kills.length > 0) {
     const byCause = {};
     let withCause = 0;
@@ -206,27 +183,6 @@ function deriveCrucibleMetrics(out, { metrics, trace, simMinutes, gaps }) {
   } else {
     gaps.push('deathsByCause: trace records no kill events');
   }
-}
-
-// Nothing-happened seconds: total time in gaps > 4 s between consecutive trace events — but only
-// when the trace is dense enough to be honest. A milestone-level trace (only wave boundaries)
-// cannot distinguish "nothing happened" from "nothing was recorded", so it yields null + gap.
-function measureNothingHappenedSeconds(trace, gaps) {
-  const dense = trace
-    .filter((e) => !MILESTONE_EVENT_TYPES.has(e.type))
-    .map((e) => ({ tick: finiteNumber(e.tick), type: e.type }))
-    .filter((e) => e.tick !== null)
-    .sort((a, b) => a.tick - b.tick);
-  if (dense.length < MIN_DENSE_TRACE_EVENTS) {
-    gaps.push(`nothingHappenedSeconds: ${MILESTONE_TRACE_GAP}`);
-    return null;
-  }
-  let quietTicks = 0;
-  for (let i = 1; i < dense.length; i++) {
-    const gap = dense[i].tick - dense[i - 1].tick;
-    if (gap > NOTHING_HAPPENED_GAP_TICKS) quietTicks += gap;
-  }
-  return quietTicks / 60;
 }
 
 // Knock budget (bar B13). Verb source: the feel.knock_budget scenario's pinned metrics.
