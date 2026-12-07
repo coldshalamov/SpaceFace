@@ -363,9 +363,10 @@ const START_COURT_OBSTACLES = [
 // calm Wasps are not bumped awake; one stays on the far side. Radii stay under 14 WU: still
 // 'pebble' to rockSizeClassForRadius, same mass band. Two spots are nudged off the authored ones
 // so the live admission keeps them: (-200, 175) to (-215, 165), clear of the opening bank at
-// (-180, 180); the far-side (220, 180), which lay on foundry_start_ingots_1, to (192, 180).
+// (-180, 180). The far-side rock stays inside the start pocket's plate exclusion at (90, 175):
+// a bank plate cannot be seeded over the round-one ammunition.
 const START_COURT_ROCKS = [
-  [-30, 175, 13], [-215, 165, 12], [-60, 345, 12], [-110, 365, 13], [-200, 360, 12], [192, 180, 12],
+  [-30, 175, 13], [-215, 165, 12], [-60, 345, 12], [-110, 365, 13], [-200, 360, 12], [90, 175, 12],
 ];
 
 // Bay stamps: [kind, dx, dz, yawQuarterTurns] about the bay centre. Each fits a 650 x 460 cell.

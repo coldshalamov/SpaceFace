@@ -2036,6 +2036,8 @@ export const survivalArena = {
   _releaseRoundFields(state) {
     if (!this._deferredFields || !Number.isFinite(this._deferredUntil)) return;
     if (simTimeOf(state) < this._deferredUntil) return;
+    const machineStartedAt = this._hall && this._hall.machineStartedAt;
+    if (this._hall && (!Number.isFinite(machineStartedAt) || simTimeOf(state) - machineStartedAt < 6)) return;
     const deferred = this._deferredFields;
     this._deferredFields = null;
     this._deferredUntil = null;

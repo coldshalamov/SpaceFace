@@ -34,7 +34,7 @@ test('round one: six pebbles (not the old four 8-9 WU dots) flank the start-to-d
   const hall = planFoundryHall({ at: AT });
   const spots = hall.openingRocks.map(spot => local(hall, spot));
   assert.deepEqual(spots.map(({ x, z, r }) => [x, z, r]), [
-    [-30, 175, 13], [-215, 165, 12], [-60, 345, 12], [-110, 365, 13], [-200, 360, 12], [192, 180, 12],
+    [-30, 175, 13], [-215, 165, 12], [-60, 345, 12], [-110, 365, 13], [-200, 360, 12], [90, 175, 12],
   ]);
   const g = FOUNDRY_GATEHOUSE;
   // The lane the gatehouse pack pours down: from the door face to the start, door-wide.
