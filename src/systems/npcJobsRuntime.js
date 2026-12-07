@@ -7523,6 +7523,9 @@ export const npcJobsRuntime = {
   _onEntityGone(p) {
     const id = p && (p.id != null ? p.id : p.entityId);
     if (id == null) return;
+    // Save/restore and residency teardown are lifecycle moves, not deaths. The job bag is
+    // authoritative across them and relinks to the durable hull after the world rebuilds.
+    if (['save_restore', 'sector_residency', 'run_reset', 'virtualize'].includes(p && p.reason)) return;
     const entry = this._entryForEntity(id);
     if (entry) this.release('job:' + entry.worldRecordId);
     let towed = this._ensureGoneIndex().byTowTarget.get(id);

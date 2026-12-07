@@ -104,9 +104,9 @@ export function createAnselsDish() {
       on('physics:impact', (p = {}) => this._onImpact(p));
       on('dock:range', (p) => this._onDock(p));
       on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      on('save:loaded', () => this._drop({ removeEntities: false }));
+      on('game:new', () => this._resetSession({ removeEntities: false }));
+      on('game:newGame', () => this._resetSession({ removeEntities: false }));
     },
 
     destroy() {
@@ -117,14 +117,14 @@ export function createAnselsDish() {
       this._resetSession();
     },
 
-    _resetSession() {
-      this._drop();
+    _resetSession(opts) {
+      this._drop(opts);
       this._thanksNight = -1;
     },
 
-    _drop() {
+    _drop(opts) {
       const rm = this.helpers?.removeEntity;
-      if (typeof rm === 'function') {
+      if (opts?.removeEntities !== false && typeof rm === 'function') {
         for (const id of [this._sillId, this._bellId, this._dishId]) {
           if (id != null) rm(id);
         }

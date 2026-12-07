@@ -82,6 +82,7 @@ import { stampSlotCard, boundSlotThumbnail } from './slotStill.js';
 import { clearEntityRuntime, worldLedgerHoldsId, scrubRestoredNumericFields } from '../core/entity.js';
 import { resetEntityTransforms } from '../core/transformTable.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
+import { stableEntityKeyOf } from '../core/stableEntityIdentity.js';
 import {
   createCatalogStationRestore, restoredCatalogStation,
   isRestoredCatalogStation, bindRestoredCatalogStation,
@@ -1951,8 +1952,10 @@ export const save = {
     }
   },
 
-  // Only the player entity (and any flags.persistent entity) serializes; stations/asteroids/NPCs
-  // regenerate deterministically from the spawner on load (§4.5, §0.15). Positions as {x,z}, no mesh.
+  // Adventure saves are the regenerated sector plus a bounded stable-identity delta. Ambient
+  // stations/asteroids/NPCs still regenerate; the entity rows below carry only actors play has
+  // made durable (world records, job/mission bindings, touched resources, engaged hostiles) plus
+  // the few finite physical bodies called out inline. Positions as {x,z}, no mesh.
   _serializeEntities() {
     this._ceresEntityReferenceRestore?.resume();
     const state = this.state;
@@ -1985,9 +1988,13 @@ export const save = {
       // A torn plate is finite physical salvage. Save its current body, not a fresh
       // recipe from the score's attached:false receipt; keep sector retirement intact.
       const capitalPlate = isDetachedCapitalPlate(e);
-      if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
+      const deltaActor = !isPlayer && adventureDeltaEntityPersistent(state, e);
+      if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !deltaActor && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
       // Validation metadata for dependent saved cognition, never authority to reuse a live life.
-      out.push({ ...plainEntity(e, isPlayer), occupantGeneration: e.occupantGeneration ?? null });
+      const row = { ...plainEntity(e, isPlayer), occupantGeneration: e.occupantGeneration ?? null };
+      const stableEntityKey = stableEntityKeyOf(e);
+      if (stableEntityKey) row.stableEntityKey = stableEntityKey;
+      out.push(row);
     }
     for (const entry of this._ceresEntityReferenceRestore?.pending?.values() || []) {
       const key = ceresWorkfleetRefKey(entry.ref);
@@ -8970,14 +8977,29 @@ export const save = {
     if (!batch || batch.clearStale !== false) {
       const removeEntity = this.helpers && this.helpers.removeEntity;
       if (typeof removeEntity === 'function') {
+        // The envelope is authoritative even when regeneration has not stamped its durable
+        // shells persistent yet. Match the incoming stable identities directly; flag timing
+        // otherwise leaves a regenerated twin beside the saved carrier.
+        const incomingRecordIds = new Set();
+        const incomingStableKeys = new Set();
+        for (const saved of savedList) {
+          if (!saved || typeof saved !== 'object') continue;
+          const recordId = saved.data && saved.data.worldRecordId;
+          if (recordId != null) incomingRecordIds.add(recordId);
+          const stableKey = saved.stableEntityKey || stableEntityKeyOf(saved);
+          if (stableKey) incomingStableKeys.add(stableKey);
+        }
         const staleIds = [];
         for (const e of state.entityList) {
           if (!e || e.id === state.playerId || e.isPlayer) continue;
           if (isRestoredCatalogStation(state, e)) continue;
           const persistent = (e.flags && e.flags.persistent) || (e.data && e.data.persistent);
-          if (persistent) staleIds.push(e.id);
+          const recordId = e.data && e.data.worldRecordId;
+          const stableKey = stableEntityKeyOf(e);
+          if (persistent || (recordId != null && incomingRecordIds.has(recordId))
+            || (stableKey && incomingStableKeys.has(stableKey))) staleIds.push(e.id);
         }
-        for (const id of staleIds) removeEntity(id, { immediate: true });
+        for (const id of staleIds) removeEntity(id, { immediate: true, reason: 'save_restore' });
       }
     }
     const end = Math.min(savedList.length, startIndex + limit);
@@ -9941,6 +9963,29 @@ function boundedVital(value, max, fallback, allowZero = false) {
 
 // Serialize an entity to a plain object: drop render/interpolation/controller state, encode pos/vel
 // as {x,z}, and keep only authoritative gameplay fields (§4.5).
+function adventureDeltaEntityPersistent(state, entity) {
+  if (!entity || !stableEntityKeyOf(entity)) return false;
+  const data = entity.data || {};
+  const flags = entity.flags || {};
+  if (data.worldRecordId != null || data.jobId != null || data.missionId != null
+    || flags.persistent === true || flags.missionPinned === true || flags.spawnedOnce === true
+    || data.spawnedOnce === true) return true;
+  if (entity.type === 'asteroid' && (data.resourceBodyId != null || data.authoredBoulderId != null
+    || data.tethered === true || data.displaced === true || data.tracked === true
+    || data.playerModified === true || data.missionOwned === true)) return true;
+  if ((entity.type === 'ship' || entity.type === 'drone') && entity.alive !== false) {
+    const player = state.entities && state.entities.get(state.playerId);
+    if (player && player.pos && entity.pos && isHostileToPlayer(entity, player.team, state)) {
+      const combat = data.combat || {};
+      const dx = entity.pos.x - player.pos.x;
+      const dz = entity.pos.z - player.pos.z;
+      if (combat.targetId === state.playerId || combat.lockTarget === state.playerId
+        || dx * dx + dz * dz <= 1000 * 1000) return true;
+    }
+  }
+  return false;
+}
+
 function plainEntity(e, isPlayer) {
   const out = {};
   for (const k in e) {

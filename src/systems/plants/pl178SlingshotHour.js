@@ -113,8 +113,8 @@ export function createPl178SlingshotHour() {
         if (typeof off === 'function') this._unsubs.push(off);
       };
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:newGame', () => this._reset());
+      on('save:loaded', () => this._reset({ removeEntities: false }));
+      on('game:newGame', () => this._reset({ removeEntities: false }));
     },
 
     destroy() {
@@ -125,9 +125,9 @@ export function createPl178SlingshotHour() {
       this._reset();
     },
 
-    _reset() {
+    _reset(opts) {
       const rm = this.helpers && this.helpers.removeEntity;
-      if (typeof rm === 'function') {
+      if (opts?.removeEntities !== false && typeof rm === 'function') {
         for (const id of this._pods || []) rm(id);
         if (this._carried && typeof this._carried.keys === 'function') for (const id of this._carried.keys()) rm(id);
       }

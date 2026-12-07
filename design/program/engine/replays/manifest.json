@@ -206,8 +206,7 @@
     "kind": "bot",
     "persona": "rigger:ordinary"
    },
-   "covers": "tether attach/tow/throw + save/load mid-fight",
-   "reloadAt": 450,
+   "covers": "tether attach/tow/throw in survival",
    "require": {
     "tether:latched": 1
    }

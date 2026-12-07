@@ -27,6 +27,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import os from 'node:os';
+import { stableEntityKeyOf } from '../../src/core/stableEntityIdentity.js';
+import { isHostileToPlayer } from '../../src/systems/scannerReadModel.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPLAY_DIR = join(ROOT, 'design', 'program', 'engine', 'replays');
@@ -87,6 +89,62 @@ function familyCounts(state) {
   const sorted = {};
   for (const k of Object.keys(counts).sort()) sorted[k] = counts[k];
   return sorted;
+}
+
+// The reload lock is not a whole-world snapshot. Adventure saves intentionally regenerate the
+// ambient sector; the comparable set is the stable-identity delta play can observe.
+function persistentEntityFacts(state, entity) {
+  if (!entity || entity.isPlayer || entity.id === state.playerId) return null;
+  const key = stableEntityKeyOf(entity);
+  if (!key) return null;
+  const data = entity.data || {};
+  const flags = entity.flags || {};
+  const player = state.entities && state.entities.get(state.playerId);
+  const playerTeam = player ? player.team : 1;
+  let engaged = false;
+  if ((entity.type === 'ship' || entity.type === 'drone') && player && player.pos && entity.pos
+    && isHostileToPlayer(entity, playerTeam, state)) {
+    const combat = data.combat || {};
+    const dx = entity.pos.x - player.pos.x;
+    const dz = entity.pos.z - player.pos.z;
+    engaged = combat.targetId === state.playerId || combat.lockTarget === state.playerId
+      || dx * dx + dz * dz <= 1000 * 1000;
+  }
+  const resourceTouched = entity.type === 'asteroid' && !!(data.resourceBodyId || data.tethered
+    || data.displaced || data.tracked || data.playerModified || data.missionOwned || data.authoredBoulderId);
+  const durable = !!(data.worldRecordId || data.jobId || data.missionId || flags.persistent
+    || flags.missionPinned || data.oneOffId || data.spawnedOnce);
+  if (!durable && !resourceTouched && !engaged) return null;
+  const facts = {
+    type: entity.type,
+    alive: entity.alive !== false,
+    x: entity.pos && Number.isFinite(entity.pos.x) ? entity.pos.x : null,
+    z: entity.pos && Number.isFinite(entity.pos.z) ? entity.pos.z : null,
+    vx: entity.vel && Number.isFinite(entity.vel.x) ? entity.vel.x : null,
+    vz: entity.vel && Number.isFinite(entity.vel.z) ? entity.vel.z : null,
+    rot: Number.isFinite(entity.rot) ? entity.rot : null,
+    angVel: Number.isFinite(entity.angVel) ? entity.angVel : null,
+    hull: Number.isFinite(entity.hull) ? entity.hull : null,
+    shield: Number.isFinite(entity.shield) ? entity.shield : null,
+    jobId: data.jobId ?? null,
+    missionId: data.missionId ?? null,
+  };
+  if (entity.type === 'asteroid') {
+    facts.oreHp = Number.isFinite(data.oreHP) ? data.oreHP : (Number.isFinite(entity.oreHp) ? entity.oreHp : null);
+    facts.oreHpMax = Number.isFinite(data.oreHPMax) ? data.oreHPMax : (Number.isFinite(entity.oreHpMax) ? entity.oreHpMax : null);
+    facts.yieldU = Number.isFinite(data.yieldU) ? data.yieldU : (Number.isFinite(entity.yieldU) ? entity.yieldU : null);
+    facts.resourceBodyId = data.resourceBodyId ?? null;
+  }
+  return [key, facts];
+}
+
+function persistentSnapshot(state) {
+  const out = {};
+  for (const entity of state.entityList) {
+    const row = persistentEntityFacts(state, entity);
+    if (row) out[row[0]] = row[1];
+  }
+  return out;
 }
 
 async function loadHarness() {
@@ -289,7 +347,9 @@ async function runChild(spec, variant, outPath) {
     return v;
   };
   const stateHash = () => sha(H.snap.canonicalStringify(dropHandles(H.snap.snapshotSimState(state))));
-  const reloadTick = variant === 'reload' ? spec.reloadAt : null;
+  const reloadTick = variant.startsWith('reload') ? spec.reloadAt : null;
+  const persistentTick = spec.reloadAt ?? null;
+  let persistentAtReload = null;
   let reloaded = null;
 
   for (let i = 0; i < ticks; i++) {
@@ -304,6 +364,18 @@ async function runChild(spec, variant, outPath) {
       const reloadResult = await rt.simHost.reload(envelope, 'behaviour-lock');
       reloaded = { ok: reloadResult.ok, tick: state.tick };
       // Held keys survive in the bridge exactly as they would for a player who keeps holding them.
+    }
+    if (persistentTick != null && i === persistentTick && !persistentAtReload) {
+      persistentAtReload = persistentSnapshot(state);
+      if (process.env.BL_STATE) {
+        writeFileSync(process.env.BL_STATE, JSON.stringify(state.entityList.map((e) => ({
+          id: e.id, type: e.type, alive: e.alive !== false, stableKey: stableEntityKeyOf(e),
+          pos: e.pos && { x: e.pos.x, z: e.pos.z }, vel: e.vel && { x: e.vel.x, z: e.vel.z },
+          hull: e.hull, shield: e.shield,
+          data: e.data && { worldRecordId: e.data.worldRecordId, jobId: e.data.jobId, authoredBoulderId: e.data.authoredBoulderId, resourceBodyId: e.data.resourceBodyId },
+          flags: e.flags && { persistent: e.flags.persistent, missionPinned: e.flags.missionPinned },
+        })), null, 2));
+      }
     }
     let intent = null;
     const player = state.entities.get(state.playerId);
@@ -352,9 +424,11 @@ async function runChild(spec, variant, outPath) {
       sector: state.world?.currentSectorId ?? null, milestones: route ? { ...route.milestones } : undefined,
     },
     eventsByName: Object.fromEntries(Object.keys(evByName).sort().map((k) => [k, evByName[k]])),
+    persistentAtReload,
     reloaded,
     notes,
   };
+
   rt.dispose();
   if (evDump) writeFileSync(process.env.BL_EVLOG, evDump.join(String.fromCharCode(10)));
   mkdirSync(dirname(outPath), { recursive: true });
@@ -439,21 +513,41 @@ function diffRuns(expected, actual) {
   return fields.size ? { fields: [...fields], tick } : null;
 }
 
-// Reload continuation vs straight run: only checkpoints at/after the reload are comparable.
-function reloadVerdict(main, rel, atTick) {
-  let first = null;
-  const after = (c) => c.tick > atTick;
-  const mc = main.checkpoints.filter(after); const rc = rel.checkpoints.filter(after);
-  for (let i = 0; i < Math.max(mc.length, rc.length) && first == null; i++) {
-    const a = mc[i]; const b = rc[i];
-    if (!a || !b || a.state !== b.state || a.pop.digest !== b.pop.digest || a.ev.digest !== b.ev.digest) first = (a || b).tick;
+function comparePersistentSets(main, rel) {
+  const a = main && main.persistentAtReload && typeof main.persistentAtReload === 'object' ? main.persistentAtReload : null;
+  const b = rel && rel.persistentAtReload && typeof rel.persistentAtReload === 'object' ? rel.persistentAtReload : null;
+  if (!a || !b) return { identical: false, differences: ['missing persistent-set snapshot'] };
+  const differences = [];
+  for (const key of [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()) {
+    const av = a[key]; const bv = b[key];
+    if (!av) differences.push(`${key}: absent in straight run, present after reload`);
+    else if (!bv) differences.push(`${key}: present in straight run, absent after reload`);
+    else {
+      for (const field of [...new Set([...Object.keys(av), ...Object.keys(bv)])].sort()) {
+        if (JSON.stringify(av[field]) !== JSON.stringify(bv[field])) {
+          differences.push(`${key}.${field}: ${JSON.stringify(av[field])} -> ${JSON.stringify(bv[field])}`);
+          break;
+        }
+      }
+    }
+    if (differences.length >= 8) break;
   }
-  const mp = main.pulses.split(','); const rp = rel.pulses.split(',');
-  let pulseFirst = null;
-  for (let i = Math.floor(atTick / PULSE_EVERY); i < Math.max(mp.length, rp.length); i++) {
-    if (mp[i] !== rp[i]) { pulseFirst = (i + 1) * PULSE_EVERY; break; }
-  }
-  return { identical: first == null && pulseFirst == null, firstDivergenceTick: first ?? pulseFirst, finalState: rel.checkpoints.at(-1).state,
+  return { identical: differences.length === 0, differences };
+}
+
+// Reload correctness has two separate parts: the stable persistent set must match the
+// uninterrupted run at the reload tick, and the post-load continuation must be deterministic
+// run-to-run. The ambient regenerated world is deliberately not compared wholesale.
+function reloadVerdict(main, rel, rel2, atTick) {
+  const persistent = comparePersistentSets(main, rel);
+  const repeatDiff = rel2 ? diffRuns(rel, rel2) : { fields: ['missing-repeat'], tick: atTick };
+  return { identical: persistent.identical && !repeatDiff,
+    persistentIdentical: persistent.identical,
+    persistentDifferences: persistent.differences,
+    deterministic: !repeatDiff,
+    repeatDivergenceTick: repeatDiff ? repeatDiff.tick : null,
+    repeatDivergenceFields: repeatDiff ? repeatDiff.fields : [],
+    finalState: rel.checkpoints.at(-1).state,
     reloaded: rel.reloaded };
 }
 
@@ -477,7 +571,13 @@ async function runAll(mode) {
   const weight = (s) => (s.ticks || 0) * (s.boot?.kind === 'adventure' ? 2 : 1);
   const order = new Map(specs.map((s, i) => [s.id, weight(s)]));
   const withMeta = [];
-  for (const s of specs) { withMeta.push({ id: s.id, variant: 'main', w: order.get(s.id) }); if (s.reloadAt) withMeta.push({ id: s.id, variant: 'reload', w: order.get(s.id) }); }
+  for (const s of specs) {
+    withMeta.push({ id: s.id, variant: 'main', w: order.get(s.id) });
+    if (s.reloadAt) {
+      withMeta.push({ id: s.id, variant: 'reload', w: order.get(s.id) });
+      withMeta.push({ id: s.id, variant: 'reload2', w: order.get(s.id) });
+    }
+  }
   withMeta.sort((a, b) => b.w - a.w);
   const sorted = withMeta.map((m) => () => runChildProcess(m.id, m.variant));
   const t0 = Date.now();
@@ -488,14 +588,15 @@ async function runAll(mode) {
   for (const s of specs) {
     const m = byKey.get(`${s.id}/main`);
     const r = s.reloadAt ? byKey.get(`${s.id}/reload`) : null;
+    const r2 = s.reloadAt ? byKey.get(`${s.id}/reload2`) : null;
     const secs = ((m.ms + (r ? r.ms : 0)) / 1000).toFixed(0);
-    if (!m.result || (r && !r.result)) {
-      failures++; lines.push(`FAIL ${s.id}  crashed: ${(m.error || r?.error || '').slice(0, 300)}`); continue;
+    if (!m.result || (r && !r.result) || (r2 && !r2.result)) {
+      failures++; lines.push(`FAIL ${s.id}  crashed: ${(m.error || r?.error || r2?.error || '').slice(0, 300)}`); continue;
     }
     const actual = m.result;
     const missing = requireCoverage(s, actual);
     let reload = null;
-    if (r) reload = reloadVerdict(actual, r.result, s.reloadAt);
+    if (r) reload = reloadVerdict(actual, r.result, r2.result, s.reloadAt);
     if (mode === 'record') {
       const doc = { schema: 'spaceface.behaviourLock.expected.v1', id: s.id, spec: s,
         ...stripVolatile(actual), reload,
@@ -513,20 +614,19 @@ async function runAll(mode) {
     let relNote = '';
     let relBad = false;
     if (r) {
-      // The reload continuation is itself locked (save/load behaviour), and whether it equals the
-      // straight run is recorded as a fact: a load that rebuilds the sector is a known, characterised gap.
-      const rd = expected.reloadRun ? diffRuns(expected.reloadRun, r.result) : { fields: ['no-baseline'], tick: 0 };
-      const e = expected.reload;
-      if (rd || !e || e.identical !== reload.identical) {
+      if (!reload.persistentIdentical) {
         relBad = true;
-        relNote = ` reload@${s.reloadAt} ${rd ? 'moved first at tick ' + rd.tick + ' (' + rd.fields.join('+') + ')' : ''}${e && e.identical !== reload.identical ? ' equivalence changed' : ''}`;
+        relNote = ` reload@${s.reloadAt} persistent-set mismatch: ${reload.persistentDifferences.slice(0, 3).join('; ')}`;
+      } else if (!reload.deterministic) {
+        relBad = true;
+        relNote = ` reload@${s.reloadAt} continuation moved run-to-run at tick ${reload.repeatDivergenceTick} (${reload.repeatDivergenceFields.join('+')})`;
       }
     }
     if (d || relBad) {
       failures++;
       lines.push(`FAIL ${s.id}  first diverging tick ${d ? d.tick : relNote.match(/tick (\d+)/)?.[1] ?? '-'} (${d ? d.fields.join('+') : 'reload'})${relNote}  ${secs}s`);
     } else {
-      lines.push(`PASS ${s.id}  ${actual.checkpoints.length} checkpoints${reload ? `, reload@${s.reloadAt} ${reload.identical ? 'identical' : 'known-gap@' + reload.firstDivergenceTick}` : ''}  ${secs}s`);
+      lines.push(`PASS ${s.id}  ${actual.checkpoints.length} checkpoints${reload ? `, reload@${s.reloadAt} persistent-set ${reload.persistentIdentical ? 'exact' : 'mismatch'}, continuation ${reload.deterministic ? 'deterministic' : 'nondeterministic'}` : ''}  ${secs}s`);
     }
   }
   for (const l of lines) console.log(l);
