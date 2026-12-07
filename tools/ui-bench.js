@@ -10,7 +10,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { loadModelTruthCensus } from '../src/data/modelTruth.js';
 import { ensureLocalizationReady } from '../src/localization/gameLocalization.js';
 import { createScreenMemory } from '../src/ui/screenMemory.js';
-import { isMapScreenId, openGalaxyMap, focusFromLegacyScreenId } from '../src/ui/mapAuthority.js';
+import { isMapScreenId, openGalaxyMap } from '../src/ui/mapAuthority.js';
 import { BENCH_HELIOS_BOARD } from './ui-bench-board.js';
 import { missions } from '../src/systems/missions.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
@@ -103,8 +103,6 @@ const SCREENS = Object.freeze({
   ship: () => import('../src/ui/ship/shipScreen.js').then((m) => m.shipScreen),
   galaxyMap: () => import('../src/ui/galaxyMap.js').then((m) => m.galaxyMapScreen),
   drill: () => import('../src/ui/asteroid/asteroidScreen.js').then((m) => m.asteroidScreen),
-  localmap: () => import('../src/ui/screens/localmap.js').then((m) => m.localmapScreen),
-  starmap: () => import('../src/ui/screens/starmap.js').then((m) => m.starmapScreen),
   // ORRERY (design/frontend/ORRERY.md): the Phase 0a direction proof, the flight HUD composed from the library.
   orreryFlight: () => import('../src/ui/orrery/flightPreview.js').then((m) => m.orreryFlightScreen),
   // The loading shot's screen name; dispatch special-cases it (mountLoadingShot) and never calls this loader.
@@ -1284,7 +1282,6 @@ let currentShot = null;
 let currentScreen = null;
 let releaseFlightPopup = null;
 let manifestFixture = null;
-let currentAlias = null;
 /** The save system the load screen reads: null (no saves) unless the shot files some. */
 let benchSaves = null;
 
@@ -1401,20 +1398,6 @@ function releaseCurrentBenchScreen() {
 async function goto(rawId) {
   releaseFlightPopup?.();
   releaseFlightPopup = null;
-  const requestedShot = resolveShot(rawId);
-  if (requestedShot?.mapAlias) {
-    // Mount the real chart fixture, then send the same legacy event uiRoot handles.
-    // The canonical owner supplies the focus intent; never mount the obsolete panel.
-    await goto('galaxyMap');
-    window.__BENCH_READY = false;
-    bus.emit('ui:pushScreen', { id: requestedShot.mapAlias });
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    currentAlias = { legacyId: requestedShot.mapAlias, destination: current,
-      focus: focusFromLegacyScreenId(requestedShot.mapAlias) };
-    window.__BENCH_READY = true;
-    return;
-  }
-  currentAlias = null;
   window.__BENCH_READY = false;
   releaseCurrentBenchScreen();
   if (manifestFixture) {
@@ -3471,8 +3454,6 @@ window.BENCH = {
     return {
       broken: broken ? broken.innerText.replace(/\s+/g, ' ').trim().slice(0, 240) : '',
       overlay: window.__BENCH_OVERLAY || '',
-      alias: currentAlias && { ...currentAlias,
-        selectedFocus: screensEl.querySelector('.gm-scale-btn[aria-pressed="true"]')?.dataset.focus || null },
       ...layoutAudit(),
     };
   },
