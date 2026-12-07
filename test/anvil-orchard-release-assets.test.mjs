@@ -49,8 +49,12 @@ for (const [key, id, runtimeAssetId, collisionCount] of [
   const renderBytes = await bytes(pilot.outputDir + '/render.glb');
   assert.equal(metadata.render.sha256, sha(renderBytes));
   assert.equal(metadata.provenance.sourceGlb.sha256, pilot.releaseSha256);
-  assert.equal(metadata.provenance.sourceManifest.sha256, sha(pilotsBytes), 'packages retain the exact current-public compiler manifest input');
-  assert.equal(metadata.provenance.sourceManifest.bytes, pilotsBytes.length);
+  // Packages bind their own per-key input descriptor, not the whole pilots.json: adding any other pilot
+  // (the Iron Maw, d7d70597768) edits pilots.json without touching this package's inputs.
+  const descriptorBytes = await bytes(`assets/ships/render-packages/inputs/${key}.json`);
+  assert.equal(metadata.provenance.sourceManifest.uri, `assets/ships/render-packages/inputs/${key}.json`);
+  assert.equal(metadata.provenance.sourceManifest.sha256, sha(descriptorBytes), 'package retains the exact per-key compiler input descriptor');
+  assert.equal(metadata.provenance.sourceManifest.bytes, descriptorBytes.length);
   assert.equal(metadata.contentHash, await computeRenderPackageContentHash(metadata, { digest: sha }));
   assert.equal(metadata.runtimeHash, await computeRenderPackageRuntimeHash(metadata, { digest: sha }));
   const binding = assetIndexEntries().find(p => p.key === key);
@@ -61,7 +65,8 @@ for (const [key, id, runtimeAssetId, collisionCount] of [
   assert.equal(metadata.runtime.hidden.length, collisionCount);
   assert.ok(metadata.runtime.primitives.every(p => !p.name.startsWith('COLLISION_')));
   const sourceDoc = await io.readBinary(new Uint8Array(sourceBytes));
-  const compiledDoc = await io.readBinary(new Uint8Array(renderBytes));
+  // The December asset bank externalised shared KTX2 images (3cb987de46f), so read by path to resolve them.
+  const compiledDoc = await io.read(fileURLToPath(new URL('../' + pilot.outputDir + '/render.glb', import.meta.url)));
   if (key === 'anvil-storm-orchard') {
     const bankBytes = await bytes('assets/ships/motions/anvil-storm-orchard.motion.json');
     const bank = validateMotionBank(JSON.parse(bankBytes));

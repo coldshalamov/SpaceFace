@@ -55,7 +55,7 @@
     }
   ],
   "sourceGlbPath": "assets/ships/parts/places/place_anvil_storm_orchard.glb",
-  "sourceGlbSha256": "0b425bc62b694737db3110cb01a677aa96aa0c47e7a792d6224554b72e18de64",
+  "sourceGlbSha256": "6209c4595f4ea0b1be3e837e5aaf64c931df5b70001e398be11b44779c546062",
   "units": "metres",
   "worldUnitsPerMetre": 1,
   "sourceAxes": "+X nose,+Y port,+Z up",
@@ -2525,7 +2525,7 @@
     "radius": 2.2,
     "mass": 10,
     "sourceGlbPath": "assets/ships/parts/places/place_anvil_condensate_pod.glb",
-    "sourceGlbSha256": "17d7596e9295e5f70af688ed9f296238de84d28f5b77e49a29b4a06f58079542",
+    "sourceGlbSha256": "f5415bc271932bc958269c85d66fc410bab42765d1127ee2cb5aa4481f123732",
     "parts": [
       {
         "id": "pod-pressure-vessel",
