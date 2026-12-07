@@ -62,7 +62,7 @@ test('the front remembers room, hull and the gun per hull; unknown ids fall back
   } finally { globalThis.localStorage = prior; }
 });
 
-test('Again replays the Course on a ladder run and deals a fresh layout off it', () => {
+test('Play again draws its seed like Launch: the Course on a ladder room, a fresh layout off it', () => {
   clearCrucibleSetup();
   const bus = createBus();
   const ladder = swarmPlaySetup({ arenaId: 'helios_core', hullId: 'ship_hornet' });
@@ -75,7 +75,7 @@ test('Again replays the Course on a ladder run and deals a fresh layout off it',
   assert.equal(requestCrucibleRun(bus, side, 'swarm'), true);
   const fresh = buildSwarmAgainRequest(null);
   assert.notEqual(fresh.setup.seed, side.seed, 'a side room deals a fresh layout');
-  assert.equal(fresh.sameSeed.setup.seed, side.seed, 'and still offers the exact replay');
+  assert.equal(fresh.sameSeed, null, 'there is no second same-seed fork: Play again is a fresh fight');
   clearCrucibleSetup();
 });
 

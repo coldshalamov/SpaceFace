@@ -51,6 +51,7 @@ import {
   weaponDisplayName,
 } from '../src/ui/screens/crucible.js';
 import { comboSummary } from '../src/systems/stuntCombo.js';
+import { swarmArcadeSeedFor } from '../src/data/swarmLadder.js';
 import {
   ghostHash,
   loadCrucibleMeta,
@@ -1058,8 +1059,8 @@ test('Back from the Swarm hangar after a fatal hit returns to the title', () => 
       if (accessibleName) assert.equal(button.getAttribute('aria-label'), accessibleName);
       button.click();
     };
-    // Run Over's ways out are Again, Hangar, Menu (04_SWARM.md §8).
-    click('crucibleResults', 'Hangar');
+    // Run Over's ways out are Play again, Change ship, Menu (04_SWARM.md §8).
+    click('crucibleResults', 'Change ship');
     assert.equal(manager.top(), 'crucible');
     click('crucible', 'Back', 'Back');
     assert.equal(manager.top(), 'mainMenu');
@@ -1072,7 +1073,7 @@ test('Back from the Swarm hangar after a fatal hit returns to the title', () => 
   }
 });
 
-test('Retry after a fatal hit requests the same seed on the chosen Swarm hull', () => {
+test('Play again after a fatal hit launches a fresh run on the chosen Swarm hull', () => {
   const h = boot();
   const setup = crucibleHullSetupFor({ hullId: 'ship_hornet', seed: SEED, swarmStake: 'exhibition' });
   assert.equal(setup.ok, true);
@@ -1091,7 +1092,7 @@ test('Retry after a fatal hit requests the same seed on the chosen Swarm hull', 
     const plate = mountResults(result);
     assert.equal(findByClass(plate.root, 'sf-runover__summary').length, 0);
     assert.ok(plate.lines.includes('Fatal blow'), 'defeat retains its existing diagnosis');
-    // One debrief retry control only: the primary Again is the exact same-seed replay.
+    // One debrief retry control only: the primary Play again is a fresh fight.
     const retry = plate.buttons.find(button => button.dataset.action === 'again');
     assert.ok(retry);
     assert.equal(plate.buttons.some(button => button.dataset.action === 'same'), false,
@@ -1107,7 +1108,7 @@ test('Retry after a fatal hit requests the same seed on the chosen Swarm hull', 
     const launch = requests[0].payload.crucibleSetup;
     assert.equal(launch.survivalRuleset, 'swarm');
     assert.equal(launch.swarmStake, 'exhibition');
-    assert.equal(launch.survivalSetup.seed, SEED);
+    assert.equal(launch.survivalSetup.seed, swarmArcadeSeedFor(CRUCIBLE_ARENA_ID) ?? launch.survivalSetup.seed, 'Play again draws the seed as Launch does');
     assert.equal(launch.survivalSetup.hullId, 'ship_hornet');
     assert.equal(launch.survivalSetup.arenaId, CRUCIBLE_ARENA_ID);
     assert.deepEqual(launch.survivalSetup.loadout, []);
@@ -1117,7 +1118,7 @@ test('Retry after a fatal hit requests the same seed on the chosen Swarm hull', 
 });
 
 
-test('Run it again keeps the exact seed for ordinary, daily, weekly and ghost runs', () => {
+test('Play again is a fresh fight for an ordinary run; daily, weekly and ghost runs are fixed challenges and keep their seed', () => {
   const base = crucibleHullSetupFor({ hullId: 'ship_hornet', seed: 4242, swarmStake: 'exhibition' }).value;
   const cases = [
     ['ordinary', { ...base }],
@@ -1128,7 +1129,13 @@ test('Run it again keeps the exact seed for ordinary, daily, weekly and ghost ru
   for (const [kind, setup] of cases) {
     const retry = buildSwarmAgainRequest({ ruleset: 'swarm', seed: setup.seed, arenaId: setup.arenaId }, setup, 'swarm');
     assert.ok(retry, `${kind} has one retry request`);
-    assert.equal(retry.setup.seed, 4242, `${kind} replays the exact seed`);
+    if (kind === 'ordinary') {
+      const course = swarmArcadeSeedFor(setup.arenaId);
+      if (course != null) assert.equal(retry.setup.seed, course, 'a ladder room draws its authored Course seed, as Launch does');
+      else assert.notEqual(retry.setup.seed, 4242, 'an ordinary run draws a new seed');
+    } else {
+      assert.equal(retry.setup.seed, 4242, `${kind} is a fixed challenge and keeps its seed`);
+    }
     assert.equal(retry.sameSeed, null, `${kind} has no second retry fork`);
   }
 });

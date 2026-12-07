@@ -408,13 +408,6 @@ export function practiceLaunchFor(line) {
   };
 }
 
-// The title's SWARM door may ask the Swarm screen to open on its one-button PLAY front. The front is
-// the screen's default view either way; the flag is one-shot so a caller can say so explicitly
-// (the bench's `swarm-play` shot does) without leaving state behind for the next mount.
-let swarmPlayEntry = false;
-export function requestSwarmPlayEntry() { swarmPlayEntry = true; }
-export function consumeSwarmPlayEntry() { const was = swarmPlayEntry; swarmPlayEntry = false; return was; }
-
 /**
  * THE SWARM DOOR'S STARTING GUN (04_SWARM.md §5, §7). A Swarm run starts at zero Scrap with the
  * chosen hull and one free compatible opening gun. These are the three every hull is offered, in
@@ -586,11 +579,10 @@ export function clearCrucibleSetup() {
 }
 
 /**
- * ONE PRESS TO THE FIGHT (04_SWARM.md §2, §7). The title's Swarm door launches round 1 straight
- * away with exactly what the Swarm screen's PLAY would launch: the remembered room, hull, starting
- * gun and difficulty (within a session the room and hull of the last Swarm launch lead), zero
- * Scrap, the gun fitted before the load ends. One launch shape for both doors — the title press
- * and PLAY can never fly different runs. Returns the setup, or null.
+ * The setup the Swarm front's Launch would build from the remembered room, hull, starting gun and
+ * difficulty (within a session the room and hull of the last Swarm launch lead). The front is the
+ * one launch path: the title's Swarm door opens it and nothing else starts a Swarm run. Returns the
+ * setup, or null.
  */
 export function swarmQuickStartSetup({
   seed = null,
@@ -610,10 +602,11 @@ export function swarmQuickStartSetup({
 }
 
 /**
- * AGAIN, from Run Over: one same-seed retry. Every Swarm debrief — ordinary, daily, weekly,
- * ghost, practice or checkpoint — replays the seed, room, ruleset and opening kit the run began
- * with through the ordinary New Game route. There is no second same-seed/fresh-seed fork here;
- * the debrief owns exactly one retry action.
+ * PLAY AGAIN, from Run Over: a fresh fight with the same ship and kit. An ordinary Swarm run draws
+ * its seed exactly as the front's Launch does (the room's authored Course seed on the ladder, else a
+ * fresh one), so a stranger gets a new fight, not a replay. A daily, weekly, ghost or practice run
+ * is a fixed challenge, so its seed stays what it was. Same room, ruleset and opening kit, through
+ * the ordinary New Game route; the debrief owns exactly one retry action.
  */
 export function buildSwarmAgainRequest(result = null, setup = lastCrucibleSetup(), ruleset = lastCrucibleRuleset()) {
   const retry = buildCrucibleRetryRequest(setup, ruleset, result);
@@ -624,14 +617,10 @@ export function buildSwarmAgainRequest(result = null, setup = lastCrucibleSetup(
   if (!result && s.zeroScrapOpening === true && setup.retryOpeningEquipment?.hullId === s.hullId) {
     s.retryOpeningEquipment = copyOpeningEquipment(setup.retryOpeningEquipment);
   }
+  const fixedChallenge = !!(s.dailyDateKey || s.weeklyMutatorId || s.practice || s.ghostHash != null);
+  if (retry.ruleset === SWARM_RULESET && !fixedChallenge) {
+    s.seed = normalizeSeed(swarmArcadeSeedFor(s.arenaId) ?? freshSeed());
+  }
   return { ...retry, sameSeed: null };
 }
 
-/** The title's Swarm press: build the quick-start setup and send it down the ordinary New Game route. */
-export function requestSwarmQuickStart(bus, options = {}) {
-  const setup = swarmQuickStartSetup(options);
-  if (!setup) return false;
-  // A daily or shared challenge queued earlier must not hijack an ordinary quick run.
-  clearQueuedChallenge();
-  return requestCrucibleRun(bus, setup, SWARM_RULESET);
-}

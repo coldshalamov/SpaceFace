@@ -79,6 +79,6 @@ test('the doors are the composition at every size, and the lab verbs are hidden 
 
 test('public Swarm opens setup; title never directly issues the quick-start command', () => {
   assert.match(MENU, /case 'swarm':\s*case 'swarmSetup':\s*case 'crucible': pushWhenReady\(ctx, 'crucible', 'Swarm'\)/);
-  assert.doesNotMatch(MENU, /requestSwarmQuickStart\(/);
+  assert.doesNotMatch(MENU, /requestCrucibleRun\(|requestSwarmQuickStart\(/, 'one Swarm launch path: the title never starts a run, the front\'s Launch does');
   assert.match(CSS, /pointer-events:auto !important; touch-action:manipulation; user-select:none;/);
 });

@@ -31,7 +31,6 @@ import {
   canChooseSwarmOpeningLesson,
   defaultSwarmStakeId,
   rememberSwarmStake,
-  consumeSwarmPlayEntry,
   lastSwarmDoorPick,
   rememberSwarmDoorPick,
   swarmDoorGunFor,
@@ -2751,7 +2750,6 @@ export const crucibleScreen = {
     // room, difficulty, ship (with its free starting gun). PLAY reaches round 1 in one press:
     // zero Scrap, the gun fitted during the load, the room's Course seed. Everything else the
     // door holds stays whole behind More.
-    consumeSwarmPlayEntry();
     this._front = null;
     this._doorView = 'more';
     if (preparation) {
@@ -4675,7 +4673,7 @@ export const crucibleResultsScreen = {
       startRunOverAgain(this, rootEl, ctx, doc, live, again);
     });
     foot.appendChild(again);
-    const hangar = el('button', 'sf-runover__quiet sf-runover__hangar', 'Hangar');
+    const hangar = el('button', 'sf-runover__quiet sf-runover__hangar', 'Change ship');
     hangar.type = 'button';
     hangar.dataset.action = 'hangar';
     hangar.addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
@@ -4879,7 +4877,7 @@ export const crucibleResultsScreen = {
       return b;
     };
     // There is deliberately no second Same seed / fresh seed fork. The primary above is the
-    // debrief's one retry control, and buildSwarmAgainRequest always carries the exact launch seed.
+    // debrief's one retry control, and buildSwarmAgainRequest draws a fresh seed the way Launch does.
     if (result?.stopReason !== 'player_retired' && ctx && ctx.state && killcamStageRequestFor(ctx.state)) {
       const skip = quiet('Skip replay', 'sf-runover__skip');
       skip.addEventListener('click', () => {
@@ -4890,7 +4888,7 @@ export const crucibleResultsScreen = {
         skip.hidden = true;
       });
     }
-    quiet('Hangar', 'sf-runover__hangar').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
+    quiet('Change ship', 'sf-runover__hangar').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
     quiet('Menu', 'sf-runover__menu').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx); });
     // DEMO-SWARM-UX-2: the share/debug register (run code, ghost file, copy links) is behind one
     // Share word on the plate, never on the ordinary route. Opening it hides the run's short rows so

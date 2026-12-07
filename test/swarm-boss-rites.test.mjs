@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRunState } from '../src/core/runState.js';
+import { swarmArcadeSeedFor } from '../src/data/swarmLadder.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createProductionCapitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
 import { runSession } from '../src/systems/runSession.js';
@@ -171,10 +172,10 @@ test('a fatal hit overtakes a queued first-champion celebration and offers real 
     const retry = buttons.find(button => button.dataset.action === 'again');
     retry.listeners.click[0]();
     const launch = emitted.find(e => e.event === 'game:new')?.payload.crucibleSetup;
-    assert.equal(launch?.survivalSetup?.seed, seed);
+    assert.equal(launch?.survivalSetup?.seed, swarmArcadeSeedFor('helios_core'), 'Play again draws the Course seed for the room, as Launch does');
     assert.equal(launch.survivalSetup.hullId, 'ship_hornet');
 
-    const back = buttons.find(button => button.textContent === 'Hangar');
+    const back = buttons.find(button => button.textContent === 'Change ship');
     back.listeners.click[0]();
     assert.ok(emitted.some(e => e.event === 'game:exitToMenu' && e.payload.source === 'crucible_results'));
     assert.ok(emitted.some(e => e.event === 'ui:pushScreen' && e.payload.id === 'crucible'));
