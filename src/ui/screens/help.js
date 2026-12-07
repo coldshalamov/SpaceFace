@@ -132,7 +132,7 @@ export const GAMEPAD_ROW_ACTIONS = Object.freeze([
   ['Countermeasure', 'countermeasure', (g) => g],
   ['Bomb (selected bomb)', 'bomb', (g) => g],
   ['Cycle bombs', 'cycleBomb', (g) => g],
-  ['Cycle target', 'cycleTarget', (g) => g],
+  ['Target enemy (Tab)', 'cycleTarget', (g) => g],
   ['Open chart', 'map', (g) => g],
   ['Open codex', 'codex', (g) => `${g} (or Pause → Codex)`],
   ['Pause', 'pause', (g) => g],
@@ -157,6 +157,7 @@ export const GAMEPAD_ROW_ACTIONS = Object.freeze([
   ['Shield pylons (place / link / recall)', 'deployShieldPylon', (g) => g],
   ['Chase / overhead camera', 'steeringView', (g) => g],
   ['Telekinesis (opens one box; RT throws along your aim)', 'telekinesis', (g) => g],
+  ['Target object (Shift-Tab)', 'cycleObject', (g) => g],
 ]);
 
 // Rows with no pad action: the analogue sticks and the one verb a pad does not own. Keyed by
@@ -172,7 +173,7 @@ const GAMEPAD_ROW_ORDER = Object.freeze([
   'Fly (yaw + throttle)', 'Aim weapons',
   'Fire', 'Mine beam', 'Boost', 'Context wheel (hold: aim a slice, release to choose)', 'Brake / full stop', 'Shove: blasts things back', 'Accept / confirm',
   'Line', 'Countermeasure', 'Bomb (selected bomb)', 'Cycle bombs',
-  'Cycle target', 'Open chart', 'Open codex', 'Open mission log', 'Pause', 'Dock / activate',
+  'Target enemy (Tab)', 'Open chart', 'Open codex', 'Open mission log', 'Pause', 'Dock / activate',
   'Cancel / back', 'Station tab: previous', 'Station tab: next', 'Travel burn', 'Auto-target',
   'Cloak', 'Cruise drive',
   'Scanner pulse', 'Pin (anchor)', 'Pull (gravity well)', 'Plow (clearing wedge)',
@@ -180,7 +181,7 @@ const GAMEPAD_ROW_ORDER = Object.freeze([
   'Gather (hold: gather; release: throw)',
   'Shield pylons (place / link / recall)',
   'Chase / overhead camera',
-  'Telekinesis (opens one box; RT throws along your aim)',
+  'Telekinesis (opens one box; RT throws along your aim)', 'Target object (Shift-Tab)',
 ]);
 
 // The static rows carry no action, so their text is authored here. Everything else is derived.
@@ -388,6 +389,7 @@ export function controlSections(state) {
       ['Fire', null, 'Hold your thumb on the right side'],
       ['Rope and throw (the Line)', null, 'Line key: tap to rope or throw, hold and slide up to reel in'],
       ['Boost', null, 'Boost key'],
+      ['Target', null, 'Tap an enemy or an object to target it (your guns lead it); tap empty space to let go'],
       ['Dock / activate', null, 'Dock key (when a station is in range)'],
       ['Open local map', null, 'More panel → Local map'],
       ['Open mission log', null, 'More panel → Missions'],

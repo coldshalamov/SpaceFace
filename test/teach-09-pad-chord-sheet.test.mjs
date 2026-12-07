@@ -63,7 +63,7 @@ test('a player who never opens Settings still reads the dual Xbox/PlayStation re
   assert.equal(rows.get('Countermeasure'), 'LB / L1 + A / Cross');
   assert.equal(rows.get('Bomb (selected bomb)'), 'Y / △');
   assert.equal(rows.get('Cycle bombs'), 'hold D-Pad Down — context wheel');
-  assert.equal(rows.get('Cycle target'), 'LB / L1 + R3');
+  assert.equal(rows.get('Target enemy (Tab)'), 'LB / L1 + R3');
   assert.equal(rows.get('Open chart'), 'View / Select');
   assert.equal(rows.get('Open codex'), 'Guide (or Pause → Codex)');
   assert.equal(rows.get('Pause'), 'Start / Options');

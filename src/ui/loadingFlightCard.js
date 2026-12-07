@@ -89,6 +89,7 @@ export function flightCardTouchRows() {
     { verb: 'The Line', keys: 'Line key', note: FLIGHT_CARD_LINE_LEAD, lead: true },
     { verb: 'Fly', keys: 'Left stick' },
     { verb: 'Fire', keys: 'Right side of the screen' },
+    { verb: 'Target', keys: 'Tap a body', note: 'your guns lead it' },
     { verb: 'Boost', keys: 'Boost key' },
   ];
 }

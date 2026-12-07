@@ -321,7 +321,7 @@ export const GAMEPAD_REBINDABLE = [
   'cycleTarget', 'autoTarget',
   'map', 'codex', 'pause', 'countermeasure', 'travelBurn', 'bomb', 'cycleBomb', 'tabPrev', 'tabNext',
   'scanPulse', 'cruise', 'cloak', 'siteBeam', 'pin', 'pull',
-  'rig', 'deployBeacon', 'jettisonLot', 'gyreSnare', 'steeringView', 'deployShieldPylon', 'cargo', 'telekinesis',
+  'rig', 'deployBeacon', 'jettisonLot', 'gyreSnare', 'steeringView', 'deployShieldPylon', 'cargo', 'telekinesis', 'cycleObject',
 ];
 export const GAMEPAD_REBIND_LABELS = {
   accept: 'Accept',
@@ -334,7 +334,8 @@ export const GAMEPAD_REBIND_LABELS = {
   mine: 'Mine beam (wheel latch by default)',
   boost: 'Boost',
   brake: 'Brake / reverse thrust',
-  cycleTarget: 'Cycle target',
+  cycleTarget: 'Target enemy (Tab)',
+  cycleObject: 'Target object (Shift-Tab)',
   autoTarget: 'Auto-target toggle',
   map: 'Star map',
   steeringView: 'Chase / overhead camera',
@@ -539,7 +540,7 @@ const RESERVED_LITERAL_CODES = Object.freeze({
   KeyP: 'Pause menu',
   F1: 'Help',
   KeyH: 'Help',
-  Tab: 'Cycle target',
+  Tab: 'Target enemy (Shift-Tab: object)',
   Backspace: 'Clear target',
   F2: 'Ship',
   F3: 'Footprint',

@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "bc4eaf10eb1c8bb84c9da04a37fefc622e8992a86e144dbb42d110beefc530eb",
+  "inventoryDigest": "09f2f1cab2d93e350c8bb24f8765cb8dccaee497bcb305e877fac96014c4f2eb",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -16644,6 +16644,7 @@
     "loc.src.ui.screens.mainmenu.attr.aria.label.c7554dadff1f": "Swarm — choose ship and equipment",
     "loc.src.ui.screens.mainmenu.attr.aria.label.e0d575231137": "Orbital physics challenges",
     "loc.src.ui.screens.mainmenu.dom.textcontent.a807707298ab": "Checking saves…",
+    "loc.src.ui.screens.mainmenu.dom.textcontent.c9752fef4c59": "Best: round {best}",
     "loc.src.ui.screens.mainmenu.field.arialabel.7a04d5f9e075": "Title menu",
     "loc.src.ui.screens.mainmenu.field.arialabel.a26c49e05b39": "Practice and test modes",
     "loc.src.ui.screens.mainmenu.field.body.240b77bceef9": "Play as-is, or start with calmer motion, reduced flashing, high contrast, larger text and backed captions. Settings > Access has them any time.",
@@ -16655,8 +16656,8 @@
     "loc.src.ui.screens.mainmenu.field.label.d5dd1adbb742": "Physics challenges",
     "loc.src.ui.screens.mainmenu.field.label.e8457b02a895": "Circuits",
     "loc.src.ui.screens.mainmenu.field.label.fc85f197fe58": "Opening {label}",
-    "loc.src.ui.screens.mainmenu.field.line.ab36b721f849": "Start as hired labor in the Helios harbor",
-    "loc.src.ui.screens.mainmenu.field.line.f5eb119fba0f": "Quick fights in Madame Kiln\\u2019s Foundry",
+    "loc.src.ui.screens.mainmenu.field.line.161505731299": "Rope it, throw it, make time almost stop. Survive the waves.",
+    "loc.src.ui.screens.mainmenu.field.line.adc8173e9fd7": "Work, build and fight in a living system.",
     "loc.src.ui.screens.mainmenu.field.name.2496f0d4b42b": "Swarm",
     "loc.src.ui.screens.mainmenu.field.name.99042a371366": "Adventure",
     "loc.src.ui.screens.mainmenu.field.title.e70dcd5c80bc": "Comfort preset",

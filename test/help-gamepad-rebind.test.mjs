@@ -34,7 +34,7 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
   assert.deepEqual(stock[8], ['Accept / confirm', null, 'A / Cross']);
   assert.deepEqual(stock[9], ['Line', null, 'LT / L2']);
   assert.deepEqual(stock[11], ['Bomb (selected bomb)', null, 'Y / △']);
-  assert.deepEqual(stock[13], ['Cycle target', null, 'LB / L1 + R3']);
+  assert.deepEqual(stock[13], ['Target enemy (Tab)', null, 'LB / L1 + R3']);
   assert.deepEqual(stock[14], ['Open chart', null, 'View / Select']);
   assert.deepEqual(stock[18], ['Dock / activate', null, 'D-Pad Up (when prompted)']);
   assert.deepEqual(stock[19], ['Cancel / back', null, 'B / ○']);
@@ -51,7 +51,7 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
     ['brake', 'Brake / full stop'],
     ['shove', 'Shove: blasts things back'], ['accept', 'Accept / confirm'], ['massline', 'Line'],
     ['countermeasure', 'Countermeasure'], ['bomb', 'Bomb (selected bomb)'], ['cycleBomb', 'Cycle bombs'],
-    ['cycleTarget', 'Cycle target'], ['map', 'Open chart'], ['codex', 'Open codex'],
+    ['cycleTarget', 'Target enemy (Tab)'], ['map', 'Open chart'], ['codex', 'Open codex'],
     ['pause', 'Pause'], ['dock', 'Dock / activate'], ['cancel', 'Cancel / back'],
     ['tabPrev', 'Station tab: previous'], ['tabNext', 'Station tab: next'], ['travelBurn', 'Travel burn'],
     ['autoTarget', 'Auto-target'],
@@ -64,7 +64,7 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
     ['gyreSnare', 'Gather (hold: gather; release: throw)'],
     ['deployShieldPylon', 'Shield pylons (place / link / recall)'],
     ['steeringView', 'Chase / overhead camera'],
-    ['telekinesis', 'Telekinesis (opens one box; RT throws along your aim)'],
+    ['telekinesis', 'Telekinesis (opens one box; RT throws along your aim)'], ['cycleObject', 'Target object (Shift-Tab)'],
   ];
   assert.deepEqual(taught.map(([action]) => action).sort(), Object.keys(GAMEPAD_DEFAULT_BINDINGS).sort());
   for (const [, label] of taught) assert.equal(stock.some((row) => row[0] === label), true, label);
