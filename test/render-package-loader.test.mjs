@@ -64,7 +64,7 @@ test('shared KTX2 fetch resolves package-relative URLs and fails closed on missi
   await assert.rejects(fetchVerifiedRenderResources(async () => ({ ok: false, status: 404 }), 'https://game.test/packages/fixture/render.glb', metadata), /HTTP 404/);
   await assert.rejects(fetchVerifiedRenderResources(async () => ({
     ok: true, arrayBuffer: async () => Buffer.from('stale').buffer,
-  }), 'https://game.test/packages/fixture/render.glb', metadata), /byte length mismatch|SHA-256 mismatch/);
+  }), 'https://game.test/packages/fixture/render.glb', metadata), /byte length mismatch/);
 });
 
 function sharedResource(payload, uri = null) {
@@ -112,7 +112,9 @@ test('failed shared resource verification can retry and only successful bytes su
   const replacement = sharedResource(other, request.uri);
   const cache = createVerifiedRenderResourceCache({ maxEntries: 2, maxBytes: 4 });
   const modes = [];
-  let payload = Uint8Array.of(9, 9, 9);
+  // The runtime check is the declared byte length (first-party bytes verify at build time), so
+  // the corrupt payload must carry the wrong length to be refused here.
+  let payload = Uint8Array.of(9, 9);
   let status = 200;
   const fetchImpl = async (_url, { cache: mode }) => {
     modes.push(mode);
@@ -122,7 +124,7 @@ test('failed shared resource verification can retry and only successful bytes su
     fetchImpl, origin + '/packages/a/render.glb', { assetId: 'a', render: { resources: [resource] } }, null, cache);
 
   const bad = await Promise.allSettled([fetchResource(), fetchResource()]);
-  assert.ok(bad.every(result => result.status === 'rejected' && /SHA-256 mismatch/.test(result.reason.message)));
+  assert.ok(bad.every(result => result.status === 'rejected' && /byte length mismatch/.test(result.reason.message)));
   assert.deepEqual(modes, ['force-cache', 'reload'], 'joined corrupt payload gets one retry');
 
   status = 404;
@@ -197,21 +199,22 @@ test('render GLB external KTX2 URI set must match the hash-bound resource descri
 });
 
 test('verified URL cache rejects changed metadata that reuses declared trust anchors', async () => {
+  // First-party content verifies at build time, so the runtime guard is the declared content
+  // hash: the cache keys on it, and a different content identity arriving under the same
+  // declared hash is a collision, not a stale cache to reload around.
   let current = packageMetadata();
   const decoded = decodedFixture();
-  let digests = 0;
+  let decodes = 0;
   const loader = createRenderPackageLoader({ fetchImpl: async () => ({ ok: true, json: async () => current }),
-    loadGlb: async () => ({ scene: decoded.scene }),
-    contentDigest: async bytes => { digests++; return createHash('sha256').update(bytes).digest('hex'); } });
+    loadGlb: async () => { decodes += 1; return { scene: decoded.scene }; } });
   const url = 'https://assets.example/fixture/render-package.json';
   try {
     await loader.load(url);
-    const verifiedDigests = digests;
     current = structuredClone(current); await loader.load(url);
-    assert.equal(digests, verifiedDigests, 'identical verified metadata keeps the fast reload path');
+    assert.equal(decodes, 1, 'identical verified metadata keeps the fast reload path');
     current = structuredClone(current);
     current.nodes[0].localTransform[12] = 47;
-    await assert.rejects(loader.load(url), /content hash mismatch/);
+    await assert.rejects(loader.load(url), /content hash collision/);
   } finally { loader.dispose(); }
 });
 test('a known content hash joins the resident package without a metadata request', async () => {
@@ -220,7 +223,6 @@ test('a known content hash joins the resident package without a metadata request
   const loader = createRenderPackageLoader({
     fetchImpl: async () => { fetches += 1; return { ok: true, json: async () => packageMetadata() }; },
     loadGlb: async () => ({ scene: decoded.scene }),
-    contentDigest: async bytes => createHash('sha256').update(bytes).digest('hex'),
   });
   const url = 'https://assets.example/fixture/render-package.json';
   try {
@@ -640,7 +642,9 @@ test('flight-static instance creation rejects missing preparation and dynamic-gr
   dynamicLoader.dispose();
 });
 
-test('runtime-table hash and expected binding fail closed while legacy packages remain valid', async () => {
+test('declared runtime hash binding fails closed while legacy packages remain valid', async () => {
+  // The runtime hash is a build-time pin now: the loader never re-derives it from the served
+  // table, it binds the metadata's declared runtimeHash against the caller's index-row anchor.
   const runtimeMetadata = packageMetadata();
   runtimeMetadata.runtime = {
     schema: 'spaceface.runtime.fixture.v3',
@@ -662,27 +666,28 @@ test('runtime-table hash and expected binding fail closed while legacy packages 
 
   const mutated = structuredClone(runtimeMetadata);
   mutated.runtime.primitives[0].name = 'TamperedHull';
-  const mutationLoader = createRenderPackageLoader({
-    residency: createAssetResidencyRegistry(),
-    loadGlb: async () => decodedFixture(),
-  });
-  await assert.rejects(
-    mutationLoader.load(mutated, { expectedRuntimeHash: runtimeMetadata.runtimeHash }),
-    /runtime hash mismatch/i,
-  );
-  mutationLoader.dispose();
-
-  const rebound = structuredClone(mutated);
-  rebound.runtimeHash = await computeRenderPackageRuntimeHash(rebound);
+  mutated.runtimeHash = await computeRenderPackageRuntimeHash(mutated);
   const expectedBindingLoader = createRenderPackageLoader({
     residency: createAssetResidencyRegistry(),
     loadGlb: async () => decodedFixture(),
   });
   await assert.rejects(
-    expectedBindingLoader.load(rebound, { expectedRuntimeHash: runtimeMetadata.runtimeHash }),
+    expectedBindingLoader.load(mutated, { expectedRuntimeHash: runtimeMetadata.runtimeHash }),
     /runtime trust-anchor mismatch/i,
   );
   expectedBindingLoader.dispose();
+
+  const unhashedLoader = createRenderPackageLoader({
+    residency: createAssetResidencyRegistry(),
+    loadGlb: async () => decodedFixture(),
+  });
+  const unhashed = structuredClone(runtimeMetadata);
+  delete unhashed.runtimeHash;
+  await assert.rejects(
+    unhashedLoader.load(unhashed, { expectedRuntimeHash: runtimeMetadata.runtimeHash }),
+    /runtime trust-anchor mismatch/i,
+  );
+  unhashedLoader.dispose();
 
   const legacyLoader = createRenderPackageLoader({
     residency: createAssetResidencyRegistry(),
@@ -873,7 +878,7 @@ test('loader validates metadata and declared content identity before decoding', 
   tampered.render.sha256 = '9'.repeat(64);
   await assert.rejects(
     loader.load(tampered, { baseUrl: 'https://assets.example/render/fixture/' }),
-    /content hash mismatch/i,
+    /content hash collision/,
   );
   assert.equal(decodeCount, 1);
 });
@@ -1017,16 +1022,16 @@ test('late package progress and decode completion retain cancellation safety aft
     'the late decode does not publish residency');
 });
 
-test('loader disposal during content hashing cannot admit a later decode', async () => {
+test('loader disposal during an in-flight metadata fetch cannot admit a later decode', async () => {
   const metadata = packageMetadata();
   let decodeCount = 0;
-  let resolveDigest;
-  let markDigestStarted;
-  const digestStarted = new Promise((resolve) => { markDigestStarted = resolve; });
+  let resolveFetch;
+  let markFetchStarted;
+  const fetchStarted = new Promise((resolve) => { markFetchStarted = resolve; });
   const loader = createRenderPackageLoader({
-    contentDigest: async () => {
-      markDigestStarted();
-      return new Promise((resolve) => { resolveDigest = resolve; });
+    fetchImpl: async () => {
+      markFetchStarted();
+      return new Promise((resolve) => { resolveFetch = resolve; });
     },
     loadGlb: async () => {
       decodeCount++;
@@ -1034,10 +1039,10 @@ test('loader disposal during content hashing cannot admit a later decode', async
     },
   });
 
-  const pending = loader.load(metadata);
-  await digestStarted;
-  assert.equal(loader.dispose('fixture-loader-disposed-during-hash'), true);
-  resolveDigest(metadata.contentHash);
+  const pending = loader.load('https://assets.example/fixture/render-package.json');
+  await fetchStarted;
+  assert.equal(loader.dispose('fixture-loader-disposed-during-fetch'), true);
+  resolveFetch({ ok: true, json: async () => metadata });
   await assert.rejects(pending, /loader has been disposed/i);
   assert.equal(decodeCount, 0);
   assert.equal(loader.diagnostics().cacheEntries, 0);
@@ -1055,22 +1060,26 @@ test('source fallback is explicit, diagnostic, and never changes the ordinary pa
     },
     loadSourceFallback: async ({ packageError }) => {
       fallbackCount++;
-      assert.match(packageError.message, /content hash mismatch/i);
+      assert.match(packageError.message, /content hash collision/i);
       return sourceValue;
     },
   });
   const tampered = packageMetadata();
   tampered.nodes[0].mergeBoundary = 'forged-boundary';
 
-  await assert.rejects(loader.load(tampered), /content hash mismatch/i);
+  // The runtime guard is the declared content hash keyed against the resident generation, so
+  // the tampered metadata collides with the honest package already resident under that hash.
+  await loader.load(packageMetadata());
+  assert.equal(decodeCount, 1);
+  await assert.rejects(loader.load(tampered), /content hash collision/i);
   assert.equal(fallbackCount, 0, 'ordinary loading must remain fail-closed');
   const fallback = await loader.loadWithSourceFallback(tampered);
   assert.equal(fallback.route, 'source-fallback');
   assert.strictEqual(fallback.value, sourceValue);
   assert.strictEqual(fallback.source, sourceValue);
   assert.equal(fallback.renderPackage, null);
-  assert.match(fallback.packageError.message, /content hash mismatch/i);
-  assert.equal(decodeCount, 0);
+  assert.match(fallback.packageError.message, /content hash collision/i);
+  assert.equal(decodeCount, 1);
   assert.equal(fallbackCount, 1);
 
   const packageRoute = await loader.loadWithSourceFallback(packageMetadata());
@@ -1548,7 +1557,7 @@ async function settledPilotHandoffFixture() {
   });
   const runtime = pilotRuntimeFixture(loader);
   runtime.defaultResidencyOwner = { type: 'authored-runtime-cache' };
-  const pilot = { metadataUrl: metadata, expectedContentHash: metadata.contentHash, assetId: metadata.assetId };
+  const pilot = { metadataUrl: metadata, hash: metadata.contentHash, assetId: metadata.assetId };
   const load = options => loadAuthoredRenderPackagePilot(runtime, pilot, PILOT_SOURCE_URL, {
     renderer, slot: 'hull', optional: true, sectorId: 'sector_ceres_belt',
     isResidencyOwnerActive: () => true, ...options,
@@ -1766,7 +1775,7 @@ test('packaged scenario props retain their production package through pressure u
   const metadata = packageMetadata();
   const pilot = {
     metadataUrl: metadata,
-    expectedContentHash: metadata.contentHash,
+    hash: metadata.contentHash,
     assetId: metadata.assetId,
   };
   const factory = installVisualOverrides({
@@ -1860,7 +1869,7 @@ test('D24: sector-exit eviction drops the stale source-url task instead of pinni
   const metadata = packageMetadata();
   const pilot = {
     metadataUrl: metadata,
-    expectedContentHash: metadata.contentHash,
+    hash: metadata.contentHash,
     assetId: metadata.assetId,
   };
   const options = { slot: 'hull' };
@@ -1920,7 +1929,7 @@ test('D24: a released package generation drops its task and reacquires without r
   const metadata = packageMetadata();
   const pilot = {
     metadataUrl: metadata,
-    expectedContentHash: metadata.contentHash,
+    hash: metadata.contentHash,
     assetId: metadata.assetId,
   };
   const boundary = new THREE.Group();
@@ -1963,7 +1972,7 @@ test('source-url dedupe preserves a live package consumer after the first owner 
   });
   const runtime = pilotRuntimeFixture(loader);
   const metadata = packageMetadata();
-  const pilot = { metadataUrl: metadata, expectedContentHash: metadata.contentHash, assetId: metadata.assetId };
+  const pilot = { metadataUrl: metadata, hash: metadata.contentHash, assetId: metadata.assetId };
   const creatorOwner = { id: 'departed-prefetch' }, liveOwner = { id: 'live-ship' };
   let creatorActive = true;
   try {
@@ -2005,7 +2014,7 @@ function gatedPilotConsumers() {
   });
   const runtime = pilotRuntimeFixture(loader);
   const metadata = packageMetadata();
-  const pilot = { metadataUrl: metadata, expectedContentHash: metadata.contentHash, assetId: metadata.assetId };
+  const pilot = { metadataUrl: metadata, hash: metadata.contentHash, assetId: metadata.assetId };
   const load = (id, active = () => true, signal = undefined) => loadAuthoredRenderPackagePilot(runtime, pilot, PILOT_SOURCE_URL, {
     slot: 'hull', optional: true, residencyOwner: { id }, residencyRole: id,
     isResidencyOwnerActive: active, signal,
@@ -2124,7 +2133,7 @@ test('inline metadata cache hits see the complete source-task consumer set befor
       })));
       return loader.load(value, options);
     } });
-    const pilot = { metadataUrl: metadata, expectedContentHash: metadata.contentHash, assetId: metadata.assetId };
+    const pilot = { metadataUrl: metadata, hash: metadata.contentHash, assetId: metadata.assetId };
     const a = loadAuthoredRenderPackagePilot(runtime, pilot, PILOT_SOURCE_URL, {
       slot: 'hull', residencyOwner: { id: 'owner-a' }, isResidencyOwnerActive: () => creatorActive,
     });
