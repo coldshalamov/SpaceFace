@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDrawCensus, classifyDrawable } from '../src/render/frameStats.js';
+import { createDrawCensus, classifyDrawable, isDrawCensusQueryArmed } from '../src/render/frameStats.js';
 
 function fakeRenderer(autoReset = false) {
   return { info: { autoReset, render: { calls: 0, triangles: 0 } } };
@@ -36,6 +36,7 @@ test('autoReset counters read the pass total directly', () => {
 
 test('the scene walk reports k per category: draws over distinct geometry+material keys', () => {
   const census = createDrawCensus({ sampleEvery: 1, getPreset: () => 'high' });
+  census.arm();
   const rock = (i) => mesh('asteroid' + i, 'g1', 'm1', { castShadow: true });
   const objects = [rock(1), rock(2), rock(3), rock(4), mesh('ship hull', 'g2', 'm2'), mesh('ship hull b', 'g3', 'm3')];
   const scene = { traverseVisible(fn) { objects.forEach(fn); } };
@@ -56,4 +57,49 @@ test('classifyDrawable uses name, tag and parent', () => {
   assert.equal(classifyDrawable(mesh('x', 'g', 'm', { userData: { sfCategory: 'pickup' } })), 'pickup');
   assert.equal(classifyDrawable(mesh('plasma bolt', 'g', 'm')), 'projectile');
   assert.equal(classifyDrawable(mesh('zz', 'g', 'm')), 'other');
+});
+
+test('an unarmed census never takes the scene walk but still laps passes', () => {
+  const census = createDrawCensus({ sampleEvery: 1, getPreset: () => 'medium' });
+  const r = fakeRenderer();
+  for (let f = 0; f < 120; f++) {
+    assert.equal(census.beginFrame(), false);
+    census.lapStart(r);
+    r.info.render.calls += 5; census.lap(r, 'scene');
+    census.endFrame();
+  }
+  const snap = census.snapshot().medium;
+  assert.equal(snap.frames, 120);
+  assert.equal(snap.sampledFrames, 0);
+  assert.equal(snap.passes.scene.callsPerFrame, 5);
+});
+
+test('arm() arms the walk and resets the frame counter', () => {
+  const census = createDrawCensus({ sampleEvery: 3, getPreset: () => 'medium' });
+  for (let f = 0; f < 5; f++) {
+    assert.equal(census.beginFrame(), false);
+    census.endFrame();
+  }
+  census.arm();
+  assert.equal(census.beginFrame(), false);
+  assert.equal(census.beginFrame(), false);
+  assert.equal(census.beginFrame(), true);
+  census.arm(false);
+  for (let f = 0; f < 6; f++) assert.equal(census.beginFrame(), false);
+
+  const armed = createDrawCensus({ sampleEvery: 1, armed: true });
+  assert.equal(armed.beginFrame(), true);
+  armed.reset();
+  assert.equal(armed.beginFrame(), true);
+});
+
+test('isDrawCensusQueryArmed reads the drawcensus query flag', () => {
+  assert.equal(isDrawCensusQueryArmed(''), false);
+  assert.equal(isDrawCensusQueryArmed('?perf=1'), false);
+  assert.equal(isDrawCensusQueryArmed('?drawcensus'), true);
+  assert.equal(isDrawCensusQueryArmed('?drawcensus=1'), true);
+  assert.equal(isDrawCensusQueryArmed('?drawcensus=true'), true);
+  assert.equal(isDrawCensusQueryArmed('?drawcensus=0'), false);
+  assert.equal(isDrawCensusQueryArmed('?drawcensus=false'), false);
+  assert.equal(isDrawCensusQueryArmed('?foo=bar&drawcensus'), true);
 });

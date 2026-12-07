@@ -49,6 +49,16 @@ export function classifyDrawable(object) {
   return 'other';
 }
 
+export function isDrawCensusQueryArmed(search = typeof location !== 'undefined' && location ? location.search : '') {
+  if (typeof search !== 'string' || !search) return false;
+  try {
+    const value = new URLSearchParams(search).get('drawcensus');
+    return value != null && value !== '0' && value !== 'false';
+  } catch (_) {
+    return false;
+  }
+}
+
 function emptyCategory() {
   return { draws: 0, keys: new Set(), instanced: 0, casters: 0, samples: 0 };
 }
@@ -84,7 +94,7 @@ function materialKey(object) {
 }
 
 /**
- * @param {{ sampleEvery?: number, getPreset?: () => string }} [options]
+ * @param {{ sampleEvery?: number, getPreset?: () => string, armed?: boolean }} [options]
  */
 export function createDrawCensus(options = {}) {
   const sampleEvery = Math.max(1, (options.sampleEvery | 0) || 30);
@@ -95,6 +105,7 @@ export function createDrawCensus(options = {}) {
   let framePasses = new Map();
   let lapCalls = 0;
   let lapTris = 0;
+  let walkArmed = options.armed === true;
 
   function presetRow(label) {
     let row = byPreset.get(label);
@@ -115,7 +126,7 @@ export function createDrawCensus(options = {}) {
       frameCounter++;
       framePasses.clear();
       activeRow();
-      return frameCounter % sampleEvery === 0;
+      return walkArmed && frameCounter % sampleEvery === 0;
     },
 
     /** Start reading laps: the next lap() is everything submitted since this call. */
@@ -227,6 +238,12 @@ export function createDrawCensus(options = {}) {
         };
       }
       return out;
+    },
+
+    arm(on = true) {
+      walkArmed = Boolean(on);
+      frameCounter = 0;
+      return walkArmed;
     },
 
     reset() { byPreset.clear(); current = null; frameCounter = 0; framePasses.clear(); },
