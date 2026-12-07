@@ -460,9 +460,36 @@ test('AL-HF-08 §5: segment-vs-disc boundaries, exclusions and collider-radius r
     ...overrides,
   });
 
-  // Interior tangent lands on the segment: distance == radius is a block (<=, not <).
-  assert.equal(segment([rockAt(60, 14, 14)]), true, 'a tangent inside the segment blocks');
-  assert.equal(segment([rockAt(60, 13.9, 14)]), true, 'an interior intersection blocks');
+  // A loose rock blocks only where the line passes inside 0.8 of its disc radius (rope-aim-latch):
+  // a tangent or a graze along the rim is open space, an interior pass is rock.
+  assert.equal(segment([rockAt(60, 14, 14)]), false, 'a tangent along the rim does not block');
+  assert.equal(segment([rockAt(60, 13.9, 14)]), false, 'a graze outside 0.8 of the radius does not block');
+  assert.equal(segment([rockAt(60, 11, 14)]), true, 'a line inside 0.8 of the radius blocks');
+  // Several rocks in the way: the blocker is the one nearest the line, not the first in the list.
+  const near = rockAt(40, 2, 12, { id: 910 });
+  const far = rockAt(80, 8, 12, { id: 911 });
+  for (const order of [[near, far], [far, near]]) {
+    const report = {};
+    const ask = isMasslineObstructed({
+      state, sourceWorld: { x: 0, y: 0, z: 0 }, targetWorld: { x: 120, y: 0, z: 0 }, obstacles: order, report,
+    });
+    assert.equal(ask, true);
+    assert.equal(report.blocker.id, 910, 'the nearest rock to the line is the blocker whatever the list order');
+  }
+  // rocks:'note' never refuses for a rock; it reports the nearest one and whether it is dead centre.
+  const noteReport = {};
+  assert.equal(isMasslineObstructed({
+    state, sourceWorld: { x: 0, y: 0, z: 0 }, targetWorld: { x: 120, y: 0, z: 0 },
+    obstacles: [rockAt(60, 3, 14, { id: 912 })], rocks: 'note', report: noteReport,
+  }), false, 'note mode does not refuse for a rock');
+  assert.equal(noteReport.rock.rock.id, 912);
+  assert.equal(noteReport.rock.centred, true, 'a line within half the radius is dead centre');
+  const offReport = {};
+  isMasslineObstructed({
+    state, sourceWorld: { x: 0, y: 0, z: 0 }, targetWorld: { x: 120, y: 0, z: 0 },
+    obstacles: [rockAt(60, 10, 14, { id: 913 })], rocks: 'note', report: offReport,
+  });
+  assert.equal(offReport.rock.centred, false, 'a line past half the radius is not dead centre');
   // Wholly before / wholly after an endpoint is clear.
   assert.equal(segment([rockAt(135, 0, 12)]), false, 'a rock beyond the target endpoint does not block');
   assert.equal(segment([rockAt(-15, 0, 12)]), false, 'a rock beyond the source endpoint does not block');
@@ -526,18 +553,18 @@ test('AL-HF-08 §5: segment-vs-disc boundaries, exclusions and collider-radius r
     type: 'asteroid',
     alive: true,
     fieldResident: true,
-    pos: { x: 60, z: 13 },
+    pos: { x: 60, z: 9 },
     radius: 12,
     data: { typeId: 'ast_common_rock' },
   };
   assert.equal(segment([ordinary]), true,
-    'an ordinary rock uses the promotion collider radius (12 × 1.16 > 13)');
-  assert.equal(segment([{ ...ordinary, pos: { x: 60, z: 11 }, data: {
+    'an ordinary rock uses the promotion collider radius (0.8 × 12 × 1.16 > 9)');
+  assert.equal(segment([{ ...ordinary, pos: { x: 60, z: 9 }, data: {
     opticStructureId: 'scatter:test:1',
     opticMaterial: 'stone',
     opticLatticeSpacing: 20,
   } }]), false,
-  'an optic stone uses the optic collider radius (min(12, 10) < 11)');
+  'an optic stone uses the optic collider radius (0.8 × min(12, 10) < 9)');
 
   // Omitted obstacles: collect for the segment's own bounds, and never retain the batch.
   const h = buildHarness({ contacts: [hostileShip(2)] });

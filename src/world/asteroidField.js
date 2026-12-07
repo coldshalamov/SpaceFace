@@ -638,6 +638,13 @@ function masslineEndpointIds(player, target) {
   return ids;
 }
 
+// A loose rock or wreck blocks only where the line passes inside this share of its disc: the disc
+// is a sparse bounding circle, so a graze along its rim is open space, not rock.
+const MASSLINE_ROCK_BLOCK_FRAC = 0.8;
+// A rock the line passes through this close to its centre is dead centre: the one case where the
+// rock itself, not the enemy behind it, is the catch.
+const MASSLINE_ROCK_CENTRED_FRAC = 0.5;
+
 /**
  * Does the open attachment segment from `sourceWorld` to `targetWorld` pass through rock,
  * a live wreck, or a station hull?
@@ -645,9 +652,17 @@ function masslineEndpointIds(player, target) {
  * sampling, no tuning. A tangent that lands inside the segment blocks; a disc that only touches
  * an endpoint, or lies wholly before or after it, does not. Zero-length finite segments are
  * clear; malformed endpoints fail closed.
+ * One rule for every caller: a loose rock or wreck blocks only inside 0.8 of its disc radius, a
+ * station hull blocks at its full disc, and when several discs are in the way the answer (and
+ * `report.blocker`) is the one whose centre is nearest the segment, ties to the smaller
+ * along-segment position, then the smaller id, never list order.
+ * `rocks: 'note'`: loose rocks and wrecks never refuse; the nearest one inside 0.8 is written to
+ * `report.rock` as { rock, perp, radius, centred } (centred = line within 0.5 of its radius) and
+ * only a station hull can return true. The rope uses this to keep an aimed enemy grabbable
+ * behind scenery.
  */
 export function isMasslineObstructed({
-  state, player, target, sourceWorld, targetWorld, obstacles, report = null,
+  state, player, target, sourceWorld, targetWorld, obstacles, report = null, rocks = 'block',
 } = {}) {
   const sx = finite(sourceWorld && sourceWorld.x, NaN);
   const sz = finite(sourceWorld && sourceWorld.z, NaN);
@@ -663,6 +678,7 @@ export function isMasslineObstructed({
   if (!(span > MASSLINE_SEGMENT_EPS)) return false;
   const ux = dx / span;
   const uz = dz / span;
+  const note = rocks === 'note';
   const simTime = Number.isFinite(state && state.simTime) ? state.simTime : 0;
   const excluded = masslineEndpointIds(player, target);
   const list = Array.isArray(obstacles)
@@ -674,6 +690,12 @@ export function isMasslineObstructed({
       maxZ: Math.max(sz, tz),
     });
   const xz = { x: 0, z: 0 };
+  // Nearest refusing disc and nearest noted rock: [distance to segment, along, id, disc, perp, radius].
+  let hit = null;
+  let hitD = Infinity; let hitAlong = Infinity; let hitId = '';
+  let noted = null;
+  let notedD = Infinity; let notedAlong = Infinity; let notedId = '';
+  let notedPerp = 0; let notedRadius = 0;
   for (let i = 0; i < list.length; i++) {
     const rock = list[i];
     if (!masslineObstacleEligible(rock)) continue;
@@ -684,11 +706,12 @@ export function isMasslineObstructed({
     masslineObstacleXZ(rock, simTime, xz);
     const px = xz.x - sx;
     const pz = xz.z - sz;
+    const isStation = rock.type === 'station';
     // A wreck/station disc is a sparse bounding hull, not solid mass: a mounted payload
     // (orchard pod socket, salvage on a hulk) legitimately sits INSIDE its carrier's disc.
     // The mount cannot block access to its own cargo — the gate only stops lines through a
     // hull to a target on the far side. Asteroid discs stay solid: inside one is inside rock.
-    if (rock.type === 'wreck' || rock.type === 'station') {
+    if (rock.type === 'wreck' || isStation) {
       const hx = tx - xz.x;
       const hz = tz - xz.z;
       const hr = masslineObstacleRadius(rock);
@@ -703,18 +726,45 @@ export function isMasslineObstructed({
     // [along - half, along + half] in unit-direction world units, and only an overlap with
     // (0, span) blocks. A rock that only touches an endpoint is clear; one that overlaps the
     // interior — including a tangent landing strictly inside — blocks.
+    const blockRadius = isStation ? radius : radius * MASSLINE_ROCK_BLOCK_FRAC;
     const along = px * ux + pz * uz;
     const perp2 = px * px + pz * pz - along * along;
-    const radius2 = radius * radius;
+    const radius2 = blockRadius * blockRadius;
     if (perp2 > radius2) continue;
     const half = Math.sqrt(Math.max(0, radius2 - perp2));
     if (along + half <= MASSLINE_T_EPS) continue;
     if (along - half >= span - MASSLINE_T_EPS) continue;
-    // A caller that wants to say WHAT is in the way hands in a report object.
-    if (report && typeof report === 'object') report.blocker = rock;
-    return true;
+    // Distance from the disc centre to the closest point on the segment, for nearest-first.
+    const clamped = along < 0 ? 0 : (along > span ? span : along);
+    const cx = px - ux * clamped;
+    const cz = pz - uz * clamped;
+    const dist = Math.hypot(cx, cz);
+    const id = rock.id != null ? String(rock.id) : '';
+    if (note && !isStation) {
+      if (dist < notedD || (dist === notedD && (along < notedAlong || (along === notedAlong && id < notedId)))) {
+        noted = rock; notedD = dist; notedAlong = along; notedId = id;
+        notedPerp = Math.sqrt(Math.max(0, perp2)); notedRadius = radius;
+      }
+      continue;
+    }
+    if (dist < hitD || (dist === hitD && (along < hitAlong || (along === hitAlong && id < hitId)))) {
+      hit = rock; hitD = dist; hitAlong = along; hitId = id;
+    }
   }
-  return false;
+  // A caller that wants to say WHAT is in the way hands in a report object.
+  if (report && typeof report === 'object') {
+    if (noted) {
+      report.rock = {
+        rock: noted,
+        perp: notedPerp,
+        radius: notedRadius,
+        centred: notedPerp <= MASSLINE_ROCK_CENTRED_FRAC * notedRadius,
+      };
+    }
+    if (hit && (!noted || hitD <= notedD)) report.blocker = hit;
+    else if (noted) report.blocker = noted;
+  }
+  return hit !== null;
 }
 
 function removeFieldRecord(field, rec) {
