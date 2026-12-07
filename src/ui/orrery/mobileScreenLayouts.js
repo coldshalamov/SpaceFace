@@ -470,7 +470,7 @@ export const MOBILE_SCREEN_CSS = `
   ${B} .sxb-ops .sx-tile__gloss { display:none !important; }
   ${B} .sxb-ops .sx-comms { order:2; margin:0 !important; }
   ${B} .sxb-ops .sxb-launch-seat { order:3; margin:0 0 0 auto !important; }
-  ${B} .sxb-launch { gap:8px !important; padding:4px 2px 4px !important; min-height:44px !important; }
+  ${B} .sxb-launch { gap:8px !important; padding:4px 12px 4px !important; min-height:44px !important; }
   ${B} .sxb-launch__label { font-size:15px !important; letter-spacing:.08em !important; }
   /* A phone held upright: the crown shares its width by what each column holds, so MUNITIONS stays one word
      and CREDIT LINE OPEN takes two lines, not three; the next step's hint drops under its title at full width
@@ -594,12 +594,12 @@ export const MOBILE_SCREEN_CSS = `
   /* the arc's end numbers sit 7 units lower: at the low end the knob sat on the "0" */
   ${M} .orr-qdial__end { font-size:16.1px; transform:translateY(7px); }
   /* The word sits under the number, where the ring is widest; above it, QUANTITY ran into the arc on both sides. */
-  ${M} .sx-qty .sx-qty__k { left:8px !important; width:112px !important; top:56px !important; font-size:12px !important; letter-spacing:.03em !important; }
+  ${M} .sx-qty .sx-qty__k { left:8px !important; width:112px !important; top:62px !important; font-size:12px !important; letter-spacing:.03em !important; }
   /* the number's box sits inside the ring's ticks: at 80px wide it ran over them on both sides */
-  ${M} .sx-qty .sx-qty__in { left:36px !important; width:56px !important; top:24px !important; height:32px !important; min-height:32px !important;
-    font-size:28px !important; line-height:32px !important; }
+  ${M} .sx-qty .sx-qty__in { left:34px !important; width:60px !important; top:14px !important; height:44px !important; min-height:44px !important;
+    font-size:28px !important; line-height:44px !important; }
   ${M} .sx-qty .sx-qty__words { top:110px !important; left:0 !important; right:0 !important; justify-content:space-between !important; }
-  ${M} .sx-qty :is(.sx-qty__b, .sx-qty__max) { font-size:12px !important; letter-spacing:.08em !important; min-height:44px !important; padding:0 !important; min-width:40px !important;
+  ${M} .sx-qty :is(.sx-qty__b, .sx-qty__max) { font-size:12px !important; letter-spacing:.08em !important; min-height:44px !important; padding:0 !important; min-width:44px !important;
     display:inline-flex !important; align-items:center !important; justify-content:center !important; text-align:center !important; }
   /* Fewer / More read as − / + keys (their words stay the accessible name) */
   ${M} .sx-qty .sx-qty__b { font-size:0 !important; letter-spacing:0 !important; }
@@ -662,10 +662,18 @@ export const MOBILE_SCREEN_CSS = `
   }
   ${M} .sx-mkt-browser__filters li { flex:none !important; margin:0 !important; padding:0 !important; }
   /* each family is a framed key: its word keeps a 10px pad off the frame (at 0, "Raw & rare" sat on both edges) */
-  ${M} .sx-mkt-filter { min-height:40px !important; padding:0 10px !important; font-size:12px !important; letter-spacing:.12em !important; white-space:nowrap !important; }
+  ${M} .sx-mkt-filter { min-height:44px !important; padding:0 10px !important; font-size:12px !important; letter-spacing:.12em !important; white-space:nowrap !important; }
   ${M} .orr-mkt-find { position:relative !important; inset:auto !important; width:100% !important; margin:4px 0 6px !important; padding:0 !important; }
   ${M} .sx-mkt-browser__rail { position:relative !important; inset:auto !important; height:auto !important; max-height:none !important; overflow:visible !important; }
   ${M} .sx-mkt-table { width:100% !important; table-layout:fixed !important; font-size:12px; }
+  /* Station links and the hold readout grow their hit box to 44px on a phone (station-workbench.css grows it 5px, or 14px under 700px wide) */
+  ${B} :is(.sf-entity-link, .sx-dh__vital--hold) { --sx-hit-grow:14px; }
+  /* contracts: the list's own labels and the Track key keep the 12px card inset and a 44px hit box */
+  ${B} .sx-ct__hang > :is(.fh-legend, .sx-ct__yours) { padding-left:12px !important; padding-right:12px !important; }
+  ${B} .sx-ct-row { padding:12px 16px 9px !important; }
+  ${B} .sx-job__track { min-height:44px !important; padding:0 12px !important; }
+  /* a commodity row is a touch target: 44px, the same as every key */
+  ${M} .sx-mkt-table tr.sx-mkt-row { height:44px !important; }
   ${M} .sx-mkt-table :is(td, th) { padding-left:4px !important; padding-right:4px !important; }
   ${M} .sx-mkt-table :is(th, td):first-child { padding-left:0 !important; }
   ${M} .sx-mkt-table .k-row__name, ${M} .sx-mkt-row__name { white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; }
