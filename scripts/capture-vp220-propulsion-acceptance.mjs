@@ -11,6 +11,10 @@
  *   --runtime electron   Isolated Electron New Game route (GPU).
  *   --prepare-only       Write blocked artifact contract without launching GPU.
  *
+ * The --runtime modes boot the game: run them under `node scripts/fleet/game-lock.mjs run -- ...`
+ * (one game instance per machine). --force-gpu is kept for old command lines: on its own it starts
+ * a browser capture, beside --runtime it changes nothing.
+ *
  * Shared scenario contract lives in scripts/lib/vp220-propulsion-acceptance.mjs.
  * Browser and Electron use the same scenario ids and diagnostics shape.
  *
@@ -157,12 +161,12 @@ if (hasFlag('--prepare-only') || (!hasFlag('--runtime') && !hasFlag('--force-gpu
     kestrel: null,
     families: [],
     scenarios: [],
-    visualStatus: 'BLOCKED_BY_OCCUPIED_LARK_GPU_LEASE',
+    visualStatus: 'PREPARE_ONLY_BLOCKED',
     blocked: {
-      reason: 'BLOCKED_BY_OCCUPIED_LARK_GPU_LEASE',
-      note: 'Headed Browser/Electron/GPU capture is leased to a foreign Lark lane (NOW.md). '
-        + 'Do not copy baseline thruster shots as candidate proof. Run --runtime browser|electron '
-        + 'only after the GPU lease is free. This prepare-only package is incomplete evidence.',
+      reason: 'PREPARE_ONLY_BLOCKED',
+      note: 'No Browser/Electron GPU capture ran for this package. Baseline thruster shots are '
+        + 'not candidate proof. Run --runtime browser|electron under the game lock '
+        + '(see preparedCommands). This prepare-only package is incomplete evidence.',
       missingEvidence: [
         'artifacts',
         'temporalMatrices.browser',
@@ -174,8 +178,8 @@ if (hasFlag('--prepare-only') || (!hasFlag('--runtime') && !hasFlag('--force-gpu
       ],
     },
     preparedCommands: {
-      browser: 'node scripts/capture-vp220-propulsion-acceptance.mjs --runtime browser --force-gpu',
-      electron: 'node scripts/capture-vp220-propulsion-acceptance.mjs --runtime electron --force-gpu',
+      browser: 'node scripts/fleet/game-lock.mjs run -- node scripts/capture-vp220-propulsion-acceptance.mjs --runtime browser',
+      electron: 'node scripts/fleet/game-lock.mjs run -- node scripts/capture-vp220-propulsion-acceptance.mjs --runtime electron',
       selfTest: 'node scripts/capture-vp220-propulsion-acceptance.mjs --self-test',
       validate: 'node scripts/capture-vp220-propulsion-acceptance.mjs --validate .devshots/graphics/vp220-propulsion/report-browser.json --artifact-root .devshots/graphics/vp220-propulsion',
     },
@@ -228,15 +232,6 @@ const runtime = argValue('--runtime', 'browser');
 if (runtime !== 'browser' && runtime !== 'electron') {
   console.error(`--runtime must be browser|electron, got ${runtime}`);
   process.exit(2);
-}
-
-if (!hasFlag('--force-gpu')) {
-  console.error(
-    'GPU capture refused: NOW.md assigns browser-gpu to an occupied foreign Lark lane.\n'
-    + 'Re-run with --force-gpu only when the lease is free.\n'
-    + 'Use --self-test or --prepare-only for safe no-GPU paths.',
-  );
-  process.exit(3);
 }
 
 const RUNTIME_OUT = path.join(OUT, runtime);

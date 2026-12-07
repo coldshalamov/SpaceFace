@@ -14,9 +14,9 @@
 //     type; non-hazard zones never hint; newGame() resets the tutorial-memory; the active
 //     hazard's language mirrors onto state.ui.hazardRead and clears on exit.
 //
-// NOTE: the render half (src/render/hazardGlyphs.js — boundary edge glyph + map marker) is
-// HANDED OFF to the graphics lane (release.__building/ active); its wiring contract is in the
-// hazardLanguage.js header. This check pins the data + hint half, which ships independently.
+// NOTE: the render half (src/render/hazardGlyphs.js — boundary edge glyph + map marker) is not
+// built yet; its wiring contract is in the hazardLanguage.js header. This check pins the data +
+// hint half, which ships independently.
 import assert from 'node:assert/strict';
 
 import { HAZARD_TYPES } from '../src/data/sectors.js';

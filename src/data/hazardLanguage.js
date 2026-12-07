@@ -4,8 +4,8 @@
 // A hazard's shape and color tell the player what it does AND what to do about it. This module
 // LABELS the shipped hazard causes — world.js `_tickHazards` already applies the effects and
 // already emits `hazard:enter`/`hazard:exit`; sectorZones.js already carries the hazard zone
-// types. Nothing here adds or changes an effect (noTouch: sectors.js / sectorZones.js / world.js
-// / galaxyMap.js / render root).
+// types. Nothing here adds or changes an effect; sectors.js / sectorZones.js / world.js /
+// galaxyMap.js and the render root are unchanged by this module.
 //
 // Two halves:
 //   • HAZARD_LANGUAGE — PURE table, total over sectors.js HAZARD_TYPES AND every `hazard:true`
@@ -19,8 +19,7 @@
 //     mirrors the active hazard's language onto additive UI state (state.ui.hazardRead) for the
 //     HUD/render layer to read. No DOM, no window needed — headless-clean.
 //
-// RENDER HALF HANDED OFF (graphics lane active — `assets/ships/release.__building/` present, and
-// src/render/** is graphics/perf-lane-owned per AGENTS §10): `src/render/hazardGlyphs.js` should
+// RENDER HALF NOT BUILT YET: `src/render/hazardGlyphs.js` should
 // draw the boundary edge glyph + map marker (≤1 boundary glyph + 1 map marker per hazard).
 // Wiring contract for that file: import HAZARD_LANGUAGE for glyph/color, read the live hazard
 // geometry from state.world.activeSector.hazards + sectorZones, and read state.ui.hazardRead for

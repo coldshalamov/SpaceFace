@@ -13,7 +13,7 @@ export function validateProgram(program) {
     return { ok: false, issues: [{ path: '$', message: 'Expected a strategic-chaos program with a tasks array.' }] };
   }
   if (!/^[a-f0-9]{40}$/.test(program.inspectedBase || '')) fail('inspectedBase', 'An exact inspected commit is required.');
-  if (program.authority !== 'build_map.md') fail('authority', 'The existing build map remains dispatch authority.');
+  if (program.authority !== 'build_map.md') fail('authority', 'authority must be build_map.md: task parents name build-map rows.');
   if (!program.tasks.length) fail('tasks', 'At least one task is required.');
   const byId = new Map();
   for (const [i, task] of program.tasks.entries()) {
@@ -32,7 +32,7 @@ export function validateProgram(program) {
     if (!Array.isArray(task.ownerPaths) || !task.ownerPaths.length || task.ownerPaths.some(x => !safeRepoPath(x))) fail(`${at}.ownerPaths`, 'Concrete existing owner paths required.');
     if (!Array.isArray(task.grunt) || !task.grunt.length || task.grunt.some(x => typeof x !== 'string' || !x.trim())) fail(`${at}.grunt`, 'Give downstream agents executable work, not just a feeling.');
     if (Array.isArray(task.overlapPRs) && task.overlapPRs.some(x => !Number.isSafeInteger(x) || x <= 0)) fail(`${at}.overlapPRs`, 'PR numbers must be positive integers.');
-    if ('status' in task || 'claimedBy' in task) fail(at, 'Do not duplicate live status/claims in this supporting index.');
+    if ('status' in task || 'claimedBy' in task) fail(at, 'This index carries no status or claimedBy fields.');
   }
   for (const task of byId.values()) for (const dependency of (Array.isArray(task.dependsOn) ? task.dependsOn : [])) {
     if (!byId.has(dependency) || dependency === task.id) fail(task.id, `Invalid dependency ${dependency}.`);
@@ -53,12 +53,12 @@ export function taskBrief(program, id, document) {
   const validation = validateProgram(program);
   if (!validation.ok) throw new Error('Invalid program: ' + validation.issues.map(x => `${x.path}: ${x.message}`).join('; '));
   const task = program.tasks.find(row => row.id === id);
-  if (!task) throw new Error(`Unknown packet ${id}. SC labels name documents, not newly claimed queue IDs.`);
+  if (!task) throw new Error(`Unknown packet ${id}. SC labels name the documents listed in program.json.`);
   if (typeof document !== 'string' || !document.trim()) throw new Error('Task document is missing.');
   return [
     `# Implementation commission: ${task.id} — ${task.title}`,
     '', 'Execute the named outcome, not a new audit or planning-only pass.',
-    `Existing parents: ${task.parents.join(', ')}. Read current build_map.md and NOW.md; these win over dated plans.`,
+    `Existing parents: ${task.parents.join(', ')}. The plan of record is plans/first-hour/README.md; build_map.md and dated plans are facts about the code, not orders.`,
     `Capability dependencies: ${task.dependsOn.join(', ') || 'none beyond existing owners'}. Verify current completion; do not restart completed work.`,
     `Inspect overlapping PRs: ${task.overlapPRs.map(n => '#' + n).join(', ') || 'fresh census required'}. Do not absorb another open branch.`,
     `Write boundary: ${task.writeBoundary}`,

@@ -63,8 +63,9 @@ test('patch-single-release-place refuses a place GLB without role-correct encodi
   const stagedRoot = resolve(ROOT, 'assets/ships/release.__building');
   const stagedDir = resolve(stagedRoot, 'parts/places');
   const staged = resolve(stagedDir, 'place_routing_probe.glb');
-  // release.__building signals an in-flight graphics build to the rest of the toolchain —
-  // never leave a test-minted one behind.
+  // release.__building/ is the staged tree of a release build in progress, and other tools read its
+  // presence as a build in flight (docs/COMMON_BUGS.md "Release build folders") — never leave a
+  // test-minted one behind.
   const stagedRootExisted = existsSync(stagedRoot);
   mkdirSync(stagedDir, { recursive: true });
   try {

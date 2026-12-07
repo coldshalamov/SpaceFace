@@ -16,7 +16,7 @@
 //     voiceArbiter has no 'ambient' channel default (unknown channels fall back to info=10), so
 //     the explicit numeric priority 1 makes ambient STRICTLY lowest: it can never preempt any
 //     floor holder (arbiter preempts only on strictly-higher priority), and every other channel
-//     preempts it. voiceArbiter.js is noTouch — the override is the sanctioned `say` parameter.
+//     preempts it. voiceArbiter.js is unchanged — the override is the `say` priority parameter.
 //   * Emitter-side yield: skips entirely while the arbiter has ANY active/queued voice (read-only
 //     peek via ctx.registry.get('voiceArbiter').queue), so ambient lines don't even queue behind
 //     mission comms.
@@ -35,13 +35,10 @@
 // state.rng() specifically because drawing from the shared stream would advance it and move the
 // replay hash for a cosmetic voice line. No broadcast writes sim state.
 //
-// Visual tic handoff: the cosmetic VFX tic (vent flare / dish sweep) belongs to the render layer,
-// and src/render/** + vfx.js are graphics/perf-lane-owned (AGENTS §10; release.__building/ active).
+// Visual tic: the cosmetic VFX tic (vent flare / dish sweep) belongs to the render layer.
 // This module emits the additive seam `station:broadcastTic` {stationId, stationTypeId, tic, pos}
-// alongside each spoken line (same gates → significance-gated: zero draw cost in a fight). The
-// render lane subscribes and draws the tic; until then the line alone carries the read.
-//
-// noTouch honored: world.js / voiceArbiter.js / combat.js / render root are never edited.
+// alongside each spoken line (same gates → significance-gated: zero draw cost in a fight).
+// src/render/vfx.js subscribes and plays it as a station side-event beat.
 
 import { hash32 } from '../core/rng.js';
 import { ilexGreenhouseBroadcast } from '../data/ilexGreenhouse.js';
@@ -425,7 +422,7 @@ export const stationBroadcast = {
     });
     this._lastSayAt = now;
 
-    // Additive VFX seam for the graphics lane (render half handed off — see header).
+    // Additive VFX seam read by src/render/vfx.js (see header).
     if (this._bus && this._bus.emit) {
       this._bus.emit('station:broadcastTic', {
         stationId: data.stationId || null, stationTypeId: data.stationTypeId,

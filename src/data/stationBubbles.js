@@ -11,15 +11,12 @@
 //   * enforcement stays ADVISORY: one 'warn' bark per ring ENTRY (debounced below) plus the
 //     existing kill-rep path if the player actually shoots something. No new spawns, no collision.
 //
-// ── RENDER-LANE WIRING CONTRACT (handoff — src/render/stationBubbleRings.js, graphics lane) ────
-// The render module this file feeds is graphics-lane-owned (AGENTS §6/§10 — release.__building was
-// active when this landed, so the mesh half is handed off). It should:
-//   1. draw ≤4 rings per station from bubblesFor(station), faction-tinted, LOD: rings fade beyond
-//      ~2·traffic radius; only the docked-target/nearest station renders all four (no ring spam);
-//   2. own ONE createNoFireWatch({ say: (msg) => ctx.helpers.voice.say(msg) }) instance;
-//   3. call watch.update(playerPos, stations) once per frame, and
-//      watch.weaponDrawn(playerPos, stations) on each 'combat:fire' whose ownerId is the player.
-// The watch below is headless/deterministic so its debounce contract is CI-pinned regardless.
+// ── RENDER WIRING CONTRACT (src/render/stationBubbleRings.js — not built yet) ──────────────────
+// The ring mesh this file feeds should draw ≤4 rings per station from bubblesFor(station),
+// faction-tinted, LOD: rings fade beyond ~2·traffic radius; only the docked-target/nearest station
+// renders all four (no ring spam). It draws only: the ONE createNoFireWatch instance is owned by
+// the noFireAdvisory system at the bottom of this file, which hears the player's 'combat:fire'.
+// The watch is headless/deterministic so its debounce contract is CI-pinned regardless.
 
 // Ring multipliers over the station's dock radius. Strictly increasing → radii are monotonic
 // (noFire < docking < patrol < traffic) for ANY positive base radius.
@@ -161,8 +158,8 @@ export function createNoFireWatch(opts = {}) {
 }
 
 // ── noFireAdvisory — the runtime owner of ONE createNoFireWatch (registered system) ────────────
-// The render half of this packet (src/render/stationBubbleRings.js) is still a graphics-lane
-// handoff, but the bark half is legible without rings: the watch below is headless and the
+// The render half of this packet (src/render/stationBubbleRings.js) is not built yet, but the
+// bark half is legible without rings: the watch below is headless and the
 // voice:surface floor already renders the alert channel. 'warn' is not a voice channel —
 // the arbiter demotes it to info, so the no-fire line lost to every real bark. Registered beside hazardHints in the BP-11 cluster
 // (see src/core/registry.js). Pure call-sequence state — nothing is saved; newGame rebuilds.
