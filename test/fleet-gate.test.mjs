@@ -738,6 +738,7 @@ function standaloneFixture(t) {
     scripts: {
       'check:src-syntax': 'node gate-child.cjs syntax-fixture',
       'check:src-imports': 'node gate-child.cjs import-fixture',
+      'content:check': 'node gate-child.cjs content-fixture',
       'check:playable': 'node gate-child.cjs adventure-fixture',
       'player-truth': 'node gate-child.cjs swarm-fixture',
       'check:sim': 'node gate-child.cjs sim-fixture',
@@ -771,6 +772,7 @@ test('the standalone gate runs npm scripts without inheriting npm_execpath', (t)
   assert.equal(child.status, 0, child.error?.message || child.stderr);
   assert.match(gate.output('gate-src-syntax.log'), /syntax-fixture/);
   assert.match(gate.output('gate-import-lint.log'), /import-fixture/);
+  assert.match(gate.output('gate-content.log'), /content-fixture/);
   assert.match(gate.output('gate-boot-adventure.log'), /adventure-fixture/);
   assert.match(gate.output('gate-boot-swarm.log'), /swarm-fixture/);
   assert.match(gate.output('gate-sim-47a.log'), /sim-fixture/);

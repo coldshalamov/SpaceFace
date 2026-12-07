@@ -1,0 +1,28 @@
+{
+  "id": "sector_fixture_out_of_range",
+  "name": "Fixture Sector Out Of Range",
+  "tier": 1,
+  "security": 1.4,
+  "charted": true,
+  "factionId": "faction_reach",
+  "position": { "x": 1, "y": 1 },
+  "worldRadius": 4200,
+  "palette": { "key": 16769725, "rim": 8567536, "fill": 10728669, "ambient": 4542831, "fog": 329483, "fogDensity": 0, "nebulaTint": 2379936, "dust": 9355496 },
+  "trafficPerMin": 10,
+  "enemyDensity": 0.5,
+  "enemyLevel": [1, 3],
+  "neighbors": [],
+  "stations": [
+    { "id": "station_fixture", "name": "Fixture Station", "type": "trade_hub", "factionId": "faction_reach", "size": "M", "services": ["trade", "refuel"] }
+  ],
+  "fields": [
+    { "id": "f_fixture_1", "type": "ast_common_rock", "countWeight": 1.0 }
+  ],
+  "hazards": [
+    { "type": "dense_asteroid", "center": { "x": 100, "z": 100 }, "radius": 400, "intensity": 0.5 }
+  ],
+  "pois": [
+    { "id": "poi_fixture", "type": "beacon", "name": "Fixture Beacon" }
+  ],
+  "gates": []
+}

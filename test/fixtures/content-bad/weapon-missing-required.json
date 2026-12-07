@@ -1,0 +1,18 @@
+{
+  "id": "wpn_fixture_missing",
+  "name": "Fixture Missing Required",
+  "slotType": "weapon",
+  "size": "S",
+  "tier": 1,
+  "mass": 2,
+  "price": 4500,
+  "dmg": 10,
+  "dps": 55,
+  "rof": 5.5,
+  "energyCost": 2,
+  "projSpeed": 320,
+  "range": 240,
+  "tracking": "fixed",
+  "tumbleTorque": 0.05,
+  "impulseProvenance": "fixture_pulse"
+}
