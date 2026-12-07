@@ -513,8 +513,8 @@ test('retail projection replaces only manifest-proven source GLBs with their ren
   await writeFile(join(release, ...sourceRel.split('/')), 'changed-source');
   await assert.rejects(
     createReleaseCopyPlans({ root, mappings, pilots: [pilot] }),
-    /does not match its package provenance and shipping manifest/,
-    'a stale package may never authorize omission of changed source bytes',
+    /does not match its package provenance and shipping index/,
+    'a stale package may never authorize omission of changed source bytes (the shipping manifest became the build-time asset index in 897ba793ed2)',
   );
   await writeFile(join(release, ...sourceRel.split('/')), sourceBytes);
 
