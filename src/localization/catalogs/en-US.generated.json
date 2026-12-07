@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "9848f2826439685b9d8a58248af4f445b17a26e8313a35788d1fbdc78c22a5d1",
+  "inventoryDigest": "01a72cf4984fadee4e1f68263299043b144055078eabbe693b44ef9b105f9bda",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -16480,6 +16480,7 @@
     "loc.src.ui.screens.crucibledraft.attr.aria.label.b329a9e77e3e": "Ship slots",
     "loc.src.ui.screens.crucibledraft.attr.aria.label.be1b8e9ee625": "Armory category",
     "loc.src.ui.screens.crucibledraft.attr.aria.label.cb7f65252c48": "Loadout slots",
+    "loc.src.ui.screens.crucibledraft.attr.aria.label.f251c0eb22a7": "Sell this part",
     "loc.src.ui.screens.crucibledraft.attr.aria.label.f4d39a77efb3": "Ship and selected slot",
     "loc.src.ui.screens.crucibledraft.attr.aria.label.f895e373f900": "Rearm",
     "loc.src.ui.screens.crucibledraft.attr.aria.label.f9ddcd2b8411": "Spare for {lines_label_toLowerCase}",
