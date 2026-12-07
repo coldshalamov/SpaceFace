@@ -110,7 +110,11 @@ ${T} .sx-ct__active, ${T} .sx-ct__jobs, ${T} .sx-job { ${PLAIN} }
 ${T} .sx-job { padding:6px 0 !important; min-height:0 !important; }
 ${T} .sx-job__title { font-size:13px !important; color:rgb(248 244 234) !important; }
 ${T} .sx-job__meta { font-size: 12px !important; color:rgb(${BONE} / .6) !important; }
-${T} .sx-job__track { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:3px 0 !important; font-size: 12px !important; letter-spacing:.06em !important;
+/* 8px of side padding: the flat sheet's pressed-key ring (stationFlatLayouts.js: gold 1px border, radius 8)
+   and its focus ring (offset -2px) both drew at the glyph edge — the ring's right edge cut the 'd' of
+   'Tracked'. 8px leaves the ring >=6px off the word at every desktop size; the chip grows rightward,
+   so the word's end never moves left of the title column. */
+${T} .sx-job__track { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:3px 8px !important; font-size: 12px !important; letter-spacing:.06em !important;
   color:rgb(${BONE} / .8) !important; }
 ${T} .sx-job__track::after { display:none !important; }
 ${T} .sx-job__track::before { all:unset !important; content:"●  " !important; font-size: 12px; vertical-align:2px; color:rgb(248 244 234) !important; }
