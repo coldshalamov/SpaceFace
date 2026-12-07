@@ -14,11 +14,14 @@ const CSS = readFileSync(new URL('../src/ui/orrery/titleDoorsLayouts.js', import
 
 const wordCount = (s) => String(s).trim().split(/\s+/).filter(Boolean).length;
 
-test('each door says what it is on its own face, in eight words or fewer', () => {
+test('each door says what it is on its own face: a short label, a one-line promise of twelve words or fewer', () => {
+  // The doors are large panels (owner 2026-12-07), so the promise may run two short sentences; every other
+  // word on the face stays at eight or fewer.
   for (const door of [TITLE_DOORS.swarm, TITLE_DOORS.adventure]) {
     for (const key of ['kicker', 'name', 'line', 'go']) {
       assert.ok(door[key], `door ${door.name} has a ${key}`);
-      assert.ok(wordCount(door[key]) <= 8, `"${door[key]}" is eight words or fewer`);
+      const limit = key === 'line' ? 12 : 8;
+      assert.ok(wordCount(door[key]) <= limit, `"${door[key]}" is ${limit} words or fewer`);
     }
   }
   assert.ok(wordCount(TITLE_STRAPLINE) <= 8);

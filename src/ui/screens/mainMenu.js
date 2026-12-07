@@ -18,6 +18,8 @@ import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { isPhoneLayout } from '../phoneLayout.js';
 import { injectTitleDoorsLayouts } from '../orrery/titleDoorsLayouts.js';
 import { playerFacingObjectiveSummary } from '../objectiveSummary.js';
+import { resolveActionLabel } from '../../data/inputBindingLabels.js';
+import { TARGET_KEY_HOSTILE } from '../targetKeys.js';
 import { shouldOfferFirstLight, applyFirstLightPreset } from '../accessibility.js';
 import { laneWriteSetting } from '../../core/simLaneSharedCommands.js';
 import { SF_DEV, devSurfacesOpen } from '../../core/devMode.js';
@@ -377,7 +379,7 @@ function fmtPlaytime(playtimeS) {
 function fmtCredits(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return '';
-  return Math.round(n).toLocaleString('en-US') + ' CR';
+  return Math.round(n).toLocaleString('en-US') + ' cr';
 }
 
 function saveSummaryText(slot, meta) {
@@ -443,8 +445,8 @@ export function titlePrimaryAction(hasSave) {
  * probe and screen reader that looks for those words still finds them.
  */
 export const TITLE_DOORS = Object.freeze({
-  swarm: Object.freeze({ kicker: 'Arcade runs', name: 'Swarm', line: 'Quick fights in Madame Kiln\u2019s Foundry', go: 'Start' }),
-  adventure: Object.freeze({ kicker: 'Open world', name: 'Adventure', line: 'Start as hired labor in the Helios harbor', go: 'New game', goSaved: 'Continue' }),
+  swarm: Object.freeze({ kicker: 'Arcade runs', name: 'Swarm', line: 'Rope it, throw it, make time almost stop. Survive the waves.', go: 'Play Swarm' }),
+  adventure: Object.freeze({ kicker: 'Open world', name: 'Adventure', line: 'Work, build and fight in a living system.', go: 'New adventure', goSaved: 'Continue' }),
 });
 
 /** The one line under the name. */
@@ -685,6 +687,14 @@ export const mainMenuScreen = {
 
     // The doors: each button IS the card — picture, kicker, name, one line, and the verb it takes.
     // The kit's note stays inside as the door's line (Continue's carries the save summary hooks).
+    // The verbs the game is about, as small key glyphs from the shared binding table (keyboard seats; the
+    // phone's row layout hides the strip). Swarm owns telekinesis; Adventure opens it later, so it is not promised there.
+    const lineKey = ((ctx && ctx.state && resolveActionLabel(ctx.state, 'tether')) || 'F').replace(/^RMB\s*\/\s*/, '') || 'F';
+    const dockKey = ((ctx && ctx.state && resolveActionLabel(ctx.state, 'dock')) || 'E');
+    const DOOR_VERBS = {
+      swarm: [[lineKey, 'Rope'], ['RMB', 'Telekinesis'], [TARGET_KEY_HOSTILE, 'Target']],
+      adventure: [[lineKey, 'Rope'], [TARGET_KEY_HOSTILE, 'Target'], [dockKey, 'Dock']],
+    };
     const dressDoor = (button, door, go, art) => {
       if (!button) return null;
       const note = button.querySelector('.dp-lit__note, .dp-menu__note') || el('span', 'dp-lit__note', '');
@@ -703,7 +713,17 @@ export const mainMenuScreen = {
       // In the small row (New Game when a save owns the door) the button reads as its plain word.
       const plain = el('span', 'of-door__plain', button.getAttribute('aria-label') || '');
       plain.setAttribute('aria-hidden', 'true');
-      button.append(pic, kicker, name, note, verb, plain);
+      const verbs = el('span', 'of-door__verbs');
+      verbs.setAttribute('aria-hidden', 'true');
+      for (const [key, label] of DOOR_VERBS[art] || []) {
+        const item = el('span', 'of-door__verb');
+        item.append(el('span', 'of-door__key', key), el('span', 'of-door__verb-name', label));
+        verbs.appendChild(item);
+      }
+      // What the door knows about you: Swarm's best round, the save's bank. Empty until it has something.
+      const status = el('span', 'of-door__status', '');
+      status.setAttribute('aria-hidden', 'true');
+      button.append(pic, kicker, name, note, verbs, status, verb, plain);
       return note;
     };
     dressDoor(bSwarm, TITLE_DOORS.swarm, TITLE_DOORS.swarm.go, 'swarm');
@@ -714,6 +734,27 @@ export const mainMenuScreen = {
     // the boot and title-continue checks query.
     const saveSummary = dressDoor(bContinue, TITLE_DOORS.adventure, TITLE_DOORS.adventure.goSaved, 'adventure');
     saveSummary.classList.add('sf-menu-save-summary');
+    // Swarm's best round, once a run has been played. The records store is large, so it loads after the
+    // title is up; a failure or an empty profile leaves the line blank.
+    if (bSwarm) {
+      import('../../systems/survivalRecords.js').then((m) => {
+        const profile = m.loadCrucibleMeta();
+        const best = profile && profile.records && profile.records.lifetime ? profile.records.lifetime.deepestWave : 0;
+        const status = bSwarm.querySelector('.of-door__status');
+        if (best > 0 && status) status.textContent = `Best: round ${best}`;
+      }).catch(() => {});
+    }
+    // The art leans a few pixels away from the pointer over a lit door (a parallax of the picture only;
+    // the card never moves). Reduced motion keeps it still.
+    stage.addEventListener('pointermove', (ev) => {
+      if (reducedMotion()) return;
+      const b = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('button.of-door') : null;
+      if (!b || !stage.contains(b)) return;
+      const r = b.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      b.style.setProperty('--px', String(Math.max(-1, Math.min(1, ((ev.clientX - r.left) / r.width) * 2 - 1)).toFixed(3)));
+      b.style.setProperty('--py', String(Math.max(-1, Math.min(1, ((ev.clientY - r.top) / r.height) * 2 - 1)).toFixed(3)));
+    });
     // One lit thing at a time: the pointer moves focus, so a hovered door and a focused door can never
     // both be gold (the same rule the dial had).
     // Door intent for the title dwell runner: the door the player rests on or focuses is the run to
@@ -1053,6 +1094,8 @@ export const mainMenuScreen = {
       // The door's line is the ship, the place and the time played; the full record (slot, date,
       // objective, credits) is the button's hover title and the Load screen's card.
       refs.saveSummary.textContent = continueDoorLine(latest.meta);
+      const bank = refs.bContinue.querySelector('.of-door__status');
+      if (bank) bank.textContent = fmtCredits(latest.meta && latest.meta.credits);
       setDisabled(refs.bContinue, false, 'Load ' + summary);
       setDisabled(refs.bLoad, false, '');
       bContinueRow(refs, true);

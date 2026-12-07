@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "4bb5a5cf382111bec68aacb3e752d677588d6d19d15ff611d7e1a40be052fcc9",
+  "inventoryDigest": "bc4eaf10eb1c8bb84c9da04a37fefc622e8992a86e144dbb42d110beefc530eb",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -18212,6 +18212,7 @@
     "loc.src.ui.swarmjuicehud.field.name.174af718b341": "swarmJuiceHud",
     "loc.src.ui.swarmjuicehud.field.text.4e759bc71849": "Chain {ended} — broken",
     "loc.src.ui.swarmteaching.field.detail.541ca2a5a9fa": "Put the Wasps between you and the press.",
+    "loc.src.ui.swarmteaching.field.line.5f6d90b2b1ca": "Press {TARGET_KEY_HOSTILE} to target the next enemy, and your guns lead it. {TARGET_KEY_OBJECT} targets an object.",
     "loc.src.ui.swarmteaching.field.line.a1a636fb6b18": "Time almost stops. Drag a box over what you want to throw, drag a direction, let go.",
     "loc.src.ui.swarmteaching.field.line.a88839e38d5c": "Shove the pack into the press",
     "loc.src.ui.targetcondition.field.label.51fb5a154d95": "JAMMED",
