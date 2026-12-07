@@ -36,7 +36,7 @@ export const MOBILE_SCREEN_CSS = `
       column-gap:24px !important; overflow-y:hidden !important; }
     ${P}.orr-title--phone > .dp-frame__head { grid-area:head !important; align-self:center !important; }
     ${P}.orr-title--phone > .dp-frame__body { grid-area:body !important; align-self:center !important;
-      max-height:calc(100dvh - 40px) !important; overflow-y:auto !important; }
+      max-height:calc(100dvh - 40px) !important; overflow-y:auto !important; padding:6px 4px !important; }
     ${P}.orr-title--phone > .dp-frame__foot { grid-area:foot !important; }
     /* The door stage is authored as an absolute lower-left column for the desktop frame. In the
        landscape body it is ordinary flow, and each door is one compact row so the whole ladder is
