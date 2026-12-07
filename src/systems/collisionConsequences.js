@@ -1334,6 +1334,21 @@ function hasPlayerAssistOnBody(state, entity, provenance = null) {
   return false;
 }
 
+/** One body: the player's assist chain is on it, a player-owned non-contact provenance put it
+ *  here, or the player energised it within the last 3 s. */
+function bodyIsPlayerRooted(state, body, now, provenance = null) {
+  if (hasPlayerAssistOnBody(state, body, provenance)) return true;
+  return !!(body && body.data && Number(body.data.energisedUntil) > now
+    && body.data.energisedBy === state.playerId);
+}
+
+/** The one answer to "did the player start this contact": either body is player-rooted. Swarm and
+ *  Adventure both read it. */
+function contactIsPlayerRooted(state, target, other, provenance = null) {
+  const now = Number(state && state.simTime) || 0;
+  return bodyIsPlayerRooted(state, target, now, provenance) || bodyIsPlayerRooted(state, other, now);
+}
+
 function isPassiveLooseBody(state, entity, now) {
   if (!entity) return true;
   const type = entity.type;
@@ -1428,16 +1443,10 @@ function isUncausedContact(state, target, other, provenance, ramPlate, pilotDeal
     if (other.id === state.playerId) {
       return isPassivePlayerBump(state, target, other, provenance, ramPlate);
     }
-    const targetPlayerRooted = hasPlayerAssistOnBody(state, target, provenance)
-      || (target.data && Number(target.data.energisedUntil) > now
-        && target.data.energisedBy === state.playerId);
-    const otherPlayerRooted = hasPlayerAssistOnBody(state, other)
-      || (other.data && Number(other.data.energisedUntil) > now
-        && other.data.energisedBy === state.playerId);
     if (isContactHazardBody(other)) {
-      return !targetPlayerRooted;
+      return !bodyIsPlayerRooted(state, target, now, provenance);
     }
-    return !(targetPlayerRooted || otherPlayerRooted);
+    return !contactIsPlayerRooted(state, target, other, provenance);
   }
   // Non-Swarm (Adventure / authored arena): keep full authored contact physics.
   if (isLooseHull(state, target) || isLooseHull(state, other)) return false;
