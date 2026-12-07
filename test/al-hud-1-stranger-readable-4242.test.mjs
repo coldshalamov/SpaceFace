@@ -124,39 +124,55 @@ test('compact tape moves only on parent changes and retains actions, visibility 
     tape = mountRacingHud({ root, state: fx.state, bus: fx.bus,
       screens: { isOpen: () => open, pushScreen: (id) => pushed.push(id) } });
     tape.frame(fx.state);
-    const panel = dock.firstChild;
-    assert.equal(panel.id, 'race-tape');
-    assert.deepEqual(dock.children.slice(1), children);
+    // Live rule (since the HUD-2 utility-row work): hud.js always builds #sf-visor-utility-row,
+    // and racingHud.js syncParent docks the compact tape in that row in desktop visor mode.
+    // .sf-rightdock is only the fallback host when no utility row exists.
+    const utilityRow = root.querySelector('#sf-visor-utility-row');
+    assert.ok(utilityRow, 'the real HUD builds the visor utility row');
+    const host = utilityRow;
+    const panel = fx.document.getElementById('race-tape');
+    assert.ok(panel, 'the compact tape mounts');
+    assert.equal(panel.parentNode, host, 'desktop visor mode docks the tape in the visor utility row');
+    assert.deepEqual([...dock.children], children, 'the rightdock itself is untouched');
     let moves = 0;
-    const insert = dock.insertBefore.bind(dock);
-    dock.insertBefore = (...args) => { moves++; return insert(...args); };
+    const insert = host.insertBefore.bind(host);
+    host.insertBefore = (...args) => { moves++; return insert(...args); };
     tape.frame(fx.state); tape.frame(fx.state);
     assert.equal(moves, 0, 'unchanged frames never move the tape');
     assert.equal(root.querySelectorAll('#race-tape').length, 1);
+    // Live rule (since the circuits move): Circuits lives in Pause and Title, not on the
+    // flight HUD. The tape's named actions are the Camera view options trigger and the
+    // View <steering mode> verb. Keyboard activation keeps focus; pointer activation blurs.
     const buttons = panel.querySelectorAll('button');
-    const options = buttons.find((button) => button.textContent === 'View & circuits');
-    const board = buttons.find((button) => button.textContent === 'Circuits');
+    const options = buttons.find((button) => button.textContent === 'Camera view');
     const view = buttons.find((button) => button.title === 'Toggle chase / overhead camera');
-    assert.ok(options && board && view, 'the compact controls expose their named actions');
+    assert.ok(options && view, 'the compact controls expose their named actions');
+    assert.ok(!buttons.some((button) => button.textContent === 'Circuits'),
+      'Circuits lives in Pause and Title, not on the flight HUD');
     options.click(0);assert.equal(options.getAttribute('aria-expanded'), 'true');
-    board.focus(); board.click(0);
-    assert.ok(fx.document.activeElement === board, 'keyboard activation retains focus');
-    options.click(0);board.click(1);
-    assert.ok(board.blurred, 'pointer activation blurs');
-    assert.deepEqual(pushed, ['raceBoard', 'raceBoard']);
-    options.click(0);view.click();
-    assert.equal(fx.state.settings.gameplay.steeringView, 'racing');
+    const steeringBefore = fx.state.settings.gameplay.steeringView;
+    view.focus(); view.click(0);
+    assert.ok(fx.document.activeElement === options,
+      'activating a verb inside the open sheet closes it and returns focus to the trigger');
+    assert.notEqual(fx.state.settings.gameplay.steeringView, steeringBefore,
+      'the view verb toggles the steering camera');
+    view.click(1);
+    assert.ok(view.blurred, 'pointer activation blurs');
     fx.state.missions.active = [{ id: 'race429', type: 'race', status: 'active', params: { racingContractId: '429' } }];
     tape.frame(fx.state); // Same simTime: ownership must reconcile ahead of telemetry throttle.
     assert.ok(panel.parentNode === root);
     assert.equal(panel.dataset.compact, 'false');
     fx.state.missions.active = [];
+    tape.frame(fx.state);
+    assert.equal(panel.parentNode, host, 'no active race re-docks the tape in the utility row');
+    fx.clock.now += 300; // past the 250 ms utility-row re-lookup throttle in syncParent
+    utilityRow.remove();
     dock.remove();
     tape.frame(fx.state);
-    assert.ok(panel.parentNode === root, 'isolated fallback remains usable');
+    assert.ok(panel.parentNode === root, 'with neither row nor dock the tape falls back to the root');
     const replacement = fx.document.createElement('div'); replacement.className = 'sf-rightdock';
     root.appendChild(replacement); tape.frame(fx.state);
-    assert.ok(replacement.firstChild === panel, 'reconstruction reacquires the new dock');
+    assert.ok(replacement.firstChild === panel, 'reconstruction reacquires the new dock as the fallback host');
     fx.bus.emit('combat:fire', { ownerId: fx.state.playerId }); tape.frame(fx.state);
     assert.equal(panel.dataset.combatLock, 'true');
     assert.equal(panel.querySelector('.race-tape-actions').inert, true);
@@ -197,7 +213,11 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
       const dock = fx.document.querySelector('.sf-rightdock');
       assert.equal(dock.getAttribute('tabindex'), '0');
       assert.equal(dock.getAttribute('aria-label'), 'Contacts and flight controls');
-      assert.equal(dock.firstChild.id, 'race-tape');
+      // Live rule: the tape docks in #sf-visor-utility-row when the HUD builds one
+      // (desktop visor mode); .sf-rightdock is the fallback host only.
+      const tapeHost = fx.document.getElementById('sf-visor-utility-row') || dock;
+      assert.equal(fx.document.getElementById('race-tape').parentNode, tapeHost,
+        'the tape docks in the visor utility row when the HUD builds one, else the rightdock');
       assert.ok(fx.overview.querySelectorAll('.sf-overview-row').length >= 3, 'populated roster within viewport cap');
       assert.equal(fx.state.simTime, at, 'presentation does not tick simulation');
       const css = fx.document.getElementById('sf-hud-style').textContent;
@@ -230,9 +250,13 @@ test('Shipworks roster uses separate automatic flow rows and safe saved-hull lab
     injectOrreryShipworks(fx.document);
     const css = fx.document.getElementById('sf-orrery-shipworks').textContent;
     const w = 'html body #screens > .sx-berth.orr-station .sx-sw';
-    assert.match(rule(css, `${w} .sx-sw-row`), /grid-template-columns:minmax\(0,1fr\); row-gap:3px/);
-    assert.match(rule(css, `${w} .sx-sw-row > .sx-sw-row__body`), /grid-column:1; grid-row:1; display:block; min-width:0/);
-    assert.match(rule(css, `${w} .sx-sw-row > .k-row__num`), /grid-column:1; grid-row:2; justify-self:start; white-space:normal/);
+    // Live rule (since b3726ec0a): fleet rail rows are a 30 px hull-thumbnail lane plus the
+    // copy column — grid-template-columns:30px minmax(0,1fr) — so the body and price copy
+    // live in column 2 while the thumbnail spans both rows in column 1.
+    assert.match(rule(css, `${w} .sx-sw-row`), /grid-template-columns:30px minmax\(0,1fr\); column-gap:10px; row-gap:3px/);
+    assert.match(rule(css, `${w} .sx-sw-row > .sx-sw-row__thumb`), /grid-column:1; grid-row:1 \/ span 2/);
+    assert.match(rule(css, `${w} .sx-sw-row > .sx-sw-row__body`), /grid-column:2; grid-row:1; display:block; min-width:0/);
+    assert.match(rule(css, `${w} .sx-sw-row > .k-row__num`), /grid-column:2; grid-row:2; justify-self:start; white-space:normal/);
     for (const cls of ['sx-sw-row__name', 'sx-sw-row__sub']) assert.match(rule(css, `${w} .sx-sw-row .${cls}`), /display:block; white-space:normal; overflow-wrap:anywhere/);
     assert.match(css, /min-height:0 !important; height:auto !important/);
     assert.doesNotMatch(css, /sx-sw-row > .k-row__num \{ grid-column:2; grid-row:1/);
@@ -245,7 +269,11 @@ test('Shipworks roster uses separate automatic flow rows and safe saved-hull lab
     const source = readFileSync(new URL('../src/ui/station/screens/shipworks.js', import.meta.url), 'utf8');
     const rail = source.slice(source.indexOf('  function renderRail()'), source.indexOf('  function selectRailButton'));
     assert.match(rail, /data-fleet=/); assert.match(rail, /data-buy=/);
-    assert.equal((rail.match(/escapeHtml\(shipworksHullName\(s.defId\)\)/g) || []).length, 3, 'visible, title and accessible hull names use the helper');
+    // Live rule (since b3726ec0a): rail rows name the ship's given name — hullNameForOwnedShip
+    // falling back to shipworksHullName — with the model name in the accessible label.
+    assert.match(rail, /hullNameForOwnedShip\(s, i/, 'rail rows resolve the given hull name');
+    assert.match(rail, /shipworksHullName\(s\.defId\)/, 'the model name helper backs the fallback and the label');
+    assert.match(rail, /escapeHtml\(shipGivenName\)/, 'visible and accessible names use the given-name helper');
     assert.match(rail, /syncScrollExtent\(railListEl\)/);
     assert.match(css, /sx-sw__list\[data-overflow="1"\]/);
     const stationCss = readFileSync(new URL('../styles/station.css', import.meta.url), 'utf8');
@@ -748,11 +776,14 @@ test('real HUD coalesces accepted receipt bursts into one paint and ignores refu
     assert.equal(queries,0,'the UI root may finish its other owners before placement');
     fx.clock.now += 250; // past the 100 ms flight-text obstacle floor (2c50e11639)
     fx.hud.flushReceiptLane();
-    const firstPaintQueries=queries;
-    assert.ok(firstPaintQueries>0,'the first paint measures the actual accepted receipt');
+    // Live rule (HUD binder 0cc7b88842f): receipt geometry is measured through the per-flush
+    // rect cache, never through lane selector walks — the walk count stays zero even on the
+    // first paint. Placement is proven by the lane position and the published obstacle.
+    assert.equal(queries,0,'the first paint measures through the binder rect cache, not lane selector walks');
     assert.ok(Number.isFinite(Number.parseFloat(lane.style.top)),'the accepted card gets a real lane position');
     assert.ok(fx.hud.getFlightTextObstacles().some(entry=>entry.owner==='receipt'),'other overlays get the new receipt geometry');
-    fx.hud.flushReceiptLane();assert.equal(queries,firstPaintQueries,'one flush places the whole burst only once');
+    const placedTop=lane.style.top;
+    fx.hud.flushReceiptLane();assert.equal(lane.style.top,placedTop,'one flush places the whole burst; a second flush moves nothing');
     active()[0].click();
     assert.equal(active().length,0,'the original dismiss control still works');
     fx.clock.now += 250; // past the 100 ms flight-text obstacle floor (2c50e11639)
@@ -766,7 +797,7 @@ test('real HUD coalesces accepted receipt bursts into one paint and ignores refu
       screenManager:{isOpen:()=>false,isLiveOverlay:()=>false},
       discoveryPlate:{tick(){lateEvents++;fx.bus.emit('toast',{text:'Late cargo receipt',kind:'success'});}}};
     uiRoot.frame.call(owner,1/60,fx.state);
-    assert.equal(lateEvents,1);assert.ok(queries>0,'the root flushes late owner mutations before returning');
+    assert.equal(lateEvents,1);assert.equal(queries,0,'late owner mutations place through the rect cache, never lane walks');
     assert.ok(fx.hud.getFlightTextObstacles().some(entry=>entry.owner==='receipt'));
     const beforeDestroy=queries;fx.hud.destroy();
     fx.bus.emit('toast',{text:'Another receipt',kind:'success'});
