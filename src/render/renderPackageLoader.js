@@ -1560,6 +1560,62 @@ export function startMeshoptWorkerPool(MeshoptDecoder, options = {}) {
   }
 }
 
+/**
+ * The one GLB decode implementation: GLTFLoader + the shared meshopt worker pool, paced through
+ * the shared parse/compile lanes, with cross-package image-source dedupe after parse. Render
+ * packages, authored source GLBs and the RUCKUS character models all land here, so meshopt,
+ * KTX2, prepass maps and dedupe semantics cannot drift between routes.
+ */
+export async function decodeGlbBuffer(bytes, options = {}) {
+  if (!bytes) throw new Error('decodeGlbBuffer requires GLB bytes.');
+  const buffer = bytes instanceof ArrayBuffer
+    ? bytes
+    : ArrayBuffer.isView(bytes)
+      ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+      : bytes;
+  defaultDecoderModules ||= Promise.all([
+    import('three/addons/loaders/GLTFLoader.js'),
+    import('three/addons/libs/meshopt_decoder.module.js'),
+  ]);
+  const [{ GLTFLoader }, { MeshoptDecoder }] = await defaultDecoderModules;
+  startMeshoptWorkerPool(MeshoptDecoder);
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const predecodedBufferViews = options.predecodedBufferViews || null;
+  const preslicedSourceBytes = options.preslicedSourceBytes || null;
+  const verifiedResources = options.verifiedExternalKtx2Resources || null;
+  const trace = typeof options.trace === 'function' ? options.trace : null;
+  if ((predecodedBufferViews && predecodedBufferViews.size) || (preslicedSourceBytes && preslicedSourceBytes.size)) {
+    loader.register((parser) => {
+      parser.predecodedBufferViews = predecodedBufferViews;
+      parser.preslicedSourceBytes = preslicedSourceBytes;
+      return { name: 'SpaceFaceGlbPrepass' };
+    });
+  }
+  if (verifiedResources && verifiedResources.size) {
+    loader.register((parser) => {
+      parser.verifiedExternalKtx2Resources = verifiedResources;
+      return { name: 'SpaceFaceVerifiedExternalKtx2Resources' };
+    });
+  }
+  if (typeof options.configureGltfLoader === 'function') await options.configureGltfLoader(loader);
+  trace?.('parse:queued');
+  const gltf = await scheduleGltfParse(() => {
+    trace?.('parse:start');
+    return loader.parseAsync(buffer, options.baseUrl || '');
+  }, options.parseToken || null);
+  trace?.('parse:complete');
+  // Cross-package image-source dedupe: embedded PNG/JPEG copies collapse onto one THREE.Source
+  // per distinct byte payload; embedded KTX2 sources already dedupe inside the texture plugin.
+  // Paced through the class lanes so clustered parse replies can't stack the sync walk.
+  trace?.('dedupe:queued');
+  await scheduleGltfCompile(() => {
+    trace?.('dedupe:start');
+    return dedupeGltfTextureSources(gltf);
+  }, activeDecodeClass());
+  trace?.('dedupe:complete');
+  return gltf;
+}
+
 function createDefaultGlbDecoder({ fetchImpl, configureGltfLoader, resourceCache }) {
   return async (url, metadata, onProgress = null, trace = null) => {
     if (typeof fetchImpl !== 'function') throw new Error('Render package loader requires fetch to load render.glb.');
@@ -1591,56 +1647,30 @@ function createDefaultGlbDecoder({ fetchImpl, configureGltfLoader, resourceCache
       }
     }
 
-    defaultDecoderModules ||= Promise.all([
-      import('three/addons/loaders/GLTFLoader.js'),
-      import('three/addons/libs/meshopt_decoder.module.js'),
-    ]);
-    const [{ GLTFLoader }, { MeshoptDecoder }] = await defaultDecoderModules;
-    startMeshoptWorkerPool(MeshoptDecoder);
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    if ((predecodedBufferViews && predecodedBufferViews.size) || (preslicedSourceBytes && preslicedSourceBytes.size)) {
-      loader.register((parser) => {
-        parser.predecodedBufferViews = predecodedBufferViews;
-        parser.preslicedSourceBytes = preslicedSourceBytes;
-        return { name: 'SpaceFaceGlbPrepass' };
-      });
-    }
     trace?.('fetch-verify-images:start');
     const verifiedResources = await fetchVerifiedRenderResources(fetchImpl, url, metadata, onProgress, resourceCache);
     trace?.('fetch-verify-images:complete');
-    if (verifiedResources.size) {
-      loader.register((parser) => {
-        parser.verifiedExternalKtx2Resources = verifiedResources;
-        return { name: 'SpaceFaceVerifiedExternalKtx2Resources' };
-      });
-    }
-    if (typeof configureGltfLoader === 'function') {
-      let configurationResources;
-      await configureGltfLoader(loader, metadata, {
-        baseUrl: url,
-        // Configuration hooks get their own writable views only if requested.
-        get resources() {
-          configurationResources ??= new Map(Array.from(verifiedResources, ([uri, bytes]) => [uri, bytes.slice()]));
-          return configurationResources;
-        },
-      });
-    }
-    trace?.('parse:queued');
-    const gltf = await scheduleGltfParse(() => {
-      trace?.('parse:start');
-      return loader.parseAsync(buffer, resourceBaseUrl(url));
-    }, metadata);
-    trace?.('parse:complete');
-    // Cross-package image-source dedupe: embedded PNG/JPEG copies collapse onto one THREE.Source
-    // per distinct byte payload; embedded KTX2 sources already dedupe inside the texture plugin.
-    // Paced through the class lanes so clustered parse replies can't stack the sync walk.
-    trace?.('dedupe:queued');
-    await scheduleGltfCompile(() => {
-      trace?.('dedupe:start');
-      return dedupeGltfTextureSources(gltf);
-    }, activeDecodeClass());
-    trace?.('dedupe:complete');
-    return gltf;
+    return decodeGlbBuffer(buffer, {
+      baseUrl: resourceBaseUrl(url),
+      parseToken: metadata,
+      predecodedBufferViews,
+      preslicedSourceBytes,
+      verifiedExternalKtx2Resources: verifiedResources,
+      trace,
+      configureGltfLoader: typeof configureGltfLoader === 'function'
+        ? (loader) => {
+          let configurationResources;
+          return configureGltfLoader(loader, metadata, {
+            baseUrl: url,
+            // Configuration hooks get their own writable views only if requested.
+            get resources() {
+              configurationResources ??= new Map(Array.from(verifiedResources, ([uri, value]) => [uri, value.slice()]));
+              return configurationResources;
+            },
+          });
+        }
+        : null,
+    });
   };
 }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {buildRuckusVisual,disposeRuckusVisual,clearRuckusModelCache} from '../src/render/characters/ruckusModel.js';
+import {buildRuckusVisual,disposeRuckusVisual,clearRuckusModelCache,warmRuckusModel} from '../src/render/characters/ruckusModel.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { installVisualOverrides, packagedPropSpec } from '../src/render/visualOverrides.js';
 import { createOrdnanceMotionTracker } from '../src/render/ordnanceMotionPresentation.js';
@@ -11,6 +11,9 @@ import { collectEntityVitals, entityVitalsOf } from '../src/runtime/laneSimulati
 import { applyEntityVitals, applySpawnInfos, createReadModel } from '../scripts/lib/simReadModel.mjs';
 import {ruckusEntitySpec} from '../src/systems/ruckus.js';
 const spec=()=>ruckusEntitySpec();
+// The authored templates decode through the one renderPackageLoader GLB path; Node reads the
+// checked-in files from disk. The synchronous visual contract holds once this warm resolves.
+await warmRuckusModel();
 test('synchronous production visual contains all rigid joints, three LODs, no fetch or placeholder',()=>{
  const e=spec(),root=buildRuckusVisual(e),joints=[];root.traverse(o=>{if(o.userData.ru7Joint)joints.push(o.userData.ru7Joint);});
  for(const name of ['Body','JawL','JawR','Tail','Drum'])assert.ok(joints.includes(name),name);
@@ -32,10 +35,11 @@ test('presentation uses simulation time, honors reduced motion, and never mutate
  const q=tail.quaternion.clone();root.userData.updateAuthoredMotion(e,9999);assert.deepEqual(tail.quaternion.toArray(),q.toArray());assert.equal(JSON.stringify(e),before);
  root.userData.updateAuthoredMotion(e,0,{reducedMotion:true,reducedFlash:true});assert.deepEqual(tail.quaternion.toArray(),tail.userData.baseQuaternion.toArray());disposeRuckusVisual(root);
 });
-test('shared immutable geometry survives instance disposal; materials remain per instance',()=>{
+test('shared immutable geometry survives instance disposal; materials remain per instance',async()=>{
  const a=buildRuckusVisual(spec()),b=buildRuckusVisual(spec());let ma,mb;a.traverse(o=>{if(o.isMesh&&!ma)ma=o;});b.traverse(o=>{if(o.isMesh&&!mb)mb=o;});
  assert.equal(ma.geometry,mb.geometry);assert.notEqual(ma.material,mb.material);let freed=false;ma.geometry.addEventListener('dispose',()=>freed=true);
  disposeRuckusVisual(a);assert.equal(freed,false);disposeRuckusVisual(b);clearRuckusModelCache();assert.equal(freed,true);
+ await warmRuckusModel();
 });
 test('core warning and pulse are bounded volume meshes, with non-flashing accessibility mode',()=>{
  for(const part of ['core','pulse','memorial']){const e=ruckusEntitySpec(part);Object.assign(e.data.ruckusPose,{simTime:5,charge:1,countdown:.6,pulseAge:.4});
@@ -163,6 +167,7 @@ test('browser-shaped model import is cold and standalone Crucible skips its unre
   import {readFile} from 'node:fs/promises';
   const cold=await import('./src/render/characters/ruckusModel.js?node-cold-path');
   const {ruckusEntitySpec}=await import('./src/systems/ruckus.js');
+  await cold.warmRuckusModel();
   const coldRoot=cold.buildRuckusVisual(ruckusEntitySpec());
   let coldLod;coldRoot.traverse(o=>{if(o.isLOD)coldLod=o;});
   const coldMeshes=[];coldLod.levels[0].object.traverse(o=>{if(o.isMesh)coldMeshes.push(o);});
