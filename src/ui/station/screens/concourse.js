@@ -19,6 +19,21 @@ function fmtCr(n) {
   return Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');
 }
 
+// The service keys hug their words on one row (the shared station sheet stretches each key to
+// fill the strip). This screen's own sheet out-specifies the station standard's rule for the
+// same keys, so the hub keeps its row without editing that file.
+const SERVICE_ROW_STYLE_ID = 'sf-concourse-service-row';
+const SERVICE_ROW_CSS =
+  'html:root:root:root body #screens > .sx-berth.orr-station.orr-station .sx-concourse .sx-cc-svc__items .sx-cc-svc__item { flex: 0 1 auto; }';
+
+function ensureServiceRowStyle() {
+  if (typeof document === 'undefined' || !document.head || document.getElementById(SERVICE_ROW_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = SERVICE_ROW_STYLE_ID;
+  style.textContent = SERVICE_ROW_CSS;
+  document.head.appendChild(style);
+}
+
 function playerEntity(state) {
   return state && state.entities && typeof state.entities.get === 'function' && state.playerId != null
     ? state.entities.get(state.playerId) : null;
@@ -42,6 +57,7 @@ export function createConcourseScreen(ctx, hooks = {}) {
   el.className = 'sx-concourse';
   el.setAttribute('aria-label', 'Station concourse');
   ensureJournalStripStyle();
+  ensureServiceRowStyle();
 
   let lastSignature = '';
   let currentDoors = [];

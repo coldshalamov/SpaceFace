@@ -34,12 +34,12 @@ for (const sector of SECTORS) {
 }
 
 const FALLBACK_NOTES = Object.freeze({
-  trade_hub: 'Open berths, steady traffic, and brokers watching every manifest.',
+  trade_hub: 'Open docks, steady traffic, and brokers watching every manifest.',
   refinery: 'Ore in, alloy out. Hot cranes on the apron and smelters running round the watch.',
   mining: 'Rock crews, assay scales, and ore hoppers moving on every shift.',
   fab: 'Plate, looms, and module bays humming behind the blast doors.',
   military: 'Tight flight control, clean contracts, and patrol cutters on short notice.',
-  blackmarket: 'Quiet berths, no customs desk, and rates that follow reputation.',
+  blackmarket: 'Quiet docks, no customs desk, and rates that follow reputation.',
   research: 'Survey dishes, sealed labs, and instruments worth more than the hull carrying them.',
 });
 
@@ -61,8 +61,8 @@ export function resolveStationIdentity(state, stationId, override = null) {
   const id = stationId || (state && state.ui && state.ui.dockedStationId) || null;
   const rec = id ? STATION_BY_ID.get(id) : null;
   if (override) {
-    const fallbackType = rec?.station?.type || override.type || 'berth';
-    const note = override.chartNote || rec?.station?.chartNote || FALLBACK_NOTES[fallbackType] || 'Berth open for docked vessels.';
+    const fallbackType = rec?.station?.type || override.type || 'station';
+    const note = override.chartNote || rec?.station?.chartNote || FALLBACK_NOTES[fallbackType] || 'Station open for docked ships.';
     return {
       id,
       name: override.name || rec?.station?.name || 'Station',
@@ -80,7 +80,7 @@ export function resolveStationIdentity(state, stationId, override = null) {
   if (rec) {
     const s = rec.station;
     const fac = FACTION_BY_ID.get(s.factionId);
-    const type = s.type || 'berth';
+    const type = s.type || 'station';
     return {
       id: s.id,
       name: s.name || String(id),
@@ -92,13 +92,13 @@ export function resolveStationIdentity(state, stationId, override = null) {
       sectorId: rec.sector?.id || null,
       sectorName: rec.sector?.name || '',
       services: Array.isArray(s.services) ? s.services.slice() : [],
-      chartNote: s.chartNote || FALLBACK_NOTES[type] || 'Berth open for docked vessels.',
+      chartNote: s.chartNote || FALLBACK_NOTES[type] || 'Station open for docked ships.',
     };
   }
   const info = id ? stationInfoFor(state, id) : null;
   if (info) {
     const fac = FACTION_BY_ID.get(info.factionId);
-    const type = info.type || 'berth';
+    const type = info.type || 'station';
     return {
       id,
       name: info.name || String(id),
@@ -110,21 +110,21 @@ export function resolveStationIdentity(state, stationId, override = null) {
       sectorId: info.sectorId || state?.world?.currentSectorId || null,
       sectorName: '',
       services: Array.isArray(info.services) ? info.services.slice() : [],
-      chartNote: info.chartNote || FALLBACK_NOTES[type] || 'Your own berth — quiet deck, no customs desk.',
+      chartNote: info.chartNote || FALLBACK_NOTES[type] || 'Your own dock — quiet deck, no customs desk.',
     };
   }
   return {
     id,
     name: 'Station',
-    type: 'berth',
-    typeLabel: 'Berth',
+    type: 'station',
+    typeLabel: 'Station',
     factionId: null,
     factionName: '',
     factionShort: '',
     sectorId: state?.world?.currentSectorId || null,
     sectorName: '',
     services: [],
-    chartNote: 'Berth open for docked vessels.',
+    chartNote: 'Station open for docked ships.',
   };
 }
 
@@ -195,7 +195,7 @@ export function buildServiceBundle(state, entity, serviceQuoteFn) {
       disabled: missing <= 0.5 || credits < cost,
       actionable: missing > 0.5 && credits >= cost,
       priceText: missing <= 0.5 ? 'Hull full' : `${fmtCr(cost)} cr`,
-      why: missing > 0.5 && credits < cost ? `Need ${fmtCr(cost)} cr` : '',
+      why: missing > 0.5 && credits < cost ? `You need ${fmtCr(cost)} cr` : '',
       detail: '',
     };
   })();
@@ -238,7 +238,7 @@ export function buildServiceBundle(state, entity, serviceQuoteFn) {
       disabled: missing <= 0.5 || credits < cost,
       actionable: missing > 0.5 && credits >= cost,
       priceText: missing <= 0.5 ? 'Full' : `${fmtCr(cost)} cr`,
-      why: missing > 0.5 && credits < cost ? `Need ${fmtCr(cost)} cr` : '',
+      why: missing > 0.5 && credits < cost ? `You need ${fmtCr(cost)} cr` : '',
       detail: '',
     };
   })();
@@ -330,7 +330,7 @@ export function buildServiceBundle(state, entity, serviceQuoteFn) {
       disabled: credits < cost,
       actionable: credits >= cost,
       priceText: `${fmtCr(cost)} cr`,
-      why: credits < cost ? `Need ${fmtCr(cost)} cr` : '',
+      why: credits < cost ? `You need ${fmtCr(cost)} cr` : '',
       detail: `${need} munitions`,
     };
   })();
@@ -483,7 +483,7 @@ export function buildConcourseNews(state, stationId, stationIdentity) {
     const sign = selectStationSign(s, 'crawl') || selectStationSign(s, 'bay');
     if (sign && sign.text) {
       return {
-        tag: sign.sponsor || 'Berth Wire',
+        tag: sign.sponsor || 'Dock Wire',
         text: sign.text,
         priority: 'ambient',
         actionDoor: null,
@@ -492,7 +492,7 @@ export function buildConcourseNews(state, stationId, stationIdentity) {
   } catch (_) { /* silent fallback */ }
 
   return {
-    tag: 'Berth Wire',
+    tag: 'Dock Wire',
     text: 'All bays clear. Exchange and dock desks operating on normal watch.',
     priority: 'ambient',
     actionDoor: null,
