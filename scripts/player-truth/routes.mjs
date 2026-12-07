@@ -773,7 +773,7 @@ export async function fitFreeStartingGun(page) {
   const credits = await page.evaluate(() => window.SF.state.run.credits);
   if (credits !== 0) throw new Error(`The free starting shelf opened with ${credits} Scrap.`);
   await card.click({ timeout: T(15000) });
-  await page.getByRole('button', { name: /^Fit free: / }).click({ timeout: T(15000) });
+  await page.getByRole('button', { name: 'Fit free', exact: true }).click({ timeout: T(15000) });
   const fit = await page.waitForFunction((offer) => {
     const { state, registry } = window.SF;
     const receipt = registry.get('survivalDraft')?.preparationReceipt?.();

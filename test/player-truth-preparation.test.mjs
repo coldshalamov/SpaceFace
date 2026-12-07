@@ -98,7 +98,8 @@ test('the ordinary free shelf audits a public fit against zero charge and the ex
             return { isVisible: async () => true };
           }
           assert.equal(role, 'button');
-          assert.match('Fit free: Autocannon S', name);
+          assert.equal(name, 'Fit free');
+          assert.equal(exact, true);
           return { async click() {
             assert.deepEqual(clicks, ['inspect']);
             clicks.push('fit');
