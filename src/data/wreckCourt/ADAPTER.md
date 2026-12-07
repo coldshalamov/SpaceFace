@@ -98,7 +98,7 @@ Persist `serializeCourt(session)` as an opaque blob the save owner stores. Schem
 
 ### 6. Draw
 
-`presentCourt(publicView(session))` returns extruded meshes (positions, normals, indices) from `assets/wreck-court/variants.json`. These are code-native silhouettes, not Forge GLBs. Promoting them into `assets/ships/parts/parts_manifest.json` and `src/render/partsLibrary.js` is a later art pass; do not do it as a side effect of wiring the offer.
+The live court draws in-world: `src/systems/wreckCourt.js` spawns the case bodies as ordinary entities (`spawn` / `spawnAssay`), so they inherit the game renderer, culling, scan verbs and the ordinary save path. The retired picture-composer module and its private camera are gone; do not reintroduce a second draw path.
 
 ### 7. What not to touch
 
