@@ -12,7 +12,7 @@ import {
   catalogCombatant,
   physicsBossWaves,
   simulateBossKill,
-} from '../src/data/survivalArenas.js';
+} from '../scripts/lib/arenaHarness.mjs';
 import { swarmBossFor } from '../src/data/swarmMode.js';
 import { SURVIVAL_WAVES, waveHealthOverrideIssues } from '../src/data/survivalWaves.js';
 import {

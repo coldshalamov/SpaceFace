@@ -9,15 +9,17 @@ import { test } from 'node:test';
 
 import { ARENA_MODULE_LIBRARY, listArenaToys, validateArenaModuleLibrary } from '../src/data/arenaModuleLibrary.js';
 import {
-  ARENA_LAW_KITS,
-  ARENA_LAW_WINDOW_S,
   ARENA_LAWS,
   FOUNDRY_ARENA_ID,
+} from '../src/data/survivalArenas.js';
+import {
+  ARENA_LAW_KITS,
+  ARENA_LAW_WINDOW_S,
   PQ_174_04_SEED,
   arenaBuildMatrix,
   measureArenaYields,
   resultsCardForCell,
-} from '../src/data/survivalArenas.js';
+} from '../scripts/lib/arenaHarness.mjs';
 import { SURVIVAL_LIVE_CIRCUIT_ARENAS } from '../src/data/survivalWaves.js';
 import { compactRunResult } from '../src/systems/survivalRecords.js';
 import { buildCodeFor } from '../src/systems/survivalResults.js';

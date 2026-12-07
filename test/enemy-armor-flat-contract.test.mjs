@@ -10,7 +10,7 @@ import { makeEvidenceSpindleSpec } from '../src/data/scenarios/47aLiveScene.js';
 import {
   PQ_174_05_SEED,
   simulateBossKill,
-} from '../src/data/survivalArenas.js';
+} from '../scripts/lib/arenaHarness.mjs';
 import { WEAPONS } from '../src/data/weapons.js';
 
 const HEADER_RULE =

@@ -18,7 +18,7 @@ import {
 import {
   rockGunKillBucket, rockGunImpactShare, ROCK_GUN_SHARE_TARGET, ROCK_GUN_WAVE_MAX,
 } from '../src/data/rockGunTape.js';
-import { CULL_ARENA_LADDER } from '../src/data/survivalArenas.js';
+import { CULL_ARENA_LADDER } from '../scripts/lib/arenaHarness.mjs';
 
 function makeBus() {
   const emitted = [];
