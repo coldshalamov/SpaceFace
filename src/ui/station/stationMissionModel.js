@@ -4,6 +4,7 @@
 // keyboard-activation rule for focusable mission cards.
 import { STATION_BY_ID, SECTOR_BY_ID } from '../../data/sectors.js';
 import { STORY_BEATS } from '../../data/missions.js';
+import { activeJobs } from '../trackedJob.js';
 import { missionPreflight, missionConsequenceSummary } from '../missionPreflight.js';
 import { prettyId, prettyType } from './stationHubFormatters.js';
 import { missionBoardReadiness } from './stationHubModel.js';
@@ -11,8 +12,7 @@ import { missionBoardReadiness } from './stationHubModel.js';
 
 /** Count live active jobs (status null/active) from sim state. */
 export function activeMissionCount(state) {
-  const active = state && state.missions && Array.isArray(state.missions.active) ? state.missions.active : [];
-  return active.filter((m) => m && (m.status == null || m.status === 'active')).length;
+  return activeJobs(state).length;
 }
 
 function missionOfferId(m) {
@@ -25,19 +25,11 @@ function missionRiskTier(m) {
   return Number.isFinite(risk) ? Math.max(0, Math.round(risk)) : 0;
 }
 
-/** Live jobs the pilot took from a desk: the opening's own story contract (47-A) is installed at
- *  cold start, not taken, so it never makes a new pilot read as already employed. */
-export function deskJobCount(state) {
-  const active = state && state.missions && Array.isArray(state.missions.active) ? state.missions.active : [];
-  return active.filter((m) => m && (m.status == null || m.status === 'active')
-    && !(typeof m.storyTag === 'string' && m.storyTag.startsWith('campaign47a:'))).length;
-}
-
 function firstLoopNeedsSafeWork(state) {
   const ob = state && state.onboarding;
   if (!ob || ob.finished === true) return false;
   const beatDoneAt = ob.beatDoneAt || {};
-  return beatDoneAt.choice == null && deskJobCount(state) === 0;
+  return beatDoneAt.choice == null && activeJobs(state).length === 0;
 }
 
 function missionDestName(m) {

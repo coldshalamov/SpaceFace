@@ -9,16 +9,13 @@ import { isPhoneLayout } from '../phoneLayout.js';
 import { contract47aReadout, playerFacingContractTitle } from '../sim/missionRecap.js';
 import { swarmCircuitClosingLine } from '../../systems/survivalAnnounce.js';
 import { isSwarmGlass } from '../swarmGlass.js';
+import { activeJobs, trackedJob } from '../trackedJob.js';
 
 function prettyId(id) {
   return String(id || '')
     .replace(/^(mission|station|sector|cmdty|ship)_/, '')
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function missionId(m) {
-  return m && (m.id != null ? m.id : m.missionId);
 }
 
 function missionTitle(m) {
@@ -210,10 +207,8 @@ export function objectiveLines(state) {
       next: 'Next: ' + swarmCircuitClosingLine(circuit),
     };
   }
-  const active = (state && state.missions && Array.isArray(state.missions.active) ? state.missions.active : [])
-    .filter((m) => m && (!m.status || m.status === 'active'));
-  const trackedId = state && state.ui && state.ui.trackedMissionId;
-  const tracked = trackedId ? active.find((m) => missionId(m) === trackedId) : null;
+  const active = activeJobs(state);
+  const tracked = trackedJob(state);
   if (tracked) {
     return {
       objective: 'TRACKED · ' + missionTitle(tracked) + ' · ' + missionProgress(tracked) + deadlineText(state, tracked),

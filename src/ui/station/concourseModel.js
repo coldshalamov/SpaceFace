@@ -8,6 +8,8 @@ import { SHIPS } from '../../data/ships.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { MODULES } from '../../data/modules.js';
 import { stationInfoFor } from '../../systems/missions.js';
+import { activeJobs, trackedJob } from '../trackedJob.js';
+import { playerFacingContractTitle } from '../sim/missionRecap.js';
 import { SERVICE_PRICES, stationOffersService } from '../../systems/economy.js';
 import { wantedTierFor, WANTED_TIER } from '../../systems/heat.js';
 import { tierFor } from '../factionStanding.js';
@@ -546,12 +548,16 @@ function jobsDoorSummary(state, stationId, attention) {
   if (attention && attention.kind === 'turnin') {
     return `1 job ready to turn in${openCount > 0 ? ` · ${openCount} open` : ''}`;
   }
+  // The job you already hold (the installed 47-A included) leads; the board is the second clause.
+  const held = trackedJob(state) || activeJobs(state)[0];
+  if (held) {
+    const title = playerFacingContractTitle(held);
+    return `${title}${openCount > 0 ? ` · ${openCount} open on the board` : ''}`;
+  }
   if (openCount > 0 && bestPay > 0) {
     return `${openCount} open · best pays ${fmtCr(bestPay)} cr`;
   }
   if (openCount > 0) return `${counted(openCount, 'job', 'jobs')} posted on the board`;
-  const activeCount = (state?.missions?.active || []).filter((m) => m && (m.status == null || m.status === 'active')).length;
-  if (activeCount > 0) return `No new postings · ${counted(activeCount, 'active job', 'active jobs')}`;
   return 'Board clear for now';
 }
 

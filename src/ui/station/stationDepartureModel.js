@@ -9,6 +9,7 @@ import { WANTED_DOCKED_CLAUSE, wantedClearClause, wantedDockedHead, wantedKindTe
 import { prettyType } from './stationHubFormatters.js';
 import { stationTabLabel } from './stationHubModel.js';
 import { activeMissionCount } from './stationMissionModel.js';
+import { activeJobs, trackedJob } from '../trackedJob.js';
 import { playerYardSummary } from './serviceQuotes.js';
 import { sellableCargoQuantity } from '../../systems/cargoReservations.js';
 import { firstDockHandoffVisible as showFirstDockHandoff } from '../../presentation/stationBerthStage.js';
@@ -40,9 +41,6 @@ function playerEntity(state) {
     : null;
 }
 
-function missionId(m) {
-  return m && (m.id != null ? m.id : m.missionId);
-}
 
 function departureTradeWaypointChip(state, waypoint) {
   if (!waypoint || waypoint.kind !== 'trade') return null;
@@ -82,10 +80,8 @@ function departureTradeWaypointChip(state, waypoint) {
 }
 
 function departureMissionChip(state) {
-  const trackedId = state && state.ui && state.ui.trackedMissionId;
-  const active = state && state.missions && Array.isArray(state.missions.active) ? state.missions.active : [];
-  const activeJobs = active.filter((m) => m && (m.status == null || m.status === 'active'));
-  const tracked = trackedId ? active.find((m) => missionId(m) === trackedId) : null;
+  const jobs = activeJobs(state);
+  const tracked = trackedJob(state);
   // A deliberately loaded trade route is the player's current intent — it outranks the
   // standing tracked-mission chip until the cargo is delivered.
   const tradeWaypoint = state && state.nav && state.nav.waypoint;
@@ -102,12 +98,12 @@ function departureMissionChip(state) {
       actionLabel: 'Open Mission Log to review tracked job',
     };
   }
-  if (activeJobs.length > 0) {
-    const one = activeJobs.length === 1;
+  if (jobs.length > 0) {
+    const one = jobs.length === 1;
     return {
       kind: 'warn',
       label: 'Track',
-      text: one ? '1 untracked job' : activeJobs.length + ' untracked jobs',
+      text: one ? '1 untracked job' : jobs.length + ' untracked jobs',
       targetScreen: 'missionLog',
       actionLabel: one ? 'Open Mission Log to track the active job' : 'Open Mission Log to pick a tracked job',
     };
