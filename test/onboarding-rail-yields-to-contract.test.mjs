@@ -78,7 +78,7 @@ function makeHarness(currentBeat, seed = 4242) {
   return { state, bus, missions, onboarding, tutorialFinished: events };
 }
 
-test('accepting a non-rail contract finishes the rail through _finish()', () => {
+test('accepting a non-rail contract mid-rail keeps the rail; finishing the rail then hands over to the tracked job', () => {
   const h = makeHarness(TETHER_BEAT);
   const board = h.missions.ensureBoard(HELIOS);
   const offer = board.slots.find((row) => row
@@ -88,16 +88,25 @@ test('accepting a non-rail contract finishes the rail through _finish()', () => 
 
   assert.equal(h.missions.acceptMission(offer.id), true);
   const ob = h.state.onboarding;
-  assert.equal(ob.finished, true, 'a real job retires the rail');
-  assert.equal(ob.active, false);
-  assert.equal(h.tutorialFinished.length, 1, 'tutorial:finished fires once via _finish()');
-
+  // Owner call (2026-12-07): a job taken mid-rail does not end the rail. The pilot keeps the beats
+  // they have not met (the raid, the claimed cargo, the seam, the drills); the HUD shows the rail
+  // step first, and the accepted job is the tracked job they meet when the rail finishes.
+  assert.equal(ob.finished, false, 'a job taken mid-rail leaves the rail running');
+  assert.equal(ob.active, true);
+  assert.equal(h.tutorialFinished.length, 0, 'tutorial:finished has not fired');
   const accepted = h.state.missions.active.find((m) => m && m.status === 'active');
   assert.ok(accepted, 'the accepted contract is the live mission');
-  assert.equal(h.state.ui.trackedMissionId, accepted.id,
-    'the HUD objective slot follows the accepted job');
+  assert.equal(ob.deferredMissionId, accepted.id, 'the rail remembers the job it will hand over to');
+  const wpNow = h.state.nav.waypoint;
+  assert.ok(!wpNow || wpNow.kind !== 'mission', 'the job does not take the objective marker from the rail step');
+
+  h.onboarding._finish();
+  assert.equal(ob.finished, true);
+  assert.equal(h.tutorialFinished.length, 1, 'tutorial:finished fires once via _finish()');
+  assert.equal(h.state.ui.trackedMissionId, accepted.id, 'the HUD objective slot follows the accepted job');
   assert.ok(!h.state.nav.waypoint || h.state.nav.waypoint.onboarding !== true,
     'the stale onboarding objective marker is cleared');
+  assert.equal(ob.deferredMissionId, null);
 });
 
 test('accepting a racing circuit before the first beat releases approach and handoff navigation', () => {
@@ -147,9 +156,9 @@ test('accepting the rail recommended contract hands off to the real delivery job
 
   assert.equal(h.missions.acceptMission(offer.id), true);
   const ob = h.state.onboarding;
-  assert.equal(ob.finished, true, 'the current rail finishes when the delivery is accepted');
-  assert.equal(ob.active, false);
-  assert.equal(h.tutorialFinished.length, 1);
+  assert.equal(ob.finished, false, 'the rail keeps its remaining beats when the delivery is accepted');
+  assert.equal(ob.active, true);
+  assert.equal(h.tutorialFinished.length, 0);
 
   const accepted = h.state.missions.active.find((m) => m && m.source === FIRST_TRADE_CONTRACT_SOURCE);
   assert.ok(accepted);

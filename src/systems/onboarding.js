@@ -324,7 +324,10 @@ const RAID_WHIP_KILL_WINDOW_S = 12;  // kill credited to the throw inside this w
 // (lawSecurity.reportIncident → heat.applyIncidentReceipt), so the player EXPERIENCES the search
 // ring instead of reading a warning. Leaving the area advances the rail. The authored
 // timeout also keeps the route moving for a pilot who stays nearby.
+// A pilot who never takes the cargo is declined after CLAIMED_DECLINE_S; a taken cargo keeps the long
+// window so the law has time to answer (the take stays an optional law consequence).
 const CLAIMED_WINDOW_S = 120;
+const CLAIMED_DECLINE_S = 12;
 const CLAIMED_OFFER_READ_S = 4;
 const CLAIMED_LEAVE_RADIUS_WU = 480;
 const CLAIMED_PICKUP_COUNT = 3;
@@ -2293,6 +2296,21 @@ export const onboarding = {
     // delivery is tracked and owns navigation like any other accepted job; nothing local waits
     // for its completion.
     const railWasLive = ob.active && !ob.finished;
+    // A job taken while the rail still has beats the pilot has not met (the raid, the claimed cargo,
+    // the seam, the drills) does not end the rail: the rail keeps its remaining steps and the HUD
+    // shows the rail step first. The accepted job is tracked and the pilot meets it when the rail
+    // finishes (_finish releases navigation to it). Only the choice beat ends the rail on an accept.
+    if (railWasLive && beat.key !== 'choice' && payload.missionId != null) {
+      ob.deferredMissionId = payload.missionId;
+      // The accept just claimed the objective marker for the job: hand it back to the rail step.
+      const wp = this.state.nav && this.state.nav.waypoint;
+      if (wp && wp.kind === 'mission' && !wp.onboarding) {
+        this.state.nav.waypoint = null;
+        this.bus.emit('nav:waypoint', null);
+      }
+      this._setObjectiveWaypoint(true);
+      return;
+    }
     if (railWasLive) this._finish();
     const missions = this.registry && this.registry.get && this.registry.get('missions');
     if (railWasLive && payload.missionId != null && missions && typeof missions.releaseOnboardingNavigation === 'function') {
@@ -2671,6 +2689,13 @@ export const onboarding = {
     this._storyMode = true;
     this._retireTutorialPanel();
     this._refreshStory();
+    // A job accepted mid-rail becomes the tracked job the pilot meets now that the rail is over.
+    const deferred = ob.deferredMissionId;
+    ob.deferredMissionId = null;
+    if (deferred != null) {
+      const missions = this.registry && this.registry.get && this.registry.get('missions');
+      if (missions && typeof missions.releaseOnboardingNavigation === 'function') missions.releaseOnboardingNavigation(deferred);
+    }
   },
 
   // Story objectives persist through the HUD mission tracker. This system deliberately keeps no
@@ -5050,7 +5075,7 @@ export const onboarding = {
       if (!Number.isFinite(claimed.enteredAt)) claimed.enteredAt = now;
       const idleSince = claimed.taken && Number.isFinite(claimed.takenAt)
         ? claimed.takenAt : claimed.enteredAt;
-      if (now - idleSince >= CLAIMED_WINDOW_S) {
+      if (now - idleSince >= (claimed.taken ? CLAIMED_WINDOW_S : CLAIMED_DECLINE_S)) {
         this._finishClaimed(claimed.taken ? 'noEscalation' : 'declined');
       } else if (!claimed.taken && now - idleSince >= CLAIMED_OFFER_READ_S) {
         const pilot = this.state.entities.get(this.state.playerId);
