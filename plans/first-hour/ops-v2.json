@@ -13178,6 +13178,76 @@
      "intentAppend": "\n\nLEAD 12-07: the SAVE builder for this chain starts after #1345 (save growth, also edits saveSystem.js) lands; it takes continue-entity-identity first."
     },
     "reason": "sequencing"
+   },
+   {
+    "op": "edit",
+    "id": "F11-TEXT-BOOT",
+    "fields": {
+     "status": "landed",
+     "landedIn": "af2fca5a797"
+    },
+    "reason": "zcode seat"
+   },
+   {
+    "op": "edit",
+    "id": "content.copy-first-hour-lines",
+    "fields": {
+     "status": "landed",
+     "landedIn": "e0355849b88 86b0cb41e87 554d85ab449"
+    },
+    "reason": "ember seat"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.clearance-bench-toggles",
+    "fields": {
+     "status": "landed",
+     "landedIn": "c43c12e2b41"
+    },
+    "reason": "deepseek seat"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.intercept-one",
+    "fields": {
+     "status": "landed",
+     "landedIn": "be7dc69f52f",
+     "intentAppend": "\n\nLEAD 12-07: landed (one lead solver with the shooter-velocity term; flightTelemetry solveIntercept and the swarmFortifyEffects copy deleted). It flipped aiFireIntent.js CRLF->LF (real change 7+/19-); the builder restores CRLF. Moves enemy aim: the lead re-records after the Line glass chain."
+    },
+    "reason": "line glass builder"
+   },
+   {
+    "op": "edit",
+    "id": "F11-CONTENT-PACK",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07: zcode seat FH1-CONTENT-PACK."
+    },
+    "reason": "zcode seat"
+   },
+   {
+    "op": "edit",
+    "id": "content.onb-wanted-line",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07: ember seat FH1-WANTED-AND-KEYS. Docked clause decided: \" · hunters wait outside — undocking resumes the hunt\", crime named first from the existing law record."
+    },
+    "reason": "ember seat"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.loading-card-parse-keys",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07: ember seat FH1-WANTED-AND-KEYS step 2."
+    },
+    "reason": "ember seat"
+   },
+   {
+    "op": "removeDep",
+    "id": "content.onb-wanted-line",
+    "dep": "W1-LAW-ONE-STORY",
+    "reason": "no such job in the plan; the wording reads the existing law record"
    }
   ]
  }
