@@ -1524,14 +1524,7 @@ export const tetherGameplay = {
   /** A rover press that could not put the Line on its rock says why, in the pilot's terms. */
   _sayRoverRefused(drillIntent, reason) {
     if (!drillIntent || !this.bus || typeof this.bus.emit !== 'function') return;
-    const blocker = reason === 'blocked' ? this._lastLineBlocker : null;
-    const what = !blocker ? 'something'
-      : blocker.type === 'asteroid' ? 'another rock'
-        : blocker.type === 'station' ? (blocker.name || 'a station')
-          : (blocker.name || 'a wreck');
-    const text = reason === 'blocked'
-      ? `No clear line to that rock: ${what} is in the way. Move until you can see it, then set the rover down again.`
-      : reason === 'out-of-range' ? 'Too far to set the rover down. Fly closer to the rock.'
+    const text = reason === 'out-of-range' ? 'Too far to set the rover down. Fly closer to the rock.'
         : reason === 'cooldown' ? 'The Line is still rewinding. Set the rover down again in a moment.'
           : 'The Line could not take hold of that rock. Try from another side.';
     this.bus.emit('toast', { text, kind: 'warn', ttl: 4.5 });
@@ -1555,10 +1548,9 @@ export const tetherGameplay = {
       return null;
     }
     const obstacles = collectAcquisitionObstacles(this, state, player, [entity], maxLength);
-    const refusal = validateAcquisitionTarget(this, player, entity, def, state, obstacles);
+    const refusal = validateAcquisitionTarget(this, player, entity, def, state, obstacles, null, 'named');
     if (refusal) {
-      this._lastLatchDenial = { reason: refusal, targetId: entity.id, maxLength,
-        ...(refusal === 'blocked' && this._lastLineBlocker ? { blocker: { ...this._lastLineBlocker } } : {}) };
+      this._lastLatchDenial = { reason: refusal, targetId: entity.id, maxLength };
       return null;
     }
     return { entity, targetWorld: surfacePointToward(entity, player.pos) };
@@ -3018,7 +3010,7 @@ export function validateTwinBridlePair(host, state, player, source, target, def)
   // that remote pair, and the remote source stands in the override's `player` field (identity
   // exclusion only — the controller ship is never a third endpoint). Both ends are excluded by
   // identity inside the provider.
-  if (masslineObstructed(host, state, source, target, worlds)) return 'blocked';
+  if (masslineObstructed(host, state, source, target, worlds, null, 'named')) return 'blocked';
   return null;
 }
 
@@ -3577,7 +3569,7 @@ function acquisitionOutOfRange(player, target, maxLength) {
   return distance > maxLength + Math.max(0, finite(target.radius));
 }
 
-function validateAcquisitionTarget(host, player, target, def, state, obstacles = null, admissionSource = null) {
+function validateAcquisitionTarget(host, player, target, def, state, obstacles = null, admissionSource = null, mode = 'ranked') {
   if (!isAttachable(target, player && player.id, state)) {
     return acquisitionDenialReason(target, player && player.id);
   }
@@ -3590,7 +3582,7 @@ function validateAcquisitionTarget(host, player, target, def, state, obstacles =
     ? bridleAcquisitionEndpoints(admissionSource, target)
     : acquisitionAttachmentEndpoints(player, target);
   if (!endpoints) return 'blocked';
-  if (masslineObstructed(host, state, admissionSource || player, target, endpoints, obstacles)) return 'blocked';
+  if (masslineObstructed(host, state, admissionSource || player, target, endpoints, obstacles, mode)) return 'blocked';
   return null;
 }
 
@@ -3631,8 +3623,8 @@ function bridleAcquisitionEndpoints(source, target) {
  * geometry the latch will use); with no override the production rock provider answers. Either
  * way a thrown check fails closed.
  */
-function masslineObstructed(host, state, player, target, endpoints = null, obstacles = null) {
-  const report = { blocker: null };
+function masslineObstructed(host, state, player, target, endpoints = null, obstacles = null, mode = 'ranked') {
+  const report = { blocker: null, rock: null };
   const request = {
     state,
     player,
@@ -3641,9 +3633,8 @@ function masslineObstructed(host, state, player, target, endpoints = null, obsta
     targetWorld: endpoints && endpoints.targetWorld ? endpoints.targetWorld : null,
     obstacles: Array.isArray(obstacles) ? obstacles : null,
     report,
+    rocks: 'note',
   };
-  // What blocked the last line, for the callers that say it out loud. Cleared on every check.
-  if (host) host._lastLineBlocker = null;
   const check = host && host.helpers && host.helpers.isMasslineObstructed;
   if (typeof check === 'function') {
     try {
@@ -3653,13 +3644,14 @@ function masslineObstructed(host, state, player, target, endpoints = null, obsta
     }
   }
   try {
-    const blocked = isAsteroidMasslineObstructed(request) === true;
-    if (blocked && host && report.blocker) {
-      const b = report.blocker;
-      host._lastLineBlocker = { id: b.id != null ? b.id : null, type: b.type || null,
-        name: (typeof b.name === 'string' && b.name) || (b.data && typeof b.data.name === 'string' && b.data.name) || null };
-    }
-    return blocked;
+    // The rope never refuses for loose matter in the way. Only a station hull refuses; a rock
+    // sitting dead centre on the line stands in for the aimed target in the ranked set (the sight
+    // shows it before the press), and a named target (rover drill, Twin Bridle pair) is never
+    // swapped or refused by a rock.
+    if (isAsteroidMasslineObstructed(request) === true) return true;
+    if (mode !== 'ranked') return false;
+    const rock = report.rock;
+    return !!(rock && rock.centred && rock.rock && rock.rock.id !== target.id && isAttachable(rock.rock, player && player.id, state));
   } catch (_) {
     return true;
   }

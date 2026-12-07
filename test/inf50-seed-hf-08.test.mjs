@@ -78,6 +78,7 @@ test('SEED-HF-08 admission says blocked for a wreck and a station, and the sides
   const player = hull(1, 'ship', { x: -40, z: 0 }, { radius: 8, mass: 16 });
   const def = { maxLength: 480 };
 
+  // A named pair is refused only by a station hull; a loose wreck or rock never refuses it.
   for (const type of ['wreck', 'station', 'asteroid']) {
     const blocker = hull(20, type, { x: 60, z: 0 }, {
       radius: 14,
@@ -85,8 +86,8 @@ test('SEED-HF-08 admission says blocked for a wreck and a station, and the sides
       data: type === 'station' ? { stationId: 'station_test', dockRadius: 500 } : {},
     });
     const state = lineState([player, source, target, blocker]);
-    assert.equal(validateTwinBridlePair({}, state, player, source, target, def), 'blocked',
-      `a ${type} between the pair is refused blocked`);
+    assert.equal(validateTwinBridlePair({}, state, player, source, target, def), type === 'station' ? 'blocked' : null,
+      `a ${type} between the pair ${type === 'station' ? 'is refused blocked' : 'never refuses it'}`);
     source.pos = { x: 0, z: 30 };
     target.pos = { x: 120, z: 30 };
     assert.equal(validateTwinBridlePair({}, state, player, source, target, def), null,

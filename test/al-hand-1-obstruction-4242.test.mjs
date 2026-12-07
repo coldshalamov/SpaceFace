@@ -296,24 +296,38 @@ test('AL-HF-08 §1: a rock between the ship and the Wasp blocks the latch; a 30 
 
 // ── §2 default-route admission and feedback ───────────────────────────────────────────────────
 
-test('AL-HF-08 §2: a collidable but non-tetherable rock denies the Wasp on the default route with readable feedback', () => {
+test('rope-aim-latch: pointing at the Wasp latches the Wasp past a rock that is merely in the way', () => {
+  const wasp = hostileShip(2);
+  const h = buildHarness({ contacts: [wasp] });
+  // The rock's disc crosses the line, but the line passes 0.6 of its radius from the centre:
+  // inside the 0.8 block radius, outside the 0.5 dead-centre radius.
+  dormantRock(h, { pos: { x: 45, z: 7.2 }, radius: 12 });
+
+  step(h, { cursor: true, aim: wasp.pos });
+  assert.equal(h.state.masslineAcquisition?.selected?.targetId, wasp.id, 'the sight names the aimed Wasp');
+  assert.equal(h.state.masslineAcquisition?.selected?.status, 'ready');
+  step(h, { cursor: true, aim: wasp.pos, latch: true });
+  assert.equal(h.events.denied.length, 0, `no denial: ${JSON.stringify(h.events.denied)}`);
+  assert.equal(h.events.latched.at(-1)?.targetId, wasp.id, 'the Line takes the Wasp, not the rock');
+});
+
+test('AL-HF-08 §2: a rock that cannot be latched never stands between the ship and the Wasp', () => {
   const wasp = hostileShip(2);
   const h = buildHarness({ contacts: [wasp] });
   dormantRock(h, { data: { masslineTetherable: false } });
 
+  // The rope never refuses for loose matter in the way: a rock the Line cannot take is not a
+  // catch either, so the aimed Wasp stays the pick and the press takes it.
   step(h, { cursor: true, aim: wasp.pos });
   const receipt = h.state.masslineAcquisition;
-  assert.equal(receipt?.selected?.targetId, wasp.id,
-    'the blocked Wasp is still the body the preview names, so the denial is explainable');
-  assert.equal(receipt?.selected?.status, 'blocked');
-  assert.equal(receipt?.selected?.reason, 'blocked');
+  assert.equal(receipt?.selected?.targetId, wasp.id);
+  assert.equal(receipt?.selected?.status, 'ready');
 
   step(h, { cursor: true, aim: wasp.pos, latch: true });
-  assert.equal(h.physics.creates.length, 0, 'no attachment is created through the rock');
-  assert.equal(h.events.denied.at(-1)?.reason, 'blocked');
-  assert.equal(h.events.denied.at(-1)?.reason, 'blocked', 'tether:latchDenied carries reason blocked');
-  assert.equal(h.system._active, null);
+  assert.equal(h.events.denied.length, 0, `unexpected denial: ${JSON.stringify(h.events.denied)}`);
+  assert.equal(h.events.latched.at(-1)?.targetId, wasp.id, 'the Wasp is latched past the rock');
 
+  // A station hull still blocks and still says so; the HUD names the next action.
   assert.equal(denialNextAction('blocked', 'blocked'), 'REPOSITION FOR A CLEAR LINE',
     'the HUD names the next action for a blocked line');
   assert.deepEqual(resolveMasslineBracketRead('blocked', 'blocked'),
@@ -323,7 +337,7 @@ test('AL-HF-08 §2: a collidable but non-tetherable rock denies the Wasp on the 
 
 // ── §3 normal foreground selection ───────────────────────────────────────────────────────────
 
-test('preview obstruction preserves a surface-range target and its drifting blocker amid distant hits', () => {
+test('preview obstruction keeps the whole candidate batch for an injected provider, and a rock never refuses the Wasp', () => {
   const wasp = hostileShip(2, { pos: { x: 400, z: 0 } });
   const distant = hostileShip(3, { pos: { x: 650, z: 0 } });
   const h = buildHarness({ contacts: [wasp, distant], simTime: 10 });
@@ -335,17 +349,19 @@ test('preview obstruction preserves a surface-range target and its drifting bloc
 
   step(h, { cursor: true, aim: wasp.pos });
   assert.equal(h.state.masslineAcquisition?.selected?.targetId, wasp.id);
-  assert.equal(h.state.masslineAcquisition?.selected?.status, 'blocked');
+  assert.equal(h.state.masslineAcquisition?.selected?.status, 'ready');
 
   // The existing injected provider may inspect the entire candidate batch.
   let remoteRockIncluded = false;
   h.helpers.isMasslineObstructed = (request) => {
-    remoteRockIncluded = request.obstacles.includes(remoteRock);
+    // The press re-validates one target with no batch; only the preview carries the batch.
+    if (request.obstacles) remoteRockIncluded = remoteRockIncluded || request.obstacles.includes(remoteRock);
     return isMasslineObstructed(request);
   };
+  step(h, { cursor: true, aim: wasp.pos });
   step(h, { cursor: true, aim: wasp.pos, latch: true });
   assert.equal(remoteRockIncluded, true);
-  assert.equal(h.events.denied.at(-1)?.reason, 'blocked');
+  assert.equal(h.events.denied.length, 0, 'a rock off the line never denies the press');
 });
 
 test('AL-HF-08 §3: a tetherable foreground rock stands as the pick while the Wasp stays blocked', () => {
@@ -638,14 +654,14 @@ test('AL-HF-08 §8: Ctrl-nearest cannot bypass the rock, and the Twin Bridle che
     assert.equal(h.events.latched.at(-1)?.targetId, rock.id,
       'nearest-first geometry skips the blocked Wasp and takes the rock');
   }
-  // Ctrl-nearest with a non-tetherable blocking rock: no attachment, and the Wasp is never welded.
+  // Ctrl-nearest with a non-tetherable rock on the line: it is not a catch and does not refuse.
   {
     const wasp = hostileShip(2);
     const h = buildHarness({ contacts: [wasp] });
     dormantRock(h, { data: { masslineTetherable: false } });
     step(h, { tetherMode: 'nearest', latch: true });
-    assert.equal(h.physics.creates.length, 0, 'Ctrl-nearest cannot bypass rock obstruction');
-    assert.equal(h.events.denied.at(-1)?.reason, 'no-target');
+    assert.equal(h.events.latched.at(-1)?.targetId, wasp.id,
+      'a rock the Line cannot take is not in the way of Ctrl-nearest either');
   }
   // Control: with the rock gone, Ctrl-nearest latches the Wasp normally.
   {
@@ -665,8 +681,8 @@ test('AL-HF-08 §8: Ctrl-nearest cannot bypass the rock, and the Twin Bridle che
       'the asteroid endpoint does not obstruct its own bridle');
 
     dormantRock(h, { pos: { x: 90, z: 0 } });
-    assert.equal(validateTwinBridlePair(h.system, h.state, h.p, source, target, BRIDLE_DEF), 'blocked',
-      'a rock on the remote segment blocks the pair');
+    assert.equal(validateTwinBridlePair(h.system, h.state, h.p, source, target, BRIDLE_DEF), null,
+      'a rock on the remote segment never refuses a named pair');
 
     // A rock that would block a player→target line but sits off the remote segment changes nothing:
     // the controller ship is never an endpoint of the bridle.
@@ -746,8 +762,8 @@ test('AL-HF-08 §8: the Twin Bridle second press admits the remote A→B pair, n
     assert.deepEqual([ropes[0].ownerId, ropes[0].targetId], [source.id, target.id]);
   }
 
-  // A rock on the remote pair that is clear of the controller line denies B: the press never
-  // falls back to welding the controller's own line just because that line is unobstructed.
+  // A rock on the remote pair that is clear of the controller line neither refuses nor swaps B:
+  // the named pair is spanned as aimed.
   {
     const pairRock = liveRock(78, { x: 75, z: 30 }, {
       radius: 6,
@@ -757,11 +773,9 @@ test('AL-HF-08 §8: the Twin Bridle second press admits the remote A→B pair, n
     const { h, source, target } = setup(pairRock);
     selectEndpointA(h, source);
     step(h, { aim: target.pos, dt: 0.1 });
-    assert.notEqual(h.state.masslineAcquisition?.selected?.targetId, target.id,
-      'a blocked remote pair cannot be previewed as a ready B');
     step(h, { aim: target.pos, latch: true });
-    assert.equal(activeRopes(h).filter((entry) => entry.targetId === target.id).length, 0,
-      'no rope is welded to the blocked endpoint');
+    assert.equal(activeRopes(h).filter((entry) => entry.targetId === target.id).length, 1,
+      'the rope is welded to B past the rock');
   }
 });
 
@@ -786,12 +800,11 @@ test('AL-HF-08 §9: the seed-4242 obstruction sequence replays identically', () 
     });
 
     const rockRadius = 10 + Math.round(rng() * 4); // 10..14
-    // A non-tetherable rock is a pure obstacle: the scored pick still names the Wasp so the press
-    // can be denied as blocked (a tetherable one would simply be taken as the pick — see §3).
+    // A tetherable rock dead on the line is the pick the sight shows (see §3); the press then
+    // latches that rock, and after the sidestep the aimed Wasp.
     dormantRock(h, {
       pos: { x: 40 + Math.round(rng() * 10), z: 0 },
       radius: rockRadius,
-      data: { masslineTetherable: false },
     });
 
     step(h, { cursor: true, aim: wasp.pos });
@@ -835,8 +848,8 @@ test('AL-HF-08 §9: the seed-4242 obstruction sequence replays identically', () 
   const first = runOnce();
   const second = runOnce();
   assert.deepEqual(second, first, 'both runs produce the same receipts, attachments and events');
-  assert.ok(first.denied.some((entry) => entry.reason === 'blocked'),
-    'the scripted sequence exercises a blocked press');
+  assert.notEqual(first.receipts[0].selected?.targetId, 2, 'the sight shows the dead-centre rock first, never a silent swap to the Wasp');
+  assert.equal(first.latched.length, 1, 'nothing latches until the sidestep opens the Wasp');
   assert.equal(first.latched.at(-1)?.targetId, 2, 'and ends on a real Wasp latch after the sidestep');
   assert.ok(first.attachments.some((entry) => entry.state === 'broken'),
     'the scripted cut is part of the replayed stream');
