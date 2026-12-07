@@ -13017,6 +13017,48 @@
      "intentAppend": "\n\nLEAD 12-07 02:15: ember seat FH1-COPY-LINES (queued behind FH1-AUDIT-SAME-HUE). Alert words decided: Shield down — protect the hull; Taking fire; Cargo hold full — dock to sell; Out of fuel; Running hot; Line straining; Well pull; Turn back. VOICE_OWNED_ALERT_TEXTS and the toasts de-duplication follow the new words."
     },
     "reason": "ember seat"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.stunt-hush-husk",
+    "fields": {
+     "status": "landed",
+     "landedIn": "fcb53873c6d"
+    },
+    "reason": "deepseek seat"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.del-dead-listeners",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07 02:05: deepseek seat FH1-RENDERER-HUSKS takes del-dead-listeners (plus the camera-husk receipt leftovers), clearance-bench-toggles and pack-sector-index-last3 as three commits. Lane 2 edits renderer.js on its own branch (program cache); these are disjoint deletions and land first."
+    },
+    "reason": "deepseek seat"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.clearance-bench-toggles",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07 02:05: deepseek seat FH1-RENDERER-HUSKS takes del-dead-listeners (plus the camera-husk receipt leftovers), clearance-bench-toggles and pack-sector-index-last3 as three commits. Lane 2 edits renderer.js on its own branch (program cache); these are disjoint deletions and land first."
+    },
+    "reason": "deepseek seat"
+   },
+   {
+    "op": "edit",
+    "id": "content.pack-sector-index-last3",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07 02:05: deepseek seat FH1-RENDERER-HUSKS takes del-dead-listeners (plus the camera-husk receipt leftovers), clearance-bench-toggles and pack-sector-index-last3 as three commits. Lane 2 edits renderer.js on its own branch (program cache); these are disjoint deletions and land first."
+    },
+    "reason": "deepseek seat"
+   },
+   {
+    "op": "removeDep",
+    "id": "content.pack-sector-index-last3",
+    "dep": "render-frame.program-cache",
+    "reason": "the program cache is built on lane 2's branch; a three-line import swap in renderer.js merges past it"
    }
   ]
  }
