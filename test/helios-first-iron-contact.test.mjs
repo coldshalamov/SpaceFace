@@ -108,7 +108,7 @@ async function mountHails(f,{radial=false}={}){
  const doc=fakeDom(),listeners=new Map(),old=globalThis.document;
  const make=tag=>{
   const e=doc._make(tag),keys=new Map();
-  e.querySelector=selector=>{const key=/^\[data-k="([^"]+)"\]$/.exec(selector)?.[1];if(!key)return null;if(!keys.has(key)){const child=make('div');e.appendChild(child);keys.set(key,child);}return keys.get(key);};
+  e.querySelector=selector=>{const key=/^\[data-k="([^"]+)"\]$/.exec(selector)?.[1]||(/^\.([\w-]+)$/.exec(selector)?'.'+/^\.([\w-]+)$/.exec(selector)[1]:null);if(!key)return null;if(!keys.has(key)){const child=make('div');e.appendChild(child);keys.set(key,child);}return keys.get(key);};
   e.removeChild=child=>{const i=e.children.indexOf(child);if(i>=0)e.children.splice(i,1);child.parentNode=null;};
   e.remove=()=>e.parentNode?.removeChild(e);
   e.replaceChildren=(...rows)=>{for(const child of [...e.children])e.removeChild(child);e.append(...rows);};
