@@ -24,11 +24,11 @@ const readinessSource = pipeline.replace(/^import .*;\n/gm, '').replace(/^export
 const releaseSource = between(renderer, 'export function freezeOpeningGraphPublication(owner) {',
   '\nfunction afterBrowserPaint(').replace(/^export /gm, '');
 const loadingSource = between(renderer, '    state.render.beginOpeningLoadingAdmission = () => {',
-  '    const openingCohort = createOpeningAdmissionCohort();');
+  '    let openingCohort = createOpeningAdmissionCohort();');
 
 function fixture() {
   const context = vm.createContext({ setTimeout, clearTimeout, performance,
-    reportBootWork() {}, yieldToBrowser: () => Promise.resolve() });
+    reportBootWork() {}, yieldToBrowser: () => Promise.resolve(), getLoadSession });
   vm.runInContext(`${readinessSource}\n${releaseSource}\n`
     + 'globalThis.api = { waitForOpeningFirstPicture, waitForCurrentRenderPipelines, '
     + 'createOpeningLoadingAdmission, observePipelineAdmission, '

@@ -65,7 +65,7 @@ test('release-soak CLI accepts a minimum wall-duration and cycle-screenshot togg
 test('probe keeps cycling until both cycle count and wall duration are met', () => {
   const probe = read('scripts/lib/releaseSoakProbe.mjs');
   assert.match(probe, /minDurationMs/, 'probe must accept a minimum duration');
-  assert.match(probe, /index < cycles \|\|[^;]*soakStartedAt[^;]*< minDurationMs/,
+  assert.match(probe, /index < measuredCycleCount \|\|[^;]*soakStartedAt[^;]*< minDurationMs/,
     'cycle loop must continue until cycles and duration are both satisfied');
 });
 
@@ -383,7 +383,7 @@ test('an aborted whole-ship LOD demotion disposes its uploaded composed root', (
   assert.equal(teardownCalls.length, 2,
     'exactly two abandonment sites dispose the root: the post-upload stale-race return and the catch path');
   assert.match(partsLibrary,
-    /if \(!shouldCommitWholeShipLodLoad\(pendingLevel, requested, !!boundary\.parent\)\) \{\s*\n[^}]*await disposeAbandonedWholeShipLodRoot\(composed\)/,
+    /if \(!stillWanted\(\)\) \{\s*\n[^}]*await disposeAbandonedWholeShipLodRoot\(composed\)/,
     'the post-upload stale-race early return must dispose before returning');
   assert.match(partsLibrary,
     /\} catch \(error\) \{\s*\n\s*\/\/ A throw after compose abandons the same uploaded root[^`]*?await disposeAbandonedWholeShipLodRoot\(composed\)/s,
