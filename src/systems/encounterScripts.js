@@ -25,14 +25,9 @@ import { aceById, escalatedStyleFromMemory, styleEscalationBark, styleLoadoutFor
 import { reachCultureDoctrineById } from '../data/pirateDoctrines.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import {
-  uniqueWreckCassandraHardliners,
   uniqueWreckCeresRefineryTender,
   uniqueWreckChoirTenderInvestigator,
-  uniqueWreckHeldMass,
-  uniqueWreckLongChordWarden,
-  uniqueWreckNestbreakerAdmirers,
-  uniqueWreckPingElite,
-  uniqueWreckSilverDraftCleaner,
+  uniqueWreckDirectOnly,
 } from './uniqueWreckEncounterScripts.js';
 import { markEntityGhost } from './scanner.js';
 import { weirAmbush } from './encounterScripts/weirAmbush.js';
@@ -4213,12 +4208,12 @@ export const ENCOUNTER_SCRIPTS = Object.freeze({
   namedHunter: withShapeMeter(namedHunter),
   bountyHunter: withShapeMeter(bountyHunter),
   claimThreat: withShapeMeter(claimThreat),
-  uniqueWreckHeldMass: withShapeMeter(uniqueWreckHeldMass),
-  uniqueWreckPingElite: withShapeMeter(uniqueWreckPingElite),
-  uniqueWreckSilverDraftCleaner: withShapeMeter(uniqueWreckSilverDraftCleaner),
-  uniqueWreckLongChordWarden: withShapeMeter(uniqueWreckLongChordWarden),
-  uniqueWreckCassandraHardliners: withShapeMeter(uniqueWreckCassandraHardliners),
-  uniqueWreckNestbreakerAdmirers: withShapeMeter(uniqueWreckNestbreakerAdmirers),
+  uniqueWreckHeldMass: withShapeMeter(uniqueWreckDirectOnly),
+  uniqueWreckPingElite: withShapeMeter(uniqueWreckDirectOnly),
+  uniqueWreckSilverDraftCleaner: withShapeMeter(uniqueWreckDirectOnly),
+  uniqueWreckLongChordWarden: withShapeMeter(uniqueWreckDirectOnly),
+  uniqueWreckCassandraHardliners: withShapeMeter(uniqueWreckDirectOnly),
+  uniqueWreckNestbreakerAdmirers: withShapeMeter(uniqueWreckDirectOnly),
   uniqueWreckChoirTenderInvestigator: withShapeMeter(uniqueWreckChoirTenderInvestigator),
   uniqueWreckCeresRefineryTender: withShapeMeter(uniqueWreckCeresRefineryTender),
   weirAmbush: withShapeMeter(weirAmbush),

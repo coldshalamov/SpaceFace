@@ -43,6 +43,11 @@ function directOnlyScript() {
   });
 }
 
+// Every unique-wreck complication below is the same immediate hostile. One shared frozen
+// script object is registered under each shape id, so the six authored encounters keep
+// their own data while the behaviour exists once.
+export const uniqueWreckDirectOnly = directOnlyScript();
+
 // The Choir-Tender investigator is an audit, not an ambush: one lawful cutter holds station
 // and offers the wreck's own report/loot choice. 'report' files the claim with relief control
 // (small standing gain); 'loot' — or silence — keeps the goods and takes the adverse filing.
@@ -133,10 +138,3 @@ export const uniqueWreckCeresRefineryTender = Object.freeze({
   fire: startCeresRefineryTender,
   choose: chooseCeresRefineryTender,
 });
-
-export const uniqueWreckHeldMass = directOnlyScript();
-export const uniqueWreckPingElite = directOnlyScript();
-export const uniqueWreckSilverDraftCleaner = directOnlyScript();
-export const uniqueWreckLongChordWarden = directOnlyScript();
-export const uniqueWreckCassandraHardliners = directOnlyScript();
-export const uniqueWreckNestbreakerAdmirers = directOnlyScript();
