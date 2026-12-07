@@ -21,6 +21,7 @@ import { createSpring, reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
 import { createCounter } from './text.js';
 import { VISOR_TOKENS, effectiveHudSize } from './visorHudSkin.js';
+import { PILOT_BINDINGS, formatBindingCode } from '../../data/inputBindingLabels.js';
 
 const STYLE_ID = 'sf-orrery-settings-preview';
 const BONE = '236 230 216';
@@ -380,13 +381,15 @@ const DEMO = Object.freeze({
 const demoPower = (id, name, icon, power, key = id) => Object.freeze({
   name, icon, power, slots: [{ id, key, name, icon, power }],
 });
+// The Line's stock key, read from the binding table (right mouse is telekinesis now, never the Line).
+const PREVIEW_LINE_KEY = formatBindingCode((PILOT_BINDINGS.tether || [])[0]) || 'F';
 const DEMO_GROUPS = Object.freeze([
   demoPower('1', 'Pull', 'well', 'pull'),
   demoPower('2', 'Shove', 'repel', 'shove'),
   demoPower('3', 'Pin', 'seed', 'pin'),
   demoPower('4', 'Bomb', 'munitions', 'bomb'),
   demoPower('5', 'Plow', 'cone', 'plow'),
-  demoPower('6', 'Line', 'line', 'line', 'RMB / F'),
+  demoPower('6', 'Line', 'line', 'line', PREVIEW_LINE_KEY),
 ]);
 // the ship the visor's hull block reads (updateShipCondition): the same hull and shield as DEMO
 const DEMO_SHIP = Object.freeze({ id: 'settings-preview', hull: DEMO.hull, hullMax: DEMO.hullMax, shield: DEMO.shield, shieldMax: DEMO.shieldMax });
@@ -402,7 +405,7 @@ function buildHud(doc) {
   host.className = 'orr-set-hud';
   const hint = doc.createElement('p');
   hint.className = 'orr-set-hud__hint';
-  hint.innerHTML = '› Tap <b>RMB</b> to latch the Line';
+  hint.innerHTML = `› Tap <b>${PREVIEW_LINE_KEY}</b> to latch the Line`;
   const frame = doc.createElement('div');
   frame.className = 'orr-set-hud__frame';
   const foot = doc.createElement('div');

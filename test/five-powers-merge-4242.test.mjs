@@ -236,10 +236,10 @@ test('PULL marks a hostile hull it lands on with the gravity mark, and never a c
 test('the rail shows one socket per power, read from the real owners', () => {
   assert.deepEqual(RAIL_SLOTS.map((s) => s.action), ['travelBurn', 'pull', 'shove', 'pin', 'bomb', 'rig', 'tether']);
   const labels = resolveSlotLabels({ pull: ['Digit1'], shove: ['Digit2', 'KeyR'], pin: ['Digit3'], bomb: ['Digit4', 'KeyY'], rig: ['Digit5'], tether: ['Space', 'KeyF'], travelBurn: ['NumLock', 'F8'] });
-  assert.deepEqual([1, 2, 3, 4, 5, 6].map((i) => labels[i]), ['1', '2', '3', '4', '5', 'RMB / Space']);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((i) => labels[i]), ['1', '2', '3', '4', '5', 'Space']);
   const groups = buildOrdnanceGroups({ pull: ['Digit1'], shove: ['Digit2'], pin: ['Digit3'], bomb: ['Digit4'], rig: ['Digit5'], tether: ['Space'] });
   assert.deepEqual(groups.filter((g) => g.power).map((g) => `${g.name} ${g.slots.map((s) => s.key).join(' ')}`),
-    ['Pull 1', 'Shove 2', 'Pin 3', 'Bomb 4', 'Plow 5', 'Line RMB / Space', 'Gyre —', 'Cloak —'],
+    ['Pull 1', 'Shove 2', 'Pin 3', 'Bomb 4', 'Plow 5', 'Line Space', 'Gyre —', 'Cloak —'],
     'each power prints by name with its key; the Gyre and the cloak ride after the Line, unbound here so no phantom key');
   const state = {
     simTime: 10, playerId: 1, mode: 'flight', entities: new Map([[1, { id: 1, alive: true, data: {} }]]), entityList: [],

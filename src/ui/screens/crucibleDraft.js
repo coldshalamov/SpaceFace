@@ -82,6 +82,7 @@ import { injectCruciblePreparation } from '../orrery/cruciblePreparationLayouts.
 import { injectCrucibleRefitLayouts } from '../orrery/crucible-refitLayouts.js';
 import { counted } from '../numberFormat.js';
 import { requestUiFrame } from '../uiFrameClock.js';
+import { powerKeyLabel } from '../powerRail.js';
 
 
 /**
@@ -105,7 +106,7 @@ function setWordShown(button, show) {
   }
 }
 
-/** TRAITS-UI-1: one row's trait words as coloured spans (`+Firepower · −Power`). */
+/** TRAITS-UI-1: one row's trait words as coloured spans (`+Firepower · −Endurance`). */
 function appendTraitTagWords(host, tags) {
   if (!host) return 0;
   host.textContent = '';
@@ -1875,7 +1876,7 @@ export const crucibleDraftScreen = {
       : openingLoan ? 'Borrow one gun for round 1 at no cost. The loan ends when you return to buy equipment.'
       : firstSwarmIntermission(context.state?.run, offers) ?? (offers.length
       ? (wave === 0
-        ? 'Before round 1, inspect any item for free. Install spends credits. Launch keeps your current equipment. Flight powers like Shove use their own controls.'
+        ? `Before round 1, inspect any item for free. Install spends credits. Launch keeps your current equipment. Powers use their own keys: ${powerKeyLabel(context.state, 'telekinesis')} Telekinesis, ${powerKeyLabel(context.state, 'line')} the Line, ${powerKeyLabel(context.state, 'pull')}-${powerKeyLabel(context.state, 'plow')} the rest.`
         : shop && runStart > 1 && wave === runStart - 1
           ? `Checkpoint start — the purse is stocked for Round ${runStart}.`
           : shop ? `Round ${wave} cleared. Buy a new toy, or save for something bigger.`

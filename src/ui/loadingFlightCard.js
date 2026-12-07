@@ -19,15 +19,17 @@ const POWER_ROWS = Object.freeze([
   Object.freeze({ action: 'rig', name: 'Plow' }),
 ]);
 
-/** The Line's fixed right-mouse seat plus the live keyboard half, in the card's own wording. */
+/** The Line's live key (F by default). Right mouse is telekinesis now, never the Line. */
 function lineKeys(state) {
-  const live = resolveActionLabel(state, 'tether', { sep: ' or ' });
-  if (!live) return 'Right mouse';
-  if (live === 'RMB') return 'Right mouse';
-  // resolveActionLabel writes the mouse seat as `RMB / <key>` even when the keyboard separator is
-  // `or`; the card's grammar is one word, so normalise that one join here.
-  const match = /^RMB\s*\/\s*(.+)$/.exec(live);
-  return match ? `Right mouse or ${match[1]}` : live;
+  // Right mouse is never part of the Line's label; strip a legacy `RMB / ` prefix so the card is
+  // right whichever label table it reads.
+  return (resolveActionLabel(state, 'tether', { sep: ' or ' }) || '').replace(/^RMB\s*\/\s*/, '') || 'F';
+}
+
+/** Telekinesis lives on right mouse; the binding table may name it, otherwise the fixed seat. */
+function telekinesisKeys(state) {
+  const live = resolveActionLabel(state, 'telekinesis', { sep: ' or ' });
+  return !live || live === 'RMB' ? 'Right mouse' : live;
 }
 
 function powerKeys(state) {
@@ -67,6 +69,7 @@ export function flightCardRows(state) {
     { verb: 'Fly', keys: moves.length ? moves.join(' ') : 'W A S D' },
     { verb: 'Steer and aim', keys: 'Mouse', note: turnNote(state) },
     { verb: 'Fire', keys: 'Left mouse' },
+    { verb: 'Telekinesis', keys: telekinesisKeys(state), note: 'time almost stops, drag a box over what you want to throw, drag a direction, let go' },
     { verb: 'Powers', keys: powerKeys(state) },
     ...(boostKey ? [{ verb: 'Boost', keys: boostKey }] : []),
     { verb: 'Pause', keys: 'Esc' },

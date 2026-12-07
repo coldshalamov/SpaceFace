@@ -65,6 +65,7 @@ import { LINE_BANK, lineWords, pinWords, pullWords, shoveWords, staticVerbSenten
 import { collectorRailSlot } from '../data/collectorKnot.js';
 import { collectorFitted } from '../core/fields/fieldReadModel.js';
 import { pluralWord } from './numberFormat.js';
+import { resolveActionLabel } from '../data/inputBindingLabels.js';
 
 
 export const BAND_DRIVE = 'DRIVE';
@@ -111,6 +112,38 @@ export const FLIGHT_POWER_COPY = Object.freeze({
   5: Object.freeze({ power: 'plow',  name: 'Plow',  caption: 'Gathers rocks at your bow. Press again to launch' }),
   6: Object.freeze({ power: 'line',  name: 'Line',  caption: 'Hook anything: swing on heavy things, throw light ones' }),
 });
+
+/**
+ * THE POWER STRIP: every power a pilot owns in one list, with the key it is on and one sentence
+ * of what it does. The Swarm door, Help and the level-up cards all read this one table, so a
+ * power is never described twice. Right mouse is Telekinesis (the owner's main power); the Line
+ * is F; 1-5 are the number-row powers. Keys come from the binding table, never typed here.
+ */
+export const POWER_STRIP = Object.freeze([
+  Object.freeze({ id: 'telekinesis', name: 'Telekinesis', action: 'telekinesis', fallback: 'RMB', icon: 'target',
+    line: 'Time almost stops. Drag a box over what you want to throw, drag a direction, let go.' }),
+  Object.freeze({ id: 'line', name: FLIGHT_POWER_COPY[6].name, action: 'tether', fallback: 'F', icon: 'line',
+    line: 'Rope a ship or rock. Swing on heavy things, throw light ones.' }),
+  Object.freeze({ id: 'pull', name: FLIGHT_POWER_COPY[1].name, action: 'pull', fallback: '1', icon: 'well', line: FLIGHT_POWER_COPY[1].caption }),
+  Object.freeze({ id: 'shove', name: FLIGHT_POWER_COPY[2].name, action: 'shove', fallback: '2', icon: 'repel', line: FLIGHT_POWER_COPY[2].caption }),
+  Object.freeze({ id: 'pin', name: FLIGHT_POWER_COPY[3].name, action: 'pin', fallback: '3', icon: 'seed', line: FLIGHT_POWER_COPY[3].caption }),
+  Object.freeze({ id: 'bomb', name: FLIGHT_POWER_COPY[4].name, action: 'bomb', fallback: '4', icon: 'weapon', line: FLIGHT_POWER_COPY[4].caption }),
+  Object.freeze({ id: 'plow', name: FLIGHT_POWER_COPY[5].name, action: 'rig', fallback: '5', icon: 'cone', line: FLIGHT_POWER_COPY[5].caption }),
+]);
+
+/** One power's live key cap text: the binding table first, the stock seat when it is unbound. */
+export function powerKeyLabel(state, id) {
+  const power = POWER_STRIP.find((p) => p.id === id);
+  if (!power) return '';
+  // The Line is not on right mouse any more; drop a legacy `RMB / ` prefix from an older label table.
+  const label = resolveActionLabel(state, power.action, { sep: ' / ' }) || '';
+  return (id === 'line' ? label.replace(/^RMB\s*\/\s*/, '') : label) || power.fallback;
+}
+
+/** The strip ready to print: `[{ id, name, key, icon, line }]`. */
+export function powerStripEntries(state) {
+  return POWER_STRIP.map((p) => ({ id: p.id, name: p.name, key: powerKeyLabel(state, p.id), icon: p.icon, line: p.line }));
+}
 
 export const RAIL_SLOTS = Object.freeze([
   // FB-002 slot 0 — the travel-drive latch. It owns no digit (Num Lock/F8 is the verb, never a
@@ -239,7 +272,7 @@ export function resolveSlotLabels(bindings) {
     const ownDigit = codes.find((c) => c === `Digit${slot.index}`);
     const usable = codes.find((c) => !LOCK_KEY_CODES.has(c));
     const keyLabel = codeToLabel(ownDigit || usable || codes[0]);
-    out[slot.index] = slot.action === 'tether' ? (keyLabel ? `RMB / ${keyLabel}` : 'RMB') : keyLabel;
+    out[slot.index] = keyLabel;
   }
   return out;
 }

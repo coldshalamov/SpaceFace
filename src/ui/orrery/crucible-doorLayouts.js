@@ -81,6 +81,32 @@ ${PF} .sf-play__room { pointer-events:none; position:absolute; right:32px; botto
   color:rgb(255 255 255 / .84); background:var(--dp-fin-sheen), rgb(12 12 13 / .92); border:1px solid rgb(255 255 255 / .1);
   padding:8px 12px; border-radius:8px;
   box-shadow:var(--dp-fin-bevel), 0 6px 16px rgb(0 0 0 / .35); }
+/* THE POWER STRIP: an opaque plate on the floor of the key art, under the ship ring and clear of the
+   ship's sheet on the right and the room tag. Two columns; Telekinesis leads. */
+${PF} .sf-play__powers { position:absolute; left:calc(var(--sf-play-panel-width) + 32px); bottom:28px; right:max(380px, 22vw); box-sizing:border-box;
+  margin:0; padding:14px 16px 12px; border-radius:8px; max-height:40%; overflow:auto;
+  background:var(--dp-fin-sheen), rgb(12 12 13 / .94); border:1px solid rgb(255 255 255 / .1);
+  box-shadow:var(--dp-fin-bevel), 0 6px 16px rgb(0 0 0 / .35); }
+${PF} .sf-play__powers[hidden] { display:none !important; }
+${PF} .sf-play__powers-title { margin:0 0 8px; font:600 14px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none; color:var(--dp-lamp, #f2b950); }
+${PF} .sf-play__powers-list { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px 22px; }
+${PF} .sf-play__power { display:grid; grid-template-columns:52px minmax(0, 1fr); grid-template-areas:"key name" "key line"; column-gap:10px; row-gap:1px; align-items:center; }
+${PF} .sf-play__power-key { grid-area:key; justify-self:start; min-width:44px; height:28px; padding:0 8px; box-sizing:border-box; display:grid; place-items:center;
+  font:600 12px/1 var(--dp-face-mono, "Spline Sans Mono", monospace); letter-spacing:0; color:#f4f5f7; white-space:nowrap;
+  background:var(--dp-fin-key-face), #1c1c1f; border:1px solid rgb(255 255 255 / .2); border-radius:5px; box-shadow:var(--dp-fin-key); }
+${PF} .sf-play__power-name { grid-area:name; font:700 14px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); color:#ffffff; }
+${PF} .sf-play__power-line { grid-area:line; font:400 12.5px/1.35 var(--dp-face-read, "Instrument Sans", sans-serif); color:#a3a6ad; }
+/* narrower or shorter windows: the plate keeps every key and name, and the sentence stays for Telekinesis only */
+@media (max-width:1560px), (max-height:760px) {
+  ${PF} .sf-play__powers { max-height:none; padding:10px 14px 8px; }
+  ${PF} .sf-play__powers-list { gap:6px 14px; }
+  ${PF} .sf-play__power { grid-template-columns:48px minmax(0, 1fr); grid-template-areas:"key name"; }
+  ${PF} .sf-play__power-line { display:none; }
+  ${PF} .sf-play__power--lead { grid-column:1 / -1; grid-template-areas:"key name" "key line"; }
+  ${PF} .sf-play__power--lead .sf-play__power-line { display:block; }
+}
+${PF} .sf-play__power--lead .sf-play__power-key { border-color:var(--dp-lamp, #f2b950); color:var(--dp-lamp-hot, #ffd98c); }
+${PF} .sf-play__power--lead .sf-play__power-name { color:var(--dp-lamp-hot, #ffd98c); }
 ${PF} .sf-play__kicker { margin:0 0 8px; font:600 14px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif);
   letter-spacing:0; text-transform:none; color:var(--dp-lamp, #f2b950); }
 ${PF} .sf-play__title { margin:0; font:800 56px/1 var(--dp-face-display, "Archivo", sans-serif); letter-spacing:-.02em;
@@ -266,6 +292,7 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
   ${PF} .sf-play__art { bottom:auto; height:34%; }
   ${PF} .sf-play__img { object-position:50% 50%; }
   ${PF} .sf-play__room { display:none; }
+  ${PF} .sf-play__powers { display:none; }
   ${PF} .sf-play__panel { left:0; right:0; width:auto; top:auto; bottom:0; transform:none; padding:20px 16px 16px;
     max-height:calc(100% - 34%); border-right:0; border-top:1px solid rgb(255 255 255 / .1); }
   ${PF} .sf-play__title { font-size:44px; }

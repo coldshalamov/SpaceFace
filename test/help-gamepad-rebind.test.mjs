@@ -42,10 +42,10 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
   assert.deepEqual(stock[21], ['Station tab: next', null, 'RB / R1']);
   assert.deepEqual(stock[22], ['Travel burn', null, 'hold D-Pad Down — context wheel']);
   assert.deepEqual(stock[23], ['Auto-target', null, 'LB / L1 + D-Pad Up']);
-  assert.deepEqual(stock[28], ['Pin (anchor)', null, 'X / □']);
-  assert.deepEqual(stock[29], ['Pull (gravity well)', null, 'A / Cross']);
-  assert.deepEqual(stock[30], ['Plow (clearing wedge)', null, 'LB / L1']);
-  assert.deepEqual(stock[34], ['Cargo bag (open / close)', null, 'D-Pad Right']);
+  assert.deepEqual(stock[27], ['Pin (anchor)', null, 'X / □']);
+  assert.deepEqual(stock[28], ['Pull (gravity well)', null, 'A / Cross']);
+  assert.deepEqual(stock[29], ['Plow (clearing wedge)', null, 'LB / L1']);
+  assert.deepEqual(stock[33], ['Cargo bag (open / close)', null, 'D-Pad Right']);
   const taught = [
     ['fire', 'Fire'], ['mine', 'Mine beam'], ['boost', 'Boost'], ['contextWheel', 'Context wheel (hold: aim a slice, release to choose)'],
     ['brake', 'Brake / full stop'],
@@ -58,7 +58,7 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
     ['scanPulse', 'Scanner pulse'], ['pin', 'Pin (anchor)'],
     ['pull', 'Pull (gravity well)'], ['rig', 'Plow (clearing wedge)'],
     ['siteBeam', 'World Site beam'],
-    ['bulletTime', 'Bullet time'], ['cloak', 'Cloak'],
+    ['cloak', 'Cloak'],
     ['cruise', 'Cruise drive'], ['deployBeacon', 'Deploy nav beacon'],
     ['jettisonLot', 'Jettison cargo lot'], ['cargo', 'Cargo bag (open / close)'],
     ['gyreSnare', 'Gather (hold: gather; release: throw)'],

@@ -25,7 +25,7 @@ import { MASSLINE_BINDING_PROFILE_SPACE } from '../../core/graphicsProfileBootst
 import { POWER_LEGACY_ACTIONS } from '../../systems/powerVerbs.js';
 import { DEFAULT_BLOOM_STRENGTH } from '../../render/bloom.js';
 import { normalizeWorldResolution } from '../../core/videoSettingsDefaults.js';
-import { ADAPTIVE_PACE_ACCESSIBILITY_KEY, ADAPTIVE_PACE_DEFAULT, createGameState } from '../../core/gameState.js';
+import { createGameState } from '../../core/gameState.js';
 import {
   CANONICAL_QUALITY_PRESET_IDS,
   DEFAULT_QUALITY_PRESET,
@@ -272,7 +272,7 @@ export const REBINDABLE = ['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeL
   'brake', 'siteBeam', 'tether', 'contextWheel',
   // The five powers (owner 2026-10-22, src/systems/powerVerbs.js), in number-row order.
   'pull', 'shove', 'pin', 'bomb', 'rig', 'cycleBomb',
-  'scanPulse', 'cruise', 'reelIn', 'reelOut', 'bulletTime', 'cloak', 'travelBurn',
+  'scanPulse', 'cruise', 'reelIn', 'reelOut', 'cloak', 'travelBurn',
   // The rest of the live bound verbs: rebindable in data (input.js VERB_BINDINGS; countermeasure
   // sits in the scheme tables) but until now with no row here — "rebindable in data but no row
   // is not rebindable to a player" (below).
@@ -299,7 +299,6 @@ export const REBIND_LABELS = {
   cruise: 'Cruise drive (charge/drop)',
   reelIn: 'Tether winch in',
   reelOut: 'Tether winch out',
-  bulletTime: 'Bullet time (hold)',
   cloak: 'Cloak toggle',
   // W1-5. A latch that is rebindable in data but has no row here is not rebindable to a player.
   travelBurn: 'Travel drive (burn latch)',
@@ -322,7 +321,7 @@ export const GAMEPAD_REBINDABLE = [
   'accept', 'cancel', 'massline', 'dock', 'contextWheel', 'shove', 'fire', 'mine', 'boost', 'brake',
   'cycleTarget', 'autoTarget',
   'map', 'codex', 'pause', 'countermeasure', 'travelBurn', 'bomb', 'cycleBomb', 'tabPrev', 'tabNext',
-  'scanPulse', 'cruise', 'bulletTime', 'cloak', 'siteBeam', 'pin', 'pull',
+  'scanPulse', 'cruise', 'cloak', 'siteBeam', 'pin', 'pull',
   'rig', 'deployBeacon', 'jettisonLot', 'gyreSnare', 'steeringView', 'deployShieldPylon', 'cargo',
 ];
 export const GAMEPAD_REBIND_LABELS = {
@@ -351,7 +350,6 @@ export const GAMEPAD_REBIND_LABELS = {
   // CONTROLLER-1 shift layer — hold LB and the face/view buttons take their second seat.
   scanPulse: 'Scanner pulse',
   cruise: 'Cruise drive (charge/drop)',
-  bulletTime: 'Bullet time (hold)',
   cloak: 'Cloak toggle',
   siteBeam: 'World Site beam (selected target)',
   pin: 'Pin: drops an anchor for the Line',
@@ -1338,10 +1336,6 @@ export const settingsScreen = {
       rowToggle('Reduce flashing', () => !!ac.flashReduce, (v) => this._set(ctx, 'accessibility', 'flashReduce', v));
       rowToggle('Readable font', () => !!ac.dyslexiaFont, (v) => this._set(ctx, 'accessibility', 'dyslexiaFont', v));
       motionEffectsRow(build, s, true);
-      if (ADAPTIVE_PACE_DEFAULT) {
-        rowToggle('Slow-motion in heavy fights', () => ac[ADAPTIVE_PACE_ACCESSIBILITY_KEY] !== false,
-          (v) => this._set(ctx, 'accessibility', ADAPTIVE_PACE_ACCESSIBILITY_KEY, v));
-      }
       build.slider('Text scale', () => (Number(ac.textScale) > 0 ? Number(ac.textScale) : 1), 0.85, 1.5, 0.05,
         (value) => Math.round(value * 100) + '%',
         (value, persist) => {
@@ -1365,7 +1359,6 @@ export const settingsScreen = {
       const HOLD_TOGGLE_ROWS = [
         ['boost', 'Boost / dash'],
         ['brake', 'Brake / reverse'],
-        ['bulletTime', 'Bullet time'],
         ['gyreSnare', 'Gather (hold to gather)'],
         ['massline', 'Line hold'],
         ['reelIn', 'Tether reel in'],

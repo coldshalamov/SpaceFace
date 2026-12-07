@@ -24,6 +24,7 @@ import { FACTION_META, FACTION_BY_ID } from '../../data/factions.js';
 import { createListControls } from '../listControls.js';
 import { activeScheme, formatBindingCode, resolveActionLabel, resolveActionCodes } from '../../data/inputBindingLabels.js';
 import { powersFireOnPress } from '../../systems/powerVerbs.js';
+import { telekinesisOwned } from '../../data/telekinesis.js';
 import { staticVerbSentence } from '../../data/arsenalWords.js';
 import { resolveArsenalPresentation } from '../../data/arsenalPresentation.js';
 import { resolveGamepadBindings, GAMEPAD_DEFAULT_BINDINGS, GAMEPAD_BUTTON_LABELS, gamepadButtonNames, gamepadButtonLabels } from '../../systems/gamepad.js';
@@ -146,7 +147,6 @@ export const GAMEPAD_ROW_ACTIONS = Object.freeze([
   ['Pull (gravity well)', 'pull', (g) => g],
   ['Plow (clearing wedge)', 'rig', (g) => g],
   ['World Site beam', 'siteBeam', (g) => g],
-  ['Bullet time', 'bulletTime', (g) => g],
   ['Cloak', 'cloak', (g) => g],
   ['Cruise drive', 'cruise', (g) => g],
   ['Deploy nav beacon', 'deployBeacon', (g) => g],
@@ -172,7 +172,7 @@ const GAMEPAD_ROW_ORDER = Object.freeze([
   'Line', 'Countermeasure', 'Bomb (selected bomb)', 'Cycle bombs',
   'Cycle target', 'Open chart', 'Open codex', 'Open mission log', 'Pause', 'Dock / activate',
   'Cancel / back', 'Station tab: previous', 'Station tab: next', 'Travel burn', 'Auto-target',
-  'Cloak', 'Bullet time', 'Cruise drive',
+  'Cloak', 'Cruise drive',
   'Scanner pulse', 'Pin (anchor)', 'Pull (gravity well)', 'Plow (clearing wedge)',
   'World Site beam', 'Deploy nav beacon', 'Jettison cargo lot', 'Cargo bag (open / close)',
   'Gather (hold: gather; release: throw)',
@@ -194,7 +194,7 @@ const UNBOUND_BY_PLAYER = 'Not set. Set it in Settings';
 // Pad actions that are wheel slices (the wheel itself keeps its hold-Y seat).
 const WHEEL_SLICE_PAD_ACTIONS = Object.freeze(new Set([
   'mine', 'brake', 'countermeasure', 'travelBurn', 'cycleBomb', 'scanPulse', 'siteBeam',
-  'bulletTime', 'cloak', 'cruise', 'deployBeacon', 'deployShieldPylon', 'jettisonLot',
+  'cloak', 'cruise', 'deployBeacon', 'deployShieldPylon', 'jettisonLot',
   'gyreSnare', 'autoFire', 'reelIn', 'reelOut', 'strafeLeft', 'strafeRight',
 ]));
 // Keyboard-side slice verbs, straight from the wheel's own list — one source for "no key
@@ -287,6 +287,8 @@ export function controlSections(state) {
   // instead of an em-dash; verbs that are NOT wheel slices never falsely claim the wheel.
   const wheelKey = resolveActionLabel(state, 'contextWheel', { sep: ' ' }) || 'Q';
   const mouseSteers = mouseSteersScheme(state);
+  const tkKey = resolveActionLabel(state, 'telekinesis', { sep: ' / ', empty: 'RMB' });
+  const tkNote = telekinesisOwned(state) ? '' : ' (opens in the Pilot Tree: Powers, pilot level 3)';
   const withWheelDef = (rows) => rows.map((r) => (r[1] && r.length === 2
     && !resolveActionLabel(state, r[1])
     && WHEEL_SLICE_ACTIONS.has(r[1])
@@ -317,6 +319,10 @@ export function controlSections(state) {
       ['Mine beam (hold)', 'mine'],
       ['Draw-to-fly (optional toggle)', 'autoFire'],
       ['Countermeasure', 'countermeasure'],
+      // Right mouse is telekinesis (owner 2026-12-07): the world slows, drag boxes round what you want
+      // to move, drag an arrow, let go. The Line is its own key.
+      ['Telekinesis: right mouse, time almost stops: drag a box over what you want to throw, left-drag a direction, let go' + tkNote, null, tkKey],
+      ['Telekinesis: clear the boxes', null, 'Backspace'],
       ['Line: rope, swing, throw', 'tether'],
       ['Line directional control', null, directional || '—'],
       ['Line dedicated reel in', 'reelIn'],
@@ -343,7 +349,6 @@ export function controlSections(state) {
       ['World Site beam (selected target)', 'siteBeam'],
       ['Skim scoop (in a planet harvest band)', 'scoop'],
       ['Cruise drive (charge/drop)', 'cruise'],
-      ['Bullet time (hold)', 'bulletTime'],
       ['Cloak toggle', 'cloak'],
       ['Deploy nav beacon (open space)', 'deployBeacon'],
       ['Shield pylons — place one endpoint, then link a second: hostile ships and shots stop at the wall between them, you and your allies pass; aim at a pylon to recall its pair (needs a Pylon Projector)', 'deployShieldPylon'],
@@ -409,6 +414,10 @@ export function controlSections(state) {
     }
     if (verb === 'Line: rope, swing, throw') {
       contextCard.push([verb, null, liveLineLabel(state)]);
+      if ((context === 'flight' || context === 'combat') && telekinesisOwned(state)
+        && !rawContextRows.some(([, v]) => /telekinesis/i.test(String(v)))) {
+        contextCard.push(['Telekinesis: time almost stops, drag a box, drag a direction, let go', null, tkKey]);
+      }
       continue;
     }
     if (verb === 'Dock / interact') {

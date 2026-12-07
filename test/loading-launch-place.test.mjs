@@ -43,11 +43,11 @@ test('the loading card leads with the Line, then says the five things a stranger
   // UI-VEIL-1: the Line is the game's verb, so it is the first and largest row, one sentence.
   assert.equal(rows[0].verb, 'The Line', 'the Line leads the card');
   assert.equal(rows[0].lead, true);
-  assert.equal(flightCardRowText(rows[0]), 'Right mouse or F: rope something. Tap again to throw it.');
-  assert.deepEqual(rows.slice(1).map((row) => row.verb), ['Fly', 'Steer and aim', 'Fire', 'Powers', 'Boost', 'Pause'],
+  assert.equal(flightCardRowText(rows[0]), 'F: rope something. Tap again to throw it.');
+  assert.deepEqual(rows.slice(1).map((row) => row.verb), ['Fly', 'Steer and aim', 'Fire', 'Telekinesis', 'Powers', 'Boost', 'Pause'],
     'the other rows keep their order under it');
   const markup = readFileSync(new URL('index.html', ROOT), 'utf8');
-  assert.match(markup, /<ul class="boot-flt__list">\s*<li class="boot-flt__row boot-flt__row--lead"><span class="boot-flt__keys">Right mouse or F<\/span><span class="boot-flt__lead-words">: rope something\. Tap again to throw it\.<\/span><\/li>\s*<li class="boot-flt__row"><span class="boot-flt__verb">Fly<\/span>/,
+  assert.match(markup, /<ul class="boot-flt__list">\s*<li class="boot-flt__row boot-flt__row--lead"><span class="boot-flt__keys">F<\/span><span class="boot-flt__lead-words">: rope something\. Tap again to throw it\.<\/span><\/li>\s*<li class="boot-flt__row"><span class="boot-flt__verb">Fly<\/span>/,
     'the parse-time card matches the painted one, the Line first');
   assert.match(CSS, /\.boot-flt__row--lead \{ display:block; grid-column:1 \/ -1;[^}]*font:700 16px\/1\.3 var\(--dp-face-display/,
     'the Line row spans the card in the display face at 1.25x the 13 px rows');
@@ -65,7 +65,7 @@ test('the loading card leads with the Line, then says the five things a stranger
   assert.equal(flightCardRowText(byVerb.Powers), 'Powers — 1 Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow');
   assert.equal(byVerb.Boost.keys, 'Shift');
   assert.equal(byVerb.Pause.keys, 'Esc');
-  assert.equal(rows.length, 7, 'no slogan or extra line rides the card');
+  assert.equal(rows.length, 8, 'the Telekinesis row is the only addition to the card');
   for (const line of Object.values(LOADING_SCENE_LINE)) assert.doesNotMatch(line, /Crucible|AFTERMATH/i);
 });
 
@@ -79,7 +79,7 @@ test('the loading card reads a rebind from the live input map instead of the sto
   const rows = Object.fromEntries(flightCardRows(rebound).map((row) => [row.verb, row]));
   assert.equal(rows.Fly.keys, helmMoveKeys({ forward: ['KeyI'] }), 'the rebound forward key replaces W');
   assert.equal(rows.Fly.keys, 'I A S D');
-  assert.equal(rows['The Line'].keys, 'Right mouse or K');
+  assert.equal(rows['The Line'].keys, 'K');
   assert.equal(rows.Powers.keys, 'U Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow');
   assert.equal(rows.Boost.keys, 'J');
 });

@@ -3,7 +3,7 @@
 // Protects the contracts every surface that reads the model makes:
 //   1. one scale — exactly six bounded 1–10 stats with absolute anchors;
 //   2. the readings match their meaning — Firepower includes every damaging mount and no phantom
-//      starter gun, Speed includes the live burner gain, Power is a duration, Muscle is tow class;
+//      starter gun, Speed includes the live burner gain, Endurance is a duration, Muscle is tow class;
 //   3. monotonicity — adding a gun or mass to the SAME fit never lowers the relevant stat;
 //   4. headroom — a full legal fit is not permanently pinned at 10;
 //   5. distinctness — the starter hulls read as different characters.
@@ -291,7 +291,7 @@ test('Speed reads the live burner gain, never the boost reservoir', () => {
   assert.ok(stat(burnedSheet, 'speed').tenths > stat(bareSheet, 'speed').tenths, 'the bar moves, not just the raw');
 });
 
-test('Power is a duration: sustained fire when bounded, capacitor reserve when open', () => {
+test('Endurance is a duration: sustained fire when bounded, capacitor reserve when open', () => {
   const empty = shipStatSheet({ shipId: 'ship_kestrel' });
   const derived = getDerivedStats('ship_kestrel', [], null);
   const reserveSeconds = (derived.capMax + 5 * derived.capRegen) / 20;
@@ -592,7 +592,7 @@ test('the sheet sentence never repeats a stat name as its whole message', () => 
     const sheet = shipStatSheet({ shipId: shipDef.id });
     const line = shipSheetSentence(sheet);
     assert.ok(line && line.length > 16, `${shipDef.id} has a sentence`);
-    assert.ok(!/^(Firepower|Toughness|Speed|Handling|Power|Muscle)\.$/.test(line), 'not a naked stat name');
+    assert.ok(!/^(Firepower|Toughness|Speed|Handling|Endurance|Muscle)\.$/.test(line), 'not a naked stat name');
   }
 });
 

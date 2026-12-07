@@ -142,14 +142,14 @@ test('the rendered sheet prints the comparison caption and the strength line und
     `${level.id} prints its shared comparison rating`);
 });
 
-test('the Swarm launch panel shows and explains the actual tied Power number', () => {
+test('the Swarm launch panel shows and explains the actual tied Endurance number', () => {
   const roster = swarmDoorComparisonSheets();
   const chosen = roster[0];
   const power = shipSheetComparedWith(chosen, roster).stats.find((stat) => stat.id === 'power');
-  assert.equal(power.level, true, 'default Swarm starters share a Power rating');
+  assert.equal(power.level, true, 'default Swarm starters share an Endurance rating');
   const html = shipSheetHtml(chosen, { compact: true, comparison: roster });
   const row = html.match(/<li[^>]*data-sfs-stat="power"[^>]*>.*?<\/li>/s)?.[0] || '';
-  const rating = `Power ${power.value} of 10. The offered hulls share this rating.`;
+  const rating = `Endurance ${power.value} of 10. The offered hulls share this rating.`;
   assert.ok(row.includes(`<span class="sfs__num is-even">${power.value}</span>`));
   assert.ok(row.includes(`title="${rating}"`));
   assert.ok(row.includes(`aria-label="${rating} `));

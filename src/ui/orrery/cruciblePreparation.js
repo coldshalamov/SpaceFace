@@ -561,7 +561,7 @@ function createSwarmShipStage({ doc, spec, inline = false } = {}) {
  */
 export function createSwarmPlayFront({
   root, picks = [], pitch = '', onPlay = () => {}, onMore = () => {}, onBack = () => {},
-  resume = null, art = () => null, roomName = () => '', ship = null,
+  resume = null, art = () => null, roomName = () => '', ship = null, powers = () => [],
 } = {}) {
   const doc = root?.ownerDocument;
   if (!doc?.createElementNS || !root.querySelector) return null;
@@ -658,7 +658,29 @@ export function createSwarmPlayFront({
   leave.addEventListener('click', () => onBack());
   alt.appendChild(leave);
   panel.append(go, alt);
-  front.append(artBox, shade, room, panel);
+  // THE POWER STRIP: what a pilot can do, the key it is on and one sentence each, so the first
+  // minute does not start by guessing. Rows come from the caller (the binding table decides the
+  // key caps), so a rebound key reads true here.
+  const powersPlate = make('aside', 'sf-play__powers');
+  powersPlate.setAttribute('aria-label', 'Your powers');
+  powersPlate.append(make('h2', 'sf-play__powers-title', 'Your powers'));
+  const powersList = make('ul', 'sf-play__powers-list');
+  powersPlate.appendChild(powersList);
+  function paintPowers() {
+    const entries = typeof powers === 'function' ? powers() : powers;
+    powersList.textContent = '';
+    for (const entry of Array.isArray(entries) ? entries : []) {
+      const li = make('li', `sf-play__power${entry.id === 'telekinesis' ? ' sf-play__power--lead' : ''}`);
+      li.dataset.power = entry.id || '';
+      li.append(make('kbd', 'sf-play__power-key', entry.key),
+        make('strong', 'sf-play__power-name', entry.name),
+        make('span', 'sf-play__power-line', entry.line));
+      powersList.appendChild(li);
+    }
+    powersPlate.hidden = !powersList.children.length;
+  }
+  paintPowers();
+  front.append(artBox, shade, room, powersPlate, panel);
   root.appendChild(front);
 
   // Up/Down walk the front's stops: the chosen ship, each pick's chosen option, PLAY, then the

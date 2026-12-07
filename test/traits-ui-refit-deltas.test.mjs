@@ -51,16 +51,16 @@ test('the tags are the strongest one or two non-zero moves, signed and labelled'
     { id: 'firepower', label: 'Firepower', delta: 1, tone: 'gain' },
     { id: 'speed', label: 'Speed', delta: 6, tone: 'gain' },
     { id: 'handling', label: 'Handling', delta: -4, tone: 'loss' },
-    { id: 'power', label: 'Power', delta: 10, tone: 'gain' },
+    { id: 'power', label: 'Endurance', delta: 10, tone: 'gain' },
     { id: 'muscle', label: 'Muscle', delta: 0, tone: 'same' },
   ];
   const tags = traitTagsForDelta(rows, { limit: 2 });
-  assert.deepEqual(tags.map((tag) => tag.text), ['+Power', '+Speed']);
+  assert.deepEqual(tags.map((tag) => tag.text), ['+Endurance', '+Speed']);
   assert.deepEqual(tags.map((tag) => tag.delta), [10, 6]);
   assert.deepEqual(tags.map((tag) => tag.tone), ['gain', 'gain']);
-  assert.equal(traitTagsText(tags), '+Power \u00b7 +Speed');
+  assert.equal(traitTagsText(tags), '+Endurance \u00b7 +Speed');
   const one = traitTagsForDelta(rows, { limit: 1 });
-  assert.deepEqual(one.map((tag) => tag.text), ['+Power']);
+  assert.deepEqual(one.map((tag) => tag.text), ['+Endurance']);
 });
 
 test('a part that moves no bar says so by returning no tags', () => {

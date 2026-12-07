@@ -24,6 +24,7 @@ import { onUiFrame } from './uiFrameClock.js';
 import { pilotCardArtSvg } from './pilotCardArt.js';
 import { PILOT_CARDS_CSS, PILOT_CARDS_STYLE_ID } from './pilotCardsCss.js';
 import { injectOrrery } from './orrery/tokens.js';
+import { POWER_STRIP, powerKeyLabel } from './powerRail.js';
 
 export const PILOT_CARDS_SCREEN_ID = 'pilotCards';
 export const PILOT_CARD_INTENT = 'run:pilotCardRequested';
@@ -70,6 +71,35 @@ function branchRead(state, branchId) {
   return { id: branchId, name: branch ? branch.name : String(branchId), points: pilotPoints(state, branchId) };
 }
 
+// Which power a card bends, so the face can show that power's key and icon. Telekinesis cards
+// (the Powers branch's new nodes) name the right-mouse power; Rigger cards bend the Line; the
+// number-row cards (the tree's own bend groups) say which of 1-5 they reshape; the rest of the
+// Powers branch bends all of them.
+const BEND_POWER_ID = Object.freeze({ pull: 'pull', shove: 'shove', pin: 'pin', bomb: 'bomb', rig: 'plow' });
+const POWER_OF_CARD = Object.freeze({
+  conjurer_telekinesis: 'telekinesis', conjurer_strong_mind: 'telekinesis', conjurer_wide_mind: 'telekinesis',
+  conjurer_cold_grip: 'telekinesis', conjurer_shatter: 'telekinesis', conjurer_kindling: 'telekinesis',
+  conjurer_gravity_storm: 'telekinesis',
+  conjurer_avalanche: 'plow',
+});
+
+/** `{ id, name, key, icon }` of the power a node bends, or null (Guns, Knockback, trade...). */
+export function pilotCardPower(state, card) {
+  if (!card || card.kind === 'evolution') return null;
+  const bend = pilotBendGroupFor(card.id);
+  let id = POWER_OF_CARD[card.id] || (bend && BEND_POWER_ID[bend.power]) || null;
+  if (!id && card.branch === 'rigger') id = 'line';
+  if (!id && card.branch === 'conjurer') id = 'all';
+  if (!id) return null;
+  if (id === 'all') {
+    const first = powerKeyLabel(state, 'pull');
+    const last = powerKeyLabel(state, 'plow');
+    return { id, name: 'Every power', key: first && last ? `${first}–${last}` : 'Powers', icon: 'well' };
+  }
+  const power = POWER_STRIP.find((p) => p.id === id);
+  return power ? { id, name: power.name, key: powerKeyLabel(state, id), icon: power.icon } : null;
+}
+
 /** One card's face: everything the screen prints, from the engine's own record. Pure. */
 export function pilotCardFace(state, id) {
   const card = getPilotCard(id);
@@ -89,6 +119,7 @@ export function pilotCardFace(state, id) {
     frame: evolution ? 'evolution' : (card.tier === 'capstone' ? 'capstone' : 'standard'),
     tag: evolution ? 'Evolution' : (TIER_TAG[card.tier] || ''),
     bend: !evolution && pilotBendGroupFor(card.id) ? true : null,
+    power: pilotCardPower(state, card),
     color: evolution ? (BRANCH_LOOK[card.requires[0]] || look).color : look.color,
     color2: second ? second.color : null,
     icon: look.icon,
@@ -231,7 +262,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     card.style.setProperty('--pc', face.color);
     if (face.color2) card.style.setProperty('--pc2', face.color2);
     card.style.setProperty('--pc-i', String(index));
-    card.setAttribute('aria-label', `${index + 1}. ${face.name}. ${face.branchLine}. ${face.text}`);
+    card.setAttribute('aria-label', `${index + 1}. ${face.name}. ${face.branchLine}. ${face.text}${face.power ? ` Bends ${face.power.name}, on ${face.power.key}.` : ''}`);
 
     const top = make(doc, 'span', 'pc__top');
     const icon = make(doc, 'span', 'pc__icon');
@@ -266,6 +297,15 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     const name = make(doc, 'strong', 'pc__name', face.name);
     const text = make(doc, 'span', 'pc__text', face.text);
     body.append(name, text);
+    if (face.power) {
+      const chip = make(doc, 'span', 'pc__power');
+      chip.dataset.power = face.power.id;
+      const chipIcon = make(doc, 'span', 'pc__power-icon');
+      chipIcon.setAttribute('aria-hidden', 'true');
+      chipIcon.innerHTML = dpIcon(face.power.icon, 16);
+      chip.append(chipIcon, make(doc, 'span', 'pc__power-name', face.power.name), make(doc, 'kbd', 'pc__power-key', face.power.key));
+      body.appendChild(chip);
+    }
     if (face.bend) body.appendChild(make(doc, 'span', 'pc__tag pc__tag--bend', 'Power bend · pick one'));
 
     const foot = make(doc, 'span', 'pc__foot');

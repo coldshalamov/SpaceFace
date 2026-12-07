@@ -628,7 +628,7 @@ export const FIRST_USE_LINE = Object.freeze({
   // TEACH-05 — the mass seed's first deploy names the warning-then-collapse rule it lives
   // by; the lesson belongs at the deploy, never at the collapse.
   massSeedDeploy: 'Pin planted — swing on it with the Line. It slips before it breaks.',
-  masslineBulletTime: 'Hold to slow time.',
+  masslineBulletTime: 'Right mouse: time almost stops.',
   masslineCloak: 'Coast to stay hidden.',
   // FB-013 — the four silent heads announce themselves once, on the head's first defining
   // event (tractor capture, coupler lock, sweep cut, whip snap). Same ≤12-word drill budget.

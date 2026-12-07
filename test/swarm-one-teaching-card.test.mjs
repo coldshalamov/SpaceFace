@@ -574,7 +574,7 @@ test('round one: the rope card is first and names the live Line key; the shoot l
     bus.emit('swarm:teach', ROPE);
     assert.equal(lane.visibleId(), ROPE.id, 'the rope card is the first card the player meets');
     assert.deepEqual(lane.liveIds(), [ROPE.id], 'nothing else is on the glass or in the queue');
-    assert.match(laneText(lane), /RMB . F . Line/, 'the kicker carries the live Line key from the binding map');
+    assert.match(laneText(lane), /F . Line/, 'the kicker carries the live Line key from the binding map');
     assert.match(laneText(lane), /tap again to throw/i);
     // The live key comes from the binding map: rebinding changes the card.
     assert.ok(/RMB|F|Right/.test(laneText(lane)), 'a key is named on the card');

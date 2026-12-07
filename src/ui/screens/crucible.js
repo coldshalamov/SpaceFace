@@ -82,6 +82,7 @@ import {
 import { SURVIVAL_UNLOCK_CATALOG } from '../../data/survivalUnlocks.js';
 import { createStationRow } from '../orrery/stopDial.js';
 import { createCruciblePreparation, createSwarmPlayFront } from '../orrery/cruciblePreparation.js';
+import { powerStripEntries } from '../powerRail.js';
 import { swarmDoorExotic, swarmDoorSheetForStarterId, swarmDoorStarterCards } from '../swarmDoorTraits.js';
 import { reducedMotion as orreryMotionReduced } from '../orrery/motion.js';
 import { cabinetDailySnapshot, createCabinetAttract, createCabinetEntryBand, renderCabinetBoard } from '../swarmCabinet.js';
@@ -2810,6 +2811,7 @@ export const crucibleScreen = {
       const front = createSwarmPlayFront({
         root: rootEl,
         pitch: SWARM_FRONT_PITCH,
+        powers: () => powerStripEntries(ctx.state),
         art: () => swarmArenaArtUrl(arenaId) || kitUrl(MODE_TILE.swarm.replace(/\.png$/, '@2x.png')),
         roomName: () => (arenaDescriptions[arenaId] || [])[0] || '',
         // TRAITS-UI-1: the ship choice is the New Game yard ring and the six-bar sheet, offering
@@ -5532,6 +5534,10 @@ export function runOverBuildLine(pilot, hullName = null, gunName = null) {
   const nodes = Array.isArray(pilot && pilot.nodes) ? pilot.nodes : [];
   const evolution = nodes.map((id) => PILOT_EVOLUTIONS.find((row) => row.id === id)).find(Boolean);
   const head = [evolution && evolution.name, hullName].filter(Boolean).join(' · ') || 'Your ship';
+  // Telekinesis is owned from round 1 in Swarm, so only a level the build raised is worth a clause:
+  // Strong Mind is +1 and Gravity Storm +2 (the rulebook's levels, src/data/telekinesis.js).
+  const tkLevel = 1 + (nodes.includes('conjurer_strong_mind') ? 1 : 0) + (nodes.includes('conjurer_gravity_storm') ? 2 : 0);
+  if (tkLevel > 1) branches.push(`Telekinesis ${tkLevel}`);
   // A pilot who took no branches reads only what they flew: no clause, no slogan for it.
   return branches.length ? `${head} — ${branches.join(' · ')}` : head;
 }

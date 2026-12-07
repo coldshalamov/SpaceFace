@@ -148,6 +148,16 @@ const ART_BY_ID = Object.freeze({
   ),
 
   // ── Powers (conjurer) ───────────────────────────────────────────────────────────────────────
+  // ── Telekinesis (right mouse): a lit box round the bodies, one arrow to throw them along ────
+  conjurer_telekinesis: () => wrap(
+    `<rect x="40" y="18" width="84" height="52" fill="var(--pc)" fill-opacity=".12" stroke="var(--pc)" stroke-width="2"/>`
+    + `<path d="M40 30V18h12M112 18h12v12M124 58v12h-12M52 70H40V58" fill="none" stroke="#f6f4ee" stroke-width="2.4"/>`
+    + ENEMY(66, 36, 0.9, '#f6f4ee')
+    + ENEMY(92, 54, 0.9, '#f6f4ee')
+    + ENEMY(106, 32, 0.8, '#f6f4ee')
+    + `<path d="M136 44 L214 44" stroke="var(--pc)" stroke-width="3.2"/>`
+    + `<polyline points="198,32 214,44 198,56" fill="none" stroke="var(--pc)" stroke-width="2.6"/>`
+  ),
   conjurer_quick_cast: () => wrap(
     // Stacked fast-cycle power chevrons surging forward
     `<polyline points="48,22 72,44 48,66" fill="none" stroke="var(--pc)" stroke-opacity=".42" stroke-width="3"/>`

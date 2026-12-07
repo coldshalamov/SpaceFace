@@ -116,6 +116,15 @@ html body .pc__card:focus-visible {
   font-weight:800; font-size:clamp(21px, 3vh, 27px); line-height:1.08; letter-spacing:-.015em; text-transform:none; color:var(--pc-ink); }
 .pc__text { font-size:14.5px; line-height:1.45; letter-spacing:0; text-transform:none; font-weight:450; color:var(--pc-dim); }
 /* Power-bend note sits inside the body below the description so it never breaks the header row or clips into siblings. */
+/* The power this card bends: its icon, its name and the key it is on. */
+.pc__power { display:inline-flex; align-items:center; gap:8px; margin:2px 0 0; padding:3px 4px 3px 8px; border-radius:5px;
+  background:color-mix(in srgb, var(--pc) 10%, #0e1016); border:1px solid color-mix(in srgb, var(--pc) 30%, transparent);
+  font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-size:12.5px; font-weight:600; color:var(--pc-ink); }
+.pc__power-icon { display:inline-grid; place-items:center; color:var(--pc); }
+.pc__power-icon svg { width:16px; height:16px; }
+.pc__power-key { min-width:24px; height:22px; padding:0 7px; box-sizing:border-box; display:inline-grid; place-items:center;
+  font-family:var(--dp-face-mono, "Spline Sans Mono", monospace); font-size:11.5px; font-weight:600; color:var(--pc-ink);
+  background:#181b23; border:1px solid rgb(242 240 234 / .22); border-radius:4px; }
 .pc__tag--bend { margin:4px 0 0; align-self:flex-start;
   padding:4px 9px; border-radius:4px;
   background:color-mix(in srgb, var(--pc) 12%, #0e1016);

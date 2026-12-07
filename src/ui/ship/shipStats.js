@@ -85,7 +85,7 @@ export const SHIP_STAT_DEFS = Object.freeze([
   }),
   Object.freeze({
     id: 'power',
-    label: 'Power',
+    label: 'Endurance',
     meaning: 'How long you can keep firing before the capacitor or the heat stops you.',
     // Seconds of sustained fire. A fit with no gun (or one that never runs dry) falls back to the
     // capacitor's reserve at POWER_REFERENCE_DRAW_PER_S, so the reading is always a duration.
@@ -185,7 +185,7 @@ export function statTenthsFor(score) {
  * Sustained damage per second from the fitted guns, read off the weapon runtime the sim builds.
  * Each mount pays its OWN duty: a continuous mount's `dmg` is already per second, a cycling
  * mount's is per shot, and the heat/energy clock is that gun's own. A hot gun can no longer lower
- * every other gun's contribution; the fit-wide trigger time is the Power stat's job.
+ * every other gun's contribution; the fit-wide trigger time is the Endurance stat's job.
  *
  * The starter fallback gun `buildWeaponList(..., isPlayer=true)` injects into an empty player fit
  * is not fitted; it is ignored here (the Saucer's intrinsic emitters are marked and do count).
@@ -217,7 +217,7 @@ export function firepowerRawFor(shipDef, fittings, player, derived) {
       burstDps: dmg * shotsPerS,
       // Each mount's own clock: its heat flow and its own draw against the capacitor. Adding a
       // second gun cannot shorten the first gun's clock (that is the global-duty bug this
-      // replaced); the fit-wide trigger time is the Power stat's job.
+      // replaced); the fit-wide trigger time is the Endurance stat's job.
       seconds: Math.min(
         secondsUntilEmpty(capMax, energyPerS, capRegen),
         secondsUntilEmpty(heatMax, heatPerS, cooling),

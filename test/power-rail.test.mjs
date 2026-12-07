@@ -89,8 +89,8 @@ test('labels come from the live binding table, so a rebind moves the label', () 
   });
   assert.equal(stock[1], '1');
   assert.equal(stock[5], '5');
-  // An unbound Line must not claim a key that does nothing.
-  assert.equal(stock[6], 'RMB', 'R17: right mouse remains fixed even when the keyboard Line seat is unbound');
+  // An unbound Line must not claim a key that does nothing (right mouse is telekinesis now, never the Line).
+  assert.equal(stock[6], '', 'an unbound Line prints an empty socket, not a phantom key and not RMB');
 
   const rebound = resolveSlotLabels({ pin: ['KeyG'] });
   assert.equal(rebound[3], 'G', 'a rebound verb relabels rather than lying about Digit3');
@@ -206,11 +206,11 @@ test('the rank reads as one hotbar: a slot shows its own digit whenever the acti
   assert.equal(stock[2], '2');
   assert.equal(stock[3], '3');
   assert.equal(stock[4], '4');
-  assert.equal(stock[6], 'RMB / Space', 'R17: the Line has no digit of its own and still names RMB');
+  assert.equal(stock[6], 'Space', 'the Line has no digit of its own and prints its primary key, never RMB (telekinesis owns it)');
   // The letter keys stay bound; they just do not own the label. The tip lists them all.
   const keys = resolveSlotKeys({ bomb: ['KeyY', 'Digit4'], tether: ['Space', 'KeyF'] });
   assert.equal(keys[4], '4 · Y');
-  assert.equal(keys[6], 'RMB / Space');
+  assert.equal(keys[6], 'Space');
   // The label never invents a key: only the slot's own digit counts, and a digitless rebind
   // falls back to the primary code.
   assert.equal(resolveSlotLabels({ bomb: ['KeyY'] })[4], 'Y');
@@ -224,8 +224,8 @@ test('every verb carries its explanation bank, and a tip names the verb, the key
     assert.ok(slotDescription(slot.index) === slot.description);
   }
   assert.equal(
-    railSlotTip({ name: 'Line', keys: 'RMB / F', description: slotDescription(POWER_SLOT.line), why: 'Ready' }),
-    'Line — Hook anything: swing on heavy things, throw light ones (RMB / F)\nReady',
+    railSlotTip({ name: 'Line', keys: 'F', description: slotDescription(POWER_SLOT.line), why: 'Ready' }),
+    'Line — Hook anything: swing on heavy things, throw light ones (F)\nReady',
   );
   assert.equal(railSlotTip({ name: 'Pin', description: 'goes somewhere' }), 'Pin — goes somewhere',
     'no keys and no state invent nothing');

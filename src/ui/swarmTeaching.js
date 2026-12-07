@@ -50,7 +50,8 @@
 // Ownership: read-only presentation. It never writes state.run and never emits a gameplay intent.
 
 import { SWARM_TEACHING_TTL_S, SWARM_TEACH_MECHANIC, SWARM_TEACH_MECHANIC_BY_ENEMY } from '../data/swarmTeaching.js';
-import { verbChip } from './controlPrompts.js';
+import { verbChip, verbChipKey } from './controlPrompts.js';
+import { telekinesisOwned } from '../data/telekinesis.js';
 import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { FLIGHT_POWER_COPY, POWER_SLOT } from './powerRail.js';
@@ -462,14 +463,32 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     return retired;
   };
 
+  /**
+   * Telekinesis, the second thing a Swarm pilot is taught (owner 2026-12-07): one card, after the
+   * rope lesson has retired and the cards it held back have seated, so it queues behind them. It
+   * names the live key (right mouse unless the binding table says otherwise) and retires on the
+   * first cast.
+   */
+  const TK_MECHANIC = SWARM_TEACH_MECHANIC.power('telekinesis');
+  const offerTelekinesisLesson = () => {
+    if (!telekinesisOwned(state)) return;
+    // Right mouse is a keyboard-and-mouse seat: a pad or a touch screen has no cast to teach yet.
+    const key = verbChipKey(state, 'telekinesis');
+    if (key !== 'RMB') return;
+    offer({ id: 'swarm:tk:lesson', mechanic: TK_MECHANIC, kicker: `${key} · Telekinesis`,
+      line: 'Time almost stops. Drag a box over what you want to throw, drag a direction, let go.' });
+  };
+
   /** Let go of round one's rope gate: the sticky rope card steps aside and the held cards seat in order. */
   const releaseRopeGate = () => {
     const wasHolding = ropeGate.hold || ropeGate.held.length > 0;
     ropeGate.hold = false;
-    if (!wasHolding) return;
-    for (const rec of [...cards.values()]) if (rec.card.sticky) retireCard(rec.card.id);
-    const held = ropeGate.held.splice(0);
-    for (const raw of held) offer(raw);
+    if (wasHolding) {
+      for (const rec of [...cards.values()]) if (rec.card.sticky) retireCard(rec.card.id);
+      const held = ropeGate.held.splice(0);
+      for (const raw of held) offer(raw);
+    }
+    offerTelekinesisLesson();
   };
 
   /** The mechanic is a fact the player demonstrated, whether or not a card was live to retire. */
@@ -539,6 +558,8 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       for (const m of [SWARM_TEACH_MECHANIC.ropeThrow, SWARM_TEACH_MECHANIC.throw]) { spend(m); used(m); }
       releaseRopeGate();
     }));
+    // The first telekinesis cast (a release that fires, the sim's `telekinesis:cast`) is the proof.
+    unsubs.push(bus.on('telekinesis:cast', () => { spend(TK_MECHANIC); used(TK_MECHANIC); }));
     // Round one teaches the gun first: the first player shot itself is the proof.
     unsubs.push(bus.on('combat:fire', (p) => {
       const shooter = p && (p.ownerId ?? p.sourceId);
@@ -555,6 +576,9 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       const wave = p && Number.isInteger(p.wave) ? p.wave : null;
       if (wave == null) return;
       if (wave !== 1) { ropeGate.hold = false; ropeGate.held.length = 0; }
+      // The rope lesson already learned (a second run this session): no gate will release, so the
+      // telekinesis card comes with the round itself.
+      if (wave === 1 && !ropeGate.hold && teachingMechanicUsed(SWARM_TEACH_MECHANIC.ropeThrow)) offerTelekinesisLesson();
       const keep = `swarm:brief:${wave}`;
       for (const id of [...cards.keys()]) {
         if (id.startsWith('swarm:brief:') && id !== keep && !id.startsWith(`${keep}:`)) retireCard(id);
