@@ -5,7 +5,7 @@
 
 import { hash32 } from '../core/rng.js';
 import { FACTION_BY_ID } from './factions.js';
-import { SECTORS } from './sectors.js';
+import { SECTORS, SECTOR_BY_ID } from './sectors.js';
 import { FLAVOR_PACKS } from './flavor/index.generated.js';
 
 export const CONFLICT_REACTION_SURFACES = Object.freeze({
@@ -80,7 +80,6 @@ const STATION_FACTION_BY_ID = (() => {
   return map;
 })();
 
-const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 const EMPTY_ENTRIES = Object.freeze([]);
 const ENTRIES_BY_SURFACE = Object.freeze(Object.fromEntries(
   Object.entries(SURFACE_CONFIG).map(([surface, config]) => {

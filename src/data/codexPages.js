@@ -16,7 +16,7 @@ import { SHIPS } from './ships.js';
 import { MODULES } from './modules.js';
 import { WEAPONS } from './weapons.js';
 import { FACTION_KITS } from './factions/index.js';
-import { SECTORS } from './sectors.js';
+import { SECTORS, SECTOR_BY_ID } from './sectors.js';
 import { FAUNA_SPECIES } from './alienFauna.js';
 import { faunaFamily } from './discoveryPresentation.js';
 import { FIGURES } from './narrative.js';
@@ -490,7 +490,6 @@ const FIGURE_ALWAYS = new Set(['protagonist', 'kessler', 'hale', 'slate', 'quinn
 
 // ── Composers ────────────────────────────────────────────────────────────────────────────
 
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const FACTION_BY_ID = new Map(Object.values(FACTION_KITS).map((k) => [k.id, k]));
 
 function factionName(id) {

@@ -5,7 +5,7 @@
 import { hash32, mulberry32 } from '../../core/rng.js';
 import { globalToSectorLocalForSector, sectorLocalToGlobalForSector } from '../sectorCoordinates.js';
 import { zonesForSector, zoneThreat } from '../sectorZones.js';
-import { SECTORS } from '../sectors.js';
+import { SECTOR_BY_ID } from '../sectors.js';
 import { ENEMY_BY_ID } from '../enemies.js';
 import { effectiveRegionalSecurity } from '../../systems/regionalEcology.js';
 
@@ -130,7 +130,7 @@ export function planUniqueWreckEncounter({
 export function sectorSecurityOf(state) {
   const sid = state.world && state.world.currentSectorId;
   if (!sid) return 0.5;
-  const def = SECTORS.find((sector) => sector.id === sid);
+  const def = SECTOR_BY_ID.get(sid);
   const baseline = def && Number.isFinite(def.security) ? def.security : 0.5;
   return effectiveRegionalSecurity(state, sid, baseline);
 }
@@ -151,7 +151,7 @@ function resolveEncounter(enc, zone, sectorId, dayIndex, seq, rng, {
   let variantKind = null;
 
   if (enc.variant === 'distress') {
-    const secDefForDistress = SECTORS.find((sector) => sector.id === sectorId);
+    const secDefForDistress = SECTOR_BY_ID.get(sectorId);
     const secForDistress = secDefForDistress && Number.isFinite(secDefForDistress.security)
       ? secDefForDistress.security : 0.5;
     let genuine = rng() < (Number.isFinite(enc.genuineChance) ? enc.genuineChance : 0.6);

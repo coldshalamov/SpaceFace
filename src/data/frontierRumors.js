@@ -9,7 +9,7 @@ import { playerBearingLetter } from '../core/playerCompass.js';
 import { hash32 } from '../core/rng.js';
 import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 import { DOCK_DENY_REASONS, dockDenyReason, stationMinRepFor } from './dockDeny.js';
-import { SECTORS } from './sectors.js';
+import { SECTORS, SECTOR_BY_ID } from './sectors.js';
 import { stationGrudge, stationGrudgeRefusal } from '../economy/stationConditions.js';
 
 export const FRONTIER_RUMOR_DAY_SECONDS = 600;
@@ -188,7 +188,6 @@ export const FRONTIER_RUMOR_KINDS = Object.freeze([
 ]);
 
 const KIND_BY_ID = new Map(FRONTIER_RUMOR_KINDS.map((row) => [row.id, row]));
-const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 const STATION_SOURCE = new Map();
 for (const sector of SECTORS) {
   for (const station of sector.stations || []) {

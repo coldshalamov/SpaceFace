@@ -1,6 +1,6 @@
 // LW-01 finite hardware recipes. These describe bodies; worldRecords owns their
 // durable capture/materialization and SG-02 alone writes their physical motion.
-import { SECTORS } from './sectors.js';
+import { SECTORS, SECTOR_BY_ID } from './sectors.js';
 import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 import {
   LANTERN_WARD_ID, LANTERN_WARD_SECTOR, LANTERN_WARD_ANCHOR,
@@ -44,7 +44,7 @@ const validVitals = (value, role) => value?.hullMax === hulls[role]
   && Number.isFinite(value.hull) && value.hull > 0 && value.hull <= value.hullMax;
 
 export function lanternWardCanonicalAnchor() {
-  const sector = SECTORS.find(row => row.id === LANTERN_WARD_SECTOR);
+  const sector = SECTOR_BY_ID.get(LANTERN_WARD_SECTOR);
   const local = sector?.pois?.find(row => row.id === LANTERN_WARD_ANCHOR)?.pos;
   return local ? sectorLocalToGlobalForSector(local, LANTERN_WARD_SECTOR) : null;
 }

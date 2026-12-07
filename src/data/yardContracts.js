@@ -22,7 +22,7 @@
  * decides whether that delivery is lawful, never whether it counts.
  */
 
-import { SECTORS } from './sectors.js';
+import { SECTOR_BY_ID } from './sectors.js';
 
 // --- Stable ids --------------------------------------------------------------
 
@@ -125,7 +125,7 @@ export const YARD_CUES = {
 // All positions are offsets from the yard sink's live position; the spawn code
 // resolves the anchor at materialization time (depot3 has no authored pos).
 function sectorRecord() {
-  return SECTORS.find((s) => s && s.id === YARD_SECTOR_ID) || null;
+  return SECTOR_BY_ID.get(YARD_SECTOR_ID) || null;
 }
 
 export function yardSinkPos() {

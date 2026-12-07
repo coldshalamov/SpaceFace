@@ -1561,6 +1561,11 @@ export const STATION_SECTOR_BY_ID = frozenIndex(
 // name, built once at load in row order; a reader's own defaulting stays at its read.
 export const SECTOR_NAME_BY_ID = frozenIndex(SECTORS, (s) => s.id, (s) => s.name);
 
+// The whole-row table (FH1 pack-sector-index): the id→row index readers used to rebuild
+// privately as `new Map(SECTORS.map((s) => [s.id, s]))` — same key, same row value, built
+// once at load in row order; a reader's own fallback stays at its read.
+export const SECTOR_BY_ID = frozenIndex(SECTORS, (s) => s.id, (s) => s);
+
 // Locking a berth discloses public services only; the black-market desk stays hidden.
 export function stationContactServices(stationId) {
   const station = STATION_BY_ID.get(stationId);

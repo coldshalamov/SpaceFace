@@ -7,11 +7,10 @@
 
 import { hash32 } from '../core/rng.js';
 import { counted } from '../core/numberFormat.js';
-import { SECTORS } from './sectors.js';
+import { SECTOR_BY_ID } from './sectors.js';
 import { FACTION_BY_ID } from './factions.js';
 import { STATION_BY_ID } from './sectors.js';
 
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 
 export function deedPlaceName(deed) {
   if (!deed) return 'somewhere';

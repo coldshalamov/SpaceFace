@@ -14,7 +14,7 @@
 // the single persisted truth; the system in systems/worldPressure.js writes it,
 // these helpers read it. No RNG, no wall clock, no control flow beyond lookup.
 
-import { SECTORS } from './sectors.js';
+import { SECTORS, SECTOR_BY_ID } from './sectors.js';
 import { CAL_DAY_S, CAL_WEEK_DAYS, calendarDay } from './worldCalendar.js';
 import { faction as HELIX } from './factions/helix.js';
 import { FRONTIER_CORE_GATE_PATCHES } from './frontierRegions/index.js';
@@ -157,18 +157,17 @@ export function gateTransitClosed(state, a, b) {
  * Returns a Set of sector ids. Pure — plain state reads only.
  */
 export function reachableSectorIds(state, startId, { mode = 'drive', includeWormholes = true } = {}) {
-  const byId = new Map(SECTORS.map((s) => [s.id, s]));
   const seen = new Set();
-  if (!startId || !byId.has(startId)) return seen;
+  if (!startId || !SECTOR_BY_ID.has(startId)) return seen;
   seen.add(startId);
   const q = [startId];
   while (q.length) {
     const u = q.shift();
-    const su = byId.get(u);
+    const su = SECTOR_BY_ID.get(u);
     const next = [...(su.neighbors || [])];
     if (includeWormholes && su.wormholeTo && su.wormholeTo.sectorId) next.push(su.wormholeTo.sectorId);
     for (const v of next) {
-      if (seen.has(v) || !byId.has(v)) continue;
+      if (seen.has(v) || !SECTOR_BY_ID.has(v)) continue;
       if (mode === 'gate' && !(su.wormholeTo && su.wormholeTo.sectorId === v)
           && gateTransitClosed(state, u, v)) continue;
       seen.add(v);

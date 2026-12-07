@@ -1,5 +1,5 @@
 import { CAL_DAY_S, CAL_YEAR_DAYS, stationShiftAt, stormSeasonAt } from './worldCalendar.js';
-import { SECTORS } from './sectors.js';
+import { SECTOR_BY_ID } from './sectors.js';
 import { SHIPS } from './ships.js';
 import { COMMODITIES } from './commodities.js';
 import { aceById } from './namedAces.js';
@@ -159,7 +159,6 @@ export function vergeGateReceiptRows(state) {
 // One plain flag is written by this batch: `morrow_hundred`, written by the Morrow launch
 // path (src/systems/morrow.js) at the hundredth departure — the leg that owns the moment.
 
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 
 function sectorDisplayName(id) {
   const sector = SECTOR_BY_ID.get(id);

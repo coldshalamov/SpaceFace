@@ -17,7 +17,7 @@
 // seed-stable, so the same body returns across sector residency until a player terminal outcome
 // (destroyed/captured) tombstones the record.
 
-import { SECTORS } from './sectors.js';
+import { SECTOR_BY_ID } from './sectors.js';
 import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 
 export const FACTION_BERTH_SCHEMA_VERSION = 1;
@@ -210,7 +210,7 @@ export function factionBerthsInSector(sectorId) {
 // converted to galactic-global XZ; pieces ride dx/dz off that apron centre.
 export function factionBerthApronGlobal(berth) {
   if (!berth || !berth.anchor || berth.anchor.type !== 'station') return null;
-  const sector = SECTORS.find((row) => row.id === berth.sectorId);
+  const sector = SECTOR_BY_ID.get(berth.sectorId);
   const station = sector && (sector.stations || []).find((row) => row.id === berth.anchor.id);
   if (!station || !station.pos) return null;
   return sectorLocalToGlobalForSector({
