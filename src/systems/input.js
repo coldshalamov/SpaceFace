@@ -24,6 +24,7 @@ import {
   captureLineIdentity,
   eventCaptureWallMs,
   flightKeyDownDescriptor,
+  flightMouseUpDescriptor,
   flightKeyUpDescriptor,
   flightMouseDownDescriptor,
   laneViewportOverride,
@@ -31,6 +32,7 @@ import {
   selectedWorldSiteTarget,
   viewportSize,
 } from '../core/inputCapture.js';
+import { requestInstantTick } from '../core/clock.js';
 // Input system: samples keyboard + mouse, projects the cursor to the world plane, and writes
 // state.input each tick. THREE control schemes, picked by settings.gameplay.controlScheme
 // ('pilot' default | 'helm-assist' | 'classic'):
@@ -953,6 +955,7 @@ function pushTelekinesisEdge(host, kind, pressed) {
   if (pending.length >= TELEKINESIS_EDGE_CAP) return;
   const at = kind === 'cancel' ? { x: 0, z: 0 } : telekinesisCursor(host);
   pending.push({ kind, pressed, x: at.x, z: at.z });
+  if (kind === 'cancel') requestInstantTick();
 }
 
 /** Publish this tick's edges (called first thing in update): the array is reset, then refilled. */
@@ -1037,6 +1040,7 @@ export function domMouseUpEvent(host, d = {}) {
     if (host._tkLeftDown) {
       host._tkLeftDown = false;
       pushTelekinesisEdge(host, 'left', false);
+      requestInstantTick();
     }
     host._m0 = false;
   }
@@ -1044,6 +1048,7 @@ export function domMouseUpEvent(host, d = {}) {
   if (d.button === 2 && host._tkRightHeld) {
     host._tkRightHeld = false;
     pushTelekinesisEdge(host, 'right', false);
+    if (d.tap === true) requestInstantTick();
   }
 }
 
@@ -1328,7 +1333,7 @@ export const input = {
       onCanvasChanged: (canvas) => { this._canvas = canvas; },
       suppressContextMenu: true,
     });
-    listen(windowTarget, 'mouseup', (e) => domMouseUpEvent(this, { type: 'mouseup', button: e.button, timeStamp: e.timeStamp, capturedAt: eventCaptureWallMs(e) }), { capture: true });
+    listen(windowTarget, 'mouseup', (e) => domMouseUpEvent(this, { ...flightMouseUpDescriptor(e), capturedAt: eventCaptureWallMs(e) }), { capture: true });
     listen(windowTarget, 'pointercancel', () => this.releaseHeldControls('pointercancel'));
     const pointerLockTarget = typeof document !== 'undefined' ? document : null;
     listen(pointerLockTarget, 'visibilitychange', () => {
