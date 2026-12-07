@@ -161,7 +161,7 @@ const prompt = [
   `Step 1: read AGENTS.md, then design/program/fleet/PROTOCOL.md in full.`,
   `Step 2: read design/program/fleet/packets/${packetId}.md in full. It is your whole job: do all of it.`,
   `Step 3: write your receipt to ${receiptRel} using the protocol's headings.`,
-  `MACHINE SAFETY: anything that starts the game, a browser or Electron (check:playable, player-truth, probes, ui-bench, the gate) must run through the lock: node scripts/fleet/game-lock.mjs run -- <command>. Never run two at once. Never run the whole test suite. Never search git history with -S/-G/--all or git grep over old revisions (the history holds ~5 GB of binary assets; it exhausts the machine's memory) — read the working tree and recent 'git log -n 20' instead.`,
+  `MACHINE SAFETY: anything that starts the game, a browser or Electron (check:playable, player-truth, probes, ui-bench, the gate) must run through the lock: node scripts/fleet/game-lock.mjs run -- <command>. So must every heavy check (npm run check:sim, scripts/sf-sim.mjs, bench-sim-fight, behaviour-lock): each takes ~1.5 GB and four at once starved the machine on 12-07. Never run two at once. Never run the whole test suite. Never search git history with -S/-G/--all or git grep over old revisions (the history holds ~5 GB of binary assets; it exhausts the machine's memory) — read the working tree and recent 'git log -n 20' instead.`,
   `Work until the packet is finished or genuinely blocked. Do not ask questions; nobody will answer.`,
   ...(backend === 'deepseek' ? [`PARALLEL SUBAGENTS: you have a \`subagent\` tool and the account handles heavy concurrency. After reading the packet, split it into independent pieces and run them as parallel subagents in one step. Give each subagent its exact files and exact instructions, and never let two touch the same file. Do not spawn more than 6 at once, and do not run game boots in subagents. Then integrate their work yourself, run the packet's checks, commit by exact path if the packet says to, and write the receipt. Tiny packets need no split.`] : []),
 ].join('\n');
@@ -278,6 +278,11 @@ let tail = '';
 // command line carries this run's stamp — the prompt names the run's receipt path.
 function killWorkerTree(child) {
   try { execFileSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { try { child.kill(); } catch { /* gone */ } }
+  // An OpenCode run lives in the shared background service: killing the client leaves the session (and its
+  // subagents) working. Interrupt it there too.
+  if (backend in OPENCODE_MODELS && !OPENCODE_PROFILE[backend]) {
+    try { execFileSync(process.execPath, [join(REPO, 'scripts', 'fleet', 'oc-reap.mjs'), `--session=${OPENCODE_SESSION}`], { stdio: 'ignore', timeout: 120_000 }); } catch { /* best effort */ }
+  }
   if (process.platform !== 'win32') return;
   try {
     const ps = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${stamp}') -and $_.ProcessId -ne ${process.pid} } | ForEach-Object { taskkill /PID $_.ProcessId /T /F | Out-Null }`;
