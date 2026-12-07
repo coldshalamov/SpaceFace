@@ -10,7 +10,7 @@
 // reproduces it exactly.
 
 import { TRAVEL_LANES, buildLaneGeometry } from './travelLaneRoutes.js';
-import { SECTORS } from './sectors.js';
+import { SECTOR_BY_ID } from './sectors.js';
 import { globalToSectorLocalForSector } from './sectorCoordinates.js';
 import { hash32 } from '../core/rng.js';
 
@@ -31,7 +31,6 @@ export const RACE_BAND_IDS = Object.freeze(['razor', 'standard', 'finish']);
 const RAZOR_CAP_MULT = 1.15;
 const STANDARD_CAP_MULT = 1.9;
 
-const SECTOR_BY_ID = new Map((SECTORS || []).map((s) => [s && s.id, s]));
 
 /** Lane chord inside-playable span: keep gates clear of the sector origin and the far cell. */
 const LANE_COURSE_MIN_ALONG_WU = 700;
