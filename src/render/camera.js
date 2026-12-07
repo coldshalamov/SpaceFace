@@ -384,9 +384,6 @@ const ZOOM_OUT_STEP_MAX_FRAME_DT = 0.1; // a stall must not turn the rate into a
 // Flyable-ship remaster stills must use this pose: tools/blender/spaceface_chase_camera.py
 // (60° tilt, 50° vertical FOV, offset (0, D*sin60, -D*cos60)). Studio beauty cameras do not count.
 
-/** Cap on the bounded stunt-hush trail the camera exposes for probes and tests. */
-const STUNT_HUSH_LOG_CAP = 8;
-
 /**
  * Distance falloff for a camera shake raised by a WORLD event (a ship dying somewhere) rather than
  * by something happening to the player.
@@ -517,36 +514,6 @@ export function applyMasslineReleaseCameraCue(cameraController, state, payload =
   return receipt;
 }
 
-// FB-082 — the best moment gets the room. The audio side admits a stunt hush (razor-rated
-// release or slingshot apex, one per STUNT_HUSH_GAP_MS) and stamps the shared camera record
-// with a tick-marked beat the same tick; the chase camera consumes the stamp once — a release
-// push-zoom held for the hush's own envelope. Reduced motion keeps the hush and drops the
-// zoom; the hold is a frozen frame, not vestibular motion, so it rides the killCam precedent
-// and survives reduce. The beat is push-zoom + hold only: no trauma, no particles.
-export const STUNT_HUSH_BEAT_ZOOM = 0.1;
-export const STUNT_HUSH_BEAT_ZOOM_DURATION_S = 0.65;
-// The hush envelope (HUSH.stunt in audioSystem.js): attack 0.35 + hold 0.28 + release 0.45.
-// Audio publishes the total on the beat; this is the fallback when the stamp omits it.
-export const STUNT_HUSH_BEAT_HOLD_S = 1.08;
-// A beat is "the same tick" while the sim clock has not moved more than one tick past it;
-// older stamps are swallowed so a hush can never zoom late.
-export const STUNT_HUSH_BEAT_MAX_AGE_TICKS = 1;
-
-export function resolveStuntHushCameraCue(beat, motionReduced = false) {
-  const admitted = !!(beat && beat.kind === 'stunt' && Number.isFinite(beat.tick));
-  const reduced = motionReduced === true;
-  return {
-    schema: 'spaceface.stuntHushCameraCue.v1',
-    tick: admitted ? Math.trunc(beat.tick) : null,
-    zoom: admitted && !reduced,
-    zoomFactor: admitted && !reduced ? STUNT_HUSH_BEAT_ZOOM : 0,
-    durationS: admitted && !reduced ? STUNT_HUSH_BEAT_ZOOM_DURATION_S : 0,
-    holdS: admitted ? Math.max(0, finiteOr(beat.holdS, STUNT_HUSH_BEAT_HOLD_S)) : 0,
-    reducedMotion: reduced,
-  };
-}
-
-
 export function createChaseCamera(state, viewport = globalThis.window, projectionCamera = null, eventBus = null) {
   const trailerStaging = createTrailerStaging(state, eventBus);
   const foundryOpening = createFoundryOpeningCamera();
@@ -667,9 +634,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   adoptFlybyHandoffDirector(cameraDirector);
   let _holdT = 0;
   let _deathCam = false;
-  // FB-082 stunt-hush beats: last consumed stamp + bounded trail (probe/test surface).
-  let _stuntHushTick = -1;
-  const _stuntHushLog = [];
   let _directorFrame = cameraDirector.output;
   let _industrialZoomRevision = 0;
   const _directorView = {
@@ -948,16 +912,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     },
     // R10: camera shake is gone — there is no killCam: a kill reads through wreckage, fire,
     // light and audio, never through a camera beat.
-    // CX-019: consume stunt-hush stamps without zoom punch or camera offset.
-    stuntHushBeat(beat) {
-      const cue = resolveStuntHushCameraCue(beat, isMotionReduced(state));
-      if (cue.tick == null || cue.tick === _stuntHushTick) return null;
-      _stuntHushTick = cue.tick;
-      _stuntHushLog.push({ tick: cue.tick, zoom: false, holdS: 0 });
-      if (_stuntHushLog.length > STUNT_HUSH_LOG_CAP) _stuntHushLog.shift();
-      return { ...cue, zoom: false, zoomFactor: 0, durationS: 0, holdS: 0 };
-    },
-    stuntHushLog() { return _stuntHushLog.slice(); },
     // PQ-159.02: freeze chase composition for `durationS` so a rated moment reads. Reduce-motion
     // skips the hold (a freeze is not vestibular motion).
     hold(durationS, cause) {
@@ -1026,20 +980,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       // state, so every frame it hands the same truth over. Off (the default and the state after
       // photo mode exits) is an idempotent no-op on the graph.
       syncPhotoFilterStage(state);
-      // FB-082: an admitted stunt hush stamps the shared camera record the same tick — consume
-      // the stamp here so the hush and the room land together, once per admission. A stamp
-      // older than the same-tick window is swallowed so a hush can never zoom late.
-      const stuntBeat = c.stuntHushBeat;
-      if (stuntBeat && Number.isFinite(stuntBeat.tick)) {
-        const beatTick = Math.trunc(stuntBeat.tick);
-        const simTick = Number(state.tick);
-        const age = Number.isFinite(simTick) ? Math.abs(simTick - beatTick) : Infinity;
-        if (age <= STUNT_HUSH_BEAT_MAX_AGE_TICKS) {
-          this.stuntHushBeat(stuntBeat);
-        } else if (beatTick > _stuntHushTick) {
-          _stuntHushTick = beatTick;
-        }
-      }
       if (photo && photo.active && photo.freeCamera !== false) {
         foundryOpening.dismiss(state.run);
         _racingBlend.mix = 0;
