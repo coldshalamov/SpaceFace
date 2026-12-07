@@ -1,4 +1,3 @@
-import { fallbackWarmDelayMs, loadingShellVisible, mayForceWarmSlice } from './idleWarmPolicy.js';
 import { messages as spanishMessages } from './catalogs/es-ES.js';
 import { messages as frenchMessages } from './catalogs/fr-FR.js';
 import { messages as germanMessages } from './catalogs/de-DE.js';
@@ -34,11 +33,9 @@ const englishMessages = deferredCatalog(DEFAULT_LOCALE);
 
 const LOCALE_TOKEN_RE = /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/;
 let keyByEnglishMessageMap = null;
-let reverseIndexBuilds = 0;
 
 function keyByEnglishMessage() {
   if (keyByEnglishMessageMap === null) {
-    reverseIndexBuilds += 1;
     const map = new Map();
     for (const [key, entry] of Object.entries(englishMessages).sort(([a], [b]) => a.localeCompare(b))) {
       const message = typeof entry === 'string' ? entry : entry && entry.message;
@@ -48,9 +45,6 @@ function keyByEnglishMessage() {
   }
   return keyByEnglishMessageMap;
 }
-
-/** Diagnostics: how many times the reverse English→key index has been built (0 or 1). */
-export function reverseIndexBuildCount() { return reverseIndexBuilds; }
 
 /** The five languages a player can pick. English is first: it is the default unless chosen.
  * FB-107: a machine-filled locale is labelled honestly — the "(machine preview)" suffix is
@@ -228,110 +222,3 @@ export function ensureLocalizationReady() {
 // The source-text entry never starts inventory work for English. The full keyed entry
 // retains its import barrier, and boot/settings/Continue explicitly prepare non-English.
 
-// Post-eval warm for the deferred data, for a non-English startup only: an English boot reads
-// authored copy straight from the code, so it pays none of this — no en-US fetch, no reverse
-// index, no readiness scans, no translated-catalog warm. A later Settings pick or a saved
-// non-English profile prepares on demand through ensureLocaleReady. The chain runs once the
-// blocking eval task returns to the event loop, inside the media-gate window, so the
-// parse/translate passes finish before the Settings menu mounts. Sliced via
-// warmTranslatedCatalog so no single task stalls a frame; a real consumer arriving mid-warm
-// still resolves synchronously on first access.
-export function warmLocalizationCatalogs() {
-  if (typeof window === 'undefined') return;
-  if (startupLocale === DEFAULT_LOCALE) return;
-  // The boot locale leads: a `?locale=` pick warms ahead of the rest. en-US is always second —
-  // every fallback chain ends there, so it is the catalog `t()` touches first.
-  // W141-N8: only catalogs a consumer can actually read are warmed — a `?locale=` token
-  // naming a non-shipped locale used to spend warm slices on dead data. SHIPPED_LOCALES is a
-  // plain const, so the filter never materializes the deferredRows proxy.
-  const warmQueue = [...new Set([startupLocale, DEFAULT_LOCALE, 'es-ES', 'fr-FR', 'de-DE', 'pt-BR'])]
-    .filter((locale) => SHIPPED_LOCALES.includes(locale));
-  // Phased warm chain (W141-BG-2/BG-3): every step is its own sub-frame task.
-  //  0 — englishMessages materialize alone (generated JSON parse ~30-40ms) — otherwise it
-  //      piggybacks on whichever consumer touches the catalog first.
-  //  1 — keyByEnglishMessage (~86-90ms loop, inputs cached): it backs every localizeText,
-  //      so leaving it for idle or the first consumer moves the cost into title paint.
-  //  2 — localeReadiness per shipped locale (memoized, ~15-25ms each): pre-pays the
-  //      per-entry scans so the rows materialize below is a freeze, not a parse.
-  //  3 — SHIPPED_LANGUAGE_ROWS materializes with all inputs cached — trivial.
-  //  4 — translated catalogs at ~400 rows/slice (W141-N3) — every task stays sub-frame.
-  let warmPhase = 0;
-  let warmIndex = 0;
-  const warmStep = () => {
-    if (warmPhase === 0) {
-      void Object.keys(englishMessages).length;
-      warmPhase = 1;
-      setTimeout(warmStep, 0);
-      return;
-    }
-    if (warmPhase === 1) {
-      keyByEnglishMessage();
-      warmPhase = 2;
-      setTimeout(warmStep, 0);
-      return;
-    }
-    if (warmPhase === 2) {
-      if (warmIndex < SHIPPED_LOCALES.length) {
-        localeReadiness(SHIPPED_LOCALES[warmIndex]);
-        warmIndex += 1;
-        setTimeout(warmStep, 0);
-        return;
-      }
-      warmPhase = 3;
-      warmIndex = 0;
-    }
-    if (warmPhase === 3) {
-      void SHIPPED_LANGUAGE_ROWS.length;
-      warmPhase = 4;
-      setTimeout(warmStep, 0);
-      return;
-    }
-    if (warmIndex < warmQueue.length) {
-      const locale = warmQueue[warmIndex];
-      if (!isIdleWarmLocale(locale)) {
-        if (warmTranslatedCatalog(locale, 400)) warmIndex += 1;
-        setTimeout(warmStep, 0);
-        return;
-      }
-      // A locale nobody is reading yet only warms in idle time: its machine-translate pass
-      // (~0.5 s of main-thread JS across the four non-English catalogs) used to land as
-      // back-to-back timer tasks through the menu, New Game and loading. A switch to that
-      // locale still builds it synchronously on first access, exactly as before.
-      scheduleIdleWarm(warmStep);
-    }
-  };
-  const isIdleWarmLocale = (locale) => locale !== startupLocale && locale !== DEFAULT_LOCALE;
-  const scheduleIdleWarm = (step) => {
-    // globalThis.window reads undefined where no host exists (pure Node, workers) — a bare
-    // `window` identifier would throw inside these deferred callbacks instead.
-    const host = globalThis.window;
-    if (!host || typeof host.requestIdleCallback !== 'function') {
-      // No idle callback (Safari, older browsers, Node). Re-queueing the same step re-entered this
-      // branch without ever taking a slice (warmIndex never moved), a permanent zero-delay timer spin.
-      // Take one slice per spaced tick instead, and none while the loading shell animates.
-      const timer = setTimeout(() => {
-        const doc = host && host.document;
-        if (!loadingShellVisible(doc)
-          && warmIndex < warmQueue.length && isIdleWarmLocale(warmQueue[warmIndex])
-          && warmTranslatedCatalog(warmQueue[warmIndex], 120)) warmIndex += 1;
-        if (warmIndex < warmQueue.length) step();
-      }, fallbackWarmDelayMs(host && host.document));
-      // A background warm never holds a Node tool or test process open (a browser timer is a plain number).
-      if (timer && typeof timer.unref === 'function') timer.unref();
-      return;
-    }
-    host.requestIdleCallback((deadline) => {
-      // A main thread that never idles still converges: a timed-out callback takes one slice.
-      if (mayForceWarmSlice({ didTimeout: deadline.didTimeout, doc: host.document })
-        && warmIndex < warmQueue.length && isIdleWarmLocale(warmQueue[warmIndex])) {
-        if (warmTranslatedCatalog(warmQueue[warmIndex], 120)) warmIndex += 1;
-      }
-      while (warmIndex < warmQueue.length && isIdleWarmLocale(warmQueue[warmIndex])
-        && deadline.timeRemaining() > 6) {
-        if (warmTranslatedCatalog(warmQueue[warmIndex], 120)) warmIndex += 1;
-      }
-      if (warmIndex < warmQueue.length) step();
-    }, { timeout: 30000 });
-  };
-  void ensureLocalizationReady().then(() => setTimeout(warmStep, 0)).catch(() => {});
-}
