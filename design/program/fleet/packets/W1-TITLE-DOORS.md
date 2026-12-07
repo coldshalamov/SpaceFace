@@ -14,7 +14,7 @@ Budget: 2.5 hours.
 1. One ordered door ladder. Tab/Shift+Tab and the arrow keys move along the same list; the spatial arrow mapping may stay as the arrow accelerator but it moves focus within that one list, never through a second roving table. The first live door is focused when the title shows. Delete whichever of the two systems becomes redundant.
 2. A door whose screen is not registered yet renders a visible loading state: dimmed card, a short "Loading…" line in the door's own sub-label slot, and no hover/press response; it becomes live the moment its screen registers (subscribe to the existing registration point; no polling loop). Reuse existing kit styles; no new art.
 3. Clicking or pressing a still-loading door keeps today's honest path (`pushWhenReady`, `mainMenu.js:160`), unchanged.
-Files: `src/ui/screens/mainMenu.js` (and its own stylesheet if the loading look needs a rule).
+Files: `src/ui/screens/mainMenu.js` (and its own stylesheet if the loading look needs a rule). Do NOT edit `src/ui/kit/dom.js`: every screen shares it and the Settings job owns it today.
 
 ## Checks
 - A new `node --test` file builds the title in the repo's DOM test harness (`git grep -l "screens/mainMenu" -- test` shows how): on show the first live door has focus; one Tab cycle visits each door exactly once; a door whose screen is unregistered carries the loading state and loses it when the screen registers.

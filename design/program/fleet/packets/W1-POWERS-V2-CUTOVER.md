@@ -23,5 +23,8 @@ Files: the ones named above only.
 - `npm run -s check:sim`: the 47a replay has no fields system (it is a strict no-op there), so its sha256 must stay `63e8df38df2c427abe3060a79ff06a75c46b4fd2f5d85ce8b89b88a2ced4b31e`. If it moves, stop and say why in the receipt.
 - Known red before you started (not yours): `M2 player slalom…`, three `SFQ-I008 seed 4242…`, `mutation: deleting lane hysteresis…`.
 
+## Replays
+This change is EXPECTED to move behaviour-lock swarm replays that use powers. Do not re-record anything and do not chase those diffs; the lead runs behaviour-lock and re-records after landing. Only the 47a sha above must hold.
+
 ## Rules
 Edit only the files named. No game boots, browsers, stills or captures. Never stash, reset, restore, rebase or amend. Receipt: what the player now gets, the files, the commit hash, the test results.

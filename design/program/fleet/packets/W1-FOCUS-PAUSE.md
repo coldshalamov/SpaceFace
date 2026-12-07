@@ -14,7 +14,7 @@ The verbs are one kit `words()` list (`src/ui/screens/pause.js:1307`) = one rovi
 2. Arrows keep their rail walk exactly as today (`pause.js:1403-1414`); arrows and Tab move the same focus.
 3. Focus lands on Resume when the sheet opens. Esc resumes (keep today's behaviour if it already does).
 4. Delete the "one stop per group" roving seating for the pause verb list only (the rail visuals stay).
-Files: `src/ui/screens/pause.js` (and `overlayFocusTrap.js` only if its API needs a parameter; additive).
+Files: `src/ui/screens/pause.js` (and `overlayFocusTrap.js` only if its API needs a parameter; additive). Do NOT edit `src/ui/kit/dom.js`: every screen shares it and the Settings job owns it today.
 
 ## Checks
 - A new `node --test` file builds the pause sheet in the repo's DOM test harness (find how existing pause tests build it with `git grep -l "screens/pause" -- test`): Tab from Resume visits every verb then the pin, then wraps to Resume; Shift+Tab reverses; arrows still move between rail items.

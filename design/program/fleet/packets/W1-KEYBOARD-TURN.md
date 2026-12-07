@@ -22,5 +22,8 @@ Files: `src/data/inputBindingLabels.js`, `src/systems/input.js`, and the one fil
 - `npm run -s check:sim`: sha256 `63e8df38df2c427abe3060a79ff06a75c46b4fd2f5d85ce8b89b88a2ced4b31e`. If it moves, stop and write in the receipt which input path the 47a tape takes through your change; do not re-record.
 - Known red before you started (not yours): `M2 player slalom…`, three `SFQ-I008 seed 4242…`, `mutation: deleting lane hysteresis…`.
 
+## Replays
+Do not re-record anything. The lead runs behaviour-lock after landing.
+
 ## Rules
 Edit only the files named. No game boots, browsers, stills or captures. Never stash, reset, restore, rebase or amend. Receipt: what the player now gets, the files, the commit hash, the test results.
