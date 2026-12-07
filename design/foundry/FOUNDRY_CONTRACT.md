@@ -148,4 +148,5 @@ additionally strips Blender's volatile PNG metadata (Date/Time/RenderTime tEXt c
 
 The foundry harness itself produces validated candidates + evidence (step 1). Steps 2–4 put a
 candidate into the game: they change the shared parts manifest, the runtime part loaders and the
-release payload.
+release payload. `assets/ships/release/` is build output: the release build regenerates it, and
+it is never edited by hand ([`assets/ships/AGENTS.md`](../../assets/ships/AGENTS.md)).

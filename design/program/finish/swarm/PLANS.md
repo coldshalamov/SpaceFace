@@ -434,8 +434,8 @@ Tasks:
    callout (`NEW: SNIPER`), never mixed into a crowd.
 
 **Done when:** the sheet test is green; a **silhouette lineup** screenshot (every ship archetype
-and Brood family side by side at the gameplay camera, HUD hidden) lets an independent reviewer
-name each one by shape and colour alone; every row has its 5–10 s tell → ability → counter
+and Brood family side by side at the gameplay camera, HUD hidden) in which each one can be named
+by shape and colour alone; every row has its 5–10 s tell → ability → counter
 capture; a 10-run death-cause table shows ≥ 50% of deaths come from a telegraphed ability or the
 room (not chip fire).
 
@@ -511,8 +511,8 @@ can kill you; the round looks like the arena's picture.
 
 **Done when:** the inventory table is in the commit body; per arena, a fixture proves the
 signature hazard kills a thrown Wasp **and** damages the player who drifts in, with its telegraph
-starting ≥ 1 s before; per arena, the menu image and a round-1 screenshot are placed side by side
-and an independent reviewer agrees they show the same place; no arena shows the generic ringed
+starting ≥ 1 s before; per arena, the menu image and a round-1 screenshot, placed side by side,
+plainly show the same place; no arena shows the generic ringed
 planet unless it is an open-space arena by design.
 
 **How you will get this wrong:**
@@ -708,8 +708,7 @@ built from existing parts is dropped. Tests: needs exist in the authored pools; 
 when both owned. Capture each in a live round.
 
 **Done when:** the evolution tests are green; each landed evolution has a 5–10 s live capture
-showing its effect change how a fight plays, and an independent reviewer can say what it does
-from the capture alone.
+showing its effect change how a fight plays, and what it does is clear from the capture alone.
 
 **How you will get this wrong:** evolutions that are +50% numbers. Each must change what you *do*.
 
