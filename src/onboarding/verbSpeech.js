@@ -36,7 +36,6 @@ import { massline2Flag, travelFlag } from '../data/featureFlags.js';
 export const SHELF_VERBS = Object.freeze([
   Object.freeze({ key: 'travelBurn', action: 'travelBurn', flagSet: 'travel', flag: 'travelBurn', trigger: 'longStraight' }),
   Object.freeze({ key: 'chargeThrow', action: 'chargeThrow', trigger: 'hostileCharge' }),
-  Object.freeze({ key: 'bulletTime', action: 'bulletTime', flagSet: 'massline2', flag: 'bulletTime', trigger: 'moduleFit' }),
   Object.freeze({ key: 'cloak', action: 'cloak', flagSet: 'massline2', flag: 'cloak', trigger: 'cloakFit' }),
   Object.freeze({ key: 'deployBeacon', action: 'deployBeacon', trigger: 'event:beacon:deployed' }),
   Object.freeze({ key: 'toggleSkimCollector', action: 'toggleSkimCollector', trigger: 'event:planet:collector' }),

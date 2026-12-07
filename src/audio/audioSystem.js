@@ -290,13 +290,6 @@ export const BULLET_TIME_AUDIO = Object.freeze({
   loopRate: 0.85,
   musicMult: 0.630957, // -4 dB
 });
-export const ADAPTIVE_PACE_AUDIO = Object.freeze({
-  openHz: 20000,
-  cutoffHz: 9000,
-  semitoneDrop: 1.5,
-  attackS: 0.45,
-  releaseS: 0.75,
-});
 
 // Combat choreography: the mix builds with threat instead of sitting flat. `rt.threat`
 // (recomputed at MUSIC_RECOMPUTE_S) leans the combat fader in and the music fader out, and a
@@ -603,7 +596,7 @@ export function applyBulletTimeAudioTreatment(rt, requestedActive, muted = false
     if (!voice || !isPhysicalAudioBus(voice.busName)) continue;
     for (const source of voice && voice.sources || []) {
       if (voice.busName === 'ambient') {
-        const rate = (voice._baseLoopRate || 1) * rt._bulletTimePitch * (rt._adaptivePacePitch || 1);
+        const rate = (voice._baseLoopRate || 1) * rt._bulletTimePitch;
         try { source.playbackRate?.setTargetAtTime(rate, now, duration / 3); }
         catch (_) { if (source.playbackRate) try { source.playbackRate.value = rate; } catch (__) {} }
       } else setRate(source);
@@ -3010,9 +3003,6 @@ export const audio = {
     rt._bulletTimePitch = 1;
     rt._bulletTimeMusicMult = 1;
     rt._bulletTimeFilters = [];
-    rt._adaptivePaceDepth = 0;
-    rt._adaptivePacePitch = 1;
-    rt._adaptivePaceFilters = [];
     // --- psychoacoustic drama layer ---
     rt._hush = null;               // active breathless-moment envelope (see HUSH / hushGainAt)
     rt._lastWhipMs = -1e9;         // wallclock of last near-miss whip-crack (min-gap collapse)
@@ -4269,18 +4259,6 @@ export const audio = {
       filter.frequency.value = HULL_BREACH_MIX.openHz;
       filter.Q.value = 0.5;
     }
-    // Adaptive pace has its own shallow low-pass stage for music and ambience. It is not the
-    // bullet-time bus treatment: weapon/combat and engine voices bypass it entirely.
-    const musicPaceFilter = ctx.createBiquadFilter();
-    const ambientPaceFilter = ctx.createBiquadFilter();
-    for (const filter of [musicPaceFilter, ambientPaceFilter]) {
-      filter.type = 'lowpass';
-      filter.frequency.value = ADAPTIVE_PACE_AUDIO.openHz;
-      filter.Q.value = 0.45;
-    }
-    musicPaceFilter.connect(musicBreach);
-    ambientPaceFilter.connect(ambientBreach);
-    rt._adaptivePaceFilters = [musicPaceFilter, ambientPaceFilter];
     engineBreach.connect(engineSlowFilter);
     ambientBreach.connect(ambientSlowFilter);
     combatBreach.connect(combatSlowFilter);
@@ -4289,7 +4267,7 @@ export const audio = {
     rt._breachCutHz = HULL_BREACH_MIX.openHz;
     rt._breachBed = null;
     engineBus.connect(engineBreach);
-    ambientBus.connect(ambientPaceFilter);
+    ambientBus.connect(ambientBreach);
     combatBus.connect(combatBreach);
     // Occlusion stubs: positional voices on the physical buses route through one shared
     // lowpass per bus while the listener sits inside a pressurized space — the world outside
@@ -4306,13 +4284,13 @@ export const audio = {
     uiBus.connect(sfxBus);
     commsBus.connect(sfxBus);
     sfxBus.connect(master);
-    musicBus.connect(musicPaceFilter);
+    musicBus.connect(musicBreach);
     // PQ-158.05: one convolver per environment class, wet-tapped from the two mix buses.
     if (rt._environmentMix && typeof rt._environmentMix.destroy === 'function') rt._environmentMix.destroy();
     rt._environmentMix = createEnvironmentMixRuntime(ctx, master);
     try {
       sfxBus.connect(rt._environmentMix.send);
-      musicPaceFilter.connect(rt._environmentMix.send);
+      musicBus.connect(rt._environmentMix.send);
     } catch (_) {}
     master.connect(limiter);
     limiter.connect(ctx.destination);
@@ -7611,8 +7589,7 @@ export const audio = {
     const loopSynthPeak = Math.max(0.02, sampleBuffer ? peak * (1 - sampleBinding.share) : peak);
     const baseLoopRate = options.rate || 1;
     const loopRate = baseLoopRate
-      * (isPhysicalAudioBus(busName) ? (rt._bulletTimePitch || 1) : 1)
-      * (busName === 'ambient' ? (rt._adaptivePacePitch || 1) : 1);
+      * (isPhysicalAudioBus(busName) ? (rt._bulletTimePitch || 1) : 1);
     const v = playRecipe(ctx, recipe, dest, {
       peakGain: loopSynthPeak,
       rate: loopRate,
@@ -9099,7 +9076,7 @@ export const audio = {
   },
 
   _musicNoteFreq(note, octave) {
-    return this._noteFreq(note, octave) * (this.rt && this.rt._adaptivePacePitch || 1);
+    return this._noteFreq(note, octave);
   },
 
   _playThemeMotif(motif, ctx, t, bar, beat, sixteenth, busNode, delayNode, vel, wave) {

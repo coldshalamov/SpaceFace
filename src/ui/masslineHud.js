@@ -11,7 +11,7 @@
 //   2. CLOAK DETECTION RING — the world-radius circle showing how close someone must be to see
 //      you; grows with thrust/fire, shrinks while coasting dark (pixel radius derived from
 //      worldToScreen like the hud.js target arcs).
-//   3. METER CHIPS — bullet-time and cloak energy as sf-chip pills with micro-fills, in a
+//   3. METER CHIPS — cloak energy as sf-chip pills with micro-fills, in a
 //      standalone cluster beside the bottom-left stack (its own container; the three-anchor
 //      layout contract is untouched).
 //   4. CADENCE READOUT — the Massline Cadence overlay's pre-release instrument (phase, ON VECTOR
@@ -751,7 +751,6 @@ function writeMasslineHudFields(fields, state, player) {
   const solution = throwState.solution || EMPTY_HUD_OBJECT;
   const selfSolution = throwState.selfSolution || EMPTY_HUD_OBJECT;
   const cloak = ml2.cloak || EMPTY_HUD_OBJECT;
-  const bulletTime = ml2.bulletTime || EMPTY_HUD_OBJECT;
   const playerState = state.player || EMPTY_HUD_OBJECT;
   const receipt = state.masslineAcquisition || EMPTY_HUD_OBJECT;
   const selected = receipt.selected || EMPTY_HUD_OBJECT;
@@ -785,7 +784,7 @@ function writeMasslineHudFields(fields, state, player) {
     && !(playerState.remoteMassline && playerState.remoteMassline.active)
     && !(playerState.tether && playerState.tether.active)
     && !(state.massSeed && state.massSeed.latchPreview && state.massSeed.latchPreview.word)
-    && !cloak.active && !bulletTime.active
+    && !cloak.active
     && denial0 == null && verdict0 == null && !inkActive;
   if (quiescent) {
     fields[index++] = 'idle';
@@ -793,7 +792,6 @@ function writeMasslineHudFields(fields, state, player) {
     fields[index++] = !!video.motionReduce;
     fields[index++] = access.motionPreference;
     fields[index++] = !!access.flashReduce;
-    fields[index++] = !!massline2Flag('bulletTime');
     fields[index++] = !!massline2Flag('cloak');
     fields[index++] = typeof window !== 'undefined' ? window.innerWidth : '';
     fields[index++] = typeof window !== 'undefined' ? window.innerHeight : '';
@@ -801,7 +799,6 @@ function writeMasslineHudFields(fields, state, player) {
       || finite(player && player.mass));
     fields[index++] = !!cloak.available;
     fields[index++] = cloak.energy;
-    fields[index++] = bulletTime.energy;
     return index;
   }
   fields[index++] = player && player.pos && player.pos.x;
@@ -857,8 +854,6 @@ function writeMasslineHudFields(fields, state, player) {
   fields[index++] = !!cloak.available;
   fields[index++] = cloak.energy;
   fields[index++] = cloak.radius;
-  fields[index++] = !!bulletTime.active;
-  fields[index++] = bulletTime.energy;
   fields[index++] = snare.receiptId;
   fields[index++] = !!snare.valid;
   fields[index++] = snare.source && snare.source.x;
@@ -986,7 +981,6 @@ function writeMasslineHudFields(fields, state, player) {
     : '';
   fields[index++] = typeof window !== 'undefined' ? window.innerWidth : '';
   fields[index++] = typeof window !== 'undefined' ? window.innerHeight : '';
-  fields[index++] = !!massline2Flag('bulletTime');
   fields[index++] = !!massline2Flag('cloak');
   index = appendEntityFields(fields, index, state, throwState.payloadId);
   index = appendEntityFields(fields, index, state, throwState.aimTargetId);
@@ -1375,7 +1369,6 @@ export const masslineHud = {
   _hideSwarmJargon(dom) {
     setStyle(dom.snagMark, 'display', 'none');
     if (this._lean) masslineMarkRecord.snag.show = false;
-    setStyle(dom.btPill, 'display', 'none');
     setStyle(dom.ckPill, 'display', 'none');
     if (dom.strainPill) setStyle(dom.strainPill, 'display', 'none');
     if (dom.ridePill) setStyle(dom.ridePill, 'display', 'none');
@@ -2296,13 +2289,6 @@ export const masslineHud = {
   },
 
   _updateMeters(dom, ml2, state) {
-    const bt = ml2.bulletTime;
-    const showBt = massline2Flag('bulletTime') && bt && (bt.active || bt.energy < 0.999);
-    setStyle(dom.btPill, 'display', showBt ? 'flex' : 'none');
-    if (showBt) {
-      setStyle(dom.btFill, 'transform', `scaleX(${clamp01(bt.energy)})`);
-      setClass(dom.btPill, 'ml2-on', !!bt.active);
-    }
     const ck = ml2.cloak;
     const showCk = massline2Flag('cloak') && ck && ck.available;
     setStyle(dom.ckPill, 'display', showCk ? 'flex' : 'none');
@@ -2431,7 +2417,6 @@ export const masslineHud = {
     setStyle(dom.ringSvg, 'display', 'none');
     if (dom.orbitSvg) setStyle(dom.orbitSvg, 'display', 'none');
     this._hideAcquisitionPreview(dom);
-    setStyle(dom.btPill, 'display', 'none');
     setStyle(dom.ckPill, 'display', 'none');
     if (dom.strainPill) setStyle(dom.strainPill, 'display', 'none');
     if (dom.ridePill) setStyle(dom.ridePill, 'display', 'none');
@@ -2620,7 +2605,6 @@ export const masslineHud = {
       meters.appendChild(pill);
       return { pill, bar, text };
     };
-    const bt = makePill('FOCUS', 'ml2-bt');
     const ck = makePill('CLOAK', 'ml2-cloak');
     const strain = makePill('LINE', 'ml2-strain');
     // FB-006 — the RIDE chip: the same pill grammar, naming the hitchhike state while it lives.
@@ -2658,7 +2642,7 @@ export const masslineHud = {
       throwEl, throwLabel, selfEl, selfLabel, ringSvg, ringCircle,
       orbitSvg, orbitCircle,
       threatMark, threatMarkLabel, snagMark, snagMarkLabel,
-      btPill: bt.pill, btFill: bt.bar, ckPill: ck.pill, ckFill: ck.bar,
+      ckPill: ck.pill, ckFill: ck.bar,
       strainPill: strain.pill, strainFill: strain.bar, strainText: strain.text,
       ridePill: ride.pill, rideFill: ride.bar,
     };

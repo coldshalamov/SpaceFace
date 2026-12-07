@@ -210,6 +210,9 @@ export function mergeProfileSettings(baseSettings, profileSettings) {
   for (const key of LOCKED_GAMEPLAY_KEYS) {
     if (Object.prototype.hasOwnProperty.call(baseGameplay, key)) merged.gameplay[key] = baseGameplay[key];
   }
+  // The heavy-fight slow motion was retired with combat pace: an old profile or save still carries
+  // its switch, and it is dropped on read so it can never come back through a later merge.
+  if (isPlainObject(merged.accessibility)) delete merged.accessibility.slowMotionInHeavyFights;
   return merged;
 }
 

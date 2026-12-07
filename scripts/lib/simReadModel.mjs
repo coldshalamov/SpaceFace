@@ -1631,8 +1631,7 @@ function projectDomainLeaf(rule, v, state) {
       shown.solution = selectPresentationFields(line.solution, LINE_SOLUTION_FIELDS);
       shown.selfSolution = selectPresentationFields(line.selfSolution, LINE_SOLUTION_FIELDS);
     }
-    return { throw: shown, cloak: selectPresentationFields(v.cloak, ['active','available','energy','radius','baseRadius']),
-      bulletTime: selectPresentationFields(v.bulletTime, ['active','energy']) };
+    return { throw: shown, cloak: selectPresentationFields(v.cloak, ['active','available','energy','radius','baseRadius']) };
   }
   if (rule?.project === 'lineSolution') return selectPresentationFields(v, LINE_SOLUTION_FIELDS);
   if (rule?.project === 'fields') {

@@ -1169,10 +1169,6 @@ export const onboarding = {
       this._dropKickJustSpoke = !before
         && !!(this.state.player.hints && this.state.player.hints.masslineJettisonImpulse);
     }));
-    this._unsubs.push(bus.on('bulletTime:start', (p) => {
-      if (!massline2Flag('bulletTime')) return;
-      this._showHint('masslineBulletTime', firstUseLine('masslineBulletTime'), p);
-    }));
     this._unsubs.push(bus.on('cloak:engaged', (p) => {
       if (!massline2Flag('cloak')) return;
       this._showHint('masslineCloak', firstUseLine('masslineCloak'), p);
@@ -1201,8 +1197,6 @@ export const onboarding = {
 
     this._unsubs.push(bus.on('module:equipped', (p) => {
       if (!p || !this.state || p.shipId !== this.state.playerId) return;
-      // bulletTime rides the first fit of any kind — the moment the hull stops being stock.
-      this._speakShelfVerb('bulletTime');
       // cloak speaks only when the fit actually grants a shroud — teaching a verb with no
       // hardware behind it is the lie the trigger exists to prevent.
       if (fittedCloakModule(this.state)) this._speakShelfVerb('cloak');

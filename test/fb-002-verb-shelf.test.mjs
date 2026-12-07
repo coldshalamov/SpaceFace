@@ -1,6 +1,6 @@
 // FB-002 / FB-116 / FB-117 — the verb shelf: every bound verb is spoken exactly once,
 // in the player's own device vocabulary, on the moment the verb matters. Covers the
-// seven untaught bound verbs (travelBurn, chargeThrow, bulletTime, cloak, deployBeacon,
+// six untaught bound verbs (travelBurn, chargeThrow, cloak, deployBeacon,
 // toggleSkimCollector, jettisonLot): device labels, glyph sets, rebind liveness, touch
 // neutrality, rail deferral, once-per-profile stamps, and the live contextual triggers.
 
@@ -148,9 +148,9 @@ function addHostile(state, x, z, targetPlayer = true) {
 }
 
 // ── Roster & copy ──────────────────────────────────────────────────────────────
-test('shelf roster: seven bound verbs, unique keys and actions, each with a trigger', () => {
-  assert.equal(SHELF_VERBS.length, 7);
-  assert.equal(SHELF_VERB_KEYS.length, 7);
+test('shelf roster: six bound verbs, unique keys and actions, each with a trigger', () => {
+  assert.equal(SHELF_VERBS.length, 6);
+  assert.equal(SHELF_VERB_KEYS.length, 6);
   const keys = new Set();
   const actions = new Set();
   for (const v of SHELF_VERBS) {
@@ -167,8 +167,8 @@ test('line copy: ≤12 words, binding appended only when a label exists', () => 
     const words = SHELF_VERB_LINES[v.key].trim().split(/\s+/).length;
     assert.ok(words <= 12, `${v.key} line ${words} words exceeds drill budget`);
   }
-  assert.equal(shelfVerbLine('travelBurn', 'L3'), 'The burn keeps the speed — L3.');
-  assert.equal(shelfVerbLine('travelBurn', ''), 'The burn keeps the speed.');
+  assert.equal(shelfVerbLine('travelBurn', 'L3'), 'Your burn holds the speed — L3.');
+  assert.equal(shelfVerbLine('travelBurn', ''), 'Your burn holds the speed.');
   assert.equal(shelfVerbLine('nonexistent', 'X'), '');
 });
 
@@ -280,7 +280,7 @@ test('beacon/collector/jettison receipts each speak their verb exactly once', ()
   h.bus.emit('beacon:deployed', { x: 1, z: 2 });
   assert.equal(h.firstUse.length, 1);
   assert.equal(h.firstUse[0].verbId, 'shelf:deployBeacon');
-  assert.equal(h.firstUse[0].text, 'The beacon marks the spot — U.');
+  assert.equal(h.firstUse[0].text, 'The beacon marks the spot.');
   h.bus.emit('beacon:deployed', { x: 3, z: 4 });
   assert.equal(h.firstUse.length, 1, 'second deploy must not re-speak');
   assert.equal(h.state.player.hints[shelfHintKey('deployBeacon')], true);
@@ -302,31 +302,29 @@ test('beacon/collector/jettison receipts each speak their verb exactly once', ()
   assert.equal(h.firstUse.length, 3, 'jettison is once-per-profile');
 });
 
-test('module:equipped on the player ship speaks bulletTime; a shroud fit speaks cloak', () => {
+test('a shroud fit on the player ship speaks cloak; a plain fit and a foreign ship speak nothing', () => {
   const h = boot();
+  // The retired slow-time verb used to speak on the first fit of any kind. Now only a fit that
+  // actually grants a shroud teaches anything.
   h.bus.emit('module:equipped', { shipId: 1, defId: 'mod_massline_spool_l' });
-  assert.equal(h.firstUse.length, 1);
-  assert.equal(h.firstUse[0].verbId, 'shelf:bulletTime');
-  assert.equal(h.firstUse[0].text, 'The clock widens — Caps Lock.');
-  // A fit that grants a shroud speaks cloak; the foreign ship's fit does neither.
+  assert.equal(h.firstUse.length, 0, 'a plain fit teaches nothing');
   h.bus.emit('module:equipped', { shipId: 999, defId: 'mod_cloak_mk1' });
-  assert.equal(h.firstUse.length, 1, 'a foreign ship fit teaches the player nothing');
+  assert.equal(h.firstUse.length, 0, 'a foreign ship fit teaches the player nothing');
   h.state.player.ownedShips[0].fittings = ['mod_cloak_mk1'];
   h.bus.emit('module:equipped', { shipId: 1, defId: 'mod_cloak_mk1' });
   h.drain();
-  assert.equal(h.firstUse.length, 2);
-  assert.equal(h.firstUse[1].verbId, 'shelf:cloak');
-  assert.equal(h.firstUse[1].text, 'The shroud is fitted — `.');
+  assert.equal(h.firstUse.length, 1);
+  assert.equal(h.firstUse[0].verbId, 'shelf:cloak');
+  assert.equal(h.firstUse[0].text, 'The shroud is fitted — V.');
 });
 
 test('feature-flag-gated verbs stay silent while their feature is off', () => {
   const h = boot();
   h.state.runtime.features = { massline2: { enabled: false }, travel: { travelBurn: false } };
-  assert.equal(shelfVerbEnabled(SHELF_VERBS.find((v) => v.key === 'bulletTime'), h.state), false);
-  h.bus.emit('module:equipped', { shipId: 1, defId: 'mod_massline_spool_l' });
+  assert.equal(shelfVerbEnabled(SHELF_VERBS.find((v) => v.key === 'travelBurn'), h.state), false);
   h.bus.emit('beacon:deployed', {});
   const spoke = h.firstUse.map((p) => p.verbId);
-  assert.ok(!spoke.includes('shelf:bulletTime'), 'flag-off verb must not speak');
+  assert.ok(!spoke.includes('shelf:travelBurn'), 'flag-off verb must not speak');
   assert.ok(spoke.includes('shelf:deployBeacon'), 'ungated verbs still speak');
 });
 
@@ -352,7 +350,7 @@ test('chargeThrow speaks on the cadence tick when a hostile closes on a racked c
   h.sys._tickShelfVerbs(0.25, h.state);
   assert.equal(h.firstUse.length, 1);
   assert.equal(h.firstUse[0].verbId, 'shelf:chargeThrow');
-  assert.equal(h.firstUse[0].text, 'A charge is racked — 4/Y.');
+  assert.equal(h.firstUse[0].text, 'A charge is racked — 4.');
   h.sys._tickShelfVerbs(0.25, h.state);
   assert.equal(h.firstUse.length, 1, 'once only');
 });
@@ -366,7 +364,7 @@ test('travelBurn speaks after ~3 s above the governed cap with nobody hunting', 
   h.sys._tickShelfVerbs(0.25, h.state); // 3.0 s
   assert.equal(h.firstUse.length, 1);
   assert.equal(h.firstUse[0].verbId, 'shelf:travelBurn');
-  assert.equal(h.firstUse[0].text, 'The burn keeps the speed — Num Lock/F8.');
+  assert.equal(h.firstUse[0].text, 'Your burn holds the speed.');
   // The timer resets when speed drops below the governed cap.
   const h2 = boot();
   const p2 = h2.state.entities.get(1);

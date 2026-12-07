@@ -116,7 +116,7 @@ test('pre-registry bootstrap applies current graphics profile without rewriting 
   assert.equal(storage.writes(), 0);
 });
 
-test('unstamped Cinematic migrates to Flow while preserving the heavy-fight pace opt-out', () => {
+test('unstamped Cinematic migrates to Flow, and the retired heavy-fight slow-motion switch is dropped on read', () => {
   const raw = JSON.stringify({ settings: {
     gameplay: { stuntMoments: 'cinematic' }, accessibility: { slowMotionInHeavyFights: false },
   } });
@@ -126,7 +126,8 @@ test('unstamped Cinematic migrates to Flow while preserving the heavy-fight pace
   assert.equal(bootstrapProfileSettingsBeforeRegistry(state, storage), true);
   assert.equal(state.settings.gameplay.stuntMoments, 'flow');
   assert.equal(state.settings.gameplay.stuntMomentsDefaultVersion, STUNT_MOMENTS_DEFAULT_VERSION);
-  assert.equal(state.settings.accessibility.slowMotionInHeavyFights, false);
+  assert.equal(state.settings.accessibility.slowMotionInHeavyFights, undefined,
+    'combat pace is gone, so its old switch does not survive a profile read');
   assert.equal(storage.getItem(PROFILE_SETTINGS_KEY), raw);
   assert.equal(storage.writes(), 0);
 });
