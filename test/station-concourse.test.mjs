@@ -11,7 +11,9 @@ import {
   buildConcourseNews,
   hasWorksAtStation,
   buildConcourseDoors,
+  jobsDoorSummary,
 } from '../src/ui/station/concourseModel.js';
+import { missionDockAttention, MISSION_ATTENTION_KIND } from '../src/missions/missionAttention.js';
 
 function makeDockedState(stationId = 'station_helios') {
   const state = createGameState(4242);
@@ -91,4 +93,34 @@ test('buildConcourseNews returns one prioritized line and elevates Law Desk fine
   const urgent = buildConcourseNews(state, 'station_helios', helios);
   assert.equal(urgent.priority, 'urgent');
   assert.match(urgent.text, /350 cr/);
+});
+
+test('Jobs door reads the shared turn-in attention kind and falls back when cargo is missing', () => {
+  const { state } = makeDockedState('station_helios');
+  const mission = {
+    id: 'job-helios-turn-in', status: 'active', type: 'cargo_delivery',
+    stationId: 'station_tethys', destStationId: 'station_helios', destSectorId: 'sector_helios_prime',
+    title: 'Haul repair plate', reward_cr: 300,
+    params: { cmdtyId: 'cmdty_ore_iron', qty: 2 },
+  };
+  const offer = {
+    id: 'board-open-1', status: 'offered', type: 'cargo_delivery', stationId: 'station_helios',
+    destStationId: 'station_tethys', title: 'Open freight', reward_cr: 250, params: {},
+  };
+  state.missions.active = [mission];
+  state.missions.boards = { station_helios: { slots: [offer] } };
+  state.player.cargo.items.cmdty_ore_iron = 2;
+
+  const attention = missionDockAttention(state, 'station_helios');
+  assert.equal(attention.kind, MISSION_ATTENTION_KIND.TURN_IN);
+  assert.equal(jobsDoorSummary(state, 'station_helios', attention), '1 job ready to turn in · 1 open');
+  const doors = buildConcourseDoors(state, 'station_helios', resolveStationIdentity(state, 'station_helios'));
+  assert.equal(doors.find((door) => door.id === 'contracts').summary, '1 job ready to turn in · 1 open');
+
+  state.player.cargo.items.cmdty_ore_iron = 0;
+  const missing = missionDockAttention(state, 'station_helios');
+  assert.equal(missing.kind, MISSION_ATTENTION_KIND.ACTIVE);
+  const summary = jobsDoorSummary(state, 'station_helios', missing);
+  assert.ok(summary.startsWith('Haul repair plate'));
+  assert.ok(!summary.includes('ready to turn in'));
 });

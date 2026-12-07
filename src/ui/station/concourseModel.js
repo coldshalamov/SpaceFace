@@ -19,6 +19,7 @@ import { generateContacts, missionBoardSlots } from './barContacts.js';
 import { disabledServiceWhy, playerYardSummary } from './serviceQuotes.js';
 import { holdUnitSellPrice } from './stationHubModel.js';
 import { missionDockAttention } from './missionDockAttention.js';
+import { MISSION_ATTENTION_KIND } from '../../missions/missionAttention.js';
 import { isChoiceECourierReady } from '../../story/endings/eligibility.js';
 import { decantQuote } from '../../systems/stationServices.js';
 import { counted } from '../numberFormat.js';
@@ -536,7 +537,7 @@ function marketDoorSummary(state, stationId) {
   return `${movePart} · ${holdPart}`;
 }
 
-function jobsDoorSummary(state, stationId, attention) {
+export function jobsDoorSummary(state, stationId, attention) {
   let offers = [];
   try { offers = missionBoardSlots(state, stationId) || []; } catch (_) { offers = []; }
   const openCount = offers.length;
@@ -545,7 +546,7 @@ function jobsDoorSummary(state, stationId, attention) {
     const pay = Math.max(0, Math.round(Number(offer?.reward ?? offer?.reward_cr ?? offer?.rewardCr ?? offer?.payout) || 0));
     if (pay > bestPay) bestPay = pay;
   }
-  if (attention && attention.kind === 'turnin') {
+  if (attention && attention.kind === MISSION_ATTENTION_KIND.TURN_IN) {
     return `1 job ready to turn in${openCount > 0 ? ` · ${openCount} open` : ''}`;
   }
   // The job you already hold (the installed 47-A included) leads; the board is the second clause.

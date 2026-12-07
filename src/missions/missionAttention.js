@@ -7,6 +7,13 @@ import { releasableContractUnits, sellableCargoQuantity } from '../systems/cargo
 import { unsatisfiedRequiredConditions } from '../data/contractClauses.js';
 import { partialDeliverySettlement, isMutationRecovery, mutationPartialSettlement, CONTRACT_47A_B0_TAG } from '../systems/missionShared.js';
 
+export const MISSION_ATTENTION_KIND = Object.freeze({
+  TURN_IN: 'turn_in',
+  PICKUP: 'pickup',
+  ACCEPT: 'accept',
+  ACTIVE: 'active',
+});
+
 const TURN_IN_TYPES = new Set([
   'cargo_delivery',
   'passenger_transport',
@@ -135,7 +142,7 @@ export function missionDockAttention(state, stationId, options = {}) {
   if (ready) {
     return {
       focusMissionId: String(mid(ready)),
-      kind: 'turn_in',
+      kind: MISSION_ATTENTION_KIND.TURN_IN,
       reason: readiness.get(ready).reason || 'Mission objective can settle at this berth',
       autoOpen: true,
       badge: '!',
@@ -147,7 +154,7 @@ export function missionDockAttention(state, stationId, options = {}) {
   if (stuck) {
     return {
       focusMissionId: String(mid(stuck)),
-      kind: 'active',
+      kind: MISSION_ATTENTION_KIND.ACTIVE,
       reason: readiness.get(stuck).reason || 'At destination — required cargo is not in the hold',
       autoOpen: true,
       badge: '!',
@@ -164,7 +171,7 @@ export function missionDockAttention(state, stationId, options = {}) {
   if (pickup) {
     return {
       focusMissionId: String(mid(pickup)),
-      kind: 'pickup',
+      kind: MISSION_ATTENTION_KIND.PICKUP,
       reason: 'Active mission starts or resupplies at this station',
       autoOpen: true,
       badge: '!',
@@ -179,7 +186,7 @@ export function missionDockAttention(state, stationId, options = {}) {
     if (trackedMission) {
       return {
         focusMissionId: tracked,
-        kind: 'active',
+        kind: MISSION_ATTENTION_KIND.ACTIVE,
         reason: 'Tracked mission',
         autoOpen: false,
         badge: 1,
@@ -196,7 +203,7 @@ export function missionDockAttention(state, stationId, options = {}) {
     const holdUsed = Number(state.player && state.player.cargo && state.player.cargo.usedVolume) || 0;
     return {
       focusMissionId: String(mid(offer)),
-      kind: 'accept',
+      kind: MISSION_ATTENTION_KIND.ACCEPT,
       reason: 'Jobs posted at this berth — accept one to bind a route',
       autoOpen: holdUsed <= 0,
       badge: offers.length,
@@ -210,7 +217,7 @@ export function missionDockAttention(state, stationId, options = {}) {
     const offer = recommendedBoardRow(state, offers, options.recommend) || offers[0];
     return {
       focusMissionId: String(mid(offer)),
-      kind: 'accept',
+      kind: MISSION_ATTENTION_KIND.ACCEPT,
       reason: 'Additional jobs on the board',
       autoOpen: false,
       badge: offers.length,

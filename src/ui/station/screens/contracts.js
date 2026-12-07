@@ -15,6 +15,7 @@ import { contractsFrameHtml } from '../../views/stationFrames.js';
 // `.sx-ct-commit[data-accept]`, `.sx-dossier__summary` and `.sx-tag[data-why]` are inert hooks the
 // checks and probes query.
 import { COMMODITIES , COMMODITY_BY_ID as CMDTY } from '../../../data/commodities.js';
+import { MISSION_ATTENTION_KIND } from '../../../missions/missionAttention.js';
 import { economyReadView } from '../../../systems/economy.js';
 import { FACTION_BY_ID as FAC } from '../../../data/factions.js';
 import { MISSION_TYPES } from '../../../data/missions.js';
@@ -1780,7 +1781,7 @@ export function createContractsScreen(ctx) {
       dressDossier();
       return;
     }
-    const focusAccept = attention && attention.kind === 'accept'
+    const focusAccept = attention && attention.kind === MISSION_ATTENTION_KIND.ACCEPT
       && String(attention.focusMissionId) === String(mid(m));
     const filing = finalDispositionPresentation(m);
     if (filing) {
@@ -1812,11 +1813,11 @@ export function createContractsScreen(ctx) {
           const id = String(mid(m));
           const tracked = trackedId != null && String(trackedId) === id;
           const needs = attention && String(attention.focusMissionId) === id
-            && (attention.surface === 'active' || attention.kind === 'turn_in' || attention.kind === 'pickup');
+            && (attention.surface === 'active' || attention.kind === MISSION_ATTENTION_KIND.TURN_IN || attention.kind === MISSION_ATTENTION_KIND.PICKUP);
           const atDest = sid && m.destStationId === sid;
-          const status = needs && attention.kind === 'turn_in'
+          const status = needs && attention.kind === MISSION_ATTENTION_KIND.TURN_IN
             ? 'Ready at this berth'
-            : (needs && attention.kind === 'pickup'
+            : (needs && attention.kind === MISSION_ATTENTION_KIND.PICKUP
               ? 'Starts here'
               : (atDest ? 'Destination berth' : destName(m)));
           // INF-058: the station row carries the same objective wording as the HUD, log and map —
