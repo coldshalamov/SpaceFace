@@ -1,11 +1,11 @@
-// The Launch press must never wait forever on the sim worker: 15 s, then the failure pane.
+// The Launch press must never wait forever on the sim worker: 60 s, then the failure pane.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SIM_WORKER_LAUNCH_WAIT_MS, SIM_WORKER_UNAVAILABLE_TEXT, waitForSimLaneLaunch,
 } from '../src/core/simLaneLaunchWait.js';
 
-test('a worker that never answers fails the launch at 15 s, once, and a late answer is dropped', async (t) => {
+test('a worker that never answers fails the launch at 60 s, once, and a late answer is dropped', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let resolveReady;
   const readyPromise = new Promise((resolve) => { resolveReady = resolve; });
@@ -20,7 +20,7 @@ test('a worker that never answers fails the launch at 15 s, once, and a late ans
   resolveReady({ ok: true });
   await Promise.resolve(); await Promise.resolve();
   assert.deepEqual(calls, ['fail:timeout'], 'a late worker cannot start a launch under the failure pane');
-  assert.equal(SIM_WORKER_LAUNCH_WAIT_MS, 15_000);
+  assert.equal(SIM_WORKER_LAUNCH_WAIT_MS, 60_000, 'a cold worker boot on a slow laptop gets 60 s; the 180 s boot race is the real backstop');
   assert.equal(SIM_WORKER_UNAVAILABLE_TEXT, 'The opening did not finish loading. Try Launch again.');
 });
 
@@ -29,8 +29,8 @@ test('a ready worker launches once and clears the clock; a closed or failed work
   const calls = [];
   waitForSimLaneLaunch({ readyPromise: Promise.resolve({ ok: true }), onReady: () => calls.push('ready'), onFail: () => calls.push('fail') });
   await Promise.resolve(); await Promise.resolve();
-  t.mock.timers.tick(60_000);
-  assert.deepEqual(calls, ['ready']);
+  t.mock.timers.tick(120_000);
+  assert.deepEqual(calls, ['ready'], 'a ready worker clears the clock');
 
   const closed = [];
   waitForSimLaneLaunch({ readyPromise: new Promise(() => {}), isClosed: () => true, onReady: () => closed.push('ready'), onFail: (w) => closed.push(w) });

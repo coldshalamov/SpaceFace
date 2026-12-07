@@ -1,7 +1,7 @@
 // The Launch press waits for the sim worker to be ready. That wait has a hard ceiling: a worker
 // that never answers (or died) ends in the "could not finish" pane with Retry, never a veil with
 // no way out. The 180 s boot window in main.js stays what it is; this clock starts at the press.
-export const SIM_WORKER_LAUNCH_WAIT_MS = 15_000;
+export const SIM_WORKER_LAUNCH_WAIT_MS = 60_000;
 export const SIM_WORKER_UNAVAILABLE_CODE = 'SIM_WORKER_UNAVAILABLE';
 export const SIM_WORKER_UNAVAILABLE_TEXT = 'The opening did not finish loading. Try Launch again.';
 

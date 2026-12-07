@@ -1180,14 +1180,15 @@ test('a restore that never rode game:load arms the slate honestly and names it o
   }
 });
 
-test('an opening armory that has not shown in 3 s ends the launch on the failure pane, never a wait with no way out', async (t) => {
+test('a slow launch never fails the start: the armory skips to the current loadout only after 12 s with no presented frame', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const bus = createBus();
   const overlay = fakeElement();
+  const frames = { render: { frame: 0 } };
   const state = {
     mode: 'loading',
     run: { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 },
-    render: trackedRender({ worldSubmittedFrames: 0 }),
+    render: trackedRender({ worldSubmittedFrames: 0, renderer: { info: frames } }),
   };
   const document = {
     getElementById(id) { return id === 'boot-overlay' ? overlay : null; },
@@ -1199,16 +1200,19 @@ test('an opening armory that has not shown in 3 s ends the launch on the failure
   try {
     bus.emit('game:new', { crucibleLaunch: true });
     bus.emit('game:loadingProgress', { id: 'preparing-run', progress: .08 });
-    let settled = null;
-    const review = presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => true }).then((v) => { settled = v; return v; });
-    t.mock.timers.tick(2900);
-    await Promise.resolve();
-    assert.equal(settled, null, 'still inside the 3 s limit');
-    t.mock.timers.tick(200);
-    assert.equal(await review, false, 'at 3 s the review answers false, which main turns into OPENING_ARMORY_UNAVAILABLE');
-    assert.deepEqual(requests, [], 'it no longer waits on a skip the sim may never answer');
-    t.mock.timers.tick(10000);
-    assert.equal(requests.length, 0);
+    const review = presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => true });
+    t.mock.timers.tick(5000);
+    frames.render.frame = 1; // a frame presented: a slow machine is not a hang
+    t.mock.timers.tick(100);
+    t.mock.timers.tick(9000);
+    assert.deepEqual(requests, [], 'frames restart the 12 s clock, so a slow compile is never skipped');
+    t.mock.timers.tick(3200);
+    assert.deepEqual(requests, [{ offerId: null }], '12 s with no frame skips to the current loadout (Keep current loadout)');
+    t.mock.timers.tick(5000);
+    assert.equal(requests.length, 1, 'the skip is asked once');
+    bus.emit('run:draftResolved', { wave: 0, reason: 'no_legal_offer' });
+    assert.equal(await review, true, 'the skipped armory launches round 1, it never fails the start');
+    assert.equal(overlay.dataset.startupFailure, undefined, 'no failure pane for a slow armory');
   } finally {
     presenter.destroy();
   }

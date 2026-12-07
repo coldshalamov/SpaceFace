@@ -29,9 +29,10 @@ const LAUNCH_STAGE = Object.freeze({ id: 'launching', progress: .05, label: 'Lau
 // and covers the press. Everything the launch does next — the reply's run-start event replay, the
 // ship rebuild, the first loading frame — lands behind the picture instead of freezing the door.
 const NO_ART = { updateProgress() {}, start() {}, stop() {}, destroy() {} };
-// The opening armory that has not shown by this long ends the launch on the existing "could not
-// finish" pane (Retry focused). The player never waits on a veil with no way out.
-const OPENING_ARMORY_MOUNT_LIMIT_MS = 3000;
+// The opening armory that has not shown by this long is skipped for the player, never failed: the
+// run starts on the current loadout. The clock restarts whenever the renderer presents a frame, so a
+// slow machine compiling behind the veil is not a hang; only a stall with no frames skips.
+const OPENING_ARMORY_MOUNT_LIMIT_MS = 12000;
 const AGAIN_PREROLL = Object.freeze({ frames: 2, capMs: 800 });
 const NOOP = { show() {}, hide() {}, reviewOpeningArmory: () => Promise.resolve(false), destroy() {} };
 // Row 473 — the loading shell names where the player is going. Boot stages are not a destination:
@@ -1092,9 +1093,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     return new Promise((resolve) => {
       const review = { wave, isCurrent, resolve, mounted: false, mountTimer: null };
       openingArmoryReview = review;
-      // If the armory has not shown by the limit the review answers false, and main raises the
-      // OPENING_ARMORY_UNAVAILABLE failure pane instead of waiting forever.
-      const mountDeadline = Date.now() + OPENING_ARMORY_MOUNT_LIMIT_MS;
+      // If the armory has not shown by the limit (restarted by every presented frame) the review asks
+      // for the same request as its Keep current loadout key and round 1 launches without a pick.
+      let mountDeadline = Date.now() + OPENING_ARMORY_MOUNT_LIMIT_MS;
+      let lastFrame = windowFrameNow();
+      let skipRequested = false;
       const checkMount = () => {
         if (openingArmoryReview !== review) return;
         if (!isCurrent() || state?.mode !== 'loading') { finishOpeningArmoryReview(false); return; }
@@ -1103,7 +1106,12 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           if (state.render) getLoadSession(state.render).veil.liftReason = 'opening-armory';
           hide({ completed: false });
         } else {
-          if (Date.now() >= mountDeadline) { finishOpeningArmoryReview(false); return; }
+          const frame = windowFrameNow();
+          if (frame !== lastFrame) { lastFrame = frame; mountDeadline = Date.now() + OPENING_ARMORY_MOUNT_LIMIT_MS; }
+          if (!skipRequested && Date.now() >= mountDeadline) {
+            skipRequested = true;
+            bus.emit('run:draftPickRequested', { offerId: null });
+          }
           review.mountTimer = setTimeout(checkMount, 50);
         }
       };

@@ -1151,12 +1151,10 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
             && run?.kind === 'survival' && run.ruleset === SWARM_RULESET && run.phase === 'draft'
             && run.wave === startWave - 1 && Number.isFinite(run.credits)
             && draft?.wave === run.wave && draft.offers?.length) {
-          const accepted = await loadingPresenter.reviewOpeningArmory({ wave: run.wave, isCurrent });
+          await loadingPresenter.reviewOpeningArmory({ wave: run.wave, isCurrent });
           if (!isCurrent()) return;
-          if (!accepted) {
-            throw new GameStartReadinessError('OPENING_ARMORY_UNAVAILABLE', 'preparing-run',
-              'The opening Swarm Armory could not finish reviewing equipment.');
-          }
+          // A review that ends unanswered (a real hang, already skipped to the current loadout) never
+          // fails the start: the launch goes on with whatever fit the player has.
           const fittedPlayer = state.entities.get(state.playerId);
           acceptedOpeningRoom = { playerId: fittedPlayer?.id, occupantGeneration: fittedPlayer?.occupantGeneration,
             simTime: state.simTime, seed: run.seed, wave: run.wave };
