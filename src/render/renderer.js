@@ -396,7 +396,7 @@ import {
   resolveWorldPresentationEntity as resolveStructuralPresentationEntity,
 } from '../world/presentationSources.js';
 import { NEMESIS_KITS } from '../data/nemesisRival.js';
-import { BREAKAWAY_THIRD_SHIFT_VARIANT_ID, heistLaunchVariant } from '../data/heistFacilities.js';
+import { BREAKAWAY_THIRD_SHIFT_VARIANT_ID } from '../data/heistFacilities.js';
 import { BREAKAWAY_PRESSURE } from '../data/heistMission.js';
 import {
   ASTEROID_FIELD_CELL, fieldRockPresentationLife, PROJECTILE_FIELD_PROMOTION_LIMIT, promoteAsteroidFieldRock,
@@ -735,6 +735,7 @@ import {
 } from './startupGpuResidency.js';
 import {
   createResidencyManager,
+  createResidencyPlanTable,
   currentResidencyContextGeneration,
   geometryGpuResident,
   invalidateResidencyContextGeneration,
@@ -6072,8 +6073,13 @@ function kickSpawnedEntityDecode(owner, entity) {
   }
   // Stations fall through to the packaged lane: the authored preload plan is ship-only,
   // so a station spawn must warm its resolved place GLB file, not an empty plan.
-  if (packagedDecodeFileForEntity(entity)) {
+  const packagedKick = packagedDecodeFileForEntity(entity);
+  if (packagedKick) {
     if (!meshNeedsAuthoredDecode(owner, entity)) return;
+    // The loader's Plan should already name this body (sector rows); a decode it did not name is a
+    // planning miss, counted so a closure gap shows up in the residency snapshot.
+    const planTable = owner._residencyPlanTable;
+    if (planTable && packagedKick.file && !planTable.has(String(packagedKick.file).toLowerCase())) planTable.noteMiss();
     // A kicked entity sits in the pending set until its decode settles, so the poll never
     // fires its boundary kick — stage the pipeline tail here to overlap the decode window.
     kickAuthoredBoundaryUpgrade(owner, entity, 'combat-spawn-decode-runway');
@@ -6085,12 +6091,12 @@ function kickSpawnedEntityDecode(owner, entity) {
 }
 
 /**
- * Decode a known future hostile roster (enemy-catalog ids) through the same authored preload
- * path the spawn kick uses, deduped by hull key, each unique hull's kill hulk alongside.
- * The caller supplies the roster — every call site knows its squad composition ahead of the
- * spawn event, which is the whole point of the runway these warm.
+ * Warm the kill hulk (and fracture fragment) files of a known future hostile roster (enemy-catalog ids).
+ * The hulls themselves are rows of the destination sector; a kill wreck is the hull's whole-ship file
+ * under the `place` slot, a different cache key (`url::slot`) the manifest does not name, so it still
+ * warms by name. The caller supplies the roster.
  */
-function warmEnemyRosterDecode(owner, enemyIds, residencyRole, sectorId = null) {
+function warmKillHulkRoster(owner, enemyIds, sectorId = null) {
   const state = owner && owner.state;
   const renderer = owner && owner.renderer;
   if (!state || !renderer || !renderer.domElement) return;
@@ -6115,12 +6121,8 @@ function warmEnemyRosterDecode(owner, enemyIds, residencyRole, sectorId = null) 
     seen.add(key.key);
     const stub = makeWaveHullDecodeStub(key);
     if (!stub) continue;
-    Promise.resolve(preloadAuthoredAssetsForEntity(renderer, stub, {
-      residencyRole,
-      sectorId: targetSector,
-    })).catch(() => {});
-    // Same cross-sector stamp the hull post carries — a kill on the far side must still
-    // charge its hulk/fragment files to the destination the caller actually named.
+    // Same cross-sector stamp the hull post carried — a kill on the far side must still charge
+    // its hulk/fragment files to the destination the caller actually named.
     warmKillHulkDecode(owner, stub, targetSector);
   }
 }
@@ -10508,11 +10510,33 @@ export const render = {
       if (initialSectorId) this._assetResidency.rotateSector(initialSectorId);
       this._publishAssetResidencyDiagnostics();
     }
+    // The one table of resource states, created once and handed to the sector loader and the residency
+    // manager; owners and bytes are read from the asset registry through this port, never copied.
+    const residencyForTable = this._assetResidency;
+    const planFootprint = (key) => (residencyForTable && typeof residencyForTable.assetFootprint === 'function'
+      ? residencyForTable.assetFootprint(`${(PART_LIBRARY_CONTRACT && PART_LIBRARY_CONTRACT.releaseRoot) || 'assets/ships/release/parts/'}${key}`) : null);
+    this._residencyPlanTable = createResidencyPlanTable({
+      registry: {
+        has: (key) => !!planFootprint(key),
+        bytes: (key) => (planFootprint(key) || {}).bytes || 0,
+        ownerCount: (key) => (planFootprint(key) || {}).ownerCount || 0,
+      },
+    });
     this._sectorArchetypeBank = createSectorArchetypeBank({
       residency: this._assetResidency,
       renderer,
+      planTable: this._residencyPlanTable,
     });
-    if (state.render) state.render.sectorArchetypeBank = this._sectorArchetypeBank;
+    if (state.render) {
+      state.render.sectorArchetypeBank = this._sectorArchetypeBank;
+      // The active sector load's finished cost over planned cost (0..1; 1 when nothing is loading).
+      state.render.progress = () => {
+        const progress = this._sectorArchetypeBank
+          ? this._sectorArchetypeBank.loadProgress(state.world && state.world.currentSectorId)
+          : null;
+        return progress == null ? 1 : progress;
+      };
+    }
     const beginAuthoredPartLibraryPreload = (retry = false) => {
       const request = retry
         ? retryAuthoredPartLibrary(renderer)
@@ -21252,47 +21276,17 @@ export const render = {
       kickSpawnedEntityDecode(this, entity);
     });
     onBus('heist:missionCue', ({ moment, variantId } = {}) => {
-      // Breakaway pressure spawns at capsule launch on a fixed 3-file roster — schedule
-      // acceptance is the earliest reliable signal, so the hulls decode during the countdown
-      // rather than in the frame the assembly goes loose.
+      // Breakaway pressure spawns at capsule launch on a fixed 3-file roster. Its hulls are sector rows;
+      // the kill hulks they leave are not, so schedule acceptance warms those during the countdown.
       if (moment !== 'accepted' || variantId !== BREAKAWAY_THIRD_SHIFT_VARIANT_ID) return;
-      warmEnemyRosterDecode(this,
-        [BREAKAWAY_PRESSURE.specialistTypeId, ...BREAKAWAY_PRESSURE.lightPool],
-        'heist-pressure-decode-runway');
+      warmKillHulkRoster(this, [BREAKAWAY_PRESSURE.specialistTypeId, ...BREAKAWAY_PRESSURE.lightPool]);
     });
-    onBus('heist:launchScheduleReceipt', (receipt) => {
-      // The payload the armed schedule will throw is the countdown's watched set-piece — the
-      // pressure roster warms at missionCue, but the capsule/spindle body itself only ever
-      // warmed menu-side on the opening cohort, so a session that arrives at Tethys later
-      // (or restores into it) decodes it at the glass. The receipt carries the variant; the
-      // armed schedule record is the fallback for legacy receipts without one.
-      if (!receipt || receipt.accepted !== true) return;
-      const variantId = receipt.variantId
-        || (this.state && this.state.heistFacilities && this.state.heistFacilities.schedule
-          && this.state.heistFacilities.schedule.variantId)
-        || null;
-      const payload = heistLaunchVariant(variantId).payload;
-      const assetId = payload && payload.authoredPayloadAssetId;
-      if (!assetId) return;
-      const resolved = {
-        file: authoredPayloadFileForEntity({ type: 'payload', data: { authoredPayloadAssetId: assetId } }),
-        slot: authoredPayloadSlotForEntity({ type: 'payload', data: { authoredPayloadAssetId: assetId } }),
-      };
-      const releaseRoot = (PART_LIBRARY_CONTRACT && PART_LIBRARY_CONTRACT.releaseRoot)
-        || 'assets/ships/release/parts/';
-      Promise.resolve(loadAuthoredPart(`${releaseRoot}${resolved.file}`, {
-        renderer: this.renderer,
-        slot: resolved.slot,
-        optional: true,
-        residencyRole: 'heist-payload-decode-runway',
-        sectorId: (this.state && this.state.world && this.state.world.currentSectorId) || null,
-      })).catch(() => {});
-    });
+    // The mission's target hulls and the heist's payload are rows of their sectors now (the chart
+    // prefetches the sector on charge; the mission lease prefetches its destination); only the kill-hulk
+    // and fragment files, which the manifest does not name, still warm by name.
     onBus('mission:targetsProjected', ({ archetypes, destSectorId } = {}) => {
-      // The mission system publishes its fixed hull pool at accept and on jump intent —
-      // decode it into the destination sector's residency before the targets materialize.
       if (!Array.isArray(archetypes)) return;
-      warmEnemyRosterDecode(this, archetypes, 'mission-target-decode-runway', destSectorId);
+      warmKillHulkRoster(this, archetypes, destSectorId);
     });
     onBus('sector:exit', ({ sectorId } = {}) => {
       if (this._assetResidency) {
@@ -22185,7 +22179,7 @@ export const render = {
     }
     for (const stub of shipStubs) warmSaveEnvelopeEntityDecode(this, stub, sectorId);
     // Roster entries decode through the same authored preload the spawn kick uses. The
-    // menu-dwell caller is mode-free, so warmEnemyRosterDecode's flight/loading gate is
+    // menu-dwell caller is mode-free, so the flight/loading gate of the spawn kick is
     // reproduced inline rather than invoked.
     const rosterSeen = new Set();
     for (const entry of roster) {
@@ -27899,6 +27893,7 @@ export const render = {
       return this._residencyManager;
     }
     const manager = createResidencyManager({
+      planTable: this._residencyPlanTable || null,
       requestRoots: (roots, urgent) => prepareStartupGeometryResidency(this.renderer, roots, {
         // The drain hands over exactly the drawables stillPending selects. hasUnresidentGeometry
         // counts not-yet-ranged (drawRange-0) geometry as unready while treating a capacity-0
@@ -30287,9 +30282,6 @@ export const render = {
         startedAtMs,
         nowMs: now(),
         itemsDone: examined,
-        // A frame that already spent its paced budget doesn't also get this
-        // drain's whole private wallet — minItems still guarantees progress.
-        usePacedLedger: true,
       })) {
         // Under a saturated ledger each call examines ~1 row, so deadline-glass
         // work buried behind a skip prefix otherwise waits ~prefix-length calls.
