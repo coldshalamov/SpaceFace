@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-07T04:48:27.394Z",
+ "generated": "2026-12-07T05:01:22.340Z",
  "counts": {
   "jobs": 929,
   "firstHour": 600,
@@ -2359,9 +2359,9 @@
    "wave": 282,
    "ext": true,
    "jobs": [
+    "content.swarm-harness-move",
     "meta.mission-split-01",
     "audio-save.save-module-worker",
-    "content.swarm-harness-move",
     "ui-screens.chart-split-modules",
     "audio-save.aud-satellite-b",
     "render-frame.render-host-extract"

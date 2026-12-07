@@ -12113,6 +12113,34 @@
      "intent": "Pure deletion, behaviour identical. renderer.js still listens for traffic:fenderBenderAlarm and station:dockLampFlash, and neither has had an emitter since 7302390f267. Delete both listeners and their handlers. Delete the renderer.js camera-shake plumbing that FH1-DEL-CAMERA-HUSK lists as dead in its receipt. Delete prospectorOriginAppraisal.holdHasOre (no consumer). Checks: node --check, own-tree tests that name these listeners (git grep), check:sim exact."
     },
     "reason": "leftovers of seat deletions"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.swarm-room-plan",
+    "fields": {
+     "intentAppend": "\n\nLEAD 00:05 (12-07): briefed at plans/first-hour/briefs/gameplay.swarm-room-plan.md, with the full arenaPhase consumer trace. The room column is courseRound().room = { phase, machines<=2 } in swarmCourse.js, and the modulo cycle is deleted. Machines arm no earlier than 6 s through the existing roomStill deferral. Hall rocks become 3-4 authored stockpiles that restock only when drained and the pilot is more than 600 WU away. Hoisting the hosted directors is left out of this job. Starts after content.swarm-harness-move and content.swarm-rounds-1-5 land (shared files).",
+     "filesAdd": [
+      "src/data/swarmCourse.js",
+      "src/data/swarmMode.js",
+      "src/systems/survivalWavePlanner.js",
+      "src/data/foundryArenaPlan.js",
+      "src/data/survivalWaves.js"
+     ]
+    },
+    "reason": "briefed"
+   },
+   {
+    "op": "addDep",
+    "id": "gameplay.swarm-room-plan",
+    "dep": "content.swarm-rounds-1-5"
+   },
+   {
+    "op": "edit",
+    "id": "content.swarm-harness-move",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "building (DeepSeek, FH1-HARNESS-MOVE)"
    }
   ]
  }
