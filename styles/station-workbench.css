@@ -119,3 +119,7 @@ html:root body #screens#screens > .sx-berth :is(tr.sx-mkt-row, .sx-mkt-row, [rol
 }
 /* a filter word sits at the edge of a clipping strip: its ring goes inside the word so nothing can cut it */
 html:root body #screens#screens > .sx-berth button.k-word:focus-visible { outline-offset: -2px !important; }
+
+/* The "More" cue sits on the list's bottom rim: the list keeps room under its last row so the cue
+   rests on empty space at the end instead of on the last card. */
+html:root body #screens#screens > .sx-berth .sx-ct__hang { padding-bottom: 34px; scroll-padding-bottom: 34px; }
