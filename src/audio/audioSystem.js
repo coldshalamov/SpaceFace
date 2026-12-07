@@ -2881,7 +2881,6 @@ export const audio = {
     rt._dyingVoices = [];         // stolen voices fading out (10 ms); disposed at stopAt
     rt._pendingVoices = [];       // future-start cues built now, claiming a slot when they start
     rt.loops = {};                // keyed sustained voices: beam/mining/per-owner weapon beams
-    this._resolveVoicePool();     // fixed per picture preset: no runtime adaptivity
     // PCM bake cache + thin-shell pool: baked AudioBuffers survive an init/context swap
     // (buffers are context-portable), but node shells belong to one AudioContext.
     if (rt._bakeCache) {
@@ -3057,6 +3056,9 @@ export const audio = {
     rt.bandBed = null;
     rt._bandBedIntent = { active: false, reason: 'not-tuned' };
     this.rt = rt;
+    // Fixed per picture preset: the pool table is read once here (and again on an explicit
+    // preset change), never re-sized under load.
+    this._resolveVoicePool();
 
     const bus = this.bus;
     rt._commissionCueDispose?.();
@@ -7591,10 +7593,12 @@ export const audio = {
     }
     const loopCap = Math.max(1, Number(this._voicePools().loop) || DEFAULT_VOICE_POOLS.loop);
     const audibility = Math.min(1, baseGain * att);
-    if (liveLoops.length >= loopCap) {
+    while (liveLoops.length >= loopCap) {
       const victim = this._leastAudibleLoop(liveLoops, audibility);
       if (!victim) return null;
       this._dropLoopVoice(victim, ctx.currentTime);
+      const idx = liveLoops.indexOf(victim);
+      if (idx >= 0) liveLoops.splice(idx, 1);
     }
     // Only an admitted loop mints the panner, so a refusal leaves no dangling node.
     let dest = targetBus;
