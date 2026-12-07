@@ -52,7 +52,7 @@ function makeInput(gamepad = null) {
   host._keys = Object.create(null);
   host._ndc = { x: 0, y: 0 };
   host._screen = { x: 0, y: 0, active: false };
-  host._m0 = host._m1 = host._m2 = false;
+  host._m0 = host._m1 = host._keys.KeyF = false;
   host._lastKbmMs = 0;
   host.helpers = { raycastToPlane: () => ({ x: 0, z: 0 }) };
   host.bus = { emit() {} };
@@ -856,22 +856,22 @@ test('G18-02 quick attached tap cuts on release while a hold enters line control
   state.player.tether.active = true;
   state.player.tether.targetId = 'rock';
 
-  host._m2 = true;
+  host._keys.KeyF = true;
   step(host, state);
   assert.ok(state.input.actions.massline, 'input must publish the normalized Massline packet');
   assert.equal(state.input.actions.massline.cut, false);
-  host._m2 = false;
+  host._keys.KeyF = false;
   step(host, state);
   assert.equal(state.input.actions.massline.cut, true, 'quick release is the cut edge');
-  assert.equal(state.input.actions.massline.source, 'mouse', 'R17: RMB release keeps one-tick provenance');
+  assert.equal(state.input.actions.massline.source, 'keyboard', 'the F release keeps one-tick provenance');
   step(host, state);
   assert.equal(state.input.actions.massline.source, null, 'idle packets do not retain stale device provenance');
 
-  host._m2 = true;
+  host._keys.KeyF = true;
   host._keys.KeyW = true;
   step(host, state, 14);
   assert.equal(state.input.actions.massline.lineControl, true);
-  host._m2 = false;
+  host._keys.KeyF = false;
   host._keys.KeyW = false;
   step(host, state);
   assert.equal(state.input.actions.massline.cut, false, 'release after line control never cuts');
@@ -888,7 +888,7 @@ test('CADENCE: a motionless hold past the tap window never cuts on release (hold
   state.player.tether.active = true;
   state.player.tether.targetId = 'rock';
 
-  host._m2 = true;
+  host._keys.KeyF = true;
   step(host, state, 30);
   // CADENCE authored change: the old pin required lineControl to stay false for a motionless hold.
   // A hold past the 0.16 s window now IS line control — a positive hold command whose axes sit at
@@ -898,7 +898,7 @@ test('CADENCE: a motionless hold past the tap window never cuts on release (hold
   assert.equal(state.input.actions.massline.lineLength, -1,
     'R17: "hold = reel in" — holding the Line winds it in with no axis pressed');
   assert.equal(state.input.actions.massline.orbitDirection, 0, 'no orbit axis was commanded');
-  host._m2 = false;
+  host._keys.KeyF = false;
   step(host, state);
   assert.equal(state.input.actions.massline.cut, false,
     'a 0.5 s hold is a hold, not a tap: releasing it must NOT cut (Cadence authored change)');
@@ -928,9 +928,9 @@ test('CADENCE: hold-entry consumes nearby turn intent once; neutral after entry 
       host._keys.ArrowLeft = true;
       step(host, state, 4);
       host._keys.ArrowLeft = false;
-      host._m2 = true;
+      host._keys.KeyF = true;
     } else {
-      host._m2 = true;
+      host._keys.KeyF = true;
       step(host, state, 4);
       host._keys.ArrowRight = true;
       step(host, state);
@@ -963,7 +963,7 @@ test('PQ-003 line-control publishes orbit intent without letting Helm Assist bec
   state.player.tether.targetId = 'rock';
   state.entities.get('p').rot = 1;
   host._screen.active = true;
-  host._m2 = true;
+  host._keys.KeyF = true;
   host._keys.ArrowRight = true;
   step(host, state, 14);
 
@@ -996,7 +996,7 @@ test('PQ-003 line-control maps forward/reverse/turn/boost and clears on modal fo
   state.player.tether.active = true;
   state.player.tether.targetId = 'rock';
   // The right mouse button holds the Line and Shift provides the pump axis.
-  host._m2 = true;
+  host._keys.KeyF = true;
   host._keys.ArrowDown = true;
   host._keys.ArrowRight = true;
   host._keys.ShiftLeft = true;
@@ -1024,7 +1024,7 @@ test('PQ-003 modal reset blocks held-through input but accepts the first fresh p
   step(host, state);
 
   state.ui.screenStack.pop();
-  host._m2 = true;
+  host._keys.KeyF = true;
   step(host, state);
   assert.equal(state.input.actions.massline.latch, true, 'a fresh press after closing UI is not swallowed');
 

@@ -382,24 +382,3 @@ test('SF-276 player rebinds survive the release — resume is neutral, not dead'
   }
 });
 
-test('SF-276 blur cancels a live world-object gesture exactly once', () => {
-  const { dom, state, events, host, step, keydown } = makeFixture();
-  try {
-    state.input.worldObjectTargetId = 7;
-    dom.canvasTarget.dispatch('mousedown', { button: 2, target: dom.canvasTarget, clientX: 640, clientY: 400 });
-    dom.windowTarget.dispatch('blur');
-    assert.equal(host._m2, false, 'RMB hold released');
-    assert.equal('worldObjectTargetId' in state.input, false, 'gesture target cleared');
-    assert.deepEqual(
-      events.map((entry) => entry.payload && entry.payload.reason),
-      ['window-blur'],
-      'the cancel receipt names the blur reason once',
-    );
-    step(2);
-    dom.windowTarget.dispatch('blur'); // a second blur has nothing left to cancel
-    assert.equal(events.length, 1, 'release is idempotent — no double cancel receipt');
-  } finally {
-    host.destroy();
-    dom.restore();
-  }
-});

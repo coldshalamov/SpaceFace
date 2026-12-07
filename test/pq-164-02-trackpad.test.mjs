@@ -37,7 +37,6 @@ const SEED = 16402;
 function host() {
   return {
     _keys: Object.create(null),
-    _m2: false,
     state: {
       tick: SEED,
       simTime: SEED / 60,
@@ -74,7 +73,7 @@ test('PQ-164.02 seed 16402: latch/reel/throw/stroke/boost write existing key sea
   for (const code of TRACKPAD_THROW_CODES) {
     assert.equal(input._keys[code], true, `throw must hold ${code}`);
   }
-  assert.equal(input._m2, true, 'throw also arms RMB throwArm seam');
+  assert.equal(input._keys.KeyF, true, 'throw holds the Line key while it arms');
 
   driveTrackpadGesture(touch, 'boost', {}, latched);
   touch.tick(0.016, input.state, input);

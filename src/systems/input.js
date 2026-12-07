@@ -974,7 +974,7 @@ export function domMouseDownEvent(host, d = {}) {
   if (!host) return;
   domPointerMoveEvent(host, d);
   if (d.offCanvas === true || (!host._canvas && d.uiCommand === true)) {
-    host._m0 = false; host._m1 = false; host._m2 = false; host._lineMouseDown = null;
+    host._m0 = false; host._m1 = false; host._lineMouseDown = null;
     host._tkRightHeld = false; host._tkLeftDown = false;
     return;
   }
@@ -1056,7 +1056,7 @@ export const input = {
     resetAutoTargetPath(this, this.state);
     resetDynamicFlightStick(this, Math.max(1, viewportW), Math.max(1, viewportH));
     this._combatStickPilotRun = null;
-    this._m0 = false; this._m1 = false; this._m2 = false;
+    this._m0 = false; this._m1 = false;
     this._tkRightHeld = false; this._tkLeftDown = false; this._tkPending = [];
     this._cmHeld = false;
     this._gamepadLifecycleQuarantine = freshGamepadLifecycleQuarantine();
@@ -1143,12 +1143,6 @@ export const input = {
         break;
       case 'blur':
         this.releaseHeldControls('window-blur');
-        break;
-      case 'gestureCancel':
-        // worldObjectInteraction's main-side cancel call clears the selected world gesture.
-        if (typeof this.cancelWorldObjectGesture === 'function') {
-          this.cancelWorldObjectGesture(typeof d.reason === 'string' ? d.reason : 'lane');
-        }
         break;
       case 'drillTick': {
         // The drill screen's per-frame held-state — its clock is the screen's
@@ -1360,16 +1354,6 @@ export const input = {
     this._canvas = null;
   },
 
-  cancelWorldObjectGesture(reason = 'lifecycle') {
-    const inp = this.state && this.state.input;
-    const hadField = !!(inp && Object.prototype.hasOwnProperty.call(inp, 'worldObjectTargetId'));
-    if (hadField && this.bus && typeof this.bus.emit === 'function') {
-      try { this.bus.emit('input:worldGestureCancelled', { reason }); } catch (_) {}
-    }
-    this._m2 = false;
-    if (hadField) delete inp.worldObjectTargetId;
-  },
-
   _clearKeyboardLineGesture() {
     this._keyThrowLineAtPress = undefined;
     this._keyReelLine = undefined;
@@ -1443,7 +1427,6 @@ export const input = {
       this.gamepad?.cancelLaneTransitions?.();
       this._touchThrow = null;
       this._cancelPowerHolds(this.state);
-      this.cancelWorldObjectGesture('neutralize');
       this._clearKeyboardLineGesture();
       abandonTelekinesisGesture(this);
       this._m0 = this._m1 = false;
@@ -1514,12 +1497,10 @@ export const input = {
     if (keys) {
       for (const code in keys) keys[code] = false;
     }
-    this.cancelWorldObjectGesture(_reason);
     this._clearKeyboardLineGesture();
     abandonTelekinesisGesture(this);
     this._m0 = false;
     this._m1 = false;
-    this._m2 = false;
     this._wheelLatches = Object.create(null);
     if (this._screen) this._screen.active = false;
     const committedInput = this.state && this.state.input;
@@ -1954,10 +1935,9 @@ export const input = {
       inp.tetherMode = null;
       resetAutoTargetPath(this, state);
       discardCombatStick(this);
-      this.cancelWorldObjectGesture('neutralize');
       this._clearKeyboardLineGesture();
       abandonTelekinesisGesture(this);
-      this._m0 = false; this._m1 = false; this._m2 = false;
+      this._m0 = false; this._m1 = false;
       this._edgePrev = this._edgePrev || {};
       // A tap sampled in the same gap the screen opened must not wait in the queue and fire
       // on the way out. A key that stays down is already held, so it is not a new press later.
@@ -2222,7 +2202,7 @@ export const input = {
     // ship is still moving forward brakes with the full brake law (which also drops cruise and
     // breaks the travel latch); once it is nearly stopped, S backs up. Not while the Line is held:
     // there hold + S pays the line out.
-    if (!inp.brake && inp.moveZ < -0.1 && p && p.vel && !(this._m2 === true || this._held(state, 'tether'))) {
+    if (!inp.brake && inp.moveZ < -0.1 && p && p.vel && !this._held(state, 'tether')) {
       const fwd = p.vel.x * Math.cos(p.rot || 0) + p.vel.z * Math.sin(p.rot || 0);
       if (fwd > S_BRAKE_MIN_FORWARD_SPEED) { inp.brake = true; inp.moveZ = 0; }
     }
@@ -2265,8 +2245,8 @@ export const input = {
     const keyLineHeld = tetherEdge
       ? (tetherEdge.pressed || (tetherEdge.source === 'touch'
         ? input._held.call(this, state, 'tether')
-        : this._heldExcept(state, 'tether', tetherEdge.code) || this._m2 === true))
-      : (this._held(state, 'tether') || this._m2 === true);
+        : this._heldExcept(state, 'tether', tetherEdge.code)))
+      : this._held(state, 'tether');
     const localTouchPress = !tetherEdge && keyLineHeld && this.touch?.actions?.tether?.held;
     if ((tetherEdge?.pressed || localTouchPress) && this._keyThrowLineAtPress === undefined) {
       const line = localTouchPress ? captureDisplayedLineIdentity(state) : tetherEdge.attachment;
@@ -2295,7 +2275,7 @@ export const input = {
     // Explicit Arm mode still waits for a solution while held. A completed tap queued between
     // worker ticks has no physical hold to authorize that mode.
     const throwArmHeld = throwMode === 'arm' && throwInput
-      && (input._held.call(this, state, 'tether') || this._m2 === true);
+      && input._held.call(this, state, 'tether');
     if (throwArmHeld) this._throwTapGuard = true;
     inp.fireGroup = (mineHeld && !throwInput) ? 2 : (inp.fire ? 1 : null);
 
@@ -2425,7 +2405,7 @@ export const input = {
     };
     // One alias releasing must not drop a second held seat while it is still down (the edge's own
     // code is excluded above). The legacy trackpad gesture also uses this held-state seam.
-    const tetherHeld = keyLineHeld || this._m2 === true;
+    const tetherHeld = keyLineHeld;
     const gpMassline = gp && gp.isConnected() && gp.actions.massline;
     // Dock is its own button (§22 E1). A stay on the rope even while the dock prompt is up.
     const sampledPadLine = gp?.takeLaneMasslineTransition?.();
@@ -2493,7 +2473,7 @@ export const input = {
     const rawLineLength = dedicatedLineLength || (inp.moveZ < -0.1 ? 1 : -1);
     // In twin-stick, strafe is the orbit direction analog of the drive scheme's yaw stick.
     const rawOrbitDirection = kbdLineOrbit || gpTurn || gpMoveX || tpTurn;
-    const masslineSource = tetherHeld ? (tetherEdge?.source || (this._m2 === true ? 'mouse' : 'keyboard'))
+    const masslineSource = tetherHeld ? (tetherEdge?.source || 'keyboard')
       : (gpMasslineHeld ? 'gamepad' : (masslineHeld ? 'latch' : null));
     const holdSource = (masslineWasHeld && masslineGrammar.command.source) || masslineSource;
     const wasToggledPadReel = masslineToggle && holdSource === 'gamepad' && masslineGrammar.command.lineControl;
@@ -2504,7 +2484,7 @@ export const input = {
       holdElapsedS = padMasslinePhysicallyHeld
         ? Math.max(0, (state.simTime || 0) - this._padLinePressSimTime) : 0;
     } else if ((holdSource === 'keyboard' || holdSource === 'mouse') && Number.isFinite(this._linePressSimTime)) {
-      holdElapsedS = (this._held(state, 'tether') || this._m2 === true)
+      holdElapsedS = this._held(state, 'tether')
         ? Math.max(0, (state.simTime || 0) - this._linePressSimTime) : 0;
     }
     const masslineCommand = masslineGrammar.step(dt, {

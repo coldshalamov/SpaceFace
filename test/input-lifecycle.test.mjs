@@ -258,7 +258,6 @@ test('input lifecycle owner releases keyboard, pointer, gamepad, and touch holds
   host._keys = { KeyW: true, ShiftLeft: true };
   host._m0 = true;
   host._m1 = true;
-  host._m2 = true;
   // (_prevM1 is gone with the hull burst's middle-click trigger: the upgrade rides the boost now,
   // so the middle button keeps no previous-frame flag.)
   host._kbmActivityPending = true;
@@ -292,7 +291,6 @@ test('input lifecycle owner releases keyboard, pointer, gamepad, and touch holds
   assert.deepEqual(host._keys, { KeyW: false, ShiftLeft: false });
   assert.equal(host._m0, false);
   assert.equal(host._m1, false);
-  assert.equal(host._m2, false);
   assert.equal(host._kbmActivityPending, false);
   assert.equal(host._travelEdge, false);
   assert.equal(host._cmHeld, false);

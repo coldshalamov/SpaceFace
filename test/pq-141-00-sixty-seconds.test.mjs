@@ -223,11 +223,10 @@ test('PQ-141.00 tape keys reach the live input bag and aim survives a headless r
   assert.deepEqual(inputSys.helpers.raycastToPlane(), { x: 12, z: -4 });
   assert.equal(markProofPointerActive(inputSys), true);
   assert.equal(inputSys._screen.active, true);
-  assert.equal(inputSys._m2, false);
   assert.equal(syncTapeKeysToInput(inputSys, { Mouse2: true }), true);
-  assert.equal(inputSys._m2, true);
+  assert.equal(inputSys._keys.KeyF, true, 'the tape Mouse2 is the Line held: the same key signal as F');
   assert.equal(syncTapeKeysToInput(inputSys, {}), true);
-  assert.equal(inputSys._m2, false);
+  assert.equal(inputSys._keys.KeyF, false);
 });
 
 test('PQ-141.00 Massline (KeyF) is held during both cargo-grab aim windows', () => {

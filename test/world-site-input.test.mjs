@@ -25,7 +25,7 @@ function inputHarness(gamepad = null, touch = null) {
   host._keys = Object.create(null);
   host._ndc = { x: 0, y: 0 };
   host._screen = { x: 0, y: 0, active: false };
-  host._m0 = host._m1 = host._m2 = false;
+  host._m0 = host._m1 = host._keys.KeyF = false;
   host._lastKbmMs = 0;
   host.helpers = { raycastToPlane: () => ({ x: 100, z: 0 }) };
   host.bus = { emit() {} };
@@ -149,12 +149,12 @@ test('wheel aimed-mine and touch Mine retain aimed-rock semantics even while a W
 
   // RMB is the Line now, however long it is held — it can never become a mining beam.
   const mouseHost = inputHarness();
-  mouseHost._m2 = true;
+  mouseHost._keys.KeyF = true;
   for (let i = 0; i < 19; i++) mouseHost.update(1 / 60, fixture.state);
   assert.equal(fixture.state.input.actions.siteBeam, false);
   assert.equal(fixture.state.input.actions.aimedMine, false, 'RMB is the Line — never the beam');
   assert.equal(fixture.state.input.fireGroup, null, 'a selected site cannot inherit the Line hold');
-  mouseHost._m2 = false;
+  mouseHost._keys.KeyF = false;
 
   // The wheel MINE BEAM latch is the cursor-aimed route: it ignores the selected site, which
   // only the explicit site-beam slice or the pad LT claims.

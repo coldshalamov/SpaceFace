@@ -777,7 +777,8 @@ export function markProofPointerActive(inputSys) {
 // Node input.js owns this._keys and rebuilds tetherFire from them. The tape driver keeps a
 // private keybag; without this copy, KeyF never becomes the Massline and grab/WANTED stay dark.
 // Mouse buttons ride the same private state: headless input never sees LMB/RMB, so without
-// _m0/_m2 the tape's fire and throwArm flags are rebuilt as false on every input tick.
+// _m0 the tape's fire flag is rebuilt as false on every input tick. Mouse2 on the tape is the Line held
+// through the swing: the same key signal as F, so it rides KeyF.
 export function syncTapeKeysToInput(inputSys, tapeKeys) {
   if (!inputSys || !inputSys._keys) return false;
   const live = inputSys._keys;
@@ -789,7 +790,7 @@ export function syncTapeKeysToInput(inputSys, tapeKeys) {
     live[code] = !!next[code];
   }
   inputSys._m0 = !!next.Mouse0;
-  inputSys._m2 = !!next.Mouse2;
+  if (next.Mouse2) live.KeyF = true;
   return true;
 }
 
@@ -1359,7 +1360,10 @@ export function gateThrowArmByRange(state, driver, inputSys, tick) {
   if (!aim || !aim.pos) return;
   const d = Math.hypot(aim.pos.x - payload.pos.x, aim.pos.z - payload.pos.z);
   const v = Math.hypot(finite(payload.vel && payload.vel.x), finite(payload.vel && payload.vel.z));
-  if (d > THROW_ARM_GATE_RANGE_WU || v < THROW_ARM_GATE_SPEED_WU) inputSys._m2 = false;
+  if (d > THROW_ARM_GATE_RANGE_WU || v < THROW_ARM_GATE_SPEED_WU) {
+    // Drop the Line hold the Mouse2 tape key added; the tape's own F presses stay as recorded.
+    inputSys._keys.KeyF = !!(driver && driver.snapshotKeys && driver.snapshotKeys().KeyF);
+  }
 }
 
 // Reach: the swung hull circles at the rope's live span, so a victim crossing off that shell

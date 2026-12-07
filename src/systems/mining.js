@@ -1082,22 +1082,9 @@ export const mining = {
     return dist <= range + (entity.radius || 0);
   },
 
-  // An explicit cursor pick can name a new rock while the wheel's beam latch is on.
   // Direction-only aiming keeps the acquired body locked until the beam is released.
   _acquireTarget(ship, range, state) {
     const inp = state.input;
-    if (inp && Object.prototype.hasOwnProperty.call(inp, 'worldObjectTargetId')) {
-      const pointerId = inp.worldObjectTargetId;
-      if (pointerId == null) return null;
-      const presented = resolveWorldPresentationEntity(state, pointerId);
-      if (!this._isValidMineableTarget(presented, ship, range, state)) return null;
-      if (presented.type === 'asteroid' && presented.fieldResident === true) {
-        const promoted = promoteAsteroidFieldRock(state, pointerId, this.helpers, 'mine');
-        if (!promoted || !this._isValidMineableTarget(promoted, ship, range, state)) return null;
-        return promoted;
-      }
-      return presented;
-    }
     const tetherTarget = activeMineableTetherTarget(state, ship, range);
     if (tetherTarget !== undefined) return tetherTarget;
 

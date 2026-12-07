@@ -163,14 +163,11 @@ export function applyTrackpadToInputHost(touch, inputHost, liveState) {
     tp.reelOutTicks -= 1;
   }
   if (tp.throwTicks > 0) {
+    // A throw holds the Line while it arms: the same key signal F makes, on every device.
+    injectCodes(touch, inputHost, TRACKPAD_LATCH_CODES);
     injectCodes(touch, inputHost, TRACKPAD_THROW_CODES);
-    if (inputHost) inputHost._m2 = true;
     tp.throwTicks -= 1;
-  } else if (inputHost && touch._trackpadArmedThrow) {
-    inputHost._m2 = false;
-    touch._trackpadArmedThrow = false;
   }
-  if (tp.throwTicks > 0) touch._trackpadArmedThrow = true;
   if (tp.boostTicks > 0) {
     injectCodes(touch, inputHost, TRACKPAD_BOOST_CODES);
     tp.boostTicks -= 1;

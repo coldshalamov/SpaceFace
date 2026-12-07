@@ -58,7 +58,7 @@ function makeInput() {
   host._keys = Object.create(null);
   host._ndc = { x: 0, y: 0 };
   host._screen = { x: 0, y: 0, active: false };
-  host._m0 = host._m1 = host._m2 = false;
+  host._m0 = host._m1 = host._keys.KeyF = false;
   host._lastKbmMs = 0;
   host.helpers = { raycastToPlane: () => ({ x: 0, z: 0 }) };
   host.bus = { emit() {} };
@@ -206,7 +206,7 @@ test('PQ-003: the line-control threshold arbitrates pay-out before Travel Burn r
     state.player.tether = { active: true, targetId: 'rock' };
     // G18-02: the Line is RMB — hold it past the grammar's 0.16 s line-control threshold, then
     // pay out with reverse. The hold must outlive MASSLINE_HOLD_S for the control phase to open.
-    host._m2 = true;
+    host._keys.KeyF = true;
     runTicks(host, state, 12 * DT);
     host._keys.ArrowDown = true;
     host.update(DT, state);
@@ -214,7 +214,7 @@ test('PQ-003: the line-control threshold arbitrates pay-out before Travel Burn r
     assert.equal(state.input.actions.massline.lineControl, true);
     assert.equal(state.input.actions.massline.payOut, 1);
     assert.equal(state.input.travelDrive.state, 'engaged', 'pay-out is not also a Travel Burn brake');
-    host._m2 = false;
+    host._keys.KeyF = false;
   });
 });
 

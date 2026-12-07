@@ -24,7 +24,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { physics } from '../src/core/physics.js';
 import { world } from '../src/systems/world.js';
 import { mining, isBeamTargetEligible } from '../src/systems/mining.js';
-import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
+import { insertAsteroidFieldRock, promoteAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { environmentSurfaceData } from '../src/data/environmentMaterials.js';
 
 const CERES = 'sector_ceres_belt';
@@ -71,14 +71,12 @@ test('D227 repro: a metal-surface f_ceres_1 rock targets, cuts, and pays ore', (
     assert.ok(rec, 'seed 4242 materializes metal-surface ore in f_ceres_1');
     assert.equal(rec.data.typeId, 'ast_metallic', 'the fixture is the metallic ore body');
 
-    // The player route: pointer-target the rock — _acquireTarget resolves the field record,
-    // validates it through isBeamTargetEligible, and promotes it to a live body.
+    // The aimed beam promotes a field record to a live body (mining.js free-aim scan).
     player.pos.x = rec.pos.x - 120;
     player.pos.z = rec.pos.z;
-    state.input.worldObjectTargetId = rec.id;
     const miningSystem = sim.registry.get('mining');
-    const live = miningSystem._acquireTarget(player, RANGE, state);
-    assert.ok(live && live.id === rec.id, 'the pointer acquires the tagged ore rock');
+    const live = promoteAsteroidFieldRock(state, rec.id, helpers, 'mine');
+    assert.ok(live && live.id === rec.id, 'the field record promotes to a live ore rock');
     assert.equal(live.data.opticMaterial, 'metal', 'the surface tag survives promotion');
     assert.equal(isBeamTargetEligible(live, state), true, 'tagged ore is beam-eligible');
 
