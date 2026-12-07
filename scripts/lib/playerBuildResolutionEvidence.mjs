@@ -115,6 +115,7 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLong
     mark?.name?.startsWith('opening-paint-') && Number.isFinite(mark.t)
     && mark.t >= flightEnteredAtMs && mark.t <= observedAtMs).slice(0, 24);
   const ledger = render?.loadSession?.census?.cookLedger;
+  const programCensus = render?.programCensus ?? null;
   const begin = Array.isArray(ledger) ? ledger.find(row => row?.step === 'begin') : null;
   const openingCookStartedAtMs = fromThisLaunch(begin?.startedAt);
   let rows = openingCookStartedAtMs === null ? null : ledger.filter(row => row?.step && row.step !== 'lane');
@@ -142,6 +143,7 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLong
   const validation = flightEnteredAtMs !== null && (rows || openingFirstPicturePhase)
     ? render?.loadSession?.picture.preSubmitValidation : null;
   return {
+    programCensus,
     browserTiming: {
       timeOriginMs: Number.isFinite(timeOriginMs) ? timeOriginMs : null,
       observedAtMs,
