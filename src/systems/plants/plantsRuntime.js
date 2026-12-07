@@ -638,6 +638,11 @@ const PLANTS = Object.freeze([
 const CHILD_OWNERS = new WeakMap();
 const ownsContext = (runtime) => Object.hasOwn(runtime, '_ctx') && runtime._ctx != null;
 const RESET_EVENTS = new Set(['game:new', 'game:newGame', 'save:loaded', 'save:restoring', 'sector:exit', 'run:ended']);
+// World-replacement receipts arrive after the outgoing entity table has already been discarded.
+// Plant vignettes still hold bare numeric ids from that table; deleting through them there can
+// kill a restored persistent actor that recycled the id. The hub suppresses removal only while
+// those reset listeners run — sector teardown and ordinary despawns still clean their own bodies.
+const WORLD_REPLACEMENT_RESET_EVENTS = new Set(['game:new', 'game:newGame', 'save:loaded']);
 
 function plantDoorOf(plant) {
   const modes = plant && plant.modes;
@@ -756,10 +761,14 @@ export const plantsRuntime = {
       if (!list || list.length === 0) return;
       for (let i = 0; i < list.length; i++) {
         const entry = list[i];
+        const suppressRemoval = WORLD_REPLACEMENT_RESET_EVENTS.has(event);
+        if (suppressRemoval) this._suppressPlantEntityRemoval = true;
         try {
           entry.fn(payload, event);
         } catch (err) {
           reportPlantFailure(entry.name, err);
+        } finally {
+          if (suppressRemoval) this._suppressPlantEntityRemoval = false;
         }
       }
     };
@@ -811,7 +820,16 @@ export const plantsRuntime = {
     for (const plant of PLANTS) {
       if (typeof plant.init !== 'function' || CHILD_OWNERS.has(plant)) continue;
       const door = plantDoorOf(plant);
-      const plantContext = { ...ctx, bus: makePlantBus(door, plant.name || 'plant') };
+      const plantHelpers = Object.create(ctx.helpers || null);
+      for (const method of ['removeEntity', 'despawnEntity']) {
+        const base = ctx.helpers && ctx.helpers[method];
+        if (typeof base === 'function') {
+          plantHelpers[method] = (...args) => (
+            this._suppressPlantEntityRemoval ? false : base.apply(ctx.helpers, args)
+          );
+        }
+      }
+      const plantContext = { ...ctx, bus: makePlantBus(door, plant.name || 'plant'), helpers: plantHelpers };
       if (safeRun(plant.name, () => plant.init(plantContext))) {
         CHILD_OWNERS.set(plant, this);
         this._boundPlants.push(plant);
