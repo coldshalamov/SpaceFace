@@ -44,8 +44,16 @@ export function bootShellPacingActive() {
   if (doc.documentElement?.classList?.contains?.('sf-reduce-motion')) return false;
   if (reducedMotionQuery?.matches) return false;
   const overlay = doc.getElementById('boot-overlay');
-  return (!!overlay && !overlay.classList.contains('hidden') && overlay.style?.display !== 'none')
-    || titleCinematicVisible(doc);
+  const overlayVisible = !!overlay && !overlay.classList.contains('hidden') && overlay.style?.display !== 'none';
+  if (!overlayVisible) return titleCinematicVisible(doc);
+  // The loading presenter reuses this overlay for world loads (dataset.loadingStage set to a
+  // non-boot stage). Pacing exists to hand the compositor frames for the boot film and the title
+  // cinematic; a world-loading card has no video to protect, and duty-cycling its cook at
+  // 6-40 ms of work per compositor handoff just stretches the veil. Those cooks keep their own
+  // short slices, so the loading needle still animates — they are simply no longer frame-paced.
+  const stage = overlay.dataset?.loadingStage;
+  if (stage && !stage.startsWith('boot-')) return titleCinematicVisible(doc);
+  return true;
 }
 
 /** Resume in a background task after the compositor asked for a frame (bounded: a starved
