@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { autoTargetAssist } from '../src/systems/autoTargetAssist.js';
 
 // INF-093: an armed auto-target lock must not survive a save transition. Entity ids are
-// remapped when the sector regenerates, so a stale autoAim/drawFlight lease aims — and marks —
+// remapped when the sector regenerates, so a stale autoAim lease aims — and marks —
 // the wrong ship after Continue. The lifecycle owner (autoTargetAssist) must release it;
 // repeating the transition must not accumulate subscriptions either.
 function boot() {
@@ -28,8 +28,6 @@ function boot() {
     input: {
       autoFire: true,
       autoAim: { targetId: 4242 },
-      drawFlight: { points: [{ x: 1, z: 2 }] },
-      autoTargetPath: { active: true },
       actions: {},
     },
     settings: { gameplay: {}, controls: {} },
@@ -41,7 +39,7 @@ function boot() {
 
 function armed(state) {
   const inp = state.input || {};
-  return !!(inp.autoFire || inp.autoAim || inp.drawFlight || (inp.autoTargetPath && inp.autoTargetPath.active));
+  return !!(inp.autoFire || inp.autoAim);
 }
 
 test('INF-093 armed auto-target releases on the save transition', () => {
@@ -51,8 +49,6 @@ test('INF-093 armed auto-target releases on the save transition', () => {
   assert.equal(armed(state), false, 'restoring releases the lock before entities are rebuilt');
   assert.equal(state.input.autoFire, false);
   assert.equal(state.input.autoAim, null);
-  assert.equal(state.input.drawFlight, undefined);
-  assert.equal(state.input.autoTargetPath.active, false);
 });
 
 test('INF-093 a late save:loaded also releases (routes without a mode detour)', () => {

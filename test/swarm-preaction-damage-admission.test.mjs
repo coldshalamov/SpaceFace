@@ -213,7 +213,7 @@ test('manual keyboard thrust under autoFire admits harm without a trigger pull',
   });
   host.ingestLaneDomEvent({ type: 'keydown', code: 'KeyW', pressed: true, blocked: false });
   host.update(1 / 60, h.state);
-  assert.equal(h.state.input.drawFlightManual, true, 'input already distinguishes deliberate controls from assist axes');
+  assert.equal(h.state.input.manualFlightInput, true, 'input already distinguishes deliberate controls from assist axes');
   assert.equal(swarmPilotHasActed(h.state), true);
 });
 

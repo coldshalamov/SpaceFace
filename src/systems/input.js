@@ -73,7 +73,6 @@ import { requestInstantTick } from '../core/clock.js';
 // both KeyW and ArrowUp) so WASD-and-arrows both work out of the box. The settings layer stores an
 // array per action; the UI lets the player set a primary + keeps the arrow-cluster as a secondary
 // for movement so arrow-key players aren't stranded.
-import { emptyDrawFlightPath, emptyDrawFlightGesture } from './drawFlightInput.js';
 import { projectDynamicFlightStick, recordDynamicFlightStick, resetDynamicFlightStick } from './dynamicFlightStick.js';
 import {
   createGamepad,
@@ -588,7 +587,9 @@ export function applyFlightKeyEvent(host, event = {}) {
     pushTelekinesisEdge(host, 'cancel', true);
     return true;
   }
-  if (pressed && (code === 'Tab' || code === 'Backspace') && !telekinesisAiming(host)) {
+  // Tab and Shift-Tab lock even while a cast is open (the freeze is when you pick the ace); Backspace
+  // in a cast is its cancel, handled above.
+  if (pressed && (code === 'Tab' || code === 'Backspace')) {
     pushSelectEdge(host, code === 'Backspace' ? 'clear' : (event.shiftKey === true ? 'shiftTab' : 'tab'));
     return true;
   }
@@ -776,14 +777,6 @@ function writeAutoTargetVector(
   vector.worldZ = vector.active ? z : 0;
   vector.magnitude = vector.active ? magnitude : 0;
   return vector;
-}
-
-function resetAutoTargetPath(host, state = host && host.state) {
-  host._autoTargetGesture = emptyDrawFlightGesture();
-  if (state?.input) {
-    state.input.autoTargetPath = emptyDrawFlightPath();
-    if (state.input.drawFlight) delete state.input.drawFlight;
-  }
 }
 
 // A map, a pause, or a focus loss used to keep the G-mode knob where the pilot left it.
@@ -1089,7 +1082,6 @@ export const input = {
     const viewportH = initViewport ? initViewport.height
       : (typeof innerHeight === 'number' ? innerHeight : 0);
     this._screen = { x: Math.floor(viewportW * 0.5), y: Math.floor(viewportH * 0.5), active: false };
-    resetAutoTargetPath(this, this.state);
     resetDynamicFlightStick(this, Math.max(1, viewportW), Math.max(1, viewportH));
     this._combatStickPilotRun = null;
     this._m0 = false; this._m1 = false;
@@ -1545,7 +1537,6 @@ export const input = {
     this._wheelLatches = Object.create(null);
     if (this._screen) this._screen.active = false;
     const committedInput = this.state && this.state.input;
-    if (committedInput?.autoFire || committedInput?.drawFlight) resetAutoTargetPath(this);
     if (committedInput && committedInput.pointerScreen) {
       committedInput.pointerScreen.active = false;
     }
@@ -1915,7 +1906,6 @@ export const input = {
       this._screen.active = autoTargetPointer;
       this._ndc.x = 0;
       this._ndc.y = 0;
-      resetAutoTargetPath(this, state);
       const geometryForStick = centeredPointer();
       resetDynamicFlightStick(this, geometryForStick.width, geometryForStick.height);
       syncPointerScreen(state, this._screen.x, this._screen.y);
@@ -1985,7 +1975,6 @@ export const input = {
         || !!(gp && gp.isConnected() && gp.actions.massline && gp.actions.massline.held);
       acts.massline = masslineGrammar.reset(masslineHeldThroughModal);
       inp.tetherMode = null;
-      resetAutoTargetPath(this, state);
       discardCombatStick(this);
       this._clearKeyboardLineGesture();
       abandonTelekinesisGesture(this);
@@ -2264,11 +2253,11 @@ export const input = {
     this._deviceSelect(gp, inp);
     const tkDeviceAiming = telekinesisPhase(this) === 'aim';
     inp.fire = kbdFire || (!tkDeviceAiming && (gpFire || tpFire));
-    // Explicit device input interrupts the drawn route without switching off gun targeting.
+    // Explicit device input interrupts G-stick steering without switching off gun targeting.
     // Do not infer this from the auto pilot's axes one system later: those include reverse
     // components while turning and used to silently press the player's brake.
-    if (inp.autoFire || Object.prototype.hasOwnProperty.call(inp, 'drawFlightManual')) {
-      inp.drawFlightManual = !!(inp.brake || kbdTurn || kbdMoveX || kbdMoveZ
+    if (inp.autoFire || Object.prototype.hasOwnProperty.call(inp, 'manualFlightInput')) {
+      inp.manualFlightInput = !!(inp.brake || kbdTurn || kbdMoveX || kbdMoveZ
         || gpTurn || gpMoveZ || gpMoveX || tpTurn || tpMoveX || tpMoveZ);
     }
     // The keyboard Line and mining have separate bindings. The pad and wheel keep their
@@ -2418,10 +2407,7 @@ export const input = {
       pointerScreen.active = this._screen.active;
       inp.aimIntentActive = pointerScreen.active === true;
       if (inp.autoFire) publishAutoTargetStick(this, inp);
-      else {
-        writeAutoTargetVector(inp);
-        resetAutoTargetPath(this, state);
-      }
+      else writeAutoTargetVector(inp);
     }
 
     // Middle-click has no flight authority (the hull burst's old middle-click trigger is gone; the
@@ -2566,6 +2552,18 @@ export const input = {
         masslineCommand.cut = false;
       }
       this._throwTapGuard = false;
+    }
+    // Hold the Line to tow and swing the body; letting go throws it (owner 2026-12-07). The throw
+    // is the one existing path: the same throwTap a short tap raises, aimed by the lock or pointer.
+    if (releasedKeyLine !== undefined && !tetherHeld) {
+      if (this._holdThrowReady && !acts.throwTap && throwMode !== 'arm' && keyPressSource !== 'touch'
+        && activeLine === tether && canAimAttachedThrow(state)) acts.throwTap = true;
+      this._holdThrowReady = false;
+    } else if (keyLineHeld && masslineCommand.lineControl && keyPressSource !== 'touch'
+      && activeLine === tether && canAimAttachedThrow(state)) {
+      this._holdThrowReady = true;
+    } else if (!keyLineHeld) {
+      this._holdThrowReady = false;
     }
     if (masslineCommand.cut && releasedPadLine !== undefined) {
       const currentLine = isCurrentAttachment(releasedPadLine, activeLine, state);
@@ -2796,7 +2794,7 @@ export const input = {
     // Capture deliberate verbs before their later consumers clear the one-shot edges.
     // This observes the finalized input contract without changing axes or actions.
     const run = state.run;
-    // drawFlightManual interrupts G steering, so a sampled pointer act has its own admission.
+    // manualFlightInput interrupts G steering, so a sampled pointer act has its own admission.
     // Wallet commits replace run objects; the issued retire token preserves run identity.
     const combatStickPilotAct = !!(combatStickPilotRun && inp.autoFire && kbmRecent
       && inp.autoTargetVector?.active && run?.phase === 'active' && run.wave === combatStickPilotWave

@@ -195,8 +195,6 @@ export const autoTargetAssist = {
       // clears eagerly: a re-acquire attempt while somehow still locked is a guarded no-op.
       setPointerLock(false);
       this._pointerLockAcquired = false;
-      if (this.state?.input?.drawFlight) delete this.state.input.drawFlight;
-      if (this.state?.input?.autoTargetPath) this.state.input.autoTargetPath.active = false;
     };
     this._onKeyUp = (e) => {
       const code = eventCode(e);
@@ -216,8 +214,6 @@ export const autoTargetAssist = {
     if (inp) {
       inp.autoFire = false;
       if (inp.autoAim) inp.autoAim = null;
-      if (inp.drawFlight) delete inp.drawFlight;
-      if (inp.autoTargetPath) inp.autoTargetPath.active = false;
     }
     this._runtime = createAutoTargetRuntime();
     this._gHeld = false;
@@ -266,10 +262,12 @@ export const autoTargetAssist = {
 
   update(dt, state) {
     const live = state || this.state;
+    // One selection: Tab / Shift-Tab / break / clear edges, hostile auto-advance on death. Selection
+    // is sim truth: it must not wait on pointer-lock legitimacy or window focus (an unfocused or
+    // automated page never locks), so it runs in flight before the lock gate below.
+    if (live && (!live.mode || live.mode === 'flight')) tickSelection(live);
     if (!inPureFlightForLock(live)) {
-      if (live?.input?.drawFlight) delete live.input.drawFlight;
       if (live?.input?.autoAim) live.input.autoAim = null;
-      if (live?.input?.autoTargetPath) live.input.autoTargetPath.active = false;
       this._runtime = createAutoTargetRuntime();
       setPointerLock(false);
       return;
@@ -286,8 +284,6 @@ export const autoTargetAssist = {
       if (!enabled) setPointerLock(false);
       this._pointerLockAcquired = false;
     }
-    // One selection: Tab / Shift-Tab / break / clear edges, hostile auto-advance on death.
-    tickSelection(live);
     tickAutoTarget(live, dt, this.bus, this._runtime);
   },
 };

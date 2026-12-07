@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createUiInput } from '../src/ui/input.js';
@@ -42,5 +43,14 @@ test('real Shift-Tab and Backspace reach the production worker and the main mirr
   assert.equal(state.player.targetId,null,'Backspace clears the lock in the worker');
   press('Tab',true);await flush();
   assert.notEqual(state.player.targetId??null,null,'a new pick after the clear');
+  // Swarm round one with the window unfocused: plain Tab still locks the nearest enemy, and the
+  // lock comes back on the main mirror (selection never waits on pointer-lock or window focus).
+  state.run={kind:'survival',phase:'active',ruleset:SWARM_RULESET,wave:1};main.run=state.run;
+  doc.hasFocus=()=>false;
+  const foe=runtime.spawn({type:'ship',team:1,hull:100,hullMax:100,pos:{x:90,z:0},data:{defId:'ship_kestrel',fittings:[],intent:{},ai:{huntPlayer:true}}});
+  press('Backspace');await flush();
+  press('Tab');await flush();
+  assert.equal(state.player.targetId,foe.id,'Tab picks the hostile in a Swarm round, unfocused');
+  assert.equal(main.player.targetId,foe.id,'and the main mirror sees the lock');
  }finally{input?.dispose();lane?.close();host.shutdown();globalThis.document=oldDoc;globalThis.window=oldWin;}
 });

@@ -53,6 +53,7 @@ test('only a left release or a Backspace press pulls a tick; box drags do not', 
   assert.equal(isInstantTelekinesisEdge({ type: 'mousedown', button: 0 }), false);
   assert.equal(isInstantTelekinesisEdge({ type: 'keydown', code: 'Backspace' }), true);
   assert.equal(isInstantTelekinesisEdge({ type: 'keydown', code: 'Backspace', repeat: true }), false);
+  assert.equal(isInstantTelekinesisEdge({ type: 'keydown', code: 'Tab' }), true, 'a Tab lock lands on the next frame');
   assert.equal(isInstantTelekinesisEdge({ type: 'keydown', code: 'KeyW' }), false);
 });
 

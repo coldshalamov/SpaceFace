@@ -65,14 +65,14 @@ test('a held Tab (key repeat) is one edge, and Tab never reaches the key-edge qu
   } finally { host.destroy(); }
 });
 
-test('Backspace while a telekinesis cast is open cancels the cast and clears no lock', () => {
+test('Backspace while a cast is open cancels the cast and clears no lock; Tab still picks', () => {
   const state = makeState();
   state.player.telekinesis = { phase: 'aim' };
   const { host } = makeHost(state);
   try {
     key(host, state, 'Backspace');
     key(host, state, 'Tab');
-    assert.deepEqual(tick(host, state), []);
+    assert.deepEqual(tick(host, state).map((e) => e.kind), ['tab'], 'Tab still locks during a cast; Backspace does not clear');
     assert.deepEqual(state.input.telekinesisEdges.map((e) => e.kind), ['cancel']);
   } finally { host.destroy(); }
 });

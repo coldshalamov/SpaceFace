@@ -14,14 +14,11 @@
 // solution, for as long as the line is attached. Latching is a deliberate press on a visible,
 // loud object, and cutting is one key — so this needs no hidden override, and the old failure
 // (orbiting your catch while the guns tracked a nearer third ship) cannot recur.
-import { followDrawFlightPath } from './drawFlightPath.js';
 import { applyAimAssist, playerAimLeadSpeed } from './aimAssist.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { wrapAngle } from '../core/rng.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import { solveTetherLeadSolution, orbitalConstraintState, masslineOwnsGuns } from './tetherFireControl.js';
-import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
-import { applyAutoTargetHelmProfile, applyAutoTargetPathProfile } from '../core/flight/flightPresentationReads.js';
 import { observeSelection } from './targetIdentity.js';
 import { lockedHostileBody, resolveAimPoint } from './aimPoint.js';
 
@@ -54,11 +51,6 @@ export function toggleAutoTarget(state, bus, runtime = createAutoTargetRuntime()
   const inp = state && state.input;
   if (!inp) return false;
   inp.autoFire = !inp.autoFire;
-  runtime.path = null;
-  runtime.drawHeading = undefined;
-  runtime.drawTurnSign = 0;
-  if (inp.drawFlight) delete inp.drawFlight;
-  if (inp.autoTargetPath) inp.autoTargetPath.active = false;
   if (inp.autoFire) {
     runtime.refreshT = AUTO_TARGET_REFRESH_S;
     // The stick's body to follow comes from targetSelect.tickSelection (nearest hostile, unless the
@@ -142,12 +134,6 @@ export function tickAutoTarget(state, dt, bus, runtime = createAutoTargetRuntime
     || inp.blocked || state.ui?.screenStack?.length) {
     if (inp && inp.autoAim) inp.autoAim = null;
     runtime.refreshT = 0;
-    // Drop the resampled route with the mode. Without this the cache outlived a G toggle and the
-    // next stroke could be matched against the previous one's geometry.
-    runtime.path = null;
-    runtime.drawHeading = undefined;
-    runtime.drawTurnSign = 0;
-    if (inp?.drawFlight) delete inp.drawFlight;
     return;
   }
   const player = state.entities && state.entities.get(state.playerId);
@@ -204,10 +190,9 @@ export function tickAutoTarget(state, dt, bus, runtime = createAutoTargetRuntime
     inp.autoAim = null;
   }
 
-  const pathApplied = inp.autoFire && followAutoTargetPath(inp, player, state, runtime, dt);
   const vector = inp.autoTargetVector;
-  if (inp.autoFire && !pathApplied && vector && vector.active
-    && !inp.brake && !inp.actions?.brake && !inp.drawFlightManual) {
+  if (inp.autoFire && vector && vector.active
+    && !inp.brake && !inp.actions?.brake && !inp.manualFlightInput) {
     const rawX = finite(vector.worldX);
     const rawZ = finite(vector.worldZ);
     const length = Math.hypot(rawX, rawZ);
@@ -228,29 +213,6 @@ export function tickAutoTarget(state, dt, bus, runtime = createAutoTargetRuntime
   }
 }
 
-// Geometry supplies steering, not throttle. The pure propulsion kernel owns the finite-rate
-// momentum turn, and the physics authority remains the sole writer of ship motion.
-function followAutoTargetPath(inp, player, state, runtime, dt) {
-  if (inp.drawFlightManual || inp.brake || inp.actions?.brake) {
-    if (inp.drawFlight) delete inp.drawFlight;
-    if (inp.autoTargetPath) inp.autoTargetPath.active = false;
-    runtime.path = null;
-    runtime.drawHeading = undefined;
-    return false;
-  }
-  const profile = applyAutoTargetPathProfile(applyAutoTargetHelmProfile(resolvePropulsionProfile(player, state)));
-  const command = followDrawFlightPath(inp.autoTargetPath, player, runtime, profile, dt);
-  if (!command) {
-    if (inp.drawFlight) delete inp.drawFlight;
-    return false;
-  }
-  inp.drawFlight = command;
-  // Keep the ordinary intent consumers (thruster presentation, travel/autopilot cancellation)
-  // live. Translation itself uses the explicit command, never a reverse-throttle brake heuristic.
-  const x = Math.cos(command.heading), z = Math.sin(command.heading);
-  applyWorldFlightCommand(inp, player, x, z, 1);
-  return true;
-}
 function applyWorldFlightCommand(inp, player, worldX, worldZ, magnitude, headingX = worldX, headingZ = worldZ, turnScale = 1) {
   const rotation = finite(player.rot);
   const forwardX = Math.cos(rotation);

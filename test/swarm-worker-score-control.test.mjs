@@ -85,12 +85,12 @@ test('production worker admits fresh pointer control at input sampling and prese
       assert.equal(swarmPilotHasActed(state), false, 'draining an edge does not admit it before sampling');
       await send(sample);
       assert.equal(swarmPilotHasActed(state), true);
-      assert.equal(state.input.drawFlightManual, false);
+      assert.equal(state.input.manualFlightInput, false);
       const vector = structuredClone(state.input.autoTargetVector);
       assert.equal(vector.active, true);
       assert.ok(Math.abs(vector.magnitude - 0.4366404068167487) < 1e-12);
       registry.get('autoTargetAssist').update(1 / 60, state);
-      assert.equal(state.input.drawFlightManual, false);
+      assert.equal(state.input.manualFlightInput, false);
       assert.deepEqual(state.input.autoTargetVector, vector);
       assert.equal(state.input.moveZ, vector.magnitude, 'same ordinary post-input flight intent');
       assert.equal(Math.abs(state.input.moveX), 0);
@@ -103,7 +103,7 @@ test('production worker admits fresh pointer control at input sampling and prese
 
     await t.test('held W still admits; a down/up pair before sampling does not invent a hold', async () => {
       await reset(); await send(key(true), sample, kill());
-      assert.equal(state.input.moveZ, 1); assert.equal(state.input.drawFlightManual, true);
+      assert.equal(state.input.moveZ, 1); assert.equal(state.input.manualFlightInput, true);
       assert.equal(state.run.score, 101);
       await reset(); await send(key(true), key(false), sample);
       await assertProtected();

@@ -210,11 +210,11 @@ export function takeInstantTickRequest() {
 }
 
 // Is this raw input descriptor one that must be read by the sim at once while time is almost
-// frozen? A left-mouse release (fire), a right-mouse tap (leaves aim) or a Backspace press (cancel). Right-mouse box drags are
+// frozen? A left-mouse release (fire), a right-mouse tap (leaves aim), a Backspace press (cancel) or a Tab (the lock lands now). Right-mouse box drags are
 // not: the world keeps its slow crawl while the player draws.
 export function isInstantTelekinesisEdge(d) {
   if (!d || d.repeat === true) return false;
   // A right-button tap leaves aim: as quick as a fire. A right drag is a box and keeps the crawl.
   if (d.type === 'mouseup') return d.button === 0 || (d.button === 2 && d.tap === true);
-  return d.type === 'keydown' && d.code === 'Backspace';
+  return d.type === 'keydown' && (d.code === 'Backspace' || d.code === 'Tab');
 }

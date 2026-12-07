@@ -601,7 +601,7 @@ export function noteSwarmPilotAction(state) {
  * A trigger pull, physical verb, boost, brake, or a real stick. autoFire is combat-stick mode:
  * followAutoTargetPath writes moveX/moveZ/turnIntent every tick, so those axes
  * do not count while autoFire is on. An idle pilot who left the stick on auto
- * has not acted. Input-owned drawFlightManual distinguishes real device controls
+ * has not acted. Input-owned manualFlightInput distinguishes real device controls
  * from those assist axes. Explicit physical verbs still count. Threshold matches
  * flight.js hasManualFlightInput.
  */
@@ -615,7 +615,7 @@ export function swarmPilotIsActing(state) {
     || actions.chargeDetonate || actions.dropBomb || actions.gyreSnare || actions.throwArm || actions.throwTap || actions.touchThrow
     || actions.deployWell || actions.deployRepulsor || actions.deployMassSeed
     || Math.abs(actions.reelDelta || 0) > 0.08)) return true;
-  if (input.drawFlightManual === true) return true;
+  if (input.manualFlightInput === true) return true;
   if (input.autoFire) return false;
   return Math.abs(input.moveX || 0) > 0.08
     || Math.abs(input.moveZ || 0) > 0.08

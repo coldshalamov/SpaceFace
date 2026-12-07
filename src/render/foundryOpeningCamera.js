@@ -10,7 +10,7 @@ const SETTLE_MS = 250;
 function pilotTakesControl(input) {
   if (!input || input.blocked) return false;
   const actions = input.actions;
-  return input.fire || input.boost || input.brake || input.drawFlightManual
+  return input.fire || input.boost || input.brake || input.manualFlightInput
     || actions?.tetherFire || actions?.tetherCut || actions?.throwTap || actions?.touchThrow
     || actions?.deployWell || actions?.deployRepulsor || actions?.dropBomb || actions?.gyreSnare
     || (!input.autoFire && (Math.abs(input.moveX || 0) > 0.08 || Math.abs(input.moveZ || 0) > 0.08
