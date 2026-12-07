@@ -7,6 +7,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { describeHullRole } from '../src/data/shipRoleLattice.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 import { controlSections, rigStations, helpScreen } from '../src/ui/screens/help.js';
+import { resolveActionLabel } from '../src/data/inputBindingLabels.js';
 import { newGameScreen } from '../src/ui/screens/newGame.js';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
 
@@ -184,29 +185,32 @@ test('Help: live mining (G), scan (C), and Line (F) match current defaults and f
 
   const sections = controlSections(helmState);
   const byTitle = new Map(sections);
-  const flightNow = new Map((byTitle.get('Flight now') || []).map((r) => [r[0], r[2]]));
+  // Flight keys are listed once (lead, FH1-HELP-SETTINGS-WORDS-1): in flight there is no separate
+  // "Flight now" card repeating the Flight list; the Flight list is the one place, read live at paint.
+  assert.equal(byTitle.has('Flight now'), false, 'no second flight card in flight');
+  assert.equal(sections[0][0], 'Flight', 'the Flight list leads the sheet');
   const flight = new Map((byTitle.get('Flight') || []).map((r) => [r[1] || r[0], r]));
   const iface = new Map((byTitle.get('Interface (fixed keys)') || []).map((r) => [r[0], r[2]]));
 
-  assert.equal(flightNow.get('Mine beam'), 'G', 'Flight now teaches live Mine key G');
-  assert.equal(flightNow.get('Scan'), 'C', 'Flight now teaches live Scan key C');
-  assert.equal(flightNow.get('Line: rope, hold to reel, let go to throw'), 'F', 'Flight now teaches the Line as F');
-  assert.equal(flightNow.get('Steer & aim'), 'Mouse', 'Helm Assist Flight now names Mouse steer & aim');
+  assert.equal(resolveActionLabel(helmState, 'mine'), 'G', 'the Flight row paints the live Mine key G');
+  assert.equal(resolveActionLabel(helmState, 'scanPulse'), 'C', 'the Flight row paints the live Scan key C');
+  assert.equal(resolveActionLabel(helmState, 'tether'), 'F', 'the Flight row paints the Line as F');
+  assert.equal(flight.get('Steer & aim (nose follows cursor)')?.[2], 'Mouse', 'Helm Assist names Mouse steer & aim');
 
   assert.ok(flight.has('mine'), 'Flight list includes rebindable mine row');
   assert.ok(flight.has('scanPulse'), 'Flight list includes rebindable scanPulse row');
+  assert.ok(flight.has('tether'), 'Flight list includes the Line row');
   assert.equal(iface.has('Mine / salvage / weld'), false,
     'stale hardcoded "hold Q → MINE/SITE BEAM" row is gone from Interface');
 
-  // Rebinding mine and scanPulse immediately updates both Flight now and rigStations.
+  // Rebinding mine and scanPulse immediately updates both the Flight rows and rigStations.
   const rebound = createGameState(42);
   rebound.mode = 'flight';
   rebound.settings.gameplay.controlScheme = 'helm-assist';
   rebound.settings.controls.bindings = { mine: ['KeyY'], scanPulse: ['KeyU'], tether: ['KeyR'] };
-  const reboundNow = new Map((controlSections(rebound)[0][1] || []).map((r) => [r[0], r[2]]));
-  assert.equal(reboundNow.get('Mine beam'), 'Y', 'rebound mine key updates Flight now');
-  assert.equal(reboundNow.get('Scan'), 'U', 'rebound scan key updates Flight now');
-  assert.equal(reboundNow.get('Line: rope, hold to reel, let go to throw'), 'R', 'rebound Line key updates Flight now');
+  assert.equal(resolveActionLabel(rebound, 'mine'), 'Y', 'rebound mine key updates the Flight row');
+  assert.equal(resolveActionLabel(rebound, 'scanPulse'), 'U', 'rebound scan key updates the Flight row');
+  assert.equal(resolveActionLabel(rebound, 'tether'), 'R', 'rebound Line key updates the Flight row');
 
   const reboundStations = new Map(rigStations(rebound).map((s) => [s.id, s]));
   assert.equal(reboundStations.get('mine').kb.main, 'Y');
@@ -248,10 +252,11 @@ test('Help: removes banned "the rig lights what it drives" prompt and fixes sect
     try {
       assert.doesNotMatch(root.textContent, /the rig lights what it drives/i,
         'rendered Help screen never displays "the rig lights what it drives"');
-      // Section headings exist for Flight now, Flight, Interface, Gamepad, Touch.
+      // Section headings: Flight (listed once, no "Flight now" card in flight), Interface, Gamepad, Touch.
       const secHeads = findAll(root, (n) => n.classList && n.classList.contains('orr-hreg__sec'))
         .map((n) => n.textContent);
-      assert.ok(secHeads[0] === 'Flight now');
+      assert.ok(secHeads[0] === 'Flight', 'the one Flight list leads the register');
+      assert.ok(!secHeads.includes('Flight now'), 'no duplicate Flight now card');
       assert.ok(secHeads.includes('Flight'));
       assert.ok(secHeads.includes('Interface (fixed keys)'));
       assert.ok(secHeads.includes('Gamepad (Xbox / PlayStation)'));

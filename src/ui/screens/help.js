@@ -33,7 +33,7 @@ import { gamepadGlyphForAction } from '../bindings.js';
 import { SLICES } from '../contextWheel.js';
 import { BINDINGS } from '../bindings.js';
 import { isSwarmControls } from '../../data/swarmControls.js';
-import { MOVE_CARD_ACTIONS, contextActionAllowed, contextHelpRows, contextUiAllowed, inputContextFor } from '../../data/inputContexts.js';
+import { contextActionAllowed, contextHelpRows, contextUiAllowed, inputContextFor } from '../../data/inputContexts.js';
 import { el, words, settle, cue } from '../kit/index.js';
 import { decorateEntityNode } from '../entityResolver.js';
 import { injectDeckplate } from '../deckplate/index.js';
@@ -244,6 +244,9 @@ export function gamepadControlRows(map) {
 // the sheet only labels what the gate refuses. A row keeps its label (the echo and pad lookups key
 // off it) and carries the reason as an optional fourth cell.
 const UNAVAILABLE_IN_COMBAT = 'Unavailable in combat';
+// The telekinesis row on the Flight sheet (a locked pilot's row adds where it opens). The diagram's
+// right-mouse station and the echo find the row by this start.
+const TK_ROW = 'Telekinesis: right mouse, time almost stops: RIGHT-drag a box over what you want to throw, LEFT-drag the arrow, let go';
 const UI_ACTION_BY_ROW = Object.freeze(new Map([
   ['Chart', 'starmap'],
   ['Local system map', 'localmap'],
@@ -309,29 +312,30 @@ export function controlSections(state) {
       ['Steer left (yaw + bank)', 'yawLeft'],
     ];
   const sections = [
+    // The one flight list (lead, FH1-HELP-SETTINGS-WORDS-1): every flight key once, the verbs a pilot
+    // uses every minute first (fly, shoot, the Line, telekinesis, target, the powers), then the wheel
+    // and the verbs that live on it.
     ['Flight', withWheelDef([
       ['Throttle forward', 'forward'],
       ['Reverse thrust', 'reverse'],
-      ['Brake / full stop', 'brake'],
       ...steerRows,
       ['Lateral thruster (left)', 'strafeLeft'],
       ['Lateral thruster (right)', 'strafeRight'],
+      ['Brake / full stop', 'brake'],
       ['Boost (hold) / Dash (tap)', 'boost'],
       ['Fire weapons', 'fire'],
       // What is actually fitted, and what its fitted modifiers change (the compiled result, in plain words).
       ...arsenal.weapons.slice(0, 4).map((w) => [`${w.name} — ${[w.sentence, ...w.changes].join(' ')}`, 'fire']),
-      ['Mine beam (hold)', 'mine'],
-      ['Countermeasure', 'countermeasure'],
-      // Targeting (owner 2026-12-07): Tab picks the next enemy, Shift-Tab an object; the guns lead the pick.
-      [TARGET_LINE, null, `${TARGET_KEY_HOSTILE} / ${TARGET_KEY_OBJECT}`],
-      // Right mouse is telekinesis (owner 2026-12-07): the world slows, drag boxes round what you want
-      // to move, drag an arrow, let go. The Line is its own key.
-      ['Telekinesis: right mouse, time almost stops: RIGHT-drag a box over what you want to throw, LEFT-drag the arrow, let go' + tkNote, null, tkKey],
-      ['Telekinesis: clear the boxes', null, 'Backspace'],
       ['Line: tap to rope under aim (or Shift-Tab object), hold to reel, release to throw at your Tab lock', 'tether'],
       ['Line directional control', null, directional || '—'],
       ['Reel the Line in', 'reelIn'],
       ['Reel the Line out', 'reelOut'],
+      // Right mouse is telekinesis (owner 2026-12-07): the world slows, drag boxes round what you want
+      // to move, drag an arrow, let go. The Line is its own key.
+      [TK_ROW + tkNote, null, tkKey],
+      ['Telekinesis: clear the boxes', null, 'Backspace'],
+      // Targeting (owner 2026-12-07): Tab picks the next enemy, Shift-Tab an object; the guns lead the pick.
+      [TARGET_LINE, null, `${TARGET_KEY_HOSTILE} / ${TARGET_KEY_OBJECT}`],
       // The five powers (owner 2026-10-22): one row each, in number-row order. Row 493: how a
       // power key behaves follows Settings → Gameplay → Powers.
       powersFireOnPress(state)
@@ -348,6 +352,10 @@ export function controlSections(state) {
       // pilot's live keys, so it never teaches a key that was rebound or removed.
       [`Combination — ${arsenal.combo.text} ${arsenal.combo.note}`, null,
         arsenal.combo.steps.map((step, i) => (i === 2 ? 'release' : step.key)).join(' → ')],
+      // The wheel itself is a held key, not a slice — every verb below that names it lives here.
+      ['Context wheel — hold, aim a slice, release to choose', 'contextWheel'],
+      ['Mine beam (hold)', 'mine'],
+      ['Countermeasure', 'countermeasure'],
       // The keyboard sheet is COMPLETE: every live rebindable flight verb gets a row, same as the
       // pad sheet.
       ['Scanner pulse (reveals contacts and bright seams)', 'scanPulse'],
@@ -359,8 +367,6 @@ export function controlSections(state) {
       ['Shield pylons — place one endpoint, then link a second: hostile ships and shots stop at the wall between them, you and your allies pass; aim at a pylon to recall its pair (needs a Pylon Projector)', 'deployShieldPylon'],
       ['Jettison cargo lot', 'jettisonLot'],
       ['Travel burn (hold a long burn)', 'travelBurn'],
-      // The wheel itself is a held key, not a slice — every verb above that names it lives here.
-      ['Context wheel — hold, aim a slice, release to choose', 'contextWheel'],
     ])],
     ['Interface (fixed keys)', [
       ['Aim weapons freely', null, 'Backspace, then Mouse'],
@@ -397,62 +403,21 @@ export function controlSections(state) {
       ['Pause / Help route', null, 'Pause button → Help / Controls'],
     ]],
   ];
-  // X5: the short card for where the player is, before the full reference. The long sheet stays
-  // below it, so discoverability is not lost. X5 #5: the card's keys are resolved LIVE, so a
-  // rebind moves the card and a verb this context refuses is dropped instead of taught.
-  const context = inputContextFor(state);
-  const contextTitle = context === 'combat' ? 'Combat now'
-    : context === 'station' ? 'Station now'
-      : context === 'map' ? 'Map now' : 'Flight now';
-  // A wheel-only verb still needs a card row (the low-hull flee): it names the wheel.
-  // The card shows each verb's first key only (W, not 'W ↑'), so the Move row reads WASD. Only a
-  // wheel slice with no key seat names the wheel; an unbound movement pair (yaw in helm assist,
-  // strafe in pilot) drops out of the Move row instead of printing a wheel fallback.
-  const firstKey = (action) => String(resolveActionLabel(state, action, { sep: '\n' }) || '').split('\n')[0];
-  const liveCardKey = (action) => firstKey(action)
-    || (WHEEL_SLICE_ACTIONS.has(action) && !MOVE_CARD_ACTIONS.includes(action) ? `${wheelKey} wheel` : '');
-  const rawContextRows = contextHelpRows(state, liveCardKey);
-  const contextCard = [];
-  for (const [keys, verb] of rawContextRows) {
-    if (verb === 'Aim' && mouseSteers) {
-      contextCard.push(['Steer & aim', null, keys]);
-      continue;
-    }
-    if (verb === 'Line: rope, hold to reel, let go to throw') {
-      contextCard.push([verb, null, liveLineLabel(state)]);
-      if ((context === 'flight' || context === 'combat') && telekinesisOwned(state)
-        && !rawContextRows.some(([, v]) => /telekinesis/i.test(String(v)))) {
-        contextCard.push(['Telekinesis: time almost stops, RIGHT-drag a box, LEFT-drag the arrow, let go', null, tkKey]);
-      }
-      continue;
-    }
-    if (verb === 'Dock / interact') {
-      contextCard.push([verb, null, BINDINGS.dock.label]);
-      continue;
-    }
-    if (verb === 'Map') {
-      contextCard.push([verb, null, BINDINGS.localmap.label]);
-      continue;
-    }
-    contextCard.push([verb, null, keys]);
-    if (verb === 'Boost') {
-      if (context === 'flight' && contextActionAllowed(state, 'mine')) {
-        const mineKey = liveCardKey('mine');
-        if (mineKey) contextCard.push(['Mine beam', null, mineKey]);
-      }
-      if ((context === 'flight' || context === 'combat') && contextActionAllowed(state, 'scanPulse')) {
-        const scanKey = liveCardKey('scanPulse');
-        if (scanKey) contextCard.push(['Scan', null, scanKey]);
-      }
-    }
-  }
   // X5 final review: the long reference is checked by the same gates. A refused row says so
   // instead of teaching a key that does nothing where the player is.
   const annotated = sections.map(([heading, rows]) => [heading, rows.map((row) => {
     const note = unavailableNote(state, row[0], row[1]);
     return note ? [...row, note] : row;
   })]);
-  return [[contextTitle, contextCard], ...annotated];
+  // X5: a station or a map gets its short card first (Select, Back, Pan, Zoom: keys the long sheet
+  // does not teach). In flight and combat the card only repeated the Flight list, so the sheet stands
+  // alone and every flight key is listed once.
+  const context = inputContextFor(state);
+  if (context === 'station' || context === 'map') {
+    const card = contextHelpRows(state, (action) => resolveActionLabel(state, action)).map(([keys, verb]) => [verb, null, keys]);
+    return [[context === 'station' ? 'Station now' : 'Map now', card], ...annotated];
+  }
+  return annotated;
 }
 
 function keyLabel(state, action, def) {
@@ -495,19 +460,9 @@ const STICK_GLYPH = { up: '↑', down: '↓', left: '←', right: '→' };
 // The fixed interface and context-card keys by KeyboardEvent.code, so the echo lights their rows.
 function fixedRowCodes(state) {
   const code = (b) => (b && b.code ? [b.code] : []);
-  const moveCodes = MOVE_CARD_ACTIONS.flatMap((a) => resolveActionCodes(state, a));
   return new Map([
-    ['Move', moveCodes],
-    ['Fire', ['Mouse0', ...resolveActionCodes(state, 'fire')]],
-    ['Line: rope, hold to reel, let go to throw', resolveActionCodes(state, 'tether')],
-    ['Pull · Shove · Pin · Bomb · Plow', ['pull', 'shove', 'pin', 'bomb', 'rig'].flatMap((a) => resolveActionCodes(state, a))],
-    ['Boost', resolveActionCodes(state, 'boost')],
-    ['Mine beam', resolveActionCodes(state, 'mine')],
-    ['Scan', resolveActionCodes(state, 'scanPulse')],
-    ['Wheel — hold · aim · release', resolveActionCodes(state, 'contextWheel')],
-    ['Target · clear', ['Tab', 'Backspace']],
-    ['Dock / interact', code(BINDINGS.dock)],
-    ['Map', code(BINDINGS.localmap)],
+    [TARGET_LINE, ['Tab']],
+    ['Telekinesis: clear the boxes', ['Backspace']],
     ['Aim weapons freely', ['Backspace']],
     ['Mine far inside big rocks', code(BINDINGS.drill)],
     ['Claim body / open base', code(BINDINGS.claimBase)],
@@ -611,11 +566,12 @@ export function rigStations(state) {
     }
     out.push({ ...s, kb, pad });
   }
-  // Right mouse is telekinesis: a fixed mouse seat, shown once the pilot owns it (Swarm always).
-  if (telekinesisOwned(state)) {
-    out.push({ id: 'telekinesis', action: null, verb: 'Telekinesis', part: 'helm', fx: 'none', partName: 'helm',
-      side: 'right', mouse: 'Mouse2', kb: { main: resolveActionLabel(state, 'telekinesis', { empty: 'RMB' }), alt: '' }, pad: { main: '' } });
-  }
+  // Right mouse is telekinesis (owner 2026-12-07), never the Line: the mouse seat beside Fire. A pilot
+  // who has not opened it in the Pilot Tree sees it marked locked rather than an unexplained gap.
+  out.push({ id: 'telekinesis', action: null, verb: telekinesisOwned(state) ? 'Telekinesis' : 'Telekinesis (locked)',
+    part: 'helm', fx: 'none', partName: 'helm', side: 'left', mouse: 'Mouse2', padAction: 'telekinesis',
+    kb: { main: resolveActionLabel(state, 'telekinesis', { empty: 'RMB' }), alt: '' },
+    pad: padCell('telekinesis', padMap) });
   return out;
 }
 
@@ -643,7 +599,8 @@ function echoIndex(state, sections, stations) {
       if (action) {
         for (const c of resolveActionCodes(state, action)) put(c, 'rows', key);
         if (action === 'fire') put('Mouse0', 'rows', key);
-      } else for (const c of fixed.get(label) || []) put(c, 'rows', key);
+      } else if (String(label).startsWith(TK_ROW)) put('Mouse2', 'rows', key);
+      else for (const c of fixed.get(label) || []) put(c, 'rows', key);
     });
   });
   // the pad: std button name / stick axis -> stations and Gamepad rows
@@ -1061,20 +1018,13 @@ export const helpScreen = {
 
     const rowsForStation = (s) => {
       const out = [];
-      const cardMatchByStation = {
-        fire: 'Fire',
-        tether: 'Line: rope, hold to reel, let go to throw',
-        boost: 'Boost',
-        mine: 'Mine beam',
-        scanPulse: 'Scan',
-        steer: 'Steer & aim',
-      };
       sections.forEach(([heading, rows], si) => {
         if (String(heading).startsWith('Touch')) return;
         if (si === padSecIndex && rig.device() !== 'pad') return;
         rows.forEach(([label, action], ri) => {
           if (action && action === s.action) out.push(`${si}:${ri}`);
-          else if (!action && cardMatchByStation[s.id] && label === cardMatchByStation[s.id]) out.push(`${si}:${ri}`);
+          else if (!action && s.id === 'telekinesis' && String(label).startsWith(TK_ROW)) out.push(`${si}:${ri}`);
+          else if (!action && s.id === 'steer' && String(label).startsWith('Steer & aim')) out.push(`${si}:${ri}`);
           else if (si === padSecIndex && s.padAction && PAD_ROW_ACTION.get(label) === s.padAction) out.push(`${si}:${ri}`);
         });
       });
