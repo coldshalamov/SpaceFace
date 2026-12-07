@@ -1137,6 +1137,12 @@ html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench
     height: 22px;
     min-height: 0 !important;
   }
+  /* A 44px invisible hit area around each 22px pin; the pin looks the same. */
+  html body #screens#screens#screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench .sf-bench__pin::after {
+    content: '';
+    position: absolute;
+    inset: -11px;
+  }
   html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .k-foot {
     flex: none !important;
     padding-top: 12px !important;

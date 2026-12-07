@@ -2849,7 +2849,13 @@ export const crucibleRefitScreen = {
         // On Swarm Bench, only focus/click selects a slot so moving the mouse toward the right-hand
         // inspector never accidentally switches slots on the way over.
         if (event.type === 'pointerover') return;
-        this._selectBenchSlot(index);
+        // Focus only lights the row and its pin. Repainting the inspector on every Tab stop
+        // changed which controls exist ahead of the walk (and relabelled Sell), so Shift+Tab met
+        // different keys than Tab. A click, a row key or Right-arrow selects the slot for real.
+        this._benchData.forEach((entry, i) => {
+          if (entry.item && entry.item.classList) entry.item.classList.toggle('is-lit', i === index);
+        });
+        if (this._benchShip) this._benchShip.light(index);
         return;
       }
       if (!this._jig) return;
@@ -2859,6 +2865,14 @@ export const crucibleRefitScreen = {
       this._jig.light(index);
     };
     rows.addEventListener('focusin', lightRow);
+    if (this._isSwarmBench) {
+      // Capture: the slot is selected before the row key's own handler reads it.
+      rows.addEventListener('click', (event) => {
+        const rowEl = event.target && event.target.closest ? event.target.closest('.sf-cru-row') : null;
+        const index = rowEl ? [...rows.children].indexOf(rowEl) : -1;
+        if (index >= 0 && index !== this._lit) this._selectBenchSlot(index);
+      }, true);
+    }
     rows.addEventListener('pointerover', lightRow);
 
     this._ctx = ctx;
@@ -3022,6 +3036,9 @@ export const crucibleRefitScreen = {
         const a = document.activeElement;
         const live = (node) => node && !node.disabled && !node.hidden && typeof node.focus === 'function';
         if (event.key === 'ArrowRight' && a && a.closest && a.closest('.sf-cru-row') && a.tagName !== 'SELECT') {
+          const rowEl = a.closest('.sf-cru-row');
+          const rowIndex = [...rows.children].indexOf(rowEl);
+          if (rowIndex >= 0 && rowIndex !== this._lit) this._selectBenchSlot(rowIndex);
           const inspector = this._benchInspector;
           const target = inspector && [...inspector.querySelectorAll('[data-spare][aria-checked="true"], .sf-bench__sell, button')].find(live);
           if (target) { event.preventDefault(); target.focus(); return; }
@@ -3865,6 +3882,8 @@ export const crucibleRefitScreen = {
           this._benchSellFoot = foot;
         }
         this._benchSell.textContent = `Sell · ${sellPrice} Scrap`;
+        // One constant name: moving focus between rows relabels the price, and a walk forward then back must meet the same key.
+        this._benchSell.setAttribute('aria-label', 'Sell this part');
         this._benchSell.disabled = pending;
         host.appendChild(this._benchSellFoot);
         if (sellHadFocus && !pending) {
