@@ -21,6 +21,7 @@ import { SWARM_CHAIN_WARN_S, SWARM_CHAIN_WINDOW_S } from '../systems/swarmChain.
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { shippedQuestionFor, templateQuestionOf } from '../data/survivalWaves.js';
 import { verbChipKey } from './controlPrompts.js';
+import { getPromptDevice } from './bindings.js';
 import { TARGET_KEY_HOSTILE } from './targetKeys.js';
 import {
   chainCauseBadge,
@@ -102,6 +103,17 @@ export function swarmRoundAnswer(wave, arenaId = null) {
 
 /** The key glyphs that answer a verb, from the live binding table (words only where no key reads). */
 export function swarmAnswerKeys(state, verb) {
+  // Touch has no keys: the phone deck labels its buttons with words (src/systems/mobile). The Line button
+  // reads LINE; Pull, Shove and Telekinesis buttons read the verb's own word, so they add no chip;
+  // Lock is a tap on a body, not a button. A verb with no button of its own shows its word and no glyph,
+  // never a made-up one.
+  if (getPromptDevice() === 'touch') {
+    switch (verb) {
+      case 'rope': return ['Line'];
+      case 'throw': return ['Line', 'Telekinesis'];
+      default: return [];
+    }
+  }
   const key = (action, fallback = '') => verbChipKey(state, action) || fallback;
   switch (verb) {
     case 'telekinesis': return [key('telekinesis', 'RMB')];

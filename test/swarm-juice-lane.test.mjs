@@ -201,3 +201,18 @@ test('a ladder round names its question and the key that answers it, from the wa
   assert.deepEqual(swarmAnswerKeys(state, 'throw'), ['F', 'RMB']);
   assert.equal(swarmSlamBanner({ wave: 7 }).answer, null, 'a round past the ladder shows no verb');
 });
+
+test('on touch the round card names the phone deck buttons, never TAP and never a doubled glyph', async () => {
+  const { swarmAnswerKeys } = await import('../src/ui/swarmJuiceHud.js');
+  const { setPromptDevice, getPromptDevice } = await import('../src/ui/bindings.js');
+  const before = getPromptDevice();
+  const state = { settings: { controls: {}, gameplay: {} }, mode: 'flight', ui: {} };
+  try {
+    setPromptDevice('touch');
+    assert.deepEqual(swarmAnswerKeys(state, 'rope'), ['Line'], 'the phone deck labels the rope button LINE');
+    assert.deepEqual(swarmAnswerKeys(state, 'throw'), ['Line', 'Telekinesis']);
+    for (const verb of ['telekinesis', 'lock', 'shove', 'well']) {
+      assert.deepEqual(swarmAnswerKeys(state, verb), [], `${verb} has no distinct touch glyph, so the card shows its word alone`);
+    }
+  } finally { setPromptDevice(before); }
+});
