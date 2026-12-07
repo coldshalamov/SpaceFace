@@ -48,7 +48,7 @@ test('the four pages have a reset and Controls keeps its own', () => {
     assert.doesNotMatch(SETTINGS_RESET_COPY[page], /[a-z][A-Z]|_/, `${page} confirm text shows no internal ids`);
   }
   assert.match(SETTINGS_RESET_COPY.Access, /motion choice/, 'the Access confirm says the motion choice stays');
-  assert.match(SETTINGS_RESET_COPY.Video, /720p, Balanced effects and a 60 fps cap/);
+  assert.match(SETTINGS_RESET_COPY.Video, /720p, Balanced effects and a 60 frames per second cap/);
 });
 
 test('every page reset lists its shipped values and never a key it must keep', () => {

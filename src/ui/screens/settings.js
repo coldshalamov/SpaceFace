@@ -76,9 +76,9 @@ const SETTINGS_SHEET_ID = 'of-settings-css';
 const QUALITY_MODE_NOTE = 'High performance: smooth on laptops. Balanced: the usual look. High quality: the best look — it needs a strong graphics card.';
 const FRAME_CAP_OPTION_TEXT = Object.freeze({
   0: 'Match your screen',
-  30: '30 fps — saves battery',
-  60: '60 fps — smooth motion',
-  120: '120 fps — for very fast screens',
+  30: '30 frames per second — saves battery',
+  60: '60 frames per second — smooth motion',
+  120: '120 frames per second — for very fast screens',
 });
 
 function ensureSettingsStyles() {
@@ -330,7 +330,7 @@ export const GAMEPAD_REBIND_LABELS = {
   dock: 'Dock (when prompted)',
   shove: 'Shove: tap for an outward blast',
   cancel: 'Back / cancel',
-  massline: 'Line: hook, swing, throw',
+  massline: 'Line: rope, swing, throw',
   contextWheel: 'Context wheel: hold, aim a slice, release to choose',
   fire: 'Fire',
   mine: 'Mine beam (wheel latch by default)',
@@ -607,7 +607,7 @@ export const SETTINGS_RESET_PAGES = Object.freeze(Object.keys(RESET_PAGES));
 
 export const SETTINGS_RESET_COPY = Object.freeze({
   Audio: 'Every volume and mute switch on this page returns to how the game shipped.',
-  Video: 'Returns to 720p, Balanced effects and a 60 fps cap. Manage motion effects under Access.',
+  Video: 'Returns to 720p, Balanced effects and a 60 frames per second cap. Manage motion effects under Access.',
   Gameplay: 'Assists, cameras, autosave and hints return to how the game shipped. Difficulty returns to Standard unless you are on Ironman. Key bindings are not touched.',
   Capture: 'Flight clip recording returns to off, how the game shipped.',
   Access: 'Contrast, text size, captions and the rest return to how the game shipped. Your motion choice and your language stay as you set them.',
