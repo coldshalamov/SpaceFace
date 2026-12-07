@@ -1180,7 +1180,7 @@ test('a restore that never rode game:load arms the slate honestly and names it o
   }
 });
 
-test('the opening armory never fails the run: one that does not show is skipped, and any close launches round 1', async (t) => {
+test('an opening armory that has not shown in 3 s ends the launch on the failure pane, never a wait with no way out', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const bus = createBus();
   const overlay = fakeElement();
@@ -1199,18 +1199,40 @@ test('the opening armory never fails the run: one that does not show is skipped,
   try {
     bus.emit('game:new', { crucibleLaunch: true });
     bus.emit('game:loadingProgress', { id: 'preparing-run', progress: .08 });
-    const review = presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => true });
-    t.mock.timers.tick(5000);
-    assert.deepEqual(requests, [], 'still waiting inside the limit');
-    t.mock.timers.tick(1500);
-    assert.deepEqual(requests, [{ offerId: null }], 'the limit answers with the same request as Keep current loadout');
-    t.mock.timers.tick(2000);
-    assert.equal(requests.length, 1, 'the skip is asked once');
-    // The sim closes the armory (here: no legal offer), and that is a launch, not a failure.
-    bus.emit('run:draftResolved', { wave: 0, reason: 'no_legal_offer' });
-    assert.equal(await review, true);
+    let settled = null;
+    const review = presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => true }).then((v) => { settled = v; return v; });
+    t.mock.timers.tick(2900);
+    await Promise.resolve();
+    assert.equal(settled, null, 'still inside the 3 s limit');
+    t.mock.timers.tick(200);
+    assert.equal(await review, false, 'at 3 s the review answers false, which main turns into OPENING_ARMORY_UNAVAILABLE');
+    assert.deepEqual(requests, [], 'it no longer waits on a skip the sim may never answer');
+    t.mock.timers.tick(10000);
+    assert.equal(requests.length, 0);
   } finally {
     presenter.destroy();
+  }
+});
+
+test('the worker-unavailable failure pane says the opening did not finish and Retry re-launches', async () => {
+  const f = fixture();
+  const presenter = await makePresenter(f);
+  try {
+    f.state.mode = 'menu';
+    f.bus.emit('game:startFailed', {
+      code: 'SIM_WORKER_UNAVAILABLE', stage: 'sim-worker-ready', error: 'The sim worker did not answer (timeout).',
+      text: 'The opening did not finish loading. Try Launch again.',
+    });
+    const pane = f.overlay.querySelector('[data-startup-failure]');
+    assert.ok(pane);
+    assert.equal(pane.querySelector('.sf-state__fills').textContent,
+      'The opening did not finish loading. Try Launch again.');
+    const buttons = pane.querySelectorAll('button');
+    assert.equal(buttons[0].textContent, 'Retry');
+    buttons[0].dispatch('click');
+    assert.equal(f.bus.events.at(-1).name, 'game:retryStart', 'Retry asks for the same launch again');
+  } finally {
+    presenter.destroy(); globalThis.document = f.priorDocument;
   }
 });
 

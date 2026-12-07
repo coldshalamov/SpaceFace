@@ -29,8 +29,10 @@ const LAUNCH_STAGE = Object.freeze({ id: 'launching', progress: .05, label: 'Lau
 // and covers the press. Everything the launch does next — the reply's run-start event replay, the
 // ship rebuild, the first loading frame — lands behind the picture instead of freezing the door.
 const NO_ART = { updateProgress() {}, start() {}, stop() {}, destroy() {} };
-// The opening armory that has not shown by this long is skipped for the player, never failed (W3).
-const OPENING_ARMORY_MOUNT_LIMIT_MS = 6000;
+// The opening armory that has not shown by this long ends the launch on the existing "could not
+// finish" pane (Retry focused). The player never waits on a veil with no way out.
+const OPENING_ARMORY_MOUNT_LIMIT_MS = 3000;
+const AGAIN_PREROLL = Object.freeze({ frames: 2, capMs: 800 });
 const NOOP = { show() {}, hide() {}, reviewOpeningArmory: () => Promise.resolve(false), destroy() {} };
 // Row 473 — the loading shell names where the player is going. Boot stages are not a destination:
 // the cold boot is headed for the title, which the wordmark already names, so it prints nothing
@@ -343,6 +345,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   let startupFailure = null, failurePane = null;
   let newGamePending = false;
   let openingArmoryReview = null;
+  // Run Over's Again is the same room with the same fit, already resident: its veil keeps the
+  // smooth-frame check but with a shorter run and cap. A run that ended and was not left (no
+  // exit to the menu) makes the next Crucible launch an Again.
+  let endedRunWaiting = false, againLaunch = false;
   // LAUNCH-4: renderer program census when this launch's veil rose (see createRevealAdmission).
   let veilProgramBaseline = null;
   const clearResidentLift = (render) => {
@@ -1086,10 +1092,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     return new Promise((resolve) => {
       const review = { wave, isCurrent, resolve, mounted: false, mountTimer: null };
       openingArmoryReview = review;
-      // The armory never fails the run: if it has not shown by the limit, the review answers with
-      // the same request as its Keep current loadout key and round 1 launches without a pick.
+      // If the armory has not shown by the limit the review answers false, and main raises the
+      // OPENING_ARMORY_UNAVAILABLE failure pane instead of waiting forever.
       const mountDeadline = Date.now() + OPENING_ARMORY_MOUNT_LIMIT_MS;
-      let skipRequested = false;
       const checkMount = () => {
         if (openingArmoryReview !== review) return;
         if (!isCurrent() || state?.mode !== 'loading') { finishOpeningArmoryReview(false); return; }
@@ -1098,10 +1103,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           if (state.render) getLoadSession(state.render).veil.liftReason = 'opening-armory';
           hide({ completed: false });
         } else {
-          if (!skipRequested && Date.now() >= mountDeadline) {
-            skipRequested = true;
-            bus.emit('run:draftPickRequested', { offerId: null });
-          }
+          if (Date.now() >= mountDeadline) { finishOpeningArmoryReview(false); return; }
           review.mountTimer = setTimeout(checkMount, 50);
         }
       };
@@ -1186,7 +1188,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // HITCH-HUNT-2: pre-roll behind the veil. The real scene is presented under the veil until a
     // run of consecutive frames comes in under budget (src/ui/veilPreroll.js), so the first-use
     // costs of the first flight frames are paid where nobody sees them; bounded by its own cap.
-    const preroll = createVeilPreroll();
+    const preroll = againLaunch ? createVeilPreroll(AGAIN_PREROLL) : createVeilPreroll();
     // Each channel clears only its own handle: the cap must not orphan a live poll timer.
     const poll = (source) => {
       const tPoll = clockNow();
@@ -1293,7 +1295,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       ?? failure.error ?? payload.message ?? failure.message ?? payload.causes?.[0];
     const message = messageValue && typeof messageValue === 'object' && 'message' in messageValue
       ? String(messageValue.message) : String(messageValue ?? 'No technical detail was provided.');
-    return { code, stage, message };
+    // The one line a code owns on the pane. Other codes keep the general Retry sentence.
+    const text = code === 'SIM_WORKER_UNAVAILABLE' && typeof payload.text === 'string' ? payload.text : '';
+    return { code, stage, message, text };
   }
   function showStartupFailure(payload = {}) {
     if (disposed || startupFailure || !eventMatchesCurrentGeneration(payload)) return false;
@@ -1317,7 +1321,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const pane = dataState('error', {
       code: 'LOADING_INTERRUPTED',
       headline: 'Startup could not finish',
-      fills: 'Retry to load this flight again, or return to the menu.',
+      fills: startupFailure.text || 'Retry to load this flight again, or return to the menu.',
       verb: { label: 'Retry', onActivate: () => bus.emit('game:retryStart', { source: 'startup-failure-overlay' }) },
     });
     pane.setAttribute('data-startup-failure', 'true');
@@ -1387,7 +1391,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       show({ id: 'authored-library', progress: .25 }, 'progress');
       finishOpeningArmoryReview(true);
     }),
-    bus.on('run:ended', () => finishOpeningArmoryReview(false)),
+    bus.on('run:ended', () => { endedRunWaiting = true; finishOpeningArmoryReview(false); }),
     bus.on('mode:changed', ({ mode } = {}) => {
       if (state?.mode != null && state.mode !== mode) return;
       if (mode === 'loading') {
@@ -1414,6 +1418,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     bus.on('game:new', resetForNewSession),
     bus.on('game:load', resetForNewSession),
     bus.on('game:exitToMenu', () => {
+      endedRunWaiting = false; againLaunch = false;
       finishOpeningArmoryReview(false);
       newGamePending = false;
       if (clearStartupFailure()) hide({ completed: false });
@@ -1454,6 +1459,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // no-op on the normal path (it only clears a startup failure), so the slate needs its own
     // listeners. `destroy` drains this same array.
     bus.on('game:new', (opts = {}) => {
+      againLaunch = endedRunWaiting && !!(opts && opts.crucibleLaunch);
+      endedRunWaiting = false;
       newGamePending = true;
       beginNewGame(opts && typeof opts === 'object' ? opts : {});
       // HITCH-HUNT-3: the picture is up on the press, in the same task as the click, not ~0.8 s

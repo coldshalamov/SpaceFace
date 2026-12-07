@@ -42,6 +42,9 @@ import {
   describeGameStartFailure,
   runNewGameStartTransition,
 } from './core/newGameStartTransition.js';
+import {
+  SIM_WORKER_UNAVAILABLE_CODE, SIM_WORKER_UNAVAILABLE_TEXT, waitForSimLaneLaunch,
+} from './core/simLaneLaunchWait.js';
 import { applyAccessibility } from './ui/accessibility.js';
 import { onUiFrame } from './ui/uiFrameClock.js';
 import { canvasDrainAllowed, canvasTextureStorePending, drainStep as drainCanvasTextureStep, setCanvasTextureQueuedListener } from './render/canvasTextureStore.js';
@@ -559,9 +562,19 @@ async function bootBody(handoff = null) {
         simLaneStartWaiting = true;
         bus.emit('game:loadingProgress', { id: 'sim-worker-ready', progress: .08, ceiling: .12,
           label: 'Waking the flight simulation', detail: 'The opening room follows the worker' });
-        simLaneReadyPromise.then((ready) => {
-          simLaneStartWaiting = false;
-          if (ready?.ok === true) startNewGameTransition(preparedOpeningRoom);
+        waitForSimLaneLaunch({
+          readyPromise: simLaneReadyPromise,
+          isClosed: () => simLaneRuntime?.runner?.isClosed?.() === true,
+          onReady: () => { simLaneStartWaiting = false; startNewGameTransition(preparedOpeningRoom); },
+          onFail: (reason) => {
+            simLaneStartWaiting = false;
+            console.error('[SpaceFace] sim worker not ready at launch:', reason);
+            // game:startFailed is what arms Retry (gameStartRecovery) and raises the pane.
+            bus.emit('game:startFailed', {
+              code: SIM_WORKER_UNAVAILABLE_CODE, stage: 'sim-worker-ready', retryable: true,
+              error: 'The sim worker did not answer (' + reason + ').', text: SIM_WORKER_UNAVAILABLE_TEXT,
+            });
+          },
         });
       };
       const saveSystem = registry.get('save');
