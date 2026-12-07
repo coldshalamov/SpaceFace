@@ -188,7 +188,7 @@ test('nonlethal trainer and real event receipts complete the hands-on drill', ()
   bus.emit('tether:broke', { targetId: derelict.id, reason: 'overload' });
   assert.equal(state.onboarding.beatDoneAt.tether, undefined, 'broken line is recovery, not success');
   assert.equal(state.onboarding.tetherBreaks, 1);
-  assert.match(state.onboarding.beatAction, /Latch the derelict again/);
+  assert.match(state.onboarding.beatAction, /Rope the wreck again/);
   bus.emit('tether:latched', { targetId: derelict.id });
   bus.emit('tether:nearBreak', { targetId: derelict.id, tensionRatio: 0.8 });
   assert.equal(state.onboarding.beatAction, 'Ease off. Let the line settle.');
@@ -217,14 +217,14 @@ test('nonlethal trainer and real event receipts complete the hands-on drill', ()
     'no training actor can shoot the player');
 
   state.onboarding.currentBeat = beatIndex('seam');
-  state.onboarding.beatAction = 'Pulse the scanner.';
+  state.onboarding.beatAction = 'Scan the rock.';
   const rock = sys._spawnMiningRock();
   assert.ok(rock && rock.data.trainingMining, 'seam lesson owns a marked mineable rock');
   assert.equal(rock.physicsBody && rock.physicsBody.dynamic, false,
     'the tutorial rock is pinned: a field shove or far-lane shelf must not exile the seam waypoint');
   rock.data.scanHighlightUntil = state.simTime + 5;
   bus.emit('scan:completed', { found: { asteroids: 1, wrecks: 0, anomalies: 0 } });
-  assert.equal(state.onboarding.beatAction, taughtVerbLine(state, 'seam:scan:hit', 'Beam the bright seams.'));
+  assert.equal(state.onboarding.beatAction, taughtVerbLine(state, 'seam:scan:hit', 'Scan the bright spots.'));
   bus.emit('mining:yield', {
     minerId: player.id,
     qty: 3,

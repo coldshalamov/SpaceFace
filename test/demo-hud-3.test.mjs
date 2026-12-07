@@ -102,20 +102,20 @@ test('the tracker and aim chip name the live Line key', (t) => {
   setPromptDevice('kbm');
   const chip = verbChip(state, 'tether', 'LATCH');
   const taught = taughtLatchKey(state);
-  const keyed = resolveTrackerActionKey(state, 'Latch the loose rock. (F / RMB)');
+  const keyed = resolveTrackerActionKey(state, 'Rope the loose rock. (F / RMB)');
   // R17: the Line is right mouse and F; every surface names both seats.
   assert.equal(chip, 'RMB / F · LATCH');
   assert.equal(taught, 'RMB / F');
   assert.equal(keyed.key, taught);
-  assert.equal(keyed.text, 'Latch the loose rock');
+  assert.equal(keyed.text, 'Rope the loose rock');
   assert.equal(
-    resolveTrackerActionKey(state, 'Latch the loose rock. (F)').key,
+    resolveTrackerActionKey(state, 'Rope the loose rock. (F)').key,
     'RMB / F',
   );
   assert.equal(resolveTrackerActionKey(state, 'Dock (E)').key, 'E',
     'a line that is not the latch keeps its own key');
   assert.equal(
-    resolveTrackerActionKey(state, 'Latch the raider (F / RMB) or fly away'),
+    resolveTrackerActionKey(state, 'Rope the raider (F / RMB) or fly away'),
     null,
     'a raid line that names both choices is not rewritten into a trailing key cap',
   );

@@ -13,5 +13,5 @@ export function playerFacingObjectiveSummary(text, mission = null) {
   if (!INTERNAL_47A_TITLE.test(src)) return src;
   const recovered = mission === true
     || (mission && typeof mission === 'object' && mission.params && mission.params.sampleRecovered === true);
-  return src.replace(INTERNAL_47A_TITLE, recovered ? 'Deliver the 47-A sample' : 'Recover the 47-A sample');
+  return src.replace(INTERNAL_47A_TITLE, 'Bring back the 47-A sample');
 }

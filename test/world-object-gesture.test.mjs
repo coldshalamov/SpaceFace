@@ -815,10 +815,10 @@ test('a depleted rock shows mining status until the active Line offers an aimed 
 test('the marked recovery rock names the next tool and current wheel key', () => {
   withWorldObjectHarness(({ state, win, canvas, tick, pointOn, rock, hudEl }) => {
     rock.occupantGeneration = 11;
-    state.nav.waypoint = { kind: 'local', label: '47-A Recovery Site', pos: { ...rock.pos } };
+    state.nav.waypoint = { kind: 'local', label: '47-A sample', pos: { ...rock.pos } };
     state.onboarding = {
       active: true, finished: false, beatDoneAt: {}, firedFollowups: {},
-      plottedSeam: { markerId: 'onboarding:seam', label: '47-A Recovery Site',
+      plottedSeam: { markerId: 'onboarding:seam', label: '47-A sample',
         coursePos: { ...state.nav.waypoint.pos },
         presentationEntityId: rock.id, presentationEntityGeneration: rock.occupantGeneration },
     };
@@ -828,7 +828,7 @@ test('the marked recovery rock names the next tool and current wheel key', () =>
     tick();
     const tag = hudEl.children[0];
     const hint = tag.children.find((child) => child.className === 'sf-woi__hint');
-    assert.equal(tag.children[0].textContent, '47-A Recovery Site');
+    assert.equal(tag.children[0].textContent, '47-A sample');
     // R17: Scan and Mine are real bound keys now — the hint names the direct key, not the wheel.
     assert.equal(hint.textContent, 'C · Scan');
 
@@ -839,7 +839,7 @@ test('the marked recovery rock names the next tool and current wheel key', () =>
 
     rock.occupantGeneration += 1;
     tick();
-    assert.notEqual(tag.children[0].textContent, '47-A Recovery Site');
+    assert.notEqual(tag.children[0].textContent, '47-A sample');
   });
 });
 

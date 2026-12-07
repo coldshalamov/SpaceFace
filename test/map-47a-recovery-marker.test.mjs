@@ -50,9 +50,9 @@ test('inspected recovery fix has its own painted marker while the manual course 
   const{chart,text}=paint(state,selected);
   const fix=chart._clickTargets.find(t=>t.id===selected.id);
   const manual=chart._clickTargets.find(t=>t.id==='active-waypoint');
-  assert.deepEqual({x:fix.x,z:fix.z,name:fix.name},{x:658,z:-236,name:'47-A Recovery Site'});
+  assert.deepEqual({x:fix.x,z:fix.z,name:fix.name},{x:658,z:-236,name:'47-A sample'});
   assert.deepEqual({x:manual.x,z:manual.z,name:manual.name},{x:37,z:91,name:'Player course'});
-  assert.ok(text.some(t=>t.includes('MISSION · 47-A RECOVERY SITE')),'native paint path prints recovery name');
+  assert.ok(text.some(t=>t.includes('MISSION · 47-A SAMPLE')),'native paint path prints recovery name');
   assert.ok(text.some(t=>t.includes('GOAL · PLAYER COURSE')),'active course keeps its own goal caption');
   assert.equal(state.nav.waypoint,course);
   assert.deepEqual(state.nav.waypoint.pos,{x:37,z:91});
@@ -78,7 +78,7 @@ test('accepted or withdrawn owner fixes cannot keep a stale inspected recovery m
     change(mission);
     const{chart,text}=paint(state,selected);
     assert.equal(chart._clickTargets.some(t=>t.id===selected.id),false);
-    assert.equal(text.some(t=>t.includes('MISSION · 47-A RECOVERY SITE')),false);
+    assert.equal(text.some(t=>t.includes('MISSION · 47-A SAMPLE')),false);
     assert.ok(chart._clickTargets.some(t=>t.id==='active-waypoint'));
     assert.equal(state.nav.waypoint,course);
   }

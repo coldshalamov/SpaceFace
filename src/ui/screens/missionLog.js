@@ -2078,7 +2078,7 @@ function openingRecoveryMapAction(state, mission) {
     || mission?.storyTag !== 'campaign47a:b0:recovery') return null;
   const seamMarker = waypoint.onboarding === true && waypoint.markerId === 'onboarding:seam';
   const trackedMarker = waypoint.kind === 'mission' && waypoint.missionId === mission.id;
-  if ((!seamMarker && !trackedMarker) || waypoint.label !== '47-A Recovery Site') return null;
+  if ((!seamMarker && !trackedMarker) || waypoint.label !== '47-A sample') return null;
   const action = missionMapAction(state, mission, true);
   return action?.selectionTarget === '47a-recovery-fix' ? action : null;
 }

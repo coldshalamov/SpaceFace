@@ -442,7 +442,7 @@ test('the ambush telegraph teaches the mass answer once and persists it in playe
     const hints = bus.events.filter((event) => event.name === 'hud:firstUse');
     assert.equal(hints.length, 1, 'the lesson is spoken once even if the telegraph repeats');
     assert.equal(hints[0].payload.verbId, 'firstHaulMassAmbush');
-    assert.equal(hints[0].payload.text, 'Latch a raider or a loose rock. Whip it into the pack.');
+    assert.equal(hints[0].payload.text, 'Rope a raider or a loose rock. Whip it into the pack.');
     assert.equal(state.player.hints.firstHaulMassAmbush, true);
   } finally {
     try { system.destroy(); } catch {}

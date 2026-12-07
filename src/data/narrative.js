@@ -62,7 +62,7 @@ export const COLD_START = [
   // Same next berth for a hauler, a fighter, or a salvager. station_helios is the live dock.
   {
     id: 'cold_next_berth', sender: 'HELIOS DOCKMASTER', delayS: 20,
-    text: 'Next berth: Helios Station. Kessler at the cargo desk has Contract 47-A if you hauled, fought, or pulled salvage.',
+    text: 'Dock at Helios Station. Kessler at the cargo desk has Contract 47-A if you hauled, fought, or pulled salvage.',
     category: 'personal', ttl: 12,
     note: 'Reachable dock is station_helios in sector_helios_prime. One opportunity, three first-hour routes.',
   },
@@ -556,20 +556,13 @@ export const THREAD_B_FRAGMENT_ID = 'cmdty_unclassified_composite';
 /** B0 contract body — optional deep-read; numbers only, no lore dump. */
 export const CONTRACT_47A_B0_BODY = Object.freeze({
   contractId: '47-A',
-  title: 'Contract 47-A: Weigh the sample',
+  title: 'Bring back the 47-A sample',
   massAcceptT: 12.4,
   massDeliverT: 0,
   authorization: 'APPROVED: VALE, D. / MID-SECTOR ADMIN / REF 44-C',
   code: 'VALE-ALA-47A',
-  summary: 'Mass on accept: 12.4t. Authorization: VALE, D. / REF 44-C. Weigh the sample. Deliver to Helios Station.',
-  fullText: [
-    'CONTRACT 47-A — WEIGH THE SAMPLE',
-    'MASS ON ACCEPT: 12.4t',
-    'MASS ON DELIVERY: WEIGHED AND LOGGED',
-    'AUTHORIZATION: APPROVED: VALE, D. / MID-SECTOR ADMIN / REF 44-C',
-    'CODE: VALE-ALA-47A',
-    'STATUS: OPEN / PAYMENT: PENDING',
-  ].join('\n'),
+  summary: 'A sealed sample is on the marker rock. Bring it to Helios Station.',
+  fullText: 'Bring back the sealed sample for Helios Station. Pay is held while the paperwork clears. Mass on accept 12.4t; weighed and logged on delivery. Fine print: REF 44-C, approved by Vale, D., Mid-Sector Admin, code VALE-ALA-47A.',
 });
 
 /** Post-ending home airlock lines (ENDGAME-B7). Keyed by ending id. */

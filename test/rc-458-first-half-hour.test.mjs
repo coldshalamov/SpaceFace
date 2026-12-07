@@ -447,8 +447,8 @@ test('seed 4242 route: rope and throw, berth, raid, claimed, seam and dock in si
   advanceTime(h); tick(h);
   assert.deepEqual(ob.pace.folded, { thrust: 'flown', brake: 'flown' });
   assert.equal(h.seen.folded.length, 2);
-  assert.ok(!tutorialLines(h).includes('Thrust until speed passes forty.'));
-  assert.ok(!tutorialLines(h).includes('Brake below ten.'));
+  assert.ok(!tutorialLines(h).includes('Thrust until the speed shows 40.'));
+  assert.ok(!tutorialLines(h).includes('Brake until it shows 10.'));
   driveDrillTo(h, 'burst');
   const actor = h.sys._trainingActor();
   const dx = actor.pos.x - player.pos.x, dz = actor.pos.z - player.pos.z;
@@ -516,7 +516,7 @@ test('a save from the berth-first build resumes on the rope; one that already do
   h.sys.deserialize({ ...base, currentBeatKey: 'berth' });
   assert.equal(ROUTE_BEATS[h.state.onboarding.currentBeat].key, 'tether', 'the rope comes first now');
   assert.equal(h.state.onboarding.beatAction, '', 'the stale berth line is not respoken');
-  h.sys.deserialize({ ...base, currentBeatKey: 'tether', beatDoneAt: { berth: 12 }, beatAction: 'Latch the loose rock.' });
+  h.sys.deserialize({ ...base, currentBeatKey: 'tether', beatDoneAt: { berth: 12 }, beatAction: 'Rope the loose rock.' });
   assert.equal(ROUTE_BEATS[h.state.onboarding.currentBeat].key, 'tether');
   assert.equal(h.state.onboarding.beatDoneAt.berth, 12, 'the berth already reached stays done');
   h.sys.deserialize({ ...base, currentBeatKey: 'berth', beatDoneAt: { tether: 5 } });

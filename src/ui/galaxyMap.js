@@ -761,7 +761,7 @@ export function resolveMapOpenTarget(state, intent) {
         && (source || (fix && Number.isFinite(fix.x) && Number.isFinite(fix.z)
           && intent.pos?.x === fix.x && intent.pos?.z === fix.z))) {
         const target = waypointClickTarget({ kind: 'mission', missionId, sectorId: mission.destSectorId,
-          label: '47-A Recovery Site', reason: 'Recover the 47-A sample',
+          label: '47-A sample', reason: 'Bring the 47-A sample to Helios Station',
           ...(source ? { targetEntityId: source.id, stable: captureEntitySelection(source),
             recoverySource: { ...mission.params.sampleSource } } : {}),
         }, source?.pos || fix, 0, 0, state);

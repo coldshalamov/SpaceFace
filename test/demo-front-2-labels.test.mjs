@@ -24,25 +24,25 @@ test('Pause names the 47-A job, not the filing title', () => {
     ui: { trackedMissionId: 'mission-47a' },
     simTime: 30,
   });
-  assert.match(lines.objective, /TRACKED · Recover the 47-A sample/);
+  assert.match(lines.objective, /TRACKED · Bring back the 47-A sample/);
   assert.doesNotMatch(lines.objective, /Mass Variance Sample/);
   assert.equal(playerFacingContractTitle({ ...mission, params: { ...mission.params, sampleRecovered: true } }),
-    'Deliver the 47-A sample');
+    'Bring back the 47-A sample');
 });
 
 test('Load rewrites a saved filing title to the job the player is flying', () => {
   assert.equal(playerFacingObjectiveSummary('Mission: Contract 47-A: Mass Variance Sample'),
-    'Mission: Recover the 47-A sample');
+    'Mission: Bring back the 47-A sample');
   assert.equal(slotObjectiveSummary({ objectiveSummary: 'Mission: Contract 47-A: Mass Variance Sample' }),
-    'Mission: Recover the 47-A sample');
+    'Mission: Bring back the 47-A sample');
   assert.equal(playerFacingObjectiveSummary('Mission: Contract 47-A: Mass Variance Sample', { params: { sampleRecovered: true } }),
-    'Mission: Deliver the 47-A sample');
+    'Mission: Bring back the 47-A sample');
   assert.equal(slotObjectiveSummary({ objectiveSummary: 'Mission: Contract 47-A: Mass Variance Sample', sampleRecovered: true }),
-    'Mission: Deliver the 47-A sample');
-  assert.equal(playerFacingObjectiveSummary('Mission: Deliver the 47-A sample'),
-    'Mission: Deliver the 47-A sample');
-  assert.equal(slotObjectiveSummary({ objectiveSummary: 'Mission: Deliver the 47-A sample' }),
-    'Mission: Deliver the 47-A sample');
+    'Mission: Bring back the 47-A sample');
+  assert.equal(playerFacingObjectiveSummary('Mission: Bring back the 47-A sample'),
+    'Mission: Bring back the 47-A sample');
+  assert.equal(slotObjectiveSummary({ objectiveSummary: 'Mission: Bring back the 47-A sample' }),
+    'Mission: Bring back the 47-A sample');
 });
 
 test('save cards and Load share the live-mission reader, not a second 47-A rule', () => {
@@ -53,5 +53,5 @@ test('save cards and Load share the live-mission reader, not a second 47-A rule'
     title: 'Contract 47-A: Mass Variance Sample',
     storyTag: 'campaign47a:b0:recovery',
     params: { contractId: '47-A', sampleRecovered: true },
-  }), 'Deliver the 47-A sample');
+  }), 'Bring back the 47-A sample');
 });

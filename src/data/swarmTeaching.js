@@ -45,7 +45,7 @@ export const SWARM_TEACH_MECHANIC_BY_ENEMY = Object.freeze({
 export const SWARM_LESSON_HOSTILE_RADIUS_WU = 600;
 export const SWARM_ROUND_LESSONS = Object.freeze([
   Object.freeze({ id: 'rope', round: 1, mechanic: SWARM_TEACH_MECHANIC.lineObject, kicker: 'Line',
-    line: 'Aim at a rock, then use the Line', object: 'rope' }),
+    line: 'Aim at a rock, then rope it', object: 'rope' }),
   Object.freeze({ id: 'tether', round: 2, mechanic: SWARM_TEACH_MECHANIC.tether, kicker: 'Line',
     line: 'Rope a Wasp and pull it in', object: 'hostile' }),
   Object.freeze({ id: 'swing', round: 3, mechanic: SWARM_TEACH_MECHANIC.swing, kicker: 'Line',

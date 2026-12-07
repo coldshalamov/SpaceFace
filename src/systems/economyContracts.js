@@ -850,7 +850,7 @@ export const economyContracts = {
         time_limit_s: terms.deadlineS, duration_s: terms.deadlineS, economyTerms: terms,
         title: prose.title, summary: `${prose.line} ${prose.brief}`, brief: prose.brief,
         cause: { tag: SHORTAGE_GATE_REPAIR.tag, shortageEventId: event.id,
-          supplierStationId: supplier.id, axis: 'stock', line: prose.line },
+          supplierStationId: supplier.id, axis: 'stock', line: prose.line, details: prose.details },
         expiresAtEpoch: epoch + 1, storyTag: null,
       };
     }

@@ -19,9 +19,9 @@ function stateWithBindings(bindings, device = 'keyboard') {
 
 test('opening flight prompts name the current default bindings', () => {
   const st = stateWithBindings({});
-  assert.equal(taughtVerbLine(st, 'thrust', 'Thrust until speed passes forty.'),
-    'Thrust until speed passes forty. (W/↑)');
-  assert.equal(taughtVerbLine(st, 'tether', 'Latch the loose rock.'), 'Latch the loose rock. (RMB / F)');
+  assert.equal(taughtVerbLine(st, 'thrust', 'Thrust until the speed shows 40.'),
+    'Thrust until the speed shows 40. (W/↑)');
+  assert.equal(taughtVerbLine(st, 'tether', 'Rope the loose rock.'), 'Rope the loose rock. (RMB / F)');
   assert.equal(taughtVerbLine(st, 'tether:target:acquired', 'Latch it. Massline.'),
     'Latch it. Massline. (RMB / F)');
   assert.equal(taughtVerbLine(st, 'burst', 'Fire a short burst into the raider.'),
@@ -29,18 +29,18 @@ test('opening flight prompts name the current default bindings', () => {
 });
 
 test('scanner and mining prompts name the available tool and follow a remap', () => {
-  const scan = (st) => taughtVerbLine(st, 'seam', 'Pulse the scanner.');
-  const mine = (st) => taughtVerbLine(st, 'seam:scan:hit', 'Beam the bright seams.');
+  const scan = (st) => taughtVerbLine(st, 'seam', 'Scan the rock.');
+  const mine = (st) => taughtVerbLine(st, 'seam:scan:hit', 'Scan the bright spots.');
   const keyboard = stateWithBindings({});
-  assert.equal(scan(keyboard), 'Pulse the scanner. (C)');
-  assert.equal(mine(keyboard), 'Beam the bright seams. Hold Q and choose Mine Beam.');
+  assert.equal(scan(keyboard), 'Scan the rock. (C)');
+  assert.equal(mine(keyboard), 'Scan the bright spots. Hold Q and choose Mine Beam.');
   const rebound = stateWithBindings({ scanPulse: ['KeyC'], contextWheel: ['KeyT'] });
-  assert.equal(scan(rebound), 'Pulse the scanner. (C)');
-  assert.equal(mine(rebound), 'Beam the bright seams. Hold T and choose Mine Beam.');
+  assert.equal(scan(rebound), 'Scan the rock. (C)');
+  assert.equal(mine(rebound), 'Scan the bright spots. Hold T and choose Mine Beam.');
   assert.equal(scan(stateWithBindings({ scanPulse: ['KeyC'] }, 'gamepad')),
-    'Pulse the scanner. (LB + B)');
-  assert.equal(scan(stateWithBindings({}, 'touch')), 'Pulse the scanner. Tap Powers → Flight → Scan.');
-  assert.equal(mine(stateWithBindings({}, 'touch')), 'Beam the bright seams. Hold Mine.');
+    'Scan the rock. (LB + B)');
+  assert.equal(scan(stateWithBindings({}, 'touch')), 'Scan the rock. Tap Powers → Flight → Scan.');
+  assert.equal(mine(stateWithBindings({}, 'touch')), 'Scan the bright spots. Hold Mine.');
 });
 
 test('the label is live: a rebound tether key is the one that prints', () => {
@@ -51,25 +51,25 @@ test('the label is live: a rebound tether key is the one that prints', () => {
 
 test('no label resolves to no suffix — the authored line stands', () => {
   const touch = stateWithBindings({}, 'touch');
-  assert.equal(taughtVerbLine(touch, 'thrust', 'Thrust until speed passes forty.'),
-    'Thrust until speed passes forty.');
-  assert.equal(taughtVerbLine({}, 'brake', 'Brake below ten.'), 'Brake below ten.',
+  assert.equal(taughtVerbLine(touch, 'thrust', 'Thrust until the speed shows 40.'),
+    'Thrust until the speed shows 40.');
+  assert.equal(taughtVerbLine({}, 'brake', 'Brake until it shows 10.'), 'Brake until it shows 10.',
     'an untaught id passes through untouched');
   assert.equal(taughtVerbLine({}, 'thrust', ''), '');
 });
 
 test('SEED-ST-05: the winch line names the whole reel chord with live labels', () => {
   const st = stateWithBindings({});
-  assert.equal(taughtVerbLine(st, 'tether:tether:latched', 'Winch in. Hold tether to reel.'),
-    'Winch in. Hold RMB / F to reel in or hold S/↓ with it to pay out.');
+  assert.equal(taughtVerbLine(st, 'tether:tether:latched', 'Hold tether to reel.'),
+    'Hold RMB / F to reel in or hold S/↓ with it to pay out.');
   const rebound = stateWithBindings({ tether: ['KeyQ'], forward: ['KeyT'], reverse: ['KeyZ'] });
-  assert.equal(taughtVerbLine(rebound, 'tether:tether:latched', 'Winch in. Hold tether to reel.'),
-    'Winch in. Hold RMB / Q to reel in or hold Z with it to pay out.');
-  assert.equal(taughtVerbLine(stateWithBindings({}, 'touch'), 'tether:tether:latched', 'Winch in. Hold tether to reel.'),
-    'Winch in. Hold tether to reel.', 'touch resolves no labels — the authored line stands');
+  assert.equal(taughtVerbLine(rebound, 'tether:tether:latched', 'Hold tether to reel.'),
+    'Hold RMB / Q to reel in or hold Z with it to pay out.');
+  assert.equal(taughtVerbLine(stateWithBindings({}, 'touch'), 'tether:tether:latched', 'Hold tether to reel.'),
+    'Hold tether to reel.', 'touch resolves no labels — the authored line stands');
 });
 
 test('the beat table itself is untouched — lines stay authored, keys join at speak time', () => {
-  assert.equal(BEATS.find((b) => b.key === 'thrust').line, 'Thrust until speed passes forty.');
-  assert.equal(BEATS.find((b) => b.key === 'seam').followups[0].line, 'Beam the bright seams.');
+  assert.equal(BEATS.find((b) => b.key === 'thrust').line, 'Thrust until the speed shows 40.');
+  assert.equal(BEATS.find((b) => b.key === 'seam').followups[0].line, 'Scan the bright spots.');
 });

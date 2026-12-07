@@ -1038,8 +1038,8 @@ export function missionNavReason(m, station, sector) {
   }
   if (m.storyTag === CONTRACT_47A_B0_TAG) {
     return p.sampleRecovered
-      ? 'Deliver the 47-A sample to Helios Station'
-      : 'Recover the 47-A sample from the marked rock';
+      ? 'Bring the 47-A sample to Helios Station'
+      : 'Bring the 47-A sample to Helios Station';
   }
   if (m.storyTag === CONTRACT_47A_B1_TAG && m.type === 'cargo_delivery') {
     return p.cargoRecoveryNeeded

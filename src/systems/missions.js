@@ -2706,7 +2706,7 @@ export const missions = {
       if (source) {
         return {
           ...base,
-          label: '47-A Recovery Site',
+          label: '47-A sample',
           stationId: null,
           // A held fix (no live rock in view) is still in the contract's sector, not wherever
           // the player happens to be flying.
@@ -2721,7 +2721,7 @@ export const missions = {
           } : {}),
         };
       }
-      return { ...base, label: '47-A Recovery Site', stationId: null };
+      return { ...base, label: '47-A sample', stationId: null };
     }
 
     if (isB1CargoDelivery(m) && m.params?.cargoRecoveryNeeded) {
@@ -2765,7 +2765,7 @@ export const missions = {
         return {
           ...base,
           stationId: null,
-          label: identified ? 'Elroy' : '47-A Signal',
+          label: identified ? 'Elroy' : '47-A sample',
           targetEntityId: target.id,
           pos: { x: target.pos.x, z: target.pos.z },
           reason: missionNavReason(m, station, sector),
@@ -5212,17 +5212,9 @@ export const missions = {
       state.story.flags.contract_47a_payment_withheld = true;
       state.story.flags.contract_47a_pending = true;
       this.bus.emit('toast', {
-        text: 'PAYMENT WITHHELD — CONTRACT 47-A IS STILL PENDING',
+        text: '47-A pay is held until the weigh-in clears.',
         kind: 'warn',
         ttl: 5,
-      });
-      this.bus.emit('comms:popup', {
-        id: 'b0_payment_withheld',
-        sender: 'CONCORD ADMIN',
-        text: 'CONTRACT 47-A: PAYMENT WITHHELD. STATUS: PENDING. MASS RECONCILED TO LOG.',
-        category: 'story',
-        ttl: 10,
-        persist: true,
       });
       // §34.7 Book 0 — The Pit: the manifest reads zero on the delivered slot, and the
       // airlock says what the office will not. The Skim took exactly the mass it knew.

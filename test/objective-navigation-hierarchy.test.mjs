@@ -77,7 +77,7 @@ test('a foreign live waypoint never borrows the tracked mission action or deadli
     { kind: 'trade', reason: 'Sell ore at Tethys' },
     { kind: 'nav', reason: 'Fly to Helios Station' },
     { kind: 'claim_defense', reason: 'Defend Ash Claim', deadline_s: 45 },
-    { onboarding: true, reason: 'Brake below ten' },
+    { onboarding: true, reason: 'Brake until it shows 10' },
   ]) {
     state.nav.waypoint = { ...waypoint, pos: { x: 30, z: -40 } };
     command = resolveFlightObjectiveCommand(state);

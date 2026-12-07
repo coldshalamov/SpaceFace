@@ -147,7 +147,7 @@ test('the live opening camera fits the ship and its marked mining rock at the sa
   assert.equal(h.state.player.targetId, null, 'camera composition leaves aiming selection to the pilot');
   assert.equal(h.state.settings.gameplay.steeringView, 'overhead');
 
-  const course = { kind: 'nav', label: '47-A Recovery Site', pos: { ...h.clamp.pos } };
+  const course = { kind: 'nav', label: '47-A sample', pos: { ...h.clamp.pos } };
   h.state.onboarding = { active: true, plottedSeam: { ...h.state.nav.waypoint, label: course.label, coursePos: course.pos } };
   h.state.nav.waypoint = course;
   for (let i = 0; i < 120; i++) camera.follow(dt);

@@ -242,16 +242,16 @@ test('the opening latch and throw guide the learner while Cold Start stays track
   h.bus.emit('tether:latched', { targetId: scout });
   tick();
   assert.deepEqual(h.state.nav.waypoint.pos, position(rock));
-  assert.equal(h.state.nav.waypoint.reason, 'Release the current line. Latch the marked rock.');
+  assert.equal(h.state.nav.waypoint.reason, 'Let go of the current rope. Rope the marked rock.');
 
   h.state.player.tether = { active: false };
   delete attachments.line;
   tick();
-  assert.match(h.state.nav.waypoint.reason, /^Latch the loose rock/);
+  assert.match(h.state.nav.waypoint.reason, /^Rope the loose rock/);
 
   h.bus.emit('massline:throw', { payloadId: rock });
   tick();
-  assert.equal(h.state.nav.waypoint.label, '47-A Recovery Site');
+  assert.equal(h.state.nav.waypoint.label, '47-A sample');
   assert.deepEqual(h.state.nav.waypoint.pos, sample.pos);
   assert.equal(h.state.ui.trackedMissionId, mission.id);
 });

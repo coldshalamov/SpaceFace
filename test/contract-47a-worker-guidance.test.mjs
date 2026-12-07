@@ -99,14 +99,14 @@ test('worker publishes the actual 47-A recovery fix, then the berth after the ac
     tutorial._enterBeat(FLIGHT_DRILL);
     await publish();
     assert.equal(main.world.currentSectorId, 'sector_ceres_belt');
-    assert.notEqual(main.nav.waypoint?.label, '47-A Recovery Site',
+    assert.notEqual(main.nav.waypoint?.label, '47-A sample',
       'an unbound Helios fix must not become a local recovery marker in Ceres');
     assert.deepEqual(mission.params.samplePos, legacyHeliosFix, 'guidance must preserve the saved fix');
 
     state.world.currentSectorId = 'sector_helios_prime';
     tutorial._enterBeat(FLIGHT_DRILL);
     await publish();
-    assert.equal(main.nav.waypoint?.label, '47-A Recovery Site');
+    assert.equal(main.nav.waypoint?.label, '47-A sample');
     assert.deepEqual(main.nav.waypoint?.pos, legacyHeliosFix,
       'the legacy fix remains usable on return to its destination sector');
 
@@ -184,19 +184,19 @@ test('worker publishes the actual 47-A recovery fix, then the berth after the ac
 
     player.pos = { x: source.pos.x + 110, z: source.pos.z };
     const chartCourse = commitCoursePayload(state, { id: 'active-waypoint', kind: 'waypoint', objective: true,
-      name: '47-A Recovery Site', x: source.pos.x, z: source.pos.z });
+      name: '47-A sample', x: source.pos.x, z: source.pos.z });
     bus.emit('ui:setCourse', chartCourse);
     assert.equal(state.nav.waypoint.kind, 'local');
     tutorial._setObjectiveWaypoint(false);
     const workpoint = state.onboarding.plottedSeam;
     assert.equal(workpoint?.presentationEntityId, source.id);
-    assert.match(workpoint?.reason || '', /Pulse the scanner/);
+    assert.match(workpoint?.reason || '', /Scan the rock/);
     // The mutable onboarding read model follows its normal staggered publish slot.
     for (let pass = 0; !main.onboarding?.plottedSeam && pass < DOMAIN_CADENCE.onboarding; pass++) await publish();
     main.entities = mirror.entities;
     assert.equal(main.entities.get(source.id)?.occupantGeneration, source.occupantGeneration,
       'the worker publishes the same rock life as the workpoint');
-    assert.match(resolvePlottedSeamWorkpoint(main)?.reason || '', /Pulse the scanner/);
+    assert.match(resolvePlottedSeamWorkpoint(main)?.reason || '', /Scan the rock/);
     assert.ok(main.nav.waypoint.targetEntityId == null, 'the display anchor does not steer to the rock center');
 
     bus.emit('mining:yield', { commodityId: 'cmdty_ore_iron', qty: 1, minerId: player.id,

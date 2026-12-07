@@ -153,7 +153,7 @@ test('first-pull cue yields to tracked work and stays at its home sector across 
   owner._setObjectiveWaypoint(false);
   assert.equal(state.nav.waypoint.markerId, 'onboarding:tether');
   // The loose rock is the game's first instruction (2026-11-23): stated plainly, never "Optional:".
-  assert.match(state.nav.waypoint.reason, /^Latch the loose rock/);
+  assert.match(state.nav.waypoint.reason, /^Rope the loose rock/);
   assert.equal(state.onboarding.tetherSectorId, 'sector_helios_prime');
 
   state.ui.trackedMissionId = '47a';
@@ -245,7 +245,7 @@ test('the first flight objective reads as the verb, never "Optional:", and owns 
 
   // The panel title the tether lesson writes while the tracked objective owns the line.
   const panel = panelTitle();
-  assert.equal(panel.text, 'Practice Massline on the derelict.');
+  assert.equal(panel.text, 'Practice roping the wreck.');
   assert.doesNotMatch(panel.text, /Optional/i, 'the optional label is gone from the lesson line');
 
   // Entering the tether beat speaks the plain verb and yields its duplicate visual when the
@@ -264,8 +264,8 @@ test('the first flight objective reads as the verb, never "Optional:", and owns 
     return { said: said.at(-1), waypoint: state.nav.waypoint };
   };
 
-  const own = enterWith('Latch the loose rock.');
-  assert.equal(own.said.text, 'Latch the loose rock. (RMB / F)');
+  const own = enterWith('Rope the loose rock.');
+  assert.equal(own.said.text, 'Rope the loose rock. (RMB / F)');
   assert.deepEqual(own.said.opts, { visual: false },
     'the beat recognizes its own tracker line without an "Optional: " prefix');
 

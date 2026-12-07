@@ -110,8 +110,8 @@ export function contract47aReadout(m) {
     ? destination + (sector ? ` (${sector})` : '')
     : `The marked rock${sector ? ` · ${sector}` : ''} → ${destination}`;
   const objective = recovered
-    ? `Deliver the 47-A sample to ${destination}`
-    : `Recover the 47-A sample. Dock at ${destination}.`;
+    ? `Bring the 47-A sample to ${destination}`
+    : `Bring the 47-A sample to ${destination}.`;
   return { objective, where };
 }
 
@@ -126,8 +126,8 @@ function isContract47AFiling(m) {
 export function playerFacingContractTitle(m) {
   if (isContract47AFiling(m)) {
     return m.params && m.params.sampleRecovered === true
-      ? 'Deliver the 47-A sample'
-      : 'Recover the 47-A sample';
+      ? 'Bring back the 47-A sample'
+      : 'Bring back the 47-A sample';
   }
   return (m && (m.title || m.name)) || prettyType(m && m.type) || 'Contract';
 }

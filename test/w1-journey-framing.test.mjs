@@ -143,7 +143,7 @@ test('the HUD tracker paints the act as its own line above the objective', () =>
   assert.equal(story.show, true);
   const navigation = flightDestinationSurface(state, {
     owner: 'navigation',
-    waypoint: { reason: 'Recover the marked sample', label: '47-A Recovery Site' },
+    waypoint: { reason: 'Recover the marked sample', label: '47-A sample' },
   });
   assert.equal(navigation.actLine, 'ACT II · THE CINDER BOARD');
   assert.match(navigation.line, /^Recover the marked sample/,

@@ -121,7 +121,7 @@ test('Scored Crucible parks the campaign objective, waypoint and clocks until ha
   const state = baseState({
     run: { kind: 'survival', ruleset: 'scored', phase: 'active' },
     ui: { trackedMissionId: contract.id }, missions: { active: [contract] },
-    nav: { waypoint: { kind: 'mission', label: '47-A Recovery Site', missionId: contract.id } },
+    nav: { waypoint: { kind: 'mission', label: '47-A sample', missionId: contract.id } },
   });
   const system = Object.assign({}, missionsProto);
   system.init({ state, bus: { on() {}, off() {}, emit() {} }, helpers: {}, registry: { get: () => null } });

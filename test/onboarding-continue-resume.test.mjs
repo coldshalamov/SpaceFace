@@ -198,7 +198,7 @@ test('Continue restores the original version-1 seam, then docks without replayin
   };
   const h = continueFrom({
     version: 1, mainRailActive: true, active: true, currentBeat: 9,
-    beatAction: 'Beam the bright seams.', beatDoneAt: done,
+    beatAction: 'Scan the bright spots.', beatDoneAt: done,
     firedFollowups: { 'seam:scan:hit': true },
   });
   const ob = h.state.onboarding;
@@ -235,13 +235,13 @@ test('Continue with the assay already secured skips seam restaging and leads to 
   h.helpers.spawnEntity({ type: 'station', pos: { x: 1280, z: -420 }, radius: 84,
     data: { stationId: 'station_helios', name: 'Helios Station', collisionProxy: 'helios_trade_hub' } });
   h.sys.deserialize({ version: 2, mainRailActive: true, active: true, currentBeatKey: 'seam',
-    beatAction: 'Beam the bright seams.', beatDoneAt: { tether: 10, raid: 20, claimed: 30 },
+    beatAction: 'Scan the bright spots.', beatDoneAt: { tether: 10, raid: 20, claimed: 30 },
     firedFollowups: { 'seam:scan:hit': true } });
   h.bus.emit('save:loaded', {});
 
   assert.equal(h.state.onboarding.beatDoneAt.seam, 100);
   assert.equal(h.spawned.some(entity => entity.data?.trainingMining), false);
-  assert.equal(tutorialLines(h).includes('Beam the bright seams.'), false);
+  assert.equal(tutorialLines(h).includes('Scan the bright spots.'), false);
   advanceTime(h, 5);
   tick(h);
   assert.equal(BEATS[h.state.onboarding.currentBeat].key, 'dock');
@@ -286,7 +286,7 @@ test('Continue mid-raid restages the raid cast AND the still-open rescue cast, t
   const record = saveMidRail((ob) => {
     ob.currentBeat = raidBeat;
     ob.beatDoneAt = { tether: 50 };
-    ob.beatAction = 'Latch the raider. Swing him into the rock.';
+    ob.beatAction = 'Rope the raider. Swing him into the rock.';
     ob.rescue = rescueWithSwingDone();
     ob.raid = {
       active: true,
@@ -404,7 +404,7 @@ test('Continue mid-swing rewinds latch state, restages the cast, re-speaks the v
   assert.ok(alive(h, rescue.ids.rock) && alive(h, rescue.ids.derelict), 'the swing pair is restaged');
   assert.ok(alive(h, rescue.ids.asteroid) && alive(h, rescue.ids.pod) && alive(h, rescue.ids.beacon),
     'the standing pieces for the pending verbs come back too');
-  assert.ok(tutorialLines(h).some((line) => /^Latch the loose rock/.test(line)),
+  assert.ok(tutorialLines(h).some((line) => /^Rope the loose rock/.test(line)),
     'the interrupted swing explains how to latch the new rock');
   assert.ok(h.sys._panel, 'the panel mounts on a rescue-verb resume');
 

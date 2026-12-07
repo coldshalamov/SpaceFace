@@ -109,7 +109,7 @@ test('the Raid waypoint guides the held Raider and resets after a simple cut', (
 
   updateWaypoint();
   assert.deepEqual(h.state.nav.waypoint.pos, raider.pos);
-  assert.match(h.state.nav.waypoint.reason, /^Latch the raider/);
+  assert.match(h.state.nav.waypoint.reason, /^Rope the raider/);
 
   h.state.player.tether = { active: true, targetId: raider.id, restLength: 36.8 };
   h.bus.emit('tether:latched', { targetId: raider.id });
@@ -122,14 +122,14 @@ test('the Raid waypoint guides the held Raider and resets after a simple cut', (
   assert.match(h.state.nav.waypoint.reason, /Thrust.*past one side of the rock.*Aim at it as the Raider swings/);
   raider.vel = { x: 60, z: 0 };
   updateWaypoint();
-  assert.match(h.state.nav.waypoint.reason, /lit throw cue.*\(RMB \/ F\)/,
+  assert.match(h.state.nav.waypoint.reason, /then throw.*\(RMB \/ F\)/,
     'R17: a tap on the Line (right mouse or F) throws, so the throw cue names both');
   h.state.input.promptDevice = 'touch';
   updateWaypoint();
-  assert.match(h.state.nav.waypoint.reason, /lit throw cue.*\(Flick\)/);
+  assert.match(h.state.nav.waypoint.reason, /then throw.*\(Flick\)/);
   h.state.input.promptDevice = 'gamepad';
   updateWaypoint();
-  assert.match(h.state.nav.waypoint.reason, /lit throw cue.*\(LT\)/);
+  assert.match(h.state.nav.waypoint.reason, /then throw.*\(LT\)/);
 
   const originalRockPos = rock.pos;
   rock.pos = { x: raider.pos.x + 5100, z: raider.pos.z };
@@ -143,13 +143,13 @@ test('the Raid waypoint guides the held Raider and resets after a simple cut', (
   h.state.player.tether = { active: true, targetId: rock.id };
   updateWaypoint();
   assert.deepEqual(h.state.nav.waypoint.pos, raider.pos);
-  assert.equal(h.state.nav.waypoint.reason, 'Release the current line. Latch the raider.');
+  assert.equal(h.state.nav.waypoint.reason, 'Let go of the current rope. Rope the raider.');
 
   h.state.player.tether = { active: false };
   h.bus.emit('tether:released', { targetId: raider.id });
   updateWaypoint();
   assert.deepEqual(h.state.nav.waypoint.pos, raider.pos);
-  assert.match(h.state.nav.waypoint.reason, /^Latch the raider/);
+  assert.match(h.state.nav.waypoint.reason, /^Rope the raider/);
   assert.equal(h.state.onboarding.beatDoneAt.raid, undefined);
 
   h.bus.emit('tether:whipImpact', { targetId: raider.id, victimId: rock.id, rating: 'solid' });
@@ -178,13 +178,13 @@ test('a directed Raider throw keeps the same marked rock in view until the predi
   assert.equal(update().presentationEntityId, rock.id);
   assert.match(update().reason, /Watch the marked rock/);
   lastThrow.aimTargetGeneration = 13;
-  assert.match(update().reason, /^Latch the raider/);
+  assert.match(update().reason, /^Rope the raider/);
   lastThrow.aimTargetGeneration = 12;
   lastThrow.prediction.onSolution = false;
-  assert.match(update().reason, /^Latch the raider/);
+  assert.match(update().reason, /^Rope the raider/);
   lastThrow.prediction.onSolution = true;
   h.state.simTime = 2.1;
-  assert.match(update().reason, /^Latch the raider/);
+  assert.match(update().reason, /^Rope the raider/);
 });
 
 test('the staged and rebuilt Raid target stays at its mark after real contact', async (t) => {

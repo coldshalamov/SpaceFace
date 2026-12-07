@@ -56,9 +56,9 @@ test('Contract 47-A is received, located, recovered, delivered and settled once'
   const mission = contract(h);
   assert.ok(mission, 'new game receives one active 47-A recovery order');
   assert.equal(h.state.ui.trackedMissionId, mission.id);
-  assert.equal(h.state.nav.waypoint.label, '47-A Recovery Site');
+  assert.equal(h.state.nav.waypoint.label, '47-A sample');
   assert.deepEqual(h.state.nav.waypoint.pos, h.asteroid.pos);
-  assert.match(h.state.nav.waypoint.reason, /Recover the 47-A sample/);
+  assert.match(h.state.nav.waypoint.reason, /Bring the 47-A sample to/);
 
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(h.state.story.beatIndex, 0, 'dock-before-recovery cannot skip the contract');
@@ -70,7 +70,7 @@ test('Contract 47-A is received, located, recovered, delivered and settled once'
   assert.equal(h.state.player.cargo.items[CONTRACT_47A_SAMPLE_ID], 1);
   assert.ok(h.state.story.persistentCargo.includes(CONTRACT_47A_SAMPLE_ID), 'sample is protected in transit');
   assert.equal(removeCargo(h.state, CONTRACT_47A_SAMPLE_ID, 1), 0, 'sample cannot be discarded before delivery');
-  assert.match(h.state.nav.waypoint.reason, /Deliver the 47-A sample/);
+  assert.match(h.state.nav.waypoint.reason, /Bring the 47-A sample to/);
   assert.deepEqual(h.state.nav.waypoint.pos, h.station.pos);
 
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
@@ -147,7 +147,7 @@ test('missing sample re-marks recovery instead of dead-ending delivery', () => {
   const mission = contract(h);
   assert.ok(mission);
   assert.equal(mission.params.sampleRecovered, false);
-  assert.match(h.state.nav.waypoint.reason, /Recover the 47-A sample/);
+  assert.match(h.state.nav.waypoint.reason, /Bring the 47-A sample to/);
   assert.ok(h.toasts.some((row) => /Recovery site re-marked/.test(row.text)));
   h.bus.emit('mining:yield', { commodityId: 'cmdty_ore_iron', qty: 1, minerId: 1, pos: { ...h.asteroid.pos } });
   h.bus.emit('dock:docked', { stationId: 'station_helios' });

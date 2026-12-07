@@ -703,8 +703,8 @@ function compactRecoveryAction(mission, waypoint) {
     return localizeText('Deliver 47-A to Helios Station');
   }
   if (mission?.storyTag === CONTRACT_47A_B0_TAG
-    || (waypoint?.kind === 'mission' && waypoint.label === '47-A Recovery Site')) {
-    return localizeText('Recover 47-A from marked rock');
+    || (waypoint?.kind === 'mission' && waypoint.label === '47-A sample')) {
+    return localizeText('Bring back the 47-A sample');
   }
   return '';
 }
@@ -1323,7 +1323,7 @@ export function splitTrackerActionKey(actionLine) {
   return { text: keyed[1], key: keyed[2] };
 }
 // Show the active Line binding even if a saved tracker line carries an older key.
-const TRACKER_LATCH_LINE = /\blatch\b/i;
+const TRACKER_LATCH_LINE = /\b(?:latch|rope)\b/i;
 export function resolveTrackerActionKey(state, actionLine) {
   const keyed = splitTrackerActionKey(actionLine);
   if (!keyed || !TRACKER_LATCH_LINE.test(keyed.text)) return keyed;

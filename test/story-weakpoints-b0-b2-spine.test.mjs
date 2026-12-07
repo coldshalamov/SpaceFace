@@ -66,9 +66,9 @@ test('B0 contract body exposes 12.4t mass and VALE / REF 44-C authorization', ()
   const h = harness();
   const mission = h.state.missions.active.find((m) => m.storyTag === CONTRACT_47A_B0_TAG);
   assert.ok(mission);
+  assert.match(String(mission.summary || ''), /sealed sample/, 'the summary is one plain instruction; mass and codes live in the description');
+  assert.match(String(mission.description || ''), /REF 44-C/);
   assert.match(mission.title, /47-A/);
-  assert.match(String(mission.summary || ''), /12\.4t/);
-  assert.match(String(mission.summary || ''), /REF 44-C|VALE/);
   assert.equal(mission.params.massAcceptT, 12.4);
   assert.equal(mission.params.authorization, CONTRACT_47A_B0_BODY.authorization);
   assert.match(String(mission.description || ''), /VALE-ALA-47A|12\.4t|REF 44-C/);
@@ -96,8 +96,7 @@ test('B0 delivery: payment withheld, STABLE LOAD, THEY KNEW THE MASS', () => {
   assert.equal(h.state.story.beatIndex, 1);
   assert.equal(h.state.story.flags.contract_47a_payment_withheld, true);
   assert.equal(h.state.story.flags.contract_47a_pending, true);
-  assert.ok(h.events.toasts.some((t) => /PAYMENT WITHHELD/i.test(t.text)));
-  assert.ok(h.events.comms.some((c) => /PAYMENT WITHHELD|STATUS: PENDING/i.test(c.text)));
+  assert.ok(h.events.toasts.some((t) => /47-A pay is held/i.test(t.text)));
   assert.ok(
     h.events.hudPhase.some((p) => p.lie === 'stable_load'),
     'STABLE LOAD hud lie fires on B0 completion',

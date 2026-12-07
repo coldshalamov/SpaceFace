@@ -53,7 +53,7 @@ test('the distant 47-A marker teaches the chart until the sample is in scanner r
 
   pilot.pos.x = 1190;
   owner._setObjectiveWaypoint(false);
-  assert.match(state.nav.waypoint.reason, /Pulse the scanner/);
+  assert.match(state.nav.waypoint.reason, /Scan the rock/);
   assert.deepEqual(state.nav.waypoint.pos, pos);
 });
 
@@ -66,21 +66,21 @@ test('the plotted 47-A course keeps Scan and Mine guidance on the same live rock
   state.playerId = 1;
   state.entities.set(1, { id: 1, pos: { x: 0, z: 0 } });
   state.entities.set(rock.id, rock);
-  const course = { kind: 'nav', label: '47-A Recovery Site', pos: { ...rock.pos } };
+  const course = { kind: 'nav', label: '47-A sample', pos: { ...rock.pos } };
   state.nav.waypoint = course;
   const displayed = () => flightDestinationSurface(state, resolveFlightObjectiveCommand(state)).line;
   owner._setObjectiveWaypoint(false);
   assert.equal(state.nav.waypoint, course);
-  assert.match(displayed(), /Pulse the scanner/);
+  assert.match(displayed(), /Scan the rock/);
   state.onboarding.firedFollowups['seam:scan:hit'] = true;
   rock.pos.x += 20;
   owner._setObjectiveWaypoint(false);
-  assert.match(displayed(), /Beam the bright seams/);
+  assert.match(displayed(), /Scan the bright spots/);
   assert.deepEqual(resolveWaypointPresentationPosition(state, course), rock.pos);
   assert.equal(course.pos.x, 105, 'work framing follows the body while the selected course stays fixed');
 
   state.entities.set(rock.id, { ...rock, occupantGeneration: 4 });
-  assert.doesNotMatch(displayed(), /Beam the bright seams/, 'a reused entity slot cannot inherit the lesson');
+  assert.doesNotMatch(displayed(), /Scan the bright spots/, 'a reused entity slot cannot inherit the lesson');
   assert.deepEqual(resolveWaypointPresentationPosition(state, course), course.pos);
   state.nav.waypoint = { kind: 'nav', label: 'Helios', pos: { x: 200, z: 0 } };
   owner._setObjectiveWaypoint(false);

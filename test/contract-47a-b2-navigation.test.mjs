@@ -201,7 +201,7 @@ test('the dispatched B2 Elroy target owns HUD and Mission Log map focus before a
   owner._refreshTrackedMissionNav(mission);
   const waypoint = state.nav.waypoint;
   assert.equal(waypoint.stationId, null);
-  assert.equal(waypoint.label, '47-A Signal');
+  assert.equal(waypoint.label, '47-A sample');
   assert.equal(waypoint.targetEntityId, target.id);
   assert.deepEqual(waypoint.pos, target.pos);
   assert.match(waypoint.reason, /Scan the marked vessel before acting/);
@@ -350,7 +350,7 @@ test('real world-record rematerialization restores only the authenticated B2 mar
   assert.equal(restored.data.storyTargetId, ELROY_ID);
   assert.equal(restored.data.storyTargetRole, ELROY_ROLE);
   assert.equal(h.state.nav.waypoint.targetEntityId, restored.id);
-  assert.equal(h.state.nav.waypoint.label, '47-A Signal');
+  assert.equal(h.state.nav.waypoint.label, '47-A sample');
   assert.deepEqual(hudPosition(h.state), restored.pos);
   checkMapIntent(h.state, h.mission, restored.pos);
   const count = h.state.entities.size;

@@ -103,7 +103,7 @@ test('R12: a heavy hold never heats, clamps or snaps the line — mass decides w
   assert.equal(state.lineProgression.tonnageLoggedT, 500, 'the heavy hold still logs its tonnage toward the ladder');
 });
 
-// NOTICE-01: the opening's second throw — "Latch the raider. Swing him into the rock." — must
+// NOTICE-01: the opening's second throw — "Rope the raider. Swing him into the rock." — must
 // hold a 220 T body on a class-I line without ever heating the winch toward a snap.
 test('notice-01: a latched tutorial raider counts no held mass — no heat, no snap', () => {
   const { state, bus, sys, attachments, cutCalls } = harness();

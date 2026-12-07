@@ -154,8 +154,8 @@ test('the command brief and next step describe the sample job, not freight boile
   assert.match(brief.how, /fetch the 47-A sample/i);
   assert.match(brief.how, /marked wreck/i);
   assert.doesNotMatch(brief.how, /hand over the cargo/i, '47-A is a recovery, not a freight handoff');
-  assert.match(brief.why, /MASS ON ACCEPT: 12\.4t/);
-  assert.match(brief.why, /PAYMENT: PENDING/);
+  assert.match(brief.why, /sealed sample/);
+  assert.match(brief.why, /REF 44-C/);
   assert.equal(brief.reward, 'Payment pending — nothing released on acceptance');
 });
 
@@ -196,8 +196,8 @@ test('B0 brief follows the actual sample site, then the real recovery owner hand
   assert.equal(source.id, rock.id, 'the authored source is the actual marked rock');
 
   const before = missionCommandBrief(mission, state);
-  assert.match(before.what, /recover the 47-A sample/i);
-  assert.match(before.where, /^(47-A Recovery Site|The marked rock)/);
+  assert.match(before.what, /Bring the 47-A sample/i);
+  assert.match(before.where, /^(47-A sample|The marked rock)/);
   assert.match(before.where, /Helios Prime/);
   assert.match(before.how, /fetch the 47-A sample from the marked wreck/i);
   assert.equal(state.nav.waypoint.missionId, mission.id);
@@ -250,7 +250,7 @@ test('B0 brief follows the actual sample site, then the real recovery owner hand
   assert.equal(state.nav.waypoint.stationId, mission.destStationId, 'the owner now routes to its actual destination');
 
   const after = missionCommandBrief(mission, state);
-  assert.match(after.what, /deliver the 47-A sample/i);
+  assert.match(after.what, /Bring the 47-A sample/i);
   assert.equal(after.where, 'Helios Station (Helios Prime)');
   assert.match(after.how, /carry the 47-A sample to Helios Station/i);
   const afterMap = missionMapAction(state, mission, true);

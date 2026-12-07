@@ -129,7 +129,7 @@ test('default New Game: cold-start tracks 47-A without claiming a mission waypoi
   h.state.nav.waypoint = {
     kind: 'mission',
     missionId: mission.id,
-    label: '47-A Recovery Site',
+    label: '47-A sample',
     pos: h.asteroid.pos,
   };
   h.onboarding._setObjectiveWaypoint(false);
@@ -185,7 +185,7 @@ test('the opening Mission Log names its existing recovery marker and opens it on
     assert.equal(current.length, 1);
     const liveAction = h.state.onboarding.beatAction || 'Follow the anomaly';
     assert.ok(current[0].textContent.includes(liveAction), 'the log names the live lesson: ' + liveAction);
-    assert.match(current[0].textContent, /47-A Recovery Site/);
+    assert.match(current[0].textContent, /47-A sample/);
     assert.doesNotMatch(current[0].textContent, /No goal marker yet/i);
     const chart = root.querySelectorAll('[data-map-selection-target="47a-recovery-fix"]');
     assert.equal(chart.length, 1);

@@ -107,10 +107,10 @@ test('M15 seed 4242: a posted industrial shortage boards an offer, exposes prere
     assert.equal(row.params.cmdtyId, PART);
     assert.equal(row.preloadedCargo, false);
     assert.equal(row.collateral_cr, 0);
-    assert.match(row.brief, /Ceres Refinery.*salvage-capable beam/);
-    assert.match(row.brief, /claimed.*2\.8 units of cargo room.*permission to dock/);
-    assert.match(row.brief, /public gate route stays open.*Decline.*abort/i);
-    assert.match(missionDossierSummary(row), /salvage-capable beam.*Helios Station's outfitter.*2\.8 units of cargo room/,
+    assert.match(row.brief, /Ceres Refinery.*salvage beam/);
+    assert.match(row.brief, /claimed.*2.8 units of cargo room/);
+    assert.match(row.cause.details, /public gate route stays open.*Decline.*abort/i);
+    assert.match(missionDossierSummary(row), /salvage beam.*2.8 units of cargo room/,
       'the actual pre-accept dossier projection exposes both acquisition routes and their prerequisites');
     dock(h, SUPPLIER); // leave the offer without accepting or moving cargo
     assert.equal(h.state.player.credits, credits);

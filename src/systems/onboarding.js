@@ -310,13 +310,13 @@ const LATCH_DENIAL_HINT_AFTER = 3;
 // that line — INF-062 pins owner_attachment_limit there. Prefixes match the HUD strip.
 function latchDenialHintLine(reason) {
   const raw = typeof reason === 'string' ? reason.replace(/^(snare|bridle)_/, '') : '';
-  if (raw === 'cooldown') return 'Line resetting. Wait a breath, then latch.';
-  if (raw === 'no-target' || raw === 'no_target') return 'Target a rock or wreck first. Then latch.';
-  if (raw === 'protected') return 'That body is protected. Latch something else.';
-  if (raw === 'scripted-body') return 'That body is locked in place. Latch something else.';
+  if (raw === 'cooldown') return 'Rope resetting. Wait a breath, then rope again.';
+  if (raw === 'no-target' || raw === 'no_target') return 'Target a rock or wreck first. Then rope it.';
+  if (raw === 'protected') return 'That body is protected. Rope something else.';
+  if (raw === 'scripted-body') return 'That body is locked in place. Rope something else.';
   if (raw === 'blocked') return 'The line of sight is blocked.';
-  if (raw === 'out-of-range' || raw === 'out_of_range') return 'Latch needs a target in range.';
-  return 'Latch needs a target in range.';
+  if (raw === 'out-of-range' || raw === 'out_of_range') return 'Roping needs a target in range.';
+  return 'Roping needs a target in range.';
 }
 const RAID_WHIP_KILL_WINDOW_S = 12;  // kill credited to the throw inside this window after a whip
 // Claimed-salvage tableau (the wanted beat). Spilled cargo from the raid is lawfully claimed; a
@@ -348,12 +348,12 @@ export const BEATS = [
     key: 'tether',
     // OPENING-1b: the first latch is the light rescue rock 90 wu out (the derelict sits just
     // beyond it), and the first latch IS the lesson — the swing verb takes the held line.
-    line: 'Latch the loose rock.',
+    line: 'Rope the loose rock.',
     followups: [
-      { on: 'target:acquired', line: 'Latch it. Line.' },
-      { on: 'tether:latched', line: 'Winch in. Hold tether to reel.' },
+      { on: 'target:acquired', line: 'Rope it.' },
+      { on: 'tether:latched', line: 'Hold to reel in.' },
       { on: 'tether:nearBreak', line: 'Ease off. Let the line settle.' },
-      { on: 'tether:reel', line: 'Cut and coast. Tap tether to cut.' },
+      { on: 'tether:reel', line: 'Let go to throw.' },
     ],
     done: 'tether:released',
   },
@@ -367,9 +367,9 @@ export const BEATS = [
   },
   { // THE RAID — enemy becomes a projectile: latch, swing, release into the rock.
     key: 'raid',
-    line: 'Latch the raider or fly away.',
+    line: 'Rope the raider or fly away.',
     followups: [
-      { on: 'raid:latched', line: 'Build speed. Aim at the rock. Use the lit throw cue.' },
+      { on: 'raid:latched', line: 'Build speed. Aim at the rock, then throw.' },
     ],
     done: 'raidKill',
   },
@@ -384,9 +384,9 @@ export const BEATS = [
   { // B2 FIRST SEAM — scan + mine the bound 47-A sample: the tutorial's yield is B0's live
     // mining:yield, so the contract resolves inside the rail (OPENING-1 item 5).
     key: 'seam',
-    line: 'Pulse the scanner.',
+    line: 'Scan the rock.',
     followups: [
-      { on: 'scan:hit', line: 'Beam the bright seams.' },
+      { on: 'scan:hit', line: 'Scan the bright spots.' },
     ],
     done: 'oreCollected',
   },
@@ -398,22 +398,22 @@ export const BEATS = [
   { // THRUST/BRAKE — OPENING-1b: no speed drill before the first throw; the rock is on screen at
     // spawn and the situation teaches flying. These wait behind the first dock with the drills.
     key: 'thrust',
-    line: 'Thrust until speed passes forty.',
+    line: 'Thrust until the speed shows 40.',
     done: 'speedUp',
   },
   {
     key: 'brake',
-    line: 'Brake below ten.',
+    line: 'Brake until it shows 10.',
     done: 'speedDown',
   },
   { // Behind the first dock (the 15–40 minute slot): the firing drills resume one at a time.
     key: 'marker',
-    line: 'Follow the amber diamond to the fleeing raider.',
+    line: 'Follow the diamond to the raider.',
     done: 'trainerRange',
   },
   {
     key: 'focus',
-    line: 'Hold course. Let the raider cross your bow.',
+    line: 'Fly straight. Let the raider cross in front of you.',
     done: 'flybyFocus:start',
   },
   {
@@ -458,7 +458,7 @@ const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
   // Dock at Helios Station. — names the key that flies the approach to the berth.
   berth: (state, line) => {
     const key = verbBindingLabel(state, 'dock');
-    return key ? `${line} Press ${key} to fly to the berth.` : line;
+    return key ? `${line} Press ${key} to fly to Helios Station.` : line;
   },
   thrust: 'forward',            // Thrust until speed passes forty.
   tether: (state, line) => latchTaughtLine(state, line),
@@ -468,11 +468,11 @@ const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
     const hold = verbBindingLabel(state, 'tether');
     if (!hold) return null;
     const reelOut = verbBindingLabel(state, 'reverse', undefined, { keyboardFallback: false });
-    return `Winch in. Hold ${hold} to reel in${reelOut ? ` or hold ${reelOut} with it to pay out` : ''}.`;
+    return `Hold ${hold} to reel in${reelOut ? ` or hold ${reelOut} with it to pay out` : ''}.`;
   },
   raid: (state) => {
     const latch = taughtLatchKey(state);
-    return latch ? `Latch the raider (${latch}) or fly away.` : null;
+    return latch ? `Rope the raider (${latch}) or fly away.` : null;
   },
   'raid:raid:latched': (state, line) => {
     const device = state?.input?.promptDevice || getPromptDevice();
@@ -786,7 +786,7 @@ export const onboarding = {
       // One short line: the lane bark already says "Light hulls are mass", so the hint names the
       // two things to grab and the one thing to do with them. No key names: every device latches.
       this._showHint('firstHaulMassAmbush',
-        'Latch a raider or a loose rock. Whip it into the pack.',
+        'Rope a raider or a loose rock. Whip it into the pack.',
         { encounterId: p.encounterId || null });
     }));
 
@@ -2256,7 +2256,7 @@ export const onboarding = {
     delete ob.firedFollowups['tether:tether:latched'];
     delete ob.firedFollowups['tether:tether:nearBreak'];
     delete ob.firedFollowups['tether:tether:reel'];
-    ob.beatAction = 'Close distance. Latch the derelict again.';
+    ob.beatAction = 'Close distance. Rope the wreck again.';
     this._sayTutorial(ob.beatAction);
     this._setObjectiveWaypoint(true);
     this._refreshBeatPanel();
@@ -2436,11 +2436,11 @@ export const onboarding = {
     // recorded site fix, so the one visible mark never falls to a generic beacon mid-rail.
     if (missions && typeof missions.contract47aSampleSite === 'function') {
       const site = missions.contract47aSampleSite();
-      return site && site.pos ? { pos: site.pos, label: '47-A Recovery Site' } : null;
+      return site && site.pos ? { pos: site.pos, label: '47-A sample' } : null;
     }
     const sample = missions && typeof missions.contract47aSampleEntity === 'function'
       ? missions.contract47aSampleEntity() : null;
-    return sample && sample.pos ? { pos: sample.pos, label: '47-A Recovery Site' } : null;
+    return sample && sample.pos ? { pos: sample.pos, label: '47-A sample' } : null;
   },
 
   _contract47aSampleRecovered() {
@@ -3644,10 +3644,10 @@ export const onboarding = {
     if (!latched) {
       const line = st.player?.tether;
       if (line?.active && line.targetId != null && line.targetId !== rockId) {
-        return 'Release the current line. Latch the marked rock.';
+        return 'Let go of the current rope. Rope the marked rock.';
       }
       const latch = device === 'touch' ? 'TETHER' : taughtLatchKey(st, device);
-      return latch ? `Latch the loose rock with ${latch}.` : 'Latch the loose rock.';
+      return latch ? `Rope the loose rock with ${latch}.` : 'Rope the loose rock.';
     }
     if (device === 'gamepad' || !massline2Flag('throw')) return rescueBeatLine(key);
     if (device === 'touch') return 'Flick the rock toward the wreck.';
@@ -5600,7 +5600,7 @@ export const onboarding = {
         if (sampleTarget) {
           st.nav.waypoint = {
             ...buildOnboardingObjectiveWaypoint(beat, sampleTarget),
-            reason: 'Recover the 47-A sample from the marked rock',
+            reason: 'Bring the 47-A sample to Helios Station',
           };
         }
         return;
@@ -5649,7 +5649,7 @@ export const onboarding = {
           }
         } else reason = taughtVerbLine(st, 'raid:raid:latched', beat.followups[0].line);
       } else if (towingRaider) reason = 'Keep the Raider on the line.';
-      else if (line?.active && line.targetId != null) reason = 'Release the current line. Latch the raider.';
+      else if (line?.active && line.targetId != null) reason = 'Let go of the current rope. Rope the raider.';
       st.nav.waypoint = {
         onboarding: true,
         pos: { x: target.pos.x, z: target.pos.z },
@@ -5749,11 +5749,11 @@ export const onboarding = {
     const st = this.state;
     const rock = this._seamMiningRock();
     const target = rock
-      ? { pos: rock.pos, label: rock.data?.trainingMining ? 'Bright Seam' : '47-A Recovery Site', entity: rock }
+      ? { pos: rock.pos, label: rock.data?.trainingMining ? 'Bright Seam' : '47-A sample', entity: rock }
       : this._contract47aSampleTarget();
     if (!target?.pos) return null;
     const pilotPos = st.entities?.get(st.playerId)?.pos;
-    const is47a = target.label === '47-A Recovery Site';
+    const is47a = target.label === '47-A sample';
     const longApproach = is47a && pilotPos
       && Math.hypot(target.pos.x - pilotPos.x, target.pos.z - pilotPos.z) > scannerProfileForState(st).nearRadius;
     if (course) {
@@ -5974,7 +5974,7 @@ export const onboarding = {
     }
 
     if (this._titleEl) {
-      const line = tetherYields ? 'Practice Massline on the derelict.' : beat ? (beat.line || '') : '';
+      const line = tetherYields ? 'Practice roping the wreck.' : beat ? (beat.line || '') : '';
       // Keep textContent in sync for beat tests while hiding the duplicate verb from the visual and
       // assistive trees. The one transient tutorial line already routes through _sayTutorial().
       if (this._titleEl.textContent !== line) this._titleEl.textContent = line;

@@ -150,7 +150,7 @@ export const orreryFlightScreen = {
     // --- the 47-A opening, seconds after undock ---------------------------------------------------
     place.set({ place: 'Helios Prime', zone: 'Sector · 47-A recovery site', credits: 14535 });
     tape.setHeading(18);
-    tape.setObjective({ kind: 'Contract', text: 'Recover the 47-A sample from the marked rock', bearing: 41, distance: 4100, etaS: 38 });
+    tape.setObjective({ kind: 'Contract', text: 'Bring the 47-A sample to Helios Station', bearing: 41, distance: 4100, etaS: 38 });
     cluster.update({
       hull: 86, hullMax: 100, shield: 64, shieldMax: 100, armor: 20, armorMax: 30,
       energy: 80, energyMax: 100, heat: 0.22, speed: 149, speedRef: 180, speedMax: 405, boost: 0.7, drift: 24,

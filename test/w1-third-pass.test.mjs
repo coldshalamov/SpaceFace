@@ -81,7 +81,7 @@ test('the flight tracker shows the act beside a waypoint in mode flight', () => 
     playerId: 1,
     story: { beatIndex: 2, flags: {} },
     missions: { active: [] },
-    nav: { waypoint: { reason: 'Recover the marked sample', pos: { x: 400, z: 0 }, label: '47-A Recovery Site' } },
+    nav: { waypoint: { reason: 'Recover the marked sample', pos: { x: 400, z: 0 }, label: '47-A sample' } },
     ui: {},
   };
   const dest = flightDestinationSurface(state, {

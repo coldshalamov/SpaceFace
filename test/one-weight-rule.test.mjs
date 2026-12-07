@@ -33,7 +33,7 @@ test('the tutorial loose rock is within class for the tag and the snap alike', (
   assert.equal(entityOverLineClass(at(1), { mass: 220, data: {} }), true);
 });
 
-// NOTICE-01: the raid beat's raider is the second lesson body — "Latch the raider. Swing him
+// NOTICE-01: the raid beat's raider is the second lesson body — "Rope the raider. Swing him
 // into the rock." must never say TOO HEAVY, and the swing must never snap for weight.
 test('the tutorial raider is exempt like the lesson rock — the tag and the snap read one rule', () => {
   const raider = { mass: 220, data: { onboarding: true, onboardingRaid: true } };

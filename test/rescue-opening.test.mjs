@@ -535,7 +535,7 @@ test('the three beats DONE on the fixed seed: swing, gun-shove, and grab in play
   // The swing opens in the tether gap and gates the burst: one verb at a time.
   assert.equal(st.onboarding.rescue.current, 'swing');
   const latchLine = st.nav.waypoint.reason;
-  assert.match(latchLine, /^Latch the loose rock/);
+  assert.match(latchLine, /^Rope the loose rock/);
   assert.equal(tutorialLines(h).at(-1), latchLine);
   assert.equal(st.nav.waypoint.markerId, 'rescue:swing');
   const gatedBeat = st.onboarding.currentBeat;
@@ -648,7 +648,7 @@ test('failures record the beat, restage the body, and retry without a wall', () 
   assert.equal(h.state.onboarding.rescue.current, 'swing', 'the beat retries: no wall');
   const freshRockId = h.state.onboarding.rescue.ids.rock;
   assert.ok(freshRockId != null && freshRockId !== rockId, 'a fresh rock is staged');
-  assert.match(tutorialLines(h).at(-1), /^Latch the loose rock/, 'the retry re-speaks the latch');
+  assert.match(tutorialLines(h).at(-1), /^Rope the loose rock/, 'the retry re-speaks the latch');
 
   // Finish the swing after the fail: the funnel carries the fail count.
   const rock = rescueActor(h, 'rock');
