@@ -13453,6 +13453,23 @@
      "intentAppend": "\n\nLEAD 12-07: lane 1 PR 1344 (bench, behaviour lock and 47-A tools boot the production sim host through scripts/test-kit/simHost.mjs); the lead lands it alone with a full re-record."
     },
     "reason": "lane 1"
+   },
+   {
+    "op": "edit",
+    "id": "engine.input-overflow-never-closes",
+    "fields": {
+     "status": "landed",
+     "landedIn": "1cdd9c14eb1"
+    },
+    "reason": "sim builder"
+   },
+   {
+    "op": "edit",
+    "id": "content.boss-record-schema",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "zcode seat FH1-BOSS-SCHEMA"
    }
   ]
  }
