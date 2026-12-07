@@ -432,14 +432,18 @@ export function sampleLaneCameraFrame(state, aspect) {
 
 export function createFlightPictureWatchdog() {
   let requiredSince = null;
-  return (now, required, packetAt, legacyAt) => {
+  // `scale` is the world's time scale: a committed picture is one sim tick, and a world slowed to a
+  // crawl (the telekinesis window, a hit-stop) makes ticks that many times rarer, so a picture that is
+  // old in wall time is still current in world time. The plate is for a real stall, never for slow time.
+  return (now, required, packetAt, legacyAt, scale = 1) => {
     if (!required) {
       requiredSince = null;
       return false;
     }
     requiredSince ??= now;
     const sourceAt = packetAt ?? legacyAt ?? requiredSince;
-    return now - Math.max(requiredSince, sourceAt) > WORLD_HOLD_PLATE_MS;
+    const slow = Number.isFinite(scale) && scale > 0 ? Math.min(1, Math.max(0.05, scale)) : 1;
+    return now - Math.max(requiredSince, sourceAt) > WORLD_HOLD_PLATE_MS / slow;
   };
 }
 
@@ -1982,7 +1986,7 @@ export function createSimLaneRuntime({
       const legacyAt = poseFeed.active && !Number.isFinite(packetAt) ? snapshot.advancedAtMs : null;
       hasLivePacket = Number.isFinite(packetAt);
       hasFreshPacket = hasLivePacket && now - packetAt <= WORLD_HOLD_PLATE_MS;
-      prepareWorldHoldPicture(flightPictureStale(now, true, packetAt, legacyAt));
+      prepareWorldHoldPicture(flightPictureStale(now, true, packetAt, legacyAt, Number(state.timeScale)));
     } else {
       resetFlightPictureHold();
     }
