@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-07T06:49:16.470Z",
+ "generated": "2026-12-07T06:53:03.220Z",
  "counts": {
   "jobs": 926,
   "firstHour": 590,
@@ -141,7 +141,7 @@
     "render-frame.precompile-stubs-delete",
     "gameplay.swarm-ruleset",
     "ui-screens.etch-alias-retire",
-    "F11-CONTENT-PACK",
+    "F11-TEXT-BOOT",
     "audio-save.save-profile-scope"
    ]
   },
@@ -152,7 +152,7 @@
     "render-frame.residency-ledgers-collapse",
     "gameplay.swarm-wave-ledger",
     "ui-screens.journal-strip",
-    "content.boss-record-schema",
+    "F11-CONTENT-PACK",
     "audio-save.save-restore-worker-async"
    ]
   },
@@ -163,7 +163,7 @@
     "F3-READINESS",
     "content.onb-five-beat-harbour",
     "ui-screens.station-first-hour-concourse",
-    "F11-TEXT-BOOT",
+    "content.boss-record-schema",
     "audio-save.save-settings-owner"
    ]
   },
@@ -4303,7 +4303,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 7,
+   "wave": 8,
    "ext": false
   },
   "content.text-twoships-notice-ids": {
@@ -4487,7 +4487,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 9,
+   "wave": 7,
    "ext": false
   },
   "content.dir-ledger-route-a": {
@@ -4511,7 +4511,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 8,
+   "wave": 9,
    "ext": false
   },
   "gameplay.flight-legacy-delete": {

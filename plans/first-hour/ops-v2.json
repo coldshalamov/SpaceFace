@@ -12970,6 +12970,19 @@
      "intentAppend": "\n\nLEAD 12-07: Sonnet screens builder building."
     },
     "reason": "screens builder"
+   },
+   {
+    "op": "edit",
+    "id": "F11-TEXT-BOOT",
+    "fields": {
+     "status": "building",
+     "filesAdd": [
+      "src/localization/pipeline.js",
+      "src/localization/gameLocalization.js"
+     ],
+     "intentAppend": "\n\nLEAD 12-07 02:00: zcode seat FH1-TEXT-BOOT. Design call: an English boot does no catalog work at all (no fetch of en-US.generated.json, no reverse index, no readiness scans, no translated warm); the catalog loads on demand only when a non-English locale is chosen. The catalog files stay on disk, so the scripts that read them are unchanged."
+    },
+    "reason": "zcode seat"
    }
   ]
  }
