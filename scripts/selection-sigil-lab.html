@@ -106,7 +106,7 @@ if (q.has('reticle')) {
   state.render.pointerLeash = { x: lean[0] || 0, y: lean[1] || 0, max: 170 };
   const localize = (x, z, out) => { out.x = x; out.z = z; return out; };
   const total = Math.round(num('t', 1) / STEP);
-  for (let i = 0; i < total; i++) reticle.update(state, localize, { reduced: false }, STEP);
+  for (let i = 0; i < total; i++) reticle.update(state, localize, { reduced: false, wallDt: STEP, wallT: (i + 1) * STEP });
   sigil = reticle.sigil;
   window.__reticle = reticle;
 } else {

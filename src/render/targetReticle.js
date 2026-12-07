@@ -202,7 +202,7 @@ export function createTargetReticle({
   let burstT = 9;
   let colorMix = 1;            // 1 = lock colour, 0 = neutral (leaving)
   let leaveT = 9;
-  let clock = 0;
+  let clock = 0;               // the frame clock's wall time (opts.wallT), copied in each update
   let sigilOn = false;
   let hasPos = false;
   let predId = null;
@@ -284,10 +284,12 @@ export function createTargetReticle({
     mode = 'free'; lockId = null; hasPos = false; colorMix = 1; offX = offZ = 0; leanX = leanZ = 0;
   }
 
-  function update(state, localize, opts = null, dt = 1 / 60) {
+  function update(state, localize, opts = null) {
     stateRef = state;
     const reduced = !!(opts && opts.reduced);
-    const step = Math.min(Math.max(Number(dt) || 0, 0), 0.1);
+    // The one frame clock (worldFrame.js frameClock): this is a UI piece, so it steps on wall time and
+    // stays live while the world is held or in slow time. No private clock.
+    const step = Math.min(Math.max(Number(opts && opts.wallDt) || 0, 0), 0.1);
     const flightOn = typeof document !== 'undefined' && document.body
       && document.body.classList.contains('sf-flight-pointer');
     const render = state && state.render;
@@ -297,7 +299,7 @@ export function createTargetReticle({
       if (render && render.worldPointerLive) render.worldPointerLive = false;
       return false;
     }
-    clock += step;
+    if (opts && Number.isFinite(opts.wallT)) clock = opts.wallT;
     updateCursor();
     if (cursor.ok) localize(cursor.x, cursor.z, pl);
 

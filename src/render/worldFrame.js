@@ -34,6 +34,7 @@
 // with the wall. Render only: the simulation never reads this.
 
 import { tableVfxDrawWuFromState } from './tabletopPolicy.js';
+import { easedPacingScale } from '../core/timeEffects.js';
 
 export const WORLD_DT_MAX_S = 0.25; // the fence clamps one presented step to the same bound
 const FREE_SAME_STREAM_S = 10;
@@ -111,6 +112,31 @@ export function beginWorldFrame({
     frame: frameNo, t, dt, leadT, leadDt, phase: phaseS, wallDt: wall, jumped: leap, free: freeRun,
   });
   return current;
+}
+
+/**
+ * The FrameClock: the three steps every presenter needs, built once per rendered frame.
+ *   wallDt   unscaled wall seconds (clamped to 0.1): UI pieces — the pointer, the telekinesis overlay,
+ *            HUD marks — animate on this, so they stay live while the world is held or in slow time
+ *   wallT    running sum of wallDt: the one wall-time phase for UI animation (no private clocks)
+ *   worldDt  seconds the drawn world advanced (0 while held): world VFX
+ *   rate     the eased pacing scale (1 normal, 0.03 in telekinesis aim), read once per frame
+ * Same object until the next beginWorldFrame; callers never write it.
+ */
+const clockRecord = { frame: -1, wallDt: 0, wallT: 0, worldDt: 0, rate: 1 };
+let wallTSum = 0;
+export function frameClock(state) {
+  if (clockRecord.frame !== current.frame) {
+    clockRecord.frame = current.frame;
+    const wall = Math.min(current.wallDt, 0.1);
+    wallTSum += wall;
+    clockRecord.wallDt = wall;
+    clockRecord.wallT = wallTSum;
+    clockRecord.worldDt = current.dt;
+    const rate = state ? easedPacingScale(state) : 1;
+    clockRecord.rate = Number.isFinite(rate) ? rate : 1;
+  }
+  return clockRecord;
 }
 
 /** This rendered frame's clock. Stable (same object) until the next beginWorldFrame. */

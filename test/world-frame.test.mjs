@@ -111,3 +111,20 @@ test('the spread instrument is 0 when layers integrate the frame and exposes one
   assert.equal(getWorldClockSpread().offFrames, 1);
   setWorldClockPublishTarget(null);
 });
+
+test('frameClock: one wall step, wall phase, world step and rate per rendered frame, live while the world is held', async () => {
+  const { frameClock, beginWorldFrame } = await import('../src/render/worldFrame.js');
+  const state = { tick: 0, timeScale: 1 };
+  beginWorldFrame({ wallDt: 0.016, presentedS: 100, leadS: 100 });
+  beginWorldFrame({ wallDt: 0.016, presentedS: 100, leadS: 100 }); // a held world: presented time did not move
+  const held = frameClock(state);
+  assert.equal(held.worldDt, 0, 'the world is held');
+  assert.ok(Math.abs(held.wallDt - 0.016) < 1e-9, 'the wall step is still live');
+  assert.equal(frameClock(state), held, 'the same record for the whole frame');
+  const t0 = held.wallT;
+  beginWorldFrame({ wallDt: 0.5, presentedS: 100, leadS: 100 });
+  const next = frameClock(state);
+  assert.equal(next.wallDt, 0.1, 'a hitch is clamped');
+  assert.ok(Math.abs(next.wallT - (t0 + 0.1)) < 1e-9, 'wall phase is the running sum');
+  assert.equal(next.rate, 1, 'no slow time requested: rate 1');
+});

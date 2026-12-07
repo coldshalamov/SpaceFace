@@ -1,7 +1,7 @@
 import { npcPropulsionVisible } from './npcPropulsionOwnership.js';
 import { getLoadSession } from './loadSession.js';
 import { foundryGroundEventSpec } from './arenaSets/foundryEventLight.js';
-import { getWorldFrame, noteWorldLayer, worldNowFor } from './worldFrame.js';
+import { frameClock, getWorldFrame, noteWorldLayer, worldNowFor } from './worldFrame.js';
 import { isLatchActor,latchNinePropulsionAwake,createLatchNinePlumeBatch } from './latchNineVisuals.js';
 import { createParticlePriorityIndex } from './particlePriorityIndex.js';
 // VFX system (ARCHITECTURE §2.4, §4.4; design/specs/10). A purely-cosmetic presentation layer.
@@ -8359,19 +8359,21 @@ export const vfx = {
     this._targetReticle = createTargetReticle({ scene: this._scene, raycast, selectNext });
   },
   _targetReticle: null,
-  _updateTargetReticle(dt) {
-    const r = this._targetReticle;
-    if (!r) return false;
-    this._telekinesisOpts.reduced = this._isReduced();
-    return r.update(this.state, this._telekinesisLocalize, this._telekinesisOpts, dt);
-  },
   _telekinesisLocalize: null,
   _telekinesisOpts: null,
-  _updateTelekinesisVfx() {
-    const tk = this._telekinesisVfx;
-    if (!tk) return false;
-    this._telekinesisOpts.reduced = this._isReduced();
-    return tk.update(this.state, this._telekinesisLocalize, this._telekinesisOpts);
+  // UI pieces: the pointer and the telekinesis overlay run on the FrameClock's wall step and eased
+  // rate (worldFrame.js), ahead of the world-dt gate, so they stay live while the world is held or
+  // in right-mouse slow time. World VFX below this still run on world dt.
+  _updateVerbMarks() {
+    const clk = frameClock(this.state);
+    const opts = this._telekinesisOpts;
+    if (!opts) return;
+    opts.reduced = this._isReduced();
+    opts.wallDt = clk.wallDt;
+    opts.wallT = clk.wallT;
+    opts.rate = clk.rate;
+    if (this._telekinesisVfx) this._telekinesisVfx.update(this.state, this._telekinesisLocalize, opts);
+    if (this._targetReticle) this._targetReticle.update(this.state, this._telekinesisLocalize, opts);
   },
 
   // Row 493: hold a power's key and every body letting go will move shows an outline and its
@@ -12237,6 +12239,7 @@ export const vfx = {
     }
     // Observe frameOriginSeq even if renderer already reprojected — same-origin is a no-op.
     this._syncFrameMembrane();
+    this._updateVerbMarks();
     if (this._wakeFrozenLast) {
       // The opening hold ran only the cable: every updater re-checks on the first live frame.
       this._wakeFrozenLast = false;
@@ -12410,8 +12413,6 @@ export const vfx = {
     this._syncFieldPowerLights();
     // Telekinesis presentation: one property read while idle; outside the wake registry because it
     // owns its own idle latch and must also zero the slow-time grey when the mode changes.
-    this._updateTelekinesisVfx();
-    this._updateTargetReticle(dt);
     this._updatePowerFx(dt);
     this._updateShipMarkers();
     if (this._gyreRelevant() || this._gyreSnareFx) this._updateGyreSnare(dt);

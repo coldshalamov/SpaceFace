@@ -100,28 +100,11 @@ export function slowTimeDepth(pacingScale) {
   return clamp01((1 - pacingScale) / (1 - TELEKINESIS_SCALE));
 }
 
-function readPacingScale(state) {
-  if (state && typeof timeEffects.easedPacingScale === 'function') {
-    const eased = timeEffects.easedPacingScale(state);
-    if (Number.isFinite(eased)) return eased;
-  }
-  const r = state && state.render;
-  if (r && Number.isFinite(r.pacingScale)) return r.pacingScale;
-  if (state && Number.isFinite(state.pacingScale)) return state.pacingScale;
-  return NaN;
-}
-
-function defaultNow() {
-  return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-}
-
 export function createTelekinesisVfx({
   THREE,
   scene,
   eventTarget = (typeof window !== 'undefined' ? window : null),
   raycast = null,        // helpers.raycastToPlane(ndc, out) -> { x, z } global world, or falsy
-  pacing = readPacingScale, // (state) => eased pacing scale; tests inject one
-  now = defaultNow,      // wall milliseconds (animation is wall time: the sim runs at 0.1x while aiming)
 }) {
   const group = new THREE.Group();
   group.name = 'sf-telekinesis-root';
@@ -334,7 +317,6 @@ export function createTelekinesisVfx({
   const streaks = [];
   for (let i = 0; i < MAX_STREAKS; i++) streaks.push({ id: null, age: STREAK_S, dirX: 1, dirZ: 0 });
   let seenCast = undefined; // lastCast.tick last seen (undefined = first sight: never flash on load)
-  let wallMs = NaN;
   let breath = 0;
   let easedDepth = 0;
   let drew = false;
@@ -447,7 +429,7 @@ export function createTelekinesisVfx({
     /**
      * @param {object} state read-only main-thread mirror
      * @param {(x:number,z:number,out:{x:number,z:number})=>any} [localize] world -> render-local (floating origin)
-     * @param {{ reduced?: boolean }} [opts]
+     * @param {{ reduced?: boolean, wallDt?: number, rate?: number }} [opts] the frame clock's wall step and eased pacing rate
      * @returns {boolean} true while anything is drawn
      */
     update(state, localize = null, opts = null) {
@@ -465,21 +447,20 @@ export function createTelekinesisVfx({
       const busy = aiming || pending.n > 0 || collapse.n > 0 || easedDepth > 0.002
         || SLOW_TIME_POST_UNIFORMS.uSlowTime.value > 0.002 || drew || streakLive();
       if (!busy) {
-        wallMs = NaN;
         if (SLOW_TIME_POST_UNIFORMS.uSlowTime.value !== 0) SLOW_TIME_POST_UNIFORMS.uSlowTime.value = 0;
         if (group.visible) group.visible = false;
         return false;
       }
 
-      const t = now();
-      let wallDt = Number.isFinite(wallMs) ? (t - wallMs) / 1000 : 0;
-      wallMs = t;
+      // The one frame clock (worldFrame.js frameClock): wall seconds for this overlay's animation
+      // (the sim runs at 0.03x while aiming) and the eased pacing rate, both read once per frame.
+      let wallDt = opts && Number.isFinite(opts.wallDt) ? opts.wallDt : 0;
       if (!(wallDt >= 0)) wallDt = 0;
       if (wallDt > MAX_WALL_DT) wallDt = MAX_WALL_DT;
       const reduced = !!(opts && opts.reduced);
 
       // Slow time: the eased pacing scale if the clock host exposes one, else our own ease to the same ends.
-      let depth = slowTimeDepth(pacing(state));
+      let depth = slowTimeDepth(opts && Number.isFinite(opts.rate) ? opts.rate : NaN);
       if (!Number.isFinite(depth)) {
         const target = aiming ? 1 : 0;
         const rate = wallDt / ((aiming ? TELEKINESIS_EASE_IN_MS : TELEKINESIS_EASE_OUT_MS) / 1000);

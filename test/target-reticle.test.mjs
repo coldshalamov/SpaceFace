@@ -28,8 +28,12 @@ function rig(opts = {}) {
   });
   const state = { player: { targetId: null }, settings: { video: {}, accessibility: {} }, render: {}, entities: new Map() };
   const move = (x, y) => { const e = new Event('mousemove'); e.clientX = x; e.clientY = y; target.dispatchEvent(e); };
+  let wallT = 0;
   const run = (seconds, o = { reduced: false }) => {
-    for (let i = 0; i < Math.round(seconds / STEP); i++) reticle.update(state, localize, o, STEP);
+    for (let i = 0; i < Math.round(seconds / STEP); i++) {
+      wallT += STEP; // the frame clock's wall step and phase (worldFrame.js frameClock)
+      reticle.update(state, localize, { ...o, wallDt: STEP, wallT });
+    }
   };
   const lock = (s) => { sel = s; state.player.targetId = s ? s.id : null; };
   return { reticle, state, move, run, lock, target };

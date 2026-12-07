@@ -17,11 +17,7 @@ const ent = (id, x, z, mass = 16, radius = 10, type = 'ship') => ({ id, type, ma
 function rig({ aim = { x: 0, z: 0 }, lastCast = null } = {}) {
   const scene = new THREE.Scene();
   const target = new EventTarget();
-  let clock = 1000;
-  const vfx = createTelekinesisVfx({
-    THREE, scene, eventTarget: target, now: () => clock,
-    pacing: (st) => (Number.isFinite(st.render.pacingScale) ? st.render.pacingScale : NaN),
-  });
+  const vfx = createTelekinesisVfx({ THREE, scene, eventTarget: target });
   const entities = new Map();
   const state = {
     playerId: PLAYER_ID,
@@ -40,7 +36,11 @@ function rig({ aim = { x: 0, z: 0 }, lastCast = null } = {}) {
   vfx.update(state); // the first frame hands the module its state, as the live loop does before any click
   return {
     scene, vfx, state, entities, click, target,
-    tick(ms = 16, opts = null) { clock += ms; return vfx.update(state, null, opts); },
+    // The frame clock's record (worldFrame.js frameClock): wall seconds and the eased rate.
+    tick(ms = 16, opts = null) {
+      const rate = Number.isFinite(state.render.pacingScale) ? state.render.pacingScale : NaN;
+      return vfx.update(state, null, { ...opts, wallDt: ms / 1000, rate });
+    },
     quads(mesh) { return mesh.geometry.drawRange.count / 6; },
     mesh(i) { return vfx.group.children[i]; },
   };
