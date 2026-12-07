@@ -11820,6 +11820,15 @@
      "intentAppend": "\n\nLEAD 23:35: landed 64d4e9214fd, 080c130d6d4, c163e323607, d27010284ae, b2da648b65a: --dp-sp scale and card pads, three text tones (4.5:1 tested), lamp roles, z ladder, one @layer order, ORRERY tokens folded into Deckplate, --k-fs ramp deleted (kit hero 112->132, Swarm door name 160->132 px), lint with an empty MOVED list. Open: the station rows sit ~1 px higher (station scope reads the Deckplate ramp); --dp-text-3 unmeasured on a live screen; ui-contrast needs an export for ds-bench-audit; check:colour-tokens red in styles/ui.css predates this job (378 literal lines before and after)."
     },
     "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.kit-components-a",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 23:45: part A building (Sonnet builder) from briefs/ui-screens.kit-components-a.md: kit.card and kit.pill with the Swarm Rearm as first caller. Row/Badge/Toggle/Slider/Select, the dom.js variant fold and the .k-hang rename stay open here; armory/Refit/Pilot-Tree cards go to ds-swarm-shop; station surfaces wait for the station builder."
+    },
+    "reason": "building claude"
    }
   ]
  }

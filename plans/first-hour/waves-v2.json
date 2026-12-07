@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-07T03:55:53.317Z",
+ "generated": "2026-12-07T03:57:38.996Z",
  "counts": {
   "jobs": 937,
   "firstHour": 608,
@@ -63,10 +63,10 @@
    "ext": false,
    "jobs": [
     "render-frame.asset-index-build",
+    "ui-screens.kit-components-a",
     "engine.clock-fixedstep",
     "rc.del-looks-dead",
-    "audio-save.save-physics-slice",
-    "uiflight.lh-preview-pure"
+    "audio-save.save-physics-slice"
    ]
   },
   {
@@ -76,7 +76,7 @@
     "engine.boot-chunk-split",
     "render-frame.stock-hold-removal",
     "render-frame.foundry-light-splat",
-    "uiflight.lh-model-split",
+    "uiflight.lh-preview-pure",
     "audio-save.save-reg-api"
    ]
   },
@@ -86,7 +86,7 @@
    "jobs": [
     "gameplay.calm-contact-one-rule",
     "render-frame.residency-plan-core",
-    "ui-screens.kit-components-a",
+    "uiflight.lh-model-split",
     "ui-screens.title-recompose-art",
     "audio-save.save-reg-restore-table"
    ]
@@ -3864,7 +3864,7 @@
    "hours": 8,
    "priority": "P2",
    "rank": 0,
-   "wave": 3,
+   "wave": 1,
    "ext": false
   },
   "ui-screens.text-scale-one-variable": {
@@ -6352,7 +6352,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 1,
+   "wave": 2,
    "ext": false
   },
   "ui-screens.station-dock-transition": {
@@ -6408,7 +6408,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 2,
+   "wave": 3,
    "ext": false
   },
   "F3-READINESS": {
