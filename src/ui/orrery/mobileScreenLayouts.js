@@ -10,6 +10,7 @@ const C = 'html:root[data-sf-mobile="1"] body #screens#screens#screens #sf-galax
 const W = `${P} :is(.sx-sw)`;
 const H = `${P}.orr-help`;
 const V = `${P}.orr-saveload`;
+const D = 'html:root[data-sf-mobile="1"] body #screens#screens > .k-screen.sf-crucible-door[data-door-view="play"]';
 const A = 'html:root[data-sf-mobile="1"] body #screens#screens#screens #sf-automation';
 
 export const MOBILE_SCREEN_CSS = `
@@ -1059,6 +1060,19 @@ ${P}.orr-pause--phone > .sf-pause-foot :is(.dp-kbd, .sf-pause-key, .sf-pause-key
   ${P}.con-achievements > .con-medal-read { grid-area:read !important; align-self:start !important; }
   ${P}.con-achievements > .k-foot.con-foot { grid-area:foot !important; flex-wrap:wrap !important; row-gap:2px !important; column-gap:14px !important; }
   ${P}.con-achievements .k-hang.con-filters { margin:0 !important; }
+}
+/* Swarm door on a short landscape phone: Back is pinned in the column's top right (44px, always on screen), the
+   Enter keycap goes (a phone has no Enter), and the ship stage gives up height so the setup pickers sit above the
+   Launch band instead of under it. The More and Resume keys keep their place at the column's foot. */
+@media (orientation:landscape) and (max-height:520px) {
+  ${D} > .sf-play .sf-play__alt { display:contents !important; }
+  ${D} > .sf-play .sf-play__back { order:-3 !important; position:sticky !important; top:6px !important; z-index:6 !important;
+    align-self:flex-end !important; margin:0 0 -44px auto !important; min-height:44px !important; min-width:88px !important;
+    background:rgb(12 12 13 / .96) !important; }
+  ${D} > .sf-play .sf-play__quiet { min-height:44px !important; margin-top:8px !important; }
+  ${D} > .sf-play .sf-play__key { display:none !important; }
+  ${D} > .sf-play .sf-play__pitch { display:none !important; }
+  ${D} > .sf-play .sf-play-ship.is-inline .sf-play-ship__yard { height:150px !important; }
 }
 /* Animatable edge-fade widths for the phone station signs strip (registered so the scroll timeline can tween them). */
 @property --sxb-signs-fade { syntax:"<length>"; inherits:false; initial-value:40px; }
