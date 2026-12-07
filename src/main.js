@@ -562,7 +562,7 @@ async function bootBody(handoff = null) {
         if (simLaneStartWaiting) return;
         simLaneStartWaiting = true;
         bus.emit('game:loadingProgress', { id: 'sim-worker-ready', progress: .08, ceiling: .12,
-          label: 'Waking the flight simulation', detail: 'The opening room follows the worker' });
+          label: 'Waking the flight simulation', detail: 'Readying your ship' });
         waitForSimLaneLaunch({
           readyPromise: simLaneReadyPromise,
           isClosed: () => simLaneRuntime?.runner?.isClosed?.() === true,
