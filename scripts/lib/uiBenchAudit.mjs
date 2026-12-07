@@ -8,7 +8,7 @@
 // action/dock bar, dev strings, and text whose hue equals its own fill. Insets, composited
 // contrast and off-palette colours are a report the builder reads, never a gate
 // (brief ui-screens.ds-bench-audit §3; LEAD ANSWERS 22:15 2026-12-06 override the intent).
-import { measure } from '../ui-contrast.mjs';
+import { measure, luminance, contrast } from '../ui-contrast.mjs';
 import { parseCssColor } from '../../tools/ui-bench-controls.js';
 
 // Words that are never copy. Pip and Spanner are deliberately NOT here: they are the shipped crew
@@ -31,6 +31,7 @@ export const DEV_STRINGS = [
 // Starting values, judged by the lead's look at a clean and a dirty report — never gates.
 const HUE_WINDOW = 20;      // degrees: text and fill hues within this arc are "the same colour"
 const HUE_SAT = 0.30;       // only colours this saturated carry a hue a player can name
+const SAME_HUE_MIN_CONTRAST = 3; // WCAG: same hue under 3:1 is a clash; 3:1+ reads clearly (job content.ui-audit-same-hue-luminance)
 const LAMP_HUE = [20, 65];  // the amber/orange band the deckplate lamp token (#f2b950, 39°) sits in
 const INSET_PX = 12;        // closest a run may sit to its card's edge, scaled by --sf-text-scale
 const REPORT_CAP = 24;      // report lines printed per screen before a tail note
@@ -150,7 +151,29 @@ function sameHue(text, fill) {
   if (!text || !fill) return null;
   const a = hueSat(text), b = hueSat(fill);
   if (a.s < HUE_SAT || b.s < HUE_SAT || hueArc(a.h, b.h) > HUE_WINDOW) return null;
+  const ratio = luminanceRatio(text, fill);
+  if (ratio !== null && ratio >= SAME_HUE_MIN_CONTRAST) return null;
   return { hue: Math.round(a.h), fillHue: Math.round(b.h) };
+}
+
+function luminanceRatio(text, fill) {
+  const effFill = compositeOverBlack(fill);
+  const effText = compositeOver(effFill, text);
+  const l1 = luminance(effText.r, effText.g, effText.b);
+  const l2 = luminance(effFill.r, effFill.g, effFill.b);
+  return contrast(l1, l2);
+}
+
+function compositeOverBlack(color) {
+  const a = color.a ?? 1;
+  if (a >= 1) return { r: color.r, g: color.g, b: color.b };
+  return { r: color.r * a, g: color.g * a, b: color.b * a };
+}
+
+function compositeOver(bg, fg) {
+  const a = fg.a ?? 1;
+  if (a >= 1) return { r: fg.r, g: fg.g, b: fg.b };
+  return { r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a) };
 }
 
 function greyOnLamp(text, fill) {
