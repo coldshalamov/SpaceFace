@@ -137,6 +137,8 @@ import { resolveWeaponPresentationFamily } from './vfxProfiles.js';
 import { engineGlowForSilhouette } from '../data/enemyEngineGlow.js';
 import { SWARM_BROOD_FAMILIES, swarmBroodFamily } from '../data/swarmBrood.js';
 import { SWARM_BROOD_LATE_FAMILIES, swarmBroodLateFamily } from '../data/swarmBroodLate.js';
+import { ROCK_SIZE_CLASSES } from '../data/rockSubstances.js';
+import { foundryGeologyRecipes } from '../runtime/representativeCombatActors.js';
 
 // ---------------------------------------------------------------------------------------------
 // Lookups + palette resolution
@@ -4671,6 +4673,32 @@ export function asteroidVisualExemplarSpecs(idPrefix = 'survival-roster-prewarm:
     alive: true,
     data: { typeId: 'ast_common_rock', tint: '#ffffff' },
   });
+  return specs;
+}
+
+/**
+ * The Swarm arena's pebble ammunition: authored-geology pebbles carrying `swarmArenaDebris`, which
+ * select the hot-slag triplanar rock variant. They spawn with the round, so no entity census can see
+ * them at load; the opening place-prop warm builds one specimen per pebble body through the
+ * production build function so the rock program links behind the loading veil, never in round one. The data is the live
+ * recipe's own (the spawn stamps exactly it), so the material key is the live key.
+ */
+export function swarmPebbleExemplarSpecs(idPrefix = 'survival-roster-prewarm:swarm-pebble:') {
+  const prefix = String(idPrefix || 'survival-roster-prewarm:swarm-pebble:');
+  const radius = ROCK_SIZE_CLASSES.pebble.radius;
+  const specs = [];
+  for (const recipe of foundryGeologyRecipes()) {
+    const data = recipe && recipe.data;
+    if (!data || data.swarmArenaDebris !== true || !/_pebble$/i.test(String(data.placeId || ''))) continue;
+    specs.push({
+      id: `${prefix}${data.placeId}`,
+      type: 'asteroid',
+      pos: { x: 0, y: 0, z: 0 },
+      radius,
+      alive: true,
+      data: { ...data, placeTargetRadius: radius },
+    });
+  }
   return specs;
 }
 

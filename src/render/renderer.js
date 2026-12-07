@@ -164,7 +164,7 @@ import {
   loadFoundryIblTexture,
   resolveIblSource,
 } from './foundryEnvironment.js';
-import { asteroidLeafResources, asteroidPoolCensusKeys, asteroidPoolWarmResources, asteroidVisualExemplarSpecs, buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory, fractureFragmentFilesForDef, hulkEmberSpent, hulkExemplarSpecsForShips, instantiatePackagedPrimitives, optimizeStaticBatchesForRoot, setEnvMapForShips, setFactoryEventBus, setFactoryPresentationNow, settleColdHulk, staticMergeGeometryCacheStats, updateHulkEmber, upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile, wreckVisualExemplarSpecs } from './visualFactory.js';
+import { asteroidLeafResources, asteroidPoolCensusKeys, asteroidPoolWarmResources, asteroidVisualExemplarSpecs, swarmPebbleExemplarSpecs, buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory, fractureFragmentFilesForDef, hulkEmberSpent, hulkExemplarSpecsForShips, instantiatePackagedPrimitives, optimizeStaticBatchesForRoot, setEnvMapForShips, setFactoryEventBus, setFactoryPresentationNow, settleColdHulk, staticMergeGeometryCacheStats, updateHulkEmber, upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile, wreckVisualExemplarSpecs } from './visualFactory.js';
 import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, packagedPropSpec, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, setStandInUploadRenderer, upgradeAdmissionStandIn } from './visualOverrides.js';
 import {
   beginScenePipelineReadinessBatch,
@@ -14717,11 +14717,21 @@ export const render = {
                       }]);
                     }
                   }
+                  // The Swarm round's pebble ammunition spawns with the round, so no census can see it:
+                  // warm each hot-slag pebble body here, first in line, built by the same function with
+                  // the live recipe's own data so the program that links is the one round one draws.
+                  if (state.run && state.run.kind === 'survival') {
+                    const pebbleEntries = [];
+                    for (const spec of swarmPebbleExemplarSpecs('warm:swarm:')) {
+                      pebbleEntries.push([`places/${spec.data.placeId}.glb`, { entity: spec, ceres: true }]);
+                    }
+                    explicit.unshift(...pebbleEntries);
+                  }
                   const entries = explicit.concat(
                     [...fileForEntity.entries()]
                       .filter(([file]) => !explicitFiles.has(file))
                       .sort((a, b) => (b[1].ceres === true ? 1 : 0) - (a[1].ceres === true ? 1 : 0)),
-                  ).slice(0, 14);
+                  ).slice(0, 22);
                   // Kick every decode up front — the mounts pay the same GLB decode at
                   // +0.3 s regardless, and overlapped fetches leave only the compile.
                   const decodes = new Map();
