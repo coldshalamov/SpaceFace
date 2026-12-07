@@ -11719,6 +11719,59 @@
      "intentAppend": "\n\nLEAD 22:55: the lead does the arenaPhase consumer trace before this brief is written and puts the list in the brief, so the job is construction only."
     },
     "reason": "lead clarification after advisor review"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.weapon-identity-data",
+    "fields": {
+     "status": "landed",
+     "landedIn": "f50b2bf325b",
+     "intentAppend": "\n\nLEAD 23:15: landed f50b2bf325b (table, voices, rock cue, gun curves, tests) and 73a255519de (pictures, Rearm icons). Seven weapons that fell through (disc, glaive, singularity mortar, debris orbit, flamethrower, bank stream, tumbler) now have their own picture and voice; EMP and RCS Disruptor show different Rearm icons (lead opened crucible-rearm.png). check:sim exact, lock 17/17. The siege lance rock kick moved to gameplay.siege-lance-rock-kick."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.weapon-identity-render",
+    "fields": {
+     "intentAppend": "\n\nLEAD 23:15: part landed in 73a255519de: the seven fall-through weapons have their own flight, muzzle, trail and hit pictures and powerFx._signatureImpact substring checks are gone. Still to build here: screen-space minimum size for projectiles and impacts, the causal palette, hostile/friendly colour plus silhouette, and each power's persistent world object with named state beats. Also delete the regex fallback in src/ui/icons/itemThumbnails.js (~:340, /railgun|siege_lance|mass_driver/) so every icon comes from the identity table's icon id.",
+     "filesAdd": [
+      "src/ui/icons/itemThumbnails.js"
+     ]
+    },
+    "reason": "partial landing"
+   },
+   {
+    "op": "add",
+    "id": "gameplay.siege-lance-rock-kick",
+    "job": {
+     "title": "A Siege Lance hit throws a rock along the shot line",
+     "lane": "SIM",
+     "stage": 2,
+     "firstHour": false,
+     "hours": 0.5,
+     "movesSim": true,
+     "priority": "P3",
+     "dependsOn": [
+      "gameplay.weapon-identity-data"
+     ],
+     "files": [
+      "src/data/vfxProfiles.js",
+      "src/data/weapons.js",
+      "test/fh1-weapon-identity.test.mjs"
+     ],
+     "absorbed": [],
+     "intent": "WHAT THE PLAYER GETS: the Siege Lance, the biggest spinal gun, kicks a rock it hits down the shot line hard enough to use as a second projectile. Add its rock-kick row in the identity table (src/data/vfxProfiles.js, beside the other weaponRockKickFor rows), scaled from its impulsePerHit 420 the same way the railgun row is; flip the null assertion at test/fh1-weapon-identity.test.mjs:173-174 to pin the new row. Re-record the replays that move, in a private lock folder, in the same commit, and name them."
+    },
+    "reason": "leftover of weapon identity (sim change held for a sim slot)"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.kit-components-a",
+    "fields": {
+     "intentAppend": "\n\nLEAD 23:15: the Rearm wallet pill (\"64 Scrap\", crucibleDraft) has 9.9 px between its text and its edge against the 12 px floor (ui-bench crucible-rearm). The kit pill takes its inset from the --dp-sp scale, so this is fixed by the factory, not a local override."
+    },
+    "reason": "bench finding from weapon identity"
    }
   ]
  }
