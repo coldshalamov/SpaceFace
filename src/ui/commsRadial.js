@@ -585,9 +585,12 @@ export function createCommsRadial(ctx) {
     // Holding hail talks to the nearest ship that will answer unless the pilot has chosen a ship:
     // a rock, wreck or crate under the bracket (Shift-Tab picks those) is not someone to talk to,
     // so it must not turn the key dead beside a ship that would answer (the first job's cutter).
+    // In a live arena run (Swarm) a selected rock is a throw being lined up: never steal it there.
     const chosen = state.player && state.player.targetId != null ? entityById(state, state.player.targetId) : null;
     const choseShip = !!chosen && (chosen.type === 'ship' || chosen.type === 'drone');
-    if (!availability.enabled && !choseShip) {
+    const liveArena = !!(state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive');
+    const keepSelection = liveArena ? state.player?.targetId != null : choseShip;
+    if (!availability.enabled && !keepSelection) {
       availability = nearestHailAvailability(state) || availability;
     }
     if (!availability || !availability.enabled) return null;
