@@ -14,10 +14,17 @@ test('very first dock: the stranger lands on the board', () => {
   assert.equal(stationArrivalDestination(stateWith({}, [job47a]), 'station_helios'), 'contracts');
 });
 
-test('the choice dock: Concourse, strip up, board not opened, while only the installed 47-A is held', () => {
+test('the choice dock opens the Jobs tab while the handoff strip still names Jobs', () => {
   const s = stateWith({ dock: 12 }, [job47a]);
   assert.equal(firstDockHandoffVisible(s, 'station_helios'), true, 'the strip names Jobs');
-  assert.equal(stationArrivalDestination(s, 'station_helios'), 'concourse', 'Jobs is not auto-opened');
+  assert.equal(stationArrivalDestination(s, 'station_helios'), 'contracts', 'the choice dock lands on Jobs');
+  const offered = stateWith({}, [job47a]);
+  offered.onboarding.choiceOfferIds = ['choice-a'];
+  assert.equal(stationArrivalDestination(offered, 'station_helios'), 'contracts', 'posted choice offers land on Jobs');
+  assert.equal(stationArrivalDestination(stateWith({ dock: 12, choice: 30 }, [job47a]), 'station_helios'), 'concourse');
+  const finished = stateWith({ dock: 12 }, [job47a]);
+  finished.onboarding.finished = true;
+  assert.equal(stationArrivalDestination(finished, 'station_helios'), 'concourse');
 });
 
 test('a desk job in hand, or the choice made, retires the strip', () => {

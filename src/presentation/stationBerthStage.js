@@ -24,11 +24,21 @@ export function firstDockHandoffVisible(state, stationId) {
   return ob?.beatDoneAt?.dock == null || !Array.isArray(jobs) || !jobs.some(activeDeskJob);
 }
 
+export function isChoiceDock(state, stationId) {
+  const ob = state && state.onboarding;
+  if (!ob || ob.active !== true || ob.finished === true || ob.beatDoneAt?.choice != null) return false;
+  if (Array.isArray(ob.choiceOfferIds) && ob.choiceOfferIds.length > 0
+    && (!ob.choiceStationId || ob.choiceStationId === stationId)) {
+    return true;
+  }
+  const slots = stationId && state.missions?.boards?.[stationId]?.slots;
+  if (Array.isArray(slots) && slots.some((o) => o && o.source === 'onboardingChoice')) return true;
+  return ob.beatDoneAt?.dock != null && (!ob.choiceStationId || ob.choiceStationId === stationId);
+}
+
 export function stationArrivalDestination(state, stationId) {
+  if (isChoiceDock(state, stationId)) return 'contracts';
   if (!firstDockHandoffVisible(state, stationId)) return 'concourse';
-  // Only the very first dock opens the board for the stranger. A later dock (the one where the three
-  // offers are posted) lands on the Concourse: its strip and the Jobs door's count point the way.
-  if (state.onboarding?.beatDoneAt?.dock != null) return 'concourse';
   const jobs = state.missions?.active;
   return Array.isArray(jobs) && jobs.some(activeDeskJob) ? 'concourse' : 'contracts';
 }

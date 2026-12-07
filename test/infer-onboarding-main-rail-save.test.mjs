@@ -268,13 +268,13 @@ test('claimed resolves a taken cargo whose heat never escalated', () => {
   };
   owner._beatDone = beat => { ob.beatDoneAt[beat.key] = state.simTime; };
   owner._emitMilestone = () => {};
-  state.simTime = 119;
+  state.simTime = 24;
   owner._tickClaimed();
   assert.equal(ob.claimed.resolved, false, 'the stand-down clock honors the full window');
-  state.simTime = 121;
+  state.simTime = 26;
   owner._tickClaimed();
   assert.equal(ob.claimed.resolved, true, 'taken cargo with no escalation resolves on the take clock');
-  assert.equal(ob.beatDoneAt.claimed, 121);
+  assert.equal(ob.beatDoneAt.claimed, 26);
 });
 
 test('claimed re-arms the clear clock from live wanted state after a restore', () => {

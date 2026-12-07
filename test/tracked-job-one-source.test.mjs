@@ -49,17 +49,27 @@ test('the Getting Started jobs step still asks for a desk job while only the ins
   assert.equal(firstDockHandoffSteps(taken).find((s) => s.key === 'missions').done, true);
 });
 
-test('during the tutorial rail Pause names the lesson step first and the tracked job under it', () => {
+test('during the tutorial rail Pause names the lesson step first and 47-A as background work', () => {
   const state = fresh({ trackedMissionId: 'm47a' });
   state.onboarding = { active: true, finished: false, beatDoneAt: {} };
   state.nav = { waypoint: { kind: 'nav', onboarding: true, label: 'Rope the loose rock.', pos: { x: 10, z: 10 } } };
   const lines = objectiveLines(state);
   assert.match(lines.objective, /Rope the loose rock/, 'the HUD shows this step, so Pause leads with it');
-  assert.equal(lines.next, 'Job: Bring back the 47-A sample');
-  // a finished tutorial, or a waypoint the lesson does not own, leaves the tracked-job line alone
+  assert.equal(lines.next, 'Background contract: Bring back the 47-A sample');
+  assert.equal(activeMissionCount(state), 0, 'the unassigned opening contract is not counted as chosen work');
+
   state.onboarding.finished = true;
+  state.onboarding.active = false;
   assert.match(objectiveLines(state).objective, /^TRACKED · /);
+  assert.equal(activeMissionCount(state), 1, 'once the rail finishes, 47-A is the job');
+
   state.onboarding.finished = false;
+  state.onboarding.active = true;
   state.nav.waypoint.onboarding = false;
-  assert.match(objectiveLines(state).objective, /^TRACKED · /);
+  const offLesson = objectiveLines(state);
+  assert.equal(offLesson.next, 'Background contract: Bring back the 47-A sample');
+  assert.doesNotMatch(offLesson.objective, /^TRACKED · /);
+  state.missions.active.push({ id: 'desk1', status: 'active', type: 'cargo_delivery', title: 'Haul', objectiveProgress: 0, objectiveTarget: 1 });
+  state.ui.trackedMissionId = 'desk1';
+  assert.match(objectiveLines(state).objective, /^TRACKED · Haul/, 'a real desk job still owns the tracked line');
 });

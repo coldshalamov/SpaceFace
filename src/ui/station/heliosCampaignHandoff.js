@@ -26,10 +26,11 @@ function completed(s, beat) {
 // Wasp's ram job, or any other desk job that paid out. The chair opens on one clean receipt, so a
 // duplicated or half-written row never counts. (It used to read the Hitch mining ticket alone, which
 // left every other starter hull without the 47-A conversation.)
-function paidFirstShift(s) {
+export function paidFirstShift(s) {
   if (!Array.isArray(s.missions?.receipts)) return false;
   const paid = s.missions.receipts.filter(r => r?.outcome === 'completed'
     && !/^contract_47a/.test(String(r.sourceOfferId || '')) // the campaign's own settlement is not a desk wage
+    && !/^campaign47a:/.test(String(r.storyTag || ''))
     && typeof r.missionId === 'string' && !!r.missionId.trim() && r.id === `${r.missionId}:completed`
     && positive(r.rewardCr) && Number.isFinite(r.at_s) && r.at_s >= 0 && r.at_s <= s.simTime
     && s.missions.receipts.filter(other => other?.missionId === r.missionId).length === 1);

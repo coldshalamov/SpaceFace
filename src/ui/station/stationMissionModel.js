@@ -5,6 +5,7 @@
 import { STATION_BY_ID, SECTOR_BY_ID } from '../../data/sectors.js';
 import { STORY_BEATS } from '../../data/missions.js';
 import { activeJobs } from '../trackedJob.js';
+import { isUnassignedContract47a } from '../../missions/missionAttention.js';
 import { missionPreflight, missionConsequenceSummary } from '../missionPreflight.js';
 import { prettyId, prettyType } from './stationHubFormatters.js';
 import { missionBoardReadiness } from './stationHubModel.js';
@@ -12,7 +13,7 @@ import { missionBoardReadiness } from './stationHubModel.js';
 
 /** Count live active jobs (status null/active) from sim state. */
 export function activeMissionCount(state) {
-  return activeJobs(state).length;
+  return activeJobs(state).filter((m) => !isUnassignedContract47a(state, m)).length;
 }
 
 /** Live jobs the pilot TOOK from a desk. The opening's own story contract (47-A) is installed at cold

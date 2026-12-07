@@ -71,7 +71,7 @@ import { clearTradeExpectation, consumeStationTradeReceipt, TRADE_EXPECTATION_KE
 import { consumeFitCapabilityMilestone } from '../ship/capabilityMilestone.js';
 import { counted, pluralWord } from '../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
-import { stationArrivalDestination } from '../../presentation/stationBerthStage.js';
+import { isChoiceDock, stationArrivalDestination } from '../../presentation/stationBerthStage.js';
 
 
 export function stationReceiptOverlapsControls(receiptRect, controls) {
@@ -1143,7 +1143,11 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     // mission handoff already used it, the Missions badge updates without yanking the player back.
     // INF-095: hidden in flight, this is pure waste (plus hidden auto-opens) — onShow recomputes.
     if (!shown) return;
-    applyDockAttention({ allowAutoOpen: !kiteOpen && payload.onboardingChoice === true, refreshActive: !kiteOpen });
+    applyDockAttention({
+      allowAutoOpen: !kiteOpen && payload.onboardingChoice === true,
+      refreshActive: !kiteOpen,
+      choiceDock: !kiteOpen && payload.onboardingChoice === true,
+    });
   });
   subscribe('credits:changed', (p = {}) => {
     const reason = String(p.reason || '');
@@ -1794,7 +1798,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
 
   launchEl.addEventListener('click', () => runAction('undock'));
 
-  function applyDockAttention({ allowAutoOpen = false, refreshActive = true } = {}) {
+  function applyDockAttention({ allowAutoOpen = false, refreshActive = true, choiceDock = false } = {}) {
     const s = state();
     if (isChoiceECourierReady(s, stationId())) {
       lastMissionAttention = null;
@@ -1825,12 +1829,12 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     } else {
       dock.setAttention(null);
     }
-    if (allowAutoOpen && attention && attention.autoOpen && !attentionAutoOpenedThisDock) {
+    if ((choiceDock || (allowAutoOpen && attention && attention.autoOpen)) && !attentionAutoOpenedThisDock) {
       attentionAutoOpenedThisDock = true;
       navigate('contracts', {
-        missionId: attention.focusMissionId,
+        missionId: attention && attention.focusMissionId,
         attention,
-        focusSurface: attention.surface,
+        focusSurface: choiceDock ? 'board' : ((attention && attention.surface) || 'board'),
       });
       restoreDestinationGloss();
       return attention;
@@ -1956,11 +1960,13 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       footEl.classList.remove('k-out');
       // A stranger's first dock has one obvious next action: the job board, with the recommended
       // job selected. Every later dock arrives in the bay (the hub).
+      const choiceArrival = enteringDock && isChoiceDock(state(), stationId());
       const arrivalDoor = enteringDock ? stationArrivalDestination(state(), stationId()) : null;
       if (arrivalDoor && activeId !== arrivalDoor) {
         // A door that cannot mount must never strand the arrival: the hub always can.
-        try { navigate(arrivalDoor); } catch (_) { navigate('concourse'); }
+        try { navigate(arrivalDoor, choiceArrival ? { focusSurface: 'board' } : undefined); } catch (_) { navigate('concourse'); }
       }
+      if (choiceArrival) attentionAutoOpenedThisDock = true;
       renderStatus();
       berth.show(state());
       berth.setActive(activeId);

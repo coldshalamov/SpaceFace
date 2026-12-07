@@ -44,6 +44,17 @@ function activeMissions(state) {
   return (Array.isArray(list) ? list : []).filter((m) => m && (m.status == null || m.status === 'active'));
 }
 
+export function isUnassignedContract47a(state, mission) {
+  if (!mission || mission.storyTag !== CONTRACT_47A_B0_TAG) return false;
+  if (mission.params && mission.params.sampleRecovered === true) return false;
+  const items = state && state.player && state.player.cargo && state.player.cargo.items;
+  if (Number(items && items.cmdty_47a_assay_sample) > 0) return false;
+  const gameplay = state && state.settings && state.settings.gameplay;
+  if (gameplay && gameplay.tutorialHints === false) return false;
+  const ob = state && state.onboarding;
+  return !!(ob && ob.active === true && ob.finished !== true);
+}
+
 function boardOffers(state, stationId, eligibility) {
   const boards = state && state.missions && state.missions.boards;
   const board = boards && stationId && boards[stationId];
@@ -107,7 +118,7 @@ function titleOf(m) {
  */
 export function missionDockAttention(state, stationId, options = {}) {
   if (!state || !stationId) return null;
-  const active = activeMissions(state);
+  const active = activeMissions(state).filter((m) => !isUnassignedContract47a(state, m));
   const tracked = state.ui && state.ui.trackedMissionId != null
     ? String(state.ui.trackedMissionId) : null;
   const offers = boardOffers(state, stationId, options.offerEligible);
@@ -116,7 +127,8 @@ export function missionDockAttention(state, stationId, options = {}) {
   // The installed cold-start 47-A is not a turn-in until the sample is aboard: the pilot has not been sent
   // for it yet, so the Jobs door must not call it a missing-cargo problem.
   const atDest = active.filter((m) => m.destStationId === stationId && TURN_IN_TYPES.has(m.type)
-    && !(m.storyTag === CONTRACT_47A_B0_TAG && !(m.params && m.params.sampleRecovered)));
+    && !(m.storyTag === CONTRACT_47A_B0_TAG && m.type === 'salvage_retrieval'
+      && !(m.params && m.params.sampleRecovered)));
   const readiness = new Map(atDest.map((m) => [m, berthReadiness(state, m)]));
   const readyTurnIns = atDest.filter((m) => readiness.get(m).ready);
   const ready = (tracked && readyTurnIns.find((m) => String(mid(m)) === tracked)) || readyTurnIns[0];
