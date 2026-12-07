@@ -73,6 +73,19 @@ export function flightCardRows(state) {
   ];
 }
 
+export const FLIGHT_CARD_TOUCH_TITLE = 'Touch controls';
+export const FLIGHT_CARD_TOUCH_FOOTER = 'Pause is the corner key.';
+
+/** The phone's version of the card: the thumbs, not the keys. Fixed words (touch has no rebinding). */
+export function flightCardTouchRows() {
+  return [
+    { verb: 'The Line', keys: 'Line key', note: FLIGHT_CARD_LINE_LEAD, lead: true },
+    { verb: 'Fly', keys: 'Left stick' },
+    { verb: 'Fire', keys: 'Right side of the screen' },
+    { verb: 'Boost', keys: 'Boost key' },
+  ];
+}
+
 /** One row's complete player-visible text, in the card's `action — key` shape. */
 export function flightCardRowText(row) {
   if (row.lead) return `${row.keys}: ${row.note}`;
