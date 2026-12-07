@@ -43,8 +43,10 @@ test('real worker entry receives init without fetching presentation localization
   } finally {
     globalThis.process = previousProcess;
     globalThis.fetch = previousFetch;
-    if (previousSelf === undefined) delete globalThis.self;
-    else globalThis.self = previousSelf;
+    // The worker's own init keeps running after this test (its held census fetch settles ~30 s later and
+    // reports through the bare global `self`). Leave an inert port behind instead of deleting it, so that
+    // late report lands nowhere instead of failing the run with "self is not defined".
+    globalThis.self = previousSelf === undefined ? { postMessage() {} } : previousSelf;
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
     if (previousDocument === undefined) delete globalThis.document;
