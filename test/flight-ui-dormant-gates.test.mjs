@@ -314,12 +314,20 @@ test('sector law / hail / radial isActive mirrors exactly what their tick() cons
     // The stub querySelector cannot parse the innerHTML `hidden` attribute the real panel
     // carries, so normalize through the presenter's own hide pass first.
     hail.hide();
-    assert.equal(hail.isActive, false);
+    // The first-hour chip keeps a bounded nearest-contact watch while flying (4 Hz, no
+    // per-frame scan), so a flight with nothing selected still has frame work; off the flight
+    // it must sleep.
+    assert.equal(hail.isActive, true, 'the chip watches for a hailing contact in flight');
+    state.mode = 'menu';
+    assert.equal(hail.isActive, false, 'no watch outside flight');
+    state.mode = 'flight';
     state.player.targetId = 'npc_1';
     bus.emit('contactHail:offer', { targetId: 'npc_1', requestId: 'r1', lines: ['SAY AGAIN'], actions: [], expiresAt: 9 });
     assert.equal(hail.isActive, true, 'a live offer is work');
     bus.emit('contactHail:handoff', {});
-    assert.equal(hail.isActive, false, 'handoff retires the panel');
+    assert.equal(hail.isActive, true, 'the panel retires, the flight watch resumes');
+    state.mode = 'menu';
+    assert.equal(hail.isActive, false, 'handoff retires the panel and leaves flight dormant');
 
     const radial = createCommsRadial({ state, bus });
     assert.equal(radial.isActive, false, 'closed fan and deck sleep');
@@ -337,7 +345,7 @@ test('comms.tick fans out only to live children; an active one still gets servic
     const state = flightState();
     const comms = createComms({ bus, state });
     // The stub's querySelector cannot parse the innerHTML `hidden` the real panel carries:
-    // normalize the hail surface through its own hide pass so isActive reads dormant.
+    // normalize the hail surface through its own hide pass so isActive reads its flight watch.
     comms.contactHailPrompt.hide();
     const lawTick = comms.sectorLawPresenter.tick;
     const hailTick = comms.contactHailPrompt.tick;
@@ -348,11 +356,17 @@ test('comms.tick fans out only to live children; an active one still gets servic
     comms.contactHailPrompt.tick = () => { hailCalls += 1; return hailTick(); };
     comms.commsRadial.tick = () => { radialCalls += 1; return radialTick(); };
     comms.contextWheel.tick = () => { wheelCalls += 1; return wheelTick(); };
+    // Off the flight the hail chip is dormant like the other receivers; in flight it keeps the
+    // bounded nearest-contact watch that lets a tap read the first-hour cutter with no selection.
+    state.mode = 'menu';
     for (let i = 0; i < 5; i += 1) comms.tick();
     assert.equal(lawCalls, 0, 'dormant sector law never gets a call');
     assert.equal(hailCalls, 0, 'dormant contact hail never gets a call');
     assert.equal(radialCalls, 0, 'closed radial never gets a call');
     assert.equal(wheelCalls, 5, 'the context wheel still watches its hold-to-open flag every frame');
+    state.mode = 'flight';
+    comms.tick();
+    assert.equal(hailCalls, 1, 'the flight watch wakes the hail chip');
     // Wake the law card: the gate opens and the receipt expires through tick() as before.
     bus.emit('law:incidentResolved', { id: 'inc-9', status: 'resolved', outcome: 'disengaged' });
     comms.tick();

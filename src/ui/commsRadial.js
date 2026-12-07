@@ -6,7 +6,6 @@ import {
   CONTACT_HAIL_ACTION_HELP,
   CONTACT_HAIL_ACTION_RECOVER,
   CONTACT_HAIL_ACTION_STEAL,
-  CONTACT_HAIL_RANGE,
   CONTACT_HAIL_RECEIPT_TTL_S,
   CONTACT_HAIL_REQUEST_TTL_S,
   GENERIC_ROLE_LABELS,
@@ -20,8 +19,7 @@ import { SHIPS } from '../data/ships.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { buildSlotList, fits } from '../systems/ships.js';
 import { isUiInteractionFenced, spatialFocusTarget } from './input.js';
-import { indexedShipLikeScan } from '../world/livingWorldViews.js';
-import { laneInputWrite } from '../core/simLaneCommands.js';
+import { hailFallbackAvailability, selectHailTarget } from './hailTarget.js';
 import { icon as stationIcon } from './station/icons.js';
 import { crestSvg } from './orrery/crests.js';
 import { dpIcon } from './deckplate/icons.js';
@@ -277,36 +275,6 @@ const HAIL_ACTION_LABELS = Object.freeze({
   route: 'Ask about their route', manifest: 'Ask about their cargo', heave_to: 'Order them to stop',
   status: 'Ask for status', identify: 'Ask who they are', help: 'Ask for help',
 });
-
-function nearestHailAvailability(state) {
-  const playerEntity = entityById(state, state && state.playerId);
-  if (!playerEntity || !playerEntity.pos || !state || !state.player) return null;
-  let bestId = null;
-  let bestAvailability = null;
-  let bestDistance = Infinity;
-  const candidates = indexedShipLikeScan(state);
-  const now = Number(state.simTime) || 0;
-  for (const candidate of candidates) {
-    if (!candidate || candidate.alive === false || (candidate.type !== 'ship' && candidate.type !== 'drone')) continue;
-    const dx = (Number(candidate.pos && candidate.pos.x) || 0) - (Number(playerEntity.pos.x) || 0);
-    const dz = (Number(candidate.pos && candidate.pos.z) || 0) - (Number(playerEntity.pos.z) || 0);
-    const distance = Math.hypot(dx, dz);
-    if (!(distance <= CONTACT_HAIL_RANGE)) continue;
-    const probeState = { ...state, player: { ...state.player, targetId: candidate.id } };
-    const availability = contactHailAvailability(probeState);
-    if (!availability.enabled) continue;
-    const offer = createContactHailOffer(probeState, availability, '__probe__', now + CONTACT_HAIL_REQUEST_TTL_S);
-    if (!offer || !Array.isArray(offer.actions) || offer.actions.length === 0) continue;
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      bestId = candidate.id;
-      bestAvailability = availability;
-    }
-  }
-  if (bestId == null || !bestAvailability) return null;
-  laneInputWrite(state, 'player.targetId', bestId);
-  return bestAvailability;
-}
 
 function isFlightBlocked(state) {
   if (!state || state.mode !== 'flight') return true;
@@ -586,12 +554,13 @@ export function createCommsRadial(ctx) {
     // a rock, wreck or crate under the bracket (Shift-Tab picks those) is not someone to talk to,
     // so it must not turn the key dead beside a ship that would answer (the first job's cutter).
     // In a live arena run (Swarm) a selected rock is a throw being lined up: never steal it there.
-    const chosen = state.player && state.player.targetId != null ? entityById(state, state.player.targetId) : null;
-    const choseShip = !!chosen && (chosen.type === 'ship' || chosen.type === 'drone');
-    const liveArena = !!(state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive');
-    const keepSelection = liveArena ? state.player?.targetId != null : choseShip;
-    if (!availability.enabled && !keepSelection) {
-      availability = nearestHailAvailability(state) || availability;
+    // The chip reads the same rule from hailTarget.js so Hold Alt and tap HAIL always agree.
+    if (!availability || !availability.enabled) {
+      const fallback = hailFallbackAvailability(state);
+      if (fallback) {
+        selectHailTarget(state, fallback.targetId);
+        availability = fallback;
+      }
     }
     if (!availability || !availability.enabled) return null;
     const probe = createContactHailOffer(
