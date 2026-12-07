@@ -316,7 +316,10 @@ export const tipLinePlant = {
   },
 
   _reset(reason) {
-    this._despawnOwned();
+    // Save/new-game replace the world before this receipt; numeric ids from the outgoing
+    // encounter may already belong to restored actors. Sector teardown still owns live cleanup.
+    if (reason === 'sector_enter' || reason === 'sector_exit') this._despawnOwned();
+    else if (this._owned) this._owned.clear();
     // The sold-bearing embargo rides across sector changes; a session boundary (save:loaded,
     // game:new, game:newGame) lifts it and resets everything else.
     const sectoral = reason === 'sector_enter' || reason === 'sector_exit';

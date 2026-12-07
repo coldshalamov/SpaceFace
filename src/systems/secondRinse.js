@@ -251,7 +251,7 @@ export const secondRinse = {
     this._clapAt = null;
     this._cutAt = null;
   },
-  afterContinue() { this._resetContact(); this.place(); },
+  afterContinue() { this._resetContact(); },
   newGame() {
     this._shelf();
     this._memory = normalizeSecondRinse(null);

@@ -310,7 +310,9 @@ export const movingHousePlant = {
 
   // Cross-game hygiene: a save load or a new game is a new world — the chase stamp dies.
   _resetAll(reason) {
-    this._despawnOwned();
+    // A save load or new game replaces the world before this receipt. Numeric ids from the
+    // outgoing world may already belong to restored actors; only clear this plant's bookkeeping.
+    if (this._owned) this._owned.clear();
     if (this._memory) this._memory.clear();
     if (this.bus) this.bus.emit(MOVING_HOUSE_EVENT, { kind: 'reset', reason, t: this._now() });
   },

@@ -196,6 +196,20 @@ for (const version of versions) for (const attached of [false, true]) {
   });
 }
 
+
+test('v15 fixture loads through the migration ladder with an empty persistent delta', async () => {
+  const raw = fixtureText(15, false), captured = JSON.parse(raw);
+  assert.equal(captured.data.delta == null, true, 'pre-delta captures carry no delta owner payload');
+  assert.equal((captured.data.entities.persistent || []).every((row) => row.stableEntityKey == null), true,
+    'pre-delta persistent rows carry no stable identity keys');
+  const envelope = await prepare(raw);
+  const h = await session();
+  try {
+    assert.equal(h.saver.loadEnvelope(envelope, 'empty-delta-fixture'), true);
+    assert.ok(h.state.entities.get(h.state.playerId), 'the migrated session is playable');
+  } finally { h.dispose(); }
+});
+
 async function assertRejected(version, attached, hostile) {
   const h = await session();
   try {
