@@ -440,6 +440,7 @@ function planArenaInstallBody({
   laneGate = 'front',
   bossRoom = null,
   hall = null,
+  machines = null,
 } = {}) {
   const at = {
     x: anchor && Number.isFinite(anchor.x) ? anchor.x : 0,
@@ -462,7 +463,7 @@ function planArenaInstallBody({
         fields: [],
         mines: [],
         cover: false,
-        toys: planFoundryFurniture({ arenaPhase: phase, at, wave, seed, laneGate, hall }),
+        toys: planFoundryFurniture({ arenaPhase: phase, at, wave, seed, laneGate, hall, machines }),
       }), bossRoom);
     }
     return empty;
@@ -939,7 +940,7 @@ function planArenaInstallBody({
   // PQ-133.04 R3: every authored Foundry phase carries the bank-room furniture on top of its
   // phase fields (which stay exactly as authored below). Unknown phases returned early — inert.
   if (arenaId === FOUNDRY_ARENA_ID) {
-    out.toys = planFoundryToys({ phase, at, lane, across, spin, wave, seed, hall });
+    out.toys = planFoundryToys({ phase, at, lane, across, spin, wave, seed, hall, machines });
   }
 
   return decorateBossRoom(finalizeInstall(out), bossRoom);
@@ -963,7 +964,7 @@ function liveSurvivalRun(state) {
 }
 
 // Seconds a later round's field law waits after the round is planned: the intro plus the arrivals.
-const ROUND_FIELD_BREATH_S = 4;
+const ROUND_FIELD_BREATH_S = 6;
 
 // Ambient arena wells steer the room without grind-priming ships into sympathetic bombs or
 // exit-tumbling ships on boundary crossing. Player-deployed Wells keep full grind & exit hitstun.
@@ -1498,6 +1499,7 @@ export const survivalArena = {
       anchor: roomAnchor,
       laneGate,
       hall,
+      machines: plan.roomMachines || null,
       bossRoom: plan.swarm && plan.swarm.bossRoom ? plan.swarm.bossRoom : null,
       // The seeded event card — an event round pre-places the objects the event needs, so the
       // mid-wave spend lands on a room already shaped for it (the inevitability is placement).
@@ -2037,6 +2039,11 @@ export const survivalArena = {
     const deferred = this._deferredFields;
     this._deferredFields = null;
     this._deferredUntil = null;
+    for (const toy of this._toys || []) {
+      if (!toy || toy.id == null) continue;
+      const solid = this._roomSolids && this._roomSolids.get(String(toy.id));
+      if (solid && solid.data) delete solid.data.roomMachineDormant;
+    }
     this._installFields(deferred);
   },
 
@@ -2063,7 +2070,7 @@ export const survivalArena = {
       const toy = toys[i];
       if (!toy) continue;
       const reentryFurnace = toy.kind === 'furnace' && toy.effect === 'reentry_burn';
-      if (roomStill && ((toy.kind === 'crusher' && !toy.ram) || toy.kind === 'current' || reentryFurnace)) continue;
+      if (roomStill && ((toy.kind === 'crusher' && !toy.ram) || toy.kind === 'shutter' || toy.kind === 'current' || reentryFurnace)) continue;
       if (toy.kind === 'crusher') {
         const ram = toy.ram === true;
         const radial = toy.fieldKind === 'well';
@@ -2594,7 +2601,10 @@ export const survivalArena = {
     const w = Number.isInteger(wave) ? wave : 0;
     for (const toy of toys) {
       if (!toy || toy.solid !== true) continue;
-      const entity = this._spawnRoomSolid(toy, `survival-room-w${w}-${toy.id}`);
+      const deferredMachine = this._deferredFields != null
+        && (toy.kind === 'furnace' || toy.kind === 'shutter' || (toy.kind === 'crusher' && !toy.ram));
+      const entity = this._spawnRoomSolid(toy, `survival-room-w${w}-${toy.id}`,
+        { machineDormant: deferredMachine });
       if (entity && entity.id != null) {
         this._roomIds.push(entity.id);
         if (toy.id != null) this._roomSolids.set(String(toy.id), entity);
@@ -2610,7 +2620,7 @@ export const survivalArena = {
    * kept clear of the pilot; a hall piece (`clearPilot: false`) keeps its seat, because a wall
    * moved aside would open a gap in the room.
    */
-  _spawnRoomSolid(toy, solidId, { clearPilot = true, hall = null } = {}) {
+  _spawnRoomSolid(toy, solidId, { clearPilot = true, hall = null, machineDormant = false } = {}) {
     const helpers = this.ctx && this.ctx.helpers;
     if (!helpers || typeof helpers.spawnEntity !== 'function') return null;
     const state = this.state;
@@ -2667,6 +2677,7 @@ export const survivalArena = {
         roomToyId: toy.id,
         roomKind: toy.kind,
         roomDynamic: dynamic,
+        ...(machineDormant ? { roomMachineDormant: true } : {}),
         // Room furniture is never a berth: the interact key must not fly the pilot at a wall.
         dockable: false,
         ...(toy.entityType === 'asteroid' ? { masslineTetherable: true, majorDebris: true } : {}),

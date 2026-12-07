@@ -132,7 +132,50 @@ function onGateLane(hall, x, z) {
   return Math.hypot(x - nx, z - nz) < FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU;
 }
 
-export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hall = null }) {
+
+// Hall-local loose-rock stockpiles. The gate pile reuses the six first-screen rocks authored in
+// foundryHall.js so round one's rope lesson stays exactly where the door offers it; the other
+// piles sit in open machine aisles. Restocking is the live owner's job, never a ring around the pilot.
+export const FOUNDRY_ROCK_STOCKPILES = Object.freeze([
+  Object.freeze({ id: 'gate_court', x: -110, z: 260, count: 6 }),
+  Object.freeze({ id: 'west_aisle', x: -900, z: 0, count: 4 }),
+  Object.freeze({ id: 'east_aisle', x: 900, z: 0, count: 4 }),
+  Object.freeze({ id: 'north_aisle', x: 0, z: -700, count: 4 }),
+]);
+
+const STOCKPILE_OFFSETS = Object.freeze([
+  Object.freeze([-42, -32]), Object.freeze([38, -24]), Object.freeze([-12, 44]), Object.freeze([48, 36]),
+]);
+
+/** Pure world-space rock spots for the hall stockpiles. `hall.openingRocks` owns the gate pile's exact seats. */
+export function planFoundryRockStockpiles(hall) {
+  if (!hall || !hall.at) return [];
+  return FOUNDRY_ROCK_STOCKPILES.map((pile) => {
+    const spots = pile.id === 'gate_court'
+      ? (hall.openingRocks || []).slice(0, pile.count).map((spot, index) => ({
+        x: spot.x, z: spot.z, radius: spot.radiusWu, material: 'rock', index,
+      }))
+      : STOCKPILE_OFFSETS.slice(0, pile.count).map(([dx, dz], index) => ({
+        x: hall.at.x + pile.x + dx, z: hall.at.z + pile.z + dz,
+        radius: 12 + (index % 2), material: index % 3 === 1 ? 'metal' : 'rock', index,
+      }));
+    return Object.freeze({
+      ...pile,
+      x: hall.at.x + pile.x,
+      z: hall.at.z + pile.z,
+      spots: Object.freeze(spots),
+    });
+  });
+}
+
+export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hall = null, machines = null }) {
+  const machineSet = new Set(Array.isArray(machines)
+    ? machines
+    : [
+      ...(phase === 'furnace_active' || phase === 'boss' ? ['furnace'] : []),
+      ...(phase === 'shutter_slow' || phase === 'shutter_alternating' ? ['shutters'] : []),
+      ...(Number.isInteger(wave) && wave > 0 && wave % FOUNDRY_CRUSHER_WAVE_PERIOD === 0 ? ['crusher'] : []),
+    ]);
   const rng = mulberry32((arenaStreamSeed(seed, wave) ^ FOUNDRY_TOY_SALT) >>> 0);
   const toys = [];
   for (let i = 0; i < 3; i++) {
@@ -184,7 +227,7 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
       nocturne: FOUNDRY_GATE_NOCTURNE,
     });
   }
-  if (phase === 'furnace_active' || phase === 'boss') {
+  if (machineSet.has('furnace')) {
     toys.push({
       id: 'foundry_furnace',
       kind: 'furnace',
@@ -237,7 +280,7 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
   // The room-changing round's own machine. Non-solid like every law toy — the jaws are a
   // field verdict (stepCrusher), not a wall, and whatever the pilot throws down the lane is
   // what gets crumpled.
-  if (Number.isInteger(wave) && wave > 0 && wave % FOUNDRY_CRUSHER_WAVE_PERIOD === 0) {
+  if (machineSet.has('crusher')) {
     toys.push({
       id: 'foundry_crusher',
       pressId: FOUNDRY_CRUSHER_PRESS.id,
@@ -257,7 +300,7 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
       cycle: { ...CRUSHER_CYCLE },
     });
   }
-  if (phase === 'shutter_slow' || phase === 'shutter_alternating') {
+  if (machineSet.has('shutters')) {
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? -1 : 1;
       const center = point(at, across.x * 230 * side, across.z * 230 * side);
@@ -297,11 +340,11 @@ export function planArenaFurnitureFrame({ seed, wave, laneGate }) {
 }
 
 // Exact Foundry furniture projection for render consumers that have no arena lifecycle.
-export function planFoundryFurniture({ arenaPhase = 'idle', at = { x: 0, z: 0 }, wave = 1, seed = 1, laneGate = 'front', hall = null } = {}) {
+export function planFoundryFurniture({ arenaPhase = 'idle', at = { x: 0, z: 0 }, wave = 1, seed = 1, laneGate = 'front', hall = null, machines = null } = {}) {
   if (arenaPhase === 'idle') {
     const lane = gateBearing(laneGate);
-    return planFoundryToys({ phase: arenaPhase, at, lane, across: { x: -lane.z, z: lane.x }, spin: 0, wave, seed, hall });
+    return planFoundryToys({ phase: arenaPhase, at, lane, across: { x: -lane.z, z: lane.x }, spin: 0, wave, seed, hall, machines });
   }
   const { spin, lane, across } = planArenaFurnitureFrame({ seed, wave, laneGate });
-  return planFoundryToys({ phase: arenaPhase, at, lane, across, spin, wave, seed, hall });
+  return planFoundryToys({ phase: arenaPhase, at, lane, across, spin, wave, seed, hall, machines });
 }
