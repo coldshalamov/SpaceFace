@@ -85,7 +85,7 @@ Use `07_WORKFLOW_ROUTER.md` only when the symptom does not identify a domain.
 - `03_REFERENCE_GAME_PATTERN_LIBRARY.md` — references, read only when needed.
 - `04_REPO_SEAM_AND_AUTHORITY_MAP.md` — owner hints; verify against live code.
 - `05_ADVERSARIAL_REVIEW_PROTOCOL.md` — bounded review when review is justified.
-- `06_PORTFOLIO_INTEGRATION_AND_LEARNING.md` — optional portfolio work after production exists.
+- `docs/systems/world.md` — optional portfolio work after production exists.
 - `MASTER_AGENT_PROMPT.md` — copy-ready production prompt; prefer `INFERENCE_GOAL.txt`.
 
 ## Governing sentence

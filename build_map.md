@@ -106,7 +106,7 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 3 | [CX-113](design/program/codex/CX-113-boss-design-sheets.md) | C | # CX-113: Boss design sheets. Exact phases, telegraphs, timings, weak points and deaths for all six (implements CX-021) |
 | 3 | [CX-114](design/program/codex/CX-114-the-thirty-rounds-table.md) | C | # CX-114: The thirty rounds, decided. Name → twist → cast → gates → the moment (the lead's table; Codex implements, never redesigns) |
 | 3 | [CX-115](docs/systems/weapons.md) | B | # CX-115: The gun families, decided. Damage, kick, rhythm, heat, status, look and sound per family (implements CX-011/CX-092) |
-| 3 | [CX-120](design/program/codex/CX-120-enemy-sheets-decided.md) | B/C | # CX-120: Enemy sheets, decided. Size, speed, attacks with exact telegraphs, behaviour and the counter for every kind (implements CX-028) |
+| 3 | [CX-120](docs/systems/enemies.md) | B/C | # CX-120: Enemy sheets, decided. Size, speed, attacks with exact telegraphs, behaviour and the counter for every kind (implements CX-028) |
 | 3 | [CX-121](design/program/codex/CX-121-interface-states-decided.md) | I | # CX-121: Interface states, decided. Every control's look in every state, plus each show-route screen's primary action (implements CX-055) |
 | 3 | [CX-131](design/program/codex/CX-131-title-scene-decided.md) | H/I | # CX-131: The title scene, decided. Camera, staging, light and the tug loop, in numbers (implements CX-054) |
 | 3 | [CX-137](design/program/codex/CX-137-the-numbers-sheet.md) | B/F | # CX-137: The numbers sheet. Starting values for every tunable the plans named without a number (CX-103 tunes within ±20%) |
@@ -114,10 +114,10 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 3 | [CX-144](docs/systems/progression.md) | C/I | # CX-144: Level-up cards, decided. What a card shows, how three are chosen, and how the six seconds feel (implements CX-022/023) |
 | 3 | [CX-145](design/program/codex/CX-145-death-time-and-saves-decided.md) | E/F | # CX-145: Death, time and saves in Adventure, decided. The rules Codex must not invent (affects CX-034, CX-037, CX-041, CX-073, CX-099) |
 | 3 | [CX-147](design/program/codex/CX-147-door-pause-settings-decided.md) | I | # CX-147: The Swarm door, the pause menu and Settings, decided. Content and order (a content contract; the layout stays as today) |
-| 3 | [CX-153](design/program/codex/CX-153-flight-feel-decided.md) | B | # CX-153: Flight feel, decided. Time to speed, turn, stop and boost per hull class, and what the assist does (guards CX-005/047) |
+| 3 | [CX-153](docs/systems/flight.md) | B | # CX-153: Flight feel, decided. Time to speed, turn, stop and boost per hull class, and what the assist does (guards CX-005/047) |
 | 3 | [CX-154](design/program/codex/CX-154-powers-and-statuses-numbers-decided.md) | B | # CX-154: The five powers and the statuses, in numbers (implements CX-052, CX-017 and POWERS-PHYSICS-1's targets) |
-| 3 | [CX-155](design/program/codex/CX-155-enemy-bodies-decided.md) | H/B | # CX-155: Enemy bodies, decided. Which existing hull each enemy kind wears, and its role marker, so no new art is invented (implements CX-028/120) |
-| 3 | [CX-177](design/program/codex/CX-177-the-collision-law.md) | B | # CX-177: The collision law. Bumps are free, slams hurt, and nothing pinballs unless the player started it |
+| 3 | [CX-155](docs/systems/enemies.md) | H/B | # CX-155: Enemy bodies, decided. Which existing hull each enemy kind wears, and its role marker, so no new art is invented (implements CX-028/120) |
+| 3 | [CX-177](docs/systems/physics.md) | B | # CX-177: The collision law. Bumps are free, slams hurt, and nothing pinballs unless the player started it |
 | 3 | [CX-178](docs/systems/combat.md) | B | # CX-178: Shields and hull, decided. How damage is absorbed, recovered and shown (guards every combat plan) |
 | 4 | [CX-016](design/program/codex/CX-016-towable-hazards-totems.md) | B | # CX-016: Towable hazards. Latch an Arc Coil, a gravity totem or a brazier and drag it into the fight |
 | 4 | [CX-017](design/program/codex/CX-017-statuses-as-physics.md) | B | # CX-017: Statuses that matter. Fire spreads, cryo slows mass, shock arcs, and each meets the room |
@@ -135,7 +135,7 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 4 | [CX-045](docs/systems/progression.md) | F | # CX-045: The Pilot Tree. Six styles, capstones that break rules, and the math proves specialising wins |
 | 4 | [CX-046](docs/systems/massline.md) | F | # CX-046: Line Class. Tonnes moved in either door raise one shared rank that unlocks Line techniques |
 | 4 | [CX-047](docs/systems/ships.md) | F/H | # CX-047: Hulls. Light, medium and heavy ships play differently on the same rope, and each hull has an identity |
-| 4 | [CX-049](design/program/codex/CX-049-salvage-and-wrecks.md) | F/E | # CX-049: Salvage. Every wreck is a physical prize you can tow, crack open and sell |
+| 4 | [CX-049](docs/systems/salvage.md) | F/E | # CX-049: Salvage. Every wreck is a physical prize you can tow, crack open and sell |
 | 4 | [CX-050](design/program/codex/CX-050-three-reference-frames.md) | H | # CX-050: Light like the three reference frames: every glow has a source and lands on a surface |
 | 4 | [CX-051](design/program/codex/CX-051-one-effects-language.md) | H | # CX-051: One effects language. Muzzle flashes, thrusters, explosions and sparks are force made visible, the same way everywhere |
 | 4 | [CX-058](design/program/codex/CX-058-settings-that-respect-the-player.md) | I | # CX-058: Settings that respect the player: one preset chosen once, full remapping, real accessibility |

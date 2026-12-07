@@ -24,7 +24,7 @@ The program obeys current canon unless the owner later explicitly revises it. In
 - 04_WORLD_PROGRESSION.md — campaign/world gradient from clean core to domain threshold.
 - 05_ENCOUNTERS_MISSIONS_STORY.md — encounter grammar, mission families, narrative escalation, and systemic story opportunities.
 - 06_UNLOCKS_REWARDS_AND_ECONOMY.md — progression, equipment, salvage, technology, rewards, and risk.
-- 07_PRECURSOR_MACHINE_LAYER.md — the legendary creator civilization, Verge-Layers, robots, structures, rules, and their relationship to the biological threat.
+- docs/systems/world.md — the legendary creator civilization, Verge-Layers, robots, structures, rules, and their relationship to the biological threat.
 - docs/systems/alien-ecology.md — concrete integration seams in the current repo, determinism, persistence, performance, asset strategy, and test surfaces.
 - 09_VERTICAL_SLICE.md — the smallest complete slice that proves the entire direction before content multiplication.
 - 10_EXECUTION_ROADMAP.md — dependency-ordered phases and agent-sized packets.
