@@ -13,7 +13,7 @@ test('a fixed size follows the setting, exact at 100% and floored at 12px', () =
 });
 
 test('sizes that already follow something are left alone', () => {
-  for (const v of ['', 'inherit', 'small', '0', '0px', '1.2em', '90%', '2ch', 'var(--k-fs-body)',
+  for (const v of ['', 'inherit', 'small', '0', '0px', '1.2em', '90%', '2ch', 'var(--dp-fs-body)',
     'calc(14px * var(--sf-text-scale, 1))', `max(min(16px, 12px), calc(16px * ${S}))`]) {
     assert.equal(scaledFontSize(v), null, v);
   }

@@ -55,7 +55,7 @@ const SHIP_LEDGER_CSS = `
 .st-ledger .st-ledger-figure { margin: calc(16px * var(--k-s, 1)) 0 0; max-width: calc(720px * var(--k-s, 1)); }
 .st-ledger .st-ledger-figure-img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
 .st-ledger .st-ledger-figure[data-ledger-figure-state="failed"] .st-ledger-figure-img { aspect-ratio: auto; }
-.st-ledger .st-ledger-figure-caption { margin-top: calc(6px * var(--k-s, 1)); color: var(--k-bone-38); font-size: var(--k-fs-fine); }
+.st-ledger .st-ledger-figure-caption { margin-top: calc(6px * var(--k-s, 1)); color: var(--k-bone-38); font-size: var(--dp-fs-etch); }
 .st-ledger .st-ledger-entry-body { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "time line type" "time note ev"; column-gap: var(--k-gap, 24px); align-items: baseline; }
 .st-ledger .st-ledger-cycle { grid-area: time; }
 .st-ledger .st-ledger-line { grid-area: line; margin: 0; }

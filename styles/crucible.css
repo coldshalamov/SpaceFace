@@ -24,7 +24,7 @@
 /* The hero marking follows the height as well as the kit scale: at 1280x720 / 1280x800 the
    160 px-at-1080 name plus its tagline ate a third of the screen and left the stage 270 px tall
    with three tile rows to show. 15vh is the frame's own proportion (162 px at 1080). */
-.sf-crucible-door .k-title .k-t-name { font-size: min(var(--k-fs-name), 12vh); line-height: 0.92; }
+.sf-crucible-door .k-title .k-t-name { font-size: min(var(--dp-fs-name), 12vh); line-height: 0.92; }
 .sf-crucible-door .sf-crd-settings .k-row { min-height: 0; padding-block: calc(4px * var(--k-s, 1)); }
 .sf-crucible-door .sf-crd-modes .fh-tile-art,
 .sf-crucible-door .sf-crd-arenas .fh-tile-art { min-height: 52px; }

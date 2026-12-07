@@ -191,7 +191,7 @@ html.sf-reduce-motion #modal-backdrop { transition: none; }
   pointer-events:none; transition:opacity 1s ease; display:flex; align-items:flex-end;
   justify-content:flex-start; padding:0 0 calc(var(--k-margin, 5vw) * 0.42) var(--k-margin, 5vw); }
 .sf-continue-fade.open { opacity:1; pointer-events:auto; }
-.sf-continue-fade__loc { font-family: var(--k-text, system-ui, sans-serif); font-size: var(--k-fs-fine, 12px);
+.sf-continue-fade__loc { font-family: var(--k-text, system-ui, sans-serif); font-size: var(--dp-fs-etch, 12px);
   color: var(--k-bone-62, rgb(234 230 223 / 0.62)); }
 /* --- First-run splash (spec2/03 §3; src/ui/screens/newGame.js showFirstRunSplash) ---
    After Launch, a single full-screen line on black for 2.5 s, once per profile. A cinematic, not a
@@ -201,7 +201,7 @@ html.sf-reduce-motion #modal-backdrop { transition: none; }
   align-items:center; justify-content:center; opacity:0; transition:opacity .5s ease;
   pointer-events:auto; }
 .sf-firstrun-splash.open { opacity:1; }
-.sf-firstrun-splash__line { font-family: var(--k-text, system-ui, sans-serif); font-size: var(--k-fs-body, 16px);
+.sf-firstrun-splash__line { font-family: var(--k-text, system-ui, sans-serif); font-size: var(--dp-fs-body, 16px);
   color: var(--k-bone, #eae6df); text-align:center; max-width:80vw; line-height:1.7; }
 /* #toasts is absolutely placed; it is usually re-parented into #hud by toasts.js, so it cannot
    rely on the `#ui-root > div` absolute rule — without an explicit position its left/top are

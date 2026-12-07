@@ -363,7 +363,7 @@ html body #screens #sf-range { padding-bottom: 24px; }
    and score close up, the run gauge shrinks, and the course keeps a real floor. */
 html:root[data-sf-mobile="1"] body #screens #sf-range { row-gap: 12px; grid-template-rows: auto minmax(200px, 1fr) auto; }
 html:root[data-sf-mobile="1"] body #screens #sf-range > .k-title { padding-right: 0 !important; }
-html:root[data-sf-mobile="1"] body #screens #sf-range > .k-title > .sf-range__rule { font-size: var(--k-fs-menu); padding-right: 88px; }
+html:root[data-sf-mobile="1"] body #screens #sf-range > .k-title > .sf-range__rule { font-size: var(--dp-fs-menu); padding-right: 88px; }
 html:root[data-sf-mobile="1"] #sf-range .k-title > p { font-size: 15px; line-height: 20px; }
 html:root[data-sf-mobile="1"] #sf-range .k-title > p + p { font-size: 13px; line-height: 18px; }
 html:root[data-sf-mobile="1"] #sf-range .sf-range__verbs { margin-top: 8px !important; column-gap: 18px; row-gap: 6px; }

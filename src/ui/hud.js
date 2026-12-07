@@ -1997,8 +1997,8 @@ function injectDeathStyle() {
   .sf-death[hidden] { display:none !important; }
   .sf-death.show { animation:sf-death-seq 2.4s ease forwards; }
   @keyframes sf-death-seq { 0%{opacity:0;} 8%{opacity:1;} 70%{opacity:1;} 100%{opacity:0;} }
-  .sf-death__big { font-family:var(--k-display); font-weight:800; font-size:var(--k-fs-title); line-height:.9; letter-spacing:-.02em; color:var(--k-red); }
-  .sf-death__sub { font-family:var(--k-text); font-size:var(--k-fs-emph); color:var(--k-bone-62); }
+  .sf-death__big { font-family:var(--k-display); font-weight:800; font-size:var(--dp-fs-title); line-height:.9; letter-spacing:-.02em; color:var(--k-red); }
+  .sf-death__sub { font-family:var(--k-text); font-size:var(--dp-fs-read); color:var(--k-bone-62); }
   body.sf-deathflash::after { content:''; position:fixed; inset:0; z-index:1400; pointer-events:none;
     background:rgb(6 8 15 / .35); animation:sf-deathflash .7s ease forwards; }
   @keyframes sf-deathflash { 0%{opacity:0;} 15%{opacity:1;} 100%{opacity:0;} }
@@ -2089,7 +2089,7 @@ function injectTravelTapeStyle() {
   .sf-vtape__brake { display:none; align-items:center; justify-content:center; gap:5px; margin-top:2px;
     padding:2px 0; font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-size:12px; font-weight:600; color:var(--vt-amber); }
   .sf-vtape--brake .sf-vtape__brake { display:flex; animation:sf-vtape-brake 1s steps(2,end) infinite; }
-  .sf-vtape__brakeglyph { font-size:var(--k-fs-data); display:inline-flex; align-items:center; }
+  .sf-vtape__brakeglyph { font-size:var(--dp-fs-data); display:inline-flex; align-items:center; }
   .sf-vtape__brakeglyph svg { display:block; }
   @keyframes sf-vtape-brake { 0%,50%{opacity:1;} 51%,100%{opacity:.42;} }
   /* With ORRERY on, the chassis the tape is built into is visibility:hidden — and --on's
@@ -3515,7 +3515,7 @@ export function createHud(ctx, alerts) {
     cs.textContent = `
     .sf-caption { position:absolute; left:50%; bottom:14%; transform:translate(-50%, 8px);
       max-width:min(80vw, 640px); padding:0;
-      color:var(--k-text-live); font-family:var(--k-text); font-size:var(--k-fs-body); line-height:1.35; text-align:center;
+      color:var(--k-text-live); font-family:var(--k-text); font-size:var(--dp-fs-body); line-height:1.35; text-align:center;
       pointer-events:none; opacity:0; transition:opacity .18s ease, transform .18s ease;
       z-index:40; }
     .sf-caption.show { opacity:1; transform:translate(-50%, 0); }
@@ -3626,13 +3626,13 @@ export function createHud(ctx, alerts) {
       background:var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(14 18 26 / .92), rgb(8 11 18 / .94)));
       box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
       color:var(--k-text-live); font-family:var(--k-text);
-      font-size:var(--k-fs-data); line-height:1.2; white-space:nowrap;
+      font-size:var(--dp-fs-data); line-height:1.2; white-space:nowrap;
       text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
       will-change:transform, opacity; opacity:0;
     }
     .sf-tell.is-on { display:inline-flex; opacity:1; }
     .sf-tell.is-compact :is(.sf-tell__icon, .sf-tell__hint, .sf-tell__dir) { display:none; }
-    .sf-tell__icon { font-size:var(--k-fs-data); flex:0 0 auto; display:inline-flex; align-items:center;
+    .sf-tell__icon { font-size:var(--dp-fs-data); flex:0 0 auto; display:inline-flex; align-items:center;
       color:var(--k-red); }
     .sf-tell--TETHER .sf-tell__icon, .sf-tell--LAUNCH .sf-tell__icon,
     .sf-tell--CURTAIN .sf-tell__icon, .sf-tell--STALK .sf-tell__icon,

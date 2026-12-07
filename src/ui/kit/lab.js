@@ -147,14 +147,15 @@ for (const size of ['row', '', 'hero']) {
 }
 components.foot.append(crests, action('Abandon', () => 'deny', { danger: true, size: 'emph' }));
 
-const type = section('kit-type', 'The scale', 'Twelve through one hundred and sixty · tabular figures', 'k-screen--stage');
-const sizes = [['fine', 12], ['data', 14], ['body', 16], ['emph', 20], ['sub', 28], ['menu', 40], ['num', 56], ['title', 80], ['hero', 112], ['name', 160]];
+const type = section('kit-type', 'The scale', 'Twelve through one hundred and thirty-two · tabular figures', 'k-screen--stage');
+// [kit class, Deckplate step, px at 1920]: the kit classes read the --dp-fs-* ramp.
+const sizes = [['fine', 'etch', 12], ['data', 'data', 14], ['body', 'body', 16], ['emph', 'read', 20], ['sub', 'num', 28], ['menu', 'menu', 40], ['num', 'hero', 56], ['title', 'title', 80], ['hero', 'name', 132], ['name', 'name', 132]];
 const scale = el('div', 'k-lab-types');
-for (const [name, pixels] of sizes) {
-  scale.append(el('span', 'k-t-fine k-62', `--k-fs-${name} · ${pixels}`), el('span', `${pixels >= 56 ? 'k-display' : 'k-text'} k-t-${name}`, pixels >= 80 ? 'Hitch' : '0123456789'));
+for (const [name, step, pixels] of sizes) {
+  scale.append(el('span', 'k-t-fine k-62', `--dp-fs-${step} · ${pixels}`), el('span', `${pixels >= 56 ? 'k-display' : 'k-text'} k-t-${name}`, pixels >= 80 ? 'Hitch' : '0123456789'));
 }
 type.stage.append(scale);
-type.foot.append(hero('56', 'Number'), hero('80', 'Title', { size: 'title' }), hero('112', 'Hero', { size: 'hero' }));
+type.foot.append(hero('56', 'Number'), hero('80', 'Title', { size: 'title' }), hero('132', 'Hero', { size: 'hero' }));
 
 const temperatures = section('kit-temperature', 'Temperature', 'Flight · docked · wanted · Crucible · Works; menu is the sky overlay', 'k-screen--stage');
 const swatches = el('div', 'k-lab-temps');

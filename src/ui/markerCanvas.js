@@ -35,7 +35,7 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     if (typeof probe.setAttribute === 'function') probe.setAttribute('aria-hidden', 'true');
     if (probe.style) {
       probe.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;'
-        + 'font-family:var(--hud-data);font-size:var(--k-fs-data);';
+        + 'font-family:var(--hud-data);font-size:var(--dp-fs-data);';
     }
     styleRoot.appendChild(probe);
     return probe;
@@ -104,7 +104,7 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     readFont = read('--k-text', dataFont) || dataFont;
     colors.readFont = readFont;
     colors.dataFont = dataFont;
-    const size = Number.parseFloat((probed && probed.fontSize) || read('--k-fs-data', '12px'));
+    const size = Number.parseFloat((probed && probed.fontSize) || read('--dp-fs-data', '12px'));
     colors.dataSize = Number.isFinite(size) ? Math.max(HUD_TEXT_FLOOR_PX, size) : HUD_TEXT_FLOOR_PX;
     // Faces and the text-scale setting for the world marks drawn here instead of in their old DOM
     // layers (threat halo tags, mine counts, CM words): the same tokens those layers' CSS read.

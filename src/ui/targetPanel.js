@@ -1404,7 +1404,7 @@ export function createTargetPanel(ctx) {
         } else {
           if (elObject.style.getPropertyPriority?.('display')) elObject.style.removeProperty('display');
           if (elObject.style.display !== show) elObject.style.display = show;
-          elObject.style.fontSize = 'var(--k-fs-data)';
+          elObject.style.fontSize = 'var(--dp-fs-data)';
           elObject.style.color = 'var(--k-bone-62)';
           elObject.style.textShadow = '';
           elObject.style.background = '';

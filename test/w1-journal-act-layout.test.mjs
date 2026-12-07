@@ -62,7 +62,7 @@ test('the tracker act line fits 1280 and 960 and keeps the full heading on its l
         </div></div></div>
       </body></html>`);
       await page.addStyleTag({ content: `
-        :root { --k-fs-data: 12px; --k-fs-body: 14px; --hud-data: ui-monospace, monospace;
+        :root { --dp-fs-data: 12px; --dp-fs-body: 14px; --hud-data: ui-monospace, monospace;
           --hud-amber: #fff; --hud-paper: #fff; --hud-muted: #888; --k-text: ui-monospace, monospace;
           --k-signal: #fff; --k-hair: #333; --dp-lamp: #fff; --dp-metal-3: #333; }
         ${HUD_CSS}

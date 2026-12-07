@@ -1,6 +1,6 @@
 // The one owner of the Text scale setting (Access tab: "Text scale", and "Large text" at 130%).
 //
-// The kit's type tokens (--k-fs-*) already multiply by --sf-text-scale, but the screen layouts set
+// The kit's type tokens (--dp-fs-*) already multiply by --sf-text-scale, but the screen layouts set
 // their own fixed sizes (about 1,800 `font-size: Npx` / `clamp(...)` declarations across ~40 layout
 // sheets), so turning the setting up grew almost nothing outside the flight cluster. Rather than
 // edit every layout, this owner rewrites each fixed text size in the loaded stylesheets once into

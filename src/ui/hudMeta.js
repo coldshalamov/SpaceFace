@@ -263,9 +263,9 @@ export const HUD_META_CSS = `
     padding:0; border:0;
     pointer-events:auto; cursor:pointer; opacity:0; transition:opacity .5s ease; }
   .sf-stableload--visible { display:flex; opacity:1; }
-  .sf-stableload__k { font-family:var(--k-display, var(--hud-display)); font-size:var(--k-fs-data, 12px);
+  .sf-stableload__k { font-family:var(--k-display, var(--hud-display)); font-size:var(--dp-fs-data, 12px);
     letter-spacing:.06em; text-transform:uppercase; color:var(--k-bone-62, var(--text-secondary)); }
-  .sf-stableload__v { font-family:var(--k-text, var(--hud-data)); font-size:var(--k-fs-data, 12px);
+  .sf-stableload__v { font-family:var(--k-text, var(--hud-data)); font-size:var(--dp-fs-data, 12px);
     letter-spacing:.06em; color:var(--k-bone-62, var(--text-secondary)); }
   .sf-stableload--p3 .sf-stableload__v { color:var(--k-red, var(--visor-red));
     animation:sf-stablepulse 2.5s ease-in-out infinite alternate; }
@@ -274,23 +274,23 @@ export const HUD_META_CSS = `
   .sf-tagflicker { position:absolute; left:50%; top:42%; transform:translate(-50%,-50%); pointer-events:none;
     opacity:0; transition:opacity .12s ease; z-index:12; }
   .sf-tagflicker--show { opacity:1; }
-  .sf-tagflicker__tag { font-family:var(--k-display, var(--mono)); font-size:var(--k-fs-data, 12px);
+  .sf-tagflicker__tag { font-family:var(--k-display, var(--mono)); font-size:var(--dp-fs-data, 12px);
     letter-spacing:.06em; text-transform:uppercase; color:var(--k-good, var(--good)); padding:0; border:0; }
   .sf-tagflicker--overwrite .sf-tagflicker__tag { color:var(--k-red, var(--visor-red)); }
   .sf-hudphase { position:absolute; top:96px; left:50%; transform:translateX(-50%);
     display:flex; align-items:center; gap:7px; pointer-events:none; opacity:.85; }
-  .sf-hudphase__k { font-family:var(--k-display, var(--hud-display)); font-size:var(--k-fs-data, 12px);
+  .sf-hudphase__k { font-family:var(--k-display, var(--hud-display)); font-size:var(--dp-fs-data, 12px);
     letter-spacing:.06em; text-transform:uppercase; color:var(--k-bone-62, var(--text-secondary)); }
-  .sf-hudphase__v { font-family:var(--k-text, var(--hud-data)); font-size:var(--k-fs-data, 12px);
+  .sf-hudphase__v { font-family:var(--k-text, var(--hud-data)); font-size:var(--dp-fs-data, 12px);
     letter-spacing:.06em; color:var(--k-bone-62, var(--text-secondary)); }
   .sf-hudphase--p2 .sf-hudphase__v { color:var(--k-signal, var(--accent-2)); }
   .sf-hudphase--p3 .sf-hudphase__v { color:var(--k-bone-62, var(--text-secondary)); }
   .sf-hudlegacy { position:absolute; top:116px; left:50%; transform:translateX(-50%); max-width:min(680px,72vw);
     overflow:hidden; text-overflow:ellipsis; white-space:nowrap; pointer-events:none;
-    font-family:var(--k-text, var(--hud-data)); font-size:var(--k-fs-data, 12px);
+    font-family:var(--k-text, var(--hud-data)); font-size:var(--dp-fs-data, 12px);
     letter-spacing:.06em; color:var(--k-bone-62, var(--text-secondary)); opacity:.72; }
   .sf-manifest-ghost { position:absolute; left:50%; top:54%; transform:translateX(-50%); pointer-events:none;
-    font-family:var(--k-text, var(--mono)); font-size:var(--k-fs-data, 12px); letter-spacing:.06em;
+    font-family:var(--k-text, var(--mono)); font-size:var(--dp-fs-data, 12px); letter-spacing:.06em;
     color:var(--k-bone-62, var(--text-secondary)); opacity:0; transition:opacity .4s ease; }
   .sf-manifest-ghost--show { opacity:.6; }
   @media (prefers-reduced-motion: reduce) {

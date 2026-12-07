@@ -73,7 +73,7 @@ test('type floor: nothing in the six screens or their owning sheet is authored b
 });
 
 test('each screen still mounts its named eye-winner hook', () => {
-  // DISPLAY sizing lives on the kit scale (--k-fs-*) now; what the packet still owns is that the
+  // DISPLAY sizing lives on the kit scale (--dp-fs-*) now; what the packet still owns is that the
   // named eye-winner hook keeps mounting on each screen.
   for (const rel of FILES) {
     const code = load(rel);

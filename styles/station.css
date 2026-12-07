@@ -44,7 +44,7 @@
 .sx-tile__badge { margin-right: 0.4em; }
 .sx-tile__badge[hidden] { display: none; }
 .sx-comms { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: calc(8px * var(--k-s)); min-width: 0; position: relative; }
-.sx-receipt { font-size: var(--k-fs-body); color: var(--k-text-live); white-space: nowrap; transition: opacity var(--k-d-settle) var(--k-ease); }
+.sx-receipt { font-size: var(--dp-fs-body); color: var(--k-text-live); white-space: nowrap; transition: opacity var(--k-d-settle) var(--k-ease); }
 .sx-receipt[hidden] { display: none; }
 .sx-receipt__title { font-weight: 500; }
 .sx-comms__toggle, .sxb-help { margin: 0; }
@@ -70,9 +70,9 @@
 .sx-pop .k-rows > li { display: contents; }
 .sx-depchip, .sx-holdrow { all: unset; box-sizing: border-box; display: grid; width: 100%; cursor: pointer;
   grid-template-columns: var(--k-row-cols, minmax(0, 1fr) auto); align-items: center; column-gap: var(--k-gap);
-  min-height: var(--k-row); padding: 0 var(--k-pad); border-top: 1px solid var(--k-hair); font-size: var(--k-fs-data); color: var(--k-bone-62); }
+  min-height: var(--k-row); padding: 0 var(--k-pad); border-top: 1px solid var(--k-hair); font-size: var(--dp-fs-data); color: var(--k-bone-62); }
 .sx-depchip:hover, .sx-depchip:focus-visible, .sx-holdrow:hover, .sx-holdrow:focus-visible { color: var(--k-text-live); box-shadow: none; }
-.sx-depchip .k-row__num { font-size: var(--k-fs-body); color: inherit; }
+.sx-depchip .k-row__num { font-size: var(--dp-fs-body); color: inherit; }
 .sx-holdrow__body { display: flex; flex-direction: column; min-width: 0; }
 .sx-holdbay { width: 100%; margin-bottom: calc(16px * var(--k-s)); }
 .sx-pop--hold { min-width: calc(480px * var(--k-s)); }
@@ -175,7 +175,7 @@ button.sx-ct-row { width: 100%; background: none; border-left: 0; border-right: 
 .sx-ct-row__title, .sx-job__title {
   white-space: normal; display: block; overflow: visible; text-overflow: clip;
   overflow-wrap: break-word; -webkit-line-clamp: unset;
-  font-size: var(--k-fs-data); line-height: 1.25;
+  font-size: var(--dp-fs-data); line-height: 1.25;
 }
 
 /* The stage: the dossier reads top-down; the corner column (credits + vitals) stays clear. */
@@ -184,7 +184,7 @@ button.sx-ct-row { width: 100%; background: none; border-left: 0; border-right: 
 /* The dossier headline is a contract title ("First trade: 8u Fuel Cells to Ceres"), not a hero
    marking: at the kit's title size it wrapped to four lines at 1280x800 and the fourth line fell
    below the dossier's clip. The size follows the width and stays under the kit title size. */
-.sx-dossier__title { margin: calc(8px * var(--k-s)) 0 0; font-size: clamp(26px, 2.4vw, var(--k-fs-title)); line-height: 1.05; max-width: none; overflow-wrap: break-word; }
+.sx-dossier__title { margin: calc(8px * var(--k-s)) 0 0; font-size: clamp(26px, 2.4vw, var(--dp-fs-title)); line-height: 1.05; max-width: none; overflow-wrap: break-word; }
 .sx-dossier__reward { margin-top: calc(24px * var(--k-s)); }
 .sx-dossier__terms { max-width: var(--k-measure); margin-top: calc(24px * var(--k-s)); }
 .sx-term__v { display: flex; flex-direction: column; align-items: flex-end; }
@@ -213,7 +213,7 @@ button.sx-fac-row { width: 100%; background: none; border-left: 0; border-right:
 .sx-fac-crest .k-crest { display: block; height: auto; }
 .sx-fac-ident__name { margin: calc(8px * var(--k-s)) 0 0; max-width: 14ch; }
 .sx-fac-heroes { display: flex; flex-wrap: wrap; gap: calc(24px * var(--k-s)) calc(64px * var(--k-s)); margin-top: calc(32px * var(--k-s)); }
-.sx-fac-heroes .k-hero__n { font-size: var(--k-fs-title); }
+.sx-fac-heroes .k-hero__n { font-size: var(--dp-fs-title); }
 .sx-fac-heroes .k-hero__w { max-width: 28ch; }
 .sx-fac__detail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(32px * var(--k-s)) var(--k-gap); margin-top: calc(40px * var(--k-s)); }
 .sx-fac__detail .k-caps + .k-rows { margin-top: calc(12px * var(--k-s)); }
@@ -329,7 +329,7 @@ button.sx-ind-row { width: 100%; background: none; border-left: 0; border-right:
 .sx-sw__gauges .k-row { min-height: calc(var(--k-row) * 0.8); }
 .sx-sw__gauges .k-row:focus-visible { outline: none; box-shadow: none; }
 .sx-sw-gauge__v { display: inline-flex; gap: 0.5em; align-items: baseline; }
-.sx-sw-ghost { font-size: var(--k-fs-data); }
+.sx-sw-ghost { font-size: var(--dp-fs-data); }
 .sx-sw-ghost[hidden] { display: none; }
 
 /* The pins: labels tied to the hull by hairline leaders, a 4 px square where they land. */
@@ -339,7 +339,7 @@ button.sx-ind-row { width: 100%; background: none; border-left: 0; border-right:
 .sx-hardpoint__leader path { stroke: var(--k-hair); stroke-width: 1; fill: none; vector-effect: non-scaling-stroke; }
 .sx-hardpoint__reticle { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; background: var(--k-bone); }
 .sx-hardpoint__reticle i { display: none; }
-.sx-hardpoint__copy { position: absolute; left: var(--callout-x, 24px); top: var(--callout-y, -18px); font-size: var(--k-fs-data); color: var(--k-text-live); white-space: nowrap; line-height: 1.2; text-align: left; }
+.sx-hardpoint__copy { position: absolute; left: var(--callout-x, 24px); top: var(--callout-y, -18px); font-size: var(--dp-fs-data); color: var(--k-text-live); white-space: nowrap; line-height: 1.2; text-align: left; }
 .sx-hardpoint.is-callout-left .sx-hardpoint__copy { transform: translateX(-100%); text-align: right; }
 .sx-hardpoint__copy b { font-weight: 500; display: block; }
 .sx-hardpoint__copy em { font-style: normal; display: block; color: var(--k-bone-38); }
@@ -375,7 +375,7 @@ button.sx-ind-row { width: 100%; background: none; border-left: 0; border-right:
 .sx-sw__stage:has(> .sx-sw__canvas[data-preview-blocked]) .sx-sw__dragcue { display: none; }
 .sx-sw__main:has(.sx-sw__canvas[data-preview-blocked]) > .sx-sw__stats { max-height: none; flex: 1 1 auto; }
 .sx-sw-scar__dot { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; background: var(--k-bone-38); }
-.sx-sw-scar__copy { position: absolute; left: 12px; top: -10px; font-size: var(--k-fs-fine); color: var(--k-bone-62); white-space: nowrap; line-height: 1.2; }
+.sx-sw-scar__copy { position: absolute; left: 12px; top: -10px; font-size: var(--dp-fs-etch); color: var(--k-bone-62); white-space: nowrap; line-height: 1.2; }
 .sx-sw-scar__copy b { font-weight: 500; display: block; }
 .sx-sw-scar__copy em { font-style: normal; display: block; color: var(--k-bone-38); }
 
@@ -427,7 +427,7 @@ button.sx-ind-row { width: 100%; background: none; border-left: 0; border-right:
 .sx-sw-hero { all: unset; display: flex; flex-direction: column; cursor: pointer; }
 /* Four heroes must share the stats width (868 px at 1920, 475 px at 1280): the title size only fit
    three. The number size keeps them on one line at 1080p and on two clean lines at 1280x800. */
-.sx-sw-hero .k-hero__n { font-size: var(--k-fs-num); color: var(--k-text-live); transition: color var(--k-d-focus) linear; }
+.sx-sw-hero .k-hero__n { font-size: var(--dp-fs-hero); color: var(--k-text-live); transition: color var(--k-d-focus) linear; }
 .sx-sw-hero .k-hero__w { color: var(--k-bone-38); }
 .sx-sw-hero:hover .k-hero__w, .sx-sw-hero:focus-visible .k-hero__w, .sx-sw-hero.is-selected .k-hero__w { color: var(--k-signal); }
 .sx-sw-hero:focus-visible { outline: none; }
@@ -508,7 +508,7 @@ button.sx-sw-row { width: 100%; background: none; border-left: 0; border-right: 
 .sx-modrow__metric i { font-style: normal; color: var(--k-bone-38); margin-right: 0.3em; }
 .sx-modrow__metric b { font-weight: 400; color: var(--k-bone-62); }
 .sx-modrow__act { display: flex; flex-direction: column; align-items: flex-end; }
-.sx-modrow__buy small { font-size: var(--k-fs-fine); }
+.sx-modrow__buy small { font-size: var(--dp-fs-etch); }
 
 /* The stage-right column, under the corner rows: the selected hull's identity (buy) or the build's circuit (fleet). */
 /* Anchored to the panel floor and pinned under the gauges rack, so it can never cover the gauges
@@ -518,12 +518,12 @@ button.sx-sw-row { width: 100%; background: none; border-left: 0; border-right: 
 .sx-sw__side { position: absolute; right: 0; bottom: 0; top: calc(var(--k-row) * 7); width: calc(400px * var(--k-s)); z-index: 1; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--k-hair) transparent; }
 /* The energy-core figure in the side plate at number size, not title size: at 1280x800 the plate
    has about four rows under the gauges and a title-size "80" was cut in half by its own scroll. */
-.sx-sw__side .sx-sw-circuit__core .k-hero__n { font-size: var(--k-fs-num); }
+.sx-sw__side .sx-sw-circuit__core .k-hero__n { font-size: var(--dp-fs-hero); }
 .sx-sw__side:empty { display: none; }
 .sx-sw__side > * + *, .sx-sw-circuit > * + * { margin-top: calc(12px * var(--k-s)); }
 .sx-sw-side__name, .sx-sw-circuit__identity { margin: 0; }
 .sx-sw-circuit__sub { display: block; margin-top: calc(4px * var(--k-s)); }
-.sx-sw-side__hero .k-hero__n, .sx-sw-circuit__core .k-hero__n { font-size: var(--k-fs-title); }
+.sx-sw-side__hero .k-hero__n, .sx-sw-circuit__core .k-hero__n { font-size: var(--dp-fs-title); }
 .sx-spec, .sx-sw-circuit__flows { --k-row-cols: minmax(0, 1fr) auto; }
 .sx-sw-flow__copy { display: flex; flex-direction: column; }
 .sx-sw-circuit__instruction { max-width: var(--k-measure); }
@@ -629,7 +629,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
 }
 #screens .sx-berth .sxb-berth__name.k-t-title,
 #screens .sx-berth .sxb-berth__name.fh-title {
-  font-size: var(--fh-size-screenTitle, var(--k-fs-title));
+  font-size: var(--fh-size-screenTitle, var(--dp-fs-title));
   font-variation-settings: "wght" 800, "wdth" 125;
 }
 
@@ -680,7 +680,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   box-shadow: none;
   font-family: var(--fh-face-display, var(--k-display));
   font-variation-settings: "wght" 600, "wdth" 62;
-  font-size: var(--k-fs-fine);
+  font-size: var(--dp-fs-etch);
   letter-spacing: var(--fh-track-legend, 0.06em);
   line-height: 1.2;
   text-transform: uppercase;
@@ -725,7 +725,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   display: inline;
   margin: 0;
   font-family: var(--k-text);
-  font-size: var(--k-fs-fine);
+  font-size: var(--dp-fs-etch);
   font-variation-settings: normal;
   letter-spacing: 0;
   text-transform: none;
@@ -890,7 +890,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   border-radius: 0;
   background: linear-gradient(225deg, transparent calc(var(--dp-cut, 10px) * .7071), var(--dp-field-ink, rgb(232 226 212 / .08)) 0);
   box-shadow: none;
-  font-size: var(--k-fs-fine);
+  font-size: var(--dp-fs-etch);
   color: var(--k-text-live);
   text-shadow: none;
 }
@@ -903,7 +903,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   background: linear-gradient(225deg, transparent calc(var(--dp-cut, 10px) * .7071), rgb(232 226 212 / .05) 0);
   box-shadow: none;
 }
-#screens .sx-berth .sxb-vital__ok { font-size: var(--k-fs-fine); color: var(--k-bone-38); }
+#screens .sx-berth .sxb-vital__ok { font-size: var(--dp-fs-etch); color: var(--k-bone-38); }
 
 /* Workspace sits on the berth — smoked window, not an opaque website stage. */
 #screens .sx-berth #sx-panel {
@@ -1022,7 +1022,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   box-shadow: none;
   font-family: var(--fh-face-display, var(--k-display));
   font-variation-settings: "wght" 560, "wdth" 78;
-  font-size: var(--k-fs-fine);
+  font-size: var(--dp-fs-etch);
   letter-spacing: var(--fh-track-legend, 0.08em);
   text-transform: uppercase;
   text-align: center;
@@ -1123,7 +1123,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   display: inline-flex; align-items: center; color: inherit;
   transition: color 160ms var(--dp-ease-lamp, ease);
 }
-#screens .sx-berth .sx-tile__badge { margin: 0; font-size: var(--k-fs-fine); color: var(--k-signal); }
+#screens .sx-berth .sx-tile__badge { margin: 0; font-size: var(--dp-fs-etch); color: var(--k-signal); }
 #screens .sx-berth .sx-tile__label { flex: 0 1 auto; }
 /* The help line sits under its own name, in sentence case, and does not widen the station past the rail. */
 #screens .sx-berth .sx-dock__group--nav > li:has(.sx-tile__gloss) {
@@ -1174,7 +1174,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
     width: auto;
     max-width: none;
     padding: 2px 8px 3px;
-    font-size: var(--k-fs-fine);
+    font-size: var(--dp-fs-etch);
     line-height: 1.25;
     color: var(--dp-ink, #e8e2d4);
     text-align: left;
@@ -1250,7 +1250,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
 }
 
 #screens .sx-berth .sx-comms { flex: 1 1 12rem; flex-direction: row; justify-content: flex-start; gap: calc(8px * var(--k-s)); }
-#screens .sx-berth .sx-receipt { font-size: var(--k-fs-data); white-space: normal; }
+#screens .sx-berth .sx-receipt { font-size: var(--dp-fs-data); white-space: normal; }
 #screens .sx-berth .sx-comms__history {
   left: 0;
   transform: none;
@@ -1283,7 +1283,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   text-shadow: none;
   font-family: var(--fh-face-display, var(--k-display));
   font-variation-settings: "wght" 600, "wdth" 62;
-  font-size: var(--k-fs-data);
+  font-size: var(--dp-fs-data);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--k-text-live);
@@ -1321,7 +1321,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   #screens .sx-berth .sxb-launch.fh-key:focus-visible { outline: 2px solid Highlight !important; }
 }
 #screens .sx-berth .sxb-launch__copy { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.1; }
-#screens .sx-berth .sxb-launch .sxb-launch__state { color: var(--k-bone-38); margin: 2px 0 0; font-size: var(--k-fs-fine); letter-spacing: 0.08em; }
+#screens .sx-berth .sxb-launch .sxb-launch__state { color: var(--k-bone-38); margin: 2px 0 0; font-size: var(--dp-fs-etch); letter-spacing: 0.08em; }
 #screens .sx-berth .sxb-launch[data-state="ready"] .sxb-launch__state { color: var(--k-good); }
 #screens .sx-berth .sxb-launch[data-state="check"] .sxb-launch__state { color: var(--k-signal); }
 #screens .sx-berth .sxb-launch[data-state="risk"] .sxb-launch__state { color: var(--k-red); }
@@ -1392,7 +1392,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
   #screens .sx-berth .sxb-berth__lamp { left: 0; width: 12px; }
   #screens .sx-berth .sxb-crown { width: calc(260px * var(--k-s)); gap: 0; right: calc(16px * var(--k-s)); }
   #screens .sx-berth .sxb-purse { flex-basis: auto; }
-  #screens .sx-berth .sx-tile.k-word { padding: 0 calc(8px * var(--k-s)); gap: 4px; font-size: var(--k-fs-fine); }
+  #screens .sx-berth .sx-tile.k-word { padding: 0 calc(8px * var(--k-s)); gap: 4px; font-size: var(--dp-fs-etch); }
   #screens .sx-berth #sx-panel { padding: calc(8px * var(--k-s)) 0; }
 }
 @media (max-width: 899px) {
@@ -1409,14 +1409,14 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
   #screens .sx-berth .sxb-berth { min-height: 0; padding: 0 0 8px 0; }
   #screens .sx-berth .sxb-berth__name,
   #screens .sx-berth .sxb-berth__name.k-t-hero,
-  #screens .sx-berth .sxb-berth__name.fh-hero { font-size: var(--fh-size-screenTitle, var(--k-fs-title)); }
-  #screens .sx-berth .sxb-berth__news { font-size: var(--k-fs-fine); }
+  #screens .sx-berth .sxb-berth__name.fh-hero { font-size: var(--fh-size-screenTitle, var(--dp-fs-title)); }
+  #screens .sx-berth .sxb-berth__news { font-size: var(--dp-fs-etch); }
   #screens .sx-berth .sxb-berth__patch,
-  #screens .sx-berth .sxb-berth__route { font-size: var(--k-fs-fine); }
+  #screens .sx-berth .sxb-berth__route { font-size: var(--dp-fs-etch); }
   #screens .sx-berth .sxb-berth__lamp { left: 0; top: 4px; }
   #screens .sx-berth .sxb-crown { width: calc(200px * var(--k-s)); gap: 0; top: 12px; right: 12px; position: absolute; background: none; }
   #screens .sx-berth .sxb-purse { flex-basis: auto; }
-  #screens [data-screen="station"] .sxb-purse__value { font-size: var(--k-fs-title); }
+  #screens [data-screen="station"] .sxb-purse__value { font-size: var(--dp-fs-title); }
   #screens .sx-berth .sxb-vital__track { width: calc(64px * var(--k-s)); }
   #screens .sx-berth .sxb-ops { padding: 8px 0 0; min-height: 0; }
 }
@@ -1431,7 +1431,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
   #screens .sx-berth .sxb-berth { padding: 0 0 8px; min-height: 0; }
   #screens .sx-berth .sxb-berth__name,
   #screens .sx-berth .sxb-berth__name.k-t-hero,
-  #screens .sx-berth .sxb-berth__name.fh-hero { font-size: var(--k-fs-sub); }
+  #screens .sx-berth .sxb-berth__name.fh-hero { font-size: var(--dp-fs-num); }
   #screens .sx-berth .sxb-berth__news { padding-right: 0; max-height: none; overflow: visible; }
   #screens .sx-berth .sxb-berth__patch,
   #screens .sx-berth .sxb-berth__route { padding-right: 0; }
@@ -1447,17 +1447,17 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
   #screens .sx-berth .sxb-vitals { display: block; }
   #screens .sx-berth .sxb-vitals .k-row { display: grid; min-height: 28px; flex: none; }
   #screens .sx-berth .sxb-vital__acts .k-word { min-height: 36px; }
-  #screens [data-screen="station"] .sxb-purse__value { font-size: var(--k-fs-menu); }
+  #screens [data-screen="station"] .sxb-purse__value { font-size: var(--dp-fs-menu); }
   #screens .sx-berth .sxb-purse { flex-basis: auto; }
-  #screens .sx-berth .sxb-purse__label { font-size: var(--k-fs-fine); }
+  #screens .sx-berth .sxb-purse__label { font-size: var(--dp-fs-etch); }
   #screens .sx-berth .sx-dock__group--nav { width: auto; }
-  #screens .sx-berth .sx-tile.k-word { font-size: var(--k-fs-fine); }
+  #screens .sx-berth .sx-tile.k-word { font-size: var(--dp-fs-etch); }
   #screens .sx-berth .sx-tile__seat { display: inline-flex; align-items: center; color: inherit; }
   #screens .sx-berth #sx-panel { padding: 8px 0; overflow: auto; }
-  #screens .sx-berth .sxb-launch.k-word { min-height: 48px; font-size: var(--k-fs-data); padding: 0 12px; }
+  #screens .sx-berth .sxb-launch.k-word { min-height: 48px; font-size: var(--dp-fs-data); padding: 0 12px; }
   #screens .sx-berth .sxb-ops { gap: 8px; flex-wrap: wrap; background: none; }
   #screens .sx-berth .sx-comms { min-width: 120px; }
-  #screens .sx-berth .sx-receipt { font-size: var(--k-fs-fine); }
+  #screens .sx-berth .sx-receipt { font-size: var(--dp-fs-etch); }
 
   /* A receipt can outlive its originating tab. Keep it in the same footer row across
      destinations so a tab change cannot put it back over the navigation rail. */
@@ -1849,7 +1849,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-event {
 }
 #screens .sx-berth .sx-decision__opt > .k-row__sub {
   white-space: normal; text-transform: none; letter-spacing: 0; font-family: inherit;
-  font-size: var(--k-fs-data, 13px); line-height: 1.4; color: var(--dp-ink-dim, #b9b4a8); max-width: none;
+  font-size: var(--dp-fs-data, 13px); line-height: 1.4; color: var(--dp-ink-dim, #b9b4a8); max-width: none;
 }
 
 /* The exchange's column heads stay put while the rows scroll under them; at 42 % the rows showed
