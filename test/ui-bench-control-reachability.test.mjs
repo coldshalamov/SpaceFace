@@ -437,6 +437,10 @@ test('classifyRing and ringBandContrast read the ring the player sees', () => {
   assert.equal(shadowed.kind, 'shadow');
   assert.equal(shadowed.width, 3);
   assert.equal(classifyRing({ ...none, backgroundColor: 'rgb(9, 9, 9)' }, none).kind, 'fill');
+  const lifted = classifyRing({ ...none, borderColor: 'rgb(242, 185, 80)', boxShadow: 'rgb(242, 185, 80) 0px 0px 0px 1px, rgba(0, 0, 0, 0.48) 0px 14px 32px 0px' }, none);
+  assert.equal(lifted.kind, 'shadow');
+  assert.equal(lifted.color.r, 242, 'a drop shadow is depth, the crisp spread is the ring');
+  assert.equal(classifyRing({ ...none, boxShadow: 'rgba(0, 0, 0, 0.48) 0px 14px 32px 0px' }, none).kind, 'none', 'a drop shadow alone is not a focus ring');
   // 8x8 image: a dark picture around a ring at x,y 2..5 -> white ring over black band is 21:1, over white band 1:1
   const image = (value) => ({ width: 8, height: 8, data: Uint8ClampedArray.from({ length: 8 * 8 * 4 }, (_, i) => (i % 4 === 3 ? 255 : value)) });
   const white = parseCssColor('rgb(255, 255, 255)');
@@ -469,4 +473,13 @@ test('readFocusStop reads outline, shadow, hidden chain and hit parent over a st
   assert.equal(readFocusStop(el, view).hiddenBy, 'opacity:0', 'a hidden ancestor hides the stop');
   assert.equal(hiddenReason(node({ hidden: true }), view), 'hidden');
   assert.equal(readFocusStyle(el, view).outlineColor, 'rgb(255, 0, 0)');
+});
+
+test('the focus walker uses the game\'s own pad targeting', () => {
+  const source = readFileSync(new URL('../scripts/ui-bench.mjs', import.meta.url), 'utf8');
+  assert.match(source, /import\('\/src\/ui\/input\.js'\)/, 'ui-bench.mjs imports the game input module in the page');
+  assert.match(source, /padFocusTarget/);
+  assert.match(source, /listGamepadFocusables/);
+  assert.doesNotMatch(source, /function\s+(padFocusTarget|listGamepadFocusables|spatialFocusTarget)\b/,
+    'the focus walker uses the game\'s own pad targeting, not a copy');
 });

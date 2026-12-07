@@ -8,6 +8,11 @@ import { listShotIds, resolveShot } from './lib/uiBenchCatalog.mjs';
 import { parseBenchArgs, runUiBenchBatch } from './lib/uiBenchBatch.mjs';
 import { createBenchArrival } from './lib/uiBenchArrival.mjs';
 import { findBannedPlayerWords } from './lib/playerWords.mjs';
+import { PNG } from 'pngjs';
+import {
+  BENCH_OPENERS, classifyRing, focusLimit, formatFocusVerdict, judgeArrowMoves, judgeFocusStop, judgePadGraph,
+  judgeTabOrder, ringBandContrast,
+} from '../tools/ui-bench-controls.js';
 
 try { os.setPriority(os.constants.priority.PRIORITY_LOW); } catch { /* yield to the game */ }
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -87,10 +92,12 @@ async function shoot(page, id, outDir, base) {
   if (args.probe) await probe(page, args.probe);
   const walked = args.walk ? await walk(page, id, outDir, restoreArrival) : null;
   findingCount += walked?.actions.reduce((n, row) => n + (row.controlReachability?.length || 0), 0) || 0;
+  const focused = (args.walk || args.focus) ? await focusWalk(page, id, restoreArrival) : null;
+  findingCount += focused?.traps.length || 0;
   // A flight shot whose HUD is not on screen, or whose HUD breaks the CX-138 inventory/seat,
   // is a failed photograph even though the page rendered cleanly.
   const hudBroken = (report.hudHidden?.length || 0) + (report.hudInventory?.length || 0);
-  return { ok: (!walked || walked.complete) && hudBroken === 0, report, effectiveMode, findingCount, file: path.relative(ROOT, file), walk: walked,
+  return { ok: (!walked || walked.complete) && (!focused || focused.ok) && hudBroken === 0, report, effectiveMode, findingCount, file: path.relative(ROOT, file), walk: walked, focus: focused,
     visualReview: 'required; empty geometry findings do not prove a good picture' };
 }
 
@@ -250,6 +257,256 @@ async function walk(page, id, outDir, restoreArrival) {
     untried: controls.length - attempted,
     activation: 'HTMLElement.click() behavior only; it does not prove a trusted pointer can reach the control',
     actions, errors };
+}
+
+// The keyboard and pad walk. It adds to the click walk, never replaces it: clicks answer "does the control
+// do something", this answers "can a keyboard or pad player get to it". Each part starts from a fresh
+// arrival (T3) so a stop focused in one part cannot leak into the next. Pad Accept is the browser's
+// click() on the focused node (input.js padAccept), proven by scripts/check-gamepad-screens.mjs.
+async function focusWalk(page, id, restoreArrival) {
+  const started = Date.now();
+  const viewport = page.viewportSize() || { width: 1920, height: 1080 };
+  const phone = !!args.phone || viewport.width < 700;
+  const limit = focusLimit({ phone, viewport });
+  const traps = [], notes = [];
+  const addTraps = (list) => { for (const t of list) if (!traps.some(o => o.kind === t.kind && o.label === t.label && o.detail === t.detail)) traps.push(t); };
+  // A fresh document without the picture-quiet wait: focus does not need the text effects to finish.
+  const fresh = async () => {
+    await restoreArrival();
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) {
+        if (a.effect?.getTiming?.().iterations === Infinity) a.pause(); else { try { a.finish(); } catch { /* unresolved effect */ } }
+      }
+    });
+  };
+  const controls = (fn, arg) => page.evaluate(async ({ fn, arg }) => (await import('/tools/ui-bench-controls.js'))[fn](document, arg), { fn, arg });
+  const active = () => page.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => resolve()));
+    return (await import('/tools/ui-bench-controls.js')).readActiveStop(document);
+  });
+  const press = async (key) => { await page.keyboard.press(key); return active(); };
+  const signature = () => page.evaluate(() => window.BENCH.signature());
+  const changed = (a, b) => a.screen !== b.screen || a.text !== b.text || a.popup !== b.popup || a.log !== b.log;
+
+  // 1. TAB CYCLE, with the ring read at every stop.
+  await fresh();
+  const inventory = await controls('readFocusInventory');
+  await controls('resetFocusStart');
+  const cap = 2 * (inventory.length + 5);
+  const forward = [], records = [];
+  let closed = false;
+  for (let n = 0; n < cap; n++) {
+    const r = await press('Tab');
+    const prev = r.prevKey === null || r.prevKey === undefined ? null : records.findLast(rec => rec.key === r.prevKey);
+    if (prev && r.prevStyle && !prev.unfocused) prev.unfocused = r.prevStyle;
+    if (r.state === 'body') { closed = true; break; } // headless wraps to the page: the cycle's end, not a loss (T4)
+    if (forward.some(s => s.key === r.key)) { closed = r.key === forward[0].key; break; }
+    const rec = { key: r.key, stop: r.stop, unfocused: null, image: null };
+    // A spring or a transition may still be moving the control: read the box again until it holds still.
+    for (let settle = 0; settle < 5; settle++) {
+      const now = await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => {
+        const b = document.activeElement?.getBoundingClientRect?.();
+        resolve(b ? { left: b.left, top: b.top, right: b.right, bottom: b.bottom, width: b.width, height: b.height } : null);
+      })));
+      if (!now) break;
+      const still = ['left', 'top', 'width', 'height'].every(k => Math.abs(now[k] - rec.stop.rect[k]) < 0.5);
+      rec.stop.rect = now;
+      if (still) break;
+    }
+    const rr = rec.stop.rect;
+    const clip = { x: Math.max(0, Math.floor(rr.left - 16)), y: Math.max(0, Math.floor(rr.top - 16)) };
+    clip.width = Math.min(viewport.width, Math.ceil(rr.right + 16)) - clip.x;
+    clip.height = Math.min(viewport.height, Math.ceil(rr.bottom + 16)) - clip.y;
+    if (!r.stop.hiddenBy && clip.width > 0 && clip.height > 0 && records.length < 120) {
+      try { const image = PNG.sync.read(await page.screenshot({ clip, timeout: args.timeoutMs })); rec.image = { image, origin: { x: clip.x, y: clip.y }, scale: image.width / clip.width }; }
+      catch { rec.image = null; }
+    }
+    records.push(rec);
+    forward.push({ key: r.key, label: r.stop.label });
+  }
+  const ring = { visible: 0, total: records.length, weakest: null, unmeasured: 0, unmeasuredWhy: 'no screenshot' };
+  let smallest = null;
+  for (const rec of records) {
+    const kind = classifyRing(rec.stop.style, rec.unfocused);
+    let ringContrast = null;
+    if (kind.kind === 'outline' || kind.kind === 'shadow') {
+      if (kind.color && rec.image) {
+        const rr = rec.stop.rect, e = kind.expand;
+        ringContrast = ringBandContrast(rec.image.image, rec.image.origin,
+          { left: rr.left - e, top: rr.top - e, right: rr.right + e, bottom: rr.bottom + e }, kind.color, rec.image.scale)?.ratio ?? null;
+      }
+    }
+    if (kind.kind !== 'none') ring.visible++;
+    if (typeof ringContrast === 'number') { if (!ring.weakest || ringContrast < ring.weakest.ratio) ring.weakest = { ratio: ringContrast, label: rec.stop.label }; }
+    else ring.unmeasured++;
+    const verdict = judgeFocusStop({ ...rec.stop, ring: kind, ringContrast }, { phone, viewport });
+    addTraps(verdict.traps);
+    for (const note of verdict.notes) if (!notes.includes(note)) notes.push(note);
+    const w = Math.round(rec.stop.rect.width), h = Math.round(rec.stop.rect.height);
+    if (!rec.stop.hiddenBy && w > 0 && h > 0 && (!smallest || Math.min(w, h) < Math.min(smallest.width, smallest.height))) smallest = { width: w, height: h, label: rec.stop.label };
+  }
+  if (ring.unmeasured) ring.unmeasuredWhy = records.some(rec => rec.image) ? 'fill change or browser default' : 'no screenshot';
+
+  // 2. SHIFT+TAB: from the first stop, the exact reverse.
+  let reverse = [];
+  if (forward.length && closed) {
+    await fresh();
+    await controls('resetFocusStart');
+    const first = await press('Tab');
+    reverse = first.state === 'stop' ? [{ key: first.key, label: first.stop.label }] : [];
+    for (let n = 0; n < cap && reverse.length < forward.length; n++) {
+      const r = await press('Shift+Tab');
+      if (r.state === 'body') continue;
+      if (reverse.some(s => s.key === r.key)) break;
+      reverse.push({ key: r.key, label: r.stop.label });
+    }
+  }
+
+  // 3. ARROW KEYS from each of the first --max stops, each from a refocused stop.
+  await fresh();
+  const arrivalScreen = (await signature()).screen;
+  const moves = [], arrowReached = new Set();
+  const arrowStops = forward.filter(s => typeof s.key === 'number');
+  for (const stop of arrowStops.slice(0, args.max)) {
+    for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
+      if (!(await controls('focusInventoryKey', stop.key))) break;
+      const r = await press(key);
+      const move = { from: stop.label, key, to: stop.label, toState: 'same' };
+      if (r.state === 'body') { move.to = ''; move.toState = 'body'; }
+      else if (r.key !== stop.key) { move.to = r.stop.label; move.toState = 'stop'; move.hiddenBy = r.stop.hiddenBy; if (typeof r.key === 'number') arrowReached.add(r.key); }
+      moves.push(move);
+    }
+    if ((await signature()).screen !== arrivalScreen) await fresh();
+  }
+  if (arrowStops.length > args.max) notes.push(`arrow moves skipped past --max (${args.max} of ${arrowStops.length} stops)`);
+  addTraps(judgeArrowMoves(moves));
+  addTraps(judgeTabOrder({ forward, reverse, closed, inventory, arrowReached: [...arrowReached] }));
+
+  // 4. PAD GRAPH: the game's own targeting over the screen's pad-focusable list.
+  await fresh();
+  const pad = await page.evaluate(async () => {
+    try {
+      const input = await import('/src/ui/input.js');
+      const c = await import('/tools/ui-bench-controls.js');
+      const screens = document.getElementById('screens');
+      const here = window.BENCH.screen;
+      const root = screens?.querySelector(`[data-screen="${here}"]`)
+        || [...(screens?.querySelectorAll('[data-screen]') || [])].find(el => el.style.display !== 'none') || screens || document.body;
+      const all = input.listGamepadFocusables(root);
+      const shown = all.filter(el => c.isVisibleElement(el, window));
+      const label = el => c.controlLabel(el) || el.getAttribute('title') || el.tagName.toLowerCase();
+      const hits = [];
+      const nodes = shown.map((el, id) => {
+        const edges = {};
+        for (const dir of ['up', 'down', 'left', 'right']) {
+          const to = input.padFocusTarget(all, el, dir);
+          const at = to ? shown.indexOf(to) : -1;
+          edges[dir] = at >= 0 ? at : null;
+          if (to && at < 0) hits.push({ from: label(el), dir, to: label(to), why: c.hiddenReason(to, window) || 'not shown' });
+          else if (to) { to.focus({ preventScroll: true }); if (document.activeElement !== to) hits.push({ from: label(el), dir, to: label(to), why: 'refuses focus' }); }
+        }
+        return { id, label: label(el), edges };
+      });
+      return { nodes, hits };
+    } catch (error) { return { error: String(error.message || error).split('\n')[0] }; }
+  });
+  let padReport;
+  if (pad.error) {
+    padReport = { items: 0, reached: 0, deadEnds: 0, error: pad.error };
+    addTraps([{ kind: 'PAD LOAD', label: '', detail: `pad targeting did not load: ${pad.error}` }]);
+  } else {
+    const verdict = judgePadGraph(pad.nodes);
+    addTraps(verdict.traps);
+    for (const hit of pad.hits) addTraps([{ kind: 'HIDDEN', label: hit.from, detail: `d-pad ${hit.dir} lands on "${hit.to}", which is unusable (${hit.why})` }]);
+    padReport = { items: pad.nodes.length, reached: verdict.reached, deadEnds: verdict.deadEnds };
+  }
+
+  // 5. ACCEPT: Enter and Space on button stops.
+  await fresh();
+  const accept = { tried: 0, acted: 0 };
+  const buttons = forward.filter(s => typeof s.key === 'number');
+  const isButton = await page.evaluate(async (keys) => {
+    const c = await import('/tools/ui-bench-controls.js');
+    const els = c.focusInventoryElements(document);
+    return keys.map(k => { const el = els[k]; return !!el && (el.tagName === 'BUTTON' || el.getAttribute('role') === 'button')
+      && !el.disabled && el.getAttribute('aria-disabled') !== 'true'; });
+  }, buttons.map(s => s.key));
+  const testable = buttons.filter((_, i) => isButton[i]).slice(0, args.max);
+  // Enter and Space must reach the control as a click (a pad's Accept is that same click). The click is
+  // caught and stopped on the way, so nothing opens and no reload is needed between stops; a custom key
+  // handler that acts without a click is told by a picture change instead.
+  const armAccept = () => page.evaluate(() => {
+    window.__sfAcceptClicks = 0;
+    window.addEventListener('click', (event) => { window.__sfAcceptClicks++; event.preventDefault(); event.stopImmediatePropagation(); }, true);
+  });
+  await armAccept();
+  for (const stop of testable) {
+    accept.tried++;
+    let acted = false;
+    for (const key of ['Enter', 'Space']) {
+      if (!(await controls('focusInventoryKey', stop.key))) break;
+      const before = await signature();
+      await page.evaluate(() => { window.__sfAcceptClicks = 0; });
+      await page.keyboard.press(key);
+      await active();
+      const clicks = await page.evaluate(() => window.__sfAcceptClicks);
+      if (clicks > 0) { acted = true; break; }
+      if (changed(before, await signature())) { acted = true; await fresh(); await armAccept(); break; }
+    }
+    if (acted) accept.acted++;
+    else addTraps([{ kind: 'ACCEPT DEAD', label: stop.label, detail: 'Enter and Space do not activate it' }]);
+  }
+
+  // 6. BACK: Escape, then the screen's own Back or Close control (the bench has no input router).
+  const screen = resolveShot(id)?.screen || id;
+  const opener = BENCH_OPENERS[screen];
+  let back = 'none (root screen)';
+  await fresh();
+  const spy = () => page.evaluate(() => {
+    const bus = window.__BENCH_BUS;
+    window.__sfBackKeys = [];
+    if (bus && !bus.__sfSpied) { const emit = bus.emit; bus.emit = function (key, payload) { window.__sfBackKeys.push(key); return emit.call(this, key, payload); }; bus.__sfSpied = true; }
+  });
+  const returned = async (before) => page.evaluate((b) => {
+    const gone = !document.querySelector(`#screens [data-screen="${b.screen}"]`) || window.BENCH.screen !== b.screen;
+    return gone || (window.__sfBackKeys || []).some(k => /^ui:(pop|close|replace)Screen$/.test(k));
+  }, before);
+  await spy();
+  const sig0 = await signature();
+  await page.keyboard.press('Escape');
+  const afterEscape = await active();
+  if (opener) {
+    await page.waitForTimeout(100);
+    if (await returned(sig0)) back = `to ${opener} (Escape)`;
+    else {
+      await fresh(); await spy();
+      const clicked = await page.evaluate(() => {
+        const el = [...document.querySelectorAll('#screens button, #screens [role="button"], #screens a')].find(e => e.getClientRects().length
+          && (/^(back|close)$/.test(e.dataset?.action || '') || /^(back|close)\b/i.test((e.getAttribute('aria-label') || e.textContent || '').trim())));
+        if (el) el.click();
+        return !!el;
+      });
+      await page.waitForTimeout(100);
+      if (clicked && await returned(sig0)) back = `to ${opener} (Back control)`;
+      else { back = 'stranded'; addTraps([{ kind: 'BACK stranded', label: screen, detail: `neither Escape nor a Back control returned to ${opener}` }]); }
+    }
+  } else if (afterEscape.state === 'stop' && afterEscape.stop.hiddenBy) {
+    back = 'stranded';
+    addTraps([{ kind: 'BACK stranded', label: afterEscape.stop.label, detail: `Escape leaves focus on something hidden (${afterEscape.stop.hiddenBy})` }]);
+  }
+
+  const report = {
+    id, viewport, phone,
+    tab: { labels: forward.map(s => s.label), closed },
+    reverse: { count: reverse.length, matches: !traps.some(t => t.kind === 'REVERSE ORDER' || (t.kind === 'KEYBOARD-TRAP')) },
+    arrows: { moves: moves.length, lost: moves.filter(m => m.toState === 'body').length },
+    pad: padReport, accept, back,
+    boxes: { smallest, limit },
+    ring, notes, traps,
+  };
+  console.log(formatFocusVerdict(report));
+  console.log(`  (focus walk ${((Date.now() - started) / 1000).toFixed(1)}s)`);
+  return { ok: traps.length === 0, ...report, arrows: { ...report.arrows, list: moves.length }, findings: traps };
 }
 
 async function controlFromInventory(page, action, { index, identity }) {

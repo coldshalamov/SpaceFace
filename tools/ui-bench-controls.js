@@ -365,12 +365,15 @@ export function classifyRing(focused, unfocused) {
   }
   if (f.boxShadow && f.boxShadow !== 'none' && f.boxShadow !== (u && u.boxShadow)) {
     const before = new Set(splitShadows(u && u.boxShadow));
-    const fresh = splitShadows(f.boxShadow).filter(item => !before.has(item)).map(parseShadow).filter(item => item && item.color && item.color.a > 0);
-    fresh.sort((a, b) => (b.spread * 2 + b.blur) - (a.spread * 2 + a.blur));
+    // A ring is a crisp spread (0 0 0 3px) or a centred glow. A drop shadow (offset, no spread) is depth, not focus.
+    const fresh = splitShadows(f.boxShadow).filter(item => !before.has(item)).map(parseShadow)
+      .filter(item => item && item.color && item.color.a > 0 && (item.spread > 0 || (item.x === 0 && item.y === 0 && item.blur > 0)));
+    const crisp = (item) => (item.spread > 0 && item.blur <= 1 ? 1000 + item.spread : item.spread * 2 + item.blur);
+    fresh.sort((a, b) => crisp(b) - crisp(a));
     const best = fresh[0];
     if (best) {
       const width = best.spread > 0 ? best.spread : best.blur / 2;
-      return { kind: 'shadow', color: best.color, width, expand: Math.max(0, best.spread + Math.max(Math.abs(best.x), Math.abs(best.y))) || width };
+      return { kind: 'shadow', color: best.color, width, expand: best.spread > 0 ? best.spread : width };
     }
   }
   if (u && (u.borderColor !== f.borderColor || u.backgroundColor !== f.backgroundColor)) {

@@ -15,7 +15,7 @@ const MAX_NAVIGATION_CANCELLATIONS = 256;
 
 export function parseBenchArgs(argv) {
   const { options: o, positional } = parseOptions(argv, {
-    list: 'boolean', walk: 'boolean', demo: 'boolean', phone: 'boolean', headed: 'boolean', 'worst-case': 'boolean',
+    list: 'boolean', walk: 'boolean', focus: 'boolean', demo: 'boolean', phone: 'boolean', headed: 'boolean', 'worst-case': 'boolean',
     shot: 'list', bg: 'value', out: 'value', query: 'value', probe: 'value', max: 'value',
     viewport: 'value', viewports: 'value', 'timeout-ms': 'value', 'baseline-source': 'value',
     'reduced-motion': 'value', 'forced-colors': 'value', 'executable-path': 'value',
@@ -253,7 +253,7 @@ export async function runUiBenchBatch({ args, root, loadPlaywright, startServer,
               currentMainNavigationGeneration: mainNavigationGeneration, mainNavigationInProgress,
               lastMainNavigation: lastMainNavigation ? { ...lastMainNavigation } : null,
               resourceType: read(() => request.resourceType()), method: read(() => request.method()),
-              probeMode: args.walk ? 'synthetic-control-walk' : 'arrival-capture' } });
+              probeMode: (args.walk || args.focus) ? 'synthetic-control-walk' : 'arrival-capture' } });
           if (start?.isMainNavigation && start.mainNavigationGeneration === mainNavigationGeneration) {
             mainNavigationInProgress = false;
             if (lastMainNavigation) lastMainNavigation.failedAt = new Date(failedAt).toISOString();
