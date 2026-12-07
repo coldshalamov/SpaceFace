@@ -176,7 +176,7 @@ test('seed 17501: each arena installs its valid toys within the two-slot field b
     const h = boot(arenaId);
     if (arenaId === CRYO_ARENA_ID) {
       assert.deepEqual(h.toys.map(toy => toy.propRole), ['coolant', 'heat']);
-      assert.ok(h.toys.every(toy => toy.kind === 'prop' && toy.dynamic && toy.throwable));
+      assert.ok(h.toys.every(toy => toy.kind === 'prop' && toy.dynamic));
     } else {
       assert.ok(h.toys.length >= ARENA_TOY_MIN, `${arenaId} toys ${h.toys.length}`);
     }

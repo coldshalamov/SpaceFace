@@ -222,8 +222,8 @@ function looseRock(h, x, z, data = {}) {
   return h.helpers.spawnEntity({
     type: 'asteroid', team: 0,
     pos: { x, z }, vel: { x: 0, z: 0 }, radius: 11,
-    mass: 4840, hull: 900, collides: true,
-    data: { throwable: true, ...data },
+    mass: 400, hull: 900, collides: true,
+    data,
   });
 }
 
@@ -384,11 +384,11 @@ test('FIX-03: losing the lesson rock retargets the objective at the nearest loos
   const rock = rescueActor(h, 'rock');
   assert.ok(rock && rock.data.rescue === true, 'the lesson rock is the rail-authored body');
   // A real loose throwable farther out, and a plain asteroid closer still — the ammo
-  // rule (throwable or chunk, same as masslineThrow.isThrowArmPayload) picks the rock.
+  // rule (a rock under the anchor mass, masslineThrow.isThrowableRock) picks the rock.
   const substitute = looseRock(h, 140, 0);
   const decoy = h.helpers.spawnEntity({
     type: 'asteroid', team: 0, pos: { x: 40, z: 0 }, vel: { x: 0, z: 0 }, radius: 11,
-    data: { },
+    mass: 4840, data: { },
   });
   // "Lost" means the body is gone entirely — no kill receipt ever arrives.
   h.state.entities.delete(rock.id);
@@ -396,7 +396,7 @@ test('FIX-03: losing the lesson rock retargets the objective at the nearest loos
   tickRail(h);
   assert.equal(rescue.ids.rock, substitute.id,
     'the objective adopts the nearest loose throwable, not the missing body');
-  assert.notEqual(rescue.ids.rock, decoy.id, 'a plain asteroid is not throw-arm ammo');
+  assert.notEqual(rescue.ids.rock, decoy.id, 'an anchor-mass asteroid is a pivot, not throw-arm ammo');
   assert.equal(rescue.beats.swing.state, 'current', 'the beat stays open — no fail');
   assert.equal(rescue.beats.swing.fails || 0, 0, 'retargeting is not a fail');
   const wp = h.state.nav.waypoint;

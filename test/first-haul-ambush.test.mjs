@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { isThrowableRock } from '../src/systems/masslineThrow.js';
 
 import { travelLanes } from '../src/systems/travelLanes.js';
 import { onboarding } from '../src/systems/onboarding.js';
@@ -400,10 +401,10 @@ test('the first haul furnishes three throwable loose rocks in the lane shadow', 
     });
     const inReach = entityList.filter((e) => e.type === 'asteroid'
       && Math.hypot(e.pos.x, e.pos.z) <= 250);
-    const throwable = inReach.filter((e) => e.data && e.data.throwable === true);
+    const throwable = inReach.filter((e) => isThrowableRock(e));
     assert.ok(throwable.length >= 3,
       `the fight must offer at least three throwable rocks in reach (found ${throwable.length})`);
-    assert.ok(existing.data.throwable === true, 'an existing field rock in the shadow is armed as ammunition');
+    assert.ok(isThrowableRock(existing), 'an existing field rock in the shadow is light enough to throw');
     const pocketRocks = throwable.filter((e) => e !== existing);
     assert.ok(pocketRocks.length >= 2, 'the shortfall is filled with authored loose rocks');
     assert.ok(pocketRocks.every((e) => !(e.mass > 300)), 'the pocket is light enough to throw, not another cover anchor');

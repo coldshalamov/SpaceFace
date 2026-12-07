@@ -493,7 +493,6 @@ function placeStormToys(at, relays) {
     verb: 'conduct',
     hazardType: 'debris',
     usable: true,
-    throwable: true,
     // FB-022: a real dynamic body the Massline can latch — the room tracks it through
     // propRole 'relay' so the law follows the body, not the seed pose.
     solid: true,
@@ -514,7 +513,6 @@ function placeStormToys(at, relays) {
       verb: 'cut',
       hazardType: 'debris',
       usable: true,
-      throwable: false,
       a: { x: at.x - 28, z: at.z },
       b: { x: at.x + 28, z: at.z },
     },

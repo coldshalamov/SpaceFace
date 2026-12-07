@@ -155,7 +155,6 @@ export function hazardTotemSpawnSpec(kindId, spotId, pos) {
       // (without it the attachment authority refuses with target_socket_unavailable).
       combatProfileId: 'combat_profile_tether_anchor',
       masslineTetherable: true,
-      throwable: true,
       nonHostile: true,
       dockable: false,
       scanLabel: kind.scanLabel,

@@ -2208,7 +2208,6 @@ export const swarmArena = {
       // existing anchor logic treats these exactly like the rocks it already knows.
       // THROW-02/doc 12: the room's cover is ammunition — every debris rock arms the throw
       // (wreck ballast included); the line-class weight rule still says TOO HEAVY.
-      throwable: true,
       [SWARM_DEBRIS_TAG]: true,
       terrainAnchor: true,
       terrainAnchorEncounterIds: [],
@@ -2379,7 +2378,6 @@ export const swarmArena = {
         // defaultDynamic only promotes asteroids that carry this flag, so the rope can throw it.
         tetherPayload: true,
         // THROW-02: the taught rock is ammunition like every other loose arena rock.
-        throwable: true,
       });
       // The taught rock wears the same authored family body the debris spawner stamps —
       // its own substance at its own radius, admitted through the same queue. The mass

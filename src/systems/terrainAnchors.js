@@ -327,8 +327,6 @@ export const terrainAnchors = {
       const dx = entity.pos.x - pos.x;
       const dz = entity.pos.z - pos.z;
       if (dx * dx + dz * dz > radiusWU * radiusWU) continue;
-      if (!entity.data) entity.data = {};
-      if (entity.data.throwable !== true) entity.data.throwable = true;
       throwable += 1;
     }
     const pocket = teaching.throwableRocks;
@@ -363,7 +361,6 @@ export const terrainAnchors = {
         oreHPMax: oreHP,
         yieldU: Math.round(6 + size * 0.4),
         size,
-        throwable: true,
         isChunk: true,
         terrainAnchor: true,
         terrainAnchorEncounterIds: payload.encounterId ? [payload.encounterId] : [],

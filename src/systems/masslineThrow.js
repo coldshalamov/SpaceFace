@@ -16,6 +16,7 @@
 // state.massline2.throw subtree (outside the sim-snapshot whitelist and the save schema) and cuts
 // the attachment through the same service tetherGameplay uses. The cut itself adds no free speed.
 import { massline2Flag } from '../data/featureFlags.js';
+import { MASSIVE_ANCHOR_MIN_MASS } from '../combat/masslineTargetScoring.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
@@ -121,11 +122,16 @@ export function isThrowArmPayload(state) {
       || data.role || data.scenarioRole || '').toLowerCase();
     return THROW_ARM_COMBAT_ARCHETYPES.has(archetype);
   }
-  // THROW-01: rocks are ammo - a loose room rock authored `throwable` throws like a chunk.
-  // THROW-02: a wreck-material debris body (the ballast room's rocks) throws the same way.
-  return target.type === 'payload'
-    || ((target.type === 'asteroid' || target.type === 'wreck')
-      && (!!target.data?.isChunk || target.data?.throwable === true));
+  // Throwability is physical: any rock or wreck light enough to swing is ammunition. Only a body
+  // at the anchor floor (a pivot you swing AROUND, not a thing you throw) stays on the rope.
+  return target.type === 'payload' || isThrowableRock(target);
+}
+
+/** A rock or wreck light enough to throw: physical mass only, no per-content flag. */
+export function isThrowableRock(entity) {
+  if (!entity || (entity.type !== 'asteroid' && entity.type !== 'wreck')) return false;
+  const mass = Number(entity.mass);
+  return Number.isFinite(mass) && mass > 0 && mass < MASSIVE_ANCHOR_MIN_MASS;
 }
 
 // INF-016 — turning-target confidence. The intercept solver extrapolates the aim target
@@ -1236,7 +1242,9 @@ function releasePredictionIdentity(payloadId, releaseTarget, aimGeneration) {
   if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) {
     return `${String(payloadId)}:${kind}:${source}:invalid`;
   }
-  return `${String(payloadId)}:${kind}:${source}:point:${String(pos.x)}:${String(pos.z)}`;
+  // A point aim is named by its kind and source, never its coordinates: a pointer or stick that
+  // drifts a pixel is the same aim, so a queued throw is never cancelled by tiny motion.
+  return `${String(payloadId)}:${kind}:${source}:point`;
 }
 
 export { FALLBACK };

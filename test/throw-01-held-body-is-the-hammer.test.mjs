@@ -87,10 +87,10 @@ test('the held body swings at reduced strength; released, it hits at full streng
   } finally { Object.assign(MASSLINE2_FLAGS, saved); }
 });
 
-test('rocks are ammo: a loose room rock authored throwable arms the throw; a plain rock does not', () => {
-  const mk = (data) => ({ playerId: 1, entities: new Map([[1, { id: 1, team: 0 }], [7, { id: 7, type: 'asteroid', alive: true, data }]]),
+test('rocks are ammo by mass: any loose rock under the anchor mass arms the throw; a pivot-mass rock does not', () => {
+  const mk = (mass, data = {}) => ({ playerId: 1, entities: new Map([[1, { id: 1, team: 0 }], [7, { id: 7, type: 'asteroid', alive: true, mass, data }]]),
     player: { tether: { active: true, targetId: 7 } } });
-  assert.equal(isThrowArmPayload(mk({ throwable: true })), true);
-  assert.equal(isThrowArmPayload(mk({})), false);
-  assert.equal(isThrowArmPayload(mk({ isChunk: true })), true);
+  assert.equal(isThrowArmPayload(mk(220)), true, 'a light rock throws with no flag');
+  assert.equal(isThrowArmPayload(mk(5000)), false, 'an anchor-mass rock stays a pivot');
+  assert.equal(isThrowArmPayload(mk(5000, { throwable: true, isChunk: true })), false, 'old content flags do not decide it');
 });

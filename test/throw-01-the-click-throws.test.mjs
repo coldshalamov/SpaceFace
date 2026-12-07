@@ -28,7 +28,7 @@ function world({ payloadType = 'hostile' } = {}) {
   const player = add({ id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 40 },
     rot: 0, angVel: 0, mass: 40, radius: 12, flags: {}, data: { weapons: [], combat: {}, derived: {} } });
   const payload = payloadType === 'asteroid'
-    ? add({ id: 2, type: 'asteroid', alive: true, pos: { x: 120, z: 0 }, vel: { x: 0, z: 120 }, mass: 16, radius: 14, data: {} })
+    ? add({ id: 2, type: 'asteroid', alive: true, pos: { x: 120, z: 0 }, vel: { x: 0, z: 120 }, mass: 5000, radius: 14, data: {} })
     : add({ id: 2, type: 'ship', alive: true, team: 1, pos: { x: 120, z: 0 }, vel: { x: 0, z: 120 }, mass: 16, radius: 14,
       flags: {}, data: { ai: { archetype: 'raider' }, combat: {} } });
   const victim = add({ id: 3, type: 'ship', alive: true, team: 1, pos: { x: -500, z: 400 }, vel: { x: 0, z: 0 },

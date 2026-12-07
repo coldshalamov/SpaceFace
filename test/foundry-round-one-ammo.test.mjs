@@ -6,6 +6,7 @@
 // live admission path; no game boot.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { isThrowableRock } from '../src/systems/masslineThrow.js';
 import {
   FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_START, foundryHallFieldSpot, planFoundryHall,
 } from '../src/data/foundryHall.js';
@@ -90,6 +91,6 @@ test('round one: the live admission path seats all six beside the fuse and banks
   debris._installOpeningPocket(run);
   const rocks = state.entityList.filter(entity => entity.data?.openingPocket);
   assert.equal(rocks.length, 6, 'every round-one rock is admitted; none is silently dropped');
-  assert.ok(rocks.every(rock => rock.data.throwable));
+  assert.ok(rocks.every(rock => isThrowableRock(rock)));
   assert.deepEqual(rocks.map(rock => rock.pos), hall.openingRocks.map(({ x, z }) => ({ x, z })));
 });

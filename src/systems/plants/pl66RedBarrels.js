@@ -65,7 +65,7 @@ export const pl66RedBarrels = {
         this.helpers.spawnEntity({
           type: 'prop', mass: PL66_TUNING.barrelMass, radius: PL66_TUNING.barrelRadius,
           pos, vel: { x: 0, z: 0 },
-          data: { volatileBarrel: true, name: 'Volatile Barrel', throwable: true },
+          data: { volatileBarrel: true, name: 'Volatile Barrel' },
         });
       }
     }

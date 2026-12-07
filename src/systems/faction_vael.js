@@ -714,7 +714,7 @@ export const vaelLiens = {
       radius: 9, mass, hull: 200, hullMax: 200, collides: true,
       data: {
         lienAnchor: true, hostId: host.id, clampMass: mass,
-        throwable: true, scannable: true,
+        scannable: true,
         writ: opts.writ === true || undefined,
         name: 'Lien Anchor',
         scanLabel: `LIEN ANCHOR · +${mass}t clamped mass · throw it at somebody`,

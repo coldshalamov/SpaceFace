@@ -12,7 +12,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { input, domPointerMoveEvent } from '../src/systems/input.js';
 import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
-import { isThrowArmPayload } from '../src/systems/masslineThrow.js';
+import { isThrowArmPayload, isThrowableRock } from '../src/systems/masslineThrow.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { solveCadenceRelease } from '../src/combat/masslineReleaseGeometry.js';
 import { releaseWindowOpen } from '../src/ui/throwCue.js';
@@ -28,7 +28,7 @@ const POINTER = { clientX: 40, clientY: 40 };
 const lineDown = (host) => host.ingestLaneDomEvent(flightKeyDownDescriptor(host.state, { code: 'KeyF' }));
 const lineUp = (host) => host.ingestLaneDomEvent({ type: 'keyup', code: 'KeyF', pressed: false });
 
-function world({ payloadType = 'hostile', payloadData = null, swingOmega = 3.0 } = {}) {
+function world({ payloadType = 'hostile', payloadData = null, swingOmega = 3.0, payloadMass = 16 } = {}) {
   const state = createGameState(47);
   state.mode = 'flight';
   state.tick = 100; state.simTime = state.tick * DT;
@@ -41,7 +41,7 @@ function world({ payloadType = 'hostile', payloadData = null, swingOmega = 3.0 }
   const payload = payloadType === 'hostile'
     ? add({ id: 2, type: 'ship', alive: true, team: 1, pos: { x: 120, z: 0 }, vel: { x: 0, z: 120 }, mass: 16, radius: 14,
       flags: {}, data: { ai: { archetype: 'raider' }, combat: {} } })
-    : add({ id: 2, type: payloadType, alive: true, pos: { x: 120, z: 0 }, vel: { x: 0, z: 120 }, mass: 16, radius: 14,
+    : add({ id: 2, type: payloadType, alive: true, pos: { x: 120, z: 0 }, vel: { x: 0, z: 120 }, mass: payloadMass, radius: 14,
       data: payloadData || {} });
   const victim = add({ id: 3, type: 'ship', alive: true, team: 1, pos: { x: -500, z: 400 }, vel: { x: 0, z: 0 },
     mass: 30, radius: 14, flags: {}, data: { ai: { archetype: 'raider' }, combat: {} } });
@@ -207,31 +207,31 @@ test('a tap outside the release buffer still cuts immediately', () => withFlags(
   assert.equal(off.events.throw[0].mode, 'snap-manual', 'a tap outside the window still throws, unassisted');
 }));
 
-test('a Swarm arena debris rock arms the throw; a wreck-material one too; an Adventure rock cuts', () => withFlags(() => {
+test('a Swarm arena debris rock arms the throw; a wreck-material one too; an anchor-mass rock cuts', () => withFlags(() => {
   for (const [payloadType, data, label] of [
-    ['asteroid', { swarmArenaDebris: true, throwable: true, terrainAnchor: true }, 'debris rock'],
-    ['wreck', { swarmArenaDebris: true, throwable: true, terrainAnchor: true }, 'ballast wreck'],
+    ['asteroid', { swarmArenaDebris: true, terrainAnchor: true }, 'debris rock'],
+    ['wreck', { swarmArenaDebris: true, terrainAnchor: true }, 'ballast wreck'],
   ]) {
     const w = world({ payloadType, payloadData: data });
     assert.equal(isThrowArmPayload(w.state), false, `${label}: no throw arm before the latch`);
     w.latch();
-    assert.equal(isThrowArmPayload(w.state), true, `${label}: the flag arms the throw`);
+    assert.equal(isThrowArmPayload(w.state), true, `${label}: its mass arms the throw`);
     w.tick(20);
     lineDown(w.host); w.tick(5); lineUp(w.host); w.tick(30);
     assert.equal(w.events.throw.length, 1, `${label}: the tap threw it`);
     assert.equal(w.events.cut.length, 0, `${label}: no plain tether_cut`);
   }
 
-  const adv = world({ payloadType: 'asteroid', payloadData: {} });
+  const adv = world({ payloadType: 'asteroid', payloadData: {}, payloadMass: 5000 });
   adv.latch();
-  assert.equal(isThrowArmPayload(adv.state), false, 'an Adventure field asteroid is not throw-arm');
+  assert.equal(isThrowArmPayload(adv.state), false, 'an anchor-mass asteroid is not throw-arm');
   adv.tick(20);
   lineDown(adv.host); adv.tick(5); lineUp(adv.host); adv.tick(5);
   assert.equal(adv.events.throw.length, 0);
-  assert.equal(adv.events.cut.length, 1, 'an Adventure field asteroid still cuts');
+  assert.equal(adv.events.cut.length, 1, 'an anchor-mass asteroid still cuts');
 }));
 
-test('every rock the Swarm arena itself spawns is flagged throwable at spawn', () => {
+test('every rock the Swarm arena itself spawns is light enough to throw', () => {
   const SEED = 4242, ARENA = 'helios_core';
   const state = createGameState(SEED);
   const bus = createBus();
@@ -261,12 +261,11 @@ test('every rock the Swarm arena itself spawns is flagged throwable at spawn', (
   const debris = state.entityList.filter((e) => e.alive !== false && e.data && e.data[SWARM_DEBRIS_TAG] === true);
   assert.ok(debris.length >= 8, `the wave-1 room should field its cover (${debris.length})`);
   for (const rock of debris) {
-    assert.equal(rock.data.throwable, true,
-      `${rock.type} ${rock.id} (${rock.data.material || 'rock'}) spawned without the ammo flag`);
+    assert.ok(isThrowableRock(rock),
+      `${rock.type} ${rock.id} (${rock.data.material || 'rock'}) spawned at anchor mass ${rock.mass}`);
   }
   // The optic lattice is the arena's structure, not a loose rock — it keeps no flag.
   const lattice = state.entityList.filter((e) => e.data && e.data[SWARM_OPTIC_TAG] === true);
-  for (const cell of lattice) assert.notEqual(cell.data.throwable, true);
 
   // isThrowArmPayload accepts a spawned debris rock on the player's line.
   const rock = debris.find((e) => e.type === 'asteroid' && Number.isFinite(e.radius) && e.radius <= 9);

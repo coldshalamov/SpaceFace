@@ -34,7 +34,7 @@ import { activeFieldSnapshot } from './fields.js';
 import { ONBOARDING_CHOICE_SOURCE } from './missions.js';
 import { CONTRACT_47A_B0_TAG } from './missionShared.js';
 import { massline2Flag } from '../data/featureFlags.js';
-import { releaseAssistMode } from './masslineThrow.js';
+import { isThrowableRock, releaseAssistMode } from './masslineThrow.js';
 import { WHIP_IMPACT_SOLID } from './masslineImpacts.js';
 import { MODULES } from '../data/modules.js';
 import { DROP_KICK_CRUISE_SPEED } from './jettisonImpulse.js';
@@ -4146,7 +4146,7 @@ export const onboarding = {
   // FIX-03 — the lesson rock is expendable: the player's first massline:throw of ANY body
   // completes the swing beat, so a destroyed or lost authored rock is not a fail. The
   // objective adopts the nearest loose throwable in reach — the same ammo rule the throw
-  // arm uses (asteroid/wreck with `throwable` or `isChunk`, masslineThrow.isThrowArmPayload)
+  // arm uses (any asteroid or wreck under the anchor mass, masslineThrow.isThrowableRock)
   // — and ids.rock tracks it so latch, waypoint and kill reads all follow. An adopted body
   // is the world's, not the tableau's: _respawnRescueSlot/_removeRescueActors never delete
   // it. Only an empty pocket still fails and restages — retry, never a wall.
@@ -4185,10 +4185,9 @@ export const onboarding = {
     let bestD = 1800; // the beat's own out-of-reach bound — a farther "nearest" is not in reach
     for (const e of entities.values()) {
       if (!e || e.alive === false || !e.pos || e.id === st.playerId) continue;
-      if (e.type !== 'asteroid' && e.type !== 'wreck') continue;
+      if (!isThrowableRock(e)) continue;
       const d = e.data || {};
       if (d.rescue === true || d.onboarding === true) continue;
-      if (d.throwable !== true && d.isChunk !== true) continue;
       const dist = Math.hypot(e.pos.x - origin.x, e.pos.z - origin.z);
       if (dist < bestD) { bestD = dist; best = e; }
     }

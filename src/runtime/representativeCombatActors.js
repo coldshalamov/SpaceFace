@@ -40,7 +40,7 @@ const DOCKED = 4;
 const FORCE_RENDER = 8;
 const NEVER_CULL = 16;
 const OPENING_LESSON = 32;
-const THROWABLE = 64;
+const COMMANDER = 64;
 const TERRAIN_ANCHOR = 128;
 const TETHER_PAYLOAD = 256;
 const CHAMPION = 512;
@@ -387,12 +387,13 @@ const representativeType = (type) => type === 'ship' || type === 'asteroid' || t
 const finite = (value) => Number.isFinite(value) ? value : 0;
 const bit = (condition, flag) => condition === true ? flag : 0;
 const PROXY_BOSS = Object.freeze({ kind: 'proxy' });
+const COMMANDER_BOSS = Object.freeze({ kind: 'commander' });
 
 function encodeFlags(entity) {
   const { flags, data } = entity;
   const flagsWord = bit(flags?.noInterp, NO_INTERP) | bit(flags?.boosting, BOOSTING) | bit(flags?.docked, DOCKED)
     | bit(flags?.forceRender, FORCE_RENDER) | bit(flags?.neverCull, NEVER_CULL)
-    | bit(data.openingLesson, OPENING_LESSON) | bit(data.throwable, THROWABLE)
+    | bit(data.openingLesson, OPENING_LESSON) | bit(data.boss?.kind === 'commander', COMMANDER)
     | bit(data.terrainAnchor, TERRAIN_ANCHOR) | bit(data.tetherPayload, TETHER_PAYLOAD)
     | bit(data.boss != null, CHAMPION)
     | bit(data.masslineTetherable, TETHERABLE) | bit(data.masslineTetherable === false, NOT_TETHERABLE)
@@ -660,7 +661,6 @@ function updateAppearance(e, recipe, rows, at) {
     e.data.size = e.radius;
     if (recipe.data.authoredGeologySkin === true) e.data.placeTargetRadius = e.radius;
     e.data.openingLesson = Boolean(flags & OPENING_LESSON);
-    e.data.throwable = Boolean(flags & THROWABLE);
     e.data.terrainAnchor = Boolean(flags & TERRAIN_ANCHOR);
     e.data.tetherPayload = Boolean(flags & TETHER_PAYLOAD);
     e.data.masslineTetherable = flags & TETHERABLE ? true : flags & NOT_TETHERABLE ? false : undefined;
@@ -669,7 +669,7 @@ function updateAppearance(e, recipe, rows, at) {
     e.data.fractured = Boolean(flags & ROCK_FRACTURED);
   } else if (recipe.type === 'ship') {
     // The worker packs "this hull is a boss" in one bit; the render side needs presence only.
-    e.data.boss = flags & CHAMPION ? PROXY_BOSS : null;
+    e.data.boss = flags & CHAMPION ? (flags & COMMANDER ? COMMANDER_BOSS : PROXY_BOSS) : null;
     // A fitting belongs to this actor's life. Bind it when the facade first receives its recipe.
     if (changedRecipe && flags >= FLAG_DETAIL_RADIX) {
       e.data.bossDressing = bossDressings[Math.floor(flags / FLAG_DETAIL_RADIX)];

@@ -70,7 +70,6 @@ function placeCryoToys(props) {
     propRole,
     hazardType: 'debris',
     usable: true,
-    throwable: true,
     // FB-022: materializes as a dynamic room solid; the pocket rides its body.
     solid: true,
     dynamic: true,

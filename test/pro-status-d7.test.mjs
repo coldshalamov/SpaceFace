@@ -98,7 +98,6 @@ test('D7: flag ON adds one brazier 160 WU east of the second coil and retains al
   assert.equal(h.brazier.physicsBody.radius, 24);
   assert.equal(h.brazier.physicsBody.dynamic, true);
   assert.equal(h.brazier.data.masslineTetherable, true);
-  assert.equal(h.brazier.data.throwable, true);
   const ids = h.hazards().map((body) => body.id);
   h.bus.emit('survivalArena:installed', {});
   assert.deepEqual(h.hazards().map((body) => body.id), ids, 'another round keeps the existing bodies');

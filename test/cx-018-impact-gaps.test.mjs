@@ -2,6 +2,7 @@
 // masslineImpacts, swarmJuice, and swarmChain systems.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isThrowableRock } from '../src/systems/masslineThrow.js';
 import { readFileSync } from 'node:fs';
 
 import { createGameState } from '../src/core/gameState.js';
@@ -254,7 +255,7 @@ test('CX-018 Gap 2: gun-killed Wasp leaves a latchable, throwable hulk within 1 
     );
     assert.equal(hulks.length, 1, 'a gun-killed Wasp leaves one survival hulk within 1 step');
     const hulk = hulks[0];
-    assert.equal(hulk.data.throwable, true, 'survival hulk is flagged throwable');
+    assert.ok(isThrowableRock(hulk), 'survival hulk is light enough to throw (mass, not a flag)');
 
     // Latch the hulk and verify masslineThrow offers an aimed throw solution.
     rig.state.player.tether = {

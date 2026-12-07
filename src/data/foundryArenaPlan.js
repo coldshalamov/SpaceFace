@@ -208,7 +208,7 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
       : { x: anvil.x >= hall.start.x ? 1 : -1, z: 0 };
     toys.push({
       id: 'foundry_start_press_ram', kind: 'crusher', ram: true, pressId: startPress.id,
-      verb: 'kill', hazardType: 'debris', usable: true, throwable: false,
+      verb: 'kill', hazardType: 'debris', usable: true,
       pos: alongBearing(anvil, dir, -46), anvil, dir,
       radius: 60, strength: 240, anvilRadius: 22, falloff: 1.08,
       halfAngleRad: Math.PI / 9, edgeSoftRad: 0.1,
@@ -245,7 +245,6 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
       verb: 'kill',
       hazardType: 'debris',
       usable: true,
-      throwable: false,
       pos: { x: at.x + FOUNDRY_CRUSHER_MOUTH_WU, z: at.z },
       anvil: { x: at.x + FOUNDRY_CRUSHER_ANVIL_WU, z: at.z },
       dir: { x: 1, z: 0 },

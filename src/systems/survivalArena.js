@@ -2584,7 +2584,7 @@ export const survivalArena = {
         dynamic: true, ccd: true, material: 'debris', revision: 0,
       },
       data: { roomOwner: ARENA_ROOM_OWNER, roomSolidId: 'conveyor-workpiece',
-        conveyorWorkpiece: true, majorDebris: true, throwable: true },
+        conveyorWorkpiece: true, majorDebris: true },
     });
     if (body && body.id != null) this._roomIds.push(body.id);
   },
@@ -2669,7 +2669,7 @@ export const survivalArena = {
         roomDynamic: dynamic,
         // Room furniture is never a berth: the interact key must not fly the pilot at a wall.
         dockable: false,
-        ...(toy.entityType === 'asteroid' ? { masslineTetherable: true, throwable: true, majorDebris: true } : {}),
+        ...(toy.entityType === 'asteroid' ? { masslineTetherable: true, majorDebris: true } : {}),
         ...(toy.packagedPropFile ? { packagedPropFile: toy.packagedPropFile, packagedPropSlot: 'place', packagedPropRadius: radius } : {}),
         ...(plate ? { foundryPlate: { referenceRadius: plate.referenceRadius,
           halfWidth: plate.halfWidth, halfDepth: plate.halfDepth, halfHeight: plate.halfHeight } } : {}),

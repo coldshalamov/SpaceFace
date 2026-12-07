@@ -278,8 +278,8 @@ test('object readout advertises only finite whole cargo quantities and an honest
 
 test('a held throwable does not duplicate the world throw cue in its target readout', async () => {
   const { MASSLINE2_FLAGS } = await import('../src/data/featureFlags.js');
-  const wreck = entity('held-wreck', 'wreck', { throwable: true, scanned: true });
-  const other = entity('other-rock', 'asteroid', { throwable: true });
+  const wreck = { ...entity('held-wreck', 'wreck', { scanned: true }), mass: 400 };
+  const other = { ...entity('other-rock', 'asteroid'), mass: 220 };
   const player = entity('player', 'ship');
   const entities = new Map([[player.id, player], [wreck.id, wreck], [other.id, other]]);
   const base = {

@@ -319,7 +319,6 @@ test('the room-changing round wakes the crusher; rounds 1–9 plan no crusher', 
   // A readable, usable hazard — the pilot can throw bodies into the jaws.
   assert.equal(crusher.solid, undefined, 'the press is a law toy, not a wall');
   assert.equal(crusher.usable, true);
-  assert.equal(crusher.throwable, false);
   assert.ok(crusher.pos && crusher.anvil && crusher.dir && crusher.cycle,
     'the press carries its jaw geometry and warning/surge/calm clock');
   assert.equal(crusher.dir.x, 1, 'the jaws face the conveyor flow');

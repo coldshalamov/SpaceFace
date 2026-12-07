@@ -69,7 +69,7 @@ export const pl11TheFridge = {
       fridge = this.helpers.spawnEntity({
         type: 'prop', mass: PL11_TUNING.fridgeMass, radius: PL11_TUNING.fridgeRadius,
         immortal: true, pos, vel: { x: 0, z: 0 },
-        data: { isTheFridge: true, name: 'Household Fridge', throwKick: PL11_TUNING.throwKick, throwable: true },
+        data: { isTheFridge: true, name: 'Household Fridge', throwKick: PL11_TUNING.throwKick },
       });
     }
     this._fridgeId = fridge ? fridge.id : null;
