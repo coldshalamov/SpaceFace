@@ -324,8 +324,9 @@ export function controlSections(state) {
       ['Throttle forward', 'forward'],
       ['Reverse thrust', 'reverse'],
       ...steerRows,
-      ['Lateral thruster (left)', 'strafeLeft'],
-      ['Lateral thruster (right)', 'strafeRight'],
+      // A and D steer in the Pilot and Classic schemes, which leave the lateral thrusters keyless.
+      ...(bound('strafeLeft') ? [['Lateral thruster (left)', 'strafeLeft']] : []),
+      ...(bound('strafeRight') ? [['Lateral thruster (right)', 'strafeRight']] : []),
       ['Brake / full stop', 'brake'],
       ['Boost (hold) / Dash (tap)', 'boost'],
       ['Fire weapons', 'fire'],
@@ -572,6 +573,9 @@ export function rigStations(state) {
     if (s.padAction && !pad.main && WHEEL_SLICE_PAD_ACTIONS.has(s.padAction)) {
       pad = { main: `hold ${shortPad(gamepadButtonLabels('contextWheel', padMap)[0] || 'Y')}`, alt: 'wheel' };
     }
+    // A station with no key and no pad seat teaches nothing (the lateral thrusters where A and D steer):
+    // it leaves the diagram rather than reading 'not bound' twice.
+    if (!kb.main && !pad.main) continue;
     out.push({ ...s, kb, pad });
   }
   // Right mouse is telekinesis (owner 2026-12-07), never the Line: the mouse seat beside Fire. A pilot

@@ -57,4 +57,10 @@ test('the flight sheet drops keyless reel rows, teaches Tab once and never says 
   state.settings.controls.bindings = { reelIn: ['BracketLeft'], reelOut: ['BracketRight'] };
   const bound = controlSections(state).find((section) => section[0] === 'Flight')[1].map((row) => row[1]);
   assert.ok(bound.includes('reelIn') && bound.includes('reelOut'), 'a bound reel key brings its row back');
+  // A and D steer in the Pilot and Classic schemes: no keyless lateral-thruster rows there.
+  for (const scheme of ['pilot', 'classic']) {
+    const st = { settings: { controls: {}, gameplay: { controlScheme: scheme } }, mode: 'flight', ui: {} };
+    const rows = controlSections(st).find((section) => section[0] === 'Flight')[1].map((row) => row[1]);
+    assert.equal(rows.includes('strafeLeft') || rows.includes('strafeRight'), false, `${scheme}: no keyless strafe rows`);
+  }
 });
