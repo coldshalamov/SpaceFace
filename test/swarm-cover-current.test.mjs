@@ -302,15 +302,15 @@ test('cinder is a public swarm route and its cycled phases bind the machinery wi
 });
 
 test('the sluice window: field strength cycles warning->surge->calm inside a swarm wave', () => {
-  const h = bootCinderSwarm(2); // furnace_active — a cycled room
+  const h = bootCinderSwarm(21); // furnace_active — a cycled room
   assert.equal(h.plan.arenaPhase, 'furnace_active');
   assert.equal(h.system._cycleMachinery, true, 'machinery window bound for this room');
-  // Later swarm rounds hold their room law through the ~4 s arrival breath so a rock the
+  // Later swarm rounds hold their room law through the ~6 s arrival breath so a rock the
   // field would sling is not already flying into the fresh pack: the field is absent
   // until the breath ends, then installs on the next update.
   assert.equal(h.fields.live.get(ARENA_FIELD_SLOT_IDS[0]), undefined,
     'the arrival breath holds the room field back');
-  h.state.simTime = 4;
+  h.state.simTime = 6;
   h.system.update(1 / 60, h.state);
   const field = h.fields.live.get(ARENA_FIELD_SLOT_IDS[0]);
   assert.ok(field, 'the room field installs once the arrival breath passes');
@@ -333,13 +333,15 @@ test('the sluice window: field strength cycles warning->surge->calm inside a swa
 });
 
 test('a steady cinder room does not cycle — the window is bound to the phase, not the arena', () => {
-  const h = bootCinderSwarm(1); // loose_plate — not a cycled room
+  const h = bootCinderSwarm(7); // loose_plate — not a cycled room
   assert.equal(h.plan.arenaPhase, 'loose_plate');
   assert.equal(h.system._cycleMachinery, false, 'no window on an uncycled phase');
+  h.state.simTime = 6;
+  h.system.update(1 / 60, h.state);
   const field = h.fields.live.get(ARENA_FIELD_SLOT_IDS[0]);
   assert.ok(field, 'the steady current is still installed');
   const authored = field.strength;
-  h.state.simTime = 0.5;
+  h.state.simTime = 6.5;
   h.system.update(1 / 60, h.state);
   assert.equal(field.strength, authored, 'warning time does not silence a steady room');
   h.system.destroy();
@@ -347,10 +349,10 @@ test('a steady cinder room does not cycle — the window is bound to the phase, 
 
 test('the window is one physical law: surge carries both teams downstream, the wedge edge is safe', () => {
   const h = bootCinderSwarm(2);
-  // Same arrival breath as the cycle above: a later round's field installs ~4 s in.
+  // Same arrival breath as the cycle above: a later round's field installs ~6 s in.
   assert.equal(h.fields.live.get(ARENA_FIELD_SLOT_IDS[0]), undefined,
     'the arrival breath holds the room field back');
-  h.state.simTime = 4;
+  h.state.simTime = 6;
   h.system.update(1 / 60, h.state);
   const record = h.fields.live.get(ARENA_FIELD_SLOT_IDS[0]);
   assert.ok(record, 'installed field');

@@ -404,11 +404,11 @@ test('shutter_alternating: the pact room law reaches the swarm plan — ordinary
     assert.equal(plan.arenaPhase, 'shutter_alternating', `wave ${wave} runs the mutator's law`);
   }
   const plain1 = planWave({ seed: SEED, wave: 1, arenaId: ARENA, ruleset: SWARM });
-  assert.equal(plain1.arenaPhase, 'loose_plate', 'the cycle owns a plain wave 1');
+  assert.equal(plain1.arenaPhase, 'idle', 'the room column owns a plain wave 1');
   const plain25 = planWave({ seed: SEED, wave: 25, arenaId: ARENA, ruleset: SWARM });
   assert.notEqual(
     plain25.arenaPhase, 'shutter_alternating',
-    'the authored act owns a plain wave 25 — the mutator, not the cycle, is what changed it',
+    'the authored act owns a plain wave 25 — the mutator, not the room column, is what changed it',
   );
 });
 

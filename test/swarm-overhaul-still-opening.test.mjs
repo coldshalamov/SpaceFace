@@ -63,3 +63,42 @@ test('a later round holds its field law through the arrival breath, then install
   assert.deepEqual(installed, [[{ kind: 'cone' }]]);
   assert.equal(sys._deferredFields, null);
 });
+
+test('hall machines stay dormant through the six-second room-still breath, then arm once', () => {
+  const sys = Object.create(survivalArena);
+  const pilot = { id: 1, type: 'ship', pos: { x: 800, z: 800 }, vel: { x: 0, z: 0 } };
+  const state = { simTime: 6, tick: 360, playerId: 1, entities: new Map([[1, pilot]]), entityList: [pilot] };
+  const helpers = {
+    spawnEntity(spec) {
+      const entity = { ...spec, id: state.entities.size + 1 };
+      state.entities.set(entity.id, entity);
+      state.entityList.push(entity);
+      return entity;
+    },
+  };
+  Object.assign(sys, {
+    state,
+    ctx: { helpers },
+    _roomIds: [],
+    _roomSolids: new Map(),
+    _deferredFields: [{ kind: 'well' }],
+    _deferredUntil: 6,
+    _toys: [],
+  });
+  const toys = [
+    { id: 'foundry_furnace', kind: 'furnace', solid: true, pos: { x: 0, z: 0 }, radius: 34 },
+    { id: 'foundry_shutter_a', kind: 'shutter', solid: true, dynamic: true, pos: { x: 100, z: 0 }, radius: 20 },
+  ];
+  sys._materializeRoom(toys, 6);
+  sys._toys = toys;
+  const furnace = state.entityList.find(entity => entity.data?.roomToyId === 'foundry_furnace');
+  const shutter = state.entityList.find(entity => entity.data?.roomToyId === 'foundry_shutter_a');
+  assert.equal(furnace.data.roomMachineDormant, true, 'the plain furnace cannot bite during the first six seconds');
+  assert.equal(shutter.data.roomMachineDormant, true, 'the shutters cannot bite during the first six seconds');
+  const installed = [];
+  sys._installFields = specs => installed.push(specs);
+  sys._releaseRoundFields(state);
+  assert.equal(furnace.data.roomMachineDormant, undefined, 'the furnace arms when the breath releases');
+  assert.equal(shutter.data.roomMachineDormant, undefined, 'the shutters arm when the breath releases');
+  assert.equal(installed.length, 1);
+});

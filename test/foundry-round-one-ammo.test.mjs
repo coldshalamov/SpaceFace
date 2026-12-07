@@ -14,6 +14,8 @@ import { asteroidColliderRadius } from '../src/data/asteroidColliders.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { SHIPS } from '../src/data/ships.js';
 import { swarmArenaDebrisLayout, swarmArenaTierForRun } from '../src/data/swarmArenaLadder.js';
+import { swarmFloorKeepClear } from '../src/data/swarmFloor.js';
+import { planFoundryRockStockpiles } from '../src/data/foundryArenaPlan.js';
 import { planSwarmOpeningTerrain, swarmOpeningTerrainStage } from '../src/data/swarmOpeningTerrain.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
@@ -34,7 +36,7 @@ test('round one: six pebbles (not the old four 8-9 WU dots) flank the start-to-d
   const hall = planFoundryHall({ at: AT });
   const spots = hall.openingRocks.map(spot => local(hall, spot));
   assert.deepEqual(spots.map(({ x, z, r }) => [x, z, r]), [
-    [-30, 175, 13], [-215, 165, 12], [-60, 345, 12], [-110, 365, 13], [-200, 360, 12], [192, 180, 12],
+    [-30, 175, 13], [-215, 165, 12], [-60, 345, 12], [-110, 365, 13], [-200, 360, 12], [90, 175, 12],
   ]);
   const g = FOUNDRY_GATEHOUSE;
   // The lane the gatehouse pack pours down: from the door face to the start, door-wide.
@@ -93,4 +95,60 @@ test('round one: the live admission path seats all six beside the fuse and banks
   assert.equal(rocks.length, 6, 'every round-one rock is admitted; none is silently dropped');
   assert.ok(rocks.every(rock => isThrowableRock(rock)));
   assert.deepEqual(rocks.map(rock => rock.pos), hall.openingRocks.map(({ x, z }) => ({ x, z })));
+});
+
+test('hall stockpiles never land on shop pads, even when hall and pilot anchors differ', () => {
+  const hall = planFoundryHall({ at: { x: 720, z: -980 } });
+  const pads = swarmFloorKeepClear(FOUNDRY_ARENA_ID).map(pad => ({ x: hall.at.x + pad.x, z: hall.at.z + pad.z, radius: pad.radius }));
+  assert.ok(pads.length > 0, 'the hall has shop keep-clear zones');
+  for (const pile of planFoundryRockStockpiles(hall)) {
+    for (const rock of pile.spots) {
+      for (const pad of pads) {
+        assert.ok(Math.hypot(rock.x - pad.x, rock.z - pad.z) > rock.radius + pad.radius,
+          `${pile.id} rock at ${rock.x},${rock.z} lands on a shop pad`);
+      }
+    }
+  }
+});
+
+test('hall stockpiles: four authored piles, restocked only when drained and the pilot is clear', () => {
+  const run = { kind: 'survival', phase: 'active', ruleset: 'swarm', arenaId: FOUNDRY_ARENA_ID, seed: 4242, wave: 1 };
+  const hornet = SHIPS.find(ship => ship.id === 'ship_hornet');
+  const pilot = { id: 1, type: 'ship', pos: { ...FOUNDRY_HALL_START }, vel: { x: 0, z: 0 }, radius: hornet.collisionRadius };
+  const state = { run, playerId: pilot.id, entities: new Map([[pilot.id, pilot]]), entityList: [pilot], simTime: 0, tick: 0 };
+  const helpers = {
+    spawnEntity(spec) {
+      const entity = { ...spec, id: state.entities.size + 1 };
+      state.entities.set(entity.id, entity);
+      state.entityList.push(entity);
+      return entity;
+    },
+  };
+  const hall = ensureFoundryHall(state);
+  Object.assign(Object.create(survivalArena), { state, ctx: { helpers } })._materializeHall(hall);
+  const debris = Object.assign(Object.create(swarmArena), { state, helpers, _ids: [] });
+  debris._syncOpticLattice(run);
+  debris._installOpeningPocket(run);
+  debris._topUpHallStockpiles(run, 1, hall);
+  const counts = () => {
+    const out = new Map();
+    for (const rock of state.entityList.filter(entity => entity.alive !== false && entity.data?.stockpileId)) {
+      out.set(rock.data.stockpileId, (out.get(rock.data.stockpileId) || 0) + 1);
+    }
+    return out;
+  };
+  assert.deepEqual([...counts()].sort(), [
+    ['east_aisle', 4], ['gate_court', 6], ['north_aisle', 4], ['west_aisle', 4],
+  ]);
+  assert.equal(state.entityList.filter(entity => entity.alive !== false && entity.data?.stockpileId).length, 18,
+    'the loose cap has room for the authored stock and nothing else');
+  for (const rock of state.entityList.filter(entity => entity.data?.stockpileId === 'west_aisle')) rock.alive = false;
+  pilot.pos.x = -500;
+  pilot.pos.z = 0;
+  debris._topUpHallStockpiles(run, 1, hall);
+  assert.equal(counts().get('west_aisle') || 0, 0, 'a drained pile does not restock beside the pilot');
+  pilot.pos.x = 0;
+  pilot.pos.z = -700;
+  debris._topUpHallStockpiles(run, 1, hall);
+  assert.equal(counts().get('west_aisle'), 4, 'a drained pile restocks once the pilot is more than 600 WU away');
 });

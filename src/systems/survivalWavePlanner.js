@@ -47,6 +47,7 @@ import {
   swarmActIssues,
   swarmActPackages,
   swarmArenaPhase,
+  swarmArenaRoom,
   swarmCastPackages,
   swarmCastStreamFor,
   swarmFodderRoster,
@@ -340,6 +341,7 @@ export function hashSemanticWavePlan(plan) {
     ? { error: plan.error, issues: plan.issues, ok: false }
     : {
         arenaPhase: plan && plan.arenaPhase,
+        roomMachines: plan && plan.roomMachines,
         completionRules: plan && plan.completionRules,
         draftExpectation: plan && plan.draftExpectation,
         id: plan && plan.id,
@@ -783,6 +785,7 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
     // mutator that rewrites the room's law (shutter_alternating) wins over both — the same
     // applyMutators the recipe path runs, and the authored blurb contracts every wave.
     arenaPhase: applyMutators((act && act.arenaPhase) || swarmArenaPhase(w), mutators),
+    roomMachines: Object.freeze([...(swarmArenaRoom(w).machines || [])]),
     rewards,
     draftExpectation: isSwarmRefitWave(w)
       ? { kind: 'refit', choices: null }

@@ -1422,6 +1422,7 @@ function isContactHazardBody(entity) {
   if (!od) return false;
   if (od.killMachineAnvilId != null || od.killMachineId != null || od.hazard === true
     || od.machinery === true || od.hazardKind != null || od.freightString != null) return true;
+  if (od.roomMachineDormant === true) return false;
   if (od.roomKind === 'furnace' || od.roomKind === 'shutter' || od.roomKind === 'crusher') return true;
   if (od.hazardType != null && !isStaticWallBody(entity)) return true;
   return false;

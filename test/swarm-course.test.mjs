@@ -19,6 +19,7 @@ import { createRunState } from '../src/core/runState.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { survivalAnnounce, waveOpeningLine, MAX_LINES_PER_WAVE } from '../src/systems/survivalAnnounce.js';
 import { SWARM_COURSE, swarmCourseFor } from '../src/data/swarmCourse.js';
+import { SURVIVAL_ARENA_PHASES } from '../src/data/survivalWaves.js';
 import {
   SWARM_EVENT_BY_ID,
   SWARM_MINOR_WAGER_SCALE,
@@ -41,7 +42,7 @@ const LINE_EVENTS = new Set(['voice:say', 'alert']);
  *  matches what the round does to your throws). */
 const AUTHORED = [
   [1, 'Doors Open', 'Ten Wasps, one gate. Throw a rock.'],
-  [2, 'Second Helpings', 'Two gates. Let the wall gun work.'],
+  [2, 'Second Helpings', 'Two gates. Mind both doors.'],
   [3, 'Hot Potato', 'Catch the dart. Throw it home.'],
   [4, 'Mind the Gap', 'The lane kills for you. Stand clear.'],
   [5, 'Iron Maw', 'Throw right after its broadside.'],
@@ -159,7 +160,7 @@ test('the course is thirty frozen rows — the design table verbatim', () => {
     const row = SWARM_COURSE[round - 1];
     assert.ok(row, `round ${round} exists`);
     assert.ok(Object.isFrozen(row), `round ${round} is frozen`);
-    assert.deepEqual(Object.keys(row).sort(), ['name', 'question', 'round', 'twist', 'twistId']);
+    assert.deepEqual(Object.keys(row).sort(), ['name', 'question', 'room', 'round', 'twist', 'twistId']);
     assert.ok(row.question === null || typeof row.question === 'string');
     assert.equal(row.round, round);
     assert.equal(row.name, name, `round ${round}'s name is verbatim`);
@@ -168,6 +169,23 @@ test('the course is thirty frozen rows — the design table verbatim', () => {
     names.add(row.name);
   }
   assert.equal(names.size, 30, 'every round has a unique name');
+});
+
+
+test('room column replaces the 6-round cycle: valid phases, at most two machines, quiet rounds still', () => {
+  for (const row of SWARM_COURSE) {
+    assert.ok(SURVIVAL_ARENA_PHASES.includes(row.room.phase), `round ${row.round} names a valid phase`);
+    assert.ok(Array.isArray(row.room.machines), `round ${row.round} names its machines`);
+    assert.ok(row.room.machines.length <= 2, `round ${row.round} has at most two machines`);
+    assert.ok(row.room.machines.every(machine => ['furnace', 'shutters', 'crusher'].includes(machine)),
+      `round ${row.round} names only hall machines`);
+  }
+  assert.deepEqual(swarmCourseFor(13).room.machines, [], 'Lights Out names no machines');
+  assert.equal(swarmCourseFor(13).room.phase, 'idle', 'Lights Out keeps the room dark and still');
+  assert.deepEqual(swarmCourseFor(29).room.machines, [], 'Quiet names no machines');
+  assert.equal(swarmCourseFor(29).room.phase, 'idle', 'Quiet begins in a silent room');
+  assert.equal(swarmCourseFor(7).room.phase, 'loose_plate', 'Long Shots owns cover');
+  assert.equal(swarmCourseFor(8).room.phase, 'shutter_lane_close', 'Breadcrumbs owns the mined lane');
 });
 
 test('swarmCourseFor answers inside the thirty and is quiet past the win', () => {
@@ -252,7 +270,7 @@ test('a course round opens "ROUND N — NAME." with the twist as the second line
     const h = boot();
     openWave(h, wave);
     const texts = h.texts();
-    const course = swarmCourseFor(wave);
+    const course = swarmCourseFor(wave, 'helios_core');
     assert.ok(texts[0].startsWith(`ROUND ${wave} — ${course.name}.`),
       `wave ${wave} opens "ROUND ${wave} — ${course.name}." — got: ${texts[0]}`);
     assert.equal(texts[1], course.twist,

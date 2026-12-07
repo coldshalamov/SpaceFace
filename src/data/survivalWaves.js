@@ -450,22 +450,8 @@ function swarmProblemFromPackages(packages) {
  */
 export const physicalProblemFromPackages = swarmProblemFromPackages;
 
-/** Swarm plans have no authored recipe. The question is the opening plus the room. */
-export function questionFromSwarmPlan(plan) {
-  if (!plan || typeof plan !== 'object') return null;
-  const problem = swarmProblemFromPackages(plan.packages);
-  const phase = typeof plan.arenaPhase === 'string' ? plan.arenaPhase : 'idle';
-  const room = SURVIVAL_ROOM_QUESTIONS[phase] || SURVIVAL_ROOM_QUESTIONS.idle;
-  return freezeQuestion({
-    id: `${problem.id}+${room.id}`,
-    question: `${problem.question} ${room.clause}`,
-    answerVerb: problem.answerVerb,
-  });
-}
-
-/** Arc / endless look up the template. Swarm reads the generated opening. */
+/** Arc / endless look up the template. Swarm's round question is authored by swarmCourse. */
 export function questionForGeneratedPlan(plan, wave) {
-  if (plan && plan.swarm) return questionFromSwarmPlan(plan);
   return freezeQuestion(templateQuestionOf(wave));
 }
 

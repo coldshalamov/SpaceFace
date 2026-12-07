@@ -9787,8 +9787,8 @@ export function preloadAuthoredPartLibrary(renderer, options = {}) {
 }
 
 const nativeFoundryFurniture = new Map();
-for (const arenaPhase of ['furnace_active', 'shutter_slow']) {
-  const toys = planFoundryFurniture({ arenaPhase });
+for (const [arenaPhase, machines] of [['furnace_active', ['furnace']], ['shutter_slow', ['shutters']]]) {
+  const toys = planFoundryFurniture({ arenaPhase, machines });
   for (const toy of toys) {
     if (toy.solid === true && ['gate', 'furnace', 'shutter'].includes(toy.kind)) {
       nativeFoundryFurniture.set(toy.id, toy);

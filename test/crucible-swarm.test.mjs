@@ -168,12 +168,11 @@ function named(emitted, event) {
 // the curve
 // ---------------------------------------------------------------------------
 
-test('every swarm wave names a live enemy, a legal gate and a room that is never idle', () => {
+test('every swarm wave names a live enemy, a legal gate and the room column replaces the 6-round cycle', () => {
   for (let wave = 1; wave <= 120; wave++) {
     const plan = planWave({ seed: SEED, arenaId: ARENA, wave, ruleset: SWARM_RULESET });
     assert.ok(!plan.error, `wave ${wave} plans`);
     assert.equal(plan.mode, SWARM_RULESET);
-    assert.notEqual(plan.arenaPhase, 'idle', `wave ${wave} room is doing something`);
     assert.equal(plan.arenaPhase, (swarmActFor(wave) && swarmActFor(wave).arenaPhase) || swarmArenaPhase(wave));
     assert.ok(plan.schedule.length > 0, `wave ${wave} has an opening burst`);
     for (const entry of plan.schedule) {
