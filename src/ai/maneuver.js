@@ -303,13 +303,10 @@ export class ManeuverPlanner {
     this.squadFrames = config.squadFrames === false
       ? null
       : (config.squadFrames || createSquadFrameDirector({ seed: this.seed }));
-    // LEAN-SIM A2 (SF_SIM_LEAN, default off): every plan carries a frozen steering goal and its
-    // controls come from the one goal law (steerGoalControls), which the steering motor
-    // (src/ai/steeringMotor.js) re-runs from the live pose on every step until the next plan.
-    // Opt-in: the tactical stack turns it on under SF_SIM_LEAN (stack.js). Off: no goal, the
-    // shipped tail, byte-identical.
-    this.steeringGoals = config.steeringGoals === true;
-    this.goalOut = this.steeringGoals ? emptyGoalControls() : null;
+    // Every plan carries a frozen steering goal and its controls come from the one goal law
+    // (steerGoalControls), which the steering motor (src/ai/steeringMotor.js) re-runs from the
+    // live pose on every step until the next plan.
+    this.goalOut = emptyGoalControls();
   }
 
   plan({ tick, entityId, perception, behavior, directive }) {
@@ -404,20 +401,9 @@ export class ManeuverPlanner {
       if (queued) intent = { ...intent, formationSlot: { x: queued.x, z: queued.z } };
     }
     // The sensor frame carries no angular-velocity channel, so differentiate the wrapped
-    // heading between plan calls; the yaw request below closes on this measured rate
-    // (see yawRateTorqueFor).
-    let measuredWy;
-    if (this.steeringGoals) {
-      // LEAN-SIM A2: the steering motor shares this differentiator (see measureYawRate).
-      measuredWy = measureYawRate(runtime, selfPose.rot, tick);
-    } else {
-      const rotGapTicks = Number.isInteger(runtime.lastRotTick) ? Math.max(1, tick - runtime.lastRotTick) : 1;
-      measuredWy = Number.isFinite(runtime.lastRot)
-        ? wrapAngle(selfPose.rot - runtime.lastRot) / (rotGapTicks / 60)
-        : 0;
-      runtime.lastRot = selfPose.rot;
-      runtime.lastRotTick = tick;
-    }
+    // heading between plan calls; the yaw request below closes on this measured rate (see
+    // yawRateTorqueFor). The steering motor shares this differentiator (see measureYawRate).
+    const measuredWy = measureYawRate(runtime, selfPose.rot, tick);
     const formationDistance = distance2(selfPose.pos, intent.formationSlot || selfPose.pos);
     const formationBound = Math.max(1, intent.formationBound || 0);
     const rejoinDistance = formationBound * this.config.formationRejoinFraction;
@@ -474,11 +460,11 @@ export class ManeuverPlanner {
     } else {
       desired = desiredForIntent(intent, selfPose, target, contactSource, this.seed, entityId, this.config, hullScale);
     }
-    // LEAN-SIM A2: the goal's track point rides the live target only when this branch aimed it at
-    // the target (a hunt or intercept lead, the dart's lesson point on the pilot) and no later
-    // stage (level route, recover beat, reflex, rock dodge, crossing) replaced that point.
-    const goalBranchPos = this.steeringGoals ? desired.desiredPos : null;
-    const goalFollowsTarget = this.steeringGoals && target != null && (huntClosing
+    // The goal's track point rides the live target only when this branch aimed it at the target
+    // (a hunt or intercept lead, the dart's lesson point on the pilot) and no later stage (level
+    // route, recover beat, reflex, rock dodge, crossing) replaced that point.
+    const goalBranchPos = desired.desiredPos;
+    const goalFollowsTarget = target != null && (huntClosing
       || (!choreo && !!dartLessonPoint)
       || (!choreo && !dartLessonPoint && !mustRejoin && intentSeeksTarget(intent, target)));
     // A closed level (the Foundry): a hull whose straight line to its goal runs into a partition
@@ -636,258 +622,20 @@ export class ManeuverPlanner {
       runtime.lastDesiredUnitX = desiredUnit.x;
       runtime.lastDesiredUnitZ = desiredUnit.z;
     }
-    if (this.steeringGoals) {
-      return this._planSteeringGoal(entityId, tick, runtime, {
-        self, choreo, selfPose, intent, target, huntClosing, dartLessonPoint, disruption, desired, reflex,
-        kind, reason, desiredUnit, rawDesiredUnit, measuredWy, formationDistance, formationBound, hullScale,
-        temperament, speed, intentionalHold, mustRejoin, rejoinDistance, directive,
-        goalBranchPos, goalFollowsTarget,
-      });
-    }
-    // Some combat phases hold or return to a formation point while charging a fixed gun. Keep the
-    // translational request pointed at that slot, but let the authored intent explicitly aim the
-    // ship's nose at its target so HOLD does not turn a firing window into deterministic misses.
-    // An obstacle dodge is translational — the tracked route drives the forward/strafe channels
-    // whatever the nose points at, so a rock in the dodge cone must not steal the firing face.
-    // Vetoing it made every ring pass through arena cover a firing blackout: the nose chased the
-    // whipping dodge route and fixed mounts sprayed past a stationary target (D38).
-    // A dodging pilot sacrifices the firing face during the jink; a gunner keeps the nose
-    // on target through everything short of an obstacle dodge.
-    // A doctrine that commits a firing corridor or a mass-committed charge publishes an absolute
-    // faceAngle: the nose rides that bearing through the window, so a dodged target cannot pull
-    // the line back onto itself. A reflex dodge still drops the override — hull integrity beats
-    // commitment.
-    const facingUnit = !dartLessonPoint && !(reflex && reflex.dropAim) && Number.isFinite(intent.faceAngle)
-      ? { x: Math.cos(intent.faceAngle), z: Math.sin(intent.faceAngle) }
-      : !dartLessonPoint && intent.faceTarget === true && target && !(reflex && reflex.dropAim)
-        ? unit2(target.pos.x - selfPose.pos.x, target.pos.z - selfPose.pos.z, desiredUnit.x, desiredUnit.z)
-        : desiredUnit;
-    const heading = Math.atan2(facingUnit.z, facingUnit.x);
-    const angleError = wrapAngle(heading - selfPose.rot);
-    // The commanded heading itself moves (a target bearing rotates as both ships fly). A
-    // rate-only loop can only match that motion by holding a constant lag — measured: a wasp
-    // on a strike run parked ~28 deg off the player through the whole fire window and missed.
-    // Differentiate the commanded heading between plan calls and feed it forward so the rate
-    // channel tracks the bearing instead of lagging it.
-    const headingGapTicks = Number.isInteger(runtime.lastHeadingTick) ? Math.max(1, tick - runtime.lastHeadingTick) : 1;
-    const headingRate = Number.isFinite(runtime.lastHeading)
-      ? wrapAngle(heading - runtime.lastHeading) / (headingGapTicks / 60)
-      : 0;
-    runtime.lastHeading = heading;
-    runtime.lastHeadingTick = tick;
-    const forwardDot = Math.cos(selfPose.rot) * desiredUnit.x + Math.sin(selfPose.rot) * desiredUnit.z;
-    const rightDot = -Math.sin(selfPose.rot) * desiredUnit.x + Math.cos(selfPose.rot) * desiredUnit.z;
-    const arrival = desired.arrivalDistance == null ? Infinity : desired.arrivalDistance;
-    const slowRadius = choreo && !choreo.coast && !huntClosing
-      ? this.config.arrivalRadius
-      : approachSlowRadius(kind, formationBound, this.config, intent);
-    const envelope = motionEnvelope(kind, intent, arrival, formationDistance, formationBound, this.config, hullScale);
-    if (choreo && !choreo.coast && !huntClosing) {
-      const frac = Number.isFinite(choreo.speedFraction) ? choreo.speedFraction : 0.8;
-      envelope.maxSpeed = this.config.interceptSpeed * (hullScale && hullScale.speed > 0 ? hullScale.speed : 1) * frac;
-    }
-    if (huntClosing) {
-      // The hunt order owns the closing budget: boost speed, still inside the hull's own
-      // physical limit. The temperament scaling below keeps each pilot's appetite intact.
-      const scale = hullScale && hullScale.speed > 0 ? hullScale.speed : 1;
-      envelope.maxSpeed = this.config.huntSpeed * scale;
-      envelope.maxClosingSpeed = envelope.maxSpeed * 1.5;
-    }
-    if (!choreo) {
-      // Verve is the pilot's speed appetite; reflex bursts and hot plates gate it further.
-      envelope.maxSpeed *= 0.88 + 0.24 * temperament.verve;
-      if (reflex) {
-        envelope.maxSpeed = Math.max(6, envelope.maxSpeed * reflex.speedScale);
-        if (Number.isFinite(envelope.maxClosingSpeed)) {
-          envelope.maxClosingSpeed *= Math.min(1, reflex.speedScale);
-        }
-      }
-    }
-    // Authored civilian waypoints can themselves travel faster than the stationary
-    // intercept budget (e.g. a 160-WU ring at 0.55 rad/s). Close in that moving frame
-    // using the existing approach allowance; physical propulsion still caps the hull.
-    // An obstacle dodge owns its slower emergency route and never inherits this budget.
-    if (intent.reason?.startsWith('vignette_motion:') && intent.targetId == null
-      && intent.formationVelocity && !desired.obstacleAvoidance && !reflex) {
-      const pointSpeed = Math.hypot(intent.formationVelocity.x, intent.formationVelocity.z);
-      if (pointSpeed > 0) envelope.maxSpeed = Math.max(envelope.maxSpeed,
-        pointSpeed + this.config.maxApproachClosingSpeed * hullScale.closing);
-    }
-    if (disruption.phase === 'recover' || disruption.phase === 'regroup') {
-      const scale = hullScale && hullScale.speed > 0 ? hullScale.speed : 1;
-      envelope.maxSpeed = Math.min(envelope.maxSpeed,
-        (disruption.phase === 'recover' ? this.config.holdSpeed : this.config.patrolSpeed) * scale);
-    }
-    if (kind === ManeuverKind.ORBIT && target) {
-      const ringRadius = Number.isFinite(intent.preferredRange) ? intent.preferredRange : this.config.orbitRadius;
-      if (distance2(selfPose.pos, target.pos) > ringRadius + this.config.orbitFarClosingMargin) {
-        envelope.maxClosingSpeed = this.config.interceptSpeed * this.config.orbitFarClosingScale *
-          (hullScale && hullScale.closing > 0 ? hullScale.closing : 1);
-      }
-    }
-    const slowDartApproach = dartLessonPoint && kind === ManeuverKind.INTERCEPT;
-    if (slowDartApproach) {
-      envelope.maxSpeed *= 0.5;
-      envelope.maxClosingSpeed *= 0.5;
-    }
-    const closing = target ? closingSpeed(selfPose, target) : 0;
-    const localClosingLimit = target
-      ? closeApproachLimit(kind, intent, selfPose, target, this.config, envelope.maxClosingSpeed)
-      : envelope.maxClosingSpeed;
-    const velocityAlongDesired = selfPose.vel.x * desiredUnit.x + selfPose.vel.z * desiredUnit.z;
-    const speedLimited = speed > envelope.maxSpeed + this.config.speedBrakeSlack;
-    const closingLimited = target && closing > localClosingLimit + this.config.closingBrakeSlack;
-    let throttle = arrival < slowRadius ? saturate(arrival / slowRadius) : 1;
-
-    if (envelope.maxSpeed > 0 && speed > envelope.maxSpeed) {
-      const over = speed - envelope.maxSpeed;
-      throttle *= clamp(1 - over / Math.max(envelope.maxSpeed, 1), 0, 1);
-    }
-    const turnGate = this.config.turnBeforeBurnAngle * hullScale.turnBeforeBurn;
-    if (Math.abs(angleError) > turnGate) throttle *= 0.35;
-    if (velocityAlongDesired > envelope.maxSpeed) throttle *= 0.25;
-
-    const allowReverse = kind === ManeuverKind.HOLD || kind === ManeuverKind.FORMATION || speedLimited;
-    const tracked = desired.control === 'track' && desired.desiredPos && kind !== ManeuverKind.CLEAR_DEADLOCK;
-    let rawForward;
-    let rawRight;
-    // A cohort ballistic dodge is the same class of emergency as a reflex jink: the
-    // thrown body is ballistic and cannot yield, so formation strafe authority and the
-    // gentle input slew would deliver the escape line too late (M11 5↔6 graze).
-    const choreoDodge = !!(choreo && choreo.dodge);
-    const lateralBurst = isLateralBurst(reflex) || choreoDodge;
-    const strafeAuthority = lateralBurst
-      ? Math.max(strafeAuthorityForKind(kind), this.config.reflexStrafeAuthority)
-      : strafeAuthorityForKind(kind);
-    if (tracked) {
-      const axes = desiredAxes(selfPose, desired, desiredUnit, hullScale, this.config);
-      rawForward = allowReverse ? axes.forward : Math.max(0, axes.forward);
-      rawRight = axes.right * strafeAuthority;
-      if (choreoDodge) {
-        // The dodge line typically sits well off the nose — the escape needs the hull's
-        // reverse and strafe thrusters at full deflection, so the turn-before-burn cut
-        // and the gentle PD demand must not starve the channels mid-escape (M11 5↔6).
-        rawForward = clamp(rawForward * this.config.dodgeChannelGain, -1, 1);
-        rawRight = clamp(rawRight * this.config.dodgeChannelGain, -1, 1);
-      } else if (Math.abs(angleError) > turnGate) {
-        rawForward *= 0.35;
-      }
-      if (envelope.maxSpeed > 0 && speed > envelope.maxSpeed) rawForward *= throttle;
-    } else {
-      rawForward = (allowReverse ? forwardDot : Math.max(0, forwardDot)) * throttle;
-      rawRight = rightDot * (lateralBurst ? Math.max(throttle, this.config.reflexStrafeAuthority) : throttle) * strafeAuthority;
-    }
-    if (speedLimited || (!intent.crossingLane && closingLimited)) {
-      rawForward = Math.min(rawForward, speedLimited ? 0.04 : 0.18);
-      if (!intent.crossingLane && !lateralBurst) {
-        rawRight *= 0.35;
-      }
-    }
-    if (intentionalHold) {
-      rawForward = 0;
-      rawRight = 0;
-    }
-    if (choreo && choreo.coast && !huntClosing && !desired.obstacleAvoidance) {
-      rawForward = 0;
-      rawRight = 0;
-    }
-
-    const emergencyManeuver = desired.obstacleAvoidance || desired.obstacleBrake
-      || kind === ManeuverKind.RETREAT || kind === ManeuverKind.ESCAPE_TETHER;
-    // Row 491 wind-up tell: during the doctrine's telegraph cue the hull settles onto the
-    // attack line — reduced turn authority and calmer inputs (straightening), never an
-    // emergency lane (choreographed hulls fly authored beats, not the tell).
-    const windupTell = !choreo && intent.windup === true;
-    const rawTorqueYaw = choreo && choreo.coast && !desired.obstacleAvoidance
-      ? 0
-      : yawRateTorqueFor(angleError, measuredWy, headingRate, kind, this.config, hullScale,
-        windupTell ? WINDUP_TURN_SCALE : 1);
-    // Poise scales control slew: a calm pilot leans into inputs, a twitchy one snaps. A wind-up
-    // leans further — the tell is a steadying, not a twitch.
-    const poiseSlew = (1.18 - 0.7 * temperament.poise) / (windupTell ? WINDUP_SLEW_CALM : 1);
-    const smooth = smoothControls(runtime, tick, {
-      forward: rawForward,
-      right: rawRight,
-      torqueYaw: rawTorqueYaw,
-    }, this.config, { emergency: emergencyManeuver || lateralBurst, dodge: choreoDodge, slew: hullScale.slew * poiseSlew });
-
-    const boostWanted = ((kind === ManeuverKind.RETREAT || kind === ManeuverKind.ESCAPE_TETHER || kind === ManeuverKind.CLEAR_DEADLOCK) &&
-      speed < envelope.maxSpeed * 0.85 && Math.abs(angleError) < 0.78)
-      || (huntClosing && speed < envelope.maxSpeed * 0.95 && Math.abs(angleError) < 0.62)
-      || (reflex != null && reflex.boost === true && Math.abs(angleError) < 0.9);
-    const boost = boostWanted && !slowDartApproach && !desired.obstacleAvoidance && !desired.obstacleBrake
-      && !(reflex && reflex.simmer) && !disruption.active
-      && selfPose.energyFraction >= this.config.minBoostEnergyFraction && selfPose.heatFraction <= this.config.maxBoostHeatFraction;
-    const slotSpeed = choreo && choreo.slotVel
-      ? Math.hypot(choreo.slotVel.x || 0, choreo.slotVel.z || 0)
-      : 0;
-    // crossingLane strips the arrival brake (a committed charge/flyby pass must not slow into
-    // its own run point), but defensive reflexes still beat commitment: reflex.brake fires only
-    // on an imminent closing contact, the same exception dropAim takes against faceAngle.
-    const brake = desired.obstacleBrake || (choreo && choreo.coast
-      ? false
-      : (intent.crossingLane ? speedLimited : (speedLimited || closingLimited)) || (reflex != null && reflex.brake === true) || (!desired.contactSeek && !(choreo && slotSpeed > 12) && (kind === ManeuverKind.HOLD || kind === ManeuverKind.FORMATION) &&
-        arrival < slowRadius && speed > Math.max(4, arrival / 2)));
-    const trajectory = EMPTY_TRAJECTORY;
-    const request = makeThrusterRequest(entityId, tick, {
-      kind,
-      forceLocal: { forward: smooth.forward, right: smooth.right },
-      torqueYaw: smooth.torqueYaw,
-      boost,
-      brake,
-      targetHeading: heading,
-      horizonTicks: 1,
-      trajectory,
-      reason,
-    }, { freeze: NO_FREEZE });
-    runtime.lastKind = kind;
-    runtime.lastRequest = request;
-
-    if (this.trace) {
-      this.trace.emit({
-        tick,
-        layer: TraceLayer.MANEUVER,
-        entityId,
-        squadId: directive && directive.squadId,
-        decision: 'plan_trajectory_and_thrusters',
-        selected: request,
-        candidates: [
-          { kind: intent.kind, reason: intent.reason, formationDistance },
-          { kind: ManeuverKind.FORMATION, eligible: mustRejoin, bound: formationBound, rejoinDistance },
-          { kind: ManeuverKind.CLEAR_DEADLOCK, stationaryTicks: runtime.stationaryTicks },
-        ],
-        context: {
-          targetId: target && target.id,
-          speed,
-          speedBudget: envelope.maxSpeed,
-          closingSpeed: closing,
-          closingLimit: localClosingLimit,
-          speedLimited,
-          closingLimited,
-          angleError,
-          rawForward,
-          rawRight,
-          rawTorqueYaw,
-          energyFraction: selfPose.energyFraction,
-          heatFraction: selfPose.heatFraction,
-          breakFormation: intent.breakFormation,
-          faceTarget: intent.faceTarget === true && !!target,
-          obstacleAvoidance: desired.obstacleAvoidance === true,
-          heading,
-          reflex: reflex ? reflex.kind : null,
-          temperament: temperament.id,
-        },
-      });
-    }
-    return request;
+    return this._planSteeringGoal(entityId, tick, runtime, {
+      self, choreo, selfPose, intent, target, huntClosing, dartLessonPoint, disruption, desired, reflex,
+      kind, reason, desiredUnit, rawDesiredUnit, measuredWy, formationDistance, formationBound, hullScale,
+      temperament, speed, intentionalHold, mustRejoin, rejoinDistance, directive,
+      goalBranchPos, goalFollowsTarget,
+    });
   }
 
   /**
-   * LEAN-SIM A2: the plan tail under SF_SIM_LEAN. Every plan-level decision (kind, track point or
-   * world direction, heading mode, envelope, slow radius, strafe authority, turn scale, slew,
-   * emergency/dodge, angle gate, boost/brake eligibility) is frozen into a goal; the controls come
-   * from steerGoalControls on the plan pose, so on the plan tick they are exactly what the shipped
-   * tail computes. Between plans the steering motor re-runs the same law from the live pose.
+   * The plan tail: every plan-level decision (kind, track point or world direction, heading
+   * mode, envelope, slow radius, strafe authority, turn scale, slew, emergency/dodge, angle
+   * gate, boost/brake eligibility) is frozen into a goal; the controls come from
+   * steerGoalControls on the plan pose, so on the plan tick they are exactly the plan's own
+   * controls. Between plans the steering motor re-runs the same law from the live pose.
    */
   _planSteeringGoal(entityId, tick, runtime, c) {
     const config = this.config;

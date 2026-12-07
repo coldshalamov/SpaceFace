@@ -12,7 +12,6 @@ import test from 'node:test';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
-import { resetSimCoreFlags, setSimCoreFlags } from '../src/core/simCoreFlags.js';
 import { markFieldRockAtRest } from '../src/systems/spawnClearance.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -58,8 +57,6 @@ import {
 const DT = SIM_DT;
 
 test('exact field promotion keeps the native yaw rate used by fracture', async () => {
-  const previous = globalThis.__SF_SIM_CORE_FLAGS__;
-  setSimCoreFlags({ ...previous, s0BodySleep: true });
   let owner;
   try {
     owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
@@ -76,9 +73,6 @@ test('exact field promotion keeps the native yaw rate used by fracture', async (
     assert.ok(-body.angvel().y > 0, 'the first solve retains spin for fracture');
   } finally {
     owner?.dispose();
-    if (previous === undefined) delete globalThis.__SF_SIM_CORE_FLAGS__;
-    else globalThis.__SF_SIM_CORE_FLAGS__ = previous;
-    resetSimCoreFlags();
   }
 });
 const ARENA = 'helios_core';

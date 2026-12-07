@@ -19,7 +19,6 @@ import { overrideDirectiveForWingOrder, perceptionForWingOrderCombatDoctrine } f
 import { normalizeFactionBehaviorProfile } from './factionBehavior.js';
 import { shouldOwnerThink } from '../core/activityScheduler.js';
 import { TABLE_AI_AUTHORITY_WU } from '../render/tabletopPolicy.js';
-import { simCoreFlag } from '../core/simCoreFlags.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 
 const NORMALIZED_ROSTER_FLAG = '__spacefaceNormalizedAIRoster';
@@ -76,10 +75,6 @@ export class TacticalAIStack {
     this.friendlySeparationCell = Number.isFinite(configuredSeparation)
       ? null : { value: DEFAULT_FRIENDLY_SEPARATION_RADIUS, valueOf() { return this.value; } };
     if (this.friendlySeparationCell) maneuverConfig.friendlySeparationRadius = this.friendlySeparationCell;
-    // LEAN-SIM A2: under SF_SIM_LEAN the planner leaves a steering goal on every request and the
-    // off-slot lane below lets the maneuver port's steering motor fly it (no re-plan, no stale
-    // control replay). Read once per stack, like leanSchedule. Flag off: no goals.
-    if (maneuverConfig.steeringGoals === undefined && simCoreFlag('simLean')) maneuverConfig.steeringGoals = true;
     this.maneuver = new ManeuverPlanner({ seed: this.seed, trace: traceForLayer(activeTrace, TraceLayer.MANEUVER), config: maneuverConfig });
     this.combatDoctrine = new CombatDoctrineRuntime({ seed: this.seed });
     const runtimeConfig = config.runtime && typeof config.runtime === 'object' ? config.runtime : {};
@@ -93,30 +88,22 @@ export class TacticalAIStack {
     // stagger slot — the refresh window is then a single tick, which is exactly the schedule the
     // stagger was written for.
     this.thinkPeriodTicks = normalizePositiveInt(runtimeConfig.decisionIntervalTicks, 1);
-    // LEAN-SIM (SF_SIM_LEAN, default off): the per-hull refresh slot follows the think interval
-    // (id % 6 at the production 6-tick interval: 10 Hz decisions, steering still every step), and
-    // the non-doctrine member batch spreads over the same period. A stack pinned at or below the
-    // legacy 3-tick slot keeps it. Flag off: the shipped id % 3 slot and the configured spread.
-    // Read once per stack: the bench --ab lane builds a fresh system per arm.
-    this.leanSchedule = simCoreFlag('simLean');
-    this.refreshPeriodTicks = this.leanSchedule
-      ? Math.max(DOCTRINE_REFRESH_TICKS, this.thinkPeriodTicks)
-      : DOCTRINE_REFRESH_TICKS;
-    if (this.leanSchedule && this.memberBatchSpreadTicks > 1) {
+    // The per-hull refresh slot follows the think interval (id % 6 at the production 6-tick
+    // interval: 10 Hz decisions, steering still every step), and the non-doctrine member batch
+    // spreads over the same period. A stack pinned at or below the legacy 3-tick slot keeps it.
+    this.refreshPeriodTicks = Math.max(DOCTRINE_REFRESH_TICKS, this.thinkPeriodTicks);
+    if (this.memberBatchSpreadTicks > 1) {
       this.memberBatchSpreadTicks = Math.max(this.memberBatchSpreadTicks, this.refreshPeriodTicks);
     }
-    // The three call-paced thinkers keep the legacy 3-tick period under lean, so the flag changes
-    // how often each hull decides and never the fight's tempo in seconds:
+    // The three call-paced thinkers keep the legacy 3-tick period so their call-count windows
+    // hold in seconds:
     // - the encounter director steps phaseTick, its cooldowns, the pressure ramp and the breather
     //   counters once per call against call-count windows (buildMinTicks 180, peakMaxTicks 420,
     //   reinforcementCooldownTicks 240...); at 6 every window would take twice as long;
     // - the squad commander slews formationHeading by formationTurnPerTick once per call;
     // - the enemy mind caps its utility thinks at maxThinksPerUpdate per call and checks reflexes
     //   once per call.
-    // Flag off it is the think interval, as shipped.
-    this.pacedPeriodTicks = this.leanSchedule
-      ? Math.min(this.thinkPeriodTicks, DOCTRINE_REFRESH_TICKS)
-      : this.thinkPeriodTicks;
+    this.pacedPeriodTicks = Math.min(this.thinkPeriodTicks, DOCTRINE_REFRESH_TICKS);
     // The director paces in calls (phaseTick++, cooldowns--), so it stays on the think interval
     // even when the stack is called every tick; between its updates the last result stands.
     this.lastDirectorTick = -Infinity;
@@ -297,49 +284,40 @@ export class TacticalAIStack {
           ? memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick, this.refreshPeriodTicks)
           : true;
         // Phased schedule: an off-slot member keeps its last decision — selection, doctrine and
-        // squad orders wait for the member's own slot, the cadence the old shared think tick
-        // gave them. Steering does not wait: the enemy mind's own maneuver and the authored
-        // shaping (pallet-jack freight, kilnback burns) re-plan against the cached picture on
-        // every tick, the same live motor loop the legacy inter-think lane ran. A member with
-        // no decision to replay — a fresh spawn — falls through and thinks immediately, off-slot.
+        // squad orders wait for the member's own slot. Steering does not wait: an ordinary hull's
+        // cached maneuver carries its plan's steering goal and the maneuver port's steering motor
+        // flies it from the live pose on this step (src/ai/steeringMotor.js). Behavior a shaper
+        // changes between plans (the opening Dart's live lesson, freight and burns that track a
+        // moving load) re-plans on the live picture, because its point is the authored input, not
+        // the last decision. A member with no decision to replay — a fresh spawn — falls through
+        // and thinks immediately, off-slot.
         if (phasedThink && !due && priorDecision != null) {
           let cached = retickDecision(priorDecision, tick, priorDecision.combatDoctrine);
-          if (this.leanSchedule && this.maneuver.steeringGoals) {
-            // LEAN-SIM A2: no off-slot re-plan. The cached maneuver carries its plan's steering
-            // goal; the maneuver port's steering motor flies it from the live pose on this step
-            // (src/ai/steeringMotor.js). A goal restored from a save is re-bound to this planner.
-            // Gated on goals too: with config.maneuver.steeringGoals === false plans carry none,
-            // so the shipped off-slot branch below runs instead of a stale control replay.
-            bindSteeringGoal(cached.maneuver, this.maneuver);
-            this.ports.maneuver.request(cached.maneuver);
-            decisions.push(cached);
-            continue;
-          }
           const cachedPerception = perceptionsByEntity.get(member.id);
+          const squadDirective = squadResult.directives.get(member.id);
           const mind = cachedPerception && cachedPerception.self && cachedPerception.self.swarmHunt === true
             ? null
             : (mindPlans && mindPlans.get(member.id) || null);
           const mindAction = applyEnemyMindBehavior(cached.action, mind, freeze);
           const authoredAction = this.shapeBehavior(mindAction, member.id);
           const authoredManeuver = authoredAction !== mindAction;
-          if (mind || authoredManeuver) {
-            const perception = cachedPerception;
-            const squadDirective = squadResult.directives.get(member.id);
-            if (perception && squadDirective) {
-              const combatDoctrine = priorDecision.combatDoctrine || null;
-              const directive = applyEnemyMindDirective(
-                overrideDirectiveForWingOrder(squadDirective, perception, freeze), mind, freeze);
-              const effectiveDirective = applyEnemyMindDirective(
-                combatDoctrine ? overrideDirectiveForCombatDoctrine(directive, combatDoctrine) : directive, mind, freeze);
-              // Keep tactical waypoints live without re-running action selection. This is motor
-              // control, not another utility think; the accepted action and its gates stay intact.
-              this._applyFriendlySeparationTier(perception && perception.self);
-              const request = mind?.ownManeuver || authoredManeuver ? this.maneuver.plan({
-                tick, entityId: member.id, perception, behavior: authoredAction, directive: effectiveDirective,
-              }) : cached.maneuver;
-              cached = freeze({ ...cached, directive: effectiveDirective, action: authoredAction, maneuver: request, enemyMind: mind });
-              this.lastDecisionByEntity.set(member.id, cached);
-            }
+          if (cachedPerception && squadDirective && (mind || authoredManeuver)) {
+            const combatDoctrine = priorDecision.combatDoctrine || null;
+            const directive = applyEnemyMindDirective(
+              overrideDirectiveForWingOrder(squadDirective, cachedPerception, freeze), mind, freeze);
+            const effectiveDirective = applyEnemyMindDirective(
+              combatDoctrine ? overrideDirectiveForCombatDoctrine(directive, combatDoctrine) : directive, mind, freeze);
+            // Keep tactical waypoints live without re-running action selection. This is motor
+            // control, not another utility think; the accepted action and its gates stay intact.
+            this._applyFriendlySeparationTier(cachedPerception && cachedPerception.self);
+            const request = mind?.ownManeuver || authoredManeuver ? this.maneuver.plan({
+              tick, entityId: member.id, perception: cachedPerception, behavior: authoredAction, directive: effectiveDirective,
+            }) : cached.maneuver;
+            cached = freeze({ ...cached, directive: effectiveDirective, action: authoredAction, maneuver: request, enemyMind: mind });
+            this.lastDecisionByEntity.set(member.id, cached);
+          } else {
+            // A goal restored from a save is re-bound to this planner.
+            bindSteeringGoal(cached.maneuver, this.maneuver);
           }
           this.ports.maneuver.request(cached.maneuver);
           decisions.push(cached);
@@ -515,9 +493,9 @@ export class TacticalAIStack {
       ? this.ports.world.player()
       : null;
     if (player && player.pos && Number.isFinite(player.pos.x) && Number.isFinite(player.pos.z)) return player.pos;
-    // Lean: production has no world port, so the far rule reads the pilot's position through
-    // the system's farOrigin port (installed only under SF_SIM_LEAN).
-    if (this.leanSchedule && this.ports && typeof this.ports.farOrigin === 'function') {
+    // Production has no world port, so the far rule reads the pilot's position through the
+    // system's farOrigin port.
+    if (this.ports && typeof this.ports.farOrigin === 'function') {
       const pos = this.ports.farOrigin();
       return pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) ? pos : null;
     }
@@ -542,16 +520,14 @@ export class TacticalAIStack {
       const from = this.refreshFromTick < tick ? Math.max(this.refreshFromTick, tick - spread + 1) : tick;
       for (let t = from; t <= tick; t++) {
         const phase = t % spread;
-        if (this.leanSchedule) {
-          // Lean: the window's batch is spread evenly over its phases (member k on phase
-          // floor(k * spread / batchSize): one every second tick at 3 over 6), so the load stays
-          // flat instead of piling onto the window's first phases.
-          for (let k = 0; k < batchSize; k++) {
-            if (Math.floor((k * spread) / batchSize) === phase) {
-              selected.add(orderedMembers[(this.memberCursor + k) % count].id);
-            }
+        // The window's batch is spread evenly over its phases (member k on phase
+        // floor(k * spread / batchSize): one every second tick at 3 over 6), so the load stays
+        // flat instead of piling onto the window's first phases.
+        for (let k = 0; k < batchSize; k++) {
+          if (Math.floor((k * spread) / batchSize) === phase) {
+            selected.add(orderedMembers[(this.memberCursor + k) % count].id);
           }
-        } else if (phase < batchSize) selected.add(orderedMembers[(this.memberCursor + phase) % count].id);
+        }
         if (phase === spread - 1) {
           this.memberCursor = (this.memberCursor + batchSize) % count;
         }
@@ -850,7 +826,7 @@ function doctrineRefreshDue(member, tick, farOrigin = null, fromTick = tick, per
   // Due when this hull's slot tick (tick % period === bucket, and for a far hull only on
   // alternate two-period windows) fell anywhere in (last think, this think]. A stack that thinks
   // every tick sees a one-tick window, which is exactly the original per-tick test. The period
-  // is 3 as shipped, and the lean think interval (6) under SF_SIM_LEAN.
+  // is 3 for a stack pinned at the legacy cadence and the production think interval (6).
   const from = Number.isFinite(fromTick) && fromTick < tick ? Math.max(fromTick, tick - period * 2 + 1) : tick;
   for (let t = from; t <= tick; t++) {
     if (bucket !== t % period) continue;

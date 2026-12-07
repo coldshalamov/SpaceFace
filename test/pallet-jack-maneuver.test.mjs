@@ -32,28 +32,26 @@ function fixture({ specialist = true, interval = 2 } = {}) {
     step() { state.tick++; state.simTime = state.tick / 60; tactical.update(1 / 60, state); return requests.at(-1); } };
 }
 
-test('Pallet waypoints reach the real planner before forces, including cached decisions and replay ticks', () => {
+test('Pallet waypoints reach the real planner on the hull decision slot; the goal flies between', () => {
   const h = fixture();
   try {
     const first = h.step();
     assert.ok(first.forceLocal.forward > 0, 'a load ahead produces forward force, not an idle squad hold');
     assert.equal(first.reason, 'pallet-jack-physical-freight');
     const replay = h.step();
-    assert.ok(replay.forceLocal.forward > 0, 'interleaved tick keeps driving toward the load');
+    assert.ok(replay.forceLocal.forward > 0, 'the frozen steering goal keeps driving toward the load between decisions');
     assert.equal(replay.reason, 'pallet-jack-physical-freight');
     h.actor.data.palletJack.flightPoint = { x: -100, z: 0 };
     h.actor.data.palletJack.faceAngle = Math.PI / 2;
-    // Tick 3 refreshes this member; tick 5 must reuse selection but re-plan new cargo intent.
-    h.step(); h.step();
-    h.actor.data.palletJack.flightPoint = { x: 100, z: 0 };
-    const beforeCached = h.selections();
-    const cached = h.step();
-    assert.equal(h.selections(), beforeCached, 'the member-batch path reused its selected action');
-    assert.ok(cached.forceLocal.forward > 0, 'cached action receives the latest cargo waypoint');
-    h.actor.data.palletJack.flightPoint = { x: -100, z: 0 };
-    h.step(); h.step();
-    assert.ok(h.requests.at(-1).forceLocal.forward < 0, 'cached behavior re-plans the updated load waypoint');
-    assert.ok(h.requests.at(-1).torqueYaw > 0, 'the authored facing reaches actual yaw torque');
+    const beforeDecisions = h.selections();
+    let turned = null;
+    for (let i = 0; i < 6 && !turned; i++) {
+      const request = h.step();
+      if (request.forceLocal.forward < 0) turned = request;
+    }
+    assert.ok(turned, 'the hull decision slot picks up the moved load waypoint');
+    assert.ok(turned.torqueYaw > 0, 'the authored facing reaches actual yaw torque');
+    assert.ok(h.selections() - beforeDecisions <= 2, 'the moved waypoint costs at most the scheduled selections');
   } finally { h.tactical.destroy(); setSimCoreFlags({}); }
 });
 
