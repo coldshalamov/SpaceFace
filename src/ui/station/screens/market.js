@@ -2033,7 +2033,6 @@ export function createMarketScreen(ctx) {
     renderLaunderLedger(state);
     renderTradingSkillReceipts(state, r.id);
     instrumentStage(state, r, { buy, sell, demandLevel: demand, demandWord: demandWord(demand) });
-    syncTicker();
   }
 
   // THE INSTRUMENT DRESSING. The quote's grids dissolve onto the trace: the hero numeral moves to
@@ -2246,48 +2245,6 @@ export function createMarketScreen(ctx) {
     const row = tradedList(state).find((x) => x.id === selectedId);
     if (!row) return;
     syncGhost(plot, impact01Of(selectedTradeQuote(state, row)), mode);
-  }
-
-  // The tape: the ladder's prices streaming under the trace. Built from the rendered rows
-  // (the same numbers the player reads), in ladder order, capped; two identical halves loop
-  // the marquee. The ladder holds every reading accessibly, so the tape is motion only.
-  let tickerSig = '';
-  function syncTicker() {
-    const instrument = quoteEl.querySelector('.sx-mkt-instrument');
-    // the tape foots the analysis: after the sale line when there is one, else the instrument
-    const anchor = quoteEl.querySelector('.sx-mkt-sale') || instrument;
-    const prev = quoteEl.querySelector('.orr-mkt-tape');
-    const items = [];
-    if (anchor && typeof document !== 'undefined' && typeof document.createElement === 'function') {
-      for (const row of rowEls().slice(0, 14)) {
-        const def = CMDTY_BY_ID.get(row.getAttribute('data-cmdty') || '');
-        const priceCell = row.querySelector('.sx-mkt-row__price');
-        const price = priceCell && priceCell.firstChild ? String(priceCell.firstChild.textContent || '').trim() : '';
-        const tr = row.querySelector('.sx-mkt-row__tr');
-        const flat = !tr || (tr.classList && tr.classList.contains('is-flat')) || tr.getAttribute('aria-label') === 'History unavailable';
-        const trend = tr && !flat ? String(tr.textContent || '').trim() : '';
-        if (!def || !price) continue;
-        items.push({ name: def.name, price, trend });
-      }
-    }
-    if (!anchor || !items.length) {
-      if (prev) prev.remove();
-      tickerSig = '';
-      return;
-    }
-    const sig = items.map((it) => `${it.name}|${it.price}|${it.trend}`).join('~');
-    if (prev && sig === tickerSig) return;
-    tickerSig = sig;
-    const half = items.map((it) => `<span class="orr-mkt-tape__it">${escapeHtml(String(it.name)).toUpperCase()} `
-      + `<span class="orr-mkt-tape__p">${escapeHtml(it.price)}</span>`
-      + (it.trend ? ` <span class="orr-mkt-tape__t">${escapeHtml(it.trend)}</span>` : '') + '</span>').join('');
-    const tape = document.createElement('div');
-    tape.className = 'orr-mkt-tape';
-    tape.setAttribute('aria-hidden', 'true');
-    tape.innerHTML = `<div class="orr-mkt-tape__run"><div class="orr-mkt-tape__half">${half}</div><div class="orr-mkt-tape__half">${half}</div></div>`;
-    if (prev) prev.replaceWith(tape);
-    else if (anchor.parentNode) anchor.parentNode.insertBefore(tape, anchor.nextSibling);
-    else quoteEl.appendChild(tape);
   }
 
   // The total as a rolling counter: the digits roll, the unit suffix stands beside them.

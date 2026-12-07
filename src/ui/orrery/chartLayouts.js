@@ -241,6 +241,12 @@ ${C} .gm-place-btn:not(:disabled):is(:hover, :focus-visible) { outline:none !imp
 ${C} .gm-place-btn:is(:disabled, [aria-disabled="true"]) { color:rgb(${BONE} / .58) !important; }
 ${C} .gm-ins-section { background-image:linear-gradient(90deg, rgb(${BONE} / .34), rgb(${BONE} / .06)) !important; background-size:100% 1.5px !important; background-repeat:no-repeat !important; }
 ${C} .gm-ins-section:first-child { background-image:none !important; }
+/* the inspector rows sit in from the section rules, never flush to their ends */
+${C} .gm-ins-section { padding-left:8px !important; padding-right:8px !important; }
+/* the goal: one line in the goal ink, the HUD's distance reading under it */
+${C} .gm-ov-goal-line { font-size:14px; font-weight:700; line-height:1.3; color:var(--dp-hand-hot, #ffd98c); }
+${C} .gm-ov-goal-line > b { font-weight:700; margin-right:4px; }
+${C} .gm-ov-goal-reading { margin-top:2px; font-size:12px; line-height:1.3; color:var(--dp-phos, #dfeeff); font-variant-numeric:tabular-nums; }
 ${C} .gm-ins-row-val { color:var(--dp-phos, #dfeeff) !important; }
 /* the chosen sector's own render heads its record, slowly turning toward the pointer (a tilt plate) */
 ${C} .gm-ins-plate { position:relative; display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:center; gap:12px; margin:0 0 6px; padding:8px 0 12px 8px; overflow:visible; --gm-plate:108px; }
@@ -277,7 +283,12 @@ ${C} .gm-ov-mission-pill.is-active { color:rgb(252 249 240) !important; backgrou
 ${C} .gm-ov-mission-pill:is(:hover, :focus-visible) { color:rgb(252 249 240) !important; outline:none !important; ${SEG()} }
 ${C} .gm-ov-mission-pill-g { color:var(--dp-hand-hot, #ffd98c); font-size:12px; flex:0 0 12px; }
 ${C} .gm-ov-mission-pill-t { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-${C} .gm-ov-markers { display:flex; flex-direction:column; gap:2px; margin:4px 0 8px; }
+/* Nearby is its own box of whole rows: a fixed 28px pitch, four rows tall, snapping row by row,
+   so no row ever rests sliced at an edge; past four the thin rail shows and the title carries the count. */
+${C} .gm-ov-markers { display:flex; flex-direction:column; gap:0; margin:4px 0 8px; max-height:calc(28px * 4); overflow-y:auto; overscroll-behavior:contain;
+  scroll-snap-type:y mandatory; scrollbar-width:thin; scrollbar-color:rgb(${BONE} / .55) rgb(${BONE} / .08); }
+${C} .gm-ov-markers > .gm-ov-marker-row { flex:0 0 28px; height:28px; min-height:28px !important; scroll-snap-align:start; box-sizing:border-box; }
+${C} .gm-ov-near-count { margin-left:6px; font-weight:500; color:rgb(${BONE} / .6); }
 ${C} .gm-ov-marker-row { ${PLAIN} display:grid !important; grid-template-columns:16px minmax(0, 1fr) auto auto; align-items:center; gap:6px; width:100%; min-height:26px !important; padding:3px 4px 3px 6px !important; font-size:12px !important; color:rgb(${BONE} / .88) !important; text-align:left; cursor:pointer; border-bottom:1px solid rgb(${BONE} / .08) !important; }
 ${C} .gm-ov-marker-row:is(:hover, :focus-visible) { color:rgb(252 249 240) !important; outline:none !important; background:linear-gradient(90deg, rgb(${BONE} / .1), transparent) !important; }
 ${C} .gm-ov-marker-row[data-marker-tone="goal"] { background:linear-gradient(90deg, rgb(242 185 80 / .14), transparent) !important; }

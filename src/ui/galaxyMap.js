@@ -6954,7 +6954,7 @@ _stepAnimation(now) {
         ${missionHtml}
       </div>
       <div class="gm-ins-section">
-        <div class="gm-ins-title">Nearby</div>
+        <div class="gm-ins-title">Nearby${markerEntries.length > 4 ? `<span class="gm-ov-near-count">${markerEntries.length} · scroll</span>` : ''}</div>
         ${markersHtml}
         <div class="gm-ov-key-grid" role="list" aria-label="Chart symbol key">
           <span class="gm-ov-key-item" role="listitem"><b style="color:#fcf9f0">⊙</b> You</span>
