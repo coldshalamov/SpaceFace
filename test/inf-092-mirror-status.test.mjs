@@ -309,8 +309,11 @@ test('INF-092 missed mirror write reports failure and names the durable local st
     assert.equal(save._sharedStoreReady, true, 'title unblocks even when the mirror is down');
     assert.equal(save.isSharedStoreMirrorHealthy(), false);
     const synced = h.events.filter((e) => e.name === 'save:store-synced');
-    assert.equal(synced.length, 1, 'one status event, no duplicate save or transition');
+    assert.equal(synced.length, 2, 'early local-ready event, then one mirror failure');
     assert.deepEqual(synced[0].payload,
+      { ok: true, durableStore: 'local', mirror: 'shared',
+        storeCapability: { origin: 'http://', status: 'available' } });
+    assert.deepEqual(synced[1].payload,
       { ok: false, durableStore: 'local', mirror: 'shared', error: 'mirror_unreachable',
         storeCapability: { origin: 'http://', status: 'available' } });
     assert.ok(!h.events.some((e) => e.name === 'toast'), 'no save write rides the status path');
@@ -319,14 +322,16 @@ test('INF-092 missed mirror write reports failure and names the durable local st
 
 test('INF-092 store-less shell stays healthy with mirror none', async () => {
   const storage = makeStorage();
+  storage.setItem('sf.save.quick', '{"fmt":"local"}');
   const g = installGlobals({ storage });
   delete globalThis.location;
   const h = installSave();
   try {
     await save._syncSharedPlayerStore();
     assert.equal(save.isSharedStoreMirrorHealthy(), true);
-    const synced = h.events.find((e) => e.name === 'save:store-synced');
-    assert.deepEqual(synced.payload, { ok: true, durableStore: 'local', mirror: 'none' });
+    const synced = h.events.filter((e) => e.name === 'save:store-synced');
+    assert.equal(synced.length, 1, 'a missing mirror is not a write failure');
+    assert.deepEqual(synced[0].payload, { ok: true, durableStore: 'local', mirror: 'none' });
   } finally { h.restore(); g.restore(); }
 });
 
@@ -365,16 +370,20 @@ test('INF-092 a hung mirror PUT cannot pin Continue at Checking saves', async ()
     const done = save._syncSharedPlayerStore();
     await tick();
     assert.ok(putSignal, 'the mirror PUT must carry an abort deadline');
-    assert.deepEqual(deadlines, [10000, 10000], 'GET and PUT share the finite deadline');
+    assert.deepEqual(deadlines, [1500, 10000], 'boot GET uses the short deadline and PUT the long shared deadline');
+    assert.equal(save.isSharedStoreSyncPending(), false, 'pending clears before the PUT settles');
+    assert.equal(h.events.filter((e) => e.name === 'save:store-synced').length, 1, 'the local-ready event is first');
+    assert.equal(h.events.find((e) => e.name === 'save:store-synced').payload.ok, true);
     controller.abort();
     const settled = await Promise.race([done.then(() => 'done'), tick(500).then(() => 'hung')]);
     assert.equal(settled, 'done', 'sync must settle once the PUT deadline fires');
     assert.equal(save.isSharedStoreSyncPending(), false, 'pending clears for the title screen');
     assert.equal(save.isSharedStoreMirrorHealthy(), false);
     const synced = h.events.filter((e) => e.name === 'save:store-synced');
-    assert.equal(synced.length, 1, 'exactly one failure status');
-    assert.equal(synced[0].payload.ok, false);
-    assert.equal(synced[0].payload.mirror, 'shared');
+    assert.equal(synced.length, 2, 'early local-ready event, then exactly one failure status');
+    assert.equal(synced[0].payload.ok, true);
+    assert.equal(synced[1].payload.ok, false);
+    assert.equal(synced[1].payload.mirror, 'shared');
     assert.equal(storage.getItem('sf.save.quick'), '{"fmt":"x"}', 'the durable local save is untouched');
   } finally {
     AbortSignal.timeout = realTimeout;

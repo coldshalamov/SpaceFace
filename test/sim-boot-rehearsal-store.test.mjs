@@ -40,7 +40,7 @@ test('a held store reads as absent: nothing is fetched from it or mirrored to it
     const release = store.holdSharedPlayerStore();
     assert.equal(store.sharedPlayerStoreAvailable(), false);
     assert.equal(await store.pushSharedPlayerStore({ 'sf.save.crucible_meta': '{"resume":{"wave":2}}' }), false);
-    assert.equal(await store.fetchSharedPlayerStore(), null);
+    assert.deepEqual(await store.fetchSharedPlayerStore(), { keys: null, status: 'absent' });
     assert.deepEqual(net.traffic, [], 'no request reached the player store while held');
     release();
     release(); // idempotent: a double release cannot open a hold someone else still owns

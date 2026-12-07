@@ -143,6 +143,7 @@ import {
   fetchSharedPlayerStore,
   mergeSharedStoreKeys,
   pushSharedPlayerStore,
+  SHARED_STORE_BOOT_FETCH_MS,
   SHARED_STORE_TIMEOUT_MS,
   sharedPlayerStoreAvailable,
   sharedPlayerStoreCapability,
@@ -657,147 +658,228 @@ export const save = {
     };
   },
 
-  async _syncSharedPlayerStore() {
-    if (this._sharedStoreReady) return;
+  _emitSharedStoreSynced({ ok, mirrorConfigured, error = null }) {
+    if (!this.bus || typeof this.bus.emit !== 'function') return;
+    this.bus.emit('save:store-synced', Object.assign({ ok, durableStore: 'local' },
+      mirrorConfigured ? { mirror: 'shared', storeCapability: sharedPlayerStoreCapability() } : { mirror: 'none' },
+      error ? { error } : null));
+  },
+
+  async _reconcileWithRemote(remote, { localPromise = null, afterApply = null, skipPush = false } = {}) {
     const unavailable = this._sharedStoreUnavailableKeys instanceof Map
       ? this._sharedStoreUnavailableKeys
       : (this._sharedStoreUnavailableKeys = new Map());
-    // No configured mirror: local-only shell, nothing to reconcile and nothing at risk.
-    const mirrorConfigured = sharedPlayerStoreAvailable();
-    let ok = true;
-    let error = null;
-    try {
-      // The local collect+string materialization is synchronous main-thread work; overlapping
-      // it with the fetch wait removes it from the pin duration Continue observes. It still
-      // must not run inside init()'s synchronous tail — on a mature profile it stringifies
-      // every save+recovery blob — so it yields one frame first, then collects while the
-      // remote fetch is still in flight.
-      installSaveStoreWriteTracking();
-      const remotePromise = fetchSharedPlayerStore();
-      await this._restoreFrameYield();
-      const local = await this._collectSharedStoreKeysChunked();
-      const genAtCollect = _saveStoreGeneration;
-      const remote = await remotePromise;
-      // A local write landing inside the fetch await is invisible to `local` — re-collect or the
-      // apply clobbers it and the delta push ships the stale value.
-      const localNow = genAtCollect === _saveStoreGeneration
-        ? local : await this._collectSharedStoreKeysChunked();
-      const fallbackValues = {};
-      const fallbackDeletes = [];
-      for (const [key, value] of unavailable) {
-        if (!isSharedPlayerStoreKey(key)) continue;
-        if (value === null) fallbackDeletes.push(key);
-        else if (typeof value === 'string') fallbackValues[key] = value;
+    const localPack = localPromise
+      ? await localPromise
+      : { keys: await this._collectSharedStoreKeysChunked(), gen: _saveStoreGeneration };
+    const local = localPack.keys;
+    const genAtCollect = localPack.gen;
+    // A local write landing inside the fetch/collect await is invisible to `local` — re-collect
+    // or the apply clobbers it and the delta push ships the stale value.
+    const localNow = genAtCollect === _saveStoreGeneration
+      ? local : await this._collectSharedStoreKeysChunked();
+    const fallbackValues = {};
+    const fallbackDeletes = [];
+    for (const [key, value] of unavailable) {
+      if (!isSharedPlayerStoreKey(key)) continue;
+      if (value === null) fallbackDeletes.push(key);
+      else if (typeof value === 'string') fallbackValues[key] = value;
+    }
+    const localWithFallback = mergeSharedStoreKeys(localNow, fallbackValues);
+    for (const key of fallbackDeletes) delete localWithFallback[key];
+    let merged = mergeSharedStoreKeys(localWithFallback, remote || {});
+    const genAtApply = _saveStoreGeneration;
+    // The apply's own setItem/removeItem calls ride the wrapped store and would bump the
+    // generation — silence them behind this facade so a bump inside the window can only
+    // come from a foreign write, which then voids the cache stamp below instead of being
+    // claimed by it.
+    const silencedStore = {
+      get length() { return globalThis.localStorage.length; },
+      key: (index) => globalThis.localStorage.key(index),
+      getItem: (key) => globalThis.localStorage.getItem(key),
+      setItem: (key, value) => {
+        beginSaveStoreApply();
+        try {
+          globalThis.localStorage.setItem(key, value);
+          if (isSharedPlayerStoreKey(key)) unavailable.delete(key);
+        } catch (err) {
+          if (isSharedPlayerStoreKey(key)) unavailable.set(key, value);
+          throw err;
+        } finally { endSaveStoreApply(); }
+      },
+      removeItem: (key) => {
+        beginSaveStoreApply();
+        try {
+          globalThis.localStorage.removeItem(key);
+          if (isSharedPlayerStoreKey(key)) unavailable.delete(key);
+        } catch (err) {
+          if (isSharedPlayerStoreKey(key)) unavailable.set(key, null);
+          throw err;
+        } finally { endSaveStoreApply(); }
+      },
+    };
+    await applySharedStoreKeysChunked(merged, silencedStore, {
+      yieldQueue: () => this._restoreFrameYield(),
+      baseKeys: localNow,
+    });
+    // A remote save is durable even when this browser's localStorage quota cannot hold its
+    // large primary. Keep only validated shared-store values that failed local application.
+    for (const [key, value] of unavailable) {
+      if (!isSharedPlayerStoreKey(key)) { unavailable.delete(key); continue; }
+      if (Object.hasOwn(merged, key) && typeof merged[key] === 'string') {
+        unavailable.set(key, merged[key]);
+        try {
+          if (globalThis.localStorage.getItem(key) === merged[key]) unavailable.delete(key);
+        } catch (_) { /* retain the merged durable value for the worker reader */ }
+      } else {
+        try {
+          if (globalThis.localStorage.getItem(key) != null) unavailable.set(key, null);
+          else unavailable.delete(key);
+        } catch (_) { unavailable.set(key, null); }
       }
-      const localWithFallback = mergeSharedStoreKeys(localNow, fallbackValues);
-      for (const key of fallbackDeletes) delete localWithFallback[key];
-      let merged = mergeSharedStoreKeys(localWithFallback, remote || {});
-      const genAtApply = _saveStoreGeneration;
-      // The apply's own setItem/removeItem calls ride the wrapped store and would bump the
-      // generation — silence them behind this facade so a bump inside the window can only
-      // come from a foreign write (a storage event or a reentrant tracked setItem), which
-      // then voids the cache stamp below instead of being claimed by it.
-      const silencedStore = {
-        get length() { return globalThis.localStorage.length; },
-        key: (index) => globalThis.localStorage.key(index),
-        getItem: (key) => globalThis.localStorage.getItem(key),
-        setItem: (key, value) => {
-          beginSaveStoreApply();
-          try {
-            globalThis.localStorage.setItem(key, value);
-            if (isSharedPlayerStoreKey(key)) unavailable.delete(key);
-          } catch (err) {
-            if (isSharedPlayerStoreKey(key)) unavailable.set(key, value);
-            throw err;
-          } finally { endSaveStoreApply(); }
-        },
-        removeItem: (key) => {
-          beginSaveStoreApply();
-          try {
-            globalThis.localStorage.removeItem(key);
-            if (isSharedPlayerStoreKey(key)) unavailable.delete(key);
-          } catch (err) {
-            if (isSharedPlayerStoreKey(key)) unavailable.set(key, null);
-            throw err;
-          } finally { endSaveStoreApply(); }
-        },
+    }
+    // Hand the materialized merged map to the slot signature so the first menu scan doesn't
+    // getItem the same megabytes a second time. Only stamp when no foreign write landed inside
+    // the apply's yield windows, since merged predates such a write.
+    if (_saveStoreGeneration === genAtApply) {
+      this._sharedStoreCollectCache = {
+        gen: _saveStoreGeneration,
+        raws: new Map(Object.entries(merged)),
       };
-      // Chunked: the getItem-compare + setItem pass was the last multi-MB atomic
-      // leg in the boot reconcile — same semantics, the task queue yields between batches.
-      await applySharedStoreKeysChunked(merged, silencedStore, {
-        yieldQueue: () => this._restoreFrameYield(),
-        baseKeys: localNow,
-      });
-      // A remote save is durable even when this browser's localStorage quota cannot hold its
-      // large primary. Keep only validated shared-store values that failed local application;
-      // worker load/save forwards stage them by exact key without replacing local storage.
-      for (const [key, value] of unavailable) {
-        if (!isSharedPlayerStoreKey(key)) { unavailable.delete(key); continue; }
-        if (Object.hasOwn(merged, key) && typeof merged[key] === 'string') {
-          unavailable.set(key, merged[key]);
-          try {
-            if (globalThis.localStorage.getItem(key) === merged[key]) unavailable.delete(key);
-          } catch (_) { /* retain the merged durable value for the worker reader */ }
-        } else {
-          try {
-            if (globalThis.localStorage.getItem(key) != null) unavailable.set(key, null);
-            else unavailable.delete(key);
-          } catch (_) { unavailable.set(key, null); }
-        }
+    }
+    if (afterApply) await afterApply({ merged, local: localNow });
+    let pushed = true;
+    if (!skipPush && (remote != null || Object.keys(local).length > 0)) {
+      if (_saveStoreGeneration !== genAtApply) {
+        merged = mergeSharedStoreKeys(await this._collectSharedStoreKeysChunked(), remote || {});
       }
-      // Hand the materialized merged map to the slot signature so the first menu scan doesn't
-      // getItem the same megabytes a second time. A local quota failure can leave this cache as
-      // the only in-memory copy of a remote primary; _sharedStoreUnavailableKeys carries that
-      // exact value into worker load/save staging. Only stamp when no foreign write landed inside
-      // the apply's yield windows, since merged predates such a write.
-      if (_saveStoreGeneration === genAtApply) {
-        this._sharedStoreCollectCache = {
-          gen: _saveStoreGeneration,
-          raws: new Map(Object.entries(merged)),
-        };
+      // Only ship what the merge actually changed — an already-mirrored store keeps the
+      // large envelope PUT off the boot path entirely.
+      let delta = null;
+      for (const [key, value] of Object.entries(merged)) {
+        if ((remote || {})[key] !== value) (delta || (delta = {}))[key] = value;
       }
-      if (remote != null || Object.keys(local).length > 0) {
-        if (_saveStoreGeneration !== genAtApply) {
+      // Yield before the push — its JSON.stringify is an unsliced O(store-bytes) leg.
+      if (delta != null) {
+        const genBeforePush = _saveStoreGeneration;
+        await this._restoreFrameYield();
+        if (_saveStoreGeneration !== genBeforePush) {
           merged = mergeSharedStoreKeys(await this._collectSharedStoreKeysChunked(), remote || {});
-        }
-        // Only ship what the merge actually changed — an already-mirrored store keeps the
-        // ~220 KB envelope PUT off the boot path entirely.
-        let delta = null;
-        for (const [key, value] of Object.entries(merged)) {
-          if ((remote || {})[key] !== value) (delta || (delta = {}))[key] = value;
-        }
-        // Yield before the push — its JSON.stringify is an unsliced O(store-bytes)
-        // leg; isolating it on its own task keeps "Checking saves…" responsive.
-        if (delta != null) {
-          const genBeforePush = _saveStoreGeneration;
-          await this._restoreFrameYield();
-          if (_saveStoreGeneration !== genBeforePush) {
-            merged = mergeSharedStoreKeys(await this._collectSharedStoreKeysChunked(), remote || {});
-            delta = null;
-            for (const [key, value] of Object.entries(merged)) {
-              if ((remote || {})[key] !== value) (delta || (delta = {}))[key] = value;
-            }
+          delta = null;
+          for (const [key, value] of Object.entries(merged)) {
+            if ((remote || {})[key] !== value) (delta || (delta = {}))[key] = value;
           }
         }
-        const pushed = delta == null ? true : await pushSharedPlayerStore(delta, {
-          timeoutMs: SHARED_STORE_TIMEOUT_MS,
+      }
+      pushed = delta == null ? true : await pushSharedPlayerStore(delta, {
+        timeoutMs: SHARED_STORE_TIMEOUT_MS,
+      });
+    }
+    return { pushed, merged, local: localNow };
+  },
+
+  _runSharedStoreLateRetry() {
+    if (this._sharedStoreLateRetry) return this._sharedStoreLateRetryPromise || null;
+    this._sharedStoreLateRetry = true;
+    if (!sharedPlayerStoreAvailable()) return null;
+    this._sharedStoreLateRetryPromise = (async () => {
+      try {
+        const result = await fetchSharedPlayerStore({ timeoutMs: SHARED_STORE_TIMEOUT_MS });
+        if (result.status !== 'ok') {
+          this._sharedStoreMirrorHealthy = false;
+          this._publishSharedStoreStatus();
+          return false;
+        }
+        const reconciled = await this._reconcileWithRemote(result.keys, {
+          afterApply: async () => {
+            this._sharedStoreMirrorHealthy = true;
+            this._publishSharedStoreStatus();
+            this._emitSharedStoreSynced({ ok: true, mirrorConfigured: true });
+          },
         });
-        if (!pushed) { ok = false; error = 'mirror_unreachable'; }
+        if (!reconciled.pushed) {
+          this._sharedStoreMirrorHealthy = false;
+          this._publishSharedStoreStatus();
+          this._emitSharedStoreSynced({ ok: false, mirrorConfigured: true, error: 'mirror_unreachable' });
+          return false;
+        }
+        return true;
+      } catch {
+        this._sharedStoreMirrorHealthy = false;
+        this._publishSharedStoreStatus();
+        return false;
+      }
+    })();
+    return this._sharedStoreLateRetryPromise;
+  },
+
+  async _syncSharedPlayerStore() {
+    if (this._sharedStoreReady) return;
+    installSaveStoreWriteTracking();
+    const mirrorConfigured = sharedPlayerStoreAvailable();
+    const remotePromise = mirrorConfigured
+      ? fetchSharedPlayerStore({ timeoutMs: SHARED_STORE_BOOT_FETCH_MS })
+      : Promise.resolve({ keys: null, status: 'absent' });
+    // The local collect+string materialization is synchronous main-thread work; overlapping
+    // it with the fetch wait removes it from the pin duration Continue observes.
+    await this._restoreFrameYield();
+    const localPromise = (async () => {
+      const keys = await this._collectSharedStoreKeysChunked();
+      return { keys, gen: _saveStoreGeneration };
+    })();
+    let earlyEmitted = false;
+    try {
+      const remoteResult = await remotePromise;
+      const remote = remoteResult && remoteResult.status === 'ok' ? remoteResult.keys : null;
+      const reconciled = await this._reconcileWithRemote(remote, {
+        localPromise,
+        skipPush: !mirrorConfigured || remoteResult.status === 'timeout',
+        afterApply: async () => {
+          this._sharedStoreReady = true;
+          this._sharedStoreMirrorHealthy = !mirrorConfigured
+            || (remoteResult.status !== 'timeout' && remoteResult.status !== 'error');
+          this._publishSharedStoreStatus();
+          const error = remoteResult.status === 'timeout' ? 'mirror_slow'
+            : remoteResult.status === 'error' ? 'mirror_unreachable' : null;
+          this._emitSharedStoreSynced({
+            ok: remoteResult.status !== 'error',
+            mirrorConfigured,
+            error,
+          });
+          earlyEmitted = true;
+          if (remoteResult.status === 'timeout') this._runSharedStoreLateRetry();
+        },
+      });
+      if (!reconciled.pushed) {
+        this._sharedStoreMirrorHealthy = false;
+        this._publishSharedStoreStatus();
+        this._emitSharedStoreSynced({ ok: false, mirrorConfigured, error: 'mirror_unreachable' });
+      } else if (mirrorConfigured && remoteResult.status === 'ok') {
+        this._sharedStoreMirrorHealthy = true;
+        this._publishSharedStoreStatus();
       }
     } catch (err) {
-      // Store absence or a failed merge must not block the title screen.
-      ok = false;
-      error = (err && err.message) || 'sync_failed';
+      this._sharedStoreMirrorHealthy = false;
+      if (!earlyEmitted) {
+        this._sharedStoreReady = true;
+        this._publishSharedStoreStatus();
+        this._emitSharedStoreSynced({
+          ok: false,
+          mirrorConfigured,
+          error: (err && err.message) || 'sync_failed',
+        });
+      } else {
+        this._publishSharedStoreStatus();
+        this._emitSharedStoreSynced({ ok: false, mirrorConfigured, error: 'mirror_unreachable' });
+      }
     } finally {
-      this._sharedStoreReady = true;
-      this._sharedStoreMirrorHealthy = !mirrorConfigured || ok;
-      this._publishSharedStoreStatus();
-      if (this.bus && typeof this.bus.emit === 'function') {
-        // Still emitted in both outcomes: achievements merge + title refresh key off the
-        // timing, and now off a truthful ok. No save write and no transition rides along.
-        this.bus.emit('save:store-synced', Object.assign({ ok, durableStore: 'local' },
-          mirrorConfigured ? { mirror: 'shared', storeCapability: sharedPlayerStoreCapability() } : { mirror: 'none' },
-          error ? { error } : null));
+      // Ready is normally flipped immediately after the local apply above. This is only the
+      // exception-path guarantee; it must never wait for the mirror PUT.
+      if (this._sharedStoreReady !== true) {
+        this._sharedStoreReady = true;
+        this._sharedStoreMirrorHealthy = !mirrorConfigured;
+        this._publishSharedStoreStatus();
+        if (!earlyEmitted) this._emitSharedStoreSynced({ ok: true, mirrorConfigured });
       }
     }
   },

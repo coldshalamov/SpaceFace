@@ -277,29 +277,29 @@ test('a 404 store route is memoized for the session; other failures retry', asyn
     calls += 1;
     return { ok: status >= 200 && status < 300, status, json: async () => ({ keys: {} }) };
   };
-  assert.equal(await fetchSharedPlayerStore(), null);
-  assert.equal(await fetchSharedPlayerStore(), null);
+  assert.deepEqual(await fetchSharedPlayerStore(), { keys: null, status: 'absent' });
+  assert.deepEqual(await fetchSharedPlayerStore(), { keys: null, status: 'absent' });
   assert.equal(await pushSharedPlayerStore({ 'sf.save.auto': 'x' }), false);
   assert.equal(calls, 1, 'one 404 memoizes the absent route for fetch and push');
 
   resetSharedPlayerStoreMemoForTests();
   calls = 0;
   assert.equal(await pushSharedPlayerStore({ 'sf.save.auto': 'x' }), false);
-  assert.equal(await fetchSharedPlayerStore(), null);
+  assert.deepEqual(await fetchSharedPlayerStore(), { keys: null, status: 'absent' });
   assert.equal(calls, 1, 'a push-side 404 memoizes the route for fetch too');
 
   resetSharedPlayerStoreMemoForTests();
   status = 500;
   calls = 0;
-  assert.equal(await fetchSharedPlayerStore(), null);
-  assert.equal(await fetchSharedPlayerStore(), null);
+  assert.deepEqual(await fetchSharedPlayerStore(), { keys: null, status: 'error' });
+  assert.deepEqual(await fetchSharedPlayerStore(), { keys: null, status: 'error' });
   assert.equal(calls, 2, 'a 500 is transient: every call retries');
 
   resetSharedPlayerStoreMemoForTests();
   calls = 0;
   globalThis.fetch = async () => { calls += 1; throw new Error('offline'); };
-  assert.equal(await fetchSharedPlayerStore(), null);
-  assert.equal(await fetchSharedPlayerStore(), null);
+  assert.deepEqual(await fetchSharedPlayerStore(), { keys: null, status: 'error' });
+  assert.deepEqual(await fetchSharedPlayerStore(), { keys: null, status: 'error' });
   assert.equal(calls, 2, 'a network failure is transient: every call retries');
 });
 
