@@ -12151,6 +12151,160 @@
      "landedIn": "744bcf0bb49",
      "intentAppend": "\n\nLANDED 12-07: 40 tests read the build-time asset index (744bcf0bb49) and the loader test checks the build-time pin (ef099d03adc); HEAD importers of the deleted manifest 41 -> 1 (pq019 only). Reds left are data or source pins, not the swap: anvil-orchard package hash, rescue-beacon bounds 0.02 off, m6 packaging parity (3 packages), seed sc-06/09/12/17 geometry, works-derrick atlas binding and rotation pin; they go to the tracer fixes."
     }
+   },
+   {
+    "op": "add",
+    "id": "content.copy-first-hour-lines",
+    "job": {
+     "absorbed": [],
+     "title": "The missing player lines: sentence-case HUD alerts, graphics preset and frame-cap descriptions, web refusal pages",
+     "lane": "SCREENS",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 2,
+     "movesSim": false,
+     "priority": "P2",
+     "dependsOn": [],
+     "files": [
+      "src/ui/alerts.js",
+      "src/ui/screens/settings.js"
+     ],
+     "intent": "Words only, on screens that exist today (lead 12-07, from the never-run DATA-COPY packet, deleted; its sheet COPY.md stays in git history). HUD alerts in sentence case with what to do: 'Shield down — protect the hull', 'Running hot', 'Line straining', 'Well pull', 'Turn back' (src/ui/alerts.js still raises 'SHIELDS DOWN'). Graphics preset and frame-cap descriptions in src/ui/screens/settings.js (e.g. 'Smooth on laptops'). The web refusal-page text (find the page with git grep). Leave out lines for features that do not exist (achievements, Endless, Pit nights, wagers, intercepts, Practice Yard, CX-101 regions); difficulty names stay the shipped Casual/Standard/Veteran; twist lines stay swarmCourse's own. Boss arrival lines ride F-RUN-BOSS-UI. CHECK: ui-bench shots of flight (alerts) and settings at 1920x1080 and 844x390 --phone, open the PNGs; check:plain-words."
+    },
+    "reason": "never-run packet DATA-COPY: lines still missing at HEAD"
+   },
+   {
+    "op": "edit",
+    "id": "F-RUN-BOSS-UI",
+    "reason": "lead 12-07: DATA-COPY boss lines",
+    "fields": {
+     "intentAppend": "\n\nLEAD 12-07: the one boss line is the authored arrival line from COPY.md (git history, packet DATA-COPY): Iron Maw 'Armour on the outside, plates come off.' and one per boss in the same voice (what to do, not lore)."
+    }
+   },
+   {
+    "op": "add",
+    "id": "gameplay.hull-signature-rules",
+    "job": {
+     "absorbed": [],
+     "title": "Each hull carries its one signature rule, starting with the starter picks Hitch, Wasp and Mule",
+     "lane": "SIM",
+     "stage": 3,
+     "firstHour": true,
+     "hours": 4,
+     "movesSim": true,
+     "priority": "P2",
+     "dependsOn": [],
+     "files": [
+      "src/data/ships.js",
+      "src/systems/ships.js",
+      "test/ship-tow-consistency.test.mjs"
+     ],
+     "intent": "Decided in docs/systems/ships.md section 4 (full list of fifteen in CX-117 at 34199d7eaa6^): Hitch reels the Line 30% faster, Atlas holds a second Line mount, Ironback deals more outward collision damage, Wasp's dash has a no-collision window, Leviathan widens Pull radius, and the rest. One field per SHIPS row in src/data/ships.js, read through getDerivedStats in src/systems/ships.js by the system that owns the verb (no per-hull branches at call sites). Starter picks Hitch, Wasp, Mule first, one commit; the rest second. Extend test/ship-tow-consistency.test.mjs so the Warden never out-tows the Colossus. check:sim moves only if a replay flies one of these hulls; behaviour-lock re-recorded in a private folder and named."
+    },
+    "reason": "never-run packet DATA-HULLS: decided in ships.md, not built"
+   },
+   {
+    "op": "add",
+    "id": "content.names-table",
+    "job": {
+     "absorbed": [],
+     "title": "One seeded names table for rivals, ships, boss lots and named rocks; the scattered name pools move onto it",
+     "lane": "SIM",
+     "stage": 3,
+     "firstHour": false,
+     "hours": 3,
+     "movesSim": true,
+     "priority": "P3",
+     "dependsOn": [],
+     "files": [
+      "src/data/names.js",
+      "src/systems/barks.js",
+      "src/systems/bountyHunters.js",
+      "src/systems/bountyMarks.js",
+      "src/data/factionDoctrines.js",
+      "src/systems/namedAces.js"
+     ],
+     "intent": "From the never-run DATA-NAMES packet (deleted) and design/program/codex/CX-149-names-decided.md: one seeded table holding the Red Wake rival callsign and surname lists, Guild and civilian ship names, CSN Concord ship names, the boss 'Lot' service names under the boss bar, wreck and named-rock names. Names that run out get ' II' / ' III'; a rival keeps one name per save (saved). The pools barks FRONTIER_*_NAMES, bountyHunters QUARRY_NAMES, bountyMarks MARK_NAMES, factionDoctrines FACTION_CALLSIGNS and namedAces move onto it and their copies are deleted. Picks use state.rng. Save shape: a migration if the rival name is new saved state."
+    },
+    "reason": "never-run packet DATA-NAMES"
+   },
+   {
+    "op": "add",
+    "id": "gameplay.powers-cx154-numbers",
+    "job": {
+     "absorbed": [],
+     "title": "Bomb becomes the fused limpet; Pin reaches 600 and Shove 260, as decided",
+     "lane": "SIM",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 3,
+     "movesSim": true,
+     "priority": "P2",
+     "dependsOn": [],
+     "files": [
+      "src/data/impulseCharges.js",
+      "src/data/massSeed.js",
+      "src/data/fields.js"
+     ],
+     "intent": "Decided in docs/systems/powers.md section 4 (CX-154): the Bomb arms as a lamp blinking on its host with a 1.5 s fuse (the lamp quickens), a deck scorch, and a blast of radius 180 taking about 40% of a Bruiser's hull; two charges, 10 s recharge each (code today: instant sticky charge, radius 84, damage 12, 6 s throw cooldown). Pin reach 600 and Pin cooldown 8 s (today 416, 5 s); Shove radius 260 (today 170). Numbers live in the data rows; the fuse and lamp are the charge owner's state on simTime. Update docs/systems/powers.md section 3 and move the lines out of section 4 in the same change. Feel is judged by the lead playing once, not by a metric. check:sim and behaviour-lock move by design: re-record privately and name the replays."
+    },
+    "reason": "never-run packet DATA-POWERS: numbers"
+   },
+   {
+    "op": "add",
+    "id": "gameplay.powers-cx154-bends",
+    "job": {
+     "absorbed": [],
+     "title": "The three missing bends: Leash, Sinker and Avalanche",
+     "lane": "SIM",
+     "stage": 3,
+     "firstHour": false,
+     "hours": 4,
+     "movesSim": true,
+     "priority": "P3",
+     "dependsOn": [
+      "gameplay.powers-cx154-numbers",
+      "F-STATUS"
+     ],
+     "files": [
+      "src/data/pilotTree.js",
+      "src/systems/powerVerbs.js",
+      "src/data/combatDefs.js",
+      "src/combat/statuses.js"
+     ],
+     "intent": "Decided in docs/systems/powers.md section 4 (CX-154): Leash (Pin chains to a second target within 300 WU), Sinker (the Bomb blast pulls before it pushes), Avalanche (Shove launches all Plow-held rocks at 1.5x). The code id conjurer_avalanche is Landslide, a different bend: rename the id with a save migration before adding Avalanche. Fire, Cryo and Shock statuses with their spread rules land on F-STATUS's status table, not as new *Until fields."
+    },
+    "reason": "never-run packet DATA-POWERS: bends and statuses"
+   },
+   {
+    "op": "add",
+    "id": "engine.anvil-freight-continue",
+    "job": {
+     "absorbed": [],
+     "title": "A hauler's Anvil freight and route survive Continue",
+     "lane": "SIM",
+     "stage": 2,
+     "firstHour": false,
+     "hours": 2,
+     "movesSim": false,
+     "priority": "P2",
+     "dependsOn": [],
+     "files": [
+      "test/anvil-receiver-delivery.test.mjs"
+     ],
+     "intent": "From the never-run W2-RED-FIXES-2 packet (deleted): three Continue cases in test/anvil-receiver-delivery.test.mjs are red — the full production receiver delivery through Continue, the continued tender clearing the collector, and the native buyer detour braking or replanning around a blocking hull. FIRST re-run them at HEAD after the Anvil Orchard ColumnVec3 fix (recoveryTransientStorage, builder 12-07 00:50) and #1340 (persistent actors across reload, f07414232e9): either may already have fixed them. If still red, fix the game in the Anvil freight and receiver systems, or rewrite a stale check with the live rule in its message. Each case runs over 10 min: run them one at a time through the headless slots."
+    },
+    "reason": "never-run packet W2-RED-FIXES-2"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.swarm-load",
+    "reason": "lead 12-07 01:00: builder committed",
+    "fields": {
+     "status": "landed",
+     "landedIn": "58fca82208f",
+     "intentAppend": "\n\nLANDED 12-07 (58fca82208f): one Swarm 1-30 load list (cast plus arena set, ~30 files, 13 MB) loads during the Armory and from the title screen, with a real progress bar; flight-stock preparation, the between-round hold and the Swarm-only loading branches are deleted. Compile still runs behind the veil until render-frame.program-cache; FIRST_FLIGHT_PIPELINE_HOLD_S stays until then. NOT MEASURED: the 60 s split needs the lead's one boot; the opening now logs per-step timings (cast decode, arena cook, seal, capture, submission, residency, 4 s drain). Pre-existing reds seen: cinderglass-job-admission, pipeline-deadline-cleanup, pipeline-scheduled-cancellation x2."
+    }
    }
   ]
  }
