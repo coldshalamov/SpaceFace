@@ -957,7 +957,7 @@ export function createFloatingText(ctx) {
 
   // ---- cargo full ---------------------------------------------------------------------------
   on('cargo:full', (p) => {
-    bus.emit('toast', { text: 'CARGO FULL', kind: 'warn', ttl: 3.5 });
+    bus.emit('toast', { text: 'Hold full. Dock to sell.', kind: 'warn', ttl: 3.5 });
   });
 
   // ---- economy events (market alerts) -------------------------------------------------------

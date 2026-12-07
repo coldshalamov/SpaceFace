@@ -6,7 +6,7 @@
 //      and the HUD-driven low-shield/low-hull pills. Deduped by `key`, severity-sorted, ttl-expired.
 //      These are NOT "voices"; they are status lights and are exempt from the one-voice queue.
 //   2. THE ONE-VOICE FLOOR — a single transient attention line, owned by voiceArbiter.js. Every
-//      transient one-shot alert we raise (Shield down — protect the hull, Taking fire, Cargo hold full — dock to sell, Out of fuel) and
+//      transient one-shot alert we raise (Shield down — protect the hull, Taking fire, Hold full. Dock to sell., Out of fuel) and
 //      every finite-ttl `alert` event from other systems is ROUTED through the arbiter (voice.say,
 //      channel 'alert') instead of stacking its own pill, so nothing ever talks over anything else.
 //      This module also PRESENTS that floor (voice:surface / voice:clear) as the top pill in #alerts
@@ -44,8 +44,7 @@ export const FOUNDRY_RETURN_ALERT = 'foundry-return';
 // Long tutorial copy ("Cargo hold full! Dock at…") is NOT listed: onboarding owns that via the
 // tutorial channel; transaction ACKs and numeric/loot floaters are never in this set.
 export const VOICE_OWNED_ALERT_TEXTS = Object.freeze([
-  'CARGO FULL',
-  'Cargo hold full — dock to sell',
+  'Hold full. Dock to sell.',
   'Shield down — protect the hull',
   'Taking fire',
   'Out of fuel',
@@ -630,7 +629,7 @@ export function createAlerts(ctx) {
   bus.on('dock:committed', () => clear('dock'));
 
   bus.on('gate:range', ({ inRange, name }) => {
-    if (inRange) raise({ key: 'gate', sev: 'info', text: `${name || 'JUMP GATE'} · OPEN CHART (${BINDINGS.starmap.label}) TO JUMP`, ttl: Infinity });
+    if (inRange) raise({ key: 'gate', sev: 'info', text: `${name || 'Jump gate'} open. Press ${BINDINGS.starmap.label} to open the chart.`, ttl: Infinity });
     else clear('gate');
   });
 
@@ -753,9 +752,9 @@ export function createAlerts(ctx) {
     else clear('lock');
   });
   // cargo-full: arbiter owns the short status line. floatingText may still emit a parallel
-  // toast('CARGO FULL') — toasts.js drops it via isVoiceOwnedAlertToast. Numeric/loot floaters
+  // toast('Hold full. Dock to sell.') — toasts.js drops it via isVoiceOwnedAlertToast. Numeric/loot floaters
   // are untouched. Tutorial longform ("Cargo hold full! Dock…") stays on the tutorial channel.
-  bus.on('cargo:full', () => announce({ key: 'cargo-full', sev: 'warn', text: 'Cargo hold full — dock to sell', ttl: 2.5 }));
+  bus.on('cargo:full', () => announce({ key: 'cargo-full', sev: 'warn', text: 'Hold full. Dock to sell.', ttl: 2.5 }));
   bus.on('fuel:empty', () => announce({ key: 'fuel', sev: 'danger', text: 'Out of fuel', ttl: 4 }));
 
   // Worldfeel — developed rock, a hull skim, and a volatile stage. Each admits on sim tick

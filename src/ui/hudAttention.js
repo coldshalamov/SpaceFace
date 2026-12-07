@@ -281,11 +281,11 @@ export function glassPresetFor(id) {
   return GLASS_PRESETS[id] || GLASS_PRESETS.clean;
 }
 
-/** The bingo-fuel line: 'BINGO FUEL — 4%' when the tank is under the reserve, else ''. */
+/** The bingo-fuel line: 'Fuel almost gone — 4%' when the tank is under the reserve, else ''. */
 export function bingoFuelLine(fuelFrac) {
   const f = Number(fuelFrac);
   if (!(f > 0) || f > BINGO_FUEL_FRAC) return '';
-  return `BINGO FUEL — ${Math.max(0, Math.round(f * 100))}%`;
+  return `Fuel almost gone — ${Math.max(0, Math.round(f * 100))}%`;
 }
 
 /** The sortie tally read on dock: kills · rocks cracked · credits earned this outing. */
@@ -628,7 +628,7 @@ export const FIRST_USE_LINE = Object.freeze({
   // TEACH-05 — the mass seed's first deploy names the warning-then-collapse rule it lives
   // by; the lesson belongs at the deploy, never at the collapse.
   massSeedDeploy: 'Pin planted — swing on it with the Line. It slips before it breaks.',
-  masslineBulletTime: 'Hold to stretch time.',
+  masslineBulletTime: 'Hold to slow time.',
   masslineCloak: 'Coast to stay hidden.',
   // FB-013 — the four silent heads announce themselves once, on the head's first defining
   // event (tractor capture, coupler lock, sweep cut, whip snap). Same ≤12-word drill budget.

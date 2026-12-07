@@ -23,7 +23,7 @@ test('a zero-minute save shell is not offered as Continue, while an older or pla
 test('the gate key and the in-range prompt teach the chart jump rule in one wording (the chart is the one map)', () => {
   assert.match(TACTICAL_SYMBOLS.gate.meaning, /^Open the star map to jump/);
   assert.doesNotMatch(TACTICAL_SYMBOLS.gate.meaning, /Fly in to jump/i);
-  assert.match(ALERTS, /OPEN CHART \(\$\{BINDINGS\.starmap\.label\}\) TO JUMP/);
+  assert.match(ALERTS, /open\. Press \$\{BINDINGS\.starmap\.label\} to open the chart\./);
 });
 
 test('the posted Ice Volatiles mass-handling run is the first recommendation over the hold-count haul', () => {

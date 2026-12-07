@@ -1983,7 +1983,7 @@ export const drillScreen = {
       const name = commodityName(p.commodityId);
       spawnParticleBurst(particles, {
         x: px, y: py - 6, count: 3, color: roles.foe, life: 1.0, size: 1.5,
-        speed: 8, kind: 'floater', text: 'CARGO FULL', vy0: -18,
+        speed: 8, kind: 'floater', text: 'Hold full', vy0: -18,
       });
       cargoFullFlash.t = motionReduce ? 0.4 : 1.0;
       showStatusBanner('cargo', DRILL_CARGO_FULL_BANNER);

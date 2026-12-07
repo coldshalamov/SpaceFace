@@ -25,9 +25,10 @@ test('glass presets: clean/hauler/fighter, persisted through settings', () => {
   assert.equal(s.settings.glassPreset, 'clean', 'preset default survives reload via settings');
 });
 
+// Rule (words pass): plain words, sentence case: 'Fuel almost gone — 4%'.
 test('bingo fuel + sortie tally + release read + tether ring', () => {
   assert.equal(bingoFuelLine(0.5), '');
-  assert.match(bingoFuelLine(0.04), /^BINGO FUEL/);
+  assert.match(bingoFuelLine(0.04), /^Fuel almost gone/);
   assert.match(sortieTallyLine({ kills: 3, rocks: 2, credits: 40 }), /SORTIE — 3 kills · 2 rocks · 40 cr/);
   assert.equal(sortieTallyLine({}), '');
   const read = tetherRingRead({ load: 0.7, strain: 0.4 });

@@ -38,6 +38,7 @@ function harnessState() {
   };
 }
 
+// Rule (words pass): sentence case on the flight HUD; 'Job rule broken: X', 'Rule X — 1 of 2'; no TERM.
 test('FB-065 pending → progress → broken: the objective line carries the term', () => {
   const state = harnessState();
 
@@ -46,7 +47,7 @@ test('FB-065 pending → progress → broken: the objective line carries the ter
     missionId: MISSION_ID, conditionId: 'no_slack', label: 'Line under tension', remaining: 1,
   }, 'pending');
   let word = missionTermWord(state, MISSION_ID);
-  assert.equal(word.word, 'PENDING');
+  assert.equal(word.word, 'Pending');
   assert.match(word.text, /Line under tension/);
 
   // PROGRESS — the per-tick scorer counts; the objective shows the fraction.
@@ -61,7 +62,7 @@ test('FB-065 pending → progress → broken: the objective line carries the ter
   }, 'progress');
   word = missionTermWord(state, MISSION_ID);
   assert.equal(word.word, '2/3');
-  assert.match(word.text, /2\/3/);
+  assert.match(word.text, /2 of 3/);
 
   // BROKEN — the scripted slack-line break on seed 4242: the word swaps and holds 4 s.
   state.simTime = 140;
@@ -70,21 +71,21 @@ test('FB-065 pending → progress → broken: the objective line carries the ter
     label: 'Line under tension', onBreach: 'forfeit',
   }, 'broken');
   word = missionTermWord(state, MISSION_ID);
-  assert.equal(word.word, 'BROKEN');
-  assert.match(word.text, /^TERM BROKEN — Line under tension$/);
+  assert.equal(word.word, 'Broken');
+  assert.match(word.text, /^Job rule broken: Line under tension$/);
 
   // The whole surface paints it on the tracked mission's single objective line.
   const surface = flightDestinationSurface(state, {
     owner: 'tracked-mission', mission: state.missions.active[0], waypoint: null,
   });
   assert.ok(surface.show);
-  assert.match(surface.line, /TERM BROKEN — Line under tension/);
+  assert.match(surface.line, /Job rule broken: Line under tension/);
   assert.equal(surface.urgent, true, 'a broken term takes the urgent tone while it holds');
 
   // Exactly four seconds, then the word falls silent — the consequence is the mission's,
   // not the slot's. At +3.9 it still speaks; at +4.1 it is gone.
   state.simTime = 140 + MISSION_TERM_BROKEN_HOLD_S - 0.1;
-  assert.equal(missionTermWord(state, MISSION_ID).word, 'BROKEN');
+  assert.equal(missionTermWord(state, MISSION_ID).word, 'Broken');
   state.simTime = 140 + MISSION_TERM_BROKEN_HOLD_S + 0.1;
   assert.equal(missionTermWord(state, MISSION_ID), null);
 });
@@ -95,11 +96,11 @@ test('FB-065: a satisfied term reads MET, and a settled mission stops speaking',
     missionId: MISSION_ID, conditionId: 'clean_release', label: 'One clean release',
   }, 'satisfied');
   const word = missionTermWord(state, MISSION_ID);
-  assert.equal(word.word, 'MET');
+  assert.equal(word.word, 'Met');
   const surface = flightDestinationSurface(state, {
     owner: 'tracked-mission', mission: state.missions.active[0], waypoint: null,
   });
-  assert.match(surface.line, /TERM One clean release — MET/);
+  assert.match(surface.line, /Rule One clean release — met/);
 });
 
 test('FB-065: the break voices once at mission priority; forfeit stays silent (already voiced)', () => {

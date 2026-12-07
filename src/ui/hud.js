@@ -626,19 +626,19 @@ export function missionTermWord(state, missionId) {
   const now = Number.isFinite(state.simTime) ? state.simTime : 0;
   if (rec.state === 'broken') {
     if (now - (Number(rec.brokenAt) || 0) > MISSION_TERM_BROKEN_HOLD_S) return null;
-    return { word: 'BROKEN', text: `TERM BROKEN — ${rec.label}`, tone: 'broken' };
+    return { word: 'Broken', text: `Job rule broken: ${rec.label}`, tone: 'broken' };
   }
   if (rec.state === 'progress') {
     return {
       word: `${rec.count}/${rec.target}`,
-      text: `TERM ${rec.label} — ${rec.count}/${rec.target}`,
+      text: `Rule ${rec.label} — ${rec.count} of ${rec.target}`,
       tone: 'progress',
     };
   }
   if (rec.state === 'satisfied') {
-    return { word: 'MET', text: `TERM ${rec.label} — MET`, tone: 'met' };
+    return { word: 'Met', text: `Rule ${rec.label} — met`, tone: 'met' };
   }
-  return { word: 'PENDING', text: `TERM ${rec.label} — PENDING`, tone: 'pending' };
+  return { word: 'Pending', text: `Rule ${rec.label} — pending`, tone: 'pending' };
 }
 
 /**
@@ -654,7 +654,7 @@ export function announceTermBreak(bus, payload) {
     channel: 'objective',
     kind: 'missionTerm',
     id: `mission-term-broken:${payload.missionId}:${payload.conditionId || 'term'}`,
-    text: `Contract term broken: ${payload.label || 'standing term'}.`,
+    text: `Job rule broken: ${payload.label || 'a standing rule'}.`,
     ttl: 4,
   });
   return true;

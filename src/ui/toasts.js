@@ -390,7 +390,7 @@ export function createToasts(ctx) {
     // Rendering it here too would double the voice, so drop it. Mechanical action toasts (no
     // _fromVoice — buy/sell/errors/pickups) are unaffected: they are an allowed separate channel.
     if (_fromVoice) return false;
-    // Parallel short-status mirrors of arbiter-owned alert keys (CARGO FULL, Shield down — protect the hull, …).
+    // Parallel short-status mirrors of arbiter-owned alert keys (Hold full, Shield down — protect the hull, …).
     // floatingText and legacy bridges may still emit these; the floor already speaks them once.
     // Long tutorial lines and transaction ACKs are not in the owned set and still render.
     if (isVoiceOwnedAlertToast(text)) return false;
