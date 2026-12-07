@@ -2,7 +2,7 @@ import { traderHasBestBuyer, traderHistorySpanS, traderTrendLine } from '../../.
 import { activeTradingSkillBadges, goldenRouteTipForCommodity } from '../marketPresentation.js';
 import { bestKnownSell } from '../../marketIntelligence.js';
 import { maxAffordableQuantity } from '../../../economy/tradePlanning.js';
-import { MARKET_FILTERS, marketFamily, marketBrowserHtml, marketRowHtml, marketQuoteHtml, marketTradeHtml, marketReceiptRow as rowKV, saleLineHtml, rememberedSurveyFreshness, presentSupplyChain } from '../../views/marketPresentation.js';
+import { MARKET_FILTERS, marketFamily, marketBrowserHtml, marketRowHtml, marketVsAvg, marketQuoteHtml, marketTradeHtml, marketReceiptRow as rowKV, saleLineHtml, rememberedSurveyFreshness, presentSupplyChain } from '../../views/marketPresentation.js';
 import { marketFrameHtml } from '../../views/stationFrames.js';
 // src/ui/station/screens/market.js — "Market": the dense register (Frontend Task C §1.3).
 // Left half: the commodity table — name, buy, sell, stock, held — twelve rows visible with hairlines,
@@ -979,7 +979,7 @@ function marketTradeBriefHtml({ state, sid, def, buy, sell, avg, demandWord: dem
     + `<dl class="sx-mkt-brief__grid">`
     + `<div class="sx-mkt-brief__cell"><dt>Buy here</dt><dd>${escapeHtml(buyText)}</dd></div>`
     + `<div class="sx-mkt-brief__cell"><dt>Sell here</dt><dd>${escapeHtml(sellText)}</dd></div>`
-    + `<div class="sx-mkt-brief__cell"><dt>Typical</dt><dd>${escapeHtml(avgText)}</dd></div>`
+    + `<div class="sx-mkt-brief__cell"><dt>Average</dt><dd>${escapeHtml(avgText)}</dd></div>`
     + `<div class="sx-mkt-brief__cell"><dt>Demand</dt><dd>${escapeHtml(cap(demandText))}</dd></div>`
     + `</dl>`
     + `<dl class="sx-mkt-brief__lines">`
@@ -1719,6 +1719,9 @@ export function createMarketScreen(ctx) {
       buy, sell, stock, held, hist, demandWord: demandWord(demand),
       ...marketStockStatus(state, sid, r.id),
       profitPct: heldProfitPct(state, r.id, sell, r.def),
+      // The same average the instrument's avg line and the brief's Average cell read: the side the
+      // pilot is trading against it, so a bargain or a fat sale shows without opening the row.
+      vsAvg: marketVsAvg(mode === 'sell' ? sell : buy, Number(r.def.basePrice) || null),
       driversSummary: drivers.accessibleSummary, selected, tracked: r.id === tracked_,
       order,
       presentation: commodityPresentationFor(r.def) }), r.def);

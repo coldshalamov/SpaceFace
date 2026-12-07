@@ -167,6 +167,8 @@ import {
 } from './map/mapRouteRibbon.js';
 import { counted, pluralWord } from './numberFormat.js';
 import { createJournalStrip } from './kit/journalStrip.js';
+import { flightDestinationSurface, resolveFlightObjectiveCommand } from './hud.js';
+import { objectiveText } from './sim/missionRecap.js';
 import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 
 
@@ -3690,19 +3692,6 @@ export function bestKnownSellOffers(state, commodityId, limit = 3) {
     }));
 }
 
-function missionSummary(mission) {
-  if (!mission) return 'Proceed to the objective';
-  const progress = Math.max(0, Number(mission.objectiveProgress) || 0);
-  const target = Math.max(1, Number(mission.objectiveTarget) || 1);
-  if (mission.params && mission.params.works) return worksObjectiveLine(mission);
-  if (mission.type === 'mining_quota') return `Mine ${progress}/${target} units`;
-  if (mission.type === 'bulk_haul') return `Haul ${progress}/${target} bulk units`;
-  if (mission.type === 'bulk_trade') return `Sell ${progress}/${target} units`;
-  if (mission.type === 'patrol_clear') return `Clear ${progress}/${target} hostiles`;
-  if (mission.type === 'recon_scan') return `Scan ${progress}/${target} sites`;
-  return mission.objectiveProgress ? `${progress}/${target}` : 'Proceed to the objective';
-}
-
 /**
  * Chart title for a mission. Instances are stamped with `title` (systems/missions.js
  * `_instanceFromOffer`) and never with `name`, so the older `mission.name` read fell through to the
@@ -3715,22 +3704,28 @@ function missionChartTitle(mission) {
 }
 
 /**
- * One dry line of leg prose for the inspector. Prefers an authored `brief`, then a per-step brief
- * for multi-stage contracts, then the mechanical progress summary. Defensive by design: a mission
- * that carries none of these still reads correctly.
+ * The mission's objective line on the Chart: the same projection the flight HUD prints
+ * (sim/missionRecap.js objectiveText), so a contract never reads one way here and another in flight.
  */
 function missionChartBrief(mission) {
-  if (!mission) return '';
-  let brief = mission.brief;
-  // Multi-stage contracts may carry per-stage prose keyed by stage id. No generator writes this
-  // yet — it is a reader seam so a set-piece can light it up without touching the map — so the
-  // key must be a real stage identity, never the offer id it was rolled from.
-  if (!brief && mission.stepBriefs && typeof mission.stepBriefs === 'object') {
-    const stepId = mission.stepId || mission.stageId;
-    if (stepId) brief = mission.stepBriefs[stepId];
-  }
-  const text = String(brief || '').trim();
-  return text || missionSummary(mission);
+  return mission ? objectiveText(mission) : '';
+}
+
+/**
+ * The Chart's ONE goal string, read from the flight HUD's own resolver: the same owner rule
+ * (a tracked mission's waypoint carries the mission; any other live waypoint owns the line) and the
+ * same words. `line` is the HUD objective, `reading` its distance/bearing line. Every place on the
+ * Chart that names the current goal prints this value.
+ */
+export function chartGoal(state) {
+  let dest = null;
+  try {
+    const command = resolveFlightObjectiveCommand(state);
+    dest = command ? flightDestinationSurface(state, command) : null;
+  } catch (_) { dest = null; }
+  if (!dest || !dest.show || !dest.line) return null;
+  const [line = '', reading = ''] = String(dest.line).split(/\n/);
+  return { line: line.trim(), reading: reading.trim() };
 }
 
 /**
@@ -6869,42 +6864,30 @@ _stepAnimation(now) {
         .replace(/<\/div>\s*$/, '</div>')
       : '';
 
-    // Section 2: Active Waypoint & Mission Contract
+    // Section 2: the goal. ONE line, read from the flight HUD's resolver (chartGoal), so the Chart
+    // and the HUD never name the current goal two ways; the job it serves and where that job ends
+    // sit under it as facts, not as a second wording of the objective.
     const wp = state.nav && state.nav.waypoint;
-    const wpPos = localMapWaypointPosition(state, wp);
-    let wpHtml = '';
-    if (wp && wpPos && Number.isFinite(wpPos.x) && Number.isFinite(wpPos.z)) {
-      const wpDist = Math.round(Math.hypot(wpPos.x - globalPos.x, wpPos.z - globalPos.z));
-      const wpBrg = compassOctant(wpPos.x - globalPos.x, wpPos.z - globalPos.z);
-      const isMissionWp = !!(wp.missionId || wp.onboarding || wp.markerKind === 'mission-objective');
-      const wpKind = isMissionWp
-        ? 'Job goal'
-        : wp.stationId || wp.type === 'station'
-          ? 'Station'
-          : wp.type === 'gate'
-            ? 'Jump gate'
-            : 'Marked point';
-      const wpReason = String(wp.reason || wp.label || 'Manual course fix').replace(/\s+\d+(?:\.\d+)?\s*(?:wu|u)\b/gi, '').trim();
-      wpHtml = `
-        <div class="gm-ov-wp-box">
-          <div class="gm-ins-row"><span>Heading for</span><span class="gm-ins-row-val" style="color:${INK.amberHot};">◆ ${escapeMapHtml(waypointMapLabel(wp))}</span></div>
-          <div class="gm-ins-row"><span>${escapeMapHtml(wpKind)}</span><span class="gm-ins-row-val">${escapeMapHtml(formatDistanceWU(wpDist))} away</span></div>
-          ${wpReason && wpReason.toLowerCase() !== waypointMapLabel(wp).toLowerCase()
-            ? `<div class="gm-ins-note">${escapeMapHtml(wpReason)}</div>`
-            : ''}
-        </div>`;
-    } else if (wp && mapWaypointSector(state, wp) && mapWaypointSector(state, wp) !== sectorId) {
-      const remoteSector = mapWaypointSector(state, wp);
-      wpHtml = `<div class="gm-ov-wp-box"><div class="gm-ins-row"><span>Heading for</span>
-        <span class="gm-ins-row-val">◆ ${escapeMapHtml(waypointMapLabel(wp))}</span></div>
-        <div class="gm-ins-note">In ${escapeMapHtml(sectorNameOf(state, remoteSector))} — plot a route to reach it.</div></div>`;
-    } else {
-      wpHtml = '<div class="gm-ins-note">Nowhere marked yet. Click a place below, or drag from your ship to set a course.</div>';
-    }
-
+    const goal = chartGoal(state);
     const activeMissions = ((state.missions && state.missions.active) || []).filter((m) => m && m.status === 'active');
     const tracked = trackedMissionOf(state);
     const primaryMission = tracked || activeMissions[0] || null;
+    let goalHtml = '';
+    if (goal) {
+      const remoteSector = wp ? mapWaypointSector(state, wp) : null;
+      const remoteNote = wp && !localMapWaypointPosition(state, wp) && remoteSector && remoteSector !== sectorId
+        ? `<div class="gm-ins-note">In ${escapeMapHtml(sectorNameOf(state, remoteSector))} — plot a route to reach it.</div>`
+        : '';
+      goalHtml = `
+        <div class="gm-ov-wp-box" data-chart-goal>
+          <div class="gm-ov-goal-line"><b aria-hidden="true">◆</b> ${escapeMapHtml(goal.line)}</div>
+          ${goal.reading ? `<div class="gm-ov-goal-reading">${escapeMapHtml(goal.reading)}</div>` : ''}
+          ${remoteNote}
+        </div>`;
+    } else {
+      goalHtml = '<div class="gm-ins-note">Nowhere marked yet. Click a place below, or drag from your ship to set a course.</div>';
+    }
+
     let missionHtml = '';
     if (primaryMission) {
       const progress = Math.max(0, Number(primaryMission.objectiveProgress) || 0);
@@ -6926,10 +6909,9 @@ _stepAnimation(now) {
         : '';
       missionHtml = `
         <div class="gm-ov-contract">
-          <div class="gm-mission-name">${escapeMapHtml(missionChartTitle(primaryMission))}</div>
-          <div class="gm-mission-brief">${escapeMapHtml(missionChartBrief(primaryMission))}</div>
-          ${pct != null ? `<div class="gm-mission-meter" role="img" aria-label="Objective ${pct} percent complete"><span class="gm-mission-meter-fill" style="width:${pct}%"></span></div>` : ''}
-          <div class="gm-ins-row"><span>Objective area</span><span class="gm-ins-row-val">${escapeMapHtml(whereStr)}${geo.length > 1 ? ` · ${geo.length} marks` : ''}</span></div>
+          <div class="gm-ins-row"><span>Job</span><span class="gm-ins-row-val">${escapeMapHtml(missionChartTitle(primaryMission))}${pct != null ? ` · ${pct}%` : ''}</span></div>
+          ${pct != null ? `<div class="gm-mission-meter" role="img" aria-label="Job ${pct} percent complete"><span class="gm-mission-meter-fill" style="width:${pct}%"></span></div>` : ''}
+          <div class="gm-ins-row"><span>Ends at</span><span class="gm-ins-row-val">${escapeMapHtml(whereStr)}${geo.length > 1 ? ` · ${geo.length} marks` : ''}</span></div>
           ${switchers}
         </div>`;
     } else {
@@ -6968,7 +6950,7 @@ _stepAnimation(now) {
       </div>
       <div class="gm-ins-section">
         <div class="gm-ins-title" style="color:${INK.amberHot};">Your goal</div>
-        ${wpHtml}
+        ${goalHtml}
         ${missionHtml}
       </div>
       <div class="gm-ins-section">
@@ -8079,7 +8061,7 @@ _stepAnimation(now) {
           const dest = m.destSectorId || (m.params && m.params.sectorId) || null;
           const destName = dest ? escapeMapHtml(sectorNameOf(state, dest)) : 'No fixed destination';
           return `<button ${mapControlAttrs('rail-mission')} class="gm-rail-item k-row${tracked ? ' is-tracked' : ''}" type="button" data-rail-mission="${escapeMapHtml(m.id)}"${tracked ? ' aria-current="true" aria-selected="true"' : ''}>
-            <span class="gm-rail-item-t k-row__name">${tracked ? '<span class="gm-rail-track-g" aria-hidden="true">◆</span>' : ''}${escapeMapHtml(missionSummary(m))}</span>
+            <span class="gm-rail-item-t k-row__name">${tracked ? '<span class="gm-rail-track-g" aria-hidden="true">◆</span>' : ''}${escapeMapHtml(objectiveText(m))}</span>
             <span class="gm-rail-item-s k-row__sub">${destName}${tracked ? ' · tracked' : ''}</span>
           </button>`;
         }).join('')
