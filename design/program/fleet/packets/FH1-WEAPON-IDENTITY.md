@@ -6,7 +6,7 @@ Changes: src/data/vfxProfiles.js becomes the one table of what each weapon and p
 - The five Swarm weapons that fall through to the generic kinetic/plasma picture today get their own picture and voice ids: wpn_disc_launcher_m, wpn_glaive_s, wpn_singularity_mortar_m, wpn_debris_orbit_s, and the fifth one the code shows falling through (classifyWeaponFamily / PROVENANCE_PICTURE around vfxProfiles.js:10-32). wpn_arc_caster keeps its EMP picture.
 - The Disc and Glaive audio fallthrough is fixed in src/data/audioRecipes.js.
 - rockCueLine (src/combat/rockCueLine.js) reads the table.
-- The wpn_siege_lance_l kick is fixed.
+- The wpn_siege_lance_l kick is NOT yours: it changes the simulation, and the throw builder is the one simulation writer right now. Leave it and name it in your report.
 - The powerFx._signatureImpact substring fallbacks are deleted once their readers read the table.
 - New: the Rearm cards show EMP Disruptor M and RCS Disruptor M with the SAME icon. Give each weapon in the table an icon id and make the card read it. If two weapons truly have no distinct icon art, say which, and give the RCS Disruptor the closest existing distinct icon (a thruster or helm part), never a blank.
 Number: the count of weapons and powers whose picture or voice falls through to a generic family, before and after (must reach 0), and the count of weapon ids sharing an icon on the Rearm cards (must reach 0).
@@ -34,8 +34,7 @@ Budget: 180 minutes.
 - Tests only through the watchdog, at most 8 files per call: `pwsh -NoProfile -File .devshots/codex/deep-review/safe-test.ps1 <files>`. Run every test that names a file you touched (find them with `git grep -l`), before and after.
 - `node --check` every edited file; `npm run -s check:src-imports`.
 - `npm run -s check:sim` prints 63e8df38df2c427abe3060a79ff06a75c46b4fd2f5d85ce8b89b88a2ced4b31e (a second sha starting 63f86ca9 is telemetry).
-  - Picture and voice ids must not move it.
-  - The siege lance kick may. If it moves, say exactly which change moved it, and prove it deterministic: run check:sim twice, same sha.
+  - This job must not move it. If it moves, find which of your changes moved it and undo that change.
 - Behaviour lock: `node scripts/engine/behaviour-lock.mjs check --jobs=2`. It is 17/17 on HEAD with no known reds. Report any replay that moves, and why. Do NOT re-record; the lead does.
 - No game boots. ui-bench shots only.
 
