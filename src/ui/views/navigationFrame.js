@@ -49,9 +49,6 @@ export function navigationFrameHtml({ lensChipsHtml = '', hintRowsHtml = '', lay
              the default view did. -->
         <div class="gm-left-rail k-hang">
           <button class="gm-locate-goal" type="button" hidden>
-            <span class="gm-locate-type"></span>
-            <strong class="gm-locate-name"></strong>
-            <span class="gm-locate-sector"></span>
             <span class="gm-locate-action">Find on chart</span>
           </button>
           <div class="gm-lens-chips" role="group" aria-label="Chart layers">${lensChipsHtml}</div>

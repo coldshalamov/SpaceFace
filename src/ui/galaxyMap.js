@@ -166,6 +166,7 @@ import {
   formatDurationS,
 } from './map/mapRouteRibbon.js';
 import { counted, pluralWord } from './numberFormat.js';
+import { createJournalStrip } from './kit/journalStrip.js';
 import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 
 
@@ -4719,6 +4720,9 @@ export const galaxyMapScreen = {
     this._inspectorDetails = rootEl.querySelector('.gm-inspector-details');
     this._setCourseButton = rootEl.querySelector('#gm-set-course-btn');
     this._locateGoalButton = rootEl.querySelector('.gm-locate-goal');
+    // what you are doing and the next step, the same strip Pause and the concourse show
+    this._journalStrip = createJournalStrip({ surface: 'chart' });
+    rootEl.querySelector('#gm-crest-weather')?.insertAdjacentElement('afterend', this._journalStrip.el);
     this._locateGoalButton?.addEventListener('click', () => {
       const state = this._ctx?.state;
       if (!state) return;
@@ -8041,6 +8045,7 @@ _stepAnimation(now) {
    *  collapsed section costs nothing, which is what makes disclosure cheap enough to default to. */
   _updateRailSections(state) {
     if (!HAS_DOC || !this._root || !state) return;
+    this._journalStrip?.update(state);
     const goal = activeMapGoal(state);
     if (this._locateGoalButton) {
       const button = this._locateGoalButton;
@@ -8049,13 +8054,9 @@ _stepAnimation(now) {
         ? isSectorCharted(state, sectorRecordById(state, goal.sectorId)) : !!goal?.pos;
       if (button.hidden === canLocate) button.hidden = !canLocate;
       if (canLocate) {
-        const type = goal.markerKind === 'mission-objective' ? 'Current objective' : 'Your course';
-        const sector = sectorNameOf(state, goal.sectorId || current);
-        const fields = [['.gm-locate-type', type], ['.gm-locate-name', goal.label], ['.gm-locate-sector', sector]];
-        for (const [selector, value] of fields) {
-          const field = button.querySelector(selector);
-          if (field && field.textContent !== value) field.textContent = value;
-        }
+        // the words live in the journal strip; the key only finds the place and keeps its name for a screen reader
+        const label = `Find ${goal.label} on chart`;
+        if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
       }
     }
     const openOf = (name) => {

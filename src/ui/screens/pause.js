@@ -26,6 +26,7 @@ import { SF_DEV, devSurfacesOpen } from '../../core/devMode.js';
 import { CREDITS } from '../../data/credits.js';
 import { leftoverVersionLabel, leftoverVersionDisplay, paintLeftoverVersion } from './mainMenu.js';
 import { el, words, settle, cue, bindFocusLadder } from '../kit/index.js';
+import { createJournalStrip } from '../kit/journalStrip.js';
 import { createArcRail } from '../orrery/arcRail.js';
 import { postTaskAtBackgroundPriorityBounded } from '../../core/backgroundPost.js';
 import { isPhoneLayout } from '../phoneLayout.js';
@@ -570,7 +571,8 @@ let pauseRail = null;
 
 // Dirty-checked brief writes: periodic refresh passes recompute the lines but only touch the DOM
 // when a value actually changed.
-const briefLast = { objective: undefined, next: undefined, save: undefined, hit: undefined };
+const briefLast = { save: undefined, hit: undefined };
+let briefStrip = null;
 
 function ensurePauseHitLine() {
   if (!els || els.briefHit || !els.briefObjective) return els && els.briefHit;
@@ -595,29 +597,13 @@ function renderFlightBrief(ctx) {
     hitLine.textContent = lines.hit || '';
     hitLine.hidden = !lines.hit;
   }
-  if (lines.objective !== briefLast.objective) {
-    briefLast.objective = lines.objective;
-    const mention = lines.objectiveMention;
-    if (mention && mention.ref) {
-      // ORRERY reading: the kind in engraved caps, the contract's name on its own line, and the
-      // progress on a small ring of ice with the time beside it. Same words, instrument form.
-      const kind = String(mention.pre || '').replace(/[\s·-]+$/, '');
-      const pct = /(\d+)% complete/.exec(String(mention.post || ''));
-      const rest = String(mention.post || '').replace(/^[\s·-]+/, '').replace(/\d+% complete\s*·?\s*/, '').trim();
-      const frac = pct ? Math.max(0, Math.min(1, Number(pct[1]) / 100)) : null;
-      const ring = frac == null ? '' : `<svg class="orr-brief__ring" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" class="orr-brief__track"/><circle cx="12" cy="12" r="9" class="orr-brief__fill" pathLength="1" stroke-dasharray="${frac.toFixed(3)} 1" transform="rotate(-90 12 12)"/></svg>`;
-      els.briefObjective.innerHTML = `<span class="orr-brief__kind">${escapeHtml(kind)}</span>`
-        // a hyphenated code ("47-A") stays whole on its line: the title broke as "Recover the 47-" / "A sample"
-        + `<span class="orr-brief__name">${entitySpanHtml(mention.ref, escapeHtml(mention.label).replace(/[^\s<>]+-[^\s<>]+/g, (word) => `<span class="orr-brief__word" style="white-space:nowrap">${word}</span>`))}</span>`
-        + `<span class="orr-brief__read">${ring}${pct ? `<b>${pct[1]}%</b>` : ''}${rest ? `<span>${escapeHtml(rest)}</span>` : ''}</span>`;
-    } else {
-      els.briefObjective.textContent = lines.objective;
-    }
+  // the objective and the next step are the journal strip, the same words the concourse and the chart show
+  if (!briefStrip) {
+    briefStrip = createJournalStrip({ tag: 'span', surface: 'pause' });
+    els.briefObjective.replaceChildren(briefStrip.el);
+    if (els.briefNext) els.briefNext.hidden = true;
   }
-  if (lines.next !== briefLast.next) {
-    briefLast.next = lines.next;
-    els.briefNext.textContent = lines.next;
-  }
+  briefStrip.update(ctx && ctx.state, lines);
   if (lines.save !== briefLast.save) {
     briefLast.save = lines.save;
     // the quick keys are printed in the foot already; the brief keeps the save fact only
@@ -931,8 +917,7 @@ export const pauseScreen = {
     pauseTabLadder = bindFocusLadder(rootEl, { stops: pauseTabStops });
     const bResume = list.querySelector(`[data-action="${resumeAction}"]`);
     els = { bResume, title, stage, briefObjective, briefNext, briefSave, versionText, seedText };
-    briefLast.objective = undefined;
-    briefLast.next = undefined;
+    briefStrip = null;
     briefLast.save = undefined;
     briefLast.hit = undefined;
     renderFlightBrief(ctx);

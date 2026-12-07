@@ -12,6 +12,7 @@ import {
   buildConcourseNews,
   buildConcourseDoors,
 } from '../concourseModel.js';
+import { journalStripHtml, ensureJournalStripStyle } from '../../kit/journalStrip.js';
 import { firstDockHandoffVisible, firstDockHandoffSteps } from '../stationDepartureModel.js';
 
 function fmtCr(n) {
@@ -40,6 +41,7 @@ export function createConcourseScreen(ctx, hooks = {}) {
   const el = document.createElement('section');
   el.className = 'sx-concourse';
   el.setAttribute('aria-label', 'Station concourse');
+  ensureJournalStripStyle();
 
   let lastSignature = '';
   let currentDoors = [];
@@ -253,6 +255,8 @@ export function createConcourseScreen(ctx, hooks = {}) {
           `</div>` +
         `</div>` +
       `</header>` +
+      // what you are doing and the next step: the same strip Pause and the chart show
+      journalStripHtml(state, 'concourse') +
       newsHtml +
       // The guide sits between the berth's own line and the open window over the 3D bay: where you
       // are, then the one thing to do, then the ship you can see. Dismissed or finished, it is gone
