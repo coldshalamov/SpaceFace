@@ -115,46 +115,6 @@ test('the sim never waits on render (render-frame.stock-hold-removal)', () => {
   assert.equal(RENDERER_SOURCE.includes('_setFoundryWaveStockHold'), false, 'the renderer emit helper is deleted');
 });
 
-test('LOAD-1: a first launch holds stock behind the opening picture; Again starts it at once', () => {
-  // The player's hull is the opening picture's one required body. A first launch used to hand
-  // its admission to a lane already carrying 41 stock bodies; the stock build waits (bounded)
-  // for the opening pending set to clear, so the same work is ordered behind the first picture
-  // instead of in front of it. Again has no opening wait: its recook call passes no gate.
-  assert.match(RENDERER_SOURCE, /async _buildRunFlightReserve\(isStale, flushLane, \{ waitForOpening = false \} = \{\}\)/);
-  assert.match(RENDERER_SOURCE, /const pending = authoredCriticalVisualReadiness\(state\)\?\.openingPending \|\| \[\];/);
-  assert.match(RENDERER_SOURCE, /performance\.now\(\) - gateStart < 3000/);
-  assert.match(RENDERER_SOURCE, /waitForOpening: true/);
-  assert.doesNotMatch(RENDERER_SOURCE, /_buildRunFlightReserve\(recookStale,[^)]*waitForOpening/,
-    'Again starts stock immediately: no opening gate on the recook path');
-});
-
-test('Again, paused between-round screens, and ambient budget priority are wired structurally', () => {
-  // Fresh non-recook loading resets openingCohort so Again is never rejected as late-opening-root.
-  assert.match(RENDERER_SOURCE, /this\._resetOpeningAdmissionCohort\?\.\(\)/);
-  // Flight stock preparation is explicitly admitted even if openingCohort is frozen or liveSectorGpuAdmission is off.
-  assert.match(PARTS_SOURCE, /foundryFlightReserve: isFoundryReserve/);
-  assert.match(RENDERER_SOURCE, /admissionOptions\.foundryFlightReserve === true/);
-  assert.match(RENDERER_SOURCE, /options\.foundryFlightReserve !== true/);
-  // run_ended preserves proven idle stock for Again; menu/context-loss still clear it.
-  assert.match(RENDERER_SOURCE, /if \(reason !== 'run_ended'\) clearFoundryFlightBoundaries/);
-  // Unparkable dead meshes release their claimed stock seat immediately before paced disposal.
-  assert.match(RENDERER_SOURCE, /if \(recipeKey\) releaseClaimedFoundryFlightBoundary\(mesh\)/);
-  // First-launch loading still builds direct roots; the same-sector Again recook may claim stock because it returns before exact.capture.
-  assert.match(RENDERER_SOURCE, /const sameSectorRecook = state\?\.render\?\.sessionLiveSectorCookedId != null/);
-  assert.match(RENDERER_SOURCE, /if \(state\?\.mode === 'loading' && !sameSectorRecook && !isAdventureEntryTraffic\(entity, state\)\) return false;/);
-  // Between-round warm runs in paused screens (Armory, Pilot Cards, Refit) and does not abort same-wave ships on geology drift.
-  assert.match(RENDERER_SOURCE, /const activeMode = state\.mode === 'flight' \|\| state\.mode === 'paused'/);
-  assert.match(RENDERER_SOURCE, /previous\.pending && previous\.shipSignature === shipSignature/);
-  // Ambient tasks yield the frame task budget while next-round ship stock is building.
-  assert.match(RENDERER_SOURCE, /if \(this\._activityFrame != null && this\._foundryShipStockBuilding\(\)\) return;/);
-  assert.match(RENDERER_SOURCE, /const stockBuildPriority = owner\._foundryShipStockBuilding\?\.\(\) === true;/);
-  // Pilot cards kick next-wave reserve on show.
-  assert.match(PILOT_CARDS_SOURCE, /prepareFoundryNextWave\?\.\(\)/);
-  // Probe records live.foundryFlightReserve and reserve build phases/counts.
-  assert.match(PROBE_SOURCE, /live\.foundryFlightReserve/);
-  assert.match(PROBE_SOURCE, /foundryFlightReserve/);
-});
-
 test('waitForCrucibleLaunchWarm waits on the stock itself and arms no timer', async () => {
   const originalSetTimeout = globalThis.setTimeout;
   const delays = [];

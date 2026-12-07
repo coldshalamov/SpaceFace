@@ -135,7 +135,7 @@ test('the presenter turns a failed fatal gate into one GATE_FAILED startup failu
 test('the hall gate rethrows instead of swallowing, and is registered fatal', () => {
   const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const body = renderer.slice(renderer.indexOf('async _admitFoundryHallForFlight(set)'));
-  const hall = body.slice(0, body.indexOf('async _buildRunFlightReserve'));
+  const hall = body.slice(0, body.indexOf('_settleLeanManifestProof('));
   assert.match(hall, /throw new Error\('The Foundry hall could not be compiled/);
   assert.match(hall, /throw new Error\('The graphics context was lost while the Foundry hall/);
   assert.doesNotMatch(hall, /return null;\s*\r?\n\s*const started/, 'the missing-renderer early null is now a rejection');

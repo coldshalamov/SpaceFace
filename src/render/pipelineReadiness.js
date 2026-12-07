@@ -7,6 +7,7 @@ import { dedupWarn } from '../core/warnDedup.js';
 import { cookLiveSceneGpu } from './liveSceneCook.js';
 import { settleOpeningCompositionTail } from './precompile.js';
 import { yieldToBrowser } from './startupGpuResidency.js';
+import { isMobileRenderContext } from './renderCapabilityProfile.js';
 
 function gpuContextIsLost(state) {
   const render = state && state.render;
@@ -62,6 +63,17 @@ async function waitUntilSettled(promise) {
 }
 
 /** A launch snapshots entity references, never reusable ids or the world's growing work queue. */
+/**
+ * The two waits a Swarm opening makes around its run load, as data so they can be pinned without a boot.
+ * The cook may start only once the run's Plan gate is open (every cast file decoded or failed). The
+ * opening may resolve once the cook is done and, on a phone, the deferred arena tail has settled too: a
+ * desktop never waits on the tail (it runs after the first picture), a phone's tail would otherwise
+ * compete with the first touch controls.
+ */
+export function swarmOpeningWaits({ gateOpen = false, phone = false, tailSettled = false } = {}) {
+  return { mayStartCook: gateOpen === true, mayResolve: phone !== true || tailSettled === true };
+}
+
 export function createOpeningLoadingAdmission({ entities = [], isRequired = () => false, isActive = () => true } = {}) {
   const required = new Set([...entities].filter(isRequired));
   const work = new Set();
@@ -368,9 +380,25 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       }
       sectorReceipt = exactOpeningReceipts.get(cooked?.exactOpeningReceipt);
     } else if (state.run?.kind === 'survival') {
+      // A Swarm run is one load of one Plan, started at game:scenePrepared so it decoded while the
+      // player shopped in the Armory. The cook waits for that Plan's gate (a failed file counts as open
+      // and keeps the procedural body); no timer decides it.
+      const castLoad = getLoadSession(render).promises.swarmCastLoad;
+      if (castLoad && castLoad.handle && castLoad.handle.ready) {
+        startPhase('cast-decode');
+        await awaited(Promise.resolve(castLoad.handle.ready).catch(() => null));
+        assertActive();
+      }
       startPhase('current-sector');
       const cooked = await awaited(waitForOpeningGpuResources(state, { settleTail: true, throwOnError: true }));
       assertActive();
+      const tail = render.swarmFirstPictureTail;
+      if (tail && typeof tail.then === 'function'
+          && !swarmOpeningWaits({ gateOpen: true, phone: isMobileRenderContext(), tailSettled: false }).mayResolve) {
+        startPhase('arena-tail');
+        await awaited(Promise.resolve(tail).catch(() => null));
+        assertActive();
+      }
       if (cooked !== true) throw new Error(getLoadSession(render).census.requiredPackageAdmission?.reason || 'arena GPU admission did not complete');
     }
     const prepareExactPicture = async () => {

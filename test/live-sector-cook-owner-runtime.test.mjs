@@ -901,7 +901,7 @@ function fixture(providers = [], overrides = {}) {
   const state = { mode: 'flight', enterSerialSeq: 7, simTime: 10,
     world: { currentSectorId: 'ceres', enterSerial: 7 }, entities: new Map(),
     render: stageLoadSession({ 'holds.sectorShellAdmission': true, 'holds.sectorShellAdmissionSerial': 7, cookLiveSceneGpu: async () => ({ ok: true }) }) };
-  const owner = { state, _rendererGeneration: 2, _liveSectorCookGeneration: 0, _simHelpers: { sectorCookProviders: providers },
+  const owner = { state, _settleLeanManifestProof: async () => ({ ok: true }), _discardEarlyCrucibleWarm() {}, _rendererGeneration: 2, _liveSectorCookGeneration: 0, _simHelpers: { sectorCookProviders: providers },
     _meshes: new Map(), _meshBuildQueue: [], _meshBuildQueueHead: 0, _meshBuildQueuedIds: new Set(),
     _buildRunFlightReserve: async () => null };
   const noop = () => {};
@@ -1355,12 +1355,11 @@ function preflightFixture() {
   bindRendererOwnerMethods(f.owner);
   getLoadSession(f.owner).picture.prepared = true;
   getLoadSession(f.state.render).holds.graphPublicationFrozen = true;
+  f.owner._discardEarlyCrucibleWarm = f.owner._discardEarlyCrucibleWarm || (() => {});
   Object.assign(f.values, {
-    // Full-sector cook is now the survival path; ordinary Adventure is tested below through
-    // the required-picture owner rather than this broad-cook cancellation fixture.
-    releaseOpeningGraphPublication() {}, survivalRunHoldsArena: () => true,
-    // LOAD-02: the lift flag is opt-in; fixtures keep the pre-flag broad-cook path.
-    swarmFirstPictureLiftEnabled: () => false,
+    // The survival first-picture lift is the only Swarm path; the broad-cook cancellation fixture
+    // runs the ordinary (non-survival) full cook. swarmFixture below turns survival on.
+    releaseOpeningGraphPublication() {}, survivalRunHoldsArena: () => true, SWARM_RULESET,
     shouldAwaitOpeningGpuCook: () => true,
     resumeAuthoredUpgradeQueueAfterOpening() {},
     pipelineAdmissions: { resumeAutoFlush() {}, pendingCount: 0 },
@@ -1374,7 +1373,18 @@ function preflightFixture() {
     observePipelineAdmission,
     renderWorkProgressMark,
   });
-  return { ...f, opening, preflight: evaluate(preflightCode, f.owner, f.values) };
+  // The broad whole-sector cook is the tail leg behind the survival first picture; it starts once
+  // flight has painted. These fixtures drive that leg.
+  const run = evaluate(preflightCode, f.owner, f.values);
+  const preflight = (options = {}) => {
+    if (options.deferredAfterFirstPicture === undefined) {
+      f.state.mode = 'flight';
+      getLoadSession(f.state).picture.ready = true;
+      getLoadSession(f.state.render).paint.firstPlayableFrameAt = 10;
+    }
+    return run({ deferredAfterFirstPicture: true, ...options });
+  };
+  return { ...f, opening, preflight };
 }
 
 test('rock-pool yield keeps the GL flush and queue service after one loading present', async () => {
@@ -2145,7 +2155,7 @@ for (const timing of ['early-sibling', 'late-sibling', 'superseded']) {
 
 // ===== LOAD-02 — swarm first-picture lift gate =====
 
-function swarmFixture(flagEnabled) {
+function swarmFixture() {
   const f = preflightFixture();
   const player = { id: 1, type: 'ship', isPlayer: true, alive: true, pos: { x: 0, z: 0 }, data: {} };
   const wasp = { id: 2, type: 'ship', alive: true, pos: { x: 30, z: 10 }, data: { archetypeId: 'wasp' } };
@@ -2172,6 +2182,7 @@ function swarmFixture(flagEnabled) {
     beginGpuWarmup: () => { f.marks.push('lh-warm'); return () => f.marks.push('lh-restore'); },
   };
   f.owner._openingAdmissionPendingCount = () => 0;
+  f.owner._settleLeanManifestProof = async () => ({ ok: true });
   f.owner._parkBoundedWarmRoots = () => ({ roots: 0, nodes: 0 });
   const admitted = [];
   const tailCalls = [];
@@ -2180,7 +2191,7 @@ function swarmFixture(flagEnabled) {
     // the test's own nextTurn so openingFirstPictureReady could never flip.
     yieldToBrowser: () => new Promise(r => setImmediate(r)),
     resolveWorldPresentationEntity: (state, id) => state.entities.get(id),
-    swarmFirstPictureLiftEnabled: () => flagEnabled,
+    survivalRunHoldsArena: () => true,
     isEntityRenderRelevant: (e) => e.alive !== false,
     makeHoldExemptScanContext: () => ({ player: { pos: { x: 0, z: 0 } }, glass: { halfX: 100, halfZ: 60 } }),
     entityIsOnReadableGlassScan: (entity) => entity.pos && Math.abs(entity.pos.x) < 1000,
@@ -2248,11 +2259,11 @@ function swarmFixture(flagEnabled) {
   return { ...f, admitted, tailCalls, player, wasp, pad, debris, farStation };
 }
 
-test('LOAD-02 flag-on: survival preflight seals the exact in-view picture and returns early', async () => {
-  const f = swarmFixture(true);
+test('LOAD-02: survival preflight seals the exact in-view picture and returns early', async () => {
+  const f = swarmFixture();
   getLoadSession(f.state).picture.ready = true;
   f.opening.resolve({ settled: true });
-  const result = await flush(f.preflight(), f.frames);
+  const result = await flush(f.preflight({ deferredAfterFirstPicture: false }), f.frames);
   assert.equal(result.swarmFirstPicture, true);
   assert.equal(result.exactFirstPicture, true);
   assert.equal(f.marks.includes('gpu-cook'), false, 'the broad sector cook must not run inside the barrier');
@@ -2273,21 +2284,8 @@ test('LOAD-02 flag-on: survival preflight seals the exact in-view picture and re
   assert.equal(getLoadSession(f.state.render).holds.vfxFrozen, true, 'survival finally arms the VFX hold');
 });
 
-test('LOAD-02 flag-off: survival preflight runs the unchanged broad cook', async () => {
-  const f = swarmFixture(false);
-  f.values.prepareMobileOpeningFirstPicture = () => { throw new Error('flag-off must not seal'); };
-  f.opening.resolve({ settled: true });
-  const result = await flush(f.preflight(), f.frames);
-  assert.equal(f.marks.includes('gpu-cook'), true, 'the broad cook still runs with the flag off');
-  assert.ok(f.state.render.idsAtCook && f.state.render.idsAtCook.includes(5),
-    'the widened set still covers the whole arena incl. off-glass content');
-  assert.equal(f.tailCalls.length, 0, 'no deferred tail is kicked without the flag');
-  assert.equal(result.swarmFirstPicture, undefined);
-  assert.equal(f.state.render.sessionLiveSectorCookedId, 'ceres');
-});
-
 test('LOAD-02 deferred leg waits for the first flight paint, then runs the full cook', async () => {
-  const f = swarmFixture(true);
+  const f = swarmFixture();
   getLoadSession(f.state).picture.ready = false;
   f.opening.resolve({ settled: true });
   let done = false;
@@ -2310,7 +2308,7 @@ test('LOAD-02 deferred leg waits for the first flight paint, then runs the full 
 });
 
 test('LOAD-02 deferred leg retires when its admission is replaced', async () => {
-  const f = swarmFixture(true);
+  const f = swarmFixture();
   f.state.render.admissionRunGeneration = 2;
   const run = f.preflight({ deferredAfterFirstPicture: true, admissionGeneration: 2 });
   await nextTurn();
@@ -2321,7 +2319,7 @@ test('LOAD-02 deferred leg retires when its admission is replaced', async () => 
 });
 
 test('LOAD-02 deferred leg after an admitted flight paint proceeds without waiting', async () => {
-  const f = swarmFixture(true);
+  const f = swarmFixture();
   f.state.mode = 'flight';
   getLoadSession(f.state).picture.ready = true;
   getLoadSession(f.state.render).paint.firstPlayableFrameAt = 10;

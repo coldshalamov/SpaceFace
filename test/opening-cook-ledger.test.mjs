@@ -192,39 +192,30 @@ test('the live-sector cook flushes the admission lane while it waits', async () 
   const cook = renderer.slice(start, end);
   assert.match(cook, /const flushPipelinesBehindShell = \(\) =>/);
   assert.match(cook, /if \(cookStale\(\) \|\| recook \|\| liveSectorPipelineFlush/);
-  const reserveStart = cook.indexOf('startRunFlightReserveBehindShell();');
-  const reserveAwait = cook.lastIndexOf('await (runFlightReservePromise || startRunFlightReserveBehindShell());');
   const openingWait = cook.indexOf('waitForOpeningCompositionSettled(state, {');
-  const openingAwait = cook.indexOf('const opening = await openingPromise;');
-  const broadCook = cook.indexOf('await state.render.cookLiveSceneGpu({');
-  assert.ok(reserveStart > openingWait && reserveStart < openingAwait,
-    'flight stock starts once opening-picture jobs are kicked, then overlaps their settle');
-  // LOAD-1: the stock's own admissions then wait behind the opening picture's pending set
-  // (bounded), so a first launch's player hull is not queued behind the wave's stock bodies.
-  assert.match(cook, /_buildRunFlightReserve\(\s*cookStale,\s*flushPipelinesBehindShell,\s*\{ waitForOpening: true \}/,
-    'LOAD-1: a first launch hands the opening picture the admission lane before stock');
-  assert.ok(reserveAwait > broadCook,
-    'the broad arena cook runs alongside the reserve instead of waiting for it');
-  assert.ok(reserveAwait > openingAwait,
-    'the veil still waits for the reserve promise started beside the arena cook');
-  // Again takes the keep-GPU recook path: the sector is cooked but the run is new, so the run's
-  // flight stock is rebuilt there too, behind the shell, before the rehearsal pass.
+  assert.ok(openingWait >= 0);
+  // There is no flight-stock reserve: the run's cast is the Plan the veil already waited on. The
+  // only proof the cook still names is the lean manifest proof, started once per run.
+  assert.equal(cook.includes('_buildRunFlightReserve'), false);
+  assert.equal(cook.includes('runFlightReservePromise'), false);
+  // Again takes the keep-GPU recook path: the sector is cooked but the run is new, so the lean
+  // manifest proof is named there too, before the rehearsal pass.
   const keepGpu = cook.slice(cook.indexOf('reattachResidentGpuMeshes(this);'), cook.indexOf("reason: 'session-recook-keep-gpu'"));
-  assert.match(keepGpu, /const recookFlightReserve = observePipelineAdmission\(this\._buildRunFlightReserve\(recookStale,/);
-  const reserveAt = keepGpu.indexOf('const recookFlightReserve');
+  assert.match(keepGpu, /const recookManifestProof = observePipelineAdmission\(this\._settleLeanManifestProof\(recookStale\)/);
+  const reserveAt = keepGpu.indexOf('const recookManifestProof');
   const drainAt = keepGpu.indexOf('this._drainMeshBuildQueue(64);');
   const yieldAt = keepGpu.indexOf('await yieldToBrowser();', drainAt);
-  const joinAt = keepGpu.indexOf('await recookFlightReserve;');
+  const joinAt = keepGpu.indexOf('await recookManifestProof;');
   const payloadsAt = keepGpu.indexOf("'live.sessionRecookPayloads'");
   const rehearsalAt = keepGpu.indexOf('live.sessionRecookRehearsal');
   assert.ok(reserveAt >= 0 && drainAt > reserveAt && yieldAt > drainAt,
-    'the same-sector recook starts stock, then drains mesh rebuilds in loading-sized cohorts with a browser yield');
+    'the same-sector recook starts the proof, then drains mesh rebuilds in loading-sized cohorts with a browser yield');
   assert.equal(keepGpu.includes('this._drainPendingMeshBuilds();'), false,
     'the recook no longer drains with the per-frame runtime budget');
   assert.ok(joinAt > payloadsAt && joinAt < rehearsalAt,
-    'the stock reserve is joined once before the exact census so producer program keys cannot drift');
-  assert.ok(keepGpu.lastIndexOf('await recookFlightReserve;') > rehearsalAt,
-    'the reserve is awaited again after the rehearsal, before the admission mode is restored');
+    'the proof is joined once before the exact census so producer program keys cannot drift');
+  assert.ok(keepGpu.lastIndexOf('await recookManifestProof;') > rehearsalAt,
+    'the proof is awaited again after the rehearsal, before the admission mode is restored');
   // Both waits share the openingLoadPolicy ceiling (COMPOSITION_SETTLE_MS=12000 — PR #444's
   // A/B kept the 12 s settle), each wait keeps its own policy slice.
   const settleWaits = cook.match(/timeoutMs: loadPolicy\.compositionSettleMs,\s*yieldToMain: yieldAndFlushLiveSectorGpu/g);
@@ -244,7 +235,7 @@ test('settled Swarm composition advances the cook while the general upgrade queu
   assert.ok(start >= 0 && end > start);
   const driveEarlyCook = new Function('fixture', `
     const { state, waitForOpeningCompositionSettled, waitForAuthoredUpgradeQueueIdle,
-      observePipelineAdmission, startRunFlightReserveBehindShell, recordOpeningCookStep,
+      observePipelineAdmission, startLeanManifestProof, recordOpeningCookStep,
       survivalRunHoldsArena } = fixture;
     const recook = false, scene = {}, renderer = {}, liveStepStarted = 0;
     const cookStale = () => false, remainingMs = () => 12000;
@@ -263,7 +254,7 @@ test('settled Swarm composition advances the cook while the general upgrade queu
       waitForOpeningCompositionSettled: async () => ({ settled, pending: settled ? 0 : 1 }),
       waitForAuthoredUpgradeQueueIdle: () => queue,
       observePipelineAdmission: (promise) => observed.push(promise),
-      startRunFlightReserveBehindShell() {},
+      startLeanManifestProof() {},
       recordOpeningCookStep() {},
       survivalRunHoldsArena: () => survival,
     }).then((receipt) => { advanced = true; return receipt; });

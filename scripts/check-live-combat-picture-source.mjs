@@ -12,7 +12,6 @@ import { applyQualityPreset } from '../src/core/videoSettingsDefaults.js';
 requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/check-live-combat-picture-source.mjs');
 const transport = process.argv.includes('--transfer') ? 'transfer' : 'shared';
 const software = process.argv.includes('--software');
-const firstPicture = process.argv.includes('--first-picture');
 const high = process.argv.includes('--high');
 const label = process.argv.find(arg => arg.startsWith('--label='))?.slice(8);
 const sourceOverlay = process.argv.find(arg => arg.startsWith('--source-overlay='))?.slice('--source-overlay='.length);
@@ -21,7 +20,7 @@ const directory = '.devshots/picture-source-live';
 const reportPath = `${directory}/${transport}${software ? '-software' : ''}${label ? `-${label}` : ''}.json`;
 const report = { transport, requestedBackend: software ? 'SwiftShader' : 'D3D11',
   route: 'title-to-swarm', high, sourceOverlay,
-  viewport: { width: 1024, height: 576 }, firstPicture, status: 'running', stage: 'browser',
+  viewport: { width: 1024, height: 576 }, status: 'running', stage: 'browser',
   errors: [], opening: [] };
 const { chromium } = await loadPlaywright({ disposableScratch: true });
 let server;
@@ -43,7 +42,6 @@ function inTime(action, limit) {
 try {
   server = await startBenchServer({ sourceOverlay });
   const appUrl = new URL(server.baseUrl);
-  if (firstPicture) appUrl.searchParams.set('swarmFirstPicture', '1');
   browser = await chromium.launch({ headless: true, channel: 'chromium',
     timeout: 15_000, args: ['--use-gl=angle', '--mute-audio',
       ...(software ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']

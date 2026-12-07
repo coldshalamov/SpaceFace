@@ -225,17 +225,6 @@ test('scoped swarm hull selection is exact: selected primary and the policy-reac
     'only the hostile hull warms LOD1 when runtime demotion can select it');
 });
 
-test('the reserve warm fires on the armory dwell and covers a draft that never opened', () => {
-  assert.match(RENDERER_SOURCE, /phase !== 'cleanup' && phase !== 'draft'/,
-    'the dwell trigger gates on the between-round phases');
-  assert.match(RENDERER_SOURCE, /run:transitioned'[\s\S]*?_warmFoundryNextWave\(\)/,
-    'cleanup and draft both start the next wave reserve');
-  assert.match(RENDERER_SOURCE, /run:wavePlanned'[\s\S]*?_warmFoundryNextWave\(p\?\.plan, outgoingPlan\)/,
-    'the wavePlanned fallback is the same idempotent reserve owner, with the outgoing plan carried forward');
-  assert.doesNotMatch(RENDERER_SOURCE, /_warmSwarmDeferredRoster/,
-    'the old deferred roster owner is folded into the flight reserve');
-});
-
 test('the draft exit holds launch until the next-wave reserve settles', () => {
   assert.match(DRAFT_SOURCE, /render\.prepareFoundryNextWave\?\.\(\)/,
     'the launch gate awaits the flight-stock reserve promise');

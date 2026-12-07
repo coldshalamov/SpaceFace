@@ -262,29 +262,6 @@ test('a packet promotion keeps its resident authored field rock ahead of the str
     assert.equal(mesh.parent, scene);
     // A withheld dormant removal also cannot write an older pose into the now-live root.
     assert.equal(owner._syncWorldPresentationTableMeshes(), 0);
-
-    // The next-wave reserve sees the accepted packet before the same dormant removal.
-    state.run = { kind: 'survival', ruleset: SWARM_RULESET, arenaId: FOUNDRY_ARENA_ID, phase: 'draft', wave: 11 };
-    state.entities.set(state.playerId, view.byId.get(state.playerId));
-    assert.equal(foundryFieldGeologyStockRecipe(dormant)?.data.placeId, recipe.data.placeId);
-    const wave = planWave({ arenaId: FOUNDRY_ARENA_ID, seed: 73311, wave: 12, mode: SWARM_RULESET });
-    let reserveRows = null;
-    owner._prepareFlightStockReserve = async (rows, mayStart, plannedWave, mayFinish) => {
-      reserveRows = rows;
-      assert.equal(mayStart(), true);
-      assert.equal(mayFinish(), false);
-      Object.assign(state.run, { phase: 'active', wave: plannedWave });
-      assert.equal(mayStart(), true, 'active-wave refill keeps building in fixed slices');
-      assert.equal(mayFinish(), true);
-      state.run.wave++;
-      assert.equal(mayFinish(), false, 'a late root from the previous wave is no longer admitted');
-      return { missing: 0 };
-    };
-    await owner._warmFoundryNextWave(wave);
-    assert.notEqual(reserveRows, null);
-    const stock = reserveRows.find(row => row.exemplar.data.placeId === recipe.data.placeId);
-    assert.equal(stock.fieldCount, 0, 'the stale dormant copy does not also consume a stock root');
-    assert.equal(stock.residentCount, 0, 'the live packet already owns the kept root');
   } finally {
     lane.shutdown();
   }

@@ -167,22 +167,6 @@ test('ordinary scenePrepared leaves future roster work to streaming and discards
   }
 });
 
-test('survival scenePrepared retains its bounded whole-roster warm', () => {
-  const warm = { root: new THREE.Group() }, begins = [];
-  const owner = Object.create(renderSystem);
-  Object.assign(owner, {
-    state: { mode: 'loading', run: { kind: 'survival', phase: 'draft' } }, scene: new THREE.Scene(),
-    _rosterPrewarmRoots: [], _beginCrucibleBoundedRosterWarm(options) { begins.push(options); return warm; },
-    _noteShadowMeshAdded() {},
-  });
-  owner._beginEarlyCrucibleRosterWarm();
-  assert.equal(begins.length, 1);
-  assert.equal(begins[0].profile, 'crucible');
-  assert.equal(owner._earlyCrucibleWarm, warm);
-  assert.equal(warm.root.parent, owner.scene);
-  assert.deepEqual(owner._rosterPrewarmRoots, [warm.root]);
-});
-
 test('survival warm does not duplicate a live player mesh boundary', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('fixture does not decode GLBs'); });
   const beginWithPlayer = async ({ mesh = null, mounted = null } = {}) => {

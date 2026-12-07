@@ -145,10 +145,12 @@ function castKindOfRow(row) {
  * launch). Pure: the manifest rows only, never the live world, so a load's file set is fixed the
  * moment it starts and cannot grow while arrival materialization spawns.
  */
-export function stackCastItems(stack) {
+export function stackCastItems(stack, { includeMode = false } = {}) {
   const byKey = new Map();
   for (const level of stack || []) {
-    if (level.tier === 'mode') continue;
+    // An Adventure launch keeps its mode tier resident; a Swarm run has nothing resident, so its
+    // load is the whole stack, mode tier (every hull the run can field) included.
+    if (level.tier === 'mode' && !includeMode) continue;
     for (const row of level.rows) {
       for (const file of row.files) addCastItem(byKey, file, castKindOfRow(row), row.family, row.slot);
     }
@@ -390,10 +392,10 @@ export function createSectorArchetypeBank(options = {}) {
   let ownerGeneration = 0;
   const warn = typeof options.warn === 'function' ? options.warn : (...args) => { try { console.warn(...args); } catch (_) { /* diagnostics only */ } };
 
-  function loadStackFor(sid, { isSurvival = false, arenaId = null } = {}) {
+  function loadStackFor(sid, { isSurvival = false, arenaId = null, playerShipId = null } = {}) {
     const presetId = getPresetId();
     return isSurvival
-      ? stackFor({ mode: 'swarm', arenaId: arenaId || sid, presetId })
+      ? stackFor({ mode: 'swarm', arenaId: arenaId || sid, presetId, playerShipId })
       : stackFor({ mode: 'adventure', sectorId: sid, presetId });
   }
 
@@ -405,7 +407,7 @@ export function createSectorArchetypeBank(options = {}) {
     const manifestId = (sectorTier && sectorTier.manifestId) || `sector:${sid}`;
     let entry = sectorLoads.get(manifestId);
     if (!entry) {
-      const items = stackCastItems(stack);
+      const items = stackCastItems(stack, { includeMode: loadOptions.isSurvival === true });
       entry = {
         sectorId: sid,
         manifestId,
@@ -605,10 +607,10 @@ export function createSectorArchetypeBank(options = {}) {
    * continuous-crossing candidate). Idempotent per sector: a second call joins the first. A second
    * destination under the same single-lease owner releases the first one's lease (retarget).
    */
-  function prefetchSector(sectorId, { owner = 'charge', state = null, loadItem = null, concurrency = 2, isSurvival = false, arenaId = null } = {}) {
+  function prefetchSector(sectorId, { owner = 'charge', state = null, loadItem = null, concurrency = 2, isSurvival = false, arenaId = null, playerShipId = null } = {}) {
     const sid = String(sectorId || '');
     if (!sid) return null;
-    const entry = entryForSector(sid, { isSurvival, arenaId });
+    const entry = entryForSector(sid, { isSurvival, arenaId, playerShipId });
     takeLease(owner, entry);
     const run = startRun(entry, { state, loadItem, concurrency });
     enforceLoaderBudget();
@@ -616,8 +618,8 @@ export function createSectorArchetypeBank(options = {}) {
   }
 
   /** The tunnel and the arrival: joins an in-flight prefetch, repeats nothing it finished. */
-  function loadSector(sectorId, { owner = 'arrival', state = null, loadItem = null, concurrency = 2, isSurvival = false, arenaId = null } = {}) {
-    return prefetchSector(sectorId, { owner, state, loadItem, concurrency, isSurvival, arenaId });
+  function loadSector(sectorId, { owner = 'arrival', state = null, loadItem = null, concurrency = 2, isSurvival = false, arenaId = null, playerShipId = null } = {}) {
+    return prefetchSector(sectorId, { owner, state, loadItem, concurrency, isSurvival, arenaId, playerShipId });
   }
 
   /**

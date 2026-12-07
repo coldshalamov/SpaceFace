@@ -29,7 +29,6 @@ import { authoredRunwayHorizonSeconds, declaredPlaceTargetRadius } from '../auth
 import { entityVisualCullRadius } from '../visualCullRadius.js';
 import { isAuthoredPendingStatus } from '../entityMeshVisibility.js';
 import { isOnLiveCameraView } from '../cameraClearanceGuard.js';
-import { isMobileRenderContext } from '../renderCapabilityProfile.js';
 import { entityMatchesWaveHullRunway, isPresentationLedgerRow, ledgerAwarePos } from '../../world/presentationSources.js';
 import { itineraryPositionInto, itineraryVelocityInto } from '../../world/worldCatchup.js';
 import { PRESENTATION_TIER } from '../../world/activityClassification.js';
@@ -406,33 +405,6 @@ export function holdFirstFlightStreaming(state) {
 export function survivalRunHoldsArena(state) {
   const run = state && state.run;
   return !!(run && run.kind === 'survival' && run.phase && run.phase !== 'inactive');
-}
-
-/**
- * LOAD-02: gate for the Swarm first-picture lift. When enabled, the live-sector
- * preparation on a survival run returns after an Adventure-shaped exact-picture
- * barrier (player hull + round-1 roster + in-view room + in-view rock keys)
- * and lets the remaining arena cook continue as a deferred tail job instead
- * of holding the veil for the whole staging-sector cook.
- * Enabled by default after the measured cold-launch owner; `?swarmFirstPicture=0`
- * or `state.render.swarmFirstPictureLift === false` remains the force-off diagnostic.
- */
-const SWARM_FIRST_PICTURE_DEFAULT = true;
-export function swarmFirstPictureLiftEnabled(state) {
-  const render = state && state.render;
-  if (render && render.swarmFirstPictureLift === false) return false;
-  let flag = null;
-  try {
-    flag = typeof location !== 'undefined' && location.search
-      ? new URLSearchParams(location.search).get('swarmFirstPicture') : null;
-  } catch (_) { flag = null; }
-  if (flag === '0') return false;
-  if (flag === '1' || (render && render.swarmFirstPictureLift === true)) return true;
-  // Phones already use the exact-first-picture policy for the same reason as
-  // Adventure: moving the broad survival cook into exposed flight competes with
-  // the first touch controls. Keep their whole-arena cook behind the shell.
-  if (isMobileRenderContext()) return false;
-  return SWARM_FIRST_PICTURE_DEFAULT;
 }
 
 // shouldKeepPersistentLandmarkResident reads its options synchronously — one pooled

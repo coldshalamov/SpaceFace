@@ -861,7 +861,7 @@ test('final live-sector handover replaces only stale composition samples with a 
   const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const start = source.indexOf('let finalOpening = opening;');
   const end = source.indexOf('\n      } finally {', start);
-  const reserveStart = source.indexOf('let runFlightReservePromise = null;');
+  const reserveStart = source.indexOf('let leanManifestProof = null;');
   const reserveEnd = source.indexOf('\n      flushPipelinesBehindShell();', reserveStart);
   assert.ok(start > 0 && end > start);
   assert.ok(reserveStart > 0 && reserveEnd > reserveStart);
@@ -881,7 +881,8 @@ test('final live-sector handover replaces only stale composition samples with a 
         assert.equal(options.meshes, owner._meshes); return fresh;
       }, recordOpeningCookStep: (...row) => rows.push(row),
       loadPolicy: openingLoadPolicy({ shouldAwaitGpuCook: true, mode: 'loading' }),
-      survivalRunHoldsArena: () => false, legOptions: {},
+      survivalRunHoldsArena: () => false, legOptions: {}, SWARM_RULESET: 'swarm',
+      observePipelineAdmission: (value) => value,
       prepareStartupGpuResidency: async () => ({ skipped: false }), residencyPolicy: () => ({}),
       createSlicedYield: fn => fn, yieldToBrowser: async () => {}, pacedFrameSpend: () => 0,
       PACED_FRAME_BUDGET_MS: 8, notePacedFrameSpend() {}, recordAuthoredAdmissionBlockingSlice() {},

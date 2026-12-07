@@ -48,7 +48,7 @@ function fixture({ status = 'authored', supersede = false, overrides = {} } = {}
     renderer: {}, scene: {}, meshes: new Map(), sectorId: 'test',
     recordOpeningCookStep() {}, console: { info() {}, warn() {} },
     resumed: true, upgrades: {}, pending: {}, cook: {}, leftover: {},
-    runFlightReservePromise: Promise.resolve(),
+    leanManifestProof: Promise.resolve(),
   };
   // Renderer methods access their captured state through this.
   Object.assign(values, {
@@ -190,7 +190,7 @@ function queuedPublicationFixture() {
     waitForOpeningCompositionSettled, yieldAndFlushLiveSectorGpu: () => delay(2),
     renderer, scene, sectorId: 'test', recordOpeningCookStep() {},
     console: { info() {}, warn() {} }, resumed: true, upgrades: {}, pending: {}, cook: {}, leftover: {},
-    runFlightReservePromise: Promise.resolve(),
+    leanManifestProof: Promise.resolve(),
     survivalRunHoldsArena: () => false,
     releaseOpeningGraphPublication, ownsFirstPictureBarrier: true,
     prepareStartupGpuResidency: async () => { events.push(['residency', boundary.userData.hull.uuid]); return { skipped: false }; },

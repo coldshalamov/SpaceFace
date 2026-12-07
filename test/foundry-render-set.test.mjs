@@ -268,20 +268,12 @@ test('round four prepares the opening Wasps and the first Choir before deepening
 
   for (const openingWaspsAlreadyStaged of [0, wasp.openingCount]) {
     const attempted = [];
-    const hold = {};
-    const releaseAt = [];
     const state = { mode: 'flight', run: { phase: 'wave_intro' }, render: {} };
     const owner = {
       state, renderer: {}, scene: new THREE.Scene(),
       vf: { build(spec) { attempted.push(spec.data.lootTableId); return new THREE.Group(); } },
-      _beginFoundryWaveStockHold() { return hold; },
       // the body-family ledger is not under test; the real owner calls this inside the try block
       _noteBodyFamilyWarmed() {},
-      _endFoundryWaveStockHold() {
-        if (hold.released) return;
-        hold.released = true;
-        releaseAt.push(state.render.foundryFlightReserve.shipMissing);
-      },
     };
     const bindings = {
       THREE,
@@ -299,7 +291,6 @@ test('round four prepares the opening Wasps and the first Choir before deepening
     const openingAndNext = [...earlyWasps, 'choir_zealot', wasp.enemyId];
     assert.deepEqual(attempted.slice(0, openingAndNext.length), openingAndNext);
     assert.equal(result.shipMissing, 0);
-    assert.deepEqual(releaseAt, [0], 'the full ship reserve still owns the round hold');
     assert.equal(owner.scene.children.length, 0);
   }
 });
