@@ -18,7 +18,8 @@ import { partitionUpdateSystems } from './catchupPolicy.js';
 import { createAuthoritativeStepper } from './authoritativeSimStep.js';
 import { getSystemEventModeScope } from '../runtime/authoritativeSystemManifest.js';
 
-export const SIM_DT = 1 / 60;
+// One home for the fixed step: src/core/clock.js owns the constant (I3).
+export { SIM_DT } from './clock.js';
 
 function positiveInt(value, fallback) {
   const n = Number(value);
