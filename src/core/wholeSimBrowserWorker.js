@@ -73,7 +73,6 @@ import {
   sabEnvelopePostReply,
   sabEnvelopeReplyHasCapacity,
   sabEnvelopeTryPostReply,
-  sabEnvelopeWaitCommand,
   SAB_CMD_SEQ_INDEX,
   SAB_ENV_KIND,
   SAB_REPLY_FREE_INDEX,
@@ -2561,16 +2560,7 @@ async function dispatchDirective(msg) {
       localClock.sabArena = arena;
       if (arena) {
         sabEnv = bindSabEnvelopeChannel(arena, SAB_STRUCTURED_CODEC);
-        if (sabEnv) {
-          offerCombatDrawSpare();
-          sabParkLoop().catch((error) => {
-            // The post-arm pump owns every queued command; a silent rejection would leave
-            // the lane waiting on a dead reader with only the stall watchdog to notice.
-            try {
-              postErrorToMain({ kind: 'error', message: `sabParkLoop failed: ${error?.message || String(error)}`, stack: error?.stack || null });
-            } catch (_) { /* the channel itself may be down */ }
-          });
-        }
+        if (sabEnv) offerCombatDrawSpare();
       }
     } else if (msg.kind === 'clockControl') {
       await handleLocalClockControl(msg);
@@ -2627,66 +2617,6 @@ async function dispatchDirective(msg) {
     });
   }
   return false;
-}
-
-async function waitForSabCommand(seen) {
-  // Atomics.wait blocks the worker event loop, which would also block the
-  // worker-local fixed clock. Use waitAsync when available and a small timer
-  // yield as the compatibility path for browsers that expose SAB without the
-  // async primitive.
-  if (!localClock.enabled) {
-    sabEnvelopeWaitCommand(sabEnv, seen);
-    return;
-  }
-  if (typeof Atomics.waitAsync === 'function') {
-    const result = Atomics.waitAsync(sabEnv.header, SAB_CMD_SEQ_INDEX, seen);
-    if (result && result.async && result.value && typeof result.value.then === 'function') {
-      await result.value;
-      return;
-    }
-    // A non-async result means the sequence already changed. Returning from
-    // sabParkLoop immediately would spin in promise microtasks and starve the
-    // worker's timer and message tasks. Yield one timer turn before the next
-    // drain; the command is still observed on that next pass.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    return;
-  }
-  await new Promise((resolve) => setTimeout(resolve, 4));
-}
-
-// Post-arm pump: drain ready command cells, dispatch each in FIFO, then park
-// until the next writer store. The local-clock path yields while parked so
-// its timer can continue to advance the authoritative worker.
-async function sabParkLoop() {
-  for (;;) {
-    // `seen` is read BEFORE the drain — a post landing mid-dispatch is already
-    // counted and must make the next wait fall through to another drain pass.
-    const seen = Atomics.load(sabEnv.header, SAB_CMD_SEQ_INDEX);
-    const batch = [];
-    sabEnvelopeDrain(sabEnv, 'cmd', (msg) => batch.push(msg));
-    // Release ACKs before commands wait on authoritative work. Let the FIFO
-    // path handle ACKs after a queued lifecycle advance or shutdown.
-    for (const msg of batch) {
-      if (msg.kind === 'shutdown' || ((msg.kind === 'clockControl' || msg.kind === 'clockCommand')
-        && Number.isSafeInteger(msg.lifecycleGeneration)
-        && msg.lifecycleGeneration > localClock.lifecycleGeneration)) break;
-        }
-    for (const msg of batch) {
-      if (localClock.enabled) {
-        // Timer-driven ticks and SAB commands share this chain. Without this
-        // handoff, a command can mutate the host while a timer tick is in
-        // progress, violating the fixed FIFO ordering of the transport.
-        let shouldStop = false;
-        chain = chain.then(async () => {
-          shouldStop = await dispatchDirective(msg);
-          return shouldStop;
-        });
-        await chain;
-        if (shouldStop) return;
-      } else if (await dispatchDirective(msg)) return;
-    }
-    await waitForSabCommand(seen);
-  }
 }
 
 // The deterministic transport fixture uses the same merge and send seams as the worker.
