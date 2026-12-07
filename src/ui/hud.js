@@ -62,7 +62,7 @@ import { CONTRACT_47A_B0_TAG } from '../systems/missionShared.js';
 import { CINDER_TAG, isCinderObjectiveContact } from '../missions/cinderRoute.js';
 import { PERSISTENT_CARGO } from '../data/narrative.js';
 import { SHIPS } from '../data/ships.js';
-import { formatDistance, formatEta, formatTravelReadout } from './units.js';
+import { formatDistance, formatTravelReadout } from './units.js';
 import { BINDINGS, promptLabel } from './bindings.js';
 import { plottedRouteEngageTeach } from './map/mapRouteRibbon.js';
 import { coreText } from './localizedCoreCopy.js';
@@ -1301,15 +1301,6 @@ export function masslineTetherStatus(tether) {
   };
 }
 
-/** Frame-rate-independent 5 Hz presentation clock for contact-roster DOM work. */
-export function createContactRosterClock() {
-  return createHudClock(5, false);
-}
-
-export function consumeContactRosterClock(clock, dt) {
-  return consumeHudClock(clock, dt) > 0;
-}
-
 function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 /** One threat-bearing arc on the ring around the ship: screen angle `a` (radians), ±`s` wide. */
 function threatArcPath(a, r = 48, s = 0.28) {
@@ -1767,81 +1758,6 @@ function setTextSwap(el, text) {
   }
 }
 
-
-// Restart a one-shot credits chip pulse without `void el.offsetWidth` (forced sync layout).
-// Remove pulse classes now; add the next class on the following animation frame so the
-// browser applies the removal first. A newer pulse bumps `_sfCredPulseToken` and cancels
-// a stale scheduled add. Exported for the portable microbench / focused test.
-const CREDITS_PULSE_CLASSES = ['sf-credits--gain', 'sf-credits--spend'];
-export function restartCreditsChipPulse(chip, pulseClass, schedule = null) {
-  if (!chip || !chip.classList) return false;
-  const next = pulseClass === 'sf-credits--spend' ? 'sf-credits--spend' : 'sf-credits--gain';
-  chip.classList.remove(...CREDITS_PULSE_CLASSES);
-  const token = (chip._sfCredPulseToken = (chip._sfCredPulseToken | 0) + 1);
-  const run = typeof schedule === 'function'
-    ? schedule
-    : (typeof requestAnimationFrame === 'function'
-      ? requestAnimationFrame.bind(globalThis)
-      : (fn) => setTimeout(fn, 0));
-  run(() => {
-    if (chip._sfCredPulseToken !== token) return;
-    chip.classList.add(next);
-  });
-  return true;
-}
-
-/** Portable A/B: count sync layout reads (offsetWidth) for legacy vs no-reflow pulse restart. */
-export function runCreditsPulseReflowAb({ rounds = 2000 } = {}) {
-  let legacyLayouts = 0;
-  let modernLayouts = 0;
-  const mkChip = (counter) => ({
-    classList: {
-      values: new Set(),
-      remove(...xs) { xs.forEach((x) => this.values.delete(x)); },
-      add(...xs) { xs.forEach((x) => this.values.add(x)); },
-      contains(x) { return this.values.has(x); },
-    },
-    get offsetWidth() { counter.n++; return 120; },
-  });
-  const legacyCounter = { n: 0 };
-  const modernCounter = { n: 0 };
-  const legacyChip = mkChip(legacyCounter);
-  const modernChip = mkChip(modernCounter);
-  const queueSchedule = [];
-  const schedule = (fn) => queueSchedule.push(fn);
-
-  const t0 = performance.now();
-  for (let i = 0; i < rounds; i++) {
-    legacyChip.classList.remove('sf-credits--gain', 'sf-credits--spend');
-    void legacyChip.offsetWidth;
-    legacyChip.classList.add(i & 1 ? 'sf-credits--spend' : 'sf-credits--gain');
-  }
-  const legacyMs = performance.now() - t0;
-
-  const t1 = performance.now();
-  for (let i = 0; i < rounds; i++) {
-    restartCreditsChipPulse(modernChip, i & 1 ? 'sf-credits--spend' : 'sf-credits--gain', schedule);
-  }
-  while (queueSchedule.length) queueSchedule.shift()();
-  const modernMs = performance.now() - t1;
-
-  legacyLayouts = legacyCounter.n;
-  modernLayouts = modernCounter.n;
-  const layoutReduction = modernLayouts === 0 && legacyLayouts > 0
-    ? legacyLayouts // treat zero modern reads as full elimination (N→0)
-    : (modernLayouts > 0 ? legacyLayouts / modernLayouts : 1);
-  return {
-    rounds,
-    legacy: { ms: legacyMs, layoutReads: legacyLayouts },
-    modern: { ms: modernMs, layoutReads: modernLayouts },
-    layoutReduction,
-    layoutEliminated: modernLayouts === 0 && legacyLayouts > 0,
-    // Primary KPI: sync layout reads must go to zero. Soft-GPU / Node wall is noise here —
-    // the player-facing win is the ~100 ms early-flight hitch from forced reflow.
-    primary: 'layoutReads',
-  };
-}
-
 // The objective/target edge arrow's rotation used to ride --sf-arrow-angle on the whole arrow —
 // a custom-property write whose recalc covered the label too. Rotate the glyph itself (the node
 // that actually turns); null restores the sheet's transform for the on-screen diamond.
@@ -1858,21 +1774,6 @@ function markStillLive(el) {
 }
 function stampMarkLive(el) {
   el._sfOkAt = performance.now();
-}
-
-function createHudClock(hz, startReady = true) {
-  return { step: 1 / Math.max(1, hz || 1), elapsed: startReady ? Infinity : 0, lastDt: 1 / Math.max(1, hz || 1) };
-}
-function consumeHudClock(clock, dt) {
-  clock.elapsed += dt;
-  if (clock.elapsed < clock.step) return 0;
-  const runDt = Number.isFinite(clock.elapsed) ? clock.elapsed : clock.step;
-  clock.elapsed = 0;
-  clock.lastDt = runDt;
-  return runDt;
-}
-function forceHudClock(clock) {
-  clock.elapsed = Infinity;
 }
 
 function injectDeathStyle() {
@@ -2459,26 +2360,6 @@ export function createHud(ctx, alerts) {
     }, 450);
   });
 
-  // ---- objective tracker (relocated to the bottom-left contextual column) + off-screen arrow.
-  // The arrow (below) stays a root-level, world-following overlay; only the objective LIST moves. ----
-  const objWrap = document.createElement('div');
-  objWrap.className = 'sf-objectives';
-  objWrap.style.display = 'none';
-  leftContext.appendChild(objWrap);
-
-  // ---- Phase 4: nav readout (destination / distance / ETA) — relocated from top-center into the
-  // bottom-left contextual column (persistent "where I'm going" state belongs in the left anchor). ----
-  const elNavReadout = document.createElement('div');
-  elNavReadout.className = 'sf-nav-readout';
-  elNavReadout.style.display = 'none';
-  elNavReadout.innerHTML =
-    '<div class="sf-nav-label mono">—</div>' +
-    '<div class="sf-nav-meta"><span class="sf-nav-dist">0 m</span> · ETA <span class="sf-nav-eta">—</span></div>';
-  leftContext.appendChild(elNavReadout);
-  const elNavLabel = elNavReadout.querySelector('.sf-nav-label');
-  const elNavDist = elNavReadout.querySelector('.sf-nav-dist');
-  const elNavEta = elNavReadout.querySelector('.sf-nav-eta');
-  applyDistanceSpeech(elNavDist, '0 m');
   const elDecision = document.createElement('div');
   elDecision.className = 'sf-nav-label';
   elDecision.style.display = 'none';
@@ -3779,14 +3660,6 @@ export function createHud(ctx, alerts) {
   on('ui:closeCargo', () => cargoBag.close());
   hudUnsubscribers.push(() => cargoBag.destroy());
 
-  // ---------------------------------------------------------------------------
-  // Event-driven objective refresh; cargo panels and HUD meta own their own data updates.
-  // ---------------------------------------------------------------------------
-  let objDirty = true;
-  on('mission:updated', () => { objDirty = true; });
-  on('mission:accepted', () => { objDirty = true; });
-  on('mission:completed', () => { objDirty = true; });
-
   // Reticle accuracy bloom: the crosshair expands with sustained fire and contracts when cool — a
   // classic combat-readability cue. Driven by the player's own combat:fire events; _recoilBloom
   // spikes on each shot and decays each frame. Applied as a scale on the reticle's inner SVG (not
@@ -3891,18 +3764,6 @@ export function createHud(ctx, alerts) {
     if (venting) ctx.bus.emit('audio:cue', { id: 'sfx_wpn_overheat_vent' });
   });
 
-  let lastObjectivesSig = '';
-  function refreshObjectives() {
-    objDirty = false;
-    // One-objective law: contract lists belong in the on-demand Mission Log. The flight HUD has
-    // exactly one command surface (missionTracker), including when nothing has been tracked yet.
-    // Keep the legacy node mounted for compatibility with probes, but never paint its old 1–4 row
-    // stack; that stack was the source of repeated, overlapping mission copy in the live capture.
-    lastObjectivesSig = '__active-objective-owns-attention__';
-    if (objWrap.textContent) objWrap.textContent = '';
-    setDisplay(objWrap, false);
-  }
-
   // ---------------------------------------------------------------------------
   // Combat HUD update — lock ring + target lock diamond
   // ---------------------------------------------------------------------------
@@ -3976,84 +3837,6 @@ export function createHud(ctx, alerts) {
     contactCrunQueriedAt = now;
     contactCrunEl = (contactCrunList ? contactCrunList[0] : document.querySelector?.('.sf-crun')) || null;
     return contactCrunEl;
-  }
-
-  function updateContactMarks(p, selectedId, effectiveId) {
-    if (!p || !p.pos || !helpers.worldToScreen) { hideContactMarks(0); return; }
-    let n = 0;
-    // The shared census (src/ui/contactCensus.js) already walked the ship-like bucket this tick:
-    // rows exclude the player and carry distSq, so the halo pass and this one stop re-scanning.
-    for (const row of contactCensus(state, p).rows) {
-      const e = row.e;
-      const d2 = row.distSq;
-      if (d2 > CONTACT_MARK_RANGE_SQ) continue;
-      // keep the nearest few, sorted by range (insertion into a fixed pool: no allocation)
-      let at = n < CONTACT_MARK_POOL ? n : CONTACT_MARK_POOL - 1;
-      if (n >= CONTACT_MARK_POOL && d2 >= contactMarkNear[at].d2) continue;
-      if (n < CONTACT_MARK_POOL) n += 1;
-      while (at > 0 && contactMarkNear[at - 1].d2 > d2) {
-        contactMarkNear[at].e = contactMarkNear[at - 1].e;
-        contactMarkNear[at].d2 = contactMarkNear[at - 1].d2;
-        at -= 1;
-      }
-      contactMarkNear[at].e = e;
-      contactMarkNear[at].d2 = d2;
-    }
-    const panelObstacles = objectiveEdgeObstacles();
-    const markClipRects = [];
-    if (panelObstacles.left) markClipRects.push(panelObstacles.left);
-    if (panelObstacles.right) markClipRects.push(panelObstacles.right);
-    if (panelObstacles.orrery) markClipRects.push(panelObstacles.orrery);
-    if (panelObstacles.rail && panelObstacles.rail !== panelObstacles.orrery) markClipRects.push(panelObstacles.rail);
-    // HUD-2 item 15: the utility row and the prompt deck move only on resize or when their
-    // content changes; their boxes are cached (re-read at most every 400 ms), not measured per frame.
-    const utilRect = utilityRow && utilityRow.style.display !== 'none' ? cachedMarkClipBox(markClipCache.util, utilityRow) : null;
-    if (utilRect) markClipRects.push(utilRect);
-    if (markClipCache.deckEl === undefined || (markClipCache.deckEl && !markClipCache.deckEl.isConnected)) {
-      markClipCache.deckEl = typeof document !== 'undefined' ? document.getElementById('sf-prompt-deck') : null;
-    }
-    const deckEl = markClipCache.deckEl;
-    const deckRect = deckEl && !deckEl.hidden ? cachedMarkClipBox(markClipCache.deck, deckEl) : null;
-    if (deckRect) markClipRects.push(deckRect);
-    const crunEl = roundPanelElement();
-    const crunRect = crunEl && !crunEl.hidden && crunEl.style?.display !== 'none'
-      ? cachedMarkClipBox(markClipCache.crun, crunEl) : null;
-    if (crunRect) markClipRects.push(crunRect);
-
-    let used = 0;
-    for (let i = 0; i < n && used < CONTACT_MARK_POOL; i++) {
-      const e = contactMarkNear[i].e;
-      // the hull the guns address already wears the lead pip / GUNS tag: no second mark
-      if (effectiveId != null && e.id === effectiveId) continue;
-      const anchor = presentedEntityAnchor(e);
-      if (!anchor) continue;
-      classifyContact(state, e, contactMarkClass, { selectedId });
-      if (!contactMarkClass.living || !contactMarkClass.observed || contactMarkClass.selected) continue;
-      contactMarkWorld.x = anchor.x; contactMarkWorld.y = 0; contactMarkWorld.z = anchor.z;
-      const c = helpers.worldToScreen(contactMarkWorld, contactMarkScreen);
-      if (!c.onScreen) continue;
-      contactMarkEdgeWorld.x = anchor.x + (Number(e.radius) || 8); contactMarkEdgeWorld.y = 0; contactMarkEdgeWorld.z = anchor.z;
-      const edge = helpers.worldToScreen(contactMarkEdgeWorld, contactMarkEdgeScreen);
-      const px = edge.onScreen ? Math.max(1, Math.abs(edge.x - c.x)) : 0;
-      const markX = c.x;
-      const markY = c.y - px - 11;
-      // HUD-2 Item 1: world-space contact marks yield to live HUD panels so no diamond or arrow
-      // paints over the bottom power bar, ship vitals, objective box, target panel, or minimap.
-      if (pointInHudPanels(markX, markY, markClipRects, 14) || pointInHudPanels(c.x, c.y, markClipRects, 8)) continue;
-      const mark = contactMark(contactMarkClass, px);
-      if (!mark) continue;
-      if (contactMarkRecs) { writeContactMarkRec(used++, mark, markX, markY); continue; }
-      const el = contactMarkEls[used++];
-      const markPath = CONTACT_MARK_PATH[mark.shape] || CONTACT_MARK_PATH.square;
-      setAttr(el._sfShapePath, 'd', markPath);
-      setAttr(el._sfBackPath, 'd', markPath);
-      setAttr(el, 'data-shape', mark.shape);
-      setAttr(el, 'data-variant', mark.variant);
-      setAttr(el, 'data-relation', mark.relation);
-      setClass(el, 'visible', true);
-      setHudScreenTransform(el, markX, markY);
-    }
-    hideContactMarks(used);
   }
 
   // HUD-FRAME-BREADTH: which contacts earn a mark is decided by the 'contact-marks' scheduler
@@ -4423,11 +4206,9 @@ export function createHud(ctx, alerts) {
     if (overlayTick) {
       threatHalo.update(p, state, helpers.worldToScreen);
       updateSensePips(state, typeof projectTargetCenter === 'function' ? projectTargetCenter : null);
-      if (!hudBreadthArmed) updateContactMarks(p, truth.selectedId, truth.effectiveGunTargetId);
     }
-    // Under breadth the marks solve on the 'contact-marks' job; their transforms still
-    // track the presented hulls every frame.
-    if (hudBreadthArmed) paintContactMarks(p, truth.selectedId, truth.effectiveGunTargetId);
+    // Marks solve on the 'contact-marks' job; their transforms track the presented hulls every frame.
+    paintContactMarks(p, truth.selectedId, truth.effectiveGunTargetId);
   }
 
   // ---------------------------------------------------------------------------
@@ -4440,19 +4221,12 @@ export function createHud(ctx, alerts) {
   let cachedNavEntity = null;
   let cachedNavListLength = -1;
   let cachedNavIndexVersion = -1;
-  let lastNavLabel = '';
-  let lastNavDist = '';
-  let lastNavEta = '';
   let lastObjectiveMarkerText = '';
   let lastObjectiveSig = null;
   // Objective-arrow mode latch (on-screen diamond vs edge chevron): null until the first sample.
   let _objarrowOnscreen = null;
   let _objarrowModeStreak = 0;
   let _objarrowModeWanted = null;
-  const numericClock = createHudClock(HUD_RATES.readouts);
-  const targetClock = createHudClock(HUD_RATES.targetCard);
-  const overlayClock = createHudClock(HUD_RATES.overlayGeometry);
-  const radarClock = createHudClock(HUD_RATES.scope);
 
   function syncSafetyAlerts(p, hullFrac, shieldFrac, fuelFrac) {
     if (!alerts || !p) return;
@@ -4570,7 +4344,6 @@ export function createHud(ctx, alerts) {
     return 'scout';
   }
 
-  const overviewClock = createContactRosterClock();
   // Retained, keyed contact rows (PERF). The strip used to guard a full `innerHTML = ''` teardown
   // behind a signature string that embedded Math.round(dist) and Math.round(closingSpeed) per
   // contact. Those tick on nearly every 5 Hz sample while the player is flying, so the guard almost
@@ -5273,14 +5046,12 @@ export function createHud(ctx, alerts) {
     paintTargetPanel(tgtId, target, isSurrenderedContact(target), slow);
   }, { hz: HUD_RATES.targetCard, priority: 3 });
   const overviewTask = hudTasks.register('contact-roster', () => { updateOverview(); }, { hz: HUD_RATES.contactRoster, priority: 1 });
-  // The two remaining DOM families (the `slow` and `overlayTick` gates below) keep their
-  // existing call sites but answer to metronome jobs under the budgeted path: a scheduled job
-  // can never run more often than its wanted hz, so at low frame rates the elapsed clocks can
-  // no longer collapse both families into every-frame DOM work — the flags simply arm less
-  // often. A job's flag is consumed at the top of the NEXT frame, which keeps every gated
-  // statement's order and the one-frame-old inputs the picture already tolerates.
-  let slowPassArmed = false;
-  let overlayPassArmed = false;
+  // The two remaining DOM families (the `slow` and `overlayTick` gates below) answer to metronome
+  // jobs in the shared frame scheduler: a scheduled job can never run more often than its wanted
+  // hz, so at low frame rates both families stay bounded instead of collapsing into every-frame DOM
+  // work. Both flags start armed so the very first frame paints a complete HUD immediately.
+  let slowPassArmed = true;
+  let overlayPassArmed = true;
   let overlayPassElapsed = 0;
   const slowPassTask = hudTasks.register('hud-slow-pass', () => { slowPassArmed = true; }, { hz: HUD_RATES.readouts });
   const overlayPassTask = hudTasks.register('hud-overlay-pass', () => { overlayPassArmed = true; }, { hz: HUD_RATES.overlayGeometry });
@@ -5288,7 +5059,6 @@ export function createHud(ctx, alerts) {
   // block splits into three small jobs — readouts, mission tracker, context row — so each pays
   // only its own cost inside the shared frame-task budget. Contact marks solve at their own rate
   // while their transforms keep being written every frame.
-  let hudBreadthArmed = false;
   const readoutsTask = hudTasks.register('hud-readouts', (elapsedS) => {
     runSlowReadouts(elapsedS);
   }, { hz: HUD_RATES.readouts });
@@ -5832,32 +5602,17 @@ export function createHud(ctx, alerts) {
     syncSwarmHudClass(isSwarmHudActive(state));
     const frameDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 1 / 60;
     killFeed.tick(frameDt);
-    // Under the main UI frame the jobs that only have to be recent (scope repaint, target card,
-    // contact roster) run from the HUD's budgeted scheduler at the end of this frame instead of
-    // on their own clocks: at 8 frames a second every 10/20/30 Hz clock fires on every frame, so
-    // the clocks saved nothing exactly when it mattered. A bare frame(dt) keeps the clocks.
-    const budgeted = deferReceiptPlacement === true;
-    // Breadth: the 10 Hz families below are carried by their own scheduler jobs instead of
-    // this flag, so the inline copies skip (a family must never run twice in one frame).
-    hudBreadthArmed = budgeted;
-    const numericDt = budgeted ? 0 : consumeHudClock(numericClock, frameDt);
-    const targetDt = budgeted ? 0 : consumeHudClock(targetClock, frameDt);
-    const overlayDt = budgeted ? 0 : consumeHudClock(overlayClock, frameDt);
-    const radarDt = budgeted ? 0 : consumeHudClock(radarClock, frameDt);
-    const overviewTick = budgeted ? false : consumeContactRosterClock(overviewClock, frameDt);
-    // Budgeted cadence: the 10 Hz and 30 Hz families fire only on frames that follow a
+    // Budgeted cadence: the 5 Hz and 30 Hz families fire only on frames that follow a
     // metronome run (armed at the end of the previous frame), so their real rate is the jobs'
     // own — bounded at any frame rate instead of collapsing to every frame. The dt handed to
     // the overlay family is the real elapsed time between its own passes.
     overlayPassElapsed += frameDt;
-    const slow = budgeted ? slowPassArmed : numericDt > 0;
-    const overlayTick = budgeted ? overlayPassArmed : overlayDt > 0;
-    const overlayPassDt = overlayTick ? overlayPassElapsed : overlayDt;
+    const slow = slowPassArmed;
+    const overlayTick = overlayPassArmed;
+    const overlayPassDt = overlayTick ? overlayPassElapsed : 0;
     if (overlayTick) overlayPassElapsed = 0;
     slowPassArmed = false;
     overlayPassArmed = false;
-    const targetTick = targetDt > 0;
-    const radarTick = radarDt > 0;
 
     const p = state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId)
@@ -5867,7 +5622,6 @@ export function createHud(ctx, alerts) {
     const swarmTells = isSwarmGlass(state);
     // Lean: a frame with no live tell skips the whole pass (the pass itself has nothing to place).
     if (!swarmTells && (!hudLean || anyLiveTell())) updateDoctrineTells(frameDt, false);
-    if (slow && !budgeted) updateFlightCargoBarFamily();
 
     // --- Optical G-force lag & G-LOC simulation (Blueprint Category D) ---
     const isMotionReduced = getMotionReduced() || !!(state.settings && state.settings.video && state.settings.video.motionReduce);
@@ -5946,17 +5700,13 @@ export function createHud(ctx, alerts) {
       });
     }
 
-    // ORRERY Cluster: ordnance on the slow clock, speed/drift every frame; its own change detection
-    // means a settled frame writes nothing.
+    // ORRERY Cluster: ordnance on the readouts scheduler job, speed/drift every frame; its own
+    // change detection means a settled frame writes nothing.
     if (orreryCluster) {
-      orreryCluster.update(state, p, budgeted ? false : slow,
+      orreryCluster.update(state, p, false,
         Number.isFinite(dt) && dt > 0 ? dt : frameDt, isMotionReduced,
         getFlashReduced() || state.settings?.video?.flashReduce === true, objectiveEdgeBoxes);
     }
-    // PQ-195.02: the fork instrument rides the slow clock like the rail — its own change detection
-    // means a settled reading costs nothing, and a fast approach is heard within a tenth of a second.
-    if (slow && !budgeted) forkInstrument.update(state);
-    if (slow && !budgeted) ionStormHud.update();
     travelVectorHud.update(p);
 
     // Safety alerts stay live independently of the visual instrument owner.
@@ -6007,13 +5757,6 @@ export function createHud(ctx, alerts) {
       }
     }
 
-    if (slow && p && !budgeted) runSlowTetherBlock(p, frameDt);
-
-    // --- mission tracker @10Hz ---
-    if (slow && !budgeted) runMissionTrackerTick();
-
-    if (objDirty) refreshObjectives();
-
     // --- target panel: DOM/compositor surface; update on a fixed HUD cadence ---
     // Packet 02: the panel describes the selection as target truth judges it — never a concealed
     // or recycled hull. selectedId passes ledger bodies (rocks, far actors) through unchanged.
@@ -6022,18 +5765,12 @@ export function createHud(ctx, alerts) {
     const targetSurrendered = isSurrenderedContact(target);
     const surrenderChanged = targetSurrendered !== lastTargetSurrendered;
     lastTargetSurrendered = targetSurrendered;
-    if (budgeted) {
-      // A new selection or a surrender shows on the very next frame, ahead of the card's rate.
-      if (surrenderChanged || tgtId !== lastBudgetedTargetId) {
-        lastBudgetedTargetId = tgtId;
-        targetPanelSlowDue = true;
-        targetPanelTask.request();
-        radarTask.request();
-      }
-    } else if ((targetTick && (!hudLean || surrenderChanged
-      || leanFamilyDue(HUD_FAMILY.TARGET_CARD, hudLeanView.targetStatusLive === true))) || surrenderChanged) {
-      // Lean runs only on a change, so every lean run paints every reading.
-      paintTargetPanel(tgtId, target, targetSurrendered, slow || surrenderChanged || hudLean !== null);
+    // A new selection or a surrender shows on the very next frame, ahead of the card's rate.
+    if (surrenderChanged || tgtId !== lastBudgetedTargetId) {
+      lastBudgetedTargetId = tgtId;
+      targetPanelSlowDue = true;
+      targetPanelTask.request();
+      radarTask.request();
     }
 
     // --- combat HUD: lock ring and target diamond ---
@@ -6045,9 +5782,6 @@ export function createHud(ctx, alerts) {
     // those seats, and the floor pass never uses a warning's position in return.
     if (swarmTells && (!hudLean || anyLiveTell())) updateDoctrineTells(frameDt, true);
 
-    // --- radar: canvas redraws are explicit, not tied to every render frame ---
-    if (radarTick) radar.draw();
-
     // directional damage indicators advance + reposition on the overlay cadence.
     if (overlayTick) dmgInd.tick(overlayPassDt || frameDt, helpers);
 
@@ -6056,7 +5790,6 @@ export function createHud(ctx, alerts) {
 
     if (overlayTick && trackedDockCue) placeFlightReadouts(window.innerWidth, window.innerHeight, trackedDockCue);
     if (overlayTick) flightHelm.frame(overlayPassDt || frameDt, window.innerWidth, window.innerHeight);
-    if (slow && !budgeted) runContextRowTick();
 
     // --- toasts/alerts expiry sweep ---
     if (alerts && alerts.tick) alerts.tick();
@@ -6068,9 +5801,7 @@ export function createHud(ctx, alerts) {
     flightMarkerSource.reducedMotion = isMotionReduced || getFlashReduced() || !!(state.settings && state.settings.video && state.settings.video.flashReduce);
     drawFlightMarkers(markerCanvas, flightMarkerSource);
 
-    // --- Overview Strip: elapsed-time cadence stays at <=5 Hz at any render refresh rate. ---
-    if (overviewTick) updateOverview();
-    if (budgeted) hudTasks.run();
+    hudTasks.run();
     if (!deferReceiptPlacement) flushReceiptLane();
   }
 
@@ -6120,8 +5851,6 @@ export function createHud(ctx, alerts) {
   function updateObjectiveArrow(p, slow) {
     if (lastFlightObjectiveOwner === 'counterweight-course') {
       setDisplay(arrow, false);
-      setDisplay(elNavReadout, false);
-      setClass(elNavReadout, 'sf-nav--lock', false);
       return;
     }
     // A live Swarm round has no open-world goal: the arena's own round readout is the objective
@@ -6129,10 +5858,6 @@ export function createHud(ctx, alerts) {
     // label and its accessible name are never painted — not hidden after the fact.
     if (isSwarmGlass(state)) {
       setDisplay(arrow, false);
-      setDisplay(elNavReadout, false);
-      setClass(elNavReadout, 'sf-nav--lock', false);
-      // Retained text from the Adventure frame before the run must not sit in the tree either.
-      if (lastNavLabel !== '') { setText(elNavLabel, ''); lastNavLabel = ''; }
       lastObjectiveMarkerText = '';
       lastObjectiveSig = null;
       return;
@@ -6147,8 +5872,6 @@ export function createHud(ctx, alerts) {
       const nw = state.nav.waypoint;
       if (objectiveIsOffSector(state, nw)) {
         setDisplay(arrow, false);
-        setDisplay(elNavReadout, false);
-        setClass(elNavReadout, 'sf-nav--lock', false);
         return;
       }
       const freightBerth = nw.kind === 'mission' && nw.missionId === m?.id && m?.source === FIRST_TRADE_CONTRACT_SOURCE;
@@ -6174,15 +5897,10 @@ export function createHud(ctx, alerts) {
     }
     if (!wp && navMeta) {
       setDisplay(arrow, false);
-      setDisplay(elNavReadout, false);
-      // Cross-sector guidance already lives in the dominant ACTIVE OBJECTIVE tracker.
-      setClass(elNavReadout, 'sf-nav--lock', false);
       return;
     }
     if (!wp || !p || !helpers.worldToScreen) {
       setDisplay(arrow, false);
-      setDisplay(elNavReadout, false);
-      lastNavLabel = '';
       lastObjectiveMarkerText = '';
       lastObjectiveSig = null;
       return;
@@ -6195,17 +5913,9 @@ export function createHud(ctx, alerts) {
     objectiveProjectionWorld.y = 0;
     objectiveProjectionWorld.z = wp.z;
     const proj = helpers.worldToScreen(objectiveProjectionWorld, objectiveProjectionScreen);
-    // distance + ETA readout (always shown while a nav target is set)
     const dist = Math.hypot(wp.x - p.pos.x, wp.z - p.pos.z);
-    const speed = Math.hypot(p.vel.x, p.vel.z);
-    const etaS = speed > 5 ? dist / speed : Infinity;
-    // A mission/navigation fix is not a combat target lock. Keep this legacy readout hidden while
-    // the active-objective tracker owns the same label/distance; the off-screen arrow still guides.
-    setDisplay(elNavReadout, false);
-    setClass(elNavReadout, 'sf-nav--lock', false);
     const label = wpLabel || '—';
     setTitle(arrow, label);
-    if (label !== lastNavLabel) { setText(elNavLabel, label); lastNavLabel = label; }
     objectiveWaypointRecord.pos = wp;
     // The marker text + aria string are pure functions of (label, displayed distance,
     // displayed eta) — reproduce that quantization so the readout/format pass only
@@ -6227,16 +5937,6 @@ export function createHud(ctx, alerts) {
         setAttr(arrow, 'aria-label', `Current objective: ${objectiveMarkerLabel(label)}, ${travel.distanceText}, ${travel.etaText}`);
         lastObjectiveMarkerText = markerText;
       }
-    }
-    if (slow || !lastNavDist) {
-      const distText = formatDistance(dist);
-      const etaText = formatEta(etaS);
-      if (distText !== lastNavDist) {
-        setText(elNavDist, distText);
-        applyDistanceSpeech(elNavDist, distText);
-        lastNavDist = distText;
-      }
-      if (etaText !== lastNavEta) { setText(elNavEta, etaText); lastNavEta = etaText; }
     }
     const w = window.innerWidth, h = window.innerHeight;
     // Mode stability: on-screen and edge render entirely different glyph shapes (diamond vs
@@ -6469,7 +6169,7 @@ export function createHud(ctx, alerts) {
     consider('hud-rail', measured.railEl, measured.rail);
     consider('orrery', measured.orreryEl, measured.orrery);
     const rootGroups = [
-      ['objective-text', '.sf-mt-obj, .sf-nav-readout, .sf-nav-label, .sf-commtape'],
+      ['objective-text', '.sf-mt-obj, .sf-nav-label, .sf-commtape'],
       ['vitals', '.sf-vitals, .sf-status'],
       ['flight-control', '.sf-command-deck, .sf-prail, .sf-dock-prompt, .sf-tell.is-on, #sf-prompt-deck, #sf-tutorial-flight-card'],
       ['caption', '.sf-caption.show'],
@@ -7010,7 +6710,7 @@ export function createHud(ctx, alerts) {
       }
       if (canCacheBands) freeOverlayBands._swarmCache = { at: cacheNowMs, els: swarmCallouts };
     }
-    const staticSelector = '.orr-hud-cluster .orr-cluster, .sf-prail, .sf-rightdock, .sf-command-deck, .sf-nav-readout, .sf-nav-label, .sf-mt-obj, .sf-commtape, .sf-dock-prompt, #sf-prompt-deck, #sf-tutorial-flight-card';
+    const staticSelector = '.orr-hud-cluster .orr-cluster, .sf-prail, .sf-rightdock, .sf-command-deck, .sf-nav-label, .sf-mt-obj, .sf-commtape, .sf-dock-prompt, #sf-prompt-deck, #sf-tutorial-flight-card';
     let staticEls;
     let hasOrrCluster;
     if (typeof performance !== 'undefined' && typeof receiptGeometryRects === 'object' && receiptGeometryRects) {
@@ -7432,24 +7132,11 @@ export function createHud(ctx, alerts) {
     ? performance.now() : Date.now());
   let receiptFlushAskedAt = -Infinity;
   let obstacleRefreshAskedAt = -Infinity;
-  const postLayoutStats = { runs: 0, totalMs: 0, maxMs: 0 };
-  function timedPostLayout(fn) {
-    const t0 = postLayoutNow();
-    try { fn(); } finally {
-      const ms = postLayoutNow() - t0;
-      postLayoutStats.runs += 1;
-      postLayoutStats.totalMs += ms;
-      if (ms > postLayoutStats.maxMs) postLayoutStats.maxMs = ms;
-    }
-  }
-  const runDeferredReceiptFlush = () => { receiptFlushAskedAt = -Infinity; timedPostLayout(flushReceiptLane); };
+  const runDeferredReceiptFlush = () => { receiptFlushAskedAt = -Infinity; flushReceiptLane(); };
   const runDeferredObstacleRefresh = () => {
     obstacleRefreshAskedAt = -Infinity;
-    timedPostLayout(refreshFlightTextObstacleSnapshot);
+    refreshFlightTextObstacleSnapshot();
   };
-  if (typeof globalThis !== 'undefined') {
-    try { globalThis.__SF_HUD_POST_LAYOUT__ = postLayoutStats; } catch (_) { /* diagnostics only */ }
-  }
   /** Called by the main UI frame: place receipts and captions after this frame's layout pass. */
   function flushReceiptLaneAfterLayout() {
     if (!receiptLanePlacementDirty) return;
@@ -7567,7 +7254,6 @@ export function createHud(ctx, alerts) {
   }
   if (typeof window !== 'undefined') window.addEventListener('resize', () => {
     markClipCache.util.at = -Infinity; markClipCache.deck.at = -Infinity; markClipCache.crun.at = -Infinity;
-    if (typeof updateDoctrineTells === 'function') updateDoctrineTells._geomCache?.clear?.();
     if (caption) caption._sfLastPlaceKey = '';
   });
   let swarmColumnQueriedAt = -Infinity;
@@ -7920,22 +7606,19 @@ export function createHud(ctx, alerts) {
   }
 
   function forceRefresh() {
-    objDirty = true;
     if (hudLean) hudLean.invalidateAll();
-    forceHudClock(numericClock);
-    forceHudClock(targetClock);
-    forceHudClock(overlayClock);
-    forceHudClock(radarClock);
     radarTask.request();
     targetPanelSlowDue = true;
     targetPanelTask.request();
     overviewTask.request();
-    // Budgeted path only: the two metronomes arm the slow/overlay families' flags on the next
-    // frame, matching the clocks the forceHudClock calls above force in the unbudgeted path.
+    readoutsTask.request();
+    missionTrackerTask.request();
+    contextRowTask.request();
+    contactMarksTask.request();
+    slowPassArmed = true;
+    overlayPassArmed = true;
     slowPassTask.request();
     overlayPassTask.request();
-    lastNavDist = '';
-    lastNavEta = '';
     if (radar.invalidate) radar.invalidate();
     if (targetPanel.forceRefresh) targetPanel.forceRefresh();
     updateFlightCargoBar();
@@ -7978,7 +7661,7 @@ export function createHud(ctx, alerts) {
   refreshLeftContextClasses();
 
   return {
-    frame, frameTasks: hudTasks, flushReceiptLane, flushReceiptLaneAfterLayout, tickHidden, forceRefresh, setVisible, refreshObjectives, arrive,
+    frame, frameTasks: hudTasks, flushReceiptLane, flushReceiptLaneAfterLayout, tickHidden, forceRefresh, setVisible, arrive,
     registerExternalFlightCaption, refreshExternalFlightCaption, releaseExternalFlightCaption,
     getFlightTextObstacles, cargoBag,
     getFloorPadLabelRects: floatingText.getFloorPadLabelRects,

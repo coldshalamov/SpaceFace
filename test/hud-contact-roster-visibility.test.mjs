@@ -575,7 +575,8 @@ function mountHudFixture({
     removeEventListener() {},
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   };
-  globalThis.performance = { now: () => 1000 };
+  let nowMs = 1000;
+  globalThis.performance = { now: () => nowMs };
   globalThis.getComputedStyle = (element) => ({
     display: element?.style?.display === 'none'
       ? 'none'
@@ -628,8 +629,17 @@ function mountHudFixture({
     bus,
     helpers: { worldToScreen },
   }, null);
+  const rawFrame = mounted.frame;
+  const wrappedHud = {
+    ...mounted,
+    frame(dt, deferReceiptPlacement = false) {
+      const stepDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 1 / 60;
+      nowMs += stepDt * 1000;
+      return rawFrame(dt, deferReceiptPlacement);
+    },
+  };
   return {
-    state, player, bus, hud: mounted, document, contacts,
+    state, player, bus, hud: wrappedHud, document, contacts,
     restore() {
       mounted.destroy();
       globalThis.document = globals.document;

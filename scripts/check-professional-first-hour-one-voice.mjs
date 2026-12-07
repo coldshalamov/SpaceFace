@@ -274,12 +274,10 @@ check('active objective owns attention without suppressing combat/mining targeti
   assert.match(hudSrc, /routeOwnsAttention/, 'HUD must explicitly arbitrate route vs target attention');
   assert.match(hudSrc, /!combatRelevant && !miningRelevant/,
     'only neutral target cards yield; combat and mining targeting remain available');
-  assert.match(hudSrc, /__active-objective-owns-attention__[\s\S]*setDisplay\(objWrap, false\)/,
-    'active objective must hide the competing multi-mission list');
-  assert.match(hudSrc, /setDisplay\(elNavReadout, false\)/,
-    'duplicate nav readout stays off; destination lives on the one objective line');
-  assert.match(hudSrc, /setClass\(elNavReadout, 'sf-nav--lock', false\)/,
-    'mission/navigation fixes must not be framed as combat TARGET LOCK cards');
+  assert.doesNotMatch(hudSrc, /sf-objectives/,
+    'competing legacy multi-mission list is deleted from the HUD');
+  assert.doesNotMatch(hudSrc, /sf-nav-readout/,
+    'duplicate legacy nav readout is deleted; destination lives on the one objective line');
   assert.match(commsSrc, /attentionGateActive\(\)/, 'comms must have an actionable-attention gate');
   assert.match(commsSrc, /state && state\.nav && state\.nav\.waypoint/,
     'active navigation route must hold noncritical chatter');

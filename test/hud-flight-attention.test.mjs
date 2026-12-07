@@ -260,7 +260,7 @@ test('one destination line already carries distance and ETA', () => {
   assert.doesNotMatch(paint, /mtMarkerLine\(/);
   assert.doesNotMatch(paint, /coreText\('currentObjective'\)/);
   assert.doesNotMatch(paint, /coreText\('tutorialObjective'\)/);
-  assert.match(HUD_SRC, /setDisplay\(elNavReadout,\s*false\)/);
+  assert.doesNotMatch(HUD_SRC, /elNavReadout|sf-nav-readout/);
   const state = {
     simTime: 10,
     entities: new Map([[1, { pos: { x: 0, z: 0 }, vel: { x: 20, z: 0 } }]]),

@@ -238,8 +238,7 @@ function checkFullscreenCompositorShellsSleep() {
     'idle target diamond should be hidden after its feedback fade');
   assert.ok(/display:\s*block/.test(lockDiamondVisible) || /visibility:\s*visible/.test(lockDiamondVisible),
     'visible target diamond should still show selected targets');
-  assert.match(hud, /objWrap\.style\.display\s*=\s*'none'/, 'empty objective tracker should start out of the compositor tree');
-  assert.match(hud, /setDisplay\(objWrap,\s*false\)/, 'legacy multi-objective list should remain out of the compositor tree');
+  assert.doesNotMatch(hud, /sf-objectives/, 'legacy multi-objective list is deleted from the HUD');
   assert.match(hud, /missionTracker\.style\.display\s*=\s*'none'/, 'active-objective command surface starts asleep');
   assert.match(hud, /setDisplay\(missionTracker,\s*true\)/, 'single active-objective command surface remounts when populated');
   assert.match(hud, /setDisplay\(missionTracker,\s*false\)/, 'single active-objective command surface sleeps when no goal exists');

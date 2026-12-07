@@ -363,6 +363,7 @@ function mountArrowFixture({ worldToScreen, viewport = [1920, 1080] } = {}) {
     toastsLane,
     arrow: () => hudRoot.querySelector('.sf-objarrow'),
     step(dt = 1 / 60) {
+      clockMs += dt * 1000;
       state.simTime += dt;
       state.tick += 1;
       hud.frame(dt);

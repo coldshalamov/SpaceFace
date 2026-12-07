@@ -13,9 +13,8 @@ import {
   contactDisplayBand,
   contactDisplayLimit,
   contactOverflowSummary,
-  createContactRosterClock,
-  consumeContactRosterClock,
 } from '../src/ui/hud.js';
+import { HUD_RATES } from '../src/ui/hudRates.js';
 import { SCROLL_EXTENT_CSS } from '../src/ui/orrery/scrollExtent.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -230,11 +229,8 @@ const checks = [
   assert.match(contactOverflowSummary([selected, threat, ally, wreck, ambient], 2), /^\+3\b/,
     'contact roster overflow must disclose the omitted count');
 
-  const clock = createContactRosterClock();
-  assert.equal(consumeContactRosterClock(clock, 0.19), false,
-    'contact roster must not mutate every render frame');
-  assert.equal(consumeContactRosterClock(clock, 0.01), true,
-    'contact roster must still refresh at its bounded presentation cadence');
+  assert.ok(HUD_RATES.contactRoster > 0 && HUD_RATES.contactRoster <= 5,
+    'contact roster must refresh at its bounded <=5 Hz presentation cadence');
   console.log('ok   contact roster behavior — priority, responsive capacity, truthful overflow and bounded cadence');
 }
 

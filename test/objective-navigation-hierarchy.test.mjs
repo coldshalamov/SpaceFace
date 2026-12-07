@@ -184,8 +184,8 @@ test('flight HUD and Mission Log paint one command instead of repeated story/mis
   const log = read('../src/ui/screens/missionLog.js');
   const target = read('../src/ui/targetPanel.js');
   assert.match(hud, /one-objective-one-action-one-threat/);
-  assert.match(hud, /setDisplay\(objWrap, false\)/,
-    'legacy multi-mission HUD list must remain hidden');
+  assert.doesNotMatch(hud, /sf-objectives/,
+    'legacy multi-mission HUD list is deleted from the flight HUD');
   assert.match(hud, /NO GOAL MARKER · .*MISSION LOG/,
     'untracked contracts must give one explicit recovery action');
   assert.match(hud, /AMBER DIAMOND \/ GOAL/,

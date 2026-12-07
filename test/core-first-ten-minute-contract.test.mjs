@@ -730,7 +730,7 @@ await check('objective exposes one action, destination, distance, and distinctiv
   assert.match(radarSrc, /waypointLabel/, 'radar labels the mission marker');
 
   const hudSrc = read('../src/ui/hud.js');
-  assert.match(hudSrc, /sf-nav-readout/, 'HUD exposes nav readout (destination + distance)');
+  assert.match(hudSrc, /sf-objarrow/, 'HUD exposes objective arrow readout (destination + distance)');
   assert.match(hudSrc, /sf-mission-tracker/, 'HUD exposes mission tracker action line');
 
   // Exercise the same canonical builder used by onboarding._setObjectiveWaypoint.

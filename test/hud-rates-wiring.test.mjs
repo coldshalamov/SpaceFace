@@ -43,16 +43,7 @@ test('every HUD scheduler job takes its rate from the one table', () => {
   assert.equal(byName.get('contact-marks'), 'contactMarks');
 });
 
-test('the frame clocks read the table too, so nothing on the HUD carries a private rate', () => {
-  // The unbudgeted path drives four elapsed clocks; they answer to the same table as the jobs.
-  const clocks = [...HUD_SRC.matchAll(/= createHudClock\(([^)]+)\)/g)].map((m) => m[1].trim());
-  assert.ok(clocks.length >= 4, `found only ${clocks.length} HUD clocks`);
-  for (const expression of clocks) {
-    assert.match(expression, /^HUD_RATES\.\w+$/,
-      `createHudClock(${expression}) must read the table, not carry its own number`);
-  }
-  for (const group of ['readouts', 'targetCard', 'overlayGeometry', 'scope']) {
-    assert.ok(clocks.includes(`HUD_RATES.${group}`),
-      `the ${group} clock must be built from HUD_RATES.${group}`);
-  }
+test('the flight HUD runs one budgeted frame scheduler with no duplicate elapsed clocks', () => {
+  assert.doesNotMatch(HUD_SRC, /\bcreateHudClock\b/, 'duplicate elapsed HUD clocks are deleted');
+  assert.doesNotMatch(HUD_SRC, /!budgeted\b/, 'the unbudgeted second frame path is deleted');
 });

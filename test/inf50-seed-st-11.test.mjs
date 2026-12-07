@@ -27,7 +27,6 @@ test('seed 4242 distance readout spells meters and kilometers for speech', () =>
   assert.equal(distanceUnitSpeech('4.0 km'), '4.0 kilometers');
   assert.equal(distanceUnitSpeech('ROUTE PENDING'), '');
 
-  assert.match(HUD_SRC, /applyDistanceSpeech\(elNavDist, distText\)/);
   assert.match(HUD_SRC, /applyDistanceSpeech\(arrowLabel, travel\.distanceText\)/);
   assert.match(HUD_SRC, /setAttr\(arrow, 'aria-label', `Current objective:/);
 });

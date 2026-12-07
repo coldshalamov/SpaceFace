@@ -313,7 +313,8 @@ function mountTestFixture(options = {}) {
     removeEventListener() {},
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   };
-  globalThis.performance = { now: () => 1000 };
+  let clockMs = 1000;
+  globalThis.performance = { now: () => clockMs };
   // Next-frame work (pulse/latch class re-arms — the no-forced-reflow pattern) queues here and
   // runs when the test asks for the next frame via fx.flushRaf().
   const rafQueue = [];
@@ -430,6 +431,7 @@ function mountTestFixture(options = {}) {
     activeBusSubscriptions,
     hud: hudInstance,
     step(dt = 1 / 60) {
+      clockMs += dt * 1000;
       state.simTime += dt;
       state.tick += 1;
       hudInstance.frame(dt);
@@ -863,7 +865,7 @@ function describe(el) {
   return `${String(el.tagName || '?').toLowerCase()}${el.id ? `#${el.id}` : ''}${cls ? `.${cls}` : ''}`;
 }
 
-function countDomWrites(doc, action) {
+function countDomWrites(doc, action, extraRoots = []) {
   const writes = [];
   const seen = new WeakSet();
   const wrapped = new WeakSet();
@@ -901,6 +903,7 @@ function countDomWrites(doc, action) {
     for (const child of el.children || []) watch(child);
   };
   watch(doc.body);
+  for (const extra of extraRoots) watch(extra);
   action();
   return writes;
 }
@@ -934,10 +937,10 @@ test('a changed value still paints on the frame it changes (immediacy survives t
   try {
     for (let i = 0; i < 30; i++) fx.step(1 / 60);
     // A target acquired is an immediate fact: the lock ring must paint without waiting a clock.
-    fx.player.data.combat.lockProgress = 0.5;
-    const writes = countDomWrites(fx.doc, () => fx.step(1 / 60));
-    assert.ok(writes.length > 0, 'a new lock must paint on the frame it arrives');
     const { lockRing } = fx.hud.getWorldMarkerState().source;
+    fx.player.data.combat.lockProgress = 0.5;
+    const writes = countDomWrites(fx.doc, () => fx.step(1 / 60), [lockRing]);
+    assert.ok(writes.length > 0, 'a new lock must paint on the frame it arrives');
     assert.equal(lockRing.classList.contains('active'), true);
   } finally {
     fx.restore();
