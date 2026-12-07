@@ -285,7 +285,7 @@ These job folders exist on the remote branch: all `*-chase` ship jobs, `quiet-cr
 | `PQ-050.01` | Hornet | Chase pass done. Not a drop job. |
 | `PQ-050.02` | Drifter | Chase pass done. Not a drop job. |
 
-Hitch and Kestrel stay frozen.
+Hitch and Kestrel are the owner-accepted quality floor (`design/program/MODEL_STOCKTAKE_MANIFEST.md`, `assets/ships/fleet_remaster_v1/HITCH_QUALITY_FLOOR.md`): a job that changes them keeps or raises the accepted look, judged by side-by-side stills against the accepted version.
 
 ## Ranger
 

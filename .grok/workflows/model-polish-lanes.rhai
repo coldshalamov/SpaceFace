@@ -6,7 +6,7 @@ let meta = #{
         #{ title: "Survey", detail: "census, per-lane inspection, lock Lacquer and Starlight" },
         #{ title: "Classify", detail: "keep only safe tuning; heavy picture work stays on existing packets" },
         #{ title: "Polish", detail: "parallel lanes, source JSON only, off unless args.act is true" },
-        #{ title: "Verify", detail: "reject silhouette changes and frozen files" },
+        #{ title: "Verify", detail: "reject silhouette changes and Hitch floor files" },
         #{ title: "Report", detail: "write the map of what to tune, what to rebuild, and what landed" },
     ],
 };
@@ -219,7 +219,7 @@ fn census_prompt() {
     p += "- design/program/WORLD_VISUAL_CENSUS.md if it exists\n";
     p += "Use grep and read_file. You may run a short node or npm command only if it prints reachability or admission facts. Do not start a dev server.\n";
     p += "The two inventories disagree: the stocktake says the opening picture is still tubes and kitbashes; the Helios inventory says 68 families were accepted. contradictions must be concrete sentences about which claim the live selectors still support. An empty contradictions list is valid only after you have read both documents and the selectors.\n";
-    p += "Do not recommend a new art direction. Do not recommend editing Hitch or Kestrel. notes is a short paragraph a non-coder can read.\n";
+    p += "Do not recommend a new art direction. Hitch and Kestrel are the owner-accepted quality floor and are outside this pass, so leave them out of the recommendations. notes is a short paragraph a non-coder can read.\n";
     p
 }
 
@@ -566,7 +566,7 @@ let lanes = [
         id: "kit-parts",
         polish: true,
         mode: "prefix",
-        brief: "Modular kit. These are parts, not missing ships. Never touch hull_starter. demoSafe only for duplicate materials or missing roles.",
+        brief: "Modular kit. These are parts, not missing ships. hull_starter is part of the Hitch quality floor and is outside this pass. demoSafe only for duplicate materials or missing roles.",
         files: [
             "assets/ships/parts/hulls/",
             "assets/ships/parts/cockpits/",

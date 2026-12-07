@@ -19,7 +19,10 @@ How the picture arrives (empty substrate, runway, LOD, quality cuts):
 
 Live execution after the plan exists still goes through
 [`../../build_map.md`](../../build_map.md) **§13D** (`PQ-193`), flyable remaster `PQ-050`,
-unused-pack fielding `PQ-136`, liner G7 `PQ-049.05`. Hitch / Kestrel stays frozen.
+unused-pack fielding `PQ-136`, liner G7 `PQ-049.05`. Hitch / Kestrel is the owner-accepted
+quality floor ([`MODEL_STOCKTAKE_MANIFEST.md`](./MODEL_STOCKTAKE_MANIFEST.md),
+[`HITCH_QUALITY_FLOOR.md`](../../assets/ships/fleet_remaster_v1/HITCH_QUALITY_FLOOR.md)): a change
+keeps or raises the accepted look, judged by side-by-side stills against the accepted version.
 
 ---
 
@@ -191,16 +194,12 @@ population / Hitch detail” as the path to A-list. Distant LOD1/2 selectors sta
 - Scoring studio crops, seats, or interiors.
 - Cutting default quality or dumping Hitch to make the world “match.”
 - Implementing the plan in the same session that was asked to research it.
-- Editing Hitch / Kestrel.
 
 ---
 
 ## 10. Stop conditions
 
 - The session starts modeling, re-UVing, or wiring selectors.
-- Hitch freeze set is being edited.
-- A live `NOW.md` row owns an exact path the fold needs; finish every disjoint
-  artifact, hand off that hunk.
 - The proposed “fix” is a procedural fallback hull, a glow card, or a quality cut.
 - Browser stills of the default route are unavailable for a visual grade; mark that
   row `unproven` and keep inventorying from live maps.

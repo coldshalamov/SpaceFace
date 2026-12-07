@@ -256,29 +256,29 @@ Mission:
 4. Efficiency order is law: nothing invisible or falling apart → reverse is a jet → upgrade the object already on camera → field unused bodies that beat live → one flyable remaster at a time → places in the live game → commission last → retire half-built junk so nobody wires it. Reuse before authoring. Do not start variety until the opening flyby is true.
 5. Performance is equal picture: residency, packages, join-by-material. Never “make Hitch cheaper.” Distant LOD selectors are later, not this list.
 
-Hitch / Kestrel frozen. Stay off a live NOW.md exact path. Do not remap an unpackaged factory remaster. Do not recommend a glow blob, a second needle trail, or a procedural fallback hull.
+Hitch / Kestrel is the owner-accepted quality floor (design/program/MODEL_STOCKTAKE_MANIFEST.md, assets/ships/fleet_remaster_v1/HITCH_QUALITY_FLOOR.md): a change keeps or raises the accepted look, judged by side-by-side stills against the accepted version. Do not remap an unpackaged factory remaster. Do not recommend a glow blob, a second needle trail, or a procedural fallback hull.
 
 RESULT: DONE only when the manifest and the plan exist, every slot has a verdict, the plan folds into the existing packets, and a stranger can read the plan and know what to build vs improve vs throw away vs never start.
 ```
 
-## Prompt A0-G — 3D objects / same-bar remaster (safe beside hitch work)
+## Prompt A0-G — 3D objects / same-bar remaster
 
 Copy `GRAPHICS_3D_GOAL.txt` as the whole prompt. Do not paraphrase. The campaign
-file it names is mandatory. Stay off PQ-129 renderer files.
+file it names is mandatory.
 
 ```text
-This is a campaign: raise live 3D objects to one quality bar. Do not use INFERENCE. Do not take hitch/PQ-129 work. Do not stop after one unit.
+This is a campaign: raise live 3D objects to one quality bar. Do not use INFERENCE. Do not stop after one unit.
 
 Law: design/program/GRAPHICS_3D_CAMPAIGN.md and docs/visual-assets/FLYABLE_SHIP_WORKFLOW.md. Camera is the 60° chase at 144 WU (close 58 WU). Capture with tools/blender/spaceface_chase_camera.py. No seats, no studio three-quarter, no cabin kits.
 
 Bar: Hitch / Helios wholeships at chase size. A tube+ring next to a real ship is a fail. Variable quality is worse than a slightly softer house style. Do not dump Hitch down.
 
-Another thread owns hitch smoothness. Stay off src/render/renderer.js, precompile.js, partsLibrary.js, bloom.js, pipelineReadiness.js, opaqueMaterialBatch.js, visualOverrides.js, scenarioProps47a.js, hitchClassifier.js, program-queue.json, and Hitch/Kestrel files. Author assets. Same-slot GLB replace is allowed. Do not add shader families.
+Author assets. Same-slot GLB replace is allowed. Do not add shader families. Hitch/Kestrel is the owner-accepted quality floor: a change keeps or raises the accepted look, judged by side-by-side stills against the accepted version.
 
 Order:
 1. Nav buoy + lane beacon (repeating satellites).
 2. pod_cargo_container.
-3. 47-A evidence spindle as a candidate GLB only — do not hook scenarioProps47a.js until hitch work is idle.
+3. 47-A evidence spindle: candidate GLB, then hook it in scenarioProps47a.js.
 4. Mining drone + conveyor barge.
 5. Hornet skin+wells in fleet_player_bodies_v1/hornet only. Do not run the all-fleet promote. Do not model a cabin.
 
@@ -286,7 +286,7 @@ Each unit: reference first (imagen, or existing reference/, or Codex terminal ha
 
 Default bloom/shadows/particles stay on. Do not pass by making the mesh cheaper-looking.
 
-RESULT: DONE when units 1–4 are on master and Hornet has a chase-camera candidate. Leave 47-A unwired if hitch still owns scenarioProps47a.js.
+RESULT: DONE when units 1–4 are on master and Hornet has a chase-camera candidate.
 ```
 
 ## Prompt A0-W — Asteroid Works / mining minigame unreadable or ugly
@@ -295,7 +295,7 @@ Copy `ASTEROID_WORKS_PLAYFIELD_GOAL.txt` as the whole prompt. Do not paraphrase.
 The design law and campaign files it names are mandatory.
 
 ```text
-This is a campaign: put the player inside the asteroid and rebuild the screen's look from the ground up. The mine is the screen. Do not use INFERENCE. Do not take hitch/PQ-129 or PQ-050. Do not stop after one unit.
+This is a campaign: put the player inside the asteroid and rebuild the screen's look from the ground up. The mine is the screen. Do not use INFERENCE. Do not stop after one unit.
 
 Law: design/ASTEROID_WORKS_DESIGN_LAW.md is the positive target — read §2 rulings and §3 art direction first, then your leaf's sections; its hex, type, px, and ms values are law, and its §11 invariants are how a no-vision agent proves a leaf. Campaign bans: design/program/ASTEROID_WORKS_PLAYFIELD.md §0 spirit and §3 vanilla collapse. Chrome idea: design/frontend/SCREENS_E_ASTEROID_WORKS.md. Dispatch: node scripts/program-dispatch.mjs --id PQ-130. Take the first claimable leaf. --next still returns fleet remaster.
 
@@ -315,7 +315,7 @@ Order:
 9. PQ-130.09 Build like chess — earned palette keys; ghost placement with valid-face glow and why-glyphs.
 10. PQ-130.10 The site reads — cables/lanes/lamps/want-chips/port crates/courier launch; site-zoom return.
 
-Stay off hitch renderer files, Hitch/Kestrel, Waves 1-4 sim (formations/thermal/signature/cluster), courier economy, claim persistence. No camera-facing soft squares. No quality cuts.
+No camera-facing soft squares. No quality cuts.
 
 Each leaf: play tether -> Asteroid Works at a normal window. Whole-theater stills, not cube crops. Prove the law §11 invariants that apply. check:playable after implementation. Commit only that leaf, then the next.
 
@@ -329,7 +329,7 @@ technique contract and review workflow it names are mandatory. Needs Blender (MC
 headless). Take `PQ-131.00` (loader + works camera) first; every asset unit depends on it.
 
 ```text
-This is a campaign: replace every procedural stand-in object in the Asteroid Works mine with an authored asset at the flight ships' bar. Do not use INFERENCE. Do not take hitch/PQ-129 or PQ-050. Do not stop after one unit.
+This is a campaign: replace every procedural stand-in object in the Asteroid Works mine with an authored asset at the flight ships' bar. Do not use INFERENCE. Do not stop after one unit.
 
 Law: design/program/ASTEROID_WORKS_ART_CAMPAIGN.md + docs/visual-assets/ADVANCED_MODEL_TECHNIQUE_CONTRACT.md + docs/visual-assets/MODEL_ADVERSARIAL_REVIEW_WORKFLOW.md + design/ASTEROID_WORKS_DESIGN_LAW.md section 2.7. Dispatch: node scripts/program-dispatch.mjs --id PQ-131. Take the first claimable unit.
 
@@ -357,7 +357,7 @@ tools/blender/spaceface_chase_camera.py); reviews as PQ-050.md prescribes.
 obvious defect at play size; implement all revises that read on the chase camera;
 then do the whole ship again. Zoomed gray plates, studio three-quarters, and seats
 do not count. Clean up old stills before commit. Wire only that ship, then the next.
-Do not stop after one ship. Do not touch Hitch. Do not model a cabin.
+Do not stop after one ship. Keep Hitch at or above its owner-accepted look. Do not model a cabin.
 ```
 
 ## Prompt A0-P — hitching / “make the game play smoothly”
@@ -365,7 +365,7 @@ Do not stop after one ship. Do not touch Hitch. Do not model a cabin.
 ```text
 This is a campaign, not one task. The game is hitching. Start at
 build_map.md §8.4 and design/archive/perf/PERF_HITCH_CAMPAIGN.md.
-Do not use INFERENCE. Do not take PQ-050. Do not lower default quality.
+Do not use INFERENCE. Do not lower default quality.
 
 Run node scripts/program-dispatch.mjs --id PQ-129 and take the first
 claimable leaf. Wave A names every >32 ms frame. Wave B removes the
@@ -538,6 +538,6 @@ shader recipe. Claude Opus 5 max (or equal) owns the look; the controller review
 ```text
 This is a campaign: make the Kessler / Helios opening look like one game, and make reverse thrust
 read as a jet. Copy design/program/VISUAL_WORLD_CLEANUP_GOAL.txt as the prompt. Read
-design/program/VISUAL_WORLD_CLEANUP.md first. Name your options before you edit. Hitch stays frozen.
-Do not mark program-queue.json.
+design/program/VISUAL_WORLD_CLEANUP.md first. Name your options before you edit. Hitch is the owner-accepted quality floor: a change
+keeps or raises the accepted look.
 ```

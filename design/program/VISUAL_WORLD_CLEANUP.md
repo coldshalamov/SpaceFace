@@ -45,8 +45,11 @@ would produce, and ship that instead. `docs/visual-assets/VFX_TECHNIQUE_STANDARD
 
 ## 2. What is already true (do not rediscover)
 
-- Hitch / Kestrel stay frozen as the player starter (`PQ-050` law). This campaign does
-  **not** remaster Hitch.
+- Hitch / Kestrel is the player starter and the owner-accepted quality floor
+  (`design/program/MODEL_STOCKTAKE_MANIFEST.md`,
+  `assets/ships/fleet_remaster_v1/HITCH_QUALITY_FLOOR.md`); the owner lifted the old freeze on
+  2026-09-27 (`PQ-050`). This campaign does **not** remaster Hitch; any change to it keeps or
+  raises the accepted look, judged by side-by-side stills against the accepted version.
 - A volumetric retro path already exists (`PLAYER_RETRO_VOLUME_RECIPE`,
   `_updateRetroVolume` in `src/render/vfx.js`). On camera it still reads as needles. The
   recipe comments even praise a “needle silhouette.” That is the miss, not a missing
@@ -127,7 +130,6 @@ still; never a stored video as the deliverable.
 - Calling the volumetric retro path “done” because the code comment says it is not an
   impulse anymore.
 - Treating `check:vfx-techniques` green as the player having seen a jet.
-- Marking `program-queue.json` done (PQ-022 owns it).
 
 ---
 

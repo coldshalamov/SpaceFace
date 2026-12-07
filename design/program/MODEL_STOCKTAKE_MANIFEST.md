@@ -5,7 +5,9 @@
 
 # 3D stocktake manifest — live maps, 2026-09-09
 
-Research only. No modeling. No wiring. Hitch / Kestrel frozen.
+Research only. No modeling. No wiring. Hitch / Kestrel is the owner-accepted quality floor
+([`HITCH_QUALITY_FLOOR.md`](../../assets/ships/fleet_remaster_v1/HITCH_QUALITY_FLOOR.md)): a change
+keeps or raises the accepted look, judged by side-by-side stills against the accepted version.
 
 Counted from live selectors and checks, not a filename grep. Dated catalogs
 (`needed-assets.md`, `VISUAL_ASSET_CATALOG.md` 2026-08-08, `GRAPHICS_ORPHAN_CENSUS.md`
@@ -62,7 +64,7 @@ What is actually on the first picture:
 
 | Slot | Live file | Packaged / allowed | Chase vs Hitch | Shelf cousins | Verdict |
 |---|---|---|---|---|---|
-| Player Hitch | `wholeships/kestrel.glb` (`SF_K0_KESTREL_BORROWED_TIME_V4`) | yes / yes (allowlist + required) | accepted (owner) | V2–V9 / M5 extras — freeze only | **KEEP** |
+| Player Hitch | `wholeships/kestrel.glb` (`SF_K0_KESTREL_BORROWED_TIME_V4`) | yes / yes (allowlist + required) | accepted (owner) | V2–V9 / M5 extras — donor / evidence only | **KEEP** |
 | Reverse / brake jets | code VFX (`PLAYER_RETRO_VOLUME` + leftover `_emitReverseNozzleTrail`) | n/a | wrong-game (owner: two needles) | none — do not add a second trail | **IMPROVE-IN-PLACE** → `PQ-193.02` |
 | 47-A evidence spindle | code-built, no file (`scenarioProps47a.js`) | n/a | tube | no shelf body | **COMMISSION-LAST** after Wave A; model-first → `PQ-193.04` |
 | 47-A civilian rescue pod | code-built, no file | n/a | tube | `pods/pod_cargo_container.glb` is a different job | **COMMISSION-LAST** → `PQ-193.04` |
@@ -106,7 +108,7 @@ player hulls.
 
 | Slot | Live file (map) | Packaged / allowed | Chase vs Hitch | Shelf cousins | Verdict |
 |---|---|---|---|---|---|
-| Hitch / Kestrel | `kestrel.glb` | yes / yes | accepted | freeze extras | **KEEP** |
+| Hitch / Kestrel | `kestrel.glb` | yes / yes | accepted | donor extras | **KEEP** |
 | Wasp | `wasp_production_v1.glb` | yes / yes | accepted (`parts_manifest`) | blocked `wasp.glb`; factory clone | **KEEP** body; residual stills `PQ-050.12` if Hitch still wins |
 | Pelican | `pelican_production_v1.glb` | yes / **no** allowlist; **not required** | invisible or modular | blocked `pelican.glb`; factory clone RETIRE | **ADMIT** → `PQ-193.00`; quality `PQ-050.10` |
 | Mule | `mule_production_v1.glb` | yes / **no**; **not required** | invisible or modular | factory clone RETIRE | **ADMIT** → `PQ-193.00`; quality `PQ-050.11` |
@@ -224,7 +226,7 @@ Not slots. Verdict so nobody wires the wrong file.
 | Factory Pelican / Mule / Wasp clones | `fleet_player_bodies_v1/{pelican,mule,wasp}/` | no | hash ≠ dedicated live package; Wasp clone once dropped hull <800 | **RETIRE** |
 | Factory Ashline / Helios / work-fleet `*_production_v1` | on disk in parts (and some release folders); **not** live selectors | not the live allowlist | earlier remap made traffic invisible | **REMAP-AFTER-PROOF** → matching `PQ-050.13`–`.22` |
 | Ashline v2 Dart / Lode / Rig | `m4_ashline_v2/source` | no | remaster candidates | **REMAP-AFTER-PROOF** with `PQ-050.13`–`.15` |
-| Hitch V2 / V3 / V4 extras / M5 / DIE LAUGHING | kestrel trees | freeze | not replacements | **RETIRE** as live options (freeze / donor only) |
+| Hitch V2 / V3 / V4 extras / M5 / DIE LAUGHING | kestrel trees | donor only | not replacements | **RETIRE** as live options (donor / evidence only) |
 | Foundry Corsair Blade | `var_ashline_rig_corsair_blade_v01.glb` | no | unused kit | **REPURPOSE** → `PQ-193.06` |
 | Foundry Reaver Hook | `var_ashline_rig_reaver_hook_v01.glb` | no | unused kit | **REPURPOSE** → `PQ-193.06` / `PQ-050.15` |
 | Foundry Span DMC / MTS / Reach | three `var_helios_span_*` | no | unused kits | **REPURPOSE** → `PQ-193.09` |
@@ -281,7 +283,7 @@ allowlist rows are proven; “candidate vs Hitch-plus” rows stay `unproven` un
 
 | Dated claim | Live truth 2026-09-09 |
 |---|---|
-| `needed-assets.md`: Hitch / Pelican / Wasp blocked | Hitch live + frozen. Wasp production `accepted`. Legacy `pelican.glb` / `wasp.glb` blocked. Production Pelican is a candidate, not blocked |
+| `needed-assets.md`: Hitch / Pelican / Wasp blocked | Hitch live, owner-accepted (the quality floor). Wasp production `accepted`. Legacy `pelican.glb` / `wasp.glb` blocked. Production Pelican is a candidate, not blocked |
 | Catalog 2026-08-08: treat as inventory | Archaeology only |
 | Hull triage 2026-08-24: tug / tanker / cutter held | Tanker and cutter still held. **Yard tug is live** (`TRAFFIC_ROLES.tug` + allowlist) |
 | Census A: gates have no model file | **False.** Gates spawn as stations with `place_gate_jump_ring.glb` |

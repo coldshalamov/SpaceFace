@@ -3,14 +3,14 @@
 > through the INFERENCE board (`design/program/INFERENCE_LANES.md`) or a fleet packet;
 > `design/overhaul/12_PIPELINE.md` owns status. Read for background only.
 
-# 3D world-object campaign — same bar, chase camera, no hitch collision
+# 3D world-object campaign — same bar, chase camera
 
 The live ordered board is [`../../build_map.md`](../../build_map.md) **§13D** (`PQ-193`).
-This file remains the tube-vs-Hitch bar and the hitch-collision law. Dispatch
+This file remains the tube-vs-Hitch bar. Dispatch
 `--id PQ-193` then leaves `.03` (buoy/beacon/pod), `.04` (47-A family), `.05` (remaining census A).
 
-Law for an agent doing **models in the world** while another thread owns hitch smoothness
-(`PQ-129`). Copy-paste operator: [`GRAPHICS_3D_GOAL.txt`](./GRAPHICS_3D_GOAL.txt).
+Law for an agent doing **models in the world**. Copy-paste operator:
+[`GRAPHICS_3D_GOAL.txt`](./GRAPHICS_3D_GOAL.txt).
 
 This is not INFERENCE. This is not `PQ-129`. This is not a quality-preset pass and not a
 default-quality cut.
@@ -30,7 +30,11 @@ not a default cylinder/torus/box.
 **Fail:** primitive stack; cabin furniture the chase camera cannot see; glued boxes whose
 hidden faces still exist; N64 brick; shiny-for-shiny.
 
-Hitch/Kestrel stays frozen. Do not dump Hitch down to match the tube.
+Hitch/Kestrel is the owner-accepted quality floor
+([`MODEL_STOCKTAKE_MANIFEST.md`](./MODEL_STOCKTAKE_MANIFEST.md),
+[`HITCH_QUALITY_FLOOR.md`](../../assets/ships/fleet_remaster_v1/HITCH_QUALITY_FLOOR.md)): a change to it
+keeps or raises the accepted look, judged by side-by-side stills against the accepted version.
+Do not dump Hitch down to match the tube.
 
 Camera / chunk / imagen-or-Codex-handoff: [`docs/visual-assets/FLYABLE_SHIP_WORKFLOW.md`](../../docs/visual-assets/FLYABLE_SHIP_WORKFLOW.md).
 Places and pods use the same chase stills (`play_chase`, `play_chase_abeam`,
@@ -57,29 +61,22 @@ Upgrade the existing object. Do not start a parallel prop.
 
 ---
 
-## 3. Collision with the live hitch thread
+## 3. Asset work versus renderer work
 
-Codex session `01a01de8-407a-7cc3-9dde-da32c034902a` (as of 2026-08-21) is on `PQ-129`:
-shader-key census, unique GPU programs, bloom/HDR scene submit, `renderer.js` /
-`precompile.js` / `partsLibrary.js` / `bloom.js` / `pipelineReadiness.js` /
-`opaqueMaterialBatch.js` / `program-queue.json`.
+The frame-hitch work (`PQ-129`, 2026-08-21: shader-key census, unique GPU programs,
+bloom/HDR scene submit) lives in `renderer.js`, `precompile.js`, `partsLibrary.js`,
+`bloom.js`, `pipelineReadiness.js` and `opaqueMaterialBatch.js`; `scenarioProps47a.js`
+builds the 47-A program families it counted.
 
-**Stay off those files.** Also stay off `NOW.md`, `visualOverrides.js`,
-`scenarioProps47a.js` (hitch work is counting 47-A program families), Hitch/Kestrel,
-and any fleet-wide promote script.
+Asset work is Blender/GLB/source/evidence under `assets/` and `tools/blender/`, plus this
+campaign’s docs. A same-slot GLB replace (same id, sockets, collision, filename) changes
+only the matching **manifest hash rows** for packaged places/pods. Do not add new runtime
+maps or new shader families: every new shader family is another GPU program to compile.
 
-**Safe while that thread is live:** Blender/GLB/source/evidence under `assets/` and
-`tools/blender/`, plus this campaign’s docs. Same-slot GLB replace (same id, sockets,
-collision, filename) plus the matching **manifest hash rows only** is allowed for
-packaged places/pods. Do not add new runtime maps or new shader families.
-
-**Wait until hitch work has stopped mutating** (no `NOW.md` row, no dirty renderer
-owners, or the owner says it is done) before: swapping 47-A procedural builders to
-GLBs, editing `partsLibrary.js`, quality presets, nebula bake, rock_b/c loader
-changes, hidden-face **deletion** on live Hitch.
-
-Author the 47-A spindle GLB **now** into a candidate folder. Do not hook it until
-the hitch thread is done. That is the wait, not the modeling.
+Swapping 47-A procedural builders to GLBs, editing `partsLibrary.js`, quality presets,
+nebula bake and rock_b/c loader changes are renderer work. Hidden-face **deletion** on
+live Hitch changes the quality floor: judge it by side-by-side stills against the
+accepted version.
 
 ---
 
@@ -87,14 +84,14 @@ the hitch thread is done. That is the wait, not the modeling.
 
 Keep going. Finish one, commit only that unit’s files, then the next.
 
-| # | Unit | Why | Hitch-safe now? |
+| # | Unit | Why | Touches |
 |---|---|---|---|
-| **1** | Nav buoy + lane beacon (the repeating “satellite”) | Always in lanes; live GLBs; tube/ring | Yes — assets + manifest hashes |
-| **2** | `pod_cargo_container` | Same silhouette class as the 47-A spindle; lives on haulers | Yes — assets + manifest hashes |
-| **3** | 47-A evidence spindle **candidate GLB only** | The exact Payload/TOW tube in 47-A | Model yes; **do not** edit `scenarioProps47a.js` yet |
-| **4** | Mining drone + conveyor barge | Old low-detail field props | Yes — assets + manifest hashes |
-| **5** | Hornet chase-camera **skin + wells** in `fleet_player_bodies_v1/hornet/` | PQ-050.01; no seats; no all-fleet promote | Yes — do not recopy into `partsLibrary` maps until hitch is idle |
-| **6** | After hitch idle: wire unit 3; then Drifter (`PQ-050.02`); then the next PQ-050 ship | Fleet remaster | Wire step waits |
+| **1** | Nav buoy + lane beacon (the repeating “satellite”) | Always in lanes; live GLBs; tube/ring | Assets + manifest hashes |
+| **2** | `pod_cargo_container` | Same silhouette class as the 47-A spindle; lives on haulers | Assets + manifest hashes |
+| **3** | 47-A evidence spindle GLB | The exact Payload/TOW tube in 47-A | Candidate GLB, then the hook in `scenarioProps47a.js` |
+| **4** | Mining drone + conveyor barge | Old low-detail field props | Assets + manifest hashes |
+| **5** | Hornet chase-camera **skin + wells** in `fleet_player_bodies_v1/hornet/` | PQ-050.01; no seats; no all-fleet promote | Hornet folder, then its `partsLibrary` map |
+| **6** | Drifter (`PQ-050.02`), then the next PQ-050 ship | Fleet remaster | Assets, then the ship's map |
 
 Do not start quality presets, Worker/WebGPU, or Hitch polish in this campaign.
 
@@ -124,8 +121,7 @@ closed hull.
   or use files already in that asset’s `reference/`.
 
 RESULT: DONE for the campaign only when units 1–4 are on master and unit 5 has a
-chase-camera Hornet candidate (wired or honestly unwired). Unit 3 may stay unwired if
-hitch is still mutating `scenarioProps47a.js`.
+chase-camera Hornet candidate (wired or honestly unwired).
 
 ### PQ-193.03 status (2026-09-11, grok-pq-193-03)
 

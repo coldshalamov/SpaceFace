@@ -168,7 +168,7 @@ cards. Unpackaged factory remaster remaps.
 
 **Never start.** A new ship while Corsair, Arclight, tanker, cutter, or a foundry kit
 can fill the hole. Variety before the Helios flyby is true. A second Hornet or liner
-packet. Hitch remaster. Seats. Distant LOD as “looks broken.” Making Hitch cheaper.
+packet. Seats. Distant LOD as “looks broken.” Making Hitch cheaper.
 
 ---
 
@@ -188,4 +188,4 @@ ceiling — never a cheaper species of ship. Process:
 node scripts/program-dispatch.mjs --id PQ-193
 ```
 
-Take `PQ-193.00`. Stay off the Hitch freeze set and any live `NOW.md` exact path.
+Take `PQ-193.00`.

@@ -37,9 +37,10 @@ The ranked remediation sequence and component-level fiction/development agreemen
 
 PQ-136.03 utilization dispositions sit **on top of** those states and do not replace them:
 **FIELD** (a concrete slot exists today), **VARIANT** (faction kit / damage / wreck / enclosed
-re-author), **RESERVED** (admitted plan, Hitch freeze, or source-only donor), **CANNOT-USE**
+re-author), **RESERVED** (admitted plan, Hitch extra, or source-only donor), **CANNOT-USE**
 (loader block, duplicate of a better sibling, or closed accessory hull). already-live hulls
-keep their lifecycle; Hitch extras are freeze/donor only.
+keep their lifecycle; Hitch extras are donor/evidence only. Live Hitch is the owner-accepted
+quality floor (`assets/ships/fleet_remaster_v1/HITCH_QUALITY_FLOOR.md`).
 
 ## Manifest census
 
@@ -142,9 +143,9 @@ thruster work is review input—not permission to restart those assets.
 | `foundry_helios_span_faction_kits` | candidate | DMC orebox / MTS sealed / Reach scrap overlays on live Span. PQ-136.03: **VARIANT** faction haulers. Do not replace accepted Span. |
 | `foundry_wasp_faction_kits` | candidate | Free militia / MTS escort / SCN patrol overlays on live Wasp. PQ-136.03: **VARIANT** `patrol` / `escort`. |
 | `helios_arclight` | candidate | Strong heavy-hauler candidate that still needs a gameplay identity, current build replay, and route acceptance. PQ-136.03: **VARIANT** unique Helios heavy among hauler/Atlas traffic — do not steal Span or Atlas. |
-| `kestrel_m5_upgrade` | legacy-donor | Historical Kestrel donor only. Extract justified component ideas; do not replace the current Kestrel or reintroduce superseded geometry. PQ-136.03: **RESERVED** Hitch freeze. |
-| `kestrel_borrowed_time_v2` / `v3` | rejected/evidence-only | Superseded Hitch candidates. V4 does not consume their geometry. PQ-136.03: **RESERVED** Hitch freeze; not replacements. |
-| `kestrel_hitch_polish_v7_v9` | candidate | Later Hitch polish / V4 packet. Live Hitch is V7. Orphan-harvest B-hitch-v9: do not copy V9 extras onto the compressed release. PQ-136.03: **RESERVED** Hitch freeze. |
+| `kestrel_m5_upgrade` | legacy-donor | Historical Kestrel donor only. Extract justified component ideas; do not replace the current Kestrel or reintroduce superseded geometry. PQ-136.03: **RESERVED** Hitch extra (donor only). |
+| `kestrel_borrowed_time_v2` / `v3` | rejected/evidence-only | Superseded Hitch candidates. V4 does not consume their geometry. PQ-136.03: **RESERVED** Hitch extras; not replacements. |
+| `kestrel_hitch_polish_v7_v9` | candidate | Later Hitch polish / V4 packet. Live Hitch is V7. Orphan-harvest B-hitch-v9: do not copy V9 extras onto the compressed release. PQ-136.03: **RESERVED** Hitch extra. |
 | `wholeship_volatiles_tanker` | candidate | Packaged and mapped to `tanker`; omitted from spawn after the 2026-08-18 still panel. PQ-136.03: **FIELD** `tanker` (PQ-136.02 hold). |
 | `wholeship_yard_tug` | candidate | Same hold for `tug`. PQ-136.03: **FIELD** `tug`. |
 | `wholeship_inspection_cutter` | candidate | Same hold for ambient `customs`. Enemy `customs_cutter` stays Hornet. PQ-136.03: **FIELD** `customs`. |
@@ -198,7 +199,7 @@ Do not recreate the folder.
 - The July 2026 `SpaceFace-archives` parking lot was classified DROP and deleted 2026-08-17; it contained no unique live ship or place. Do not restore the rejected July-21 Ashline v1 depth polish.
 - Recent dock, hulk, debris, production Wasp, Gatling, portraits, thruster masks, Cathedral, and trade-hub work should be preserved and reviewed before any reauthoring.
 - icons_atlas, reticle, and menu_background are cleanup/audit candidates; no player-facing upgrade priority is assigned without live reference proof.
-- PQ-136.03 walked **90** authored hull identities (LOD families, not files). **38** already-live, **4** FIELD, **12** VARIANT, **31** RESERVED, **5** CANNOT-USE. Hitch extras are freeze/donor only. Nothing was deleted. Full table: [HULL_TRIAGE_2026-08-24.md](./HULL_TRIAGE_2026-08-24.md).
+- PQ-136.03 walked **90** authored hull identities (LOD families, not files). **38** already-live, **4** FIELD, **12** VARIANT, **31** RESERVED, **5** CANNOT-USE. Hitch extras are donor/evidence only. Nothing was deleted. Full table: [HULL_TRIAGE_2026-08-24.md](./HULL_TRIAGE_2026-08-24.md).
 
 ## Hull triage appendix (PQ-136.03, 2026-08-24)
 
@@ -208,10 +209,10 @@ stations, kit greebles, and third-party Kenney/Quaternius trees are out of this 
 
 | Bucket | Count | What it means |
 |---|---:|---|
-| already-live | 38 | Selector, kit slot, or packaged traffic/hostile map. Includes Hitch (frozen), the factory player roster (wired, several unpackaged), live Ashline/Helios, eight occupational hulls, kit hulls, and the Kestrel reference interchange. |
+| already-live | 38 | Selector, kit slot, or packaged traffic/hostile map. Includes Hitch (the owner-accepted quality floor), the factory player roster (wired, several unpackaged), live Ashline/Helios, eight occupational hulls, kit hulls, and the Kestrel reference interchange. |
 | FIELD | 4 | Slot exists today: Corsair Blade → `corsair_raider`; volatiles tanker → `tanker`; yard tug → `tug`; inspection cutter → ambient `customs`. |
 | VARIANT | 12 | Cheapest conversion: Reaver Hook; three Span faction kits; three Wasp faction kits; Arclight as a unique Helios heavy; construction rig; ore-barge B; tanker B; damaged salvage cutter. |
-| RESERVED | 31 | Hitch-frozen extras; Ashline v2 + factory remasters (PQ-050.13–.15); Helios factory remasters (PQ-050.16–.18); work-fleet factory remasters (PQ-050.19–.22); Massline liner + stopped-Lark (PQ-049); eleven incubator donors of live/held work-fleet hulls. |
+| RESERVED | 31 | Hitch extras (donor only); Ashline v2 + factory remasters (PQ-050.13–.15); Helios factory remasters (PQ-050.16–.18); work-fleet factory remasters (PQ-050.19–.22); Massline liner + stopped-Lark (PQ-049); eleven incubator donors of live/held work-fleet hulls. |
 | CANNOT-USE | 5 | Legacy Pelican/Wasp accessory shells (no Material_Hull — loader block); factory clones of the dedicated Wasp/Pelican/Mule packages (duplicate of a better sibling). |
 
 Live occupational hulls now include rescue, prospector, sweeper, and apron shuttle
@@ -225,8 +226,9 @@ stay RESERVED as PQ-050 leaf inputs until they are manifested, packaged, and bea
 live body.
 
 Hitch/Kestrel: live V7 only. V2, V3, the V4 packet, later polish, material-truth v6,
-and the M5 upgrade are freeze/donor rows. They are not in scope for any disposition
-other than live / RESERVED-under-freeze.
+and the M5 upgrade are donor/evidence rows: live V7 or RESERVED as donors, nothing else.
+Live Hitch is the owner-accepted quality floor (`design/program/MODEL_STOCKTAKE_MANIFEST.md`): a
+change keeps or raises the accepted look, judged by side-by-side stills against the accepted version.
 
 Incubator `npc_activity_pack` donors remain source-only (2026-08-08 KEEP). Re-author;
 do not copy. Construction rig and the three `_b` / damaged siblings have no re-authored

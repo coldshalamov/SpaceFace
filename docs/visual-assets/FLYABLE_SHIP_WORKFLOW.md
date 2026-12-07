@@ -119,4 +119,6 @@ to hide a kit-bash mesh.
   candidate (dry-run). Deletion is optional and reversible.
 - Five reviewed chase cycles only if the packet requires them; a chunk can
   commit earlier if the stills at 144 WU actually improved.
-- Hitch freeze set untouched. Only this ship wired.
+- Hitch at or above its owner-accepted look (`assets/ships/fleet_remaster_v1/HITCH_QUALITY_FLOOR.md`,
+  `design/program/MODEL_STOCKTAKE_MANIFEST.md`), judged by side-by-side stills against the
+  accepted version. Only this ship wired.

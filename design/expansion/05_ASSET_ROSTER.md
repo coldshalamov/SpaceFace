@@ -65,8 +65,10 @@ an impact VFX family (§9), and generated textures. Hand-made rock bodies: **5 t
 
 ## 3. Player ships
 
-The 15 hulls (`src/data/ships.js`) stay one per role. Hitch stays frozen (`build_map.md` §26). What
-is missing is **choice within a role** and **visible growth**:
+The 15 hulls (`src/data/ships.js`) stay one per role. Hitch is the owner-accepted quality floor
+(`design/program/MODEL_STOCKTAKE_MANIFEST.md`, `assets/ships/fleet_remaster_v1/HITCH_QUALITY_FLOOR.md`):
+a change to it keeps or raises the accepted look, judged by side-by-side stills against the
+accepted version. What is missing is **choice within a role** and **visible growth**:
 
 - **Line Class on the hull (P0).** The winch head, cable thickness and tow aura grow visibly with the
   Line Class (08 §2). A Class VII Hitch looks like it could tow a station.

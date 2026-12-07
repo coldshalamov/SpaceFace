@@ -25,7 +25,9 @@ A **hull identity** is one ship at one campaign generation:
 - A later factory remaster that is **not** the live selector (`*_production_v1` Ashline /
   Helios / work-fleet) is a separate identity.
 - Hitch/Kestrel extras are listed so nothing is abandoned on disk, but they are not
-  proposed as replacements. Hitch stays frozen.
+  proposed as replacements. Hitch is the owner-accepted quality floor
+  (`design/program/MODEL_STOCKTAKE_MANIFEST.md`, `assets/ships/fleet_remaster_v1/HITCH_QUALITY_FLOOR.md`):
+  a change keeps or raises the accepted look, judged by side-by-side stills against the accepted version.
 
 Not counted as hulls (the 852-of-1412 filename-grep failure class):
 
@@ -82,7 +84,7 @@ Named exclusions, not unknowns:
 | already-live | Reachable from a current selector, kit slot, or packaged traffic/hostile map. Live is not an art pass. |
 | FIELD | A concrete slot exists today. Name it. |
 | VARIANT | Cheapest conversion: faction kit, damage pass, wreck, or enclosed-hull re-author of a donor silhouette. |
-| RESERVED | Named by an admitted plan, or Hitch-frozen, or a source-only donor that must not be copied wholesale. |
+| RESERVED | Named by an admitted plan, or a Hitch extra (donor / evidence only), or a source-only donor that must not be copied wholesale. |
 | CANNOT-USE | Evidence, not taste: live loader block, duplicate of a better sibling, or closed accessory-only hull. |
 
 ---
@@ -94,7 +96,7 @@ All ten are in `parts_manifest.json`, `release_manifest.json`, and
 
 | Identity | Path / assetId | Family | Status | Evidence | Disposition | Absorb |
 |---|---|---|---|---|---|---|
-| `hull_starter` | `assets/ships/parts/hulls/hull_starter.glb` (`hull_starter`) | Kit / Hitch | live | release + parts row; `HULL_FILE_BY_DEF_ID.ship_kestrel`; Hitch freeze | already-live | Frozen. Do not restyle. |
+| `hull_starter` | `assets/ships/parts/hulls/hull_starter.glb` (`hull_starter`) | Kit / Hitch | live | release + parts row; `HULL_FILE_BY_DEF_ID.ship_kestrel`; Hitch reference set | already-live | Part of the Hitch quality floor: a restyle keeps or raises the accepted look (side-by-side stills). |
 | `hull_fighter` | `assets/ships/parts/hulls/hull_fighter.glb` | Kit / Wasp | live | release + parts; mapped to `ship_wasp` | already-live | Modular fallback while wholeship is live. |
 | `hull_miner` | `assets/ships/parts/hulls/hull_miner.glb` | Kit / Pelican, Ironback | live | release + parts; `ship_pelican`, `ship_ironback` | already-live | Modular fallback. |
 | `hull_freighter` | `assets/ships/parts/hulls/hull_freighter.glb` | Kit / Mule, Atlas | live | release + parts; `ship_mule`, `ship_atlas` | already-live | Modular fallback. |
@@ -111,12 +113,12 @@ Editable sources: `assets/ships/parts/blender/hull_*_authored.blend`.
 
 ## B. Live player wholeships (13)
 
-Selector: `WHOLE_SHIP_FILE_BY_DEF_ID`. LOD families collapse to one row. Hitch is frozen.
+Selector: `WHOLE_SHIP_FILE_BY_DEF_ID`. LOD families collapse to one row. Hitch is the owner-accepted quality floor.
 Hornet and Drifter are wired and **not** quality-closed; that is PQ-050, not a new identity.
 
 | Identity | Path / assetId | Family | Status | Evidence | Disposition | Absorb |
 |---|---|---|---|---|---|---|
-| Kestrel / Hitch | `wholeships/kestrel.glb` `SF_K0_KESTREL_BORROWED_TIME_V4` | Hitch | live | release + parts LOD family; default player; freeze | already-live | Frozen. Disposition is live only. |
+| Kestrel / Hitch | `wholeships/kestrel.glb` `SF_K0_KESTREL_BORROWED_TIME_V4` | Hitch | live | release + parts LOD family; default player; accepted (owner) | already-live | Disposition is live only. The quality floor: a change keeps or raises the accepted look. |
 | Wasp production | `wholeships/wasp_production_v1.glb` `SF_WASP_PRODUCTION_V1` | Wasp | live | release + parts `accepted` / `live_player_wasp`; player + lancer/ghost hostiles | already-live | Quality close PQ-050.12. Dedicated package owns remaster, not the factory clone. |
 | Pelican production | `wholeships/pelican_production_v1.glb` `SF_PELICAN_PRODUCTION_V1` | Pelican | live | release + parts `live_player_pelican` | already-live | Quality close PQ-050.10. Dedicated package. |
 | Mule production | `wholeships/mule_production_v1.glb` `SF_MULE_PRODUCTION_V1` | Mule | live (wired; no release-manifest row) | parts_manifest `live_player_mule`; def map; **absent** from `release_manifest.json` and `PACKAGED_LIVE_WHOLE_SHIP_FILES` | already-live | Quality close PQ-050.11. Dedicated package. Do not invent a second Mule. |
@@ -205,20 +207,20 @@ to Hornet). Slots exist today.
 
 ---
 
-## H. Hitch-frozen extras (6)
+## H. Hitch extras (6)
 
-Not replacements. Hitch/Kestrel disposition other than live is freeze / donor only.
+Not replacements. Hitch/Kestrel disposition other than live is donor / evidence only.
 Live Hitch is V7 polish (`parts_manifest` note). Orphan-harvest B-hitch-v9: do not
 copy later uncompressed polish over the live release.
 
 | Identity | Path / assetId | Family | Status | Evidence | Disposition | Absorb |
 |---|---|---|---|---|---|---|
 | Kestrel reference | `assets/ships/kestrel/kestrel_reference.glb` `ship_kestrel_reference` | Hitch | live (reference-only) | release-only row; interchange 1,844 tris | already-live | Reference interchange, not a second flyable. |
-| Borrowed Time V2 | `assets/ships/kestrel_borrowed_time_v2/` | Hitch | superseded | Isolated candidate; V4 DESIGN: does not consume V2 geometry | RESERVED | Hitch freeze. Historical donor / evidence only. |
-| Borrowed Time V3 | `assets/ships/kestrel_borrowed_time_v3/` | Hitch | superseded | Isolated foundation rebuild; not wired | RESERVED | Hitch freeze. Historical donor / evidence only. |
-| V4 packet + Hitch polish v7/v8/v9 | `assets/ships/kestrel_borrowed_time_v4/` (source, `hitch_polish_v7` blend, source_candidates v7/v8/v9) | Hitch | candidate / superseded by live V7 | v9 source LOD0 hash matches v4 source, **not** live parts; B-hitch-v9 rejected copying V9 extras onto live | RESERVED | Hitch freeze. Orphan-harvest may rebuild the **release** from a later polish that beats live; never overwrite Hitch from PQ-050. |
-| Material-truth v6 / DIE LAUGHING stencil | `kestrel_borrowed_time_v4` `material_truth_v6` + catalog `kestrel_die_laughing_stencil` | Hitch | candidate | Catalog rank 1; in-place stencil on the live ship | RESERVED | Hitch freeze. In-place marking pass only if a Hitch-owning lane takes it. Not a new hull. |
-| M5 Kestrel upgrade | `assets/ships/m5_kestrel_upgrade/` | Hitch | legacy-donor | Catalog `kestrel_m5_upgrade`; isolated export | RESERVED | Hitch freeze. Component donor only. Do not reintroduce superseded geometry. User-supplied `SF_K0_Borrowed_Time_Revamp.blend` lives here and under `revamp-evidence`. |
+| Borrowed Time V2 | `assets/ships/kestrel_borrowed_time_v2/` | Hitch | superseded | Isolated candidate; V4 DESIGN: does not consume V2 geometry | RESERVED | Hitch extra. Historical donor / evidence only. |
+| Borrowed Time V3 | `assets/ships/kestrel_borrowed_time_v3/` | Hitch | superseded | Isolated foundation rebuild; not wired | RESERVED | Hitch extra. Historical donor / evidence only. |
+| V4 packet + Hitch polish v7/v8/v9 | `assets/ships/kestrel_borrowed_time_v4/` (source, `hitch_polish_v7` blend, source_candidates v7/v8/v9) | Hitch | candidate / superseded by live V7 | v9 source LOD0 hash matches v4 source, **not** live parts; B-hitch-v9 rejected copying V9 extras onto live | RESERVED | Hitch extra. A later polish may rebuild the **release** only where it beats live Hitch in side-by-side stills. |
+| Material-truth v6 / DIE LAUGHING stencil | `kestrel_borrowed_time_v4` `material_truth_v6` + catalog `kestrel_die_laughing_stencil` | Hitch | candidate | Catalog rank 1; in-place stencil on the live ship | RESERVED | Hitch extra. An in-place marking pass on the live ship, kept at or above the accepted look. Not a new hull. |
+| M5 Kestrel upgrade | `assets/ships/m5_kestrel_upgrade/` | Hitch | legacy-donor | Catalog `kestrel_m5_upgrade`; isolated export | RESERVED | Hitch extra. Component donor only. Do not reintroduce superseded geometry. User-supplied `SF_K0_Borrowed_Time_Revamp.blend` lives here and under `revamp-evidence`. |
 
 ---
 
@@ -340,13 +342,13 @@ source-only. Re-author, do not copy. Wreck/prop packs are other leaves.
 ## Checkoff
 
 - [x] Every authored hull identity has a disposition on this record.
-- [x] Hitch extras are freeze/donor only.
+- [x] Hitch extras are donor/evidence only.
 - [x] Stopped-Lark and Quaternius Ashline v2 donors are RESERVED, not abandoned.
 - [x] Blocked Pelican/Wasp accessory shells are CANNOT-USE with loader evidence.
 - [x] Factory clones of Wasp/Pelican/Mule dedicated packages are CANNOT-USE as duplicates.
 - [x] Nothing was deleted, moved, or rewired.
 
-## Still-review attempt, 2026-08-24 (controller GPU lane) — INSTRUMENT REJECTED, review deferred
+## Still-review attempt, 2026-08-24 (controller GPU lane) — INSTRUMENT REJECTED, no in-game verdict yet
 
 Chase-camera Blender renders of the three held hulls (volatiles_tanker, yard_tug,
 inspection_cutter) beside the accepted prospector_skiff were produced at
@@ -355,5 +357,5 @@ control: the ACCEPTED skiff renders as a bare slab because its authored value (r
 stack, boom) is thin dark geometry plus textures the Blender import does not carry, while the
 pack's own hero-lit evidence stills show real structure. A fair play-size verdict therefore needs
 an IN-GAME capture (the game's renderer, KTX2 pipeline, lighting), which requires temporarily
-routing the held hulls through a dev scenario. Deferred until the GPU capture batch runs; the
-8257fd9e rejection stands meanwhile, and the three hulls stay unrouted.
+routing the held hulls through a dev scenario. No in-game capture has been taken; the 8257fd9e
+rejection stands and the three hulls are unrouted.
