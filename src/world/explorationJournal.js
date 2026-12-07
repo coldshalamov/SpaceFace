@@ -3,13 +3,12 @@
 
 import { RINGWORLD_GRID_READING, validateLandmarkQuestOffer } from '../data/landmarkMissions.js';
 
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { UNIQUE_WRECKS } from '../data/uniqueWrecks.js';
 import { shardSphereSongProgress, SHARD_SPHERE_SONG } from '../data/landmarkMissions.js';
 import { borrowedVoiceJournalPlate } from '../data/borrowedVoice.js';
 import { CAVED_SHAFT_PROBE, cavedShaftReturnGuidance } from '../data/landmarkMissions.js';
 
-const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 
 function sectorOf(sectorOrId) {
   if (sectorOrId && typeof sectorOrId === 'object') return sectorOrId;

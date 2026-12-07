@@ -3,7 +3,7 @@
 // only credit writer. The mark is derived from hash32(seed, sectorId, poiId).
 
 import { hash32 } from '../core/rng.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { globalToSectorLocalForSector, sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { WEATHER_SECTOR_IDS, weatherScanScale } from '../data/environmentalMachinery.js';
 
@@ -15,7 +15,7 @@ const MARK_SLACK = 241;
 function sectorRecord(state, sectorId) {
   const live = state && state.world && state.world.sectors && state.world.sectors[sectorId];
   if (live && Array.isArray(live.pois)) return live;
-  return SECTORS.find((row) => row && row.id === sectorId) || null;
+  return SECTOR_BY_ID.get(sectorId) || null;
 }
 
 function playerOf(state) {

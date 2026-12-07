@@ -1,7 +1,7 @@
 // Earned Nereid structure, projected into the existing world dressing owner.
 // Claims owns the sole durable receipt. These fixed, non-destructible scenery rows have
 // no hull, combat identity or world-record tombstone; they are rebuilt like other dressing.
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { modelTruthPlanarRadius } from '../data/modelTruth.js';
 import { solidDressingPlanFor } from './solidDressing.js';
@@ -46,7 +46,7 @@ export function reconcileNereidFreightAnnex(ctx, rec, station) {
   const active = state?.world?.activeSector;
   if (!world || typeof world._spawnPlaceProp !== 'function' || state.world.currentSectorId !== NEREID_ANNEX.sectorId
     || !active?.stations?.some(s => s.id === station?.id && s.stationId === NEREID_ANNEX.stationId)) return false;
-  const definition = SECTORS.find(s => s.id === NEREID_ANNEX.sectorId);
+  const definition = SECTOR_BY_ID.get(NEREID_ANNEX.sectorId);
   // The caller passes the live claims-owned record, never a synthetic growth notification.
   if (rec !== state.claims?.stationGrowth?.[NEREID_ANNEX.stationId]) return false;
   const layout = nereidAnnexLayout(rec, station, definition);

@@ -16,8 +16,7 @@ import {
 import { machineCapability, round3 } from './siteProduction.js';
 import { storeTotal } from './siteLogistics.js';
 import { builderRaidWearScale } from '../data/pilotWork.js';
-import { SECTORS, dangerIndex } from '../data/sectors.js';
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
+import { SECTOR_BY_ID, dangerIndex } from '../data/sectors.js';
 
 export const DEFAULT_EMPIRE_WEATHER_ID = 'calm_drift';
 export const MAX_ACTIVE_CHARTERS = 3;

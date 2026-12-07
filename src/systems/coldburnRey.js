@@ -1,6 +1,6 @@
 // One persistent rival, flown by traffic through ordinary V3 intents. The bid is a real
 // supplied-load contract; its first-arrival bonus is settled only by the missions owner.
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { makeShipEntitySpec } from './ships.js';
 export const REY_CAPTAIN_ID = 'captain:coldburn-rey';
 const SPEED = 44;
@@ -23,7 +23,7 @@ export function syncColdburnBid(host, info, board) {
   const priorRace = state.traffic?.coldburnRey?.races?.at(-1);
   if (priorRace?.winner && !priorRace.reyDelivered && !priorRace.destroyed) return false;
   if (priorRace?.winner && priorRace.destStationId !== info.id) return false;
-  const sector = SECTORS.find(row => row.id === info.sectorId);
+  const sector = SECTOR_BY_ID.get(info.sectorId);
   const destination = sector?.stations?.find(row => row.id !== info.id);
   if (!destination || board.slots.some(offer => offer?.cause?.reyBid)) return false;
   const epoch = Math.floor((state.simTime || 0) / 600);

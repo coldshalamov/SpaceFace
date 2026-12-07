@@ -43,7 +43,7 @@ import {
 } from '../core/livingHull.js';
 import { LAWFUL_STATION_FACTIONS } from '../data/factions/index.js';
 import { deedLine } from '../data/deedPhrases.js';
-import { SECTORS, STATION_BY_ID } from '../data/sectors.js';
+import { STATION_BY_ID, SECTOR_BY_ID } from '../data/sectors.js';
 import { SHIPS } from '../data/ships.js';
 import { DEED_KINDS, hullPaperDeed } from './deedRecord.js';
 
@@ -1181,7 +1181,7 @@ function stampLotEconomy(state, listing, entry) {
 }
 
 function sectorById(sectorId) {
-  return SECTORS.find((sector) => sector.id === sectorId) || null;
+  return SECTOR_BY_ID.get(sectorId) || null;
 }
 
 function stationById(stationId) {

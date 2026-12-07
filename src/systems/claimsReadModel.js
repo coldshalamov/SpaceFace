@@ -1,7 +1,7 @@
 // Shared claim read model; the claims system remains the sole state writer.
 import { BODY_MODULE_BY_ID, BODY_SPECIALIZATION_BY_ID } from '../data/claimableBodies.js';
 import { CLAIM_REFINERY_RECIPES, CLAIM_REFINERY_INPUT_IDS } from '../data/sites.js';
-import { SECTORS, dangerIndex } from '../data/sectors.js';
+import { SECTOR_BY_ID, dangerIndex } from '../data/sectors.js';
 
 // Refinery conversion uses two units of ore per refined unit.
 export const REFINE_RATIO = 2;
@@ -54,7 +54,6 @@ export const DEPOT_PATROL_ZONE_RADIUS_WU = 280;
 
 export const DEPOT_PATROL_ID_PREFIX = 'depot-patrol:';
 
-export const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 
 export function sumStore(bucket) {
   let total = 0;

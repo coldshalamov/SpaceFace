@@ -10,7 +10,7 @@
 //   • embodiment recipes -> sectorsim:embodiment intents for world C2 rematerialize (no live entities)
 //
 // No agent population is simulated. Complexity is O((V + E) * factions) per coarse field step.
-import { SECTORS, dangerIndex, dangerTier } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID, dangerIndex, dangerTier } from '../data/sectors.js';
 import { replayWorldConsequences } from '../story/endings/worldAfter.js';
 import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { hash32, mulberry32 } from '../core/rng.js';
@@ -43,7 +43,6 @@ import { volatileClassOf } from '../data/commodityVolatileClasses.js';
 import { oreTableForAsteroidType, oreTableByWeight } from '../data/mining.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const FACTION_IDS = FACTION_META.map((f) => f.id).sort();
 const STATION_TO_SECTOR = new Map();
 for (const sector of SECTORS) for (const station of (sector.stations || [])) STATION_TO_SECTOR.set(station.id, sector.id);

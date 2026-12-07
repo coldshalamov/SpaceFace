@@ -22,7 +22,7 @@ import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { zoneAt, zoneThreat } from '../data/sectorZones.js';
 import { globalToSectorLocalForSector, sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 import { wreckClassById, WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { UNDERSTORY_GARDENS } from '../data/factions/understory.js';
 import { gardenGrowthRadius } from '../data/understoryReceiver.js';
 import { CINDER_TAG, CINDER_WASPS, cinderRetentionIds, cinderVictimMission } from '../missions/cinderRoute.js';
@@ -904,7 +904,7 @@ const REMEDY_JOB_WORDS = Object.freeze({
 // also filing this record-channel line as a second story fact (the exhausted fact owns it).
 function announceExhaustedCause(bus, cause) {
   if (!bus || typeof bus.emit !== 'function' || !cause) return null;
-  const sector = SECTORS.find((entry) => entry.id === cause.sectorId);
+  const sector = SECTOR_BY_ID.get(cause.sectorId);
   const place = sector && sector.name || cause.zoneName || 'The sector';
   const job = REMEDY_JOB_WORDS[cause.remedyType] || String(cause.consequenceKind || 'repair');
   const headline = `${place}: the board stopped posting the ${job} job. Whatever broke here stays broken.`;

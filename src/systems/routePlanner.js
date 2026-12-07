@@ -9,7 +9,7 @@
 // Every function takes plain state — live state in the worker realm, the
 // domain mirror on the main lane — and never writes back to it.
 
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { MACHINE_PROTOCOL_FAULTS } from '../data/precursorMachines.js';
 import { FREIGHT_SPINE, gateTollFor, spineFix } from '../data/travelChoices.js';
 import { gateTransitClosed } from '../data/worldPressure.js';
@@ -26,7 +26,6 @@ export const DRIVE_TIERS = {
 };
 export const DEFAULT_DRIVE = DRIVE_TIERS.jump_t1;
 
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 
 const clampRoute = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 

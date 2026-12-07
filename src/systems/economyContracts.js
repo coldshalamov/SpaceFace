@@ -25,7 +25,7 @@
 // line per offer · draw:none.
 
 import { dedupError } from '../core/warnDedup.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { ECONOMY_BALANCE as BALANCE } from '../data/economyDerived.js';
 import { quoteMissionEconomics, affordableContractQuantity, economicRiskTier } from '../economy/economyMissionTerms.js';
 import { COMMODITIES, COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
@@ -56,7 +56,6 @@ import {
 } from './cargoCustody.js';
 import { slotFitFor } from './cargo.js';
 
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const TYPE_BY_ID = new Map(MISSION_TYPES.map((t) => [t.type, t]));
 
 // AL-STORY-1 (row 423) — three authored "manifest declaration" cases. Each posts a real

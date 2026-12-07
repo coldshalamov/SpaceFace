@@ -16,7 +16,7 @@
 import { hash32 } from '../core/rng.js';
 import { COMMODITIES , COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { ECONOMY_BALANCE as BALANCE } from '../data/economyDerived.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { averageBoundedPrice } from './economyMath.js';
 import { stationInfo, toleratesContraband } from './stationMarketProfile.js';
 import { pressureRecipesForRegion } from './regionalSupply.js';
@@ -608,7 +608,7 @@ export function sectorEventContext(state, sectorId) {
   const registry = state && state.content && state.content.sectors;
   const sec = registry
     ? (Array.isArray(registry) ? registry.find((s) => s && s.id === sectorId) : registry[sectorId])
-    : SECTORS.find((s) => s && s.id === sectorId);
+    : SECTOR_BY_ID.get(sectorId);
   const stationIds = sec && Array.isArray(sec.stations)
     ? sec.stations.map((s) => s && s.id).filter(Boolean) : [];
   // Role buckets per berth: a scheduled alert names a good the station actually

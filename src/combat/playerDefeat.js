@@ -5,7 +5,7 @@
 import { ENEMY_BY_ID } from '../data/enemies.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { MODULES } from '../data/modules.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -351,7 +351,7 @@ export function chooseLawfulStation(state) {
   if (rememberedDef && stationIsLawful(rememberedDef)) return rememberedDef;
 
   const currentSectorId = state.world && state.world.currentSectorId;
-  const currentSector = SECTORS.find((sector) => sector.id === currentSectorId);
+  const currentSector = SECTOR_BY_ID.get(currentSectorId);
   const local = currentSector && (currentSector.stations || []).find(stationIsLawful);
   if (local) return { ...local, sectorId: currentSector.id, security: currentSector.security };
 
@@ -364,7 +364,7 @@ export function chooseLawfulStation(state) {
 // lawful recovery station, so the chooser needs the same lawful test scoped to a named sector
 // rather than the player's remembered/current dock.
 export function lawfulStationInSector(sectorId) {
-  const sector = SECTORS.find((s) => s.id === sectorId);
+  const sector = SECTOR_BY_ID.get(sectorId);
   const station = sector && Array.isArray(sector.stations)
     ? sector.stations.find(stationIsLawful)
     : null;

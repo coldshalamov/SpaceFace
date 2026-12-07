@@ -9,14 +9,13 @@ import { isTritonResearch, tritonArrivalPhase, tritonResearchLine, tritonResearc
 import { hash32 } from '../core/rng.js';
 import { zonesForSector, zoneAt } from '../data/sectorZones.js';
 import { globalToSectorLocalForSector, sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { POI_BEHAVIOR_FAMILIES, POI_FAMILY_IDS, authoredPlacePlansForSector, TRITON_FIELD_LAB_INTERACTION, VEIL_FAR_SOUNDING_INTERACTION } from '../data/poiBehaviorFamilies.js';
 import { buildPoiCausalOffer } from '../missions/poiCausalOffers.js';
 import { stationBerthAdmits } from '../data/frontierRumors.js';
 import { hasContractsDesk } from '../data/missions.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 
-const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 const AUTHORED_INTERACTIONS = [TRITON_FIELD_LAB_INTERACTION, VEIL_FAR_SOUNDING_INTERACTION];
 const DAY_SECONDS = 600;
 // Catalog spend is 13 with seven grammars (1+2+2+2+1+2+3); the budget preserves the

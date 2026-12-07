@@ -56,7 +56,7 @@ import {
   OUTPUT_STORE_FULL_LINE, CLAIM_INPUT_SET, SPEC_RAID_EVERY_S, RAID_SECURITY_FLOOR,
   DEPOT_SUPPORT_GRACE_S, DEPOT_PATROL_SHAPE_ID, DEPOT_PATROL_FACTION_ID,
   DEPOT_PATROL_ANCHOR_FRAC, DEPOT_PATROL_ZONE_RADIUS_WU, DEPOT_PATROL_ID_PREFIX,
-  SECTOR_BY_ID, readyClaimRecipe, sumStore, raidTripChance, repelChance,
+  readyClaimRecipe, sumStore, raidTripChance, repelChance,
   claimDefenseRating, claimsReadMethods, cachedRelayDestination, relayDispatchReadiness,
 } from './claimsReadModel.js';
 export {
@@ -71,7 +71,7 @@ import { ensureShipment, shipmentQty, shipmentUsed, addToShipment, takeFromShipm
 import { COMMODITIES, COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { drawSeeded, hash32 } from '../core/rng.js';
 import { consumePeriodicClock, normalizePeriodicAccumulator } from '../core/periodicClock.js';
-import { SECTORS, dangerIndex, stationGrowthLadderFor, aceTrophyHeadByTier, aceTrophyHeadByModuleId, trophyFromFittings } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID, dangerIndex, stationGrowthLadderFor, aceTrophyHeadByTier, aceTrophyHeadByModuleId, trophyFromFittings } from '../data/sectors.js';
 import { DRONES, OUTPOSTS } from '../data/automation.js';
 import { sectorLocalToGlobalForSector, sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { outpostOutputGoodId } from './automation.js';

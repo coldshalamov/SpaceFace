@@ -1,10 +1,9 @@
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 
 export const FIRST_ADVENTURE_GATE_KEY = 1_130_000_000;
 const ARCHETYPE = 'place_gate_jump_ring';
 const EMPTY_SERVICES = Object.freeze([]);
-const sectors = new Map(SECTORS.map((sector) => [sector.id, sector]));
 const keys = [];
 const routes = new Map();
 
@@ -13,7 +12,7 @@ for (const sector of SECTORS) {
   if (!origin) continue;
   const byDestination = new Map();
   for (const gate of sector.gates || []) {
-    const destination = sectors.get(gate.to);
+    const destination = SECTOR_BY_ID.get(gate.to);
     if (!destination || !gate.pos || gate.wormhole || (gate.archetypeGlb && gate.archetypeGlb !== ARCHETYPE)) continue;
     const pos = sectorLocalToGlobalForSector(gate.pos, sector.id);
     const corridorBearingDeg = Math.atan2(origin.z - pos.z, origin.x - pos.x) * (180 / Math.PI);

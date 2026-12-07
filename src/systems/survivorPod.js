@@ -30,7 +30,7 @@ import { spawnPayloadEntity } from '../combat/industrialBeam.js';
 import { hash32 } from '../core/rng.js';
 import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { clearEntityRuntime, occupantGenerationOf } from '../core/entity.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { SHIPS } from '../data/ships.js';
 import { wreckMissionById } from '../data/wreckMissions.js';
 import { stationBerthAdmits } from '../data/frontierRumors.js';
@@ -100,7 +100,6 @@ function rescueHullDisabled(state, e) {
     || runtime?.capabilities?.drive === false || drive?.destroyed || drive?.effectiveDisabled;
 }
 
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const ALL_STATIONS = [];
 const STATION_BY_ID = new Map();
 for (const sec of SECTORS) {

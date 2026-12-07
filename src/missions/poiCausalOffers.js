@@ -4,11 +4,10 @@
 
 import { hash32 } from '../core/rng.js';
 import { sectorLocalToGlobalForSector, sectorGlobalOrigin } from '../data/sectorCoordinates.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 
 export const POI_CAUSAL_BOARD_CAP = 4;
 
-const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 const STATION_TO_SECTOR = new Map();
 for (const sector of SECTORS) {
   for (const station of sector.stations || []) STATION_TO_SECTOR.set(station.id, sector.id);

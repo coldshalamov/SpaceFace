@@ -1,10 +1,10 @@
 import { HELIOS_ACTIVITY_POCKETS, HELIOS_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { FLEET_BY_FACTION, TRAFFIC_ROLES } from '../data/trafficPresentationReads.js';
 import { makeShipEntitySpec } from '../systems/ships.js';
 
 export const FIRST_ADVENTURE_TRAFFIC_KEY = 1_140_000_000;
-const helios = SECTORS.find(({ id }) => id === HELIOS_ACTIVITY_SECTOR_ID);
+const helios = SECTOR_BY_ID.get(HELIOS_ACTIVITY_SECTOR_ID);
 const stockSlots = new Set([
   'helios_seam_miner', 'helios_seam_fence', 'helios_freight_hauler', 'helios_customs_patrol',
 ]);

@@ -30,7 +30,7 @@ import { normalizeWrittenFinale } from '../story/endings/finaleRuntime.js';
 import { isRunSealed } from '../core/runSeal.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { counted } from '../core/numberFormat.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 
 
 export const CONFESSIONAL_TITHE_CR = 40;
@@ -195,7 +195,7 @@ export function createSpecial500Confessional() {
       const state = this.state;
       if (this.loading || !activeCampaign(state) || completedFinale(state)) return;
       if (this.boothOpen) this._closeBooth();
-      const sector = SECTORS.find(entry => entry.id === state.world?.currentSectorId);
+      const sector = SECTOR_BY_ID.get(state.world?.currentSectorId);
       const station = sector?.stations?.find(entry => entry.id === stationId);
       if (station?.factionId !== 'faction_choir') return;
       const flags = flagsOf(state);

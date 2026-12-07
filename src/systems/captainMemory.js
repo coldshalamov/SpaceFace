@@ -1,7 +1,7 @@
 // Imported by traffic: identities live on hulls; only consequential meetings occupy the
 // bounded save roster. Numeric entity ids are never a remembered captain's identity.
 import { hash32 } from '../core/rng.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 
 export const CAPTAIN_ROSTER_CAP = 24;
 const NAMES = ['Dessa Venn', 'Ivo Pell', 'Sana Rook', 'Mika Vale', 'Oren Doss', 'Tavi Sen',
@@ -60,7 +60,7 @@ export function installCaptainMemory(host) {
     if (!identity) return null;
     let row = rows().find(item => item.id === identity.id);
     if (!row) {
-      const home = SECTORS.find(sector => sector.id === identity.sectorId)?.stations?.[0];
+      const home = SECTOR_BY_ID.get(identity.sectorId)?.stations?.[0];
       row = { ...identity, homeStationId: payload.stationId || home?.id || 'station_helios',
         outcomes: { rescued: 0, robbed: 0, killed: 0 }, receiptIds: [], orderCycle: 0 };
       rows(true).push(row);

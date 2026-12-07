@@ -20,7 +20,7 @@
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { zonesForSector, VESTA_DERELICT_SALVAGE_SOURCE } from '../data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { stationBerthAdmits } from '../data/frontierRumors.js';
 import { pickWreckMission, wreckMissionById } from '../data/wreckMissions.js';
 import { buildAdventureOffer } from './wreckCourt.js';
@@ -89,7 +89,6 @@ const SORT_CORE_OFFSET = 2;         // center gap between wreck skin and core sk
 // A communicator's contract names real cargo: whatever the offer asks the player to haul must be
 // physically in the wreck for the job to close, so haul-type templates fold their authored
 // commodity into the wreck's salvage pool at spawn (no invented cargo — recovery, not delivery).
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 
 
 // D130 structural counter (headless/quantum safe): how many entities the fallback

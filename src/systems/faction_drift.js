@@ -17,7 +17,7 @@
 // Registration hunks (manifest id 'faction_drift') live with this file's row.
 
 import { faction as DMC } from '../data/factions/dmc.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { queryAsteroidField } from '../world/asteroidField.js';
 
@@ -30,7 +30,7 @@ const STAMP = PYLON.stamp || 'claimedBy';
 // spawn one, so the face filed nothing and a scan of the rock stayed silent.
 // The position is the live POI, so a later chart edit moves the stake with the pin.
 function fortyTagLocal() {
-  const sector = SECTORS.find((row) => row && row.id === 'sector_ceres_belt');
+  const sector = SECTOR_BY_ID.get('sector_ceres_belt');
   const poi = sector && (sector.pois || []).find((row) => row && row.id === 'poi_ceres_claim_tag');
   const pos = poi && poi.pos;
   return { x: Number(pos && pos.x) || 640, z: Number(pos && pos.z) || -500 };

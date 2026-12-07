@@ -10,7 +10,7 @@
 import { hash32 } from '../core/rng.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { CONTACT_HAIL_RANGE } from '../data/contactHail.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 
@@ -26,7 +26,6 @@ const TOW_CLEAR_WU = 260;
 const RECEIPT_CAP = 32;
 const CONCORD_FACTION_ID = 'faction_scn';
 
-const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 const CHOICE = Object.freeze({
   rescue: Object.freeze({ credits: 620, rep: 12, cargo: Object.freeze({}) }),
   blackbox: Object.freeze({ credits: 360, rep: 4, cargo: Object.freeze({ cmdty_salvage_electronics: 1 }) }),

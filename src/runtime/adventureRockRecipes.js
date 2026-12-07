@@ -1,6 +1,6 @@
 import { environmentSurfaceData, ENVIRONMENT_MATERIALS } from '../data/environmentMaterials.js';
 import { applyRockSubstance, authoredRockPlaceId, ROCK_SIZE_CLASSES, ROCK_SUBSTANCES } from '../data/rockSubstances.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
 
 export const FIRST_ADVENTURE_ROCK_KEY = 1_120_000_000;
@@ -8,7 +8,7 @@ export const FIRST_ADVENTURE_ROCK_KEY = 1_120_000_000;
 export const ADVENTURE_RESCUE_ROCK_KEY = FIRST_ADVENTURE_ROCK_KEY + 9_000_000;
 const FIRST_HELIOS_BOULDER_KEY = ADVENTURE_RESCUE_ROCK_KEY + 1;
 const HELIOS_SECTOR_ID = 'sector_helios_prime';
-const heliosStarterField = SECTORS.find(sector => sector.id === HELIOS_SECTOR_ID)
+const heliosStarterField = SECTOR_BY_ID.get(HELIOS_SECTOR_ID)
   .fields.find(field => field.id === 'f_helios_starter');
 const rescueRockData = {
   typeId: 'ast_rescue_rock', onboarding: true, rescue: true, rescueRole: 'rock',

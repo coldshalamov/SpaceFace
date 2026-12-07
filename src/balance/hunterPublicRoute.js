@@ -9,7 +9,7 @@ import { createSimulation } from '../core/sim.js';
 import { hash32 } from '../core/rng.js';
 import { planGateScene } from '../data/gateControl.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
-import { STATION_SECTOR_BY_ID } from '../data/sectors.js';
+import { STATION_SECTOR_BY_ID, SECTOR_BY_ID } from '../data/sectors.js';
 import { MISSION_TUNING } from '../data/missions.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { SECTORS } from '../data/sectors.js';
@@ -49,7 +49,6 @@ const HUNTER_BOARD_STATIONS = Object.freeze([
   'station_helios', 'station_ceres', 'station_tethys', 'station_coalition', 'station_customs',
 ]);
 
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 
 const _MathRandom = Math.random;

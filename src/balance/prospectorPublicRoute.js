@@ -18,7 +18,7 @@ import { ASTEROIDS } from '../data/mining.js';
 import { MODULES } from '../data/modules.js';
 import { MISSION_TUNING } from '../data/missions.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { SHIPS } from '../data/ships.js';
 import {
   CAREER_ORIGIN_CONTRACTS,
@@ -105,7 +105,6 @@ export const PROSPECTOR_ROUTE_PACING = Object.freeze({
 
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 
 const _MathRandom = Math.random;
 const _DateNow = Date.now;

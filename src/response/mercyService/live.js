@@ -2,7 +2,7 @@
 // owner; this pass only observes them and queues bounded physical/tool intents.
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../../core/physicsAuthority.js';
-import { SECTORS } from '../../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../../data/sectors.js';
 import { stationBerthAdmits } from '../../data/frontierRumors.js';
 import { createMercyRuntime, beginIncident, snapshotMercy, restoreMercy, report, measureMercyIncident, failMercyIncident } from './runtime.js';
 import { boardIncidents, incidentById } from './incidents.js';
@@ -123,7 +123,7 @@ export function createLiveMercyServiceSystem() {
       if (this.rt?.focus && !this.rt.focus.latches.settled) return;
       const sectorId = state.world.currentSectorId;
       if (this.sectors[sectorId]) return;
-      const sector = SECTORS.find((s) => s.id === sectorId);
+      const sector = SECTOR_BY_ID.get(sectorId);
       const reachable = (s, sec) => stationBerthAdmits(s, state.factions?.[s.factionId || sec.factionId]?.rep || 0, state);
       const station = sector?.stations?.find((s) => reachable(s, sector) && s.services?.includes('missions'))
         || SECTORS.flatMap((s) => (s.stations || []).filter((st) => reachable(st, s))).find((s) => s.services?.includes('missions'));

@@ -11,7 +11,7 @@ import { planGateScene } from '../data/gateControl.js';
 import { COMMODITIES } from '../data/commodities.js';
 import { MISSION_TUNING } from '../data/missions.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
-import { STATION_BY_ID, STATION_SECTOR_BY_ID } from '../data/sectors.js';
+import { STATION_BY_ID, STATION_SECTOR_BY_ID, SECTOR_BY_ID } from '../data/sectors.js';
 import { SECTORS } from '../data/sectors.js';
 import { SHIPS } from '../data/ships.js';
 import {
@@ -106,7 +106,6 @@ export const COURIER_ROUTE_PACING = Object.freeze({
   arbMaxUnits: null,
 });
 
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 const _MathRandom = Math.random;
 const _DateNow = Date.now;
 let _blocked = false;

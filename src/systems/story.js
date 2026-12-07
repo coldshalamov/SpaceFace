@@ -39,7 +39,7 @@ import {
   HELIOS_BAY7, STORY_ENTRY_CONTACT, THREAD_B_FRAGMENT_ID,
   CHARACTER_INTERRUPTS, SHIP,
 } from '../data/narrative.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { elroyLedgerNote, reconcileElroyLedgerRows } from '../story/campaign47a/elroyLedger.js';
 import {
   ORRIN_WITNESS_CONTACT_ID,
@@ -2006,7 +2006,7 @@ export const story = {
       s.seenComms = s.seenComms || {};
       if (s.beatIndex >= 6 && !s.seenComms.ashfall_arrival) {
         s.seenComms.ashfall_arrival = true;
-        const ashfallSector = SECTORS.find((sec) => sec && sec.id === ASHFALL);
+        const ashfallSector = SECTOR_BY_ID.get(ASHFALL);
         const sender = ((ashfallSector && ashfallSector.name) || 'Ashfall Reach').toUpperCase();
         this._fireComms({
           id: 'ashfall_arrival', sender,

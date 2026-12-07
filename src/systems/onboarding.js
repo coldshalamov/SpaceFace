@@ -86,7 +86,7 @@ import {
   FIRST_TRADE_CONTRACT_SOURCE,
 } from '../data/economyContractTemplates.js';
 import { gateTollFor } from '../data/travelChoices.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { CORRIDOR_SECTOR_IDS, sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 import {
   FLIGHT_DRILL_BRAKE_WU,
@@ -2309,7 +2309,7 @@ export const onboarding = {
   },
 
   _sectorById(id) {
-    return SECTORS.find((s) => s && s.id === id) || null;
+    return SECTOR_BY_ID.get(id) || null;
   },
 
   // X-05 — read the owner before the act. The first lot the player gets inside reach of

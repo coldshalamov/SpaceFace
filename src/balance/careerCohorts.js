@@ -16,7 +16,7 @@ import { snapshotSimState, canonicalStringify } from '../core/simSnapshot.js';
 import { AUTO_BALANCE } from '../data/automation.js';
 import { COMMODITIES , COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
-import { STATION_BY_ID, STATION_SECTOR_BY_ID } from '../data/sectors.js';
+import { STATION_BY_ID, STATION_SECTOR_BY_ID, SECTOR_BY_ID } from '../data/sectors.js';
 import { planGateScene } from '../data/gateControl.js';
 import { ASTEROIDS, BEAMS } from '../data/mining.js';
 import { MISSION_TUNING, MISSION_TYPES } from '../data/missions.js';
@@ -85,7 +85,6 @@ const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 const TECH_BY_ID = new Map(TECH_NODES.map((n) => [n.id, n]));
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 
 /** Career-specific rate bands (cr/min of earnedValue over that independent horizon). */
 export const CAREER_BANDS = Object.freeze({

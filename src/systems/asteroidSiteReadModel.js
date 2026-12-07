@@ -12,7 +12,7 @@ import { paintStructuralFalls } from './siteStructuralModel.js';
 import { validateSurveyTarget } from './siteSurvey.js';
 import { solveRadiatorThermal, radiatorSignature } from './siteRadiatorReadModel.js';
 import { sellableCargoQuantity } from './cargoReservations.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import {
   evaluateSubterraneanSynergies,
   generateInteriorCutawaySchematic,
@@ -25,7 +25,6 @@ import {
   getSiteDroneCapacity,
   computeSectorSupplyMatrix,
 } from './beltEmpireSystem.js';
-const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
 
 export function getAsteroidSiteFromState(state, siteId) {
   const byId = state && state.sites && state.sites.byId;
