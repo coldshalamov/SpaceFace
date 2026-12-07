@@ -343,7 +343,7 @@ export const masslineThrow = {
       if (pressed && mode !== 'arm') this._executeThrow(state, player, payload, { entity: null }, {
         valid: false, errorRad: Math.PI, tolRad: 0, onSolution: false, interceptAngle: Math.atan2(payload.vel.z, payload.vel.x),
         payloadSpeed: Math.hypot(payload.vel.x, payload.vel.z), timeOfFlight: 0,
-      }, mode === 'off' ? 'off' : 'snap-manual');
+      }, actions?.throwLaunch === true && !flickPressed ? 'launch' : (mode === 'off' ? 'off' : 'snap-manual'));
       return;
     }
     const aimTargetId = aim.entity ? aim.entity.id : null;
@@ -848,7 +848,7 @@ export const masslineThrow = {
     // current speed along the swing the physics already earned. The impulse rides the same
     // authority every deliberate push uses; the swing's own exit is untouched without the node.
     let launched = false;
-    if (mode === 'launch' && aim && aim.target && aim.target.pos && payload.pos) {
+    if (mode === 'launch' && payload.pos) {
       // A launch goes where the player aimed whatever the rope was doing: the body's own velocity is
       // cancelled and replaced by the launch speed along the lead bearing (no intercept falls back to
       // the plain bearing inside the solver). The pilot throw nodes are a faster launch, never old
@@ -861,8 +861,11 @@ export const masslineThrow = {
         && Math.hypot(vx, vz) >= THROW_MIN_PAYLOAD_SPEED * 2 ? 0.5 : 0;
       const hurricaneF = pilotHas(state, 'rigger_hurricane') ? 1 : 0;
       const launchSpeed = LINE_LAUNCH_DV * (1 + whipF + hurricaneF);
-      const bearing = solveLeadAngle({ pos: payload.pos, vel: ZERO_VELOCITY },
-        { pos: aim.target.pos, vel: aim.target.vel || ZERO_VELOCITY }, launchSpeed);
+      // With no aim at all (no lock, no pointer fix) the launch goes along the ship's nose.
+      const bearing = aim && aim.target && aim.target.pos
+        ? solveLeadAngle({ pos: payload.pos, vel: ZERO_VELOCITY },
+          { pos: aim.target.pos, vel: aim.target.vel || ZERO_VELOCITY }, launchSpeed)
+        : finite(player.rot);
       const mass = Math.max(0.1, finite(payload.physicsBody && payload.physicsBody.mass, finite(payload.mass, 1)));
       queuePhysicsImpulse(payload, { x: mass * (Math.cos(bearing) * launchSpeed - vx), y: 0,
         z: mass * (Math.sin(bearing) * launchSpeed - vz) });

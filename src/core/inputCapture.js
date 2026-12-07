@@ -161,10 +161,6 @@ export function selectedWorldSiteTarget(state) {
 
 // --- normalized DOM-event descriptors -----------------------------------------
 
-const EMPTY_SUBMITTED_LINE_PREVIEW = Object.freeze({
-  submittedPicture: true, selected: null, aim: Object.freeze({ active: false }),
-});
-
 export function eventCaptureWallMs(event) {
   const origin = globalThis.performance?.timeOrigin;
   return event.isTrusted === true && Number.isFinite(origin) && Number.isFinite(event.timeStamp)
@@ -187,10 +183,11 @@ export function flightKeyDownDescriptor(state, e, aimSample) {
     d.tetherAttachment = captureDisplayedLineIdentity(state);
     if (d.capturedAt !== null) d.pressWallMs = d.capturedAt;
     if (!d.tetherAttachment) {
-      // An empty submission is also authoritative for the press. Preserve it across the input lane.
+      // Only a painted mark rides the press (it can confirm a latch). With nothing painted the press
+      // carries no picture, so the sim's own acquisition, which honours the Shift-Tab lock, decides.
       if (massline2Flag('enabled') && typeof state?.render?.getSubmittedLineMark === 'function') {
-        d.tetherPreview = state.render.getSubmittedLineMark() ?? EMPTY_SUBMITTED_LINE_PREVIEW;
-        return d;
+        const mark = state.render.getSubmittedLineMark();
+        if (mark) { d.tetherPreview = mark; return d; }
       }
       const preview = aimSample === undefined ? state?.masslineAcquisition : null;
       const input = state?.input;

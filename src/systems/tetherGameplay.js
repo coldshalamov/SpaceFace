@@ -615,7 +615,8 @@ export const tetherGameplay = {
     const nearestOnly = state.input?.tetherMode === 'nearest' || !!drillIntent;
     const captured = wantsLatch && !nearestOnly ? actions.tetherPreview : null;
     const marked = captured?.selected;
-    const submittedPicture = captured?.submittedPicture === true;
+    // A painted mark may only confirm a latch; an empty picture never vetoes the sim's own selection.
+    const submittedPicture = captured?.submittedPicture === true && !!captured.selected;
     let selectionReceipt = marked || submittedPicture ? captured : null;
     const tickNow = Math.trunc(finite(state.tick));
     const publishedReceipt = nearestOnly ? null : selectionReceipt || state.masslineAcquisition;
