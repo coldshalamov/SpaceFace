@@ -1,8 +1,8 @@
 {
- "generated": "2026-12-07T00:17:42.230Z",
+ "generated": "2026-12-07T00:37:47.750Z",
  "counts": {
-  "jobs": 939,
-  "firstHour": 611,
+  "jobs": 938,
+  "firstHour": 610,
   "pulledIn": 1,
   "ext": 328,
   "externalDepsIgnored": [
@@ -18,6 +18,7 @@
    "gameplay.del-dead-combat",
    "audio-save.build-electron-fuses",
    "uiflight.layout-slot-table",
+   "ui-screens.footage-hook-null",
    "uiflight.layout-hud-geometry",
    "W2-SHORT-HUD",
    "gameplay.del-ai-test-hooks",
@@ -40,7 +41,7 @@
  },
  "rankCounts": [
   468,
-  129,
+  128,
   0,
   14
  ],
@@ -52,7 +53,7 @@
    "wave": 1,
    "ext": false,
    "jobs": [
-    "ui-screens.focus-walker",
+    "ui-screens.del-media-dead",
     "gameplay.boss-record",
     "audio-save.save-continue-nowait",
     "render-frame.load-session",
@@ -63,20 +64,20 @@
    "wave": 2,
    "ext": false,
    "jobs": [
-    "uiflight.cut-fortify-legacy-swarm",
+    "ui-screens.focus-walker",
+    "engine.three-resolve-hook",
     "audio-save.save-physics-slice",
     "render-frame.asset-index-build",
-    "render-frame.render-interface-writers",
-    "engine.del-probe-scaffolding"
+    "render-frame.render-interface-writers"
    ]
   },
   {
    "wave": 3,
    "ext": false,
    "jobs": [
+    "uiflight.cut-fortify-legacy-swarm",
     "render-frame.asset-loader-one-retain",
-    "ui-screens.del-media-dead",
-    "engine.clock-fixedstep",
+    "engine.del-probe-scaffolding",
     "render-frame.cook-lods"
    ]
   },
@@ -86,7 +87,7 @@
    "jobs": [
     "render-frame.residency-plan-core",
     "ui-screens.style-tokens-lint",
-    "engine.check-sim-production-host",
+    "engine.clock-fixedstep",
     "ui-screens.title-recompose-art"
    ]
   },
@@ -96,7 +97,7 @@
    "jobs": [
     "render-frame.program-cache",
     "ui-screens.kit-helpers-one",
-    "engine.three-resolve-hook",
+    "engine.check-sim-production-host",
     "content.pack-sector-index"
    ]
   },
@@ -335,7 +336,7 @@
     "audio-save.save-reg-restore-table",
     "render-frame.table-scale-core",
     "content.boss-record-schema",
-    "ui-screens.footage-hook-null"
+    "gameplay.del-camera-husk"
    ]
   },
   {
@@ -345,7 +346,8 @@
     "F-PRIMITIVES",
     "engine.schedule-file",
     "audio-save.save-env-v27-sections",
-    "rc.cook-gate"
+    "rc.cook-gate",
+    "gameplay.camera-projection"
    ]
   },
   {
@@ -356,7 +358,7 @@
     "ui-screens.reduced-motion-one-store",
     "F11-TEXT",
     "F1-SAVE-L1",
-    "gameplay.del-camera-husk"
+    "render-frame.labs-to-tools"
    ]
   },
   {
@@ -367,7 +369,7 @@
     "uiflight.in-glyphs",
     "audio-save.save-chain-fixtures",
     "content.sector-schema",
-    "gameplay.camera-projection"
+    "render-frame.del-renderer-dead-code"
    ]
   },
   {
@@ -378,7 +380,7 @@
     "uiflight.layout-short-window",
     "audio-save.save-crash-injection",
     "rc.hull-values",
-    "render-frame.labs-to-tools"
+    "ui-screens.shell-readers-render"
    ]
   },
   {
@@ -389,7 +391,7 @@
     "uiflight.in-rebind",
     "audio-save.save-import-validation",
     "content.sector-records-fh",
-    "render-frame.del-renderer-dead-code"
+    "rc.look-table-b"
    ]
   },
   {
@@ -399,8 +401,7 @@
     "uiflight.in-hub-pads",
     "uiflight.in-hud-actions",
     "audio-save.save-reg-fail-visible",
-    "rc.foundry-kit-art",
-    "rc.look-table-b"
+    "rc.foundry-kit-art"
    ]
   },
   {
@@ -410,8 +411,7 @@
     "engine.schedule-partition-trim",
     "F5-INPUT-FOCUS",
     "audio-save.save-profile-scope",
-    "rc.helios-station",
-    "ui-screens.shell-readers-render"
+    "rc.helios-station"
    ]
   },
   {
@@ -3560,7 +3560,7 @@
    "hours": 2.5,
    "priority": null,
    "rank": 1,
-   "wave": 33,
+   "wave": 31,
    "ext": false
   },
   "uiflight.style-floor-ratchet": {
@@ -3648,7 +3648,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 1,
+   "wave": 2,
    "ext": false
   },
   "content.onb-wanted-line": {
@@ -3736,7 +3736,7 @@
    "hours": 6,
    "priority": null,
    "rank": 0,
-   "wave": 3,
+   "wave": 1,
    "ext": false
   },
   "ui-screens.move-range-rung-index": {
@@ -3784,7 +3784,7 @@
    "hours": 2.5,
    "priority": null,
    "rank": 0,
-   "wave": 5,
+   "wave": 2,
    "ext": false
   },
   "gameplay.camera-projection": {
@@ -3792,7 +3792,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 34,
+   "wave": 32,
    "ext": false
   },
   "engine.del-probe-scaffolding": {
@@ -3800,7 +3800,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 2,
+   "wave": 3,
    "ext": false
   },
   "uiflight.cut-travel-tape": {
@@ -3904,7 +3904,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 35,
+   "wave": 33,
    "ext": false
   },
   "ui-screens.shell-readers-render": {
@@ -3912,7 +3912,7 @@
    "hours": 4,
    "priority": null,
    "rank": 1,
-   "wave": 38,
+   "wave": 35,
    "ext": false
   },
   "ui-screens.shell-descriptors-a": {
@@ -3976,7 +3976,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 37,
+   "wave": 36,
    "ext": false
   },
   "rc.cook-gate": {
@@ -4016,7 +4016,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 4,
+   "wave": 5,
    "ext": false
   },
   "engine.clock-fixedstep": {
@@ -4024,7 +4024,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 3,
+   "wave": 4,
    "ext": false
   },
   "gameplay.damage-door": {
@@ -4033,14 +4033,6 @@
    "priority": null,
    "rank": 0,
    "wave": 24,
-   "ext": false
-  },
-  "ui-screens.footage-hook-null": {
-   "lane": "RENDER",
-   "hours": 2,
-   "priority": "P0",
-   "rank": 1,
-   "wave": 31,
    "ext": false
   },
   "rc.del-fx-thruster": {
@@ -4096,7 +4088,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 36,
+   "wave": 34,
    "ext": false
   },
   "engine.legacy47a-reads": {
@@ -4305,7 +4297,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 2,
+   "wave": 3,
    "ext": false
   },
   "uiflight.fix-disruption-once": {
@@ -11068,12 +11060,12 @@
   },
   {
    "lane": "RENDER",
-   "jobs": 114,
-   "hours": 386,
+   "jobs": 113,
+   "hours": 384,
    "chain": 240,
    "rk": [
     87,
-    27,
+    26,
     0,
     0
    ]

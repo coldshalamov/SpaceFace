@@ -4681,6 +4681,34 @@
      "landedIn": "fbb59d9266b 0729a25875d"
     },
     "reason": "lane 1 part 3a (Brood census reads) merged 19:00"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.footage-hook-null",
+    "fields": {
+     "status": "landed",
+     "landedIn": "7ef432a90b5",
+     "intentAppend": "LEAD 19:45: landed from lane 2 PR #1331 (plumbing merge; its gameState.js default moved to src/core/defaultSettings.js after the title split). Lane 2 gate on the T4 with default probe args: both doors pass on GPU and --chromium-software, zero console errors, no crash. Lead gate: check:sim exact, src-imports, preloads, waves --check, capture-off + settings tests 32/32."
+    },
+    "reason": "landed 19:45"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.del-media-dead",
+    "fields": {
+     "status": "building",
+     "intentAppend": "LEAD 19:45: start gate met (capture-off landed 7ef432a90b5); packet FH1-DEL-MEDIA-DEAD queued for Ember after the Fortify cut."
+    },
+    "reason": "queued for ember"
+   },
+   {
+    "op": "edit",
+    "id": "engine.three-resolve-hook",
+    "fields": {
+     "status": "building",
+     "intentAppend": "LEAD 19:30: brief with lead answers 41639869f55; packet FH1-THREE-RESOLVE-HOOK queued for zcode after the sector index."
+    },
+    "reason": "queued for zcode"
    }
   ]
  }
