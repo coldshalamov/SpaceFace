@@ -30,6 +30,9 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'settings-release-assist', screen: 'settings', backdrop: 'title', focus: 'Gameplay', row: 'Line release assist', features: 'production' },
   // CONTROLLER-1: the ACCESS tab at the handheld Large-text preset (130%) — the
   // Steam-Deck-class readability claim has to be a photograph, not an assertion.
+  { id: 'settings-audio', screen: 'settings', backdrop: 'title', focus: 'Audio' },
+  { id: 'settings-video', screen: 'settings', backdrop: 'title', focus: 'Video' },
+  { id: 'settings-controls', screen: 'settings', backdrop: 'title', focus: 'Controls' },
   { id: 'settings-access', screen: 'settings', backdrop: 'title', focus: 'Access' },
   { id: 'settings-large-text', screen: 'settings', backdrop: 'title', focus: 'Access', textScale: 1.3 },
   { id: 'flight-large-text', screen: 'flight', backdrop: 'world', textScale: 1.3 },
