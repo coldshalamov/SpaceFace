@@ -12776,6 +12776,95 @@
      "intentAppend": "\n\nLEAD 12-07: the test-red builder (a1c68524) is already moving these onto requestUiFrame; this job closes when its commit lands."
     },
     "reason": "duplicate of in-flight work"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.crucible-draft-no-waits",
+    "fields": {
+     "status": "landed",
+     "landedIn": "c517b66c343",
+     "intentAppend": "\n\nLEAD 12-07: landed. The wait was already dead (its two render promises were deleted by 58fca82208f). No screen-side prefetch: the renderer owns it (_warmTitleSwarmRun, _beginSwarmRunLoad). scripts/check-crucible-route.mjs still reads render.swarmDeferredWarm."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "audio.shield-break-blip-owner",
+    "fields": {
+     "status": "landed",
+     "landedIn": "00a8c4a55a0"
+    },
+    "reason": "ember seat"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.station-phone-targets",
+    "fields": {
+     "intentAppend": "\n\nLEAD 12-07 screen look after the 14 px floor: at 844x390 the station market's \"Known buyers\" row sits under the dock bar (.sx-dock covers it) and the price cards inset 8 px; the contracts screen has 5 hard traps there. Fix these in the same pass."
+    },
+    "reason": "phone look"
+   },
+   {
+    "op": "add",
+    "id": "ui-screens.crucible-draft-focus",
+    "job": {
+     "stage": 2,
+     "firstHour": true,
+     "movesSim": false,
+     "absorbed": [],
+     "dependsOn": [],
+     "title": "The Armory draft is fully reachable by keyboard and pad",
+     "lane": "SCREENS",
+     "hours": 1,
+     "priority": "P2",
+     "files": [
+      "src/ui/screens/crucibleDraft.js"
+     ],
+     "intent": "ui-bench --shot=crucible-draft --walk (12-07): Tab and Shift+Tab visit different controls in the round briefing; the \"Install · 28 Scrap\" button is shown but no Tab or arrow key reaches it; the Launch focus ring is 3.3:1 (floor 4.5:1 against its surroundings, or a 2 px ring in the bright accent). Fix focus order to one list both directions, make Install a real focus stop in that list, and raise the ring. Walk it again: 0 focus failures."
+    },
+    "reason": "crucible walk"
+   },
+   {
+    "op": "add",
+    "id": "ui-screens.pause-phone-spacing",
+    "job": {
+     "stage": 2,
+     "firstHour": true,
+     "movesSim": false,
+     "absorbed": [],
+     "dependsOn": [],
+     "title": "Pause on a phone: section labels sit clear of the Resume button and the title is not cut",
+     "lane": "SCREENS",
+     "hours": 0.5,
+     "priority": "P3",
+     "files": [
+      "src/ui/screens/pause.js",
+      "styles/ui.css"
+     ],
+     "intent": "At 844x390 the \"Game\" section label touches the bottom of the Resume button (no gap) and the bench reports the \"Paused\" title cut 5 px by a panel that cannot scroll. Give the section labels the same top gap as on desktop and let the title fit. Shoot pause at 844x390 with --phone and look."
+    },
+    "reason": "phone look"
+   },
+   {
+    "op": "add",
+    "id": "content.ui-audit-same-hue-luminance",
+    "job": {
+     "stage": 2,
+     "firstHour": true,
+     "movesSim": false,
+     "absorbed": [],
+     "dependsOn": [],
+     "title": "The screen audit stops calling amber-on-dark buttons a same-hue clash",
+     "lane": "ASSETS",
+     "hours": 0.5,
+     "priority": "P3",
+     "files": [
+      "scripts/ui-bench.mjs",
+      "scripts/lib/uiBenchBatch.mjs"
+     ],
+     "intent": "The ui-bench audit flags SAME HUE as hard whenever text hue is within a few degrees of its fill hue (hue 40 on 39), even when the text is bright amber on a dark amber-tinted button with strong contrast: 12-07 station market and chart got 5-7 false hard flags each. Fire SAME HUE only when the luminance contrast of text against fill is also under 3:1 (measure the composited pixels, as the contrast check already does). Keep a real clash (amber on amber at similar lightness) hard. Re-run station-market and chart --audit: the amber chip labels no longer flag."
+    },
+    "reason": "audit false alarm"
    }
   ]
  }
