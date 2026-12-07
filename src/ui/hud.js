@@ -2517,11 +2517,18 @@ export function createHud(ctx, alerts) {
   let _glocHideTimer = null;
   let _glocFraction = 0;
   const lastPlayerVel = { x: 0, z: 0 };
-  let lastPlayerShield = -1;
   let gLocSustainedTime = 0;
   let disruptionTimeout = null;
+  // One shield break is one disruption: the sim's combat:damage brokeShield event is the only caller, and
+  // a re-entry inside the glitch's own 180 ms window is dropped so the cue and the words never double.
+  let disruptionHeld = false;
+  let disruptionHeldTimer = null;
 
   function triggerElectronicDisruption(cause = 'shield') {
+    if (disruptionHeld) return;
+    disruptionHeld = true;
+    if (disruptionHeldTimer) clearTimeout(disruptionHeldTimer);
+    disruptionHeldTimer = setTimeout(() => { disruptionHeld = false; disruptionHeldTimer = null; }, 180);
     const isMotionReduced = getMotionReduced() || !!(state.settings && state.settings.video && state.settings.video.motionReduce);
     const isFlashReduced = getFlashReduced() || !!(state.settings && state.settings.video && state.settings.video.flashReduce);
     const reduced = isMotionReduced || isFlashReduced;
@@ -2581,15 +2588,10 @@ export function createHud(ctx, alerts) {
           lastPlayerHullHitAt = state.simTime;
         }
       }
-      if (p.targetId === state.playerId && (p.brokeShield || p.shieldBroke || p.damageType === 'emp' || p.emp)) {
+      if (p.targetId === state.playerId && (p.brokeShield || p.damageType === 'emp' || p.emp)) {
         triggerElectronicDisruption(p.damageType === 'emp' ? 'emp' : 'shield_collapse');
       }
     }, { presentation: true });
-    on('combat:emp', (p) => {
-      if (!p || p.targetId === state.playerId) {
-        triggerElectronicDisruption('emp');
-      }
-    });
   }
 
   // FR-1: prograde (velocity-vector) tick. An always-on, unlabeled read of where inertia carries
@@ -5641,13 +5643,6 @@ export function createHud(ctx, alerts) {
       lastPlayerVel.x = Number.isFinite(p.vel && p.vel.x) ? p.vel.x : 0;
       lastPlayerVel.z = Number.isFinite(p.vel && p.vel.z) ? p.vel.z : 0;
 
-      // Monitor shield collapse (when player shield drops to 0 from >0)
-      const curShield = Number.isFinite(p.shield) ? p.shield : 0;
-      if (lastPlayerShield > 0 && curShield <= 0 && (p.shieldMax || 0) > 0) {
-        triggerElectronicDisruption('shield_collapse');
-      }
-      lastPlayerShield = curShield;
-
       // G-LOC sustained turn detection
       let angVel = 0;
       if (Number.isFinite(p.angVel)) {
@@ -7682,6 +7677,10 @@ export function createHud(ctx, alerts) {
       if (disruptionTimeout) {
         clearTimeout(disruptionTimeout);
         disruptionTimeout = null;
+      }
+      if (disruptionHeldTimer) {
+        clearTimeout(disruptionHeldTimer);
+        disruptionHeldTimer = null;
       }
       objectiveHudDrag.destroy();
       // FB-012 — the flight HUD owns the stunt callout mount; releasing it here mirrors the

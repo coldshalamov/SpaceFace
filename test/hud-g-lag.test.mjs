@@ -640,9 +640,13 @@ test('shield collapse triggers electronic disruption glitch on HUD', () => {
     fx.step(1 / 60);
     assert.equal(fx.hud.getDisrupted(), false, 'not disrupted initially');
 
-    // Shield collapses to 0
+    // The sim's combat:damage brokeShield event is the only trigger; a shield value dropping to 0
+    // under the HUD's eyes is not (one shield break, one disruption).
     fx.player.shield = 0;
     fx.step(1 / 60);
+    fx.flushRaf();
+    assert.equal(fx.hud.getDisrupted(), false, 'a polled shield drop must not trigger the glitch');
+    fx.bus.emit('combat:damage', { targetId: fx.player.id, brokeShield: true });
     fx.flushRaf();
 
     assert.equal(fx.hud.getDisrupted(), true, 'shield collapse must trigger sf-hud--glitch class');
@@ -653,15 +657,40 @@ test('shield collapse triggers electronic disruption glitch on HUD', () => {
   }
 });
 
-test('combat:emp event triggers electronic disruption glitch', () => {
+test('an EMP combat:damage packet triggers electronic disruption glitch', () => {
   const fx = mountTestFixture();
   try {
     fx.step(1 / 60);
     assert.equal(fx.hud.getDisrupted(), false);
 
-    fx.bus.emit('combat:emp', { targetId: fx.player.id });
+    fx.bus.emit('combat:damage', { targetId: fx.player.id, damageType: 'emp', emp: true });
     fx.flushRaf();
     assert.equal(fx.hud.getDisrupted(), true, 'EMP event must trigger disruption');
+  } finally {
+    fx.restore();
+  }
+});
+
+test('one shield break yields one disruption and one ui_deny cue, even with the EMP and polled paths gone', () => {
+  const fx = mountTestFixture();
+  const audio = [];
+  const toasts = [];
+  fx.bus.on('audio:cue', (p) => audio.push(p));
+  fx.bus.on('toast', (p) => toasts.push(p));
+  try {
+    fx.player.shield = 50;
+    fx.step(1 / 60);
+    fx.player.shield = 0;
+    fx.step(1 / 60);
+    // the sim's packet for a shield break, then the same break's echoes (emp flag, second delivery)
+    fx.bus.emit('combat:damage', { targetId: fx.player.id, brokeShield: true });
+    fx.bus.emit('combat:damage', { targetId: fx.player.id, brokeShield: true, damageType: 'emp', emp: true });
+    fx.bus.emit('combat:emp', { targetId: fx.player.id });
+    fx.step(1 / 60);
+    fx.flushRaf();
+    assert.equal(audio.filter((p) => p && p.id === 'ui_deny').length, 1, 'exactly one ui_deny cue');
+    assert.equal(fx.hud.getDisrupted(), true, 'the one disruption is showing');
+    assert.equal(toasts.length, 0, 'full mode adds no words');
   } finally {
     fx.restore();
   }
@@ -674,7 +703,7 @@ test('full mode EMP keeps glitch plus audio blip and adds no words', () => {
   fx.bus.on('audio:cue', (p) => audio.push(p));
   fx.bus.on('toast', (p) => toasts.push(p));
   try {
-    fx.bus.emit('combat:emp', { targetId: fx.player.id });
+    fx.bus.emit('combat:damage', { targetId: fx.player.id, damageType: 'emp', emp: true });
     fx.flushRaf();
     assert.equal(fx.hud.getDisrupted(), true, 'full mode keeps the flash');
     assert.ok(audio.some((p) => p && p.id === 'ui_deny'), 'full mode keeps the restrained blip');
@@ -691,7 +720,7 @@ test('motion-reduced EMP keeps blip and gains a short label instead of the flash
   fx.bus.on('audio:cue', (p) => audio.push(p));
   fx.bus.on('toast', (p) => toasts.push(p));
   try {
-    fx.bus.emit('combat:emp', { targetId: fx.player.id });
+    fx.bus.emit('combat:damage', { targetId: fx.player.id, damageType: 'emp', emp: true });
     assert.equal(fx.hud.getDisrupted(), false, 'reduced motion must suppress the flash');
     assert.ok(audio.some((p) => p && p.id === 'ui_deny'), 'reduced motion keeps the restrained blip');
     assert.ok(toasts.some((p) => p && p.text === 'EMP HIT — systems disrupted' && p.kind === 'warn'),
