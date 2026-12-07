@@ -24,17 +24,18 @@ export const SWARM_STAKES = Object.freeze([
     pressure: 0.65,
     earn: 0.75,
     score: 0.5,
-    blurb: 'Fewer enemies. Rounds pay less and earn fewer points.',
-    openingBlurb: 'Fewer enemies. Rounds pay less and earn fewer points.',
+    blurb: 'Fewer enemies. Rounds pay 25% less and score half.',
+    openingBlurb: 'Start with 0 Scrap. Fewer enemies, less pay.',
   }),
   Object.freeze({
     id: 'contender',
-    label: 'Standard',
+    label: 'Normal',
     purse: 0,
     pressure: 1.0,
     earn: 1.0,
     score: 1.0,
-    blurb: 'Standard enemy counts, round payouts, and scoring.',
+    blurb: 'The fight as it is tuned. Normal pay and score.',
+    openingBlurb: 'Start with 0 Scrap. The fight as it is tuned.',
   }),
   Object.freeze({
     id: 'veteran',
@@ -43,8 +44,8 @@ export const SWARM_STAKES = Object.freeze([
     pressure: 1.15,
     earn: 1.25,
     score: 1.5,
-    blurb: 'More enemies. Rounds pay more and earn more points.',
-    openingBlurb: 'More enemies. Rounds pay more and earn more points.',
+    blurb: 'More enemies. Rounds pay 25% more and score 50% more.',
+    openingBlurb: 'Start with 0 Scrap. More enemies, more pay.',
   }),
   Object.freeze({
     id: 'ironbound',
@@ -53,8 +54,8 @@ export const SWARM_STAKES = Object.freeze([
     pressure: 1.3,
     earn: 1.5,
     score: 2.0,
-    blurb: 'The largest waves, highest round payouts, and highest scores.',
-    openingBlurb: 'The largest waves, highest round payouts, and highest scores.',
+    blurb: 'The biggest waves. Rounds pay 50% more and score double.',
+    openingBlurb: 'Start with 0 Scrap. The biggest waves, the most pay.',
   }),
 ]);
 
@@ -76,26 +77,32 @@ export function swarmStakeFor(stakeId) {
   return SWARM_STAKE_BY_ID[normalizeSwarmStake(stakeId)];
 }
 
-/** One legible line for the door: what the purse buys and what it costs. */
+/** A multiplier in plain words: 'normal', '25% more', '25% less', 'half', 'double'. */
+function plainMultiplier(value) {
+  if (value === 1) return 'normal';
+  if (value === 0.5) return 'half';
+  if (value === 2) return 'double';
+  const pct = Math.round(Math.abs(value - 1) * 100);
+  return value > 1 ? `${pct}% more` : `${pct}% less`;
+}
+
+/** One legible line for the door: what the run starts with and what it costs and pays. */
 export function swarmStakePitch(stakeId, zeroScrapOpening = false) {
   const stake = swarmStakeFor(stakeId);
-  // Plain words (design/overhaul/08_INTERFACE.md §5): no "% pressure" on a player-facing line.
-  const purse = zeroScrapOpening ? '0 Scrap to start' : stake.purse > 0 ? `${stake.purse} cr to start` : 'no purse';
-  const pressure = stake.pressure === 1 ? 'standard waves'
+  // Plain words (design/overhaul/08_INTERFACE.md §5): no purse, no ×, no "% pressure".
+  const start = zeroScrapOpening || !(stake.purse > 0) ? 'Start with 0 Scrap' : `Start with ${stake.purse} Scrap`;
+  const pressure = stake.pressure === 1 ? 'normal waves'
     : stake.pressure < 1 ? 'fewer enemies' : 'more enemies';
-  const earn = stake.earn === 1 ? 'standard pay' : `pays ×${stake.earn}`;
-  const score = stake.score === 1 ? 'standard score' : `scores ×${stake.score}`;
-  return `${purse} · ${pressure} · ${earn} · ${score}`;
+  return `${start} · ${pressure} · ${swarmStakeYield(stakeId)}`;
 }
 
 /**
- * The tile's third line: round pay and score as bare multipliers. The tile already carries the
- * purse and the pressure as numerals, so the door's sentence keeps only the blurb — one fact
- * lives in exactly one place instead of the same purse being said three times.
+ * The tile's third line: round pay and score, spelled out once ('25% more pay · double score').
+ * The door's sentence keeps only the blurb — one fact lives in exactly one place.
  */
 export function swarmStakeYield(stakeId) {
   const stake = swarmStakeFor(stakeId);
-  return `pays ×${stake.earn} · scores ×${stake.score}`;
+  return `${plainMultiplier(stake.earn)} pay · ${plainMultiplier(stake.score)} score`;
 }
 
 /** Data sanity, checkable without a DOM. */

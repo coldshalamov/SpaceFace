@@ -1092,8 +1092,8 @@ test('Back from the Swarm hangar after a fatal hit returns to the title', () => 
       if (accessibleName) assert.equal(button.getAttribute('aria-label'), accessibleName);
       button.click();
     };
-    // Run Over's ways out are Play again, Change ship, Menu (04_SWARM.md §8).
-    click('crucibleResults', 'Change ship');
+    // Run Over's ways out are Play again, Back to Swarm (the setup screen's own title), Menu.
+    click('crucibleResults', 'Back to Swarm');
     assert.equal(manager.top(), 'crucible');
     click('crucible', 'Back', 'Back');
     assert.equal(manager.top(), 'mainMenu');

@@ -118,7 +118,7 @@ test('a partial bank secures half the purse and the run keeps flying', () => {
     // The window's other doors still stand beside it: launch, and the full walk-away.
     const lines = refitFootLines(h.state.run);
     assert.equal(lines.primary, 'Launch round 11');
-    assert.equal(lines.extract, 'Cash out — end the run here');
+    assert.equal(lines.extract, 'Cash out');
     assert.equal(lines.bank, 'Bank 25 Scrap, keep flying', 'the offer re-prices off the live purse');
 
     // Closing the bench launches the next round — the banked salvage is already home.
@@ -237,7 +237,7 @@ test('the foot words and the extract preview price the seat and name the banked 
   assert.equal(lines.bank, 'Bank 106 Scrap, keep flying');
   assert.match(lines.bankNote, /106 Scrap is safe even if you die/);
   assert.match(lines.bankNote, /106 Scrap stays in your purse/);
-  assert.equal(lines.extract, 'Cash out — end the run here');
+  assert.equal(lines.extract, 'Cash out');
   assert.match(lines.extractNote, /round 10 and banks 212 Scrap/);
   assert.match(lines.primaryNote, /round 11/);
   for (const text of [lines.bank, lines.bankNote, lines.extractNote, lines.primaryNote]) {

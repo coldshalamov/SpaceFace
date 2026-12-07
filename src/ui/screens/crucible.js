@@ -4694,7 +4694,8 @@ export const crucibleResultsScreen = {
       startRunOverAgain(this, rootEl, ctx, doc, live, again);
     });
     foot.appendChild(again);
-    const hangar = el('button', 'sf-runover__quiet sf-runover__hangar', 'Change ship');
+    // Named by the setup screen's own title, so the word a player presses is the screen they land on.
+    const hangar = el('button', 'sf-runover__quiet sf-runover__hangar', 'Back to Swarm');
     hangar.type = 'button';
     hangar.dataset.action = 'hangar';
     hangar.addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
@@ -4882,7 +4883,8 @@ export const crucibleResultsScreen = {
     // There is deliberately no second Same seed / fresh seed fork. The primary above is the
     // debrief's one retry control, and buildSwarmAgainRequest draws a fresh seed the way Launch does.
     // No film plays behind this plate, so there is no Skip word either.
-    quiet('Change ship', 'sf-runover__hangar').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
+    // Named by the setup screen's own title ('Swarm'), so the word is the screen it opens.
+    quiet('Back to Swarm', 'sf-runover__hangar').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
     quiet('Menu', 'sf-runover__menu').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx); });
     // DEMO-SWARM-UX-2: the share/debug register (run code, ghost file, copy links) is behind one
     // Share word on the plate, never on the ordinary route. Opening it hides the run's short rows so

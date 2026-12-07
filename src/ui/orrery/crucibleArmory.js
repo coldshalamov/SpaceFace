@@ -1,7 +1,7 @@
 // The armory's visual inspection and explicit transaction surface. Owns no wallet or fitting:
 // the caller supplies a fresh offer and sends the existing purchase intent when the key is used.
 import { equipmentSvg } from './equipmentGlyphs.js';
-import { armoryPlate, equipmentPlate } from './armoryIllustrations.js';
+import { equipmentPlate } from './armoryIllustrations.js';
 import { itemThumbElement } from '../icons/itemThumbnails.js';
 import { weaponClipUrl } from '../weaponClips.js';
 import { hullPosterUrl } from '../hullPosters.js';
@@ -26,7 +26,7 @@ export function createVisualArmory({ root, reading, parts, onPurchase } = {}) {
   };
   const visual = make('div', 'orr-armory-visual');
   const item = make('div', 'orr-armory-item');
-  const label = make('p', 'orr-armory-object-label', 'Equipment schematic');
+  const label = make('p', 'orr-armory-object-label', 'Equipment');
   const build = make('details', 'orr-armory-build');
   const buildSummary = make('summary', '', 'Current build');
   const buildList = make('ul', ''); build.append(buildSummary, buildList);
@@ -136,7 +136,7 @@ export function createVisualArmory({ root, reading, parts, onPurchase } = {}) {
             if (video.error?.code === 4) missingClips.add(offer.defId);
             preview.clear();
             item.replaceChildren(equipmentPlate(offer, doc));
-            label.textContent = armoryPlate(offer) ? 'Hardware family' : 'Equipment schematic';
+            label.textContent = 'Equipment';
           }, { once: true });
           video.addEventListener('canplay', () => {
             if (!preview.owns(token)) return;
@@ -154,7 +154,7 @@ export function createVisualArmory({ root, reading, parts, onPurchase } = {}) {
           // The schematic remains visible if the image is slow or missing.
           image.src = url;
         } else item.appendChild(equipmentPlate(offer, doc));
-        label.textContent = offer.kind === 'hull' ? 'Ship preview' : armoryPlate(offer) ? 'Hardware family' : 'Equipment schematic';
+        label.textContent = offer.kind === 'hull' ? 'Ship preview' : 'Equipment';
       }
       const status = offer.purchaseStatus;
       fitline.textContent = status === 'In spares' || (!offer.purchased && (offer.available || offer.borrowAvailable))
@@ -178,7 +178,7 @@ export function createVisualArmory({ root, reading, parts, onPurchase } = {}) {
         ? status === 'In spares' ? '' : status === 'Purchased' ? 'Already purchased this visit.' : 'This item is part of your current build.'
         : !offer.available ? offer.unavailableReason || 'This offer cannot be fitted to the current build.'
           : '';
-      crew?.scope(generation); crew?.inspect(offer); crew?.receipt(receipt);
+      crew?.scope(generation); crew?.inspect(offer); crew?.receipt(receipt, moneyWord);
     },
     pending(offer) { crew?.pending(offer); buy.disabled = true; buy.setAttribute('aria-disabled', 'true'); },
     setActive(value) { if (!disposed) { preview.setActive(value); crew?.setActive(value); } },

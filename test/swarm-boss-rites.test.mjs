@@ -175,7 +175,8 @@ test('a fatal hit overtakes a queued first-champion celebration and offers real 
     assert.equal(launch?.survivalSetup?.seed, swarmArcadeSeedFor('helios_core'), 'Play again draws the Course seed for the room, as Launch does');
     assert.equal(launch.survivalSetup.hullId, 'ship_hornet');
 
-    const back = buttons.find(button => button.textContent === 'Change ship');
+    // The setup screen is titled Swarm, so the way back names it (lead call, FH1-SWARM-SHOP-SCREENS-1).
+    const back = buttons.find(button => button.textContent === 'Back to Swarm');
     back.listeners.click[0]();
     assert.ok(emitted.some(e => e.event === 'game:exitToMenu' && e.payload.source === 'crucible_results'));
     assert.ok(emitted.some(e => e.event === 'ui:pushScreen' && e.payload.id === 'crucible'));

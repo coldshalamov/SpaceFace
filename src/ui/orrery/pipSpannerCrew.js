@@ -36,10 +36,11 @@ export function createPipSpannerCrew({ host, doc = host?.ownerDocument } = {}) {
   shape('circle', { cx:241,cy:22,r:3 }, spanner);
   shape('circle', { cx:241,cy:54,r:3 }, spanner);
   shape('path', { class:'orr-crew-mount', d:'M132 30H156V46H132Z M126 38H132 M156 38H162' });
-  const names = make('p', 'orr-crew-names', 'Pip · inspect      Spanner · prepare');
-  const status = make('p', 'orr-crew-status', 'Select equipment. Pip checks its mount; Spanner waits for your order.');
+  // The crew is art, not a readout: no names or crew chatter reach the player. The one line it
+  // keeps is the install receipt, in plain words, spoken to assistive tech as it lands.
+  const status = make('p', 'orr-crew-status', '');
   status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
-  root.append(svg, names, status); host.appendChild(root);
+  root.append(svg, status); host.appendChild(root);
   let selection = null, receiptKey = null, generation = null, active = true;
   let preview = null, stage = null, item = null, itemLabel = null, selectedOffer = null;
   const ensurePreview = () => {
@@ -82,20 +83,19 @@ export function createPipSpannerCrew({ host, doc = host?.ownerDocument } = {}) {
       selectedOffer = offer; ensurePreview(); preview?.inspect(offer);
       if (item) { item.replaceChildren(equipmentSvg(offer, doc)); itemLabel.textContent = `${offer.name || offer.defId} · schematic`; }
       selection = offer.id; root.dataset.state = offer.purchased ? 'installed' : 'inspect';
-      status.textContent = offer.purchased ? `${offer.name || offer.defId} is already fitted.`
-        : `Pip: ${offer.name || offer.defId}. ${offer.kind === 'service' ? 'Service for the current run'
-          : Number.isInteger(offer.slotIndex) ? `Mount ${offer.slotIndex + 1}` : 'Hull cradle'}. Spanner is standing by — confirm and it's fitted.`;
+      // The inspector's own lines already say where it goes and what it costs; idle is silent.
+      status.textContent = offer.purchased ? `${offer.name || offer.defId} is already fitted.` : '';
     },
     pending(offer) {
       root.dataset.state = 'pending';
-      status.textContent = `Spanner: preparing ${offer?.name || offer?.defId || 'equipment'}…`;
+      status.textContent = `Installing ${offer?.name || offer?.defId || 'equipment'}…`;
     },
-    receipt(value) {
+    receipt(value, moneyWord = 'run credits') {
       if (value && generation != null && value.generation !== generation) return;
       if (!value) {
         if (root.dataset.state === 'pending') {
           root.dataset.state = 'inspect';
-          status.textContent = 'Preparation did not complete. Inspect the current build before trying again.';
+          status.textContent = 'Not installed. Check your current build and try again.';
         }
         return;
       }
@@ -113,11 +113,15 @@ export function createPipSpannerCrew({ host, doc = host?.ownerDocument } = {}) {
         && Number.isFinite(value.restoredHull) && value.restoredHull >= 0
         && Number.isFinite(value.restoredArmor) && value.restoredArmor >= 0
         && (value.restoredHull > 0 || value.restoredArmor > 0)
-        ? ` Restored ${value.restoredHull} hull · ${value.restoredArmor} armor.` : '';
+        ? ` Restored ${value.restoredHull} hull and ${value.restoredArmor} armor.` : '';
+      // The owner's stock words ("Preparation complete.") add nothing to the receipt; its own
+      // notices (why a buy was refused) are kept.
+      const text = typeof value.text === 'string' ? value.text : '';
+      const note = !text || /^Preparation (complete|in progress|refused)\.$/.test(text) ? '' : ` ${text}`;
       status.textContent = value.outcome === 'accepted'
-        ? `Spanner: ${value.name} ready. ${value.text}${repaired}${value.charged ? ` ${value.price} run credits spent.` : ' No run credits spent.'}`
-        : value.outcome === 'pending' ? `Spanner: preparing ${value.name}…`
-          : `Pip: preparation refused. ${value.text}`;
+        ? `${value.name} installed.${note}${repaired}${value.charged ? ` ${value.price} ${moneyWord} spent.` : ' Free.'}`
+        : value.outcome === 'pending' ? `Installing ${value.name}…`
+          : `Not installed.${note}`;
     },
     setActive(value) {
       active = !!value; root.dataset.animate = 'false';

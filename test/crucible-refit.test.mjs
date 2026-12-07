@@ -340,7 +340,10 @@ test('each refit key says what it does: the last Gauntlet refit is a win, not a 
   const mid = refitFootLines({ kind: 'survival', phase: 'refit', ruleset: 'scored', wave: 10, score: 1250, credits: 340 });
   assert.equal(mid.primary, 'Launch wave 11');
   assert.equal(mid.cont, '');
-  assert.equal(mid.extract, 'Extract — end the run here');
+  // The hold key is named in the words, read from the live binding by the screen (none passed here).
+  assert.equal(mid.extract, 'Extract');
+  assert.equal(refitFootLines({ kind: 'survival', phase: 'refit', ruleset: 'scored', wave: 10, score: 1250, credits: 340 }, { holdKey: 'G' }).extract,
+    'Hold G to extract', 'the extract word names the bound hold key, never a fixed letter');
   assert.match(mid.extractNote, /1250/);
   assert.match(mid.primaryNote, /wave 11/);
 

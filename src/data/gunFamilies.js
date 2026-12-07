@@ -159,7 +159,14 @@ export function formatWeaponShopFigures(def) {
   if (!figs) return null;
   const continuous = def.continuous === true;
   const rateText = figs.rate != null ? `${figs.rate}/s` : 'Beam';
-  const punchText = continuous ? `${Math.round(figs.dps)}/s` : `${Math.round(figs.punch)} dmg`;
+  // A gun whose shot carries no damage of its own never prints a broken-looking "0 dmg": a
+  // split charge (the detonator) names its fragments from the same def the weapon fires, a heavy
+  // slug (the mass driver) hurts by the impact it throws, and a tagging tool says it does none.
+  const fragments = Number(def.emergentSplit && def.emergentSplit.count) || 0;
+  const punchText = continuous ? `${Math.round(figs.dps)}/s`
+    : figs.punch > 0 ? `${Math.round(figs.punch)} dmg`
+      : fragments > 0 ? `${fragments}-fragment blast`
+        : figs.kick >= 400 ? 'Impact damage' : 'No direct damage';
   const reachText = `${Math.round(figs.reach)} m`;
   const kickText = figs.kick >= 400 ? 'Heavy kick' : figs.kick >= 80 ? 'Med kick' : figs.kick > 0 ? 'Light kick' : 'No kick';
   const sustainText = figs.sustainS != null ? `${figs.sustainS}s burst` : 'Cool';

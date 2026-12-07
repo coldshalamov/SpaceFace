@@ -83,6 +83,7 @@ import { injectCrucibleRefitLayouts } from '../orrery/crucible-refitLayouts.js';
 import { counted } from '../numberFormat.js';
 import { requestUiFrame } from '../uiFrameClock.js';
 import { powerKeyLabel } from '../powerRail.js';
+import { binding as bindingCodes, formatBindingCode } from '../../data/inputBindingLabels.js';
 
 
 /**
@@ -170,6 +171,24 @@ function setKeyLabel(button, label, key, shortcut) {
     button.dataset.label = label;
     button.dataset.key = key || '';
   }
+}
+
+/**
+ * The refit's hold-to-end key is the Line key the player has bound (F out of the box). The words,
+ * the cap and the keydown all read this one live binding, so a rebind can never leave the prompt
+ * naming a key that does nothing. Space stays Keep Going's, and mouse buttons are not holds here.
+ */
+export function refitEndHoldCodes(state) {
+  let codes = [];
+  try { codes = state ? bindingCodes(state, 'tether') : []; } catch { codes = []; }
+  return (Array.isArray(codes) ? codes : [])
+    .filter((code) => typeof code === 'string' && code && code !== 'Space' && !/^mouse/i.test(code));
+}
+
+/** The printed name of that key ('F'), or '' when the Line has no keyboard key. */
+export function refitEndHoldKey(state) {
+  const codes = refitEndHoldCodes(state);
+  return codes.length ? formatBindingCode(codes[0]) : '';
 }
 
 /** Guarded kit motion: the unit tests import this module under node with no frame clock. */
@@ -940,7 +959,7 @@ export function extractionPreviewLines(run) {
  * win with a worse name. Extraction stays legal on the bus; it is just not offered as a third way
  * to stop. Continue is only ever offered where canContinueSurvivalEndless allows it.
  */
-export function refitFootLines(run) {
+export function refitFootLines(run, { holdKey = '' } = {}) {
   const r = run && typeof run === 'object' && !Array.isArray(run) ? run : {};
   const wave = Number.isInteger(r.wave) && r.wave > 0 ? r.wave : 0;
   if (r.phase === 'draft') {
@@ -970,7 +989,10 @@ export function refitFootLines(run) {
     contNote: contOk
       ? `Wave ${wave + 1} and on, with no finish line. Death ends the run where it falls.`
       : '',
-    extract: extractOk ? (swarm ? 'Cash out — end the run here' : 'Extract — end the run here') : '',
+    // The key is named in the words ('Hold F to cash out'), read from the live binding by the caller.
+    extract: !extractOk ? ''
+      : holdKey ? (swarm ? `Hold ${holdKey} to cash out` : `Hold ${holdKey} to extract`)
+        : (swarm ? 'Cash out' : 'Extract'),
     extractNote: preview ? `${preview.secured}${preview.amounts ? ` ${preview.amounts}` : ''}` : '',
     bank: offer ? (swarm ? `Bank ${offer.amount} Scrap, keep flying` : `Bank ${offer.amount} cr, keep flying`) : '',
     bankNote: !offer ? ''
@@ -2890,7 +2912,7 @@ export const crucibleRefitScreen = {
     // is the one surface that is open at a ten-wave boundary, which is exactly the window
     // extraction is legal in, so the offer belongs here and nowhere else.
     {
-      const out = addWord(words, word('Extract — end the run here', 'k-word--emph'));
+      const out = addWord(words, word('Extract', 'k-word--emph'));
       this._extract = out;
       out.addEventListener('click', () => {
         requestSurvivalExtraction(ctx.bus);
@@ -2907,7 +2929,7 @@ export const crucibleRefitScreen = {
     rootEl.appendChild(foot);
     // D30: ending a run is a hold, not a tap — the win on the last wave (the done word) or the
     // extraction walk-away. One shared helper per word owns the timer and the filling ring;
-    // keyboard F and pad X feed it through _feedEndHold.
+    // the bound Line key (refitEndHoldCodes, F by default) and pad X feed it through _feedEndHold.
     this._doneHold = attachHoldVerb(done, { ms: 600, onFire: () => done.click() });
     this._extractHold = attachHoldVerb(this._extract, { ms: 600, onFire: () => this._extract.click() });
     this._syncFoot(ctx);
@@ -2950,7 +2972,7 @@ export const crucibleRefitScreen = {
         }
         return;
       }
-      if (event.key === 'f' || event.key === 'F') {
+      if (refitEndHoldCodes(ctx.state).includes(event.code)) {
         const a = document.activeElement;
         const tag = a && a.tagName;
         if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') this._feedEndHold(true);
@@ -2997,7 +3019,7 @@ export const crucibleRefitScreen = {
       }
     });
     rootEl.addEventListener('keyup', (event) => {
-      if (event.key === 'f' || event.key === 'F') this._feedEndHold(false);
+      if (refitEndHoldCodes(ctx.state).includes(event.code)) this._feedEndHold(false);
     });
     // Scroll-to-focused: a pad move (the shared gamepad layer moves DOM focus) or a keyboard walk
     // to a hardpoint below the fold must bring the row into the scroll column.
@@ -3104,7 +3126,10 @@ export const crucibleRefitScreen = {
   /** The three keys, their words and their fine print, for the run as it stands now. */
   _syncFoot(context) {
     const run = context && context.state ? context.state.run : null;
-    const lines = refitFootLines(run);
+    const holdKey = refitEndHoldKey(context && context.state);
+    const lines = refitFootLines(run, { holdKey });
+    const holdCap = holdKey ? `Hold ${holdKey}` : 'Hold X';
+    const holdShortcut = holdKey ? holdKey.toLowerCase() : '';
     const setNote = (node, text) => {
       if (!node) return;
       if (node.textContent !== text) node.textContent = text;
@@ -3114,7 +3139,7 @@ export const crucibleRefitScreen = {
     // run-ending word (the win or the walk-away) to a 0.6 s hold of F / pad X — the ring on the
     // word is the hold's progress, so the cap is what fires it, not a tooltip.
     setKeyLabel(this._done, lines.primary,
-      lines.finishes ? 'hold F·X' : 'Enter', lines.finishes ? 'f' : 'Enter');
+      lines.finishes ? holdCap : 'Enter', lines.finishes ? holdShortcut : 'Enter');
     if (this._done) {
       this._done.disabled = false;
       this._done.setAttribute('aria-disabled', 'false');
@@ -3133,7 +3158,8 @@ export const crucibleRefitScreen = {
     setNote(this._continueNote, lines.contNote);
 
     setWordShown(this._extract, !!lines.extract);
-    if (this._extract && lines.extract) setKeyLabel(this._extract, lines.extract, 'hold F·X', 'f');
+    // The words already name the key ('Hold F to cash out'); no second cap repeats it.
+    if (this._extract && lines.extract) setKeyLabel(this._extract, lines.extract, holdKey ? '' : 'Hold X', holdShortcut);
     if (this._extract && this._extract.dataset) {
       if (lines.extract) this._extract.dataset.hold = '1'; else delete this._extract.dataset.hold;
     }

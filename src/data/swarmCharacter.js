@@ -38,7 +38,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 12, mass: 16, speed: 120,
     protection: Object.freeze(['hull']),
     abilityId: 'pack_strafe', tellId: null,
-    counter: 'Mow it — or catch one on the line and whip it into the pack.',
+    counter: 'Shoot the small ones first — or rope one and swing it into the pack.',
   }),
   Object.freeze({
     enemyId: 'reaver_pirate', name: 'Reaver Pirate', debutWave: 2, tier: 'medium', dodgeTier: 'light',
@@ -54,7 +54,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 12, mass: 17, speed: 95,
     protection: Object.freeze(['hull']),
     abilityId: 'ward_screen', tellId: 'screen_flare',
-    counter: 'Shove it off its ward — then the pack is naked.',
+    counter: 'Shove it off its post — then the pack loses its shield.',
   }),
   Object.freeze({
     enemyId: 'detonator_dart', name: 'Detonator Dart', debutWave: 5, tier: 'fodder', dodgeTier: 'fodder',
@@ -142,7 +142,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 34, mass: 160, speed: 75,
     protection: Object.freeze(['hull', 'armor']),
     abilityId: 'ram_wall', tellId: 'charge_line',
-    counter: 'A moving wall — throw things into it, bait it into crushers.',
+    counter: 'A moving wall — throw things into it, or lead it into crushers.',
   }),
   Object.freeze({
     enemyId: 'field_anchor_controller', name: 'Anchor Controller', debutWave: 22, tier: 'heavy', dodgeTier: 'medium',
