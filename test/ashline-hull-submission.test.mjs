@@ -115,7 +115,7 @@ test('optional factor palette merges only the two cold pairs and rolls back on a
     const sourceGeometry = source.geometry;
     let sourceDisposals = 0, batchDisposals = 0;
     sourceGeometry.addEventListener('dispose', () => sourceDisposals++);
-    for (const batch of factorBatches) batch.addEventListener('dispose', () => batchDisposals++);
+    for (const batch of factorBatches) batch.geometry.addEventListener('dispose', () => batchDisposals++);
     const point = source.getWorldPosition(new THREE.Vector3());
     const camera = new THREE.PerspectiveCamera(60, 4 / 3, 0.1, 500);
     camera.position.copy(point).add(new THREE.Vector3(0, 0, 50)); camera.lookAt(point); camera.updateMatrixWorld(true);
