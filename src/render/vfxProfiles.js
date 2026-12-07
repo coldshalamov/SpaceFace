@@ -3,6 +3,7 @@
 import { WEAPONS } from '../data/weapons.js';
 import { SHIPS } from '../data/ships.js';
 import { classifyWeaponFamily } from '../data/vfxProfiles.js';
+import { boltHueFor } from './weapons/boltHue.js';
 
 const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
@@ -604,8 +605,6 @@ const PROJECTILE_TRAIL_BASE = Object.freeze({
   streakOpacity: 0,
   particleCount: 1,
   spawnMul: 1.0,
-  coreColor: '#ffcc88',
-  tailColor: '#5a4030',
   drag: 0.62,
 });
 
@@ -621,8 +620,6 @@ export const PROJECTILE_TRAIL_PROFILES = Object.freeze({
     streakLen: 5.2,
     streakOpacity: 0.86,
     particleCount: 1,
-    coreColor: '#e8f8ff',
-    tailColor: '#4a9acc',
     drag: 0.12,
   }),
   missile: Object.freeze({
@@ -637,8 +634,6 @@ export const PROJECTILE_TRAIL_PROFILES = Object.freeze({
     streakOpacity: 0.70,
     particleCount: 1,
     spawnMul: 1,
-    coreColor: '#fff0c8',
-    tailColor: '#302824',
     drag: 0.64,
   }),
   plasma: Object.freeze({
@@ -654,8 +649,6 @@ export const PROJECTILE_TRAIL_PROFILES = Object.freeze({
     streakLen: 3.15,
     streakOpacity: 0.54,
     particleCount: 1,
-    coreColor: '#ffb05a',
-    tailColor: '#b8321d',
     drag: 0.28,
   }),
   pulse: Object.freeze({
@@ -669,8 +662,6 @@ export const PROJECTILE_TRAIL_PROFILES = Object.freeze({
     streakLen: 2.35,
     streakOpacity: 0.20,
     particleCount: 1,
-    coreColor: '#34cfff',
-    tailColor: '#165f9a',
     drag: 0.18,
   }),
   kinetic: Object.freeze({
@@ -684,8 +675,6 @@ export const PROJECTILE_TRAIL_PROFILES = Object.freeze({
     streakLen: 2.6,
     streakOpacity: 0.68,
     particleCount: 1,
-    coreColor: '#ffd090',
-    tailColor: '#6a5040',
     drag: 0.68,
   }),
   emp: Object.freeze({
@@ -697,8 +686,6 @@ export const PROJECTILE_TRAIL_PROFILES = Object.freeze({
     size1: 0.08,
     stretch: 1.35,
     particleCount: 2,
-    coreColor: '#f4fbff',
-    tailColor: '#3c72a8',
     drag: 0.22,
   }),
   // SF-10 concussion slug: a heavy, slow, THICK tracer — the wide streak (class 'concussion' takes
@@ -715,8 +702,6 @@ export const PROJECTILE_TRAIL_PROFILES = Object.freeze({
     streakLen: 1.9,
     streakOpacity: 0.5,
     particleCount: 1,
-    coreColor: '#ffdca0',
-    tailColor: '#7a4a24',
     drag: 0.5,
   }),
   // SF-10 vector mine: a short cool arc as it lobs, then the deployed body carries its identity in
@@ -730,89 +715,87 @@ export const PROJECTILE_TRAIL_PROFILES = Object.freeze({
     size1: 0.1,
     stretch: 0.4,
     particleCount: 1,
-    coreColor: '#bcd8ff',
-    tailColor: '#28527a',
     drag: 0.8,
   }),
   filament: Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'kinetic', mode: 'streak', life: 0.28, size0: 0.22, stretch: 3.4,
-    streakLen: 8.4, streakOpacity: 0.72, coreColor: '#d7fff4', tailColor: '#1d4f48', drag: 0.08,
+    streakLen: 8.4, streakOpacity: 0.72, drag: 0.08,
   }),
   'field-ring': Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'emp', mode: 'streak', life: 0.1, size0: 0.9, stretch: 0.6,
-    streakLen: 1.4, streakOpacity: 0.55, coreColor: '#7ee7ff', tailColor: '#16306a', drag: 0.4,
+    streakLen: 1.4, streakOpacity: 0.55, drag: 0.4,
   }),
   'filament-latch': Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'missile', mode: 'streak', life: 0.4, size0: 0.55, stretch: 1.8,
-    streakLen: 3.6, streakOpacity: 0.6, coreColor: '#ffb15a', tailColor: '#4a2410', drag: 0.3,
+    streakLen: 3.6, streakOpacity: 0.6, drag: 0.3,
   }),
   'well-collar': Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'mine', mode: 'streak', life: 0.05, size0: 0.2, stretch: 0.2,
-    streakLen: 0.4, streakOpacity: 0.2, coreColor: '#9ecbff', tailColor: '#243058', drag: 0.9,
+    streakLen: 0.4, streakOpacity: 0.2, drag: 0.9,
   }),
   wedge: Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'kinetic', mode: 'tracer', life: 0.09, size0: 1.1, stretch: 0.7,
-    streakLen: 1.6, streakOpacity: 0.8, coreColor: '#e7eefc', tailColor: '#3a445c', drag: 0.55,
+    streakLen: 1.6, streakOpacity: 0.8, drag: 0.55,
   }),
   'sticky-charge': Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'missile', mode: 'tracer', life: 0.22, size0: 0.7, stretch: 1.2,
-    streakLen: 2.4, streakOpacity: 0.66, coreColor: '#ffcf70', tailColor: '#6a3810', drag: 0.45,
+    streakLen: 2.4, streakOpacity: 0.66, drag: 0.45,
   }),
   'primer-arc': Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'emp', mode: 'streak', life: 0.16, size0: 0.36, stretch: 2.4,
-    streakLen: 4.8, streakOpacity: 0.7, coreColor: '#d8f4ff', tailColor: '#145888', drag: 0.16,
+    streakLen: 4.8, streakOpacity: 0.7, drag: 0.16,
   }),
   'cooker-seam': Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'plasma', mode: 'streak', life: 0.34, size0: 0.48, stretch: 2.1,
-    streakLen: 6.2, streakOpacity: 0.74, coreColor: '#ff7a32', tailColor: '#6a280c', drag: 0.2,
+    streakLen: 6.2, streakOpacity: 0.74, drag: 0.2,
   }),
   'driver-slug': Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'kinetic', mode: 'tracer', life: 0.11, size0: 0.8, stretch: 1.6,
-    streakLen: 4.4, streakOpacity: 0.78, coreColor: '#f4f0e4', tailColor: '#4a463c', drag: 0.5,
+    streakLen: 4.4, streakOpacity: 0.78, drag: 0.5,
   }),
   'ricochet-disc': Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'kinetic', mode: 'streak', life: 0.14, size0: 0.64, stretch: 1.9,
-    streakLen: 3.4, streakOpacity: 0.76, coreColor: '#e4f4ff', tailColor: '#3a6c8c', drag: 0.24,
+    streakLen: 3.4, streakOpacity: 0.76, drag: 0.24,
   }),
   'return-glaive': Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'pulse', mode: 'streak', life: 0.22, size0: 0.74, stretch: 2.3,
-    streakLen: 4.8, streakOpacity: 0.72, coreColor: '#e8fbff', tailColor: '#2476a8', drag: 0.16,
+    streakLen: 4.8, streakOpacity: 0.72, drag: 0.16,
   }),
   'singularity-mortar': Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'missile', mode: 'propelled', life: 0.28, size0: 1.15, size1: 0.2, stretch: 1.4,
-    streakLen: 2.6, streakOpacity: 0.68, coreColor: '#f0d8ff', tailColor: '#3d1c7a', drag: 0.42,
+    streakLen: 2.6, streakOpacity: 0.68, drag: 0.42,
   }),
   'debris-orbit': Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'kinetic', mode: 'spark', life: 0.16, size0: 0.58, size1: 0.08, stretch: 0.8,
-    streakLen: 1.4, streakOpacity: 0.52, coreColor: '#f5e2c4', tailColor: '#5c4632', drag: 0.72,
+    streakLen: 1.4, streakOpacity: 0.52, drag: 0.72,
   }),
   'flame-fan': Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'plasma', mode: 'thermal-wake', life: 0.24, size0: 1.35, size1: 0.25, stretch: 0.9,
-    streakLen: 2.2, streakOpacity: 0.64, coreColor: '#ffe088', tailColor: '#a82208', drag: 0.48,
+    streakLen: 2.2, streakOpacity: 0.64, drag: 0.48,
   }),
   'bank-stream': Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'kinetic', mode: 'streak', life: 0.09, size0: 0.36, stretch: 2.5,
-    streakLen: 5.4, streakOpacity: 0.82, coreColor: '#fff2b0', tailColor: '#8c5a12', drag: 0.14,
+    streakLen: 5.4, streakOpacity: 0.82, drag: 0.14,
   }),
   'tumbler-bolt': Object.freeze({
     ...PROJECTILE_TRAIL_BASE,
     class: 'emp', mode: 'disruption', life: 0.2, size0: 0.84, size1: 0.12, stretch: 1.5,
-    streakLen: 3.1, streakOpacity: 0.7, coreColor: '#e4ccff', tailColor: '#48208a', drag: 0.26,
+    streakLen: 3.1, streakOpacity: 0.7, drag: 0.26,
   }),
 });
 
@@ -917,17 +900,11 @@ export function buildProjectileTrailSpawnPlan(profile, entity, burst = 1, out = 
   plan.backVel.z = backZ;
   plan.vel.x = vx;
   plan.vel.z = vz;
-  if (plan.class === 'plasma') {
-    // Match the authored projectile packet's allegiance-aware plasma palette. The wake remains
-    // structurally identifiable by its broad two-layer thermal shape; this only prevents a green
-    // player plasma body from towing an unrelated fixed-orange filament.
-    const team = entity && entity.team;
-    plan.coreColor = team === 1 ? '#ff7052' : (team === 0 ? '#d8fff0' : prof.coreColor);
-    plan.tailColor = team === 1 ? '#b82c1f' : (team === 0 ? '#188c65' : prof.tailColor);
-  } else {
-    plan.coreColor = prof.coreColor;
-    plan.tailColor = prof.tailColor;
-  }
+  // One faction -> bolt-hue rule for every presenter. The wake keeps its class-driven shape
+  // (thermal wake, tracer, propelled sprite); only the colour family follows the shooter.
+  const hue = boltHueFor(entity && entity.team);
+  plan.coreColor = hue.core;
+  plan.tailColor = hue.tail;
   plan.life = prof.life;
   plan.drag = prof.drag;
 

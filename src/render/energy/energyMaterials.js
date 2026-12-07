@@ -218,8 +218,11 @@ const RIBBON_FRAGMENT = /* glsl */`
   void main() {
     float t = clamp(uTension, 0.0, 1.0);
     // Two cross-sections. The filament tightens as the line loads (a taut cable reads thinner and
-    // hotter); the sheath stays broad so the coloured falloff never disappears.
-    float coreExponent = mix(9.0, 18.0, t);
+    // hotter); the sheath stays broad so the coloured falloff never disappears. At slack the core
+    // is a soft cyan band about half the strip wide, so the FH1 2.5 px floor is met without
+    // inflating the whole rope into a beam; tension draws the core down into the thin white-hot
+    // filament, whose brightness and straightness own the tension read.
+    float coreExponent = mix(3.0, 18.0, t);
     float coreShape = ribbonProfile(vSide, coreExponent);
     float sheathShape = ribbonProfile(vSide, mix(1.35, 2.1, t));
     float shape = mix(coreShape, sheathShape, uSheath);
@@ -257,11 +260,18 @@ const RIBBON_FRAGMENT = /* glsl */`
     // Colour: the authored tension colour lives in the sheath; the filament saturates to white.
     vec3 sheathColor = mix(uColor, vec3(1.0, 0.30, 0.10), uOverload * 0.8);
     sheathColor = mix(sheathColor, vec3(0.74, 0.95, 1.0), uReel * 0.26);
+    // FH1-FIGHT-READ-1: slack stays cyan, taut earns white. The old 0.55 core-heat floor washed a
+    // slack Line 55% to white, which read as a pale hairline on the bright Foundry deck.
     float whiteMix = (1.0 - uSheath) * clamp(
-      coreHeat * (0.55 + 0.45 * t) + pulse * 0.30 + winch * uReel * 0.45 + uWhip * 0.6
+      coreHeat * (0.12 + 0.88 * t) + pulse * (0.22 + 0.08 * t) + winch * uReel * 0.45 + uWhip * 0.6
         + waveBand * 1.2 + uGlow * 0.30,
       0.0, 1.0);
     vec3 col = mix(sheathColor, vec3(1.0), whiteMix);
+
+    // A faint cyan emissive core keeps the slack Line above the bright deck, and it fades as
+    // tension takes the core white. This affects the core draw only; the sheath draw (uSheath = 1)
+    // is unchanged.
+    float slackCore = (1.0 - uSheath) * (1.0 - t) * coreShape * 0.55;
 
     // Radiance is deliberately allowed far above 1.0 — that is what clips the core to white through
     // ACES while the halo keeps its colour, which is the whole liquid-neon read.
@@ -269,6 +279,7 @@ const RIBBON_FRAGMENT = /* glsl */`
         0.30
       + sheathShape * mix(0.55, 1.15, uSheath)
       + coreHeat * (1.0 - uSheath) * (2.4 + 3.6 * t)
+      + slackCore
       + pulse * (1.2 + 1.1 * t)
       + winch * uReel * 1.6
       + shiver * 1.7

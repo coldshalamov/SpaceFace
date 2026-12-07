@@ -8,6 +8,8 @@ import {
   CHASE_CAMERA_VIEWPORT_HEIGHT,
   DEFAULT_BOLT_MIN_PIXELS,
   FLIGHT_MODE,
+  BOLT_HUE_COOL,
+  flightColorsForEntity,
   projectileSkipsVisualFactoryMesh,
   resolveFloorWidth,
   resolveWeaponRecipe,
@@ -59,12 +61,12 @@ test('missile exhaust remains attached directional geometry rather than an energ
   assert.equal(resolveWeaponRecipe('wpn_missile_rack_m').flight.mode, FLIGHT_MODE.MESH);
 });
 
-test('pulse energy card has a chase-camera pixel floor and a saturated cyan recipe', () => {
+test('pulse energy card has a chase-camera pixel floor and the faction-cool flight hue', () => {
   const recipe = resolveWeaponRecipe('wpn_pulse_laser_s');
   assert.equal(recipe.variant, 'pulse-bolt');
-  assert.equal(recipe.flight.coreColor, '#34cfff');
-  assert.notEqual(recipe.flight.coreColor.toLowerCase(), '#ffffff');
+  assert.equal(recipe.flight.mode, FLIGHT_MODE.ENERGY_CARD);
   assert.ok(recipe.flight.intensity > 1 && recipe.flight.intensity < 3.2);
+  assert.equal(flightColorsForEntity(recipe, { team: 0 }).core, BOLT_HUE_COOL.core);
   assert.equal(recipe.muzzle.surface, true);
   assert.equal(recipe.shield.contact, true);
   assert.equal(recipe.hull.scorch, true);

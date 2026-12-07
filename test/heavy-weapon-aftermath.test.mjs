@@ -96,7 +96,7 @@ test('rail, siege and molten flight retain fundamentally different carried anato
   assert.ok(rail.intensity < 2.5 && siege.intensity < 2.5, 'body identity survives broad white clipping');
   assert.ok(rail.intensity < thermal.intensity && siege.intensity < thermal.intensity,
     'the hot family still reads hotter than the carried bodies');
-  assert.notEqual(thermal.coreColor, rail.coreColor);
+  assert.notEqual(thermal.boltVariant, rail.boltVariant, 'the bodies keep their own bolt anatomy');
 });
 
 test('missile and torpedo motors follow the rear nozzle and replace legacy capsules', () => {

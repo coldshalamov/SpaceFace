@@ -300,7 +300,7 @@ const FRAGMENT_SHADER = /* glsl */`
       float viewDepth=.72+.28*(1.0-abs(dot(N,normalize(cameraPosition-vBoltWorld))));
       vec3 colour=mix(vSheath*.36,vColor,.20+.25*patches)*body*viewDepth;
       colour+=mix(vSheath,vColor,.58)*hot*(1.0-.65*channel)*1.9;
-      colour+=vec3(.95,.98,1.0)*pow(fold,3.0)*secondary*.50;
+      colour+=vec3(1.0)*pow(fold,3.0)*secondary*.50;
       float radiance=vIntensity*mix(.52,1.0,uBoltFlicker);
       if(uDepthEnabled>.5){
         vec2 screenUv=gl_FragCoord.xy/max(uResolution,vec2(1.0));
@@ -336,7 +336,7 @@ const FRAGMENT_SHADER = /* glsl */`
     float pulseSurge = 0.90 + uBoltFlicker * 0.14 * pulseFlow.y;
     body = mix(body, (sheath * 0.20 + pulseLip * (0.72 + pulseHead * 0.95)
       + core * (0.25 + pulseHead * 0.58) * pulseSurge) * pulseTip, pulse);
-    col = mix(col, vec3(0.92, 0.98, 1.0), pulseLip * pulse * pulseHead * 0.67);
+    col = mix(col, vec3(1.0), pulseLip * pulse * pulseHead * 0.67);
 
     // Variant 1: Plasma - superheated incandescent convection with boiling edges
     float plasma = step(0.5, vVariant) * (1.0 - step(1.5, vVariant));
@@ -345,10 +345,10 @@ const FRAGMENT_SHADER = /* glsl */`
     float plasmaCore = pow(max(0.0, 1.0 - across), 3.2);
     body = mix(body, (plasmaCore * 1.1 + sheath * 0.7)
       * (0.52 + plasmaBulb * 0.42 + plasmaBoil * 0.16), plasma);
-    col = mix(col, vec3(1.0, 0.95, 0.75), plasmaCore * plasma * 0.85);
+    col = mix(col, vec3(1.0), plasmaCore * plasma * 0.85);
 
     // Variant 2: Kinetic Mach tracer - hypersonic sabot needle with shock-diamond
-    // flicker. A needle-thin white-hot head up front, an amber propellant tail behind:
+    // flicker. A needle-thin white-hot head up front, a faction-hued propellant tail behind:
     // crisp ballistic punch that reads at combat distance, not a soft glowing ball.
     float kinetic = step(1.5, vVariant) * (1.0 - step(2.5, vVariant));
     float machHead = smoothstep(0.55, 1.0, vAlong);
@@ -356,8 +356,8 @@ const FRAGMENT_SHADER = /* glsl */`
     float machCore = pow(max(0.0, 1.0 - across), 12.0);
     float machDiamonds = 0.82 + uBoltFlicker * 0.18 * boltWave(vAlong * 46.0 - boltClock * 55.0);
     body = mix(body, (machCore * 1.5 + sheath * 0.28) * machDiamonds * (0.75 + machHead * 0.9), kinetic);
-    col = mix(col, vec3(1.0, 0.97, 0.9), machCore * machHead * kinetic * 0.95);
-    col = mix(col, vec3(1.0, 0.62, 0.22), machTail * kinetic * 0.85);
+    col = mix(col, vec3(1.0), machCore * machHead * kinetic * 0.95);
+    col = mix(col, vSheath, machTail * kinetic * 0.85);
 
     // Variant 3: Rail - a continuous cold shaft with a brief incandescent leading edge.
     float rail = step(2.5, vVariant) * (1.0 - step(3.5, vVariant));
@@ -366,7 +366,7 @@ const FRAGMENT_SHADER = /* glsl */`
     float railHead = smoothstep(0.35, 1.0, vAlong);
     float railTip=boltStrand(vAlong-.78,.085);
     body = mix(body, (railNeedle*(.64+.22*railHead)+railHalo*.24)*tip, rail);
-    vec3 railStock=mix(vSheath*.25,vColor*.72,railHead)+vec3(.75,.48,.20)*railTip*railNeedle;
+    vec3 railStock=mix(vSheath*.25,vColor*.72,railHead)+vColor*railTip*railNeedle;
     col = mix(col,railStock,rail);
 
     // Variant 4: EMP - bifurcated electric arcs crackling across fins
@@ -379,7 +379,7 @@ const FRAGMENT_SHADER = /* glsl */`
     float empRoot = (1.0 - smoothstep(0.12, 0.30, vAlong)) * core;
     body = mix(body, (empArc * 1.28 + empRoot * 0.55) * tip * empCrackle, emp);
     if (emp > 0.5) body *= smoothstep(0.025,0.12,empArc + empRoot);
-    col = mix(col, vec3(0.75, 0.88, 1.0), empArc * emp * 0.8);
+    col = mix(col, vColor, empArc * emp * 0.8);
 
     // Variant 5: Concussion - dense shockwave compression slug. Pressure rings peel off the bow
     // shock and race down the slug's flanks while the bow itself throbs: the round that shoves
@@ -390,7 +390,7 @@ const FRAGMENT_SHADER = /* glsl */`
     float concThrob = 0.86 + uBoltFlicker * 0.14 * sin(boltClock * 26.0);
     body = mix(body, (core * 0.85 + sheath * (0.5 + 0.34 * concRings * (1.0 - concShock)))
       * (0.8 + concShock * 0.6 * concThrob), concussion);
-    col = mix(col, vec3(1.0, 0.8, 0.45), concShock * concussion * 0.65);
+    col = mix(col, vColor, concShock * concussion * 0.65);
 
     // Variant 6: Flak - fragmentation fleck with incendiary spark jacket
     float flak = step(5.5, vVariant);
@@ -398,7 +398,7 @@ const FRAGMENT_SHADER = /* glsl */`
     float flakCrawl = boltWave(vAlong * 25.0 + boltClock * 39.0);
     float flakSpit = 1.0 + uBoltFlicker * 0.16 * boltWave(boltClock * 67.0 + vAlong * 9.0);
     body = mix(body, (core * 1.1 + sheath * 0.6) * (0.7 + 0.3 * flakCrawl) * flakSpit, flak);
-    col = mix(col, vec3(1.0, 0.9, 0.6), core * flak * 0.8);
+    col = mix(col, vColor, core * flak * 0.8);
 
     // The incandescent core carries a modest HDR lift; alpha and the sheath enamel are untouched.
     float radiance = body * vIntensity * (1.45 + 0.35 * core);

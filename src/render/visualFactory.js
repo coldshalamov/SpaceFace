@@ -134,6 +134,7 @@ import { foundryPlateShape } from '../data/foundryPlate.js';
 import { foundryFurnitureShape } from '../data/foundryFurniture.js';
 import { createFoundryBankSurface } from './foundryBankSurface.js';
 import { resolveWeaponPresentationFamily } from './vfxProfiles.js';
+import { boltHueFor } from './weapons/boltHue.js';
 import { engineGlowForSilhouette } from '../data/enemyEngineGlow.js';
 import { SWARM_BROOD_FAMILIES, swarmBroodFamily } from '../data/swarmBrood.js';
 import { SWARM_BROOD_LATE_FAMILIES, swarmBroodLateFamily } from '../data/swarmBroodLate.js';
@@ -4317,11 +4318,11 @@ function buildProjectile(e) {
   const wid = (e.data && e.data.weaponId) || '';
   const presentation = resolveWeaponPresentationFamily(wid, e.data || null);
   const isMissile = presentation.family === 'missile';
-  // Hot neon bolt colors — pushed more saturated than the originals so energy weapons read as plasma
-  // through bloom. Each team gets a primary + a chromatic fringe (the complementary hue) so bolts
-  // shimmer with a two-tone neon edge, the signature cyberpunk energy-weapon look.
-  const color = e.team === 1 ? '#ff3b6a' : (e.team === 0 ? '#5ff0ff' : '#ffd24a');
-  const fringe = e.team === 1 ? '#ff5fe0' : (e.team === 0 ? '#5f80ff' : '#ff9030');
+  // One faction -> bolt-hue rule for every presenter. Each projectile keeps its own body,
+  // warhead and exhaust geometry; the hue family is the player's read of who is shooting.
+  const hue = boltHueFor(e.team);
+  const color = hue.core;
+  const fringe = hue.sheath;
   const g = new THREE.Group();
   if (isMissile) {
     const body = new THREE.Mesh(getGeometry('proj:mbody', () => new THREE.CylinderGeometry(0.4, 0.4, 2.0, 6).rotateZ(Math.PI / 2)),

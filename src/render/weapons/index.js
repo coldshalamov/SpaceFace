@@ -8,6 +8,10 @@ export {
   recipeUsesSweptMuzzle,
   listWeaponRecipes,
   flightColorsForEntity,
+  BOLT_HUE_COOL,
+  BOLT_HUE_WARM,
+  boltHueFamily,
+  boltHueFor,
   RIBBON_PROFILE,
   ribbonProfileForWidth,
 } from './recipes.js';

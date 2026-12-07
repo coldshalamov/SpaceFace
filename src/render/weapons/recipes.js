@@ -1,4 +1,7 @@
 import { resolveWeaponPresentationFamily } from '../vfxProfiles.js';
+import { boltHueFor } from './boltHue.js';
+
+export { BOLT_HUE_COOL, BOLT_HUE_WARM, boltHueFamily, boltHueFor } from './boltHue.js';
 
 /**
  * Carried-energy / carried-matter wake cross-sections, authored per family.
@@ -84,8 +87,6 @@ const PULSE = Object.freeze({
     ribbonWidth: 0.52,
     ribbonLinger: 0.075,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
-    coreColor: '#34cfff',
-    sheathColor: '#5f80ff',
   }),
   shield: Object.freeze({
     contact: true,
@@ -130,10 +131,6 @@ const THERMAL = Object.freeze({
     ribbonWidth: 0.9,
     ribbonLinger: 0.18,
     ribbonProfile: RIBBON_PROFILE.BRAID,
-    coreColor: '#ffb451',
-    sheathColor: '#c94d22',
-    enemyCoreColor: '#ff6040',
-    enemySheathColor: '#ff4020',
   }),
   shield: Object.freeze({
     contact: true,
@@ -179,8 +176,6 @@ const AUTOCANNON = Object.freeze({
     ribbonWidth: 0.16,
     ribbonLinger: 0.05,
     ribbonProfile: RIBBON_PROFILE.CORD,
-    coreColor: '#eeddbb',
-    sheathColor: '#ffcc88',
   }),
   shield: Object.freeze({
     contact: true,
@@ -225,8 +220,6 @@ const FLAK = Object.freeze({
     ribbonWidth: 0,
     ribbonLinger: 0,
     ribbonProfile: RIBBON_PROFILE.CORD,
-    coreColor: '#fff4d2',
-    sheathColor: '#ffcc88',
   }),
   shield: Object.freeze({
     contact: false,
@@ -271,8 +264,6 @@ const RAIL = Object.freeze({
     ribbonWidth: 0.12,
     ribbonLinger: 0.07,
     ribbonProfile: RIBBON_PROFILE.CORD,
-    coreColor: '#c4d6df',
-    sheathColor: '#bf8952',
   }),
   shield: Object.freeze({
     contact: true,
@@ -311,8 +302,6 @@ const SIEGE = Object.freeze({
     intensity: 1.65,
     ribbonWidth: 0.7,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
-    coreColor: '#87c6ea',
-    sheathColor: '#d28a42',
   }),
   shield: RAIL.shield,
   hull: Object.freeze({ ...RAIL.hull, scorchLife: 6.0, sparkScale: 1.1 }),
@@ -346,8 +335,6 @@ const EMP = Object.freeze({
     ribbonWidth: 0.34,
     ribbonLinger: 0.1,
     ribbonProfile: RIBBON_PROFILE.FORK,
-    coreColor: '#a7a9e9',
-    sheathColor: '#7356b7',
   }),
   shield: Object.freeze({
     contact: true,
@@ -392,8 +379,6 @@ const CONCUSSION = Object.freeze({
     ribbonWidth: 0,
     ribbonLinger: 0,
     ribbonProfile: RIBBON_PROFILE.CORD,
-    coreColor: '#ffe0a8',
-    sheathColor: '#c98a4a',
   }),
   shield: Object.freeze({
     contact: true,
@@ -439,8 +424,6 @@ const MISSILE = Object.freeze({
     ribbonWidth: 0.45,
     ribbonLinger: 0.16,
     ribbonProfile: RIBBON_PROFILE.SHEET,
-    coreColor: '#f2a45b',
-    sheathColor: '#973b25',
   }),
   shield: Object.freeze({
     contact: true,
@@ -462,8 +445,7 @@ const TORPEDO = Object.freeze({
   variant: 'torpedo',
   muzzle: Object.freeze({ ...MISSILE.muzzle, width: 2.4, height: 2.6, lightPeak: 4.8, lightDistance: 18 }),
   flight: Object.freeze({ ...MISSILE.flight, boltVariant: BOLT_VARIANT.HEAVY_MOTOR,
-    dashLength: 13, width: 3.2, pixelFloor: 12, ribbonWidth: .82, ribbonLinger: .27,
-    coreColor: '#c3c9e0', sheathColor: '#b36935' }),
+    dashLength: 13, width: 3.2, pixelFloor: 12, ribbonWidth: .82, ribbonLinger: .27 }),
   hull: Object.freeze({ ...MISSILE.hull, scorchLife: 8.0, sparkScale: 2.2 }),
 });
 
@@ -495,8 +477,6 @@ const BEAM = Object.freeze({
     ribbonWidth: 0,
     ribbonLinger: 0,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
-    coreColor: '#f4fbff',
-    sheathColor: '#56cfff',
   }),
   shield: Object.freeze({
     contact: true,
@@ -517,7 +497,7 @@ const INCINERATOR = Object.freeze({
   ...BEAM, variant: 'incinerator-beam',
   muzzle: Object.freeze({ ...BEAM.muzzle, width: 1.5, lightPeak: 3.6, lightDistance: 16,
     coreColor: '#ff9b83', accentColor: '#ff150c', lightColor: '#ff3320' }),
-  flight: Object.freeze({ ...BEAM.flight, coreColor: '#ff9b83', sheathColor: '#ff150c' }),
+  flight: Object.freeze({ ...BEAM.flight }),
   hull: Object.freeze({ ...BEAM.hull, scorchLife: 5.5, sparks: true, sparkScale: 1.4 }),
 });
 
@@ -549,8 +529,6 @@ const MINE = Object.freeze({
     ribbonWidth: 0,
     ribbonLinger: 0,
     ribbonProfile: RIBBON_PROFILE.SHEET,
-    coreColor: '#cfe8ff',
-    sheathColor: '#5aa0ff',
   }),
   shield: Object.freeze({
     contact: false,
@@ -581,7 +559,6 @@ const FILAMENT = Object.freeze({
     mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.KINETIC,
     dashLength: 14.2, width: 0.38, intensity: 1.4, pixelFloor: 8,
     ribbon: true, ribbonWidth: 0.07, ribbonLinger: 0.22, ribbonProfile: RIBBON_PROFILE.FILAMENT,
-    coreColor: '#d7fff4', sheathColor: '#3d8f86',
   }),
   shield: Object.freeze({ contact: true, surface: false, life: 0.2, haze: 0.15 }),
   hull: Object.freeze({ scorch: true, scorchLife: 1.15, surface: false, sparks: false, sparkScale: 0.3 }),
@@ -599,7 +576,6 @@ const FIELD_RING = Object.freeze({
     mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.EMP,
     dashLength: 9.4, width: 4.6, intensity: 1.2, pixelFloor: 10,
     ribbon: true, ribbonWidth: 0.71, ribbonLinger: 0.08, ribbonProfile: RIBBON_PROFILE.FORK,
-    coreColor: '#7ee7ff', sheathColor: '#2450aa',
   }),
   shield: Object.freeze({ contact: true, surface: true, life: 0.22, haze: 0.4 }),
   hull: Object.freeze({ scorch: true, scorchLife: 0.82, surface: false, sparks: false, sparkScale: 0.2 }),
@@ -617,7 +593,6 @@ const FILAMENT_LATCH = Object.freeze({
     mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.CONCUSSION,
     dashLength: 6.15, width: 1.48, intensity: 1.5, pixelFloor: 9,
     ribbon: true, ribbonWidth: 0.27, ribbonLinger: 0.34, ribbonProfile: RIBBON_PROFILE.SHEET,
-    coreColor: '#ffb15a', sheathColor: '#6a3418',
   }),
   shield: Object.freeze({ contact: true, surface: true, life: 0.18, haze: 0.25 }),
   hull: Object.freeze({ scorch: true, scorchLife: 2.05, surface: true, sparks: false, sparkScale: 0.4 }),
@@ -635,7 +610,6 @@ const WELL_COLLAR = Object.freeze({
     mode: FLIGHT_MODE.NONE, boltVariant: BOLT_VARIANT.KINETIC,
     dashLength: 0, width: 0, intensity: 0, pixelFloor: 0,
     ribbon: false, ribbonWidth: 0, ribbonLinger: 0, ribbonProfile: RIBBON_PROFILE.SHEET,
-    coreColor: '#9ecbff', sheathColor: '#3a4d88',
   }),
   shield: Object.freeze({ contact: true, surface: false, life: 0.4, haze: 0.2 }),
   hull: Object.freeze({ scorch: false, scorchLife: 1.1, surface: false, sparks: false, sparkScale: 0 }),
@@ -653,7 +627,6 @@ const WEDGE = Object.freeze({
     mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.KINETIC,
     dashLength: 6.8, width: 3.35, intensity: 2.2, pixelFloor: 11,
     ribbon: true, ribbonWidth: 1.05, ribbonLinger: 0.06, ribbonProfile: RIBBON_PROFILE.CORD,
-    coreColor: '#e7eefc', sheathColor: '#6d7ea8',
   }),
   shield: Object.freeze({ contact: true, surface: true, life: 0.1, haze: 0.18 }),
   hull: Object.freeze({ scorch: true, scorchLife: 1.55, surface: true, sparks: true, sparkScale: 0.7 }),
@@ -671,7 +644,6 @@ const STICKY_CHARGE = Object.freeze({
     mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.MOTOR,
     dashLength: 5.35, width: 2.05, intensity: 1.7, pixelFloor: 10,
     ribbon: true, ribbonWidth: 0.58, ribbonLinger: 0.2, ribbonProfile: RIBBON_PROFILE.SHEET,
-    coreColor: '#ffcf70', sheathColor: '#a85a18',
   }),
   shield: Object.freeze({ contact: true, surface: true, life: 0.24, haze: 0.35 }),
   hull: Object.freeze({ scorch: true, scorchLife: 3.55, surface: true, sparks: true, sparkScale: 0.6 }),
@@ -689,7 +661,6 @@ const PRIMER_ARC = Object.freeze({
     mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.EMP,
     dashLength: 11.4, width: 1.12, intensity: 1.8, pixelFloor: 12,
     ribbon: true, ribbonWidth: 0.21, ribbonLinger: 0.09, ribbonProfile: RIBBON_PROFILE.FORK,
-    coreColor: '#d8f4ff', sheathColor: '#1f8fd0',
   }),
   shield: Object.freeze({ contact: true, surface: false, life: 0.14, haze: 0.3 }),
   hull: Object.freeze({ scorch: true, scorchLife: 0.48, surface: false, sparks: false, sparkScale: 0.25 }),
@@ -707,7 +678,6 @@ const COOKER_SEAM = Object.freeze({
     mode: FLIGHT_MODE.BEAM, boltVariant: BOLT_VARIANT.PLASMA,
     dashLength: 2.2, width: 1.65, intensity: 1.9, pixelFloor: 8,
     ribbon: true, ribbonWidth: 0.19, ribbonLinger: 0.16, ribbonProfile: RIBBON_PROFILE.FILAMENT,
-    coreColor: '#ff7a32', sheathColor: '#ffd2a8',
   }),
   shield: Object.freeze({ contact: true, surface: true, life: 0.2, haze: 0.25 }),
   hull: Object.freeze({ scorch: true, scorchLife: 3.25, surface: true, sparks: false, sparkScale: 0.35 }),
@@ -725,7 +695,6 @@ const DRIVER_SLUG = Object.freeze({
     mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.RAIL,
     dashLength: 10.8, width: 1.72, intensity: 2.4, pixelFloor: 12,
     ribbon: true, ribbonWidth: 0.36, ribbonLinger: 0.04, ribbonProfile: RIBBON_PROFILE.CORD,
-    coreColor: '#f4f0e4', sheathColor: '#8a8172',
   }),
   shield: Object.freeze({ contact: true, surface: true, life: 0.11, haze: 0.16 }),
   hull: Object.freeze({ scorch: true, scorchLife: 4.75, surface: true, sparks: true, sparkScale: 1.1 }),
@@ -743,7 +712,6 @@ const RICOCHET_DISC = Object.freeze({
     mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.KINETIC,
     dashLength: 5.9, width: 2.2, intensity: 2.1, pixelFloor: 12,
     ribbon: true, ribbonWidth: 0.24, ribbonLinger: 0.09, ribbonProfile: RIBBON_PROFILE.FILAMENT,
-    coreColor: '#e4f4ff', sheathColor: '#76b8d8',
   }),
   shield: Object.freeze({ contact: true, surface: true, life: 0.15, haze: 0.22 }),
   hull: Object.freeze({ scorch: true, scorchLife: 1.85, surface: true, sparks: true, sparkScale: 1.05 }),
@@ -761,7 +729,6 @@ const RETURN_GLAIVE = Object.freeze({
     mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.PULSE,
     dashLength: 7.4, width: 2.8, intensity: 2.3, pixelFloor: 13,
     ribbon: true, ribbonWidth: 0.41, ribbonLinger: 0.14, ribbonProfile: RIBBON_PROFILE.FILAMENT,
-    coreColor: '#e8fbff', sheathColor: '#5ad2ff',
   }),
   shield: Object.freeze({ contact: true, surface: true, life: 0.18, haze: 0.3 }),
   hull: Object.freeze({ scorch: true, scorchLife: 2.15, surface: true, sparks: true, sparkScale: 1.15 }),
@@ -779,7 +746,6 @@ const SINGULARITY_MORTAR = Object.freeze({
     mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.MOTOR,
     dashLength: 6.4, width: 2.4, intensity: 2.0, pixelFloor: 13,
     ribbon: true, ribbonWidth: 0.64, ribbonLinger: 0.22, ribbonProfile: RIBBON_PROFILE.BRAID,
-    coreColor: '#f0d8ff', sheathColor: '#8d56ff',
   }),
   shield: Object.freeze({ contact: true, surface: true, life: 0.3, haze: 0.65 }),
   hull: Object.freeze({ scorch: true, scorchLife: 5.2, surface: true, sparks: true, sparkScale: 1.4 }),
@@ -797,7 +763,6 @@ const DEBRIS_ORBIT = Object.freeze({
     mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.CONCUSSION,
     dashLength: 5.5, width: 2.15, intensity: 1.55, pixelFloor: 12,
     ribbon: true, ribbonWidth: 0.18, ribbonLinger: 0.1, ribbonProfile: RIBBON_PROFILE.CORD,
-    coreColor: '#f5e2c4', sheathColor: '#9c7d5c',
   }),
   shield: Object.freeze({ contact: true, surface: true, life: 0.18, haze: 0.3 }),
   hull: Object.freeze({ scorch: true, scorchLife: 2.9, surface: true, sparks: true, sparkScale: 0.95 }),
@@ -815,7 +780,6 @@ const FLAME_FAN = Object.freeze({
     mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.PLASMA,
     dashLength: 9.2, width: 3.6, intensity: 2.4, pixelFloor: 14,
     ribbon: true, ribbonWidth: 1.12, ribbonLinger: 0.22, ribbonProfile: RIBBON_PROFILE.BRAID,
-    coreColor: '#ffe088', sheathColor: '#ff521a',
   }),
   shield: Object.freeze({ contact: true, surface: true, life: 0.24, haze: 0.72 }),
   hull: Object.freeze({ scorch: true, scorchLife: 4.9, surface: true, sparks: true, sparkScale: 1.1 }),
@@ -833,7 +797,6 @@ const BANK_STREAM = Object.freeze({
     mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.KINETIC,
     dashLength: 12.6, width: 0.78, intensity: 2.5, pixelFloor: 10,
     ribbon: true, ribbonWidth: 0.14, ribbonLinger: 0.06, ribbonProfile: RIBBON_PROFILE.FILAMENT,
-    coreColor: '#fff2b0', sheathColor: '#e8a832',
   }),
   shield: Object.freeze({ contact: true, surface: true, life: 0.1, haze: 0.18 }),
   hull: Object.freeze({ scorch: true, scorchLife: 2.65, surface: true, sparks: true, sparkScale: 0.85 }),
@@ -851,7 +814,6 @@ const TUMBLER_BOLT = Object.freeze({
     mode: FLIGHT_MODE.ENERGY_CARD, boltVariant: BOLT_VARIANT.EMP,
     dashLength: 7.4, width: 2.55, intensity: 1.9, pixelFloor: 14,
     ribbon: true, ribbonWidth: 0.49, ribbonLinger: 0.14, ribbonProfile: RIBBON_PROFILE.FORK,
-    coreColor: '#e4ccff', sheathColor: '#9b5cff',
   }),
   shield: Object.freeze({ contact: true, surface: true, life: 0.22, haze: 0.42 }),
   hull: Object.freeze({ scorch: true, scorchLife: 3.1, surface: true, sparks: true, sparkScale: 1.1 }),
@@ -1010,32 +972,14 @@ export function listWeaponRecipes() {
   return RECIPES_BY_VARIANT;
 }
 
-// W1: forged hero forms tint their shots so each legendary reads its own color at a glance.
-// Keys match swarmMods.js `forgedStyle`; values override the recipe's core/sheath flight colors.
-export const FORGED_STYLE_ACCENTS = Object.freeze({
-  wrecking_ball: Object.freeze({ core: '#ffb066', sheath: '#b84d1f' }),
-  pinball: Object.freeze({ core: '#ffe066', sheath: '#d4a017' }),
-  skewer: Object.freeze({ core: '#e8fbff', sheath: '#7fd4e8' }),
-  sunlance: Object.freeze({ core: '#fff7e0', sheath: '#ffd873' }),
-  ricochet_saw: Object.freeze({ core: '#e8f4ff', sheath: '#9fb8cc' }),
-  event_horizon: Object.freeze({ core: '#c9a0ff', sheath: '#5c2e8a' }),
-});
-
-export function forgedStyleAccent(forgedStyle) {
-  return FORGED_STYLE_ACCENTS[forgedStyle] || null;
-}
-
+// The hue family is the player's read of who is shooting. Shape, timing and trail identity stay
+// per weapon; every flight colour is the one faction rule in `boltHue.js` (warm = hostile teams,
+// cool = player, allies and neutral). Forged hero forms keep their mechanical traits and their
+// own shapes, not a per-weapon tint.
 export function flightColorsForEntity(recipe, entity, out = null) {
-  const flight = recipe.flight;
   const target = out || {};
-  const accent = entity && entity.data && entity.data.forgedStyle
-    ? FORGED_STYLE_ACCENTS[entity.data.forgedStyle] : null;
-  if (entity && entity.team === 1 && flight.enemyCoreColor) {
-    target.core = flight.enemyCoreColor;
-    target.sheath = flight.enemySheathColor || flight.sheathColor;
-    return target;
-  }
-  target.core = accent ? accent.core : flight.coreColor;
-  target.sheath = accent ? accent.sheath : flight.sheathColor;
+  const hue = boltHueFor(entity && entity.team);
+  target.core = hue.core;
+  target.sheath = hue.sheath;
   return target;
 }

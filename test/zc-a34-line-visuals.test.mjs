@@ -9,13 +9,15 @@
 // harness can stage a latched line. The pixel model below is derived from the shipping camera
 // (src/render/camera.js + src/render/tabletopPolicy.js DEFAULT_ZOOM 144 WU, 50° vertical FOV,
 // 60° tilt) at the owner machine class viewport from docs/visual-assets/LOOK.md (1600×1000).
-// The ~15% filament fraction is the ribbon shader's own documented cross-section (the pow 9–18
-// core concentrates into the middle ~15% of the ribbon — src/render/vfx.js cable frame comment).
+// FH1-FIGHT-READ-1: the old world-width law alone left the slack Line a ~1 px hairline, so the
+// applied profile now has a screen-space floor (masslinePresentation.resolveMasslineScreenWidthScale);
+// this test pins both the authored world relation and the applied floor.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { applyLineClassCableProfile } from '../src/render/lineVisualProfile.js';
-import { MASSLINE_LINE_COLOR, resolveForceNeonScale, resolveMasslineCableProfile, resolveMasslineCableRadiance, resolveTetherCableView, tetherEndpointIsStale } from '../src/render/masslinePresentation.js';
+import { MASSLINE_CABLE_MIN_SCREEN_WIDTH_PX, MASSLINE_LINE_COLOR, masslineCableScreenWidthPx, resolveForceNeonScale, resolveMasslineCableProfile, resolveMasslineCableRadiance, resolveTetherCableView, tetherEndpointIsStale } from '../src/render/masslinePresentation.js';
+import { worldSizeForPixels } from '../src/render/weapons/pixelFloor.js';
 import {
   createMasslineReleaseArcGeometry,
   createMasslineReleaseArcPlan,
@@ -35,10 +37,10 @@ const TILT_RAD = 60 * Math.PI / 180;    // chase tilt, src/render/camera.js
 const VIEWPORT_H = 1000;                // docs/visual-assets/LOOK.md owner machine class 1600×1000
 // A width lying in the play plane, perpendicular to the view axis, projects at sin(tilt).
 const PX_PER_WU = (VIEWPORT_H / (2 * CHASE_WU * Math.tan(V_FOV_RAD / 2))) * Math.sin(TILT_RAD);
-// The bright core filament spans ~15% of the core ribbon's full width (shader cross-section).
-const FILAMENT_FRACTION = 0.15;
+// The screen-space floor is calibrated in un-tilted camera pixels (the same units the game's
+// worldSizeForPixels helper uses); the tilt factor above remains for the authored world read.
+const CHASE_WORLD_PER_PIXEL = worldSizeForPixels(CHASE_WU, 1, 50, VIEWPORT_H);
 const px = (wu) => wu * PX_PER_WU;
-const filamentPx = (coreHalfWidth) => px(coreHalfWidth * 2 * FILAMENT_FRACTION);
 
 test('row 492: strain swells the cable cross-section enough to read at the chase camera', () => {
   const chord = 120;
@@ -69,11 +71,23 @@ test('row 492: strain swells the cable cross-section enough to read at the chase
 
   // Pixel read at the shipping chase camera (~6.45 px per in-plane WU at 1600×1000).
   assert.ok(PX_PER_WU > 6 && PX_PER_WU < 7, `px model drifted: ${PX_PER_WU}`);
-  assert.ok(filamentPx(quiet.coreHalfWidth) < 1, 'a quiet line stays a fine filament');
-  assert.ok(filamentPx(strained.coreHalfWidth) >= 2,
-    `a heavy swing must read >= 2 px, got ${filamentPx(strained.coreHalfWidth)}`);
+  // The raw profile is a world-width law; the applied profile is what the player sees and it must
+  // clear the FH1 2.5 px screen floor at the chase camera.
+  const appliedQuiet = applyLineClassCableProfile({
+    coreHalfWidth: quiet.coreHalfWidth,
+    sheathHalfWidth: quiet.sheathHalfWidth,
+    collarCrownHalfWidth: quiet.collarCrownHalfWidth,
+    collarLipHalfWidth: quiet.collarLipHalfWidth,
+  }, { width: 1, heat: 0, worldPerPixel: CHASE_WORLD_PER_PIXEL });
+  assert.ok(
+    masslineCableScreenWidthPx(appliedQuiet.coreHalfWidth, CHASE_WORLD_PER_PIXEL)
+      >= MASSLINE_CABLE_MIN_SCREEN_WIDTH_PX,
+    'the applied slack Line must read at least 2.5 px at the chase camera',
+  );
   // The coloured sheath (the halo skirt) grows with strain too: ~15 px -> ~22 px full width.
-  assert.ok(px(quiet.sheathHalfWidth * 2) < px(strained.sheathHalfWidth * 2));
+  assert.ok(px(appliedQuiet.sheathHalfWidth * 2) < px(strained.sheathHalfWidth * 2));
+  assert.ok(appliedQuiet.coreHalfWidth < strained.coreHalfWidth,
+    'a working line still reads fatter than a slack one after the floor');
 
   // The line-class width multiplier still applies on top (lineProgression cableWidth 1..2.5).
   const scaled = applyLineClassCableProfile(

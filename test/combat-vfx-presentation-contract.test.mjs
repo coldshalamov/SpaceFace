@@ -14,6 +14,8 @@ import { weapons } from '../src/systems/weapons.js';
 import { normalizeDamagePacket } from '../src/combat/damage.js';
 import {
   FLIGHT_MODE,
+  BOLT_HUE_COOL,
+  flightColorsForEntity,
   listWeaponRecipes,
   recipeUsesRibbonWake,
   resolveWeaponRecipe,
@@ -71,11 +73,8 @@ test('muzzle and projectile trail resolve from the same family contract', () => 
   assert.equal(pulseRecipe.variant, 'pulse-bolt');
   assert.equal(pulseRecipe.flight.mode, FLIGHT_MODE.ENERGY_CARD);
   assert.equal(recipeUsesRibbonWake(pulseRecipe), true, 'pulse wake is a ribbon, not TRAIL_STREAK beads');
-  const pulseCore = Number.parseInt(pulseRecipe.flight.coreColor.slice(1), 16);
-  const pulseRed = (pulseCore >> 16) & 0xff;
-  const pulseGreen = (pulseCore >> 8) & 0xff;
-  assert.ok(pulseGreen > pulseRed * 2.5,
-    `pulse dash must remain saturated cyan rather than a near-white bloom streak: ${pulseRecipe.flight.coreColor}`);
+  assert.equal(flightColorsForEntity(pulseRecipe, { team: 0 }).sheath, BOLT_HUE_COOL.sheath,
+    'the faction rule owns the pulse flight hue now, not the per-weapon recipe');
   assert.ok(pulseRecipe.flight.intensity < 3.2, 'pulse must not use a white-hot core add');
   assert.equal(resolveProjectileTrailProfile('wpn_emp_disruptor_m').class, 'emp');
 });

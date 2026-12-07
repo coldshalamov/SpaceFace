@@ -894,6 +894,53 @@ const CABLE_SAGITTA_TOLERANCE_WU = 0.045;
 const CABLE_BOW_CYCLES = 0.5;
 
 /**
+ * FH1-FIGHT-READ-1: the Line must read as a rope at every chase zoom, not as a hairline.
+ * This is the floor for the ribbon's VISIBLE CORE in screen pixels; the world half-width that
+ * satisfies it moves with the camera (see resolveMasslineScreenWidthScale).
+ */
+export const MASSLINE_CABLE_MIN_SCREEN_WIDTH_PX = 2.5;
+
+/**
+ * Fraction of the ribbon strip's projected width that reads as the visible core.
+ *
+ * The ribbon shader concentrates the hot filament into the middle of the strip (pow 3..18
+ * cross-section: broad at slack, needle-thin under load), and the 60-degree deck tilt
+ * foreshortens a depth-running ribbon by sin(60) = 0.866, so ~35% of the strip's projected width
+ * is the readable core in the worst orientation. Using the conservative fraction makes the floor
+ * over-deliver slightly at slack, where the core is broader, and never under-deliver.
+ */
+export const MASSLINE_CABLE_CORE_SCREEN_FRACTION = 0.35;
+
+/**
+ * Visible core pixels for a ribbon of `halfWidth` world units at `worldPerPixel` world units per
+ * pixel. The strip's core occupies MASSLINE_CABLE_CORE_SCREEN_FRACTION of its full projected width.
+ * Fails open to Infinity when the view is unknown so no floor is ever applied from bad input.
+ */
+export function masslineCableScreenWidthPx(halfWidth, worldPerPixel) {
+  if (!(Number.isFinite(worldPerPixel) && worldPerPixel > 0)) return Infinity;
+  const half = Number.isFinite(halfWidth) ? halfWidth : 0;
+  return (half * 2 * MASSLINE_CABLE_CORE_SCREEN_FRACTION) / worldPerPixel;
+}
+
+/**
+ * Width multiplier that raises the ribbon's visible core to MASSLINE_CABLE_MIN_SCREEN_WIDTH_PX at
+ * the current camera. The gate is the visible core, not the full strip: the shader's white-hot
+ * filament is what the player reads, so the strip must be widened until that filament clears the
+ * floor. Returns exactly 1 for an unknown view or when the authored widths already clear it, so the
+ * floor never shrinks the rope.
+ */
+export function resolveMasslineScreenWidthScale(profile, view = {}) {
+  const worldPerPixel = view ? view.worldPerPixel : 0;
+  const coreHalfWidth = profile ? profile.coreHalfWidth : 0;
+  if (!(Number.isFinite(worldPerPixel) && worldPerPixel > 0)) return 1;
+  if (!(Number.isFinite(coreHalfWidth) && coreHalfWidth > 0)) return 1;
+  const requiredHalfWidth = (MASSLINE_CABLE_MIN_SCREEN_WIDTH_PX * worldPerPixel)
+    / (2 * MASSLINE_CABLE_CORE_SCREEN_FRACTION);
+  const scale = requiredHalfWidth / coreHalfWidth;
+  return Number.isFinite(scale) && scale > 1 ? scale : 1;
+}
+
+/**
  * Spans needed to draw one lateral sinusoid inside the tolerance.
  *
  * A sinusoid of amplitude A and k spatial cycles, sampled with n straight spans, departs from the

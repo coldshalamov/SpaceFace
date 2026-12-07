@@ -798,7 +798,7 @@ export class WeaponVfxPresenter {
       bolt.x = currLocal.x; bolt.y = y; bolt.z = currLocal.z;
       bolt.prevX = tailLocal.x; bolt.prevY = y; bolt.prevZ = tailLocal.z;
       bolt.ax = ax; bolt.ay = 0; bolt.az = az;
-      bolt.length = motor ? recipe.flight.dashLength * lodScale * paceStreakScale : 0;
+      bolt.length = motor ? recipe.flight.dashLength * lodScale : 0;
       const playerBolt = !motor && entity.ownerId === (this.state && this.state.playerId);
       bolt.width = boltWorldWidth(recipe.flight.width, playerBolt); bolt.intensity = recipe.flight.intensity;
       bolt.variant = recipe.flight.boltVariant;

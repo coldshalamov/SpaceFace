@@ -1,3 +1,6 @@
+import { readFrameOrigin } from './frameCoordinates.js';
+import { resolveMasslineScreenWidthScale } from './masslinePresentation.js';
+import { worldSizeForPixels } from './weapons/pixelFloor.js';
 import { lineClassForIndex } from '../data/lineProgression.js';
 const WIDTH_FIELDS = Object.freeze(['coreHalfWidth', 'sheathHalfWidth', 'collarCrownHalfWidth', 'collarLipHalfWidth']);
 
@@ -10,6 +13,38 @@ const MARK_COLORS = Object.freeze({
   pearl: 0xf4f0ff,
   paper: 0xe8e0c8,
 });
+
+// Module-level scratch: the frame origin is read every frame, never allocated.
+const _frameOriginScratch = { x: 0, z: 0 };
+
+/**
+ * World units per screen pixel at the cable's midpoint for this frame's camera.
+ *
+ * M2 floating origin: the camera is frame-local while entity.pos is galactic-global, so both ends
+ * are converted to frame-local before their midpoint is measured. Returns 0 (no floor) whenever
+ * the cable, its endpoints, the camera or the viewport is not readable.
+ */
+function cableWorldPerPixel(state, active, tether) {
+  if (!state || !state.render || !state.render.camera || !state.render.camera.position) return 0;
+  if (!active || !tether || tether.targetId == null) return 0;
+  const player = state.entities?.get?.(state.playerId);
+  const target = state.entities?.get?.(tether.targetId);
+  if (!player || !target || !player.pos || !target.pos) return 0;
+  const origin = readFrameOrigin(state, _frameOriginScratch);
+  const midX = (player.pos.x + target.pos.x) * 0.5 - origin.x;
+  const midZ = (player.pos.z + target.pos.z) * 0.5 - origin.z;
+  const dx = state.render.camera.position.x - midX;
+  const dy = state.render.camera.position.y - 1.5;
+  const dz = state.render.camera.position.z - midZ;
+  const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  if (!(distance > 0)) return 0;
+  const camera = state.render.camera;
+  const fov = Number.isFinite(camera.fov) ? camera.fov : 50;
+  const viewportHeight = Number.isFinite(state.render.viewport?.height) && state.render.viewport.height > 0
+    ? state.render.viewport.height
+    : 1000;
+  return worldSizeForPixels(distance, 1, fov, viewportHeight);
+}
 
 /** Presentation reads the saved class and live winch, never derives a new progression value. */
 export function readLineVisualProfile(state, out = {}) {
@@ -57,6 +92,8 @@ export function readLineVisualProfile(state, out = {}) {
   out.overClass = !permanent || !active ? false : out.verdictKnown ? bag.overClass : null;
   out.ceilingT = cls.fullControlMassT;
   out.active = active;
+  // Screen-space scale input for the FH1 2.5 px Line floor (applyLineClassCableProfile consumes it).
+  out.worldPerPixel = cableWorldPerPixel(state, active, tether);
   return out;
 }
 
@@ -69,5 +106,15 @@ export function applyLineClassCableProfile(profile, line) {
   // Give sustained heat a coloured skirt beyond the white filament at gameplay scale.
   // This is presentation coverage only; the physical line and class width stay unchanged.
   if (Number.isFinite(profile.sheathHalfWidth)) profile.sheathHalfWidth *= 1 + line.heat * 2;
+  // FH1-FIGHT-READ-1: keep the Line's visible core at >= 2.5 px at any chase zoom. Applied after
+  // the class width and heat sheath so the floor measures what is actually drawn. Scaling all four
+  // width fields together preserves the authored proportions — taut stays thinner than slack where
+  // the relation still sits above the floor, and the ferrule hardware stays proud of the filament.
+  const screenScale = resolveMasslineScreenWidthScale(profile, { worldPerPixel: line.worldPerPixel });
+  if (screenScale > 1) {
+    for (const field of WIDTH_FIELDS) {
+      if (Number.isFinite(profile[field])) profile[field] *= screenScale;
+    }
+  }
   return profile;
 }

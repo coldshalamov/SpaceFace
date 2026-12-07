@@ -8,7 +8,7 @@ import { damageStateFor, isAnimatedDamageState } from '../src/render/ships/shipD
 import { targetConditionReadout } from '../src/ui/targetCondition.js';
 import { RECIPES } from '../src/data/audioRecipes.js';
 import { swarmForgeTraits, swarmForgePierceRank, SWARM_FORGE_HERO_FORMS } from '../src/data/swarmMods.js';
-import { FORGED_STYLE_ACCENTS, flightColorsForEntity, resolveWeaponRecipe } from '../src/render/weapons/recipes.js';
+import { BOLT_HUE_COOL, BOLT_HUE_WARM, flightColorsForEntity, resolveWeaponRecipe } from '../src/render/weapons/recipes.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createDamageRouter, normalizeDamagePacket } from '../src/combat/damage.js';
 import { createCombatCatalog } from '../src/combat/runtime.js';
@@ -115,15 +115,21 @@ test('forged trait consumption: bank-shot stack is real, speed scaling reaches t
   }
 });
 
-test('forged style accents cover every hero form and tint the flight colors', () => {
-  for (const row of SWARM_FORGE_HERO_FORMS) {
-    assert.ok(FORGED_STYLE_ACCENTS[row.forgedStyle], `${row.form} has a flight accent`);
-  }
+test('forged hero forms keep their named traits while the faction rule owns the bolt hue', () => {
   const recipe = resolveWeaponRecipe('wpn_railgun_m', { weaponId: 'wpn_railgun_m' });
+  for (const row of SWARM_FORGE_HERO_FORMS) {
+    assert.equal(typeof row.form, 'string', `${row.forgedStyle} still names its hero form`);
+    assert.ok(row.forgedStyle, 'the form still carries its presentation key');
+    const player = flightColorsForEntity(recipe, { team: 0, data: { forgedStyle: row.forgedStyle } });
+    const enemy = flightColorsForEntity(recipe, { team: 1, data: { forgedStyle: row.forgedStyle } });
+    assert.equal(player.core, BOLT_HUE_COOL.core, `${row.form} player round stays cool`);
+    assert.equal(player.sheath, BOLT_HUE_COOL.sheath, `${row.form} player sheath stays cool`);
+    assert.equal(enemy.core, BOLT_HUE_WARM.core, `${row.form} hostile round is warm`);
+    assert.equal(enemy.sheath, BOLT_HUE_WARM.sheath, `${row.form} hostile sheath is warm`);
+  }
   const plain = flightColorsForEntity(recipe, { team: 0, data: {} });
   const forged = flightColorsForEntity(recipe, { team: 0, data: { forgedStyle: 'skewer' } });
-  assert.notEqual(forged.core, plain.core, 'Skewer reads colder than a plain railgun bolt');
-  assert.equal(forged.core, FORGED_STYLE_ACCENTS.skewer.core);
+  assert.deepEqual(forged, plain, 'no forged accent overrides the faction hue');
 });
 
 test('shieldMult survives normalization and burns extra shield hp through the damage router', () => {

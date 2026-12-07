@@ -123,12 +123,14 @@ const RIBBON_FRAG = /* glsl */`
     bool special = id > 0.5 && id < 3.5;
     // Premultiplied transmission retains darker channels when front/back surfaces overlap.
     // Compact ballistic/starter wakes remain purely additive (zero extinction alpha).
-    vec3 c = special ? vColor * (0.32 + hot * 1.6) + vec3(0.7,0.85,1.0) * pow(hot,4.0) * 0.35
-      : mix(vColor, vec3(1.0, 0.97, 0.92), clamp(hot, 0.0, 1.0) * (0.12 + 0.22 * edgeOn));
+    vec3 c = special ? vColor * (0.32 + hot * 1.6) + vec3(1.0) * pow(hot,4.0) * 0.35
+      : mix(vColor, vec3(1.0), clamp(hot, 0.0, 1.0) * (0.12 + 0.22 * edgeOn));
     if(id>2.5&&id<3.5){
       // Spent motor gas keeps the colour of carried combustion, not the white ignition
-      // core. The hot nozzle is a separate 3D owner at the missile's current rear.
-      c=vColor*(.22+hot*.86)+vec3(.45,.18,.05)*pow(hot,4.0)*.24;
+      // core. The hot nozzle is a separate 3D owner at the missile's current rear. The crest
+      // takes the wake's own faction hue (vColor runs head->tail: core at the nozzle, sheath
+      // down the spent gas), so a hostile motor never gains a blue-white or fixed-brown tail.
+      c=vColor*(.22+hot*.86)+vColor*pow(hot,4.0)*.24;
     }
     a = min(a * (special ? 0.62 : 1.0), 0.88);
     gl_FragColor = vec4(c * a * uIntensity, special ? a : 0.0);
