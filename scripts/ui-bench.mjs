@@ -263,6 +263,8 @@ async function walk(page, id, outDir, restoreArrival) {
 // do something", this answers "can a keyboard or pad player get to it". Each part starts from a fresh
 // arrival (T3) so a stop focused in one part cannot leak into the next. Pad Accept is the browser's
 // click() on the focused node (input.js padAccept), proven by scripts/check-gamepad-screens.mjs.
+function inInventory(key) { return typeof key === 'string' && !key.startsWith('?'); }
+
 async function focusWalk(page, id, restoreArrival) {
   const started = Date.now();
   const viewport = page.viewportSize() || { width: 1920, height: 1080 };
@@ -379,14 +381,14 @@ async function focusWalk(page, id, restoreArrival) {
   await fresh();
   const arrivalScreen = (await signature()).screen;
   const moves = [], arrowReached = new Set();
-  const arrowStops = forward.filter(s => typeof s.key === 'number');
+  const arrowStops = forward.filter(s => inInventory(s.key));
   for (const stop of arrowStops.slice(0, args.max)) {
     for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
       if (!(await controls('focusInventoryKey', stop.key))) break;
       const r = await press(key);
       const move = { from: stop.label, key, to: stop.label, toState: 'same' };
       if (r.state === 'body') { move.to = ''; move.toState = 'body'; }
-      else if (r.key !== stop.key) { move.to = r.stop.label; move.toState = 'stop'; move.hiddenBy = r.stop.hiddenBy; if (typeof r.key === 'number') arrowReached.add(r.key); }
+      else if (r.key !== stop.key) { move.to = r.stop.label; move.toState = 'stop'; move.hiddenBy = r.stop.hiddenBy; if (inInventory(r.key)) arrowReached.add(r.key); }
       moves.push(move);
     }
     if ((await signature()).screen !== arrivalScreen) await fresh();
@@ -437,11 +439,11 @@ async function focusWalk(page, id, restoreArrival) {
   // 5. ACCEPT: Enter and Space on button stops.
   await fresh();
   const accept = { tried: 0, acted: 0 };
-  const buttons = forward.filter(s => typeof s.key === 'number');
+  const buttons = forward.filter(s => inInventory(s.key));
   const isButton = await page.evaluate(async (keys) => {
     const c = await import('/tools/ui-bench-controls.js');
-    const els = c.focusInventoryElements(document);
-    return keys.map(k => { const el = els[k]; return !!el && (el.tagName === 'BUTTON' || el.getAttribute('role') === 'button')
+    const els = c.focusInventoryElements(document), all = c.readFocusInventory(document).map(row => row.key);
+    return keys.map(k => { const el = els[all.indexOf(k)]; return !!el && (el.tagName === 'BUTTON' || el.getAttribute('role') === 'button')
       && !el.disabled && el.getAttribute('aria-disabled') !== 'true'; });
   }, buttons.map(s => s.key));
   const testable = buttons.filter((_, i) => isButton[i]).slice(0, args.max);
@@ -478,11 +480,14 @@ async function focusWalk(page, id, restoreArrival) {
   const spy = () => page.evaluate(() => {
     const bus = window.__BENCH_BUS;
     window.__sfBackKeys = [];
+    window.__sfBackRoot = document.querySelector('#screens [data-screen]');
     if (bus && !bus.__sfSpied) { const emit = bus.emit; bus.emit = function (key, payload) { window.__sfBackKeys.push(key); return emit.call(this, key, payload); }; bus.__sfSpied = true; }
   });
   const returned = async (before) => page.evaluate((b) => {
     const gone = !document.querySelector(`#screens [data-screen="${b.screen}"]`) || window.BENCH.screen !== b.screen;
-    return gone || (window.__sfBackKeys || []).some(k => /^ui:(pop|close|replace)Screen$/.test(k));
+    // The bench's stub manager pops by mounting the screen again: a new root node is a pop.
+    const remounted = !!window.__sfBackRoot && !window.__sfBackRoot.isConnected;
+    return gone || remounted || (window.__sfBackKeys || []).some(k => /^ui:(pop|close|replace)Screen$/.test(k));
   }, before);
   await spy();
   const sig0 = await signature();
@@ -495,7 +500,7 @@ async function focusWalk(page, id, restoreArrival) {
       await fresh(); await spy();
       const clicked = await page.evaluate(() => {
         const el = [...document.querySelectorAll('#screens button, #screens [role="button"], #screens a')].find(e => e.getClientRects().length
-          && (/^(back|close)$/.test(e.dataset?.action || '') || /^(back|close)\b/i.test((e.getAttribute('aria-label') || e.textContent || '').trim())));
+          && (/^(back|close)$/.test(e.dataset?.action || '') || /\b(back|close)\b/i.test((e.getAttribute('aria-label') || e.textContent || '').trim())));
         if (el) el.click();
         return !!el;
       });

@@ -577,9 +577,24 @@ function stopLabel(el) {
   return String(labelled || el.tagName || '').trim().replace(/\s+/g, ' ').slice(0, 48).toLowerCase();
 }
 
-/** Plain inventory rows: `{key, label, keyboardStop}`; `key` is the index in document order, stable across reloads of one arrival. */
+/**
+ * A control's key: its words plus how many controls before it carry the same words. It holds when a
+ * control that appears and disappears by itself (a scroll cue, a More row) shifts the indices around it.
+ */
+function inventoryKeys(elements) {
+  const seen = new Map();
+  return elements.map((el) => {
+    const label = stopLabel(el);
+    const n = seen.get(label) || 0;
+    seen.set(label, n + 1);
+    return `${label}#${n}`;
+  });
+}
+
+/** Plain inventory rows: `{key, label, keyboardStop}` in document order. */
 export function readFocusInventory(doc) {
-  return focusInventoryElements(doc).map((el, key) => ({ key, label: stopLabel(el), keyboardStop: keyboardStopOf(el) }));
+  const els = focusInventoryElements(doc), keys = inventoryKeys(els);
+  return els.map((el, i) => ({ key: keys[i], label: stopLabel(el), keyboardStop: keyboardStopOf(el) }));
 }
 
 function numberPx(text) { const n = Number.parseFloat(text); return Number.isFinite(n) ? n : 0; }
@@ -626,16 +641,18 @@ export function readActiveStop(doc) {
   const el = doc.activeElement, inventory = focusInventoryElements(doc);
   const prev = doc.__sfFocusPrev && doc.__sfFocusPrev !== el && doc.__sfFocusPrev.isConnected ? doc.__sfFocusPrev : null;
   const prevStyle = prev ? readFocusStyle(prev, view) : null;
-  const keyOf = (node) => { const i = inventory.indexOf(node); return i >= 0 ? i : `?${stopLabel(node)}`; };
+  const keys = inventoryKeys(inventory);
+  const keyOf = (node) => { const i = inventory.indexOf(node); return i >= 0 ? keys[i] : `?${stopLabel(node)}`; };
   const prevKey = prev ? keyOf(prev) : null;
   if (!el || el === doc.body || el === doc.documentElement) { doc.__sfFocusPrev = null; return { state: 'body', prevKey, prevStyle }; }
   doc.__sfFocusPrev = el;
   return { state: 'stop', key: keyOf(el), stop: readFocusStop(el, view), prevKey, prevStyle };
 }
 
-/** Focus the inventory control with this key. False when it is not there or refuses focus. */
+/** Focus the inventory control with this key (see inventoryKeys). False when it is not there or refuses focus. */
 export function focusInventoryKey(doc, key) {
-  const el = focusInventoryElements(doc)[key];
+  const els = focusInventoryElements(doc);
+  const el = els[inventoryKeys(els).indexOf(key)];
   if (!el) return false;
   el.focus({ preventScroll: true });
   doc.__sfFocusPrev = el;
