@@ -152,3 +152,23 @@ test('a hold plate lifts on a fresh world submit and resets before a new flight'
     delete globalThis.document;
   }
 });
+
+test('a hold plate whose fresh draw never reaches the submit seam still leaves on its own (no Loading text over live combat)', async () => {
+  installDocumentStub();
+  try {
+    prepareWorldHoldPicture(true);
+    assert.equal(worldHoldPlateVisible(), true);
+    prepareWorldHoldPicture(false);
+    assert.equal(worldHoldPlateVisible(), true, 'the plate waits for the fresh draw first');
+    await new Promise((resolve) => setTimeout(resolve, 380));
+    assert.equal(worldHoldPlateVisible(), false, 'the fallback clock takes it down once the picture has been fresh');
+    prepareWorldHoldPicture(true);
+    prepareWorldHoldPicture(false);
+    prepareWorldHoldPicture(true);
+    await new Promise((resolve) => setTimeout(resolve, 380));
+    assert.equal(worldHoldPlateVisible(), true, 'a picture that went stale again keeps its plate');
+  } finally {
+    clearWorldHoldPlate();
+    delete globalThis.document;
+  }
+});

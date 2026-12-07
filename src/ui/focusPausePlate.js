@@ -68,7 +68,16 @@ const HOLD_FADE_MS = 160;
 export function worldHoldPlateVisible() { return holdPlate !== null; }
 export function worldHoldPlateWillClearOnSubmit() { return clearHoldOnSubmit; }
 
+// The plate leaves with the first fresh world draw. If that draw never reaches the submit seam (a lean
+// path, a paused renderer, a near-freeze cast that publishes rarely) the word 'Loading…' must still not
+// sit over live combat: once the picture is fresh again, a short fallback clock takes the plate down.
+const HOLD_FRESH_CLEAR_MS = 300;
+let holdFreshTimer = 0;
+function cancelHoldFreshTimer() {
+  if (holdFreshTimer) { clearTimeout(holdFreshTimer); holdFreshTimer = 0; }
+}
 export function clearWorldHoldPlate() {
+  cancelHoldFreshTimer();
   clearHoldOnSubmit = false;
   holdPlate?.remove();
   holdPlate = null;
@@ -80,6 +89,8 @@ export function submitWorldHoldPicture() {
 
 export function prepareWorldHoldPicture(stale) {
   clearHoldOnSubmit = !stale && holdPlate !== null;
+  if (stale) cancelHoldFreshTimer();
+  else if (holdPlate && !holdFreshTimer) holdFreshTimer = setTimeout(clearWorldHoldPlate, HOLD_FRESH_CLEAR_MS);
   if (!stale || holdPlate || typeof document === 'undefined') return;
   holdPlate = document.createElement('div');
   holdPlate.id = 'sf-world-hold';
