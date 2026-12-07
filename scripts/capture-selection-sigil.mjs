@@ -47,6 +47,24 @@ const SWEEP = [
   { name: 'hostile-distant', klass: 'hostile', t: 6.0, tilt: 52, hull: 3 },
   { name: 'hostile-capital', klass: 'hostile', t: 6.0, tilt: 52, hull: 44 },
 ];
+// Row 3: every state, at the Swarm default camera distance and at the selection's widest clamp, on the
+// dark deck and on the orange Foundry floor. Fixed camera (the game does not pull back for a big hull).
+const STATES = [
+  { n: 'hostile-fighter', klass: 'hostile', hull: 6, body: 'fighter', reticle: 'locked' },
+  { n: 'hostile-big', klass: 'hostile', hull: 44, body: 'big', reticle: 'locked' },
+  { n: 'object-rock', klass: 'cargo', hull: 14, body: 'rock', reticle: 'locked' },
+  { n: 'focus-trainer', klass: 'friendly', hull: 8, body: 'trainer', reticle: 'locked' },
+  { n: 'freeze-lock', klass: 'hostile', hull: 9, body: 'fighter', reticle: 'locked', t: 0.5 },
+  { n: 'pointer-free', klass: 'hostile', hull: 9, body: 'fighter', reticle: 'free', t: 0.5 },
+];
+for (const [zn, zoom] of [['default', 1], ['wide', 1.7]]) {
+  for (const [fn, floor] of [['deck', null], ['foundry', 'foundry']]) {
+    for (const st of STATES) {
+      SWEEP.push({ name: `state-${st.n}-${zn}-${fn}`, klass: st.klass, t: st.t || 1.2, tilt: 60, hull: st.hull, reticle: st.reticle,
+        extra: { fixed: 1, zoom, body: st.body, ...(floor ? { floor } : {}), px: st.n === 'pointer-free' ? 860 : 640, py: st.n === 'pointer-free' ? 330 : 400 } });
+    }
+  }
+}
 const FRAMES = ONLY ? SWEEP.filter((f) => ONLY.includes(f.name)) : SWEEP;
 
 const server = createGameServer({ root: ROOT });

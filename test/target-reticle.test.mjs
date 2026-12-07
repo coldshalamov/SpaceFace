@@ -191,3 +191,30 @@ test('blue focus: the flyby-focus trainer body is drawn blue while no Tab lock i
   assert.equal(locked && locked.id, 32, 'a Tab lock always wins');
   assert.notEqual(locked && locked.klass, SIGIL_CLASS.FRIENDLY);
 });
+
+test('mirror-shaped state, real resolver, no mouse pointer: a Tab lock still draws the circle at the body', () => {
+  // The T4 play showed targetId set on the main mirror and no circle: the reticle returned early
+  // whenever the mouse-pointer body class was absent (stick play, auto-target mode, an unfocused page).
+  for (const [id, type, team, klass] of [[335, 'ship', 2, SIGIL_CLASS.HOSTILE], [331, 'asteroid', null, SIGIL_CLASS.CARGO]]) {
+    for (const pointer of [false, true]) {
+      flight = pointer;
+      const scene = new THREE.Scene();
+      const reticle = createTargetReticle({ scene, eventTarget: new EventTarget(), raycast });
+      const body = { id, type, team, alive: true, pos: { x: 55, z: -35 }, radius: 12, data: {} };
+      const state = {
+        tick: 5, playerId: 1,
+        player: { id: 1, team: 0, targetId: id, targetKind: type === 'ship' ? 'hostile' : 'object' },
+        settings: { video: {}, accessibility: {} }, render: {}, entities: new Map([[1, { id: 1, type: 'ship', team: 0, pos: { x: 0, z: 0 }, alive: true }], [id, body]]),
+      };
+      for (let i = 0; i < 40; i++) reticle.update(state, localize, { wallDt: STEP, wallT: (i + 1) * STEP });
+      const m = reticle.sigil.mesh;
+      assert.ok(m.visible, `circle visible (${type}, pointer ${pointer})`);
+      assert.ok(Math.abs(m.position.x - 55) < 1e-6 && Math.abs(m.position.z + 35) < 1e-6, 'at the body');
+      assert.equal(reticle.sigil.inspect().klass, klass);
+      state.player.targetId = null;
+      for (let i = 0; i < 60; i++) reticle.update(state, localize, { wallDt: STEP, wallT: (50 + i) * STEP });
+      assert.ok(!m.visible, 'folds away when the lock drops');
+      reticle.dispose();
+    }
+  }
+});

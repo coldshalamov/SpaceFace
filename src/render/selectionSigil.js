@@ -58,7 +58,9 @@ export const SELECTION_SIGIL_LIFT = 0.5;
  */
 export const SIGIL_RADIUS_SCALE = 3.0;
 export const SIGIL_RADIUS_MIN = 6;
-export const SIGIL_RADIUS_MAX = 170;
+// A circle wider than the screen cannot be read, so a capital hull's ring stops at 80 WU (about
+// three quarters of the default frame's width across) and the hull fills more of it instead.
+export const SIGIL_RADIUS_MAX = 80;
 
 /** Departure is a structural reverse of the arrival order, not a dissolve. */
 export const SIGIL_RETRACT_SECONDS = 0.34;
@@ -71,12 +73,14 @@ export const SIGIL_CLASS = Object.freeze({
 
 const CLASS_CODE = Object.freeze({ hostile: 0, friendly: 1, cargo: 2 });
 
-const PALETTE = Object.freeze({
+export const PALETTE = Object.freeze({
   // hostile = red; friendly = the game's own focus (blue: a lesson or objective pointing at it);
   // cargo = any other object (gray).
   hostile: Object.freeze({ primary: 0xff2a3d, secondary: 0xff9a80 }),
-  friendly: Object.freeze({ primary: 0x3d8bff, secondary: 0xb0d4ff }),
-  cargo: Object.freeze({ primary: 0xaab3c0, secondary: 0xe9eef5 }),
+  // Blue leans cyan and gray leans cool so both stay in their colour family when the light-adding
+  // blend lands on the orange Foundry floor (a plain blue went violet there, a plain gray peach).
+  friendly: Object.freeze({ primary: 0x2eaaff, secondary: 0xb4e4ff }),
+  cargo: Object.freeze({ primary: 0x9db2cc, secondary: 0xd2e0f2 }),
 });
 
 // A hitch must not teleport the instrument through its own assembly.
@@ -150,7 +154,11 @@ export function resolveSelectionSigil(state) {
     x: subject.pos.x,
     z: subject.pos.z,
     radius: Math.max(2, Number(subject.radius) || 6),
-    klass: classifySelectionSubject(subject, isHostileToPlayer(subject, player && player.team, state)),
+    // A Tab lock carries the sim's own verdict (player.targetKind: the same chooser that picked it),
+    // so the colour never depends on a second hostility guess made here from partial mirror data.
+    klass: player && subject.id === player.targetId && (player.targetKind === 'hostile' || player.targetKind === 'object')
+      ? (player.targetKind === 'hostile' ? SIGIL_CLASS.HOSTILE : SIGIL_CLASS.CARGO)
+      : classifySelectionSubject(subject, isHostileToPlayer(subject, player && player.team, state)),
   };
 }
 
@@ -666,7 +674,9 @@ export class SelectionSigil {
     this._radius = radius;
     this.mesh.position.set(x, SELECTION_SIGIL_LIFT, z);
     this.mesh.scale.set(radius, 1, radius);
-    this._u.uHull.value = 1 / SIGIL_RADIUS_SCALE;
+    const base = Number(subject && subject.radius);
+    this._u.uHull.value = radius >= SIGIL_RADIUS_MAX - 1e-6 && base > 0
+      ? Math.min(0.8, Math.max(1 / SIGIL_RADIUS_SCALE, base / radius)) : 1 / SIGIL_RADIUS_SCALE;
     this._u.uGain.value = 1.0;
     this._tint(klass, step);
 

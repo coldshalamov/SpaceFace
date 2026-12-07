@@ -19,7 +19,7 @@
 
 import * as THREE from 'three';
 import { POINTER_LEASH, leashBreakPx } from '../ui/pointerLeash.js';
-import { SelectionSigil, SIGIL_CLASS, resolveSelectionSigil, sigilRadius } from './selectionSigil.js';
+import { PALETTE, SelectionSigil, SIGIL_CLASS, resolveSelectionSigil, sigilRadius } from './selectionSigil.js';
 
 // The leash numbers live in one table beside the spring that uses them (src/ui/pointerLeash.js). The
 // input layer writes `state.render.pointerLeash = { x, y, max }` each frame: the offset of the pointer
@@ -199,9 +199,8 @@ export function createTargetReticle({
   function setLockColors(klass) {
     // The sigil owns the palette; read it back from its uniforms after the first setSubject, and
     // use the same hexes here so the particles and the circle are one colour.
-    if (klass === SIGIL_CLASS.HOSTILE) { lockPrimary.setHex(0xff2a3d); lockSecondary.setHex(0xff9a80); }
-    else if (klass === SIGIL_CLASS.FRIENDLY) { lockPrimary.setHex(0x3d8bff); lockSecondary.setHex(0xb0d4ff); }
-    else { lockPrimary.setHex(0xaab3c0); lockSecondary.setHex(0xe9eef5); }
+    const pal = PALETTE[klass] || PALETTE[SIGIL_CLASS.CARGO];
+    lockPrimary.setHex(pal.primary); lockSecondary.setHex(pal.secondary);
   }
   setLockColors(lockKlass);
 
@@ -228,8 +227,10 @@ export function createTargetReticle({
     mode = 'free'; lockId = null; hasPos = false; colorMix = 1; offX = offZ = 0; leanX = leanZ = 0;
   }
 
+  let updates = 0; let lastFlightOn = false;
   function update(state, localize, opts = null) {
     stateRef = state;
+    updates++;
     const reduced = !!(opts && opts.reduced);
     // The one frame clock (worldFrame.js frameClock): this is a UI piece, so it steps on wall time and
     // stays live while the world is held or in slow time. No private clock.
@@ -237,11 +238,32 @@ export function createTargetReticle({
     const flightOn = typeof document !== 'undefined' && document.body
       && document.body.classList.contains('sf-flight-pointer');
     const render = state && state.render;
-    if (!flightOn || !state || !state.player) {
+    lastFlightOn = !!flightOn;
+    if (!state || !state.player) {
       if (live || points.visible || sigilOn) hide();
       live = false;
       if (render && render.worldPointerLive) render.worldPointerLive = false;
       if (render && render.pointerWorld) render.pointerWorld.ok = false;
+      return false;
+    }
+    if (!flightOn) {
+      // No mouse pointer to draw (stick or auto-target play, an unfocused page, a pad), but a
+      // selection still owns its circle: the lock is the selection's, not the cursor's.
+      if (points.visible) points.visible = false;
+      live = false;
+      if (render && render.worldPointerLive) render.worldPointerLive = false;
+      if (render && render.pointerWorld) render.pointerWorld.ok = false;
+      const only = resolveSubject(state, localize);
+      if (only) {
+        if (only.id !== lockId) { lockId = only.id; lockKlass = only.klass; lockRadius = only.radius; setLockColors(lockKlass); }
+        mode = 'locked'; cx = only.x; cz = only.z; px = cx; pz = cz; hasPos = true; colorMix = 1;
+        offX = offZ = 0; leanX = leanZ = 0;
+        sigil.setSubject({ id: only.id, radius: only.radius, klass: only.klass }, only.x, only.z, step, state.settings);
+        sigilOn = true;
+      } else {
+        if (lockId != null) { lockId = null; mode = 'free'; hasPos = false; colorMix = 1; offX = offZ = leanX = leanZ = 0; }
+        if (sigilOn) { sigil.clear(step, state.settings); if (!sigil.mesh || !sigil.mesh.visible) sigilOn = false; }
+      }
       return false;
     }
     if (opts && Number.isFinite(opts.wallT)) clock = opts.wallT;
@@ -414,6 +436,9 @@ export function createTargetReticle({
     _debug: {
       get mode() { return mode; },
       get lockId() { return lockId; },
+      get updates() { return updates; },
+      get flightOn() { return lastFlightOn; },
+      get sigilOn() { return sigilOn; },
       get core() { return { x: cx, z: cz }; },
       get lean() { return { x: leanX, z: leanZ }; },
       get colorMix() { return colorMix; },

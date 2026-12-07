@@ -8356,6 +8356,8 @@ export const vfx = {
     const raycast = this.helpers && typeof this.helpers.raycastToPlane === 'function'
       ? (ndc, out) => this.helpers.raycastToPlane(ndc, out) : null;
     this._targetReticle = createTargetReticle({ scene: this._scene, raycast });
+    // Debug handle for the live-page probe (a console snippet reads the sigil through it).
+    try { globalThis.__sfReticle = this._targetReticle; } catch (_) { /* frozen global */ }
   },
   _targetReticle: null,
   _telekinesisLocalize: null,
