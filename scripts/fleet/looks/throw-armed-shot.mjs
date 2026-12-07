@@ -1,10 +1,8 @@
-// CX-010 gap 4 — photograph a held swing with a throw armed.
-//
-// The Line is latched to a light body and swung; the armed throw draws the HUD's dashed path to
-// the predicted meeting. In the same frame the payload's data-level "if cut now" ghost
-// (`payloadReleaseGhost`) is active, so this pair is the honest test of "one prediction at a time":
-// the 3D segment must be hidden while the HUD path is up, and visible again when the throw is not
-// armed. Real mouse/keyboard input throughout; staging only teleports and heals one hostile.
+// Photograph a held swing with a throw armed: ONE throw guide, continuous from the moment a body is
+// held until it is thrown. The dashed arc (the vfx arc preview) must be drawn while the line is held
+// and still drawn once the throw is armed (the HUD's dashed path is the armed throw's own read). There
+// is no separate "if cut now" segment any more. Real mouse/keyboard input throughout; staging only
+// teleports and heals one hostile.
 //
 //   node scripts/fleet/game-lock.mjs run -- node scripts/fleet/looks/throw-armed-shot.mjs
 import { chromium as rawChromium } from 'playwright';
@@ -32,12 +30,11 @@ function readFrame() {
     window.SF.ctx && window.SF.ctx.render && window.SF.ctx.render.vfx];
   let meshVisible = null;
   for (const holder of holders) {
-    if (holder && holder._payloadGhost && holder._payloadGhost.mesh) {
-      meshVisible = holder._payloadGhost.mesh.visible === true;
+    if (holder && holder._arcPreview && holder._arcPreview.mesh) {
+      meshVisible = holder._arcPreview.mesh.visible === true;
       break;
     }
   }
-  const ghost = s.player && s.player.masslineTelemetry && s.player.masslineTelemetry.payloadReleaseGhost;
   return {
     simTime: +Number(s.simTime || 0).toFixed(2),
     mode: s.mode,
@@ -59,12 +56,11 @@ function readFrame() {
         windowEnterS: Number.isFinite(t.solution.window?.enterS) ? t.solution.window.enterS : null,
       } : null,
     } : null,
-    ghostData: ghost ? { active: ghost.active === true, x1: ghost.x1, z1: ghost.z1 } : null,
     hudArmedPath: {
       display: svg ? getComputedStyle(svg).display : null,
       pathChars: path ? String(path.getAttribute('d') || '').length : 0,
     },
-    vfxCutNowMeshVisible: meshVisible,
+    arcGuideVisible: meshVisible,
   };
 }
 
@@ -164,23 +160,23 @@ try {
     });
   });
 
-  // Swing under thrust until the line is taut and the payload's own ghost is eligible.
+  // Swing under thrust until the line is held and the one guide (the dashed arc) is drawn.
   await page.keyboard.down('KeyW');
   await page.keyboard.down('KeyD');
   let control = null;
   for (let i = 0; i < 40; i += 1) {
     await sleep(100);
     control = await page.evaluate(readFrame);
-    if (control && control.ghostData && control.ghostData.active === true) break;
+    if (control && control.arcGuideVisible === true) break;
   }
   await page.keyboard.up('KeyD');
   await sleep(120);
   control = await page.evaluate(readFrame);
   receipt.frames.control = control;
-  if (!control || !control.ghostData || control.ghostData.active !== true) {
-    throw new Error('the payload release ghost was never eligible; no honest pair to photograph');
+  if (!control || control.arcGuideVisible !== true) {
+    throw new Error('the dashed arc guide never drew while the line was held; no honest pair to photograph');
   }
-  await page.screenshot({ path: join(OUT, 'held-swing-cut-now.png') });
+  await page.screenshot({ path: join(OUT, 'held-swing-guide.png') });
 
   // Arm the throw: a real held RMB. Arm mode draws the path while held and releases on the next
   // solution, so press when the solution is not on the current tick and photograph immediately.
@@ -210,14 +206,13 @@ try {
   await page.keyboard.up('KeyW');
 
   receipt.verdict = {
-    ghostEligibleWhileArmed: !!(armed && armed.ghostData && armed.ghostData.active === true),
+    oneGuideWhileHeld: !!(control && control.arcGuideVisible === true),
+    oneGuideWhileArmed: !!(armed && armed.arcGuideVisible === true),
     armedPathDrawn: !!(armed && armed.hudArmedPath.display !== 'none' && armed.hudArmedPath.pathChars > 8),
-    cutNowMeshHidden: !!(armed && armed.vfxCutNowMeshVisible === false),
-    cutNowDrawnWhenNotArmed: !!(control && control.vfxCutNowMeshVisible === true),
   };
   writeFileSync(join(OUT, 'held-swing-armed.json'), `${JSON.stringify(receipt, null, 2)}\n`);
   console.log(JSON.stringify(receipt.verdict, null, 2));
-  console.log(`shots: ${join(OUT, 'held-swing-cut-now.png')} · ${join(OUT, 'held-swing-armed.png')}`);
+  console.log(`shots: ${join(OUT, 'held-swing-guide.png')} · ${join(OUT, 'held-swing-armed.png')}`);
 } finally {
   try { await browser?.close(); } catch { /* keep the server shutdown below */ }
   try { server.kill(); } catch { /* already gone */ }
