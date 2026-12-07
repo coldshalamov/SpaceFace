@@ -3,11 +3,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
-import {
-  barkDirector,
-  setBarkDirectorQuietLatchForBench,
-  getBarkDirectorQuietLatchForBench,
-} from '../src/systems/barkDirector.js';
+import { barkDirector } from '../src/systems/barkDirector.js';
 
 function boot() {
   const state = createGameState(1531);
@@ -63,9 +59,7 @@ function step(system, state, n = 1) {
 }
 
 test('bark director quiet latch arms and skips census', () => {
-  assert.equal(getBarkDirectorQuietLatchForBench(), true);
   const { state, system } = boot();
-  setBarkDirectorQuietLatchForBench(true);
   step(system, state, 5);
   assert.equal(state.barkDirectorRuntime?.quietLatched, true);
   assert.ok(system._barkQuiet);
@@ -77,7 +71,6 @@ test('bark director quiet latch arms and skips census', () => {
 
 test('bark director quiet latch wakes on hostile attack spawn and speaks', () => {
   const { state, helpers, ships, system, player, said } = boot();
-  setBarkDirectorQuietLatchForBench(true);
   step(system, state, 5);
   assert.equal(state.barkDirectorRuntime?.quietLatched, true);
 
@@ -102,15 +95,4 @@ test('bark director quiet latch wakes on hostile attack spawn and speaks', () =>
   step(system, state, 1);
   assert.equal(state.barkDirectorRuntime?.quietLatched, false);
   assert.ok(said.some((p) => p && p.kind === 'barkDirector'));
-});
-
-test('bark director quiet latch bench toggle restores census', () => {
-  const { state, system } = boot();
-  setBarkDirectorQuietLatchForBench(true);
-  step(system, state, 5);
-  assert.equal(state.barkDirectorRuntime?.quietLatched, true);
-  setBarkDirectorQuietLatchForBench(false);
-  step(system, state, 1);
-  assert.equal(system._barkQuiet, null);
-  setBarkDirectorQuietLatchForBench(true);
 });

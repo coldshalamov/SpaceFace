@@ -16,7 +16,6 @@
 // Prints one JSON block and exits 1 when any target fails.
 
 import { runBotSession } from '../src/testing/bots/runner.js';
-import { setBarkRadioRulesForBench } from '../src/systems/barkDirector.js';
 import {
   BARK_LINE_REPEAT_S,
   BARK_SPEAKER_GAP_S,
@@ -160,8 +159,6 @@ async function soakOne({ mode, seed, rounds, persona }) {
 }
 
 const args = parseArgs(process.argv.slice(2));
-// `--rules=off` measures the pre-CX-061 radio on the same seed. Production has them on.
-setBarkRadioRulesForBench(args.rules !== 'off');
 const runs = [];
 for (const seed of (args.seedList.length ? args.seedList : [4242])) {
   runs.push(await soakOne({ mode: args.mode, seed, rounds: args.rounds, persona: args.persona }));

@@ -426,29 +426,6 @@ export const LANE_HORN_BARK_GAP_S = 4;
 export const LANE_HORN_DOCK_GAP_S = 90;
 export const LANE_HORN_GRUDGE_S = 45;
 
-/** Bench A/B: production default ON. Quiet latch skips barkDirector
- * ensureActivityClassified + living-actor bark/hail census when no eligible
- * speak/hail/near-miss/stunt work remains. Soft-GPU fps not claimed. Fresh
- * registry.step / HUD-adjacent radio residual after #152 flybyFocus (not
- * flyby / pirate-star / bounty / salvage / sanctuary / cones / catch-nets clusters). */
-let BARK_DIRECTOR_QUIET_LATCH = true;
-export function setBarkDirectorQuietLatchForBench(enabled) {
-  BARK_DIRECTOR_QUIET_LATCH = enabled !== false;
-}
-export function getBarkDirectorQuietLatchForBench() {
-  return BARK_DIRECTOR_QUIET_LATCH !== false;
-}
-
-/** Bench A/B for CX-061: production default ON. Off restores the pre-CX-061 radio (no mode,
- *  repeat, speaker or lull rules) so a bot run can measure what the rules changed. */
-let BARK_RADIO_RULES = true;
-export function setBarkRadioRulesForBench(enabled) {
-  BARK_RADIO_RULES = enabled !== false;
-}
-export function getBarkRadioRulesForBench() {
-  return BARK_RADIO_RULES !== false;
-}
-
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const BARK_DIRECTOR_QUIET_RESCAN_TICKS = 30;
 
@@ -802,6 +779,7 @@ export const barkDirector = {
     this._bodyNearMisses = new Map();
     this._barkQuiet = null;
     this._barkWakeSeq = 0;
+    this._subscriptions = [];
     this._npcCounterplayCensusTick = null;
     this._npcCounterplayPressing = false;
     this._onEntitySpawnedBark = (payload) => {
@@ -944,93 +922,93 @@ export const barkDirector = {
     this._onFulfillmentProvoked = (payload) => this._speakFulfillmentProvoked(payload || {});
     this._onAdministrativeRouting = (payload) => this._speakAdministrativeRouting(payload || {});
     if (this.bus && typeof this.bus.on === 'function') {
-      this.bus.on('entity:spawned', this._onEntitySpawnedBark, { presentation: true });
-      this.bus.on('entity:spawned', this._onCounterHintSpawn, { presentation: true });
-      this.bus.on('ai:flee', this._onFlee);
-      this.bus.on('save:loaded', this._onStuntLoad);
-      this.bus.on('ai:reinforcementScheduled', this._onReinforcement);
-      this.bus.on('combat:outcome', this._onCombatOutcome);
-      this.bus.on('ai:telegraph', this._onAttackTelegraph);
-      this.bus.on('encounter:telegraph', this._onAttackTelegraph);
-      this.bus.on('ship:livingHullChanged', this._onHullHistory);
-      this.bus.on('voice:surface', this._onStuntSurface);
-      this.bus.on('combat:damage', this._onStuntDamage, { presentation: true });
-      this.bus.on('story:stuntIncidentUpdated', this._onStuntTrick);
-      this.bus.on('story:stuntIncidentRecorded', this._onStuntTrick);
-      this.bus.on('freight:cargoSpilled', this._onCargoSpilled);
-      this.bus.on('freight:raiderEscaped', this._onRaiderEscaped);
-      this.bus.on('cargo:jettisoned', this._onCargoJettisoned);
-      this.bus.on('entity:killed', this._onCargoKilled, { presentation: true });
-      this.bus.on('entity:killed', this._onVictimKilled, { presentation: true });
-      this.bus.on('law:dispatchStarted', this._onLawDispatchStarted);
-      this.bus.on('law:wantedWarrantPosted', this._onLawWarrantPosted);
-      this.bus.on('law:wantedCheckpointPosted', this._onLawCheckpointPosted);
-      this.bus.on('wreckEcology:scavenged', this._onRivalCut);
-      this.bus.on('wreckEcology:rivalPressured', this._onRivalPressured);
-      this.bus.on('wreckEcology:departed', this._onRivalDeparted);
-      this.bus.on('vultures:dispatch', this._onVultureArrived);
-      this.bus.on('vultures:race', this._onVultureRace);
-      this.bus.on('vultures:departed', this._onVultureDeparted);
+      this._subscribe('entity:spawned', this._onEntitySpawnedBark, { presentation: true });
+      this._subscribe('entity:spawned', this._onCounterHintSpawn, { presentation: true });
+      this._subscribe('ai:flee', this._onFlee);
+      this._subscribe('save:loaded', this._onStuntLoad);
+      this._subscribe('ai:reinforcementScheduled', this._onReinforcement);
+      this._subscribe('combat:outcome', this._onCombatOutcome);
+      this._subscribe('ai:telegraph', this._onAttackTelegraph);
+      this._subscribe('encounter:telegraph', this._onAttackTelegraph);
+      this._subscribe('ship:livingHullChanged', this._onHullHistory);
+      this._subscribe('voice:surface', this._onStuntSurface);
+      this._subscribe('combat:damage', this._onStuntDamage, { presentation: true });
+      this._subscribe('story:stuntIncidentUpdated', this._onStuntTrick);
+      this._subscribe('story:stuntIncidentRecorded', this._onStuntTrick);
+      this._subscribe('freight:cargoSpilled', this._onCargoSpilled);
+      this._subscribe('freight:raiderEscaped', this._onRaiderEscaped);
+      this._subscribe('cargo:jettisoned', this._onCargoJettisoned);
+      this._subscribe('entity:killed', this._onCargoKilled, { presentation: true });
+      this._subscribe('entity:killed', this._onVictimKilled, { presentation: true });
+      this._subscribe('law:dispatchStarted', this._onLawDispatchStarted);
+      this._subscribe('law:wantedWarrantPosted', this._onLawWarrantPosted);
+      this._subscribe('law:wantedCheckpointPosted', this._onLawCheckpointPosted);
+      this._subscribe('wreckEcology:scavenged', this._onRivalCut);
+      this._subscribe('wreckEcology:rivalPressured', this._onRivalPressured);
+      this._subscribe('wreckEcology:departed', this._onRivalDeparted);
+      this._subscribe('vultures:dispatch', this._onVultureArrived);
+      this._subscribe('vultures:race', this._onVultureRace);
+      this._subscribe('vultures:departed', this._onVultureDeparted);
       // The saved captain's gift pod clearing the bay speaks from the hull that owed it.
-      this.bus.on('gratitude:parcel', this._onGratitudeParcel);
-      this.bus.on('law:reportIncidentReceipt', this._onLawReportReceipt);
-      this.bus.on('encounter:patrolIntervened', this._onPatrolIntervened);
-      this.bus.on('harasser:disengaged', this._onHarasserDisengaged);
-      this.bus.on('bounty:cooled', this._onBountyCooled);
-      this.bus.on('law:custodyAcknowledged', this._onCustodyAcknowledged);
+      this._subscribe('gratitude:parcel', this._onGratitudeParcel);
+      this._subscribe('law:reportIncidentReceipt', this._onLawReportReceipt);
+      this._subscribe('encounter:patrolIntervened', this._onPatrolIntervened);
+      this._subscribe('harasser:disengaged', this._onHarasserDisengaged);
+      this._subscribe('bounty:cooled', this._onBountyCooled);
+      this._subscribe('law:custodyAcknowledged', this._onCustodyAcknowledged);
       // FB-040 — the law step receipts read back in the lawful register, one line each,
       // through the same bark-channel arbiter slot every other law voice spends.
-      this.bus.on('law:fineAssessed', this._onLawFineAssessed);
-      this.bus.on('law:sanctuaryWithdrawal', this._onLawSanctuaryWithdrawal);
-      this.bus.on('law:responseDeferred', this._onLawResponseDeferred);
-      this.bus.on('law:response', this._onLawResponse);
-      this.bus.on('law:incidentResolved', this._onLawIncidentResolved);
-      this.bus.on('law:wantedWarrantReleased', this._onLawWarrantReleased);
-      this.bus.on('law:distressRaised', this._onLawDistressRaised);
-      this.bus.on('factionPresence:fulfillmentProvoked', this._onFulfillmentProvoked);
-      this.bus.on('factionPresence:administrativeRouting', this._onAdministrativeRouting);
-      this.bus.on('heat:changed', this._onHeatWantedCrossed);
-      this.bus.on('tether:released', this._onBodyReleased);
+      this._subscribe('law:fineAssessed', this._onLawFineAssessed);
+      this._subscribe('law:sanctuaryWithdrawal', this._onLawSanctuaryWithdrawal);
+      this._subscribe('law:responseDeferred', this._onLawResponseDeferred);
+      this._subscribe('law:response', this._onLawResponse);
+      this._subscribe('law:incidentResolved', this._onLawIncidentResolved);
+      this._subscribe('law:wantedWarrantReleased', this._onLawWarrantReleased);
+      this._subscribe('law:distressRaised', this._onLawDistressRaised);
+      this._subscribe('factionPresence:fulfillmentProvoked', this._onFulfillmentProvoked);
+      this._subscribe('factionPresence:administrativeRouting', this._onAdministrativeRouting);
+      this._subscribe('heat:changed', this._onHeatWantedCrossed);
+      this._subscribe('tether:released', this._onBodyReleased);
       this._onSpillNoticed = (payload) => this._speakSpillNotice(payload || {});
       this._onLoadEmpty = (payload) => this._speakEmptyLoad(payload || {});
       this._onRichSeamHelp = (payload) => this._speakRichSeamHelp(payload || {});
-      this.bus.on('traffic:spillNoticed', this._onSpillNoticed);
-      this.bus.on('npcjobs:loadEmpty', this._onLoadEmpty);
-      this.bus.on('traffic:richSeamHelpReserved', this._onRichSeamHelp);
+      this._subscribe('traffic:spillNoticed', this._onSpillNoticed);
+      this._subscribe('npcjobs:loadEmpty', this._onLoadEmpty);
+      this._subscribe('traffic:richSeamHelpReserved', this._onRichSeamHelp);
       // WORLD-43 — the retargeting miner names the seam it worked out, in the miner register.
       this._onMinerRelocated = (payload) => this._speakMinerSeamWorkedOut(payload || {});
-      this.bus.on('npcjobs:minerRelocated', this._onMinerRelocated);
+      this._subscribe('npcjobs:minerRelocated', this._onMinerRelocated);
       // WORLD-46 — remember a lane hauler while the raid is live, stamp one memory
       // when the player kills that raider, and thank them on the next crossing.
       this._liveHaulerRaids = new Map();
       this._onHaulerRaidTelegraph = (payload) => this._noteLiveHaulerRaid(payload || {});
       this._onHaulerRaidCleared = (payload) => this._forgetLiveHaulerRaid(payload || {});
       this._onHaulerRaidKill = (payload) => this._stampHaulerRescueFromKill(payload || {});
-      this.bus.on('encounter:ambientPredationTelegraph', this._onHaulerRaidTelegraph);
-      this.bus.on('encounter:ambientPredationCleared', this._onHaulerRaidCleared);
-      this.bus.on('entity:killed', this._onHaulerRaidKill);
+      this._subscribe('encounter:ambientPredationTelegraph', this._onHaulerRaidTelegraph);
+      this._subscribe('encounter:ambientPredationCleared', this._onHaulerRaidCleared);
+      this._subscribe('entity:killed', this._onHaulerRaidKill);
       this._onHaulerRegroup = (payload) => this._speakHaulerRegroup(payload || {});
-      this.bus.on('traffic:haulerRegroup', this._onHaulerRegroup);
+      this._subscribe('traffic:haulerRegroup', this._onHaulerRegroup);
       // inf-lane-horn — a civilian the player buzzed answers: its class horn at the hull, the
       // crew's line on a scrape or a repeat, dock control on the third pass in its shell.
       this._onLaneHorn = (payload) => this._answerLaneHorn(payload || {});
-      this.bus.on('traffic:nearMiss', this._onLaneHorn);
+      this._subscribe('traffic:nearMiss', this._onLaneHorn);
       this._onOreFlood = (payload) => this._speakOreFlood(payload || {});
-      this.bus.on('economy:oreFlood', this._onOreFlood);
+      this._subscribe('economy:oreFlood', this._onOreFlood);
       // inf-station-pa — the station's desk calls its own routine when the pilot can see it.
       this._onStationSideEvent = (payload) => this._speakStationPa(payload || {});
-      this.bus.on('station:sideEvent', this._onStationSideEvent);
+      this._subscribe('station:sideEvent', this._onStationSideEvent);
       this._onTumbleRake = (payload) => this._speakTumbleRake(payload || {});
       this._onThrownWreck = (payload) => this._speakThrownWreck(payload || {});
-      this.bus.on('combat:tumbleRake', this._onTumbleRake);
-      this.bus.on('combat:thrownWreck', this._onThrownWreck);
+      this._subscribe('combat:tumbleRake', this._onTumbleRake);
+      this._subscribe('combat:thrownWreck', this._onThrownWreck);
       // A failing hull confesses on the band before anyone decides what it is (rescue, salvage,
       // prey): the same drive-down seam the yard dispatch and surrender recovery already read.
       this._onDriveDown = (payload) => this._speakAdriftConfession(payload || {});
-      this.bus.on('combat:subsystemDisabled', this._onDriveDown);
+      this._subscribe('combat:subsystemDisabled', this._onDriveDown);
       // THE WORLD REMEMBERS (U-E): dock control greets a pilot the Record has made known.
       this._onDockDeed = (payload) => this._speakDockDeed(payload || {});
-      this.bus.on('dock:docked', this._onDockDeed);
+      this._subscribe('dock:docked', this._onDockDeed);
       this._onNpcCounterplay = (payload) => {
         if (!payload || payload.actorId == null) return;
         const admitted = admitNpcCounterplayBark(this, payload, this.state && this.state.simTime);
@@ -1085,7 +1063,7 @@ export const barkDirector = {
           });
         }
       };
-      this.bus.on('massline:npcCounterplay', this._onNpcCounterplay);
+      this._subscribe('massline:npcCounterplay', this._onNpcCounterplay);
       // Record-only, under its own handle: the spoken line belongs to the 'flee'-register
       // subscriber above — voicing this flat line too double-barked every mercy-disengage
       // (world-24 contract) — and sharing one field name left the first subscription
@@ -1097,9 +1075,9 @@ export const barkDirector = {
         this._harasserDepartures.push(bark);
         while (this._harasserDepartures.length > 32) this._harasserDepartures.shift();
       };
-      this.bus.on('harasser:disengaged', this._onHarasserDepartureRecord);
-      this.bus.on(HITSTUN_IMPULSE_EVENT, this._onBodyShoved);
-      this.bus.on('physics:impact', this._onBodyImpact, { presentation: true });
+      this._subscribe('harasser:disengaged', this._onHarasserDepartureRecord);
+      this._subscribe(HITSTUN_IMPULSE_EVENT, this._onBodyShoved);
+      this._subscribe('physics:impact', this._onBodyImpact, { presentation: true });
     }
   },
 
@@ -1163,26 +1141,21 @@ export const barkDirector = {
     // census stays quiet; wake on membership, ship/drone spawn, combat/stunt/
     // body-near-miss cues, or 0.5 s rescan. Soft-GPU fps not claimed. Fresh
     // radio residual after #152 flybyFocus.
-    if (BARK_DIRECTOR_QUIET_LATCH !== false) {
-      const laneVersion = entityIndexLaneVersion(state, BARK_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-      const tick = state.tick | 0;
-      const wakeSeq = this._barkWakeSeq | 0;
-      const quiet = this._barkQuiet;
-      const nearMissBusy = !!(this._bodyNearMisses && this._bodyNearMisses.size);
-      const stuntBusy = barkPendingStuntBusy(state);
-      if (quiet
-        && !nearMissBusy
-        && !stuntBusy
-        && membership != null
-        && quiet.membership === membership
-        && quiet.wakeSeq === wakeSeq
-        && ((tick - (quiet.armedTick | 0)) < BARK_DIRECTOR_QUIET_RESCAN_TICKS)) {
-        publishBarkDirectorQuiet(state, true);
-        return;
-      }
-    } else if (this._barkQuiet) {
-      this._barkQuiet = null;
+    const laneVersion = entityIndexLaneVersion(state, BARK_QUIET_LANES);
+    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const wakeSeq = this._barkWakeSeq | 0;
+    const quiet = this._barkQuiet;
+    const nearMissBusy = !!(this._bodyNearMisses && this._bodyNearMisses.size);
+    const stuntBusy = barkPendingStuntBusy(state);
+    if (quiet
+      && !nearMissBusy
+      && !stuntBusy
+      && membership != null
+      && quiet.membership === membership
+      && quiet.wakeSeq === wakeSeq
+      && ((tick - (quiet.armedTick | 0)) < BARK_DIRECTOR_QUIET_RESCAN_TICKS)) {
+      publishBarkDirectorQuiet(state, true);
+      return;
     }
 
     ensureActivityClassified(state);
@@ -1210,24 +1183,22 @@ export const barkDirector = {
       if (this._hailPassingTraffic(entity, state, player)) spoke = true;
     });
 
-    if (BARK_DIRECTOR_QUIET_LATCH !== false) {
-      const nearMissBusy = !!(this._bodyNearMisses && this._bodyNearMisses.size);
-      const stuntBusy = barkPendingStuntBusy(state);
-      if (!spoke && !nearMissBusy && !stuntBusy) {
-        const laneVersion = entityIndexLaneVersion(state, BARK_QUIET_LANES);
-        const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-        if (membership != null) {
-          this._barkQuiet = {
-            membership,
-            wakeSeq: this._barkWakeSeq | 0,
-            armedTick: state.tick | 0,
-          };
-          publishBarkDirectorQuiet(state, true);
-        }
-      } else {
-        this._barkQuiet = null;
-        publishBarkDirectorQuiet(state, false);
+    const nearMissBusyAfter = !!(this._bodyNearMisses && this._bodyNearMisses.size);
+    const stuntBusyAfter = barkPendingStuntBusy(state);
+    if (!spoke && !nearMissBusyAfter && !stuntBusyAfter) {
+      const laneVersionAfter = entityIndexLaneVersion(state, BARK_QUIET_LANES);
+      const membershipAfter = laneVersionAfter === -1 ? entityIndexVersion(state) : laneVersionAfter;
+      if (membershipAfter != null) {
+        this._barkQuiet = {
+          membership: membershipAfter,
+          wakeSeq: this._barkWakeSeq | 0,
+          armedTick: state.tick | 0,
+        };
+        publishBarkDirectorQuiet(state, true);
       }
+    } else {
+      this._barkQuiet = null;
+      publishBarkDirectorQuiet(state, false);
     }
   },
 
@@ -1243,9 +1214,6 @@ export const barkDirector = {
     if (!request || !voice || typeof voice.say !== 'function') return false;
     // Only the radio carries the bark budget. Tutorials, alerts and story keep their channels.
     if (request.channel !== 'bark') return voice.say(request);
-    // Bench A/B only — production runs with the rules on. The switch exists so a bot run can
-    // measure the radio before and after the rules in one afternoon.
-    if (BARK_RADIO_RULES === false) return voice.say(request);
     const state = this.state;
     if (!state) return voice.say(request);
     const rt = barkDirectorRuntime(state);
@@ -3540,139 +3508,23 @@ export const barkDirector = {
     return true;
   },
 
+  _subscribe(event, handler, options) {
+    if (!this.bus || typeof this.bus.on !== 'function') return;
+    this.bus.on(event, handler, options);
+    this._subscriptions.push({ event, handler });
+  },
+
   destroy() {
     this._orchardEncounter?.destroy();
     this._orchardEncounter = null;
     if (this.bus && typeof this.bus.off === 'function') {
-      if (this._onEntitySpawnedBark) this.bus.off('entity:spawned', this._onEntitySpawnedBark);
-      if (this._onFlee) this.bus.off('ai:flee', this._onFlee);
-      if (this._onReinforcement) this.bus.off('ai:reinforcementScheduled', this._onReinforcement);
-      if (this._onCombatOutcome) this.bus.off('combat:outcome', this._onCombatOutcome);
-      if (this._onAttackTelegraph) {
-        this.bus.off('ai:telegraph', this._onAttackTelegraph);
-        this.bus.off('encounter:telegraph', this._onAttackTelegraph);
-      }
-      if (this._onHullHistory) this.bus.off('ship:livingHullChanged', this._onHullHistory);
-      if (this._onStuntSurface) this.bus.off('voice:surface', this._onStuntSurface);
-      if (this._onStuntLoad) this.bus.off('save:loaded', this._onStuntLoad);
-      if (this._onStuntDamage) this.bus.off('combat:damage', this._onStuntDamage);
-      if (this._onStuntTrick) this.bus.off('story:stuntIncidentUpdated', this._onStuntTrick);
-      if (this._onStuntTrick) this.bus.off('story:stuntIncidentRecorded', this._onStuntTrick);
-      if (this._onCargoSpilled) this.bus.off('freight:cargoSpilled', this._onCargoSpilled);
-      if (this._onRaiderEscaped) this.bus.off('freight:raiderEscaped', this._onRaiderEscaped);
-      if (this._onCargoJettisoned) this.bus.off('cargo:jettisoned', this._onCargoJettisoned);
-      if (this._onCargoKilled) this.bus.off('entity:killed', this._onCargoKilled);
-      if (this._onVictimKilled) this.bus.off('entity:killed', this._onVictimKilled);
-      if (this._onLawDispatchStarted) this.bus.off('law:dispatchStarted', this._onLawDispatchStarted);
-      if (this._onLawWarrantPosted) this.bus.off('law:wantedWarrantPosted', this._onLawWarrantPosted);
-      if (this._onLawCheckpointPosted) this.bus.off('law:wantedCheckpointPosted', this._onLawCheckpointPosted);
-      if (this._onRivalCut) this.bus.off('wreckEcology:scavenged', this._onRivalCut);
-      if (this._onRivalPressured) this.bus.off('wreckEcology:rivalPressured', this._onRivalPressured);
-      if (this._onRivalDeparted) this.bus.off('wreckEcology:departed', this._onRivalDeparted);
-      if (this._onVultureArrived) this.bus.off('vultures:dispatch', this._onVultureArrived);
-      if (this._onVultureRace) this.bus.off('vultures:race', this._onVultureRace);
-      if (this._onVultureDeparted) this.bus.off('vultures:departed', this._onVultureDeparted);
-      if (this._onGratitudeParcel) this.bus.off('gratitude:parcel', this._onGratitudeParcel);
-      if (this._onLawReportReceipt) this.bus.off('law:reportIncidentReceipt', this._onLawReportReceipt);
-      if (this._onPatrolIntervened) this.bus.off('encounter:patrolIntervened', this._onPatrolIntervened);
-      if (this._onHarasserDisengaged) this.bus.off('harasser:disengaged', this._onHarasserDisengaged);
-      if (this._onBountyCooled) this.bus.off('bounty:cooled', this._onBountyCooled);
-      if (this._onCustodyAcknowledged) this.bus.off('law:custodyAcknowledged', this._onCustodyAcknowledged);
-      if (this._onLawFineAssessed) this.bus.off('law:fineAssessed', this._onLawFineAssessed);
-      if (this._onLawSanctuaryWithdrawal) this.bus.off('law:sanctuaryWithdrawal', this._onLawSanctuaryWithdrawal);
-      if (this._onLawResponseDeferred) this.bus.off('law:responseDeferred', this._onLawResponseDeferred);
-      if (this._onLawResponse) this.bus.off('law:response', this._onLawResponse);
-      if (this._onLawIncidentResolved) this.bus.off('law:incidentResolved', this._onLawIncidentResolved);
-      if (this._onLawWarrantReleased) this.bus.off('law:wantedWarrantReleased', this._onLawWarrantReleased);
-      if (this._onLawDistressRaised) this.bus.off('law:distressRaised', this._onLawDistressRaised);
-      if (this._onCounterHintSpawn) this.bus.off('entity:spawned', this._onCounterHintSpawn);
-      if (this._onFulfillmentProvoked) this.bus.off('factionPresence:fulfillmentProvoked', this._onFulfillmentProvoked);
-      if (this._onAdministrativeRouting) this.bus.off('factionPresence:administrativeRouting', this._onAdministrativeRouting);
-      if (this._onHeatWantedCrossed) this.bus.off('heat:changed', this._onHeatWantedCrossed);
-      if (this._onBodyReleased) this.bus.off('tether:released', this._onBodyReleased);
-      if (this._onNpcCounterplay) this.bus.off('massline:npcCounterplay', this._onNpcCounterplay);
-      if (this._onHarasserDepartureRecord) this.bus.off('harasser:disengaged', this._onHarasserDepartureRecord);
-      if (this._onBodyShoved) this.bus.off(HITSTUN_IMPULSE_EVENT, this._onBodyShoved);
-      if (this._onBodyImpact) this.bus.off('physics:impact', this._onBodyImpact);
-      if (this._onSpillNoticed) this.bus.off('traffic:spillNoticed', this._onSpillNoticed);
-      if (this._onLoadEmpty) this.bus.off('npcjobs:loadEmpty', this._onLoadEmpty);
-      if (this._onRichSeamHelp) this.bus.off('traffic:richSeamHelpReserved', this._onRichSeamHelp);
-      if (this._onMinerRelocated) this.bus.off('npcjobs:minerRelocated', this._onMinerRelocated);
-      if (this._onHaulerRaidTelegraph) this.bus.off('encounter:ambientPredationTelegraph', this._onHaulerRaidTelegraph);
-      if (this._onHaulerRaidCleared) this.bus.off('encounter:ambientPredationCleared', this._onHaulerRaidCleared);
-      if (this._onHaulerRaidKill) this.bus.off('entity:killed', this._onHaulerRaidKill);
-      if (this._onHaulerRegroup) this.bus.off('traffic:haulerRegroup', this._onHaulerRegroup);
-      if (this._onLaneHorn) this.bus.off('traffic:nearMiss', this._onLaneHorn);
-      if (this._onOreFlood) this.bus.off('economy:oreFlood', this._onOreFlood);
-      if (this._onStationSideEvent) this.bus.off('station:sideEvent', this._onStationSideEvent);
-      if (this._onTumbleRake) this.bus.off('combat:tumbleRake', this._onTumbleRake);
-      if (this._onDriveDown) this.bus.off('combat:subsystemDisabled', this._onDriveDown);
-      if (this._onDockDeed) this.bus.off('dock:docked', this._onDockDeed);
+      for (const sub of this._subscriptions || []) this.bus.off(sub.event, sub.handler);
     }
-    this._onEntitySpawnedBark = null;
-    this._onFlee = null;
-    this._onReinforcement = null;
-    this._onCombatOutcome = null;
-    this._onAttackTelegraph = null;
-    this._onHullHistory = null;
-    this._onStuntTrick = null;
-    this._onStuntSurface = null;
+    this._subscriptions = null;
     this._onStuntLoad = null;
-    this._onStuntDamage = null;
-    this._onRaiderEscaped = null;
-    this._onNpcCounterplay = null;
-    this._onHarasserDepartureRecord = null;
-    this._onCargoSpilled = null;
-    this._onCargoJettisoned = null;
-    this._onCargoKilled = null;
-    this._onVictimKilled = null;
-    this._onLawDispatchStarted = null;
-    this._onLawWarrantPosted = null;
-    this._onLawCheckpointPosted = null;
-    this._onLawReportReceipt = null;
-    this._onPatrolIntervened = null;
-    this._onHarasserDisengaged = null;
-    this._onHeatWantedCrossed = null;
-    this._onBountyCooled = null;
-    this._onCustodyAcknowledged = null;
-    this._onLawFineAssessed = null;
-    this._onLawSanctuaryWithdrawal = null;
-    this._onLawResponseDeferred = null;
-    this._onLawResponse = null;
-    this._onLawIncidentResolved = null;
-    this._onRivalCut = null;
-    this._onRivalPressured = null;
-    this._onRivalDeparted = null;
-    this._onVultureArrived = null;
-    this._onVultureRace = null;
-    this._onVultureDeparted = null;
-    this._onGratitudeParcel = null;
-    this._onLawWarrantReleased = null;
-    this._onLawDistressRaised = null;
-    this._onCounterHintSpawn = null;
-    this._onFulfillmentProvoked = null;
-    this._onAdministrativeRouting = null;
-    this._onBodyReleased = null;
-    this._onBodyShoved = null;
-    this._onBodyImpact = null;
-    this._onSpillNoticed = null;
-    this._onLoadEmpty = null;
-    this._onRichSeamHelp = null;
-    this._onMinerRelocated = null;
-    this._onHaulerRaidTelegraph = null;
-    this._onHaulerRaidCleared = null;
-    this._onHaulerRaidKill = null;
-    this._onHaulerRegroup = null;
-    this._onLaneHorn = null;
     this._laneHornBarkAt = null;
     this._laneHornDockAt = null;
     this._laneHornGrudges = null;
-    this._onOreFlood = null;
-    this._onTumbleRake = null;
-    this._onThrownWreck = null;
-    this._onDockDeed = null;
-    this._onDriveDown = null;
-    this._onStationSideEvent = null;
     this._stationPaKeys = null;
     this._stationPaAt = null;
     this._oreFloodKeys = null;
