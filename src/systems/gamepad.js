@@ -111,7 +111,8 @@ export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
   pin: Object.freeze(['action']),      // X fires the anchor seed
   bomb: Object.freeze(['alt']),        // Y throws/detonates; press again to detonate
   rig: Object.freeze(['l1']),          // LB toggles the Plow
-  cycleTarget: Object.freeze(['l1+r3']), // LB+R3 cycles the target (R3 alone is the camera)
+  cycleTarget: Object.freeze(['l1+r3']), // LB+R3 is Tab: pick the nearest enemy, again to walk them (R3 alone is the camera)
+  cycleObject: Object.freeze(['l1+l3']), // LB+L3 is Shift-Tab: pick a rock, wreck or crate
   autoTarget: Object.freeze(['l1+dUp']), // LB+D-pad up toggles draw-to-fly / auto-target
   map: Object.freeze(['view']),
   steeringView: Object.freeze(['r3']), // R3: chase / overhead camera
@@ -366,6 +367,7 @@ const PAD_ACTION_CONTEXT = Object.freeze({
   boost: 'flight',
   brake: 'flight',
   cycleTarget: 'flight',
+  cycleObject: 'flight',
   autoTarget: 'flight',
   countermeasure: 'flight',
   travelBurn: 'flight',

@@ -586,6 +586,10 @@ export function applyFlightKeyEvent(host, event = {}) {
     pushTelekinesisEdge(host, 'cancel', true);
     return true;
   }
+  if (pressed && (code === 'Tab' || code === 'Backspace') && !telekinesisAiming(host)) {
+    pushSelectEdge(host, code === 'Backspace' ? 'clear' : (event.shiftKey === true ? 'shiftTab' : 'tab'));
+    return true;
+  }
   const action = actionForCode(host.state, code);
   if (!SAMPLED_EDGE_ACTIONS.has(action)) return true;
   if (!pressed && action !== 'tether') return true;
@@ -855,6 +859,7 @@ export function domKeyEvent(host, d = {}) {
     code: d.code,
     pressed: d.pressed === true,
     repeat: d.repeat === true,
+    shiftKey: d.shiftKey === true,
     blocked: d.blocked === true,
     tetherAttachment: d.tetherAttachment,
     tetherPreview: d.tetherPreview,
@@ -963,6 +968,32 @@ function publishTelekinesisEdges(host, state) {
   }
 }
 
+// --- selection edges (Tab, Shift-Tab, Backspace, the leash break) --------------------------------
+// One ordered list per tick, `state.input.selectEdges` = [{ kind: 'tab' | 'shiftTab' | 'break' |
+// 'clear', x, z }] (x, z = the pointer's world point). The targeting system reads it the same tick.
+// Tab picks a hostile, Shift-Tab an object, Backspace and a leash break drop the lock. Nothing here
+// runs while a telekinesis cast is open: its own keys and drags own the pointer then.
+const SELECT_EDGE_CAP = 16;
+
+function pushSelectEdge(host, kind) {
+  const pending = host._selPending || (host._selPending = []);
+  if (pending.length >= SELECT_EDGE_CAP) return;
+  const at = telekinesisCursor(host);
+  pending.push({ kind, x: at.x, z: at.z });
+}
+
+function publishSelectEdges(host, state) {
+  const inp = state && state.input;
+  if (!inp) return;
+  const out = Array.isArray(inp.selectEdges) ? inp.selectEdges : (inp.selectEdges = []);
+  out.length = 0;
+  const pending = host._selPending;
+  if (pending && pending.length) {
+    for (let i = 0; i < pending.length; i++) out.push(pending[i]);
+    pending.length = 0;
+  }
+}
+
 /** A blur, pause or screen over an open cast ends it: the sim sees a cancel, nothing fires. */
 function abandonTelekinesisGesture(host) {
   if (telekinesisAiming(host)) pushTelekinesisEdge(host, 'cancel', true);
@@ -1057,7 +1088,7 @@ export const input = {
     resetDynamicFlightStick(this, Math.max(1, viewportW), Math.max(1, viewportH));
     this._combatStickPilotRun = null;
     this._m0 = false; this._m1 = false;
-    this._tkRightHeld = false; this._tkLeftDown = false; this._tkPending = [];
+    this._tkRightHeld = false; this._tkLeftDown = false; this._tkPending = []; this._selPending = [];
     this._cmHeld = false;
     this._gamepadLifecycleQuarantine = freshGamepadLifecycleQuarantine();
     this._holdToggleLatches = Object.create(null);
@@ -1420,6 +1451,10 @@ export const input = {
     const offDeath = bus.on('player:death', () => releaseHullControls('player-death'));
     const offRespawn = bus.on('player:respawn', () => releaseHullControls('player-respawn'));
     const offMode = bus.on('mode:changed', () => { this._combatStickPilotRun = null; });
+    // The main-thread pointer leash (src/ui/pointerLeash.js) stretched past its break distance.
+    const offBreak = bus.on('ui:selectBreak', () => {
+      if (this._initialized && !telekinesisAiming(this)) pushSelectEdge(this, 'break');
+    });
     const offPause = bus.on('sim:pause', () => {
       // A modal can open and close between fixed ticks. Retire the old edges
       // here as well as in the modal update, without inventing a line release.
@@ -1458,6 +1493,7 @@ export const input = {
     if (typeof offRespawn === 'function') offs.push(offRespawn);
     if (typeof offMode === 'function') offs.push(offMode);
     if (typeof offPause === 'function') offs.push(offPause);
+    if (typeof offBreak === 'function') offs.push(offBreak);
     this._interruptControlOffs = offs;
   },
 
@@ -1697,6 +1733,16 @@ export const input = {
    * reticle, the fire button (RT / the touch fire key) throws along the aim, a second press cancels.
    * They publish the same ordered edges as the mouse, so the telekinesis system has one input path.
    */
+  /** Pad pair: LB+R3 picks a hostile (Tab), LB+L3 picks an object (Shift-Tab). Same edges as the keys. */
+  _deviceSelect(gp, inp) {
+    if (telekinesisAiming(this)) return;
+    const aim = inp.aimWorld;
+    if (!aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return;
+    const edges = inp.selectEdges || (inp.selectEdges = []);
+    if (this._padEdge(gp, 'cycleTarget')) edges.push({ kind: 'tab', x: aim.x, z: aim.z });
+    if (this._padEdge(gp, 'cycleObject')) edges.push({ kind: 'shiftTab', x: aim.x, z: aim.z });
+  },
+
   _deviceTelekinesis(state, gp, tp, p, inp, gpFire, tpFire) {
     const edges = inp.telekinesisEdges || (inp.telekinesisEdges = []);
     const fireHeld = gpFire || tpFire;
@@ -1796,6 +1842,7 @@ export const input = {
   update(dt, state) {
     if (this._flightEdgeFault) throw this._flightEdgeFault;
     publishTelekinesisEdges(this, state);
+    publishSelectEdges(this, state);
     // T15: drain or retire buffered edge-verbs. Docked, dead, or a fresh sector clears the
     // buffer outright — a press must never leap across a scene change.
     if (!this._edgeBuffer) this._edgeBuffer = createInputEdgeBuffer();
@@ -2209,6 +2256,7 @@ export const input = {
     // Pad and touch reach telekinesis through the same edges the mouse makes; while a cast is open
     // the fire button throws instead of shooting.
     this._deviceTelekinesis(state, gp, tp, p, inp, !!gpFire, !!tpFire);
+    this._deviceSelect(gp, inp);
     const tkDeviceAiming = telekinesisPhase(this) === 'aim';
     inp.fire = kbdFire || (!tkDeviceAiming && (gpFire || tpFire));
     // Explicit device input interrupts the drawn route without switching off gun targeting.

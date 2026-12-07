@@ -150,12 +150,11 @@ test('the class line is the yield mix for every rock type, and falls back when t
   }
 });
 
-test('flight Tab cycles the combat target and Backspace releases it', () => {
+test('flight Tab and Backspace stay out of DOM focus; selection is a flight-input edge, not a UI intent', () => {
   const h = inputHarness();
   assert.equal(press(h.listeners, 'Tab', 'Tab').defaultPrevented, true);
-  assert.deepEqual(h.events.findLast((event) => event.name === 'ui:cycleTarget')?.payload, { dir: 1 });
   assert.equal(press(h.listeners, 'Backspace', 'Backspace').defaultPrevented, true);
-  assert.equal(h.events.findLast((event) => event.name === 'ui:clearTarget')?.name, 'ui:clearTarget');
+  assert.equal(h.events.some((event) => event.name === 'ui:cycleTarget' || event.name === 'ui:clearTarget'), false);
   h.input.dispose();
 });
 

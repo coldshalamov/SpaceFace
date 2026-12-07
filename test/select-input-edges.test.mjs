@@ -1,0 +1,113 @@
+// Selection input: Tab, Shift-Tab and Backspace become ordered `state.input.selectEdges`; the pointer
+// leash (src/ui/pointerLeash.js) lets go only on a long drag, never on jitter or a click.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { input } from '../src/systems/input.js';
+import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
+import { createGameState } from '../src/core/gameState.js';
+import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
+import {
+  createPointerLeash, stepPointerLeash, movePointerLeash, leashBreakPx,
+} from '../src/ui/pointerLeash.js';
+
+function makeState() {
+  const state = createGameState(7);
+  state.mode = 'flight';
+  state.playerId = 1;
+  state.ui = { screenStack: [] };
+  state.player = { id: 1, alive: true };
+  state.entities = new Map([[1, {
+    id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
+  }]]);
+  state.run = { kind: 'survival', phase: 'active', ruleset: SWARM_RULESET, wave: 1 };
+  return state;
+}
+
+function makeHost(state) {
+  const handlers = new Map();
+  const bus = {
+    emit(name, payload) { for (const fn of handlers.get(name) || []) fn(payload); },
+    on(name, fn) { (handlers.get(name) || handlers.set(name, []).get(name)).push(fn); return () => {}; },
+  };
+  const host = Object.create(input);
+  host.init({ state, bus, helpers: {} });
+  return { host, bus };
+}
+
+const key = (host, state, code, extra = {}) => host.ingestLaneDomEvent({
+  ...flightKeyDownDescriptor(state, { code, key: code, timeStamp: 1000, ...extra }), blocked: false,
+});
+const tick = (host, state) => { host.update(1 / 60, state); return state.input.selectEdges.map((e) => ({ ...e })); };
+
+test('Tab is a tab edge, Shift-Tab a shiftTab edge, Backspace a clear edge, all at the pointer', () => {
+  const state = makeState();
+  const { host } = makeHost(state);
+  try {
+    host.ingestLaneDomEvent({ type: 'cursorProjection', x: 30, z: -40 });
+    key(host, state, 'Tab');
+    key(host, state, 'Tab', { shiftKey: true });
+    key(host, state, 'Backspace');
+    const edges = tick(host, state);
+    assert.deepEqual(edges.map((e) => e.kind), ['tab', 'shiftTab', 'clear']);
+    assert.deepEqual([edges[0].x, edges[0].z], [30, -40]);
+    assert.deepEqual(tick(host, state), [], 'the list is reset every tick');
+  } finally { host.destroy(); }
+});
+
+test('a held Tab (key repeat) is one edge, and Tab never reaches the key-edge queue', () => {
+  const state = makeState();
+  const { host } = makeHost(state);
+  try {
+    key(host, state, 'Tab');
+    key(host, state, 'Tab', { repeat: true });
+    assert.deepEqual(tick(host, state).map((e) => e.kind), ['tab']);
+  } finally { host.destroy(); }
+});
+
+test('Backspace while a telekinesis cast is open cancels the cast and clears no lock', () => {
+  const state = makeState();
+  state.player.telekinesis = { phase: 'aim' };
+  const { host } = makeHost(state);
+  try {
+    key(host, state, 'Backspace');
+    key(host, state, 'Tab');
+    assert.deepEqual(tick(host, state), []);
+    assert.deepEqual(state.input.telekinesisEdges.map((e) => e.kind), ['cancel']);
+  } finally { host.destroy(); }
+});
+
+test('the leash break from the main thread is a break edge, and never while aiming', () => {
+  const state = makeState();
+  const { host, bus } = makeHost(state);
+  try {
+    bus.emit('ui:selectBreak', { x: 1, y: 0 });
+    assert.deepEqual(tick(host, state).map((e) => e.kind), ['break']);
+    state.player.telekinesis = { phase: 'aim' };
+    bus.emit('ui:selectBreak', { x: 1, y: 0 });
+    assert.deepEqual(tick(host, state), []);
+  } finally { host.destroy(); }
+});
+
+test('leash: jitter and a click never break; the offset springs back when the pointer is still', () => {
+  const leash = createPointerLeash();
+  const max = leashBreakPx(1280, 800);
+  assert.equal(max, 170);
+  for (let i = 0; i < 40; i++) {
+    assert.equal(movePointerLeash(leash, i % 2 ? 3 : -3, i % 2 ? 2 : -2, max), null);
+    stepPointerLeash(leash, 1 / 60);
+  }
+  movePointerLeash(leash, 60, 0, max);
+  for (let i = 0; i < 60; i++) stepPointerLeash(leash, 1 / 60); // one second of stillness
+  assert.ok(leash.x < 60 * 0.2, 'a second of stillness drains most of the stretch');
+});
+
+test('leash: a long drag breaks in its own direction; the short side widens the distance', () => {
+  const leash = createPointerLeash();
+  const max = leashBreakPx(1920, 1080);
+  assert.equal(max, 1080 * 0.16 > 170 ? 1080 * 0.16 : 170);
+  let dir = null;
+  for (let i = 0; i < 30 && !dir; i++) dir = movePointerLeash(leash, 0, -12, max);
+  assert.ok(dir && dir.y < -0.99 && Math.abs(dir.x) < 1e-9, 'breaks upward, along the drag');
+  assert.deepEqual([leash.x, leash.y], [0, 0], 'the offset resets once it lets go');
+});

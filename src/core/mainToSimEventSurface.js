@@ -346,6 +346,7 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'ui:pushScreen',
   'ui:replaceScreen',
   'ui:restockBombRack',
+  'ui:selectBreak',
   'ui:ship:range',
   'ui:toast',
   'ui:toggleCargo',

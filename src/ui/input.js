@@ -1,9 +1,10 @@
 // UI key router (ARCHITECTURE §5.6) — a single document keydown listener for UI-OWNED keys.
 //
 // UI owns: ESC (back/pause), map bindings, T (tech), mission log, K (codex), F1/H (help),
-//          Tab (cycle target), Backspace (free aim), P (pause), E (dock in range / undock station hub; Enter secondary dock),
+//          P (pause), E (dock in range / undock station hub; Enter secondary dock),
 //          F5/F9 (quick save/load), cargo/comms overlays, mouse-wheel (camera zoom passthrough → camera:zoom).
-// The flight input system owns movement, aiming, fire and the Line binding.
+// The flight input system owns movement, aiming, fire, the Line binding and selection (Tab, Shift-Tab,
+// Backspace: it turns them into select edges); this router only keeps Tab from moving DOM focus.
 //
 // Routing rule: if a modal screen is open and it has a key handler, route there first
 // (ESC always = back). Otherwise translate UI-owned keys into intent events / screen pushes.
@@ -34,6 +35,7 @@ import { createDockIntent } from '../core/dockIntent.js';
 import { laneInputWrite } from '../core/simLaneCommands.js';
 import { activeAuthoredRace } from '../systems/racingSteer.js';
 import { isSwarmControls } from '../data/swarmControls.js';
+import { createPointerLeash, stepPointerLeash, movePointerLeash, resetPointerLeash, leashBreakPx } from './pointerLeash.js';
 import { contextUiAllowed, inputContextFor } from '../data/inputContexts.js';
 import { shouldFreezeFlightSubmit } from '../core/presentationFreeze.js';
 import { nearestSwarmFloorPad, swarmFloorPadQuote, SWARM_FLOOR_ARM_REQUEST } from '../data/swarmFloor.js';
@@ -886,21 +888,12 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       case 'F1': case 'h': case 'H':
         if (!contextUiAllowed(state, 'help')) return;
         ev.preventDefault(); screenManager.pushScreen('help'); return;
-      // Target/clear are selection-only, deliberately exempt from contextUiAllowed: they never
-      // open a surface or leave the current one, they only move or clear the UI-owned target
-      // (see src/ui/AGENTS.md). A docked pilot and a map reader keep that local selection act.
+      // Tab / Shift-Tab / Backspace are selection keys. The flight input system turns the same key event
+      // into a select edge (the event is not stopped here), so this router only keeps Tab from moving
+      // DOM focus and Backspace from navigating back.
       case 'Tab':
-        ev.preventDefault();
-        if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
-        bus.emit('ui:cycleTarget', { dir: ev.shiftKey ? -1 : 1 });
-        return;
       case 'Backspace':
         ev.preventDefault();
-        // While a telekinesis cast is open Backspace clears its boxes (the flight input system
-        // turns it into a cancel edge): the event must reach it and the target lock stays.
-        if (state.player?.telekinesis?.phase === 'aim') return;
-        if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
-        bus.emit('ui:clearTarget');
         return;
       // Dock / interact: default binding is `E` (spec §15.4), sourced from the live binding
       // registry so the prompt and handler can never drift. Enter remains a secondary trigger.
@@ -1336,6 +1329,40 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     document.addEventListener(type, onBlackoutPointerEvent, { capture: true, passive: false });
   }
   document.addEventListener('keydown', onKeyDown);
+
+  // The pointer leash: while a lock is shown, pointer motion stretches an elastic offset from the lock
+  // point that springs back when the pointer is still; only a long drag lets go (src/ui/pointerLeash.js).
+  const leash = createPointerLeash();
+  let leashButtons = 0;
+  function leashLive() {
+    const p = state.player;
+    return state.mode === 'flight' && p && p.targetId != null && p.telekinesis?.phase !== 'aim'
+      && !state.input?.autoFire && !(screenManager && screenManager.isOpen && screenManager.isOpen());
+  }
+  function onLeashPointer(ev) {
+    if (!leashLive() || ev.type !== 'mousemove' || (leashButtons & 1)) return;
+    const w = window.innerWidth || 0;
+    const h = window.innerHeight || 0;
+    const dir = movePointerLeash(leash, ev.movementX || 0, ev.movementY || 0, leashBreakPx(w, h));
+    if (dir) bus.emit('ui:selectBreak', dir);
+  }
+  const onLeashButtons = (ev) => { leashButtons = ev.buttons | 0; };
+  document.addEventListener('mousemove', onLeashPointer, true);
+  document.addEventListener('mousedown', onLeashButtons, true);
+  document.addEventListener('mouseup', onLeashButtons, true);
+  function tickLeash(dt) {
+    const render = state.render;
+    if (!leashLive()) {
+      resetPointerLeash(leash);
+      if (render && render.pointerLeash) render.pointerLeash = null;
+      return;
+    }
+    stepPointerLeash(leash, dt);
+    if (!render) return;
+    const lp = render.pointerLeash || (render.pointerLeash = { x: 0, y: 0, max: 0 });
+    lp.x = leash.x; lp.y = leash.y;
+    lp.max = leashBreakPx(window.innerWidth || 0, window.innerHeight || 0);
+  }
   window.addEventListener('wheel', onWheel, { passive: false });
   const clearGamepadFocus = (ev) => {
     document.documentElement.classList.remove('sf-gamepad-focus');
@@ -1840,9 +1867,6 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       if (gp.actions.codex && gp.actions.codex.pressed && contextUiAllowed(state, 'codex')) {
         screenManager.pushScreen('codex');
       }
-      if (gp.actions.cycleTarget && gp.actions.cycleTarget.pressed) {
-        bus.emit('ui:cycleTarget', { dir: 1 });
-      }
     }
 
     // Start toggles pause even when the pause menu itself is open.
@@ -1864,6 +1888,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
 
   function tick(dt) {
     if (flightHudFocus) validateFlightHudFocus();
+    tickLeash(dt);
     // Gesture capture must own the sample itself. Applying this after gp.tick commits the
     // first modifier as a solo press, and eats the first ordinary press after cancellation.
     if (gp) gp.captureMode = !!getGamepadCaptureHandler();
@@ -1919,6 +1944,9 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         document.removeEventListener(type, onBlackoutPointerEvent, true);
       }
       document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousemove', onLeashPointer, true);
+      document.removeEventListener('mousedown', onLeashButtons, true);
+      document.removeEventListener('mouseup', onLeashButtons, true);
       window.removeEventListener('wheel', onWheel);
       document.removeEventListener('pointerdown', clearGamepadFocus, true);
       document.removeEventListener('mousedown', preventFlightHudMouseFocus, true);

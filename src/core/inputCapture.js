@@ -177,6 +177,7 @@ export function flightKeyDownDescriptor(state, e, aimSample) {
     code: eventCode(e),
     pressed: true,
     repeat: e.repeat === true,
+    shiftKey: e.shiftKey === true,
     timeStamp: e.timeStamp,
     capturedAt: eventCaptureWallMs(e),
     blocked: modalInputActive() || isTextEntryTarget(e.target) || isUiCommandTarget(e.target)

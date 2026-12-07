@@ -90,19 +90,19 @@ test('holding HUD focus does not trigger layout reads each frame',()=>{
   } finally {f.close();}
 });
 
-test('world Tab targets; F10 enters visible HUD control, releases held input, and native keys stay native',()=>{
+test('world Tab stays out of DOM focus (the flight input turns it into a select edge); F10 enters visible HUD control, releases held input, and native keys stay native',()=>{
   const f=setup();try {
     const hidden=f.control();hidden.hidden=true; const summary=f.control();
-    assert.equal(f.key('Tab').prevented,true);assert.deepEqual(f.cycles,[1]);
-    assert.equal(f.key('Tab',{shiftKey:true}).prevented,true);assert.deepEqual(f.cycles,[1,-1]);
+    assert.equal(f.key('Tab').prevented,true);assert.deepEqual(f.cycles,[],'selection is a sim edge now, not a ui:cycleTarget');
+    assert.equal(f.key('Tab',{shiftKey:true}).prevented,true);assert.deepEqual(f.cycles,[]);
     const enter=f.key('F10');assert.equal(enter.prevented,true);assert.equal(f.doc.activeElement,summary);
     assert.deepEqual(f.releases,['flight-hud-focus']);
-    const tab=f.key('Tab');assert.equal(tab.prevented,false);assert.equal(tab.stopped,true);assert.deepEqual(f.cycles,[1,-1]);
+    const tab=f.key('Tab');assert.equal(tab.prevented,false);assert.equal(tab.stopped,true);assert.deepEqual(f.cycles,[]);
     const space=f.key(' ');assert.equal(space.prevented,false);assert.equal(space.stopped,true);
     f.bus.emit('dock:range',{stationId:'s',inRange:true});
     const enterButton=f.key('Enter');assert.equal(enterButton.prevented,false);assert.equal(f.docks,0);
     const exit=f.key('F10');assert.equal(exit.prevented,true);assert.equal(f.doc.activeElement,f.doc.body);
-    f.key('Tab');assert.deepEqual(f.cycles,[1,-1,1]);
+    f.key('Tab');assert.deepEqual(f.cycles,[]);
   } finally {f.close();}
 });
 
