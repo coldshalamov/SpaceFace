@@ -116,6 +116,8 @@ ${DOOR} > .of-door__art::before {
 ${DOOR} > .of-door__art::after {
   content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
   box-shadow:inset 0 1px 0 var(--dp-fin-hair-hi), inset 0 -1px 0 rgb(0 0 0 / .6), inset 0 -18px 18px -14px rgb(0 0 0 / .45); }
+/* a bottom scrim under each door's picture: the card heading below it never reads over bright art */
+${DOOR} > .of-door__art::after { background:linear-gradient(to top, rgb(12 12 13 / .78), rgb(12 12 13 / 0) 58%); }
 ${DOOR}[data-door="swarm"] > .of-door__art { --door-img:url("${SWARM_IMG}"); --door-img-pos:50% 42%; }
 ${DOOR}[data-door="adventure"] > .of-door__art { --door-img:url("${ADVENTURE_IMG}"); --door-img-pos:58% 46%; }
 /* the kind of run is a small badge on the picture, inset from the card's corner as a badge on a photo is */
@@ -216,6 +218,8 @@ ${T} > .dp-frame__foot { grid-area:auto !important; position:absolute !important
 /* Credits · Achievements on the left; the build string stands apart at the far right, quieter and in
    tabular figures, so the line reads as two links and a stamp rather than one run-on sentence */
 ${T} > .dp-frame__foot > .of-title-foot__dot { opacity:.6; }
+/* the build string belongs to Credits (which prints the version); the title face carries none of it */
+${T} > .dp-frame__foot > .of-title-build { display:none !important; }
 ${T} > .dp-frame__foot > .of-title-build { margin-left:auto; display:inline-flex; align-items:center; gap:8px;
   font:500 12px/1.4 ${READ}; letter-spacing:.06em; font-variant-numeric:tabular-nums; }
 ${T} > .dp-frame__foot > .of-title-build, ${T} > .dp-frame__foot > .of-title-build * { color:rgb(255 255 255 / .55) !important; }
