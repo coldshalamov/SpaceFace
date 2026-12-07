@@ -3708,6 +3708,7 @@ export class Sg02DynamicBodyOwner {
           const otherGroups = computeCollisionGroups(other.entity, other.spec, otherMaterial);
           const otherMember = (otherGroups >>> 16) & 0xffff;
           if ((candidateMember & (otherGroups & 0xffff)) === 0 || (otherMember & candidateFilter) === 0) continue;
+          if (lanternWardOpenWellPair(candidateEntity, other.entity)) continue;
           partners.push({ rec: other, x: partnerX, z: partnerZ, reach });
           if (!coincident && pointHitsCoincidentWindow(other, partnerX, partnerZ, posX, posZ)) {
             coincident = true;
@@ -6451,6 +6452,15 @@ function computeCollisionGroups(entity, spec, material) {
   }
   // Solids (stations, rocks, default) collide with everything
   return (COLLISION_GROUP_SOLID << 16) | (COLLISION_GROUP_SOLID | COLLISION_GROUP_CRAFT | COLLISION_GROUP_DEBRIS | COLLISION_GROUP_PICKUP);
+}
+
+// Lantern Ward's lamp seats in the cradle's open center well by construction. The cradle's
+// conservative body centre is concentric with the lamp, but its collision rails intentionally
+// leave that well empty; treating the pair as a degenerate contact would tear the authored seat
+// apart whenever both bodies are reconstructed in lamp-first order.
+function lanternWardOpenWellPair(entityA, entityB) {
+  const a = entityA?.data?.lanternWardRole, b = entityB?.data?.lanternWardRole;
+  return (a === 'cradle' && b === 'lamp') || (a === 'lamp' && b === 'cradle');
 }
 
 // Would the two bodies actually form a contact pair? The coincident-spawn ladder must model the
