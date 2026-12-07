@@ -11781,6 +11781,45 @@
      "intentAppend": "\n\nLEAD 23:20: building (Sonnet builder); call sites confirmed at fields.js:1525, bombs.js:1206, impulseCharges.js:1475, massSeed.js:441/801/833, none pass a power."
     },
     "reason": "building claude"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.load-session",
+    "fields": {
+     "status": "landed",
+     "landedIn": "a104902dc8a",
+     "intentAppend": "\n\nLEAD 23:35: landed 7ee4a93b014, e1bce0bce6b, 845b9c7b469, a104902dc8a: the 12 forwarding render-state keys are gone, ~208 files read the LoadSession, sim writes go through state.render.armSectorShellAdmission(enterSerial), tests seed through stageLoadSession, a pin test guards the deleted keys. check:sim exact. HEAD reds it listed are being placed by the lead (wf_cbcd3e41-9b5)."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.stock-hold-removal",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 23:35: building (Sonnet load-session builder, next job)."
+    },
+    "reason": "building claude"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.powers-bends-live",
+    "fields": {
+     "status": "landed",
+     "landedIn": "e7177e5e278",
+     "intentAppend": "\n\nLEAD 23:35: landed e7177e5e278: every caller names its power (power is now required), Shockwave bends Shove only; no other dead Pilot Tree cards found; check:sim exact."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.style-tokens-lint",
+    "fields": {
+     "status": "landed",
+     "landedIn": "b2da648b65a",
+     "intentAppend": "\n\nLEAD 23:35: landed 64d4e9214fd, 080c130d6d4, c163e323607, d27010284ae, b2da648b65a: --dp-sp scale and card pads, three text tones (4.5:1 tested), lamp roles, z ladder, one @layer order, ORRERY tokens folded into Deckplate, --k-fs ramp deleted (kit hero 112->132, Swarm door name 160->132 px), lint with an empty MOVED list. Open: the station rows sit ~1 px higher (station scope reads the Deckplate ramp); --dp-text-3 unmeasured on a live screen; ui-contrast needs an export for ds-bench-audit; check:colour-tokens red in styles/ui.css predates this job (378 literal lines before and after)."
+    },
+    "reason": "landed"
    }
   ]
  }
