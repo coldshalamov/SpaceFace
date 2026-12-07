@@ -251,6 +251,30 @@ test('Cold Grip: a freshly boxed body is stopped dead and loses control, ready f
   const plain = run([]);
   assert.ok(!plain.status && !plain.impulse, 'no node, no hold');
   const cold = run(['conjurer_cold_grip']);
-  assert.deepEqual(cold.status, [2, 'status_tumbling', 120], 'the boxed body lost control for two seconds');
+  assert.deepEqual(cold.status.slice(0, 2), [2, 'status_tumbling'], 'the boxed body lost control (the two-second tail is tested below)');
   assert.ok(cold.impulse && cold.impulse.x < 0 && Math.abs(cold.impulse.z) < 1e-6, 'a counter-impulse cancels its drift');
+});
+
+test('Cold Grip: the hold outlasts the next tick, lasts while boxed, and ends about two seconds after the throw', async () => {
+  const { createCombatKernel } = await import('../src/combat/kernel.js');
+  const { tumbleStates } = await import('../src/systems/tumbleStates.js');
+  const h = boot();
+  h.state.run.pilot = { nodes: ['conjurer_cold_grip'], points: {}, level: 5 };
+  const kernel = createCombatKernel({ state: h.state, bus: h.system.bus, helpers: {} });
+  h.system.registry = { get: (id) => (id === 'combat' ? { kernel } : null) };
+  const tumble = Object.create(tumbleStates);
+  tumble.init({ state: h.state, bus: h.system.bus, helpers: {}, registry: h.system.registry });
+  const held = () => !!h.state.combat?.entities?.['2']?.statuses?.status_tumbling;
+  const tick = (...edges) => { h.step(...edges); kernel.prePhysics(DT); tumble.update(DT, h.state); };
+  tick(R(true, 0, 0));
+  tick(R(true, 80, 80)); tick(R(false, 150, 150));
+  for (let i = 0; i < 8; i++) tick();
+  assert.equal(h.tk().phase, 'aim', 'still aiming');
+  assert.ok(held(), 'boxed: still held several ticks after the box closed');
+  tick(L(true, 0, 0)); tick(L(false, 100, 0));
+  assert.equal(h.tk().phase, 'idle', 'the throw ended the cast');
+  for (let i = 0; i < 100; i++) tick();
+  assert.ok(held(), 'a second after the throw it is still out of control');
+  for (let i = 0; i < 40; i++) tick();
+  assert.ok(!held(), 'about two seconds after the throw the hold is over');
 });

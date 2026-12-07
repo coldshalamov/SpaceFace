@@ -30,6 +30,10 @@ import {
 } from '../data/telekinesis.js';
 
 const LAST_CAST_IDS_MAX = 32;
+// While a body stays boxed its hold has no end of its own: a far 'until' and a long tick budget, both
+// replaced by the 2 s release stamp when the cast ends.
+const COLD_GRIP_BOXED_S = 600;
+const COLD_GRIP_BOXED_TICKS = 36000;
 const SLOW_REQUEST = Object.freeze({
   scale: TELEKINESIS_SCALE, easeMs: TELEKINESIS_EASE_IN_MS, releaseEaseMs: TELEKINESIS_EASE_OUT_MS,
 });
@@ -180,10 +184,40 @@ export const telekinesis = {
   },
 
   // Cold Grip: a body inside a freshly closed box stops dead (a counter-impulse cancels its velocity) and
-  // loses control (status_tumbling, the same fact the AI reads as decontrolled) until the throw.
-  _coldGrip(state, box) {
+  // loses control (status_tumbling, the same fact the AI reads as decontrolled) for as long as it stays
+  // boxed, then for TELEKINESIS_COLD_GRIP_S more seconds after the throw or the leave (_coldRelease).
+  // tumbleStates ends a tumble when simTime reaches data.until, so the open-ended hold carries a far
+  // 'until' and a long tick budget; the release re-stamps both to now + 2 s.
+  _holdStatus(state, body, kernel, ticks, untilS) {
+    const now = Number.isFinite(state.simTime) ? state.simTime : state.tick / 60;
+    const runtime = ensureCombatant(state, body, kernel.catalog);
+    kernel.statuses.schedule(body, runtime, {
+      id: 'status_tumbling', stacks: 1, durationTicks: ticks, applyTick: state.tick,
+      data: { kind: 'weapon_tumble', startedAt: now, until: now + untilS },
+    }, { attackerId: state.playerId, actionId: null });
+  },
+
+  _coldRelease(state) {
+    const held = this._held;
+    if (!held || held.size === 0) return;
+    const kernel = this._kernel();
+    if (kernel && state) {
+      for (const body of held.values()) {
+        if (body.alive === false) continue;
+        this._holdStatus(state, body, kernel, Math.ceil(TELEKINESIS_COLD_GRIP_S * 60), TELEKINESIS_COLD_GRIP_S);
+      }
+    }
+    held.clear();
+  },
+
+  _kernel() {
     const combat = this.registry && this.registry.get && this.registry.get('combat');
-    const kernel = combat && combat.kernel ? combat.kernel : null;
+    return combat && combat.kernel && combat.kernel.statuses && combat.kernel.catalog ? combat.kernel : null;
+  },
+
+  _coldGrip(state, box) {
+    const kernel = this._kernel();
+    const held = this._held || (this._held = new Map());
     telekinesisBoxQuery(box, _query);
     queryPhysicalBodies(state, _query.center, _query.radius, this.helpers, _bodies, {
       collisionRadii: true,
@@ -201,12 +235,9 @@ export const telekinesis = {
           provenance: { actorId: state.playerId, weaponId: null, tag: 'telekinesis', tick: state.tick },
         }, _impulseOptions);
       }
-      if (kernel && kernel.statuses && kernel.catalog) {
-        const runtime = ensureCombatant(state, body, kernel.catalog);
-        kernel.statuses.schedule(body, runtime, {
-          id: 'status_tumbling', stacks: 1,
-          durationTicks: Math.ceil(TELEKINESIS_COLD_GRIP_S * 60), applyTick: state.tick,
-        }, { attackerId: state.playerId, actionId: null });
+      if (kernel) {
+        this._holdStatus(state, body, kernel, COLD_GRIP_BOXED_TICKS, COLD_GRIP_BOXED_S);
+        held.set(body.id, body);
       }
     }
     _bodies.length = 0;
@@ -227,6 +258,7 @@ export const telekinesis = {
 
   _leave(state, tk, reason) {
     const wasAim = tk.phase === 'aim';
+    this._coldRelease(state);
     tk.phase = 'idle';
     tk.boxes.length = 0;
     tk.vectorFrom = null;
@@ -292,6 +324,7 @@ export const telekinesis = {
   _hardReset(refill) {
     this._rightFrom = null;
     const state = this.state;
+    if (state) this._coldRelease(state);
     if (!state) return;
     const tk = state.player && state.player.telekinesis;
     const wasAim = !!(tk && tk.phase === 'aim');
