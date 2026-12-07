@@ -11,7 +11,7 @@ import { findBannedPlayerWords } from './lib/playerWords.mjs';
 import { PNG } from 'pngjs';
 import {
   BENCH_OPENERS, classifyRing, focusLimit, formatFocusVerdict, judgeArrowMoves, judgeFocusStop, judgePadGraph,
-  judgeTabOrder, ringBandContrast,
+  imageDiffPixels, judgeTabOrder, ringBandContrast,
 } from '../tools/ui-bench-controls.js';
 
 try { os.setPriority(os.constants.priority.PRIORITY_LOW); } catch { /* yield to the game */ }
@@ -298,7 +298,19 @@ async function focusWalk(page, id, restoreArrival) {
   for (let n = 0; n < cap; n++) {
     const r = await press('Tab');
     const prev = r.prevKey === null || r.prevKey === undefined ? null : records.findLast(rec => rec.key === r.prevKey);
-    if (prev && r.prevStyle && !prev.unfocused) prev.unfocused = r.prevStyle;
+    if (prev && r.prevStyle && !prev.unfocused) {
+      prev.unfocused = r.prevStyle;
+      // A ring the control's own style does not show (a child, a pseudo-element, a lifted row) is still
+      // a ring if the picture changes: compare the same box focused and unfocused.
+      const css = classifyRing(prev.stop.style, prev.unfocused).kind;
+      if ((css === 'none' || css === 'fill') && prev.image) {
+        try {
+          const clip = prev.image.clip;
+          const still = PNG.sync.read(await page.screenshot({ clip, timeout: args.timeoutMs }));
+          prev.pixelDiff = imageDiffPixels(prev.image.image, still);
+        } catch { prev.pixelDiff = null; }
+      }
+    }
     if (r.state === 'body') { closed = true; break; } // headless wraps to the page: the cycle's end, not a loss (T4)
     if (forward.some(s => s.key === r.key)) { closed = r.key === forward[0].key; break; }
     const rec = { key: r.key, stop: r.stop, unfocused: null, image: null };
@@ -318,7 +330,7 @@ async function focusWalk(page, id, restoreArrival) {
     clip.width = Math.min(viewport.width, Math.ceil(rr.right + 16)) - clip.x;
     clip.height = Math.min(viewport.height, Math.ceil(rr.bottom + 16)) - clip.y;
     if (!r.stop.hiddenBy && clip.width > 0 && clip.height > 0 && records.length < 120) {
-      try { const image = PNG.sync.read(await page.screenshot({ clip, timeout: args.timeoutMs })); rec.image = { image, origin: { x: clip.x, y: clip.y }, scale: image.width / clip.width }; }
+      try { const image = PNG.sync.read(await page.screenshot({ clip, timeout: args.timeoutMs })); rec.image = { image, clip: { ...clip }, origin: { x: clip.x, y: clip.y }, scale: image.width / clip.width }; }
       catch { rec.image = null; }
     }
     records.push(rec);
@@ -327,7 +339,8 @@ async function focusWalk(page, id, restoreArrival) {
   const ring = { visible: 0, total: records.length, weakest: null, unmeasured: 0, unmeasuredWhy: 'no screenshot' };
   let smallest = null;
   for (const rec of records) {
-    const kind = classifyRing(rec.stop.style, rec.unfocused);
+    let kind = classifyRing(rec.stop.style, rec.unfocused);
+    if (kind.kind === 'none' && rec.pixelDiff >= 8) { kind = { kind: 'fill', color: null, width: 0, expand: 0 }; }
     let ringContrast = null;
     if (kind.kind === 'outline' || kind.kind === 'shadow') {
       if (kind.color && rec.image) {

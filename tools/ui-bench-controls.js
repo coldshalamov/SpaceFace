@@ -408,6 +408,17 @@ export function ringBandContrast(image, origin, outer, color, scale = 1) {
   return { ratio: ratios[Math.floor((ratios.length - 1) * 0.1)], samples: ratios.length };
 }
 
+/** How many pixels differ (any channel by more than `tolerance`) between two same-size RGBA images; -1 when the sizes differ. */
+export function imageDiffPixels(a, b, tolerance = 12) {
+  if (!a || !b || a.width !== b.width || a.height !== b.height) return -1;
+  let count = 0;
+  for (let i = 0; i < a.data.length; i += 4) {
+    if (Math.abs(a.data[i] - b.data[i]) > tolerance || Math.abs(a.data[i + 1] - b.data[i + 1]) > tolerance
+      || Math.abs(a.data[i + 2] - b.data[i + 2]) > tolerance) count++;
+  }
+  return count;
+}
+
 export function focusLimit({ phone, viewport } = {}) {
   return phone || (viewport && viewport.width < 700) ? FOCUS_LIMIT_PHONE : FOCUS_LIMIT_DESKTOP;
 }

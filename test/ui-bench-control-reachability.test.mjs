@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import {
   measureControlReachability, resolveBenchControl, snapshotBenchControls,
   parseCssColor, contrastRatio, classifyRing, ringBandContrast, judgeFocusStop, judgeTabOrder, judgePadGraph,
-  judgeArrowMoves, formatFocusVerdict, readFocusStop, readFocusStyle, hiddenReason,
+  judgeArrowMoves, imageDiffPixels, formatFocusVerdict, readFocusStop, readFocusStyle, hiddenReason,
 } from '../tools/ui-bench-controls.js';
 
 function fixture() {
@@ -448,6 +448,15 @@ test('classifyRing and ringBandContrast read the ring the player sees', () => {
   assert.equal(Math.round(ringBandContrast(image(0), { x: 0, y: 0 }, outer, white).ratio), 21);
   assert.equal(ringBandContrast(image(255), { x: 0, y: 0 }, outer, white).ratio, 1);
   assert.equal(ringBandContrast(null, { x: 0, y: 0 }, outer, white), null, 'no screenshot, no measurement');
+});
+
+test('imageDiffPixels counts the pixels a focus ring changed', () => {
+  const flat = (v) => ({ width: 4, height: 4, data: Uint8ClampedArray.from({ length: 64 }, (_, i) => (i % 4 === 3 ? 255 : v)) });
+  const ringed = flat(0);
+  for (const px of [0, 1, 2]) ringed.data[px * 4] = 200;
+  assert.equal(imageDiffPixels(flat(0), flat(0)), 0);
+  assert.equal(imageDiffPixels(flat(0), ringed), 3);
+  assert.equal(imageDiffPixels(flat(0), { ...flat(0), width: 2 }), -1);
 });
 
 test('readFocusStop reads outline, shadow, hidden chain and hit parent over a stubbed computed style', () => {
