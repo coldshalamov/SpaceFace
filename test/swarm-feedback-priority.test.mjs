@@ -138,7 +138,7 @@ test('Swarm presenters separate the combat chain from world receipts and danger 
       const before = { hero: rect('.sf-sj__hero'), calls: rect('.sf-sj__calls'),
         toasts: rect('#toasts'), alert: rect('.sf-alert--floor'), text: document.getElementById('toasts').innerText,
         voice: document.querySelector('.sf-alert--floor').innerText };
-      bus.emit('voice:say', { channel: 'alert', kind: 'danger', priority: 110, text: 'TAKING FIRE', ttl: 3, id: 'danger' });
+      bus.emit('voice:say', { channel: 'alert', kind: 'danger', priority: 110, text: 'Taking fire', ttl: 3, id: 'danger' });
       voiceArbiter.update(0, state);
       const danger = document.querySelector('.sf-alert--floor').innerText;
       const dangerRect = rect('.sf-alert--floor');
@@ -166,7 +166,7 @@ test('Swarm presenters separate the combat chain from world receipts and danger 
     assert.match(outcome.before.voice, /REPAIR AVAILABLE/);
     assert.equal(overlaps(outcome.before.hero, outcome.before.alert), false, 'voice clears the chain');
     assert.equal(overlaps(outcome.before.toasts, outcome.before.alert), false, 'voice clears the receipts');
-    assert.match(outcome.danger, /TAKING FIRE/);
+    assert.match(outcome.danger, /Taking fire/);
     assert.equal(overlaps(outcome.before.hero, outcome.dangerRect), false, 'danger remains readable beside the chain');
     const relevant = await page.evaluate(() => {
       const { bus } = window.sfRecoveryFixture;

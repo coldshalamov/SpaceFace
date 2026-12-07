@@ -187,14 +187,15 @@ function alertLiveRegion(dom, live) {
 check('alerts exports voice-owned short-status policy (cargo/shield family)', () => {
   assert.ok(Array.isArray(VOICE_OWNED_ALERT_TEXTS) || VOICE_OWNED_ALERT_TEXTS.length >= 4);
   assert.ok(VOICE_OWNED_ALERT_TEXTS.includes('CARGO FULL'));
-  assert.ok(VOICE_OWNED_ALERT_TEXTS.includes('CARGO HOLD FULL'));
-  assert.ok(VOICE_OWNED_ALERT_TEXTS.includes('SHIELDS DOWN'));
-  assert.ok(VOICE_OWNED_ALERT_TEXTS.includes('SHIELD DOWN'));
+  assert.ok(VOICE_OWNED_ALERT_TEXTS.includes('Cargo hold full — dock to sell'));
+  assert.ok(VOICE_OWNED_ALERT_TEXTS.includes('Shield down — protect the hull'));
+  assert.ok(VOICE_OWNED_ALERT_TEXTS.includes('Taking fire'));
+  assert.ok(VOICE_OWNED_ALERT_TEXTS.includes('Out of fuel'));
   assert.equal(typeof isVoiceOwnedAlertToast, 'function');
   assert.equal(isVoiceOwnedAlertToast('CARGO FULL'), true);
-  assert.equal(isVoiceOwnedAlertToast('cargo hold full'), true);
-  assert.equal(isVoiceOwnedAlertToast('SHIELDS DOWN'), true);
-  assert.equal(isVoiceOwnedAlertToast('Shield down'), true);
+  assert.equal(isVoiceOwnedAlertToast('cargo hold full — dock to sell'), true);
+  assert.equal(isVoiceOwnedAlertToast('shield down — protect the hull'), true);
+  assert.equal(isVoiceOwnedAlertToast('Shield down — protect the hull'), true);
   // Long tutorial / ACK strings must NOT be owned (onboarding + market toasts pass through).
   assert.equal(
     isVoiceOwnedAlertToast('Cargo hold full! Dock at a station to audit or sell the sample and free up space.'),
@@ -246,10 +247,10 @@ check('runtime: _fromVoice and CARGO FULL never create toast cards or toast-live
   const toasts = createToasts({ bus });
   void toasts;
 
-  bus.emit('toast', { text: 'CARGO HOLD FULL', kind: 'warn', ttl: 2.5, _fromVoice: true });
+  bus.emit('toast', { text: 'Cargo hold full — dock to sell', kind: 'warn', ttl: 2.5, _fromVoice: true });
   bus.emit('toast', { text: 'CARGO FULL', kind: 'warn', ttl: 3.5 }); // floatingText parallel
-  bus.emit('toast', { text: 'SHIELDS DOWN', kind: 'danger', ttl: 3, _fromVoice: true });
-  bus.emit('toast', { text: 'SHIELD DOWN', kind: 'danger', ttl: 3 });
+  bus.emit('toast', { text: 'Shield down — protect the hull', kind: 'danger', ttl: 3, _fromVoice: true });
+  bus.emit('toast', { text: 'Shield down — protect the hull', kind: 'danger', ttl: 3 });
 
   assert.equal(toastCards(dom).length, 0, 'owned short status must not render as toast cards');
   assert.equal(dom.toastLive.textContent, '', 'owned short status must not write #toast-live');
@@ -295,10 +296,10 @@ check('runtime: cargo:full + parallel toast → one floor live region, zero toas
 
   const floors = floorPills(dom);
   assert.equal(floors.length, 1, 'exactly one top-center floor pill');
-  assert.match(floors[0].textContent, /CARGO HOLD FULL/);
+  assert.match(floors[0].textContent, /Cargo hold full — dock to sell/);
   assert.equal(floors[0].getAttribute('role'), 'group');
   assert.equal(floors[0].getAttribute('aria-live'), 'off');
-  assert.match(alertLiveRegion(dom, 'polite').textContent, /CARGO HOLD FULL/);
+  assert.match(alertLiveRegion(dom, 'polite').textContent, /Cargo hold full — dock to sell/);
   assert.equal(alertLiveRegion(dom, 'assertive').textContent, '');
 });
 
@@ -314,16 +315,16 @@ check('runtime: shield-down → one assertive floor, no toast card / toast-live'
 
   bus.emit('combat:damage', { isPlayer: true, brokeShield: true, amount: 12 });
   // Parallel short mirror (would double-speak if not owned).
-  bus.emit('toast', { text: 'SHIELDS DOWN', kind: 'danger', ttl: 3 });
+  bus.emit('toast', { text: 'Shield down — protect the hull', kind: 'danger', ttl: 3 });
   voiceArbiter.update(0, state);
 
   assert.equal(toastCards(dom).length, 0);
   assert.equal(dom.toastLive.textContent, '');
   const floors = floorPills(dom);
   assert.equal(floors.length, 1);
-  assert.match(floors[0].textContent, /SHIELDS DOWN/);
+  assert.match(floors[0].textContent, /Shield down — protect the hull/);
   assert.equal(floors[0].getAttribute('aria-live'), 'off');
-  assert.match(alertLiveRegion(dom, 'assertive').textContent, /SHIELDS DOWN/);
+  assert.match(alertLiveRegion(dom, 'assertive').textContent, /Shield down — protect the hull/);
   assert.equal(alertLiveRegion(dom, 'polite').textContent, '');
 });
 
@@ -336,7 +337,7 @@ check('runtime: identical floor re-surface does not rewrite spoken text (no seco
     id: 'alert:cargo-full',
     channel: 'alert',
     priority: 80,
-    text: 'CARGO HOLD FULL',
+    text: 'Cargo hold full — dock to sell',
     kind: 'warn',
     ttl: 2.5,
   });
@@ -350,7 +351,7 @@ check('runtime: identical floor re-surface does not rewrite spoken text (no seco
     id: 'alert:cargo-full',
     channel: 'alert',
     priority: 80,
-    text: 'CARGO HOLD FULL',
+    text: 'Cargo hold full — dock to sell',
     kind: 'warn',
     ttl: 2.5,
   });

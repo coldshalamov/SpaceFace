@@ -111,12 +111,12 @@ check('during tutorialProtect, a persistent tutorial objective reserves an other
 
   q.enqueue({
     channel: 'alert',
-    text: 'SHIELDS DOWN',
+    text: 'Shield down — protect the hull',
     ttl: 2,
     priority: DANGER_PRIORITY,
     id: 'danger',
   }, 200);
-  assert.equal(q.step(200, policy).text, 'SHIELDS DOWN',
+  assert.equal(q.step(200, policy).text, 'Shield down — protect the hull',
     'genuine danger may still interrupt the reserved tutorial floor');
 });
 
@@ -142,10 +142,10 @@ check('during tutorialProtect, danger (alert / DANGER_PRIORITY) CAN preempt tuto
   q.enqueue({ channel: 'tutorial', text: 'Teach line', ttl: 10, id: 'tutorial:beat' }, 0);
   assert.equal(q.step(0).text, 'Teach line');
 
-  q.enqueue({ channel: 'alert', text: 'SHIELDS DOWN', ttl: 2, priority: DANGER_PRIORITY, id: 'danger' }, 100);
+  q.enqueue({ channel: 'alert', text: 'Shield down — protect the hull', ttl: 2, priority: DANGER_PRIORITY, id: 'danger' }, 100);
   const policy = { tutorialProtect: true };
   const cut = q.step(100, policy);
-  assert.equal(cut.text, 'SHIELDS DOWN');
+  assert.equal(cut.text, 'Shield down — protect the hull');
   assert.equal(q.active.channel, 'alert');
   // Interrupted tutorial is re-queued (deterministic interrupt), not dropped.
   assert.ok(
@@ -236,14 +236,14 @@ check('system wrapper reserves an empty floor for persistent onboarding and rest
 
   helpers.voice.say({
     channel: 'alert',
-    text: 'SHIELDS DOWN',
+    text: 'Shield down — protect the hull',
     ttl: 1,
     priority: DANGER_PRIORITY,
     id: 'danger',
   });
   state.simTime = 0.1;
   voiceArbiter.update(0.1, state);
-  assert.equal(surfaces.at(-1).text, 'SHIELDS DOWN', 'danger still reaches the reserved floor');
+  assert.equal(surfaces.at(-1).text, 'Shield down — protect the hull', 'danger still reaches the reserved floor');
 
   state.onboarding = { active: false, finished: true };
   state.simTime = 1.2;

@@ -585,12 +585,12 @@ test('CX-018 Gap 4: an unmounted paid chip flies from its receipt and never clai
   assert.equal(flight.isClaimed(3, 12), false);
 });
 
-test('CX-018 Gap 5: hud.js keeps shield blowout flicker without raising a duplicate SHIELDS DOWN pill', () => {
+test('CX-018 Gap 5: hud.js keeps shield blowout flicker without raising a duplicate Shield down announcement', () => {
   const hudSrc = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
   const alertsSrc = readFileSync(new URL('../src/ui/alerts.js', import.meta.url), 'utf8');
-  assert.equal(hudSrc.includes("text: 'SHIELDS DOWN'"), false, 'hud.js must not raise a duplicate SHIELDS DOWN pill');
+  assert.equal(hudSrc.includes("text: 'Shield down — protect the hull'"), false, 'hud.js must not raise a duplicate shield-down announcement');
   assert.ok(hudSrc.includes('sf-hud--blowout'), 'hud.js retains the shield blowout flicker');
-  assert.ok(alertsSrc.includes("text: 'SHIELDS DOWN'"), 'alerts.js owns the single SHIELDS DOWN announcement');
+  assert.ok(alertsSrc.includes("text: 'Shield down — protect the hull'"), 'alerts.js owns the single shield-down announcement');
 });
 
 test('CX-018: hullHitFlash restores authored material even if a downstream wrapper cloned sfHitFlashClone, and Foundry tintBody skips flash clones', () => {

@@ -83,7 +83,7 @@ export const heistWarshipPourPlate = {
         this._underClassWarned = true;
         if (this.bus) {
           this.bus.emit('jobs13:warshipPlate:underClass', { lineClass: playerLineClass(state), t: now });
-          this.bus.emit('toast', { text: 'Too heavy and too hot — needs a Class V Line.', kind: 'warn', ttl: 3.6 });
+          this.bus.emit('toast', { text: 'Too much for this Line — it needs a Class V Line.', kind: 'warn', ttl: 3.6 });
         }
       }
       return;
