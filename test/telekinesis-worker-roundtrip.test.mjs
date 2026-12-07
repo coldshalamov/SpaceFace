@@ -49,45 +49,47 @@ async function withRoute(run) {
 const foe = (runtime, x, z) => runtime.spawn({ type: 'ship', team: 1, hull: 100, hullMax: 100, mass: 16, radius: 12, pos: { x, z },
   data: { defId: 'ship_kestrel', fittings: [], intent: {}, ai: {} } });
 
-test('hold right, drag a box with the left, release right: the worker throws toward the cursor, the mirror sees the cast', async () => {
-  await withRoute(async ({ main, state, runtime, mouse, idle, flush }) => {
+// The owner's grammar (12-07): RIGHT press-drag-release lays a box, LEFT press-drag-release aims the arrow
+// and its release fires, a right tap with no box leaves, Backspace cancels. Every edge goes through the
+// DOM capture, the lane descriptors, the worker input system and the telekinesis system, then back to the mirror.
+test('right-drag a box over a body, left-drag an arrow, release: the worker throws along the arrow and the mirror sees the cast', async () => {
+  await withRoute(async ({ main, state, runtime, mouse, idle }) => {
     const a = foe(runtime, 200, 0);
     await idle();
-    await mouse('mousedown', 2, 150, -50);          // right press: enters aim, stays held
+    await mouse('mousedown', 2, 150, -50);          // right press: enters aim
     assert.equal(state.player.telekinesis.phase, 'aim', 'the right press crosses to the worker and opens aim');
-    await mouse('mousedown', 0, 150, -50);          // left press: the box corner (no gun fire)
-    await mouse('mousemove', 0, 200, 0);
-    await mouse('mouseup', 0, 250, 50);             // left release: the box closes, aim stays open
-    await flush(); await flush();
+    await mouse('mouseup', 2, 250, 50);             // right release: closes the box, does not fire
+    assert.equal(state.player.telekinesis.boxes.length, 1, 'the right drag made one box in the worker');
+    assert.equal(main.player.telekinesis.boxes.length, 1, 'the box reaches the main mirror');
+    assert.equal(state.player.telekinesis.lastCast, null, 'releasing the right button alone never throws');
+    assert.equal(state.player.telekinesis.phase, 'aim');
+    await mouse('mousedown', 0, 0, 0);              // left press: the arrow starts (no gun fire)
+    await mouse('mouseup', 0, 300, 0);              // left release: the throw
     const tk = state.player.telekinesis;
-    assert.equal(tk.phase, 'aim', 'closing a box does not end aim');
-    assert.equal(tk.boxes.length, 1, 'the left drag made one box in the worker');
-    assert.equal(tk.lastCast, null, 'nothing throws until the right button is released');
-    await mouse('mouseup', 2, 400, 0);              // right release: throw toward the cursor
-    assert.ok(tk.lastCast, 'the right release throws');
+    assert.ok(tk.lastCast, 'the left release throws');
     assert.ok(tk.lastCast.ids.includes(a.id), 'the boxed body was caught');
+    assert.deepEqual(tk.lastCast.dir, { x: 1, z: 0 }, 'along the arrow');
     assert.equal(tk.phase, 'idle');
     await idle(2);
-    const e = state.entities.get(a.id);
-    // This host has no physics owner, so the throw is read where it waits: one queued impulse along the aim.
-    const cmd = consumePhysicsCommand(e);
+    // This host has no physics owner, so the throw is read where it waits: one queued impulse along the arrow.
+    const cmd = consumePhysicsCommand(state.entities.get(a.id));
     assert.equal(cmd?.impulses?.length, 1, 'the boxed body got exactly one impulse');
-    assert.ok(cmd.impulses[0].x > 100 && Math.abs(cmd.impulses[0].z) < 1, 'the impulse points at the cursor');
+    assert.ok(cmd.impulses[0].x > 100 && Math.abs(cmd.impulses[0].z) < 1, 'the impulse points along the arrow');
     assert.equal(cmd.impulses[0].provenance?.tag, 'telekinesis');
     assert.ok(main.player.telekinesis.lastCast, 'the cast record returns to the main mirror');
     assert.equal(state.timeScale, 1, 'time is back');
   });
 });
 
-test('a right release with no box leaves aim at once and time comes back', async () => {
+test('a RIGHT tap with no box and no drag leaves aim at once, full speed, and never throws', async () => {
   await withRoute(async ({ state, runtime, mouse, idle }) => {
     foe(runtime, 200, 0);
     await idle();
     await mouse('mousedown', 2, 150, -50);
-    assert.equal(state.player.telekinesis.phase, 'aim');
-    await mouse('mouseup', 2, 250, 50);
-    assert.equal(state.player.telekinesis.lastCast, null, 'no box, no throw');
-    assert.equal(state.player.telekinesis.phase, 'idle', 'a release with nothing boxed exits aim, never stuck');
+    assert.equal(state.player.telekinesis.phase, 'aim', 'the right press eases into the crawl');
+    await mouse('mouseup', 2, 150, -50);            // a tap: no drag, no box
+    assert.equal(state.player.telekinesis.phase, 'idle', 'a right tap with no box leaves aim at once');
+    assert.equal(state.player.telekinesis.lastCast, null, 'no throw');
     await idle(30);
     assert.equal(state.timeScale, 1);
   });

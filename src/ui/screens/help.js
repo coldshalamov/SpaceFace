@@ -326,7 +326,7 @@ export function controlSections(state) {
       [TARGET_LINE, null, `${TARGET_KEY_HOSTILE} / ${TARGET_KEY_OBJECT}`],
       // Right mouse is telekinesis (owner 2026-12-07): the world slows, drag boxes round what you want
       // to move, drag an arrow, let go. The Line is its own key.
-      ['Telekinesis: right mouse, time almost stops: drag a box over what you want to throw, left-drag a direction, let go' + tkNote, null, tkKey],
+      ['Telekinesis: right mouse, time almost stops: RIGHT-drag a box over what you want to throw, LEFT-drag the arrow, let go' + tkNote, null, tkKey],
       ['Telekinesis: clear the boxes', null, 'Backspace'],
       ['Line: rope, swing, throw', 'tether'],
       ['Line directional control', null, directional || '—'],
@@ -422,7 +422,7 @@ export function controlSections(state) {
       contextCard.push([verb, null, liveLineLabel(state)]);
       if ((context === 'flight' || context === 'combat') && telekinesisOwned(state)
         && !rawContextRows.some(([, v]) => /telekinesis/i.test(String(v)))) {
-        contextCard.push(['Telekinesis: time almost stops, drag a box, drag a direction, let go', null, tkKey]);
+        contextCard.push(['Telekinesis: time almost stops, RIGHT-drag a box, LEFT-drag the arrow, let go', null, tkKey]);
       }
       continue;
     }

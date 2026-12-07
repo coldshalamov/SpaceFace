@@ -73,7 +73,7 @@ export function flightCardRows(state) {
     { verb: 'Fire', keys: 'Left mouse' },
     { verb: 'Target', keys: TARGET_KEY_HOSTILE, note: `target the next enemy (your guns lead it) · ${TARGET_KEY_OBJECT}: target an object` },
     // Taught only where it works: Swarm always owns it, Adventure after the Powers node.
-    ...(telekinesisOwned(state) ? [{ verb: 'Telekinesis', keys: telekinesisKeys(state), note: 'time almost stops, drag a box over what you want to throw, drag a direction, let go' }] : []),
+    ...(telekinesisOwned(state) ? [{ verb: 'Telekinesis', keys: telekinesisKeys(state), note: 'time almost stops, RIGHT-drag a box over what you want to throw, LEFT-drag the arrow, let go' }] : []),
     { verb: 'Powers', keys: powerKeys(state) },
     ...(boostKey ? [{ verb: 'Boost', keys: boostKey }] : []),
     { verb: 'Pause', keys: 'Esc' },

@@ -17,6 +17,7 @@ const OMIT_KEYS = new Set([
   // The mirrored lead (combat/aimPoint.js publishAimLead) is derived from the lock and positions
   // every tick and never saved: a cache for the readers, not authoritative state.
   'aimLead',
+  'maxBoxes',
 ]);
 
 // state.input.actions holds EDGE-TRIGGERED verb flags (tetherFire, chargeDetonate, …) recomputed
