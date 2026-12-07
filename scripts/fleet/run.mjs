@@ -18,6 +18,8 @@
 //                              allowance is spent (2026-11-30), so account 2 must bypass it.
 //                              Every OpenCode run gets its own session id (ses_…), so a resume never picks up another
 //                              lane's session.
+//   savant                     OpenCode 2.x, opencode-go/subq-savant-1.4-free on the go2 profile: 4M-token context,
+//                              ~2K tokens/s. The whole-area reader: structural surveys, cross-file reviews, large refactors.
 //   flash                      Antigravity (agy), gemini-4-carbon-high (Gemini 3.8 Flash retired 2026-12-06)
 //   codex                      Codex 0.167, gpt-6.2-sol high — the senior agent (reviews, architecture, 3D, images)
 //   codexro                    the same model for adversarial review/investigation; source edits are rejected
@@ -61,7 +63,7 @@ if (args[0] === '--list') {
 const [packetId, backend] = args;
 const timeoutMin = Number((args.find((a) => a.startsWith('--timeout-min=')) || '=90').split('=')[1]);
 if (!packetId || !backend) {
-  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|deepseek|hungerg|hungerg2|ember|wonder|glm|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
+  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|deepseek|savant|hungerg|hungerg2|ember|wonder|glm|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
   process.exit(2);
 }
 const packetPath = join(PACKETS, `${packetId}.md`);
@@ -145,9 +147,10 @@ const OPENCODE_MODELS = {
   deepseek: 'opencode-go/deepseek-v4.1-flash#max',
   hungerg: 'opencode-go/hungerg-free',
   hungerg2: 'opencode-go/hungerg-free',
+  savant: 'opencode-go/subq-savant-1.4-free',
 };
 // Seats that run on a private profile (own data + config dirs, own Go key) instead of the shared service.
-const OPENCODE_PROFILE = { deepseek: 'go2', hungerg2: 'go2' };
+const OPENCODE_PROFILE = { deepseek: 'go2', hungerg2: 'go2', savant: 'go2' };
 function opencodeProfileArgs() { return OPENCODE_PROFILE[backend] ? ['--standalone'] : []; }
 // OpenCode requires session ids that start with "ses".
 const OPENCODE_SESSION = `ses_fleet_${packetId}_${stamp}`.replace(/[^A-Za-z0-9_]/g, '_');
