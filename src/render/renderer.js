@@ -18429,8 +18429,8 @@ export const render = {
           this._rosterPrewarmRoots.push(crucibleWarmRoot);
         }
       }
-      // ProgramCache: the rock family is fixed and arena-independent (five common variants plus
-      // the keyed type/shard/optic table). Warming it here — at the cook's start instead of at
+      // ProgramCache: the common-rock variant buckets are fixed and arena-independent. Warming
+      // them here — at the cook's start instead of at
       // first-picture — means each pool mesh mints now, its onMeshCreated admission posts the
       // compile immediately, and the driver links in parallel behind the whole remaining load
       // rather than starting inside the launch window. The first-picture warm later finds every
@@ -18440,7 +18440,6 @@ export const render = {
         try {
           warmAsteroidInstanceVariants(this._asteroidInstancePool,
             [0, 1, 2, 3, 4].map((variant) => asteroidLeafResources('ast_common_rock', variant)));
-          warmAsteroidInstanceKeys(this._asteroidInstancePool, asteroidPoolWarmResources(), null);
           this._programCensusNote('rock-family-warm');
         } catch (error) {
           stormWarn('rock-family-early-warm-failed', '[render] rock family early warm failed', error);
