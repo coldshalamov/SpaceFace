@@ -242,7 +242,7 @@ test('canonical game shell and transition wire the shared staged loading present
     'startup must never invoke the diagnostic installed-scene compiler or a moving residency wait');
   assert.match(renderer, /this\.state\.mode === 'loading'\) return false/,
     'the covered world must not render behind the loading shell');
-  assert.match(renderer, /_deferNoncriticalMeshStreaming[\s\S]{0,1500}?_meshReconcileDirty = true/,
+  assert.match(renderer, /holds\.deferMeshStreaming = false;[\s\S]{0,1500}?_meshReconcileDirty = true/,
     'noncritical sector roots must resume only after the first completed flight draw');
   assert.match(renderer, /createOpeningSubmissionPlan/, 'startup must build an exact first-picture leaf plan');
   assert.match(renderer, /state\.render\.captureOpeningSubmissionPlan/,

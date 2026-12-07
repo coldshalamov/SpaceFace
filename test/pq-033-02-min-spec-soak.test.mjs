@@ -344,7 +344,7 @@ test('opening submission post-submit validation is an informational admission di
   assert.doesNotMatch(renderer,
     /console\.warn\(\s*`\[render\] opening submission post-submit validation failed/,
     'the demotion must not leave a warn-channel copy of the diagnostic');
-  assert.match(renderer, /!this\.state\.render\.openingSubmissionValidation/,
+  assert.match(renderer, /!getLoadSession\(this\.state\)\.picture\.validation/,
     'the diagnostic stays once-per-document behind its validation guard');
 });
 

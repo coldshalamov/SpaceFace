@@ -966,7 +966,7 @@ test('opening publication settles the chase camera before classifying first-pict
 
 test('the first flight submit preserves the prepared opening graph instead of selecting a new LOD', () => {
   const source = renderSystem.prepareFrame.toString();
-  assert.match(source, /holdOpeningPicture\s*=\s*this\._openingFirstPicturePrepared\s*===\s*true/);
+  assert.match(source, /holdOpeningPicture\s*=\s*getLoadSession\(this\)\.picture\.prepared\s*===\s*true/);
   // CLOCK-1: the camera is world-space dressing and advances by the presented world frame,
   // not by the wall-clock render callback. The follow still lives inside the same
   // !holdOpeningPicture gate.
@@ -1490,7 +1490,7 @@ test('renderer routes authored pipeline/GPU residency blocking slices into perf 
     /prepareStartupGpuResidency\(renderer,\s*scene,\s*\{[^}]*?ignoreResidentStamps:\s*true,[^}]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
     'context-restore GPU residency must publish initTexture slices');
   assert.match(source,
-    /const firstPicturePlan = state\.render\.openingSubmissionPlan;[\s\S]*?firstPictureResidencySubjects = collectOpeningResidencySubjects\(firstPicturePlan\);[\s\S]*?if \(firstPictureResidencySubjects\.length > 0\) \{[\s\S]*?firstFrameResidency = await prepareStartupGpuResidency\(renderer,\s*firstPictureResidencySubjects,\s*\{[\s\S]*?includeEmpty:\s*true,[\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
+    /const firstPicturePlan = getLoadSession\(state\)\.picture\.plan;[\s\S]*?firstPictureResidencySubjects = collectOpeningResidencySubjects\(firstPicturePlan\);[\s\S]*?if \(firstPictureResidencySubjects\.length > 0\) \{[\s\S]*?firstFrameResidency = await prepareStartupGpuResidency\(renderer,\s*firstPictureResidencySubjects,\s*\{[\s\S]*?includeEmpty:\s*true,[\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
     'first-picture residency must admit the exact opening-plan subjects, including zero-count pools, and publish initTexture slices');
   assert.match(source,
     /reason:\s*'exact opening admission and first-flight cook own residency'/,

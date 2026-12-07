@@ -191,12 +191,12 @@ test('opening geometry admission uses the shared startup proxy pass', () => {
   // receipt and frozen plan exist — the first visible submit itself never mints the baseline.
   const receiptCreations = firstDraw.match(/createOpeningSubmissionReceipt\(/g) || [];
   if (receiptCreations.length > 0) {
-    assert.match(firstDraw, /const priorReceipt = this\.state\.render\.openingSubmissionReceipt/,
+    assert.match(firstDraw, /const priorReceipt = getLoadSession\(this\.state\)\.picture\.receipt/,
       'an in-submit receipt recapture must require a pre-existing receipt');
     assert.match(firstDraw, /if \(priorReceipt && plan\)/,
       'an in-submit receipt recapture must stay gated on the frozen plan');
   }
-  assert.match(firstDraw, /&& !this\.state\.render\.openingFirstVisibleGpuCounts/,
+  assert.match(firstDraw, /&& !getLoadSession\(this\.state\)\.picture\.firstVisibleGpuCounts/,
     'the unconditional first-visible count line must emit exactly once per opening');
   assert.match(firstDraw, /reason:\s*'first-visible-geometry-delta'/,
     'the post-submit gate must fail when the visible pass creates GPU geometries');
@@ -499,7 +499,7 @@ test('scratch residency restores an invalid span on error and cannot stamp a ret
 test('every residency admission lane admits dormant instanced pools', () => {
   const trackerStart = RENDERER_SOURCE.indexOf('createGpuResidencyAdmissionTracker(');
   assert.ok(trackerStart >= 0, 'the late-admission tracker must exist');
-  const tracker = RENDERER_SOURCE.slice(trackerStart, trackerStart + 2400);
+  const tracker = RENDERER_SOURCE.slice(trackerStart, trackerStart + 3200);
   assert.match(tracker, /includeEmpty:\s*true/,
     'the late-admission lane must upload count-0 pool buffers behind the pending latch');
 
@@ -1049,5 +1049,5 @@ test('opening policy preserves geometry batches and the composition settle on ev
   assert.match(preflight, /const residencyPolicy = \(\) => openingLoadPolicy\(/);
   assert.match(preflight, /timeoutMs: loadPolicy\.compositionSettleMs/);
   assert.match(preflight, /warmResidency = await prepareStartupGeometryResidency\(renderer, warmRoots, \{\s*geometryBatchDrawables: residencyPolicy\(\)\.geometryBatchDrawables,/);
-  assert.match(preflight, /const firstPicturePlan = state\.render\.openingSubmissionPlan;[\s\S]*?collectOpeningResidencySubjects\(firstPicturePlan\)[\s\S]*?firstFrameResidency = await prepareStartupGpuResidency\(renderer, firstPictureResidencySubjects, \{\s*geometryBatchDrawables: residencyPolicy\(\)\.geometryBatchDrawables,/);
+  assert.match(preflight, /const firstPicturePlan = getLoadSession\(state\)\.picture\.plan;[\s\S]*?collectOpeningResidencySubjects\(firstPicturePlan\)[\s\S]*?firstFrameResidency = await prepareStartupGpuResidency\(renderer, firstPictureResidencySubjects, \{\s*geometryBatchDrawables: residencyPolicy\(\)\.geometryBatchDrawables,/);
 });

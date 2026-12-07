@@ -150,7 +150,7 @@ test('live VFX roots join the loading-stage texture upload instead of waiting fo
   // The two anchors sit in the same startup function; the window is a proximity pin, not a line count
   // (renderer.js growth had pushed them past the old 1800-character window).
   assert.match(RENDERER_SOURCE,
-    /openingSubmissionPlan[\s\S]{0,12000}openingAdmissionSubjects\([\s\S]*?plan\.pooledResourceSubjects[\s\S]*?collectOpeningResidencySubjects\([\s\S]*?prepareStartupGpuResidency\(renderer, openingResidencySubjects/,
+    /picture\.plan[\s\S]{0,12000}openingAdmissionSubjects\([\s\S]*?plan\.pooledResourceSubjects[\s\S]*?collectOpeningResidencySubjects\([\s\S]*?prepareStartupGpuResidency\(renderer, openingResidencySubjects/,
     'the required opening owner must upload exact plan leaves and eligible declared pools');
   system.destroy();
   assert.equal(state.render.collectVfxGpuResidencyRoots, undefined);
