@@ -38,7 +38,6 @@ import { dpMark, injectDeckplate } from '../deckplate/index.js';
 import { capPins, platePins, channelPins }
   from '../kit/computedMaterial.js';
 import { requestUiFrame } from '../uiFrameClock.js';
-import { warmRuckusModel } from '../../render/characters/ruckusModel.js';
 
 // PQ-156.00: the catalog owns the three starter hulls; Hitch stays the default pick so a
 // Launch with no interaction emits the exact legacy ship_kestrel payload.
@@ -431,10 +430,6 @@ export const newGameScreen = {
   mount(rootEl, ctx) {
     this._embarkSpecActive = false;
     this._embarkSpecQueued = null;
-    // The Adventure cook joins this warm in its last readiness gate. Starting it here — the
-    // moment the screen opens, unawaited — lets the GLB decode and template build overlap the
-    // player's whole dwell instead of serializing inside the load.
-    try { warmRuckusModel().catch(() => {}); } catch (_) { /* the load gate reports it */ }
     injectDeckplate();
     if (refs && refs.unsubStartFailed) {
       try { refs.unsubStartFailed(); } catch (e) {}
