@@ -5,7 +5,7 @@ idea agree too quickly, reject that idea and pick a stronger option from the lis
 you can defend.
 
 This is not INFERENCE. This is not PQ-174. This is not a Hitch remaster. This is not a frontend
-screen pass. Hitch/Kestrel stays frozen as the player starter.
+screen pass. Hitch/Kestrel is the player starter and the owner-accepted quality floor: a change keeps or raises the accepted look.
 
 TWO JOBS, one game:
 
@@ -32,7 +32,7 @@ WORKFLOW:
 - Play the live route. Identify the actual hull and the actual retro owner before editing.
 - Look at unused remasters / orphan harvest before modeling a new ship.
 - Material-truth preflight for any Blender/GLB change.
-- Commit only the files of the unit you finished. Do not mark program-queue.json.
+- Commit only the files of the unit you finished.
 - Independent still review. A green VFX check is not the still-frame test.
 
 BANS: photocopied Hitch skins; hiding a gap with a blob; lengthening or blooming the needles;

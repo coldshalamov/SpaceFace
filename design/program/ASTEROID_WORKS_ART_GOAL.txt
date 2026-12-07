@@ -1,6 +1,6 @@
-This is a campaign: replace every procedural stand-in object in the Asteroid Works mine with an authored asset at the flight ships' bar. Do not use INFERENCE. Do not take hitch/PQ-129 or PQ-050. Do not stop after one unit.
+This is a campaign: replace every procedural stand-in object in the Asteroid Works mine with an authored asset at the flight ships' bar. Do not use INFERENCE. Do not stop after one unit.
 
-Law: design/program/ASTEROID_WORKS_ART_CAMPAIGN.md (the inventory, the works camera, the build steps) + docs/visual-assets/ADVANCED_MODEL_TECHNIQUE_CONTRACT.md + docs/visual-assets/MODEL_ADVERSARIAL_REVIEW_WORKFLOW.md + design/ASTEROID_WORKS_DESIGN_LAW.md section 2.7. Dispatch: node scripts/program-dispatch.mjs --id PQ-131. Take the first claimable unit. --next still returns fleet remaster.
+Law: design/program/ASTEROID_WORKS_ART_CAMPAIGN.md (the inventory, the works camera, the build steps) + docs/visual-assets/ADVANCED_MODEL_TECHNIQUE_CONTRACT.md + docs/visual-assets/MODEL_ADVERSARIAL_REVIEW_WORKFLOW.md + design/ASTEROID_WORKS_DESIGN_LAW.md section 2.7. Dispatch: node scripts/program-dispatch.mjs --id PQ-131. --next still returns fleet remaster.
 
 Owner verdict 2026-08-21 on the live build: "the rover is like this 8-bit NES model inside this 3d world ... you're intentionally cutting corners." The rock is real; every OBJECT is a procedural box stack. A procedural stand-in is scaffolding, never acceptance.
 

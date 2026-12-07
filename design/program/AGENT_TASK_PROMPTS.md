@@ -166,7 +166,7 @@ Order:
 9. PQ-130.09 Build like chess — earned palette keys; ghost placement with valid-face glow and why-glyphs.
 10. PQ-130.10 The site reads — cables/lanes/lamps/want-chips/port crates/courier launch; site-zoom return.
 
-No camera-facing soft squares. No quality cuts.
+This campaign changes the look, not Waves 1-4 sim (formations/thermal/signature/cluster), the courier economy or claim persistence. No camera-facing soft squares. No quality cuts.
 
 Each leaf: play tether -> Asteroid Works at a normal window. Whole-theater stills, not cube crops. Prove the law §11 invariants that apply. check:playable after implementation. Commit only that leaf, then the next.
 

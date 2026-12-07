@@ -288,16 +288,15 @@ import complements, the economy curve, drones/field.)
 
 ---
 
-## 7. Collision / stay-off
+## 7. Where the work lives
 
-Safe: `src/ui/asteroid/`, `styles/asteroid-ops.css`, `src/render/asteroidInteriorPreview.js`,
+The campaign's code: `src/ui/asteroid/`, `styles/asteroid-ops.css`, `src/render/asteroidInteriorPreview.js`,
 the drill input cadence in `src/systems/drill.js` / `src/ui/screens/drill.js` /
 `src/ui/asteroid/asteroidController.js`, the asteroid-ops capture scripts, and the
 docs this campaign owns.
 
-Stay off: hitch renderer owners (`renderer.js`, `precompile.js`, `partsLibrary.js`,
-bloom/pipeline files), Hitch/Kestrel, fleet remaster sources, and any rewrite of
-contact-ring **sim** laws, site production, or courier economy.
+This campaign changes the look. It does not rewrite contact-ring **sim** laws, site
+production, or courier economy.
 
 `screens/drill.js` stays as the exported input/particle helper. Do not revive it
 as the live screen.

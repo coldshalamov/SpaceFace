@@ -9,11 +9,14 @@ Camera law: [`ADVANCED_MODEL_TECHNIQUE_CONTRACT.md`](./ADVANCED_MODEL_TECHNIQUE_
 Review law: [`MODEL_ADVERSARIAL_REVIEW_WORKFLOW.md`](./MODEL_ADVERSARIAL_REVIEW_WORKFLOW.md).
 Packet: `PQ-050`, one leaf = one ship.
 
-Do not run this on Hitch/Kestrel.
+Hitch/Kestrel is the bar the other ships are judged against and the owner-accepted quality floor
+([`HITCH_QUALITY_FLOOR.md`](../../assets/ships/fleet_remaster_v1/HITCH_QUALITY_FLOOR.md)); the owner
+lifted its old freeze on 2026-09-27, so `PQ-050` covers it too. A pass on Hitch keeps or raises the
+accepted look, judged by side-by-side stills against the accepted version.
 
 Places, pods, and 47-A props use the **same bar and the same cameras**. A cargo
 spindle or nav buoy that reads as a tube+ring next to Hitch is below the bar even
-if ships are unfinished. The live object list and hitch-collision rules:
+if ships are unfinished. The live object list and the asset-versus-renderer split:
 [`design/program/GRAPHICS_3D_CAMPAIGN.md`](../program/GRAPHICS_3D_CAMPAIGN.md).
 
 ---
