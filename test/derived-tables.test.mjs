@@ -34,7 +34,7 @@ import {
   ENEMY_KIND_WORD_BY_ID,
   enemyKindWord,
 } from '../src/data/enemies.js';
-import { SECTORS, SECTOR_NAME_BY_ID } from '../src/data/sectors.js';
+import { SECTORS, SECTOR_BY_ID, SECTOR_NAME_BY_ID } from '../src/data/sectors.js';
 
 // Assert one exported column against its rows, re-derived here rather than trusted.
 function assertColumn(label, table, rows, valueOf) {
@@ -106,6 +106,7 @@ test('every enemy has a name and a finite mass (the dropped guards and fallbacks
 // ── Sectors (src/data/sectors.js) ──────────────────────────────────────────────────
 
 assertColumn('SECTOR_NAME_BY_ID', SECTOR_NAME_BY_ID, SECTORS, (row) => row.name);
+assertColumn('SECTOR_BY_ID', SECTOR_BY_ID, SECTORS, (row) => row);
 
 test('every sector has a non-empty name (the dropped name||id fallbacks were dead)', () => {
   assert.ok(SECTORS.length > 0);
@@ -138,8 +139,11 @@ const ALLOWED_PRIVATE_COPIES = new Map([
   ['data/discoveryPresentation.js', 'filtered subset (food)'],
   // The shared builder itself.
   ['data/rowIndex.js', 'the builder'],
-  // remove when the owner lands: file was busy (another builder mid-edit) on 2026-12-07.
-  ['render/contentManifest.js', 'left, file busy — remove when the owner lands'],
+  // Whole-sector-row indexes left with a builder mid-edit on 2026-12-07 (FH1 pack-sector-index
+  // moved every free reader onto sectors.js's shared SECTOR_BY_ID). Remove when their owners land.
+  ['render/renderer.js', 'left, file busy — remove when the owner lands'],
+  ['systems/capitalBossRuntime.js', 'left, file busy — remove when the owner lands'],
+  ['systems/world.js', 'left, file busy — remove when the owner lands'],
 ]);
 
 function listJsFiles(dir) {
@@ -169,8 +173,6 @@ test('no private projection of a content table is built in src/ outside the owne
       if (mapAt === -1 || (flatMapAt !== -1 && flatMapAt < mapAt)) continue;
       const pair = window.slice(mapAt, mapAt + 160).match(/=>\s*\[\s*[\w$.&| ]+?,\s*([^\]]+)\]/);
       const second = pair ? pair[1].trim() : '';
-      const bareRow = /^[\w$]+$/.test(second);
-      if (set === 'SECTORS' && bareRow) continue; // plain sector-row index: next job's move
       offenders.push(`${rel}: new Map(${set}...) maps [id, ${second || '?'}]`);
     }
   }
