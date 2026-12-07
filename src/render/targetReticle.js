@@ -239,9 +239,11 @@ export function createTargetReticle({
     mode = 'free'; lockId = null; hasPos = false; colorMix = 1; offX = offZ = 0; leanX = leanZ = 0;
   }
 
+  let lastState = null;
   let updates = 0; let lastFlightOn = false;
   function update(state, localize, opts = null) {
     stateRef = state;
+    lastState = state;
     updates++;
     const reduced = !!(opts && opts.reduced);
     // The one frame clock (worldFrame.js frameClock): this is a UI piece, so it steps on wall time and
@@ -451,6 +453,7 @@ export function createTargetReticle({
       get mode() { return mode; },
       get lockId() { return lockId; },
       get updates() { return updates; },
+      get holds() { const h = lastState && lastState.render && lastState.render.loadSession && lastState.render.loadSession.holds; return h ? { vfxFrozen: h.vfxFrozen === true } : null; },
       get flightOn() { return lastFlightOn; },
       get sigilOn() { return sigilOn; },
       get core() { return { x: cx, z: cz }; },

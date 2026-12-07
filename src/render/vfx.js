@@ -12215,6 +12215,10 @@ export const vfx = {
           && this.state.render && this.state.render.scene) { this._initPools(); this._subscribeOnce(); }
       if (!this._scene) return;
     }
+    // The pointer, the selection circle and the telekinesis boxes are UI: they run in every hold
+    // (perf isolation, the loading-boundary VFX freeze) and read only the mirror.
+    this._syncFrameMembrane();
+    this._updateVerbMarks();
     if (this._perfVfxIsolationRestore) {
       this._reassertPerfVfxRoots();
       return;
@@ -12240,7 +12244,6 @@ export const vfx = {
     }
     // Observe frameOriginSeq even if renderer already reprojected — same-origin is a no-op.
     this._syncFrameMembrane();
-    this._updateVerbMarks();
     if (this._wakeFrozenLast) {
       // The opening hold ran only the cable: every updater re-checks on the first live frame.
       this._wakeFrozenLast = false;
