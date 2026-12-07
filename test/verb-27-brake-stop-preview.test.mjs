@@ -1,16 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { join, dirname } from 'node:path';
 
 import { previewBrakeStop, previewCounterThrust } from '../src/core/flight/propulsionKernel.js';
-import { resolveBrakeStopPreview } from '../src/ui/hud.js';
-
-const HUD_SRC = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'hud.js'),
-  'utf8',
-);
 
 // reactionBrakeLimits(profile): brake = max(reverseAccel 20, mainAccel*1.35) = 54,
 // lateral = max(strafeAccel 18, 54*0.85) = 45.9. horizon τ = 0.72.
@@ -75,29 +66,4 @@ test('brake held: the answer does not depend on the assist mode (brake is mode-e
     assert.ok(rec.stopDistance > 0, `${mode} still produces a brake stop`);
     assert.equal(rec.stopDistance, previewBrakeStop(body, PROFILE, 'assisted').stopDistance);
   }
-});
-
-test('the HUD model carries the preview while the brake is held and nothing otherwise', () => {
-  const player = {
-    pos: { x: 0, z: 0 }, vel: { x: 50, z: 0 }, rot: 0, mass: 10,
-    _flightFrame: { assistMode: 'drift' },
-  };
-  const held = resolveBrakeStopPreview(player, PROFILE, { actions: { brake: true } });
-  assert.ok(held && held.stopDistance > 0, 'actions.brake carries the record');
-  assert.equal(held.horizonS, TAU);
-  const heldRaw = resolveBrakeStopPreview(player, PROFILE, { brake: true });
-  assert.ok(heldRaw && heldRaw.stopDistance > 0, 'input.brake covers the raw flag too');
-
-  assert.equal(resolveBrakeStopPreview(player, PROFILE, { actions: { brake: false } }), null);
-  assert.equal(resolveBrakeStopPreview(player, PROFILE, { actions: {} }), null);
-  assert.equal(resolveBrakeStopPreview(player, PROFILE, {}), null);
-  assert.equal(resolveBrakeStopPreview(player, PROFILE, null), null);
-  assert.equal(resolveBrakeStopPreview(null, PROFILE, { brake: true }), null);
-});
-
-test('the tape actually paints the preview: wiring pins', () => {
-  assert.match(HUD_SRC, /const brakeStop = resolveBrakeStopPreview\(p, profile, state\.input\)/);
-  assert.match(HUD_SRC, /const want = !radialHeld && \(active \|\| nearCeiling \|\| !!brakeStop\)/);
-  assert.match(HUD_SRC, /sf-vtape--stopping/);
-  assert.match(HUD_SRC, /BRAKING · SETTLES ~/);
 });

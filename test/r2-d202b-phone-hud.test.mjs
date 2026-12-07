@@ -98,17 +98,10 @@ test('D202b quiet/negative: desktop sizes stay pixel-identical and intermediate 
     'desktop rightdock has no scale transform outside media queries');
 });
 
-test('D261: the drive tape and right dock ride a reserved lane above the cluster at phone width', () => {
-  // D261 — at ≤640px the dock-anchored tape row collapses onto the ORRERY cluster
-  // (TOP SPEED printed through the hull ring; keytags through the radar). The fix
-  // reserves one lane above the cluster for both edge stacks instead of magic offsets.
-  const hudSrc = readFileSync(root('src/ui/hud.js'), 'utf8');
+test('D261: the right dock rides a reserved lane above the cluster at phone width', () => {
+  // D261 — at ≤640px the right dock reserves one lane above the cluster instead of magic offsets;
+  // the retired .sf-vtape was removed from hud.js.
   const adapterSrc = readFileSync(root('src/ui/orrery/hudAdapter.js'), 'utf8');
-
-  assert.match(hudSrc, /@media \(max-width: 640px\)\s*\{[^}]*#hud\[data-hud="orrery"\] > \.sf-vtape[^}]*bottom:calc\(24px \+ var\(--orr-cluster-h/s,
-    'the vtape must leave the dock band and sit above the cluster at ≤640px');
-  assert.match(hudSrc, /#hud\[data-hud="orrery"\] > \.sf-vtape[^}]*transform-origin:0 100%/,
-    'the phone vtape scales from its bottom-left anchor like the cluster');
 
   assert.match(hudStylesSrc, /#hud\[data-hud="orrery"\] \.sf-rightdock[^}]*bottom:calc\(24px \+ var\(--orr-cluster-h/s,
     'the right dock shares the same reserved lane on a phone');
@@ -119,10 +112,6 @@ test('D261: the drive tape and right dock ride a reserved lane above the cluster
   assert.ok(scaleSteps.length >= 3, 'cluster declares scale steps');
   assert.match(adapterSrc, /--orr-cluster-h:\s*calc\(\$\{FLIGHT_CLUSTER_SIZE\.height\}px \* var\(--orr-cluster-scale\)\)/,
     'the lane height derives from the authored cluster height and the live scale');
-
-  // The phone rules stay scoped to ≤640px — desktop keeps the dock-anchored tape.
-  assert.match(hudSrc, /@media \(max-width: 1279px\), \(max-height: 719px\)\s*\{[^}]*right:calc\(var\(--sf-dock-w/s,
-    'the ≤1279 dock-anchored vtape rule must be preserved');
 });
 
 test('D261: at phone widths the alert lane (dock cue) sits below the top-left waypoint card; desktop keeps the 22px header line', async () => {

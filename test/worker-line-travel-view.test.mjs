@@ -8,7 +8,6 @@ import { cloak } from '../src/systems/cloak.js';
 import { bulletTime } from '../src/systems/bulletTime.js';
 import { travelLanes } from '../src/systems/travelLanes.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
-import { travelTapeLaneStatus } from '../src/ui/hud.js';
 import { createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
 
 const DT = 1 / 60;
@@ -148,7 +147,7 @@ test('worker self-sling and ability producers reach their existing main HUD surf
   } finally { hud.destroy(); dom.restore(); h.destroy(); }
 }));
 
-test('worker travel-lane producer drives the real Throughline tape through alignment, operation, outage and exit', () => withFeatures(() => {
+test('worker travel-lane producer transports manufactured corridor state through alignment, operation, outage and exit', () => withFeatures(() => {
   const h = harness(), view = channel(h.state);
   const infrastructure = { id: 'throughline-test', name: 'Test Throughline', stage: 'aligning', operational: false,
     from: { x: 10000, z: 0 }, to: { x: 10800, z: 0 }, support: { x: 10400, z: 80 },
@@ -158,23 +157,34 @@ test('worker travel-lane producer drives the real Throughline tape through align
   } : null });
   h.player.pos = { x: 10400, z: 0 };
   h.state.input.travelDrive = { state: 'engaged', cap: 0 };
-  const paint = () => { lane.update(DT, h.state); h.state.tick++; view.sync(); return travelTapeLaneStatus(view.main.travelLanes); };
+  const read = () => { lane.update(DT, h.state); h.state.tick++; view.sync(); return view.main.travelLanes; };
   try {
-    assert.equal(paint(), 'THROUGHLINE ALIGNING');
+    const aligning = read();
+    assert.equal(aligning.manufactured, true);
+    assert.equal(aligning.inLane, true);
+    assert.equal(aligning.infrastructureStage, 'aligning');
+    assert.equal(aligning.infrastructureOperational, false);
     h.state.travelLanes.privateRuntime = { entities: h.state.entities, native: () => {}, huge: 'x'.repeat(100000) };
     h.state.tick++;
     const update = view.sync().find(update => update.segs[0] === 'travelLanes');
     assert.equal(update, undefined, 'private changes do not dirty the bounded lane view');
     infrastructure.stage = 'active'; infrastructure.operational = true;
-    assert.equal(paint(), 'THROUGHLINE ×1.7');
+    const active = read();
+    assert.equal(active.manufactured, true);
+    assert.equal(active.inLane, true);
+    assert.equal(active.infrastructureStage, 'active');
+    assert.equal(active.infrastructureOperational, true);
+    assert.equal(active.ceilingMult, 1.7);
     assert.equal(view.main.travelLanes.privateRuntime, undefined);
     infrastructure.operational = false;
-    assert.equal(paint(), 'THROUGHLINE OFFLINE');
+    const offline = read();
+    assert.equal(offline.inLane, true);
+    assert.equal(offline.infrastructureOperational, false);
     h.player.pos.z = 1000;
-    assert.equal(paint(), '', 'leaving the actual corridor removes the stale manufactured-lane caption');
+    const exited = read();
+    assert.equal(exited.inLane, false, 'leaving the actual corridor clears the manufactured-lane view');
     delete h.state.travelLanes; h.state.tick++; view.sync();
     assert.equal(view.main.travelLanes, null);
-    assert.equal(travelTapeLaneStatus(view.main.travelLanes), '');
   } finally { h.destroy(); }
 }));
 

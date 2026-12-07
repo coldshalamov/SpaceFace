@@ -2,7 +2,6 @@
 //
 // Layout:
 //   bottom-left   : ORRERY hull / shield / armour / energy / heat / speed / ordnance Cluster
-//   bottom-center : contextual travel and braking tape
 //   bottom-right  : radar (radar.js) with target panel (targetPanel.js) above it
 //   top-center    : alert queue (alerts.js renders into #alerts directly)
 //   top-right     : active objective line + off-screen objective arrow
@@ -63,10 +62,6 @@ import { CONTRACT_47A_B0_TAG } from '../systems/missionShared.js';
 import { CINDER_TAG, isCinderObjectiveContact } from '../missions/cinderRoute.js';
 import { PERSISTENT_CARGO } from '../data/narrative.js';
 import { SHIPS } from '../data/ships.js';
-import { evaluateArrivalCue, isEarnedSpeed, resolveThrusterCap } from '../core/flight/flightTelemetry.js';
-import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
-import { previewBrakeStop, resolveTravelCeiling, TRAVEL_DRIVE_STATES } from '../core/flight/propulsionKernel.js';
-import { travelFlag } from '../data/featureFlags.js';
 import { formatDistance, formatEta, formatTravelReadout } from './units.js';
 import { BINDINGS, promptLabel } from './bindings.js';
 import { plottedRouteEngageTeach } from './map/mapRouteRibbon.js';
@@ -453,35 +448,6 @@ export function steadyClosingMarker(prev, rawText, nowMs) {
   if (rawText === text) return { text, holdUntil, changed: false };
   if (nowMs < holdUntil) return { text, holdUntil, changed: false };
   return { text: rawText, holdUntil: nowMs + CLOSING_MARKER_HOLD_MS, changed: true };
-}
-
-const BRAKE_MODE_WORDS = Object.freeze({ 'direct-counterthrust': 'brake', 'flip-and-burn': 'flip & burn' });
-
-export function brakeModeWords(mode) {
-  const key = String(mode || '');
-  return BRAKE_MODE_WORDS[key] || key.replace(/-/g, ' ');
-}
-
-// INF-086: compact live handling consequence, pure over a ships derived-stats object.
-// Returns null at/under design mass (full thrust — including a full-volume load of
-// feathers), else the thrust penalty the mass law applies to the flown accelerations.
-// Volume stays the only capacity; this number only bends handling, never gates loading.
-export function cargoHandlingNote(derived) {
-  const load = derived && Number.isFinite(derived.massLoadFactor) ? derived.massLoadFactor : 1;
-  if (!(load < 1)) return null;
-  const pct = Math.round((1 - load) * 100);
-  if (!(pct > 0)) return null;
-  return { text: `-${pct}% thrust`, pct };
-}
-
-// The mass half of the same readout: carried vs design, for the tooltip. Null when the
-// derived object carries no mass accounting (headless/early), never a zero-mass claim.
-export function cargoMassLine(derived) {
-  const cargo = derived && Number.isFinite(derived.cargoMass) ? derived.cargoMass : null;
-  const design = derived && Number.isFinite(derived.designMass) && derived.designMass > 0
-    ? derived.designMass : null;
-  if (cargo == null || design == null) return null;
-  return `Mass: ${Math.round(cargo)} / design ${Math.round(design)}`;
 }
 
 function mtWaypointDistance(state, wp) {
@@ -1159,65 +1125,6 @@ export function mountContactRoster(parent, roster, radar, visible) {
   return true;
 }
 
-/** One truthful reading for the manual Travel Burn stopping cue. The route executor owns braking
- * while engaged, and an inactive autopilot target without a visible waypoint is stale state rather
- * than a destination the player is still approaching. */
-export function travelTapeNavigationState(nav = {}) {
-  const autopilot = nav.autopilot || null;
-  const autopilotActive = !!(autopilot && autopilot.active === true);
-  const executorEngaged = !!(nav.executor && nav.executor.engaged === true);
-  const waypointPos = nav.waypoint && nav.waypoint.pos;
-  const target = waypointPos || (autopilotActive && autopilot && autopilot.target) || null;
-  const arrival = target && Number.isFinite(target.x) && Number.isFinite(target.z)
-    ? {
-      x: target.x,
-      z: target.z,
-      radius: Math.max(0, Number(autopilot && autopilot.arrivalRadius) || 36),
-    }
-    : null;
-  return { manual: !autopilotActive && !executorEngaged, arrival };
-}
-
-/** The stop vector a held pilot brake is buying right now — the kernel's own brake law carried
- * to rest (propulsionKernel.previewBrakeStop), never a second braking model. Null whenever the
- * brake is not held, so "the model carries it while braking and nothing otherwise" is structural. */
-export function resolveBrakeStopPreview(player, profile, input) {
-  if (!player || !input) return null;
-  const braking = !!((input.actions && input.actions.brake) || input.brake);
-  if (!braking) return null;
-  const mode = (player._flightFrame && player._flightFrame.assistMode) || input.assistMode || 'assisted';
-  return previewBrakeStop(player, profile, mode);
-}
-
-// INST-35 — the HUD's velocity model: speed against the thruster cap, carrying the earned-speed
-// flag the readout marks. Pure. The ORRERY Speed Dial already owns the gauge, so this adds no
-// widget — just the flag and the text mark (`EARNED`), a non-colour carrier per the repo's
-// semantics rule and ORRERY's labelled-state direction. The cap is telemetry's
-// `resolveThrusterCap` (the catalog's governed combat speed), never re-derived here.
-export function buildVelocityReadout(playerOrSpeed, profileOrCap, out = null) {
-  const speed = typeof playerOrSpeed === 'number'
-    ? playerOrSpeed
-    : Math.hypot(
-      Number(playerOrSpeed && playerOrSpeed.vel && playerOrSpeed.vel.x) || 0,
-      Number(playerOrSpeed && playerOrSpeed.vel && playerOrSpeed.vel.z) || 0,
-    );
-  const thrusterCap = typeof profileOrCap === 'number' ? profileOrCap : resolveThrusterCap(profileOrCap);
-  const earnedSpeed = isEarnedSpeed(speed, thrusterCap);
-  const result = out && typeof out === 'object' ? out : {};
-  result.speed = speed;
-  result.thrusterCap = thrusterCap;
-  result.earnedSpeed = earnedSpeed;
-  result.text = `${Math.max(0, Math.round(speed))} m/s${earnedSpeed ? ' · EARNED' : ''}`;
-  result.spoken = speedUnitSpeech(speed, earnedSpeed);
-  return result;
-}
-
-/** Spelled-out speed. The visible unit stays m/s. */
-export function speedUnitSpeech(speed, earned = false) {
-  const n = Math.max(0, Math.round(Number(speed) || 0));
-  return earned ? `${n} meters per second, earned` : `${n} meters per second`;
-}
-
 /** Spelled-out distance. The visible unit stays m. Empty when the text is not a distance. */
 export function distanceUnitSpeech(distanceText) {
   const raw = String(distanceText || '').trim();
@@ -1245,12 +1152,6 @@ function receiptCombatNow() {
     ? document.body.dataset.sfHudJob
     : '';
   return job === 'fight' || job === 'hurt';
-}
-
-function applySpeedSpeech(el, spoken) {
-  if (!el || !spoken) return;
-  setTitle(el, spoken);
-  setAttr(el, 'aria-label', spoken);
 }
 
 function applyDistanceSpeech(el, distanceText) {
@@ -1321,19 +1222,6 @@ export function speakPlottedRouteTeach(state, bus) {
   state.player.hints = markFirstUseHint(state.player.hints, 'plottedRouteEngage');
   if (bus && typeof bus.emit === 'function') bus.emit('toast', { text: line, kind: 'info', ttl: 6 });
   return line;
-}
-
-/** Non-colour flight feedback for the manufactured route read model. The travel owner publishes
- * this status; the HUD only names it and never interprets or changes drive behavior. */
-export function travelTapeLaneStatus(status = null) {
-  if (!status || status.manufactured !== true || status.inLane !== true) return '';
-  if (status.infrastructureStage === 'aligning') return 'THROUGHLINE ALIGNING';
-  if (status.infrastructureOperational !== true) return 'THROUGHLINE OFFLINE';
-  const multiplier = Number(status.ceilingMult);
-  const label = Number.isFinite(multiplier) && multiplier > 1
-    ? String(Math.round(multiplier * 10) / 10)
-    : '1';
-  return `THROUGHLINE ×${label}`;
 }
 
 // Ordinary-load HUD gates, kept in lockstep with src/render/vfx.js:229-230
@@ -2006,152 +1894,6 @@ function injectDeathStyle() {
   document.head.appendChild(s);
 }
 
-// Travel Burn instrument styles (atlas D5 / W1-6 / W1-9). Lives here rather than in uiRoot.js's
-// injectHudCss because hud.js already owns several self-injected stylesheets and this instrument is
-// wholly hud-local.
-//
-// Colour is never the only carrier of state (WCAG 1.4.1 and this repo's non-colour-semantics rule):
-// every drive state also prints its NAME, V-MAX is a labelled rule, the earned cap is a labelled
-// caret, and BRAKE NOW pairs a ▲ glyph with the words. A forced-colors block restates every
-// hairline in system colours so the instrument survives with author colours discarded.
-function injectTravelTapeStyle() {
-  if (document.getElementById('sf-vtape-style')) return;
-  const s = document.createElement('style');
-  s.id = 'sf-vtape-style';
-  s.textContent = `
-  .sf-vtape { --vt-brass:var(--k-bone-62); --vt-amber:var(--k-signal); --vt-teal:var(--k-text-live);
-    position:relative; width:min(312px,42vw); margin:0 auto 6px; padding:8px 12px;
-    border-radius:4px; border:1px solid rgb(236 230 216 / .12);
-    background:linear-gradient(180deg, rgb(16 20 28 / .90), rgb(11 14 20 / .90));
-    box-shadow:inset 0 1px 0 rgb(255 255 255 / .05), 0 10px 24px -8px rgb(0 0 0 / .68);
-    display:flex; flex-direction:column; gap:4px; pointer-events:none;
-    font-family:var(--dp-face-read, "Instrument Sans", sans-serif);
-    opacity:0; visibility:hidden;
-    transition:opacity .22s ease, visibility .22s; }
-  .sf-vtape.sf-vtape--on { opacity:1; visibility:visible; }
-  .sf-vtape__head { display:flex; align-items:baseline; justify-content:space-between; gap:8px;
-    flex-wrap:wrap; padding-bottom:5px; border-bottom:1px solid rgb(236 230 216 / .08);
-    font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-size:12px; font-weight:600; letter-spacing:.05em; }
-  .sf-vtape__state { color:var(--vt-brass); flex:0 0 auto; }
-  .sf-vtape[data-state="engaged"] .sf-vtape__state { color:var(--vt-amber); }
-  .sf-vtape[data-state="braking"] .sf-vtape__state { color:var(--vt-amber); }
-  .sf-vtape--stopping .sf-vtape__arclabel { color:var(--vt-amber); }
-  .sf-vtape[data-state="cooldown"] .sf-vtape__state { color:var(--k-bone-38); }
-  /* The spool note stays inside the instrument's own box: a long break reason wraps to a second
-     line rather than running over the neighbouring cluster readouts. */
-  .sf-vtape__spool { color:var(--k-bone-62); font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-size:12px;
-    letter-spacing:.015em; word-spacing:.08em; min-width:0; max-width:100%; text-align:right; overflow-wrap:anywhere; }
-  /* --- the tape itself: a linear 0..headroom scale --- */
-  /* margin-top reserves the caret-label lane: CAP / V-MAX sit between the head row and the
-     tape instead of overprinting the state and spool text. */
-  .sf-vtape__track { position:relative; height:3px; border-radius:1.5px; margin-top:20px; overflow:visible; background:rgb(236 230 216 / .20); }
-  /* Surveyor's graticule — the same grid identity the chart uses (D4), not decoration. */
-  .sf-vtape__grat { position:absolute; inset:0;
-    display:none; }
-  .sf-vtape__fill { position:absolute; left:0; top:0; bottom:0; width:100%; border-radius:1.5px;
-    transform:scaleX(0); transform-origin:left center;
-    background:var(--vt-teal);
-    transition:transform .1s linear; }
-  .sf-vtape[data-state="engaged"] .sf-vtape__fill { background:var(--vt-amber); }
-  /* Earned-cap caret: how much of the ceiling the ramp has actually unlocked so far. */
-  .sf-vtape__cap { position:absolute; top:-1px; bottom:-1px; width:2px; left:0; transform:translateX(-1px);
-    background:var(--vt-amber); transition:left .1s linear; }
-  .sf-vtape__caplabel { position:absolute; bottom:calc(100% + 3px); left:50%; transform:translateX(-50%);
-    font-family:var(--dp-face-num, "Spline Sans Mono", monospace); font-size:12px; font-weight:500;
-    font-variant-numeric:tabular-nums; letter-spacing:.02em; color:var(--dp-ink-dim, #9ba3b0); white-space:nowrap; }
-  /* The caret labels share one lane above the tape (the track's margin-top reserves it). A CAP
-     mark that would run under the V-MAX label anchors left of its caret; one hugging the tape's
-     left edge anchors right of it instead of sliding off the instrument. */
-  .sf-vtape__cap--label-left .sf-vtape__caplabel { left:auto; right:calc(100% + 4px); transform:none; }
-  .sf-vtape__cap--label-right .sf-vtape__caplabel { left:calc(100% + 4px); transform:none; }
-  /* V-MAX: the per-family ceiling from resolveTravelCeiling(). A LABELLED RULE, never a bare tint. */
-  .sf-vtape__vmax { position:absolute; top:-2px; bottom:-2px; width:0; left:88%;
-    border-left:1px dashed var(--vt-brass); }
-  .sf-vtape__vmaxlabel { position:absolute; bottom:calc(100% + 3px); right:4px; left:auto; text-align:right; white-space:nowrap;
-    font-family:var(--dp-face-num, "Spline Sans Mono", monospace); font-size:12px; font-weight:500;
-    font-variant-numeric:tabular-nums; letter-spacing:.02em; color:var(--vt-brass); }
-  /* --- approach row: the stopping arc (W1-9) --- */
-  .sf-vtape__approach { display:none; flex-direction:column; gap:5px; margin-top:4px; }
-  .sf-vtape--approach .sf-vtape__approach { display:flex; }
-  .sf-vtape__arc { position:relative; height:3px; border-radius:1.5px; background:rgb(236 230 216 / .20); }
-  /* Span from the ship to where it would actually come to rest. */
-  .sf-vtape__arcstop { position:absolute; left:0; top:0; bottom:0; width:0; border-radius:1.5px;
-    background:var(--vt-teal); transition:width .1s linear; }
-  /* The arrival ring. When the stop span runs past it, you are going to overshoot — and that is
-     allowed to happen (D9.8): the instrument reports, it never brakes for you. */
-  .sf-vtape__arcring { position:absolute; top:-2px; bottom:-2px; width:0; left:50%;
-    border-left:1px solid var(--vt-amber); transition:left .1s linear; }
-  .sf-vtape__arclabel { font-family:var(--dp-face-num, "Spline Sans Mono", monospace); font-size:12px;
-    font-variant-numeric:tabular-nums; letter-spacing:.02em; word-spacing:.08em; color:var(--k-bone-62); }
-  .sf-vtape--overshoot .sf-vtape__arcstop { background:var(--k-red); }
-  .sf-vtape--overshoot .sf-vtape__arclabel { color:var(--k-red); }
-  /* --- BRAKE NOW --- */
-  .sf-vtape__brake { display:none; align-items:center; justify-content:center; gap:5px; margin-top:2px;
-    padding:2px 0; font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-size:12px; font-weight:600; color:var(--vt-amber); }
-  .sf-vtape--brake .sf-vtape__brake { display:flex; animation:sf-vtape-brake 1s steps(2,end) infinite; }
-  .sf-vtape__brakeglyph { font-size:var(--dp-fs-data); display:inline-flex; align-items:center; }
-  .sf-vtape__brakeglyph svg { display:block; }
-  @keyframes sf-vtape-brake { 0%,50%{opacity:1;} 51%,100%{opacity:.42;} }
-  /* With ORRERY on, the chassis the tape is built into is visibility:hidden — and --on's
-     visibility:visible re-shows the tape through it, drawing it across the cluster's ordnance
-     crescent (seen live over the RIG/BAY keys). In ORRERY the tape is re-parented to #hud and
-     takes the cleared bottom-centre band below .ml2-meters. */
-  #hud[data-hud="orrery"] > .sf-vtape { position:absolute; left:50%; bottom:20px; margin:0;
-    transform:translateX(-50%); }
-  /* Below the 1280 floor the band between the Cluster's ordnance crescent and the right dock is
-     narrower than the tape. Anchor it to the dock's left edge and scale it to fit that band
-     (--sf-vtape-fit steps are set with --sf-hud-edge-fit in hudStyles). */
-  @media (max-width: 1279px), (max-height: 719px) {
-    #hud[data-hud="orrery"] > .sf-vtape { left:auto; right:calc(var(--sf-dock-w, 236px) + 36px);
-      transform:scale(var(--sf-vtape-fit, .85)); transform-origin:100% 100%; }
-    #hud[data-hud="orrery"] > .sf-vtape :is(.sf-vtape__head, .sf-vtape__spool, .sf-vtape__caplabel,
-      .sf-vtape__vmaxlabel, .sf-vtape__arclabel, .sf-vtape__brake) { font-size:calc(12px / var(--sf-vtape-fit, .85)); }
-    #hud[data-hud="orrery"] > .sf-vtape .sf-vtape__track { margin-top:calc(20px / var(--sf-vtape-fit, .85)); }
-  }
-  /* ui-polish-540: the text is counter-scaled to stay 12px on screen, so the box must be too, or the
-     head and the stop/arrival line wrap ("ARRIVAL 421 / u · BRAKE" at 960x540). The box keeps its
-     312px on screen, capped to the band right of the cluster's ordnance column. */
-  @media (min-width: 641px) and (max-width: 1279px), (min-width: 641px) and (max-height: 719px) {
-    #hud[data-hud="orrery"] > .sf-vtape { width:calc(max(212px, min(312px, 100vw - var(--sf-dock-w, 236px) - 36px - 300px)) / var(--sf-vtape-fit, .85)); }
-  }
-  /* Phone band: the dock-anchored row collapses onto the ORRERY cluster, so the tape
-     moves into the open lane directly above the cluster (left-anchored like it).
-     The bottom offset tracks the cluster's own scaled height, not a magic band. */
-  @media (max-width: 640px) {
-    #hud[data-hud="orrery"] > .sf-vtape { left:calc(8px + var(--sf-safe-inset-x, 0px)); right:auto;
-      bottom:calc(24px + var(--orr-cluster-h, 232px) + 8px); transform:scale(var(--sf-vtape-fit, .62));
-      transform-origin:0 100%; max-width:calc(100vw - 16px); }
-    #hud[data-hud="orrery"] > .sf-vtape :is(.sf-vtape__head, .sf-vtape__spool, .sf-vtape__caplabel,
-      .sf-vtape__vmaxlabel, .sf-vtape__arclabel, .sf-vtape__brake) { font-size:calc(12px / var(--sf-vtape-fit, .62)); }
-    #hud[data-hud="orrery"] > .sf-vtape .sf-vtape__track { margin-top:calc(20px / var(--sf-vtape-fit, .62)); }
-  }
-  /* Reduced motion: kill the pulse and the eases, KEEP the information. The cue still appears, it
-     just stops blinking — suppressing the animation must never suppress the message. */
-  @media (prefers-reduced-motion: reduce) {
-    .sf-vtape, .sf-vtape__fill, .sf-vtape__cap, .sf-vtape__arcstop, .sf-vtape__arcring { transition:none; }
-    .sf-vtape--brake .sf-vtape__brake { animation:none; opacity:1; }
-  }
-  html.sf-reduce-motion .sf-vtape, html.sf-reduce-motion .sf-vtape__fill, html.sf-reduce-motion .sf-vtape__cap,
-  html.sf-reduce-motion .sf-vtape__arcstop, html.sf-reduce-motion .sf-vtape__arcring { transition:none; }
-  html.sf-reduce-motion .sf-vtape--brake .sf-vtape__brake { animation:none; opacity:1; }
-  html.sf-reduce-flash .sf-vtape--brake .sf-vtape__brake { animation:none; opacity:1; }
-  /* The shared DRIVE gauge, while the burn is the consumer using it (W1-4 one-pool-one-gauge).
-     The numeric readout also gains a ⟫ marker, so this is never colour-only. */
-  .sf-bar--burn .sf-bar__fill { background:var(--k-signal); }
-  /* Forced colors: author colours are discarded, so restate every hairline structurally. */
-  @media (forced-colors: active) {
-    .sf-vtape { border:1px solid CanvasText; background:Canvas; forced-color-adjust:none;
-      color:CanvasText; }
-    .sf-vtape__track, .sf-vtape__arc { border:1px solid CanvasText; background:Canvas; }
-    .sf-vtape__fill, .sf-vtape__arcstop { background:Highlight; }
-    .sf-vtape__cap, .sf-vtape__vmax, .sf-vtape__arcring { border-color:CanvasText; background:CanvasText; }
-    .sf-vtape__vmax { border-left:1px dashed CanvasText; background:none; }
-    .sf-vtape__state, .sf-vtape__caplabel, .sf-vtape__vmaxlabel, .sf-vtape__arclabel, .sf-vtape__brake { color:CanvasText; }
-  }
-  `;
-  document.head.appendChild(s);
-}
-
 // An anchored marker must never precede the hull it marks. state.render.meshes is the renderer's
 // submitted-roots map: a registered root with mesh.visible === false is held back (runway, pending
 // authored decode, publication gap) and a hull type with no root has not been admitted yet. The sim
@@ -2227,7 +1969,7 @@ export function createHud(ctx, alerts) {
       receiptGeometryRects.bm = null;
       receiptGeometryRects.ch = null;
       if (receiptGeometryRects.q) {
-        receiptGeometryRects.q.delete('.sf-vtape--on, .sf-tell.is-on');
+        receiptGeometryRects.q.delete('.sf-tell.is-on');
         receiptGeometryRects.q.delete('.sf-stuntcall:not([hidden])');
         receiptGeometryRects.q.delete('#alerts .sf-alert:not([hidden])');
         receiptGeometryRects.q.delete('.sf-caption.show, .sf-toast:not(.sf-toast--out)');
@@ -2263,7 +2005,6 @@ export function createHud(ctx, alerts) {
   const markerCanvas = sharedMarkerCanvas || createMarkerCanvas(root);
   const ownsMarkerCanvas = !sharedMarkerCanvas && !!markerCanvas;
   root.dataset.objectiveHierarchy = 'one-objective-one-action-one-threat';
-  injectTravelTapeStyle();
 
   // The context rail stays separate from the ORRERY flight instrument.
   const leftContext = document.createElement('div');
@@ -2567,51 +2308,6 @@ export function createHud(ctx, alerts) {
   }
 
   // ---- Travel Burn instrument (atlas D5 / W1-6 / W1-9) -----------------------------------------
-  // A CONTEXTUAL instrument, not a new permanent panel. D9.9 forbids permanent panels because the
-  // reported density paradox ("too little useful information, yet crowded") is a progressive-
-  // disclosure failure; an instrument that is entirely absent during ordinary flight and reveals
-  // only while the travel drive is spooling/engaged/cooling — or while the ship is closing on its
-  // own ceiling — serves that reasoning rather than skirting it. It reuses the appear-then-fade
-  // idiom the contextual stat chips above already established, so it inherits an existing visual
-  // vocabulary instead of introducing a competing one, and it fades out COMPLETELY (an instrument
-  // that reveals and then stays is a permanent panel with extra steps).
-  //
-  // NOTE FOR THE RECORD: D5 says to draw V-MAX "on the velocity tape" as though that instrument
-  // already shipped. It does not exist — speed was a bare numeric chip with a hover tip, and the
-  // "prograde tick" is a world-projected vector marker, not a linear scale. The tape is built here.
-  //
-  // Aesthetics are bound by the Surveyor's Table identity: warm black, brass, amber, restrained
-  // teal, technical type. Deliberately NOT built: any screen-edge arc, peripheral vignette or
-  // cockpit framing (rejected first-person motifs — this is a third-person game).
-  const vtape = document.createElement('div');
-  vtape.className = 'sf-vtape';
-  vtape.dataset.state = 'off';
-  // Not a live region: speed changes continuously and would flood a screen reader. The BRAKE NOW
-  // cue below carries its own assertive live region, because that one IS an event worth announcing.
-  vtape.setAttribute('role', 'group');
-  vtape.setAttribute('aria-label', 'Travel drive');
-  vtape.innerHTML =
-    '<div class="sf-vtape__head">' +
-      '<span class="sf-vtape__state mono" data-k="tstate">OFF</span>' +
-      '<span class="sf-vtape__spool" data-k="tspool"></span>' +
-    '</div>' +
-    '<div class="sf-vtape__track">' +
-      '<div class="sf-vtape__grat"></div>' +
-      '<div class="sf-vtape__fill" data-k="tfill"></div>' +
-      '<div class="sf-vtape__cap" data-k="tcap"><span class="sf-vtape__caplabel mono">LIMIT</span></div>' +
-      '<div class="sf-vtape__vmax" data-k="tvmax"><span class="sf-vtape__vmaxlabel mono" data-k="tvmaxtext">TOP SPEED</span></div>' +
-    '</div>' +
-    '<div class="sf-vtape__approach" data-k="tapproach">' +
-      '<div class="sf-vtape__arc"><div class="sf-vtape__arcstop" data-k="tarcstop"></div>' +
-      '<div class="sf-vtape__arcring" data-k="tarcring"></div></div>' +
-      '<div class="sf-vtape__arclabel mono" data-k="tarclabel"></div>' +
-    '</div>' +
-    '<div class="sf-vtape__brake" data-k="tbrake" role="alert" aria-live="assertive">' +
-      // The drawn warn mark (glyphs.js), not the ▲ font character — same channel as the doctrine tells.
-      '<span class="sf-vtape__brakeglyph" aria-hidden="true">' + glyphSvg('warn', 12) + '</span>' +
-      '<span class="mono">BRAKE NOW</span></div>';
-  root.appendChild(vtape);
-
   // The visible tether ring and HUD state remain shared with the ORRERY Cluster.
   function updateTetherFeedback(tether, latching, ml) {
     if (latching && tether) {
@@ -2625,22 +2321,6 @@ export function createHud(ctx, alerts) {
     const selected = state.masslineAcquisition && state.masslineAcquisition.selected;
     setAttr(root, 'data-tether', selected && selected.status === 'ready' ? 'ready' : 'idle');
   }
-  const vt = {
-    root: vtape,
-    state: vtape.querySelector('[data-k=tstate]'),
-    spool: vtape.querySelector('[data-k=tspool]'),
-    fill: vtape.querySelector('[data-k=tfill]'),
-    cap: vtape.querySelector('[data-k=tcap]'),
-    vmax: vtape.querySelector('[data-k=tvmax]'),
-    vmaxText: vtape.querySelector('[data-k=tvmaxtext]'),
-    approach: vtape.querySelector('[data-k=tapproach]'),
-    arcStop: vtape.querySelector('[data-k=tarcstop]'),
-    arcRing: vtape.querySelector('[data-k=tarcring]'),
-    arcLabel: vtape.querySelector('[data-k=tarclabel]'),
-    brake: vtape.querySelector('[data-k=tbrake]'),
-  };
-  let _vtapeAlpha = 0;      // smooth-damped reveal so it eases in rather than popping
-  let _vtapeBrakeOn = false;
 
   // ---- bottom-right: target panel + radar ----
   const rightDock = document.createElement('div');
@@ -5528,177 +5208,6 @@ export function createHud(ctx, alerts) {
     paintBar(targetArcHull, hullFrac, 16);
   }
 
-  // Travel Burn instrument update (D5 / W1-6 / W1-9).
-  //
-  // Reveal rule (D9.9 progressive disclosure): absent during ordinary flight; present while the
-  // drive is spooling/engaged/cooling, or while the ship is closing on its own ceiling under its
-  // own steam — the two moments the ceiling and the stopping arc are worth screen space.
-  //
-  // THE CUE IS ADVISORY ONLY. Nothing in here touches state.input or applies a brake. D9.8 rejects
-  // auto-magic arrival and the product direction wants overshoot to stay possible: ignoring BRAKE
-  // NOW and sailing past the station IS the gameplay. The route follower auto-brakes; manual does
-  // not, and that asymmetry is deliberate.
-  const VTAPE_HEADROOM = 1.14;   // scale runs to 114% of V-MAX so the ceiling is a line, not the edge
-  let travelTapePhone = null; // MOB-02: the phone reads a shorter stop line; rewrite it the frame the layout flips
-  function updateTravelTape() {
-    // The drive cooldown / limit debug box is retired from the flight HUD; speed and drive
-    // lighting live directly on the Speed Dial in the visor cluster.
-    if (!vt.root) return;
-    if (_vtapeAlpha !== 0) {
-      _vtapeAlpha = 0;
-      setClass(vt.root, 'sf-vtape--on', false);
-      setClass(vt.root, 'sf-vtape--brake', false);
-      setClass(vt.root, 'sf-vtape--approach', false);
-      setClass(vt.root, 'sf-vtape--stopping', false);
-      setClass(vt.root, 'sf-vtape--overshoot', false);
-      _vtapeBrakeOn = false;
-    }
-    if (!vt.root.hidden) vt.root.hidden = true;
-    return;
-  }
-  function _retiredTravelTape(p, dtS, slow) {
-    if (!vt.root) return;
-    if (!travelFlag('travelBurn') || !p) {
-      if (_vtapeAlpha !== 0) { _vtapeAlpha = 0; setClass(vt.root, 'sf-vtape--on', false); }
-      return;
-    }
-
-    const drive = (state.input && state.input.travelDrive) || null;
-    const driveState = drive && TRAVEL_DRIVE_STATES.includes(drive.state) ? drive.state : 'off';
-    const profile = resolvePropulsionProfile(p, state);
-    // Never re-derive the ceiling here: prefer the value the kernel published, else the exported
-    // resolver. One owner for the rule (D5's amendment exists because a second copy drifted).
-    const ceiling = (drive && Number.isFinite(drive.ceiling) && drive.ceiling > 0)
-      ? drive.ceiling
-      : resolveTravelCeiling(profile);
-    const speed = Math.hypot(p.vel.x, p.vel.z);
-    const active = driveState !== 'off';
-    const nearCeiling = ceiling > 0 && speed >= ceiling * 0.8;
-    // A held pilot brake is a third reveal condition: the tape carries the stop vector the brake
-    // is buying even with the drive off — ordinary flight braking is exactly when it matters.
-    const brakeStop = resolveBrakeStopPreview(p, profile, state.input);
-    // A held comms fan or wingman wheel stands exactly where this tape sits; the wheel is the
-    // modal, so the tape yields while it is up instead of poking out from under its edge.
-    const radialHeld = !!(state.ui && (state.ui.commsRadialOpen || state.ui.wingmanRadialOpen || state.ui.contextWheelOpen));
-    const want = !radialHeld && (active || nearCeiling || !!brakeStop);
-
-    // Reveal/retire. The CSS opacity+visibility transition does the easing (and is disabled under
-    // prefers-reduced-motion); this tracked value only decides when the element is fully retired
-    // and can stop being updated at all. Fades out COMPLETELY when neither condition holds — an
-    // instrument that reveals and then lingers is a permanent panel with extra steps.
-    const rate = Math.max(0, dtS) * 4;
-    _vtapeAlpha = want ? Math.min(1, _vtapeAlpha + rate) : Math.max(0, _vtapeAlpha - rate);
-    setClass(vt.root, 'sf-vtape--on', want);
-    if (!want && _vtapeAlpha <= 0.001) {
-      setClass(vt.root, 'sf-vtape--brake', false);
-      setClass(vt.root, 'sf-vtape--approach', false);
-      setClass(vt.root, 'sf-vtape--stopping', false);
-      setClass(vt.root, 'sf-vtape--overshoot', false);
-      _vtapeBrakeOn = false;
-      return;
-    }
-
-    setAttr(vt.root, 'data-state', driveState === 'off' && brakeStop ? 'braking' : driveState);
-
-    // --- tape: current speed against the per-family ceiling ---
-    const scale = Math.max(1, ceiling * VTAPE_HEADROOM);
-    setScaleX(vt.fill, clamp01(speed / scale));
-    const capPct = clamp01((drive ? drive.cap : 0) / scale) * 100;
-    const vmaxPct = clamp01(ceiling / scale) * 100;
-    setStyle(vt.cap, 'left', capPct.toFixed(1) + '%');
-    setStyle(vt.vmax, 'left', vmaxPct.toFixed(1) + '%');
-    // CAP and V-MAX share the label lane above the tape: the cap label centres on its caret until
-    // it would run under the V-MAX label (it moves left of the caret), and near the tape's left
-    // edge it anchors right of the caret instead of sliding off the instrument.
-    setClass(vt.cap, 'sf-vtape__cap--label-left', capPct > vmaxPct - 28 && capPct > 8);
-    setClass(vt.cap, 'sf-vtape__cap--label-right', capPct <= 8);
-
-    if (slow) {
-      setText(vt.vmaxText, 'TOP SPEED ' + Math.round(ceiling));
-      // Every state prints its NAME — hue is never the only carrier (WCAG 1.4.1).
-      setText(vt.state, driveState === 'off'
-        ? (brakeStop ? 'BRAKING' : 'DRIVE OFF')
-        : 'DRIVE ' + driveState.toUpperCase());
-      let note = '';
-      if (driveState === 'spooling') note = 'DRIVE SPINNING UP…';
-      else if (driveState === 'engaged') note = Math.round(speed) + ' / ' + Math.round(ceiling) + ' m/s';
-      // The state label already prints DRIVE COOLDOWN — the note carries only WHY it broke.
-      // Known reasons get a word a pilot would use; unknown ones still humanize, never a raw slug.
-      else if (driveState === 'cooldown') {
-        const reason = drive && drive.breakReason ? String(drive.breakReason) : '';
-        note = reason === 'energy' ? 'OUT OF POWER'
-          : reason ? reason.replace(/_/g, ' ').toUpperCase() : '';
-      }
-      else if (nearCeiling) note = 'AT TOP SPEED';
-      // INST-35: speed the pilot earned (above the thruster cap) reads differently from speed
-      // the thrusters bought — a text mark on the existing note, never a second gauge.
-      const velocity = buildVelocityReadout(p, profile);
-      if (velocity.earnedSpeed) note = note ? `${note} · EARNED` : 'EARNED';
-      const laneStatus = travelTapeLaneStatus(state.travelLanes);
-      setText(vt.spool, [note, laneStatus].filter(Boolean).join(' · '));
-      if (note.includes('m/s') || velocity.earnedSpeed) applySpeedSpeech(vt.spool, velocity.spoken);
-    }
-
-    // --- approach row: the stopping arc, manual burns and the held brake ---
-    const nav = state.nav || {};
-    const { manual, arrival } = travelTapeNavigationState(nav);
-
-    // The follower auto-brakes, so its arc would be noise. Only a hand-flown approach gets this.
-    const cue = (manual && arrival) ? evaluateArrivalCue(p, profile, arrival) : null;
-    const showArc = !!(cue && cue.active && Number.isFinite(cue.distance));
-    // With no destination on the row, the held brake's own stop vector takes it: the span is the
-    // distance to rest and the ring marks the rest point — same visual language as the arrival arc.
-    const showBrakeStop = !showArc
-      && !!(brakeStop && Number.isFinite(brakeStop.stopDistance) && brakeStop.stopDistance > 0);
-    setClass(vt.root, 'sf-vtape--approach', showArc || showBrakeStop);
-    setClass(vt.root, 'sf-vtape--stopping', showBrakeStop);
-
-    if (showArc) {
-      // The arc reads as a span: how far the ship WILL travel before rest, against where the
-      // arrival ring actually sits. When the stop span overruns the ring, you are overshooting.
-      const span = Math.max(cue.distance, cue.stopDistance, 1) * 1.1;
-      setStyle(vt.arcStop, 'width', (clamp01(cue.stopDistance / span) * 100).toFixed(1) + '%');
-      setStyle(vt.arcRing, 'left', (clamp01(cue.distance / span) * 100).toFixed(1) + '%');
-      setClass(vt.root, 'sf-vtape--overshoot', !!cue.overshoot);
-      // MOB-02: on a phone the objective line already reads the distance to the target, and the
-      // full sentence wrapped the narrow tape onto three lines — the phone keeps stop + verb.
-      const phoneTape = document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1';
-      if (slow || phoneTape !== travelTapePhone) {
-        travelTapePhone = phoneTape;
-        const arcText = phoneTape
-          ? (cue.overshoot ? 'OVERSHOOT · STOP ' + formatDistance(cue.stopDistance)
-            : 'STOP ' + formatDistance(cue.stopDistance) + ' · ' + brakeModeWords(cue.bestMode).toUpperCase())
-          : cue.overshoot
-          ? 'OVERSHOOT · STOP ' + formatDistance(cue.stopDistance) + ' / ARRIVAL ' + formatDistance(cue.distance)
-          : 'STOP ' + formatDistance(cue.stopDistance) + ' · ARRIVAL ' + formatDistance(cue.distance)
-            + ' · ' + brakeModeWords(cue.bestMode).toUpperCase();
-        setText(vt.arcLabel, arcText);
-        applyDistanceSpeech(vt.arcLabel, arcText);
-      }
-    } else if (showBrakeStop) {
-      const span = Math.max(brakeStop.stopDistance, 1) * 1.1;
-      const endPct = (clamp01(brakeStop.stopDistance / span) * 100).toFixed(1) + '%';
-      setStyle(vt.arcStop, 'width', endPct);
-      setStyle(vt.arcRing, 'left', endPct);
-      setClass(vt.root, 'sf-vtape--overshoot', false);
-      if (slow) {
-        const brakeText = 'BRAKING · SETTLES ~' + formatDistance(brakeStop.stopDistance);
-        setText(vt.arcLabel, brakeText);
-        applyDistanceSpeech(vt.arcLabel, brakeText);
-      }
-    }
-
-    // --- BRAKE NOW ---
-    const brakeOn = !!(cue && cue.brakeNow);
-    if (brakeOn !== _vtapeBrakeOn) {
-      _vtapeBrakeOn = brakeOn;
-      setClass(vt.root, 'sf-vtape--brake', brakeOn);
-      // role=alert announces once on reveal; keep the node in the tree so it is not re-announced
-      // every frame while the condition persists.
-      if (vt.brake) setAttr(vt.brake, 'aria-hidden', brakeOn ? 'false' : 'true');
-    }
-  }
-
   function paintTargetPanel(tgtId, target, targetSurrendered, slow) {
     const player = state.entities.get(state.playerId);
     const combatRelevant = target && (target.type === 'ship' || target.type === 'drone')
@@ -6497,8 +6006,6 @@ export function createHud(ctx, alerts) {
         }
       }
     }
-
-    updateTravelTape(p, frameDt, slow);
 
     if (slow && p && !budgeted) runSlowTetherBlock(p, frameDt);
 
@@ -7399,11 +6906,8 @@ export function createHud(ctx, alerts) {
   // lists are walked; the two lone panels keep their shared find-once handles.
   function keptGeometryQuery(scope, selector) {
     switch (selector) {
-      case '.sf-vtape--on, .sf-tell.is-on':
-        return keptQueryList(scope, '.sf-vtape, .sf-tell')
-          .filter((el) => el.classList.contains('sf-vtape--on') || el.classList.contains('is-on'));
-      case '.sf-vtape--on':
-        return keptQueryList(scope, '.sf-vtape').filter((el) => el.classList.contains('sf-vtape--on'));
+      case '.sf-tell.is-on':
+        return keptQueryList(scope, '.sf-tell').filter((el) => el.classList.contains('is-on'));
       case '.sf-stuntcall:not([hidden])':
         return keptQueryList(scope, '.sf-stuntcall').filter((el) => !el.hidden);
       case '.sf-caption.show':
@@ -7524,16 +7028,16 @@ export function createHud(ctx, alerts) {
       staticEls = queryReceiptGeometry(root, staticSelector);
       hasOrrCluster = !!keptEl(root, '.orr-hud-cluster .orr-cluster');
     }
-    let vtapeTellEls;
+    let tellEls;
     let stuntEls;
     if (canCacheBands && freeOverlayBands._dynCache && freeOverlayBands._dynCache.root === root
         && cacheNowMs - freeOverlayBands._dynCache.at < 100) {
-      vtapeTellEls = freeOverlayBands._dynCache.vt;
+      tellEls = freeOverlayBands._dynCache.tells;
       stuntEls = freeOverlayBands._dynCache.stunt;
     } else {
-      vtapeTellEls = queryReceiptGeometry(root, '.sf-vtape--on, .sf-tell.is-on');
+      tellEls = queryReceiptGeometry(root, '.sf-tell.is-on');
       stuntEls = queryReceiptGeometry(document, '.sf-stuntcall:not([hidden])');
-      if (canCacheBands) freeOverlayBands._dynCache = { root, at: cacheNowMs, vt: vtapeTellEls, stunt: stuntEls };
+      if (canCacheBands) freeOverlayBands._dynCache = { root, at: cacheNowMs, tells: tellEls, stunt: stuntEls };
     }
     const alertsHost = (typeof alertsEl !== 'undefined' && alertsEl) || document.getElementById?.('alerts') || null;
     if (typeof alertsEl !== 'undefined' && !alertsEl && alertsHost) alertsEl = alertsHost;
@@ -7541,7 +7045,7 @@ export function createHud(ctx, alerts) {
     const alertEls = !hasAlerts ? [] : liveAlertEls(alertsHost);
     const candidates = [
       ...staticEls,
-      ...vtapeTellEls,
+      ...tellEls,
       ...stuntEls,
       ...swarmCallouts,
       ...(hasTouchControls ? queryReceiptGeometry(root, '.sf-leftcontext') : []),

@@ -37,7 +37,6 @@ import assert from 'node:assert/strict';
 
 import { routeFollower, ROUTE_EXECUTOR_STATUS, summarizeExecutor } from '../src/systems/routeFollower.js';
 import { buildAtlasIndex } from '../src/core/atlasIndex.js';
-import { travelTapeNavigationState } from '../src/ui/hud.js';
 
 const ATLAS = buildAtlasIndex();
 
@@ -329,31 +328,6 @@ test('replanning onto a stale route from a live one does not strand the executor
     'the abandoned route coordinate must not survive as manual braking guidance');
   assert.equal(state.nav.waypoint, null,
     'the route-owned waypoint must retire with the interrupted controller');
-});
-
-test('Travel Burn guidance reads route engagement and ignores an inactive orphan target', () => {
-  const target = { x: 2388, z: 1592 };
-  const engaged = travelTapeNavigationState({
-    executor: { engaged: true },
-    waypoint: { kind: 'route', pos: target },
-    autopilot: { active: false, target, arrivalRadius: 260 },
-  });
-  assert.equal(engaged.manual, false, 'an acquiring route still owns braking before autopilot arm');
-
-  const orphan = travelTapeNavigationState({
-    executor: { engaged: false },
-    waypoint: null,
-    autopilot: { active: false, target, arrivalRadius: 260 },
-  });
-  assert.equal(orphan.manual, true);
-  assert.equal(orphan.arrival, null, 'an inactive target with no waypoint cannot become a brake cue');
-
-  const local = travelTapeNavigationState({
-    waypoint: { kind: 'local', pos: target },
-    autopilot: { active: false, target, arrivalRadius: 36 },
-  });
-  assert.deepEqual(local.arrival, { ...target, radius: 36 },
-    'a player-retained local waypoint remains useful during manual flight');
 });
 
 // ── one fact, one reading ────────────────────────────────────────────────────────────────────────

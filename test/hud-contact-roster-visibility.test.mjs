@@ -84,10 +84,9 @@ test('the live HUD mounts only its active ORRERY instruments and retains flight 
   const fixture = mountHudFixture();
   try {
     assert.ok(fixture.document.querySelector('.orr-hud-cluster'), 'the active flight instrument mounts');
-    for (const selector of ['.sf-leftstack', '.sf-cluster-chassis', '.sf-prail', '.sf-command-deck', '.sf-wpn-heats']) {
+    for (const selector of ['.sf-leftstack', '.sf-cluster-chassis', '.sf-prail', '.sf-command-deck', '.sf-wpn-heats', '.sf-vtape']) {
       assert.equal(fixture.document.querySelector(selector), null, `${selector} has retired from the live HUD`);
     }
-    assert.ok(fixture.document.querySelector('.sf-vtape'), 'the contextual travel instrument remains reachable');
     fixture.state.player.tether = { active: true, length: 120, restLength: 120, load: 0.4 };
     fixture.hud.frame(0.2);
     assert.equal(fixture.document.getElementById('hud').dataset.tether, 'latched', 'tether feedback survives retirement');

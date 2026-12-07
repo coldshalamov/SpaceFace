@@ -1,19 +1,16 @@
 // INST-35 — Speed you earned reads differently from speed the thrusters bought.
 //
-// House seed 4242. Pins both sides of the thruster cap through both seams:
-//   - telemetry (`flightTelemetry.js`) exposes the earned-speed boolean, true only above the cap;
-//   - the HUD velocity model (`hud.js` `buildVelocityReadout`) carries the flag and the velocity
-//     readout marks it (`EARNED`), with plain `u/s` at or below the cap.
+// House seed 4242. Pins both sides of the thruster cap through telemetry (`flightTelemetry.js`),
+// which exposes the earned-speed boolean, true only above the cap.
 //
 // Do NOT: change the flight law (this file asserts presentation only — no kernel import, no
-// stepPropulsion), add a second gauge (the mark rides the existing readout text).
+// stepPropulsion).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { isEarnedSpeed, resolveThrusterCap } from '../src/core/flight/flightTelemetry.js';
-import { buildVelocityReadout } from '../src/ui/hud.js';
 
 const SEED = 4242;
 
@@ -60,35 +57,4 @@ test('earned-speed is true only above the cap: below, at, and above', () => {
   assert.equal(isEarnedSpeed({ vel: { x: cap / Math.SQRT2, z: cap / Math.SQRT2 } }, cap), false,
     'a diagonal at exactly the cap magnitude is still thruster speed');
   assert.equal(isEarnedSpeed(9999, {}), false, 'without a cap nothing can read as earned');
-});
-
-test('the HUD velocity model carries the flag and marks the readout', () => {
-  const { player, profile, cap } = seededRig();
-  const below = buildVelocityReadout({ ...player, vel: { x: cap - 5, z: 0 } }, profile);
-  const at = buildVelocityReadout({ ...player, vel: { x: cap, z: 0 } }, profile);
-  const above = buildVelocityReadout({ ...player, vel: { x: cap + 5, z: 0 } }, profile);
-  assert.equal(below.earnedSpeed, false);
-  assert.equal(at.earnedSpeed, false);
-  assert.equal(above.earnedSpeed, true);
-  assert.equal(above.thrusterCap, cap, 'the model names the cap it measured against');
-  assert.equal(below.text, `${cap - 5} u/s`, 'thruster-bought speed reads plain');
-  assert.equal(at.text, `${cap} u/s`, 'the cap itself reads plain');
-  assert.equal(above.text, `${cap + 5} u/s · EARNED`, 'earned speed is marked in words, not colour alone');
-  assert.ok(!below.text.includes('EARNED') && !at.text.includes('EARNED'), 'no mark at or below the cap');
-});
-
-test('both seams agree across the cap on the house seed', () => {
-  const { profile, cap } = seededRig();
-  for (const delta of [-25, -1, 0, 1, 25]) {
-    const speed = cap + delta;
-    const model = buildVelocityReadout(speed, profile);
-    assert.equal(model.earnedSpeed, isEarnedSpeed(speed, profile),
-      `HUD flag and telemetry predicate must agree at cap${delta >= 0 ? '+' : ''}${delta}`);
-    assert.equal(model.text.includes('EARNED'), delta > 0,
-      `readout mark must track the flag at cap${delta >= 0 ? '+' : ''}${delta}`);
-  }
-  const reuse = {};
-  const out = buildVelocityReadout(cap + 10, profile, reuse);
-  assert.equal(out, reuse, 'the model honours a caller scratch buffer');
-  assert.equal(out.earnedSpeed, true);
 });
