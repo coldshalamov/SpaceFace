@@ -173,6 +173,11 @@ export function createErrorBoundary({ now = defaultNow, log } = {}) {
     installed.add(target);
     try {
       target.addEventListener('error', (ev) => {
+        // The browser's "ResizeObserver loop" notice is not a fault: it reports that a layout
+        // change was carried into the next frame, nothing threw (ev.error is null), and every
+        // engine's crash reporter drops it. Toasting it told players something went wrong whenever
+        // the window or a panel resized (lane 1 and the lead, 12-07).
+        if (ev && !ev.error && /^ResizeObserver loop/.test(String(ev.message || ''))) return;
         // ev.error is the thrown value for uncaught exceptions; ev.message is the fallback.
         record('uncaught error', ev && (ev.error || ev.message));
       });
