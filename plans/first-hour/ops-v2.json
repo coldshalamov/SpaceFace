@@ -4920,6 +4920,24 @@
      "intentAppend": "LEAD 21:30: Claude builder seated. Also owns the Settings dropdown Tab reach + Video Back, and the phone Pause brief-card clip."
     },
     "reason": "building 21:30"
+   },
+   {
+    "op": "edit",
+    "id": "meta.del-economy-scaffold-01",
+    "fields": {
+     "status": "building",
+     "intentAppend": "LEAD 21:35: packet FH1-DEL-SCAFFOLD-LOOKS step 1 on flash (Gemini 4 Carbon)."
+    },
+    "reason": "building flash"
+   },
+   {
+    "op": "edit",
+    "id": "rc.del-looks-dead",
+    "fields": {
+     "status": "building",
+     "intentAppend": "LEAD 21:35: packet FH1-DEL-SCAFFOLD-LOOKS step 2 on flash (Gemini 4 Carbon)."
+    },
+    "reason": "building flash"
    }
   ]
  }
