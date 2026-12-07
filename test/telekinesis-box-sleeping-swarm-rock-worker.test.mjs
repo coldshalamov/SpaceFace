@@ -3,9 +3,10 @@
 // boots a real Swarm room on the production sim host (helios_core, ship_hornet, seed 4242, Rapier
 // as the physics owner), lets the gate-court rocks fall asleep there, then drives page mouse events
 // through the lane's input capture into the worker's input and telekinesis systems: RIGHT-drag a box
-// over the rock (several moves), LEFT-drag an arrow, release. The rock must be in the cast and leave
-// along the arrow at the rulebook's throw speed, exactly like an awake rock (the control); the fast
-// gesture the probe used (press, jump, release in one step) must catch it too.
+// over the rock, LEFT-drag an arrow, release. A paced drag ships its pointer moves on separate sim
+// steps; a quick drag lands each drag inside one step, as several frames do between two steps at
+// the 0.03x crawl. The rock must be in the cast and leave along the arrow at the rulebook's throw
+// speed, exactly like an awake rock (the control). The floor raycast is a stand-in camera.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -63,20 +64,30 @@ async function withSwarmRoom(run) {
       finally { restoreFeatureMaps(prev); }
     });
     let seq = 0;
+    const shipped = [];
     const tick = async (steps) => {
       const reply = await asWorker(() => host.tick({ kind: 'tick', tick: ++seq, steps, commands: [], generation: 0 }));
       receive(structuredClone({ kind: 'clockTick', ...reply, clockSequence: seq }));
     };
-    // Page events go out as clock commands; each is one sim step (aim crawls at 0.03x, so a drag
-    // spans a step or two of sim time). Clock acks need no reply here.
-    const flush = async (cap = 12) => { for (let i = 0; i < cap; i++) {
-      const msg = posts.shift(); if (!msg) break;
-      if (msg.kind === 'clockCommand') {
-        const commands = Array.isArray(msg.commands) ? [...msg.commands] : [];
-        const reply = await asWorker(() => host.tick({ ...msg, commands, kind: 'tick', tick: ++seq, steps: 1 }));
-        receive(structuredClone({ kind: 'clockTick', ...reply, clockSequence: seq, commandSequence: msg.commandSequence }));
+    // Page events go out as clock commands. `steps` is how many sim steps each one carries: 1 is
+    // a paced drag (aim crawls at 0.03x, one step per presented frame here), 0 queues the commands
+    // for the next step, the way several frames of a quick drag land between two slow steps.
+    // Clock acks need no reply. The lane's short batching timers get a moment to fire first.
+    const flush = async (cap = 12, steps = 1) => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      for (let i = 0; i < cap; i++) {
+        const msg = posts.shift(); if (!msg) break;
+        if (msg.kind === 'clockCommand') {
+          const commands = Array.isArray(msg.commands) ? [...msg.commands] : [];
+          shipped.push({ steps, types: commands.map((c) => c.p?.d?.type).filter(Boolean) });
+          const reply = await asWorker(() => host.tick({ ...msg, commands, kind: 'tick', tick: ++seq, steps }));
+          receive(structuredClone({ kind: 'clockTick', ...reply, clockSequence: seq, commandSequence: msg.commandSequence }));
+        }
+        if (posts.length === 0 && i < cap - 1) await new Promise((resolve) => setTimeout(resolve, 60));
       }
-    } };
+    };
+    // One presented frame: the lane ships held pointer motion with the frame's batch.
+    const frame = async () => { lane.runner.prepareWithoutAdvance(); await flush(); };
     const settle = () => flush(1000);
     await tick(0);
     await asWorker(async () => {
@@ -96,20 +107,32 @@ async function withSwarmRoom(run) {
     const at = (x, z) => ({ clientX: ((x - view.x) / 500 + 1) * 640, clientY: (1 + (z - view.z) / 300) * 400 });
     const move = (x, z) => win.dispatch('mousemove', { type: 'mousemove', ...at(x, z), target: doc.body, movementX: 0, movementY: 0 });
     const button = (type, b, x, z) => { move(x, z); win.dispatch(type, { type, button: b, ...at(x, z), target: doc.body, movementX: 0, movementY: 0, timeStamp: 1000 + seq, preventDefault(){}, stopPropagation(){}, stopImmediatePropagation(){} }); };
-    // A drag: press, a few moves (one sim step between each pair, the crawl's pace), release.
-    // moves = 0 is the fast gesture: press, one jump and release all ride one batch (one sim step).
-    const drag = async (b, from, to, moves = 4) => {
+    // A paced drag: press, `moves` pointer moves each on its own presented frame (its own sim
+    // step), release. oneStep: press, moves and release all land in ONE sim step (a quick drag at
+    // the crawl).
+    const drag = async (b, from, to, { moves = 3, oneStep = false } = {}) => {
       button('mousedown', b, from.x, from.z);
-      if (moves > 0) await flush();
+      if (!oneStep) await frame();
       for (let i = 1; i <= moves; i++) {
         const t = i / (moves + 1);
         move(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t);
-        if (i % 2 === 0) await flush();
+        if (!oneStep) await frame();
       }
       button('mouseup', b, to.x, to.z);
-      await flush();
+      if (!oneStep) { await frame(); return; }
+      lane.runner.prepareWithoutAdvance();
+      await flush(1000, 0);
+      await tick(1);
     };
-    await run({ host, main, state, runtime, player, tick, flush, settle, drag, view, simBus });
+    // The edges the worker's telekinesis system reads, by sim tick.
+    const edges = [];
+    const tk = runtime.getSystem('telekinesis');
+    const update = tk.update;
+    tk.update = function (dt, st) {
+      for (const e of st.input?.telekinesisEdges || []) edges.push({ tick: st.tick, kind: e.kind, pressed: e.pressed });
+      return update.call(this, dt, st);
+    };
+    await run({ host, main, state, runtime, player, tick, flush, settle, drag, view, simBus, edges, shipped });
   } finally { lane?.close(); host.shutdown(); globalThis.document = oldDoc; globalThis.window = oldWin; }
 }
 
@@ -120,6 +143,9 @@ const nativeAsleep = (runtime, e) => {
   return !!(rec && rec.body && typeof rec.body.isSleeping === 'function' && rec.body.isSleeping());
 };
 const ARROW_WU = 240;
+// Not covered here: the box AND the arrow landing in the same sim step. src/systems/input.js routes a
+// left press to telekinesis only once the sim reports aim, so that press goes to the guns and the
+// cast never fires (aim stays open with its box). Owned by the input lane, not this test.
 
 // Wait out the cast's recharge so the next right press opens aim again.
 async function recharge({ state, tick, settle }) {
@@ -128,20 +154,22 @@ async function recharge({ state, tick, settle }) {
 }
 
 // Centre the view on the rock, RIGHT-drag a box round it, LEFT-drag an arrow to +x, release.
-// `moves` mouse moves ride each drag (0 = the fast gesture: press, one jump, release in one batch).
-async function boxAndThrow(h, rock, { moves = 4 } = {}) {
-  const { state, tick, settle, drag, view } = h;
+async function boxAndThrow(h, rock, gesture = {}) {
+  const { state, tick, settle, drag, view, edges, shipped } = h;
   view.x = rock.pos.x; view.z = rock.pos.z;
   await settle();
+  edges.length = 0; shipped.length = 0;
   const from = { x: rock.pos.x, z: rock.pos.z };
   const pad = Math.max(rock.radius || 0, 10) + 30;
-  await drag(2, { x: from.x - pad, z: from.z - pad }, { x: from.x + pad, z: from.z + pad }, moves);
+  await drag(2, { x: from.x - pad, z: from.z - pad }, { x: from.x + pad, z: from.z + pad }, gesture);
   const tk = state.player.telekinesis;
   assert.equal(tk.phase, 'aim', 'the right drag opens aim and keeps it open');
   assert.equal(tk.boxes.length, 1, 'one box closed round the rock');
-  await drag(0, { x: from.x, z: from.z }, { x: from.x + ARROW_WU, z: from.z }, moves);
+  await drag(0, { x: from.x, z: from.z }, { x: from.x + ARROW_WU, z: from.z }, gesture);
+  const at = (kind, pressed) => edges.find((e) => e.kind === kind && e.pressed === pressed)?.tick;
+  const ticks = { rightDown: at('right', true), rightUp: at('right', false), leftDown: at('left', true), leftUp: at('left', false) };
   const cast = tk.lastCast;
-  assert.ok(cast, 'the left release throws');
+  assert.ok(cast, `the left release throws (edges ${JSON.stringify(edges)})`);
   assert.ok(cast.ids.includes(rock.id), `the boxed rock ${rock.id} is in the cast (ids ${JSON.stringify(cast.ids)})`);
   assert.deepEqual(cast.dir, { x: 1, z: 0 }, 'the cast runs along the arrow');
   const expected = telekinesisDeltaV(tk.level, cast.boxes, rock);
@@ -152,7 +180,8 @@ async function boxAndThrow(h, rock, { moves = 4 } = {}) {
   assert.ok(speed > expected * 0.85 && speed < expected * 1.15,
     `it leaves at the rulebook throw speed (${speed.toFixed(1)} wu/s, expected ${expected.toFixed(1)})`);
   assert.ok(rock.pos.x - from.x > 15, `it has left its seat (moved ${(rock.pos.x - from.x).toFixed(1)} wu)`);
-  return { speed, expected };
+  const moves = shipped.reduce((n, c) => n + c.types.filter((t) => t === 'mousemove').length, 0);
+  return { speed, expected, ticks, moves, shipped: shipped.map((c) => `${c.steps}:${c.types.join('+')}`) };
 }
 
 test('Swarm gate-court rock: a box over a rock asleep 20 s catches it and throws it along the arrow, exactly like an awake one', async (t) => {
@@ -172,6 +201,10 @@ test('Swarm gate-court rock: a box over a rock asleep 20 s catches it and throws
       assert.equal(rock.physicsSleeping, true, 'still asleep the moment the box opens');
       assert.equal(nativeAsleep(runtime, rock), true, 'its Rapier body is asleep');
       sleepingThrow = await boxAndThrow(h, rock);
+      const { ticks } = sleepingThrow;
+      assert.ok(ticks.rightUp - ticks.rightDown >= 3 && ticks.leftUp - ticks.leftDown >= 3,
+        `each drag spans several sim steps (${JSON.stringify(ticks)})`);
+      assert.ok(sleepingThrow.moves >= 8, `the drags' pointer moves crossed the lane (${sleepingThrow.shipped.join(' | ')})`);
       st.diagnostic(`asleep rock ${rock.id}: ${sleepingThrow.speed.toFixed(1)} wu/s (rulebook ${sleepingThrow.expected.toFixed(1)})`);
     });
 
@@ -192,11 +225,15 @@ test('Swarm gate-court rock: a box over a rock asleep 20 s catches it and throws
       }
     });
 
-    await t.test('the fast gesture (press, one jump, release, no moves between) catches a sleeping rock too', async () => {
+    await t.test('the quick gesture (each drag lands inside one sim step, as at the crawl) catches a sleeping rock too', async () => {
       await recharge(h);
-      const rock = asleep[2];
-      assert.equal(rock.physicsSleeping, true, 'still asleep');
-      await boxAndThrow(h, rock, { moves: 0 });
+      // Thrown rocks fly through the court: take a rock that is asleep now and has not been thrown.
+      const rock = gateCourtRocks(state).find((e) => e !== asleep[0] && e !== asleep[1]
+        && e.physicsSleeping === true && nativeAsleep(runtime, e));
+      assert.ok(rock, 'another gate-court rock is still asleep');
+      const { ticks } = await boxAndThrow(h, rock, { moves: 1, oneStep: true });
+      assert.ok(ticks.rightDown === ticks.rightUp && ticks.leftDown === ticks.leftUp && ticks.leftDown > ticks.rightUp,
+        `the box lands in one step and the arrow in the next (${JSON.stringify(ticks)})`);
     });
   });
 });
