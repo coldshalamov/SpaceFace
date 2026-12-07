@@ -16,8 +16,7 @@ import {
 import { render } from '../src/render/renderer.js';
 import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
 import { createResidencyManager, RESIDENCY_INLINE_UPLOAD_BYTES } from '../src/render/residencyManager.js';
-import { getLoadSession } from '../src/render/loadSession.js';
-import { seedLoadSession } from './loadSessionSeed.mjs';
+import { ensureLoadSession, getLoadSession } from '../src/render/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 
@@ -50,11 +49,13 @@ function fixture() {
   const preSubmitValidation = validateOpeningSubmissionReceipt(receipt, renderer);
   assert.equal(preSubmitValidation.ok, true);
   const draw = (object = leaf) => renderer.renderBufferDirect(null, scene, object.geometry, object.material, object, null);
-  const owner = seedLoadSession(Object.assign(Object.create(render), {
-    renderer, scene, _openingFirstDrawDiagnosticsDeferred: true,
-    state: { mode: 'flight', render: seedLoadSession({ openingSubmissionPlan: plan,
-      openingSubmissionReceipt: receipt }) },
-  }));
+  const state = { mode: 'flight', render: {} };
+  const owner = Object.assign(Object.create(render), { renderer, scene, state });
+  // The renderer and its state share one LoadSession; the opening plan and receipt live on it.
+  const session = ensureLoadSession(owner, state);
+  session.picture.plan = plan;
+  session.picture.receipt = receipt;
+  session.picture.diagnosticsDeferred = true;
   return { renderer, scene, leaf, bindings, plan, receipt, preSubmitValidation, draw, owner };
 }
 
@@ -77,17 +78,17 @@ function finishDiagnostics(f, observation, betweenSlices = () => {}) {
 test('refused opening submissions leave the first-draw scene census untouched', () => {
   const f = fixture();
   let censusVisits = 0;
-  Object.assign(f.owner, seedLoadSession({
+  getLoadSession(f.owner).picture.diagnosticsDeferred = false;
+  Object.assign(f.owner, {
     scene: {
       get children() { censusVisits++; return []; },
       traverse() { censusVisits++; },
     },
     _dynamicBuffers: { arm: () => null },
     _selectPostRoute: () => null,
-    _openingFirstDrawDiagnosticsDeferred: false,
     _openingAdmissionPendingCount: () => 1,
     _renderPostRoute: () => assert.fail('pending admission must hold the draw'),
-  }));
+  });
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     assert.equal(f.owner.drawPreparedFrame(), false);
@@ -111,11 +112,11 @@ test('an accepted world draw schedules the opening release directly on one brows
   assert.equal(f.owner.drawPreparedFrame(), true);
   assert.equal(f.owner.state.render.worldSubmittedFrames, 1);
   assert.equal(tasks.length, 1);
-  assert.equal(f.owner.state.render.firstPlayableFrameAt, undefined);
+  assert.equal(getLoadSession(f.owner).paint.firstPlayableFrameAt ?? undefined, undefined);
   const previousWorld = f.owner.state.world;
   f.owner.state.world = {};
   tasks.shift()();
-  assert.equal(f.owner.state.render.firstPlayableFrameAt, undefined, 'a replaced world cannot use the old draw');
+  assert.equal(getLoadSession(f.owner).paint.firstPlayableFrameAt ?? undefined, undefined, 'a replaced world cannot use the old draw');
 
   f.owner.state.world = previousWorld;
   getLoadSession(f.owner).paint.scheduledAtMs = performance.now() - 3_000;
@@ -287,7 +288,7 @@ test('a recook between deferred slices still prevents the old plan from publishi
   const validation = finishDiagnostics(f, observation, () => {
     getLoadSession(f.owner.state).picture.plan = { ...f.plan };
   });
-  assert.equal(validation, undefined);
+  assert.ok(validation == null, 'a replaced plan publishes no verdict (picture.validation stays unset)');
   assert.equal(getLoadSession(f.owner.state).picture.firstVisibleGpuCounts ?? undefined, undefined);
   assert.equal(getLoadSession(f.owner).picture.diagnosticsDeferred, false);
 });
