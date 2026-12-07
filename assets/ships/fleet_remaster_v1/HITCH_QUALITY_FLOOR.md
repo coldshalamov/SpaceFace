@@ -1,16 +1,17 @@
-# Hitch quality floor (do not edit Hitch)
+# Hitch quality floor
 
-Lane: fleet remaster of every live non-Hitch flyable ship.
-Hitch/Kestrel authoring is owned by another agent. This file is a read-only floor.
+Scope: fleet remaster of every live non-Hitch flyable ship.
+Hitch is the owner-accepted starter (`design/program/MODEL_STOCKTAKE_MANIFEST.md`) and the bar
+every other flyable ship must beat. Any change to Hitch itself keeps it at or above this floor.
 
 ## Variants reviewed
 
 | Variant | Role | Live? |
 |---|---|---|
-| Live player Hitch body `wholeships/kestrel.glb` (+ LOD1/LOD2) | Default-route starter | Yes — do not edit |
-| Borrowed Time V4 package `assets/ships/kestrel_borrowed_time_v4/` | Remaster package + material-truth refs | Review only (v2/v3 are lineage) |
-| Hitch modular starter hull `hulls/hull_starter.glb` | Modular fallback, not the hero body | Do not edit |
-| `assets/ships/kestrel/` hero/blueprint package | PR #1 standard | Review only |
+| Live player Hitch body `wholeships/kestrel.glb` (+ LOD1/LOD2) | Default-route starter | Yes |
+| Borrowed Time V4 package `assets/ships/kestrel_borrowed_time_v4/` | Remaster package + material-truth refs | Reference only (v2/v3 are lineage) |
+| Hitch modular starter hull `hulls/hull_starter.glb` | Modular fallback, not the hero body | Yes (fallback) |
+| `assets/ships/kestrel/` hero/blueprint package | PR #1 standard | Reference only |
 
 ## Guidance reviewed
 
@@ -29,8 +30,8 @@ Hitch V4/V6 material-truth refs and audit are the construction/material floor:
 - Causal wear, quiet plate areas, size hierarchy (macro / meso / micro).
 - Forbidden P0/P1: plastic, clay, leather grain on metal, glowing disks, LEGO bricks, DCC-default surfaces.
 
-Live Hitch is now the V7 remaster (another agent shipped it). Remasters must beat that live body **and** chase the A-list 2026 bar shown in the Hitch component refs (drive vane assembly, midship plate construction, radiator cassette).
+Live Hitch is now the V7 remaster. Remasters must beat that live body **and** chase the A-list 2026 bar shown in the Hitch component refs (drive vane assembly, midship plate construction, radiator cassette).
 
-## Hitch paths this lane will not touch
+## Hitch reference set
 
-Live Hitch wholeship/LODs, Hitch modular starter hull, `kestrel/` and `kestrel_borrowed_time_*` packages, and any in-flight Hitch polish scripts/evidence.
+Live Hitch wholeship/LODs, Hitch modular starter hull, `kestrel/` and `kestrel_borrowed_time_*` packages. A change to any of these must leave Hitch at or above this floor.

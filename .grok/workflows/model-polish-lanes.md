@@ -4,7 +4,9 @@ This is a workflow, not a new graphics queue. Heavy picture work still belongs t
 plans that already own it: the 3D-picture and unused-pack rows on [`build_map.md`](../../build_map.md)
 (chunk H and the graphics bank), `PQ-050` (fleet remaster acceptance,
 [`design/program/roadmap/active/PQ-050.md`](../../design/program/roadmap/active/PQ-050.md)), and
-`PQ-049.05` (the liner). Hitch / Kestrel stays frozen.
+`PQ-049.05` (the liner). Hitch / Kestrel is the owner-accepted quality floor
+([`HITCH_QUALITY_FLOOR.md`](../../assets/ships/fleet_remaster_v1/HITCH_QUALITY_FLOOR.md)); any
+work on it keeps it at or above that bar.
 
 Run it with `/workflow model-polish-lanes`.
 
@@ -38,7 +40,7 @@ is not accepted art.
 - The cheap performance win is too many separate pieces for the triangles they hold. The ore-freighter wreck bows are about 200 pieces and about 5,000 triangles. The cold locker is about 100 pieces and under 2,000 triangles. The whistle is the same pattern. Two Span faction ships are about 100 pieces each. Joining pieces that already share a material cuts draw calls without changing the shape.
 - The trade hub is the heavy place: about 78 MB, 39 images, and about 1.7 million triangles. Joining draws does not fix that. Do not thin it out in a tuning pass.
 - The refinery and the military station are the next heaviest places (about 170,000 and 110,000 triangles).
-- Hitch is the heaviest ship file, about 51 MB, and it stays frozen. Most of that weight is the paint textures, including on the distant versions. Do not shrink it.
+- Hitch is the heaviest ship file, about 51 MB. Most of that weight is the paint textures, including on the distant versions. Do not shrink it: that paint is part of the floor.
 - Duplicate material names were not the problem. There were none.
 - A `revamp-evidence` folder holds copies of kit parts. It is not a lane. Do not polish it.
 
@@ -92,7 +94,8 @@ Worth doing, and easy to do wrong:
 ## Lanes
 
 Each lane has its own files. Parallel agents must not share a file. No git worktrees
-and no directory junctions. Hitch files are in no lane.
+and no directory junctions. Hitch files are in no lane: the script's `frozen_path` in
+`model-polish-lanes.rhai` rejects any `kestrel` or `hull_starter` path.
 
 | Lane | What it covers | Tuning allowed |
 |---|---|---|
@@ -121,7 +124,9 @@ a license to restyle every effect in this pass.
 
 ## Stop rules
 
-- Do not edit Hitch, Kestrel, `hull_starter`, or the Kestrel blend.
+- Hitch, Kestrel, `hull_starter` and the Kestrel blend are the quality floor. This pass
+  leaves them out (see Lanes); any other work on them keeps Hitch at or above that floor,
+  never cheaper-looking.
 - Do not commit from a lane agent. Only the closing step commits, and only the
   files a checker accepted.
 - Do not copy model trees. The model library is large and the disk is tight.

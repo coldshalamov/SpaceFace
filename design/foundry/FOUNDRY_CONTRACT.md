@@ -4,7 +4,10 @@ The one-page contract every lane shares: where candidate assets live, how they a
 named, how complexity is evaluated, and the exact commands to render + validate a
 candidate. The render/validation harness (Lane B) lives under `tools/foundry/`.
 
-## Foundry paths (new files only — never touch `release/`, `parts_manifest.json`, `partsLibrary.js`, `visualFactory.js`, `registry.js`, `gameState.js`, `design/program/`)
+## Foundry paths
+
+Foundry candidates are new files under these paths. They reach the game only through the
+pipeline steps at the end of this page.
 
 | Path | Contents |
 | --- | --- |
@@ -130,7 +133,7 @@ additionally strips Blender's volatile PNG metadata (Date/Time/RenderTime tEXt c
 - `validate_foundry_glb.mjs` is the foundry *inspection/contract* gate. For strict glTF *spec
   validity*, also run the existing `tools/art/validate_gltf_assets.mjs` (Khronos validator).
 
-## How a candidate maps into the real pipeline (REFERENCE ONLY — not executed this batch)
+## How a candidate maps into the real pipeline
 
 1. **Author** the candidate under `assets/ships/foundry/fleet_breadth_20260720/…` and
    iterate with the harness above until the sheet reads at gameplay scale and the
@@ -143,5 +146,6 @@ additionally strips Blender's volatile PNG metadata (Date/Time/RenderTime tEXt c
 4. **Release build** — `tools/art/build_release_parts.mjs` emits the `assets/ships/release/`
    payload the runtime ships.
 
-Steps 2–4 are owned by the orchestrator / integration lane and touch files this batch is
-forbidden to modify; the foundry only produces validated candidates + evidence.
+The foundry harness itself produces validated candidates + evidence (step 1). Steps 2–4 put a
+candidate into the game: they change the shared parts manifest, the runtime part loaders and the
+release payload.

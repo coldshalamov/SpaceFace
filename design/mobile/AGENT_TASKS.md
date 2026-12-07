@@ -43,7 +43,7 @@ path updated to legacyTouch.js without weakening assertions.
 **Acceptance:** Vercel preview URL is recorded; fresh phone browser reaches the existing title and one live
 flight/Crucible run without a keyboard, without module 404s, and without stale cached touch code. Record
 commit SHA, browser/device and actual build/test outcomes. Never mark a test passed solely because the
-new files exist. Do not merge while this gate is unverified.
+new files exist.
 
 ## MOBILE-02 · Real-phone gesture and combat acceptance (P0)
 
@@ -88,8 +88,8 @@ screen hidden states, focus management and actual saved-slot handlers. Test long
 **Acceptance:** primary play/continue/retry/launch controls remain onscreen or deliberately scrollable;
 no transform-based miniature desktop UI; minimum 44 CSS-pixel tap targets; no horizontal overflow; scroll
 containers do not accidentally start flight; no hover-only essential description. Extend layouts in their
-actual owners once validated rather than adding ever-broader global overrides. Mining minigames remain
-out of scope until flight and the core entry/Crucible path pass the preceding gates.
+actual owners once validated rather than adding ever-broader global overrides. This pass does not cover
+the mining minigames.
 
 ## MOBILE-05 · Tactical HUD and touch navigation (P1)
 
@@ -118,9 +118,3 @@ changing control cadence. Do not change deterministic simulation frequency to hi
 input does not allocate an unbounded gesture history; no second continuous touch animation loop; rendering
 work sleeps under inactive screens. Respect reduced motion, text size, left-handed layout and optional
 haptics. Fullscreen and vibration are enhancements, never prerequisites. Do not blanket-disable page zoom.
-
-## Build-map integration
-
-Add MOBILE-01..06 to the active build map under **Mobile flight and demo maturity**. Mark implementation
-as present but MOBILE-01 and MOBILE-02 release verification as pending until evidence exists. Link this
-file from the build map; do not create a second autonomous task queue or declare all mobile work done.

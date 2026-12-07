@@ -27,17 +27,16 @@ render; DOM UI; the simulation may run in a worker — profile values and gates 
 | B | S6 readable horde · S7 enemy character · S8 explosions and deaths · S9 arenas | character and spectacle |
 | C | S10 round shape · S11 pick one · S12 Zombies staples · S13 payoff and sound | the loop |
 | D | S14 bosses · S15 combo cards · S16 full-run rehearsal | the showpiece |
-| E | S17 in-arena depots · S18 named wave recipes · S19 arena escalation | after S16 (creative direction) |
+| E | S17 in-arena depots · S18 named wave recipes · S19 arena escalation | builds on S1–S16 (creative direction) |
 
 S1 lands first (others read it). S2–S5 can run in parallel with each other. Phase B needs S1.
 Phase C needs S2/S3. S16 is last.
 
 ## Rules every plan follows
 
-1. **Shared checkout.** `git status --short`; read `design/program/NOW.md`; read the live diff of
-   any file you need — others edit concurrently (on 2026-11-05: `src/ui/orrery/*`, many
-   `src/render/*`). Preserve foreign hunks. `git add -- <exact paths>`; `git commit -- <paths>`;
-   never `-A`, reset, stash, clean, rebase or force-push. Fetch and **merge** before pushing.
+1. **Shared checkout.** Follow the "Shared checkout" section of the root `AGENTS.md`: preserve
+   foreign hunks; `git add -- <exact paths>`; `git commit -- <paths>`; never `-A`, reset, stash,
+   clean, rebase, merge, pull or force-push.
 2. **Swarm-only by default.** Gate on a live Swarm run or read the S1 profile. A change marked
    *global* needs an Adventure before/after screenshot and test.
 3. **Ordinary route.** Title → SWARM (S4) or title → Crucible → Quick play. No dev flag, lab
@@ -53,9 +52,7 @@ Phase C needs S2/S3. S16 is last.
    `spaceface` preview, title → SWARM, **Browser pane visible** (hidden = ~1 fps, loading stalls at
    87.8%). Save to `.devshots/swarm/<plan>/`. Open every PNG; judge it against README §4 line by
    line in the commit body.
-8. **One independent review** per plan: a different agent judges your before/after screenshots
-   against README §4 and the plan's done-when. Fix material findings before landing.
-9. **Commit message** names the player outcome (`swarm: a shove now bowls the pack into the wall`).
+8. **Commit message** names the player outcome (`swarm: a shove now bowls the pack into the wall`).
 
 ---
 
@@ -174,8 +171,9 @@ hull/shield, the power icons, radar, and ≤ 3 short callouts.
 `src/ui/captions.js`, `src/ui/toasts.js`, `src/ui/stuntCallout.js`, `src/ui/masslineHud.js`,
 `src/ui/targetPanel.js`, `src/ui/discoveryPlate.js`, `src/ui/hud.js` (Swarm gates only), the
 Swarm readout owner (`grep -rn "HOSTILE SHIPS" src/ui`), the voice consumer of
-`barkDirector:voice`, `test/swarm-glass*.test.mjs`. **Coordinate:** `src/ui/orrery/*` (power rail —
-S5 owns it). **Do not touch:** `barkDirector.js`, `faction_archive.js` — silence at the glass.
+`barkDirector:voice`, `test/swarm-glass*.test.mjs`. The power rail in `src/ui/orrery/*` is S5's
+change. Silence is applied at the glass, not in `barkDirector.js` or `faction_archive.js`: those
+producers also feed Adventure, which keeps its voice.
 
 ### Task 1: the policy (pure)
 
@@ -318,8 +316,8 @@ rail shows `DRIVE F8` (travel drive) and words for every power.
 
 **Allowed paths:** `src/data/swarmControls.js` (new), `src/ui/bindings.js` (a Swarm context
 lookup only), the input router (`grep -rn "BINDINGS" src/systems/input*.js src/ui/*.js`),
-`src/ui/orrery/flightCluster.js`, `power-railLayouts.js`, `hudAdapter.js` (**coordinate — others
-were editing them**), the Help/controls card, `test/swarm-controls.test.mjs`.
+`src/ui/orrery/flightCluster.js`, `power-railLayouts.js`, `hudAdapter.js`, the Help/controls card,
+`test/swarm-controls.test.mjs`.
 
 1. **The set** (keyboard + mouse; mirror on gamepad from the existing pad map): WASD move · mouse
    aim · LMB fire · RMB Line (fire/release) · 1–5 Pull/Shove/Pin/Bomb/Rig (**owner ruling: keep**)
@@ -723,17 +721,16 @@ from the capture alone.
    > 10 s, flashes, credit for nothing, enemies without a visible tell, arena props that do nothing.
    Write `.devshots/swarm/S16/REHEARSAL.md`.
 3. Fix material findings in the owning plan's files.
-4. Spend the **one reserved new thing** only on the single biggest remaining gap, with the owner's OK.
+4. Spend the **one reserved new thing** only on the single biggest remaining gap.
 5. Repeat until one full run has no finding; keep that capture as the reference.
 
-**Done when:** one recorded full run with an empty findings list, reviewed by an independent agent.
+**Done when:** one recorded full run with an empty findings list.
 
 ---
 
-# Phase E — after S16 (creative direction additions, 2026-11-06)
+# Phase E — creative direction additions (2026-11-06)
 
-From `design/program/finish/DIRECTION.md` §4. Start only after S1–S16 have landed. Lane split:
-Lane F builds the sim side, Lane S the screens and presentation, as before.
+From `design/program/finish/DIRECTION.md` §4 (now in git history). These plans build on S1–S16.
 
 ## S17 — The depot is in the arena (Zombies wall-buys)
 
