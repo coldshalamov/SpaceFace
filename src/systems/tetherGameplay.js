@@ -60,6 +60,7 @@ import { createCadenceWinch, stepCadenceWinch, readCadencePair, rateCadenceTechn
 import { firstUseLine } from '../ui/hudAttention.js';
 import { swarmReelRateScale } from './playerModifiers.js';
 import { pilotHas } from '../data/pilotTree.js';
+import { entityIsJournaled } from '../world/presentationSources.js';
 
 const TETHER_DEF_ID = 'tether_standard';
 // PQ-137.09 — the tag a shared helm loss carries, and the loop guard. A shared tumble never
@@ -3644,6 +3645,7 @@ export function acquisitionDenialReason(entity, playerId) {
   if (entity.physicsBody === false) return 'scripted-body';
   const siteRole = entity.data?.role;
   if (siteRole === 'world_site_component' || siteRole === 'world_site_collision') return 'site-machinery';
+  if (!entityIsJournaled(entity) && entity.data?.worldSiteTargetable !== true) return 'site-machinery';
   if (entity.data?.masslineTetherable === false || entity.flags?.masslineTetherable === false) return 'not-tetherable';
   // The mirror of isAttachable's gates includes its explicit-flag branch (AL-HF-07): a body the
   // publish-eligibility path admits — the L torpedo — must never be quoted as not-tetherable.
@@ -4127,6 +4129,11 @@ export function survivalRoundWreckLatchLegal(entity, state) {
 export function isAttachable(entity, playerId, state) {
   if (!entity || !entity.pos || entity.id === playerId) return false;
   if (!Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) return false;
+  // The Line never takes a body the main thread cannot draw: a mesh-less solid (a Foundry hall wall or
+  // machine, a setpiece collider) has no presented mirror, so a rope to it grabs nothing the pilot can
+  // see (cloud playtest 2026-12-07: F roped hall obstacle 215). The mirror's own predicate decides.
+  // A World Site body its own adapter ships and draws (worldSiteTargetable) is mirrored by that route.
+  if (!entityIsJournaled(entity) && entity.data?.worldSiteTargetable !== true) return false;
   if (survivalRoundWreckLatchLegal(entity, state)) return true;
   if (!entity.alive) return false;
   if (entity.data?.masslineTetherable === false || entity.flags?.masslineTetherable === false) return false;
