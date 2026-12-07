@@ -30,8 +30,12 @@ const tactics = [
       assert.equal(trace.metrics.masslineBroken, 0, 'precision pilot should preserve the spindle tether');
       assert(trace.metrics.hostileCombatFire > 0, 'precision pilot should survive live hostile pressure');
       assert(trace.metrics.projectileHits > 0, 'precision pilot should land weapon hits');
+      const playerId = trace.snapshot && trace.snapshot.playerId;
+      const proofDummy = (trace.snapshot && trace.snapshot.entities || []).find((entity) =>
+        entity && entity.data && entity.data.ai && entity.data.ai.role === 'target_dummy');
+      assert(proofDummy, 'precision pilot should keep the proof target identifiable by role');
       assert(trace.combatTrace.events.some((event) =>
-        event.kind === 'damage.routed' && event.actorId === 1 && event.targetId === 3),
+        event.kind === 'damage.routed' && event.actorId === playerId && event.targetId === proofDummy.id),
       'precision pilot should route player weapon damage through combat');
     },
   },
