@@ -158,17 +158,16 @@ If you are the remote machine:
 
 1. `git pull` on `master` before every job, then work on branch `vm-drop` (create it from current
    master if it is missing).
-2. Write **only** under `design/program/vm-drop/<job-id>/`.
+2. Each job's output lives under `design/program/vm-drop/<job-id>/`.
 3. Three job kinds:
    - **Report jobs** change no code. Run the probe/instrument, write `report.md`, done.
    - **Patch jobs** deliver code as patches. Cut a scratch branch `vm-work/<job-id>` from current
      master (never `vm-drop`), edit `src/`/`test/`/`scripts/` there freely, test it, then export
-     the finished work with `git format-patch` into `<job-folder>/patches/`. Push only the job
-     folder. The owner's machine applies the patches.
+     the finished work with `git format-patch` into `<job-folder>/patches/`. The job folder is
+     what reaches `vm-drop`; the owner's machine applies the patches.
    - **Stills jobs** render images into the folder; they change no code.
-4. Do not commit `src/`, `styles/`, `test/`, `design/program/NOW.md`,
-   `design/program/roadmap/program-queue.json`, or this file to `vm-drop`. If a shared tool must
-   change, copy it into your job folder and change the copy.
+4. `vm-drop` carries job folders only. A shared tool that has to change is copied into the job
+   folder and changed there.
 5. When the folder can be imported without you in the room, add `DONE.md`.
 6. Before every patch job: run `npm run check:baseline` on **untouched master** and record the
    result in the folder. Your job is to leave baseline no worse, not to fix failures that were
