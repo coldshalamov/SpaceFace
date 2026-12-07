@@ -6,7 +6,6 @@
 
 import { isThrownMassTag, killCauseFamily, killCauseFromPayload } from '../combat/killCausality.js';
 
-export const PULSE_WEAPON_ID = 'wpn_pulse_laser_s';
 export const SHOVE_WEAPON_ID = 'wpn_concussion_cannon_m';
 
 const STYLE_CAUSES = new Set(['explosive', 'terrain', 'collision', 'direct']);
