@@ -25,7 +25,7 @@ Read this before anything else in the library, then `TASTE-RULES.md` and `COPY.m
     1. `node scripts/deploy-web.mjs --preview --skip-build --yes`;
     2. then `node scripts/deploy-web.mjs --prod --yes`.
 
-    `build/web` is the clean 873a4e4 build.
+    On 2026-12-01 `build/web` was the clean 873a4e4 build; the player launcher has rebuilt it since.
 - **Master is pushed and green on the lock-free gate.** `npm run check:sim` sha256 is
   `1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b`; `check:src-syntax` and `check:src-imports` are
   clean. There are 3,757 modules.
@@ -47,7 +47,9 @@ When the fleet was stopped on 2026-12-01, these files held uncommitted edits fro
 - **Styles:** `styles/deckplate.generated.css`.
 
 Those lanes tagged their hunks with comments such as `ICE-ROCKS-1:` or `CX-006`; their receipts are in
-`.devshots/director/marathon/` and `.devshots/codex/`. Uncommitted edits in these files today belong to agents working
+`.devshots/director/marathon/` and `.devshots/codex/`. The 2026-12-02 triage archived those hunks under
+`.devshots/codex/orphans/2026-12-01-sweep/` (`tracked.patch`, `untracked/`) and wrote the outcome per file to
+`.devshots/codex/CX-000.RECEIPT.md`. Uncommitted edits in these files today belong to agents working
 now, not to the 12-01 lanes: never save-and-restore or `git checkout --` them (root `AGENTS.md`, "Shared checkout").
 
 ## 3. What was started on 2026-12-01 (continue it; do not restart it)
