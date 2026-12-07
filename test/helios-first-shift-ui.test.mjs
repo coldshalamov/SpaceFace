@@ -8,7 +8,7 @@ import { fakeDom } from './helpers/fake-dom.mjs';
 // Mount the production controller. This small DOM models its text, focus and scroll calls,
 // not a browser's CSS geometry. Actual compact geometry has a separate browser regression.
 function mount(setup) {
-  const saved = Object.fromEntries(['document', 'window', 'requestAnimationFrame', 'cancelAnimationFrame'].map(k => [k, globalThis[k]]));
+  const saved = Object.fromEntries(['document', 'window', 'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle'].map(k => [k, globalThis[k]]));
   const doc = fakeDom(), make = doc.createElement, frames = new Map(); let frameId = 0;
   const unescape = text => text.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   doc.createElement = tag => {
@@ -73,6 +73,8 @@ function mount(setup) {
   doc.querySelector = () => null; doc.querySelectorAll = () => [];
   doc.addEventListener = () => {}; doc.removeEventListener = () => {};
   globalThis.document = doc; globalThis.window = { addEventListener() {}, removeEventListener() {}, devicePixelRatio: 1 };
+  // The scroll-extent cue seats itself against the host's computed position (scrollExtent.js); the stub DOM has no layout, so every host reads as already positioned.
+  globalThis.getComputedStyle = () => ({ position: 'relative' });
   globalThis.requestAnimationFrame = fn => { frames.set(++frameId, fn); return frameId; };
   globalThis.cancelAnimationFrame = id => frames.delete(id);
   const sim = createSimulation({ seed: 4242, systems: [missions, economy, cargo], updateOrder: [] });
@@ -109,7 +111,7 @@ test('mounted Kessler renders paid return, routes held iron without selling, and
  const h=mount(setup);try{
  openKessler(h);assert.match(h.stage.innerHTML,/Review iron at Market/);
  assert.match(h.stage.querySelector('.sx-talk__reply').textContent,/420 cr paid/);
- assert.match(h.stage.querySelector('.sx-talk__reply').textContent,/3u free iron/);
+ assert.match(h.stage.querySelector('.sx-talk__reply').textContent,/3 units of free iron/); // plain-words copy rule (R18 sweep): units are spelled out, never '3u'
  const currentAction=h.stage.querySelector('[data-first-shift-market]');assert.ok(currentAction);
  const nav=[];h.sim.bus.on('station:navigate',e=>nav.push(e));
  const before=JSON.stringify([h.sim.state.player,h.sim.state.missions]);currentAction.click();
