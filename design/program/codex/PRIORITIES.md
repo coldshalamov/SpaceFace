@@ -43,8 +43,9 @@ No row is judged by a bot's kill share or a hit rate.
 
 ## Cloud machines
 
-Two lanes take rows from [`../fleet/VM-QUEUE.md`](../fleet/VM-QUEUE.md): lane 1 loading, restart and the route's flow;
-lane 2 how it looks on a GPU.
+Two cloud lanes ([`../VM_LANES.md`](../VM_LANES.md)): lane 1 loading, restart and the route's flow; lane 2 how it
+looks on a GPU. Their 12-04 row list (`design/program/fleet/VM-QUEUE.md`, rows L1-n / L2-n) was retired on 12-07
+and is in git history.
 
 ## Foundation rebuild (next, after E1–E3: [REBUILD.md](REBUILD.md))
 
@@ -91,7 +92,7 @@ Lead calls that bind it (2026-12-05):
 - **W0 HEALTH-3 (LF everywhere) runs at a lane handover with nothing else in flight**, never during E1–E3.
 - **ASSETS starts after the asset pass in flight lands.**
 - **Every job ends in a landed commit or a revert with two lines on why** (AGENTS.md, the 90-minute rule).
-  Engine jobs check headless. GPU jobs (`needsGpuBoot`) go to [VM-QUEUE](../fleet/VM-QUEUE.md).
+  Engine jobs check headless. GPU jobs (`needsGpuBoot`) go to the two cloud lanes ([`../VM_LANES.md`](../VM_LANES.md)).
 
 ## Later (good plans, not this week)
 
