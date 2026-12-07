@@ -733,6 +733,10 @@ function setup47aCounterTetherProbe(state, mode) {
   placeProbeEntity(player, 0, 0, 0);
   placeProbeEntity(spindle, 92, 0, 0);
   if (mode === 'dash') {
+    // Ordinary ship endpoints cannot snap a standard Massline with thrust at master. The dash
+    // probe therefore marks its target as the explicit extreme-load endpoint that keeps the
+    // overload counterplay path reachable instead of pinning the retired break contract.
+    thief.data.masslineExtremeLoad = true;
     placeProbeEntity(thief, 118, 0, 0);
     placeProbeEntity(harasser, 620, 180, Math.PI);
     if (recoveryTug) placeProbeEntity(recoveryTug, 500, -100, -0.35);

@@ -67,7 +67,7 @@ const isAuthoredScenarioTetherCue = (record) => {
   // Ambient traffic can attach ordinary tow lines during the long scenario run. The authored
   // 47-A evidence line is the player's Massline; counting every generic tether.attach cue would
   // pin unrelated sector traffic rather than the scenario handoff.
-  return id.startsWith('tether.') && payload.attachmentDefId === 'attachment_massline';
+  return id.startsWith('tether.') && payload.payload && payload.payload.attachmentDefId === 'attachment_massline';
 };
 const smokePresentationCues = result.trace.records.filter((record) => record.type === 'presentation:cue');
 const smokeScenarioTetherCues = smokePresentationCues.filter(isAuthoredScenarioTetherCue);
