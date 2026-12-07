@@ -636,28 +636,34 @@ function createBenchShipView({ host, stage, onPick }) {
   function slotPoints(hullId, nodes) {
     const entry = manifest && manifest.hulls && manifest.hulls[hullId] && manifest.hulls[hullId].top;
     const marks = entry && entry.marks ? entry.marks : null;
-    const counts = new Map();
-    for (const n of nodes) counts.set(n.slotType, (counts.get(n.slotType) || 0) + 1);
+    // One step is a lit pin (24px scaled 1.14) plus a 4px gap, as a share of the square pin box.
+    const step = ((28 + 4) / (pins.clientHeight || 343)) * 100;
     const seen = new Map();
-    // Slots sharing a socket step apart in shares of the picture, but never further than about
-    // 72px: on a large picture the outer pins stay beside their socket instead of drifting off.
-    // Every share below scales together, the least gap between pins included.
-    const side = pins.clientWidth || 0;
-    const scale = side > 0 ? Math.min(1, 343 / side) : 1;
-    const raw = nodes.map((n, i) => {
+    // Each slot's own socket, unspread (count 1): a socket that several slots share is found below.
+    const sockets = nodes.map((n) => {
       const ord = seen.get(n.slotType) || 0;
       seen.set(n.slotType, ord + 1);
-      const totalOfType = counts.get(n.slotType) || 1;
-      const uv = marks ? markForSlot(marks, n.slotType, ord, totalOfType) : null;
+      return marks ? markForSlot(marks, n.slotType, ord, 1) : null;
+    });
+    const sharing = new Map();
+    sockets.forEach((uv, i) => {
+      if (!uv) return;
+      const key = `${uv[0]},${uv[1]}`;
+      if (!sharing.has(key)) sharing.set(key, []);
+      sharing.get(key).push(i);
+    });
+    const raw = nodes.map((n, i) => {
+      const uv = sockets[i];
       if (uv) {
-        let x = uv[0] * 100;
+        const x = uv[0] * 100;
         let y = uv[1] * 100;
-        // Fan multiple slots sharing one projected socket (e.g. 3 nose guns or 2 dorsal utilities)
-        // cleanly across port/center/starboard so numbered pins never pile on top of each other.
-        if (totalOfType > 1) {
-          const offset = ord - (totalOfType - 1) / 2;
-          x += offset * (n.slotType === 'weapon' ? 21 : 18) * scale;
-          if (n.slotType === 'weapon') y += Math.abs(offset) * 4 * scale;
+        // Slots that share one socket (the Hornet's three nose guns, its two dorsal utilities) run
+        // down the hull's centreline from it, one pin under the next, instead of fanning sideways
+        // off a nose only a pin wide. A stack that would run past the bottom edge starts higher.
+        const group = sharing.get(`${uv[0]},${uv[1]}`);
+        if (group.length > 1) {
+          const top = Math.max(12, Math.min(y, 88 - (group.length - 1) * step));
+          y = top + group.indexOf(i) * step;
         }
         return { x, y };
       }
@@ -665,7 +671,8 @@ function createBenchShipView({ host, stage, onPick }) {
       const row = 20 + Math.floor(i / 2) * (60 / Math.max(1, Math.ceil(nodes.length / 2) - 1));
       return { x: col, y: Math.min(84, row) };
     });
-    const separated = separateBeads(raw, 19 * scale);
+    // The least gap between any two pins is one step, so a stack is never pushed further apart.
+    const separated = separateBeads(raw, step - 0.01);
     return separated.map((p) => ({
       x: Math.max(12, Math.min(88, p.x)),
       y: Math.max(12, Math.min(88, p.y)),
@@ -825,13 +832,17 @@ function offerCompare(offer, best = {}) {
   const def = offer && WEAPON_DEF_BY_ID.get(offer.defId);
   if (!def) return null;
   const fitted = offer.replaces ? WEAPON_DEF_BY_ID.get(offer.replaces) : null;
-  const root = svgNode('svg', { viewBox: '0 0 360 64', width: 360, height: 64, class: 'orr-svg orr-armory-compare', 'aria-hidden': 'true' });
+  // Only the axes this gun has are drawn, packed from the top: a zero axis (the detonator's direct
+  // fire) is neither an empty bar reading 0 nor a blank row left where that bar would have been.
+  const axes = [['dps', 'Fire'], ['impulsePerHit', 'Impact']].filter(([key]) => finiteNum(def[key]) > 0);
+  if (!axes.length) return null;
+  const tall = axes.length * 30 + 4;
+  const root = svgNode('svg', { viewBox: `0 0 360 ${tall}`, width: 360, height: tall, class: 'orr-svg orr-armory-compare', 'aria-hidden': 'true' });
   if (!root) return null;
   const x0 = 70; const x1 = 290;
-  [['dps', 'Fire', 20], ['impulsePerHit', 'Impact', 50]].forEach(([key, word, y]) => {
+  axes.forEach(([key, word], i) => {
+    const y = 20 + i * 30;
     const mine = finiteNum(def[key]);
-    // A zero axis (the detonator's direct fire) is not drawn as an empty bar reading 0.
-    if (mine == null || mine <= 0) return;
     const theirs = fitted ? finiteNum(fitted[key]) : null;
     const max = Math.max(mine, theirs || 0, Number(best[key]) || 0) || 1;
     const label = svgNode('text', { x: 0, y: y + 4, class: 'orr-armory-compare__word' });

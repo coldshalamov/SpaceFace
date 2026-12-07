@@ -1242,11 +1242,9 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   width: min(600px, calc(52vw - 24px));
   max-height: 100%;
 }
-/* Play again opens focused, so its focus ring is its resting look: one ring flush on the key's edge,
-   not a second outline floating 2px off it (the double border the FH1 look row named). */
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__again:focus-visible {
   outline-color: #ffffff !important;
-  outline-offset: 0 !important;
+  outline-offset: 2px !important;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover > .sf-runover__impact {
   grid-area: 1 / 2;

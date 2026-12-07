@@ -658,7 +658,7 @@ function onHit(state, slot, target, sys) {
       b: target,
       mass: physicalProfile(target).mass,
     });
-    if (kind === 'shrapnel') hurt(sys, state, target, 2, 'kinetic', slot.ownerId);
+    if (kind === 'shrapnel') hurt(sys, state, target, T.shrapnelDamage, 'kinetic', slot.ownerId);
     return;
   }
   if (kind === 'polarity') {

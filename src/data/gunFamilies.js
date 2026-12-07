@@ -7,6 +7,7 @@
 
 import { INERTIAL_SHUNT_TUNING } from './combatDefs.js';
 import { WEAPON_IDENTITIES } from './vfxProfiles.js';
+import { EMERGENT_TUNING } from './emergentPrimitives.js';
 
 /** The screen-depth unit FEEL_CONTRACT B5 prices shove displacement in: the visible chase-camera
  * depth. Canonical value is combatDefs' INERTIAL_SHUNT_TUNING.screenDepthWu ("FEEL_CONTRACT B3:
@@ -160,12 +161,13 @@ export function formatWeaponShopFigures(def) {
   const continuous = def.continuous === true;
   const rateText = figs.rate != null ? `${figs.rate}/s` : 'Beam';
   // A gun whose shot carries no damage of its own never prints a broken-looking "0 dmg": a
-  // split charge (the detonator) names its fragments from the same def the weapon fires, a heavy
-  // slug (the mass driver) hurts by the impact it throws, and a tagging tool says it does none.
+  // split charge (the detonator) prints its blast as fragments × each fragment's hit, both read
+  // from the numbers the weapon fires with ('7 × 2 dmg blast'), a heavy slug (the mass driver)
+  // hurts by the impact it throws, and a tagging tool says it does none.
   const fragments = Number(def.emergentSplit && def.emergentSplit.count) || 0;
   const punchText = continuous ? `${Math.round(figs.dps)}/s`
     : figs.punch > 0 ? `${Math.round(figs.punch)} dmg`
-      : fragments > 0 ? `${fragments}-fragment blast`
+      : fragments > 0 ? `${fragments} × ${EMERGENT_TUNING.shrapnelDamage} dmg blast`
         : figs.kick >= 400 ? 'Impact damage' : 'No direct damage';
   const reachText = `${Math.round(figs.reach)} m`;
   const kickText = figs.kick >= 400 ? 'Heavy kick' : figs.kick >= 80 ? 'Med kick' : figs.kick > 0 ? 'Light kick' : 'No kick';

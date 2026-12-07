@@ -189,6 +189,12 @@ html.sf-reduce-motion .orr-counter__digit > span { transition:none; }
     outline:2px solid var(--dp-lamp-hot, #ffd98c) !important; /* opaque: the old 60% ring measured 3.3:1 on the armory's Launch key */
     outline-offset:3px !important;
   }
+  /* Run Over opens with Play again focused, so its ring is the key's resting look: one ring flush on
+     the key's edge, not a second line floating 3px off it with a dark gap between. One class more
+     than the shared rule above, so it wins inside this layer. */
+  .k-screen.sf-runover .sf-runover__again.sf-runover__again:focus-visible {
+    outline-offset:0 !important;
+  }
   /* Tabs and list keys sit in strips that scroll and would clip a ring drawn outside them, so theirs
      stays inside: a ring of pale light set in from the edge with a dark gap, so it still reads on a
      selected key's gold edge — not the hard gold box each screen drew for itself on top of it. */

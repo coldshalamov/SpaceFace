@@ -491,7 +491,7 @@ ${RO} .sf-runover__again { flex:1 1 240px; height:56px; margin:0; display:flex; 
   box-shadow:var(--dp-fin-key), 0 8px 24px rgb(242 185 80 / .24);
   transition:transform var(--dp-d-press, 80ms) var(--dp-ease-out, ease-out), background-color 140ms ease-out; }
 ${RO} .sf-runover__again:hover { background-color:#ffcf5c; transform:translateY(-1px); }
-${RO} .sf-runover__again:focus-visible { outline:2px solid #ffffff; outline-offset:0; }
+${RO} .sf-runover__again:focus-visible { outline:2px solid #ffffff; outline-offset:2px; }
 ${RO} .sf-runover__again:active { transform:translateY(1px); background-color:#e9ae45; box-shadow:var(--dp-fin-key-down), 0 4px 12px rgb(242 185 80 / .2); }
 ${RO} .sf-runover__again:disabled { filter:saturate(.4) brightness(.8); cursor:default; }
 ${RO} .sf-runover__key { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:6px;
