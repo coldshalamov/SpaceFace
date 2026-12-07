@@ -861,6 +861,15 @@ function paintEntityLine(node, ref, text) {
   if (ref) decorateEntityNode(node, ref);
 }
 
+// A save with no history reads six empty answers in a row ("Clean plates", "No titles", ...). That is
+// one fact, so the page says it once and keeps the rows for a hull that has something to report.
+const EMPTY_PORTRAIT_LINES = new Set(['Clean plates', 'No yard repairs', 'No titles', 'Clean', 'No one hunts you', 'No house stands with you']);
+export function portraitIsFresh(portrait) {
+  if (!portrait) return false;
+  return ['scars', 'repairs', 'titles', 'standing', 'rapSheet', 'grudge']
+    .every((field) => portrait[field] && EMPTY_PORTRAIT_LINES.has(String(portrait[field].line || '').trim()));
+}
+
 export function paintSavePortrait(nodes, portrait) {
   if (!nodes || !portrait) return portrait;
   paintEntityLine(nodes.hull, portrait.hull && portrait.hull.id ? 'hull:' + portrait.hull.id : null, portrait.hull.line);
@@ -1505,6 +1514,15 @@ export const saveLoadScreen = {
         scars: refs.scars, repairs: refs.repairs, titles: refs.titles, standing: refs.standing,
         rapSheet: refs.rapSheet, grudge: refs.grudge,
       }, portrait);
+      const fresh = portraitIsFresh(portrait);
+      for (const node of [refs.scars, refs.repairs, refs.titles, refs.standing, refs.rapSheet, refs.grudge]) {
+        if (node && node.parentNode) node.parentNode.hidden = fresh;
+      }
+      if (!refs.freshNote) {
+        refs.freshNote = el('p', 'sf-ledger-line sf-ledger-fresh', 'Fresh hull with no history yet');
+        refs.portrait.appendChild(refs.freshNote);
+      }
+      refs.freshNote.hidden = !fresh;
       if (!refs.portrait.parentNode) refs.caption.insertBefore(refs.portrait, refs.actions);
     } else if (refs.portrait.parentNode) {
       refs.portrait.remove();

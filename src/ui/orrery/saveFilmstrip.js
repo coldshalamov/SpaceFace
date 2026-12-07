@@ -176,7 +176,7 @@ export function createSaveFilmstrip({ host, frameSel = '.sf-slot-frame', berthSe
     for (const st of stations) major.push(radial(st.theta, R - 8, R + 5));
     railG.appendChild(svg('path', { d: major.join(' '), class: 'orr-film__major' }));
     for (const st of stations) {
-      if (st.empty) railG.appendChild(svg('circle', { cx: f(st.x), cy: f(st.y), r: 5.5, class: 'orr-film__empty' }));
+      if (st.empty) railG.appendChild(svg('circle', { cx: f(st.x), cy: f(st.y), r: 3, class: 'orr-film__empty' }));
       else railG.appendChild(svg('circle', { cx: f(st.x), cy: f(st.y), r: 3, class: 'orr-film__dot' }));
     }
     // the Hand, drawn at the foot of the arc (bearing 0) and turned about the centre to its station

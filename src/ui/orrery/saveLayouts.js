@@ -91,6 +91,8 @@ ${SL} .sf-ledger-head { display:flex; align-items:center; gap:12px; margin:0 0 c
 ${SL} .sf-ledger-head::after { content:""; flex:1; height:1px; background:linear-gradient(90deg, rgb(${BONE} / .28), rgb(${BONE} / 0)); }
 ${SL} .sf-ledger-line { display:grid; grid-template-columns:max(76px, calc(96px * var(--sv))) minmax(0, 1fr); align-items:baseline; gap:12px; padding:calc(5px * var(--sv)) 0; border-bottom:1px solid rgb(${BONE} / .1); background:none !important; }
 ${SL} .sf-ledger-line:last-of-type { border-bottom:0; }
+${SL} .sf-ledger-line[hidden] { display:none !important; }
+${SL} .sf-ledger-fresh { display:block; margin:0; color:rgb(${BONE} / .6); }
 ${SL} .sf-ledger-k { ${LABEL} font-size:max(13px, calc(11.5px * var(--sv))); letter-spacing:.05em; color:rgb(${BONE} / .68); }
 ${SL} .sf-ledger-line .k-sentence { ${BODY} margin:0; font-size:max(12.5px, calc(14px * var(--sv))); line-height:1.35; color:rgb(${BONE} / .84); }
 ${SL} .sf-ledger-line .k-sentence.sf-entity-link { cursor:pointer; padding:0; border:0 !important; background:none !important; text-decoration:none; color:rgb(${BONE} / .84); }
