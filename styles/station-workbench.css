@@ -67,3 +67,26 @@
   background: linear-gradient(0deg, var(--dp-lamp-dim) 1px, transparent 0) border-box no-repeat;
   color: var(--dp-ink-mute);
 }
+
+/* ---- One inner padding for every station card, and a dock that stays out of the way ----------------
+   --sx-card-pad is the single value: 12 px on a small screen, 16 px at desktop size. Rows and
+   reading panels take it on their left and right so no word sits against a card's border. */
+#screens > .sx-berth { --sx-card-pad: 12px; }
+@media (min-width: 1100px) and (min-height: 640px) {
+  #screens > .sx-berth { --sx-card-pad: 16px; }
+}
+html:root body #screens#screens > .sx-berth.orr-station.orr-station :is(.sx-ct__rows .sx-ct-row, .sx-ct__jobs .sx-job) {
+  padding-left: var(--sx-card-pad) !important; padding-right: var(--sx-card-pad) !important;
+}
+html:root body #screens#screens > .sx-berth.orr-station.orr-station .sx-dossier {
+  padding: var(--sx-card-pad) !important;
+  scroll-padding-block: var(--sx-card-pad);
+}
+/* the "Yours" header and its More chip get air above and below, so they do not crowd the rows */
+html:root body #screens#screens > .sx-berth.orr-station.orr-station .sx-ct__yours { margin-top: 12px !important; margin-bottom: 8px !important; }
+/* A short landscape screen: the dock's Undock sits beside the tabs instead of wrapping to a second
+   row, which took a third of a 390 px screen away from the list. */
+@media (max-height: 520px) {
+  html:root body #screens#screens > .sx-berth.orr-station.orr-station footer.sxb-ops { flex-wrap: nowrap !important; align-items: center; }
+  html:root body #screens#screens > .sx-berth.orr-station.orr-station footer.sxb-ops > .of-facility-rail { flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; }
+}
