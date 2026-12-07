@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "4eaf24cf3e1ffbfd3c7a23938d793687158c4b5ee51e161aff0f8f28f04dfa31",
+  "inventoryDigest": "19e40a13cf27392a39b0f8b05032ea62bc7659bd2b05ed3d18efdba349fd996f",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.02a8c25cf822": "Right mouse or F",
@@ -14317,12 +14317,12 @@
     "loc.src.ui.alerts.dom.textcontent.cb05428c156b": "Dock",
     "loc.src.ui.alerts.field.text.156c810cc3d5": "+{granted} research — {researchGrantLabel_p}",
     "loc.src.ui.alerts.field.text.1ce5aca95ce1": "OUT OF FUEL",
-    "loc.src.ui.alerts.field.text.4ad99845bbca": "{name_JUMP_GATE} · OPEN STARMAP ({BINDINGS_starmap_label}) TO JUMP",
     "loc.src.ui.alerts.field.text.4d9cd99ab887": "MISSILE LOCK",
     "loc.src.ui.alerts.field.text.5d846314d59f": "CARGO HOLD FULL",
     "loc.src.ui.alerts.field.text.8c7157bffcbf": "OUTPUT BLOCKED",
     "loc.src.ui.alerts.field.text.9b14414c21f5": "SHIELDS DOWN",
     "loc.src.ui.alerts.field.text.a465984e3a37": "SALVAGE INTAKE — {qty} units salvage taken in at {yard} · ~{value} CR",
+    "loc.src.ui.alerts.field.text.b1e46e25442b": "{name_JUMP_GATE} · OPEN CHART ({BINDINGS_starmap_label}) TO JUMP",
     "loc.src.ui.alerts.field.text.c215961af6ac": "{type_replace___g_toUpperCase} FIELD{hazardDamageSuffix_type}",
     "loc.src.ui.alerts.field.text.e417d2d5d9d4": "{kind} −{amount} CR{cause}",
     "loc.src.ui.asteroid.asteroidrenderer2d.field.name.211def741fb4": "Compressed gas",
