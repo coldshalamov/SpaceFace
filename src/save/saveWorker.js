@@ -621,13 +621,13 @@ function validatePhysicsSavePayload(payload) {
   const num = v => typeof v === 'number' && Number.isFinite(v);
   const nat = v => Number.isSafeInteger(v) && v >= 0;
   const only = (o, allowed) => Object.keys(o).every(k => allowed.includes(k));
-  if (!only(payload, ['schema', 'backend', 'tick', 'accumulator', 'frameOrigin', 'frameOriginSeq', 'bodyOrder', 'bodies', 'anchoredRecoil', 'coreFlightAttitude'])) return fail('shape');
+  if (!only(payload, ['schema', 'backend', 'tick', 'accumulator', 'frameOrigin', 'frameOriginSeq', 'bodyOrder', 'bodies', 'attachmentOrder', 'attachments', 'anchoredRecoil', 'coreFlightAttitude'])) return fail('shape');
   if (payload.backend !== 'rapier-dynamic' || !nat(payload.tick) || !num(payload.accumulator) || payload.accumulator < 0
     || !nat(payload.frameOriginSeq) || !isObject(payload.frameOrigin) || !num(payload.frameOrigin.x) || !num(payload.frameOrigin.z)) return fail('header');
   const order = payload.bodyOrder, bodies = payload.bodies;
   if (!Array.isArray(order) || !isObject(bodies)) return fail('shape');
   if (order.length > MAX_BODIES || Object.keys(bodies).length !== order.length || new Set(order).size !== order.length) return fail('count');
-  const allowed = ['x', 'z', 'vx', 'vz', 'yaw', 'wy', 'sleeping', 'sleepAllowed', 'sourceLife', 'isPlayer', 'massScale', 'inertiaScale', 'tumble', 'contactEpisode', 'floor'];
+  const allowed = ['x', 'z', 'vx', 'vz', 'yaw', 'wy', 'sleeping', 'sleepAllowed', 'sourceLife', 'entityType', 'stableKey', 'isPlayer', 'massScale', 'inertiaScale', 'tumble', 'contactEpisode', 'floor'];
   for (const id of order) {
     const d = typeof id === 'string' ? own(bodies, id) : null;
     if (!d) return fail('body_order');
@@ -636,6 +636,8 @@ function validatePhysicsSavePayload(payload) {
     if (!['x', 'z', 'vx', 'vz', 'yaw', 'wy'].every(k => num(row[k])) || typeof row.sleeping !== 'boolean') return fail('body_state');
     if (!(row.sleepAllowed === null || typeof row.sleepAllowed === 'boolean')) return fail('body_state');
     if (!(row.sourceLife === null || nat(row.sourceLife))) return fail('body_state');
+    if (!(row.entityType === undefined || (typeof row.entityType === 'string' && row.entityType.length <= 80))
+      || !(row.stableKey === undefined || (typeof row.stableKey === 'string' && row.stableKey.length <= 240))) return fail('body_state');
     if (row.isPlayer !== undefined && row.isPlayer !== true) return fail('body_state');
     if (row.tumble !== undefined && row.tumble !== true) return fail('body_state');
     for (const k of ['massScale', 'inertiaScale']) if (row[k] !== undefined && !(num(row[k]) && row[k] > 0)) return fail('body_state');
@@ -652,9 +654,37 @@ function validatePhysicsSavePayload(payload) {
         || !Array.isArray(f.w) || f.w.length !== 3 || !f.w.every(num)) return fail('floor');
     }
   }
+  const attachmentOrder = payload.attachmentOrder, attachments = payload.attachments;
+  if (attachmentOrder !== undefined || attachments !== undefined) {
+    if (!Array.isArray(attachmentOrder) || !isObject(attachments)) return fail('attachment_shape');
+    if (attachmentOrder.length > MAX_BODIES || Object.keys(attachments).length !== attachmentOrder.length
+      || new Set(attachmentOrder).size !== attachmentOrder.length) return fail('attachment_count');
+    const allowedAttachment = ['attachmentId', 'defId', 'ownerId', 'targetId', 'sourceSocketId', 'targetSocketId',
+      'sourceAnchorLocal', 'targetAnchorLocal', 'restLength', 'break', 'spring', 'forceScale', 'reelRevision', 'springState', 'tick'];
+    for (const id of attachmentOrder) {
+      const d = typeof id === 'string' ? own(attachments, id) : null;
+      if (!d) return fail('attachment_order');
+      const row = d.value;
+      if (!isObject(row) || !only(row, allowedAttachment)) return fail('attachment_shape');
+      if (row.attachmentId !== id || typeof row.defId !== 'string' || row.defId.length > 120
+        || typeof row.ownerId !== 'string' || typeof row.targetId !== 'string'
+        || !Object.hasOwn(bodies, row.ownerId) || !Object.hasOwn(bodies, row.targetId)) return fail('attachment_identity');
+      for (const k of ['sourceSocketId', 'targetSocketId']) {
+        if (!(row[k] === null || (typeof row[k] === 'string' && row[k].length <= 120))) return fail('attachment_identity');
+      }
+      for (const k of ['sourceAnchorLocal', 'targetAnchorLocal']) {
+        const a = row[k];
+        if (!(a === null || (isObject(a) && only(a, ['x', 'y', 'z']) && num(a.x) && num(a.z)
+          && (a.y === undefined || num(a.y))))) return fail('attachment_anchor');
+      }
+      if (!num(row.restLength) || row.restLength <= 0 || !num(row.forceScale)
+        || !nat(row.reelRevision) || !nat(row.tick)
+        || !isObject(row.break) || !isObject(row.spring)
+        || !(row.springState === null || isObject(row.springState))) return fail('attachment_state');
+    }
+  }
   return { ok: true, legacy: false };
 }
-
 function fnv1a(value) {
   let hash = 0x811c9dc5;
   for (let index = 0; index < value.length; index++) {
