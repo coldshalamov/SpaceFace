@@ -394,7 +394,7 @@ async function bootBody(handoff = null) {
         id: 'restoring-save',
         progress: 0.05,
         label: 'Restoring flight state',
-        detail: 'Rebuilding the saved sector',
+        detail: 'Opening your save',
         transition: 'continue',
       });
       // One rAF boundary: the 0.05 emit rides the presenter's own paint loop, so the
@@ -440,7 +440,7 @@ async function bootBody(handoff = null) {
         id: 'restoring-save',
         progress: 0.05,
         label: 'Restoring flight state',
-        detail: 'Rebuilding the saved sector',
+        detail: 'Opening your save',
       });
       return token;
     };

@@ -159,8 +159,8 @@
 #boot-overlay#boot-overlay[data-loading-scene] .boot-bytes { display: none; }
 .boot-progress {
   flex: 1;
-  height: 2px;
-  border-radius: 1px;
+  height: 4px;
+  border-radius: 2px;
   overflow: hidden;
   background: color-mix(in srgb, var(--ink) 14%, transparent);
 }
@@ -590,7 +590,7 @@ html.sf-reduce-motion .boot-dest__art.is-ready { animation:none; transform:none;
 #boot-overlay#boot-overlay[data-loading-scene] .boot-progress-row {
   order:4; position:static; display:flex; align-items:center; gap:12px; width:100%; min-width:0; height:auto; min-height:0; margin:8px 0 0; padding:0; justify-content:flex-start; }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-progress {
-  display:block; position:relative; flex:1; height:2px; border-radius:1px; overflow:hidden; background:rgb(236 230 216 / .18); }
+  display:block; position:relative; flex:1; height:4px; border-radius:2px; overflow:hidden; background:rgb(236 230 216 / .18); }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-progress > span {
   display:block; height:100%; width:0; background:var(--dp-hand, #f2b950); box-shadow:none; }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-progress-pct {

@@ -7115,7 +7115,7 @@ export const save = {
 
       // 3. clear ALL transient entities (dispose meshes via entity:destroyed) and reset id allocator.
       yield* this._clearEntitiesChunked();
-      this._reportRestoreProgress(0.08, 'Clearing the old sector');
+      this._reportRestoreProgress(0.08, 'Clearing the last flight');
       yield 'cleared';
 
       // Spawn enrichment must read the incoming run, never the outgoing sector's losses.
@@ -7310,7 +7310,7 @@ export const save = {
         // spawn bricks — spawn order and the sector:enter emit tail are identical to the
         // sync lane. Enter-side yields pass through as restore paint points.
         for (const _ of worldSys.enterSectorChunked(sectorId, { restoreDurableRecords: true, sliceNeighbors: true, restoredSession: true })) {
-          this._reportRestoreProgress(0.16, 'Rebuilding the saved sector');
+          this._reportRestoreProgress(0.16, 'Opening your save');
           yield 'sector-materialize-step';
         }
       } else if (worldSys && typeof worldSys.enterSector === 'function' && sectorId) {
@@ -7318,7 +7318,7 @@ export const save = {
       }
       // enterSector's _placePlayer clobbers position → re-apply the saved pose now.
       this._applySavedPose(savedPlayer);
-      this._reportRestoreProgress(0.17, 'Rebuilding the saved sector');
+      this._reportRestoreProgress(0.17, 'Opening your save');
       yield 'sector-entered';
       // The restore plan deferred non-membership materialization onto _pendingResidency (the
       // membership sector already ran synchronously with durable records). Drain one plan entry
@@ -7327,13 +7327,13 @@ export const save = {
       // is identical to the synchronous plan before later chunks read neighbor sectors.
       if (worldSys && typeof worldSys._drainResidencyQueueChunks === 'function') {
         for (const _ of worldSys._drainResidencyQueueChunks()) {
-          this._reportRestoreProgress(0.18, 'Materializing nearby sectors');
+          this._reportRestoreProgress(0.18, 'Setting up the space around you');
           yield 'residency-drained';
         }
       } else if (worldSys && typeof worldSys._drainResidencyQueue === 'function') {
         while (worldSys._pendingResidency && worldSys._pendingResidency.length) {
           worldSys._drainResidencyQueue();
-          this._reportRestoreProgress(0.18, 'Materializing nearby sectors');
+          this._reportRestoreProgress(0.18, 'Setting up the space around you');
           yield 'residency-drained';
         }
       }
