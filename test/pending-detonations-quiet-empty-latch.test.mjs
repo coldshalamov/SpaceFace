@@ -78,7 +78,7 @@ function activeCount(system) {
 test('pending detonations quiet-latches after first empty observe', () => {
   const { system } = makeHarness();
   assert.ok(system._pendingDetonations);
-  assert.equal(system._pendingDetonations.length, 12);
+  assert.ok(system._pendingDetonations.length >= 12);
   assert.equal(system._pendingDetonationsQuietEmpty, false);
   assert.equal(activeCount(system), 0);
 
@@ -100,7 +100,7 @@ test('pending detonations quiet-latches after first empty observe', () => {
   system.update(DT);
   system.update(DT);
   system.update(DT);
-  assert.equal(walks, 0, 'latched ticks must skip the 12-slot walk');
+  assert.equal(walks, 0, 'latched ticks must skip the pool walk');
   assert.equal(system._pendingDetonationsQuietEmpty, true);
   assert.equal(activeCount(system), 0);
 });
@@ -120,7 +120,7 @@ test('schedule dirty-wakes the pending-detonations quiet latch', () => {
     radius: 5,
     classId: 'fighter',
   };
-  system._scheduleDetonation(victim, 'fighter', 8, 'gun');
+  system._fireKillBeat(victim, 'fighter', 8, 'gun');
   assert.equal(system._pendingDetonationsQuietEmpty, false, 'schedule must clear latch');
   assert.equal(activeCount(system), 1);
 
@@ -132,7 +132,7 @@ test('schedule dirty-wakes the pending-detonations quiet latch', () => {
     if (!before) walked = true;
   };
 
-  state.simTime = 0.05; // still inside OVERLOAD_FLARE_S window
+  state.simTime = 0.01; // still before the 40 ms class offset
   system.update(DT);
   assert.equal(walked, true, 'active slot must walk');
   assert.equal(system._pendingDetonationsQuietEmpty, false, 'live pending must not re-latch');
@@ -156,10 +156,10 @@ test('pending detonations re-latches after drain completes', () => {
   };
   // Stub explosion queue so drain does not need full explosion plumbing.
   system._queueExplosion = () => {};
-  system._scheduleDetonation(victim, 'drone', 6, 'gun');
+  system._fireKillBeat(victim, 'drone', 6, 'gun');
   assert.equal(activeCount(system), 1);
 
-  // Advance past at (OVERLOAD_FLARE_S ~0.4).
+  // Advance past at (the 40 ms class offset).
   state.simTime = 1.0;
   system.update(DT);
   assert.equal(activeCount(system), 0, 'drain must clear active');

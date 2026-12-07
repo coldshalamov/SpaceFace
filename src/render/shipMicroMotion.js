@@ -1397,16 +1397,6 @@ export function createShipMicroMotionTracker() {
       slot.t = lastSimTime;
       slot.used = true;
       killCursor = (killCursor + 1) % RECENT_KILL_SLOTS;
-      // The ship mesh vanishes on the sweep the same tick, so the kill-frame itself must
-      // leave a mark: one armor-seam breach pop at the moment of death.
-      if (busRef && typeof busRef.emit === 'function') {
-        deathPopPayload.x = pos.x;
-        deathPopPayload.z = pos.z;
-        deathPopPayload.radius = Number.isFinite(payload.radius) ? payload.radius : 6;
-        deathPopPayload.shipId = payload.id != null ? payload.id : 0;
-        deathPopPayload.seam = Math.random() * Math.PI * 2;
-        busRef.emit('ship:deathPop', deathPopPayload);
-      }
     }
   }
 

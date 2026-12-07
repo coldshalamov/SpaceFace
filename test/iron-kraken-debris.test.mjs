@@ -221,7 +221,7 @@ function makeAdapter() {
     _frameMembrane:createRenderFrameMembrane().reset(state),_beamDamageCueNext:new Map(),
     _explosions:{clear(){}},scheduled:0,cues:0});
   system.bus={on(name,fn,options){const list=handlers.get(name)||[];list.push({fn,options});handlers.set(name,list);return()=>{};}};
-  system._scheduleDetonation=()=>system.scheduled++;
+  system._fireKillBeat=()=>system.scheduled++;
   system._emitJuiceCue=()=>system.cues++;
   // Other pre-existing VFX lanes are outside this focused adapter; keep the real registration,
   // kill, membrane, owner roots and Kraken lifecycle methods under test.

@@ -358,17 +358,14 @@ test('locomotion death: cold, foreign, and non-ship wrecks never spiral', () => 
   assert.equal(bus.count('ship:rcsPulse'), 0, 'no spiral, no runaway puffs');
 });
 
-test('locomotion death: the kill frame itself leaves one armor-seam breach pop', () => {
+test('locomotion death: the kill frame spawns no breach pop of its own (vfx owns the one kill beat)', () => {
   const tracker = createShipMicroMotionTracker();
   const bus = createMockBus();
   tracker.bindEvents(bus);
   const ship = createShipEntity(51, { lateral: 0, yaw: 0, reverse: 0, main: 0 });
   tracker.updateCraftMicroMotion(ship, createMockShipMesh(), 50.0, 0.016);
   tracker.onKilled({ id: 51, type: 'ship', pos: { x: 10, z: 20 }, radius: 8 });
-  assert.equal(bus.count('ship:deathPop'), 1, 'kill emits one immediate seam pop');
-  const pop = bus.payloads('ship:deathPop')[0];
-  assert.equal(pop.x, 10);
-  assert.equal(pop.z, 20);
+  assert.equal(bus.count('ship:deathPop'), 0, 'the kill frame emits no second beat');
 });
 
 // ---------------------------------------------------------------------------

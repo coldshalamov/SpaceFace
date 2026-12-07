@@ -998,15 +998,25 @@ const TETHER_CAPTURE_FLOOR = 0.35;
 // stay out — they have their own contact grammar and no metal-on-metal read.
 const KINETIC_SPALL_VARIANTS = new Set(['autocannon', 'railgun', 'siege-lance', 'concussion-slug', 'flak']);
 
-// Feature 13 — the death tell. A hull at 0 HP holds its final blast for a beat while the reactor
-// runs away: interior light swells, thrusters sputter, whine rises. Audio mirrors the same 0.4 s
-// (audioSystem._onKilled already delays the capital boom by 400 ms; small kills now match).
-const OVERLOAD_FLARE_S = 0.4;
-const PENDING_DETONATION_POOL = 12;
-// Packet 08 - a decisive kill's successor wreck fails for a bounded, mass-shaped window
-// (src/systems/dyingHull.js) before it ruptures; the held detonation waits for that rupture and
-// only falls back to its own timer this long after the scheduled rupture if the event never lands.
-const DYING_HOLD_SLACK_S = 0.35;
+// One kill beat per size class. The first visible feedback (flash core + hull white-out) lands on
+// the kill event's own frame; the phased explosion (fireball, shock front, chips, smoke) starts at
+// event time + this fixed per-class offset, read from the event, never from a queue position.
+// `hero` is exposed for the feel owner (hitstop and hero beats are not decided here).
+export const KILL_BEAT_RECIPES = Object.freeze({
+  small: Object.freeze({ offsetS: 0, hero: false }),
+  ordinary: Object.freeze({ offsetS: 0.04, hero: false }),
+  heavy: Object.freeze({ offsetS: 0.08, hero: false }),
+  capital: Object.freeze({ offsetS: 0.12, hero: true }),
+});
+export function killBeatRecipe(classId) {
+  return KILL_BEAT_RECIPES[classId] || KILL_BEAT_RECIPES.ordinary;
+}
+const KILL_BEAT_POOL = 48;
+const KILL_BEAT_POOL_MAX = 256;
+// A dying hull's smoke/vent trail (src/systems/dyingHull.js) outlives its scheduled rupture by this much.
+const DYING_TRAIL_SLACK_S = 0.35;
+// Fallback trail window when the begin event carries none.
+const DYING_TRAIL_FALLBACK_S = 0.4;
 const DYING_TRAIL_CADENCE_S = 0.034;
 const DYING_TRAIL_CADENCE_REDUCED_S = 0.07;
 const DYING_TRAIL_CAP = 12;
@@ -1668,28 +1678,20 @@ export const vfx = {
     // Raised from 24. Eviction is now class-aware (a small death cannot interrupt a capital
     // breakup), but headroom is still what keeps a genuine massacre from clipping its own tail.
     this._explosions = new PhasedExplosionLifecycle({ capacity: 40 });
-    // Reactor-overload detonation queue: entity:killed opens a ~0.4 s flare window (feature 13)
-    // and only then does the phased explosion start. Records are pooled — kills must not allocate
-    // in the render loop — and keyed to simTime so a paused sim holds the tell frozen.
+    // Kill beats with a non-zero class offset wait here for their due time (event time + offset).
+    // Records are pooled — kills must not allocate in the render loop — and keyed to the presented
+    // sim clock so a paused sim holds them. The pool grows (never evicts early) under a massacre.
     this._pendingDetonations = [];
-    for (let i = 0; i < PENDING_DETONATION_POOL; i++) {
+    for (let i = 0; i < KILL_BEAT_POOL; i++) {
       this._pendingDetonations.push({
-        active: false, at: 0, sputterAt: 0,
-        p: null, classId: null, radius: 0, cause: null,
-        x: 0, z: 0, wreckId: null,
+        active: false, at: 0, p: null, classId: null, radius: 0, cause: null,
       });
     }
-    // Quiet settled flight: empty pending-detonation pool still walked all 12
-    // slots every tick. Latch after first empty observe; wake on schedule
-    // (_scheduleDetonation clears the latch). Soft-GPU fps not claimed.
+    // Quiet settled flight: empty pool latched after the first empty observe; a fresh kill beat
+    // (_fireKillBeat) or _resetPendingDetonations clears the latch.
     this._pendingDetonationsQuietEmpty = false;
-    // Packet 08: smoke/vent trail state for hulls in their failure window (cap = the detonation pool).
+    // Smoke/vent trail state for hulls in their failure window.
     this._dyingHulls = [];
-    // victimId -> begin payload, for a `dyingHull:begin` that reaches presentation before the kill's
-    // own slice (the sim stamps inside the kill's emit, so queue order is not kill-first).
-    this._dyingBegins = new Map();
-    // victimIds whose held detonation already fired on the fallback timer: a late rupture is ignored.
-    this._dyingBlasted = new Set();
     // Transit sweep (feature 19): a fixed count of cyan streaks marching bow→stern over ~0.55 s
     // while the ship passes the gate throat. Scalar fields only — the render loop must not allocate.
     this._transitSweepT = -1;
@@ -6131,104 +6133,60 @@ export const vfx = {
     };
     const death = resolveDeathPresentationClass(victim);
     const scaledRadius = scaleDeathExplosionRadius(victim.radius, death.tier);
-    // Feature 13 — the ~0.4 s reactor-overload tell before the blast. The resolved record is the
-    // ONE decision point for how this death presents: mass picks the class and the radius, cause
-    // picks the cadence. The flare opens now; _queueExplosion runs when the window closes.
-    this._scheduleDetonation(p, death.classId, scaledRadius, death.cause);
+    // The ONE kill beat: flash core + hull white-out now, the explosion at event time + the
+    // class offset. The resolved record is the one decision point for how this death presents.
+    this._fireKillBeat(p, death.classId, scaledRadius, death.cause);
   },
 
   /**
-   * Open the overload window for a fresh kill: emit the runaway flare at the kill site, queue the
-   * phased explosion behind OVERLOAD_FLARE_S, and voice the rising whine. Presentation only — the
-   * sim already removed the hull; what the player sees is the wreck husk blooming with interior
-   * light before the shockwave lands.
+   * One kill, one beat. First visible feedback (white-out + flash core) is drawn on the kill
+   * event's own frame; the phased explosion starts now for small hulls and at event time + the
+   * class offset for larger ones. No overload window, no second detonation. Presentation only.
    */
-  _scheduleDetonation(p, classId, scaledRadius, cause) {
+  _fireKillBeat(p, classId, scaledRadius, cause) {
     const now = Number.isFinite(this.state && worldNowFor(this.state))
       ? worldNowFor(this.state) : (this._t || 0);
     const pos = this._posFrom(p, p && p.id);
     if (pos && this._scene) {
-      this._emitOverloadFlare(pos, scaledRadius, p);
+      this._emitKillFlash(pos, p && Number.isFinite(p.radius) ? p.radius : scaledRadius);
       this._noteKillHandoff(p, pos);
     }
-    // No juice cue here: the raw entity:killed audio route already owns the whine + delayed boom
-    // (audioSystem._onKilled). Emitting a second semantic id would only double the voice.
-    // Pool pressure: under a massacre the oldest queued tell detonates immediately rather than
-    // dropping the explosion outright.
+    const recipe = killBeatRecipe(classId);
+    if (!(recipe.offsetS > 0)) {
+      this._queueExplosion(p, classId, scaledRadius, cause);
+      return;
+    }
+    const list = this._pendingDetonations;
     let rec = null;
-    let held = null;
-    for (let i = 0; i < this._pendingDetonations.length; i++) {
-      const slot = this._pendingDetonations[i];
-      if (!slot.active) { rec = slot; held = null; break; }
-      // Packet 08: a slot held for a dying hull is evicted only as a last resort (see below).
-      if (slot.wreckId != null) { if (!held || slot.at < held.at) held = slot; continue; }
-      if (!rec || slot.at < rec.at) rec = slot;
+    for (let i = 0; i < list.length; i++) if (!list[i].active) { rec = list[i]; break; }
+    if (!rec) {
+      if (list.length >= KILL_BEAT_POOL_MAX) { this._queueExplosion(p, classId, scaledRadius, cause); return; }
+      rec = { active: false, at: 0, p: null, classId: null, radius: 0, cause: null };
+      list.push(rec);
     }
-    if (!rec && held) rec = held;
-    if (rec && rec.active) {
-      if (rec.wreckId != null) {
-        // Releasing a held slot must NOT detonate it at the stale kill site: that hull's own
-        // `dyingHull:ruptured` still owns its single explosion (the recycled-slot path).
-        rec.wreckId = null;
-      } else {
-        this._queueExplosion(rec.p, rec.classId, rec.radius, rec.cause);
-      }
-    }
-    if (!rec) return;
-    // Dirty-wake: a fresh queued kill must leave the quiet empty latch.
     this._pendingDetonationsQuietEmpty = false;
     rec.active = true;
-    rec.at = now + OVERLOAD_FLARE_S;
-    rec.sputterAt = now + OVERLOAD_FLARE_S * 0.5;
-    rec.wreckId = null;
+    rec.at = now + recipe.offsetS;
     rec.p = p;
     rec.classId = classId;
     rec.radius = scaledRadius;
     rec.cause = cause;
-    if (pos) { rec.x = pos.x; rec.z = pos.z; } else { rec.x = NaN; rec.z = NaN; }
-    // Packet 08: the sim's dying-hull begin may already have arrived (it is stamped inside the kill's
-    // own emit): hold this fresh slot for that hull's scheduled rupture.
-    const stashed = this._dyingBegins && p && p.id != null ? this._dyingBegins.get(p.id) : null;
-    if (stashed) { this._holdDetonation(rec, stashed); this._dyingBegins.delete(p.id); }
   },
 
-  /**
-   * The tell itself: a swelling interior-light core plus a few erratic drive sputters along the
-   * hull's last heading. Short SPR_FLASH carries the "light through the panels" read; the streaks
-   * are directional (dead-man's drift / spin), not a generic radial burst.
-   */
-  _emitOverloadFlare(pos, radius, p) {
+  /** Frame-one feedback: a hard white hull-shaped white-out plus a hot flash core. */
+  _emitKillFlash(pos, radius) {
     const reduced = this._isReduced();
-    const r = Math.max(4, radius || 6);
-    // Interior light: fast attack, swell, and a hard cutoff into the explosion — SPR_FLASH opacity
-    // fades over life so the brightest instant lands right at detonation.
-    this._spawnSprite(SPR_FLASH, pos.x, 0.3, pos.z, OVERLOAD_FLARE_S,
-      r * 0.35, r * 1.35, 0.35, 0.9, '#ffdca8', 0, 0);
-    this._c0.set('#ff9a3c'); this._c1.set('#3a1c08');
-    const sputters = reduced ? 2 : 4;
-    const vel = p && (p.targetVelocity || p.vel) || null;
-    const hx = vel && Number.isFinite(vel.x) ? vel.x : 0;
-    const hz = vel && Number.isFinite(vel.z) ? vel.z : 0;
-    for (let k = 0; k < sputters; k++) {
-      // Erratic thruster spits: biased along the hull's motion, jittered hard across it.
-      const a = Math.atan2(hz, hx) + (Math.random() - 0.5) * 2.6 + (k / sputters) * Math.PI;
-      const sp = 9 + Math.random() * 16;
-      const dx = Math.cos(a), dz = Math.sin(a);
-      this._spawnProjectileTrailStreak(
-        pos.x + dx * r * 0.3, 0.4, pos.z + dz * r * 0.3,
-        0.12 + Math.random() * 0.1, 0.10, 0.7, 0.9, '#ffb35c',
-        dx * sp, dz * sp, dx, dz,
-      );
-    }
+    const r = Math.max(3, radius || 6);
+    this._spawnSprite(SPR_FLASH, pos.x, 0.3, pos.z, 0.1,
+      r * 1.05, r * 0.85, reduced ? 0.6 : 0.85, 0, '#ffffff', 0, 0);
+    this._spawnSprite(SPR_FLASH, pos.x, 0.32, pos.z, 0.16,
+      r * 0.5, r * 1.5, reduced ? 0.75 : 1.0, 0, '#ffdca8', 0, 0);
   },
 
-  /** Mid-window sputter and the detonation drain. Runs on the sim clock like the gas phase. */
+  /** Drain the due kill beats. Runs on the presented sim clock like the gas phase. */
   _updatePendingDetonations() {
     const list = this._pendingDetonations;
     if (!list) return;
-    // Quiet settled flight: empty 12-slot walk every tick. Latch after first
-    // empty observe; wake via _scheduleDetonation / _resetPendingDetonations.
-    // Soft-GPU fps not claimed.
     if (this._pendingDetonationsQuietEmpty) return;
     const now = Number.isFinite(this.state && worldNowFor(this.state))
       ? worldNowFor(this.state) : (this._t || 0);
@@ -6236,32 +6194,10 @@ export const vfx = {
     for (let i = 0; i < list.length; i++) {
       const rec = list[i];
       if (!rec.active) continue;
-      if (now >= rec.sputterAt && rec.sputterAt < rec.at) {
-        rec.sputterAt = rec.at; // one mid-window spit per kill
-        if (Number.isFinite(rec.x) && this._scene && !this._isReduced()) {
-          this._c0.set('#ffcf8a'); this._c1.set('#40200a');
-          for (let k = 0; k < 2; k++) {
-            const a = Math.random() * Math.PI * 2;
-            const sp = 12 + Math.random() * 14;
-            this._spawnParticle(rec.x + Math.cos(a) * 1.5, rec.z + Math.sin(a) * 1.5,
-              Math.cos(a) * sp, Math.sin(a) * sp, 0.16, 0.9, 0, this._c0, this._c1, 1.4, 0, 0);
-          }
-        }
-      }
       if (now >= rec.at) {
         rec.active = false;
-        let payload = rec.p;
+        const payload = rec.p;
         rec.p = null;
-        // A held (dying-hull) detonation whose rupture event never landed still blows where the
-        // hull actually is now, not where it was killed - and a rupture arriving after that is
-        // ignored, so the hull explodes once.
-        if (rec.wreckId != null) {
-          const wreck = this._ent(rec.wreckId);
-          if (wreck && wreck.pos) payload = this._dyingBlastPayload(payload, wreck.pos, wreck.vel, null);
-          this._removeDyingTrail(rec.wreckId);
-          this._markDyingBlasted(payload && payload.id);
-          rec.wreckId = null;
-        }
         this._queueExplosion(payload, rec.classId, rec.radius, rec.cause);
       } else {
         anyActive = true;
@@ -6271,21 +6207,11 @@ export const vfx = {
   },
 
   /**
-   * Packet 08 - the kill opened an ordinary 0.4 s overload window; the sim now says the successor
-   * hull will fail for `windowS` instead. Re-time the held detonation to the scheduled rupture and
-   * start the smoke/vent trail on the real wreck. No new explosion path: the same queued death
-   * explosion simply waits for the hull to arrive at its rupture.
+   * The sim says a decisive kill's successor hull is failing for `windowS`: start the smoke/vent
+   * trail on the real wreck. The explosion already played on the kill beat; nothing is held.
    */
   _onDyingHullBegin(p) {
     if (!p || p.wreckId == null) return;
-    const rec = this._pendingDetonationFor(p.victimId);
-    if (rec) this._holdDetonation(rec, p);
-    else if (p.victimId != null) {
-      // The kill's own presentation slice has not run yet: keep the begin for _scheduleDetonation.
-      const begins = this._dyingBegins || (this._dyingBegins = new Map());
-      if (begins.size >= DYING_TRAIL_CAP * 2) begins.delete(begins.keys().next().value);
-      begins.set(p.victimId, p);
-    }
     const list = this._dyingHulls || (this._dyingHulls = []);
     if (list.length >= DYING_TRAIL_CAP) list.shift();
     const now = Number.isFinite(this.state && worldNowFor(this.state)) ? worldNowFor(this.state) : (this._t || 0);
@@ -6293,90 +6219,27 @@ export const vfx = {
       wreckId: p.wreckId,
       victimId: p.victimId,
       startedAt: Number.isFinite(p.killedAt) ? p.killedAt : now,
-      ruptureAt: Number.isFinite(p.ruptureAt) ? p.ruptureAt : now + OVERLOAD_FLARE_S,
-      windowS: Math.max(0.1, Number(p.windowS) || OVERLOAD_FLARE_S),
+      ruptureAt: Number.isFinite(p.ruptureAt) ? p.ruptureAt : now + DYING_TRAIL_FALLBACK_S,
+      windowS: Math.max(0.1, Number(p.windowS) || DYING_TRAIL_FALLBACK_S),
       tier: p.tier || 'light',
       acc: 0,
       sputters: 0,
     });
   },
 
-  _holdDetonation(rec, p) {
-    rec.at = (Number.isFinite(p.ruptureAt) ? p.ruptureAt : rec.at) + DYING_HOLD_SLACK_S;
-    rec.sputterAt = rec.at; // the static kill-site spit is replaced by a trail that follows the hull
-    rec.wreckId = p.wreckId;
-    this._pendingDetonationsQuietEmpty = false;
-  },
-
-  _markDyingBlasted(victimId) {
-    if (victimId == null) return;
-    const set = this._dyingBlasted || (this._dyingBlasted = new Set());
-    if (set.size >= 64) set.delete(set.values().next().value);
-    set.add(victimId);
-  },
-
+  /** The hull let go: the sim sheds its tear-off bodies; the trail ends. No second explosion. */
   _onDyingHullRuptured(p) {
-    if (!p) return;
-    this._removeDyingTrail(p.wreckId);
-    if (this._dyingBegins) this._dyingBegins.delete(p.victimId);
-    if (this._dyingBlasted && this._dyingBlasted.has(p.victimId)) {
-      this._dyingBlasted.delete(p.victimId); // already blasted on the fallback timer: exactly once
-      return;
-    }
-    const rec = this._pendingDetonationFor(p.victimId);
-    if (rec) {
-      const payload = this._dyingBlastPayload(rec.p, p.pos, p.vel, p.direction);
-      const classId = rec.classId, radius = rec.radius, cause = rec.cause;
-      rec.active = false;
-      rec.p = null;
-      rec.wreckId = null;
-      this._queueExplosion(payload, classId, radius, cause);
-      return;
-    }
-    // The pooled slot was recycled under a massacre: the rupture still gets its one explosion.
-    const victim = { mass: p.mass, radius: p.radius, victimClass: null, type: 'ship', presentation: { cause: p.cause } };
-    const death = resolveDeathPresentationClass(victim);
-    const payload = this._dyingBlastPayload({ id: p.victimId, type: 'ship', radius: p.radius, mass: p.mass }, p.pos, p.vel, p.direction);
-    this._queueExplosion(payload, death.classId, scaleDeathExplosionRadius(p.radius, death.tier), death.cause);
+    if (p) this._removeDyingTrail(p.wreckId);
   },
 
   _onDyingHullLost(p) {
-    if (!p) return;
-    this._removeDyingTrail(p.wreckId);
-    if (this._dyingBegins) this._dyingBegins.delete(p.victimId);
-    const rec = this._pendingDetonationFor(p.victimId);
-    // The world the hold described is gone (teardown) or the body was destroyed by something that
-    // owns its own explosion: release the hold without a second blast.
-    if (rec) { rec.active = false; rec.p = null; rec.wreckId = null; }
-  },
-
-  _pendingDetonationFor(victimId) {
-    if (victimId == null || !this._pendingDetonations) return null;
-    for (let i = 0; i < this._pendingDetonations.length; i++) {
-      const slot = this._pendingDetonations[i];
-      if (slot.active && slot.p && slot.p.id === victimId) return slot;
-    }
-    return null;
+    if (p) this._removeDyingTrail(p.wreckId);
   },
 
   _removeDyingTrail(wreckId) {
     const list = this._dyingHulls;
     if (!list || wreckId == null) return;
     for (let i = list.length - 1; i >= 0; i--) if (list[i].wreckId === wreckId) list.splice(i, 1);
-  },
-
-  /** The kill payload re-seated on the hull's CURRENT motion so the burst starts where it is. */
-  _dyingBlastPayload(base, pos, vel, direction) {
-    const src = base && typeof base === 'object' ? base : {};
-    const presentation = src.presentation && typeof src.presentation === 'object' ? src.presentation : {};
-    const at = pos && Number.isFinite(pos.x) ? { x: pos.x, z: pos.z } : (src.pos || null);
-    const tv = vel && Number.isFinite(vel.x) ? { x: vel.x, y: 0, z: vel.z } : (presentation.targetVelocity || null);
-    const dir = direction && Number.isFinite(direction.x) ? { x: direction.x, z: direction.z } : presentation.direction;
-    return {
-      ...src,
-      pos: at,
-      presentation: { ...presentation, position: at, targetVelocity: tv, direction: dir },
-    };
   },
 
   /**
@@ -6394,7 +6257,7 @@ export const vfx = {
     for (let i = list.length - 1; i >= 0; i--) {
       const d = list[i];
       const wreck = this._ent(d.wreckId);
-      if (!wreck || wreck.alive === false || !wreck.pos || now > d.ruptureAt + DYING_HOLD_SLACK_S) {
+      if (!wreck || wreck.alive === false || !wreck.pos || now > d.ruptureAt + DYING_TRAIL_SLACK_S) {
         list.splice(i, 1);
         continue;
       }
@@ -6461,10 +6324,8 @@ export const vfx = {
 
   _resetPendingDetonations() {
     if (!this._pendingDetonations) return;
-    for (const rec of this._pendingDetonations) { rec.active = false; rec.p = null; rec.wreckId = null; }
+    for (const rec of this._pendingDetonations) { rec.active = false; rec.p = null; }
     if (this._dyingHulls) this._dyingHulls.length = 0;
-    if (this._dyingBegins) this._dyingBegins.clear();
-    if (this._dyingBlasted) this._dyingBlasted.clear();
     this._pendingDetonationsQuietEmpty = false;
     this._transitSweepT = -1;
     this._transitSweepSpawned = 0;

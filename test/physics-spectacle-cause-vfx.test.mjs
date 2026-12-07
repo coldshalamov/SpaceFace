@@ -224,7 +224,7 @@ function collisionHarness() {
   harness._spawnParticle = (...args) => calls.push({ type: 'particle', args });
   harness._flashLight = (...args) => calls.push({ type: 'light', args });
   harness._queueExplosion = (...args) => calls.push({ type: 'explosion', args });
-  harness._scheduleDetonation = (...args) => calls.push({ type: 'explosion', args });
+  harness._fireKillBeat = (...args) => calls.push({ type: 'explosion', args });
   harness._emitJuiceCue = () => {};
   return { harness, calls };
 }

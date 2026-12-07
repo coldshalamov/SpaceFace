@@ -136,16 +136,13 @@ function deathHarness(bodies) {
   harness._explosions = new PhasedExplosionLifecycle({ capacity: 8 });
   harness._admitAndSpawnArcadeStructural = () => false;
   // The harness owns no sprite GPU pool; the assertion below is the explosion lifecycle's class
-  // and cause. Stub the overload flare's cosmetic streaks so the queued detonation path runs.
+  // and cause.
   harness._spawnProjectileTrailStreak = () => null;
   harness._c0 = new THREE.Color();
   harness._c1 = new THREE.Color();
   harness._pendingDetonations = Array.from({ length: 4 }, () => ({
-    active: false, at: 0, sputterAt: 0,
-    p: null, classId: null, radius: 0, cause: null,
-    x: 0, z: 0, wreckId: null,
+    active: false, at: 0, p: null, classId: null, radius: 0, cause: null,
   }));
-  harness._dyingBegins = new Map();
   return { harness, cues };
 }
 
