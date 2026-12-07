@@ -148,7 +148,7 @@ The design law and campaign files it names are mandatory.
 ```text
 This is a campaign: put the player inside the asteroid and rebuild the screen's look from the ground up. The mine is the screen. Do not use INFERENCE. Do not stop after one unit.
 
-Law: design/ASTEROID_WORKS_DESIGN_LAW.md is the positive target — read §2 rulings and §3 art direction first, then your leaf's sections; its hex, type, px, and ms values are law, and its §11 invariants are how a no-vision agent proves a leaf. Campaign bans: design/program/ASTEROID_WORKS_PLAYFIELD.md §0 spirit and §3 vanilla collapse. Chrome idea: design/frontend/SCREENS_E_ASTEROID_WORKS.md. Dispatch: node scripts/program-dispatch.mjs --id PQ-130. Take the first claimable leaf. --next still returns fleet remaster.
+Law: design/ASTEROID_WORKS_DESIGN_LAW.md is the positive target — read §2 rulings and §3 art direction first, then your leaf's sections; its hex, type, px, and ms values are law, and its §11 invariants are how a no-vision agent proves a leaf. Campaign bans: design/program/ASTEROID_WORKS_PLAYFIELD.md §0 spirit and §3 vanilla collapse. Chrome idea: design/frontend/SCREENS_E_ASTEROID_WORKS.md. Dispatch: node scripts/program-dispatch.mjs --id PQ-130.
 
 Owner rulings 2026-08-20: the board is a perfect axis-aligned chess grid (zero tilt); fog of war is removed — every cell's material visible from the first frame; the current chrome is "gray, bleak, and vibe-coded, harsh fonts" and is DELETED, not restyled — warm palette, vendored Instrument Sans / Spline Sans Mono / Bricolage, sentence case, no uppercase transforms, soft shapes; events happen on the board with sound, never as a permanent text log; at most 15 visible words in the default drive view; board >= 88% of the glass.
 
@@ -182,7 +182,7 @@ headless). Take `PQ-131.00` (loader + works camera) first; every asset unit depe
 ```text
 This is a campaign: replace every procedural stand-in object in the Asteroid Works mine with an authored asset at the flight ships' bar. Do not use INFERENCE. Do not stop after one unit.
 
-Law: design/program/ASTEROID_WORKS_ART_CAMPAIGN.md + docs/visual-assets/ADVANCED_MODEL_TECHNIQUE_CONTRACT.md + docs/visual-assets/MODEL_ADVERSARIAL_REVIEW_WORKFLOW.md + design/ASTEROID_WORKS_DESIGN_LAW.md section 2.7. Dispatch: node scripts/program-dispatch.mjs --id PQ-131. Take the first claimable unit.
+Law: design/program/ASTEROID_WORKS_ART_CAMPAIGN.md + docs/visual-assets/ADVANCED_MODEL_TECHNIQUE_CONTRACT.md + docs/visual-assets/MODEL_ADVERSARIAL_REVIEW_WORKFLOW.md + design/ASTEROID_WORKS_DESIGN_LAW.md section 2.7. Dispatch: node scripts/program-dispatch.mjs --id PQ-131.
 
 Bar: Hitch / Helios wholeships at play size through the works camera (straight down, 31 degrees, ~120 px per cell at 1080p; 19 px at the site register). A works still beside a flight still must read as the same game. A procedural stand-in is scaffolding, never acceptance.
 
@@ -200,7 +200,7 @@ This is a campaign, not one task. Start at build_map.md. Do not use
 INFERENCE_CONVERGENCE_METHOD.md or INFERENCE_LANES.md unless the user said INFERENCE.
 
 The fleet remaster campaign is PQ-050 (its packet owns its law). Run
-`node scripts/program-dispatch.mjs --id PQ-050`, take the first claimable ship, follow
+`node scripts/program-dispatch.mjs --id PQ-050` for its ships, follow
 ADVANCED_MODEL_TECHNIQUE_CONTRACT.md and MODEL_ADVERSARIAL_REVIEW_WORKFLOW.md.
 Each ship: follow design/program/roadmap/active/PQ-050.md (its cycle and review law).
 (play_chase D=144, play_chase_abeam, play_chase_close D=58 from
@@ -218,16 +218,15 @@ This is a campaign, not one task. The game is hitching. Start at
 build_map.md §8.4 and design/archive/perf/PERF_HITCH_CAMPAIGN.md.
 Do not use INFERENCE. Do not lower default quality.
 
-Run node scripts/program-dispatch.mjs --id PQ-129 and take the first
-claimable leaf. Wave A names every >32 ms frame. Wave B removes the
+Run node scripts/program-dispatch.mjs --id PQ-129 for its leaves.
+Wave A names every >32 ms frame. Wave B removes the
 named compose/compile/upload/admission brick. Wave C crowded 60 fps
 waits until hitch count is halved.
 
 One leaf at a time. Headed Electron or headed Chrome on the real GPU.
 flight-compose-gate.test.mjs is not smoothness proof. Run check:playable
 after every implementation leaf. If the classifier names a different
-owner than the claimed leaf, write a reject receipt and take the named
-owner. Keep going until the campaign stop condition is met.
+owner than the current leaf, take the named owner. Keep going until the campaign stop condition is met.
 ```
 
 ## Live-route visual cleanup (taste model)
