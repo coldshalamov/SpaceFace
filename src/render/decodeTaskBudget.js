@@ -231,7 +231,6 @@ export async function withRecoveryDecodeClass(fn) {
 // unchanged; only the start instant moves. Headless hosts (no rAF) run immediately — there
 // are no frames to protect.
 const GLTF_PARSE_FRAME_LIMIT = 4;
-const GLTF_PARSE_FRAME_MS = 8;
 // The parse start paces through the same three-class lanes the compile tail
 // one stage later uses — a flat FIFO let an ambient warm decode sit ahead of
 // a visible pop-in's parseAsync, inverting the order the downstream compile
@@ -305,7 +304,7 @@ function drainGltfParseQueue() {
   // Count floor preserved (<=2 starts per arm); the ms box drops a second
   // start when the first parse already spent the frame's budget. Lanes drain
   // in strict visible > deadline > ambient order inside the same box.
-  while (ran < GLTF_PARSE_FRAME_LIMIT && (ran === 0 || now() - start < GLTF_PARSE_FRAME_MS)) {
+  while (ran < GLTF_PARSE_FRAME_LIMIT && (ran === 0 || now() - start < PACED_FRAME_BUDGET_MS)) {
     let task = null;
     for (const lane of [gltfParsePending.visible, gltfParsePending.deadline, gltfParsePending.ambient]) {
       if (lane.length) { task = lane.shift(); break; }
@@ -313,7 +312,7 @@ function drainGltfParseQueue() {
     if (!task) break;
     if (task.token) gltfParseEntries.delete(task.token);
     // A departed owner's queued parse must not burn one of the frame's parse
-    // slots (or the whole GLTF_PARSE_FRAME_MS span) ahead of live entries —
+    // slots (or the whole PACED_FRAME_BUDGET_MS span) ahead of live entries —
     // the compile tail's consumer-liveness consult, one stage earlier.
     // Run inside the drain: a synchronous scene-graph build (parseAsync — the
     // roster-warm burst class the count cap was minted for) pays inside this
@@ -430,7 +429,6 @@ export function regradeGltfParse(token, decodeClass) {
 // could still share a frame. Tasks run synchronously inside the drain so the measured cost is
 // the compile itself — one heavy task may exceed the budget exactly as it did before, the
 // minimum is one task per frame, and the per-frame worst case stays budget + one compile.
-const GLTF_COMPILE_FRAME_MS = PACED_FRAME_BUDGET_MS;
 const gltfCompilePending = { visible: [], deadline: [], ambient: [] };
 // token -> { entry, lane } for entries still queued — a joiner re-grades a task whose tail
 // already enqueued at a lower class (mirrors budget.promote's queued-waiter re-grade).
@@ -458,7 +456,7 @@ function drainGltfCompileQueue() {
   // shared forced wallet bounds the summed spend of every cap-fired lane that can trip on
   // the same presented frame — over-budget it defers one more frame (counter held at cap
   // so it still forces on the next).
-  const pacedSpent = pacedFrameSpend() >= GLTF_COMPILE_FRAME_MS;
+  const pacedSpent = pacedFrameSpend() >= PACED_FRAME_BUDGET_MS;
   if (pacedSpent
       && (gltfCompileFramesSkipped < GLTF_COMPILE_MAX_SKIPPED_FRAMES
         || forcedFrameSpend() >= FORCED_FRAME_BUDGET_MS)) {
@@ -470,7 +468,7 @@ function drainGltfCompileQueue() {
   const forcedRun = pacedSpent;
   const start = now();
   let ran = 0;
-  while (ran === 0 || now() - start < GLTF_COMPILE_FRAME_MS) {
+  while (ran === 0 || now() - start < PACED_FRAME_BUDGET_MS) {
     let task = null;
     for (const lane of [gltfCompilePending.visible, gltfCompilePending.deadline, gltfCompilePending.ambient]) {
       if (lane.length) { task = lane.shift(); break; }

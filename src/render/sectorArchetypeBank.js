@@ -16,7 +16,7 @@
 
 import { levelStackFor, needSetFor } from './contentManifest.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
-import { pacedFrameSpend, PACED_FRAME_BUDGET_MS } from './decodeTaskBudget.js';
+import { DEADLINE_CLASS, createFrameWallet } from './residencyManager.js';
 import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
 import {
   WHOLE_SHIP_FILE_BY_DEF_ID,
@@ -378,6 +378,7 @@ export function createSectorArchetypeBank(options = {}) {
   const FILE_BYTES_ESTIMATE = options.fileBytesEstimate || (1.3 * 1024 * 1024);
   const getPresetId = typeof options.getPresetId === 'function' ? options.getPresetId : () => 'medium';
   const isVeiled = typeof options.isVeiled === 'function' ? options.isVeiled : () => false;
+  const wallet = options.wallet || createFrameWallet();
   const stackFor = typeof options.stackFor === 'function' ? options.stackFor : levelStackFor;
   const neighborsOf = typeof options.neighborsOf === 'function'
     ? options.neighborsOf
@@ -506,12 +507,12 @@ export function createSectorArchetypeBank(options = {}) {
     addLease(entry, owner);
   }
 
-  async function pacedTurn() {
-    // Unveiled legs ride the shared per-frame wallet: a frame already spent parks this leg to the next
-    // background turn (bounded, so a permanently busy stretch cannot starve it). Under the veil the
-    // full wallet is the loader's.
-    if (isVeiled()) return;
-    for (let guard = 0; guard < 4 && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS; guard += 1) {
+  async function pacedTurn(deadlineClass = DEADLINE_CLASS.BACKGROUND) {
+    // Unveiled legs ride the one frame wallet by their deadline class: a frame already spent parks
+    // this leg to the next background turn (bounded, so a permanently busy stretch cannot starve
+    // it). Under the veil the player waits, so the leg is BLOCKING and the wallet is the loader's.
+    const cls = isVeiled() ? DEADLINE_CLASS.BLOCKING : deadlineClass;
+    for (let guard = 0; guard < 4 && wallet.allowanceMs(cls) <= 0; guard += 1) {
       await new Promise((resolve) => postTaskAtBackgroundPriorityBounded(resolve));
     }
   }

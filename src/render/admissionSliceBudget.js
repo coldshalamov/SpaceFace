@@ -25,17 +25,17 @@ export function normalizeAdmissionSliceOptions(options = {}) {
 
 /**
  * Whether another admission item may start on this turn.
- * Loading-mode Infinity budgets skip the clock entirely. `usePacedLedger` opts
- * the continue-check into the shared paced ledger — a frame whose paced budget
- * is already spent (compiles, residency slices, despawn drains) doesn't also get
- * this slicer's whole private wallet. Checked after minItems so nothing starves.
+ * Loading-mode Infinity budgets skip the clock entirely. Every lane reads the one shared paced
+ * ledger — a frame whose paced budget is already spent (compiles, residency slices, despawn
+ * drains) doesn't also get this slicer's whole private wallet. Checked after minItems so nothing
+ * starves.
  */
 export function shouldContinueAdmissionSlice(options = {}) {
   if (options.unlimited === true || options.buildBudget === Infinity) return true;
   const { targetMs, minItems } = normalizeAdmissionSliceOptions(options);
   const itemsDone = Math.max(0, Math.floor(Number(options.itemsDone) || 0));
   if (itemsDone < minItems) return true;
-  if (options.usePacedLedger === true && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) return false;
+  if (pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) return false;
   const startedAtMs = Number(options.startedAtMs);
   const nowMs = Number(options.nowMs);
   if (!Number.isFinite(startedAtMs) || !Number.isFinite(nowMs)) return itemsDone < minItems;

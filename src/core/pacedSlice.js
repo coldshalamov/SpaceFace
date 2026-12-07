@@ -14,8 +14,7 @@ export const PACED_FRAME_BUDGET_MS = 8;
 // with frame length — worst exactly on the heavy frames the ledger exists for.
 // A lazily-armed rAF pump bumps the epoch each displayed frame; spend minted
 // under an older epoch is invisible to this frame's readers. Headless hosts
-// (no rAF) keep the legacy 8ms wall-clock window — there are no presents to key.
-const PACE_FRAME_WINDOW_MS = 8;
+// (no rAF) keep the legacy wall-clock window of one paced budget — there are no presents to key.
 const paceNow = (typeof performance !== 'undefined' && typeof performance.now === 'function')
   ? () => performance.now()
   : () => Date.now();
@@ -62,7 +61,7 @@ export function notePacedFrameSpend(ms) {
     return;
   }
   const t = paceNow();
-  if (t - paceFrameStartedAt >= PACE_FRAME_WINDOW_MS) {
+  if (t - paceFrameStartedAt >= PACED_FRAME_BUDGET_MS) {
     paceFrameStartedAt = t;
     paceFrameSpentMs = 0;
   }
@@ -73,7 +72,7 @@ export function pacedFrameSpend() {
   const epoch = paceEpochNow();
   if (epoch >= 0) return paceSpentEpoch === epoch ? paceFrameSpentMs : 0;
   const t = paceNow();
-  return (t - paceFrameStartedAt < PACE_FRAME_WINDOW_MS) ? paceFrameSpentMs : 0;
+  return (t - paceFrameStartedAt < PACED_FRAME_BUDGET_MS) ? paceFrameSpentMs : 0;
 }
 
 // Shared forced-spend wallet: skip-cap lanes (dispose drains, release flush,
@@ -99,7 +98,7 @@ export function noteForcedFrameSpend(ms) {
     return;
   }
   const t = paceNow();
-  if (t - forcedFrameStartedAt >= PACE_FRAME_WINDOW_MS) {
+  if (t - forcedFrameStartedAt >= PACED_FRAME_BUDGET_MS) {
     forcedFrameStartedAt = t;
     forcedFrameSpentMs = 0;
   }
@@ -110,5 +109,5 @@ export function forcedFrameSpend() {
   const epoch = paceEpochNow();
   if (epoch >= 0) return forcedSpentEpoch === epoch ? forcedFrameSpentMs : 0;
   const t = paceNow();
-  return (t - forcedFrameStartedAt < PACE_FRAME_WINDOW_MS) ? forcedFrameSpentMs : 0;
+  return (t - forcedFrameStartedAt < PACED_FRAME_BUDGET_MS) ? forcedFrameSpentMs : 0;
 }

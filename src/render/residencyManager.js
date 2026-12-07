@@ -27,6 +27,47 @@
 //    that outlives its TTL is retried once before failing open. A held drawable never stays
 //    invisible with nothing queued.
 
+import {
+  FORCED_FRAME_BUDGET_MS, PACED_FRAME_BUDGET_MS,
+  forcedFrameSpend, noteForcedFrameSpend, notePacedFrameSpend, pacedFrameSpend,
+} from '../core/pacedSlice.js';
+
+/**
+ * What a loader leg may spend of the one frame, by how soon the player needs its result.
+ *  - BLOCKING: the veil is up and the player waits; the per-turn allowance is unbounded (each leg
+ *    still yields after every file and keeps its own slice cap), but the spend is still debited so
+ *    non-veiled lanes see it.
+ *  - GLASS: needed inside the first seconds of sight; the forced wallet's allowance.
+ *  - RUNWAY: a jump charge, crossing, recovery or mission destination; the paced wallet.
+ *  - BACKGROUND: everything else; the paced wallet.
+ */
+export const DEADLINE_CLASS = Object.freeze({ BLOCKING: 'BLOCKING', GLASS: 'GLASS', RUNWAY: 'RUNWAY', BACKGROUND: 'BACKGROUND' });
+const DEADLINE_RANK = Object.freeze({ BACKGROUND: 0, RUNWAY: 1, GLASS: 2, BLOCKING: 3 });
+
+/**
+ * The one frame wallet every loader leg reads. The ledger itself is the leaf in core/pacedSlice.js
+ * (the event bus and the title read it and may not import render); this decides how much of it each
+ * deadline class may spend. The four ledger functions are injectable so a test uses a fake ledger.
+ * A lane that gets 0 still does its minimum item, so nothing starves and nothing waits for a frame
+ * it cannot get.
+ */
+export function createFrameWallet({
+  paced = pacedFrameSpend, forced = forcedFrameSpend,
+  notePaced = notePacedFrameSpend, noteForced = noteForcedFrameSpend,
+} = {}) {
+  return {
+    allowanceMs(deadlineClass) {
+      if (deadlineClass === DEADLINE_CLASS.BLOCKING) return Infinity;
+      if (deadlineClass === DEADLINE_CLASS.GLASS) return Math.max(0, FORCED_FRAME_BUDGET_MS - forced());
+      return Math.max(0, PACED_FRAME_BUDGET_MS - paced());
+    },
+    spend(ms, deadlineClass) {
+      if (deadlineClass === DEADLINE_CLASS.GLASS) noteForced(ms);
+      else notePaced(ms);
+    },
+  };
+}
+
 /** Geometry bytes small enough to upload inside one drawn frame without a brick. */
 export const RESIDENCY_INLINE_UPLOAD_BYTES = 256 * 1024;
 /** Total inline upload bytes one presented frame may perform. */
@@ -310,6 +351,7 @@ export function createResidencyManager(options = {}) {
     ? options.hasUnresidentGeometry
     : null;
   const clock = typeof options.now === 'function' ? options.now : nowMs;
+  const wallet = options.wallet || createFrameWallet();
   /**
    * VANISH-1 before/after: report mode reproduces the pre-fix rule (a presented drawable is
    * held while its new variant uploads) while still naming every episode. The default (false)
@@ -1595,6 +1637,8 @@ export function createResidencyManager(options = {}) {
     let batchUrgent = null;
     for (let i = 0; i < limit; i++) {
       if (i > 0 && (clock() - selectStartedAt) >= RESIDENCY_DRAIN_BUDGET_MS) break;
+      // One wallet: after the first root, a frame whose class allowance is spent stops selecting.
+      if (i > 0 && wallet.allowanceMs(desiredUrgent ? DEADLINE_CLASS.GLASS : DEADLINE_CLASS.RUNWAY) <= 0) break;
       const root = takeDuePendingRoot(now);
       if (!root) break;
       const urgent = !!(root.userData && root.userData.sfResidencyUrgent === true);
