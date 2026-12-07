@@ -412,3 +412,11 @@ These are judgment calls inside the owner's vision, made so work can proceed. Ea
    SpaceFace-specific progression there is. The alternative is folding it into the Rigging branch.
 3. **The Swarm run's money starts at zero** and is earned on the floor; difficulty changes pressure only.
    Today's 2,400 / 750 / 250 / 0 starting purses go.
+
+## Owner ruling 12-07: selection is a circle under the unit (exception to "no rings")
+
+Owner, 12-07: the selected enemy gets "a red and cool 3d cyberpunk transmutation/summoning circle marker
+underneath", like an action-RPG or RTS selection; a selected object gets a smaller gray one; the game's own
+focus may use blue. The circle is the pointer itself, swept onto the unit by Tab / Shift-Tab. This is the ONE
+exception to the no-rings ruling: rings around things for any other purpose stay banned, and telekinesis
+marks caught bodies with corner brackets. Plan: `plans/first-hour/briefs/sel.targeting.md`.
