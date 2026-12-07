@@ -31,6 +31,7 @@ import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { SWARM_OPTIC_TAG, swarmArena } from '../src/systems/swarmArena.js';
 import { swarmPlacementIsClear } from '../src/systems/swarmSafety.js';
+import { isThrowableRock } from '../src/systems/masslineThrow.js';
 
 /** The widest hull a Swarm pilot can bring — the clearance has to hold for that one too. */
 const PILOT_RADIUS = Math.max(...SHIPS.map((ship) => Number(ship.collisionRadius) || 0));
@@ -85,9 +86,11 @@ test('the first screen puts loose ammunition beside five pallets around the gate
   for (const spot of hall.openingRocks) {
     const radius = asteroidColliderRadius('ast_common_rock', spot.radiusWu);
     assert.ok(Math.hypot(spot.x - hall.start.x, spot.z - hall.start.z) <= 360, 'every rock is on the first screen');
+    // The far-side rock sits in quick rope reach of the spawn (the stockpiles moved to reachable
+    // piles; it no longer has to stand among the pallets).
     if (spot.x > hall.start.x) {
-      assert.ok(pallets.some(pallet => Math.hypot(pallet.pos.x - spot.x, pallet.pos.z - spot.z) <= 70),
-        'the far-side rock stays beside the pallets');
+      assert.ok(Math.hypot(spot.x - hall.start.x, spot.z - hall.start.z) <= 160,
+        'the far-side rock is in quick rope reach of the spawn');
     }
     assert.ok(foundryHallFieldSpot(hall, spot.x, spot.z, radius));
     assert.ok(hall.solids.every(solid => Math.hypot(solid.pos.x - spot.x, solid.pos.z - spot.z)
@@ -160,7 +163,9 @@ test('the live admission paths can seat the Foundry fuse, banks and opening rock
   debris._installOpeningPocket(run);
   const rocks = state.entityList.filter(entity => entity.data?.openingPocket);
   assert.equal(rocks.length, 6, 'all six round-one rocks (R13-2) are admitted');
-  assert.ok(rocks.every(rock => rock.data.throwable && rock.data.terrainAnchor));
+  // Throwability is mass, not a content flag (masslineThrow.isThrowableRock).
+  assert.ok(rocks.every(rock => isThrowableRock(rock) && rock.data.terrainAnchor),
+    'every round-one rock is light enough to throw and marked as terrain');
   assert.deepEqual(rocks.map(rock => rock.pos), hall.openingRocks.map(({ x, z }) => ({ x, z })));
 });
 
