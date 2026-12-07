@@ -112,7 +112,6 @@ test('the arm is a same-sector no-op and a sector change retargets', () => {
 test('leaving the menu warm discards the scene cohort and its speculation', () => {
   const owner = menuOwner({
     _earlyCrucibleWarm: { root: new THREE.Group() },
-    _earlyCrucibleWarmMenu: true,
   });
   owner._menuSwarmSpec = { sectorId: 'sector_helios_prime', seed: 3 };
   owner._armMenuSwarmSceneWarm(owner._menuSwarmSpec);
@@ -343,4 +342,63 @@ test('the debris-rock family request covers all authored geology bodies', () => 
   for (const sub of ['metallic_ore', 'silicate', 'ice', 'slag', 'crystal', 'reef_metal', 'cooked_rock', 'junk']) {
     assert.ok(subs.has(sub), `arena debris substance ${sub} stays covered`);
   }
+});
+
+test('ordinary Swarm adopts the roster warm and stops a still-building scene warm at the veil', () => {
+  const roster = { root: new THREE.Group(), swarmScoped: true, waveBase: 1 };
+  const room = { root: new THREE.Group(), sectorId: 'sector_helios_prime', building: true };
+  const owner = menuOwner({
+    state: { mode: 'loading', run: { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 } },
+    _earlyCrucibleWarm: roster,
+    _menuSwarmSceneWarm: room,
+    _rosterPrewarmRoots: [roster.root, room.root],
+    _beginCrucibleBoundedRosterWarm() {},
+    _topUpEarlyCrucibleWarmPlayerSpec() {},
+  });
+  owner.scene.add(roster.root, room.root);
+
+  owner._beginEarlyCrucibleRosterWarm();
+
+  assert.equal(owner._earlyCrucibleWarm, roster);
+  // LOAD-2: a scene/rock warm still decoding when the veil takes the screen would ride into
+  // the cook as hidden roots and pending admissions. Its finished programs are already in the
+  // driver cache, so the launch stops the remainder instead of paying for it.
+  assert.equal(owner._menuSwarmSceneWarm, null, 'the unfinished scene warm is stopped at the veil');
+  assert.equal(room.building, false);
+  assert.equal(room.root.parent, null);
+});
+
+test('a cooked Swarm sector restart does not rebuild the hidden roster', () => {
+  const sectorId = 'sector_helios_prime';
+  for (const [cooked, contextLost, expected] of [[sectorId, false, 0], [sectorId, true, 1], ['other', false, 1]]) {
+    let starts = 0;
+    const owner = menuOwner({
+      state: { mode: 'loading', world: { currentSectorId: sectorId },
+        run: { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'draft', wave: 0 } },
+      _sessionLiveSectorCookedId: cooked,
+      _contextLost: contextLost,
+      _beginCrucibleBoundedRosterWarm() { starts += 1; return null; },
+    });
+    owner._beginEarlyCrucibleRosterWarm();
+    assert.equal(starts, expected);
+  }
+});
+
+test('a checkpoint armory keeps a warm scoped to the bought round', () => {
+  const roster = { root: new THREE.Group(), swarmScoped: true, waveBase: 11 };
+  const owner = menuOwner({
+    state: {
+      mode: 'loading',
+      run: { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 10, telemetry: { startWave: 11 } },
+    },
+    _earlyCrucibleWarm: roster,
+    _rosterPrewarmRoots: [roster.root],
+    _beginCrucibleBoundedRosterWarm() {},
+    _topUpEarlyCrucibleWarmPlayerSpec() {},
+  });
+  owner.scene.add(roster.root);
+
+  owner._beginEarlyCrucibleRosterWarm();
+
+  assert.equal(owner._earlyCrucibleWarm, roster);
 });

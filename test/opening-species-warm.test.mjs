@@ -820,3 +820,19 @@ test('the first title render never starts the harbour warm ahead of the Swarm st
   assert.ok(handler.slice(0, 900).includes('if (this._menuAdventureWarmDeferredForStock === true) return;'),
     'a late "no save" flip never re-begins a warm that is waiting on the stock lead');
 });
+
+test('survival scenePrepared retains its bounded whole-roster warm', () => {
+  const warm = { root: new THREE.Group() }, begins = [];
+  const owner = Object.create(renderSystem);
+  Object.assign(owner, {
+    state: { mode: 'loading', run: { kind: 'survival', phase: 'draft' } }, scene: new THREE.Scene(),
+    _rosterPrewarmRoots: [], _beginCrucibleBoundedRosterWarm(options) { begins.push(options); return warm; },
+    _noteShadowMeshAdded() {},
+  });
+  owner._beginEarlyCrucibleRosterWarm();
+  assert.equal(begins.length, 1);
+  assert.equal(begins[0].profile, 'crucible');
+  assert.equal(owner._earlyCrucibleWarm, warm);
+  assert.equal(warm.root.parent, owner.scene);
+  assert.deepEqual(owner._rosterPrewarmRoots, [warm.root]);
+});

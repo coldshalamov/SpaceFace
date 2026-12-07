@@ -1745,3 +1745,36 @@ function disposeObject(root) {
     }
   });
 }
+
+/**
+ * The program census: how many programs the renderer holds at each named stage, and how many it
+ * linked after the load finished. Every program a run can show must link inside the load (R27), so
+ * `afterLoad()` is the number that must stay 0; the stage list is the per-need-set log a boot reads
+ * from `state.render.programCensus`. It reads `renderer.info.programs.length` only (an array
+ * length), so sampling is free.
+ */
+export function createProgramCensus(renderer, { now = () => 0 } = {}) {
+  const count = () => {
+    const programs = renderer && renderer.info && renderer.info.programs;
+    return programs && Number.isFinite(programs.length) ? programs.length : 0;
+  };
+  const stages = [];
+  let loadCount = null;
+  return {
+    note(label) {
+      const row = { label: String(label), programs: count(), at: now() };
+      stages.push(row);
+      return row;
+    },
+    /** The load is complete: programs linked from now on are late links. */
+    loadComplete() {
+      if (loadCount == null) { loadCount = count(); stages.push({ label: 'load-complete', programs: loadCount, at: now() }); }
+      return loadCount;
+    },
+    isLoadComplete: () => loadCount != null,
+    afterLoad() { return loadCount == null ? 0 : Math.max(0, count() - loadCount); },
+    snapshot() {
+      return { stages: stages.slice(), loadCount, afterLoad: loadCount == null ? 0 : Math.max(0, count() - loadCount) };
+    },
+  };
+}

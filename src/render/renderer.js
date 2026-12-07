@@ -426,6 +426,7 @@ import {
 } from './postTelemetry.js';
 import {
   createLateCombatPipelineWarmupGroup,
+  createProgramCensus,
   invalidatePrecompileState,
   manifestProofContextFor,
   ensureOpeningGeneratedScenarioPropPackage,
@@ -21051,6 +21052,18 @@ export const render = {
           });
           return;
         }
+        if (this._earlyCrucibleWarm && this._earlyCrucibleWarm.menuStaged === true) {
+          // A launch flips mode to loading around the same turn the screen stack changes -
+          // defer the discard check so a claimed warm is not dropped mid-transition.
+          setTimeout(() => {
+            try {
+              const warm = this._earlyCrucibleWarm;
+              const st = this.state;
+              if (!warm || warm.menuStaged !== true || !st || survivalRunHoldsArena(st) || st.mode === 'loading') return;
+              this._discardEarlyCrucibleWarm();
+            } catch (_) { /* menu warm discard is best-effort */ }
+          }, 0);
+        }
       } catch (_) { /* the menu warm is best-effort */ }
     });
     // A failed/abandoned transition never reaches the cook — drop the staged warm root now
@@ -21394,6 +21407,13 @@ export const render = {
       } catch (_) { /* scene warm speculation is best-effort */ }
     });
     onBus('run:ended', () => {
+      try {
+        const census = this._programCensus;
+        if (census && census.isLoadComplete()) {
+          bootMark('programs-after-load', String(census.afterLoad()));
+          this._programCensusNote('run-ended');
+        }
+      } catch (_) { /* census is diagnostic */ }
       globalLawArenaDressing.handleReleased();
       clearFoundryArenaToys();
       this._releaseSurvivalRosterPrewarm('run_ended');
@@ -24050,16 +24070,70 @@ export const render = {
         if (openingWarm && openingWarm.root) {
           this._earlyCrucibleWarm = openingWarm;
             }
-      } else {
-        // A Swarm launch stages no roster warm: the run's Plan decoded the cast, and the cook begins
-        // its own bounded warm over those decoded files. Anything staged earlier belongs to no launch.
+      } else if (state.run.ruleset !== SWARM_RULESET) {
+        // Staged for the default ruleset's cast; another ruleset can field the whole roster.
         this._discardEarlyCrucibleWarm();
+      } else if (staged.swarmScoped === true
+          && !(Number.isInteger(staged.waveBase) && staged.waveBase === swarmRosterWarmWave(state.run))) {
+        // A swarm-scoped warm only serves the run whose wave it was minted for.
+        this._discardEarlyCrucibleWarm();
+      } else {
+        // The title's program cache already linked this run's cast: the launch owns it now.
+        staged.menuStaged = false;
+        this._topUpEarlyCrucibleWarmPlayerSpec(staged);
+        return;
       }
     }
     if (!survivalRunHoldsArena(state) && !this._earlyCrucibleWarm && this._menuAdventureOpeningWarm?.root) {
       const openingWarm = this._menuAdventureOpeningWarm;
       this._menuAdventureOpeningWarm = null;
       this._earlyCrucibleWarm = openingWarm;
+    }
+    if (state.mode !== 'loading' || !survivalRunHoldsArena(state)) return;
+    // The same-sector recook keeps its resident scene and linked programs: nothing to compile.
+    if (this._sessionLiveSectorCookedId != null
+        && this._sessionLiveSectorCookedId === state.world?.currentSectorId && this._contextLost !== true) return;
+    this._stageSwarmProgramCache(yieldToBrowser);
+  },
+
+  /**
+   * The program cache for a Swarm run: the run's cast is instantiated into a hidden root and every
+   * program it needs is linked through parallel compile (polled, never read synchronously) on the
+   * dwell the player is already in — the title, then the Armory — so the veil finds them in the
+   * driver cache. The Plan (_beginSwarmRunLoad) is the one list of files; this is the one place its
+   * decoded bodies become linked programs. The cook adopts the staged warm and holds the programs
+   * for the run; the compile count it adds is logged per stage (programCensus).
+   */
+  _programCensusNote(label) {
+    const state = this.state;
+    if (!this.renderer || !state || !state.render) return null;
+    if (!this._programCensus || this._programCensusRenderer !== this.renderer) {
+      this._programCensus = createProgramCensus(this.renderer, { now: () => performance.now() });
+      this._programCensusRenderer = this.renderer;
+    }
+    state.render.programCensus = this._programCensus;
+    return label ? this._programCensus.note(label) : this._programCensus;
+  },
+
+  _stageSwarmProgramCache(yieldToMain, { menu = false } = {}) {
+    const { scene } = this;
+    if (!scene || this._earlyCrucibleWarm) return this._earlyCrucibleWarm || null;
+    try {
+      const warm = this._beginCrucibleBoundedRosterWarm({ yieldToMain, profile: 'crucible' });
+      if (!warm || !warm.root) return null;
+      if (warm.root.parent !== scene) {
+        scene.add(warm.root);
+        this._noteShadowMeshAdded?.(warm.root);
+      }
+      this._rosterPrewarmRoots.push(warm.root);
+      warm.menuStaged = menu === true;
+      this._earlyCrucibleWarm = warm;
+      this._programCensusNote(menu ? 'title-cache-begin' : 'launch-cache-begin');
+      return warm;
+    } catch (error) {
+      stormWarn('program-cache-stage-failed', '[render] swarm program cache stage failed', error);
+      this._earlyCrucibleWarm = null;
+      return null;
     }
   },
 
@@ -24202,8 +24276,10 @@ export const render = {
     // the same dwell also warms the picked arena's sector scene (LOAD-03): the authored bodies,
     // traffic hulls and instanced rock families the first survival cook otherwise links behind the
     // veil. The remembered door press names the room, its sector and its authored seed.
+    if (this._earlyCrucibleWarm) return;
     try {
       this._warmTitleSwarmRun();
+      this._stageSwarmProgramCache(() => (this._dwellYield ? this._dwellYield('roster') : yieldToBrowser()), { menu: true });
       if (!this._menuSwarmSpec) {
         const forecast = doorSwarmRoundForecast();
         if (forecast && forecast.sectorId) {
@@ -37094,6 +37170,8 @@ export function applyFirstPlayablePaintRelease(owner) {
       getLoadSession(render).paint.firstPlayableFrameAt = typeof performance !== 'undefined' && typeof performance.now === 'function'
         ? performance.now()
         : Date.now();
+      // The load is over: programs linked after this point are late links, and the count is logged.
+      try { owner._programCensusNote?.('first-playable'); owner._programCensus?.loadComplete(); } catch (_) { /* census is diagnostic */ }
       // Debug hook: which env the first revealed frame lit with, and whether a foundry
       // promotion was still armed (it must not be). Read by perf/evidence probes.
       render.foundryEnvAtReveal = {
