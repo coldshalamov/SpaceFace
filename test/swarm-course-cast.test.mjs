@@ -37,11 +37,14 @@ import {
   bossPackagesFor,
   isSwarmBossWave,
   resetSwarmPressureState,
+  SWARM_DEBUT_TICKS,
   swarmBossFor,
+  swarmCastPackages,
   swarmCastQuota,
   swarmPressureAt,
   swarmRosterFor,
 } from '../src/data/swarmMode.js';
+import { SWARM_COURSE } from '../src/data/swarmCourse.js';
 
 const DT = 1 / 60;
 const ARENA = 'helios_core';
@@ -421,4 +424,305 @@ test('the breaker-yard act still runs past the course — only its course slots 
     assert.ok(plan.swarm.act && typeof plan.swarm.act.question === 'string',
       `wave ${w} keeps its authored act — the cast ends at 30`);
   }
+});
+
+// ---------------------------------------------------------------------------
+// THE SHAPE OF THE COURSE — a round is a shape the player reads, not just a cast list.
+//
+// Pure data over the authored table and the one resolver the planner calls
+// (survivalWavePlanner.js asks swarmCastPackages). No sim, no boot, no randomness. Each rule
+// answers a plain-words failure or null; a round on its PENDING list must still fail, and a
+// round off it must pass. The content job that fixes a round removes it from the list in the
+// same change; the job that empties every list deletes PENDING and CEILING.
+// ---------------------------------------------------------------------------
+
+// The eight bearings sit 45 degrees apart (src/data/swarmArenaLayout.js GATE_BEARINGS); these
+// are the pairs that stand across the room from each other. A bearing with no listed opposite
+// fails the explosive check with a plain message rather than passing quietly.
+const ACROSS_THE_ROOM = Object.freeze({
+  nw: 'se',
+  se: 'nw',
+  ne: 'sw',
+  sw: 'ne',
+  front: 'rear',
+  rear: 'front',
+  diagonal_a: 'diagonal_b',
+  diagonal_b: 'diagonal_a',
+});
+
+/** Resolved arrivals, with an opening-beat package placed where the beat releases it. */
+function shapePackages(packages) {
+  return packages.map((pkg) => (pkg.afterOpeningBeat === true
+    ? { ...pkg, atTick: SWARM_DEBUT_TICKS }
+    : pkg));
+}
+
+/** The round's opening arrivals, boss packages included, as the wave owner will field them. */
+function resolved(round) {
+  return shapePackages(swarmCastPackages(round));
+}
+
+/** The sliding two-second windows that start on each arrival tick. */
+function windows(packages) {
+  const starts = [...new Set(packages.map((pkg) => pkg.atTick))].sort((a, b) => a - b);
+  return starts.map((start) => {
+    const inside = packages.filter((pkg) => pkg.atTick >= start && pkg.atTick < start + 120);
+    return {
+      start,
+      bodies: inside.reduce((sum, pkg) => sum + pkg.count, 0),
+      bearings: new Set(inside.map((pkg) => pkg.gateGroup)),
+    };
+  });
+}
+
+/** Second and third arrivals the content job will author; none exist today, so read defensively. */
+function beatPackagesOf(row) {
+  if (!row || !Array.isArray(row.beats)) return [];
+  return row.beats.flatMap((beat) => (beat && Array.isArray(beat.packages) ? beat.packages : []));
+}
+
+/** Every enemy kind a round can field: stream, resolved opening, and any state-triggered beat. */
+function kindsOf(round) {
+  const row = SWARM_COURSE_CAST[round - 1];
+  const kinds = new Set();
+  for (const entry of row.stream) kinds.add(entry.enemyId);
+  for (const pkg of resolved(round)) kinds.add(pkg.enemyId);
+  for (const pkg of beatPackagesOf(row)) kinds.add(pkg.enemyId);
+  return kinds;
+}
+
+/** Kinds this round fields that no earlier round fields — the round's first sightings. */
+function debuts(round) {
+  const seen = new Set();
+  for (let earlier = 1; earlier < round; earlier++) {
+    for (const kind of kindsOf(earlier)) seen.add(kind);
+  }
+  return [...kindsOf(round)].filter((kind) => !seen.has(kind));
+}
+
+/** Q2's defensive affix read: a string id, an array of ids, an array of { id }, or none. */
+function affixOf(row) {
+  const raw = row && row.affix;
+  if (typeof raw === 'string') return [raw];
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    if (typeof entry === 'string') return [entry];
+    if (entry && typeof entry.id === 'string') return [entry.id];
+    return [];
+  });
+}
+
+/** Explosive source ids a row carries, read from its stream, opening and any later beat. */
+function explosiveSourcesFor(packages, row, course) {
+  const ids = new Set(packages.map((pkg) => pkg.enemyId));
+  for (const entry of row.stream || []) ids.add(entry.enemyId);
+  for (const pkg of beatPackagesOf(row)) ids.add(pkg.enemyId);
+  const sources = new Set();
+  if (ids.has('mine_layer_jackal')) sources.add('jackal');
+  if (ids.has('detonator_dart')) sources.add('dart');
+  if (affixOf(row).some((affix) => /volatile/i.test(affix))) sources.add('volatile');
+  if (course && course.twistId === 'mine_drift') sources.add('mine');
+  return sources;
+}
+
+/** The round's explosive sources, resolved from the real table. */
+function explosiveSources(round) {
+  return explosiveSourcesFor(resolved(round), SWARM_COURSE_CAST[round - 1], SWARM_COURSE[round - 1]);
+}
+
+/** 1. Bodies arriving in any two seconds: ten through round 15, twelve after. */
+function wallOfBodies(round, packages) {
+  const limit = round <= 15 ? 10 : 12;
+  for (const window of windows(packages)) {
+    if (window.bodies > limit) {
+      return `round ${round} throws ${window.bodies} bodies in two seconds — a wall of bodies the player cannot read`;
+    }
+  }
+  return null;
+}
+
+/** 2. Bearings arriving in any two seconds: at most four, or the player is surrounded. */
+function surround(round, packages) {
+  for (const window of windows(packages)) {
+    if (window.bearings.size > 4) {
+      return `round ${round} sends enemies from ${window.bearings.size} bearings in two seconds — the player is surrounded before they can pick a target`;
+    }
+  }
+  return null;
+}
+
+/** 3. One new enemy kind at a time — a first sighting is a lesson, not a pile of them. */
+function newKindsAtOnce(round) {
+  const fresh = debuts(round);
+  if (fresh.length > 1) {
+    return `round ${round} introduces ${fresh.join(' and ')} together — two new things to learn at once`;
+  }
+  return null;
+}
+
+/** 4. Rounds 20-29 must each add a new kind, a new room verb, or a new affix pair. */
+function teachesNothing(round, packages, row, course) {
+  if (round < 20 || round > 29) return null;
+  if (debuts(round).length > 0) return null;
+  const earlierVerbs = new Set(SWARM_COURSE.slice(0, round - 1)
+    .map((earlier) => earlier.twistId)
+    .filter((verb) => verb != null));
+  if (course.twistId != null && !earlierVerbs.has(course.twistId)) return null;
+  // Q3: an affix is new when its (affix id, enemy id) pair has not appeared earlier.
+  const earlierPairs = new Set();
+  for (let earlier = 1; earlier < round; earlier++) {
+    for (const affix of affixOf(SWARM_COURSE_CAST[earlier - 1])) {
+      for (const kind of kindsOf(earlier)) earlierPairs.add(`${affix}|${kind}`);
+    }
+  }
+  for (const affix of affixOf(row)) {
+    for (const kind of kindsOf(round)) {
+      if (!earlierPairs.has(`${affix}|${kind}`)) return null;
+    }
+  }
+  return `round ${round} teaches nothing new — a late round must add a kind, a verb or an affix`;
+}
+
+/** 5. A boss round's opening stays light enough that the champion is the fight. */
+function bossBuried(round, packages) {
+  if (!isSwarmBossWave(round)) return null;
+  const opening = packages.reduce((sum, pkg) => sum + pkg.count, 0);
+  if (opening > 11) {
+    return `round ${round} opens with ${opening} bodies including its champion — the boss is buried under its chaff`;
+  }
+  return null;
+}
+
+/** 6. More than one kind of explosive, unless the round's stated answer names both. */
+function selfDetonation(round, packages, row, course) {
+  const sources = explosiveSourcesFor(packages, row, course);
+  if (sources.size <= 1) return null;
+  const answer = typeof row.answer === 'string' ? row.answer : '';
+  const named = {
+    jackal: /jackal/i.test(answer),
+    dart: /dart/i.test(answer),
+    mine: /mine/i.test(answer),
+    volatile: /volatile|explod/i.test(answer),
+  };
+  const unnamed = [...sources].filter((source) => !named[source]);
+  if (sources.size > 2 || unnamed.length > 0) {
+    return `round ${round} carries ${[...sources].sort().join(' + ')} — the room sets itself off, a chain the player did not start`;
+  }
+  // The one allowed pair: Jackal mines and Dart fuses. The Darts must enter across the room,
+  // or the pilot's own shove turns the round into a chain the round started.
+  if (sources.has('jackal') && sources.has('dart')) {
+    const jackals = packages.filter((pkg) => pkg.enemyId === 'mine_layer_jackal');
+    const darts = packages.filter((pkg) => pkg.enemyId === 'detonator_dart');
+    const mines = jackals.reduce((largest, pkg) => (!largest || pkg.count > largest.count ? pkg : largest), null);
+    if (jackals.some((jackal) => darts.some((dart) => dart.gateGroup === jackal.gateGroup))) {
+      return `round ${round} sends its Darts through the minefield's own door — the room can set itself off`;
+    }
+    if (mines && darts.length > 0) {
+      const across = ACROSS_THE_ROOM[mines.gateGroup];
+      if (!across) {
+        return `round ${round} names a minefield bearing with no opposite — the check cannot prove the Darts come in across the room`;
+      }
+      for (const dart of darts) {
+        if (dart.gateGroup !== across) {
+          return `round ${round} sends its Darts in from ${dart.gateGroup}, not across from the mines at ${mines.gateGroup} — the round can set itself off`;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+// Today's offenders, recorded when this check landed. A listed round must still fail its rule
+// and an unlisted one must pass: fixing a round removes it here in the same change. `CEILING`
+// is each list's length today, so a list can shrink but never grow.
+const PENDING = Object.freeze({
+  wallOfBodies: Object.freeze([10, 11, 12, 14, 15, 16, 17, 18, 21, 22, 23, 24, 26, 27, 28, 29]),
+  surround: Object.freeze([16, 23, 24, 28, 29]),
+  newKindsAtOnce: Object.freeze([19]),
+  teachesNothing: Object.freeze([26]),
+  bossBuried: Object.freeze([]),
+  selfDetonation: Object.freeze([8, 28]),
+});
+const CEILING = Object.freeze({
+  wallOfBodies: 16,
+  surround: 5,
+  newKindsAtOnce: 1,
+  teachesNothing: 1,
+  bossBuried: 0,
+  selfDetonation: 2,
+});
+
+/** Run one rule across the course: green outside the list, still red on every listed round. */
+function assertRuleHolds(name, rule) {
+  const pending = PENDING[name];
+  for (let round = 1; round <= 30; round++) {
+    const failure = rule(round, resolved(round), SWARM_COURSE_CAST[round - 1], SWARM_COURSE[round - 1]);
+    if (pending.includes(round)) {
+      assert.ok(failure, `round ${round} now passes: remove it from PENDING`);
+    } else {
+      assert.equal(failure, null, failure);
+    }
+  }
+  assert.ok(pending.length <= CEILING[name],
+    `${name} lists ${pending.length} rounds — the ceiling is ${CEILING[name]}; the list may only shrink`);
+}
+
+test('no wall of bodies: no round off the list throws ten (1-15) or twelve (16-30) bodies at the player in two seconds', () => {
+  assertRuleHolds('wallOfBodies', wallOfBodies);
+});
+
+test('no surround: no round off the list opens five or more bearings inside two seconds', () => {
+  assertRuleHolds('surround', surround);
+});
+
+test('one new thing at a time: no round off the list debuts more than one enemy kind', () => {
+  assertRuleHolds('newKindsAtOnce', newKindsAtOnce);
+});
+
+test('late rounds teach something: rounds 20-29 each bring a new kind, room verb or affix', () => {
+  assertRuleHolds('teachesNothing', teachesNothing);
+});
+
+test('boss openings stay light: no boss round opens above eleven bodies, champion included', () => {
+  assertRuleHolds('bossBuried', bossBuried);
+});
+
+test('the room never sets itself off: one explosive source, or an answer that names both and Darts across the room', () => {
+  assertRuleHolds('selfDetonation', selfDetonation);
+});
+
+test('the lists only shrink: every PENDING round is a real round and no list repeats one', () => {
+  for (const [name, rounds] of Object.entries(PENDING)) {
+    assert.ok(rounds.length <= CEILING[name],
+      `${name} grew past its ceiling ${CEILING[name]}`);
+    assert.equal(new Set(rounds).size, rounds.length, `${name} lists a round twice`);
+    for (const round of rounds) {
+      assert.ok(Number.isInteger(round) && round >= 1 && round <= 30,
+        `${name} lists round ${round} — PENDING rounds are 1-30`);
+    }
+  }
+});
+
+test('the rules read hand-made rows the way the design says', () => {
+  const pkg = (enemyId, count, gateGroup, atTick = 0) => ({ enemyId, count, gateGroup, atTick });
+
+  // Rule 1 — thirteen bodies on one tick is a wall; twelve at round 16 is the late allowance.
+  assert.match(wallOfBodies(1, [pkg('wasp_swarmer', 13, 'front')]), /round 1 throws 13 bodies/);
+  assert.equal(wallOfBodies(16, [pkg('wasp_swarmer', 12, 'front')]), null);
+
+  // An opening-beat body is not in the opening window; it lands when the beat ends.
+  const owed = shapePackages([{ ...pkg('wasp_swarmer', 7, 'ne'), afterOpeningBeat: true }]);
+  assert.equal(owed[0].atTick, SWARM_DEBUT_TICKS, 'the owed bodies wait for the opening beat');
+  const openingWindow = windows([...owed, pkg('wasp_swarmer', 3, 'ne')]).find((w) => w.start === 0);
+  assert.equal(openingWindow.bodies, 3, 'the opening beat releases only the calm first three');
+
+  // Rule 6 — Jackal mines and Dart fuses are allowed when the answer names both and the
+  // Darts come in across the room from the largest minefield.
+  const answer = { stream: [], answer: "Shove the Darts into the Jackal's own mines" };
+  const across = [pkg('mine_layer_jackal', 4, 'nw'), pkg('detonator_dart', 3, 'se')];
+  assert.equal(selfDetonation(8, across, answer, { twistId: null }), null);
+  assert.match(selfDetonation(8, [pkg('mine_layer_jackal', 4, 'nw'), pkg('detonator_dart', 3, 'nw')],
+    answer, { twistId: null }), /own door/);
+  assert.match(selfDetonation(8, across, answer, { twistId: 'mine_drift' }), /sets itself off/);
+  assert.match(selfDetonation(28, across, { stream: [] }, { twistId: null }), /sets itself off/);
 });
