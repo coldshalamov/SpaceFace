@@ -18,7 +18,7 @@ const LIST_AT = 360;
 const LIST_STEP = 28;
 
 /** The empty reading: it names what would be here instead of leaving dead air. */
-const EMPTY_READING = 'No stunt rounds or kit balance yet.';
+const EMPTY_READING = 'No stunt rounds or readings yet.';
 
 const RAW_ID = /^[a-z0-9]+(?:[_-][a-z0-9]+)+$/;
 
@@ -32,15 +32,6 @@ export function namedRunLabel(arenaId, explicitLabel) {
   return 'This run';
 }
 
-function kitWord(kit) {
-  const raw = typeof kit === 'string' ? kit.trim() : '';
-  if (!raw) return 'Unknown kit';
-  if (!RAW_ID.test(raw) && !/^[a-z0-9]+$/.test(raw)) return raw;
-  return raw.split(/[_-]+/).filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-}
-
 /** Real records retain the starter in their immutable rule descriptor. */
 export function recordedKitId(row) {
   const explicit = row && (row.kitId || row.kit);
@@ -50,25 +41,6 @@ export function recordedKitId(row) {
     const descriptor = typeof rules === 'string' ? JSON.parse(rules) : rules;
     return descriptor && typeof descriptor.starter === 'string' ? descriptor.starter : null;
   } catch { return null; }
-}
-
-/**
- * The kit board as ladder rows: the kit's word on the left, its reading on the
- * right — the same grammar the stunt rows above it speak (ORRERY §3.2: a table
- * becomes a ladder). No median yet stays quiet about the median. Empty stays
- * quiet about the board.
- */
-export function kitBalanceLines(board) {
-  const order = board && Array.isArray(board.order) ? board.order : [];
-  const summary = board && board.summary && typeof board.summary === 'object' ? board.summary : {};
-  if (!order.length) return [];
-  return order.map((kit) => {
-    const row = summary[kit] || {};
-    const median = Number.isFinite(row.median) ? String(Math.round(row.median)) : '';
-    const n = Number.isInteger(row.n) ? row.n : 0;
-    const runs = n === 1 ? '1 run' : `${n} runs`;
-    return { name: kitWord(kit), reading: median ? `Median ${median} · ${runs}` : runs };
-  });
 }
 
 /** The overconfidence reading. Zero is silence — the sheet does not apologize. */
@@ -83,7 +55,7 @@ export function overconfidenceReading(streak) {
  * What the sheet prints. Stunt rows are copied off result.stuntRoundRows and
  * nothing else — a missing list is an empty column, never a recomputed one.
  */
-export function resultsSheetModel({ result, kitBoard, overconfidenceStreak } = {}) {
+export function resultsSheetModel({ result, overconfidenceStreak } = {}) {
   const plate = result && typeof result === 'object' ? result : {};
   const stuntRows = Array.isArray(plate.stuntRoundRows)
     ? plate.stuntRoundRows
@@ -93,7 +65,6 @@ export function resultsSheetModel({ result, kitBoard, overconfidenceStreak } = {
   return {
     runName: namedRunLabel(plate.arenaId, plate.arenaLabel),
     stuntRows,
-    kitLines: kitBalanceLines(kitBoard),
     overconfidence: overconfidenceReading(
       Number.isInteger(plate.overconfidenceStreak) ? plate.overconfidenceStreak : overconfidenceStreak,
     ),
@@ -153,19 +124,12 @@ export function renderResultsSheet(model) {
   };
 
   if (sheet.stuntRows.length) ladderBlock('Stunt rounds', sheet.stuntRows, 'sf-crres__stunt-rows');
-  if (sheet.kitLines.length) {
-    ladderBlock(
-      'Kit balance',
-      sheet.kitLines.map((line) => [line.name, line.reading]),
-      'sf-crres__kit-rows',
-    );
-  }
   if (sheet.overconfidence) {
     const note = el('p', 'k-sentence sf-crres__overconfidence', sheet.overconfidence);
     root.appendChild(note);
     decrypt(note, sheet.overconfidence, { ...DECRYPT, delay: listAt() });
   }
-  if (!sheet.stuntRows.length && !sheet.kitLines.length && !sheet.overconfidence) {
+  if (!sheet.stuntRows.length && !sheet.overconfidence) {
     const empty = el('p', 'k-sentence sf-crres__sheet-empty', EMPTY_READING);
     root.appendChild(empty);
     decrypt(empty, EMPTY_READING, { ...DECRYPT, delay: listAt() });

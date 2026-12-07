@@ -135,7 +135,6 @@ import {
   SWARM_CHALLENGE_DAILY_WAVES,
   SWARM_CHALLENGE_DAILY_BOUNTY,
   setCruciblePerkLoadout,
-  kitBalanceBoard,
   overconfidenceStreak,
   runWhatKilledYouOffer,
   grudgeLedgerFor,
@@ -178,7 +177,7 @@ import { normalizeGameSpeed } from '../../core/timeEffects.js';
 import { causalKindsFromSpec } from '../../systems/adventureMigration.js';
 import { comboSummary } from '../../systems/stuntCombo.js';
 import { el, settle, stamp, cue } from '../kit/index.js';
-import { renderResultsSheet, resultsSheetModel, recordedKitId } from './resultsSheet.js';
+import { renderResultsSheet, resultsSheetModel } from './resultsSheet.js';
 import { capPins, platePins, panePins, channelPins, rowPins }
   from '../kit/computedMaterial.js';
 import { counted, pluralWord } from '../numberFormat.js';
@@ -3642,7 +3641,7 @@ function pairRows(pairs, hook, valueClassFor) {
   return list;
 }
 
-/** Kit board + streak, both already settled by survivalRecords. A records miss is empty. */
+/** The streak, already settled by survivalRecords. A records miss is empty. */
 function crucibleSheetReadings() {
   let history = [];
   try {
@@ -3651,17 +3650,9 @@ function crucibleSheetReadings() {
   } catch {
     history = [];
   }
-  const cells = [];
-  for (const row of history) {
-    const kit = recordedKitId(row);
-    if (typeof kit !== 'string' || !kit) continue;
-    cells.push({ kit, seed: row.seed, score: row.score });
-  }
-  let board = null;
   let streak = 0;
-  try { board = kitBalanceBoard(cells); } catch { board = null; }
   try { streak = overconfidenceStreak(history); } catch { streak = 0; }
-  return { board, streak };
+  return { streak };
 }
 
 function renderStory(band, result) {
@@ -4420,14 +4411,13 @@ export const crucibleResultsScreen = {
       seed: result?.seed, recordRules: result?.recordRules });
     if (bestLine) story.appendChild(renderBestLineReview(bestLine));
 
-    // FB-028: the sheet prints the sim's stunt rows, the kit board, and the streak.
+    // FB-028: the sheet prints the sim's stunt rows and the streak.
     // It does not score them. A sheet failure must never take the plate down.
     if (result) {
       try {
         const readings = crucibleSheetReadings();
         ledger.appendChild(renderResultsSheet(resultsSheetModel({
           result: { ...result, arenaLabel: result.arenaLabel || ARENA_DESCRIPTIONS[result.arenaId]?.[0] },
-          kitBoard: readings.board,
           overconfidenceStreak: readings.streak,
         })));
       } catch {

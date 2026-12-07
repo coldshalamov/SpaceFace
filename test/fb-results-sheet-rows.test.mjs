@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { stuntRoundRows } from '../src/systems/survivalResults.js';
-import { kitBalanceBoard, overconfidenceStreak } from '../src/systems/survivalRecords.js';
+import { overconfidenceStreak } from '../src/systems/survivalRecords.js';
 import {
   namedRunLabel,
   renderResultsSheet,
@@ -44,21 +44,18 @@ test('FB-028 seed 4242: three stunt rows and two readings, the run named', () =>
       arenaId: 'helios_core',
       stuntRoundRows: rows,
     },
-    kitBoard: kitBalanceBoard(history.map((row) => ({ kit: row.kitId, seed: row.seed, score: row.score }))),
     overconfidenceStreak: overconfidenceStreak(history),
   });
   assert.equal(model.runName, 'Madame Kiln’s Foundry');
   assert.equal(model.runName.includes('helios_core'), false);
   assert.equal(namedRunLabel('not_a_real_arena'), 'This run');
   assert.equal(resultsSheetModel({ result: { arenaId: 'helios_core' } }).stuntRows.length, 0);
-  assert.equal(resultsSheetModel({ result: { arenaId: 'helios_core' } }).kitLines.length, 0);
   assert.equal(resultsSheetModel({ result: { arenaId: 'helios_core' } }).overconfidence, '');
   assert.deepEqual(model.stuntRows, rows);
   assert.deepEqual(
     model.stuntRows.map((row) => row[0]).filter((name) => ['Sling', 'Wrecking Ball', 'Ricochet'].includes(name)),
     ['Ricochet', 'Wrecking Ball', 'Sling'],
   );
-  assert.equal(model.kitLines.length >= 2, true);
   assert.match(model.overconfidence, /2 runs in a row/);
   assert.equal(JSON.stringify(model).includes('helios_core'), false);
   assert.equal(JSON.stringify(model).includes('energy_baseline'), false);
@@ -72,7 +69,6 @@ test('FB-028 seed 4242: three stunt rows and two readings, the run named', () =>
     assert.match(text, /Ricochet/);
     assert.match(text, /Wrecking Ball/);
     assert.match(text, /Sling/);
-    assert.match(text, /Kit balance|Energy Baseline|Physics Toolkit/);
     assert.match(text, /Overconfidence: 2 runs/);
     assert.equal(text.includes('helios_core'), false);
   } finally {
