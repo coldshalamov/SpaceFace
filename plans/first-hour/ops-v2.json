@@ -11496,6 +11496,42 @@
      "intentAppend": "\n\nLEAD CALL 12-06 (convergence review): Lead call: research points leave the game. techVerbLadder nodes are re-priced in credits in the same change, so nothing references RP afterwards."
     },
     "reason": "lead design call, convergence wf_dcb13bab-4c3"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.style-tokens-lint",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 22:25: building (Sonnet builder) from the brief with LEAD ADDITIONS 12-06 22:20."
+    },
+    "reason": "building claude"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.del-tether-legacy",
+    "fields": {
+     "status": "landed",
+     "landedIn": "b44150eabb2"
+    },
+    "reason": "landed job 1 of the tether builder"
+   },
+   {
+    "op": "edit",
+    "id": "meta.del-economy-scaffold-01",
+    "fields": {
+     "status": "landed",
+     "landedIn": "0e486f6c045"
+    },
+    "reason": "landed flash"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.throw-physical",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 22:25: building (Sonnet tether builder, job 2), uncommitted in the tree; it carries the commander-bit fix."
+    },
+    "reason": "building claude"
    }
   ]
  }
