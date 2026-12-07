@@ -50,7 +50,7 @@ import { recordMotionChoice, applyTextScaleFromSettings, applyFirstLightPreset, 
 import { el, words, settle, cue, bindFocusLadder } from '../kit/index.js';
 // ORRERY (design/frontend/ORRERY.md §6 Meta): the categories on a Ladder with the Hand, the sliders as
 // graduated Scales, and a live preview of what the focused row changes beside the list.
-import { injectOrrerySettings, dressSettingsPane, attachSpotlight } from '../orrery/settingsLayouts.js';
+import { injectOrrerySettings, dressSettingsPane, attachSpotlight, snapFold, foldRows, nextFoldTop } from '../orrery/settingsLayouts.js';
 import { createSettingsPreview } from '../orrery/settingsPreview.js';
 // PRO-08: the touch overlay's own vocabulary lives with the overlay, so the Settings rows and the
 // DOM builder can never disagree about what a legal scale or layout is.
@@ -709,6 +709,8 @@ export const settingsScreen = {
       more.classList.toggle('is-on', left > 36);
       pane.classList.toggle('has-more', left > 36);
     };
+    // The visible list ends on a row bottom: re-cut it at build and whenever the screen or pane resizes (never on scroll).
+    const refit = () => { snapFold(pane); syncMore(); };
     if (settingsLadder) settingsLadder.dispose();
     settingsLadder = bindFocusLadder(rootEl, {
       stops: settingsStops,
@@ -716,8 +718,12 @@ export const settingsScreen = {
     });
     if (typeof pane.addEventListener === 'function') {
       pane.addEventListener('scroll', syncMore, { passive: true });
-      more.addEventListener('click', () => { pane.scrollBy({ top: Math.max(120, pane.clientHeight * 0.8), behavior: 'smooth' }); });
-      if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(syncMore); ro.observe(pane); }
+      more.addEventListener('click', () => {
+        // page down to the next row top, so the list rests on a whole row
+        const top = nextFoldTop(foldRows(pane).tops, pane.scrollTop, pane.clientHeight);
+        pane.scrollTo({ top: top === null ? pane.scrollHeight : top, behavior: 'smooth' });
+      });
+      if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(refit); ro.observe(pane); ro.observe(rootEl); }
       if (typeof MutationObserver === 'function') { new MutationObserver(() => requestUiFrame(syncMore)).observe(pane, { childList: true }); }
     }
 
@@ -733,7 +739,7 @@ export const settingsScreen = {
     let preview = null;
     try { preview = createSettingsPreview(); } catch (e) { preview = null; }
     if (preview) rootEl.insertBefore(preview.el, foot);
-    refs = { root: rootEl, title, hang, pane, foot, tabBtns, active: 'Audio', preview, arrive: false, spot: null, syncMore, ladder: settingsLadder };
+    refs = { root: rootEl, title, hang, pane, foot, tabBtns, active: 'Audio', preview, arrive: false, spot: null, syncMore: refit, ladder: settingsLadder };
     try { refs.spot = attachSpotlight(rootEl); } catch (e) { refs.spot = null; }
     if (preview && typeof pane.addEventListener === 'function') {
       const rowOf = (target) => (target && typeof target.closest === 'function' ? target.closest('.k-row') : null);

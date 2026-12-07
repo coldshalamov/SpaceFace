@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { paneBuilder } from '../src/ui/views/settingsControls.js';
-import { dressSettingsPane } from '../src/ui/orrery/settingsLayouts.js';
+import { dressSettingsPane, FOLD_BAND } from '../src/ui/orrery/settingsLayouts.js';
 import { applyTextScaleFromSettings } from '../src/ui/accessibility.js';
 import { flagsFromSettings } from '../src/ui/accessibilityChecklist.js';
 import { announceBindingConflict } from '../src/ui/screens/settings.js';
@@ -24,7 +24,8 @@ test('settings pointer focus stays put; keyboard focus scrolls only the pane', (
   assert.equal(pane.scrollTop, 0, 'pointer down/up cannot move its target');
   for (const fn of pane.listeners.keydown) fn({ target });
   for (const fn of pane.listeners.focusin) fn({ target });
-  assert.equal(pane.scrollTop, 70, 'keyboard focus clears the pane’s lower fade');
+  // the pane's visible list now ends on a row bottom above the More chip's band (FOLD_BAND), so a focused row is kept that far clear of the foot
+  assert.equal(pane.scrollTop, 190 - (200 - FOLD_BAND), 'keyboard focus clears the fold band');
 });
 
 test('FB-112 a slider speaks its value and text scale ignores UI scale', () => {
