@@ -254,9 +254,12 @@ test('an idle pilot is still whole 30 s into Easy round 1', { timeout: 180_000 }
   assert.equal(state.run.phase, 'active', 'the round is still running, not a respawn or retry');
 });
 
-// FOUNDRY-HALL-1: the rim became the Foundry level's walls. The pilot boosts into the main
-// floor's +x partition along the start pocket's clear lane (the gatehouse stands on the -x side)
-// instead of a ring 410 WU out.
+// FOUNDRY-HALL-1: the rim became the Foundry level's walls. The pilot boosts toward the main
+// floor's +x side from the start pocket (the gatehouse stands on the -x side). CX-181 (ff1d5c2)
+// laid the start court's ingot blocks across that lane (hall (300, 290) is world (300, 30)), so the
+// first solid a boost meets is an ingot stack, which is a room solid under the same pilot wall law
+// as the partition. Each coast leg returns to the start pocket (world 0, 0) for a fresh run-up
+// instead of aiming at a point beyond the old wall, which pinned the pilot against the ingots.
 test('two boosted wall hits cost ≤ 25 % hull each and leave the pilot flying', { timeout: 180_000 }, async (t) => {
   const { runtime, state, bus, player } = await bootEasySwarm();
   t.after(() => runtime.dispose());
@@ -276,11 +279,11 @@ test('two boosted wall hits cost ≤ 25 % hull each and leave the pilot flying',
   for (let tick = 0; tick < 24 * 60; tick++) {
     if (player.alive === false) break;
     const leg = Math.floor((tick * DT) / 5);
-    // Odd legs coast back 400 WU off the +x partition (boost released, so it recharges) and
-    // every even leg boosts into the partition again.
+    // Odd legs coast back to the start pocket (boost released, so it recharges) and every even
+    // leg boosts into the +x solids again.
     const slamLeg = leg % 2 === 0;
-    const targetX = slamLeg ? 1600 : 720;
-    const targetZ = 260;
+    const targetX = slamLeg ? 1600 : 0;
+    const targetZ = slamLeg ? 260 : 0;
     steerTowardWorldDir(state, player, targetX - player.pos.x, targetZ - player.pos.z, 1);
     state.input.boost = slamLeg;
     state.input.actions.boost = slamLeg;
