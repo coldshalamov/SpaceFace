@@ -26,9 +26,7 @@ test('production sim host boots, steps explicitly, reloads and repeats determini
     a.dispose();
     b = await boot();
     await b.step(120);
-    // TODO: the production host still leaks story special500 RNG state between same-process boots.
-    // The first boot is repeatable across processes; this draft keeps the second boot as a smoke check.
-    assert.ok(await b.hash(), 'second sequential boot hashes');
+    assert.equal(await b.hash(), firstHash, 'two sequential boots hash identically at tick 120');
     b.dispose();
     b = null;
     const c = await boot();
