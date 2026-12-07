@@ -1,0 +1,202 @@
+// Telekinesis over a SLEEPING Swarm rock, on the whole worker route. A cloud playtest (12-07) opened
+// the box over a gate-court rock that had lain still for 20+ s and reported an empty cast. This test
+// boots a real Swarm room on the production sim host (helios_core, ship_hornet, seed 4242, Rapier
+// as the physics owner), lets the gate-court rocks fall asleep there, then drives page mouse events
+// through the lane's input capture into the worker's input and telekinesis systems: RIGHT-drag a box
+// over the rock (several moves), LEFT-drag an arrow, release. The rock must be in the cast and leave
+// along the arrow at the rulebook's throw speed, exactly like an awake rock (the control); the fast
+// gesture the probe used (press, jump, release in one step) must catch it too.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
+import { createGameState } from '../src/core/gameState.js';
+import { createBus } from '../src/core/eventBus.js';
+import { laneCommandSink, uninstallSimCommandSink, installSimCommandSink } from '../src/core/simLaneCommands.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { applyFeatureConfigToMaps, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
+import { SURVIVAL_ARENA_INTRO_TICKS, SURVIVAL_WAVE_INTRO_TICKS } from '../src/systems/survivalRun.js';
+import { deliverPhysicalImpulse } from '../src/combat/physicalEffects.js';
+import { telekinesisDeltaV } from '../src/data/telekinesis.js';
+
+class Target { constructor(){this.listeners=new Map();} addEventListener(type,fn){const a=this.listeners.get(type)||[];a.push(fn);this.listeners.set(type,a);} removeEventListener(type,fn){this.listeners.set(type,(this.listeners.get(type)||[]).filter(x=>x!==fn));} dispatch(type,event){for(const fn of this.listeners.get(type)||[])fn(event);} }
+const contract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
+const SEED = 4242;
+
+async function withSwarmRoom(run) {
+  const host = createSimHost(), main = createGameState(SEED), bus = createBus(), posts = [];
+  let receive, lane;
+  const oldDoc = globalThis.document, oldWin = globalThis.window;
+  const doc = new Target(), win = new Target();
+  doc.documentElement = { classList: { add(){}, remove(){} } }; doc.body = { tagName: 'BODY', style: {} };
+  doc.activeElement = doc.body; doc.getElementById = () => null; doc.hasFocus = () => true;
+  win.getComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1' });
+  // The camera: the lane's floor raycast maps the screen around this point (the view follows the fight).
+  const view = { x: 0, z: 0 };
+  // A real worker has no document: hide it so the sim's input system takes only lane descriptors.
+  const asWorker = async (fn) => { const sink = laneCommandSink(); uninstallSimCommandSink(); const d = globalThis.document, w = globalThis.window; delete globalThis.document; delete globalThis.window; try { return await fn(); } finally { globalThis.document = d; globalThis.window = w; if (sink) installSimCommandSink(sink); } };
+  try {
+    globalThis.document = doc; globalThis.window = win; win.innerWidth = 1280; win.innerHeight = 800;
+    Object.assign(win, { setInterval, clearInterval, setTimeout, clearTimeout, performance, requestAnimationFrame: () => 0 });
+    win.cancelAnimationFrame = () => {}; win.matchMedia = () => ({ matches: false, addEventListener(){}, removeEventListener(){} });
+    lane = createSimLaneRuntime({ state: main, bus, registry: {},
+      helpers: { raycastToPlane(ndc, out) { out.x = view.x + ndc.x * 500; out.z = view.z - ndc.y * 300; return out; } },
+      flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
+      channelFactory: () => ({ onMessage(fn) { receive = fn; }, post(msg) { posts.push(msg); }, terminate(){} }) });
+    const init = posts.shift(), ready = await asWorker(() => host.init({ ...init, scenarioContract: contract }));
+    receive(structuredClone({ kind: 'ready', seq: init.seq, ...ready })); await lane.readyPromise;
+    const { state, runtime } = host.host;
+    const simBus = host.host.bus;
+    state.mode = 'flight'; main.mode = 'flight';
+    state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+    const player = runtime.spawn(makeShipEntitySpec('ship_hornet', {
+      isPlayer: true, player: state.player, pos: { x: 0, z: 0 },
+      fittings: ['wpn_concussion_cannon_m', 'wpn_pulse_laser_s'], factionId: 'faction_free',
+    }));
+    state.playerId = player.id;
+    await asWorker(async () => {
+      const prev = snapshotFeatureMaps();
+      applyFeatureConfigToMaps(runtime.config && runtime.config.features);
+      try { assert.equal(await runtime.getSystem('physics').prepareBackend(state, { reset: true }), true, 'Rapier is the physics owner'); }
+      finally { restoreFeatureMaps(prev); }
+    });
+    let seq = 0;
+    const tick = async (steps) => {
+      const reply = await asWorker(() => host.tick({ kind: 'tick', tick: ++seq, steps, commands: [], generation: 0 }));
+      receive(structuredClone({ kind: 'clockTick', ...reply, clockSequence: seq }));
+    };
+    // Page events go out as clock commands; each is one sim step (aim crawls at 0.03x, so a drag
+    // spans a step or two of sim time). Clock acks need no reply here.
+    const flush = async (cap = 12) => { for (let i = 0; i < cap; i++) {
+      const msg = posts.shift(); if (!msg) break;
+      if (msg.kind === 'clockCommand') {
+        const commands = Array.isArray(msg.commands) ? [...msg.commands] : [];
+        const reply = await asWorker(() => host.tick({ ...msg, commands, kind: 'tick', tick: ++seq, steps: 1 }));
+        receive(structuredClone({ kind: 'clockTick', ...reply, clockSequence: seq, commandSequence: msg.commandSequence }));
+      }
+    } };
+    const settle = () => flush(1000);
+    await tick(0);
+    await asWorker(async () => {
+      simBus.emit('run:beginRequested', { kind: 'survival', ruleset: SWARM_RULESET, seed: SEED, arenaId: 'helios_core', startWave: 1 });
+      simBus.emit('run:loadoutReady', {});
+    });
+    for (let i = 0; i < SURVIVAL_ARENA_INTRO_TICKS + SURVIVAL_WAVE_INTRO_TICKS + 15; i++) {
+      await asWorker(async () => {
+        if (state.run && state.run.phase === 'draft') simBus.emit('run:draftResolved', {});
+        if (state.run && state.run.phase === 'wave_intro') simBus.emit('run:waveIntroComplete', {});
+      });
+      await tick(1); await flush();
+      if (state.run && state.run.phase === 'active') break;
+    }
+    assert.equal(state.run && state.run.phase, 'active', 'the Swarm round is live');
+    main.run = state.run;
+    const at = (x, z) => ({ clientX: ((x - view.x) / 500 + 1) * 640, clientY: (1 + (z - view.z) / 300) * 400 });
+    const move = (x, z) => win.dispatch('mousemove', { type: 'mousemove', ...at(x, z), target: doc.body, movementX: 0, movementY: 0 });
+    const button = (type, b, x, z) => { move(x, z); win.dispatch(type, { type, button: b, ...at(x, z), target: doc.body, movementX: 0, movementY: 0, timeStamp: 1000 + seq, preventDefault(){}, stopPropagation(){}, stopImmediatePropagation(){} }); };
+    // A drag: press, a few moves (one sim step between each pair, the crawl's pace), release.
+    // moves = 0 is the fast gesture: press, one jump and release all ride one batch (one sim step).
+    const drag = async (b, from, to, moves = 4) => {
+      button('mousedown', b, from.x, from.z);
+      if (moves > 0) await flush();
+      for (let i = 1; i <= moves; i++) {
+        const t = i / (moves + 1);
+        move(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t);
+        if (i % 2 === 0) await flush();
+      }
+      button('mouseup', b, to.x, to.z);
+      await flush();
+    };
+    await run({ host, main, state, runtime, player, tick, flush, settle, drag, view, simBus });
+  } finally { lane?.close(); host.shutdown(); globalThis.document = oldDoc; globalThis.window = oldWin; }
+}
+
+const gateCourtRocks = (state) => state.entityList.filter((e) => e && e.alive !== false && e.pos
+  && e.data && e.data.stockpileId === 'gate_court');
+const nativeAsleep = (runtime, e) => {
+  const rec = runtime.getSystem('physics')?._sg02?.records?.get(e.id);
+  return !!(rec && rec.body && typeof rec.body.isSleeping === 'function' && rec.body.isSleeping());
+};
+const ARROW_WU = 240;
+
+// Wait out the cast's recharge so the next right press opens aim again.
+async function recharge({ state, tick, settle }) {
+  while (state.simTime < (state.player.telekinesis.readyAt || 0) + 0.1) await tick(30);
+  await settle();
+}
+
+// Centre the view on the rock, RIGHT-drag a box round it, LEFT-drag an arrow to +x, release.
+// `moves` mouse moves ride each drag (0 = the fast gesture: press, one jump, release in one batch).
+async function boxAndThrow(h, rock, { moves = 4 } = {}) {
+  const { state, tick, settle, drag, view } = h;
+  view.x = rock.pos.x; view.z = rock.pos.z;
+  await settle();
+  const from = { x: rock.pos.x, z: rock.pos.z };
+  const pad = Math.max(rock.radius || 0, 10) + 30;
+  await drag(2, { x: from.x - pad, z: from.z - pad }, { x: from.x + pad, z: from.z + pad }, moves);
+  const tk = state.player.telekinesis;
+  assert.equal(tk.phase, 'aim', 'the right drag opens aim and keeps it open');
+  assert.equal(tk.boxes.length, 1, 'one box closed round the rock');
+  await drag(0, { x: from.x, z: from.z }, { x: from.x + ARROW_WU, z: from.z }, moves);
+  const cast = tk.lastCast;
+  assert.ok(cast, 'the left release throws');
+  assert.ok(cast.ids.includes(rock.id), `the boxed rock ${rock.id} is in the cast (ids ${JSON.stringify(cast.ids)})`);
+  assert.deepEqual(cast.dir, { x: 1, z: 0 }, 'the cast runs along the arrow');
+  const expected = telekinesisDeltaV(tk.level, cast.boxes, rock);
+  for (let i = 0; i < 3; i++) await tick(1);
+  const speed = Math.hypot(rock.vel.x, rock.vel.z);
+  assert.ok(rock.physicsSleeping !== true, 'the thrown rock is awake');
+  assert.ok(rock.vel.x / Math.max(speed, 1e-6) > 0.98, `it flies along the arrow (vel ${rock.vel.x.toFixed(1)}, ${rock.vel.z.toFixed(1)})`);
+  assert.ok(speed > expected * 0.85 && speed < expected * 1.15,
+    `it leaves at the rulebook throw speed (${speed.toFixed(1)} wu/s, expected ${expected.toFixed(1)})`);
+  assert.ok(rock.pos.x - from.x > 15, `it has left its seat (moved ${(rock.pos.x - from.x).toFixed(1)} wu)`);
+  return { speed, expected };
+}
+
+test('Swarm gate-court rock: a box over a rock asleep 20 s catches it and throws it along the arrow, exactly like an awake one', async (t) => {
+  await withSwarmRoom(async (h) => {
+    const { state, runtime, tick, settle } = h;
+    const t0 = state.simTime;
+    while (state.simTime - t0 < 21) await tick(60);
+    await settle();
+    const rocks = gateCourtRocks(state);
+    assert.ok(rocks.length >= 3, `the gate court holds its rocks (${rocks.length})`);
+    const asleep = rocks.filter((e) => e.physicsSleeping === true && nativeAsleep(runtime, e));
+    assert.ok(asleep.length >= 3, 'after 20 s of sim time the gate-court rocks are asleep in the physics owner');
+    let sleepingThrow = null;
+
+    await t.test('the sleeping rock is caught and thrown', async (st) => {
+      const rock = asleep[0];
+      assert.equal(rock.physicsSleeping, true, 'still asleep the moment the box opens');
+      assert.equal(nativeAsleep(runtime, rock), true, 'its Rapier body is asleep');
+      sleepingThrow = await boxAndThrow(h, rock);
+      st.diagnostic(`asleep rock ${rock.id}: ${sleepingThrow.speed.toFixed(1)} wu/s (rulebook ${sleepingThrow.expected.toFixed(1)})`);
+    });
+
+    await t.test('control: an awake rock of the same court is thrown the same way', async (st) => {
+      await recharge(h);
+      const rock = asleep[1];
+      // A small sideways nudge wakes it; the throw is many times bigger.
+      assert.equal(deliverPhysicalImpulse(state, rock, { x: 0, z: rock.mass * 4 }, { kind: 'test_nudge', tag: 'test_nudge' },
+        { scaleEnvironment: false }), true, 'the nudge is accepted');
+      await tick(2);
+      assert.notEqual(rock.physicsSleeping, true, 'the control rock is awake');
+      assert.equal(nativeAsleep(runtime, rock), false, 'its Rapier body is awake');
+      const awake = await boxAndThrow(h, rock);
+      st.diagnostic(`awake rock ${rock.id}: ${awake.speed.toFixed(1)} wu/s (rulebook ${awake.expected.toFixed(1)})`);
+      if (sleepingThrow) {
+        assert.ok(Math.abs(awake.speed - sleepingThrow.speed) < sleepingThrow.expected * 0.1,
+          `asleep and awake rocks leave at the same speed (${sleepingThrow.speed.toFixed(1)} vs ${awake.speed.toFixed(1)})`);
+      }
+    });
+
+    await t.test('the fast gesture (press, one jump, release, no moves between) catches a sleeping rock too', async () => {
+      await recharge(h);
+      const rock = asleep[2];
+      assert.equal(rock.physicsSleeping, true, 'still asleep');
+      await boxAndThrow(h, rock, { moves: 0 });
+    });
+  });
+});
