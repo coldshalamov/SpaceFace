@@ -29,6 +29,14 @@ export function foundryGroundEventSpec(kind, severity, { distance = 100, intensi
     if (groundSize === 'large-kill') radius = 110;
   } else if (eventKind === 'impact') {
     spec = { colorHex: 0xffd2a0, intensity: 1.2, ttl: 0.16 };
+  } else if (eventKind === 'muzzle') {
+    // A gun's flash: short and small, lighting the deck and nearby walls for a few frames.
+    spec = { colorHex: 0xffd9a0, intensity: 0.6, ttl: 0.08 };
+    radius = clamp(distance * 0.4, 16, 56);
+  } else if (eventKind === 'slag') {
+    // Slag landing: a hot orange splash that lingers a little.
+    spec = { colorHex: 0xff7a2a, intensity: 0.9, ttl: 0.4 };
+    radius = clamp(distance * 0.5, 24, 70);
   } else if (eventKind === 'collision' && eventSeverity === 'crush') {
     spec = { colorHex: 0xffb070, intensity: 1.4, ttl: 0.2 };
     radius = 80;
@@ -59,6 +67,10 @@ export function createFoundryEventLight() {
   const frameSplats = [];
   const point = new THREE.Vector3();
   let lit = false;
+  let occupancy = null;
+  // Furnace mouths and the hearth: hall-space sources that never age out. Their strength follows one live gain.
+  let sustained = [];
+  let sustainedGain = 1;
   let centerX = NaN;
   let centerZ = NaN;
 
@@ -68,6 +80,18 @@ export function createFoundryEventLight() {
     return point;
   }
 
+  function blocked(fromX, fromZ, toX, toZ) {
+    const dx = toX - fromX;
+    const dz = toZ - fromZ;
+    const steps = Math.ceil(Math.hypot(dx, dz) / (texel * 0.75));
+    if (steps < 1) return occupancy.solidAt(toX, toZ);
+    for (let k = 1; k <= steps; k++) {
+      const t = k / steps;
+      if (occupancy.solidAt(fromX + dx * t, fromZ + dz * t)) return true;
+    }
+    return false;
+  }
+
   function update(dt, registry, camera, worldToHall) {
     frameSplats.length = 0;
     const sources = registry?.sources;
@@ -75,7 +99,8 @@ export function createFoundryEventLight() {
       for (let i = 0; i < sources.length; i++) {
         const source = sources[i];
         const spec = source?.ground;
-        if (!spec || source.priority < 3 || source.intensity <= 0) continue;
+        // Any source that carries a ground spec is worth a splat: the light pool already decided what to seat.
+        if (!spec || source.intensity <= 0) continue;
         let splat = seen.get(spec);
         if (!splat) {
           splat = {
@@ -97,6 +122,16 @@ export function createFoundryEventLight() {
         splat.x = at.x;
         splat.z = at.z;
         frameSplats.push(splat);
+      }
+    }
+    if (sustained.length > 0) {
+      const camAt = camera?.position ? hallPoint(worldToHall, camera.position.x, camera.position.z) : null;
+      for (const fixed of sustained) {
+        // Only the window around the camera is drawn, so far furnaces spend nothing.
+        if (camAt && (Math.abs(fixed.x - camAt.x) > FOUNDRY_EVENT_SPAN_X * 0.5 + fixed.radius
+          || Math.abs(fixed.z - camAt.z) > FOUNDRY_EVENT_SPAN_Z * 0.5 + fixed.radius)) continue;
+        fixed.intensity = fixed.base * sustainedGain;
+        frameSplats.push(fixed);
       }
     }
     if (frameSplats.length > FOUNDRY_EVENT_CAP) {
@@ -132,6 +167,9 @@ export function createFoundryEventLight() {
       if (strength <= 0) continue;
       const cx = (splat.x - minX) / texel;
       const cy = (splat.z - minZ) / texel;
+      // A pool stops at a wall: a source inside a solid lights nothing, and a texel that is solid or has
+      // no clear line from the source (checked over the occupancy grid) receives nothing from it.
+      if (occupancy && occupancy.solidAt(splat.x, splat.z)) continue;
       const radiusPx = Math.max(1, splat.radius / texel);
       const x0 = Math.max(0, Math.floor(cx - radiusPx));
       const x1 = Math.min(width - 1, Math.ceil(cx + radiusPx));
@@ -143,6 +181,7 @@ export function createFoundryEventLight() {
           const dy = (y - cy) / radiusPx;
           const q = dx * dx + dy * dy;
           if (q >= 1) continue;
+          if (occupancy && blocked(splat.x, splat.z, minX + x * texel, minZ + y * texel)) continue;
           const falloff = (1 - q) * (1 - q);
           const offset = (y * width + x) * 3;
           accum[offset] += splat.r * strength * falloff;
@@ -167,6 +206,18 @@ export function createFoundryEventLight() {
     texture,
     rect,
     update,
+    /** The wall and machine footprints that stop a pool: any object with `solidAt(x, z)` in hall space. */
+    setOccupancy(next) { occupancy = next; },
+    /** Persistent hall-space sources: [{ x, z, radius, colorHex, intensity }]. They never age out. */
+    setSustained(list) {
+      sustained = list.map(item => ({
+        x: item.x, z: item.z, age: 0, ttl: Infinity,
+        radius: clamp(item.radius, 16, 110), base: Math.max(0, item.intensity), intensity: Math.max(0, item.intensity),
+        r: channel(item.colorHex, 16), g: channel(item.colorHex, 8), b: channel(item.colorHex, 0),
+      }));
+    },
+    /** The live flare: the set feeds its dial (flicker and hearth swell) here once per frame. */
+    setSustainedGain(gain) { sustainedGain = Math.max(0, gain); },
     get activeCount() { return lit ? frameSplats.length : 0; },
     dispose() { texture.dispose(); },
   };

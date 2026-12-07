@@ -97,3 +97,49 @@ test('the splat map is half float and does not clip: eight overlapping hot blast
   assert.ok(r > 10, `eight 1.6 blasts stack to about 12.8 at the centre instead of clipping at 2.0, got ${r}`);
   field.dispose();
 });
+
+test('a pool stops at a wall: texels behind a solid row stay dark, texels in front keep their falloff', () => {
+  const field = createFoundryEventLight();
+  const wallZ = 40; // a solid row of cells 40 WU south of the source, across the whole map
+  field.setOccupancy({ solidAt: (_x, z) => z >= wallZ - 4 && z < wallZ + 4 });
+  const spec = { colorHex: 0xffffff, intensity: 1, ttl: 5, radius: 100 };
+  field.update(0, registry([sourceFor(spec)]), { position: { x: 0, z: 0 } }, null);
+  const texel = (dz) => {
+    // centre pixel is (48, 39) at hall (0, 0); one texel is 8 WU
+    const offset = ((39 + dz) * 96 + 48) * 4;
+    return THREE.DataUtils.fromHalfFloat(field.texture.image.data[offset]);
+  };
+  assert.ok(texel(-3) > 0.1, 'in front of the wall (the source side) the pool keeps its usual falloff');
+  assert.equal(texel(7), 0, 'behind the wall row (56 WU out) nothing arrives from this source');
+  field.dispose();
+
+  const inside = createFoundryEventLight();
+  inside.setOccupancy({ solidAt: () => true });
+  const result = inside.update(0, registry([sourceFor(spec)]), { position: { x: 0, z: 0 } }, null);
+  assert.equal(inside.texture.image.data[(39 * 96 + 48) * 4], 0, 'a source inside a solid is dropped entirely');
+  assert.equal(result.active, 1);
+  inside.dispose();
+});
+
+test('fire keeps the deck lit: a sustained furnace splat outlives 600 frames, a muzzle flash fades inside its ttl, one source is one splat', () => {
+  const field = createFoundryEventLight();
+  field.setSustained([{ x: 0, z: 0, radius: 80, colorHex: 0xff8439, intensity: 0.4 }]);
+  const camera = { position: { x: 0, z: 0 } };
+  for (let frame = 0; frame < 600; frame++) field.update(1 / 60, registry([]), camera, null);
+  assert.ok(centrePixel(field)[0] > 0.3, 'a furnace mouth is still lit after ten seconds: sustained splats never age out');
+  field.setSustainedGain(2);
+  field.update(1 / 60, registry([]), camera, null);
+  assert.ok(centrePixel(field)[0] > 0.7, 'the live gain (the flare dial) swells a sustained splat');
+  field.setSustained([]);
+
+  const muzzle = foundryGroundEventSpec('muzzle', null, { distance: 80 });
+  const slag = foundryGroundEventSpec('slag', null, { distance: 80 });
+  assert.ok(muzzle && slag, 'muzzle and slag are deck event kinds');
+  assert.ok(muzzle.ttl <= 0.1 && muzzle.radius <= 60, 'a muzzle flash is short and small');
+  const lowPriority = { ground: muzzle, priority: 2, intensity: 1, position: { x: 0, z: 0 } };
+  const result = field.update(0, registry([lowPriority]), camera, null);
+  assert.equal(result.active, 1, 'one source writes exactly one splat, whatever its priority');
+  field.update(muzzle.ttl * 1.5, registry([lowPriority]), camera, null);
+  assert.equal(centrePixel(field)[0], 0, 'the muzzle splat is gone after its ttl');
+  field.dispose();
+});

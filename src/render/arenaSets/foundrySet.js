@@ -9,7 +9,7 @@ import { setBackdropSuppressed } from '../backdropSuppression.js';
 import { FOUNDRY_GATE_LAMP_S } from '../../data/foundryHall.js';
 import { setCameraOccluderFloor } from '../cameraOccluders.js';
 import {
-  FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows,
+  FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows, foundryOccupancyBoxes,
 } from './foundryLevelArchitecture.js';
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
 import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
@@ -1010,6 +1010,13 @@ function* createFoundrySetSteps(scene, {
   const bakeReady = renderer ? loadFoundryLightBake() : null;
   const storedSurface = bakeReady ? { albedo: [], tiles: null } : null;
   let storedLight = null;
+  // The round's bank plates as moving solids for the light mask; applied now or when the bake lands.
+  let bankSolids = [];
+  function publishBankSolids() {
+    if (!storedLight) return;
+    storedLight.occupancy.setBanks(bankSolids);
+    storedLight.occupancy.flush();
+  }
   const bodyMaterials = new WeakMap();
   const tintedMeshes = new Map();
   function releaseBodyTint(mesh) {
@@ -1257,7 +1264,8 @@ function* createFoundrySetSteps(scene, {
         const mergeInput = sectorOrdered ? sectors.flatMap(sector => sector.chunks) : chunks;
         const geometry = mergeInput.length > 0 && mergeStaticChunkGeometries(mergeInput, true);
         if (geometry) {
-          const material = own(new THREE.MeshBasicMaterial({ vertexColors: true }));
+          // Lit from the start (re-seated on the stored-light material once the bake lands): no unlit prop ever shows.
+          const material = own(new THREE.MeshLambertMaterial({ vertexColors: true }));
           const roomProps = new THREE.Mesh(own(geometry), material);
           roomProps.name = 'Foundry static props';
           freezeStaticMatrix(roomProps);
@@ -1290,6 +1298,13 @@ function* createFoundrySetSteps(scene, {
       source: bake.shipped === true ? 'shipped' : bake.cacheHit === true ? 'cache' : 'worker',
     };
     syncStoredLightSpace();
+    storedLight.occupancy.setStatic(foundryOccupancyBoxes());
+    // Furnace mouths and the hearth are live splat sources: the stored pools carry their slow authored
+    // light, these carry the flare and flicker on top. One splat per fixture, no per-particle light.
+    storedLight.eventLight.setSustained(heatFixtures.map(({ machine }) => (machine.kind === 'hearth'
+      ? { x: machine.x, z: machine.z, radius: 95, colorHex: FOUNDRY_LIGHT.furnace.color, intensity: 0.45 }
+      : { x: machine.x, z: machine.z - (machine.halfZ ?? 15) - 14, radius: 80, colorHex: FOUNDRY_LIGHT.furnace.color, intensity: 0.35 })));
+    publishBankSolids();
     lightDirectionField = createFoundryStoredLightDirection(bake);
     // The deck is a lit surface: the stored pools reach it at full strength and the hemisphere fill
     // keeps it from going black; hazard paint keeps its lower response so hulls stay ahead of it.
@@ -1549,6 +1564,11 @@ function* createFoundrySetSteps(scene, {
           setBankBlock(bankLenses, j++, bank, edge * w * 0.73, -h - 3, d, 4, 1.6, 1.2);
         }
       }
+      bankSolids = banks.slice(0, BANK_CAPACITY).map(bank => {
+        const { halfWidth, halfDepth } = foundryPlateShape(bank);
+        return { x: bank.pos.x - center.x, z: bank.pos.z - center.z, hx: halfWidth, hz: halfDepth, yaw: bank.rot };
+      });
+      publishBankSolids();
       walls.count = i;
       bankLenses.count = j;
       publishBankSightlineCutaway = wallRows.length > 0
@@ -1599,6 +1619,7 @@ function* createFoundrySetSteps(scene, {
           1 + (flashReduce ? 0 : 0.08 * Math.sin(lightElapsed * 8.7)) + 0.60 * hearthSwell,
           gateDoor?.open ?? 0);
         storedLight.housePulse.value = housePulse > 0 && !flashReduce ? 1.15 : 1;
+        storedLight.eventLight.setSustainedGain(storedLight.dials.y);
         storedLight.eventLight.update(dt, nocturneForScene(scene)?.registry, options.camera, storedLight.worldToHall);
         housePulse = Math.max(0, housePulse - dt);
       }

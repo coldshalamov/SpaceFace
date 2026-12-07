@@ -2,6 +2,8 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { FOUNDRY_LEVEL_PLAN, buildFoundryLevelRows, foundryOccupancyBoxes } from '../src/render/arenaSets/foundryLevelArchitecture.js';
+import { createFoundryOccupancy } from '../src/render/arenaSets/foundryOccupancy.js';
 import {
   FOUNDRY_DECK_FILL_RATIO, FOUNDRY_HEMI_FILL, FOUNDRY_HEMI_GROUND, FOUNDRY_HEMI_SKY,
   FOUNDRY_HALL_LIGHTS_STRIPPED, FOUNDRY_LIGHT_RAMP, FOUNDRY_POOL_PEAK_IRRADIANCE,
@@ -48,16 +50,19 @@ test('nothing in the hall is unlit except lamps and signs', t => {
   }
   // Emissive by design (they are the light, not something lit), each with its reason.
   const EMISSIVE_ALLOW = {
-    'fixtures.hot': 'the furnace core is a light source',
-    'fixtures.lamp': 'lamp lenses are light sources',
-    'heatMaterial': 'live hearth and furnace-mouth glow is a light source',
-    'Foundry static props': 'merged props are re-seated on the lit stored material in ready; the pre-bake colour is only a placeholder',
-    'foundryTallyBoard': 'the scoreboard sign stays unlit',
+    'hot:': 'the furnace core is a light source',
+    'lamp:': 'lamp lenses are light sources',
+    'const heatMaterial': 'live hearth and furnace-mouth glow is a light source',
+    'const pressLampMaterial': 'press lamps are light sources',
+    'const material = own(new THREE.MeshBasicMaterial({ map: texture': 'the scoreboard sign stays unlit',
   };
-  const text = ['foundrySet.js', 'foundryStoredLightMaterial.js', 'foundryTallyBoard.js']
-    .map(f => readFileSync(new URL(`../src/render/arenaSets/${f}`, import.meta.url), 'utf8')).join('\n');
-  const count = (text.match(/new THREE\.MeshBasicMaterial/g) || []).length;
-  assert.ok(count <= 7 + Object.keys(EMISSIVE_ALLOW).length, `unlit constructions (${count}) stay inside the allow list`);
+  const lines = ['foundrySet.js', 'foundryStoredLightMaterial.js', 'foundryTallyBoard.js']
+    .flatMap(f => readFileSync(new URL(`../src/render/arenaSets/${f}`, import.meta.url), 'utf8').split('\n').map(l => l.replace(/\r$/, '')))
+    .filter(line => /new THREE\.MeshBasicMaterial/.test(line) && !/^\s*\/\//.test(line));
+  for (const line of lines) {
+    assert.ok(Object.keys(EMISSIVE_ALLOW).some(key => line.trim().startsWith(key)),
+      `an unlit material outside the lamps-and-signs allow list: ${line.trim()}`);
+  }
   source.dispose();
 });
 
@@ -74,4 +79,48 @@ test('the shader keeps its contract: hemisphere, ramp, event, no rig, no fixed a
   assert.match(shader.fragmentShader, /foundryEventAt\(foundryDeckXZ\)/);
   assert.doesNotMatch(shader.fragmentShader, /vec3\(0\.02\)/);
   assert.equal(a.customProgramCacheKey(), b.customProgramCacheKey());
+});
+
+// Every row top of the level at HEAD before the edge bands (recorded with a one-off node one-liner).
+const HEAD_ROW_TOPS = [-23.4, -23.22, -23, -22.1, -22, -21, -20, -16, -15, -14, -13, -12, -6, -3.4, 0.5, 2, 3, 3.2, 4, 5.2,
+  6.4, 8, 9.2, 12, 12.5, 13.65, 14, 14.4, 14.5, 14.8, 16.6, 18, 23.65, 24, 26.5, 26.6, 29, 38, 38.5, 41, 43.65, 44, 44.1,
+  44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.1, 52.4, 52.5, 52.8, 53.3, 58, 62, 67.5, 76, 78, 79, 80, 96, 125.1, 126, 131,
+  139.65, 140, 145, 153];
+
+test('walls keep their heights: every row top is still the one the level had, and the new edge bands sit at the flight plane', () => {
+  const tops = new Set(buildFoundryLevelRows().blocks.map(b => Math.round((b[1] + b[4] / 2) * 1000) / 1000));
+  for (const top of HEAD_ROW_TOPS) assert.ok(tops.has(top), `a row top at ${top} is gone: walls and machines keep their heights`);
+  const added = [...tops].filter(t => !HEAD_ROW_TOPS.includes(t));
+  assert.ok(added.every(t => t > 0 && t < 2), `only the thin flight-plane bands are new, got ${added}`);
+});
+
+test('the occupancy grid marks walls solid, rotates banks, and softens the deck beside them', () => {
+  const occ = createFoundryOccupancy({ minX: -100, minZ: -100, maxX: 100, maxZ: 100, width: 40, height: 40 });
+  occ.setStatic([[0, 0, 20, 5, 0]]);
+  occ.setBanks([{ x: 60, z: 0, hx: 20, hz: 5, yaw: Math.PI / 2 }]);
+  occ.flush();
+  assert.equal(occ.solidAt(0, 0), true);
+  assert.equal(occ.solidAt(0, 30), false);
+  assert.equal(occ.solidAt(60, 15), true, 'a bank turned a quarter runs along z');
+  assert.equal(occ.solidAt(75, 0), false);
+  const g = (x, z) => occ.texture.image.data[(Math.floor((z + 100) / 5) * 40 + Math.floor((x + 100) / 5)) * 2 + 1];
+  assert.ok(g(0, 12) > 0 && g(0, 12) > g(0, 30), 'the contact shadow is strongest right beside a wall and fades out');
+  assert.equal(g(0, 0), 0, 'inside the solid the deck is not shaded (it is hidden)');
+  occ.dispose();
+  assert.ok(foundryOccupancyBoxes(FOUNDRY_LEVEL_PLAN).length > 100, 'the hall plan yields its wall and machine footprints');
+});
+
+test('ships near a blast light up: the hull tint reads the splat and its program key moved on', async t => {
+  const { makeFoundryBodyLightMaterial, FOUNDRY_BODY_LIGHT_PROGRAM } =
+    await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
+  assert.match(FOUNDRY_BODY_LIGHT_PROGRAM, /-v3$/);
+  const lit = lighting(t);
+  const source = new THREE.MeshStandardMaterial();
+  const tint = makeFoundryBodyLightMaterial(source, lit);
+  t.after(() => { tint.dispose(); source.dispose(); });
+  const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+  tint.onBeforeCompile(shader);
+  assert.match(shader.vertexShader, /foundryEventAt\(hallSeat\)/);
+  assert.match(shader.fragmentShader, /foundryBodyFlare/);
+  assert.match(tint.customProgramCacheKey(), /spaceface-foundry-body-tint-v3$/);
 });

@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
 import { createFoundryEventLight } from './foundryEventLight.js';
+import { createFoundryOccupancy } from './foundryOccupancy.js';
 
-export const FOUNDRY_BODY_LIGHT_PROGRAM = 'spaceface-foundry-body-tint-v2';
+export const FOUNDRY_BODY_LIGHT_PROGRAM = 'spaceface-foundry-body-tint-v3';
 const lightingOwnerKeys = new WeakMap();
 const retainedHookOwners = new WeakMap();
 const bodyLightHookOwners = new WeakMap();
@@ -96,9 +97,19 @@ export const FOUNDRY_HALL_LIGHTS_STRIPPED = !/NUM_DIR_LIGHTS > 0 \) && defined|a
 const hallLightsOnly = '';
 const ownLightsBegin = hallLightsChunk;
 
+// Wall and machine footprints (R) and the deck's soft contact shadow beside them (G), over the stored-light bounds.
+export const FOUNDRY_CONTACT_SHADOW = 0.5;
+const occupancyGlsl = /* glsl */`
+uniform sampler2D foundryOccupancy;
+vec2 foundryOcc(vec2 at) {
+  vec2 uv = (at - foundryBounds.xy) * foundryBounds.zw;
+  return texture2D(foundryOccupancy, clamp(uv, 0.0, 1.0)).rg;
+}`;
+
 const lightUniforms = `${storedLightUniforms}
 ${eventAtGlsl}
-${hemisphereGlsl}`;
+${hemisphereGlsl}
+${occupancyGlsl}`;
 
 
 const vertexPosition = /* glsl */`
@@ -126,6 +137,9 @@ export function createFoundryStoredLight(bake, own) {
   const layers = own(makeTexture(bake.layers, bake.width, bake.height));
   const eventLight = createFoundryEventLight();
   own(eventLight.texture);
+  const occupancy = createFoundryOccupancy(bake);
+  own(occupancy.texture);
+  eventLight.setOccupancy(occupancy);
   const worldToHall = new THREE.Matrix4();
   const dials = new THREE.Vector3(0, 1, 0);
   const housePulse = { value: 1 };
@@ -140,8 +154,9 @@ export function createFoundryStoredLight(bake, own) {
     foundryHousePulse: housePulse,
     foundryEvent: { value: eventLight.texture },
     foundryEventRect: { value: eventLight.rect },
+    foundryOccupancy: { value: occupancy.texture },
   });
-  const lighting = Object.freeze({ worldToHall, dials, housePulse, uniforms, eventLight });
+  const lighting = Object.freeze({ worldToHall, dials, housePulse, uniforms, eventLight, occupancy });
   lightingOwnerKeys.set(lighting, nextLightingOwnerKey++);
   return lighting;
 }
@@ -181,9 +196,11 @@ ${shader.fragmentShader}`
           {
             vec2 toEye = (foundryWorldToHall * vec4(cameraPosition, 1.0)).xz - foundryDeckXZ;
             vec2 sheenOffset = 40.0 * toEye * inversesqrt(max(dot(toEye, toEye), 1.0));
-            vec3 foundryIrradiance = foundryHemisphere(vec3(0.0, 1.0, 0.0))
+            vec2 foundryOccHere = foundryOcc(foundryDeckXZ);
+            vec3 foundryIrradiance = (foundryHemisphere(vec3(0.0, 1.0, 0.0))
               + foundryLightAt(foundryDeckXZ) * foundryFloorLightResponse
-              + foundryEventAt(foundryDeckXZ);
+              + foundryEventAt(foundryDeckXZ) * (1.0 - foundryOccHere.r))
+              * (1.0 - ${FOUNDRY_CONTACT_SHADOW.toFixed(2)} * foundryOccHere.g);
             reflectedLight.indirectDiffuse += ${FOUNDRY_IRRADIANCE_GAIN.toFixed(3)} * foundryIrradiance * diffuseColor.rgb;
             #ifdef STANDARD
               float smoothness = smoothstep(0.05, 0.42, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
@@ -224,8 +241,10 @@ ${tintVarying}${shader.vertexShader}`
             #endif` : ''}
         `);
       shader.uniforms.foundrySteel = { value: wornSteel };
-      shader.fragmentShader = `${hallLightsOnly}${eventAtGlsl}
+      shader.fragmentShader = `${hallLightsOnly}uniform vec4 foundryBounds;
+${eventAtGlsl}
 ${hemisphereGlsl}
+${occupancyGlsl}
         varying vec3 foundrySurfaceLight; varying vec2 foundrySteelUv; varying vec2 foundryEventXZ;
         varying vec3 foundryFaceN; varying float foundryHeight;
         ${tintVarying}${wornSteel ? 'uniform sampler2D foundrySteel;' : ''}
@@ -242,8 +261,12 @@ ${shader.fragmentShader}`
         .replace('#include <lights_fragment_end>', /* glsl */`
           #include <lights_fragment_end>
           {
-            vec3 foundryIrradiance = foundryHemisphere(normalize(foundryFaceN)) * mix(0.6, 1.0, foundryHeight)
-              + foundrySurfaceLight + 0.6 * foundryEventAt(foundryEventXZ);
+            vec3 foundryIrradiance = foundryHemisphere(normalize(foundryFaceN)) * mix(0.6, 1.0, foundryHeight) * 1.6
+              + foundrySurfaceLight;
+            // A face is lit by a source on its own side of a wall: sample the splat one cell out along the
+            // face normal and take it only where that point is open floor.
+            vec2 foundryOut = foundryEventXZ + foundryFaceN.xz * 10.0;
+            foundryIrradiance += 0.6 * foundryEventAt(foundryOut) * (1.0 - foundryOcc(foundryOut).r);
             reflectedLight.indirectDiffuse += ${FOUNDRY_IRRADIANCE_GAIN.toFixed(3)} * foundryIrradiance * diffuseColor.rgb;
           }
         `);
@@ -267,8 +290,10 @@ export function makeFoundryBodyLightMaterial(source, lighting) {
     compileSurface.call(this, shader, renderer);
     Object.assign(shader.uniforms, lighting.uniforms);
     shader.vertexShader = `${storedLightUniforms}
+      ${eventAtGlsl}
       uniform mat4 foundryWorldToHall;
       varying vec3 foundryBodyLight;
+      varying vec3 foundryBodyFlare;
       ${shader.vertexShader}`
       .replace('#include <project_vertex>', /* glsl */`
         #include <project_vertex>
@@ -281,10 +306,13 @@ export function makeFoundryBodyLightMaterial(source, lighting) {
         #endif
         vec2 hallSeat = (foundryWorldToHall * modelMatrix * seat).xz;
         foundryBodyLight = clamp(foundryLightAt(hallSeat), 0.0, 1.0);
+        // Blasts, slag and fire light the hulls beside them the way they light the deck.
+        foundryBodyFlare = foundryEventAt(hallSeat);
       `);
-    shader.fragmentShader = `varying vec3 foundryBodyLight;\n${shader.fragmentShader}`
+    shader.fragmentShader = `varying vec3 foundryBodyLight;\nvarying vec3 foundryBodyFlare;\n${shader.fragmentShader}`
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb *= mix(vec3(0.58), vec3(1.0), foundryBodyLight);
+        diffuseColor.rgb *= vec3(1.0) + 0.9 * foundryBodyFlare;
       `);
   };
   // Keep a real program-family token through the ordinary and retained material clone paths.

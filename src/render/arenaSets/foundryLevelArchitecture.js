@@ -67,6 +67,24 @@ export const FOUNDRY_PROP_HEIGHT = Object.freeze({ rack: 50, gantry: 40, truss: 
 /** One authored conveyor truss section per this many WU of a conveyor run. */
 const TRUSS_SECTIONS = 3;
 
+/**
+ * Footprints of the solid walls and machines that rise above the flight plane, hall-local:
+ * [x, z, halfX, halfZ, yaw]. They stop light pools and put a contact shadow on the deck beside them.
+ */
+export function foundryOccupancyBoxes(plan = FOUNDRY_LEVEL_PLAN) {
+  const boxes = [];
+  for (const piece of plan.solids) {
+    const { x, z } = piece.local;
+    if (piece.hallPiece === 'obstacle' || piece.hallPiece === 'gatehouse') {
+      if (piece.top > FLIGHT_PLANE_Y) boxes.push([x, z, piece.halfX, piece.halfZ, 0]);
+    } else if (wallTop(piece) > FLIGHT_PLANE_Y) {
+      const alongX = Math.abs(piece.normal.z) > 0.5;
+      boxes.push(alongX ? [x, z, piece.halfWidth, piece.halfDepth, 0] : [x, z, piece.halfDepth, piece.halfWidth, 0]);
+    }
+  }
+  return boxes;
+}
+
 /** One plan at the origin: every row below is hall-local, so the set only moves its root. */
 export const FOUNDRY_LEVEL_PLAN = planFoundryHall({ at: { x: 0, z: 0 } });
 
@@ -98,6 +116,9 @@ function wallRows(piece, rows) {
     const face = f * (piece.halfDepth + 1.5);
     box(0, FLOOR + 4, face, len, 8, 3, LEVEL_COLORS.hazard);
     box(0, FLOOR + 9.5, face, len, 3, 3.2, LEVEL_COLORS.hazardDark);
+    // A bright worn edge where the face meets the flight plane (y 0): walls keep their heights, but the
+    // plane the ships fly in reads as a lit line along every wall.
+    if (top > 4) box(0, FLIGHT_PLANE_Y, face, len, EDGE_BAND_H, 3.4, LEVEL_COLORS.edge);
     if (top > 20) {
       const ribs = Math.max(1, Math.floor(len / 64));
       for (let i = 0; i < ribs; i++) {
@@ -110,6 +131,8 @@ function wallRows(piece, rows) {
 
 // A machine's worn top edge: a thin bright-steel lip round the outer rim of a top face at `y`,
 // standing proud of it (its own top plane), so the box's silhouette catches the light.
+const FLIGHT_PLANE_Y = 0;
+const EDGE_BAND_H = 3;
 const EDGE_RIM_W = 2.5;
 const EDGE_RIM_H = 1.2;
 function edgeRim(rows, x, y, z, hx, hz) {
@@ -126,6 +149,10 @@ function obstacleRows(o, rows, hot, lamps, props) {
   const hz = o.halfZ;
   const top = o.top;
   const h = top - FLOOR;
+  // The same bright band round a machine's body where it meets the flight plane.
+  if (top > 4 && (o.obstacle === 'press' || o.obstacle === 'smelter' || o.obstacle === 'bed' || o.obstacle === 'pillar')) {
+    rows.push([x, FLIGHT_PLANE_Y, z, hx * 2 + 1, EDGE_BAND_H, hz * 2 + 1, LEVEL_COLORS.edge]);
+  }
   switch (o.obstacle) {
     case 'press': {
       rows.push([x, FLOOR + (h - 10) / 2, z, hx * 2, h - 10, hz * 2, LEVEL_COLORS.pressBase]);
