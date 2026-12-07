@@ -117,8 +117,7 @@ const installedSources = SOURCE_ARM
 
 // Only an arm imports the simulation graph, after installing its exact source snapshot.
 const loadArmModule = (specifier) => COMPARE ? {} : import(specifier);
-const { createSimHost } = await loadArmModule('./lib/simWorkerHost.mjs');
-const { createSimCommandRing, pushLaneCommand } = await loadArmModule('./lib/simCommandChannel.mjs');
+const { bootSimHost } = await loadArmModule('./test-kit/simHost.mjs');
 const { createBus } = await loadArmModule('../src/core/eventBus.js');
 const { COMBAT_PACE_TIME_SOURCE, readTimeEffectScale } = await loadArmModule('../src/core/timeEffects.js');
 const { isHostileToPlayer } = await loadArmModule('../src/systems/scannerReadModel.js');
@@ -597,35 +596,30 @@ async function runArm(label, flags) {
   const { adaptiveCombatPace, ...simFlags } = flags;
   setSimCoreFlags(simFlags);
   const swarmRound = SCENE.startsWith('swarm') ? Number(SCENE.slice(5) || 6) : 0;
-  const lane = createSimHost();
   const out = { label, flags, scene: SCENE };
+  let ordinaryReplyPolicy = null;
+  let h = null;
   try {
-    const ready = await lane.init({ profile: 'production', seed: TAPE?.seed ?? (swarmRound ? 73311 : 4242),
-      scenarioContract, systemProfile: PROFILE,
-      ...(TAPE ? { clockMode: 'worker-local', referenceInputTape: TAPE } : {}) });
-    const ring = createSimCommandRing();
-    let ackEnd = ready && ready.initRebuild ? ready.initRebuild.end : 0;
-    let tick = 0;
-    let ordinaryReplyPolicy = null;
-    const send = async (n, ...commands) => {
-      for (const command of commands) pushLaneCommand(ring, command);
-      const directive = { tick: ++tick, steps: n, ackEnd, commands: ring.drain() };
-      if (ordinaryReplyPolicy) ordinaryReplyPolicy(directive, commands, lane.host.state.timeScale);
-      const reply = await lane.tick(directive);
-      ackEnd = (reply && reply.journal && reply.journal.end) ?? (reply && reply.rebuild && reply.rebuild.end) ?? ackEnd;
-      return reply;
-    };
-    if (typeof adaptiveCombatPace === 'boolean') {
-      await send(0, { kind: 'settings', key: 'settings.gameplay.adaptiveCombatPace', value: adaptiveCombatPace });
-    }
     const opts = swarmRound ? swarmOptions(swarmRound) : { seed: 4242 };
-    const boot = await send(0, { kind: 'mode', mode: 'loading' }, { kind: 'rpc', id: 'bench-boot', op: 'newGameBoot', args: { opts } });
-    const ack = boot && boot.rpcAcks && boot.rpcAcks.find((row) => row.id === 'bench-boot');
-    if (!ack || !ack.result || ack.result.ok !== true) throw new Error('boot refused: ' + JSON.stringify(ack).slice(0, 300));
-    const state = lane.host.state;
+    const beforeCommands = typeof adaptiveCombatPace === 'boolean'
+      ? [{ kind: 'settings', key: 'settings.gameplay.adaptiveCombatPace', value: adaptiveCombatPace }]
+      : [];
+    h = await bootSimHost({
+      seed: TAPE?.seed ?? (swarmRound ? 73311 : 4242),
+      boot: swarmRound ? { kind: 'swarm', opts, beforeCommands } : { kind: 'adventure', beforeCommands },
+      scenarioContract,
+      systemProfile: PROFILE,
+      initExtra: TAPE ? { clockMode: 'worker-local', referenceInputTape: TAPE } : {},
+    });
+    const lane = h.lane;
+    const state = h.state;
+    const send = h.send;
+    h.onDirective = (directive, commands, timeScale) => {
+      if (ordinaryReplyPolicy) ordinaryReplyPolicy(directive, commands, timeScale);
+    };
     if (swarmRound) await send(0, { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } });
     if (WEAPON_ID) out.loadout = await fitBenchWeapon(lane.host, WEAPON_ID);
-    await send(1, { kind: 'mode', mode: 'flight' });
+    await h.enterFlight({ steps: 1 });
     // Let asynchronous owners (the Rapier authority) finish starting.
     for (let i = 0; i < 40; i++) { await new Promise((ok) => setImmediate(ok)); await send(1); }
     if (swarmRound) for (let i = 0; i < (TAPE ? 960 : 240) && state.run && state.run.phase !== 'active'; i++) {
@@ -980,8 +974,7 @@ async function runArm(label, flags) {
     }
     out.wallS = r2((now() - measuredFrom) / 1000);
   } finally {
-    try { lane.host.registry && lane.host.registry.get('save') && (lane.host.registry.get('save')._suppressUnloadExitSave = true); } catch (_) { /* bench teardown */ }
-    try { lane.shutdown(); } catch (_) { /* bench teardown */ }
+    try { if (h) h.dispose(); } catch (_) { /* bench teardown */ }
   }
   return out;
 }

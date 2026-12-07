@@ -1,0 +1,216 @@
+// Shared production simulation host for regression tools. The host owns boot, explicit-step
+// directives, save reload, hashing and teardown; callers drive input through the live input system.
+import { createSimHost } from '../lib/simWorkerHost.mjs';
+import { createSimCommandRing, pushLaneCommand } from '../lib/simCommandChannel.mjs';
+import { snapshotSimState } from '../../src/core/simSnapshot.js';
+import { installRealmFs } from '../lib/simRealm.mjs';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+installRealmFs({ readFileSync, resolve, root: resolve(dirname(fileURLToPath(import.meta.url)), '..', '..') });
+
+export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, scenarioContract = null, systemProfile = null, initExtra = {} } = {}) {
+  const lane = createSimHost();
+  const ready = await lane.init({ profile: 'production', seed, scenarioContract, systemProfile, ...initExtra });
+  const ring = createSimCommandRing();
+  let ackEnd = ready && ready.initRebuild ? ready.initRebuild.end : 0;
+  let directiveTick = 0;
+  let currentBoot = boot;
+
+  const h = {
+    lane,
+    host: lane.host,
+    state: lane.host.state,
+    bus: lane.host.bus,
+    registry: lane.host.registry,
+    runtime: lane.host.runtime,
+    input: lane.host.registry && lane.host.registry.get ? lane.host.registry.get('input') : null,
+    onDirective: null,
+  };
+
+  h.send = async (n, ...commands) => {
+    for (const command of commands) pushLaneCommand(ring, command);
+    const directive = { tick: ++directiveTick, steps: n, ackEnd, commands: ring.drain() };
+    if (h.onDirective) h.onDirective(directive, commands, h.state.timeScale);
+    const reply = await lane.tick(directive);
+    ackEnd = (reply && reply.journal && reply.journal.end) ?? (reply && reply.rebuild && reply.rebuild.end) ?? ackEnd;
+    return reply;
+  };
+  h.step = (n) => h.send(n);
+
+  const bootOnce = async (spec) => {
+    const opts = spec.kind === 'swarm' ? spec.opts : { seed };
+    const commands = [...(spec.beforeCommands || []),
+      { kind: 'mode', mode: 'loading' },
+      { kind: 'rpc', id: `simhost-boot-${++directiveTick}`, op: 'newGameBoot', args: { opts } }];
+    const rpcId = commands.at(-1).id;
+    const reply = await h.send(0, ...commands);
+    const ack = reply && reply.rpcAcks && reply.rpcAcks.find((row) => row.id === rpcId);
+    if (!ack || !ack.result || ack.result.ok !== true) throw new Error('sim host boot refused: ' + JSON.stringify(ack).slice(0, 300));
+    if (spec.kind === 'scenario47a') await h.fixture47a();
+    return ack.result;
+  };
+
+  h.enterFlight = async ({ steps = 0 } = {}) => {
+    const reply = await h.send(steps, { kind: 'mode', mode: 'flight' });
+    if (h.state.physicsRuntime?.diagnostics?.sg02Ready !== true) throw new Error('sim host entered flight before SG-02 was ready');
+    return reply;
+  };
+
+  h.reboot = async (nextBoot = currentBoot) => {
+    currentBoot = nextBoot;
+    return bootOnce(currentBoot);
+  };
+
+  h.reload = async (envelope = null, source = 'simhost-reload') => {
+    const saveSys = h.registry.get('save');
+    envelope = envelope || saveSys.serialize(source);
+    const ok = saveSys.loadEnvelope(envelope, source);
+    if (ok) {
+      const { preparePhysicsBackend } = await import('../lib/simScenarioDriver.mjs');
+      await preparePhysicsBackend(h.registry, h.state, 'rapier-dynamic', {
+        reset: true,
+        sg02Snapshot: envelope.data && envelope.data.physics,
+      });
+      if (h.state.mode === 'loading') {
+        const { applyLaneMode } = await import('../../src/core/simLaneCommands.js');
+        applyLaneMode(h.state, h.bus, 'flight');
+      }
+    }
+    return { ok, tick: h.state.tick, envelope };
+  };
+
+  h.hash = async () => {
+    const { hashSnapshot } = await import('../lib/simScenarioDriver.mjs');
+    return hashSnapshot(snapshotSimState(h.state));
+  };
+
+
+  h.tape47a = (frames = []) => {
+    const ordered = frames.map((frame) => ({
+      tick: frame.tick,
+      input: frame.input || {},
+      commands: Array.isArray(frame.commands) ? frame.commands : [],
+    })).sort((a, b) => a.tick - b.tick);
+    let index = 0;
+    let current = ordered[0] ? ordered[0].input : {};
+    let sent = null;
+    let groupKey = null;
+    const padFrame = (input) => {
+      const buttons = Array.from({ length: 17 }, (_, i) => ({
+        pressed: (i === 5 && !!input.boost) || (i === 7 && !!input.fire),
+        touched: (i === 5 && !!input.boost) || (i === 7 && !!input.fire),
+        value: (i === 5 && !!input.boost) || (i === 7 && !!input.fire) ? 1 : 0,
+      }));
+      return { type: 'gamepadFrame', promptDevice: 'gamepad', frame: { captureMode: false, pads: [{
+        id: 'simhost-47a-tape', index: 0, mapping: 'standard', connected: true,
+        axes: [Number(input.moveX) || 0, -(Number(input.moveZ) || 0), 0, 0],
+        buttons,
+        timestamp: 0,
+      }] } };
+    };
+    const sameInput = (a, b) => ['moveX', 'moveZ', 'boost', 'fire', 'aimAngle'].every((k) => (a[k] || 0) === (b[k] || 0));
+    const sendInput = (input) => {
+      h.input.ingestLaneDomEvent(padFrame(input));
+      const player = h.state.entities.get(h.state.playerId);
+      const angle = Number(input.aimAngle) || 0;
+      const origin = player && player.pos ? player.pos : { x: 0, z: 0 };
+      h.input.ingestLaneDomEvent({ type: 'cursorProjection',
+        x: origin.x + Math.cos(angle) * 1000,
+        z: origin.z + Math.sin(angle) * 1000 });
+      const nextGroup = input.fireGroup == null ? null : `Digit${input.fireGroup}`;
+      if (groupKey && groupKey !== nextGroup) h.input.ingestLaneDomEvent({ type: 'keyup', code: groupKey, key: groupKey.replace(/^Digit/, ''), repeat: false });
+      if (nextGroup && groupKey !== nextGroup) h.input.ingestLaneDomEvent({ type: 'keydown', code: nextGroup, key: nextGroup.replace(/^Digit/, ''), repeat: false });
+      groupKey = nextGroup;
+      sent = { ...input };
+    };
+    const pendingBranches = [];
+    const applyBranchCommands = (commands) => {
+      if (!commands.length) return;
+      const helpers = h.runtime.getHelpers();
+      if (!helpers || typeof helpers.applyScenarioBranch !== 'function') {
+        throw new Error('golden tape scenarioBranch commands require the SG-05 applyScenarioBranch helper');
+      }
+      for (const command of commands) {
+        const result = helpers.applyScenarioBranch(command.branchId, {
+          source: command.source || 'golden-tape',
+        });
+        if (result && result.ok) continue;
+        if (result && result.reason === 'branch_locked') {
+          // Production scenarioRuntime is a 2 Hz calendar owner. A tape frame can land inside
+          // the short window before its next scheduled beat handoff; keep the policy command
+          // pending instead of weakening the authored scenario lock.
+          pendingBranches.push(command);
+          continue;
+        }
+        throw new Error(`golden tape scenarioBranch rejected: ${command.branchId} (${result && result.reason || 'unknown'})`);
+      }
+    };
+    return {
+      async apply(tick) {
+        const { applyTapeCommands } = await import('../lib/simScenarioDriver.mjs');
+        while (index < ordered.length && ordered[index].tick <= tick) {
+          current = ordered[index].input || {};
+          const commands = ordered[index].commands || [];
+          applyTapeCommands(h.state, h.runtime.getHelpers(), commands.filter((command) => command && command.kind !== 'scenarioBranch'));
+          applyBranchCommands(commands.filter((command) => command && command.kind === 'scenarioBranch'));
+          index++;
+        }
+        if (pendingBranches.length) {
+          const retry = pendingBranches.splice(0, pendingBranches.length);
+          applyBranchCommands(retry);
+        }
+        if (!sent || !sameInput(sent, current) || (sent.fireGroup || null) !== (current.fireGroup || null)) sendInput(current);
+        return current;
+      },
+      finish() {
+        if (pendingBranches.length) {
+          throw new Error(`golden tape scenarioBranch never unlocked: ${pendingBranches.map((command) => command.branchId).join(', ')}`);
+        }
+      },
+    };
+  };
+
+  h.fixture47a = async () => {
+    const { placeEntity } = await import('../lib/simScenarioDriver.mjs');
+    const world = h.registry.get('world');
+    let playerMoved = false;
+    if (world && typeof world.relocatePlayerInSector === 'function') {
+      playerMoved = world.relocatePlayerInSector({ x: 0, z: 0, heading: 0 }, { reason: 'fixture47a' }) !== false;
+    }
+    if (!playerMoved) {
+      const player = h.state.entities.get(h.state.playerId);
+      placeEntity(player, 0, 0, 0);
+      player.flags = { ...(player.flags || {}), noInterp: true };
+      player.physicsSleeping = false;
+    }
+    const spindle = h.state.entityList.find((e) => e && e.data && (e.data.scenarioActorId === 'evidence_spindle_47a' || e.data.oneOffId === 'evidence_spindle_47a' || e.data.scenarioRole === 'evidence_spindle'));
+    if (!spindle) throw new Error('fixture47a could not find the booted evidence spindle');
+    placeEntity(spindle, 92, 0, spindle.rot || 0);
+    spindle.flags = { ...(spindle.flags || {}), noInterp: true };
+    spindle.physicsSleeping = false;
+    if (!h.state.entityList.some((e) => e && e.data && e.data.ai && e.data.ai.role === 'target_dummy')) {
+      const { makeShipEntitySpec } = await import('../../src/systems/ships.js');
+      if (!h.host.sim || typeof h.host.sim.spawn !== 'function') throw new Error('fixture47a requires host sim spawn');
+      const target = h.host.sim.spawn(makeShipEntitySpec('ship_wasp', {
+        team: 1,
+        factionId: 'faction_reavers',
+        pos: { x: 620, z: -18 },
+        rot: Math.PI,
+        ai: { role: 'target_dummy' },
+      }));
+      target.radius = Math.max(target.radius || 0, 44);
+      target.flags = Object.assign({}, target.flags || {}, { persistent: true });
+    }
+    return true;
+  };
+
+  h.dispose = () => {
+    try { h.registry && h.registry.get('save') && (h.registry.get('save')._suppressUnloadExitSave = true); } catch (_) { /* teardown */ }
+    try { lane.shutdown(); } catch (_) { /* teardown */ }
+  };
+
+  await bootOnce(currentBoot);
+  return h;
+}

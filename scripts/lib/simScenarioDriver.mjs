@@ -15,6 +15,7 @@ import { canonicalStringify } from '../../src/core/simSnapshot.js';
 import { sha256Hex } from '../../src/runtime/runtimeFingerprint.js';
 import { validateScenarioDocument, formatScenarioIssue } from '../../src/contracts/scenarioSchemas.js';
 import { realmReadFileSync, realmResolvePath } from './simRealm.mjs';
+import { authorizeLiveColdStartActor } from '../../src/systems/scenarioRuntime.js';
 
 // Realm-neutral assert — the harness's contract checks are throw-on-violation,
 // and this module must import cleanly inside a browser Worker realm (stage 8),
@@ -228,17 +229,30 @@ export function placeEntity(entity, x, z, rot) {
   }
 }
 
-export function set47aTacticalActive(entity, active) {
+export function set47aTacticalActive(entity, active, state = null) {
   if (!entity || !entity.data || !entity.data.ai) return;
-  entity.data.ai.passive = !active;
+  const ai = entity.data.ai;
+  ai.passive = !active;
+  if (active) {
+    if (Number.isFinite(ai.activationTeam)) entity.team = ai.activationTeam;
+    if (ai.activationFactionId) entity.factionId = ai.activationFactionId;
+    if (state && !entity.data._liveColdStartActivated) {
+      authorizeLiveColdStartActor(state, entity, state.scenario && state.scenario.safeOpening);
+      entity.data._liveColdStartActivated = true;
+    }
+    if (state && state.playerId != null) {
+      if (!entity.data.combat) entity.data.combat = {};
+      if (entity.data.combat.targetId == null) entity.data.combat.targetId = state.playerId;
+    }
+  }
 }
 
 // The deterministic harness has no tug/beacon flight AI: when the recovery beat opens, the
 // official cordon stages at its authored stand-off and Kessler's covert zone keys to the
 // handoff pocket — the spot the scripted tow parks the pair (~(735,223)) — so the authored
 // live-state predicates can measure real handoff proximity at the resolution beat.
-export function stage47aHandoffActors(state, recoveryTug, simTime, activeBeat) {
-  if (!(simTime >= 270 || activeBeat === 'recovery_tug' || activeBeat === 'resolution_branch')) return;
+export function stage47aHandoffActors(state, recoveryTug, simTime, activeBeat, handoffOpen = false) {
+  if (!(handoffOpen || activeBeat === 'recovery_tug' || activeBeat === 'resolution_branch')) return;
   if (recoveryTug && recoveryTug.alive !== false
       && Math.hypot(recoveryTug.pos.x - HANDOFF_STAND_OFF_TUG.x,
         recoveryTug.pos.z - HANDOFF_STAND_OFF_TUG.z) > 0.01) {
@@ -264,27 +278,33 @@ export function update47aScenarioActorIntents(state, options = {}) {
   const recoveryTug = resolveScenarioEntity(state, 'official_recovery_tug');
   const activeBeat = scenario.activeBeatId;
   const simTime = state.simTime || 0;
+  const enteredBeats = Array.isArray(state.scenario && state.scenario.enteredBeatIds)
+    ? state.scenario.enteredBeatIds
+    : [];
+  const scavengerOpen = activeBeat === 'scavenger_arrival' || enteredBeats.includes('scavenger_arrival');
+  const recoveryOpen = activeBeat === 'recovery_tug' || activeBeat === 'resolution_branch'
+    || enteredBeats.includes('recovery_tug') || enteredBeats.includes('resolution_branch');
   if (options.counterTetherProbe === 'dash') {
-    set47aTacticalActive(interceptor, false);
-    set47aTacticalActive(harasser, false);
-    set47aTacticalActive(thief, state.tick >= 6);
-    set47aTacticalActive(recoveryTug, false);
+    set47aTacticalActive(interceptor, false, state);
+    set47aTacticalActive(harasser, false, state);
+    set47aTacticalActive(thief, state.tick >= 6, state);
+    set47aTacticalActive(recoveryTug, false, state);
     return;
   }
   if (options.counterTetherProbe === 'cut') {
-    set47aTacticalActive(interceptor, false);
-    set47aTacticalActive(harasser, state.tick >= 6);
-    set47aTacticalActive(thief, state.tick >= 6);
-    set47aTacticalActive(recoveryTug, false);
+    set47aTacticalActive(interceptor, false, state);
+    set47aTacticalActive(harasser, state.tick >= 6, state);
+    set47aTacticalActive(thief, state.tick >= 6, state);
+    set47aTacticalActive(recoveryTug, false, state);
     return;
   }
-  set47aTacticalActive(interceptor, simTime >= 75 || activeBeat === 'scavenger_arrival');
-  set47aTacticalActive(harasser, simTime >= 75 || activeBeat === 'scavenger_arrival');
-  set47aTacticalActive(thief, simTime >= 75 || activeBeat === 'scavenger_arrival');
-  set47aTacticalActive(recoveryTug, simTime >= 270 || activeBeat === 'recovery_tug');
-  stage47aHandoffActors(state, recoveryTug, simTime, activeBeat);
+  set47aTacticalActive(interceptor, scavengerOpen, state);
+  set47aTacticalActive(harasser, scavengerOpen, state);
+  set47aTacticalActive(thief, scavengerOpen, state);
+  set47aTacticalActive(recoveryTug, recoveryOpen, state);
+  stage47aHandoffActors(state, recoveryTug, simTime, activeBeat, recoveryOpen);
   if (!harasser || !harasser.alive) return;
-  const shouldFire = (simTime >= 75 && simTime <= 76.25) || (activeBeat === 'scavenger_arrival' && simTime <= 76.25);
+  const shouldFire = activeBeat === 'scavenger_arrival' && simTime <= 76.25;
   harasser.data.intent = shouldFire
     ? {
         fire: true,

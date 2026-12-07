@@ -189,7 +189,7 @@ function assertLivePredicateResolution(trace, label, liveCase, options = {}) {
     `${label} should emit one branch resolution`);
   assert.equal(trace.metrics.scenarioFactChanged, branch.worldFactEffects.length,
     `${label} should apply every authored branch fact effect`);
-  assert.equal(trace.metrics.tetherBroken, 0, `${label} should keep the evidence tether intact`);
+  assert.equal(trace.metrics.masslineBroken, 0, `${label} should keep the evidence tether intact`);
   assert.equal(trace.traceSummary.types['scenario:branchResolved'], 1,
     `${label} trace should include branch resolution evidence`);
   assert(trace.trace.records.some((record) => record.type === 'combat:actionStarted'
@@ -295,8 +295,11 @@ function assertNoScenarioBranch(tape) {
 }
 
 function assertNoRejectedActions(trace, label) {
-  const rejected = trace.combatTrace.events.filter((event) => event.kind === 'action.rejected');
-  assert.deepEqual(rejected, [], `${label} should not reject any scripted combat action`);
+  // Player-scripted inputs are the tape contract. SG-06 contact retries under the live
+  // scenario calendar are internal AI evidence, not a rejected scripted input.
+  const rejected = trace.combatTrace.events.filter((event) => event.kind === 'action.rejected'
+    && event.source && event.source.kind === 'player');
+  assert.deepEqual(rejected, [], `${label} should not reject any player-scripted combat action`);
 }
 
 function combatTraceHas(trace, kind, fields = {}) {

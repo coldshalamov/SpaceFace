@@ -683,6 +683,7 @@ export function createAttachmentService(context) {
       actorId: actorId == null ? attachment.ownerId : actorId,
       targetId: attachment.targetId,
       attachmentId: attachment.id,
+      attachmentDefId: attachment.defId,
       reason,
       tension: attachment.lastTension,
       impulse: attachment.lastImpulse,

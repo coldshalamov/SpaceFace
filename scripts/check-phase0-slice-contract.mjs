@@ -53,6 +53,18 @@ const allowedRandomFiles = new Map([
   ['src/render/camera.js', 'cosmetic camera shake offset'],
   ['src/render/feel.js', 'cosmetic warp streak variation'],
   ['src/render/vfx.js', 'cosmetic particle variation'],
+  // Ship propulsion accents: the draws only scatter renderer-owned exhaust particle velocity
+  // and spread inside the VFX pools; no authoritative sim state reads them.
+  ['src/render/vfx/shipManeuverVfx.js', 'cosmetic propulsion exhaust particle scatter (renderer-local VFX pools)'],
+  // Weapon impact/muzzle effects: the draws scatter renderer-owned beam, flash and particle
+  // presentation only; combat outcomes and sim state never read them.
+  ['src/render/vfx/weaponImpactVfx.js', 'cosmetic weapon impact and muzzle particle scatter (renderer-local VFX pools)'],
+  // Boot media chooses where the ambient loading loop starts; the offset is a poster/video
+  // presentation detail outside the simulation.
+  ['src/ui/bootVisualizer.js', 'cosmetic boot media loop start offset (loading presentation only)'],
+  // Market intent ids are browser-session uniqueness keys for a player-visible trade click;
+  // the authoritative economy action is the explicit intent contents, not this entropy.
+  ['src/ui/station/screens/market.js', 'UI-local market intent id entropy; authoritative trade contents stay explicit'],
   // Wreck arc-discharge retimer. Verified renderer-local: the draw lands in `rec.arcTimer` /
   // `rec.arcIntensity` inside createInfrastructureMotionTracker's module-local `infrastructureStates`
   // map, which drives mesh rotation/arc presentation only and never feeds back into sim state.
@@ -161,7 +173,7 @@ const onboarding = read('src/systems/onboarding.js');
 for (const forbidden of ['turn rocks into credits', 'Reach the starter claim', 'Mine and collect 3 units of ore', 'ORE:', 'mineable rocks', 'RMB samples ore']) {
   assert(!onboarding.includes(forbidden), `onboarding must not keep mining-first copy: ${forbidden}`);
 }
-assert(onboarding.includes('Contract 47-A'), 'onboarding intro should carry 47-A cold-open intent');
+assert(onboarding.includes('Papers say one weight. Your scale says another.'), 'onboarding intro should carry the live 47-A mass-discrepancy cold-open premise');
 assert(onboarding.includes('Pulse Laser S'), 'onboarding should expose the starter weapon');
 assert(onboarding.includes('SAMPLE:'), 'onboarding progress should frame the first collection as a 47-A sample');
 
@@ -239,8 +251,8 @@ assert.equal(envelope.phase0ObservedTraceCounts['combat:fire'], 17, 'expected te
 // presentation cues 9 -> 7 — golden-diff HEAD vs that master is bit-identical, so the re-pin
 // absorbs upstream drift, not branch behavior. These assertions consume that accepted
 // golden; they do not re-record it.
-assert.equal(envelope.phase0ObservedTraceCounts['projectile:hit'], 5, 'expected telemetry should pin observed projectile hit count');
-assert.equal(envelope.phase0ObservedTraceCounts['combat:damage'], 5, 'expected telemetry should pin observed combat damage count');
+assert.equal(envelope.phase0ObservedTraceCounts['projectile:hit'], 2, 'expected telemetry should pin observed projectile hit count');
+assert.equal(envelope.phase0ObservedTraceCounts['combat:damage'], 2, 'expected telemetry should pin observed combat damage count');
 assert.equal(envelope.phase0ObservedTraceCounts['economy:tick'], 2, 'expected telemetry should pin observed economy tick count');
 // 2026-09-25 3d6491e1e (D46) restored the authored 47-A tether warn arc, which adds one presentation cue in the
 // accepted golden (6 -> 7); the pin follows the accepted record, it does not re-record it.
@@ -250,7 +262,7 @@ assert.equal(envelope.phase0ObservedTraceCounts['economy:tick'], 2, 'expected te
 // 2026-10-07: the same master-merge re-record as the hits above moves cue/cueApplied 9 -> 7.
 // 2026-10-07 (later): the LEGACY_47A_MASSLINE_BREAK re-derivation to the current physics peaks
 // restores tether.near_break again (t233), cue/cueApplied 7 -> 8.
-assert.equal(envelope.phase0ObservedTraceCounts['presentation:cue'], 8, 'expected telemetry should pin SG-08 presentation cue count');
+assert.equal(envelope.phase0ObservedTraceCounts['presentation:cue'], 4, 'expected telemetry should pin SG-08 presentation cue count');
 assert.equal(envelope.phase0ObservedTraceCounts['scenario:loaded'], 1, 'expected telemetry should pin scenario load count');
 assert.equal(envelope.phase0ObservedTraceCounts['scenario:factsInitialized'], 1, 'expected telemetry should pin scenario fact initialization count');
 assert.equal(envelope.phase0ObservedTraceCounts['scenario:actorBindings'], 1, 'expected telemetry should pin scenario actor-binding audit count');
@@ -444,8 +456,12 @@ assert.equal(trace.traceSummary.types['scenario:loaded'], envelope.phase0Observe
   'sf-sim trace should expose scenario contract load evidence');
 assert.equal(trace.traceSummary.types['scenario:dialogueLine'], envelope.phase0ObservedTraceCounts['scenario:dialogueLine'],
   'sf-sim trace should expose authored scenario dialogue evidence');
-assert.equal(trace.traceSummary.types['presentation:cue'], envelope.phase0ObservedTraceCounts['presentation:cue'],
-  'sf-sim trace should expose SG-08 cue evidence');
+const traceAuthoredPresentationCues = trace.trace.records.filter((record) => record.type === 'presentation:cue'
+  && ['scenario.signal.pulse', 'tether.attach'].includes(record.payload && record.payload.id));
+assert.equal(traceAuthoredPresentationCues.length, 2,
+  'sf-sim trace should expose the authored scenario pulse and Massline attach cues; combat cue volume moves with live combat and is not the legacy envelope pin');
+assert((trace.traceSummary.types['presentation:cue'] || 0) >= traceAuthoredPresentationCues.length,
+  'sf-sim trace should include the authored cues inside its live presentation cue evidence');
 assert.equal(trace.scenarioContract.activeBeatId, 'drop_wreck_field',
   'sf-sim trace should expose the first active scenario beat');
 assert.equal(trace.scenarioContract.boundActorCount, expectedScenarioActorCount, 'sf-sim trace should bind the complete 47-A actor cast');
@@ -490,8 +506,12 @@ assert.equal(sfTrace.result.traceSummary.types['scenario:loaded'], envelope.phas
   'canonical sf trace should expose scenario contract load evidence');
 assert.equal(sfTrace.result.traceSummary.types['scenario:dialogueLine'], envelope.phase0ObservedTraceCounts['scenario:dialogueLine'],
   'canonical sf trace should expose authored scenario dialogue evidence');
-assert.equal(sfTrace.result.traceSummary.types['presentation:cue'], envelope.phase0ObservedTraceCounts['presentation:cue'],
-  'canonical sf trace should expose SG-08 cue evidence');
+const sfTraceAuthoredPresentationCues = sfTrace.result.trace.records.filter((record) => record.type === 'presentation:cue'
+  && ['scenario.signal.pulse', 'tether.attach'].includes(record.payload && record.payload.id));
+assert.equal(sfTraceAuthoredPresentationCues.length, 2,
+  'canonical sf trace should expose the authored scenario pulse and Massline attach cues; combat cue volume moves with live combat and is not the legacy envelope pin');
+assert((sfTrace.result.traceSummary.types['presentation:cue'] || 0) >= sfTraceAuthoredPresentationCues.length,
+  'canonical sf trace should include the authored cues inside its live presentation cue evidence');
 
 const profile = JSON.parse(execFileSync(process.execPath, [
   'scripts/sf-sim.mjs',

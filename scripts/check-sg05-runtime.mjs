@@ -60,16 +60,22 @@ assert.equal(counts['scenario:actorBindings'], 1, 'scenario trace should prove a
 assert.equal(counts['scenario:beatEntered'], 1, 'scenario trace should prove beat entry');
 assert.equal(counts['scenario:dialogueLine'], 1, 'scenario trace should prove authored dialogue execution for the first beat');
 assert.equal(counts['tether:attached'], 1, 'scenario trace should prove the first Massline attach');
+const isAuthoredScenarioTetherCue = (record) => {
+  const payload = record && record.payload || {};
+  const id = String(payload.id || '');
+  if (id.startsWith('scenario.')) return true;
+  // Ambient traffic can attach ordinary tow lines during the long scenario run. The authored
+  // 47-A evidence line is the player's Massline; counting every generic tether.attach cue would
+  // pin unrelated sector traffic rather than the scenario handoff.
+  return id.startsWith('tether.') && payload.payload && payload.payload.attachmentDefId === 'attachment_massline';
+};
 const smokePresentationCues = result.trace.records.filter((record) => record.type === 'presentation:cue');
-const smokeScenarioTetherCues = smokePresentationCues.filter((record) => {
-  const id = String(record.payload && record.payload.id || '');
-  return id.startsWith('scenario.') || id.startsWith('tether.');
-});
+const smokeScenarioTetherCues = smokePresentationCues.filter(isAuthoredScenarioTetherCue);
 // The ordinary action_attach Massline is fail-closed against load-induced breakage. A warning
 // here would claim a failure that this input tape cannot cause. Real overload warning routing is
 // exercised with an explicitly breakable endpoint in check-sg02-tether-resilience.mjs.
-assert.equal(counts['tether:nearBreak'] || 0, 0, 'ordinary scenario towing must not invent impending breakage');
-assert.equal(counts['tether:broken'] || 0, 0, 'ordinary scenario towing must retain its line');
+assert.equal(result.metrics.masslineNearBreak, 0, 'ordinary scenario Massline towing must not invent impending breakage');
+assert.equal(result.metrics.masslineBroken, 0, 'ordinary scenario Massline towing must retain its line');
 assert.equal(smokeScenarioTetherCues.length, 2,
   'scenario trace should route the first beat and actual Massline attach through SG-08');
 assert.deepEqual([...new Set(smokeScenarioTetherCues.map((record) => record.payload.id))].sort(), [
@@ -120,14 +126,11 @@ assert((progressed.traceSummary.types['scenario:beatEntered'] || 0) >= 3,
 assert.equal(progressed.traceSummary.types['scenario:dialogueLine'], 3,
   'progressed trace should execute one authored dialogue line for each entered beat through scavenger arrival');
 const progressedPresentationCues = progressed.trace.records.filter((record) => record.type === 'presentation:cue');
-const progressedScenarioTetherCues = progressedPresentationCues.filter((record) => {
-  const id = String(record.payload && record.payload.id || '');
-  return id.startsWith('scenario.') || id.startsWith('tether.');
-});
-assert.equal(progressed.traceSummary.types['tether:nearBreak'] || 0, 0,
-  'the ordinary scenario line must not acquire a false overload warning in later beats');
-assert.equal(progressed.traceSummary.types['tether:broken'] || 0, 0,
-  'the ordinary scenario line must remain attached through scavenger arrival');
+const progressedScenarioTetherCues = progressedPresentationCues.filter(isAuthoredScenarioTetherCue);
+assert.equal(progressed.metrics.masslineNearBreak, 0,
+  'the ordinary scenario Massline must not acquire a false overload warning in later beats');
+assert.equal(progressed.metrics.masslineBroken, 0,
+  'the ordinary scenario Massline must remain attached through scavenger arrival');
 assert.equal(progressedScenarioTetherCues.length, 4,
   'progressed run should route the three entered beats and actual Massline attach through SG-08');
 assert.deepEqual([...new Set(progressedScenarioTetherCues.map((record) => record.payload.id))].sort(), [

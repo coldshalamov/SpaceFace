@@ -28,7 +28,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import os from 'node:os';
 import { stableEntityKeyOf } from '../../src/core/stableEntityIdentity.js';
-import { isHostileToPlayer } from '../../src/systems/scannerReadModel.js';
+import { comparePersistentSnapshots, persistentSnapshot } from '../lib/persistentSet.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPLAY_DIR = join(ROOT, 'design', 'program', 'engine', 'replays');
@@ -91,62 +91,6 @@ function familyCounts(state) {
   return sorted;
 }
 
-// The reload lock is not a whole-world snapshot. Adventure saves intentionally regenerate the
-// ambient sector; the comparable set is the stable-identity delta play can observe.
-function persistentEntityFacts(state, entity) {
-  if (!entity || entity.isPlayer || entity.id === state.playerId) return null;
-  const key = stableEntityKeyOf(entity);
-  if (!key) return null;
-  const data = entity.data || {};
-  const flags = entity.flags || {};
-  const player = state.entities && state.entities.get(state.playerId);
-  const playerTeam = player ? player.team : 1;
-  let engaged = false;
-  if ((entity.type === 'ship' || entity.type === 'drone') && player && player.pos && entity.pos
-    && isHostileToPlayer(entity, playerTeam, state)) {
-    const combat = data.combat || {};
-    const dx = entity.pos.x - player.pos.x;
-    const dz = entity.pos.z - player.pos.z;
-    engaged = combat.targetId === state.playerId || combat.lockTarget === state.playerId
-      || dx * dx + dz * dz <= 1000 * 1000;
-  }
-  const resourceTouched = entity.type === 'asteroid' && !!(data.resourceBodyId || data.tethered
-    || data.displaced || data.tracked || data.playerModified || data.missionOwned || data.authoredBoulderId);
-  const durable = !!(data.worldRecordId || data.jobId || data.missionId || flags.persistent
-    || flags.missionPinned || data.oneOffId || data.spawnedOnce);
-  if (!durable && !resourceTouched && !engaged) return null;
-  const facts = {
-    type: entity.type,
-    alive: entity.alive !== false,
-    x: entity.pos && Number.isFinite(entity.pos.x) ? entity.pos.x : null,
-    z: entity.pos && Number.isFinite(entity.pos.z) ? entity.pos.z : null,
-    vx: entity.vel && Number.isFinite(entity.vel.x) ? entity.vel.x : null,
-    vz: entity.vel && Number.isFinite(entity.vel.z) ? entity.vel.z : null,
-    rot: Number.isFinite(entity.rot) ? entity.rot : null,
-    angVel: Number.isFinite(entity.angVel) ? entity.angVel : null,
-    hull: Number.isFinite(entity.hull) ? entity.hull : null,
-    shield: Number.isFinite(entity.shield) ? entity.shield : null,
-    jobId: data.jobId ?? null,
-    missionId: data.missionId ?? null,
-  };
-  if (entity.type === 'asteroid') {
-    facts.oreHp = Number.isFinite(data.oreHP) ? data.oreHP : (Number.isFinite(entity.oreHp) ? entity.oreHp : null);
-    facts.oreHpMax = Number.isFinite(data.oreHPMax) ? data.oreHPMax : (Number.isFinite(entity.oreHpMax) ? entity.oreHpMax : null);
-    facts.yieldU = Number.isFinite(data.yieldU) ? data.yieldU : (Number.isFinite(entity.yieldU) ? entity.yieldU : null);
-    facts.resourceBodyId = data.resourceBodyId ?? null;
-  }
-  return [key, facts];
-}
-
-function persistentSnapshot(state) {
-  const out = {};
-  for (const entity of state.entityList) {
-    const row = persistentEntityFacts(state, entity);
-    if (row) out[row[0]] = row[1];
-  }
-  return out;
-}
-
 async function loadHarness() {
   const harness = await import('../../src/testing/bots/harness.js');
   const pilot = await import('../../src/testing/bots/pilotBot.js');
@@ -177,23 +121,11 @@ const OPS = {
     if (player) ctx.rt.getSystem('combat').kill(player, null, { cause: 'behaviour-lock' });
   },
   async restartRun(ctx, op) {
-    const { runNewGameSimBoot } = await import('../../src/core/newGameBoot.js');
-    const { applySandboxSetup } = await import('../../src/ui/sandbox/sandboxSetup.js');
     const { rt } = ctx;
-    const launch = ctx.launch;
     const seed = op.seed ?? ctx.spec.boot.seed;
-    const registry = { get: (n) => rt.getSystem(n), ctx: { state: rt.state, bus: rt.bus, helpers: rt.getHelpers() } };
-    const boot = await runNewGameSimBoot({
-      state: rt.state, helpers: rt.getHelpers(), bus: rt.bus, registry,
-      opts: { seed, crucibleLaunch: true, crucibleSetup: launch },
-      awaitPhysicsPrep: true,
-      beforeScenePrepared: async () => {
-        const applied = applySandboxSetup({ state: rt.state, bus: rt.bus, helpers: rt.getHelpers(), registry }, launch);
-        return applied && applied.ok === true;
-      },
-    });
-    if (!boot || boot.ok !== true) throw new Error(`restart boot failed ${JSON.stringify(boot)}`);
-    rt.state.mode = 'flight';
+    await rt.simHost.reboot({ kind: 'swarm',
+      opts: { seed, crucibleLaunch: true, crucibleSetup: ctx.launch } });
+    await rt.simHost.enterFlight({ steps: 0 });
     rt.bus.emit('game:started', { headlessBot: true });
     ctx.bot = ctx.makeBot();
     ctx.bridge.releaseAll();
@@ -267,14 +199,29 @@ const OPS = {
 
 async function bootRun(spec, H) {
   const b = spec.boot;
+  const { bootSimHost } = await import('../test-kit/simHost.mjs');
+  let launch = null;
+  let opts = { seed: b.seed };
   if (b.kind === 'swarm') {
-    const config = H.harness.swarmLaunchConfig({ seed: b.seed, hullId: b.hullId || 'ship_hornet', loadout: b.loadout || null, wave: b.wave || 1 });
-    if (b.arenaId) config.survivalSetup.arenaId = b.arenaId;
-    const rt = await H.harness.bootHeadlessGame({ seed: b.seed, swarm: true, config });
-    return { rt, launch: config };
+    launch = H.harness.swarmLaunchConfig({ seed: b.seed, hullId: b.hullId || 'ship_hornet', loadout: b.loadout || null, wave: b.wave || 1 });
+    if (b.arenaId) launch.survivalSetup.arenaId = b.arenaId;
+    opts = { seed: b.seed, crucibleLaunch: true, crucibleSetup: launch };
   }
-  const rt = await H.harness.bootHeadlessGame({ seed: b.seed, swarm: false });
-  return { rt, launch: null };
+  const simHost = await bootSimHost({
+    seed: b.seed,
+    boot: { kind: b.kind === 'swarm' ? 'swarm' : 'adventure', opts },
+  });
+  await simHost.enterFlight({ steps: 0 });
+  const rt = {
+    state: simHost.state,
+    bus: simHost.bus,
+    simHost,
+    getSystem: (name) => simHost.registry.get(name),
+    getHelpers: () => simHost.runtime.getHelpers(),
+    step: () => simHost.step(1),
+    dispose: () => simHost.dispose(),
+  };
+  return { rt, launch };
 }
 
 async function runChild(spec, variant, outPath) {
@@ -358,9 +305,8 @@ async function runChild(spec, variant, outPath) {
     if (reloadTick != null && i === reloadTick && !reloaded) {
       const saveSys = rt.getSystem('save');
       const envelope = saveSys.serialize('behaviour-lock');
-      const ok = saveSys.loadEnvelope(envelope, 'behaviour-lock');
-      await H.drv.preparePhysicsBackend(registry, state, 'rapier-dynamic', { reset: true, sg02Snapshot: envelope.data && envelope.data.physics });
-      reloaded = { ok, tick: state.tick };
+      const reloadResult = await rt.simHost.reload(envelope, 'behaviour-lock');
+      reloaded = { ok: reloadResult.ok, tick: state.tick };
       // Held keys survive in the bridge exactly as they would for a player who keeps holding them.
     }
     if (persistentTick != null && i === persistentTick && !persistentAtReload) {
@@ -391,7 +337,7 @@ async function runChild(spec, variant, outPath) {
     }
     if (spec.driver.kind !== 'tape') ctx.bridge.apply(intent || { keys: new Set(), fire: false });
     else ctx.bridge.frame++;
-    rt.step(DT);
+    await rt.step(DT);
     ctx.bridge.drainActionReceipts();
     pulseChain = fnvMix(pulseChain, poseDigest(state));
     pulseChain = fnvMix(pulseChain, evCount);
@@ -439,7 +385,8 @@ async function runSfSim47a(spec, variant, outPath) {
   const { spawnSync } = await import('node:child_process');
   const args = ['scripts/sf-sim.mjs', 'run', '47a', '--seed', String(spec.seed), '--ticks', String(spec.ticks),
     '--inputs', spec.inputs, '--hash'];
-  if (variant === 'reload') args.push('--reload-at', String(spec.reloadAt));
+  if (variant === 'reload' || variant === 'reload2') args.push('--reload-at', String(spec.reloadAt));
+  else if (spec.reloadAt != null) args.push('--canonicalize-at', String(spec.reloadAt));
   const run = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (run.status !== 0) throw new Error(`sf-sim failed: ${(run.stderr || run.stdout).slice(-400)}`);
   const out = JSON.parse(run.stdout);
@@ -449,7 +396,8 @@ async function runSfSim47a(spec, variant, outPath) {
       pop: { digest: 'external', n: 0 }, ev: { digest: 'external', n: 0 } }],
     pulses: '',
     final: variant === 'main' ? { sha256: out.sha256, metricsDigest: sha(JSON.stringify(out.metrics ?? null)), traceDigest: sha(JSON.stringify(out.traceSummary ?? null)) } : { sha256: out.sha256 },
-    eventsByName: variant === 'main' ? (out.traceSummary?.types ?? {}) : {}, reloaded: variant === 'reload' ? { ok: true, tick: spec.reloadAt } : null, notes: [],
+    eventsByName: variant === 'main' ? (out.traceSummary?.types ?? {}) : {}, reloaded: (variant === 'reload' || variant === 'reload2') ? { ok: true, tick: spec.reloadAt } : null, notes: [],
+    persistentAtReload: variant === 'main' ? out.persistentAtCanonical : out.persistentAtReload,
   };
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, JSON.stringify(result));
@@ -511,41 +459,12 @@ function diffRuns(expected, actual) {
   return fields.size ? { fields: [...fields], tick } : null;
 }
 
-function comparePersistentSets(main, rel) {
-  const a = main && main.persistentAtReload && typeof main.persistentAtReload === 'object' ? main.persistentAtReload : null;
-  const b = rel && rel.persistentAtReload && typeof rel.persistentAtReload === 'object' ? rel.persistentAtReload : null;
-  if (!a || !b) return { identical: false, differences: ['missing persistent-set snapshot'] };
-  const differences = [];
-  // The uninterrupted run defines the stable persistent set. Save serialization can itself
-  // stamp/capture additional ambient bodies; those belong to regeneration unless they were
-  // already stable in the run being interrupted.
-  for (const key of Object.keys(a).sort()) {
-    const av = a[key]; const bv = b[key];
-    if (!av) differences.push(`${key}: absent in straight run, present after reload`);
-    else if (!bv) differences.push(`${key}: present in straight run, absent after reload`);
-    else {
-      for (const field of [...new Set([...Object.keys(av), ...Object.keys(bv)])].sort()) {
-        if (JSON.stringify(av[field]) !== JSON.stringify(bv[field])) {
-          differences.push(`${key}.${field}: ${JSON.stringify(av[field])} -> ${JSON.stringify(bv[field])}`);
-          break;
-        }
-      }
-    }
-    if (differences.length >= 8) break;
-  }
-  return { identical: differences.length === 0, differences };
-}
 
 // Reload correctness has two separate parts: the stable persistent set must match the
 // uninterrupted run at the reload tick, and the post-load continuation must be deterministic
 // run-to-run. The ambient regenerated world is deliberately not compared wholesale.
 function reloadVerdict(main, rel, rel2, atTick) {
-  // sf-sim-47a is still an external process boundary: it proves its reload inside sf-sim and
-  // cannot expose the live entity set. The production-host port removes this boundary; until
-  // then the stable-set rule applies to in-process Adventure replays, while the external one
-  // still proves run-to-run determinism below.
-  const external = main && main.external === 'sf-sim-47a';
-  const persistent = external ? { identical: true, differences: [] } : comparePersistentSets(main, rel);
+  const persistent = comparePersistentSnapshots(main && main.persistentAtReload, rel && rel.persistentAtReload);
   const repeatDiff = rel2 ? diffRuns(rel, rel2) : { fields: ['missing-repeat'], tick: atTick };
   return { identical: persistent.identical && !repeatDiff,
     persistentIdentical: persistent.identical,

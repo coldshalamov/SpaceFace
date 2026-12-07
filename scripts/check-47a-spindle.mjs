@@ -44,7 +44,7 @@ assertBeatEntered(result, 'stabilize_spindle');
 assert(result.scenarioContract.enteredBeatIds.indexOf('stabilize_spindle') >
   result.scenarioContract.enteredBeatIds.indexOf('drop_wreck_field'),
 'stabilize_spindle should follow the drop beat');
-assert.equal(result.metrics.tetherAttached, 1, 'runtime should create exactly one Massline attachment');
+assert.equal(result.metrics.masslineAttached, 1, 'runtime should create exactly one Massline attachment');
 assert(result.metrics.firstTetherAttachTick != null && result.metrics.firstTetherAttachTick <= 60 * 60,
   'runtime should attach the Massline within the authored 60s target');
 
