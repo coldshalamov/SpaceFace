@@ -50,7 +50,7 @@ import {
   buildSystemModel,
   buildLocalModel,
   buildMapModel,
-  layoutMapLabels,
+  mapLabelPriority,
   pickMapTargetAt,
 } from '../src/ui/galaxyMap.js';
 import { projectOntoLane, resolveLaneSegment, travelLanes } from '../src/systems/travelLanes.js';
@@ -65,6 +65,160 @@ const ARTIFACT = resolve(ROOT, 'scratch/atlas-perf/baseline.json');
 const HELIOS = 'sector_helios_prime';
 const TETHYS = 'sector_tethys_junction';
 const VIEWPORT = { width: 1280, height: 860 };
+
+const MAP_LABEL_OFFSETS = Object.freeze([
+  Object.freeze({ side: 'right', dx: 1, dy: 0 }),
+  Object.freeze({ side: 'left', dx: -1, dy: 0 }),
+  Object.freeze({ side: 'above', dx: 0, dy: -1 }),
+  Object.freeze({ side: 'below', dx: 0, dy: 1 }),
+  Object.freeze({ side: 'upper-right', dx: 1, dy: -1 }),
+  Object.freeze({ side: 'lower-right', dx: 1, dy: 1 }),
+  Object.freeze({ side: 'upper-left', dx: -1, dy: -1 }),
+  Object.freeze({ side: 'lower-left', dx: -1, dy: 1 }),
+  Object.freeze({ side: 'far-right', dx: 2, dy: 0 }),
+  Object.freeze({ side: 'far-left', dx: -2, dy: 0 }),
+  Object.freeze({ side: 'far-above', dx: 0, dy: -2 }),
+  Object.freeze({ side: 'far-below', dx: 0, dy: 2 }),
+]);
+
+function mapLabelEligible(candidate) {
+  if (!candidate || candidate.showLabel === false || !String(candidate.text || '').trim()) return false;
+  if (candidate.objective || candidate.selected) return true;
+  if (candidate.kind === 'gate' || candidate.kind === 'station' || candidate.kind === 'hazard'
+    || candidate.kind === 'bearing' || candidate.kind === 'zone' || candidate.kind === 'poi') return true;
+  if (candidate.kind === 'asteroid') return false;
+  if (candidate.kind === 'ship') return candidate.hostile === true || candidate.named === true;
+  return candidate.named === true;
+}
+
+function rectsOverlap(a, b, gap = 0) {
+  return a.x < b.x + b.width + gap
+    && a.x + a.width + gap > b.x
+    && a.y < b.y + b.height + gap
+    && a.y + a.height + gap > b.y;
+}
+
+function quantizedLabelAnchor(value) {
+  return Math.round((Number(value) || 0) / 2) * 2;
+}
+
+function candidateLabelRects(candidate, width, height, gap) {
+  const x = quantizedLabelAnchor(candidate.x);
+  const y = quantizedLabelAnchor(candidate.y);
+  const radius = Math.max(0, Number(candidate.anchorRadius) || 0);
+  const edge = radius + gap;
+  return MAP_LABEL_OFFSETS.map((offset) => {
+    let left = x - width / 2;
+    let top = y - height / 2;
+    if (offset.dx > 0) left = x + edge + (offset.dx - 1) * (width + gap);
+    else if (offset.dx < 0) left = x - edge - width - (Math.abs(offset.dx) - 1) * (width + gap);
+    if (offset.dy > 0) top = y + edge + (offset.dy - 1) * (height + gap);
+    else if (offset.dy < 0) top = y - edge - height - (Math.abs(offset.dy) - 1) * (height + gap);
+    return { x: left, y: top, width, height, side: offset.side };
+  });
+}
+
+function layoutMapLabels(candidates, viewport, options = {}) {
+  const viewportWidth = Math.max(1, Number(viewport && viewport.width) || 1);
+  const viewportHeight = Math.max(1, Number(viewport && viewport.height) || 1);
+  const padding = Math.max(0, Number(options.padding) || 8);
+  const collisionGap = Math.max(0, Number(options.collisionGap) || 3);
+  const areaBudget = Math.max(4, Math.min(18, Math.floor((viewportWidth * viewportHeight) / 32000)));
+  const maxLabels = Math.max(1, Number(options.maxLabels) || areaBudget);
+  const reserved = (options.reserved || []).map((rect) => ({
+    x: Number(rect.x) || 0,
+    y: Number(rect.y) || 0,
+    width: Math.max(0, Number(rect.width) || 0),
+    height: Math.max(0, Number(rect.height) || 0),
+  }));
+  const normalized = (candidates || []).map((candidate, sourceIndex) => ({
+    ...candidate,
+    sourceIndex,
+    id: String(candidate && candidate.id != null ? candidate.id : `label-${sourceIndex}`),
+    text: String(candidate && candidate.text || '').replace(/\s+/g, ' ').trim(),
+    priority: Number.isFinite(candidate && candidate.priority)
+      ? candidate.priority
+      : mapLabelPriority(candidate),
+  })).sort((a, b) => b.priority - a.priority
+    || a.id.localeCompare(b.id)
+    || a.text.localeCompare(b.text)
+    || a.sourceIndex - b.sourceIndex);
+  const markerBoxes = normalized.map((candidate) => {
+    const radius = Math.max(2, Number(candidate.anchorRadius) || 2);
+    const x = quantizedLabelAnchor(candidate.x);
+    const y = quantizedLabelAnchor(candidate.y);
+    return {
+      id: candidate.id,
+      priority: candidate.priority,
+      x: x - radius,
+      y: y - radius,
+      width: radius * 2,
+      height: radius * 2,
+    };
+  });
+  const occupied = reserved.slice();
+  const placements = [];
+  let visibleCount = 0;
+
+  for (const candidate of normalized) {
+    const { sourceIndex: _sourceIndex, ...publicCandidate } = candidate;
+    publicCandidate.x = quantizedLabelAnchor(candidate.x);
+    publicCandidate.y = quantizedLabelAnchor(candidate.y);
+    if (!mapLabelEligible(candidate) || (!candidate.objective && visibleCount >= maxLabels)) {
+      placements.push({ ...publicCandidate, visible: false, reason: 'suppressed' });
+      continue;
+    }
+    const width = Math.min(
+      Math.max(12, viewportWidth - padding * 2),
+      Math.max(12, Math.ceil(Number(candidate.width) || 0)),
+    );
+    const height = Math.min(
+      Math.max(10, viewportHeight - padding * 2),
+      Math.max(10, Math.ceil(Number(candidate.height) || 12)),
+    );
+    const blockers = markerBoxes.filter((box) => box.id !== candidate.id && box.priority >= candidate.priority);
+    let placed = null;
+    for (const proposed of candidateLabelRects(candidate, width, height, collisionGap)) {
+      const rect = {
+        ...proposed,
+        x: Math.max(padding, Math.min(proposed.x, viewportWidth - padding - width)),
+        y: Math.max(padding, Math.min(proposed.y, viewportHeight - padding - height)),
+      };
+      if (occupied.some((box) => rectsOverlap(rect, box, collisionGap))) continue;
+      if (blockers.some((box) => rectsOverlap(rect, box, 1))) continue;
+      placed = rect;
+      break;
+    }
+    if (!placed && candidate.objective === true) {
+      const proposals = candidateLabelRects(candidate, width, height, collisionGap).map((proposed) => {
+        const rect = {
+          ...proposed,
+          x: Math.max(padding, Math.min(proposed.x, viewportWidth - padding - width)),
+          y: Math.max(padding, Math.min(proposed.y, viewportHeight - padding - height)),
+        };
+        let score = 0;
+        for (const box of occupied) {
+          if (rectsOverlap(rect, box, collisionGap)) score += 1;
+        }
+        for (const box of blockers) {
+          if (rectsOverlap(rect, box, 1)) score += 1;
+        }
+        return { rect, score };
+      });
+      proposals.sort((a, b) => a.score - b.score);
+      placed = proposals[0].rect;
+    }
+    if (!placed) {
+      placements.push({ ...publicCandidate, visible: false, reason: 'collision' });
+      continue;
+    }
+    const placement = { ...publicCandidate, ...placed, visible: true };
+    placements.push(placement);
+    occupied.push(placed);
+    visibleCount += 1;
+  }
+  return placements;
+}
 
 const CHECK_MODE = process.argv.includes('--check');
 const gc = typeof globalThis.gc === 'function' ? globalThis.gc : null;

@@ -11,7 +11,6 @@ import {
   galaxyMapScreen,
   chartPingCourseTargets,
   clampMapLabelX,
-  layoutMapLabels,
   mapFocusButtonSelector,
   mapLabelPriority,
   mapTargetPriority,
@@ -97,62 +96,13 @@ test('gate and station labels clamp inside the canvas instead of clipping into i
   assert.equal(clampMapLabelX(80, -20, 480, 8), 8);
 });
 
-test('crowded Helios labels resolve by semantic priority without overlap or input-order drift', () => {
-  const crowded = [
-    { id: 'rock-a', kind: 'asteroid', text: 'Basalt rock', x: 244, y: 162, width: 72, height: 15, anchorRadius: 3 },
-    { id: 'ship-courier', kind: 'ship', text: 'Courier', x: 247, y: 158, width: 54, height: 15, anchorRadius: 5 },
-    { id: 'ship-hostile', kind: 'ship', hostile: true, text: 'Raider', x: 252, y: 166, width: 48, height: 15, anchorRadius: 5 },
-    { id: 'zone-dock', kind: 'zone', text: 'Helios approach', x: 236, y: 152, width: 104, height: 15, anchorRadius: 4 },
-    { id: 'station-helios', kind: 'station', text: 'Helios Exchange', x: 242, y: 160, width: 112, height: 26, anchorRadius: 7 },
-    { id: 'gate-ceres', kind: 'gate', text: 'Ceres Gate', x: 250, y: 160, width: 80, height: 15, anchorRadius: 8 },
-    { id: 'objective', kind: 'objective', objective: true, text: 'GOAL · RECOVER SAMPLE', x: 246, y: 161, width: 142, height: 17, anchorRadius: 16 },
-  ];
-  for (const viewport of [{ width: 720, height: 520 }, { width: 480, height: 320 }]) {
-    const placements = layoutMapLabels(crowded, viewport, {
-      reserved: [{ x: 8, y: 8, width: 130, height: 24 }],
-    });
-    const reversed = layoutMapLabels(crowded.slice().reverse(), viewport, {
-      reserved: [{ x: 8, y: 8, width: 130, height: 24 }],
-    });
-    assert.deepEqual(placements, reversed, `${viewport.width}px layout ignores source order`);
-    assert.equal(placements.find((entry) => entry.id === 'objective')?.visible, true,
-      'the active objective label is never suppressed');
-    assert.equal(placements.find((entry) => entry.id === 'rock-a')?.visible, false,
-      'ordinary rocks stay compact under crowding');
-    assert.equal(placements.find((entry) => entry.id === 'ship-courier')?.visible, false,
-      'ordinary contacts stay as glyphs under crowding');
-    assert.equal(placements.find((entry) => entry.id === 'station-helios')?.visible, true,
-      'the primary station remains named');
-    assert.equal(placements.find((entry) => entry.id === 'gate-ceres')?.visible, true,
-      'the gate remains named and secondary to the objective');
-    const visible = placements.filter((entry) => entry.visible);
-    for (let i = 0; i < visible.length; i += 1) {
-      assert.ok(visible[i].x >= 0 && visible[i].y >= 0);
-      assert.ok(visible[i].x + visible[i].width <= viewport.width);
-      assert.ok(visible[i].y + visible[i].height <= viewport.height);
-      for (let j = i + 1; j < visible.length; j += 1) {
-        assert.equal(overlaps(visible[i], visible[j]), false,
-          `${viewport.width}px labels ${visible[i].id}/${visible[j].id} do not overlap`);
-      }
-    }
-  }
+test('map label priority orders objectives over gates, stations and asteroids (the chart is the one map)', () => {
   assert.ok(mapLabelPriority({ kind: 'objective', objective: true }) > mapLabelPriority({ kind: 'gate' }));
   assert.ok(mapLabelPriority({ kind: 'gate' }) > mapLabelPriority({ kind: 'station' }));
   assert.ok(mapLabelPriority({ kind: 'station' }) > mapLabelPriority({ kind: 'asteroid' }));
 });
 
-test('label anchors quantize tiny movement and radar goal plates stay inside supported canvases', () => {
-  const base = [
-    { id: 'objective', kind: 'objective', objective: true, text: 'GOAL · SAMPLE', x: 240.1, y: 160.1, width: 96, height: 17, anchorRadius: 16 },
-    { id: 'station', kind: 'station', text: 'Helios', x: 260.1, y: 160.1, width: 54, height: 15, anchorRadius: 7 },
-  ];
-  const shifted = base.map((candidate) => ({ ...candidate, x: candidate.x + 0.4, y: candidate.y + 0.4 }));
-  assert.deepEqual(
-    layoutMapLabels(base, { width: 480, height: 320 }),
-    layoutMapLabels(shifted, { width: 480, height: 320 }),
-    'sub-pixel camera drift cannot flip label sides frame-to-frame',
-  );
-
+test('radar goal plates stay inside supported canvases', () => {
   for (const size of [180, 260]) {
     for (const [x, y] of [[6, size / 2], [size - 6, size / 2], [size / 2, 6], [size / 2, size - 6]]) {
       const plate = placeRadarObjectiveLabel(92, x, y, size, size / 2, size / 2 - 8);
@@ -161,22 +111,6 @@ test('label anchors quantize tiny movement and radar goal plates stay inside sup
         `${size}px radar keeps objective label inside its canvas`);
     }
   }
-});
-
-test('a goal label whose default offset is occupied takes the least-colliding offset, not the first', () => {
-  // Objective anchored at (240, 240); a reserved band covers every candidate offset EXCEPT the
-  // far-below slot (top = 240 + 19 + 17 + 3 = 279). The fallback used to pin the first (right)
-  // rect straight into the band; it must now route to the one free offset and stay visible.
-  const placements = layoutMapLabels(
-    [{ id: 'goal', kind: 'objective', objective: true, text: 'GOAL · SAMPLE', x: 240, y: 240, width: 96, height: 17, anchorRadius: 16 }],
-    { width: 480, height: 360 },
-    { reserved: [{ x: 0, y: 0, width: 480, height: 270 }] },
-  );
-  const goal = placements.find((entry) => entry.id === 'goal');
-  assert.equal(goal.visible, true, 'the goal label is never suppressed');
-  assert.equal(goal.y, 279, 'the goal label takes the only free offset (far below)');
-  assert.equal(overlaps(goal, { x: 0, y: 0, width: 480, height: 270 }), false,
-    'the goal label clears the occupied band instead of overlapping it');
 });
 
 test('inspector target persists across scale changes and refreshes', () => {

@@ -341,21 +341,6 @@ export function clampMapLabelX(textWidth, desiredX, viewportWidth, padding = 8) 
   return Math.max(pad, Math.min(Number(desiredX) || 0, maxX));
 }
 
-const MAP_LABEL_OFFSETS = Object.freeze([
-  Object.freeze({ side: 'right', dx: 1, dy: 0 }),
-  Object.freeze({ side: 'left', dx: -1, dy: 0 }),
-  Object.freeze({ side: 'above', dx: 0, dy: -1 }),
-  Object.freeze({ side: 'below', dx: 0, dy: 1 }),
-  Object.freeze({ side: 'upper-right', dx: 1, dy: -1 }),
-  Object.freeze({ side: 'lower-right', dx: 1, dy: 1 }),
-  Object.freeze({ side: 'upper-left', dx: -1, dy: -1 }),
-  Object.freeze({ side: 'lower-left', dx: -1, dy: 1 }),
-  Object.freeze({ side: 'far-right', dx: 2, dy: 0 }),
-  Object.freeze({ side: 'far-left', dx: -2, dy: 0 }),
-  Object.freeze({ side: 'far-above', dx: 0, dy: -2 }),
-  Object.freeze({ side: 'far-below', dx: 0, dy: 2 }),
-]);
-
 /** Stable label priority: objective > selection > navigation infrastructure > context > contacts. */
 export function mapLabelPriority(candidate) {
   if (!candidate) return -1;
@@ -425,144 +410,6 @@ function freshLabelSolveResult(value, bindings, copies = new Map()) {
       enumerable: true, configurable: true, writable: true });
   }
   return copy;
-}
-
-function rectsOverlap(a, b, gap = 0) {
-  return a.x < b.x + b.width + gap
-    && a.x + a.width + gap > b.x
-    && a.y < b.y + b.height + gap
-    && a.y + a.height + gap > b.y;
-}
-
-function quantizedLabelAnchor(value) {
-  return Math.round((Number(value) || 0) / 2) * 2;
-}
-
-function candidateLabelRects(candidate, width, height, gap) {
-  const x = quantizedLabelAnchor(candidate.x);
-  const y = quantizedLabelAnchor(candidate.y);
-  const radius = Math.max(0, Number(candidate.anchorRadius) || 0);
-  const edge = radius + gap;
-  return MAP_LABEL_OFFSETS.map((offset) => {
-    let left = x - width / 2;
-    let top = y - height / 2;
-    if (offset.dx > 0) left = x + edge + (offset.dx - 1) * (width + gap);
-    else if (offset.dx < 0) left = x - edge - width - (Math.abs(offset.dx) - 1) * (width + gap);
-    if (offset.dy > 0) top = y + edge + (offset.dy - 1) * (height + gap);
-    else if (offset.dy < 0) top = y - edge - height - (Math.abs(offset.dy) - 1) * (height + gap);
-    return { x: left, y: top, width, height, side: offset.side };
-  });
-}
-
-/**
- * Deterministic collision layout for canvas labels. Input order never changes the result: semantic
- * priority, stable id, then text own the order. Anchors are quantized to two CSS pixels so tiny
- * camera/entity drift cannot make a label oscillate between sides frame-to-frame.
- */
-export function layoutMapLabels(candidates, viewport, options = {}) {
-  const viewportWidth = Math.max(1, Number(viewport && viewport.width) || 1);
-  const viewportHeight = Math.max(1, Number(viewport && viewport.height) || 1);
-  const padding = Math.max(0, Number(options.padding) || 8);
-  const collisionGap = Math.max(0, Number(options.collisionGap) || 3);
-  const areaBudget = Math.max(4, Math.min(18, Math.floor((viewportWidth * viewportHeight) / 32000)));
-  const maxLabels = Math.max(1, Number(options.maxLabels) || areaBudget);
-  const reserved = (options.reserved || []).map((rect) => ({
-    x: Number(rect.x) || 0,
-    y: Number(rect.y) || 0,
-    width: Math.max(0, Number(rect.width) || 0),
-    height: Math.max(0, Number(rect.height) || 0),
-  }));
-  const normalized = (candidates || []).map((candidate, sourceIndex) => ({
-    ...candidate,
-    sourceIndex,
-    id: String(candidate && candidate.id != null ? candidate.id : `label-${sourceIndex}`),
-    text: String(candidate && candidate.text || '').replace(/\s+/g, ' ').trim(),
-    priority: Number.isFinite(candidate && candidate.priority)
-      ? candidate.priority
-      : mapLabelPriority(candidate),
-  })).sort((a, b) => b.priority - a.priority
-    || a.id.localeCompare(b.id)
-    || a.text.localeCompare(b.text)
-    || a.sourceIndex - b.sourceIndex);
-  const markerBoxes = normalized.map((candidate) => {
-    const radius = Math.max(2, Number(candidate.anchorRadius) || 2);
-    const x = quantizedLabelAnchor(candidate.x);
-    const y = quantizedLabelAnchor(candidate.y);
-    return {
-      id: candidate.id,
-      priority: candidate.priority,
-      x: x - radius,
-      y: y - radius,
-      width: radius * 2,
-      height: radius * 2,
-    };
-  });
-  const occupied = reserved.slice();
-  const placements = [];
-  let visibleCount = 0;
-
-  for (const candidate of normalized) {
-    const { sourceIndex: _sourceIndex, ...publicCandidate } = candidate;
-    publicCandidate.x = quantizedLabelAnchor(candidate.x);
-    publicCandidate.y = quantizedLabelAnchor(candidate.y);
-    if (!mapLabelEligible(candidate) || (!candidate.objective && visibleCount >= maxLabels)) {
-      placements.push({ ...publicCandidate, visible: false, reason: 'suppressed' });
-      continue;
-    }
-    const width = Math.min(
-      Math.max(12, viewportWidth - padding * 2),
-      Math.max(12, Math.ceil(Number(candidate.width) || 0)),
-    );
-    const height = Math.min(
-      Math.max(10, viewportHeight - padding * 2),
-      Math.max(10, Math.ceil(Number(candidate.height) || 12)),
-    );
-    const blockers = markerBoxes.filter((box) => box.id !== candidate.id && box.priority >= candidate.priority);
-    let placed = null;
-    for (const proposed of candidateLabelRects(candidate, width, height, collisionGap)) {
-      const rect = {
-        ...proposed,
-        x: Math.max(padding, Math.min(proposed.x, viewportWidth - padding - width)),
-        y: Math.max(padding, Math.min(proposed.y, viewportHeight - padding - height)),
-      };
-      if (occupied.some((box) => rectsOverlap(rect, box, collisionGap))) continue;
-      if (blockers.some((box) => rectsOverlap(rect, box, 1))) continue;
-      placed = rect;
-      break;
-    }
-    if (!placed && candidate.objective === true) {
-      // A goal label must stay visible, but "visible" used to mean "pinned to the first offset
-      // even when that rect sits on another label or marker". Score every candidate offset and
-      // take the least-colliding one; the stable sort keeps the classic right-side placement on
-      // ties, so uncluttered charts render exactly as before.
-      const proposals = candidateLabelRects(candidate, width, height, collisionGap).map((proposed) => {
-        const rect = {
-          ...proposed,
-          x: Math.max(padding, Math.min(proposed.x, viewportWidth - padding - width)),
-          y: Math.max(padding, Math.min(proposed.y, viewportHeight - padding - height)),
-        };
-        let score = 0;
-        for (const box of occupied) {
-          if (rectsOverlap(rect, box, collisionGap)) score += 1;
-        }
-        for (const box of blockers) {
-          if (rectsOverlap(rect, box, 1)) score += 1;
-        }
-        return { rect, score };
-      });
-      proposals.sort((a, b) => a.score - b.score);
-      placed = proposals[0].rect;
-    }
-    if (!placed) {
-      placements.push({ ...publicCandidate, visible: false, reason: 'collision' });
-      continue;
-    }
-    const placement = { ...publicCandidate, ...placed, visible: true };
-    placements.push(placement);
-    occupied.push(placed);
-    visibleCount += 1;
-  }
-  return placements;
 }
 
 /**
@@ -4554,7 +4401,7 @@ export const galaxyMapScreen = {
   /**
    * Rectangles the label solver must route around, shared by all three levels.
    *
-   * `layoutMapLabels` already does deterministic decluttering and already accepts `reserved` — the
+   * The chart label solver already does deterministic decluttering and already accepts `reserved` — the
    * brief says extend it, not write a second solver, so the new furniture is expressed as more
    * reserved rectangles rather than as a competing pass. Anything painted on the shared path after
    * the level belongs here, or labels get placed underneath it and the overlap defect comes back
