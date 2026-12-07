@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "9cb06c5a33df021556ec148c1380d569aa888ddee864a4c49fa6c1ea90d3f9ea",
+  "inventoryDigest": "1c29b1dccdd5e22b1a828b9b8d393090dd40aef122b2cc99bcb40d13197cbc0b",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
