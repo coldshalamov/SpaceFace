@@ -4,6 +4,10 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
+import * as THREE from '../vendor/three.module.js';
+import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from '../vendor/addons/libs/meshopt_decoder.module.js';
+import { registerEmbeddedKtx2Textures } from '../src/render/embeddedKtx2Textures.js';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -53,26 +57,35 @@ function materialize(sector) {
   return spawned;
 }
 
-function readGlb(releaseUrl) {
+async function readGlb(releaseUrl) {
+  // Release GLBs are meshopt-compressed with quantized positions (the intended release
+  // encoding — test/render-package-encoding.test.mjs pins EXT_meshopt_compression +
+  // KHR_mesh_quantization). Raw float32 reads are meaningless against them; decode through
+  // the same loader the runtime uses.
   const buf = readFileSync(resolve(ROOT, releaseUrl));
   assert.equal(buf.readUInt32LE(0), 0x46546c67, `${releaseUrl} is a glTF binary`);
   const jsonLength = buf.readUInt32LE(12);
   const json = JSON.parse(buf.subarray(20, 20 + jsonLength).toString('utf8'));
-  const binStart = 20 + jsonLength + 8;
+  const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  gltfLoader.setKTX2Loader({ parse(_bytes, onLoad) { onLoad(new THREE.CompressedTexture([], 4, 4)); } });
+  gltfLoader.register(registerEmbeddedKtx2Textures);
+  const gltf = await new Promise((res, rej) => gltfLoader.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '', res, rej));
   const positions = [];
-  for (const mesh of json.meshes) {
-    const accessor = json.accessors[mesh.primitives[0].attributes.POSITION];
-    const view = json.bufferViews[accessor.bufferView];
-    const start = binStart + (view.byteOffset || 0) + (accessor.byteOffset || 0);
-    for (let i = 0; i < accessor.count; i += 1) {
-      const offset = start + i * (view.byteStride || 12);
-      positions.push([buf.readFloatLE(offset), buf.readFloatLE(offset + 4), buf.readFloatLE(offset + 8)]);
+  gltf.scene.updateMatrixWorld(true);
+  const v = { x: 0, y: 0, z: 0 };
+  gltf.scene.traverse((node) => {
+    if (!node.isMesh || !node.geometry?.attributes?.position) return;
+    const attr = node.geometry.attributes.position;
+    for (let i = 0; i < attr.count; i += 1) {
+      v.x = attr.getX(i); v.y = attr.getY(i); v.z = attr.getZ(i);
+      const w = new THREE.Vector3(v.x, v.y, v.z).applyMatrix4(node.matrixWorld);
+      positions.push([w.x, w.y, w.z]);
     }
-  }
+  });
   return { json, positions, sha: createHash('sha256').update(buf).digest('hex') };
 }
 
-test('Hyperion caved shaft is a hollow bore with a fallen mast, seed 4242', () => {
+test('Hyperion caved shaft is a hollow bore with a fallen mast, seed 4242', async () => {
   const sector = applySectorAnchors(westSectorCards().find((c) => c.id === 'sector_hyperion_cut'));
   const poi = sector.pois.find((row) => row.id === 'poi_hyperion_driller');
   assert.ok(poi, 'the shaft is on the merged sector');
@@ -101,7 +114,7 @@ test('Hyperion caved shaft is a hollow bore with a fallen mast, seed 4242', () =
   assert.ok(pilot, 'the shaft has a render-package pilot');
   assert.equal(pilot.sourceUrl, releaseUrl);
 
-  const { json, positions, sha } = readGlb(releaseUrl);
+  const { json, positions, sha } = await readGlb(releaseUrl);
   const sharedSha = createHash('sha256').update(readFileSync(resolve(ROOT, `assets/ships/release/parts/places/${SHARED}.glb`))).digest('hex');
   assert.notEqual(sha, sharedSha, 'the shaft is not the shared cold-drill mesh');
   assert.deepEqual(json.materials.map((material) => material.name).sort(), ['FallenMast', 'ShaftRim']);

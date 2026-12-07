@@ -492,6 +492,10 @@ test('Swarm rewards & power-up drops pay zero XP/Scrap/chips/drops on unowned de
 });
 
 test('all 7 Swarm arenas and mine_drift keep shutter_lane_close mines on paired flank berms clear of the center arrival corridor', () => {
+  // Live rule (since b3726ec0a): cryo_drift is a space-level arena — its room law is the
+  // authored thermal layout (channels, islands, plume) in cryoDriftArena.js, which plants no
+  // generic phase mines at all. The generic shutter_lane_close mine berth binds the six
+  // phase-driven arenas, not the space-level ones.
   const arenas = [
     'helios_core',
     'cinder_sluice',
@@ -499,7 +503,6 @@ test('all 7 Swarm arenas and mine_drift keep shutter_lane_close mines on paired 
     'asteroid_mill',
     'the_hive',
     'storm_lattice',
-    'cryo_drift',
   ];
   const anchor = { x: 0, z: 0 };
   for (const arenaId of arenas) {
