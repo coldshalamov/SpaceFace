@@ -21,13 +21,15 @@ import {
   formatEvidenceIssue,
 } from '../src/contracts/evidenceSchemas.js';
 import {
-  applyInput,
   hashSnapshot,
   loadScenarioContract,
   normalizePath,
   readJson,
+  placeEntity,
+  resolveScenarioEntity,
   update47aScenarioActorIntents,
 } from './lib/simScenarioDriver.mjs';
+import { configure47aTacticalAI } from '../src/data/scenarios/47aLiveScene.js';
 const args = process.argv.slice(2);
 const command = args[0] || 'help';
 const scenario = args[1] || '';

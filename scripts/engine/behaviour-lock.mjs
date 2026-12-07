@@ -119,23 +119,11 @@ const OPS = {
     if (player) ctx.rt.getSystem('combat').kill(player, null, { cause: 'behaviour-lock' });
   },
   async restartRun(ctx, op) {
-    const { runNewGameSimBoot } = await import('../../src/core/newGameBoot.js');
-    const { applySandboxSetup } = await import('../../src/ui/sandbox/sandboxSetup.js');
     const { rt } = ctx;
-    const launch = ctx.launch;
     const seed = op.seed ?? ctx.spec.boot.seed;
-    const registry = { get: (n) => rt.getSystem(n), ctx: { state: rt.state, bus: rt.bus, helpers: rt.getHelpers() } };
-    const boot = await runNewGameSimBoot({
-      state: rt.state, helpers: rt.getHelpers(), bus: rt.bus, registry,
-      opts: { seed, crucibleLaunch: true, crucibleSetup: launch },
-      awaitPhysicsPrep: true,
-      beforeScenePrepared: async () => {
-        const applied = applySandboxSetup({ state: rt.state, bus: rt.bus, helpers: rt.getHelpers(), registry }, launch);
-        return applied && applied.ok === true;
-      },
-    });
-    if (!boot || boot.ok !== true) throw new Error(`restart boot failed ${JSON.stringify(boot)}`);
-    rt.state.mode = 'flight';
+    await rt.simHost.reboot({ kind: 'swarm',
+      opts: { seed, crucibleLaunch: true, crucibleSetup: ctx.launch } });
+    await rt.simHost.enterFlight({ steps: 0 });
     rt.bus.emit('game:started', { headlessBot: true });
     ctx.bot = ctx.makeBot();
     ctx.bridge.releaseAll();
