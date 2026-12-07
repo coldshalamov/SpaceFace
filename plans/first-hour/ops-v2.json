@@ -13346,6 +13346,113 @@
      "landedIn": "98b94bd5ba7"
     },
     "reason": "ember seat FH1-WANTED-AND-KEYS step 1"
+   },
+   {
+    "op": "edit",
+    "id": "engine.clock-fixedstep",
+    "fields": {
+     "status": "landed",
+     "landedIn": "3380a5aea30 b0d9e83d4c1",
+     "intentAppend": "\n\nLEAD 12-07 03:20: landed from lane 2 PR 1343. The bare re-export of SIM_DT left sim.js without a binding (runTicks threw); fixed in b0d9e83d4c1. check:arch ratchet moved the worker's three pacing reads to clock.js (333637920f7)."
+    },
+    "reason": "lane 2"
+   },
+   {
+    "op": "edit",
+    "id": "F11-CONTENT-PACK",
+    "fields": {
+     "status": "landed",
+     "landedIn": "1d215f674bc f3de61fe13c 965a9019bd9 359e1e02cab",
+     "intentAppend": "\n\nLEAD 12-07: landed (zcode; its last step, module ids from the modules table, finished by the lead after the seat stopped)."
+    },
+    "reason": "zcode seat"
+   },
+   {
+    "op": "edit",
+    "id": "engine.check-arch",
+    "fields": {
+     "status": "landed",
+     "landedIn": "57272669e8f 333637920f7"
+    },
+    "reason": "ember seat FH1-CHECK-ARCH"
+   },
+   {
+    "op": "edit",
+    "id": "content.swarm-floor-economy",
+    "fields": {
+     "status": "landed",
+     "landedIn": "5a00ab60c21",
+     "intentAppend": "\n\nLEAD 12-07: landed (deepseek). Moves 14 Swarm and boss replays from tick 130 by design (shops inside the ring); re-recorded with the shared sim host landing."
+    },
+    "reason": "deepseek seat"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.loading-card-parse-keys",
+    "fields": {
+     "status": "landed",
+     "landedIn": "9eb77b492aa"
+    },
+    "reason": "ember seat"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.asset-loader-one-retain",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07: deepseek seat FH1-ASSET-LOADER-RETAIN (decoder workers before the first title frame 43f0f5542e2, then one retain path, one decode path, vendored GLTFLoader)."
+    },
+    "reason": "deepseek seat"
+   },
+   {
+    "op": "edit",
+    "id": "engine.input-overflow-never-closes",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "sim builder"
+   },
+   {
+    "op": "edit",
+    "id": "content.dir-ledger-classes",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07: the sim builder takes it after input-overflow (count-only, replays exact)."
+    },
+    "reason": "sim builder"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.station-phone-dockbar",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "screens builder"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.etch-alias-retire",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "screens builder"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.journal-strip",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "screens builder"
+   },
+   {
+    "op": "edit",
+    "id": "engine.check-sim-production-host",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 12-07: lane 1 PR 1344 (bench, behaviour lock and 47-A tools boot the production sim host through scripts/test-kit/simHost.mjs); the lead lands it alone with a full re-record."
+    },
+    "reason": "lane 1"
    }
   ]
  }
