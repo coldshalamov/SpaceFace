@@ -91,7 +91,8 @@ async function runPointerRegression(page) {
     }, objective.missionId);
     throw new Error(`Public 47-A objective is missing in the chart: ${JSON.stringify(binding)}`, { cause: error });
   });
-  const markerLabel = (await marker.locator('.gm-locate-name').innerText()).trim();
+  // the key carries the place name only for a screen reader ('Find <name> on chart'); the words live in the journal strip
+  const markerLabel = String(await marker.getAttribute('aria-label') || '').replace(/^Find\s+/i, '').replace(/\s+on chart$/i, '').trim();
   assert.equal(markerLabel.toLowerCase(), searchLabel.toLowerCase());
   const search = await typeAfterPalette(page, searchLabel);
 
