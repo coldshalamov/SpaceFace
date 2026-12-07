@@ -45,10 +45,9 @@ import {
   SWARM_TEACH_MECHANIC,
   SWARM_TEACH_MECHANIC_BY_ENEMY,
   SWARM_TEACHING_LADDER_ROUNDS,
-  SWARM_LADDER_VERB_BY_ROUND,
 } from '../data/swarmTeaching.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
-import { SURVIVAL_ANSWER_VERBS, shippedQuestionFor, templateQuestionOf } from '../data/survivalWaves.js';
+import { swarmCourseFor } from '../data/swarmCourse.js';
 import { getPromptDevice } from './bindings.js';
 import { selectNext } from '../combat/targetSelect.js';
 import { verbChip, verbChipKey } from './controlPrompts.js';
@@ -96,11 +95,10 @@ const THROW_PROVENANCE_TAGS = new Set(['telekinesis', 'massline_throw', 'masslin
 /** The verb Round `wave` teaches on the five-round Swarm ladder, or null outside it. */
 export function swarmRoundVerbFor(wave, arenaId = null) {
   if (!Number.isInteger(wave) || wave < 1 || wave > SWARM_TEACHING_LADDER_ROUNDS) return null;
-  if (SURVIVAL_ANSWER_VERBS.includes('telekinesis')) {
-    const row = shippedQuestionFor(arenaId, wave) || templateQuestionOf(wave);
-    return (row && typeof row.answerVerb === 'string' && row.answerVerb) || SWARM_LADDER_VERB_BY_ROUND[wave] || null;
-  }
-  return SWARM_LADDER_VERB_BY_ROUND[wave] || null;
+  // The one authority: the course entry the banner and announcer read. Rounds 1-5 are all inside
+  // the course, so there is no second table and no fallback.
+  const verb = swarmCourseFor(wave, arenaId)?.answerVerb;
+  return typeof verb === 'string' && verb ? verb : null;
 }
 
 function rockIsSwarmDebris(rock) {

@@ -128,8 +128,9 @@ export const SWARM_COURSE_CAST = Object.freeze([
     answerVerb: 'telekinesis',
     question: 'Ten Wasps through one gate. Box them and throw them into each other.',
   }),
-  recipeRound(2, [W('wasp_swarmer', 7), W('lancer_sniper', 3)], {
-    // Wasps close in front and rear while two Lancers hold at standoff and snipe.
+  recipeRound(2, [W('wasp_swarmer', 10)], {
+    // Wasps close in front and rear (4 + 4 = 8 authored) while two Lancers hold at standoff and snipe.
+    // The reinforcement stream is Wasps only, so the two authored Lancers are the only Lancers of the round.
     groups: [
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'front', atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'rear', atTick: 12 }, formation: 'river' },

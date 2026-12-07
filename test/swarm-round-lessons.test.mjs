@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
-import { SWARM_LADDER_VERB_BY_ROUND, SWARM_TEACH_MECHANIC, SWARM_TEACHING_LADDER_ROUNDS } from '../src/data/swarmTeaching.js';
+import { SWARM_TEACH_MECHANIC, SWARM_TEACHING_LADDER_ROUNDS } from '../src/data/swarmTeaching.js';
 import { SWARM_COURSE_CAST, swarmCastFor, swarmRoundBudget } from '../src/data/swarmCourseCast.js';
 import { buildSwarmRoundCard, swarmRoundVerbFor } from '../src/ui/swarmTeaching.js';
 import { setPromptDevice } from '../src/ui/bindings.js';
@@ -40,8 +40,7 @@ test('swarmCourseTwists no longer owns the retired round-lesson emitter or rope 
 
 test('the five-round ladder table names telekinesis, lock, rope, throw, lock', () => {
   assert.equal(SWARM_TEACHING_LADDER_ROUNDS, 5);
-  assert.deepEqual(Object.keys(SWARM_LADDER_VERB_BY_ROUND).map(Number), [1, 2, 3, 4, 5]);
-  assert.deepEqual(Object.values(SWARM_LADDER_VERB_BY_ROUND), ['telekinesis', 'lock', 'rope', 'throw', 'lock']);
+  assert.deepEqual([1, 2, 3, 4, 5].map((w) => swarmRoundVerbFor(w)), ['telekinesis', 'lock', 'rope', 'throw', 'lock']);
   assert.equal(swarmRoundVerbFor(0), null);
   assert.equal(swarmRoundVerbFor(6), null);
 });

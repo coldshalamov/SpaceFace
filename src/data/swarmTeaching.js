@@ -35,10 +35,3 @@ export const SWARM_TEACH_MECHANIC_BY_ENEMY = Object.freeze({
 
 /** Rounds 1-5 each teach ONE verb. The card copy lives in src/ui/swarmTeaching.js. */
 export const SWARM_TEACHING_LADDER_ROUNDS = 5;
-export const SWARM_LADDER_VERB_BY_ROUND = Object.freeze({
-  1: 'telekinesis',
-  2: 'lock',
-  3: 'rope',
-  4: 'throw',
-  5: 'lock',
-});

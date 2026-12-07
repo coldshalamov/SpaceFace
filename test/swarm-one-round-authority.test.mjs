@@ -348,3 +348,23 @@ test('a course round with no authored question (round 11) speaks no why line', a
     h.destroy();
   }
 });
+
+// --------------------------- AUTHORITY-2: round 2 stream, and the card verb from the course ----
+
+test('round 2 reinforcement stream holds no Lancer: only the two authored Lancers ever spawn', async () => {
+  const { SWARM_COURSE_CAST } = await import('../src/data/swarmCourseCast.js');
+  const r2 = SWARM_COURSE_CAST.find((r) => r.round === 2);
+  assert.ok(r2.stream.length > 0 && r2.stream.every((s) => s.enemyId === 'wasp_swarmer'),
+    'round 2 stream is Wasps only');
+  const authored = r2.packages.filter((p) => p.enemyId === 'lancer_sniper').reduce((n, p) => n + (p.count || 0), 0);
+  assert.equal(authored, 2, 'the authored cast holds exactly two Lancers');
+});
+
+test('the round card verb for rounds 1-5 is the course entry answerVerb, in the Foundry and an open arena', async () => {
+  const { swarmRoundVerbFor } = await import('../src/ui/swarmTeaching.js');
+  for (const arenaId of [FOUNDRY_ARENA_ID, OPEN_ARENA]) {
+    for (let w = 1; w <= 5; w++) {
+      assert.equal(swarmRoundVerbFor(w, arenaId), swarmCourseFor(w, arenaId).answerVerb, `round ${w} in ${arenaId}`);
+    }
+  }
+});
