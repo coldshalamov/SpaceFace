@@ -13059,6 +13059,52 @@
     "id": "content.pack-sector-index-last3",
     "dep": "render-frame.program-cache",
     "reason": "the program cache is built on lane 2's branch; a three-line import swap in renderer.js merges past it"
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.save-reg-api",
+    "fields": {
+     "status": "landed",
+     "landedIn": "33851775003",
+     "intentAppend": "\n\nLEAD 12-07: landed. Capture paths write byte-identical envelopes (fixed-seed hashes from 8511c2d0703); adv-* reload replays exact. Restore still runs through the adapters' _restoreChunks wrap: save-reg-restore-table moves it onto the table."
+    },
+    "reason": "save builder"
+   },
+   {
+    "op": "edit",
+    "id": "content.ui-audit-same-hue-luminance",
+    "fields": {
+     "status": "landed",
+     "landedIn": "d7ad3e570a9"
+    },
+    "reason": "ember seat"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.crucible-draft-focus",
+    "fields": {
+     "status": "landed",
+     "landedIn": "46b2531456a"
+    },
+    "reason": "screens builder"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.lh-preview-pure",
+    "fields": {
+     "status": "landed",
+     "landedIn": "0728763c5ca"
+    },
+    "reason": "line glass builder"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.lh-model-split",
+    "fields": {
+     "status": "landed",
+     "landedIn": "910386fc0b6"
+    },
+    "reason": "line glass builder"
    }
   ]
  }
