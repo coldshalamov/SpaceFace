@@ -4709,6 +4709,163 @@
      "intentAppend": "LEAD 19:30: brief with lead answers 41639869f55; packet FH1-THREE-RESOLVE-HOOK queued for zcode after the sector index."
     },
     "reason": "queued for zcode"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.boss-record",
+    "fields": {
+     "status": "landed",
+     "landedIn": "68e8916c34a",
+     "intentAppend": "LEAD 21:05: landed 68e8916c34a (one boss record stamped at spawn; every boss reader reads it; Adventure mission capital hulls are bosses). Verified: with the commit undone in memory (load hook serving 68e8916c34a~1) boss-iron_maw passes again and the Adventure replays do not change, so only the six boss replays moved; re-recorded fa689ccb6dc (check twice clean). foundry-boss-unstick \"backs off 1.5 radii\" and seed-hf-07 \"Foreman lane wreckage once\" fail the same with the commit undone: red before it. Lead plays the Adventure capital hull fight in the next batch boot."
+    },
+    "reason": "landed and verified 21:05"
+   },
+   {
+    "op": "edit",
+    "id": "engine.adventure-sim-early",
+    "fields": {
+     "intentAppend": "LEAD 21:05: its 6 Hz ambient plants (1cae9a790e9) moved adv-sector-traffic and adv-econ-mining from tick 10 on purpose and were landed without a re-record; placed by load-hook bisect (clean at 13d7830c34b, moved at 1cae9a790e9) and re-recorded with swarm-tether-throw in 2701ff2faca: behaviour lock 17/17 twice, reload gaps recorded as known."
+    },
+    "reason": "replays re-recorded 21:05"
+   },
+   {
+    "op": "edit",
+    "id": "uiflight.cut-fortify-legacy-swarm",
+    "fields": {
+     "status": "landed",
+     "landedIn": "bef5f0f0810",
+     "intentAppend": "LEAD 21:05: Ember landed bef5f0f0810 + c457ba492c3 (~1,300 UI lines; the survivalHud part rode inside 68e8916c34a). Lead still shoots the Rearm/Refit footers and the Gauntlet round card once."
+    },
+    "reason": "landed 21:05"
+   },
+   {
+    "op": "edit",
+    "id": "engine.three-resolve-hook",
+    "fields": {
+     "status": "landed",
+     "landedIn": "4ecfd399b5b",
+     "intentAppend": "LEAD 21:05: zcode landed 2c45dbf2f75, b5802ebe59f, 4ecfd399b5b in 16.9 min: every test tier, sweep child and safe-test.ps1 loads the vendored r184 three through the resolve hook."
+    },
+    "reason": "landed 21:05"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.focus-walker",
+    "fields": {
+     "status": "landed",
+     "landedIn": "c92c7e3f656",
+     "intentAppend": "LEAD 21:05: landed a9c3a59e04f 49beaf8d4cf 3e5f525d78b 6b500cd5d8c c92c7e3f656 (ui-bench --focus: Tab, arrows, Enter/Space, pad graph, Back, target size, ring contrast). First verdicts: Pause rail verbs 18-21 px (TOO SMALL), Settings Off toggles NO RING (both given to the settings builder), and station screens (small 15 px links, weak rings on station-hub Undock and market rows, one Accept button Enter does not fire): new job ui-screens.station-focus-fixes. A focus walk is 30-70 s per screen on this machine."
+    },
+    "reason": "landed 21:05"
+   },
+   {
+    "op": "add",
+    "id": "ui-screens.station-focus-fixes",
+    "job": {
+     "id": "ui-screens.station-focus-fixes",
+     "lane": "SCREENS",
+     "hours": 3,
+     "firstHour": true,
+     "movesSim": false,
+     "dependsOn": [
+      "ui-screens.focus-walker",
+      "ui-screens.settings-first-hour-fixes"
+     ],
+     "files": [
+      "src/ui/station/*",
+      "src/ui/screens/station*.js"
+     ],
+     "intent": "Every station screen passes the focus walker (ui-bench --focus) at 1920x1080, 960x540 and --phone: text links and small buttons get a hit area of at least 24 px (44 px on phone) without changing their type size; Undock, the market commodity rows, Find a commodity, Quantity and Sell show the shared Deckplate focus ring at 3:1 or better; the station Accept-transport button fires on Enter and Space. Walk all 14 station ids. Shots before and after, opened and looked at."
+    }
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.settings-first-hour-fixes",
+    "fields": {
+     "status": "building",
+     "intentAppend": "LEAD 20:35: Claude builder seated; also owns the Pause rail target sizes (32 px desktop / 44 px phone hit area, type unchanged) and the Settings Off-toggle focus ring from the focus walker."
+    },
+    "reason": "building 20:35"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.asset-index-build",
+    "fields": {
+     "status": "building",
+     "intentAppend": "LEAD 20:19: packet FH1-ASSET-INDEX-BUILD on zcode (300 min); renderer.js/partsLibrary.js/index.html hunks last behind a clean git status."
+    },
+    "reason": "building zcode"
+   },
+   {
+    "op": "edit",
+    "id": "engine.del-probe-scaffolding",
+    "fields": {
+     "status": "landed",
+     "landedIn": "2080191b995",
+     "intentAppend": "LEAD 21:00: lane 2 PR #1333 landed (plumbing merge; its deletion of probe-browser-combat-packets.mjs won over master's import tweak). check:sim exact per the PR."
+    },
+    "reason": "landed 21:00"
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.save-continue-nowait",
+    "fields": {
+     "status": "landed",
+     "landedIn": "75900b19646",
+     "intentAppend": "LEAD 21:00: lane 1 PR #1336 landed: boot mirror read gives up after 1.5 s, title-ready before the PUT, sync finishes in the background; 59/59 save tests per the PR."
+    },
+    "reason": "landed 21:00"
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.save-physics-slice",
+    "fields": {
+     "intentAppend": "LEAD 21:00: lane 1 PR #1335 landed (482a1de23df): regenerated bodies get the saved pose/velocity before the same-pose check; tethers and mass lines restore in saved order. Lane 1 draft #1337 shows the rest is architectural: stations, asteroids, NPC hulls and most Swarm actors regenerate on load (an authored boulder goes missing, a convoy hull returns dead with a new id). Lead design call pending (regenerated-actor delta by stable identity)."
+    },
+    "reason": "partial 21:00"
+   },
+   {
+    "op": "edit",
+    "id": "engine.clock-fixedstep",
+    "fields": {
+     "status": "building",
+     "intentAppend": "LEAD 20:25: cloud lane 2 building on lane2/clock-fixedstep from its #1333 tip; paused at 20:58 for one clean T4 play-route gate on lead/next-batch e7e35906537."
+    },
+    "reason": "building lane 2"
+   },
+   {
+    "op": "edit",
+    "id": "engine.boot-chunk-split",
+    "fields": {
+     "intentAppend": "LEAD 21:00: fix-forward landed be6a772c + 7645e84cbad (1,020-chunk build list from the metafile, fetch-ahead from the first title frame, back-to-back wave evaluation on an early press, title pad poller, probe waits for window.SF). Player bundle headless: early press to Swarm setup 8.8-9.4 s (was 14.9 s; old path 9.5 s), press at 7-9 s -> 1.8-2.7 s. play-route on the shared machine failed (sim worker died after Swarm setup submitted, once \"Flight command capacity exceeded\") under load and others' half-edits; a 19:58 run on its first commit passed both doors. Gate moved to a clean T4 run (lane 2)."
+    },
+    "reason": "fix-forward 21:00"
+   },
+   {
+    "op": "merge",
+    "id": "content.featureflags-retire",
+    "into": "engine.legacy47a-reads",
+    "reason": "absorbed by engine.legacy47a-reads (lead answer 20:40 Q4)"
+   },
+   {
+    "op": "edit",
+    "id": "engine.config-build-flags",
+    "fields": {
+     "filesRemove": [
+      "src/data/featureFlags.js"
+     ]
+    },
+    "reason": "featureFlags.js belongs to engine.legacy47a-reads"
+   },
+   {
+    "op": "edit",
+    "id": "F-COMBAT",
+    "fields": {
+     "filesRemove": [
+      "src/data/featureFlags.js"
+     ]
+    },
+    "reason": "featureFlags.js belongs to engine.legacy47a-reads"
    }
   ]
  }
