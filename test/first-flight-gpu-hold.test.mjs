@@ -237,7 +237,8 @@ test('intentional sector enter cooks the live next scene behind the jump shell',
   assert.doesNotMatch(renderer, /precompilePipelines\(/);
   assert.doesNotMatch(renderer, /precompileGlobalPipelines\(/);
   assert.match(renderer, /method: 'live-scene-restore'/);
-  assert.match(renderer, /restored hulls at loading:promise/);
+  assert.match(renderer, /replaceLoadSession\(this, state, \{\s*reason: 'mode-loading'/,
+    'a loading entry swaps in a fresh LoadSession, so no leftover first-flight hold can strand restored hulls at loading:promise');
   assert.match(freeze, /sectorShellAdmission/);
 });
 

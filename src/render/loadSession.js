@@ -71,7 +71,7 @@ function createPromises() {
 function createHolds() {
   return {
     deferMeshStreaming: false, firstFlightDeferred: true, firstFlightDeferredUntil: null,
-    firstFlightResidencyUntil: null, graphPublicationGate: null, graphPublicationFrozen: false,
+    firstFlightResidencyUntil: undefined, graphPublicationGate: null, graphPublicationFrozen: false,
     vfxFrozen: false, waitForGraphPublicationRelease: null, sectorShellAdmission: false,
     sectorShellAdmissionSerial: null,
   };
@@ -315,6 +315,10 @@ export function ensureLoadSession(owner, state, options = {}) {
 export function replaceLoadSession(owner, state, { reason = 'replaced', keepGpu = false, generation = null, kind = 'launch' } = {}) {
   const prev = peekSession(owner) || peekSession(state);
   const next = createLoadSession({ generation, kind, keepGpu });
+  // A fresh opening owns no residency hold until its sector:enter stamps one. An untouched
+  // (never-swapped) session reads undefined, which holdFirstFlightStreaming treats as the default
+  // 20 s hold; a swapped one reads null (no hold), as the old explicit reset did.
+  next.holds.firstFlightResidencyUntil = null;
   if (keepGpu === true && prev) {
     for (const key of Object.keys(next.picture)) {
       if (PICTURE_NOT_CARRIED.includes(key)) continue;

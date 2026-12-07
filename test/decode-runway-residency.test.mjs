@@ -567,7 +567,7 @@ test('first-flight hold admits static ledger rocks on player-vel collect horizon
   };
   const sideRock = {
     id: 202, type: 'asteroid', alive: true, fieldResident: true, liveEntityId: null,
-    pos: { x: 0, z: 560 }, vel: { x: 0, z: 0 }, radius: 20,
+    pos: { x: 0, z: 1100 }, vel: { x: 0, z: 0 }, radius: 20,
     data: { typeId: 'ast_common_rock' },
   };
   const parkedShip = {
