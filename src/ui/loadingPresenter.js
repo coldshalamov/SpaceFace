@@ -1101,6 +1101,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       let responsiveMs = 0;
       let lastFrame = windowFrameNow();
       let skipRequested = false;
+      let lastSkipAt = 0;
       const checkMount = () => {
         if (openingArmoryReview !== review) return;
         if (!isCurrent() || state?.mode !== 'loading') { finishOpeningArmoryReview(false); return; }
@@ -1111,11 +1112,19 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         } else {
           const at = Date.now();
           const frame = windowFrameNow();
-          if (frame !== lastFrame) { responsiveMs += at - lastPoll; lastFrame = frame; }
+          // A stall credits at most one poll's worth: a long gap with one frame is a busy machine.
+          if (frame !== lastFrame) { responsiveMs += Math.min(at - lastPoll, 100); lastFrame = frame; }
           lastPoll = at;
-          if (!skipRequested && (responsiveMs >= OPENING_ARMORY_LIVE_LIMIT_MS
-              || at - reviewStart >= OPENING_ARMORY_CEILING_MS)) {
+          if (at - reviewStart >= OPENING_ARMORY_CEILING_MS) {
+            // The ceiling always ends the review: round 1 starts on the current loadout.
+            bus.emit('run:draftPickRequested', { offerId: null });
+            finishOpeningArmoryReview(true);
+            return;
+          }
+          if (responsiveMs >= OPENING_ARMORY_LIVE_LIMIT_MS
+              && (!skipRequested || at - lastSkipAt >= 500)) {
             skipRequested = true;
+            lastSkipAt = at;
             bus.emit('run:draftPickRequested', { offerId: null });
           }
           review.mountTimer = setTimeout(checkMount, 50);

@@ -538,7 +538,7 @@ test('survivalResults ticks only to hold a Swarm death plate: 1.2 s of world tim
   assert.equal(named(h.emitted, 'run:resultsReady').length, 1, 'the plate opens at 1.2 s on the world clock');
   survivalResults.update(1 / 60, h.state);
   assert.equal(named(h.emitted, 'run:resultsReady').length, 1, 'once');
-  // A run left before the plate was due opens nothing over the next screen.
+  // A run left before the plate was due opens no plate over the next screen but still announces its result once.
   const left = boot();
   beginActive(left, 'swarm');
   left.state.simTime = 10;
@@ -546,7 +546,7 @@ test('survivalResults ticks only to hold a Swarm death plate: 1.2 s of world tim
   left.state.run = { kind: 'adventure', phase: 'inactive' };
   left.state.simTime = 20;
   survivalResults.update(1 / 60, left.state);
-  assert.equal(named(left.emitted, 'run:resultsReady').length, 0);
+  assert.equal(named(left.emitted, 'run:resultsReady').length, 1, 'leaving inside the hold still tells the achievement, ghost and teaching listeners');
 });
 
 /* ================================================================================================

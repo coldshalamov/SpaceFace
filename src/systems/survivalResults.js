@@ -1475,7 +1475,9 @@ export const survivalResults = {
     const run = this.state && this.state.run;
     // The run was left (menu, a new run) before the plate was due: there is nothing to open.
     if (!run || run.kind !== 'survival' || run.seed !== pending.seed || (run.phase !== 'ended' && run.phase !== 'victory')) {
+      // Listeners (achievements, ghost, teaching cleanups) still need the result; only the plate is skipped.
       this._pendingResults = null;
+      this._emit('run:resultsReady', pending.result);
       return;
     }
     if (this._simNow() < pending.dueSimTime && this._tickNow() < pending.dueTick) return;

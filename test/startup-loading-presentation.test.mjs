@@ -1224,7 +1224,7 @@ test('armory rule: frames advancing with no dialog count, and skip to the curren
     for (let i = 0; i < 6; i++) { f.info.render.frame += 1; t.mock.timers.tick(100); }
     assert.deepEqual(f.requests, [{ offerId: null }], 'frames advancing and no dialog means it should have appeared: skip (Keep current loadout) at about 4 s');
     for (let i = 0; i < 20; i++) { f.info.render.frame += 1; t.mock.timers.tick(100); }
-    assert.equal(f.requests.length, 1, 'the skip is asked once');
+    assert.ok(f.requests.length >= 2 && f.requests.length <= 6, 'a skip nobody answered is asked again about every 500 ms, not every poll');
   } finally { f.presenter.destroy(); }
 });
 
@@ -1235,6 +1235,30 @@ test('armory rule: an absolute 30 s ceiling skips even if no frame ever advances
     assert.deepEqual(f.requests, [], 'inside the ceiling with a frozen renderer: wait');
     t.mock.timers.tick(1500);
     assert.deepEqual(f.requests, [{ offerId: null }], 'the 30 s ceiling bounds the wait whatever the renderer does');
+  } finally { f.presenter.destroy(); }
+});
+
+test('armory rule: one long stall that shows a single frame credits one poll, not the whole gap', (t) => {
+  const f = armoryFixture(t);
+  try {
+    t.mock.timers.tick(4000); // a 4 s stall, renderer frozen
+    f.info.render.frame += 1; // one frame appears at the end of it
+    t.mock.timers.tick(100);
+    assert.deepEqual(f.requests, [], 'a stalled machine that managed one frame is still busy, not live');
+  } finally { f.presenter.destroy(); }
+});
+
+test('armory rule: a refused skip repeats every 500 ms and the review still resolves at the 30 s ceiling', async (t) => {
+  const f = armoryFixture(t);
+  try {
+    let settled = null;
+    f.review.then((v) => { settled = v; });
+    for (let i = 0; i < 100; i++) { f.info.render.frame += 1; t.mock.timers.tick(100); }
+    assert.ok(f.requests.length >= 10, `the refused skip is asked again (${f.requests.length} asks by 10 s)`);
+    assert.equal(settled, null, 'still waiting before the ceiling');
+    t.mock.timers.tick(21000);
+    await Promise.resolve(); await Promise.resolve();
+    assert.equal(settled, true, 'the ceiling ends the review so round 1 starts on the current loadout');
   } finally { f.presenter.destroy(); }
 });
 
