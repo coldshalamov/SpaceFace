@@ -78,6 +78,9 @@ Several agents edit this one folder at the same time.
 - Edit only the files your brief names. If you need another file, say so in your report.
 - Never run tree-wide `git reset`, `git restore`, `git checkout -- .`, `git clean` or `git stash`.
   Never force-push. Never make a second copy or worktree of the repo.
+- Never build a `git checkout --` or `git restore` list from `git status`, `git diff` or a folder: it
+  wipes other agents' uncommitted work (it did on 2026-12-06). Revert only files you edited in this
+  job, and inside a shared file remove only your own hunks; check `git diff -- <path>` first.
 - Builders launched by the director do not commit or push unless the brief says to. The director
   lands the work.
 - If you do commit, stage exact paths (never `git add -A` or `commit -a`) and commit by path (`git commit -m "<msg>" -- <paths>`). Never rebase.
