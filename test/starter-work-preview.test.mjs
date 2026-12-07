@@ -6,6 +6,8 @@ import { STARTER_JOBS } from '../src/data/starterJobs.js';
 import { MODULES } from '../src/data/modules.js';
 import { missions } from '../src/systems/missions.js';
 import { starterWorkPreview, paintStarterWorkPreview } from '../src/ui/starterWorkPreview.js';
+import { taughtLatchKey } from '../src/onboarding/verbSpeech.js';
+import { promptLabel } from '../src/ui/bindings.js';
 
 const source = readFileSync(new URL('../src/ui/screens/newGame.js', import.meta.url), 'utf8');
 const DEFAULT_STARTER = starterById(DEFAULT_STARTER_ID);
@@ -19,8 +21,10 @@ function routeFixture() {
   const a = source.indexOf("    const route = el('div', 'sf-ng-route');");
   const b = source.indexOf('    body.appendChild(route);', a) + '    body.appendChild(route);'.length;
   assert.ok(a > 0 && b > a, 'production mount route exists');
-  return Function('el', 'pin', 'coreText', 'paintStarterWorkPreview', `${first}\nconst body = el('div');\n${source.slice(a,b)}\nreturn { route, steps, workHeading, workDetail, renderWorkPreview };`)(
-    (tag, cls, text) => new Element(tag, cls, text), () => {}, () => 'First 15 minutes', paintStarterWorkPreview);
+  // The mount slice reads the real helpers the screen imports (the Line key, the dock prompt) and a ctx.
+  return Function('el', 'pin', 'coreText', 'paintStarterWorkPreview', 'taughtLatchKey', 'promptLabel', 'ctx', `${first}\nconst body = el('div');\n${source.slice(a,b)}\nreturn { route, steps, workHeading, workDetail, renderWorkPreview };`)(
+    (tag, cls, text) => new Element(tag, cls, text), () => {}, () => 'First 15 minutes', paintStarterWorkPreview,
+    taughtLatchKey, promptLabel, { state: { settings: {} } });
 }
 function selectFixture(route) {
   const buttons = NEW_GAME_STARTERS.map(starter => ({ dataset: { action: `starter:${starter.id}` }, setAttribute(k,v) { this[k] = v; } }));
