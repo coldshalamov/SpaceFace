@@ -13568,6 +13568,79 @@
      "status": "building"
     },
     "reason": "save builder job 1"
+   },
+   {
+    "op": "edit",
+    "id": "engine.check-sim-production-host",
+    "fields": {
+     "status": "landed",
+     "landedIn": "ce702f46ca9"
+    },
+    "reason": "lane 1 PR 1344 landed; replays re-recorded in the next lead commit"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.swarm-room-plan",
+    "fields": {
+     "status": "landed",
+     "landedIn": "3e71bd8b5da",
+     "intentAppend": "\n\nLEAD 12-07: landed as lane 1 PR 1346 (room column for all 30 rounds, four hall rock stockpiles, dormant hall machines for six seconds)."
+    },
+    "reason": "lane 1 PR 1346"
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.continue-entity-identity",
+    "fields": {
+     "status": "landed",
+     "landedIn": "85c341da9d8"
+    },
+    "reason": "save builder job 1"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.critic-results-lockout",
+    "fields": {
+     "status": "landed",
+     "landedIn": "86972e7b209"
+    },
+    "reason": "screens builder W2"
+   },
+   {
+    "op": "edit",
+    "id": "content.dir-grace",
+    "fields": {
+     "status": "landed",
+     "landedIn": "5e8c50e6ef8"
+    },
+    "reason": "engine builder E5"
+   },
+   {
+    "op": "edit",
+    "id": "rc.kill-beat",
+    "fields": {
+     "status": "landed",
+     "landedIn": "626dc047f38"
+    },
+    "reason": "render builder job 1"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.map-authority-one-latch",
+    "fields": {
+     "status": "landed",
+     "landedIn": "d79e0759c51",
+     "intentAppend": "\n\nLEAD 12-07: the latch is taken once after the push that can fail; a failed mount hands input back with one line. Not done: the open/close cues still live in input.js and the map screen still sets the same latch when shown."
+    },
+    "reason": "screens builder W8"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.camera-shake-emitters",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "engine builder E6"
    }
   ]
  }
