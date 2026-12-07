@@ -386,6 +386,7 @@ async function runSfSim47a(spec, variant, outPath) {
   const args = ['scripts/sf-sim.mjs', 'run', '47a', '--seed', String(spec.seed), '--ticks', String(spec.ticks),
     '--inputs', spec.inputs, '--hash'];
   if (variant === 'reload' || variant === 'reload2') args.push('--reload-at', String(spec.reloadAt));
+  else if (spec.reloadAt != null) args.push('--canonicalize-at', String(spec.reloadAt));
   const run = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (run.status !== 0) throw new Error(`sf-sim failed: ${(run.stderr || run.stdout).slice(-400)}`);
   const out = JSON.parse(run.stdout);
