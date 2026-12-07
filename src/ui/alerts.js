@@ -163,16 +163,16 @@ export function isVoiceOwnedAlertToast(text) {
 
 const DOCK_PROMPT_NAME_MAX = 28;
 
-/** "<key> DOCK AT HELIOS STATION": the prompt names the station in range; an unknown id keeps the old text. */
+/** "E dock at Helios Station": the prompt names the station in range; an unknown id keeps the old words. */
 export function dockPromptText(state, stationId, keyLabel) {
   const known = stationId != null && (
     SECTORS.some((sector) => (sector.stations || []).some((row) => row.id === stationId))
     || !!(state && state.entityIndex && state.entityIndex.byStationId
       && typeof state.entityIndex.byStationId.get === 'function'
       && state.entityIndex.byStationId.get(stationId)));
-  const raw = known ? String(stationName(state, stationId) || '').trim().toUpperCase() : '';
+  const raw = known ? String(stationName(state, stationId) || '').trim() : '';
   const name = raw.length > DOCK_PROMPT_NAME_MAX ? `${raw.slice(0, DOCK_PROMPT_NAME_MAX - 1)}…` : raw;
-  return `${keyLabel} DOCK AT ${name || 'STATION'}`;
+  return `${keyLabel} dock at ${name || 'station'}`;
 }
 
 export function createAlerts(ctx) {

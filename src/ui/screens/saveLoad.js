@@ -296,7 +296,7 @@ export function fmtPlaytime(playtimeS) {
 export function fmtCredits(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return '';
-  return Math.round(n).toLocaleString('en-US') + ' CR';
+  return Math.round(n).toLocaleString('en-US') + ' cr';
 }
 
 function titleCaseWords(s) {
@@ -1658,7 +1658,7 @@ export const saveLoadScreen = {
         let u = null;
         if (kind === 'figure') {
           n = el('span', 'sf-fact-n', '');
-          u = el('span', 'sf-fact-u', 'CR');
+          u = el('span', 'sf-fact-u', 'cr');
           dd.appendChild(n);
           dd.appendChild(u);
         }

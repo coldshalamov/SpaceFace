@@ -1638,7 +1638,7 @@ export const barkDirector = {
     const repeat = Number(payload.repeatIndex) > 1;
     const name = stationNameFor(payload.stationId);
     this._emit('comms:popup', {
-      sender: 'BERTH CONTROL',
+      sender: 'Dock control',
       text: repeat
         ? `Custody acknowledged${name ? ` at ${name}` : ''} — repeat profile on the pad; this crew is on file.`
         : `Custody acknowledged${name ? ` at ${name}` : ''} — transfer logged; yard crews take the hull from here.`,

@@ -330,7 +330,7 @@ function departureIssueClause(chips) {
   const issue = shipIssueChip(chips);
   if (!issue) return '';
   if (issue.label === 'Yard') return String(issue.text || '').trim();
-  if (issue.label === 'Heat') return 'You are wanted at this berth';
+  if (issue.label === 'Heat') return 'You are wanted at this dock';
   // "41% · 41 of 100" reads once, as "Hull 41%".
   const figure = String(issue.text || '').split(' · ')[0].trim();
   return figure ? `${issue.label} ${figure}` : '';
@@ -378,9 +378,9 @@ export function firstDockHandoffSteps(state = {}) {
       label: 'Cargo',
       title: hasCargo ? 'Sell what you hauled' : (sold ? 'Cargo sold — hold is clear' : 'Nothing to sell yet'),
       text: hasCargo
-        ? 'Take it to the exchange and sell it there.'
+        ? 'Take it to the Market and sell it there.'
         : (sold
-            ? 'Credits banked, hold clear for the next run.'
+            ? 'Credits banked, hold clear for the next job.'
             : 'Your hold is empty. Open the Market to see what this port pays.'),
       kind: marketDone ? 'ok' : 'warn',
       done: marketDone,

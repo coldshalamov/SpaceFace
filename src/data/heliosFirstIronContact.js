@@ -143,7 +143,7 @@ export function firstIronContactReply(state, worker, offer) {
   const mission = state.missions.active.find(row => row.id === identity.missionId);
   const target = Number(mission?.objectiveTarget), progress = Number(mission?.objectiveProgress);
   const tally = Number.isFinite(target) && target > 0 && Number.isFinite(progress) && progress >= 0
-    ? ` Ticket: ${Math.min(target, progress)}/${target}u iron cut. A small face may run out; track the ticket for another Helios iron face.` : '';
+    ? ` Ticket: ${Math.min(target, progress)}/${target} iron cut. A small face may run out; track the ticket for another Helios iron face.` : '';
   const reason = `Brake there; aim ${bearing}. Hold the beam; collect loose ore.${tally}`;
   return { lines: [fix.sharedFace
       ? 'SEAM CUTTER · My side yields. Take the iron.'

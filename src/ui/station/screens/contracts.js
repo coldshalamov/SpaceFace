@@ -192,7 +192,7 @@ function destName(m) {
   if (named) return named;
   const stationRec = STATION_DEF.get(m.destStationId || params.destStationId);
   if (stationRec && stationRec.name) return stationRec.name;
-  if (m.local) return 'Local sector';
+  if (m.local) return 'Local system';
   const sectorId = m.destSectorId || params.destSectorId;
   return (sectorId && SECTOR_NAME_BY_ID.get(sectorId)) || 'Destination';
 }
@@ -621,7 +621,7 @@ export function missionDossierHtml(m, state, options = {}) {
   const acceptAria = ready
     ? `Accept ${title} and bind its route. ${readiness.detail}.`
     : liquidationOffered
-      ? `Sell opening salvage for ${liquidation.total.toLocaleString('en-US')} credits and accept ${title}.`
+      ? `Sell opening salvage for ${liquidation.total.toLocaleString('en-US')} cr and accept ${title}.`
       : `Cannot accept ${title}. ${readiness.detail}.`;
 
   // INF-065: one mission (escort) briefed as a physical situation from its live target,
@@ -1058,7 +1058,7 @@ export function createContractsScreen(ctx) {
         const badgePrefix = badge ? `${badge}${destTag ? ' ' + destTag : ''} · ` : '';
         const rowAria = filing
           ? `${m.title || `Choice ${filing.choiceId}`}, final disposition from ${filing.issuerName}, separate irreversible confirmation required`
-          : `${badgePrefix}${m.title || typeLabel(m.type, m)}, ${reward(m).toLocaleString('en-US')} credits, ${RISK_LABEL[Math.min(r, 5)]} job${missionOffersFollowUp(m) ? ', follow-up available on success' : ''}`;
+          : `${badgePrefix}${m.title || typeLabel(m.type, m)}, ${reward(m).toLocaleString('en-US')} cr, ${RISK_LABEL[Math.min(r, 5)]} job${missionOffersFollowUp(m) ? ', follow-up available on success' : ''}`;
         // FEATURED (and the other one-word marks) ride the type line in the row's own small
         // caps: "BOUNTY HUNT · FEATURED", not a heading above the list.
         const typeChip = missionTypeChipHtml(m.type, { label: typeLabel(m.type, m) });

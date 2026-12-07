@@ -342,9 +342,9 @@ test('a STARVED wave says so, and never says "clear"', () => {
   h.bus.emit('run:waveCleared', { wave: 4, requested: 10, admitted: 0, starved: true });
   const texts = h.texts();
   assert.equal(texts.length, 1);
-  assert.equal(texts[0], 'Wave 4 closed empty. Nothing reached the field. That was not a clear.');
+  assert.equal(texts[0], 'Wave 4 closed empty. Nothing came in.');
   assert.ok(!/^Wave \d+ clear\./.test(texts[0]), 'must never read as the cleared line');
-  assert.match(texts[0], /not a clear/, 'must say plainly that it was not one');
+  assert.match(texts[0], /closed empty\. Nothing came in\./, 'must say plainly that the round fielded nothing');
   survivalAnnounce.destroy();
 });
 

@@ -57,8 +57,8 @@ function bootBarks(state) {
   return { bus, barks };
 }
 
-const berthLines = (bus) => bus.emitLog.filter(
-  (e) => e.evt === 'comms:popup' && e.payload.sender === 'BERTH CONTROL');
+const dockLines = (bus) => bus.emitLog.filter(
+  (e) => e.evt === 'comms:popup' && e.payload.sender === 'Dock control');
 
 test('law:custodyAcknowledged produces one berth line naming the station', () => {
   const state = makeState();
@@ -67,7 +67,7 @@ test('law:custodyAcknowledged produces one berth line naming the station', () =>
     entityId: 7, stationId: 'station_helios', authorityFactionId: 'faction_scn',
     profileId: 'faction_red:pirate_raider', repeatIndex: 1, t: 50,
   });
-  const lines = berthLines(bus);
+  const lines = dockLines(bus);
   assert.equal(lines.length, 1, 'exactly one berth line');
   assert.equal(lines[0].payload.category, 'law');
   assert.match(lines[0].payload.text, /Helios Station/, 'the line names the berth');
@@ -81,10 +81,10 @@ test('a replayed ack cannot bark twice for one transfer', () => {
   };
   bus.emit('law:custodyAcknowledged', payload);
   bus.emit('law:custodyAcknowledged', payload);
-  assert.equal(berthLines(bus).length, 1, 'same settlement key collapses');
+  assert.equal(dockLines(bus).length, 1, 'same settlement key collapses');
   // A genuinely different transfer (new t) is a new ack, not a duplicate.
   bus.emit('law:custodyAcknowledged', { ...payload, t: 51, repeatIndex: 2 });
-  const lines = berthLines(bus);
+  const lines = dockLines(bus);
   assert.equal(lines.length, 2, 'a second transfer may speak');
   assert.match(lines[1].payload.text, /repeat profile/, 'repeat captures get the repeat line');
 });
@@ -94,7 +94,7 @@ test('destroy removes the listener', () => {
   const { bus, barks } = bootBarks(state);
   barks.destroy();
   bus.emit('law:custodyAcknowledged', { entityId: 7, stationId: 'station_helios', repeatIndex: 1, t: 50 });
-  assert.equal(berthLines(bus).length, 0, 'no listener survives destroy');
+  assert.equal(dockLines(bus).length, 0, 'no listener survives destroy');
 });
 
 test('the seam is live end-to-end from a real custody transfer', () => {
@@ -110,7 +110,7 @@ test('the seam is live end-to-end from a real custody transfer', () => {
   });
   const acks = bus.emitLog.filter((e) => e.evt === 'law:custodyAcknowledged');
   assert.equal(acks.length, 1, 'custody owner emits one ack');
-  assert.equal(berthLines(bus).length, 1, 'the ack paints one berth line');
+  assert.equal(dockLines(bus).length, 1, 'the ack paints one berth line');
 });
 
 test('a re-init of custodyConsequences does not double-subscribe', () => {

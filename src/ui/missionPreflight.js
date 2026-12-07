@@ -560,7 +560,7 @@ export function missionRouteScope(m, state) {
   const currentSectorId = state && state.world && state.world.currentSectorId || null;
   const distance = Number(m && m.distance);
   if (targetSectorId && currentSectorId && targetSectorId === currentSectorId) {
-    return { kind: 'ok', text: 'Local sector' };
+    return { kind: 'ok', text: 'Local system' };
   }
   if (targetSectorId) {
     return {

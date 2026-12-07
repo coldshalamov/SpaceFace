@@ -99,12 +99,12 @@ function routeCommitment(state, wp) {
   const hasLocalFix = !!(wp && wp.pos);
   const targetSectorName = targetSectorId ? sectorDisplayName(targetSectorId, wp && wp.sectorName) : '';
   if (targetSectorId && !hasLocalFix && (!currentSectorId || targetSectorId !== currentSectorId)) {
-    return { kind: 'inter-system', objectiveLabel: 'INTER-SYSTEM ROUTE', targetSectorName };
+    return { kind: 'inter-system', objectiveLabel: 'Inter-system route', targetSectorName };
   }
   if (hasLocalFix || (targetSectorId && currentSectorId && targetSectorId === currentSectorId)) {
-    return { kind: 'local', objectiveLabel: 'LOCAL ROUTE', targetSectorName };
+    return { kind: 'local', objectiveLabel: 'Local route', targetSectorName };
   }
-  return { kind: 'nav', objectiveLabel: 'NAV SET', targetSectorName: '' };
+  return { kind: 'nav', objectiveLabel: 'Nav set', targetSectorName: '' };
 }
 
 /** PRO-05 — Local Map copy with placeholders. en-US matches the old concatenation. */
@@ -203,7 +203,7 @@ export function objectiveLines(state) {
     const circuit = state.run.telemetry && typeof state.run.telemetry === 'object'
       ? state.run.telemetry.circuit : null;
     return {
-      objective: 'SWARM' + (wave != null ? ' · ROUND ' + wave : ''),
+      objective: 'Swarm' + (wave != null ? ' · Round ' + wave : ''),
       next: 'Next: ' + swarmCircuitClosingLine(circuit),
     };
   }
@@ -237,7 +237,7 @@ export function objectiveLines(state) {
   if (wp) {
     const mapAction = pauseMapAction(state);
     return {
-      objective: ((mapAction && mapAction.objectiveLabel) || 'NAV SET') + ' · ' + waypointText(wp),
+      objective: ((mapAction && mapAction.objectiveLabel) || 'Nav set') + ' · ' + waypointText(wp),
       next: 'Next: ' + routeNextText(mapAction),
     };
   }

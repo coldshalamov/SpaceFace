@@ -249,7 +249,7 @@ const localScope = missionRouteScope(makeOffer({
   destSectorId: 'sector_helios_prime',
   distance: 0,
 }), makeState(8));
-assert.equal(localScope.text, 'Local sector', 'route scope should distinguish local-sector work');
+assert.equal(localScope.text, 'Local system', 'route scope should distinguish local-system work');
 
 const stationFallbackScope = missionRouteScope(makeOffer({
   destStationId: 'station_beltout',

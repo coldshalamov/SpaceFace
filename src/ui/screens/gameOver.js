@@ -306,7 +306,7 @@ export function capitalBossRetryOffer(ctx = {}) {
     fightId,
     bossName,
     actTitle,
-    caption: `Back to ${bossName} — ${actTitle}. Same costs as the berth.`,
+    caption: `Back to ${bossName} — ${actTitle}. Same costs as the dock.`,
   };
 }
 
@@ -443,7 +443,7 @@ export const gameOverScreen = {
     const kicker = el('span', 'k-caps', 'Ship lost · ' + lower(LABEL.cause));
     this._kickerEl = kicker;
     title.appendChild(kicker);
-    const h = el('h1', 'k-display k-t-title', 'Ship Lost');
+    const h = el('h1', 'k-display k-t-title', 'Ship lost');
     h.id = 'sf-gameover-title';
     this._titleEl = h;
     title.appendChild(h);
@@ -982,7 +982,7 @@ export const gameOverScreen = {
     const costHero = els.cost && typeof els.cost.closest === 'function' ? els.cost.closest('.k-hero') : null;
     if (costHero) costHero.hidden = values.cost === '-';
     // The display line is the cause itself; the caps kicker above it carries the verdict.
-    const verdict = ironman ? 'Run Over' : 'Ship Lost';
+    const verdict = ironman ? 'Run over' : 'Ship lost';
     if (this._titleEl) {
       const cause = String(values.cause || '');
       // With no recorded cause the title says so (the kicker above already carries the verdict).
@@ -1033,10 +1033,10 @@ export const gameOverScreen = {
         const dockHtml = recovery.stationId
           ? entitySpanHtml('station:' + recovery.stationId, escapeHtml(recovery.stationName || 'the dock'))
           : escapeHtml(recovery.stationName || 'the dock');
-        this._recoveryEl.innerHTML = `RECOVERY BERTH · ${dockHtml} · ${escapeHtml(costText)} · ${escapeHtml(cargoText)}`;
+        this._recoveryEl.innerHTML = `Recovery dock · ${dockHtml} · ${escapeHtml(costText)} · ${escapeHtml(cargoText)}`;
         this._recoveryEl.hidden = false;
       } else if (ironman) {
-        this._recoveryEl.textContent = 'This is Ironman mode: Casual, Standard, and Veteran deaths use insurance respawn, but this save is sealed. New Game starts fresh; Main Menu lets you Continue or Load another save.';
+        this._recoveryEl.textContent = 'This is Ironman mode: Casual, Standard, and Veteran deaths use insurance, but this save is sealed. New Game starts fresh; Main Menu lets you Continue or Load another save.';
         this._recoveryEl.hidden = false;
       } else {
         // The sub sentence already says it; an empty element drops out of the sheet entirely.

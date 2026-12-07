@@ -1791,7 +1791,7 @@ const maeraLine = (id, event, category, text, extra = {}) => Object.freeze({
 
 export const MAERA_FLIGHT_LINES = Object.freeze([
   maeraLine('maera_helios', 'sector:enter', 'sector',
-    'Helios. They kept the lamps. Changed the names on the berths.',
+    'Helios. They kept the lamps. Changed the names on the docks.',
     { sectorId: 'sector_helios_prime' }),
   maeraLine('maera_ceres', 'sector:enter', 'sector',
     'Ceres. We used to count the lights coming home.',
@@ -2896,7 +2896,7 @@ export const DOCK_DEED_BARKS = Object.freeze({
   ]),
   warm: Object.freeze([
     'Dock control: welcome back, pilot. {deed}',
-    'Dock control: {faction} keeps a berth warm for you. {deed}',
+    'Dock control: {faction} keeps a dock ready for you. {deed}',
     'Dock control: good to see your transponder again. {deed}',
     'Dock control: priority approach for you at {place}. {deed}',
   ]),

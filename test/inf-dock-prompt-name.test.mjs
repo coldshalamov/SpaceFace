@@ -1,5 +1,5 @@
 // INF-9 (WF-14): the dock prompt names the station in range. dock:range carries stationId; the
-// prompt used to print "DOCK AT STATION" for every berth.
+// prompt used to print one station name for every dock.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -50,32 +50,32 @@ function harness() {
 const longest = SECTORS.flatMap((sector) => sector.stations || []).reduce((a, b) => (b.name.length > a.name.length ? b : a));
 
 test('a known station id names the station in the prompt', () => {
-  assert.equal(dockPromptText(null, 'station_helios', '[ E ]'), '[ E ] DOCK AT HELIOS STATION');
-  assert.equal(dockPromptText({}, 'station_ceres', 'E'), 'E DOCK AT CERES REFINERY');
+  assert.equal(dockPromptText(null, 'station_helios', '[ E ]'), '[ E ] dock at Helios Station');
+  assert.equal(dockPromptText({}, 'station_ceres', 'E'), 'E dock at Ceres Refinery');
 });
 
 test('an unknown or missing station id keeps the old text', () => {
-  assert.equal(dockPromptText({}, 'station_does_not_exist', '[ E ]'), '[ E ] DOCK AT STATION');
-  assert.equal(dockPromptText({}, undefined, '[ E ]'), '[ E ] DOCK AT STATION');
-  assert.equal(dockPromptText({}, null, '[ E ]'), '[ E ] DOCK AT STATION');
+  assert.equal(dockPromptText({}, 'station_does_not_exist', '[ E ]'), '[ E ] dock at station');
+  assert.equal(dockPromptText({}, undefined, '[ E ]'), '[ E ] dock at station');
+  assert.equal(dockPromptText({}, null, '[ E ]'), '[ E ] dock at station');
 });
 
 test('a long station name stays a sane length', () => {
   const text = dockPromptText({}, longest.id, '[ E ]');
-  assert.ok(text.length <= '[ E ] DOCK AT '.length + 28, `${text.length} chars: ${text}`);
-  assert.ok(text.includes(longest.name.toUpperCase().slice(0, 12)));
+  assert.ok(text.length <= '[ E ] dock at '.length + 28, `${text.length} chars: ${text}`);
+  assert.ok(text.includes(longest.name.slice(0, 12)));
   const huge = { entityIndex: { byStationId: new Map([['station_x', { type: 'station', data: { name: 'N'.repeat(80) } }]]) } };
-  assert.ok(dockPromptText(huge, 'station_x', 'E').length <= 'E DOCK AT '.length + 28);
+  assert.ok(dockPromptText(huge, 'station_x', 'E').length <= 'E dock at '.length + 28);
 });
 
 test('dock:range raises the named prompt and docking clears it', () => {
   const h = harness();
   h.bus.emit('dock:range', { stationId: 'station_helios', inRange: true });
-  assert.ok(h.texts().some((t) => /DOCK AT HELIOS STATION$/.test(t)), `prompt reads ${JSON.stringify(h.texts())}`);
+  assert.ok(h.texts().some((t) => /dock at Helios Station$/.test(t)), `prompt reads ${JSON.stringify(h.texts())}`);
   h.bus.emit('dock:range', { stationId: 'station_helios', inRange: false });
-  assert.ok(!h.texts().some((t) => /DOCK AT/.test(t)), 'leaving range clears it');
+  assert.ok(!h.texts().some((t) => /dock at/.test(t)), 'leaving range clears it');
   h.bus.emit('dock:range', { stationId: 'station_ghost', inRange: true });
-  assert.ok(h.texts().some((t) => /DOCK AT STATION$/.test(t)), 'an unknown id keeps the old words');
+  assert.ok(h.texts().some((t) => /dock at station$/.test(t)), 'an unknown id keeps the old words');
 });
 
 test('only a committed player dock clears an in-range prompt', () => {
@@ -87,7 +87,7 @@ test('only a committed player dock clears an in-range prompt', () => {
   const stale = createDockIntent(h.state, { stationId: 'station_ceres', via: 'tow' }, player);
   h.state.entities.set(player.id, { ...player, occupantGeneration: 2 });
   h.bus.on('dock:docked', (payload) => commitDockedUiState(h.state, payload, h.bus));
-  const hasPrompt = () => h.texts().some((text) => /DOCK AT CERES REFINERY$/.test(text));
+  const hasPrompt = () => h.texts().some((text) => /dock at Ceres Refinery$/.test(text));
   h.bus.emit('dock:range', { stationId: 'station_ceres', shipId: player.id, inRange: true });
   assert.equal(hasPrompt(), true);
   h.bus.emit('dock:docked', stale);

@@ -10,16 +10,16 @@ import {
 // The keyboard families teach the live bindings. The Line phrase is exactly "Line: rope, swing, throw"
 // (director 2026-11-23). Unbound verbs are omitted, so the strings follow the keys that are bound now.
 const CLASSIC_KBM = Object.freeze({
-  flight: 'W/Up thrust  •  X or S/Down brake  •  A D steer  •  Mouse aim  •  LMB fire  •  RMB / F Line: rope, swing, throw  •  2 shove  •  3 pin  •  G select · hold to use  •  Shift boost  •  Tab target  •  M local map  •  N star map  •  J log  •  K codex  •  I cargo  •  L comms',
-  mining: 'G select · hold to mine  •  Release to cool  •  Fly through cargo drift  •  RMB / F tether, then B enter asteroid  •  Tab next signal',
-  combat: 'LMB fire  •  RMB / F Line: rope, swing, throw  •  2 shove  •  Mouse aim at target  •  Tab cycle hostiles  •  4 bomb  •  Shift boost to dodge',
-  station: 'E dock  •  Hub: arrow keys change tabs  •  Enter/Space act  •  E/Esc undock',
+  flight: 'W/Up thrust  •  X or S/Down brake  •  A D steer  •  Mouse aim  •  LMB fire  •  F Line: rope, swing, throw  •  2 shove  •  3 pin  •  G select · hold to use  •  Shift boost  •  Tab target  •  M local map  •  N star map  •  J log  •  K codex  •  I cargo  •  L comms',
+  mining: 'G select · hold to mine  •  Release to cool  •  Fly through cargo drift  •  F rope, then B enter asteroid  •  Tab next signal',
+  combat: 'LMB fire  •  F Line: rope, swing, throw  •  2 shove  •  Mouse aim at target  •  Tab cycle hostiles  •  4 bomb  •  Shift boost to dodge',
+  station: 'E dock  •  Hub: move between tabs  •  press to act  •  E undocks',
   gate: 'N open Star Map  •  Select destination  •  Jump to travel between systems',
   tutorialFlight: 'Follow the yellow nav arrow to the bad reading. W / Up thrusts, A D steer, and the mouse aims.',
   tutorialMine: 'The Hitch is armed: LMB fires the Pulse Laser S. Hold G on the marked rock to mine the mass reading, then collect the drift.',
-  tutorialDock: 'Follow the cyan station arrow. Press E at the dock prompt. Bring the discrepancy back before someone edits it out.',
+  tutorialDock: 'Follow the cyan station arrow. Press E at the dock prompt. Bring the 47-A sample back before someone edits it out.',
   firstFlight: 'W thrusts. A D steer. Mouse aims.',
-  firstCombat: 'Fire with LMB. RMB / F Line: rope, swing, throw. 2 shove.',
+  firstCombat: 'Fire with LMB. F Line: rope, swing, throw. 2 shove.',
   firstStation: 'Review Departure Check before E or Escape undocks.',
   firstGate: 'Open the Star Map (N). Plot a gate route.',
 });
@@ -27,18 +27,18 @@ const CLASSIC_KBM = Object.freeze({
 const SCHEME_OVERRIDES = Object.freeze({
   classic: Object.freeze({}),
   'helm-assist': Object.freeze({
-    flight: 'Mouse steer+aim  •  W thrust  •  X or S/Down brake  •  A D strafe  •  LMB fire  •  G select · hold to use  •  Shift boost  •  RMB / F Line: rope, swing, throw  •  2 shove  •  3 pin  •  Draw with pointer to fly; pause to clutch  •  Tab target  •  M map  •  N chart',
-    combat: 'Draw with pointer to fly; pause to clutch  •  RMB / F Line: rope, swing, throw  •  2 shove  •  LMB fire  •  X or S/Down brake  •  4 bomb',
-    tutorialFlight: 'Follow the yellow nav arrow. Nose follows the mouse — W thrusts, X or S/Down brakes, RMB / F Line: rope, swing, throw.',
+    flight: 'Mouse steer+aim  •  W thrust  •  X or S/Down brake  •  A D strafe  •  LMB fire  •  G select · hold to use  •  Shift boost  •  F Line: rope, swing, throw  •  2 shove  •  3 pin  •  Draw with pointer to fly; pause to clutch  •  Tab target  •  M map  •  N chart',
+    combat: 'Draw with pointer to fly; pause to clutch  •  F Line: rope, swing, throw  •  2 shove  •  LMB fire  •  X or S/Down brake  •  4 bomb',
+    tutorialFlight: 'Follow the yellow nav arrow. Nose follows the mouse — W thrusts, X or S/Down brakes, F Line: rope, swing, throw.',
     firstFlight: 'Nose follows the mouse. W thrusts. X or S/Down brakes to a stop.',
-    firstCombat: 'RMB / F Line: rope, swing, throw. 2 shove. Guns track lock.',
+    firstCombat: 'F Line: rope, swing, throw. 2 shove. Guns track lock.',
   }),
   pilot: Object.freeze({
-    flight: 'W thrust  •  X or S/Down brake  •  A D turn  •  Mouse aim  •  LMB fire  •  G select · hold to use  •  Draw with pointer to fly; pause to clutch  •  RMB / F Line: rope, swing, throw  •  2 shove  •  3 pin  •  Shift boost  •  Tab target  •  M map  •  N chart',
-    combat: 'Draw with pointer to fly; pause to clutch  •  RMB / F Line: rope, swing, throw  •  2 shove  •  LMB fire  •  4 bomb',
-    tutorialFlight: 'Follow the yellow nav arrow. W thrusts; X or S/Down brakes; A/D turns; mouse aims; RMB / F Line: rope, swing, throw.',
+    flight: 'W thrust  •  X or S/Down brake  •  A D turn  •  Mouse aim  •  LMB fire  •  G select · hold to use  •  Draw with pointer to fly; pause to clutch  •  F Line: rope, swing, throw  •  2 shove  •  3 pin  •  Shift boost  •  Tab target  •  M map  •  N chart',
+    combat: 'Draw with pointer to fly; pause to clutch  •  F Line: rope, swing, throw  •  2 shove  •  LMB fire  •  4 bomb',
+    tutorialFlight: 'Follow the yellow nav arrow. W thrusts; X or S/Down brakes; A/D turns; mouse aims; F Line: rope, swing, throw.',
     firstFlight: 'W thrusts. X or S/Down brakes to a stop. A D turn. Mouse aims.',
-    firstCombat: 'RMB / F Line: rope, swing, throw. 2 shove. Guns track lock.',
+    firstCombat: 'F Line: rope, swing, throw. 2 shove. Guns track lock.',
   }),
 });
 
@@ -53,7 +53,7 @@ const PRESERVED_NON_KBM = Object.freeze({
     gate: 'View open Star Map  •  Select destination  •  Jump to travel between systems',
     tutorialFlight: 'Follow the yellow nav arrow to the bad reading. Left stick flies and right stick aims.',
     tutorialMine: 'The Hitch is armed: RT fires the Pulse Laser S. Hold ← on the marked rock to mine the mass reading, then collect the drift.',
-    tutorialDock: 'Follow the cyan station arrow. Press ↑ at the dock prompt. Bring the discrepancy back before someone edits it out.',
+    tutorialDock: 'Follow the cyan station arrow. Press ↑ at the dock prompt. Bring the 47-A sample back before someone edits it out.',
     firstFlight: 'Left stick flies. Right stick aims.',
     firstCombat: 'Fire with RT. LB + R3 cycles targets.',
     firstStation: 'Review Departure Check before ↑ undocks.',
@@ -67,7 +67,7 @@ const PRESERVED_NON_KBM = Object.freeze({
     gate: 'More → Star map opens the chart  •  Select destination  •  Jump to travel between systems',
     tutorialFlight: 'Follow the yellow nav arrow to the bad reading. Drag the left side to fly and the right side to aim.',
     tutorialMine: 'The Hitch is armed: Hold your thumb on the right side to shoot the Pulse Laser S at the marked rock and break out the mass reading, then collect the drift.',
-    tutorialDock: 'Follow the cyan station arrow. Tap the Dock key when the station prompt appears. Bring the discrepancy back before someone edits it out.',
+    tutorialDock: 'Follow the cyan station arrow. Tap the Dock key when the station prompt appears. Bring the 47-A sample back before someone edits it out.',
     firstFlight: 'Drag the left side to fly. Drag the right side to aim.',
     firstCombat: 'Hold the right side to fire. Drag to aim.',
     firstStation: 'Review Departure Check, then tap Undock.',

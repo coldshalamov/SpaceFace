@@ -174,7 +174,7 @@ const HINT_PROSE = Object.freeze({
   cut_tether_or_clear_wake: 'Its wake is mined. Shoot the mines, or sling an armed mine back into the pack.',
   hold_missiles_use_kinetics_peel_escort: 'Eats missiles. Guns only, and peel it off the pack first.',
   break_lock_close_under_cover: 'Shoots from long range. Break its lock and close under cover.',
-  displace_break_anchor_or_outmass: 'Contests your Massline. Displace, break the anchor, or outmass it.',
+  displace_break_anchor_or_outmass: 'Contests your Line. Displace, break the anchor, or outmass it.',
   kill_or_massline_displace_anchor_leave_radius: 'Stay outside its field, displace the hull, or attack while its field is down.',
   low_mass_shove_tether_or_kill_at_range_blast_hits_everyone: 'Light hull. Shove it with the line or stay outside the blast — it hits everyone.',
   cross_the_pass_shoot_the_stern_while_it_turns_back: 'Cross its pass and shoot the stern while it swings back.',
@@ -1221,7 +1221,7 @@ export const survivalAnnounce = {
       // The cap admitted nothing, so the wave resolved without a fight. Saying "clear" here would
       // be a lie the player has no way to catch.
       const run = this.state && this.state.run;
-      this._say('alert', `survival:w${wave}:starved`, `${run && run.ruleset === 'swarm' ? 'Round' : 'Wave'} ${wave} closed empty. Nothing reached the field. That was not a clear.`, 6);
+      this._say('alert', `survival:w${wave}:starved`, `${run && run.ruleset === 'swarm' ? 'Round' : 'Wave'} ${wave} closed empty. Nothing came in.`, 6);
       return;
     }
     // Swarm waves end on the clock: "survived", not "clear". Prefer actual kills when the

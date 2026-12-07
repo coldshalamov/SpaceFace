@@ -19,7 +19,7 @@ test('published production cutter, ordinary Hail and real extraction carry the a
   const player=r.spawn(makeShipEntitySpec('ship_kestrel',{isPlayer:true,player:s.player,team:0,pos:{x:0,z:0}}));s.playerId=player.id;
   world.enterSector('sector_helios_prime');s.onboarding={active:false,finished:true};
   const posting=missions.ensureBoard('station_helios').slots.find(m=>m.params?.starterJobId==='starter_hitch');
-  assert.match(posting.brief,/Hail.*MARK FIRST IRON/);assert.equal(missions.acceptMission(posting.id),true);
+  assert.match(posting.brief,/Hail.*Mark first iron/);assert.equal(missions.acceptMission(posting.id),true);
   const mission=s.missions.active.find(m=>m.params?.starterJobId==='starter_hitch');
   await r.getSystem('physics').prepareBackend(s);
   let worker;

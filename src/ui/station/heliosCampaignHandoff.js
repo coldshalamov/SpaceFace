@@ -134,7 +134,7 @@ export function heliosCampaignReply(s, stationId, choiceId) {
     case 'sample_return':
       text = f.mission.params.skimResolved === true
         ? '“Sample recorded. The Skim is a separate entry.” Re-dock at Helios; the receiving desk closes 47-A, not this chair.'
-        : '“Sample recorded. A conversation is not a delivery.” Take it through the Helios receiving desk; if already berthed, launch and re-dock.'; break;
+        : '“Sample recorded. A conversation is not a delivery.” Take it through the Helios receiving desk; if already docked, launch and re-dock.'; break;
     case 'alloy_ready':
       text = `“47-A received. Freight payment withheld.” ${paidFirstShift(s) ? 'Your wages stand.' : 'This posting does not settle the old claim.'} Next: ${f.offer.params.qty} units of sealed alloys, loaded on acceptance, Helios to Tethys Junction for ${f.offer.reward_cr} cr; the delivered crate stays on Scale 4 to be weighed.`; break;
     case 'alloy_outbound':
@@ -142,7 +142,7 @@ export function heliosCampaignReply(s, stationId, choiceId) {
     case 'alloy_wait':
       text = '“47-A received. Freight payment withheld.” The sealed-alloy run to Tethys is next, but this desk has no single current posting; check Contracts.'; break;
     case 'scale_outbound':
-      text = '“Your crate is on Scale 4. Watch it.” Fly to Scale 4 at Tethys; the delivered crate stays on the plate until the read latches.'; break;
+      text = '“Your crate is on Scale 4. Watch it.” Fly to Scale 4 at Tethys; the delivered crate stays on the plate until the read settles.'; break;
     case 'scale_return':
       text = `“Your stamp: ${f.reading.stamp.toFixed(1)} tonnes. My plate: ${f.reading.plate.toFixed(1)}.” ${kept ? '“Now you have two documents to disagree with.”' : '“Keep both. Neither corrects the other.”'} The variance is filed; it does not release 47-A’s withheld payment. Next: the Furnace Detail on the Tethys board; check its armament and cargo terms before Ceres.`; break;
     default:
