@@ -67,7 +67,7 @@ now, not to the 12-01 lanes: never save-and-restore or `git checkout --` them (r
 | CX-072 controllers | CONTROLLER-1 was interrupted with nothing committed. One controller commit exists (`ce94c34ab1`, the pad-only Swarm launch). | — |
 | CX-071 phones | MOBILE-1 landed the portrait card (`897e71b155`). Open: radar caption legibility, Run Over buttons on a phone, real-handset 30 fps. | `.devshots/director/marathon/MOBILE-1.RECEIPT.md` |
 | CX-002 load | LOAD-3 timed out. Its receipt names the two causes (a single-task burst that builds the first stock body; a guard that keeps the title's warm from starting on the main menu), and the patch it set aside to re-apply on a quiet machine. | `.devshots/director/marathon/LOAD-3.RECEIPT.md` |
-| CX-003 sim hot path | PR #1139 is a draft that conflicts with master: finish it on its branch | the PR |
+| CX-003 sim hot path | PR #1139 was a draft that conflicted with master; it was closed unmerged on 2026-12-03 (see CX-003) | the PR |
 
 ## 3b. Priorities
 If you can finish only part of the library, follow `PRIORITIES.md` top-down.

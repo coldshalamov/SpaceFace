@@ -80,7 +80,7 @@ new aesthetic lives exactly there. Increments:
 ### P3 — The broody frame: hero at camera + fill + sky (BS-3/4)
 - **P3a Sky first:** fix mid-frame nebula-to-void seams; starfield to frame edge; planets get a
   terminator and contribute light. Files outside `renderer.js` if that's where the env modules
-  live; renderer.js increments are separate clean-tree edits.
+  live; renderer.js increments are separate edits.
 - **P3b Hero at camera:** player hull reads at gameplay distance — key/rim treatment, idle
   thruster life, visible in default framings. Budget-checked (contract 3).
 - **P3c Dead-band fill:** mid-ground interest anchors (community silhouette props from cards,

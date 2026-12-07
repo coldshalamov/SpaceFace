@@ -16,6 +16,9 @@ every change) and H7 (after-profiles plus 10 interleaved A/B runs). It conflicts
 adds about 136k lines, mostly JSON profiles and gz fixtures.
 
 ## Build
+#1139 was closed unmerged on 2026-12-03 (see the lead finding below), so these steps are history. Never check out
+a branch or run `git merge` in the shared checkout (root `AGENTS.md`); port single commits onto master instead.
+
 1. Check out the branch. Merge master into it; never rebase. Resolve the conflicts so that **master's behaviour
    wins**. Today's master changed boss AI (seat validation), stragglers hunting, and power cooldowns. Re-prove
    equivalence against the NEW master: the same check:sim sha256, the same Swarm counters and fingerprint, and
