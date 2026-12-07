@@ -148,14 +148,14 @@ function assertLengthScalesWithPeakSpeed() {
     `arc length must scale with peakSpeed; fast=${tipX(fast)} slow=${tipX(slow)}`);
 }
 
-// 3. Same swing but not viable: the arc must hide (after the short fade envelope).
+// 3. Same swing but not viable: ONE continuous guide, it stays (dimmer) and never blinks out.
 function assertHiddenWhenNotViable() {
   const h = createHarness();
   frames(h, 10);
   assert.equal(h.system._arcPreview.mesh.visible, true, 'precondition: visible while viable');
   h.state.player.masslineTelemetry.arcPreview.viable = false;
-  frames(h, 30); // fade-out envelope (~1/6 s) + margin
-  assert.equal(h.system._arcPreview.mesh.visible, false, 'non-viable preview must hide the arc');
+  frames(h, 30);
+  assert.equal(h.system._arcPreview.mesh.visible, true, 'a held body keeps its one guide while the swing is not viable');
 }
 
 // 4. No preview data (cleared by telemetry) or no tether: hidden.

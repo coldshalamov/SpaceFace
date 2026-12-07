@@ -7709,7 +7709,7 @@ export const vfx = {
   // -------------------------------------------------------------------------
   // Arc preview (massline rung 12): a faint dashed ribbon ahead of the ship showing the PREDICTED
   // sling exit — direction from telemetry.arcPreview.exitAngle, length scaled to peakSpeed,
-  // shown only while tethered + the preview reads viable (masslineTelemetry rung 11 owns the
+  // shown for the whole hold, brighter while the swing reads viable (masslineTelemetry rung 11 owns the
   // data; we only read it). Pure cosmetics — never touches sim state; Math.random shimmer is
   // fine here (VFX is exempt from the determinism rule).
   // -------------------------------------------------------------------------
@@ -7750,7 +7750,10 @@ export const vfx = {
     const telemetry = this.state.player && this.state.player.masslineTelemetry;
     const preview = telemetry && telemetry.arcPreview;
     const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(this.state.playerId);
-    const show = !!(tether && tether.active && preview && preview.viable && player && player.alive);
+    // ONE throw guide, continuous from the moment a body is held until it is thrown: it never
+    // waits for the HUD armed path and never blinks with viability (a viable swing only draws it
+    // brighter). The old 'if cut now' segment is gone; this ribbon is the only in-world guide.
+    const show = !!(tether && tether.active && tether.targetId != null && preview && player && player.alive);
 
     // Opacity envelope tied to viability: snap in while the sling would convert, quick fade when
     // it stops reading viable (or the line drops).
@@ -7787,7 +7790,8 @@ export const vfx = {
     }
     arc.mesh.geometry.attributes.position.needsUpdate = true;
     // Faint by design (a hint, not a HUD element): gentle pulse + a whisper of dash shimmer.
-    arc.mesh.material.opacity = (0.16 + 0.08 * Math.sin(arc.t * 7) + Math.random() * 0.03) * arc.fade;
+    const strength = preview.viable ? 1 : 0.7;
+    arc.mesh.material.opacity = (0.16 + 0.08 * Math.sin(arc.t * 7) + Math.random() * 0.03) * arc.fade * strength;
     arc.mesh.visible = true;
   },
 
@@ -7911,25 +7915,6 @@ export const vfx = {
   _overlayQuartetQuietLatch() {
     this._overlayQuartetQuietEmpty = true;
     this._overlayQuartetCaptureIdentity();
-  },
-
-  _updatePayloadReleaseGhost() {
-    const ghost = this.state && this.state.player && this.state.player.masslineTelemetry
-      && this.state.player.masslineTelemetry.payloadReleaseGhost;
-    // CX-010 gap 4 — one prediction at a time. While a throw is armed and the HUD is drawing the
-    // dashed armed path to the predicted meeting, the "if cut now" segment stands down. The two
-    // answer different questions, but side by side they read as two destinations for one mass.
-    const throwState = this.state && this.state.massline2 && this.state.massline2.throw;
-    const armedPathDrawn = !!(throwState && throwState.armed
-      && throwState.solution && throwState.solution.valid === true
-      && throwState.solution.degraded !== true
-      && throwState.solution.decisionStale !== true
-      && throwState.solution.predicted);
-    if (!ghost || ghost.active !== true || armedPathDrawn) {
-      if (this._payloadGhost) this._payloadGhost.mesh.visible = false;
-      return;
-    }
-    this._writeWorldSegment('_payloadGhost', 0x9fd8ff, ghost.x0, ghost.z0, ghost.x1, ghost.z1, 0.55);
   },
 
   _updateWantedSearchRing() {
@@ -8065,7 +8050,7 @@ export const vfx = {
     const tether = this.state.player && this.state.player.tether;
     const preview = this.state.player && this.state.player.masslineTelemetry
       && this.state.player.masslineTelemetry.arcPreview;
-    return !!(tether && tether.active && preview && preview.viable);
+    return !!(tether && tether.active && tether.targetId != null && preview);
   },
 
   _selectionSigil: null,
@@ -12130,7 +12115,6 @@ export const vfx = {
       return;
     }
     this._overlayQuartetQuietEmpty = false;
-    this._updatePayloadReleaseGhost();
     this._updateWantedSearchRing();
     this._updateCustomsWeirLines();
     this._updateRouteRibbon();

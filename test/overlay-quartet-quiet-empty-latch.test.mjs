@@ -76,7 +76,6 @@ function runOverlay(system) {
     return 'latched';
   }
   system._overlayQuartetQuietEmpty = false;
-  system._updatePayloadReleaseGhost();
   system._updateWantedSearchRing();
   system._updateCustomsWeirLines();
   system._updateRouteRibbon();
