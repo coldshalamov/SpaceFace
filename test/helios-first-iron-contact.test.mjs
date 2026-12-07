@@ -14,6 +14,7 @@ import { firstIronContactIdentity, firstIronWorkingPosition } from '../src/data/
 import { insertDressingRow } from '../src/world/dressingTable.js';
 import { stampSolidDressing } from '../src/world/solidDressing.js';
 import { modelTruthPlanarRadius } from '../src/data/modelTruth.js';
+import { beamRangeFor } from '../src/systems/miningBeamTargetingRead.js';
 
 const SECTOR = 'sector_helios_prime';
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -98,6 +99,38 @@ test('solid dressing measured skin and dormant field rocks exclude occupied work
     f.sim.spawn({ type: 'asteroid', pos: { ...f.rock.pos }, radius: 500, mass: 1000, hull: 100,
       data: { typeId: 'ast_ice', oreHP: 100 } });
     assert.equal(firstIronWorkingPosition(f.state, f.worker), null);
+  } finally { f.close(); }
+});
+
+test('the marked spot is one where the ordinary aimed beam locks the face: a nearer rock in its cone or a crowded stand-off moves it', () => {
+  const f = fixture({ withMining: true }); try {
+    const s = f.state, beam = f.sim.registry.get('mining'), range = beamRangeFor(f.player, s), home = { ...f.player.pos };
+    const hull = Math.max(f.player.radius, modelTruthPlanarRadius(f.player) || 0);
+    // Stick or touch aim straight at the face (no cursor resting on a rock): mining's free aim scan.
+    const lockFrom = pos => { f.player.pos = { ...pos };
+      s.input.aimAngle = Math.atan2(f.rock.pos.z - pos.z, f.rock.pos.x - pos.x);
+      const id = beam._acquireTarget(f.player, range, s)?.id; f.player.pos = { ...home }; return id; };
+    const tight = firstIronWorkingPosition(s, f.worker);
+    assert.equal(lockFrom(tight.pos), f.rock.id);
+    // A loose rock 42 wu out and 18 degrees off the aim leaves the tight spot room to hold station
+    // and sits clear of the beam line, yet is nearer than the face, so the scan would take it.
+    const off = Math.atan2(f.rock.pos.z - tight.pos.z, f.rock.pos.x - tight.pos.x) + Math.PI / 10;
+    const loose = f.sim.spawn({ type: 'asteroid', radius: 4, mass: 20, hull: 10, hullMax: 10,
+      pos: { x: tight.pos.x + Math.cos(off) * 42, z: tight.pos.z + Math.sin(off) * 42 },
+      data: { typeId: 'ast_common_rock', oreHP: 10, oreHPMax: 10, yieldU: 2 } });
+    assert.ok(42 > Math.max(4, modelTruthPlanarRadius(loose) || 0) + hull + 20);
+    assert.equal(lockFrom(tight.pos), loose.id, 'from the tight spot the ordinary beam would cut the loose rock');
+    const marked = firstIronWorkingPosition(s, f.worker);
+    assert.ok(marked && distance(marked.pos, tight.pos) > 1, 'a spot whose beam locks another body is never marked');
+    assert.equal(lockFrom(marked.pos), f.rock.id, 'from the marked spot the ordinary beam locks the face');
+    // A stand-off crowded all round (a static hull wrapped about the face) moves the mark out to a
+    // wider ring the beam still reaches, instead of giving up on the face.
+    f.sim.spawn({ type: 'station', pos: { ...f.rock.pos }, radius: 50, mass: 1e6, hull: 1000, hullMax: 1000 });
+    const wider = firstIronWorkingPosition(s, f.worker);
+    assert.ok(wider && distance(wider.pos, f.rock.pos) > distance(tight.pos, f.rock.pos) + 1,
+      'the tight ring is full, so the mark sits on a wider ring');
+    assert.ok(distance(wider.pos, f.rock.pos) <= range + f.rock.radius - 20, 'the wider ring stays inside beam reach');
+    assert.equal(lockFrom(wider.pos), f.rock.id);
   } finally { f.close(); }
 });
 
