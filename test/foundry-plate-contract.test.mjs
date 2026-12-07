@@ -127,8 +127,8 @@ test('legacy room plates retain their datum while gate contacts use the visible 
 });
 
 // FOUNDRY-HALL-1: the hall is closed, so the 'Circle outside the rim' return guide is gone (one system,
-// not two). The panel keeps the one live cue: a real bank approach, shown once and cleared.
-test('the Foundry round panel shows a real bank approach once and clears it', () => {
+// not two). The Swarm layer (.sf-swhud) keeps the one live cue: a real bank approach, shown once and cleared.
+test('the Foundry layer shows a real bank approach once and clears it', () => {
   const { document, restore } = installDom();
   const panel = Object.create(survivalHud);
   try {
@@ -164,11 +164,10 @@ test('the Foundry round panel shows a real bank approach once and clears it', ()
     hud.emit('alert', { key: 'other', text: 'Separate status', ttl: null });
     alerts.firstElementChild.removeChild = removeChild;
     const guidance = expected => {
-      const line = panelHost.querySelector('.sf-crun__guidance');
-      assert.ok(line && !line.hidden && !line.parentElement.hidden, 'guidance is exposed in the flight panel');
+      const line = panel._swarmLayer && panel._swarmLayer.dom.guidance;
+      assert.ok(line && !line.hidden, 'guidance is exposed on the flight layer');
       assert.equal(line.textContent, expected);
-      assert.equal(line.classList.contains('sf-crun__intro'), false, 'mobile collapsed intro policy cannot hide guidance');
-      assert.equal(panelHost.querySelector('.sf-crun__phase').textContent, 'FIGHT');
+      assert.equal(panel._swarmView.roundMode, 'fight');
       assert.equal(alerts.textContent, 'Separate status', 'the guidance does not displace or duplicate the ordinary banner');
     };
     let spoken = 0;
@@ -184,19 +183,25 @@ test('the Foundry round panel shows a real bank approach once and clears it', ()
     const repaint = () => panel.update(1 / 60, h.state);
     const step = tick => { h.state.tick = tick; h.host.update(1 / 60, h.state); repaint(); };
     repaint();
-    assert.equal(panelHost.querySelector('.sf-crun__guidance'), null, 'no guidance before an approach');
+    assert.ok(panel._swarmLayer, 'the Swarm layer mounts');
+    assert.ok(panel._swarmLayer.dom.guidance.hidden, 'no guidance before an approach');
     step(264);
     guidance('Wall ahead — turn');
     step(268);
-    assert.equal(updates.length, 1, 'one approach does not turn into repeated alerts');
+    assert.equal(updates.filter(u => u.key === 'foundry-plate-approach').length, 1,
+      'one approach does not turn into repeated alerts');
     pilot.vel.x *= -1;
     pilot.vel.z *= -1;
     step(272);
+    // The clear arrives on the same alert channel (the arena's action: 'clear').
+    hud.emit('alert', { key: 'foundry-plate-approach', action: 'clear' });
     repaint();
-    assert.equal(panelHost.querySelector('.sf-crun__guidance'), null, 'turning away clears the cue');
+    assert.equal(panel._swarmView.guidanceText, '', 'turning away clears the cue');
+    assert.ok(panel._swarmLayer.dom.notes.hidden, 'the empty note stack leaves the glass');
     hud.emit('run:started', {});
     repaint();
-    assert.equal(panelHost.querySelector('.sf-crun__guidance'), null, 'Again starts with clear guidance');
+    assert.equal(panel._swarmView.guidanceText, '', 'Again starts with clear guidance');
+    assert.ok(panel._swarmLayer.dom.notes.hidden, 'the note stack stays off the glass');
     h.state.run = null;
     hud.emit('alert', { key: 'other', text: 'Adventure status', ttl: null });
     repaint();

@@ -27,7 +27,6 @@ import {
 import {
   survivalHud,
   waveCountdownClock,
-  waveElapsedFill,
 } from '../src/ui/survivalHud.js';
 import {
   survivalAnnounce,
@@ -237,15 +236,11 @@ function lastProgress(h) {
   return rows.length ? rows[rows.length - 1].payload : null;
 }
 
-test('clock helpers: 0:SS from remainingTicks, fill is elapsed not kills', () => {
+test('clock helper: 0:SS from remainingTicks', () => {
   assert.equal(waveCountdownClock(3600), '0:60');
   assert.equal(waveCountdownClock(3540), '0:59');
   assert.equal(waveCountdownClock(1), '0:01');
   assert.equal(waveCountdownClock(0), '0:00');
-  assert.equal(waveElapsedFill(3600, 3600), 0);
-  assert.equal(waveElapsedFill(1800, 3600), 0.5);
-  assert.equal(waveElapsedFill(0, 3600), 1);
-  assert.equal(waveElapsedFill(0, 0), 0);
 });
 
 test('seed 4242: the round readout counts the live cohort and the wave closes on kills', () => {

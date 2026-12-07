@@ -33,7 +33,6 @@ import { isSwarmDeepRun } from '../src/systems/survivalSwarm.js';
 import {
   resultTitle, resultWinOffers, resultRows,
 } from '../src/ui/screens/crucible.js';
-import { swarmRoundWord } from '../src/ui/survivalHud.js';
 import { TECH_NODES } from '../src/data/tech.js';
 import {
   SWARM_RULESET, SWARM_WAVE_MAX, isSwarmBossWave, swarmBossFor,
@@ -251,8 +250,6 @@ test('Keep going resumes the course at round 31 — the deep water opens', () =>
   const plan31 = named(h, 'run:wavePlanned').find((e) => e.payload.wave === 31)?.payload?.plan;
   assert.ok(plan31 && !plan31.error, 'round 31 plans');
   assert.equal(plan31.swarm.boss, false, 'round 31 is no champion row on the deep clock');
-  assert.equal(swarmRoundWord(h.state.run), 'ROUND 31 · DEEP',
-    'the round counter reads the deep water');
 
   // Round 31 is a live fight that clears back into the same pause.
   clearTheRound(h, 31);

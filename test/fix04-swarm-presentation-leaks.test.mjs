@@ -9,7 +9,7 @@
 //      figure already carry the news.
 //   4. The boss started-receipt lesson is one clause of eight words or fewer,
 //      so the toast fits its lane.
-//   5. The left boss-row figure is a percent of its own meter — never a bare
+//   5. The layer boss figure is a percent of its own meter — never a bare
 //      N/M that reads as a second boss census beside the announcer's 1/1.
 
 import assert from 'node:assert/strict';
@@ -28,7 +28,7 @@ import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
 import choirResonance from '../src/systems/faction_choir.js';
 import { IRON_MAW } from '../src/data/encounters/capital-boss/iron-maw.js';
 import { capitalBossStartedReceipt } from '../src/ui/toasts.js';
-import { survivalBossFigureText } from '../src/ui/survivalHud.js';
+import { survivalHud } from '../src/ui/survivalHud.js';
 
 // ── 1. The worker lane ───────────────────────────────────────────────────────
 
@@ -138,13 +138,41 @@ test('the iron maw lesson is one clause of eight words or fewer', () => {
   assert.ok(receipt.text.length <= 64, `receipt "${receipt.text}" fits the lane`);
 });
 
-// ── 5. The boss-row figure ───────────────────────────────────────────────────
+// ── 5. The boss figure ─────────────────────────────────────────────────────────
 
-test('the boss-row figure reads a percent of its own meter, never a count', () => {
-  // One Dreadnought, two attached plates: this used to paint "2/2" beside the
-  // announcer's "1/1" — two contradictory boss censuses on one boss.
-  assert.equal(survivalBossFigureText({ count: 1, pct: 1, parts: { attached: 2, total: 2 } }), '100%');
-  assert.equal(survivalBossFigureText({ count: 1, pct: 0.5, parts: { attached: 1, total: 2 } }), '50%');
-  assert.equal(survivalBossFigureText({ count: 2, pct: 0.4 }), '40%');
-  assert.equal(survivalBossFigureText({ count: 0, pct: null }), '—');
+test('the layer boss figure reads a percent of its own meter, never a count', () => {
+  const previous = globalThis.document;
+  const node = () => ({
+    children: [], parentNode: null, isConnected: true, style: {}, dataset: {},
+    className: '', id: '', hidden: false, textContent: '',
+    classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } },
+    appendChild(child) { child.parentNode = this; this.children.push(child); return child; },
+    removeChild() {}, setAttribute() {}, getAttribute() { return null; },
+  });
+  globalThis.document = {
+    body: node(), head: node(),
+    querySelector() { return null; },
+    getElementById() { return null; },
+    createElement() { return node(); },
+  };
+  try {
+    const boss = { id: 2, alive: true, type: 'ship', hull: 50, hullMax: 100,
+      data: { boss: { kind: 'swarm', name: 'Iron Maw', wave: 10, fightId: null, scoreId: null, mode: 'swarm' } } };
+    const state = {
+      mode: 'flight', simTime: 0, ui: {}, playerId: 1,
+      entities: new Map([[1, { id: 1, alive: true, pos: { x: 0, z: 0 }, type: 'ship' }], [2, boss]]),
+      run: { kind: 'survival', phase: 'active', ruleset: 'swarm', wave: 10, arenaId: 'helios_core',
+        score: 0, credits: 0, level: 1, xp: 0 },
+    };
+    survivalHud.init({ state, bus: { on() { return () => {}; } }, helpers: {} });
+    survivalHud.update(1 / 60, state);
+    // The retired card painted "2/2" beside the announcer's "1/1" — two contradictory
+    // boss censuses. The layer's figure is a percent of the boss's own meter.
+    assert.equal(survivalHud._swarmView.bossVisible, true);
+    assert.equal(survivalHud._swarmView.bossPctText, '50%');
+    assert.match(survivalHud._swarmView.bossAria, /50 percent/);
+  } finally {
+    survivalHud.destroy();
+    globalThis.document = previous;
+  }
 });

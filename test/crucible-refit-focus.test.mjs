@@ -31,6 +31,11 @@ test('the remembered spare is honored while it fits and pruned when it does not'
   assert.equal(rememberedSpareChoice([], 22), null);
 });
 
+test('neither footer offers the deleted Fortify key', () => {
+  const source = readFileSync(new URL('../src/ui/screens/crucibleDraft.js', import.meta.url), 'utf8');
+  assert.ok(!source.includes('Fortify the field'), 'no footer key is named Fortify the field');
+});
+
 test('both surfaces stay modal: locked, dialog-announced, and the pad back respects the lock', () => {
   assert.deepEqual(crucibleRefitScreen.data, { locked: true }, 'the paused run must not be popped by pad B');
   assert.deepEqual(crucibleDraftScreen.data, { locked: true });

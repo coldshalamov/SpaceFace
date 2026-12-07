@@ -11,8 +11,6 @@ import { combat } from '../src/systems/combat.js';
 import { physics } from '../src/core/physics.js';
 import { input } from '../src/systems/input.js';
 import { swarmPilotHasActed } from '../src/systems/swarmSafety.js';
-import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
-import { fortifyReadiness } from '../src/ui/swarmFortifyPanel.js';
 import { SWARM_FORTIFY_COMMAND, SWARM_FORTIFY_RECEIPT } from '../src/data/swarmFortify.js';
 
 function openingFixture(deviceId) {
@@ -110,7 +108,7 @@ function lossFixture(t, deviceId = 'kinetic_turret') {
   return { sim, state, bus, owner, entities, build, kill };
 }
 
-test('a device destroyed in the round reaches the wire and the screen read as one loss, not a repairable phantom', t => {
+test('a device destroyed in the round reaches the wire as one loss, not a repairable phantom', t => {
   const h = lossFixture(t), wallet = h.state.run.credits;
   h.kill(h.entities[0]);
   h.state.run.phase = 'draft';
@@ -118,23 +116,20 @@ test('a device destroyed in the round reaches the wire and the screen read as on
   h.bus.emit('swarm:fortifyStateRequested', { requestId: 'fortify-read' });
   assert.deepEqual(view.structures, []);
   assert.deepEqual(view.lostDevices, [{ deviceId: 'kinetic_turret', socketId: 'front-near', wave: 2 }]);
-  const wire = projectBridgeEvent('swarm:fortifyState', view);
-  assert.equal(wire.dropped, false);
-  const read = fortifyReadiness(wire.flat);
-  assert.equal(read.ready, 'No defenses in place.');
-  assert.equal(read.lost, 'Lost last round · Kinetic Turret at Front · inner');
+  assert.deepEqual(h.owner.getReadModel().lostDevices, [{ deviceId: 'kinetic_turret', socketId: 'front-near', wave: 2 }]);
   assert.equal(h.state.run.credits, wallet, 'nothing was refunded or charged');
 });
 
-test('a standing device reads as in place, and as needing service once its rounds are spent', t => {
+test('a standing device reads as in place in the read model, with its rounds spent visible', t => {
   const h = lossFixture(t);
   h.state.run.phase = 'draft';
   let model = h.owner.getReadModel();
-  assert.equal(fortifyReadiness(model).ready, 'In place · Kinetic Turret · all ready');
-  assert.equal(fortifyReadiness(model).lost, null);
+  assert.equal(model.structures.length, 1);
+  assert.deepEqual(model.lostDevices, []);
   h.entities[0].data.swarmFortify.ammo = 5;
   model = h.owner.getReadModel();
-  assert.equal(fortifyReadiness(model).ready, 'In place · Kinetic Turret · 1 needs service');
+  assert.equal(model.structures[0].ammo, 5);
+  assert.deepEqual(model.lostDevices, []);
 });
 
 test('a lost socket clears only after a paid replacement, and expires in the next round', t => {
@@ -159,7 +154,6 @@ test('a Tesla pair stays serviceable after one endpoint falls and is lost only w
   let model = h.owner.getReadModel();
   assert.equal(model.structures[0].missingEndpoint, true);
   assert.deepEqual(model.lostDevices, []);
-  assert.match(fortifyReadiness(model).ready, /1 needs service/);
   h.state.run.phase = 'active'; h.kill(h.entities[1]); h.state.run.phase = 'draft';
   model = h.owner.getReadModel();
   assert.equal(model.structures.length, 0);

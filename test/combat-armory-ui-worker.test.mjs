@@ -112,6 +112,8 @@ test('mounted Armory purchase and refit settle through the paused production hos
       return { screen, root };
     };
     const armory = mount(crucibleDraftScreen);
+    assert.ok(!findButtons(armory.root).some(node => node.textContent === 'Fortify the field'),
+      'the deleted Fortify key is not in the Rearm footer');
     const facade = registry.get('survivalDraft');
     const native = host.host.registry.get('survivalDraft');
     const mainPlayer = main.entities.get(main.playerId);
@@ -161,6 +163,8 @@ test('mounted Armory purchase and refit settle through the paused production hos
     armory.screen.onHide();
     top = 'crucibleRefit';
     const refit = mount(crucibleRefitScreen);
+    assert.ok(!findButtons(refit.root).some(node => node.textContent === 'Fortify the field'),
+      'the deleted Fortify key is not in the Refit footer');
     const rowNode = refit.screen._rows.children[buy.slotIndex];
     assert.ok(rowNode, 'the purchased hardpoint is reachable in Rearrange loadout');
     const strip = findButtons(rowNode).find(node => node.textContent === 'Strip');
