@@ -59,7 +59,7 @@ test('fresh New Game prepares the player and world before waiting for authored a
   ]);
 });
 
-test('New Game yields a presentation frame before synchronous preparation and reports truthful stages', async () => {
+test('New Game yields a presentation frame only at the start and before flight hand-off, and reports truthful stages', async () => {
   const guard = createRunTransitionGuard();
   const token = guard.begin('new-game');
   const timeline = [];
@@ -98,23 +98,23 @@ test('New Game yields a presentation frame before synchronous preparation and re
   });
 
   assert.deepEqual(result, { stale: false, enteredFlight: true });
+  // The cook's middle gates no longer pay a paint boundary each: progress emits ride the
+  // loading presenter's own paint loop, so only the entry into preparation and the final
+  // hand-off keep a yield (load-veil-cuts, 2026-12-07).
   assert.deepEqual(timeline, [
     'progress:preparing-run:0.08',
     'yield:presentation',
     'prepare:player-world',
     'progress:authored-library:0.25',
-    'yield:presentation',
     'wait:library',
     'progress:authored-visuals:0.5',
-    'yield:presentation',
     'wait:visuals',
     'progress:render-pipelines:0.78',
-    'yield:presentation',
     'wait:warmup',
     'progress:gpu-resources:0.9',
-    'yield:presentation',
     'wait:gpu-resources',
     'progress:entering-flight:0.96',
+    'yield:presentation',
     'enter:flight',
   ]);
 });

@@ -18,9 +18,11 @@ import { runtimeWorkerUrl } from './runtimeWorkers.js';
 const WORKER_NAME = 'spaceface-glb-prepass';
 const REQUEST_TIMEOUT_MS = 20_000;
 const QUEUE_TIMEOUT_MS = 120_000;
-// Decode workers cost a resident V8 isolate and decoder heap even when idle. Keep them through
-// bursts, then retire the idle pool; a later stream spawns replacements on demand.
-const IDLE_TRIM_MS = 20_000;
+// Decode workers cost a resident V8 isolate and decoder heap even when idle, but an idle trim
+// retires them during a menu dwell or between the load's own streams and makes the next GLB pay
+// worker start-up on a presented frame — the same reasoning that keeps the KTX2 pool resident
+// (assetLoader.js). Hosts that explicitly want the trim pass idleTrimMs.
+const IDLE_TRIM_MS = 0;
 
 function defaultWorkerUrl() {
   try { return runtimeWorkerUrl('prepass', import.meta.url); }

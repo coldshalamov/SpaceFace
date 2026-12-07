@@ -51,7 +51,6 @@ export async function runNewGameStartTransition(options = {}) {
     if (!current()) return stale();
 
     publishProgress(reportStage, current, 'authored-library', 0.25, 'Loading the ships');
-    if (typeof yieldForPresentation === 'function') await yieldForPresentation();
     if (!current()) return stale();
     const libraryReady = await waitForLibrary();
     if (!current()) return stale();
@@ -64,7 +63,6 @@ export async function runNewGameStartTransition(options = {}) {
     }
 
     publishProgress(reportStage, current, 'authored-visuals', 0.5, 'Building the opening scene');
-    if (typeof yieldForPresentation === 'function') await yieldForPresentation();
     if (!current()) return stale();
     const visualsReady = await waitForVisuals();
     if (!current()) return stale();
@@ -78,8 +76,7 @@ export async function runNewGameStartTransition(options = {}) {
 
     if (typeof waitForWarmup === 'function') {
       publishProgress(reportStage, current, 'render-pipelines', 0.78, 'Preparing the visuals');
-      if (typeof yieldForPresentation === 'function') await yieldForPresentation();
-      if (!current()) return stale();
+        if (!current()) return stale();
       const warmupReady = await waitForWarmup();
       if (!current()) return stale();
       if (warmupReady === false) {
@@ -93,8 +90,7 @@ export async function runNewGameStartTransition(options = {}) {
     if (!current()) return stale();
     if (typeof waitForGpuResources === 'function') {
       publishProgress(reportStage, current, 'gpu-resources', 0.9, 'Preparing the opening route');
-      if (typeof yieldForPresentation === 'function') await yieldForPresentation();
-      if (!current()) return stale();
+        if (!current()) return stale();
       let gpuReady = await waitForGpuResources();
       if (!current()) return stale();
       let admission = typeof readPackageAdmission === 'function' ? readPackageAdmission() : null;
@@ -131,8 +127,7 @@ export async function runNewGameStartTransition(options = {}) {
       // speed and displacement exactly 0 (D26). Hand over flight only with the
       // authority already stepped-ready.
       publishProgress(reportStage, current, 'physics-authority', 0.94, 'Preparing flight dynamics');
-      if (typeof yieldForPresentation === 'function') await yieldForPresentation();
-      if (!current()) return stale();
+        if (!current()) return stale();
       const physicsReady = await waitForPhysics();
       if (!current()) return stale();
       if (physicsReady === false) {
@@ -145,6 +140,8 @@ export async function runNewGameStartTransition(options = {}) {
     }
     if (!current()) return stale();
     publishProgress(reportStage, current, 'entering-flight', 0.96, 'Handing over flight control');
+    if (typeof yieldForPresentation === 'function') await yieldForPresentation();
+    if (!current()) return stale();
     const enteredFlight = guard.commit(token, enterFlight);
     return enteredFlight ? { stale: false, enteredFlight: true } : stale();
   } catch (error) {

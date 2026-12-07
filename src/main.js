@@ -710,7 +710,10 @@ async function bootBody(handoff = null) {
     // bursts are still useful admission rather than duplication.
     if (state.render?.renderer && state.render.scene && state.render.camera) {
       const warmOwner = state.render;
-      const MAX_WARM_UNIT_MATERIALS = 4;
+      // One material per unit: compileAsync always covers a node's whole subtree, so any wider
+      // unit is an unsliceable synchronous compile issue — the multi-second door-screen frames
+      // lane 1 profiled (getParameters/getProgram self-time storms) were exactly those units.
+      const MAX_WARM_UNIT_MATERIALS = 1;
       // One dwell-lane job: the same global compile as before, but its only pauses are the
       // runner's: every `await yieldToMain()` parks until the runner's next 4 ms tick, so the
       // compile can no longer stack on top of a full frame. It starts when the runner starts
@@ -726,6 +729,13 @@ async function bootBody(handoff = null) {
         } catch (error) { console.warn('[boot] title pipeline warm failed', error); return; }
         if (!precompile || !compileModule || state.mode !== 'menu' || state.render !== warmOwner) return;
         const { renderer, scene, camera } = warmOwner;
+        // Menu-interactive contract: only the parallel-compile path may run here. Without
+        // KHR_parallel_shader_compile every link is a synchronous main-thread stretch, so the
+        // dwell warm stands down and the veil pays the compile instead.
+        if (!renderer.extensions?.get?.('KHR_parallel_shader_compile')) {
+          bootMark('title-pipeline-warm-done', 'no-parallel-compile');
+          return;
+        }
         const compileSafely = compileModule.compileScenePipelinesSafely;
         // Host contract: preparePipelines(subject) compiles every pipeline under
         // that subject. Split it into small units — a subtree of a few programs,
@@ -1063,6 +1073,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
   // overlaps the whole readiness chain instead of sitting as a serial stage at the end;
   // waitForPhysics below still gates flight on the same promise.
   let physicsPrep = null;
+  let ruckusWarmPrep = null;
   let newGamePlus = null;
   let acceptedOpeningRoom = preparedOpeningRoom;
   let roomAdmitted = false;
@@ -1098,7 +1109,10 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       newGamePlus = await resolveNewGamePlusOverlay(registry, opts);
       // Adventure keeps the authored Ceres actor ready for hard and continuous sector entry.
       // A standalone Crucible run cannot enter Ceres and does not request RU-7's four payloads.
-      if (requiresRuckusWarmForNewGame(opts)) await warmRuckusModel();
+      // The New Game screen already kicked this warm when it opened; the kick here only covers
+      // entries that skip that screen. It is awaited in the last readiness gate, not serially
+      // before the worker boot rpc — the decode and template build overlap the whole cook.
+      if (requiresRuckusWarmForNewGame(opts)) ruckusWarmPrep = warmRuckusModel();
       if (laneCommandSink()) {
         // Whole-sim-worker lane: the boot's sim mutations replay inside the worker's directive
         // window as one correlated rpc; its ack resolves after the physics-prep promise the
@@ -1204,6 +1218,13 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       'physics-authority', 0.94, 'Preparing flight dynamics',
       (elapsed) => (elapsed > 8000 ? 'Still preparing flight dynamics' : 'Waking the flight authority'),
       async () => {
+        // The RU-7 warm started when the New Game screen opened; flight hand-over is the one
+        // place its completion is required, so this last gate joins it before the physics await.
+        if (ruckusWarmPrep) {
+          try { await ruckusWarmPrep; }
+          catch (error) { console.warn('[startup] RU-7 warm failed', error); }
+          ruckusWarmPrep = null;
+        }
         if (!physicsPrep) {
           const physicsSystem = registry.get('physics');
           if (!physicsSystem || typeof physicsSystem.prepareBackend !== 'function') return true;
@@ -1678,16 +1699,11 @@ async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null, b
   const started = nowMs();
   let readiness = authoredVisualReadiness(state);
   let heartbeatLogged = false;
-  // The readiness scan is O(entityList) with per-entity status derives; on a contended host an
-  // every-frame poll ran it thousands of times. Full-rate early (the first ~0.5s where a fast boot
-  // flips ready), then one scan per four presented frames: ~66ms granularity, far tighter than any
-  // link/compile leg underneath it.
-  let frames = 0;
+  // The readiness scan is O(entityList) with per-entity status derives — cheap next to the
+  // link/compile legs it waits on, and every frame it skips is veil time donated for nothing.
   while (!readiness.pipelineReady) {
-    frames += 1;
     await nextFrame();
     if (isCurrent && !isCurrent()) return false;
-    if (frames > 30 && frames % 4 !== 0) continue;
     readiness = authoredVisualReadiness(state);
     if (!heartbeatLogged && nowMs() - started > 25000) {
       heartbeatLogged = true;
