@@ -658,3 +658,246 @@ export function focusInventoryKey(doc, key) {
   doc.__sfFocusPrev = el;
   return doc.activeElement === el;
 }
+
+// ---------------------------------------------------------------------------------------------
+// The screen audit (scripts/ui-bench.mjs --audit). A second, independent collector so the inset,
+// covered-by-the-bar, fill-hue and composited-contrast rules do not depend on the 3,459-line
+// tools/ui-bench.js: brief ui-screens.ds-bench-audit §2 step 2. The skips mirror its textRuns()
+// (bench chrome, SVG paint servers, faded or offstage type, alpha under 0.06, rects under 4px) so
+// the two collectors agree on what is on screen. Pure DOM read, runs in the bench page, returns
+// plain data; the judging lives in scripts/lib/uiBenchAudit.mjs.
+// ---------------------------------------------------------------------------------------------
+
+const AUDIT_ROOTS = ['#screens', '#hud'];
+const AUDIT_CHROME = '#bench-bar, #bench-broken, #bench-intent';
+const SVG_PAINT_SERVERS = 'defs, mask, clipPath, pattern, marker, symbol';
+const AUDIT_SKIP_MEDIA = 'style, script, template, noscript';
+
+/** The screen's visible words for the dev-string pass: innerText of #screens and #hud. */
+export function screenTextForAudit(doc) {
+  return AUDIT_ROOTS.map(sel => doc.querySelector(sel)?.innerText || '').join('\n');
+}
+
+/** One record per visible text run: `{text, selector, color, fontSize, fontWeight, textScale, rects,
+ * box, fill, inset, insetExempt, inBar, clipped, coveredBy}` plus the screen's colour tally
+ * (`usedColors`) and the resolved `--dp-*` token colours (`tokenColors`) to judge them against. */
+export function collectAuditText(doc, { barSelectors = ['#action-bar', '.sx-dock'] } = {}) {
+  const view = doc.defaultView;
+  const styles = new Map();
+  const styleOf = (el) => {
+    let style = styles.get(el);
+    if (!style) { style = view.getComputedStyle(el); styles.set(el, style); }
+    return style;
+  };
+  const records = [], used = new Map();
+  const shim = doc.createElement('style');
+  // Hit-testing has to follow paint order, and `#ui-root` is `pointer-events:none` by design
+  // (ARCHITECTURE §1.2): the same shim as tools/ui-bench.js pictureAudit, removed afterwards.
+  shim.textContent = '#ui-root, #ui-root *, #screens, #screens *, #hud, #hud * { pointer-events: auto !important; }';
+  doc.head.appendChild(shim);
+  try {
+    const textScale = Number.parseFloat(styleOf(doc.documentElement).getPropertyValue('--sf-text-scale')) || 1;
+    for (const rootSelector of AUDIT_ROOTS) {
+      const root = doc.querySelector(rootSelector);
+      if (!root) continue;
+      const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = (node.nodeValue || '').replace(/\s+/g, ' ').trim();
+        if (text.length < 2) continue;
+        const host = node.parentElement;
+        if (!host || host.closest(AUDIT_CHROME) || host.closest(SVG_PAINT_SERVERS) || host.closest(AUDIT_SKIP_MEDIA)) continue;
+        // The same chain of "not on screen" causes textRuns uses, plus [inert].
+        if (hiddenReason(host, view) || hiddenInClosedDetails(host)) continue;
+        const style = styleOf(host);
+        const color = parseCssColor(style.color);
+        if (!color || color.a < 0.06) continue; // spacing tricks and sr-only labels
+        const range = doc.createRange();
+        range.selectNodeContents(node);
+        const rects = [...range.getClientRects()].filter(r => r.width >= 4 && r.height >= 4).map(rectOf);
+        if (!rects.length) continue;
+        const box = unionOf(rects);
+        // A run scrolled out of the panel that holds it is not on screen, so it cannot be judged.
+        if (scrolledOutOfView(host, box, styleOf)) continue;
+        const fill = nearestFill(host, view, styleOf);
+        const inBar = barOf(host, barSelectors);
+        const clipped = inBar ? null : clipVerdict(doc, host, box, view, styleOf, fill);
+        const coveredBy = inBar ? null : coveredByBar(doc, box, barSelectors);
+        const record = {
+          text: text.slice(0, 60), selector: auditSelector(host),
+          color: style.color, fontSize: Number.parseFloat(style.fontSize) || 0, fontWeight: style.fontWeight, textScale,
+          rects, box, fill, inBar, clipped, coveredBy,
+        };
+        if (fill) {
+          const shortSide = Math.min(fill.rect.width, fill.rect.height);
+          // Exempt from the inset rule: keycaps (kbd, .dp-kbd, .sf-key); a pill or circle (a fill
+          // ancestor whose radius is at least half its shorter side); a chip or icon badge (a fill
+          // ancestor shorter than 28px, or a label of 3 characters or fewer).
+          record.inset = round10(Math.min(box.left - fill.rect.left, fill.rect.right - box.right,
+            box.top - fill.rect.top, fill.rect.bottom - box.bottom));
+          record.insetExempt = !!host.closest('kbd, .dp-kbd, .sf-key')
+            || (shortSide > 0 && fill.radius >= shortSide / 2) || shortSide < 28 || text.length <= 3;
+        }
+        records.push(record);
+        tally(used, color);
+        if (fill) tally(used, fill.color && parseCssColor(fill.color));
+      }
+    }
+    return { records, usedColors: [...used].map(([color, uses]) => ({ color, uses })), tokenColors: tokenColours(doc, view) };
+  } finally {
+    shim.remove();
+  }
+}
+
+function rectOf({ left, top, right, bottom, width, height }) {
+  return { left, top, right, bottom, width, height };
+}
+
+function unionOf(rects) {
+  const out = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  for (const r of rects) {
+    out.left = Math.min(out.left, r.left); out.top = Math.min(out.top, r.top);
+    out.right = Math.max(out.right, r.right); out.bottom = Math.max(out.bottom, r.bottom);
+  }
+  out.width = out.right - out.left; out.height = out.bottom - out.top;
+  return out;
+}
+
+function round10(value) { return Math.round(value * 10) / 10; }
+
+function pxOf(text) { const n = Number.parseFloat(text); return Number.isFinite(n) ? n : 0; }
+
+/** The causes tools/ui-bench.js fadedOut covers that hiddenReason does not: a closed <details>
+ * hides everything but its summary, and sr-only type is drawn for nobody. */
+function hiddenInClosedDetails(host) {
+  for (let node = host; node && node.nodeType === 1; node = node.parentElement) {
+    const parent = node.parentElement;
+    if (parent && parent.tagName === 'DETAILS' && !parent.open && node.tagName !== 'SUMMARY') return true;
+    const style = node.ownerDocument.defaultView.getComputedStyle(node);
+    if (/inset\(\s*50%/.test(style.clipPath || '') || /rect\(0(px)?[,\s]/.test(style.clip || '')) return true;
+  }
+  return false;
+}
+
+/** The nearest ancestor that paints something a text run can sit too close to or fall out of:
+ * a background of alpha >= 0.08, an image or gradient, or a non-zero border. */
+function nearestFill(host, view, styleOf) {
+  for (let node = host; node && node.nodeType === 1 && node.tagName !== 'BODY'; node = node.parentElement) {
+    const style = styleOf(node);
+    const bg = parseCssColor(style.backgroundColor);
+    const image = style.backgroundImage && style.backgroundImage !== 'none' && /url\(|gradient\(/i.test(style.backgroundImage);
+    const border = Math.max(pxOf(style.borderTopWidth), pxOf(style.borderLeftWidth)) > 0
+      && (parseCssColor(style.borderColor)?.a || 0) > 0;
+    if (!(bg && bg.a >= 0.08) && !image && !border) continue;
+    const rect = node.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) continue; // a boxless wrapper paints nothing
+    return { rect: rectOf(rect), color: bg ? style.backgroundColor : null, alpha: bg ? bg.a : 0, image,
+      radius: Math.max(pxOf(style.borderTopLeftRadius), pxOf(style.borderBottomRightRadius)) };
+  }
+  return null;
+}
+
+/** A cut, in the sense of tools/ui-bench.js scrollHold: outside an ancestor that clips and cannot
+ * scroll it back into view, or past its painted card by more than the 1px tolerance. */
+function clipVerdict(doc, host, box, view, styleOf, fill) {
+  for (let node = host.parentElement; node && node.nodeType === 1 && node.tagName !== 'BODY'; node = node.parentElement) {
+    const style = styleOf(node);
+    if (style.display === 'contents') continue;
+    const scrolls = /auto|scroll/.test(`${style.overflowY} ${style.overflowX}`);
+    const clips = /hidden|clip/.test(`${style.overflowY} ${style.overflowX} ${style.overflow}`);
+    if (!scrolls && !clips) continue;
+    const rect = node.getBoundingClientRect();
+    const outside = box.bottom > rect.bottom + 4 || box.top < rect.top - 4
+      || box.right > rect.right + 4 || box.left < rect.left - 4;
+    if (!outside) continue;
+    if (scrolls && (node.scrollHeight > node.clientHeight + 8 || node.scrollWidth > node.clientWidth + 8)) return null;
+    if (clips) return { kind: 'overflow', px: round10(overshoot(box, rect)) };
+  }
+  if (fill) {
+    const out = overshoot(box, fill.rect);
+    if (out > 1) return { kind: 'card', px: round10(out) };
+  }
+  return null;
+}
+
+function overshoot(box, rect) {
+  return Math.max(rect.left - box.left, box.right - rect.right, rect.top - box.top, box.bottom - rect.bottom);
+}
+
+function scrolledOutOfView(host, box, styleOf) {
+  for (let node = host.parentElement; node && node.nodeType === 1 && node.tagName !== 'BODY'; node = node.parentElement) {
+    const style = styleOf(node);
+    if (!/auto|scroll|hidden|clip/.test(`${style.overflow} ${style.overflowX} ${style.overflowY}`)) continue;
+    const rect = node.getBoundingClientRect();
+    if (box.top >= rect.bottom - 2 || box.bottom <= rect.top + 2) return true;
+    if (box.left >= rect.right - 2 || box.right <= rect.left + 2) return true;
+  }
+  return false;
+}
+
+function barOf(host, barSelectors) {
+  for (const selector of barSelectors) {
+    try { if (host.closest(selector)) return selector; } catch { /* bad selector */ }
+  }
+  return null;
+}
+
+/** Covered means the run's centre and at least two of its four corners land in a bar (elementFromPoint). */
+function coveredByBar(doc, box, barSelectors) {
+  const points = [
+    [box.left + box.width / 2, box.top + box.height / 2],
+    [box.left, box.top], [box.right, box.top], [box.left, box.bottom], [box.right, box.bottom],
+  ];
+  let centre = false, corners = 0, hit = null;
+  for (let i = 0; i < points.length; i++) {
+    const element = doc.elementFromPoint(points[i][0], points[i][1]);
+    const selector = element ? barOf(element, barSelectors) : null;
+    if (!selector) continue;
+    hit = selector;
+    if (i === 0) centre = true; else corners++;
+  }
+  return centre && corners >= 2 ? hit : null;
+}
+
+function auditSelector(el) {
+  const tag = String(el.tagName || '?').toLowerCase();
+  const id = el.id ? `#${el.id}` : '';
+  const cls = typeof el.className === 'string' && el.className.trim()
+    ? '.' + el.className.trim().split(/[ \t]+/).slice(0, 2).join('.') : '';
+  const screen = el.closest?.('[data-screen]')?.getAttribute?.('data-screen');
+  return `${tag}${id}${cls}${screen ? ` in [data-screen=${screen}]` : ''}`;
+}
+
+function tally(used, color) {
+  if (!color || !(color.a > 0)) return;
+  const key = `rgb(${Math.round(color.r)}, ${Math.round(color.g)}, ${Math.round(color.b)})`;
+  used.set(key, (used.get(key) || 0) + 1);
+}
+
+/** The palette the screen is judged against: every `--dp-*` custom property declared in the
+ * stylesheets, resolved through a probe element so var() chains compute, kept when it parses as a colour. */
+function tokenColours(doc, view) {
+  const names = new Set();
+  const read = (rules) => {
+    for (const rule of rules) {
+      if (rule.cssRules) read(rule.cssRules);
+      if (rule.style) for (const name of rule.style) if (name.startsWith('--dp-')) names.add(name);
+    }
+  };
+  for (const sheet of doc.styleSheets) {
+    try { read(sheet.cssRules); } catch { /* cross-origin sheet */ }
+  }
+  if (!names.size) return [];
+  const probe = doc.createElement('i');
+  doc.body.appendChild(probe);
+  try {
+    const computed = view.getComputedStyle(probe);
+    const colors = [];
+    for (const name of names) {
+      const color = parseCssColor(computed.getPropertyValue(name));
+      if (color && color.a > 0) colors.push(`rgb(${Math.round(color.r)}, ${Math.round(color.g)}, ${Math.round(color.b)})`);
+    }
+    return colors;
+  } finally {
+    probe.remove();
+  }
+}

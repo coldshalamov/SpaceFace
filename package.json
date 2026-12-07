@@ -495,6 +495,7 @@
     "capture:ui-matrix": "node scripts/capture-ui-matrix.mjs",
     "ui:stills": "node scripts/ui-stills.mjs",
     "ui:bench": "node scripts/ui-bench.mjs",
+    "check:ui-audit": "node scripts/ui-bench.mjs --audit",
     "capture:kit": "node scripts/capture-kit.mjs",
     "check:visual-regression": "node scripts/check-visual-regression.mjs",
     "optimize:ui-frame-references": "node scripts/optimize-ui-frame-references.mjs",

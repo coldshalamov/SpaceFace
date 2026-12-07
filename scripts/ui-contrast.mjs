@@ -31,8 +31,9 @@
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
+import { PNG } from 'pngjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -41,15 +42,15 @@ function lin(c) {
   const v = c / 255;
   return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
 }
-function luminance(r, g, b) {
+export function luminance(r, g, b) {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
-function contrast(l1, l2) {
+export function contrast(l1, l2) {
   const hi = Math.max(l1, l2);
   const lo = Math.min(l1, l2);
   return (hi + 0.05) / (lo + 0.05);
 }
-function parseColor(css) {
+export function parseColor(css) {
   const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?/i.exec(css || '');
   if (!m) return null;
   return { r: +m[1], g: +m[2], b: +m[3], a: m[4] == null ? 1 : +m[4] };
@@ -84,26 +85,18 @@ function median(values) {
   return a[a.length >> 1];
 }
 
-async function loadPng(file) {
-  // The repo has no image dependency, and adding one for a check is not worth the bundle. Python
-  // with Pillow is already used by the asset pipeline and is present on this machine.
-  const py = spawnSync('python', ['-c', `
-import sys, json
-from PIL import Image
-im = Image.open(sys.argv[1]).convert('RGB')
-sys.stdout.write(json.dumps({'w': im.width, 'h': im.height}))
-sys.stdout.write('\\n')
-sys.stdout.flush()
-sys.stdout.buffer.write(im.tobytes())
-`, file], { encoding: 'buffer', maxBuffer: 256 * 1024 * 1024 });
-  if (py.status !== 0) throw new Error('PIL read failed: ' + String(py.stderr));
-  const buf = py.stdout;
-  const nl = buf.indexOf(0x0a);
-  const meta = JSON.parse(buf.slice(0, nl).toString('utf8'));
-  return { ...meta, data: buf.slice(nl + 1) };
+function loadPng(file) {
+  // pngjs (already a bench dependency) reads the frame synchronously; alpha is dropped to plain
+  // RGB so `measure` keeps the {w, h, data} shape it has always taken.
+  const png = PNG.sync.read(readFileSync(file));
+  const rgb = Buffer.allocUnsafe(png.width * png.height * 3);
+  for (let i = 0, j = 0; j < rgb.length; i += 4, j += 3) {
+    rgb[j] = png.data[i]; rgb[j + 1] = png.data[i + 1]; rgb[j + 2] = png.data[i + 2];
+  }
+  return { w: png.width, h: png.height, data: rgb };
 }
 
-function measure(img, run) {
+export function measure(img, run) {
   const ink = parseColor(run.color);
   if (!ink) return null;
   const inkL = luminance(ink.r, ink.g, ink.b);
@@ -202,40 +195,46 @@ function measure(img, run) {
   return { ratio, required: large ? 3.0 : 4.5, bgMedian: median(bg), inkL, large };
 }
 
-const args = process.argv.slice(2);
-const ids = (args.find((a) => a.startsWith('--shot=')) || '--shot=flight')
-  .slice('--shot='.length).split(',').map((s) => s.trim()).filter(Boolean);
-const asJson = args.includes('--json');
-const floor = Number((args.find((a) => a.startsWith('--min=')) || '').slice('--min='.length)) || null;
+async function main() {
+  const args = process.argv.slice(2);
+  const ids = (args.find((a) => a.startsWith('--shot=')) || '--shot=flight')
+    .slice('--shot='.length).split(',').map((s) => s.trim()).filter(Boolean);
+  const asJson = args.includes('--json');
+  const floor = Number((args.find((a) => a.startsWith('--min=')) || '').slice('--min='.length)) || null;
 
-let failures = 0;
-const report = [];
-for (const id of ids) {
-  const { runs, raw } = shotAndProbe(id);
-  const png = path.join(ROOT, '.devshots', 'ui-bench', `${id}.png`);
-  if (!runs.length || !existsSync(png)) {
-    console.log(`${id}  NO DATA (probe returned ${runs.length} runs)`);
-    if (!asJson && !runs.length) console.log(raw.split('\n').slice(-6).join('\n'));
-    continue;
+  let failures = 0;
+  const report = [];
+  for (const id of ids) {
+    const { runs, raw } = shotAndProbe(id);
+    const png = path.join(ROOT, '.devshots', 'ui-bench', `${id}.png`);
+    if (!runs.length || !existsSync(png)) {
+      console.log(`${id}  NO DATA (probe returned ${runs.length} runs)`);
+      if (!asJson && !runs.length) console.log(raw.split('\n').slice(-6).join('\n'));
+      continue;
+    }
+    const img = loadPng(png);
+    const rows = [];
+    for (const run of runs) {
+      const m = measure(img, run);
+      if (!m) continue;
+      const need = floor || m.required;
+      if (m.ratio < need) rows.push({ ...run, ...m, need });
+    }
+    rows.sort((a, b) => a.ratio - b.ratio);
+    failures += rows.length;
+    report.push({ id, runs: runs.length, failures: rows });
+    if (asJson) continue;
+    console.log(`\n${id}  ${runs.length} readings measured against the composited frame`);
+    if (!rows.length) { console.log('  every reading clears its WCAG floor on the real pixels'); continue; }
+    for (const r of rows.slice(0, 14)) {
+      console.log(`  ${r.ratio.toFixed(2)}:1  (needs ${r.need})  "${r.text}"  ${r.size}px  ${r.cls}`);
+    }
+    if (rows.length > 14) console.log(`  ... and ${rows.length - 14} more`);
   }
-  const img = await loadPng(png);
-  const rows = [];
-  for (const run of runs) {
-    const m = measure(img, run);
-    if (!m) continue;
-    const need = floor || m.required;
-    if (m.ratio < need) rows.push({ ...run, ...m, need });
-  }
-  rows.sort((a, b) => a.ratio - b.ratio);
-  failures += rows.length;
-  report.push({ id, runs: runs.length, failures: rows });
-  if (asJson) continue;
-  console.log(`\n${id}  ${runs.length} readings measured against the composited frame`);
-  if (!rows.length) { console.log('  every reading clears its WCAG floor on the real pixels'); continue; }
-  for (const r of rows.slice(0, 14)) {
-    console.log(`  ${r.ratio.toFixed(2)}:1  (needs ${r.need})  "${r.text}"  ${r.size}px  ${r.cls}`);
-  }
-  if (rows.length > 14) console.log(`  ... and ${rows.length - 14} more`);
+  if (asJson) console.log(JSON.stringify(report, null, 2));
+  process.exit(failures ? 1 : 0);
 }
-if (asJson) console.log(JSON.stringify(report, null, 2));
-process.exit(failures ? 1 : 0);
+
+// Importable: scripts/lib/uiBenchAudit.mjs takes `measure` from here for the bench audit's
+// composited-pixel CONTRAST rows, so the CLI body only runs when this file is the entry.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
