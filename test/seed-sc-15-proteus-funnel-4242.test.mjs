@@ -15,7 +15,7 @@ import {
 import { EAST_SECTORS } from '../src/data/frontierRegions/east.js';
 import { applySectorAnchors } from '../src/data/sectorAnchors.js';
 import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { world } from '../src/systems/world.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -115,7 +115,7 @@ test('Proteus Funnel is a cut-throat freighter with violet guide strips, seed 42
 
   const releaseUrl = POSTCARD_LANDMARK_RELEASE_URL_BY_ID[FUNNEL];
   assert.ok(existsSync(resolve(ROOT, releaseUrl)));
-  const pilot = renderPackagePilotForSourceUrl(releaseUrl);
+  const pilot = lookupAsset(releaseUrl);
   assert.ok(pilot, 'the Funnel has a render-package pilot');
   assert.equal(pilot.sourceUrl, releaseUrl);
 

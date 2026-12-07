@@ -18,7 +18,7 @@ import {
   cargoPortLightProfile,
   settleAuthoredWorksArrival,
 } from '../src/ui/asteroid/asteroidRenderer3d.js';
-import { renderPackagePilotForAssetId } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const SOURCE_PATH = 'assets/ships/parts/works/place_works_cargo_port.glb';
@@ -112,7 +112,7 @@ test('Cargo port release, manifest, package, and pilot bind to the selected runt
   const metadata = json(PACKAGE_PATH);
   assert.equal(metadata.assetId, 'sf.render.works-cargo-port');
   assert.ok(metadata.runtime.primitives.every((row2) => !/^LOD2/u.test(row2.name)));
-  const pilot = renderPackagePilotForAssetId('sf.render.works-cargo-port');
+  const pilot = lookupAsset('sf.render.works-cargo-port');
   assert.equal(pilot.key, 'works-cargo-port');
   assert.equal(pilot.runtimeAssetId, 'place_works_cargo_port');
   assert.equal(pilot.sourceUrl, 'assets/ships/release/parts/works/place_works_cargo_port.glb');

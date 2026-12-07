@@ -18,7 +18,7 @@ import {
 import { applySectorAnchors } from '../src/data/sectorAnchors.js';
 import { westSectorCards } from '../src/data/frontierRegions/west.js';
 import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { world } from '../src/systems/world.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -110,7 +110,7 @@ test('Hyperion caved shaft is a hollow bore with a fallen mast, seed 4242', asyn
 
   const releaseUrl = POSTCARD_LANDMARK_RELEASE_URL_BY_ID[SHAFT];
   assert.ok(existsSync(resolve(ROOT, releaseUrl)));
-  const pilot = renderPackagePilotForSourceUrl(releaseUrl);
+  const pilot = lookupAsset(releaseUrl);
   assert.ok(pilot, 'the shaft has a render-package pilot');
   assert.equal(pilot.sourceUrl, releaseUrl);
 

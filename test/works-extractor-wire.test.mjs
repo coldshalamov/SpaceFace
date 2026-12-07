@@ -17,7 +17,7 @@ import {
   bindAuthoredExtractor,
   settleAuthoredWorksArrival,
 } from '../src/ui/asteroid/asteroidRenderer3d.js';
-import { renderPackagePilotForAssetId } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const AUTHORING_SOURCE_PATH = 'assets/works/extractor/source/extractor.glb';
@@ -147,7 +147,7 @@ test('Extractor selected source, release, package, and pilot bind to the indepen
   assert.equal(pilot.releaseSha256, sha256(release));
   assert.equal(packageMetadata.provenance.sourceGlb.sha256, sha256(release));
   assert.equal(packageMetadata.provenance.sourceGlb.bytes, release.length);
-  assert.equal(renderPackagePilotForAssetId('sf.render.works-extractor')?.sourceUrl, RELEASE_PATH);
+  assert.equal(lookupAsset('sf.render.works-extractor')?.sourceUrl, RELEASE_PATH);
 });
 
 test('Extractor ships only LOD0/work and LOD1/site, with all three functional hooks', () => {

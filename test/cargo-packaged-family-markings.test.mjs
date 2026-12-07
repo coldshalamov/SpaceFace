@@ -8,7 +8,7 @@ import {MeshoptDecoder} from 'meshoptimizer';
 import {createVisualFactory} from '../src/render/visualFactory.js';
 import {installVisualOverrides, packagedPropSpec} from '../src/render/visualOverrides.js';
 import {commodityPresentationFor} from '../src/data/commodities.js';
-import {renderPackagePilotForSourceUrl} from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import {createRenderPackageLoader} from '../src/render/renderPackageLoader.js';
 import {prepareRenderPackageBlueprint, loadAuthoredRenderPackagePilot} from '../src/render/assetLoader.js';
 import {getAssetResidency} from '../src/render/assetResidency.js';
@@ -23,7 +23,7 @@ const entity=(id,commodityId,data={})=>({id,type:'payload',alive:true,radius:4,p
 const factory=()=>installVisualOverrides(createVisualFactory(),{releaseMode:true});
 function material(root,name){let found;root.traverse(o=>{if(o.isMesh&&o.material?.name===name)found=o.material;});return found;}
 async function fixture(){
-  const pilot=renderPackagePilotForSourceUrl(SOURCE),metadata=JSON.parse(await disk(pilot.metadataUrl)),renderer={};
+  const pilot=lookupAsset(SOURCE),metadata=JSON.parse(await disk(pilot.metadataUrl)),renderer={};
   const loader=createRenderPackageLoader({
     residency:getAssetResidency(renderer),contentDigest:digest,
     fetchImpl:async()=>({ok:true,json:async()=>structuredClone(metadata)}),

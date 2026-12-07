@@ -6,7 +6,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { ordinaryWholeShipVisualForEntity } from '../src/data/wholeShipVisualIdentity.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { wholeShipLodFileForEntity } from '../src/render/partsLibrary.js';
 import { inspectReleaseAssetPair } from '../src/contracts/assetReleaseValidation.js';
 
@@ -30,11 +30,11 @@ for (const [ship, hostile] of [['dart', 'wasp_swarmer'], ['rig', 'reaver_pirate'
     const file = `wholeships/ashline_${ship}_lod${tier}.glb`;
     assert.equal(selected.lodFamily[`lod${tier}`], file);
     assert.equal(wholeShipLodFileForEntity(entity, `lod${tier}`), file);
-    const binding = renderPackagePilotForSourceUrl(`assets/ships/release/parts/${file}`);
+    const binding = lookupAsset(`assets/ships/release/parts/${file}`);
     assert.ok(binding);
     assert.equal(binding.runtimeAssetId, source.getRoot().getAsset().extras.spacefaceAsset.assetId);
     const pkg = JSON.parse(await readFile(binding.metadataUrl));
-    assert.equal(pkg.contentHash, binding.expectedContentHash);
+    assert.equal(pkg.contentHash, binding.hash);
     const packagedPath = binding.metadataUrl.replace(/[^/]+$/, pkg.render.uri);
     const packagedBytes = await readFile(packagedPath);
     assert.equal(packagedBytes.byteLength, pkg.render.bytes);

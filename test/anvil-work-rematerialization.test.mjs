@@ -308,13 +308,13 @@ test('native safe collector holds outside the forecast corridor and departs on t
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import * as THREE from 'three';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { loadMotionBank, bindInstanceMotion } from '../src/render/authoredMotion.js';
 import { STORMSHIFT_SOURCE_SCALE, STORMSHIFT_SOURCE_LENGTH } from '../src/data/stormshiftCollectorCollision.js';
 
 test('selected collector release, pinned motion rig and fixed-cheek collider share the actual source frame', async () => {
   const selection = wholeShipVisualForEntity({ type: 'ship', data: { defId: 'ship_mule', trafficRole: 'stormshift_collector' } }, { requiredWholeShip: true });
-  const pilot = renderPackagePilotForSourceUrl(`assets/ships/release/parts/${selection.file}`);
+  const pilot = lookupAsset(`assets/ships/release/parts/${selection.file}`);
   assert.ok(pilot, 'selected body must have a production render package');
   const read = path => readFileSync(new URL(`../${path}`, import.meta.url));
   const pkg = JSON.parse(read(pilot.metadataUrl));

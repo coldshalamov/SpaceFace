@@ -59,7 +59,7 @@ test('agent-code-packet selection rejects a truncated GitHub tree', () => {
 
 test('agent-code-packet excludes derived release JSONs but retains source asset metadata', () => {
   const tree = [
-    { type: 'blob', path: 'src/render/renderPackageManifest.js', size: 1000 },
+    { type: 'blob', path: 'src/render/assetIndex.js', size: 1000 },
     { type: 'blob', path: 'assets/ships/release/manifest.json', size: 400 },
     { type: 'blob', path: 'assets/ships/pilots/ship/render-package.json', size: 500 },
     { type: 'blob', path: 'assets/ships/release/render-packages/ship/metadata.json', size: 600 },

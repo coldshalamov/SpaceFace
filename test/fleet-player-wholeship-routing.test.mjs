@@ -10,7 +10,7 @@ import {
   shipArchetypeKeyForDefId,
   wholeShipVisualForEntity,
 } from '../src/render/partsLibrary.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -50,7 +50,7 @@ for (const [defId, expected] of Object.entries(EXPECTED)) {
   assert.match(shipArchetypeKeyForDefId(defId), new RegExp(expected.file.replace('.', '\\.')));
 
   const releaseUrl = `assets/ships/release/parts/${expected.file}`;
-  const pilot = renderPackagePilotForSourceUrl(releaseUrl);
+  const pilot = lookupAsset(releaseUrl);
   assert.ok(pilot, `${defId} must load through a render package, not the source-route fallback`);
   assert.equal(pilot.runtimeAssetId, expected.assetId, `${defId} package runtime identity`);
 

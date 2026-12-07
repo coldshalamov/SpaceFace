@@ -20,7 +20,7 @@ import { SOUTH_SECTORS } from '../src/data/frontierRegions/south.js';
 import { RINGWORLD_GRID_READING } from '../src/data/landmarkMissions.js';
 import { applySectorAnchors } from '../src/data/sectorAnchors.js';
 import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const postcardIo = new NodeIO()
@@ -222,7 +222,7 @@ test('postcard landmarks stay out of ordinary yard dressing', () => {
 
 test('SEED-SC-18 and SEED-SC-20 release landmarks resolve a render-package pilot', () => {
   for (const releaseUrl of Object.values(POSTCARD_LANDMARK_RELEASE_URL_BY_ID)) {
-    const pilot = renderPackagePilotForSourceUrl(releaseUrl);
+    const pilot = lookupAsset(releaseUrl);
     assert.ok(pilot, `${releaseUrl} has a render-package pilot`);
     assert.equal(pilot.sourceUrl, releaseUrl);
   }

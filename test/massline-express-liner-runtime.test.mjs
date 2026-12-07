@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 import { wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,7 +37,7 @@ test('player Mule and courier Lark keep their accepted bodies', () => {
 
 test('liner release is packaged and does not use the source-route fallback', () => {
   assert.ok(existsSync(resolve(ROOT, LINER_RELEASE)), 'liner release GLB missing');
-  const pilot = renderPackagePilotForSourceUrl(LINER_RELEASE);
+  const pilot = lookupAsset(LINER_RELEASE);
   assert.ok(pilot, 'liner has no render-package pilot');
   assert.equal(pilot.runtimeAssetId, LINER_ASSET_ID);
 });

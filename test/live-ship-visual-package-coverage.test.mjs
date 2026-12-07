@@ -16,7 +16,7 @@ import {
   wholeShipVisualForEntity,
 } from '../src/render/partsLibrary.js';
 import { TRAFFIC_ROLES } from '../src/systems/traffic.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PART_ROOT = 'assets/ships/release/parts/';
@@ -147,7 +147,7 @@ test('all roster hulls and the liner select a shipped render package without mod
     assert.ok(visual, `${label} has a complete body`);
     assert.equal(isPackagedLiveWholeShipFile(visual.file), true, label);
     assert.deepEqual(authoredPreloadPlanForEntity(entity), { hull: [visual.file] }, label);
-    const pilot = renderPackagePilotForSourceUrl(`${PART_ROOT}${visual.file}`);
+    const pilot = lookupAsset(`${PART_ROOT}${visual.file}`);
     assert.ok(pilot, `${label} has a live runtime package route`);
     assert.equal(pilot.runtimeAssetId, visual.assetId, `${label} package identity`);
     const metadataPath = resolve(ROOT, pilot.metadataUrl);

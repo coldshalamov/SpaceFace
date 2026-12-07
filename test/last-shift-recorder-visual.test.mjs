@@ -14,7 +14,7 @@ import { packagedPropSpec, lastShiftRecorderPackagedPropSpec, installVisualOverr
   detachBoundaryResolvingMarker } from '../src/render/visualOverrides.js';
 import { levelStackFor } from '../src/render/contentManifest.js';
 import { resolveSectorCastItemLoadSpec } from '../src/render/sectorArchetypeBank.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { prepareRenderPackageBlueprint, loadAuthoredRenderPackagePilot } from '../src/render/assetLoader.js';
 import { getAssetResidency } from '../src/render/assetResidency.js';
@@ -34,13 +34,13 @@ async function fixture() {
   const metadata = JSON.parse(await disk(META));
   const bytes = await disk(RENDER);
   const release = await disk(SOURCE);
-  const pilot = renderPackagePilotForSourceUrl(SOURCE);
+  const pilot = lookupAsset(SOURCE);
   assert.ok(pilot, 'production registry must bind the recorder');
   assert.equal(pilot.slot, 'pod');
   assert.equal(pilot.sourceSha256, digest(release));
   assert.equal(digest(bytes), metadata.render.sha256);
   assert.equal(bytes.length, metadata.render.bytes);
-  assert.equal(await computeRenderPackageContentHash(metadata, { digest }), pilot.expectedContentHash);
+  assert.equal(await computeRenderPackageContentHash(metadata, { digest }), pilot.hash);
   assert.equal(await computeRenderPackageRuntimeHash(metadata, { digest }), metadata.runtimeHash);
   const renderer = {};
   const residency = getAssetResidency(renderer);
@@ -67,7 +67,7 @@ async function fixture() {
   const load = (url, options = {}) => {
     assert.equal(url, SOURCE);
     assert.equal(options.slot, 'pod');
-    const actual = renderPackagePilotForSourceUrl(url);
+    const actual = lookupAsset(url);
     assert.equal(actual, pilot);
     return loadAuthoredRenderPackagePilot(runtime, actual, url, options);
   };
@@ -141,7 +141,7 @@ test('actual compiled recorder marker, commit, package identity and residency re
     const record = await f.load(SOURCE, { renderer: f.renderer, slot: 'pod' });
     assert.equal(record.assetId, 'SF_PROP_THIMBLE_RECORDER');
     assert.equal(record.primitives.length, 4);
-    assert.equal(record.renderPackage.contentHash, f.pilot.expectedContentHash);
+    assert.equal(record.renderPackage.contentHash, f.pilot.hash);
     setBoundaryStandInResolver(() => null);
     ({ root } = boundary(e));
     const abstract = materializeBoundaryResolvingMarker(root);
@@ -168,7 +168,7 @@ test('actual compiled recorder marker, commit, package identity and residency re
     assert.ok(committed.center.length() < 1e-5);
     assert.ok(Math.abs(pending.size.x - committed.size.x) < 1e-5);
     assert.equal(root.userData.resolvingMarker, undefined);
-    assert.equal(root.userData.hull.userData.spacefaceRenderPackage.contentHash, f.pilot.expectedContentHash);
+    assert.equal(root.userData.hull.userData.spacefaceRenderPackage.contentHash, f.pilot.hash);
     assert.equal(JSON.stringify(e), before, 'presentation must not mutate original actor/custody');
     assert.equal(f.decodeCount(), 1, 'warm and live use the same package decode');
     const resident = f.residency.diagnostics().assets.find(a => a.key.startsWith('render-package:'));

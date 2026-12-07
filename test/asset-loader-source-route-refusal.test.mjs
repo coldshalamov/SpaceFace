@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import {
   disposeAuthoredAssetRuntime,
   getAuthoredAssetDiagnostic,
@@ -18,7 +18,7 @@ const UNPACKAGED_URL = 'assets/ships/release/parts/wholeships/sf_unpackaged_cove
 const SLOT = 'hull';
 
 test('an unpackaged release part resolves null, records the refusal, and stays retry-visible', async () => {
-  assert.equal(renderPackagePilotForSourceUrl(UNPACKAGED_URL), null,
+  assert.equal(lookupAsset(UNPACKAGED_URL), null,
     'the fixture URL must have no pilot or this exercises the package lane instead of the refusal');
 
   const renderer = {};

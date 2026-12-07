@@ -21,7 +21,7 @@ import {
   openingFlybyNpcEntity,
   requiresProductionWholeShipForEntity,
 } from '../src/render/partsLibrary.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SEED = 47;
@@ -40,7 +40,7 @@ const FACTORY_HORNET = 'wholeships/hornet_production_v1.glb';
 const HITCH_FILE = 'wholeships/kestrel.glb';
 
 function packageJsonFor(file) {
-  const pilot = renderPackagePilotForSourceUrl(`assets/ships/release/parts/${file}`);
+  const pilot = lookupAsset(`assets/ships/release/parts/${file}`);
   assert.ok(pilot, `${file} must have a render-package pilot`);
   const pkg = JSON.parse(readFileSync(resolve(ROOT, pilot.metadataUrl), 'utf8'));
   return { pilot, pkg };

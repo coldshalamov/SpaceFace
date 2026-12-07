@@ -22,7 +22,7 @@ import {
   settleAuthoredWorksArrival,
   worksProofRotationXForPart,
 } from '../src/ui/asteroid/asteroidRenderer3d.js';
-import { renderPackagePilotForAssetId } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const AUTHORING_SOURCE_PATH = 'assets/works/derrick/source/derrick.glb';
@@ -161,7 +161,7 @@ test('Derrick selected source, release, package, and pilot bind to the immutable
   assert.equal(pilot.sourceUrl, RELEASE_PATH);
   assert.equal(pilot.releaseSha256, sha256(release));
   assert.equal(metadata.provenance.sourceGlb.sha256, sha256(release));
-  assert.equal(renderPackagePilotForAssetId('sf.render.works-derrick')?.sourceUrl, RELEASE_PATH);
+  assert.equal(lookupAsset('sf.render.works-derrick')?.sourceUrl, RELEASE_PATH);
 });
 
 test('Derrick selected source, release, and package retain four fixed hooks and collision without LOD2', () => {

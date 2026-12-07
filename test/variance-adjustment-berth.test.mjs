@@ -34,7 +34,7 @@ const identityUrl = new URL('../src/data/wholeShipVisualIdentity.js', import.met
 const identitySource = typeof globalThis.__spacefaceReadTestSource === 'function'
   ? globalThis.__spacefaceReadTestSource('src/data/wholeShipVisualIdentity.js')
   : readFileSync(identityUrl, 'utf8');
-const { RENDER_PACKAGE_PILOTS } = await import('../src/render/renderPackageManifest.js');
+const { assetIndexEntries } = await import('../src/render/assetIndex.js');
 
 function declaration(source, marker) {
   const start = source.indexOf(marker);
@@ -92,7 +92,7 @@ function objectConstant(name) {
 const requiredBlock = partsSource.match(/export const REQUIRED_WHOLE_SHIP_DEF_IDS = Object\.freeze\(\[([\s\S]*?)\]\);/);
 assert.ok(requiredBlock, 'exact shipping source declares required whole-ship IDs');
 const requiredDefs = new Set([...requiredBlock[1].matchAll(/'([^']+)'/g)].map((match) => match[1]));
-const packagedFiles = new Set(RENDER_PACKAGE_PILOTS
+const packagedFiles = new Set(assetIndexEntries()
   .filter((pilot) => pilot.sourceUrl.startsWith('assets/ships/release/parts/wholeships/'))
   .map((pilot) => pilot.sourceUrl.slice('assets/ships/release/parts/'.length)));
 const identityFunctions = [
@@ -358,7 +358,7 @@ test('production Forge anchor and station manifest admit a clear moored yard tug
   assert.equal(visual.file, 'wholeships/yard_tug.glb');
   assert.equal(visual.assetId, 'SF_WHOLESHIP_YARD_TUG');
   assert.equal(isPackaged(visual.file), true, 'the selected tug is in the live render-package set');
-  const tugPilot = RENDER_PACKAGE_PILOTS.find((pilot) => pilot.sourceUrl.endsWith(`/${visual.file}`));
+  const tugPilot = assetIndexEntries().find((pilot) => pilot.sourceUrl.endsWith(`/${visual.file}`));
   assert.equal(tugPilot?.runtimeAssetId, visual.assetId,
     'the generated package manifest declares the same embedded whole-ship asset ID');
   h.owner.destroy();

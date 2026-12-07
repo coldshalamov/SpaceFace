@@ -12,7 +12,7 @@ import {
   tradeHubOverlayFileForEntity,
   wholeShipVisualForEntity,
 } from '../src/render/partsLibrary.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PART_ROOT = 'assets/ships/release/parts/';
@@ -162,7 +162,7 @@ test('Row 514: Helix/Fulfillment/Archive/Pitborn/Understory/Verge kits dress the
     assert.equal(isPackagedLiveWholeShipFile(file), true, `${file} must be packaged live`);
     assert.ok(isForgeVariantOf(file, BASE_BY_DEF[defId], 'Material_Hull'),
       `${file} carries its operator's paint on the ${defId} hull`);
-    const pilot = renderPackagePilotForSourceUrl(`${PART_ROOT}${file}`);
+    const pilot = lookupAsset(`${PART_ROOT}${file}`);
     assert.ok(pilot, `${file} must have a render-package pilot`);
     assert.equal(pilot.runtimeAssetId, assetId);
   }
@@ -297,7 +297,7 @@ test('faction kit bodies have render-package pilots after release packaging', ()
     ...STATION_KIT_CASES.map(([, file, assetId]) => [file, assetId]),
   ];
   for (const [file, assetId] of files) {
-    const pilot = renderPackagePilotForSourceUrl(`${PART_ROOT}${file}`);
+    const pilot = lookupAsset(`${PART_ROOT}${file}`);
     assert.ok(pilot, `${file} must have a render-package pilot`);
     assert.equal(pilot.runtimeAssetId, assetId);
   }

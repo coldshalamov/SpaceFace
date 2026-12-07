@@ -14,7 +14,7 @@ import {
 import { applySectorAnchors } from '../src/data/sectorAnchors.js';
 import { westSectorCards } from '../src/data/frontierRegions/west.js';
 import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { world } from '../src/systems/world.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -109,7 +109,7 @@ test('Orcus plinth is a lamped pillar facing the signal, seed 4242', () => {
 
   const releaseUrl = POSTCARD_LANDMARK_RELEASE_URL_BY_ID[PLINTH];
   assert.ok(existsSync(resolve(ROOT, releaseUrl)));
-  const pilot = renderPackagePilotForSourceUrl(releaseUrl);
+  const pilot = lookupAsset(releaseUrl);
   assert.ok(pilot, 'the plinth has a render-package pilot');
   assert.equal(pilot.sourceUrl, releaseUrl);
 

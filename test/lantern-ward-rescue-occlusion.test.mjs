@@ -14,7 +14,7 @@ import {
   detachBoundaryResolvingMarker, setBoundaryStandInResolver,
 } from '../src/render/visualOverrides.js';
 import { BeaconLampLayer, beaconLampHeight, beaconLampSize } from '../src/render/beaconLampLife.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { prepareRenderPackageBlueprint, loadAuthoredRenderPackagePilot } from '../src/render/assetLoader.js';
 import { getAssetResidency } from '../src/render/assetResidency.js';
@@ -55,7 +55,7 @@ function productionFactory() {
 }
 
 async function packageFixture(source) {
-  const pilot = renderPackagePilotForSourceUrl(source);
+  const pilot = lookupAsset(source);
   assert.ok(pilot, `release registry owns ${source}`);
   const metadata = JSON.parse(await disk(pilot.metadataUrl));
   const renderer = {};
@@ -198,7 +198,7 @@ test('real rescue beacon marker and asynchronous package stay within their 28 WU
     assert.equal(marker.parent, null, 'stand-in retires when the actual model publishes');
     assert.equal(warmRoot.userData.resolvingMarker, undefined);
     assert.equal(warmRoot.userData.authoredAssetState, 'authored');
-    assert.equal(hull.userData.spacefaceRenderPackage.contentHash, fixture.pilot.expectedContentHash);
+    assert.equal(hull.userData.spacefaceRenderPackage.contentHash, fixture.pilot.hash);
     assert.equal(JSON.stringify(entity), snapshot);
 
     const lamps = new BeaconLampLayer();

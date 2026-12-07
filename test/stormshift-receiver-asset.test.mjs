@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { validateCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
 import { segmentHitsProxy } from '../src/combat/lineOfSight.js';
@@ -13,12 +13,12 @@ const glb = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString(
 const contract = glb.asset.extras.stormshiftReceiver;
 test('released receiver reaches the shipping package path with its original status motion', () => {
   const sourceUrl = 'assets/ships/release/parts/wholeships/ship_stormshift_receiver_v01.glb';
-  const pilot = renderPackagePilotForSourceUrl(sourceUrl);
+  const pilot = lookupAsset(sourceUrl);
   assert.ok(pilot, 'released hulls are refused by the live loader without a compiled pilot');
   const released = readFileSync(new URL(`../${sourceUrl}`, import.meta.url));
   assert.equal(pilot.sourceSha256, createHash('sha256').update(released).digest('hex'));
   const metadata = JSON.parse(readFileSync(new URL(`../${pilot.metadataUrl}`, import.meta.url), 'utf8'));
-  assert.equal(metadata.contentHash, pilot.expectedContentHash);
+  assert.equal(metadata.contentHash, pilot.hash);
   assert.equal(metadata.runtime.url, sourceUrl);
   assert.equal(pilot.runtimeAssetId, 'SF_STORMSHIFT_RECEIVER_V01');
   assert.ok(metadata.runtime.motionBank, 'the preserved shutter pivot has its sealed authored bank');

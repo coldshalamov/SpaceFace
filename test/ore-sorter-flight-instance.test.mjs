@@ -6,13 +6,13 @@ import { readGlbJson, sceneFromGlbJson } from '../scripts/lib/renderPackageRunti
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { createAssetResidencyRegistry } from '../src/render/assetResidency.js';
 import { prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
-import { renderPackagePilotForAssetId } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 
 test('ore sorter flight instance retains the authored socket anchors and static primitives', async () => {
   const dir = 'assets/ships/release/render-packages/ore-sorter';
   const metadata = JSON.parse(await readFile(`${dir}/render-package.json`, 'utf8'));
   const glb = readGlbJson(await readFile(`${dir}/render.glb`));
-  const pilot = renderPackagePilotForAssetId(metadata.assetId);
+  const pilot = lookupAsset(metadata.assetId);
   assert.equal(pilot.flightStaticV3, true);
   const loader = createRenderPackageLoader({
     loadGlb: async () => ({ scene: sceneFromGlbJson(glb), asset: glb.asset || {} }),

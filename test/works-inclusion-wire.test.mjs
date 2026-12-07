@@ -17,7 +17,7 @@ import {
   inclusionKitFamilyFor,
 } from '../src/ui/asteroid/worksPartLoader.js';
 import { ORE_KIT_VARIANTS } from '../src/ui/asteroid/asteroidRenderer3d.js';
-import { renderPackagePilotForAssetId } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const SOURCE_PATH = 'assets/ships/parts/works/place_works_inclusion_kit.glb';
@@ -113,7 +113,7 @@ test('Inclusion kit release, manifests, package, and pilot bind to the selected 
   const metadata = json(PACKAGE_PATH);
   assert.equal(metadata.assetId, 'sf.render.works-inclusion-kit');
   assert.ok(metadata.runtime.primitives.every((entry) => !/^LOD2/u.test(entry.name)));
-  const pilot = renderPackagePilotForAssetId('sf.render.works-inclusion-kit');
+  const pilot = lookupAsset('sf.render.works-inclusion-kit');
   assert.equal(pilot.key, 'works-inclusion-kit');
   assert.equal(pilot.runtimeAssetId, 'place_works_inclusion_kit');
   assert.equal(pilot.sourceUrl, 'assets/ships/release/parts/works/place_works_inclusion_kit.glb');

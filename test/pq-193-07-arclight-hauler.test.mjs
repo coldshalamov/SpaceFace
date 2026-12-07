@@ -10,7 +10,7 @@ import {
   isPackagedLiveWholeShipFile,
   wholeShipVisualForEntity,
 } from '../src/render/partsLibrary.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { traffic, TRAFFIC_ROLES, trafficRoleMixForSector } from '../src/systems/traffic.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -41,7 +41,7 @@ test('Helios Arclight is a packaged rare heavy and does not steal Span or Atlas'
   assert.notEqual(arclight.file, atlas.file);
 
   assert.equal(isPackagedLiveWholeShipFile(arclight.file), true);
-  const pilot = renderPackagePilotForSourceUrl(`${PART_ROOT}${ARCLIGHT_FILE}`);
+  const pilot = lookupAsset(`${PART_ROOT}${ARCLIGHT_FILE}`);
   assert.ok(pilot, 'Arclight body must have a render-package pilot');
   assert.equal(pilot.runtimeAssetId, ARCLIGHT_ID);
 

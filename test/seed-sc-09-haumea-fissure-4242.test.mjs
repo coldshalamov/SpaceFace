@@ -14,7 +14,7 @@ import {
 import { NORTH_SECTORS, NORTH_ZONES } from '../src/data/frontierRegions/north.js';
 import { applySectorAnchors } from '../src/data/sectorAnchors.js';
 import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { world } from '../src/systems/world.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -102,7 +102,7 @@ test('Haumea fissure is a cracked ice sheet with an open mouth, seed 4242', () =
 
   const releaseUrl = POSTCARD_LANDMARK_RELEASE_URL_BY_ID[MOUTH];
   assert.ok(existsSync(resolve(ROOT, releaseUrl)));
-  const pilot = renderPackagePilotForSourceUrl(releaseUrl);
+  const pilot = lookupAsset(releaseUrl);
   assert.ok(pilot, 'the fissure has a render-package pilot');
   assert.equal(pilot.sourceUrl, releaseUrl);
 

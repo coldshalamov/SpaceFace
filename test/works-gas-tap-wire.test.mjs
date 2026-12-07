@@ -21,7 +21,7 @@ import {
   gasTapProofTransform,
   settleAuthoredWorksArrival,
 } from '../src/ui/asteroid/asteroidRenderer3d.js';
-import { renderPackagePilotForAssetId } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const AUTHORING_SOURCE_PATH = 'assets/works/gas_tap/source/gas_tap.glb';
@@ -123,7 +123,7 @@ test('Gas tap release, manifest, package, and pilot bind to the selected runtime
   const metadata = json(PACKAGE_PATH);
   assert.equal(metadata.assetId, 'sf.render.works-gas-tap');
   assert.ok(metadata.runtime.primitives.every((row2) => !/^LOD2/u.test(row2.name)));
-  const pilot = renderPackagePilotForAssetId('sf.render.works-gas-tap');
+  const pilot = lookupAsset('sf.render.works-gas-tap');
   assert.equal(pilot.key, 'works-gas-tap');
   assert.equal(pilot.runtimeAssetId, 'place_works_gas_tap');
   assert.equal(pilot.sourceUrl, 'assets/ships/release/parts/works/place_works_gas_tap.glb');

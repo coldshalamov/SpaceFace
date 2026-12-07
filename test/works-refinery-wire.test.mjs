@@ -18,7 +18,7 @@ import {
   bindAuthoredRefinery,
   settleAuthoredWorksArrival,
 } from '../src/ui/asteroid/asteroidRenderer3d.js';
-import { renderPackagePilotForAssetId } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const AUTHORING_SOURCE_PATH = 'assets/works/refinery/source/refinery.glb';
@@ -165,7 +165,7 @@ test('Refinery selected source, release, package, and pilot bind to the reviewed
   assert.equal(pilot.releaseSha256, sha256(release));
   assert.equal(packageMetadata.provenance.sourceGlb.sha256, sha256(release));
   assert.equal(packageMetadata.provenance.sourceGlb.bytes, release.length);
-  assert.equal(renderPackagePilotForAssetId('sf.render.works-refinery')?.sourceUrl, RELEASE_PATH);
+  assert.equal(lookupAsset('sf.render.works-refinery')?.sourceUrl, RELEASE_PATH);
 });
 
 test('Refinery carries repaired markers/collision through selected source, release, and package without LOD2', () => {

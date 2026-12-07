@@ -41,7 +41,7 @@ test('PASS evidence is candidate-bound and follows exact runtime teardown proof'
   assert.match(candidate.originMaster, /^[0-9a-f]{40}$/);
   assert.match(candidate.sourceDigest, /^[0-9a-f]{64}$/);
   assert.ok(candidate.sourceFiles.includes('src/render/partsLibrary.js'));
-  assert.ok(candidate.sourceFiles.includes('src/render/renderPackageManifest.js'));
+  assert.ok(candidate.sourceFiles.includes('src/render/assetIndex.js'));
 
   const cleanup = {
     chrome: { started: true, pid: 1001, exitConfirmed: true },

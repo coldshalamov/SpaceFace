@@ -18,7 +18,7 @@ import {
 import { applySectorAnchors } from '../src/data/sectorAnchors.js';
 import { westSectorCards } from '../src/data/frontierRegions/west.js';
 import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { world } from '../src/systems/world.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -119,7 +119,7 @@ test('Nyx false gate is a barred ring on the arrival station, seed 4242', async 
 
   const releaseUrl = POSTCARD_LANDMARK_RELEASE_URL_BY_ID[GATE];
   assert.ok(existsSync(resolve(ROOT, releaseUrl)));
-  const pilot = renderPackagePilotForSourceUrl(releaseUrl);
+  const pilot = lookupAsset(releaseUrl);
   assert.ok(pilot, 'the false gate has a render-package pilot');
   assert.equal(pilot.sourceUrl, releaseUrl);
 

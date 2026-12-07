@@ -1,7 +1,7 @@
 // S6 faction hulls: palette + lit-trim variants of existing Forge hulls, routed per enemy id (hostiles)
 // or per faction (shared hulls). The variants change which BODY an existing id renders, never what
 // spawns where. Structural tests need no published bytes; the "resolves to" tests need the render-package
-// pilots that `node tools/blender/forge/publish.mjs <ids>` regenerates (renderPackageManifest.js),
+// pilots that `node tools/blender/forge/publish.mjs <ids>` regenerates (the build-time asset index),
 // because a mapped file with no pilot fails closed on purpose.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -125,7 +125,7 @@ function trafficVisual(role, factionId) {
 
 function requirePublished(file) {
   assert.ok(isPackagedLiveWholeShipFile(file),
-    `${file} has no render-package pilot in renderPackageManifest.js: run node tools/blender/forge/publish.mjs ${Object.keys(BODIES).join(',')}`);
+    `${file} has no row in the build-time asset index: run node tools/blender/forge/publish.mjs ${Object.keys(BODIES).join(',')}`);
 }
 
 test('six faction bodies are registered Forge variants of an existing hull', () => {

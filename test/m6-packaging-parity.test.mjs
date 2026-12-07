@@ -17,7 +17,7 @@ import {
   RENDER_PACKAGE_SOURCE_PROJECTION,
   validateReleaseBuildReceipt,
 } from '../scripts/lib/releasePackaging.mjs';
-import { RENDER_PACKAGE_PILOTS } from '../src/render/renderPackageManifest.js';
+import { assetIndexEntries } from '../src/render/assetIndex.js';
 import { SAMPLE_MANIFEST } from '../src/audio/sampleLibrary.js';
 import { BLIND_REGISTER_CLIPS, enumerateDeliveredBarkWavs } from '../src/audio/barkVoice.js';
 import { helpHullArt } from '../src/ui/orrery/helpInstruments.js';
@@ -457,7 +457,7 @@ test('retail projection replaces only manifest-proven source GLBs with their ren
   t.after(() => rm(root, { recursive: true, force: true }));
   const web = join(root, 'build', 'web');
   const release = join(root, 'assets', 'ships', 'release');
-  const pilot = RENDER_PACKAGE_PILOTS.find((entry) => entry.key === 'cockpit-dome');
+  const pilot = assetIndexEntries().find((entry) => entry.key === 'cockpit-dome');
   assert.ok(pilot, 'shipping cockpit-dome package fixture must exist');
   const sourceRel = pilot.sourceUrl.replace(/^assets\/ships\/release\//, '');
   const uncoveredRel = 'parts/wholeships/uncovered.glb';
@@ -563,7 +563,7 @@ test('release projection validates and copies hash-bound shared KTX2 sidecars', 
   t.after(() => rm(root, { recursive: true, force: true }));
   const web = join(root, 'build', 'web');
   const release = join(root, 'assets', 'ships', 'release');
-  const basePilot = RENDER_PACKAGE_PILOTS.find((entry) => entry.key === 'pod-cargo-container');
+  const basePilot = assetIndexEntries().find((entry) => entry.key === 'pod-cargo-container');
   assert.ok(basePilot);
   const metadata = JSON.parse(await readFile(join(ROOT, ...basePilot.metadataUrl.split('/')), 'utf8'));
   const renderRel = basePilot.metadataUrl.replace(/^assets\/ships\/release\//, '').replace(/\/[^/]+$/, `/${metadata.render.uri}`);

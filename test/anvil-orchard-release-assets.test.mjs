@@ -10,7 +10,7 @@ import { derivePilotSemanticManifest } from '../scripts/build-render-package-pil
 import { computeRenderPackageContentHash, computeRenderPackageRuntimeHash } from '../src/contracts/renderPackage.js';
 import { readGlbJson } from '../scripts/lib/renderPackageRuntimeTable.mjs';
 import { validateMotionBank } from '../src/contracts/motionBank.js';
-import { RENDER_PACKAGE_PILOTS } from '../src/render/renderPackageManifest.js';
+import { assetIndexEntries } from '../src/render/assetIndex.js';
 
 const json = async path => JSON.parse(await readFile(new URL('../' + path, import.meta.url), 'utf8'));
 const bytes = path => readFile(new URL('../' + path, import.meta.url));
@@ -53,8 +53,8 @@ for (const [key, id, runtimeAssetId, collisionCount] of [
   assert.equal(metadata.provenance.sourceManifest.bytes, pilotsBytes.length);
   assert.equal(metadata.contentHash, await computeRenderPackageContentHash(metadata, { digest: sha }));
   assert.equal(metadata.runtimeHash, await computeRenderPackageRuntimeHash(metadata, { digest: sha }));
-  const binding = RENDER_PACKAGE_PILOTS.find(p => p.key === key);
-  assert.equal(binding.expectedContentHash, metadata.contentHash);
+  const binding = assetIndexEntries().find(p => p.key === key);
+  assert.equal(binding.hash, metadata.contentHash);
   assert.equal(binding.runtimeAssetId, runtimeAssetId);
   const semantics = await derivePilotSemanticManifest(pilot, fileURLToPath(new URL('../' + pilot.sourceUrl, import.meta.url)));
   assert.equal(semantics.collisions.length, collisionCount);

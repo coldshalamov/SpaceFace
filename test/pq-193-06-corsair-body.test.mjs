@@ -9,7 +9,7 @@ import {
   isPackagedLiveWholeShipFile,
   wholeShipVisualForEntity,
 } from '../src/render/partsLibrary.js';
-import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PART_ROOT = 'assets/ships/release/parts/';
@@ -44,7 +44,7 @@ test('corsair raiders publish a distinct packaged body, not the pirate Rig', () 
   assert.notEqual(corsair.file, pirate.file);
 
   assert.equal(isPackagedLiveWholeShipFile(corsair.file), true);
-  const pilot = renderPackagePilotForSourceUrl(`${PART_ROOT}${CORSAIR_FILE}`);
+  const pilot = lookupAsset(`${PART_ROOT}${CORSAIR_FILE}`);
   assert.ok(pilot, 'corsair body must have a render-package pilot');
   assert.equal(pilot.runtimeAssetId, CORSAIR_ID);
 
