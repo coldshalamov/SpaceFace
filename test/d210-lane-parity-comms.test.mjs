@@ -148,3 +148,28 @@ for (const lane of ['main', 'worker']) {
     }
   });
 }
+
+test('a rock under the bracket does not turn hail dead: Alt opens the nearest ship that answers and selects it', () => {
+  const previousDocument = globalThis.document;
+  const doc = commsDocument();
+  globalThis.document = doc;
+  const state = contactState();
+  const rock = { id: 3, type: 'asteroid', alive: true, pos: { x: 40, z: 10 }, data: {} };
+  state.entities.set(rock.id, rock); state.entityList.push(rock);
+  state.player.targetId = rock.id; // Shift-Tab picks objects: the first job's tester had a rock selected
+  const bus = createBus(), requests = [];
+  bus.on('contactHail:request', request => requests.push(request));
+  const radial = createCommsRadial({ state, bus });
+  try {
+    doc.key('keydown', 'Alt');
+    const fan = doc.getElementById('sf-commsfan');
+    assert.equal(fan.hidden, false, 'a selected rock must not make the hail key answer "no contact" beside a ship');
+    assert.deepEqual(requests, [{ targetId: 2, source: 'radial' }]);
+    assert.equal(state.player.targetId, 2, 'opening hail selects the ship being hailed');
+    doc.key('keyup', 'Alt');
+  } finally {
+    radial.destroy();
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});
