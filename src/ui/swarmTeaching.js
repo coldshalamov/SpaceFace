@@ -104,11 +104,19 @@ const cards = new Map();
 // game:new and the overlay's hide receipt arrive in either order across the menu and Again
 // routes, so a boolean armed by one and cleared by the other deadlocks half the rounds (found live).
 let veilRecheck = null;
+// Round one's rope gate: while the rope lesson is unlearned the round brief (the shoot line) and the
+// first-sighting card wait here, in offer order, so two cards never stack and the rope card is first.
+// The sim opens it at the wave plan and lets go after the rope window (sim time); a real throw lets
+// go at once. The lane never reads a clock of its own for this.
+const ropeGate = { hold: false, held: [] };
+const ROPE_GATED = (id) => id === 'swarm:brief:1' || id.startsWith('swarm:teach:');
 
 /** Test seam: forget the whole session. Never called by the game — that is the point. */
 export function resetSwarmTeachingSession() {
   seen.clear();
   usedMechanics.clear();
+  ropeGate.hold = false;
+  ropeGate.held.length = 0;
   for (const rec of cards.values()) {
     if (rec.timer) clearTimeout(rec.timer);
     if (rec.exitTimer) clearTimeout(rec.exitTimer);
@@ -303,11 +311,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     const body = state.entities.get(targetId);
     const enemyId = body && body.data && typeof body.data.lootTableId === 'string' ? body.data.lootTableId : '';
     if (enemyId) return SWARM_TEACH_MECHANIC_BY_ENEMY[enemyId] || '';
-    // Round one's follow-up lesson teaches the Line on big, slow bodies before enemies:
-    // rocks and canisters only exercise that object lesson, never a hostile-hull lesson.
-    if (body && (body.type === 'asteroid' || body.type === 'pickup' || body.type === 'payload' || body.type === 'container')) {
-      return SWARM_TEACH_MECHANIC.lineObject;
-    }
+    // Latching a rock or crate proves nothing yet: the rope card retires on the throw, not the latch.
     return '';
   }
 
@@ -345,6 +349,8 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     rec.shownAt = wallNow();
     rec.until = rec.shownAt + remaining;
     if (rec.timer) clearTimeout(rec.timer);
+    // A sticky card (round one's rope card) has no read clock: only its mechanic or the rope window ends it.
+    if (rec.card.sticky) { rec.until = null; return; }
     rec.timer = setTimeout(() => { retireCard(rec.card.id); }, remaining);
     if (rec.timer && typeof rec.timer.unref === 'function') rec.timer.unref();
   }
@@ -407,6 +413,10 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
    * it waits in offer order — behind the loading veil nothing seats at all.
    */
   const offer = (raw) => {
+    if (ropeGate.hold && raw && typeof raw === 'object' && ROPE_GATED(clean(raw.id))) {
+      if (!ropeGate.held.some((h) => clean(h.id) === clean(raw.id))) ropeGate.held.push(raw);
+      return 'held';
+    }
     const verdict = offerTeachingCard(raw);
     if (verdict !== 'accept') return verdict;
     const rec = {
@@ -418,6 +428,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
         line: clean(raw.line),
         detail: clean(raw.detail),
         repeat: raw.repeat === true,
+        sticky: raw.sticky === true,
       },
       status: 'queued',
       el: null, timer: null, exitTimer: null, shownAt: null, until: null,
@@ -446,11 +457,22 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     return retired;
   };
 
+  /** Let go of round one's rope gate: the sticky rope card steps aside and the held cards seat in order. */
+  const releaseRopeGate = () => {
+    const wasHolding = ropeGate.hold || ropeGate.held.length > 0;
+    ropeGate.hold = false;
+    if (!wasHolding) return;
+    for (const rec of [...cards.values()]) if (rec.card.sticky) retireCard(rec.card.id);
+    const held = ropeGate.held.splice(0);
+    for (const raw of held) offer(raw);
+  };
+
   /** The mechanic is a fact the player demonstrated, whether or not a card was live to retire. */
   const spend = (mechanic) => markTeachingMechanicUsed(mechanic);
 
   /** A run boundary empties the glass but keeps the session memory — that is what makes Again quiet. */
-  const clearGlass = () => {
+  const clearGlass = ({ keepGate = false } = {}) => {
+    if (!keepGate) { ropeGate.hold = false; ropeGate.held.length = 0; }
     for (const id of [...cards.keys()]) retireCard(id);
   };
 
@@ -477,7 +499,10 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     // of a voice line) so the three teachers can be sequenced at one door.
     unsubs.push(bus.on('swarm:teach', (p) => {
       if (!p || typeof p !== 'object') return;
-      if (p.power === 'shove') {
+      // A card that names a verb shows that verb's live key from the binding map, never a typed key.
+      if (p.verb) {
+        offer({ ...p, kicker: verbChip(state, clean(p.verb), clean(p.kicker) || 'Line') });
+      } else if (p.power === 'shove') {
         const copy = FLIGHT_POWER_COPY[POWER_SLOT.shove];
         offer({ ...p, kicker: verbChip(state, 'shove', copy.name),
           line: 'Shove the pack into the press', detail: 'Put the Wasps between you and the press.' });
@@ -492,6 +517,22 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (!mechanic) return;
       spend(mechanic);
       used(mechanic);
+      // Roping a hostile is the tether lesson; a Wasp caught is also the first reel in.
+      spend(SWARM_TEACH_MECHANIC.tether);
+      used(SWARM_TEACH_MECHANIC.tether);
+    }));
+    // The sim opens round one's rope gate at the wave plan and lets go after its sim-time window.
+    unsubs.push(bus.on('swarm:teachGate', (p) => {
+      if (!p || typeof p !== 'object') return;
+      if (p.hold === true) {
+        if (!teachingMechanicUsed(SWARM_TEACH_MECHANIC.ropeThrow)) ropeGate.hold = true;
+      } else releaseRopeGate();
+    }));
+    // A real throw (a roped body let go with throw velocity) is the proof: it retires the rope card
+    // and the throw card, and lets the shoot line through. Roping or reeling alone never does.
+    unsubs.push(bus.on('massline:throw', () => {
+      for (const m of [SWARM_TEACH_MECHANIC.ropeThrow, SWARM_TEACH_MECHANIC.throw]) { spend(m); used(m); }
+      releaseRopeGate();
     }));
     // Round one teaches the gun first: the first player shot itself is the proof.
     unsubs.push(bus.on('combat:fire', (p) => {
@@ -508,6 +549,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     unsubs.push(bus.on('run:waveStarted', (p) => {
       const wave = p && Number.isInteger(p.wave) ? p.wave : null;
       if (wave == null) return;
+      if (wave !== 1) { ropeGate.hold = false; ropeGate.held.length = 0; }
       const keep = `swarm:brief:${wave}`;
       for (const id of [...cards.keys()]) {
         if (id.startsWith('swarm:brief:') && id !== keep && !id.startsWith(`${keep}:`)) retireCard(id);
@@ -525,10 +567,11 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (!verbId || !p.text) return;
       offer({ id: `firstuse:${verbId}`, kicker: 'FIRST USE', line: p.text });
     }));
-    unsubs.push(bus.on('run:started', clearGlass));
-    unsubs.push(bus.on('run:ended', clearGlass));
-    unsubs.push(bus.on('run:resultsReady', clearGlass));
-    unsubs.push(bus.on('game:exitToMenu', clearGlass));
+    // A new run empties the glass but keeps the rope gate: the wave plan that opens it can land first.
+    unsubs.push(bus.on('run:started', () => clearGlass({ keepGate: true })));
+    unsubs.push(bus.on('run:ended', () => clearGlass()));
+    unsubs.push(bus.on('run:resultsReady', () => clearGlass()));
+    unsubs.push(bus.on('game:exitToMenu', () => clearGlass()));
     // The player can finally see the arena: seat everything that was offered behind the veil.
     unsubs.push(bus.on('ui:loadingHidden', () => seatNext()));
     // A new load covers the arena again (Again is a fresh scene build); seating re-reads the

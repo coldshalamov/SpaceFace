@@ -72,7 +72,7 @@ function harness({ runPatch = {}, planPatch = {}, rockPatch = {}, victimPatch = 
   };
   const bus = makeBus();
   const announce = evaluate(announcerSource, 'survivalAnnounce', {
-    ENEMY_TYPES: [WASP], SURVIVAL_TEMPLATE_BLOCK: 30,
+    ENEMY_TYPES: [WASP], ENEMY_BY_ID: new Map([[WASP.id, WASP]]), SURVIVAL_TEMPLATE_BLOCK: 30,
     physicalProblemFromPackages: () => null, shippedQuestionFor: () => null,
     SWARM_CHAMPION_LEAD_WAVES: 3, swarmNextBossFor: () => null, SWARM_AFFIX_BY_ID: {},
     validateRunState: () => ({ ok: true }), validateRunStateForTick: () => ({ ok: true }), SURVIVAL_ARENA_INTRO_TICKS: 60,
@@ -194,15 +194,21 @@ test('only a player-latched authored court rock and live hostile wave-one body c
   makeContact(wrongSource);
   assert.equal(wrongSource.voices().filter(line => line.id.includes('court-impact')).length, 0);
 
-  const unmarked = harness({ rockPatch: { data: { swarmArenaDebris: true, tetherPayload: true } } });
+  const unmarked = harness({ rockPatch: { data: { tetherPayload: true } } });
   latchCourtRock(unmarked); makeContact(unmarked);
   assert.equal(unmarked.voices().filter(line => line.id.includes('court-impact')).length, 0);
 
-  const laterRoundBank = harness({ rockPatch: { data: { swarmArenaDebris: true,
-    openingTerrainSlot: 8, tetherPayload: true } } });
-  latchCourtRock(laterRoundBank); makeContact(laterRoundBank);
-  assert.equal(laterRoundBank.voices().filter(line => line.id.includes('court-impact')).length, 0,
-    'round-two/three bank slots cannot masquerade as the eight-rock wave-one court');
+  // One first-strike rule: any Swarm arena debris rock the lesson can target counts, including the gate
+  // court's stockpile rocks (no opening-terrain slot at all) and later-round bank rocks.
+  for (const data of [
+    { swarmArenaDebris: true, openingPocket: true, stockpileId: 'gate_court', tetherPayload: true },
+    { swarmArenaDebris: true, openingTerrainSlot: 8, tetherPayload: true },
+  ]) {
+    const debris = harness({ rockPatch: { data } });
+    latchCourtRock(debris); makeContact(debris);
+    assert.equal(debris.voices().filter(line => line.id.includes('court-impact')).length, 1,
+      'any swarm arena debris rock earns the first rock-strike line: ' + JSON.stringify(data));
+  }
 
   const neutral = harness();
   neutral.victim.team = neutral.player.team;

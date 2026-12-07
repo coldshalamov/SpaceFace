@@ -1022,7 +1022,7 @@ export const survivalAnnounce = {
     };
   },
 
-  /** Arm only from the player's real latch to one of the authored, generation-stamped court rocks. */
+  /** Arm only from the player's real latch to a generation-stamped Swarm arena debris rock (the gate court's stockpile rocks included). */
   _onFirstCourtRockLatched(payload) {
     const track = this._firstCourtRock;
     const state = this.state;
@@ -1044,9 +1044,7 @@ export const survivalAnnounce = {
     track.targetGeneration = null;
     const rock = state.entities?.get?.(payload.targetId);
     if (!rock || rock.alive === false || (rock.type !== 'asteroid' && rock.type !== 'wreck')
-      || rock.data?.swarmArenaDebris !== true
-      || !Number.isInteger(rock.data?.openingTerrainSlot)
-      || rock.data.openingTerrainSlot < 0 || rock.data.openingTerrainSlot >= 8) return;
+      || rock.data?.swarmArenaDebris !== true) return;
     const targetGeneration = occupantGenerationOf(rock);
     if (targetGeneration == null) return;
     track.targetId = rock.id;
@@ -1084,9 +1082,7 @@ export const survivalAnnounce = {
     if (!rock || rock !== track.target || rock.alive === false
       || (rock.type !== 'asteroid' && rock.type !== 'wreck')
       || occupantGenerationOf(rock) !== track.targetGeneration
-      || rock.data?.swarmArenaDebris !== true
-      || !Number.isInteger(rock.data?.openingTerrainSlot)
-      || rock.data.openingTerrainSlot < 0 || rock.data.openingTerrainSlot >= 8) return;
+      || rock.data?.swarmArenaDebris !== true) return;
     const victim = state.entities?.get?.(payload.victimId);
     if (!victim || victim.alive === false || (victim.type !== 'ship' && victim.type !== 'drone')
       || occupantGenerationOf(victim) == null

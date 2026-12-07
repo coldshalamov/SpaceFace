@@ -556,27 +556,69 @@ test('the three emitters all go through the one lane; nothing draws its own card
     'the lane draws on its own seat — one teaching card at a time, owner demo 2026-11-23');
 });
 
-test('round one shoots first; the Line lesson is a state card (no first-shot follow-up), shows once, and a rock catch retires it', () => {
+const ROPE = Object.freeze({ id: 'swarm:lesson:rope', mechanic: SWARM_TEACH_MECHANIC.ropeThrow, kicker: 'Line',
+  verb: 'tether', sticky: true, line: 'Rope a rock, then tap again to throw' });
+
+function laneText(lane) {
+  const host = lane.laneEl();
+  return host ? host.children.map((c) => c.textContent + ' ' + c.children.map((k) => k.textContent).join(' ')).join(' | ') : '';
+}
+
+test('round one: the rope card is first and names the live Line key; the shoot line and the first sighting wait behind it', () => {
   const state = createState();
   state.playerId = 1;
   withLane(({ lane, bus }) => {
-    lane.offer({
-      id: 'swarm:brief:1', mechanic: SWARM_TEACH_MECHANIC.shoot, repeat: true,
-      kicker: 'ROUND 1', title: 'A rushing pack', line: 'Shoot the Wasps',
-    });
-    assert.equal(lane.visibleId(), 'swarm:brief:1');
-    bus.emit('combat:fire', { ownerId: 1 });
-    assert.equal(lane.visibleId(), null,
-      'the first shot retires the gun lesson and hands over nothing: the lane has no follow-up any more');
-    // The sim offers the rope card when a rock is within rope reach and a hostile is near it.
-    const lesson = { id: 'swarm:lesson:rope', mechanic: SWARM_TEACH_MECHANIC.lineObject, kicker: 'Line',
-      line: 'Aim at a rock, then use the Line' };
-    bus.emit('swarm:teach', lesson);
-    assert.equal(lane.visibleId(), 'swarm:lesson:rope');
+    bus.emit('swarm:teachGate', { hold: true });
+    assert.equal(lane.offer(BRIEF), 'held', 'the round brief (the shoot line) waits while the rope lesson is unlearned');
+    assert.equal(lane.offer(CODEX), 'held', 'the first-sighting card waits too: two cards never stack');
+    bus.emit('swarm:teach', ROPE);
+    assert.equal(lane.visibleId(), ROPE.id, 'the rope card is the first card the player meets');
+    assert.deepEqual(lane.liveIds(), [ROPE.id], 'nothing else is on the glass or in the queue');
+    assert.match(laneText(lane), /RMB . F . Line/, 'the kicker carries the live Line key from the binding map');
+    assert.match(laneText(lane), /tap again to throw/i);
+    // The live key comes from the binding map: rebinding changes the card.
+    assert.ok(/RMB|F|Right/.test(laneText(lane)), 'a key is named on the card');
+  }, { state });
+});
+
+test('round one: a latch or a reel does not retire the rope card; a real throw does, and the shoot line follows', () => {
+  const state = createState();
+  state.playerId = 1;
+  withLane(({ lane, bus }) => {
+    bus.emit('swarm:teachGate', { hold: true });
+    lane.offer(BRIEF);
+    lane.offer(CODEX);
+    bus.emit('swarm:teach', ROPE);
     bus.emit('tether:latched', { sourceId: 1, targetId: 10 });
-    assert.equal(lane.visibleId(), null, 'catching a rock still retires the rope card');
-    bus.emit('swarm:teach', lesson);
-    assert.equal(lane.visibleId(), null, 'once shown (or spent) it never shows again this page session');
+    assert.equal(lane.visibleId(), ROPE.id, 'roping a rock leaves the rope card up');
+    bus.emit('tether:reel', { sourceId: 1, targetId: 10 });
+    assert.equal(lane.visibleId(), ROPE.id, 'a reel with no throw leaves it up');
+    bus.emit('massline:throw', { cut: { accepted: true } });
+    assert.equal(lane.visibleId(), BRIEF.id, 'the throw retires the rope card and the shoot line takes the seat');
+    assert.deepEqual(lane.queuedIds(), [CODEX.id], 'the first-sighting card follows the brief, never beside it');
+    bus.emit('swarm:teach', ROPE);
+    assert.equal(lane.liveIds().includes(ROPE.id), false, 'once learned, the rope card never shows again this session');
+  }, { state });
+});
+
+test('round one: with no throw the sim lets the shoot line through after the rope window', () => {
+  const state = createState();
+  withLane(({ lane, bus }) => {
+    bus.emit('swarm:teachGate', { hold: true });
+    lane.offer(BRIEF);
+    bus.emit('swarm:teach', ROPE);
+    assert.equal(lane.visibleId(), ROPE.id);
+    bus.emit('swarm:teachGate', { hold: false, reason: 'window' });
+    assert.equal(lane.visibleId(), BRIEF.id, 'the window closing retires the rope card and shows the shoot line');
+  }, { state });
+});
+
+test('round one: the rope gate is open only until the player has thrown once in the session', () => {
+  const state = createState();
+  withLane(({ lane, bus }) => {
+    bus.emit('massline:throw', {});
+    bus.emit('swarm:teachGate', { hold: true });
+    assert.equal(lane.offer(BRIEF), 'shown', 'a pilot who has thrown does not wait behind a rope lesson');
   }, { state });
 });
 

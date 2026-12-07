@@ -38,7 +38,7 @@ import { getCombatKernel } from '../combat/kernel.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { SWARM_DROP_DEFS } from '../data/swarmDrops.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
-import { SWARM_TEACH_MECHANIC, SWARM_ROUND_LESSONS, SWARM_LESSON_HOSTILE_RADIUS_WU } from '../data/swarmTeaching.js';
+import { SWARM_TEACH_MECHANIC, SWARM_ROUND_LESSONS, SWARM_LESSON_HOSTILE_RADIUS_WU, SWARM_ROPE_WINDOW_S } from '../data/swarmTeaching.js';
 import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
 import { tetherReachScale } from '../combat/attachments.js';
 import { isAttachable } from './tetherGameplay.js';
@@ -824,6 +824,8 @@ export const swarmCourseTwists = {
     this._nextShoveLessonCheck = -Infinity;
     this._roundLessonsOffered = new Set();
     this._nextRoundLessonCheck = -Infinity;
+    this._ropeWindowStart = null;
+    this._ropeGateReleased = false;
   },
   _notePowerCast() {
     const run = liveSwarmRun(this.state);
@@ -875,8 +877,23 @@ export const swarmCourseTwists = {
     const run = liveSwarmRun(state);
     if (!run || run.phase !== 'active') return;
     const row = SWARM_ROUND_LESSONS.find((r) => r.round === run.wave);
-    if (!row || this._roundLessonsOffered.has(row.id)) return;
     const now = simTimeOf(state);
+    // Round 1: the rope card opens the round the moment the pilot has control and holds the shoot line
+    // behind it; the gate lets go on the first real throw (the lane hears massline:throw itself) or
+    // after SWARM_ROPE_WINDOW_S of sim time, whichever comes first.
+    if (row && row.round === 1) {
+      if (this._ropeWindowStart == null) {
+        this._ropeWindowStart = now;
+        this._roundLessonsOffered.add(row.id);
+        this.bus.emit('swarm:teach', { id: `swarm:lesson:${row.id}`, mechanic: row.mechanic,
+          kicker: row.kicker, verb: row.verb, sticky: row.sticky === true, line: row.line });
+      } else if (!this._ropeGateReleased && now - this._ropeWindowStart >= SWARM_ROPE_WINDOW_S) {
+        this._ropeGateReleased = true;
+        this.bus.emit('swarm:teachGate', { hold: false, reason: 'window' });
+      }
+      return;
+    }
+    if (!row || this._roundLessonsOffered.has(row.id)) return;
     if (now < this._nextRoundLessonCheck) return;
     this._nextRoundLessonCheck = now + 0.1;
     const player = entityAt(state, state.playerId);
@@ -903,7 +920,7 @@ export const swarmCourseTwists = {
         && b.id !== held.targetId && b.alive !== false && b.type === 'ship'
         && isHostileToPlayer(b, player.team, state) && inReach(b) && isAttachable(b, state.playerId, state)));
     } else {
-      const tagged = (b) => (row.object === 'rope' ? b.data?.openingPocket === true : b.data?.lessonObject === row.object);
+      const tagged = (b) => b.data?.lessonObject === row.object;
       armed = bodies.some((b) => b?.pos && b.alive !== false && tagged(b) && inReach(b)
         && isAttachable(b, state.playerId, state)
         && hostileNear(b.pos, SWARM_LESSON_HOSTILE_RADIUS_WU));
@@ -918,6 +935,8 @@ export const swarmCourseTwists = {
     this._teardown();
     if (!run) return;
     const wave = payload && Number.isInteger(payload.wave) ? payload.wave : run.wave;
+    // Round 1's rope card goes first: tell the lane to hold the shoot line and the first-sighting card.
+    if (wave === 1 && this._ropeWindowStart == null) this.bus.emit('swarm:teachGate', { hold: true });
     const twist = swarmTwistFor(wave, run.arenaId);
     if (!twist) return;
     this.wave = wave;

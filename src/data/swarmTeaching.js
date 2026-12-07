@@ -13,11 +13,9 @@ export const SWARM_TEACHING_TTL_S = 6;
 export const SWARM_TEACH_MECHANIC = Object.freeze({
   shoot: 'shoot',
   line: 'line',
-  lineObject: 'line_object',
+  ropeThrow: 'rope_throw',
   tether: 'tether',
-  swing: 'swing',
   throw: 'throw',
-  chain: 'chain',
   power: (name) => (typeof name === 'string' && name ? `power:${name}` : ''),
 });
 
@@ -44,14 +42,24 @@ export const SWARM_TEACH_MECHANIC_BY_ENEMY = Object.freeze({
  */
 export const SWARM_LESSON_HOSTILE_RADIUS_WU = 600;
 export const SWARM_ROUND_LESSONS = Object.freeze([
-  Object.freeze({ id: 'rope', round: 1, mechanic: SWARM_TEACH_MECHANIC.lineObject, kicker: 'Line',
-    line: 'Aim at a rock, then rope it', object: 'rope' }),
+  // Round 1: the first card the player meets. It names the live Line key (the lane resolves `verb`
+  // from the binding map), stays until a real throw or the rope window closes (`sticky`), and holds
+  // the shoot line and the first-sighting card back behind it (the lane's rope gate).
+  Object.freeze({ id: 'rope', round: 1, mechanic: SWARM_TEACH_MECHANIC.ropeThrow, kicker: 'Line', verb: 'tether',
+    sticky: true, line: 'Rope a rock, then tap again to throw', object: 'rope' }),
   Object.freeze({ id: 'tether', round: 2, mechanic: SWARM_TEACH_MECHANIC.tether, kicker: 'Line',
-    line: 'Rope a Wasp and pull it in', object: 'hostile' }),
-  Object.freeze({ id: 'swing', round: 3, mechanic: SWARM_TEACH_MECHANIC.swing, kicker: 'Line',
+    line: 'Rope a Wasp and reel it in', object: 'hostile' }),
+  Object.freeze({ id: 'swing', round: 3, mechanic: '', kicker: 'Line',
     line: 'Rope the big rock and swing it', object: 'heavy' }),
   Object.freeze({ id: 'throw', round: 4, mechanic: SWARM_TEACH_MECHANIC.throw, kicker: 'Line',
     line: 'Rope a rock and throw it into the wall', object: 'wall' }),
-  Object.freeze({ id: 'chain', round: 5, mechanic: SWARM_TEACH_MECHANIC.chain, kicker: 'Line',
+  Object.freeze({ id: 'chain', round: 5, mechanic: '', kicker: 'Line',
     line: 'Rope a second one while you hold the first', object: 'rope-second' }),
 ]);
+
+/**
+ * Round 1's rope window, in sim seconds from the first active tick: the rope card holds the shoot
+ * line and the first-sighting card back until the first real throw, or until this much sim time
+ * has passed, whichever comes first. Sim time only, never the wall clock.
+ */
+export const SWARM_ROPE_WINDOW_S = 8;

@@ -8,7 +8,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import {
-  SWARM_LESSON_HOSTILE_RADIUS_WU, SWARM_ROUND_LESSONS, SWARM_TEACH_MECHANIC,
+  SWARM_LESSON_HOSTILE_RADIUS_WU, SWARM_ROPE_WINDOW_S, SWARM_ROUND_LESSONS, SWARM_TEACH_MECHANIC,
 } from '../src/data/swarmTeaching.js';
 import { SWARM_COURSE_CAST, swarmCastFor, swarmRoundBudget } from '../src/data/swarmCourseCast.js';
 import { swarmCourseTwists } from '../src/systems/swarmCourseTwists.js';
@@ -38,43 +38,17 @@ function scene({ wave = 1 } = {}) {
   return { state, bus, offers, course, add, rock, hostile, tick, pilot };
 }
 
-test('a pilot standing still with no rock in reach never gets the rope card', () => {
+test('round 1 opens with the rope card on the first active tick: no reach or hostile needed, one offer per run', () => {
   const s = scene();
   try {
-    s.hostile(100, 0);
-    s.rock(REACH + 200, 0);
-    s.tick(500);
-    assert.equal(s.offers.length, 0, 'no rock within rope reach, no card, however long they wait');
-  } finally { s.course.destroy(); }
-});
-
-test('the rope card arms on reach and a hostile within 600 WU of the rock, never otherwise', () => {
-  const cases = [
-    ['hostile 599 WU from the rock', (s) => { s.rock(200, 0); s.hostile(200 + 599, 0); }, true],
-    ['hostile 601 WU from the rock', (s) => { s.rock(200, 0); s.hostile(200 + 601, 0); }, false],
-    ['rock beyond rope reach', (s) => { s.rock(REACH + 12 + 60, 0); s.hostile(REACH + 100, 0); }, false],
-    ['untagged rock', (s) => { s.rock(200, 0, {}); s.hostile(300, 0); }, false],
-    ['rock the rope cannot latch', (s) => { s.rock(200, 0, { openingPocket: true, masslineTetherable: false }); s.hostile(300, 0); }, false],
-    ['rock in reach but no hostile alive', (s) => { s.rock(200, 0); }, false],
-  ];
-  for (const [name, build, expected] of cases) {
-    const s = scene();
-    try {
-      build(s);
-      s.tick(3);
-      assert.equal(s.offers.length > 0, expected, name);
-      if (expected) {
-        assert.equal(s.offers[0].id, 'swarm:lesson:rope');
-        assert.equal(s.offers[0].mechanic, SWARM_TEACH_MECHANIC.lineObject);
-      }
-    } finally { s.course.destroy(); }
-  }
-});
-
-test('the rope card is offered once per run, however long the pilot stays in reach', () => {
-  const s = scene();
-  try {
-    s.rock(200, 0); s.hostile(300, 0);
+    s.tick(3);
+    assert.equal(s.offers.length, 1, 'the rope card is the one round-1 offer');
+    const card = s.offers[0];
+    assert.equal(card.id, 'swarm:lesson:rope');
+    assert.equal(card.mechanic, SWARM_TEACH_MECHANIC.ropeThrow);
+    assert.equal(card.verb, 'tether', 'the lane resolves the live Line key from this verb, never a typed key');
+    assert.equal(card.sticky, true, 'it stays until a real throw or the rope window closes');
+    assert.match(card.line, /tap again to throw/i);
     s.tick(200);
     assert.equal(s.offers.length, 1, 'one offer for the run');
     s.bus.emit('run:started', {});
@@ -83,11 +57,30 @@ test('the rope card is offered once per run, however long the pilot stays in rea
   } finally { s.course.destroy(); }
 });
 
+test('round 1 holds the shoot line behind the rope card and lets go after the rope window in SIM time', () => {
+  const s = scene();
+  const gates = [];
+  s.bus.on('swarm:teachGate', (p) => gates.push({ ...p, at: s.state.simTime }));
+  try {
+    s.bus.emit('run:wavePlanned', { wave: 1, plan: {} });
+    assert.deepEqual(gates.map((g) => g.hold), [true], 'the wave plan opens the gate');
+    s.tick(1);
+    const start = s.state.simTime;
+    while (s.state.simTime - start < SWARM_ROPE_WINDOW_S - 0.5) s.tick(1);
+    assert.equal(gates.length, 1, 'inside the window the gate stays shut');
+    for (let i = 0; i < 20; i++) s.tick(1);
+    assert.deepEqual(gates.map((g) => g.hold), [true, false], 'one release once the sim window has passed');
+    assert.ok(gates[1].at - start >= SWARM_ROPE_WINDOW_S, 'measured on state.simTime, not the wall clock');
+    s.tick(100);
+    assert.equal(gates.length, 2, 'released once');
+  } finally { s.course.destroy(); }
+});
+
 test('the lesson table: no row names a time, every mechanic is a real token, one row per round 1 to 5', () => {
   assert.deepEqual(SWARM_ROUND_LESSONS.map((r) => r.round), [1, 2, 3, 4, 5]);
   const tokens = new Set(Object.values(SWARM_TEACH_MECHANIC).filter((v) => typeof v === 'string'));
   for (const row of SWARM_ROUND_LESSONS) {
-    assert.ok(tokens.has(row.mechanic), `${row.id}: mechanic ${row.mechanic} exists in SWARM_TEACH_MECHANIC`);
+    assert.ok(row.mechanic === '' || tokens.has(row.mechanic), `${row.id}: mechanic ${row.mechanic} exists in SWARM_TEACH_MECHANIC (or the row retires on its timer)`);
     assert.doesNotMatch(row.line, /\d|\bseconds\b|\bsecs?\b/i, `${row.id}: a lesson line never names a time`);
     assert.ok(row.line.length <= 48, `${row.id}: one short line`);
   }
