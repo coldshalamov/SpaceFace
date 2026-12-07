@@ -5,7 +5,7 @@
 import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { projectCargoCustody } from '../sim/custodyProjection.js';
 import { isPlayerWanted } from '../../systems/heat.js';
-import { wantedClearClause } from '../wantedReason.js';
+import { WANTED_DOCKED_CLAUSE, wantedClearClause, wantedDockedHead, wantedKindText } from '../wantedReason.js';
 import { prettyType } from './stationHubFormatters.js';
 import { stationTabLabel } from './stationHubModel.js';
 import { activeMissionCount } from './stationMissionModel.js';
@@ -203,10 +203,16 @@ function departureHeatChip(state) {
   const heat = Number(state && state.player && state.player.heat);
   if (!isPlayerWanted({ player: { heat } })) return null;
   const clock = wantedClearClause(heat, { ...state, docked: true });
+  // Docked while wanted: the heat row names the crime first in sentence case
+  // ('Wanted for ramming <party> · hunters wait…'), read from the same
+  // heatLastIncident record wantedKindText already prints; 'Wanted' alone with none.
+  const text = clock === WANTED_DOCKED_CLAUSE
+    ? wantedDockedHead(wantedKindText(null, state && state.player)) + clock
+    : 'WANTED' + clock;
   return {
     kind: 'bad',
     label: 'Heat',
-    text: 'WANTED' + clock,
+    text,
     targetTab: 'concourse',
     actionLabel: 'Open the Concourse before you undock wanted',
   };
