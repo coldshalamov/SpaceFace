@@ -123,7 +123,7 @@ function assertCore(result, probeId) {
   assert(result.metrics.systems.includes('tacticalAI'), `${probeId} should run the SG-06 tactical system`);
   assert(result.metrics.systems.includes('aiPorts'), `${probeId} should run production AI ports`);
   assert(result.metrics.systems.includes('aiEncounter'), `${probeId} should run the encounter owner`);
-  assert.equal(result.metrics.tetherAttached > 0, true, `${probeId} should create a live Massline attachment`);
+  assert.equal(result.metrics.masslineAttached > 0, true, `${probeId} should create a live Massline attachment`);
   assert.equal(result.metrics.enemyCounterTetherBehavior > 0, true, `${probeId} should count SG-06-origin enemy counterplay`);
   assert(result.metrics.aiPorts && result.metrics.aiPorts.flushedManeuvers > 0,
     `${probeId} should flush SG-06 maneuver requests into SG-02`);

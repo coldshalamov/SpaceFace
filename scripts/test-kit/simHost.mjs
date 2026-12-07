@@ -73,6 +73,10 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
         reset: true,
         sg02Snapshot: envelope.data && envelope.data.physics,
       });
+      if (h.state.mode === 'loading') {
+        const { applyLaneMode } = await import('../../src/core/simLaneCommands.js');
+        applyLaneMode(h.state, h.bus, 'flight');
+      }
     }
     return { ok, tick: h.state.tick, envelope };
   };

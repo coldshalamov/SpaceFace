@@ -30,7 +30,7 @@ const defaultTrace = runTrace({
 assertBeatEntered(defaultTrace, 'debris_sling');
 assert.equal(defaultTrace.scenarioContract.activeBeatId, 'debris_sling',
   'default 47-A tape should reach the debris_sling beat');
-assert(defaultTrace.metrics.tetherAttached > 0, 'debris beat should be downstream of a real Massline attach');
+assert(defaultTrace.metrics.masslineAttached > 0, 'debris beat should be downstream of a real Massline attach');
 assert(defaultTrace.metrics.projectileHits > 0, 'debris beat trace should retain projectile collision proof');
 
 const probeTape = writeTapeWithCommands({

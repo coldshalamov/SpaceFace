@@ -26,7 +26,7 @@ const tactics = [
     branchId: 'escape_with_evidence',
     commands: [],
     assert(trace) {
-      assert.equal(trace.metrics.tetherAttached, 1, 'precision pilot should keep one Massline attached');
+      assert.equal(trace.metrics.masslineAttached, 1, 'precision pilot should keep one Massline attached');
       assert.equal(trace.metrics.tetherBroken, 0, 'precision pilot should preserve the spindle tether');
       assert(trace.metrics.hostileCombatFire > 0, 'precision pilot should survive live hostile pressure');
       assert(trace.metrics.projectileHits > 0, 'precision pilot should land weapon hits');

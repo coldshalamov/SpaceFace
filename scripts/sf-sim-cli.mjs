@@ -291,6 +291,7 @@ async function run47a({
   const { state, bus, registry } = h;
   await h.enterFlight({ steps: 0 });
   state.player.credits = 5000;
+  if (counterTetherProbe) setup47aCounterTetherProbe(state, counterTetherProbe);
   const eventTrace = createDeterministicEventTrace(bus, state, {
     events: traceEvents || undefined,
     cap: traceLimit || undefined,
@@ -302,6 +303,7 @@ async function run47a({
     combatDamage: 0,
     entityKilled: 0,
     tetherAttached: 0,
+    masslineAttached: 0,
     tetherReel: 0,
     tetherBroken: 0,
     firstTetherAttachTick: null,
@@ -337,9 +339,12 @@ async function run47a({
   bus.on('projectile:hit', () => { metrics.projectileHits++; });
   bus.on('combat:damage', () => { metrics.combatDamage++; });
   bus.on('entity:killed', () => { metrics.entityKilled++; });
-  bus.on('tether:attached', () => {
+  bus.on('tether:attached', (event) => {
     metrics.tetherAttached++;
-    if (metrics.firstTetherAttachTick == null) metrics.firstTetherAttachTick = state.tick;
+    if (event && event.attachmentDefId === 'attachment_massline') {
+      metrics.masslineAttached++;
+      if (metrics.firstTetherAttachTick == null) metrics.firstTetherAttachTick = state.tick;
+    }
   });
   bus.on('tether:reel', () => { metrics.tetherReel++; });
   bus.on('tether:broken', () => { metrics.tetherBroken++; });
@@ -706,19 +711,22 @@ function setup47aCounterTetherProbe(state, mode) {
   if (targetDummy) {
     targetDummy.data.ai = Object.assign({}, targetDummy.data.ai, { passive: true });
   }
-  placeEntity(player, 0, 0, 0);
-  player.vel.x = 0;
-  player.vel.z = 0;
-  placeEntity(spindle, 92, 0, 0);
-  spindle.vel.x = 0;
-  spindle.vel.z = 0;
+  const placeProbeEntity = (entity, x, z, rot) => {
+    placeEntity(entity, x, z, rot);
+    entity.vel.x = 0;
+    entity.vel.z = 0;
+    entity.flags = Object.assign({}, entity.flags, { noInterp: true });
+    entity.physicsSleeping = false;
+  };
+  placeProbeEntity(player, 0, 0, 0);
+  placeProbeEntity(spindle, 92, 0, 0);
   if (mode === 'dash') {
-    placeEntity(thief, 118, 0, 0);
-    placeEntity(harasser, 620, 180, Math.PI);
-    if (recoveryTug) placeEntity(recoveryTug, 500, -100, -0.35);
+    placeProbeEntity(thief, 118, 0, 0);
+    placeProbeEntity(harasser, 620, 180, Math.PI);
+    if (recoveryTug) placeProbeEntity(recoveryTug, 500, -100, -0.35);
   } else if (mode === 'cut') {
-    placeEntity(harasser, 132, 60, Math.PI);
-    placeEntity(thief, 128, 0, Math.PI);
+    placeProbeEntity(harasser, 132, 60, Math.PI);
+    placeProbeEntity(thief, 128, 0, Math.PI);
     configure47aTacticalAI(thief, {
       squadId: '47a_scavenger_wing',
       doctrine: 'scavenger',
@@ -726,7 +734,7 @@ function setup47aCounterTetherProbe(state, mode) {
       capabilities: ['drive', 'sensor', 'weapon', 'tether', 'ranged', 'counter_tether_cut'],
     });
     thief.data.ai.role = '47a_counter_tether_support';
-    if (recoveryTug) placeEntity(recoveryTug, 500, -100, -0.35);
+    if (recoveryTug) placeProbeEntity(recoveryTug, 500, -100, -0.35);
   }
 }
 
