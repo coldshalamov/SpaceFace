@@ -113,7 +113,7 @@ export const NEW_GAME_STARTERS = Object.freeze([
       'wpn_pulse_laser_s',    // second weapon slot S (front) — fragile, but it bites
       'mod_shield_liner_s',   // shield slot M (S def, S fits M) — thin on purpose
       'mod_engine_ion_m',     // engine slot M
-      'mod_scoop_ring_s',     // utility slot S — keeps the light hull working while it learns
+      'mod_ram_plate',        // utility slot S — the Wasp's first job is a ram, so the plate is aboard
     ]),
   }),
 ]);

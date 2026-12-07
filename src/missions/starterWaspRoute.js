@@ -4,7 +4,8 @@ import { STARTER_JOBS, starterRamSentence } from '../data/starterJobs.js';
 // Keep the original exported name for the mission waypoint reader and older consumers.
 // The ordinary bounty spawner, durable slots and kill receipt still own the job.
 export function firstWaspRouteFocus(m, state) {
-  const job = STARTER_JOBS.find(row => row.id === 'starter_wasp');
+  const job = STARTER_JOBS.find(row => row.id === m?.params?.starterJobId && row.requiredModule === 'mod_ram_plate');
+  if (!job) return null;
   const step = job.steps.find(row => row.step === m?.params?.starterStep);
   if (!step || m?.status !== 'active' || m.source !== 'starterJob' || m.type !== step.type
     || m.destSectorId !== 'sector_helios_prime' || m.destStationId !== 'station_helios'

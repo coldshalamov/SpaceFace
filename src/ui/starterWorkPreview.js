@@ -7,6 +7,7 @@ const ROUTE = Object.freeze({
   starter_hitch: 'Cut iron at Helios',
   starter_pelican: 'Tow the 44-C buoy',
   starter_wasp: 'Ram the gate runner',
+  starter_mule: 'Ram the gate dodger',
 });
 
 // The station's work lives behind its Jobs door (the old Contracts tab is gone), so the preview
