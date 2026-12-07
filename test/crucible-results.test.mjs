@@ -543,8 +543,8 @@ test('the bearing is a phrase a person says, and an unrecognised one is never gu
 
 test('the breach names the layer the killing damage went through', () => {
   assert.equal(breachPhrase('hull'), 'Through the hull');
-  assert.equal(breachPhrase('armor'), 'Through the armour');
-  assert.equal(breachPhrase('shield'), 'Through the shields');
+  assert.equal(breachPhrase('armor'), 'Through the armor');
+  assert.equal(breachPhrase('shield'), 'Through the shield');
   assert.equal(breachPhrase(null), 'Breach point unknown');
 });
 
@@ -655,12 +655,12 @@ test('the kill chain names who, with what, from where, and through which layer',
 
 test('the vitals say what was left of the ship, and never print a NaN percentage', () => {
   assert.deepEqual(vitalsFigures({ vitalsPct: { shield: 0, armor: 12, hull: 3 } }), [
-    { word: 'Shields', text: '0%' },
-    { word: 'Armour', text: '12%' },
+    { word: 'Shield', text: '0%' },
+    { word: 'Armor', text: '12%' },
     { word: 'Hull', text: '3%' },
   ]);
   // A vital the receipt did not measure is dropped rather than rendered as "Hull NaN%".
-  assert.deepEqual(vitalsFigures({ vitalsPct: { shield: 41 } }), [{ word: 'Shields', text: '41%' }]);
+  assert.deepEqual(vitalsFigures({ vitalsPct: { shield: 41 } }), [{ word: 'Shield', text: '41%' }]);
   assert.deepEqual(vitalsFigures({ vitalsPct: { shield: NaN, armor: null, hull: undefined } }), []);
   assert.deepEqual(vitalsFigures({ vitalsPct: null }), []);
   assert.deepEqual(vitalsFigures(null), []);
@@ -875,7 +875,7 @@ test('a wave-6 death plate explains every link of the kill', () => {
     'Its weapon', 'Heavy Autocannon M',
     'It came from', 'Astern',
     'It got in', 'Through the hull',
-    'What was left of you when it landed:', 'Shields', '0%', 'Armour', 'Hull',
+    'What was left of you when it landed:', 'Shield', '0%', 'Armor', 'Hull',
   ]) assert.ok(lines.includes(phrase), `the plate states "${phrase}"`);
 
   // The eight-row trail is three readable lines, heaviest first, with a word beside every figure.
