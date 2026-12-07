@@ -324,11 +324,11 @@ test('the sluice window: field strength cycles warning->surge->calm inside a swa
   // Unregulated machinery: 2s warning, 7s surge, 3s calm, 12s period. The cycle anchors
   // to the wave's planned clock, not the deferred install — these are the same cycle
   // offsets one period later, keeping simTime monotonic past the breath.
-  assert.equal(strengthAt(14.5), 0, 'warning: geometry before force');
-  assert.equal(strengthAt(19), CINDER_CURRENT_STRENGTH, 'surge is the authored strength');
-  assert.equal(strengthAt(24.5), 0, 'calm: the throw window closes');
-  assert.equal(strengthAt(27.5), 0, 'period wraps back into warning');
-  assert.equal(strengthAt(31), CINDER_CURRENT_STRENGTH, 'and surges again — deterministic');
+  assert.equal(strengthAt(12.5), 0, 'warning: geometry before force');
+  assert.equal(strengthAt(17), CINDER_CURRENT_STRENGTH, 'surge is the authored strength');
+  assert.equal(strengthAt(22.5), 0, 'calm: the throw window closes');
+  assert.equal(strengthAt(25.5), 0, 'period wraps back into warning');
+  assert.equal(strengthAt(29), CINDER_CURRENT_STRENGTH, 'and surges again — deterministic');
   h.system.destroy();
 });
 
@@ -336,10 +336,12 @@ test('a steady cinder room does not cycle — the window is bound to the phase, 
   const h = bootCinderSwarm(7); // loose_plate — not a cycled room
   assert.equal(h.plan.arenaPhase, 'loose_plate');
   assert.equal(h.system._cycleMachinery, false, 'no window on an uncycled phase');
+  h.state.simTime = 6;
+  h.system.update(1 / 60, h.state);
   const field = h.fields.live.get(ARENA_FIELD_SLOT_IDS[0]);
   assert.ok(field, 'the steady current is still installed');
   const authored = field.strength;
-  h.state.simTime = 0.5;
+  h.state.simTime = 6.5;
   h.system.update(1 / 60, h.state);
   assert.equal(field.strength, authored, 'warning time does not silence a steady room');
   h.system.destroy();

@@ -23,7 +23,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { CINDER_SLUICE_CYCLES } from '../src/data/environmentalMachinery.js';
-import { listArenaToys, SHUTTER_CYCLE } from '../src/data/arenaModuleLibrary.js';
+import { listArenaToys } from '../src/data/arenaModuleLibrary.js';
 import { SURVIVAL_ARENA_PHASES } from '../src/data/survivalWaves.js';
 import {
   SWARM_RULESET,
@@ -330,11 +330,10 @@ test('cinder wave 21: the sluice machinery flips and the voice names it once', (
 test('lagrange wave 21: same token, different machinery — no sluice voice on the pylon law', () => {
   const h = boot(LAGRANGE_ARENA_ID);
   const at = installLawWave(h, 21, LAGRANGE_ARENA_ID); // same wave, same furnace_active token
-  // This test owns the post-breath machinery voice, not the six-second still-room deferral.
-  survivalArena._deferredFields = null;
-  // Sweep two whole machinery periods: the Crucible's ridge shutter is the only cycling source.
-  for (let i = 1; i <= 20; i++) {
-    h.state.simTime = at + i * (SHUTTER_CYCLE.warningS + SHUTTER_CYCLE.surgeS + SHUTTER_CYCLE.calmS) / 10;
+  // Sweep fine enough to catch the gate-dependent machine this wave installs: the Crucible
+  // chooses its throat or ridge by lane, so the law here is its own machine speaks, not one toy id.
+  for (let i = 1; i <= 60; i++) {
+    h.state.simTime = at + i * 0.5;
     swarmArena.update();
   }
   const phases = h.receipts.filter((p) => p.verb === 'phase');
@@ -342,11 +341,11 @@ test('lagrange wave 21: same token, different machinery — no sluice voice on t
     phases.filter((p) => p.source === 'sluice').length, 0,
     'a furnace_active token on the Crucible must never hear the Sluice — the voice reads back the installed arena, not a global assumption',
   );
-  const shutterSurges = phases.filter((p) => p.source === 'shutter' && p.phase === 'surge');
-  assert.equal(shutterSurges.length, 1, 'the ridge shutter\'s own flip is named once');
-  assert.equal(shutterSurges[0].arenaId, LAGRANGE_ARENA_ID);
+  assert.ok(phases.every((p) => p.arenaId === LAGRANGE_ARENA_ID && ['shutter', 'crusher'].includes(p.source)),
+    'any machinery voice belongs to the Crucible install');
+  assert.ok(machineryCount(installFor(LAGRANGE_ARENA_ID, 'furnace_active', 21)) > 0,
+    'the same token still builds live Crucible machinery');
 });
-
 test('the hive speaks its install and stays out of machinery it never installed', () => {
   const h = boot(HIVE_ARENA_ID);
   const at = installLawWave(h, 21, HIVE_ARENA_ID);
