@@ -268,7 +268,7 @@ function publishFrameCap(ctx) {
 // saved custom keys so "reset to defaults" means the defaults for the selected scheme.
 const DEFAULT_BINDINGS = INPUT_DEFAULTS.BINDINGS;
 // Flight actions the player may rebind. The Line defaults to F and overflow verbs use the wheel.
-export const REBINDABLE = ['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'boost', 'autoFire',
+export const REBINDABLE = ['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'boost',
   'brake', 'siteBeam', 'tether', 'contextWheel',
   // The five powers (owner 2026-10-22, src/systems/powerVerbs.js), in number-row order.
   'pull', 'shove', 'pin', 'bomb', 'rig', 'cycleBomb',
@@ -285,7 +285,6 @@ export const REBIND_LABELS = {
   strafeLeft: 'Lateral thrust left',
   strafeRight: 'Lateral thrust right',
   boost: 'Boost / dash',
-  autoFire: 'Toggle auto-target / draw-to-fly',
   brake: 'Brake / full stop (wheel latch by default)',
   siteBeam: 'World Site beam (selected target)',
   tether: 'Line · tap to rope or release, hold to reel',
@@ -336,7 +335,7 @@ export const GAMEPAD_REBIND_LABELS = {
   boost: 'Boost',
   brake: 'Brake / reverse thrust',
   cycleTarget: 'Cycle target',
-  autoTarget: 'Auto-target / draw-to-fly toggle',
+  autoTarget: 'Auto-target toggle',
   map: 'Star map',
   steeringView: 'Chase / overhead camera',
   codex: 'Codex / journal',

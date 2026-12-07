@@ -55,7 +55,7 @@ export function shoveWords() {
   const rep = FIELD_DEFS.repulsor;
   return {
     name: 'Shove', verb: 'Pushes away', role: 'Clear', glyph: 'field_repulsor_standard',
-    sentence: `Push everything outward from your ship (${wu(rep.radius)} ring) to clear space or slam light hulls and rocks into obstacles.`,
+    sentence: `Push everything outward from your ship (${wu(rep.radius)} ring) to clear space or slam light hulls and rocks into obstacles. Pressing it also sets off every armed charge and bomb of yours.`,
     limits: [`Recharges in ${sec(rep.cooldownS)}. Heavy hulls resist the push.`],
     target: 'your ship',
     range: { shape: 'ring', radiusWu: rep.radius, reachWu: 0 },
@@ -145,7 +145,7 @@ export function bombWords(act) {
 }
 
 /** The Line's bank phrase: one text for the rail's static description and the presentation. */
-export const LINE_BANK = 'throw the tether line onto a body and haul it — tap to latch or cut';
+export const LINE_BANK = 'throw the Line onto a body and haul it — tap to rope or cut';
 
 export function lineWords() {
   return {

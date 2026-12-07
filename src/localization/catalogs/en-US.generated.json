@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "e02bcc75722598045c7a55d0924b50abfc5be8d9f230fb67dfba6d1ebf59693d",
+  "inventoryDigest": "4bb5a5cf382111bec68aacb3e752d677588d6d19d15ff611d7e1a40be052fcc9",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -11721,9 +11721,6 @@
     "loc.src.systems.buildidentity.field.summary.b9519c267070": "Light combat hull with direct-fire pressure.",
     "loc.src.systems.buildidentity.field.summary.cf3c0e1af2fa": "Sensor gear makes information the build advantage.",
     "loc.src.systems.buildidentity.field.summary.f5567df97c98": "Cargo mass plus ram hardware turns the hold into impact threat.",
-    "loc.src.systems.bullettime.field.name.5bfa5aa29862": "bulletTime",
-    "loc.src.systems.bullettime.field.text.53324e0c6a24": "Bullet time spent — let it refill",
-    "loc.src.systems.bullettime.field.text.e0de1e627061": "Bullet time spent",
     "loc.src.systems.capitalbossencounters.field.name.6e85bcf8a549": "capitalBossEncounters",
     "loc.src.systems.capitalbossencounters.field.text.34540c8334d0": "You tear {name}'s {spec_label} free.",
     "loc.src.systems.capitalbossencounters.field.text.a17db9258456": "{name} sheds its {spec_label}.",
@@ -13999,6 +13996,7 @@
     "loc.src.systems.tallythree.field.label.92198f10266f": "CITE MANIFEST",
     "loc.src.systems.tallythree.field.name.2d98f5e91182": "tallyThree",
     "loc.src.systems.tare.field.name.aced0b85c91b": "tare",
+    "loc.src.systems.telekinesis.field.name.609a7c17a659": "telekinesis",
     "loc.src.systems.telemetry.field.name.c0aef0a43d82": "telemetry",
     "loc.src.systems.tensiondirector.field.name.176efc8b4608": "tensionDirector",
     "loc.src.systems.terrainanchors.field.name.a349e29ffc54": "terrainAnchors",

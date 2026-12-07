@@ -3,6 +3,7 @@
 // The words are fixed player copy; the keys are read from the live binding map, exactly the way
 // Help reads them, so a rebound key is never taught as a phantom. A stranger sees this card while
 // the cold boot or a launch is still loading — never after the first flight frame.
+import { TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from './targetKeys.js';
 import { telekinesisOwned } from '../data/telekinesis.js';
 import { MOVE_CARD_ACTIONS } from '../data/inputContexts.js';
 import { formatBindingCode, resolveActionCodes, resolveActionLabel } from '../data/inputBindingLabels.js';
@@ -70,6 +71,7 @@ export function flightCardRows(state) {
     { verb: 'Fly', keys: moves.length ? moves.join(' ') : 'W A S D' },
     { verb: 'Steer and aim', keys: 'Mouse', note: turnNote(state) },
     { verb: 'Fire', keys: 'Left mouse' },
+    { verb: 'Target', keys: TARGET_KEY_HOSTILE, note: `target the next enemy (your guns lead it) · ${TARGET_KEY_OBJECT}: target an object` },
     // Taught only where it works: Swarm always owns it, Adventure after the Powers node.
     ...(telekinesisOwned(state) ? [{ verb: 'Telekinesis', keys: telekinesisKeys(state), note: 'time almost stops, drag a box over what you want to throw, drag a direction, let go' }] : []),
     { verb: 'Powers', keys: powerKeys(state) },

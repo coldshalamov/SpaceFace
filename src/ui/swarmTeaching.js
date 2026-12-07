@@ -43,6 +43,7 @@
 import { SWARM_TEACHING_TTL_S, SWARM_TEACH_MECHANIC, SWARM_TEACH_MECHANIC_BY_ENEMY } from '../data/swarmTeaching.js';
 import { verbChip, verbChipKey } from './controlPrompts.js';
 import { telekinesisOwned } from '../data/telekinesis.js';
+import { TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from './targetKeys.js';
 import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { FLIGHT_POWER_COPY, POWER_SLOT } from './powerRail.js';
@@ -462,13 +463,20 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
    * first cast.
    */
   const TK_MECHANIC = SWARM_TEACH_MECHANIC.power('telekinesis');
+  // Targeting (owner 2026-12-07): Tab picks the next enemy, Shift-Tab an object. One card, queued
+  // behind the telekinesis card, retired by the first Tab press (a keydown the page sees before the
+  // sim does, so the card never outlives the proof).
+  const TARGET_MECHANIC = SWARM_TEACH_MECHANIC.power('target');
   const offerTelekinesisLesson = () => {
-    if (!telekinesisOwned(state)) return;
-    // Right mouse is a keyboard-and-mouse seat: a pad or a touch screen has no cast to teach yet.
+    // Right mouse and Tab are keyboard-and-mouse seats: a pad or a touch screen has nothing to teach yet.
     const key = verbChipKey(state, 'telekinesis');
     if (key !== 'RMB') return;
-    offer({ id: 'swarm:tk:lesson', mechanic: TK_MECHANIC, kicker: `${key} · Telekinesis`,
-      line: 'Time almost stops. Drag a box over what you want to throw, drag a direction, let go.' });
+    if (telekinesisOwned(state)) {
+      offer({ id: 'swarm:tk:lesson', mechanic: TK_MECHANIC, kicker: `${key} · Telekinesis`,
+        line: 'Time almost stops. Drag a box over what you want to throw, drag a direction, let go.' });
+    }
+    offer({ id: 'swarm:target:lesson', mechanic: TARGET_MECHANIC, kicker: `${TARGET_KEY_HOSTILE} · Target`,
+      line: `Press ${TARGET_KEY_HOSTILE} to target the next enemy, and your guns lead it. ${TARGET_KEY_OBJECT} targets an object.` });
   };
 
   /** The sticky rope card ends only on a real throw (or a run boundary), never on a clock. */
@@ -518,6 +526,14 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     const onResize = () => { if (visibleRecord()) measureLane(); };
     view.addEventListener('resize', onResize, { passive: true });
     unsubs.push(() => { try { view.removeEventListener('resize', onResize); } catch { /* gone */ } });
+  }
+  if (view && typeof view.addEventListener === 'function') {
+    const onTargetKey = (e) => {
+      if (!e || e.code !== 'Tab' || e.repeat) return;
+      spend(TARGET_MECHANIC); used(TARGET_MECHANIC);
+    };
+    view.addEventListener('keydown', onTargetKey, { capture: true, passive: true });
+    unsubs.push(() => { try { view.removeEventListener('keydown', onTargetKey, { capture: true }); } catch { /* gone */ } });
   }
   if (bus && typeof bus.on === 'function') {
     // A first-sighting lesson arrives from the sim (survivalAnnounce emits it inside Swarm instead

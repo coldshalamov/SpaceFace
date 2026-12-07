@@ -595,7 +595,7 @@ test('round one: a latch or a reel does not retire the rope card; a real throw d
     assert.equal(lane.visibleId(), ROPE.id, 'a reel with no throw leaves it up');
     bus.emit('massline:throw', { cut: { accepted: true } });
     assert.equal(lane.visibleId(), BRIEF.id, 'the throw retires the rope card and the shoot line takes the seat');
-    assert.deepEqual(lane.queuedIds(), [CODEX.id], 'the first-sighting card follows the brief, never beside it');
+    assert.deepEqual(lane.queuedIds(), [CODEX.id, 'swarm:target:lesson'], 'the first-sighting card follows the brief, and the Tab card queues behind it (never beside it)');
     bus.emit('swarm:teach', ROPE);
     assert.equal(lane.liveIds().includes(ROPE.id), false, 'once learned, the rope card never shows again this session');
   }, { state });
@@ -626,10 +626,14 @@ test('round one: the rope gate is open only until the player has thrown once in 
 test('a new round retires the previous round brief on the wave boundary', () => {
   withLane(({ lane, bus }) => {
     lane.offer(BRIEF);
-    lane.offer({
-      id: 'swarm:brief:1:line-object', mechanic: SWARM_TEACH_MECHANIC.lineObject, repeat: true,
+    const followUp = {
+      id: 'swarm:brief:1:line-object', mechanic: SWARM_TEACH_MECHANIC.ropeThrow, repeat: true,
       kicker: 'Line', title: 'Use the Line', line: 'Aim at a rock or canister, then use the Line',
-    });
+    };
+    assert.equal(lane.offer(followUp), 'shown', 'the rope follow-up is offered beside the brief');
+    assert.equal(lane.used(SWARM_TEACH_MECHANIC.ropeThrow), true,
+      'the offered card carries the live rope_throw token, so the mechanic can retire it');
+    assert.equal(lane.offer(followUp), 'shown', 'the boundary case re-offers the same follow-up card');
     assert.equal(lane.visibleId(), BRIEF.id, 'round one brief owns the seat');
     bus.emit('run:waveStarted', { wave: 2, tick: 1 });
     assert.equal(lane.visibleId(), null, 'round one brief left the glass at the boundary');
@@ -720,4 +724,21 @@ test('the rope card outlives the rope window and retires only on a real throw; t
     bus.emit('massline:throw', {});
     assert.equal(lane.visibleId(), BRIEF.id, 'the throw retires the rope card and the brief seats');
   }, { state });
+});
+
+test('the Tab card queues behind the round-one cards and the first Tab retires it for the session', () => {
+  const state = createState();
+  state.playerId = 1;
+  const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+  const prevWindow = globalThis.window;
+  const keydown = [];
+  globalThis.window = { addEventListener: (type, fn) => { if (type === 'keydown') keydown.push(fn); }, removeEventListener() {} };
+  try { withLane(({ lane, bus }) => {
+    bus.emit('swarm:teachGate', { hold: true });
+    bus.emit('massline:throw', { cut: { accepted: true } });
+    assert.ok(lane.liveIds().includes('swarm:target:lesson'), 'round one offers the Tab card once the rope lesson is done');
+    assert.match(laneText(lane), /Tab/, 'the card names the Tab key');
+    for (const fn of keydown) fn({ code: 'Tab' });
+    assert.equal(lane.liveIds().includes('swarm:target:lesson'), false, 'the first Tab retires it');
+  }, { state }); } finally { if (hadWindow) globalThis.window = prevWindow; else delete globalThis.window; }
 });

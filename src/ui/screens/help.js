@@ -26,6 +26,7 @@ import { activeScheme, formatBindingCode, resolveActionLabel, resolveActionCodes
 import { powersFireOnPress } from '../../systems/powerVerbs.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
 import { staticVerbSentence } from '../../data/arsenalWords.js';
+import { TARGET_LINE, TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from '../targetKeys.js';
 import { resolveArsenalPresentation } from '../../data/arsenalPresentation.js';
 import { resolveGamepadBindings, GAMEPAD_DEFAULT_BINDINGS, GAMEPAD_BUTTON_LABELS, gamepadButtonNames, gamepadButtonLabels } from '../../systems/gamepad.js';
 import { gamepadGlyphForAction } from '../bindings.js';
@@ -319,8 +320,9 @@ export function controlSections(state) {
       // What is actually fitted, and what its fitted modifiers change (the compiled result, in plain words).
       ...arsenal.weapons.slice(0, 4).map((w) => [`${w.name} — ${[w.sentence, ...w.changes].join(' ')}`, 'fire']),
       ['Mine beam (hold)', 'mine'],
-      ['Draw-to-fly (optional toggle)', 'autoFire'],
       ['Countermeasure', 'countermeasure'],
+      // Targeting (owner 2026-12-07): Tab picks the next enemy, Shift-Tab an object; the guns lead the pick.
+      [TARGET_LINE, null, `${TARGET_KEY_HOSTILE} / ${TARGET_KEY_OBJECT}`],
       // Right mouse is telekinesis (owner 2026-12-07): the world slows, drag boxes round what you want
       // to move, drag an arrow, let go. The Line is its own key.
       ['Telekinesis: right mouse, time almost stops: drag a box over what you want to throw, left-drag a direction, let go' + tkNote, null, tkKey],
@@ -475,7 +477,6 @@ const RIG_STATIONS = Object.freeze([
   { id: 'yawLeft', action: 'yawLeft', verb: 'Steer left', part: 'bowL', fx: 'steerL', partName: 'bow', side: 'left', stick: 'left' },
   { id: 'fire', action: 'fire', verb: 'Fire', part: 'hardpoint', fx: 'fire', partName: 'hardpoint', side: 'left', padAction: 'fire', mouse: 'Mouse0' },
   { id: 'strafeLeft', action: 'strafeLeft', verb: 'Lateral left', part: 'flankL', fx: 'flankL', partName: 'port thruster', side: 'left' },
-  { id: 'autoFire', action: 'autoFire', verb: 'Draw-to-fly', part: 'helm', fx: 'helm', partName: 'helm', side: 'left', padAction: 'autoTarget' },
   { id: 'tether', action: 'tether', verb: 'Line', part: 'winch', fx: 'winch', partName: 'winch', side: 'left', padAction: 'massline' },
   { id: 'forward', action: 'forward', verb: 'Throttle', part: 'drive', fx: 'drive', partName: 'drive', side: 'left', stick: 'up', order: 0 },
   { id: 'brake', action: 'brake', verb: 'Brake', part: 'drive', fx: 'brake', partName: 'drive', side: 'left', padAction: 'brake', order: 1 },
