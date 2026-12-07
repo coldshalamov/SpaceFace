@@ -26,11 +26,10 @@ import {
   weatherVolumesForSector,
   weatherPhase,
 } from '../data/environmentalMachinery.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { raceGateGlobals } from '../data/raceLevels.js';
 
-const SECTOR_BY_ID = new Map((SECTORS || []).map((sector) => [sector && sector.id, sector]));
 const PHASE_SCRATCH = {};
 
 function projectPhase(nativePhase) {
