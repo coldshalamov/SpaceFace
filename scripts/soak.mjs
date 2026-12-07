@@ -965,7 +965,7 @@ const readPhase = () => evalPage(() => {
 }).catch(() => null);
 
 // Armory shelf: first available offer card, then its own fit/buy action (capture-opening's
-// takeFirstUpgrade). Between-round shop: "Fortify the field" there and back.
+// takeFirstUpgrade).
 async function takeFirstUpgrade() {
   const card = page.locator('#screens .sf-cru-card:visible:not(.is-unavail)').first();
   if (!await card.isVisible().catch(() => false)) return null;
@@ -977,16 +977,6 @@ async function takeFirstUpgrade() {
     '#screens button:has-text("Take")', '#screens button:has-text("Install")',
   ]);
   return act ? `took upgrade "${name}"` : null;
-}
-
-async function visitSwarmShop() {
-  const open = page.getByRole('button', { name: 'Fortify the field', exact: true });
-  if (!await open.isVisible().catch(() => false)) return null;
-  await bounded(open.click(), 8000, 'fortify shop').catch(() => {});
-  await page.waitForTimeout(1200);
-  const back = page.getByRole('button', { name: 'Return to armory', exact: true });
-  if (await back.isVisible().catch(() => false)) await bounded(back.click(), 8000, 'return to armory').catch(() => {});
-  return 'visited the between-round shop';
 }
 
 // Run ended (or won): the results plate offers "Run it again — same seed", "Back to the
@@ -1049,11 +1039,10 @@ async function swarmBeat(deadline, beat, { allowRestart = true } = {}) {
     });
   }
   if (ph.ph === 'draft' || ph.ph === 'cleanup' || ph.ph === 'refit'
-      || ph.top === 'crucibleDraft' || ph.top === 'crucibleRefit' || ph.top === 'crucibleFortify') {
+      || ph.top === 'crucibleDraft' || ph.top === 'crucibleRefit') {
     return attempt('between-round', async () => {
       const notes = [];
       const up = await takeFirstUpgrade(); if (up) notes.push(up);
-      const shop = await visitSwarmShop(); if (shop) notes.push(shop);
       markLoadWindow(60000);   // the next round's launch has its own short load
       const next = await awaitRoundHandoff(page, {
         previousWave: ph.w || 0, timeoutMs: Math.min(15000, Math.max(2000, deadline - Date.now())),

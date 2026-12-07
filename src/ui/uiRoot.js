@@ -217,7 +217,6 @@ const SCREEN_MODULES = [
   // Both draft surfaces live in one module, so two entries load the same chunk by export name.
   { path: './screens/crucibleDraft.js', load: () => import('./screens/crucibleDraft.js'), name: 'crucibleDraftScreen' },
   { path: './screens/crucibleDraft.js', load: () => import('./screens/crucibleDraft.js'), name: 'crucibleRefitScreen' },
-  { path: './swarmFortifyPanel.js', load: () => import('./swarmFortifyPanel.js'), name: 'crucibleFortifyScreen' },
   // OVH-01b: the Pilot Tree's three cards, pushed over the between-round draft.
   { path: './pilotCards.js', load: () => import('./pilotCards.js'), name: 'pilotCardsScreen' },
   { path: './screens/crucible.js', load: () => import('./screens/crucible.js'), name: 'crucibleScreen' },

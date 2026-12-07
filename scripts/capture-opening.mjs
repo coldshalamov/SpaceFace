@@ -914,16 +914,6 @@ const readPhase = () => page.evaluate(() => {
     alive: !!st.entityList?.find((e) => e.id === st.playerId && e.alive !== false) } : null;
 }).catch(() => null);
 
-async function visitSwarmShop() {
-  const open = page.getByRole('button', { name: 'Fortify the field', exact: true });
-  if (!await open.isVisible().catch(() => false)) return null;
-  await open.click();
-  await page.waitForTimeout(1200);
-  const back = page.getByRole('button', { name: 'Return to armory', exact: true });
-  if (await back.isVisible().catch(() => false)) await back.click();
-  return 'visited the between-round shop';
-}
-
 async function takeFirstUpgrade() {
   // Armory shelf: first available offer card, then its own fit/buy action.
   const card = page.locator('#screens .sf-cru-card:visible:not(.is-unavail)').first();
@@ -1219,7 +1209,6 @@ async function swarmSession(deadline) {
         await shoot(currentStep);
       }
       const up = await takeFirstUpgrade();
-      const shop = await visitSwarmShop();
       // Short waits: the level-up cards can rise mid-handoff and are answered at the loop's top.
       const next = await awaitRoundHandoff(page, { previousWave: ph.w, timeoutMs: Math.min(8000, deadline - Date.now()) }).catch(() => null);
       if (!next) continue;

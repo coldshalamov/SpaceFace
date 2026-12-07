@@ -118,7 +118,7 @@ export function loadCapturedBaseline({ ref, verdict, root }) {
 }
 
 const REQUIRED_CAPTURE_FIELDS = ['mode', 'seed', 'resolution', 'softwareGl'];
-const ROUTE_FIELDS = ['arena', 'hullPicked', 'gate', 'fortify', 'requireRounds', 'idleSeconds', 'script', 'startRound'];
+const ROUTE_FIELDS = ['arena', 'hullPicked', 'gate', 'requireRounds', 'idleSeconds', 'script', 'startRound'];
 
 export function assertCapturedBaselineOutput(baseline, outDir) {
   const output = existsSync(outDir) ? realpathSync(outDir) : outDir;

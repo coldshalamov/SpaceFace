@@ -40,7 +40,6 @@ import { loadPlaywright } from '../lib/load-playwright.mjs';
 import { waitForPageCondition } from '../lib/playwrightCspPolling.mjs';
 import { BROWSER_LOSS_SETTLE_MS, chromeStderrNotes, classifyBrowserLoss, launchChromium, readRecentKernelOom, signalsSince, installSessionSignalGuard, keepHeadedWindowNormal } from './browser.mjs';
 import { startBenchServer } from '../lib/benchServer.mjs';
-import { fortifyBetweenRounds } from './fortify.mjs';
 import { runChecks, overall } from './checks.mjs';
 import { analyzeReadability } from './readability.mjs';
 import { buildContactSheet } from './contactSheet.mjs';
@@ -312,7 +311,7 @@ export async function awaitRoundHandoff(page, {
 }
 
 export function parseArgs(argv) {
-  const a = { mode: 'swarm', arena: null, seed: 4242, rounds: 3, duration: null, wall: null, idle: 6, headed: false, viewport: null, viewports: null, hull: null, gate: false, baseline: null, baselineVerdict: null, baselineSource: null, candidateSource: false, out: null, evidence: false, pruneFrames: false, shotEvery: null, tag: null, fight: false, vfxAttribution: false, fortify: false, startRound: null };
+  const a = { mode: 'swarm', arena: null, seed: 4242, rounds: 3, duration: null, wall: null, idle: 6, headed: false, viewport: null, viewports: null, hull: null, gate: false, baseline: null, baselineVerdict: null, baselineSource: null, candidateSource: false, out: null, evidence: false, pruneFrames: false, shotEvery: null, tag: null, fight: false, vfxAttribution: false, startRound: null };
   for (const raw of argv) {
     const m = raw.match(/^--([^=]+)(?:=(.*))?$/); if (!m) continue;
     const [, k, v] = m;
@@ -320,7 +319,6 @@ export function parseArgs(argv) {
     else if (k === 'evidence') a.evidence = true;
     else if (k === 'prune-frames') a.pruneFrames = v == null || v === '' || v === 'true';
     else if (k === 'fight') a.fight = true;
-    else if (k === 'fortify') a.fortify = v !== 'false';
     else if (k === 'start-round') {
       const n = Number(v);
       if (!Number.isFinite(n)) throw new Error('--start-round requires a round number (1..30)');
@@ -346,7 +344,6 @@ export function parseArgs(argv) {
     }
     else if (k in a) a[k] = v === undefined ? true : (typeof a[k] === 'number' ? Number(v) : v);
   }
-  if (a.fortify && a.mode !== 'swarm') throw new Error('--fortify requires --mode=swarm');
   if (a.startRound != null && a.mode !== 'swarm') throw new Error('--start-round requires --mode=swarm');
   if (!MODES.includes(a.mode)) throw new Error(`--mode must be one of ${MODES.join(', ')}`);
   if (a.candidateSource && (a.baseline || a.baselineVerdict)) throw new Error('--candidate-source cannot be used with a Git performance baseline');
@@ -584,7 +581,7 @@ async function runOne(args, arena, extra = {}) {
   const log = (...m) => console.log(`[${label} ${((Date.now() - T0) / 1000).toFixed(0)}s]`, ...m);
   const freezeWatch = createFreezeWatch();
   freezeWatch.start();
-  const trace = { meta: { mode: args.mode, rounds: args.mode === 'swarm' || args.mode === 'gauntlet', hasLoadout: args.mode === 'swarm' || args.mode === 'gauntlet', gate: args.gatePass || null, fortify: args.fortify === true, requireRounds: args.requireRounds || null, vfxAttribution: args.vfxAttribution === true, performanceContext: performanceRunContext(process.env, { screenshotEveryMs: shotEveryMs }), sourceOverlay: args.baselineSource ? { kind: args.candidateSource ? 'candidate' : 'git-baseline', manifest: args.baselineSource.relative, requested: args.baselineSource.identity, served: null } : null, loadavg: { start: [...loadavg()], end: null }, ...gradedRunFields(args) }, samples: [], events: [], longTasks: [], keys: [], rounds: [], probes: [], route: { steps: [] }, loadout: null, readability: null };
+  const trace = { meta: { mode: args.mode, rounds: args.mode === 'swarm' || args.mode === 'gauntlet', hasLoadout: args.mode === 'swarm' || args.mode === 'gauntlet', gate: args.gatePass || null, requireRounds: args.requireRounds || null, vfxAttribution: args.vfxAttribution === true, performanceContext: performanceRunContext(process.env, { screenshotEveryMs: shotEveryMs }), sourceOverlay: args.baselineSource ? { kind: args.candidateSource ? 'candidate' : 'git-baseline', manifest: args.baselineSource.relative, requested: args.baselineSource.identity, served: null } : null, loadavg: { start: [...loadavg()], end: null }, ...gradedRunFields(args) }, samples: [], events: [], longTasks: [], keys: [], rounds: [], probes: [], route: { steps: [] }, loadout: null, readability: null };
   const stampHarnessClock = () => {
     if (trace.meta.harnessFreezes) return;
     freezeWatch.stop();
@@ -1001,10 +998,6 @@ async function runOne(args, arena, extra = {}) {
             simLimit: trace.meta.playStartSim + args.duration,
             timeoutMs: Math.max(1, Math.min(300000, wallCapMs - (Date.now() - T0))),
             beforeLaunch: async (word) => {
-              if (args.fortify) {
-                const visit = await fortifyBetweenRounds(page);
-                if (visit) (trace.fortify || (trace.fortify = [])).push(visit);
-              }
               await shoot(`between rounds (${word})`, false);
               await installNextRoundImpulseObserver(round.wave + 1);
             } });
@@ -1205,7 +1198,7 @@ async function runOne(args, arena, extra = {}) {
     resolution: `${vw}x${vh}`, when: new Date().toISOString(), wallSeconds: Math.round((Date.now() - T0) / 1000),
     simSeconds: t1 && playStart != null ? +(t1.sim - playStart).toFixed(1) : 0, frames: trace.samples.length, shots: shots.length,
     rowStorage: trace.rowStorage || null,
-    script: `idle ${args.idle} s → thrust/yaw probes → ${args.mode === 'swarm' || args.mode === 'gauntlet' ? 'kiting fighter: RMB select a reachable hostile, track its visible lead pip or hull while firing, hold 230–400 u range, burn away from packs, chase a fresh public radar bearing with sustained forward thrust and aligned boost, reposition after selection misses, latch every 7th beat; probes + shots at every round start' : args.fight ? 'adventure fight: RMB select nearest reachable hostile, aim at visible lead pip or hull and fire, else cruise' : 'cruise: thrust bursts and turns'}${args.gatePass ? ` · gate ${args.gatePass} pass` : ''}${args.fortify ? ' · public Foundry construction and paid service between rounds' : ''} · public gameplay admission; no probe-owned invulnerability toggle`,
+    script: `idle ${args.idle} s → thrust/yaw probes → ${args.mode === 'swarm' || args.mode === 'gauntlet' ? 'kiting fighter: RMB select a reachable hostile, track its visible lead pip or hull while firing, hold 230–400 u range, burn away from packs, chase a fresh public radar bearing with sustained forward thrust and aligned boost, reposition after selection misses, latch every 7th beat; probes + shots at every round start' : args.fight ? 'adventure fight: RMB select nearest reachable hostile, aim at visible lead pip or hull and fire, else cruise' : 'cruise: thrust bursts and turns'}${args.gatePass ? ` · gate ${args.gatePass} pass` : ''} · public gameplay admission; no probe-owned invulnerability toggle`,
     stopReason, bootAttempts: args.bootAttempts || null, pageErrors: pageErrors.slice(0, 10), consoleErrors, arenasOffered: doorInfo && doorInfo.arenas ? doorInfo.arenas : null,
     sessionSignals: seenSignals, chromePid: chrome.pid, chromePgid: chrome.pgid, chromeSid: chrome.sid, chromeOwnSession: chrome.ownGroup,
   });

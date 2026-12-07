@@ -15,11 +15,11 @@ export const ORRERY_STYLE_ID = 'sf-orrery-style';
 /* The finish layer's two key families, named once (THE FINISH LAYER, at the end of ORRERY_CSS). Gold:
    the screens' lit commit keys. Quiet: the dark keys beside them that were left as flat outlined boxes —
    the Swarm foot keys, the bench's Fit/Strip/Sell, Codex's page keys, every Back, Save/Load's verbs,
-   Mission Log's map keys, the Manifest's stake keys, Fortify's close, and the chart's keys. */
-const FIN_GOLD = '.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary';
+   Mission Log's map keys, the Manifest's stake keys, and the chart's keys. */
+const FIN_GOLD = '.sf-play__go, .sf-runover__again, .orr-armory-purchase, .manifest-primary, .orr-crucible .k-word--primary';
 const FIN_GOLD_NOT = '.k-word--danger, .orr-lampkey';
 const FIN_QUIET = '.orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__act, .cx-reader__turn-key, .sf-back, .sf-save-verb, '
-  + '.sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, .sf-fortify-close, '
+  + '.sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, '
   + '.gm-places-btn, .gm-scale-btn:not(.is-current, [aria-pressed="true"]), .gm-hint-btn, .gm-close, .gm-ins-btn';
 const FIN_QUIET_NOT = '.k-word--primary, .orr-lampkey, .sf-runover__again, [role="tab"]';
 /* Tabs and list keys that live in scrolling strips: their focus ring stays inside them. */
@@ -209,7 +209,7 @@ html.sf-reduce-motion .orr-draw { animation:none; stroke-dashoffset:0; }
 html.sf-reduce-motion .orr-counter__digit > span { transition:none; }
 
 /* THE FINISH LAYER. Five screens paint their gold commit key themselves — Swarm's Launch, the armory's
-   Install, Fortify's Build, the Swarm bench's Launch and Back, Run Over's Again, the Manifest's stake — and several leave their
+   Install, the Swarm bench's Launch and Back, Run Over's Again, the Manifest's stake — and several leave their
    other keys as flat outlined boxes, each under its own !important rule. They take the key finish here
    instead of a dozen more overrides: an !important declaration inside a cascade layer outranks every
    unlayered !important one, whatever its specificity, so this one layer finishes all of them and a screen

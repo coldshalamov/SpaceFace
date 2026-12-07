@@ -1,4 +1,3 @@
-import { seedFortifyBench } from './ui-bench-fortify.js';
 // ui-bench.js — the 2D UI workbench: mount a real screen over a frozen still, click everything,
 // read what each control asked for. No boot, no simulation, no renderer startup.
 //
@@ -92,7 +91,6 @@ const SCREENS = Object.freeze({
     .then(([m, launch]) => { launch.requestSwarmPlayEntry(); return m.crucibleScreen; }),
   crucibleDraft: () => import('../src/ui/screens/crucibleDraft.js').then((m) => m.crucibleDraftScreen),
   crucibleRefit: () => import('../src/ui/screens/crucibleDraft.js').then((m) => m.crucibleRefitScreen),
-  crucibleFortify: () => import('../src/ui/swarmFortifyPanel.js').then((m) => m.crucibleFortifyScreen),
   pilotCards: () => import('../src/ui/pilotCards.js').then((m) => m.pilotCardsScreen),
   crucibleResults: () => import('../src/ui/screens/crucible.js').then((m) => m.crucibleResultsScreen),
   demoEnd: () => import('../src/ui/screens/demoEnd.js').then((m) => m.demoEndScreen),
@@ -522,10 +520,6 @@ function seedCrucibleShot(screenId, shot) {
   }
   if (screenId === 'pilotCards') {
     seedPilotCardsShot(shot);
-    return;
-  }
-  if (screenId === 'crucibleFortify') {
-    benchOwnerUnsubs.push(seedFortifyBench(state, bus));
     return;
   }
   // The demo end card reads the same transient the undock trigger writes (state.ui.demoEnd) and

@@ -1521,15 +1521,15 @@ html body #screens > .k-screen.orr-crucible .sf-cru-stage::before { content:none
    The page's structure has the last word, so these rules outrank every screen sheet: #screens is
    named twice on purpose. Neither Refit layout is touched here: each has a composition of its own, and
    the line drawing of the ship is sized to the room under that screen's own header. */
-html body #screens#screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-fortify, .sf-crucible-door:not([data-door-view="play"])) .k-title {
+html body #screens#screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-door:not([data-door-view="play"])) .k-title {
   background:none !important; border:0 !important; box-shadow:none !important; border-radius:0 !important;
   min-height:0 !important; margin:0 !important; padding:0 !important; }
-html body #screens#screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-fortify, .sf-crucible-door:not([data-door-view="play"])) .k-foot {
+html body #screens#screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-door:not([data-door-view="play"])) .k-foot {
   background:none !important; border:0 !important; box-shadow:none !important; border-radius:0 !important;
   min-height:0 !important; margin:0 !important; padding:0 !important; }
-html body #screens#screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-fortify, .sf-crucible-door:not([data-door-view="play"])) {
+html body #screens#screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-door:not([data-door-view="play"])) {
   padding:24px clamp(24px, 5vw, 96px) !important; gap:24px !important; }
-html body #screens#screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-fortify, .sf-crucible-door:not([data-door-view="play"])) .k-title :is(h1, .k-t-title) { font-size:40px !important; line-height:1.1 !important; }
+html body #screens#screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-door:not([data-door-view="play"])) .k-title :is(h1, .k-t-title) { font-size:40px !important; line-height:1.1 !important; }
 /* Rearm is a sparse screen: a title, a row of tabs, three offers, two keys. Stretched between the top
    and bottom edges it had ~300px of nothing above the offers and ~340px below. It is one block now,
    centred, 24px between its parts. */
@@ -1557,7 +1557,7 @@ html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual
    136px taller than the screen, and Keep current loadout and Re-roll sat wholly below its edge with no
    scroll to reach them (bench crucible-rearm 844x390). The title shares one line with its sentence, the
    gaps close, the empty scroll rail steps aside and the thumbs shrink, so the offers keep every word and
-   both keys stand on screen. :root lifts these over the identical block in swarmFortifyLayouts.js. */
+   both keys stand on screen. */
 @media (orientation:landscape) and (max-height:500px) {
   html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) { justify-content:center !important; gap:10px !important; padding:10px 24px !important; }
   html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .k-title { display:flex !important; align-items:baseline !important; flex-wrap:wrap !important; column-gap:14px !important; }
