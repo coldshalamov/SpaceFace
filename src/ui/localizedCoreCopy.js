@@ -16,7 +16,7 @@ export const LOCALIZED_CORE_COPY = Object.freeze({
   launch: { label: 'Launch' },
   launching: { label: 'Launching...' },
   paused: { label: 'Paused' },
-  flightBrief: { label: 'FLIGHT BRIEF' },
+  flightBrief: { label: 'Flight brief' },
   resume: { label: 'Resume' },
   save: { label: 'Save' },
   load: { label: 'Load' },

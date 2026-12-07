@@ -140,7 +140,7 @@ export function saveLine(state) {
   // save system now blocks.
   const run = state && state.run;
   if (run && run.phase !== 'inactive' && (run.kind === 'survival' || run.kind === 'lab')) {
-    return 'This run is not saved. Leaving the arena ends it. Your campaign save is untouched.';
+    return 'This Swarm run ends when you leave. It never saves.';
   }
   const slot = state && state.save && state.save.currentSlot;
   const savedAt = state && state.meta && state.meta.lastSavedAt;
@@ -152,7 +152,7 @@ export function saveLine(state) {
   const saveControls = isPhoneLayout() ? 'Save' : 'Save or F5';
   const autosaveSentence = everyS > 0
     ? 'Use ' + saveControls + ' before quitting. Autosave runs about every ' + Math.round(everyS) + ' s and when you dock, jump or finish a contract.'
-    : 'Timed autosave is Off. It still saves when you dock, jump or finish a contract — use ' + saveControls + ' before quitting.';
+    : 'Timed autosave is off. It still saves when you dock, jump or finish a contract — use ' + saveControls + ' before quitting.';
   if (slot) {
     return 'Loaded ' + slotLabel(slot) + '. Nothing saved this session. ' + autosaveSentence;
   }

@@ -12,7 +12,7 @@ const menuFramesSrc = readFileSync(new URL('../src/ui/views/menuFrames.js', impo
 const uiInputSrc = readFileSync(new URL('../src/ui/input.js', import.meta.url), 'utf8');
 const localizedCoreCopySrc = readFileSync(new URL('../src/ui/localizedCoreCopy.js', import.meta.url), 'utf8');
 
-assert.match(localizedCoreCopySrc, /flightBrief:\s*\{\s*label:\s*'FLIGHT BRIEF'\s*\}/,
+assert.match(localizedCoreCopySrc, /flightBrief:\s*\{\s*label:\s*'Flight brief'\s*\}/,
   'localized core copy should retain the visible flight brief label');
 assert.match(pauseSrc, /briefKicker\.textContent\s*=\s*coreText\('flightBrief'\)/,
   'pause menu should render the localized flight brief label');
