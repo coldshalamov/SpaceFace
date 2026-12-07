@@ -899,12 +899,15 @@ export const MOBILE_SCREEN_CSS = `
      The 320px floor stays: the rig's first layout pass stands down under 240px of height, before
      the phone class exists to give the berth its content height. */
   ${H} .orr-help-controls__rig { min-height:320px !important; max-width:540px !important; margin-inline:auto !important; }
-  ${H} .orr-help-controls__rig.is-phone { display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
-    gap:8px 12px; padding-top:280px; }
+  ${H} .orr-help-controls__rig.is-phone { display:grid; grid-template-columns:minmax(0,1fr);
+    gap:8px; padding-top:280px; }
   ${H} .orr-help-controls__rig.is-phone .orr-hrig__st { position:relative !important; inset:auto !important;
     width:100% !important; min-width:0; min-height:44px !important; transform:none !important;
     flex-direction:row !important; text-align:left !important; order:2; gap:6px !important; }
-  ${H} .orr-help-controls__rig.is-phone .orr-hrig__verb { white-space:normal; font-size:12px; }
+  /* one callout per line across the full width (FH1-SCREEN-CUTS-1): in two ~180px columns a wide
+     glyph ("hold Q · wheel") ran its verb into the next column's row ("Shift Boost"). Full width
+     holds the longest sheet row, and a long verb wraps at whole words. */
+  ${H} .orr-help-controls__rig.is-phone .orr-hrig__verb { white-space:normal; overflow-wrap:normal; word-break:normal; min-width:0; font-size:12px; }
   ${H} .orr-help-controls__rig.is-phone .orr-hrig__pool { left:0 !important; top:0 !important; width:100% !important; height:280px !important; }
   ${H} .orr-help-controls__rig.is-phone .orr-hrig__foot { position:relative !important; inset:auto !important;
     grid-column:1 / -1; flex-wrap:wrap; order:3; width:100%; }

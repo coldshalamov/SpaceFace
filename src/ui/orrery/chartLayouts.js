@@ -37,6 +37,7 @@ const SPINE = `linear-gradient(90deg, transparent ${SPINE_X - 1}px, rgb(${BONE} 
 const SEG = (a = 1, x = '0') => `background:linear-gradient(90deg, rgb(248 244 234 / ${a}) 0 2px, transparent 2px) ${x} 50% / 2px 72% no-repeat !important;`;
 /** visually hidden, still read aloud */
 // the chart in a desktop window: never the phone sheet (mobileScreenLayouts owns that)
+const DESK = 'html:not([data-sf-mobile="1"]) body #screens #sf-galaxymap.of-chart.orr-chart';
 const CD = 'html:not([data-sf-mobile="1"]) body #screens #sf-galaxymap.of-chart.orr-chart[data-layout="narrow"]';
 const COMPACT_DESKTOP = 'html:not([data-sf-mobile="1"]) body #screens #sf-galaxymap.of-chart.orr-chart:is([data-layout="compact"], [data-layout="narrow"])';
 const SR = 'position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%) !important; white-space:nowrap !important; margin:0 !important; padding:0 !important;';
@@ -54,6 +55,12 @@ const CSS = `
 ${C} { pointer-events:none; }
 ${C} .gm-viewport, ${C} .gm-viewport canvas { pointer-events:auto; }
 /* ============================ THE HEADER ============================================ */
+/* The header's tracked strip (journalStrip.js) always gets its own line UNDER the scale keys
+   (Local / System / Galaxy, .gm-rail): the strip's own sheet places it at row 3, which the
+   short-screen header's rail also spans (rows 2-3), so both printed on one spot at 1280x720.
+   Each header fold names the strip's row below its last word; the header grows to hold it.
+   Desktop only — the phone sheet owns its own head rows. */
+${DESK} .gm-head .sf-journal-strip[data-surface="chart"] { grid-column:1 / -1 !important; grid-row:5 !important; align-self:start !important; margin:2px 0 0 !important; }
 ${C} .gm-title { text-shadow:0 2px 28px rgb(5 7 10 / .7); }
 ${C} .gm-stamp { ${LABEL} font-size:12px !important; letter-spacing:.06em !important; color:rgb(${BONE} / .7) !important; }
 /* CONTROLS and CLOSE are words; CLOSE keeps its ESC key glyph */
@@ -365,6 +372,7 @@ html.sf-reduce-motion ${C} .gm-navfoot.is-locking::after { animation:none; displ
   ${C} .gm-hint-btn { grid-column:3 !important; grid-row:1 !important; }
   ${C} .gm-close { grid-column:4 !important; grid-row:1 !important; }
   ${C} .gm-weather { grid-column:2 / span 3 !important; grid-row:2 !important; align-self:end; }
+  ${DESK} .gm-head .sf-journal-strip[data-surface="chart"] { grid-row:3 !important; }
   ${C} .gm-weather-bar { display:none !important; }
   ${C} .gm-navfoot { padding-top:20px !important; }
   ${C} .gm-navfoot .gm-nav-row::before { top:-16px; }
@@ -466,6 +474,7 @@ ${C} .gm-apron:has(.gm-deck:not([hidden])) { height:var(--gm-apron-h); }
   ${CD} .gm-search-container { grid-column:1 / -1 !important; grid-row:3 !important; width:100% !important; }
   ${CD} .gm-weather { grid-column:1 / -1 !important; grid-row:4 !important; justify-self:start; text-align:left; }
   ${CD} .gm-rail { grid-column:1 / -1 !important; grid-row:5 !important; }
+  ${CD} .gm-head .sf-journal-strip[data-surface="chart"] { grid-row:6 !important; }
   /* Desktop English tab strip (~875px) was one nowrap row; wrap starts only at 761px, so on
      narrow desktop Services/Discovery/History sat past the right edge with no pointer reach.
      Mirror the ≥761 wrap here (phone sheet already wraps under mobileScreenLayouts). */

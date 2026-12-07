@@ -1153,6 +1153,27 @@ ${M} .so-trade-breakdown[open] .sx-trade__rows > li > .k-row__num { flex:1 1 aut
       animation:sx-mkt-fam-edges linear both; animation-timeline:scroll(self inline); }
   }
 }
+/* ---- 651–1279 × 641–800 desktop (e.g. 1024×768, FH1-SCREEN-CUTS-1): the three-column stage ran the
+   trade console BESIDE the item details, and the stage's half of the panel is too narrow for it —
+   the 146px console box held a ~276px Fewer / qty / More stepper and the BUY pill painted ~15px past
+   the panel's right edge, so Buy and Sell sliced mid-word. Below 1280 the quantity + Buy/Sell block
+   stands UNDER the item details instead: the stage is one column — the details keep the flexible row
+   and scroll inside it (their own foot fade says so, unchanged from today), a pending decision sits
+   under them, and the trade block is pinned whole at the foot, never folded away. 1280+ keeps
+   today's three columns exactly (1366x768, 1920x1080). This block is emitted last, so it outranks
+   the compact-berth and short-screen console seats above at equal weight. */
+@media (min-width:651px) and (max-width:1279px) and (min-height:641px) and (max-height:800px) {
+  ${MD} .sx-mkt__stage, ${MD} .sx-mkt__stage:has(.sx-mkt__decision:not(:empty)) { grid-template-columns:minmax(0, 1fr) !important;
+    grid-template-rows:minmax(0, 1fr) max-content max-content !important; row-gap:10px !important; overflow:hidden !important; }
+  ${MD} .sx-mkt__analysis { grid-column:1 !important; grid-row:1 !important; min-height:0 !important; overflow:hidden auto !important; }
+  ${MD} .sx-mkt__decision:not(:empty) { grid-column:1 !important; grid-row:2 !important; max-height:none !important; overflow:visible !important; }
+  ${MD} .sx-mkt__console, ${MD} .sx-mkt__stage:has(.sx-mkt__decision:not(:empty)) .sx-mkt__console { grid-column:1 !important; grid-row:3 !important;
+    width:auto !important; max-height:none !important; overflow:visible !important; }
+  /* the stepper takes its natural width back: the 146px seat was what squeezed it past the edge */
+  ${MD} .sx-trade > .sx-qty { width:auto !important; max-width:100% !important; }
+  /* and the verb row: at its 146px seat width BUY 1 and SELL wrapped, SELL under the fold */
+  ${MD} .sx-trade__words { width:auto !important; max-width:100% !important; }
+}
 `;
 
 export function injectOrreryMarket(doc = globalThis.document) {
