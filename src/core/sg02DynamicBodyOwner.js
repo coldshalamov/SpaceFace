@@ -2527,6 +2527,10 @@ export class Sg02DynamicBodyOwner {
 
   _captureExpectedKinematics(rec) {
     if (rec.floorBody === true) return this._captureFloorExpected(rec);
+    // Stamp the step this prediction belongs to. A body that slept through the pre-step capture and
+    // was woken by a contact inside world.step has no prediction for this step (its `expected` is
+    // the mint default or an old step's), and the structural give must not enforce that stale pose.
+    rec._expectedTick = this.tick;
     const v = bodyLinvel(rec.body);
     // A controlled body was sampled while its command torque was clamped, and queued yaw
     // impulses update that retained sample. Reusing it removes a second Rapier vector wrapper in
@@ -3185,6 +3189,7 @@ export class Sg02DynamicBodyOwner {
   _applyStructuralGive(rec) {
     const e = rec.expected;
     if (!e) return;
+    if (rec._expectedTick !== this.tick - 1) return;
     this._repairSolverPoseJump(rec, e);
     if (this._stepIsPlayer(rec)) {
       this._applyPlayerStructuralGive(rec);
