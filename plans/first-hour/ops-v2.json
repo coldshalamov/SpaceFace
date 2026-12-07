@@ -11902,6 +11902,94 @@
      "intentAppend": "\n\nLEAD 23:15: building (Sonnet load-session builder, third job)."
     },
     "reason": "building claude"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.foundry-light-splat",
+    "fields": {
+     "status": "landed",
+     "landedIn": "8108bfca2af 6ebf5d9e676 381ab2b3dc8",
+     "intentAppend": "\n\nLEAD 23:55: landed. The deck is lit dark steel with seams and wear and a cool fill (never black). Walls and machines stop splat light, carry an edge band and a contact shadow, furnaces flare, and hulls catch blasts. The lead opened foundry-r12-t700 and foundry-r1-t100: readable and grounded. Not done: the machines are still flat untextured blue slabs, which is rc.foundry-deck-art and the machine models. Splat masking CPU cost is untimed on the 155U. Muzzle and slag ground specs exist with no emitter yet."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "rc.foundry-deck-art",
+    "fields": {
+     "intentAppend": "\n\nLEAD 23:55 (from the light-splat builder): the lit walls and machines sample floor.map as their wornSteel texture, so a new deck map must be its own texture or every wall reskins. The machines read as flat blue slabs in the lit hall: give them real silhouettes (vents, ribs, hazard trim) in the same asset pass. FOUNDRY_GRATING_ALBEDO_LINEAR (0.06) is defined and unused; this job either uses it or deletes it."
+    },
+    "reason": "handoff from light splat"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.kit-components-a",
+    "fields": {
+     "status": "landed",
+     "landedIn": "b1f01f4ec79 3bb8373d721 c0b63681551",
+     "intentAppend": "\n\nLEAD 23:55: part A landed. kit.card and kit.pill own their padding (16, or 12 compact), the selected card changes only its edge and tint, and button cards are at least 44 px. Swarm Rearm is the first caller: three equal cards with 56 px icons, the wallet is a pill, and the title is anchored top-left. The lead opened the 1920 and 1280 shots: clean. The Rearm CSS lived in src/ui/orrery/cruciblePreparationLayouts.js, not styles/crucible.css, and its dead padding rules are deleted. Left for kit-components-b: Row, Badge, Toggle, Slider, Select, the dom.js variant fold, the .k-panel rename, and the older .sf-cru-card rules in crucible-doorLayouts.js, screenLayouts.js, consoleStandard.js and deckplate/screens.js. crucibleDraft.js, cruciblePreparationLayouts.js and kit.css still carry raw colours, so they cannot join the style lint yet."
+    },
+    "reason": "landed (part A)"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.kit-components-b",
+    "fields": {
+     "intentAppend": "\n\nLEAD 23:55: also move the remaining .sf-cru-card rules (crucible-doorLayouts.js, screenLayouts.js, consoleStandard.js, deckplate/screens.js) onto kit.card and delete them. Then put crucibleDraft.js, cruciblePreparationLayouts.js and styles/kit.css on the style lint MOVED list once their raw colours are tokens.",
+     "filesAdd": [
+      "src/ui/orrery/crucible-doorLayouts.js",
+      "src/ui/orrery/screenLayouts.js",
+      "src/ui/orrery/consoleStandard.js",
+      "src/ui/deckplate/screens.js",
+      "scripts/check-style-lint.mjs"
+     ]
+    },
+    "reason": "leftovers of part A"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.residency-plan-core",
+    "fields": {
+     "status": "landed",
+     "landedIn": "5a3862d5338 be919a92062 819020d8f0b 6ecfe7db2f5 5a447e455e0 ccb35094e84",
+     "intentAppend": "\n\nLEAD 23:55: landed. Sector loading is one Plan over one table of file states, shared by the sector loader and residency. The veil waits only on a blocking Plan, and a failed file never holds it. Seed-placed kit and wreck props and the Tethys heist payloads are in the sector load (a 64-seed census over every sector). The launch kicks are gone, and missions lease their destination sector. state.render.progress() is size-weighted. planMisses counts unnamed decodes. ccb35094e84 fixed the Foundry hall gate crash from the LoadSession move. Open: GPU_RESIDENT and LINKED have no writer (gates wait on DECODED). Helios 78.45 -> 84.63 MB, and the peak sector is now Tethys at 97.35 MB, inside the 180 MB phone budget."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.station-focus-fixes",
+    "fields": {
+     "status": "landed",
+     "landedIn": "3db8d97de69 e7083c89cd6 2f5898f001b e34d3bd8306 f685b8a48b6 8a2bbc45d77",
+     "intentAppend": "\n\nLEAD 23:55: landed. Leftovers moved to ui-screens.station-chip-contrast (the Military filter chip focus ring walks at 1.0:1, the More cue can still sit on a card mid-list at 844x390, and station plus station-market need re-walks)."
+    },
+    "reason": "landed; leftovers split"
+   },
+   {
+    "op": "add",
+    "id": "ui-screens.station-chip-contrast",
+    "job": {
+     "title": "Every station filter chip shows its focus ring; the More cue never covers a card",
+     "lane": "SCREENS",
+     "stage": 2,
+     "firstHour": true,
+     "hours": 1,
+     "movesSim": false,
+     "priority": "P2",
+     "dependsOn": [
+      "ui-screens.station-focus-fixes"
+     ],
+     "files": [
+      "src/ui/station/screens/market.js",
+      "src/ui/station/screens/contracts.js",
+      "styles/station-workbench.css",
+      "styles/station.css"
+     ],
+     "absorbed": [],
+     "intent": "WHAT THE PLAYER GETS: tabbing through the station market filter strip shows a visible ring on every chip, including \"Military\", the first chip on the wrapped second row. The walker measures 1.0:1 there now: some rule beats the focus ring. Find the winning rule with getComputedStyle in a ui-bench page script, delete the rule that beats it, and do not stack another override. At 844x390 the More cue is pinned to the scroller bottom, so mid-list it sits on a card. Make it a gradient fade in the scroller own padding, never over a row. Re-walk station (1920x1080, 960x540) and station-market (1920x1080, 844x390 --phone) and open the PNGs."
+    },
+    "reason": "leftovers of station focus fixes"
    }
   ]
  }
