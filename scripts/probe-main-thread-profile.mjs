@@ -2643,8 +2643,8 @@ try {
       const requiredPackageAdmission = scalarFields(render?.requiredPackageAdmission, 24);
       const firstPictureState = render?.openingFirstPictureState || render?.openingFirstPicture || null;
       const openingFirstPicture = {
-        ready: typeof render?.openingFirstPictureReady === 'boolean'
-          ? render.openingFirstPictureReady
+        ready: typeof render?.loadSession?.picture.ready === 'boolean'
+          ? render.loadSession?.picture.ready
           : (typeof firstPictureState?.ready === 'boolean' ? firstPictureState.ready : null),
         phase: typeof render?.openingFirstPicturePhase === 'string'
           ? render.openingFirstPicturePhase
@@ -2652,7 +2652,7 @@ try {
             ? render.openingFirstPicturePhase.stage
             : (typeof firstPictureState?.phase === 'string' ? firstPictureState.phase : null)),
       };
-      const capturedPlan = render?.capturedPlan || render?.capturedplan || render?.openingSubmissionPlan || null;
+      const capturedPlan = render?.capturedPlan || render?.capturedplan || render?.loadSession?.picture.plan || null;
       let counts = scalarFields(capturedPlan?.counts, 24);
       if (counts == null && capturedPlan && typeof capturedPlan === 'object') {
         counts = {};

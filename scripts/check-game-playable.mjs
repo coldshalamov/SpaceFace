@@ -289,17 +289,17 @@ async function clickButton(page, label) {
 function playableStartupSnapshot() {
   const state = window.SF?.state;
   const render = state?.render;
-  const validation = render?.openingSubmissionPreSubmitValidation;
+  const validation = render?.loadSession?.picture.preSubmitValidation;
   return {
     mode: state?.mode,
     tick: state?.tick,
     simTime: state?.simTime,
     timeScale: state?.timeScale,
-    firstPictureReady: render?.openingFirstPictureReady ?? null,
+    firstPictureReady: render?.loadSession?.picture.ready ?? null,
     firstPictureHold: typeof render?.releaseOpeningPresentationHold === 'function',
     flightVeilHoldsSim: render?.flightVeilHoldsSim === true,
     worldSubmittedFrames: render?.worldSubmittedFrames ?? null,
-    firstDrawSubmittedAt: render?.openingSubmissionFirstDrawSubmittedAt ?? null,
+    firstDrawSubmittedAt: render?.loadSession?.picture.firstDrawSubmittedAt ?? null,
     preSubmitOk: validation?.ok ?? null,
     preSubmitReason: validation?.reason ?? null,
     missingProgramBindings: (validation?.missingProgramBindings || [])
@@ -770,9 +770,9 @@ try {
           simTime: state?.simTime,
           timeScale: state?.timeScale,
           firstPictureHold: typeof state?.render?.releaseOpeningPresentationHold === 'function',
-          firstPictureReady: state?.render?.openingFirstPictureReady ?? null,
+          firstPictureReady: state?.render?.loadSession?.picture.ready ?? null,
           worldSubmittedFrames: state?.render?.worldSubmittedFrames ?? null,
-          missingProgramBindings: (state?.render?.openingSubmissionPreSubmitValidation?.missingProgramBindings || [])
+          missingProgramBindings: (state?.render?.loadSession?.picture.preSubmitValidation?.missingProgramBindings || [])
             .slice(0, 6).map(value => String(value).slice(0, 240)),
           start: window.__playableStart,
           screens: [...document.querySelectorAll('[data-screen]')]
@@ -1329,7 +1329,7 @@ try {
     ? 'no shader compile/link errors'
     : `${uniqueShader.length} shader error(s):\n      ` + uniqueShader.slice(0, 4).map((e) => e.slice(0, 300)).join('\n      '));
   const openingFailure = await page.evaluate(() => {
-    const value = window.SF?.state?.render?.openingSubmissionPreSubmitValidation;
+    const value = window.SF?.state?.render?.loadSession?.picture.preSubmitValidation;
     if (!value || value.ok === true) return null;
     const geometryIds = new Set(value.uncapturedGeometryBufferIds || []);
     const textureIds = new Set(value.uncapturedTextureIds || []);
@@ -1342,9 +1342,9 @@ try {
       if (root) entityRoots.set(root, String(id));
     }
     const plannedLeaves = new Set(
-      window.SF?.state?.render?.openingSubmissionPlan?.compileSubjects || [],
+      window.SF?.state?.render?.loadSession?.picture.plan?.compileSubjects || [],
     );
-    const baselineProgramKeys = window.SF?.state?.render?.openingSubmissionReceipt
+    const baselineProgramKeys = window.SF?.state?.render?.loadSession?.picture.receipt
       ?.before?.programCacheKeys || [];
     const describeOwner = (object) => {
       let root = object;
@@ -1428,11 +1428,11 @@ try {
         window.SF?.state?.render?.openingSubmissionLateInstancedPbr || [],
       lifecycle: {
         firstDrawSubmittedAt:
-          window.SF?.state?.render?.openingSubmissionFirstDrawSubmittedAt ?? null,
+          window.SF?.state?.render?.loadSession?.picture.firstDrawSubmittedAt ?? null,
         firstPlayableFrameAt: window.SF?.state?.render?.firstPlayableFrameAt ?? null,
         preSubmitOk:
-          window.SF?.state?.render?.openingSubmissionPreSubmitValidation?.ok ?? null,
-        validationOk: window.SF?.state?.render?.openingSubmissionValidation?.ok ?? null,
+          window.SF?.state?.render?.loadSession?.picture.preSubmitValidation?.ok ?? null,
+        validationOk: window.SF?.state?.render?.loadSession?.picture.validation?.ok ?? null,
         graphFrozen: window.SF?.state?.render?.openingGraphPublicationFrozen ?? null,
       },
       baselineInstancedPbrProgramKeys: baselineProgramKeys.filter((key) => (

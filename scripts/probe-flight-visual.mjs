@@ -318,10 +318,10 @@ async function getOpeningAdmissionDiagnostics(page, issues) {
     } : null;
     const settle = render.openingCompositionSettle;
     const queue = settle?.queue;
-    const visible = render.openingFirstVisibleGpuCounts;
+    const visible = render.loadSession?.picture.firstVisibleGpuCounts;
     const late = visible?.lateAdmissions;
     const counts = (value) => value ? { programs: finite(value.programs), geometries: finite(value.geometries) } : null;
-    const plan = render.openingSubmissionReceipt?.plan;
+    const plan = render.loadSession?.picture.receipt?.plan;
     // Labels are scoped to the current terminal receipt: a recovered/rebuilt plan may have
     // replaced the one named by an earlier warning, so do not present this as warning-time identity.
     const subjects = labels.map((label) => {
@@ -356,9 +356,9 @@ async function getOpeningAdmissionDiagnostics(page, issues) {
         stage: text(render.openingFirstPicturePhase.stage), outcome: text(render.openingFirstPicturePhase.outcome),
         ms: finite(render.openingFirstPicturePhase.ms), budgetMs: finite(render.openingFirstPicturePhase.budgetMs),
       } : null,
-      preSubmit: validation(render.openingSubmissionPreSubmitValidation),
-      final: validation(render.openingSubmissionValidation),
-      refusedFrames: owner ? finite(owner._openingPreSubmitRefusals) : null,
+      preSubmit: validation(render.loadSession?.picture.preSubmitValidation),
+      final: validation(render.loadSession?.picture.validation),
+      refusedFrames: owner ? finite(owner.loadSession?.picture.preSubmitRefusals) : null,
       missingBindingFailsafe: owner ? owner._openingMissingHoldFailOpen === true : null,
       firstVisible: visible ? { before: counts(visible.before), after: counts(visible.after), delta: counts(visible.delta),
         lateAdmissions: late ? { unexplained: late.unexplained === true,

@@ -6,6 +6,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { notePacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../src/render/decodeTaskBudget.js';
 import { render, serviceRenderMeshResidency } from '../src/render/renderer.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
+import { seedLoadSession } from './loadSessionSeed.mjs';
 
 test('first-flight hold enqueues the rescue set and on-glass rows instead of starving them', () => {
   // Live-confirmed: the rescue rock spawned at flight start sat meshless until the hold
@@ -45,7 +46,7 @@ test('first-flight hold enqueues the rescue set and on-glass rows instead of sta
     render: {},
   };
   let drained = 0;
-  const owner = {
+  const owner = seedLoadSession({
     state,
     _activityFrame: { renderGlassIds: [3], renderRunwayIds: [] },
     _meshes: new Map(),
@@ -57,7 +58,7 @@ test('first-flight hold enqueues the rescue set and on-glass rows instead of sta
     _meshReconcileDirty: true,
     _deferNoncriticalMeshStreaming: false,
     _drainProtectedFirstFlightBuilds() { drained += 1; return 0; },
-  };
+  });
   // The exempt collect is sliced across beats now — one call can spend its slice on the
   // warm/collect walk and commit the enqueue on a later beat, which is exactly how a slow
   // frame behaves live. Drive the service a bounded few beats like consecutive hold frames.
@@ -81,7 +82,7 @@ function heldFieldFixture(hasVisibleRock) {
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, .1, 14000);
   camera.position.set(0, 72 * Math.sqrt(3), -72);
   camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
-  state.render = { firstPlayableFrameAt: 1, firstFlightResidencyHoldUntil: 20, camera };
+  state.render = seedLoadSession({ firstPlayableFrameAt: 1, firstFlightResidencyHoldUntil: 20, camera });
   state.playerId = sim.spawn({ type: 'ship', isPlayer: true, radius: 8, pos: { x: 0, z: 0 } }).id;
   const rockAt = (x, z) => insertAsteroidFieldRock(state, {
     pos: { x, z }, radius: 18, data: { typeId: 'ast_metallic' },

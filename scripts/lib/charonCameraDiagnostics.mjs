@@ -86,8 +86,8 @@ export function charonCameraPageOperation(action) {
     liveSectorGpuAdmission: render.liveSectorGpuAdmission === true,
     enterSerial: finite(s.world?.enterSerial), shellSerial: finite(render.sectorShellAdmissionSerial),
     cookGeneration: finite(owner?._liveSectorCookGeneration),
-    firstFlightCount: finite(render.liveSectorFirstFlightIds?.size),
-    residencyHoldUntil: finite(render.firstFlightResidencyHoldUntil), simTime: finite(s.simTime),
+    firstFlightCount: finite(render.loadSession?.roster.liveSectorFirstFlightIds?.size),
+    residencyHoldUntil: finite(render.loadSession?.holds.firstFlightResidencyUntil), simTime: finite(s.simTime),
     meshBuildPending: Array.isArray(owner?._meshBuildQueue)
       ? Math.max(0, owner._meshBuildQueue.length - (owner._meshBuildQueueHead || 0)) : null,
     reconcileDirty: bool(owner?._meshReconcileDirty), reconcileActive:!!owner?._reconcileIter,
@@ -97,9 +97,9 @@ export function charonCameraPageOperation(action) {
     holdExemptKickActive:!!owner?._holdExemptKickIter,
     holdExemptRemaining:finite(owner?._holdExemptRemaining),
     protectedFirstFlightDrainActive:!!owner?._protectedFirstFlightDrainIter,
-    noncriticalStreamingDeferred:bool(owner?._deferNoncriticalMeshStreaming),
-    firstFlightDeferredHold:bool(owner?._firstFlightDeferredHold),
-    deferredHoldUntil:finite(render.firstFlightDeferredHoldUntil),
+    noncriticalStreamingDeferred:bool(owner?.loadSession?.holds.deferMeshStreaming),
+    firstFlightDeferredHold:bool(owner?.loadSession?.holds.firstFlightDeferred),
+    deferredHoldUntil:finite(render.loadSession?.holds.firstFlightDeferredUntil),
     postOpeningPipelineReleased:bool(owner?._postOpeningPipelineAdmissionReleased),
     firstPlayableFrameAt:finite(render.firstPlayableFrameAt),
     activityFrameComplete:bool(activity?.complete),
@@ -225,7 +225,7 @@ export function charonCameraPageOperation(action) {
     buildRetryAtSim:finite(e._meshBuildRetryAtSim),buildRetryAtWallMs:finite(e._meshBuildRetryAtWallMs),
     presentationTier:e.activity?.presentationTier??null,presentationAdmission:e.presentationAdmission??null,
     inActivityGlass:member(activity?.renderGlassIds,e.id),inActivityRunway:member(activity?.renderRunwayIds,e.id),
-    inFirstFlight:render.liveSectorFirstFlightIds?.has?.(e.id)??null}: {subject:names[i],missing:true});
+    inFirstFlight:render.loadSession?.roster.liveSectorFirstFlightIds?.has?.(e.id)??null}: {subject:names[i],missing:true});
   return {sectorId:s.world?.currentSectorId,mode:s.mode,transition,authoredQueue,admissionLane,admissionLaneError,tick:s.tick,presentCount:s.render?.presentCount??null,
     gpu:s.render?.gpu?{...s.render.gpu}:null,softwareRenderer:s.render?.softwareRenderer??null,dynResScale:Number.isFinite(s.render?.dynResScale)?s.render.dynResScale:null,
     player:player?{id:player.id,pos:{x:player.pos.x,z:player.pos.z},hull:player.hull,assetState:player.mesh?.userData?.authoredAssetState??'missing'}:null,

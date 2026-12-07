@@ -78,14 +78,14 @@ try {
     const render = window.SF?.state?.render;
     if (!render) return null;
     const firstPlayable = Number.isFinite(render.firstPlayableFrameAt);
-    const validation = render.openingSubmissionValidation || null;
+    const validation = render.loadSession?.picture.validation || null;
     if (!firstPlayable && !validation) return null;
     return {
       validation,
-      preSubmitValidation: render.openingSubmissionPreSubmitValidation || null,
-      firstVisibleGpuCounts: render.openingFirstVisibleGpuCounts || null,
-      route: render.openingSubmissionPlan?.route || null,
-      openingSubmissionFirstDrawSubmittedAt: render.openingSubmissionFirstDrawSubmittedAt || null,
+      preSubmitValidation: render.loadSession?.picture.preSubmitValidation || null,
+      firstVisibleGpuCounts: render.loadSession?.picture.firstVisibleGpuCounts || null,
+      route: render.loadSession?.picture.plan?.route || null,
+      openingSubmissionFirstDrawSubmittedAt: render.loadSession?.picture.firstDrawSubmittedAt || null,
       firstPlayableFrameAt: render.firstPlayableFrameAt || null,
     };
   }, null, { timeout: START_TIMEOUT_MS });

@@ -974,7 +974,7 @@ async function installOpeningFirstTouchOwnerWitness(targetPage) {
       return values.map(materialIdentity).filter(Boolean);
     };
     const cohortFor = (object, root, entity, packageData) => {
-      const cohort = state?.render?.openingAdmissionCohort;
+      const cohort = state?.render?.loadSession?.picture.admissionCohort;
       const identities = Array.isArray(cohort?.identities)
         ? cohort.identities.map((value) => String(value))
         : [];
@@ -1359,8 +1359,8 @@ async function installOpeningFirstTouchOwnerWitness(targetPage) {
         unmatchedBefore: 0,
         unmatchedAfter: 0,
         callbacksRestored: false,
-        cohortAvailable: state?.render?.openingAdmissionCohort?.frozen === true
-          && Array.isArray(state?.render?.openingAdmissionCohort?.identities),
+        cohortAvailable: state?.render?.loadSession?.picture.admissionCohort?.frozen === true
+          && Array.isArray(state?.render?.loadSession?.picture.admissionCohort?.identities),
         error: null,
         valid: false,
       };
@@ -2560,9 +2560,9 @@ function readWitnessInPage() {
       promiseStates: { ...loadingTrace.promiseStates },
       startupGpuResidency: summarizeReadinessResult(render.startupGpuResidency),
       openingSubmission: (() => {
-        const plan = render.openingSubmissionPlan;
+        const plan = render.loadSession?.picture.plan;
         const pipelineSet = plan?.firstPlayablePipelineSet;
-        const validation = render.openingSubmissionValidation;
+        const validation = render.loadSession?.picture.validation;
         if (!plan && !validation) return null;
         return {
           planComplete: plan?.complete === true,

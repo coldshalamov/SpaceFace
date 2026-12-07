@@ -221,7 +221,7 @@ export const api = {
     // Wait for the HDRI, then bake it now, so every run is lit by the steady-state environment the player ends up with.
     try {
       if (render._foundryIblPromise) await render._foundryIblPromise.catch(() => {});
-      render._openingEnvFrozen = false;
+      render.loadSession.picture.envFrozen = false;
       render._bakeEnv({ force: true });
       render._foundryEnvPending = false;
     } catch (e) { console.log('[world-stills] env bake failed', String(e).slice(0, 200)); }

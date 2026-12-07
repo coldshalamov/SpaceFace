@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { charonCameraEnabled, charonCameraPageOperation, captureCharonCameraDiagnostic, runOptionalCharonCameraDiagnostic } from '../scripts/lib/charonCameraDiagnostics.mjs';
+import { getLoadSession } from '../src/render/loadSession.js';
+import { seedLoadSession } from './loadSessionSeed.mjs';
+// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
+globalThis.getLoadSession = getLoadSession;
 
 const snapshot=(ready=true,missing=false)=>({subjects:[{missing,assetState:ready?'authored':'authored-prepared'}],ready,presentCount:1});
 function fakePage({ready=true,missing=false}={}) {
@@ -144,7 +148,7 @@ test('live admission guard rejects camera mutation even when every subject is au
 test('missing subject root exposes build evidence without declaring an asset load failure',()=>{
  try {const {state}=stateFixture();const e=state.entityList[0];delete e.mesh;
  e._meshBuildFailures=2;e._meshBuildLastError='sample failure';e.activity={presentationTier:'R1_RUNWAY'};
- state.render.liveSectorFirstFlightIds=new Set([e.id]);
+ getLoadSession(state).roster.liveSectorFirstFlightIds=new Set([e.id]);
  const r=charonCameraPageOperation('read').subjects[0];
  assert.equal(r.meshPresent,false);assert.equal(r.buildFailures,2);assert.equal(r.buildError,'sample failure');
  assert.equal(r.inFirstFlight,true);assert.equal(r.presentationTier,'R1_RUNWAY');assert.equal(r.noMesh,false);
@@ -161,11 +165,11 @@ test('software observation distinguishes hidden prepared boundary from absent me
  try {const {state}=stateFixture();const e=state.entityList[0];delete e.mesh;
  const record={state:'preparing',active:true,generation:8,boundary:{visible:false,userData:{authoredAssetState:'loading'}}};
  const world=window.SF.registry.get('world');
- const owner={_reconcileIter:{},_reconcileEpoch:5,
- _firstFlightDeferredHold:true,_postOpeningPipelineAdmissionReleased:false};
+ const owner=seedLoadSession({_reconcileIter:{},_reconcileEpoch:5,
+ _firstFlightDeferredHold:true,_postOpeningPipelineAdmissionReleased:false});
  window.SF.registry.get=name=>name==='render'?owner:world;
  state.render.softwareRenderer=true;state.render.activityFrame={complete:true,renderGlassIds:new Set([e.id]),renderRunwayIds:[]};
- state.render.firstFlightDeferredHoldUntil=20;state.simTime=2.5;
+ getLoadSession(state).holds.firstFlightDeferredUntil=20;state.simTime=2.5;
  let r=charonCameraPageOperation('read');
  assert.equal(r.transition.pending,false);assert.equal(r.transition.reconcileActive,true);
  assert.equal(r.transition.deferredHoldUntil,20);assert.equal(r.transition.simTime,2.5);

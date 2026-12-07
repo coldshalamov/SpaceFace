@@ -15,6 +15,7 @@ import {
   holdFirstFlightStreaming,
   isEntityMeshExpected,
 } from '../src/render/renderer.js';
+import { seedLoadSession } from './loadSessionSeed.mjs';
 
 const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((row) => [row.id, row]));
 
@@ -68,10 +69,10 @@ test('noteWaveHullRunwayKeys stamps planned keys and holds swarm-spawn wasps mes
     world: { frameOrigin: { x: 0, z: 0 } },
     camera: { zoom: 144, tilt: 60, fov: 50, aspect: 16 / 9 },
     settings: { video: { fov: 50 } },
-    render: {
+    render: seedLoadSession({
       firstFlightResidencyHoldUntil: 1e9,
       activityFrame: { complete: true, renderGlassIds: new Set([1]), renderRunwayIds: new Set() },
-    },
+    }),
   };
   const player = {
     id: 1, type: 'ship', alive: true, isPlayer: true,

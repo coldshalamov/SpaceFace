@@ -19,6 +19,17 @@ import {
   holdOpeningPresentationUntilPaint, openingLoadingModeResetAction,
   openingFirstPictureIsReady, beginOpeningCookLedger, recordOpeningCookStep,
 } from '../src/render/pipelineReadiness.js';
+import { getLoadSession } from '../src/render/loadSession.js';
+import { seedLoadSession } from './loadSessionSeed.mjs';
+// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
+globalThis.getLoadSession = getLoadSession;
+import { replaceLoadSession } from '../src/render/loadSession.js';
+globalThis.replaceLoadSession = replaceLoadSession;
+globalThis.invalidateActivityFrame = (owner) => {
+  owner._activityFrame = null;
+  owner._activityFrameTick = null;
+  if (owner.state && owner.state.render) owner.state.render.activityFrame = null;
+};
 
 // Budget assertions below test the wiring, not this host's device class — pin the scale so
 // a contended/small dev host cannot read a multiplied ceiling as a contract change.
@@ -93,11 +104,11 @@ test('loading cohort schedules valid runway actors outside the camera before the
   assert.equal(isInitialAuthoredCompositionEntity(spindle, state), true,
     'the reproduced payload lies in the legitimate startup runway');
   await state.render.beginOpeningLoadingAdmission();
-  assert.equal(owner._openingLoadingAdmission.owns(spindle), true,
+  assert.equal(getLoadSession(owner).opening.loadingAdmission.owns(spindle), true,
     'the off-table evidence spindle owns a real required admission');
-  assert.equal(owner._openingLoadingAdmission.owns(pelican), true,
+  assert.equal(getLoadSession(owner).opening.loadingAdmission.owns(pelican), true,
     'restored opening traffic receives its missing build too');
-  assert.equal(owner._openingLoadingAdmission.owns(distant), false,
+  assert.equal(getLoadSession(owner).opening.loadingAdmission.owns(distant), false,
     'the startup runway does not widen to the whole scenario catalog');
   assert.deepEqual(new Set(built), new Set([1, 373, 534]));
 });
@@ -105,8 +116,8 @@ test('loading cohort schedules valid runway actors outside the camera before the
 test('replayed loading acknowledgement cannot revoke a ready picture after live state returns to flight', async () => {
   const { state, owner, loadingListener } = loadingOwnerFixture();
   await state.render.beginOpeningLoadingAdmission();
-  state.render.openingFirstPictureReady = true;
-  state.render.openingFirstPictureOwner = {
+  getLoadSession(state).picture.ready = true;
+  getLoadSession(state).picture.owner = {
     world: state.world, generation: state.render.admissionRunGeneration,
     serial: state.world.enterSerial, sector: state.world.currentSectorId,
     renderer: state.render.renderer, context: state.contextRestoreSeq,
@@ -116,36 +127,36 @@ test('replayed loading acknowledgement cannot revoke a ready picture after live 
   state.mode = 'flight'; // the reply's live/end mode is restored after dispatch
   await flush();
 
-  assert.equal(state.render.openingFirstPictureReady, true);
-  assert.ok(state.render.openingFirstPictureOwner);
-  assert.ok(owner._openingLoadingAdmission,
+  assert.equal(getLoadSession(state).picture.ready, true);
+  assert.ok(getLoadSession(state).picture.owner);
+  assert.ok(getLoadSession(owner).opening.loadingAdmission,
     'the stale loading event must not retire the current opening cohort');
 });
 
 test('delayed loading acknowledgement preserves the cohort and accepted receipt it owns', async () => {
   const { state, owner, loadingListener } = loadingOwnerFixture();
   await state.render.beginOpeningLoadingAdmission();
-  const cohort = owner._openingLoadingAdmission;
-  const ready = owner._openingLoadingMeshesReady;
-  state.render.openingFirstPictureReady = true;
-  state.render.openingFirstPictureOwner = {
+  const cohort = getLoadSession(owner).opening.loadingAdmission;
+  const ready = getLoadSession(owner).opening.loadingMeshesReady;
+  getLoadSession(state).picture.ready = true;
+  getLoadSession(state).picture.owner = {
     world: state.world, generation: state.render.admissionRunGeneration,
     serial: state.world.enterSerial, sector: state.world.currentSectorId,
     renderer: state.render.renderer, context: state.contextRestoreSeq,
   };
   loadingListener({ mode: 'loading' });
   await flush();
-  assert.equal(owner._openingLoadingAdmission, cohort,
+  assert.equal(getLoadSession(owner).opening.loadingAdmission, cohort,
     'the worker MODE acknowledgement must not retire the finite restore cohort');
-  assert.equal(owner._openingLoadingMeshesReady, ready);
-  assert.equal(state.render.openingFirstPictureReady, true,
+  assert.equal(getLoadSession(owner).opening.loadingMeshesReady, ready);
+  assert.equal(getLoadSession(state).picture.ready, true,
     'a still-current exact receipt remains published');
   state.render.admissionRunGeneration++;
   loadingListener({ mode: 'loading' });
   await flush();
-  assert.equal(owner._openingLoadingAdmission, null, 'a new generation still resets the old owner');
-  assert.equal(owner._openingLoadingMeshesReady, null);
-  assert.equal(state.render.openingFirstPictureReady, false);
+  assert.equal(getLoadSession(owner).opening.loadingAdmission, null, 'a new generation still resets the old owner');
+  assert.equal(getLoadSession(owner).opening.loadingMeshesReady, null);
+  assert.equal(getLoadSession(state).picture.ready, false);
 });
 
 test('another restore with the same player id still retires the prior cohort', async () => {
@@ -156,9 +167,9 @@ test('another restore with the same player id still retires the prior cohort', a
   state.entityList[0] = replacement;
   loadingListener({ mode: 'loading' });
   await flush();
-  assert.equal(owner._openingLoadingAdmission, null,
+  assert.equal(getLoadSession(owner).opening.loadingAdmission, null,
     'an id reused by a different entity reference is a new restore owner');
-  assert.equal(owner._openingLoadingMeshesReady, null);
+  assert.equal(getLoadSession(owner).opening.loadingMeshesReady, null);
 });
 
 function strictTouchFixture(scene, drawn, reveal = revealSubjectWithAncestors) {
@@ -388,6 +399,7 @@ function fixture(overrides = {}) {
         calls.push('resources'); return { skipped: false };
       }, ...overrides,
     } };
+  seedLoadSession(state);
   return { state, calls };
 }
 
@@ -395,13 +407,13 @@ test('a strict sector receipt admits the current picture once and still drains t
   const { state, calls } = fixture();
   const render = state.render;
   const capture = render.captureOpeningSubmissionPlan;
-  render.captureOpeningSubmissionPlan = () => (render.openingSubmissionPlan = capture());
+  render.captureOpeningSubmissionPlan = () => (getLoadSession(render).picture.plan = capture());
   render.prepareLiveSectorBeforeFlight = async ({ isActive }) => ({
     exactFirstPicture: true,
     ...await prepareMobileOpeningFirstPicture(render, { state, strict: true, isActive }),
   });
   render.drainPendingPipelineAdmissions = async () => {
-    assert.equal(render.openingFirstPictureReady, undefined);
+    assert.equal(getLoadSession(render).picture.ready ?? undefined, undefined);
     calls.push('warm');
     return { remainingCount: 0 };
   };
@@ -409,7 +421,7 @@ test('a strict sector receipt admits the current picture once and still drains t
   assert.equal(await waitForOpeningFirstPicture(state), true);
   assert.deepEqual(calls, ['begin', 'seal', 'capture', 'submission', 'resources', 'warm']);
   assert.equal(render.requiredPackageAdmission.ready, true);
-  assert.equal(render.openingFirstPictureReady, true);
+  assert.equal(getLoadSession(render).picture.ready, true);
 });
 
 test('the outer gate runs its strict path for lenient, unrecognized or stale sector receipts', async () => {
@@ -418,7 +430,7 @@ test('the outer gate runs its strict path for lenient, unrecognized or stale sec
     const render = state.render;
     const capture = render.captureOpeningSubmissionPlan;
     const drain = render.drainOpeningSubmissionPlan;
-    render.captureOpeningSubmissionPlan = () => (render.openingSubmissionPlan = capture());
+    render.captureOpeningSubmissionPlan = () => (getLoadSession(render).picture.plan = capture());
     render.drainOpeningSubmissionPlan = (plan, options) => {
       if (options) return drain(plan, options);
       calls.push('lenient');
@@ -427,9 +439,9 @@ test('the outer gate runs its strict path for lenient, unrecognized or stale sec
     const strict = reason !== 'lenient';
     const cooked = await prepareMobileOpeningFirstPicture(render, { state, strict });
     if (reason === 'unrecognized') cooked.exactOpeningReceipt = { ...cooked.exactOpeningReceipt };
-    if (reason === 'plan') render.openingSubmissionPlan = { ...render.openingSubmissionPlan };
+    if (reason === 'plan') getLoadSession(render).picture.plan = { ...getLoadSession(render).picture.plan };
     if (reason === 'context') state.contextRestoreSeq = 1;
-    render.openingLiveSectorReady = Promise.resolve({ exactFirstPicture: true, ...cooked });
+    getLoadSession(render).promises.openingLiveSector = Promise.resolve({ exactFirstPicture: true, ...cooked });
 
     assert.equal(await waitForOpeningFirstPicture(state), true, reason);
     assert.deepEqual(calls, [
@@ -477,12 +489,12 @@ test('New Game and Continue callers join one exact sequence and acceptance follo
   const second = waitForOpeningFirstPicture(state);
   assert.equal(first, second);
   await flush();
-  assert.equal(state.render.openingFirstPictureReady, undefined);
+  assert.equal(getLoadSession(state).picture.ready ?? undefined, undefined);
   assert.deepEqual(calls, ['begin', 'seal', 'capture', 'submission']);
   resources.resolve({ skipped: false });
   assert.equal(await first, true);
   assert.equal(state.render.requiredPackageAdmission.status, 'accepted');
-  assert.equal(state.render.openingFirstPictureReady, true);
+  assert.equal(getLoadSession(state).picture.ready, true);
   assert.equal(openingFirstPictureIsReady(state), true);
 });
 
@@ -519,7 +531,7 @@ test('first-picture cancellation reports the exact captured and current residenc
   });
   resources.resolve({ skipped: false });
   await assert.rejects(first, (error) => error.name === 'AbortError');
-  assert.notEqual(state.render.openingFirstPictureReady, true);
+  assert.notEqual(getLoadSession(state).picture.ready, true);
 });
 
 test('subject-bound residency keeps the first-picture owner diagnostic across its active wrapper', () => {
@@ -614,14 +626,14 @@ test('only a current loading transition retries a typed owner-inactive first-pic
     if (scenario.resolves) {
       assert.equal(await waitForOpeningFirstPictureWithSingleOwnerRetry(state,  options), true,
         scenario.name);
-      assert.equal(state.render.openingFirstPictureReady, true, scenario.name);
+      assert.equal(getLoadSession(state).picture.ready, true, scenario.name);
     } else {
       await assert.rejects(
         waitForOpeningFirstPictureWithSingleOwnerRetry(state,  options),
         scenario.failure,
         scenario.name,
       );
-      assert.notEqual(state.render.openingFirstPictureReady, true, scenario.name);
+      assert.notEqual(getLoadSession(state).picture.ready, true, scenario.name);
     }
     assert.equal(sectorAttempts, scenario.expectedAttempts, scenario.name);
     if (scenario.resolves) {
@@ -655,7 +667,7 @@ for (const kind of ['legacy', 'structured', 'superseded']) {
     });
     const opening = waitForOpeningFirstPictureWithSingleOwnerRetry(state,  { isTransitionCurrent: () => true });
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal(state.render.openingLiveSectorReady, null, 'settled failed cook is released');
+    assert.equal(getLoadSession(state).promises.openingLiveSector, null, 'settled failed cook is released');
     state.contextRestoreSeq = 1;
     assert.equal(sectorAttempts, 1, 'native context restore alone cannot retry the cook');
     contextRecovery.generation += 1;
@@ -664,7 +676,7 @@ for (const kind of ['legacy', 'structured', 'superseded']) {
     assert.equal(await opening, true);
     assert.equal(sectorAttempts, 2);
     assert.equal(calls.filter(call => call === 'begin').length, 2);
-    assert.equal(state.render.openingFirstPictureReady, true);
+    assert.equal(getLoadSession(state).picture.ready, true);
   });
 }
 
@@ -699,7 +711,7 @@ test('a lost opening cook stays failed if loading is canceled, the context stays
     }
     await rejection;
     assert.equal(sectorAttempts, scenario === 'retry-loss' ? 2 : 1, scenario);
-    assert.notEqual(state.render.openingFirstPictureReady, true, scenario);
+    assert.notEqual(getLoadSession(state).picture.ready, true, scenario);
   }
 });
 
@@ -713,21 +725,21 @@ test('a late rejected owner cannot clear a newer first-picture run or sector coo
 
   const oldRun = waitForOpeningFirstPicture(state);
   await flush();
-  const oldOwnerCook = state.render.openingLiveSectorReady;
+  const oldOwnerCook = getLoadSession(state).promises.openingLiveSector;
   assert.ok(oldOwnerCook);
 
   state.render.admissionRunGeneration += 1;
-  state.render.openingLiveSectorReady = newCook.promise;
+  getLoadSession(state).promises.openingLiveSector = newCook.promise;
   const newRun = waitForOpeningFirstPicture(state);
   assert.notEqual(newRun, oldRun);
   await flush();
-  assert.equal(state.render.openingLiveSectorReady, newCook.promise);
+  assert.equal(getLoadSession(state).promises.openingLiveSector, newCook.promise);
 
   oldCook.reject(Object.assign(new Error('old residency owner retired'), {
     name: 'AbortError', code: 'GPU_RESIDENCY_OWNER_INACTIVE',
   }));
   await assert.rejects(oldRun, (error) => error.code === 'GPU_RESIDENCY_OWNER_INACTIVE');
-  assert.equal(state.render.openingLiveSectorReady, newCook.promise,
+  assert.equal(getLoadSession(state).promises.openingLiveSector, newCook.promise,
     'retiring the old run must preserve the newer owner’s sector cook');
   assert.equal(waitForOpeningFirstPicture(state), newRun,
     'the old rejection must not evict the newer cached first-picture run');
@@ -738,7 +750,7 @@ test('a late rejected owner cannot clear a newer first-picture run or sector coo
 
 test('launch joins the current-sector cook before sealing the exact picture', async () => {
   const cook = deferred();
-  const { state, calls } = fixture({ openingLiveSectorReady: cook.promise });
+  const { state, calls } = fixture(seedLoadSession({ openingLiveSectorReady: cook.promise }));
   const first = waitForOpeningFirstPicture(state);
   assert.equal(waitForOpeningFirstPicture(state), first);
   await flush();
@@ -773,15 +785,15 @@ test('a resident restart records the sector and exact picture in its own cook le
 test('a failed or cancelled current-sector cook never authorizes the exact picture', async () => {
   for (const result of [false, { partial: true }, { reason: 'sector-superseded' },
     { cook: { reason: 'sector-superseded' } }, { opening: { settled: false } }]) {
-    const { state, calls } = fixture({ openingLiveSectorReady: Promise.resolve(result) });
+    const { state, calls } = fixture(seedLoadSession({ openingLiveSectorReady: Promise.resolve(result) }));
     await assert.rejects(waitForOpeningFirstPicture(state), /current-sector preparation did not complete/);
     assert.deepEqual(calls, ['begin']);
-    assert.notEqual(state.render.openingFirstPictureReady, true);
+    assert.notEqual(getLoadSession(state).picture.ready, true);
   }
 });
 
 test('a failed current-sector composition preserves its bounded admission receipt', async () => {
-  const { state, calls } = fixture({ openingLiveSectorReady: Promise.resolve({
+  const { state, calls } = fixture(seedLoadSession({ openingLiveSectorReady: Promise.resolve({
     skipped: false,
     opening: {
       settled: false,
@@ -790,7 +802,7 @@ test('a failed current-sector composition preserves its bounded admission receip
       ids: ['player', 'wing', 'actor-3', 'actor-4', 'actor-5', 'actor-6', 'actor-7'],
       statuses: ['player:loading', 'wing:no-hook', 'actor-3:loading'],
     },
-  }) });
+  }) }));
 
   await assert.rejects(waitForOpeningFirstPicture(state), (error) => {
     assert.match(error.message, /reason=unstartable pending=7/);
@@ -805,7 +817,7 @@ test('a failed current-sector composition preserves its bounded admission receip
     return true;
   });
   assert.deepEqual(calls, ['begin']);
-  assert.notEqual(state.render.openingFirstPictureReady, true);
+  assert.notEqual(getLoadSession(state).picture.ready, true);
 });
 
 function pendingPictureOwner() {
@@ -841,7 +853,7 @@ test('the real live-sector handover gives required batch preparation the whole p
   assert.equal(settled, false, 'the exhausted broad-cook residual must not expire required picture work');
   now = 1000; complete();
   assert.equal(await barrier, null);
-  assert.equal(owner._openingFirstPicturePrepared, true);
+  assert.equal(getLoadSession(owner).picture.prepared, true);
 });
 
 test('final live-sector handover replaces only stale composition samples with a fresh owner verdict', async () => {
@@ -915,7 +927,7 @@ test('incomplete plans, partial residency and failed resources cannot accept fli
     const { state } = fixture(override);
     await assert.rejects(waitForOpeningFirstPicture(state), /incomplete|loading-budget|did not complete|ship.glb missing/);
     assert.notEqual(state.render.requiredPackageAdmission?.status, 'accepted');
-    assert.notEqual(state.render.openingFirstPictureReady, true);
+    assert.notEqual(getLoadSession(state).picture.ready, true);
   }
 });
 
@@ -942,7 +954,7 @@ test('an Again whose plan census drifts once is recaptured inside the same trans
   const options = { isActive: () => true, isTransitionCurrent: () => true };
   assert.equal(await waitForOpeningFirstPictureWithSingleOwnerRetry(drifted.state,  options), true);
   assert.equal(captures, 2);
-  assert.equal(drifted.state.render.openingFirstPictureReady, true);
+  assert.equal(getLoadSession(drifted.state).picture.ready, true);
 
   // A plan that stays incomplete fails after the one retry and names the capture's own reason,
   // so a restart failure is never a bare "incomplete" again.
@@ -956,7 +968,7 @@ test('an Again whose plan census drifts once is recaptured inside the same trans
   await assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(stuck.state,  options),
     /opening submission plan is incomplete \(incomplete-plan emptyRoots=2 firstPlayable=missing-root\)/);
   assert.equal(broken, 2, 'one retry, not a loop');
-  assert.notEqual(stuck.state.render.openingFirstPictureReady, true);
+  assert.notEqual(getLoadSession(stuck.state).picture.ready, true);
 
   // A stale transition never retries.
   let stale = 0;
@@ -978,7 +990,7 @@ test('world, generation and context replacement discard stale completions', asyn
     const rejected = assert.rejects(old, /superseded/);
     await flush(); replace(state); seal.resolve(true); await rejected;
     assert.equal(calls.includes('submission'), false);
-    assert.notEqual(state.render.openingFirstPictureReady, true);
+    assert.notEqual(getLoadSession(state).picture.ready, true);
   }
 });
 
@@ -1025,11 +1037,11 @@ test('a completed exact first picture preserves the existing optional handoff ho
   state.mode = 'flight';
   const resumeCalls = [];
   state.render.resumeDeferredPipelineAdmissions = (...options) => { resumeCalls.push(options); };
-  const owner = { state, _openingLoadingAdmission: {}, _openingPreparedLeaves: new WeakMap() };
+  const owner = seedLoadSession({ state, _openingLoadingAdmission: {}, _openingPreparedLeaves: new WeakMap() });
   applyFirstPlayablePaintRelease(owner);
   assert.deepEqual(resumeCalls, [[]], 'the existing hold is consulted without a force override');
   assert.notEqual(owner._postOpeningPipelineAdmissionReleased, true);
-  assert.equal(owner._openingLoadingAdmission, null);
+  assert.equal(getLoadSession(owner).opening.loadingAdmission, null);
 });
 
 test('explicit cancellation retires its stale generation/world without clearing a replacement hold', () => {

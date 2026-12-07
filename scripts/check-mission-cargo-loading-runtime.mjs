@@ -98,7 +98,7 @@ try {
       const startup = window.__SF_STARTUP__ && typeof window.__SF_STARTUP__.snapshot === 'function'
         ? window.__SF_STARTUP__.snapshot() : null;
       const firstPictureFailure = render && render.openingFirstPictureFailure;
-      const submissionValidation = render && render.openingSubmissionValidation;
+      const submissionValidation = render && render.loadSession?.picture.validation;
       return {
         launch: window.__sfMissionCargoLaunch,
         mode: state && state.mode,
@@ -114,18 +114,18 @@ try {
           playerAlive: player?.alive !== false && player?.hull > 0,
           veilReleased: render?.flightVeilHoldsSim !== true,
           firstPlayableStamped: Number.isFinite(render?.firstPlayableFrameAt),
-          openingPictureReady: render?.openingFirstPictureReady === true,
-          openingFirstDrawSubmittedAt: Number.isFinite(render?.openingSubmissionFirstDrawSubmittedAt)
-            ? render.openingSubmissionFirstDrawSubmittedAt : null,
+          openingPictureReady: render?.loadSession?.picture.ready === true,
+          openingFirstDrawSubmittedAt: Number.isFinite(render?.loadSession?.picture.firstDrawSubmittedAt)
+            ? render.loadSession?.picture.firstDrawSubmittedAt : null,
           firstPlayablePaintAt: Number.isFinite(render?.firstPlayablePaintAt)
             ? render.firstPlayablePaintAt : null,
           worldSubmittedFrames: render?.worldSubmittedFrames ?? null,
-          paintReleaseScheduled: renderOwner?._firstPlayablePaintScheduled === true,
-          paintReleaseRearms: renderOwner?._firstPlayablePaintRearms ?? null,
-          paintReleaseScheduledAtMs: Number.isFinite(renderOwner?._firstPlayablePaintScheduledAtMs)
-            ? renderOwner._firstPlayablePaintScheduledAtMs : null,
-          openingPicturePrepared: renderOwner?._openingFirstPicturePrepared === true,
-          meshStreamingDeferred: renderOwner?._deferNoncriticalMeshStreaming === true,
+          paintReleaseScheduled: renderOwner?.loadSession?.paint.scheduled === true,
+          paintReleaseRearms: renderOwner?.loadSession?.paint.rearms ?? null,
+          paintReleaseScheduledAtMs: Number.isFinite(renderOwner?.loadSession?.paint.scheduledAtMs)
+            ? renderOwner.loadSession?.paint.scheduledAtMs : null,
+          openingPicturePrepared: renderOwner?.loadSession?.picture.prepared === true,
+          meshStreamingDeferred: renderOwner?.loadSession?.holds.deferMeshStreaming === true,
         },
         firstPicturePhase: render && render.openingFirstPicturePhase != null
           ? render.openingFirstPicturePhase : null,

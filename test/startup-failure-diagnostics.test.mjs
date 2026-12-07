@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { startupParseOnlySource } from '../src/ui/bootStartupFailure.js';
 import { captureStartupFailureDiagnostics as capture, observeStartupFailureEvents as observe } from '../scripts/lib/startup-failure-diagnostics.mjs';
+import { seedLoadSession } from './loadSessionSeed.mjs';
 
 function busFixture() {
   const listeners = new Map();
@@ -54,8 +55,8 @@ test('capture retains actual gate ownership, phase and ledger scalar timing', ()
 
 test('capture never invokes getters, thenables or renderer controls and ignores cyclic graphs', () => {
   const fail = () => { throw Error('must not execute'); };
-  const render = { openingFirstPicturePhase: { stage: 'seal' }, openingLiveSectorReady: { then: fail },
-    prepareOpeningFirstPicture: fail, renderer: { token: 'secret-do-not-copy' } };
+  const render = seedLoadSession({ openingFirstPicturePhase: { stage: 'seal' }, openingLiveSectorReady: { then: fail },
+    prepareOpeningFirstPicture: fail, renderer: { token: 'secret-do-not-copy' } });
   Object.defineProperty(render, 'openingFirstPictureReady', { get: fail });
   const sf = { state: { render } }; sf.state.entityList = [sf];
   const result = capture(sf);

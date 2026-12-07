@@ -5,6 +5,9 @@ import test from 'node:test';
 import { waitForOpeningGpuResources } from '../src/render/pipelineReadiness.js';
 import * as THREE from 'three';
 import { render, createRendererLifecycleBindings } from '../src/render/renderer.js';
+import { getLoadSession } from '../src/render/loadSession.js';
+// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
+globalThis.getLoadSession = getLoadSession;
 
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const rendererSource = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
@@ -107,7 +110,7 @@ test('the present leg still runs when the mode flips to flight while prepare set
   } finally {
     console.info = info;
   }
-  assert.ok(state.render.liveScenePresentReady, 'liveScenePresentReady is assigned');
+  assert.ok(getLoadSession(state).promises.liveScenePresent, 'liveScenePresentReady is assigned');
   assert.equal(calls.length, 1);
   // The un-awaited software route only parks: it never starts the whole-sector cook.
   assert.deepEqual(calls[0], ['flight', true]);
@@ -130,7 +133,7 @@ test('a call that starts outside the loading shell still skips the present leg',
     console.info = info;
   }
   assert.equal(called, 0);
-  assert.equal(state.render.liveScenePresentReady, undefined);
+  assert.equal(getLoadSession(state).promises.liveScenePresent ?? undefined, undefined);
 });
 
 test('an awaited cook (hardware route) still runs the full present leg', async () => {
@@ -328,8 +331,8 @@ test('park-only without a renderer leg still assigns LSPR and never mints accept
   } finally {
     console.info = info;
   }
-  assert.ok(state.render.liveScenePresentReady, 'LSPR assigned');
-  assert.deepEqual(await state.render.liveScenePresentReady, { skipped: true, reason: 'park-only' });
+  assert.ok(getLoadSession(state).promises.liveScenePresent, 'LSPR assigned');
+  assert.deepEqual(await getLoadSession(state).promises.liveScenePresent, { skipped: true, reason: 'park-only' });
   const admission = state.render.requiredPackageAdmission;
   assert.ok(!admission || admission.status !== 'accepted', 'park-only does not publish acceptance');
   assert.equal(verdict, true);

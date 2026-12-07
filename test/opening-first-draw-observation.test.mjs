@@ -16,6 +16,10 @@ import {
 import { render } from '../src/render/renderer.js';
 import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
 import { createResidencyManager, RESIDENCY_INLINE_UPLOAD_BYTES } from '../src/render/residencyManager.js';
+import { getLoadSession } from '../src/render/loadSession.js';
+import { seedLoadSession } from './loadSessionSeed.mjs';
+// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
+globalThis.getLoadSession = getLoadSession;
 
 function fixture() {
   const scene = new THREE.Scene();
@@ -46,34 +50,34 @@ function fixture() {
   const preSubmitValidation = validateOpeningSubmissionReceipt(receipt, renderer);
   assert.equal(preSubmitValidation.ok, true);
   const draw = (object = leaf) => renderer.renderBufferDirect(null, scene, object.geometry, object.material, object, null);
-  const owner = Object.assign(Object.create(render), {
+  const owner = seedLoadSession(Object.assign(Object.create(render), {
     renderer, scene, _openingFirstDrawDiagnosticsDeferred: true,
-    state: { mode: 'flight', render: { openingSubmissionPlan: plan,
-      openingSubmissionReceipt: receipt } },
-  });
+    state: { mode: 'flight', render: seedLoadSession({ openingSubmissionPlan: plan,
+      openingSubmissionReceipt: receipt }) },
+  }));
   return { renderer, scene, leaf, bindings, plan, receipt, preSubmitValidation, draw, owner };
 }
 
 function beginObservation(f, receipt = f.receipt, preSubmitValidation = f.preSubmitValidation) {
   const observer = beginOpeningFirstDrawObservation(f.renderer, { plan: f.plan, receipt, preSubmitValidation });
-  f.owner.state.render.openingFirstDrawIdentityCensus = observer.geometryCensus;
+  getLoadSession(f.owner.state).picture.firstDrawIdentity = observer.geometryCensus;
   return observer;
 }
 
 function finishDiagnostics(f, observation, betweenSlices = () => {}) {
   const iterator = f.owner._finishOpeningFirstDrawDiagnosticsSteps(
-    f.owner.state.render.openingFirstDrawIdentityCensus, f.plan, observation,
+    getLoadSession(f.owner.state).picture.firstDrawIdentity, f.plan, observation,
   );
   let step = iterator.next();
   betweenSlices();
   while (!step.done) step = iterator.next();
-  return f.owner.state.render.openingSubmissionValidation;
+  return getLoadSession(f.owner.state).picture.validation;
 }
 
 test('refused opening submissions leave the first-draw scene census untouched', () => {
   const f = fixture();
   let censusVisits = 0;
-  Object.assign(f.owner, {
+  Object.assign(f.owner, seedLoadSession({
     scene: {
       get children() { censusVisits++; return []; },
       traverse() { censusVisits++; },
@@ -83,14 +87,14 @@ test('refused opening submissions leave the first-draw scene census untouched', 
     _openingFirstDrawDiagnosticsDeferred: false,
     _openingAdmissionPendingCount: () => 1,
     _renderPostRoute: () => assert.fail('pending admission must hold the draw'),
-  });
+  }));
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     assert.equal(f.owner.drawPreparedFrame(), false);
-    assert.equal(f.owner.state.render.openingSubmissionPreSubmitValidation.refusedFrames, attempt);
+    assert.equal(getLoadSession(f.owner.state).picture.preSubmitValidation.refusedFrames, attempt);
   }
   assert.equal(censusVisits, 0);
-  assert.equal(f.owner.state.render.openingFirstDrawIdentityCensus, undefined);
+  assert.equal(getLoadSession(f.owner.state).picture.firstDrawIdentity ?? undefined, undefined);
 });
 
 test('an accepted world draw schedules the opening release directly on one browser task', () => {
@@ -114,7 +118,7 @@ test('an accepted world draw schedules the opening release directly on one brows
   assert.equal(f.owner.state.render.firstPlayableFrameAt, undefined, 'a replaced world cannot use the old draw');
 
   f.owner.state.world = previousWorld;
-  f.owner._firstPlayablePaintScheduledAtMs = performance.now() - 3_000;
+  getLoadSession(f.owner).paint.scheduledAtMs = performance.now() - 3_000;
   assert.equal(f.owner.drawPreparedFrame(), true);
   assert.equal(tasks.length, 1);
   tasks.shift()();
@@ -141,7 +145,7 @@ test('geometry admitted behind the hold and geometry admitted on submission are 
   assert.equal(observer.geometryCensus.objects.get(f.leaf).geometryDisposeListeners, 1);
   assert.equal(observer.geometryCensus.objects.get(laterGeometry).geometryDisposeListeners, 0);
   assert.equal(validation.reason, 'first-visible-geometry-delta');
-  const firstDraw = f.owner.state.render.openingFirstVisibleGpuCounts;
+  const firstDraw = getLoadSession(f.owner.state).picture.firstVisibleGpuCounts;
   assert.deepEqual(firstDraw.delta, { programs: 0, geometries: 1 });
   assert.deepEqual(firstDraw.lateAdmissions.lateAdmissions.map(row => row.object), ['uploads-on-submit']);
 });
@@ -164,8 +168,8 @@ test('later contact VFX, cache retirement and geometry mutation cannot rewrite f
   });
   assert.equal(validation.ok, true);
   assert.deepEqual(validation.firstVisibleGpuCounts, undefined);
-  assert.deepEqual(f.owner.state.render.openingFirstVisibleGpuCounts.delta, { programs: 0, geometries: 0 });
-  assert.deepEqual(f.owner.state.render.openingFirstVisibleGpuCounts.lateAdmissions.lateAdmissions, []);
+  assert.deepEqual(getLoadSession(f.owner.state).picture.firstVisibleGpuCounts.delta, { programs: 0, geometries: 0 });
+  assert.deepEqual(getLoadSession(f.owner.state).picture.firstVisibleGpuCounts.lateAdmissions.lateAdmissions, []);
   assert.strictEqual(observer.finish(), observation, 'finalization cannot sample a later frame again');
 });
 
@@ -180,8 +184,8 @@ test('resource retirement inside first submit is not classified as an admission'
   f.draw();
   const observation = observer.finish();
   assert.equal(finishDiagnostics(f, observation).ok, true);
-  assert.equal(f.owner.state.render.openingFirstVisibleGpuCounts.geometryOnlyBrick, false);
-  assert.deepEqual(f.owner.state.render.openingFirstVisibleGpuCounts.delta, { programs: -1, geometries: -1 });
+  assert.equal(getLoadSession(f.owner.state).picture.firstVisibleGpuCounts.geometryOnlyBrick, false);
+  assert.deepEqual(getLoadSession(f.owner.state).picture.firstVisibleGpuCounts.delta, { programs: -1, geometries: -1 });
 });
 
 for (const sameObject of [false, true]) {
@@ -198,8 +202,8 @@ for (const sameObject of [false, true]) {
     const validation = finishDiagnostics(f, observation);
     assert.equal(validation.ok, false);
     assert.ok(validation.uncapturedGeometryBufferIds.includes(unknownId));
-    assert.equal(f.owner.state.render.openingFirstVisibleGpuCounts.delta.geometries, 0);
-    assert.ok(f.owner.state.render.openingFirstVisibleGpuCounts.lateAdmissions.lateAdmissions
+    assert.equal(getLoadSession(f.owner.state).picture.firstVisibleGpuCounts.delta.geometries, 0);
+    assert.ok(getLoadSession(f.owner.state).picture.firstVisibleGpuCounts.lateAdmissions.lateAdmissions
       .some((row) => row.geometryAdmitted));
   });
 }
@@ -281,11 +285,11 @@ test('a recook between deferred slices still prevents the old plan from publishi
   const observer = beginObservation(f); f.draw();
   const observation = observer.finish();
   const validation = finishDiagnostics(f, observation, () => {
-    f.owner.state.render.openingSubmissionPlan = { ...f.plan };
+    getLoadSession(f.owner.state).picture.plan = { ...f.plan };
   });
   assert.equal(validation, undefined);
-  assert.equal(f.owner.state.render.openingFirstVisibleGpuCounts, undefined);
-  assert.equal(f.owner._openingFirstDrawDiagnosticsDeferred, false);
+  assert.equal(getLoadSession(f.owner.state).picture.firstVisibleGpuCounts ?? undefined, undefined);
+  assert.equal(getLoadSession(f.owner).picture.diagnosticsDeferred, false);
 });
 
 test('both existing census drivers freeze resource IDs when they visit an object', () => {
@@ -328,7 +332,7 @@ test('a resident leaf the live camera turned toward during the opening hold is c
   beacon.updateMatrixWorld(true);
   f.plan.camera = cameraSnapshot(new THREE.Vector3(0, 0, -1));
   const receipt = createOpeningSubmissionReceipt(f.renderer, f.plan);
-  f.owner.state.render.openingSubmissionReceipt = receipt;
+  getLoadSession(f.owner.state).picture.receipt = receipt;
   const beaconId = `uuid:${beacon.geometry.uuid}`;
   const liveCamera = cameraSnapshot(new THREE.Vector3(1, 0, 0));
   const preSubmitValidation = validateOpeningSubmissionReceipt(receipt, f.renderer, null, null,

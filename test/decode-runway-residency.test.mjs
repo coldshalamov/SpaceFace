@@ -33,6 +33,7 @@ import {
   requestDecodeRunwayPromote,
   resolveWorldPresentationEntity,
 } from '../src/world/presentationSources.js';
+import { seedLoadSession } from './loadSessionSeed.mjs';
 
 function boot(seed = 77) {
   const state = createGameState(seed);
@@ -533,14 +534,14 @@ test('first-flight hold still owes a mesh to an inbound prefetch contact', () =>
     world: { frameOrigin: { x: 0, z: 0 } },
     camera: { zoom: 144, tilt: 60, fov: 50, aspect: 16 / 9 },
     settings: { video: { fov: 50 } },
-    render: {
+    render: seedLoadSession({
       firstFlightResidencyHoldUntil: 20,
       activityFrame: {
         complete: true,
         renderGlassIds: new Set([1]),
         renderRunwayIds: new Set([89]),
       },
-    },
+    }),
   };
   assert.equal(holdFirstFlightStreaming(state), true);
   assert.equal(isEntityMeshExpected(inbound, state), true,
@@ -584,14 +585,14 @@ test('first-flight hold admits static ledger rocks on player-vel collect horizon
     world: { frameOrigin: { x: 0, z: 0 } },
     camera: { zoom: 144, tilt: 60, fov: 50, aspect: 16 / 9 },
     settings: { video: { fov: 50 } },
-    render: {
+    render: seedLoadSession({
       firstFlightResidencyHoldUntil: 20,
       activityFrame: {
         complete: true,
         renderGlassIds: new Set([1]),
         renderRunwayIds: new Set([203]),
       },
-    },
+    }),
   };
   assert.equal(holdFirstFlightStreaming(state), true);
   assert.equal(isEntityMeshExpected(approachRock, state), true,
@@ -626,14 +627,14 @@ test('first-flight hold owes an inbound wreck the promote horizon, not the prefe
     world: { frameOrigin: { x: 0, z: 0 } },
     camera: { zoom: 144, tilt: 60, fov: 50, aspect: 16 / 9 },
     settings: { video: { fov: 50 } },
-    render: {
+    render: seedLoadSession({
       firstFlightResidencyHoldUntil: 20,
       activityFrame: {
         complete: true,
         renderGlassIds: new Set([1]),
         renderRunwayIds: new Set([211]),
       },
-    },
+    }),
   };
   assert.equal(holdFirstFlightStreaming(state), true);
   assert.equal(isEntityMeshExpected(inboundWreck, state), true,
@@ -752,16 +753,16 @@ test('the decode runway warms an authored wreck blueprint during the first-fligh
     world: { frameOrigin: { x: 0, z: 0 } },
     camera: { zoom: 144, tilt: 60, fov: 50, aspect: 16 / 9 },
     settings: { video: { fov: 50 } },
-    render: {
+    render: seedLoadSession({
       firstFlightResidencyHoldUntil: 20,
       activityFrame: {
         complete: true,
         renderGlassIds: new Set([1]),
         renderRunwayIds: new Set(),
       },
-    },
+    }),
   };
-  const owner = {
+  const owner = seedLoadSession({
     state,
     renderer: {
       domElement: {},
@@ -777,7 +778,7 @@ test('the decode runway warms an authored wreck blueprint during the first-fligh
     _sectorHandoffStreamHoldS: 0,
     _meshReconcileDirty: true,
     _deferNoncriticalMeshStreaming: false,
-  };
+  });
   assert.equal(serviceRenderMeshResidency(owner, 0.5), 'held-first-flight');
   assert.equal(owner._decodeRunwayPrefetchIds.has(240), true,
     'the inbound authored wreck starts its blueprint request during the hold');

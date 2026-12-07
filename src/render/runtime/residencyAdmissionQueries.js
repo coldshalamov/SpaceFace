@@ -1,4 +1,5 @@
 import { Frustum, Matrix4 } from 'three';
+import { getLoadSession } from '../loadSession.js';
 import {
   admissionAnchorPos,
   approachDistanceWu,
@@ -55,7 +56,7 @@ export function entityHomeSectorMismatch(entity, state) {
   }
   return !!(state && state.render && (
     state.render.liveSectorGpuAdmission === true
-    || state.render.sectorShellAdmission === true));
+    || getLoadSession(state).holds.sectorShellAdmission === true));
 }
 
 export function playerEntityForRenderState(state) {
@@ -394,9 +395,9 @@ export function holdFirstFlightStreaming(state) {
   // on it would also drop the 20 s first-flight hold and every later arrival settle.
   if (state.render && (
     state.render.liveSectorGpuAdmission === true
-    || state.render.sectorShellAdmission === true
+    || getLoadSession(state).holds.sectorShellAdmission === true
   )) return false;
-  const until = Number(state.render && state.render.firstFlightResidencyHoldUntil);
+  const until = Number(state.render && getLoadSession(state).holds.firstFlightResidencyUntil);
   if (Number.isFinite(until)) return (Number(state.simTime) || 0) < until;
   return (Number(state.simTime) || 0) < 20;
 }
@@ -535,7 +536,7 @@ export function dormantRockOnLiveCamera(entity, state, scan, position, radius) {
   if (entity.type !== 'asteroid' || entity.fieldResident !== true || entity.liveEntityId != null
     || entity.alive === false || entity._noMesh
     || state.mode !== 'flight' || state.run?.kind !== 'adventure'
-    || !Number.isFinite(state.render?.firstPlayableFrameAt)) return false;
+    || !Number.isFinite(getLoadSession(state)?.paint.firstPlayableFrameAt)) return false;
   const camera = state.render.camera;
   position ??= ledgerAwarePos(entity, state);
   if (!camera?.isCamera || !Number.isFinite(position?.x) || !Number.isFinite(position?.z)) return false;

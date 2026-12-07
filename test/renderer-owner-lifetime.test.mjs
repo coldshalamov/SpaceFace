@@ -25,6 +25,9 @@ import {
   createPipelineAdmissionTracker,
   observePipelineAdmission,
 } from '../src/render/pipelineReadiness.js';
+import { getLoadSession } from '../src/render/loadSession.js';
+// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
+globalThis.getLoadSession = getLoadSession;
 
 const never = () => new Promise(() => {});
 const flushMicrotasks = async (times = 6) => {
@@ -1224,7 +1227,7 @@ test('a restored context can arm a first playable paint without waiting on the o
   restoredPaint();
   const firstPlayable = state.render.firstPlayableFrameAt;
   assert.ok(Number.isFinite(firstPlayable));
-  assert.equal(owner._deferNoncriticalMeshStreaming, false);
+  assert.equal(getLoadSession(owner).holds.deferMeshStreaming, false);
 
   recovery.losses++;
   state.contextRestoreSeq++;

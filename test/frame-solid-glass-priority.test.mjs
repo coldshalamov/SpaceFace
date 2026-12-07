@@ -36,6 +36,7 @@ import * as partsLibrary from '../src/render/partsLibrary.js';
 import { PRESENTATION_TIER } from '../src/world/activityClassification.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { collectJournalPresentationEntities } from '../src/world/presentationSources.js';
+import { seedLoadSession } from './loadSessionSeed.mjs';
 
 const R0 = PRESENTATION_TIER.R0_GLASS;
 const R1 = PRESENTATION_TIER.R1_RUNWAY;
@@ -533,7 +534,7 @@ test('an off-glass dormant rock earns residency before any contact in settled fl
         },
         onError: error => assert.fail(error),
       });
-      const owner = {
+      const owner = seedLoadSession({
         state, scene,
         _initialMeshReconcileComplete: true,
         _meshBuildLateSkips: 0,
@@ -548,7 +549,7 @@ test('an off-glass dormant rock earns residency before any contact in settled fl
         vf: { build: entity => entity === rock ? root : null },
         _bindPresentationMesh: render._bindPresentationMesh,
         _frameMembrane: { toLocal: (pos, out) => Object.assign(out, pos) },
-      };
+      });
       assert.equal(render._drainMeshBuildQueue.call(owner, Infinity), 1);
       assert.equal(owner._meshes.get(rock.id), root);
       assert.equal(root.userData.geometryPending, true);

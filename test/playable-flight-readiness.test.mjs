@@ -85,7 +85,7 @@ test('a separate pause remains a failure to resume after the first world paint',
 test('a refused first picture retains the timeout and bounded startup diagnostics', async () => {
   const f = fixture();
   try {
-    f.state.render.openingSubmissionPreSubmitValidation = {
+    getLoadSession(f.state).picture.preSubmitValidation = {
       ok: false, reason: 'unprepared-opening-program-binding',
       missingProgramBindings: Array.from({ length: 20 }, (_, i) => `${i}:${'x'.repeat(500)}`),
     };

@@ -9,10 +9,14 @@ import {
   serviceRenderMeshResidency,
   shouldScheduleFirstPlayablePaintRelease,
 } from '../src/render/renderer.js';
+import { getLoadSession } from '../src/render/loadSession.js';
+import { seedLoadSession } from './loadSessionSeed.mjs';
+// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
+globalThis.getLoadSession = getLoadSession;
 
 test('frozen loading picture holds the prepared owner until its graph release', () => {
   let syncs = 0, cameraFollows = 0;
-  const owner = Object.assign(Object.create(render), {
+  const owner = seedLoadSession(Object.assign(Object.create(render), {
     state: { mode: 'loading', simTime: 5, tick: 10, timeScale: 0, entities: new Map(),
       world: { currentSectorId: 'helios' }, render: { openingGraphPublicationFrozen: true, firstPlayableFrameAt: 1234 } },
     _openingFirstPicturePrepared: true, _contextLost: false, _rendererResourcesDisposed: false,
@@ -20,7 +24,7 @@ test('frozen loading picture holds the prepared owner until its graph release', 
     _snapshotFence: null, _presentationWorld: null, _meshes: new Map(), _meshBuildQueue: [], _meshBuildQueueHead: 0,
     _syncAuthoredInstanceSubmission() {}, _syncAsteroidInstanceSubmission() {},
     syncEntityViews() { syncs++; }, cam: { follow() { cameraFollows++; }, obj: {} },
-  });
+  }));
   owner.prepareFrame(1, 1 / 60);
   assert.equal(syncs, 0, 'frozen loading must not reselect visibility and LOD');
   assert.equal(cameraFollows, 0, 'frozen loading must not change the census camera');
@@ -35,34 +39,34 @@ test('frozen loading picture holds the prepared owner until its graph release', 
 });
 
 test('first-playable-paint always clears mesh streaming defer even off the flight mode', () => {
-  const owner = {
+  const owner = seedLoadSession({
     _deferNoncriticalMeshStreaming: true,
     _meshReconcileDirty: false,
     _openingFirstPicturePrepared: true,
     _firstPlayablePaintScheduled: true,
-  };
+  });
   releaseOpeningMeshDefer(owner, 'menu');
-  assert.equal(owner._deferNoncriticalMeshStreaming, false);
+  assert.equal(getLoadSession(owner).holds.deferMeshStreaming, false);
   assert.equal(owner._meshReconcileDirty, true);
-  assert.equal(owner._openingFirstPicturePrepared, false);
-  assert.equal(owner._firstPlayablePaintScheduled, false);
+  assert.equal(getLoadSession(owner).picture.prepared, false);
+  assert.equal(getLoadSession(owner).paint.scheduled, false);
 });
 
 test('first-playable-paint keeps the scheduled flag only while flight continues', () => {
-  const owner = {
+  const owner = seedLoadSession({
     _deferNoncriticalMeshStreaming: true,
     _meshReconcileDirty: false,
     _openingFirstPicturePrepared: true,
     _firstPlayablePaintScheduled: true,
-  };
+  });
   releaseOpeningMeshDefer(owner, 'flight');
-  assert.equal(owner._deferNoncriticalMeshStreaming, false);
-  assert.equal(owner._openingFirstPicturePrepared, false);
-  assert.equal(owner._firstPlayablePaintScheduled, true);
+  assert.equal(getLoadSession(owner).holds.deferMeshStreaming, false);
+  assert.equal(getLoadSession(owner).picture.prepared, false);
+  assert.equal(getLoadSession(owner).paint.scheduled, true);
 });
 
 test('first-playable paint keeps leftover authored publications frozen through first flight', async () => {
-  const owner = {
+  const owner = seedLoadSession({
     state: {
       mode: 'flight',
       simTime: 0,
@@ -73,7 +77,7 @@ test('first-playable paint keeps leftover authored publications frozen through f
     _deferNoncriticalMeshStreaming: true,
     _meshReconcileDirty: false,
     _openingFirstPicturePrepared: true,
-  };
+  });
   assert.equal(freezeOpeningGraphPublication(owner), true);
   let released = false;
   const waiting = owner.state.render.waitForOpeningGraphPublicationRelease().then(() => { released = true; });
@@ -91,12 +95,12 @@ test('first-playable paint keeps leftover authored publications frozen through f
 });
 
 test('first-playable paint releases authored child publications frozen at the exact census', async () => {
-  const owner = {
+  const owner = seedLoadSession({
     state: { render: {} },
     _deferNoncriticalMeshStreaming: true,
     _meshReconcileDirty: false,
     _openingFirstPicturePrepared: true,
-  };
+  });
   assert.equal(freezeOpeningGraphPublication(owner), true);
   assert.equal(owner.state.render.openingGraphPublicationFrozen, true);
   let released = false;
@@ -116,47 +120,47 @@ test('a failed opening submission validation still releases the mesh streaming d
   // old latch skipped releaseOpeningMeshDefer, so no ship spawned or promoted after the first
   // picture ever gained a mesh for the rest of the session.
   let admissionsResumed = 0;
-  const owner = {
+  const owner = seedLoadSession({
     state: {
       mode: 'flight',
-      render: {
+      render: seedLoadSession({
         openingSubmissionValidation: { ok: false, reason: 'first-visible-geometry-delta' },
         resumeDeferredPipelineAdmissions: () => { admissionsResumed++; },
-      },
+      }),
     },
     _deferNoncriticalMeshStreaming: true,
     _meshReconcileDirty: false,
     _openingFirstPicturePrepared: true,
     _firstPlayablePaintScheduled: true,
-  };
+  });
   applyFirstPlayablePaintRelease(owner);
   assert.equal(Number.isFinite(owner.state.render.firstPlayableFrameAt), true,
     'the streaming latch must stamp even when the opening diagnostic failed');
-  assert.equal(owner._deferNoncriticalMeshStreaming, false,
+  assert.equal(getLoadSession(owner).holds.deferMeshStreaming, false,
     'mesh streaming must resume even when the opening diagnostic failed');
-  assert.equal(owner._openingFirstPicturePrepared, false,
+  assert.equal(getLoadSession(owner).picture.prepared, false,
     'the first-picture hold must end so syncEntityViews and camera follow resume');
   assert.equal(owner._meshReconcileDirty, true, 'a recovery scan must be requested');
   assert.equal(admissionsResumed, 1, 'deferred pipeline admissions must resume');
 });
 
 test('a passing opening validation stamps firstPlayableFrameAt and releases the defer', () => {
-  const owner = {
+  const owner = seedLoadSession({
     state: {
       mode: 'flight',
-      render: {
+      render: seedLoadSession({
         openingSubmissionValidation: { ok: true },
-      },
+      }),
     },
     _deferNoncriticalMeshStreaming: true,
     _meshReconcileDirty: false,
     _openingFirstPicturePrepared: true,
     _firstPlayablePaintScheduled: true,
-  };
+  });
   applyFirstPlayablePaintRelease(owner);
   assert.equal(Number.isFinite(owner.state.render.firstPlayableFrameAt), true);
-  assert.equal(owner._deferNoncriticalMeshStreaming, false);
-  assert.equal(owner._openingFirstPicturePrepared, false);
+  assert.equal(getLoadSession(owner).holds.deferMeshStreaming, false);
+  assert.equal(getLoadSession(owner).picture.prepared, false);
 });
 
 test('a same-sector recook flight still schedules the paint release for its re-armed defer', () => {
@@ -164,11 +168,11 @@ test('a same-sector recook flight still schedules the paint release for its re-a
   // mode:changed -> 'flight' re-arms the streaming defer. Gating the latch on the
   // receipt alone parked streaming for the whole post-reload flight: the reconcile
   // flag never cleared and no new entity gained a mesh.
-  const owner = {
+  const owner = seedLoadSession({
     state: { mode: 'flight', render: { firstPlayableFrameAt: 1234 } },
     _firstPlayablePaintScheduled: false,
     _deferNoncriticalMeshStreaming: true,
-  };
+  });
   assert.equal(shouldScheduleFirstPlayablePaintRelease(owner), true);
 });
 
@@ -181,10 +185,10 @@ test('a later flight releases its fresh defer despite a retained completed paint
   const state = { mode: 'flight', playerId: 1, simTime: 8.183, tick: 497,
     entities: new Map([[1, player], [348, hostile]]), entityList: [player, hostile],
     camera: { zoom: 144 }, settings: { video: { fov: 50 } }, player: {}, world: {},
-    render: { firstPlayableFrameAt: 55228.5, firstFlightResidencyHoldUntil: 20,
-      deferNoncriticalMeshStreaming: true } };
+    render: seedLoadSession({ firstPlayableFrameAt: 55228.5, firstFlightResidencyHoldUntil: 20,
+      deferNoncriticalMeshStreaming: true }) };
   let drains = 0;
-  const owner = { state, _firstPlayablePaintScheduled: true,
+  const owner = seedLoadSession({ state, _firstPlayablePaintScheduled: true,
     _firstPlayablePaintScheduledAtMs: performance.now() - 60000,
     _deferNoncriticalMeshStreaming: true, _meshReconcileDirty: true,
     _meshes: new Map([[1, {}]]), _meshBuildQueuedIds: new Set(), _meshBuildQueue: [],
@@ -193,16 +197,16 @@ test('a later flight releases its fresh defer despite a retained completed paint
       drains++;
       return 0;
     },
-  };
+  });
   assert.equal(serviceRenderMeshResidency(owner, 0.5), 'deferred');
   assert.equal(owner._meshBuildQueue.length, 0, 'the retained defer blocks even the on-glass hostile');
   assert.equal(shouldScheduleFirstPlayablePaintRelease(owner), true,
     'the old first-paint receipt cannot prove a newly armed defer was released');
-  owner._firstPlayablePaintScheduledAtMs = performance.now();
+  getLoadSession(owner).paint.scheduledAtMs = performance.now();
   assert.equal(shouldScheduleFirstPlayablePaintRelease(owner), false, 'one current paint chain keeps its bounded grace');
   applyFirstPlayablePaintRelease(owner);
   assert.equal(state.render.firstPlayableFrameAt, 55228.5, 'the prior opening receipt stays intact');
-  assert.equal(owner._deferNoncriticalMeshStreaming, false);
+  assert.equal(getLoadSession(owner).holds.deferMeshStreaming, false);
   assert.equal(state.render.deferNoncriticalMeshStreaming, false);
   assert.equal(shouldScheduleFirstPlayablePaintRelease(owner), false, 'an already completed release does not duplicate');
   assert.equal(serviceRenderMeshResidency(owner, 0.5), 'held-first-flight', 'the separate first-flight hold remains active');
@@ -225,8 +229,8 @@ test('the paint latch stays armed for the opening flight and does not refire aft
     _deferNoncriticalMeshStreaming: true,
   };
   assert.equal(shouldScheduleFirstPlayablePaintRelease(opening), true);
-  opening._firstPlayablePaintScheduled = true;
-  opening._firstPlayablePaintScheduledAtMs = performance.now();
+  getLoadSession(opening).paint.scheduled = true;
+  getLoadSession(opening).paint.scheduledAtMs = performance.now();
   assert.equal(shouldScheduleFirstPlayablePaintRelease(opening), false);
   const steady = {
     state: { mode: 'flight', render: { firstPlayableFrameAt: 1234 } },
@@ -255,7 +259,7 @@ test('a stale armed paint latch re-arms while the first-playable stamp is still 
     _deferNoncriticalMeshStreaming: true,
   };
   assert.equal(shouldScheduleFirstPlayablePaintRelease(wedged), true);
-  assert.equal(wedged._firstPlayablePaintRearms, 1);
+  assert.equal(getLoadSession(wedged).paint.rearms, 1);
   applyFirstPlayablePaintRelease(wedged);
   assert.equal(shouldScheduleFirstPlayablePaintRelease(wedged), false,
     'a completed release never re-arms even with a stale scheduled flag');
@@ -272,11 +276,11 @@ test('a flag armed without a timestamp re-arms immediately while the stamp is mi
     _deferNoncriticalMeshStreaming: true,
   };
   assert.equal(shouldScheduleFirstPlayablePaintRelease(released), true);
-  assert.equal(released._firstPlayablePaintRearms, 1);
+  assert.equal(getLoadSession(released).paint.rearms, 1);
 });
 
 test('the paint release keeps working when the first painted frame is no longer flight', () => {
-  const owner = {
+  const owner = seedLoadSession({
     state: {
       mode: 'menu',
       render: {},
@@ -285,9 +289,9 @@ test('the paint release keeps working when the first painted frame is no longer 
     _meshReconcileDirty: false,
     _openingFirstPicturePrepared: true,
     _firstPlayablePaintScheduled: true,
-  };
+  });
   applyFirstPlayablePaintRelease(owner);
   assert.equal(owner.state.render.firstPlayableFrameAt, undefined);
-  assert.equal(owner._deferNoncriticalMeshStreaming, false);
-  assert.equal(owner._firstPlayablePaintScheduled, false);
+  assert.equal(getLoadSession(owner).holds.deferMeshStreaming, false);
+  assert.equal(getLoadSession(owner).paint.scheduled, false);
 });

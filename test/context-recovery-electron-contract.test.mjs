@@ -7,6 +7,10 @@ import {
   publicSaveActionTerminalInPage,
   releasedPlayableFlightInPage,
 } from '../scripts/probe-context-recovery-electron.mjs';
+import { getLoadSession } from '../src/render/loadSession.js';
+import { seedLoadSession } from './loadSessionSeed.mjs';
+// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
+globalThis.getLoadSession = getLoadSession;
 
 test('context diagnostic close wrapper invokes ordinary close only once', async () => {
   let calls = 0;
@@ -123,11 +127,11 @@ test('released-flight predicate requires visible unpaused authored flight, not t
     tick: 8,
     simTime: 1,
     ui: { docked: false, screenStack: [] },
-    render: {
+    render: seedLoadSession({
       openingFirstPictureReady: true,
       firstPlayableFrameAt: 42,
       flightVeilHoldsSim: false,
-    },
+    }),
   };
   const requests = {};
   Object.defineProperty(globalThis, 'window', {
@@ -152,10 +156,10 @@ test('released-flight predicate requires visible unpaused authored flight, not t
     assert.equal(releasedPlayableFlightInPage(), true);
     assert.equal(releasedPlayableFlightInPage({ minimumTick: 9 }), false);
     assert.equal(releasedPlayableFlightInPage({ minimumSimTime: 2 }), false);
-    state.render.openingFirstPictureReady = false;
+    getLoadSession(state).picture.ready = false;
     assert.equal(releasedPlayableFlightInPage(), true,
       'the exact opening-cohort marker is diagnostic and does not define global flight control');
-    state.render.openingFirstPictureReady = true;
+    getLoadSession(state).picture.ready = true;
     state.render.firstPlayableFrameAt = null;
     assert.equal(releasedPlayableFlightInPage(), false);
     state.render.firstPlayableFrameAt = 42;

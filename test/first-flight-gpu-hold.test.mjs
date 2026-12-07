@@ -11,6 +11,7 @@ import {
   serviceRenderMeshResidency,
   stableMeshKeyForEntity,
 } from '../src/render/renderer.js';
+import { seedLoadSession } from './loadSessionSeed.mjs';
 
 test('dock, screen stack, and sector-shell cook freeze 3D submit', () => {
   assert.equal(shouldFreezeFlightSubmit({ ui: { docked: true, screenStack: [] } }), true);
@@ -35,12 +36,12 @@ test('first-flight streaming hold keeps the cooked GPU set until the latch', () 
   assert.equal(holdFirstFlightStreaming({
     mode: 'flight',
     simTime: 12,
-    render: { firstFlightResidencyHoldUntil: 20 },
+    render: seedLoadSession({ firstFlightResidencyHoldUntil: 20 }),
   }), true);
   assert.equal(holdFirstFlightStreaming({
     mode: 'flight',
     simTime: 21,
-    render: { firstFlightResidencyHoldUntil: 20 },
+    render: seedLoadSession({ firstFlightResidencyHoldUntil: 20 }),
   }), false);
   assert.equal(holdFirstFlightStreaming({
     mode: 'flight',
@@ -51,7 +52,7 @@ test('first-flight streaming hold keeps the cooked GPU set until the latch', () 
   assert.equal(holdFirstFlightStreaming({
     mode: 'flight',
     simTime: 2,
-    render: { continueRestoreLoadingGeneration: 7, admissionRunGeneration: 7, firstFlightResidencyHoldUntil: 3.5 },
+    render: seedLoadSession({ continueRestoreLoadingGeneration: 7, admissionRunGeneration: 7, firstFlightResidencyHoldUntil: 3.5 }),
   }), true, 'a Continue session keeps the first-flight / arrival residency hold');
 });
 
@@ -66,27 +67,27 @@ test('sector-shell admission only keeps the first-flight cook set relevant', () 
     simTime: 6,
     entities: new Map([[1, player], [9, extra]]),
     camera: { zoom: 144 },
-    render: { sectorShellAdmission: true, liveSectorFirstFlightIds: new Set([1]) },
+    render: seedLoadSession({ sectorShellAdmission: true, liveSectorFirstFlightIds: new Set([1]) }),
   };
   assert.equal(isEntityRenderRelevant(player, state), true);
   assert.equal(isEntityRenderRelevant(extra, state), false);
 });
 
 test('residency service reports the first-flight hold and clears a banked full scan', () => {
-  const owner = {
-    state: { mode: 'flight', simTime: 8, render: { firstFlightResidencyHoldUntil: 20 } },
+  const owner = seedLoadSession({
+    state: { mode: 'flight', simTime: 8, render: seedLoadSession({ firstFlightResidencyHoldUntil: 20 }) },
     _deferNoncriticalMeshStreaming: false,
     _sectorHandoffStreamHoldS: 0,
     _meshReconcileDirty: true,
     _renderResidencyPollS: 0,
-  };
+  });
   assert.equal(serviceRenderMeshResidency(owner, 0.5), 'held-first-flight');
   assert.equal(owner._meshReconcileDirty, false);
 });
 
 test('same-sector F9 recook keeps resident GPU meshes', () => {
   const calls = [];
-  const owner = {
+  const owner = seedLoadSession({
     _sessionRecookKeepGpu: true,
     _deferNoncriticalMeshStreaming: true,
     _meshReconcileDirty: true,
@@ -102,7 +103,7 @@ test('same-sector F9 recook keeps resident GPU meshes', () => {
       calls.push(['drain']);
       this._meshBuildQueueHead = this._meshBuildQueue.length;
     },
-  };
+  });
   assert.equal(serviceRenderMeshResidency(owner, 0.5), 'session-recook-keep-gpu');
   // Restore reissues entity ids, so the kept set can leave restored entities mesh-less: the dirty
   // scan still runs, but in keep-resident-set mode it releases only dead ownership, not the cooked
@@ -307,7 +308,7 @@ test('a packaged wreck ON the opening runway is part of the first picture and st
     simTime: 6,
     entities: new Map([[1, player], [9, onRunway]]),
     camera: { zoom: 144 },
-    render: { sectorShellAdmission: true, liveSectorFirstFlightIds: new Set([1]) },
+    render: seedLoadSession({ sectorShellAdmission: true, liveSectorFirstFlightIds: new Set([1]) }),
   };
   assert.equal(isEntityRenderRelevant(onRunway, state), true,
     'the wreck 40 WU from the player is on the authored opening composition (startupAuthoredContactOnRunway)');

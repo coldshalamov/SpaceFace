@@ -37,7 +37,9 @@ test('getLoadSession finds the session from a state, a renderer and a render obj
   assert.equal(getLoadSession(owner), session);
   assert.equal(getLoadSession(state.render), session);
   assert.equal(getLoadSession(null), null);
-  assert.equal(getLoadSession({}), null);
+  // A bare render object adopts a session on first read, and keeps it.
+  const bare = {};
+  assert.equal(getLoadSession(bare), getLoadSession(bare));
   // A renderer carries a render() method: it must not be mistaken for render state.
   assert.equal(getLoadSession({ render() {}, _loadSession: session }), session);
 });

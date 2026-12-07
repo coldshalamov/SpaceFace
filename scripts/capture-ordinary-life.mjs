@@ -125,7 +125,7 @@ async function installGraphNormalDrawDiagnostic(page) {
       const result = original.apply(this, args);
       if (isNormalPass && material === graph.normalMaterial
         && object?.isInstancedMesh && !geometry?.getAttribute?.('normal') && rows.length < 64) {
-        const plan = render?.openingSubmissionPlan;
+        const plan = render?.loadSession?.picture.plan;
         const plannedIndex = Array.isArray(plan?.compileSubjects)
           ? plan.compileSubjects.indexOf(object)
           : -1;
@@ -279,21 +279,21 @@ async function readOpeningLiveness(page) {
     const completed = diagnostics.info || renderer?.info?.render || null;
     let authored = null;
     try { authored = window.SF?.authoredVisualReadiness?.() || null; } catch (_) {}
-    const validation = render.openingSubmissionValidation || null;
-    const preSubmit = render.openingSubmissionPreSubmitValidation || null;
+    const validation = render.loadSession?.picture.validation || null;
+    const preSubmit = render.loadSession?.picture.preSubmitValidation || null;
     const currentProgramKeys = Array.isArray(renderer?.info?.programs)
       ? [...new Set(renderer.info.programs.map((program) => String(program?.cacheKey || '')).filter(Boolean))]
       : [];
-    const requiredProgramKeys = Array.isArray(render.openingSubmissionReceipt?.required?.programCacheKeys)
-      ? render.openingSubmissionReceipt.required.programCacheKeys.map((key) => String(key)).filter(Boolean)
+    const requiredProgramKeys = Array.isArray(render.loadSession?.picture.receipt?.required?.programCacheKeys)
+      ? render.loadSession?.picture.receipt.required.programCacheKeys.map((key) => String(key)).filter(Boolean)
       : [];
-    const beforeProgramKeys = Array.isArray(render.openingSubmissionReceipt?.before?.programCacheKeys)
-      ? render.openingSubmissionReceipt.before.programCacheKeys.map((key) => String(key)).filter(Boolean)
+    const beforeProgramKeys = Array.isArray(render.loadSession?.picture.receipt?.before?.programCacheKeys)
+      ? render.loadSession?.picture.receipt.before.programCacheKeys.map((key) => String(key)).filter(Boolean)
       : [];
     const currentSet = new Set(currentProgramKeys);
     const requiredSet = new Set(requiredProgramKeys);
     const summarizeKeys = (keys) => keys.slice(0, 8).map((key) => text(key));
-    const firstVisible = render.openingFirstVisibleGpuCounts || validation?.firstVisibleGpuCounts || null;
+    const firstVisible = render.loadSession?.picture.firstVisibleGpuCounts || validation?.firstVisibleGpuCounts || null;
     const late = firstVisible?.lateAdmissions || null;
     const admissionRows = Array.isArray(late?.lateAdmissions) ? late.lateAdmissions.slice(0, 8).map((row) => (
       `${text(row?.root, 120) || 'root'}>${text(row?.object, 120) || 'object'}:${text(row?.materialType, 80) || 'material'}:${row?.planned === true ? 'planned' : 'late'}:${row?.geometryAdmitted === true ? 'geometry' : 'program'}`
@@ -523,7 +523,7 @@ async function main() {
     if (!openingOnly) {
       await page.waitForFunction(() => {
         const readiness = window.SF?.authoredVisualReadiness?.();
-        const preSubmit = window.SF?.state?.render?.openingSubmissionPreSubmitValidation;
+        const preSubmit = window.SF?.state?.render?.loadSession?.picture.preSubmitValidation;
         return readiness?.playerStatus === 'authored'
           && Array.isArray(readiness?.openingPending) && readiness.openingPending.length === 0
           && preSubmit?.ok === true;

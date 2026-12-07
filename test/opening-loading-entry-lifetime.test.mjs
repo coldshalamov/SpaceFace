@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import { getLoadSession } from '../src/render/loadSession.js';
+import { seedLoadSession } from './loadSessionSeed.mjs';
+// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
+globalThis.getLoadSession = getLoadSession;
 
 const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 const pipeline = readFileSync(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8');
@@ -36,9 +40,9 @@ function fixture() {
     entityList: [], entities: new Map(),
     render: { renderer: {}, admissionRunGeneration: 1, deferNoncriticalMeshStreaming: false,
       openingGraphPublicationFrozen: false, openingVfxFrozen: false } };
-  const owner = { state, _meshes: new Map(), _meshBuildQueuedIds: new Set(),
+  const owner = seedLoadSession({ state, _meshes: new Map(), _meshBuildQueuedIds: new Set(),
     _meshBuildQueue: [], _meshBuildQueueHead: 0, _deferNoncriticalMeshStreaming: false,
-    _openingFirstPicturePrepared: false };
+    _openingFirstPicturePrepared: false });
   // This is the complete live renderer's mesh-entry owner, including the graph/defer reset
   // before its asynchronous iterator checks. Empty required entities avoid graphics work.
   new Function('state', 'cam', 'THREE', 'openingSubmissionCamera', '_meshLocalXZ',
@@ -83,18 +87,18 @@ for (const replacement of ['flight', 'cancelled-loading', 'render', 'world', 'se
     if (replacement === 'context') f.state.contextRestoreSeq++;
     if (replacement === 'context-lost') f.state.render.contextLost = true;
     const current = f.state.render;
-    f.owner._deferNoncriticalMeshStreaming = current.deferNoncriticalMeshStreaming = true;
-    f.owner._openingFirstPicturePrepared = true;
+    getLoadSession(f.owner).holds.deferMeshStreaming = current.deferNoncriticalMeshStreaming = true;
+    getLoadSession(f.owner).picture.prepared = true;
     f.api.freezeOpeningGraphPublication(f.owner);
-    const gate = f.owner._openingGraphPublicationGate;
+    const gate = getLoadSession(f.owner).holds.graphPublicationGate;
     await assert.rejects(pending, /superseded|context was lost/);
     assert.deepEqual(f.calls, [], 'reject before the real mesh owner can reset successor state');
-    assert.equal(f.owner._deferNoncriticalMeshStreaming, true);
+    assert.equal(getLoadSession(f.owner).holds.deferMeshStreaming, true);
     assert.equal(current.deferNoncriticalMeshStreaming, true);
-    assert.equal(f.owner._openingFirstPicturePrepared, true);
-    assert.equal(f.owner._openingGraphPublicationGate, gate);
+    assert.equal(getLoadSession(f.owner).picture.prepared, true);
+    assert.equal(getLoadSession(f.owner).holds.graphPublicationGate, gate);
     assert.equal(current.openingGraphPublicationFrozen, true);
-    assert.equal(f.owner._openingLoadingAdmission, undefined);
+    assert.equal(getLoadSession(f.owner).opening.loadingAdmission ?? undefined, undefined);
   });
 }
 
@@ -102,7 +106,7 @@ test('current loading owner still stages and admits one exact picture', async ()
   const f = fixture();
   assert.equal(await f.start(), true);
   assert.deepEqual(f.calls, ['begin', 'seal', 'capture', 'submission', 'resources']);
-  assert.equal(f.state.render.openingFirstPictureReady, true);
+  assert.equal(getLoadSession(f.state).picture.ready, true);
   assert.equal(f.state.render.requiredPackageAdmission.status, 'accepted');
 });
 
@@ -121,5 +125,5 @@ test('ordinary nonloading pipeline warmup still skips opening mesh and picture w
   assert.equal(await f.api.waitForCurrentRenderPipelines(f.state), true);
   assert.deepEqual(f.calls, ['pipeline:capture', 'pipeline:drain', 'capture', 'submission']);
   assert.equal(f.state.render.openingGraphPublicationFrozen, false);
-  assert.equal(f.owner._openingLoadingAdmission, undefined);
+  assert.equal(getLoadSession(f.owner).opening.loadingAdmission ?? undefined, undefined);
 });

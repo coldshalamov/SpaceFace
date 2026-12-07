@@ -140,7 +140,7 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLong
       .sort((a, b) => b.overlapMs - a.overlapMs).slice(0, 5)
     : null;
   const validation = flightEnteredAtMs !== null && (rows || openingFirstPicturePhase)
-    ? render?.openingSubmissionPreSubmitValidation : null;
+    ? render?.loadSession?.picture.preSubmitValidation : null;
   return {
     browserTiming: {
       timeOriginMs: Number.isFinite(timeOriginMs) ? timeOriginMs : null,
@@ -149,7 +149,7 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLong
       openingCookStartedAtMs,
       flightEnteredAtMs,
       firstFlightFrameAtMs,
-      firstDrawSubmittedAtMs: fromThisLaunch(render?.openingSubmissionFirstDrawSubmittedAt),
+      firstDrawSubmittedAtMs: fromThisLaunch(render?.loadSession?.picture.firstDrawSubmittedAt),
       firstPlayableFrameAtMs: fromThisLaunch(render?.firstPlayableFrameAt),
       veilShownAtMs: fromThisLaunch(render?.veilShownAt),
       veilLiftAtMs,

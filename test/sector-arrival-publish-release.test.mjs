@@ -29,6 +29,9 @@ import { isLoadingHullUpgradeJob } from '../src/render/partsLibrary.js';
 import { FIRST_FLIGHT_PIPELINE_HOLD_S } from '../src/render/pipelineAutoFlushPolicy.js';
 import { createPipelineAdmissionTracker } from '../src/render/pipelineReadiness.js';
 import { FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from '../src/render/decodeTaskBudget.js';
+import { getLoadSession } from '../src/render/loadSession.js';
+// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
+globalThis.getLoadSession = getLoadSession;
 
 const flightOwner = (simTime, overrides = {}) => ({
   _firstFlightDeferredHold: true,
@@ -59,12 +62,12 @@ test('the publication release and the pipeline auto-flush hold share one clock',
 test('a sector arrival re-arms the release against the arrival clock, not the absolute 20 s mark', () => {
   // The session is long past the opening window and the opening latch has already fired once.
   const owner = flightOwner(640);
-  owner._firstFlightDeferredHold = false;
+  getLoadSession(owner).holds.firstFlightDeferred = false;
   assert.equal(shouldReleaseFirstFlightDeferredHold(owner), false,
     'the opening latch is a one-shot; without a re-arm the arrival guards would never lift');
 
   armSectorArrivalPublishRelease(owner);
-  assert.equal(owner._firstFlightDeferredHold, true);
+  assert.equal(getLoadSession(owner).holds.firstFlightDeferred, true);
   assert.equal(
     firstFlightDeferredReleaseSimTime(owner.state),
     640 + SECTOR_ARRIVAL_PUBLISH_HOLD_SECONDS,
@@ -100,7 +103,7 @@ test('a fresh opening drops any leftover arrival deadline', () => {
   const owner = flightOwner(640);
   armSectorArrivalPublishRelease(owner);
   // mode:changed -> loading clears the deadline; a restored Continue clock must not inherit it.
-  owner.state.render.firstFlightDeferredHoldUntil = null;
+  getLoadSession(owner.state).holds.firstFlightDeferredUntil = null;
   assert.equal(firstFlightDeferredReleaseSimTime(owner.state), FIRST_FLIGHT_DEFERRED_HOLD_SECONDS);
 });
 

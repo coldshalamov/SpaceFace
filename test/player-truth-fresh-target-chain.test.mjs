@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fightBeat, readTarget, foldTargetRejections } from '../scripts/player-truth/driver.mjs';
 import { publishRadarHostileCourse } from '../src/ui/radar.js';
+import { seedLoadSession } from './loadSessionSeed.mjs';
 
 function canvas() {
   return { tagName: 'CANVAS',
@@ -106,12 +107,12 @@ test('readTarget reports bounded public rejection causes without admitting cover
   const coveredAgain = { ...covered, id: 6 };
   const state = { mode: 'flight', simTime: 10, tick: 600, playerId: 1, player: { targetId: null },
     entityList: [player, hidden, covered, pending, offscreen, coveredAgain, pendingAgain],
-    render: { camera: {}, scene: {}, meshes: new Map([[hidden.id, { visible: false, matrixWorld: hidden.pos }]]),
+    render: seedLoadSession({ camera: {}, scene: {}, meshes: new Map([[hidden.id, { visible: false, matrixWorld: hidden.pos }]]),
       renderer: { domElement: surface }, deferNoncriticalMeshStreaming: false, firstPlayableFrameAt: 500,
       firstFlightResidencyHoldUntil: 20, firstFlightDeferredHoldUntil: 21, openingGraphPublicationFrozen: true,
       liveSectorGpuAdmission: false, sectorShellAdmission: false,
       laneFaults: { meshBuildDrain: { faults: 2, lastAt: 600, parkedEpoch: '1|0', ignored: surface },
-        unrelated: { faults: 99 } } } };
+        unrelated: { faults: 99 } } }) };
   let projections = 0; let hitTests = 0;
   try {
     globalThis.window = { SF: { THREE: { Vector3: vector3() }, state,

@@ -105,9 +105,9 @@ try {
     // These are the renderer's finite first-picture/current-sector admission sets.
     // They are intentionally narrower than the complete entity list: off-camera
     // pending ships may remain meshless until the player approaches them.
-    addRequiredIds(render.liveSectorFirstFlightIds);
-    const openingSubjects = Array.isArray(render.openingSubmissionPlan?.compileSubjects)
-      ? render.openingSubmissionPlan.compileSubjects
+    addRequiredIds(render.loadSession?.roster.liveSectorFirstFlightIds);
+    const openingSubjects = Array.isArray(render.loadSession?.picture.plan?.compileSubjects)
+      ? render.loadSession?.picture.plan.compileSubjects
       : [];
     const belongsToOpeningPlan = (mesh) => {
       if (!mesh || openingSubjects.length === 0) return false;

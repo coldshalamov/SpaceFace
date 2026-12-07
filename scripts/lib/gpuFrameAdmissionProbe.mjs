@@ -175,8 +175,8 @@ export function installGpuFrameAdmissionProbe({ maxOutstanding = 1 } = {}) {
       && frame.lifecycleState === 'foreground-visible' && frame.frameDt > 0
       && document.visibilityState === 'visible' && state.mode === 'flight' && state.timeScale > 0
       && render && Number.isFinite(render.firstPlayableFrameAt)
-      && Number.isFinite(render.openingSubmissionFirstDrawSubmittedAt)
-      && render.flightVeilHoldsSim !== true && owner._deferNoncriticalMeshStreaming !== true
+      && Number.isFinite(render.loadSession?.picture.firstDrawSubmittedAt)
+      && render.flightVeilHoldsSim !== true && owner.loadSession?.holds.deferMeshStreaming !== true
       && render.sectorShellAdmission !== true && owner._contextLost !== true
       && owner._contextRecovery?.pending !== true && !owner._orientationResizePending
       && owner._environmentVariantAdmissionPending !== true

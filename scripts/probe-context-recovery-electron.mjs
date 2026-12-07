@@ -274,7 +274,7 @@ async function readPageState(page) {
         focused: document.hasFocus(),
       },
       opening: state?.render ? {
-        firstPictureReady: state.render.openingFirstPictureReady === true,
+        firstPictureReady: state.render.loadSession?.picture.ready === true,
         firstPlayableFrameAt: Number.isFinite(state.render.firstPlayableFrameAt)
           ? Number(state.render.firstPlayableFrameAt) : null,
         flightVeilHoldsSim: state.render.flightVeilHoldsSim === true,

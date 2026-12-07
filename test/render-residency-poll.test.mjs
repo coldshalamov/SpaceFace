@@ -16,6 +16,7 @@ import {
 } from '../src/render/tabletopPolicy.js';
 import { insertFarActor } from '../src/world/farActorTable.js';
 import { applyAsteroidFieldPresentationDelta, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
+import { seedLoadSession } from './loadSessionSeed.mjs';
 
 function entity(id, {
   type = 'asteroid',
@@ -190,7 +191,7 @@ test('ordinary residency poll keeps exact runway semantics in two retained colle
 
 test('residency service runs full recovery once, then drains without repeating scans', () => {
   const calls = [];
-  const owner = {
+  const owner = seedLoadSession({
     _deferNoncriticalMeshStreaming: false,
     _renderResidencyPollS: 0,
     _meshReconcileDirty: true,
@@ -206,7 +207,7 @@ test('residency service runs full recovery once, then drains without repeating s
       calls.push('drain');
       this._meshBuildQueueHead++;
     },
-  };
+  });
 
   assert.equal(serviceRenderMeshResidency(owner, 1 / 60), 'full');
   // The reconcile frame folds the budgeted drain in rather than stranding the queue a
@@ -225,7 +226,7 @@ test('residency service runs full recovery once, then drains without repeating s
 
 test('continuous sector handoff defers the seam recovery scan through the visual blend', () => {
   const calls = [];
-  const owner = {
+  const owner = seedLoadSession({
     _deferNoncriticalMeshStreaming: false,
     _renderResidencyPollS: 0,
     _meshReconcileDirty: true,
@@ -236,7 +237,7 @@ test('continuous sector handoff defers the seam recovery scan through the visual
     reconcileMeshes() { calls.push('full'); },
     reconcileMeshResidency() { calls.push('poll'); },
     _drainPendingMeshBuilds() { calls.push('drain'); },
-  };
+  });
 
   assert.equal(serviceRenderMeshResidency(owner, 0.75), 'deferred');
   assert.equal(owner._meshReconcileDirty, true);

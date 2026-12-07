@@ -20,6 +20,9 @@ import {
   POST_PROCESS_ROUTE,
   render as renderSystem,
 } from '../src/render/renderer.js';
+import { getLoadSession } from '../src/render/loadSession.js';
+// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
+globalThis.getLoadSession = getLoadSession;
 
 const bloomRenderTargets = (bloom) => bloom.contextLossResources()
   .filter((resource) => resource?.isWebGLRenderTarget);
@@ -875,8 +878,8 @@ test('startup waits for procedural warm-up, then drains captured authored openin
     'residency:capture',
     'residency:ready',
   ]);
-  assert.equal(typeof state.render.exactPipelineWarmupReady?.then, 'function');
-  assert.equal(typeof state.render.authoredGpuAdmissionReady?.then, 'function');
+  assert.equal(typeof getLoadSession(state).promises.exactPipelineWarmup?.then, 'function');
+  assert.equal(typeof getLoadSession(state).promises.authoredGpuAdmission?.then, 'function');
 });
 
 test('startup drains the immutable exact opening submission before GPU residency', async () => {
@@ -917,7 +920,7 @@ test('startup drains the immutable exact opening submission before GPU residency
     'residency:capture',
     'residency',
   ]);
-  assert.strictEqual(state.render.openingSubmissionReady?.then instanceof Function, true);
+  assert.strictEqual(getLoadSession(state).promises.openingSubmission?.then instanceof Function, true);
 });
 
 test('startup publishes the final opening visibility boundary before freezing exact capture', async () => {
@@ -1145,7 +1148,7 @@ test('startup selects residency started by captured pipeline continuations and e
     'the unrelated root remains independently published by only its own residency receipt');
   await pipeline;
   assert.equal(openingPublished, true);
-  assert.equal(typeof state.render.authoredGpuAdmissionReady?.then, 'function');
+  assert.equal(typeof getLoadSession(state).promises.authoredGpuAdmission?.then, 'function');
 });
 
 test('inactive captured root without residency does not reserve or delay startup', async () => {

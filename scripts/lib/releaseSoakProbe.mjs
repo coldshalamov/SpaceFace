@@ -1647,18 +1647,18 @@ export function readFailureRuntimeSnapshot() {
       lastTextureUploadFailure: render.bufferResizeDiagnostic?.lastTextureUploadFailure
         || render.renderer?.__sfTextureUploadFailure || null,
       bufferResizeDiagnosticPerformanceEligible: render.bufferResizeDiagnostic?.performanceEligible ?? null,
-      firstPictureReady: render.openingFirstPictureReady === true,
+      firstPictureReady: render.loadSession?.picture.ready === true,
       firstPicturePhase: render.openingFirstPicturePhase ? {
         stage: render.openingFirstPicturePhase.stage || null,
         outcome: render.openingFirstPicturePhase.outcome || null,
         ms: Number.isFinite(Number(render.openingFirstPicturePhase.ms))
           ? Number(render.openingFirstPicturePhase.ms) : null,
       } : null,
-      firstPictureOwner: render.openingFirstPictureOwner ? {
-        generation: render.openingFirstPictureOwner.generation ?? null,
-        serial: render.openingFirstPictureOwner.serial ?? null,
-        sector: render.openingFirstPictureOwner.sector ?? null,
-        context: render.openingFirstPictureOwner.context ?? null,
+      firstPictureOwner: render.loadSession?.picture.owner ? {
+        generation: render.loadSession?.picture.owner.generation ?? null,
+        serial: render.loadSession?.picture.owner.serial ?? null,
+        sector: render.loadSession?.picture.owner.sector ?? null,
+        context: render.loadSession?.picture.owner.context ?? null,
       } : null,
       liveSectorGpuAdmission: render.liveSectorGpuAdmission === true,
       requiredPackageAdmission: admission ? {
@@ -5098,7 +5098,7 @@ async function sampleRafWindow(page, {
         ['authoredPartLibraryReady', state?.render?.authoredPartLibraryReady],
         ['pipelinePrecompileReady', state?.render?.pipelinePrecompileReady],
         ['backgroundPipelinePrecompileReady', state?.render?.backgroundPipelinePrecompileReady],
-        ['exactPipelineWarmupReady', state?.render?.exactPipelineWarmupReady],
+        ['exactPipelineWarmupReady', state?.render?.loadSession?.promises.exactPipelineWarmup],
       ].filter(([, promise]) => promise && typeof promise.then === 'function');
       const startedAt = performance.now();
       let timeoutId = null;

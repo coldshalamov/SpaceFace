@@ -20,13 +20,20 @@ const BRIDGE = Object.freeze({
   openingCookLedger: ['census', 'cookLedger'],
   requiredPackageAdmission: ['census', 'requiredPackageAdmission'],
   // Read by modules outside the render owners' files (partsLibrary, visualOverrides,
-  // authoredUpgradePolicy, the diagnostics report): views until those readers move.
+  // authoredUpgradePolicy, vfx, the diagnostics report): views until those readers move.
   openingGraphPublicationFrozen: ['holds', 'graphPublicationFrozen'],
   waitForOpeningGraphPublicationRelease: ['holds', 'waitForGraphPublicationRelease'],
   deferNoncriticalMeshStreaming: ['holds', 'deferMeshStreaming'],
+  openingVfxFrozen: ['holds', 'vfxFrozen'],
 });
 
 export const LOAD_SESSION_BRIDGE_KEYS = Object.freeze(Object.keys(BRIDGE));
+
+/** Promise handles the pre-submit gate counts: it holds the first draw behind every unsettled one. */
+export const OPENING_ADMISSION_HANDLES = Object.freeze([
+  'pipelinePrecompile', 'exactPipelineWarmup', 'openingSubmission', 'liveSceneCook',
+  'authoredGpuAdmission', 'openingGpuResidency', 'liveScenePresent',
+]);
 
 const SESSION_KINDS = Object.freeze(['boot', 'launch', 'restore', 'sector']);
 
@@ -155,7 +162,6 @@ export class LoadSession {
     this.generation = generation;
     this.kind = SESSION_KINDS.includes(kind) ? kind : 'boot';
     this.keepGpu = keepGpu === true;
-    this.publishSeq = 0;
     this._controller = new AbortController();
     this.signal = this._controller.signal;
     this.aborted = false;
@@ -176,12 +182,6 @@ export class LoadSession {
   /** True while nothing has aborted or replaced this session. */
   isActive() {
     return !this.aborted;
-  }
-
-  /** Stamp a publication so a deferred continuation can tell a newer gate has published. */
-  touchPublish() {
-    this.publishSeq += 1;
-    return this.publishSeq;
   }
 
   /** Run `fn(reason)` once when this session aborts (immediately when it already has). */
@@ -238,14 +238,47 @@ export function createLoadSession(options = {}) {
 
 const bridgedRenders = new WeakSet();
 
-/** Where a render-state object, a state or a renderer keeps its live session (null when none yet). */
+/**
+ * The live session of a state, a renderer or a render-state object. Reading never allocates once a
+ * session exists; the first read of something that has none (a title that touches render state
+ * before the renderer starts, a bare render object) adopts a fresh one, so the renderer's own
+ * `ensureLoadSession` later finds it and carries its values over.
+ */
 export function getLoadSession(src) {
   if (!src) return null;
   const own = src._loadSession;
   if (own) return own;
   const render = src.render;
+  if (render && typeof render === 'object') return render.loadSession || adoptSession(src, null, render);
+  return src.loadSession || adoptSession(src, src.state, null);
+}
+
+/** The live session without adopting one (null when there is none yet). */
+function peekSession(src) {
+  if (!src) return null;
+  const own = src._loadSession;
+  if (own) return own;
+  const render = src.render;
   if (render && typeof render === 'object') return render.loadSession || null;
-  return src.loadSession || null;
+  return src.loadSession || (src.state && src.state.render && src.state.render.loadSession) || null;
+}
+
+function adoptSession(src, state, render) {
+  const existing = state && state.render && typeof state.render === 'object' ? state.render.loadSession : null;
+  if (existing) { src._loadSession = existing; return existing; }
+  const session = createLoadSession();
+  if (render) {
+    installSession(null, { render }, session);
+  } else if (state && state.render && typeof state.render === 'object') {
+    installSession(src, state, session);
+  } else {
+    // A bare render-state object (or a facade owner with no state): the session hangs off it.
+    Object.defineProperty(src, 'loadSession', {
+      value: session, writable: true, configurable: true, enumerable: false,
+    });
+    bindLoadSessionBridge(src);
+  }
+  return session;
 }
 
 function installSession(owner, state, session) {
@@ -265,7 +298,10 @@ function installSession(owner, state, session) {
  * any. Safe to call from every entry point (idempotent). Returns the session.
  */
 export function ensureLoadSession(owner, state, options = {}) {
-  let session = getLoadSession(owner) || getLoadSession(state);
+  let session = peekSession(owner) || peekSession(state);
+  if (session && !session.disposed
+      && (!owner || owner._loadSession === session)
+      && (!state || !state.render || state.render.loadSession === session)) return session;
   if (!session || session.disposed) session = createLoadSession(options);
   installSession(owner, state, session);
   return session;
@@ -277,7 +313,7 @@ export function ensureLoadSession(owner, state, options = {}) {
  * recompile the cooked set.
  */
 export function replaceLoadSession(owner, state, { reason = 'replaced', keepGpu = false, generation = null, kind = 'launch' } = {}) {
-  const prev = getLoadSession(owner) || getLoadSession(state);
+  const prev = peekSession(owner) || peekSession(state);
   const next = createLoadSession({ generation, kind, keepGpu });
   if (keepGpu === true && prev) {
     for (const key of Object.keys(next.picture)) {
@@ -294,7 +330,7 @@ export function replaceLoadSession(owner, state, { reason = 'replaced', keepGpu 
 
 /** Teardown: abort the live session and leave a blank one so late readers never see null. */
 export function dropLoadSession(owner, state, reason = 'dropped') {
-  const prev = getLoadSession(owner) || getLoadSession(state);
+  const prev = peekSession(owner) || peekSession(state);
   const next = createLoadSession({ kind: 'boot' });
   installSession(owner, state, next);
   if (prev) prev.abort(reason);

@@ -15,6 +15,9 @@ import { resolveTouchDrawableSession } from '../src/render/runtime/openingAdmiss
 import { cookLiveSceneGpu } from '../src/render/liveSceneCook.js';
 import { touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
 import { waitForCurrentRenderPipelines, waitForOpeningGpuResources } from '../src/render/pipelineReadiness.js';
+import { getLoadSession } from '../src/render/loadSession.js';
+// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
+globalThis.getLoadSession = getLoadSession;
 
 test('loading waitForCurrentRenderPipelines drains optional post-opening pipelines after the exact plan', async () => {
   const timeline = [];
@@ -38,8 +41,8 @@ test('loading waitForCurrentRenderPipelines drains optional post-opening pipelin
 
   assert.equal(await waitForCurrentRenderPipelines(state), true);
   assert.deepEqual(timeline, ['exact:capture', 'exact:drain', 'post-opening']);
-  assert.equal(typeof state.render.postOpeningPipelinesReady?.then, 'function');
-  assert.equal(typeof state.render.liveSceneCookReady?.then, 'function');
+  assert.equal(typeof getLoadSession(state).promises.postOpeningPipelines?.then, 'function');
+  assert.equal(typeof getLoadSession(state).promises.liveSceneCook?.then, 'function');
   assert.equal(state.render.liveSceneCook.skipped, true);
   assert.equal(state.render.liveSceneCook.reason, 'no-live-scene');
 });
@@ -275,7 +278,7 @@ test('GPU residency recooks the live scene with a real present after maps land',
   };
   assert.equal(await waitForOpeningGpuResources(state), true);
   assert.deepEqual(timeline, ['gpu', ['present-cook', true, true]]);
-  assert.equal(typeof state.render.liveScenePresentReady?.then, 'function');
+  assert.equal(typeof getLoadSession(state).promises.liveScenePresent?.then, 'function');
 });
 
 test('pipeline warmup does not whole-scene 1x1 when prepareLiveSectorBeforeFlight will cook', async () => {

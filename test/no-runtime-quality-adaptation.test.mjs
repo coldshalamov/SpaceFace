@@ -10,6 +10,9 @@ import { test } from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import * as quality from '../src/core/videoSettingsDefaults.js';
 import { render } from '../src/render/renderer.js';
+import { getLoadSession } from '../src/render/loadSession.js';
+// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
+globalThis.getLoadSession = getLoadSession;
 
 const { applyQualityPreset, autoPresentationCapFor, qualityModeForVideo, AUTO_PRESENT_LOW_CAP } = quality;
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -44,7 +47,7 @@ test('Auto never sheds post or resolution however slow the presents are', () => 
   state.render.frameCap = 30;
   state.render.lastPresentDtMs = 100;
   state.mode = 'flight';
-  state.render.openingFirstPictureReady = true;
+  getLoadSession(state).picture.ready = true;
   state.render.firstPlayableFrameAt = 1;
   state.timeScale = 1;
   const renderer = Object.assign(Object.create(render), { state });

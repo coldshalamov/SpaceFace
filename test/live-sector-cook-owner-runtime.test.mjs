@@ -36,6 +36,9 @@ import {
   createOpeningProducerCensus,
   createOpeningSubmissionPlan,
 } from '../src/render/openingSubmissionPlan.js';
+import { getLoadSession } from '../src/render/loadSession.js';
+// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
+globalThis.getLoadSession = getLoadSession;
 const require = createRequire(import.meta.url);
 const { parse } = require(require.resolve('@babel/parser', { paths: [process.env.SPACEFACE_DEPS_ROOT || process.cwd()] }));
 const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
@@ -523,7 +526,7 @@ test('the picture gate rejects a replaced world, generation, context or loading 
 test('replacing the captured player retires the old loading cohort before starting its replacement', async () => {
   const f = loadingFixture();
   await f.begin(); await nextTurn();
-  const old = f.owner._openingLoadingAdmission;
+  const old = getLoadSession(f.owner).opening.loadingAdmission;
   const player = { ...f.state.entities.get('player') };
   f.state.entities.set('player', player); f.state.entityList = [player];
   const replacement = f.begin();
@@ -531,7 +534,7 @@ test('replacing the captured player retires the old loading cohort before starti
   assert.equal(f.calls.length, 0, 'cohort replacement cannot start broad work before its prerequisites');
   assert.equal(old.owns(f.state.entities.get('player')), false);
   await assert.rejects(old.drain(), /superseded/);
-  assert.equal(f.owner._openingLoadingAdmission.owns(player), true);
+  assert.equal(getLoadSession(f.owner).opening.loadingAdmission.owns(player), true);
   assert.equal(f.begin(), replacement, 'the replacement also deduplicates nested callers');
 });
 
@@ -543,7 +546,7 @@ test('ordinary Foundry Taps born after the loading snapshot are required by a sa
   state.run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: 73311 });
   Object.assign(state.run, { arenaId: FOUNDRY_ARENA_ID, wave: 1, phase: 'wave_intro' });
   await f.begin();
-  const cohort = owner._openingLoadingAdmission;
+  const cohort = getLoadSession(owner).opening.loadingAdmission;
   const captured = cohort.entities();
   let nextId = 300;
   const floor = createSwarmFloorDirector({ state, bus: createBus(), helpers: {
@@ -599,7 +602,7 @@ test('opening plan capture uses the renderer owner when invoked through the rend
   const steps = state.render.captureOpeningSubmissionPlanSteps();
   assert.equal(steps.next().done, false);
   assert.equal(steps.next().value, plan);
-  assert.equal(state.render.openingSubmissionPlan, plan);
+  assert.equal(getLoadSession(state).picture.plan, plan);
 });
 test('opening capture retains bounded incomplete or stale identity diagnostics', () => {
   for (const scenario of ['current', 'replaced', 'stale']) {
@@ -743,7 +746,7 @@ test('opening capture recenses the complete cohort when a selected root gains it
   assert.equal(sealedStep.done, true);
   const plan = sealedStep.value;
   assert.equal(f.selected.length, 2, 'whole candidate selection is repeated, not just the leaf walk');
-  assert.strictEqual(plan, f.state.render.openingSubmissionPlan);
+  assert.strictEqual(plan, getLoadSession(f.state).picture.plan);
   assert.equal(plan.complete, true);
   assert.equal(plan.roots[0].drawLeafCount, 1);
   assert.equal(plan.drawLeaves.length, 1);
@@ -754,7 +757,7 @@ test('opening capture recenses the complete cohort when a selected root gains it
   assert.equal(f.state.render.openingPlanCaptureFailure, null);
   assert.deepEqual(f.stamped, [plan], 'only the complete recaptured plan receives a producer receipt');
   assert.deepEqual(f.cohortCaptures, [[restoredLeaf.uuid]], 'the opening cohort records the recaptured leaf identity');
-  assert.deepEqual(f.state.render.openingAdmissionCohort, { identities: [restoredLeaf.uuid] });
+  assert.deepEqual(getLoadSession(f.state).picture.admissionCohort, { identities: [restoredLeaf.uuid] });
   assert.notStrictEqual(firstPlan, plan, 'the stale incomplete plan is never published as the final plan');
   assert.equal(f.plans.length, 2, 'the retry regenerates both plan and producer census');
 });
@@ -775,7 +778,7 @@ test('opening capture remains failed when the selected blocking root stays empty
   assert.ok(yields > 0);
   assert.equal(plan.complete, false);
   assert.equal(plan.roots[0].drawLeafCount, 0);
-  assert.strictEqual(plan, f.state.render.openingSubmissionPlan);
+  assert.strictEqual(plan, getLoadSession(f.state).picture.plan);
   assert.equal(f.state.render.openingPlanCaptureFailure.reason, 'incomplete-plan');
   assert.equal(f.state.render.openingPlanCaptureFailure.emptyBlockingRootCount, 1);
   assert.equal(f.state.render.openingPlanCaptureFailure.emptyBlockingRoots[0].entityId, 42);
@@ -975,11 +978,11 @@ test('actual complete renderer cook suspends, cancels on same-sector restore, an
   f.state.enterSerialSeq = f.state.world.enterSerial = 8;
   f.state.mode = 'loading';
   const newerIds = new Set(['new-owner']);
-  f.state.render.liveSectorFirstFlightIds = newerIds;
+  getLoadSession(f.state).roster.liveSectorFirstFlightIds = newerIds;
   const result = await flush(running, f.frames);
   assert.equal(result.reason, 'sector-superseded');
   assert.deepEqual(log, [1, 'closed']);
-  assert.equal(f.state.render.liveSectorFirstFlightIds, newerIds);
+  assert.equal(getLoadSession(f.state).roster.liveSectorFirstFlightIds, newerIds);
   assert.deepEqual(f.marks, []);
 });
 test('actual complete renderer cook cancels on different sector', async () => {
@@ -1081,11 +1084,11 @@ test('actual pipeline expression prevents stale completion flags', async () => {
   f.state.render.runArrivalMaterialization = (_sector, _epoch, receipt) => { f.owner._liveSectorCookGeneration++; if (receipt) receipt.generation = f.owner._liveSectorCookGeneration; return pending.promise; };
   const completion = evaluate(pipelineCode, f.owner, f.values);
   f.state.enterSerialSeq = f.state.world.enterSerial = 8;
-  f.state.render.firstFlightResidencyHoldUntil = 99;
+  getLoadSession(f.state).holds.firstFlightResidencyUntil = 99;
   pending.resolve({ ok: true });
   await completion;
   assert.equal(f.state.render.sectorShellAdmission, true);
-  assert.equal(f.state.render.firstFlightResidencyHoldUntil, 99);
+  assert.equal(getLoadSession(f.state).holds.firstFlightResidencyUntil, 99);
 });
 test('actual pipeline captures entry before a provider synchronously starts restore', async () => {
   const f = fixture();
@@ -1103,7 +1106,7 @@ test('actual pipeline normal completion still releases admission', async () => {
   f.state.render.runArrivalMaterialization = (_sector, _epoch, receipt) => { f.owner._liveSectorCookGeneration++; if (receipt) receipt.generation = f.owner._liveSectorCookGeneration; return Promise.resolve({ ok: true }); };
   await evaluate(pipelineCode, f.owner, f.values);
   assert.equal(f.state.render.sectorShellAdmission, false);
-  assert.equal(f.state.render.firstFlightResidencyHoldUntil, 12);
+  assert.equal(getLoadSession(f.state).holds.firstFlightResidencyUntil, 12);
 });
 
 test('worker sector serial survives event replay until its current cook settles', async (t) => {
@@ -1207,7 +1210,7 @@ test('current pause early-out drains live FIFO rather than stranding it', async 
 });
 function enterFixture() {
   const f = fixture();
-  f.owner._sessionRecookKeepGpu = true;
+  getLoadSession(f.owner).keepGpu = true;
   f.owner._syncFoundrySet = () => false;
   f.owner._publishAssetResidencyDiagnostics = () => f.marks.push('diagnostics');
   f.owner._publishAssetResidencyDiagnosticsDeferred = () => f.marks.push('diagnostics');
@@ -1317,7 +1320,7 @@ test('actual restore plus keep-GPU preserves replacement hold from old pipeline'
   f.owner._sessionLiveSectorCookedId = 'ceres';
   f.values.POST_PROCESS_ROUTE = { BLOOM: 'bloom', GRAPH: 'graph' };
   f.values.reattachResidentGpuMeshes = () => {};
-  f.state.render.firstFlightResidencyHoldUntil = null;
+  getLoadSession(f.state).holds.firstFlightResidencyUntil = null;
   f.state.render.sectorShellAdmissionSerial = 8;
   assert.equal((await evaluate(preflightCode, f.owner, f.values)()).reason, 'session-recook-keep-gpu');
   assert.equal(f.owner._liveSectorCookGeneration, 1);
@@ -1325,7 +1328,7 @@ test('actual restore plus keep-GPU preserves replacement hold from old pipeline'
   await pipeline;
   assert.equal(f.state.render.sectorShellAdmission, true);
   assert.equal(f.state.render.sectorShellAdmissionSerial, 8);
-  assert.equal(f.state.render.firstFlightResidencyHoldUntil, null);
+  assert.equal(getLoadSession(f.state).holds.firstFlightResidencyUntil, null);
   restore.boundary.resolve();
   await restoring;
 });
@@ -1348,7 +1351,7 @@ function preflightFixture() {
   // This fixture isolates the sector-preflight owner after the exact first-picture
   // seal. Use the real renderer method's guarded idempotent path, not a fake success callback.
   bindRendererOwnerMethods(f.owner);
-  f.owner._openingFirstPicturePrepared = true;
+  getLoadSession(f.owner).picture.prepared = true;
   f.state.render.openingGraphPublicationFrozen = true;
   Object.assign(f.values, {
     // Full-sector cook is now the survival path; ordinary Adventure is tested below through
@@ -1645,10 +1648,10 @@ test('preflight same-sector cancellation returns cleanly without stale finalizer
   await nextTurn();
   const newerIds = new Set(['replacement']);
   f.state.world.enterSerial = 8;
-  f.state.render.liveSectorFirstFlightIds = newerIds;
+  getLoadSession(f.state).roster.liveSectorFirstFlightIds = newerIds;
   f.opening.resolve({ settled: true });
   assert.equal((await run).reason, 'sector-superseded');
-  assert.equal(f.state.render.liveSectorFirstFlightIds, newerIds);
+  assert.equal(getLoadSession(f.state).roster.liveSectorFirstFlightIds, newerIds);
   assert.deepEqual(f.marks, []);
 });
 
@@ -1788,7 +1791,7 @@ test('normal pipeline skip without generation mint still releases its own latch'
   f.values.gpu.software = true;
   await evaluate(pipelineCode, f.owner, f.values);
   assert.equal(f.state.render.sectorShellAdmission, false);
-  assert.equal(f.state.render.firstFlightResidencyHoldUntil, 12);
+  assert.equal(getLoadSession(f.state).holds.firstFlightResidencyUntil, 12);
 });
 
 test('actual compile receipt prevents same-entry nested cook from lending its generation to old pipeline', async () => {
@@ -2233,8 +2236,8 @@ function swarmFixture(flagEnabled) {
   };
   f.state.render.cookLiveSceneGpu = async () => {
     f.marks.push('gpu-cook');
-    f.state.render.idsAtCook = f.state.render.liveSectorFirstFlightIds
-      ? [...f.state.render.liveSectorFirstFlightIds] : null;
+    f.state.render.idsAtCook = getLoadSession(f.state).roster.liveSectorFirstFlightIds
+      ? [...getLoadSession(f.state).roster.liveSectorFirstFlightIds] : null;
     return { ok: true };
   };
   f.state.render.preparePostOpeningPipelines = async () => { f.marks.push('post-opening'); };
@@ -2243,7 +2246,7 @@ function swarmFixture(flagEnabled) {
 
 test('LOAD-02 flag-on: survival preflight seals the exact in-view picture and returns early', async () => {
   const f = swarmFixture(true);
-  f.state.render.openingFirstPictureReady = true;
+  getLoadSession(f.state).picture.ready = true;
   f.opening.resolve({ settled: true });
   const result = await flush(f.preflight(), f.frames);
   assert.equal(result.swarmFirstPicture, true);
@@ -2281,13 +2284,13 @@ test('LOAD-02 flag-off: survival preflight runs the unchanged broad cook', async
 
 test('LOAD-02 deferred leg waits for the first flight paint, then runs the full cook', async () => {
   const f = swarmFixture(true);
-  f.state.render.openingFirstPictureReady = false;
+  getLoadSession(f.state).picture.ready = false;
   f.opening.resolve({ settled: true });
   let done = false;
   const run = f.preflight({ deferredAfterFirstPicture: true }).then(r => { done = true; return r; });
   await nextTurn();
   assert.equal(done, false, 'the tail leg must hold until the outer gate commits the picture');
-  f.state.render.openingFirstPictureReady = true;
+  getLoadSession(f.state).picture.ready = true;
   f.state.mode = 'flight';
   await nextTurn();
   assert.equal(done, false, 'admission and flight mode alone do not release the broad cook');
@@ -2316,7 +2319,7 @@ test('LOAD-02 deferred leg retires when its admission is replaced', async () => 
 test('LOAD-02 deferred leg after an admitted flight paint proceeds without waiting', async () => {
   const f = swarmFixture(true);
   f.state.mode = 'flight';
-  f.state.render.openingFirstPictureReady = true;
+  getLoadSession(f.state).picture.ready = true;
   f.state.render.firstPlayableFrameAt = 10;
   f.opening.resolve({ settled: true });
   const result = await flush(f.preflight({ deferredAfterFirstPicture: true }), f.frames);

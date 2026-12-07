@@ -17,6 +17,9 @@ import {
   textureGpuResident,
 } from '../src/render/startupGpuResidency.js';
 import { stampInstanceResidency } from '../src/render/residencyManager.js';
+import { getLoadSession } from '../src/render/loadSession.js';
+// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
+globalThis.getLoadSession = getLoadSession;
 
 const RENDERER_SOURCE = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 
@@ -819,7 +822,7 @@ test('live mesh builds hold unready geometry behind the residency latch', () => 
     'the live-build latch must be scoped to flight — loading builds are sealed by the census');
 });
 
-// state.render.openingSubmissionPlan is null at cook time on KHR runners (the warmup never
+// getLoadSession(state).picture.plan is null at cook time on KHR runners (the warmup never
 // publishes there; prepareOpeningGpuResources self-builds into a local) and stale on jump
 // cooks (it is the opening picture, not the arrival picture). The cook must census the
 // picture itself rather than read the stored manifest.

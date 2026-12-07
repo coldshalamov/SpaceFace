@@ -160,12 +160,12 @@ try {
       const rawIds = Array.isArray(value.uncapturedGeometryBufferIds) ? value.uncapturedGeometryBufferIds : [];
       const geometryIds = list(rawIds), ids = new Set(geometryIds);
       const render = window.SF?.state?.render || null;
-      const receiptPlan = render?.openingSubmissionReceipt?.plan || null;
+      const receiptPlan = render?.loadSession?.picture.receipt?.plan || null;
       const planSubjects = Array.isArray(receiptPlan?.compileSubjects)
         ? receiptPlan.compileSubjects.filter((subject) => subject && typeof subject === 'object') : [];
       const plannedLeaves = new Set(planSubjects);
-      const firstDrawObjects = render?.openingFirstDrawIdentityCensus?.objects instanceof Map
-        ? render.openingFirstDrawIdentityCensus.objects : null;
+      const firstDrawObjects = render?.loadSession?.picture.firstDrawIdentity?.objects instanceof Map
+        ? render.loadSession?.picture.firstDrawIdentity.objects : null;
       const scene = window.SF?.registry?.get?.('render')?.scene || null;
       const owners = [], seenObjects = new WeakSet();
       let traversedObjects = 0, traversalTruncated = false, ownersTruncated = false;
@@ -211,7 +211,7 @@ try {
         traversal: { traversedObjects, maxObjects: MAX_TRAVERSED_OBJECTS, truncated: traversalTruncated,
           plannedLeaves: planSubjects.length },
         timestamps: { worldSubmittedFrames: finite(render?.worldSubmittedFrames),
-          openingSubmissionFirstDrawSubmittedAt: finite(render?.openingSubmissionFirstDrawSubmittedAt),
+          openingSubmissionFirstDrawSubmittedAt: finite(render?.loadSession?.picture.firstDrawSubmittedAt),
           firstPlayableFrameAt: finite(render?.firstPlayableFrameAt), firstPlayablePaintAt: finite(render?.firstPlayablePaintAt) } };
     };
     console.info = function (...args) {

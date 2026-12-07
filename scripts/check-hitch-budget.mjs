@@ -309,7 +309,7 @@ async function waitForStressAssets(page) {
     const authoredPartLibrary = await promiseStatus(renderState.authoredPartLibraryReady);
     const pipelinePrecompile = await promiseStatus(renderState.pipelinePrecompileReady);
     const backgroundPipelinePrecompile = await promiseStatus(renderState.backgroundPipelinePrecompileReady);
-    const exactPipelineWarmup = await promiseStatus(renderState.exactPipelineWarmupReady);
+    const exactPipelineWarmup = await promiseStatus(renderState.loadSession?.promises.exactPipelineWarmup);
     if (!authoredPartLibrary.settled || !pipelinePrecompile.settled
       || !backgroundPipelinePrecompile.settled || !exactPipelineWarmup.settled) return false;
     const scene = state && state.render && state.render.scene;
@@ -362,7 +362,7 @@ async function waitForRenderWarmup(page) {
       render && render.backgroundPipelinePrecompileReady,
       'backgroundPipelinePrecompileReady',
     );
-    const exactPipelineWarmup = await wait(render && render.exactPipelineWarmupReady, 'exactPipelineWarmupReady');
+    const exactPipelineWarmup = await wait(render && render.loadSession?.promises.exactPipelineWarmup, 'exactPipelineWarmupReady');
     window.__SF_RENDER_WARMUP_READY__ = authoredPartLibrary.settled
       && pipelinePrecompile.settled
       && backgroundPipelinePrecompile.settled
@@ -432,7 +432,7 @@ async function warmStressPipelines(page) {
     await wait(render && render.authoredPartLibraryReady);
     await wait(render && render.pipelinePrecompileReady);
     await wait(render && render.backgroundPipelinePrecompileReady);
-    await wait(render && render.exactPipelineWarmupReady);
+    await wait(render && render.loadSession?.promises.exactPipelineWarmup);
     if (render && typeof render.compileCurrentPipelines === 'function') {
       await render.compileCurrentPipelines().catch(() => null);
     }

@@ -159,12 +159,12 @@ try {
         firstPicturePhase: render && render.openingFirstPicturePhase != null
           ? render.openingFirstPicturePhase : null,
         readiness: render ? {
-          openingFirstPictureReady: render.openingFirstPictureReady ?? null,
-          openingFirstPictureOwner: render.openingFirstPictureOwner ? {
-            generation: render.openingFirstPictureOwner.generation ?? null,
-            serial: render.openingFirstPictureOwner.serial ?? null,
-            sector: render.openingFirstPictureOwner.sector ?? null,
-            context: render.openingFirstPictureOwner.context ?? null,
+          openingFirstPictureReady: render.loadSession?.picture.ready ?? null,
+          openingFirstPictureOwner: render.loadSession?.picture.owner ? {
+            generation: render.loadSession?.picture.owner.generation ?? null,
+            serial: render.loadSession?.picture.owner.serial ?? null,
+            sector: render.loadSession?.picture.owner.sector ?? null,
+            context: render.loadSession?.picture.owner.context ?? null,
           } : null,
           liveSectorGpuAdmission: render.liveSectorGpuAdmission ?? null,
           sectorShellAdmission: render.sectorShellAdmission ?? null,
@@ -173,10 +173,10 @@ try {
           worldSubmittedFrames: render.worldSubmittedFrames ?? null,
           presentCount: render.presentCount ?? null,
           lastPresentDtMs: render.lastPresentDtMs ?? null,
-          openingSubmissionFirstDrawSubmittedAt: render.openingSubmissionFirstDrawSubmittedAt ?? null,
+          openingSubmissionFirstDrawSubmittedAt: render.loadSession?.picture.firstDrawSubmittedAt ?? null,
           rendererFrame: render.renderer?.info?.render?.frame ?? null,
-          preSubmitValidation: validation(render.openingSubmissionPreSubmitValidation),
-          submissionValidation: validation(render.openingSubmissionValidation),
+          preSubmitValidation: validation(render.loadSession?.picture.preSubmitValidation),
+          submissionValidation: validation(render.loadSession?.picture.validation),
           pendingPipelineAdmissions,
           veilLiftReason: render.veilLiftReason ?? null,
           veilStage: render.veilStage ?? null,

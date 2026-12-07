@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PNG } from 'pngjs';
 import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions, waitForPlayerBuildFlightDom } from '../scripts/lib/playerBuildResolutionEvidence.mjs';
+import { seedLoadSession } from './loadSessionSeed.mjs';
 
 function stubPage(t, canvas, source) {
   const previous = { window: globalThis.window, document: globalThis.document };
@@ -72,11 +73,11 @@ test('source opening evidence keeps the browser phase boundaries and the slow co
     { step: 'lane', ms: 90_000, t: 64_012 }, ...steps, exactResidency];
   const validation = { ok: false, reason: 'opening-admission-pending', pendingAdmissionHandles: 1, refusedFrames: 12 };
   const veilPreroll = { smoothRun: 4, waitedMs: 52 };
-  stubPage(t, null, { state: { render: {
+  stubPage(t, null, { state: { render: seedLoadSession({
     openingCookLedger, openingFirstPicturePhase, openingSubmissionFirstDrawSubmittedAt: 64_601,
     firstPlayableFrameAt: 64_607, veilShownAt: 162, veilLiftAt: 64_690, veilLiftCost: { at: 64_890 },
     veilLiftReason: 'first-draw', veilPreroll, openingSubmissionPreSubmitValidation: validation,
-  } } });
+  }) } });
   window.performance.now = () => 64_901;
   window.__SF_BOOT_TIMELINE__ = { marks: [
     { name: 'flight-entered', t: 115 }, { name: 'first-flight-frame', t: 145 },
@@ -123,13 +124,13 @@ test('source opening evidence keeps the browser phase boundaries and the slow co
 });
 
 test('source Adventure opening drops inherited Swarm timing while keeping the current reveal', (t) => {
-  const render = {
+  const render = seedLoadSession({
     openingCookLedger: [{ step: 'begin', startedAt: 100 }, { step: 'exact.residency', t: 15 }],
     openingFirstPicturePhase: { stage: 'residency', startedAt: 110, ms: 5 },
     openingSubmissionFirstDrawSubmittedAt: 140, firstPlayableFrameAt: 155,
     veilShownAt: 200, veilLiftAt: 240, veilLiftReason: 'first-draw',
     openingSubmissionPreSubmitValidation: { ok: false, reason: 'opening-admission-pending' },
-  };
+  });
   stubPage(t, null, { state: { render } });
   window.performance.now = () => 500;
   window.__SF_BOOT_TIMELINE__ = { marks: [

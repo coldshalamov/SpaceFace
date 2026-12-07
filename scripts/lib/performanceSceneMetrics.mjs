@@ -292,7 +292,7 @@ export function collectPerformancePipelineReadiness({
     authoredEntityStates: authored.entities,
     authoredPartLibraryPromisePresent: isPromiseLike(renderState.authoredPartLibraryReady),
     pipelinePrecompilePromisePresent: isPromiseLike(renderState.pipelinePrecompileReady),
-    exactPipelineWarmupPromisePresent: isPromiseLike(renderState.exactPipelineWarmupReady),
+    exactPipelineWarmupPromisePresent: isPromiseLike(renderState.loadSession?.promises.exactPipelineWarmup),
     meshBuildQueueRemaining: queueRemaining,
     meshReconcileDirty: renderSystem?._meshReconcileDirty === true,
     pipelineCompilePending: finiteOrNull(renderState.pipelineAdmissions?.pending),

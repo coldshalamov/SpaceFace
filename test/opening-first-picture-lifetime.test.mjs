@@ -6,6 +6,10 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createSnapshotFence, packPresentationWorldToFenceSteps } from '../src/render/snapshotFence.js';
+import { getLoadSession } from '../src/render/loadSession.js';
+import { seedLoadSession } from './loadSessionSeed.mjs';
+// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
+globalThis.getLoadSession = getLoadSession;
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const canonicalRendererPath = path.resolve(
@@ -52,7 +56,7 @@ function ownerFixture() {
     contextRestoreSeq: 2,
   };
   const owner = Object.create(renderSystem);
-  Object.assign(owner, {
+  Object.assign(owner, seedLoadSession({
     state,
     renderer: nativeRenderer,
     scene: {},
@@ -70,7 +74,7 @@ function ownerFixture() {
     _deferNoncriticalMeshStreaming: false,
     _activityFrame: { prior: true },
     _activityFrameTick: 17,
-  });
+  }));
   return { owner, state, renderState, nativeRenderer };
 }
 
@@ -112,7 +116,7 @@ test('disposed opening owner closes a parked publish iterator without retry, fal
     assert.equal(counters.started, 1, 'the real publish driver reached its first yield');
     // The current loading owner freezes publication only at the final census. Stamp retirement
     // sentinels here so the stale-finally check still detects a write after disposal.
-    fixture.owner._openingFirstPicturePrepared = true;
+    getLoadSession(fixture.owner).picture.prepared = true;
     fixture.renderState.deferNoncriticalMeshStreaming = true;
     fixture.owner._rendererResourcesDisposed = true;
     fixture.owner.state = null;
@@ -121,7 +125,7 @@ test('disposed opening owner closes a parked publish iterator without retry, fal
     assert.equal(counters.resumed, 0, 'a disposed owner never resumes the generator body');
     assert.equal(counters.closed, 1, 'the parked iterator is closed exactly once');
     assert.equal(syncFallbackCalls, 0, 'cancellation never runs the permissive sync fallback');
-    assert.equal(fixture.owner._openingFirstPicturePrepared, true,
+    assert.equal(getLoadSession(fixture.owner).picture.prepared, true,
       'stale cleanup does not rewrite the disposed owner latch');
     assert.equal(fixture.renderState.deferNoncriticalMeshStreaming, true,
       'stale cleanup does not write through the disposed state');
@@ -164,7 +168,7 @@ test('replacement owner generation cancels publish and upgrade waits without tou
     fixture.owner.renderer = successorRenderer;
     fixture.owner._rendererGeneration = 7;
     fixture.owner._contextRecovery = { generation: 4 };
-    fixture.owner._openingFirstPicturePrepared = true;
+    getLoadSession(fixture.owner).picture.prepared = true;
     fixture.owner._openingPublishDegradeEpoch = 91;
     fixture.owner._openingPublishDegradeVerdict = 'successor-cache';
     parked.resolve();
@@ -172,7 +176,7 @@ test('replacement owner generation cancels publish and upgrade waits without tou
     assert.equal(counters.resumed, 0);
     assert.equal(counters.closed, 1);
     assert.equal(syncFallbackCalls, 0, 'replacement cancellation skips sync fallback');
-    assert.equal(fixture.owner._openingFirstPicturePrepared, true,
+    assert.equal(getLoadSession(fixture.owner).picture.prepared, true,
       'the old call does not clear the replacement owner readiness latch');
     assert.equal(fixture.owner._openingPublishDegradeEpoch, 91);
     assert.equal(fixture.owner._openingPublishDegradeVerdict, 'successor-cache');
@@ -206,7 +210,7 @@ test('live owner preserves one TypeError re-mint and successful second publish',
   assert.equal(result, true);
   assert.equal(publishCalls, 3, 'initial fault remints once, then final publication runs once');
   assert.equal(syncFallbackCalls, 0, 'a live owner still succeeds before the sync fallback');
-  assert.equal(fixture.owner._openingFirstPicturePrepared, true);
+  assert.equal(getLoadSession(fixture.owner).picture.prepared, true);
 });
 
 test('opening snapshot pack retires the parked frame writer and owns the fence through commit', () => {

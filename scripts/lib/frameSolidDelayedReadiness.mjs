@@ -261,7 +261,7 @@ export function installFrameSolidDelayedReadiness(config = {}) {
     return values.slice(0, 16);
   };
   const openingCohortFor = (entity, root) => {
-    const cohort = render.openingAdmissionCohort || null;
+    const cohort = render.loadSession?.picture.admissionCohort || null;
     const identities = cohort && Array.isArray(cohort.identities) ? cohort.identities : [];
     const candidates = rootIdentityCandidates(entity, root);
     const matched = candidates.filter((candidate) => identities.includes(candidate));
