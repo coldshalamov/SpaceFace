@@ -100,7 +100,7 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 3 | [CX-057](design/program/codex/CX-057-teach-by-play.md) | I/C/D | # CX-057: Teach by play. The first ten minutes teach every verb without a wall of text |
 | 3 | [CX-064](design/program/codex/CX-064-side-modes-finished-or-hidden.md) | D/M | # CX-064: Side modes are finished or not reachable: the rover, Field Build, third-person and planets |
 | 3 | [CX-070](design/program/codex/CX-070-web-release.md) | M/I | # CX-070: The web release. Strangers open a link and play a smooth, complete game: fast, cached, honest about limits |
-| 3 | [CX-085](design/program/codex/CX-085-the-electron-shell.md) | M/I | # CX-085: The Play SpaceFace shell. It launches like a real game: one click, full screen, the right icon, never a dev window |
+| 3 | [CX-085](docs/systems/platforms.md) | M/I | # CX-085: The Play SpaceFace shell. It launches like a real game: one click, full screen, the right icon, never a dev window |
 | 3 | [CX-092](docs/systems/weapons.md) | B | # CX-092: The gun families complete. Every family distinct in damage, kick, rhythm, sound and look |
 | 3 | [CX-106](design/program/codex/CX-106-the-first-five-minutes-scored.md) | C/D/I | # CX-106: The first five rounds, scripted second by second. Five lessons, each one the easiest way to win, ending in a boss you feed |
 | 3 | [CX-113](design/program/codex/CX-113-boss-design-sheets.md) | C | # CX-113: Boss design sheets. Exact phases, telegraphs, timings, weak points and deaths for all six (implements CX-021) |
@@ -141,8 +141,8 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 4 | [CX-058](design/program/codex/CX-058-settings-that-respect-the-player.md) | I | # CX-058: Settings that respect the player: one preset chosen once, full remapping, real accessibility |
 | 4 | [CX-061](docs/systems/audio.md) | J/I | # CX-061: Radio and barks. One voice, the right mode, never twice, never over the action |
 | 4 | [CX-068](design/program/codex/CX-068-madame-kiln-hosts-the-pit.md) | C/J | # CX-068: Madame Kiln hosts the Pit. Swarm is a show with a host who notices what you do |
-| 4 | [CX-071](design/program/codex/CX-071-phones.md) | I/M | # CX-071: Phones. Landscape twin-stick play that feels native, at a steady frame rate, with readable text |
-| 4 | [CX-072](design/program/codex/CX-072-controllers.md) | I | # CX-072: Controllers. Full parity, the right glyphs, and rumble that tells you mass |
+| 4 | [CX-071](docs/systems/platforms.md) | I/M | # CX-071: Phones. Landscape twin-stick play that feels native, at a steady frame rate, with readable text |
+| 4 | [CX-072](docs/systems/platforms.md) | I | # CX-072: Controllers. Full parity, the right glyphs, and rumble that tells you mass |
 | 4 | [CX-086](design/program/codex/CX-086-ships-move-like-machines.md) | H/B | # CX-086: Ships move like machines. Thrusters fire where the physics says, hulls bank, and engines show effort |
 | 4 | [CX-087](docs/systems/asteroid-works.md) | H | # CX-087: Rocks and fields. Asteroids look heavy, varied and lit, because they are the game's ammunition |
 | 4 | [CX-088](design/program/codex/CX-088-region-skies.md) | H/E | # CX-088: Region skies you'd recognise in a screenshot. Each region has its sky, its sun and its light |

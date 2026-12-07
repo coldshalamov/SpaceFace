@@ -4,7 +4,7 @@
 Owner directive: make "drive the ship from behind" a complete game experience. This folder is the
 program's scoped work ledger (tickets, gate state, evidence index). Authority: the owner directive,
 then `AGENTS.md`, `ARCHITECTURE.md`, Finish README; detail authority `docs/RACING_MODE.md` and
-`design/program/RACING_FLIGHT_PROGRAM.md`. The Finish controller owns integration/publication;
+`docs/systems/racing.md`. The Finish controller owns integration/publication;
 this program builds verified exact-path changes and does not race it.
 
 ## G0 ground truth (HEAD 3713cd0923d0, 2026-11-04)

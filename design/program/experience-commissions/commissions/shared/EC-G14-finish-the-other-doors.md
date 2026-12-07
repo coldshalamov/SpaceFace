@@ -101,7 +101,7 @@ Finished public-mode boundaries and current RF integration; sector agents preser
 ## Existing owners and coordination
 
 - `docs/RACING_MODE.md`
-- `design/program/RACING_FLIGHT_PROGRAM.md`
+- `docs/systems/racing.md`
 - `src/render/racingCameraBlend.js`
 - `src/data/combatLabSetups.js`
 - `src/data/survivalArenas.js`
