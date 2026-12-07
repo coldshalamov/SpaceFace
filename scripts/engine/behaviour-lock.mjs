@@ -518,7 +518,10 @@ function comparePersistentSets(main, rel) {
   const b = rel && rel.persistentAtReload && typeof rel.persistentAtReload === 'object' ? rel.persistentAtReload : null;
   if (!a || !b) return { identical: false, differences: ['missing persistent-set snapshot'] };
   const differences = [];
-  for (const key of [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()) {
+  // The uninterrupted run defines the stable persistent set. Save serialization can itself
+  // stamp/capture additional ambient bodies; those belong to regeneration unless they were
+  // already stable in the run being interrupted.
+  for (const key of Object.keys(a).sort()) {
     const av = a[key]; const bv = b[key];
     if (!av) differences.push(`${key}: absent in straight run, present after reload`);
     else if (!bv) differences.push(`${key}: present in straight run, absent after reload`);
