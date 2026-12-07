@@ -63,10 +63,12 @@ export function createShakeAdmission(law = SHAKE_ADMISSION_LAW) {
 //   hull  - the player's own hull took a hard blow (>= 8 % of max hull in one hit)
 //   hero  - one of the four hero beats; one at a time, the only source of hitstop
 //   own   - the player's own continuous textures (boost, rope strain, the player's own tools)
-//   room  - everything else (other ships colliding, explosions, fodder kills, announcements...)
+//   room  - everything else
 //
-// room - and any cause the table does not know - is refused, and the gate counts every admission
-// and every refusal per cause so a test or a recording can read them. Pure and clock-parameterized
+// Only admitted classes are listed. R10 (FH1-DEL-CAMERA-HUSK): the refused room tiers are gone
+// from the table - any cause not named here (and any untagged caller) classes as 'room' and is
+// refused exactly as before, with the gate-ledger counters still recording every admission and
+// every refusal per cause so a test or a recording can read them. Pure and clock-parameterized
 // (sim seconds): no ambient time, no randomness, no simulation writes.
 export const CAMERA_CAUSE_CLASS = Object.freeze({
   // the player's hull, hard blow (admitted by feel.js from the damage receipt, with its fraction)
@@ -90,35 +92,6 @@ export const CAMERA_CAUSE_CLASS = Object.freeze({
   establishing: 'own',
   boostFov: 'own',
   jumpFov: 'own',
-  // room events: named so the refusal counter says what was refused
-  hullHitEvent: 'room',   // the camera:shake mirror of a hit on the player; the damage receipt owns it
-  hullChip: 'room',       // a blow under the hard-hit floor
-  weaponKick: 'room',     // the player's own shot landing on something else
-  recoil: 'room',         // muzzle kick; the shot is felt on the weapon and the target
-  collision: 'room',
-  collisionFov: 'room',   // the FOV punch of any contact
-  hitFov: 'room',         // being hit never zooms the view (the vignette and the hit itself carry it)
-  killFov: 'room',
-  deathFov: 'room',
-  momentFov: 'room',
-  crunchFov: 'room',
-  masslineFov: 'room',
-  crunch: 'room',
-  explosion: 'room',
-  kill: 'room',
-  multiKill: 'room',
-  announce: 'room',
-  flyby: 'room',
-  whip: 'room',
-  tumble: 'room',
-  respawn: 'room',
-  moment: 'room',
-  charge: 'room',
-  drill: 'room',
-  gyreLaunch: 'room',
-  knot: 'room',
-  pickup: 'room',
-  presentation: 'room',
 });
 
 export const HULL_BLOW_MIN_FRACTION = 0.08;
