@@ -657,6 +657,14 @@ export function createSimulationRunner(state, registry, deps = {}) {
   return {
     fixedDt,
     maxSteps,
+    // Raise the owed time to exactly one tick (never more): the fallback twin of the worker clock's
+    // FixedStepClock.pullNextTick, used when a telekinesis edge arrives at almost-freeze pacing.
+    pullNextTick() {
+      if (!(state.accumulator + 1e-12 < fixedDt)) return 0;
+      const added = fixedDt - Math.max(0, Number.isFinite(state.accumulator) ? state.accumulator : 0);
+      state.accumulator = fixedDt;
+      return added;
+    },
     advance(frameDt, timeScale = state.timeScale, perCallStepCap = maxSteps) {
       assertOpen();
       const requestedStepCap = Number.isFinite(perCallStepCap)

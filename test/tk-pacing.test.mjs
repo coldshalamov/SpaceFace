@@ -90,3 +90,20 @@ test('the ease survives the realm boundary snapshot', () => {
   assert.ok(applyRemoteTimeEffectsSnapshot(main, 'sim', readLocalTimeEffectsSnapshot(sim)));
   assert.equal(main.timeScale, 1); assert.equal(readTimeEaseMs(main), 90);
 });
+
+test('fallback runner pullNextTick raises the owed time to exactly one tick, like the worker clock', async () => {
+  const { createSimulationRunner } = await import('../src/core/simulationRunner.js');
+  const { createGameState } = await import('../src/core/gameState.js');
+  const state = createGameState(5);
+  const runner = createSimulationRunner(state, { step() {} });
+  try {
+    state.accumulator = 0.004;
+    const added = runner.pullNextTick();
+    assert.ok(Math.abs(state.accumulator - runner.fixedDt) < 1e-12, 'exactly one tick is owed');
+    assert.ok(added > 0);
+    assert.equal(runner.pullNextTick(), 0, 'a whole tick already owed adds nothing');
+    state.accumulator = 0.5 * runner.fixedDt * 5;
+    runner.pullNextTick();
+    assert.ok(state.accumulator > runner.fixedDt, 'a larger debt is left alone');
+  } finally { runner.destroy?.(); }
+});

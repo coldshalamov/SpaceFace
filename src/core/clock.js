@@ -198,6 +198,17 @@ export class PacingRamp {
 // Below this eased pacing scale a telekinesis fire or cancel edge pulls the next tick forward.
 export const INSTANT_EDGE_PACING_BELOW = 0.2;
 
+// The main-thread fallback has no worker clock to pull. Its input system raises this request on an
+// instant edge (a fire, a tap that leaves aim, a cancel) and the presentation runner takes it once
+// per frame, pulling the runner's next tick forward if pacing is still almost frozen.
+let instantTickRequested = false;
+export function requestInstantTick() { instantTickRequested = true; }
+export function takeInstantTickRequest() {
+  const was = instantTickRequested;
+  instantTickRequested = false;
+  return was;
+}
+
 // Is this raw input descriptor one that must be read by the sim at once while time is almost
 // frozen? A left-mouse release (fire), a right-mouse tap (leaves aim) or a Backspace press (cancel). Right-mouse box drags are
 // not: the world keeps its slow crawl while the player draws.

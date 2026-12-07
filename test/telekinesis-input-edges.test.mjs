@@ -242,3 +242,29 @@ test('pad telekinesis does nothing when the pilot does not own it', () => {
     assert.deepEqual(state.input.telekinesisEdges, []);
   } finally { host.destroy(); }
 });
+
+test('fallback clock: a fire, a right tap and a cancel each raise the instant-tick request; a right drag does not', async () => {
+  const { takeInstantTickRequest } = await import('../src/core/clock.js');
+  const state = makeState();
+  const host = makeHost(state);
+  try {
+    takeInstantTickRequest();
+    // A right drag (a box) keeps the slow crawl.
+    down(host, state, 2);
+    host.ingestLaneDomEvent({ type: 'mouseup', button: 2, timeStamp: 1100 });
+    assert.equal(takeInstantTickRequest(), false, 'a drag is not an instant edge');
+    // A right tap leaves aim at once.
+    down(host, state, 2);
+    host.ingestLaneDomEvent({ type: 'mouseup', button: 2, tap: true, timeStamp: 1100 });
+    assert.equal(takeInstantTickRequest(), true, 'a tap is an instant edge');
+    assert.equal(takeInstantTickRequest(), false, 'the request is taken once');
+    // A left release that fires a cast.
+    state.player.telekinesis = { phase: 'aim' };
+    down(host, state, 0);
+    up(host, 0);
+    assert.equal(takeInstantTickRequest(), true, 'a fire release is an instant edge');
+    // Backspace cancels an open cast.
+    applyFlightKeyEvent(host, { code: 'Backspace', pressed: true });
+    assert.equal(takeInstantTickRequest(), true, 'a cancel is an instant edge');
+  } finally { host.destroy(); }
+});
