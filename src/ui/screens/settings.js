@@ -72,6 +72,15 @@ const TOUCH_LAYOUT_LABELS = Object.freeze({
 
 const SETTINGS_SHEET_ID = 'of-settings-css';
 
+// FH1-COPY-LINES: one plain sentence per picture and per frame cap, so each choice says what the player gets.
+const QUALITY_MODE_NOTE = 'High performance: smooth on laptops. Balanced: the usual look. High quality: the best look — it needs a strong graphics card.';
+const FRAME_CAP_OPTION_TEXT = Object.freeze({
+  0: 'Match your screen',
+  30: '30 fps — saves battery',
+  60: '60 fps — smooth motion',
+  120: '120 fps — for very fast screens',
+});
+
 function ensureSettingsStyles() {
   if (typeof document === 'undefined') return;
   if (document.getElementById(SETTINGS_SHEET_ID)) return;
@@ -991,8 +1000,9 @@ export const settingsScreen = {
         [['low', 'High performance'], ['medium', 'Balanced'], ['high', 'High quality']],
         () => isModePreset ? matched : '',
         value => this._applyPreset(ctx, value));
+      build.note(QUALITY_MODE_NOTE);
       rowToggle('VSync', () => vd.vsync, (v) => { this._set(ctx, 'video', 'vsync', v); publishFrameCap(ctx); });
-      rowSelect('Frame cap', () => String(normalizeFrameCap(vd.frameCap)), [0, 30, 60, 120].map((cap) => [String(cap), frameCapLabel(cap)]),
+      rowSelect('Frame cap', () => String(normalizeFrameCap(vd.frameCap)), [0, 30, 60, 120].map((cap) => [String(cap), FRAME_CAP_OPTION_TEXT[cap]]),
         (value) => {
           vd.frameCap = normalizeFrameCap(value);
           this._set(ctx, 'video', 'frameCap', vd.frameCap);
