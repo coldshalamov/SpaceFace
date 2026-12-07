@@ -1,5 +1,0 @@
-# CX-009 — Preserve the run when the simulation worker dies
-
-Base `07af5b793e`, master, shared checkout. Follow the production paths from `src/main.js`'s `onSimulationFailure` and `src/core/simLaneMain.js`'s channel failure into the existing runtime lifecycle and save/snapshot transport. The current failure callback closes the runtime and shows a failure presenter. Find the closest existing authoritative snapshot and a safe seam that can restore it into a new worker without restarting the page or losing a run. Preserve pending run generations, input release, single simulation authority, and saves.
-
-Return one bounded implementation slice as a unified patch in the runner receipt, with the specific failing test or recovery case it fixes. If the next coherent patch needs a new recoverable state boundary, include the production interface and the smallest focused test. Do not write source, tests, game data, save files, or the Git index. No game, browser, full suite, benchmarks, archive or search of Git history, builds, child agents, commits, or pushes. The other stability lanes own save rotation, opening asset admission, and physics contacts.
