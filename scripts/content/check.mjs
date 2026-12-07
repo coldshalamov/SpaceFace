@@ -41,7 +41,7 @@ const DATA_FILES = {
 
 // The id vocabularies the schemas reference, read from the owning tables at run time.
 async function referenceIdSets() {
-  const [weapons, ships, commodities, tech, mining, combatDefs, enemies, factions, doctrine] =
+  const [weapons, ships, commodities, tech, mining, combatDefs, enemies, factions, doctrine, modules] =
     await Promise.all([
       importRepoModule('src/data/weapons.js'),
       importRepoModule('src/data/ships.js'),
@@ -52,6 +52,7 @@ async function referenceIdSets() {
       importRepoModule('src/data/enemies.js'),
       importRepoModule('src/data/factions/index.js'),
       importRepoModule('src/ai/combatDoctrine.js'),
+      importRepoModule('src/data/modules.js'),
     ]);
   const weaponIds = weapons.WEAPONS.map((w) => w.id);
   return {
@@ -59,9 +60,7 @@ async function referenceIdSets() {
     techId: tech.TECH_NODES.map((t) => t.id),
     commodityId: commodities.COMMODITIES.map((c) => c.id),
     statusId: combatDefs.STATUS_DEFS.map((s) => s.id),
-    moduleId: [...new Set([
-      ...weapons.WEAPONS.flatMap((w) => (w.attackTraits || []).flatMap((t) => Array.isArray(t) ? [t[0]] : [t])),
-    ])],
+    moduleId: modules.MODULES.map((m) => m.id),
     shipId: ships.SHIPS.map((s) => s.id),
     factionId: [...factions.FACTION_BY_ID.keys()],
     doctrineId: Object.values(doctrine.CombatDoctrineId),

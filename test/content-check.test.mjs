@@ -76,6 +76,17 @@ for (const [file, kind, , path, missingProperty] of FIXTURES) {
   });
 }
 
+test('a weapon attackTrait that is not a module id fails', async () => {
+  const { WEAPONS } = await import('../src/data/weapons.js');
+  const base = WEAPONS.find((w) => Array.isArray(w.attackTraits) && w.attackTraits.length);
+  const bad = { ...base, id: 'wpn_fixture_bad_trait', attackTraits: ['mod_not_a_module'] };
+  const errors = await validateRows('weapon', [bad]);
+  assert.ok(
+    errors.some((e) => e.keyword === 'enum' && e.path === '/attackTraits/0'),
+    `an unknown attackTrait must fail, got: ${errors.map(formatError).join('; ')}`,
+  );
+});
+
 test('CLI over the real tables exits 0', () => {
   const stdout = execFileSync(process.execPath, [CHECK_SCRIPT], { encoding: 'utf8' });
   assert.match(stdout, /all kinds valid/);
