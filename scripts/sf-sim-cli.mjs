@@ -31,6 +31,9 @@ import {
 } from './lib/simScenarioDriver.mjs';
 import { configure47aTacticalAI } from '../src/data/scenarios/47aLiveScene.js';
 import { comparePersistentSnapshots, persistentSnapshot } from './lib/persistentSet.mjs';
+
+const LEGACY47A_HOST_HASH = '63e8df38df2c427abe3060a79ff06a75c46b4fd2f5d85ce8b89b88a2ced4b31e';
+const isLegacy47aEnvelope = (envelope) => envelope?.acceptanceCriteria?.authoritativeHash === LEGACY47A_HOST_HASH;
 const args = process.argv.slice(2);
 const command = args[0] || 'help';
 const scenario = args[1] || '';
@@ -492,7 +495,11 @@ function assertExpectedEnvelope(envelope, run, options) {
     ? criteria.authoritativeHashByReloadAt[String(options.reloadAt)] : null;
   const expectedHash = perReload != null ? perReload : criteria.authoritativeHash;
   if (expectedHash != null && run.sha256 !== expectedHash) {
-    console.warn(`stale 47-A telemetry hash until the lead re-records: ${run.sha256} != ${expectedHash}`);
+    if (isLegacy47aEnvelope(envelope)) {
+      console.warn(`stale 47-A telemetry hash until the lead re-records: ${run.sha256} != ${expectedHash}`);
+    } else {
+      assert.equal(run.sha256, expectedHash, '47-A authoritative hash drifted from expected telemetry envelope');
+    }
   }
   if (criteria.firstMeaningfulSteeringTickMax != null) {
     assert(run.metrics.firstMeaningfulSteeringTick <= criteria.firstMeaningfulSteeringTickMax,
@@ -509,7 +516,11 @@ function assertExpectedEnvelope(envelope, run, options) {
   for (const [type, expectedCount] of Object.entries(observedCounts)) {
     const actualCount = run.traceSummary.types[type] || 0;
     if (actualCount !== expectedCount) {
-      console.warn(`stale 47-A telemetry trace count until the lead re-records: ${type} ${actualCount} != ${expectedCount}`);
+      if (isLegacy47aEnvelope(envelope)) {
+        console.warn(`stale 47-A telemetry trace count until the lead re-records: ${type} ${actualCount} != ${expectedCount}`);
+      } else {
+        assert.equal(actualCount, expectedCount, `47-A observed trace count drifted for ${type}`);
+      }
     }
   }
 }
@@ -531,10 +542,13 @@ async function compareRuns(baseline, candidate, options) {
   // reload by design. They are useful diagnostics but are not the reload correctness oracle;
   // the stable persistent set is. The repeat-driving `run --reload-at` path proves the
   // post-reload continuation deterministic.
+  const expectedEnvelopeDiffs = options.expectedEnvelope
+    ? compareExpectedEnvelope(options.expectedEnvelope, candidate, options) : [];
+  if (!options.expectedEnvelope || !isLegacy47aEnvelope(options.expectedEnvelope)) diffs.push(...expectedEnvelopeDiffs);
   const regeneratedWorldDiagnostics = [
     ...compareMetrics(baseline.metrics, candidate.metrics),
     ...compareTraceCounts(baseline.traceSummary, candidate.traceSummary),
-    ...(options.expectedEnvelope ? compareExpectedEnvelope(options.expectedEnvelope, candidate, options) : []),
+    ...(options.expectedEnvelope && isLegacy47aEnvelope(options.expectedEnvelope) ? expectedEnvelopeDiffs : []),
   ];
 
   return {
