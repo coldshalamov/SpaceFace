@@ -11875,6 +11875,33 @@
      "intentAppend": "\n\nLEAD 23:05: building on deepseek (packet FH1-FLAGS-AI)."
     },
     "reason": "building deepseek"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.stock-hold-removal",
+    "fields": {
+     "status": "landed",
+     "landedIn": "c5f2ade3d9a",
+     "intentAppend": "\n\nLEAD 23:15: landed 637959147d9 (renderer stops emitting) and c5f2ade3d9a (sim listener, wait and 120 s ceiling deleted, event dropped from the main-to-sim surface, two tests rewritten, a pin test that the sim never waits on render). check:sim exact: the hold never engaged in the recorded flights. Not seen in a boot: early rounds before swarm-load lands may show stand-ins (the lead accepted that trade)."
+    },
+    "reason": "landed"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.swarm-load",
+    "fields": {
+     "intentAppend": "\n\nLEAD 23:15 TRIM: run:waveStockHold and the sim side are already gone (c5f2ade3d9a). Step 4 keeps only the renderer hold family (it now pauses ambient work and the residency poll); delete that and make the round load ahead through the session instead."
+    },
+    "reason": "trim after stock-hold-removal"
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.residency-plan-core",
+    "fields": {
+     "status": "building",
+     "intentAppend": "\n\nLEAD 23:15: building (Sonnet load-session builder, third job)."
+    },
+    "reason": "building claude"
    }
   ]
  }
