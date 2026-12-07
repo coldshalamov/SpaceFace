@@ -22,6 +22,7 @@
 // travelTimeS) evaluated against state.simTime. No rng, no wall clock, no accumulation drift.
 // The 47a golden never presses deploy, so the system is a strict no-op there.
 
+import { resolveAimPoint } from '../combat/aimPoint.js';
 import { MASS_SEED_DEF, MASS_SEED_CUT_REASONS } from '../data/massSeed.js';
 import { Masks } from '../core/entity.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
@@ -155,7 +156,7 @@ export function massSeedLaunchPlan(player, state) {
   // deploy and the row-493 preview read, so the marker never drifts from it.
   const reach = MASS_SEED_DEF.travelSpeed * MASS_SEED_DEF.travelTimeS * pilotPowerReachScale(state);
   // R17: the post lands AT the cursor (clamped to the reach), not at a fixed distance.
-  const aim = state.input && state.input.aimWorld;
+  const aim = resolveAimPoint(state);
   const aimDistance = aim && Number.isFinite(aim.x) && Number.isFinite(aim.z)
     ? Math.hypot(aim.x - spawnPos.x, aim.z - spawnPos.z) : reach;
   const travelDistance = Math.max(MASS_SEED_DEF.minReach, Math.min(reach, aimDistance));
@@ -182,7 +183,7 @@ function stakeable(entity, state) {
  * is nearest the cursor wins. One scan per press, never per tick.
  */
 export function massSeedStakeTarget(player, state) {
-  const aim = state && state.input && state.input.aimWorld;
+  const aim = state && state.entities ? resolveAimPoint(state) : null;
   if (!player || !player.pos || !aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return null;
   const reach = MASS_SEED_DEF.travelSpeed * MASS_SEED_DEF.travelTimeS * pilotPowerReachScale(state)
     + finite(player.radius, 6) + MASS_SEED_DEF.radius + MASS_SEED_DEF.spawnGap;
@@ -230,7 +231,7 @@ function ensureStakes(state) {
 // Same aim convention as impulse charges: aim point direction from the player when the cursor
 // paints a world point, else the nose. Pure; no allocation.
 function deployDirection(player, state) {
-  const aw = state.input && state.input.aimWorld;
+  const aw = resolveAimPoint(state);
   if (aw && Number.isFinite(aw.x) && Number.isFinite(aw.z)) {
     const dx = aw.x - player.pos.x;
     const dz = aw.z - player.pos.z;

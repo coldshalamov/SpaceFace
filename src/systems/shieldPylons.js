@@ -28,6 +28,7 @@
 // endpoint entities are not `flags.persistent`, so a save carries neither (save policy: every pair is
 // cleared on save:loaded, sector change, new game, death and docking).
 
+import { resolveAimPoint } from '../combat/aimPoint.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { maxFittedModuleMod } from '../core/fittedModules.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
@@ -105,7 +106,7 @@ function resolveRef(state, ref) {
 
 function aimPointFor(state, player) {
   const inp = state.input || {};
-  const aw = inp.aimWorld;
+  const aw = resolveAimPoint(state);
   let dx; let dz;
   if (aw && Number.isFinite(aw.x) && Number.isFinite(aw.z)) {
     dx = aw.x - player.pos.x; dz = aw.z - player.pos.z;

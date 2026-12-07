@@ -8,6 +8,7 @@
 // writes position, velocity, facing, thrust, or a hidden gyro. There is no radius slow, aim lock,
 // steering assist, or brake.
 
+import { resolveAimPoint } from '../combat/aimPoint.js';
 import { publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js';
 import { Masks } from '../core/entity.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
@@ -267,7 +268,7 @@ export const masslineSnares = {
   },
 
   _publishPreview(state, player) {
-    const preview = resolveTransverseSnarePreview(player, state.input && state.input.aimWorld, this._preview);
+    const preview = resolveTransverseSnarePreview(player, resolveAimPoint(state), this._preview);
     preview.publishedTick = state.tick;
     preview.receiptId = `snare_preview_${++this._previewSequence}`;
     ensurePlayerState(state).masslineSnarePreview = preview;
