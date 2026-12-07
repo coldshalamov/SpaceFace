@@ -412,7 +412,7 @@ export function createBarScreen(ctx) {
     const rows = expeditionBarRumorRowsForSector(info && info.sectorId, info && info.neighbors, sid());
     if (!rows.length) return '';
     const lines = rows.map((row) =>
-      `<li class="k-sentence">${escapeHtml(row.barRumor)} <button type="button" class="k-word k-word--fine sx-bar-offer__chart" data-expedition-sector="${escapeHtml(row.sectorId)}" aria-label="Chart ${escapeHtml(row.title)}">Chart</button></li>`
+      `<li class="k-sentence">${escapeHtml(row.barRumor)} <button type="button" ${stationControlAttrs('expedition-chart')} class="k-word k-word--fine sx-bar-offer__chart" data-expedition-sector="${escapeHtml(row.sectorId)}" aria-label="Chart ${escapeHtml(row.title)}">${stationControlLabel('expedition-chart')}</button></li>`
     ).join('');
     return `<section class="sx-bar-offer" aria-label="Expedition talk"><p class="k-sentence sx-bar-offer__state">Talk in the bar:</p><ul>${lines}</ul></section>`;
   }

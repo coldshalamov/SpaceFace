@@ -290,7 +290,7 @@ test('every station control label comes from the binding map', () => {
 
 test('station shell, market, shipworks, and accept controls resolve through the map', () => {
   const shell = bindStationMarkup(stationFrameHtml());
-  for (const id of ['find', 'comms', 'help', 'undock']) {
+  for (const id of ['comms', 'help', 'undock']) {
     assert.match(shell, new RegExp(`data-station-control="${id}"`));
     assert.match(shell, new RegExp(`data-control-label="${stationControlLabel(id)}"`));
     assert.ok(buttonInner(shell, id).includes(stationControlLabel(id)), id);

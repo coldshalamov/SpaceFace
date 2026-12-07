@@ -3,7 +3,7 @@
 import { BINDINGS } from '../bindings.js';
 
 export const STATION_CONTROLS = Object.freeze({
-  find: { label: 'Find a service' },
+  'expedition-chart': { label: 'Chart' },
   comms: { label: 'Comms', binding: 'comms' },
   help: { label: 'Help' },
   undock: { label: 'Undock', binding: 'dock', role: 'primary' },
@@ -160,7 +160,6 @@ export function markStationControl(node, id, opts) {
 function inferStationControlId(attrs) {
   const has = (re) => re.test(attrs);
   if (has(/\bsxb-launch\b/)) return 'undock';
-  if (has(/\bso-command-trigger\b/)) return 'find';
   if (has(/\bsx-comms__toggle\b/)) return 'comms';
   if (has(/\bsxb-help\b/)) return 'help';
   if (has(/data-camera="left"/)) return 'rotate-left';
