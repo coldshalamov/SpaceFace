@@ -159,17 +159,17 @@ export const DECKPLATE_TOKENS_CSS = `
   --dp-face-display:"Archivo", "Bricolage Grotesque", system-ui, sans-serif;
   --dp-face-read:"Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  /* The scale, px at 1920. The 12 px floor is an accessibility floor (check-type-floor), not a
-     style choice, so every step below body clamps to it. */
-  --dp-fs-etch:max(12px, calc(12px * var(--dp-s) * var(--sf-text-scale, 1)));   /* etched legend */
-  --dp-fs-data:max(12px, calc(14px * var(--dp-s) * var(--sf-text-scale, 1)));   /* dense readings */
-  --dp-fs-body:max(12px, calc(16px * var(--dp-s) * var(--sf-text-scale, 1)));   /* running copy */
-  --dp-fs-read:max(12px, calc(20px * var(--dp-s) * var(--sf-text-scale, 1)));   /* an emphasised reading */
-  --dp-fs-num:max(12px, calc(28px * var(--dp-s) * var(--sf-text-scale, 1)));   /* an instrument's number */
-  --dp-fs-menu:max(12px, calc(40px * var(--dp-s) * var(--sf-text-scale, 1)));   /* a menu item — a target, not a label */
-  --dp-fs-hero:max(12px, calc(56px * var(--dp-s) * var(--sf-text-scale, 1)));   /* the one hero number on a screen */
-  --dp-fs-title:max(12px, calc(80px * var(--dp-s) * var(--sf-text-scale, 1)));   /* the one screen title */
-  --dp-fs-name:max(12px, calc(132px * var(--dp-s) * var(--sf-text-scale, 1)));   /* the game's name, title screen only */
+  /* The scale, px at 1920. 14 px is the floor for every step (check-type-floor holds the flight HUD to it): a small
+     window never shrinks a word under it. */
+  --dp-fs-etch:var(--dp-fs-data);   /* retired 12 px role: now the 14 px data size; callers outside the flight skins move to --dp-fs-data as their screens do */
+  --dp-fs-data:max(14px, calc(14px * var(--dp-s) * var(--sf-text-scale, 1)));   /* dense readings */
+  --dp-fs-body:max(14px, calc(16px * var(--dp-s) * var(--sf-text-scale, 1)));   /* running copy */
+  --dp-fs-read:max(14px, calc(20px * var(--dp-s) * var(--sf-text-scale, 1)));   /* an emphasised reading */
+  --dp-fs-num:max(14px, calc(28px * var(--dp-s) * var(--sf-text-scale, 1)));   /* an instrument's number */
+  --dp-fs-menu:max(14px, calc(40px * var(--dp-s) * var(--sf-text-scale, 1)));   /* a menu item — a target, not a label */
+  --dp-fs-hero:max(14px, calc(56px * var(--dp-s) * var(--sf-text-scale, 1)));   /* the one hero number on a screen */
+  --dp-fs-title:max(14px, calc(80px * var(--dp-s) * var(--sf-text-scale, 1)));   /* the one screen title */
+  --dp-fs-name:max(14px, calc(132px * var(--dp-s) * var(--sf-text-scale, 1)));   /* the game's name, title screen only */
 
   /* ── Spacing: one unit, machined fits. ── */
   --dp-u:calc(4px * var(--dp-s));

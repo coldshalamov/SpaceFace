@@ -17,7 +17,7 @@ export const HULL_INTEGRITY_CSS = `
   background:none;
   box-shadow:none;
   color:var(--si-paper); font-family:var(--k-text, 'Instrument Sans'), Arial, sans-serif;
-  font-size:12px; line-height:1; font-variant-numeric:tabular-nums; text-shadow:none;
+  font-size:var(--dp-fs-data); line-height:1; font-variant-numeric:tabular-nums; text-shadow:none;
 }
 #hud .sf-bars.sf-bars--lamina, .sf-bars.sf-bars--lamina {
   display:flex; flex-direction:column; align-items:stretch; width:100%; max-width:272px;
@@ -36,7 +36,7 @@ export const HULL_INTEGRITY_CSS = `
 .sf-integrity__heading, .sf-integrity__identity, .sf-integrity__label,
 .sf-integrity__hull-state, .sf-integrity__shield-label, .sf-integrity__shield-state,
 .sf-integrity__shield-value, .sf-integrity__percent {
-  position:absolute; display:block; margin:0; padding:0; font-size:12px; line-height:1;
+  position:absolute; display:block; margin:0; padding:0; font-size:var(--dp-fs-data); line-height:1;
   white-space:nowrap; font-weight:600; text-transform:uppercase;
 }
 .sf-integrity .sf-integrity__heading { left:5.15%; top:5.75%; letter-spacing:.15em; color:var(--si-muted); }
@@ -56,11 +56,11 @@ export const HULL_INTEGRITY_CSS = `
 .sf-integrity[data-hull="destroyed"] .sf-integrity__gradient-edge { stop-color:var(--dp-danger, #ff5038); }
 .sf-integrity[data-hull="critical"] .sf-integrity__gradient-core,
 .sf-integrity[data-hull="destroyed"] .sf-integrity__gradient-core { stop-color:var(--dp-danger-hot, #ff8a70); }
-.sf-integrity .sf-integrity__percent { right:0; top:70%; color:var(--si-muted); font-size:14px; }
+.sf-integrity .sf-integrity__percent { right:0; top:70%; color:var(--si-muted); font-size:var(--dp-fs-read); }
 .sf-integrity .sf-integrity__hull-state { left:0; top:97%; color:var(--si-signal); letter-spacing:.10em; }
 .sf-integrity .sf-integrity__shield-readout { position:absolute; left:49.63%; top:67.2%; width:45.23%; height:25.28%; }
 .sf-integrity .sf-integrity__shield-label { left:0; top:0; color:var(--si-muted); letter-spacing:.08em; }
-.sf-integrity .sf-integrity__shield-value { right:0; top:0; font-size:14px; color:var(--si-signal); }
+.sf-integrity .sf-integrity__shield-value { right:0; top:0; font-size:var(--dp-fs-read); color:var(--si-signal); }
 .sf-integrity .sf-integrity__shield-rail, #hud .sf-integrity .sf-integrity__shield-rail {
   position:absolute; left:0; top:39%; display:block; width:100%; height:4px; overflow:visible;
 }

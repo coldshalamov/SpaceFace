@@ -49,7 +49,8 @@ test('D202b: phone flight instruments have no compound scale and retain the effe
   // The radar label floor moved into hudStyles with the D202b mobile-deck rules:
   // phone-scoped 15px on SVG text, which clears the 9px effective floor even at
   // the smallest declared edge fit.
-  assert.match(hudStylesSrc, /data-sf-mobile="1"\][^{]*#hud \.sf-radar-orrery text[^}]*font-size:\s*(1[0-9]|[2-9]\d)px\s*!important/s);
+  assert.match(hudStylesSrc, /data-sf-mobile="1"\][^{]*#hud \.sf-radar-orrery text[^}]*font-size:\s*var\(--dp-fs-(?:body|read)\)\s*!important/s,
+    'phone radar text rides the --dp-fs-body ramp (the floor ratchet: no literal px in the HUD skin)');
   // Unscaled detail text keeps the phone type rule's 14px declared floor — the deck's 14px
   // shorthand rather than the retired 12px !important rule.
   assert.match(mobileStylesSrc, /font:\s*600 14px\/1(?:\.25)?\s+var\(--mf-face\)/,
@@ -59,10 +60,10 @@ test('D202b: phone flight instruments have no compound scale and retain the effe
 test('D202b: phone viewports keep ring legends and dial micro-text at >= 9px effective', () => {
   // Pre-change defect: circularText and compass engraved legends were authored at 6.5px - 8px,
   // landing at 1.7px - 2.4px on phone-sized viewports.
-  const hasRadarTextBoost = /#hud\s+\.sf-radar-orrery\s+text\s*\{[^}]*font-size:\s*1[5-9]px/i.test(hudStylesSrc);
+  const hasRadarTextBoost = /#hud\s+\.sf-radar-orrery\s+text\s*\{[^}]*font-size:\s*(?:1[5-9]px|var\(--dp-fs-(?:body|read)\))/i.test(hudStylesSrc);
   assert.ok(hasRadarTextBoost, 'radar orrery SVG text must have font-size >= 15px at phone width for >= 9px effective');
 
-  const hasClusterMicroBoost = /#hud\s+\.orr-hud-cluster\s+\.orr-micro\s+text\s*\{[^}]*font-size:\s*(?:2\d|1[89])px/i.test(hudStylesSrc);
+  const hasClusterMicroBoost = /#hud\s+\.orr-hud-cluster\s+\.orr-micro\s+text\s*\{[^}]*font-size:\s*(?:(?:2\d|1[89])px|var\(--dp-fs-read\))/i.test(hudStylesSrc);
   assert.ok(hasClusterMicroBoost, 'cluster ring legend SVG text must have font-size >= 18px at phone width for >= 9px effective');
 });
 

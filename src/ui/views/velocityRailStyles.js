@@ -29,7 +29,7 @@ export const VELOCITY_RAIL_CSS = `
 .sf-cluster > .sf-kit-gauge.sf-speed, #hud .sf-cluster > .sf-kit-gauge.sf-speed { flex:0 0 auto; width:var(--sv-w); }
 .sf-speed .sf-speed__label, .sf-speed .sf-speed__reference, .sf-speed .sf-speed__unit,
 .sf-speed .sf-speed__extent, .sf-speed .sf-speed__zero {
-  position:absolute; margin:0; font-size:12px; font-weight:600; line-height:1;
+  position:absolute; margin:0; font-size:var(--dp-fs-data); font-weight:600; line-height:1;
   white-space:nowrap; font-variant-numeric:tabular-nums; letter-spacing:.04em; color:var(--sv-muted);
 }
 .sf-speed .sf-speed__label { left:6.75%; top:6.3%; font-weight:700; letter-spacing:.16em; }
@@ -91,7 +91,7 @@ export const VELOCITY_RAIL_CSS = `
   left:0; bottom:calc(100% + 10px); transform:none; width:max-content;
   box-sizing:border-box; max-width:min(100%, calc(100vw - 28px));
   white-space:pre-line; overflow-wrap:anywhere; padding:12px 14px; background:#0c141d; color:var(--sv-ink);
-  border:1px solid #6c8494; font-size:12px; line-height:1.5; z-index:12;
+  border:1px solid #6c8494; font-size:var(--dp-fs-data); line-height:1.5; z-index:12;
 }
 /* Make only this instrument's deck wide enough for its own reading. It no longer relies on the
    old 360px dial overhanging the weapon rail. Existing user drag transforms are untouched. */

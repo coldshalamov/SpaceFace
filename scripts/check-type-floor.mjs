@@ -30,6 +30,14 @@ const LIVE = [
   'station.css', 'commsradial.css', 'orbital.css',
 ];
 const FLOOR = 12;
+// The flight HUD's own skins hold the ratcheted floor: every word 14 px or more, on the --dp-fs-* ramp.
+// The rest of the UI still answers to FLOOR until its screens move; the 14 px ratchet widens file by file.
+const FLIGHT_FLOOR = 14;
+const FLIGHT_SKINS = Object.freeze([
+  'src/ui/orrery/visorHudSkin.js', 'src/ui/views/hudStyles.js',
+  'src/ui/views/hullIntegrityStyles.js', 'src/ui/views/velocityRailStyles.js',
+]);
+const floorFor = (file) => (FLIGHT_SKINS.includes(String(file).replaceAll(path.sep, '/')) ? FLIGHT_FLOOR : FLOOR);
 
 // A configured path may be absent only if named here. An empty allowlist means every LIVE
 // stylesheet and every JS_ROOTS entry is required; there is no implicit optional file.
@@ -113,7 +121,7 @@ export function auditTypeFloor(files = null, readFile = null) {
       while ((m = longhand.exec(code)) !== null) {
         inspected += 1;
         const v = parseFloat(m[1]);
-        if (v > 0 && v < FLOOR) findings.push({ file, line: i + 1, size: v, how: 'font-size' });
+        if (v > 0 && v < floorFor(file)) findings.push({ file, line: i + 1, size: v, how: 'font-size' });
       }
       // CANVAS FONTS THAT SILENTLY DO NOTHING. Canvas 2D parses `ctx.font` with the CSS font
       // shorthand parser, which does NOT resolve custom properties. `ctx.font = '11px var(--mono)'`
@@ -132,7 +140,7 @@ export function auditTypeFloor(files = null, readFile = null) {
       while ((m = shorthand.exec(code)) !== null) {
         inspected += 1;
         const v = parseFloat(m[2]);
-        if (v > 0 && v < FLOOR) findings.push({ file, line: i + 1, size: v, how: 'font shorthand' });
+        if (v > 0 && v < floorFor(file)) findings.push({ file, line: i + 1, size: v, how: 'font shorthand' });
       }
     });
   }
@@ -157,7 +165,7 @@ if (IS_DIRECT) {
       if (infraHits.length > 40) console.error(`  ... and ${infraHits.length - 40} more`);
     }
     if (typeHits.length) {
-      console.error(`\nFAIL — ${typeHits.length} declaration(s) render below the ${FLOOR}px floor.`);
+      console.error(`\nFAIL — ${typeHits.length} declaration(s) render below their floor (${FLOOR}px; ${FLIGHT_FLOOR}px in the flight HUD skins).`);
       console.error('INSTRUMENT_GRAMMAR §3 is binding: nothing renders below 12px, ever.\n');
       for (const f of typeHits.slice(0, 40)) {
         const size = f.size === 'var()' ? 'var()' : `${f.size}px`;
