@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-07T01:33:16.610Z",
+ "generated": "2026-12-07T01:57:34.153Z",
  "counts": {
   "jobs": 932,
   "firstHour": 605,
@@ -79,8 +79,8 @@
    "wave": 3,
    "ext": false,
    "jobs": [
+    "ui-screens.del-dead-maps",
     "render-frame.asset-loader-one-retain",
-    "ui-screens.style-tokens-lint",
     "engine.frame-clock-grow",
     "render-frame.cook-lods"
    ]
@@ -90,7 +90,7 @@
    "ext": false,
    "jobs": [
     "render-frame.residency-plan-core",
-    "ui-screens.kit-helpers-one",
+    "ui-screens.style-tokens-lint",
     "engine.legacy47a-reads",
     "ui-screens.title-recompose-art"
    ]
@@ -100,7 +100,7 @@
    "ext": false,
    "jobs": [
     "render-frame.program-cache",
-    "ui-screens.del-dead-maps",
+    "ui-screens.kit-helpers-one",
     "engine.tests-delete-pins",
     "content.pack-sector-index"
    ]
@@ -1878,32 +1878,39 @@
    "wave": 218,
    "ext": false,
    "jobs": [
-    "content.jobs-first-job-row"
+    "gameplay.weapon-identity-data"
    ]
   },
   {
    "wave": 219,
    "ext": false,
    "jobs": [
-    "content.text-notice-codemod-a"
+    "content.jobs-first-job-row"
    ]
   },
   {
    "wave": 220,
    "ext": false,
    "jobs": [
-    "gameplay.boss-plates"
+    "content.text-notice-codemod-a"
    ]
   },
   {
    "wave": 221,
    "ext": false,
    "jobs": [
-    "content.place-declaration"
+    "gameplay.boss-plates"
    ]
   },
   {
    "wave": 222,
+   "ext": false,
+   "jobs": [
+    "content.place-declaration"
+   ]
+  },
+  {
+   "wave": 223,
    "ext": false,
    "jobs": [
     "content.text-notice-codemod-b",
@@ -1911,7 +1918,7 @@
    ]
   },
   {
-   "wave": 223,
+   "wave": 224,
    "ext": false,
    "jobs": [
     "content.feed-fh-slice",
@@ -1919,18 +1926,11 @@
    ]
   },
   {
-   "wave": 224,
-   "ext": false,
-   "jobs": [
-    "gameplay.weapon-identity-data",
-    "content.onb-first-leg-breadcrumbs"
-   ]
-  },
-  {
    "wave": 225,
    "ext": false,
    "jobs": [
-    "gameplay.boss-room"
+    "gameplay.boss-room",
+    "content.onb-first-leg-breadcrumbs"
    ]
   },
   {
@@ -3583,7 +3583,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 224,
+   "wave": 218,
    "ext": false
   },
   "gameplay.telegraph-pool-bump": {
@@ -3615,7 +3615,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 3,
+   "wave": 4,
    "ext": false
   },
   "content.onb-wanted-line": {
@@ -3695,7 +3695,7 @@
    "hours": 7,
    "priority": null,
    "rank": 0,
-   "wave": 5,
+   "wave": 3,
    "ext": false
   },
   "ui-screens.del-media-dead": {
@@ -3719,7 +3719,7 @@
    "hours": 3,
    "priority": null,
    "rank": 0,
-   "wave": 4,
+   "wave": 5,
    "ext": false
   },
   "audio-save.aud-cue-table": {
@@ -5488,7 +5488,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 221,
+   "wave": 222,
    "ext": false
   },
   "content.boss-corsair-wing": {
@@ -5800,7 +5800,7 @@
    "hours": 2,
    "priority": null,
    "rank": 1,
-   "wave": 222,
+   "wave": 223,
    "ext": false
   },
   "content.sector-harbour-opening-cast": {
@@ -5808,7 +5808,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 223,
+   "wave": 224,
    "ext": false
   },
   "engine.wire-worker-reply-delete": {
@@ -5840,7 +5840,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 224,
+   "wave": 225,
    "ext": false
   },
   "meta.del-research-02": {
@@ -6416,7 +6416,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 218,
+   "wave": 219,
    "ext": false
   },
   "uiflight.lh-model-split": {
@@ -7496,7 +7496,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 220,
+   "wave": 221,
    "ext": false
   },
   "gameplay.boss-staged-death": {
@@ -7592,7 +7592,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 223,
+   "wave": 224,
    "ext": false
   },
   "content.voice-bus-shim": {
@@ -7680,7 +7680,7 @@
    "hours": 4,
    "priority": null,
    "rank": 1,
-   "wave": 219,
+   "wave": 220,
    "ext": false
   },
   "content.voice-calendar-once": {
@@ -7800,7 +7800,7 @@
    "hours": 3,
    "priority": null,
    "rank": 1,
-   "wave": 222,
+   "wave": 223,
    "ext": false
   },
   "F-PHONE-UI": {

@@ -4866,6 +4866,24 @@
      ]
     },
     "reason": "featureFlags.js belongs to engine.legacy47a-reads"
+   },
+   {
+    "op": "edit",
+    "id": "gameplay.weapon-identity-data",
+    "fields": {
+     "status": "building",
+     "intentAppend": "LEAD 20:58: packet FH1-WEAPON-IDENTITY on neon1 (180 min). Adds: the Rearm cards show EMP Disruptor M and RCS Disruptor M with one icon; every weapon gets an icon id in the one table. The wpn_siege_lance_l kick is held for the next simulation slot (the throw builder is the one sim writer)."
+    },
+    "reason": "building neon1"
+   },
+   {
+    "op": "edit",
+    "id": "ui-screens.del-dead-maps",
+    "fields": {
+     "status": "building",
+     "intentAppend": "LEAD 20:58: packet FH1-DEL-DEAD-MAPS on neon2 (240 min); settings.js and ui-bench hunks last behind a clean git status."
+    },
+    "reason": "building neon2"
    }
   ]
  }
