@@ -797,6 +797,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../systems/achievements.js",
   "../systems/devSectorJump.js",
   "../core/eventTrace.js",
+  "../core/bootCapability.js",
   "../core/runTransitionGuard.js",
   "../core/gameStartRecovery.js",
   "../runtime/workerContinueTransition.js",
