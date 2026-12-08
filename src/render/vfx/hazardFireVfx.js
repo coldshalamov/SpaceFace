@@ -132,14 +132,16 @@ function shared() {
   return resources;
 }
 
-function updateFlames(body, time, reduced) {
-  const now = reduced ? 0 : time;
-  if (now === body.flameTime && reduced === body.reduced) return;
+function updateFlames(body, time, motionReduced, flashReduced) {
+  const now = motionReduced ? 0 : time;
+  if (now === body.flameTime && motionReduced === body.reduced && flashReduced === body.flashReduced) return;
   body.flameTime = now;
-  body.reduced = reduced;
+  body.reduced = motionReduced;
+  body.flashReduced = flashReduced;
+  const amp = motionReduced ? 0 : flashReduced ? 0.35 : 1;
   for (let i = 0; i < body.flames.length; i++) {
     const flame = body.flames[i];
-    const flicker = reduced ? 0 : Math.sin(now * TAU * flame.hz + flame.phase);
+    const flicker = motionReduced ? 0 : amp * Math.sin(now * TAU * flame.hz + flame.phase);
     const width = flame.radius * (1 - 0.07 * flicker);
     pose.position.set(flame.x, body.top, flame.z);
     pose.rotation.set(0, flame.yaw + flicker * 0.24, 0);
@@ -341,14 +343,15 @@ export function updateFireBrazierVisuals(host, simNow, dt, a11y) {
   bind(host.bus);
   const now = Number.isFinite(simNow) ? simNow : 0;
   const tick = Number.isInteger(host.state?.tick) ? host.state.tick : Math.floor(now * 60);
-  const reduced = Boolean(a11y?.reducedMotion || a11y?.motionReduce || a11y?.reducedFlash || a11y?.flashReduce);
+  const motionReduced = a11y?.reducedMotion === true, flashReduced = a11y?.reducedFlash === true;
+  const dim = motionReduced || flashReduced;
   for (const root of roots.values()) {
-    if (root.parent && root.visible) updateFlames(root.userData.hazardFire, now, reduced);
+    if (root.parent && root.visible) updateFlames(root.userData.hazardFire, now, motionReduced, flashReduced);
   }
   if (wakes.size === 0) return;
   const ox = Number(host._frameMembrane?.origin?.x) || 0;
   const oz = Number(host._frameMembrane?.origin?.z) || 0;
-  for (const wake of wakes.values()) updateWake(wake, tick, reduced, host.scene, ox, oz);
+  for (const wake of wakes.values()) updateWake(wake, tick, dim, host.scene, ox, oz);
 }
 
 export function fireBrazierVisualDiagnostics() {

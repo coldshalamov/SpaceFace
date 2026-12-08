@@ -608,3 +608,11 @@ test('lean effects keep reduced motion and particle-quality scaling identical to
     resetRenderPathForTests();
   }
 });
+
+test('profiles carry the two booleans the VFX owners read', () => {
+  const at = (s) => { const p = resolveVfxAccessibilityProfile(s); return [p.motionReduced, p.flashReduced]; };
+  assert.deepEqual(at({}), [false, false]);
+  assert.deepEqual(at({ video: { motionReduce: true } }), [true, false]);
+  assert.deepEqual(at({ accessibility: { flashReduce: true } }), [false, true]);
+  assert.deepEqual(at({ video: { motionReduce: true, flashReduce: true } }), [true, true]);
+});

@@ -7,6 +7,7 @@ import { ActionPrimitiveComposer } from './actionPrimitives.js';
 import { writeStationSideEventVfxFrame, createStationSideEventVfxFrameScratch } from '../stationSideEventVfx.js';
 import { CERES_JOB_ACTION_VFX_PROFILES } from '../ceresJobActionVfx.js';
 import { readFrameOrigin } from '../frameCoordinates.js';
+import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { shouldDrawTableVfx, tableLookAtDelta, tableVfxDrawWuFromState } from '../tabletopPolicy.js';
 import { machineryPicture } from './effectsCause.js';
 import { worldNowFor } from '../worldFrame.js';
@@ -218,9 +219,7 @@ export class StationOperationVfx {
   update(state){
     if(this.disposed)return 0;const now=finite(worldNowFor(state),this.time),dt=Math.max(0,now-this.time);
     if(now<this.time)this.clear();this.time=now;if(!this.live&&!this.particles.live)return 0;
-    const video=state.settings?.video,a11y=state.settings?.accessibility;
-    const reduced=!!(video?.motionReduce||a11y?.reducedMotion||a11y?.motionReduce||a11y?.motionPreference==='reduce');
-    const flash=!!(video?.flashReduce||a11y?.reducedFlash||a11y?.flashReduce);
+    const prof=resolveVfxAccessibilityProfile(state.settings),reduced=prof.motionReduced,flash=prof.flashReduced;
     this.particleOptions.reducedMotion=reduced;this.particleOptions.reducedFlash=flash;
     if(reduced)this.particles.clear();else this.particles.update(dt,this.particleOptions);
     this.batch.begin(now,reduced,flash);this.live=0;

@@ -11,6 +11,7 @@ import { modelTruthNozzleOrigin, modelTruthPlumeSocketName, modelTruthSocketWorl
 import { isTumbling } from '../combat/tumbleStatus.js';
 import { chooseActionSlotVictim } from '../presentation/telegraphPriority.js';
 import { worldNowFor } from './worldFrame.js';
+import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 
 const recipe=(verb,color,life=.65,extra={})=>Object.freeze({verb,life,
   primitive:actionPrimitiveForVerb(verb),continuous:verb==='repair'||verb==='transfer',...extra,
@@ -407,9 +408,7 @@ export class ActionVfx {
     const now=finite(worldNowFor(state),this.time),elapsed=Math.max(0,now-this.time);
     if(now<this.time)this.clear();this.time=now;
     if(!this.live&&!this.particles.live)return 0;
-    const video=state.settings?.video,a11y=state.settings?.accessibility;
-    const reduced=!!(video?.motionReduce||a11y?.reducedMotion||a11y?.motionReduce||a11y?.motionPreference==='reduce');
-    const flash=!!(video?.flashReduce||a11y?.flashReduce||a11y?.reducedFlash);
+    const prof=resolveVfxAccessibilityProfile(state.settings),reduced=prof.motionReduced,flash=prof.flashReduced;
     this.particleOptions.reducedMotion=reduced;this.particleOptions.reducedFlash=flash;
     if(reduced)this.particles.clear();else this.particles.update(elapsed,this.particleOptions);
     readFrameOrigin(state,this.origin);this.batch.begin(now,reduced,flash);this.live=0;

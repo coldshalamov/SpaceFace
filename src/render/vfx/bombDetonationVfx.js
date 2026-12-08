@@ -7,6 +7,7 @@ import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
 import { ActionPrimitiveComposer, createActionPrimitivePrecompileMesh } from './actionPrimitives.js';
 import { worldNowFor } from '../worldFrame.js';
+import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 
 const TAU=Math.PI*2, CONTACTS=6, PIECES_PER_EVENT=24;
 const finite=(v,f=0)=>Number.isFinite(v)?v:f;
@@ -265,9 +266,7 @@ export class BombDetonationVfx {
     const now=finite(worldNowFor(state),this.time);if(now<this.time)this.clear();
     const dt=Math.max(0,now-this.time);this.time=now;
     if(!this.live&&!this.particles.live)return 0;
-    const video=state.settings?.video,a11y=state.settings?.accessibility;
-    const reduced=!!(video?.motionReduce||a11y?.reducedMotion||a11y?.motionReduce);
-    const flash=!!(video?.flashReduce||a11y?.flashReduce||a11y?.reducedFlash);
+    const prof=resolveVfxAccessibilityProfile(state.settings),reduced=prof.motionReduced,flash=prof.flashReduced;
     this.options.reducedMotion=reduced;this.options.reducedFlash=flash;
     if(reduced)this.particles.clear();else this.particles.update(dt,this.options);
     this.batch.begin(now,reduced,flash);this.live=0;this.stats.contacts=0;
