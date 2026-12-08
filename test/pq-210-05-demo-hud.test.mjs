@@ -25,7 +25,13 @@ test('the instrument cluster is a machined bezel, not a smoke overlay', () => {
 });
 
 test('swarm does not restyle the flight HUD into CSS cards', () => {
-  const swarm = crucibleCss.split('.sf-swarm-flight').slice(1).join('.sf-swarm-flight');
+  // Slice only the flight-HUD block: it runs from the first .sf-swarm-flight rule to the next
+  // section marker. A section after it (SWARM BENCH / REFIT) rounds its own cards on purpose.
+  const start = crucibleCss.indexOf('.sf-swarm-flight');
+  const end = crucibleCss.indexOf('/* ====', start);
+  assert.ok(start >= 0, 'crucible.css must carry the swarm flight-HUD block');
+  assert.ok(end > start, 'the swarm flight-HUD block must end at a section marker');
+  const swarm = crucibleCss.slice(start, end);
   assert.doesNotMatch(swarm, /border-radius/,
     'swarm must not round the HUD into app cards');
   assert.doesNotMatch(swarm, /154 230 238|#8ee8ff|#a9f1e7/,
