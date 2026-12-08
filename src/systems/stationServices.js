@@ -49,7 +49,8 @@ const FUEL_UNITS_PER_CELL = 24;
 const DECANT_MAX_CELLS_PER_PASS = 8;
 
 // Station catalog lookup — same source economy.stationInfo reads (SECTORS graph + live content
-// registry), duplicated as a small pure function so this file never reaches into economy.
+// registry), kept as a small pure lookup for yard sizing; the offer gate itself is
+// economy.stationOffersService (imported above).
 const STATION_INFO = new Map();
 for (const sec of SECTORS) {
   for (const st of sec.stations || []) {

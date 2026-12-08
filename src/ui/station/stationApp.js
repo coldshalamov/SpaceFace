@@ -40,6 +40,7 @@ import { createLedgerScreen } from './screens/ledger.js';
 import { createConcourseScreen } from './screens/concourse.js';
 import { buildServiceBundle, munitionsService } from './concourseModel.js';
 import { SECTORS } from '../../data/sectors.js';
+import { LONG_BERTH_STATION_ID, berthStageDef } from '../../data/longBerth.js';
 import { stationInfoFor } from '../../systems/missions.js';
 import { FACTION_BY_ID as FACTION_REC } from '../../data/factions.js';
 import { COMMODITY_BY_ID as CMDTY_REC, COMMODITY_NAME_BY_ID } from '../../data/commodities.js';
@@ -273,7 +274,10 @@ function resolveStation(ctx) {
         typeLabel: titleCaseWords(info.type || 'berth') + (info.size ? ' · Class ' + info.size : ''),
         factionId: info.factionId || null,
         factionName: fac ? fac.name : '',
-        services: Array.isArray(info.services) ? info.services.slice() : [],
+        // Same stage rule as concourseModel.resolveStationIdentity (the Long Berth row is created empty).
+        services: id === LONG_BERTH_STATION_ID
+          ? ((berthStageDef(Number(ctx.state?.longBerth?.stage) || 0)?.services) || []).slice()
+          : (Array.isArray(info.services) ? info.services.slice() : []),
       };
     }
     return { name: 'Station', typeLabel: 'Berth', factionName: '', services: [] };

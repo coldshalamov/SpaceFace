@@ -10,6 +10,7 @@ import { save } from '../src/save/saveSystem.js';
 import { LONG_BERTH_STATION_ID, berthStageDef } from '../src/data/longBerth.js';
 import { cargo } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
+import { buildConcourseDoors } from '../src/ui/station/concourseModel.js';
 import { missions } from '../src/systems/missions.js';
 import { makeShipEntitySpec, ships } from '../src/systems/ships.js';
 import {
@@ -536,4 +537,11 @@ test('the yard queue uses the one service rule: an empty services list offers no
       h.yard.destroy();
     }
   }
+});
+
+test('shipyard door follows the one offer rule: no listed services means no yard', () => {
+  const door = (services) => buildConcourseDoors({}, 'berth_runtime_x', { id: 'berth_runtime_x', services })
+    .find((d) => d.id === 'shipworks').summary;
+  assert.equal(door([]), 'Fitting inspection only', 'a berth listing no services runs no yard (stationOffersService rule)');
+  assert.notEqual(door(['repair']), 'Fitting inspection only', 'a berth listing repair keeps the stock summary');
 });
