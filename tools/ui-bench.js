@@ -88,8 +88,7 @@ const SCREENS = Object.freeze({
   base: () => import('../src/ui/screens/base.js').then((m) => m.baseScreen),
   crucible: () => import('../src/ui/screens/crucible.js').then((m) => m.crucibleScreen),
   // TITLE-01: the Swarm entrance as the title's SWARM door lands on it (the one-button PLAY state).
-  swarmPlay: () => Promise.all([import('../src/ui/screens/crucible.js'), import('../src/ui/crucibleLaunch.js')])
-    .then(([m, launch]) => { launch.requestSwarmPlayEntry(); return m.crucibleScreen; }),
+  swarmPlay: () => import('../src/ui/screens/crucible.js').then((m) => m.crucibleScreen),
   crucibleDraft: () => import('../src/ui/screens/crucibleDraft.js').then((m) => m.crucibleDraftScreen),
   crucibleRefit: () => import('../src/ui/screens/crucibleDraft.js').then((m) => m.crucibleRefitScreen),
   pilotCards: () => import('../src/ui/pilotCards.js').then((m) => m.pilotCardsScreen),
