@@ -163,3 +163,68 @@ test('a decal painted through the real ships system lands in the owned record', 
   assert.notEqual(sig(record), sig({ ...record, decalId: 'none' }),
     'changing the decal is a different paint job');
 });
+
+test('the Hitch wears one bold grin: a personal layer on its own sheet, aft, clear of the decal', async () => {
+  const { HITCH_GRIN } = await import('../src/render/illustratedStencils.js');
+  const { setSmileyAtlasImage, smileyCellRect } = await import('../src/render/smileyMark.js');
+  const { kestrelWearsHitchGrin } = await import('../src/render/partsLibrary.js');
+  const calls = [];
+  const loose = () => new Proxy(function () { return loose(); }, {
+    get: (_t, k) => (k === 'width' ? 10 : k === 'then' ? undefined : loose()),
+    apply: () => ({ width: 10, actualBoundingBoxAscent: 5, addColorStop() {} }),
+    set: () => true,
+  });
+  const makeCtx = (tag) => new Proxy({}, {
+    get: (_t, k) => (k === 'drawImage' || k === 'rect' || k === 'clip'
+      ? (...args) => calls.push({ tag, k, args })
+      : loose()),
+    set: () => true,
+  });
+  const savedDocument = globalThis.document;
+  let canvases = 0;
+  globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => makeCtx(`c${canvases++}`) }) };
+  try {
+    setSmileyAtlasImage({ width: 1024, height: 1024 });
+    const bounds = { center: [0, 0, 0], size: [12, 3, 6] };
+    const plain = stencilPayloadFor('concord', bounds, 0.3);
+    const hitch = stencilPayloadFor('concord', bounds, 0.3, { personal: 'hitch' });
+    const bare = stencilPayloadFor('none', bounds, 0.3, { personal: 'hitch' });
+    assert.equal(stencilPayloadFor('none', bounds, 0.3), null, 'no decal and no personal layer stays null');
+    assert.equal(plain.decalId, 'concord');
+    assert.equal(hitch.decalId, 'concord+hitch', 'the payload key differs with the personal layer');
+    assert.equal(bare.decalId, 'none+hitch', 'a bare deck still wears the grin');
+    assert.notEqual(plain.texture, hitch.texture);
+    assert.equal(hitch.strength, 1, 'wear never fades the grin');
+    assert.equal(stencilPayloadFor('concord', bounds, 0.9, { personal: 'hitch' }).strength, 1);
+    assert.ok(plain.strength < 0.85, 'an ordinary decal still takes the wear fade');
+
+    // The grin: diameter 0.15 of the sheet span, at the aft dorsal spot, inside the aft panel rect.
+    assert.equal(HITCH_GRIN.diameter, 0.15);
+    const grins = calls.filter(c => c.k === 'drawImage' && c.args.length === 5);
+    assert.ok(grins.length >= 1, 'the grin was drawn onto the sheet');
+    const g = grins[0].args;
+    const d = Math.round(1024 * 0.15);
+    assert.equal(g[0].width, d, 'the grin is 0.15 of the sheet span across');
+    assert.equal(Math.round(g[1] + d / 2), Math.round(1024 * HITCH_GRIN.u));
+    assert.equal(Math.round(g[2] + d / 2), Math.round(1024 * HITCH_GRIN.v));
+    const p = HITCH_GRIN.panel;
+    assert.ok(g[1] >= 1024 * p.u0 && g[1] + d <= 1024 * p.u1 && g[2] >= 1024 * p.v0 && g[2] + d <= 1024 * p.v1,
+      'the grin sits inside the aft panel rect');
+    // The decal drawer is clipped away from that same rect (even-odd hole).
+    const holes = calls.filter(c => c.k === 'rect' && c.args[0] === Math.round(1024 * p.u0) || (c.k === 'rect' && Math.abs(c.args[0] - 1024 * p.u0) < 1e-6));
+    assert.ok(holes.length >= 1, 'the aft panel rect is cut out of the decal layer');
+    assert.ok(calls.some(c => c.k === 'clip' && c.args[0] === 'evenodd'));
+    // The grin is the Foundry tag's own cell.
+    assert.equal(smileyCellRect().col, 0);
+    assert.equal(smileyCellRect().row, 3);
+  } finally {
+    setSmileyAtlasImage(null);
+    if (savedDocument === undefined) delete globalThis.document; else globalThis.document = savedDocument;
+  }
+
+  // Only the player's own Hitch wears it.
+  assert.equal(kestrelWearsHitchGrin({ ownedDecal: true, hitchHull: true }), true);
+  assert.equal(kestrelWearsHitchGrin({ ownedDecal: true, hitchHull: false }), false, 'another of the player hulls does not');
+  assert.equal(kestrelWearsHitchGrin({ ownedDecal: false, hitchHull: true }), false, 'a faction Hitch does not');
+  assert.equal(kestrelWearsHitchGrin({ decalId: 'concord' }), false, 'NPC palettes get no personal layer');
+});

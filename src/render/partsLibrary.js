@@ -14459,6 +14459,7 @@ export function flightRootTemplateKey({
       finish: palette && palette.finish,
       wear: palette && palette.wear,
       decalId: palette && palette.decalId,
+      hitchGrin: !!palette && kestrelWearsHitchGrin(palette),
       trimEmissive: palette && palette.trimEmissive,
     },
     // Whole-ship bodies also mount fitted weapons/modules on their sockets (PQ-176.04), so the
@@ -16995,6 +16996,17 @@ function instantiatePart(record, parent, placement, palette, scene, owner, bindi
 // Only a Hitch a faction flies (no appearance record, `ownedDecal` false) goes without it.
 export function kestrelWearsPersonalMark(palette) {
   return palette?.ownedDecal === true;
+}
+
+// The bold X-eyed grin on the aft deck: the player's own Kestrel only, never an NPC hull and never
+// another of the player's hulls that merely wears a decal.
+export function kestrelWearsHitchGrin(palette) {
+  return kestrelWearsPersonalMark(palette) && palette?.hitchHull === true;
+}
+
+/** The stencil key a hull's materials share on: the decal id, plus `+hitch` when the grin rides on it. */
+function hullStencilToken(palette) {
+  return `${palette?.decalId || 'none'}${kestrelWearsHitchGrin(palette) ? '+hitch' : ''}`;
 }
 
 export function suppressKestrelPersonalMark(record, name, palette) {
@@ -20024,11 +20036,12 @@ const STENCIL_SURFACE_ROLES = new Set(['hull', 'accent', 'service', 'mechanical'
 /** Paint the variant's decal sheet onto a structural material carrying the asset's hull bounds.
  * The payload is immutable shared data: one canvas per style, fleet-wide. */
 function installShipStencils(material, base, palette) {
-  const decalId = palette?.decalId;
-  if (!decalId || decalId === 'none' || !base?.userData?.spacefaceHullBounds) return;
+  const decalId = palette?.decalId || 'none';
+  const personal = kestrelWearsHitchGrin(palette) ? 'hitch' : null;
+  if ((decalId === 'none' && !personal) || !base?.userData?.spacefaceHullBounds) return;
   const semanticRole = String(base.userData.spacefaceMaterialRole || '').trim().toLowerCase();
   if (!STENCIL_SURFACE_ROLES.has(semanticRole)) return;
-  const payload = stencilPayloadFor(decalId, base.userData.spacefaceHullBounds, palette.wear);
+  const payload = stencilPayloadFor(decalId, base.userData.spacefaceHullBounds, palette.wear, personal ? { personal } : undefined);
   if (!payload) return;
   material.userData = { ...(material.userData || {}), spacefaceHullStencils: payload };
 }
@@ -20040,7 +20053,7 @@ export function sharedMaterialFor(base, tags, palette) {
   const explicitTint = appearanceOverrideForRole(palette, role);
   const finish = palette.finish || 'authored';
   const wear = Number.isFinite(Number(palette.wear)) ? Number(palette.wear).toFixed(2) : '-';
-  const decalToken = palette.decalId || 'none';
+  const decalToken = hullStencilToken(palette);
   // Forge keeps native accent and mechanical colors unless the player explicitly paints them.
   // Avoid splitting identical shared materials and their instance pools by an unused faction tint.
   // Hulls retain the tint key because their metadata also participates in hull aliasing.
@@ -20090,7 +20103,7 @@ export function sharedMaterialFor(base, tags, palette) {
     material.dispose = () => {};
     sharedMaterialVariants.set(key, material);
   }
-  return resolveCanonicalHullMaterial(material, hullMaterialSuffix(tint), palette.decalId);
+  return resolveCanonicalHullMaterial(material, hullMaterialSuffix(tint), hullStencilToken(palette));
 }
 
 const HOSTILE_TRIM_HSL = { h: 0, s: 0, l: 0 };
@@ -20127,7 +20140,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
   const explicitTint = appearanceOverrideForRole(palette, role);
   const finish = palette.finish || 'authored';
   const wear = Number.isFinite(Number(palette.wear)) ? Number(palette.wear).toFixed(2) : '-';
-  const decalToken = palette.decalId || 'none';
+  const decalToken = hullStencilToken(palette);
   const key = `${materialBatchSignature(base)}|${role}|${tint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}|${decalToken}|${materialMutationScope(tags, instanceKey)}|${palette.trimEmissive || ''}`;
   let material = cache.get(key);
   if (!material) {
@@ -20418,7 +20431,7 @@ function resolveCanonicalHullMaterial(material, tintToken, decalToken) {
 
 function reconcileMaplessHullMaterialAliases(palette) {
   const tint = tintHex(palette, 'hull');
-  const canonical = findCanonicalTexturedHullMaterial(tint, palette.decalId);
+  const canonical = findCanonicalTexturedHullMaterial(tint, hullStencilToken(palette));
   if (!canonical) return;
   for (const [key, material] of sharedMaterialVariants.entries()) {
     if (material === canonical) continue;
@@ -20431,7 +20444,7 @@ function reconcileMaplessHullMaterialAliases(palette) {
 
 function* canonicalizeMaplessHullMaterials(root, palette) {
   const tint = tintHex(palette, 'hull');
-  const canonical = findCanonicalTexturedHullMaterial(tint, palette.decalId);
+  const canonical = findCanonicalTexturedHullMaterial(tint, hullStencilToken(palette));
   if (!canonical || !root) return;
   const stack = [root];
   let visited = 0;
@@ -20804,8 +20817,9 @@ export function paletteFor(entity) {
   // `ownedDecal`: the decal is the hull's own appearance record (history wear writes it), not a faction fallback.
   // A Kestrel with no appearance record still owns its starter decal (resolveShipDecal's own rule, no faction fallback).
   const ownsDecal = !!resolved.decalId || !!resolveShipDecal(entity, undefined, null);
-  if (decal && !resolved.decalId) return { ...resolved, decalId: decal, ownedDecal: ownsDecal };
-  return { ...resolved, ownedDecal: ownsDecal };
+  const hitchHull = (entity?.data?.defId || entity?.defId) === 'ship_kestrel';
+  if (decal && !resolved.decalId) return { ...resolved, decalId: decal, ownedDecal: ownsDecal, hitchHull };
+  return { ...resolved, ownedDecal: ownsDecal, hitchHull };
 }
 
 function snapshotMounts(mounts) {

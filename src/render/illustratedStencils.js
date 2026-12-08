@@ -10,6 +10,7 @@
 import {
   CanvasTexture, ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace,
 } from 'three';
+import { drawSmileyCell, smileyAtlasImage, whenSmileyAtlasReady } from './smileyMark.js';
 
 const SHEET = 1024;
 // The beam only spans size.z/spanMax of the sheet on a typical hull, so every mark stays inside
@@ -644,10 +645,49 @@ export function stencilFallbackTexture() {
   return fallbackTexture;
 }
 
-/** The shared sheet for one decal style, or null for 'none'/unknown. Lazily drawn once. */
-export function stencilSheetFor(decalId) {
-  const id = String(decalId || '');
-  if (!STYLE_DRAWERS[id]) return null;
+/** The Hitch's personal mark: the X-eyed grin on the aft dorsal deck, a fixed fraction of the
+ * sheet span so it scales with the hull and the zoom. The decal drawer is clipped away from the
+ * aft panel rect so the grin always sits on clean paint. */
+export const HITCH_GRIN = Object.freeze({
+  u: 0.30, v: 0.46, diameter: 0.15,
+  panel: Object.freeze({ u0: 0.14, u1: 0.46, v0: 0.34, v1: 0.66 }),
+});
+
+function paintSheet(sheet) {
+  const { ctx, spec, personal } = sheet;
+  ctx.clearRect(0, 0, SHEET, SHEET);
+  paintOver(ctx);
+  if (spec && !personal) {
+    spec.draw(ctx, mulberry32(spec.seed));
+  } else if (spec) {
+    // Drawers set their own alpha, so draw to a scratch sheet and composite it clipped away from
+    // the aft panel. The personal sheet's shader strength is 1 (wear never fades the grin), so
+    // the drawer's own strength is baked into the ink here.
+    const scratch = document.createElement('canvas');
+    scratch.width = SHEET; scratch.height = SHEET;
+    spec.draw(scratch.getContext('2d'), mulberry32(spec.seed));
+    const p = HITCH_GRIN.panel;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, SHEET, SHEET);
+    ctx.rect(px(p.u0), px(p.v0), px(p.u1 - p.u0), px(p.v1 - p.v0));
+    ctx.clip('evenodd');
+    ctx.globalAlpha = spec.strength;
+    ctx.drawImage(scratch, 0, 0);
+    ctx.restore();
+  }
+  if (personal) drawSmileyCell(ctx, px(HITCH_GRIN.u), px(HITCH_GRIN.v), px(HITCH_GRIN.diameter));
+}
+
+/** The shared sheet for one decal style (plus the optional personal layer), or null for
+ * 'none'/unknown with no personal layer. Lazily drawn once; the grin lands the moment the
+ * stencil atlas has decoded, by re-uploading this one sheet, never per frame. */
+export function stencilSheetFor(decalId, { personal = null } = {}) {
+  const base = String(decalId || '') || 'none';
+  const spec = STYLE_DRAWERS[base] || null;
+  if (!spec && !personal) return null;
+  if (!spec && base !== 'none') return null;
+  const id = personal ? `${base}+${personal}` : base;
   let sheet = sheets.get(id);
   if (!sheet) {
     const canvas = typeof document !== 'undefined'
@@ -657,9 +697,6 @@ export function stencilSheetFor(decalId) {
     canvas.width = SHEET;
     canvas.height = SHEET;
     const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, SHEET, SHEET);
-    const spec = STYLE_DRAWERS[id];
-    spec.draw(ctx, mulberry32(spec.seed));
     const texture = new CanvasTexture(canvas);
     texture.name = `sf-stencil-${id}`;
     texture.colorSpace = SRGBColorSpace;
@@ -668,18 +705,29 @@ export function stencilSheetFor(decalId) {
     texture.minFilter = LinearMipmapLinearFilter;
     texture.anisotropy = 8;
     texture.generateMipmaps = true;
-    sheet = { texture, strength: spec.strength, id };
+    sheet = { texture, strength: personal ? 1 : spec.strength, id, ctx, spec, personal };
+    paintSheet(sheet);
     sheets.set(id, sheet);
+    if (personal) {
+      whenSmileyAtlasReady(() => {
+        if (!sheet.grinDrawn && smileyAtlasImage()) {
+          sheet.grinDrawn = true;
+          paintSheet(sheet);
+          texture.needsUpdate = true;
+        }
+      });
+    }
   }
   return sheet;
 }
 
 /** The per-material payload the illustrated-surface hook reads at compile time. `wear` fades a
- * decal the way it fades paint: a veteran hull's tag has been rock-sanded like the rest of it. */
-export function stencilPayloadFor(decalId, bounds, wear = 0.2) {
-  const sheet = stencilSheetFor(decalId);
+ * decal the way it fades paint: a veteran hull's tag has been rock-sanded like the rest of it.
+ * `{ personal: 'hitch' }` adds the Hitch's grin; that sheet ignores wear (see paintSheet). */
+export function stencilPayloadFor(decalId, bounds, wear = 0.2, { personal = null } = {}) {
+  const sheet = stencilSheetFor(decalId, { personal });
   if (!sheet || !bounds || !Array.isArray(bounds.center) || !Array.isArray(bounds.size)) return null;
-  const w = Math.min(1, Math.max(0, Number(wear) || 0));
+  const w = personal ? 0 : Math.min(1, Math.max(0, Number(wear) || 0));
   return {
     decalId: sheet.id,
     texture: sheet.texture,

@@ -8,10 +8,11 @@ import * as THREE from 'three';
 import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_BAYS, FOUNDRY_CRUSHER_PRESS, FOUNDRY_START_PRESS_ID } from '../../data/foundryHall.js';
 import { hash32 } from '../../core/rng.js';
 import { FOUNDRY_BAY_EXTENTS } from './foundryLevelArchitecture.js';
+import { SMILEY_CELL } from '../smileyMark.js';
 
 export const FOUNDRY_STENCIL_TEXTURE_PATH = 'assets/background/foundry-stencils-v1.png';
 /** Atlas cells, row-major from the top-left of a 4 x 4 sheet. Digits are cells 0-9. */
-export const STENCIL_CELL = Object.freeze({ bay: 10, arrow: 11, smiley: 12, triangle: 13, keepClear: 14, smileyFlip: 15, solid: 16 });
+export const STENCIL_CELL = Object.freeze({ bay: 10, arrow: 11, smiley: SMILEY_CELL, triangle: 13, keepClear: 14, smileyFlip: 15, solid: 16 });
 /**
  * `solid` is not a cell: it is a worn, near-opaque 16 px patch inside the atlas (a stroke of the digit 1), the
  * paint the hazard chevrons are cut from, so they take the same grain and wear as every other stencil without an
