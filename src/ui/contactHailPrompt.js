@@ -168,6 +168,7 @@ export function createContactHailPrompt(ctx) {
     routeReadUntil = null;
     fallback = null;
     nextFallbackProbeAt = 0;
+    nextTicketCheckAt = 0;
     if (panel.contains(document.activeElement)) hailButton.focus?.();
     closeBtn.hidden = true;
     if (panelHandle) { panelHandle.clear(); panelHandle = null; }
