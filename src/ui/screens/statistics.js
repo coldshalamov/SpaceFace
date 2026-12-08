@@ -93,7 +93,7 @@ export function recordsMilestoneRows({ career = {}, playerStats = {}, law = null
     marked('Flight', 'Jumps', 'jumps', bag),
     marked('Flight', 'Docks', 'docks', bag),
     row('Line', 'Biggest throw', Math.round(countOf(career, 'biggestThrowSpeed')).toLocaleString('en-US') + ' m/s', ''),
-    marked('Line', 'Latches', 'latches', bag),
+    marked('Line', 'Ropes', 'latches', bag),
     marked('Line', 'Throws', 'throws', bag),
     marked('Line', 'Swing releases', 'razorReleases', bag),
     marked('Line', 'Hard hits', 'crushingImpacts', bag),

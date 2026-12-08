@@ -100,7 +100,7 @@ export function handlineSenseLine(eventName, payload) {
   // First-hour beat (20_THE_FIRST_HOUR rule 4): the latch gets its word. Said once per run by the
   // lane's first-beat ledger; repeats stay with the click and the line's own motion.
   if (eventName === 'tether:latched') {
-    return { key: 'latched', name: 'LATCHED', detail: '' };
+    return { key: 'latched', name: 'ROPED', detail: '' };
   }
   // THROW-01: losing the body on your Line is a beat, never a silent nothing. Said once per run by
   // the first-beat ledger; repeats keep the snap and its sound (the break cue), no word.
@@ -894,7 +894,7 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
     // Rule 4, "once, then quieter": the first latch and the first throw of a run earn a centre word;
     // after that the sound, the camera and the line itself carry it. Reset with the run.
     const firstBeatsSaid = new Set();
-    const FIRST_BEAT_NAMES = new Set(['LATCHED', 'THROWN', 'CRUSHED', 'LOST']);
+    const FIRST_BEAT_NAMES = new Set(['ROPED', 'THROWN', 'CRUSHED', 'LOST']);
     for (const ev of ['run:started', 'game:newGame', 'save:loaded']) unsubs.push(bus.on(ev, () => firstBeatsSaid.clear()));
     const speak = (line) => {
       if (!line) return;
