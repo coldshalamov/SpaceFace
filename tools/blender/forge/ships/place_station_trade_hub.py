@@ -21,10 +21,12 @@ import os
 import sys
 
 import bmesh
+import bpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import forge as F  # noqa: E402
+import stencil  # noqa: E402
 
 SHIP_ID = 'place_station_trade_hub'
 COLORS = {
@@ -39,6 +41,9 @@ COLORS = {
     'paint.hall': '#9a9688',
     'paint.apron': '#131518',     # harbour floor, darker than the charcoal so hulls and lights pop      # hall roofs: ivory a step down so the wide ring does not glare in plan
     'dark': '#15181c',
+    'paint2.stencil': '#d1cbb8',  # berth numerals and the station name: bone 0xe8e2cc at 0.9
+    'glow_amber.floodlamp': '#ffc890',  # berth floodlight lamp head
+    'glow_green.lens': '#3dff7a',  # lane beacon lens
 }
 
 CX = 3.0                      # hub centre (structure core socket x)
@@ -432,6 +437,94 @@ def build_berths(s):
             cradle(s, f'PierShip{k}', 16.0, 1.9)
         sy = 1 if y > 0 else -1
         F.box(s, f'PierGang{k}', (33.0, sy * 4.45, BERTH_Z - 0.2), (1.8, 2.9, 1.6), material='paint.graphite', bevel=0.0)
+
+
+# Berth fixtures: one floodlight mast (Light_Berth_n), one lane beacon post (Beacon_Lane_n) and one
+# stencilled number (n) per courtyard berth, plus the station name stencilled on the ring wall by the
+# livery band. fh2-look-world-helios-berth-work-lights binds the Light_Berth_1..4 and Beacon_Lane_1..4
+# node names, so they are fixed. Masts and posts are LOD0 structure (detail 2); the lamp heads and
+# lenses are emissive boxes that survive to LOD1 (detail 1); stencils are LOD0 only.
+BERTHS = ((45.0, 28.0, 'F'), (135.0, 29.5, 'S'), (225.0, 29.5, 'S'), (315.0, 28.0, 'F'))
+NUMERAL_H = 4.0
+NAME_H = 1.2
+NAME_ANGLE = 269.4        # ring angle of the HELIOS word: between two fender ribs, facing the south approach
+
+
+def _stencil_on(s, name, lines, center, surface, **kw):
+    s.detail = 2
+    obj = stencil.stamp(s, name, lines, center, surface, finish='paint2.stencil', thickness=0.06, **kw)
+    s.detail = 0
+    return obj
+
+
+def build_berth_fixtures(s):
+    for k, (a, r, kind) in enumerate(BERTHS):
+        n = k + 1
+        L, W = (17.0, 6.8) if kind == 'F' else (10.0, 5.0)
+        ar = math.radians(a)
+        rad = Vector((math.cos(ar), math.sin(ar), 0.0))
+        tang = Vector((-math.sin(ar), math.cos(ar), 0.0))
+        out = Vector(polar(r - W / 2 - 1.6, a, APRON_Z1))   # the pad's inboard edge, in the courtyard the camera sees
+        # floodlight mast at the pad's leading inboard corner, head leaning over the berth
+        foot = out + tang * (L / 2 - 0.6)
+        top_z = APRON_Z1 + 8.2
+        s.detail = 2
+        mast = [
+            F.box(s, f'MastBase{n}', tuple(foot + Vector((0, 0, 0.25))), (1.5, 1.5, 0.5), material='paint.graphite',
+                  bevel=0.0, rot_z=ar),
+            F.cylinder(s, f'MastPole{n}', tuple(foot + Vector((0, 0, 0.5))), tuple(foot + Vector((0, 0, top_z - APRON_Z1))),
+                       0.34, 0.2, material='gunmetal', segments=6, bevel=0.0),
+            F.box(s, f'MastYoke{n}', tuple(foot + Vector((0, 0, top_z - APRON_Z1 + 0.15)) + rad * 0.2), (0.6, 1.5, 0.3),
+                  material='gunmetal', bevel=0.0, rot_z=ar),
+        ]
+        s.detail = 1
+        head = F.box(s, f'Light_Berth_{n}', tuple(foot + Vector((0, 0, top_z - APRON_Z1 + 0.7)) + rad * 0.5),
+                     (1.0, 2.6, 0.9), material='glow_amber.floodlamp', bevel=0.0, rot_z=ar)
+        s.hook_part(f'Light_Berth_{n}', *mast, head)
+        # lane beacon post at the pad's trailing inboard corner
+        bfoot = out - tang * (L / 2 - 0.6)
+        s.detail = 2
+        post = [
+            F.box(s, f'PostBase{n}', tuple(bfoot + Vector((0, 0, 0.2))), (0.9, 0.9, 0.4), material='paint.graphite',
+                  bevel=0.0, rot_z=ar),
+            F.cylinder(s, f'PostPole{n}', tuple(bfoot + Vector((0, 0, 0.4))), tuple(bfoot + Vector((0, 0, 3.0))),
+                       0.17, 0.13, material='gunmetal', segments=6, bevel=0.0),
+        ]
+        s.detail = 1
+        lens = F.cylinder(s, f'Beacon_Lane_{n}', tuple(bfoot + Vector((0, 0, 3.0))), tuple(bfoot + Vector((0, 0, 3.7))),
+                          0.36, 0.3, material='glow_green.lens', segments=6, bevel=0.0)
+        s.hook_part(f'Beacon_Lane_{n}', *post, lens)
+        s.detail = 0
+        # the berth number, stencilled on the apron plate beside the mast, clear of the gangway on the axis
+        num = Vector(polar(r - W / 2 - 3.4, a)) + tang * 4.0
+        _stencil_on(s, f'BerthNumeral{n}', [(str(n), NUMERAL_H, 0.2)], (num.x, num.y), 'Apron', seed=f'berth{n}',
+                    z_default=APRON_Z1, line_gap=0.2, specks=14)
+    name_mark(s)
+
+
+def name_mark(s):
+    """HELIOS stencilled once on the ring's outer wall, under the livery band."""
+    th = math.radians(NAME_ANGLE)
+    out = Vector((math.cos(th), math.sin(th), 0.0))
+    right = (-out).cross(Vector((0, 0, 1)))
+    # stamp flat on a scratch plate at the origin, then stand the lacquer up on the wall
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=40.0)
+    me = bpy.data.meshes.new('NameScratch')
+    bm.to_mesh(me)
+    bm.free()
+    scratch = bpy.data.objects.new('NameScratch', me)
+    bpy.context.scene.collection.objects.link(scratch)
+    s.detail = 2
+    mark = stencil.stamp(s, 'StationName', [('HELIOS', NAME_H, 0.22)], (0.0, 0.0), 'NameScratch',
+                         finish='paint2.stencil', thickness=0.08, seed='helios-name', z_default=0.0, specks=8)
+    s.detail = 0
+    bpy.data.objects.remove(scratch)
+    bpy.data.meshes.remove(me)
+    basis = Matrix(((right.x, 0.0, out.x), (right.y, 0.0, out.y), (right.z, 1.0, out.z)))
+    centre = Vector((CX + (RING_R1 + 0.12) * out.x, (RING_R1 + 0.12) * out.y, 24.25))
+    mark.data.transform(Matrix.Translation(centre) @ basis.to_4x4())
+    mark.data.update()
 
 
 def container_stack(s, name, center, heading, cols, rows, levels, pattern):
@@ -902,6 +995,7 @@ def build():
     build_spokes(s)
     build_pier(s)
     build_berths(s)
+    build_berth_fixtures(s)
     build_yards(s)
     build_terminal(s)
     build_moorings(s)
