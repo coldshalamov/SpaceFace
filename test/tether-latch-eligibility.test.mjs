@@ -11,7 +11,7 @@ import {
   effectiveTetherPolicy,
   rebasePersistedTetherPolicy,
 } from '../src/combat/attachments.js';
-import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
+import { createCombatCatalog, ensureCombatState, noteAttachmentRosterChanged } from '../src/combat/runtime.js';
 import { serializeCombatState, restoreCombatState } from '../src/combat/persistence.js';
 import { rankMasslineIntent } from '../src/combat/masslineTargetScoring.js';
 import { isAttachable, tetherGameplay } from '../src/systems/tetherGameplay.js';
@@ -348,9 +348,11 @@ test('T04 §1: scoring stays explainable while direct Massline attachment accept
     assert.deepEqual(runOnce(), first, 'the tie-break is deterministic across identical runs');
   }
 
-  // Surface-reach contract (pre-T04): center <= maxLength + radius. maxLength=390, radius=20.
-  // Independent hard-coded bounds: center-at-390 latches; surface-within-390 (center 410) latches;
-  // surface-beyond (center 410.001) fails out-of-range.
+  // The reach ring: the Line may START this far past its real length —
+  // maxLength × (1 + INPUT_WINDOWS.rangeMarginFrac) = 390 × 1.12 = 436.8 — plus the body radius,
+  // for ranking, preview and press alike. With a 20-radius body: center-at-390 latches;
+  // surface-inside-ring at center 410 latches (its surface sits at 390); the body is out beyond
+  // 436.8 + 20 = 456.8.
   {
     const rockAt = asteroid(15, { pos: { x: 390, z: 0 }, radius: 20, mass: 640 });
     const h = buildHarness([rockAt], { aimWorld: { x: 390, z: 0 } });
@@ -367,11 +369,12 @@ test('T04 §1: scoring stays explainable while direct Massline attachment accept
     assert.equal(h.events.latched[0].targetId, rockSurf.id);
   }
   {
-    // Surface beyond maxLength: exclusive Focus lease keeps the denial as out-of-range
-    // (ordinary pool pre-filter would drop it as no-target; Focus is exclusive past reach).
-    const foeBeyond = hostileShip(17, { pos: { x: 410.001, z: 0 }, radius: 20, mass: 500 });
+    // Beyond the reach ring (436.8 + 20 = 456.8): exclusive Focus lease keeps the denial as
+    // out-of-range (ordinary pool pre-filter would drop it as no-target; Focus is exclusive
+    // past the ring).
+    const foeBeyond = hostileShip(17, { pos: { x: 460, z: 0 }, radius: 20, mass: 500 });
     const h = buildHarness([foeBeyond], {
-      aimWorld: { x: 410.001, z: 0 },
+      aimWorld: { x: 460, z: 0 },
       targetId: foeBeyond.id,
       playerState: {
         flybyFocus: { active: true, targetId: foeBeyond.id, until: 99, latchScale: 1 },
@@ -462,12 +465,19 @@ test('transient projectiles and effects are not Massline targets unless explicit
   };
   assert.equal(isAttachable({ ...base, id: 31, type: 'projectile' }, 1), false);
   assert.equal(isAttachable({ ...base, id: 32, type: 'fx' }, 1), false);
-  assert.equal(isAttachable({
+  // The renderer is part of eligibility: a projectile the visual factory does not draw (the bare
+  // fixture resolves to the default energy-card recipe) is never ropable, even with the explicit
+  // authoring flag. A drawn round (the missile mesh) may opt in.
+  const drawnRound = {
     ...base,
     id: 33,
     type: 'projectile',
-    data: { masslineTetherable: true },
-  }, 1), true, 'an authored physical projectile may opt in explicitly');
+    data: { weaponId: 'missile', masslineTetherable: true },
+  };
+  assert.equal(isAttachable(drawnRound, 1), true,
+    'an authored physical projectile the renderer draws may opt in');
+  assert.equal(isAttachable({ ...drawnRound, data: { weaponId: 'missile' } }, 1), false,
+    'the transient gate still governs a drawn projectile that does not opt in');
   assert.equal(isAttachable({ ...base, id: 34, type: 'unregistered-world-object' }, 1), true,
     'durable world objects must not require a central eligibility-list edit');
 });
@@ -630,6 +640,9 @@ test('T04 §2: F while attached cuts (toggle); second create hits owner_attachme
     brokenTick: null,
     breakReason: null,
   };
+  // Direct test injection must bump the roster revision like the service's own writes do:
+  // orderedAttachments(true) caches the active list by container.revision.
+  noteAttachmentRosterChanged(harness.state.combat.attachments);
   const blocked = harness.attachments.create({
     defId: 'tether_standard',
     ownerId: harness.p.id,
@@ -980,13 +993,14 @@ test('Massline Spools snapshot their authored payout ceiling without changing la
     );
   }
 
-  const tooFar = asteroid(719, { pos: { x: 420, z: 0 }, radius: 14 });
+  const tooFar = asteroid(719, { pos: { x: 470, z: 0 }, radius: 14 });
   const longSpool = buildHarness([tooFar], {
     player: player({ data: { derived: { tetherSpoolMult: 6 } } }),
-    aimWorld: { x: 420, z: 0 },
+    aimWorld: { x: 470, z: 0 },
   });
   fireLatch(longSpool);
-  assert.equal(longSpool.events.latched.length, 0, 'a long spool does not extend acquisition range');
+  assert.equal(longSpool.events.latched.length, 0,
+    'a long spool does not extend the 12% reach ring');
   assert.equal(longSpool.events.denied.at(-1)?.reason, 'out-of-range');
 });
 
