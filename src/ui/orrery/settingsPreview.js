@@ -405,7 +405,7 @@ function buildHud(doc) {
   host.className = 'orr-set-hud';
   const hint = doc.createElement('p');
   hint.className = 'orr-set-hud__hint';
-  hint.innerHTML = `› Tap <b>${PREVIEW_LINE_KEY}</b> to latch the Line`;
+  hint.innerHTML = `› Tap <b>${PREVIEW_LINE_KEY}</b> to rope with the Line`;
   const frame = doc.createElement('div');
   frame.className = 'orr-set-hud__frame';
   const foot = doc.createElement('div');

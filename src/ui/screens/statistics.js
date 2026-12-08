@@ -52,7 +52,7 @@ export function formatFlownDistance(wu) {
 const NEXT_WORDS = {
   jumps: (left) => (left === 1 ? 'Next: make one jump' : 'Next: ' + left.toLocaleString('en-US') + ' jumps'),
   docks: (left) => (left === 1 ? 'Next: dock once' : 'Next: dock ' + left.toLocaleString('en-US') + ' times'),
-  latches: (left) => (left === 1 ? 'Next: latch the Line once' : 'Next: ' + left.toLocaleString('en-US') + ' latches'),
+  latches: (left) => (left === 1 ? 'Next: rope something once' : 'Next: ' + left.toLocaleString('en-US') + ' ropes'),
   throws: (left) => (left === 1 ? 'Next: throw once' : 'Next: ' + left.toLocaleString('en-US') + ' throws'),
   razorReleases: (left) => (left === 1 ? 'Next: let go at the top of a swing' : 'Next: ' + left.toLocaleString('en-US') + ' timed releases'),
   crushingImpacts: (left) => (left === 1 ? 'Next: land one hard hit with a throw' : 'Next: ' + left.toLocaleString('en-US') + ' hard hits'),
