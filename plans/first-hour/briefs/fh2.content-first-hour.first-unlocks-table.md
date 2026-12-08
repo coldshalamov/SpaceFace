@@ -13,3 +13,11 @@
 - **Budget:** 45 minutes. **Seat:** lane
 - **Depends on:** fh2-content-first-hour-profile-keys-one-owner
 - **Wave:** 1
+
+## Gate 18 (12-08): the first attempt was reverted; changed approach
+
+The first build (022ff72c364) saved both rewards silently. A player never saw them, so it was reverted.
+- The Run Over plate must list every `result.unlocksEarned` row. Reuse the label lookup in resultCelebration (crucible.js ~5061-5070), because a Swarm result returns from `_mountRunOver` before resultCelebration mounts.
+- Each cosmetic must be drawable and paintable on the player's Hitch on the ordinary route. This needs the deed panel (fh2-look-bodies-hitch-ghost-and-deed-panel) and a stencil drawer for each id in `STYLE_DRAWERS`.
+- Land the table, the plate row and the paint path in one change, with a Run Over shot at 1280x720 and 1536x864.
+- The round-30 `mark_foundry_clearance` has the same gap; close it in the same change.
