@@ -454,3 +454,13 @@ What follows (advisor call 1, plans/first-hour/README.md):
 - The player Wasp hull gets a new display name (its id stays).
 - Deed decals no longer overwrite the Hitch's personal mark; they go on a second panel.
 - The missing-three power lines are deleted, and the drills fold into the one onboarding owner. This happens after the show.
+
+## Owner ruling 12-08: the selection circle is particle neon, never fantasy (refines 12-07 "selection is a circle")
+
+The owner, 12-08, on the red summoning circle: "that summoning circle thing looks really weird and incongruous in this
+game, it has flame torches like a fantasy game, if we use patterns like that it has to be particle neon."
+
+- Any circle, rune or sigil pattern in this game is drawn as neon light made of particles: bright cores, glow, and motion
+  along the lines. It reads as cyberpunk tech, not as magic.
+- No flame spikes, torches, embers, or painted-occult looks (black hexagrams, carved runes) anywhere.
+- The 12-07 selection rules still hold: red on enemies, smaller gray on objects, blue for focus, swept on by Tab / Shift-Tab.
