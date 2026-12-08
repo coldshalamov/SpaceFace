@@ -835,6 +835,67 @@ export class GpuParticlePool {
     return slot;
   }
 
+  /**
+   * A burst of additive shards in a cone around (dx, dy, dz) — the energy half of the quarks
+   * muzzle sparks, shield shards and impact needles. Same hash(seed, j) cone distribution as
+   * spawnChipBurst; HDR colours are welcome (the shard family is additive and not tone-mapped).
+   * trailStretch stretches each shard along its own motion, which is what reads as a needle.
+   */
+  spawnShardBurst(x, y, z, dx, dy, dz, {
+    count = 8,
+    coneAngle = 0.35,
+    speedMin = 26,
+    speedMax = 55,
+    lifeMin = 0.07,
+    lifeMax = 0.16,
+    size0 = 0.9,
+    size1 = 0.3,
+    sizeSpread = 0.45,
+    hot = [2.6, 3.4, 4.6],
+    cold = [0.05, 0.15, 0.5],
+    drag = 0,
+    trailStretch = 3,
+    seed = 0,
+    priority,
+  } = {}) {
+    const family = this.families.shard;
+    if (!family) return 0;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    const ux = dx / len; const uy = dy / len; const uz = dz / len;
+    const rx = Math.abs(uy) < 0.9 ? 0 : 1; const ry = Math.abs(uy) < 0.9 ? 1 : 0;
+    let e1x = uy * 0 - uz * ry; let e1y = uz * rx - ux * 0; let e1z = ux * ry - uy * rx;
+    const e1l = Math.hypot(e1x, e1y, e1z) || 1;
+    e1x /= e1l; e1y /= e1l; e1z /= e1l;
+    const e2x = uy * e1z - uz * e1y; const e2y = uz * e1x - ux * e1z; const e2z = ux * e1y - uy * e1x;
+    let written = 0;
+    for (let j = 0; j < count; j++) {
+      const h1 = hash01(seed, j, 1); const h2 = hash01(seed, j, 2); const h3 = hash01(seed, j, 3);
+      const h4 = hash01(seed, j, 4); const h5 = hash01(seed, j, 5); const h6 = hash01(seed, j, 6);
+      const tilt = coneAngle * Math.sqrt(h1);
+      const swirl = h2 * Math.PI * 2;
+      const st = Math.sin(tilt);
+      const ox = st * (Math.cos(swirl) * e1x + Math.sin(swirl) * e2x);
+      const oy = st * (Math.cos(swirl) * e1y + Math.sin(swirl) * e2y);
+      const oz = st * (Math.cos(swirl) * e1z + Math.sin(swirl) * e2z);
+      let vx = ux * Math.cos(tilt) + ox;
+      let vy = uy * Math.cos(tilt) + oy;
+      let vz = uz * Math.cos(tilt) + oz;
+      const vl = Math.hypot(vx, vy, vz) || 1;
+      const speed = speedMin + (speedMax - speedMin) * h3;
+      vx = vx / vl * speed; vy = vy / vl * speed; vz = vz / vl * speed;
+      const life = lifeMin + (lifeMax - lifeMin) * h4;
+      const slot = this._claim(family, priority);
+      if (slot < 0) break;
+      // The trail axis points along the velocity: atan2 in the deck plane, stretched long.
+      const axis = Math.atan2(vz, vx);
+      this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, drag, life,
+        size0 * ((1 - sizeSpread) + 2 * sizeSpread * h6), size1, axis, trailStretch,
+        hot[0], hot[1], hot[2], 1, cold[0], cold[1], cold[2], 1, h5, 1);
+      written++;
+    }
+    return written;
+  }
+
   /** One trail streak (legacy _spawnProjectileTrailStreak/_spawnTrailStreak record). */
   spawnStreak(x, y, z, vx, vz, life, baseSize, stretch, axisAngle, r, g, b, op0, priority) {
     const family = this.families.streak;

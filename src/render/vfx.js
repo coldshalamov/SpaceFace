@@ -4713,6 +4713,7 @@ export const vfx = {
       scene: this._scene,
       helpers: this.helpers,
       toLocalXZ: this._weaponPresenterLocalizer,
+      leanEffects: () => this._leanEffects,
     });
     const graph = this.state && this.state.render && this.state.render.renderGraph;
     if (graph) this._weaponPresenter.attachGraph(graph);
@@ -4838,9 +4839,17 @@ export const vfx = {
             playerContact ? contactPriority : undefined,
           );
         }
-        if (this._weaponPresenter && this._weaponPresenter.quarks) {
+        if (this._leanEffects) {
+          // Shield break migration (F4-VFX): the blue HDR shard cone verbatim — life 0.2-0.45,
+          // speed 9-22, cone 0.85 about the outward normal (up-biased as before).
           const local = this._toLocalXZ(cx, cz, this._spawnLocalXZ);
-          this._weaponPresenter.quarks.spawnShieldBreak(local.x, 0.35, local.z, 24);
+          const serial = this._admissionSerial++;
+          this._leanEffects.spawnShardBurst(local.x, 0.35, local.z, 0, 1, 0, {
+            count: 24, coneAngle: 0.85, speedMin: 9, speedMax: 22, lifeMin: 0.2, lifeMax: 0.45,
+            size0: 1.0, size1: 0.6, sizeSpread: 0.5,
+            hot: [1.7, 3.3, 4.2], cold: [0.04, 0.2, 0.7],
+            seed: serial, priority: this._spawnAdmissionPriority,
+          });
         }
         this._c0.set(col); this._c1.set('#102040');
         const bn = Math.max(8, Math.round(14 * (this._burst || 1)));

@@ -17,13 +17,12 @@ function fixture() {
     _spawnParticle: (...args) => sparks.push(args),
     _spawnSprite: (...args) => surfaces.push(args),
     _flashLight() {}, _emitJuiceCue() {},
+    // F4-VFX migration: the solid-debris seam is now vfx._spallLeanDebris on the lean pool,
+    // recorded by kind; the composed impact lane still hands finished records to the debris
+    // facade (emitFromImpact) until its own migration lands.
+    _spallLeanDebris: (kind, ...args) => { solids.push({ kind, args }); return 1; },
+    _leanEffects: { spawnChipBurst: () => 0, spawnShardBurst: () => 0 },
     _weaponPresenter: { quarks: {
-      spawnMiningEjecta: (...args) => solids.push({ kind: 'ore', args }),
-      spawnCollisionSpall: (...args) => solids.push({ kind: 'rock', args }),
-      // The debris layer is now a SUPPORTING pass of the composed impact recipe rather than a
-      // direct call: one contact fills an impact record and arcadeStructuralFx hands it to this
-      // entry point. Recording by materialId keeps the assertions about MATTER, not about which
-      // function happened to spawn it.
       emitFromImpact: (rec) => { solids.push({ kind: rec.materialId, args: [rec] }); return 1; },
     } },
   });
@@ -35,8 +34,8 @@ test('mining contact ejects brief cutting sparks off the work face and delegates
   system._onMiningTick({ pos: { x: 0, z: 0 }, oreType: 'iron' });
   // One contact, one composed recipe: the mineral yield AND the cut-face spall, which are
   // different materials, not the same burst emitted twice.
-  assert.deepEqual(solids.map((s) => s.kind), ['ore', 'rock']);
-  const ore = solids.find((s) => s.kind === 'ore');
+  assert.deepEqual(solids.map((s) => s.kind), ['mining', 'rock']);
+  const ore = solids.find((s) => s.kind === 'mining');
   assert.ok(ore.args[3] < 0, 'chips leave the rock face toward the source, not through the rock');
   assert.ok(sparks.length > 0 && sparks.length <= 5, 'hot cutting accent is distinct from the mineral fragments');
   assert.ok(sparks.every((s) => s[2] < 0 && s[4] <= 0.28 && s[5] < 1));
@@ -47,7 +46,7 @@ test('yield and asteroid fracture carry solid matter without duplicating it as l
   const { system, sparks, solids, surfaces } = fixture();
   system._onMiningYield({ pos: { x: 4, z: 8 }, qty: 6 });
   system._onAsteroidShatter({ pos: { x: 4, z: 8 } }, false);
-  assert.deepEqual(solids.map((s) => s.kind), ['ore', 'rock']);
+  assert.deepEqual(solids.map((s) => s.kind), ['mining', 'rock']);
   assert.equal(sparks.length, 0);
   assert.ok(surfaces.length >= 4, 'fracture contact and dust still articulate both events');
 });

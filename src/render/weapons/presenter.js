@@ -163,6 +163,9 @@ export class WeaponVfxPresenter {
     this.scene = options.scene || null;
     this.state = options.state || null;
     this.helpers = options.helpers || {};
+    // F4-VFX migration: the lean GPU pool the quarks families are moving onto. A lazy accessor
+    // because the pool is (re)built per scene after the presenter exists.
+    this._leanEffects = typeof options.leanEffects === 'function' ? options.leanEffects : () => null;
     this.toLocalXZ = typeof options.toLocalXZ === 'function'
       ? options.toLocalXZ
       : (x, z, out) => {
@@ -309,7 +312,28 @@ export class WeaponVfxPresenter {
         priority,
       });
     }
-    if (this.quarks && pose) {
+    const leanPool = this._leanEffects();
+    if (leanPool && pose) {
+      // Muzzle migration (F4-VFX): the sparks are the shard-family needle cone verbatim (speed
+      // 26-55, life 0.07-0.16, cone 0.35, blue-white HDR heat), the brass is a chip-metal burst
+      // (speed 4-9, life 0.9-1.5, cone 0.4) ejected out the side exactly as the quarks original
+      // directed it. Both are hash-seeded off the discharge serial, so a replayed burst is the
+      // same burst.
+      const variant = recipe.flight.boltVariant;
+      const sparkCount = variant === 3 ? 16 : (variant === 2 ? 12 : 8);
+      const seed = (this._muzzleLeanSerial = (this._muzzleLeanSerial || 0) + 1);
+      leanPool.spawnShardBurst(pose.x, pose.y, pose.z, pose.ax, pose.ay, pose.az, {
+        count: sparkCount, seed, priority: 0.6,
+      });
+      if (recipe.muzzle.casings || variant === 2) {
+        leanPool.spawnChipBurst('chip-metal', pose.x, pose.y, pose.z, pose.az, 0.4, -pose.ax, {
+          count: 1, coneAngle: 0.4, speedMin: 4, speedMax: 9, lifeMin: 0.9, lifeMax: 1.5,
+          size0: 1, size1: 0.1, sizeSpread: 0.2,
+          hot: [1.35, 1.1, 0.55], cold: [0.3, 0.24, 0.14],
+          seed: seed * 31 + 7, priority: 0.5,
+        });
+      }
+    } else if (this.quarks && pose) {
       this.quarks.spawnMuzzle(
         pose.x, pose.y, pose.z,
         pose.ax, pose.ay, pose.az,
@@ -483,7 +507,35 @@ export class WeaponVfxPresenter {
         });
       }
     }
-    if (this.quarks) {
+    const leanPool = this._leanEffects();
+    if (leanPool) {
+      // Impact migration (F4-VFX): shield hits shed the blue HDR shield-shard cone (life 0.2-0.45,
+      // speed 9-22, cone 0.85); hull hits shed the orange impact spall (life 0.22-0.55, speed
+      // 14-34, cone 0.65, variant-scaled count). Both additive shard bursts, noise jitter folded
+      // into the hash spread.
+      const variant = (recipe && recipe.flight && recipe.flight.boltVariant) || 0;
+      const seed = (this._impactLeanSerial = (this._impactLeanSerial || 0) + 1) * 17 + 3;
+      // Same priority ladder the impact light uses (it is scoped to its own block above).
+      const impactPlayerId = this.state && this.state.playerId;
+      const impactPlayerCaused = payload.ownerId != null && payload.ownerId === impactPlayerId;
+      const hitPriority = payload.targetId === impactPlayerId ? 0.95 : (impactPlayerCaused ? 0.88 : 0.40);
+      if (hitShield) {
+        leanPool.spawnShardBurst(world.x, y, world.z, nx, 0.1, nz, {
+          count: 10, coneAngle: 0.85, speedMin: 9, speedMax: 22, lifeMin: 0.2, lifeMax: 0.45,
+          size0: 1.0, size1: 0.6, sizeSpread: 0.5,
+          hot: [1.7, 3.3, 4.2], cold: [0.04, 0.2, 0.7],
+          seed, priority: hitPriority * 0.9,
+        });
+      } else {
+        const count = variant === 2 ? 16 : (variant === 3 ? 20 : 10);
+        leanPool.spawnShardBurst(world.x, y, world.z, nx, 0.1, nz, {
+          count, coneAngle: 0.65, speedMin: 14, speedMax: 34, lifeMin: 0.22, lifeMax: 0.55,
+          size0: 0.9, size1: 0.45, sizeSpread: 0.5,
+          hot: [3.4, 2.7, 1.7], cold: [0.22, 0.04, 0.01],
+          seed, priority: hitPriority * 0.9,
+        });
+      }
+    } else if (this.quarks) {
       this.quarks.spawnImpact(
         world.x, y, world.z,
         nx, 0.1, nz,
