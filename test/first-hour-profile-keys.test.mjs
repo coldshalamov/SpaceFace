@@ -121,6 +121,8 @@ test('the mission bag carries episodes through the real save carrier', () => {
 test('a New Game starts the mission bag with the first-hour defaults', () => {
   const state = createGameState(4244);
   const sys = Object.assign({}, missions, { state });
+  // Seed progress so the delete has something real to clear: the open-map default keeps entries.
+  state.missions.episodes = { x: {} };
   sys.newGame({ campaign: false });
   assert.deepEqual(state.missions.episodes, {}, 'no episode progress leaks into a new game');
 });

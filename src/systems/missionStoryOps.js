@@ -2974,6 +2974,7 @@ export const missionStoryOps = {
     delete state.missions.adventureSpeedCompleted;
     delete state.missions.standingOrders;
     delete state.missions.captainOrderCycles;
+    delete state.missions.episodes;
     state.missions.nextId = 1;
     state.missions.config = MISSION_TUNING;
     // fh2-content-first-hour-profile-keys-one-owner — a new game starts with the one table's
