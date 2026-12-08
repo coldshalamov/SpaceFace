@@ -19,7 +19,7 @@
 //   plant-minted ids is commanded (taunt repossession).
 // - Bounded state: kill window ring, one live gift, memoryCap per run; per-run reset on run:ended.
 
-import { isSwarmRuleset } from '../survivalSwarm.js';
+import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { hash32 } from '../../core/rng.js';
 import { killCauseFromPayload, KillCause, impactLinkFromPresentation, isThrownMassTag } from '../../combat/killCausality.js';
 
@@ -148,10 +148,7 @@ export const crowdCoinPlant = {
   // ---- internals ----
 
   _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (run.phase === 'inactive' || run.phase === 'ended' || run.phase === 'victory') return null;
-    return run;
+    return liveSwarmRunInProgress(this.state);
   },
 
   _now() {

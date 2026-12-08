@@ -10,7 +10,7 @@
 // - The round's name comes from the authored course table (src/data/swarmCourse.js), read-only.
 // - Once per round; the saying window is a tuning constant measured from run:waveStarted.
 
-import { isSwarmRuleset } from '../survivalSwarm.js';
+import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { killCauseFromPayload, KillCause } from '../../combat/killCausality.js';
 import { swarmCourseFor } from '../../data/swarmCourse.js';
 
@@ -73,10 +73,7 @@ export const onTheCallPlant = {
   // ---- internals ----
 
   _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (run.phase === 'inactive' || run.phase === 'ended' || run.phase === 'victory') return null;
-    return run;
+    return liveSwarmRunInProgress(this.state);
   },
 
   _now() {

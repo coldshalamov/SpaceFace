@@ -17,7 +17,7 @@
 // - The mule is a plant-owned prop; despawned on arrival, offense, round start and run end.
 // - Bounded state; one offer per run; per-run reset on run:ended.
 
-import { isSwarmRuleset } from '../survivalSwarm.js';
+import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { hash32 } from '../../core/rng.js';
 
 export const PLANTS_MEDIC_MULE_EVENT = 'plants:medicMule';
@@ -126,10 +126,7 @@ export const medicMulePlant = {
   // ---- internals ----
 
   _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (run.phase === 'inactive' || run.phase === 'ended' || run.phase === 'victory') return null;
-    return run;
+    return liveSwarmRunInProgress(this.state);
   },
 
   _now() {

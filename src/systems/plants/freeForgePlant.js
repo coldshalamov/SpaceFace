@@ -16,7 +16,7 @@
 //   The refund is ordinary 'pickup' credit-chip bodies (wallet 'run'), never a wallet write.
 // - Bounded state; one free slot per run; per-run reset on run:ended.
 
-import { isSwarmRuleset } from '../survivalSwarm.js';
+import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { hash32 } from '../../core/rng.js';
 
 export const PLANTS_FREE_FORGE_EVENT = 'plants:freeForge';
@@ -84,10 +84,7 @@ export const freeForgePlant = {
   // ---- internals ----
 
   _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (run.phase === 'inactive' || run.phase === 'ended' || run.phase === 'victory') return null;
-    return run;
+    return liveSwarmRunInProgress(this.state);
   },
 
   _now() {

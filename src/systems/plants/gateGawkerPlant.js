@@ -14,7 +14,7 @@
 // - The gawker is a plant-owned prop (data.runtimeOwner 'plants'), despawned when the round starts.
 // - Bounded state; one gawker per between-round window; bob boosts capped.
 
-import { isSwarmRuleset } from '../survivalSwarm.js';
+import { liveSwarmRunInProgress } from '../../core/runState.js';
 
 export const PLANTS_GATE_GAWKER_EVENT = 'plants:gateGawker';
 
@@ -106,10 +106,7 @@ export const gateGawkerPlant = {
   // ---- internals ----
 
   _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (run.phase === 'inactive' || run.phase === 'ended' || run.phase === 'victory') return null;
-    return run;
+    return liveSwarmRunInProgress(this.state);
   },
 
   _now() {

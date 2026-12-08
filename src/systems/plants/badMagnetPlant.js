@@ -14,7 +14,7 @@
 // - Observes via bus events + polling; zero edits to swarm files; never writes state.run.
 // - One pull receipt per magnet drop collected; bounded Maps (memoryCap).
 
-import { isSwarmRuleset } from '../survivalSwarm.js';
+import { liveSwarmRunInProgress } from '../../core/runState.js';
 
 export const PLANTS_BAD_MAGNET_EVENT = 'plants:badMagnet';
 
@@ -91,10 +91,7 @@ export const badMagnetPlant = {
   // ---- internals ----
 
   _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (run.phase === 'inactive' || run.phase === 'ended' || run.phase === 'victory') return null;
-    return run;
+    return liveSwarmRunInProgress(this.state);
   },
 
   _now() {

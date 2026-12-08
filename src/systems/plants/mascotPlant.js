@@ -18,7 +18,7 @@
 //   and destroy (it persists across rounds within the run).
 // - Bounded state; one mascot per run; per-run reset on run:ended.
 
-import { isSwarmRuleset } from '../survivalSwarm.js';
+import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { hash32 } from '../../core/rng.js';
 
 export const PLANTS_MASCOT_EVENT = 'plants:mascot';
@@ -155,10 +155,7 @@ export const mascotPlant = {
   // ---- internals ----
 
   _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (run.phase === 'inactive' || run.phase === 'ended' || run.phase === 'victory') return null;
-    return run;
+    return liveSwarmRunInProgress(this.state);
   },
 
   _now() {
