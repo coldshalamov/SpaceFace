@@ -21,6 +21,12 @@ import {
   fulfillmentOrderLabel,
 } from '../data/factions/fulfillment.js';
 import { removeCargo } from './cargo.js';
+import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
+
+// Live fulfillment trains. The marker is stamped only in spawnHauler's spawn literal.
+export const FULFILLMENT_TRAIN_TAG = registerEntityTag('fulfillmentTrain',
+  (e) => !!(e && e.alive !== false && e.data && e.data.fulfillmentTrain === true));
+const liveTrainRows = [];
 import { queuePlayerImpulse } from './plants/playerImpulse.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 
@@ -513,10 +519,8 @@ export const fulfillmentRoutes = {
 
   update(dt, state) {
     const f = ensureFulfillmentState(state);
-    const liveTrains = [];
-    for (const e of state.entityList) {
-      if (e && e.alive !== false && e.data && e.data.fulfillmentTrain === true) liveTrains.push(e);
-    }
+    liveTrainRows.length = 0;
+    const liveTrains = queryTagged(state, FULFILLMENT_TRAIN_TAG, liveTrainRows, 'list');
     // Train records follow their bodies: a culled or removed hauler drops its row
     // (object keys are strings, so compare by String(id)).
     const liveIds = new Set(liveTrains.map((e) => String(e.id)));

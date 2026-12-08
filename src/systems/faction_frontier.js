@@ -64,6 +64,16 @@ import { strideDt } from '../core/catchupPolicy.js';
 import { counted } from '../core/numberFormat.js';
 import { queryAsteroidField } from '../world/asteroidField.js';
 import { COMMODITIES } from '../data/commodities.js';
+import { queryTagged, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
+
+// Dormant-arena gate: any live body carrying a frontier marker. Spawn literals stamp
+// homesteadFrame / frontierRaider; ships.js (syncs) stamps lineHeadId; this file re-tags after it
+// writes homestead or weldedTo onto an already-spawned body.
+export const FRONTIER_LIVE_TAG = registerEntityTag('frontierLive', (e) => !!(e && e.alive !== false
+  && (e.data?.lineHeadId === FRONTIER_WELD_HEAD.id || e.data?.weldedTo != null
+    || e.data?.homesteadFrame === true || e.data?.homestead === true
+    || e.data?.frontierRaider === true)));
+const frontierLiveRows = [];
 
 
 const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
@@ -1417,6 +1427,7 @@ export const frontierHomesteads = {
     };
     f.homesteads.push(rec);
     frame.data.homestead = true;
+    syncEntityTags(state, frame);
     frame.data.steadName = rec.name;
     this.bus.emit(partial ? 'frontier:barnPartial' : 'frontier:homesteadRaised', {
       homesteadId: frame.id, modules: rec.modules, tick: state.tick,
@@ -2597,6 +2608,7 @@ export const frontierHomesteads = {
       hd.weldT = (Number(hd.weldT) || 0) + dt;
       if (hd.weldT >= FRONTIER_WELD_HEAD.weldTimeS) {
         hd.weldedTo = joint.id;
+        syncEntityTags(state, held);
         // The bond binds THIS occupant: entity ids recycle, so a bare id could
         // later name an impostor hull the weld never touched.
         hd.weldedGen = joint.occupantGeneration ?? null;
@@ -2618,7 +2630,7 @@ export const frontierHomesteads = {
       // generation is the proof the bond still has its own hull.
       const sameJoint = joint && joint.alive !== false
         && (e.data.weldedGen == null || joint.occupantGeneration === e.data.weldedGen);
-      if (!sameJoint) { e.data.weldedTo = null; e.data.weldedGen = null; continue; }
+      if (!sameJoint) { e.data.weldedTo = null; e.data.weldedGen = null; syncEntityTags(state, e); continue; }
       const off = e.data.weldOffset || { dx: 0, dz: 0 };
       e.pos.x = joint.pos.x + num(off.dx);
       e.pos.z = joint.pos.z + num(off.dz);
@@ -2652,10 +2664,7 @@ export const frontierHomesteads = {
         && !f.homesteads.length && !f.supplyRuns.length && !f.leads.length
         && !f.debts.length && !f.disputes.length && !f.calls.length && !f.vendettas.length
         && !Object.keys(f.sites).length
-        && !state.entityList.some((e) => e && e.alive !== false
-          && (e.data?.lineHeadId === FRONTIER_WELD_HEAD.id || e.data?.weldedTo != null
-            || e.data?.homesteadFrame === true || e.data?.homestead === true
-            || e.data?.frontierRaider === true))) return;
+        && queryTagged(state, FRONTIER_LIVE_TAG, frontierLiveRows).length === 0) return;
     this._tickBarnAttempt(state);
     this._tickSiteSeeding(state);
     this._tickRaising(state, dt);
