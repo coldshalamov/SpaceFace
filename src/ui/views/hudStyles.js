@@ -3368,12 +3368,12 @@ export const HUD_CSS = `
   ):not(:has(#sf-contact-hail[data-ticket="1"])) { display:none !important; }
   :is(#hud[data-hud-attention="fight"], #hud[data-hud-attention="teach"]) :is(
     .sf-commtape__news, #news-ticker,
-    #sf-comm-backlog-btn, #sf-contact-hail:not([data-ticket="1"]), #sf-band-hud,
+    #sf-comm-backlog-btn, #sf-contact-hail:not([data-ticket="1"]), #sf-band-hud, #sf-comm-trace-host,
     .race-tape[data-compact="true"], #sf-cargo-bar,
     .sf-stableload, .sf-hudphase, .sf-hudlegacy, .sf-manifest-ghost
   ) { display:none !important; }
   :is(body[data-hud-attention="fight"], body[data-hud-attention="teach"]) :is(
-    .fb-pill-btn:not(.active),
+    .fb-pill-btn,
     #sf-floorpads .sf-fp--ambient,
     #sf-contact-hail:not([data-ticket="1"])
   ) { display:none !important; }

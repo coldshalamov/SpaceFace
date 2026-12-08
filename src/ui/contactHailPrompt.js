@@ -101,6 +101,8 @@ export function createContactHailPrompt(ctx) {
   let availability = { enabled: false, targetId: null, kind: null, label: 'HAIL' };
   let fallback = null;
   let nextFallbackProbeAt = 0;
+  let nextTicketCheckAt = 0;
+  let ticketPainted = false;
   let destroyed = false;
   let previousFreq = '';
   let nextRibbonUpdateAt = 0;
@@ -299,6 +301,12 @@ export function createContactHailPrompt(ctx) {
     return fallback && fallback.enabled ? fallback : null;
   }
 
+  function ticketNow() {
+    const shown = chipAvailability();
+    return !!shown && (shown.firstIron === true
+      || !!firstIronContactIdentity(state, state.entities && state.entities.get(shown.targetId)));
+  }
+
   function paintChip() {
     const shown = chipAvailability();
     hailButton.disabled = !shown;
@@ -308,8 +316,8 @@ export function createContactHailPrompt(ctx) {
       : 'Hail unavailable for selected contact');
     // A ticket that names this contact (the seam cutter's Mark first iron) keeps the chip painted
     // through the teach/fight hide rule: the ticket tells the pilot to tap it.
-    const ticket = !!shown && (shown.firstIron === true
-      || !!firstIronContactIdentity(state, state.entities && state.entities.get(shown.targetId)));
+    const ticket = ticketNow();
+    ticketPainted = ticket;
     if (ticket) root.setAttribute('data-ticket', '1'); else root.removeAttribute('data-ticket');
     root.classList.toggle('sf-contact-hail--ready', !!shown);
     root.hidden = !shown && !active;
@@ -410,6 +418,13 @@ export function createContactHailPrompt(ctx) {
 
   function tick() {
     if (destroyed) return;
+    // The ticket (the seam cutter's Mark first iron) can start or end without any availability event;
+    // re-read it at the fallback cadence so the chip's data-ticket flag never goes stale.
+    const ticketClock = Number(state.simTime) || 0;
+    if (ticketClock >= nextTicketCheckAt) {
+      nextTicketCheckAt = ticketClock + FALLBACK_PROBE_S;
+      if (ticketNow() !== ticketPainted) paintChip();
+    }
     if (active) {
       const now = Number(state.simTime) || 0;
       if (active.targetId !== state.player.targetId
