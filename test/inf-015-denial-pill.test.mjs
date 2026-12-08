@@ -54,3 +54,20 @@ test('a markless out-of-range refusal paints words under the ship; a marked one 
   const blocked = resolveMasslineBracketRead('invalid', 'blocked');
   assert.equal(denialPillPaintText(blocked, false), 'BLOCKED · CHANGE ANGLE', 'other refusals keep their words');
 });
+
+// Swarm round 1 lane report: F on a selected rock out of rope reach said nothing readable. The pill
+// the glass paints for an out-of-range refusal says TOO FAR · FLY CLOSER even when the refusal names
+// the rock (a mark carries the shape; the words ride beside it).
+test('an out-of-range refusal that names its rock still paints TOO FAR · FLY CLOSER', () => {
+  const { bus, state, hud } = initHud(10);
+  const el = () => ({ style: {}, attrs: {}, classes: new Set(), textContent: '',
+    setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? null; },
+    classList: { toggle(n, on) { /* shape and state classes */ void n; void on; }, add() {}, remove() {}, contains() { return false; } },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 140, height: 20 }; } });
+  const dom = { previewEl: el(), previewMark: el(), previewSourceMark: el(), previewSvg: el() };
+  state.entities = new Map([[7, { id: 7, pos: { x: 694, z: 0 }, radius: 20, alive: true }]]);
+  bus.emit('tether:latchDenied', { reason: 'out-of-range', targetId: 7 });
+  const w2s = () => ({ x: 400, y: 300, onScreen: true });
+  hud._renderDenialPill(dom, state, { pos: { x: 0, z: 0 } }, w2s, state.masslineDenial);
+  assert.equal(dom.previewEl.textContent, 'TOO FAR · FLY CLOSER');
+});

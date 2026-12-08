@@ -1620,7 +1620,8 @@ export const masslineHud = {
     const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);
     const read = resolveMasslineBracketRead('invalid', denial.reason);
     const text = bracketReadText(read);
-    const paint = denialPillPaintText(read, !!denied);
+    // Out of reach always speaks (TOO FAR · FLY CLOSER) beside the mark's shape, on screen or pinned to the edge.
+    const paint = denialPillPaintText(read, false);
     const placed = placeHudBracketWords(this, dom.previewEl, paint || text,
       { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles, false,
       offscreen ? null : denied);

@@ -15,6 +15,7 @@ import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js
 import { serializeCombatState, restoreCombatState } from '../src/combat/persistence.js';
 import { rankMasslineIntent } from '../src/combat/masslineTargetScoring.js';
 import { isAttachable, tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { denialPillPaintText, resolveMasslineBracketRead } from '../src/ui/line/model.js';
 import { cadenceAxis } from '../src/systems/masslineControlLaw.js';
 
 const DT = 1 / 60;
@@ -1296,4 +1297,67 @@ test('direct line outcomes retain only the matching current input receipt', () =
   receipt = { sequence: 54, tick: 60, phase: 'cut' };
   h.system.update(DT, h.state);
   assert.deepEqual(h.events.cut.at(-1).lineActionReceipt, receipt);
+});
+
+// Swarm round 1 lane report: F on a selected rock out of rope reach said nothing. A Shift-Tab pick
+// (targetKind 'object') past the Line's reach must always refuse out loud: the denial event with
+// reason out-of-range (it drives the deny cue and the pill) and the pill's TOO FAR words.
+test('F on a selected object beyond rope reach refuses out-of-range and the pill says TOO FAR', () => {
+  for (const x of [560, 694, 1500]) {
+    const rock = asteroid(40, { pos: { x, z: 0 }, radius: 20, mass: 640 });
+    const h = buildHarness([rock], {
+      aimWorld: { x: 0, z: -300 },
+      targetId: rock.id,
+      playerState: { targetKind: 'object' },
+    });
+    fireLatch(h);
+    assert.equal(h.events.latched.length, 0, `rock at ${x} is out of reach`);
+    assert.equal(h.events.denied.length, 1, `a selected rock ${x} wu away gets a refusal; got ${JSON.stringify(h.events.denied)}`);
+    assert.equal(h.events.denied[0].reason, 'out-of-range', JSON.stringify(h.events.denied));
+    assert.equal(h.events.denied[0].targetId, rock.id, JSON.stringify(h.events.denied));
+    assert.equal(denialPillPaintText(resolveMasslineBracketRead('out-of-range', h.events.denied[0].reason), false),
+      'TOO FAR · FLY CLOSER');
+  }
+});
+
+// A rock inside reach is roped when nothing stands between; a fixed station on the line is a real "blocked"
+// that names the pick, so its pill reads.
+test('F on a selected rock 286 wu away ropes it when clear and refuses blocked, naming it, behind a station', () => {
+  const clear = asteroid(41, { pos: { x: 286, z: 0 }, radius: 20, mass: 640 });
+  const a = buildHarness([clear], { aimWorld: { x: 0, z: -300 }, targetId: clear.id, playerState: { targetKind: 'object' } });
+  fireLatch(a);
+  assert.equal(a.events.denied.length, 0, JSON.stringify(a.events.denied));
+  assert.equal(a.events.latched[0]?.targetId, clear.id);
+  const wall = station(42, { pos: { x: 150, z: 0 }, radius: 60 });
+  const behind = asteroid(43, { pos: { x: 286, z: 0 }, radius: 20, mass: 640 });
+  const b = buildHarness([wall, behind], { aimWorld: { x: 0, z: -300 }, targetId: behind.id, playerState: { targetKind: 'object' } });
+  fireLatch(b);
+  assert.equal(b.events.latched.length, 0);
+  assert.equal(b.events.denied[0]?.reason, 'blocked', JSON.stringify(b.events.denied));
+  assert.equal(b.events.denied[0]?.targetId, behind.id);
+});
+
+// Crowded round: loose rocks inside reach never stand in for a far Shift-Tab pick, and a loose rock
+// on the line to a near pick does not turn a reachable pick into "blocked".
+test('F on a far pick in a crowded live round refuses out-of-range, naming it, and ropes no neighbour', () => {
+  const far = asteroid(50, { pos: { x: 694, z: 0 }, radius: 20, mass: 640 });
+  const near1 = asteroid(51, { pos: { x: 120, z: 30 }, radius: 14, mass: 300 });
+  const near2 = asteroid(52, { pos: { x: 200, z: -40 }, radius: 14, mass: 300 });
+  const h = buildHarness([far, near1, near2], { aimWorld: { x: 694, z: 0 }, targetId: far.id,
+    playerState: { targetKind: 'object' } });
+  h.state.run = { kind: 'survival', phase: 'active' };
+  fireLatch(h);
+  assert.equal(h.events.latched.length, 0, 'no neighbour is roped in place of the pick');
+  assert.equal(h.events.denied[0]?.reason, 'out-of-range', JSON.stringify(h.events.denied));
+  assert.equal(h.events.denied[0]?.targetId, far.id);
+});
+
+test('F on a reachable pick with a loose rock on the line ropes the pick, not blocked', () => {
+  const pick = asteroid(53, { pos: { x: 286, z: 0 }, radius: 20, mass: 640 });
+  const loose = asteroid(54, { pos: { x: 140, z: 2 }, radius: 14, mass: 200 });
+  const h = buildHarness([pick, loose], { aimWorld: { x: 286, z: 0 }, targetId: pick.id,
+    playerState: { targetKind: 'object' } });
+  fireLatch(h);
+  assert.deepEqual(h.events.denied, [], JSON.stringify(h.events.denied));
+  assert.equal(h.events.latched[0]?.targetId, pick.id);
 });

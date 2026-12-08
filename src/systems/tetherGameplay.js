@@ -673,6 +673,12 @@ export const tetherGameplay = {
     let target = latch && latch.entity;
     if (!target) {
       const denial = this._lastLatchDenial || { reason: 'no-target' };
+      // A refusal for the pilot's own Shift-Tab pick names that body, so the glass marks it and says why
+      // (a pick past the Line's reach arrives with no ranked target to quote).
+      if (denial.targetId == null && state.player?.targetKind === 'object') {
+        const pick = lockedBody(state);
+        if (pick) denial.targetId = pick.id;
+      }
       this.bus.emit('tether:latchDenied', lineActionFields ? { ...denial, ...lineActionFields } : denial);
       this._sayRoverRefused(drillIntent, denial.reason);
       return;
