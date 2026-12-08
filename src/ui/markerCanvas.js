@@ -931,7 +931,9 @@ function drawHaloMissileRecord(ctx, layer, rec, now, reduced) {
       ctx.textBaseline = 'middle';
       tx += rec.cmTowardCenter ? -15 : 15;
     } else {
-      ctx.textAlign = 'center';
+      // A side-edge glyph sits 25 px in, so a centred wide word would paint past the screen edge.
+      // Anchor it to the glyph's inner side, matching the DOM path's label anchoring.
+      ctx.textAlign = rec.edge === 'left' ? 'left' : rec.edge === 'right' ? 'right' : 'center';
       ctx.textBaseline = rec.cmTowardCenter ? 'bottom' : 'top';
       ty += rec.cmTowardCenter ? -15 : 15;
     }

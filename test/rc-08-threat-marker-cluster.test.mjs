@@ -12,6 +12,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createThreatHalo, edgeMarkerAlongReachPx } from '../src/ui/threatHalo.js';
+import { drawThreatHaloRecords } from '../src/ui/markerCanvas.js';
 
 function mockDocument() {
   const elements = [];
@@ -238,6 +239,33 @@ test('RC-08: a missile with a live countermeasure word hugs every corner with 6 
     } finally {
       f.restore();
     }
+  }
+});
+
+test('RC-08: the live marker canvas anchors a side-edge word inside the glyph, never past the edge', () => {
+  const width = 1920;
+  const written = [];
+  const ctx = new Proxy({ globalAlpha: 1 }, {
+    get(target, key) {
+      if (key in target) return target[key];
+      if (key === 'fillText') {
+        return (text, x, y) => written.push({ text, x, y, align: ctx.textAlign, baseline: ctx.textBaseline });
+      }
+      return typeof key === 'string' ? () => {} : undefined;
+    },
+    set(target, key, value) { target[key] = value; return true; },
+  });
+  const layer = { colors: { signal: '#e6b478', readFont: 'sans' }, font: () => '12px sans' };
+  const missile = (edge, x) => ({
+    show: true, x, y: 500, edge, cm: 'effect', cmFrac: 1, cmLabel: 'JAMMING 4s', cmTowardCenter: false,
+  });
+  for (const [edge, x, align] of [['left', 25, 'left'], ['right', width - 25, 'right']]) {
+    written.length = 0;
+    drawThreatHaloRecords(ctx, layer, { visible: true, hostileCount: 0, missileCount: 1, missiles: [missile(edge, x)] }, 0, false);
+    const word = written.find((w) => w.text === 'JAMMING 4s');
+    assert.ok(word, `${edge}: the live word is painted`);
+    assert.equal(word.align, align, `${edge}: the word is anchored to the glyph's inner side`);
+    assert.equal(word.x, x, `${edge}: the word starts or ends at the glyph, not centred past the edge`);
   }
 });
 
