@@ -51,6 +51,7 @@ export function readTimeEaseMs(state) {
 // only: nothing in the simulation reads either.
 const PACING_BY_STATE = new WeakMap();
 function pacingEntry(state, nowMs) {
+  expireHitStop(state, nowMs);
   let entry = PACING_BY_STATE.get(state);
   if (!entry) {
     entry = { ramp: new PacingRamp(Number.isFinite(state.timeScale) ? state.timeScale : 1), lastMs: nowMs };
@@ -68,6 +69,41 @@ export function pacingScaleForFrame(state, nowMs = perfNow()) {
   const mean = entry.ramp.average(entry.lastMs, nowMs);
   entry.lastMs = nowMs;
   return mean;
+}
+
+// One entry point stops the world for a hit. A stop is a scale-0 request on HIT_STOP_TIME_SOURCE
+// that lasts `ticks` fixed 60 Hz steps of wall time. Requests never add: a second request while a
+// stop is live (same tick or overlapping) only lengthens it to the longest, measured from now.
+// Nothing else in this file writes that source. Expiry is polled by the presentation pacing read
+// and by getEffectiveScale, so the stop releases without a timer.
+export const HIT_STOP_TIME_SOURCE = 'feel:hit-stop';
+export const HIT_STOP_MAX_TICKS = 12;
+const HIT_STOP_TICK_MS = 1000 / 60;
+const HIT_STOP_UNTIL = new WeakMap();
+
+function expireHitStop(state, nowMs) {
+  const until = HIT_STOP_UNTIL.get(state);
+  if (until !== undefined && nowMs >= until) {
+    HIT_STOP_UNTIL.delete(state);
+    SERVICE_BY_STATE.get(state)?.clear(HIT_STOP_TIME_SOURCE);
+  }
+}
+
+export function requestHitStop(state, ticks, source = 'hit', nowMs = perfNow()) {
+  assertSource(source);
+  if (typeof ticks !== 'number' || !Number.isFinite(ticks) || ticks <= 0) return false;
+  const service = createTimeEffects(state);
+  expireHitStop(state, nowMs);
+  const until = nowMs + Math.min(ticks, HIT_STOP_MAX_TICKS) * HIT_STOP_TICK_MS;
+  const live = HIT_STOP_UNTIL.get(state);
+  if (live !== undefined && live >= until) return false;
+  HIT_STOP_UNTIL.set(state, until);
+  service.set(HIT_STOP_TIME_SOURCE, { scale: 0 });
+  return true;
+}
+
+export function releaseExpiredHitStop(state, nowMs = perfNow()) {
+  expireHitStop(state, nowMs);
 }
 
 export function readTimeEffectScale(state, source) {
@@ -292,6 +328,7 @@ export function createTimeEffects(state) {
     },
 
     getEffectiveScale() {
+      expireHitStop(state, perfNow());
       return applyMinimum();
     },
 
