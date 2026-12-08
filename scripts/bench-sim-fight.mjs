@@ -16,7 +16,7 @@
 //                               with identical flags. All other files come from the working tree.
 //        [--off=<flag>,..]      single arm with these flags off
 //        [--hash]               print a state hash (run twice: the same seed must give the same hash)
-//        [--ordinary-replies]   request scheduled vitals and periodic domain detail during the fight
+//        [--full-replies]       the old bench shape: full vitals and domain detail on every reply (A/B only)
 //        [--mortal]             let the player die (default: the hull is refilled so the fight lasts)
 //        [--reference-tape=<json>] reuse one recorded Swarm input tape through the live input owner
 //        [--on=<flag>,..]       single arm with these flags on (complement of --off)
@@ -60,7 +60,7 @@ if (argv.help === true) {
   --profile --tail --hash         Existing diagnostic reports
   --gc                            Long steps (>16.7/>33 ms), 10 worst steps with top 3 buckets,
                                   and GC pauses mapped to the steps they landed in
-  --ordinary-replies             Scheduled fight replies with ordinary domain detail cadence
+  --full-replies                 Full detail on every reply (old bench shape); default is the player build's cadence
   --arena=<id> --mortal           Arena selection and player mortality
   --reference-tape=<json>         Recorded public input tape
   --on=<flags> --off=<flags>      Simulation flag overrides
@@ -86,7 +86,8 @@ const PROFILE = argv.profile === true || TAIL;
 const GC = argv.gc === true;
 const SOURCE_ARM = argv['source-arm'] === true;
 const HASH = argv.hash === true || SOURCE_ARM;
-const ORDINARY_REPLIES = argv['ordinary-replies'] === true;
+// Production-shaped by default: scheduled vitals, detail about every sixth step, flight-step host.
+const ORDINARY_REPLIES = argv['full-replies'] !== true;
 const MORTAL = argv.mortal === true;
 const ROUNDS = Number(argv.rounds || 2);
 const AB = typeof argv.ab === 'string' ? argv.ab.split(',').filter(Boolean) : null;
@@ -102,7 +103,7 @@ const PAY = argv.pay === true;
 const WEAPON_ID = typeof argv.weapon === 'string' ? argv.weapon : null;
 const STATUS_STATS = argv['status-stats'] === true;
 const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
-  : join(ROOT, '.devshots/sim-bench', `${SCENE}${SOURCE_AB ? '-source-ab' : AB ? '-ab' : ''}${ORDINARY_REPLIES ? '-ordinary-replies' : ''}.json`);
+  : join(ROOT, '.devshots/sim-bench', `${SCENE}${SOURCE_AB ? '-source-ab' : AB ? '-ab' : ''}${ORDINARY_REPLIES ? '' : '-full-replies'}.json`);
 const ADVENTURE_ROW_IDS = ['sg02.syncStatic', 'physics.sweep.setup', 'plants', 'titles', 'world'];
 const TOP = Number(argv.top || 34);
 const RESULT_SENTINEL = 'BENCH_RESULT_JSON ';
@@ -610,7 +611,10 @@ async function runArm(label, flags) {
       boot: swarmRound ? { kind: 'swarm', opts, beforeCommands } : { kind: 'adventure', beforeCommands },
       scenarioContract,
       systemProfile: PROFILE,
-      initExtra: TAPE ? { clockMode: 'worker-local', referenceInputTape: TAPE } : {},
+      // The browser worker always sends combatDrawTransport and hosts the flight step with a commit
+      // callback; without both the bench runs a different reply path (and collects weapon VFX rows).
+      initExtra: { combatDrawTransport: 'transfer', ...(TAPE ? { clockMode: 'worker-local', referenceInputTape: TAPE } : {}) },
+      hostOptions: { onFlightCommit() {} },
     });
     const lane = h.lane;
     const state = h.state;
@@ -1077,7 +1081,7 @@ if (COMPARE) {
     if (TAPE_PATH) args.push(`--reference-tape=${TAPE_PATH}`);
     if (ARENA) args.push(`--arena=${ARENA}`);
     if (HASH || SOURCE_AB) args.push('--hash');
-    if (ORDINARY_REPLIES) args.push('--ordinary-replies');
+    if (!ORDINARY_REPLIES) args.push('--full-replies');
     if (MORTAL) args.push('--mortal');
     if (PROFILE) args.push('--profile');
     if (TAIL) args.push('--tail');

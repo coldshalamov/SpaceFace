@@ -249,6 +249,20 @@ export function createSimStepProfiler(options = {}) {
       return true;
     },
 
+    /**
+     * Record work that runs between ticks (the lane reply builder). Not part of a measured tick, so
+     * it lands straight in the row's ring; the per-tick mean amortises it over measured steps.
+     */
+    recordOutsideTick(id, ns) {
+      if (!enabled) return;
+      const rec = recordFor(id);
+      rec.lastMs = ns / 1e6;
+      if (rec.lastMs > rec.maxMs) rec.maxMs = rec.lastMs;
+      rec.calls++;
+      rec.totalMs += rec.lastMs;
+      pushRing(rec.ring, rec.lastMs);
+    },
+
     /** Record one system's exclusive wall time for this tick. */
     record(id, ns) {
       if (!measuringThisTick) return;

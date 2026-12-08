@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 installRealmFs({ readFileSync, resolve, root: resolve(dirname(fileURLToPath(import.meta.url)), '..', '..') });
 
-export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, scenarioContract = null, systemProfile = null, initExtra = {} } = {}) {
-  const lane = createSimHost();
+export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, scenarioContract = null, systemProfile = null, initExtra = {}, hostOptions = undefined } = {}) {
+  const lane = createSimHost(hostOptions);
   const ready = await lane.init({ profile: 'production', seed, scenarioContract, systemProfile, ...initExtra });
   const ring = createSimCommandRing();
   let ackEnd = ready && ready.initRebuild ? ready.initRebuild.end : 0;
