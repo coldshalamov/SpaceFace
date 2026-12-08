@@ -1147,7 +1147,7 @@ try {
   page.on('console', msg => {
     // The launcher serves the shared player store; this static server does not, so its 404 is by design.
     if (msg.type() === 'error' && msg.location().url?.endsWith('/__spaceface_player_store')
-      && /404/.test(msg.text())) return;
+      && /404/.test(msg.text())) return;
     if (msg.type() === 'error') consoleErrors.push(`${msg.text()} @${msg.location().url}`);
   });
   page.on('pageerror', error => pageErrors.push(String(error.message || error)));
