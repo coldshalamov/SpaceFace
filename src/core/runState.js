@@ -276,6 +276,28 @@ export function validateRunState(run) {
   }
 }
 
+// Delta validation for the fork-commit paths (runSession's award/spend/setThreat/recordModifier
+// and pilot seam): every commit still pays the whole schema pass over the envelope (cheap and
+// zero-allocation), but the deep non-JSON walk visits only the sub-records that path copied.
+// The shared records were validated when they were committed, and those paths never mutate them
+// in place (histories are replaced, or extended through a new array). A copied key that the
+// fork did not create (`undefined`, e.g. an absent optional pilot) is skipped.
+export function validateRunDelta(run, copiedKeys) {
+  try {
+    const result = validateRunStateInner(run, { skipNonJson: true });
+    if (!result.ok) return result;
+    const issues = [];
+    const keys = Array.isArray(copiedKeys) ? copiedKeys : [];
+    for (const key of keys) {
+      if (run[key] === undefined) continue;
+      collectNonJsonIssues(run[key], issues, [key], [run]);
+    }
+    return issues.length ? { ok: false, issues } : VALID_RUN_RESULT;
+  } catch {
+    return { ok: false, issues: ['(root): invalid'] };
+  }
+}
+
 // Per-tick read-path validation. The live-run gates (liveSwarmRun on projectile,
 // propulsion and attrition paths) paid the full schema + non-JSON walk every
 // query — dozens of times per tick over the same run object. The schema/type

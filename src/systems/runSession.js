@@ -14,6 +14,7 @@ import {
   createPilotProgress,
   createRunState,
   runLevelForXp,
+  validateRunDelta,
   validateRunState,
   validateRunStateForTick,
 } from '../core/runState.js';
@@ -50,6 +51,8 @@ import { swarmPilotHasActed } from './swarmSafety.js';
 import { isSwarmRankCardId, pilotRankIn, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX } from '../data/swarmRanks.js';
 
 const OUTCOME_SET = new Set(RUN_OUTCOMES);
+// The per-wave body counters setThreat publishes (see the note on that handler).
+const THREAT_COUNTER_KEYS = Object.freeze(['threatBudget', 'spawnedThreat', 'resolvedThreat']);
 const PURCHASE_RECEIPT_LIMIT = 64;
 // OVH-01a (04 §3): re-rolling the pilot offer costs Scrap from the run purse. The price is
 // owned by the tree's data (src/data/pilotTree.js) so the card UI shares it without importing
@@ -71,6 +74,25 @@ export function runLifetime(run) { return run && typeof run === 'object' ? RUN_L
 function cloneRun(run) {
   try {
     return JSON.parse(JSON.stringify(run));
+  } catch {
+    return null;
+  }
+}
+
+// The commit candidate for the hot run paths (award, spend, the fortify purchase, setThreat,
+// recordModifier, the pilot seam). Everything is shared with the live run by reference except
+// the named sub-records, which get their own structured copy: those are the only records the
+// path writes, and the append-only histories stay untouched until they are replaced wholesale
+// (recordModifier). The schema pass still runs over the whole envelope before every commit
+// (validateRunDelta); only the deep non-JSON walk is narrowed to the copies, because the shared
+// records were validated when they were committed and these paths never mutate them in place.
+function forkRun(run, ...copyKeys) {
+  try {
+    const next = { ...run };
+    for (const key of copyKeys) {
+      if (run[key] !== undefined) next[key] = structuredClone(run[key]);
+    }
+    return next;
   } catch {
     return null;
   }
@@ -442,7 +464,7 @@ export const runSession = {
     if (scorePoints > 0 && !swarmPilotHasActed(this.state)) scorePoints = 0;
     const score = Math.round(scorePoints * swarmScoreScale(run));
     if (credits === 0 && xp === 0 && score === 0) return false;
-    const next = cloneRun(run);
+    const next = forkRun(run, 'telemetry', 'pilot');
     if (!next) return false;
     next.credits += credits;
     if (credits > 0 && isSwarmRuleset(run.ruleset)) {
@@ -486,7 +508,7 @@ export const runSession = {
       wave: Number.isInteger(request && request.wave) ? request.wave : null,
       bankActs: toBankActs(request && request.bankActs),
       causePhrase: toCausePhrase(request && request.causePhrase),
-    });
+    }, ['telemetry', 'pilot']);
     if (committed && picksBanked > 0) {
       this._emit('run:levelUp', { level: next.level, previousLevel, xp: next.xp, banked: next.pilot.banked });
       // One level-up beat for both doors (the effects lead draws it on the ship).
@@ -520,7 +542,7 @@ export const runSession = {
       });
       return false;
     }
-    const next = cloneRun(run);
+    const next = forkRun(run, 'telemetry', 'pilot');
     if (!next) return false;
     const restricted = debitCredits(next, amount, earnedOnly);
     const refundReason = REFUND_FOR_SPEND.get(reason);
@@ -534,7 +556,7 @@ export const runSession = {
       credits: amount,
       totalCredits: next.credits,
       reason,
-    });
+    }, ['telemetry', 'pilot']);
     if (!committed && refunds?.get(refundReason) === debit) refunds.delete(refundReason);
     return committed;
   },
@@ -598,7 +620,7 @@ export const runSession = {
         safeRollback(worldCommit);
         return cachePurchaseResult(this, ledger, receipt(false, reason));
       }
-      const next = cloneRun(run);
+      const next = forkRun(run, 'telemetry');
       if (!next) {
         reason = 'run_clone_failed';
         safeRollback(worldCommit);
@@ -610,7 +632,7 @@ export const runSession = {
         totalCredits: next.credits,
         reason: toReason(request && request.reason) || 'swarm_fortify',
         requestId,
-      })) {
+      }, ['telemetry'])) {
         reason = 'wallet_commit_failed';
         safeRollback(worldCommit);
         return cachePurchaseResult(this, ledger, receipt(false, reason));
@@ -648,23 +670,25 @@ export const runSession = {
     const run = this._liveRun();
     if (!run) return false;
     if (run.kind === 'adventure') return false;
-    const next = cloneRun(run);
-    if (!next) return false;
+    // Decide whether anything moves BEFORE taking a candidate: an unchanged request (the
+    // common every-spawn repeat) costs no object and, once committed below, only primitives.
     let changed = false;
-    for (const key of ['threatBudget', 'spawnedThreat', 'resolvedThreat']) {
+    for (const key of THREAT_COUNTER_KEYS) {
       if (!request || !Number.isFinite(request[key])) continue;
-      const value = toNonNegativeInt(request[key]);
-      if (next[key] === value) continue;
-      next[key] = value;
-      changed = true;
+      if (run[key] !== toNonNegativeInt(request[key])) { changed = true; break; }
     }
     if (!changed) return false;
+    const next = { ...run };
+    for (const key of THREAT_COUNTER_KEYS) {
+      if (!request || !Number.isFinite(request[key])) continue;
+      next[key] = toNonNegativeInt(request[key]);
+    }
     // No bus receipt: this is a per-wave counter a readout polls, not an event anyone acts on.
     // Emitting here would put a bus message on the same beat as every spawn and every death.
     const previous = this.state.run;
     RUN_LIFETIMES.set(next, runLifetime(previous) || {});
     this.state.run = next;
-    if (!validateRunState(next).ok) {
+    if (!validateRunDelta(next, []).ok) {
       this.state.run = previous;
       return false;
     }
@@ -682,20 +706,22 @@ export const runSession = {
     if (run.kind === 'adventure') return false;
     const record = request && request.record;
     if (!record || typeof record !== 'object' || Array.isArray(record)) return false;
-    const next = cloneRun(run);
+    const next = forkRun(run);
     if (!next) return false;
     const frozen = cloneRun(record);
     if (!frozen) return false;
-    next.modifiers.push(frozen);
+    // New arrays, never a push: the live run's histories are append-only by contract, so the
+    // previous object keeps the old list and the commit candidate gets the extended one.
+    next.modifiers = run.modifiers.concat([frozen]);
     if (request.draft && typeof request.draft === 'object' && !Array.isArray(request.draft)) {
       const draft = cloneRun(request.draft);
-      if (draft) next.draftHistory.push(draft);
+      if (draft) next.draftHistory = run.draftHistory.concat([draft]);
     }
     return this._commitRun(next, 'run:modifierRecorded', {
       record: frozen,
       wave: Number.isInteger(request.wave) ? request.wave : null,
       modifierCount: next.modifiers.length,
-    });
+    }, ['modifiers', 'draftHistory']);
   },
 
   // OVH-01a/01a2 — the Pilot Tree engine (design/overhaul/06 §2, 04 §3). Level-ups bank picks in
@@ -717,13 +743,13 @@ export const runSession = {
     if (!run) return null;
     const cards = this._drawPilotCards(state, run);
     if (!cards || cards.length === 0) return cards || null;
-    const next = cloneRun(run);
+    const next = forkRun(run, 'pilot');
     if (!next) return null;
     next.pilot.offer = { cards, rerolls: 0 };
     const committed = this._commitRun(next, 'run:pilotOffered', {
       cards,
       banked: next.pilot.banked,
-    });
+    }, ['pilot']);
     return committed ? cards : null;
   },
 
@@ -749,7 +775,7 @@ export const runSession = {
       this._emit('run:pilotCardRejected', { index, nodeId: cards[index], reason: 'not_eligible' });
       return false;
     }
-    const next = cloneRun(run);
+    const next = forkRun(run, 'pilot');
     if (!next) return false;
     next.pilot.nodes.push(card.id);
     if (card.kind !== 'evolution') {
@@ -761,7 +787,7 @@ export const runSession = {
       nodeId: card.id,
       branch: card.kind === 'evolution' ? null : card.branch,
       banked: next.pilot.banked,
-    });
+    }, ['pilot']);
     if (committed) this._emitNodeTaken('swarm', card);
     // OVH-01a2: a second banked pick gets a fresh hand the moment this choice commits.
     if (committed && next.pilot.banked > 0) this._dealPilotHand();
@@ -797,7 +823,7 @@ export const runSession = {
     if (!live) return false;
     const cards = this._drawPilotCards(this.state, live);
     if (cards === null) return false;
-    const next = cloneRun(live);
+    const next = forkRun(live, 'pilot');
     if (!next) return false;
     const rerolls = (live.pilot.offer && live.pilot.offer.rerolls || 0) + 1;
     next.pilot.offer = { cards, rerolls };
@@ -806,7 +832,7 @@ export const runSession = {
       rerolls,
       credits: PILOT_REROLL_SCRAP,
       totalCredits: next.credits,
-    });
+    }, ['pilot']);
     return committed;
   },
 
@@ -1060,13 +1086,13 @@ export const runSession = {
     if (!run || run.pilot.offer || run.pilot.banked <= 0) return false;
     const cards = this._drawPilotCards(this.state, run);
     if (!cards || cards.length === 0) return false;
-    const next = cloneRun(run);
+    const next = forkRun(run, 'pilot');
     if (!next) return false;
     next.pilot.offer = { cards, rerolls: 0 };
     return this._commitRun(next, 'run:pilotOffered', {
       cards,
       banked: next.pilot.banked,
-    });
+    }, ['pilot']);
   },
 
   _onExitToMenu(payload) {
@@ -1112,11 +1138,18 @@ export const runSession = {
     this.state.run = createRunState();
   },
 
-  _commitRun(next, event, payload) {
+  // `copiedKeys` names the sub-records this commit path copied (forkRun). Those are the only
+  // records a fork path can have written, so the deep non-JSON walk visits just them; every
+  // other record is shared with the previous run, already validated at its own commit. Phase
+  // paths clone the whole run and pass nothing, keeping the full validation.
+  _commitRun(next, event, payload, copiedKeys) {
     const previous = this.state.run;
     RUN_LIFETIMES.set(next, event === 'run:started' ? {} : runLifetime(previous) || {});
     this.state.run = next;
-    if (!validateRunState(next).ok) {
+    const verdict = Array.isArray(copiedKeys)
+      ? validateRunDelta(next, copiedKeys)
+      : validateRunState(next);
+    if (!verdict.ok) {
       this.state.run = previous;
       return false;
     }
