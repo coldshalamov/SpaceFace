@@ -440,7 +440,8 @@ export function createLedgerScreen(ctx) {
       if (line) {
         line.textContent = '';
         const item = document.createElement('span'); item.className = 'sx-ledger__item';
-        item.textContent = `${verb.charAt(0).toUpperCase()}${verb.slice(1)} ${t.qty != null ? `${t.qty} units ` : ''}${t.commodity || ''} \u00b7 ${t.station || ''}`;
+        const units = String(t.units || (Number(t.qty) === 1 ? 'unit' : 'units'));
+        item.textContent = `${verb.charAt(0).toUpperCase()}${verb.slice(1)} ${t.qty != null ? `${t.qty} ${units} of ` : ''}${t.commodity || ''} \u00b7 ${t.station || ''}`;
         const fig = document.createElement('span'); fig.className = 'sx-ledger__fig';
         fig.textContent = `${sold ? '+' : '\u2212'}${credits.toLocaleString('en-US')} cr`;
         line.append(item, fig);
