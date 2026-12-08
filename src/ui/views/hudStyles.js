@@ -2771,6 +2771,10 @@ export const HUD_CSS = `
   #aim-reticle .sf-reticle-shape { stroke:var(--dp-lamp); }
   #aim-reticle > svg > circle { fill:var(--dp-lamp-hot); }
   #aim-reticle > svg { filter:drop-shadow(0 0 3px var(--dp-lamp-bloom-soft)); }
+  #aim-reticle[data-hit="shield"] .sf-reticle-hit-ticks { stroke:var(--dp-ink); filter:drop-shadow(0 0 3px rgb(232 226 212 / .4)); }
+  #aim-reticle[data-hit="hull"] .sf-reticle-hit-ticks { stroke:var(--dp-danger); filter:drop-shadow(0 0 4px var(--dp-danger-bloom)); }
+  #aim-reticle[data-hit="kill"] .sf-reticle-hit-ticks { stroke:var(--dp-lamp-hot); filter:drop-shadow(0 0 7px var(--dp-lamp-bloom)); }
+  #aim-reticle[data-hit="kill"] > svg > circle:last-of-type { fill:var(--dp-lamp-hot); }
 
   /* --- world marks near the reticle ride the lamp ramp. The lock instrument is stage-voiced
          (bone rest → paper tracking → Hand locked, red only for an actual missile threat), so
