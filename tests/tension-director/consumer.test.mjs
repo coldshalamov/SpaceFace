@@ -68,7 +68,9 @@ test('actual quota, cooldown, pressure and live-combat gates remain mandatory', 
 
 test('actual accrual applies bounded cadence multipliers while retaining the pool cap', () => {
   const h = boot(); h.step(0); const d = h.state.encounterDirector; d.pressure = { combat: 0, civilian: 0 };
-  const host = { player: () => h.player, _currentSectorId: () => 'sector_test', cargoValue: () => 0 };
+  const host = Object.assign(Object.create(actual.encounterDirector), {
+    player: () => h.player, _currentSectorId: () => 'sector_test', cargoValue: () => 0,
+  });
   actual.encounterDirector._accrue.call(host, d, h.state, 1);
   assert(Math.abs(d.pressure.combat - (.25 + .22 * .5 + .5 * .5) * .15) < 1e-12);
   assert(d.pressure.civilian > 0);

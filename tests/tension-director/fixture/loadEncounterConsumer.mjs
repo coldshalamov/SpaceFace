@@ -14,9 +14,14 @@ export async function loadEncounterConsumer({ catalog = {}, extra = {} } = {}) {
   let publishedRhythm = null;
   const overrides = {
     ENCOUNTERS: catalog, ENCOUNTER_SCRIPTS: { fixture: { fire() {} } },
-    ENEMY_TYPES: [], ENCOUNTER_MODULES: [], COMMODITIES: [], NAMED_CAPTAINS: [],
+    ENEMY_TYPES: [], ENCOUNTER_MODULES: [], COMMODITIES: [], COMMODITY_BY_ID: new Map(), NAMED_CAPTAINS: [],
     SECTORS: [{ id: 'sector_test', security: 0.5, tier: 2 }],
     zoneAt: () => null, zoneThreat: () => 0.5, zonesForSector: () => [],
+    sectorSecurityOf: () => 0.5,
+    sectorScarcityTerm: () => 0,
+    firstHaulProtectionActive: () => false,
+    firstHaulBlocksEncounterShape: () => false,
+    openingHostileQuiet: () => false,
     globalToSectorLocalForSector: (p) => ({ ...p }),
     sectorLocalToGlobalForSector: (p) => ({ ...p }),
     effectiveRegionalSecurity: (_state, _sector, baseline) => baseline,
@@ -28,7 +33,8 @@ export async function loadEncounterConsumer({ catalog = {}, extra = {} } = {}) {
   const imports = new Map();
   for (const match of source.matchAll(/import\s*\{([\s\S]*?)\}\s*from\s*['"]([^'"]+)['"];?/g)) {
     // A specifier may be imported by several statements; merge so every linked name is provided.
-    const names = match[1].split(',').map((v) => v.trim()).filter(Boolean);
+    // A module links by imported name, not local alias: `{ A as B }` asks for `A`.
+    const names = match[1].split(',').map((v) => v.trim().split(/\s+as\s+/)[0]).filter(Boolean);
     const prev = imports.get(match[2]);
     imports.set(match[2], prev ? [...new Set([...prev, ...names])] : names);
   }
