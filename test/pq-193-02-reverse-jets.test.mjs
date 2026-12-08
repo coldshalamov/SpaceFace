@@ -27,7 +27,6 @@ import {
   reverseNeedleEmissionAllowed,
   retroEnvelopeForDemand,
   retroEnvelopeIsJetLike,
-  selectRetroJets,
 } from '../src/render/thruster/systems/playerRetroVolume.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -75,29 +74,29 @@ function reverseActuators(ticks = 8) {
 }
 
 function retroSocketsFromActuators(actuators, pose, scale) {
-  const jets = selectRetroJets(resolveRcsFirings(actuators, pose, scale));
+  const firings = resolveRcsFirings(actuators, pose, scale);
   let peak = 0;
   const sockets = [];
-  for (let i = 0; i < jets.length; i++) {
-    if (jets[i].intensity > peak) peak = jets[i].intensity;
+  for (let i = 0; i < firings.length; i++) {
+    const jet = firings[i];
+    if (jet.role !== 'reverse-left' && jet.role !== 'reverse-right') continue;
+    if (!(jet.intensity > 0.001)) continue;
+    if (jet.intensity > peak) peak = jet.intensity;
     sockets.push({
-      x: jets[i].x,
+      x: jet.x,
       y: 0,
-      z: jets[i].z,
-      ax: -jets[i].dirX,
+      z: jet.z,
+      ax: -jet.dirX,
       ay: 0,
-      az: -jets[i].dirZ,
+      az: -jet.dirZ,
     });
   }
   return { sockets, peak };
 }
 
 test('both bow jets stay live while reverse demand is held (seed 19302)', () => {
-  const { actuators, pose, scale, firings } = reverseActuators();
+  const { actuators, pose, scale } = reverseActuators();
   assert.ok(actuators.reverse > 0.001, 'held reverse must produce reverse demand');
-  const jets = selectRetroJets(firings);
-  assert.equal(jets.length, 2, 'bow port and starboard retros both fire');
-  assert.deepEqual(jets.map((j) => j.role).sort(), ['reverse-left', 'reverse-right']);
 
   const volume = mockVolume();
   const params = {};

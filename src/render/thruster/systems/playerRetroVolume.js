@@ -138,18 +138,6 @@ export function retroEnvelopeIsJetLike(envelope) {
   return length / diameter >= 2.2 && length / diameter <= 6.0 && envelope.exitRadiusWU >= 0.8;
 }
 
-export function selectRetroJets(firings) {
-  const out = [];
-  if (!firings) return out;
-  for (let i = 0; i < firings.length; i++) {
-    const jet = firings[i];
-    if (jet.role !== 'reverse-left' && jet.role !== 'reverse-right') continue;
-    if (!(jet.intensity > 0.001)) continue;
-    out.push(jet);
-  }
-  return out;
-}
-
 /** Drive the live jets from already-selected bow sockets. Used by vfx._updateRetroVolume. */
 export function applyPlayerRetroVolume(volume, sockets, peak, dt, a11y, paramsOut) {
   if (!volume) {

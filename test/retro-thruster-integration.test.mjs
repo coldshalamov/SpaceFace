@@ -373,15 +373,19 @@ test('the high-speed brake has one subtle camera bite per engagement and respect
   const brake = { reverse: 50, lateral: 0, yaw: 0, pilotBrake: true };
   const release = { ...brake, reverse: 0, pilotBrake: false };
   for (let i = 0; i < 20; i++) vfx._updateRetroVolume.call(ctx, player, brake, 1 / 60, {});
-  assert.deepEqual(calls.map((entry) => entry[0]), ['zoom', 'kick']);
+  // 146fc8382c0 (2026-12-07, R10 camera shake removal) deleted the impactKick call this test used
+  // to expect. The brake's one camera beat today is the pushZoom tightening below; the kick mock
+  // stays so a camera-shake tug creeping back fails here instead of passing silently.
+  assert.deepEqual(calls.map((entry) => entry[0]), ['zoom'],
+    'one pushZoom tightening per engagement (impactKick deleted in 146fc8382c0)');
   assert.ok(calls[0][1] < 0 && Math.abs(calls[0][1]) < 0.02, 'brief, restrained tightening');
-  assert.equal(calls[1][1], -60, 'the view tug opposes the forward velocity');
+  assert.equal(calls[0][2], 0.32, 'the tightening eases in and out over 0.32 s');
   vfx._updateRetroVolume.call(ctx, player, release, 1 / 60, {});
   vfx._updateRetroVolume.call(ctx, player, brake, 1 / 60, {});
-  assert.equal(calls.length, 4, 'a new press may bite once again');
+  assert.equal(calls.length, 2, 'a new press may bite once again');
   vfx._updateRetroVolume.call(ctx, player, release, 1 / 60, {});
   vfx._updateRetroVolume.call(ctx, player, brake, 1 / 60, { reducedMotion: true });
-  assert.equal(calls.length, 4, 'reduced motion keeps the force and jets without camera motion');
+  assert.equal(calls.length, 2, 'reduced motion keeps the force and jets without camera motion');
 });
 
 test('the pack bake is shared per hull record + engine profile, so wave spawns draw resident buffers', () => {
