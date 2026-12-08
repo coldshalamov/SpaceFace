@@ -292,6 +292,7 @@ export const QUALITY_PRESETS = Object.freeze([
     frameCap: 60,
     stays: Object.freeze(['bloom', 'engine trails', 'energy materials']),
     substitutes: Object.freeze([
+      'render scale 0.75',
       'medium particles',
       'no sun-shadow map',
       'no render graph',

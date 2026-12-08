@@ -41,8 +41,8 @@ function recorder() {
   };
 }
 
-test('the four pages have a reset and Controls keeps its own', () => {
-  assert.deepEqual([...SETTINGS_RESET_PAGES], ['Audio', 'Video', 'Gameplay', 'Access']);
+test('the five pages have a reset and Controls keeps its own', () => {
+  assert.deepEqual([...SETTINGS_RESET_PAGES], ['Audio', 'Video', 'Gameplay', 'Capture', 'Access']);
   for (const page of SETTINGS_RESET_PAGES) {
     assert.ok(SETTINGS_RESET_COPY[page].length > 20, `${page} confirm text is written`);
     assert.doesNotMatch(SETTINGS_RESET_COPY[page], /[a-z][A-Z]|_/, `${page} confirm text shows no internal ids`);

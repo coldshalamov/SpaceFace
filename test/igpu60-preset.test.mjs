@@ -18,7 +18,8 @@ test('iGPU 60 keeps the authored picture and names what it substitutes', () => {
   assert.equal(preset.label, 'iGPU 60');
   assert.deepEqual(preset.stays, ['bloom', 'engine trails', 'energy materials']);
   assert.ok(preset.substitutes.includes('render scale 0.75'));
-  assert.ok(preset.substitutes.includes('pixel ratio 1x'));
+  // Pixel ratio is no longer a named substitute: the canvas is the display (floor 1.5x, native-capped) and
+  // the scene's cost is the Render resolution's; the tier's pixelRatioCap only bounds the canvas.
   assert.ok(preset.substitutes.includes('frame cap 60'));
   assert.equal(preset.substitutes.includes('bloom off'), false);
 
