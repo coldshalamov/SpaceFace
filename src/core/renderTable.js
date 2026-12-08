@@ -21,8 +21,9 @@
 //       beams       BEAM_CAPACITY x RENDER_BEAM_STRIDE        (combatBeamFrames fillCombatBeamRows)
 //       tether      TETHER_CAPACITY x RENDER_TETHER_STRIDE    (combatLineFrames fillCommittedLine)
 //       projectiles PROJECTILE_CAPACITY x RENDER_PROJECTILE_STRIDE (projectileDrawFrames writer)
-//     A group that would overflow publishes count 0 with its overflow bit set and a counted drop in
-//     the header; it is never published short or torn.
+//     A beam or tether group that would overflow publishes count 0 with its overflow bit set and a
+//     counted drop in the header; it is never published torn. Projectiles past the cap are dropped
+//     and counted, and the first rows still publish.
 //   `publish`, `epoch` and `membership` extend the brief's four slot fields: publish is the slot's
 //   identity (the reader caches copies by it and proves them untorn against seq), epoch keeps a
 //   bracket from spanning a run reset, and membership lets readers share one id->row index between
@@ -53,7 +54,7 @@ export const RENDER_TETHER_STRIDE = 28;
 export const RENDER_PROJECTILE_STRIDE = 25;
 export const RENDER_BEAM_CAPACITY = 64;
 export const RENDER_TETHER_CAPACITY = 2;
-export const RENDER_PROJECTILE_CAPACITY = 1024;
+export const RENDER_PROJECTILE_CAPACITY = 4096;
 /** Group overflow bits (slot header cell 11). */
 export const RENDER_GROUP_OVERFLOW = Object.freeze({ BEAMS: 1, TETHER: 2, PROJECTILES: 4 });
 /** Lean transport is off until the track's cutover step flips SF_RENDER_PATH. */
@@ -293,8 +294,11 @@ export function createRenderTableWriter(descriptor, options = {}) {
       if (groupFill.projectiles) {
         try {
           const n = groupFill.projectiles(state, views.projectiles).rowCount;
-          if (n > RENDER_PROJECTILE_CAPACITY) bits |= dropGroup(H_PROJECTILE_DROPS, RENDER_GROUP_OVERFLOW.PROJECTILES);
-          else projectiles = n > 0 ? n : 0;
+          if (n > RENDER_PROJECTILE_CAPACITY) {
+            // Bolts past the cap are dropped and counted; the first rows still publish, so no bolt freezes.
+            dropGroup(H_PROJECTILE_DROPS, 0);
+            projectiles = RENDER_PROJECTILE_CAPACITY;
+          } else projectiles = n > 0 ? n : 0;
         } catch { stats.groupErrors++; bits |= dropGroup(H_PROJECTILE_DROPS, RENDER_GROUP_OVERFLOW.PROJECTILES); }
       }
     }

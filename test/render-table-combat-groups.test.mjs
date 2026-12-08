@@ -28,7 +28,11 @@ const groups = {
   },
   projectiles: (state, { rows, capacity }) => {
     const n = state.projectileCount;
-    if (n > capacity) return { rowCount: n };
+    // Like the real writer: past capacity it fills the first rows and reports one over.
+    if (n > capacity) {
+      stamp(rows.subarray(0, capacity * RENDER_PROJECTILE_STRIDE), state.tick);
+      return { rowCount: capacity + 1 };
+    }
     stamp(rows.subarray(0, n * RENDER_PROJECTILE_STRIDE), state.tick);
     return { rowCount: n };
   },
@@ -76,7 +80,7 @@ test('beams, tether, projectiles and vitals are published with the poses of the 
   assert.equal(reader.readVitals(out.slot, 99, 0, {}), null);
 });
 
-test('a group that overflows publishes empty, says so and is counted; poses and other groups survive', () => {
+test('a beam group that overflows publishes empty and counted; projectiles past the cap publish their first rows; poses survive', () => {
   const table = createRenderTable({ capacity: 16, shared: false });
   const writer = createRenderTableWriter(table, { groups });
   const reader = createRenderTableReader(table);
@@ -85,12 +89,15 @@ test('a group that overflows publishes empty, says so and is counted; poses and 
   const beams = reader.readBeams(slot);
   assert.equal(beams.count, 0);
   assert.equal(beams.overflowed, true);
-  assert.equal(reader.readProjectiles(slot).overflowed, true);
+  const bolts = reader.readProjectiles(slot);
+  assert.equal(bolts.overflowed, false);
+  assert.equal(bolts.count, RENDER_PROJECTILE_CAPACITY);
+  assert.equal(bolts.data[0], 20, 'the first rows are this tick');
   assert.equal(reader.readTether(slot).overflowed, false);
   assert.equal(reader.readTether(slot).count, 1);
   assert.ok(reader.rowOf(slot, 2, 1) >= 0);
   assert.deepEqual(reader.groupDrops(), { beams: 1, tether: 0, projectiles: 1 });
-  assert.equal(RENDER_GROUP_OVERFLOW.BEAMS | RENDER_GROUP_OVERFLOW.PROJECTILES, slot.groupOverflow);
+  assert.equal(RENDER_GROUP_OVERFLOW.BEAMS, slot.groupOverflow);
   // A later tick without overflow clears the flag.
   writer.writeTick(fixtureState(21), 21, 21 / 60, 0);
   assert.equal(reader.readBeams(reader.latest({}).slot).overflowed, false);
@@ -141,11 +148,10 @@ if (!isMainThread) {
       const th = reader.readTether(slot);
       assert.equal(b.count, t % 64, 'beam count belongs to the same tick');
       for (let i = 0; i < b.count * b.stride; i += 37) assert.equal(b.data[i], t);
-      if (p.overflowed) { overflowSeen++; assert.equal(p.count, 0); assert.equal(t % 7, 0); }
-      else {
-        assert.equal(p.count, 40);
-        for (let i = 0; i < p.count * p.stride; i += 53) assert.equal(p.data[i], t);
-      }
+      assert.equal(p.overflowed, false);
+      if (t % 7 === 0) { overflowSeen++; assert.equal(p.count, RENDER_PROJECTILE_CAPACITY); }
+      else assert.equal(p.count, 40);
+      for (let i = 0; i < p.count * p.stride; i += 53) assert.equal(p.data[i], t);
       assert.equal(th.count, 1);
       assert.equal(th.data[0], t);
       assert.equal(slot.rows[0], 1);

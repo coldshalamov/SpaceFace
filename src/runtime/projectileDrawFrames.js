@@ -1,5 +1,4 @@
 import { COMBAT_DRAW_ROW as ROW } from './combatDrawPacket.js';
-import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
 import { weaponDrawKey, weaponDrawRecipe } from '../render/weapons/recipes.js';
 import { coastAlpha } from '../render/snapshotFence.js';
 
@@ -273,13 +272,14 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     return true;
   }
 
-  // The render table's projectile group, laid out as the draw rows (same columns), is the one
-  // feed: a slot is a sample of the fight at one tick, written in the seqlock window of the poses.
+  // The render table's projectile group, laid out as the draw rows (same columns), feeds the worker
+  // lane; the committed packet feeds every other route (see setTableFed). A slot is a sample of the
+  // fight at one tick, written in the seqlock window of the poses.
   const tableFrame = { scope, epoch: 0, sequence: 0, rows: null, rowCount: 0, coverageTick: 0, simTime: 0, worldEpoch: 0, fromTable: true };
 
-  /** Take one render-table slot's projectile group as a commit. A group the writer dropped is held, not emptied. */
+  /** Take one render-table slot's projectile group as a commit. The writer publishes the first rows when over capacity, so bolts never freeze. */
   function applyTable(slot, worldEpoch = slot?.epoch) {
-    if (!slot || slot.valid !== true || (slot.groupOverflow & RENDER_GROUP_OVERFLOW.PROJECTILES)) return false;
+    if (!slot || slot.valid !== true) return false;
     if (slot.epoch < receivedEpoch || (slot.epoch === receivedEpoch && receivedSequence >= slot.publish)) return false;
     tableFrame.epoch = slot.epoch;
     tableFrame.worldEpoch = worldEpoch;

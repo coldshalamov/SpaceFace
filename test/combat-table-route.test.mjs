@@ -1,0 +1,87 @@
+// Which feed draws the bolts: the render table on the worker lane (setTableFed(true)), the committed
+// packet on every other route; and a table over its bolt cap still updates its first rows.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketWriter,
+} from '../src/runtime/combatDrawPacket.js';
+import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
+import { REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombatActors.js';
+import { createProjectileDrawView, createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
+import {
+  createRenderTable, createRenderTableReader, createRenderTableWriter, RENDER_PROJECTILE_CAPACITY,
+} from '../src/core/renderTable.js';
+import { feedCombatTable } from './helpers/combatTableFeed.mjs';
+
+function packetFrame(display) {
+  const projectile = {
+    id: 24, occupantGeneration: 1, type: 'projectile', alive: true, ownerId: 2, radius: 0.5, team: 1,
+    pos: { x: 2, y: 0, z: 8 }, vel: { x: 12, y: 0, z: 0 }, data: { weaponId: 'wp_pulse_pistol' },
+  };
+  const state = { tick: 50, entityIndex: { ready: true, projectiles: [projectile] } };
+  const writer = createCombatDrawPacketWriter(null, { capacity: 4 });
+  const fill = createProjectileDrawWriter();
+  const reader = display.createReader(() => 2);
+  assert.ok(writer.write({
+    schema: COMBAT_DRAW_PACKET_SCHEMA, epoch: 1, contentVersion: 1,
+    scope: REPRESENTATIVE_COMBAT_SCOPE, admissionGeneration: 2,
+    coverageTick: 50, gameplayCommit: 50, physicsCommit: 50, simTime: 50 / 60,
+    timeOrigin: 1, monotonicMs: 50 * 1000 / 60,
+    resolvedInputSequence: 50, outcomeSequence: 50, playerId: 2,
+  }, (columns) => fill(state, columns)));
+  const transfer = writer.takeTransfer();
+  assert.ok(writer.returnCredit(reader.acceptTransfer(transfer)));
+  return reader.read();
+}
+
+test('a default view draws its bolts from the committed packet alone', () => {
+  const display = createCommittedCombatFrameView();
+  const frame = packetFrame(display);
+  assert.equal(display.applyAccepted(frame, 2), true);
+  assert.equal(display.projectiles.entities.length, 1);
+  assert.equal(display.projectiles.entities[0].pos.x, 2);
+});
+
+test('a table-fed view ignores the packet and draws its bolts from the table feed', () => {
+  const display = createCommittedCombatFrameView();
+  display.setTableFed(true);
+  const frame = packetFrame(display);
+  assert.equal(display.applyAccepted(frame, 2), true);
+  assert.equal(display.projectiles.entities.length, 0, 'the packet no longer feeds bolts');
+  assert.equal(display.beams.sequence, 0, 'nor beams');
+  feedCombatTable(display, frame);
+  assert.equal(display.projectiles.entities.length, 1);
+  assert.equal(display.projectiles.entities[0].pos.x, 2);
+});
+
+test('more live bolts than the table holds keeps the first rows updating instead of freezing the group', () => {
+  assert.equal(RENDER_PROJECTILE_CAPACITY, 4096);
+  const total = RENDER_PROJECTILE_CAPACITY + 50;
+  const bolts = [];
+  for (let id = 1; id <= total; id++) {
+    bolts.push({
+      id: 1000 + id, occupantGeneration: 1, type: 'projectile', alive: true, ownerId: 1, radius: 0.5, team: 1,
+      pos: { x: 0, y: 0, z: 0 }, vel: { x: 10, y: 0, z: 0 }, data: { weaponId: 'wp_pulse_pistol' },
+    });
+  }
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table, { groups: { projectiles: createProjectileDrawWriter() } });
+  const reader = createRenderTableReader(table);
+  const view = createProjectileDrawView();
+  const tickState = (tick, x) => {
+    for (const b of bolts) b.pos.x = x;
+    return { tick, simTime: tick / 60, entities: new Map(), playerId: 1, entityIndex: { ready: true, projectiles: bolts } };
+  };
+  writer.writeTick(tickState(10, 1), 10, 10 / 60, 0);
+  let slot = reader.latest({}).slot;
+  assert.equal(slot.projectileCount, RENDER_PROJECTILE_CAPACITY);
+  assert.equal(slot.groupOverflow, 0, 'no overflow bit: the first rows publish');
+  assert.equal(writer.getStats().groupDrops, 1);
+  assert.equal(view.applyTable(slot, 1), true);
+  writer.writeTick(tickState(11, 5), 11, 11 / 60, 0);
+  slot = reader.latest({}).slot;
+  assert.equal(view.applyTable(slot, 1), true, 'the next tick is taken, not held');
+  view.presentAt(11 / 60);
+  assert.equal(view.entities.length, RENDER_PROJECTILE_CAPACITY);
+  assert.equal(view.entities[0].pos.x, 5);
+});
