@@ -43,7 +43,7 @@ import {
   runNewGameStartTransition,
 } from './core/newGameStartTransition.js';
 import {
-  SIM_WORKER_UNAVAILABLE_CODE, SIM_WORKER_UNAVAILABLE_TEXT, waitForSimLaneLaunch,
+  SIM_WORKER_UNAVAILABLE_CODE, SIM_WORKER_UNAVAILABLE_TEXT, waitForSimLaneLaunch, simLaneQuitShortcut,
 } from './core/simLaneLaunchWait.js';
 import { requestQuit, canQuit } from './ui/quitGame.js';
 import { applyAccessibility } from './ui/accessibility.js';
@@ -307,6 +307,7 @@ async function bootBody(handoff = null) {
       onQuit: canQuit() ? () => requestQuit() : null,
     });
     let simWorkerCeilingTimer = null;
+    let simLaneReadyOk = false;
     const simLaneReadyPromise = !simLaneRuntime ? Promise.resolve({ ok: true }) : Promise.race([
       simLaneRuntime.readyPromise,
       new Promise((_, reject) => {
@@ -314,7 +315,7 @@ async function bootBody(handoff = null) {
           () => reject(new Error('sim worker took too long to start')), SIM_WORKER_START_CEILING_MS);
       }),
     ]).then(
-      () => { clearTimeout(simWorkerCeilingTimer); loadingPresenter.setWorkerWait(null); bootMark('sim-worker-ready', ctx.simLane); return { ok: true }; },
+      () => { clearTimeout(simWorkerCeilingTimer); simLaneReadyOk = true; loadingPresenter.setWorkerWait(null); bootMark('sim-worker-ready', ctx.simLane); return { ok: true }; },
       (error) => {
         clearTimeout(simWorkerCeilingTimer);
         loadingPresenter.setWorkerWait(null);
@@ -346,6 +347,12 @@ async function bootBody(handoff = null) {
     publishChosenPhoneProfile(state, bus);
     // The shell's normal close waits for the existing exit-save owner and queued mirrors.
     window.spacefaceShell?.onPrepareQuit?.(async () => {
+      const noLane = simLaneQuitShortcut({
+        hasLane: !!simLaneRuntime,
+        isClosed: () => simLaneRuntime?.runner?.isClosed?.() === true,
+        readyOk: simLaneReadyOk,
+      });
+      if (noLane) return noLane;
       const owner = ctx.registry?.get?.('save');
       const result = owner?.prepareForQuit ? await owner.prepareForQuit() : { ok: false, reason: 'save-system-unavailable' };
       if (result?.ok !== true) return result;

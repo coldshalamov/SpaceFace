@@ -35,3 +35,13 @@ export function waitForSimLaneLaunch({
   );
   return () => { done = true; if (timer !== null) clearTimer(timer); timer = null; };
 }
+
+// Quit while the simulation worker is dead, failed to start, or has not answered yet: no run
+// ever started in that state, so there is nothing to save, and asking the dead worker to
+// prepare would leave the Quit buttons doing nothing (closed worker) or hanging for minutes
+// (silent worker). Returns the quit answer to give at once, or null to take the normal save path.
+export function simLaneQuitShortcut({ hasLane, isClosed = () => false, readyOk = false } = {}) {
+  if (hasLane !== true) return null;
+  if (isClosed() === true || readyOk !== true) return { ok: true, reason: 'sim-lane-unavailable' };
+  return null;
+}
