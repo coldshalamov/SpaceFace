@@ -5,6 +5,7 @@
 // the cold boot or a launch is still loading — never after the first flight frame.
 import { TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from './targetKeys.js';
 import { telekinesisOwned } from '../data/telekinesis.js';
+import { activePilotRecord } from '../data/pilotTree.js';
 import { MOVE_CARD_ACTIONS } from '../data/inputContexts.js';
 import { formatBindingCode, resolveActionCodes, resolveActionLabel } from '../data/inputBindingLabels.js';
 
@@ -34,6 +35,18 @@ function telekinesisKeys(state) {
   return !live || live === 'RMB' ? 'Right mouse' : live;
 }
 
+/**
+ * Whether this card teaches Telekinesis. The boot state carries an inactive Adventure envelope
+ * (createRunState), so "no run set" means no live phase: the card still teaches the verb there.
+ * Every other state teaches it only where it is owned: Swarm always, Adventure after the Powers node.
+ */
+function teachesTelekinesis(state) {
+  if (telekinesisOwned(state)) return true;
+  const run = state?.run;
+  const runLive = !!run && typeof run.phase === 'string' && run.phase !== 'inactive';
+  return !runLive && !activePilotRecord(state);
+}
+
 function powerKeys(state) {
   const parts = [];
   for (const row of POWER_ROWS) {
@@ -55,7 +68,9 @@ function turnNote(state) {
 
 /** Rows in the order a first minute needs them: `verb` is the action, `keys` the live binding(s).
  *  The first row is the Line (`lead`): it reads as one sentence, `<keys>: rope something...`. */
-export function flightCardRows(state) {
+export function flightCardRows(input) {
+  // The presenter can paint before any state exists; a bare card still reads its live defaults.
+  const state = input || { settings: {} };
   // One key per direction: the primary seat, not every arrow alias. The card teaches the letter
   // cluster a stranger's hands already know; Help still lists the arrows beside it.
   const moves = MOVE_CARD_ACTIONS
@@ -72,8 +87,9 @@ export function flightCardRows(state) {
     { verb: 'Steer and aim', keys: 'Mouse', note: turnNote(state) },
     { verb: 'Fire', keys: 'Left mouse' },
     { verb: 'Target', keys: TARGET_KEY_HOSTILE, note: `target the next enemy (your guns lead it) · ${TARGET_KEY_OBJECT}: target an object` },
-    // Taught only where it works: Swarm always owns it, Adventure after the Powers node.
-    ...(telekinesisOwned(state) ? [{ verb: 'Telekinesis', keys: telekinesisKeys(state), note: 'time almost stops, RIGHT-drag a box over what you want to throw, LEFT-drag the arrow, let go' }] : []),
+    // Taught on a cold boot (no live run, no pilot record yet) and wherever it is owned: Swarm
+    // always, Adventure after the Powers node.
+    ...(teachesTelekinesis(state) ? [{ verb: 'Telekinesis', keys: telekinesisKeys(state), note: 'time almost stops, RIGHT-drag a box over what you want to throw, LEFT-drag the arrow, let go' }] : []),
     { verb: 'Powers', keys: powerKeys(state) },
     ...(boostKey ? [{ verb: 'Boost', keys: boostKey }] : []),
     { verb: 'Pause', keys: 'Esc' },
