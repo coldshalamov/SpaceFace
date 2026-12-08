@@ -52,7 +52,8 @@ A batch packet lists several jobs, each with its own brief and its own files. No
 Writers of batch packets: the packet still needs top-level `Changes:`, `Number:` and `Budget:` lines, or
 `scripts/fleet/run.mjs` refuses it at launch with an empty log (D-GATE9-FIX-B1 was lost that way on 12-08).
 
-1. **Build in parallel.** Start one builder subagent per job, at most 6 at once. Give each one:
+1. **Build in parallel.** Start one builder subagent per job, at most 5 at once. Writers of batch packets keep a
+   batch to 5 jobs or fewer, with the riskiest job first. Give each one:
    - its brief, quoted in full;
    - its exact file list;
    - this whole protocol;
@@ -77,7 +78,13 @@ Writers of batch packets: the packet still needs top-level `Changes:`, `Number:`
    `node scripts/fleet/game-lock.mjs run -- npm run -s check:sim` when it touches the simulation. check:sim must stay
    exact unless the brief says replays move. Never run two heavy checks at once.
 5. **One commit per job**, by exact path, with `[fh2:<job id>]` at the end of the message, so the lead's tools see it
-   as landed.
+   as landed. **Commit a job the moment its checks pass**, before you check the next job. Never hold finished jobs
+   for one combined commit at the end. On 12-08, D-GATE10-FIX-B2 and D-FH2-B1 hit the 60-minute runner stop with
+   finished jobs uncommitted, and the whole hour was lost.
+   - **Clock rule.** At minute 40, start no new builder or fix round. Check and commit what has survived, and write
+     the receipt by minute 55. A job not done by then is REVERTED with the reason "out of time"; it is not left
+     half-edited in the tree.
+   - Never commit with a placeholder message such as "test-commit-msg". Every commit is the real one.
 6. The receipt adds a table with one row per job: id, LANDED `<sha>` or REVERTED `<reason>`, and what the refuter
    found. Result is DONE when every job is LANDED or REVERTED with a reason.
 
