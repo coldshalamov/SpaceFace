@@ -74,6 +74,7 @@
     "src/core/simStepProfiler.js": 3,
     "src/core/startupJournal.js": 1,
     "src/core/titleDwellRunner.js": 3,
+    "src/core/wallNow.js": 3,
     "src/core/wholeSimBrowserWorker.js": 3,
     "src/systems/achievements.js": 2,
     "src/systems/gamepad.js": 5,

@@ -9,6 +9,8 @@
 // Pure module: no Three.js, no DOM, no timers. The sector loader's per-owner child tokens
 // (`sectorLoad`) hang off the same signal, so a parent abort cascades to every in-flight lease.
 
+import { wallNowMs } from './wallNow.js';
+
 /** Promise handles the pre-submit gate counts: it holds the first draw behind every unsettled one. */
 export const OPENING_ADMISSION_HANDLES = Object.freeze([
   'pipelinePrecompile', 'exactPipelineWarmup', 'openingSubmission', 'liveSceneCook',
@@ -56,7 +58,7 @@ export function createBootLedger(clock) {
   const slotByName = new Map();
   const listeners = [];
   let count = 0;
-  const now = typeof clock === 'function' ? clock : () => globalThis.performance?.now?.() ?? Date.now();
+  const now = typeof clock === 'function' ? clock : wallNowMs;
 
   function notify() {
     for (let i = 0; i < listeners.length; i++) {
@@ -144,7 +146,7 @@ export function createBootLedger(clock) {
   return { begin, end, spans, open, label, onChange };
 }
 
-export const bootLedger = createBootLedger(() => globalThis.performance?.now?.() ?? Date.now());
+export const bootLedger = createBootLedger(wallNowMs);
 
 // Names the stage-owning jobs write when they finish their own work. This job defines them and
 // writes the loading-step spans; each later stage job calls its own mark through writeBootMark.
