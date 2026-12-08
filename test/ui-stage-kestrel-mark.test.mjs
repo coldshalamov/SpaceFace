@@ -76,14 +76,14 @@ test('berth preview changes only its own mark and restores the active hull witho
 
   state.ui.stageRequest.shipworksPreviewDecalId = 'none';
   presentUiStage({ render: { renderer }, state });
-  assert.equal(mark.visible, false, 'stock preview hides the personal mark');
+  assert.equal(mark.visible, true, "a stock preview keeps the lettering (Advisor call 2: 'No decal ever hides it')");
   state.ui.stageRequest.shipworksPreviewDecalId = 'borrowed_time';
   presentUiStage({ render: { renderer }, state });
   assert.equal(mark.visible, true, 'a preview with the explicit mark retains it');
   delete state.ui.stageRequest.shipworksPreviewDecalId;
   state.player.ownedShips[0].appearance = { decalId: 'none' };
   presentUiStage({ render: { renderer }, state });
-  assert.equal(mark.visible, false, 'leaving the preview follows the active hull appearance');
+  assert.equal(mark.visible, true, "a bare owned hull keeps the lettering (Advisor call 2: 'No decal ever hides it')");
   assert.equal(loads, loaded, 'same-hull appearance changes do not reload or rebuild the berth');
   assert.equal(renderer.scene.getObjectByName('UiStageHull'), hull);
   assert.equal(mark.geometry, markGeometry, 'cached source geometry remains shared and untouched');

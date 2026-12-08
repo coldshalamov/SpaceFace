@@ -568,7 +568,7 @@ export function ensureHitchRecorder(state, options = {}) {
       if (destroyed || !sample) return;
       const started = Number.isFinite(nowOverride) ? nowOverride : clock();
       rollRateCounters(started);
-      pollHostMemory(started);
+      if (dev) pollHostMemory(started);
       if (!(shell && typeof shell.perfMetrics === 'function') && Number.isFinite(sample.heapMB)) {
         hostMemoryMB = sample.heapMB;
       } else if (!(hostMemoryMB > 0) && Number.isFinite(sample.heapMB)) {
@@ -582,7 +582,7 @@ export function ensureHitchRecorder(state, options = {}) {
         ? state.entities.size
         : (Array.isArray(state.entityList) ? state.entityList.length : 0);
       sample.entityCount = entities;
-      if (started - shipCountLastScanAtMs >= 1000) scanShipCount(started);
+      if (dev && started - shipCountLastScanAtMs >= 1000) scanShipCount(started);
       sample.shipCount = shipCountEstimate;
       const programs = Number.isFinite(sample.programCount) ? sample.programCount : 0;
       if (lastProgramCount >= 0 && programs > lastProgramCount) {
@@ -704,7 +704,7 @@ export function ensureHitchRecorder(state, options = {}) {
     },
   };
 
-  subscribeBus();
+  if (dev) subscribeBus();
   installObservers();
   installRingWriters();
   setHitchTelemetrySink(noteTelemetry);
