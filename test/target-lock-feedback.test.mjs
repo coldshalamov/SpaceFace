@@ -33,16 +33,18 @@ test('a hostile that leaves scanner range is dropped and the lock advances to th
   assert.equal(state.player.targetId, 'near');
 });
 
-test('a dead or despawned lock advances silently to the nearest hostile', () => {
+test('a dead or despawned hostile lock hands off to the hostile near the pointer', () => {
   const base = { id: 'p', team: 0, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
   const corpse = { ...shipLike('corpse', { x: 600, z: 0 }), alive: false };
   const near = shipLike('near', { x: 800, z: 0 });
   const dead = stateWith({ ...base, targetId: 'corpse', targetKind: 'hostile' }, [base, corpse, near]);
+  dead.input.aimWorld = { x: 800, z: 0 };
   tickSelection(dead);
-  assert.equal(dead.player.targetId, 'near');
+  assert.equal(dead.player.targetId, 'near', 'feel-frame 31: the hand-off follows the pointer');
   const gone = stateWith({ ...base, targetId: 'despawned', targetKind: 'hostile' }, [base, near]);
+  gone.input.aimWorld = { x: 800, z: 0 };
   tickSelection(gone);
-  assert.equal(gone.player.targetId, 'near');
+  assert.equal(gone.player.targetId, 'near', 'a despawned hostile also hands off');
 });
 
 test('a legal lock is untouched by the tick', () => {

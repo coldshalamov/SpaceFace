@@ -42,7 +42,7 @@ test('a locked hostile dies: the lock blooms on the hostile nearest the pointer,
   recycle(s, 10);
   assert.equal(s.player.targetId, 11, 'handed off in the recycler, no timer');
   assert.equal(s.player.targetKind, 'hostile');
-  assert.ok(s.player.selectCycle && Array.isArray(s.player.selectCycle.ids));
+  assert.equal(s.player.selectCycle, null, 'the hand-off starts no Tab cycle');
 });
 
 test('no hostile near the pointer or ship: the lock clears and stays clear on the next tick', () => {
@@ -107,4 +107,29 @@ test('a recycled id that was never locked is untouched', () => {
   clearRecycledEntityPointers(s, 11);
   assert.equal(s.player.targetId, null);
   assert.equal(s.player.targetKind, null);
+});
+
+test('a Tab after the hand-off is a fresh pick from the pointer, not the hand-off list', () => {
+  const dead = ship(10, 100, 0);
+  const handed = ship(11, 140, 60);
+  const pointed = ship(12, 500, 0);
+  const s = world([dead, handed, pointed], { aim: { x: 150, z: 40 }, lock: 10, kind: 'hostile' });
+  recycle(s, 10);
+  assert.equal(s.player.targetId, 11);
+  s.input.selectEdges = [{ kind: 'tab', x: 500, z: 0 }];
+  s.tick += 1; s.simTime += 1 / 60;
+  tickSelection(s);
+  assert.equal(s.player.targetId, 12, 'the Tab starts from the pointer, not the hand-off cycle');
+});
+
+test('a declined hand-off stays declined when the pointer moves on the next tick', () => {
+  const dead = ship(10, 100, 0);
+  const away = ship(11, 600, 0);
+  const s = world([dead, away], { aim: { x: 0, z: 0 }, lock: 10, kind: 'hostile' });
+  recycle(s, 10);
+  assert.equal(s.player.targetId, null, 'nothing within 450 WU of the pointer');
+  s.input.aimWorld = { x: 600, z: 0 };
+  s.tick += 1; s.simTime += 1 / 60;
+  tickSelection(s);
+  assert.equal(s.player.targetId, null, 'the recycler made the one decision; no second attempt');
 });

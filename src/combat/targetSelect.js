@@ -225,6 +225,20 @@ function writeSelection(state, memo, id, kind, cycle) {
   memo.heldByLine = false;
 }
 
+/**
+ * Forget the selection memo when a body is recycled. The recycler writes player.targetId itself
+ * (the kill hand-off); without this the next tick would still see the dead id in its memo and try
+ * the hand-off a second time, after the pointer moved. Only the memo for `deadId` is dropped, so a
+ * different lock written by input in between is kept.
+ */
+export function forgetSelection(state, deadId) {
+  const memo = memoByState.get(state);
+  if (!memo || deadId == null || memo.id !== deadId) return;
+  memo.id = null;
+  memo.gen = 0;
+  memo.kind = null;
+}
+
 // A selected object is spent once the pilot's own power has sent it away: the Line let go of it (a
 // throw, a cut, a snap) or a telekinesis cast threw it. The Line refuses an out-of-reach selection
 // rather than roping some other body, so a spent rock left selected would refuse every F after the
@@ -307,11 +321,14 @@ export function tickSelection(state) {
       // The selected body died or was removed. A hostile hands the lock to the next hostile near
       // the pointer (handoffAfterKill, same rule as the recycler); an object never does.
       const deadId = id;
-      const wasHostile = (memo.id === id ? memo.kind : state.player.targetKind) !== 'object';
+      // A known hostile hands off; an object or an unset kind (a UI-lane write the tick has not
+      // classified yet) clears without a hand-off. The hand-off starts no Tab cycle: the next Tab
+      // is a fresh pick from the pointer, not a walk of the hand-off's frozen list.
+      const wasHostile = (memo.id === id ? memo.kind : state.player.targetKind) === 'hostile';
       writeSelection(state, memo, null, null, null);
       if (wasHostile) {
         const pick = handoffAfterKill(state, deadId, inp && inp.aimWorld);
-        if (pick) writeSelection(state, memo, pick.id, pick.kind, pick.cycle);
+        if (pick) writeSelection(state, memo, pick.id, pick.kind, null);
       }
       return;
     }
@@ -344,12 +361,12 @@ export function tickSelection(state) {
   if (memo.id != null) {
     const deadId = memo.id;
     const gone = bodyGone(state, memo);
-    const wasHostile = memo.kind !== 'object';
+    const wasHostile = memo.kind === 'hostile';
     memo.id = null; memo.gen = 0; memo.kind = null;
     if (state.player.targetKind != null) state.player.targetKind = null;
     if (gone && wasHostile) {
       const pick = handoffAfterKill(state, deadId, inp && inp.aimWorld);
-      if (pick) { writeSelection(state, memo, pick.id, pick.kind, pick.cycle); return; }
+      if (pick) { writeSelection(state, memo, pick.id, pick.kind, null); return; }
     }
   } else if (state.player.targetKind != null) {
     state.player.targetKind = null;

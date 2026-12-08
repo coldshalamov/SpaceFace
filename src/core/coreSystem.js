@@ -12,7 +12,7 @@ import { beginDirtyTick, markDirty, collectDirtyIds, ensureDirtyJournal, DIRTY }
 import { stampNearWorkBudget, refreshNearWorkAlwaysAwake } from './activityScheduler.js';
 import { modelTruthProxyManifest } from '../data/modelTruth.js';
 import { measuredSkinAllowedFor } from '../data/collisionProxyManifests.js';
-import { handoffAfterKill } from '../combat/targetSelect.js';
+import { handoffAfterKill, forgetSelection } from '../combat/targetSelect.js';
 import { resolveAimPoint } from '../combat/aimPoint.js';
 import { bindSelection } from '../combat/targetIdentity.js';
 import {
@@ -122,16 +122,19 @@ const SPAWN_JOB_MAX_ATTEMPTS = 3;
 function clearPlayerLockOnRecycle(state, deadId) {
   const player = state && state.player;
   if (!player || player.targetId !== deadId) return;
-  const wasObject = player.targetKind === 'object';
+  // A known hostile hands off; an object or an unset kind (a UI-lane write the tick has not
+  // classified yet) clears without a hand-off. No Tab cycle is started: the next Tab is a fresh
+  // pick from the pointer, not a walk of the hand-off's frozen list.
+  const wasHostile = player.targetKind === 'hostile';
   player.targetId = null;
   player.targetKind = null;
   player.selectCycle = null;
-  if (wasObject) return;
+  forgetSelection(state, deadId);
+  if (!wasHostile) return;
   const pick = handoffAfterKill(state, deadId, resolveAimPoint(state));
   if (!pick) return;
   player.targetId = pick.id;
   player.targetKind = pick.kind;
-  player.selectCycle = pick.cycle || null;
   bindSelection(state);
 }
 
