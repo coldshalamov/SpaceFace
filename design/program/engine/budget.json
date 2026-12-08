@@ -1,0 +1,30 @@
+{
+  "schema": "spaceface.simBudget.v1",
+  "margin": 1.1,
+  "scenes": {
+    "swarm6": {
+      "allocBytesPerTick": 1556185,
+      "systemsPerTick": 63.033,
+      "aiThinksPerTick": 3.698,
+      "projectileHitsPerTick": 0.244
+    },
+    "swarm12": {
+      "allocBytesPerTick": 1827091,
+      "systemsPerTick": 63.033,
+      "aiThinksPerTick": 7.093,
+      "projectileHitsPerTick": 0.276
+    },
+    "adventure": {
+      "allocBytesPerTick": 2232669,
+      "systemsPerTick": 112.933,
+      "aiThinksPerTick": 0.122,
+      "projectileHitsPerTick": 0.097
+    },
+    "god": {
+      "allocBytesPerTick": 2259574,
+      "systemsPerTick": 63.033,
+      "aiThinksPerTick": 17.984,
+      "projectileHitsPerTick": 21.553
+    }
+  }
+}

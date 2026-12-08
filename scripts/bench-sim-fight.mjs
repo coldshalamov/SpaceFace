@@ -7,6 +7,9 @@
 //
 //   node scripts/bench-sim-fight.mjs --scene=swarm6|swarm12|adventure [--steps=3600] [--warm=900]
 //        [--profile]            per-system table (ms per step) over the measured span
+//        [--budget]             the exact counters the budget gate reads (run with node --expose-gc and a large
+//                               semi-space; scripts/engine/budget-check.mjs does that): bytes allocated, entity-list
+//                               walks, systems stepped, AI thinks and projectile hits per tick; prints BUDGET_ROWS <json>
 //        [--ab=<flag>[,<flag>]] run the scene with the named simCoreFlags OFF, then ON, alternating
 //                               (--rounds=2 pairs), one process per arm: the matched comparison
 //                               on a machine whose load swings 2-3x a minute, with a pristine
@@ -88,7 +91,9 @@ if (TAPE_PATH && (TAPE?.schema !== 'spaceface.reference-input-tape.v1'
 const STEPS = TAPE ? TAPE.commands.at(-1).tick + 1 : Number(argv.steps || 3600);
 const WARM = TAPE ? 0 : Number(argv.warm || 900);
 const TAIL = argv.tail === true;
-const PROFILE = argv.profile === true || TAIL || LOAD.god;
+// --budget: the deterministic-counter rows of design/program/engine/budget.json (scripts/engine/budget-check.mjs).
+const BUDGET = argv.budget === true;
+const PROFILE = argv.profile === true || TAIL || LOAD.god || BUDGET;
 const GC = argv.gc === true;
 const SOURCE_ARM = argv['source-arm'] === true;
 const HASH = argv.hash === true || SOURCE_ARM;
@@ -136,6 +141,9 @@ const { SWARM_RULESET } = await loadArmModule('../src/data/swarmMode.js');
 const { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID } = await loadArmModule('../src/ui/crucibleLaunch.js');
 const { swarmStartAtRound, swarmArcadeSeedFor } = await loadArmModule('../src/data/swarmLadder.js');
 const { getSimStepProfiler } = await loadArmModule('../src/core/simStepProfiler.js');
+const { PackBrain } = await loadArmModule('../src/ai/pack/packBrain.js');
+const { EnemyMindRuntime } = await loadArmModule('../src/ai/enemyMind/runtime.js');
+const entityQueryModule = await loadArmModule('../src/core/entityQuery.js');
 const { setSimCoreFlags } = await loadArmModule('../src/core/simCoreFlags.js');
 const { resolveArenaFloorLaw } = await loadArmModule('../src/core/physics.js');
 const { fieldContainsPoint } = await loadArmModule('../src/core/fields/fieldKernel.js');
@@ -148,6 +156,7 @@ const scenarioContract = COMPARE ? null : JSON.parse(readFileSync(join(ROOT, 'sr
 const now = () => performance.now();
 const q = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))] : 0);
 const r2 = (v) => Math.round(v * 100) / 100;
+const r3 = (v) => Math.round(v * 1000) / 1000;
 
 function swarmOptions(round) {
   const bus = createBus();
@@ -766,13 +775,37 @@ async function runArm(label, flags) {
       }
       godBatch++;
     };
+    // --budget counters. Thinks are read off the two AI owners' own per-call stats; hits ride the bus;
+    // walks come from entityQuery's counter when it exports one; bytes are heapUsed over 60-tick windows
+    // that start from a full collection (a window that saw a scavenge reads negative and is dropped).
+    const budget = BUDGET ? { thinks: 0, hits: 0, windows: [], h0: 0, measuring: false, walks0: 0 } : null;
+    let unwrapBudget = null;
+    if (budget) {
+      const packStep = PackBrain.prototype.step;
+      const mindStep = EnemyMindRuntime.prototype.step;
+      PackBrain.prototype.step = function budgetPackStep(...a) {
+        const r = packStep.apply(this, a);
+        if (budget.measuring && this.lastStats) budget.thinks += this.lastStats.thinks | 0;
+        return r;
+      };
+      EnemyMindRuntime.prototype.step = function budgetMindStep(args, ...rest) {
+        const before = args && args.memory ? args.memory.stats : null;
+        const r = mindStep.call(this, args, ...rest);
+        const after = args && args.memory ? args.memory.stats : null;
+        if (budget.measuring && after && after !== before) budget.thinks += after.thinks | 0;
+        return r;
+      };
+      unwrapBudget = () => { PackBrain.prototype.step = packStep; EnemyMindRuntime.prototype.step = mindStep; };
+      lane.host.bus.on('projectile:hit', () => { if (budget.measuring) budget.hits++; });
+    }
+    const walkCount = () => (typeof entityQueryModule.entityListWalkCount === 'function' ? entityQueryModule.entityListWalkCount() : null);
     const total = WARM + STEPS;
     if (ORDINARY_REPLIES) {
       ordinaryReplyPolicy = createOrdinaryReplyPolicy();
       out.ordinaryReplies = { detailIntervalSteps: ORDINARY_DETAIL_STEPS };
     }
     for (let i = 0; i < total; i++) {
-      if (i === WARM) { if (PROFILE) profiler.reset(); measuredFrom = now(); deaths = 0; spawned = 0; if (tail) tail.measuring = true; }
+      if (i === WARM) { if (PROFILE) profiler.reset(); if (budget) { budget.measuring = true; budget.thinks = 0; budget.hits = 0; budget.walks0 = walkCount(); } measuredFrom = now(); deaths = 0; spawned = 0; if (tail) tail.measuring = true; }
       const beat = Math.floor(i / 12);
       const sub = i % 12;
       const commands = [];
@@ -785,11 +818,17 @@ async function runArm(label, flags) {
         keepAlive();
       }
       if (god) await holdGodLoad();
+      if (budget && i >= WARM && (i - WARM) % 60 === 0 && typeof globalThis.gc === 'function') { globalThis.gc(); budget.h0 = process.memoryUsage().heapUsed; }
       const t0 = now();
       const c0 = process.cpuUsage();
       const reply = await send(1, ...commands);
       const dt = now() - t0;
       const c1 = process.cpuUsage(c0);
+      if (budget && i >= WARM && (i - WARM) % 60 === 59 && budget.h0 > 0) {
+        const d = process.memoryUsage().heapUsed - budget.h0;
+        if (d > 0) budget.windows.push(d / 60);
+        budget.h0 = 0;
+      }
       if (statusTally) statusTally.tick();
       if (i >= WARM) {
         times.push(dt);
@@ -1095,6 +1134,25 @@ async function runArm(label, flags) {
       out.topLevelMsPerTick = r2(snap.topLevelMeasuredMs / Math.max(1, snap.ticksMeasured));
       out.systemsMeasured = snap.systemsMeasured;
     }
+    if (budget) {
+      const snap = profiler.snapshot();
+      const ticks = Math.max(1, snap.ticksMeasured);
+      let stepped = 0;
+      for (const sys of snap.systems) if (!sys.nested) stepped += sys.calls;
+      const w = budget.windows.slice().sort((a, b) => a - b);
+      const walks = walkCount();
+      budget.measuring = false;
+      out.budgetRows = {
+        scene: SCENE, ticks,
+        allocBytesPerTick: w.length ? Math.round(w[w.length >> 1]) : null,
+        entityWalksPerTick: walks == null || budget.walks0 == null ? null : r3((walks - budget.walks0) / ticks),
+        systemsPerTick: r3(stepped / ticks),
+        aiThinksPerTick: r3(budget.thinks / ticks),
+        projectileHitsPerTick: r3(budget.hits / ticks),
+        allocWindows: w.length,
+      };
+      if (unwrapBudget) unwrapBudget();
+    }
     out.wallS = r2((now() - measuredFrom) / 1000);
   } finally {
     try { if (h) h.dispose(); } catch (_) { /* bench teardown */ }
@@ -1231,6 +1289,7 @@ if (COMPARE) {
   results.push(res);
   if (!EMIT_RESULT) console.log(`bench-sim-fight ${SCENE} on ${os.cpus()[0].model.trim()} (${res.wallS} s wall for ${res.simTime} s sim)`);
   console.log(line(res));
+  if (res.budgetRows) console.log('BUDGET_ROWS ' + JSON.stringify(res.budgetRows));
   if (!EMIT_RESULT) {
     console.log(`steps >16.7 ms: ${res.over16} / ${res.ticks} (${r2((res.over16 / Math.max(1, res.ticks)) * 100)} %)`);
     console.log(`steps >33 ms: ${res.over33} / ${res.ticks} (${r2((res.over33 / Math.max(1, res.ticks)) * 100)} %)`);

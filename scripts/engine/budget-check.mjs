@@ -1,0 +1,191 @@
+#!/usr/bin/env node
+// The sim budget gate (fh2-engine-sim-10): a change that allocates more, walks the entity list more,
+// steps more systems, thinks more or fans out more hits per tick than design/program/engine/budget.json
+// allows fails here, with an exit code, the moment it lands.
+//
+// The gate reads exact counters, never wall time (a +-20% noisy machine fails honest changes and invites
+// re-runs). Each scene runs `bench-sim-fight --budget` (the production-shaped bench) in its own child
+// started with --expose-gc and a large semi-space, so no scavenge lands inside a 60-tick allocation window.
+// Millisecond means and p95 per system print as advisory rows and never set the exit code.
+//
+//   node scripts/engine/budget-check.mjs [--scenes=swarm6,swarm12,adventure,god] [--steps=1200 --warm=300]
+//        [--bench-json=<file>]   compare a saved { scene: rows } JSON instead of running the bench (tests use this)
+//        [--record]              write budget.json from this run (the first run after a job-05 style change)
+//        [--lower]               re-baseline rows that came in LOWER (a job that cuts a row commits this)
+//   Raising a row is the lead's edit of budget.json; this script never raises one.
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+export const BUDGET_PATH = join(ROOT, 'design/program/engine/budget.json');
+export const BUDGET_SCHEMA = 'spaceface.simBudget.v1';
+export const MARGIN = 1.10;
+export const SCENES = Object.freeze({
+  swarm6: ['--scene=swarm6'],
+  swarm12: ['--scene=swarm12'],
+  adventure: ['--scene=adventure'],
+  god: ['--scene=swarm12', '--load=god'],
+});
+export const ROW_IDS = Object.freeze([
+  'allocBytesPerTick', 'entityWalksPerTick', 'systemsPerTick', 'aiThinksPerTick', 'projectileHitsPerTick',
+]);
+
+const round3 = (v) => Math.round(v * 1000) / 1000;
+
+/** allowed = recorded x 1.10 (counters are exact, so the margin is tight). */
+export function allowedFor(recorded) {
+  return round3(recorded * MARGIN);
+}
+
+/**
+ * Compare one bench output against the budget. `bench` is { scene: { rowId: number|null } }.
+ * A recorded row that the bench no longer reports is a failure (a counter must not vanish to pass);
+ * a bench row the budget does not record yet is listed as "unrecorded" and does not fail.
+ */
+export function compareBudget(budget, bench) {
+  const rows = [];
+  let ok = true;
+  const scenes = (budget && budget.scenes) || {};
+  for (const scene of Object.keys(scenes)) {
+    const got = bench && bench[scene];
+    for (const id of ROW_IDS) {
+      const recorded = scenes[scene][id];
+      if (recorded == null) continue;
+      const actual = got ? got[id] : undefined;
+      const allowed = allowedFor(recorded);
+      let status;
+      if (actual == null || !Number.isFinite(actual)) status = 'missing';
+      else if (actual > allowed) status = 'over';
+      else if (actual < recorded) status = 'lower';
+      else status = 'ok';
+      if (status === 'missing' || status === 'over') ok = false;
+      rows.push({ scene, row: id, recorded, allowed, actual: actual ?? null, status });
+    }
+    if (got) {
+      for (const id of ROW_IDS) {
+        if (scenes[scene][id] == null && got[id] != null) {
+          rows.push({ scene, row: id, recorded: null, allowed: null, actual: got[id], status: 'unrecorded' });
+        }
+      }
+    }
+  }
+  if (bench) {
+    for (const scene of Object.keys(bench)) {
+      if (!scenes[scene]) rows.push({ scene, row: '*', recorded: null, allowed: null, actual: null, status: 'unrecorded' });
+    }
+  }
+  return { ok, rows };
+}
+
+/** A budget built from a bench output (the first run records everything it measured). */
+export function recordBudget(bench, previous = null) {
+  const scenes = { ...((previous && previous.scenes) || {}) };
+  for (const scene of Object.keys(bench)) {
+    scenes[scene] = {};
+    for (const id of ROW_IDS) if (bench[scene][id] != null) scenes[scene][id] = round3(bench[scene][id]);
+  }
+  return { schema: BUDGET_SCHEMA, margin: MARGIN, scenes };
+}
+
+/** Lower every row that came in below its record; never raises one. Returns the new budget and what moved. */
+export function lowerBudget(budget, bench) {
+  const next = JSON.parse(JSON.stringify(budget));
+  const moved = [];
+  for (const scene of Object.keys(next.scenes || {})) {
+    for (const id of ROW_IDS) {
+      const was = next.scenes[scene][id];
+      const now = bench && bench[scene] ? bench[scene][id] : null;
+      if (was != null && now != null && Number.isFinite(now) && round3(now) < was) {
+        next.scenes[scene][id] = round3(now);
+        moved.push({ scene, row: id, from: was, to: round3(now) });
+      }
+    }
+  }
+  return { budget: next, moved };
+}
+
+/** The BUDGET_ROWS line the bench prints, from its stdout. */
+export function parseBenchRows(stdout) {
+  const line = String(stdout).split(/\r?\n/).reverse().find((l) => l.startsWith('BUDGET_ROWS '));
+  return line ? JSON.parse(line.slice('BUDGET_ROWS '.length)) : null;
+}
+
+export function formatReport(result) {
+  const out = ['sim budget gate (allowed = recorded x ' + MARGIN + ')'];
+  for (const r of result.rows) {
+    const tag = r.status.toUpperCase().padEnd(10);
+    out.push(`  ${tag} ${r.scene.padEnd(10)} ${r.row.padEnd(22)} actual ${r.actual ?? '-'}  recorded ${r.recorded ?? '-'}  allowed ${r.allowed ?? '-'}`);
+  }
+  out.push(result.ok ? 'BUDGET OK' : 'BUDGET FAILED: a row is over its allowance or no longer reported');
+  return out.join('\n');
+}
+
+function runScene(scene, argv) {
+  const dir = join(ROOT, '.devshots/budget');
+  mkdirSync(dir, { recursive: true });
+  const out = join(dir, scene + '.json');
+  const args = [
+    '--expose-gc', '--max-semi-space-size=256', '--min-semi-space-size=256',
+    join(ROOT, 'scripts/bench-sim-fight.mjs'), ...SCENES[scene], '--budget', `--steps=${argv.steps || 1200}`,
+    `--warm=${argv.warm || 300}`, `--out=${out}`,
+  ];
+  const res = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (res.status !== 0) throw new Error(`bench failed for ${scene} (exit ${res.status}): ${String(res.stderr || res.stdout).slice(-600)}`);
+  const rows = parseBenchRows(res.stdout);
+  if (!rows) throw new Error(`bench printed no BUDGET_ROWS for ${scene}`);
+  let advisory = [];
+  try {
+    const report = JSON.parse(readFileSync(out, 'utf8'));
+    const arm = Array.isArray(report) ? report[0] : report;
+    advisory = ((arm && arm.systems) || []).filter((s) => !s.nested).slice(0, 6)
+      .map((s) => ({ id: s.id, msPerTick: s.msPerTick, p95: s.p95 }));
+  } catch (_) { /* advisory only */ }
+  return { rows, advisory };
+}
+
+async function main() {
+  const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
+    const m = a.match(/^--([^=]+)(?:=(.*))?$/);
+    return m ? [m[1], m[2] ?? true] : [a, true];
+  }));
+  const previous = existsSync(BUDGET_PATH) ? JSON.parse(readFileSync(BUDGET_PATH, 'utf8')) : null;
+  const bench = {};
+  const advisory = {};
+  if (typeof argv['bench-json'] === 'string') {
+    Object.assign(bench, JSON.parse(readFileSync(resolve(ROOT, argv['bench-json']), 'utf8')));
+  } else {
+    const wanted = typeof argv.scenes === 'string' ? argv.scenes.split(',').filter(Boolean)
+      : (argv.record === true || !previous ? Object.keys(SCENES) : Object.keys(previous.scenes));
+    for (const scene of wanted) {
+      if (!SCENES[scene]) throw new Error('unknown scene ' + scene);
+      const r = runScene(scene, argv);
+      bench[scene] = r.rows;
+      advisory[scene] = r.advisory;
+    }
+  }
+  if (argv.record === true) {
+    writeFileSync(BUDGET_PATH, JSON.stringify(recordBudget(bench, previous), null, 2) + '\n');
+    console.log('recorded ' + Object.keys(bench).join(', ') + ' to design/program/engine/budget.json');
+    return 0;
+  }
+  if (!previous) { console.error('no design/program/engine/budget.json: run once with --record'); return 1; }
+  const result = compareBudget(previous, bench);
+  console.log(formatReport(result));
+  for (const scene of Object.keys(advisory)) {
+    console.log(`advisory ms (never gates) ${scene}: ` + advisory[scene].map((s) => `${s.id} ${s.msPerTick} p95 ${s.p95}`).join('; '));
+  }
+  if (argv.lower === true && result.ok) {
+    const { budget, moved } = lowerBudget(previous, bench);
+    if (moved.length) {
+      writeFileSync(BUDGET_PATH, JSON.stringify(budget, null, 2) + '\n');
+      console.log('re-baselined down: ' + moved.map((m) => `${m.scene}.${m.row} ${m.from} -> ${m.to}`).join(', '));
+    }
+  }
+  return result.ok ? 0 : 1;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().then((code) => { process.exitCode = code; }, (err) => { console.error(String(err && err.stack || err)); process.exitCode = 2; });
+}
