@@ -188,8 +188,8 @@ test('COMBAT-READ-2 Item 2: tumbling ships lift above y=0, emit spin smear + spa
     assert.equal(enemy.presentation.tumble.spinRibbon, 0, 'spinRibbon stays 0');
     assert.equal(enemy.presentation.tumble.hullBlur, 0, 'hullBlur stays 0');
     sys._updateTumbleBodyLanguageVfx(0.2);
-    assert.ok(sys._liveTrailStreakCount >= 2,
-      `tumbling ship emits motion wake + tangential spin smear/spark streak (got ${sys._liveTrailStreakCount})`);
+    assert.ok(sys._leanEffects.liveCount('streak') >= 2,
+      `tumbling ship emits motion wake + tangential spin smear/spark streak (got ${sys._leanEffects.liveCount('streak')})`);
     assert.ok(particles >= 2, `tumbling ship sheds centrifugal sparks off the spin (got ${particles})`);
     assert.ok(sys._arcadeStructural && sys._arcadeStructural.shards.live >= 1,
       'tumbling ship sheds lit 3D spinning metallic debris shards');
@@ -205,10 +205,10 @@ test('COMBAT-READ-2 Item 2: tumbling ships lift above y=0, emit spin smear + spa
 
     // Settle confirmation beat on massline:recovered
     sprites = 0;
-    const streaksBefore = sys._liveTrailStreakCount;
+    const streaksBefore = sys._leanEffects.liveCount('streak');
     sys._onTumbleRecovered({ victimId: enemy.id });
     assert.ok(sprites >= 1, 'massline:recovered emits stern relight flash');
-    assert.ok(sys._liveTrailStreakCount > streaksBefore, 'massline:recovered emits aft drive relight streak');
+    assert.ok(sys._leanEffects.liveCount('streak') > streaksBefore, 'massline:recovered emits aft drive relight streak');
   } finally {
     sys.destroy?.();
   }

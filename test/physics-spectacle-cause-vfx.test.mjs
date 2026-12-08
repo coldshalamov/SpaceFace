@@ -84,6 +84,19 @@ function structuralSignature(calls) {
   });
 }
 
+// Live lean-pool records are the slots whose death clock still lies ahead, up to the family's
+// high-water mark; the GPU pool's own liveCount() diagnostics use exactly this rule.
+function liveLeanPriorities(system, familyId) {
+  const pool = system._leanEffects;
+  const family = pool && pool.families[familyId];
+  if (!family) return [];
+  const priorities = [];
+  for (let slot = 0; slot < family.highWater; slot++) {
+    if (family.death[slot] > pool.clock) priorities.push(family.priority[slot]);
+  }
+  return priorities;
+}
+
 test('non-generic cause profiles replay deterministically and remain structurally distinct without color', () => {
   assert.deepEqual(captureCause('generic'), captureCause(undefined),
     'explicit generic and legacy receipt omission retain identical accepted rendering');
@@ -207,8 +220,9 @@ function collisionHarness() {
   const harness = Object.create(vfx);
   harness._scene = true;
   // This fixture records the unavailable-renderer fallback; native pooled contacts are
-  // exercised in combat-contact-vfx.test.mjs. No real structural mount exists here.
+  // exercised in combat-contact-vfx.test.mjs. No structural mount exists in this harness.
   harness._admitAndSpawnArcadeStructural = () => false;
+  harness._initArcadeStructural = () => {};
   harness._burst = 1;
   harness._t = 0;
   harness.state = {
@@ -454,9 +468,15 @@ test('causal receipt runs through the real pooled VFX substrates with inherited 
   system._explosions.update(0.7, system._explosionEmitter);
   system._explosionRupture.update(.2, state.settings);
   assert.ok(system._explosionRupture.mesh.count > 0, 'causal rupture owns the volume instead of generic sprites');
-  assert.ok(system._liveTrailStreakCount > 0);
-  assert.ok(Array.from(system._activeTrailStreaks.slice(0, system._liveTrailStreakCount),
-    (slot) => system._ts[slot].admissionPriority).every((priority) => priority === 0.91));
+  // The painted rupture body writes its own short-lived 0.84 sparks; they retire inside 0.4 s of
+  // the effects clock, while the causal fragment streaks outlive them. Advancing the same clock
+  // vfx.update drives leaves only the receipt's inherited records to judge.
+  system._leanEffects.advance(0.4);
+  const streakPriorities = liveLeanPriorities(system, 'streak');
+  assert.ok(streakPriorities.length > 0,
+    'the causal receipt streak family is live in the lean pool');
+  assert.ok(streakPriorities.every((priority) => priority === 0.91),
+    'every live causal streak inherits the receipt admission priority');
 });
 
 test('real pooled medium collision applies reduced-flash size, opacity, and light scaling once', () => {
@@ -492,7 +512,9 @@ test('real pooled medium collision applies reduced-flash size, opacity, and ligh
   assert.equal(system._combatContactVfx.batch.count, 6);
   assert.equal(system._spr.filter(sprite => sprite.alive && sprite.kind === flashKind).length, 0);
   const slot = system._combatContactVfx.slots.find(slot => slot.alive);
-  assert.ok(Math.abs(system._combatContactVfx.batch.attributes[2].getX(0) - slot.radius * .24 * .68) < 1e-5);
+  // The contact seat width is the contact extent's seat piece (r * .22 in _draw), scaled once by
+  // the reduced-flash size profile (.68), not the body radius directly.
+  assert.ok(Math.abs(system._combatContactVfx.batch.attributes[2].getX(0) - slot.radius * .22 * .68) < 1e-5);
   const activeLights = system._lights.filter((slot) => slot.active);
   assert.equal(activeLights.length, 1);
   assert.ok(Math.abs(activeLights[0].peak - 2.6 * Math.sqrt(14/150) * 0.24) < 1e-12);

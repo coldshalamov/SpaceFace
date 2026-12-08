@@ -328,52 +328,35 @@ assert.strictEqual(trailSpawnRecords[0], trailSpawnRecords[1],
 assert.deepEqual(bookkeepingSystem._trailBudgetDiag, firstTrailDiag,
   'retained trail bookkeeping must reset rather than accumulate between identical ticks');
 
+// The legacy packed-slot runtime block (CPU _liveTrailStreakCount, _trailStreakPool.mesh.count and
+// mid-list repacking into the packed draw) is deleted: the default runtime path now ages streaks in
+// the lean GPU pool, which owns its own capacity, spawn stats and clock.
+const leanStreakFamily = system._leanEffects.families.streak;
+assert.equal(leanStreakFamily.activeCapacity, 96, 'the lean streak family preserves the 96-streak cap');
 for (let i = 0; i < 96; i++) {
-  system._spawnProjectileTrailStreak(i, 0, -i, 1, 0.2, 5, 0.6,
-    i === 0 ? '#123456' : '#88aaff', 10, 0);
+  assert.ok(system._spawnProjectileTrailStreak(i, 0, -i, 1, 0.2, 5, 0.6,
+    i === 0 ? '#123456' : '#88aaff', 10, 0));
 }
-assert.equal(system._liveTrailStreakCount, 96, 'spawn must preserve all 96 live CPU slots');
-assert.equal(system._trailStreakPool.mesh.count, 96, 'spawn must publish the full packed draw count');
-assert.equal(runtimeScene.children.filter((child) => child === system._trailStreakPool.mesh).length, 1,
-  'the runtime must submit one trail draw object');
+assert.equal(system._leanEffects.liveCount('streak'), 96, 'spawn must fill 96 live lean streak records');
+assert.equal(system._leanEffects.stats.spawns, 96);
+assert.equal(runtimeScene.children.filter((child) => child === leanStreakFamily.mesh).length, 1,
+  'the runtime must submit one lean streak draw object');
 
-system._spawnProjectileTrailStreak(999, 0, 999, 1, 0.3, 7, 0.8, '#ff2200', -3, 2);
-assert.equal(system._liveTrailStreakCount, 96, 'spawn at capacity must recycle instead of growing');
-assert.equal(system._trailStreakPool.mesh.count, 96, 'recycling must retain a packed 96-instance draw');
-assert.equal(system._trailStreakPool.colorAttribute.getX(0), 1,
-  'recycling must propagate the replacement color into the reused packed slot');
+assert.ok(system._spawnProjectileTrailStreak(999, 0, 999, 1, 0.3, 7, 0.8, '#ff2200', -3, 2),
+  'an equal-priority spawn at capacity is admitted by the probe-window eviction');
+assert.equal(system._leanEffects.liveCount('streak'), 96, 'the evicted resident is replaced, not grown');
+assert.equal(system._leanEffects.stats.spawns, 97);
 
-system._integrateTrailStreaks(2);
-assert.equal(system._liveTrailStreakCount, 0, 'expired streaks must all retire');
-assert.equal(system._trailStreakPool.mesh.count, 0, 'retirement must leave no ghost instance slots');
+system._leanEffects.advance(2);
+assert.equal(system._leanEffects.liveCount('streak'), 0,
+  'the pool clock retires streaks past their life (vfx.update advances it by the world step)');
 
-const repackScene = new THREE.Scene();
-const repackSystem = Object.create(vfx);
-repackSystem.init({
-  state: { ...runtimeState, render: { scene: repackScene } },
-  bus: { on() { return () => {}; }, emit() {} },
-  helpers: {},
-});
-repackSystem._spawnProjectileTrailStreak(10, 0, 20, 1, 0.2, 4, 0.5, '#ff0000', 1, 0);
-repackSystem._spawnProjectileTrailStreak(30, 0, 40, 0.01, 0.3, 5, 0.6, '#00ff00', 1, 0);
-repackSystem._spawnProjectileTrailStreak(50, 0, 60, 1, 0.4, 6, 0.7, '#0000ff', 1, 0);
-repackSystem._integrateTrailStreaks(0.02);
-assert.equal(repackSystem._liveTrailStreakCount, 2, 'mid-list expiry must retain both survivors');
-assert.equal(repackSystem._trailStreakPool.mesh.count, 2, 'survivors must repack into a dense live draw');
-const survivor0 = new THREE.Matrix4();
-const survivor1 = new THREE.Matrix4();
-repackSystem._trailStreakPool.mesh.getMatrixAt(0, survivor0);
-repackSystem._trailStreakPool.mesh.getMatrixAt(1, survivor1);
-assert(Math.abs(new THREE.Vector3().setFromMatrixPosition(survivor0).x - 10.02) < 1e-5,
-  'the first survivor must remain in packed slot zero');
-assert(Math.abs(new THREE.Vector3().setFromMatrixPosition(survivor1).x - 50.02) < 1e-5,
-  'the last survivor must move into the retired middle slot');
-assert.equal(repackSystem._trailStreakPool.colorAttribute.getX(0), 1);
-assert.equal(repackSystem._trailStreakPool.colorAttribute.getZ(1), 1,
-  'survivor repacking must carry the moved instance color with its transform');
-
-const materialSet = new Set([system._trailStreakPool.mesh.material]);
+// The lean streak family submits every streak through one instanced draw, so the default route
+// keeps one shared material there; the legacy _trailStreakPool is no longer the live draw.
+const materialSet = new Set([leanStreakFamily.mesh.material]);
 assert.equal(materialSet.size, 1, 'all streaks must share one material');
+assert.equal(Array.isArray(leanStreakFamily.mesh.material), false,
+  'the shared streak material is one material object, not a material array');
 
 // Energy-card culling contract: a bolt outside the padded live frame is not drawn.
 // Player-owned rounds follow the same rule. The body keeps simulating; only the
@@ -417,4 +400,4 @@ assert(!cullBolts.byEntity.has(30),
 assert(!cullBolts.byEntity.has(31),
   'a stray off-table bolt must be culled by the live tabletop envelope');
 
-console.log('trail-streak-instancing: spawn, recycle, cap, packing, attributes, and retirement PASS');
+console.log('trail-streak-instancing: spawn, recycle, cap, attributes, lean pool, and retirement PASS');

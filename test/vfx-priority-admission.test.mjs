@@ -37,21 +37,25 @@ function makeVfxHarness(particleQuality = 'low') {
   return { state, system };
 }
 
+// Live lean-pool records are the slots whose death clock still lies ahead, up to the family's
+// high-water mark; the GPU pool's own liveCount() diagnostics use exactly this rule.
+function liveLeanPriorities(system, familyId) {
+  const pool = system._leanEffects;
+  const family = pool && pool.families[familyId];
+  if (!family) return [];
+  const priorities = [];
+  for (let slot = 0; slot < family.highWater; slot++) {
+    if (family.death[slot] > pool.clock) priorities.push(family.priority[slot]);
+  }
+  return priorities;
+}
+
 function spawnParticle(system, priority) {
   return system._spawnParticle(
     0, 0, 0, 0, 30, 1, 0,
     { r: 1, g: 0.5, b: 0.2 },
     { r: 0.2, g: 0.1, b: 0.05 },
     0, 0, 0, 0, 0, priority,
-  );
-}
-
-function spawnTrailParticle(system, priority, axis, stretch) {
-  return system._spawnParticle(
-    0, 0, 0, 0, 30, 1, 0,
-    { r: 1, g: 0.5, b: 0.2 },
-    { r: 0.2, g: 0.1, b: 0.05 },
-    0, 0, 0, axis, stretch, priority,
   );
 }
 
@@ -207,86 +211,64 @@ test('raw kill positions and nested presentation receipts derive safe near/far p
     'malformed position evidence must stay neutral rather than becoming a zero-distance hero cue');
 });
 
-test('saturated particle pool admits hero work, rejects weaker ambient work, and resets retired metadata', () => {
+test('saturated lean shard pool admits hero work, rejects weaker ambient work, and counts the drop', () => {
   const { system } = makeVfxHarness('low');
-  for (let i = 0; i < system._cap; i++) assert.notEqual(spawnParticle(system, 0.1), null);
-  const oldest = system._activeParticles[0];
+  const pool = system._leanEffects;
+  const family = pool.families.shard;
+  const capacity = family.activeCapacity;
+  for (let i = 0; i < capacity; i++) assert.notEqual(spawnParticle(system, 0.1), null);
+  assert.equal(pool.liveCount('shard'), capacity);
+  assert.equal(pool.stats.spawns, capacity);
+
   const heroSlot = spawnParticle(system, 0.95);
+  assert.ok(heroSlot >= 0, 'higher-priority work is admitted by the probe-window eviction');
+  assert.equal(pool.liveCount('shard'), capacity, 'the family stays at capacity, not above it');
+  assert.equal(pool.stats.spawns, capacity + 1);
+  assert.equal(family.priority[heroSlot], 0.95);
 
-  assert.equal(system._liveCount, system._cap);
-  assert.equal(heroSlot, oldest, 'higher priority should evict the oldest lowest-priority resident');
-  assert.equal(system._particleAdmissionPriority[heroSlot], 0.95);
-  const serialBeforeReject = system._particleAdmissionSerial[heroSlot];
-  assert.equal(spawnParticle(system, 0.01), null);
-  assert.equal(system._particleAdmissionSerial[heroSlot], serialBeforeReject);
-
-  system._retireParticle(heroSlot);
-  assert.equal(system._particleAdmissionPriority[heroSlot], DEFAULT_VFX_ADMISSION_PRIORITY);
-  assert.equal(system._particleAdmissionSerial[heroSlot], -1);
-  const genericSlot = spawnParticle(system, undefined);
-  assert.equal(genericSlot, heroSlot);
-  assert.equal(system._particleAdmissionPriority[genericSlot], DEFAULT_VFX_ADMISSION_PRIORITY);
+  const dropsBefore = pool.stats.dropped;
+  assert.equal(spawnParticle(system, 0.01), null, 'weaker work is rejected when the probe window is all stronger');
+  assert.equal(pool.stats.dropped, dropsBefore + 1);
+  assert.equal(pool.liveCount('shard'), capacity);
 });
 
-test('particle quality migration carries admission metadata without stale retired values', () => {
+test('particle quality migration keeps the lean shard live records across the resize', () => {
   const { state, system } = makeVfxHarness('low');
+  const pool = system._leanEffects;
+  const lowCapacity = pool.families.shard.activeCapacity;
   spawnParticle(system, 0.22);
   spawnParticle(system, 0.87);
-  const livePriorities = Array.from(system._activeParticles.slice(0, system._liveCount),
-    (slot) => system._particleAdmissionPriority[slot]).sort();
+  assert.equal(pool.liveCount('shard'), 2);
 
   state.settings.video.particleQuality = 'medium';
   assert.equal(system._syncParticleQuality(), true);
-  const migrated = Array.from(system._activeParticles.slice(0, system._liveCount),
-    (slot) => system._particleAdmissionPriority[slot]).sort();
-  assert.deepEqual(migrated, livePriorities);
-  for (let i = system._liveCount; i < system._cap; i++) {
-    assert.equal(system._particleAdmissionPriority[i], DEFAULT_VFX_ADMISSION_PRIORITY);
-    assert.equal(system._particleAdmissionSerial[i], -1);
-  }
+  assert.ok(pool.families.shard.activeCapacity > lowCapacity, 'the migration grew the shard family');
+  assert.equal(pool.liveCount('shard'), 2, 'live records survive the capacity migration');
+  assert.equal(pool.stats.spawns, 2);
 });
 
-test('recycle-before-migration rebuilds stale packed particle trail identity from CPU state', () => {
-  const { state, system } = makeVfxHarness('low');
-  const retired = spawnTrailParticle(system, 0.2, 0.25, 2.5);
-  spawnTrailParticle(system, 0.4, 0.75, 4.5);
-  system._integrateParticles(1 / 60);
-  assert.equal(system._pPackedParticleSlots[0], retired);
+// Deleted: 'recycle-before-migration rebuilds stale packed particle trail identity from CPU state'
+// pinned the legacy packed-particle slot arrays (_pPackedParticleSlots / _activeParticles); the lean
+// GPU pool owns this family now and carries no packed slot identity to rebuild.
 
-  system._retireParticle(retired);
-  const recycled = spawnTrailParticle(system, 0.95, 1.25, 7.5);
-  assert.equal(recycled, retired);
-  assert.ok(Array.from(system._pPackedParticleSlots.slice(0, system._liveCount))
-    .some((slot) => slot < 0), 'recycle leaves at least one packed identity dirty before integration');
-
-  state.settings.video.particleQuality = 'medium';
-  assert.equal(system._syncParticleQuality(), true);
-  for (let packed = 0; packed < system._liveCount; packed++) {
-    const slot = system._activeParticles[packed];
-    assert.equal(system._pPackedParticleSlots[packed], slot);
-    assert.equal(system._pTrailAxis[packed], system._particleTrailAxis[slot]);
-    assert.equal(system._pTrailStretch[packed], system._particleTrailStretch[slot]);
-  }
-
-  system._integrateParticles(1 / 60);
-  for (let packed = 0; packed < system._liveCount; packed++) {
-    const slot = system._activeParticles[packed];
-    assert.equal(system._pPackedParticleSlots[packed], slot);
-    assert.equal(system._pTrailAxis[packed], system._particleTrailAxis[slot]);
-    assert.equal(system._pTrailStretch[packed], system._particleTrailStretch[slot]);
-  }
-});
-
-test('particle quality downgrade retains hero work before equal-priority ambient residents', () => {
+test('particle quality downgrade clamps the lean shard family and keeps the strongest residents', () => {
   const { state, system } = makeVfxHarness('high');
-  for (let i = 0; i < system._cap; i++) spawnParticle(system, 0.15);
+  const pool = system._leanEffects;
+  const family = pool.families.shard;
+  const highCapacity = family.activeCapacity;
+  for (let i = 0; i < highCapacity; i++) spawnParticle(system, 0.15);
   spawnParticle(system, 0.98);
+  assert.equal(pool.liveCount('shard'), highCapacity);
 
   state.settings.video.particleQuality = 'low';
   assert.equal(system._syncParticleQuality(), true);
-  assert.equal(system._liveCount, system._cap);
-  assert.ok(Array.from(system._activeParticles.slice(0, system._liveCount),
-    (slot) => system._particleAdmissionPriority[slot]).includes(0.98));
+  const lowCapacity = pool.families.shard.activeCapacity;
+  assert.ok(lowCapacity < highCapacity);
+  assert.equal(pool.liveCount('shard'), lowCapacity, 'the downgrade clamps the live count to the new capacity');
+  const retained = Array.from(pool.families.shard.priority.slice(0, pool.liveCount('shard')));
+  assert.equal(retained.filter((priority) => priority === 0.98).length, 1,
+    'the hero record is retained ahead of equal-priority ambient residents');
+  assert.equal(retained.filter((priority) => priority === 0.15).length, lowCapacity - 1);
 });
 
 test('saturated sprite pool uses priority then age and keeps generic callers compatible', () => {
@@ -323,29 +305,31 @@ test('directional flash sprites integrate their authored velocity', () => {
   assert.equal(flash.z, 2.5);
 });
 
-test('saturated structural streak pool evicts weakest-oldest, rejects weaker work, and drains metadata', () => {
+test('saturated lean streak pool admits hero work, rejects weaker work, and drains on save load', () => {
   const { system } = makeVfxHarness();
-  for (let i = 0; i < system._ts.length; i++) assert.ok(spawnStructuralStreak(system, 0.12));
-  const oldest = system._activeTrailStreaks[0];
-  const hero = spawnStructuralStreak(system, 0.94);
-  assert.equal(hero, system._ts[oldest]);
-  assert.equal(hero.admissionPriority, 0.94);
-  const heroSerial = hero.admissionSerial;
+  const pool = system._leanEffects;
+  const capacity = pool.families.streak.activeCapacity;
+  for (let i = 0; i < capacity; i++) assert.ok(spawnStructuralStreak(system, 0.12));
+  assert.equal(pool.liveCount('streak'), capacity);
+  assert.equal(pool.stats.spawns, capacity);
+
+  assert.ok(spawnStructuralStreak(system, 0.94), 'hero work is admitted by the probe-window eviction');
+  assert.equal(pool.liveCount('streak'), capacity, 'the family stays at capacity, not above it');
+  assert.equal(pool.stats.spawns, capacity + 1);
+
+  const dropsBefore = pool.stats.dropped;
   assert.equal(spawnStructuralStreak(system, 0.01), null);
-  assert.equal(hero.admissionSerial, heroSerial, 'rejection must not mutate the winning resident');
+  assert.equal(pool.stats.dropped, dropsBefore + 1);
+  assert.equal(pool.liveCount('streak'), capacity);
 
   system._collisionContactTicks.set('stale-contact', 12);
   system._collisionMediumTicks.set('stale-medium', 12);
   system.bus.emit('save:loaded');
-  assert.equal(system._liveTrailStreakCount, 0);
-  assert.equal(system._freeTrailStreakCount, system._ts.length);
-  assert.ok(system._ts.every((slot) => slot.admissionPriority === DEFAULT_VFX_ADMISSION_PRIORITY));
-  assert.ok(system._ts.every((slot) => slot.admissionSerial === -1));
+  assert.equal(pool.liveCount('streak'), 0, 'save:loaded drains the lean streak family');
   assert.equal(system._collisionContactTicks.size, 0);
   assert.equal(system._collisionMediumTicks.size, 0);
-  const generic = spawnStructuralStreak(system, undefined);
-  assert.ok(generic);
-  assert.equal(generic.admissionPriority, DEFAULT_VFX_ADMISSION_PRIORITY);
+  assert.ok(spawnStructuralStreak(system, undefined));
+  assert.equal(pool.liveCount('streak'), 1);
 });
 
 test('event-light saturation preserves hero lights and rejects weaker ambient replacement', () => {
@@ -368,7 +352,7 @@ test('event-light saturation preserves hero lights and rejects weaker ambient re
   assert.ok(system._lights.every((slot) => slot.admissionSerial === -1));
 });
 
-test('fallback explosion preserves resident pool priority and authored light priorities', () => {
+test('fallback explosion preserves resident shard and streak pool priority and authored light priorities', () => {
   const { system } = makeVfxHarness();
   // The authored rupture presenter owns the default solid explosion now. This fixture
   // exercises the retained fallback's pool admission contract, rather than requiring
@@ -387,20 +371,24 @@ test('fallback explosion preserves resident pool priority and authored light pri
   system._explosions.update(0.3, system._explosionEmitter);
 
   assert.ok(system._liveSpriteCount > 0);
-  assert.ok(system._liveCount > 0);
+  const shardPriorities = liveLeanPriorities(system, 'shard');
+  assert.ok(shardPriorities.length > 0, 'the fallback fills the lean shard family');
+  assert.ok(shardPriorities.every((priority) => priority === 0.93),
+    'the fallback shard family preserves the resident pool priority');
   assert.ok(system._activeLightCount > 0);
   assert.ok(Array.from(system._activeSprites.slice(0, system._liveSpriteCount),
     (slot) => system._spr[slot].admissionPriority).every((priority) => priority === 0.93));
-  assert.ok(Array.from(system._activeParticles.slice(0, system._liveCount),
-    (slot) => system._particleAdmissionPriority[slot]).every((priority) => priority === 0.93));
   // FB-074 gives the lighting director its own authored admission policy. It no longer
-  // borrows the particle priority; the particle/sprite assertions above still protect that path.
+  // borrows the particle priority; the restored shard and streak priority assertions above
+  // still protect the resident pool admission path.
   const authoredLightPriorities = new Set(['ignition', 'internal', 'internal-secondary', 'burst', 'rupture', 'beat']
     .map(severity => presetFor('explosion', severity)?.priority));
   assert.ok(system._lights.filter((slot) => slot.active)
     .every((slot) => authoredLightPriorities.has(slot.admissionPriority)));
-  assert.ok(Array.from(system._activeTrailStreaks.slice(0, system._liveTrailStreakCount),
-    (slot) => system._ts[slot].admissionPriority).every((priority) => priority === 0.93));
+  const streakPriorities = liveLeanPriorities(system, 'streak');
+  assert.ok(streakPriorities.length > 0, 'the fallback fills the lean streak family');
+  assert.ok(streakPriorities.every((priority) => priority === 0.93),
+    'the fallback streak family preserves the resident pool priority');
 });
 
 test('phased explosions admit by priority then age, default old callers, and drain cleanly', () => {
