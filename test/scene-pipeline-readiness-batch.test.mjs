@@ -503,6 +503,30 @@ test('retry rule: a wrapper released mid-poll on a live context is recompiled, n
   assert.equal(calls.compile, 2);
 });
 
+test('retry rule: a retry links under the output target the caller compiled for, then hands the frame its own target back', async () => {
+  const seen = [];
+  const { renderer, calls } = releasedRenderer({
+    makePrograms(attempt) {
+      seen.push(renderer.getRenderTarget());
+      const p = fakeProgram('kestrel', attempt === 0 ? 1e9 : 0);
+      if (attempt === 0) p.program = undefined;
+      return p;
+    },
+  });
+  let target = null;
+  renderer.getRenderTarget = () => target;
+  renderer.setRenderTarget = (t) => { target = t; };
+  const warm = { name: 'warm-target' }, frame = { name: 'frame-target' };
+  target = warm;
+  const pending = compilePipelinesContextSafe(renderer, {}, {}, {});
+  target = frame; // the caller restores its own target as soon as the synchronous issue returns
+  const result = await pending;
+  assert.equal(result.contextLost, false);
+  assert.equal(calls.compile, 2);
+  assert.deepEqual(seen, [warm, warm], 'the retry re-issues under the target the warm compiled for, not the frame target');
+  assert.equal(target, frame, 'the frame gets its own target back after the retry issue');
+});
+
 test('retry rule: a pooled cohort with one released wrapper settles both units clean after the retry', async () => {
   const a = releasedRenderer({
     makePrograms(attempt) {

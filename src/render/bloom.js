@@ -1065,9 +1065,28 @@ const RELEASED_PROGRAM_RETRY_ATTEMPTS = 3;
  * retired wrappers and rejected handles return as before, so strict admission still fails loudly.
  */
 export async function compilePipelinesContextSafe(renderer, subject, camera, lightingScene, options = {}) {
+  // The first attempt issues synchronously inside the caller's renderer state (the caller restores
+  // its target right after this returns). A retry runs later, so it re-issues under the output
+  // target the caller compiled for: the program variant (output colour space, tone mapping) is
+  // keyed on it, and a retry under the frame's target would link a variant the warm never draws.
+  const canTarget = !!renderer && typeof renderer.getRenderTarget === 'function'
+    && typeof renderer.setRenderTarget === 'function';
+  const entryTarget = canTarget ? renderer.getRenderTarget() : null;
   let result;
   for (let attempt = 1; attempt <= RELEASED_PROGRAM_RETRY_ATTEMPTS; attempt++) {
-    result = await compilePipelinesOnce(renderer, subject, camera, lightingScene, options);
+    let pending;
+    if (attempt > 1 && canTarget) {
+      const frameTarget = renderer.getRenderTarget();
+      renderer.setRenderTarget(entryTarget || null);
+      try {
+        pending = compilePipelinesOnce(renderer, subject, camera, lightingScene, options);
+      } finally {
+        renderer.setRenderTarget(frameTarget || null);
+      }
+    } else {
+      pending = compilePipelinesOnce(renderer, subject, camera, lightingScene, options);
+    }
+    result = await pending;
     if (!(result && result.contextLost === true && result.released === true)) return result;
     const gl = typeof renderer?.getContext === 'function' ? renderer.getContext() : null;
     if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) return result;
