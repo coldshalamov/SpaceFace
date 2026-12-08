@@ -2334,6 +2334,7 @@ export const input = {
     const tetherActive = !!activeLine;
     // A press belongs to the attachment present when it was sampled. The press that latches
     // a body can reel it, and must be released before a new tap can throw it.
+    let localTouchSequence = 0;
     const tetherEdge = takeOldestTetherEdge(this, state);
     const keyLineHeld = tetherEdge
       ? (tetherEdge.pressed || (tetherEdge.source === 'touch'
@@ -2347,6 +2348,17 @@ export const input = {
       this._keyReelLine = line;
       this._linePressSource = localTouchPress ? 'touch' : tetherEdge.source;
       this._linePressSimTime = state.simTime || 0;
+      if (localTouchPress) {
+        // A held touch with no queued edge is still a real Rope press. Mint its action here so the
+        // denial it may provoke carries the receipt the TOO FAR words are gated on.
+        const sequence = issueFlightEdge(this, { action: 'tether', pressed: true, source: 'touch' });
+        if (!sequence) {
+          faultFlightActions(this, 'Flight action receipt capacity exceeded');
+          throw this._flightEdgeFault;
+        }
+        this._flightActions?.take(sequence, state.tick);
+        localTouchSequence = sequence;
+      }
     }
     if (this._keyLatchIssued) {
       // The press that latches the body is the press that reels it. The worker attaches a tick or
@@ -2654,7 +2666,7 @@ export const input = {
     acts.massline = masslineCommand;
     acts.tetherFire = masslineCommand.latch;
     acts.tetherCut = masslineCommand.cut;
-    const lineSequence = tetherEdge?.actionSequence || padLineSequence;
+    const lineSequence = tetherEdge?.actionSequence || padLineSequence || localTouchSequence;
     const actionPhase = acts.throwTap ? 'throw' : acts.tetherFire ? 'latch' : acts.tetherCut ? 'cut' : null;
     if (lineSequence && actionPhase) this._lineActionReceipt = {
       sequence: lineSequence, tick: state.tick, phase: actionPhase, context: this.getFlightActionContext(),

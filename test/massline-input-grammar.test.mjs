@@ -314,6 +314,24 @@ test('worker touch tap survives when press and neutral arrive before the same si
   assert.equal(state.input.actions.tetherCut, false, 'a cancelled contact cannot cut the Line');
 });
 
+test('a localTouchPress mints the lineActionReceipt an out-of-range refusal needs', () => {
+  const host = makeInput();
+  const state = makeState();
+  host.state = state;
+  host._flightActions = createFlightActionLedger();
+  host.touch = createLaneTouchReducer();
+  // The touch reducer patches _held so a held Rope reads live. Applying the frame directly
+  // leaves no tether edge in the queue: this is the input.js localTouchPress fallback.
+  host.touch.applyLaneFrame({ active: true, actions: { tether: true } }, host);
+  step(host, state);
+  assert.equal(state.input.actions.tetherFire, true, 'the held touch reaches the latch owner');
+  const receipt = host.currentLineActionReceipt();
+  assert.ok(receipt, 'a localTouchPress carries a receipt like the keyboard and pad presses');
+  assert.equal(receipt.phase, 'latch');
+  assert.equal(receipt.tick, state.tick);
+  assert.ok(Number.isInteger(receipt.sequence) && receipt.sequence > 0, 'the sequence is a real ledger action');
+});
+
 test('tap throws and hold reels on F', (t) => {
   const saved = { ...MASSLINE2_FLAGS };
   t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
