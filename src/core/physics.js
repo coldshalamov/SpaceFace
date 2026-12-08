@@ -1,3 +1,4 @@
+import { idKey } from './entityQuery.js';
 import { tickPhysicalEffects, clearPhysicalEffects } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, projectileDamageOf, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
 import {
@@ -1908,17 +1909,18 @@ export const physics = {
       for (const row of payload.coreFlightAttitude) {
         if (!Array.isArray(row) || row.length !== 3 || !Number.isFinite(row[1]) || !Number.isFinite(row[2])) continue;
         const id = remap ? remap.get(row[0]) : row[0];
-        if (id != null) cf.attitude.set(String(id), row);
+        if (id != null) cf.attitude.set(idKey(id), row);
       }
     }
-    const claimed = new Set();
+    const claimed = _claimedScratch;
+    claimed.clear();
     for (const savedId of payload.bodyOrder) {
       const id = remap ? remap.get(savedId) : savedId;
-      if (id != null) claimed.add(String(id));
+      if (id != null) claimed.add(idKey(id));
     }
     const kept = [];
     for (const e of entities) {
-      if (e && e.alive !== false && e.type !== 'projectile' && e.physicsBody !== false && !claimed.has(String(e.id))) {
+      if (e && e.alive !== false && e.type !== 'projectile' && e.physicsBody !== false && !claimed.has(idKey(e.id))) {
         let spec = null;
         try { spec = resolvePhysicsBodySpec(e); } catch { spec = null; }
         if (spec && spec.dynamic && freeFlightKind(e, spec, coreMaterialOf(spec).ghost === true) && !mayRapierIslandSleep(e, spec)) {
@@ -1928,6 +1930,7 @@ export const physics = {
       }
       kept.push(e);
     }
+    claimed.clear();
     return kept;
   },
 
@@ -1939,7 +1942,7 @@ export const physics = {
       const spec = resolvePhysicsBodySpec(e);
       const row = cf.set.add(e, Math.fround(+e.vel.x || 0), Math.fround(+e.vel.z || 0), Math.fround(-(+e.angVel || 0)),
         spec, coreAngularDamping(spec));
-      const saved = cf.attitude.get(String(e.id));
+      const saved = cf.attitude.get(idKey(e.id));
       if (saved) cf.set.setAttitude(row, saved[1], saved[2]);
     }
     cf.restore.length = 0;
@@ -3911,6 +3914,7 @@ const _impactPairKeys = new Map();
 const _IMPACT_PAIR_KEY_MAX_OUTER = 1024;
 const _IMPACT_PAIR_KEY_MAX_PAIRS = 4096;
 let impactPairKeyCount = 0;
+const _claimedScratch = new Set();
 
 function impactPairKeyFor(aKey, bKey) {
   const lo = aKey < bKey ? aKey : bKey;
@@ -3963,8 +3967,8 @@ function emitPhysicsImpact(bus, state, a, b, impulseMag, material, pos, options 
   const trauma = traumaFromContact(dp, ctx);
   // audio/vfx/hud each used to re-derive the same `min\0max` pair string per emit to dedupe;
   // the interned key is allocated once per unordered pair and reused by every consumer.
-  const aKey = String(a.id);
-  const bKey = String(b.id);
+  const aKey = idKey(a.id);
+  const bKey = idKey(b.id);
   const payload = _impactPayload;
   payload.backend = String(options.backend || 'custom');
   payload.tick = Number.isFinite(options.tick) ? Math.max(0, Math.trunc(options.tick)) : Math.max(0, Math.trunc(state && state.tick || 0));

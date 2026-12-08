@@ -124,6 +124,23 @@ function bumpLane(index, key) {
 // removal, keyed on the type the entity was indexed under (its _indexType stamp), so a synced type
 // flip re-keys it. A Map of Sets survives staged spawn publication (it captures Map/Set storage).
 
+/**
+ * Interned string key of an entity id: each numeric id mints its string once, not once per kill, contact
+ * or lookup. Strings pass through. Never saved; the cache is bounded and simply refills.
+ */
+const ID_KEYS = new Map();
+const ID_KEYS_MAX = 8192;
+export function idKey(id) {
+  if (typeof id === 'string') return id;
+  let key = ID_KEYS.get(id);
+  if (key === undefined) {
+    if (ID_KEYS.size >= ID_KEYS_MAX) ID_KEYS.clear();
+    key = String(id);
+    ID_KEYS.set(id, key);
+  }
+  return key;
+}
+
 /** Called by coreSystem after an entity is appended to its typed lanes. */
 export function addEntityTypeMember(index, e) {
   const byType = index.byType;

@@ -65,9 +65,9 @@ export function runRenderUpdatePhase({
     record('render', 0);
     recordRenderSplit(record, 0, 0, 0);
     record('vfx', 0);
-    const { feelError, uiError } = runFeelAndUi({ feel, ui, frameDt: presentDt, state, record, clock });
-    if (feelError) throw feelError;
-    if (uiError) throw uiError;
+    const parked = runFeelAndUi({ feel, ui, frameDt: presentDt, state, record, clock });
+    if (parked.feelError) throw parked.feelError;
+    if (parked.uiError) throw parked.uiError;
     // Only a world prepared on this surface can acknowledge its renderer's journal.
     return false;
   }
@@ -259,8 +259,14 @@ function runFeelAndUi({ feel, ui, frameDt, feelFrameDt = frameDt, feelWallDt = f
   } else {
     record('ui', 0);
   }
-  return { feelError, uiError };
+  // One reused result: every caller reads both fields at once, before the next frame runs.
+  const out = _feelUiResult;
+  out.feelError = feelError;
+  out.uiError = uiError;
+  return out;
 }
+
+const _feelUiResult = { feelError: null, uiError: null };
 
 // ONE WORLD CLOCK: a frame that does not run the flight prepare (docked stage, menus, a held
 // frame, the worker picture) has no presented moment. Its decor free-runs on the wall step, so

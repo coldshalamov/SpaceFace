@@ -3,6 +3,7 @@ import { attachmentBindsOccupant, createAttachmentService } from './attachments.
 import { createDamageRouter } from './damage.js';
 import { createCombatCatalog, ensureCombatant, ensureCombatState, entityKey, removeCombatantRuntime, resolveCombatProfile, syncCombatantBounds } from './runtime.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { idKey } from '../core/entityQuery.js';
 import { createStatusService } from './statuses.js';
 import { applyMomentumSink } from './momentumSink.js';
 import { MOMENTUM_SINK_STATUS_ID, SHIPJACK_SHUTDOWN_STATUS_ID, SHIPJACK_SHUTDOWN_STATUS_DEF } from '../data/combatDefs.js';
@@ -63,6 +64,8 @@ function hasActiveActionKeys(active) {
   for (const _ in active) return true;
   return false;
 }
+
+let _brokenIdsScratch = null;
 
 export function getCombatKernel(ctx, options = {}) {
   if (!ctx || !ctx.state) throw new TypeError('Combat kernel requires ctx.state');
@@ -386,7 +389,10 @@ export function createCombatKernel(ctx, options = {}) {
       ? state.entities.get(entityId) : null;
     const identityTaken = !!(payload && payload.entity && occupant && occupant !== payload.entity);
     const deadGeneration = payload && payload.entity ? occupantGenerationOf(payload.entity) : null;
-    const brokenIds = new Set();
+    // Reused scratch (taken, so a nested release cannot clear a set still in use).
+    const brokenIds = _brokenIdsScratch || new Set();
+    _brokenIdsScratch = null;
+    brokenIds.clear();
     for (const attachment of attachments.listForEntity(entityId, true)) {
       if (identityTaken && !attachmentBindsOccupant(attachment, entityId, deadGeneration)) continue;
       attachments.breakAttachment(attachment, 'entity_destroyed', entityId);
@@ -403,6 +409,8 @@ export function createCombatKernel(ctx, options = {}) {
     }
     // The replacement owns this id's combat runtime and trace slot now — they were never the
     // dead occupant's to wipe.
+    brokenIds.clear();
+    _brokenIdsScratch = brokenIds;
     if (identityTaken) return;
     removeCombatantRuntime(state, entityId);
     appendCombatTrace(state.combat, state.tick, 'combat.entityRemoved', { targetId: entityId });
@@ -414,7 +422,7 @@ export function createCombatKernel(ctx, options = {}) {
       : null;
     if (!player) return null;
     const book = state.combat && state.combat.entities;
-    const runtime = book && book[String(player.id)];
+    const runtime = book && book[idKey(player.id)];
     if (!runtime) return null;
     return stepFieldRepair(attachmentContext, player, runtime);
   }
