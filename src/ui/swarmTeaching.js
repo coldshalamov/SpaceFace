@@ -370,6 +370,9 @@ const CARD_CSS = `
   html.sf-reduce-motion .sf-teach--out { transition: none; transform: none; }
 
 html.sf-reduce-motion .sf-teach--out { transition: none; transform: none; }
+/* The between-round draft owns the reading moment: while a hand is open the lane yields — a
+   sticky round card otherwise bleeds through the pick cards, and the player cannot read either. */
+body:has([data-pilot-cards]) #sf-teach-lane { visibility: hidden; }
 @media (forced-colors: active) {
   .sf-teach { background: Canvas; color: CanvasText; border-color: CanvasText; border-left-color: Highlight; box-shadow: none; text-shadow: none; }
 }
@@ -512,11 +515,16 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
    *  the hide receipt, which fire in either order on the menu and Again routes. */
   function veilIsUp() {
     const overlay = doc.getElementById('boot-overlay');
-    if (!overlay) return false;
-    const style = typeof getComputedStyle === 'function' ? getComputedStyle(overlay) : null;
-    if (style && style.display === 'none') return false;
-    if (overlay.style && overlay.style.display === 'none') return false;
-    return true;
+    if (overlay) {
+      const style = typeof getComputedStyle === 'function' ? getComputedStyle(overlay) : null;
+      const overlayHidden = (style && style.display === 'none') || (overlay.style && overlay.style.display === 'none');
+      if (!overlayHidden) return true;
+    }
+    // The between-round draft ("Pick one") owns the player's reading while it is open: a card
+    // seated under it burns its read clock unseen, and a sticky round card bleeds through the
+    // hand. Its truth is the element too — the view destroys its root on close.
+    if (typeof doc.querySelector === 'function' && doc.querySelector('[data-pilot-cards]')) return true;
+    return false;
   }
 
   /** While the veil covers the arena, re-ask on a slow tick — a card held there must still seat
