@@ -4,8 +4,15 @@ import * as THREE from 'three';
 
 import { VFX_BUDGET, isLowOrIntegratedVfxTarget, isVfxBudgetActive } from '../src/render/vfx/vfxBudget.js';
 import { createGasSystem } from '../src/render/combat/gas/gasVolumeField.js';
-import { SparkField, sparkSpec, SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from '../src/render/vfx/kit/sparkField.js';
+import { SparkField, sparkSpec, SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from '../src/render/vfx/kit/sparkPoolAdapter.js';
 import { WeaponRibbonPool } from '../src/render/weapons/ribbonPool.js';
+import { beforeEach, afterEach } from 'node:test';
+import { publishSparkPool, unpublishSparkPool } from './sparkPoolHarness.mjs';
+
+// F4-VFX: the powers kit rides the shared particle pool now — publish one per test,
+// exactly as the vfx owner does at boot, and drop it after so suites never leak.
+beforeEach(() => { publishSparkPool(); });
+afterEach(() => { unpublishSparkPool(); });
 import {
   commitInstancedSpriteBuckets,
   createInstancedSpriteBuckets,
@@ -56,10 +63,16 @@ test('GasVolumeField caps raymarch steps and overlapping volumes under vfxBudget
   gas.dispose();
 });
 
-test('SparkField trims dead tail and caps active ring and puff/glow overdraw under vfxBudget', () => {
+test('the pool spark family caps puff/glow overdraw per frame and trims its dead tail under vfxBudget', () => {
+  // New rule (F4-VFX): the per-frame puff/glow admission caps and scale clamps survive in the
+  // adapter. The active-ring submission cap does not exist in the pool — dead records collapse
+  // to degenerate quads in the vertex stage and the drawn count is the live high-water mark,
+  // which trims trailing dead slots at commit exactly as the old ring trim did.
   const scene = new THREE.Scene();
   const sparks = new SparkField(scene);
   sparks.setBudgetActive(true);
+  const pool = sparks._resolve();
+  assert.ok(pool, 'the harness pool resolves');
   const p = sparkSpec();
   p.birth = 0; p.life = 0.5; p.size0 = 60; p.size1 = 80; p.shape = SPARK_SHAPE.PUFF; p.blend = SPARK_MATTER;
   let acceptedPuffs = 0;
@@ -69,16 +82,14 @@ test('SparkField trims dead tail and caps active ring and puff/glow overdraw und
   assert.equal(acceptedPuffs, VFX_BUDGET.sparkMaxPuffsPerFrame, 'per-frame puff overdraw capped');
   assert.ok(sparks.arrays[2][0] <= VFX_BUDGET.sparkMaxPuffScale, 'puff scale clamped');
 
-  // Emit 1200 streaks with short life: under budget ring stays within sparkMaxInstances.
+  // Trailing dead trim: once every record retires, the commit drops the drawn count to 0.
   p.shape = SPARK_SHAPE.STREAK; p.blend = SPARK_ADD; p.size0 = 2; p.size1 = 1; p.life = 0.2;
-  for (let i = 0; i < 1200; i++) sparks.emit(p);
-  sparks.update(0.1, { budgetActive: true });
-  assert.ok(sparks.geometry.instanceCount <= VFX_BUDGET.sparkMaxInstances,
-    `submitted instances (${sparks.geometry.instanceCount}) bounded to ${VFX_BUDGET.sparkMaxInstances}`);
-
-  // Once particles expire, trailing dead tail trims to 0 instead of sticking at 4096.
-  sparks.update(1.0, { budgetActive: true });
-  assert.equal(sparks.geometry.instanceCount, 0);
+  for (let i = 0; i < 40; i++) sparks.emit(p);
+  pool.commit();
+  assert.ok(pool.families.spark.mesh.count > 0, 'live records draw');
+  pool.advance(1.0);
+  pool.commit();
+  assert.equal(pool.families.spark.mesh.count, 0, 'dead tail trimmed at commit');
   sparks.dispose();
 });
 

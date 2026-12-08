@@ -4,7 +4,14 @@ import * as THREE from 'three';
 import { PowerFx, createPowerFxPrecompileGroup } from '../src/render/vfx/kit/powerFx.js';
 import { PIN_COLOR, PIN_LANDING_LIGHT_SECONDS, PIN_WHIP_SECONDS, pinEngineDrive } from '../src/render/vfx/kit/powerPinBomb.js';
 import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
-import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
+import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkPoolAdapter.js';
+import { beforeEach, afterEach } from 'node:test';
+import { publishSparkPool, unpublishSparkPool } from './sparkPoolHarness.mjs';
+
+// F4-VFX: the powers kit rides the shared particle pool now — publish one per test,
+// exactly as the vfx owner does at boot, and drop it after so suites never leak.
+beforeEach(() => { publishSparkPool(); });
+afterEach(() => { unpublishSparkPool(); });
 
 function fixture() {
   const body = { id: 7, type: 'ship', alive: true, radius: 14, rot: 0, pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 } };
@@ -30,11 +37,15 @@ test('P6 Pin builds and prewarms existing pooled geometry without a GPU', () => 
     assert.equal(node.material.depthTest, true);
     programs.add(node.material.vertexShader + node.material.fragmentShader);
   }); return programs.size; } };
-  assert.equal(mockRenderer.compile(f.scene), 3);
-  assert.equal(mockRenderer.compile(createPowerFxPrecompileGroup()), 4);
+  // F4-VFX: the spark mesh left both scenes — it is scene-resident in the shared pool from boot
+  // and compiles with the other pool families, so only the sheets and shells programs count here.
+  assert.equal(mockRenderer.compile(f.scene), 2);
+  // Scan before the precompile warm: the one shared pool means the warm's shove emissions
+  // land in the same family — the pin rule scans pin's own records.
+  for (let i = 0; i < f.fx.sparks.highWater; i++) assert.notEqual(f.fx.sparks.arrays[3][i * 4 + 3], SPARK_SHAPE.GLOW);
+  assert.equal(mockRenderer.compile(createPowerFxPrecompileGroup()), 3);
   assert.equal(JSON.stringify(f.body), before);
   assert.equal(PIN_COLOR, '#9ff7ff');
-  for (let i = 0; i < f.fx.sparks.highWater; i++) assert.notEqual(f.fx.sparks.arrays[3][i * 4 + 3], SPARK_SHAPE.GLOW);
   const last = Math.max(...Array.from({ length: f.fx.sparks.highWater }, (_, i) => f.fx.sparks.arrays[0][i * 4 + 3]));
   assert.ok(Math.abs(last - 0.1) < 1e-6, 'the bolt terminates on the authoritative arrival tick');
   f.fx.dispose();

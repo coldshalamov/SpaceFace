@@ -17,9 +17,16 @@ import { createTransientVfxMaterial } from '../src/render/combat/transientVfxMat
 import { FLIPBOOK_SHEETS, createFlipbookMaterial } from '../src/render/combat/flipbookSprites.js';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
 import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
-import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
+import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkPoolAdapter.js';
 import { GAS_FAMILY_BY_ID } from '../src/render/combat/gas/gasFamilies.js';
 import { createExplosionPresentationMethods } from '../src/render/vfx/explosionPresentationVfx.js';
+import { beforeEach, afterEach } from 'node:test';
+import { publishSparkPool, unpublishSparkPool } from './sparkPoolHarness.mjs';
+
+// F4-VFX: the powers kit rides the shared particle pool now — publish one per test,
+// exactly as the vfx owner does at boot, and drop it after so suites never leak.
+beforeEach(() => { publishSparkPool(); });
+afterEach(() => { unpublishSparkPool(); });
 
 test('ExplosionRupture keeps each material family within its translucent envelope', () => {
   const cases = [
@@ -96,7 +103,8 @@ test('PowerFx Bomb seats scorch below raised fire, tracks player clearance, and 
   s.simTime = 0.016;
   fx.update(0.016, s);
   assert.equal(fx.sparks.highWater, 0, 'clock rewind clears lingering sparks from the prior run');
-  assert.equal(fx.sparks.mesh.visible, false);
+  // Pool rule: the family mesh stays in the scene; a cleared family submits zero instances.
+  assert.equal(fx.sparks.mesh.count, 0, 'a cleared family draws nothing');
   assert.equal(fx.shells.highWater, 0, 'no rings emitted');
   fx.dispose();
 });

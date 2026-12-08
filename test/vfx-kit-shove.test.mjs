@@ -5,10 +5,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PowerFx, shoveFrontDelay, SHOVE_FRONT_S, POWER_FIELD_MAX_RADIUS } from '../src/render/vfx/kit/powerFx.js';
-import { SparkField, sparkSpec, SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
+import { SparkField, sparkSpec, SPARK_SHAPE } from '../src/render/vfx/kit/sparkPoolAdapter.js';
 import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
 import { ShockShell } from '../src/render/vfx/kit/shockShell.js';
 import { FieldForcePresentation } from '../src/render/forceLanguage/fieldForcePresentation.js';
+import { beforeEach, afterEach } from 'node:test';
+import { publishSparkPool, unpublishSparkPool } from './sparkPoolHarness.mjs';
+
+// F4-VFX: the powers kit rides the shared particle pool now — publish one per test,
+// exactly as the vfx owner does at boot, and drop it after so suites never leak.
+beforeEach(() => { publishSparkPool(); });
+afterEach(() => { unpublishSparkPool(); });
 
 function host() {
   const calls = { light: [], distortion: [], retained: new Map() };
@@ -106,13 +113,22 @@ test('Shove no longer draws cloth: the field presenter emits no ribbons for a re
   owner.dispose();
 });
 
-test('origin rebase moves live particles and echoes together', () => {
+test('origin rebase moves live particles and echoes together — the pool carries it in the shift uniform', () => {
+  // New rule (F4-VFX): the pool never rewrites live record positions on a rebase; uGpShift carries
+  // the accumulated origin move and the vertex stage applies it. PowerFx's own reproject forwarding
+  // to sparks is a deliberate no-op — the vfx owner rebases the shared pool centrally, exactly as
+  // here where the test drives pool.reproject directly.
   const fx = new PowerFx(new THREE.Scene(), host());
   const s = state();
   fx.onFieldDeployed({ fieldId: 'f3', kind: 'repulsor', center: { x: 10, z: 10 }, radius: 120 }, s);
   const x0 = fx.sparks.arrays[0][0];
+  const pool = fx.sparks._resolve();
+  assert.ok(pool, 'the lane resolves the shared pool');
+  pool.reproject(-500, 250);
   fx.reproject(-500, 250);
-  assert.equal(fx.sparks.arrays[0][0], x0 - 500);
+  assert.equal(fx.sparks.arrays[0][0], x0, 'record positions are stable in the buffer across a rebase');
+  assert.equal(pool.shiftX, -500, 'the rebase rides the pool shift (pushed to uGpShift at commit)');
+  assert.equal(pool.shiftZ, 250);
   assert.equal(fx.echoes.get('f3').x, 10 - 500);
   fx.dispose();
 });

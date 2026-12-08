@@ -2,6 +2,13 @@
 // sheets, independent live sustained and transient instances, premultiplied
 // HDR+absorption blending, origin reprojection, budget capping, three-beat choreography for all
 // five powers, and zero NaN attribute writes.
+import { beforeEach, afterEach } from 'node:test';
+import { publishSparkPool, unpublishSparkPool } from './sparkPoolHarness.mjs';
+
+// F4-VFX: the powers kit rides the shared particle pool now — publish one per test,
+// exactly as the vfx owner does at boot, and drop it after so suites never leak.
+beforeEach(() => { publishSparkPool(); });
+afterEach(() => { unpublishSparkPool(); });
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -13,7 +20,7 @@ import {
   SHEET_SUSTAINED_BUDGET,
   sheetSpec,
 } from '../src/render/vfx/kit/forceSheets.js';
-import { SparkField, sparkSpec } from '../src/render/vfx/kit/sparkField.js';
+import { SparkField, sparkSpec } from '../src/render/vfx/kit/sparkPoolAdapter.js';
 import { PowerFx, createPowerFxPrecompileGroup } from '../src/render/vfx/kit/powerFx.js';
 import {
   emitBombPower,
@@ -471,7 +478,12 @@ test('power recipes preserve open fronts, authoritative flight timing, and warme
   const meshes = [];
   preGroup.traverse(mesh => { if (mesh.isMesh) meshes.push(mesh); });
   const names = meshes.map(mesh => mesh.name);
-  assert.ok(names.includes('SF_Kit_SparkField') && names.includes('SF_Kit_ShockShell') && names.includes('SF_Kit_ForceSheets'));
+  // F4-VFX: the spark mesh left the precompile group — SF_VFX_gpu_spark_sprite_instances is
+  // scene-resident in the shared pool from boot and compiles with the other families there.
+  assert.ok(names.includes('SF_Kit_ShockShell') && names.includes('SF_Kit_ForceSheets'));
+  assert.ok(!names.includes('SF_Kit_SparkField'), 'no second spark field beside the pool');
+  assert.ok(fxPin.sparks.mesh && fxPin.sparks.mesh.name === 'SF_VFX_gpu_spark_sprite_instances',
+    "the spark family mesh is the pool mesh, resident from boot");
   for (const mesh of meshes) {
     assert.equal(mesh.visible, true, `${mesh.name} visible for precompile`);
     assert.ok((mesh.isInstancedMesh ? mesh.count : mesh.geometry.instanceCount) >= 1, `${mesh.name} has a precompile instance`);

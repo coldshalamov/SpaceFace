@@ -1660,6 +1660,8 @@ export class GpuParticlePool {
         markDirty(family, i);
       }
     }
+    // The killed tail stops drawing now, not at the next commit — rewind semantics are immediate.
+    trimHighWater(family, this.clock);
   }
 
   /** Puff-family per-frame inputs: protected hull discs and the budget smoke-scale ceiling. */

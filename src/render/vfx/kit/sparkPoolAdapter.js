@@ -53,6 +53,45 @@ export class SparkField {
   }
 
   // Interface passthroughs the lanes and their tests read (sparkField exposed them as fields).
+  /**
+   * The legacy record layout as a read-only projection of the pool's interleaved buffer, for
+   * lanes and tests that inspect emissions. sparkField arrays: 0 origin+birth, 1 velocity+life,
+   * 2 size/drag/stretch, 3 colour0+shape, 4 colour1+blend, 5 field terms. The pool keeps the same
+   * vec4 roles at its own lanes (field terms in vec2, sizes in vec3) — the projection reorders.
+   */
+  get arrays() {
+    const pool = this._resolve();
+    if (!pool || !pool.families.spark) return undefined;
+    const family = pool.families.spark;
+    const src = family.data;
+    const out = [];
+    // projection target index -> pool vec4 index
+    const vecOf = [0, 1, 3, 4, 5, 2];
+    for (let k = 0; k < 6; k++) {
+      const arr = new Float32Array(family.capacity * 4);
+      const srcVec = vecOf[k];
+      for (let i = 0; i < family.capacity; i++) {
+        const base = i * 28 + srcVec * 4;
+        arr[i * 4] = src[base];
+        arr[i * 4 + 1] = src[base + 1];
+        arr[i * 4 + 2] = src[base + 2];
+        arr[i * 4 + 3] = src[base + 3];
+      }
+      out.push(arr);
+    }
+    return out;
+  }
+
+  get highWater() {
+    const pool = this._resolve();
+    return pool && pool.families.spark ? pool.families.spark.highWater : 0;
+  }
+
+  get endTimes() {
+    const pool = this._resolve();
+    return pool && pool.families.spark ? pool.families.spark.death : undefined;
+  }
+
   get material() {
     this._resolve();
     return this._material || undefined;
@@ -110,7 +149,15 @@ export class SparkField {
 
   /** Carry the lane's per-frame state into the family; the pool clock and uploads are the owner's. */
   update(time, { reducedFlash = false, budgetActive = null } = {}) {
+    const dt = Math.max(0, time - this.time);
     this.time = time;
+    const poolEarly = this._resolve();
+    if (poolEarly && dt > 0 && poolEarly.clock === this._lastPoolClock) {
+      // In the game the vfx owner advances the shared pool before the lanes update, so this never
+      // fires there; in a harness without the owner the lane carries the clock itself.
+      poolEarly.advance(dt);
+    }
+    if (poolEarly) this._lastPoolClock = poolEarly.clock;
     this._framePuffs = 0;
     this._frameGlows = 0;
     if (typeof budgetActive === 'boolean') this._budgetActive = budgetActive;
@@ -138,7 +185,11 @@ export class SparkField {
 
   clear() {
     const pool = this._resolve();
-    if (pool) pool.clearFamily('spark');
+    if (pool) {
+      pool.clearFamily('spark');
+      // Legacy clear hid the mesh in the same call; the commit publishes the trimmed count now.
+      pool.commitFamily('spark');
+    }
     this._framePuffs = 0;
     this._frameGlows = 0;
   }

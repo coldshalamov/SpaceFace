@@ -1025,7 +1025,10 @@ export function createPowerFxPrecompileGroup() {
   fx.sparks.update(fx.time);
   fx.shells.update(fx.time);
   fx.sheets.update(fx.time);
-  fx.sparks.mesh.visible = true;
+  // F4-VFX: the spark family's mesh belongs to the shared pool — scene-resident from boot and
+  // compiled with the other families — so the precompile group no longer carries it. Guarded:
+  // a harness without the pool published has no mesh to flag.
+  if (fx.sparks.mesh) fx.sparks.mesh.visible = true;
   fx.shells.mesh.visible = true;
   fx.sheets.mesh.visible = true;
   return group;

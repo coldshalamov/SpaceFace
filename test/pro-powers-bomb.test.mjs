@@ -5,8 +5,15 @@ import { PowerFx, createPowerFxPrecompileGroup } from '../src/render/vfx/kit/pow
 import { BOMB_LAMP_COLOR, BOMB_LAMP_PERIOD, BOMB_LAMP_RADIUS, BOMB_LIGHT_SECONDS,
   BOMB_SCORCH_SECONDS, bombFireballRadius, bombLampBrightness } from '../src/render/vfx/kit/powerPinBomb.js';
 import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
-import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
+import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkPoolAdapter.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../src/data/foundryHall.js';
+import { beforeEach, afterEach } from 'node:test';
+import { publishSparkPool, unpublishSparkPool } from './sparkPoolHarness.mjs';
+
+// F4-VFX: the powers kit rides the shared particle pool now — publish one per test,
+// exactly as the vfx owner does at boot, and drop it after so suites never leak.
+beforeEach(() => { publishSparkPool(); });
+afterEach(() => { unpublishSparkPool(); });
 
 function fixture(foundryDeck = true) {
   const body = { id: 7, type: 'ship', alive: true, radius: 14, pos: { x: 70, z: 0 }, vel: { x: 13, z: -9 } };
@@ -38,7 +45,9 @@ test('P7 Bomb builds with existing instanced depth-tested programs and a single 
   assert.ok(mockRenderer.compile(f.scene) <= 6, 'the ordinary kit has at most six prepared meshes');
   assert.deepEqual(f.fx.sheets.batches.map(batch => batch.geometry.instanceCount), [1, 0, 0, 0],
     'the armed charge only submits its sustained sheet');
-  assert.equal(mockRenderer.compile(createPowerFxPrecompileGroup()), 7, 'the kit and asteroid material are prewarmed');
+  // F4-VFX: the spark mesh left the precompile group — it is scene-resident in the shared pool
+  // from boot and compiles with the other pool families; six meshes remain here.
+  assert.equal(mockRenderer.compile(createPowerFxPrecompileGroup()), 6, 'the kit and asteroid material are prewarmed');
   assert.equal(f.lights.size, 1);
   assert.equal(f.lights.get('bomb:8').color, '#ff5a3c');
   assert.equal(f.lights.get('bomb:8').radius, 40);
