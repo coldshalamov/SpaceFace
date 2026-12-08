@@ -455,15 +455,20 @@ What follows (advisor call 1, plans/first-hour/README.md):
 - Deed decals no longer overwrite the Hitch's personal mark; they go on a second panel.
 - The missing-three power lines are deleted, and the drills fold into the one onboarding owner. This happens after the show.
 
-## Owner ruling 12-08: the selection circle is neon steampunk clockwork, never fantasy (refines 12-07 "selection is a circle")
+## Owner ruling 12-08: neon clockwork is the house style; the selection circle is a mechanism, never fantasy (refines 12-07 "selection is a circle")
 
 The owner, 12-08, on the red summoning circle: "that summoning circle thing looks really weird and incongruous in this
 game, it has flame torches like a fantasy game, if we use patterns like that it has to be particle neon." Then: "the
 mechanical look that we have with neon aspects making it like a neon industrial cyberpunk looks cool, when I mentioned
 summoning circle I should have used words like clockwork ... almost like a neon steampunk clockwork vibe sort of that it
-already largely has and we can lean into that."
+already largely has and we can lean into that." And: "obviously never 'steampunk' as in valves and dumb shit, nothing runs
+on steam in this game, but stylistically steampunk often uses clockwork mechanisms aesthetically and we've hinted at this in
+the designs before but we can use that more and make a distinctive style."
 
-- The game's look is neon industrial with a neon steampunk clockwork lean: machined, mechanical forms lit by neon.
+- The game's look is neon industrial with a clockwork lean ("neon clockwork"): machined, mechanical forms lit by neon.
+  Borrow only the clockwork mechanism aesthetic. Never steam: no valves, pipes, boilers, pressure gauges, rivets-and-brass
+  props or Victorian dressing. Nothing in this game runs on steam.
+- Lean into it as a distinctive style: markers, power effects, UI ornament and machines can all use the clockwork language.
 - Any circle, ring or pattern is a mechanism, not a spell: toothed gear rings, chronometer ticks, escapement steps,
   meshing gears, a dark worn-metal body edged and inlaid with neon. Rings turn at different speeds, some in ticking steps.
 - Neon light moves as particles along the mechanism (racing along teeth and edges, lighting ticks as they pass).
