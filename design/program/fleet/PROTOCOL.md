@@ -53,7 +53,8 @@ Writers of batch packets: the packet still needs top-level `Changes:`, `Number:`
 `scripts/fleet/run.mjs` refuses it at launch with an empty log (D-GATE9-FIX-B1 was lost that way on 12-08).
 
 1. **Build in parallel.** Start one builder subagent per job, at most 3 at once. Writers of batch packets keep a
-   batch to 3 jobs or fewer, with the riskiest job first (three 4-6 job batches timed out on 12-08). Give each one:
+   batch to 2 jobs, or 3 only when each is a one-file change, with the riskiest job first (three 4-6 job batches and
+   two 3-job batches timed out on 12-08). Queue every batch at 60 minutes. Give each one:
    - its brief, quoted in full;
    - its exact file list;
    - this whole protocol;
@@ -81,9 +82,15 @@ Writers of batch packets: the packet still needs top-level `Changes:`, `Number:`
    as landed. **Commit a job the moment its checks pass**, before you check the next job. Never hold finished jobs
    for one combined commit at the end. On 12-08, D-GATE10-FIX-B2 and D-FH2-B1 hit the 60-minute runner stop with
    finished jobs uncommitted, and the whole hour was lost.
-   - **Clock rule.** At minute 40, start no new builder or fix round. Check and commit what has survived, and write
-     the receipt by minute 55. A job not done by then is REVERTED with the reason "out of time"; it is not left
-     half-edited in the tree.
+   - **Clock rule.** The runner stops you at the packet's budget (45 or 60 minutes). At budget minus 15 minutes,
+     start no new builder or fix round. Check and commit what has survived. A job not done by budget minus 5 is
+     REVERTED with the reason "out of time"; it is not left half-edited in the tree.
+   - **Receipt as you go.** Write the receipt file at minute 0 with every job as PENDING, and rewrite that job's row
+     the moment it commits or reverts. A runner stop then still leaves a true receipt (12-08: D-FH2-FIXSOON-B6
+     landed all three jobs but hit its 45-minute stop with no receipt written).
+   - **Every new event or flag names its consumer.** A job that emits a new bus event or adds a helper must also
+     wire the code that consumes it and a test that fires it end to end (12-08: D-FH2-B3 landed hero:beat and
+     timeEffects.holdFor with nothing subscribed, so the world-stop never happened).
    - Never commit with a placeholder message such as "test-commit-msg". Every commit is the real one.
    - Always end `git commit` with `-- <the job's paths>`, and never `git add` a path that is not the job's. A bare
      `git commit` takes every other agent's staged files (D-FH2-B1 swept about 45 plan files that way on 12-08).
