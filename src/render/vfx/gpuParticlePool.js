@@ -55,7 +55,7 @@ import {
 } from '../dynamicBufferRanges.js';
 
 /** Track E default. The E cutover step flips this; SF_RENDER_PATH=lean|legacy forces either way. */
-export const EFFECTS_LEAN_DEFAULT = false;
+export const EFFECTS_LEAN_DEFAULT = true;
 
 /** True when the lean effects path (this pool) runs in this realm. */
 export function effectsLeanEnabled() {
