@@ -65,7 +65,7 @@ import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { getCombatKernel } from '../combat/kernel.js';
-import { terrainCrumpleDamage, playerTerrainCrumpleDamage, playerTerrainBounceSpeed, readRecentImpulseProvenance, IMPULSE_PROVENANCE_MAX_AGE_TICKS, TERRAIN_CRUMPLE_LAW, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
+import { terrainCrumpleDamage, playerTerrainCrumpleDamage, playerTerrainBounceSpeed, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, TERRAIN_CRUMPLE_LAW, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { deliverContinuousImpulseInto } from '../combat/physicalEffects.js';
 import { CRYO_LOCK_DURATION_TICKS, CRYO_LOCK_STATUS_ID } from '../combat/cryoLock.js';
@@ -962,6 +962,9 @@ function liveSurvivalRun(state) {
   if (!validateRunStateForTick(run, state.tick).ok) return null;
   return run;
 }
+
+// The roster's own heavy boundary (impulseKernel PQ-140.01): a press kills anything lighter outright.
+const HEAVY_HULL_MASS = 150;
 
 // Seconds a later round's field law waits after the round is planned: the intro plus the arrivals.
 const ROUND_FIELD_BREATH_S = 6;
@@ -2280,14 +2283,22 @@ export const survivalArena = {
     const bodySpec = resolvePhysicsBodySpec(entity);
     const mass = bodySpec && Number.isFinite(bodySpec.mass) ? bodySpec.mass
       : (Number.isFinite(entity.mass) ? entity.mass : 1);
-    const damage = terrainCrumpleDamage(crush.speed, mass);
+    let damage = terrainCrumpleDamage(crush.speed, mass);
     if (!(damage > 0)) return;
+    // The machine takes him. The crumple law caps a mid hull's reading below its hull (a Reaver
+    // is 120 hull against a 108 cap), so a body caught under a surging jaw would walk out. Any
+    // non-heavy hostile (not the pilot, not a boss) the press stamps, or any jaw meets at full crumple speed, is killed outright.
+    const lawCap = TERRAIN_CRUMPLE_LAW.maxDamage
+      * Math.min(1, Math.max(TERRAIN_CRUMPLE_LAW.massFloor, TERRAIN_CRUMPLE_LAW.refMass / mass));
+    if (entity.id !== state.playerId && mass < HEAVY_HULL_MASS && entity.data.boss == null && (toy?.ram === true || damage >= lawCap * 0.5)) {
+      const life = finiteOf(entity.hull, 0) + finiteOf(entity.armorHp, 0) + finiteOf(entity.shield, 0);
+      damage = Math.max(damage, life * 2 + 25);
+    }
     const kernel = this.ctx ? getCombatKernel(this.ctx) : null;
     const routeDamage = kernel && typeof kernel.routeDamage === 'function' ? kernel.routeDamage
       : (this.ctx && this.ctx.helpers && typeof this.ctx.helpers.routeCombatDamage === 'function'
         ? this.ctx.helpers.routeCombatDamage : null);
     if (!routeDamage) return;
-    data.crusherCrushAt = tick;
     // Kill credit follows the player's causal truth, not merely the body the jaws met: the victim
     // itself may carry the pilot's throw, and a trap stroke may have been sprung by a separate
     // rock or hull the pilot sent into the bed. `_tickPressTrap` stamps that second case on the
@@ -2297,6 +2308,12 @@ export const survivalArena = {
     const trapPlayerCaused = crush.trap === true && toy?.trapAttackerId != null
       && toy.trapAttackerId === state.playerId
       && (!Number.isFinite(toy.trapAttackerTick) || tick - toy.trapAttackerTick <= IMPULSE_PROVENANCE_MAX_AGE_TICKS);
+    // R11: in Swarm a machine kills only what the pilot moved in the last 3 s (a throw, a whip, the
+    // tether, a field). An idle hull nobody has touched is never a free kill, however it got under the jaws.
+    if (run && isSwarmRuleset(run.ruleset) && entity.id !== state.playerId && !victimPlayerCaused
+      && !trapPlayerCaused && Math.hypot(finiteOf(entity.vel && entity.vel.x, 0), finiteOf(entity.vel && entity.vel.z, 0)) < TERRAIN_CRUMPLE_LAW.threshold
+      && readPlayerAssistChain(entity, state, { observeOnly: true }) == null) return;
+    data.crusherCrushAt = tick;
     const attackerId = victimPlayerCaused || trapPlayerCaused ? state.playerId
       : (state.run && state.run.arenaId) || 'survival_arena';
     const anvilX = finiteOf(toy && toy.anvil && toy.anvil.x, 0);

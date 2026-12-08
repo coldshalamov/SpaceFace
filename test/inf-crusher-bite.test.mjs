@@ -159,7 +159,7 @@ test('the start press kills a level-one Wasp at the first whole ram speed and bi
     room._tickToys(1 / 60, state);
     return { pilot, wasp, bites, kills };
   }
-  assert.equal(strike(toy.ramSpeedWuS - 1).wasp.alive, true);
+  assert.equal(strike(TERRAIN_CRUMPLE_LAW.threshold).wasp.alive, true, 'a stamp at the crumple threshold is a scrape: the machine takes nothing below it');
   const result = strike(toy.ramSpeedWuS);
   assert.equal(result.wasp.alive, false);
   assert.equal(result.kills.find(row => row.id === result.wasp.id)?.killerId, result.pilot.id);
