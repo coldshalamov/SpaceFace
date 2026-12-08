@@ -542,7 +542,17 @@ export function playAuthoredVerbCue(host, id, payload) {
     const now = typeof host._wallClockMs === 'function' ? host._wallClockMs() : 0;
     if (!admitSurrenderVoice(book, id, now)) return null;
   }
+  let tumblePos = null;
   if (id === 'combat:tumbled') {
+    // Only a tumble the player caused or suffered whooshes, and it whooshes from where the hull is
+    // (the positional cull and pan apply). NPC-on-NPC tumbles stay silent; tumbleStates' own
+    // positional 'massline.tumble' cue already speaks for the world.
+    const playerId = host.state && host.state.playerId;
+    if (playerId == null || !payload
+        || (payload.attackerId !== playerId && payload.victimId !== playerId)) return null;
+    const vpos = host.state.entities && typeof host.state.entities.get === 'function'
+      ? host.state.entities.get(payload.victimId)?.pos : null;
+    if (vpos && Number.isFinite(vpos.x) && Number.isFinite(vpos.z)) tumblePos = { x: vpos.x, z: vpos.z };
     // A pile-up tumbles several hulls on one tick: at most three whooshes per 200 ms.
     const rt = host.rt || (host.rt = {});
     const book = rt._tumbleAdmit || (rt._tumbleAdmit = []);
@@ -553,12 +563,12 @@ export function playAuthoredVerbCue(host, id, payload) {
   }
   if (typeof host.play !== 'function') return null;
   // Emitters name a point two ways: pos {x,z} or bare x/z (pirateDisengage's surrender).
-  const pos = payload
+  const pos = tumblePos || (payload
     ? (Number.isFinite(payload.pos?.x) && Number.isFinite(payload.pos?.z)
       ? payload.pos
       : (Number.isFinite(payload.x) && Number.isFinite(payload.z)
         ? { x: payload.x, z: payload.z } : null))
-    : null;
+    : null);
   const recipe = row.shape === REFUSAL_SHAPE
     ? resolveRefusalRecipe(payload && payload.reason)
     : id === 'tether:whipImpact' ? throwImpactRecipe(payload && payload.mass, row.recipe)
