@@ -49,6 +49,45 @@ designed enemies, cool Swarm levels, ships, powers and guns.
 | 30 | (12-07 ~10:45) "DO NOT dispatch any cloud VM lanes in devin with any model besides just plain SWE-2.1 ... only dispatch local", corrected (~10:50) "just use the same current 2 VM lanes, don't dispatch NEW ones I meant" | exactly the two existing cloud lanes, plain SWE-2.1 only; never a third cloud session or VM | lane keeper | in force; keeper switched sends to plain swe-2-1 |
 | 31 | (12-07 ~10:55) "there are 2 cloud sessions currently, that wont hit rate limits, more might, so just use 2, but those 2 are important to constantly redline / local agents run fusion" | both lanes busy every minute: the next order is ready before the current one ends; lanes carry the live checks (Tab circle, telekinesis in the owner's grammar, F rope) on named commits | lane keeper; lead | in force from 10:56 |
 
+| 32 | (12-07 ~22:15) seats sit idle; Neon/Fusion for taste work, DeepSeek for bulk; "identify all the weak areas ... globally attack ... make sure neon, fusion, or opus reviews work before merging" | every seat has a run and the next packet queued; the Opus refute gate runs on every range before a push | lead | in. Neon (Gemini) is out until 12-13; Fusion's weekly quota is out |
+| 33 | (~22:35) "agy cannot reliably run opus" | never run a Claude model through agy; the Opus gate is Claude Code Opus subagents | lead | in force |
+| 34 | (~23:00) the backend is still spaghetti; stop tuning; "3x faster game, 5x faster boot times, 1000x less hitches and freezes and pop ins" | five replacements: A AI core, B body authority, C system schedule, D boot, E presentation. Each lands with the old code deleted and one number measured on his laptop. If stage 1 misses its multiple, the approach changes | lead + advisor; Opus designers + critics (workflow wf_309bc7da-687) | briefs being written to `briefs/rebuild.*.md` |
+| 35 | (~23:10) "why would anything be finished and not switched on? Either it works or it doesn't" | Switch-on stream: every default-off switch, unwired module and second path becomes ON or DELETE. Sweep wf_e15f60cd-fc3 with an Opus judge. The lean render tracks B-E (bodies, passes, HUD, effects) go first | lead | sweep running. The 23:20 lean on/off pair is void: both arms died at worker init on a loaded machine |
+| 36 | (~23:20) "there could [not] be a single thing that's higher ROI than simply switching something on" | row 35 is ranked first among the engine streams | lead | in |
+| 37 | (~23:30) three waste sweeps; report 1 saved at `.devshots/waste-audit-2-2026-12-07.md` | each finding is filed under the replacement that removes it. The replacement designers' second pass reads all three reports. Mechanical convergence runs as one codemod script after the show | lead | report 1 filed (flight second path F13: builder running); reports 2 and 3 awaited |
+| 38 | (~23:40) "don't save anything to random folders and assume it's going to magically create the value" | every packet and brief names the files it must read; this README is the one board | lead | in |
+| 39 | (~23:45) "manage all these research streams and feed them into work streams" | the stream table below | lead | in |
+| 40 | (~23:50) "collect the information and call the advisor ... you don't have a coherent global plan" | the advisor wrote the plan below (23:55); the lead calls it at every beat and on every report that changes the picture | lead + advisor | in |
+
+## Show checklist (advisor, 12-07 23:55). Every packet names its row.
+
+| Row | Ready means | Last verified (commit, how) | Open reds | Stream |
+|---|---|---|---|---|
+| 1 Launch & boot | Play desktop: title, then Swarm round 1 and Adventure flight, cold, with no error | 5eb670d1017: Electron dev New Game reaches flight (local). 9089292ac4c: T4 6/6 cold Swarm boots, lean on | Play desktop on the player build into a round: no evidence. The show build from 5eb670d1017 failed its 6-min build limit on a loaded machine. Local boots at 23:20 timed out at worker init under load | Show build |
+| 2 Swarm rounds 1-4 | every round reads, plays and ends clean | lane 1 order 22:50 (ten worst moments) | the same telekinesis instruction shows three times at once (card, banner, left panel); Wasps are about 30 px on a busy floor; telekinesis box edge (fix ready, below) | Verbs, Screens |
+| 3 Adventure to first job | rope lesson, dock at Helios, take a job, hail the cutter | 7350af28959 rope-lesson arrow | hail on a fresh game picks the tanker and offers no Mark first iron (ember trace running) | Verbs |
+| 4 Verbs | F ropes what you picked; RMB box catches what is inside it on screen; Tab/Shift-Tab pick; guns lead | refusal words, reach ring, Shift-Tab fixes on master | the telekinesis box is built with two cameras (fix uncommitted; check:sim passes); lane 1 re-test on HEAD | Verbs |
+| 5 Frame pace & pop-in | no frame over 50 ms in rounds 1-4; nothing pops in the first 10 s | T4 worst frames 162-299 ms; 4 meshless required ships at +1.2 s (Electron dev) | sim 24.65 ms per tick in swarm12 (taken under load: retake quiet with swarm6, swarm12 and adventure as the baseline) | Switch-on, Rebuild |
+| 6 Show-size screens | 1536x864 and 1280x720 read right | FH1-SHOW-SIZE-SCREENS-1 (zcode) | in-flight and Swarm states: FH1-SHOW-SIZE-SCREENS-2 queued | Screens |
+| 7 Save/load | Save, Main Menu, title Load, resume | lead boot 12-07 21:50 (lean) | tracked job and arrow after a load at dock-done (reader-side, test first); docked returns in flight, selection cleared (after the show) | Verbs |
+| 8 Sound | the first hour has its cues and no silence where a beat lands | none tonight | no evidence | Playtests |
+| 9 Death & restart | death, Run Over, restart, both doors | none tonight | no evidence | Playtests |
+| 10 Show build | a release candidate cut from the commit played at 08:00 and selected by 10:00 | none | rebuild on a quiet machine | Show build |
+
+## Streams (one writer each). Cutoffs: sim and save changes land tonight or after the show; 08:00 the lead plays the whole first hour on master; 10:00 the final candidate is cut from that commit; after that only words and screens change. The multiples start tonight on master and land after the show.
+
+| Stream | Writer | Now | Next |
+|---|---|---|---|
+| Show build & pin | lead | candidate failed its build limit under load | rebuild quiet; select it in build/player-release.json; boot Play desktop on it once; record the pin |
+| Verbs (sim/input) | Sonnet builder | telekinesis camera fix ready (check:sim pass), lock + land | lane 1 reds on HEAD; the hail fix from ember's trace; the save reader-side pair only if a test shows it red |
+| Switch-on (render) | one builder | void on/off pair | on a quiet machine, one clean on/off pair per lean track (frames over 50 ms, sim ticks per wall second, a matching still); then flip it and delete the old branch in one change, or delete the track |
+| Second paths (sim) | Sonnet builder | delete flight.js and its selector (lands only hash-exact and 17/17) | the sweep judge's ON/DELETE list in rank order; floor gravity is the owner's call: one clip |
+| Rebuild | Opus designers, then one builder | five briefs and five critiques being written | retake the quiet bench; build stage 1 of the one replacement the player feels most in rounds 1-4 and the Adventure opening; second designer pass over all three waste reports |
+| Screens | zcode | FH1-SHOW-SIZE-SCREENS-2 | the three-times instruction; Wasp readability on the floor |
+| Playtests | cloud lanes 1 and 2 | lane 1: TK box edges and Swarm 1-4 worst moments; lane 2: opening pop-in strip | sound (row 8), death and restart (row 9), Play desktop into a round |
+| Bulk | DeepSeek | none (the perf deletes and the helper convergence were pulled at 23:55) | stale test reds, each checked against HEAD first: three worker tests ("lean transport unavailable"), four in handline-inference-senses |
+| Gate | Opus refute subagent | tonight's six commits reviewed: OK, with four leftovers (fixed, uncommitted) | every range before a push |
+
 **Seat roles.** Sonnet lanes: judgment and design-bearing builds (targeting, input, render, screens,
 telekinesis). DeepSeek (his account): ≤2 h build packets with the design call made, split into
 in-process subagents. Savant: whole-area reading and batch linker checks; never design. Devin cloud
