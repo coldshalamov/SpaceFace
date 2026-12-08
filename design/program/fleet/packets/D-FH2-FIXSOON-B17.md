@@ -6,6 +6,8 @@ Checklist rows: gate 26g (wf_7c1c4a4a-b41) unrelated reds at HEAD and nits on 77
 
 **Changes:** three small file-disjoint jobs below. Each is built by its own subagent, refuted by a fresh one, and committed on its own with its `[fh2:<job id>]` tag.
 
+**Number:** every job in this batch LANDED (or REVERTED with the refuter's reason), its named test red at HEAD goes green, and the sim hash does not move.
+
 **Done when:**
 - every job is LANDED, or REVERTED with the refuter's reason;
 - each job's named tests pass at HEAD plus the batch, through own-tree;

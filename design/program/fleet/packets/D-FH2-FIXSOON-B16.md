@@ -10,6 +10,8 @@ Checklist rows (Opus verdicts in the workflow journals under `subagents/workflow
 
 **Changes:** three small file-disjoint jobs below, each built by its own subagent, refuted by a fresh one, and committed on its own with its `[fh2:<job id>]` tag.
 
+**Number:** every job in this batch LANDED (or REVERTED with the refuter's reason), its named test red at HEAD goes green, and the sim hash does not move.
+
 **Done when:**
 - every job is LANDED, or REVERTED with the refuter's reason;
 - each job's named tests pass at HEAD plus the batch, through own-tree;
