@@ -197,8 +197,6 @@ export const pl342BleedVent = {
       vent.data.plantsPl342Metered = true;
       vent.data.scanLabel = 'The oxygen bleed — METERED (somebody taped a bag to it)';
     }
-    const station = this._station(s);
-    if (station?.data) station.data.plantsPl342MeteredBy = hullKey;
     if (now - this._toldMeterAt >= t.MERCY_DAY_S) {
       this._toldMeterAt = now;
       this._voice('plants:pl342:metered', METER_LINE, 5);

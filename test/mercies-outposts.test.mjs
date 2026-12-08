@@ -558,7 +558,8 @@ test('PL-340: a hull tap counts your service life; clap all night and the echo s
   const banned = lastOf(h.bus, PL_340_BANNED_EVENT);
   assert.ok(banned, 'banned event after clapping all night');
   assert.equal(isBannedFor(h.plant._bannedUntil, String(PLAYER_ID), h.state.simTime), true);
-  assert.equal(h.station.data.plantsPl340Banned, String(PLAYER_ID), 'the post names the banger');
+  assert.equal(banned.hullKey, String(PLAYER_ID), 'the ban event names the banger');
+  assert.equal(h.station.data?.plantsPl340Banned, undefined, 'no unread stamp is saved on the station');
   const countedMid = countOf(h.bus, PL_340_COUNTED_EVENT);
   drive(h, ECHO_COUNT_TUNING.tapCooldownS + 1);
   moveTo(h.state, post.pos, { x: 20, z: 0 });
@@ -586,7 +587,8 @@ test('PL-341: snag a loose marker and yours are strung too; cut one and no re-st
   assert.ok(countOf(h.bus, PL_341_RESTRUNG_EVENT) >= 1, 'restrung event');
   assert.ok(countOf(h.bus, PL_341_MARKER_GIFT_EVENT) >= 1, 'the free re-string gift');
   assert.ok(voiceOf(h.helpers, 'plants:pl341:gift').some((l) => l.text === STRUNG_LINE), 'gift line, exact');
-  assert.equal(playerOf(h.state).data.plantsPl341StrungUntil > h.state.simTime, true, 'hull stamped strung');
+  assert.equal(lastOf(h.bus, PL_341_MARKER_GIFT_EVENT).strungUntil > h.state.simTime, true, 'gift event carries the strung-until time');
+  assert.equal(playerOf(h.state).data?.plantsPl341StrungUntil, undefined, 'no unread stamp is saved on the hull');
 
   // Wrong choice: cut a strung marker for parts (shear it at pace).
   const strung = markers.find((m) => m.data.plantsPl341Marker !== looseIdx);

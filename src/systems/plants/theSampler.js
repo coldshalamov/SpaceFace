@@ -297,8 +297,6 @@ export function createTheSampler() {
       taste.pos.z = player.pos.z + 4;
       if (this._tasteSince != null && now - this._tasteSince >= t.eatS) {
         this.helpers?.removeEntity?.(this._tasteId);
-        player.data = player.data || {};
-        player.data.plantsPl291TastedDay = day;
         this._tasteId = null;
         this._tasteSince = null;
         this._cue('confirm', 0.35);

@@ -204,7 +204,6 @@ export function createWindowWarmer() {
       const frac = Number.isFinite(player?.hull) ? player.hull / hullMax : 1;
       const fuel = frac <= WINDOW_WARMER_TUNING.fuelHullFraction;
       this._servedNight = day;
-      if (player?.data) player.data.plantsPl280ServedAt = now;
       const win = this._get(this._windowId);
       if (win?.data) win.data.lampFlashUntil = now + 3;
       this._cue('confirm', 0.45);

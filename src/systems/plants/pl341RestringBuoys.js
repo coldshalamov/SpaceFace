@@ -273,9 +273,8 @@ export const pl341RestringBuoys = {
         if (this._giftDay.get(hullKey) !== day) {
           this._giftDay.set(hullKey, day);
           if (this._giftDay.size > t.memoryCap) this._giftDay.delete(this._giftDay.keys().next().value);
-          player.data = player.data || {};
-          player.data.plantsPl341StrungUntil = (day + 1) * t.MERCY_DAY_S;  // your markers, re-strung
-          this.bus?.emit(PL_341_MARKER_GIFT_EVENT, { hullKey, strungUntil: player.data.plantsPl341StrungUntil, t: now });
+          const strungUntil = (day + 1) * t.MERCY_DAY_S;  // your markers, re-strung
+          this.bus?.emit(PL_341_MARKER_GIFT_EVENT, { hullKey, strungUntil, t: now });
           this._voice('plants:pl341:gift', STRUNG_LINE, 5);
           this._popup('plants:pl341:gift', VOLUNTEER_SENDER, STRUNG_LINE, 6);
           this.bus?.emit('audio:cue', { id: 'confirm', position: { x: e.pos.x, z: e.pos.z }, gain: 0.5, rate: 1 });

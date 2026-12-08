@@ -9,8 +9,7 @@
 // voice:say) plus a deterministic pure function: serviceLifeEchoes(hull, hullMax) counts hauls
 // left from the REAL hull fraction, which is why the joke is somehow never wrong. Clap all night
 // (more than clapCapNight taps in one mercy day) and the post bans clapping for your hull until
-// dawn — the echo stops answering, the refusal is stamped on the station for anyone to read
-// (station.data.plantsPl340Banned).
+// dawn — the echo stops answering.
 //
 // Invariants:
 // - Deterministic: state.simTime / state.tick only. No Math.random(), no Date.now().
@@ -244,8 +243,6 @@ export const pl340EchoCount = {
         const dawn = (day + 1) * t.MERCY_DAY_S;
         this._bannedUntil.set(hullKey, dawn);
         if (this._bannedUntil.size > t.memoryCap) this._bannedUntil.delete(this._bannedUntil.keys().next().value);
-        const sd = station.data || (station.data = {});
-        sd.plantsPl340Banned = hullKey;
         this.bus?.emit(PL_340_BANNED_EVENT, { hullKey, until: dawn, claps: entry.count, t: now });
         this._voice('plants:pl340:banned', BAN_LINE, 5);
         this._popup('plants:pl340:banned', ECHO_SENDER, BAN_LINE, 6);
