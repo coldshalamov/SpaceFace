@@ -505,13 +505,13 @@ test('the first Adventure lesson hides passive denials on passing bodies while k
     state.onboarding.firstThrowSeen = true;
     draw();
     assert.equal(preview.style.display, 'block', 'the same preview can speak once the first throw lands');
-    assert.equal(preview.textContent, 'CANNOT LATCH');
+    assert.equal(preview.textContent, "CAN'T ROPE THIS · PICK ANOTHER");
 
     state.onboarding.firstThrowSeen = false;
     bus.emit('tether:latchDenied', { targetId: freighter.id, reason: selected.reason });
     draw();
     assert.equal(preview.style.display, 'block', 'an actual failed press still explains itself');
-    assert.equal(preview.textContent, 'CANNOT LATCH');
+    assert.equal(preview.textContent, "CAN'T ROPE THIS · PICK ANOTHER");
 
     state.simTime += 2;
     state.masslineAcquisition.selected = { targetId: rock.id, status: 'ready', reason: null };
@@ -836,15 +836,15 @@ test('an F press explains a lost target beside the pilot without marking its rep
       if (reason === 'target-lost') {
         assert.equal(glyph.style.display, 'none', 'the successor receives no denial glyph');
         assert.equal(glyph.attributes['aria-hidden'], 'true');
-        assert.equal(words.textContent, 'ENDPOINT WAS LOST');
+        assert.equal(words.textContent, 'TARGET GONE · PICK AGAIN');
         assert.equal(words.attributes['data-target-id'], '');
-        assert.match(words.attributes['aria-label'], /ENDPOINT WAS LOST/);
+        assert.match(words.attributes['aria-label'], /TARGET GONE · PICK AGAIN/);
         const [, wordAnchorX] = /translate3d\((\d+)px/.exec(words.style.transform);
         assert.ok(Number(wordAnchorX) < 410, 'the words stay beside the pilot at x=300');
       } else {
         assert.equal(glyph.style.display, 'block', 'the same-life denial stays on the marked rock');
         assert.equal(glyph.style.transform, 'translate3d(420px, 350px, 0)');
-        assert.equal(words.textContent, 'LINE IS BLOCKED');
+        assert.equal(words.textContent, 'BLOCKED · CHANGE ANGLE');
       }
     } finally { hud.destroy(); }
   }

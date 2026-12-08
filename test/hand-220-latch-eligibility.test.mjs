@@ -47,21 +47,21 @@ test('B021 each ineligible class denies with its specific reason, and the glass 
   assert.equal(isAttachable(machine, 1, s), false);
   assert.equal(acquisitionDenialReason(machine, 1), 'site-machinery');
   assert.equal(resolveMasslineBracketRead('invalid', 'site-machinery').text, 'DENIED');
-  assert.equal(resolveMasslineBracketRead('invalid', 'site-machinery').reason, 'MACHINE, NOT CARGO');
+  assert.equal(resolveMasslineBracketRead('invalid', 'site-machinery').reason, 'MACHINERY · ROPE LOOSE CARGO');
   assert.equal(denialNextAction('invalid', 'site-machinery'), 'HAUL THE LOOSE FREIGHT INSTEAD');
 
   // Scripted pose (physicsBody:false) — the line has no body to pull on.
   const fauna = body('fauna', 'fauna', 100, 0, { physicsBody: false });
   assert.equal(isAttachable(fauna, 1, s), false);
   assert.equal(acquisitionDenialReason(fauna, 1), 'scripted-body');
-  assert.equal(resolveMasslineBracketRead('invalid', 'scripted-body').reason, 'SCRIPTED MOTION');
+  assert.equal(resolveMasslineBracketRead('invalid', 'scripted-body').reason, 'FIXED IN PLACE · PICK ANOTHER');
   assert.equal(denialNextAction('invalid', 'scripted-body'), 'PICK A PHYSICAL BODY');
 
   // The explicit opt-out and the transient classes.
   const warded = body('warded', 'wreck', 100, 0, { data: { masslineTetherable: false } });
   assert.equal(isAttachable(warded, 1, s), false);
   assert.equal(acquisitionDenialReason(warded, 1), 'not-tetherable');
-  assert.equal(resolveMasslineBracketRead('invalid', 'not-tetherable').reason, 'CANNOT LATCH');
+  assert.equal(resolveMasslineBracketRead('invalid', 'not-tetherable').reason, "CAN'T ROPE THIS · PICK ANOTHER");
   assert.equal(denialNextAction('invalid', 'not-tetherable'), 'PICK ANOTHER TARGET');
 
   const projectile = body('shot', 'projectile', 100, 0, {});

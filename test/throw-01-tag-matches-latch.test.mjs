@@ -36,14 +36,14 @@ test('a body whose line socket is already taken reports target_socket_unavailabl
   else assert.equal(attachments.targetSocketBlocker('tether_standard', 2), null, 'other refusals are not socket refusals: ' + refusal);
 });
 
-test('the aim tag says CANNOT LATCH for a socketless target while the Line is empty', () => {
+test('the aim tag says CAN\'T ROPE THIS · PICK ANOTHER for a socketless target while the Line is empty', () => {
   const { attachments, catalog, state } = world();
   const target = state.entities.get(2);
   ensureCombatant(state, target, catalog).sockets = {};
   assert.deepEqual(state.combat.attachments.byId, {});
   const blocker = attachments.targetSocketBlocker('tether_standard', target.id);
   assert.equal(blocker, 'target_socket_unavailable');
-  assert.equal(bracketPaintText(resolveMasslineBracketRead('invalid', blocker)), 'CANNOT LATCH');
+  assert.equal(bracketPaintText(resolveMasslineBracketRead('invalid', blocker)), "CAN'T ROPE THIS · PICK ANOTHER");
 });
 
 

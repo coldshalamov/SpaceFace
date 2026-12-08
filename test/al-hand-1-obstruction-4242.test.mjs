@@ -349,7 +349,7 @@ test('AL-HF-08 §2: a rock that cannot be latched never stands between the ship 
   assert.equal(denialNextAction('blocked', 'blocked'), 'REPOSITION FOR A CLEAR LINE',
     'the HUD names the next action for a blocked line');
   assert.deepEqual(resolveMasslineBracketRead('blocked', 'blocked'),
-    { state: 'DENIED', text: 'DENIED', reason: 'LINE IS BLOCKED' },
+    { state: 'DENIED', text: 'DENIED', reason: 'BLOCKED · CHANGE ANGLE' },
     'the bracket reads a blocked line as a denial with its own reason');
 });
 

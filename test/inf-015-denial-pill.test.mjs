@@ -52,5 +52,5 @@ test('a markless out-of-range refusal paints words under the ship; a marked one 
   assert.match(DENIAL_TOO_FAR_WORDS, /TOO FAR/);
   assert.equal(denialPillPaintText(far, true), '', 'with a mark the out-of-range shape says it');
   const blocked = resolveMasslineBracketRead('invalid', 'blocked');
-  assert.equal(denialPillPaintText(blocked, false), 'LINE IS BLOCKED', 'other refusals keep their words');
+  assert.equal(denialPillPaintText(blocked, false), 'BLOCKED · CHANGE ANGLE', 'other refusals keep their words');
 });

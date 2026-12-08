@@ -1,5 +1,5 @@
 // Wave G1 — the Massline bracket says CAN, OUT OF RANGE, or DENIED.
-// A denied latch adds a three-word reason. The words never cover the player hull.
+// A denied latch adds one short line: what is wrong · what to do. The words never cover the player hull.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,14 +16,13 @@ test('G1 cycles range, a valid target, and a denied target as three distinct str
   assert.equal(denied.state, 'DENIED');
   assert.equal(bracketReadText(ready), 'CAN');
   assert.equal(bracketReadText(range), 'OUT OF RANGE');
-  assert.equal(bracketReadText(denied), 'DENIED · LINE IS BLOCKED');
+  assert.equal(bracketReadText(denied), 'DENIED · BLOCKED · CHANGE ANGLE');
   const strings = new Set([ready.state, range.state, denied.state]);
   assert.equal(strings.size, 3);
-  assert.equal(denied.reason.split(' ').length, 3);
-  assert.doesNotMatch(bracketReadText(denied), /REPOSITION|CLOSE IN|PICK /);
+  assert.equal(denied.reason.split(' · ').length, 2, 'a denial names the condition and the next action');
   assert.equal(bracketPaintText(ready), '');
   assert.equal(bracketPaintText(range), '');
-  assert.equal(bracketPaintText(denied), 'LINE IS BLOCKED');
+  assert.equal(bracketPaintText(denied), 'BLOCKED · CHANGE ANGLE');
   assert.equal(bracketShapeId(ready), 'can');
   assert.equal(bracketShapeId(range), 'range');
   assert.equal(bracketShapeId(denied), 'denied');

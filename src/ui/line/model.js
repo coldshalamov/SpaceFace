@@ -59,13 +59,13 @@ export function denialNextAction(status, reason) {
   return DENIAL_NEXT_ACTION[previewStatusCopy(status, reason)] ?? 'REPOSITION AND RETRY';
 }
 
-// Wave G1 — the bracket says one state. A three-word reason rides with DENIED.
-// Sentences and next-action tutorials stay off this mark.
+// Wave G1 — the bracket says one state. A denial rides one short line: what is wrong ·
+// what to do. Sentences stay off this mark.
 export const BRACKET_DENIAL_REASON = Object.freeze({
-  'LINE BLOCKED': 'LINE IS BLOCKED',
-  'PROTECTED': 'BODY IS PROTECTED',
+  'LINE BLOCKED': 'BLOCKED · CHANGE ANGLE',
+  'PROTECTED': 'PROTECTED · PICK ANOTHER',
   'COOLDOWN': 'LINE ON COOLDOWN',
-  'ENDPOINT LOST': 'ENDPOINT WAS LOST',
+  'ENDPOINT LOST': 'TARGET GONE · PICK AGAIN',
   'REACQUIRE': 'AIM AND REACQUIRE',
   // The pair validator (tetherGameplay isLargeBridleEndpoint) rejects two station / rock / planet / bolted /
   // 1800 t+ endpoints by type, not by the player-relative ANCHOR word.
@@ -74,9 +74,9 @@ export const BRACKET_DENIAL_REASON = Object.freeze({
   'CUT ACTIVE LINE': 'CUT ACTIVE LINE',
   'Aim at something to grab it': 'Aim at something to grab it',
   'LINE FAILED': 'NO LINE FORMED',
-  'MACHINE, NOT CARGO': 'MACHINE, NOT CARGO',
-  'SCRIPTED MOTION': 'SCRIPTED MOTION',
-  'CANNOT LATCH': 'CANNOT LATCH',
+  'MACHINE, NOT CARGO': 'MACHINERY · ROPE LOOSE CARGO',
+  'SCRIPTED MOTION': 'FIXED IN PLACE · PICK ANOTHER',
+  'CANNOT LATCH': "CAN'T ROPE THIS · PICK ANOTHER",
   'UNAVAILABLE': 'LATCH NOT READY',
   'SPOOL OUT': 'SPOOL IS OUT',
 });
@@ -98,7 +98,7 @@ export function bracketReadText(read) {
   return read.reason ? `${read.text} · ${read.reason}` : read.text;
 }
 
-/** What the glass paints. CAN and OUT OF RANGE are shapes on the mark; a denial keeps its three-word reason. */
+/** What the glass paints. CAN and OUT OF RANGE are shapes on the mark; a denial keeps its what's-wrong · what-to-do line. */
 export function bracketPaintText(read) {
   if (!read || read.state === 'CAN' || read.state === 'OUT OF RANGE') return '';
   return read.reason || '';
