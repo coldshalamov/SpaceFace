@@ -464,3 +464,29 @@ test('first-iron directions neither arm nor refresh the 180-second claim, and ph
     }finally{f.close();}
   }
 });
+
+// The ticket names the seam cutter anywhere inside hail range, not only within 900 m: Alt and the
+// HAIL chip reach it past a nearer hull, a selection that cannot answer does not block it, and the
+// wheel offers MARK FIRST IRON from there.
+test('far cutter inside hail range: ticket hail reaches it, even past an unanswering selection', () => {
+  const f = fixture();
+  try {
+    f.worker.pos.x = 3000; f.worker.pos.z = 0;
+    const near = f.sim.spawn({ type: 'ship', team: 2, pos: { x: 40, z: 0 }, radius: 10, mass: 30,
+      hull: 100, hullMax: 100, data: { ai: { passive: true }, trafficRole: 'hauler', callsign: 'VOLATILES TANKER' } });
+    const gone = f.sim.spawn({ type: 'ship', team: 2, pos: { x: 9000, z: 0 }, radius: 10, mass: 30,
+      hull: 100, hullMax: 100, data: { ai: { passive: true }, trafficRole: 'hauler', callsign: 'TOO FAR' } });
+    f.state.player.targetId = f.worker.id;
+    const o = offer(f);
+    assert.ok(o.firstIronHail, 'the cutter carries the ticket at 3000 m');
+    assert.equal(o.actions.find(a => a.id === 'route')?.label, 'MARK FIRST IRON');
+    for (const selection of [null, gone.id]) {
+      f.state.player.targetId = selection;
+      assert.equal(hailFallbackAvailability(f.state)?.targetId, f.worker.id, `selection ${selection}`);
+    }
+    f.state.player.targetId = near.id;
+    assert.equal(hailFallbackAvailability(f.state), null, 'a selected ship that answers keeps the hail');
+    f.worker.pos.x = 5300; f.state.player.targetId = f.worker.id;
+    assert.equal(firstIronContactIdentity(f.state, f.worker), null, 'past hail range there is no ticket hail');
+  } finally { f.close(); }
+});

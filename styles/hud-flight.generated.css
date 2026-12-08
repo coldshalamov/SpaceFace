@@ -3352,17 +3352,21 @@
   #hud > .sf-leftcontext, #hud .sf-rightdock, #hud .orr-hud-cluster { z-index:14; }
   #hud .sf-vtape { display:none !important; }
   #hud .sf-stableload, #hud .sf-hudphase { display:none !important; }
+  /* A ticket that points at the seam cutter says "tap HAIL": while the chip carries data-ticket the
+     row that seats it (and the chip) stay painted; everything else in them keeps the hide rule. */
   :is(#hud[data-hud-attention="fight"], #hud[data-hud-attention="teach"]) :is(
-    .sf-visor-utility-row,
-    .sf-commtape, .sf-commtape__slots, .sf-commtape__news, #news-ticker,
-    #sf-comm-backlog-btn, #sf-contact-hail, #sf-band-hud,
+    .sf-visor-utility-row, .sf-commtape, .sf-commtape__slots
+  ):not(:has(#sf-contact-hail[data-ticket="1"])) { display:none !important; }
+  :is(#hud[data-hud-attention="fight"], #hud[data-hud-attention="teach"]) :is(
+    .sf-commtape__news, #news-ticker,
+    #sf-comm-backlog-btn, #sf-contact-hail:not([data-ticket="1"]), #sf-band-hud,
     .race-tape[data-compact="true"], #sf-cargo-bar,
     .sf-stableload, .sf-hudphase, .sf-hudlegacy, .sf-manifest-ghost
   ) { display:none !important; }
   :is(body[data-hud-attention="fight"], body[data-hud-attention="teach"]) :is(
     .fb-pill-btn:not(.active),
     #sf-floorpads .sf-fp--ambient,
-    #sf-contact-hail
+    #sf-contact-hail:not([data-ticket="1"])
   ) { display:none !important; }
   /* The tracker line's key as a key cap ('Latch the loose rock [F]'), in the same face and
      weight as the power bar's key caps rather than the kit's etched one. */

@@ -306,6 +306,11 @@ export function createContactHailPrompt(ctx) {
     hailButton.setAttribute('aria-label', shown
       ? [shown.label, shown.workLabel].filter(Boolean).join('. ')
       : 'Hail unavailable for selected contact');
+    // A ticket that names this contact (the seam cutter's Mark first iron) keeps the chip painted
+    // through the teach/fight hide rule: the ticket tells the pilot to tap it.
+    const ticket = !!shown && (shown.firstIron === true
+      || !!firstIronContactIdentity(state, state.entities && state.entities.get(shown.targetId)));
+    if (ticket) root.setAttribute('data-ticket', '1'); else root.removeAttribute('data-ticket');
     root.classList.toggle('sf-contact-hail--ready', !!shown);
     root.hidden = !shown && !active;
   }
@@ -431,8 +436,9 @@ export function createContactHailPrompt(ctx) {
     nextFallbackProbeAt = now + FALLBACK_PROBE_S;
     const next = hailFallbackAvailability(state);
     const previousTarget = fallback && fallback.enabled ? fallback.targetId : null;
+    const previousTicket = !!(fallback && fallback.firstIron);
     fallback = next && next.enabled ? next : null;
-    if ((fallback ? fallback.targetId : null) !== previousTarget) paintChip();
+    if ((fallback ? fallback.targetId : null) !== previousTarget || !!(fallback && fallback.firstIron) !== previousTicket) paintChip();
   }
 
   function destroy() {
