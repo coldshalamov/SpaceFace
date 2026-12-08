@@ -46,6 +46,10 @@ import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 
 
 export const SELECTION_SIGIL_RENDER_ORDER = 18;
+// The dark ink is its own early draw: it lands on the floor just after floorMarks (2.5) and before
+// trails (4), the rope and the combat sprites (9-13), so nothing airborne is ever darkened by it.
+// The lit paint stays plain additive at the old orders and adds on top.
+export const SELECTION_SIGIL_INK_RENDER_ORDER = 2.6;
 
 /**
  * Radius fit. The instrument is authored in normalized plane units and scaled to the body, so the
@@ -278,6 +282,7 @@ uniform float uGain;
 uniform float uLayer;   // 0 deck, 1 upper
 uniform float uBreath;  // 0..1, the outer ring's slow pulse
 uniform float uOut;     // 1 = an object pick past the Line's reach: quiet, broken rim
+uniform float uInkOnly; // 1 = the early dark-ink draw (over), 0 = the lit draw (additive)
 
 const float TAU = 6.28318530718;
 const float PI = 3.14159265359;
@@ -378,7 +383,9 @@ void main() {
       float t = fract((ang + ph * 0.18) / TAU * 48.0);
       float tick = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.14, 0.24, t));
       L += uPrimary * tick * smoothstep(0.88, 0.89, r) * (1.0 - smoothstep(0.945, 0.95, r)) * 0.9;
-      ink = max(ink, smoothstep(0.0, 0.08, t + E * 6.0) * (1.0 - smoothstep(0.14, 0.24, t - E * 6.0)) * smoothstep(0.875, 0.885, r) * (1.0 - smoothstep(0.95, 0.96, r)));
+      // Symmetric around the tick's centre (t about 0.115, wrapped), so the outline is even on both flanks.
+      float tc = fract(t + 0.385) - 0.5;
+      ink = max(ink, (1.0 - smoothstep(0.035 + E * 6.0, 0.115 + E * 6.0, abs(tc))) * smoothstep(0.875, 0.885, r) * (1.0 - smoothstep(0.95, 0.96, r)));
     } else {
       L += uPrimary * stroke(abs(r - 0.885), 0.006) * 0.75;
       ink = max(ink, stroke(abs(r - 0.885), 0.006 + E));
@@ -432,7 +439,8 @@ void main() {
     // Lit paint, never a glow ball: the runes are held at or under 1.0 radiance.
     L += uSecondary * runes * lowK;
     ink = max(ink, stroke(dRune, 0.0085 + E) * bridge * inBand);
-    ink = max(ink, (stroke(abs(r - 0.585), 0.005 + E) + stroke(abs(r - 0.74), 0.005 + E)) * bridge);
+    // No ink on the 0.74 rail for the focus class: the deck's blue focus brackets sit at that radius.
+    ink = max(ink, (stroke(abs(r - 0.585), 0.005 + E) + stroke(abs(r - 0.74), 0.005 + E) * (focus ? 0.0 : 1.0)) * bridge);
     L += uPrimary * rails * 0.8 * lowK;
     if (object) {
       // no inner figure
@@ -457,10 +465,18 @@ void main() {
     float rim = smoothstep(0.93, 0.945, r);
     float dash = mix(1.0, step(0.45, fract(ang / TAU * 24.0)), rim);
     L = vec3(grey) * 0.5 * dash;
+    ink *= 0.5 * dash;
   }
 
-  float inkA = clamp(ink, 0.0, 1.0) * 0.78 * shown;
-  gl_FragColor = vec4(L * shown * uGain + vec3(8.0, 10.0, 16.0) / 255.0 * inkA, inkA);
+  if (uInkOnly > 0.5) {
+    // Ink draw: premultiplied over, only darkens.
+    float inkA = clamp(ink, 0.0, 1.0) * 0.78 * shown;
+    if (inkA <= 0.001) discard;
+    gl_FragColor = vec4(vec3(8.0, 10.0, 16.0) / 255.0 * inkA, inkA);
+  } else {
+    // Lit draw: plain additive light (alpha 1 so AdditiveBlending's source-alpha factor is a no-op).
+    gl_FragColor = vec4(L * shown * uGain, 1.0);
+  }
 }
 `;
 
@@ -556,6 +572,7 @@ export class SelectionSigil {
         uFlash: { value: 1 },
         uBreath: { value: 0.5 },
         uOut: { value: 0 },
+        uInkOnly: { value: 0 },
         uHull: { value: 1 / SIGIL_RADIUS_SCALE },
         // The selected body is the combat subject. Keep the instrument below the
         // radiance of a weapon contact so chips, shield hits and attached tools
@@ -568,14 +585,9 @@ export class SelectionSigil {
       depthWrite: false,
       depthTest: true,
       side: THREE.DoubleSide,
-      // Premultiplied "over": the lit paint adds light as it always did (rgb), and the dark under-stroke
-      // (alpha) takes light away beneath it. Alpha never lands in the target.
-      blending: THREE.CustomBlending,
-      blendEquation: THREE.AddEquation,
-      blendSrc: THREE.OneFactor,
-      blendDst: THREE.OneMinusSrcAlphaFactor,
-      blendSrcAlpha: THREE.ZeroFactor,
-      blendDstAlpha: THREE.OneFactor,
+      // The lit paint only adds light, so these two layers stay commutative with the other additive
+      // effects. The dark ink is separate early draws (inkDeck / inkUpper below), premultiplied over.
+      blending: THREE.AdditiveBlending,
       // rtScene is linear HDR and a raw ShaderMaterial never receives three's tonemapping chunk,
       // so this program writes linear radiance deliberately: the rails sit near 1.0 and the hot
       // figures run past 2.0, which is what the selective bright-pass feeds on. Nothing is clamped
@@ -597,6 +609,32 @@ export class SelectionSigil {
     upper.frustumCulled = false;
     upper.renderOrder = SELECTION_SIGIL_RENDER_ORDER + 1;
     mesh.add(upper);
+    // The ink-only twins of both layers: same geometry and shared uniforms, drawn early (2.6) so the dark
+    // edge sits on the floor beneath trails, rope and combat sprites. Premultiplied "over".
+    const makeInk = (layer) => {
+      const m = material.clone();
+      m.uniforms = { ...material.uniforms, uLayer: { value: layer }, uInkOnly: { value: 1 } };
+      m.name = 'sf-selection-sigil-ink';
+      m.forceSinglePass = true;
+      m.blending = THREE.CustomBlending;
+      m.blendEquation = THREE.AddEquation;
+      m.blendSrc = THREE.OneFactor;
+      m.blendDst = THREE.OneMinusSrcAlphaFactor;
+      m.blendSrcAlpha = THREE.ZeroFactor;
+      m.blendDstAlpha = THREE.OneFactor;
+      const o = new THREE.Mesh(geometry, m);
+      o.name = 'sf-selection-sigil-ink';
+      o.frustumCulled = false;
+      o.renderOrder = SELECTION_SIGIL_INK_RENDER_ORDER + layer * 0.01;
+      return o;
+    };
+    const inkDeck = makeInk(0);
+    const inkUpper = makeInk(1);
+    inkUpper.position.y = SIGIL_PARALLAX_MIN;
+    mesh.add(inkDeck);
+    mesh.add(inkUpper);
+    this._inkUpper = inkUpper;
+    this._inks = [inkDeck, inkUpper];
     // Light posts at the six hexagon vertices (hostile only): two crossed quads each, y 0..1.
     const postGeometry = new THREE.BufferGeometry();
     {
@@ -833,6 +871,7 @@ export class SelectionSigil {
     const height = Math.min(SIGIL_POST_HEIGHT_MAX, Math.max(SIGIL_POST_HEIGHT_MIN, radius * SIGIL_POST_HEIGHT_RADII));
     // The rune layer floats a few WU above the deck layer, still under the hull: parallax from the chase camera.
     if (this._upper) this._upper.position.y = this._parallax;
+    if (this._inkUpper) this._inkUpper.position.y = this._parallax;
     // The outer ring breathes (reduced motion holds it at half).
     this._u.uBreath.value = this._motionReduce ? 0.5 : 0.5 + 0.5 * Math.sin(this._clock * Math.PI * 2 / SIGIL_BREATH_SECONDS);
     const embers = this._embers;
@@ -911,6 +950,7 @@ export class SelectionSigil {
       if (this.mesh.geometry) this.mesh.geometry.dispose();
       if (this.mesh.material) this.mesh.material.dispose();
       if (this._upper && this._upper.material) this._upper.material.dispose();
+      if (this._inks) for (const o of this._inks) o.material.dispose();
       if (this._posts) { this._posts.geometry.dispose(); this._posts.material.dispose(); }
       if (this._embers) { this._embers.geometry.dispose(); this._embers.material.dispose(); }
       this.mesh = null;
