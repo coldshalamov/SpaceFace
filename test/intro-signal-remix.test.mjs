@@ -154,6 +154,7 @@ function fixture({reduced=false,playing=true,native=false,title=false}={}) {
     closest(){return root;}
   }
   const root=new Element(title ? 'cinematic-splash' : 'boot-overlay'),html=new Element('html'),video=new Element('boot-intro-video');
+  if (reduced) html.classList.add('sf-reduce-motion');
   video.parentNode=root;video.readyState=4;video.videoWidth=1920;video.playbackRate=1;video.paused=!playing;
   video.native=native; video.hasAttribute=name=>name==='data-boot-native'&&video.native;
   let plays=0,pauses=0;
@@ -164,9 +165,8 @@ function fixture({reduced=false,playing=true,native=false,title=false}={}) {
   video.__sfSignalRemix=fakeCtl;
   const document=new Element('document');document.body=new Element('body');document.documentElement=html;document.hidden=false;
   document.createElement=()=>new Element();document.querySelectorAll=()=>video.isConnected?[video]:[];video.ownerDocument=document;
-  const media=new Element();media.matches=reduced;
   class Observer{constructor(fn){this.fn=fn;this.active=true;observers.push(this);}observe(target){this.target=target;}disconnect(){this.active=false;}}
-  const env={MutationObserver:Observer,requestAnimationFrame:fn=>{idle.set(++id,fn);return id;},cancelAnimationFrame:n=>idle.delete(n),matchMedia:()=>media,getComputedStyle:()=>({display:'block',visibility:'visible'}),addEventListener(){},removeEventListener(){}};
+  const env={MutationObserver:Observer,requestAnimationFrame:fn=>{idle.set(++id,fn);return id;},cancelAnimationFrame:n=>idle.delete(n),getComputedStyle:()=>({display:'block',visibility:'visible'}),addEventListener(){},removeEventListener(){}};
   const idleOptions=[];
   if (title) {
     video.requestVideoFrameCallback = fn => { videoFrames.set(++id, fn); return id; };
@@ -178,7 +178,7 @@ function fixture({reduced=false,playing=true,native=false,title=false}={}) {
   const present=()=>{const work=[...videoFrames.values()];videoFrames.clear();for(const fn of work)fn(0,{presentedFrames:1});};
   const mutate=(target,records=[])=>{for(const o of [...observers])if(o.active&&o.target===target)o.fn(records);};
   const ctl=installIntroSignalRemix(document,env);
-  return {document,env,root,video,html,media,ctl,state,flush,present,mutate,idle,idleOptions,videoFrames,observers,counts:()=>({plays,pauses})};
+  return {document,env,root,video,html,ctl,state,flush,present,mutate,idle,idleOptions,videoFrames,observers,counts:()=>({plays,pauses})};
 }
 test('title decoration waits for a delivered movie frame and has no forced idle deadline', () => {
   const f = fixture({ title: true });
@@ -206,9 +206,9 @@ test('hiding a loading host stops its video and optical frame work; show restore
 test('externally paused video is never autoplayed by decoration',()=>{
  const f=fixture();f.flush();f.video.pause();f.ctl.refresh();assert.equal(f.counts().plays,0);assert.equal(f.state.running,false);f.ctl.destroy();
 });
-test('initial reduced motion allocates no renderer; changing preferences is observed',()=>{
+test('initial reduced motion allocates no renderer; the Motion setting toggles the remix',()=>{
  const f=fixture({reduced:true});assert.equal(f.idle.size,0);assert.equal(f.video.paused,true);
- f.media.matches=false;f.media.emit('change');f.flush();assert.equal(f.state.running,true);
+ f.html.classList.remove('sf-reduce-motion');f.mutate(f.html);f.flush();assert.equal(f.state.running,true);
  f.html.classList.add('sf-reduce-motion');f.mutate(f.html);assert.equal(f.state.running,false);
  assert.equal(f.state.preferences.at(-1).motion,true);f.ctl.destroy();
 });

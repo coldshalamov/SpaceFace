@@ -1,6 +1,6 @@
-// Popup motion contract — every transient surface enters cleanly and honours BOTH
-// reduced-motion switches: the OS media query AND the in-game html.sf-reduce-motion
-// setting. A surface guarded by only one still animates for the other audience.
+// Popup motion contract — every transient surface enters cleanly and honours the in-game
+// Motion setting (html.sf-reduce-motion), the one reduced-motion switch: no stylesheet
+// reads the OS prefers-reduced-motion media query.
 // Style: static source pins like test/j07-hud-contract.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ const toastsSrc = read('../src/ui/toasts.js');
 const floatSrc = read('../src/ui/floatingText.js');
 const lawSrc = read('../src/ui/sectorLawPresenter.js');
 // G16-02: contactHailPrompt's and stuntCallout's injected sheets retired to styles/ui.css —
-// their motion (and both reduced-motion guards) live in the same canonical sheet now.
+// their motion and its Motion setting guard live in the same canonical sheet now.
 const uiCss = read('../styles/ui.css');
 const hailSrc = uiCss;
 const stuntSrc = uiCss;
@@ -25,21 +25,21 @@ const commsCss = read('../styles/commsradial.css');
 const MEDIA = 'prefers-reduced-motion';
 const CLASS_SWITCH = 'html.sf-reduce-motion';
 
-function assertDualGuards(name, src) {
+function assertMotionSettingGuard(name, src) {
   assert.ok(!src.includes(MEDIA), `${name} must not read the OS reduced-motion media query (${'owner rule (advisor call 3): the Motion setting decides, no stylesheet reads the OS media query'})`);
   assert.ok(src.includes(CLASS_SWITCH), `${name} must honour the in-game html.sf-reduce-motion switch`);
 }
 
-test('every popup motion surface carries both reduced-motion guards', () => {
-  assertDualGuards('prompt-deck.css', deckCss);
-  assertDualGuards('hudStyles (alerts/toasts/discovery)', hudStyles);
-  assertDualGuards('floatingText', floatSrc);
-  assertDualGuards('contactHailPrompt', hailSrc);
-  assertDualGuards('commsradial.css', commsCss);
-  assertDualGuards('hud.js travel tape', hudSrc);
-  assertDualGuards('sectorLawPresenter', lawSrc);
-  assertDualGuards('stuntCallout', stuntSrc);
-  assertDualGuards('wingmanRadial', wingmanSrc);
+test('every popup motion surface carries the Motion setting guard', () => {
+  assertMotionSettingGuard('prompt-deck.css', deckCss);
+  assertMotionSettingGuard('hudStyles (alerts/toasts/discovery)', hudStyles);
+  assertMotionSettingGuard('floatingText', floatSrc);
+  assertMotionSettingGuard('contactHailPrompt', hailSrc);
+  assertMotionSettingGuard('commsradial.css', commsCss);
+  assertMotionSettingGuard('hud.js travel tape', hudSrc);
+  assertMotionSettingGuard('sectorLawPresenter', lawSrc);
+  assertMotionSettingGuard('stuntCallout', stuntSrc);
+  assertMotionSettingGuard('wingmanRadial', wingmanSrc);
 });
 
 test('no popup entrance snaps in', () => {
@@ -49,7 +49,7 @@ test('no popup entrance snaps in', () => {
   assert.match(stuntSrc, /@keyframes sf-stuntcall-rise/, 'stunt callouts rise');
   // floatingText rises in JS, not CSS — the per-frame transform owns motion outright (a spawn
   // carries an upward vy in px/s that integrates into translate3d every frame; popScale owns
-  // the entrance and stills under the reduced-motion switches). Pin the live mechanism:
+  // the entrance and stills under the Motion setting). Pin the live mechanism:
   // a dead @keyframes pin would pass while the rise itself was gone.
   assert.match(floatSrc, /n\.vy = -/, 'damage numbers spawn with an upward velocity');
   // The rise integrates vy·age every frame; world-anchored receipts ride their own fixed offset.
@@ -60,7 +60,7 @@ test('no popup entrance snaps in', () => {
 test('the alert danger pulse and entrances cut under reduced motion', () => {
   assert.match(hudStyles, /sf-alertpulse/, 'danger pulse exists');
   const guardCount = (hudStyles.match(/\.sf-alert \{ animation:none; \}/g) || []).length;
-  assert.ok(guardCount >= 2, `both reduced-motion guards must still the .sf-alert pulse (found ${guardCount})`);
+  assert.ok(guardCount >= 2, `the Motion setting guard must still the .sf-alert pulse (found ${guardCount})`);
 });
 
 test('toast dismiss plays the exit fade before removal', () => {

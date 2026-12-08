@@ -97,9 +97,9 @@ test('the eight UI recipes carry the sheet character: one sine, low-pass, bounde
 });
 
 function motionEnvironment() {
-  const original = Object.fromEntries(['document', 'matchMedia', 'requestAnimationFrame', 'cancelAnimationFrame']
+  const original = Object.fromEntries(['document', 'requestAnimationFrame', 'cancelAnimationFrame']
     .map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
-  const frames = new Map(); let frameId = 0, reduction = false;
+  const frames = new Map(); let frameId = 0;
   const element = () => {
     const classes = new Set(), properties = new Map(), events = new Map();
     return {
@@ -112,10 +112,9 @@ function motionEnvironment() {
     };
   };
   const html = element(); globalThis.document = { documentElement: html };
-  globalThis.matchMedia = () => ({ matches: reduction });
   globalThis.requestAnimationFrame = fn => { const id = ++frameId; frames.set(id, fn); return id; };
   globalThis.cancelAnimationFrame = id => frames.delete(id);
-  return { element, frames, html, reduce: value => { reduction = value; },
+  return { element, frames, html,
     frame() { pumpUiFrame(); },
     restore() {
       for (const [name, descriptor] of Object.entries(original)) {
@@ -128,14 +127,18 @@ function motionEnvironment() {
 test('reduced motion is a named synchronous cut with no scheduled work', () => {
   const env = motionEnvironment();
   try {
-    env.reduce(true);
+    env.html.classList.add('sf-reduce-motion');
     const previous = env.element(), next = env.element(); next.hidden = true;
     cut(previous, next, { state: 'ui:screenTop' });
     settle(next, { state: 'ui:screenTop', from: 'right' });
     assert.equal(previous.hidden, true); assert.equal(next.hidden, false);
     assert.equal(next.dataset.kMotionState, 'ui:screenTop');
     assert.equal(next.classes.size, 0); assert.equal((uiFrameClockBusy() ? 1 : 0), 0);
-    env.reduce(false); env.html.classList.add('sf-reduce-motion');
+    // Full motion first: without the setting the same entrance takes a UI frame.
+    env.html.classList.remove('sf-reduce-motion');
+    settle(next, { state: 'dock:undocked' }); assert.equal((uiFrameClockBusy() ? 1 : 0), 1);
+    // The Motion setting cuts it synchronously: no frame is ever scheduled.
+    env.html.classList.add('sf-reduce-motion');
     settle(next, { state: 'dock:undocked' }); assert.equal((uiFrameClockBusy() ? 1 : 0), 0);
   } finally { env.restore(); }
 });

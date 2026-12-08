@@ -1,8 +1,9 @@
-// a11y-threat-halo-strobe — every threat-halo edge telegraph honours BOTH reduced-motion
-// switches ("stretch, never silence"). Authored, the inbound-missile slot, the closing-boost
-// arc slot and the leftover telegraph slot run a 0.5 s steps(2) hard-step strobe; before this
-// unit only "Reduce flashing" stopped the missile/arc pair, so a player on Reduce motion alone
-// still got a permanently hard-stepping edge lamp while its telegraph sibling sat steady.
+// a11y-threat-halo-strobe — every threat-halo edge telegraph honours the in-game Motion
+// setting (html.sf-reduce-motion), the one reduced-motion switch ("stretch, never silence").
+// Authored, the inbound-missile slot, the closing-boost arc slot and the leftover telegraph
+// slot run a 0.5 s steps(2) hard-step strobe; before this unit only "Reduce flashing" stopped
+// the missile/arc pair, so a player on Reduce motion alone still got a permanently
+// hard-stepping edge lamp while its telegraph sibling sat steady.
 // Static source pins over the one production stylesheet (test/popup-motion-contract style).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,7 +23,7 @@ test('the authored 0.5 s hard-step telegraph still exists under full settings', 
 });
 
 test('Reduce motion holds all three edge telegraphs steady at a legible .9, never silenced', () => {
-  // One rule naming all three slots, under both reduced-motion switches the house honours.
+  // One rule naming all three slots, under the in-game Motion setting — the house's one switch.
   const classRule = `html.sf-reduce-motion ${TELEGRAPH}, html.sf-reduce-motion ${MISSILE},`
     + ` html.sf-reduce-motion ${ARC} { animation:none; opacity:.9; }`;
   assert.ok(css.includes(classRule), 'the html.sf-reduce-motion switch names all three slots');
