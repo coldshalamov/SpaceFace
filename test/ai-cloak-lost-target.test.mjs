@@ -7,7 +7,7 @@ import {
   AWARENESS_REACTION_S, AWARENESS_REVEAL_HOLD_S, SWARM_CLOAK_ESCAPE_S,
   bindPlayerAwareness, playerFixFor, updatePlayerAwareness,
 } from '../src/ai/playerAwareness.js';
-import { AICoreBrain as PackBrain } from '../src/ai/core/brain.js';
+import { AICoreBrain } from '../src/ai/core/brain.js';
 import { createBus } from '../src/core/eventBus.js';
 
 function world({ swarm = false } = {}) {
@@ -96,7 +96,7 @@ test('pack-brain hulls stop attacking, converge on the last known position and s
   }
   const events = [];
   const ctx = { bus: { emit: (n, p) => events.push({ n, p }) } };
-  const brain = new PackBrain({ seed: 7 });
+  const brain = new AICoreBrain({ seed: 7 });
   brain.step(state, ctx, ships, state.tick);
   cloak(state);
   for (let i = 0; i < 90; i++) { state.tick += 1; state.simTime += 1 / 60; updatePlayerAwareness(state); brain.step(state, ctx, ships, state.tick); }

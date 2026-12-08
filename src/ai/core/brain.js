@@ -236,6 +236,8 @@ export class AICoreBrain {
     }
     if (!units.length) { this.lastStats.units = 0; return 0; }
     units.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    this.ctx = ctx;
+    this.ships = ships;
 
     // ---- shared snapshot: every ship into one grid --------------------------------------------
     const n = ships.length;
@@ -271,15 +273,14 @@ export class AICoreBrain {
       const dz = e.pos.z - pz;
       const d2 = dx * dx + dz * dz;
       const period = !playerLive ? 6 : d2 < NEAR_WU * NEAR_WU ? 1 : d2 < MID_WU * MID_WU ? 2 : 6;
-      const due = period === 1 || ((tick + Math.floor(rec.hash * period)) % period) === 0 || rec.req == null;
-      if (!due) continue;
+      const decide = period === 1 || ((tick + Math.floor(rec.hash * period)) % period) === 0 || rec.req == null;
       // Adoption ticks differ, so the 6-tick refresh is naturally staggered across the pack.
-      if (rec.hzTick < 0 || tick - rec.hzTick >= HAZARD_REFRESH_TICKS) {
+      if (decide && (rec.hzTick < 0 || tick - rec.hzTick >= HAZARD_REFRESH_TICKS)) {
         this._refreshHazards(state, rec, tick);
         hazardQueries++;
       }
-      thinks++;
-      this._think(state, ctx, rec, tick, playerLive ? player : null, px, pz, pvx, pvz, ships);
+      if (decide) thinks++;
+      this._think(state, ctx, rec, tick, playerLive ? player : null, px, pz, pvx, pvz, ships, decide);
     }
     this.lastStats.units = units.length;
     this.lastStats.thinks = thinks;
@@ -441,7 +442,7 @@ export class AICoreBrain {
     scratch.length = 0;
   }
 
-  _think(state, ctx, rec, tick, player, px, pz, pvx, pvz, ships) {
+  _think(state, ctx, rec, tick, player, px, pz, pvx, pvz, ships, decide = true) {
     const e = rec.entity;
     const arch = rec.arch;
     const ai = e.data.ai;
@@ -450,6 +451,7 @@ export class AICoreBrain {
     const rot = finite(e.rot);
     const radius = finite(e.radius, 12);
     const now = finite(state.simTime);
+    rec.lastSteerTick = tick;
 
     // A tumbling hull has lost its helm: no drive, no torque, no gun.
     if (isTumbling(state, e)) {
@@ -496,7 +498,7 @@ export class AICoreBrain {
     const hunting = ai.swarmHunt === true;
     const huntRangeWU = Math.max(80, finite(arch.ringWU, 210));
     const huntingApproach = hunting && dist > huntRangeWU + HUNT_APPROACH_PAD_WU;
-    if (hunting && huntingApproach && rec.phase !== PACK_PHASE.APPROACH) {
+    if (decide && hunting && huntingApproach && rec.phase !== PACK_PHASE.APPROACH) {
       this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
     }
     // Lead pursuit: where the player will be when we get there.
@@ -506,17 +508,17 @@ export class AICoreBrain {
     // A closed level's opening hold (the Foundry gatehouse, round one): ctx.levelHold is null
     // elsewhere. A held hull keeps its approach phase and its guns cold.
     const held = !hunting && typeof ctx.levelHold === 'function' && ctx.levelHold(e, this.holdPoint) === true;
-    if (held) {
+    if (held && decide) {
       if (rec.phase !== PACK_PHASE.APPROACH) this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
       rec.cooldownUntil = Math.max(rec.cooldownUntil, tick + 30);
     }
     // ---- role script ------------------------------------------------------------------------
-    if (panicked && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
+    if (decide && panicked && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
     }
     // Wounded fallback: below 30 % hull a pack hull breaks off once and runs a recovery leg.
     // A hunted hull does not: the order exists to end the round, not to kite it.
-    if (!hunting && arch.attack !== 'ram_fuse' && e.hullMax > 0 && e.hull > 0
+    if (decide && !hunting && arch.attack !== 'ram_fuse' && e.hullMax > 0 && e.hull > 0
       && e.hull / e.hullMax <= WOUNDED_FALLBACK_HULL_FRAC && !rec.woundedFallbackDone) {
       rec.woundedFallbackDone = true;
       rec.woundedFallbackUntil = tick + WOUNDED_FALLBACK_TICKS;
@@ -532,7 +534,7 @@ export class AICoreBrain {
         });
       }
     }
-    switch (rec.phase) {
+    if (decide) switch (rec.phase) {
       case PACK_PHASE.APPROACH: {
         const armed = !panicked && !searching && tick >= rec.cooldownUntil && dist <= arch.ingressWU;
         // Retry is deferred ONLY when an authorization attempt was actually made and denied:
@@ -820,7 +822,7 @@ export class AICoreBrain {
     // half of a pack hull's tick. It runs on strike entry and then every FIRE_RECHECK_TICKS on
     // an id-hashed phase; in between the verdict stands (a 0.1 s sight-line refresh), and a
     // dead or vanished target closes the gun at once.
-    if (rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'ram_fuse' && !panicked) {
+    if (decide && rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'ram_fuse' && !panicked) {
       const due = tick === rec.phaseTick || rec.fireCheckedTick < 0
         || tick - rec.fireCheckedTick >= FIRE_RECHECK_TICKS
         || ((tick + Math.floor(rec.hash * FIRE_RECHECK_TICKS)) % FIRE_RECHECK_TICKS) === 0;
@@ -850,11 +852,22 @@ export class AICoreBrain {
    */
   writeControls(state, dt, controlFor, writeControl, flightBlocked = null) {
     let written = 0;
+    const player = state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null;
+    const playerLive = !!(player && player.alive !== false && player.pos);
+    const ships = this.ships || [];
+    const ctx = this.ctx || {};
     for (const rec of this.units) {
       const e = rec && rec.entity;
       const live = state.entities && typeof state.entities.get === 'function' ? state.entities.get(e.id) : e;
-      if (!e || e.alive === false || !rec.req || live !== e) continue;
+      if (!e || e.alive === false || live !== e) continue;
       if (flightBlocked && flightBlocked(e)) continue;
+      if (rec.lastSteerTick !== state.tick) {
+        this._think(state, ctx, rec, state.tick, playerLive ? player : null,
+          playerLive ? player.pos.x : 0, playerLive ? player.pos.z : 0,
+          playerLive && player.vel ? player.vel.x : 0, playerLive && player.vel ? player.vel.z : 0,
+          ships, false);
+      }
+      if (!rec.req) continue;
       writeControl(e, controlFor(e, rec.req, dt, state));
       written++;
     }

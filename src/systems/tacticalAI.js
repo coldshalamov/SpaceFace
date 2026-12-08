@@ -80,7 +80,7 @@ import { isTumbling } from '../combat/tumbleStatus.js';
 import { INCOMING_MASS_CUE_KIND, INCOMING_MASS_CUE_TICKS } from '../render/incomingMassCue.js';
 import { MOVING_BODY_MIN_SPEED, planarBodyRadius, rankIncomingBodyThreat } from '../ai/reflexes.js';
 import { driveCounterplay, isCounterplayOwned, rebindCounterplayCast } from '../ai/counterplay/live.js';
-import { AICoreBrain as PackBrain } from '../ai/core/brain.js';
+import { AICoreBrain } from '../ai/core/brain.js';
 import { bindPlayerAwareness, updatePlayerAwareness } from '../ai/playerAwareness.js';
 import { updateAdventureSenses, bindAdventureSensesHostility, adventureSenseSteeringOverride } from '../ai/adventureSenses.js';
 bindAdventureSensesHostility(isHostileForAI);
@@ -896,7 +896,7 @@ export function createTacticalAISystem({
       }
       if (productionPortDefaults) {
         if (!pack) {
-          pack = new PackBrain({ seed: (state && state.meta && state.meta.seed) || 1 });
+          pack = new AICoreBrain({ seed: (state && state.meta && state.meta.seed) || 1 });
           if (ctxRef && ctxRef.helpers) ctxRef.helpers.aiCore = pack;
         }
         packCtx.bus = ctxRef && ctxRef.bus;

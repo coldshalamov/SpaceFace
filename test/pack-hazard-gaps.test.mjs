@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AICoreBrain as PackBrain } from '../src/ai/core/brain.js';
+import { AICoreBrain } from '../src/ai/core/brain.js';
 
 const SLOTS = 8;
 const rock = (x, z, radius = 8) => ({ type: 'asteroid', pos: { x, z }, radius });
@@ -62,7 +62,7 @@ test('dense overflow preserves rounded slots, strict equal-gap order and Foundry
   const prefix = [...high, ...Array.from({ length: 6 }, (_, i) => rock(30 + i, 0))];
   const equal = rock(90, 0);
   const near = rock(29.125, 0);
-  const brain = new PackBrain();
+  const brain = new AICoreBrain();
   const equalResult = productionGaps(brain, observer, [...prefix, equal]);
   assert.deepEqual(equalResult, referenceGaps(observer, [...prefix, equal]));
   assert.equal(equalResult.slots[0], 90);
@@ -86,8 +86,8 @@ test('dense overflow preserves rounded slots, strict equal-gap order and Foundry
 test('a moved observer and a separate world get fresh retained gaps', () => {
   const candidates = Array.from({ length: 24 }, (_, i) => rock(30 - i * 2.5, i % 2 ? 81 : -76));
   const otherCandidates = candidates.map(({ pos, radius }) => rock(pos.x - 108, pos.z + 24, radius));
-  const brain = new PackBrain();
-  const other = new PackBrain();
+  const brain = new AICoreBrain();
+  const other = new AICoreBrain();
   const observer = { pos: { x: -9, z: 20 } };
   const otherObserver = { pos: { x: -123, z: -5 } };
   assert.deepEqual(productionGaps(brain, observer, candidates), referenceGaps(observer, candidates));

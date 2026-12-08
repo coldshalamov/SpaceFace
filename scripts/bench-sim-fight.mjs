@@ -5,7 +5,7 @@
 // hand: thrust held, turns, the trigger held at the nearest enemy, powers tapped. No window, no
 // GPU, no game lock. One tick per directive, each timed.
 //
-//   node scripts/bench-sim-fight.mjs --scene=swarm6|swarm12|adventure [--steps=3600] [--warm=900]
+//   node scripts/bench-sim-fight.mjs --scene=swarm6|swarm12|adventure [--steps=3600] [--warm=900] [--crowd=N]
 //        [--profile]            per-system table (ms per step) over the measured span
 //        [--ab=<flag>[,<flag>]] run the scene with the named simCoreFlags OFF, then ON, alternating
 //                               (--rounds=2 pairs), one process per arm: the matched comparison
@@ -50,6 +50,7 @@ const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
 if (argv.help === true) {
   console.log(`Usage: node scripts/bench-sim-fight.mjs [options]
   --scene=swarm6|swarm12|adventure  Scene (default swarm6)
+  --crowd=N                     Top the Swarm room to N AI ships (effective maximum 40)
   --steps=3600 --warm=900          Measured and warm-up steps
   --weapon=<id>                   Fit one weapon using the existing ships owner
   --status-stats                  Burning stack/spread bounds and kills by cause
@@ -91,6 +92,7 @@ const ON = typeof argv.on === 'string' ? argv.on.split(',').filter(Boolean) : []
 const EMIT_RESULT = argv['emit-result'] === true;
 const LABEL = typeof argv.label === 'string' ? argv.label : SCENE;
 const ARENA = typeof argv.arena === 'string' ? argv.arena : null;
+const CROWD = Number(argv.crowd || 0);
 const FLOOR_STATS = argv['floor-stats'] === true;
 const PAY = argv.pay === true;
 const WEAPON_ID = typeof argv.weapon === 'string' ? argv.weapon : null;
@@ -126,6 +128,7 @@ const { getSimStepProfiler } = await loadArmModule('../src/core/simStepProfiler.
 const { setSimCoreFlags } = await loadArmModule('../src/core/simCoreFlags.js');
 const { resolveArenaFloorLaw } = await loadArmModule('../src/core/physics.js');
 const { fieldContainsPoint } = await loadArmModule('../src/core/fields/fieldKernel.js');
+const { materializeWaveBatch, SURVIVAL_COHORT_TAG } = await loadArmModule('../src/systems/waveMaterialization.js');
 
 const scenarioContract = COMPARE ? null : JSON.parse(readFileSync(join(ROOT, 'src/data/scenarios/47a.scenario.json'), 'utf8'));
 const now = () => performance.now();
@@ -590,6 +593,42 @@ function createOrdinaryReplyPolicy() {
   };
 }
 
+const CROWD_MIX = Object.freeze(['wasp_swarmer', 'wasp_swarmer', 'reaver_pirate', 'wasp_swarmer',
+  'mine_layer_jackal', 'choir_zealot', 'detonator_dart', 'lancer_sniper']);
+const CROWD_GATES = Object.freeze(['nw', 'ne', 'se', 'sw']);
+
+function crowdAiShips(state) {
+  let n = 0;
+  for (const e of state.entityList) {
+    if (e && e.alive !== false && e.type === 'ship' && e.data && e.data.runCohort === SURVIVAL_COHORT_TAG) n++;
+  }
+  return n;
+}
+
+function topUpCrowd(h, target) {
+  if (!(target > 0) || !materializeWaveBatch) return { requested: target, effective: 0, admitted: 0 };
+  // The spawn-budget hard ceiling is 40. The critic's alternate 40-ship gate keeps this bench on
+  // the real materialization owner instead of inventing a harness-only spawn path.
+  const effective = Math.min(40, Math.floor(target));
+  const state = h.state;
+  if (state.spawnBudget && Number.isFinite(state.spawnBudget.max) && state.spawnBudget.max < 40) state.spawnBudget.max = 40;
+  const ctx = { state, registry: h.registry, bus: h.bus, helpers: h.runtime.getHelpers() };
+  let admitted = 0;
+  let batch = 0;
+  while (crowdAiShips(state) < effective && batch < 16) {
+    const missing = effective - crowdAiShips(state);
+    const receipt = materializeWaveBatch(ctx, {
+      swarm: true, enemyId: CROWD_MIX[batch % CROWD_MIX.length], count: Math.min(4, missing),
+      wave: 12, seed: 73311, gateGroup: CROWD_GATES[batch % CROWD_GATES.length],
+      ownerId: 'survival-wave:bench-crowd-topup', packageIndex: 90, batchIndex: batch,
+    });
+    admitted += receipt.admitted || 0;
+    batch++;
+    if (!(receipt.admitted > 0)) break;
+  }
+  return { requested: target, effective, admitted, aiShips: crowdAiShips(state) };
+}
+
 async function runArm(label, flags) {
   setSimCoreFlags(flags);
   const swarmRound = SCENE.startsWith('swarm') ? Number(SCENE.slice(5) || 6) : 0;
@@ -620,6 +659,7 @@ async function runArm(label, flags) {
     if (swarmRound) for (let i = 0; i < (TAPE ? 960 : 240) && state.run && state.run.phase !== 'active'; i++) {
       await send(TAPE ? 1 : 4);
     }
+    if (swarmRound && CROWD > 0) out.crowd = topUpCrowd(h, CROWD);
 
     const key = (type, code) => ({ kind: 'domEvent', d: { type, code, key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
     const player = () => state.entities.get(state.playerId);
