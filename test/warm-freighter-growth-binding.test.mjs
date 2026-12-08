@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
@@ -140,13 +141,14 @@ test('actual worker dressing delta reaches the main facade and mounted renderer 
     const marker=saved.bySector[C.sectorId].find(r=>r.markerId===C.markerId);
     assert.equal(marker.victimBank,.16);assert.equal(marker.victimPitch,-.11);
   } finally {close(source);}
-  const worker=createSimHost(), main=createGameState(47);let receive, initRequest, tick=0;
+  const stepHook={fn:null}, worker=createSimHost({onStep:state=>stepHook.fn?.(state)}), main=createGameState(47);let receive, initRequest, tick=0;
   const lane=createSimLaneRuntime({state:main,bus:createBus(),registry:{},helpers:{},flags:{lane:'worker',sab:false,warnings:[]},clockMode:'worker-local',
     channelFactory:()=>({onMessage(fn){receive=fn;},post(msg){if(msg.kind==='init')initRequest=msg;},terminate(){}})});
   try {
     const scenarioContract=JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json',import.meta.url),'utf8'));
+    const leanH=createLeanWorkerHarness({init:initRequest,host:worker.host});stepHook.fn=leanH.onStep;
     const init=await worker.init({...initRequest,scenarioContract});
-    receive(structuredClone({kind:'ready',seq:initRequest.seq,...init}));await lane.readyPromise;
+    receive(structuredClone({kind:'ready',seq:initRequest.seq,...init,leanTransport:leanH.ready}));await lane.readyPromise;
     const {state,registry,runtime}=worker.host, world=registry.get('world');
     registry.get('aftermathWrecks').deserialize(saved);
     const player=runtime.spawn({type:'ship',isPlayer:true,hull:100,mass:28,radius:6,physicsBody:false,
@@ -154,7 +156,7 @@ test('actual worker dressing delta reaches the main facade and mounted renderer 
     state.playerId=player.id;state.mode='flight';
     world.enterSector(C.sectorId,{continuous:true,noTeleport:true,placePlayer:false});
     tickAlienEcology(world,1/60);
-    const step=async()=>{const reply=await worker.tick({tick:++tick,steps:0,commands:[],generation:0});receive(structuredClone({kind:'clockTick',...reply}));return reply;};
+    const step=async()=>{const reply=await worker.tick({tick:++tick,steps:0,commands:[],generation:0});reply.commandSequence=0;leanH.publish(reply,{deliver:receive});await pumpLane(lane);return reply;};
     let reply=await step();
     const actual=state.world.dressing.rows.find(r=>r.data?.warmFreighterHostMarkerId===C.markerId);
     assert.ok(actual,`ordinary world sector materialization created growth: ${JSON.stringify({current:state.world.currentSectorId, binding:!!resolveWarmFreighterHost(world), pending:state.world.dressing?.rows?.filter(r=>r.data?.siteId===C.siteId).length, ready:world._activeSector?.id})}`);

@@ -11,15 +11,17 @@ import { ALIEN_SITES } from '../src/data/alienEcology.js';
 import { tickAlienEcology } from '../src/systems/alienEcology.js';
 import { HEAT_ON, HEAT_OFF } from '../src/data/wasteHeat.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import contract from '../src/data/scenarios/47a.scenario.json' with { type: 'json' };
 
 const site = ALIEN_SITES.warm_freighter;
 const key = 'site-evidence:warm_freighter:warm-freighter-standby';
 
 test('worker scan, independent deck choice and correlated receipt operate the canonical heat record', async () => {
-  const worker = createSimHost(), state = createGameState(4242), bus = createBus();
+  const stepHook = { fn: null };
+  const worker = createSimHost({ onStep: s => stepHook.fn?.(s) }), state = createGameState(4242), bus = createBus();
   const cards = new Map(), notices = [], requests = [];
-  let deliver, commandsDone = Promise.resolve();
+  let deliver, leanH, commandsDone = Promise.resolve();
   const asWorker = async fn => {
     const sink = laneCommandSink(); uninstallSimCommandSink();
     try { return await fn(); } finally { if (sink) installSimCommandSink(sink); }
@@ -28,17 +30,26 @@ test('worker scan, independent deck choice and correlated receipt operate the ca
     clockMode: 'worker-local', channelFactory: () => ({
       onMessage(fn) { deliver = fn; }, terminate() { worker.shutdown(); },
       post(message) {
-        if (message.kind === 'init') asWorker(() => worker.init({ ...structuredClone(message), scenarioContract: contract }))
-          .then(reply => deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply })))
-          .catch(error => deliver({ kind: 'error', seq: message.seq, message: String(error) }));
+        if (message.kind === 'init') {
+          leanH = createLeanWorkerHarness({ init: message, host: worker.host }); stepHook.fn = leanH.onStep;
+          asWorker(() => worker.init({ ...structuredClone(message), scenarioContract: contract }))
+            .then(reply => deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply, leanTransport: leanH.ready })))
+            .catch(error => deliver({ kind: 'error', seq: message.seq, message: String(error) }));
+        }
         if (message.kind === 'clockCommand') commandsDone = commandsDone.then(async () => {
           assert.equal(message.steps, 0);
           const reply = await asWorker(() => worker.tick({ ...structuredClone(message), kind: 'tick', steps: 0 }));
-          deliver(structuredClone({ kind: 'clockTick', ...reply, commandSequence: message.commandSequence }));
+          reply.commandSequence = Number.isSafeInteger(message.commandSequence) ? message.commandSequence : 0;
+          leanH.publish(reply, { deliver: m => deliver(structuredClone(m)) });
+          pumpLane(lane);
         });
       },
     }) });
-  const drain = async () => { let last; do { last = commandsDone; await last; await Promise.resolve(); } while (last !== commandsDone); };
+  // The lean frame pump batches main-side events into clock commands; pump, then let the worker answer.
+  const drain = async () => {
+    let last;
+    do { pumpLane(lane); last = commandsDone; await last; await Promise.resolve(); pumpLane(lane); } while (last !== commandsDone);
+  };
   setPromptDeck({ offerDecision(spec) { cards.set(spec.id, spec); return true; },
     resolveDecision(id) { return cards.delete(id); } });
   const prompt = createPhysicalJobsPrompt({ bus, state });
@@ -63,7 +74,10 @@ test('worker scan, independent deck choice and correlated receipt operate the ca
     const rec = () => authority.world.alienEcology.sites.warm_freighter;
     const flush = async () => {
       const reply = await asWorker(() => worker.tick({ kind: 'tick', steps: 0, tick: 0, commands: [] }));
-      deliver(structuredClone({ kind: 'clockTick', ...reply }));
+      reply.commandSequence = 0;
+      leanH.publish(reply, { deliver: m => deliver(structuredClone(m)) });
+      pumpLane(lane);
+      await drain(); // batches the pump just posted must finish before main emits again
     };
     const scan = async () => {
       await asWorker(() => workerBus.emit('scan:completed', { targetId: null, sectorId: site.sectorId }));
