@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "16276e24eb5b35818369169558cd51eb5b2e99c83f6f6fa33016345ec8768dfa",
+  "inventoryDigest": "176307d57b3ecdbbc4ef189088e099a8b970dd8b921ac60e1b52b9cf1f659ed4",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -4808,7 +4808,7 @@
     "loc.src.data.hazardlanguage.field.name.64fc4343c626": "hazardHints",
     "loc.src.data.hazardtotems.field.label.48987af815c6": "Fire Brazier",
     "loc.src.data.hazardtotems.field.label.bd94abf13023": "Arc Coil",
-    "loc.src.data.hazardtotems.field.line.1311341853c6": "Latch the Arc Coil — tow it through them.",
+    "loc.src.data.hazardtotems.field.line.93852da1cdc4": "Rope the Arc Coil — tow it through them.",
     "loc.src.data.hazardtotems.field.title.109372cefb2e": "Arc Coil",
     "loc.src.data.heatlure.field.brief.ef8ba8f65008": "The passenger cannot risk the customs scanner waking up. Escort the transport through the checkpoint. Approach cold — keep your hull quiet and coast. A hot approach spooks the transport and cuts the fee.",
     "loc.src.data.heatlure.field.name.9eae86856908": "Elysia Vance",
