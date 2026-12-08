@@ -21,6 +21,7 @@ function makeBubble(shield = 100) {
     userData: {
       _prevShield: shield,
       _prevFlashT: 0,
+      _collapseTimer: 0,
       _sfShieldQuietLatched: false,
     },
   };
@@ -109,14 +110,13 @@ test('bench toggle off restores always-update', () => {
   setShieldBubbleQuietLatchForBench(true);
 });
 
-test('a shield break draws nothing and leaves no collapse state', () => {
+test('shield break starts collapse without presenting a sphere', () => {
   setShieldBubbleQuietLatchForBench(true);
   const entity = { id: 46, shield: 80 };
   const bubble = makeBubble(80);
   const clock = armQuiet(entity, bubble);
   entity.shield = 0;
   updateEntityShieldBubblePresentation(entity, bubble, clock.now + 0.016, clock.sim + 0.016, false);
-  assert.equal(bubble.userData._collapseTimer, undefined);
-  assert.equal(bubble.material.uniforms.uFlash.value, 0);
+  assert.ok(bubble.userData._collapseTimer > 0);
   assert.equal(bubble.visible, false);
 });

@@ -3,9 +3,8 @@
  *
  * Quiet flight still paid setShieldShellClock + Math.pow flash decay every syncEntityViews
  * pass for every ship with a shieldBubble, even while the bubble was not presentable
- * (flash cold, no contact). Production quiet-latches that path; wakes on shield value
- * change or shield contact. A shield break draws nothing (the bubble only shows on contact
- * with shield left); a hit bites on contact and a shield coming back re-knits softly.
+ * (flash cold, no contact, no collapse). Production quiet-latches that path; wakes on
+ * shield value change, shield contact, or collapse. Soft-GPU fps not claimed.
  *
  * Picture contract ON: latched bubbles are already hidden; shell clock only matters while
  * presentable. Bench toggle restores always-update for A/B.
@@ -28,14 +27,14 @@ export function getShieldBubbleQuietLatchForBench() {
   return SHIELD_BUBBLE_QUIET_LATCH !== false;
 }
 
-export function shouldPresentShieldBubble(shield, flash, hasContact = false, collapseTime = 0) { // eslint-disable-line no-unused-vars
+export function shouldPresentShieldBubble(shield, flash, hasContact = false, collapseTime = 0) {
   return Number(shield) > 0 && Boolean(hasContact);
 }
 
 /**
  * Re-online read ("shield feedback on contact" — the contact nobody could see).
  *
- * A shell that breaks draws nothing and a hit gets the bite, but the moment a broken shield came
+ * A shell that BREAKS gets the tear and a hit gets the bite, but the moment a broken shield came
  * BACK was deliberately silent: you learned your shield was up again by taking the next hit on
  * the hull. The DOWN -> UP transition is not passive bookkeeping — it is the shell powering back
  * on — so it now runs ONE soft re-knit sweep through the existing shell lattice: `uFlash` set
@@ -69,6 +68,7 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
   if (SHIELD_BUBBLE_QUIET_LATCH && userData._sfShieldQuietLatched) {
     if (
       entity.shield === userData._prevShield
+      && (userData._collapseTimer || 0) <= 0
       && !hasShieldContact(entity.id)
     ) {
       return true;
@@ -91,6 +91,8 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
   const up = entity.shield > 0;
   let flash = 0;
 
+  if (userData._collapseTimer == null) userData._collapseTimer = 0;
+
   if (up) {
     if (entity.shield < previousShield - 0.5) {
       uniforms.uFlash.value = Math.min(1.0, uniforms.uFlash.value + 0.8);
@@ -101,12 +103,21 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
     if (reknit > 0 && uniforms.uFlash.value < reknit) {
       uniforms.uFlash.value = reknit;
     }
-    // Mid-regeneration charging stays silent: the bubble belongs to impact/re-online
+    // Mid-regeneration charging stays silent: the bubble belongs to impact/collapse/re-online
     // response, not passive shield bookkeeping, so a healthy regenerating ship shows no ghost sphere.
     uniforms.uFlash.value *= Math.pow(0.05, dt);
     flash = uniforms.uFlash.value;
-  } else if (previousShield > 0) {
-    uniforms.uFlash.value = 0;
+    userData._collapseTimer = 0;
+  } else {
+    if (previousShield > 0) {
+      userData._collapseTimer = 0.32;
+      uniforms.uFlash.value = 2.4;
+    }
+    if (userData._collapseTimer > 0) {
+      userData._collapseTimer -= dt;
+      uniforms.uFlash.value *= Math.pow(0.1, dt);
+      flash = uniforms.uFlash.value;
+    }
   }
   userData._prevShield = entity.shield;
 
@@ -114,6 +125,7 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
     entity.shield,
     flash,
     hasShieldContact(entity.id),
+    userData._collapseTimer,
   );
   if (shieldBubble.visible !== visible) shieldBubble.visible = visible;
 
@@ -121,6 +133,7 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
     SHIELD_BUBBLE_QUIET_LATCH
     && !visible
     && flash <= SHIELD_BUBBLE_PRESENTATION_EPSILON
+    && (userData._collapseTimer || 0) <= 0
     && !hasShieldContact(entity.id)
   ) {
     userData._sfShieldQuietLatched = true;

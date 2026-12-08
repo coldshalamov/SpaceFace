@@ -1258,6 +1258,7 @@ async function triggerMaterialImpact(targetPage, { weaponId, index, material, fr
     if (shell?.material?.uniforms?.uFlash) {
       shell.material.uniforms.uFlash.value = 0;
       shell.userData._prevShield = Number(targetEntity.shieldMax) || 200;
+      shell.userData._collapseTimer = 0;
       shell.userData._sfShieldQuietLatched = false;
     }
     if (targetEntity) {

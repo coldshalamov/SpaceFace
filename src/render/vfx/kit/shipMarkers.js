@@ -9,7 +9,6 @@
 // hull always covers its own pool). Cost: one draw, one quad per ship.
 import * as THREE from 'three';
 import { enemyJobFor } from '../../../data/enemyJobs.js';
-import { indexedTypeScan } from '../../../world/livingWorldViews.js';
 
 export const MARKER_CAPACITY = 900;
 const TYPE_POOL = 0;
@@ -149,7 +148,7 @@ export class ShipMarkers {
    */
   update(state, toLocal, time = 0, reduced = false, playerHeading = null, attention = 'fight') { // eslint-disable-line no-unused-vars
     this.count = 0;
-    const list = indexedTypeScan(state, 'ships');
+    const list = state && state.entityList;
     const playerId = state && state.playerId;
     const me = state && state.entities && state.entities.get ? state.entities.get(playerId) : null;
     const myTeam = me && me.team != null ? me.team : 1;
