@@ -27,6 +27,7 @@ import { NOCTURNE_LAYOUTS, NOCTURNE_LIGHT_PROFILES } from '../data/nocturneLight
 import { GameStartReadinessError } from './newGameStartTransition.js';
 import { shouldGrantKeepsake } from './newGamePlus.js';
 import { laneInputWrite } from './simLaneCommands.js';
+import { createLoadSession, load } from './loadSession.js';
 
 // Minimal playable scene so the engine is verifiable before subsystems exist:
 // player ship + a station + an asteroid ring.
@@ -242,7 +243,7 @@ export function resetCombatInputMode(state, registry) {
 export async function runNewGameSimBoot({
   state, helpers, bus, registry, opts = {}, newGamePlus = null,
   isCurrent = () => true, nextPaint = async () => {}, nextFrameTick = async () => {},
-  onPhysicsPrep = null, awaitPhysicsPrep = false, beforeScenePrepared = null,
+  onPhysicsPrep = null, awaitPhysicsPrep = false, beforeScenePrepared = null, loadHooks = null,
 }) {
   // The veil goes up before the roster clear: a populated sector's entity:destroyed fan-out
   // is a multi-hundred-ms stretch, and it must not brick on the previous screen.
@@ -377,6 +378,13 @@ export async function runNewGameSimBoot({
       throw new GameStartReadinessError('PHYSICS_BACKEND_UNAVAILABLE', 'physics-authority',
         'The dynamic physics backend did not initialize.');
     }
+  }
+  // Adventure opens through the same loading step as Swarm: the `bodies` slot (filled by the render
+  // job) holds the veil until the opening's bodies are resident. Swarm runs its own list on the
+  // crucible route.
+  if (!swarmBoot) {
+    const loaded = await load(createLoadSession({ kind: 'launch' }), 'adventure-opening', loadHooks || {});
+    if (loaded.aborted || !isCurrent()) return { aborted: true };
   }
   if (opts.name) state.player.name = opts.name;
   if (opts.difficulty) state.settings.gameplay.difficulty = opts.difficulty;

@@ -329,6 +329,16 @@ export function createSimGapGate(schedule, startMs = nowMs()) {
   };
 }
 
+// Bodies drawn late: a render job calls noteDrawMiss(kind) whenever a body had to be built in
+// flight instead of being resident from the loading step. It should stay zero.
+export const DRAW_MISS_KINDS = Object.freeze(['ship', 'rock', 'wreck', 'pickup', 'vfx']);
+export const drawMisses = { ship: 0, rock: 0, wreck: 0, pickup: 0, vfx: 0 };
+export function noteDrawMiss(kind) {
+  if (!Object.prototype.hasOwnProperty.call(drawMisses, kind)) return false;
+  drawMisses[kind] += 1;
+  return true;
+}
+
 export function createInertFrameTruth() {
   return {
     __frameTruthV1: true,
@@ -674,6 +684,7 @@ export function ensureFrameTruth(state) {
       userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : null,
       location: readLocation(),
       note: recorder.note,
+      drawMisses: { ...drawMisses },
       // The generated credits version is a real app identity; a git/build hash only exists
       // when the host produces one (options.build or a boot producer). `build` used to be a
       // permanent null because `__SF_BUILD__` had no producer — do not claim a build stamp.
