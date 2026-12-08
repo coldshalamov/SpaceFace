@@ -27,7 +27,7 @@ try {
   try { $held = $mutex.WaitOne(15000) }
   catch [System.Threading.AbandonedMutexException] { $held = $true }
   if (-not $held) { exit 4 }
-  $memory = Get-CimInstance Win32_PerfRawData_PerfOS_Memory -Property AvailableBytes,CommitLimit,CommittedBytes -OperationTimeoutSec 4
+  $memory = Get-CimInstance Win32_PerfRawData_PerfOS_Memory -Property AvailableBytes,CommitLimit,CommittedBytes -OperationTimeoutSec 12
   $commit = [Math]::Max(0L, [long]$memory.CommitLimit - [long]$memory.CommittedBytes)
   [Console]::WriteLine('{0},{1}', $memory.AvailableBytes, $commit)
   [Console]::Out.Flush()
