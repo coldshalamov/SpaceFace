@@ -115,7 +115,14 @@ if (q.has('reticle')) {
   state.render.pointerLeash = { x: lean[0] || 0, y: lean[1] || 0, max: 170 };
   const localize = (x, z, out) => { out.x = x; out.z = z; return out; };
   const total = Math.round(num('t', 1) / STEP);
-  for (let i = 0; i < total; i++) reticle.update(state, localize, { reduced: false, wallDt: STEP, wallT: (i + 1) * STEP });
+  // ?move=<vx,vy> drags the pointer that many screen px per second through the last 0.3 s of the run.
+  const mv = (q.get('move') || '0,0').split(',').map(Number);
+  const moveFrames = mv[0] || mv[1] ? 18 : 0;
+  for (let i = 0; i < total; i++) {
+    const k = i - (total - moveFrames);
+    if (moveFrames && k >= 0) window.dispatchEvent(new MouseEvent('mousemove', { clientX: sx + (mv[0] || 0) * (k + 1) * STEP - (mv[0] || 0) * moveFrames * STEP, clientY: sy + (mv[1] || 0) * (k + 1) * STEP - (mv[1] || 0) * moveFrames * STEP }));
+    reticle.update(state, localize, { reduced: q.has('reduced'), wallDt: STEP, wallT: (i + 1) * STEP });
+  }
   sigil = reticle.sigil;
   window.__reticle = reticle;
 } else {
