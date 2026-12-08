@@ -44,6 +44,7 @@ import {
   lineCameraOpen,
   lineTierForRating,
 } from './lineRating.js';
+import { ROCK_BODIES } from './rockSubstances.js';
 
 export const SWARM_ARENA_LADDER_SCHEMA = 1;
 
@@ -78,6 +79,81 @@ export const OPENING_THROWABLE_NUDGE_WU = 14;
 /** Nudge attempts before the spot is skipped (the ≥3 margin absorbs two skips). */
 export const OPENING_THROWABLE_NUDGE_TRIES = 8;
 
+// fh2-look-world-arena-rock-themes — the rocks you throw belong to the room. This is the one
+// arena→body-family table; the spawner picks a body of the matching size class from it and
+// derives the substance, place skin and collider family from that body. Every themed id is an
+// existing ROCK_BODIES row (no commissions). An empty row means the room keeps the arena mass
+// table's own families (Adventure is not represented here and never reads this table).
+//
+// foundry: heavy slag with hot cracks, junk scrap as the second family; boulders and
+// monoliths from slag. lagrange: dark scorched reef metal, crystal as the second pebble
+// family; boulders and monoliths from reef metal. cryo: glassy ice with silicate as the
+// second pebble family; boulders and monoliths from ice.
+export const ARENA_ROCK_BODY_IDS = Object.freeze({
+  helios_core: Object.freeze([
+    'rock_slag_pebble', 'rock_junk_pebble', 'rock_slag_boulder', 'rock_slag_monolith',
+  ]),
+  lagrange_crucible: Object.freeze([
+    'rock_reef_metal_pebble', 'rock_crystal_pebble', 'rock_reef_metal_boulder', 'rock_reef_metal_monolith',
+  ]),
+  cryo_drift: Object.freeze([
+    'rock_ice_pebble', 'rock_silicate_pebble', 'rock_ice_boulder', 'rock_ice_monolith',
+  ]),
+  // These rooms keep the families their SWARM_ARENA_MASS rows already cast (the spawner
+  // falls back to that table when the row is empty); naming the arena keeps one table's
+  // coverage test honest without moving their look.
+  ceres_belt: Object.freeze([]),
+  tethys_hub: Object.freeze([]),
+  cinder_sluice: Object.freeze([]),
+  storm_lattice: Object.freeze([]),
+  asteroid_mill: Object.freeze([]),
+  the_hive: Object.freeze([]),
+});
+
+const ROCK_BODY_BY_ID = new Map(ROCK_BODIES.map((body) => [body.id, body]));
+const ROCK_BODY_SIZE_CLASS = new Map(ROCK_BODIES.map((body) => [body.id, body.sizeClass]));
+
+const CLASSES_AT_OR_BELOW_CAP = Object.freeze({
+  pebble: Object.freeze(['pebble']),
+  boulder: Object.freeze(['pebble', 'boulder']),
+  monolith: Object.freeze(['pebble', 'boulder', 'monolith']),
+  wreck: Object.freeze(['pebble', 'boulder', 'monolith']),
+});
+
+const THEMED_ROCK_BODY_IDS = Object.freeze(Object.values(ARENA_ROCK_BODY_IDS).flat());
+
+/** A tier's bodyIds: its authored base list plus every themed family at or below its cap. */
+function ladderBodyIds(base, capClass) {
+  const classes = CLASSES_AT_OR_BELOW_CAP[capClass] || CLASSES_AT_OR_BELOW_CAP.wreck;
+  const themed = THEMED_ROCK_BODY_IDS.filter((id) => classes.includes(ROCK_BODY_SIZE_CLASS.get(id)));
+  return Object.freeze([...new Set([...base, ...themed])]);
+}
+
+/**
+ * The themed bodies an arena may spawn at a tier's cap, in table order. An unknown arena,
+ * an unthemed arena or an unknown tier answers [] (the spawner keeps its mass-table cast).
+ * A null tier answers the arena's whole row.
+ */
+export function rockBodyIdsFor(arenaId, tier = null) {
+  const row = typeof arenaId === 'string' ? ARENA_ROCK_BODY_IDS[arenaId] : null;
+  if (!Array.isArray(row) || row.length === 0) return [];
+  if (tier == null) return row;
+  const record = typeof tier === 'string' ? LADDER_BY_ID.get(tier) || null : tier;
+  if (!record || !record.capClass) return [];
+  const classes = CLASSES_AT_OR_BELOW_CAP[record.capClass];
+  if (!classes) return [];
+  return row.filter((id) => classes.includes(ROCK_BODY_SIZE_CLASS.get(id)));
+}
+
+/** One themed body for a spawned size class, deterministic on a 0..1 roll. */
+export function themedRockBodyFor(ids, sizeClass, roll) {
+  if (!Array.isArray(ids) || ids.length === 0) return null;
+  const matching = ids.filter((id) => ROCK_BODY_SIZE_CLASS.get(id) === sizeClass);
+  if (matching.length === 0) return null;
+  const unit = Number.isFinite(roll) ? Math.min(0.999999, Math.max(0, roll)) : 0;
+  return ROCK_BODY_BY_ID.get(matching[Math.floor(unit * matching.length)]) || null;
+}
+
 /**
  * The four tiers. `waveMin` is the wave band floor (the tier holds until the next rung's
  * waveMin); `lineRatingMinT` is the Line-rating gate in tonnes on the Line (state.rockCore.
@@ -109,9 +185,9 @@ export const SWARM_ARENA_LADDER = Object.freeze([
       sizeMaxWu: LINE_THROW_RADIUS_MAX[0],
     }),
     rockTypeIds: Object.freeze(['ast_common_rock', 'ast_icy', 'ast_metallic']),
-    bodyIds: Object.freeze([
+    bodyIds: ladderBodyIds([
       'rock_silicate_pebble', 'rock_ice_pebble', 'rock_metallic_ore_pebble', 'rock_junk_pebble',
-    ]),
+    ], 'pebble'),
     placeIds: Object.freeze(['place_asteroid_rock_a', 'place_asteroid_rock_b', 'place_asteroid_rock_c']),
     note: 'First room. Pebbles are always throwable at T0 — the first throw is nearly unavoidable.',
   }),
@@ -136,9 +212,9 @@ export const SWARM_ARENA_LADDER = Object.freeze([
       sizeMaxWu: LINE_THROW_RADIUS_MAX[1],
     }),
     rockTypeIds: Object.freeze(['ast_common_rock', 'ast_metallic', 'ast_crystalline']),
-    bodyIds: Object.freeze([
+    bodyIds: ladderBodyIds([
       'rock_silicate_boulder', 'rock_metallic_ore_boulder', 'rock_crystal_boulder', 'rock_junk_boulder',
-    ]),
+    ], 'boulder'),
     placeIds: Object.freeze([
       'place_asteroid_rock_a', 'place_asteroid_rock_b', 'place_asteroid_rock_c', 'place_asteroid_graffiti',
     ]),
@@ -165,9 +241,9 @@ export const SWARM_ARENA_LADDER = Object.freeze([
       sizeMaxWu: LINE_THROW_RADIUS_MAX[2],
     }),
     rockTypeIds: Object.freeze(['ast_rare_exotic', 'ast_crystalline', 'ast_gas_cloud', 'ast_common_rock']),
-    bodyIds: Object.freeze([
+    bodyIds: ladderBodyIds([
       'rock_silicate_monolith', 'rock_metallic_ore_monolith', 'rock_crystal_monolith', 'rock_reef_metal_monolith',
-    ]),
+    ], 'monolith'),
     placeIds: Object.freeze(['place_asteroid_seamed', 'place_ceres_grave_shard', 'place_asteroid_graffiti']),
     note: 'Monoliths stand like grave markers — 80 t on the line swings one, and one is a wall.',
   }),

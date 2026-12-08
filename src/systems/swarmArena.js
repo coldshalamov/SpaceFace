@@ -65,7 +65,7 @@ export function arenaDebrisSubstance(arenaId, material, rng) {
 import { ROCK_PLACE_SUBSTANCES, ROCK_SUBSTANCES, applyRockSubstance, authoredRockPlaceId } from '../data/rockSubstances.js';
 import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../data/swarmArenaLayout.js';
 import { FOUNDRY_MASS_MAX_RADIUS, swarmArenaMassFor } from '../data/swarmArenaMass.js';
-import { SWARM_ARENA_LADDER, swarmArenaTierForRun, swarmArenaDebrisLayout, planOpeningThrowables } from '../data/swarmArenaLadder.js';
+import { SWARM_ARENA_LADDER, swarmArenaTierForRun, swarmArenaDebrisLayout, planOpeningThrowables, rockBodyIdsFor, themedRockBodyFor } from '../data/swarmArenaLadder.js';
 import { SWARM_MAW_OFFCUT_TAG, swarmMawOffcutKeepThroughWave } from '../data/swarmMawOffcut.js';
 import { swarmOpeningTerrainStage, planSwarmOpeningTerrain, planSwarmLessonObjects } from '../data/swarmOpeningTerrain.js';
 import { swarmFloorKeepClear } from '../data/swarmFloor.js';
@@ -452,6 +452,14 @@ function debrisRockPlaceId(substance, sizeClass) {
   return `place_rock_${substance}_${sizeClass}`;
 }
 
+/** The collider family a themed rock body's substance answers to (same map the reef uses). */
+function colliderTypeForRockSubstance(substance) {
+  const env = ROCK_SUBSTANCES[substance] && ROCK_SUBSTANCES[substance].envMaterial;
+  if (env === 'metal') return 'ast_metallic';
+  if (env === 'crystal') return 'ast_crystalline';
+  return TYPE_ID;
+}
+
 function debrisSizeBand(layout) {
   return {
     min: Number.isFinite(layout?.sizeMinWu) ? layout.sizeMinWu : SWARM_DEBRIS_SIZE_MIN,
@@ -480,6 +488,7 @@ export function planSwarmTerrainStock({ arenaId, wave } = {}) {
   const waveTier = debrisLadderTier(wave, 0);
   const families = environmentFamiliesFor(arenaId);
   const sizeLimits = new Map();
+  const tierLimits = [];
   // The live rating can rise or fall during a wave, so keep the greatest allowance
   // for each class from every ordinary tier the current wave can enter.
   for (const tier of SWARM_ARENA_LADDER) {
@@ -489,6 +498,7 @@ export function planSwarmTerrainStock({ arenaId, wave } = {}) {
     const batchCap = Math.min(layout.target, SWARM_DEBRIS_MAX);
     // Missing families take one slot each before the indexed rotation's remaining tail.
     const familyLimit = 1 + Math.ceil((batchCap - 1) / families.length);
+    tierLimits.push([tier, familyLimit]);
     for (const band of [layout, DEBRIS_REFILL_SHOULDER]) {
       const { min, max } = debrisSizeBand(band);
       const classes = [rockSizeClassForRadius(min)];
@@ -501,6 +511,16 @@ export function planSwarmTerrainStock({ arenaId, wave } = {}) {
     }
   }
   const limits = new Map();
+  // Themed rooms warm exactly the family bodies the spawner will mint there.
+  if (rockBodyIdsFor(arenaId, null).length) {
+    for (const [tier, familyLimit] of tierLimits) {
+      for (const id of rockBodyIdsFor(arenaId, tier)) {
+        const placeId = `place_${id}`;
+        limits.set(placeId, Math.max(limits.get(placeId) || 0, familyLimit));
+      }
+    }
+    return Array.from(limits, ([placeId, refillLimit]) => ({ placeId, refillLimit }));
+  }
   const mass = swarmArenaMassFor(arenaId);
   for (const material of new Set(families)) {
     if (material === 'debris') continue;
@@ -2250,23 +2270,41 @@ export const swarmArena = {
     // rock instead, so no Swarm debris body can mint the placeholder substance, typeId or skin.
     // Delete with that filter when the crystal asset is real.
     const material = extraData?.material === 'crystal' ? 'rock' : extraData?.material || 'rock';
-    const typeId = material === 'metal' ? 'ast_metallic' : TYPE_ID;
     // FOUNDRY-HALL-1: the Foundry's loose mass rests just over its floor (24 WU under the play
     // plane), so no body there is cast bigger than the floor allows (FOUNDRY_MASS_BODIES).
     if (activeFoundryHall(this.state)) size = Math.min(size, FOUNDRY_MASS_MAX_RADIUS);
     const arenaId = this.state && this.state.run ? this.state.run.arenaId : null;
+    // fh2-look-world-arena-rock-themes — the room's own rock family. Wreck ballast stays dead
+    // hull scrap. Every other loose body picks a themed body of its spawned size class and
+    // takes that body's substance, place skin and collider family. The family roll consumes
+    // the one draw the mass table's substance pick already spent, so the stream stays put.
+    const themedIds = material === 'debris' ? [] : rockBodyIdsFor(
+      arenaId,
+      debrisLadderTier(
+        this.state && this.state.run ? this.state.run.wave : 1,
+        this.state && this.state.rockCore ? this.state.rockCore.ratingT : 0,
+      ),
+    );
+    const themedBody = themedIds.length
+      ? themedRockBodyFor(themedIds, rockSizeClassForRadius(size), rng ? rng() : 0)
+      : null;
     // Row 495: the debris field wears the hand-made rock family. The rolled env material
     // picks the matching substance (slag rides the everyday-rock slot; wreck-material slots
     // stay dead hulls) and the stamped substance answers density, restitution and break
     // behaviour while the place skin makes the body itself authored, not displaced noise.
-    const substance = material === 'debris' ? null : arenaDebrisSubstance(arenaId, material, rng);
+    const substance = themedBody ? themedBody.substance
+      : material === 'debris' ? null : arenaDebrisSubstance(arenaId, material, rng);
+    const typeId = themedBody ? colliderTypeForRockSubstance(themedBody.substance)
+      : material === 'metal' ? 'ast_metallic' : TYPE_ID;
     const angVel = (rng() - 0.5) * 0.12;
     const pos = { x, z };
     const colliderRadius = asteroidColliderRadius(typeId, size);
     // An occupied growth site stays open for this ring. Roll its appearance first so that
     // rejecting one site does not reroll later nubs or shift the seeded sac berths.
     if (requireClear && !swarmPlacementIsClear(this.state, pos, Math.max(size, colliderRadius))) return null;
-    const placeId = substance ? debrisRockPlaceId(substance, rockSizeClassForRadius(size)) : null;
+    const sizeClass = rockSizeClassForRadius(size);
+    const placeId = themedBody ? `place_${themedBody.id}`
+      : substance ? debrisRockPlaceId(substance, sizeClass) : null;
     const data = environmentSurfaceData(material, {
       typeId,
       tier: 0,
