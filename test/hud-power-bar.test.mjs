@@ -237,6 +237,6 @@ test('HUD-POWER-BAR: Field Build calm proximity and aim-cursor layering stay bel
 
   const hudCss = fs.readFileSync(new URL('../styles/hud-flight.generated.css', import.meta.url), 'utf8');
   assert.match(hudCss, /#aim-reticle\s*\{\s*z-index:\s*9;/, 'aim reticle sits under #hud panels');
-  assert.match(hudCss, /#hud\s+\.sf-lockdiamond,\s*#hud\s+\.sf-leadpip,\s*#hud\s+\.sf-aimtag,\s*#hud\s+\.sf-cmark\s*\{\s*z-index:\s*5;/);
+  assert.match(hudCss, /#hud\s+\.sf-lockdiamond,\s*#hud\s+\.sf-leadpip,\s*#hud\s+\.sf-aimtag\s*\{\s*z-index:\s*5;/);
   assert.match(hudCss, /#hud\s*>\s*\.sf-leftcontext,\s*#hud\s+\.sf-rightdock,\s*#hud\s+\.orr-hud-cluster\s*\{\s*z-index:\s*14;/);
 });

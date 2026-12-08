@@ -339,9 +339,8 @@ export function createFloatingText(ctx) {
   };
   // Lean presentation (track D, step D3): far floor-pad dots draw on the HUD's marker canvas,
   // pad cards and floating words write their transform only when they moved half a pixel, and
-  // pad words come from the quantised format cache. Legacy is unchanged.
-  const lean = true;
-  const floorPadDots = lean ? { count: 0, dots: [] } : null;
+  // pad words come from the quantised format cache.
+  const floorPadDots = { count: 0, dots: [] };
   injectStyle();
   const layer = document.createElement('div');
   layer.id = 'sf-floattext';
@@ -466,11 +465,9 @@ export function createFloatingText(ctx) {
   }
   // Lean card/label placement: the rounded transform the DOM path wrote, now only on a 0.5 px move.
   function placePadNode(node, x, y) {
-    if (lean) {
-      if (node.transform && !labelMoved(node, x, y)) return;
-      node._lwx = x;
-      node._lwy = y;
-    }
+    if (node.transform && !labelMoved(node, x, y)) return;
+    node._lwx = x;
+    node._lwy = y;
     const transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0) translate(-50%,-50%)`;
     if (node.transform !== transform) { node.transform = transform; node.el.style.transform = transform; }
   }
@@ -551,7 +548,7 @@ export function createFloatingText(ctx) {
         padNodes.set(e.id, node);
       }
       node.seen = true;
-      const formatted = lean ? formatFloorPadLabelCached(rec) : formatFloorPadLabel(rec);
+      const formatted = formatFloorPadLabelCached(rec);
       const text = formatted.title || (typeof rec.label === 'string' ? rec.label : '');
       const selected = e === selectedPad;
       const armed = Number.isFinite(rec.armedUntil) && rec.armedUntil > now;
@@ -602,7 +599,7 @@ export function createFloatingText(ctx) {
         else node.el.removeAttribute?.('data-floor-quote');
       }
       // Lean: a far pad's dot is canvas paint, so its element stays out of the layout entirely.
-      const nextDisplay = show && !(lean && far) ? 'block' : 'none';
+      const nextDisplay = show && !far ? 'block' : 'none';
       if (node.el.style.display !== nextDisplay) node.el.style.display = nextDisplay;
       if (show) {
         node.x = s.x;
@@ -650,10 +647,7 @@ export function createFloatingText(ctx) {
           if (node.el.style.display !== 'none') node.el.style.display = 'none';
           continue;
         }
-        if (lean) { pushPadDot(node); continue; }
-        const transform = `translate3d(${Math.round(node.x)}px,${Math.round(node.y)}px,0) translate(-50%,-50%)`;
-        if (node.transform !== transform) { node.transform = transform; node.el.style.transform = transform; }
-        if (node.op !== '') { node.op = ''; node.el.style.opacity = ''; }
+        pushPadDot(node);
         continue;
       }
 
@@ -1077,19 +1071,11 @@ export function createFloatingText(ctx) {
         const seat = seatOutOfRects({ x: px - n.w / 2, y: py - n.h / 2, w: n.w, h: n.h }, avoid.get(), { w: vw, h: vh });
         px = seat.x + n.w / 2; py = seat.y + n.h / 2; seatFade = seat.fade;
       }
-      if (lean) {
-        // Written only after a half-pixel move or a visible scale step; the string is built then.
-        const qs = Math.round(sc * 200) / 200;
-        if (!n._sfHudTransform || labelMoved(n, px, py) || qs !== n._lws) {
-          n._lwx = px; n._lwy = py; n._lws = qs;
-          const nextTransform = `translate3d(${Math.round(px * 10) / 10}px,${Math.round(py * 10) / 10}px,0) translate(-50%,-50%) scale(${qs})`;
-          if (n._sfHudTransform !== nextTransform) {
-            n._sfHudTransform = nextTransform;
-            n.el.style.transform = nextTransform;
-          }
-        }
-      } else {
-        const nextTransform = `translate3d(${px}px,${py}px,0) translate(-50%,-50%) scale(${sc})`;
+      // Written only after a half-pixel move or a visible scale step; the string is built then.
+      const qs = Math.round(sc * 200) / 200;
+      if (!n._sfHudTransform || labelMoved(n, px, py) || qs !== n._lws) {
+        n._lwx = px; n._lwy = py; n._lws = qs;
+        const nextTransform = `translate3d(${Math.round(px * 10) / 10}px,${Math.round(py * 10) / 10}px,0) translate(-50%,-50%) scale(${qs})`;
         if (n._sfHudTransform !== nextTransform) {
           n._sfHudTransform = nextTransform;
           n.el.style.transform = nextTransform;
@@ -1136,7 +1122,7 @@ export function createFloatingText(ctx) {
       }
       if (sizing) nextOpacity = '0';
       // Lean: opacity to the hundredth a pixel can show, so a fading word is not a new string a frame.
-      if (lean && nextOpacity !== '0') nextOpacity = String(Math.round(Number(nextOpacity) * 100) / 100);
+      if (nextOpacity !== '0') nextOpacity = String(Math.round(Number(nextOpacity) * 100) / 100);
       if (n._sfOpacity !== nextOpacity) {
         n._sfOpacity = nextOpacity;
         n.el.style.opacity = nextOpacity;
@@ -1147,7 +1133,7 @@ export function createFloatingText(ctx) {
   return {
     update,
     getFloorPadLabelRects: () => padLabelRects,
-    /** Lean: far floor-pad dots for the marker canvas ({ count, dots }); null on the DOM path. */
+    /** Lean: far floor-pad dots for the marker canvas ({ count, dots }). */
     floorPadDots,
     _activeCount() { return activeCount; },
     destroy() {

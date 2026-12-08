@@ -355,7 +355,6 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   injectStyle();
   const visor = layout === 'visor';
   const root = el('section', visor ? 'orr-cluster orr-cluster--visor' : 'orr-cluster');
-  const lean = true;
   const liveness = { live: false };
   clusterLiveness.set(root, liveness);
   root.setAttribute('aria-label', 'Ship status');
@@ -808,8 +807,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     rigMirrorDirty = false;
     // Lean: the same answer from the sockets' own painted state (a socket wears .is-active exactly
     // when paintSocket last set sk.active), without a selector scan of the cluster.
-    const on = visor && (lean ? rigSocketActive()
-      : !!root.querySelector('[data-power="rig"].is-active,[data-power="plow"].is-active'));
+    const on = visor && rigSocketActive();
     if (on === rigMirror) return;
     rigMirror = on;
     const body = typeof document !== 'undefined' ? document.body : null;
@@ -1051,7 +1049,6 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       armPip.setAttribute('opacity', handArmed ? '1' : '.7');
     }
     syncRigMirror();
-    if (!lean) return;
     // Liveness for the lean rail gate: any slot cooling down, engaged or animating.
     let live = false;
     for (const id in slotStates) {
@@ -1120,7 +1117,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     }
     // Per-gun strip. Change detection covers pct + tone per slot so settled frames write nothing.
     const heatSlotList = Array.isArray(d.heatSlots) ? d.heatSlots : EMPTY_LIST;
-    if (!lean || heatSlotsMovedLean(heatSlotList)) {
+    if (heatSlotsMovedLean(heatSlotList)) {
       const slots = heatSlotList;
       const shown = slots.length > 1;
       const sig = shown ? slots.map((sl) => `${sl.index}:${Math.round((sl.frac || 0) * 100)}:${sl.locked ? 'L' : sl.amber ? 'A' : 'C'}`).join('|') : 'hidden';
@@ -1149,7 +1146,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     }
     // S12 perk chips: mount the run's two-slot pick once; a fired trigger replays its pulse.
     const perkSource = Array.isArray(d.perks) ? d.perks : EMPTY_LIST;
-    const perkList = lean && !perksMovedLean(perkSource) ? null : perkSource.slice(0, 2);
+    const perkList = !perksMovedLean(perkSource) ? null : perkSource.slice(0, 2);
     if (perkList && changed('perks', perkList.map((pk) => pk && pk.id).join(','))) {
       perksWrap.textContent = '';
       perkChips.clear();
@@ -1177,7 +1174,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     // nothing is engaged it stays on the last slot that was, and before any, on the rest slot. Its
     // group is the one unfolded along the crescent. Lean: the pass is skipped while the adapter
     // hands back the same ordnance model, More key and caption (same objects, same paint).
-    const ordnanceSettled = lean && leanOrdnancePainted && d.ordnance === leanOrdnance
+    const ordnanceSettled = leanOrdnancePainted && d.ordnance === leanOrdnance
       && d.moreKey === leanMoreKey && d.powerCaption === leanPowerCaption && !rigMirrorDirty;
     if (!ordnanceSettled) paintOrdnance(d);
     // tether

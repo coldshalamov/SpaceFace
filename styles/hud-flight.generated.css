@@ -631,37 +631,6 @@
     stroke:currentColor; stroke-width:1.5; stroke-linejoin:round; stroke-linecap:round; }
   .sf-aimtag__mark path:last-child { fill:currentColor; fill-opacity:.4; }
 
-  /* Minimal contact mark (packet 02, src/combat/contactClassifier.js) — a living hull too small on
-     screen to read by silhouette. The radar's IFF shapes (hostile triangle, friendly diamond,
-     neutral square); a dashed outline when the hull is down, a filled core when it has the player
-     in its sights. Static: reduced motion and flash need no variant. Tokens only. */
-  .sf-cmark { position:absolute; left:0; top:0; width:22px; height:22px; pointer-events:none; z-index:12;
-    opacity:0; visibility:hidden; will-change:transform;
-    transition:opacity .12s ease, visibility 0s linear .12s; color:var(--sf-neutral); }
-  .sf-cmark.visible { visibility:visible; opacity:.88; transition:opacity .12s ease; }
-  .sf-cmark[data-relation="hostile"] { color:var(--sf-hostile); }
-  .sf-cmark[data-relation="friendly"] { color:var(--sf-friendly); }
-  .sf-cmark svg { display:block; width:100%; height:100%; overflow:visible; fill:none;
-    stroke:currentColor; stroke-width:1.6; stroke-linejoin:round; }
-  /* Bordered + shaded at radar-IFF scale: the IFF shape carries a translucent fill so it reads
-     as a plate at 17px, and the "on-you" variant's core swells via the SVG r property (a filled
-     pip inside the outlined triangle), not a second element. */
-  .sf-cmark__shape { fill:currentColor; fill-opacity:.16; }
-  .sf-cmark[data-variant="down"] .sf-cmark__shape { stroke-dasharray:2 2; fill-opacity:.07; }
-  .sf-cmark__core { display:none; fill:currentColor; stroke:none; }
-  .sf-cmark[data-variant="on-you"] .sf-cmark__core { display:inline; r:2.6px; }
-  /* Backed, not bare (owner note: the contact marks read "totally monochrome and cheap, like
-     8-bit" over a lit scene). The same IFF shape stroked wider in dark ink underneath is the
-     decal the mark prints on — the lit stroke becomes the face of a backed mark instead of a
-     lone line over the render. A soft same-hue drop shadow seats it, and the hostile mark alone
-     carries the acquisition ring: a registered hostile is a different claim than a registered
-     neutral, so shape-plus-frame says it before colour does. Filter cost is eight 17px marks
-     at most — no per-frame JS. */
-  .sf-cmark__back { fill:var(--dp-void, #07090d); fill-opacity:.7; stroke:var(--dp-void, #07090d);
-    stroke-width:4.2; stroke-linejoin:round; opacity:.9; }
-  .sf-cmark[data-relation="hostile"] svg { filter:drop-shadow(0 0 2.4px var(--sf-hostile)); }
-  .sf-cmark[data-relation="friendly"] svg { filter:drop-shadow(0 0 2.2px var(--sf-friendly)); }
-  .sf-cmark[data-relation="hostile"] .sf-cmark__shape { fill-opacity:.3; }
   /* No circular acquisition ring around distant hostiles (owner 2026-11-23). */
 
   /* Prograde tick (FR-1) — the kit's twin-tick prograde bracket (assets/ui/kit/assets/svg/
@@ -831,10 +800,6 @@
     .sf-leadpip__full, .sf-leadpip__arc, .sf-leadpip__tick { stroke:CanvasText; }
     .sf-aimtag { color:CanvasText; text-shadow:none; forced-color-adjust:none; }
     .sf-leadpip__deny { stroke:CanvasText; }
-    .sf-cmark { color:CanvasText; forced-color-adjust:none; }
-    /* The decal backing and ring are scene-seating effects; forced colours keeps the IFF shape. */
-    .sf-cmark svg { filter:none; }
-    .sf-cmark__back, .sf-cmark::after { display:none; }
     .sf-threat-halo__slot--arc .sf-threat-halo__arc {
       color:CanvasText; forced-color-adjust:none;
     }
@@ -3344,7 +3309,7 @@
   /* --- Flight HUD attention contract: ONE attribute (data-hud-attention="teach|fight|calm")
          owns secondary chrome visibility. In fight and teach, keep the flight screen quiet. --- */
   #aim-reticle { z-index:9; }
-  #hud .sf-lockdiamond, #hud .sf-leadpip, #hud .sf-aimtag, #hud .sf-cmark { z-index:5; }
+  #hud .sf-lockdiamond, #hud .sf-leadpip, #hud .sf-aimtag { z-index:5; }
   #hud > .sf-leftcontext, #hud .sf-rightdock, #hud .orr-hud-cluster { z-index:14; }
   #hud .sf-vtape { display:none !important; }
   #hud .sf-stableload, #hud .sf-hudphase { display:none !important; }

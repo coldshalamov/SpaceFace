@@ -1,8 +1,8 @@
-// THE render-path switch (SF_RENDER_PATH). One switch, five per-track defaults.
+// THE render-path switch (SF_RENDER_PATH). One switch, four per-track defaults.
 //
 // Values: "legacy" | "lean". Anything else, or nothing set, resolves to "default", which means
 // "each track uses its own default": a track keeps one constant in a file it owns (A
-// TRANSPORT_LEAN_DEFAULT, B BODIES_LEAN_DEFAULT, C PASSES_LEAN_DEFAULT, D PRESENTATION_LEAN_DEFAULT,
+// TRANSPORT_LEAN_DEFAULT, B BODIES_LEAN_DEFAULT, C PASSES_LEAN_DEFAULT,
 // E EFFECTS_LEAN_DEFAULT) and branches on leanEnabled(ITS_DEFAULT). A cutover flips only that
 // track's constant, so SF_RENDER_PATH=legacy still forces every track legacy for an A/B, and
 // SF_RENDER_PATH=lean forces every track lean before any default flips.
