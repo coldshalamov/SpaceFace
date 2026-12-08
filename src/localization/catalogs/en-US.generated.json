@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "3e38a95d34e9b538f3b288a5e6e3428d5634ea5f12e2d3f7b930d8449f956af3",
+  "inventoryDigest": "abde8eedc8f4666242ca3a1e18a8b4c4e7e4886248423a36f5c21ad324b74a50",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -12234,7 +12234,6 @@
     "loc.src.systems.fields.field.text.81c3e79ab3f5": "Collector recalled — new one dropped",
     "loc.src.systems.fields.field.text.8b4ce4c503e7": "Hitched to the anchor",
     "loc.src.systems.fields.field.text.b7deee1f1818": "Oldest {rec_kind_well_Pull_well_Shove_field} was replaced",
-    "loc.src.systems.flight.field.name.adcbf345e1c8": "flight",
     "loc.src.systems.flightv3.field.name.9f5cc869dc60": "flight",
     "loc.src.systems.flightv3.field.text.38c25575b164": "Afterburner cooling — {left}s",
     "loc.src.systems.flightv3.field.text.395a3dab9456": "Autopilot arrived",
