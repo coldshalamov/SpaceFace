@@ -19,7 +19,7 @@ function initSave(state) {
 const first = createGameState(11);
 const firstRuntime = initSave(first);
 first.settings.uiScale = 1.45;
-first.settings.showDamageNumbers = false;
+first.settings.gameplay.damageNumbers = false;
 first.settings.audio.master = 0.23;
 first.settings.audio.mono = true;
 first.settings.audio.nightMode = true;
@@ -49,7 +49,7 @@ assert.equal(stored.settings.audio.nightMode, true, 'profile store should persis
 const booted = createGameState(22);
 initSave(booted);
 assert.equal(booted.settings.uiScale, 1.45, 'boot should load profile UI scale');
-assert.equal(booted.settings.showDamageNumbers, false, 'boot should load profile damage-number preference');
+assert.equal(booted.settings.gameplay.damageNumbers, false, 'boot should load profile damage-number preference');
 assert.equal(booted.settings.audio.master, 0.23, 'boot should load profile audio');
 assert.equal(booted.settings.audio.mono, true, 'boot should load profile mono audio');
 assert.equal(booted.settings.audio.nightMode, true, 'boot should load profile night mode');
