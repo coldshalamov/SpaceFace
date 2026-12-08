@@ -11,6 +11,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { runSession } from '../src/systems/runSession.js';
 import { survivalRun } from '../src/systems/survivalRun.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
+import { survivalArena } from '../src/systems/survivalArena.js';
 import { SWARM_DEBRIS_TAG, swarmArena } from '../src/systems/swarmArena.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import {
@@ -142,6 +143,9 @@ function bootSwarm(arenaId) {
   const ctx = { state, bus, helpers };
   runSession.init(ctx);
   survivalRun.init(ctx);
+  // The room owner installs the Lagrange/Cryo space level (its pockets are the rocks the
+  // player actually gets); swarmArena then fills them.
+  survivalArena.init(ctx);
   swarmArena.init(ctx);
   bus.emit('run:beginRequested', { kind: 'survival', ruleset: SWARM_RULESET, seed: SEED, arenaId });
   return { state, bus };
@@ -175,6 +179,18 @@ test('the real wave-1 field mints only the room’s themed bodies', () => {
     for (const rock of authored) {
       const bodyId = rock.data.placeId.slice('place_'.length);
       assert.ok(themed.has(bodyId), `${arenaId}: ${bodyId} belongs to the room's family table`);
+    }
+    // The space rooms' pocket planner mints boulders at wave 1 even though the debris tier
+    // caps at pebble; the room's family must still cover them (the old tier filter let the
+    // Lagrange boulders fall back to silicate). The Foundry keeps its pebble opening.
+    if (arenaId === 'helios_core') continue;
+    const boulders = authored.filter((rock) => (rock.radius || 0) >= 14);
+    assert.ok(boulders.length > 0, `${arenaId}: wave 1 has boulder-class pocket rocks`);
+    for (const rock of boulders) {
+      const bodyId = rock.data.placeId.slice('place_'.length);
+      const row = ARENA_ROCK_BODY_IDS[arenaId];
+      assert.ok(row.includes(bodyId) && rockBodyById.get(bodyId).sizeClass !== 'pebble',
+        `${arenaId}: boulder ${bodyId} is one of the room's boulder families`);
     }
   }
 });
