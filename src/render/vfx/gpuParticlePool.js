@@ -888,6 +888,7 @@ export class GpuParticlePool {
     lifeMax = 1.5,
     size0 = 1,
     size1 = 0.2,
+    sizeSpread = 0.4,
     hot = [1.25, 1.05, 0.55],
     cold = [0.3, 0.24, 0.14],
     drag = 0,
@@ -925,7 +926,7 @@ export class GpuParticlePool {
       if (slot < 0) break;
       const pseed = h5 * 100 + j;
       this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, drag, life,
-        size0 * (0.8 + 0.4 * h6), size1, 0, 0, hot[0], hot[1], hot[2], 1, cold[0], cold[1], cold[2], 1, pseed, 0);
+        size0 * ((1 - sizeSpread) + 2 * sizeSpread * h6), size1, 0, 0, hot[0], hot[1], hot[2], 1, cold[0], cold[1], cold[2], 1, pseed, 0);
       written++;
     }
     return written;
