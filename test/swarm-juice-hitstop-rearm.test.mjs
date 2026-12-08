@@ -96,7 +96,7 @@ test('champion defeat owns one 50 ms chase hold with an 800 ms presentation re-a
   const defeats = [];
   const stingers = [];
   h.bus.on('swarm:bossDown', (beat) => defeats.push(beat.wave));
-  h.bus.on('audio:cue', ({ id }) => { if (id === 'moment.stinger') stingers.push(id); });
+  h.bus.on('audio:cue', ({ id }) => { if (id === 'swarm.bossDown') stingers.push(id); });
   try {
     defeatChampion(h, 5);
     assert.equal(camera.holdRemaining(), 0, 'capital kill does not add a longer hold');

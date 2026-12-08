@@ -106,7 +106,7 @@ test('WANTED tier changes reach the score immediately and the escalation cue sta
   assert.equal(h._stuntScoreLift(), 0);
 });
 
-test('two distinct interior room presets, station ident signatures, and keyed wave-clear cadence exist on production path', () => {
+test('two distinct interior room presets, station ident signatures, and the single hero wave-clear chord through the moment gate exist on production path', () => {
   assert.notEqual(environmentIr('hangar').decayS, environmentIr('station').decayS);
   assert.notDeepEqual(renderEnvironmentIr('hangar', 8000).pcm, renderEnvironmentIr('station', 8000).pcm);
   assert.notDeepEqual(stationIdentNotes('station_helios'), stationIdentNotes('station_ceres'));

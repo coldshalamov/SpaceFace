@@ -356,13 +356,15 @@ test('the chain tier crossing lands its name; a broken chain shatters', () => {
   swarmJuice.destroy();
 });
 
-test('a triple still gets its call and camera cue without a simulation lease', () => {
+test('a triple still gets its call without a simulation lease and without stealing the camera', () => {
   const h = boot();
   kill(h, { cause: 'direct' });
   kill(h, { cause: 'direct' });
   kill(h, { cause: 'direct' });
   assert.ok(named(h, 'swarm:announce').some((e) => e.payload.text === 'TRIPLE'));
-  assert.ok(named(h, 'camera:shake').some((e) => e.payload.audience === 'hero'));
+  // 9a276345dd9 gave camera shake to the pilot's own hull blow and the four hero beats only:
+  // the announcer speaks, it does not grab the camera.
+  assert.equal(named(h, 'camera:shake').length, 0, 'the call does not shake the camera');
   assert.equal(h.state.timeScale, 1, 'ordinary multi-kills never lease simulation time');
   swarmJuice.destroy();
 });
