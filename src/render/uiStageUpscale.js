@@ -56,6 +56,10 @@ export function drawStageUpscaled(renderer, scene, camera, rect) {
   if (!up.frame || up.frame.image.width !== rect.width || up.frame.image.height !== rect.height) {
     up.frame?.dispose();
     up.frame = new THREE.FramebufferTexture(rect.width, rect.height);
+    // The canvas is alpha:false (an RGB back buffer): copying it into the RGBA8 default is an illegal
+    // copyTexSubImage2D (INVALID_OPERATION, texture stays zero, CAS paints black). Match the buffer.
+    up.frame.format = THREE.RGBFormat;
+    up.frame.internalFormat = 'RGB8';
     up.frame.minFilter = THREE.NearestFilter;
     up.frame.magFilter = THREE.NearestFilter;
   }
