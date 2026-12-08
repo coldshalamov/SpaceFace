@@ -47,7 +47,7 @@ import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, nextSwarmBankOrdin
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { bankableRunCredits, nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
-import { isSwarmRankCardId, pilotRankIn, SWARM_RANK_SHOT_ID } from '../data/swarmRanks.js';
+import { isSwarmRankCardId, pilotRankIn, SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX } from '../data/swarmRanks.js';
 
 const OUTCOME_SET = new Set(RUN_OUTCOMES);
 const PURCHASE_RECEIPT_LIMIT = 64;
@@ -951,9 +951,14 @@ export const runSession = {
     if (!rng) return null;
     const pilot = run.pilot;
     const door = pilotDoorForRun(run);
-    // Plating and Shield only work under the Swarm ruleset: Gauntlet shares the Swarm door but never deals them.
+    // Ranked (swarmOnly) cards are Swarm's power curve; Gauntlet and other non-swarm rulesets never deal them.
+    // A fitted Twin Mount is one +1 Shot rank already (same trait stack), so a rank that would
+    // only add a fourth bolt is never dealt.
+    const twinFitted = livePilotFittings(state).includes('mod_twin_mount') ? 1 : 0;
     const eligible = eligiblePilotCards(pilot, door)
-      .filter((card) => !card.swarmOnly || isSwarmRuleset(run.ruleset));
+      .filter((card) => !card.swarmOnly || isSwarmRuleset(run.ruleset))
+      .filter((card) => card.id !== SWARM_RANK_SHOT_ID
+        || pilotRankIn(pilot, card.id) + twinFitted < SWARM_RANK_SHOT_MAX);
     if (eligible.length === 0) return [];
     const pickedIds = [];
     const drawFrom = (pool) => {

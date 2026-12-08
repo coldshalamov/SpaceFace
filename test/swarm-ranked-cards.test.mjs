@@ -115,7 +115,7 @@ test('Shield ranks weld +12 shield each and survive a refit that rebuilds shield
   assert.equal(player.shieldMax, 64);
 });
 
-test('Plating and Shield are dealt only under the Swarm ruleset, never in Gauntlet', async () => {
+test('Plating and Shield are dealt only under the Swarm ruleset, never in Gauntlet (ruleset scored)', async () => {
   const { runSession } = await import('../src/systems/runSession.js');
   const { createRunState } = await import('../src/core/runState.js');
   const seen = (ruleset) => {
@@ -129,8 +129,32 @@ test('Plating and Shield are dealt only under the Swarm ruleset, never in Gauntl
     return ids;
   };
   assert.ok([...seen('swarm')].some((id) => getPilotCard(id)?.swarmOnly), 'Swarm deals ranked cards');
-  for (const id of seen('block')) {
+  for (const id of seen('scored')) {
     const card = getPilotCard(id);
     assert.ok(!card.swarmOnly, `Gauntlet must not deal swarm-only card ${id}`);
   }
+});
+
+test('rank 3 clamps to 3 bolts, and a fitted Twin counts as a +1 Shot rank when cards are dealt', async () => {
+  const { runSession } = await import('../src/systems/runSession.js');
+  const { createRunState } = await import('../src/core/runState.js');
+  const shot = getPilotCard(SWARM_RANK_SHOT_ID);
+  const { spec } = compileAttackSpec({ weapon: gun, modifiers: [['mod_twin_mount', 3]] });
+  assert.equal(describeVolley(spec).rootCount, 3, 'rank 3 clamps at the 3-bolt cap');
+  const deal = (fittings, ranks) => {
+    const ids = new Set();
+    for (let seed = 1; seed <= 60; seed += 1) {
+      let s = seed * 7919;
+      const state = {
+        rng: () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; },
+        player: { activeShipIndex: 0, ownedShips: [{ fittings }] },
+      };
+      const run = createRunState({ kind: 'survival', ruleset: 'swarm', seed });
+      run.pilot = pilotWith(times(shot.id, ranks).concat(['gunner_bounce'].filter(() => ranks > 0)));
+      for (const c of runSession._drawPilotCards(state, run) || []) ids.add(typeof c === 'string' ? c : c.id);
+    }
+    return ids;
+  };
+  assert.ok(deal([], 1).has(shot.id), 'rank 2 is offered with no Twin');
+  assert.ok(!deal(['mod_twin_mount'], 1).has(shot.id), 'Twin fitted + rank 1 = cap: no dead rank-2 card');
 });
