@@ -38,8 +38,6 @@ import { getCombatKernel } from '../combat/kernel.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { SWARM_DROP_DEFS } from '../data/swarmDrops.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
-import { SWARM_TEACH_MECHANIC } from '../data/swarmTeaching.js';
-import { isHostileToPlayer } from './scannerReadModel.js';
 
 function finite(v, fallback = 0) {
   return Number.isFinite(v) ? v : fallback;
@@ -772,8 +770,6 @@ export const swarmCourseTwists = {
     this.wave = 0;
     this._twist = null;
     this._mod = null;
-    this._shoveLessonNearby = [];
-    this._resetShoveLesson();
     const on = (event, fn) => { this._unsubs.push(this.bus.on(event, fn)); };
     on('run:wavePlanned', (p) => this._onWavePlanned(p));
     on('run:waveStarted', (p) => this._onWaveStarted(p));
@@ -781,7 +777,7 @@ export const swarmCourseTwists = {
     on('run:ended', () => this._teardown());
     // Victory hands the next run over via run:started without run:ended — tear down the
     // armed twist on both edges.
-    on('run:started', () => { this._teardown(); this._resetShoveLesson(); });
+    on('run:started', () => this._teardown());
     on('save:loaded', () => this._teardown());
     on('run:transitioned', (p) => {
       if (p && p.phase && p.phase !== 'active') this._suspend();
@@ -796,60 +792,6 @@ export const swarmCourseTwists = {
     on('entity:spawned', (p) => this._dispatch('onEntitySpawned', p));
     on('entity:destroyed', (p) => this._dispatch('onEntityDestroyed', p));
     on('physics:impact', (p) => this._dispatch('onPhysicsImpact', p));
-    on('fields:deployed', (p) => this._notePlayerFieldCast(p));
-    const noteOwnedCast = (p) => {
-      if (p?.ownerId != null && p.ownerId === this.state.playerId) this._notePowerCast();
-    };
-    for (const event of ['massSeed:deployed', 'charge:thrown', 'bombs:dropped']) on(event, noteOwnedCast);
-    // These two receipts are emitted only after the player's Bomb power spends the call-in.
-    on('swarm:smartBomb', () => this._notePowerCast());
-    on('swarm:callinTelegraph', (p) => {
-      if (p?.callinId === 'orbital_lance') this._notePowerCast();
-    });
-  },
-  _resetShoveLesson() {
-    this._hasCastPower = false;
-    this._shoveLessonOffered = false;
-    this._nextShoveLessonCheck = -Infinity;
-  },
-  _notePowerCast() {
-    const run = liveSwarmRun(this.state);
-    if (run && run.phase !== 'inactive' && run.phase !== 'ended') this._hasCastPower = true;
-  },
-  _notePlayerFieldCast(p) {
-    const { state } = this;
-    const playerId = state.playerId;
-    if (playerId == null || p?.sourceId == null || p.npc || p.planted) return;
-    if (p.kind === 'cone' && p.sourceId === playerId) {
-      this._notePowerCast();
-      return;
-    }
-    if (p.kind !== 'well' && p.kind !== 'repulsor') return;
-    // The radial power's sourceId is the emitter, not the pilot. Big Bang's free pulse
-    // also has a player-owned emitter, but the fields owner stamps no power verb on it.
-    const deployment = state.fields?.deployed?.[p.fieldId];
-    if ((deployment?.powerVerb || deployment?.collector)
-      && state.entities.get(p.sourceId)?.ownerId === playerId) this._notePowerCast();
-  },
-  _offerRoundFourShoveLesson() {
-    if (this._hasCastPower || this._shoveLessonOffered || this.state.mode !== 'flight') return;
-    const run = liveSwarmRun(this.state);
-    if (!run || run.wave !== 4 || run.phase !== 'active' || run.arenaId !== FOUNDRY_ARENA_ID) return;
-    const now = simTimeOf(this.state);
-    if (now < this._nextShoveLessonCheck) return;
-    this._nextShoveLessonCheck = now + 0.1;
-    const player = entityAt(this.state, this.state.playerId);
-    if (!player?.pos || typeof this.helpers.queryRadius !== 'function') return;
-    let closeHostiles = 0;
-    for (const body of this.helpers.queryRadius(player.pos, 220, this._shoveLessonNearby)) {
-      if (body.type === 'ship' && isHostileToPlayer(body, player.team, this.state)
-        && ++closeHostiles === 4) break;
-    }
-    this._shoveLessonNearby.length = 0;
-    if (closeHostiles < 4) return;
-    this._shoveLessonOffered = true;
-    this.bus.emit('swarm:teach', { id: 'swarm:brief:4:shove', power: 'shove',
-      mechanic: SWARM_TEACH_MECHANIC.power('shove'), repeat: true });
   },
   _onWavePlanned(payload) {
     const run = liveSwarmRun(this.state);
@@ -894,7 +836,6 @@ export const swarmCourseTwists = {
   },
   update(dt) {
     if (this._mod && typeof this._mod.update === 'function') this._mod.update(dt);
-    this._offerRoundFourShoveLesson();
   },
   destroy() {
     this._teardown();

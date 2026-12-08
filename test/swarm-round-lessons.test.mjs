@@ -32,10 +32,10 @@ test('round 1 is still ten Wasps, but its cast answer is empty: no Shoot-the-Was
   assert.equal(swarmCastFor(1, FOUNDRY_ARENA_ID).answer, null);
 });
 
-test('swarmCourseTwists no longer owns the retired round-lesson emitter or rope gate', () => {
+test('swarmCourseTwists no longer owns the retired round-lesson emitter, rope gate or Round 4 shove lesson', () => {
   const src = readFileSync(new URL('../src/systems/swarmCourseTwists.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /swarm:teachGate|swarm:lesson:rope|SWARM_ROUND_LESSONS|SWARM_ROPE_WINDOW_S/);
-  assert.match(src, /_offerRoundFourShoveLesson/, 'the Round 4 shove lesson remains intact');
+  assert.doesNotMatch(src, /_offerRoundFourShoveLesson|swarm:brief:4:shove/, 'Round 4 teaches one verb, the throw: no second mid-round Shove card');
 });
 
 test('the five-round ladder table names telekinesis, lock, rope, throw, lock', () => {

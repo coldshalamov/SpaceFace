@@ -668,10 +668,6 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       // A card that names a verb shows that verb's live key from the binding map, never a typed key.
       if (p.verb) {
         offer({ ...p, kicker: verbChip(state, clean(p.verb), clean(p.kicker) || 'Line') });
-      } else if (p.power === 'shove') {
-        const copy = FLIGHT_POWER_COPY[POWER_SLOT.shove];
-        offer({ ...p, kicker: verbChip(state, 'shove', copy.name),
-          line: 'Shove the pack into the press', detail: 'Put the Wasps between you and the press.' });
       } else offer(p);
     }));
     unsubs.push(bus.on('swarm:targetLocked', () => {

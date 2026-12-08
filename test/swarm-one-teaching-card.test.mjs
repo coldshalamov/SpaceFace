@@ -233,80 +233,26 @@ async function withLaneAsync(run, { state = null } = {}) {
   }
 }
 
-test('Foundry Round 4 teaches the rebound Shove once when four hostiles close and no power has cast', () => {
+test('Foundry Round 4 teaches one verb: four hostiles close with no power cast put no Shove card on the glass', () => {
   const pilot = { id: 1, type: 'ship', team: 1, alive: true, pos: { x: 0, z: 0 } };
-  const hostiles = [90, 140, 190, 221].map((x, i) => ({ id: i + 2, type: 'ship', team: 3,
+  const hostiles = [90, 140, 190, 210].map((x, i) => ({ id: i + 2, type: 'ship', team: 3,
     alive: true, pos: { x, z: 0 }, data: { ai: { forcePlayerTarget: true } } }));
-  const friendly = { ...pilot, id: 6, pos: { x: 40, z: 0 } };
   const state = {
     mode: 'flight', playerId: pilot.id, simTime: 0,
-    run: { kind: 'survival', ruleset: SWARM_RULESET, arenaId: FOUNDRY_ARENA_ID, wave: 3, phase: 'active' },
+    run: { kind: 'survival', ruleset: SWARM_RULESET, arenaId: FOUNDRY_ARENA_ID, wave: 4, phase: 'active' },
     settings: { controls: { bindings: { shove: ['KeyJ'] } } },
-    entities: new Map([[pilot.id, pilot], [20, { ownerId: pilot.id }], [21, { ownerId: hostiles[0].id }]]),
-    fields: { deployed: { radial: { powerVerb: 'pull' }, shove: { powerVerb: 'shove' }, free: {} } },
+    entities: new Map([[pilot.id, pilot], ...hostiles.map((h) => [h.id, h])]),
+    fields: { deployed: {} },
   };
   withLane(({ lane, bus }) => {
     let queries = 0;
     const course = Object.create(swarmCourseTwists);
-    const queryRadius = (center, radius, out) => {
-      queries += 1;
-      assert.equal(center, pilot.pos);
-      assert.equal(radius, 220);
-      for (const body of [...hostiles, friendly]) {
-        if (Math.hypot(body.pos.x - center.x, body.pos.z - center.z) <= radius) out.push(body);
-      }
-      return out;
-    };
+    const queryRadius = (center, radius, out) => { queries += 1; return out; };
     course.init({ state, bus, helpers: { queryRadius } });
     try {
-      const tick = () => { state.simTime += 0.11; course.update(1 / 60); };
-      tick();
-      assert.equal(queries, 0, 'the proximity query belongs to the press lesson in Round 4');
-      state.run.wave = 4;
-      bus.emit('fields:deployDenied', { kind: 'repulsor', reason: 'cooldown' });
-      bus.emit('fields:deployed', { fieldId: 'radial', kind: 'well', sourceId: 21 });
-      bus.emit('fields:deployed', { fieldId: 'free', kind: 'repulsor', sourceId: 20 });
-      bus.emit('bombs:dropped', { ownerId: hostiles[0].id });
-      tick();
-      assert.equal(lane.visibleId(), null, 'a nearby ally and an out-of-range hostile do not qualify');
-      hostiles[3].pos.x = 220;
-      tick();
-      assert.equal(lane.visibleId(), 'swarm:brief:4:shove');
-      const card = lane.laneEl().children[0];
-      assert.equal(card.getAttribute('role'), 'status');
-      assert.equal(card.children[0].textContent, 'J · Shove');
-      assert.equal(card.children[1].textContent, 'Shove the pack into the press');
-      assert.equal(card.children[2].textContent, 'Put the Wasps between you and the press.');
-      assert.equal(lane.used(SWARM_TEACH_MECHANIC.power('shove')), true, 'using Shove dismisses the hint');
-      tick();
-      assert.equal(lane.visibleId(), null, 'the same run never repeats the authored hint');
-      assert.equal(queries, 2, 'the check stops after the first offer');
-
-      const accepted = [
-        ['fields:deployed', { fieldId: 'radial', kind: 'well', sourceId: 20 }],
-        ['fields:deployed', { fieldId: 'shove', kind: 'repulsor', sourceId: 20 }],
-        ['fields:deployed', { kind: 'cone', sourceId: pilot.id }],
-        ['massSeed:deployed', { ownerId: pilot.id }],
-        ['charge:thrown', { ownerId: pilot.id }],
-        ['bombs:dropped', { ownerId: pilot.id }],
-        ['swarm:smartBomb', {}],
-        ['swarm:callinTelegraph', { callinId: 'orbital_lance' }],
-      ];
-      for (const [event, payload] of accepted) {
-        state.run.wave = 3;
-        bus.emit('run:started', {});
-        bus.emit(event, payload);
-        state.run.wave = 4;
-        tick();
-        assert.equal(lane.visibleId(), null, `${event} records the earlier successful player cast`);
-      }
-      assert.equal(queries, 2, 'earlier casts skip the proximity query entirely');
-
-      bus.emit('run:started', {});
-      tick();
-      assert.equal(lane.visibleId(), 'swarm:brief:4:shove', 'a new eligible run can teach it again');
-      bus.emit('run:waveStarted', { wave: 5 });
-      assert.equal(lane.visibleId(), 'swarm:round:5', 'Round 5 retires the Round 4 shove card and seats its own ONE verb card');
+      for (let k = 0; k < 30; k++) { state.simTime += 0.11; course.update(1 / 60); }
+      assert.equal(lane.visibleId(), null, 'mobbed in Round 4 with no cast: the course offers no Shove card');
+      assert.equal(queries, 0, 'the course runs no per-tick proximity query for a lesson');
     } finally { course.destroy(); }
   }, { state });
 });
