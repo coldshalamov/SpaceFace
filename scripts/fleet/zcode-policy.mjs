@@ -29,10 +29,11 @@ export function decideAfterExit({ running = false, exitCode, tail = '', now = Da
     return { action: 'wait-then-resume', waitMs: 15 * 60_000, why: 'limit with no stated reset; recheck in 15 min' };
   }
   if (exitCode === 0) return { action: 'finish', why: 'clean exit' };
-  if (TRANSIENT.test(tail) || transientCount < 20) {
+  // Only real transients retry; a missing zcode.cmd or bad auth ends the run instead of looping.
+  if (TRANSIENT.test(tail) && transientCount < 20) {
     return { action: 'retry-later', waitMs: Math.min(60_000 * (transientCount + 1), 10 * 60_000), why: 'transient failure; retry the same session' };
   }
-  return { action: 'finish', why: 'repeated unknown failure' };
+  return { action: 'finish', why: TRANSIENT.test(tail) ? 'repeated transient failure' : 'non-transient failure' };
 }
 
 // agy seats (neon1/neon2): an out-of-credits seat must not look like a success or be resumed.
@@ -70,3 +71,9 @@ export function classifyQuotaOut({ tail = '', now = Date.now() } = {}) {
   if (!Number.isFinite(t) || t - now <= QUOTA_OUT_MIN_MS) return { quotaOut: false };
   return { quotaOut: true, until: new Date(t).toISOString(), untilMs: t, code: QUOTA_OUT_EXIT };
 }
+
+// Reset cards turn up at random and expire in about 2 hours, so a limit wait polls for them this often.
+export const CARD_POLL_MS = 30 * 60_000;
+export function nextWaitSliceMs(remainingMs) { return Math.max(0, Math.min(CARD_POLL_MS, remainingMs)); }
+// A card only counts as used when the banked count actually dropped.
+export function cardApplied(before, after) { return Number.isFinite(before) && Number.isFinite(after) && after < before; }

@@ -57,3 +57,18 @@ test('muse quota wall more than an hour away ends the run with a distinct exit',
   assert.equal(classifyQuotaOut({ tail: tail.replace('2026-12-14', '2026-12-08').replace('T00:00', 'T07:30'), now }).quotaOut, false);
   assert.equal(classifyQuotaOut({ tail: 'API error 429 rate limit, try again', now }).quotaOut, false);
 });
+
+import { cardApplied, nextWaitSliceMs } from '../scripts/fleet/zcode-policy.mjs';
+test('unknown non-zero exits finish; only real transients retry, and only 20 times', () => {
+  assert.equal(decideAfterExit({ exitCode: 1, tail: "'zcode.cmd' is not recognized" }).action, 'finish');
+  assert.equal(decideAfterExit({ exitCode: 1, tail: 'ECONNRESET', transientCount: 3 }).action, 'retry-later');
+  assert.equal(decideAfterExit({ exitCode: 1, tail: 'ECONNRESET', transientCount: 20 }).action, 'finish');
+});
+test('a reset card counts only when the banked count dropped; waits poll every 30 min', () => {
+  assert.equal(cardApplied(2, 1), true);
+  assert.equal(cardApplied(1, 1), false);
+  assert.equal(cardApplied(1, NaN), false);
+  assert.equal(nextWaitSliceMs(5 * 3600_000), 30 * 60_000);
+  assert.equal(nextWaitSliceMs(60_000), 60_000);
+  assert.equal(nextWaitSliceMs(-5), 0);
+});

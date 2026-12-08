@@ -38,7 +38,7 @@ import { existsSync, mkdirSync, writeFileSync, readFileSync, createWriteStream, 
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readClaim, stale } from '../lib/gameLockOwnership.mjs';
-import { classifyAgyExit, classifyQuotaOut, decideAfterExit, receiptIsDone, zcodeModel, zcodeTimeoutSec, ZCODE_RESUME_PROMPT } from './zcode-policy.mjs';
+import { cardApplied, classifyAgyExit, classifyQuotaOut, nextWaitSliceMs, decideAfterExit, receiptIsDone, zcodeModel, zcodeTimeoutSec, ZCODE_RESUME_PROMPT } from './zcode-policy.mjs';
 import { fleetMemoryPressure, withFleetHostAdmission } from './host-admission.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -330,6 +330,32 @@ function zcodeFindSession() {
 }
 function zcodeBankedCards() { const r = zcodeJson('resets', '--json'); return (r?.fiveHour || []).filter((t) => t > Date.now()).length; }
 function zcodeUseCard() { return !!zcodeJson('resets', '--use', 'FIVE_HOUR'); }
+// Spend a banked five-hour card and confirm the banked count dropped; a card that did not take is not a reset.
+function zcodeApplyCard() {
+  const before = zcodeBankedCards();
+  if (before < 1) return false;
+  zcodeUseCard();
+  return cardApplied(before, zcodeBankedCards());
+}
+// Wait out a usage limit, polling for reset cards every 30 min (they appear at random and expire in ~2 h).
+// The wait only ever starts at the limit, so using a card here never wastes one.
+async function zcodeWaitForReset(waitMs, useNow, pollCards = true) {
+  const until = Date.now() + waitMs;
+  if (useNow) {
+    const ok = zcodeApplyCard();
+    log.write(`[fleet] banked reset applied: ${ok}
+`);
+    if (ok) return;
+  }
+  for (;;) {
+    const slice = nextWaitSliceMs(until - Date.now());
+    if (slice <= 0) return;
+    await new Promise((r) => setTimeout(r, slice));
+    if (Date.now() >= until) return;
+    if (pollCards && zcodeApplyCard()) { log.write('[fleet] a reset card appeared and was applied
+'); return; }
+  }
+}
 
 // RECEIPT.md ends a run only when its Result line says so; an early PARTIAL receipt keeps the retries going.
 function receiptFinished() {
@@ -409,15 +435,13 @@ function launch(resume) {
 [fleet] zcode ${d.action}: ${d.why}; waiting ${Math.round(d.waitMs / 1000)}s
 `);
       tail = '';
-      const go = () => {
-        if (d.action === 'use-card-then-resume') log.write(`[fleet] banked reset applied: ${zcodeUseCard()}
-`);
-        launch(!!zSession);
-      };
-      setTimeout(go, d.waitMs);
+      // Wait (polling for cards), then resume through the same host-admission gate as every other retry.
+      const useNow = d.action === 'use-card-then-resume';
+      const waitMs = d.waitMs > 0 ? d.waitMs : (useNow ? 15 * 60_000 : 0);
+      zcodeWaitForReset(waitMs, useNow, d.action !== 'retry-later').then(resumeWorker, resumeWorker);
       return;
     }
-    if (backend === 'neon1' || backend === 'neon2') {
+    if (backend === 'neon1' || backend === 'neon2' || backend === 'hydrogen' || backend === 'flash') {
       const c = classifyAgyExit({ code, tail });
       if (c.outOfCredits) { log.write(`
 [fleet] agy seat is out of credits; not resuming
