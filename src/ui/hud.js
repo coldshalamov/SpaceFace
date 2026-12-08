@@ -5024,7 +5024,7 @@ export function createHud(ctx, alerts) {
     if (!targetCardLeanDue()) return;
     const tgtId = projectTargetTruth(state, targetTruth).selectedId;
     const target = tgtId != null ? resolveWorldPresentationEntity(state, tgtId) : null;
-    // The card's own slow readings keep their old 10 Hz: every other 20 Hz run.
+    // The card's own slow readings keep their old 5 Hz: every other 10 Hz run.
     const slow = targetPanelSlowDue || leanCardSlow || (++targetPanelRuns % 2 === 0);
     targetPanelSlowDue = false;
     paintTargetPanel(tgtId, target, isSurrenderedContact(target), slow);
@@ -5242,7 +5242,7 @@ export function createHud(ctx, alerts) {
     const words = showObjective
       ? flightObjectiveWords(state, { command, dest, recallText: objectiveRecall.text })
       : { action: '', line: '', readings: [], objective: '' };
-    const showCaption = paintTutorialTrackerCaption(mtTime, temporaryCircuit ? null : state, words.objective);
+    const showCaption = paintTutorialTrackerCaption(mtTime, temporaryCircuit ? null : state, words.line);
     if (!showCaption) setClass(mtTime, 'sf-mt-urgent', dest.urgent);
     if (!showObjective && !showCaption) {
       if (!mtDetails.hidden) setMissionDetails(false);

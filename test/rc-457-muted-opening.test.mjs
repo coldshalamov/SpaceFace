@@ -10,7 +10,7 @@ import { onboarding, BEATS } from '../src/systems/onboarding.js';
 import { createMarketNews } from '../src/ui/marketNews.js';
 import { paintTutorialTrackerCaption, tutorialTrackerCaptionText } from '../src/ui/hud.js';
 
-const PREMISE = 'Contract 47-A: the manifest says one mass — your instruments say another.';
+const PREMISE = 'The contract says one weight. Your scale says another.';
 const WEAPON = 'Hitch is armed: fire the Pulse Laser S, then let the heat clear.';
 // The loose rock is the game's first instruction (demo route 2026-11-23): stated plainly, not
 // as an optional side lesson under the tracked 47-A job. Since ef8f2a6 the waypoint names the key

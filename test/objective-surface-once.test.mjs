@@ -17,6 +17,11 @@ test('same instruction ignores case, trailing punctuation and spacing', () => {
 
 test('a caption that repeats the objective steps aside; a different one stays', () => {
   const el = { style: {}, classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } }, textContent: '' };
-  assert.equal(paintTutorialTrackerCaption(el, stateWith('Rope the loose rock.'), 'Rope the loose rock'), false);
-  assert.equal(paintTutorialTrackerCaption(el, stateWith('Hold F to tether.'), 'Rope the loose rock'), true);
+  // The HUD passes the instruction line only (words.line). The full objective is the action,
+  // a newline, then the readings, so it could never equal a one-line caption.
+  const objective = ['Rope the loose rock', '↗ 120 m'].join(String.fromCharCode(10));
+  const line = 'Rope the loose rock';
+  assert.equal(paintTutorialTrackerCaption(el, stateWith('Rope the loose rock.'), line), false);
+  assert.equal(paintTutorialTrackerCaption(el, stateWith('Rope the loose rock.'), objective), true, 'a multi-line objective never equals a caption, so callers must pass the line');
+  assert.equal(paintTutorialTrackerCaption(el, stateWith('Hold F to tether.'), line), true);
 });
