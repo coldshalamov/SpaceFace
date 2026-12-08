@@ -344,6 +344,22 @@ input ring after the show; never the input path on show day. Deletes of authored
 - **The worst spikes still sit on GC pauses.** Churn is 1624 KiB a tick, so an allocation owner job for that churn stays (ruling 1's list), second.
 - **Tail = the production worker's reply residual,** from projectSimulationTurn in laneSimulationService.js: entity-vitals collection, aux and domain diff construction (the diff publish), event drain and spawn/ack assembly. It is not bench bookkeeping, so per ruling 3 it gets its own job.
 
+**Show cut result (12-08 05:50, show = pin = 5b4310f8a9c, build/rc-5b4310f8a9ca).** check:sim exact (5d8d588f), deterministic over 20 repeats. Both title doors pass with no console errors, on a busy machine with seats running.
+- **Boot is the worst player-felt number tonight.**
+  - Swarm loading veil lifts at 102.5 s and Adventure at 56.6 s (play-route, working tree).
+  - The candidate's own player-bundle boot: Swarm cold 119 s, Swarm Again in the same session 20 s.
+  - So roughly 100 s of a cold Swarm start is first-time work that a warm session skips: program link and pipeline warm-up, asset decode and upload, and sector cook. A released game pays that work once and keeps it:
+    - a persistent shader/pipeline cache;
+    - assets cooked and compressed at build time;
+    - streaming behind a playable first frame;
+    - never on the critical path of every launch.
+  - The probe logs only the total. The first boot job instruments the per-stage loading-card times (one line per stage with seconds), so every later boot job names the stage it cuts.
+- **Sim, production swarm6:** mean 28.25 ms/step, p50 23.2, p95 59.1, p99 102.4, max 228.
+  - 21.3% of steps run over 33 ms.
+  - Top systems: tacticalAI 7.4, physics 5.79 (physics.authority 4.34), fields 1.70.
+  - GC overlaps 6.1% of steps.
+  - This confirms job zero: bursts first (fh2-engine-sim-45), then the allocation owner, then the reply residual.
+
 ## Owner ledger: the 24-hour push (12-07 morning → the 12-08 evening show)
 
 Every owner statement becomes a row the moment he says it: his words, what it became, who holds it,
