@@ -189,3 +189,17 @@ test('isBombStatusLoopCue guards the continuous ids against one-shot leaks', () 
   assert.equal(isBombStatusLoopCue('combat.status.goo'), true);
   assert.equal(isBombStatusLoopCue('bombs.thermite.ignite'), false);
 });
+
+test('collectBombStatusLoopSpecs walks no key lists when no runtime carries a status', () => {
+  const entities = new Map([[1, { id: 1, alive: true, type: 'ship', pos: { x: 0, z: 0 }, radius: 6 }]]);
+  const table = {};
+  for (let i = 1; i <= 200; i += 1) table[i] = { statuses: {} };
+  const state = { tick: 10, playerId: 1, entities, combat: { entities: table } };
+  const realKeys = Object.keys;
+  let calls = 0;
+  Object.keys = function countedKeys(...args) { calls += 1; return realKeys.apply(this, args); };
+  let specs;
+  try { specs = collectBombStatusLoopSpecs(state); } finally { Object.keys = realKeys; }
+  assert.equal(calls, 0, 'an idle scan makes no Object.keys call');
+  assert.deepEqual(specs, []);
+});
