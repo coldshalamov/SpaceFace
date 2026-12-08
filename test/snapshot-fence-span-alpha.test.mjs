@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 
 import {
   applySnapshotPoseToMesh,
@@ -163,10 +164,13 @@ test('delayed worker replies never replay a forward-moving hull backwards', asyn
     }),
   });
   try {
-    receive({ kind: 'ready', seq: posts[0].seq });
+    // The lean worker answers with ring records plus one durable message; the harness is that side.
+    const lean = createLeanWorkerHarness({ init: posts[0], host: null });
+    receive({ kind: 'ready', seq: posts[0].seq, leanTransport: lean.ready });
     await lane.readyPromise;
     lane.runner.stepOnce();
-    receive({ kind: 'tickDone', seq: posts.at(-1).seq, stateTick: 1, simTime: DT });
+    lean.publish({ tick: 1, stateTick: 1, simTime: DT, commandSequence: 0 }, { deliver: receive });
+    pumpLane(lane);
     lane.runner.consumeLatestCompletedTick({});
     const fence = twoPackFence(1, 0, 210 * DT);
     const mesh = meshStub();

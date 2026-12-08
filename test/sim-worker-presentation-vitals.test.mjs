@@ -6,6 +6,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { targetConditionReadout } from '../src/ui/targetCondition.js';
 import { buildMachineMesh } from '../src/render/machineVisuals.js';
 import { tickCustodianWork, tickMasonWork } from '../src/systems/machineWork.js';
@@ -16,27 +17,37 @@ async function workerLane(t) {
   const scenarioContract = JSON.parse(readFileSync(
     new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8',
   ));
-  const worker = createSimHost();
+  const stepHook = { fn: null };
+  const worker = createSimHost({ onStep: (state) => stepHook.fn?.(state) });
+  let leanH = null;
+  let lane = null;
   let deliver;
   let pendingTick;
   const channelFactory = () => ({
     post(message) {
-      if (message.kind === 'shutdown') return worker.shutdown();
-      const operation = message.kind === 'init'
-        ? worker.init({ ...message, scenarioContract })
-        : worker.tick(message);
+      if (message.kind === 'shutdown') return;
+      const msg = structuredClone(message);
+      const isInit = msg.kind === 'init';
+      if (isInit) { leanH = createLeanWorkerHarness({ init: msg, host: worker.host }); stepHook.fn = leanH.onStep; }
+      const operation = isInit
+        ? worker.init({ ...msg, scenarioContract })
+        : worker.tick({ ...msg, kind: 'tick' });
       Promise.resolve(operation).then((reply) => {
-        const envelope = structuredClone({
-          kind: message.kind === 'init' ? 'ready' : 'tickDone', seq: message.seq, ...reply,
-        });
-        deliver(envelope);
-        if (message.kind === 'tick' && message.steps > 0 && pendingTick) {
+        if (isInit) {
+          deliver({ kind: 'ready', seq: msg.seq, ...structuredClone(reply), leanTransport: leanH.ready });
+          return;
+        }
+        // The lean worker answers a clock command with ring records plus one durable message.
+        reply.commandSequence = Number.isSafeInteger(msg.commandSequence) ? msg.commandSequence : 0;
+        leanH.publish(reply, { deliver: (m) => deliver(structuredClone(m)) });
+        pumpLane(lane);
+        if (msg.steps > 0 && pendingTick) {
           const pending = pendingTick;
           pendingTick = null;
-          pending.resolve(envelope);
+          pending.resolve(reply);
         }
       }, (error) => {
-        deliver({ kind: 'error', seq: message.seq, message: String(error?.message || error) });
+        deliver({ kind: 'error', seq: msg.seq, message: String(error?.message || error) });
         if (pendingTick) {
           const pending = pendingTick;
           pendingTick = null;
@@ -48,7 +59,7 @@ async function workerLane(t) {
     terminate() { worker.shutdown(); },
   });
   const state = createGameState(4242);
-  const lane = createSimLaneRuntime({
+  lane = createSimLaneRuntime({
     state, registry: {}, bus: createBus(),
     flags: { lane: 'worker', warnings: [], sab: false }, channelFactory,
   });

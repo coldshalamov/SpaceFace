@@ -7,6 +7,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { CHASE_CAMERA_DISTANCE, WeaponVfxPresenter } from '../src/render/weapons/index.js';
 import { projectileSkipsVisualFactoryMesh } from '../src/render/weapons/recipes.js';
 
@@ -21,38 +22,41 @@ test('worker pulse projectiles reach the weapon presenter and retire through the
   const scenarioContract = JSON.parse(readFileSync(
     new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8',
   ));
-  const worker = createSimHost();
+  const stepHook = { fn: null };
+  const worker = createSimHost({ onStep: (state) => stepHook.fn?.(state) });
+  let leanH = null;
+  let lane = null;
   let deliver;
   let resolveTick;
   let rejectTick;
   const channelFactory = () => ({
     post(message) {
-      if (message.kind === 'shutdown') {
-        worker.shutdown();
-        return;
-      }
-      const operation = message.kind === 'init'
-        ? worker.init({ ...message, scenarioContract })
-        : message.kind === 'tick'
-          ? worker.tick(message)
-          : Promise.resolve({});
+      if (message.kind === 'shutdown') return;
+      const msg = structuredClone(message);
+      const isInit = msg.kind === 'init';
+      if (isInit) { leanH = createLeanWorkerHarness({ init: msg, host: worker.host }); stepHook.fn = leanH.onStep; }
+      const operation = isInit
+        ? worker.init({ ...msg, scenarioContract })
+        : worker.tick({ ...msg, kind: 'tick' });
       Promise.resolve(operation).then((reply) => {
-        const envelope = {
-          kind: message.kind === 'init' ? 'ready' : 'tickDone',
-          seq: message.seq,
-          ...reply,
-        };
-        deliver(envelope);
-        if (message.kind === 'tick' && resolveTick) {
+        if (isInit) {
+          deliver({ kind: 'ready', seq: msg.seq, ...structuredClone(reply), leanTransport: leanH.ready });
+          return;
+        }
+        // The lean worker answers a clock command with ring records plus one durable message.
+        reply.commandSequence = Number.isSafeInteger(msg.commandSequence) ? msg.commandSequence : 0;
+        leanH.publish(reply, { deliver: (m) => deliver(structuredClone(m)) });
+        pumpLane(lane);
+        if (msg.steps > 0 && resolveTick) {
           const resolve = resolveTick;
           resolveTick = null;
           rejectTick = null;
-          resolve(envelope);
+          resolve(reply);
         }
       }, (error) => {
-        deliver({ kind: 'error', seq: message.seq, message: String(error?.message || error),
+        deliver({ kind: 'error', seq: msg.seq, message: String(error?.message || error),
           stack: error?.stack || null });
-        if (message.kind === 'tick' && rejectTick) {
+        if (rejectTick) {
           const reject = rejectTick;
           resolveTick = null;
           rejectTick = null;
@@ -65,7 +69,7 @@ test('worker pulse projectiles reach the weapon presenter and retire through the
   });
 
   const state = createGameState(4242);
-  const lane = createSimLaneRuntime({
+  lane = createSimLaneRuntime({
     state,
     registry: {},
     bus: createBus(),
