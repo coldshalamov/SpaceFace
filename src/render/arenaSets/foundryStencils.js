@@ -47,6 +47,8 @@ function bayExtents(bay) {
 
 
 const HAZARD_GAP = 10; // plate left bare between the machine and its paint
+// The smelter's floor grate runs to solid z + 102 while its mouth footprint ends at z + 76: the band starts past the grate.
+const SMELTER_HAZARD_GAP = 26;
 const HAZARD_BAND = 22; // width of a chevron band
 const CHEVRON_PITCH = 38;
 const CHEVRON_ARM = 9;
@@ -70,7 +72,7 @@ export function machineFootprints(plan) {
     if (m.kind === 'hearth') {
       out.push({ id: m.id, kind: 'hearth', x: m.x, z: m.z, halfX: m.halfX, halfZ: m.halfZ, open: [[0, 1], [0, -1], [1, 0], [-1, 0]] });
     } else if (m.kind === 'smelter') {
-      out.push({ id: m.id, kind: 'smelter', x: m.x, z: m.z, halfX: m.halfX, halfZ: m.halfZ, open: [[0, 1], [1, 0], [-1, 0]] });
+      out.push({ id: m.id, kind: 'smelter', x: m.x, z: m.z, halfX: m.halfX, halfZ: m.halfZ, gap: SMELTER_HAZARD_GAP, open: [[0, 1]] });
     }
   }
   return out;
@@ -93,8 +95,8 @@ function hazardRows(plan, blockers) {
       const ez = nx; // along the band
       const length = nx !== 0 ? fp.halfZ * 2 : fp.halfX * 2;
       const reach = nx !== 0 ? fp.halfX : fp.halfZ;
-      const ox = fp.x + nx * (reach + HAZARD_GAP); // band origin: the machine-side edge, centred along it
-      const oz = fp.z + nz * (reach + HAZARD_GAP);
+      const ox = fp.x + nx * (reach + (fp.gap ?? HAZARD_GAP)); // band origin: the machine-side edge, centred along it
+      const oz = fp.z + nz * (reach + (fp.gap ?? HAZARD_GAP));
       const count = Math.max(1, Math.floor(length / CHEVRON_PITCH));
       const centers = [];
       for (let i = 0; i < count; i++) centers.push((i - (count - 1) / 2) * CHEVRON_PITCH);
