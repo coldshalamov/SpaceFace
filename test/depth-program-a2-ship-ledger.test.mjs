@@ -156,7 +156,28 @@ class MiniNode {
     this.parentNode = null;
     this.attributes = new Map();
     this.listeners = new Map();
-    this.className = '';
+    // The panel's arrival branch marks rows with classList.add('orr-rise') (since 9b3b0f1930c),
+    // so the stand-in element carries a Set-backed classList; className is its space-joined view.
+    this.classes = new Set();
+    Object.defineProperty(this, 'className', {
+      configurable: true,
+      get: () => [...this.classes].join(' '),
+      set: (value) => {
+        this.classes = new Set(String(value ?? '').split(/\s+/).filter(Boolean));
+      },
+    });
+    this.classList = {
+      add: (...names) => { for (const name of names) this.classes.add(String(name)); },
+      remove: (...names) => { for (const name of names) this.classes.delete(String(name)); },
+      toggle: (name, force) => {
+        const key = String(name);
+        const want = force === undefined ? !this.classes.has(key) : Boolean(force);
+        if (want) this.classes.add(key);
+        else this.classes.delete(key);
+        return want;
+      },
+      contains: (name) => this.classes.has(String(name)),
+    };
     this.textContent = '';
     this.hidden = false;
     this.disabled = false;
