@@ -1053,8 +1053,27 @@ export function domMouseDownEvent(host, d = {}) {
       && telekinesisOwned(host.state)) {
     host._tkRightHeld = true;
     pushTelekinesisEdge(host, 'right', true);
+    const pn = host._tkPressNdc || (host._tkPressNdc = { x: 0, y: 0 });
+    pn.x = host._ndc ? host._ndc.x : 0; pn.y = host._ndc ? host._ndc.y : 0;
+    host._tkPressNdcSet = !!host._ndc;
   }
   host._kbmActivityPending = true;
+}
+
+// A telekinesis box is the rectangle drawn on screen, and the camera moves under a held drag (the entry
+// zoom kiss, the chase follow). The press corner was a world point taken when the button went down; at
+// the release it is taken again from where the pointer pressed on screen, with the camera as drawn now.
+// A second right-press edge inside an open cast only moves the sim's drag corner.
+function reseatTelekinesisPress(host, d) {
+  if (!telekinesisAimingOrOpening(host)) return;
+  let at = d && d.pressWorld;
+  if (!at && host._tkPressNdcSet && host.helpers?.raycastToPlane) {
+    at = host.helpers.raycastToPlane(host._tkPressNdc, host._tkPressRayHit || (host._tkPressRayHit = { x: 0, z: 0 }));
+  }
+  if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.z)) return;
+  const pending = host._tkPending || (host._tkPending = []);
+  if (pending.length >= TELEKINESIS_EDGE_CAP) return;
+  pending.push({ kind: 'right', pressed: true, x: at.x, z: at.z });
 }
 
 export function domMouseUpEvent(host, d = {}) {
@@ -1071,6 +1090,7 @@ export function domMouseUpEvent(host, d = {}) {
   if (d.button === 1) host._m1 = false;
   if (d.button === 2 && host._tkRightHeld) {
     host._tkRightHeld = false;
+    reseatTelekinesisPress(host, d);
     pushTelekinesisEdge(host, 'right', false);
   }
 }

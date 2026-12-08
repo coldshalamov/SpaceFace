@@ -2986,7 +2986,7 @@ export function createSimLaneRuntime({
     lastCameraFrame = frame; lastCameraGeneration = lifecycleGeneration;
   }
 
-  function raycastCursor() {
+  function raycastCursor(sx = cursorScreen.x, sy = cursorScreen.y) {
     // Camera/galactic-origin geometry belongs to presentation. The worker has
     // no renderer raycast helper: recompute at every presentation/input boundary,
     // even when the cursor has not moved, and ship changed world coordinates.
@@ -2994,10 +2994,20 @@ export function createSimLaneRuntime({
     const size = viewportSize();
     const mouse = state.settings?.controls?.mouse || {};
     const sensitivity = normalizePadSensitivity(mouse.sensitivity);
-    const centered = state.input?.autoFire || cursorScreen.x == null;
-    cursorNdc.x = centered || size.w <= 0 ? 0 : (cursorScreen.x / size.w * 2 - 1) * sensitivity;
-    cursorNdc.y = centered || size.h <= 0 ? 0 : (1 - cursorScreen.y / size.h * 2) * sensitivity * (mouse.invertY ? -1 : 1);
+    const centered = state.input?.autoFire || sx == null;
+    cursorNdc.x = centered || size.w <= 0 ? 0 : (sx / size.w * 2 - 1) * sensitivity;
+    cursorNdc.y = centered || size.h <= 0 ? 0 : (1 - sy / size.h * 2) * sensitivity * (mouse.invertY ? -1 : 1);
     return helpers.raycastToPlane(cursorNdc, cursorHit);
+  }
+
+  // The right button's press point, as a screen point. A telekinesis box is the rectangle the player
+  // draws on screen, but the camera moves under a held drag (the entry zoom kiss, the chase follow), so
+  // the press corner is projected again at release with the camera as drawn then.
+  const rightPress = { x: null, y: null };
+  function stampRightPressWorld(d) {
+    if (rightPress.x == null || state.mode !== 'flight') return;
+    const hit = raycastCursor(rightPress.x, rightPress.y);
+    if (hit && Number.isFinite(hit.x) && Number.isFinite(hit.z)) d.pressWorld = { x: hit.x, z: hit.z };
   }
 
   function rememberPointerPosition(pointer) {
@@ -3341,13 +3351,16 @@ export function createSimLaneRuntime({
         // The press carries the floor point under the pointer AT the press: seat the pointer first, since
         // coalesced moves are only applied once a frame.
         rememberPointerPosition(e);
+        if (e.button === 2) { rightPress.x = cursorScreen.x; rightPress.y = cursorScreen.y; }
         laneDomEvent(flightMouseDownDescriptor(e, currentCanvas, pointerDescriptor(e), st, captureCursorAim));
       },
       suppressContextMenu: true,
     });
     listen(window, 'mouseup', (e) => {
       rememberPointerPosition(e);
-      laneDomEvent(flightMouseUpDescriptor(e, captureCursorAim));
+      const up = flightMouseUpDescriptor(e, captureCursorAim);
+      if (e.button === 2) { stampRightPressWorld(up); rightPress.x = null; rightPress.y = null; }
+      laneDomEvent(up);
     }, { capture: true });
     listen(window, 'pointercancel', () => laneDomEvent({ type: 'blur' }));
     const pointerLockTarget = typeof document !== 'undefined' ? document : null;
