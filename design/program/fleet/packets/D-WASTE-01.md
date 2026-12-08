@@ -1,0 +1,37 @@
+# D-WASTE-01 — BATCH: a heist now really raises WANTED heat, and the WANTED line lives in one place
+
+Seat: deepseek. Batch packet: follow the Batch packets section of design/program/fleet/PROTOCOL.md (2 jobs; write the receipt at minute 0 and update each row as the job lands; commit each job the moment its checks pass; after minute 40 start no refuter or fix round). Do not push. No game boots.
+Checklist row: waste register #1 (heat:add has producers and no consumer; design/program/waste/00b-waste-audit report, W1) and #19 (the WANTED gate 0.15 hand-copied; design/program/waste/04-systems-world-meta report).
+
+Changes: two file-disjoint jobs below, each built by its own subagent, refuted by a fresh one, and committed on its own with its [fh2:<job id>] tag.
+Number: every job LANDED or REVERTED with the refuter's reason; each job's named tests pass at HEAD plus the batch through own-tree; `npm run -s check:sim:quick` (through `node scripts/fleet/game-lock.mjs run --`) must print sha256 5d8d588f010405a79ca5cd364d5f2d59ece6e4c61e59b103bcc436c84d320ccb after job 2. Job 1 changes behaviour on purpose (lead's design call): if it moves the quick hash, report the new hash in the receipt and do NOT re-record any golden.
+
+Budget: 60 minutes.
+
+## Job 1 — waste-heat-add-consumer: a heist raises WANTED heat (riskiest, do first)
+Files: src/systems/heat.js, test/heat-add-consumer.test.mjs (new)
+- Today four plants emit `heat:add` { delta, reason } and nothing listens: src/systems/plants/heistVanesOwnHull.js:155 (3), heistWarshipPourPlate.js:104 (2), heistWholeString.js:112 (2), jobBorrowedAccordingToYou.js:78 (1). `git grep -n "heat:add" -- src` confirms zero `bus.on('heat:add'`. Do not edit the plants.
+- heat.js owns player.heat and already has the one raise path `_raise(delta, reason, facts)` (~heat.js:641, run-sealed and clamped to 0..1). In `init`, beside the `faction:aggro` listener (~heat.js:405) add:
+  `bus.on('heat:add', (p) => { const d = Number(p && p.delta); if (!Number.isFinite(d) || d <= 0) return; this._raise(d, (p && typeof p.reason === 'string' && p.reason) || 'heat:add'); });`
+  Add a comment naming the producers above. No other file changes.
+- Test (new test/heat-add-consumer.test.mjs, copy makeBus/boot from test/heat-onboarding-victim.test.mjs): (a) emit `heat:add` { delta: 0.2, reason: 'whole_string_heist' } and player.heat becomes 0.2 and `heat:changed` fires with level >= 1; (b) delta 0, negative, NaN or missing payload leaves heat unchanged; (c) heat clamps at 1 after two big adds; (d) a sealed run (use the same seal setup as the nearest existing heat test; `git grep -n isRunSealed -- test | head`) ignores it.
+Checks: `node scripts/test-kit/own-tree.mjs --own=src/systems/heat.js,test/heat-add-consumer.test.mjs -- node --test test/heat-add-consumer.test.mjs test/heat-onboarding-victim.test.mjs test/heat-wanted-victim.test.mjs test/heat-suspicion-line.test.mjs test/town-jobs-heists-part1.test.mjs test/town-jobs-heists-part2.test.mjs`; check:sim:quick through game-lock (report the hash either way).
+
+## Job 2 — waste-wanted-threshold-one: every WANTED gate reads the heat system's one constant
+Files: src/systems/difficultyDirector.js, src/systems/encounterDirector.js, src/law/authorityResponse.js, src/ui/kit/temperature.js, test/wanted-threshold-one.test.mjs (new)
+- heat.js already has `const WANTED_THRESHOLD = 0.15` and exports it as `THRESHOLD` (~heat.js:1014); six files already import it. Four hand copies remain, all value 0.15, all moved with identical behaviour:
+  - src/systems/difficultyDirector.js:69 `const WANTED_HEAT = 0.15;` (used :97): replace with `import { THRESHOLD as WANTED_HEAT } from './heat.js';` among the imports and delete the const and its "mirrors" comment.
+  - src/systems/encounterDirector.js:5689 `h >= 0.15`: use `THRESHOLD`; change the existing import at :171 to `import { heatLevelFor, THRESHOLD as WANTED_THRESHOLD } from './heat.js';` and write `h >= WANTED_THRESHOLD`, dropping the "mirrors" comment.
+  - src/law/authorityResponse.js:187 `export const LAW_RESPONSE_INTERCEPT_HEAT = 0.15;`: `import { THRESHOLD } from '../systems/heat.js';` and `export const LAW_RESPONSE_INTERCEPT_HEAT = THRESHOLD;`. First `git grep -n "authorityResponse" -- src/systems/heat.js src/onboarding src/data` to make sure heat.js does not import back into authorityResponse (an import cycle); if it does, drop this site and say so.
+  - src/ui/kit/temperature.js:27 `(state?.player?.heat ?? 0) >= 0.15`: import `{ THRESHOLD as WANTED_THRESHOLD } from '../../systems/heat.js'` and use it; update the README row at src/ui/kit/README.md:9 only if it prints "0.15" as a literal (say "the WANTED threshold").
+- Dropped on purpose (another queued packet owns src/ui/hud.js): the three copies at hud.js:3735, 5686, 5787. Say so in the receipt; do not touch hud.js.
+- src/data/mail.js:355 `HEAT(0.15)` and src/data/heatLure.js:60 stay: data files do not import systems.
+- Test (new test/wanted-threshold-one.test.mjs): import THRESHOLD, LAW_RESPONSE_INTERCEPT_HEAT, and assert `LAW_RESPONSE_INTERCEPT_HEAT === THRESHOLD`, `lawResponseTierFor(THRESHOLD) === 'intercept'` and just below is not intercept, `deriveTemperature({ player: { heat: THRESHOLD } }, 'flight') === 'wanted'` and just below is not. Then `git grep -nE ">= ?0\.15" -- src/systems/difficultyDirector.js src/systems/encounterDirector.js src/law/authorityResponse.js src/ui/kit/temperature.js` must print nothing; paste that in the receipt.
+Checks: `node scripts/test-kit/own-tree.mjs --own=src/systems/difficultyDirector.js,src/systems/encounterDirector.js,src/law/authorityResponse.js,src/ui/kit/temperature.js,test/wanted-threshold-one.test.mjs -- node --test test/wanted-threshold-one.test.mjs` plus up to 4 existing tests that import those files (`git grep -l "difficultyDirector\|authorityResponse" -- test | head -4`); check:sim:quick through game-lock (exact hash unless job 1 moved it, then the same hash as after job 1).
+
+Shared checkout: several agents edit this folder at once. Before editing any file, run `git diff --quiet -- <file>`. If it is not clean, use scripts/fleet/own-commit.sh (PROTOCOL.md rule 2) or skip the job and list it in the receipt. Preserve line endings: run `file <path>` before and after, because some files are CRLF. Never run git reset, restore, checkout --, clean, stash, merge or rebase. Never `git add` a path that is not your job's. Commit only with paths: `git commit -m "<plain sentence> [fh2:<job id>]" -- <paths>`; a bare `git commit` takes every other agent's staged files. Check through `node scripts/test-kit/own-tree.mjs --own=<that job's files> -- <command>`. A red that shows only without --own is someone else's in-flight work. check:sim:quick only through game-lock. Never run `grep -r` from the repo root (use `git grep`). A new event or flag names its consumer and a test that fires it; a delete greps for leftovers (imports, tests, docs that name it).
+
+Keep list (polish adds, never rips out): the Foundry is an enclosed factory hall with downward gravity; the open-space arenas stay open space; the worn-metal neon industrial look stays, punk only as a slight drift; the HUD's typographic voice, the title screen, the ship model and the three verbs (rope, throw, telekinesis) stay.
+
+## Do not touch
+src/systems/survivalArena.js, src/systems/swarmArena.js, src/core/timeEffects.js, src/systems/heroBeat.js, src/ui/hud.js, src/systems/plants/*, design/program/engine/replays, and anything outside each job's files.
