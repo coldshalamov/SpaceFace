@@ -21,21 +21,21 @@ test('an unnamed cook step adds no second stage label', () => {
   // POLISH-2: a finished pass reads as a verdict. "11 of 11" under a 90 % bar read as done-but-not,
   // on every load; the line must not quote a completed fraction beside the bar's own shortfall.
   assert.equal(plainWorkDetail({ kind: 'textures', completed: 11, total: 11 }, { total: 11, milestones: 0 }),
-    'The pictures are ready');
+    'The floodlights are hung');
   assert.equal(plainWorkDetail({ kind: 'programs', completed: 40, total: 40 }, { total: 40, milestones: 0 }),
     'The lights are warm');
   assert.equal(plainWorkDetail({ kind: 'geometry', completed: 27, total: 27 }, { total: 27, milestones: 0 }),
     'Every piece is placed');
   // The live count keeps counting until the last unit lands.
   assert.equal(plainWorkDetail({ kind: 'textures', completed: 10, total: 11 }, { total: 11, milestones: 0 }),
-    'Getting the pictures ready — 10 of 11');
+    'Hanging the floodlights — 10 of 11');
   // A denominator that grew mid-pass is honest again (the pass is no longer finished).
   assert.equal(plainWorkDetail({ kind: 'textures', completed: 11, total: 17 }, { total: 17, milestones: 0 }),
-    'Getting the pictures ready — 11 of 17');
+    'Hanging the floodlights — 11 of 17');
 });
 
 test('a running pass names the line, and a finished set holds one verdict', () => {
-  // FRAME-QA-4 row 12: two passes share the 90 % band, so the line flipped "The pictures are ready"
+  // FRAME-QA-4 row 12: two passes share the 90 % band, so the line flipped "The floodlights are hung"
   // -> "Every piece is placed" while the load was parked. The pass still landing owns the line.
   assert.equal(plainWorkDetail({ kind: 'textures', completed: 11, total: 11 }, {
     total: 38, milestones: 0, lastCompletedKind: 'textures',
@@ -46,4 +46,19 @@ test('a running pass names the line, and a finished set holds one verdict', () =
   assert.equal(plainWorkDetail({ kind: 'textures', completed: 11, total: 11 }, {
     total: 38, milestones: 0, lastCompletedKind: 'geometry', pending: null,
   }), 'Every piece is placed');
+});
+
+test('a count never goes backwards: one overall figure that rises, and a lower one is dropped (showframes-loading-alive)', () => {
+  const floor = { max: 0 };
+  const first = plainWorkDetail({ kind: 'textures', completed: 19, total: 35 }, {
+    completed: 19, total: 35, milestones: 0, pending: { kind: 'textures', completed: 19, total: 35 } }, floor);
+  assert.equal(first, 'Hanging the floodlights — 19 of 35');
+  // The next pass starts at 1 of 2: the overall figure is what is shown, and it only rises.
+  const next = plainWorkDetail({ kind: 'geometry', completed: 1, total: 2 }, {
+    completed: 20, total: 37, milestones: 0, pending: { kind: 'geometry', completed: 1, total: 2 } }, floor);
+  assert.equal(next, 'Pieces placed — 20 of 37');
+  // A stage that restarts its own tally cannot print a smaller number: the words stay, the count goes.
+  const reset = plainWorkDetail({ kind: 'programs', completed: 1, total: 2 }, {
+    completed: 1, total: 2, milestones: 0, pending: { kind: 'programs', completed: 1, total: 2 } }, floor);
+  assert.equal(reset, 'Lights warmed');
 });

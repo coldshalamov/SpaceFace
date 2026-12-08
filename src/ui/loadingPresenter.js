@@ -239,7 +239,7 @@ export function systemsOnlineDetail(completed, total) {
 // receipts carry no total — they arrive as warm-up milestones instead.
 const WORK_KIND_WORDS = Object.freeze({
   geometry: 'Pieces placed',
-  textures: 'Getting the pictures ready',
+  textures: 'Hanging the floodlights',
   programs: 'Lights warmed',
   'first-draws': 'Lining up the first view',
   meshes: 'Raising the arena',
@@ -250,7 +250,7 @@ const WORK_KIND_WORDS = Object.freeze({
 // count above: when the last unit lands, the line says so.
 const WORK_KIND_DONE_WORDS = Object.freeze({
   geometry: 'Every piece is placed',
-  textures: 'The pictures are ready',
+  textures: 'The floodlights are hung',
   programs: 'The lights are warm',
   'first-draws': 'The first view is lined up',
   meshes: 'The arena is up',
@@ -265,8 +265,8 @@ export const COOK_STEP_WORDS = Object.freeze([
   ['library', 'Preparing ships'],
   ['pipeline', 'Lights nearly warm'],
   ['drain', 'Lights nearly warm'],
-  ['residency', 'Getting the pictures ready'],
-  ['gpu', 'Getting the pictures ready'],
+  ['residency', 'Hanging the floodlights'],
+  ['gpu', 'Hanging the floodlights'],
   ['sector', 'Placing the last pieces'],
   ['seal', 'Preparing the first look'],
   ['capture', 'Preparing the first look'],
@@ -283,7 +283,21 @@ export function plainCookWords(step) {
   // stage that already said "Warming the lights"; two vague sentences read as two stages.
   return '';
 }
-export function plainWorkDetail(receipt, work) {
+// One overall count that only rises. The per-pass "19 of 35" restarts when the next pass begins
+// ("1 of 2"), which read as the load going backwards. The count is the sum over every pass seen so
+// far; `floor` (one object per launch) remembers the highest figure shown, and a figure below it
+// is left off, so the words stay and the numbers never fall.
+function countedWords(words, completed, total, floor) {
+  const done = Math.floor(Number(completed));
+  const all = Math.floor(Number(total));
+  if (!(all > 0) || !(done >= 0)) return words;
+  if (floor) {
+    if (done < floor.max) return words;
+    floor.max = done;
+  }
+  return `${words} — ${done} of ${all}`;
+}
+export function plainWorkDetail(receipt, work, floor = null) {
   if (!receipt) return '';
   if (receipt.kind === 'cook-step') {
     return plainCookWords(receipt.step);
@@ -294,7 +308,10 @@ export function plainWorkDetail(receipt, work) {
   const pending = work && work.pending;
   if (pending && Number.isFinite(pending.total) && pending.total > 0) {
     const words = WORK_KIND_WORDS[pending.kind] || 'Preparing';
-    return `${words} — ${pending.completed} of ${pending.total}`;
+    const overall = work && Number.isFinite(work.completed) && Number.isFinite(work.total) && work.total > 0;
+    return overall
+      ? countedWords(words, work.completed, work.total, floor)
+      : countedWords(words, pending.completed, pending.total, floor);
   }
   // Every counted pass is in: one verdict holds, named by the pass that finished last, so a
   // repeating completion report cannot alternate the words.
@@ -304,7 +321,7 @@ export function plainWorkDetail(receipt, work) {
   const total = Number(receipt.total);
   if (Number.isFinite(done) && Number.isFinite(total) && total > 0) {
     if (done >= total) return WORK_KIND_DONE_WORDS[kind] || 'Preparing the scene';
-    return `${words} — ${done} of ${total}`;
+    return countedWords(words, done, total, floor);
   }
   return words;
 }
@@ -735,6 +752,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     overlay.addEventListener?.('pointermove', retainedPointerMove, { passive: true });
     needsPointerBridge = false;
   }
+  // Highest work count shown this launch; a count below it is dropped, never shown backwards.
+  const countFloor = { max: 0 };
   function clearWork() {
     if (workTimer !== null) clearTimeout(workTimer);
     workTimer = null; pendingWork = null; pendingWorkReceipt = null;
@@ -750,7 +769,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     revealStageTimer = null;
   }
   // UI-VEIL-1: a numeral that has stood still for PCT_STALL_MS reads as a hung game. The row is
-  // marked data-stalled; the stylesheet then hides the numeral and runs a light along the filled
+  // marked data-stalled; the stylesheet then dims the numeral (never hides it) and runs a light along the filled
   // bar (none under reduced motion, where the numeral stays). The next numeral change clears it.
   // The bands and the stage reports are untouched: this only changes how a held value is shown.
   let pctShown = null, pctSince = 0;
@@ -791,7 +810,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       const latest = pendingWorkReceipt; pendingWorkReceipt = null;
       ring?.report({ ...activeStage, progress: current.progress });
       if (detail && (current.total > 0 || current.milestones > 0)) {
-        const words = plainWorkDetail(latest, current);
+        const words = plainWorkDetail(latest, current, countFloor);
         if (words) {
           if (detail.textContent !== words) detail.textContent = words;
         } else {
@@ -895,7 +914,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const fresh = wasHidden || stage.reset === true;
     const changed = !activeStage || activeStage.id !== stage.id || fresh;
     if (changed) { session++; clearWork(); accumulator = createBootWorkAccumulator(stage); }
-    if (fresh) resetStall();
+    if (fresh) { resetStall(); countFloor.max = 0; }
     activeStage = stage;
     // A launch that starts a new veil gives the HUD and the screens back to the shell (bootEntry
     // mirrors this into body.sf-boot-open); the pre-roll raises it again for flight.

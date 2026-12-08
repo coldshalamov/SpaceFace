@@ -119,8 +119,8 @@ test('a launch shows the place picture; the film belongs to the cold boot', () =
   assert.match(SRC, /if \(placeShown\) \{\s*\/\/ The film stays paused under a place[^]*?const film = artwork\(\);\s*if \(film !== NO_ART\) \{ film\.stop\(\); detachPointer\(\);[^}]*\}\s*return;/, why);
   assert.match(CSS, /\[data-loading-scene\] :is\(\.boot-video, \.boot-canvas, \.boot-meta, \.boot-instrument, \.boot-wordmark, \.boot-scrim\) \{ display:none !important; \}/, why);
   assert.doesNotMatch(CSS, /\[data-loading-scene\]\.boot-video-live/, why);
-  // The place plate keeps its slow push-in and its shade.
-  assert.match(CSS, /\.boot-dest__art\.is-ready \{ opacity:1; animation:boot-dest-drift 30s/, why);
+  // The place plate keeps a slow endless drift (a 100 s cold start must never look frozen) and its shade.
+  assert.match(CSS, /\.boot-dest__art\.is-ready \{ opacity:1; animation:boot-dest-drift 48s ease-in-out infinite alternate/, why);
   assert.match(CSS, /\.boot-dest__shade \{/, why);
   // A Continue before its sector is named reads as the verb the player pressed.
   assert.match(SRC, /const RESTORE_DESTINATION = 'Continue';/);
