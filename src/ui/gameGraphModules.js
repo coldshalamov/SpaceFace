@@ -1108,7 +1108,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/forceLanguage/sweptSurfaceBatch.js",
   "../render/vfx/livingVfxCatalog.js",
   "../render/vfx/materialFlow.js",
-  "../render/vfx/forceParticleFlow.js",
+
   "../render/vfx/actionPrimitives.js",
   "../render/vfx/actionEventRecipes.js",
   "../render/presentedAnchor.js",
@@ -1233,7 +1233,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/weapons/scarSeats.js",
   "../render/weapons/playerSurfaceSplash.js",
   "../render/combat/impactEventRecord.js",
-  "../render/vfx/quarksSystem.js",
   "../render/weapons/presenter.js",
   "../render/weapons/index.js",
   "../render/combat/phasedExplosions.js",

@@ -12,7 +12,6 @@ import {
   resetInstancedSpriteBuckets,
   writeInstancedSpriteFields,
 } from '../src/render/combat/instancedSpritePool.js';
-import { QuarksVfxSystem } from '../src/render/vfx/quarksSystem.js';
 
 test('vfxBudget is a fixed preset cap: on exactly for integrated/software/low targets (kill switch removed)', () => {
   const discrete = { render: { gpu: { tier: 'discrete' } }, settings: { video: { qualityPreset: 'high' } } };
@@ -129,16 +128,3 @@ test('InstancedSpritePool caps bucket counts, smoke scale, and per-frame overdra
   assert.ok(buckets.budgetDropped > 0, 'excess overdraw sprites gracefully dropped');
 });
 
-test('QuarksVfxSystem scales burst counts and caps additive particles under vfxBudget', () => {
-  const scene = new THREE.Scene();
-  const q = new QuarksVfxSystem();
-  q.attach(scene);
-  q.setBudgetActive(true);
-  for (let i = 0; i < 20; i++) q.spawnImpact(0, 0, 0, 0, 1, 0, false, 3);
-  assert.ok(q.impactSpall.particleNum <= VFX_BUDGET.quarksAdditiveCaps.impactSpall,
-    `impactSpall (${q.impactSpall.particleNum}) capped at ${VFX_BUDGET.quarksAdditiveCaps.impactSpall}`);
-  for (let i = 0; i < 20; i++) q.spawnShieldBreak(0, 0, 0, 24);
-  assert.ok(q.shieldShards.particleNum <= VFX_BUDGET.quarksAdditiveCaps.shieldShards,
-    `shieldShards (${q.shieldShards.particleNum}) capped at ${VFX_BUDGET.quarksAdditiveCaps.shieldShards}`);
-  q.dispose();
-});

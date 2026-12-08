@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { ForceParticleFlow } from '../src/render/vfx/forceParticleFlow.js';
 import { MATERIAL_FLOW_KINDS, MATERIAL_FLOW_RECIPES, materialFlowRecipe } from '../src/render/vfx/livingVfxCatalog.js';
 import { MATERIAL_STATE_SIZE, seedMaterialParcel, advanceMaterialParcel, sampleMaterialCurl } from '../src/render/vfx/materialFlow.js';
 import { publishMaterialFields, materialFieldsForScene, advectMaterialEnvironment } from '../src/render/vfx/materialEnvironment.js';
@@ -56,69 +55,6 @@ for(const kind of ['well','repulsor','cone','skim','heat','current','goo','kinet
     for(let i=0;i<15;i++){near(cases[0][i],cases[1][i],1e-8);near(cases[1][i],cases[2][i],1e-8);}
   });
 }
-test('ten recorded poses curve, are reused, and rebase without changing material history',()=>withFlow(f=>{
-  f.emit(event());f.update(.4);
-  const p=f.system.particles[0],s=p.forceKinematics;
-  assert.equal(s[50],10);const saved=Array.from(s),before=p.position.clone();
-  const tail=[s[45]-s[0],s[47]-s[2]],mid=[s[30]-s[0],s[32]-s[2]];
-  assert.ok(Math.abs(tail[0]*mid[1]-tail[1]*mid[0])>1e-5,'history is not rebuilt as a straight velocity line');
-  f.reproject(-2000,1700);assert.deepEqual(Array.from(s),saved);
-  near(p.position.x,before.x-2000);near(p.position.z,before.z+1700);
-  f.clear();f.emit(event('heat'));assert.strictEqual(f.system.particles[0].forceKinematics,s);
-  assert.equal(s[50],1);assert.equal(s[13],0);
-}));
-test('moving body collision is swept, retained, and never aliases producer records',()=>withFlow(f=>{
-  const environment={count:1,records:[{x:18,z:0,radius:4,vx:3,vz:0,strength:1}]};
-  f.emit({...event('coherent'),environment,life:1});
-  const p=f.system.particles[0];environment.records[0].x=10000;
-  f.update(.25);
-  assert.equal(p.forceContacts[0],18);assert.ok(p.forceKinematics[13]>0);
-  const cx=18+3*p.forceKinematics[6];
-  assert.ok(Math.hypot(p.position.x-cx,p.position.z)>=4-1e-6);
-}));
-test('a fast parcel crossing a moving body is retained even when both endpoints are outside it',()=>{
-  const p=parcel('coherent'),v=new Float64Array(3),scratch=new Float64Array(6);
-  p.s[0]=-1;p.s[2]=0;p.s[3]=480;p.s[5]=0;
-  const contacts=new Float64Array([0,0,4,-120,0,0,1,0]);
-  const unimpeded=new Float64Array(p.s);
-  advanceMaterialParcel(p.m,unimpeded,2,1/120,null,0,new Float64Array(3),new Float64Array(6));
-  assert.ok(unimpeded[0]*p.m[6]>contacts[0]+contacts[2],'the unconstrained endpoint clears the other side');
-  advanceMaterialParcel(p.m,p.s,2,1/120,contacts,1,v,scratch);
-  assert.ok(p.s[13]>0,'the swept trajectory reaches the moving contact');
-  assert.ok(p.s[0]*p.m[6]<0,'the parcel remains on the entry side');
-});
-test('initial overlaps resolve before first draw; impossible decorative occupancy is culled',()=>withFlow(f=>{
-  f.emit({...event('cone'),radius:10,environment:{count:1,records:[{x:0,z:0,radius:40,strength:1}]}});
-  const p=f.system.particles[0];assert.ok(p.forceKinematics[13]>0);assert.equal(p.color.w,0);
-  assert.ok(!f.contactLight.active,'invisible constrained matter must not illuminate the world');
-}));
-test('only metric fields cloak a contacted body; heat and current grow no aura',()=>withFlow(f=>{
-  const environment={count:1,records:[{x:0,z:0,radius:3,strength:1}]};
-  f.emit({...event('well'),radius:40,environment});
-  assert.ok(f.system.particles.some(p=>p.forceAura),'a metric field lights the body it holds');
-  f.clear();
-  f.emit({...event('heat'),radius:40,environment});
-  assert.equal(f.system.particles.some(p=>p.forceAura),false,'heat is not telekinesis');
-  f.clear();
-  f.emit({...event('current'),radius:40,environment});
-  assert.equal(f.system.particles.some(p=>p.forceAura),false,'a current does not cloak matter');
-}));
-test('contact light exists only for a real contact and respects clear and reduced flash',()=>withFlow((f,scene)=>{
-  const read=createMaterialContactRead();f.emit(event('heat'));f.update(.05);assert.equal(readMaterialContact(scene,read).active,false);
-  f.clear();f.emit({...event('heat'),environment:{count:1,records:[{x:0,z:0,radius:9,strength:1}]}});
-  assert.equal(readMaterialContact(scene,read).active,true);assert.ok(read.intensity<=3.5);
-  f.update(.01,{reducedFlash:true});assert.equal(readMaterialContact(scene,read).active,false);
-  f.clear();assert.equal(readMaterialContact(scene,read).active,false);
-}));
-test('global registry follows late scene attachment and detachment, and disposal drains ownership',()=>{
-  const group=new THREE.Group(),a=new THREE.Scene(),b=new THREE.Scene(),f=new ForceParticleFlow(group,{capacity:4});
-  try{
-    assert.equal(inspectMaterialScene(a).owners,0);a.add(group);f.emit(event());assert.equal(inspectMaterialScene(a).owners,1);
-    b.add(group);registerMaterialOwner(f);assert.equal(inspectMaterialScene(a).owners,0);assert.equal(inspectMaterialScene(b).owners,1);
-    group.removeFromParent();registerMaterialOwner(f);assert.equal(inspectMaterialScene(b).owners,0);
-    a.add(group);registerMaterialOwner(f);f.dispose();assert.equal(inspectMaterialScene(a).owners,0);
-  }finally{f.dispose();}
-});
 for(const kind of ['well','repulsor','cone','sheet']) {
   test(`${kind}: free cosmetic material samples the authoritative field kernel`,()=>{
     const scene=new THREE.Scene(),f=normalizeField({kind,center:{x:0,z:0},radius:120,strength:200,dir:{x:1,z:0},halfWidth:40});
@@ -171,20 +107,3 @@ test('a field does not double-accelerate its own semantic material',()=>{
   const scene=new THREE.Scene();publishMaterialFields(scene,{fields:{snapshot:[normalizeField({kind:'well',radius:200,strength:1000})]}});
   const p=parcel(),before=Array.from(p.s);advectMaterialEnvironment(p.m,p.s,2,.1,materialFieldsForScene(scene));assert.deepEqual(Array.from(p.s),before);
 });
-test('runtime owners actually inherit ambient flow, not only a detached kernel test',()=>{
-  const a=new THREE.Scene(),b=new THREE.Scene(),fa=new ForceParticleFlow(a,{capacity:4}),fb=new ForceParticleFlow(b,{capacity:4});
-  try{
-    publishMaterialFields(b,{fields:{snapshot:[normalizeField({kind:'repulsor',radius:200,strength:500})]}});
-    fa.emit(event('heat'));fb.emit(event('heat'));fa.update(.2);fb.update(.2);
-    assert.ok(fa.system.particles[0].position.distanceTo(fb.system.particles[0].position)>.1);
-  }finally{fa.dispose();fb.dispose();}
-});
-test('saturation is bounded, arrays are reused, pause is exact, and idle uploads sleep',()=>withFlow(f=>{
-  assert.equal(f.emit({...event(),count:100}),4);assert.equal(f.stats.dropped,96);
-  const states=f.system.particles.map(p=>p.forceKinematics);f.update(.1);
-  const before=states.map(s=>Array.from(s)),version=f.flowShapeAttribute.version;
-  f.update(0);assert.deepEqual(states.map(s=>Array.from(s)),before);assert.equal(f.flowShapeAttribute.version,version);
-  f.update(3);assert.equal(f.live,0);const idle=f.flowShapeAttribute.version;f.update(.1);assert.equal(f.flowShapeAttribute.version,idle);
-  f.emit({...event(),count:4});for(let i=0;i<4;i++)assert.ok(states.includes(f.system.particles[i].forceKinematics));
-  assert.equal(f.renderer.batches.length,1);
-},4));

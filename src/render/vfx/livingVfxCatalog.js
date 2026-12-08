@@ -33,8 +33,8 @@ export function materialFlowRecipe(kind) {
 /** Complete top-level review map, not a claim that unlike effects use the same primitive. */
 export const LIVING_VFX_FAMILIES = Object.freeze({
   metric: Object.freeze({ verb: 'constrain / draw / repel / channel', owners: ['fieldForcePresentation', 'bombPresentation', 'gyreSnarePresentation'], keep: 'truthful boundary; empty-space motion; independent release' }),
-  kinetic: Object.freeze({ verb: 'hit / fracture / ricochet', owners: ['particleShards', 'quarksSystem', 'arcadeStructuralFx', 'explosionRupture'], keep: 'signed contact axis; lit solid fragments; no magic orbit' }),
-  thermal: Object.freeze({ verb: 'ignite / vent / rupture', owners: ['quarksSystem', 'energyMaterials', 'explosionRupture', 'gasVolumeField'], keep: 'hot front, dark cavity, cooling transport; no shrinking fireball' }),
+  kinetic: Object.freeze({ verb: 'hit / fracture / ricochet', owners: ['particleShards', 'gpuParticlePool', 'arcadeStructuralFx', 'explosionRupture'], keep: 'signed contact axis; lit solid fragments; no magic orbit' }),
+  thermal: Object.freeze({ verb: 'ignite / vent / rupture', owners: ['gpuParticlePool', 'energyMaterials', 'explosionRupture', 'gasVolumeField'], keep: 'hot front, dark cavity, cooling transport; no shrinking fireball' }),
   coherent: Object.freeze({ verb: 'collimate / cut / drill', owners: ['weaponDischargePool', 'energyBoltPool', 'persistentBeams', 'toolConduit'], keep: 'source, axis, actual endpoint; no radial burst substituting for a beam' }),
   propulsion: Object.freeze({ verb: 'accelerate / brake / coast', owners: ['plasmaStream', 'continuousPlume', 'rcsImpulse', 'familyFleet', 'engineTrailSurfaces'], keep: 'nozzle-local force; long world-space history; never warp the recorded path' }),
   induction: Object.freeze({ verb: 'bridge / branch / interrupt', owners: ['emergentPrimitivePools', 'bombDetonationVfx', 'combatContactVfx'], keep: 'real contacts and sequential junctions, not a recoloured Well' }),
