@@ -7,28 +7,38 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { vfx, resolveMasslineAccessibilityPolicy } from '../src/render/vfx.js';
+import { presentedAnchorXZ } from '../src/render/presentedAnchor.js';
 import { NpcCableFx } from '../src/render/combat/npcCableFx.js';
 
 async function fixture(t) {
-  const worker = createSimHost();
+  const stepHook = { fn: null };
+  const worker = createSimHost({ onStep: step => stepHook.fn?.(step) });
+  let leanH = null;
   const scenarioContract = JSON.parse(readFileSync(
     new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8',
   ));
-  let deliver, resolveTick, rejectTick, requestedSteps = 1;
+  let lane, deliver, resolveTick, rejectTick, requestedSteps = 1;
   const state = createGameState(4242);
-  const lane = createSimLaneRuntime({ state, registry: {}, bus: createBus(),
+  lane = createSimLaneRuntime({ state, registry: {}, bus: createBus(),
     flags: { lane: 'worker', warnings: [], sab: false },
     channelFactory: () => ({
       post(message) {
         if (message.kind === 'shutdown') return worker.shutdown();
-        const operation = message.kind === 'init'
-          ? worker.init({ ...message, scenarioContract }) : worker.tick({ ...message, steps: requestedSteps });
+        const isInit = message.kind === 'init';
+        if (isInit) { leanH = createLeanWorkerHarness({ init: message, host: worker.host }); stepHook.fn = leanH.onStep; }
+        const operation = isInit
+          ? worker.init({ ...message, scenarioContract })
+          : worker.tick({ ...message, kind: 'tick', steps: requestedSteps });
         Promise.resolve(operation).then(reply => {
-          const envelope = { kind: message.kind === 'init' ? 'ready' : 'tickDone', seq: message.seq, ...reply };
           // Match the worker boundary: no shared attachment objects can leak into the renderer.
-          deliver(structuredClone(envelope));
-          if (message.kind === 'tick') resolveTick(envelope);
+          if (isInit) { deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply, leanTransport: leanH.ready })); return; }
+          // The lean worker answers a clock command with ring records plus one durable message.
+          reply.commandSequence = Number.isSafeInteger(message.commandSequence) ? message.commandSequence : 0;
+          leanH.publish(reply, { deliver: m => deliver(structuredClone(m)) });
+          pumpLane(lane);
+          resolveTick(reply);
         }, error => {
           deliver({ kind: 'error', seq: message.seq, message: error.message });
           rejectTick?.(error);
@@ -124,8 +134,18 @@ for (const controlMode of ['bounty_contest', 'wingman_brace', 'npc_tow']) {
     link.lastTension = link.tetherPolicy.break.maxTension * 0.9;
     await f.tick(); f.draw();
     assert.equal(f.visible()[0], cable, 'the mesh is pooled across moving worker replies');
-    assert.ok(f.state.entities.get(owner.id).pos.z > 0, 'a real native-body step publishes a moved endpoint');
-    assertAnchors(cable, f.state.entities.get(owner.id).pos, f.state.entities.get(target.id).pos);
+    // The lean transport publishes poses through the render table, not the entity facade: read the drawn
+    // pose the way the renderer does, and hold it on the facade the cable follows.
+    f.state.render.frameRecord = { presentedTimeS: f.worker.host.state.simTime };
+    const drawn = id => {
+      const entity = f.state.entities.get(id), out = presentedAnchorXZ(entity, 1, { x: 0, z: 0 }, -1, f.state);
+      entity.pos.x = out.x; entity.pos.z = out.z;
+      return out;
+    };
+    const drawnOwner = drawn(owner.id), drawnTarget = drawn(target.id);
+    f.draw();
+    assert.ok(drawnOwner.z > 0, 'a real native-body step publishes a moved endpoint');
+    assertAnchors(cable, drawnOwner, drawnTarget);
     assert.equal(cable.children[0].material.uniforms.uTension.value, 0.9);
     assert.notDeepEqual(cable.children[0].material.uniforms.uColor.value, color);
     assert.ok(Math.abs(cable.children[0].geometry.attributes.position.getZ(1)

@@ -27,6 +27,7 @@ import { createCatalogStationRestore } from '../src/save/catalogStationRestore.j
 import { createBus } from '../src/core/eventBus.js';
 import { createRunState } from '../src/core/runState.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createDomainDiffer } from '../scripts/lib/simReadModel.mjs';
 import { beginBootWork } from '../src/core/bootWork.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
@@ -1128,14 +1129,16 @@ test('worker sector serial survives event replay until its current cook settles'
     flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
     channelFactory: () => ({ post: m => posts.push(m), onMessage: fn => { receive = fn; }, terminate() {} }) });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq, stateTick: 0, domainUpdates: [] });
+  const leanH = createLeanWorkerHarness({ init: posts[0], host: { pendingEvents: [] } });
+  receive({ kind: 'ready', seq: posts[0].seq, stateTick: 0, domainUpdates: [], leanTransport: leanH.ready });
   await lane.readyPromise;
   bus.on('sector:enter', () => { pipeline = evaluate(pipelineCode, f.owner, f.values); });
   const worker = { world: { currentSectorId: 'ceres', enterSerial: 7 } };
   const differ = createDomainDiffer();
   const updates = differ.diff(worker, 1).updates;
-  receive({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60, domainUpdates: updates,
-    events: [{ t: 'sector:enter', p: { sectorId: 'ceres', enterEpoch: 7 }, m: 'flight', es: 7 }] });
+  leanH.publish({ tick: 1, stateTick: 1, simTime: 1 / 60, domainUpdates: updates, commandSequence: 0,
+    events: [{ t: 'sector:enter', p: { sectorId: 'ceres', enterEpoch: 7 }, m: 'flight', es: 7 }] }, { deliver: receive });
+  pumpLane(lane);
   assert.ok(pipeline, 'the real replay delivered the enter');
   assert.equal(f.state.world.enterSerial, 7, 'the canonical serial remains after the temporary event shim');
   pending.resolve({ ok: true });
@@ -1147,9 +1150,10 @@ test('worker sector serial survives event replay until its current cook settles'
   worker.world.enterSerial = 8;
   getLoadSession(f.state.render).holds.sectorShellAdmission = true;
   getLoadSession(f.state.render).holds.sectorShellAdmissionSerial = 8;
-  receive({ kind: 'clockTick', stateTick: 2, simTime: 2 / 60,
+  leanH.publish({ tick: 2, stateTick: 2, simTime: 2 / 60, commandSequence: 0,
     domainUpdates: differ.diff(worker, 2).updates,
-    events: [{ t: 'sector:enter', p: { sectorId: 'ceres', enterEpoch: 7 }, m: 'flight', es: 7 }] });
+    events: [{ t: 'sector:enter', p: { sectorId: 'ceres', enterEpoch: 7 }, m: 'flight', es: 7 }] }, { deliver: receive });
+  pumpLane(lane);
   assert.equal(f.state.world.enterSerial, 8, 'the successor serial survives old-event replay');
   pending.resolve({ ok: true });
   await pipeline;
