@@ -16988,11 +16988,21 @@ function instantiatePart(record, parent, placement, palette, scene, owner, bindi
 
 // This is the standalone lacquer lettering in the shipped Kestrel LOD0, not hull armor.
 // It is a personal mark, so leave shared source geometry untouched and omit only this instance.
+// DIE LAUGHING is the player's Hitch's own mark. It rides under the starter decal and under every
+// decal the history-wear system paints over it (concord, frontier, industrial): wear changes the
+// paint and decals around the stencil, never the stencil. A decal a faction paints on its own Hitch
+// (no appearance record, `ownedDecal` false) never brings it.
+const HISTORY_WEAR_DECALS = new Set(['concord', 'frontier', 'industrial']);
+export function kestrelWearsPersonalMark(palette) {
+  const decalId = palette?.decalId;
+  return decalId === 'borrowed_time' || ((palette?.ownedDecal === true || palette?.isPlayer === true) && HISTORY_WEAR_DECALS.has(decalId));
+}
+
 export function suppressKestrelPersonalMark(record, name, palette) {
   return record?.assetId === 'SF_K0_KESTREL_BORROWED_TIME_V4'
     && normalizePartUrl(record.url).endsWith('wholeships/kestrel.glb')
     && name === 'LOD0_Armor_ivory'
-    && palette?.decalId !== 'borrowed_time';
+    && !kestrelWearsPersonalMark(palette);
 }
 
 function* instantiatePartSteps(record, parent, placement, palette, scene, owner, bindings, mutableMaterials, staticBatches = null) {
@@ -20768,8 +20778,9 @@ export function paletteFor(entity) {
   const factionDecal = entity?.factionId
     ? paintDecalForPersonality(FACTION_PERSONALITY_BY_ID.get(entity.factionId)) : null;
   const decal = resolveShipDecal(entity, resolved.decalId, factionDecal);
-  if (decal && !resolved.decalId) return { ...resolved, decalId: decal };
-  return resolved;
+  // `ownedDecal`: the decal is the hull's own appearance record (history wear writes it), not a faction fallback.
+  if (decal && !resolved.decalId) return { ...resolved, decalId: decal, ownedDecal: false };
+  return { ...resolved, ownedDecal: !!resolved.decalId };
 }
 
 function snapshotMounts(mounts) {

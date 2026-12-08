@@ -216,7 +216,7 @@ async function main() {
   const wanted = STILLS.filter((st) => !ids || ids.has(st.id));
   if (typeof argv.compare === 'string') { const [a, b] = argv.compare.split(','); if (!a || !b) { console.log('usage: --compare=<flagsA>,<flagsB>'); process.exitCode = 2; return; } await compare(a, b, wanted); return; }
   const t0 = Date.now();
-  const lookFlags = { ...(process.env.WS_RESOLUTION ? { resolution: process.env.WS_RESOLUTION } : {}), ...(argv.follow === 'boss' ? { follow: 'boss' } : {}), ...(argv.maw === 'open' && command === 'show' ? { maw: 'open' } : {}) };
+  const lookFlags = { ...(process.env.WS_DECAL ? { decal: process.env.WS_DECAL } : {}), ...(process.env.WS_RESOLUTION ? { resolution: process.env.WS_RESOLUTION } : {}), ...(argv.follow === 'boss' ? { follow: 'boss' } : {}), ...(argv.maw === 'open' && command === 'show' ? { maw: 'open' } : {}) };
   const results = await runAll(wanted, lookFlags);
   if (command === 'show') {
     for (const r of results) {

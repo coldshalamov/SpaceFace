@@ -39,7 +39,7 @@ import { activeOwnedShip } from '../data/hullIdentity.js';
 import { loadAuthoredPart as loadAuthoredPartLive } from './assetLoader.js';
 import { getAssetResidency } from './assetResidency.js';
 import { detachStashedStaleWebGlDisposeListeners } from './contextResourceLifecycle.js';
-import { suppressKestrelPersonalMark, wholeShipVisualForEntity } from './partsLibrary.js';
+import { kestrelWearsPersonalMark, suppressKestrelPersonalMark, wholeShipVisualForEntity } from './partsLibrary.js';
 import { SHIP_DECALS } from '../core/shipAppearance.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { isReleaseAssetMode } from './releaseMode.js';
@@ -458,7 +458,7 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
     const ownedDecal = owned?.appearance?.decalId;
     const personal = override !== undefined ? override === 'borrowed_time'
       : owned?.defId === 'ship_kestrel'
-        && (!SHIP_DECALS.includes(ownedDecal) || ownedDecal === 'borrowed_time');
+        && (!SHIP_DECALS.includes(ownedDecal) || kestrelWearsPersonalMark({ decalId: ownedDecal, ownedDecal: true }));
     stage.hullPersonalMark.visible = personal;
   }
   // Replay keeps the flight scene's authored reflection light. Bare metal cannot

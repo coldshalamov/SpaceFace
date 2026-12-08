@@ -177,6 +177,10 @@ export const api = {
     // WS_RESOLUTION=720|1080|native picks the player's Render resolution setting for this still.
     const wsResolution = window.__wsFlags && window.__wsFlags.resolution;
     if (wsResolution && rt.state.settings && rt.state.settings.video) rt.state.settings.video.resolution = wsResolution === 'native' ? 'native' : Number(wsResolution);
+    // WS_DECAL=concord|frontier|industrial|borrowed_time paints the player's hull with that decal, as history wear would.
+    const wsDecal = window.__wsFlags && window.__wsFlags.decal;
+    const wsPlayer = wsDecal && rt.state.entities.get(rt.state.playerId);
+    if (wsPlayer && wsPlayer.data) wsPlayer.data.appearance = { ...(wsPlayer.data.appearance || {}), decalId: wsDecal };
     render.init({ state: rt.state, bus: rt.bus, helpers: rt.getHelpers(), presentationJournal: journal });
     for (const [event, payload] of replay) rt.bus.emit(event, payload);
     clock.frozen = false; clock.t = performance.now(); clock.on = true;
