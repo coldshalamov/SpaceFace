@@ -42,3 +42,15 @@ test('INF-015 a successful latch clears stale denial text', () => {
   bus.emit('tether:latched', { targetId: 3 });
   assert.equal(state.masslineDenial, null, 'latch success clears the pill immediately');
 });
+
+// Cloud playtest 12-07 (r1): a Shift-Tab rock past the Line's reach refused F with a sound and no words —
+// the refusal carries no body to mark, and OUT OF RANGE is drawn only as a shape on a mark.
+test('a markless out-of-range refusal paints words under the ship; a marked one keeps its shape', async () => {
+  const { denialPillPaintText, resolveMasslineBracketRead, DENIAL_TOO_FAR_WORDS } = await import('../src/ui/line/model.js');
+  const far = resolveMasslineBracketRead('invalid', 'out-of-range');
+  assert.equal(denialPillPaintText(far, false), DENIAL_TOO_FAR_WORDS);
+  assert.match(DENIAL_TOO_FAR_WORDS, /TOO FAR/);
+  assert.equal(denialPillPaintText(far, true), '', 'with a mark the out-of-range shape says it');
+  const blocked = resolveMasslineBracketRead('invalid', 'blocked');
+  assert.equal(denialPillPaintText(blocked, false), 'LINE IS BLOCKED', 'other refusals keep their words');
+});

@@ -104,6 +104,19 @@ export function bracketPaintText(read) {
   return read.reason || '';
 }
 
+/** The out-of-range words a denial pill paints when there is no mark to draw the shape on. */
+export const DENIAL_TOO_FAR_WORDS = 'TOO FAR · FLY CLOSER';
+
+/**
+ * What a denial pill paints. Out of range is normally a shape on the denied body's mark; a Shift-Tab pick
+ * past the Line's reach refuses with no body to mark (the pill sits under the ship), so the words say it.
+ */
+export function denialPillPaintText(read, hasMark) {
+  const paint = bracketPaintText(read);
+  if (paint || hasMark || !read) return paint;
+  return read.state === 'OUT OF RANGE' ? DENIAL_TOO_FAR_WORDS : '';
+}
+
 // VERB-25 — a mass-seed anchor says its own state on the latch preview, so the pilot aiming at it
 // can read whether the line will hold before committing. The word pairs with the bracket read: a
 // locking seed still shows its denial shape, an armed seed shows HOLDS.

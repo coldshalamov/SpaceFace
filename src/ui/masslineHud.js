@@ -44,6 +44,7 @@ import {
   resolveMasslineBracketRead,
   bracketReadText,
   bracketPaintText,
+  denialPillPaintText,
   massSeedPreviewRead,
   massPreviewRead,
   massPreviewWord,
@@ -1619,7 +1620,7 @@ export const masslineHud = {
     const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);
     const read = resolveMasslineBracketRead('invalid', denial.reason);
     const text = bracketReadText(read);
-    const paint = bracketPaintText(read);
+    const paint = denialPillPaintText(read, !!denied);
     const placed = placeHudBracketWords(this, dom.previewEl, paint || text,
       { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles, false,
       offscreen ? null : denied);
