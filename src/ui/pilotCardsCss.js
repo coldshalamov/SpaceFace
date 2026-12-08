@@ -240,6 +240,9 @@ html.sf-reduce-motion .pc__key2:is(:hover, :active), .sf-reduce-motion .pc__key2
   .pc__pips + .pc__tag { margin-left:auto; }
   .pc__pip { width:6px; }
   .pc__pips[data-rank] .pc__pip { width:10px; }
+  .pc__top { min-height:57px; }
+  .pc__where { flex:1 1 0; min-width:0; }
+  .pc__branch { overflow:hidden; text-overflow:ellipsis; }
   .pc__art { height:48px; margin:0 10px; }
   .pc__body { padding:8px 10px 10px; gap:4px; }
   .pc__name { font-size:18px; }
