@@ -353,7 +353,7 @@ test('PL-163 negatives: wrong cause, late kill, no run', () => {
   assert.equal(dead.voice.length, 0);
 
   // pure tails
-  assert.equal(crowdTailFor('Doors Open'), 'OPEN!');
+  assert.equal(crowdTailFor('Ten Wasps'), 'WASPS!');
   assert.equal(crowdTailFor(''), null);
 });
 

@@ -45,7 +45,7 @@ function courseRound(round, name, twist, twistId, question = null, room = null) 
 
 export const SWARM_COURSE = Object.freeze([
   // The first lesson is only ship, pack and loose rock; no machine crowds the rope lesson.
-  courseRound(1, 'Ten Wasps', 'Ten Wasps, one gate. Box and throw.', null, null,
+  courseRound(1, 'Ten Wasps', 'One gate. Box and throw.', null, null,
     roomSpec('idle')),
   // Two doors are the whole problem; the wall gun is hall furniture, not a round machine.
   courseRound(2, 'Second Helpings', 'Two Lancers at range. Tab to lead.', null, null,

@@ -225,7 +225,7 @@ function planDoors(at) {
 
 // ---- the gatehouse: round one's door, on camera -------------------------------------------------
 //
-// Owner (2026-11-30): round one's "Doors Open" happens ON camera. A roofed lift house stands on
+// Owner (2026-11-30): round one's opening ("Ten Wasps") happens ON camera. A roofed lift house stands on
 // the main floor just screen-right (-x) of the start pocket, clear of the left-hand HUD, with one
 // big blast door facing the pilot; round
 // one's pack is lifted into its bay, the door's lamps spin up, it grinds open and the pack pours

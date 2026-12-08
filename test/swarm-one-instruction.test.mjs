@@ -324,7 +324,7 @@ test('the real round 1-4 lines name their verbs to the one-instruction rule', ()
     assert.equal(repeatsLiveTeachingVerb(q5), false, 'a lock card never retires the Round 5 Dart instruction');
     lane.used('lock');
     lane.offer({ ...card, id: 'p-tk', mechanic: 'telekinesis', repeat: true });
-    for (const t of ['Ten Wasps, one gate. Box and throw.', 'Ten Wasps through one gate. Box them and throw them into each other.']) {
+    for (const t of ['One gate. Box and throw.', 'Ten Wasps through one gate. Box them and throw them into each other.']) {
       assert.equal(repeatsLiveTeachingVerb(t), true, t);
     }
     lane.used('telekinesis');
