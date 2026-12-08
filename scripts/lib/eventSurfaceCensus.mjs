@@ -582,6 +582,7 @@ const BESPOKE_ADAPTERS = {
 // emit is suppressed on the worker lane, so nothing needs forwarding here.
 const FORWARD_EXCLUDE = {
   'mission:updated': 'main-side domain-mirror receipt refreshes UI after worker mission rows land; it is never a gameplay intent and must not echo back to the worker',
+  'entity:killed': 'worker->main kill-fact replay (simLaneMain emitEarlyKillFact); never a main intent; the bus.emit fallback at simLaneMain.js:1074 is not under suppressedForwardTypes and would echo every kill back into the worker',
   'render:canvas-replaced': 'main-side DOM surface handoff carries canvas nodes and must stay outside the worker lane',
   'game:started': 'lifecycle receipt — worker emits its own once post-boot (pendingGameStarted consumed at the first flight-mode apply); forwarding a main emit would double-fire sim subscribers',
   // Dead subscriptions verified stage-9 remediation: sim-side `bus.on` subs

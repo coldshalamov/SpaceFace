@@ -121,3 +121,11 @@ test('candidate allow-set preserves live inputs in the real forwarder and refuse
   assert.equal(createSimLaneRuntime({ state: createGameState(7), bus: mainBus, flags: { lane: 'main' } }), null);
   assert.equal(mainBus.emit, originalEmit, 'default main-lane delivery is untouched');
 });
+
+test('committed forward sets equal the generator output (drift guard; keeps voice:cancel forwarded)', () => {
+  const g = computeForwardSet();
+  assert.equal(g.all.has('voice:cancel'), true);
+  assert.equal(MAIN_TO_SIM_BUS_EVENTS.has('voice:cancel'), true);
+  assert.deepEqual([...MAIN_TO_SIM_BUS_EVENTS].sort(), [...g.all].sort(), 'regenerate: node scripts/lib/eventSurfaceCensus.mjs --forward-set src/core/mainToSimEventSurface.js');
+  assert.deepEqual([...KNOWN_UNFORWARDED_BUS_EVENTS].sort(), [...g.knownUnforwarded].sort());
+});

@@ -15,7 +15,6 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'borrowedSun:leaseBuy',
   'borrowedSun:route',
   'borrowedVoice:disposition',
-  'bracket:matchFinished',
   'breakwaterSpur:action',
   'career:ladder:abandon',
   'career:ladder:accept',
@@ -81,7 +80,6 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'industrialDisasters:command',
   'industrialDisasters:presentationReady',
   'industrialDisasters:requirePresentation',
-  'input:worldGestureCancelled',
   'kinetic-league:enter',
   'kinetic-league:leave',
   'kinetic-league:next',
@@ -172,10 +170,6 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'survivorPod:choose',
   'swarm:eventVerdict',
   'swarm:floorPadArmRequested',
-  'swarm:fortifyBuildRequested',
-  'swarm:fortifyReloadRequested',
-  'swarm:fortifyRepairRequested',
-  'swarm:fortifyStateRequested',
   'title:arrivalGreeted',
   'toast',
   'touch:guide',
@@ -253,6 +247,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
 // Census hits deliberately NOT forwarded — see FORWARD_EXCLUDE in the
 // generator for the full reasons.
 //   mission:updated — main-side domain-mirror receipt refreshes UI after worker mission rows land; it is never a gameplay intent and must not echo back to the worker
+//   entity:killed — worker->main kill-fact replay (simLaneMain emitEarlyKillFact); never a main intent; the bus.emit fallback at simLaneMain.js:1074 is not under suppressedForwardTypes and would echo every kill back into the worker
 //   render:canvas-replaced — main-side DOM surface handoff carries canvas nodes and must stay outside the worker lane
 //   game:started — lifecycle receipt — worker emits its own once post-boot (pendingGameStarted consumed at the first flight-mode apply); forwarding a main emit would double-fire sim subscribers
 //   ui:restockBombRack — dead subscription — sim-side subscriber exists but no emitters anywhere; nothing would ever ship
@@ -279,7 +274,6 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'audio:outputDeviceChanged',
   'barkDirector:voice',
   'callout:firstBeat',
-  'camera:shake',
   'camera:zoom',
   'combustion',
   'comms:log',
@@ -290,6 +284,7 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'drill:approachStarted',
   'dust',
   'encounter:choiceOffered',
+  'entity:killed',
   'game:embarkSpeculation',
   'game:loadingProgress',
   'game:over:dismissed',
@@ -309,13 +304,14 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'presentation:audioCue',
   'presentation:caption',
   'presentation:vfxCue',
-  'quality:autoEased',
   'race:armed',
   'race:toggleView',
   'render:canvas-replaced',
   'setPiece:staged',
+  'ship:contactSquash',
   'ship:deathPop',
   'ship:rcsPulse',
+  'sim:laneFailed',
   'sim:resume',
   'station:exitRequest',
   'station:marketTradeIntentRetired',
@@ -346,7 +342,10 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'ui:pushScreen',
   'ui:replaceScreen',
   'ui:restockBombRack',
+  'ui:screenLoadingDone',
   'ui:ship:range',
+  'ui:titleContinueSave',
+  'ui:titleDoorIntent',
   'ui:toast',
   'ui:toggleCargo',
   'ui:toggleComms',
@@ -363,4 +362,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=205 dynamic=42 legacy=23 excluded=7 total=240 knownUnforwarded=91
+// provenance: census=199 dynamic=43 legacy=23 excluded=8 total=235 knownUnforwarded=92
