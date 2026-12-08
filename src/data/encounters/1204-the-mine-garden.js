@@ -14,10 +14,12 @@
 // mines' own triggered flags, the freighter's and layer's hulls. Credits and rep go out as director
 // intents; the outcome lands in story.depthProgramEncounters so the next garden knows who you were.
 import { deepFreeze, defineEncounter } from './catalog.js';
+import { queryTypes } from '../../core/entityQuery.js';
 import {
   alive, dist, entityById, priorOutcome, publishSituationNews, settleSituation,
 } from '../../systems/crSituationKit.js';
 
+const WELL_SCRATCH = [];
 export const encounterOrder = 1204;
 export const trigger = deepFreeze({
   id: 'the_mine_garden',
@@ -155,7 +157,7 @@ export const runtime = Object.freeze({
     const tether = state.player && state.player.tether;
     if (tether && tether.active && g.podIds.includes(tether.targetId)) g.latched = true;
     if (!g.wellSeen) {
-      for (const e of state.entityList || []) {
+      for (const e of queryTypes(state, 'fieldEmitter', WELL_SCRATCH)) {
         if (e && e.alive !== false && e.type === 'fieldEmitter' && e.data && e.data.fieldKind === 'well'
           && e.data.ownerId === state.playerId && dist(e.pos, g.edge) <= GARDEN.wellReachWu) { g.wellSeen = true; break; }
       }

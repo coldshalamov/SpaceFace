@@ -222,6 +222,28 @@ function notePlayerIntervention(live, state, targetId, now) {
   escape.intervenedAt = now;
 }
 
+// The carrier's manifest is compared to the saved line string every tick. The string is rebuilt
+// only when a line actually changed since the last tick; the answer is the old comparison's.
+const ESCAPE_LINES_CACHE = new WeakMap();
+export function manifestLinesMatchEscape(escape, lines) {
+  let c = ESCAPE_LINES_CACHE.get(escape);
+  if (c && c.against === escape.lines && c.ids.length === lines.length) {
+    let same = true;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (c.ids[i] !== line.commodityId || c.qtys[i] !== line.qty) { same = false; break; }
+    }
+    if (same) return c.matches;
+  }
+  if (!c) { c = { ids: [], qtys: [], matches: false, against: null }; ESCAPE_LINES_CACHE.set(escape, c); }
+  c.ids.length = lines.length;
+  c.qtys.length = lines.length;
+  for (let i = 0; i < lines.length; i++) { c.ids[i] = lines[i].commodityId; c.qtys[i] = lines[i].qty; }
+  c.against = escape.lines;
+  c.matches = JSON.stringify(lines.map((line) => [line.commodityId, line.qty])) === escape.lines;
+  return c.matches;
+}
+
 function carrierEscapedIntact(d, live, state, now) {
   const escape = live.data && live.data.physicalEscape;
   if (!escape || escape.harmedCarrier || !Number.isFinite(escape.intervenedAt) || !state.entities) return false;
@@ -240,7 +262,7 @@ function carrierEscapedIntact(d, live, state, now) {
       || !manifest || manifest.manifestId !== escape.manifestId
       || Number(manifest.totalQty) !== escape.totalQty
       || !Array.isArray(manifest.lines)
-      || JSON.stringify(manifest.lines.map((line) => [line.commodityId, line.qty])) !== escape.lines
+      || !manifestLinesMatchEscape(escape, manifest.lines)
       || custody) {
     escape.clearSince = null;
     return false;
