@@ -326,8 +326,10 @@ function testDeterminism() {
     const t = boot({ seed: 77, squadId: 'sq_det' });
     runToDemand(t);
     t.bus.emit('pirateParley:choose', { squadId: t.squadId, choiceId: 'comply' });
-    const pickups = t.state.entityList
-      .filter((e) => e.type === 'pickup')
+    // cargo.jettison() drops a payload pod, not a TTL pickup; the snapshot must cover the pod's
+    // deterministic position and amount (an empty pickup filter passed vacuously).
+    const pods = t.state.entityList
+      .filter((e) => e.type === 'payload' && e.data && e.data.jettisonedCargo === true)
       .map((e) => ({
         commodityId: e.data.commodityId,
         amount: e.data.amount,
@@ -338,7 +340,7 @@ function testDeterminism() {
       voices: t.log.voices.map((v) => ({ situation: v.situation, text: v.text })),
       resolved: t.log.events.filter((e) => e.evt === 'resolved').map((e) => e.p),
       cargo: { ...t.state.player.cargo.items },
-      pickups,
+      pods,
     };
   };
   assert.deepEqual(run(), run(), 'same seed/squad/cargo produces identical parley transcript and tithe');

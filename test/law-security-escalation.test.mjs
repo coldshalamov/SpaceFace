@@ -27,7 +27,7 @@ import {
 import { isHostileToPlayer } from '../src/systems/scanner.js';
 import { lawSecurity, AMBIENT_TOLL_VALUE_FLOOR, LAW_SECURITY_VERSION } from '../src/systems/lawSecurity.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
-import { cargo } from '../src/systems/cargo.js';
+import { cargo, addCargo } from '../src/systems/cargo.js';
 import { pirateParley } from '../src/systems/pirateParley.js';
 import { voiceArbiter } from '../src/ui/voiceArbiter.js';
 
@@ -105,8 +105,9 @@ function boot(opts = {}) {
   });
   state.playerId = player.id;
 
-  const items = opts.cargoItems ? { ...opts.cargoItems } : {};
-  state.player.cargo.items = items;
+  if (opts.cargoItems) {
+    for (const [commodityId, qty] of Object.entries(opts.cargoItems)) addCargo(state, commodityId, qty);
+  }
   const cargoSys = sim.registry.get('cargo');
   if (cargoSys && typeof cargoSys.recompute === 'function') cargoSys.recompute();
 

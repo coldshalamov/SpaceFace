@@ -8,7 +8,7 @@ import test from 'node:test';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { hash32 } from '../src/core/rng.js';
 import { economy } from '../src/systems/economy.js';
-import { cargo } from '../src/systems/cargo.js';
+import { cargo, addCargo } from '../src/systems/cargo.js';
 import { pirateParley } from '../src/systems/pirateParley.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 
@@ -48,7 +48,7 @@ function boot({ cargoItems = { cmdty_refined_metals: 18 }, credits = 50000 } = {
   };
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, hull: 200, hullMax: 200 });
   state.playerId = player.id;
-  state.player.cargo.items = { ...cargoItems };
+  for (const [commodityId, qty] of Object.entries(cargoItems)) addCargo(state, commodityId, qty);
   state.player.credits = credits;
   sim.registry.get('cargo').recompute();
   const events = [];

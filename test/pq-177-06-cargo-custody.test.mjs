@@ -6,6 +6,7 @@ import { automation } from '../src/systems/automation.js';
 import { addToShipment, commitShipmentSale, shipmentQty, shipmentUsed } from '../src/systems/cargoCustody.js';
 import { economy } from '../src/systems/economy.js';
 import { addCargo } from '../src/systems/cargo.js';
+import { slotCountForCargoCap } from '../src/data/cargoSlots.js';
 
 function makeBus() {
   const handlers = new Map();
@@ -213,7 +214,8 @@ test('PQ-177.06 a market execute with an intent id is one commit', () => {
   const roundTrip = JSON.parse(JSON.stringify(econ.serialize()));
   econ.newGame();
   state.player.credits = creditsAfter;
-  state.player.cargo.items = {};
+  state.player.cargo.slots = [];
+  state.player.cargo.slotCount = slotCountForCargoCap(state.player.cargo.capVolume);
   state.player.cargo.usedVolume = 0;
   state.player.cargo.usedMass = 0;
   addCargo(state, 'cmdty_food', leftover);
