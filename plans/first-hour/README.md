@@ -4,6 +4,38 @@ This folder is the one live plan for SpaceFace's first hour (Swarm and Adventure
 end of the first boss). It replaces every older queue and board as a source of orders; older planning
 files are history, read for facts about the code only.
 
+## What we are making (read this before any brief)
+
+**The game.** You fly one small ship into a room full of mass: rocks, freight, wrecks, machinery,
+enemies. You have guns, a rope and five powers. You rope a rock, whip around it like a hummingbird
+nobody can hit, let go, and the rock goes through three Wasps. You box a pack with telekinesis while
+time almost stops, drag the line, release, and they smash into each other and the furnace wall. A
+cannon hits a fighter so hard he becomes the projectile. Twenty-five asteroids barrel into a carrier
+because you ploughed them there. The room is the weapon, every gun trades damage for kick, and every
+bit of chaos on screen is chaos *you* started. Swarm is that fight at full volume in a lit industrial
+arena: fifteen minutes, three arenas, a build you can say out loud ("I orbit the big ones and they
+can't touch me"). Adventure is the same fight in a living system where you start as hired labour and
+end up owning the rocks that pay for the guns Swarm let you borrow. (The owner's own words:
+`design/overhaul/01_THE_GAME.md` §9.)
+
+**How it should look and feel.** Industrial machinery pushed to arcade energy, lit like a real place:
+every glow has a source you can point at, light lands on hulls, rock faces and deck plate, space is
+deep blue-black, impact shows on the thing that was hit, never as a shaking screen. Sharp at any size.
+Sixty frames a second on the owner's laptop, no hitch you can feel, nothing popping in. The punk
+spray-tag mark (the X-eyed smiley) is the attitude: loud, a bit dangerous, hand-made.
+
+**Where it is tonight (look before you plan).** The title is close: the door cards' concept art (a
+furnace hall of glowing ships, a lit station before a planet) is the promise. Then Swarm round 1 opens on a
+small blurry ship on a flat beige floor, the same instruction printed three times, a 2-D HUD over a
+third of the screen. The game we describe above is visible only in moments. That gap is the job:
+every brief exists to close it, in the order a player meets it. Good enough is not the bar; "a
+stranger watching over the owner's shoulder says *what is that, I want to play it*" is the bar.
+
+**How we build.** One system per idea, finished and switched on, the old one deleted in the same
+change. Build what a studio shipping in 2026 would build, sized for this engine. If you are excited by
+a better idea than the brief, say so in your report: the owner wants inspired work, not only correct
+work.
+
 ## Owner ledger: the 24-hour push (12-07 morning → the 12-08 evening show)
 
 Every owner statement becomes a row the moment he says it: his words, what it became, who holds it,
