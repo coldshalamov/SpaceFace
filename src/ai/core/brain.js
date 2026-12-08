@@ -39,6 +39,7 @@ import { packArchetypeFor, PACK_FIRE_PHASE_BY_DOCTRINE, PACK_TELL_FLOOR_TICKS } 
 import { applyAIFiringIntent, clearAIFiringIntent } from '../../systems/aiFireIntent.js';
 import { playerFixFor, AWARENESS_SEARCH_S } from '../playerAwareness.js';
 import { authorizeAIEngagement } from '../engagementAuthority.js';
+import { effectiveActivityForAI, normalizeRoe, RulesOfEngagement } from '../doctrine.js';
 import { shovePanicLive } from '../shovePanic.js';
 import { isTumbling } from '../../combat/tumbleStatus.js';
 import { isCounterplayOwned } from '../counterplay/live.js';
@@ -471,6 +472,13 @@ export class AICoreBrain {
     const toPx = px - ex; const toPz = pz - ez;
     const dist = Math.sqrt(toPx * toPx + toPz * toPz) || 1;
     const panicked = shovePanicLive(ai, now);
+    // Critic fix 11: rows read their own activity and rules of engagement. A flee order
+    // (authored or morale-forced) breaks strikes and steers the row off the player; HOLD_FIRE
+    // closes the gun even mid-strike. (The attack_run authoritative-target half lands with the
+    // doctrine kinds in stage 1b — stage-1 rows only ever fight the player.)
+    const activity = effectiveActivityForAI(ai);
+    const fleeing = !!(activity && activity.kind === 'flee');
+    const holdFire = normalizeRoe(ai.roe) === RulesOfEngagement.HOLD_FIRE;
     const age = tick - rec.phaseTick;
     const cruise = arch.speed;
     const strikeSpeed = cruise * arch.strikeSpeedMult;
@@ -496,7 +504,7 @@ export class AICoreBrain {
       rec.cooldownUntil = Math.max(rec.cooldownUntil, tick + 30);
     }
     // ---- role script ------------------------------------------------------------------------
-    if (decide && panicked && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
+    if (decide && (panicked || fleeing) && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
     }
     // Wounded fallback: below 30 % hull a pack hull breaks off once and runs a recovery leg.
@@ -517,9 +525,12 @@ export class AICoreBrain {
         });
       }
     }
+    if (decide && fleeing && rec.phase === PACK_PHASE.APPROACH) {
+      this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
+    }
     if (decide) switch (rec.phase) {
       case PACK_PHASE.APPROACH: {
-        const armed = !panicked && !searching && tick >= rec.cooldownUntil && dist <= arch.ingressWU;
+        const armed = !panicked && !fleeing && !searching && tick >= rec.cooldownUntil && dist <= arch.ingressWU;
         // Retry is deferred ONLY when an authorization attempt was actually made and denied:
         // bumping while the retry gate itself is closed pushes the deadline 14 ticks further
         // every think, so a wasp denied once inside its no-fire response window never attacks.
@@ -554,7 +565,7 @@ export class AICoreBrain {
         break;
       }
       case PACK_PHASE.RECOVER: {
-        if (age >= arch.recoverTicks && !panicked) {
+        if (age >= arch.recoverTicks && !panicked && !fleeing) {
           rec.cooldownUntil = tick + Math.floor(arch.cooldownTicks * (0.7 + rec.hash * 0.6));
           this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
         }
@@ -608,7 +619,7 @@ export class AICoreBrain {
       // Break off along the run, then swing back to the ring on the far side.
       const rx = rec.strikeX || -toPx / dist; const rz = rec.strikeZ || -toPz / dist;
       if (rec.woundedFallbackDone && tick < rec.woundedFallbackUntil) { goalX = -toPx / dist; goalZ = -toPz / dist; }
-      else if (panicked) { goalX = -toPx / dist; goalZ = -toPz / dist; }
+      else if (panicked || fleeing) { goalX = -toPx / dist; goalZ = -toPz / dist; }
       else if (age < arch.recoverTicks * 0.5) { goalX = rx; goalZ = rz; }
       else {
         const s = this._ringSlot(rec, predX, predZ, ex, ez, arch.ringWU * 1.15, hasFlight ? f : -1);
@@ -800,7 +811,7 @@ export class AICoreBrain {
     // half of a pack hull's tick. It runs on strike entry and then every FIRE_RECHECK_TICKS on
     // an id-hashed phase; in between the verdict stands (a 0.1 s sight-line refresh), and a
     // dead or vanished target closes the gun at once.
-    if (decide && rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'ram_fuse' && !panicked) {
+    if (decide && rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'ram_fuse' && !panicked && !holdFire) {
       const due = tick === rec.phaseTick || rec.fireCheckedTick < 0
         || tick - rec.fireCheckedTick >= FIRE_RECHECK_TICKS
         || ((tick + Math.floor(rec.hash * FIRE_RECHECK_TICKS)) % FIRE_RECHECK_TICKS) === 0;
